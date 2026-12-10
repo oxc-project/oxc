@@ -1,4 +1,4 @@
-name: Oxc end-to-end benchmark timing
+name: Oxc DynamoRIO real parser change
 
 on:
   push:
@@ -72,76 +72,61 @@ jobs:
           test -n "$dr_client"
           printf 'DRRUN=%s\nDR_CLIENT=%s\n' "$dr_root/bin64/drrun" "$dr_client" >> "$GITHUB_ENV"
           printf 'DynamoRIO cold setup: %ss\n' "$((SECONDS - start))" | tee -a "$GITHUB_STEP_SUMMARY"
-      - name: Build fixed-work parser benchmark
+      - name: Build the parser before and after Oxc PR 30818
         shell: bash
         run: |
-          cat > crates/oxc_parser/examples/dr_parse_probe.rs <<'RS'
-          use std::hint::black_box;
+          before=c42ebcc78f893464d7c7bf57970a8414b77cac2e
+          after=efa3947ce73a2e8453fd14b4de59bfc21477df17
+          git fetch --depth=2 --no-tags origin "$after"
+          test "$(git rev-parse "$after^")" = "$before"
+          bench_dir="$RUNNER_TEMP/oxc-change"
+          mkdir -p "$bench_dir"
+          git worktree add --detach "$bench_dir/before" "$before"
+          git worktree add --detach "$bench_dir/after" "$after"
+          cat > "$bench_dir/dr_parse_probe.rs" <<'RS'
+          use std::{hint::black_box, path::Path};
 
           use oxc_allocator::Allocator;
           use oxc_parser::{ParseOptions, Source};
           use oxc_span::SourceType;
 
-          const INPUT_PATH: &str = "packages/codegen/src-js/print/expression.ts";
-          const INPUT: &str = include_str!(concat!(
-              env!("CARGO_MANIFEST_DIR"),
-              "/../../packages/codegen/src-js/print/expression.ts"
-          ));
-
           fn main() {
-              let iterations: usize =
-                  std::env::args().nth(1).expect("pass iterations").parse().expect("integer");
-              let source_type = SourceType::from_path(INPUT_PATH).unwrap();
+              let mut args = std::env::args().skip(1);
+              let iterations: usize = args.next().expect("pass iterations").parse().unwrap();
+              let inputs: Vec<_> = args
+                  .map(|name| {
+                      let path = Path::new(&name);
+                      (std::fs::read_to_string(path).unwrap(), SourceType::from_path(path).unwrap())
+                  })
+                  .collect();
+              assert!(!inputs.is_empty());
               let mut allocator = Allocator::default();
+              let mut statements = 0;
               for _ in 0..iterations {
-                  allocator.reset();
-                  let parsed = Source::from_str(black_box(INPUT), source_type, &allocator)
-                      .parse_with_options(ParseOptions {
-                          parse_regular_expression: true,
-                          ..ParseOptions::default()
-                      });
-                  assert!(parsed.diagnostics.is_empty(), "the TypeScript fixture failed to parse");
-                  black_box(parsed.program);
+                  for (text, source_type) in &inputs {
+                      allocator.reset();
+                      let parsed = Source::from_str(black_box(text.as_str()), *source_type, &allocator)
+                          .parse_with_options(ParseOptions {
+                              parse_regular_expression: true,
+                              ..ParseOptions::default()
+                          });
+                      assert!(parsed.diagnostics.is_empty(), "{:?}", parsed.diagnostics);
+                      statements += parsed.program.body.len();
+                      black_box(parsed.program);
+                  }
               }
+              println!("statements={statements}");
           }
           RS
-          start=$SECONDS
-          cargo build --locked --release -p oxc_parser --example dr_parse_probe
-          printf 'Common Oxc build and dependency setup: %ss\n' "$((SECONDS - start))"
-      - name: Install CodSpeed Callgrind
-        shell: bash
-        run: |
-          start=$SECONDS
-          version=3.26.0-0codspeed14
-          package="$RUNNER_TEMP/valgrind-codspeed.deb"
-          url="https://github.com/CodSpeedHQ/valgrind-codspeed/releases/download/$version/valgrind_${version}_ubuntu-24.04_arm64.deb"
-          curl --fail --silent --show-error --location --retry 3 "$url" -o "$package"
-          printf '%s  %s\n' d17958652ede7cc8d46da883c058cdd414805ee5b67b1d0da13fb1857a4da24c "$package" | sha256sum --check
-          sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends "$package" libc6-dbg
-          valgrind --version
-          printf 'CodSpeed Callgrind cold setup: %ss\n' "$((SECONDS - start))"
-      - name: Install the CodSpeed CLI
-        id: cli
-        continue-on-error: true
-        shell: bash
-        run: |
-          start=$SECONDS
-          version=v5.8.0
-          file=codspeed-runner-aarch64-unknown-linux-musl.tar.gz
-          url="https://github.com/CodSpeedHQ/codspeed/releases/download/$version"
-          mkdir -p "$RUNNER_TEMP/codspeed-cli"
-          cd "$RUNNER_TEMP/codspeed-cli"
-          curl --fail --silent --show-error --location --retry 3 "$url/$file" -o "$file"
-          curl --fail --silent --show-error --location --retry 3 "$url/$file.sha256" -o "$file.sha256"
-          sha256sum --check "$file.sha256"
-          tar -xzf "$file"
-          cli=$(find "$PWD" -type f -name codspeed -perm -u+x -print -quit)
-          test -n "$cli"
-          "$cli" --version
-          printf 'CODSPEED_BIN=%s\n' "$cli" >> "$GITHUB_ENV"
-          printf 'CodSpeed CLI cold setup: %ss\n' "$((SECONDS - start))"
-      - name: Time DynamoRIO and native A/B on the same runner
+          for revision in before after; do
+            source="$bench_dir/$revision"
+            cp "$bench_dir/dr_parse_probe.rs" "$source/crates/oxc_parser/examples/dr_parse_probe.rs"
+            (cd "$source" && cargo build --locked --release --example dr_parse_probe \
+              -p oxc_parser --target-dir "$bench_dir/target")
+            cp "$bench_dir/target/release/examples/dr_parse_probe" "$bench_dir/$revision-bin"
+          done
+          printf 'OXCBENCH=%s\n' "$bench_dir" >> "$GITHUB_ENV"
+      - name: Compare instruction counts and native wall time
         shell: bash
         run: |
           python3 - <<'PY'
@@ -155,119 +140,88 @@ jobs:
           import time
           from pathlib import Path
 
-          temp = Path(os.environ["RUNNER_TEMP"])
-          binary = str(Path("target/release/examples/dr_parse_probe").resolve())
-          raw_profile = temp / "timing.callgrind"
+          directory = Path(os.environ["OXCBENCH"])
+          focused = directory / "declarations.ts"
+          focused.write_text("".join(
+              f"interface Interface{i} {{ key: string; value: number }}\n"
+              f"type Alias{i} = Interface{i} | {{ value: boolean }};\n"
+              f"enum Enum{i} {{ First, Second, Third }}\n"
+              for i in range(256)
+          ))
+          inputs = {
+              "declaration-heavy": [focused],
+              "oxc-source": list(map(Path, (
+                  "packages/codegen/src-js/print/expression.ts",
+                  "packages/codegen/src-js/index.ts",
+                  "packages/codegen/src-js/print/binary.ts",
+                  "tasks/sprout/src/evaluator.ts",
+                  "tasks/sprout/src/compiler-runtime.ts",
+                  ".github/scripts/generate-benchmark-matrix.mts",
+              ))),
+          }
           dr = [os.environ["DRRUN"], "-c", os.environ["DR_CLIENT"], "-only_from_app", "--"]
-          callgrind = [
-              "valgrind", "-q", "--tool=callgrind", "--cache-sim=yes",
-              "--I1=32768,8,64", "--D1=32768,8,64", "--LL=8388608,16,64",
-              "--deterministic-rng=yes", "--cycle-estimation=yes",
-              "--read-inline-info=yes", "--collect-systime=nsec", "--compress-strings=no",
-              "--combine-dumps=yes", "--dump-line=no", f"--callgrind-out-file={raw_profile}",
-          ]
 
-          def run(mode, iterations, sample=0):
-              command = [binary, str(iterations)]
-              if mode == "dynamorio":
-                  command = dr + command
-              if mode == "callgrind":
-                  command = callgrind + command
-              if mode == "codspeed_cli":
-                  profile_dir = temp / f"cli-{iterations}-{sample}"
-                  profile_dir.mkdir()
-                  command = [
-                      os.environ["CODSPEED_BIN"], "exec", "--mode", "simulation",
-                      "--skip-upload", "--profile-folder", str(profile_dir),
-                      "--", *command,
-                  ]
-              start = time.perf_counter_ns()
-              proc = subprocess.run(command, text=True, stdout=subprocess.PIPE,
-                                   stderr=subprocess.STDOUT, timeout=150)
+          def run(revision, files, iterations, count=False):
+              command = [str(directory / f"{revision}-bin"), str(iterations), *map(str, files)]
+              started = time.perf_counter_ns()
+              proc = subprocess.run((dr if count else []) + command, text=True,
+                                    stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=90)
+              elapsed_ms = (time.perf_counter_ns() - started) / 1e6
               if proc.returncode:
-                  raise RuntimeError(f"{mode}: {proc.returncode}\n{proc.stdout}")
-              if mode == "dynamorio" and not re.search(r"Instrumentation results: \d+ instructions executed", proc.stdout):
+                  raise RuntimeError(f"{command}: {proc.returncode}\n{proc.stdout}")
+              match = re.search(r"(?m)^statements=(\d+)$", proc.stdout)
+              if not match:
                   raise RuntimeError(proc.stdout)
-              if mode == "callgrind" and "\ntotals: " not in raw_profile.read_text():
-                  raise RuntimeError("Callgrind profile has no totals")
-              return (time.perf_counter_ns() - start) / 1e6
-
-          def paired_modes(mode, iterations_a, iterations_b, pairs):
-              durations = []
-              start = time.perf_counter_ns()
-              for i in range(pairs):
-                  if i % 2:
-                      b = run(mode, iterations_b, i)
-                      a = run(mode, iterations_a, i)
-                  else:
-                      a = run(mode, iterations_a, i)
-                      b = run(mode, iterations_b, i)
-                  durations.append((a, b))
-              elapsed_ms = (time.perf_counter_ns() - start) / 1e6
-              return durations, elapsed_ms
-
-          def native_ab(iterations_a, iterations_b):
-              warm_start = time.perf_counter_ns()
-              for _ in range(2):
-                  run("native", iterations_a)
-                  run("native", iterations_b)
-              warmup_ms = (time.perf_counter_ns() - warm_start) / 1e6
-              pairs = []
-              checkpoint_ms = {}
-              start = time.perf_counter_ns()
-              for i in range(30):
-                  if i % 2:
-                      b = run("native", iterations_b)
-                      a = run("native", iterations_a)
-                  else:
-                      a = run("native", iterations_a)
-                      b = run("native", iterations_b)
-                  pairs.append((a, b))
-                  if len(pairs) in (5, 30):
-                      checkpoint_ms[len(pairs)] = (time.perf_counter_ns() - start) / 1e6
-              rng = random.Random(101)
-              checkpoints = {}
-              for n in (5, 30):
-                  subset = pairs[:n]
-                  log_ratios = [math.log(b / a) for a, b in subset]
-                  resampled = sorted(statistics.median(rng.choices(log_ratios, k=n)) for _ in range(4000))
-                  checkpoints[n] = {
-                      "elapsed_ms_with_warmup": round(warmup_ms + checkpoint_ms[n], 3),
-                      "baseline_median_ms": round(statistics.median(a for a, _ in subset), 3),
-                      "candidate_median_ms": round(statistics.median(b for _, b in subset), 3),
-                      "paired_delta_percent": round(100 * math.expm1(statistics.median(log_ratios)), 3),
-                      "bootstrap_95_percent_interval": [
-                          round(100 * math.expm1(resampled[100]), 3),
-                          round(100 * math.expm1(resampled[3899]), 3),
-                      ],
-                  }
-              return checkpoints
+              instruction_count = None
+              if count:
+                  matches = re.findall(r"Instrumentation results: (\d+) instructions executed", proc.stdout)
+                  if len(matches) != 1:
+                      raise RuntimeError(proc.stdout)
+                  instruction_count = int(matches[0])
+              return elapsed_ms, int(match[1]), instruction_count
 
           report = {}
-          for mode in ("dynamorio", "callgrind", "codspeed_cli"):
-              if mode == "codspeed_cli" and "CODSPEED_BIN" not in os.environ:
-                  report[mode] = {"unavailable": "CLI installation did not complete"}
-                  continue
-              try:
-                  durations, elapsed = paired_modes(mode, 64, 65, 3)
-              except (RuntimeError, subprocess.TimeoutExpired) as error:
-                  if mode != "codspeed_cli":
-                      raise
-                  print(str(error), flush=True)
-                  report[mode] = {"unavailable": "CLI collection failed, see job output"}
-                  continue
-              report[mode] = {
-                  "baseline_median_ms": round(statistics.median(a for a, _ in durations), 3),
-                  "candidate_median_ms": round(statistics.median(b for _, b in durations), 3),
-                  "pair_median_ms": round(statistics.median(a + b for a, b in durations), 3),
-                  "three_pair_total_ms": round(elapsed, 3),
-              }
+          for label, files in inputs.items():
+              instruction_counts = {}
+              count_ms = {}
+              statements = set()
+              for revision in ("before", "after"):
+                  samples = [run(revision, files, 64, count=True) for _ in range(3)]
+                  instruction_counts[revision] = [count for _, _, count in samples]
+                  count_ms[revision] = round(statistics.median(ms for ms, _, _ in samples), 3)
+                  statements.update(n for _, n, _ in samples)
+              if len(statements) != 1:
+                  raise RuntimeError(f"Different statement counts for {label}: {statements}")
 
-          report["native_AA_64_64"] = native_ab(64, 64)
-          report["native_AB_64_65"] = native_ab(64, 65)
-          report["native_AB_1024_1040"] = native_ab(1024, 1040)
-          rendered = json.dumps(report, indent=2)
-          print(rendered, flush=True)
+              paired = []
+              for revision in ("before", "after"):
+                  run(revision, files, 512)
+              for i in range(30):
+                  order = ("before", "after") if i % 2 == 0 else ("after", "before")
+                  pair = {revision: run(revision, files, 512)[0] for revision in order}
+                  paired.append(pair)
+              log_ratios = [math.log(pair["after"] / pair["before"]) for pair in paired]
+              rng = random.Random(101)
+              simulated = sorted(statistics.median(rng.choices(log_ratios, k=len(log_ratios)))
+                                 for _ in range(4000))
+              before = statistics.median(instruction_counts["before"])
+              after = statistics.median(instruction_counts["after"])
+              report[label] = {
+                  "input_bytes": sum(file.stat().st_size for file in files),
+                  "statements_per_count_run": statements.pop(),
+                  "instruction_counts": instruction_counts,
+                  "instructions_delta_percent": round(100 * (after / before - 1), 4),
+                  "count_run_median_ms": count_ms,
+                  "native_before_median_ms": round(statistics.median(pair["before"] for pair in paired), 3),
+                  "native_after_median_ms": round(statistics.median(pair["after"] for pair in paired), 3),
+                  "native_paired_delta_percent": round(100 * math.expm1(statistics.median(log_ratios)), 3),
+                  "native_95_percent_interval": [
+                      round(100 * math.expm1(simulated[100]), 3),
+                      round(100 * math.expm1(simulated[3899]), 3),
+                  ],
+              }
+          text = json.dumps(report, indent=2)
+          print(text, flush=True)
           with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as summary:
-              summary.write("\n" + "".join("    " + line + "\n" for line in rendered.splitlines()))
+              summary.write("\n" + "".join("    " + line + "\n" for line in text.splitlines()))
           PY
