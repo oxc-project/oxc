@@ -65,6 +65,9 @@ pub struct Facts {
     pub foreign: bool,
     /// The tag name prints lowercase, written otherwise in the start or end tag (`Tree::printed_name`).
     pub lowercase_name: bool,
+    /// An element of comments only and no whitespace, whose display leaves its edges free:
+    /// they stay glued to keep it matching `:empty` (DIVERGENCES.md#comment-only-element-edges).
+    pub glued_comments: bool,
     pub has_leading_spaces: bool,
     pub has_trailing_spaces: bool,
     pub leading_sensitive: bool,

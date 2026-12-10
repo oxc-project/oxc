@@ -165,7 +165,9 @@ pub fn write_element<'a>(t: &'a Tree<'a>, id: NodeId, f: &mut HtmlishFormatter<'
         }
     });
 
-    let force_break = force_break_children(t, id);
+    // Its comments glued to its edges, it has no items to break onto lines of their own (`<ul><!-- c --></ul>`)
+    let glued_comments = item.glued_comments && t[first].leading_sensitive;
+    let force_break = !glued_comments && force_break_children(t, id);
     let children = format_with(|f| {
         write!(f, line_before);
         if let (Some(child), Some(content)) = (body, &body_content) {
@@ -177,7 +179,7 @@ pub fn write_element<'a>(t: &'a Tree<'a>, id: NodeId, f: &mut HtmlishFormatter<'
     print_tag(
         f,
         &format_with(|f| {
-            if force_break || force_break_content(t, id) {
+            if force_break || (!glued_comments && force_break_content(t, id)) {
                 write!(f, expand_parent());
             }
             if hug {
