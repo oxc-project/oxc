@@ -15,7 +15,11 @@ import type { UnnamedMappableNode } from "./types.ts";
  */
 const STRING_ESCAPE_REGEX =
   // eslint-disable-next-line no-control-regex
-  /[\0\x07\b\v\f\n\r\x1B\\"\u2028\u2029\xA0\uD800-\uDFFF]|<\/script/i;
+  /[\0\x07\b\v\f\n\r\x1B\\"\xA0\xAD\u200B\u2028\u2029\uD800-\uDFFF\uFEFF]|[\uFE00-\uFE0F]|<\/script/i;
+
+const TEMPLATE_ESCAPE_REGEX =
+  // eslint-disable-next-line no-control-regex
+  /[\0\x07\b\v\f\x1B\xAD\u200B\u2028\u2029\uFEFF]|[\uFE00-\uFE0F]/;
 
 /**
  * Print a string literal, quotes and all.
@@ -104,6 +108,9 @@ function printEscapedStringContents(state: State, value: string): void {
       case 34: // "
         escape = '\\"';
         break;
+      case 0xad:
+        escape = "\\xAD";
+        break;
       case 60: // <
         // `</script` -> `<\/script`
         if (/^<\/script/i.test(value.slice(i, i + 8))) {
@@ -121,6 +128,11 @@ function printEscapedStringContents(state: State, value: string): void {
         escape = "\\xA0";
         break;
       default:
+        if (code === 0x200b || code === 0xfeff || (code >= 0xfe00 && code <= 0xfe0f)) {
+          escape = "\\u" + code.toString(16).toUpperCase();
+          break;
+        }
+
         if (code >= 0xd800 && code <= 0xdfff) {
           // Escape lone surrogates. Paired surrogates pass through.
           if (code <= 0xdbff && i + 1 < length) {
@@ -161,4 +173,40 @@ function printEscapedStringContents(state: State, value: string): void {
 export function escapeScriptCloseTag(text: string): string {
   if (!text.includes("</")) return text;
   return text.replace(/<\/(script)/gi, "<\\/$1");
+}
+
+/**
+ * Escape invisible characters in untagged template text. A backslash and the following
+ * character are matched together so existing escapes and line continuations stay intact.
+ * @param text - Raw template text
+ */
+export function escapeTemplateRaw(text: string): string {
+  if (!TEMPLATE_ESCAPE_REGEX.test(text)) return text;
+  return text.replace(
+    // eslint-disable-next-line no-control-regex
+    /\\[\s\S]|[\0\x07\b\v\f\x1B\xAD\u200B\u2028\u2029\uFEFF]|[\uFE00-\uFE0F]/g,
+    (match, offset: number) => {
+      if (match.startsWith("\\")) return match;
+      switch (match) {
+        case "\0": {
+          const next = text.charCodeAt(offset + 1);
+          return next >= 0x30 && next <= 0x39 ? "\\x00" : "\\0";
+        }
+        case "\x07":
+          return "\\x07";
+        case "\b":
+          return "\\b";
+        case "\v":
+          return "\\v";
+        case "\f":
+          return "\\f";
+        case "\x1B":
+          return "\\x1B";
+        case "\xAD":
+          return "\\xAD";
+        default:
+          return "\\u" + match.charCodeAt(0).toString(16).toUpperCase();
+      }
+    },
+  );
 }

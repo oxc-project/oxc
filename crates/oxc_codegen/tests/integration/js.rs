@@ -1415,6 +1415,63 @@ fn template_literal_dollar_escapes() {
 }
 
 #[test]
+fn template_literal_invisible_characters() {
+    let raw = "\u{000B}\u{00AD}\u{200B}\u{2028}\u{2029}\u{FEFF}\u{FE00}\u{FE0F}";
+    let escaped = r"\v\xAD\u200B\u2028\u2029\uFEFF\uFE00\uFE0F";
+    let source = format!("`{raw}${{value}}{raw}`;\n");
+    let expected = format!("`{escaped}${{value}}{escaped}`;\n");
+    test(&source, &expected);
+    test_ascii(&source, &expected);
+    test_minify(&source, expected.trim_end());
+
+    test_same(&format!("String.raw`{raw}`;\n"));
+    test_same("`a\\\u{2028}b\\\u{2029}c`;\n");
+    test_same("`\\\u{200b}`;\n");
+    test("`\\\\\u{200b}`;\n", "`\\\\\\u200B`;\n");
+}
+
+#[test]
+fn template_literal_invisible_character_alone_in_chunk() {
+    let pad = "abcdefghijklmnopqrstuvwxyz";
+    for (raw, escaped) in [
+        ("\u{00AD}", r"\xAD"),
+        ("\u{200B}", r"\u200B"),
+        ("\u{2028}", r"\u2028"),
+        ("\u{2029}", r"\u2029"),
+        ("\u{FEFF}", r"\uFEFF"),
+        ("\u{FE0F}", r"\uFE0F"),
+    ] {
+        test(&format!("`{raw}{pad}`;\n"), &format!("`{escaped}{pad}`;\n"));
+    }
+}
+
+#[test]
+fn template_literal_control_characters() {
+    let raw = "\0\x07\x08\x0C\x1B";
+    let escaped = r"\0\x07\b\f\x1B";
+    for prefix in ["", "abcdefghijklmno"] {
+        let source = format!("`{prefix}\x008{raw}`;\n");
+        let expected = format!("`{prefix}\\x008{escaped}`;\n");
+        test(&source, &expected);
+        test_ascii(&source, &expected);
+        test_minify(&source, expected.trim_end());
+        test_same(&format!("String.raw`{prefix}\x008{raw}`;\n"));
+    }
+}
+
+#[test]
+fn string_literal_invisible_characters() {
+    let raw = "\u{000B}\u{00AD}\u{200B}\u{2028}\u{2029}\u{FEFF}\u{FE00}\u{FE0F}";
+    let escaped = r"\v\xAD\u200B\u2028\u2029\uFEFF\uFE00\uFE0F";
+    let source = format!("use(\"{raw}\");\n");
+    let expected = format!("use(\"{escaped}\");\n");
+    test(&source, &expected);
+    test_ascii(&source, &expected);
+    test_minify(&source, &format!("use(`{escaped}`);"));
+    test_minify(&format!("(\"`{raw}\");"), &format!("`\\`{escaped}`;"));
+}
+
+#[test]
 fn surrogate_lead_byte_characters() {
     // U+D000..U+D7FF share the 0xED lead byte with lone surrogates.
     test("x = '퀀힣';", "x = \"퀀힣\";\n");

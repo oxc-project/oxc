@@ -38,7 +38,7 @@ use comment::CommentsMap;
 use operator::Operator;
 #[cfg(feature = "sourcemap")]
 use sourcemap_builder::SourcemapBuilder;
-use str::{Quote, cold_branch, is_script_close_tag};
+use str::{Quote, cold_branch, invisible_escape, is_script_close_tag};
 
 pub use context::Context;
 pub use r#gen::{Gen, GenExpr};
@@ -484,10 +484,10 @@ impl<'a> Codegen<'a> {
         unsafe { self.code.print_bytes_unchecked(&bytes) };
     }
 
-    /// Print a template literal quasi's raw text, removing redundant dollar escapes when minifying
-    /// untagged templates. Only untagged templates are escaped under
-    /// [CodegenOptions::ascii_only]: a tag function (e.g. `String.raw`) can observe the raw
-    /// text, which escaping would change.
+    /// Prints a template literal quasi. During minification, redundant dollar escapes are removed
+    /// from untagged quasis.
+    /// Invisible characters are escaped in untagged templates. [CodegenOptions::ascii_only]
+    /// also escapes other non-ASCII characters in untagged templates.
     #[inline]
     pub(crate) fn print_template_quasi_raw(&mut self, raw: &str, tagged: bool) {
         let mut start = 0;
@@ -517,11 +517,84 @@ impl<'a> Codegen<'a> {
 
     #[inline]
     fn print_template_quasi_raw_chunk(&mut self, raw: &str, tagged: bool) {
-        if !self.options.ascii_only || tagged || raw.is_ascii() {
-            self.print_str_escaping_script_close_tag(raw);
-        } else {
-            self.print_non_ascii_escaped(raw, NonAsciiEscape::TemplateRaw);
+        const CHUNK_LEN: usize = 16;
+
+        fn template_escape(rest: &[u8]) -> Option<(&'static str, usize)> {
+            let replacement = match rest {
+                [0x00, b'0'..=b'9', ..] => "\\x00",
+                [0x00, ..] => "\\0",
+                [0x07, ..] => "\\x07",
+                [0x08, ..] => "\\b",
+                [0x0C, ..] => "\\f",
+                [0x1B, ..] => "\\x1B",
+                _ => return invisible_escape(rest),
+            };
+            Some((replacement, 1))
         }
+
+        if tagged {
+            self.print_str_escaping_script_close_tag(raw);
+            return;
+        }
+
+        let ascii_only = self.options.ascii_only;
+        let print_raw = |printer: &mut Self, text: &str| {
+            if ascii_only && !text.is_ascii() {
+                printer.print_non_ascii_escaped(text, NonAsciiEscape::TemplateRaw);
+            } else {
+                printer.code.print_str(text);
+            }
+        };
+
+        let bytes = raw.as_bytes();
+        let mut start = 0;
+        let mut print_escapes = |printer: &mut Self, from: usize, to: usize| {
+            for index in from..to {
+                let rest = &bytes[index..];
+                let (replacement, len) = match rest[0] {
+                    b'<' if rest.len() >= 8 && is_script_close_tag(&rest[..8]) => ("<\\/", 2),
+                    0x00 | 0x07 | 0x08 | 0x0B | 0x0C | 0x1B | 0xC2 | 0xE2 | 0xEF => {
+                        let Some(escape) = template_escape(rest) else { continue };
+                        // An odd run of preceding backslashes makes this character part of an
+                        // existing escape or line continuation.
+                        let backslashes =
+                            bytes[..index].iter().rev().take_while(|&&b| b == b'\\').count();
+                        if backslashes % 2 != 0 {
+                            continue;
+                        }
+                        escape
+                    }
+                    _ => continue,
+                };
+                print_raw(printer, &raw[start..index]);
+                printer.print_str(replacement);
+                start = index + len;
+            }
+        };
+
+        // Search in fixed-size chunks so the compiler can vectorize the candidate checks.
+        // For lead byte 0xE2, the filter admits third bytes 0x8B, 0xA8, and 0xA9.
+        // The scalar scan checks the full UTF-8 sequence.
+        let (chunks, _) = bytes[..bytes.len().saturating_sub(2)].as_chunks::<CHUNK_LEN>();
+        let (third_bytes, _) = bytes.get(2..).unwrap_or_default().as_chunks::<CHUNK_LEN>();
+        for (chunk_index, (chunk, third)) in chunks.iter().zip(third_bytes).enumerate() {
+            let mut candidates = 0;
+            for i in 0..CHUNK_LEN {
+                let byte = chunk[i];
+                let last = third[i];
+                candidates |= u8::from(is_ascii_template_escape_candidate(byte))
+                    | u8::from(byte == 0xC2)
+                    | u8::from(byte == 0xEF)
+                    | (u8::from(byte == 0xE2)
+                        & (u8::from(last == 0x8B) | u8::from(last & 0xFE == 0xA8)));
+            }
+            if candidates != 0 {
+                let from = chunk_index * CHUNK_LEN;
+                cold_branch(|| print_escapes(self, from, from + CHUNK_LEN));
+            }
+        }
+        print_escapes(self, chunks.len() * CHUNK_LEN, bytes.len());
+        print_raw(self, &raw[start..]);
     }
 
     /// Print a directive's raw string text, escaping non-ASCII characters under
@@ -1285,4 +1358,27 @@ impl<'a> Codegen<'a> {
     #[inline]
     #[expect(clippy::needless_pass_by_ref_mut, clippy::unused_self)]
     fn add_source_mapping_for_private_name(&mut self, _span: Span, _name: &str) {}
+}
+
+#[inline]
+#[expect(clippy::needless_bitwise_bool, reason = "Evaluate every comparison for vectorization")]
+fn is_ascii_template_escape_candidate(byte: u8) -> bool {
+    (byte == b'<')
+        | (byte == 0x00)
+        | (byte == 0x07)
+        | ((byte & !0x04) == 0x08)
+        | ((byte & !0x10) == 0x0B)
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn ascii_template_escape_candidates() {
+        for byte in [0x00, 0x07, 0x08, 0x0B, 0x0C, 0x1B, b'<'] {
+            assert!(
+                super::is_ascii_template_escape_candidate(byte),
+                "missing candidate {byte:#04x}"
+            );
+        }
+    }
 }

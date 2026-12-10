@@ -322,6 +322,11 @@ describe("strings", () => {
     ["paired surrogate", e(str("\ud83d\ude00")), '("😀");\n'],
     ["lone high surrogate", e(str("\ud800")), '("\\ud800");\n'],
     ["lone low surrogate", e(str("\udc00")), '("\\udc00");\n'],
+    [
+      "invisible characters",
+      e(str("\v\xAD\u200B\u2028\u2029\uFEFF\uFE00\uFE0F")),
+      '("\\v\\xAD\\u200B\\u2028\\u2029\\uFEFF\\uFE00\\uFE0F");\n',
+    ],
   ]);
 
   test("template literal quasis also escape script close tags", () => {
@@ -332,6 +337,32 @@ describe("strings", () => {
     );
     if (errors.length > 0) throw new Error(`fixture parse failed: ${errors[0].message}`);
     expect(printSync(parsed).code).toBe("const value = `before <\\/ScRiPt> after`;\n");
+  });
+
+  test("escapes invisible characters in untagged template quasis", () => {
+    const raw = "\u000B\u00AD\u200B\u2028\u2029\uFEFF\uFE00\uFE0F";
+    const tagged = "const tagged = String.raw`" + raw + "`;\n";
+    const { program: parsed, errors } = parseSync(
+      "fixture.js",
+      "const value = `" + raw + "`;\n" + tagged,
+      PARSE_OPTIONS,
+    );
+    if (errors.length > 0) throw new Error(`fixture parse failed: ${errors[0].message}`);
+    expect(printSync(parsed).code).toBe(
+      "const value = `\\v\\xAD\\u200B\\u2028\\u2029\\uFEFF\\uFE00\\uFE0F`;\n" + tagged,
+    );
+  });
+
+  test("escapes control characters in untagged template quasis", () => {
+    const raw = "\x008\0\x07\b\f\x1B";
+    const tagged = "const tagged = String.raw`" + raw + "`;\n";
+    const { program: parsed, errors } = parseSync(
+      "fixture.js",
+      "const value = `" + raw + "`;\n" + tagged,
+      PARSE_OPTIONS,
+    );
+    if (errors.length > 0) throw new Error(`fixture parse failed: ${errors[0].message}`);
+    expect(printSync(parsed).code).toBe("const value = `\\x008\\0\\x07\\b\\f\\x1B`;\n" + tagged);
   });
 });
 

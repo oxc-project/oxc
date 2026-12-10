@@ -205,6 +205,44 @@ fn run_with_binding_spans(
 }
 
 #[test]
+fn minified_template_string_invisible_characters() {
+    let output = run(
+        r#"result = new RegExp(`[${"\v\xAD\u200B\u2028\u2029\uFEFF\uFE00-\uFE0F"}]`).source;"#,
+        SourceType::mjs(),
+        Some(CompressOptions::default()),
+    );
+    assert_eq!(
+        output,
+        "result = (/* @__PURE__ */ RegExp('[\\v\\xAD\\u200B\\u2028\\u2029\\uFEFF\\uFE00-\\uFE0F]')).source;\n"
+    );
+}
+
+#[test]
+fn dce_template_control_characters() {
+    let dce = |source: &str| {
+        let allocator = Allocator::default();
+        let parsed = Source::from_str(source, SourceType::mjs(), &allocator).parse();
+        assert!(parsed.diagnostics.is_empty());
+        let mut program = parsed.program;
+        let result = oxc_minifier::Minifier::new(oxc_minifier::MinifierOptions {
+            mangle: None,
+            compress: Some(CompressOptions::dce()),
+            ..Default::default()
+        })
+        .dce(&allocator, &mut program);
+        Codegen::new()
+            .with_options(CodegenOptions::minify())
+            .with_scoping(result.scoping)
+            .build(&program)
+            .code
+    };
+
+    let mixed = r"globalThis.result = (x) => `A${'\0'}8${x}${'\x07\b\f\x1B'}`;";
+    let output = dce(mixed);
+    assert!(output.contains(r"`A\x008${x}\x07\b\f\x1B`"), "{output:?}");
+}
+
+#[test]
 fn minified_template_dollar_escapes() {
     fn minify(source: &str) -> String {
         let allocator = Allocator::default();
