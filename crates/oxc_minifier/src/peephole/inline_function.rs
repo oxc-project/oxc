@@ -1,5 +1,3 @@
-use rustc_hash::{FxBuildHasher, FxHashMap};
-
 use oxc_allocator::{ArenaBox, ArenaVec};
 use oxc_ast::ast::*;
 use oxc_ast_visit::{VisitJsMut, walk_js_mut};
@@ -10,8 +8,6 @@ use oxc_syntax::{operator::UnaryOperator, scope::ScopeId, symbol::SymbolId};
 
 use super::PeepholeOptimizations;
 use crate::TraverseCtx;
-
-const INLINE_LOOKUP_LIMIT: usize = 8;
 
 struct Candidate {
     stmt_idx: usize,
@@ -137,13 +133,8 @@ impl<'a> PeepholeOptimizations {
             }
         }
 
-        let by_symbol = (candidates.len() > INLINE_LOOKUP_LIMIT).then(|| {
-            let mut map = FxHashMap::with_capacity_and_hasher(candidates.len(), FxBuildHasher);
-            for (candidate_idx, candidate) in candidates.iter().enumerate() {
-                map.insert(candidate.symbol_id, candidate_idx);
-            }
-            map
-        });
+        // Sorted for `lookup_candidate`; placement uses `stmt_idx`, not this order.
+        candidates.sort_unstable_by_key(|c| c.symbol_id);
 
         // Walk each statement while holding the others, so a candidate's declaration
         // is moved out of its slot (and the placeholder allocated) only once its sole
@@ -153,15 +144,11 @@ impl<'a> PeepholeOptimizations {
         // drop_statement.
         let mut remaining = candidates.len();
         for stmt_idx in 0..stmts.len() {
-            if remaining == 0 {
-                break;
-            }
             let (before, rest) = stmts.split_at_mut(stmt_idx);
             let Some((current, after)) = rest.split_first_mut() else { unreachable!() };
             let mut inliner = FunctionInliner {
                 ctx,
                 candidates: &mut candidates,
-                by_symbol: by_symbol.as_ref(),
                 remaining,
                 stmt_idx,
                 before,
@@ -169,6 +156,9 @@ impl<'a> PeepholeOptimizations {
             };
             inliner.visit_statement(current);
             remaining = inliner.remaining;
+            if remaining == 0 {
+                break;
+            }
         }
     }
 }
@@ -253,7 +243,6 @@ fn collect_nested_annex_b_functions<'a>(
 struct FunctionInliner<'a, 's> {
     ctx: &'s mut TraverseCtx<'a>,
     candidates: &'s mut ArenaVec<'a, Candidate>,
-    by_symbol: Option<&'s FxHashMap<SymbolId, usize>>,
     remaining: usize,
     /// Index of the statement being walked.
     stmt_idx: usize,
@@ -280,11 +269,7 @@ impl<'a> FunctionInliner<'a, '_> {
     }
 
     fn lookup_candidate(&self, symbol_id: SymbolId) -> Option<usize> {
-        if let Some(by_symbol) = &self.by_symbol {
-            by_symbol.get(&symbol_id).copied()
-        } else {
-            self.candidates.iter().position(|c| c.symbol_id == symbol_id)
-        }
+        self.candidates.binary_search_by_key(&symbol_id, |c| c.symbol_id).ok()
     }
 
     /// Try to replace `expr` (an `IdentifierReference` to a single-use candidate)
