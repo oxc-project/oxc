@@ -163,6 +163,14 @@ pub struct MinifierState<'a> {
 
     /// Reused statement indices for retrying declarations dirtied this pass.
     pub(crate) dirty_statement_scratch: ArenaVec<'a, usize>,
+
+    /// `pass_changes.dirty_symbols.len()` when each enclosing statement list
+    /// was entered. Symbols dirtied before a list was entered are seen by the
+    /// list's own statement processing, so only later ones need a retry.
+    pub(crate) dirty_marks: Vec<usize>,
+
+    /// The mark of the statement list `minimize_statements` is processing.
+    pub(crate) dirty_since: usize,
 }
 
 impl<'a> MinifierState<'a> {
@@ -190,6 +198,8 @@ impl<'a> MinifierState<'a> {
                 allocator,
             ),
             dirty_statement_scratch: ArenaVec::new_in(&allocator),
+            dirty_marks: Vec::new(),
+            dirty_since: 0,
         }
     }
 

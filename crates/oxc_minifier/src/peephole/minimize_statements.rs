@@ -129,7 +129,9 @@ impl<'a> PeepholeOptimizations {
     ///
     /// Based on the approach in #25589.
     fn drain_dirty_declarators(stmts: &mut ArenaVec<'a, Statement<'a>>, ctx: &mut TraverseCtx<'a>) {
-        if ctx.state.pass_changes.dirty_symbols.is_empty()
+        // Only symbols dirtied after this list was entered need a retry.
+        let since = ctx.state.dirty_since.min(ctx.state.pass_changes.dirty_symbols.len());
+        if ctx.state.pass_changes.dirty_symbols.len() == since
             || !Self::can_remove_unused_declarators(ctx)
         {
             return;
@@ -175,7 +177,7 @@ impl<'a> PeepholeOptimizations {
         let mut pending = BitSet::new_in(stmts.len(), ctx.allocator());
         let empty = ArenaVec::new_in(ctx);
         let mut worklist = std::mem::replace(&mut ctx.state.dirty_statement_scratch, empty);
-        let mut cursor = 0;
+        let mut cursor = since;
 
         loop {
             while cursor < ctx.state.pass_changes.dirty_symbols.len() {
