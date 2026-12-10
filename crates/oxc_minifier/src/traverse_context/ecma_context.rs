@@ -495,7 +495,41 @@ impl<'a> TraverseCtx<'a, MinifierState<'a>> {
         }
         reference.flags_mut().insert(ReferenceFlags::Read);
         if let Some(symbol_id) = reference.symbol_id() {
-            self.state.symbols.record_reference(symbol_id, ReferenceFlags::Read);
+            self.state.symbols.record_read(symbol_id);
+        }
+    }
+
+    /// Whether no resolved reference to `symbol_id` is left in the AST,
+    /// counting references dropped earlier in this pass as gone.
+    ///
+    /// Scoping keeps dropped references until the pass finishes, so
+    /// `Scoping::symbol_is_unused` only sees them leave on the next pass. The
+    /// binding's per-pass `live` count is a cheap filter; scoping confirms
+    /// that every resolved reference was dropped. A bound reference minted
+    /// without `create_counted_reference` is a bug that debug builds catch
+    /// here; release builds then keep the binding instead of removing it.
+    pub fn symbol_has_no_live_references(&self, symbol_id: SymbolId) -> bool {
+        self.debug_assert_reference_counts_current(symbol_id);
+        let counted_unused =
+            self.state.symbols.value(symbol_id).is_some_and(|value| value.references.is_unused());
+        let removed_references = &self.state.pass_changes.removed_references;
+        let all_dropped = || {
+            self.scoping()
+                .get_resolved_reference_ids(symbol_id)
+                .iter()
+                .all(|reference_id| removed_references.contains(reference_id.index()))
+        };
+        if counted_unused {
+            let all_dropped = all_dropped();
+            debug_assert!(
+                all_dropped,
+                "`{}` has no counted live references but scoping still has one. A site \
+                 minted a bound reference without `create_counted_reference`",
+                self.scoping().symbol_name(symbol_id),
+            );
+            all_dropped
+        } else {
+            self.scoping().symbol_is_unused(symbol_id)
         }
     }
 

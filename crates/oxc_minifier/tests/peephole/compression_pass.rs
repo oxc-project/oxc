@@ -89,6 +89,14 @@ fn dropped_reads_leave_reference_counts_in_same_pass() {
 }
 
 #[test]
+fn removed_references_are_visible_within_pass() {
+    // Removing `d` drops its read of `c`, which leaves `c` unused in the same
+    // pass, and so on down the chain.
+    let options = CompressOptions::smallest();
+    test_options_with_iterations("var d = c; var c = b; var b = a; var a = 0;", "", 1, &options);
+}
+
+#[test]
 fn normalize_flushes_before_initial_liveness() {
     let options = CompressOptions { drop_console: true, ..CompressOptions::smallest() };
     test_options("console.log(eval('x')); function f() { f() }", "", &options);

@@ -140,7 +140,7 @@ impl<'a> Visit<'a> for DroppedSubtreeCollector<'a, '_> {
             self.pass_changes.removed_references.set_bit(idx);
             let reference = self.scoping.get_reference(reference_id);
             if let Some(symbol_id) = reference.symbol_id() {
-                self.symbols.forget_read_reference(symbol_id, reference.flags());
+                self.symbols.forget_reference(symbol_id, reference.flags());
             }
         }
     }

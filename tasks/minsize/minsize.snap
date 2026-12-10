@@ -21,7 +21,7 @@ Original    | minified    | minified    | gzip        | gzip        | Iterations
 
 3.20 MB     | 957,257 B   | 1.01 MB     | 316,124 B   | 331.56 kB   |           3 | echarts.js
 
-6.69 MB     | 2,118,882 B | 2.31 MB     | 452,472 B   | 488.28 kB   |           4 | antd.js
+6.69 MB     | 2,118,882 B | 2.31 MB     | 452,472 B   | 488.28 kB   |           3 | antd.js
 
 10.95 MB    | 3,299,332 B | 3.49 MB     | 842,535 B   | 915.50 kB   |           4 | typescript.js
 
