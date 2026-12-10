@@ -74,11 +74,19 @@ impl<'a> SymbolState<'a> {
         }
     }
 
-    /// Stop counting the read of a reference to `symbol_id` that left the AST.
+    /// Count `Read` added to an existing reference to `symbol_id`.
     #[inline]
-    pub fn forget_read_reference(&mut self, symbol_id: SymbolId, flags: ReferenceFlags) {
+    pub fn record_read(&mut self, symbol_id: SymbolId) {
         if let Some(value) = self.values.get_mut(symbol_id).and_then(Option::as_mut) {
-            value.references.forget_read(flags);
+            value.references.add_read();
+        }
+    }
+
+    /// Stop counting a reference to `symbol_id` that left the AST.
+    #[inline]
+    pub fn forget_reference(&mut self, symbol_id: SymbolId, flags: ReferenceFlags) {
+        if let Some(value) = self.values.get_mut(symbol_id).and_then(Option::as_mut) {
+            value.references.forget(flags);
         }
     }
 

@@ -1,4 +1,4 @@
-use crate::{test, test_same, test_target, test_target_same};
+use crate::{test, test_same, test_smallest, test_target, test_target_same};
 
 /** Check that removing blocks with 1 child works */
 #[test]
@@ -1519,4 +1519,19 @@ fn test_fold_equal_branches_keeps_indirect_access() {
     test("var c; (c ? foo : foo)('x')", "var c; foo('x')");
     // A side-effectful test folds to a sequence, which stays indirect.
     test("(c() ? eval : eval)('x')", "(c(), eval)('x')");
+}
+
+#[test]
+fn test_rotate_logical_out_of_sequence() {
+    // "a op (b, c op d)" => "a op (b, c) op d" when `c` would need parentheses.
+    test("function f(){if(a){b();if(c||d)e()}}", "function f(){a&&(b(),c||d)&&e()}");
+    test("function f(){if(a){b();if(c=d)e()}}", "function f(){a&&(b(),c=d)&&e()}");
+    // Otherwise nothing is saved, so the shape is left alone.
+    test("function f(){if(a){b();if(c)e()}}", "function f(){a&&(b(),c&&e())}");
+    // Reduced from yaml's parse-cst.js: the single-use `msg` declaration is removed
+    // in the same pass, so the inner `if` folds before the outer one.
+    test_smallest(
+        "export function f(s,o,l,i,c){if(o<=l+i){c=s[o];if(o<l+i||c!==']'){const msg='m';this.e=new E(this,msg)}}}",
+        "export function f(s,o,l,i,c){o<=l+i&&(c=s[o],o<l+i||c!==']')&&(this.e=new E(this,'m'))}",
+    );
 }

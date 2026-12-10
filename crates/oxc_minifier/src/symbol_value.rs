@@ -28,9 +28,13 @@ pub enum FreshValueKind {
 
 /// Cached counts for the resolved references to a symbol.
 ///
-/// Reads stay current within a pass: dropping a reference removes its read,
-/// and new reads are counted where they are created. Dropped writes stay
-/// counted until the next pass. See
+/// Reads and live references stay current within a pass: dropping a
+/// reference removes it from both, and new references and reads are counted
+/// where they are created. `writes` keeps dropped writes until the next pass,
+/// because a dropped write reference does not always drop the write (see
+/// [`Self::forget`]). Declaration removal uses the live count
+/// (`TraverseCtx::symbol_has_no_live_references`); that is sound because a merged write
+/// such as `var x; x = 1` → `var x = 1` leaves no assignment behind. See
 /// `TraverseCtx::debug_assert_reference_counts_current`.
 ///
 /// Keep queries here so consumers do not have to coordinate related counters
@@ -41,12 +45,17 @@ pub struct ReferenceCounts {
     reads: u32,
     writes: u32,
     member_write_target_reads: u32,
+    /// Resolved references still in the AST, reads and writes alike. Unlike
+    /// `writes`, this drops when a write reference is dropped, so it answers
+    /// "is the binding referenced at all" within a pass.
+    live: u32,
 }
 
 impl ReferenceCounts {
     #[inline]
     pub fn record(&mut self, flags: ReferenceFlags) {
         debug_assert!(!flags.is_member_write_target() || flags.is_read());
+        self.live += 1;
         if flags.is_read() {
             self.reads += 1;
         }
@@ -58,14 +67,22 @@ impl ReferenceCounts {
         }
     }
 
-    /// Remove the read that [`Self::record`] counted for a reference that
-    /// left the AST, so reads stay current within a pass.
+    /// Count `Read` added to a reference that [`Self::record`] already counted.
+    #[inline]
+    pub fn add_read(&mut self) {
+        self.reads += 1;
+    }
+
+    /// Forget a reference that [`Self::record`] counted and that left the AST,
+    /// so reads and live references stay current within a pass.
     ///
     /// Writes stay counted. Dropping a write reference does not always drop
     /// the write: merging `var x; x = 1` into `var x = 1` moves the value into
     /// an initializer that `SymbolValue::initialized_constant` never saw.
     #[inline]
-    pub fn forget_read(&mut self, flags: ReferenceFlags) {
+    pub fn forget(&mut self, flags: ReferenceFlags) {
+        debug_assert!(self.live > 0);
+        self.live -= 1;
         if flags.is_read() {
             debug_assert!(self.reads > 0);
             self.reads -= 1;
@@ -77,12 +94,19 @@ impl ReferenceCounts {
     }
 
     /// Whether these counts match `current`, the counts of the references
-    /// still live in scoping: the same reads and member-write-target reads,
-    /// and at least as many writes (see [`Self::forget_read`]).
+    /// still live in scoping: the same reads, member-write-target reads and
+    /// live references, and at least as many writes (see [`Self::forget`]).
     pub fn is_current(self, current: Self) -> bool {
-        self.reads == current.reads
+        self.live == current.live
+            && self.reads == current.reads
             && self.member_write_target_reads == current.member_write_target_reads
             && self.writes >= current.writes
+    }
+
+    /// No resolved reference to the binding is left in the AST.
+    #[inline]
+    pub fn is_unused(self) -> bool {
+        self.live == 0
     }
 
     #[inline]

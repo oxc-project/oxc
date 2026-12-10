@@ -47,6 +47,31 @@ impl<'a> PeepholeOptimizations {
                     a = Self::join_with_left_associative_op(span, op, a, left, ctx);
                     b = right;
                 }
+                // "a op (b, c op d)" => "a op (b, c) op d" when `c` needs parentheses
+                // as the left operand of `op`, which the sequence's own parentheses
+                // then cover: "a && (b, (c || d) && e)" => "a && (b, c || d) && e"
+                Expression::SequenceExpression(mut sequence_expr)
+                    if matches!(
+                        sequence_expr.expressions.last(),
+                        Some(Expression::LogicalExpression(last))
+                            if last.operator == op && Self::binds_looser_than_logical(&last.left, op)
+                    ) =>
+                {
+                    let Some(Expression::LogicalExpression(last)) = sequence_expr.expressions.pop()
+                    else {
+                        unreachable!()
+                    };
+                    let LogicalExpression { left, right, .. } = last.unbox();
+                    sequence_expr.expressions.push(left);
+                    a = Self::join_with_left_associative_op(
+                        span,
+                        op,
+                        a,
+                        Expression::SequenceExpression(sequence_expr),
+                        ctx,
+                    );
+                    b = right;
+                }
                 b => break b,
             }
         };
@@ -55,6 +80,19 @@ impl<'a> PeepholeOptimizations {
         let mut logic_expr = Expression::new_logical_expression(span, a, op, b, ctx);
         Self::minimize_logical_expression(&mut logic_expr, ctx);
         logic_expr
+    }
+
+    /// Whether `expr` needs parentheses as the left operand of a logical `op`.
+    fn binds_looser_than_logical(expr: &Expression<'a>, op: LogicalOperator) -> bool {
+        match expr {
+            Expression::LogicalExpression(e) => e.operator != op,
+            Expression::AssignmentExpression(_)
+            | Expression::ConditionalExpression(_)
+            | Expression::ArrowFunctionExpression(_)
+            | Expression::YieldExpression(_)
+            | Expression::SequenceExpression(_) => true,
+            _ => false,
+        }
     }
 
     // `typeof foo === 'number'` -> `typeof foo == 'number'`

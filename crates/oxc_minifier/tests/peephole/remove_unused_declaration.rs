@@ -738,15 +738,33 @@ fn recursive_function_with_var_redeclaration() {
 }
 
 #[test]
-fn recursive_function_var_redeclaration_converges_on_count_pass() {
+fn recursive_function_var_redeclaration_uses_current_pass_reference_count() {
     let options = CompressOptions::smallest();
-    test_options_with_iterations("function f() { f() } var f;", "", 2, &options);
+    test_options_with_iterations("function f() { f() } var f;", "", 1, &options);
 
     // The first pass removes the function using published graph deadness.
-    // Its body reference is pruned only at the following flush, so a capped
-    // run conservatively retains the sibling `var` declaration.
+    // Dropping its body forgets the body's reference, so the sibling `var`
+    // sees no references left and both declarations go before the flush.
     let options = CompressOptions { max_iterations: Some(0), ..CompressOptions::smallest() };
-    test_options_once_with_iterations("function f() { f() } var f;", "var f;", 0, &options);
+    test_options_once_with_iterations("function f() { f() } var f;", "", 0, &options);
+
+    // Merging `x = g()` into the declarator leaves no assignment behind, so
+    // the binding is unused and only the call stays.
+    test_options_once_with_iterations("if (false) x; var x; x = g();", "g();", 0, &options);
+    // Dropping one read keeps a binding that still has another.
+    test_options_once_with_iterations(
+        "if (false) x; var x = g(); h(x);",
+        "var x = g(); h(x);",
+        0,
+        &options,
+    );
+    // A read from a closure that stays in the program also keeps it.
+    test_options_once_with_iterations(
+        "if (false) x; var x = g(); h(() => x);",
+        "var x = g(); h(() => x);",
+        0,
+        &options,
+    );
 }
 
 // ---- Export observability ----
