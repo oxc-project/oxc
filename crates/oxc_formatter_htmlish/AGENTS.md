@@ -91,7 +91,12 @@ A Vue release reading more of the text adds a row here, and its rule.
 #### What Angular reads
 
 The output parses to the input's template AST, its expressions and i18n messages included.
-The oracle is `@angular/compiler`'s `parseTemplate` (22.2.5), spans aside: oxc-htmlish-parser's `tasks/differential` pins it (`probe.ts angular <source>`).
+The oracle is the latest stable `@angular/compiler`'s `parseTemplate`, spans aside:
+oxc-htmlish-parser's `tasks/differential` pins it (`probe.ts angular <source>`; its AGENTS.md "The one rule" names the version).
+The output reads as the input does in every release Angular still supports (active and LTS), not in the oracle's only:
+no two tokens are glued into one that another release reads otherwise,
+so `- -a` prints `-(-a)`, never `--a`, which 22.2 reads as two negations and 22.3 as a decrement
+(apps/oxfmt's `conformance/fixtures/js-in-angular/update-formatted.component.html`).
 The formatter cannot see `preserveWhitespaces` (a component's, the app's, or `ngPreserveWhitespaces`), so a whitespace change must render the same under both:
 
 - `false` (the default) drops a whitespace-only text: whitespace added in a text renders, where only whitespace-only text was it does not
