@@ -13,11 +13,11 @@ use crate::TraverseCtx;
 
 const INLINE_LOOKUP_LIMIT: usize = 8;
 
-struct Candidate<'a> {
+struct Candidate {
     stmt_idx: usize,
     symbol_id: SymbolId,
     scope_id: ScopeId,
-    function: Option<ArenaBox<'a, Function<'a>>>,
+    placed: bool,
 }
 
 impl<'a> PeepholeOptimizations {
@@ -107,12 +107,7 @@ impl<'a> PeepholeOptimizations {
             }
 
             any_sloppy |= is_sloppy;
-            candidates.push(Candidate {
-                stmt_idx,
-                symbol_id,
-                scope_id: f_scope_id,
-                function: None,
-            });
+            candidates.push(Candidate { stmt_idx, symbol_id, scope_id: f_scope_id, placed: false });
         }
 
         if candidates.is_empty() {
@@ -150,32 +145,30 @@ impl<'a> PeepholeOptimizations {
             map
         });
 
-        for candidate in &mut candidates {
-            let empty = Statement::new_empty_statement(SPAN, ctx);
-            let Statement::FunctionDeclaration(func) =
-                std::mem::replace(&mut stmts[candidate.stmt_idx], empty)
-            else {
-                unreachable!();
-            };
-            candidate.function = Some(func);
-        }
-
-        let remaining = candidates.len();
-        let mut inliner = FunctionInliner { ctx, candidates, by_symbol, remaining };
-
-        for stmt in stmts.iter_mut() {
-            if inliner.remaining == 0 {
+        // Walk each statement while holding the others, so a candidate's declaration
+        // is moved out of its slot (and the placeholder allocated) only once its sole
+        // reference is placed. Unplaced declarations stay where they are; the walker
+        // does not enter function bodies, so visiting them is a no-op. Placed slots
+        // become EmptyStatement and are dropped by minimize_statements without
+        // drop_statement.
+        let mut remaining = candidates.len();
+        for stmt_idx in 0..stmts.len() {
+            if remaining == 0 {
                 break;
             }
-            inliner.visit_statement(stmt);
-        }
-
-        // Restore any unplaced candidates; placed slots remain EmptyStatement
-        // and are dropped by minimize_statements without drop_statement.
-        for candidate in inliner.candidates {
-            if let Some(func) = candidate.function {
-                stmts[candidate.stmt_idx] = Statement::FunctionDeclaration(func);
-            }
+            let (before, rest) = stmts.split_at_mut(stmt_idx);
+            let Some((current, after)) = rest.split_first_mut() else { unreachable!() };
+            let mut inliner = FunctionInliner {
+                ctx,
+                candidates: &mut candidates,
+                by_symbol: by_symbol.as_ref(),
+                remaining,
+                stmt_idx,
+                before,
+                after,
+            };
+            inliner.visit_statement(current);
+            remaining = inliner.remaining;
         }
     }
 }
@@ -257,14 +250,35 @@ fn collect_nested_annex_b_functions<'a>(
     }
 }
 
-struct FunctionInliner<'a, 'ctx> {
-    ctx: &'ctx mut TraverseCtx<'a>,
-    candidates: ArenaVec<'a, Candidate<'a>>,
-    by_symbol: Option<FxHashMap<SymbolId, usize>>,
+struct FunctionInliner<'a, 's> {
+    ctx: &'s mut TraverseCtx<'a>,
+    candidates: &'s mut ArenaVec<'a, Candidate>,
+    by_symbol: Option<&'s FxHashMap<SymbolId, usize>>,
     remaining: usize,
+    /// Index of the statement being walked.
+    stmt_idx: usize,
+    /// Statements before and after `stmt_idx`, where candidate declarations live.
+    before: &'s mut [Statement<'a>],
+    after: &'s mut [Statement<'a>],
 }
 
 impl<'a> FunctionInliner<'a, '_> {
+    /// Move the candidate's declaration out of its statement slot, leaving an
+    /// `EmptyStatement`.
+    fn take_function(&mut self, candidate_stmt_idx: usize) -> ArenaBox<'a, Function<'a>> {
+        let slot = if candidate_stmt_idx < self.stmt_idx {
+            &mut self.before[candidate_stmt_idx]
+        } else {
+            debug_assert!(candidate_stmt_idx > self.stmt_idx);
+            &mut self.after[candidate_stmt_idx - self.stmt_idx - 1]
+        };
+        let empty = Statement::new_empty_statement(SPAN, self.ctx);
+        let Statement::FunctionDeclaration(func) = std::mem::replace(slot, empty) else {
+            unreachable!();
+        };
+        func
+    }
+
     fn lookup_candidate(&self, symbol_id: SymbolId) -> Option<usize> {
         if let Some(by_symbol) = &self.by_symbol {
             by_symbol.get(&symbol_id).copied()
@@ -280,8 +294,14 @@ impl<'a> FunctionInliner<'a, '_> {
         let reference_id = ident.reference_id.get()?;
         let symbol_id = self.ctx.scoping().get_reference(reference_id).symbol_id()?;
         let candidate_idx = self.lookup_candidate(symbol_id)?;
-        let scope_id = self.candidates[candidate_idx].scope_id;
-        let mut func = self.candidates[candidate_idx].function.take()?;
+        let candidate = &mut self.candidates[candidate_idx];
+        if candidate.placed {
+            return None;
+        }
+        candidate.placed = true;
+        let scope_id = candidate.scope_id;
+        let candidate_stmt_idx = candidate.stmt_idx;
+        let mut func = self.take_function(candidate_stmt_idx);
         let pure = func.pure;
 
         if let Some(liveness) = self.ctx.state.symbols.liveness_mut() {
