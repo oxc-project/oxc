@@ -5,9 +5,9 @@ checker.ts:
   sys deallocs: 39
   sys alloc bytes: 14996708 # 15.00 MB
   sys peak growth: 10169664 # 10.17 MB
-  arena allocs: 35188
-  arena reallocs: 2170
-  arena size: 17022952 # 17.02 MB
+  arena allocs: 35190
+  arena reallocs: 2180
+  arena size: 17032416 # 17.03 MB
 
 App.tsx:
   file size: 415342 # 415.34 kB
@@ -16,8 +16,8 @@ App.tsx:
   sys deallocs: 37
   sys alloc bytes: 2127257 # 2.13 MB
   sys peak growth: 1612528 # 1.61 MB
-  arena allocs: 5229
-  arena reallocs: 414
+  arena allocs: 5231
+  arena reallocs: 420
   arena size: 2867600 # 2.87 MB
 
 RadixUIAdoptionSection.jsx:
@@ -27,7 +27,7 @@ RadixUIAdoptionSection.jsx:
   sys deallocs: 23
   sys alloc bytes: 18056 # 18.06 kB
   sys peak growth: 11700 # 11.70 kB
-  arena allocs: 35
+  arena allocs: 36
   arena reallocs: 0
   arena size: 37216 # 37.22 kB
 
@@ -38,9 +38,9 @@ pdf.mjs:
   sys deallocs: 1935
   sys alloc bytes: 5288811 # 5.29 MB
   sys peak growth: 3693601 # 3.69 MB
-  arena allocs: 13624
-  arena reallocs: 1350
-  arena size: 5410440 # 5.41 MB
+  arena allocs: 13626
+  arena reallocs: 1358
+  arena size: 5413056 # 5.41 MB
 
 antd.js:
   file size: 6686316 # 6.69 MB
@@ -49,9 +49,9 @@ antd.js:
   sys deallocs: 145
   sys alloc bytes: 30318487 # 30.32 MB
   sys peak growth: 19934797 # 19.93 MB
-  arena allocs: 120135
-  arena reallocs: 9205
-  arena size: 40296104 # 40.30 MB
+  arena allocs: 121599
+  arena reallocs: 9212
+  arena size: 40373712 # 40.37 MB
 
 binder.ts:
   file size: 193077 # 193.08 kB
@@ -60,17 +60,17 @@ binder.ts:
   sys deallocs: 27
   sys alloc bytes: 963582 # 963.58 kB
   sys peak growth: 657476 # 657.48 kB
-  arena allocs: 2319
-  arena reallocs: 191
+  arena allocs: 2321
+  arena reallocs: 196
   arena size: 1179720 # 1.18 MB
 
 kitchen-sink.tsx:
   file size: 732898 # 732.90 kB
-  sys allocs: 364
+  sys allocs: 355
   sys reallocs: 174
-  sys deallocs: 364
+  sys deallocs: 355
   sys alloc bytes: 5287571 # 5.29 MB
   sys peak growth: 3707674 # 3.71 MB
-  arena allocs: 18661
-  arena reallocs: 835
-  arena size: 7786840 # 7.79 MB
+  arena allocs: 17005
+  arena reallocs: 848
+  arena size: 7747080 # 7.75 MB
