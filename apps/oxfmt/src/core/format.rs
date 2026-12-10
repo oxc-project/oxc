@@ -196,7 +196,7 @@ impl SourceFormatter {
                 let session = self.root_session(allocator, &dispatch_config);
                 let options = dispatch_config.xml_options();
                 oxc_formatter_xml::format_with_session(&session, source_text, options)
-                    .and_then(|formatted| print(formatted, &path))
+                    .and_then(print)
             }
             FormatStrategy::Native(NativeLanguage::Html(variant)) => {
                 let dispatch_config =

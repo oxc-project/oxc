@@ -370,7 +370,8 @@ pub fn build_dispatcher(
                         session,
                         text,
                         dispatch_config.xml_options(),
-                    ),
+                    )
+                    .map_err(Into::into),
                     NativeLanguage::Html(variant) => {
                         // Every part is embedded in its parent, but a JSDoc code block, formatted on its own
                         let html_part = request.parent_context_as::<HtmlishEmbeddedIn>();

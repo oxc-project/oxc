@@ -20,7 +20,7 @@ use crate::{
 /// Returns an [`OxcDiagnostic`] when the parser reports broken structure.
 pub fn format<'a>(
     allocator: &'a Allocator,
-    source_text: &str,
+    source_text: &'a str,
     options: XmlFormatOptions,
 ) -> Result<Formatted<'a, XmlFormatContext<'a>>, OxcDiagnostic> {
     format_with_session(
@@ -36,7 +36,7 @@ pub fn format<'a>(
 /// Same as [`format()`].
 pub fn format_with_session<'a>(
     session: &FormatSession<'a>,
-    source_text: &str,
+    source_text: &'a str,
     options: XmlFormatOptions,
 ) -> Result<Formatted<'a, XmlFormatContext<'a>>, OxcDiagnostic> {
     debug_assert!(
@@ -79,7 +79,7 @@ pub struct ParsedXml<'a> {
 /// Same as [`format()`].
 pub fn parse_for_format<'a>(
     allocator: &'a Allocator,
-    source_text: &str,
+    source_text: &'a str,
     _options: &XmlFormatOptions,
 ) -> Result<ParsedXml<'a>, OxcDiagnostic> {
     let (has_bom, stripped) = split_bom(source_text);
@@ -96,7 +96,7 @@ pub fn parse_for_format<'a>(
 /// Same as [`format()`].
 pub fn format_to_ir<'a>(
     session: &FormatSession<'a>,
-    source_text: &str,
+    source_text: &'a str,
     options: XmlFormatOptions,
 ) -> Result<EmbeddedIr<'a>, OxcDiagnostic> {
     let allocator = session.allocator();
@@ -113,12 +113,11 @@ pub fn format_to_ir<'a>(
 
 fn parse_root<'a>(
     allocator: &'a Allocator,
-    source_text: &str,
+    source_text: &'a str,
     has_bom: bool,
 ) -> Result<ParsedXml<'a>, OxcDiagnostic> {
     // The printer slices verbatim text from the source, and the IR forbids `\r`.
-    let source: &'a str =
-        allocator.alloc_str(&oxc_formatter_core::normalize_newlines(source_text, ['\r']));
+    let source = oxc_formatter_core::normalize_newlines_in(source_text, allocator);
     let root = Parser::new(allocator, source).parse().map_err(|diagnostic| {
         let mut err = OxcDiagnostic::error(format!("Syntax error: {diagnostic}"))
             .with_label(oxc_span::Span::new(diagnostic.span.start, diagnostic.span.end));
