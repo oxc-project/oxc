@@ -29,7 +29,7 @@
 //!   all of it, even though most of it is usually never used.
 //!   Instead, we reserve 6 GiB of address space via `VirtualAlloc`, without committing it, and use the part of it
 //!   which is aligned on `BLOCK_ALIGN` (4 GiB). Memory is committed lazily, as the `Arena` grows.
-//!   See `windows.rs` for details.
+//!   See `vm.rs` for details.
 //!
 //! * Other: Same as Mac and Linux.
 //!   Note: Fixed size arenas are only supported on 64-bit platforms, so WASM32 is not relevant here.
@@ -46,9 +46,21 @@ use crate::fixed_size::{BLOCK_ALIGN, BLOCK_SIZE};
 use super::{Arena, CHUNK_ALIGN, CHUNK_FOOTER_SIZE, ChunkFooter};
 
 #[cfg(target_os = "windows")]
-mod windows;
+mod vm;
 #[cfg(target_os = "windows")]
-use windows::dealloc_fixed_size_arena_chunk;
+use vm::dealloc_fixed_size_arena_chunk;
+
+#[cfg(target_os = "windows")]
+mod vm_windows;
+#[cfg(target_os = "windows")]
+use vm_windows::PAGE_SIZE;
+#[cfg(all(target_os = "windows", not(miri)))]
+use vm_windows::VirtualMemory;
+
+#[cfg(all(target_os = "windows", miri))]
+mod vm_miri;
+#[cfg(all(target_os = "windows", miri))]
+use vm_miri::VirtualMemory;
 
 #[cfg(not(target_os = "windows"))]
 mod unix;
