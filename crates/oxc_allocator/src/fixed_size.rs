@@ -5,7 +5,6 @@
 //! - [`Allocator::fixed_size_block_ptr`]
 //! - [`Allocator::set_cursor_ptr`]
 //! - [`Allocator::fixed_size_id`]
-//! - [`Allocator::fixed_size_is_double_owned_flag`]
 //! - [`Allocator::acquire_fixed_size`]
 //! - [`Allocator::release_fixed_size`]
 //! - [`RawTransferMetadata`]
@@ -29,10 +28,7 @@
 //! whether to free the block. So ownerships can be acquired and released while another thread is using
 //! an [`Allocator`] which owns the block.
 
-use std::{
-    ptr::NonNull,
-    sync::atomic::{AtomicBool, Ordering},
-};
+use std::{ptr::NonNull, sync::atomic::Ordering};
 
 use oxc_ast_macros::ast;
 
@@ -148,28 +144,6 @@ impl Allocator {
     pub unsafe fn fixed_size_id(&self) -> u32 {
         // SAFETY: Safety requirements of `Arena::fixed_size_id` are the same as for this method
         unsafe { self.arena().fixed_size_id() }
-    }
-
-    /// Get reference to `is_double_owned` flag of this fixed-size [`Allocator`].
-    ///
-    /// The flag is stored in the memory backing the [`Allocator`].
-    /// It's `true` if both Rust and JS currently hold references to the [`Allocator`]'s block.
-    ///
-    /// - `false` initially.
-    /// - Set to `true` when buffer is shared with JS.
-    /// - When JS garbage collector collects the buffer, set back to `false` again.
-    ///   Memory will be freed when the `FixedSizeAllocator` is dropped on Rust side.
-    /// - Also set to `false` if `FixedSizeAllocator` is dropped on Rust side.
-    ///   Memory will be freed in finalizer when JS garbage collector collects the buffer.
-    ///
-    /// # SAFETY
-    ///
-    /// This [`Allocator`] must have been created with [`Allocator::new_fixed_size`]
-    /// or [`Allocator::from_fixed_size_block`].
-    pub unsafe fn fixed_size_is_double_owned_flag(&self) -> &AtomicBool {
-        // SAFETY: Safety requirements of `Arena::fixed_size_is_double_owned_flag`
-        // are the same as for this method
-        unsafe { self.arena().fixed_size_is_double_owned_flag() }
     }
 
     /// Acquire an ownership of a fixed-size block, given a pointer to the start of the block.
