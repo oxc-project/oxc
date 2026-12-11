@@ -7,6 +7,9 @@ source: crates/oxc_formatter_css/tests/fixtures/mod.rs
 a {
   glued: -/* c */foo(1);
   spaced: - /* c */ foo(1);
+  // A `//` there breaks the line: the operand continues one level in
+  line: -// c
+    foo(1);
 }
 
 ==================== Output ====================
@@ -18,6 +21,9 @@ a {
 a {
   glued: -/* c */ foo(1);
   spaced: -/* c */ foo(1);
+  // A `//` there breaks the line: the operand continues one level in
+  line: -// c
+    foo(1);
 }
 
 -------------------
@@ -28,6 +34,9 @@ a {
 a {
   glued: -/* c */ foo(1);
   spaced: -/* c */ foo(1);
+  // A `//` there breaks the line: the operand continues one level in
+  line: -// c
+    foo(1);
 }
 
 ===================== End =====================

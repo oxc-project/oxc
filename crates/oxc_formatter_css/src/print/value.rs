@@ -1466,14 +1466,13 @@ fn raw_token<'b, 'a>(value: &'b ComponentValue<'a>) -> Option<&'b Token<'a>> {
     if let ComponentValue::TokenWithSpan(token) = value { Some(&token.token) } else { None }
 }
 
+// The gaps beside a `+` / `-` that dart-sass and less.js read: they take a `+` / `-` after whitespace,
+// glued to what follows, as a sign, and anything else as an operator, a comment counting as no whitespace
+// (AGENTS.md "Comment gaps"). A printer keeping either reading checks these.
+
 /// A lone `-` that oxc-css-parser reads as a Less keyword, not an operator or a sign (`1 -"t"`).
 fn is_less_keyword_minus(value: &ComponentValue<'_>) -> bool {
     matches!(value, ComponentValue::InterpolableIdent(InterpolableIdent::Literal(id)) if id.raw == "-")
-}
-
-/// A raw opener token, which hugs what follows it (`(a`, `(/* c */ a`).
-fn is_raw_opener(value: &ComponentValue<'_>) -> bool {
-    matches!(raw_token(value), Some(Token::LBrace(_) | Token::LParen(_) | Token::LBracket(_)))
 }
 
 /// A Less keyword `-` glued to a comment after it (`1 -/* c */ 2`).
@@ -1482,6 +1481,24 @@ fn is_raw_opener(value: &ComponentValue<'_>) -> bool {
 fn is_glued_less_keyword_minus(value: &ComponentValue<'_>, source: SourceText<'_>) -> bool {
     is_less_keyword_minus(value)
         && source.as_bytes()[value.span().end as usize..].starts_with(b"/*")
+}
+
+/// Whether the `+` / `-` at `op`, after an operand ending at `operand_end`, is glued to a comment before it
+/// (`1/* c */-2`): a gap before it, but no whitespace right before it.
+/// dart-sass and less.js read it as an operator (AGENTS.md "Comment gaps").
+pub(super) fn is_sign_glued_after_comment(
+    operand_end: u32,
+    op: Span,
+    source: SourceText<'_>,
+) -> bool {
+    operand_end != op.start
+        && !source.as_bytes()[op.start as usize - 1].is_ascii_whitespace()
+        && matches!(source.text_for(&op), "+" | "-")
+}
+
+/// A raw opener token, which hugs what follows it (`(a`, `(/* c */ a`).
+fn is_raw_opener(value: &ComponentValue<'_>) -> bool {
+    matches!(raw_token(value), Some(Token::LBrace(_) | Token::LParen(_) | Token::LBracket(_)))
 }
 
 /// The end of the run starting at `values[start]`: tight / non-breaking-space components merge into one fill entry.
@@ -1879,8 +1896,18 @@ pub(super) fn write_component_value<'a>(
             {
                 write!(f, " ");
             }
-            flush_value_comments(expr_start, f);
-            write_component_value(&unary.expr, ctx, f);
+            // A `//` there breaks the line: the operand continues one level in, as an operation's
+            // continuation does (DIVERGENCES.md#line-comment-continuation-indent)
+            if f.context().comments().iter_before(expr_start).any(|c| c.inline) {
+                let operand = format_with(move |f: &mut CssFormatter<'_, 'a>| {
+                    flush_value_comments(expr_start, f);
+                    write_component_value(&unary.expr, ctx, f);
+                });
+                write!(f, indent(&operand));
+            } else {
+                flush_value_comments(expr_start, f);
+                write_component_value(&unary.expr, ctx, f);
+            }
         }
         ComponentValue::SassBinaryExpression(binary) => write_sass_binary(binary, ctx, f),
         ComponentValue::SassKeywordArgument(kw) => {
@@ -2101,19 +2128,6 @@ fn write_sass_binary<'a>(
         filler.finish();
     });
     write!(f, group(&indent(&body)));
-}
-
-/// Whether the `+` / `-` at `op`, after an operand ending at `operand_end`, is glued to a comment before it
-/// (`1/* c */-2`): a gap before it, but no whitespace right before it.
-/// dart-sass and less.js read it as an operator (AGENTS.md "Comment gaps").
-pub(super) fn is_sign_glued_after_comment(
-    operand_end: u32,
-    op: Span,
-    source: SourceText<'_>,
-) -> bool {
-    operand_end != op.start
-        && !source.as_bytes()[op.start as usize - 1].is_ascii_whitespace()
-        && matches!(source.text_for(&op), "+" | "-")
 }
 
 /// A piece of a flat operator fill (`write_calc`, `write_less_binary_operation`).
@@ -2551,6 +2565,20 @@ pub(super) fn write_sass_interpolated_ident<'a>(
     }
 }
 
+/// An unquoted url's contents without their padding, an escaped whitespace at the end kept:
+/// in `url(x\ )` the space is the url's, and trimming it would leave `\` escaping the `)`.
+fn trim_url_padding(inner: &str) -> &str {
+    let inner = inner.trim_ascii_start();
+    let mut end = inner.trim_ascii_end().len();
+    // An odd run of `\` before the end escapes the whitespace after it
+    if end < inner.len()
+        && inner.as_bytes()[..end].iter().rev().take_while(|&&b| b == b'\\').count() % 2 == 1
+    {
+        end += 1;
+    }
+    &inner[..end]
+}
+
 pub(super) fn write_url<'a>(url: &Url<'a>, f: &mut CssFormatter<'_, 'a>) {
     let source = f.context().source_text();
     let name_span = to_span(url.name.span());
@@ -2585,7 +2613,7 @@ pub(super) fn write_url<'a>(url: &Url<'a>, f: &mut CssFormatter<'_, 'a>) {
                 if inner.contains("\\(") || inner.contains("\\)") {
                     write!(f, text(inner));
                 } else {
-                    let trimmed = inner.trim();
+                    let trimmed = trim_url_padding(inner);
                     // `url($a+$b)`: SCSS concatenation gets spaced.
                     // SCSS only, in Css mode (postcss-simple-vars `$var`s)
                     // Prettier keeps the raw url contents verbatim.
