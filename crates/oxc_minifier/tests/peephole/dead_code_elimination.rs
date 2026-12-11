@@ -199,10 +199,35 @@ fn dce_if_statement() {
                 if (foo++, false) foo++;
                 else 'Side effect free code to be dropped';
             else throw new Error();",
-        "if (unknown) {
-            for (var x = 1; x-- > 0;) if (foo++, false);
-           } else throw new Error();",
+        "if (unknown) for (var x = 1; x-- > 0;) foo++;
+         else throw new Error();",
     );
+
+    // Empty consequent with no alternate
+    test("if (a) {}", "a;");
+    test("if (a);", "a;");
+    test("if (b()) {}", "b();");
+    test("if (a) {} else {}", "a;");
+    test("if (a); else ;", "a;");
+    test("if (typeof a === 'undefined') {}", "");
+    test("export function f(a) { if (a) {} }", "export function f(a) {}");
+    test("export function f(a) { if (a); }", "export function f(a) {}");
+    test("export function f(a) { if (a) {} else {} }", "export function f(a) {}");
+    test("const x = /*#__PURE__*/ make(); if (x) { if (false) foo(); }", "");
+    test("if (foo(), false) bar();", "foo();");
+    test("if (foo(), true) {} else bar();", "foo();");
+    test("if (foo(), false) { var a = bar(); }", "foo();");
+    test("if (foo(), false) var a = bar();", "foo();");
+    test("if (foo(), false) { var a = bar(); } use(a);", "if (foo(), false) var a; use(a);");
+    test(
+        "if (foo(), true) {} else { var a = bar(); } use(a);",
+        "if (foo(), true) {} else var a; use(a);",
+    );
+    test("export function f(a, b) { if (a) {} else if (b) {} }", "export function f(a, b) {}");
+    test("if (a) {} else if (b()) {}", "if (a) {} else b();");
+    test("export function f(a) { if (a) { if (false) foo(); } }", "export function f(a) {}");
+    test("export function f(a, b) { if (a) if (b) {} }", "export function f(a, b) {}");
+    test("if (true) {} else bar();", "");
 }
 
 #[test]
