@@ -374,3 +374,107 @@ fn test_handle_switch_statement() {
     ); // TDZ; function f() { x; let x = 1; }
     test_same("function f(){ switch (0) { case x: case y: } let x = 1; }"); // TDZ; function f() { x, y; let x = 1; }
 }
+
+// https://github.com/oxc-project/oxc/issues/31180
+#[test]
+fn test_drop_redundant_catch_return() {
+    // The last `switch` case falls out of the `switch` to the identical trailing `return`.
+    test(
+        "function f(e) {
+            switch (e) {
+                case a: return b(e);
+                case l: try { return f(d()) } catch { return null }
+            }
+            return null;
+        }",
+        "function f(e) { switch(e) { case a: return b(e); case l: try { return f(d()) } catch {} } return null; }",
+    );
+    // The `if` consequent falls out of the `if` to the identical trailing `return`.
+    test(
+        "function f(x) { if (x) { try { return a() } catch { return null } } return null; }",
+        "function f(x) { if (x) try { return a() } catch {} return null; }",
+    );
+    // The `try` statement itself falls through to the identical `return`.
+    test(
+        "function f() { try { return a() } catch { return null } return null; }",
+        "function f() { try { return a() } catch {} return null; }",
+    );
+    // Statements after the `try` would also run on the fall-through path.
+    // (The try is terminated here, so `b(); return null;` are dead code
+    // regardless — pre-existing DCE, unrelated to this rule.)
+    test(
+        "function f() { try { return a() } catch { return null } b(); return null; }",
+        "function f() { try { return a() } catch { return null } }",
+    );
+    // The catch return value differs from the fall-through return value.
+    test(
+        "function f(e) { switch (e) { case 1: try { return a() } catch { return 0 } } return null; }",
+        "function f(e) { if (e === 1) try { return a() } catch { return 0 } return null; }",
+    );
+    // Catch `null` differs from an `undefined` fall-through return, which
+    // itself is folded away as a removable trailing termination.
+    test(
+        "function f() { try { return a() } catch { return null } return void 0; }",
+        "function f() { try { return a() } catch { return null } }",
+    );
+    // A `finally` block can complete abruptly and change the fall-through,
+    // so the catch return stays (the trailing return is dead code because
+    // every path through the terminated try returns).
+    test(
+        "function f() { try { return a() } catch { return null } finally { b() } return null; }",
+        "function f() { try { return a() } catch { return null } finally { b() } }",
+    );
+    // The handler return references the catch parameter binding (the
+    // trailing `return null;` is dead code after the terminated try).
+    test(
+        "function f() { try { return a() } catch (e) { return e } return null; }",
+        "function f() { try { return a() } catch (e) { return e } }",
+    );
+    // Handler-local declarations must not leak into the outer return; the
+    // single-use `let` is inlined and the identifier return is never dropped
+    // (the trailing `return x;` is dead code after the terminated try).
+    test(
+        "function f() { try { return a() } catch { let x = g(); return x } return x; }",
+        "function f() { try { return a() } catch { return g() } }",
+    );
+    // Statements between the fall-through container and the return run on the
+    // path, so the catch return must stay (`b(); return null;` joins into a
+    // sequenced return, which is not a bare identical `return`).
+    test(
+        "function f(x) { if (x) { try { return a() } catch { return null } } b(); return null; }",
+        "function f(x) { if (x) try { return a() } catch { return null } return b(), null; }",
+    );
+    // A non-last case falls through to the next case, not out of the switch.
+    test_same(
+        "function f(e) { switch (e) { case 1: try { return a() } catch { return null } case 2: return null } }",
+    );
+    // Bare `return;` matches a bare trailing `return;`; both then fall away
+    // (completing the function with `undefined` either way).
+    test(
+        "function f() { try { return a() } catch { return } return; }",
+        "function f() { try { return a() } catch {} }",
+    );
+    // Bare `return;` differs from a `return null;` fall-through (the latter
+    // is dead code after the terminated try).
+    test(
+        "function f() { try { return a() } catch { return } return null; }",
+        "function f() { try { return a() } catch { return } }",
+    );
+    // `undefined` arguments are equivalent (the remaining trailing return is
+    // then folded and removed as a function-body termination).
+    test(
+        "function f() { try { return a() } catch { return void 0 } return undefined; }",
+        "function f() { try { return a() } catch {} }",
+    );
+    // Other statements before the dropped return stay in the handler.
+    test(
+        "function f() { try { return a() } catch { var x = b(); return null } return null; }",
+        "function f() { try { return a() } catch { var x = b() } return null; }",
+    );
+    // The handler's own sequence join keeps side effects before the return,
+    // so the return cannot be dropped.
+    test(
+        "function f() { try { return a() } catch { b(); return null } return null; }",
+        "function f() { try { return a() } catch { return b(), null } }",
+    );
+}

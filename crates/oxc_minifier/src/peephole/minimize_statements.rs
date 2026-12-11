@@ -61,7 +61,7 @@ impl<'a> PeepholeOptimizations {
         let mut is_control_flow_dead = false;
         let mut keep_var = KeepVar::new();
         let mut identity_drops = 0u32;
-        while let Some(stmt) = old_stmts.next() {
+        while let Some(mut stmt) = old_stmts.next() {
             if is_control_flow_dead
                 && !stmt.is_module_declaration()
                 && !matches!(stmt.as_declaration(), Some(Declaration::FunctionDeclaration(_)))
@@ -81,6 +81,7 @@ impl<'a> PeepholeOptimizations {
                 }
                 continue; // drop: `stmt` is intentionally not pushed into `new_stmts`.
             }
+            Self::drop_redundant_catch_return(&mut stmt, old_stmts.as_slice(), ctx);
             Self::minimize_statement(stmt, &mut old_stmts, &mut new_stmts, ctx);
             // A statement that never completes normally — a direct jump, a
             // kept block ending in a jump, an if/else or try/catch where
@@ -2090,6 +2091,102 @@ impl<'a> PeepholeOptimizations {
             // bare `return;` in function-body scope.
             Statement::ReturnStatement(stmt) if stmt.argument.is_none() => {
                 ctx.parent().is_function_body()
+            }
+            _ => false,
+        }
+    }
+
+    /// Drops the trailing `return` of a `catch` handler when control leaving
+    /// the `try` statement lands directly on an identical `return`, making
+    /// the handler's copy redundant:
+    ///
+    /// `try { return a() } catch { return null } return null;`
+    ///   => `try { return a() } catch {} return null;`
+    ///
+    /// The `try` may sit at the end of a fall-through container — an `if`
+    /// consequent or the last `switch` case — as long as the statement
+    /// following that container in the same list is the identical `return`:
+    ///
+    /// `if (x) { try { return a() } catch { return null } } return null;`
+    ///   => `if (x) { try { return a() } catch {} } return null;`
+    fn drop_redundant_catch_return(
+        stmt: &mut Statement<'a>,
+        following: &[Statement<'a>],
+        ctx: &mut TraverseCtx<'a>,
+    ) {
+        // Exactly one statement may follow: anything else would also run on
+        // the fall-through path after the handler completes.
+        let [Statement::ReturnStatement(following_ret)] = following else { return };
+        let Some(try_stmt) = Self::fall_through_try(stmt) else { return };
+        // A `finally` block can complete abruptly and change the fall-through.
+        if try_stmt.finalizer.is_some() {
+            return;
+        }
+        let Some(Statement::ReturnStatement(handler_ret)) =
+            try_stmt.handler.as_ref().and_then(|h| h.body.body.last())
+        else {
+            return;
+        };
+        if !Self::return_arguments_equivalent(
+            handler_ret.argument.as_ref(),
+            following_ret.argument.as_ref(),
+            ctx,
+        ) {
+            return;
+        }
+        let dropped = try_stmt
+            .handler
+            .as_mut()
+            // checked to be `Some` above
+            .unwrap()
+            .body
+            .body
+            .pop()
+            .unwrap();
+        ctx.drop_statement(&dropped);
+        ctx.notice_change();
+    }
+
+    /// The `try` statement that a completed `stmt` falls through into the
+    /// enclosing statement list from: `stmt` itself when it is a `try`, or
+    /// the last statement of an `if` consequent, of the last `switch` case,
+    /// or of a block, each of which exits its container on completion.
+    fn fall_through_try<'s>(stmt: &'s mut Statement<'a>) -> Option<&'s mut TryStatement<'a>> {
+        match stmt {
+            Statement::TryStatement(try_stmt) => Some(try_stmt),
+            // Completing the consequent leaves the `if` statement.
+            Statement::IfStatement(if_stmt) => Self::fall_through_try(&mut if_stmt.consequent),
+            // Completing the last case leaves the `switch`.
+            Statement::SwitchStatement(switch_stmt) => {
+                switch_stmt.cases.last_mut()?.consequent.last_mut().and_then(Self::fall_through_try)
+            }
+            // Completing the last statement of a block exits the block.
+            Statement::BlockStatement(block) => {
+                block.body.last_mut().and_then(Self::fall_through_try)
+            }
+            _ => None,
+        }
+    }
+
+    /// `true` when a handler's `return <handler_arg>` can be dropped in favor
+    /// of falling through to `return <following_arg>`.
+    fn return_arguments_equivalent(
+        handler_arg: Option<&Expression<'a>>,
+        following_arg: Option<&Expression<'a>>,
+        ctx: &TraverseCtx<'a>,
+    ) -> bool {
+        match (handler_arg, following_arg) {
+            // `return;` and `return;` both complete with `undefined`.
+            (None, None) => true,
+            (Some(handler_arg), Some(following_arg)) => {
+                // Only literals and `undefined` qualify: they cannot
+                // reference the catch parameter or any handler-local binding,
+                // so the outer `return` produces the same value.
+                (handler_arg.is_literal()
+                    && following_arg.is_literal()
+                    && handler_arg.content_eq(following_arg))
+                    || (ctx.is_expression_undefined(handler_arg)
+                        && ctx.is_expression_undefined(following_arg))
             }
             _ => false,
         }
