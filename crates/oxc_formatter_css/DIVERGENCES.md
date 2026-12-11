@@ -1865,7 +1865,7 @@ a {
 ```
 
 A comment after a quoted `url()` string is spaced from it, as one after any other function argument;
-Prettier glues it to the string there only.
+Prettier glues it to the string there only (an interpolated one too, and a function in `url()`: `url(if($a, "x", "y")/* c */)`).
 
 ## import-media-feature-flat
 

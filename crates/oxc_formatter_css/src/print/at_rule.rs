@@ -931,12 +931,22 @@ fn write_token_run<'a>(
             if j > 0 {
                 write_token_pair_space(run, j, hug_lparen, followed, f);
             }
+            // The comments before the closer stay inside it
+            let close_start = run[k - 1].span.start;
             if inner.is_empty() {
-                write!(f, [text(open), text(close)]);
+                write!(f, text(open));
+                value::flush_paren_tail_comments(
+                    close_start,
+                    /* body_hard_broken */ false,
+                    /* after_content */ false,
+                    f,
+                );
+                write!(f, text(close));
             } else {
                 let body = format_with(move |f: &mut CssFormatter<'_, 'a>| {
                     write!(f, soft_line_break());
                     write_token_value(inner, false, f);
+                    value::flush_trailing_value_comments(close_start, f);
                 });
                 write!(
                     f,

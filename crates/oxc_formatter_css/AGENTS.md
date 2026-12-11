@@ -63,11 +63,16 @@ The shared rules (FORMATTER_POLICY.md "Comment placement") apply; this section r
   - `split_comma_groups` returns `(group, Option<comma_start>)`; SCSS/Less lists pair `comma_spans`
   - A new comma site must take the pair, the shape makes taking the groups without the commas a visible choice, not an accident
   - Adopted by every comma writer (function/include args, maps, paren/sass lists, `@mixin` params, `@each` bindings, keyframe selectors)
-- `;` is a declaration TERMINATOR, but unlike JS statements Prettier does NOT move comments behind it:
-  - `value /* c */;` keeps the comment before `;` (measured behavior, not principle, may change in the future)
-  - `oxc_formatter` prints `1; /* c */` (comment behind the terminator); CSS keeps it before, uniformly for declarations, `$var` / `@var` values and `!flag`s (`write_terminator_tail_comments`).
-    - If the two are aligned, CSS follows JS: the `;` glues to the value and the comment moves behind it (`value; /* c */`);
-      JS's order also holds under `semi: false`, CSS has no `semi` option
+- `;` is a declaration TERMINATOR, and unlike JS (`oxc_formatter` prints `1; /* c */`) a block comment before it stays before it:
+  - `value /* c */;`, uniformly for declarations, `$var` / `@var` values and `!flag`s (`write_terminator_tail_comments`)
+  - A tool binding, which makes it a MUST (FORMATTER_POLICY.md "Comment placement"):
+    postcss keeps such a comment in the value's raw text, and plugins read it there,
+    e.g. RTLCSS value directives (`padding: 1px 2px /*rtl:2px 1px*/;`); moved behind the `;`, it no longer changes the generated stylesheet
+    - Settled: aligning with JS was tried and dropped for this, do not reopen it without a new argument about tool bindings
+    - Nor is it JS's situation: JS's `;` is optional anywhere (ASI, so `semi: false` can drop it),
+      while CSS's grammar requires a `;` between declarations (only one before `}` may go), so it is never the formatter's to drop
+  - A `//` before the `;` rides past it (`value; // c`), as the `;` cannot follow it on its line; the comments after that `//` come along.
+    It is gone after compiling, so no tool binds it
   - The gap before the `;` is the formatter's and is dropped (`/* c */ ;` -> `/* c */;`), see DIVERGENCES.md#terminator-gap-normalized
 - The positional cursor makes ownership a bounds discipline, not an attachment one:
   - a flush's upper bound must never extend past the next piece of user content,
