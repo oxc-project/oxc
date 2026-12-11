@@ -12,7 +12,7 @@ disallowed-methods = [
   { path = "str::to_uppercase", reason = "To avoid memory allocation, use `cow_utils::CowUtils::cow_to_uppercase` instead." },
   { path = "str::replace", reason = "To avoid memory allocation, use `cow_utils::CowUtils::cow_replace` instead." },
   { path = "str::replacen", reason = "To avoid memory allocation, use `cow_utils::CowUtils::cow_replacen` instead." },
-  { path = "oxc_parser::Parser::new", reason = "`Parser` is to be deprecated. Create a `oxc_parser::Source` and parse that instead." },
+  { path = "oxc_parser::Parser::new", reason = "`Parser::new` copies the source text. Create a `oxc_parser::Source` and parse that instead." },
 ]
 
 disallowed-types = [

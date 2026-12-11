@@ -316,9 +316,7 @@ impl Default for ParseOptions {
 ///
 /// See [`Parser::parse`] for entry function.
 pub struct Parser<'a, C: ParserConfig = NoTokensParserConfig> {
-    allocator: &'a Allocator,
-    source_text: &'a str,
-    source_type: SourceType,
+    source: Source<'a>,
     options: ParseOptions,
     config: C,
 }
@@ -326,16 +324,20 @@ pub struct Parser<'a, C: ParserConfig = NoTokensParserConfig> {
 impl<'a> Parser<'a> {
     /// Create a new [`Parser`]
     ///
-    /// `source_text` is parsed in place. It is not copied into `allocator`.
-    /// [`Program::source_text`] and strings in the AST refer to `source_text` itself.
+    /// `source_text` is copied into `allocator`.
+    /// [`Program::source_text`] and all strings in the AST refer to that copy.
     ///
     /// # Parameters
     /// - `allocator`: [Memory arena](oxc_allocator::Allocator) for allocating AST nodes
     /// - `source_text`: Source code to parse
     /// - `source_type`: Source type (e.g. JavaScript, TypeScript, JSX, ESM Module, Script)
+    ///
+    /// # Panics
+    ///
+    /// Panics if `source_text.len() + Source::PADDING` exceeds `isize::MAX`.
     pub fn new(allocator: &'a Allocator, source_text: &'a str, source_type: SourceType) -> Self {
-        let options = ParseOptions::default();
-        Self { allocator, source_text, source_type, options, config: NoTokensParserConfig }
+        let source = Source::from_str(source_text, source_type, allocator);
+        Self { source, options: ParseOptions::default(), config: NoTokensParserConfig }
     }
 }
 
@@ -352,13 +354,7 @@ impl<'a, C: ParserConfig> Parser<'a, C> {
     /// See [`ParserConfig`] for more details.
     #[must_use]
     pub fn with_config<Config: ParserConfig>(self, config: Config) -> Parser<'a, Config> {
-        Parser {
-            allocator: self.allocator,
-            source_text: self.source_text,
-            source_type: self.source_type,
-            options: self.options,
-            config,
-        }
+        Parser { source: self.source, options: self.options, config }
     }
 
     /// Main entry point
@@ -369,11 +365,7 @@ impl<'a, C: ParserConfig> Parser<'a, C> {
     /// See the [module-level documentation](crate) for examples and more information.
     #[inline]
     pub fn parse(self) -> ParserReturn<'a> {
-        let Self { allocator, source_text, source_type, options, config } = self;
-        match ValidSource::from_str(source_text, source_type, allocator) {
-            Ok(source) => Source::parse_valid_source(source, options, config),
-            Err(error) => invalid_parser_return(error, source_type, allocator),
-        }
+        self.source.parse_with_config(self.options, self.config)
     }
 
     /// Parse a single [`Expression`].
@@ -400,9 +392,7 @@ impl<'a, C: ParserConfig> Parser<'a, C> {
     /// If the source code being parsed has syntax errors.
     #[inline]
     pub fn parse_expression(self) -> Result<Expression<'a>, Diagnostics> {
-        let source = ValidSource::from_str(self.source_text, self.source_type, self.allocator)
-            .map_err(ParserDiagnostic::into_diagnostic)?;
-        Source::parse_expression_valid_source(source, self.options, self.config)
+        self.source.parse_expression_with_config(self.options, self.config)
     }
 }
 
@@ -443,23 +433,6 @@ impl<'a> Source<'a> {
     /// Recoverable errors are stored inside [`ParserReturn::diagnostics`].
     ///
     /// See [`ParserConfig`] for more details.
-    #[inline]
-    pub fn parse_with_config<C: ParserConfig>(
-        self,
-        options: ParseOptions,
-        config: C,
-    ) -> ParserReturn<'a> {
-        let allocator = self.allocator();
-        let source_type = self.source_type();
-        match ValidSource::new(self) {
-            Ok(source) => Self::parse_valid_source(source, options, config),
-            Err(error) => invalid_parser_return(error, source_type, allocator),
-        }
-    }
-
-    /// Parse a [`ValidSource`], with the provided [`ParseOptions`] and [`ParserConfig`].
-    ///
-    /// [`Source::parse_with_config`] and [`Parser::parse`] both call this.
     //
     // # Implementation note
     //
@@ -470,7 +443,7 @@ impl<'a> Source<'a> {
     // copies of every parser method in the final cdylib. None of them can be deduped by COMDAT
     // (different names) or fat LTO (slightly different inlining contexts).
     //
-    // To avoid that, this method and `parse_expression_valid_source` dispatch via `Any`
+    // To avoid that, this method and `parse_expression_with_config` dispatch via `Any`
     // to a non-generic helper for each of the 3 known configs.
     //
     // - Each helper is non-generic, so it's emitted exactly once in `oxc_parser`'s rlib,
@@ -485,38 +458,38 @@ impl<'a> Source<'a> {
     //   monomorphized per consuming crate. That's the same cost the parser had without
     //   this pattern. It's just contained to the rare custom-config case.
     #[inline]
-    fn parse_valid_source<C: ParserConfig>(
-        source: ValidSource<'a>,
+    pub fn parse_with_config<C: ParserConfig>(
+        self,
         options: ParseOptions,
         config: C,
     ) -> ParserReturn<'a> {
         let config_any: &dyn Any = &config;
         if config_any.is::<NoTokensParserConfig>() {
             #[inline(never)]
-            fn parse(source: ValidSource<'_>, options: ParseOptions) -> ParserReturn<'_> {
+            fn parse(source: Source<'_>, options: ParseOptions) -> ParserReturn<'_> {
                 ParserImpl::parse(source, options, NoTokensParserConfig)
             }
-            parse(source, options)
+            parse(self, options)
         } else if config_any.is::<TokensParserConfig>() {
             #[inline(never)]
-            fn parse(source: ValidSource<'_>, options: ParseOptions) -> ParserReturn<'_> {
+            fn parse(source: Source<'_>, options: ParseOptions) -> ParserReturn<'_> {
                 ParserImpl::parse(source, options, TokensParserConfig)
             }
-            parse(source, options)
+            parse(self, options)
         } else if let Some(&config) = config_any.downcast_ref::<RuntimeParserConfig>() {
             #[inline(never)]
             fn parse(
-                source: ValidSource<'_>,
+                source: Source<'_>,
                 options: ParseOptions,
                 config: RuntimeParserConfig,
             ) -> ParserReturn<'_> {
                 ParserImpl::parse(source, options, config)
             }
-            parse(source, options, config)
+            parse(self, options, config)
         } else {
             // User-defined `ParserConfig`. Generic codegen here, monomorphized per consuming crate.
             // Users using custom configs would need to perform the monomorphization themselves.
-            ParserImpl::parse(source, options, config)
+            ParserImpl::parse(self, options, config)
         }
     }
 
@@ -684,26 +657,12 @@ impl<'a> Source<'a> {
     /// # Errors
     ///
     /// Returns `Err` if the source has syntax errors, or is not valid UTF-8.
+    //
+    // # Implementation note
+    // Dispatches via `Any`, same as `parse_with_config` does.
     #[inline]
     pub fn parse_expression_with_config<C: ParserConfig>(
         self,
-        options: ParseOptions,
-        config: C,
-    ) -> Result<Expression<'a>, Diagnostics> {
-        let source = ValidSource::new(self).map_err(ParserDiagnostic::into_diagnostic)?;
-        Self::parse_expression_valid_source(source, options, config)
-    }
-
-    /// Parse a [`ValidSource`] as a single [`Expression`], with the provided [`ParseOptions`]
-    /// and [`ParserConfig`].
-    ///
-    /// [`Source::parse_expression_with_config`] and [`Parser::parse_expression`] both call this.
-    //
-    // # Implementation note
-    // Dispatches via `Any`, same as `parse_valid_source` does.
-    #[inline]
-    fn parse_expression_valid_source<C: ParserConfig>(
-        source: ValidSource<'a>,
         options: ParseOptions,
         config: C,
     ) -> Result<Expression<'a>, Diagnostics> {
@@ -711,33 +670,33 @@ impl<'a> Source<'a> {
         if config_any.is::<NoTokensParserConfig>() {
             #[inline(never)]
             fn parse(
-                source: ValidSource<'_>,
+                source: Source<'_>,
                 options: ParseOptions,
             ) -> Result<Expression<'_>, Diagnostics> {
                 ParserImpl::parse_expression(source, options, NoTokensParserConfig)
             }
-            parse(source, options)
+            parse(self, options)
         } else if config_any.is::<TokensParserConfig>() {
             #[inline(never)]
             fn parse(
-                source: ValidSource<'_>,
+                source: Source<'_>,
                 options: ParseOptions,
             ) -> Result<Expression<'_>, Diagnostics> {
                 ParserImpl::parse_expression(source, options, TokensParserConfig)
             }
-            parse(source, options)
+            parse(self, options)
         } else if let Some(&config) = config_any.downcast_ref::<RuntimeParserConfig>() {
             #[inline(never)]
             fn parse(
-                source: ValidSource<'_>,
+                source: Source<'_>,
                 options: ParseOptions,
                 config: RuntimeParserConfig,
             ) -> Result<Expression<'_>, Diagnostics> {
                 ParserImpl::parse_expression(source, options, config)
             }
-            parse(source, options, config)
+            parse(self, options, config)
         } else {
-            ParserImpl::parse_expression(source, options, config)
+            ParserImpl::parse_expression(self, options, config)
         }
     }
 }
@@ -833,7 +792,7 @@ impl<'a, C: ParserConfig> ParserImpl<'a, C> {
     ///
     /// Returns an empty `Program` on unrecoverable error,
     /// Recoverable errors are stored inside `errors`.
-    fn parse(source: ValidSource<'a>, options: ParseOptions, config: C) -> ParserReturn<'a> {
+    fn parse(source: Source<'a>, options: ParseOptions, config: C) -> ParserReturn<'a> {
         // The `ParserImpl` is created inside the closure, with the closure's lifetime `'brand`.
         // The closure must accept any `'brand`, so code in it can't treat `'brand` as the same
         // as any other lifetime. That makes `'brand` a brand (see `oxc_data_structures::brands`).
@@ -856,11 +815,18 @@ impl<'a, C: ParserConfig> ParserImpl<'a, C> {
     /// [`brands`]: oxc_data_structures::brands
     #[inline]
     fn parse_impl(
-        source: ValidSource<'a>,
+        source: Source<'a>,
         options: ParseOptions,
         config: C,
         brand_origin: BrandOrigin<'a>,
     ) -> ParserReturn<'a> {
+        let allocator = source.allocator();
+        let source_type = source.source_type();
+        let source = match ValidSource::new(source) {
+            Ok(source) => source,
+            Err(error) => return invalid_parser_return(error, source_type, allocator),
+        };
+
         let mut parser = Self::new(source, options, config, brand_origin);
 
         let mut program = parser.parse_program();
@@ -950,7 +916,7 @@ impl<'a, C: ParserConfig> ParserImpl<'a, C> {
     }
 
     fn parse_expression(
-        source: ValidSource<'a>,
+        source: Source<'a>,
         options: ParseOptions,
         config: C,
     ) -> Result<Expression<'a>, Diagnostics> {
@@ -982,11 +948,13 @@ impl<'a, C: ParserConfig> ParserImpl<'a, C> {
     ///
     /// [`brands`]: oxc_data_structures::brands
     fn parse_expression_impl(
-        source: ValidSource<'a>,
+        source: Source<'a>,
         options: ParseOptions,
         config: C,
         brand_origin: BrandOrigin<'a>,
     ) -> Result<Expression<'a>, Diagnostics> {
+        let source = ValidSource::new(source).map_err(ParserDiagnostic::into_diagnostic)?;
+
         let mut parser = Self::new(source, options, config, brand_origin);
 
         // Initialize by moving onto the first token
@@ -1960,15 +1928,14 @@ mod test {
         source.parse_section(SourceType::mjs(), 3, 5);
     }
 
-    /// `Parser` parses the source text in place, without copying it.
     #[test]
-    fn parser_new_does_not_copy_source_text() {
+    fn parser_new_copies_source_text() {
         let allocator = Allocator::default();
         let source_text = "let x = 1;";
         #[expect(clippy::disallowed_methods)]
         let ret = Parser::new(&allocator, source_text, SourceType::mjs()).parse();
         assert_eq!(ret.program.source_text, source_text);
-        assert_eq!(ret.program.source_text.as_ptr(), source_text.as_ptr());
+        assert_ne!(ret.program.source_text.as_ptr(), source_text.as_ptr());
     }
 
     /// `Parser` passes its options and config on to the parser.

@@ -105,10 +105,11 @@ impl<'a> LexerSource<'a> {
     ///
     /// `brand_origin` is the origin of this `LexerSource`'s brand `'a` (see [`LexerSource`] docs).
     pub(super) fn new(source: &ValidSource<'a>, brand_origin: BrandOrigin<'a>) -> Self {
+        // `ValidSource` guarantees the source text is followed by `Source::PADDING` NUL bytes,
+        // and that this pointer has provenance over the padding too
         let start = source.as_ptr();
         // SAFETY: Adding length of the source text to the starting pointer gives a pointer
-        // at the end of the source text. `end` is never dereferenced. Source text may not be
-        // followed by padding (see `ValidSource`), so nothing may be read at or after `end`.
+        // at the end of the source text, which is the start of the padding
         let end = unsafe { start.add(source.len()) };
 
         // `saturating_sub` not `wrapping_sub` so that value doesn't wrap around if source
