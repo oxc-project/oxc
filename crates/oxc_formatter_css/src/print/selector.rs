@@ -229,7 +229,7 @@ fn write_combinator(
 }
 
 fn write_compound_selector<'a>(compound: &CompoundSelector<'a>, f: &mut CssFormatter<'_, 'a>) {
-    for child in &compound.children {
+    for child in compound.children {
         write_simple_selector(child, f);
     }
 }
@@ -667,7 +667,7 @@ pub(super) fn write_keyframe_selector<'a>(
             // Only `from`/`to` lowercase (Prettier's `isKeyframeAtRuleKeywords`);
             // oxc-css-parser flags anything else as a recoverable error anyway.
             InterpolableIdent::Literal(lit) => {
-                let lower = lit.raw.cow_to_ascii_lowercase();
+                let lower = source.text_for(&to_span(lit.span)).cow_to_ascii_lowercase();
                 write!(f, text(arena_cow_str(&lower, f)));
             }
             // Interpolations reprint structurally:
