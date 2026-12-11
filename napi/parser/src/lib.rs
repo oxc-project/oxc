@@ -183,8 +183,7 @@ fn parse_with_return(
 
     let mut program = ret.program;
     let source_text = program.source_text;
-    let mut module_record =
-        ret.module_record.expect("`build_module_record` is enabled in `oxc-parser`");
+    let mut module_record = ret.module_record;
     let mut diagnostics = ret.diagnostics;
 
     if options.show_semantic_errors == Some(true) {

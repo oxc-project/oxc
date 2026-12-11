@@ -24,8 +24,7 @@ fn lint_all_rules(source: &str, path: &str) -> Vec<String> {
     let parser_ret = Source::from_str(source, source_type, &allocator).parse();
     let semantic = SemanticBuilder::new_linter().build(&parser_ret.program).semantic;
     let path = Path::new(path);
-    let module_record =
-        Arc::new(ModuleRecord::new(path, parser_ret.module_record.as_ref().unwrap(), &semantic));
+    let module_record = Arc::new(ModuleRecord::new(path, &parser_ret.module_record, &semantic));
     let mut external_plugin_store = ExternalPluginStore::default();
     let lint_config = ConfigStoreBuilder::all().build(&mut external_plugin_store).unwrap();
     let linter = Linter::new(

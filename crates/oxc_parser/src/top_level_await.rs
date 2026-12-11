@@ -585,25 +585,16 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             self.options.build_module_record,
         );
         let mut declarations = mem::replace(&mut self.module_record_builder, module_record_builder);
-        let (dynamic_imports, import_metas) = declarations.take_expression_records();
-        let later_dynamic_imports = if let Some(mut dynamic_imports) = dynamic_imports {
-            let later = dynamic_imports.drain(first.parser.dynamic_imports_len()..).collect();
-            for dynamic_import in dynamic_imports {
-                self.module_record_builder.add_dynamic_import(dynamic_import);
-            }
-            later
-        } else {
-            Vec::new()
-        };
-        let later_import_metas = if let Some(mut import_metas) = import_metas {
-            let later = import_metas.drain(first.parser.import_metas_len()..).collect();
-            for import_meta in import_metas {
-                self.module_record_builder.add_import_meta(import_meta);
-            }
-            later
-        } else {
-            Vec::new()
-        };
+        let (mut dynamic_imports, mut import_metas) = declarations.take_expression_records();
+        let later_dynamic_imports =
+            dynamic_imports.drain(first.parser.dynamic_imports_len()..).collect();
+        for dynamic_import in dynamic_imports {
+            self.module_record_builder.add_dynamic_import(dynamic_import);
+        }
+        let later_import_metas = import_metas.drain(first.parser.import_metas_len()..).collect();
+        for import_meta in import_metas {
+            self.module_record_builder.add_import_meta(import_meta);
+        }
         (declarations, later_dynamic_imports, later_import_metas)
     }
 

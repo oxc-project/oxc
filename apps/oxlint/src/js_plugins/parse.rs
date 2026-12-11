@@ -194,7 +194,6 @@ fn parse_source(source: Source<'_>, options: &ParserOptions) -> RawTransferMetad
             allow_return_outside_function: true,
             // Semantic analysis is skipped when non-fatal errors are ignored.
             enable_ident_hashes: !ignore_non_fatal_errors,
-            build_module_record: false,
             ..ParseOptions::default()
         },
         RuntimeParserConfig::new(true),
