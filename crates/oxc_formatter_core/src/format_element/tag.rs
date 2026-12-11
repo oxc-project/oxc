@@ -171,16 +171,17 @@ pub enum TagKind {
 }
 
 #[derive(Debug, Copy, Default, Clone, Eq, PartialEq)]
+#[repr(u8)]
 pub enum GroupMode {
     /// Print group in flat mode.
     #[default]
-    Flat,
+    Flat = 0,
 
     /// The group should be printed in expanded mode
-    Expand,
+    Expand = 1,
 
     /// Expand mode has been propagated from an enclosing group to this group.
-    Propagated,
+    Propagated = 2,
 }
 
 impl GroupMode {
@@ -189,15 +190,41 @@ impl GroupMode {
     }
 }
 
-#[derive(Debug, Clone, Eq, PartialEq, Default)]
+/// The bits of a [`Group`] that hold its [`GroupMode`].
+pub(super) const MODE_MASK: u32 = 0b11;
+
+#[derive(Clone, Default)]
 pub struct Group {
     id: Option<GroupId>,
-    mode: Cell<GroupMode>,
+    /// The mode (the low 2 bits) and what the printer notes about the group (`format_element/flat.rs`).
+    bits: Cell<u32>,
+}
+
+/// By id and mode: the printer's notes are a cache.
+impl PartialEq for Group {
+    fn eq(&self, other: &Self) -> bool {
+        self.id == other.id && self.mode() == other.mode()
+    }
+}
+
+impl Eq for Group {}
+
+#[expect(
+    clippy::missing_fields_in_debug,
+    reason = "the printer's notes are a cache, as for `PartialEq`"
+)]
+impl std::fmt::Debug for Group {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Group")
+            .field("id", &self.id)
+            .field("mode", &Cell::new(self.mode()))
+            .finish()
+    }
 }
 
 impl Group {
     pub fn new() -> Self {
-        Self { id: None, mode: Cell::new(GroupMode::Flat) }
+        Self { id: None, bits: Cell::new(0) }
     }
 
     #[must_use]
@@ -208,18 +235,33 @@ impl Group {
 
     #[must_use]
     pub fn with_mode(mut self, mode: GroupMode) -> Self {
-        self.mode = Cell::new(mode);
+        self.bits = Cell::new(mode as u32);
         self
     }
 
+    #[inline]
     pub fn mode(&self) -> GroupMode {
-        self.mode.get()
+        match self.bits.get() & MODE_MASK {
+            0 => GroupMode::Flat,
+            1 => GroupMode::Expand,
+            _ => GroupMode::Propagated,
+        }
     }
 
     pub fn propagate_expand(&self) {
-        if self.mode.get() == GroupMode::Flat {
-            self.mode.set(GroupMode::Propagated);
+        if self.mode() == GroupMode::Flat {
+            self.bits.set(self.bits.get() | GroupMode::Propagated as u32);
         }
+    }
+
+    #[inline]
+    pub(crate) fn bits(&self) -> u32 {
+        self.bits.get()
+    }
+
+    #[inline]
+    pub(crate) fn set_bits(&self, bits: u32) {
+        self.bits.set(bits);
     }
 
     pub fn id(&self) -> Option<GroupId> {

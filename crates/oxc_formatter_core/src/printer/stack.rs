@@ -49,6 +49,11 @@ impl<'a, T> StackedStack<'a, T> {
     pub(super) fn into_vec(self) -> Vec<T> {
         self.stack
     }
+
+    /// From the top down
+    pub(super) fn iter_rev(&self) -> impl Iterator<Item = &T> {
+        self.stack.iter().rev().chain(self.original.iter().rev())
+    }
 }
 
 impl<T> Stack<T> for StackedStack<'_, T>
