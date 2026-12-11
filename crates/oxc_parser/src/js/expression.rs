@@ -1746,23 +1746,20 @@ impl<'a, C: Config> ParserImpl<'a, C> {
                         }
                         Some(expression)
                     }
-                    Kind::Async => {
+                    Kind::Async if self.fatal_error.is_none() => {
                         let pure_comments =
                             self.lexer.trivia_builder.previous_token_pure_comments();
-                        match self.try_parse_async_arrow_function_or_call(
-                            allow_return_type_in_arrow_function,
-                        ) {
-                            Some((expression, /* is_arrow */ false)) => {
-                                break 'parse_lhs self.parse_cover_expression_rest(
-                                    start,
-                                    expression,
-                                    pure_comments,
-                                    /* lhs_parenthesized */ false,
-                                );
-                            }
-                            Some((expression, _)) => Some(expression),
-                            None => None,
+                        let (expression, is_arrow) =
+                            self.parse_async_expression(allow_return_type_in_arrow_function);
+                        if !is_arrow {
+                            break 'parse_lhs self.parse_cover_expression_rest(
+                                start,
+                                expression,
+                                pure_comments,
+                                /* lhs_parenthesized */ false,
+                            );
                         }
+                        Some(expression)
                     }
                     // `<div />`, `<T,>(x) => {}`
                     Kind::LAngle if self.source_type.is_jsx() => {
@@ -1793,6 +1790,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
                     // In JS, `<` here is a syntax error, so it's not worth checking `is_ts` first.
                     Kind::LAngle => self.try_parse_generic_arrow_function_expression(
                         allow_return_type_in_arrow_function,
+                        None,
                     ),
                     _ => None,
                 };
@@ -1853,8 +1851,8 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         expr
     }
 
-    /// Parse what follows the primary expression that a cover grammar produced:
-    /// a parenthesized expression, or the call `async(…)`.
+    /// Parse what follows the primary expression that a cover or `async` grammar produced:
+    /// a parenthesized expression, an `async function` expression, the call `async(…)`, or `async`.
     #[inline(never)]
     fn parse_cover_expression_rest(
         &mut self,
