@@ -103,8 +103,7 @@ export default defineConfig([
         // External native bindings
         "./oxlint.*.node",
         "@oxlint/*",
-        // Optional peer dependency; must be installed by the user
-        "vite-plus",
+        // Optional peer dependency in `npm/oxlint/package.json`; must be installed by the user
         "vite-plus/config",
       ],
     },
