@@ -4,6 +4,31 @@ All notable changes to this package will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0).
 
+## [0.162.0] - 2026-12-07
+
+### 💥 BREAKING CHANGES
+
+- 3d81e40 ast: [**BREAKING**] Add `Elision` to `ArrayPattern` elements (#30607) (Yuji Sugiura)
+- 5b041eb ast: [**BREAKING**] Add `Elision` to `ArrayAssignmentTarget` elements (#30606) (Yuji Sugiura)
+
+### 🚀 Features
+
+- a662a80 react-compiler: Hoist pure outer-scope JSX prop literals out of nested functions (#30744) (Yagiz Nizipli)
+- 05780b6 react-compiler: Publish Rust crates (#30655) (Boshen)
+- cb6c366 transform-react: Report per-function compilation outcomes (#30568) (Boshen)
+
+### 🐛 Bug Fixes
+
+- 8a94651 react-compiler: Infer primitive binary operands for call results (#30828) (Cameron)
+- ecdc5fc react-compiler: Respect nested opt-outs during outlining (#30567) (Boshen)
+- 10e51f1 react-compiler: Report upstream Todos for BigInt and tagged templates in lint mode (#30563) (Boshen)
+- 241dac4 linter/react: Lint files containing wrapped components (#30562) (Boshen)
+- 7a2090f react-compiler: Preserve useMemo callback scope and execution (#30561) (Boshen)
+- b6ed0f3 react-compiler: Do not infer a hook callback is called from a captured value's mutation (#30560) (Boshen)
+- 4eb474a react-compiler: Report lowered useMemo callback parameters at their own span (#30559) (Boshen)
+
+Full release notes: [0.162.0](https://github.com/oxc-project/oxc/blob/main/crates/CHANGELOG.md#01620---2026-12-07)
+
 ## [0.161.0] - 2026-11-30
 
 ### 💥 BREAKING CHANGES

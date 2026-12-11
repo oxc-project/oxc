@@ -19,7 +19,7 @@ fn parse_and_build<'a>(
     source: Source<'a>,
     options: JsFormatOptions,
 ) -> Option<String> {
-    let (formatted, _) = format_with_session(session, source, options).ok()?;
+    let formatted = format_with_session(session, source, options).result.ok()?;
     let mut code = formatted.print().unwrap().into_code();
     code.truncate(code.trim_end().len());
     Some(code)

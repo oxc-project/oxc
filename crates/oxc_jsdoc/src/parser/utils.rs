@@ -1,3 +1,5 @@
+use oxc_syntax::line_terminator::is_line_terminator;
+
 // Find the type annotation range `{...}` at the start of the string (after whitespace).
 // According to JSDoc spec, type annotations must appear at the beginning of the tag body.
 // Curly braces appearing later (e.g. `{@link Foo}` in descriptions) are not type annotations.
@@ -93,9 +95,74 @@ pub fn find_token_range(s: &str) -> Option<(usize, usize)> {
     None
 }
 
+/// Returns the byte length of the leading whitespace and JSDoc comment line
+/// leaders (`*` markers) at the start of `s`.
+///
+/// A `*` is only treated as a line leader when it is preceded by a line
+/// terminator, matching how `eslint-plugin-jsdoc` strips line-leading `*`
+/// delimiters before parsing a tag name:
+///
+/// ```text
+/// /**
+///  * @param {string}
+///  *   foo - The foo.
+///  *   ^^^ the name is `foo`, not `*`
+///  *\/
+/// ```
+///
+/// A `*` on the tag's first line is not a leader (it is part of the tag body).
+pub fn skip_leading_line_leaders(s: &str) -> usize {
+    let mut offset = 0;
+    let mut rest = s;
+
+    loop {
+        let trimmed = rest.trim_start_matches(char::is_whitespace);
+        let ws_len = rest.len() - trimmed.len();
+        if ws_len == 0 {
+            break;
+        }
+        let has_line_terminator = rest[..ws_len].chars().any(is_line_terminator);
+        offset += ws_len;
+        rest = trimmed;
+
+        if has_line_terminator && rest.starts_with('*') {
+            let stripped = rest.trim_start_matches('*');
+            offset += rest.len() - stripped.len();
+            rest = stripped;
+        } else {
+            break;
+        }
+    }
+
+    offset
+}
+
 #[cfg(test)]
 mod test {
-    use super::{find_token_range, find_type_name_range, find_type_range};
+    use super::{
+        find_token_range, find_type_name_range, find_type_range, skip_leading_line_leaders,
+    };
+
+    #[test]
+    fn skip_leading_line_leaders_len() {
+        for (actual, expect) in [
+            ("", 0),
+            ("n1 c1", 0),
+            (" n2", 1),
+            ("\nfoo", 1),
+            ("\n *   foo - The foo.", 6),
+            ("\r\n * \t foo bar", 7),
+            ("\n *\n * foo", 7),
+            ("\n ** foo", 5),
+            ("\n * *foo", 4),
+            ("\n * * bar", 4),
+            (" * foo", 1),
+            ("*foo", 0),
+            ("\n", 1),
+        ] {
+            assert_eq!(skip_leading_line_leaders(actual), expect, "{actual:?}");
+        }
+    }
 
     #[test]
     fn extract_type_part_range() {

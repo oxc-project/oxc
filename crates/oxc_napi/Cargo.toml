@@ -1,6 +1,6 @@
 [package]
 name = "oxc_napi"
-version = "0.161.0"
+version = "0.162.0"
 authors.workspace = true
 categories.workspace = true
 edition.workspace = true
@@ -36,3 +36,8 @@ napi-derive = { workspace = true }
 
 [build-dependencies]
 napi-build = { workspace = true }
+
+[features]
+default = []
+# Code shared by `napi/parser` and Oxlint for raw transfer
+raw_transfer = ["oxc_allocator/fixed_size"]

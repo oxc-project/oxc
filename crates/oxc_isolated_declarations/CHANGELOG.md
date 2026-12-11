@@ -4,6 +4,14 @@ All notable changes to this package will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0).
 
+## [0.162.0] - 2026-12-07
+
+### 🚀 Features
+
+- ee6af97 parser: Support attributes on ambient modules (#26247) (Cameron)
+
+Full release notes: [0.162.0](https://github.com/oxc-project/oxc/blob/main/crates/CHANGELOG.md#01620---2026-12-07)
+
 ## [0.161.0] - 2026-11-30
 
 ### 💥 BREAKING CHANGES

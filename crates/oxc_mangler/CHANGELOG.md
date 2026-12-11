@@ -4,6 +4,18 @@ All notable changes to this package will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0).
 
+## [0.162.0] - 2026-12-07
+
+### 💥 BREAKING CHANGES
+
+- 3d81e40 ast: [**BREAKING**] Add `Elision` to `ArrayPattern` elements (#30607) (Yuji Sugiura)
+
+### 🐛 Bug Fixes
+
+- d966992 mangler: Keep names of parameters and `catch` bindings with anonymous function defaults (#27732) (baltasarblanco)
+
+Full release notes: [0.162.0](https://github.com/oxc-project/oxc/blob/main/crates/CHANGELOG.md#01620---2026-12-07)
+
 ## [0.161.0] - 2026-11-30
 
 ### 🐛 Bug Fixes

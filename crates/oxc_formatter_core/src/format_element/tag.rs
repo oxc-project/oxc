@@ -76,6 +76,14 @@ pub enum Tag {
     /// `true` is an [crate::builders::embedded_root].
     StartMarkAsRoot(bool),
     EndMarkAsRoot,
+
+    /// The host's dispatch depth. See [crate::builders::host_frame] for documentation.
+    StartHostFrame(u8),
+    EndHostFrame,
+
+    /// The host's dispatch depth. See [crate::builders::host_part] for documentation.
+    StartHostPart(u8),
+    EndHostPart,
 }
 
 // `Tag` must fit next to the tag of [crate::FormatElement] (see the size assertion in `format_element/mod.rs`),
@@ -102,6 +110,8 @@ impl Tag {
                 | Tag::StartLineSuffix
                 | Tag::StartLabelled(_)
                 | Tag::StartMarkAsRoot(_)
+                | Tag::StartHostFrame(_)
+                | Tag::StartHostPart(_)
         )
     }
 
@@ -112,11 +122,11 @@ impl Tag {
 
     pub const fn kind(&self) -> TagKind {
         use Tag::{
-            EndAlign, EndConditionalContent, EndDedent, EndEntry, EndFill, EndGroup, EndIndent,
-            EndIndentIfGroupBreaks, EndLabelled, EndLineSuffix, EndMarkAsRoot, EndPrefix,
-            StartAlign, StartConditionalContent, StartDedent, StartEntry, StartFill, StartGroup,
-            StartIndent, StartIndentIfGroupBreaks, StartLabelled, StartLineSuffix, StartMarkAsRoot,
-            StartPrefix,
+            EndAlign, EndConditionalContent, EndDedent, EndEntry, EndFill, EndGroup, EndHostFrame,
+            EndHostPart, EndIndent, EndIndentIfGroupBreaks, EndLabelled, EndLineSuffix,
+            EndMarkAsRoot, EndPrefix, StartAlign, StartConditionalContent, StartDedent, StartEntry,
+            StartFill, StartGroup, StartHostFrame, StartHostPart, StartIndent,
+            StartIndentIfGroupBreaks, StartLabelled, StartLineSuffix, StartMarkAsRoot, StartPrefix,
         };
 
         match self {
@@ -132,6 +142,8 @@ impl Tag {
             StartLineSuffix | EndLineSuffix => TagKind::LineSuffix,
             StartLabelled(_) | EndLabelled => TagKind::Labelled,
             StartMarkAsRoot(_) | EndMarkAsRoot => TagKind::MarkAsRoot,
+            StartHostFrame(_) | EndHostFrame => TagKind::HostFrame,
+            StartHostPart(_) | EndHostPart => TagKind::HostPart,
         }
     }
 }
@@ -154,6 +166,8 @@ pub enum TagKind {
     Labelled,
     TailwindClass,
     MarkAsRoot,
+    HostFrame,
+    HostPart,
 }
 
 #[derive(Debug, Copy, Default, Clone, Eq, PartialEq)]

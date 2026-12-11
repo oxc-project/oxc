@@ -21,6 +21,8 @@ use crate::{
 };
 use std::cell::RefCell;
 
+use crate::print::host_raw_text;
+
 #[derive(Debug, Clone, Default)]
 pub struct FormatJsxChildList {
     layout: JsxChildListLayout,
@@ -52,14 +54,16 @@ impl FormatJsxChildList {
         let whitespace_sensitive = matches!(
             children.parent(),
             AstNodes::JSXElement(element) if is_whitespace_sensitive_element(&element.opening_element.name)
+                || host_raw_text::reads_raw_text(&element.opening_element.name, f)
         );
-
+        let parent = children.parent();
         let mut children = jsx_split_children(children, f.context().comments());
 
         // Trim trailing new lines
         if let Some(JsxChild::EmptyLine | JsxChild::Newline) = children.last() {
             children.pop();
         }
+        force_multiline |= host_raw_text::trim_edges(parent, &mut children, f);
 
         if children.len() == 1 {
             return FormatChildrenResult::SingleChild(FormatSingleChild {
@@ -440,6 +444,17 @@ pub enum FormatChildrenResult<'a, 'b> {
     SingleChild(FormatSingleChild<'a, 'b>),
 }
 
+impl<'a> FormatChildrenResult<'a, '_> {
+    /// The children on their lines, without the indent and line breaks a tag pair puts around them.
+    pub fn fmt_unindented(&self, f: &mut JsFormatter<'_, 'a>) {
+        match self {
+            Self::SingleChild(child) => child.fmt_unindented(f),
+            Self::ForceMultiline(multiline)
+            | Self::BestFitting { expanded_children: multiline, .. } => multiline.fmt_unindented(f),
+        }
+    }
+}
+
 #[derive(Debug, Default, Copy, Clone)]
 pub enum JsxChildListLayout {
     /// Prefers to format the children on a single line if possible.
@@ -651,26 +666,36 @@ pub struct FormatMultilineChildren<'a> {
     elements: RefCell<ScratchBuffer<'a>>,
 }
 
+impl<'a> FormatMultilineChildren<'a> {
+    /// The children on their lines, without the indent and line breaks a tag pair puts around them
+    /// (a host's markup children, `JsxMarkup::children`).
+    pub fn fmt_unindented(&self, f: &mut JsFormatter<'_, 'a>) {
+        write!(f, [group(&format_with(|f| self.fmt_inner(f)))]);
+    }
+
+    fn fmt_inner(&self, f: &mut JsFormatter<'_, 'a>) {
+        if let Some(elements) = f.intern_elements(&mut self.elements.borrow_mut()) {
+            match self.layout {
+                MultilineLayout::Fill => f.write_elements([
+                    FormatElement::Tag(Tag::StartFill),
+                    elements,
+                    FormatElement::Tag(Tag::EndFill),
+                ]),
+                MultilineLayout::NoFill => f.write_elements([
+                    FormatElement::Tag(Tag::StartGroup(
+                        tag::Group::new().with_mode(GroupMode::Expand),
+                    )),
+                    elements,
+                    FormatElement::Tag(Tag::EndGroup),
+                ]),
+            }
+        }
+    }
+}
+
 impl<'a> Format<'a, JsFormatContext<'a>> for FormatMultilineChildren<'a> {
     fn fmt(&self, f: &mut JsFormatter<'_, 'a>) {
-        let format_inner = format_with(|f| {
-            if let Some(elements) = f.intern_elements(&mut self.elements.borrow_mut()) {
-                match self.layout {
-                    MultilineLayout::Fill => f.write_elements([
-                        FormatElement::Tag(Tag::StartFill),
-                        elements,
-                        FormatElement::Tag(Tag::EndFill),
-                    ]),
-                    MultilineLayout::NoFill => f.write_elements([
-                        FormatElement::Tag(Tag::StartGroup(
-                            tag::Group::new().with_mode(GroupMode::Expand),
-                        )),
-                        elements,
-                        FormatElement::Tag(Tag::EndGroup),
-                    ]),
-                }
-            }
-        });
+        let format_inner = format_with(|f| self.fmt_inner(f));
 
         // This indent is wrapped with a group to ensure that the print mode is
         // set to `Expanded` when the group prints and will guarantee that the
@@ -760,6 +785,18 @@ impl<'a> Format<'a, JsFormatContext<'a>> for FormatFlatChildren<'a> {
 pub struct FormatSingleChild<'a, 'b> {
     child: JsxChild<'a, 'b>,
     force_multiline: bool,
+}
+
+impl<'a> FormatSingleChild<'a, '_> {
+    /// The child without the indent and line breaks a tag pair puts around it.
+    pub fn fmt_unindented(&self, f: &mut JsFormatter<'_, 'a>) {
+        match &self.child {
+            JsxChild::Word(word) => word.fmt(f),
+            JsxChild::Whitespace => JsxSpace.fmt(f),
+            JsxChild::NonText(non_text) => non_text.fmt(f),
+            JsxChild::Newline | JsxChild::EmptyLine => {}
+        }
+    }
 }
 
 impl<'a> Format<'a, JsFormatContext<'a>> for FormatSingleChild<'a, '_> {

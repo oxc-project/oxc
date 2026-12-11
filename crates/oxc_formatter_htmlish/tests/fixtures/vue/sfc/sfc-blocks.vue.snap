@@ -92,10 +92,10 @@ div
 </template>
 
 <script setup lang="ts" generic="T extends string,U">
-  const a = 1
+const a = 1
 </script>
 <style scoped>
-  .a{color:red}
+.a{color:red}
 </style>
 <!-- display: inline -->
 <i18n lang="json">
@@ -120,10 +120,10 @@ div
 </template>
 
 <script setup lang="ts" generic="T extends string,U">
-  const a = 1
+const a = 1
 </script>
 <style scoped>
-  .a{color:red}
+.a{color:red}
 </style>
 <!-- display: inline -->
 <i18n lang="json">

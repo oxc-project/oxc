@@ -199,8 +199,8 @@ fn format_code(code: &str, options: &JsFormatOptions) -> String {
     let source_type = SourceType::from_path("dummy.tsx").unwrap();
     let source = Source::from_str(code, source_type, &allocator);
 
-    match oxc_formatter::format(source, options.clone()) {
-        Ok((formatted, _)) => formatted.print().unwrap().into_code(),
-        Err((error, _)) => panic!("💥 Parser error: {}", error.message),
+    match oxc_formatter::format(source, options.clone()).result {
+        Ok(formatted) => formatted.print().unwrap().into_code(),
+        Err(error) => panic!("💥 Parser error: {}", error.message),
     }
 }

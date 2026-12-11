@@ -2161,7 +2161,7 @@ impl GenExpr for AssignmentExpression<'_> {
             && matches!(self.left, AssignmentTarget::ObjectAssignmentTarget(_));
         p.wrap(wrap || precedence >= self.precedence(), |p| {
             p.add_source_mapping(self.span);
-            if !cjs_module_lexer::try_print_exports_computed_target(p, &self.left, ctx) {
+            if !cjs_module_lexer::try_print_exports_assignment_target(p, self, ctx) {
                 self.left.print(p, ctx);
             }
             // `a! = b`: keep a separator so the non-null `!` doesn't glue to `=` as `!=`.
@@ -3310,7 +3310,11 @@ impl Gen for Decorator<'_> {
         p.print_ascii_byte(b'@');
         let wrap = match &self.expression {
             Expression::CallExpression(call) => !call.callee.is_decorator_member_expression(),
-            expr => !expr.is_decorator_member_expression(),
+            expr => match expr.without_parentheses() {
+                Expression::FunctionExpression(f) if f.pife && f.is_expression() => false,
+                Expression::ArrowFunctionExpression(a) if a.pife => false,
+                _ => !expr.is_decorator_member_expression(),
+            },
         };
         p.wrap(wrap, |p| {
             self.expression.print_expr(p, Precedence::Lowest, Context::empty());

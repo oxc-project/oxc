@@ -38,7 +38,7 @@ pub(super) fn write_sass_variable_declaration<'a>(
     write!(f, "$");
     let name_span = to_span(decl.name.name.span());
     write!(f, text(source.text_for(&name_span)));
-    statement::write_colon_run(name_span.end, decl.colon_span.end, f);
+    value::write_colon(decl.colon_span.start, f);
     write!(f, space());
 
     let ctx = ValueContext { decl_prop: Some("$"), map_break: true, ..ValueContext::default() };
@@ -261,7 +261,7 @@ pub(super) fn write_sass_map<'a>(
                     let mut filler = f.fill();
                     let key = format_with(move |f: &mut CssFormatter<'_, 'a>| {
                         value::write_list_element(&item.key, ctx, f);
-                        write!(f, ":");
+                        value::write_colon(item.colon_span.start, f);
                     });
                     let val = format_with(move |f: &mut CssFormatter<'_, 'a>| {
                         value::write_list_element(&item.value, ctx, f);
@@ -335,14 +335,15 @@ pub(super) fn write_sass_map<'a>(
                 write!(f, FormatCommentBeforeContent::new(comment, block_after));
             }
             let key_is_block = is_paren_block(&item.key);
-            if key_is_block && !value_is_block {
-                // Block keys never break before their value (`): "v",`).
+            // Block keys never break before their value (`): "v",`), nor do block values
+            if key_is_block || value_is_block {
                 value::write_component_value(&item.key, key_ctx, f);
-                write!(f, [":", space()]);
+                value::write_colon(item.colon_span.start, f);
+                write!(f, space());
+            }
+            if key_is_block && !value_is_block {
                 write_top_level_list_element(&item.value, val_ctx, f);
             } else if value_is_block {
-                value::write_component_value(&item.key, key_ctx, f);
-                write!(f, [":", space()]);
                 let body = format_with(move |f: &mut CssFormatter<'_, 'a>| {
                     write_top_level_list_element(&item.value, val_ctx, f);
                 });
@@ -370,7 +371,7 @@ pub(super) fn write_sass_map<'a>(
                         } else {
                             value::write_component_value(&item.key, key_ctx, f);
                         }
-                        write!(f, ":");
+                        value::write_colon(item.colon_span.start, f);
                     });
                     let val = format_with(move |f: &mut CssFormatter<'_, 'a>| {
                         write_top_level_list_element(&item.value, val_ctx, f);
@@ -572,7 +573,8 @@ fn write_sass_parameters<'a>(parameters: &SassParameters<'a>, f: &mut CssFormatt
             }
             value::write_text_with_leading_comments(to_span(param.name.span()), f);
             if let Some(default) = &param.default_value {
-                write!(f, [":", space()]);
+                value::write_colon(default.colon_span.start, f);
+                write!(f, space());
                 value::write_list_element(&default.value, ValueContext::default(), f);
             }
         }
@@ -584,7 +586,13 @@ fn write_sass_parameters<'a>(parameters: &SassParameters<'a>, f: &mut CssFormatt
             value::write_text_with_leading_comments(to_span(arbitrary.name.span()), f);
             write!(f, "...");
         }
-        value::flush_paren_tail_comments(r_paren, /* body_hard_broken */ false, f);
+        let after_content = !parameters.params.is_empty() || parameters.arbitrary_param.is_some();
+        value::flush_paren_tail_comments(
+            r_paren,
+            /* body_hard_broken */ false,
+            after_content,
+            f,
+        );
     });
     write!(
         f,
@@ -642,7 +650,13 @@ pub(super) fn write_sass_include<'a>(include: &SassInclude<'a>, f: &mut CssForma
                 };
                 write_top_level_list_element(arg, arg_ctx, f);
             }
-            value::flush_paren_tail_comments(r_paren, /* body_hard_broken */ false, f);
+            let after_content = !args.is_empty();
+            value::flush_paren_tail_comments(
+                r_paren,
+                /* body_hard_broken */ false,
+                after_content,
+                f,
+            );
         });
         write!(
             f,
@@ -806,12 +820,26 @@ fn write_condition_chain<'a>(
     let mut glued: Vec<bool> = (0..parts.len())
         .map(|i| i > 0 && is_glued(part_span(&parts[i - 1]), part_span(&parts[i])))
         .collect();
+    let source = f.context().source_text();
     for i in 1..parts.len().saturating_sub(1) {
-        if matches!(parts[i], CondPart::Op(_, OpClass::Division)) {
-            let [left, slash, right] = [i - 1, i, i + 1].map(|k| part_span(&parts[k]));
-            let both = !value::is_slash_spaced(left, slash, right);
-            glued[i] = both;
-            glued[i + 1] = both;
+        match parts[i] {
+            CondPart::Op(_, OpClass::Division) => {
+                let [left, slash, right] = [i - 1, i, i + 1].map(|k| part_span(&parts[k]));
+                let both = !value::is_slash_spaced(left, slash, right);
+                glued[i] = both;
+                glued[i + 1] = both;
+            }
+            // A `+` / `-` glued after a comment, an operator, takes a space after it (`1 /* c */ - 2`)
+            CondPart::Op(span, _)
+                if value::is_sign_glued_after_comment(
+                    part_span(&parts[i - 1]).end,
+                    to_span(span),
+                    source,
+                ) =>
+            {
+                glued[i + 1] = false;
+            }
+            _ => {}
         }
     }
     let parts_ref = &parts;
@@ -950,9 +978,7 @@ fn write_module_path<'a>(path: &InterpolableStr<'a>, f: &mut CssFormatter<'_, 'a
     if let InterpolableStr::Literal(str) = path {
         value::write_str(str, f);
     } else {
-        let source = f.context().source_text();
-        let span = to_span(path.span());
-        write!(f, text(source.text_for(&span)));
+        value::write_verbatim(to_span(path.span()), f);
     }
 }
 
@@ -1001,7 +1027,9 @@ fn write_sass_module_config<'a>(config: &SassModuleConfig<'a>, f: &mut CssFormat
             // Leading comments: `//` on its own line, block glued inline
             value::flush_value_comments(item_span.start, f);
             let span = to_span(item.variable.span());
-            write!(f, [text(source.text_for(&span)), ":", space()]);
+            write!(f, text(source.text_for(&span)));
+            value::write_colon(item.colon_span.start, f);
+            write!(f, space());
             // No first-argument gate here (cf. `write_function`):
             // config items are structurally always `$var: value` pairs, so the gate holds by construction.
             let item_ctx =

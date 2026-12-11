@@ -4,6 +4,40 @@ All notable changes to this package will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0).
 
+## [1.97.0] - 2026-12-07
+
+### 💥 BREAKING CHANGES
+
+- 3d81e40 ast: [**BREAKING**] Add `Elision` to `ArrayPattern` elements (#30607) (Yuji Sugiura)
+- 5b041eb ast: [**BREAKING**] Add `Elision` to `ArrayAssignmentTarget` elements (#30606) (Yuji Sugiura)
+
+### 🚀 Features
+
+- ee6af97 parser: Support attributes on ambient modules (#26247) (Cameron)
+- f2bbaf0 linter/jsdoc/require-hyphen-before-param-description: Enforce hyphens before descriptions (#30284) (Jonghyeon Ko)
+- 97ca2c8 linter/jsdoc/no-bad-blocks: Report incorrect JSDoc comment openers (#30287) (Jonghyeon Ko)
+- 18a2ee2 linter/jsdoc/require-asterisk-prefix: Enforce JSDoc asterisk prefixes (#30288) (Jonghyeon Ko)
+- b872ffa napi: Expose structured diagnostic codes (#30564) (Boshen)
+
+### 🐛 Bug Fixes
+
+- a9b7122 linter/jsdoc/require-param: Check rest params, TS parameter properties, and continuation-line tag names (#30849) (oxc-captain[bot])
+- 9116f9d oxlint: Skip non-regular files when collecting lint paths (#30855) (oxc-captain[bot])
+- 6586d51 linter/eslint/use-isnan: Use suggestions for NaN comparisons (#30343) (Cameron)
+- 27bfdfb linter/react/forward-ref-uses-ref: Preserve syntax when adding ref or unwrapping forwardRef (#29804) (Jingbo Chai)
+- 10e51f1 react-compiler: Report upstream Todos for BigInt and tagged templates in lint mode (#30563) (Boshen)
+- 241dac4 linter/react: Lint files containing wrapped components (#30562) (Boshen)
+- 7a2090f react-compiler: Preserve useMemo callback scope and execution (#30561) (Boshen)
+
+### ⚡ Performance
+
+- f8bbce7 linter: LSP create `LineIndex` lazily (#30806) (overlookmotel)
+- 9675942 linter/plugins: Inline all constants (#30805) (overlookmotel)
+- 6c55fb8 napi/parser, linter/plugins: Raw transfer create `Source` from source text in buffer without copying (#30706) (overlookmotel)
+- 3f118f6 linter: `LspFileSystem` store only 1 document without copying (#30653) (overlookmotel)
+- 22e5d22 linter: Read files into `Source`, and parse sections in place (#30652) (overlookmotel)
+- 740adec linter: Precompute SCCs for import/no-cycle (#28806) (Dunqing)
+
 ## [1.96.0] - 2026-11-30
 
 ### 💥 BREAKING CHANGES

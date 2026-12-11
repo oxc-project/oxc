@@ -15,6 +15,20 @@ source: crates/oxc_formatter_htmlish/tests/fixtures/mod.rs
 <span i18n class="aaaaaaaaaaaaaaaaaaaa">The quick brown fox jumps over the lazy dog, then <b>runs back</b></span>
 <div><span i18n>a
 b</span></div>
+<div>
+  <span class="c" i18n="@@aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    >Viewed on
+    <a
+    >
+      <app-icon
+      /> </a
+    ></span>
+</div>
+<span class="c" i18n="@@aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa">Viewed on <app-icon
+/></span>
+<span class="c" i18n="@@aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa">Viewed on <app-icon /></span>
+<span i18n>Viewed on <app-icon
+/></span>
 
 ==================== Output ====================
 ------------------
@@ -49,6 +63,26 @@ b</span></div>
   <span i18n>a
 b</span>
 </div>
+<div>
+  <span class="c" i18n="@@aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    >Viewed on
+    <a
+    >
+      <app-icon
+      /> </a
+  ></span>
+</div>
+<span
+  class="c"
+  i18n="@@aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  >Viewed on <app-icon
+/></span>
+<span
+  class="c"
+  i18n="@@aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  >Viewed on <app-icon
+/></span>
+<span i18n>Viewed on <app-icon /></span>
 
 -------------------
 { printWidth: 100 }
@@ -82,5 +116,23 @@ b</span>
   <span i18n>a
 b</span>
 </div>
+<div>
+  <span class="c" i18n="@@aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa">Viewed on
+    <a
+    >
+      <app-icon
+      /> </a></span>
+</div>
+<span
+  class="c"
+  i18n="@@aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  >Viewed on <app-icon
+/></span>
+<span
+  class="c"
+  i18n="@@aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  >Viewed on <app-icon
+/></span>
+<span i18n>Viewed on <app-icon /></span>
 
 ===================== End =====================

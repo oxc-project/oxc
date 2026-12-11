@@ -1,1 +1,1 @@
-{ "astro": {} }
+{ "astro": { "compressHTML": "html" } }

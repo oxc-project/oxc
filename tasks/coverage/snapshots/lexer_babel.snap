@@ -1,8 +1,8 @@
-commit: a6c5ca39
+commit: ab263aa5
 
 lexer_babel Summary:
-AST Parsed     : 4319/4319 (100.00%)
-Positive Passed: 4315/4319 (99.91%)
+AST Parsed     : 4336/4336 (100.00%)
+Positive Passed: 4332/4336 (99.91%)
 IrregularWhitespaces: tasks/coverage/babel/packages/babel-parser/test/fixtures/annex-b/enabled/1.1-html-comments-close-let-declaration-line-separator/input.js
 
 Tokens: tasks/coverage/babel/packages/babel-parser/test/fixtures/es2022/top-level-await-unambiguous/module/input.js

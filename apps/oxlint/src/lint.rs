@@ -1272,6 +1272,17 @@ mod test {
     }
 
     #[test]
+    fn test_vitest_typecheck_test_d_files() {
+        let args = &[
+            "-c",
+            "fixtures/cli/vitest_typecheck_files/.oxlintrc.json",
+            "fixtures/cli/vitest_typecheck_files/types.test-d.ts",
+            "fixtures/cli/vitest_typecheck_files/types.spec-d.ts",
+        ];
+        Tester::new().test_and_snapshot(args);
+    }
+
+    #[test]
     fn test_import_plugin_enabled_in_config() {
         let args_1 = &["-c", ".oxlintrc.json", "test.js"];
         // support import-x namespace see #8779

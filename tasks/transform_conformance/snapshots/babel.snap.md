@@ -1,6 +1,6 @@
-commit: a6c5ca39
+commit: ab263aa5
 
-Passed: 758/1231
+Passed: 755/1247
 
 # All Passed:
 * babel-plugin-transform-optional-catch-binding
@@ -202,7 +202,7 @@ x Output mismatch
 x Output mismatch
 
 
-# babel-plugin-transform-class-properties (216/274)
+# babel-plugin-transform-class-properties (214/276)
 * assumption-constantSuper/complex-super-class/input.js
 x Output mismatch
 
@@ -239,9 +239,6 @@ x Output mismatch
 * class-name-tdz/typescript-type/input.ts
 x Output mismatch
 
-* nested-class/accessor-redeclares-private-name/input.js
-x Output mismatch
-
 * nested-class/super-call-in-decorator/input.js
 x Output mismatch
 
@@ -252,6 +249,9 @@ x Output mismatch
 x Output mismatch
 
 * private/class-shadow-builtins/input.mjs
+x Output mismatch
+
+* private/instance-new-target/input.js
 x Output mismatch
 
 * private/optional-chain-cast-to-boolean/input.js
@@ -273,6 +273,9 @@ x Output mismatch
 x Output mismatch
 
 * private/parenthesized-optional-member-call-with-transform/input.js
+x Output mismatch
+
+* private/parenthesized-optional-member-tagged-template/input.js
 x Output mismatch
 
 * private/static-shadow/input.js
@@ -332,6 +335,9 @@ x Output mismatch
 * public/accessor-property-unsupported/input.js
 x Expected transform error, but transformation succeeded: Class accessor properties are not compiled by this transform. Please make sure that "@babel/plugin-proposal-decorators" comes *before* the other class features plugins.
 
+* public/arrow-static-this-without-transform/input.js
+x Expected transform error, but transformation succeeded: Unable to transform arrow inside class property
+
 * public/arrow-this-without-transform/input.js
 x Expected transform error, but transformation succeeded: Unable to transform arrow inside class property
 
@@ -342,6 +348,9 @@ x Output mismatch
 x Output mismatch
 
 * public/delete-super-property/input.js
+x Output mismatch
+
+* public/instance-new-target/input.js
 x Output mismatch
 
 * public/super-destructuring-array-pattern/input.js
@@ -355,6 +364,9 @@ x Expected transform error, but transformation succeeded: Destructuring to a sup
 
 * public/super-destructuring-object-pattern-1/input.js
 x Expected transform error, but transformation succeeded: Destructuring to a super field is not supported yet.
+
+* public-loose/arrow-static-this-without-transform/input.js
+x Expected transform error, but transformation succeeded: Unable to transform arrow inside class property
 
 * public-loose/arrow-this-without-transform/input.js
 x Expected transform error, but transformation succeeded: Unable to transform arrow inside class property
@@ -389,7 +401,7 @@ x Output mismatch
 x Output mismatch
 
 
-# babel-plugin-transform-private-methods (42/150)
+# babel-plugin-transform-private-methods (41/150)
 * accessors-assumption-privateFieldsAsProperties/basic/input.js
 x Output mismatch
 
@@ -473,6 +485,9 @@ x Expected transform error, but transformation succeeded: Duplicate private name
 
 * private-method/accessor-property-unsupported/input.js
 x Expected transform error, but transformation succeeded: Class accessor properties are not compiled by this transform. Please make sure that "@babel/plugin-proposal-decorators" comes *before* the other class features plugins.
+
+* private-method/parenthesized-optional-tagged-template/input.js
+x Output mismatch
 
 * private-method/super/input.js
 x Output mismatch
@@ -1278,7 +1293,7 @@ x Output mismatch
 x Output mismatch
 
 
-# babel-plugin-transform-arrow-functions (1/11)
+# babel-plugin-transform-arrow-functions (1/21)
 * arrow-functions/implicit-var-arguments/input.js
 x Output mismatch
 
@@ -1302,7 +1317,38 @@ x Output mismatch
 * assumption-newableArrowFunctions-false/naming/input.js
 x Output mismatch
 
+* assumption-newableArrowFunctions-false/parameter-default/input.js
+x Output mismatch
+
+* assumption-newableArrowFunctions-false/parameter-default-derived-constructor/input.js
+x Output mismatch
+
+* assumption-newableArrowFunctions-false/parameter-default-derived-constructor-arguments/input.js
+x Output mismatch
+
 * assumption-newableArrowFunctions-false/self-referential/input.js
+x Output mismatch
+
+* in-parameter-default/arguments/input.js
+x Output mismatch
+
+* in-parameter-default/derived-constructor-arguments/input.js
+x Output mismatch
+
+* in-parameter-default/derived-constructor-this/input.js
+x Expected transform error, but transformation succeeded: When using '@babel/plugin-transform-arrow-functions', it's not possible to compile `this` or `super` in an arrow function in the parameters of a derived class constructor without compiling parameters.
+Please add '@babel/plugin-transform-parameters' to your Babel configuration.
+
+* in-parameter-default/destructuring/input.js
+x Output mismatch
+
+* in-parameter-default/mixed-with-body/input.js
+x Output mismatch
+
+* in-parameter-default/new-target/input.js
+x Output mismatch
+
+* in-parameter-default/this/input.js
 x Output mismatch
 
 * spec/newableArrowFunction-default/input.js
@@ -1329,7 +1375,7 @@ x Output mismatch
 x Output mismatch
 
 
-# babel-plugin-transform-typescript (114/167)
+# babel-plugin-transform-typescript (114/171)
 * class/accessor-abstract-after-accessor-wrong-order/input.ts
 x Expected transform error, but transformation succeeded: TypeScript 'abstract' accessors must first be removed by @babel/plugin-transform-typescript.
 If you have already enabled that plugin (or '@babel/preset-typescript'), make sure that it runs before any plugin related to additional class features:
@@ -1560,6 +1606,22 @@ rebuilt        : SymbolId(0): Span { start: 29, end: 30 }
 Symbol redeclarations mismatch for "f":
 after transform: SymbolId(0): [Span { start: 9, end: 10 }, Span { start: 29, end: 30 }]
 rebuilt        : SymbolId(0): []
+
+* imports/elide-ambient-declarations/input.ts
+x Output mismatch
+
+* imports/elide-declare-class/input.ts
+Bindings mismatch:
+after transform: ScopeId(0): ["B"]
+rebuilt        : ScopeId(0): []
+
+* imports/elide-import-equals-entity-declare-class/input.ts
+Bindings mismatch:
+after transform: ScopeId(0): ["C"]
+rebuilt        : ScopeId(0): []
+
+* imports/elide-import-equals-require-declare-class/input.ts
+x Output mismatch
 
 * imports/import=-module/input.ts
 x Expected transform error, but transformation succeeded: `import lib = require(...);` is only supported when compiling modules to CommonJS.

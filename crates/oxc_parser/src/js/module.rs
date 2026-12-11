@@ -563,8 +563,9 @@ impl<'a, C: Config> ParserImpl<'a, C> {
                         )
                     }
                     _ => {
-                        let decl =
-                            self.parse_ts_type_alias_declaration(decl_start, &Modifiers::empty());
+                        let decl = Declaration::TSTypeAliasDeclaration(
+                            self.parse_ts_type_alias_declaration(decl_start, &Modifiers::empty()),
+                        );
                         let export_decl =
                             ExportDeclaration::boxed(self.end_span(start), decl, self);
                         if self.ctx.has_top_level() {

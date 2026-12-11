@@ -6,13 +6,6 @@ Follow @../oxc_formatter_core/FORMATTER_POLICY.md , this file holds only the JSO
 
 Prettier compatible JSON/JSONC/JSON5/JSON.stringify formatter (`oxfmt`'s Tier 1 backend), using the `oxc_formatter_core` APIs.
 
-- Built on `oxc_formatter_core` for the language-agnostic IR + Printer + builders + macros
-  - See `crates/oxc_formatter_core/AGENTS.md` for the IR/pipeline details
-- Entry points:
-  - `format()`: standalone files (returns a printable `Formatted`)
-  - `format_to_ir()`: embedded use via the dispatcher (e.g. a fenced block in JSDoc)
-  - `parse_for_format()`: the parse `format()` runs, exposed for callers that inspect the AST (e.g. the fixture harness's fingerprint)
-- This crate holds only the JSON-specific layer
 - Parses with `oxc_parser`, not `serde_json`
   - For Prettier, JSON is not spec compliant JSON
   - They are subsets of JS expression syntax, so the comments, unquoted key, etc... are allowed as input

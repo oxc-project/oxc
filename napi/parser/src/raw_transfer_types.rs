@@ -24,33 +24,6 @@ pub struct RawTransferData<'a> {
     pub errors: ArenaVec<'a, Error<'a>>,
 }
 
-/// Metadata written to end of buffer.
-///
-/// Duplicated as `RawTransferMetadata2` in `crates/oxc_linter/src/lib.rs`.
-/// Any changes made here also need to be made there.
-/// `oxc_ast_tools` checks that the 2 copies are identical.
-#[ast]
-pub struct RawTransferMetadata {
-    /// Offset of `RawTransferData` within buffer.
-    pub data_offset: u32,
-    /// `true` if AST is TypeScript.
-    pub is_ts: bool,
-    /// This field always contains `false` in parser. It's only used in linter.
-    pub is_jsx: bool,
-    /// This field always contains `false` in parser. It's only used in linter.
-    pub has_bom: bool,
-    /// Offset of lexer `Token`s within buffer.
-    pub tokens_offset: u32,
-    /// Number of lexer `Token`s.
-    pub tokens_len: u32,
-}
-
-impl RawTransferMetadata {
-    pub fn new(data_offset: u32, is_ts: bool, tokens_offset: u32, tokens_len: u32) -> Self {
-        Self { data_offset, is_ts, is_jsx: false, has_bom: false, tokens_offset, tokens_len }
-    }
-}
-
 // Errors.
 //
 // These types and the `From` / `FromIn` impls mirror the implementation in `types.rs`

@@ -353,8 +353,8 @@ pub fn format_block_parameters<'a>(
     block: &'a AngularBlock<'a>,
     f: &HtmlishFormatter<'_, 'a>,
 ) -> Option<impl Format<'a, HtmlishFormatContext<'a>> + use<'a>> {
-    // With no dispatcher (`embeddedLanguageFormatting: off`), every block's parameters print as written, as their code does
-    if block.parameters.is_empty() || !f.session().has_dispatcher() {
+    // Where embedded languages are not formatted (`embeddedLanguageFormatting: off`), every block's parameters print as written, as their code does
+    if block.parameters.is_empty() || !f.session().formats_embedded_languages() {
         return None;
     }
     let source = f.context().tree().source();

@@ -12,8 +12,9 @@ use tracing::instrument;
 use oxc_config::{
     GitignoreChecker, all_paths_have_vcs_boundary, configure_walk_builder, validate_glob_pattern,
 };
-use oxc_diagnostics::{DiagnosticSender, DiagnosticService, OxcDiagnostic};
+use oxc_diagnostics::{DiagnosticSender, OxcDiagnostic};
 
+use super::reporter::wrap_diagnostics;
 use crate::core::{
     ConfigResolver, ConfigScopes, FormatPlan, ResolveOutcome, build_global_ignore_matchers,
     is_ignored,
@@ -670,19 +671,8 @@ fn resolve_format_plan(
         Ok(ResolveOutcome::MissingPlugin(_)) => None,
         Err(err) => {
             // Report a per-file config resolve error via the diagnostic channel.
-            let diagnostics = DiagnosticService::wrap_diagnostics(
-                cwd,
-                path,
-                "",
-                vec![
-                    OxcDiagnostic::error(format!(
-                        "Invalid resolved configuration for {}",
-                        path.display()
-                    ))
-                    .with_help(err),
-                ],
-            );
-            let _ = tx_error.send(diagnostics);
+            let error = OxcDiagnostic::error("Invalid resolved configuration").with_help(err);
+            let _ = tx_error.send(wrap_diagnostics(cwd, path, "", vec![error]));
             None
         }
     }

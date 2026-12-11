@@ -4,6 +4,19 @@ All notable changes to this package will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0).
 
+## [0.162.0] - 2026-12-07
+
+### 🚀 Features
+
+- b1abe52 simd, lexer: Introduce `Const` CPU type (#30687) (overlookmotel)
+
+### 📚 Documentation
+
+- 08b341a lexer: Explain ambiguity handling in the README (#30699) (Shanon Jackson)
+- 2787923 lexer: Correct stale comment (#30621) (overlookmotel)
+
+Full release notes: [0.162.0](https://github.com/oxc-project/oxc/blob/main/crates/CHANGELOG.md#01620---2026-12-07)
+
 ## [0.161.0] - 2026-11-30
 
 ### 💥 BREAKING CHANGES

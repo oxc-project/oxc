@@ -4,6 +4,24 @@ All notable changes to this package will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0).
 
+## [0.162.0] - 2026-12-07
+
+### 🚀 Features
+
+- 91573cb data_structures: Use `MaybeUninit` and borrowed backing in `BufferedVec` (#30679) (Cameron)
+
+### ⚡ Performance
+
+- 372cc02 allocator: Hoist locals in `Vec::extend_desugared` and specialize `extend_from_slice` / `Extend<&T>` (#30827) (Cameron)
+- 38dd119 allocator/bitset: Iterate `BitSet::ones` word-at-a-time (#30825) (Cameron)
+- 6c55fb8 napi/parser, linter/plugins: Raw transfer create `Source` from source text in buffer without copying (#30706) (overlookmotel)
+
+### 📚 Documentation
+
+- dd3ecaf allocator: Update docs for `Source` instead of `Parser` (#29960) (overlookmotel)
+
+Full release notes: [0.162.0](https://github.com/oxc-project/oxc/blob/main/crates/CHANGELOG.md#01620---2026-12-07)
+
 ## [0.161.0] - 2026-11-30
 
 ### 🚀 Features

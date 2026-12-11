@@ -153,7 +153,7 @@ fn parse_root<'a>(
     // Normalize line endings BEFORE parsing:
     // the printer slices verbatim text from the source in many places (html, code, liquid, math),
     // and the IR forbids `\r`.
-    let unblanked = oxc_formatter_core::normalize_newlines_in(source_text, ['\r'], allocator);
+    let unblanked = oxc_formatter_core::normalize_newlines_in(source_text, allocator);
 
     // Front matter is not markdown (`---` would be a thematic break, its body a setext heading):
     // blanked, byte for byte, for the parser and the printer alike, and printed from `fm.raw` by `write_document`.

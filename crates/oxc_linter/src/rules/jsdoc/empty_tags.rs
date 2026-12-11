@@ -105,30 +105,26 @@ impl Rule for EmptyTags {
     }
 
     fn run_once(&self, ctx: &LintContext) {
-        // NOTE: `ignorePrivate` setting does not apply to this rule.
-
         let is_empty_tag_kind = |tag_name: &str| {
-            if EMPTY_TAGS.contains(&tag_name) {
-                return true;
-            }
-            if !self.0.tags.is_empty() && self.0.tags.contains(&tag_name.to_string()) {
-                return true;
-            }
-            false
+            EMPTY_TAGS.contains(&tag_name) || self.0.tags.iter().any(|tag| tag == tag_name)
         };
 
-        // `ignorePrivate` setting does not apply to `empty-tags` rule,
-        // so iterate over all JSDoc comments unfiltered.
+        // `ignorePrivate` does not apply to this rule.
         for jsdoc in ctx.jsdoc().iter_all() {
-            for tag in jsdoc.tags() {
+            let mut empty_tags =
+                jsdoc.tags().iter().filter(|tag| is_empty_tag_kind(tag.kind.parsed())).peekable();
+
+            while let Some(tag) = empty_tags.next() {
                 let tag_name = tag.kind.parsed();
 
-                if !is_empty_tag_kind(tag_name) {
+                let comment = tag.comment();
+                let content = comment.parsed();
+                if content.is_empty() {
                     continue;
                 }
 
-                let comment = tag.comment();
-                if comment.parsed().is_empty() {
+                // Match eslint-plugin-jsdoc: allow closing-delimiter asterisks on the last empty tag.
+                if content.bytes().all(|byte| byte == b'*') && empty_tags.peek().is_none() {
                     continue;
                 }
 
@@ -245,6 +241,48 @@ fn test() {
 			       * @returns {string[]} The array of nodes.
 			       */
 			      function quux () {}
+			      ",
+            None,
+            None,
+        ),
+        // https://github.com/oxc-project/oxc/issues/30842
+        (
+            "
+			          /** Boot function.
+			          @async
+			          @private **/
+			          export function boot() {}
+			      ",
+            None,
+            None,
+        ),
+        (
+            "
+			          /**
+			           * @private
+			           * */
+			          function quux () {}
+			      ",
+            None,
+            None,
+        ),
+        (
+            "
+			          /**
+			           * @private
+			           * **/
+			          function quux () {}
+			      ",
+            None,
+            None,
+        ),
+        (
+            "
+			          /**
+			           * @private **
+			           * @param x
+			           */
+			          function quux (x) {}
 			      ",
             None,
             None,
@@ -366,6 +404,26 @@ fn test() {
                     },
                 }
             })),
+        ),
+        (
+            "
+			          /**
+			           * @private **
+			           * @async
+			           */
+			          function quux () {}
+			      ",
+            None,
+            None,
+        ),
+        (
+            "
+			          /**
+			           * @private x**/
+			          function quux () {}
+			      ",
+            None,
+            None,
         ),
     ];
 

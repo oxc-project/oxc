@@ -4,9 +4,9 @@ use std::path::Path;
 
 use oxc_allocator::Allocator;
 use oxc_formatter::{
-    JsFormatOptions, SortImportsOptions, SortOrder, default_groups, default_internal_patterns,
+    FormatReturn, JsFormatOptions, SortImportsOptions, SortOrder, Source, default_groups,
+    default_internal_patterns,
 };
-use oxc_parser::Source;
 use pico_args::Arguments;
 
 /// Format a JavaScript or TypeScript file
@@ -47,9 +47,10 @@ fn main() -> Result<(), String> {
         JsFormatOptions { sort_imports: Some(sort_imports_options.clone()), ..Default::default() };
 
     // Formatting consumes the `Source`, and returns the source text along with the result
-    let (formatted, _) = match oxc_formatter::format(source, options) {
-        Ok(ret) => ret,
-        Err((error, source_text)) => {
+    let FormatReturn { source_text, result } = oxc_formatter::format(source, options);
+    let formatted = match result {
+        Ok(formatted) => formatted,
+        Err(error) => {
             println!("{}", error.render_with_source_code(source_text));
             return Err("Parsed with Errors.".to_string());
         }

@@ -385,14 +385,14 @@ impl<'a, C: Config> ParserImpl<'a, C> {
     /// Whether parsing since `checkpoint` had errors which a script reports.
     ///
     /// Those are the errors of [`Self::has_errors_since`], and the deferred errors which are only
-    /// errors in a script, such as for `for await` at the top level.
+    /// errors in a script.
     fn has_script_errors_since(&self, checkpoint: &StatementCheckpoint<'a>) -> bool {
         self.has_errors_since(checkpoint)
             || self.deferred_script_errors.len() > checkpoint.deferred_script_errors_len
     }
 
     /// Parse with `await` as a keyword or not from now on.
-    fn set_await_context(&mut self, has_await: bool) {
+    pub(crate) fn set_await_context(&mut self, has_await: bool) {
         self.ctx = self.ctx.and_await(has_await);
         // Discard what lookahead found in the other context
         self.state.not_parenthesized_arrow.clear();

@@ -61,8 +61,8 @@ impl<const MIN_ALIGN: usize> Arena<MIN_ALIGN> {
             dealloc_chunk_list(prev_footer_ptr, self.parent);
 
             // Reset the bump cursor to the end of the chunk.
-            // We don't need to reset `cursor_ptr` in `ChunkFooter`, as it'll be set if the chunk is retired later on.
-            // `iter_allocated_chunks_raw` ignores `cursor_ptr` of the current chunk.
+            // We don't need to update `cursor_ptr` in `ChunkFooter`. For the current chunk,
+            // it holds start of the chunk's allocatable region, which is unchanged.
             debug_assert!(
                 is_pointer_aligned_to(current_footer_ptr, MIN_ALIGN),
                 "bump pointer {current_footer_ptr:#p} should be aligned to the minimum alignment of {MIN_ALIGN:#x}"
@@ -141,19 +141,24 @@ unsafe fn dealloc_chunk(
         (footer.backing_alloc_ptr.as_ptr(), footer.layout, footer.is_fixed_size)
     };
 
-    // If is a fixed-size allocator, delegate to `dealloc_fixed_size_arena_chunk`
+    // If is a fixed-size allocator, delegate to `release_fixed_size_chunk`.
+    // It deallocates the chunk, unless the chunk has another owner.
     if is_fixed_size {
         #[cfg(all(feature = "fixed_size", target_pointer_width = "64", target_endian = "little"))]
         {
             // SAFETY: Caller guarantees that `footer_ptr` points to a valid `ChunkFooter`,
-            // and `is_fixed_size` indicates that the chunk is fixed-size
-            unsafe { super::fixed_size::dealloc_fixed_size_arena_chunk(footer_ptr) };
+            // and `is_fixed_size` indicates that the chunk is fixed-size.
+            // Fixed-size `Arena`s only ever have 1 chunk, so this is only reached when the `Arena` is dropped
+            // (`reset` only deallocates previous chunks). The `Arena` holds one of the chunk's ownerships
+            // (`Arena::from_fixed_size_block` requires that an `Arena` which doesn't own the chunk is not dropped),
+            // and it does not use the chunk again.
+            unsafe { super::fixed_size::release_fixed_size_chunk(footer_ptr) };
             return;
         }
 
-        // Note: `napi/parser` and Oxlint's `RuleTester` create `Arena`s with `is_fixed_size: true`,
-        // but in both cases the memory backing the `Arena` is owned by JS, and they prevent the `Arena`
-        // from being dropped, by wrapping it in `ManuallyDrop`. So this code is unreachable in those cases.
+        // Note: `Arena`s with `is_fixed_size: true` can only be created via `Arena::new_fixed_size`
+        // and `Arena::from_fixed_size_block`, which require `fixed_size` feature.
+        // So this code is unreachable.
         //
         // Using `debug_assert!` not `panic!` here means this whole `if is_fixed_size { ... }` block
         // is dead code in release builds where `fixed_size` feature is not enabled.

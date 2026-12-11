@@ -643,6 +643,8 @@ jobs:
         background: true
       - run: rustup component add clippy
       - run: cargo lint
+      # The pure Rust oxfmt build, which `--all-features` never compiles
+      - run: cargo check -p oxfmt --no-default-features --locked
       # Catch lints which only fire with `debug_assertions` off (i.e. release mode),
       # e.g. code becoming unused when a `#[cfg(debug_assertions)]` block vanishes.
       # Main-only and without `--all-targets`: these failures are rare and a post-merge

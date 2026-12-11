@@ -4,6 +4,35 @@ All notable changes to this package will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0).
 
+## [0.82.0] - 2026-12-07
+
+### 💥 BREAKING CHANGES
+
+- 03897f7 formatter: [**BREAKING**] `format_with_session` take `Source`, parse JS/TS in place in `oxfmt` (#30467) (overlookmotel)
+- 64fc158 formatter: [**BREAKING**] Leave UTF-8 validation to `SourceFormatter::format` (#30465) (overlookmotel)
+
+### 🚀 Features
+
+- 09412d3 formatter_core,formatter,oxfmt: Format a part in the host's own language under `embeddedLanguageFormatting: off`, its syntax error reported (#30800) (Yuji Sugiura)
+- 5865752 formatter,formatter_htmlish/angular: Print every pipe expr in `oxc_formatter` (#30712) (Yuji Sugiura)
+- 258e01d formatter_htmlish/angular: Format `@defer`'s `when` expressions and `viewport` options (#30618) (Yuji Sugiura)
+- b872ffa napi: Expose structured diagnostic codes (#30564) (Boshen)
+
+### 🐛 Bug Fixes
+
+- 191f00c formatter_htmlish: Print a `<script>` / `<style>` body that does not format as written, its lines untouched (#30798) (Yuji Sugiura)
+- 286b765 formatter: Print ambient module attributes like import attributes (#30910) (Yuji Sugiura)
+- 9234762 oxfmt: Report save and config resolve errors with the relative path (#30903) (Yuji Sugiura)
+- ad24f9d formatter_css/less: Print a raw Less variable value verbatim (#30663) (Yuji Sugiura)
+- 6856913 oxfmt/lsp: Keep the minimal text edit on char boundaries (#30632) (Divya)
+- 3fd7afa formatter_htmlish/angular: Format the tags of an `i18n` element, keeping its content as written (#30603) (Yuji Sugiura)
+
+### ⚡ Performance
+
+- 3a19e81 formatter: Do not copy source text into the arena in non-JS formatters (#30492) (overlookmotel)
+- 47cdc94 formatter: `ServerFormatter` bail out before reading file if ignored, unsupported, or config error (#30464) (overlookmotel)
+- 6e05af8 oxfmt: Drop the Tokio runtime from the pure Rust CLI (#30665) (Yuji Sugiura)
+
 ## [0.81.0] - 2026-11-30
 
 ### 💥 BREAKING CHANGES

@@ -30,10 +30,13 @@ impl<'a> PeepholeOptimizations {
                     .reference_id
                     .get()
                     .and_then(|reference_id| ctx.scoping().get_reference(reference_id).symbol_id())
-                    .and_then(|symbol_id| ctx.state.symbols.value(symbol_id))
-                    .is_some_and(|value| {
-                        value.initialized_constant.is_some()
-                            && !value.can_inline_initialized_constant()
+                    .is_some_and(|symbol_id| {
+                        ctx.state.symbols.value(symbol_id).is_some_and(|value| {
+                            value.initialized_constant.is_some()
+                                && !value.can_inline_initialized_constant(
+                                    ctx.state.symbols.references(symbol_id),
+                                )
+                        })
                     }),
             ),
             Expression::CallExpression(e) => (Self::call_size_lower_bound(e), true),

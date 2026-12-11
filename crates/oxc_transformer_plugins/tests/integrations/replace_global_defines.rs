@@ -5,7 +5,10 @@ use oxc_minifier::{CompressOptions, Compressor};
 use oxc_parser::{ParseOptions, Source};
 use oxc_semantic::SemanticBuilder;
 use oxc_span::SourceType;
-use oxc_transformer_plugins::{ReplaceGlobalDefines, ReplaceGlobalDefinesConfig};
+use oxc_transformer_plugins::{
+    InjectGlobalVariables, InjectGlobalVariablesConfig, InjectImport, ReplaceGlobalDefines,
+    ReplaceGlobalDefinesConfig,
+};
 
 use crate::codegen;
 
@@ -537,6 +540,13 @@ console.log(
         "console.log([a = 0,b.c = 0,b['c'] = 0], [ident = 0,ident = 0,ident = 0], [dot.chain = 0,dot.chain = 0,dot.chain = 0\n]);",
         &config,
     );
+    // `test` rebuilds the scoping when the AST changed, which would hide a replacement that has
+    // no references.
+    test_define_only(
+        "d = 0; e.f = 0; e['f'] = 0; g = 0; h.i = 0; h['i'] = 0",
+        "ident = 0; ident = 0; ident = 0; dot.chain = 0; dot.chain = 0; dot.chain = 0",
+        &config,
+    );
 }
 
 #[test]
@@ -566,6 +576,31 @@ fn declare_const_assignment_target_bailout() {
         "declare const IS_PROD: boolean; IS_PROD = 0;",
         &config,
     );
+}
+
+#[test]
+fn assignment_target_bailout_keeps_scoping() {
+    // `bar()` and `baz()` are not valid assignment targets, so the LHS stays as it is. The
+    // scoping must not get references for `bar` and `baz`, which are not in the AST, or an inject
+    // that runs next on this scoping adds imports that nothing uses.
+    let c = config(&[("FOO", "bar()"), ("a.b", "baz()")]);
+    let inject = InjectGlobalVariablesConfig::new(vec![
+        InjectImport::default_specifier("bar", "bar"),
+        InjectImport::default_specifier("baz", "baz"),
+    ]);
+    for source_text in ["FOO = 0", "a.b = 0", "a['b'] = 0"] {
+        let allocator = Allocator::default();
+        let mut program =
+            Source::from_str(source_text, SourceType::mjs(), &allocator).parse().program;
+        let scoping = SemanticBuilder::new().build(&program).semantic.into_scoping();
+        let references_len = scoping.references_len();
+        let ret = ReplaceGlobalDefines::new(&allocator, c.clone()).build(scoping, &mut program);
+        assert!(!ret.changed, "for source {source_text}");
+        assert_eq!(ret.scoping.references_len(), references_len, "for source {source_text}");
+        let ret =
+            InjectGlobalVariables::new(&allocator, inject.clone()).build(ret.scoping, &mut program);
+        assert!(!ret.changed, "for source {source_text}");
+    }
 }
 
 #[test]

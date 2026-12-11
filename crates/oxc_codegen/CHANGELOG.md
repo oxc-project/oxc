@@ -4,6 +4,37 @@ All notable changes to this package will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0).
 
+## [0.162.0] - 2026-12-07
+
+### 💥 BREAKING CHANGES
+
+- 3d81e40 ast: [**BREAKING**] Add `Elision` to `ArrayPattern` elements (#30607) (Yuji Sugiura)
+- 5b041eb ast: [**BREAKING**] Add `Elision` to `ArrayAssignmentTarget` elements (#30606) (Yuji Sugiura)
+
+### 🚀 Features
+
+- ee6af97 parser: Support attributes on ambient modules (#26247) (Cameron)
+
+### 🐛 Bug Fixes
+
+- 64e7c07 codegen: Preserve non-ASCII direct CJS named exports under ascii_only (#30905) (woodfishhhh)
+- 15f3179 codegen: Print moved legal JSDoc comments only once (#30727) (Yunfei He)
+- c3463a7 codegen: Don't split call arguments for a comment inside the last argument (#30557) (Dunqing)
+- bbe1817 codegen: Leave closing braces of generated blocks unmapped (#30713) (Dunqing)
+- 4bd5ea1 codegen: Wrap arrows in a `for` init for JavaScriptCore (#30656) (Dunqing)
+- 36e7337 codegen: Leave synthetic cache conditions unmapped (#30569) (Boshen)
+- eb37d7c codegen: Drop annotations that were not applied (#30587) (Dunqing)
+
+### ⚡ Performance
+
+- fb74db2 codegen: Avoid duplicate precedence lookups in `BinaryExpressionVisitor` (#30801) (Cameron)
+
+### 📚 Documentation
+
+- 3fe0815 agents: Note that codegen output changes need the JS printer updated (#30715) (Dunqing)
+
+Full release notes: [0.162.0](https://github.com/oxc-project/oxc/blob/main/crates/CHANGELOG.md#01620---2026-12-07)
+
 ## [0.161.0] - 2026-11-30
 
 ### 💥 BREAKING CHANGES

@@ -69,11 +69,12 @@ pub(super) fn write_less_variable_declaration<'a>(
         // the comment and line structure are kept (`@var: // c\n{`),
         // and a plain value continues one level under the name (Prettier's at-rule params indent).
         // A detached ruleset keeps its `{` under the name.
-        write!(f, [":", space()]);
+        value::write_colon(decl.colon_span.start, f);
+        write!(f, space());
         !matches!(&decl.value, ComponentValue::LessDetachedRuleset(_))
     } else {
-        let _ = f.context().comments().take_before(colon_end);
-        write!(f, [":", space()]);
+        value::write_colon(decl.colon_span.start, f);
+        write!(f, space());
         false
     };
     let body = format_with(move |f: &mut CssFormatter<'_, 'a>| {
@@ -221,7 +222,9 @@ fn write_less_mixin_call<'a>(call: &LessMixinCall<'a>, f: &mut CssFormatter<'_, 
             match arg {
                 LessMixinArgument::Named(named) => {
                     let span = to_span(named.name.span());
-                    write!(f, [text(source.text_for(&span)), ":", space()]);
+                    write!(f, text(source.text_for(&span)));
+                    value::write_colon(named.colon_span.start, f);
+                    write!(f, space());
                     value::write_component_value(&named.value, ValueContext::default(), f);
                 }
                 LessMixinArgument::Value(value) => {

@@ -16,9 +16,10 @@
 use std::path::Path;
 
 use oxc_allocator::Allocator;
-use oxc_formatter::{BracketSameLine, JsFormatOptions, JsdocOptions, Semicolons};
+use oxc_formatter::{
+    BracketSameLine, FormatReturn, JsFormatOptions, JsdocOptions, Semicolons, Source,
+};
 use oxc_formatter_core::LineWidth;
-use oxc_parser::Source;
 use oxc_tasks_common::print_diff_in_terminal;
 use pico_args::Arguments;
 
@@ -57,9 +58,10 @@ fn main() -> Result<(), String> {
 
     // Parse + format the source code.
     // Formatting consumes the `Source`, and returns the source text along with the result.
-    let (formatted, source_text) = match oxc_formatter::format(source, options) {
-        Ok(ret) => ret,
-        Err((error, source_text)) => {
+    let FormatReturn { source_text, result } = oxc_formatter::format(source, options);
+    let formatted = match result {
+        Ok(formatted) => formatted,
+        Err(error) => {
             println!("{}", error.render_with_source_code(source_text));
             return Err("Parsed with Errors.".to_string());
         }
