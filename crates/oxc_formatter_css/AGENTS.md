@@ -57,6 +57,20 @@ The shared rules (FORMATTER_POLICY.md "Comment placement") apply; this section r
 
 - Units (the policy's unit rule): `!important`, whose inner comments `write_important_annotation` prints after it, as trailing ones (` /* c */` before the `;`)
 
+- Comment gaps: the gaps around a block comment inside a value or a prelude are the formatter's, as the gaps between tokens are,
+  while the comment shares its line with both neighbors (the line rules below hold otherwise).
+  The comment sits like an element of the value, whatever its source gaps (DIVERGENCES.md#comment-gaps):
+  - The tokens that hug an element hug it:
+    a prefix token before it (`(`, `[`, `#{`, a unary operator, Less `~`): `f(/* c */ 1)`, `-/* c */ $x`;
+    a closer, separator or terminator after it (`)`, `]`, `,`, `;`, the `:` after a name or a key): `f(1 /* c */)`, `k /* c */: v`
+  - One space between it and anything else: `a + /* c */ b`, `1px /* c */ solid`, `and /* c */ (`
+  - A gap a compiler reads stays as the compiler needs it: a Less keyword `-` keeps its glue (`1 -/* c */ 2` is no operation to less.js, `1 - /* c */ 2` is `-1`)
+  - Raw regions ("Printing raw vs typed") keep their bytes, comments included: selectors, an unquoted `url()`'s contents, Less mixin arguments and guards
+  - Not the comments inside `!important` (the unit rule above)
+  - The `:` after a name or a key (a variable, a parameter, a map key, a keyword argument) is a separator for FORMATTER_POLICY.md's E1 (`write_colon`):
+    a comment before it trails the name, joining its line (`$x /* c */\n: v` -> `$x /* c */: v`);
+    a declaration keeps such a line break as written (DIVERGENCES.md#declaration-colon-comments)
+
 - `,` is a list SEPARATOR: a comment between an element and its comma stays BEFORE the comma
   - `a /* c */, b`; comments after it lead the next element, except a `//` on the comma's line (line rules below)
   - Declaration value lists (`write_value_groups`) and function arguments (`write_function`) route every comma through `write_group_comma` with the comma offset paired to its group
@@ -94,6 +108,11 @@ The shared rules (FORMATTER_POLICY.md "Comment placement") apply; this section r
     - a prelude word's glued comment ending its line keeps the break too (`write_with_comments`), unless `;`, `,` or a closer follows
   - a `style` attribute's statements share a line when they fit, and its comments take the same separator (`write_statement_separator`):
     they share the line exactly when the declarations do, own-line ones included (a same-line comment pair keeps its space)
+
+#### Known issues
+
+- A comment glued before a `-` (`1/* c */-2`, `1 /* c */-@a`) makes it an operator to dart-sass and less.js (a comment is no whitespace there),
+  but `oxc-css-parser` reads a sign, so the output (`1 /* c */ -2`) compiles to a list: a semantics MUST, the fix belongs in the parser
 
 ### Line endings
 

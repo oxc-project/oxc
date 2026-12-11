@@ -1884,8 +1884,8 @@ fn write_media_feature<'a>(feature: &MediaFeature<'a>, f: &mut CssFormatter<'_, 
     match feature {
         MediaFeature::Plain(plain) => {
             write_media_feature_name(&plain.name, f);
-            value::flush_trailing_value_comments(plain.colon_span.start, f);
-            write!(f, [":", space()]);
+            value::write_colon(plain.colon_span.start, f);
+            write!(f, space());
             value::flush_value_comments(plain.value.span().start, f);
             write_media_feature_value(&plain.value, f);
         }
