@@ -55,6 +55,14 @@ declare_oxc_lint!(
     ///   // ...
     /// })
     /// ```
+    ///
+    /// ### Notes
+    ///
+    /// In the upstream plugin, the `settings.vitest.typecheck` setting
+    /// restricts this rule to titles matching an imported function or class.
+    /// Oxlint does not run a type checker, so when this setting is enabled
+    /// the check for string titles is skipped entirely; only
+    /// `describe(someFunction.name, ...)` titles are checked.
     PreferDescribeFunctionTitle,
     vitest,
     style,
