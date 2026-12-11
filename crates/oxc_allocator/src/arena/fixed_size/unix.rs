@@ -102,13 +102,13 @@ impl<const MIN_ALIGN: usize> Arena<MIN_ALIGN> {
     ///
     /// * `Arena` must be fixed-size (created via `Arena::new_fixed_size`, or via `Arena::from_fixed_size_block`).
     /// * Arena must not be able to accommodate an allocation of `layout` within current chunk, prior to growing it.
-    #[expect(unused_variables)]
-    #[cfg_attr(not(debug_assertions), expect(clippy::unused_self))]
     #[inline(always)] // Because it's a no-op
     pub(in super::super) unsafe fn grow_fixed_size_chunk(
         &self,
         layout: Layout,
     ) -> Option<NonNull<u8>> {
+        let _ = (self, layout);
+
         #[cfg(debug_assertions)]
         {
             let footer_ptr = self.current_chunk_footer_ptr.get().expect("Arena has no chunks");

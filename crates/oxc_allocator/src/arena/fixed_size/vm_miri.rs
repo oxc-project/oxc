@@ -24,7 +24,9 @@ impl VirtualMemory {
         NonNull::new(ptr).ok_or_else(|| io::Error::other("alloc failed"))
     }
 
-    pub unsafe fn commit(_ptr: NonNull<u8>, _size: usize) -> io::Result<()> {
+    pub unsafe fn commit(ptr: NonNull<u8>, size: usize) -> io::Result<()> {
+        let _ = (ptr, size);
+
         // No-op. The whole region is already accessible memory from `alloc`.
         //
         // Note: `wasmtime` models this operation as zero-filling the region, but we don't want to do that.

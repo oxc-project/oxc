@@ -192,8 +192,9 @@ impl VirtualMemory {
     /// * This reservation must not have been already freed.
     ///
     /// [`reserve`]: Self::reserve
-    #[expect(unused_variables)]
     pub unsafe fn free(reservation_ptr: NonNull<u8>, size: usize) -> io::Result<()> {
+        let _ = size;
+
         // `MEM_RELEASE` requires `size = 0`. Docs state:
         // > If the `dwFreeType` parameter is `MEM_RELEASE`, this parameter must be 0 (zero).
         //
