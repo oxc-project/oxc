@@ -69,6 +69,8 @@ The shared rules (FORMATTER_POLICY.md "Comment placement") apply; this section r
     postcss keeps such a comment in the value's raw text, and plugins read it there,
     e.g. RTLCSS value directives (`padding: 1px 2px /*rtl:2px 1px*/;`); moved behind the `;`, it no longer changes the generated stylesheet
     - Settled: aligning with JS was tried and dropped for this, do not reopen it without a new argument about tool bindings
+    - Nor is it JS's situation: JS's `;` is optional anywhere (ASI, so `semi: false` can drop it),
+      while CSS's grammar requires a `;` between declarations (only one before `}` may go), so it is never the formatter's to drop
   - A `//` before the `;` rides past it (`value; // c`), as the `;` cannot follow it on its line; the comments after that `//` come along.
     It is gone after compiling, so no tool binds it
   - The gap before the `;` is the formatter's and is dropped (`/* c */ ;` -> `/* c */;`), see DIVERGENCES.md#terminator-gap-normalized
