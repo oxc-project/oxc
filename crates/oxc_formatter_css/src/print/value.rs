@@ -368,8 +368,12 @@ pub(super) fn adjust_numbers_and_strings<'a>(
 }
 
 /// Re-quotes the OUTER quotes of a raw quoted string per `singleQuote`,
-/// keeping the content (e.g. `#{...}` interpolation) verbatim.
-pub(super) fn write_requoted_verbatim<'a>(raw: &'a str, f: &mut CssFormatter<'_, 'a>) {
+/// keeping the content (e.g. `#{...}` interpolation) verbatim, the comments inside it included.
+/// Its leading comments print before it, as [`write_verbatim_value`]'s do.
+pub(super) fn write_requoted_verbatim(span: Span, f: &mut CssFormatter<'_, '_>) {
+    flush_value_comments(span.start, f);
+    claim_comments_in(span, f);
+    let raw = f.context().source_text().text_for(&span);
     if raw.len() < 2 || !(raw.starts_with('\'') || raw.starts_with('"')) {
         write!(f, text(raw));
         return;
@@ -1092,8 +1096,26 @@ pub(super) fn write_text_with_leading_comments(span: Span, f: &mut CssFormatter<
 /// its leading comments are flushed as usual,
 /// and the ones inside the slice are claimed so the terminator-tail pass does not print them again.
 pub(super) fn write_verbatim_value(span: Span, f: &mut CssFormatter<'_, '_>) {
-    write_text_with_leading_comments(span, f);
-    let _ = f.context().comments().take_before(span.end);
+    flush_value_comments(span.start, f);
+    write_verbatim(span, f);
+}
+
+/// `span` printed as its source text, the comments inside it with it ([`claim_comments_in`]).
+pub(super) fn write_verbatim(span: Span, f: &mut CssFormatter<'_, '_>) {
+    let source = f.context().source_text();
+    write!(f, text(source.text_for(&span)));
+    claim_comments_in(span, f);
+}
+
+/// Claims the comments inside `span`, just written as its source text (`#{/* c */ $x}`), so they print once.
+/// The leads before it are the caller's: one still pending here is a missed claim there, and would be lost.
+pub(super) fn claim_comments_in(span: Span, f: &CssFormatter<'_, '_>) {
+    let claimed = f.context().comments().take_before(span.end);
+    debug_assert!(
+        claimed.iter().all(|c| c.span.start >= span.start),
+        "unclaimed lead comment taken by a verbatim slice: {:?}",
+        claimed.iter().map(|c| f.context().source_text().text_for(&c.span)).collect::<Vec<_>>()
+    );
 }
 
 /// Emits pending comments that precede `upper_bound` inline
@@ -1704,10 +1726,7 @@ pub(super) fn write_component_value<'a>(
         ComponentValue::InterpolableStr(InterpolableStr::Literal(str)) => {
             write_str(str, f);
         }
-        ComponentValue::InterpolableStr(istr) => {
-            let span = to_span(istr.span());
-            write_requoted_verbatim(source.text_for(&span), f);
-        }
+        ComponentValue::InterpolableStr(istr) => write_requoted_verbatim(to_span(istr.span()), f),
         ComponentValue::Function(func) => write_function(func, ctx, f),
         ComponentValue::Calc(calc) => write_calc(calc, ctx, f),
         ComponentValue::CalcParenthesized(paren) => {
@@ -1815,12 +1834,18 @@ pub(super) fn write_component_value<'a>(
             // (`- ( $x / 2 )` → `-($x / 2)`, `- 2deg` → `-2deg`).
             // EXCEPT before a function call, where the gap is preserved (`- pow(2, 2)` stays spaced).
             // `not` already wrote its space.
+            // A comment leading the operand glues to the operator, as after any prefix token
+            // (`- /* c */ pow(2, 2)` -> `-/* c */ pow(2, 2)`): the comment already parts the two
+            let expr_start = unary.expr.span().start;
+            let gap = f.context().source_text().slice_range(unary.op.span.end, expr_start);
             if !keyword_not
                 && is_func_like(&unary.expr)
-                && !is_glued(unary.op.span, unary.expr.span())
+                && !gap.is_empty()
+                && gap.trim_ascii().is_empty()
             {
                 write!(f, " ");
             }
+            flush_value_comments(expr_start, f);
             write_component_value(&unary.expr, ctx, f);
         }
         ComponentValue::SassBinaryExpression(binary) => write_sass_binary(binary, ctx, f),
@@ -2260,9 +2285,9 @@ pub(super) fn write_function<'a>(
     ctx: ValueContext<'a>,
     f: &mut CssFormatter<'_, 'a>,
 ) {
-    let source = f.context().source_text();
     let name_span = to_span(func.name.span());
-    write!(f, text(source.text_for(&name_span)));
+    // An interpolated name (`foo#{/* c */ $x}(...)`) prints its comments as written
+    write_verbatim(name_span, f);
 
     if func.args.is_empty() {
         write!(f, ["(", ")"]);
@@ -2281,8 +2306,8 @@ pub(super) fn write_function<'a>(
                 ComponentValue::InterpolableIdent(_) | ComponentValue::TokenWithSpan(_)
             )
         {
-            let span = to_span(arg.span());
-            write!(f, text(source.text_for(&span)));
+            write_verbatim_value(to_span(arg.span()), f);
+            flush_trailing_value_comments(func.span().end.saturating_sub(1), f);
         } else {
             let url_ctx = ValueContext { in_url: true, ..ctx };
             for (i, &(group_values, comma)) in groups.iter().enumerate() {
@@ -2419,13 +2444,37 @@ pub(super) fn write_sass_interpolated_ident<'a>(
                 write!(f, text(part.raw));
             }
             SassInterpolatedIdentElement::Expression(expr) => {
+                // The comments inside the braces stay there (`#{/* c */ $x}`, `#{$x /* c */}`)
                 write!(f, "#{");
+                flush_value_comments(expr.span().start, f);
                 write_component_value(expr, ctx, f);
+                flush_trailing_value_comments(interpolation_close(expr.span().end, f), f);
                 write!(f, "}");
             }
             SassInterpolatedIdentElement::Placeholder(placeholder) => {
                 super::write_placeholder(placeholder, f);
             }
+        }
+    }
+}
+
+/// The `}` closing an interpolation whose expression ends at `end`:
+/// only whitespace and comments sit between them.
+/// The parser computes the `#{...}` span (`parse_sass_interpolation_element`) but the AST drops it,
+/// and the next element's start does not bound it either (`#{a}#{b}`: past the next `#{`).
+fn interpolation_close(end: u32, f: &CssFormatter<'_, '_>) -> u32 {
+    let source = f.context().source_text();
+    let bytes = source.as_bytes();
+    let mut comments =
+        f.context().comments().iter_remaining().skip_while(|c| c.span.start < end).peekable();
+    let mut pos = end;
+    loop {
+        while bytes.get(pos as usize).is_some_and(u8::is_ascii_whitespace) {
+            pos += 1;
+        }
+        match comments.next_if(|c| c.span.start == pos) {
+            Some(comment) => pos = comment.span.end,
+            None => return pos,
         }
     }
 }
@@ -2442,17 +2491,13 @@ pub(super) fn write_url<'a>(url: &Url<'a>, f: &mut CssFormatter<'_, 'a>) {
             write_str(str, f);
             for modifier in &url.modifiers {
                 write!(f, " ");
-                let span = to_span(modifier.span());
-                write!(f, text(source.text_for(&span)));
+                write_verbatim_value(to_span(modifier.span()), f);
             }
             // The comments before the `)` stay inside it
             flush_trailing_value_comments(url.span.end - 1, f);
         }
         // Quoted url with interpolation: requote the outer quotes only
-        Some(UrlValue::Str(istr)) => {
-            let span = to_span(istr.span());
-            write_requoted_verbatim(source.text_for(&span), f);
-        }
+        Some(UrlValue::Str(istr)) => write_requoted_verbatim(to_span(istr.span()), f),
         Some(UrlValue::LessEscapedStr(escaped)) => write_less_escaped_str(escaped, f),
         // Unquoted url contents are printed verbatim, including inner spaces
         _ => {
@@ -2487,6 +2532,8 @@ pub(super) fn write_url<'a>(url: &Url<'a>, f: &mut CssFormatter<'_, 'a>) {
                     }
                 }
             }
+            // An interpolation inside (`url(a#{/* c */ $x})`) prints its comments as written
+            claim_comments_in(Span::new(inner_start, inner_end), f);
         }
     }
     write!(f, ")");

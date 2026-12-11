@@ -371,6 +371,8 @@ pub(super) fn write_declaration_until<'a>(
     } else {
         write_maybe_lowercase(prop, f);
     }
+    // An interpolated name (`#{/* c */ $p}`) prints its comments as written
+    value::claim_comments_in(name_span, f);
     // Prettier prints the WHOLE `raws.between`
     // (prop → value, `:` and any comments included) trimmed but otherwise verbatim,
     // with a space before a leading `//` comment and a space before the value.
@@ -503,8 +505,7 @@ pub(super) fn write_declaration_until<'a>(
             // Numbers get normalized, strings keep their quotes.
             // Interpolation among the pieces → `value-unknown`: verbatim,
             // except bare quoted numbers, which postcss saw unquoted.
-            value::write_requoted_verbatim(value_text, f);
-            let _ = f.context().comments().take_before(value_end);
+            value::write_requoted_verbatim(Span::new(value_start, value_end), f);
         } else if is_custom_property && value_text.starts_with('{') {
             if value_text.trim_end().ends_with('}')
                 && value_text.bytes().filter(|&b| b == b'{').count() == 1

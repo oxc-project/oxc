@@ -1,0 +1,6 @@
+// A comment leading a unary operand glues to the operator, as after any prefix token:
+// the comment already parts the two (dart-sass reads every form as the negated call)
+a {
+  glued: -/* c */foo(1);
+  spaced: - /* c */ foo(1);
+}

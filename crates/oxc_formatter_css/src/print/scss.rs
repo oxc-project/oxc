@@ -950,9 +950,7 @@ fn write_module_path<'a>(path: &InterpolableStr<'a>, f: &mut CssFormatter<'_, 'a
     if let InterpolableStr::Literal(str) = path {
         value::write_str(str, f);
     } else {
-        let source = f.context().source_text();
-        let span = to_span(path.span());
-        write!(f, text(source.text_for(&span)));
+        value::write_verbatim(to_span(path.span()), f);
     }
 }
 

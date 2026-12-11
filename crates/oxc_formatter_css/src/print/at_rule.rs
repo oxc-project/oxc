@@ -150,7 +150,7 @@ pub(super) fn write_at_rule<'a>(at_rule: &AtRule<'a>, f: &mut CssFormatter<'_, '
         let fused =
             name_end == prelude_span.start && !source.text_for(&prelude_span).starts_with('(');
         if fused {
-            write_verbatim_prelude(prelude_span, f);
+            value::write_verbatim(prelude_span, f);
         } else if is_control_directive {
             if let AtRulePrelude::SassExpr(value) = prelude {
                 // `@while cond` / `@else cond`: `@if`'s condition layout
@@ -207,13 +207,6 @@ fn head_separator(list_end: u32, f: &mut CssFormatter<'_, '_>) {
     } else {
         write!(f, soft_line_break_or_space());
     }
-}
-
-/// A prelude printed as its source text: the comments inside it are printed with it.
-fn write_verbatim_prelude(span: oxc_span::Span, f: &mut CssFormatter<'_, '_>) {
-    let source = f.context().source_text();
-    write!(f, text(source.text_for(&span)));
-    f.context().comments().take_before(span.end);
 }
 
 /// Emits `@apply` params with the sortable class list as a single `FormatElement::TailwindClass`.
@@ -373,8 +366,7 @@ fn write_at_rule_prelude<'a>(prelude: &AtRulePrelude<'a>, f: &mut CssFormatter<'
     match prelude {
         AtRulePrelude::Media(media) => write_media_query_list(media, f),
         AtRulePrelude::CustomMedia(custom) => {
-            let name_span = to_span(custom.name.span());
-            write!(f, text(source.text_for(&name_span)));
+            value::write_verbatim(to_span(custom.name.span()), f);
             write!(f, space());
             match &custom.value {
                 CustomMediaValue::MediaQueryList(list) => {
@@ -420,7 +412,7 @@ fn write_at_rule_prelude<'a>(prelude: &AtRulePrelude<'a>, f: &mut CssFormatter<'
                     let span = to_span(prefix.span());
                     let prelude_end = namespace.span().end;
                     value::write_with_comments(span, prelude_end, f, |f| {
-                        write!(f, text(source.text_for(&span)));
+                        value::write_verbatim(span, f);
                     });
                     write!(f, space());
                     value::flush_value_comments(namespace.uri.span().start, f);
@@ -434,15 +426,14 @@ fn write_at_rule_prelude<'a>(prelude: &AtRulePrelude<'a>, f: &mut CssFormatter<'
                     // outer quote is still requoted per `singleQuote`, content is verbatim
                     // (postcss-values' `value-unknown` path, same as `ComponentValue::InterpolableStr` in value position).
                     uri @ NamespacePreludeUri::Str(_) => {
-                        let span = to_span(uri.span());
-                        value::write_requoted_verbatim(source.text_for(&span), f);
+                        value::write_requoted_verbatim(to_span(uri.span()), f);
                     }
                 }
             });
             write!(f, indent(&body));
         }
         // Prettier keeps `@page` params verbatim (e.g. `@page:first` stays)
-        AtRulePrelude::Page(page) => write_verbatim_prelude(to_span(page.span()), f),
+        AtRulePrelude::Page(page) => value::write_verbatim(to_span(page.span()), f),
         AtRulePrelude::Supports(condition) => write_supports_condition(condition, f),
         AtRulePrelude::Layer(layers) => {
             let body = format_with(move |f: &mut CssFormatter<'_, 'a>| {
@@ -454,7 +445,7 @@ fn write_at_rule_prelude<'a>(prelude: &AtRulePrelude<'a>, f: &mut CssFormatter<'
                     }
                     let span = to_span(layer.span());
                     value::flush_value_comments(span.start, f);
-                    write!(f, text(source.text_for(&span)));
+                    value::write_verbatim(span, f);
                 }
             });
             // A `//` breaks the list; the rest continues one level in
@@ -464,10 +455,7 @@ fn write_at_rule_prelude<'a>(prelude: &AtRulePrelude<'a>, f: &mut CssFormatter<'
         | AtRulePrelude::CounterStyle(ident)
         | AtRulePrelude::FontPaletteValues(ident)
         | AtRulePrelude::PositionTry(ident)
-        | AtRulePrelude::ScrollTimeline(ident) => {
-            let span = to_span(ident.span());
-            write!(f, text(source.text_for(&span)));
-        }
+        | AtRulePrelude::ScrollTimeline(ident) => value::write_verbatim(to_span(ident.span()), f),
         AtRulePrelude::Nest(list) => {
             selector::write_selector_list(list, selector::SelectorListStyle::Line, f);
         }
@@ -475,7 +463,7 @@ fn write_at_rule_prelude<'a>(prelude: &AtRulePrelude<'a>, f: &mut CssFormatter<'
             SassAtRootKind::Selector(list) => {
                 selector::write_selector_list(list, selector::SelectorListStyle::Line, f);
             }
-            SassAtRootKind::Query(query) => write_verbatim_prelude(to_span(query.span()), f),
+            SassAtRootKind::Query(query) => value::write_verbatim(to_span(query.span()), f),
         },
         AtRulePrelude::SassExpr(value) => {
             value::write_component_value(value, ValueContext::default(), f);
@@ -505,7 +493,7 @@ fn write_at_rule_prelude<'a>(prelude: &AtRulePrelude<'a>, f: &mut CssFormatter<'
         AtRulePrelude::Unknown(unknown) => match &**unknown {
             UnknownAtRulePrelude::ComponentValue(value) => {
                 if matches!(value, ComponentValue::InterpolableStr(_)) {
-                    write_verbatim_prelude(to_span(value.span()), f);
+                    value::write_verbatim(to_span(value.span()), f);
                 } else {
                     value::write_component_value(value, ValueContext::default(), f);
                 }
@@ -518,7 +506,7 @@ fn write_at_rule_prelude<'a>(prelude: &AtRulePrelude<'a>, f: &mut CssFormatter<'
             }
         },
         // Sass/Less and not-yet-ported preludes: verbatim
-        _ => write_verbatim_prelude(to_span(prelude.span()), f),
+        _ => value::write_verbatim(to_span(prelude.span()), f),
     }
 }
 
@@ -1075,10 +1063,7 @@ fn write_keyframes_name<'a>(name: &KeyframesName<'a>, f: &mut CssFormatter<'_, '
     match name {
         KeyframesName::Str(InterpolableStr::Literal(str)) => value::write_str(str, f),
         KeyframesName::LessEscapedStr(escaped) => value::write_less_escaped_str(escaped, f),
-        _ => {
-            let span = to_span(name.span());
-            write!(f, text(f.context().source_text().text_for(&span)));
-        }
+        _ => value::write_verbatim(to_span(name.span()), f),
     }
 }
 
@@ -1397,7 +1382,6 @@ fn import_as_path_list<'a>(
 }
 
 fn write_import_prelude_inner<'a>(import: &ImportPrelude<'a>, f: &mut CssFormatter<'_, 'a>) {
-    let source = f.context().source_text();
     // A `//` between the parts breaks the prelude either way
     let prelude_end = import.span().end;
     value::write_with_comments(to_span(import.href.span()), prelude_end, f, |f| {
@@ -1406,9 +1390,7 @@ fn write_import_prelude_inner<'a>(import: &ImportPrelude<'a>, f: &mut CssFormatt
     if let Some(layer) = &import.layer {
         write!(f, space());
         let span = to_span(layer.span());
-        value::write_with_comments(span, prelude_end, f, |f| {
-            write!(f, text(source.text_for(&span)));
-        });
+        value::write_with_comments(span, prelude_end, f, |f| value::write_verbatim(span, f));
     }
     if let Some(supports) = &import.supports {
         write!(f, space());
@@ -1544,7 +1526,6 @@ fn write_import_modifier_group<'a>(
 /// `singleQuote` like Prettier's `adjustStrings`
 /// (interpolated paths re-quote the OUTER quotes only, keeping `@{var}` / `#{}` content verbatim).
 fn write_import_href<'a>(href: &ImportPreludeHref<'a>, f: &mut CssFormatter<'_, 'a>) {
-    let source = f.context().source_text();
     match href {
         ImportPreludeHref::Str(InterpolableStr::Literal(str)) => {
             value::write_str(str, f);
@@ -1558,8 +1539,7 @@ fn write_import_href<'a>(href: &ImportPreludeHref<'a>, f: &mut CssFormatter<'_, 
         // Interpolated string path (`@import './@{var}.less'`):
         // re-quote the outer quotes, keep the interpolation content verbatim.
         href @ ImportPreludeHref::Str(_) => {
-            let span = to_span(href.span());
-            value::write_requoted_verbatim(source.text_for(&span), f);
+            value::write_requoted_verbatim(to_span(href.span()), f);
         }
     }
 }
@@ -1686,10 +1666,7 @@ fn write_media_query<'a>(query: &MediaQuery<'a>, f: &mut CssFormatter<'_, 'a>) {
                 }
             }
         }
-        _ => {
-            let span = to_span(query.span());
-            write!(f, text(source.text_for(&span)));
-        }
+        _ => value::write_verbatim(to_span(query.span()), f),
     }
 }
 
@@ -1699,7 +1676,10 @@ fn write_media_type<'a>(media_type: &InterpolableIdent<'a>, f: &mut CssFormatter
         selector::write_interpolable_ident(media_type, f);
     } else {
         let source = f.context().source_text();
-        write_maybe_lowercase(source.text_for(&to_span(media_type.span())), f);
+        let span = to_span(media_type.span());
+        write_maybe_lowercase(source.text_for(&span), f);
+        // An interpolated type (`#{/* c */ $t}`) prints its comments as written
+        value::claim_comments_in(span, f);
     }
 }
 
@@ -1785,8 +1765,7 @@ fn write_media_in_parens<'a>(in_parens: &MediaInParens<'a>, f: &mut CssFormatter
         // `@media screen and #{$query}` — the interpolation prints verbatim,
         // like Prettier (no parens of its own).
         MediaInParensKind::Interpolation(interpolation) => {
-            let span = to_span(interpolation.span());
-            write!(f, text(f.context().source_text().text_for(&span)));
+            value::write_verbatim(to_span(interpolation.span()), f);
         }
         // W3C `<general-enclosed>` forward-compat fallback:
         // any prelude `oxc-css-parser` can't structure (e.g. `(not all)`, `(screen and (color))`)
@@ -1858,6 +1837,8 @@ fn write_media_feature_name<'a>(name: &MediaFeatureName<'a>, f: &mut CssFormatte
             write!(f, text(source.text_for(&span)));
         }
     }
+    // An interpolated name (`#{/* c */ $f}`) prints its comments as written
+    value::claim_comments_in(span, f);
 }
 
 /// ` <= ` between two range operands, the comments around it in place (`next` starts the operand after it)
