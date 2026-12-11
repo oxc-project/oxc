@@ -169,19 +169,16 @@ impl<'a> PeepholeOptimizations {
                     | (LogicalOperator::Or, BinaryOperator::Equality)
                         if ctx.supports_feature(ESFeature::ES2020OptionalChaining) =>
                     {
-                        let name_and_id = if let Expression::Identifier(id) = &binary_expr.left {
-                            (!ctx.is_global_reference(id) && binary_expr.right.is_null())
-                                .then_some((id.name, &mut binary_expr.left))
-                        } else if let Expression::Identifier(id) = &binary_expr.right {
-                            (!ctx.is_global_reference(id) && binary_expr.left.is_null())
-                                .then_some((id.name, &mut binary_expr.right))
-                        } else {
-                            None
-                        };
-                        if let Some((name, id)) = name_and_id
+                        if let Some(value_expr) = Self::extract_null_comparison_operand(binary_expr)
+                            && let Some(name) = match value_expr {
+                                Expression::Identifier(id) if !ctx.is_global_reference(id) => {
+                                    Some(id.name)
+                                }
+                                _ => None,
+                            }
                             && Self::inject_optional_chaining_if_matched(
                                 name,
-                                id,
+                                value_expr,
                                 logical_right,
                                 ctx,
                             )
@@ -199,14 +196,9 @@ impl<'a> PeepholeOptimizations {
                     | (LogicalOperator::Or, BinaryOperator::Inequality)
                         if ctx.supports_feature(ESFeature::ES2020NullishCoalescingOperator) =>
                     {
-                        let new_left_hand_expr = if binary_expr.right.is_null() {
-                            Some(&mut binary_expr.left)
-                        } else if binary_expr.left.is_null() {
-                            Some(&mut binary_expr.right)
-                        } else {
-                            None
-                        };
-                        if let Some(new_left_hand_expr) = new_left_hand_expr {
+                        if let Some(new_left_hand_expr) =
+                            Self::extract_null_comparison_operand(binary_expr)
+                        {
                             if ctx.supports_feature(ESFeature::ES2021LogicalAssignmentOperators)
                                 && let Expression::AssignmentExpression(assignment_expr) =
                                     logical_right

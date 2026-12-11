@@ -63,6 +63,19 @@ impl<'a> PeepholeOptimizations {
         None
     }
 
+    /// For `x == null` / `null == x` (or `!=`), returns the non-null operand.
+    pub fn extract_null_comparison_operand<'b>(
+        binary_expr: &'b mut BinaryExpression<'a>,
+    ) -> Option<&'b mut Expression<'a>> {
+        if binary_expr.right.is_null() {
+            Some(&mut binary_expr.left)
+        } else if binary_expr.left.is_null() {
+            Some(&mut binary_expr.right)
+        } else {
+            None
+        }
+    }
+
     /// A body-level statement is "declarative" if executing it cannot run user
     /// code that observes a subsequent hoisted `var x = <literal>;` as
     /// `undefined`. Module loaders (`import`, `export * from`, `export … from`)
