@@ -1,13 +1,13 @@
 use std::iter;
 
-use oxc_allocator::{ArenaBox, ArenaVec, TakeIn};
+use oxc_allocator::{ArenaBox, ArenaVec, BitSet, GetAllocator, TakeIn};
 use oxc_ast::ast::*;
 use oxc_ast_visit::{VisitJs, walk_js};
 use oxc_ecmascript::{
     constant_evaluation::{ConstantEvaluation, DetermineValueType, IsLiteralValue, ValueType},
     side_effects::MayHaveSideEffects,
 };
-use oxc_semantic::ScopeFlags;
+use oxc_semantic::{ScopeFlags, SymbolId};
 use oxc_span::{ContentEq, GetSpan, GetSpanMut, SPAN};
 
 use crate::{
@@ -51,6 +51,11 @@ impl<'a> PeepholeOptimizations {
     /// ## MinimizeExitPoints:
     /// <https://github.com/google/closure-compiler/blob/v20240609/src/com/google/javascript/jscomp/MinimizeExitPoints.java>
     pub fn minimize_statements(stmts: &mut ArenaVec<'a, Statement<'a>>, ctx: &mut TraverseCtx<'a>) {
+        // Record symbols freed while this list is minimized: a declarator the
+        // loop already passed is retried by `drain_dirty_declarators`.
+        let dirty_since = ctx.state.pass_changes.dirty_symbols.len();
+        let was_recording =
+            std::mem::replace(&mut ctx.state.pass_changes.record_dirty_symbols, true);
         let mut new_stmts = ArenaVec::with_capacity_in(stmts.len(), ctx);
         let mut old_stmts = stmts.take_in(ctx).into_iter();
         let mut is_control_flow_dead = false;
@@ -114,7 +119,136 @@ impl<'a> PeepholeOptimizations {
             let dropped = new_stmts.pop().unwrap();
             ctx.drop_statement(&dropped);
         }
+        if ctx.state.pass_changes.dirty_symbols.len() > dirty_since {
+            Self::drain_dirty_declarators(&mut new_stmts, dirty_since, ctx);
+            // A nested call leaves its records to the enclosing list.
+            if !was_recording {
+                ctx.state.pass_changes.dirty_symbols.truncate(dirty_since);
+            }
+        }
+        ctx.state.pass_changes.record_dirty_symbols = was_recording;
         *stmts = new_stmts;
+    }
+
+    /// Retry declarations in this statement list whose binding lost its last
+    /// live reference while the list was being minimized, after the loop had
+    /// already passed the declarator. Callers run it only when such a binding
+    /// was recorded (`dirty_since` onwards), so lists it cannot help pay
+    /// nothing. Statement indices stay stable while it runs: emptied
+    /// declarations are kept as placeholders and removed at the end.
+    ///
+    /// Removing one declarator can dirty more symbols, so chains such as
+    /// `var a = 0; var b = [a, a]; var c = [b, b];` collapse without another
+    /// pass.
+    ///
+    /// Based on the approach in #25589.
+    fn drain_dirty_declarators(
+        stmts: &mut ArenaVec<'a, Statement<'a>>,
+        dirty_since: usize,
+        ctx: &mut TraverseCtx<'a>,
+    ) {
+        if !Self::can_remove_unused_declarators(ctx) {
+            return;
+        }
+        // Only a list that declares a recorded symbol can gain anything. The
+        // recorded slice is usually one or two symbols long; sort a copy when
+        // it is long so the check stays linear in the list's declarators.
+        let recorded = &ctx.state.pass_changes.dirty_symbols[dirty_since..];
+        let sorted_recorded = (recorded.len() > 16).then(|| {
+            let mut sorted = ArenaVec::from_iter_in(recorded.iter().copied(), &ctx.allocator());
+            sorted.sort_unstable_by_key(|symbol_id| symbol_id.index());
+            sorted
+        });
+        let is_recorded = |symbol_id: SymbolId| match &sorted_recorded {
+            Some(sorted) => {
+                sorted.binary_search_by_key(&symbol_id.index(), |id| id.index()).is_ok()
+            }
+            None => recorded.contains(&symbol_id),
+        };
+        let mut declaration_count = 0;
+        let mut owns_dirty_symbol = false;
+        for stmt in stmts.iter() {
+            let Statement::VariableDeclaration(var_decl) = stmt else { continue };
+            for decl in &var_decl.declarations {
+                let BindingPattern::BindingIdentifier(ident) = &decl.id else { continue };
+                declaration_count += 1;
+                owns_dirty_symbol |= ident.symbol_id.get().is_some_and(is_recorded);
+            }
+        }
+        if !owns_dirty_symbol {
+            return;
+        }
+
+        // A sorted flat index avoids one allocation per symbol while still
+        // supporting several declarations of a redeclared symbol.
+        let mut declarations_by_symbol =
+            ArenaVec::<(SymbolId, usize)>::with_capacity_in(declaration_count, ctx);
+        for (statement_index, stmt) in stmts.iter().enumerate() {
+            let Statement::VariableDeclaration(var_decl) = stmt else { continue };
+            for decl in &var_decl.declarations {
+                let BindingPattern::BindingIdentifier(ident) = &decl.id else { continue };
+                let Some(symbol_id) = ident.symbol_id.get() else { continue };
+                declarations_by_symbol.push((symbol_id, statement_index));
+            }
+        }
+        declarations_by_symbol.sort_unstable_by_key(|(symbol_id, statement_index)| {
+            (symbol_id.index(), *statement_index)
+        });
+        declarations_by_symbol.dedup();
+
+        // One scan handles every declarator in a statement. A statement's
+        // pending bit stays set until its scan starts, so symbols dirtied in
+        // the meantime do not queue it twice.
+        let mut pending = BitSet::new_in(stmts.len(), ctx.allocator());
+        let empty = ArenaVec::new_in(ctx);
+        let mut worklist = std::mem::replace(&mut ctx.state.dirty_statement_scratch, empty);
+        let mut cursor = dirty_since;
+
+        loop {
+            while cursor < ctx.state.pass_changes.dirty_symbols.len() {
+                let symbol_id = ctx.state.pass_changes.dirty_symbols[cursor];
+                cursor += 1;
+                let start =
+                    declarations_by_symbol.partition_point(|(candidate, _)| *candidate < symbol_id);
+                let end = declarations_by_symbol
+                    .partition_point(|(candidate, _)| *candidate <= symbol_id);
+                for &(_, index) in &declarations_by_symbol[start..end] {
+                    if !pending.has_bit(index) {
+                        pending.set_bit(index);
+                        worklist.push(index);
+                    }
+                }
+            }
+            let Some(statement_index) = worklist.pop() else { break };
+            pending.unset_bit(statement_index);
+            let Statement::VariableDeclaration(var_decl) = &mut stmts[statement_index] else {
+                unreachable!("only variable declarations are queued");
+            };
+            let kind = var_decl.kind;
+            var_decl.declarations.retain_mut(|decl| {
+                if !Self::should_remove_unused_declarator(decl, kind, ctx) {
+                    return true;
+                }
+                // Reuse the unused-expression reducer. If it leaves an
+                // observable residue, keep the declarator for the next pass
+                // to lower; any reductions already made stay valid.
+                if let Some(mut init) = decl.init.take() {
+                    if !Self::remove_unused_expression(&mut init, ctx) {
+                        decl.init = Some(init);
+                        return true;
+                    }
+                    ctx.drop_expression(&init);
+                }
+                ctx.drop_variable_declarator(decl);
+                false
+            });
+        }
+        ctx.state.dirty_statement_scratch = worklist;
+
+        // References in emptied declarations were already dropped above.
+        stmts.retain(|stmt| {
+            !matches!(stmt, Statement::VariableDeclaration(decl) if decl.declarations.is_empty())
+        });
     }
 
     /// Some parsers cannot parse long conditional expressions.

@@ -140,6 +140,7 @@ fn flush_pass_changes(program: &Program<'_>, ctx: &mut TraverseCtx<'_>) -> bool 
     ctx.state.pass_changes.direct_eval_dropped = false;
     ctx.state.pass_changes.removed_declarations.clear();
     ctx.state.pass_changes.reemitted_declarations.clear();
+    ctx.state.pass_changes.dirty_symbols.clear();
     liveness_inputs_changed
 }
 

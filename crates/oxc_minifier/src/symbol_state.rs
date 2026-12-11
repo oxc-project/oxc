@@ -128,10 +128,11 @@ impl<'a> SymbolState<'a> {
         self.usage[symbol_id.index()].add_read();
     }
 
-    /// Stop counting a reference to `symbol_id` that left the AST.
+    /// Stop counting a reference to `symbol_id` that left the AST. Returns
+    /// whether that was the binding's last counted live reference.
     #[inline]
-    pub(crate) fn forget_reference(&mut self, symbol_id: SymbolId, flags: ReferenceFlags) {
-        self.usage[symbol_id.index()].forget(flags);
+    pub(crate) fn forget_reference(&mut self, symbol_id: SymbolId, flags: ReferenceFlags) -> bool {
+        self.usage[symbol_id.index()].forget(flags)
     }
 
     pub fn set_function_summary(&mut self, symbol_id: SymbolId, summary: FunctionSummary) {

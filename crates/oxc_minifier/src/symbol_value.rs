@@ -76,9 +76,10 @@ impl ReferenceCounts {
 
     /// Undo [`Self::record`] for a reference that left the AST.
     #[inline]
-    pub fn forget(&mut self, flags: ReferenceFlags) {
+    pub fn forget(&mut self, flags: ReferenceFlags) -> bool {
         debug_assert!(self.live > 0);
         self.live -= 1;
+        let became_unused = self.live == 0;
         if flags.is_read() {
             debug_assert!(self.reads > 0);
             self.reads -= 1;
@@ -91,6 +92,7 @@ impl ReferenceCounts {
             debug_assert!(self.member_write_target_reads > 0);
             self.member_write_target_reads -= 1;
         }
+        became_unused
     }
 
     /// These counts, but with at least one write when `written` is set.
