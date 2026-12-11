@@ -915,3 +915,38 @@ source: crates/oxc_linter/src/tester.rs
    · ────────────────────────────────────────────────
    ╰────
   help: The spread operator (`...`) is more concise and readable.
+
+  ⚠ unicorn(prefer-spread): Prefer the spread operator (`...`) over array.slice()
+   ╭─[prefer_spread.tsx:1:52]
+ 1 │ const copied = (data: ArrayBuffer): ArrayBuffer => data.slice();
+   ·                                                    ────────────
+   ╰────
+  help: The spread operator (`...`) is more concise and readable.
+
+  ⚠ unicorn(prefer-spread): Prefer the spread operator (`...`) over array.slice()
+   ╭─[prefer_spread.tsx:1:40]
+ 1 │ function f(data: ArrayBuffer) { return data.slice(); }
+   ·                                        ────────────
+   ╰────
+  help: The spread operator (`...`) is more concise and readable.
+
+  ⚠ unicorn(prefer-spread): Prefer the spread operator (`...`) over Array.from()
+   ╭─[prefer_spread.tsx:1:40]
+ 1 │ function f(data: ArrayBuffer) { return Array.from(data); }
+   ·                                        ────────────────
+   ╰────
+  help: The spread operator (`...`) is more concise and readable.
+
+  ⚠ unicorn(prefer-spread): Prefer the spread operator (`...`) over array.slice()
+   ╭─[prefer_spread.tsx:1:40]
+ 1 │ const data: ArrayBuffer = getBuffer(); data.slice()
+   ·                                        ────────────
+   ╰────
+  help: The spread operator (`...`) is more concise and readable.
+
+  ⚠ unicorn(prefer-spread): Prefer the spread operator (`...`) over array.toSpliced()
+   ╭─[prefer_spread.tsx:1:41]
+ 1 │ function f(items: ArrayBuffer) { return items.toSpliced(); }
+   ·                                         ─────────────────
+   ╰────
+  help: The spread operator (`...`) is more concise and readable.
