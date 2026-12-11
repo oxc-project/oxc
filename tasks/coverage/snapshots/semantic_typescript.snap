@@ -2,7 +2,7 @@ commit: 7141cc0b
 
 semantic_typescript Summary:
 AST Parsed     : 5872/5872 (100.00%)
-Positive Passed: 4230/5872 (72.04%)
+Positive Passed: 4235/5872 (72.12%)
 semantic Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/acceptableAlias1.ts
 Bindings mismatch:
 after transform: ScopeId(1): ["N", "X", "_M"]
@@ -3953,9 +3953,6 @@ Bindings mismatch:
 after transform: ScopeId(0): ["NS"]
 rebuilt        : ScopeId(0): []
 
-semantic Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/declarationEmitDefaultImportPrivateClass.ts
-An export assignment cannot be used in a module with other exported elements
-
 semantic Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/declarationEmitDestructuringArrayPattern3.ts
 Namespaces exporting non-const are not supported by Oxc. Change to const or see: https://oxc.rs/docs/guide/usage/transformer/typescript.html#partial-namespace-support
 
@@ -4053,9 +4050,6 @@ rebuilt        : SymbolId(3): Span { start: 237, end: 241 }
 Symbol redeclarations mismatch for "Rect":
 after transform: SymbolId(1): [Span { start: 93, end: 97 }, Span { start: 237, end: 241 }]
 rebuilt        : SymbolId(3): []
-
-semantic Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/declarationEmitExportAssignmentWithTypeExports.ts
-An export assignment cannot be used in a module with other exported elements
 
 semantic Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/declarationEmitExternalModuleContainerIndexDeclarationOrder.ts
 Bindings mismatch:
@@ -7508,13 +7502,14 @@ semantic Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/expo
 Namespaces exporting non-const are not supported by Oxc. Change to const or see: https://oxc.rs/docs/guide/usage/transformer/typescript.html#partial-namespace-support
 
 semantic Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/exportAssignmentMerging1.ts
-An export assignment cannot be used in a module with other exported elements
+Bindings mismatch:
+after transform: ScopeId(0): ["Bar"]
+rebuilt        : ScopeId(0): []
 
 semantic Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/exportAssignmentMerging2.ts
-An export assignment cannot be used in a module with other exported elements
-
-semantic Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/exportAssignmentMerging8.ts
-An export assignment cannot be used in a module with other exported elements
+Bindings mismatch:
+after transform: ScopeId(0): ["Bar", "mod"]
+rebuilt        : ScopeId(0): ["mod"]
 
 semantic Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/exportAssignmentNestedVisibilityQueryOrder.ts
 Bindings mismatch:
@@ -15171,9 +15166,6 @@ Namespaces exporting non-const are not supported by Oxc. Change to const or see:
 semantic Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/importAttributeValueCheckOrder.ts
 Only string literals are allowed as module attribute values.
 
-semantic Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/importDeclWithExportModifierAndExportAssignmentInAmbientContext.ts
-An export assignment cannot be used in a module with other exported elements
-
 semantic Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/importElisionExportNonExportAndDefault.ts
 Bindings mismatch:
 after transform: ScopeId(0): []
@@ -15297,9 +15289,6 @@ rebuilt        : <None>
 Unresolved references mismatch:
 after transform: []
 rebuilt        : ["invariant"]
-
-semantic Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/incompatibleExports2.ts
-An export assignment cannot be used in a module with other exported elements
 
 semantic Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/indexSignatureMissingType.ts
 An index signature must have a type annotation.
