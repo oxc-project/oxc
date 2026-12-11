@@ -74,19 +74,17 @@ impl<'a> PeepholeOptimizations {
     pub fn try_fold_if(stmt: &mut Statement<'a>, ctx: &mut TraverseCtx<'a>) {
         let Statement::IfStatement(if_stmt) = stmt else { return };
         // Descend and remove `else` blocks first.
-        match &mut if_stmt.alternate {
-            Some(Statement::IfStatement(_)) => {
-                Self::try_fold_if(if_stmt.alternate.as_mut().unwrap(), ctx);
-            }
-            Some(Statement::BlockStatement(s)) if s.body.is_empty() => {
-                if_stmt.alternate = None;
-                ctx.notice_change();
-            }
-            Some(Statement::EmptyStatement(_)) => {
-                if_stmt.alternate = None;
-                ctx.notice_change();
-            }
-            _ => {}
+        if let Some(alternate @ Statement::IfStatement(_)) = &mut if_stmt.alternate {
+            Self::try_fold_if(alternate, ctx);
+        }
+        if if_stmt.alternate.as_ref().is_some_and(Self::is_statement_empty) {
+            if_stmt.alternate = None;
+            ctx.notice_change();
+        }
+
+        if if_stmt.alternate.is_none() && Self::is_statement_empty(&if_stmt.consequent) {
+            Self::fold_empty_if(stmt, ctx);
+            return;
         }
 
         if let Some(boolean) = if_stmt.test.evaluate_value_to_boolean(ctx) {
@@ -156,6 +154,12 @@ impl<'a> PeepholeOptimizations {
                     if let Some(old) = if_stmt.alternate.take() {
                         ctx.drop_statement(&old);
                     }
+                    if Self::is_statement_empty(&if_stmt.consequent) {
+                        Self::fold_empty_if(stmt, ctx);
+                    }
+                } else if if_stmt.alternate.is_none() {
+                    ctx.drop_statement(&if_stmt.consequent);
+                    Self::fold_empty_if(stmt, ctx);
                 } else if !matches!(&if_stmt.consequent, Statement::EmptyStatement(_)) {
                     // Idempotency: skip when consequent is already empty.
                     let new_consequent =
@@ -165,13 +169,38 @@ impl<'a> PeepholeOptimizations {
                 return;
             }
             let new_stmt = if boolean {
-                if_stmt.consequent.take_in(ctx)
+                if Self::is_statement_empty(&if_stmt.consequent) {
+                    Statement::new_empty_statement(if_stmt.span, ctx)
+                } else {
+                    if_stmt.consequent.take_in(ctx)
+                }
             } else if let Some(alternate) = if_stmt.alternate.take() {
                 alternate
             } else {
                 Statement::new_empty_statement(if_stmt.span, ctx)
             };
             ctx.replace_statement(stmt, new_stmt);
+        }
+    }
+
+    pub(super) fn fold_empty_if(stmt: &mut Statement<'a>, ctx: &mut TraverseCtx<'a>) {
+        ctx.replace_statement_with(stmt, |stmt, ctx| {
+            let Statement::IfStatement(if_stmt) = stmt else { unreachable!() };
+            let IfStatement { mut test, span, .. } = if_stmt.unbox();
+            if Self::remove_unused_expression(&mut test, ctx) {
+                ctx.drop_expression(&test);
+                Statement::new_empty_statement(span, ctx)
+            } else {
+                Statement::new_expression_statement(span, test, ctx)
+            }
+        });
+    }
+
+    pub(super) fn is_statement_empty(stmt: &Statement<'a>) -> bool {
+        match stmt {
+            Statement::BlockStatement(block_stmt) if block_stmt.body.is_empty() => true,
+            Statement::EmptyStatement(_) => true,
+            _ => false,
         }
     }
 
