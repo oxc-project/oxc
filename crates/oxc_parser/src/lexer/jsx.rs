@@ -125,13 +125,11 @@ impl<C: Config> Lexer<'_, C> {
         self.token_start = start;
         self.consume_char();
 
-        // Consume bytes which are part of identifier tail
+        // Consume bytes which are part of identifier tail.
+        // At EOF, `next_byte` is 0, which ends an identifier, as a NUL character does.
         let next_byte = byte_search! {
             lexer: self,
             table: NOT_ASCII_JSX_ID_CONTINUE_TABLE,
-            handle_eof: {
-                return self.finish_next_retokenized(Kind::Ident);
-            },
         };
 
         // Found a matching byte.
