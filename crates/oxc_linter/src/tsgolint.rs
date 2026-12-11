@@ -520,6 +520,12 @@ impl TsGoLintState {
         let json_input =
             self.json_input(paths, Some(source_overrides.clone()), &mut resolved_configs);
 
+        if json_input.configs.is_empty() {
+            // No type-aware rules are enabled for any of these files and type checking is
+            // disabled, so there is nothing for the type-aware linter to do.
+            return Ok(vec![]);
+        }
+
         //  Get the file name of the first path for internal diagnostic filtering
         let path_file_name =
             Path::new(paths[0].as_ref()).file_name().unwrap_or_default().to_os_string();
@@ -692,6 +698,15 @@ impl TsGoLintState {
                         }
                     })
                     .collect();
+
+                // Skip files that have no type-aware work to do: when no type-aware rules are
+                // enabled for a file and type checking is disabled, sending it to the
+                // type-aware linter would only pay the process startup cost. When all files
+                // are skipped, `configs` ends up empty, and [`TsGoLintState::start`] and
+                // [`TsGoLintState::lint_source`] avoid spawning the process entirely.
+                if rules.is_empty() && !self.type_check {
+                    continue;
+                }
 
                 config_groups.entry(rules).or_default().push(file_path);
             }

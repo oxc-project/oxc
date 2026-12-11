@@ -2538,6 +2538,17 @@ mod test {
 
     #[test]
     #[cfg(all(not(target_os = "windows"), not(target_endian = "big")))]
+    fn test_tsgolint_no_rules_does_not_spawn() {
+        // The fixture has a fake `tsgolint` that exits with an error, but no
+        // type-aware rules are enabled and type checking is disabled, so the
+        // type-aware linter must not be spawned at all.
+        // See https://github.com/oxc-project/oxc/issues/31181
+        let args = &["--type-aware"];
+        Tester::new().with_cwd("fixtures/cli/tsgolint_no_rules".into()).test_and_snapshot(args);
+    }
+
+    #[test]
+    #[cfg(all(not(target_os = "windows"), not(target_endian = "big")))]
     fn test_tsgolint_tsconfig_extends_config_err() {
         let args = &["--type-aware", "-D", "no-floating-promises"];
         Tester::new()
