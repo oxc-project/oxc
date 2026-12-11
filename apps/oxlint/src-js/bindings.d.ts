@@ -164,8 +164,8 @@ export interface ParserOptions {
   ignoreNonFatalErrors?: boolean
 }
 
-/** Raw transfer buffer. Passed to JS as a `Uint8Array`. */
-export type RawTransferBuffer = Uint8Array
+/** Raw transfer buffer. Passed to JS as an `ArrayBuffer`. */
+export type RawTransferBuffer = ArrayBuffer
 
 /** Returns `true` if raw transfer is supported on this platform. */
 export declare function rawTransferSupported(): boolean

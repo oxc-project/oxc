@@ -5,7 +5,7 @@ use std::{
 
 use napi::{
     Env, Status,
-    bindgen_prelude::{FnArgs, Promise, Uint8Array},
+    bindgen_prelude::{ArrayBuffer, FnArgs, Promise},
     threadsafe_function::ThreadsafeFunction,
 };
 use napi_derive::napi;
@@ -14,25 +14,25 @@ use crate::{init::init_tracing, lint::CliRunner, result::CliRunResult};
 
 // Type of buffer passed to `lintFile` JS callback.
 //
-// `RawTransferBuffer` is passed to JS as a `Uint8Array`. NAPI-RS's TypeScript type def generator
+// `RawTransferBuffer` is passed to JS as an `ArrayBuffer`. NAPI-RS's TypeScript type def generator
 // doesn't know `RawTransferBuffer`, so uses its name as-is in the type of `JsLintFileCb`.
-// `RawTransferBufferTsDef` below defines `RawTransferBuffer` as `Uint8Array` in the type defs.
+// `RawTransferBufferTsDef` below defines `RawTransferBuffer` as `ArrayBuffer` in the type defs.
 //
 // JS plugins are only supported on 64-bit little-endian platforms, and `RawTransferBuffer` only exists
-// on those platforms. On other platforms, `lintFile` is never called, so use NAPI-RS's `Uint8Array`.
+// on those platforms. On other platforms, `lintFile` is never called, so use NAPI-RS's `ArrayBuffer`.
 cfg_select! {
     all(target_pointer_width = "64", target_endian = "little") => {
         use oxc_napi::raw_transfer::RawTransferBuffer;
     }
     _ => {
-        type RawTransferBuffer = Uint8Array;
+        type RawTransferBuffer = ArrayBuffer<'static>;
     }
 }
 
 // Only defines `RawTransferBuffer` type in the TypeScript type defs (see above). Not used in Rust.
-/// Raw transfer buffer. Passed to JS as a `Uint8Array`.
+/// Raw transfer buffer. Passed to JS as an `ArrayBuffer`.
 #[napi(js_name = "RawTransferBuffer")]
-pub type RawTransferBufferTsDef = Uint8Array;
+pub type RawTransferBufferTsDef = ArrayBuffer<'static>;
 
 /// JS callback to load a JS plugin.
 #[napi]
