@@ -15,7 +15,7 @@ use oxc_syntax::operator::BinaryOperator;
 
 use crate::{
     AstNode,
-    ast_util::next_token,
+    ast_util::{find_last_meaningful_char_pos, next_token},
     context::LintContext,
     fixer::{RuleFix, RuleFixer},
     rule::{Rule, TupleRuleConfig},
@@ -205,6 +205,26 @@ impl Rule for ArrowBodyStyle {
 }
 
 impl ArrowBodyStyle {
+    /// Label span covering `=> {`.
+    ///
+    /// Block-body diagnostics only need to point at the start of the body;
+    /// labeling the whole block would underline the entire function in
+    /// editors, hiding other diagnostics inside it.
+    fn arrow_head_span(
+        arrow_func_expr: &ArrowFunctionExpression<'_>,
+        ctx: &LintContext<'_>,
+    ) -> Span {
+        let body_start = arrow_func_expr.body.span().start;
+        // In valid syntax, the last meaningful character before the `{` of a
+        // block body is always the `>` of the `=>` token.
+        let arrow_start = find_last_meaningful_char_pos(ctx.source_text(), body_start, ctx)
+            .filter(|&arrow_end| {
+                arrow_end > 0 && ctx.source_text().as_bytes()[arrow_end as usize - 1] == b'='
+            })
+            .map_or(body_start, |arrow_end| arrow_end - 1);
+        Span::new(arrow_start, body_start + 1)
+    }
+
     /// Handle concise arrow body: `() => expr`
     /// Reports when `mode` is "always" or when `mode` is "as-needed" with
     /// `requireReturnForObjectLiteral` and the expression is an object literal.
@@ -248,7 +268,10 @@ impl ArrowBodyStyle {
                 // Mode::Never: report any block body
                 if body.is_empty() {
                     // TODO: implement a fix for empty block bodies
-                    ctx.diagnostic(unexpected_empty_block_diagnostic(body.span));
+                    ctx.diagnostic(unexpected_empty_block_diagnostic(Self::arrow_head_span(
+                        arrow_func_expr,
+                        ctx,
+                    )));
                     return;
                 }
 
@@ -258,21 +281,26 @@ impl ArrowBodyStyle {
                     && let Statement::ReturnStatement(return_statement) = &body.statements[0]
                     && let Some(return_arg) = &return_statement.argument
                 {
-                    ctx.diagnostic_with_fix(unexpected_block_diagnostic(body.span), |fixer| {
-                        Self::fix_block_to_concise(
-                            arrow_func_expr,
-                            return_statement,
-                            return_arg,
-                            node,
-                            fixer,
-                            ctx,
-                        )
-                    });
+                    ctx.diagnostic_with_fix(
+                        unexpected_block_diagnostic(Self::arrow_head_span(arrow_func_expr, ctx)),
+                        |fixer| {
+                            Self::fix_block_to_concise(
+                                arrow_func_expr,
+                                return_statement,
+                                return_arg,
+                                node,
+                                fixer,
+                                ctx,
+                            )
+                        },
+                    );
                     return;
                 }
 
                 // Cannot auto-fix other cases
-                ctx.diagnostic(unexpected_block_with_unknown_help_diagnostic(body.span));
+                ctx.diagnostic(unexpected_block_with_unknown_help_diagnostic(
+                    Self::arrow_head_span(arrow_func_expr, ctx),
+                ));
             }
             Mode::AsNeeded if body.directives.is_empty() && body.statements.len() == 1 => {
                 if let Statement::ReturnStatement(return_statement) = &body.statements[0] {
@@ -288,20 +316,26 @@ impl ArrowBodyStyle {
                     // Cannot fix if return has no argument (undefined return)
                     let Some(return_arg) = &return_statement.argument else {
                         // TODO: implement a fix for undefined return
-                        ctx.diagnostic(unexpected_block_diagnostic(body.span));
+                        ctx.diagnostic(unexpected_block_diagnostic(Self::arrow_head_span(
+                            arrow_func_expr,
+                            ctx,
+                        )));
                         return;
                     };
 
-                    ctx.diagnostic_with_fix(unexpected_block_diagnostic(body.span), |fixer| {
-                        Self::fix_block_to_concise(
-                            arrow_func_expr,
-                            return_statement,
-                            return_arg,
-                            node,
-                            fixer,
-                            ctx,
-                        )
-                    });
+                    ctx.diagnostic_with_fix(
+                        unexpected_block_diagnostic(Self::arrow_head_span(arrow_func_expr, ctx)),
+                        |fixer| {
+                            Self::fix_block_to_concise(
+                                arrow_func_expr,
+                                return_statement,
+                                return_arg,
+                                node,
+                                fixer,
+                                ctx,
+                            )
+                        },
+                    );
                 }
             }
             _ => {}
@@ -627,6 +661,14 @@ fn test() {
             Some(serde_json::json!(["never"])),
         ),
         ("var foo = () => { bar };", Some(serde_json::json!(["never"]))),
+        (
+            "list.map((item) => {
+            const y = transform(item);
+            return y;
+        });",
+            Some(serde_json::json!(["never"])),
+        ),
+        ("var foo = () => /* c */ { return 0; };", Some(serde_json::json!(["as-needed"]))),
         (
             "var foo = () => { return 0; };",
             Some(serde_json::json!(["as-needed", { "requireReturnForObjectLiteral": true }])),
