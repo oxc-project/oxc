@@ -184,6 +184,54 @@ fn collapse_assignment_into_following_read() {
     );
 }
 
+#[test]
+fn collapse_update_into_following_read() {
+    test("function f(a) { return a--, a }", "function f(a) { return --a }");
+    test("function f(a) { return ++a, a }", "function f(a) { return ++a }");
+    test("function f(a) { return a++, a, a }", "function f(a) { return ++a }");
+    test("function f(a) { return a++, a++, a }", "function f(a) { return a++, ++a }");
+    test("function f(a, b) { return a++, b++, a, b }", "function f(a, b) { return a++, ++b }");
+    test("function f(a) { return a++, !a }", "function f(a) { return !++a }");
+    test("function f(a) { return a--, -a }", "function f(a) { return - --a }");
+    test("function f(a) { return a++, +a }", "function f(a) { return + ++a }");
+    test("function f(a) { return a--, typeof a }", "function f(a) { return typeof --a }");
+    test("function f(a) { return a--, a ** 2 }", "function f(a) { return --a ** 2 }");
+    test("function f(a) { return a--, a === 0 }", "function f(a) { return --a === 0 }");
+    test("function f(a) { return a--, 0 === a }", "function f(a) { return --a === 0 }");
+    test("function f(a) { return a--, a ? g() : h() }", "function f(a) { return --a ? g() : h() }");
+    test("function f(a) { return a--, a && g() }", "function f(a) { return --a && g() }");
+    test("function f(a) { a--; if (a === 0) g() }", "function f(a) { --a === 0 && g() }");
+    test(
+        "function f(a) { return g(), a--, a === 0 && h(), k() }",
+        "function f(a) { return g(), --a === 0 && h(), k() }",
+    );
+    test(
+        "function f(a) { return a++, a && g(), a++, a && h(), k() }",
+        "function f(a) { return ++a && g(), ++a && h(), k() }",
+    );
+    test("async function f(a) { return a--, await a }", "async function f(a) { return await --a }");
+    test("function* f(a) { return a--, yield a }", "function* f(a) { return yield --a }");
+    test("function f(a) { return (a--, a)() }", "function f(a) { return (--a)() }");
+    test("function f(a) { return new (a--, a)() }", "function f(a) { return new (--a)() }");
+    test(
+        "let a = 0; export function f() { return a--, a === 0 }",
+        "let a = 0; export function f() { return --a === 0 }",
+    );
+
+    test_same("function f(a) { return a--, g() === a }");
+    test_same("function f(a, b) { return a--, b + a }");
+    test_same("function f(a) { return a--, a.b }");
+    test_same("function f(a) { return a--, a-- }");
+    test_same("function f(a) { return a--, delete a }");
+    test_same("x = function a() { return a--, a === 0 }");
+    test_options_source_type(
+        "var a = 0; foo((a--, a === 0))",
+        "var a = 0; foo((a--, a === 0))",
+        SourceType::script(),
+        &default_options(),
+    );
+}
+
 /// <https://github.com/oxc-project/oxc/issues/27463>: JavaScriptCore rejects an `in` inside
 /// an arrow's block body in a `for` init, so codegen wraps arrows there.
 #[test]
