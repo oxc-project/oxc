@@ -1,0 +1,76 @@
+## Code
+
+import { c as _c } from "react/compiler-runtime";
+import { useEffect, useState } from "react";
+import { jsx as _jsx } from "react/jsx-runtime";
+export function DerivedState() {
+	const $ = _c(6);
+	const [firstName] = useState("Taylor");
+	const [lastName] = useState("Swift");
+	const [fullName, setFullName] = useState("");
+	let t0;
+	let t1;
+	if ($[0] !== firstName || $[1] !== lastName) {
+		t0 = () => {
+			setFullName(firstName + " " + lastName);
+		};
+		t1 = [firstName, lastName];
+		$[0] = firstName;
+		$[1] = lastName;
+		$[2] = t0;
+		$[3] = t1;
+	} else {
+		t0 = $[2];
+		t1 = $[3];
+	}
+	useEffect(t0, t1);
+	let t2;
+	if ($[4] !== fullName) {
+		t2 = /* @__PURE__ */ _jsx("div", { children: fullName });
+		$[4] = fullName;
+		$[5] = t2;
+	} else {
+		t2 = $[5];
+	}
+	return t2;
+}
+export function WithTry() {
+	const $ = _c(1);
+	try {
+		let t0;
+		if ($[0] === Symbol.for("react.memo_cache_sentinel")) {
+			t0 = /* @__PURE__ */ _jsx("div", {});
+			$[0] = t0;
+		} else {
+			t0 = $[0];
+		}
+		return t0;
+	} catch {
+		return null;
+	}
+}
+export function WithNestedComponent() {
+	const $ = _c(1);
+	let t0;
+	if ($[0] === Symbol.for("react.memo_cache_sentinel")) {
+		const Nested = function Nested() {
+			return /* @__PURE__ */ _jsx("div", {});
+		};
+		t0 = /* @__PURE__ */ _jsx(Nested, {});
+		$[0] = t0;
+	} else {
+		t0 = $[0];
+	}
+	return t0;
+}
+
+## Errors
+
+Error: You might not need an effect. Derive values in render, not effects.
+Error: Calling setState synchronously within an effect can trigger cascading renders
+Error: Avoid constructing JSX within try/catch
+Error: Cannot create components during render
+
+## Fatal
+
+false

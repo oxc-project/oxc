@@ -16,7 +16,7 @@ use cow_utils::CowUtils;
 use oxc_ast::AstKind;
 use oxc_ast::ast::*;
 use oxc_ast::builder::AstBuilder;
-use oxc_diagnostics::Diagnostics;
+use oxc_diagnostics::{Diagnostics, OxcDiagnostic};
 use oxc_span::{GetSpan, SPAN, SourceType, Span};
 use rustc_hash::{FxHashMap, FxHashSet};
 
@@ -988,19 +988,20 @@ pub fn react_wrapper_callee_name<'ast>(callee: &Expression<'ast>) -> Option<&'as
 // Error handling
 // -----------------------------------------------------------------------
 
+fn bailout_diagnostic(diagnostic: &OxcDiagnostic, span: Option<Span>) -> OxcDiagnostic {
+    // The test-only exception models a pipeline failure.
+    if diagnostics::is_unexpected_error(diagnostic) {
+        return diagnostics::pipeline_error(span);
+    }
+    let mut diagnostic = with_fallback_label(diagnostic, span);
+    diagnostics::add_bailout_note(&mut diagnostic);
+    diagnostic
+}
+
 /// Push a failed compilation attempt's diagnostics onto the accumulator.
 fn log_error(err: &Diagnostics, fn_span: Option<Span>, diagnostics: &mut Diagnostics) {
-    // Detect simulated unknown exception (throwUnknownException__testonly). In TS,
-    // exceptions that are not compiler errors surface as a pipeline error carrying
-    // the error message rather than a per-detail compiler error.
-    let is_simulated_unknown = err.len() == 1 && err.iter().all(diagnostics::is_unexpected_error);
-    if is_simulated_unknown {
-        diagnostics.push(diagnostics::pipeline_error(fn_span));
-        return;
-    }
-
     for diagnostic in err {
-        diagnostics.push(with_fallback_label(diagnostic, fn_span));
+        diagnostics.push(bailout_diagnostic(diagnostic, fn_span));
     }
 }
 
@@ -1029,10 +1030,6 @@ fn handle_error<'a>(
 // Compilation pipeline
 // -----------------------------------------------------------------------
 
-/// Attempt to compile a single function.
-///
-/// Returns `CodegenFunction` on success or the failed attempt's diagnostics.
-/// Debug log entries are accumulated on `context.debug_logs`.
 fn try_compile_function<'a, const EMIT: bool>(
     ast: &AstBuilder<'a>,
     source: &CompileSource<'_, 'a>,
@@ -1040,12 +1037,12 @@ fn try_compile_function<'a, const EMIT: bool>(
     output_mode: CompilerOutputMode,
     env_config: &EnvironmentConfig,
     context: &mut ProgramContext<'a>,
-) -> Result<FunctionCompile<'a>, Diagnostics> {
+) -> (Option<FunctionCompile<'a>>, Diagnostics) {
     // Check for suppressions that affect this function before entering the pipeline.
     if let (Some(start), Some(end)) = (source.fn_start, source.fn_end) {
         let affecting = filter_suppressions_that_affect_function(&context.suppressions, start, end);
         if !affecting.is_empty() {
-            return Err(suppressions_to_diagnostics(&affecting, context.source_text));
+            return (None, suppressions_to_diagnostics(&affecting, context.source_text));
         }
     }
 
@@ -1293,42 +1290,47 @@ fn process_fn<'a, const EMIT: bool>(
         }
     };
 
-    // Attempt compilation
-    let compile_result =
+    let (mut candidate, recorded) =
         try_compile_function::<EMIT>(ast, source, scope, output_mode, env_config, context);
-
-    match compile_result {
-        Err(err) => {
-            report(
-                FunctionCompilationOutcomeKind::Bailout,
-                err.iter().next().map(|diagnostic| diagnostic.message.as_ref()),
-                None,
-            );
-            if opt_out.is_some() {
-                // If there's an opt-out, just log the error (don't escalate)
-                log_error(&err, diagnostic_span, &mut context.diagnostics);
-            } else {
-                // Apply panic threshold logic
-                if let Some(result) = handle_error(
-                    &err,
-                    diagnostic_span,
-                    context.opts.panic_threshold,
-                    &mut context.diagnostics,
-                ) {
-                    return Err(result);
-                }
-            }
-            Ok(None)
+    let mut bailouts = Diagnostics::new();
+    for diagnostic in recorded {
+        // All errors should have a diagnostic category. If one is missing, bail out as a fallback.
+        let should_bailout = diagnostics::diagnostic_category(&diagnostic).is_none_or(|category| {
+            category.requires_bailout() || context.opts.bailout_on.contains(&category)
+        });
+        if should_bailout {
+            candidate = None;
+            context.diagnostics.push(bailout_diagnostic(&diagnostic, diagnostic_span));
+            bailouts.push(diagnostic);
+        } else {
+            context.diagnostics.push(diagnostic);
         }
-        Ok(FunctionCompile::Skipped(reason)) => {
+    }
+
+    let Some(output) = candidate else {
+        report(
+            FunctionCompilationOutcomeKind::Bailout,
+            bailouts.first().map(|d| d.message.as_ref()),
+            None,
+        );
+        if opt_out.is_none() && should_panic(&bailouts, context.opts.panic_threshold) {
+            return Err(CompileResult::Fatal {
+                diagnostics: std::mem::take(&mut context.diagnostics),
+            });
+        }
+        return Ok(None);
+    };
+
+    match output {
+        FunctionCompile::Skipped(reason) => {
             report(FunctionCompilationOutcomeKind::Skipped, Some(reason), None);
             Ok(None)
         }
-        Ok(FunctionCompile::Analyzed) => {
+        FunctionCompile::Analyzed => {
             report(FunctionCompilationOutcomeKind::Analyzed, None, None);
             Ok(None)
         }
-        Ok(FunctionCompile::Compiled(codegen_fn)) => {
+        FunctionCompile::Compiled(codegen_fn) => {
             // Functions opted out via directive are skipped; nothing to emit.
             if !context.opts.ignore_use_no_forget && opt_out.is_some() {
                 report(FunctionCompilationOutcomeKind::OptedOut, opt_out, None);

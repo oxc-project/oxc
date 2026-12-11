@@ -11,4 +11,4 @@ source: crates/oxc_linter/src/tester.rs
  6 │   } catch {
    ╰────
   help: React does not immediately render components when JSX is constructed, so rendering errors will not be caught by the try/catch. Wrap the component in an error boundary instead
-  note: React Compiler skipped optimizing this component or hook. Additional guidance: https://react.dev/reference/eslint-plugin-react-hooks/lints/error-boundaries
+  note: Additional guidance: https://react.dev/reference/eslint-plugin-react-hooks/lints/error-boundaries

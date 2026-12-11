@@ -16,6 +16,120 @@ export function Component(props: Props) {
 }
 `;
 
+describe("bailoutOn", () => {
+  const source = readFileSync(
+    new URL("./fixtures/client-validation-findings/input.tsx", import.meta.url),
+    "utf8",
+  );
+  const environment = { validateNoSetStateInEffects: true, validateNoJsxInTryStatements: true };
+
+  it.each([
+    ["EffectSetState", 0],
+    ["EffectDerivationsOfState", 0],
+    ["ErrorBoundaries", 1],
+    ["StaticComponents", 2],
+  ] as const)("bails out only the function with %s", (category, index) => {
+    const result = transformSync("input.tsx", source, {
+      reactCompiler: {
+        environment: {
+          ...environment,
+          validateNoDerivedComputationsInEffects: true,
+          validateStaticComponents: true,
+        },
+        // Repeated categories must not duplicate diagnostics.
+        bailoutOn: [category, category],
+        reportCompilationOutcomes: true,
+        reportDiagnostics: true,
+      },
+    });
+    expect(result.errors).toHaveLength(4);
+    const expected = ["compiled", "compiled", "compiled"];
+    expected[index] = "bailout";
+    expect(result.compilationOutcomes?.map(({ kind }) => kind)).toEqual(expected);
+    const bailouts = result.errors.filter((error) =>
+      error.codeframe?.includes("skipped optimizing"),
+    );
+    expect(bailouts.map((error) => error.code?.name)).toEqual([category]);
+  });
+
+  it.each([
+    ["client", ["bailout", "bailout", "compiled"]],
+    ["ssr", ["compiled", "bailout", "compiled"]],
+    ["lint", ["bailout", "bailout", "analyzed"]],
+  ] as const)("applies only enabled checks in %s mode", (outputMode, expected) => {
+    const result = transformSync("input.tsx", source, {
+      reactCompiler: {
+        outputMode,
+        environment,
+        bailoutOn: ["EffectSetState", "ErrorBoundaries", "StaticComponents"],
+        reportCompilationOutcomes: true,
+      },
+    });
+    expect(result.compilationOutcomes?.map(({ kind }) => kind)).toEqual(expected);
+    expect(result.errors).toEqual([]);
+  });
+
+  it.each([
+    ["", true],
+    ['"use no memo";', false],
+  ] as const)("respects function opt-outs under all_errors (directive: %j)", (directive, fatal) => {
+    const input = `
+      import { useEffect } from "react";
+      function Component({ value }) {
+        ${directive}
+        useEffect(() => console.log(value), []);
+        return <div />;
+      }
+    `;
+    const result = transformSync("input.tsx", input, {
+      reactCompiler: {
+        environment: { validateExhaustiveEffectDependencies: "all" },
+        bailoutOn: ["EffectExhaustiveDependencies"],
+        panicThreshold: "all_errors",
+        reportDiagnostics: true,
+      },
+    });
+    expect(result.fatal).toBe(fatal);
+    expect(result.errors.map((error) => error.code?.name)).toEqual([
+      "EffectExhaustiveDependencies",
+    ]);
+  });
+
+  it.each([
+    ["useMemo(() => value + 1, [value])", [], "VoidUseMemo", false],
+    ["useMemo(() => value + 1, [value])", ["VoidUseMemo"], "VoidUseMemo", true],
+    ["Child(value)", ["VoidUseMemo"], "CapitalizedCalls", true],
+  ] as const)(
+    "checks %s with bailoutOn %j before a later warning",
+    (call, bailoutOn, category, fatal) => {
+      const input = `
+        import { useMemo } from "react";
+        import { useReactTable } from "@tanstack/react-table";
+        export function Component({ value }) {
+          ${call};
+          const table = useReactTable({});
+          return <div>{table}</div>;
+        }
+      `;
+      const result = transformSync("input.tsx", input, {
+        reactCompiler: {
+          environment: { validateNoVoidUseMemo: true, validateNoCapitalizedCalls: [] },
+          bailoutOn: [...bailoutOn],
+          panicThreshold: "critical_errors",
+          reportDiagnostics: true,
+          reportCompilationOutcomes: true,
+        },
+      });
+      expect(result.errors.map((error) => error.code?.name)).toEqual([
+        category,
+        "IncompatibleLibrary",
+      ]);
+      expect(result.compilationOutcomes?.[0].reason).toBe(result.errors[fatal ? 0 : 1].message);
+      expect(result.fatal).toBe(fatal);
+    },
+  );
+});
+
 describe("compilation outcomes", () => {
   const mixed = readFileSync(
     new URL("./fixtures/compilation-outcomes/input.tsx", import.meta.url),
@@ -180,6 +294,8 @@ export function Component({ value }: { value: string }) {
   it.each([
     ["compilationMode", { compilationMode: "bogus" }],
     ["panicThreshold", { panicThreshold: "bogus" }],
+    ["bailoutOn", { bailoutOn: ["Hooks"] }],
+    ["bailoutOn", { bailoutOn: ["bogus"] }],
     ["outputMode", { outputMode: "bogus" }],
     ["target", { target: "20" }],
     [

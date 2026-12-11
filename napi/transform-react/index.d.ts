@@ -280,6 +280,13 @@ export interface ReactCompilerOptions {
    */
   panicThreshold?: 'none' | 'critical_errors' | 'all_errors'
   /**
+   * Additional findings that trigger a function bailout in any output mode.
+   * Enable each validation separately in `environment`.
+   *
+   * @default []
+   */
+  bailoutOn?: Array<'EffectSetState' | 'EffectDerivationsOfState' | 'EffectExhaustiveDependencies' | 'ErrorBoundaries' | 'StaticComponents' | 'VoidUseMemo'>
+  /**
    * Include recoverable React Compiler diagnostics in `errors`.
    *
    * Enable this to receive recoverable diagnostics (bail-outs, rule suppressions,

@@ -5,8 +5,8 @@ use napi_derive::napi;
 
 use oxc::diagnostics::OxcDiagnostic;
 use oxc_react_compiler::{
-    CompilerTarget, DynamicGatingConfig, EnvironmentConfig, ExhaustiveEffectDepsMode, GatingConfig,
-    PluginOptions,
+    CompilerTarget, DynamicGatingConfig, EnvironmentConfig, ErrorCategory,
+    ExhaustiveEffectDepsMode, GatingConfig, PluginOptions,
 };
 
 /// Options for compiling a JavaScript or TypeScript React module.
@@ -66,6 +66,15 @@ pub struct ReactCompilerOptions {
     /// @default 'none'
     #[napi(ts_type = "'none' | 'critical_errors' | 'all_errors'")]
     pub panic_threshold: Option<String>,
+
+    /// Additional findings that trigger a function bailout in any output mode.
+    /// Enable each validation separately in `environment`.
+    ///
+    /// @default []
+    #[napi(
+        ts_type = "Array<'EffectSetState' | 'EffectDerivationsOfState' | 'EffectExhaustiveDependencies' | 'ErrorBoundaries' | 'StaticComponents' | 'VoidUseMemo'>"
+    )]
+    pub bailout_on: Option<Vec<String>>,
 
     /// Include recoverable React Compiler diagnostics in `errors`.
     ///
@@ -382,6 +391,16 @@ impl ReactCompilerOptions {
         }
         if let Some(value) = self.panic_threshold {
             options.panic_threshold = parse(&value, "panicThreshold")?;
+        }
+        if let Some(categories) = self.bailout_on {
+            for name in categories {
+                let category = ErrorCategory::from_name(&name)
+                    .filter(|category| !category.requires_bailout())
+                    .ok_or_else(|| invalid_option("bailoutOn", &name))?;
+                if !options.bailout_on.contains(&category) {
+                    options.bailout_on.push(category);
+                }
+            }
         }
         if let Some(target) = self.target {
             options.target = match target {

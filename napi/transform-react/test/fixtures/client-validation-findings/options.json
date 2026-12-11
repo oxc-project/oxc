@@ -1,0 +1,13 @@
+{
+  "reactCompiler": {
+    "outputMode": "client",
+    "reportDiagnostics": true,
+    "panicThreshold": "all_errors",
+    "environment": {
+      "validateNoSetStateInEffects": true,
+      "validateNoDerivedComputationsInEffectsExp": true,
+      "validateNoJsxInTryStatements": true,
+      "validateStaticComponents": true
+    }
+  }
+}

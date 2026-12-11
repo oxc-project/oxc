@@ -1391,6 +1391,7 @@ fn validate_dependencies(
         }
     }
 
+    diagnostics::ensure_primary_label(&mut diagnostic);
     Ok(Some(diagnostic))
 }
 

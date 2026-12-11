@@ -14,7 +14,7 @@ source: crates/oxc_linter/src/tester.rs
  7 │ }
    ╰────
   help: Missing dependencies can cause an effect to fire less often than it should
-  note: React Compiler skipped optimizing this component or hook. Additional guidance: https://react.dev/reference/eslint-plugin-react-hooks/lints/exhaustive-deps
+  note: Additional guidance: https://react.dev/reference/eslint-plugin-react-hooks/lints/exhaustive-deps
 
   ⚠ react(exhaustive-effect-dependencies): Found extra effect dependencies
    ╭─[exhaustive_effect_dependencies.tsx:6:14]
@@ -25,4 +25,4 @@ source: crates/oxc_linter/src/tester.rs
  7 │ }
    ╰────
   help: Extra dependencies can cause an effect to fire more often than it should, resulting in performance problems such as excessive renders and side effects
-  note: React Compiler skipped optimizing this component or hook. Additional guidance: https://react.dev/reference/eslint-plugin-react-hooks/lints/exhaustive-deps
+  note: Additional guidance: https://react.dev/reference/eslint-plugin-react-hooks/lints/exhaustive-deps
