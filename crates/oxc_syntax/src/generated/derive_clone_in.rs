@@ -8,6 +8,8 @@ use std::cell::Cell;
 use oxc_allocator::{Allocator, CloneIn, CloneInSemanticIds};
 
 use crate::operator::*;
+use crate::reference::*;
+use crate::symbol::*;
 
 impl<'new_alloc> CloneIn<'new_alloc> for AssignmentOperator {
     type Cloned = AssignmentOperator;
@@ -63,6 +65,32 @@ impl<'new_alloc> CloneIn<'new_alloc> for UnaryOperator {
 
 impl<'new_alloc> CloneIn<'new_alloc> for UpdateOperator {
     type Cloned = UpdateOperator;
+
+    #[inline(always)]
+    fn clone_in_impl(
+        &self,
+        _with_semantic_ids: CloneInSemanticIds,
+        allocator: &'new_alloc Allocator,
+    ) -> Self::Cloned {
+        *self
+    }
+}
+
+impl<'new_alloc> CloneIn<'new_alloc> for ReferenceFlags {
+    type Cloned = ReferenceFlags;
+
+    #[inline(always)]
+    fn clone_in_impl(
+        &self,
+        _with_semantic_ids: CloneInSemanticIds,
+        allocator: &'new_alloc Allocator,
+    ) -> Self::Cloned {
+        *self
+    }
+}
+
+impl<'new_alloc> CloneIn<'new_alloc> for SymbolFlags {
+    type Cloned = SymbolFlags;
 
     #[inline(always)]
     fn clone_in_impl(
