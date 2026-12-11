@@ -4,11 +4,7 @@ use oxc_ast::{
     builder::{AstBuilder, GetAstBuilder},
 };
 use oxc_semantic::Scoping;
-use oxc_str::Ident;
-use oxc_syntax::{
-    reference::{ReferenceFlags, ReferenceId},
-    scope::{ScopeFlags, ScopeId},
-};
+use oxc_syntax::scope::{ScopeFlags, ScopeId};
 
 use crate::{
     generated::ancestor::{Ancestor, AncestorType},
@@ -187,18 +183,6 @@ impl<'a, State> TraverseCtx<'a, State> {
         flags: ScopeFlags,
     ) -> ScopeId {
         self.scoping.insert_scope_below_statements(stmts, flags)
-    }
-
-    /// Create an unbound reference.
-    ///
-    /// This is a shortcut for `ctx.scoping.create_unbound_reference`.
-    #[inline]
-    pub fn create_unbound_reference(
-        &mut self,
-        name: Ident<'_>,
-        flags: ReferenceFlags,
-    ) -> ReferenceId {
-        self.scoping.create_unbound_reference(name, flags)
     }
 }
 

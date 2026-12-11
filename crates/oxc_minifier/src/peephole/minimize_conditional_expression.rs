@@ -659,13 +659,8 @@ impl<'a> PeepholeOptimizations {
             alternate.right.take_in(ctx),
             ctx,
         );
-        Some(Expression::new_assignment_expression(
-            expr.span,
-            consequent.operator,
-            alternate.left.take_in(ctx),
-            cond_expr,
-            ctx,
-        ))
+        let left = alternate.left.take_in(ctx);
+        Some(ctx.new_assignment_expression(expr.span, consequent.operator, left, cond_expr))
     }
 
     /// Modify `expr` if that has `target_expr` as a parent, and returns true if modified.

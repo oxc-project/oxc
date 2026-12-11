@@ -235,14 +235,13 @@ impl<'a> PeepholeOptimizations {
             return;
         }
 
-        ctx.mark_reference_as_read(write_id_ref.reference_id());
-
-        expr.operator = logical_expr.operator.to_assignment_operator();
+        let operator = logical_expr.operator.to_assignment_operator();
         ctx.drop_expression(&logical_expr.left);
         ctx.replace_expression_with(&mut expr.right, |e, _ctx| {
             let Expression::LogicalExpression(e) = e else { unreachable!() };
             e.unbox().right
         });
+        ctx.set_assignment_operator(expr, operator);
     }
 
     /// Compress `a = a + b` to `a += b`
@@ -260,14 +259,12 @@ impl<'a> PeepholeOptimizations {
             return;
         }
 
-        Self::mark_assignment_target_as_read(&expr.left, ctx);
-
-        expr.operator = new_op;
         ctx.drop_expression(&binary_expr.left);
         ctx.replace_expression_with(&mut expr.right, |e, _ctx| {
             let Expression::BinaryExpression(e) = e else { unreachable!() };
             e.unbox().right
         });
+        ctx.set_assignment_operator(expr, new_op);
     }
 
     /// Compress `a -= 1` to `--a` and `a -= -1` to `++a`
