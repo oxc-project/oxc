@@ -54,7 +54,6 @@ jobs:
       - run: git diff --exit-code # Must commit everything
 
   test-ubuntu-aarch64:
-    if: ${{ github.ref_name == 'main' }}
     name: Test Linux ARM64
     runs-on: ubuntu-24.04-arm
     env:
@@ -74,7 +73,6 @@ jobs:
       - run: git diff --exit-code # Must commit everything
 
   test-mac: # Separate job to save a job on PRs
-    if: ${{ github.ref_name == 'main' }}
     name: Test Mac
     runs-on: namespace-profile-mac-default
     env:
@@ -99,7 +97,6 @@ jobs:
       - run: git diff --exit-code # Must commit everything
 
   test-windows:
-    if: ${{ github.ref_name == 'main' || github.event_name == 'workflow_dispatch' }}
     name: Test Windows
     runs-on: windows-latest
     env:
@@ -163,7 +160,6 @@ jobs:
         shell: bash
 
   test-big-endian:
-    if: ${{ github.ref_name == 'main' }}
     name: Test big-endian # s390x-unknown-linux-gnu is a big-endian
     runs-on: namespace-profile-linux-x64-default
     steps:
@@ -180,7 +176,6 @@ jobs:
       - run: cross test --lib --bins --tests --all-features --target s390x-unknown-linux-gnu
 
   test-32bit:
-    if: ${{ github.ref_name == 'main' }}
     name: Test 32-bit # armv7-unknown-linux-gnueabihf is a 32-bit target
     runs-on: namespace-profile-linux-x64-default
     steps:
@@ -445,7 +440,6 @@ jobs:
   test-napi-compiler-windows:
     name: Test NAPI Compiler (windows)
     runs-on: windows-latest
-    if: ${{ github.ref_name == 'main' || github.event_name == 'workflow_dispatch' }}
     # Keep steps sequential to avoid event.json locking: https://github.com/actions/runner/issues/4641
     steps:
       - run: git config --system core.longpaths true
@@ -530,7 +524,6 @@ jobs:
   test-napi-oxlint-windows:
     name: Test NAPI Oxlint (windows)
     runs-on: windows-latest
-    if: ${{ github.ref_name == 'main' }}
     steps:
       - run: git config --system core.longpaths true
       - uses: taiki-e/checkout-action@7d1e50e93dc4fb3bba58f85018fadf77898aee8b # v1.4.2
@@ -577,7 +570,6 @@ jobs:
   test-napi-oxfmt-windows:
     name: Test NAPI Oxfmt (windows)
     runs-on: windows-latest
-    if: ${{ github.ref_name == 'main' }}
     steps:
       - run: git config --system core.longpaths true
       - uses: taiki-e/checkout-action@7d1e50e93dc4fb3bba58f85018fadf77898aee8b # v1.4.2
@@ -651,8 +643,7 @@ jobs:
       # failure pinpoints the culprit commit, so not worth doubling clippy time on every PR.
       # `--all-targets` is omitted because test/bench code is never built in release mode
       # with warnings denied.
-      - if: ${{ github.ref_name == 'main' }}
-        run: cargo clippy --all-features --profile dev-no-debug-assertions
+      - run: cargo clippy --all-features --profile dev-no-debug-assertions
       - wait: javascript-lint
 
   doc:
@@ -999,7 +990,8 @@ jobs:
     env:
       # `paths-filter` only sees this PR's own diff. Above the bottom of a native GitHub stack, that misses
       # the changes in the PRs below it (which skip this job), so run regardless. See comment above `jobs`.
-      STACK_ABOVE_BOTTOM: ${{ github.event.pull_request.stack != null && github.event.pull_request.base.ref != github.event.pull_request.stack.base.ref }}
+      # TEMP: Always run
+      STACK_ABOVE_BOTTOM: "true"
     steps:
       - uses: taiki-e/checkout-action@7d1e50e93dc4fb3bba58f85018fadf77898aee8b # v1.4.2
 

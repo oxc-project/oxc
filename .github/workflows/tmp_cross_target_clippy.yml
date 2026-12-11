@@ -1,0 +1,57 @@
+name: Cross-target clippy
+
+permissions: {}
+
+# TEMP: Run clippy on `oxc_allocator` for every target which `oxc-parser` and Oxlint are released for.
+# This compiles the fixed-size allocator for targets which no other CI job builds
+# (Android, musl, OpenHarmony, FreeBSD, PowerPC, RISC-V, ARM64 Windows, 32-bit Windows).
+# `oxc_allocator` has no C dependencies, so this only needs each target's standard library, not a cross toolchain.
+on:
+  pull_request:
+    types: [opened, synchronize]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  clippy:
+    name: Clippy ${{ matrix.target }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        target:
+          - x86_64-unknown-linux-gnu
+          - aarch64-unknown-linux-gnu
+          - armv7-unknown-linux-gnueabihf
+          - x86_64-unknown-linux-musl
+          - aarch64-unknown-linux-musl
+          - armv7-unknown-linux-musleabihf
+          - aarch64-linux-android
+          - armv7-linux-androideabi
+          - aarch64-unknown-linux-ohos
+          - powerpc64le-unknown-linux-gnu
+          - riscv64gc-unknown-linux-gnu
+          - riscv64gc-unknown-linux-musl
+          - s390x-unknown-linux-gnu
+          - x86_64-unknown-freebsd
+          - x86_64-pc-windows-msvc
+          - aarch64-pc-windows-msvc
+          - i686-pc-windows-msvc
+          - x86_64-apple-darwin
+          - aarch64-apple-darwin
+          - wasm32-wasip1
+          - wasm32-wasip1-threads
+    env:
+      TARGET: ${{ matrix.target }}
+    steps:
+      - uses: taiki-e/checkout-action@7d1e50e93dc4fb3bba58f85018fadf77898aee8b # v1.4.2
+      - run: rustup target add "${TARGET}"
+      - name: Clippy
+        run: cargo clippy -p oxc_allocator --all-targets --all-features --locked --target "${TARGET}" -- -D warnings
+      # Catch lints which only fire with `debug_assertions` off. See "Lint" job in `ci.yml`.
+      - name: Clippy without debug assertions
+        run: >-
+          cargo clippy -p oxc_allocator --all-targets --all-features --locked --target "${TARGET}"
+          --profile dev-no-debug-assertions -- -D warnings

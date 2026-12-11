@@ -6,10 +6,6 @@ on:
   workflow_dispatch:
   pull_request:
     types: [opened, synchronize]
-    paths:
-      - "Cargo.lock"
-      - "deny.toml"
-      - ".github/workflows/deny.yml"
   push:
     branches:
       - main

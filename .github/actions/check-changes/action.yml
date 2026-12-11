@@ -36,7 +36,10 @@ runs:
         INPUT_PACKAGES: ${{ inputs.packages }}
         INPUT_EXCLUDE: ${{ inputs.exclude }}
         INPUT_PATHS: ${{ inputs.paths }}
+      # TEMP: Run every job which uses this action, regardless of what changed
       run: |
+        echo "changed=true" >> $GITHUB_OUTPUT
+        exit 0
         ARGS=()
         if [ -n "$INPUT_PACKAGES" ]; then
           ARGS+=("--packages" "$INPUT_PACKAGES")

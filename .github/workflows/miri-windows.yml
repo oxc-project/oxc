@@ -6,9 +6,6 @@ on:
   workflow_dispatch:
   pull_request:
     types: [opened, synchronize]
-    paths:
-      - "crates/oxc_allocator/**"
-      - ".github/workflows/miri-windows.yml"
   push:
     branches:
       - main
