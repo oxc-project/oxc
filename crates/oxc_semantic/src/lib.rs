@@ -44,6 +44,12 @@ mod stats;
 pub mod ts_enum;
 mod unresolved_stack;
 
+mod generated {
+    #[cfg(debug_assertions)]
+    mod assert_layouts;
+    mod derive_clone_in;
+}
+
 #[cfg(feature = "linter")]
 pub use ast_types_bitset::AstTypesBitset;
 pub use builder::{SemanticBuilder, SemanticBuilderReturn};
@@ -57,6 +63,7 @@ pub use scoping::Scoping;
 pub use stats::Stats;
 
 use class::ClassTable;
+use scoping::Redeclaration;
 
 /// Semantic analysis of a JavaScript/TypeScript program.
 ///
