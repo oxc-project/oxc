@@ -1,4 +1,4 @@
-name: Oxc DynamoRIO real parser change
+name: Oxc Seabed inscount
 
 on:
   push:
@@ -12,66 +12,22 @@ jobs:
   probe:
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 25
-    env:
-      DR_RELEASE: 11.92.20791
-      DR_SHA256: 8f01aea39c060ab4cfa390fd5d421b0d78d133473928d4b723cd1b8a75e908d9
     steps:
       - uses: taiki-e/checkout-action@7d1e50e93dc4fb3bba58f85018fadf77898aee8b
-      - name: Prepare DynamoRIO
+      - name: Download Seabed inscount
         shell: bash
         run: |
-          start=$SECONDS
-          archive="$RUNNER_TEMP/dynamorio.tar.gz"
-          url="https://github.com/DynamoRIO/dynamorio/releases/download/cronbuild-$DR_RELEASE/DynamoRIO-AArch64-Linux-$DR_RELEASE.tar.gz"
-          curl --fail --silent --show-error --location --retry 3 "$url" -o "$archive"
-          printf '%s  %s\n' "$DR_SHA256" "$archive" | sha256sum --check
-          dr_root="$RUNNER_TEMP/dynamorio"
-          mkdir -p "$dr_root"
-          tar -xzf "$archive" -C "$dr_root" --strip-components=1
-          cmake -S "$dr_root/samples" -B "$RUNNER_TEMP/dr-client" \
-            -DDynamoRIO_DIR="$dr_root/cmake" -DSHOW_RESULTS=ON -DCMAKE_BUILD_TYPE=Release
-          python3 - "$dr_root/samples" <<'PY'
-          from pathlib import Path
-          import re
-          import sys
-
-          directory = Path(sys.argv[1])
-          source = directory / "inscount.cpp"
-          source_text = source.read_text()
-
-          def swap(before, after):
-              global source_text
-              if source_text.count(before) != 1:
-                  raise RuntimeError(f"Expected exactly one sample section: {before}")
-              source_text = source_text.replace(before, after, 1)
-
-          swap('#include "drmgr.h"', '#include "drmgr.h"\n#include "drreg.h"\n#include "drx.h"')
-          swap("static void\ninscount(uint num_instrs)\n{\n    global_count += num_instrs;\n}\n", "")
-          swap("    drmgr_init();",
-               "    drreg_options_t ops = { sizeof(ops), 4, false };\n"
-               "    if (!drmgr_init() || !drx_init() || drreg_init(&ops) != DRREG_SUCCESS)\n"
-               "        DR_ASSERT(false);")
-          swap("    drmgr_exit();", "    drx_exit();\n    drreg_exit();\n    drmgr_exit();")
-          swap("    dr_insert_clean_call(drcontext, bb, instrlist_first_app(bb), (void *)inscount,\n"
-               "                         false /* save fpstate */, 1, OPND_CREATE_INT32(num_instrs));",
-               "    const auto unused_slot = static_cast<dr_spill_slot_t>(SPILL_SLOT_MAX + 1);\n"
-               "    if (!drx_insert_counter_update(drcontext, bb, instrlist_first_app(bb),\n"
-               "                                   unused_slot, IF_AARCHXX_OR_RISCV64_(unused_slot)\n"
-               "                                   &global_count, num_instrs, DRX_COUNTER_64BIT))\n"
-               "        DR_ASSERT(false);")
-          source.write_text(source_text)
-          cmake = directory / "CMakeLists.txt"
-          cmake_text, edits = re.subn(r'(add_sample_client\(inscount\s+"inscount.cpp"\s+")drmgr;droption("\))',
-                                      r"\1drmgr;droption;drx;drreg\2", cmake.read_text())
-          if edits != 1:
-              raise RuntimeError("Could not enable drx and drreg for the inline client")
-          cmake.write_text(cmake_text)
-          PY
-          cmake --build "$RUNNER_TEMP/dr-client" --target inscount --parallel 2
-          dr_client=$(find "$RUNNER_TEMP/dr-client" -name libinscount.so -type f -print -quit)
-          test -n "$dr_client"
-          printf 'DRRUN=%s\nDR_CLIENT=%s\n' "$dr_root/bin64/drrun" "$dr_client" >> "$GITHUB_ENV"
-          printf 'DynamoRIO cold setup: %ss\n' "$((SECONDS - start))" | tee -a "$GITHUB_STEP_SUMMARY"
+          version=v0.1.0
+          archive="seabed-inscount-$version-linux-arm64.tar.gz"
+          release="https://github.com/oxc-project/seabed/releases/download/inscount-$version"
+          root="$RUNNER_TEMP/seabed-inscount"
+          mkdir -p -- "$root"
+          cd -- "$root"
+          curl --fail --silent --show-error --location --retry 3 "$release/$archive" -o "$archive"
+          curl --fail --silent --show-error --location --retry 3 "$release/$archive.sha256" -o "$archive.sha256"
+          sha256sum --check -- "$archive.sha256"
+          tar -xzf "$archive"
+          printf 'SEABED_INSCOUNT=%s\n' "$root/seabed-inscount" >> "$GITHUB_ENV"
       - name: Build the parser before and after Oxc PR 30818
         shell: bash
         run: |
@@ -162,14 +118,14 @@ jobs:
                   ".github/scripts/generate-benchmark-matrix.mts",
               ))),
           }
-          dr = [os.environ["DRRUN"], "-c", os.environ["DR_CLIENT"], "-only_from_app", "--"]
+          inscount = [os.environ["SEABED_INSCOUNT"], "--"]
           hashes = {revision: (directory / f"{revision}-sha").read_text().strip()
                     for revision in ("before", "after")}
 
           def run(revision, files, iterations, count=False):
               command = [str(directory / f"{revision}-bin"), str(iterations), *map(str, files)]
               started = time.perf_counter_ns()
-              proc = subprocess.run((dr if count else []) + command, text=True,
+              proc = subprocess.run((inscount if count else []) + command, text=True,
                                     stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=90)
               elapsed_ms = (time.perf_counter_ns() - started) / 1e6
               if proc.returncode or f"revision={hashes[revision]}" not in proc.stdout.splitlines():
@@ -179,7 +135,7 @@ jobs:
                   raise RuntimeError(proc.stdout)
               instruction_count = None
               if count:
-                  matches = re.findall(r"Instrumentation results: (\d+) instructions executed", proc.stdout)
+                  matches = re.findall(r"(?m)^seabed\.instructions=(\d+)$", proc.stdout)
                   if len(matches) != 1:
                       raise RuntimeError(proc.stdout)
                   instruction_count = int(matches[0])
