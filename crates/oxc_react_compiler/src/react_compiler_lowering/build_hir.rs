@@ -12,8 +12,8 @@ use crate::scope::ScopeResolver;
 use crate::scope::SymbolId;
 
 use oxc_allocator::Allocator;
+use oxc_allocator::ArenaVec;
 use oxc_allocator::CloneIn;
-use oxc_allocator::Vec as ArenaVec;
 use oxc_ast::ast as oxc;
 use oxc_ast::ast::BinaryOperator;
 use oxc_ast_visit::Visit;

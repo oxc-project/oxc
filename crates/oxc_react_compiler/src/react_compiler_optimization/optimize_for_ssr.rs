@@ -17,7 +17,7 @@
 //!
 //! Ported from TypeScript `src/Optimization/OptimizeForSSR.ts`.
 
-use oxc_allocator::Vec as ArenaVec;
+use oxc_allocator::ArenaVec;
 use rustc_hash::FxHashMap;
 
 use crate::react_compiler_hir::environment::Environment;

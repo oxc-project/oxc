@@ -6,7 +6,7 @@ use cow_utils::CowUtils;
 use rustc_hash::FxHashMap;
 use rustc_hash::FxHashSet;
 
-use oxc_allocator::{Allocator, GetAllocator, Vec as ArenaVec};
+use oxc_allocator::{Allocator, ArenaVec, GetAllocator};
 use oxc_diagnostics::{Diagnostics, OxcDiagnostic};
 use oxc_index::IndexVec;
 use oxc_span::Span;

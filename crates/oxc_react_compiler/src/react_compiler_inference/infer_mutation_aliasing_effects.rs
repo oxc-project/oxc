@@ -20,8 +20,8 @@ use rustc_hash::FxHashMap;
 use rustc_hash::FxHashSet;
 
 use oxc_allocator::Allocator;
+use oxc_allocator::ArenaVec;
 use oxc_allocator::CloneIn;
-use oxc_allocator::Vec as ArenaVec;
 use oxc_diagnostics::OxcDiagnostic;
 
 use crate::react_compiler_hir::AliasingEffect;

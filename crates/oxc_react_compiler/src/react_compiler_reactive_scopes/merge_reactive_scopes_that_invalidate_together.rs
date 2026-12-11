@@ -10,7 +10,7 @@
 
 use std::mem::replace;
 
-use oxc_allocator::{CloneIn, Vec as ArenaVec};
+use oxc_allocator::{ArenaVec, CloneIn};
 
 use rustc_hash::FxHashSet;
 use smallvec::SmallVec;
