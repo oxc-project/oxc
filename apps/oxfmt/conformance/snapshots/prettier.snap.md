@@ -11,7 +11,7 @@
 | jsonc | 158/158 | 100.00% |  |  |  |  |  |  |
 | css | 133/157 | 84.71% | 1 |  | 22 | 1 |  |  |
 | scss | 76/104 | 73.08% | 6 | 1 | 21 |  |  |  |
-| less | 224/252 | 88.89% | 2 | 2 | 24 |  |  |  |
+| less | 223/252 | 88.49% | 2 | 3 | 24 |  |  |  |
 | graphql | 116/116 | 100.00% |  |  |  |  |  |  |
 | yaml | 1007/1022 | 98.53% |  |  | 15 |  |  |  |
 | markdown | 1342/1352 | 99.26% | 2 |  | 8 |  |  |  |
@@ -461,6 +461,8 @@
 - externals/prettier/css/font/font.css (💥, 79.41%)
   - crates/oxc_formatter_css/DIVERGENCES.md#slash-spacing
   - crates/oxc_formatter_css/DIVERGENCES.md#math-function-operator-spacing
+- externals/prettier/less/case/variable.less (💥, 97.18%)
+  - crates/oxc_formatter_css/DIVERGENCES.md#less-variable-value-comments
 - externals/prettier/less/comments/between-decl.less (💥, 89.19%)
   - crates/oxc_formatter_css/DIVERGENCES.md#declaration-colon-comments
   - crates/oxc_formatter_css/DIVERGENCES.md#block-comment-ending-line

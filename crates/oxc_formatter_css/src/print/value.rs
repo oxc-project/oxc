@@ -1158,6 +1158,13 @@ pub(super) fn flush_trailing_value_comments(upper_bound: u32, f: &mut CssFormatt
     }
 }
 
+/// The `:` after a name or a key (a property, a variable, a parameter, a map key, a keyword argument, a media feature):
+/// the comments before it stay there (`k /* c */: v`).
+pub(super) fn write_colon(colon_start: u32, f: &mut CssFormatter<'_, '_>) {
+    flush_trailing_value_comments(colon_start, f);
+    write!(f, ":");
+}
+
 /// `!important`, normalized (`!  IMPORTANT` too).
 /// It is a unit (FORMATTER_POLICY's unit rule): a comment between `!` and the keyword prints after it,
 /// as a comment trailing the value does (` /* c */` before the `;`, DIVERGENCES.md#important-comment-run).
@@ -1334,7 +1341,11 @@ pub(super) fn write_comma_group<'a>(
                             .peek()
                             .is_some_and(|c| c.span.end <= v.span().start)
                     {
-                        write!(f, space());
+                        // A prefix token hugs it, as it hugs an element (AGENTS.md "Comment placement")
+                        let prev = &run[j - 1];
+                        if !is_raw_opener(prev) && !is_glued_less_keyword_minus(prev, source) {
+                            write!(f, space());
+                        }
                         flush_value_comments(v.span().start, f);
                     }
                     // A word continuation or a glued number head prints raw, not normalized
@@ -1460,6 +1471,19 @@ fn is_less_keyword_minus(value: &ComponentValue<'_>) -> bool {
     matches!(value, ComponentValue::InterpolableIdent(InterpolableIdent::Literal(id)) if id.raw == "-")
 }
 
+/// A raw opener token, which hugs what follows it (`(a`, `(/* c */ a`).
+fn is_raw_opener(value: &ComponentValue<'_>) -> bool {
+    matches!(raw_token(value), Some(Token::LBrace(_) | Token::LParen(_) | Token::LBracket(_)))
+}
+
+/// A Less keyword `-` glued to a comment after it (`1 -/* c */ 2`).
+/// less.js reads a `-` with a space before it and none after it as no operator, a comment counting as no space,
+/// so the glue is the value's: `1 -/* c */ 2` stays as written, never `1 - /* c */ 2` (`-1`).
+fn is_glued_less_keyword_minus(value: &ComponentValue<'_>, source: SourceText<'_>) -> bool {
+    is_less_keyword_minus(value)
+        && source.as_bytes()[value.span().end as usize..].starts_with(b"/*")
+}
+
 /// The end of the run starting at `values[start]`: tight / non-breaking-space components merge into one fill entry.
 fn run_end(
     values: &[ComponentValue<'_>],
@@ -1484,7 +1508,7 @@ fn separator_between(
     ctx: ValueContext<'_>,
     source: SourceText<'_>,
 ) -> Separator {
-    let sep = base_separator(values, i, ctx);
+    let sep = base_separator(values, i, ctx, source);
     // Grid: preserve source line structure:
     // Prettier emits a hardline where the source breaks and a PLAIN SPACE otherwise
     // (never re-wraps a single-line grid value, however long).
@@ -1504,7 +1528,12 @@ fn separator_between(
 }
 
 /// The separator rules WITHOUT the grid line-structure override (`separator_between` applies that on top).
-fn base_separator(values: &[ComponentValue<'_>], i: usize, ctx: ValueContext<'_>) -> Separator {
+fn base_separator(
+    values: &[ComponentValue<'_>],
+    i: usize,
+    ctx: ValueContext<'_>,
+    source: SourceText<'_>,
+) -> Separator {
     let prev = &values[i - 1];
     let curr = &values[i];
     // `hasEmptyRawBefore(iNextNode)`
@@ -1567,10 +1596,8 @@ fn base_separator(values: &[ComponentValue<'_>], i: usize, ctx: ValueContext<'_>
                     | Token::RBracket(_)
                     | Token::Semicolon(_)
             )
-        ) || matches!(
-            raw_token(prev),
-            Some(Token::LBrace(_) | Token::LParen(_) | Token::LBracket(_))
-        ) {
+        ) || is_raw_opener(prev)
+        {
             return Separator::Tight;
         }
         if matches!(raw_token(prev), Some(Token::Colon(_) | Token::Comma(_))) {
@@ -1614,14 +1641,16 @@ fn base_separator(values: &[ComponentValue<'_>], i: usize, ctx: ValueContext<'_>
 
     // Raw token fallbacks (postcss-values would have produced operator/word tokens):
     // keep gap-free neighbors tight (`10em+12em`, `-fb-url(/a/b)`).
-    // So does the Less keyword `-` (`1 -"t"`, `1-`): a space after it would make it an operator
-    if gap_empty
+    // So does the Less keyword `-` (`1 -"t"`, `1-`): a space after it would make it an operator,
+    // and a comment glued after it is no space to less.js (`1 -/* c */ 2`)
+    if (gap_empty
         && (matches!(prev, ComponentValue::TokenWithSpan(_) | ComponentValue::Placeholder(_))
             || matches!(curr, ComponentValue::TokenWithSpan(_) | ComponentValue::Placeholder(_))
             || matches!(prev, ComponentValue::Delimiter(_))
             || matches!(curr, ComponentValue::Delimiter(_))
             || is_less_keyword_minus(prev)
-            || is_less_keyword_minus(curr))
+            || is_less_keyword_minus(curr)))
+        || is_glued_less_keyword_minus(prev, source)
     {
         return Separator::Tight;
     }
@@ -1861,7 +1890,9 @@ pub(super) fn write_component_value<'a>(
                 ComponentValue::SassMap(_) | ComponentValue::SassParenthesizedExpression(_)
             ) {
                 let name_span = to_span(kw.name.span());
-                write!(f, [text(source.text_for(&name_span)), ":", " "]);
+                write!(f, text(source.text_for(&name_span)));
+                write_colon(kw.colon_span.start, f);
+                write!(f, " ");
                 // A comment after the `:` leads the value
                 flush_value_comments(kw.value.span().start, f);
                 write_component_value(&kw.value, ctx, f);
@@ -1875,7 +1906,8 @@ pub(super) fn write_component_value<'a>(
                 let mut filler = f.fill();
                 let name_span = to_span(kw.name.span());
                 let key = format_with(move |f: &mut CssFormatter<'_, 'a>| {
-                    write!(f, [text(f.context().source_text().text_for(&name_span)), ":"]);
+                    write!(f, text(f.context().source_text().text_for(&name_span)));
+                    write_colon(kw.colon_span.start, f);
                 });
                 let val = format_with(move |f: &mut CssFormatter<'_, 'a>| {
                     flush_value_comments(kw.value.span().start, f);

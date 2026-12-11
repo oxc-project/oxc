@@ -956,10 +956,11 @@ so the entry BEFORE the comment (`in a,`) breaks away from `$k` too; the same so
 ## less-variable-value-comments
 
 - Why: invariant
-- Pin: `tests/fixtures/format/less/variable-value-comments.less`, `tests/fixtures/format/less/important-comments.less`
+- Pin: `tests/fixtures/format/less/variable-value-comments.less`, `tests/fixtures/format/less/important-comments.less`, `tests/fixtures/format/less/variable-colon-comments.less`
 - Conformance:
   - `externals/prettier/less/less-test-suite/snippet: tests-unit/comments/comments2.less`
   - `externals/prettier/less/less-test-suite/snippet: tests-unit/property-name-interp/property-name-interp.less`
+  - `externals/prettier/less/case/variable.less`
 
 ```less
 /* input */
@@ -975,7 +976,7 @@ so the entry BEFORE the comment (`in a,`) breaks away from `$k` too; the same so
 @c: 1/* c */ ;
 ```
 
-A comment inside a variable's value stays in place, as in a declaration (`color: /* c */ red`).
+A comment inside a variable's value stays in place, as in a declaration (`color: /* c */ red`), and so does one before its `:` (`@a /* c */: 1`).
 Prettier loses it (the lossless contract): postcss-less parses `@a: 1` as an at-rule with the value as a params string,
 and its at-rule printer drops the block comments in there (a trailing one survives glued to the value, in front of the `;` gap).
 
@@ -1841,7 +1842,7 @@ Prettier lowercases only what its `maybeToLowerCase` reaches (at-rule names, `me
 
 ## url-string-comment
 
-- Why: uniform-rule (same construct, same output: a comment after a function argument, `calc(1px /* c */)`)
+- Why: uniform-rule (comment gaps)
 - Pin: `tests/fixtures/format/css/function-argument-comments.css`
 
 ```css
@@ -1864,7 +1865,7 @@ a {
 }
 ```
 
-A comment after a quoted `url()` string is spaced from it, as one after any other function argument;
+A comment after a quoted `url()` string is spaced from it (DIVERGENCES.md#comment-gaps), as one after any other function argument (`calc(1px /* c */)`, also Prettier's);
 Prettier glues it to the string there only (an interpolated one too, and a function in `url()`: `url(if($a, "x", "y")/* c */)`).
 
 ## import-media-feature-flat
@@ -2107,9 +2108,48 @@ Prettier prints it through its prelude value parser instead, as a fill of words 
 - A broken function call indents its arguments one level; Prettier indents them and the `)` one level further
 - A comment leading it ends its line once the parens open, the declaration at the comment's indent; Prettier puts the declaration one level in
 
+## comment-gaps
+
+- Why: uniform-rule (comment gaps)
+- Pin: `tests/fixtures/format/scss/comment-gaps.scss`
+
+```scss
+/* input */
+a {
+  binary: 1 +/* c */2 1/* c */+ 2;
+  calc: calc(1px /* c */+ 2px) calc(1px +/* c */2px);
+  interpolation: #{$a}/* c */#{$b};
+  bracket: [ /* c */ a b];
+}
+$var/* c */:/* d */1;
+
+/* ours */
+a {
+  binary: 1 + /* c */ 2 1 /* c */ + 2;
+  calc: calc(1px /* c */ + 2px) calc(1px + /* c */ 2px);
+  interpolation: #{$a} /* c */ #{$b};
+  bracket: [/* c */ a b];
+}
+$var /* c */: /* d */ 1;
+
+/* prettier */
+a {
+  binary: 1 +/* c */ 2 1 /* c */+ 2;
+  calc: calc(1px /* c */+ 2px) calc(1px +/* c */ 2px);
+  interpolation: #{$a}/* c */ #{$b};
+  bracket: [ /* c */ a b];
+}
+$var/* c */:/* d */ 1;
+```
+
+A block comment inside a value or a prelude sits like an element of it, whatever its source gaps (AGENTS.md "Comment placement"):
+the tokens that hug an element hug it, and one space parts it from anything else.
+Prettier prints that shape where postcss-value-parser gives it nodes (`f(/* c */ 1)`, `a /* c */, b`, `1px /* c */ solid`, a map key's `k /* c */: v`),
+but prints the source gaps where it keeps text (around an operator, in `calc()`, between interpolations, a variable's `:`), and spaces a `[` apart.
+
 ## declaration-colon-comments
 
-- Why: uniform-rule (same construct, same output: a `@supports` declaration's and a media feature's `:`)
+- Why: uniform-rule (comment gaps)
 - Pin: `tests/fixtures/format/css/declaration-colon-comments.css`
 - Conformance:
   - `externals/prettier/css/comments/declaration.css`
@@ -2144,7 +2184,7 @@ a {
 }
 ```
 
-Block comments around a declaration's `:` are spaced as in a `@supports` declaration or a media feature, where Prettier prints them that way:
+Block comments around a declaration's `:` sit as elements (DIVERGENCES.md#comment-gaps), as Prettier prints them in a `@supports` declaration or a media feature:
 the `:` glued to what precedes it, one space around each comment.
 Prettier prints a rule's `raws.between` as written but for its ends, so the space before the first comment goes, the rest stays, and a line break in it lands at column 0.
 A line break inside the between, a `//` or a Less merge marker keeps it as written, as Prettier prints it (a comment starting a line after the `:` or alone on its line keeps it);
