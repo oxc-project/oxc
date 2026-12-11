@@ -820,12 +820,26 @@ fn write_condition_chain<'a>(
     let mut glued: Vec<bool> = (0..parts.len())
         .map(|i| i > 0 && is_glued(part_span(&parts[i - 1]), part_span(&parts[i])))
         .collect();
+    let source = f.context().source_text();
     for i in 1..parts.len().saturating_sub(1) {
-        if matches!(parts[i], CondPart::Op(_, OpClass::Division)) {
-            let [left, slash, right] = [i - 1, i, i + 1].map(|k| part_span(&parts[k]));
-            let both = !value::is_slash_spaced(left, slash, right);
-            glued[i] = both;
-            glued[i + 1] = both;
+        match parts[i] {
+            CondPart::Op(_, OpClass::Division) => {
+                let [left, slash, right] = [i - 1, i, i + 1].map(|k| part_span(&parts[k]));
+                let both = !value::is_slash_spaced(left, slash, right);
+                glued[i] = both;
+                glued[i + 1] = both;
+            }
+            // A `+` / `-` glued after a comment, an operator, takes a space after it (`1 /* c */ - 2`)
+            CondPart::Op(span, _)
+                if value::is_sign_glued_after_comment(
+                    part_span(&parts[i - 1]).end,
+                    to_span(span),
+                    source,
+                ) =>
+            {
+                glued[i + 1] = false;
+            }
+            _ => {}
         }
     }
     let parts_ref = &parts;

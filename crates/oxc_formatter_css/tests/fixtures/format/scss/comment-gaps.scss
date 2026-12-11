@@ -5,5 +5,6 @@ a {
   calc: calc(1px /* c */+ 2px) calc(1px +/* c */2px);
   interpolation: #{$a}/* c */#{$b};
   bracket: [ /* c */ a b];
+  sign: 1/* c */-2;
 }
 $var/* c */:/* d */1;

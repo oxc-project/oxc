@@ -2111,7 +2111,7 @@ Prettier prints it through its prelude value parser instead, as a fill of words 
 ## comment-gaps
 
 - Why: uniform-rule (comment gaps)
-- Pin: `tests/fixtures/format/scss/comment-gaps.scss`
+- Pin: `tests/fixtures/format/scss/comment-gaps.scss`, `tests/fixtures/format/scss/comment-glued-sign.scss`, `tests/fixtures/format/less/comment-glued-sign.less`
 
 ```scss
 /* input */
@@ -2120,15 +2120,17 @@ a {
   calc: calc(1px /* c */+ 2px) calc(1px +/* c */2px);
   interpolation: #{$a}/* c */#{$b};
   bracket: [ /* c */ a b];
+  sign: 1/* c */-2;
 }
 $var/* c */:/* d */1;
 
 /* ours */
 a {
   binary: 1 + /* c */ 2 1 /* c */ + 2;
-  calc: calc(1px /* c */ + 2px) calc(1px + /* c */ 2px);
+  calc: calc(1px /* c */+ 2px) calc(1px + /* c */ 2px);
   interpolation: #{$a} /* c */ #{$b};
   bracket: [/* c */ a b];
+  sign: 1 /* c */ - 2;
 }
 $var /* c */: /* d */ 1;
 
@@ -2138,6 +2140,7 @@ a {
   calc: calc(1px /* c */+ 2px) calc(1px +/* c */ 2px);
   interpolation: #{$a}/* c */ #{$b};
   bracket: [ /* c */ a b];
+  sign: 1 /* c */-2;
 }
 $var/* c */:/* d */ 1;
 ```
@@ -2146,6 +2149,9 @@ A block comment inside a value or a prelude sits like an element of it, whatever
 the tokens that hug an element hug it, and one space parts it from anything else.
 Prettier prints that shape where postcss-value-parser gives it nodes (`f(/* c */ 1)`, `a /* c */, b`, `1px /* c */ solid`, a map key's `k /* c */: v`),
 but prints the source gaps where it keeps text (around an operator, in `calc()`, between interpolations, a variable's `:`), and spaces a `[` apart.
+An operator glued after a comment (`1/* c */-2`, a subtraction to dart-sass and less.js) takes a space after it too, as the comment takes its spaces:
+`1 /* c */ -2` would be a sign; Prettier keeps it glued to the operand.
+In `calc()`, whose `+` / `-` keep their source glue, such an operator stays glued to the comment, as Prettier prints it (`calc(1px /* c */+ 2px)`).
 
 ## declaration-colon-comments
 

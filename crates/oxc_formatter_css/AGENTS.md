@@ -64,7 +64,12 @@ The shared rules (FORMATTER_POLICY.md "Comment placement") apply; this section r
     a prefix token before it (`(`, `[`, `#{`, a unary operator, Less `~`): `f(/* c */ 1)`, `-/* c */ $x`;
     a closer, separator or terminator after it (`)`, `]`, `,`, `;`, the `:` after a name or a key): `f(1 /* c */)`, `k /* c */: v`
   - One space between it and anything else: `a + /* c */ b`, `1px /* c */ solid`, `and /* c */ (`
-  - A gap a compiler reads stays as the compiler needs it: a Less keyword `-` keeps its glue (`1 -/* c */ 2` is no operation to less.js, `1 - /* c */ 2` is `-1`)
+  - A gap a compiler reads stays as the compiler needs it. dart-sass (before a number) and less.js read a `+` / `-` after whitespace,
+    glued to what follows, as a sign, and otherwise as an operator, a comment counting as no whitespace:
+    - an operator glued after a comment takes a space after it too (`1/* c */-2` -> `1 /* c */ - 2`, never the sign `1 /* c */ -2`),
+      in values and `@if` conditions (`is_sign_glued_after_comment`);
+      in `calc()`, where `+` / `-` keep their source glue, it stays glued to the comment (`calc(1px /* c */+@a)`)
+    - a Less keyword `-` keeps its glue to a comment after it (`1 -/* c */ 2` is no operation, `1 - /* c */ 2` is `-1`)
   - Raw regions ("Printing raw vs typed") keep their bytes, comments included: selectors, an unquoted `url()`'s contents, Less mixin arguments and guards
   - Not the comments inside `!important` (the unit rule above)
   - The `:` after a name or a key (a variable, a parameter, a map key, a keyword argument) is a separator for FORMATTER_POLICY.md's E1 (`write_colon`):
@@ -108,11 +113,6 @@ The shared rules (FORMATTER_POLICY.md "Comment placement") apply; this section r
     - a prelude word's glued comment ending its line keeps the break too (`write_with_comments`), unless `;`, `,` or a closer follows
   - a `style` attribute's statements share a line when they fit, and its comments take the same separator (`write_statement_separator`):
     they share the line exactly when the declarations do, own-line ones included (a same-line comment pair keeps its space)
-
-#### Known issues
-
-- A comment glued before a `-` (`1/* c */-2`, `1 /* c */-@a`) makes it an operator to dart-sass and less.js (a comment is no whitespace there),
-  but `oxc-css-parser` reads a sign, so the output (`1 /* c */ -2`) compiles to a list: a semantics MUST, the fix belongs in the parser
 
 ### Line endings
 

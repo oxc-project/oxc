@@ -2021,6 +2021,11 @@ fn write_sass_binary<'a>(
                     continue;
                 }
                 let next_start = next.span().start;
+                // A `+` / `-` glued after a comment, an operator, ends the run: the fill's separator
+                // is the space after it (`1 /* c */ - 2`, never the sign `1 /* c */ -2`)
+                if is_sign_glued_after_comment(operand.span().end, op_span, source) {
+                    break;
+                }
                 if matches!(source.text_for(&op_span), "+" | "-")
                     && (is_word_like(operand)
                         || is_func_like(operand)
@@ -2098,6 +2103,19 @@ fn write_sass_binary<'a>(
     write!(f, group(&indent(&body)));
 }
 
+/// Whether the `+` / `-` at `op`, after an operand ending at `operand_end`, is glued to a comment before it
+/// (`1/* c */-2`): a gap before it, but no whitespace right before it.
+/// dart-sass and less.js read it as an operator (AGENTS.md "Comment gaps").
+pub(super) fn is_sign_glued_after_comment(
+    operand_end: u32,
+    op: Span,
+    source: SourceText<'_>,
+) -> bool {
+    operand_end != op.start
+        && !source.as_bytes()[op.start as usize - 1].is_ascii_whitespace()
+        && matches!(source.text_for(&op), "+" | "-")
+}
+
 /// A piece of a flat operator fill (`write_calc`, `write_less_binary_operation`).
 enum OpPiece<'b, 'a> {
     Operand(&'b ComponentValue<'a>),
@@ -2107,6 +2125,8 @@ enum OpPiece<'b, 'a> {
     Op {
         span: oxc_css_parser::pos::Span,
         space_before: bool,
+        /// The comments before it end glued to it, as in the source (`calc(1px /* c */+@a)`)
+        comment_glued: bool,
     },
 }
 
@@ -2129,8 +2149,14 @@ impl<'b, 'a> OpChunks<'b, 'a> {
     }
 
     /// A space after the operator is also the fill's break opportunity
-    fn push_op(&mut self, span: oxc_css_parser::pos::Span, space_before: bool, space_after: bool) {
-        self.current.push(OpPiece::Op { span, space_before });
+    fn push_op(
+        &mut self,
+        span: oxc_css_parser::pos::Span,
+        space_before: bool,
+        comment_glued: bool,
+        space_after: bool,
+    ) {
+        self.current.push(OpPiece::Op { span, space_before, comment_glued });
         if space_after {
             self.chunks.push(std::mem::take(&mut self.current));
         }
@@ -2161,12 +2187,16 @@ impl<'b, 'a> OpChunks<'b, 'a> {
                         flush_value_comments(paren.span.start, f);
                         write_parenthesized(&paren.operation, paren.span.end - 1, ctx, f);
                     }
-                    OpPiece::Op { span, space_before } => {
-                        // `space()`, not text: a comment before the operator may break the line
-                        if *space_before {
+                    OpPiece::Op { span, space_before, comment_glued } => {
+                        let span = to_span(*span);
+                        if *comment_glued {
+                            // ` /* c */+`
+                            flush_trailing_value_comments(span.start, f);
+                        } else if *space_before {
+                            // `space()`, not text: a comment before the operator may break the line
                             write!(f, space());
                         }
-                        write_text_with_leading_comments(to_span(*span), f);
+                        write_text_with_leading_comments(span, f);
                     }
                 }
             }
@@ -2199,31 +2229,37 @@ impl<'b, 'a> OpChunks<'b, 'a> {
 
 /// Calc expression (`a + b` inside `calc(...)`), an [`OpChunks`] fill.
 fn write_calc<'a>(calc: &Calc<'a>, ctx: ValueContext<'a>, f: &mut CssFormatter<'_, 'a>) {
-    fn flatten<'b, 'a>(calc: &'b Calc<'a>, out: &mut OpChunks<'b, 'a>) {
-        push_operand(&calc.left, out);
+    fn flatten<'b, 'a>(calc: &'b Calc<'a>, source: SourceText<'_>, out: &mut OpChunks<'b, 'a>) {
+        push_operand(&calc.left, source, out);
         // `*` and `/` are always spaced (DIVERGENCES.md#math-function-operator-spacing);
         // `+`/`-` (and a Sass `%`) keep the source: `+`/`-` require whitespace, a glued one is invalid
+        // (less.js prints the glue: `calc(1px+@a)` -> `calc(1px+3)`), so one glued after a comment stays glued to it
         let spaced =
             matches!(calc.op.kind, CalcOperatorKind::Multiply | CalcOperatorKind::Division);
         out.push_op(
             calc.op.span,
             spaced || !is_glued(calc.left.span(), calc.op.span),
+            is_sign_glued_after_comment(calc.left.span().end, to_span(calc.op.span), source),
             spaced || !is_glued(calc.op.span, calc.right.span()),
         );
-        push_operand(&calc.right, out);
+        push_operand(&calc.right, source, out);
     }
 
     // A parenthesized sub-expression (`CalcParenthesized`) is one operand: its parens come from the AST
-    fn push_operand<'b, 'a>(operand: &'b ComponentValue<'a>, out: &mut OpChunks<'b, 'a>) {
+    fn push_operand<'b, 'a>(
+        operand: &'b ComponentValue<'a>,
+        source: SourceText<'_>,
+        out: &mut OpChunks<'b, 'a>,
+    ) {
         if let ComponentValue::Calc(inner) = operand {
-            flatten(inner, out);
+            flatten(inner, source, out);
         } else {
             out.push_operand(operand);
         }
     }
 
     let mut out = OpChunks::default();
-    flatten(calc, &mut out);
+    flatten(calc, f.context().source_text(), &mut out);
     out.write(ctx, f);
 }
 
@@ -2247,8 +2283,12 @@ fn write_less_binary_operation<'a>(
     ctx: ValueContext<'a>,
     f: &mut CssFormatter<'_, 'a>,
 ) {
-    fn flatten<'b, 'a>(op: &'b LessBinaryOperation<'a>, out: &mut OpChunks<'b, 'a>) {
-        push_operand(&op.left, out);
+    fn flatten<'b, 'a>(
+        op: &'b LessBinaryOperation<'a>,
+        source: SourceText<'_>,
+        out: &mut OpChunks<'b, 'a>,
+    ) {
+        push_operand(&op.left, source, out);
         let left_operand = out.last_operand();
         let source_before = !is_glued(op.left.span(), op.op.span);
         let source_after = !is_glued(op.op.span, op.right.span());
@@ -2265,8 +2305,12 @@ fn write_less_binary_operation<'a>(
                 left_operand.is_some_and(is_func_like)
             }
         };
-        out.push_op(op.op.span, forced || source_before, forced || source_after);
-        push_operand(&op.right, out);
+        // A `+` / `-` glued after a comment, an operator, takes a space after it (`1 /* c */ - 2`)
+        let after = forced
+            || source_after
+            || is_sign_glued_after_comment(op.left.span().end, to_span(op.op.span), source);
+        out.push_op(op.op.span, forced || source_before, false, after);
+        push_operand(&op.right, source, out);
     }
 
     /// postcss-values-parser's `atword`: `@var`, `@@var`, `$prop` and lookups (`@config[key]`)
@@ -2280,16 +2324,20 @@ fn write_less_binary_operation<'a>(
         )
     }
 
-    fn push_operand<'b, 'a>(operand: &'b ComponentValue<'a>, out: &mut OpChunks<'b, 'a>) {
+    fn push_operand<'b, 'a>(
+        operand: &'b ComponentValue<'a>,
+        source: SourceText<'_>,
+        out: &mut OpChunks<'b, 'a>,
+    ) {
         match operand {
-            ComponentValue::LessBinaryOperation(inner) => flatten(inner, out),
+            ComponentValue::LessBinaryOperation(inner) => flatten(inner, source, out),
             ComponentValue::LessParenthesizedOperation(paren) => out.push_paren(paren),
             _ => out.push_operand(operand),
         }
     }
 
     let mut out = OpChunks::default();
-    flatten(op, &mut out);
+    flatten(op, f.context().source_text(), &mut out);
     out.write(ctx, f);
 }
 

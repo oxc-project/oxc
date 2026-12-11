@@ -1679,9 +1679,9 @@ dependencies = [
 
 [[package]]
 name = "oxc-css-parser"
-version = "0.0.27"
+version = "0.0.28"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "2c1823a9158b55fbfa5b8b2e88bc9f614ecfa59b1d60b30eb065906f725f452f"
+checksum = "65c551e3ebebea08c3fc3df9e85ab3fd94173fccdccb00b9a29d603f41888804"
 dependencies = [
  "oxc_allocator",
 ]
