@@ -136,29 +136,32 @@ pub(super) struct VirtualMemory;
 
 #[cfg_attr(miri, expect(dead_code))]
 impl VirtualMemory {
-    /// Reserve `size` bytes of address space, without committing any physical memory.
+    /// Reserve `size` bytes of address space, without committing any memory.
     ///
     /// Returns `Ok` with the pointer to the start of the reserved region,
     /// or `Err` carrying the OS error if `VirtualAlloc(MEM_RESERVE)` fails.
     ///
-    /// `size` should be a multiple of the page size.
+    /// `size` should be a multiple of [`PAGE_SIZE`].
     /// Windows rounds up internally if not, but passing a page-aligned value avoids depending on that behaviour.
     pub fn reserve(size: usize) -> io::Result<NonNull<u8>> {
         // SAFETY: `VirtualAlloc(null, _, MEM_RESERVE, _)` is always safe to call.
-        // We're asking the OS to pick the address. Returns null on failure.
+        // We're asking the OS to pick the address.
         let reservation_ptr =
             unsafe { VirtualAlloc(ptr::null(), size, MEM_RESERVE, PAGE_NOACCESS) };
+        // `VirtualAlloc` returns null on failure
         NonNull::new(reservation_ptr.cast::<u8>()).ok_or_else(io::Error::last_os_error)
     }
 
-    /// Commit `size` bytes of physical memory at `ptr`, mapped read+write.
+    /// Commit `size` bytes of memory at `ptr`, mapped read+write.
+    ///
+    /// Committing memory which is already committed succeeds.
     ///
     /// Returns `Err` carrying the OS error if `VirtualAlloc(MEM_COMMIT)` fails.
     ///
     /// # SAFETY
     ///
     /// * `ptr..ptr + size` must lie within an existing reservation made via [`reserve`].
-    /// * `ptr` must be page-aligned.
+    /// * `ptr` must be aligned on [`PAGE_SIZE`].
     /// * `size` must be greater than 0.
     ///
     /// [`reserve`]: Self::reserve
@@ -190,6 +193,7 @@ impl VirtualMemory {
     ///   (either the original pointer, or one derived from it, with the same address).
     /// * `size` must be the same value passed to [`reserve`].
     /// * This reservation must not have been already freed.
+    /// * Memory in the reservation must not be accessed after this call.
     ///
     /// [`reserve`]: Self::reserve
     pub unsafe fn free(reservation_ptr: NonNull<u8>, size: usize) -> io::Result<()> {
