@@ -61,9 +61,9 @@ mod vm_miri;
 use vm_miri::VirtualMemory;
 
 #[cfg(not(target_os = "windows"))]
-mod unix;
+mod system;
 #[cfg(not(target_os = "windows"))]
-use unix::dealloc_fixed_size_arena_chunk;
+use system::dealloc_fixed_size_arena_chunk;
 
 // `ChunkFooter` lives in the last `CHUNK_FOOTER_SIZE` bytes of the block and must be aligned on `CHUNK_ALIGN` (16).
 // `BLOCK_SIZE` and `CHUNK_FOOTER_SIZE` are both multiples of `CHUNK_ALIGN`.
