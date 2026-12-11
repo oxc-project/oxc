@@ -330,9 +330,11 @@ fn test_for_continue_optimization() {
 
 #[test]
 fn test_code_motion_doesnt_break_function_hoisting() {
-    test_same("function f() { if (x) return; foo(); function foo() {} }");
+    test("function f() { if (x) return; foo(); function foo() {} }", "function f() { x; }");
+    test_same("function f() { if (x) return; foo(), foo(); function foo() { bar(); } }");
     test_same("function f() { if (x) return; foo(); label: function foo() {} }");
-    test_same("function a() { if (typeof f == 'function') return; function f() {} }");
+    test("function a() { if (typeof f == 'function') return; function f() {} }", "function a() {}");
+    test_same("function a() { if (typeof f == 'function') return; f(); function f() {} }");
     test_same("function a() { if (typeof f == 'function') return; label: function f() {} }");
 }
 

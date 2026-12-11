@@ -55,6 +55,8 @@ mod minifier_traverse;
 mod options;
 mod peephole;
 mod property_mangler;
+#[cfg(debug_assertions)]
+mod semantic_oracle;
 mod state;
 mod symbol_liveness;
 mod symbol_metadata;

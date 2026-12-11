@@ -1,0 +1,58 @@
+---
+source: crates/oxc_formatter_htmlish/tests/fixtures/mod.rs
+---
+==================== Input ====================
+<!-- A tag keeps the form written: an empty element's tags stay a pair -->
+<Comp></Comp>
+<slot></slot>
+<h1 set:html={c}></h1>
+<Astro.self></Astro.self>
+<my-el></my-el>
+<br>
+
+==================== Output ====================
+---------------------------------------------
+{ astroCompressHTML: "html", printWidth: 80 }
+---------------------------------------------
+<!-- A tag keeps the form written: an empty element's tags stay a pair -->
+<Comp></Comp>
+<slot></slot>
+<h1 set:html={c}></h1>
+<Astro.self></Astro.self>
+<my-el></my-el>
+<br />
+
+----------------------------------------------
+{ astroCompressHTML: "html", printWidth: 100 }
+----------------------------------------------
+<!-- A tag keeps the form written: an empty element's tags stay a pair -->
+<Comp></Comp>
+<slot></slot>
+<h1 set:html={c}></h1>
+<Astro.self></Astro.self>
+<my-el></my-el>
+<br />
+
+---------------------------------------------
+{ astroCompressHTML: "none", printWidth: 80 }
+---------------------------------------------
+<!-- A tag keeps the form written: an empty element's tags stay a pair -->
+<Comp></Comp>
+<slot></slot>
+<h1 set:html={c}></h1>
+<Astro.self></Astro.self>
+<my-el></my-el>
+<br />
+
+----------------------------------------------
+{ astroCompressHTML: "none", printWidth: 100 }
+----------------------------------------------
+<!-- A tag keeps the form written: an empty element's tags stay a pair -->
+<Comp></Comp>
+<slot></slot>
+<h1 set:html={c}></h1>
+<Astro.self></Astro.self>
+<my-el></my-el>
+<br />
+
+===================== End =====================

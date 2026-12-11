@@ -26,7 +26,7 @@ pub(super) fn write_postcss_simple_var_declaration<'a>(
     f: &mut CssFormatter<'_, 'a>,
 ) {
     write_postcss_simple_var(&decl.name, f);
-    statement::write_colon_run(decl.name.span.end, decl.colon_span.end, f);
+    value::write_colon(decl.colon_span.start, f);
 
     // An empty value prints as `$x:;`, as Prettier does.
     let end = decl.span.end;

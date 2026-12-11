@@ -1,6 +1,6 @@
 parser_misc Summary:
-AST Parsed     : 211/211 (100.00%)
-Positive Passed: 211/211 (100.00%)
+AST Parsed     : 212/212 (100.00%)
+Positive Passed: 212/212 (100.00%)
 Negative Passed: 357/357 (100.00%)
 
   × TS(1029): 'declare' modifier must precede 'abstract' modifier.

@@ -1,9 +1,11 @@
 // Test that `RuleTester` can parse source text which is too large to fit in the initially committed
 // region of the raw transfer buffer.
 //
-// On Windows, memory in the raw transfer buffer is committed lazily. Only the end of the buffer
-// is committed initially, which fits source text of up to about 5,400 characters. Before writing
-// longer source text into the buffer, `parse` calls `commitBuffer` to commit more memory.
+// On Linux and Windows, memory in the raw transfer buffer is committed lazily.
+// Only the end of the buffer is committed initially - 64 KiB on Linux, 16 KiB on Windows,
+// which fits source text of up to about 21,800 characters on Linux, or 5,400 on Windows.
+// Before writing longer source text into the buffer, `parse` calls `commitBuffer` to commit
+// more memory.
 // On other platforms, the OS commits memory on demand, so `commitBuffer` is never called.
 //
 // This test file runs in a separate process (via Vitest's `forks` pool), so it gets a fresh buffer.
@@ -41,14 +43,16 @@ it("`RuleTester` handles source text too large for initially committed region of
     cases.push(fn);
   };
 
-  // Source text requires up to 63,000 bytes in buffer (3 bytes per character).
-  // On Windows, that's more than is committed initially (16 KiB).
-  const longCode = "x = 1;\n".repeat(3000);
+  // Source text requires up to 210,000 bytes in buffer (3 bytes per character).
+  // On Linux and Windows, that's more than is committed initially (64 KiB or 16 KiB).
+  const longCode = "x = 1;\n".repeat(10_000);
 
   const tester = new RuleTester();
   tester.run("no-foo", rule, {
     valid: [longCode],
-    invalid: [{ code: `${longCode}foo;`, errors: [{ message: "No foo!", line: 3001, column: 0 }] }],
+    invalid: [
+      { code: `${longCode}foo;`, errors: [{ message: "No foo!", line: 10_001, column: 0 }] },
+    ],
   });
 
   expect(cases.length).toBe(2);
@@ -56,7 +60,10 @@ it("`RuleTester` handles source text too large for initially committed region of
     testCase();
   }
 
-  // `commitBuffer` should be called on Windows only
+  // `commitBuffer` should be called on Linux and Windows only
   const commitBufferWasCalled = vi.mocked(commitBuffer).mock.calls.length > 0;
-  expect(commitBufferWasCalled).toBe(process.platform === "win32");
+  const { platform } = process;
+  expect(commitBufferWasCalled).toBe(
+    platform === "linux" || platform === "win32" || platform === "android",
+  );
 });

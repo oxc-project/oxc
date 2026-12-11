@@ -21,9 +21,10 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # Runs `oxc_allocator` tests under Miri.
-  # Primary function is to test the Windows-specific fixed-size allocator under Miri on a real Windows runner
-  # (`crates/oxc_allocator/src/arena/fixed_size/windows.rs`).
+  # Runs `oxc_allocator` tests under Miri, on a real Windows runner.
+  # Primary function is to test the fixed-size allocator (`crates/oxc_allocator/src/arena/fixed_size/vm.rs`)
+  # with Windows' `PAGE_SIZE` (4 KiB). The "Miri" job in `miri.yml` tests it on Linux, with `PAGE_SIZE` of 64 KiB.
+  # Under Miri, both use a stub in place of the OS's virtual memory APIs (`vm_miri.rs`).
   miri-windows:
     name: Miri (Windows)
     runs-on: windows-latest

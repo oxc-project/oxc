@@ -14,6 +14,13 @@ a {
   width: 1px !important /* c */ ;
   height: 1px !important /* c */;
 }
+// A comment before the `;` stays there: tools read it from the value (AGENTS.md "Comment placement")
+.rtl {
+  padding: 1px 2px /*rtl:2px 1px*/;
+  float: left/* rtl:right */;
+  margin: 0 // gone after compiling, rides past the `;`
+  ;
+}
 
 ==================== Output ====================
 ------------------
@@ -31,6 +38,12 @@ a {
   width: 1px !important /* c */;
   height: 1px !important /* c */;
 }
+// A comment before the `;` stays there: tools read it from the value (AGENTS.md "Comment placement")
+.rtl {
+  padding: 1px 2px /*rtl:2px 1px*/;
+  float: left /* rtl:right */;
+  margin: 0; // gone after compiling, rides past the `;`
+}
 
 -------------------
 { printWidth: 100 }
@@ -46,6 +59,12 @@ a {
   color: red /* c */;
   width: 1px !important /* c */;
   height: 1px !important /* c */;
+}
+// A comment before the `;` stays there: tools read it from the value (AGENTS.md "Comment placement")
+.rtl {
+  padding: 1px 2px /*rtl:2px 1px*/;
+  float: left /* rtl:right */;
+  margin: 0; // gone after compiling, rides past the `;`
 }
 
 ===================== End =====================

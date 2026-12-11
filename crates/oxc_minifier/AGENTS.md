@@ -68,18 +68,54 @@ pub fn optimize_something<'a>(expr: &mut Expression<'a>, ctx: &mut TraverseCtx<'
 }
 ```
 
-Use the typed `ctx.replace_*` helpers when replacing a slot. They record
-discarded references and direct `eval` calls as well as requesting another pass.
-When moving the old node into the replacement, use `replace_expression_with` or
-`replace_statement_with`; report discarded subtrees inside the closure with
-`ctx.drop_*`, and do not report nodes moved into the result as dropped.
+#### Semantic bookkeeping checklist
 
-For in-place edits that retain all subtrees (operand swaps or field flips), call
-`ctx.notice_change()`. When removing a subtree from a collection or an optional
-field, call the corresponding `ctx.drop_*` helper before discarding it.
-`notice_change()` alone does not update semantic references. If a raw slot write
-is required because no typed helper exists, record discarded subtrees, call
-`ctx.notice_change()`, and explain why.
+`Scoping` is built once and updated incrementally, so every rewrite must keep it
+in sync. See [Semantic Bookkeeping](./docs/CORRECTNESS.md#semantic-bookkeeping)
+for the reasoning.
+
+- **Write semantic data only through `ctx` helpers.** `scoping_mut()` is private
+  to `traverse_context`. Code inside it must still go through the helpers that
+  update the pass journal and the usage table, never call `Scoping`'s reference,
+  flag or declaration mutators directly.
+- **Replace through `ctx`.** Use the typed `ctx.replace_*` helpers to replace a
+  slot. They record the discarded references and direct `eval` calls, and request
+  another pass. To build the replacement from the old node, use
+  `replace_expression_with` or `replace_statement_with`.
+- **Signal every change.** An in-place edit that keeps all subtrees (an operand
+  swap or field flip) must call `ctx.notice_change()`. Without it, the loop can
+  stop before the fixed point: optimizations are missed and `--twice` changes the
+  output.
+- **Drop what you discard, on every path.** Before a subtree is lost outside a
+  `replace_*` helper, report it with `ctx.drop_expression`, `drop_statement`,
+  `drop_variable_declarator`, `drop_switch_case` or `drop_class_element`. This
+  covers `Vec` `pop`/`remove`/`drain`/`truncate`/`retain`, `field = None`,
+  `mem::replace`, and parts a `replace_*_with` closure leaves out of its result.
+  Don't report nodes moved into the result. `notice_change()` alone doesn't update
+  references. Debug builds catch a missed drop with the under-prune guard; release
+  builds silently keep the dead references, which blocks later removals.
+- **Move identifiers; don't clone them.** A moved `IdentifierReference` keeps its
+  `ReferenceId` and needs no bookkeeping. `clone_in` sets `reference_id` to
+  `None`: counts don't see the copy, and the next `reference_id()` call panics.
+  `clone_in_with_semantic_ids` aliases the id. When the output needs another
+  reference, mint it with `ctx.create_reference`, which also counts it in the
+  usage table.
+- **Fix flags when a reference changes role.** A moved reference keeps its
+  `ReferenceFlags`. When a rewrite makes an assignment also read its target
+  (`x = x + y` → `x += y`, `x == null && (x = y)` → `x ??= y`), call
+  `PeepholeOptimizations::mark_assignment_target_as_read`. It adds `Read` and
+  records the member-write hazard for member targets. A target left write-only
+  lets a later pass delete the assignment.
+- **Only over-approximate within a pass.** Until the pass completes, a symbol may
+  look more used than it is, never less. Don't delete references or clear flags
+  mid-pass; the drop helpers update the usage table, which is exact at all times.
+- **Don't** create symbols or function declarations, move a reference into a
+  different owning function, make a dead function reachable, or form a direct
+  `eval`. Function liveness relies on these (see the transform contract in
+  `src/symbol_liveness/mod.rs`).
+
+If a raw slot write is required because no typed helper exists, record discarded
+subtrees, call `ctx.notice_change()`, and explain why.
 
 #### Traversal Hook
 
@@ -178,7 +214,8 @@ cargo run -p oxc_minifier --example minifier -- test.js --twice
 ### AST Manipulation
 
 ```rust
-// Use TakeIn for moving nodes
+// Use TakeIn for moving nodes. Report any part of the old tree that is
+// discarded rather than moved with `ctx.drop_*` (see the checklist above).
 use oxc_allocator::TakeIn;
 
 let moved = node.take_in(ctx);

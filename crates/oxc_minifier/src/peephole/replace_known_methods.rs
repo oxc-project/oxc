@@ -57,7 +57,7 @@ impl<'a> PeepholeOptimizations {
             "concat" => Self::try_fold_concat(*span, arguments, callee, ctx),
             "join" => Self::try_fold_array_join(*span, arguments, object, ctx),
             "pow" => Self::try_fold_pow(*span, arguments, object, ctx),
-            "of" => Self::try_fold_array_of(*span, arguments, name, object, ctx),
+            "of" => Self::try_fold_array_of(*span, arguments, object, ctx),
             _ => None,
         };
         if let Some(replacement) = replacement {
@@ -129,14 +129,10 @@ impl<'a> PeepholeOptimizations {
     fn try_fold_array_of(
         span: Span,
         arguments: &mut Arguments<'a>,
-        name: &str,
         object: &Expression<'a>,
         ctx: &TraverseCtx<'a>,
     ) -> Option<Expression<'a>> {
         if !Self::validate_global_reference(object, "Array", ctx) {
-            return None;
-        }
-        if name != "of" {
             return None;
         }
         Some(Expression::new_array_expression(

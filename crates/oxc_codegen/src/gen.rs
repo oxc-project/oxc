@@ -3310,7 +3310,11 @@ impl Gen for Decorator<'_> {
         p.print_ascii_byte(b'@');
         let wrap = match &self.expression {
             Expression::CallExpression(call) => !call.callee.is_decorator_member_expression(),
-            expr => !expr.is_decorator_member_expression(),
+            expr => match expr.without_parentheses() {
+                Expression::FunctionExpression(f) if f.pife && f.is_expression() => false,
+                Expression::ArrowFunctionExpression(a) if a.pife => false,
+                _ => !expr.is_decorator_member_expression(),
+            },
         };
         p.wrap(wrap, |p| {
             self.expression.print_expr(p, Precedence::Lowest, Context::empty());

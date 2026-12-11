@@ -814,6 +814,12 @@ fn pife() {
     test_minify_same("foo((function(){return0}));");
     test_same("(function() {\n\treturn 0;\n})();\n");
     test_minify_same("(function(){return0})();");
+    test_same("@(function() {\n\treturn 0;\n}) class C {}\n");
+    test_minify_same("@(function(){return 0})class C{}");
+    test_same("@(() => 0) class C {}\n");
+    test_minify_same("@(()=>0)class C{}");
+    test_same("@((function() {})()) class C {}\n");
+    test_same("@((() => {})()) class C {}\n");
 }
 
 // followup from https://github.com/oxc-project/oxc/pull/6422

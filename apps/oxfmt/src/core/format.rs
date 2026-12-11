@@ -321,18 +321,18 @@ impl SourceFormatter {
         language: PrettierLanguage,
         config: &FormatConfig,
     ) -> Result<String, OxcDiagnostic> {
-        use PrettierLanguage::{Astro, Glimmer, Svelte};
+        use PrettierLanguage::{Glimmer, Svelte};
 
         let mut prettier_options = to_prettier(config);
         inject_parser(&mut prettier_options, language.parser());
         inject_filepath(&mut prettier_options, path);
 
         // CSS/SCSS/Less also benefit, but they are formatted by `oxc_formatter_css`
-        if matches!(language, Glimmer | Svelte | Astro) {
+        if matches!(language, Glimmer | Svelte) {
             inject_tailwind_plugin_payload(&mut prettier_options, config);
         }
         // Languages that embed JS/TS code.
-        if matches!(language, Svelte | Astro) {
+        if matches!(language, Svelte) {
             inject_oxfmt_plugin_payload(&mut prettier_options, config, path);
         }
         inject_opt_in_plugin_payloads(&mut prettier_options, language, config);

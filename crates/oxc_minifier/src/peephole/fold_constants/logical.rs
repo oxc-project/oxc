@@ -41,7 +41,7 @@ impl<'a> PeepholeOptimizations {
                 // breaks ESM `import { X } from "<cjs-pkg>"` consumers.
                 // Restores the bailout removed by the #8618 refactor; the
                 // original lived at #4878.
-                if !lval && op.is_and() && is_cjs_module_exports_hint(&logical_expr.right) {
+                if op.is_and() && is_cjs_module_exports_hint(&logical_expr.right) {
                     return;
                 }
                 ctx.drop_expression(&logical_expr.right);

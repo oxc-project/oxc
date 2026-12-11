@@ -57,17 +57,41 @@ The shared rules (FORMATTER_POLICY.md "Comment placement") apply; this section r
 
 - Units (the policy's unit rule): `!important`, whose inner comments `write_important_annotation` prints after it, as trailing ones (` /* c */` before the `;`)
 
+- Comment gaps: the gaps around a block comment inside a value or a prelude are the formatter's, as the gaps between tokens are,
+  while the comment shares its line with both neighbors (the line rules below hold otherwise).
+  The comment sits like an element of the value, whatever its source gaps (DIVERGENCES.md#comment-gaps):
+  - The tokens that hug an element hug it:
+    a prefix token before it (`(`, `[`, `#{`, a unary operator, Less `~`): `f(/* c */ 1)`, `-/* c */ $x`;
+    a closer, separator or terminator after it (`)`, `]`, `,`, `;`, the `:` after a name or a key): `f(1 /* c */)`, `k /* c */: v`
+  - One space between it and anything else: `a + /* c */ b`, `1px /* c */ solid`, `and /* c */ (`
+  - A gap a compiler reads stays as the compiler needs it. dart-sass (before a number) and less.js read a `+` / `-` after whitespace,
+    glued to what follows, as a sign, and otherwise as an operator, a comment counting as no whitespace:
+    - an operator glued after a comment takes a space after it too (`1/* c */-2` -> `1 /* c */ - 2`, never the sign `1 /* c */ -2`),
+      in values and `@if` conditions (`is_sign_glued_after_comment`);
+      in `calc()`, where `+` / `-` keep their source glue, it stays glued to the comment (`calc(1px /* c */+@a)`)
+    - a Less keyword `-` keeps its glue to a comment after it (`1 -/* c */ 2` is no operation, `1 - /* c */ 2` is `-1`)
+  - Raw regions ("Printing raw vs typed") keep their bytes, comments included: selectors, an unquoted `url()`'s contents, Less mixin arguments and guards
+  - Not the comments inside `!important` (the unit rule above)
+  - The `:` after a name or a key (a variable, a parameter, a map key, a keyword argument) is a separator for FORMATTER_POLICY.md's E1 (`write_colon`):
+    a comment before it trails the name, joining its line (`$x /* c */\n: v` -> `$x /* c */: v`);
+    a declaration keeps such a line break as written (DIVERGENCES.md#declaration-colon-comments)
+
 - `,` is a list SEPARATOR: a comment between an element and its comma stays BEFORE the comma
   - `a /* c */, b`; comments after it lead the next element, except a `//` on the comma's line (line rules below)
   - Declaration value lists (`write_value_groups`) and function arguments (`write_function`) route every comma through `write_group_comma` with the comma offset paired to its group
   - `split_comma_groups` returns `(group, Option<comma_start>)`; SCSS/Less lists pair `comma_spans`
   - A new comma site must take the pair, the shape makes taking the groups without the commas a visible choice, not an accident
   - Adopted by every comma writer (function/include args, maps, paren/sass lists, `@mixin` params, `@each` bindings, keyframe selectors)
-- `;` is a declaration TERMINATOR, but unlike JS statements Prettier does NOT move comments behind it:
-  - `value /* c */;` keeps the comment before `;` (measured behavior, not principle, may change in the future)
-  - `oxc_formatter` prints `1; /* c */` (comment behind the terminator); CSS keeps it before, uniformly for declarations, `$var` / `@var` values and `!flag`s (`write_terminator_tail_comments`).
-    - If the two are aligned, CSS follows JS: the `;` glues to the value and the comment moves behind it (`value; /* c */`);
-      JS's order also holds under `semi: false`, CSS has no `semi` option
+- `;` is a declaration TERMINATOR, and unlike JS (`oxc_formatter` prints `1; /* c */`) a block comment before it stays before it:
+  - `value /* c */;`, uniformly for declarations, `$var` / `@var` values and `!flag`s (`write_terminator_tail_comments`)
+  - A tool binding, which makes it a MUST (FORMATTER_POLICY.md "Comment placement"):
+    postcss keeps such a comment in the value's raw text, and plugins read it there,
+    e.g. RTLCSS value directives (`padding: 1px 2px /*rtl:2px 1px*/;`); moved behind the `;`, it no longer changes the generated stylesheet
+    - Settled: aligning with JS was tried and dropped for this, do not reopen it without a new argument about tool bindings
+    - Nor is it JS's situation: JS's `;` is optional anywhere (ASI, so `semi: false` can drop it),
+      while CSS's grammar requires a `;` between declarations (only one before `}` may go), so it is never the formatter's to drop
+  - A `//` before the `;` rides past it (`value; // c`), as the `;` cannot follow it on its line; the comments after that `//` come along.
+    It is gone after compiling, so no tool binds it
   - The gap before the `;` is the formatter's and is dropped (`/* c */ ;` -> `/* c */;`), see DIVERGENCES.md#terminator-gap-normalized
 - The positional cursor makes ownership a bounds discipline, not an attachment one:
   - a flush's upper bound must never extend past the next piece of user content,

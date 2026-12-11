@@ -58,8 +58,8 @@ impl<'a> PeepholeOptimizations {
                     ctx.drop_expression(&e.argument);
                     ctx.replace_expression(expr, new_expr);
                 } else {
-                    ctx.replace_expression_with(expr, Self::unwrap_unary);
                     ctx.replace_expression_with(expr, |e, ctx| {
+                        let e = Self::unwrap_unary(e, ctx);
                         Self::join_sequence(e.span(), e, new_expr, ctx)
                     });
                 }
@@ -125,8 +125,6 @@ impl<'a> PeepholeOptimizations {
         }
         let Some(arg) = e.arguments[0].as_expression() else { return };
         let value = ConstantValue::Number(match arg {
-            // `Number(undefined)` -> `NaN`
-            Expression::Identifier(ident) if ctx.is_identifier_undefined(ident) => f64::NAN,
             // `Number(null)` -> `0`
             Expression::NullLiteral(_) => 0.0,
             // `Number(true)` -> `1` `Number(false)` -> `0`
@@ -149,7 +147,8 @@ impl<'a> PeepholeOptimizations {
                     return;
                 }
             }
-            e if e.is_void_0() => f64::NAN,
+            // `Number(undefined)` / `Number(void 0)` -> `NaN`
+            _ if ctx.is_expression_undefined(arg) => f64::NAN,
             _ => return,
         });
         let new_expr = ctx.value_to_expr(e.span, value);
@@ -192,12 +191,6 @@ impl<'a> PeepholeOptimizations {
         let mut new_properties = ArenaVec::<ObjectPropertyKind>::with_capacity_in(new_size, ctx);
         for p in e.properties.drain(..) {
             if let ObjectPropertyKind::SpreadProperty(mut spread_element) = p {
-                if ctx.is_expression_undefined(&spread_element.argument) {
-                    // The spread argument is being dropped — walk it so refs
-                    // inside don't leak past this pass.
-                    ctx.drop_expression(&spread_element.argument);
-                    continue;
-                }
                 match &mut spread_element.argument {
                     Expression::ObjectExpression(o)
                         if Self::is_spread_inlineable_object_literal(o, ctx) =>

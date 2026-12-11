@@ -1,0 +1,45 @@
+---
+source: crates/oxc_formatter_css/tests/fixtures/mod.rs
+---
+==================== Input ====================
+// A block comment sits like an element of the value: the tokens that hug an element hug it,
+// one space parts it from anything else, whatever its source gaps (AGENTS.md "Comment placement")
+a {
+  binary: 1 +/* c */2 1/* c */+ 2;
+  calc: calc(1px /* c */+ 2px) calc(1px +/* c */2px);
+  interpolation: #{$a}/* c */#{$b};
+  bracket: [ /* c */ a b];
+  sign: 1/* c */-2;
+}
+$var/* c */:/* d */1;
+
+==================== Output ====================
+------------------
+{ printWidth: 80 }
+------------------
+// A block comment sits like an element of the value: the tokens that hug an element hug it,
+// one space parts it from anything else, whatever its source gaps (AGENTS.md "Comment placement")
+a {
+  binary: 1 + /* c */ 2 1 /* c */ + 2;
+  calc: calc(1px /* c */+ 2px) calc(1px + /* c */ 2px);
+  interpolation: #{$a} /* c */ #{$b};
+  bracket: [/* c */ a b];
+  sign: 1 /* c */ - 2;
+}
+$var /* c */: /* d */ 1;
+
+-------------------
+{ printWidth: 100 }
+-------------------
+// A block comment sits like an element of the value: the tokens that hug an element hug it,
+// one space parts it from anything else, whatever its source gaps (AGENTS.md "Comment placement")
+a {
+  binary: 1 + /* c */ 2 1 /* c */ + 2;
+  calc: calc(1px /* c */+ 2px) calc(1px + /* c */ 2px);
+  interpolation: #{$a} /* c */ #{$b};
+  bracket: [/* c */ a b];
+  sign: 1 /* c */ - 2;
+}
+$var /* c */: /* d */ 1;
+
+===================== End =====================

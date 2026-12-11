@@ -64,7 +64,13 @@ pub fn format_with_session<'a>(
     write!(&mut buffer, FormatHtmlishRoot { parsed: &parsed });
 
     let elements = buffer.into_vec();
-    let context = state.into_context();
+    let mut context = state.into_context();
+    if let Some(mut err) = context.take_syntax_error() {
+        let stripped = split_bom(source_text).1;
+        oxc_formatter_core::restore_crlf_labels(&mut err.labels, stripped);
+        oxc_formatter_core::rebase_labels(&mut err.labels, source_text, stripped);
+        return Err(err);
+    }
 
     let ir = Document::new(elements, session.take_sorted_tailwind_classes());
 
@@ -136,7 +142,12 @@ pub fn format_to_ir<'a>(
 
     write!(&mut buffer, FormatHtmlishEmbedded { parsed: &parsed });
 
-    Ok(EmbeddedIr { ir: buffer.into_vec() })
+    let ir = buffer.into_vec();
+    if let Some(mut err) = state.into_context().take_syntax_error() {
+        oxc_formatter_core::restore_crlf_labels(&mut err.labels, source_text);
+        return Err(err);
+    }
+    Ok(EmbeddedIr { ir })
 }
 
 /// What the HTML is embedded in, for the print rules that depend on it.
@@ -184,7 +195,8 @@ fn parse_root<'a>(
     // The printer slices verbatim text from the source, and the IR forbids `\r`.
     let unblanked = oxc_formatter_core::normalize_newlines_in(source_text, allocator);
     // Blanked byte for byte, so every span still indexes the same source.
-    let front_matter = parse_front_matter(unblanked);
+    // Astro's frontmatter is the parser's (`NodeKind::AstroFrontmatter`): code, and not only at the start
+    let front_matter = if dialect == Dialect::Astro { None } else { parse_front_matter(unblanked) };
     let source: &'a str = match &front_matter {
         Some(fm) => allocator.alloc_str(&blank_front_matter(unblanked, fm.raw.len())),
         None => unblanked,
@@ -214,7 +226,8 @@ fn build_context<'a>(
         options.whitespace_sensitivity,
         options.variant,
         standalone,
-        options.sort_tailwindcss.as_deref(),
+        options.astro_compress_html,
+        options.sort_tailwindcss.as_ref().map(|tw| tw.attributes.as_slice()),
     ));
     HtmlishFormatContext::new(options, tree, embedded_in)
 }

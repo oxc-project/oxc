@@ -278,7 +278,7 @@ fn escape_script_end<'a>(
 }
 
 /// The language of the body of `<script>` / `<style>` element `id`, or of a Vue block that is no markup,
-/// a name the dispatcher resolves; `None` for none (`<script src>`, a template type, `<docs>`).
+/// a name the dispatcher resolves; `None` for none (`<script src>` but where `DialectRules::reads_script_src_body`, a template type, `<docs>`).
 pub fn content_language<'a>(t: &'a Tree<'a>, id: NodeId) -> Option<&'a str> {
     let script = match t.tag(id) {
         "style" => return Some(t.lang(id).unwrap_or("css")),
@@ -286,14 +286,16 @@ pub fn content_language<'a>(t: &'a Tree<'a>, id: NodeId) -> Option<&'a str> {
         _ if t.is_non_html_sfc_block(id) => false,
         _ => return None,
     };
-    if t.attribute_value(id, "src").is_some() {
-        return None;
-    }
-    match (t.lang(id), t.attribute_value(id, "type")) {
+    let src = t.attribute_value(id, "src").is_some();
+    let language = match (t.lang(id), t.attribute_value(id, "type")) {
         (Some(lang), _) => Some(lang),
         (None, Some(kind)) => script_type_language(kind),
         (None, None) => script.then_some("js"),
+    };
+    if script && language == Some("js") {
+        return (!src || t.rules().reads_script_src_body).then_some(t.rules().js_script_language);
     }
+    if src { None } else { language }
 }
 
 /// The language a `<script type>` names.

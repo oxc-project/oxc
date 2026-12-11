@@ -26,22 +26,37 @@ pub enum FreshValueKind {
     Array,
 }
 
-/// Cached counts for the resolved references to a symbol.
+/// Counts of a symbol's resolved references that are still in the AST.
+///
+/// `SymbolState`'s usage table holds one per symbol and keeps it exact:
+/// minting a reference records it, adding `Read` counts the read, and
+/// dropping a reference forgets it at once. A symbol value layers one rule on
+/// top through `SymbolState::references`: a write dropped during the pass
+/// still counts until the next one (see `SymbolValue::written`). Declaration
+/// removal uses the live count (`TraverseCtx::symbol_has_no_live_references`);
+/// that is sound because a merged write such as `var x; x = 1` → `var x = 1`
+/// leaves no assignment behind. See
+/// `TraverseCtx::debug_assert_reference_counts_current`.
 ///
 /// Keep queries here so consumers do not have to coordinate related counters
 /// or repeat the invariant that member-write target reads are a subset of all
 /// reads.
-#[derive(Debug, Clone, Copy, Default)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct ReferenceCounts {
     reads: u32,
     writes: u32,
     member_write_target_reads: u32,
+    /// Resolved references still in the AST, reads and writes alike. Unlike
+    /// `writes`, this drops when a write reference is dropped, so it answers
+    /// "is the binding referenced at all" within a pass.
+    live: u32,
 }
 
 impl ReferenceCounts {
     #[inline]
     pub fn record(&mut self, flags: ReferenceFlags) {
         debug_assert!(!flags.is_member_write_target() || flags.is_read());
+        self.live += 1;
         if flags.is_read() {
             self.reads += 1;
         }
@@ -51,6 +66,47 @@ impl ReferenceCounts {
         if flags.is_member_write_target() {
             self.member_write_target_reads += 1;
         }
+    }
+
+    /// Count `Read` added to a reference that [`Self::record`] already counted.
+    #[inline]
+    pub fn add_read(&mut self) {
+        self.reads += 1;
+    }
+
+    /// Undo [`Self::record`] for a reference that left the AST.
+    #[inline]
+    pub fn forget(&mut self, flags: ReferenceFlags) {
+        debug_assert!(self.live > 0);
+        self.live -= 1;
+        if flags.is_read() {
+            debug_assert!(self.reads > 0);
+            self.reads -= 1;
+        }
+        if flags.is_write() {
+            debug_assert!(self.writes > 0);
+            self.writes -= 1;
+        }
+        if flags.is_member_write_target() {
+            debug_assert!(self.member_write_target_reads > 0);
+            self.member_write_target_reads -= 1;
+        }
+    }
+
+    /// These counts, but with at least one write when `written` is set.
+    #[inline]
+    #[must_use]
+    pub fn with_written(mut self, written: bool) -> Self {
+        if written && self.writes == 0 {
+            self.writes = 1;
+        }
+        self
+    }
+
+    /// No resolved reference to the binding is left in the AST.
+    #[inline]
+    pub fn is_unused(self) -> bool {
+        self.live == 0
     }
 
     #[inline]
@@ -109,7 +165,15 @@ pub struct SymbolValue<'a> {
     /// unaffected: they resolve the value through `initialized_constant`.
     pub implicit_undefined: bool,
 
-    pub references: ReferenceCounts,
+    /// The binding had a write when this value was initialized, or gained
+    /// one later in the pass.
+    ///
+    /// Read counts live in [`crate::symbol_state::SymbolState::references`]
+    /// and drop as soon as a reference leaves the AST. A dropped write does
+    /// not always drop the write: merging `var x; x = 1` into `var x = 1`
+    /// moves the value into an initializer that `initialized_constant` never
+    /// saw. So for a value, a write stays counted until the next pass.
+    pub written: bool,
 
     /// The kind of fresh value the symbol holds (cannot alias another binding),
     /// or `FreshValueKind::None` when the value may alias. Set for function/class
@@ -139,15 +203,15 @@ impl SymbolValue<'_> {
     ///
     /// [esbuild]: https://github.com/evanw/esbuild/blob/f6058f8364fe7ab91ca57a83e02577ed74c9cae4/internal/js_ast/js_ast.go#L1650-L1685
     /// [swc]: https://github.com/swc-project/swc/blob/6c778430811853d4feee2ab3af1473669deb7b2a/crates/swc_ecma_minifier/src/compress/optimize/inline.rs#L277-L295
-    pub fn can_inline_initialized_constant(&self) -> bool {
+    pub fn can_inline_initialized_constant(&self, references: ReferenceCounts) -> bool {
         if matches!(self.origin, ValueOrigin::IifeArgument)
-            || self.references.has_writes()
+            || references.has_writes()
             || self.implicit_undefined
         {
             return false;
         }
         let Some(constant) = &self.initialized_constant else { return false };
-        self.references.has_single_read()
+        references.has_single_read()
             || match constant {
                 ConstantValue::Number(n) => n.fract() == 0.0 && *n >= -99.0 && *n <= 999.0,
                 ConstantValue::BigInt(_) => false,

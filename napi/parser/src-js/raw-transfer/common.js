@@ -22,7 +22,8 @@ if (!rawTransferSupported()) {
   throw new Error(
     "`experimentalRawTransfer` and `experimentalLazy` options are not supported "
       + "on 32-bit or big-endian systems, versions of NodeJS prior to v22.0.0, "
-      + "versions of Deno prior to v2.0.0, or other runtimes",
+      + "versions of Deno prior to v2.0.0, runtimes that do not support external `ArrayBuffer`s "
+      + "(e.g. Electron), or other runtimes",
   );
 }
 
@@ -65,9 +66,10 @@ export function parseSyncRawImpl(filename, sourceText, options, convert) {
 // In most cases, that'd just result in a bit of degraded performance, and higher memory use because
 // of loading sources into memory prematurely.
 //
-// However, raw transfer uses a buffer for each parsing operation, which reserves 4 GiB of virtual memory
-// (6 GiB on Windows). Most of the memory pages in those buffers are never touched, so this does not consume
-// a huge amount of physical memory, but it does still consume virtual memory.
+// However, raw transfer uses a buffer for each parsing operation, which reserves a large block
+// of virtual memory (between 2 GiB and 6 GiB, depending on platform). Most of the memory pages
+// in those buffers are never touched, so this does not consume a huge amount of physical memory,
+// but it does still consume virtual memory.
 //
 // If we allowed creating a large number of buffers simultaneously, it would quickly consume
 // virtual memory space and risk memory exhaustion. The code above would exhaust all of bottom half
@@ -92,15 +94,10 @@ const queue = [];
  *
  * This function contains logic shared by both `parseAsyncRaw` and `parseAsyncLazy`.
  *
- * SAFETY: `convert` must read from the buffer it's passed. That keeps the buffer alive while Rust
- * writes to it on another thread. If the buffer was garbage collected before then, Rust would
- * write to freed memory. See comment in body of this function.
- *
  * @param {string} filename - Filename
  * @param {string} sourceText - Source text of file
  * @param {Object} options - Parsing options
  * @param {function} convert - Function to convert the buffer returned from Rust into a JS object.
- *   Must read from the buffer (see above).
  * @returns {Object} - The return value of `convert`
  */
 export async function parseAsyncRawImpl(filename, sourceText, options, convert) {
@@ -126,12 +123,9 @@ export async function parseAsyncRawImpl(filename, sourceText, options, convert) 
 
   // Parse.
   //
-  // Rust side does not keep `buffer` alive while it parses on another thread,
-  // so `buffer` must not be garbage collected until `parseRawBinding` resolves.
-  // `convert` reads from `buffer` after `await`, which ensures it isn't.
-  //
-  // Note: It's not sufficient just to pass `buffer` to `convert`. If `convert` didn't read from `buffer`,
-  // JS engines would be permitted to garbage collect `buffer` while `parseRawBinding` is still running.
+  // `buffer` must not be accessed until `parseRawBinding` resolves.
+  // `prepareRaw` takes `buffer` out of the buffer cache, so nothing else can access it until it's returned
+  // to the cache (after `convert` has deserialized it, or when a lazy AST is disposed or garbage collected).
   const { buffer, sourceStartPos, sourceByteLen } = prepareRaw(sourceText);
   await parseRawBinding(filename, buffer.buffer, sourceStartPos, sourceByteLen, options);
   const data = convert(buffer, sourceText, sourceStartPos, sourceByteLen, options);
@@ -231,8 +225,8 @@ export function prepareRaw(sourceText) {
   if (maxSourceByteLen > ONE_GIB) throw new Error("Source text is too long");
   const sourceStartPos = ACTIVE_SIZE - SOURCE_PADDING - maxSourceByteLen;
 
-  // On Windows, memory in the buffer is committed lazily, and the committed region grows downwards
-  // from end of the buffer. Memory before the start of the committed region must not be written to.
+  // On Linux and Windows, memory in the buffer is committed lazily, and the committed region grows
+  // downwards from end of the buffer. Memory before the start of the committed region must not be written to.
   // If the source text would start before the committed region, commit more memory.
   // On other platforms, start of the committed region is always 0, so this branch is never taken.
   const committedStartPos = buffer.committedStartView[0];
@@ -293,7 +287,7 @@ function clearBuffersCache() {
  * Rust side frees its memory when the `ArrayBuffer` is garbage collected.
  *
  * `buffer` itself, and `int32` and `float64` views of `buffer`, are `BUFFER_SIZE` bytes,
- * which excludes `FixedSizeAllocatorMetadata` and `ChunkFooter`.
+ * which excludes `ChunkFooter`.
  * This ensures this critical data cannot be accidentally overwritten on JS side.
  * We pass the `ArrayBuffer` (`buffer.buffer`) to Rust.
  * `committedStartView` is a view of the bottom 32 bits of the pointer to start of the buffer's committed region,

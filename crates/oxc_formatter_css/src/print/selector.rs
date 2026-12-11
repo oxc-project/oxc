@@ -417,8 +417,7 @@ fn write_attribute_selector<'a>(attribute: &AttributeSelector<'a>, f: &mut CssFo
             // Interpolated string (`[x="#{$v}"]`):
             // re-quote the outer quotes per `singleQuote`, keep the `#{}` content verbatim.
             AttributeSelectorValue::Str(istr) => {
-                let span = to_span(istr.span());
-                value::write_requoted_verbatim(source.text_for(&span), f);
+                value::write_requoted_verbatim(to_span(istr.span()), f);
             }
             // `[class^=~'...']`: hugs and re-quotes like `value::write_less_escaped_str`
             // (a comment in a selector takes the raw path, so none reaches here)

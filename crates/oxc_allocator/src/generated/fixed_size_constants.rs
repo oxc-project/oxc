@@ -19,12 +19,12 @@ pub const BLOCK_SIZE: usize = 2147483632;
 pub const BLOCK_ALIGN: usize = 4294967296;
 
 /// Total size of the transfer buffer used on JS side, in bytes
-/// (`BLOCK_SIZE` minus `FixedSizeAllocatorMetadata` and `ChunkFooter`).
-pub const BUFFER_SIZE: usize = 2147483576;
+/// (`BLOCK_SIZE` minus `ChunkFooter`).
+pub const BUFFER_SIZE: usize = 2147483584;
 
 /// Size of the active data region in bytes - the region where source text and AST live
 /// (`BUFFER_SIZE` minus `RawTransferMetadata`).
-pub const ACTIVE_SIZE: usize = 2147483560;
+pub const ACTIVE_SIZE: usize = 2147483568;
 
 /// Number of bytes which must be free after the source text in the buffer.
 /// Must equal `oxc_parser::Source::PADDING`.

@@ -347,33 +347,21 @@ impl<'a> Normalize {
         ident: &IdentifierReference<'a>,
         ctx: &TraverseCtx<'a>,
     ) -> Option<Expression<'a>> {
-        match ident.name.as_str() {
-            "undefined" if ident.is_global_reference(ctx.scoping()) => {
-                // `delete undefined` returns `false`
-                // `delete void 0` returns `true`
-                if Self::is_unary_delete_ancestor(ctx.ancestors()) {
-                    return None;
-                }
-                Some(Expression::new_void_0(ident.span, ctx))
-            }
-            "Infinity" if ident.is_global_reference(ctx.scoping()) => {
-                // `delete Infinity` returns `false`
-                // `delete 1/0` returns `true`
-                if Self::is_unary_delete_ancestor(ctx.ancestors()) {
-                    return None;
-                }
-                Some(Expression::new_numeric_literal(ident.span, f64::INFINITY, None, ctx))
-            }
-            "NaN" if ident.is_global_reference(ctx.scoping()) => {
-                // `delete NaN` returns `false`
-                // `delete 0/0` returns `true`
-                if Self::is_unary_delete_ancestor(ctx.ancestors()) {
-                    return None;
-                }
-                Some(Expression::new_nan(ident.span, ctx))
-            }
-            _ => None,
+        let name = ident.name.as_str();
+        if !matches!(name, "undefined" | "Infinity" | "NaN")
+            || !ident.is_global_reference(ctx.scoping())
+            // `delete undefined` / `delete Infinity` / `delete NaN` returns `false`,
+            // whereas `delete void 0` / `delete (1/0)` / `delete (0/0)` returns `true`.
+            || Self::is_unary_delete_ancestor(ctx.ancestors())
+        {
+            return None;
         }
+        Some(match name {
+            "undefined" => Expression::new_void_0(ident.span, ctx),
+            "Infinity" => Expression::new_numeric_literal(ident.span, f64::INFINITY, None, ctx),
+            "NaN" => Expression::new_nan(ident.span, ctx),
+            _ => unreachable!(),
+        })
     }
 
     fn is_unary_delete_ancestor<'t>(ancestors: impl Iterator<Item = Ancestor<'a, 't>>) -> bool {
@@ -426,7 +414,7 @@ impl<'a> Normalize {
 
     pub(crate) fn set_no_side_effects_to_call_expr(
         call_expr: &mut CallExpression<'a>,
-        ctx: &TraverseCtx<'a>,
+        ctx: &mut TraverseCtx<'a>,
     ) {
         if call_expr.pure {
             return;
@@ -442,6 +430,7 @@ impl<'a> Normalize {
                 && !ctx.scoping().symbol_is_mutated(symbol_id)
             {
                 call_expr.pure = true;
+                ctx.notice_change();
             }
         }
     }
@@ -450,7 +439,7 @@ impl<'a> Normalize {
     /// `PC` or `PC_WITH_ARRAY` in <https://github.com/rollup/rollup/blob/v4.42.0/src/ast/nodes/shared/knownGlobals.ts>
     pub(crate) fn set_pure_or_no_side_effects_to_new_expr(
         new_expr: &mut NewExpression<'a>,
-        ctx: &TraverseCtx<'a>,
+        ctx: &mut TraverseCtx<'a>,
     ) {
         if new_expr.pure {
             return;
@@ -465,6 +454,7 @@ impl<'a> Normalize {
                 && !ctx.scoping().symbol_is_mutated(symbol_id)
             {
                 new_expr.pure = true;
+                ctx.notice_change();
             }
             return;
         }
@@ -498,7 +488,6 @@ impl<'a> Normalize {
                     ValueType::Boolean,
                     ValueType::BigInt,
                     ValueType::String,
-                    ValueType::Boolean,
                     ValueType::Object,
                 ],
             ),
@@ -562,6 +551,7 @@ impl<'a> Normalize {
                         ));
                 if safe_length && Self::can_set_pure(ident, ctx) {
                     new_expr.pure = true;
+                    ctx.notice_change();
                 }
                 return;
             }
@@ -631,6 +621,7 @@ impl<'a> Normalize {
             _ => false,
         } {
             new_expr.pure = true;
+            ctx.notice_change();
         }
     }
 

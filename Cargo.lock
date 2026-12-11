@@ -1679,9 +1679,9 @@ dependencies = [
 
 [[package]]
 name = "oxc-css-parser"
-version = "0.0.26"
+version = "0.0.28"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "0e665326c7a9f9c26c92b5facc9f842bea18a0693fc730ceee860c9082f9e468"
+checksum = "65c551e3ebebea08c3fc3df9e85ab3fd94173fccdccb00b9a29d603f41888804"
 dependencies = [
  "oxc_allocator",
 ]
@@ -1699,9 +1699,9 @@ dependencies = [
 
 [[package]]
 name = "oxc-htmlish-parser"
-version = "0.0.13"
+version = "0.0.17"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1e42853a884e3d457f26d9f98e0d6b91d45873671ff05e29cf2cfda4c0a4cf03"
+checksum = "7595bbb4f39a26c4ebf019c4de609ba687b7a9e73130d7158f52645094616a6c"
 dependencies = [
  "memchr",
  "oxc_allocator",
@@ -1751,6 +1751,7 @@ version = "0.162.0"
 dependencies = [
  "allocator-api2",
  "hashbrown 0.17.1",
+ "libc",
  "oxc_allocator",
  "oxc_ast_macros",
  "oxc_data_structures",
@@ -2177,6 +2178,7 @@ version = "0.82.0"
 dependencies = [
  "cow-utils",
  "insta",
+ "memchr",
  "oxc-markdown-parser",
  "oxc_allocator",
  "oxc_diagnostics",
@@ -2398,7 +2400,6 @@ version = "0.162.0"
 dependencies = [
  "cow-utils",
  "insta",
- "itoa",
  "javascript-globals",
  "lazy-regex",
  "oxc_allocator",
@@ -2416,7 +2417,6 @@ dependencies = [
  "oxc_span",
  "oxc_str",
  "oxc_syntax",
- "oxc_traverse",
  "pico-args",
  "rustc-hash",
 ]

@@ -16,7 +16,9 @@ mod utils;
 use oxc_allocator::Allocator;
 use oxc_ast::ast::*;
 use oxc_diagnostics::{LabeledSpan, OxcDiagnostic};
-use oxc_formatter_core::{EmbeddedError, EmbeddedIr, FormatSession, Formatted, InputKind};
+use oxc_formatter_core::{
+    EmbeddedError, EmbeddedIr, FormatSession, Formatted, InputKind, Preformatted,
+};
 use oxc_parser::{ParseOptions, ParserReturn};
 
 // Internal only AST-wrapping IR primitives.
@@ -25,7 +27,7 @@ use oxc_parser::{ParseOptions, ParserReturn};
 pub(crate) use crate::ast_nodes::{AstNode, AstNodes};
 pub use crate::embed_context::{
     CssInJsTemplate, ExpressionLayout, ExpressionRoot, HtmlInJsTemplate, JsEmbeddedIn, JsRoot,
-    MarkdownInJsTemplate, ProgramLayout, ProgramSemicolons,
+    JsxMarkup, MarkdownInJsTemplate, ProgramLayout, ProgramSemicolons,
 };
 // `JsFormatContext` is public solely as the type parameter of the returned `Formatted`;
 // its methods are not part of the public contract.
@@ -103,13 +105,15 @@ pub fn format_with_session<'a>(
 /// `source_text` is the part of the host's document as written; it is wrapped here to parse as `root` says.
 /// An expression's may end in the host's own text ([`ExpressionRoot::host_suffix`]), split off first and printed after the root.
 /// `embedded_in` is what the host does with the code, for the rules that keep what it reads of it.
+/// `preformatted` is the host's syntax the code masks, and the IR of its markup, formatted first, each for the JSX element or attribute starting at its offset
+/// (Astro's `{a && <b>…</b>}` as `{a && <x/>}`); `None` for a host with none (see `print/embedded/host_markup.rs`).
 ///
 /// # Errors
 /// [`EmbeddedError::Syntax`]: the first parse error.
 /// [`EmbeddedError::Unformattable`]: the code is not the one `root` names,
 /// a comment would not print (`v-slot="/* c */"` has no params to attach it to), the host's text is not one line at its end or a line comment ends the code before it,
 /// or, for a host that inlines the code ([`JsEmbeddedIn::inlines_code`]), it ends in a line comment without a line break after it
-/// or is a top-level sequence in no parens.
+/// or is a top-level sequence in no parens, or a part of `preformatted` would be lost (neither written nor printed as written), or a node printed as written would print masked.
 pub fn format_to_ir<'a>(
     session: &FormatSession<'a>,
     source_text: &str,
@@ -117,6 +121,7 @@ pub fn format_to_ir<'a>(
     mut options: JsFormatOptions,
     root: JsRoot,
     embedded_in: JsEmbeddedIn,
+    preformatted: Option<Preformatted<'a>>,
 ) -> Result<EmbeddedIr<'a>, EmbeddedError> {
     let allocator = session.allocator();
 
@@ -168,8 +173,12 @@ pub fn format_to_ir<'a>(
     }
     let mut js_context =
         JsFormatContext::new(program.source_text, program.source_type, &program.comments, options);
-    js_context.set_in_html_attribute(embedded_in.in_html_attribute);
-    js_context.set_reads_pipes(embedded_in.pipes);
+    js_context.set_embedded_in(embedded_in);
+    if let Some(preformatted) = preformatted {
+        // Its offsets are the code's: the program's less the wrapper's start
+        let shift = u32::try_from(prefix.len()).unwrap_or(0);
+        js_context.set_host_text(formatter::HostText::new(preformatted, shift));
+    }
 
     let node = AstNode::new(program, AstNodes::Dummy());
     let content =
@@ -183,6 +192,9 @@ pub fn format_to_ir<'a>(
     // Losing a comment is worse than leaving the code as written
     if !js_context.comments().unprinted_comments().is_empty() {
         return Err(OxcDiagnostic::error("Some comments in the code were not printed").into());
+    }
+    if js_context.host_text().is_some_and(formatter::HostText::lost) {
+        return Err(OxcDiagnostic::error("The host's markup would be lost, or print masked").into());
     }
     Ok(EmbeddedIr { ir })
 }

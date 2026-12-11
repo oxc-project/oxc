@@ -153,11 +153,83 @@ output. The example can also report whether a particular input is idempotent:
 cargo run -p oxc_minifier --example minifier -- test.js --twice
 ```
 
-## Semantic Bookkeeping Checks
+## Semantic Bookkeeping
 
-Debug builds run over-prune and under-prune guards in `src/compression_pass.rs`
-to catch inconsistencies between live AST references and semantic scoping.
-These guards check bookkeeping, not arbitrary runtime equivalence.
+Rebuilding semantics after every peephole pass would repeat a full analysis of
+the program each time. Instead, `Scoping` is built once, and each pass records
+what it changed in `PassChanges` (`src/state.rs`):
+
+- removed references;
+- dropped direct `eval` calls;
+- dropped declarations of redeclared symbols.
+
+The `ctx.replace_*` and `ctx.drop_*` helpers fill this journal (the checklist is
+in [AGENTS.md](../AGENTS.md#semantic-bookkeeping-checklist)).
+
+### Facts may only over-approximate within a pass
+
+Removals are applied only when a pass completes (`flush_pass_changes` in
+`src/compression_pass.rs`). Until then, every semantic fact errs toward "more
+used":
+
+- a dropped reference stays in its symbol's resolved-reference list, so
+  `Scoping`-based checks such as `symbol_is_unused` still count it;
+- a value's writes (`SymbolState::references`) keep a dropped write until the
+  next pass;
+- a newly minted reference joins that list at once;
+- reference flags are only ever added;
+- `ScopeFlags::DirectEval` stays set until the flush re-derives it from the live
+  `eval` calls;
+- a dropped redeclaration stays recorded until the flush prunes it.
+
+The one exception is the usage table (`SymbolState::usage`): the drop helpers
+remove a dropped reference from it at once, so a single-use or unused check
+later in the same pass sees it. It never drops below the references still in
+the AST.
+
+Over-approximation is always safe: a symbol that looks more used than it is only
+keeps code that a later pass can still remove. Under-approximation is wrong code.
+If a reference or a `Read` flag disappears while the code that reads the symbol
+is still live, a later rewrite may remove the declaration or assignment it reads.
+This is why a rewrite must not delete references or clear flags mid-pass, and
+must add `Read` when it turns a plain assignment into a compound one.
+
+### The flush makes facts exact
+
+At the end of Normalize and of every peephole pass, the flush:
+
+1. removes the journaled references from every resolved-reference list;
+2. if a direct `eval` was dropped, recomputes `DirectEval` from the live calls;
+3. prunes dropped redeclarations;
+4. reruns function liveness when its inputs changed.
+
+After the flush, `Scoping` matches the AST and the usage table again, and the
+next pass starts from exact facts. Apart from the usage table, the pass that
+made the change never sees the smaller counts. A rewrite that is only possible
+once a symbol is less used waits for the next pass, which the helpers request.
+
+Two failure modes follow:
+
+- **A missed drop** leaves a dead reference counted forever. The output is still
+  correct but larger, because the symbol never looks unused.
+- **A missed change signal** ends the loop before the fixed point. The output is
+  correct but not fully minified, and a second run (`--twice`) changes it.
+
+### Debug checks
+
+Debug builds run a semantic oracle (`src/semantic_oracle.rs`) after every pass
+flush. One walk of the live program checks that scoping matches it: every live
+identifier has a reference id, no live reference is pruned, no pruned reference
+is still listed, references in read or write positions carry the matching flags
+and only member write targets carry `MemberWriteTarget`, live direct `eval`
+calls keep their scope flags, and the recorded redeclarations match the live
+declarations in both directions, and the usage table holds each symbol's
+resolved-reference counts. These checks cover bookkeeping, not arbitrary runtime
+equivalence.
+
+Function liveness also asserts that no dead function becomes reachable and that
+no direct `eval` appears after deadness is published. Nothing checks a missed
+change signal yet, so cover that with tests and `--twice`.
 
 ## Known Limitations
 

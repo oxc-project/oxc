@@ -1,6 +1,6 @@
 use std::mem;
 
-use napi::{Task, bindgen_prelude::AsyncTask};
+use napi::{Env, Task, bindgen_prelude::AsyncTask};
 use napi_derive::napi;
 
 use oxc::{
@@ -72,8 +72,8 @@ fn get_ast_type(source_type: SourceType, options: &ParserOptions) -> AstType {
 ///
 /// @returns `true` if raw transfer is supported, otherwise `false`.
 #[napi]
-pub fn raw_transfer_supported() -> bool {
-    cfg!(all(target_pointer_width = "64", target_endian = "little"))
+pub fn raw_transfer_supported(env: Env) -> bool {
+    oxc_napi::raw_transfer_supported(env)
 }
 
 /// Async task for [`parse`].

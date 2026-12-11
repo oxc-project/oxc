@@ -15,7 +15,7 @@ use oxc_formatter_core::{
 
 /// Converts `oxc_formatter` IR (`FormatElement` slice) into Prettier Doc.
 ///
-/// This is used for the Svelte / Astro `<script>` Prettier formats (`text_to_doc`)
+/// This is used for the Svelte `<script>` Prettier formats (`text_to_doc`)
 /// where the IR must be returned to Prettier as an unresolved Doc (rather than a printed string)
 /// so that Prettier can handle line-wrapping in the parent context.
 ///

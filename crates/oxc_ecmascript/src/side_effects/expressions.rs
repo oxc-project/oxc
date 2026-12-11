@@ -484,7 +484,9 @@ fn property_access_may_have_side_effects<'a>(
 
     let Some(property) = property.as_str() else { return true };
 
-    // Check known global property reads (e.g. Math.PI, console.log)
+    let object = object.without_parentheses();
+
+    // Check known global property reads (e.g. Math.PI, Array.isArray, console.log)
     if let Expression::Identifier(ident) = object
         && ctx.is_global_reference(ident)
         && is_known_global_property(ident.name.as_str(), property)
@@ -492,15 +494,12 @@ fn property_access_may_have_side_effects<'a>(
         return false;
     }
 
-    // Check known 3-level chains (e.g. Object.prototype.hasOwnProperty)
-    if let Expression::StaticMemberExpression(member) = object
-        && let Expression::Identifier(ident) = &member.object
+    // Check known 3-level chains (e.g. Object.prototype.hasOwnProperty, Array.prototype.indexOf)
+    if let Some(member) = object.as_member_expression()
+        && let Expression::Identifier(ident) = member.object().without_parentheses()
         && ctx.is_global_reference(ident)
-        && is_known_global_property_deep(
-            ident.name.as_str(),
-            member.property.name.as_str(),
-            property,
-        )
+        && let Some(middle) = member.static_property_name().and_then(JSStr::as_str)
+        && is_known_global_property_deep(ident.name.as_str(), middle, property)
     {
         return false;
     }

@@ -72,6 +72,31 @@ fn iteration_counts() {
 }
 
 #[test]
+fn dropped_reads_leave_reference_counts_in_same_pass() {
+    // Folding the copy loop drops its read of `r` in `r[a - 1] = ...`, so the
+    // same pass sees a single read left and inlines it.
+    let options = CompressOptions::smallest();
+    test_options_with_iterations(
+        "export function f(g) {
+            var r = [];
+            for (var a = 1; a < arguments.length; a++) r[a - 1] = arguments[a];
+            return g(r);
+        }",
+        "export function f(g) { return g([...arguments].slice(1)) }",
+        2,
+        &options,
+    );
+}
+
+#[test]
+fn removed_references_are_visible_within_pass() {
+    // Removing `d` drops its read of `c`, which leaves `c` unused in the same
+    // pass, and so on down the chain.
+    let options = CompressOptions::smallest();
+    test_options_with_iterations("var d = c; var c = b; var b = a; var a = 0;", "", 1, &options);
+}
+
+#[test]
 fn normalize_flushes_before_initial_liveness() {
     let options = CompressOptions { drop_console: true, ..CompressOptions::smallest() };
     test_options("console.log(eval('x')); function f() { f() }", "", &options);
@@ -84,4 +109,71 @@ fn normalize_flushes_before_initial_liveness() {
 fn dropped_direct_eval_converges_after_liveness_refresh() {
     let options = CompressOptions::smallest();
     test_options_with_iterations("if (false) eval('x'); function f() { f() }", "", 2, &options);
+}
+
+/// In-place rewrites must record a change, so the loop runs another pass
+/// over the rewritten tree. Pass one makes exactly one rewrite and pass two
+/// finds nothing, so each case reports one iteration.
+#[test]
+fn in_place_rewrites_request_another_pass() {
+    let options = CompressOptions::smallest();
+    for (source, expected) in [
+        // Operand swap.
+        ("x(1 == y)", "x(y == 1)"),
+        // Strict to loose equality.
+        ("x(+y === 1)", "x(+y == 1)"),
+        ("x(+y !== 1)", "x(+y != 1)"),
+        // Inverted conditional test.
+        ("x(y != null ? y : z)", "x(y == null ? z : y)"),
+        // Arrow body unwrap.
+        ("x(() => { return y })", "x(() => y)"),
+        // Unused catch binding.
+        ("try { x() } catch (e) {}", "try { x() } catch {}"),
+        // Empty `finally`.
+        ("try { x() } catch { y() } finally {}", "try { x() } catch { y() }"),
+        // Empty static block.
+        ("export class C { static {} }", "export class C {}"),
+        // `yield void 0`.
+        ("export function* g() { yield void 0 }", "export function* g() { yield }"),
+        // Empty `else`.
+        ("f: { if (x()) { y(); break f } else; z() }", "f: { if (x()) { y(); break f } z() }"),
+        ("f: { if (x()) { y(); break f } else {} z() }", "f: { if (x()) { y(); break f } z() }"),
+        // Shorthand property.
+        ("x({ a: a })", "x({ a })"),
+        // Zero-length typed array.
+        ("x(new Uint8Array(0))", "x(/* @__PURE__ */ new Uint8Array())"),
+    ] {
+        test_options_with_iterations(source, expected, 1, &options);
+    }
+    // Pass one inlines `ab`, pass two marks `new DataView(...)` pure, and pass
+    // three finds nothing.
+    test_options_with_iterations(
+        "export function f() { var ab = new ArrayBuffer(1); var dv = new DataView(ab); x(dv) }",
+        "export function f() { var dv = /* @__PURE__ */ new DataView(/* @__PURE__ */ new ArrayBuffer(1)); x(dv) }",
+        2,
+        &options,
+    );
+    // Pass one drops the only write to `f`, pass two marks the call pure, and
+    // pass three finds nothing.
+    test_options_with_iterations(
+        "/* @__NO_SIDE_EFFECTS__ */ export function f() { g() } if (false) f = 1; x(f())",
+        "/* @__NO_SIDE_EFFECTS__ */ export function f() { g() } x(/* @__PURE__ */ f())",
+        2,
+        &options,
+    );
+    // Inlining `a` stops at `b` without replacing it, which must leave `{ b }`
+    // shorthand, or the shorthand rewrite and this undo each other every pass.
+    test_options_with_iterations(
+        "export function g() { let a = f(); return { b: b, a } }",
+        "export function g() { let a = f(); return { b, a } }",
+        1,
+        &options,
+    );
+    // The same for `new` of a `@__NO_SIDE_EFFECTS__` function.
+    test_options_with_iterations(
+        "/* @__NO_SIDE_EFFECTS__ */ export function F() { g() } if (false) F = 1; x(new F())",
+        "/* @__NO_SIDE_EFFECTS__ */ export function F() { g() } x(/* @__PURE__ */ new F())",
+        2,
+        &options,
+    );
 }

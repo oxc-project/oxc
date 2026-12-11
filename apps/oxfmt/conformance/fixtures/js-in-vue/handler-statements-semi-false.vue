@@ -17,5 +17,7 @@ b(); c()"
     @dragend="if (a) b()"
     @drop="function () { a(); }"
     @contextmenu="a() /* c */; b()"
+    @touchstart="/* prettier-ignore */ a(  ) /* c */; b()"
+    @touchend="/* prettier-ignore */ if (a) {  }; b()"
   ></button>
 </template>

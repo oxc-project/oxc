@@ -1,0 +1,20 @@
+---
+const x = "a";
+---
+
+<div class="p-4 flex">static</div>
+<div className="p-4 flex">static className</div>
+<div class:list="p-4 flex">static class:list, not sorted</div>
+<div title="p-4 flex">other</div>
+<div class={`p-4 flex ${x}`}>expression</div>
+<div class:list={["p-4 flex", { "m-2 block": x }]}>class:list</div>
+<div title={"p-4 flex"}>other expression</div>
+<Card class="p-4 flex" />
+<Card class='p-4 flex' />
+<Card myClassProp="p-4 flex" />
+<Card title="p-4 flex" />
+<Card class={`p-4 flex ${x}`} />
+<Card class:list={["p-4 flex"]} />
+<Card myClassProp={"p-4 flex"} />
+<Card class="z-1 p-\
+4 flex" />
