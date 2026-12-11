@@ -17,7 +17,9 @@ const Bar = isForgetEnabled_Fixtures() ? function Bar(props) {
 		t0 = $[1];
 	}
 	return t0;
-} : function Bar(props) {
+} : 
+// @enableEmitInstrumentForget @compilationMode:"annotation" @gating
+function Bar(props) {
 	"use forget";
 	return <div>{props.bar}</div>;
 };

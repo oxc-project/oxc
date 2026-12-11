@@ -81,11 +81,13 @@ export const FIXTURE_ENTRYPOINT = {
 			cond: true,
 			hasAB: false
 		},
+		(
+		// preserve nullthrows
 		{
 			input: { a: { b: undefined } },
 			cond: true,
 			hasAB: true
-		},
+		}),
 		{
 			input: { a: null },
 			cond: true,
