@@ -107,7 +107,7 @@ fn derive_struct(struct_def: &StructDef, schema: &Schema) -> TokenStream {
             } else if struct_field_is_semantic_id_cell_option(field, schema) {
                 // `Cell<Option<Id>>` semantic ID fields (`scope_id`, `symbol_id`, `reference_id`, `label_id`)
                 // clone via `SemanticId::clone_cell_option_id`, which keeps the ID or resets it to `None`,
-                // depending on `with_semantic_ids`.
+                // depending on `options.semantic_ids`.
                 //
                 // The generic `Option<T>` / `Cell<T>` `CloneIn` impls can't produce that reset -
                 // `Option<T>`'s impl maps over `Some`, which would reset `Some(id)` to `Some(dummy)`, not `None`.

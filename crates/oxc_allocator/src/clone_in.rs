@@ -9,7 +9,7 @@ use std::{
 
 use crate::{Allocator, Box, HashMap, Vec};
 
-/// Option to pass to [`CloneIn::clone_in_impl`] to determine how to clone semantic IDs.
+/// How [`CloneIn`] clones semantic IDs. Set in [`CloneInOptions::semantic_ids`].
 ///
 /// * [`CloneInSemanticIds::With`] to clone by copying current value.
 /// * [`CloneInSemanticIds::Without`] to clone by substituting a dummy value -
@@ -24,11 +24,10 @@ pub enum CloneInSemanticIds {
     Without = u32::MAX,
 }
 
-/// Options to pass to [`CloneIn::clone_in_impl`] and [`CloneInSize::clone_in_size`].
+/// Options for [`CloneIn::clone_in_impl`] and [`CloneInSize::clone_in_size`].
 ///
-/// [`new`] gives options which copy every string, so the clone is independent of the original.
-/// [`share_source`] clones strings which lie inside a source text as slices of another text with
-/// the same contents, instead of copying each of them.
+/// [`new`] copies every string, so the clone doesn't borrow from the original.
+/// [`share_source`] clones strings from a source text as slices of another text instead.
 ///
 /// [`new`]: Self::new
 /// [`share_source`]: Self::share_source
@@ -36,19 +35,18 @@ pub enum CloneInSemanticIds {
 pub struct CloneInOptions<'a> {
     /// How to clone semantic IDs.
     pub semantic_ids: CloneInSemanticIds,
-    /// Source text which strings inside it are cloned as slices of. See [`share_source`].
+    /// Set by [`share_source`].
     ///
     /// [`share_source`]: Self::share_source
     source: Option<CloneInSource<'a>>,
 }
 
-/// Where strings inside a source text are cloned to. See [`CloneInOptions::share_source`].
+/// The texts given to [`CloneInOptions::share_source`].
 #[derive(Clone, Copy)]
 struct CloneInSource<'a> {
-    /// Address of the start of the source text which strings being cloned lie inside.
+    /// Address of the start of `from`. Its length isn't kept, so `to` bounds which strings are shared.
     from_addr: usize,
-    /// Text with the same contents as that source text. A string being cloned which lies inside
-    /// the source text is cloned as the slice of `to` at the same offset.
+    /// The text which strings are cloned as slices of.
     to: &'a str,
 }
 
@@ -59,18 +57,21 @@ impl<'a> CloneInOptions<'a> {
         Self { semantic_ids, source: None }
     }
 
-    /// Clone every string which lies inside `from` as the slice of `to` at the same offset,
-    /// instead of copying it. Strings which don't lie inside `from` are still copied.
+    /// Clone strings from `from` as slices of `to`, instead of copying them.
     ///
-    /// `to` normally has the same contents as `from`, and the clone borrows it. For an AST,
-    /// `from` is `Program::source_text`, and the parser keeps most strings as slices of it (with
-    /// `Parser::new` it is the text the caller passed in; `Source` copies the text into the
-    /// arena first). `to` can be:
+    /// A string which starts `n` bytes after the start of `from` is cloned as `to[n..n + len]`,
+    /// if that slice exists and has the same bytes. Any other string is copied. So a clone always
+    /// has the contents of the original, whatever `to` holds. When `to` is `from`, the slice is
+    /// the string itself, and nothing is compared.
     ///
-    /// * `from` itself, for a clone in the arena `from` is in.
-    /// * Text the caller keeps for as long as the clone, e.g. the text the source was parsed from.
-    /// * A copy of `from` in the arena the clone goes into. The clone is then independent of
-    ///   the original arena, which can be dropped. Make the copy first, and count its size:
+    /// The clone borrows `to`. For an AST, `from` is `Program::source_text`, which the parser
+    /// keeps most strings as slices of. `to` can be:
+    ///
+    /// * `from` itself, to clone into the arena `from` is in.
+    /// * The text the caller parsed, if the caller keeps it as long as the clone. With `Source`,
+    ///   the parser copies that text into its arena, so `from` is the copy, not the caller's text.
+    /// * A copy of `from` in the arena the clone goes into, so the original arena can be dropped.
+    ///   Allocate the copy first, and add its size to the clone's:
     ///
     /// ```
     /// use oxc_allocator::{Allocator, CloneIn, CloneInOptions, CloneInSemanticIds, CloneInSize, Vec};
@@ -81,7 +82,7 @@ impl<'a> CloneInOptions<'a> {
     /// let original = Vec::from_iter_in([&source[4..7], &source[10..13]], &allocator);
     ///
     /// let options = CloneInOptions::new(CloneInSemanticIds::Without);
-    /// // `to` doesn't change the size, so `source` can stand in for the copy, which doesn't exist yet
+    /// // A `to` with the same contents gives the same size, so `source` stands in for the copy
     /// let size = original.clone_in_size(&options.share_source(&source, &source))
     ///     + source.as_str().clone_in_size(&options);
     /// let new_allocator = Allocator::with_exact_capacity(size);
@@ -93,11 +94,6 @@ impl<'a> CloneInOptions<'a> {
     /// assert_eq!(cloned[0].as_ptr(), copy[4..].as_ptr());
     /// assert!(new_allocator.used_bytes() <= size);
     /// ```
-    ///
-    /// Each string is shared only if the slice of `to` has the same bytes as the string, so a
-    /// clone always has the contents of the original, even if `to` differs from `from` or `from`
-    /// changed after this call. When `to` is the same text as `from`, the slice is the string
-    /// itself and nothing is compared; otherwise each shared string is compared once.
     #[inline]
     #[must_use]
     pub fn share_source(self, from: &str, to: &'a str) -> Self {
@@ -105,8 +101,10 @@ impl<'a> CloneInOptions<'a> {
         Self { semantic_ids: self.semantic_ids, source: Some(source) }
     }
 
-    /// The clone of `s`, as a slice of the text `share_source` was given as `to`, if `s` lies
-    /// inside the source text and that slice has the same contents.
+    /// The slice of `to` which `s` is cloned as, or `None` if `s` is copied.
+    /// See [`share_source`](Self::share_source).
+    ///
+    /// For hand-written [`CloneIn`] and [`CloneInSize`] impls of string types.
     #[inline]
     pub fn shared_str(&self, s: &str) -> Option<&'a str> {
         let source = self.source?;
@@ -115,8 +113,10 @@ impl<'a> CloneInOptions<'a> {
         same_bytes(shared.as_bytes(), s.as_bytes()).then_some(shared)
     }
 
-    /// The clone of `bytes`, as a slice of the text `share_source` was given as `to`, if `bytes`
-    /// lies inside the source text and that slice has the same contents.
+    /// The slice of `to` which `bytes` is cloned as, or `None` if `bytes` is copied.
+    /// See [`share_source`](Self::share_source).
+    ///
+    /// For hand-written [`CloneIn`] and [`CloneInSize`] impls of string types.
     #[inline]
     pub fn shared_bytes(&self, bytes: &[u8]) -> Option<&'a [u8]> {
         let source = self.source?;
@@ -126,11 +126,11 @@ impl<'a> CloneInOptions<'a> {
     }
 }
 
-/// `shared` has the same bytes as `original`. A clone of a string must have the same contents:
-/// `Ident` relies on it for its hash, and `JSStr` for its encoding. `CloneInOptions` keeps only
-/// the address of the source text, so the slice at the same offset is checked, not assumed.
-/// Two slices with the same address and length are the same memory, so a string shared with
-/// itself needs no compare.
+/// Whether `shared` has the same bytes as `original`.
+///
+/// `CloneInSource` keeps only the address of `from`, so the bytes of `to` at the same offset are
+/// compared: a clone must have the same contents, which `Ident`'s hash and `JSStr`'s encoding
+/// rely on. Two slices with the same address and length are the same memory, so need no compare.
 #[inline]
 fn same_bytes(shared: &[u8], original: &[u8]) -> bool {
     std::ptr::eq(shared, original) || shared == original
@@ -219,14 +219,20 @@ pub trait CloneIn<'new_alloc>: Sized {
     ) -> Self::Cloned;
 }
 
-/// Size of the arena space which [`CloneIn::clone_in_impl`] uses to clone a value with the same options.
+/// Upper bound of the arena space which [`CloneIn::clone_in_impl`] uses to clone a value.
 ///
-/// Every allocation counts as its size rounded up to 8 bytes, plus the extra alignment it can need
-/// above 8. That is never less than the space the allocations take, in whatever order they are made,
-/// so an arena created with [`Allocator::with_exact_capacity`] of this size holds the clone without
-/// growing. The only overestimate is padding after strings whose length isn't a multiple of 8.
+/// Pass the options used to clone, or ones whose `to` has the same contents: the size counts the
+/// strings which those options copy (see [`CloneInOptions::share_source`]).
 ///
-/// It is implemented by the `CloneIn` derive, and by hand for types with a hand-written `CloneIn`.
+/// An [`Allocator`] created with [`Allocator::with_exact_capacity`] of this size holds the clone
+/// without growing. Every allocation counts as its size rounded up to a multiple of 8, plus
+/// `align - 8` if its alignment is more than 8. That is enough in whatever order the allocations
+/// are made: the arena allocates downwards from a 16-aligned address, and each allocation starts
+/// at most its count below the previous start rounded down to a multiple of 8. The size can
+/// exceed the space used by up to 7 bytes per allocation, plus the extra alignment counted.
+///
+/// The `CloneIn` derive implements it, so a type with a hand-written `CloneIn` needs a hand-written
+/// `CloneInSize` too, to be a field of a type which derives `CloneIn`.
 pub trait CloneInSize {
     /// Size of the arena space which cloning `self` with `options` uses.
     fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize;
@@ -280,6 +286,7 @@ where
 impl<T: CloneInSize> CloneInSize for Box<'_, T> {
     #[inline]
     fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+        // `T::Cloned` is `T` with another lifetime, so it has the same layout
         clone_in_alloc_size(Layout::new::<T>()) + self.as_ref().clone_in_size(options)
     }
 }

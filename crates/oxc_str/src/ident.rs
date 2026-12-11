@@ -480,7 +480,7 @@ impl<'new_alloc> CloneIn<'new_alloc> for Ident<'_> {
             options.shared_str(self.as_str()).unwrap_or_else(|| allocator.alloc_str(self.as_str()));
         let ptr = NonNull::from_ref(s).cast::<u8>();
         // SAFETY: `ptr` points to a `&str`, with length `self.ident_len()`.
-        // The `&str` is a slice of the source text which `options` share, or was just allocated,
+        // The `&str` is a slice of the text which `options` shares, or a copy in `allocator`,
         // so it lives for `'new_alloc`.
         // `hash` is taken from an existing `Ident` containing the same string,
         // which was originally calculated with `ident_hash`.

@@ -529,8 +529,9 @@ impl<'new_alloc> CloneIn<'new_alloc> for JSStr<'_> {
             Some(bytes) => bytes,
             None => allocator.alloc_slice_copy(self.as_bytes()),
         };
-        // SAFETY: Copying identical bytes preserves canonical WTF-8, the
-        // surrogate flag, and the u32 length bound. Storage belongs to the new arena.
+        // SAFETY: `bytes` are the same as `self`'s, so they keep canonical WTF-8, the surrogate
+        // flag and the u32 length bound. They are a slice of the text which `options` shares,
+        // or a copy in `allocator`, so they live for `'new_alloc`.
         unsafe { JSStr::from_bytes_unchecked(bytes, self.has_lone_surrogate()) }
     }
 }
