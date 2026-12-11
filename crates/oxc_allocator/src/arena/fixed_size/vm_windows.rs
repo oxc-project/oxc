@@ -60,6 +60,13 @@ pub(super) const PAGE_SIZE: usize = 4096;
 /// const RESERVED_SIZE: usize = 1 << 32; // 4 GiB
 /// let start_ptr = VirtualMemory::reserve(RESERVED_SIZE).unwrap();
 ///
+/// // Free the parts of the reservation outside the region to keep (does nothing on Windows).
+/// // Here we keep the whole reservation.
+/// let (backing_ptr, backing_size) = unsafe {
+///     VirtualMemory::trim(start_ptr, RESERVED_SIZE, start_ptr, RESERVED_SIZE)
+/// }
+/// .unwrap();
+///
 /// // Offset pointers to anywhere within reservation using `add` and `sub`
 /// // (not `wrapping_add` / `wrapping_sub`), even though this memory is not committed yet
 /// let end_ptr = unsafe { start_ptr.add(RESERVED_SIZE) };
@@ -88,8 +95,9 @@ pub(super) const PAGE_SIZE: usize = 4096;
 /// let size = unsafe { end_ptr.offset_from_unsigned(start_ptr) };
 /// assert_eq!(size, RESERVED_SIZE);
 ///
-/// // Free the whole reservation, including both committed and uncommitted regions
-/// unsafe { VirtualMemory::free(start_ptr, RESERVED_SIZE) }.unwrap();
+/// // Free the whole reservation, including both committed and uncommitted regions.
+/// // Pass the pointer and size which `trim` returned.
+/// unsafe { VirtualMemory::free(backing_ptr, backing_size) }.unwrap();
 /// ```
 ///
 /// # Pointer provenance
@@ -152,6 +160,48 @@ impl VirtualMemory {
         NonNull::new(reservation_ptr.cast::<u8>()).ok_or_else(io::Error::last_os_error)
     }
 
+    /// Free the parts of a reservation made via [`reserve`] which are outside the region
+    /// `keep_ptr..keep_ptr + keep_size`, if the platform allows it.
+    ///
+    /// On success, returns pointer to start of the reservation and its size, after trimming.
+    /// The size is no larger than `reservation_size`. Pass them to [`free`] to free the reservation.
+    ///
+    /// If trimming fails, frees the whole reservation, and returns `Err`.
+    /// The reservation must not be used after that, and must not be passed to [`free`].
+    ///
+    /// Windows can only free a reservation as a whole, so this does nothing, and always returns `Ok`
+    /// with `reservation_ptr` and `reservation_size` unchanged.
+    /// The parts outside the region consume address space, but no memory.
+    ///
+    /// # Panics
+    ///
+    /// Panics if trimming fails, and then freeing the whole reservation fails too.
+    /// This implementation never fails, so never panics.
+    ///
+    /// # SAFETY
+    ///
+    /// * `reservation_ptr` must be the start of a reservation made by [`reserve`],
+    ///   and `reservation_size` must be the value passed to [`reserve`].
+    /// * `keep_ptr` must be derived from `reservation_ptr`.
+    /// * `keep_ptr..keep_ptr + keep_size` must lie within the reservation.
+    /// * `keep_ptr` must be aligned on [`PAGE_SIZE`].
+    /// * `keep_size` must be a multiple of [`PAGE_SIZE`].
+    /// * Memory outside the region must not be accessed after this call.
+    ///
+    /// [`reserve`]: Self::reserve
+    /// [`free`]: Self::free
+    #[expect(clippy::inline_always, clippy::unnecessary_wraps)]
+    #[inline(always)] // Because it's a no-op
+    pub unsafe fn trim(
+        reservation_ptr: NonNull<u8>,
+        reservation_size: usize,
+        keep_ptr: NonNull<u8>,
+        keep_size: usize,
+    ) -> io::Result<(NonNull<u8>, usize)> {
+        let _ = (keep_ptr, keep_size);
+        Ok((reservation_ptr, reservation_size))
+    }
+
     /// Commit `size` bytes of memory at `ptr`, mapped read+write.
     ///
     /// Committing memory which is already committed succeeds.
@@ -160,11 +210,13 @@ impl VirtualMemory {
     ///
     /// # SAFETY
     ///
-    /// * `ptr..ptr + size` must lie within an existing reservation made via [`reserve`].
+    /// * `ptr..ptr + size` must lie within an existing reservation made via [`reserve`]
+    ///   (and within the part of it returned by [`trim`], if it has been trimmed).
     /// * `ptr` must be aligned on [`PAGE_SIZE`].
     /// * `size` must be greater than 0.
     ///
     /// [`reserve`]: Self::reserve
+    /// [`trim`]: Self::trim
     pub unsafe fn commit(ptr: NonNull<u8>, size: usize) -> io::Result<()> {
         // SAFETY: Caller guarantees the range lies within an existing reservation.
         // On success, returns a non-null pointer to the start of the committed page range.
@@ -189,13 +241,14 @@ impl VirtualMemory {
     ///
     /// # SAFETY
     ///
-    /// * `reservation_ptr` must be the start of a reservation made by [`reserve`]
-    ///   (either the original pointer, or one derived from it, with the same address).
-    /// * `size` must be the same value passed to [`reserve`].
+    /// * `reservation_ptr` and `size` must be the pointer and size returned by [`trim`] for a reservation
+    ///   made by [`reserve`]. `reservation_ptr` can be the original pointer, or one derived from it,
+    ///   with the same address.
     /// * This reservation must not have been already freed.
     /// * Memory in the reservation must not be accessed after this call.
     ///
     /// [`reserve`]: Self::reserve
+    /// [`trim`]: Self::trim
     pub unsafe fn free(reservation_ptr: NonNull<u8>, size: usize) -> io::Result<()> {
         let _ = size;
 
@@ -210,7 +263,9 @@ impl VirtualMemory {
         // Returns non-zero on success. Docs state:
         // > If the function succeeds, the return value is nonzero.
         //
-        // SAFETY: Caller guarantees `reservation_ptr` is the start of a live reservation.
+        // SAFETY: Caller guarantees `reservation_ptr` was returned by `trim` for a reservation which
+        // has not been freed already. `trim` returns the pointer returned by `reserve` unchanged,
+        // so `reservation_ptr` is the start of a live reservation.
         let result =
             unsafe { VirtualFree(reservation_ptr.as_ptr().cast::<c_void>(), 0, MEM_RELEASE) };
         if result == 0 { Err(io::Error::last_os_error()) } else { Ok(()) }

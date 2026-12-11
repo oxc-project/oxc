@@ -122,14 +122,6 @@ const CONTAINER_SIZE: usize = match round_up_to(BLOCK_SIZE, PAGE_SIZE) {
 /// `CONTAINER_SIZE + CONTAINER_ALIGN` is page-aligned (both terms are).
 const RESERVED_SIZE: usize = CONTAINER_SIZE + CONTAINER_ALIGN;
 
-/// Layout of Reserved region. Stored in `ChunkFooter::layout` for record-keeping.
-/// `VirtualFree(MEM_RELEASE)` only needs the start address, so the layout's contents don't matter
-/// for deallocation. However our `#[cfg(miri)]` stub does need the actual reserved size.
-const RESERVED_LAYOUT: Layout = match Layout::from_size_align(RESERVED_SIZE, PAGE_SIZE) {
-    Ok(layout) => layout,
-    Err(_) => unreachable!(),
-};
-
 /// Size of the region at the end of the Container which is committed initially.
 ///
 /// `FIRST_ALLOCATION_GOAL` (16 KiB), rounded up to a multiple of `PAGE_SIZE`.
@@ -153,8 +145,6 @@ const _: () = {
     // We make it explicit so we don't depend on that behaviour.
     assert!(RESERVED_SIZE.is_multiple_of(PAGE_SIZE));
 };
-
-const _: () = assert!(RESERVED_LAYOUT.size() > 0);
 
 /// Offset within the Container of the start of the initially committed region (which contains the `ChunkFooter`).
 const INITIAL_COMMITTED_START_OFFSET: usize = CONTAINER_SIZE - INITIAL_COMMIT_SIZE;
@@ -182,6 +172,7 @@ impl<const MIN_ALIGN: usize> Arena<MIN_ALIGN> {
     ///
     /// Reserves `RESERVED_SIZE` bytes of address space.
     /// Within that, locates the Container region (`CONTAINER_SIZE` bytes (2 GiB), aligned on `CONTAINER_ALIGN` (4 GiB)).
+    /// Then frees the rest of the reservation, if the platform allows it.
     ///
     /// Commits the last `INITIAL_COMMIT_SIZE` bytes of the Container region (where the `ChunkFooter` lives).
     /// Subsequent allocations can grow the committed region downwards on demand via `grow_fixed_size_chunk`.
@@ -189,13 +180,13 @@ impl<const MIN_ALIGN: usize> Arena<MIN_ALIGN> {
     ///
     /// `id` is stored in the `ChunkFooter`, and can be retrieved with [`Arena::fixed_size_id`].
     ///
-    /// Returns `None` if the reservation or initial commit fails.
+    /// Returns `None` if reserving, trimming, or the initial commit fails.
     ///
     /// See module-level docs for the rationale and platform-specific allocation strategy.
     ///
     /// # Panics
     ///
-    /// Panics if `VirtualFree` fails while freeing the reservation after a failed commit (should never happen).
+    /// Panics if freeing the reservation fails after a failed trim or commit (should never happen).
     pub fn new_fixed_size(id: u32) -> Option<Self> {
         // Reserve `CONTAINER_SIZE + CONTAINER_ALIGN` bytes of address space, without committing any pages
         let reservation_ptr = VirtualMemory::reserve(RESERVED_SIZE).ok()?;
@@ -223,6 +214,20 @@ impl<const MIN_ALIGN: usize> Arena<MIN_ALIGN> {
         };
         debug_assert!(is_pointer_aligned_to(container_ptr, CONTAINER_ALIGN));
 
+        // Free the parts of the reservation outside the Container, if the platform allows it.
+        // `backing_ptr` and `backing_size` describe what remains of the reservation.
+        // If trimming fails, `trim` frees the whole reservation, so just return `None`.
+        // SAFETY: `reservation_ptr` was just returned by `VirtualMemory::reserve(RESERVED_SIZE)`.
+        // `container_ptr` is derived from `reservation_ptr` (via `add`, above).
+        // The Container lies within the reservation (see above).
+        // `container_ptr` is aligned on `CONTAINER_ALIGN`, which is a multiple of `PAGE_SIZE` (asserted above).
+        // `CONTAINER_SIZE` is a multiple of `PAGE_SIZE` by construction.
+        // Nothing outside the Container is accessed after this.
+        let (backing_ptr, backing_size) = unsafe {
+            VirtualMemory::trim(reservation_ptr, RESERVED_SIZE, container_ptr, CONTAINER_SIZE)
+        }
+        .ok()?;
+
         // Get pointer to the start of the initial committed region within the Container
         // (the region that contains `ChunkFooter`).
         // SAFETY: `INITIAL_COMMITTED_START_OFFSET < CONTAINER_SIZE`, and the Container's `CONTAINER_SIZE` bytes
@@ -231,16 +236,24 @@ impl<const MIN_ALIGN: usize> Arena<MIN_ALIGN> {
         debug_assert!(is_pointer_aligned_to(committed_ptr, PAGE_SIZE));
 
         // Commit the initial region - the last `INITIAL_COMMIT_SIZE` bytes of the Container.
-        // SAFETY: `committed_ptr` is page-aligned and within the reservation we just made.
+        // SAFETY: `committed_ptr` is page-aligned and within the Container, which remains reserved after trimming.
         let commit_result = unsafe { VirtualMemory::commit(committed_ptr, INITIAL_COMMIT_SIZE) };
         if commit_result.is_err() {
             // Commit failed - free the reservation before returning.
-            // SAFETY: `reservation_ptr` was just returned by `VirtualMemory::reserve(RESERVED_SIZE)`.
-            unsafe { VirtualMemory::free(reservation_ptr, RESERVED_SIZE) }.unwrap_or_else(|err| {
+            // SAFETY: `backing_ptr` and `backing_size` were just returned by `VirtualMemory::trim`.
+            unsafe { VirtualMemory::free(backing_ptr, backing_size) }.unwrap_or_else(|err| {
                 panic!("`VirtualFree` failed during cleanup: {err}");
             });
             return None;
         }
+
+        // Layout of what remains of the reservation, to store in `ChunkFooter` for record-keeping.
+        // `dealloc_fixed_size_arena_chunk` passes its size to `VirtualMemory::free`.
+        // SAFETY: `PAGE_SIZE` is a power of 2 (asserted above).
+        // `VirtualMemory::trim` returns a size no larger than the reservation's size (`RESERVED_SIZE`),
+        // which is a multiple of `PAGE_SIZE`, and much less than `isize::MAX`. So rounding `backing_size`
+        // up to a multiple of `PAGE_SIZE` cannot exceed `isize::MAX`.
+        let backing_layout = unsafe { Layout::from_size_align_unchecked(backing_size, PAGE_SIZE) };
 
         // Construct the Arena via `from_raw_parts`.
         //
@@ -252,23 +265,17 @@ impl<const MIN_ALIGN: usize> Arena<MIN_ALIGN> {
         // * `committed_ptr` is page-aligned (so `CHUNK_ALIGN`-aligned, since `PAGE_SIZE >= CHUNK_ALIGN`).
         // * `INITIAL_CHUNK_SIZE` is asserted statically to be `>= CHUNK_FOOTER_SIZE` and a multiple of `CHUNK_ALIGN`.
         // * `committed_ptr..committed_ptr + INITIAL_CHUNK_SIZE` lies within
-        //   `reservation_ptr..reservation_ptr + RESERVED_SIZE`: The Container is within the reservation,
-        //   and `committed_ptr + INITIAL_CHUNK_SIZE` = Block end <= Container end <= Reserved end.
-        // * The reservation was made via `VirtualAlloc` with `MEM_RESERVE`. The Arena's `Drop` impl
-        //   delegates to `dealloc_fixed_size_arena_chunk` (because `is_fixed_size` is `true`),
-        //   which correctly calls `VirtualFree(MEM_RELEASE)` on the reservation.
+        //   `backing_ptr..backing_ptr + backing_size`: The Container is within what remains of the reservation
+        //   after trimming, and `committed_ptr + INITIAL_CHUNK_SIZE` = Block end <= Container end.
+        // * `backing_ptr` and `backing_size` describe what remains of a reservation made by `VirtualMemory::reserve`.
+        //   The Arena's `Drop` impl delegates to `dealloc_fixed_size_arena_chunk` (because `is_fixed_size` is `true`),
+        //   which frees it by passing `backing_ptr` and `backing_layout.size()` to `VirtualMemory::free`.
         // * The initially committed region contains both `committed_ptr` and the `ChunkFooter` slot,
         //   so writes there are valid.
         // * The chunk region is the committed part of a block reserved by this function,
         //   so the chunk can grow by committing more memory in the Container.
         let arena = unsafe {
-            Self::from_raw_parts(
-                committed_ptr,
-                INITIAL_CHUNK_SIZE,
-                reservation_ptr,
-                RESERVED_LAYOUT,
-                id,
-            )
+            Self::from_raw_parts(committed_ptr, INITIAL_CHUNK_SIZE, backing_ptr, backing_layout, id)
         };
 
         Some(arena)
@@ -364,12 +371,13 @@ impl<const MIN_ALIGN: usize> Arena<MIN_ALIGN> {
         debug_assert!(delta_committed > 0);
 
         // SAFETY: `new_committed_start_addr >= container_start_addr`, so subtracting `delta_committed`
-        // from `chunk_start_ptr` stays in-bounds of the reservation
+        // from `chunk_start_ptr` stays in-bounds of the Container, which remains reserved after trimming
         let new_committed_start_ptr = unsafe { chunk_start_ptr.sub(delta_committed) };
         debug_assert!(is_pointer_aligned_to(new_committed_start_ptr, PAGE_SIZE));
 
         // Commit the new pages: `new_committed_start_ptr..chunk_start_ptr`.
-        // SAFETY: `new_committed_start_ptr` is page-aligned and within the reservation. `delta_committed` is non-zero.
+        // SAFETY: `new_committed_start_ptr` is page-aligned, and `new_committed_start_ptr..chunk_start_ptr`
+        // is within the Container, which remains reserved after trimming. `delta_committed` is non-zero.
         let commit_result =
             unsafe { VirtualMemory::commit(new_committed_start_ptr, delta_committed) };
         if commit_result.is_err() {
@@ -393,7 +401,7 @@ impl<const MIN_ALIGN: usize> Arena<MIN_ALIGN> {
 ///
 /// `release_fixed_size_chunk` calls this function when the last owner of the chunk releases it.
 ///
-/// This frees the entire reservation (committed and uncommitted parts) via `VirtualFree`.
+/// This frees what remains of the reservation (committed and uncommitted parts) via `VirtualMemory::free`.
 ///
 /// # SAFETY
 ///
@@ -415,8 +423,8 @@ pub unsafe fn dealloc_fixed_size_arena_chunk(footer_ptr: NonNull<ChunkFooter>) {
     );
 
     // SAFETY: Each `ChunkFooter`'s `backing_alloc_ptr` and `layout` describe its backing allocation.
-    // Caller guarantees chunk was created with `Arena::new_fixed_size`, so backing allocation was made
-    // via `VirtualMemory::reserve` with `layout.size()` bytes.
+    // Caller guarantees chunk was created with `Arena::new_fixed_size`, so `backing_alloc_ptr` and `layout.size()`
+    // are the pointer and size returned by `VirtualMemory::trim` for a reservation made by `VirtualMemory::reserve`.
     unsafe { VirtualMemory::free(backing_alloc_ptr, layout.size()) }.unwrap_or_else(|err| {
         panic!("`VirtualFree` failed: {err}");
     });
