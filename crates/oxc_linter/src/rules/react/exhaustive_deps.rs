@@ -1159,18 +1159,16 @@ fn is_stable_value<'a, 'b>(
 
             {
                 // if the variables is a function, check whether the function is stable
-                let function_body = match init.get_inner_expression() {
+                let function = match init.get_inner_expression() {
                     Expression::ArrowFunctionExpression(arrow_func) => {
-                        Some(CallbackBody::Arrow(&arrow_func.body))
+                        Some(CallbackNode::ArrowFunction(arrow_func))
                     }
-                    Expression::FunctionExpression(func) => {
-                        func.body.as_deref().map(CallbackBody::Function)
-                    }
+                    Expression::FunctionExpression(func) => Some(CallbackNode::Function(func)),
                     _ => None,
                 };
-                if let Some(function_body) = function_body {
+                if let Some(function) = function {
                     return is_function_stable(
-                        function_body,
+                        &function,
                         declaration.id.get_binding_identifier().map(BindingIdentifier::symbol_id),
                         ctx,
                         component_scope_id,
@@ -1243,36 +1241,37 @@ fn is_stable_value<'a, 'b>(
                     })
         }
         AstKind::ArrowFunctionExpression(arrow_func) => is_function_stable(
-            CallbackBody::Arrow(&arrow_func.body),
+            &CallbackNode::ArrowFunction(arrow_func),
             None,
             ctx,
             component_scope_id,
             visited,
         ),
-        AstKind::Function(func) => {
-            let Some(function_body) = func.body.as_deref() else { return false };
-
-            is_function_stable(
-                CallbackBody::Function(function_body),
-                None,
-                ctx,
-                component_scope_id,
-                visited,
-            )
-        }
+        AstKind::Function(func) => is_function_stable(
+            &CallbackNode::Function(func),
+            None,
+            ctx,
+            component_scope_id,
+            visited,
+        ),
         _ => false,
     }
 }
 
-fn is_function_stable<'a, 'b>(
-    function_body: CallbackBody<'a, 'b>,
+fn is_function_stable<'a>(
+    function: &CallbackNode<'a>,
     function_symbol_id: Option<SymbolId>,
-    ctx: &'b LintContext<'a>,
+    ctx: &LintContext<'a>,
     component_scope_id: ScopeId,
     visited: &mut FxHashSet<SymbolId>,
 ) -> bool {
+    let Some(function_body) = function.body() else { return false };
+
     let deps = {
         let mut collector = ExhaustiveDepsVisitor::new(ctx.semantic(), None);
+        // Default parameter values are evaluated on every call, so values they read
+        // are captured just like the ones read in the body.
+        collector.visit_formal_parameters(function.parameters());
         function_body.visit(&mut collector);
         collector.found_dependencies
     };
@@ -3033,6 +3032,25 @@ const Component = ({ filter }) => {
         r"function MyComponent(props) {
           useEffect(() => { let x = 0; x = props.a; }, [props.a]);
         }",
+        // Default parameter values that read nothing from render keep a function stable.
+        r"function MyComponent() {
+          const [, setState] = useState();
+          const handleNext = (value = 1, double = value * 2) => {
+            setState(double);
+          };
+          useEffect(() => {
+            return Store.subscribe(handleNext);
+          }, []);
+        }",
+        r"const LIMIT = 10;
+        function MyComponent() {
+          function handleNext(size = LIMIT) {
+            console.log(size);
+          }
+          useEffect(() => {
+            return Store.subscribe(handleNext);
+          }, []);
+        }",
     ];
 
     let fail = vec![
@@ -4667,6 +4685,25 @@ const Component = ({ filter }) => {
           useEffect(() => {
             setState.call(null, 1);
           });
+        }",
+        // Default parameter values are evaluated on every call, so a function whose
+        // defaults read props or state captures them and changes on every render.
+        r"function MyComponent({ flag }) {
+          const handleNext = (value = flag) => {
+            console.log(value);
+          };
+          useEffect(() => {
+            return Store.subscribe(handleNext);
+          }, []);
+        }",
+        r"function MyComponent() {
+          const [flag] = useState(false);
+          function handleNext({ enabled = flag } = {}) {
+            console.log(enabled);
+          }
+          useEffect(() => {
+            return Store.subscribe(handleNext);
+          }, []);
         }",
     ];
 

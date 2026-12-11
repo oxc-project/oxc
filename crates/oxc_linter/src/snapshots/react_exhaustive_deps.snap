@@ -3340,6 +3340,30 @@ source: crates/oxc_linter/src/tester.rs
    ╰────
   help: Consider adding an empty list of dependencies to make it clear which values are intended to be stable.
 
+  ⚠ react-hooks(exhaustive-deps): React Hook useEffect has a missing dependency: 'handleNext'
+   ╭─[exhaustive_deps.tsx:7:14]
+ 5 │           useEffect(() => {
+ 6 │             return Store.subscribe(handleNext);
+   ·                                    ─────┬────
+   ·                                         ╰── useEffect uses `handleNext` here
+ 7 │           }, []);
+   ·              ──
+ 8 │         }
+   ╰────
+  help: Either include it or remove the dependency array.
+
+  ⚠ react-hooks(exhaustive-deps): React Hook useEffect has a missing dependency: 'handleNext'
+   ╭─[exhaustive_deps.tsx:8:14]
+ 6 │           useEffect(() => {
+ 7 │             return Store.subscribe(handleNext);
+   ·                                    ─────┬────
+   ·                                         ╰── useEffect uses `handleNext` here
+ 8 │           }, []);
+   ·              ──
+ 9 │         }
+   ╰────
+  help: Either include it or remove the dependency array.
+
   ⚠ react-hooks(exhaustive-deps): React Hook useSpecialEffect has a missing dependency: 'state'
    ╭─[exhaustive_deps.tsx:7:14]
  5 │             const someNumber: typeof state = 2;
