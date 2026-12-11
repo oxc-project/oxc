@@ -702,6 +702,20 @@ impl<'a> VisitJs<'a> for ExplicitTypesChecker<'a, '_> {
         self.visit_expression(&it.callee);
     }
 
+    fn visit_tagged_template_expression(&mut self, it: &TaggedTemplateExpression<'a>) {
+        // The interpolations of a tagged template are arguments of the tag call,
+        // implementation details of the exported value, not part of the module
+        // boundary. Still inspect the tag, the callee analogue of the tag call,
+        // like `visit_new_expression` does for `new`.
+        self.visit_expression(&it.tag);
+    }
+
+    fn visit_template_literal(&mut self, _it: &TemplateLiteral<'a>) {
+        // Interpolated expressions are not part of the module boundary either,
+        // even without a tag.
+        // ignore
+    }
+
     fn visit_jsx_element(&mut self, _it: &JSXElement<'a>) {
         // ignore
     }
@@ -1748,6 +1762,19 @@ mod test {
             ",
                 None,
             ),
+            // Tagged template interpolations are arguments of the tag call, not part
+            // of the module boundary (styled-components pattern, issue #31068).
+            (
+                "
+            export const Button = styled.button<{ $size: 'sm' | 'md' }>`
+              padding: ${({ $size }) => ($size === 'sm' ? '4px' : '8px')};
+            `;
+            ",
+                None,
+            ),
+            // Untagged template literal interpolations are not part of the module
+            // boundary either.
+            ("export const s = `x${(a) => a}y`;", None),
         ];
 
         let fail = vec![
