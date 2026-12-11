@@ -307,6 +307,12 @@ pub(crate) use safe_byte_match_table;
 /// the two are handled the same way, or where what follows the search tells them apart
 /// (e.g. dispatching on the byte to a byte handler). `continue_if` is not supported.
 ///
+/// Where the table's pattern does not match 0, the same search is available by replacing
+/// `handle_eof` with `stop_at_nul: true`. The search still ends at a NUL character, or the end
+/// of the source, and produces 0. The caller must tell the two apart, and continue the search
+/// if it is a NUL character. This is for where the byte which is searched for is tested first,
+/// so that the test for 0 is off the common path.
+///
 /// # SAFETY
 ///
 /// This macro consumes bytes from `lexer.source` according to the provided `SafeByteMatchTable`.
@@ -341,6 +347,22 @@ macro_rules! byte_search {
         // Without `handle_eof`, a zero byte ends the search, so the pattern must match 0
         const { assert!($table.matches_nul()) };
 
+        byte_search! {
+            lexer: $lexer,
+            table: $table,
+            start: $start,
+            stop_at_nul: true,
+        }
+    }};
+
+    // Without `handle_eof`, with provided `start` position. Search stops at a zero byte,
+    // whether table matches 0 or not.
+    (
+        lexer: $lexer:ident,
+        table: $table:ident,
+        start: $start:ident,
+        stop_at_nul: true,
+    ) => {{
         // SAFETY: See the implementation with `handle_eof` below, for why reading a batch
         // from `pos`, and advancing `pos`, cannot go out of bounds, and why the search ends
         // on a UTF-8 character boundary.

@@ -72,7 +72,10 @@ macro_rules! handle_string_literal {
 ///
 /// Otherwise evaluates to `Err(byte)`, and `handle_string_literal_rest!` handles the rest of the string:
 /// * `byte` is `\`, `\r` or `\n`: position of `lexer.source` is on that byte.
-/// * `byte` is 0: the source ended. Position of `lexer.source` is the end of the source.
+/// * `byte` is 0: position of `lexer.source` is on a NUL character, or is the end of the source.
+///
+/// The search for the end of the string does not check for the end of the source.
+/// The byte it stops on is only tested for 0 after it turns out not to be the closing quote.
 ///
 /// # SAFETY
 /// `$delimiter` must be an ASCII byte.
@@ -92,8 +95,7 @@ macro_rules! handle_plain_string_literal {
             lexer: $lexer,
             table: $table,
             start: after_opening_quote,
-            // `$table` does not match 0, so the search only produces it at EOF
-            handle_eof: 0,
+            stop_at_nul: true,
         };
 
         if next_byte == $delimiter {
@@ -118,7 +120,29 @@ macro_rules! handle_plain_string_literal {
 /// Position of `lexer.source` must be where `handle_plain_string_literal!` left it.
 macro_rules! handle_string_literal_rest {
     ($lexer:ident, $pos:ident, $delimiter:literal, $table:ident, $next_byte:ident) => {{
-        match $next_byte {
+        let mut next_byte = $next_byte;
+        if next_byte == 0 && !$lexer.source.is_eof() {
+            // A NUL character, which is legal in a string. Continue searching after it.
+            // This search skips any further NUL characters, and only produces 0 at EOF.
+            // SAFETY: Position of source is on a NUL character, which is ASCII,
+            // so after it is in bounds, and on a UTF-8 character boundary.
+            let after_nul = $lexer.source.position().add(1);
+            next_byte = byte_search! {
+                lexer: $lexer,
+                table: $table,
+                start: after_nul,
+                handle_eof: 0,
+            };
+            if next_byte == $delimiter {
+                // SAFETY: Macro user guarantees delimiter is ASCII, so consuming it cannot move
+                // `lexer.source` off a UTF-8 character boundary.
+                let end = $lexer.source.position().add(1);
+                $lexer.source.set_position(end);
+                return Kind::Str;
+            }
+        }
+
+        match next_byte {
             b'\\' => {
                 // SAFETY: Macro user guarantees byte at `$pos` is ASCII, so safe to advance past it.
                 let after_opening_quote = $pos.add(1);
@@ -131,7 +155,7 @@ macro_rules! handle_string_literal_rest {
             }
             _ => {
                 // Line break
-                debug_assert!(matches!($next_byte, b'\r' | b'\n'));
+                debug_assert!(matches!(next_byte, b'\r' | b'\n'));
                 $lexer.consume_char();
                 $lexer.error(diagnostics::unterminated_string($lexer.unterminated_range()));
                 Kind::Undetermined
