@@ -19,7 +19,7 @@ use oxc_str::{Ident, format_str};
 use oxc_syntax::{
     node::NodeId,
     reference::{ReferenceFlags, ReferenceId},
-    scope::ScopeFlags,
+    scope::{ScopeFlags, ScopeId},
     symbol::SymbolFlags,
 };
 
@@ -423,6 +423,16 @@ impl<'a> TraverseCtx<'a, MinifierState<'a>> {
             NodeId::DUMMY,
             span,
         );
+    }
+
+    /// Rename `symbol_id` in `scope_id` to `new_name` in `Scoping`.
+    pub fn rename_symbol(&mut self, symbol_id: SymbolId, scope_id: ScopeId, new_name: Ident<'_>) {
+        self.scoping.scoping_mut().rename_symbol(symbol_id, scope_id, new_name);
+    }
+
+    /// Reparent `scope_id` under `parent_id` in `Scoping`.
+    pub fn set_scope_parent_id(&mut self, scope_id: ScopeId, parent_id: Option<ScopeId>) {
+        self.scoping.scoping_mut().set_scope_parent_id(scope_id, parent_id);
     }
 
     /// Add `Read` to a write reference that now also reads its binding.

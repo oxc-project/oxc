@@ -1,3 +1,7 @@
+use oxc_allocator::Allocator;
+use oxc_codegen::Codegen;
+use oxc_minifier::{MangleOptions, Minifier, MinifierOptions};
+use oxc_parser::Source;
 use oxc_span::SourceType;
 
 use crate::{
@@ -5,6 +9,20 @@ use crate::{
     default_options, test, test_options, test_options_source_type, test_same, test_same_options,
     test_same_options_source_type, test_same_smallest, test_smallest,
 };
+
+fn minify_with_mangle(source_text: &str, source_type: SourceType) -> String {
+    let allocator = Allocator::default();
+    let ret = Source::from_str(source_text, source_type, &allocator).parse();
+    assert!(ret.diagnostics.is_empty(), "parse errors for:\n{source_text}");
+    let mut program = ret.program;
+    let options = MinifierOptions {
+        mangle: Some(MangleOptions::default()),
+        compress: Some(CompressOptions::smallest()),
+        ..MinifierOptions::default()
+    };
+    let ret = Minifier::new(options).minify(&allocator, &mut program);
+    Codegen::new().with_scoping(ret.scoping).build(&program).code
+}
 
 #[test]
 fn test_inline_single_use_function_declaration() {
@@ -313,6 +331,158 @@ fn keep_names_and_annotations() {
 }
 
 #[test]
+fn cross_scope_single_run_control_flow() {
+    test_smallest(
+        "function f(a) { return g(a); } if (cond) console.log(f(1));",
+        "cond && console.log(function(a) { return g(a); }(1));",
+    );
+    test_smallest(
+        "function f() { return g(); } { console.log(f()); }",
+        "console.log(function() { return g(); }());",
+    );
+    test_smallest(
+        "function f() { return g(); } switch (x) { case 1: console.log(f()); break; case 2: bar(); }",
+        "switch (x) { case 1: console.log(function() { return g(); }()); break; case 2: bar(); }",
+    );
+    test_smallest(
+        "function f() { return g(); } try { console.log(f()); } catch (e) { log(e); }",
+        "try { console.log(function() { return g(); }()); } catch (e) { log(e); }",
+    );
+    test_smallest(
+        "function f() { return g(); } try { work(); } catch (e) { console.log(f(), e); }",
+        "try { work(); } catch (e) { console.log(function() { return g(); }(), e); }",
+    );
+    test_smallest(
+        "function f() { return g(); } try { work(); } finally { console.log(f()); }",
+        "try { work(); } finally { console.log(function() { return g(); }()); }",
+    );
+
+    // Class heritage, static fields, and static blocks execute once.
+    test_smallest(
+        "function Base() { this.x = g(); } export class C extends Base {}",
+        "export class C extends function() { this.x = g(); } {}",
+    );
+    test_smallest(
+        "function f() { return g(); } export class C { static x = f; }",
+        "export class C { static x = function() { return g(); }; }",
+    );
+    test_smallest(
+        "function f() { return g(); } export class C { static { console.log(f()); } }",
+        "export class C { static { console.log(function() { return g(); }()); } }",
+    );
+    // Instance fields and methods are repeatable and not entered in single-run mode.
+    test_same_smallest("function f() { return g(); } export class C { x = f(); }");
+    test_same_smallest("function f() { return g(); } export class C { x = f; }");
+    test_same_smallest("function f() { return g(); } export class C { m() { return f(); } }");
+
+    // Functions referencing private members are not moved into nested class scopes.
+    test_same_smallest(
+        "export class Outer { #x = 1; m(o) { function f() { return o.#x; } return class { #x = 2; static y = f(); n() { return this.#x; } }; } }",
+    );
+}
+
+#[test]
+fn cross_scope_single_run_loops_with_and_shadowing() {
+    // Loop heads that execute once (`for` init, `for-in` / `for-of` right) allow inlining.
+    test_smallest(
+        "function f() { return g(); } for (let i = f(); i < 10; i++) log(i);",
+        "for (let i = function() { return g(); }(); i < 10; i++) log(i);",
+    );
+    test_smallest(
+        "function f() { return g(); } for (let k in f()) log(k);",
+        "for (let k in function() { return g(); }()) log(k);",
+    );
+    test_smallest(
+        "function f() { return g(); } for (let v of f()) log(v);",
+        "for (let v of function() { return g(); }()) log(v);",
+    );
+
+    // Loop bodies / tests / updates do NOT inline.
+    test_same_smallest("function f() { return g(); } for (let i = 0; f(); i++) log(i);");
+    test_same_smallest("function f() { return g(); } for (let i = 0; i < 10; i += f()) log(i);");
+    test_smallest(
+        "function f() { return g(); } while (cond) console.log(f());",
+        "function f() { return g(); } for (; cond;) console.log(f());",
+    );
+    test_same_smallest("function f() { return g(); } do console.log(f()); while (cond);");
+
+    // `with` object expression executes outside the `with` scope; body does not inline.
+    test_options_source_type(
+        "function f() { return g(); } with (f()) log(x);",
+        "with (function() { return g(); }()) log(x);",
+        SourceType::cjs(),
+        &CompressOptions::smallest(),
+    );
+    test_same_options_source_type(
+        "function f() { return g(); } with (obj) console.log(f());",
+        SourceType::cjs(),
+        &CompressOptions::smallest(),
+    );
+
+    // Sloppy declaration must not be moved into a strict-mode scope.
+    test_same_options_source_type(
+        "function f() { return g(); } module.exports = class extends f {};",
+        SourceType::cjs(),
+        &CompressOptions::smallest(),
+    );
+
+    // Shadowing local bindings in intervening blocks are alpha-renamed so inlining stays sound
+    // and idempotent under compress + mangle.
+    test_smallest(
+        "let x = g(); function f() { return x; } if (cond) { let x = h(); console.log(f(), x); }",
+        "let x = g(); if (cond) { let _x = h(); console.log(function() { return x; }(), _x); }",
+    );
+    test_smallest(
+        "let x = g(); function f() { return x; } if (cond) { let x = h(); console.log(f(), { x }); }",
+        "let x = g(); if (cond) { let _x = h(); console.log(function() { return x; }(), { x: _x }); }",
+    );
+    test_smallest(
+        "let x = g(); function f() { return x; } if (cond) { let { x } = h(); ({ x } = k()); console.log(f(), x); }",
+        "let x = g(); if (cond) { let { x: _x } = h(); ({ x: _x } = k()), console.log(function() { return x; }(), _x); }",
+    );
+    test_smallest(
+        "let x = g(); function f() { return x; } if (a) { let x = h(); if (b) { let x = k(); console.log(f(), x); } log(x); }",
+        "let x = g(); if (a) { let _x = h(); if (b) { let _x2 = k(); console.log(function() { return x; }(), _x2); } log(_x); }",
+    );
+    test_smallest(
+        "let x = g(); function f() { return x; } try { work(); } catch (x) { console.log(f(), x); }",
+        "let x = g(); try { work(); } catch (_x) { console.log(function() { return x; }(), _x); }",
+    );
+
+    // Non-renameable shadows skip inlining safely.
+    let keep_names = CompressOptions {
+        keep_names: CompressOptionsKeepNames::all_true(),
+        ..CompressOptions::smallest()
+    };
+    test_same_options(
+        "let x = g(); function f() { return x; } if (cond) { let x = h(); console.log(f(), x); }",
+        &keep_names,
+    );
+    test_same_smallest(
+        "let x = g(); function f() { return x; } if (cond) { let x = h(); eval('x'), console.log(f(), x); }",
+    );
+    test_same_smallest(
+        "let x = g(); function f() { return x; } try { work(); } catch (x) { var x = h(); console.log(f(), x); }",
+    );
+    // Sloppy Annex B block function shadows the outer var binding at block entry.
+    test_same_options_source_type(
+        "module.exports = function(cond) { function readF() { return f; } if (cond) { var x = readF(); function f() {} return x; } };",
+        SourceType::cjs(),
+        &CompressOptions::smallest(),
+    );
+
+    // Full compress + mangle must remain idempotent when alpha-renaming resolves shadowing.
+    let source =
+        "let x = g(); function f() { return x; } if (cond) { let x = h(); console.log(f(), x); }";
+    let first = minify_with_mangle(source, SourceType::mjs());
+    let second = minify_with_mangle(&first, SourceType::mjs());
+    assert_eq!(
+        first, second,
+        "compress+mangle idempotency failed:\nfirst:\n{first}\nsecond:\n{second}"
+    );
+}
+
+#[test]
 fn unused_keep_still_inlines_single_use() {
     test(
         "function f() { return g(); } console.log(f());",
@@ -339,15 +509,25 @@ fn inline_into_unwrapped_block_statement() {
 
 #[test]
 fn same_scope_positions_and_scoping() {
-    // Class positions are not entered in same-scope mode.
-    test_same_smallest("function f() { return g(); } export class A extends f {}");
-    test_same_smallest("function f() { return g(); } export class A { static x = f; }");
-    test_same_smallest(
-        "function f() { return g(); } export class A { static { console.log(f()); } }",
+    // Single-run class positions inline.
+    test_smallest(
+        "function f() { return g(); } export class A extends f {}",
+        "export class A extends function() { return g(); } {}",
     );
-    test_same_smallest("function f() { return g(); } export class A { [f()]() {} }");
+    test_smallest(
+        "function f() { return g(); } export class A { static x = f; }",
+        "export class A { static x = function() { return g(); }; }",
+    );
+    test_smallest(
+        "function f() { return g(); } export class A { static { console.log(f()); } }",
+        "export class A { static { console.log(function() { return g(); }()); } }",
+    );
+    test_smallest(
+        "function f() { return g(); } export class A { [f()]() {} }",
+        "export class A { [function() { return g(); }()]() {} }",
+    );
 
-    // Statement heads: switch discriminant and with object are same-scope; loops and finally stay.
+    // Statement heads and single-run blocks inline; repeatable loop bodies stay.
     test_smallest(
         "function f() { return g(); } switch (f()) { case 1: h(); break; case 2: k(); }",
         "switch (function() { return g(); }()) { case 1: h(); break; case 2: k(); }",
@@ -358,12 +538,18 @@ fn same_scope_positions_and_scoping() {
         SourceType::cjs(),
         &CompressOptions::smallest(),
     );
-    test_same_smallest("function f() { return g(); } for (var i = f; cond();) h(i);");
+    test_smallest(
+        "function f() { return g(); } for (var i = f; cond();) h(i);",
+        "for (var i = function() { return g(); }; cond();) h(i);",
+    );
     test_same_smallest("function f() { return g(); } do h(f); while (cond());");
     test_same_smallest(
         "function f() { return g(); } loop: for (; cond();) for (; cond2();) { h(f); break loop; }",
     );
-    test_same_smallest("function f() { return g(); } try { a(); } finally { h(f); }");
+    test_smallest(
+        "function f() { return g(); } try { a(); } finally { h(f); }",
+        "try { a(); } finally { h(function() { return g(); }); }",
+    );
 
     // Expression forms.
     test_smallest(

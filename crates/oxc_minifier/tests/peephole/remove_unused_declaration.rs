@@ -672,7 +672,10 @@ fn keep_referenced_classes_with_identifier_heritage() {
 #[test]
 fn keep_class_cycle_with_hoisted_function_heritage() {
     // The class is not a candidate, and its heritage reference keeps `F` live.
-    test_same_smallest("function F() {}\nclass A extends F {\n\tm() {\n\t\tnew A();\n\t}\n}");
+    test_smallest(
+        "function F() {}\nclass A extends F {\n\tm() {\n\t\tnew A();\n\t}\n}",
+        "class A extends function() {} {\n\tm() {\n\t\tnew A();\n\t}\n}",
+    );
 }
 
 // Classes remain count-managed. A logical fold (`0 || Y` -> `Y`) may change
@@ -699,7 +702,7 @@ fn keep_class_cycle_with_wrapped_heritage() {
     // (classes are not candidates), and the heritage reference keeps `F` live.
     test_smallest(
         "function F() {}\nclass A extends (0 || F) {\n\tm() {\n\t\tnew A();\n\t}\n}",
-        "function F() {}\nclass A extends F {\n\tm() {\n\t\tnew A();\n\t}\n}",
+        "class A extends function() {} {\n\tm() {\n\t\tnew A();\n\t}\n}",
     );
 }
 
