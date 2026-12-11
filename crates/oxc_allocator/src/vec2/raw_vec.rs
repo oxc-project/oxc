@@ -708,7 +708,7 @@ impl<T, A: Alloc> RawVec<'_, T, A> {
             let new_layout =
                 Layout::array::<T>(new_cap).map_err(|_| AllocError::CapacityOverflow)?;
 
-            self.ptr = self.finish_grow(new_layout)?.cast();
+            self.ptr = self.finish_grow(len, new_layout)?.cast();
 
             // `cap as u32` is safe because `finish_grow` called `alloc_guard`, and
             // `alloc_guard` ensures that `cap` cannot exceed `u32::MAX`.
@@ -769,7 +769,7 @@ impl<T, A: Alloc> RawVec<'_, T, A> {
 
             let new_layout = Layout::array::<T>(cap).map_err(|_| AllocError::CapacityOverflow)?;
 
-            self.ptr = self.finish_grow(new_layout)?.cast();
+            self.ptr = self.finish_grow(len, new_layout)?.cast();
 
             // `cap as u32` is safe because `finish_grow` called `alloc_guard`, and
             // `alloc_guard` ensures that `cap` cannot exceed `u32::MAX`.
@@ -783,7 +783,7 @@ impl<T, A: Alloc> RawVec<'_, T, A> {
 
     // Given a new layout, completes the grow operation.
     #[inline]
-    fn finish_grow(&self, new_layout: Layout) -> Result<NonNull<u8>, AllocError> {
+    fn finish_grow(&self, len: u32, new_layout: Layout) -> Result<NonNull<u8>, AllocError> {
         alloc_guard(new_layout.size())?;
 
         let new_ptr = match self.current_layout() {
@@ -799,11 +799,13 @@ impl<T, A: Alloc> RawVec<'_, T, A> {
                     ptr: NonNull<u8>,
                     old_layout: Layout,
                     new_layout: Layout,
+                    copy_size: usize,
                 ) -> NonNull<u8> {
-                    alloc.grow(ptr, old_layout, new_layout)
+                    alloc.grow(ptr, old_layout, new_layout, copy_size)
                 }
                 debug_assert_eq!(new_layout.align(), layout.align());
-                grow(self.alloc, self.ptr.cast(), layout, new_layout)
+                let copy_size = size_of::<T>() * cmp::min(len, self.cap) as usize;
+                grow(self.alloc, self.ptr.cast(), layout, new_layout, copy_size)
             },
             None => self.alloc.alloc(new_layout),
         };
@@ -874,9 +876,52 @@ fn handle_error(error: AllocError) -> ! {
 
 #[cfg(test)]
 mod tests {
+    use std::cell::Cell;
+
     use crate::arena::Arena;
 
     use super::*;
+
+    struct RecordingAlloc<'a> {
+        arena: &'a Arena,
+        last_grow: Cell<Option<(Layout, Layout, usize)>>,
+    }
+
+    impl<'a> RecordingAlloc<'a> {
+        fn new(arena: &'a Arena) -> Self {
+            Self { arena, last_grow: Cell::new(None) }
+        }
+    }
+
+    impl Alloc for RecordingAlloc<'_> {
+        fn alloc(&self, layout: Layout) -> NonNull<u8> {
+            self.arena.alloc_layout(layout)
+        }
+
+        unsafe fn dealloc(&self, ptr: NonNull<u8>, layout: Layout) {
+            unsafe { self.arena.dealloc(ptr, layout) }
+        }
+
+        unsafe fn grow(
+            &self,
+            ptr: NonNull<u8>,
+            old_layout: Layout,
+            new_layout: Layout,
+            copy_size: usize,
+        ) -> NonNull<u8> {
+            self.last_grow.set(Some((old_layout, new_layout, copy_size)));
+            unsafe { self.arena.grow(ptr, old_layout, new_layout, copy_size) }
+        }
+
+        unsafe fn shrink(
+            &self,
+            ptr: NonNull<u8>,
+            old_layout: Layout,
+            new_layout: Layout,
+        ) -> NonNull<u8> {
+            unsafe { self.arena.shrink(ptr, old_layout, new_layout) }
+        }
+    }
 
     #[test]
     fn reserve_does_not_overallocate() {
@@ -909,5 +954,42 @@ mod tests {
             // of 1.5 is OK too. Hence `>= 18` in assert.
             assert!(v.capacity_u32() >= 12 + 12 / 2);
         }
+    }
+
+    #[test]
+    fn reserve_copies_only_initialized_len() {
+        let arena = Arena::new();
+        let alloc = RecordingAlloc::new(&arena);
+
+        let mut v: RawVec<u32, _> = RawVec::with_capacity_in(16, &alloc);
+        v.reserve(4, 20);
+        let (old_layout, _new_layout, copy_size) = alloc.last_grow.take().unwrap();
+        assert_eq!(old_layout, Layout::array::<u32>(16).unwrap());
+        assert_eq!(copy_size, 4 * size_of::<u32>());
+
+        let mut v: RawVec<u32, _> = RawVec::with_capacity_in(16, &alloc);
+        v.reserve_exact(3, 20);
+        let (old_layout, _new_layout, copy_size) = alloc.last_grow.take().unwrap();
+        assert_eq!(old_layout, Layout::array::<u32>(16).unwrap());
+        assert_eq!(copy_size, 3 * size_of::<u32>());
+
+        let mut v: RawVec<u32, _> = RawVec::with_capacity_in(16, &alloc);
+        v.reserve(0, 20);
+        let (old_layout, _new_layout, copy_size) = alloc.last_grow.take().unwrap();
+        assert_eq!(old_layout, Layout::array::<u32>(16).unwrap());
+        assert_eq!(copy_size, 0);
+
+        let mut v: RawVec<u32, _> = RawVec::with_capacity_in(4, &alloc);
+        v.grow_one();
+        let (old_layout, _new_layout, copy_size) = alloc.last_grow.take().unwrap();
+        assert_eq!(old_layout, Layout::array::<u32>(4).unwrap());
+        assert_eq!(copy_size, 4 * size_of::<u32>());
+
+        // Clamps `copy_size` to `cap` even if `len > cap`.
+        let mut v: RawVec<u32, _> = RawVec::with_capacity_in(4, &alloc);
+        assert!(v.grow_amortized(10, 20).is_ok());
+        let (old_layout, _new_layout, copy_size) = alloc.last_grow.take().unwrap();
+        assert_eq!(old_layout, Layout::array::<u32>(4).unwrap());
+        assert_eq!(copy_size, 4 * size_of::<u32>());
     }
 }
