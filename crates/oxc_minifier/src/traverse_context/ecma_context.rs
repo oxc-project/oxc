@@ -407,7 +407,8 @@ impl<'a> TraverseCtx<'a, MinifierState<'a>> {
     #[inline]
     pub fn debug_assert_reference_counts_current(&self, symbol_id: SymbolId) {
         #[cfg(not(debug_assertions))]
-        let _ = symbol_id;
+        let _ = (self, symbol_id);
+
         #[cfg(debug_assertions)]
         {
             let current = self.current_reference_counts(symbol_id);
