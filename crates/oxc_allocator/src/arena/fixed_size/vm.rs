@@ -65,7 +65,8 @@
 //! so we have to align manually. The over-reservation only consumes address space, not physical memory,
 //! so the cost is negligible on 64-bit Windows (~128 TB of user-mode address space).
 //!
-//! Initially we commit only the last `INITIAL_COMMIT_SIZE` bytes of the Container (16 KiB).
+//! Initially we commit only the last `INITIAL_COMMIT_SIZE` bytes of the Container
+//! (`FIRST_ALLOCATION_GOAL` = 16 KiB, rounded up to a multiple of `PAGE_SIZE`).
 //! This region will contain the `ChunkFooter` at its end, and space for the first batch of allocations.
 //! 16 KiB covers the majority of real-world JS/TS files, so in many cases arenas never need to grow.
 //! Additional pages are committed lazily by `grow_fixed_size_chunk` as the bump allocator needs them,
@@ -131,8 +132,12 @@ const RESERVED_LAYOUT: Layout = match Layout::from_size_align(RESERVED_SIZE, PAG
 
 /// Size of the region at the end of the Container which is committed initially.
 ///
-/// Same as `FIRST_ALLOCATION_GOAL` (16 KiB).
-const INITIAL_COMMIT_SIZE: usize = FIRST_ALLOCATION_GOAL;
+/// `FIRST_ALLOCATION_GOAL` (16 KiB), rounded up to a multiple of `PAGE_SIZE`.
+/// So 16 KiB, unless `PAGE_SIZE` is larger.
+const INITIAL_COMMIT_SIZE: usize = match round_up_to(FIRST_ALLOCATION_GOAL, PAGE_SIZE) {
+    Some(x) => x,
+    None => panic!(),
+};
 
 const _: () = {
     assert!(PAGE_SIZE.is_power_of_two());
@@ -470,8 +475,9 @@ mod tests {
         assert_eq!(*byte_a, 0xAA);
         let mut consumed = 1;
 
-        // 2. Bulk allocation that fits within initial capacity - chunk doesn't grow, `start_ptr` unchanged
-        let alloc_size1 = 8 * 1024;
+        // 2. Bulk allocation that fits within initial capacity - chunk doesn't grow, `start_ptr` unchanged.
+        // 8 KiB if `INITIAL_COMMIT_SIZE` is 16 KiB.
+        let alloc_size1 = INITIAL_COMMIT_SIZE / 2;
         arena.alloc_layout(Layout::from_size_align(alloc_size1, 1).unwrap());
         consumed += alloc_size1;
         assert_eq!(committed_start_addr(&arena), initial_start_addr);
@@ -481,7 +487,8 @@ mod tests {
         // 3. Bulk allocation that overflows current chunk - chunk grows in place, committed region doubles.
         // `start_ptr` moves down by `INITIAL_COMMIT_SIZE` (the previous committed size). If a new
         // chunk had been allocated instead of growing in place, `start_ptr` would be at an unrelated address.
-        let alloc_size2 = 12 * 1024;
+        // 12 KiB if `INITIAL_COMMIT_SIZE` is 16 KiB.
+        let alloc_size2 = INITIAL_COMMIT_SIZE / 4 * 3;
         arena.alloc_layout(Layout::from_size_align(alloc_size2, 1).unwrap());
         consumed += alloc_size2;
         let capacity_after_grow1 = 2 * INITIAL_COMMIT_SIZE - OVERHEAD;
@@ -498,7 +505,8 @@ mod tests {
         // 4. Another overflow - chunk grows in place again. `start_ptr` moves down by another
         // `2 * INITIAL_COMMIT_SIZE` (committed size before this grow), so `3 * INITIAL_COMMIT_SIZE`
         // total below the initial position.
-        let alloc_size3 = 20 * 1024;
+        // 20 KiB if `INITIAL_COMMIT_SIZE` is 16 KiB.
+        let alloc_size3 = INITIAL_COMMIT_SIZE / 4 * 5;
         arena.alloc_layout(Layout::from_size_align(alloc_size3, 1).unwrap());
         consumed += alloc_size3;
         let capacity_after_grow2 = 4 * INITIAL_COMMIT_SIZE - OVERHEAD;
@@ -582,16 +590,18 @@ mod tests {
     #[test]
     fn grow_page_rounding_boundaries() {
         // Case A: `new_ptr.addr()` is page-aligned, so `round_down` is identity.
-        // For this, `alloc_size = (k+1) * PAGE_SIZE - OVERHEAD`
+        // For this, `alloc_size = pages * PAGE_SIZE - OVERHEAD`
         // (cursor starts `OVERHEAD` bytes below the container's top page boundary).
-        // Smallest `k` with `alloc_size > 2 * INITIAL_COMMIT_SIZE - OVERHEAD = 32704` (the doubling threshold)
-        // is `k = 8`.
+        // Smallest `pages` with `alloc_size > 2 * INITIAL_COMMIT_SIZE - OVERHEAD` (the doubling threshold)
+        // is `2 * INITIAL_COMMIT_SIZE / PAGE_SIZE + 1`.
+        // If `INITIAL_COMMIT_SIZE` is 16 KiB and `PAGE_SIZE` is 4 KiB, that's 9 pages.
+        let pages = 2 * INITIAL_COMMIT_SIZE / PAGE_SIZE + 1;
         {
             let arena: Arena = Arena::new_fixed_size(0).unwrap();
-            let alloc_size = 9 * PAGE_SIZE - OVERHEAD;
+            let alloc_size = pages * PAGE_SIZE - OVERHEAD;
             arena.alloc_layout(Layout::from_size_align(alloc_size, 1).unwrap());
-            // Committed = 9 * PAGE_SIZE. Allocation exactly fills the chunk
-            assert_eq!(data_capacity(&arena), 9 * PAGE_SIZE - OVERHEAD);
+            // Committed = `pages * PAGE_SIZE`. Allocation exactly fills the chunk
+            assert_eq!(data_capacity(&arena), pages * PAGE_SIZE - OVERHEAD);
             assert_eq!(available(&arena), 0);
         }
 
@@ -599,11 +609,11 @@ mod tests {
         // up by another full page.
         {
             let arena: Arena = Arena::new_fixed_size(0).unwrap();
-            // 1 byte more than an alloc_size that would give an 8-page commit
-            let alloc_size = 8 * PAGE_SIZE - OVERHEAD + 1;
+            // 1 byte more than an alloc_size that would give a `pages - 1` page commit
+            let alloc_size = (pages - 1) * PAGE_SIZE - OVERHEAD + 1;
             arena.alloc_layout(Layout::from_size_align(alloc_size, 1).unwrap());
-            // Same committed size as Case A: rounding stretched it to 9 pages
-            assert_eq!(data_capacity(&arena), 9 * PAGE_SIZE - OVERHEAD);
+            // Same committed size as Case A: rounding stretched it to `pages` pages
+            assert_eq!(data_capacity(&arena), pages * PAGE_SIZE - OVERHEAD);
             // `PAGE_SIZE - 1` bytes left over (the rounding distance)
             assert_eq!(available(&arena), PAGE_SIZE - 1);
         }
