@@ -311,3 +311,272 @@ source: crates/oxc_linter/src/tester.rs
  4 │ d();
    ╰────
   help: Remove the negation operator and switch the consequent and alternate branches.
+
+  ⚠ unicorn(no-negated-condition): Unexpected negated condition.
+   ╭─[no_negated_condition.tsx:1:1]
+ 1 │ !a && !b ? x : y
+   · ────────
+   ╰────
+  help: Remove the negation operator and switch the consequent and alternate branches.
+
+  ⚠ unicorn(no-negated-condition): Unexpected negated condition.
+   ╭─[no_negated_condition.tsx:1:1]
+ 1 │ !a || !b ? x : y
+   · ────────
+   ╰────
+  help: Remove the negation operator and switch the consequent and alternate branches.
+
+  ⚠ unicorn(no-negated-condition): Unexpected negated condition.
+   ╭─[no_negated_condition.tsx:1:1]
+ 1 │ a != null && b != null ? x : y
+   · ──────────────────────
+   ╰────
+  help: Remove the negation operator and switch the consequent and alternate branches.
+
+  ⚠ unicorn(no-negated-condition): Unexpected negated condition.
+   ╭─[no_negated_condition.tsx:1:1]
+ 1 │ a !== b || c !== d ? x : y
+   · ──────────────────
+   ╰────
+  help: Remove the negation operator and switch the consequent and alternate branches.
+
+  ⚠ unicorn(no-negated-condition): Unexpected negated condition.
+   ╭─[no_negated_condition.tsx:1:1]
+ 1 │ !a && b !== c && d != e ? x : y
+   · ───────────────────────
+   ╰────
+  help: Remove the negation operator and switch the consequent and alternate branches.
+
+  ⚠ unicorn(no-negated-condition): Unexpected negated condition.
+   ╭─[no_negated_condition.tsx:1:1]
+ 1 │ !a || !b || !c ? x : y
+   · ──────────────
+   ╰────
+  help: Remove the negation operator and switch the consequent and alternate branches.
+
+  ⚠ unicorn(no-negated-condition): Unexpected negated condition.
+   ╭─[no_negated_condition.tsx:1:1]
+ 1 │ !({}) && !b ? x : y
+   · ───────────
+   ╰────
+  help: Remove the negation operator and switch the consequent and alternate branches.
+
+  ⚠ unicorn(no-negated-condition): Unexpected negated condition.
+   ╭─[no_negated_condition.tsx:1:17]
+ 1 │ const f = () => !({}) && !b ? x : y
+   ·                 ───────────
+   ╰────
+  help: Remove the negation operator and switch the consequent and alternate branches.
+
+  ⚠ unicorn(no-negated-condition): Unexpected negated condition.
+   ╭─[no_negated_condition.tsx:1:1]
+ 1 │ !{} && !b ? x : y
+   · ─────────
+   ╰────
+  help: Remove the negation operator and switch the consequent and alternate branches.
+
+  ⚠ unicorn(no-negated-condition): Unexpected negated condition.
+   ╭─[no_negated_condition.tsx:1:1]
+ 1 │ !{}.value || !b ? x : y
+   · ───────────────
+   ╰────
+  help: Remove the negation operator and switch the consequent and alternate branches.
+
+  ⚠ unicorn(no-negated-condition): Unexpected negated condition.
+   ╭─[no_negated_condition.tsx:1:1]
+ 1 │ !function () {} || !b ? x : y
+   · ─────────────────────
+   ╰────
+  help: Remove the negation operator and switch the consequent and alternate branches.
+
+  ⚠ unicorn(no-negated-condition): Unexpected negated condition.
+   ╭─[no_negated_condition.tsx:1:1]
+ 1 │ !class {} && !b ? x : y
+   · ───────────────
+   ╰────
+  help: Remove the negation operator and switch the consequent and alternate branches.
+
+  ⚠ unicorn(no-negated-condition): Unexpected negated condition.
+   ╭─[no_negated_condition.tsx:1:1]
+ 1 │ !async function () {} && !b ? x : y
+   · ───────────────────────────
+   ╰────
+  help: Remove the negation operator and switch the consequent and alternate branches.
+
+  ⚠ unicorn(no-negated-condition): Unexpected negated condition.
+   ╭─[no_negated_condition.tsx:1:17]
+ 1 │ const f = () => !{} && !b ? x : y
+   ·                 ─────────
+   ╰────
+  help: Remove the negation operator and switch the consequent and alternate branches.
+
+  ⚠ unicorn(no-negated-condition): Unexpected negated condition.
+   ╭─[no_negated_condition.tsx:1:15]
+ 1 │ const value = !{} && !b ? x : y
+   ·               ─────────
+   ╰────
+  help: Remove the negation operator and switch the consequent and alternate branches.
+
+  ⚠ unicorn(no-negated-condition): Unexpected negated condition.
+   ╭─[no_negated_condition.tsx:1:2]
+ 1 │ (!{} && !b) ? x : y
+   ·  ─────────
+   ╰────
+  help: Remove the negation operator and switch the consequent and alternate branches.
+
+  ⚠ unicorn(no-negated-condition): Unexpected negated condition.
+   ╭─[no_negated_condition.tsx:1:1]
+ 1 │ !a && (!b && !c) ? x : y
+   · ────────────────
+   ╰────
+  help: Remove the negation operator and switch the consequent and alternate branches.
+
+  ⚠ unicorn(no-negated-condition): Unexpected negated condition.
+   ╭─[no_negated_condition.tsx:1:1]
+ 1 │ (!a || !b) || !c ? x : y
+   · ────────────────
+   ╰────
+  help: Remove the negation operator and switch the consequent and alternate branches.
+
+  ⚠ unicorn(no-negated-condition): Unexpected negated condition.
+   ╭─[no_negated_condition.tsx:1:5]
+ 1 │ if (!a || !b) {x();} else {y();}
+   ·     ────────
+   ╰────
+  help: Remove the negation operator and switch the consequent and alternate branches.
+
+  ⚠ unicorn(no-negated-condition): Unexpected negated condition.
+   ╭─[no_negated_condition.tsx:1:5]
+ 1 │ if (!a && !b) x(); else y();
+   ·     ────────
+   ╰────
+  help: Remove the negation operator and switch the consequent and alternate branches.
+
+  ⚠ unicorn(no-negated-condition): Unexpected negated condition.
+   ╭─[no_negated_condition.tsx:1:24]
+ 1 │ if (a) {x();} else if (!b && !c) {y();} else {z();}
+   ·                        ────────
+   ╰────
+  help: Remove the negation operator and switch the consequent and alternate branches.
+
+  ⚠ unicorn(no-negated-condition): Unexpected negated condition.
+   ╭─[no_negated_condition.tsx:1:1]
+ 1 │ !(a || b) && !c ? x : y
+   · ───────────────
+   ╰────
+  help: Remove the negation operator and switch the consequent and alternate branches.
+
+  ⚠ unicorn(no-negated-condition): Unexpected negated condition.
+   ╭─[no_negated_condition.tsx:1:1]
+ 1 │ ! /* first */ a && /* operator */ !b ? x : y
+   · ────────────────────────────────────
+   ╰────
+  help: Remove the negation operator and switch the consequent and alternate branches.
+
+  ⚠ unicorn(no-negated-condition): Unexpected negated condition.
+   ╭─[no_negated_condition.tsx:1:21]
+ 1 │ function f() {return!a && !b ? x : y;}
+   ·                     ────────
+   ╰────
+  help: Remove the negation operator and switch the consequent and alternate branches.
+
+  ⚠ unicorn(no-negated-condition): Unexpected negated condition.
+   ╭─[no_negated_condition.tsx:1:22]
+ 1 │ ╭─▶ function f() {return !
+ 2 │ ╰─▶  a && !b ? x : y;}
+   ╰────
+  help: Remove the negation operator and switch the consequent and alternate branches.
+
+  ⚠ unicorn(no-negated-condition): Unexpected negated condition.
+   ╭─[no_negated_condition.tsx:1:21]
+ 1 │ ╭─▶ function f() {throw !
+ 2 │ ╰─▶  a || !b ? x : y;}
+   ╰────
+  help: Remove the negation operator and switch the consequent and alternate branches.
+
+  ⚠ unicorn(no-negated-condition): Unexpected negated condition.
+   ╭─[no_negated_condition.tsx:1:21]
+ 1 │ function* f() {yield!a && !b ? x : y;}
+   ·                     ────────
+   ╰────
+  help: Remove the negation operator and switch the consequent and alternate branches.
+
+  ⚠ unicorn(no-negated-condition): Unexpected negated condition.
+   ╭─[no_negated_condition.tsx:1:23]
+ 1 │ ╭─▶ function* f() {yield (!
+ 2 │ ╰─▶  a && !b ? x : y);}
+   ╰────
+  help: Remove the negation operator and switch the consequent and alternate branches.
+
+  ⚠ unicorn(no-negated-condition): Unexpected negated condition.
+   ╭─[no_negated_condition.tsx:1:22]
+ 1 │ ╭─▶ function* f() {yield (!
+ 2 │ ╰─▶  a) && !b ? x : y;}
+   ╰────
+  help: Remove the negation operator and switch the consequent and alternate branches.
+
+  ⚠ unicorn(no-negated-condition): Unexpected negated condition.
+   ╭─[no_negated_condition.tsx:1:23]
+ 1 │ ╭─▶ function* f() {yield* !
+ 2 │ ╰─▶  a && !b ? x : y;}
+   ╰────
+  help: Remove the negation operator and switch the consequent and alternate branches.
+
+  ⚠ unicorn(no-negated-condition): Unexpected negated condition.
+   ╭─[no_negated_condition.tsx:2:1]
+ 1 │ foo()
+ 2 │ ![] && !b ? x : y
+   · ─────────
+   ╰────
+  help: Remove the negation operator and switch the consequent and alternate branches.
+
+  ⚠ unicorn(no-negated-condition): Unexpected negated condition.
+   ╭─[no_negated_condition.tsx:2:1]
+ 1 │ foo()
+ 2 │ !(a) || !b ? x : y
+   · ──────────
+   ╰────
+  help: Remove the negation operator and switch the consequent and alternate branches.
+
+  ⚠ unicorn(no-negated-condition): Unexpected negated condition.
+   ╭─[no_negated_condition.tsx:1:5]
+ 1 │ if (!(a || b) && !c) {x();} else {y();}
+   ·     ───────────────
+   ╰────
+  help: Remove the negation operator and switch the consequent and alternate branches.
+
+  ⚠ unicorn(no-negated-condition): Unexpected negated condition.
+   ╭─[no_negated_condition.tsx:1:5]
+ 1 │ ╭─▶ if (!a
+ 2 │ ╰─▶     && !b) {
+ 3 │         x();
+   ╰────
+  help: Remove the negation operator and switch the consequent and alternate branches.
+
+  ⚠ unicorn(no-negated-condition): Unexpected negated condition.
+   ╭─[no_negated_condition.tsx:1:1]
+ 1 │ !(a as boolean) && !b! ? x : y
+   · ──────────────────────
+   ╰────
+  help: Remove the negation operator and switch the consequent and alternate branches.
+
+  ⚠ unicorn(no-negated-condition): Unexpected negated condition.
+   ╭─[no_negated_condition.tsx:1:23]
+ 1 │ const element = <div>{!a?.b || !c ? x : y}</div>;
+   ·                       ───────────
+   ╰────
+  help: Remove the negation operator and switch the consequent and alternate branches.
+
+  ⚠ unicorn(no-negated-condition): Unexpected negated condition.
+   ╭─[no_negated_condition.tsx:1:1]
+ 1 │ !!a && !!b ? x : y
+   · ──────────
+   ╰────
+  help: Remove the negation operator and switch the consequent and alternate branches.
+
+  ⚠ unicorn(no-negated-condition): Unexpected negated condition.
+   ╭─[no_negated_condition.tsx:1:1]
+ 1 │ !!a || !!b ? x : y
+   · ──────────
+   ╰────
+  help: Remove the negation operator and switch the consequent and alternate branches.
