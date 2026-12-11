@@ -51,6 +51,17 @@ Ownership is a claim discipline, not attachment: each printer claims the comment
   A comment reaching it is LOST (the lossless contract), so every new value position must claim its leads
   - Debug builds assert it (`unclaimed comment dropped`), and that `write_comments_before_block` gets none from inside the prelude
 
+The value-level claim helpers (`print/value.rs`), by where the comments sit:
+
+| Helper                                                                | Writes                                                                | For the comments                                                                         |
+| --------------------------------------------------------------------- | --------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| `flush_value_comments(upper)`                                         | each comment, a space after it                                        | leading an element                                                                       |
+| `flush_trailing_value_comments(upper)`                                | a space, then each comment, glued to what follows                     | before a closer, separator or terminator                                                 |
+| `flush_paren_tail_comments(r_paren, body_hard_broken, after_content)` | the comments before a `)` / `]`, an own-line `//` keeping its line    | ending a paren group; `after_content: false` when they are its whole body (`f(/* c */)`) |
+| `write_colon(colon_start)`                                            | the comments before a `:`, then the `:`                               | before the `:` after a name or a key                                                     |
+| `write_text_with_leading_comments(span)`                              | the leads, then the token's source text                               | leading a raw token (an operator, a parameter name)                                      |
+| `write_verbatim(span)`                                                | a source slice, claiming the comments inside it (`claim_comments_in`) | inside a raw region                                                                      |
+
 #### Comment placement
 
 The shared rules (FORMATTER_POLICY.md "Comment placement") apply; this section records their CSS translation:
@@ -71,6 +82,8 @@ The shared rules (FORMATTER_POLICY.md "Comment placement") apply; this section r
       in `calc()`, where `+` / `-` keep their source glue, it stays glued to the comment (`calc(1px /* c */+@a)`)
     - a Less keyword `-` keeps its glue to a comment after it (`1 -/* c */ 2` is no operation, `1 - /* c */ 2` is `-1`)
   - Raw regions ("Printing raw vs typed") keep their bytes, comments included: selectors, an unquoted `url()`'s contents, Less mixin arguments and guards
+  - A raw `-` token (a CSS value the typed grammar could not read) is no prefix token: it may be an operator as well as a sign,
+    so a comment beside it takes its spaces (`- /* a */ url(x)`)
   - Not the comments inside `!important` (the unit rule above)
   - The `:` after a name or a key (a variable, a parameter, a map key, a keyword argument) is a separator for FORMATTER_POLICY.md's E1 (`write_colon`):
     a comment before it trails the name, joining its line (`$x /* c */\n: v` -> `$x /* c */: v`);
