@@ -6,11 +6,15 @@
 //! - [`Allocator::set_cursor_ptr`]
 //! - [`Allocator::fixed_size_id`]
 //! - [`Allocator::fixed_size_is_double_owned_flag`]
+//! - [`Allocator::acquire_fixed_size`]
 //! - [`Allocator::release_fixed_size`]
 //! - [`RawTransferMetadata`]
 //! - constants describing the layout of fixed-size allocators
 
-use std::{ptr::NonNull, sync::atomic::AtomicBool};
+use std::{
+    ptr::NonNull,
+    sync::atomic::{AtomicBool, Ordering},
+};
 
 use oxc_ast_macros::ast;
 
@@ -150,6 +154,39 @@ impl Allocator {
         unsafe { self.arena().fixed_size_is_double_owned_flag() }
     }
 
+    /// Acquire an ownership of a fixed-size block, given a pointer to the start of the block.
+    ///
+    /// A fixed-size block can have 2 owners at once (see [`Allocator::fixed_size_is_double_owned_flag`]).
+    ///
+    /// - If the block's `is_double_owned` flag is `false`, sets it to `true`, and returns `true`.
+    ///   Caller now holds one of the block's ownerships, and must release it with [`Allocator::release_fixed_size`],
+    ///   or transfer it to an [`Allocator`] which releases it when dropped.
+    /// - If the flag is `true`, the block already has 2 owners. Returns `false`, and caller does not acquire
+    ///   an ownership.
+    ///
+    /// Only the `is_double_owned` flag is accessed, so this method can be called while another thread
+    /// is using an [`Allocator`] which owns the block.
+    ///
+    /// # SAFETY
+    ///
+    /// `block_ptr` must point to start of a block belonging to an [`Allocator`] created with
+    /// [`Allocator::new_fixed_size`], and the block must not be freed while this method runs.
+    pub unsafe fn acquire_fixed_size(block_ptr: NonNull<u8>) -> bool {
+        // `ChunkFooter` is in the last `CHUNK_FOOTER_SIZE` bytes of the block.
+        // SAFETY: Caller guarantees `block_ptr` is start of a fixed-size block, which is `BLOCK_SIZE` bytes.
+        let footer_ptr =
+            unsafe { block_ptr.add(BLOCK_SIZE - CHUNK_FOOTER_SIZE) }.cast::<ChunkFooter>();
+
+        // SAFETY: Caller guarantees `block_ptr` is start of a block created by `Allocator::new_fixed_size`,
+        // so `footer_ptr` points to a valid `ChunkFooter`. Caller guarantees the block is not freed
+        // while this method runs, and the reference does not outlive this method.
+        let is_double_owned_flag = unsafe { ChunkFooter::is_double_owned_flag(footer_ptr) };
+
+        // Same `Ordering` as `release_fixed_size_chunk` uses
+        let was_double_owned = is_double_owned_flag.swap(true, Ordering::SeqCst);
+        !was_double_owned
+    }
+
     /// Release ownership of a fixed-size block, given a pointer to the start of the block.
     ///
     /// This does the same as dropping an [`Allocator`] which owns the block, without creating an [`Allocator`].
@@ -201,4 +238,62 @@ pub struct RawTransferMetadata {
     pub is_jsx: bool,
     /// `true` if source text has a BOM. Only used by Oxlint. Always `false` in `napi/parser`.
     pub has_bom: bool,
+}
+
+#[cfg(test)]
+mod tests {
+    use std::alloc::Layout;
+
+    use super::*;
+
+    /// A block can only have 2 owners at once.
+    /// Acquiring an ownership fails if the block already has 2 owners,
+    /// and succeeds again once one of them has released their ownership.
+    #[test]
+    #[cfg_attr(
+        all(miri, not(any(target_os = "linux", target_os = "windows", target_os = "android"))),
+        ignore = "Miri does not support allocations aligned on 2 GiB"
+    )]
+    fn acquire_fixed_size() {
+        let allocator = Allocator::new_fixed_size(0).unwrap();
+        // SAFETY: `allocator` was created with `Allocator::new_fixed_size`
+        let block_ptr = unsafe { allocator.fixed_size_block_ptr() };
+
+        // `allocator` is the only owner, so a 2nd ownership can be acquired.
+        // SAFETY: `block_ptr` is start of the block of `allocator`, which keeps the block alive.
+        assert!(unsafe { Allocator::acquire_fixed_size(block_ptr) });
+
+        // Block already has 2 owners, so another ownership cannot be acquired.
+        // SAFETY: As above.
+        assert!(!unsafe { Allocator::acquire_fixed_size(block_ptr) });
+
+        // Release the 2nd ownership. Block is not freed, because `allocator` still owns it.
+        // SAFETY: `block_ptr` is start of the block of `allocator`, which was created with `Allocator::new_fixed_size`.
+        // We hold the 2nd ownership, and don't use the block via it after this.
+        unsafe { Allocator::release_fixed_size(block_ptr) };
+        write_to_allocator(&allocator);
+
+        // A 2nd ownership can be acquired again, and released again.
+        // SAFETY: As above.
+        unsafe {
+            assert!(Allocator::acquire_fixed_size(block_ptr));
+            Allocator::release_fixed_size(block_ptr);
+        }
+        write_to_allocator(&allocator);
+
+        // Dropping `allocator` frees the block
+        drop(allocator);
+    }
+
+    /// Allocate space for a `u64` in `allocator`, and write to it.
+    ///
+    /// The allocation is small, so it's within the region which is committed initially on Linux and Windows,
+    /// and `allocator` does not grow. So no memory is committed, and if the block has been freed,
+    /// the write faults.
+    fn write_to_allocator(allocator: &Allocator) {
+        let ptr = allocator.alloc_layout(Layout::new::<u64>()).cast::<u64>();
+        // SAFETY: `ptr` points to an allocation of a `u64`, and is aligned for `u64`.
+        // Write is volatile, so compiler cannot remove it.
+        unsafe { ptr.write_volatile(0x0123_4567_89AB_CDEF) };
+    }
 }
