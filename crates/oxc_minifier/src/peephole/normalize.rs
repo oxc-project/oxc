@@ -2,6 +2,7 @@ use crate::generated::ancestor::Ancestor;
 use oxc_allocator::{ArenaVec, ReplaceWith};
 use oxc_ast::ast::*;
 use oxc_ecmascript::{
+    GlobalContext,
     constant_evaluation::{ConstantValue, DetermineValueType, ValueType},
     side_effects::{MayHaveSideEffects, is_pure_global_constructor, is_typed_array_constructor},
 };
@@ -260,11 +261,11 @@ impl<'a> Normalize {
         Self { options }
     }
 
-    fn is_console_call_expression(call_expr: &CallExpression<'_>, ctx: &TraverseCtx<'a>) -> bool {
-        let Some(member_expr) = call_expr.callee.as_member_expression() else { return false };
-        let obj = member_expr.object();
-        let Some(ident) = obj.get_identifier_reference() else { return false };
-        ident.name == "console" && ident.is_global_reference(ctx.scoping())
+    fn is_console_call_expression(call_expr: &CallExpression<'a>, ctx: &TraverseCtx<'a>) -> bool {
+        call_expr
+            .callee
+            .as_member_expression()
+            .is_some_and(|member_expr| ctx.is_global_expr("console", member_expr.object()))
     }
 
     fn replace_bound_console_method(
@@ -281,10 +282,7 @@ impl<'a> Normalize {
         let Some(console_member) = bound_method.as_member_expression() else {
             return false;
         };
-        let Some(console) = console_member.object().get_identifier_reference() else {
-            return false;
-        };
-        if console.name != "console" || !console.is_global_reference(ctx.scoping()) {
+        if !ctx.is_global_expr("console", console_member.object()) {
             return false;
         }
 
