@@ -786,12 +786,6 @@ impl<'a> SourcePosition<'a> {
         self.ptr == source.end
     }
 
-    /// Returns `true` if this [`SourcePosition`] is not at end of `source`.
-    #[inline]
-    pub(super) fn is_not_end_of(self, source: &LexerSource<'a>) -> bool {
-        !self.is_end_of(source)
-    }
-
     /// Read byte from this `SourcePosition`.
     ///
     /// If `SourcePosition` is at end of source text, the byte read is the first byte of padding,
