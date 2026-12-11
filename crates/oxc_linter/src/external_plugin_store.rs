@@ -3,7 +3,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use rustc_hash::{FxHashMap, FxHashSet};
+use rustc_hash::FxHashMap;
 use smallvec::SmallVec;
 
 use oxc_index::{IndexVec, define_index_type, index_vec};
@@ -39,7 +39,12 @@ impl ExternalOptionsId {
 
 #[derive(Debug)]
 pub struct ExternalPluginStore {
-    registered_plugin_paths: FxHashSet<PathBuf>,
+    /// Paths of loaded plugins, mapped to the plugin names each path is registered under.
+    ///
+    /// The same plugin file can be registered multiple times, under different aliases.
+    /// The map is keyed by path, so loading the same file under a new alias does not
+    /// re-import the module on JS side, but does register the rules again under the new name.
+    registered_plugin_paths: FxHashMap<PathBuf, SmallVec<[String; 1]>>,
 
     plugins: IndexVec<ExternalPluginId, ExternalPlugin>,
     plugin_names: FxHashMap<String, ExternalPluginId>,
@@ -62,7 +67,7 @@ impl ExternalPluginStore {
         let options = index_vec![(ExternalRuleId::DUMMY, SmallVec::new())];
 
         Self {
-            registered_plugin_paths: FxHashSet::default(),
+            registered_plugin_paths: FxHashMap::default(),
             plugins: IndexVec::default(),
             plugin_names: FxHashMap::default(),
             rules: IndexVec::default(),
@@ -81,15 +86,23 @@ impl ExternalPluginStore {
         self.plugins.is_empty()
     }
 
+    /// Returns `true` if the plugin at `plugin_path` has already been loaded.
     pub fn is_plugin_registered(&self, plugin_path: &Path) -> bool {
-        self.registered_plugin_paths.contains(plugin_path)
+        self.registered_plugin_paths.contains_key(plugin_path)
+    }
+
+    /// Returns `true` if the plugin at `plugin_path` is already registered under `plugin_name`.
+    pub fn is_plugin_registered_as(&self, plugin_path: &Path, plugin_name: &str) -> bool {
+        self.registered_plugin_paths
+            .get(plugin_path)
+            .is_some_and(|names| names.iter().any(|name| name == plugin_name))
     }
 
     /// Register plugin.
     ///
     /// # Panics
     /// Panics if:
-    /// - Plugin at `plugin_path` is already registered.
+    /// - Plugin at `plugin_path` is already registered under `plugin_name`.
     /// - `offset` does not equal the number of registered rules.
     pub fn register_plugin(
         &mut self,
@@ -98,8 +111,12 @@ impl ExternalPluginStore {
         offset: usize,
         rule_names: Vec<String>,
     ) {
-        let newly_inserted = self.registered_plugin_paths.insert(plugin_path);
-        assert!(newly_inserted, "register_plugin: plugin already registered");
+        let names = self.registered_plugin_paths.entry(plugin_path).or_default();
+        assert!(
+            !names.contains(&plugin_name),
+            "register_plugin: plugin already registered under name '{plugin_name}'"
+        );
+        names.push(plugin_name.clone());
 
         let plugin_id = self
             .plugins
