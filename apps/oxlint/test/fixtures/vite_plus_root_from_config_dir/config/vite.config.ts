@@ -1,13 +1,12 @@
-import { resolve } from "node:path";
 import { defineConfig } from "vite-plus";
 
-// The CLI runs in the parent directory, so `root` must not come from `process.cwd()`
+// The CLI runs in the parent directory. Reading tool settings must not resolve the Vite project.
 export default defineConfig({
   plugins: [
     {
-      name: "assert-root",
-      configResolved({ root }) {
-        if (resolve(root) !== import.meta.dirname) throw new Error(`Unexpected \`root\`: ${root}`);
+      name: "assert-no-resolution",
+      configResolved() {
+        throw new Error("Unexpected Vite config resolution");
       },
     },
   ],
