@@ -2488,38 +2488,17 @@ pub(super) fn write_sass_interpolated_ident<'a>(
             SassInterpolatedIdentElement::Static(part) => {
                 write!(f, text(part.raw));
             }
-            SassInterpolatedIdentElement::Expression(expr) => {
+            SassInterpolatedIdentElement::Expression(interpolation) => {
                 // The comments inside the braces stay there (`#{/* c */ $x}`, `#{$x /* c */}`)
                 write!(f, "#{");
-                flush_value_comments(expr.span().start, f);
-                write_component_value(expr, ctx, f);
-                flush_trailing_value_comments(interpolation_close(expr.span().end, f), f);
+                flush_value_comments(interpolation.expr.span().start, f);
+                write_component_value(&interpolation.expr, ctx, f);
+                flush_trailing_value_comments(interpolation.span.end - 1, f);
                 write!(f, "}");
             }
             SassInterpolatedIdentElement::Placeholder(placeholder) => {
                 super::write_placeholder(placeholder, f);
             }
-        }
-    }
-}
-
-/// The `}` closing an interpolation whose expression ends at `end`:
-/// only whitespace and comments sit between them.
-/// The parser computes the `#{...}` span (`parse_sass_interpolation_element`) but the AST drops it,
-/// and the next element's start does not bound it either (`#{a}#{b}`: past the next `#{`).
-fn interpolation_close(end: u32, f: &CssFormatter<'_, '_>) -> u32 {
-    let source = f.context().source_text();
-    let bytes = source.as_bytes();
-    let mut comments =
-        f.context().comments().iter_remaining().skip_while(|c| c.span.start < end).peekable();
-    let mut pos = end;
-    loop {
-        while bytes.get(pos as usize).is_some_and(u8::is_ascii_whitespace) {
-            pos += 1;
-        }
-        match comments.next_if(|c| c.span.start == pos) {
-            Some(comment) => pos = comment.span.end,
-            None => return pos,
         }
     }
 }
@@ -2549,15 +2528,9 @@ pub(super) fn write_url<'a>(url: &Url<'a>, f: &mut CssFormatter<'_, 'a>) {
         Some(UrlValue::LessEscapedStr(escaped)) => write_less_escaped_str(escaped, f),
         // Unquoted url contents are printed verbatim, including inner spaces
         _ => {
-            let url_span = url.span();
             let inner_start = url.name.span().end + 1;
-            // oxc-css-parser's url span may stop before trailing padding; scan to `)`
-            let bytes = source.as_bytes();
-            let mut close = url_span.end.saturating_sub(1) as usize;
-            while close < bytes.len() && bytes[close] != b')' {
-                close += 1;
-            }
-            let inner_end = u32::try_from(close).unwrap_or(url_span.end.saturating_sub(1));
+            // The span ends at the `)`
+            let inner_end = url.span.end - 1;
             if inner_start < inner_end {
                 let inner = source.slice_range(inner_start, inner_end);
                 // Escaped parens keep their padding verbatim; otherwise trim
