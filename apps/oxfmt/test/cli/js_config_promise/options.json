@@ -1,0 +1,4 @@
+[
+  { "cwd": "basic", "args": ["--check", "test.ts"] },
+  { "cwd": "error_not_object", "args": ["--check", "test.ts"] }
+]
