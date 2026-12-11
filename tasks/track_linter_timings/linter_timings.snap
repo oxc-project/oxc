@@ -185,7 +185,7 @@ import/consistent-type-specifier-style                  |    103
 import/default                                          |      7
 import/export                                           |      7
 import/exports-last                                     |      7
-import/extensions                                       |  62613
+import/extensions                                       |  62630
 import/first                                            |      7
 import/group-exports                                    |      7
 import/max-dependencies                                 |      7
