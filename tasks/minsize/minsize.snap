@@ -1,7 +1,7 @@
             | Oxc props   | ESBuild     | Oxc props   | ESBuild     |
 Original    | minified    | minified    | gzip        | gzip        | Iterations  | File
 ------------------------------------------------------------------------------------------
-72.14 kB    | 22,370 B    | 23.70 kB    | 8,122 B     | 8.54 kB     |           2 | react.development.js
+72.14 kB    | 22,359 B    | 23.70 kB    | 8,118 B     | 8.54 kB     |           2 | react.development.js
 
 173.90 kB   | 54,847 B    | 59.82 kB    | 18,331 B    | 19.33 kB    |           2 | moment.js
 
@@ -19,9 +19,9 @@ Original    | minified    | minified    | gzip        | gzip        | Iterations
 
 2.14 MB     | 706,494 B   | 724.14 kB   | 159,234 B   | 181.07 kB   |           2 | victory.js
 
-3.20 MB     | 957,239 B   | 1.01 MB     | 316,115 B   | 331.56 kB   |           3 | echarts.js
+3.20 MB     | 957,230 B   | 1.01 MB     | 316,107 B   | 331.56 kB   |           3 | echarts.js
 
 6.69 MB     | 2,118,876 B | 2.31 MB     | 452,461 B   | 488.28 kB   |           3 | antd.js
 
-10.95 MB    | 3,299,283 B | 3.49 MB     | 842,499 B   | 915.50 kB   |           4 | typescript.js
+10.95 MB    | 3,298,762 B | 3.49 MB     | 842,366 B   | 915.50 kB   |           4 | typescript.js
 

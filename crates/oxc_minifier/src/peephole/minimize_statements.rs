@@ -119,6 +119,9 @@ impl<'a> PeepholeOptimizations {
             let dropped = new_stmts.pop().unwrap();
             ctx.drop_statement(&dropped);
         }
+        if !ctx.is_tree_shake_only() && ctx.parent().is_function_body() {
+            Self::drop_redundant_trailing_return_in_statements(&mut new_stmts, None, ctx);
+        }
         if ctx.state.pass_changes.dirty_symbols.len() > dirty_since {
             Self::drain_dirty_declarators(&mut new_stmts, dirty_since, ctx);
             // A nested call leaves its records to the enclosing list.
@@ -897,7 +900,135 @@ impl<'a> PeepholeOptimizations {
             }
         }
 
+        if !ctx.is_tree_shake_only()
+            && ret_stmt.argument.as_ref().is_none_or(Self::is_pure_primitive_literal)
+            // In an async generator, `return <expr>` performs an implicit `Await(<expr>)`
+            // before leaving enclosing blocks (ECMA-262 §14.10.1). Moving it out of a block
+            // would run `using` / `await using` disposal before that microtask suspension.
+            && !(ret_stmt.argument.is_some() && ctx.is_closest_function_scope_an_async_generator())
+        {
+            Self::drop_redundant_trailing_return_in_statements(
+                result,
+                ret_stmt.argument.as_ref(),
+                ctx,
+            );
+        }
+
         result.push(Statement::ReturnStatement(ret_stmt));
+    }
+
+    fn last_runtime_statement_index(stmts: &[Statement<'_>]) -> Option<usize> {
+        stmts.iter().rposition(|stmt| {
+            !matches!(
+                stmt,
+                Statement::VariableDeclaration(decl)
+                    if decl.kind.is_var() && decl.declarations.iter().all(|d| d.init.is_none())
+            )
+        })
+    }
+
+    fn is_pure_primitive_literal(expr: &Expression<'_>) -> bool {
+        match expr {
+            Expression::BooleanLiteral(_)
+            | Expression::NullLiteral(_)
+            | Expression::NumericLiteral(_)
+            | Expression::BigIntLiteral(_)
+            | Expression::StringLiteral(_) => true,
+            Expression::UnaryExpression(e) => match e.operator {
+                UnaryOperator::Void | UnaryOperator::LogicalNot => {
+                    matches!(e.argument, Expression::NumericLiteral(_))
+                }
+                UnaryOperator::UnaryNegation => {
+                    matches!(
+                        e.argument,
+                        Expression::NumericLiteral(_) | Expression::BigIntLiteral(_)
+                    )
+                }
+                _ => false,
+            },
+            _ => false,
+        }
+    }
+
+    fn drop_redundant_trailing_return_in_statements(
+        stmts: &mut ArenaVec<'a, Statement<'a>>,
+        target: Option<&Expression<'a>>,
+        ctx: &mut TraverseCtx<'a>,
+    ) {
+        let Some(idx) = Self::last_runtime_statement_index(stmts) else { return };
+        if Self::drop_redundant_trailing_return(&mut stmts[idx], target, ctx) {
+            let dropped = stmts.remove(idx);
+            ctx.drop_statement(&dropped);
+        }
+    }
+
+    fn drop_redundant_trailing_return(
+        stmt: &mut Statement<'a>,
+        target: Option<&Expression<'a>>,
+        ctx: &mut TraverseCtx<'a>,
+    ) -> bool {
+        match stmt {
+            Statement::ReturnStatement(ret_stmt) => match (&ret_stmt.argument, target) {
+                (None, None) => true,
+                (Some(cand), Some(target_expr)) => cand.content_eq(target_expr),
+                _ => false,
+            },
+            Statement::BlockStatement(block) => {
+                Self::drop_redundant_trailing_return_in_statements(&mut block.body, target, ctx);
+                false
+            }
+            Statement::IfStatement(if_stmt) => {
+                if Self::drop_redundant_trailing_return(&mut if_stmt.consequent, target, ctx) {
+                    let span = if_stmt.consequent.span();
+                    ctx.replace_statement(
+                        &mut if_stmt.consequent,
+                        Statement::new_empty_statement(span, ctx),
+                    );
+                }
+                if let Some(alternate) = &mut if_stmt.alternate
+                    && Self::drop_redundant_trailing_return(alternate, target, ctx)
+                {
+                    let dropped = if_stmt.alternate.take().unwrap();
+                    ctx.drop_statement(&dropped);
+                }
+                false
+            }
+            Statement::TryStatement(try_stmt) => {
+                if try_stmt.finalizer.is_some() {
+                    return false;
+                }
+                if let Some(handler) = &mut try_stmt.handler {
+                    Self::drop_redundant_trailing_return_in_statements(
+                        &mut handler.body.body,
+                        target,
+                        ctx,
+                    );
+                    Self::drop_redundant_trailing_return_in_statements(
+                        &mut try_stmt.block.body,
+                        target,
+                        ctx,
+                    );
+                }
+                false
+            }
+            Statement::SwitchStatement(switch_stmt) => {
+                for case in switch_stmt.cases.iter_mut().rev() {
+                    if case.consequent.is_empty() {
+                        continue;
+                    }
+                    Self::drop_redundant_trailing_return_in_statements(
+                        &mut case.consequent,
+                        target,
+                        ctx,
+                    );
+                    if Self::last_runtime_statement_index(&case.consequent).is_some() {
+                        break;
+                    }
+                }
+                false
+            }
+            _ => false,
+        }
     }
 
     fn handle_throw_statement(
