@@ -85,7 +85,7 @@ impl<'a> CloneInOptions<'a> {
     /// // A `to` with the same contents gives the same size, so `source` stands in for the copy
     /// let size = original.clone_in_size(&options.share_source(&source, &source))
     ///     + source.as_str().clone_in_size(&options);
-    /// let new_allocator = Allocator::with_capacity(size);
+    /// let new_allocator = Allocator::with_exact_capacity(size);
     /// let copy = new_allocator.alloc_str(&source);
     /// let cloned = original.clone_in_with_options(&options.share_source(&source, copy), &new_allocator);
     /// drop(source);
@@ -252,7 +252,7 @@ pub trait CloneIn<'new_alloc>: Sized {
 /// Pass the options used to clone, or ones whose `to` has the same contents: the size counts the
 /// strings which those options copy (see [`CloneInOptions::share_source`]).
 ///
-/// An [`Allocator`] created with [`Allocator::with_capacity`] of this size holds the clone
+/// An [`Allocator`] created with [`Allocator::with_exact_capacity`] of this size holds the clone
 /// without growing. Every allocation counts as its size rounded up to a multiple of 8, plus
 /// `align - 8` if its alignment is more than 8. That is enough in whatever order the allocations
 /// are made: the arena allocates downwards from a 16-aligned address, and each allocation starts
@@ -693,12 +693,14 @@ mod test {
         let size = original.clone_in_size(&options);
         assert_eq!(size, vec_of_strs_size(2, &["foo", "bar;"]));
 
-        let new_allocator = Allocator::with_capacity(size);
+        let new_allocator = Allocator::with_exact_capacity(size);
+        let capacity = new_allocator.capacity();
         let cloned = original.clone_in_with_options(&options, &new_allocator);
         drop(allocator);
         drop(source);
 
         assert_eq!(cloned.as_slice(), &["foo", "bar;"]);
+        assert_eq!(new_allocator.capacity(), capacity, "the allocator grew");
         assert!(new_allocator.used_bytes() <= size);
     }
 
@@ -718,7 +720,8 @@ mod test {
         // The `Vec`'s items, one copy of `source`, and a copy of `other`
         assert_eq!(size, vec_of_strs_size(4, &["baz", &source]));
 
-        let new_allocator = Allocator::with_capacity(size);
+        let new_allocator = Allocator::with_exact_capacity(size);
+        let capacity = new_allocator.capacity();
         let copy = new_allocator.alloc_str(&source);
         let cloned =
             original.clone_in_with_options(&options.share_source(&source, copy), &new_allocator);
@@ -728,6 +731,7 @@ mod test {
         drop(other);
 
         assert_eq!(cloned.as_slice(), &["foo", "baz", "bar;", "let foo = bar;"]);
+        assert_eq!(new_allocator.capacity(), capacity, "the allocator grew");
         assert!(new_allocator.used_bytes() <= size);
         // Strings inside `source` are slices of the copy, at the same offsets
         assert_eq!(cloned[0].as_ptr(), copy[4..].as_ptr());
@@ -750,20 +754,22 @@ mod test {
         // No strings are copied
         assert_eq!(size, vec_of_strs_size(2, &[]));
 
-        let new_allocator = Allocator::with_capacity(size);
+        let new_allocator = Allocator::with_exact_capacity(size);
+        let capacity = new_allocator.capacity();
         let cloned = original.clone_in_with_options(&options, &new_allocator);
         drop(allocator);
 
         assert_eq!(cloned.as_slice(), &["foo", "bar;"]);
         assert_eq!(cloned[0].as_ptr(), to[4..].as_ptr());
         assert_eq!(cloned[1].as_ptr(), to[10..].as_ptr());
+        assert_eq!(new_allocator.capacity(), capacity, "the allocator grew");
         assert!(new_allocator.used_bytes() <= size);
 
         // A clone of the clone, sharing the same text, still copies no strings
         let options = CloneInOptions::new(CloneInSemanticIds::Without).share_source(&to, &to);
         let size = cloned.clone_in_size(&options);
         assert_eq!(size, vec_of_strs_size(2, &[]));
-        let allocator2 = Allocator::with_capacity(size);
+        let allocator2 = Allocator::with_exact_capacity(size);
         let cloned2 = cloned.clone_in_with_options(&options, &allocator2);
         assert_eq!(cloned2[0].as_ptr(), to[4..].as_ptr());
         assert_eq!(cloned2[1].as_ptr(), to[10..].as_ptr());
@@ -798,13 +804,15 @@ mod test {
         let size = original.clone_in_size(&options);
         assert_eq!(size, vec_of_strs_size(3, &["o = ", "bar;"]));
 
-        let new_allocator = Allocator::with_capacity(size);
+        let new_allocator = Allocator::with_exact_capacity(size);
+        let capacity = new_allocator.capacity();
         let cloned = original.clone_in_with_options(&options, &new_allocator);
         assert_eq!(cloned.as_slice(), &["foo", "o = ", "bar;"]);
         assert_eq!(cloned[0].as_ptr(), to[4..].as_ptr());
         for s in &cloned[1..] {
             assert!(!to.as_bytes().as_ptr_range().contains(&s.as_ptr()));
         }
+        assert_eq!(new_allocator.capacity(), capacity, "the allocator grew");
         assert!(new_allocator.used_bytes() <= size);
     }
 
@@ -820,7 +828,7 @@ mod test {
         let size = original.clone_in_size(&options);
         assert_eq!(size, vec_of_strs_size(2, &["foo"]));
 
-        let new_allocator = Allocator::with_capacity(size);
+        let new_allocator = Allocator::with_exact_capacity(size);
         let cloned = original.clone_in_with_options(&options, &new_allocator);
         assert_eq!(cloned.as_slice(), &["foo", "bar;"]);
         assert!(!to.as_bytes().as_ptr_range().contains(&cloned[0].as_ptr()));

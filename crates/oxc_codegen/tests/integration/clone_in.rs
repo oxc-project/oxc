@@ -24,10 +24,10 @@ enum Mode {
     ShareCallerText,
 }
 
-/// A clone into an allocator created with `with_capacity` of its `CloneInSize` uses at most that
-/// size, doesn't borrow from the allocator the AST was parsed into, and prints the same code.
+/// A clone into an allocator created with `with_exact_capacity` of its `CloneInSize` fits without
+/// growing, doesn't borrow from the allocator the AST was parsed into, and prints the same code.
 #[test]
-fn clone_in_size() {
+fn clone_in_exact_size() {
     for (name, source) in CASES {
         let source_type = SourceType::from_path(name).unwrap();
         // The caller's own text, which the parser copied into its arena
@@ -50,7 +50,8 @@ fn clone_in_size() {
                     program.clone_in_size(&options.share_source(from, &caller_text))
                 }
             };
-            let new_allocator = Allocator::with_capacity(size);
+            let new_allocator = Allocator::with_exact_capacity(size);
+            let capacity = new_allocator.capacity();
 
             let cloned = match mode {
                 Mode::CopyEach => program.clone_in_with_options(&options, &new_allocator),
@@ -70,6 +71,11 @@ fn clone_in_size() {
             };
             drop(allocator);
 
+            assert_eq!(
+                new_allocator.capacity(),
+                capacity,
+                "{source:?} {mode:?}: the allocator grew"
+            );
             assert!(
                 new_allocator.used_bytes() <= size,
                 "{source:?} {mode:?}: used more than the size"
@@ -80,7 +86,7 @@ fn clone_in_size() {
                 // A clone of the clone, sharing the same text
                 let options = options.share_source(&caller_text, &caller_text);
                 assert_eq!(cloned.clone_in_size(&options), size, "{source:?}");
-                let allocator2 = Allocator::with_capacity(size);
+                let allocator2 = Allocator::with_exact_capacity(size);
                 let cloned2 = cloned.clone_in_with_options(&options, &allocator2);
                 assert_eq!(Codegen::new().build(&cloned2).code, expected, "{source:?}");
             }
@@ -104,7 +110,7 @@ fn clone_in_size() {
 
 /// Part of an AST can be cloned with the same options, e.g. the statements of a program.
 #[test]
-fn clone_in_size_statements() {
+fn clone_in_exact_size_statements() {
     for (name, source) in CASES {
         let allocator = Allocator::default();
         let source_type = SourceType::from_path(name).unwrap();
@@ -114,12 +120,14 @@ fn clone_in_size_statements() {
         let options = CloneInOptions::new(CloneInSemanticIds::Without);
         let size = program.body.clone_in_size(&options.share_source(from, from))
             + from.clone_in_size(&options);
-        let new_allocator = Allocator::with_capacity(size);
+        let new_allocator = Allocator::with_exact_capacity(size);
+        let capacity = new_allocator.capacity();
         let copy = new_allocator.alloc_str(from);
         let body =
             program.body.clone_in_with_options(&options.share_source(from, copy), &new_allocator);
 
         assert_eq!(body.len(), program.body.len(), "{source:?}");
+        assert_eq!(new_allocator.capacity(), capacity, "{source:?}: the allocator grew");
         assert!(new_allocator.used_bytes() <= size, "{source:?}: used more than the size");
     }
 }
