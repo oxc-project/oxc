@@ -1,0 +1,9 @@
+<r>
+  <?target data here?>
+  <?empty?>
+  <?spaced   ?>
+  <?multi line
+     data?>
+  <?XML-stylesheet x?>
+  <?a b?c?>
+</r>

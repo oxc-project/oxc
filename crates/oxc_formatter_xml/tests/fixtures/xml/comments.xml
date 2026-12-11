@@ -1,0 +1,8 @@
+<r>
+  <!-- prettier-ignore-start -->
+  <a   b = "1" />
+  <!-- prettier-ignore-end -->
+  <!---->
+  <!-- -- ]]> multi
+       line -->
+</r>

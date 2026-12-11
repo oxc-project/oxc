@@ -1,0 +1,34 @@
+---
+source: crates/oxc_formatter_xml/tests/fixtures/mod.rs
+---
+==================== Input ====================
+<r><![CDATA[<not> & markup ]]> ]]]><![CDATA[]]><![CDATA[a]]b]]></r>
+
+==================== Output ====================
+------------------------------------------------------
+{ printWidth: 80, xmlWhitespaceSensitivity: "ignore" }
+------------------------------------------------------
+<r><![CDATA[<not> & markup ]]> ]]]><![CDATA[]]><![CDATA[a]]b]]></r>
+
+-------------------------------------------------------
+{ printWidth: 100, xmlWhitespaceSensitivity: "ignore" }
+-------------------------------------------------------
+<r><![CDATA[<not> & markup ]]> ]]]><![CDATA[]]><![CDATA[a]]b]]></r>
+
+------------------------------------------------------
+{ printWidth: 40, xmlWhitespaceSensitivity: "ignore" }
+------------------------------------------------------
+<r
+><![CDATA[<not> & markup ]]> ]]]><![CDATA[]]><![CDATA[a]]b]]></r>
+
+------------------------------------------------------
+{ printWidth: 80, xmlWhitespaceSensitivity: "ignore" }
+------------------------------------------------------
+<r><![CDATA[<not> & markup ]]> ]]]><![CDATA[]]><![CDATA[a]]b]]></r>
+
+-------------------------------------------------------
+{ printWidth: 100, xmlWhitespaceSensitivity: "ignore" }
+-------------------------------------------------------
+<r><![CDATA[<not> & markup ]]> ]]]><![CDATA[]]><![CDATA[a]]b]]></r>
+
+===================== End =====================

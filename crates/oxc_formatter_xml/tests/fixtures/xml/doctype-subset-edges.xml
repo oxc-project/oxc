@@ -1,0 +1,9 @@
+<!DOCTYPE r [
+  <!ENTITY a "<!-- ] not a comment -->">
+  <!ENTITY % pe '<?pi ] ?>'>
+  %pe;
+  <!-- a ' quote and a " quote and a ] bracket in a comment -->
+  <?pi a ' quote ?>
+  <!ATTLIST r b CDATA ">]">
+]>
+<r/>

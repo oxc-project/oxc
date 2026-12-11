@@ -5,6 +5,7 @@ import { readFileSync } from "node:fs";
 import prettier from "prettier";
 import * as astroPlugin from "prettier-plugin-astro";
 import * as sveltePlugin from "prettier-plugin-svelte";
+import xmlPlugin from "@prettier/plugin-xml";
 import { format } from "../dist/index.js";
 
 export type LiveTask = {
@@ -60,7 +61,7 @@ async function formatWithPrettier(
     return await prettier.format(content, {
       ...options,
       filepath: fileName,
-      plugins: [sveltePlugin, astroPlugin],
+      plugins: [sveltePlugin, astroPlugin, xmlPlugin],
     });
   } catch {
     return null;

@@ -1,0 +1,11 @@
+<?pi before?>
+<!-- before the root -->
+<catalog xmlns="urn:books" xmlns:x='urn:extra' id="c1">
+  <book x:id='b1' lang="en" title='Say "hi"'>
+    <title>XML &amp; Friends</title>
+    <note   a = "1"   b= '2' />
+    <empty></empty>
+  </book>
+</catalog>
+<!-- after the root -->
+<?pi after?>

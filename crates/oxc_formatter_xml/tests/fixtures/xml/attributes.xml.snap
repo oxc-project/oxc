@@ -1,0 +1,21 @@
+---
+source: crates/oxc_formatter_xml/tests/fixtures/mod.rs
+---
+==================== Input ====================
+<r a="" b='' c="'" d='"' e="a>b" f="a
+b" a="dup" xml:space="preserve" x:y:z="1"/>
+
+==================== Output ====================
+------------------
+{ printWidth: 80 }
+------------------
+<r a="" b='' c="'" d='"' e="a>b" f="a
+b" a="dup" xml:space="preserve" x:y:z="1" />
+
+-------------------
+{ printWidth: 100 }
+-------------------
+<r a="" b='' c="'" d='"' e="a>b" f="a
+b" a="dup" xml:space="preserve" x:y:z="1" />
+
+===================== End =====================

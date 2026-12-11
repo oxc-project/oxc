@@ -1,0 +1,37 @@
+---
+source: crates/oxc_formatter_xml/tests/fixtures/mod.rs
+---
+==================== Input ====================
+<a>
+	<b>
+		<c>
+			<qualification>brought classical music to the Peanuts strip</qualification>
+		</c>
+	</b>
+</a>
+
+==================== Output ====================
+------------------
+{ printWidth: 80 }
+------------------
+<a>
+	<b>
+		<c>
+			<qualification
+      >brought classical music to the Peanuts strip</qualification>
+		</c>
+	</b>
+</a>
+
+-------------------
+{ printWidth: 100 }
+-------------------
+<a>
+	<b>
+		<c>
+			<qualification>brought classical music to the Peanuts strip</qualification>
+		</c>
+	</b>
+</a>
+
+===================== End =====================

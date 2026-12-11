@@ -1,0 +1,31 @@
+---
+source: crates/oxc_formatter_xml/tests/fixtures/mod.rs
+---
+==================== Input ====================
+
+<f:table xmlns:f="https://blah.com/furniture">
+    <f:name>Some Chair</f:name>
+    <f:width>50</f:width>
+    <f:length>67</f:length>
+</f:table>
+
+==================== Output ====================
+------------------
+{ printWidth: 80 }
+------------------
+<f:table xmlns:f="https://blah.com/furniture">
+    <f:name>Some Chair</f:name>
+    <f:width>50</f:width>
+    <f:length>67</f:length>
+</f:table>
+
+-------------------
+{ printWidth: 100 }
+-------------------
+<f:table xmlns:f="https://blah.com/furniture">
+    <f:name>Some Chair</f:name>
+    <f:width>50</f:width>
+    <f:length>67</f:length>
+</f:table>
+
+===================== End =====================

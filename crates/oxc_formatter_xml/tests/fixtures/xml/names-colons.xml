@@ -1,0 +1,6 @@
+<?xml version="1.0"?>
+<!-- XML 1.0 names may start with or contain colons; they are read as written, with no namespace rules -->
+<:a a:b:c="1" :d="2" e:="3">
+  <b:/>
+  <c:d:e></c:d:e>
+</:a>

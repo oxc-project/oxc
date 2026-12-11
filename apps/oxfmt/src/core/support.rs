@@ -59,6 +59,9 @@ pub fn classify_file(path: &Path) -> Option<FormatStrategy> {
     if let Some(variant) = html_variant(file_name, ext) {
         return Some(FormatStrategy::Native(NativeLanguage::Html(variant)));
     }
+    if is_xml_file(file_name, ext) {
+        return Some(FormatStrategy::Native(NativeLanguage::Xml));
+    }
 
     #[cfg(feature = "napi")]
     if let Some(language) = prettier_language(ext) {
@@ -133,6 +136,7 @@ pub enum NativeLanguage {
     Markdown,
     Toml,
     Html(HtmlishVariant),
+    Xml,
 }
 
 impl NativeLanguage {
@@ -147,6 +151,7 @@ impl NativeLanguage {
             Self::Markdown => "markdown",
             Self::Toml => "toml",
             Self::Html(_) => "html",
+            Self::Xml => "xml",
         }
     }
 }
@@ -387,6 +392,151 @@ fn html_variant(file_name: &str, ext: &str) -> Option<HtmlishVariant> {
 
 // ---
 
+/// The extensions of the languages `@prettier/plugin-xml` registers (its `languages.js`, 3.4.2),
+/// minus the ones another language owns more often than XML does.
+///
+/// Left out on purpose, so that `oxfmt .` never feeds them to an XML parser (assign them with `associations` when they are XML):
+/// - `mjml`: formatted by Prettier's `mjml` parser, see `prettier_language`
+/// - `rs` (Rust), `typ` (Typst), `mod` (Go modules), `mm` (Objective-C++), `res` (ReScript), `gml` (GameMaker Language),
+///   `ncl` (Nickel), `inx` (Windows driver INF templates), `sch` / `brd` (KiCad), `ux`, `sw`, `pt`, `ct`, `tml`, `gst`, `hzp`,
+///   `kid`, `mps`, `mpl`, `msd`: linguist lists them as XML, but most files carrying them are not
+///
+/// See also [`XML_FILENAMES`] and [`XML_COMPOUND_EXTENSIONS`].
+static XML_EXTENSIONS: phf::Set<&'static str> = phf_set! {
+    "adml",
+    "admx",
+    "ant",
+    "axaml",
+    "axml",
+    "builds",
+    "ccproj",
+    "ccxml",
+    "clixml",
+    "cproject",
+    "cscfg",
+    "csdef",
+    "csl",
+    "csproj",
+    "dae",
+    "depproj",
+    "dita",
+    "ditamap",
+    "ditaval",
+    "dotsettings",
+    "filters",
+    "fsproj",
+    "fxml",
+    "glade",
+    "gmx",
+    "gpx",
+    "grxml",
+    "iml",
+    "ivy",
+    "jelly",
+    "jsproj",
+    "kml",
+    "launch",
+    "lvclass",
+    "lvlib",
+    "lvproj",
+    "mdpolicy",
+    "mxml",
+    "natvis",
+    "ndproj",
+    "nproj",
+    "nuspec",
+    "odd",
+    "osm",
+    "owl",
+    "pkgproj",
+    "plist",
+    "pluginspec",
+    "proj",
+    "props",
+    "ps1xml",
+    "psc1",
+    "qhelp",
+    "rdf",
+    "resx",
+    "rss",
+    "runsettings",
+    "scxml",
+    "sfproj",
+    "shproj",
+    "slnx",
+    "srdf",
+    "stTheme",
+    "storyboard",
+    "sublime-snippet",
+    "svg",
+    "targets",
+    "tmCommand",
+    "tmLanguage",
+    "tmPreferences",
+    "tmSnippet",
+    "tmTheme",
+    "ui",
+    "urdf",
+    "vbproj",
+    "vcxproj",
+    "vsixmanifest",
+    "vssettings",
+    "vstemplate",
+    "vxml",
+    "wixproj",
+    "workflow",
+    "wsdl",
+    "wsf",
+    "wxi",
+    "wxl",
+    "wxs",
+    "x3d",
+    "xacro",
+    "xaml",
+    "xib",
+    "xlf",
+    "xliff",
+    "xmi",
+    "xml",
+    "xmp",
+    "xpl",
+    "xproc",
+    "xproj",
+    "xsd",
+    "xsl",
+    "xslt",
+    "xsp-config",
+    "xspec",
+    "xul",
+    "zcml",
+};
+
+/// Whole file names `@prettier/plugin-xml` registers, which have no extension to match (`.project`) or a generic one (`.config`).
+/// (`pom.xml`, `build.xml` and `ant.xml` are matched by their extension.)
+static XML_FILENAMES: phf::Set<&'static str> = phf_set! {
+    ".classpath",
+    ".cproject",
+    ".project",
+    "App.config",
+    "NuGet.config",
+    "Settings.StyleCop",
+    "Web.Debug.config",
+    "Web.Release.config",
+    "Web.config",
+    "packages.config",
+};
+
+/// Extensions with a dot of their own, which `Path::extension()` cannot see whole.
+const XML_COMPOUND_EXTENSIONS: [&str; 3] = [".dll.config", ".xml.dist", ".xsp.metadata"];
+
+fn is_xml_file(file_name: &str, ext: &str) -> bool {
+    XML_EXTENSIONS.contains(ext)
+        || XML_FILENAMES.contains(file_name)
+        || XML_COMPOUND_EXTENSIONS.iter().any(|suffix| file_name.ends_with(suffix))
+}
+
+// ---
+
 /// Returns the [`PrettierLanguage`] for the file, if supported.
 /// See also `prettier --support-info | jq '.languages[]'`
 #[cfg(feature = "napi")]
@@ -562,6 +712,10 @@ mod tests {
             ("config.yml", None),
             ("settings.yaml", None),
             ("grammar.sublime-syntax", None),
+            // XML files are routed to `oxc_formatter_xml` in `classify_file`
+            // and excluded from this map.
+            ("data.xml", None),
+            ("icon.svg", None),
             // Unknown
             ("unknown.txt", None),
             ("prof.png", None),
@@ -736,6 +890,72 @@ mod tests {
         for file_name in excluded_files {
             let result = classify_file(Path::new(file_name));
             assert!(result.is_none(), "`{file_name}` should be excluded (lock file)");
+        }
+    }
+
+    #[test]
+    fn test_xml_files_route_to_oxc_formatter_xml() {
+        for file_name in [
+            "pom.xml",
+            "icon.svg",
+            // Extensions `@prettier/plugin-xml` registers
+            "app.csproj",
+            "Info.plist",
+            "MainWindow.xaml",
+            "Strings.resx",
+            "feed.rss",
+            "schema.xsd",
+            "style.xsl",
+            "Directory.Build.props",
+            "ci.targets",
+            "snippet.sublime-snippet",
+            "plugin.xsp-config",
+            // Extensions with a dot of their own
+            "app.dll.config",
+            "phpunit.xml.dist",
+            "view.xsp.metadata",
+            // Whole file names
+            ".classpath",
+            ".cproject",
+            ".project",
+            "App.config",
+            "NuGet.config",
+            "Settings.StyleCop",
+            "Web.Debug.config",
+            "Web.Release.config",
+            "Web.config",
+            "packages.config",
+        ] {
+            let result = classify_file(Path::new(file_name));
+            assert!(
+                matches!(result, Some(FormatStrategy::Native(NativeLanguage::Xml))),
+                "`{file_name}` should be routed to oxc_formatter_xml"
+            );
+        }
+    }
+
+    /// Listed as XML by `@prettier/plugin-xml` (linguist), but mostly another language's: never routed to the XML formatter.
+    #[test]
+    fn test_ambiguous_xml_extensions_do_not_route_to_oxc_formatter_xml() {
+        for file_name in [
+            "lib.rs",
+            "notes.typ",
+            "go.mod",
+            "view.mm",
+            "app.res",
+            "script.gml",
+            "config.ncl",
+            "schematic.sch",
+            "page.mjml",
+            // A generic extension, only some whole file names are XML
+            "settings.config",
+            "Web.Staging.config",
+        ] {
+            let result = classify_file(Path::new(file_name));
+            assert!(
+                !matches!(result, Some(FormatStrategy::Native(NativeLanguage::Xml))),
+                "`{file_name}` should not be routed to oxc_formatter_xml"
+            );
         }
     }
 }

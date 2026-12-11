@@ -1,0 +1,42 @@
+---
+source: crates/oxc_formatter_xml/tests/fixtures/mod.rs
+---
+==================== Input ====================
+<r>
+  <?target data here?>
+  <?empty?>
+  <?spaced   ?>
+  <?multi line
+     data?>
+  <?XML-stylesheet x?>
+  <?a b?c?>
+</r>
+
+==================== Output ====================
+------------------
+{ printWidth: 80 }
+------------------
+<r>
+  <?target data here?>
+  <?empty?>
+  <?spaced   ?>
+  <?multi line
+     data?>
+  <?XML-stylesheet x?>
+  <?a b?c?>
+</r>
+
+-------------------
+{ printWidth: 100 }
+-------------------
+<r>
+  <?target data here?>
+  <?empty?>
+  <?spaced   ?>
+  <?multi line
+     data?>
+  <?XML-stylesheet x?>
+  <?a b?c?>
+</r>
+
+===================== End =====================

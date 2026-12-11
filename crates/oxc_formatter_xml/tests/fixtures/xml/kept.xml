@@ -1,0 +1,3 @@
+<?xml version="1.0" standalone="maybe" extra="x"?>
+<!DOCTYPE a PUBLIC "café" "a.dtd">
+<a b="1" b="2" c="&" d="x&y;"><!-- a -- b --><!--c--->]]>  &#0; &#xB;<?XML x?><?pi$data?><?x??></a>

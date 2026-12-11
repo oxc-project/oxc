@@ -1,0 +1,11 @@
+<?xml version="1.0"?>
+<!-- the subset ends at the last bracket: ] in a literal, comment or PI does not end it -->
+<!DOCTYPE r SYSTEM "r.dtd" [
+  <!ELEMENT r (#PCDATA)>
+  <!ENTITY e "a ] b">
+  <!ENTITY f 'c ] d'>
+  <!-- ] -->
+  <?pi ] ?>
+  <!ATTLIST r a CDATA "x]">
+]>
+<r>&e;</r>

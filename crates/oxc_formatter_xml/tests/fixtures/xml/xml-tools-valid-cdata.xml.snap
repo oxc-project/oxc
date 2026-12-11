@@ -1,0 +1,24 @@
+---
+source: crates/oxc_formatter_xml/tests/fixtures/mod.rs
+---
+==================== Input ====================
+<note>
+    <![CDATA[<greeting>Hello, world!</greeting>]]>
+</note>
+
+==================== Output ====================
+------------------
+{ printWidth: 80 }
+------------------
+<note>
+    <![CDATA[<greeting>Hello, world!</greeting>]]>
+</note>
+
+-------------------
+{ printWidth: 100 }
+-------------------
+<note>
+    <![CDATA[<greeting>Hello, world!</greeting>]]>
+</note>
+
+===================== End =====================

@@ -30,7 +30,8 @@ export type Language =
   | "svelte"
   | "astro"
   | "handlebars"
-  | "mdx";
+  | "mdx"
+  | "xml";
 export type AstroUserConfig = boolean | AstroConfig;
 export type AstroCompressHtmlConfig = "jsx" | "html" | "none";
 export type EmbeddedLanguageFormattingConfig = "auto" | "off";
@@ -70,6 +71,8 @@ export type SortPackageJsonUserConfig = boolean | SortPackageJsonConfig;
 export type SortTailwindcssUserConfig = boolean | SortTailwindcssConfig;
 export type SvelteUserConfig = boolean | SvelteConfig;
 export type TrailingCommaConfig = "all" | "es5" | "none";
+export type XmlQuoteAttributesConfig = "preserve" | "single" | "double";
+export type XmlWhitespaceSensitivityConfig = "strict" | "preserve" | "ignore";
 
 /**
  * Configuration options for Oxfmt.
@@ -111,7 +114,7 @@ export interface Oxfmtrc {
    * Put the `>` of a multi-line element at the end of the last line,
    * instead of being alone on the next line (does not apply to self-closing elements).
    *
-   * - Languages: JSX, TSX, HTML, Angular, Vue, MJML, Svelte, Astro
+   * - Languages: JSX, TSX, HTML, Angular, Vue, MJML, Svelte, Astro, XML
    * - Default: `false`
    */
   bracketSameLine?: boolean;
@@ -137,7 +140,7 @@ export interface Oxfmtrc {
    * For Astro, the frontmatter and `{}` expressions are Astro's own language and are still formatted
    * (use `astro.skipFrontmatter` to keep the frontmatter as-is); `<script>` and `<style>` are kept as-is.
    *
-   * - Languages: JS, JSX, TS, TSX, CSS, SCSS, Less, HTML, Vue, Angular, Svelte, Astro, Markdown, MDX
+   * - Languages: JS, JSX, TS, TSX, CSS, SCSS, Less, HTML, Vue, Angular, Svelte, Astro, Markdown, MDX, XML
    * - Default: `"auto"`
    */
   embeddedLanguageFormatting?: EmbeddedLanguageFormattingConfig;
@@ -262,7 +265,7 @@ export interface Oxfmtrc {
   /**
    * Enforce single attribute per line.
    *
-   * - Languages: JSX, TSX, HTML, Angular, Vue, MJML, Svelte, Astro
+   * - Languages: JSX, TSX, HTML, Angular, Vue, MJML, Svelte, Astro, XML
    * - Default: `false`
    */
   singleAttributePerLine?: boolean;
@@ -354,6 +357,42 @@ export interface Oxfmtrc {
    * - Default: `false`
    */
   vueIndentScriptAndStyle?: boolean;
+  /**
+   * How to quote attribute values in XML.
+   *
+   * - `"preserve"`: Keep quotes as written
+   * - `"single"`: Always use single quotes
+   * - `"double"`: Always use double quotes
+   *
+   * - Languages: XML
+   * - Default: `"preserve"`
+   */
+  xmlQuoteAttributes?: XmlQuoteAttributesConfig;
+  /**
+   * Put a space before `/>` in self-closing XML elements.
+   *
+   * - Languages: XML
+   * - Default: `true`
+   */
+  xmlSelfClosingSpace?: boolean;
+  /**
+   * Sort attributes by key in XML elements (with `xmlns` attributes first).
+   *
+   * - Languages: XML
+   * - Default: `false`
+   */
+  xmlSortAttributesByKey?: boolean;
+  /**
+   * Specify the global whitespace sensitivity for XML.
+   *
+   * - `"strict"`: All whitespace is significant; text and whitespace print as written
+   * - `"preserve"`: Whitespace inside text nodes is significant; whitespace between elements is not
+   * - `"ignore"`: Whitespace is not significant; text is re-flowed and children go on their own lines
+   *
+   * - Languages: XML
+   * - Default: `"strict"`
+   */
+  xmlWhitespaceSensitivity?: XmlWhitespaceSensitivityConfig;
   [k: string]: unknown;
 }
 export interface OxfmtAssociationConfig {
@@ -517,7 +556,7 @@ export interface FormatConfig {
    * Put the `>` of a multi-line element at the end of the last line,
    * instead of being alone on the next line (does not apply to self-closing elements).
    *
-   * - Languages: JSX, TSX, HTML, Angular, Vue, MJML, Svelte, Astro
+   * - Languages: JSX, TSX, HTML, Angular, Vue, MJML, Svelte, Astro, XML
    * - Default: `false`
    */
   bracketSameLine?: boolean;
@@ -543,7 +582,7 @@ export interface FormatConfig {
    * For Astro, the frontmatter and `{}` expressions are Astro's own language and are still formatted
    * (use `astro.skipFrontmatter` to keep the frontmatter as-is); `<script>` and `<style>` are kept as-is.
    *
-   * - Languages: JS, JSX, TS, TSX, CSS, SCSS, Less, HTML, Vue, Angular, Svelte, Astro, Markdown, MDX
+   * - Languages: JS, JSX, TS, TSX, CSS, SCSS, Less, HTML, Vue, Angular, Svelte, Astro, Markdown, MDX, XML
    * - Default: `"auto"`
    */
   embeddedLanguageFormatting?: EmbeddedLanguageFormattingConfig;
@@ -653,7 +692,7 @@ export interface FormatConfig {
   /**
    * Enforce single attribute per line.
    *
-   * - Languages: JSX, TSX, HTML, Angular, Vue, MJML, Svelte, Astro
+   * - Languages: JSX, TSX, HTML, Angular, Vue, MJML, Svelte, Astro, XML
    * - Default: `false`
    */
   singleAttributePerLine?: boolean;
@@ -745,6 +784,42 @@ export interface FormatConfig {
    * - Default: `false`
    */
   vueIndentScriptAndStyle?: boolean;
+  /**
+   * How to quote attribute values in XML.
+   *
+   * - `"preserve"`: Keep quotes as written
+   * - `"single"`: Always use single quotes
+   * - `"double"`: Always use double quotes
+   *
+   * - Languages: XML
+   * - Default: `"preserve"`
+   */
+  xmlQuoteAttributes?: XmlQuoteAttributesConfig;
+  /**
+   * Put a space before `/>` in self-closing XML elements.
+   *
+   * - Languages: XML
+   * - Default: `true`
+   */
+  xmlSelfClosingSpace?: boolean;
+  /**
+   * Sort attributes by key in XML elements (with `xmlns` attributes first).
+   *
+   * - Languages: XML
+   * - Default: `false`
+   */
+  xmlSortAttributesByKey?: boolean;
+  /**
+   * Specify the global whitespace sensitivity for XML.
+   *
+   * - `"strict"`: All whitespace is significant; text and whitespace print as written
+   * - `"preserve"`: Whitespace inside text nodes is significant; whitespace between elements is not
+   * - `"ignore"`: Whitespace is not significant; text is re-flowed and children go on their own lines
+   *
+   * - Languages: XML
+   * - Default: `"strict"`
+   */
+  xmlWhitespaceSensitivity?: XmlWhitespaceSensitivityConfig;
   [k: string]: unknown;
 }
 export interface SortImportsConfig {

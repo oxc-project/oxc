@@ -1,0 +1,48 @@
+---
+source: crates/oxc_formatter_xml/tests/fixtures/mod.rs
+---
+==================== Input ====================
+<root>
+	<a>  padded  </a>
+
+
+	<b>x</b>
+	<c> one
+
+two </c>
+<d>
+
+</d>
+<e>text<f/>tail</e>
+</root>
+
+==================== Output ====================
+--------------------------------------------------------
+{ printWidth: 80, xmlWhitespaceSensitivity: "preserve" }
+--------------------------------------------------------
+<root>
+  <a>  padded  </a>
+
+  <b>x</b>
+  <c> one
+
+two </c>
+  <d />
+  <e>text<f />tail</e>
+</root>
+
+---------------------------------------------------------
+{ printWidth: 100, xmlWhitespaceSensitivity: "preserve" }
+---------------------------------------------------------
+<root>
+  <a>  padded  </a>
+
+  <b>x</b>
+  <c> one
+
+two </c>
+  <d />
+  <e>text<f />tail</e>
+</root>
+
+===================== End =====================

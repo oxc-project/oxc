@@ -163,7 +163,7 @@ pub struct FormatConfig {
     /// Put the `>` of a multi-line element at the end of the last line,
     /// instead of being alone on the next line (does not apply to self-closing elements).
     ///
-    /// - Languages: JSX, TSX, HTML, Angular, Vue, MJML, Svelte, Astro
+    /// - Languages: JSX, TSX, HTML, Angular, Vue, MJML, Svelte, Astro, XML
     /// - Default: `false`
     #[serde(skip_serializing_if = "Option::is_none")]
     pub bracket_same_line: Option<bool>,
@@ -178,7 +178,7 @@ pub struct FormatConfig {
     pub object_wrap: Option<ObjectWrapConfig>,
     /// Enforce single attribute per line.
     ///
-    /// - Languages: JSX, TSX, HTML, Angular, Vue, MJML, Svelte, Astro
+    /// - Languages: JSX, TSX, HTML, Angular, Vue, MJML, Svelte, Astro, XML
     /// - Default: `false`
     #[serde(skip_serializing_if = "Option::is_none")]
     pub single_attribute_per_line: Option<bool>,
@@ -214,7 +214,7 @@ pub struct FormatConfig {
     /// For Astro, the frontmatter and `{}` expressions are Astro's own language and are still formatted
     /// (use `astro.skipFrontmatter` to keep the frontmatter as-is); `<script>` and `<style>` are kept as-is.
     ///
-    /// - Languages: JS, JSX, TS, TSX, CSS, SCSS, Less, HTML, Vue, Angular, Svelte, Astro, Markdown, MDX
+    /// - Languages: JS, JSX, TS, TSX, CSS, SCSS, Less, HTML, Vue, Angular, Svelte, Astro, Markdown, MDX, XML
     /// - Default: `"auto"`
     #[serde(skip_serializing_if = "Option::is_none")]
     pub embedded_language_formatting: Option<EmbeddedLanguageFormattingConfig>,
@@ -332,6 +332,42 @@ pub struct FormatConfig {
     /// - Default: Astro files formatted with the defaults below, MDX code blocks disabled
     #[serde(skip_serializing_if = "Option::is_none")]
     pub astro: Option<AstroUserConfig>,
+
+    /// How to quote attribute values in XML.
+    ///
+    /// - `"preserve"`: Keep quotes as written
+    /// - `"single"`: Always use single quotes
+    /// - `"double"`: Always use double quotes
+    ///
+    /// - Languages: XML
+    /// - Default: `"preserve"`
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub xml_quote_attributes: Option<XmlQuoteAttributesConfig>,
+
+    /// Put a space before `/>` in self-closing XML elements.
+    ///
+    /// - Languages: XML
+    /// - Default: `true`
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub xml_self_closing_space: Option<bool>,
+
+    /// Sort attributes by key in XML elements (with `xmlns` attributes first).
+    ///
+    /// - Languages: XML
+    /// - Default: `false`
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub xml_sort_attributes_by_key: Option<bool>,
+
+    /// Specify the global whitespace sensitivity for XML.
+    ///
+    /// - `"strict"`: All whitespace is significant; text and whitespace print as written
+    /// - `"preserve"`: Whitespace inside text nodes is significant; whitespace between elements is not
+    /// - `"ignore"`: Whitespace is not significant; text is re-flowed and children go on their own lines
+    ///
+    /// - Languages: XML
+    /// - Default: `"strict"`
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub xml_whitespace_sensitivity: Option<XmlWhitespaceSensitivityConfig>,
 }
 
 impl FormatConfig {
@@ -484,6 +520,22 @@ pub enum ProseWrapConfig {
 pub enum HtmlWhitespaceSensitivityConfig {
     Css,
     Strict,
+    Ignore,
+}
+
+#[derive(Debug, Clone, Copy, Deserialize, Serialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum XmlQuoteAttributesConfig {
+    Preserve,
+    Single,
+    Double,
+}
+
+#[derive(Debug, Clone, Copy, Deserialize, Serialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum XmlWhitespaceSensitivityConfig {
+    Strict,
+    Preserve,
     Ignore,
 }
 

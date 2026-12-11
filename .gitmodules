@@ -1,0 +1,3 @@
+[submodule "deps/oxc-xml-parser"]
+	path = deps/oxc-xml-parser
+	url = https://github.com/jeremy-code/oxc-xml-parser.git
