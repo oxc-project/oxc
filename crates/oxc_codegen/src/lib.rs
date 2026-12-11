@@ -319,7 +319,12 @@ impl<'a> Codegen<'a> {
         let legal_comments = self.handle_eof_linked_or_external_comments(program);
         let code = self.code.into_string();
         #[cfg(feature = "sourcemap")]
-        let map = self.sourcemap_builder.map(SourcemapBuilder::into_sourcemap);
+        let map = self.sourcemap_builder.map(|mut sourcemap_builder| {
+            // Scan the rest of the output for line breaks, so generated lines at the end of
+            // the file are not left without a mapping.
+            sourcemap_builder.finalize(code.as_bytes());
+            sourcemap_builder.into_sourcemap()
+        });
         CodegenReturn {
             code,
             #[cfg(feature = "sourcemap")]
