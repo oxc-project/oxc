@@ -559,17 +559,17 @@ fn keep_recursive_declarator_and_class_cycles() {
     // keep the function member live, so nothing is removed.
     test_smallest(
         "function a() { b() } const b = () => { new C() }; class C { m() { a() } }",
-        "function a() {\n\tb();\n}\nconst b = () => {\n\tnew C();\n};\nclass C {\n\tm() {\n\t\ta();\n\t}\n}",
+        "const b = () => {\n\tnew C();\n};\nclass C {\n\tm() {\n\t\t(function() {\n\t\t\tb();\n\t\t})();\n\t}\n}",
     );
 }
 
 #[test]
 fn keep_recursive_multi_declarator_cycle() {
-    // The declarator member of the cycle keeps the function member live, so
-    // the cycle survives even after the used sibling declarator is inlined.
+    // Inlining single-use `b` into `a` turns `a` into a self-recursive
+    // function-valued declarator, allowing the entire dead cycle to be removed.
     test_smallest(
         "const a = () => b(), keep = 1; function b() { a() } console.log(keep);",
-        "const a = () => b();\nfunction b() {\n\ta();\n}\nconsole.log(1);",
+        "console.log(1);",
     );
 }
 
