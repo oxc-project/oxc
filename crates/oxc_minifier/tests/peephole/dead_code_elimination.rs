@@ -1263,3 +1263,10 @@ fn dce_drops_unused_builtin_property_reads() {
         "export function f(Array) { Array.isArray; Array.prototype.indexOf; }",
     );
 }
+
+#[test]
+fn dce_keeps_redundant_trailing_return() {
+    test_same(
+        "export function f(x) { if (x) try { return a(); } catch { return null; } return null; }",
+    );
+}
