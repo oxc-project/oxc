@@ -54,40 +54,6 @@ impl<'a> GlobalContext<'a> for TraverseCtx<'a, MinifierState<'a>> {
     }
 }
 
-impl<'a> GlobalContext<'a> for &TraverseCtx<'a, MinifierState<'a>> {
-    fn is_global_reference(&self, ident: &IdentifierReference<'_>) -> bool {
-        (*self).is_global_reference(ident)
-    }
-
-    fn get_constant_value_for_reference_id(
-        &self,
-        reference_id: ReferenceId,
-    ) -> Option<ConstantValue<'a>> {
-        (*self).get_constant_value_for_reference_id(reference_id)
-    }
-
-    fn value_type_for_reference_id(&self, reference_id: ReferenceId) -> Option<ValueType> {
-        (*self).value_type_for_reference_id(reference_id)
-    }
-}
-
-impl<'a> GlobalContext<'a> for &mut TraverseCtx<'a, MinifierState<'a>> {
-    fn is_global_reference(&self, ident: &IdentifierReference<'_>) -> bool {
-        (**self).is_global_reference(ident)
-    }
-
-    fn get_constant_value_for_reference_id(
-        &self,
-        reference_id: ReferenceId,
-    ) -> Option<ConstantValue<'a>> {
-        (**self).get_constant_value_for_reference_id(reference_id)
-    }
-
-    fn value_type_for_reference_id(&self, reference_id: ReferenceId) -> Option<ValueType> {
-        (**self).value_type_for_reference_id(reference_id)
-    }
-}
-
 impl<'a> MayHaveSideEffectsContext<'a> for TraverseCtx<'a, MinifierState<'a>> {
     fn engine_targets(&self) -> Option<&EngineTargets> {
         Some(&self.options().target)
@@ -115,58 +81,6 @@ impl<'a> MayHaveSideEffectsContext<'a> for TraverseCtx<'a, MinifierState<'a>> {
 
     fn unknown_global_side_effects(&self) -> bool {
         self.options().treeshake.unknown_global_side_effects
-    }
-}
-
-impl<'a> MayHaveSideEffectsContext<'a> for &TraverseCtx<'a, MinifierState<'a>> {
-    fn engine_targets(&self) -> Option<&EngineTargets> {
-        MayHaveSideEffectsContext::engine_targets(*self)
-    }
-
-    fn annotations(&self) -> bool {
-        (*self).annotations()
-    }
-
-    fn manual_pure_functions(&self, callee: &Expression) -> bool {
-        (*self).manual_pure_functions(callee)
-    }
-
-    fn property_read_side_effects(&self) -> PropertyReadSideEffects {
-        (*self).property_read_side_effects()
-    }
-
-    fn property_write_side_effects(&self) -> bool {
-        (*self).property_write_side_effects()
-    }
-
-    fn unknown_global_side_effects(&self) -> bool {
-        (*self).unknown_global_side_effects()
-    }
-}
-
-impl<'a> MayHaveSideEffectsContext<'a> for &mut TraverseCtx<'a, MinifierState<'a>> {
-    fn engine_targets(&self) -> Option<&EngineTargets> {
-        MayHaveSideEffectsContext::engine_targets(&**self)
-    }
-
-    fn annotations(&self) -> bool {
-        (**self).annotations()
-    }
-
-    fn manual_pure_functions(&self, callee: &Expression) -> bool {
-        (**self).manual_pure_functions(callee)
-    }
-
-    fn property_read_side_effects(&self) -> PropertyReadSideEffects {
-        (**self).property_read_side_effects()
-    }
-
-    fn property_write_side_effects(&self) -> bool {
-        (**self).property_write_side_effects()
-    }
-
-    fn unknown_global_side_effects(&self) -> bool {
-        (**self).unknown_global_side_effects()
     }
 }
 
