@@ -298,6 +298,7 @@ impl<'a> PeepholeOptimizations {
     /// plain-`=` source shape (whose blocking RHS read this rewrite consumes),
     /// and the default-mode drop of write-only property assignments must not
     /// remove a sibling plain write whose value the formed read observes.
+    #[cfg_attr(debug_assertions, track_caller)]
     pub fn mark_assignment_target_as_read(
         assign_target: &AssignmentTarget,
         ctx: &mut TraverseCtx<'a>,

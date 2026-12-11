@@ -1,3 +1,6 @@
+#[cfg(debug_assertions)]
+use std::panic::Location;
+
 use oxc_ast::ast::*;
 use oxc_ast_visit::{
     Visit,
@@ -7,6 +10,8 @@ use oxc_semantic::Scoping;
 use oxc_span::Span;
 use oxc_syntax::symbol::SymbolId;
 
+#[cfg(debug_assertions)]
+use crate::oracle_journal::{OracleJournal, ReferenceEventKind};
 use crate::{state::PassChanges, symbol_state::SymbolState};
 
 /// Returns the callee `IdentifierReference` if `call` is a direct
@@ -110,6 +115,12 @@ pub struct DroppedSubtreeCollector<'a, 's> {
     symbols: &'s mut SymbolState<'a>,
     scoping: &'s Scoping,
     catch_parameter: Option<SymbolId>,
+    /// Records the drops for the semantic oracle's error messages.
+    #[cfg(debug_assertions)]
+    journal: &'s mut OracleJournal,
+    /// The helper call that is dropping this subtree.
+    #[cfg(debug_assertions)]
+    caller: &'static Location<'static>,
 }
 
 impl<'a, 's> DroppedSubtreeCollector<'a, 's> {
@@ -117,8 +128,19 @@ impl<'a, 's> DroppedSubtreeCollector<'a, 's> {
         pass_changes: &'s mut PassChanges<'a>,
         symbols: &'s mut SymbolState<'a>,
         scoping: &'s Scoping,
+        #[cfg(debug_assertions)] journal: &'s mut OracleJournal,
+        #[cfg(debug_assertions)] caller: &'static Location<'static>,
     ) -> Self {
-        Self { pass_changes, symbols, scoping, catch_parameter: None }
+        Self {
+            pass_changes,
+            symbols,
+            scoping,
+            catch_parameter: None,
+            #[cfg(debug_assertions)]
+            journal,
+            #[cfg(debug_assertions)]
+            caller,
+        }
     }
 }
 
@@ -138,6 +160,8 @@ impl<'a> Visit<'a> for DroppedSubtreeCollector<'a, '_> {
             && !self.pass_changes.removed_references.has_bit(idx)
         {
             self.pass_changes.removed_references.set_bit(idx);
+            #[cfg(debug_assertions)]
+            self.journal.record_reference(reference_id, ReferenceEventKind::Dropped, self.caller);
             let reference = self.scoping.get_reference(reference_id);
             if let Some(symbol_id) = reference.symbol_id()
                 && self.symbols.forget_reference(symbol_id, reference.flags())
@@ -153,6 +177,8 @@ impl<'a> Visit<'a> for DroppedSubtreeCollector<'a, '_> {
             redeclared_symbols(symbol_id, self.scoping, self.catch_parameter == Some(symbol_id))
         {
             self.pass_changes.removed_declarations.insert((symbol_id, it.span));
+            #[cfg(debug_assertions)]
+            self.journal.record_declaration_drop((symbol_id, it.span), self.caller);
         }
     }
 
