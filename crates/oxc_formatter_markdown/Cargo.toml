@@ -18,6 +18,7 @@ workspace = true
 
 [dependencies]
 cow-utils = { workspace = true }
+memchr = { workspace = true }
 oxc-markdown-parser = { workspace = true }
 oxc_allocator = { workspace = true }
 oxc_diagnostics = { workspace = true }

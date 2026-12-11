@@ -374,7 +374,7 @@ impl<'a> PeepholeOptimizations {
         let Some(symbol_value) = ctx.state.symbols.value(symbol_id) else {
             return;
         };
-        if !symbol_value.can_inline_initialized_constant() {
+        if !symbol_value.can_inline_initialized_constant(ctx.state.symbols.references(symbol_id)) {
             return;
         }
         let constant = symbol_value.initialized_constant.as_ref().unwrap();

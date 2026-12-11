@@ -2,16 +2,16 @@
 
 | language | files | match | semantics | invariant | uniform-rule | cost | style-hold | ❓ |
 | :--- | ---: | ---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| javascript | 911/997 | 91.37% | 1 | 7 | 13 | 1 |  | 64 |
+| javascript | 915/999 | 91.59% | 1 | 7 | 12 | 1 |  | 63 |
 | jsx | 44/44 | 100.00% |  |  |  |  |  |  |
-| typescript | 558/607 | 91.93% |  | 1 | 9 |  | 1 | 38 |
+| typescript | 559/608 | 91.94% |  | 1 | 9 |  | 1 | 38 |
 | tsx | 19/19 | 100.00% |  |  |  |  |  |  |
 | json | 169/169 | 100.00% |  |  |  |  |  |  |
 | json5 | 172/172 | 100.00% |  |  |  |  |  |  |
 | jsonc | 158/158 | 100.00% |  |  |  |  |  |  |
 | css | 133/157 | 84.71% | 1 |  | 22 | 1 |  |  |
 | scss | 76/104 | 73.08% | 6 | 1 | 21 |  |  |  |
-| less | 224/252 | 88.89% | 2 | 2 | 24 |  |  |  |
+| less | 223/252 | 88.49% | 2 | 3 | 24 |  |  |  |
 | graphql | 116/116 | 100.00% |  |  |  |  |  |  |
 | yaml | 1007/1022 | 98.53% |  |  | 15 |  |  |  |
 | markdown | 1341/1352 | 99.19% | 2 |  | 9 |  |  |  |
@@ -131,8 +131,6 @@
   - ❓unclassified
 - externals/prettier/js/ignore/semi/class-expression-decorator.js (💥💥, 25.00%)
   - ❓unclassified
-- externals/prettier/js/ignore/semi/directive.js (💥✨, 88.89%)
-  - ❓unclassified
 - externals/prettier/js/label/comment.js (💥, 58.82%)
   - ❓unclassified
 - externals/prettier/js/last-argument-expansion/dangling-comment-in-arrow-function.js (💥, 0.00%)
@@ -175,8 +173,6 @@
   - crates/oxc_formatter/DIVERGENCES.md#export-default-leftmost-parens
 - externals/prettier/js/identifier/parentheses/let.js (💥💥, 92.73%)
   - crates/oxc_formatter/DIVERGENCES.md#start-token-no-double-parens
-- externals/prettier/js/ignore/issue-11077.js (💥, 93.33%)
-  - crates/oxc_formatter/DIVERGENCES.md#suppressed-terminator-per-semi
 - externals/prettier/js/ignore/issue-9335.js (💥, 33.33%)
   - crates/oxc_formatter/DIVERGENCES.md#heritage-keyword-comment
 - externals/prettier/js/import-assertions/empty.js (💥, 71.43%)
@@ -465,6 +461,8 @@
 - externals/prettier/css/font/font.css (💥, 79.41%)
   - crates/oxc_formatter_css/DIVERGENCES.md#slash-spacing
   - crates/oxc_formatter_css/DIVERGENCES.md#math-function-operator-spacing
+- externals/prettier/less/case/variable.less (💥, 97.18%)
+  - crates/oxc_formatter_css/DIVERGENCES.md#less-variable-value-comments
 - externals/prettier/less/comments/between-decl.less (💥, 89.19%)
   - crates/oxc_formatter_css/DIVERGENCES.md#declaration-colon-comments
   - crates/oxc_formatter_css/DIVERGENCES.md#block-comment-ending-line
@@ -570,6 +568,8 @@
   - crates/oxc_formatter_markdown/DIVERGENCES.md#ignored-block-trailing-quote-line
 - externals/prettier/markdown/blockquote/notext-end.md (💥💥✨, 94.07%)
   - crates/oxc_formatter_markdown/DIVERGENCES.md#line-shapes
+- externals/prettier/markdown/break/wrap.md (💥, 80.00%)
+  - crates/oxc_formatter_markdown/DIVERGENCES.md#hard-break-next-line-width
 - externals/prettier/markdown/code/0-indent-js.md (💥, 90.00%)
   - apps/oxfmt/DIVERGENCES.md#blank-line-in-text-in-container
 - externals/prettier/markdown/code/lwc/lwc.md (💥✨, 90.00%)
@@ -578,8 +578,6 @@
   - crates/oxc_formatter_markdown/DIVERGENCES.md#indented-code-tab
 - externals/prettier/markdown/commonmark-test-suite/snippet: example-412.md (Emphasis and strong emphasis) (💥, 0.00%)
   - crates/oxc_formatter_markdown/DIVERGENCES.md#stray-delimiters
-- externals/prettier/markdown/markdown/real-world-case.md (💥💥, 99.81%)
-  - crates/oxc_formatter/DIVERGENCES.md#suppressed-terminator-per-semi
 - externals/prettier/markdown/splitCjkText/chinese-japanese.md (💥, 78.79%)
   - crates/oxc_formatter_markdown/DIVERGENCES.md#cj-adjacent-space-wraps
 - externals/prettier/markdown/splitCjkText/cjkMixed.md (💥, 36.36%)

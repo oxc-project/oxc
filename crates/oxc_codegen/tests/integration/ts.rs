@@ -663,9 +663,15 @@ fn decorator_parens_with_preserve_parens_off() {
             "class A {\n\t#x;\n\t@a.#x.y m() {}\n\t@(f().#x) n() {}\n}\n",
         ),
         ("@(a.b<T>()) class C {}", "@a.b<T>() class C {}\n"),
+        ("@(function() {}) class C {}", "@(function() {}) class C {}\n"),
+        ("@(() => {}) class C {}", "@(() => {}) class C {}\n"),
+        ("@((function() {}) as any) class C {}", "@((function() {}) as any) class C {}\n"),
+        ("@((() => {}) as any) class C {}", "@((() => {}) as any) class C {}\n"),
     ] {
         test_with_parse_options(source, expected, parse_options);
     }
+    test_ts("@((function() {}) as any) class C {}", "@((function() {}) as any) class C {}\n");
+    test_ts("@((() => {}) as any) class C {}", "@((() => {}) as any) class C {}\n");
 }
 
 #[test]

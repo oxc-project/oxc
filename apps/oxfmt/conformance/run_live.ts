@@ -143,6 +143,13 @@ const categories: Category[] = [
   {
     name: "astro",
     suites: [{ dir: join(EXTERNALS_DIR, "plugin-astro"), ext: "input.astro" }],
+    // Official components and starters, a popular template, and a UI kit dense with markup in expressions
+    projects: [
+      { dir: join(EXTERNALS_DIR, "astro-starlight"), ext: ".astro" },
+      { dir: join(EXTERNALS_DIR, "astro-examples"), ext: ".astro" },
+      { dir: join(EXTERNALS_DIR, "astrowind"), ext: ".astro" },
+      { dir: join(EXTERNALS_DIR, "fulldev-ui"), ext: ".astro" },
+    ],
     optionSets: [
       { printWidth: 80, astro: {} },
       {

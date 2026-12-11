@@ -132,7 +132,10 @@ pub fn write_element<'a>(t: &'a Tree<'a>, id: NodeId, f: &mut HtmlishFormatter<'
     }
 
     let line_before = format_with(|f| {
-        if hug {
+        if t[first].has_leading_spaces && item.pre_like {
+            // Astro's `<pre>⏎{x}`, the one whitespace a `pre`'s first child has (the tree's `children`): as written
+            write!(f, dedent_to_root(&hard_line_break()));
+        } else if hug {
             write!(f, if_group_breaks(&soft_line_break()).with_group_id(Some(attr_group_id)));
         } else if t[first].has_leading_spaces && t[first].leading_sensitive {
             write!(f, soft_line_break_or_space());
@@ -165,7 +168,9 @@ pub fn write_element<'a>(t: &'a Tree<'a>, id: NodeId, f: &mut HtmlishFormatter<'
         }
     });
 
-    let force_break = force_break_children(t, id);
+    // Its comments glued to its edges, it has no items to break onto lines of their own (`<ul><!-- c --></ul>`)
+    let glued_comments = item.glued_comments && t[first].leading_sensitive;
+    let force_break = !glued_comments && force_break_children(t, id);
     let children = format_with(|f| {
         write!(f, line_before);
         if let (Some(child), Some(content)) = (body, &body_content) {
@@ -177,7 +182,7 @@ pub fn write_element<'a>(t: &'a Tree<'a>, id: NodeId, f: &mut HtmlishFormatter<'
     print_tag(
         f,
         &format_with(|f| {
-            if force_break || force_break_content(t, id) {
+            if force_break || (!glued_comments && force_break_content(t, id)) {
                 write!(f, expand_parent());
             }
             if hug {
@@ -218,10 +223,10 @@ fn ends_at_indentation(
     if !tail.bytes().all(|b| b == unit) {
         return false;
     }
-    // The element's own indentation: one level per ancestor below the document
+    // The element's own indentation: one level per ancestor below the document (an Astro chunk's, at its code's)
     let mut depth = 0;
     let mut ancestor = t.parent(id);
-    while ancestor != NodeId::DOCUMENT {
+    while !t.is_flow_root(ancestor) {
         depth += 1;
         ancestor = t.parent(ancestor);
     }
@@ -239,9 +244,10 @@ fn should_preserve_content(t: &Tree<'_>, id: NodeId) -> bool {
                 // `<!--[if lt IE 9]><html><![endif]-->`: an unclosed element inside
                 || item.last_child.is_some_and(|last| t.is_unclosed(last))
         }
-        // `<pre>` with markup inside, a Vue block that is no markup
+        // `<pre>` with markup inside, a Vue block that is no markup, Astro's `is:raw`
         _ => {
             (item.pre_like && t.children(id).any(|child| !t.is_text_content(child)))
+                || item.raw
                 || t.is_non_html_sfc_block(id)
         }
     }

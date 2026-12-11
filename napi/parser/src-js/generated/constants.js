@@ -6,15 +6,15 @@
 
 /**
  * Total size of the transfer buffer used on JS side, in bytes
- * (`BLOCK_SIZE` minus `FixedSizeAllocatorMetadata` and `ChunkFooter`).
+ * (`BLOCK_SIZE` minus `ChunkFooter`).
  */
-export const BUFFER_SIZE = 2147483576;
+export const BUFFER_SIZE = 2147483584;
 
 /**
  * Size of the active data region in bytes - the region where source text and AST live
  * (`BUFFER_SIZE` minus `RawTransferMetadata`).
  */
-export const ACTIVE_SIZE = 2147483560;
+export const ACTIVE_SIZE = 2147483568;
 
 /**
  * Number of bytes which must be free after the source text in the buffer.
@@ -29,7 +29,8 @@ export const SOURCE_PADDING = 64;
  * Read the bottom 32 bits of the pointer as an `int32`. That's the offset within the buffer
  * of the start of the committed region. Memory before that offset must not be read or written.
  *
- * On Windows, memory is committed lazily, and the committed region grows downwards from end of the buffer.
+ * On Linux and Windows, memory is committed lazily, and the committed region grows downwards
+ * from end of the buffer.
  * On other platforms, the OS commits memory on demand, so the offset is always 0.
  */
 export const COMMITTED_START_POINTER_POS = 2147483616;
@@ -37,32 +38,32 @@ export const COMMITTED_START_POINTER_POS = 2147483616;
 /**
  * Byte offset of the data pointer within the buffer, divided by 4 (for `Int32Array` indexing).
  */
-export const DATA_POINTER_POS_32 = 536870890;
+export const DATA_POINTER_POS_32 = 536870892;
 
 /**
  * Byte offset of the `is_ts` flag within the buffer.
  */
-export const IS_TS_FLAG_POS = 2147483572;
+export const IS_TS_FLAG_POS = 2147483580;
 
 /**
  * Byte offset of the `is_jsx` flag within the buffer.
  */
-export const IS_JSX_FLAG_POS = 2147483573;
+export const IS_JSX_FLAG_POS = 2147483581;
 
 /**
  * Byte offset of the `has_bom` flag within the buffer.
  */
-export const HAS_BOM_FLAG_POS = 2147483574;
+export const HAS_BOM_FLAG_POS = 2147483582;
 
 /**
  * Byte offset of the tokens offset within the buffer, divided by 4 (for `Int32Array` indexing).
  */
-export const TOKENS_OFFSET_POS_32 = 536870891;
+export const TOKENS_OFFSET_POS_32 = 536870893;
 
 /**
  * Byte offset of the tokens length within the buffer, divided by 4 (for `Int32Array` indexing).
  */
-export const TOKENS_LEN_POS_32 = 536870892;
+export const TOKENS_LEN_POS_32 = 536870894;
 
 /**
  * Byte offset of the `program` field, relative to start of `RawTransferData`.

@@ -210,6 +210,16 @@ so a joined boundary must not form or split what it looks for (a `${` to escape,
 A parse error is a SAFE failure (the input is left as-is); silent token corruption is the UNSAFE one.
 When triaging a report: don't corrupt → then accept → then pretty-print.
 
+A part in another language (or the host's own, Astro's `{}`) fails alone, printed as written, where its boundary does not depend on it, and the rest formats:
+
+- Its boundary is found without its grammar: by delimiters (a fence, a tag, a quote, `}}`) or by tokens only (strings, comments, bracket depth)
+- The language's reader finds the same boundary (a parser's oracle)
+- It prints byte for byte as written
+
+Every language fails at the smallest such region: a JS file's statements are bounded by its grammar (ASI, brackets), so its region is the file,
+and a part embedded in it (CSS-in-JS, a Markdown fence, an HTML `<script>` body, Vue's `{{ }}`) is its own.
+A language accepting more (CSS's error recovery, JSON's comments) is what its reader accepts, not a recovery: a broken part is never laid out.
+
 ## Verification
 
 Whenever comparing output against Prettier (fixture verification, manual checks), use the oxfmt-bundled one:

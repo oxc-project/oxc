@@ -107,7 +107,7 @@ The core is parameterized over a consumer-supplied context so it stays language-
   - A root formatter opens a fresh scope (`with_new_tailwind_scope`) and sorts it when finalizing its `Document` (`take_sorted_tailwind_classes`)
 - A language crate's `format_to_ir` entry returns `EmbeddedIr`, one shape for every child language, no per-crate tuples
   - The dispatcher answers with it as-is (`DispatchResponse::Formatted`): data flows parent→child only, a child reports nothing back
-    but a syntax error in a part of the host's own language (below)
+    but a syntax error, which the host decides what to do with (below)
 - Only language-pair specific data crosses as `dyn Any`, core never learns concrete languages:
   - When the parent picks the child language, it passes the pair's own data (css-in-js's `CssInJsTemplate`, html-in-js's `HtmlInJsTemplate`)
   - When it cannot (a Markdown code block's name resolves in the host), it passes a fact about itself to every child,
@@ -122,7 +122,7 @@ The core is parameterized over a consumer-supplied context so it stays language-
   - `DispatchResponse::PreserveOriginal` is the DELIBERATE "keep the source as-is" answer (unsupported language, child parse failure, no dispatcher installed, `embeddedLanguageFormatting: off`); `Err` is reserved for operational failures (transport / internal, recursion limit)
   - Optional-embed callers degrade the same way for both, but never conflate them at the source
   - A part in the host's own language (`DispatchRequest::host_language`: Astro's frontmatter and `{}`, whose code is JS) is no embedded language:
-    it formats under `off`, and its syntax error (`DispatchResponse::SyntaxError`, its labels in the request's text) fails the host's format
+    it formats under `off`
   - A child reports a syntax error whatever the part, and a part that parses but does not format as `PreserveOriginal` (a host language's too): the host decides what a syntax error is
   - `FormatSession::dispatch` owns the no-dispatcher case, `embeddedLanguageFormatting: off` and the recursion limit (`MAX_DISPATCH_DEPTH`), and runs the callback on a `derive_child`ed session
 - A host that puts stand-ins for its own parts in the code it dispatches (css-in-js's `${}`, html-in-js's) uses `Placeholder` (`session/placeholder.rs`):
@@ -130,12 +130,17 @@ The core is parameterized over a consumer-supplied context so it stays language-
   - The affixes are the host's, one definition: the pair's context type holds them (`CssInJsTemplate::PLACEHOLDER`, `HtmlInJsTemplate::PLACEHOLDER`),
     and the dispatcher hands them to the child with the request; a child whose parser fixes part of the form asserts it (css-in-js's backticks, oxc-css-parser's)
   - A marker of one form is a `Placeholder` const; one composed per dispatch passes its prefix and a test for a whole one instead (html-in-js's, its dispatch depth in it)
+  - A child whose layout must see a part's content (JS deciding while it builds its IR) gets the part's IR as `DispatchRequest::preformatted` instead,
+    and writes each part at the node starting at its offset itself: the write-in sibling of `FormatElement::EmbedPlaceholder`, which the host substitutes after.
+    The host masks what the child cannot parse (the part as a node of its own), and gives where the text is in its source and the masked texts as they print,
+    which the child prints from where it prints the text as written
   - A child that reads a parent's learns it from the dispatch context (html-in-js's, which an HTML part passes on to an HTML body in it as its own marker);
     a host that finds its own coming back through another child needs none (JS knows html-in-js's in a `<script>`, `is_html_placeholder`)
 - A host's IR written inside a child's is the host's, not the child's: it resolves against the host's roots (`builders::host_frame`, `builders::host_part`)
   - Root-relative IR (a multi-line `Text`'s newlines, `literal_line_break`, `dedent_to_root`) resolves by its position at print time, its meaning is its emitter's:
     a host's `${}` substituted inside a child's root (a Markdown code block's `embedded_root`) would move on every pass
-  - Every host piece written inside child IR is a `host_part`, whatever puts it there (html-in-js's `Text` placeholders, css-in-js's `EmbedPlaceholder`)
+  - Every host piece written inside child IR is a `host_part`, whatever puts it there:
+    a placeholder substituted after (html-in-js's `Text` ones, css-in-js's `EmbedPlaceholder`) or a `preformatted` slice the child writes at a hole
   - Every dispatch whose child IR receives parts is wrapped in a `host_frame` where the host writes it, outside any root the host adds for that child:
     only the host knows which roots are its own, so neither the dispatch nor the substitution can place it
   - Both carry the host's dispatch depth, so a part finds its own host's frame through the frames of hosts nested in between

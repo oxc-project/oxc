@@ -1,0 +1,24 @@
+---
+source: crates/oxc_formatter_htmlish/tests/fixtures/mod.rs
+---
+==================== Input ====================
+<p is:raw>a   {  b  }   <i>c</i></p>
+<div is:raw class="x"><b>x</b>
+  <slot /></div>
+
+==================== Output ====================
+---------------------------------------------
+{ astroCompressHTML: "html", printWidth: 80 }
+---------------------------------------------
+<p is:raw>a   {  b  }   <i>c</i></p>
+<div is:raw class="x"><b>x</b>
+  <slot /></div>
+
+----------------------------------------------
+{ astroCompressHTML: "html", printWidth: 100 }
+----------------------------------------------
+<p is:raw>a   {  b  }   <i>c</i></p>
+<div is:raw class="x"><b>x</b>
+  <slot /></div>
+
+===================== End =====================

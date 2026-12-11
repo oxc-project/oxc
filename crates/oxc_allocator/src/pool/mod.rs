@@ -13,8 +13,6 @@ use standard::StandardAllocatorPool;
 mod fixed_size;
 #[cfg(all(feature = "fixed_size", target_pointer_width = "64", target_endian = "little"))]
 use fixed_size::FixedSizeAllocatorPool;
-#[cfg(all(feature = "fixed_size", target_pointer_width = "64", target_endian = "little"))]
-pub use fixed_size::free_fixed_size_allocator;
 
 /// A thread-safe pool for reusing [`Allocator`] instances to reduce allocation overhead.
 ///
@@ -46,17 +44,20 @@ impl AllocatorPool {
 
     /// Create a new [`AllocatorPool`] for use across the specified number of threads,
     /// which uses fixed-size allocators (suitable for raw transfer).
+    ///
+    /// # Panics
+    ///
+    /// Panics if platform is not 64-bit little-endian, or if the fixed-size allocators cannot be created.
     #[cfg(feature = "fixed_size")]
     pub fn new_fixed_size(thread_count: usize) -> AllocatorPool {
-        #[cfg(all(target_pointer_width = "64", target_endian = "little"))]
-        {
-            Self(AllocatorPoolInner::FixedSize(FixedSizeAllocatorPool::new(thread_count)))
-        }
-
-        #[cfg(not(all(target_pointer_width = "64", target_endian = "little")))]
-        {
-            let _thread_count = thread_count; // Avoid unused vars lint warning
-            panic!("Fixed size allocators are only supported on 64-bit little-endian platforms");
+        cfg_select! {
+            all(target_pointer_width = "64", target_endian = "little") => {
+                Self(AllocatorPoolInner::FixedSize(FixedSizeAllocatorPool::new(thread_count)))
+            }
+            _ => {
+                let _ = thread_count;
+                panic!("Fixed size allocators are only supported on 64-bit little-endian platforms");
+            }
         }
     }
 

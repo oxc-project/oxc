@@ -1,3 +1,6 @@
+#[cfg(debug_assertions)]
+use std::panic::Location;
+
 use oxc_ast::ast::*;
 use oxc_ast_visit::{
     Visit,
@@ -7,7 +10,9 @@ use oxc_semantic::Scoping;
 use oxc_span::Span;
 use oxc_syntax::symbol::SymbolId;
 
-use crate::state::PassChanges;
+#[cfg(debug_assertions)]
+use crate::oracle_journal::{OracleJournal, ReferenceEventKind};
+use crate::{state::PassChanges, symbol_state::SymbolState};
 
 /// Returns the callee `IdentifierReference` if `call` is a direct
 /// `eval(...)` call. Shared by the [`DroppedSubtreeCollector`] producer and the
@@ -40,7 +45,7 @@ pub fn redeclared_symbols(
 
 /// The symbol of a simple catch parameter: the one binding [`redeclared_symbols`]
 /// must be told about, since it does not also declare the enclosing var binding.
-fn catch_parameter_symbol(it: &CatchParameter<'_>) -> Option<SymbolId> {
+pub fn catch_parameter_symbol(it: &CatchParameter<'_>) -> Option<SymbolId> {
     match &it.pattern {
         BindingPattern::BindingIdentifier(ident) => ident.symbol_id.get(),
         _ => None,
@@ -86,8 +91,10 @@ impl<'a, F: FnMut(SymbolId, Span)> Visit<'a> for RedeclaredBindings<'_, F> {
 /// [`PassChanges`] accumulator. Use via the `Visit` entry point matching the
 /// dropped node (`visit_expression`, `visit_variable_declarator`, ...).
 ///
-/// Mark-only semantics: every reference found in a dropped subtree is added
-/// to `pass_changes.removed_references`; every direct eval call sets
+/// Mark-only semantics, plus one live count: every reference found in a
+/// dropped subtree is added to `pass_changes.removed_references` and its read
+/// leaves the symbol's per-pass [`ReferenceCounts`](crate::symbol_value::ReferenceCounts);
+/// every direct eval call sets
 /// `pass_changes.direct_eval_dropped = true`; every binding of a redeclared
 /// symbol is added to `pass_changes.removed_declarations`. Marks for unresolved references
 /// are inert: the flush only filters per-symbol resolved-reference lists,
@@ -105,13 +112,35 @@ impl<'a, F: FnMut(SymbolId, Span)> Visit<'a> for RedeclaredBindings<'_, F> {
 /// `PassChanges::reemitted_declarations`).
 pub struct DroppedSubtreeCollector<'a, 's> {
     pass_changes: &'s mut PassChanges<'a>,
+    symbols: &'s mut SymbolState<'a>,
     scoping: &'s Scoping,
     catch_parameter: Option<SymbolId>,
+    /// Records the drops for the semantic oracle's error messages.
+    #[cfg(debug_assertions)]
+    journal: &'s mut OracleJournal,
+    /// The helper call that is dropping this subtree.
+    #[cfg(debug_assertions)]
+    caller: &'static Location<'static>,
 }
 
 impl<'a, 's> DroppedSubtreeCollector<'a, 's> {
-    pub(crate) fn new(pass_changes: &'s mut PassChanges<'a>, scoping: &'s Scoping) -> Self {
-        Self { pass_changes, scoping, catch_parameter: None }
+    pub(crate) fn new(
+        pass_changes: &'s mut PassChanges<'a>,
+        symbols: &'s mut SymbolState<'a>,
+        scoping: &'s Scoping,
+        #[cfg(debug_assertions)] journal: &'s mut OracleJournal,
+        #[cfg(debug_assertions)] caller: &'static Location<'static>,
+    ) -> Self {
+        Self {
+            pass_changes,
+            symbols,
+            scoping,
+            catch_parameter: None,
+            #[cfg(debug_assertions)]
+            journal,
+            #[cfg(debug_assertions)]
+            caller,
+        }
     }
 }
 
@@ -127,8 +156,18 @@ impl<'a> Visit<'a> for DroppedSubtreeCollector<'a, '_> {
         // and are treated as live — see `PassChanges::removed_references`.
         // This is a legal flow (a fresh ident minted by one optimization can
         // be dropped later in the same pass by another), so no debug_assert.
-        if idx < self.pass_changes.removed_references.capacity() {
+        if idx < self.pass_changes.removed_references.capacity()
+            && !self.pass_changes.removed_references.has_bit(idx)
+        {
             self.pass_changes.removed_references.set_bit(idx);
+            #[cfg(debug_assertions)]
+            self.journal.record_reference(reference_id, ReferenceEventKind::Dropped, self.caller);
+            let reference = self.scoping.get_reference(reference_id);
+            if let Some(symbol_id) = reference.symbol_id()
+                && self.symbols.forget_reference(symbol_id, reference.flags())
+            {
+                self.pass_changes.symbol_became_unused(symbol_id);
+            }
         }
     }
 
@@ -138,6 +177,8 @@ impl<'a> Visit<'a> for DroppedSubtreeCollector<'a, '_> {
             redeclared_symbols(symbol_id, self.scoping, self.catch_parameter == Some(symbol_id))
         {
             self.pass_changes.removed_declarations.insert((symbol_id, it.span));
+            #[cfg(debug_assertions)]
+            self.journal.record_declaration_drop((symbol_id, it.span), self.caller);
         }
     }
 

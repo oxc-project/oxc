@@ -77,6 +77,11 @@ pub(super) fn is_template_expression(expression: &Expression<'_>) -> bool {
                 && assignment.left.as_member_expression().is_none_or(is_template_member)
                 && is_template_expression(&assignment.right)
         }
+        // Angular 22.3's `++` and `--`, on what an assignment takes
+        Expression::UpdateExpression(update) => match &update.argument {
+            SimpleAssignmentTarget::AssignmentTargetIdentifier(_) => true,
+            target => target.as_member_expression().is_some_and(is_template_member),
+        },
         Expression::ArrayExpression(array) => array.elements.iter().all(|element| match element {
             ArrayExpressionElement::SpreadElement(spread) => {
                 is_template_expression(&spread.argument)

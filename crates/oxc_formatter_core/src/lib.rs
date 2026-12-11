@@ -48,8 +48,8 @@ pub use printer::{PrintResult, PrintWidth, Printed, PrinterOptions};
 // Consumers print through `Document::print`, which finalizes the document first.
 pub(crate) use printer::Printer;
 pub use session::embedded::{
-    DispatchRequest, DispatchResponse, EmbeddedError, EmbeddedIr, FormatDispatcher, any_text_in_ir,
-    dispatch_fragment_ir, dispatch_ir, map_text_in_ir,
+    DispatchRequest, DispatchResponse, EmbeddedError, EmbeddedIr, FormatDispatcher, Preformatted,
+    SourceRun, any_text_in_ir, dispatch_fragment_ir, dispatch_ir, map_text_in_ir,
 };
 pub use session::placeholder::{Placeholder, PlaceholderPiece};
 pub use session::{FormatSession, InputKind, SessionServices, StringEmbedder, TailwindSorter};

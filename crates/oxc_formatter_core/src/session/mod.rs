@@ -311,6 +311,7 @@ mod tests {
             text: "",
             input_kind: InputKind::Fragment,
             parent_context: None,
+            preformatted: None,
             host_language: false,
         }
     }
