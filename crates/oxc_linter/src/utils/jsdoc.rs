@@ -164,7 +164,7 @@ pub fn should_ignore_as_avoid(
         ignore_tag_names.insert(settings.resolve_tag_name("augments"));
         ignore_tag_names.insert(settings.resolve_tag_name("extends"));
     }
-    if settings.implements_replaces_docs {
+    if settings.implements_replaces_docs.unwrap_or(false) {
         ignore_tag_names.insert(settings.resolve_tag_name("implements"));
     }
 

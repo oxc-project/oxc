@@ -2,7 +2,7 @@ use std::borrow::Cow;
 
 use rustc_hash::FxHashMap;
 use schemars::JsonSchema;
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize};
 
 use crate::utils::default_true;
 
@@ -30,8 +30,14 @@ pub struct JSDocPluginSettings {
     pub augments_extends_replaces_docs: bool,
 
     /// Only for `require-(yields|returns|description|example|param|throws)` rule
-    #[serde(default, rename = "implementsReplacesDocs")]
-    pub implements_replaces_docs: bool,
+    #[serde(
+        default,
+        rename = "implementsReplacesDocs",
+        deserialize_with = "deserialize_explicit_bool",
+        skip_serializing_if = "Option::is_none"
+    )]
+    #[schemars(with = "bool")]
+    pub implements_replaces_docs: Option<bool>,
 
     /// Only for `require-param-type` and `require-param-description` rule
     #[serde(default, rename = "exemptDestructuredRootsFromChecks")]
@@ -79,6 +85,11 @@ pub struct JSDocPluginSettings {
     // }[]
 }
 
+// The rules have different defaults. Preserve an explicit false without accepting null.
+fn deserialize_explicit_bool<'de, D: Deserializer<'de>>(de: D) -> Result<Option<bool>, D::Error> {
+    bool::deserialize(de).map(Some)
+}
+
 // `Default` attribute does not call custom `default = "path"` function!
 impl Default for JSDocPluginSettings {
     fn default() -> Self {
@@ -89,7 +100,7 @@ impl Default for JSDocPluginSettings {
             ignore_replaces_docs: true,
             override_replaces_docs: true,
             augments_extends_replaces_docs: false,
-            implements_replaces_docs: false,
+            implements_replaces_docs: None,
             exempt_destructured_roots_from_checks: false,
             tag_name_preference: FxHashMap::default(),
         }
@@ -97,6 +108,21 @@ impl Default for JSDocPluginSettings {
 }
 
 impl JSDocPluginSettings {
+    /// Return the configured message or the rule's default message for a blocked tag.
+    pub fn blocked_tag_message<'a>(&'a self, name: &str, default: &'a str) -> Option<&'a str> {
+        let message = match self.tag_name_preference.get(name)? {
+            TagNamePreference::FalseOnly(false) => return Some(default),
+            TagNamePreference::ObjectWithMessage { message } => message,
+            TagNamePreference::ObjectWithMessageAndReplacement { message, replacement }
+                if replacement.is_empty() =>
+            {
+                message
+            }
+            _ => return None,
+        };
+        Some(if message.is_empty() { default } else { message })
+    }
+
     /// Only for `check-tag-names` rule
     /// Return `Some(reason)` if blocked
     pub fn check_blocked_tag_name(&self, tag_name: &str) -> Option<Cow<'_, str>> {
@@ -219,7 +245,7 @@ mod test {
         assert!(settings.ignore_replaces_docs);
         assert!(settings.override_replaces_docs);
         assert!(!settings.augments_extends_replaces_docs);
-        assert!(!settings.implements_replaces_docs);
+        assert_eq!(settings.implements_replaces_docs, None);
 
         let settings = JSDocPluginSettings::default();
 
@@ -229,7 +255,7 @@ mod test {
         assert!(settings.ignore_replaces_docs);
         assert!(settings.override_replaces_docs);
         assert!(!settings.augments_extends_replaces_docs);
-        assert!(!settings.implements_replaces_docs);
+        assert_eq!(settings.implements_replaces_docs, None);
     }
 
     #[test]

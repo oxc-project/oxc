@@ -116,6 +116,12 @@ export type HyphenTags =
     }
   | HyphenTagKeyword;
 export type HyphenTagKeyword = "any";
+export type ThrowsContext =
+  | FunctionContext
+  | {
+      context: FunctionContext;
+    };
+export type FunctionContext = "ArrowFunctionExpression" | "FunctionDeclaration" | "FunctionExpression";
 export type AltTextElements = "img" | "object" | "area" | 'input[type="image"]';
 export type AnchorIsValidAspect = "noHref" | "invalidHref" | "preferButton";
 export type Assert = "htmlFor" | "nesting" | "both" | "either";
@@ -1058,6 +1064,7 @@ export interface DummyRuleMap {
   "jsdoc/require-returns-description"?: RuleNoConfig;
   "jsdoc/require-returns-type"?: RuleNoConfig;
   "jsdoc/require-template-description"?: RuleNoConfig;
+  "jsdoc/require-throws"?: RuleNoConfig | [AllowWarnDeny, RequireThrowsConfig];
   "jsdoc/require-throws-description"?: RuleNoConfig;
   "jsdoc/require-throws-type"?: RuleNoConfig;
   "jsdoc/require-yields"?: RuleNoConfig | [AllowWarnDeny, RequireYieldsConfig];
@@ -1907,6 +1914,7 @@ export interface DummyRuleMap {
     | [AllowWarnDeny, RequireParamDescriptionConfig]
     | [AllowWarnDeny, RequireParamTypeConfig]
     | [AllowWarnDeny, RequireReturnsConfig]
+    | [AllowWarnDeny, RequireThrowsConfig]
     | [AllowWarnDeny, RequireYieldsConfig]
     | [AllowWarnDeny, AltTextConfigSchema]
     | [AllowWarnDeny, AnchorAmbiguousTextConfig]
@@ -3111,6 +3119,17 @@ export interface RequireReturnsConfig {
    * Whether to require a `@returns` tag for async functions.
    */
   forceReturnsWithAsync?: boolean;
+}
+export interface RequireThrowsConfig {
+  /**
+   * Select function nodes by exact kind, as a string or an object with a `context` property.
+   * Defaults to all three function kinds. General AST and comment selectors are unsupported.
+   */
+  contexts?: ThrowsContext[];
+  /**
+   * Tags that exempt the function from documenting throws.
+   */
+  exemptedBy?: string[];
 }
 export interface RequireYieldsConfig {
   /**
