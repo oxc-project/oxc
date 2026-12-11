@@ -51,6 +51,7 @@ pub(super) fn write_at_rule_name(span: oxc_span::Span, f: &mut CssFormatter<'_, 
 pub(super) fn write_at_rule<'a>(at_rule: &AtRule<'a>, f: &mut CssFormatter<'_, 'a>) {
     let source = f.context().source_text();
     let name_span = to_span(at_rule.name.span());
+    let name_raw = source.text_for(&name_span);
     write_at_rule_name(name_span, f);
 
     // Comments inside the params: the structured printers place them,
@@ -68,7 +69,7 @@ pub(super) fn write_at_rule<'a>(at_rule: &AtRule<'a>, f: &mut CssFormatter<'_, '
     // (mirrors prettier-plugin-tailwindcss's `transformCss`, which matches `name === "apply"` case-sensitively).
     // Params containing comments are left to the normal printers, sorting would corrupt them.
     if f.options().sort_tailwindcss
-        && at_rule.name.raw == "apply"
+        && name_raw == "apply"
         && at_rule.block.is_none()
         && !has_params_comments
         && let Some(prelude) = &at_rule.prelude
@@ -91,7 +92,7 @@ pub(super) fn write_at_rule<'a>(at_rule: &AtRule<'a>, f: &mut CssFormatter<'_, '
         // (oxc-css-parser: Unknown, Prettier: parseValue/parseSelector) keep the structural printers below.
         let unknown_string_params = matches!(prelude, AtRulePrelude::Unknown(_))
             && !is_value_parsed_at_rule(
-                at_rule.name.raw,
+                name_raw,
                 matches!(f.options().variant, crate::options::CssVariant::Scss),
             );
         // NOTE: Prettier also keeps `@warn` / `@error` params as a raw string (`media-unknown`),
@@ -116,7 +117,7 @@ pub(super) fn write_at_rule<'a>(at_rule: &AtRule<'a>, f: &mut CssFormatter<'_, '
     // A `//` leaves them to the structured printers below, which place it.
     if has_params_comments
         && matches!(
-            &*at_rule.name.raw.cow_to_ascii_lowercase(),
+            &*name_raw.cow_to_ascii_lowercase(),
             "page" | "font-feature-values" | "counter-style" | "property"
         )
         && !f
@@ -140,7 +141,7 @@ pub(super) fn write_at_rule<'a>(at_rule: &AtRule<'a>, f: &mut CssFormatter<'_, '
     let is_control_directive = at_rule.block.is_some()
         && matches!(at_rule.prelude, Some(AtRulePrelude::SassEach(_) | AtRulePrelude::SassFor(_)))
         || (matches!(at_rule.prelude, Some(AtRulePrelude::SassExpr(_)))
-            && matches!(at_rule.name.raw, "if" | "else" | "while"));
+            && matches!(name_raw, "if" | "else" | "while"));
 
     if let Some(prelude) = &at_rule.prelude {
         // postcss folds a no-gap, non-paren prelude into the at-rule NAME
@@ -476,13 +477,12 @@ fn write_at_rule_prelude<'a>(prelude: &AtRulePrelude<'a>, f: &mut CssFormatter<'
         AtRulePrelude::SassUse(sass_use) => scss::write_sass_use(sass_use, f),
         AtRulePrelude::SassForward(forward) => scss::write_sass_forward(forward, f),
         AtRulePrelude::SassImport(import) => {
-            let paths: Vec<ImportPath<'_>> = import
+            let paths: Vec<ImportPath> = import
                 .paths
                 .iter()
                 .enumerate()
                 .map(|(i, path)| ImportPath {
                     span: path.span,
-                    raw: path.raw,
                     comma_start: import.comma_spans.get(i).map(|sp| sp.start),
                 })
                 .collect();
@@ -502,7 +502,7 @@ fn write_at_rule_prelude<'a>(prelude: &AtRulePrelude<'a>, f: &mut CssFormatter<'
                 // Prints a raw token sequence,
                 // collapsing whitespace runs to a single breakable space and keeping tight tokens tight
                 // (mirrors how Prettier's `parseValue` + comma-group printing treats unknown at-rule params).
-                write_token_value(&seq.tokens, true, f);
+                write_token_value(seq.tokens, true, f);
             }
         },
         // Sass/Less and not-yet-ported preludes: verbatim
@@ -511,9 +511,8 @@ fn write_at_rule_prelude<'a>(prelude: &AtRulePrelude<'a>, f: &mut CssFormatter<'
 }
 
 /// One `@import` path with the start of its trailing comma (see [`value::write_group_comma`]'s pairing).
-struct ImportPath<'a> {
+struct ImportPath {
     span: oxc_css_parser::Span,
-    raw: &'a str,
     comma_start: Option<u32>,
 }
 
@@ -522,11 +521,8 @@ struct ImportPath<'a> {
 /// Used by the SCSS `SassImportPrelude` AND by `ImportPrelude`
 /// when its non-standard tail is exactly a comma-separated string list (see `import_as_path_list`).
 /// Paths arrive as [`ImportPath`]s so both callers can feed it without fabricating AST nodes.
-fn write_import_path_list<'a>(
-    paths: &[ImportPath<'a>],
-    last_end: u32,
-    f: &mut CssFormatter<'_, 'a>,
-) {
+fn write_import_path_list<'a>(paths: &[ImportPath], last_end: u32, f: &mut CssFormatter<'_, 'a>) {
+    let source = f.context().source_text();
     // Comments force the path list to break, one path per line
     let has_comments = has_unclaimed_comments_before(last_end, f);
     if has_comments && paths.len() > 1 {
@@ -537,7 +533,6 @@ fn write_import_path_list<'a>(
         let all: Vec<comments::CssComment> =
             f.context().comments().iter_before(last_end).copied().collect();
         let n = paths.len();
-        let source = f.context().source_text();
         // A `//` on a path's comma line stays there (`"a", // c`, `value::flush_line_comment_after_comma`):
         // `trailing[i]` is that comma, `leads[i + 1]` starts past the run.
         let mut trailing: Vec<Option<u32>> = vec![None; n];
@@ -599,7 +594,7 @@ fn write_import_path_list<'a>(
                     f.context().comments().take_before(comment.span.end);
                     write!(f, FormatCommentBeforeContent::new(comment, BlockCommentAfter::Space));
                 }
-                value::write_str_raw(path.raw, f);
+                value::write_str_raw(source.text_for(&to_span(path.span)), f);
                 if i + 1 < n {
                     write!(f, ",");
                     if let Some(comma) = trailing[i] {
@@ -617,7 +612,7 @@ fn write_import_path_list<'a>(
         for &comment in &lead {
             write!(f, FormatCommentBeforeContent::new(comment, BlockCommentAfter::Space));
         }
-        value::write_str_raw(path.raw, f);
+        value::write_str_raw(source.text_for(&to_span(path.span)), f);
     } else {
         // Comma-separated path list:
         // Prettier value-parses `@import` params (module rule) and fills them,
@@ -627,7 +622,7 @@ fn write_import_path_list<'a>(
             let n = paths.len();
             for (i, path) in paths.iter().enumerate() {
                 let content = format_with(move |f: &mut CssFormatter<'_, 'a>| {
-                    value::write_str_raw(path.raw, f);
+                    value::write_str_raw(source.text_for(&to_span(path.span)), f);
                     if i + 1 < n {
                         write!(f, ",");
                     }
@@ -1083,7 +1078,7 @@ fn write_import_prelude<'a>(import: &ImportPrelude<'a>, f: &mut CssFormatter<'_,
     // (its leading comma fails the structured media parse, and Css has no `SassImportPrelude` to fall back to,
     // `oxc-css-parser` routes Scss/Sass there directly).
     // Rebuild the typed path list and print it through the same comment-aware fill.
-    if let Some(paths) = import_as_path_list(import, f) {
+    if let Some(paths) = import_as_path_list(import) {
         write_import_path_list(&paths, import.span().end, f);
         return;
     }
@@ -1095,7 +1090,7 @@ fn write_import_prelude<'a>(import: &ImportPrelude<'a>, f: &mut CssFormatter<'_,
     // (`layer`/`supports`/`media` are all `None` then).
     if let Some(modifiers) = &import.modifiers {
         let body = format_with(move |f: &mut CssFormatter<'_, 'a>| {
-            write_import_modifiers(import, &modifiers.values, f);
+            write_import_modifiers(import, modifiers.values, f);
         });
         write!(f, group(&indent(&body)));
         return;
@@ -1113,7 +1108,7 @@ fn write_import_prelude<'a>(import: &ImportPrelude<'a>, f: &mut CssFormatter<'_,
         if let Some(media) = &import.media {
             push_media_query_list_words(media, &mut groups);
         }
-        let commas = import.media.as_ref().map_or(&[][..], |media| &media.comma_spans[..]);
+        let commas = import.media.as_ref().map_or(&[][..], |media| media.comma_spans);
         // The prelude's span ends at its last word: the comments before the `;` are its too
         let end = statement::params_region_end(None, prelude_end, f);
         push_comment_words(&mut groups, commas, end, f);
@@ -1298,7 +1293,7 @@ fn push_media_query_list_words<'b, 'a>(
         let words = groups.last_mut().expect("the href opened a group");
         match query {
             MediaQuery::ConditionOnly(condition) => {
-                push_media_condition_words(&condition.conditions, words);
+                push_media_condition_words(condition.conditions, words);
             }
             MediaQuery::WithType(with_type) => {
                 if let Some(modifier) = &with_type.modifier {
@@ -1306,7 +1301,7 @@ fn push_media_query_list_words<'b, 'a>(
                 }
                 words.push(ImportWord::MediaType(&with_type.media_type));
                 if let Some(condition) = &with_type.condition {
-                    let kinds = &condition.condition.conditions;
+                    let kinds = condition.condition.conditions;
                     // `screen and(...)`: the glued `and` and the first parens are one word
                     if is_glued_media_type_and(condition)
                         && let Some((None, in_parens)) =
@@ -1346,10 +1341,7 @@ fn push_media_condition_words<'b, 'a>(
 
 /// `Some(paths)` when the prelude is a plain multi-path import:
 /// a string href whose whole tail is `, <string> (, <string>)*` held as raw tokens.
-fn import_as_path_list<'a>(
-    import: &ImportPrelude<'a>,
-    f: &CssFormatter<'_, 'a>,
-) -> Option<Vec<ImportPath<'a>>> {
+fn import_as_path_list(import: &ImportPrelude<'_>) -> Option<Vec<ImportPath>> {
     let modifiers = import.modifiers.as_ref()?;
     let ImportPreludeHref::Str(InterpolableStr::Literal(href)) = &import.href else {
         return None;
@@ -1361,11 +1353,10 @@ fn import_as_path_list<'a>(
     ) {
         return None;
     }
-    let source = f.context().source_text();
     let mut paths = Vec::with_capacity(1 + modifiers.values.len() / 2);
-    paths.push(ImportPath { span: href.span, raw: href.raw, comma_start: None });
+    paths.push(ImportPath { span: href.span, comma_start: None });
     let mut expect_comma = true;
-    for value in &modifiers.values {
+    for value in modifiers.values {
         let ComponentValue::TokenWithSpan(tok) = value else {
             return None;
         };
@@ -1377,11 +1368,7 @@ fn import_as_path_list<'a>(
                 }
             }
             Token::Str(_) if !expect_comma => {
-                paths.push(ImportPath {
-                    span: tok.span,
-                    raw: source.text_for(&to_span(tok.span)),
-                    comma_start: None,
-                });
+                paths.push(ImportPath { span: tok.span, comma_start: None });
                 expect_comma = true;
             }
             _ => return None,
@@ -1787,7 +1774,7 @@ fn write_media_in_parens<'a>(in_parens: &MediaInParens<'a>, f: &mut CssFormatter
             if f.context().source_text().text_for(&to_span(in_parens.span)).starts_with('(') {
                 write_general_enclosed(seq, in_parens.span.end - 1, f);
             } else {
-                write_tokens_normalized(&seq.tokens, f);
+                write_tokens_normalized(seq.tokens, f);
             }
         }
     }
@@ -1802,7 +1789,7 @@ fn write_media_in_parens<'a>(in_parens: &MediaInParens<'a>, f: &mut CssFormatter
 /// `close` is its `)`: the comments before it stay inside.
 fn write_general_enclosed<'a>(seq: &TokenSeq<'a>, close: u32, f: &mut CssFormatter<'_, 'a>) {
     write!(f, "(");
-    write_tokens_normalized(&seq.tokens, f);
+    write_tokens_normalized(seq.tokens, f);
     value::flush_trailing_value_comments(close, f);
     write!(f, ")");
 }
@@ -1916,7 +1903,7 @@ fn write_supports_condition<'a>(condition: &SupportsCondition<'a>, f: &mut CssFo
     let term = |in_parens| format_with(move |f| write_supports_term(in_parens, end, f));
     let not = |not| format_with(move |f| write_supports_not(not, end, f));
 
-    match condition.conditions.as_slice() {
+    match condition.conditions {
         // A lone term is no fill entry, so its parens see what follows when deciding to open.
         // It may carry hardlines of its own (`selector(\n :focus-visible // c\n)`) that must not be re-indented.
         [SupportsConditionKind::SupportsInParens(in_parens)] => write!(f, group(&term(in_parens))),
@@ -2041,7 +2028,7 @@ fn write_supports_in_parens<'a>(in_parens: &SupportsInParens<'a>, f: &mut CssFor
         }
         // `selector()` with a non-selector argument (`selector(A < B)`) prints as `<general-enclosed>`
         SupportsInParensKind::Function(func)
-            if value::function_name_text(func).eq_ignore_ascii_case("selector")
+            if value::function_name_text(func, source).eq_ignore_ascii_case("selector")
                 && func.args.iter().all(|arg| matches!(arg, ComponentValue::TokenWithSpan(_))) =>
         {
             write!(f, [text(source.text_for(&to_span(func.name.span()))), "("]);

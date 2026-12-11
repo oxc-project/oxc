@@ -72,7 +72,7 @@ pub(super) fn write_sass_variable_declaration<'a>(
         write!(f, body);
     }
 
-    for flag in &decl.flags {
+    for flag in decl.flags {
         let span = to_span(flag.span());
         value::flush_trailing_value_comments(span.start, f);
         write!(f, space());
@@ -87,12 +87,12 @@ pub(super) fn write_sass_variable_declaration<'a>(
 /// `comma_spans` holds one span per source comma, so a lone element with a span means a trailing comma.
 /// Not a concern for CSS declarations (dart-sass serializes both as `"a"`) nor Less (no list/scalar split).
 pub(super) fn is_single_item_list(list: &SassList<'_>) -> bool {
-    list.elements.len() == 1 && list.comma_spans.as_ref().is_some_and(|s| !s.is_empty())
+    list.elements.len() == 1 && list.comma_spans.is_some_and(|s| !s.is_empty())
 }
 
 /// Start offset of the source comma after element `i` (for [`value::write_group_comma`]).
 pub(super) fn list_comma_start(list: &SassList<'_>, i: usize) -> Option<u32> {
-    list.comma_spans.as_ref().and_then(|s| s.get(i)).map(|sp| sp.start)
+    list.comma_spans.and_then(|s| s.get(i)).map(|sp| sp.start)
 }
 
 /// Whether [`write_top_level_value`] prints `value` one comma entry per line:
@@ -104,8 +104,8 @@ pub(super) fn top_level_value_breaks_hard<'a>(
     f: &CssFormatter<'_, 'a>,
 ) -> bool {
     let elements = match value {
-        ComponentValue::SassList(list) if list.comma_spans.is_some() => &list.elements,
-        ComponentValue::LessList(list) if list.comma_spans.is_some() => &list.elements,
+        ComponentValue::SassList(list) if list.comma_spans.is_some() => list.elements,
+        ComponentValue::LessList(list) if list.comma_spans.is_some() => list.elements,
         _ => return false,
     };
     if elements.len() < 2 || ctx.decl_prop.is_some_and(|p| p.starts_with("--")) {
@@ -120,12 +120,8 @@ pub(super) fn top_level_value_breaks_hard<'a>(
     has_comments
         || elements.iter().any(|el| {
             let group = match el {
-                ComponentValue::SassList(inner) if inner.comma_spans.is_none() => {
-                    &inner.elements[..]
-                }
-                ComponentValue::LessList(inner) if inner.comma_spans.is_none() => {
-                    &inner.elements[..]
-                }
+                ComponentValue::SassList(inner) if inner.comma_spans.is_none() => inner.elements,
+                ComponentValue::LessList(inner) if inner.comma_spans.is_none() => inner.elements,
                 other => std::slice::from_ref(other),
             };
             value::comma_group_is_multi(group)
@@ -142,9 +138,9 @@ pub(super) fn write_top_level_value<'a>(
 ) {
     let (elements, comma_spans, keep_trailing_comma) = match value {
         ComponentValue::SassList(list) => {
-            (&list.elements, list.comma_spans.as_ref(), is_single_item_list(list))
+            (list.elements, list.comma_spans, is_single_item_list(list))
         }
-        ComponentValue::LessList(list) => (&list.elements, list.comma_spans.as_ref(), false),
+        ComponentValue::LessList(list) => (list.elements, list.comma_spans, false),
         _ => {
             value::write_component_value(value, ctx, f);
             return;
@@ -161,10 +157,10 @@ pub(super) fn write_top_level_value<'a>(
             .map(|(i, el)| {
                 let group = match el {
                     ComponentValue::SassList(inner) if inner.comma_spans.is_none() => {
-                        &inner.elements[..]
+                        inner.elements
                     }
                     ComponentValue::LessList(inner) if inner.comma_spans.is_none() => {
-                        &inner.elements[..]
+                        inner.elements
                     }
                     other => std::slice::from_ref(other),
                 };
@@ -447,7 +443,7 @@ pub(super) fn write_sass_list<'a>(
         });
         write!(f, group(&indent(&body)));
     } else {
-        value::write_comma_group(&list.elements, ctx, f);
+        value::write_comma_group(list.elements, ctx, f);
     }
 }
 
@@ -461,7 +457,7 @@ pub(super) fn write_sass_each<'a>(each: &SassEach<'a>, f: &mut CssFormatter<'_, 
     // the rest are separate fill entries (mirrors postcss's flat comma groups).
     let (expr_elements, expr_comma_spans): (&[ComponentValue<'a>], _) = match &each.expr {
         ComponentValue::SassList(list) if list.comma_spans.is_some() => {
-            (&list.elements, list.comma_spans.as_ref())
+            (list.elements, list.comma_spans)
         }
         expr => (std::slice::from_ref(expr), None),
     };
@@ -611,8 +607,8 @@ pub(super) fn write_sass_include<'a>(include: &SassInclude<'a>, f: &mut CssForma
     let name_span = to_span(include.name.span());
     write!(f, text(source.text_for(&name_span)));
     if let Some(arguments) = &include.arguments {
-        let args = &arguments.args;
-        let comma_spans = &arguments.comma_spans;
+        let args = arguments.args;
+        let comma_spans = arguments.comma_spans;
         let r_paren = arguments.span.end.saturating_sub(1);
         // Same first-argument gate as `write_function` (which see), over typed args
         let first_arg_is_kw =
@@ -679,7 +675,7 @@ pub(super) fn write_sass_if_at_rule<'a>(if_rule: &SassIfAtRule<'a>, f: &mut CssF
     write!(f, ["@if", space()]);
     write_control_condition(&if_rule.if_clause.condition, f);
     write_block_after(if_rule.if_clause.condition.span().end, &if_rule.if_clause.block, f);
-    for (clause, else_span) in if_rule.else_if_clauses.iter().zip(&if_rule.else_spans) {
+    for (clause, else_span) in if_rule.else_if_clauses.iter().zip(if_rule.else_spans) {
         write_else_join(else_span.start, f);
         // `if` is a value word in postcss, so the condition may break after it
         if matches!(clause.condition, ComponentValue::SassParenthesizedExpression(_)) {
@@ -953,7 +949,7 @@ pub(super) fn write_sass_forward<'a>(forward: &SassForward<'a>, f: &mut CssForma
                 }
             });
             filler.entry(&soft_line_break_or_space(), &keyword);
-            let members = &visibility.members;
+            let members = visibility.members;
             for (i, member) in members.iter().enumerate() {
                 let entry = format_with(move |f: &mut CssFormatter<'_, 'a>| {
                     value::write_text_with_leading_comments(to_span(member.span()), f);
@@ -1035,7 +1031,7 @@ fn write_sass_module_config<'a>(config: &SassModuleConfig<'a>, f: &mut CssFormat
             let item_ctx =
                 ValueContext { paren_break: true, map_break: true, ..ValueContext::default() };
             write_top_level_list_element(&item.value, item_ctx, f);
-            for flag in &item.flags {
+            for flag in item.flags {
                 let span = to_span(flag.span());
                 write!(f, space());
                 write!(f, text(source.text_for(&span)));

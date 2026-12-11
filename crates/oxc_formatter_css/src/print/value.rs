@@ -79,14 +79,14 @@ fn canonical_unit(lowercased: &str) -> Option<&'static str> {
     }
 }
 
-pub(super) fn write_number<'a>(number: &Number<'a>, f: &mut CssFormatter<'_, 'a>) {
-    let printed = print_css_number(number.raw);
+pub(super) fn write_number(number: &Number, f: &mut CssFormatter<'_, '_>) {
+    let printed = print_css_number(f.context().source_text().text_for(&to_span(number.span)));
     write!(f, text(arena_cow_str(&printed, f)));
 }
 
 fn write_dimension<'a>(dimension: &Dimension<'a>, f: &mut CssFormatter<'_, 'a>) {
     write_number(&dimension.value, f);
-    print_unit(dimension.unit.raw, f);
+    print_unit(f.context().source_text().text_for(&to_span(dimension.unit.span)), f);
 }
 
 /// Prettier's `printUnit`.
@@ -122,7 +122,7 @@ pub(super) fn quoted<'a>(quote: u8, content: &str, allocator: &'a Allocator) -> 
 }
 
 pub(super) fn write_str<'a>(str: &Str<'a>, f: &mut CssFormatter<'_, 'a>) {
-    write_str_raw(str.raw, f);
+    write_str_raw(f.context().source_text().text_for(&to_span(str.span)), f);
 }
 
 /// Less `~"..."`: the `~` hugs its re-quoted string (see DIVERGENCES.md#less-escape-hugs-string).
@@ -159,7 +159,8 @@ pub(super) fn write_str_raw<'a>(raw: &'a str, f: &mut CssFormatter<'_, 'a>) {
 /// an escaped literal newline inside the value prints verbatim,
 /// but must not force a break in front of the selector.
 pub(super) fn write_attribute_str<'a>(str: &Str<'a>, f: &mut CssFormatter<'_, 'a>) {
-    write!(f, text(print_string(str.raw, f.options(), f.allocator())).without_expand_parent());
+    let raw = f.context().source_text().text_for(&to_span(str.span));
+    write!(f, text(print_string(raw, f.options(), f.allocator())).without_expand_parent());
 }
 
 /// Emit a raw source slice with [`adjust_numbers_and_strings`] applied
@@ -556,9 +557,11 @@ fn is_number_ish(value: &ComponentValue<'_>) -> bool {
     )
 }
 
-pub(super) fn function_name_text<'a>(func: &Function<'a>) -> &'a str {
+pub(super) fn function_name_text<'a>(func: &Function<'a>, source: SourceText<'a>) -> &'a str {
     match &func.name {
-        FunctionName::Ident(InterpolableIdent::Literal(ident)) => ident.raw,
+        FunctionName::Ident(InterpolableIdent::Literal(ident)) => {
+            source.text_for(&to_span(ident.span))
+        }
         _ => "",
     }
 }
@@ -1037,7 +1040,7 @@ fn write_bracket_block<'a>(
     ctx: ValueContext<'a>,
     f: &mut CssFormatter<'_, 'a>,
 ) {
-    let groups = split_comma_groups(&bracket.value);
+    let groups = split_comma_groups(bracket.value);
     let r_bracket = bracket.span().end.saturating_sub(1);
     // `[1,]` is a COMMA list, `[1]` a space list (dart-sass `list.separator`):
     // the source comma is the value, like `(1,)` (see `scss::is_single_item_list`).
@@ -1471,15 +1474,19 @@ fn raw_token<'b, 'a>(value: &'b ComponentValue<'a>) -> Option<&'b Token<'a>> {
 // (AGENTS.md "Comment gaps"). A printer keeping either reading checks these.
 
 /// A lone `-` that oxc-css-parser reads as a Less keyword, not an operator or a sign (`1 -"t"`).
-fn is_less_keyword_minus(value: &ComponentValue<'_>) -> bool {
-    matches!(value, ComponentValue::InterpolableIdent(InterpolableIdent::Literal(id)) if id.raw == "-")
+fn is_less_keyword_minus(value: &ComponentValue<'_>, source: SourceText<'_>) -> bool {
+    matches!(
+        value,
+        ComponentValue::InterpolableIdent(InterpolableIdent::Literal(id))
+            if source.text_for(&to_span(id.span)) == "-"
+    )
 }
 
 /// A Less keyword `-` glued to a comment after it (`1 -/* c */ 2`).
 /// less.js reads a `-` with a space before it and none after it as no operator, a comment counting as no space,
 /// so the glue is the value's: `1 -/* c */ 2` stays as written, never `1 - /* c */ 2` (`-1`).
 fn is_glued_less_keyword_minus(value: &ComponentValue<'_>, source: SourceText<'_>) -> bool {
-    is_less_keyword_minus(value)
+    is_less_keyword_minus(value, source)
         && source.as_bytes()[value.span().end as usize..].starts_with(b"/*")
 }
 
@@ -1630,7 +1637,11 @@ fn base_separator(
             || matches!(raw_token(prev), Some(Token::Asterisk(_)))
         {
             if gap_empty
-                && matches!(prev, ComponentValue::InterpolableIdent(InterpolableIdent::Literal(id)) if id.raw.ends_with('-'))
+                && matches!(
+                    prev,
+                    ComponentValue::InterpolableIdent(InterpolableIdent::Literal(id))
+                        if source.text_for(&to_span(id.span)).ends_with('-')
+                )
             {
                 return Separator::Tight;
             }
@@ -1665,8 +1676,8 @@ fn base_separator(
             || matches!(curr, ComponentValue::TokenWithSpan(_) | ComponentValue::Placeholder(_))
             || matches!(prev, ComponentValue::Delimiter(_))
             || matches!(curr, ComponentValue::Delimiter(_))
-            || is_less_keyword_minus(prev)
-            || is_less_keyword_minus(curr)))
+            || is_less_keyword_minus(prev, source)
+            || is_less_keyword_minus(curr, source)))
         || is_glued_less_keyword_minus(prev, source)
     {
         return Separator::Tight;
@@ -1747,11 +1758,12 @@ pub(super) fn write_component_value<'a>(
             write!(f, text(arena_cow_str(&lower, f)));
         }
         ComponentValue::InterpolableIdent(InterpolableIdent::Literal(ident)) => {
-            if is_wide_keyword(ident.raw) {
-                let lower = ident.raw.cow_to_ascii_lowercase();
+            let raw = source.text_for(&to_span(ident.span));
+            if is_wide_keyword(raw) {
+                let lower = raw.cow_to_ascii_lowercase();
                 write!(f, text(arena_cow_str(&lower, f)));
             } else {
-                write!(f, text(ident.raw));
+                write!(f, text(raw));
             }
         }
         ComponentValue::InterpolableIdent(InterpolableIdent::SassInterpolated(interp)) => {
@@ -2384,6 +2396,7 @@ pub(super) fn write_function<'a>(
     ctx: ValueContext<'a>,
     f: &mut CssFormatter<'_, 'a>,
 ) {
+    let name_text = function_name_text(func, f.context().source_text());
     let name_span = to_span(func.name.span());
     // An interpolated name (`foo#{/* c */ $x}(...)`) prints its comments as written
     write_verbatim(name_span, f);
@@ -2398,11 +2411,11 @@ pub(super) fn write_function<'a>(
         write!(f, ")");
         return;
     }
-    let groups = split_comma_groups(&func.args);
+    let groups = split_comma_groups(func.args);
 
     // `url(...)` as a function (e.g. `url(if(...))`): parens hug the content,
     // no break opportunities of their own (Prettier's `isURLFunctionNode`).
-    if function_name_text(func).eq_ignore_ascii_case("url") {
+    if name_text.eq_ignore_ascii_case("url") {
         write!(f, "(");
         // Single plain argument: verbatim (matches the `Url` node path)
         if let [([arg], _)] = groups.as_slice()
@@ -2450,8 +2463,8 @@ pub(super) fn write_function<'a>(
     // `var(--baz,)`: an empty fallback is meaningful,
     // so a source trailing comma is preserved for `var()` ONLY
     // (Prettier's `printTrailingComma` checks `isVarFunctionNode`; every other function drops it).
-    let has_trailing_comma = func.args.last().is_some_and(is_comma)
-        && function_name_text(func).eq_ignore_ascii_case("var");
+    let has_trailing_comma =
+        func.args.last().is_some_and(is_comma) && name_text.eq_ignore_ascii_case("var");
     // Function arguments are "map item" positions (maps break)
     let ctx = ValueContext {
         map_break: true,
@@ -2545,10 +2558,10 @@ pub(super) fn write_sass_interpolated_ident<'a>(
     ctx: ValueContext<'a>,
     f: &mut CssFormatter<'_, 'a>,
 ) {
-    for element in &interp.elements {
+    for element in interp.elements {
         match element {
             SassInterpolatedIdentElement::Static(part) => {
-                write!(f, text(part.raw));
+                write!(f, text(f.context().source_text().text_for(&to_span(part.span))));
             }
             SassInterpolatedIdentElement::Expression(interpolation) => {
                 // The comments inside the braces stay there (`#{/* c */ $x}`, `#{$x /* c */}`)
@@ -2589,7 +2602,7 @@ pub(super) fn write_url<'a>(url: &Url<'a>, f: &mut CssFormatter<'_, 'a>) {
         Some(UrlValue::Str(InterpolableStr::Literal(str))) => {
             flush_value_comments(str.span.start, f);
             write_str(str, f);
-            for modifier in &url.modifiers {
+            for modifier in url.modifiers {
                 write!(f, " ");
                 write_verbatim_value(to_span(modifier.span()), f);
             }
