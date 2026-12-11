@@ -107,10 +107,10 @@ impl<'a> CloneInOptions<'a> {
     /// For hand-written [`CloneIn`] and [`CloneInSize`] impls of string types.
     #[inline]
     pub fn shared_str(&self, s: &str) -> Option<&'a str> {
-        let source = self.source?;
-        let offset = s.as_ptr().addr().checked_sub(source.from_addr)?;
-        let shared = source.to.get(offset..offset.checked_add(s.len())?)?;
-        same_bytes(shared.as_bytes(), s.as_bytes()).then_some(shared)
+        match &self.source {
+            Some(source) => source.shared_str(s),
+            None => None,
+        }
     }
 
     /// The slice of `to` which `bytes` is cloned as, or `None` if `bytes` is copied.
@@ -119,9 +119,28 @@ impl<'a> CloneInOptions<'a> {
     /// For hand-written [`CloneIn`] and [`CloneInSize`] impls of string types.
     #[inline]
     pub fn shared_bytes(&self, bytes: &[u8]) -> Option<&'a [u8]> {
-        let source = self.source?;
-        let offset = bytes.as_ptr().addr().checked_sub(source.from_addr)?;
-        let shared = source.to.as_bytes().get(offset..offset.checked_add(bytes.len())?)?;
+        match &self.source {
+            Some(source) => source.shared_bytes(bytes),
+            None => None,
+        }
+    }
+}
+
+// Only the `None` check of `CloneInOptions::shared_str` and `shared_bytes` is inlined into each
+// string clone. Inlining the rest too would make the clones of small nodes which hold strings,
+// such as `IdentifierReference`, too large to inline, which slows down all cloning.
+impl<'a> CloneInSource<'a> {
+    #[inline(never)]
+    fn shared_str(&self, s: &str) -> Option<&'a str> {
+        let offset = s.as_ptr().addr().checked_sub(self.from_addr)?;
+        let shared = self.to.get(offset..offset.checked_add(s.len())?)?;
+        same_bytes(shared.as_bytes(), s.as_bytes()).then_some(shared)
+    }
+
+    #[inline(never)]
+    fn shared_bytes(&self, bytes: &[u8]) -> Option<&'a [u8]> {
+        let offset = bytes.as_ptr().addr().checked_sub(self.from_addr)?;
+        let shared = self.to.as_bytes().get(offset..offset.checked_add(bytes.len())?)?;
         same_bytes(shared, bytes).then_some(shared)
     }
 }
@@ -135,6 +154,15 @@ impl<'a> CloneInOptions<'a> {
 fn same_bytes(shared: &[u8], original: &[u8]) -> bool {
     std::ptr::eq(shared, original) || shared == original
 }
+
+// The options which `CloneIn::clone_in` and `CloneIn::clone_in_with_semantic_ids` pass.
+// As `static`s, they have the same address in every call, so when nothing calls the clone code with
+// other options, LLVM propagates them into it as constants. That removes the semantic ID logic and
+// the `share_source` checks. Options created at each call site have a new address each time, so
+// LLVM can't propagate them.
+static WITHOUT_SEMANTIC_IDS: CloneInOptions<'static> =
+    CloneInOptions::new(CloneInSemanticIds::Without);
+static WITH_SEMANTIC_IDS: CloneInOptions<'static> = CloneInOptions::new(CloneInSemanticIds::With);
 
 /// A trait to explicitly clone an object into an arena allocator.
 ///
@@ -175,7 +203,7 @@ pub trait CloneIn<'new_alloc>: Sized {
     #[expect(clippy::inline_always)]
     #[inline(always)]
     fn clone_in(&self, allocator: &'new_alloc Allocator) -> Self::Cloned {
-        self.clone_in_impl(&CloneInOptions::new(CloneInSemanticIds::Without), allocator)
+        self.clone_in_impl(&WITHOUT_SEMANTIC_IDS, allocator)
     }
 
     /// Almost identical as `clone_in`, but for some special type, it will also clone the semantic ids.
@@ -184,7 +212,7 @@ pub trait CloneIn<'new_alloc>: Sized {
     #[expect(clippy::inline_always)]
     #[inline(always)]
     fn clone_in_with_semantic_ids(&self, allocator: &'new_alloc Allocator) -> Self::Cloned {
-        self.clone_in_impl(&CloneInOptions::new(CloneInSemanticIds::With), allocator)
+        self.clone_in_impl(&WITH_SEMANTIC_IDS, allocator)
     }
 
     /// Clone `self` into `allocator` with the given `options`.
