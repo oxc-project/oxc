@@ -1,0 +1,11 @@
+// A sign glued after a comment is an operator to less.js (a comment is no whitespace):
+// it takes a space after it, as the comment takes its spaces (AGENTS.md "Comment gaps")
+@a: 3;
+a {
+  glued: 1/* c */-2;
+  variable: 1 /* c */-@a;
+  paren: (1/* c */-2);
+  calc: calc(1px/* c */+@a);
+  // After whitespace, a sign
+  sign: 1/* c */ -2;
+}
