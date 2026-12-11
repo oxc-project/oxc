@@ -79,6 +79,9 @@ pub struct RawVec<'a, T, A: Alloc> {
 }
 
 impl<'a, T, A: Alloc> RawVec<'a, T, A> {
+    /// Maximum element capacity for non-ZST `T`, or `0` if `T` is a ZST or larger than `MAX_ALLOC_SIZE`.
+    const MAX_CAP: usize = if size_of::<T>() == 0 { 0 } else { MAX_ALLOC_SIZE / size_of::<T>() };
+
     /// Like `new` but parameterized over the choice of allocator for
     /// the returned RawVec.
     #[inline(always)]
@@ -95,27 +98,31 @@ impl<'a, T, A: Alloc> RawVec<'a, T, A> {
     /// Panics if `cap` is too large.
     #[inline]
     pub fn with_capacity_in(cap: usize, alloc: &'a A) -> Self {
-        unsafe {
-            let elem_size = size_of::<T>();
-
-            let alloc_size = cap.checked_mul(elem_size).unwrap_or_else(|| capacity_overflow());
-            alloc_guard(alloc_size).unwrap_or_else(|_| capacity_overflow());
-
-            // handles ZSTs and `cap = 0` alike
-            let ptr = if alloc_size == 0 {
-                NonNull::<T>::dangling()
-            } else {
-                let align = align_of::<T>();
-                let layout = Layout::from_size_align(alloc_size, align).unwrap();
-                alloc.alloc(layout).cast::<T>()
-            };
-
-            // `cap as u32` is safe because `alloc_guard` ensures that `cap`
-            // cannot exceed `u32::MAX`.
-            #[expect(clippy::cast_possible_truncation)]
-            let cap = cap as u32;
-            RawVec { ptr, alloc, cap, len: 0 }
+        if size_of::<T>() == 0 {
+            return Self::new_in(alloc);
         }
+
+        if cap > Self::MAX_CAP {
+            capacity_overflow();
+        }
+
+        let ptr = if cap == 0 {
+            NonNull::<T>::dangling()
+        } else {
+            let alloc_size = cap * size_of::<T>();
+            // SAFETY:
+            // - `size_of::<T>() > 0` and `cap <= Self::MAX_CAP = MAX_ALLOC_SIZE / size_of::<T>()`,
+            //   so `alloc_size = cap * size_of::<T>() <= MAX_ALLOC_SIZE <= isize::MAX` cannot overflow.
+            // - `size_of::<T>()` is a multiple of `align_of::<T>()`, so `alloc_size` is already
+            //   aligned to `align_of::<T>()` and rounding up cannot exceed `isize::MAX`.
+            let layout = unsafe { Layout::from_size_align_unchecked(alloc_size, align_of::<T>()) };
+            alloc.alloc(layout).cast::<T>()
+        };
+
+        // `cap <= Self::MAX_CAP <= u32::MAX` (since `size_of::<T>() >= 1`).
+        #[expect(clippy::cast_possible_truncation)]
+        let cap = cap as u32;
+        RawVec { ptr, alloc, cap, len: 0 }
     }
 
     /// Reconstitutes a RawVec from a pointer, capacity, and allocator.
@@ -535,8 +542,52 @@ impl<'a, T, A: Alloc> RawVec<'a, T, A> {
     // mark as `#[inline]` because this function is common case in the oxc_parser.
     #[inline]
     pub fn grow_one(&mut self) {
-        if let Err(err) = self.grow_amortized(self.cap, 1) {
-            handle_error(err);
+        if size_of::<T>() == 0 || Self::MAX_CAP == 0 {
+            capacity_overflow();
+        }
+
+        if self.cap == 0 {
+            // Fast path for the first allocation (growing from capacity 0 to 1).
+            // Initial capacity is kept at 1 rather than a larger minimum; see `grow_amortized`.
+            self.ptr = self.alloc.alloc(Layout::new::<T>()).cast::<T>();
+            self.cap = 1;
+        } else {
+            self.grow_one_non_empty();
+        }
+    }
+
+    /// Cold path for [`Self::grow_one`] when the vector already has a non-zero capacity.
+    #[cold]
+    #[inline(never)]
+    fn grow_one_non_empty(&mut self) {
+        debug_assert!(size_of::<T>() > 0);
+        debug_assert!(self.cap > 0);
+
+        let old_cap = self.cap as usize;
+        if old_cap > Self::MAX_CAP / 2 {
+            capacity_overflow();
+        }
+
+        let new_cap = old_cap * 2;
+        let elem_size = size_of::<T>();
+        let align = align_of::<T>();
+        // SAFETY:
+        // - Caller ensures `size_of::<T>() > 0` and `self.cap > 0`, so `self.ptr` points to a
+        //   live allocation of `old_cap * elem_size` bytes aligned to `align`.
+        // - `new_cap <= Self::MAX_CAP = MAX_ALLOC_SIZE / elem_size`, so `new_cap * elem_size`
+        //   cannot overflow and is `<= MAX_ALLOC_SIZE <= isize::MAX`.
+        // - `elem_size` is a multiple of `align`, so both sizes are already multiples of `align`.
+        // - `new_cap * elem_size >= old_cap * elem_size`.
+        unsafe {
+            let old_layout = Layout::from_size_align_unchecked(old_cap * elem_size, align);
+            let new_layout = Layout::from_size_align_unchecked(new_cap * elem_size, align);
+            self.ptr = alloc_grow(self.alloc, self.ptr.cast(), old_layout, new_layout).cast();
+        }
+
+        // `new_cap <= Self::MAX_CAP <= u32::MAX` (since `size_of::<T>() >= 1`).
+        #[expect(clippy::cast_possible_truncation)]
+        {
+            self.cap = new_cap as u32;
         }
     }
 
@@ -788,22 +839,8 @@ impl<T, A: Alloc> RawVec<'_, T, A> {
 
         let new_ptr = match self.current_layout() {
             Some(layout) => unsafe {
-                // Marking this function as `#[cold]` and `#[inline(never)]` because grow method is
-                // relatively expensive and we want to avoid inlining it into the caller.
-                // Type-erased (no `T` parameter) to avoid monomorphization bloat - the type is
-                // immediately cast to `u8` anyway.
-                #[cold]
-                #[inline(never)]
-                unsafe fn grow<A: Alloc>(
-                    alloc: &A,
-                    ptr: NonNull<u8>,
-                    old_layout: Layout,
-                    new_layout: Layout,
-                ) -> NonNull<u8> {
-                    alloc.grow(ptr, old_layout, new_layout)
-                }
                 debug_assert_eq!(new_layout.align(), layout.align());
-                grow(self.alloc, self.ptr.cast(), layout, new_layout)
+                alloc_grow(self.alloc, self.ptr.cast(), layout, new_layout)
             },
             None => self.alloc.alloc(new_layout),
         };
@@ -839,14 +876,28 @@ impl<T, A: Alloc> RawVec<'_, T, A> {
 
 #[inline]
 fn alloc_guard(alloc_size: usize) -> Result<(), AllocError> {
-    if size_of::<usize>() < 8 {
-        if alloc_size > isize::MAX as usize {
-            return Err(AllocError::CapacityOverflow);
-        }
-    } else if alloc_size > u32::MAX as usize {
+    if alloc_size > MAX_ALLOC_SIZE {
         return Err(AllocError::CapacityOverflow);
     }
     Ok(())
+}
+
+const MAX_ALLOC_SIZE: usize =
+    if size_of::<usize>() < 8 { isize::MAX as usize } else { u32::MAX as usize };
+
+// Marking this function as `#[cold]` and `#[inline(never)]` because grow method is
+// relatively expensive and we want to avoid inlining it into the caller.
+// Type-erased (no `T` parameter) to avoid monomorphization bloat - the type is
+// immediately cast to `u8` anyway.
+#[cold]
+#[inline(never)]
+unsafe fn alloc_grow<A: Alloc>(
+    alloc: &A,
+    ptr: NonNull<u8>,
+    old_layout: Layout,
+    new_layout: Layout,
+) -> NonNull<u8> {
+    unsafe { alloc.grow(ptr, old_layout, new_layout) }
 }
 
 // One central function responsible for reporting capacity overflows. This'll
@@ -909,5 +960,154 @@ mod tests {
             // of 1.5 is OK too. Hence `>= 18` in assert.
             assert!(v.capacity_u32() >= 12 + 12 / 2);
         }
+    }
+
+    #[test]
+    fn grow_one_empty_then_doubles() {
+        let arena = Arena::new();
+
+        let mut v: RawVec<u64, _> = RawVec::new_in(&arena);
+        assert_eq!(v.capacity_u32(), 0);
+
+        v.grow_one();
+        assert_eq!(v.capacity_u32(), 1);
+        unsafe { v.ptr().write(42) };
+
+        v.grow_one();
+        assert_eq!(v.capacity_u32(), 2);
+        unsafe {
+            assert_eq!(v.ptr().read(), 42);
+            v.ptr().add(1).write(43);
+        }
+
+        v.grow_one();
+        assert_eq!(v.capacity_u32(), 4);
+        unsafe {
+            assert_eq!(v.ptr().read(), 42);
+            assert_eq!(v.ptr().add(1).read(), 43);
+            v.ptr().add(2).write(44);
+            v.ptr().add(3).write(45);
+        }
+
+        v.grow_one();
+        assert_eq!(v.capacity_u32(), 8);
+        unsafe {
+            assert_eq!(std::slice::from_raw_parts(v.ptr(), 4), &[42, 43, 44, 45]);
+        }
+    }
+
+    #[test]
+    fn grow_one_preserves_alignment_and_non_pow2_size() {
+        #[repr(align(64))]
+        #[derive(Debug, PartialEq, Eq)]
+        struct Aligned(u8);
+
+        let arena = Arena::new();
+
+        let mut aligned: RawVec<Aligned, _> = RawVec::new_in(&arena);
+        aligned.grow_one();
+        assert_eq!(aligned.capacity_u32(), 1);
+        assert_eq!(aligned.ptr().addr() % 64, 0);
+        unsafe { aligned.ptr().write(Aligned(7)) };
+        aligned.grow_one();
+        assert_eq!(aligned.capacity_u32(), 2);
+        assert_eq!(aligned.ptr().addr() % 64, 0);
+        unsafe { assert_eq!(aligned.ptr().read(), Aligned(7)) };
+
+        let mut triple: RawVec<[u64; 3], _> = RawVec::new_in(&arena);
+        triple.grow_one();
+        assert_eq!(triple.capacity_u32(), 1);
+        unsafe { triple.ptr().write([1, 2, 3]) };
+        triple.grow_one();
+        assert_eq!(triple.capacity_u32(), 2);
+        unsafe { assert_eq!(triple.ptr().read(), [1, 2, 3]) };
+    }
+
+    #[test]
+    #[should_panic(expected = "capacity overflow")]
+    fn grow_one_zst_panics() {
+        let arena = Arena::new();
+        let mut v: RawVec<(), _> = RawVec::new_in(&arena);
+        v.grow_one();
+    }
+
+    #[test]
+    #[should_panic(expected = "capacity overflow")]
+    fn grow_one_non_empty_overflow_panics() {
+        let arena = Arena::new();
+        let cap = RawVec::<u64, Arena>::MAX_CAP / 2 + 1;
+        // SAFETY: `grow_one` overflows before dereferencing `ptr`, and `RawVec` has no `Drop`.
+        let mut v: RawVec<u64, _> =
+            unsafe { RawVec::from_raw_parts_in(NonNull::dangling(), cap, cap, &arena) };
+        v.grow_one();
+    }
+
+    #[test]
+    fn with_capacity_in_zero_and_zst() {
+        let arena = Arena::new();
+
+        let v: RawVec<u64, _> = RawVec::with_capacity_in(0, &arena);
+        assert_eq!(v.capacity_u32(), 0);
+        assert_eq!(arena.allocated_bytes(), 0);
+
+        let zst_zero: RawVec<(), _> = RawVec::with_capacity_in(0, &arena);
+        assert_eq!(zst_zero.capacity_u32(), u32::MAX);
+        assert_eq!(arena.allocated_bytes(), 0);
+
+        let zst_max: RawVec<(), _> = RawVec::with_capacity_in(usize::MAX, &arena);
+        assert_eq!(zst_max.capacity_u32(), u32::MAX);
+        assert_eq!(arena.allocated_bytes(), 0);
+    }
+
+    #[test]
+    #[should_panic(expected = "capacity overflow")]
+    fn with_capacity_in_u64_overflow_panics() {
+        let arena = Arena::new();
+        let _v: RawVec<u64, _> =
+            RawVec::with_capacity_in(RawVec::<u64, Arena>::MAX_CAP + 1, &arena);
+    }
+
+    #[test]
+    #[should_panic(expected = "capacity overflow")]
+    fn with_capacity_in_non_pow2_overflow_panics() {
+        let arena = Arena::new();
+        let _v: RawVec<[u64; 3], _> =
+            RawVec::with_capacity_in(RawVec::<[u64; 3], Arena>::MAX_CAP + 1, &arena);
+    }
+
+    #[test]
+    #[should_panic(expected = "capacity overflow")]
+    fn with_capacity_in_usize_max_panics() {
+        let arena = Arena::new();
+        let _v: RawVec<[u64; 3], _> = RawVec::with_capacity_in(usize::MAX, &arena);
+    }
+
+    #[cfg(target_pointer_width = "64")]
+    #[test]
+    fn with_capacity_in_oversized_zero_succeeds() {
+        type Oversized = [u8; u32::MAX as usize + 1];
+        let arena = Arena::new();
+        let v: RawVec<Oversized, _> = RawVec::with_capacity_in(0, &arena);
+        assert_eq!(v.capacity_u32(), 0);
+        assert_eq!(arena.allocated_bytes(), 0);
+    }
+
+    #[cfg(target_pointer_width = "64")]
+    #[test]
+    #[should_panic(expected = "capacity overflow")]
+    fn with_capacity_in_oversized_one_panics() {
+        type Oversized = [u8; u32::MAX as usize + 1];
+        let arena = Arena::new();
+        let _v: RawVec<Oversized, _> = RawVec::with_capacity_in(1, &arena);
+    }
+
+    #[cfg(target_pointer_width = "64")]
+    #[test]
+    #[should_panic(expected = "capacity overflow")]
+    fn grow_one_oversized_panics() {
+        type Oversized = [u8; u32::MAX as usize + 1];
+        let arena = Arena::new();
+        let mut v: RawVec<Oversized, _> = RawVec::new_in(&arena);
+        v.grow_one();
     }
 }
