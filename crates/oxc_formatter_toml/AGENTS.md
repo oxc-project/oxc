@@ -1,5 +1,7 @@
 # Coding agent guides for `crates/oxc_formatter_toml`
 
+Follow @../oxc_formatter_core/FORMATTER_POLICY.md but for its Prettier parts (Prettier has no TOML, see below); this file holds only the TOML-specific rules.
+
 ## Overview
 
 TOML formatter (`oxfmt`'s Tier 1 backend), using the `oxc_formatter_core` APIs.

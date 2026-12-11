@@ -3,6 +3,7 @@
 Shared policy for every formatter crate whose `AGENTS.md` links here, built on `oxc_formatter_core` and integrated by `apps/oxfmt`.
 
 Each crate's `AGENTS.md` holds only language-specific rules and the crate-local translation of these policies.
+A single item's contract stays in its rustdoc and a version in its pin: point to them, never restate them.
 A conflict between the two is a bug in one of them: until it is fixed, the crate file governs that crate, and the crate file lists the conflict in its "Known issues" (see "Fixing").
 
 ## Fixing
@@ -74,7 +75,7 @@ Rules:
   - The pin fixture is minimal and lives in the owning layer, distilled from whatever exposed the divergence; a file of an external suite (`conformance/externals/`) is never the pin fixture, it stays a regression net
   - The entry's `Pin:` names the fixture, which needs no link back; the why and the deviating lines live in the entry
 - Refer to an entry as `DIVERGENCES.md#<slug>`, never by a quoted or bare slug or an upstream issue alone
-- Entry format, with OUR behavior as the spec (the slug, `Why:` keyword, `Pin:` path and every reference are checked by this crate's `tests/divergences.rs`)
+- Entry format, with OUR behavior as the spec (the slug, `Why:` keyword, `Pin:` path and every reference are checked by `oxc_formatter_core`'s `tests/divergences.rs`)
   - `Why:` the reason keyword, its parenthetical, then upstream issues as bare references: `uniform-rule (same construct, same output: X; prettier/prettier#NNNN)`
   - `Conformance:` optional; the files failing `apps/oxfmt`'s conformance on the entry, one per sub-item (a note may follow it), as `externals/` paths under `apps/oxfmt/conformance/`; a path ending in `*` covers every path it starts with (e.g. a group of snippets)
   - `Drop when:` optional; only for a condition more specific than the pin-bump default
@@ -238,12 +239,10 @@ Fixture tests also assert the lossless contract through `FixtureFormatter::finge
 
 ### Fixture tests
 
-Snapshot tests driven by fixture files under `tests/fixtures/`; they cover what the Prettier conformance suite does not (suppression, divergence pins, embedded shapes, ...).
+Snapshot tests driven by fixture files under `tests/fixtures/`, on the shared harness (`oxc_formatter_tests`, see its module docs);
+they cover what the Prettier conformance suite does not (suppression, divergence pins, embedded shapes, ...).
 A language crate's fixtures cover only its own side (e.g. `format_to_ir` on a fragment): they run without a dispatcher, so an embedded body stays verbatim.
-`build.rs` generates a test per fixture file: add a case by dropping a file in, no registration needed.
-Options are resolved from the nearest `options.json` up the directory tree.
-`apps/oxfmt`'s own (embedding / dispatch / oxfmt-only options) fixtures live in `conformance/fixtures/`, recorded by `conformance:fixture` as `<fixture>.snap.md` next to each:
-the same `options.json` lookup, but its option sets run as written (no `printWidth` rows added) and there is no fingerprint, see `apps/oxfmt`'s `AGENTS.md`.
+`apps/oxfmt`'s own fixtures (embedding / dispatch / oxfmt-only options) live in `conformance/fixtures/`, see `apps/oxfmt`'s `AGENTS.md`.
 
 ```sh
 cargo test -p <crate>
@@ -251,7 +250,8 @@ cargo test -p <crate>
 cargo insta test --accept -p <crate>
 ```
 
-Every expected output must be verified against Prettier at the pin; in a pin fixture, every line except the ones its entry shows as deviating.
+Every expected output must be verified against Prettier at the pin, every row of the snapshot (the harness adds `printWidth` 80 and 100);
+in a pin fixture, every line except the ones its entry shows as deviating.
 
 ### Prettier conformance (`apps/oxfmt`)
 

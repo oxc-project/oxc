@@ -13,7 +13,7 @@ The `oxfmt` implemented under this directory serves several purposes.
   - Build with `pnpm build`
 - Pure Rust CLI
   - Limited feature set, CLI usage only, no LSP, no Stdin support
-  - Formats only languages which we rewrite formatter in Rust
+  - Formats only the languages that have a Rust formatter
   - Entry point: `main()` in `src/main.rs`
   - Build with `cargo build --no-default-features`
 - Node.js API using napi-rs
@@ -111,14 +111,14 @@ Language-pair data crosses as `DispatchRequest::parent_context` markers the disp
 Vocabulary: "fallback" = the dispatcher's optional `PrettierDocFallback` slot (a build/root may not install one).
 The pure Rust build runs fallback-less, so non-native embeds (e.g. a ` ```svelte ` code block, custom front matter) deliberately stay verbatim.
 
-The roots install `SessionServices`, all via `embed/services.rs::for_root` (one definition per build; the napi one takes the `ExternalServices` transport, and adds the Prettier fallback / string embedder / Tailwind sorter to the registry dispatcher): the JS/TS, CSS, Markdown and HTML file roots (`core/format.rs`, `PhysicalFile` sessions, both builds) and the Svelte `<script>` root (`api/text_to_doc_api.rs`, `VirtualDocument` session, napi only).
+Every root installs its `SessionServices` through `src/core/embed/services.rs::for_root`, one definition per build (see its docs for what each build installs).
 
 Which languages may dispatch AT ALL from a given host is the host crate's own gate (e.g. `oxc_formatter_css` dispatches only `yaml`/`toml` front matter, `oxc_formatter_markdown` every fenced code block's language); the shared `route_embedded()` table then decides who serves the language.
-Adding a dispatch call to a host crate is therefore a routing decision (check `route_embedded()` and the xxx-in-yyy fixtures of `conformance/fixtures/` when doing so. A root needing a bespoke service set would assemble the `SessionServices` struct literally), none does today.
+Adding a dispatch call to a host crate is therefore a routing decision: check `route_embedded()` and the xxx-in-yyy fixtures of `conformance/fixtures/`.
 `embeddedLanguageFormatting: off` installs the dispatcher with `SessionServices::embedded_languages_off` (see `FormatSession::formats_embedded_languages`), and no Prettier fallback or string embedder; every builder consults the same off-gate, `ResolvedDispatchConfig::is_embedded_formatting_enabled`.
 Tracing span namespaces: `oxfmt::embed::` = pure Rust work, `oxfmt::external::` = napi-crossing calls.
 
-Per-language options are NOT built up front: `ResolvedDispatchConfig` maps them lazily at dispatch time (`OnceLock`-memoized) from the host file's resolved config, including the Prettier options JSON for the JS-side consumers. `src/core/external_services.rs` bridges the napi callbacks into these factories.
+Per-language options are mapped lazily at dispatch time (`ResolvedDispatchConfig`); `src/core/external_services.rs` bridges the napi callbacks into these factories.
 
 A separate string-out channel (the session's `string_embedder` service, NOT the dispatcher) carries JSDoc's string-in/string-out consumer:
 

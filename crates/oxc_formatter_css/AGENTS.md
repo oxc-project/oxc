@@ -51,16 +51,8 @@ Ownership is a claim discipline, not attachment: each printer claims the comment
   A comment reaching it is LOST (the lossless contract), so every new value position must claim its leads
   - Debug builds assert it (`unclaimed comment dropped`), and that `write_comments_before_block` gets none from inside the prelude
 
-The value-level claim helpers (`print/value.rs`), by where the comments sit:
-
-| Helper                                                                | Writes                                                                | For the comments                                                                         |
-| --------------------------------------------------------------------- | --------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
-| `flush_value_comments(upper)`                                         | each comment, a space after it                                        | leading an element                                                                       |
-| `flush_trailing_value_comments(upper)`                                | a space, then each comment, glued to what follows                     | before a closer, separator or terminator                                                 |
-| `flush_paren_tail_comments(r_paren, body_hard_broken, after_content)` | the comments before a `)` / `]`, an own-line `//` keeping its line    | ending a paren group; `after_content: false` when they are its whole body (`f(/* c */)`) |
-| `write_colon(colon_start)`                                            | the comments before a `:`, then the `:`                               | before the `:` after a name or a key                                                     |
-| `write_text_with_leading_comments(span)`                              | the leads, then the token's source text                               | leading a raw token (an operator, a parameter name)                                      |
-| `write_verbatim(span)`                                                | a source slice, claiming the comments inside it (`claim_comments_in`) | inside a raw region                                                                      |
+The value-level claim helpers live in `print/value.rs`; pick one by where the comments sit (see their rustdocs):
+`flush_value_comments`, `flush_trailing_value_comments`, `flush_paren_tail_comments`, `write_colon`, `write_text_with_leading_comments`, `write_verbatim`.
 
 #### Comment placement
 
@@ -91,10 +83,7 @@ The shared rules (FORMATTER_POLICY.md "Comment placement") apply; this section r
 
 - `,` is a list SEPARATOR: a comment between an element and its comma stays BEFORE the comma
   - `a /* c */, b`; comments after it lead the next element, except a `//` on the comma's line (line rules below)
-  - Declaration value lists (`write_value_groups`) and function arguments (`write_function`) route every comma through `write_group_comma` with the comma offset paired to its group
-  - `split_comma_groups` returns `(group, Option<comma_start>)`; SCSS/Less lists pair `comma_spans`
-  - A new comma site must take the pair, the shape makes taking the groups without the commas a visible choice, not an accident
-  - Adopted by every comma writer (function/include args, maps, paren/sass lists, `@mixin` params, `@each` bindings, keyframe selectors)
+  - Every comma writer routes through `write_group_comma` with the comma offset paired to its group (`split_comma_groups`, SCSS/Less `comma_spans`); a new comma site takes the pair too
 - `;` is a declaration TERMINATOR, and unlike JS (`oxc_formatter` prints `1; /* c */`) a block comment before it stays before it:
   - `value /* c */;`, uniformly for declarations, `$var` / `@var` values and `!flag`s (`write_terminator_tail_comments`)
   - A tool binding, which makes it a MUST (FORMATTER_POLICY.md "Comment placement"):
@@ -129,10 +118,10 @@ The shared rules (FORMATTER_POLICY.md "Comment placement") apply; this section r
 
 ### Line endings
 
-`parse_stylesheet` normalizes `\r\n` and lone `\r` to `\n` BEFORE parsing.
+`prepare_source` normalizes `\r\n` and lone `\r` to `\n` BEFORE parsing.
 
-Unlike other formatters that normalize locally where needed, CSS has too many verbatim slices to handle case by case.
-And without this, raw `\r` reaching the core `text()` builder would panic.
+Unlike other formatters that normalize locally where needed, CSS has too many verbatim slices to handle case by case,
+and a raw `\r` reaching core's `text()` trips its debug assertion.
 Parse and print both use the normalized source, so spans stay consistent.
 
 The configured `end_of_line` option still applies, the printer emits the chosen line ending when materializing multiline `Text` IR.
@@ -142,7 +131,7 @@ The configured `end_of_line` option still applies, the printer emits the chosen 
 `format_to_ir()` accepts SCSS-like source with the host's markers in place of `${}` interpolations (`oxc_formatter`'s `CssInJsTemplate::PLACEHOLDER`, handed over as `CssEmbeddedIn::CssInJsTemplate`).
 `oxc-css-parser` tokenizes each as a typed `Token::Placeholder` via the fork option `template_placeholder` (`format.rs` passes the inner affix; the backticks are the parser's, see "The fork adds").
 
-Each parses into a typed node that the printer emits as a `FormatElement::EmbedPlaceholder(N)` marker (`print/mod.rs::write_placeholder`), plus a `Text` for any glued suffix; the JS host (`oxc_formatter/embed/css.rs`) substitutes `${exprN}` back. No output-side string protocol — the index is carried structurally.
+Each parses into a typed node that the printer emits as a `FormatElement::EmbedPlaceholder(N)` marker (`print/mod.rs::write_placeholder`), plus a `Text` for any glued suffix; the JS host (`oxc_formatter/embed/css.rs`) substitutes `${exprN}` back. No output-side string protocol: the index is carried structurally.
 
 Per-position layout, the non-obvious rules below;
 the exact set of supported positions (incl. id / attribute-value / class selector) is whatever the `embedded/scss/*-placeholders.scss` fixtures exercise, not this list:
@@ -246,12 +235,6 @@ Covered: `$var: value !important;` declarations (root and inside rules), `$var` 
 NOT covered: `$(var)` interpolation inside values and selectors (`.icon.is-$(network)`, rejected: DIVERGENCES.md#grammar-owner-rejected), selector-position bare `$var` (`.$prefix`), comment substitutions (`<<$(var)>>`).
 
 ## Verification
-
-### Fixture tests
-
-The harness snapshots both `--print-width 80` and `100`; verify fixtures at both widths.
-
-### Manual checks
 
 ```sh
 cargo run -p oxc_formatter_css --example css_formatter file.css                  # defaults to --print-width 80
