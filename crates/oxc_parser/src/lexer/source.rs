@@ -160,6 +160,20 @@ impl<'a> LexerSource<'a> {
         unsafe { self.str_between_positions_unchecked(self.position(), self.end()) }
     }
 
+    /// Get remaining source text as bytes, along with the [`PADDING`] zero bytes which follow it.
+    ///
+    /// A search of this slice in chunks of up to [`PADDING`] bytes covers all the remaining
+    /// source text in whole chunks, with only padding left over.
+    #[inline]
+    pub(super) fn remaining_padded_bytes(&self) -> &'a [u8] {
+        // SAFETY:
+        // Invariant of `LexerSource` is that `ptr` is always <= `end`.
+        // `LexerSource` is created from a `ValidSource`, so the source text is followed by
+        // `PADDING` initialized zero bytes, in the same allocation, which nothing writes to
+        // while the `Lexer` exists.
+        unsafe { slice::from_raw_parts(self.ptr, self.remaining_bytes() + PADDING) }
+    }
+
     /// Get number of bytes of source text remaining.
     #[inline]
     fn remaining_bytes(&self) -> usize {
