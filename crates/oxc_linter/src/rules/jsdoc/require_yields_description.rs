@@ -9,7 +9,7 @@ use crate::{
 };
 
 fn require_yields_description_diagnostic(span: Span) -> OxcDiagnostic {
-    OxcDiagnostic::warn("Missing JSDoc `@yields` description.")
+    OxcDiagnostic::warn("@yields should have a description")
         .with_help("Add description comment to `@yields` tag.")
         .with_label(span)
 }
