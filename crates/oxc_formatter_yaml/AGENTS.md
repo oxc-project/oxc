@@ -21,7 +21,7 @@ The shared policy applies; YAML specifics:
 
 - `oxc-yaml-parser` is fail-fast (no partial AST), so any syntax error is an `Err`
 - Under-indented multi-line flow scalars (prettier#8602) are one such error
-  - Prettier 3.9.6 also rejects them since its `yaml@2` upgrade, so the string corruption reported there cannot happen in either implementation
+  - The pinned Prettier also rejects them (since its `yaml@2` upgrade), so the string corruption reported there cannot happen in either implementation
 
 ### Semantics reference
 

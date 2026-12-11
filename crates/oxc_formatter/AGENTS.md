@@ -97,26 +97,20 @@ Known gaps, left as is for their cost (loud: the host fails to compile the outpu
 
 Each kind's wrapper, checks and printing live in `print/embedded/`, one module per kind;
 a host's new use is a new policy of a kind (Astro's frontmatter is a `Program`), or a new `JsRoot` variant and module there (Svelte's `{@const}`).
-A host's syntax JS has not goes to JS as code the host's grammar has not, which prints as the host writes it (Angular's pipe as `(a) | new (~"name")((x))`, `JsEmbeddedIn::pipes`):
-its rules live in its module there (`print/embedded/host_pipe.rs`), each asked from one line where a generic printer decides (find them by `host_pipe::`), never for a file.
-A host's markup in the code (Astro's `{a && <b>x</b>}`) goes as an element of its own, and its IR, formatted first, as `format_to_ir`'s `preformatted`:
-the JSX printer writes the IR in place of the element, so every layout decision sees the real content (`print/embedded/host_markup.rs`).
-The host masks or rewrites its syntax so JS parses it, so a printer writing the code as written goes through `host_markup::verbatim` / `printed_pieces`:
-a slice of `source_text()` prints the mask, and nothing catches it.
-A host whose markup JSX reads as its own (Astro's `jsx`) states how it reads it (`JsEmbeddedIn::jsx_markup`), each a fact named by what the host reads, never by the host;
-their rules live in `print/embedded/` (`host_markup.rs`, `host_raw_text.rs`, `host_js_string.rs`), each asked from one line where a generic printer decides.
+A host's syntax or markup in the code (Angular's pipe, Astro's `{a && <b>x</b>}`) reaches JS masked as code it parses;
+its rules live in a `host_*` module there (see each module doc), each asked from one line where a generic printer decides (find them by `host_pipe::`, `host_markup::`, ...), never for a file.
+A host fact is named by what the host reads (`JsEmbeddedIn::jsx_markup`), never by the host.
+A printer writing the code as written goes through `host_markup::verbatim` / `printed_pieces`: a slice of `source_text()` prints the mask, and nothing catches it.
 
 An embedded expression's root prints with the parsed `Program` as its parent, skipping its `ExpressionStatement`,
 so no statement rule applies to it (no `;`, no ASI guard):
 
-- A rule tells the root's parent by `JsFormatContext::is_embedded_root`, the `Program` while an embedded expression formats: a file has none
-- A walk up the ancestors ends at the `Program` as in any file
-- No `AstNodes` variant of its own: one would cost every node, as `AstNodes::span` would no longer inline
+- A rule tells the root's parent by `JsFormatContext::is_embedded_root` (see its rustdoc); a walk up the ancestors ends at the `Program` as in any file
 - Where the root needs a rule of its own, it asks `is_embedded_root`, commented "An embedded expression's root" (find them by either)
 - A root the host reads as statements (`ExpressionRoot::reads_as_statements`) starts one, as an expression statement does (`parentheses::expression::starts_statement`):
   a leading `{`, `function`, `class` or `let[` prints in parens
 
-For now, Svelte is hosted (formatted) by Prettier, but `<script>` goes through `prettier-plugin-oxfmt` (`format_with_session`). See `apps/oxfmt` in details.
+For now, Svelte is formatted by Prettier, but its `<script>` goes through `prettier-plugin-oxfmt` (`format_with_session`); see `apps/oxfmt`'s AGENTS.md for details.
 
 ## Comments
 
@@ -299,13 +293,6 @@ The second line of each item is the drift symptom.
   - the `=` is laid out for one answer and the union prints the other (hug or expand, who indents)
 - `Comments::is_quiet` (the generated `fmt` fast path) ⇄ the bound of `get_trailing_comments` (the parent's end), `is_span_suppressed`, `classify_type_cast`
   - a comment near no other one is dropped or misplaced
-
-## No Prettier baseline
-
-Syntax Prettier rejects at the pin, so a rule of ours decides; re-check each at a pin bump.
-
-- An ambient module's attributes (`declare module "*.css" with { type: "css" }`, TS 7.1) print as an import's (`,`, a sole `type` never breaks): the same `WithClause` node (prettier/prettier#20531).
-  TS parses them as a type literal; switch to its layout if the AST ever becomes one
 
 ## Known issues
 

@@ -83,20 +83,7 @@ node apps/oxfmt/node_modules/prettier/bin/prettier.cjs --parser markdown --no-co
 node -e 'const p=require("./apps/oxfmt/node_modules/prettier");p.__debug.printToDoc(require("fs").readFileSync(process.argv[1],"utf8"),{parser:"markdown"}).then(d=>p.__debug.formatDoc(d)).then(console.log)' [filename]
 ```
 
-### Fixture fingerprint
-
-`tests/fixtures/fingerprint.rs` serializes the AST's meaning (structure, decoded text, destinations, labels) and ignores what formatting may change
-(spans, markers, fence style, text splitting, whitespace runs, tightness, trailing whitespace of verbatim lines, info string whitespace).
-The harness asserts it is identical for input and output: every fixture is a `parse(format(x)) ≅ parse(x)` check, which idempotency alone cannot give (a corrupted output is often a fixpoint).
-Extend the ignore set only with a reason written next to it.
-
 ### Fuzzed invariants
 
-`tests/invariants.rs` formats a deterministic token-soup corpus (the parser repo's differential generator) under every `proseWrap` and checks the fingerprint and idempotency.
-The default corpus must fail exactly on `KNOWN_FAILURES` (the documents and their classes are listed there);
-remove an entry when its class is fixed, any other failure is a regression.
-
-Other seeds pass (3 / 5 / 7 / 8 / 13 / 21 / 42 / 99) except one known class, seed 11 #5:
-a liquid tag continued on a lazy line (`2. {% x` + `y %}`) is inline in a paragraph,
-re-indented into the item it becomes a liquid flow block (micromark reads the two the same way).
-`MD_FUZZ_SEED` / `MD_FUZZ_COUNT` run other corpora, `MD_FUZZ_FILE` prints one document's fingerprints.
+`tests/invariants.rs` formats a deterministic token-soup corpus (the parser repo's differential generator) under every `proseWrap` and checks the fingerprint (`tests/fixtures/fingerprint.rs`) and idempotency.
+The default corpus must fail exactly on `KNOWN_FAILURES`, any other failure is a regression (see the file for the known classes and the `MD_FUZZ_*` knobs).
