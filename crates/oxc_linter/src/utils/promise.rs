@@ -110,6 +110,10 @@ fn classify_identifier_receiver<'a>(
 
     let declaration = ctx.nodes().get_node(ctx.scoping().symbol_declaration(symbol_id));
     match declaration.kind() {
+        // `import * as ns from "mod"` binds a module namespace exotic object, which can
+        // never be a Promise instance (its [[Prototype]] is null), so `ns.catch()` can
+        // only be a module export, not `Promise.prototype.catch`.
+        AstKind::ImportNamespaceSpecifier(_) => ReceiverKind::NotPromise,
         AstKind::VariableDeclarator(var_decl) => var_decl
             .init
             .as_ref()
