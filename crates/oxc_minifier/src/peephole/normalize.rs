@@ -2,6 +2,7 @@ use crate::generated::ancestor::Ancestor;
 use oxc_allocator::{ArenaVec, ReplaceWith};
 use oxc_ast::ast::*;
 use oxc_ecmascript::{
+    GlobalContext,
     constant_evaluation::{ConstantValue, DetermineValueType, ValueType},
     side_effects::{MayHaveSideEffects, is_pure_global_constructor, is_typed_array_constructor},
 };
@@ -399,21 +400,14 @@ impl<'a> Normalize {
         e: &StaticMemberExpression<'a>,
         ctx: &TraverseCtx<'a>,
     ) -> Option<Expression<'a>> {
-        let Expression::Identifier(ident) = &e.object else { return None };
-        if ident.name != "Number" {
-            return None;
-        }
-        if e.property.name != "NaN" {
-            return None;
-        }
-        if !ctx.is_global_reference(ident) {
+        if e.property.name != "NaN" || !ctx.is_global_expr("Number", &e.object) {
             return None;
         }
         // `delete Number.NaN` is false (or throws in strict mode), but `delete NaN` is true.
         if Self::is_unary_delete_ancestor(ctx.ancestors()) {
             return None;
         }
-        Some(Expression::new_nan(ident.span, ctx))
+        Some(Expression::new_nan(e.object.span(), ctx))
     }
 
     pub(crate) fn set_no_side_effects_to_call_expr(
