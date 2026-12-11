@@ -460,7 +460,10 @@ function traverse(node: ESTreeNode): ESTreeNode {
           if (entry.end > index) return traverse(entry);
         }
       }
-    } else if (child !== null) {
+    } else if (child != null) {
+      // `!= null` not `!== null`, because some optional properties are omitted entirely, rather than being `null`
+      // e.g. `attributes` and `body` of `TSModuleDeclaration`
+      //
       // Node properties are in source order, so if this node is after the index,
       // all other properties are too. So we can skip checking the rest of them.
       if (child.start > index) break;
