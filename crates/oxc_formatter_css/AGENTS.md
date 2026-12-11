@@ -113,8 +113,6 @@ The shared rules (FORMATTER_POLICY.md "Comment placement") apply; this section r
 
 - A comment glued before a `-` (`1/* c */-2`, `1 /* c */-@a`) makes it an operator to dart-sass and less.js (a comment is no whitespace there),
   but `oxc-css-parser` reads a sign, so the output (`1 /* c */ -2`) compiles to a list: a semantics MUST, the fix belongs in the parser
-- An unquoted `url()` whose contents start with a comment (`url(/* c */x.png)`) is a url to css-syntax and less.js, the comment's bytes included,
-  but `oxc-css-parser` collects the comment and parses a function, so the output spaces it (`url(/* c */ x.png)`): a semantics MUST, the fix belongs in the parser
 
 ### Line endings
 
