@@ -12,8 +12,10 @@ pub fn validate_glob_pattern(pattern: &str) -> Result<(), String> {
     fast_glob::validate(pattern).map_err(|err| format!("Invalid glob pattern `{pattern}`: {err}"))
 }
 
-/// A set of glob patterns.
+/// A set of glob patterns using `fast_glob` syntax.
 /// Patterns are matched against paths relative to the configuration file's directory.
+/// A pattern without `/` is matched at any depth. For example, `*.test.ts` matches
+/// `src/foo.test.ts`, while `src/**/*.ts` matches TypeScript files under `src`.
 #[derive(Debug, Default, Clone, Eq, PartialEq, Serialize, JsonSchema)]
 pub struct GlobSet(Vec<String>);
 
