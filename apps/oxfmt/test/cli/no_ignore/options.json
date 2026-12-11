@@ -30,7 +30,7 @@
     }
   },
   {
-    "args": ["--check", "--no-ignore=vcs", "dist/index.js"],
+    "args": ["--check", "--no-ignore=vcs", "dist"],
     "gitignore": {
       ".gitignore": "dist/\n"
     }
