@@ -2,13 +2,15 @@ use std::{alloc::Layout, io, ptr::NonNull};
 
 use super::PAGE_SIZE;
 
-/// Miri stub for `VirtualMemory`. Replaces the real implementation in `vm_windows.rs` under Miri.
+/// Miri stub for `VirtualMemory`.
+/// Replaces the real implementation in `vm_linux.rs` or `vm_windows.rs` under Miri.
+///
 /// Models the reservation as a single `std::alloc::alloc` allocation and `commit` as a no-op
 /// (under Miri, the whole region is already accessible from `alloc`).
 ///
 /// This lets `cargo miri test` exercise the bump allocator and grow logic in `vm.rs` under Miri's
 /// pointer-aliasing checker, even though Miri doesn't yet support `VirtualAlloc` directly
-/// (see <https://github.com/rust-lang/miri/issues/4187>).
+/// (see <https://github.com/rust-lang/miri/issues/4187>), or `mmap` and `mprotect` with `PROT_NONE`.
 /// Modeled on `wasmtime`'s approach of swapping in a pure-Rust stub for OS-specific syscalls under Miri.
 pub(super) struct VirtualMemory;
 
@@ -95,7 +97,8 @@ impl VirtualMemory {
         // Note: `wasmtime` models this operation as zero-filling the region, but we don't want to do that.
         // 1. It would make tests under Miri slower.
         // 2. We want Miri to catch if we write to uninitialized memory.
-        //    Actually, `VirtualAlloc(MEM_COMMIT)` zero-fills pages, so committed pages aren't uninitialized,
+        //    Actually, the OS zero-fills committed pages (`VirtualAlloc(MEM_COMMIT)` on Windows,
+        //    and new anonymous pages on Linux), so committed pages aren't uninitialized,
         //    but we don't want to rely on that.
         Ok(())
     }

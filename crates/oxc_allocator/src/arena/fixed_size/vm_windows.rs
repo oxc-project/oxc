@@ -235,8 +235,8 @@ impl VirtualMemory {
     ///
     /// Returns `Err` carrying the OS error if `VirtualFree(MEM_RELEASE)` fails.
     ///
-    /// `size` is unused here (`VirtualFree(MEM_RELEASE)` doesn't need it) but is part of the API
-    /// so the `#[cfg(miri)]` stub can pass it to `std::alloc::dealloc`. In release builds,
+    /// `size` is unused here (`VirtualFree(MEM_RELEASE)` doesn't need it), but is part of the API,
+    /// because the Linux implementation and the Miri stub need it. In release builds,
     /// after inlining, the unused load of `layout.size()` at the call site will be optimized out.
     ///
     /// # SAFETY

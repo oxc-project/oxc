@@ -21,17 +21,33 @@
 //!   See <https://github.com/rust-lang/rust/issues/30170>.
 //!   We over-allocate `BLOCK_SIZE + TWO_GIB` (4 GiB - 16) bytes with 2 GiB alignment,
 //!   then use whichever half of the allocation is aligned on `BLOCK_ALIGN`.
-//!
-//! * Linux: Linux MUSL accepts allocation requests with 4 GiB alignment, but then segfaults when the allocation
-//!   is freed. So we use the same trick as on Mac OS - over-allocate with 2 GiB alignment.
+//!   See `system.rs`.
 //!
 //! * Windows: Windows does not overcommit memory, so allocating the whole block up front would commit
 //!   all of it, even though most of it is usually never used.
 //!   Instead, we reserve 6 GiB of address space via `VirtualAlloc`, without committing it, and use the part of it
 //!   which is aligned on `BLOCK_ALIGN` (4 GiB). Memory is committed lazily, as the `Arena` grows.
-//!   See `vm.rs` for details.
+//!   See `vm.rs` and `vm_windows.rs`.
 //!
-//! * Other: Same as Mac and Linux.
+//!   This also avoids `std`'s workaround for high-alignment allocations on Windows, which over-allocates
+//!   and stores the real allocation pointer in a hidden slot, committing an extra page just for that pointer.
+//!   <https://github.com/rust-lang/rust/blob/556d20a834126d2d0ac20743b9792b8474d6d03c/library/std/src/sys/alloc/windows.rs#L120-L137>
+//!
+//! * Linux: Linux does not allocate physical memory for a page until it's accessed, but it does count
+//!   writable mappings towards overcommit accounting when they're created.
+//!   With `vm.overcommit_memory` set to 0 (the default), Linux refuses to create a single writable
+//!   mapping larger than RAM + swap. With it set to 2, Linux refuses to create writable mappings
+//!   once the commit limit is reached.
+//!   So allocating the whole block up front can fail, especially on systems with little memory.
+//!   Instead, we use the same approach as on Windows.
+//!   We reserve address space with an inaccessible mapping, which overcommit accounting doesn't count,
+//!   and commit memory lazily, as the `Arena` grows.
+//!   See `vm.rs` and `vm_linux.rs`.
+//!
+//! * Android: The default system allocator (Scudo) refuses allocations aligned on more than 16 MiB,
+//!   so we use the same approach as Linux.
+//!
+//! * Other: Same as Mac OS.
 //!   Note: Fixed size arenas are only supported on 64-bit platforms, so WASM32 is not relevant here.
 
 use std::{
@@ -43,9 +59,10 @@ use crate::fixed_size::{BLOCK_ALIGN, BLOCK_SIZE};
 
 use super::{Arena, CHUNK_ALIGN, CHUNK_FOOTER_SIZE, ChunkFooter};
 
-#[cfg(target_os = "windows")]
+// Linux, Windows and Android use virtual memory
+#[cfg(any(target_os = "linux", target_os = "windows", target_os = "android"))]
 mod vm;
-#[cfg(target_os = "windows")]
+#[cfg(any(target_os = "linux", target_os = "windows", target_os = "android"))]
 use vm::dealloc_fixed_size_arena_chunk;
 
 #[cfg(target_os = "windows")]
@@ -55,14 +72,22 @@ use vm_windows::PAGE_SIZE;
 #[cfg(all(target_os = "windows", not(miri)))]
 use vm_windows::VirtualMemory;
 
-#[cfg(all(target_os = "windows", miri))]
+#[cfg(any(target_os = "linux", target_os = "android"))]
+mod vm_linux;
+#[cfg(any(target_os = "linux", target_os = "android"))]
+use vm_linux::PAGE_SIZE;
+#[cfg(all(any(target_os = "linux", target_os = "android"), not(miri)))]
+use vm_linux::VirtualMemory;
+
+#[cfg(all(miri, any(target_os = "linux", target_os = "windows", target_os = "android")))]
 mod vm_miri;
-#[cfg(all(target_os = "windows", miri))]
+#[cfg(all(miri, any(target_os = "linux", target_os = "windows", target_os = "android")))]
 use vm_miri::VirtualMemory;
 
-#[cfg(not(target_os = "windows"))]
+// Other platforms use system allocator
+#[cfg(not(any(target_os = "linux", target_os = "windows", target_os = "android")))]
 mod system;
-#[cfg(not(target_os = "windows"))]
+#[cfg(not(any(target_os = "linux", target_os = "windows", target_os = "android")))]
 use system::dealloc_fixed_size_arena_chunk;
 
 // `ChunkFooter` lives in the last `CHUNK_FOOTER_SIZE` bytes of the block and must be aligned on `CHUNK_ALIGN` (16).
@@ -82,7 +107,7 @@ impl<const MIN_ALIGN: usize> Arena<MIN_ALIGN> {
     ///
     /// Unlike [`Arena::from_raw_parts`], this method does not write a new `ChunkFooter`.
     /// It uses the block's existing `ChunkFooter`, which records the block's backing allocation,
-    /// and the start of its allocatable region (which on Windows grows as more memory is committed).
+    /// and the start of its allocatable region (which on Linux and Windows grows as more memory is committed).
     /// So the returned [`Arena`] can grow, and release the block, the same as the original [`Arena`] could.
     ///
     /// The returned [`Arena`] is empty. Its cursor is at the end of the block's allocatable region.
@@ -245,10 +270,11 @@ mod tests {
     use super::*;
 
     #[test]
-    // `Arena::new_fixed_size` on Unix requests 2 GiB alignment, which Miri does not support.
-    // Windows implementation only requests page alignment, so this test can run under Miri on Windows.
+    // `Arena::new_fixed_size` on Mac OS and other platforms which use `system.rs` requests 2 GiB alignment,
+    // which Miri does not support. On Linux and Windows, the Miri stub for `VirtualMemory` only requests
+    // page alignment, so this test can run under Miri there.
     #[cfg_attr(
-        all(miri, not(target_os = "windows")),
+        all(miri, not(any(target_os = "linux", target_os = "windows", target_os = "android"))),
         ignore = "Miri does not support allocations aligned on 2 GiB"
     )]
     fn from_fixed_size_block() {
@@ -267,7 +293,7 @@ mod tests {
         let backing_alloc_ptr = footer.backing_alloc_ptr;
         let layout = footer.layout;
 
-        // Allocate more than initial committed region on Windows (16 KiB), so `arena` grows
+        // Allocate more than initial committed region on Linux and Windows, so `arena` grows
         arena.alloc_layout(Layout::from_size_align(64 * 1024, 1).unwrap());
 
         {
@@ -282,7 +308,7 @@ mod tests {
             assert_eq!(view.start_ptr.get(), arena.start_ptr.get());
             assert_eq!(view.cursor_ptr.get(), footer_ptr.cast::<u8>());
 
-            // Allocate via `view`. On Windows, `view` grows.
+            // Allocate via `view`. On Linux and Windows, `view` grows.
             // `ChunkFooter` records new start of allocatable region, but backing allocation is unchanged.
             let size = 256 * 1024;
             let ptr = view.alloc_layout(Layout::from_size_align(size, 1).unwrap());
@@ -306,7 +332,7 @@ mod tests {
     #[test]
     // See comment on `from_fixed_size_block` test above
     #[cfg_attr(
-        all(miri, not(target_os = "windows")),
+        all(miri, not(any(target_os = "linux", target_os = "windows", target_os = "android"))),
         ignore = "Miri does not support allocations aligned on 2 GiB"
     )]
     fn drop_from_fixed_size_block_frees_block() {
@@ -314,7 +340,7 @@ mod tests {
         // SAFETY: `arena` was created with `Arena::new_fixed_size`
         let block_ptr = unsafe { arena.fixed_size_block_ptr() };
 
-        // Allocate more than initial committed region on Windows (16 KiB), so `arena` grows
+        // Allocate more than initial committed region on Linux and Windows, so `arena` grows
         arena.alloc_layout(Layout::from_size_align(64 * 1024, 1).unwrap());
 
         // Don't drop `arena`, so it doesn't free the block
@@ -325,7 +351,7 @@ mod tests {
         // There are no references to data in the block.
         let view: Arena = unsafe { Arena::from_fixed_size_block(block_ptr) };
 
-        // Allocate via `view`. On Windows, `view` grows.
+        // Allocate via `view`. On Linux and Windows, `view` grows.
         view.alloc_layout(Layout::from_size_align(256 * 1024, 1).unwrap());
 
         // Dropping `view` frees the block
@@ -342,7 +368,7 @@ mod tests {
     #[test]
     // See comment on `from_fixed_size_block` test above
     #[cfg_attr(
-        all(miri, not(target_os = "windows")),
+        all(miri, not(any(target_os = "linux", target_os = "windows", target_os = "android"))),
         ignore = "Miri does not support allocations aligned on 2 GiB"
     )]
     fn double_owned_block_released_by_other_owner_first() {
@@ -377,7 +403,7 @@ mod tests {
     #[test]
     // See comment on `from_fixed_size_block` test above
     #[cfg_attr(
-        all(miri, not(target_os = "windows")),
+        all(miri, not(any(target_os = "linux", target_os = "windows", target_os = "android"))),
         ignore = "Miri does not support allocations aligned on 2 GiB"
     )]
     fn double_owned_block_released_by_arena_first() {
@@ -412,7 +438,7 @@ mod tests {
 
     /// Allocate space for a `u64` in `arena`, and write to it.
     ///
-    /// The allocation is small, so it's within the region which is committed initially on Windows,
+    /// The allocation is small, so it's within the region which is committed initially on Linux and Windows,
     /// and `arena` does not grow. So no memory is committed, and if the block has been freed,
     /// the write faults.
     fn write_to_arena(arena: &Arena) {

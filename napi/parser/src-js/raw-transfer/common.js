@@ -66,9 +66,10 @@ export function parseSyncRawImpl(filename, sourceText, options, convert) {
 // In most cases, that'd just result in a bit of degraded performance, and higher memory use because
 // of loading sources into memory prematurely.
 //
-// However, raw transfer uses a buffer for each parsing operation, which reserves 4 GiB of virtual memory
-// (6 GiB on Windows). Most of the memory pages in those buffers are never touched, so this does not consume
-// a huge amount of physical memory, but it does still consume virtual memory.
+// However, raw transfer uses a buffer for each parsing operation, which reserves a large block
+// of virtual memory (between 2 GiB and 6 GiB, depending on platform). Most of the memory pages
+// in those buffers are never touched, so this does not consume a huge amount of physical memory,
+// but it does still consume virtual memory.
 //
 // If we allowed creating a large number of buffers simultaneously, it would quickly consume
 // virtual memory space and risk memory exhaustion. The code above would exhaust all of bottom half
@@ -224,8 +225,8 @@ export function prepareRaw(sourceText) {
   if (maxSourceByteLen > ONE_GIB) throw new Error("Source text is too long");
   const sourceStartPos = ACTIVE_SIZE - SOURCE_PADDING - maxSourceByteLen;
 
-  // On Windows, memory in the buffer is committed lazily, and the committed region grows downwards
-  // from end of the buffer. Memory before the start of the committed region must not be written to.
+  // On Linux and Windows, memory in the buffer is committed lazily, and the committed region grows
+  // downwards from end of the buffer. Memory before the start of the committed region must not be written to.
   // If the source text would start before the committed region, commit more memory.
   // On other platforms, start of the committed region is always 0, so this branch is never taken.
   const committedStartPos = buffer.committedStartView[0];

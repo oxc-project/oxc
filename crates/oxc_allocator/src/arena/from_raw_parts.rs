@@ -24,13 +24,13 @@ impl<const MIN_ALIGN: usize> Arena<MIN_ALIGN> {
     /// when the `Arena` is dropped, using `backing_alloc_ptr` and `layout`.
     ///
     /// The method used to free the backing allocation depends on platform:
-    /// * Linux/Mac: via [`System`] allocator
-    /// * Windows: `VirtualFree`
+    /// * Linux and Windows: `VirtualMemory::free` (see `fixed_size/vm.rs`)
+    /// * Mac and other platforms: via [`System`] allocator
     ///
     /// If caller wishes to prevent that happening, they must wrap the [`Arena`] in [`ManuallyDrop`].
     ///
     /// The [`Arena`] returned by this function cannot add further chunks.
-    /// On Windows, its chunk can grow downwards by committing more memory,
+    /// On Linux and Windows, its chunk can grow downwards by committing more memory,
     /// unless `start_ptr` is aligned on `BLOCK_ALIGN`. `Arena::new_fixed_size` relies on this.
     ///
     /// # SAFETY
@@ -45,8 +45,8 @@ impl<const MIN_ALIGN: usize> Arena<MIN_ALIGN> {
     ///   the platform-specific allocator (see list above) with that same `layout` (or caller must wrap the `Arena`
     ///   in `ManuallyDrop` and ensure the backing memory is freed correctly themselves).
     /// * `start_ptr` and `backing_alloc_ptr` must have permission for writes.
-    /// * On Windows: The chunk region must be the committed part of a block reserved by `Arena::new_fixed_size`.
-    ///   Otherwise growing the chunk would commit memory outside the backing allocation.
+    /// * On Linux and Windows: The chunk region must be the committed part of a block reserved by
+    ///   `Arena::new_fixed_size`. Otherwise growing the chunk would commit memory outside the backing allocation.
     ///
     /// [`System`]: std::alloc::System
     /// [`ManuallyDrop`]: std::mem::ManuallyDrop
@@ -113,8 +113,8 @@ impl<const MIN_ALIGN: usize> Arena<MIN_ALIGN> {
     ///
     /// If the `Arena` is empty (has no chunks), this returns a dangling pointer aligned to `CHUNK_ALIGN`.
     ///
-    /// Only used in tests for fixed-sized allocators on Windows.
-    #[cfg(all(test, target_os = "windows"))]
+    /// Only used in tests for fixed-sized allocators on Linux and Windows.
+    #[cfg(all(test, any(target_os = "linux", target_os = "windows", target_os = "android")))]
     pub fn cursor_ptr(&self) -> NonNull<u8> {
         self.cursor_ptr.get()
     }

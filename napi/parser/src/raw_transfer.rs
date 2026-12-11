@@ -131,7 +131,7 @@ impl Task for ParseRawTask {
 /// Caller must ensure:
 /// * The buffer was created by `createBuffer`.
 /// * The buffer's committed region starts at or before `source_start`.
-///   On Windows, that may require calling `commitBuffer` first.
+///   On Linux and Windows, that may require calling `commitBuffer` first.
 /// * Source text is written into buffer starting at offset `source_start`.
 /// * Source text's UTF-8 byte length is `source_len`.
 /// * The bytes comprising the source text form a valid UTF-8 string.
@@ -192,7 +192,7 @@ pub fn parse_raw(
 /// Caller must ensure:
 /// * The buffer was created by `createBuffer`.
 /// * The buffer's committed region starts at or before `source_start`.
-///   On Windows, that may require calling `commitBuffer` first.
+///   On Linux and Windows, that may require calling `commitBuffer` first.
 /// * Source text is written into buffer starting at offset `source_start`.
 /// * Source text's UTF-8 byte length is `source_len`.
 /// * The bytes comprising the source text form a valid UTF-8 string.
@@ -239,7 +239,7 @@ pub unsafe fn parse_raw_sync(
 /// Caller must ensure:
 /// * `allocator` was created with `RawTransferBuffer::to_allocator`, from a buffer created by `createBuffer`.
 /// * The buffer's committed region starts at or before `source_start`.
-///   On Windows, that may require calling `commitBuffer` first.
+///   On Linux and Windows, that may require calling `commitBuffer` first.
 /// * The buffer is not freed, and is not accessed by anything other than this function,
 ///   until this function returns.
 /// * No references to data in the buffer exist.

@@ -81,9 +81,9 @@ impl FixedSizeAllocatorPool {
     ///
     /// Linux/Mac implementation.
     ///
-    /// Linux/Mac systems that we support overcommit virtual memory, so there is plenty of virtual memory available.
-    /// Creating a number of allocators equal to the number of threads should be easily possible,
-    /// and they'll primarily consume only virtual memory, not physical memory.
+    /// On Linux, fixed-size allocators reserve address space up front, and only commit memory as they need it.
+    /// Mac overcommits virtual memory. Either way, creating a number of allocators equal to the number of threads
+    /// should be easily possible, and they'll primarily consume only virtual memory, not physical memory.
     ///
     /// The pool is not growable. Calling [`get`] on this pool when it's empty will panic.
     ///
@@ -269,8 +269,8 @@ const _: () = {
 /// # Allocation strategy
 ///
 /// The `Allocator` is created with [`Allocator::new_fixed_size`], which obtains memory directly from the system
-/// (via `System` allocator, or `VirtualAlloc` on Windows), bypassing any registered alternative global allocator
-/// (e.g. Mimalloc in linter). See its docs for details.
+/// (by reserving virtual memory on Linux and Windows, or via `System` allocator on other platforms),
+/// bypassing any registered alternative global allocator (e.g. Mimalloc in linter). See its docs for details.
 ///
 /// When a `FixedSizeAllocator` is dropped, its `Allocator` frees the memory, unless the buffer is currently
 /// also held by JS. In that case, the memory is freed when JS garbage collector collects the buffer.
@@ -279,7 +279,7 @@ const _: () = {
 ///
 /// The `Allocator` uses a single block of `BLOCK_SIZE` (2 GiB - 16) bytes, aligned on 4 GiB.
 ///
-/// On Windows, memory in the block is committed lazily. The `Arena`'s chunk covers only the committed part
+/// On Linux and Windows, memory in the block is committed lazily. The `Arena`'s chunk covers only the committed part
 /// at the end of the block, and grows downwards as more memory is committed.
 /// On other platforms, the chunk fills the whole block.
 ///

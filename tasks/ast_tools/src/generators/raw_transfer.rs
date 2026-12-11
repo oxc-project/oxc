@@ -1776,7 +1776,8 @@ fn generate_constants(consts: Constants) -> (String, TokenStream) {
          * Read the bottom 32 bits of the pointer as an `int32`. That's the offset within the buffer
          * of the start of the committed region. Memory before that offset must not be read or written.
          *
-         * On Windows, memory is committed lazily, and the committed region grows downwards from end of the buffer.
+         * On Linux and Windows, memory is committed lazily, and the committed region grows downwards
+         * from end of the buffer.
          * On other platforms, the OS commits memory on demand, so the offset is always 0.
          */
         export const COMMITTED_START_POINTER_POS = {committed_start_pointer_pos};

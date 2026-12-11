@@ -88,7 +88,7 @@ pub unsafe fn commit_buffer(
 /// Caller must ensure:
 /// * The buffer was created by `createBuffer`.
 /// * The buffer's committed region starts at or before `source_start`.
-///   On Windows, that may require calling `commitBuffer` first.
+///   On Linux and Windows, that may require calling `commitBuffer` first.
 /// * Source text is written into the buffer.
 /// * Start of source text is at `source_start` bytes from the start of the buffer.
 /// * Source text's UTF-8 byte length is `source_len`.
@@ -136,7 +136,7 @@ pub unsafe fn parse_raw_sync(
 /// Caller must ensure:
 /// * `allocator` was created with `RawTransferBuffer::to_allocator`, from a buffer created by `createBuffer`.
 /// * The buffer's committed region starts at or before `source_start`.
-///   On Windows, that may require calling `commitBuffer` first.
+///   On Linux and Windows, that may require calling `commitBuffer` first.
 /// * The buffer is not freed, and is not accessed by anything other than this function,
 ///   until this function returns.
 /// * No references to data in the buffer exist.
