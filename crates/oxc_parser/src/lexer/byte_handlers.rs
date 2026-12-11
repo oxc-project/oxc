@@ -519,17 +519,15 @@ fn LIN<'a, C: Config>(
     let byte = lexer.line_break_handler();
 
     // Read the next token here to avoid restarting the caller's token loop.
+    // At EOF, `byte` is 0, and its byte handler returns `Kind::Eof`.
     let pos = lexer.source.position();
     lexer.token_start = lexer.source.offset_of(pos);
-    let Some(byte) = byte else {
-        return (Kind::Eof, pos);
-    };
     // JSX attribute values scan quotes differently. Leave them for the caller's token loop.
     if matches!(byte, b'"' | b'\'') {
         return (Kind::Skip, pos);
     }
     if let Some(kind) = single_byte_token(byte) {
-        // SAFETY: Single-byte tokens are ASCII and `pos` is in bounds.
+        // SAFETY: Single-byte tokens are ASCII and not 0, so `pos` is in bounds.
         let end = unsafe { pos.add(1) };
         lexer.source.set_position(end);
         return (kind, end);

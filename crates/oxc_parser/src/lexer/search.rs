@@ -284,6 +284,29 @@ pub(crate) use safe_byte_match_table;
 /// }
 /// ```
 ///
+/// Where the table's pattern matches 0, `handle_eof` can be omitted:
+///
+/// ```rust,ignore
+/// impl<'a> Lexer<'a> {
+///   fn eat_stuff(&mut self) -> bool {
+///     let matched_byte = byte_search! {
+///       lexer: self,
+///       table: NOT_STUFF_TABLE,
+///     };
+///
+///     // `matched_byte` is `u8` value of first byte which matched the table,
+///     // or 0 if no byte matched before the end of the source.
+///     // `lexer.source` is now positioned on that byte, or at EOF.
+///     matched_byte == b'X'
+///   }
+/// }
+/// ```
+///
+/// This search does not check for the end of the source at all. A NUL character in the source
+/// and the end of the source both end the search, and both produce 0. So it's for where
+/// the two are handled the same way, or where what follows the search tells them apart
+/// (e.g. dispatching on the byte to a byte handler). `continue_if` is not supported.
+///
 /// # SAFETY
 ///
 /// This macro consumes bytes from `lexer.source` according to the provided `SafeByteMatchTable`.
@@ -295,6 +318,59 @@ pub(crate) use safe_byte_match_table;
 /// `lexer.source` positioned on a UTF-8 character boundary when entering `handle_match`, which
 /// makes the internal calls to `LexerSource`'s unsafe methods sound.
 macro_rules! byte_search {
+    // Without `handle_eof`. Table must match 0.
+    // `start` is calculated from current position of `lexer.source`.
+    (
+        lexer: $lexer:ident,
+        table: $table:ident,
+    ) => {{
+        let start = $lexer.source.position();
+        byte_search! {
+            lexer: $lexer,
+            table: $table,
+            start: start,
+        }
+    }};
+
+    // Without `handle_eof`, with provided `start` position. Table must match 0.
+    (
+        lexer: $lexer:ident,
+        table: $table:ident,
+        start: $start:ident,
+    ) => {{
+        // Without `handle_eof`, a zero byte ends the search, so the pattern must match 0
+        const { assert!($table.matches_nul()) };
+
+        // SAFETY: See the implementation with `handle_eof` below, for why reading a batch
+        // from `pos`, and advancing `pos`, cannot go out of bounds, and why the search ends
+        // on a UTF-8 character boundary.
+        #[allow(clippy::unnecessary_safety_comment, clippy::allow_attributes)]
+        $table.use_table();
+
+        let mut pos = $start;
+        // Silence warnings if macro called in unsafe code
+        #[allow(unused_unsafe, clippy::unnecessary_safety_comment, clippy::allow_attributes)]
+        let byte = 'outer: loop {
+            // SAFETY: See above
+            let batch = unsafe { pos.slice(crate::lexer::search::SEARCH_BATCH_SIZE) };
+            for (i, &byte) in batch.iter().enumerate() {
+                if $table.matches_or_is_nul(byte) {
+                    // SAFETY: See above
+                    pos = unsafe { pos.add(i) };
+                    break 'outer byte;
+                }
+            }
+            // No match in batch - search next batch.
+            // SAFETY: See above
+            pos = unsafe { pos.add(crate::lexer::search::SEARCH_BATCH_SIZE) };
+        };
+
+        // Advance `lexer.source`'s position up to `pos`, consuming unmatched bytes
+        $lexer.source.set_position(pos);
+
+        byte
+    }};
+
     // Simple version.
     // `start` is calculated from current position of `lexer.source`.
     (
@@ -406,7 +482,13 @@ macro_rules! byte_search {
 
             // Found match, or a zero byte.
             // A zero byte is either the first byte of padding, or a NUL character in the source.
+            //
+            // Both are rare, so hint that this branch is cold. Without the hint, the compiler may
+            // compile it to conditional selects instead of a branch, where `$eof_handler` is cheap.
+            // That would make `$pos` depend on the comparison with the end of the source,
+            // which delays everything which follows the search.
             if $byte == 0 {
+                oxc_data_structures::branch_hints::cold_path();
                 if $pos.is_end_of(&$lexer.source) {
                     // EOF.
                     // Advance `lexer.source`'s position to end of file.
