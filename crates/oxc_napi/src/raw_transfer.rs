@@ -307,7 +307,7 @@ impl ToNapiValue for RawTransferBuffer {
         // The buffer is the block of an `Allocator` created with `Allocator::new_fixed_size`
         // (see "Invariants" above), and `val` holds one of the block's ownerships.
         // That ownership is transferred to `create_external_array_buffer`.
-        unsafe { create_external_array_buffer(env, val.ptr, BLOCK_SIZE) }
+        unsafe { create_external_array_buffer(env, val.ptr) }
     }
 }
 
@@ -409,7 +409,7 @@ pub fn create_buffer(env: &Env) -> napi::Result<Unknown<'_>> {
     // SAFETY: `env` is a valid `napi_env`, and this function is called on its thread.
     // `block_ptr` is start of the block of an `Allocator` created with `Allocator::new_fixed_size`.
     // `allocator` holds the block's only ownership, and it's transferred to `create_external_array_buffer`.
-    let array_buffer = unsafe { create_external_array_buffer(env.raw(), block_ptr, BLOCK_SIZE) }?;
+    let array_buffer = unsafe { create_external_array_buffer(env.raw(), block_ptr) }?;
 
     // Return `Unknown`, not NAPI-RS's `ArrayBuffer`. Every way of creating an `ArrayBuffer` creates
     // a `&[u8]` covering the whole buffer, which would be UB. On Linux and Windows, most of the buffer's
@@ -420,7 +420,7 @@ pub fn create_buffer(env: &Env) -> napi::Result<Unknown<'_>> {
     Ok(unsafe { Unknown::from_raw_unchecked(env.raw(), array_buffer) })
 }
 
-/// Create an external `ArrayBuffer` covering the first `len` bytes of a fixed-size block.
+/// Create an external `ArrayBuffer` covering a fixed-size block.
 ///
 /// Caller transfers one of the block's ownerships to this function:
 ///
@@ -447,23 +447,21 @@ pub fn create_buffer(env: &Env) -> napi::Result<Unknown<'_>> {
 /// - Must be called on the thread which `env` belongs to.
 /// - `block_ptr` must point to start of a block belonging to an [`Allocator`] created with
 ///   [`Allocator::new_fixed_size`].
-/// - `len` must not be greater than [`BLOCK_SIZE`].
 /// - Caller must hold one of the block's ownerships, and transfers it to this function.
 unsafe fn create_external_array_buffer(
     env: napi_env,
     block_ptr: NonNull<u8>,
-    len: usize,
 ) -> napi::Result<napi_value> {
     let mut array_buffer = ptr::null_mut();
     // SAFETY: Caller guarantees `env` is a valid `napi_env`, and this function is called on its thread.
-    // Caller guarantees `block_ptr` points to the start of a block which is at least `len` bytes long.
+    // Caller guarantees `block_ptr` points to the start of a block, which is `BLOCK_SIZE` bytes long.
     // The block stays valid until all its owners have released their ownerships,
     // and the `ArrayBuffer` holds one of them until its finalizer releases it.
     let status = unsafe {
         napi_create_external_arraybuffer(
             env,
             block_ptr.as_ptr().cast::<c_void>(),
-            len,
+            BLOCK_SIZE,
             Some(finalize_buffer),
             ptr::null_mut(),
             &raw mut array_buffer,
