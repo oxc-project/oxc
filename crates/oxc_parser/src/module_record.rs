@@ -1,3 +1,5 @@
+use rustc_hash::{FxBuildHasher, FxHashMap, FxHashSet};
+
 use oxc_allocator::{Allocator, ArenaVec};
 use oxc_ast::ast::*;
 use oxc_data_structures::buffered_vec::BufferedVec;
@@ -8,7 +10,474 @@ use oxc_syntax::module_record::*;
 
 use crate::diagnostics;
 
-pub struct ModuleRecordBuilder<'a> {
+const INLINE_EXPORT_BINDINGS_CAP: usize = 8;
+
+/// Module record builder used during parsing.
+///
+/// When `build_module_record` is enabled, [`Self::Full`] populates the arena-allocated
+/// [`ModuleRecord`] tables. When disabled, [`Self::SyntaxOnly`] tracks only module syntax presence
+/// and JavaScript duplicate-export syntax errors without allocating in the AST arena.
+// Kept inline in stack-allocated `ParserImpl` so default parses avoid a heap allocation.
+#[expect(clippy::large_enum_variant)]
+pub enum ModuleRecordBuilder<'a> {
+    Full(FullModuleRecordBuilder<'a>),
+    SyntaxOnly(SyntaxOnlyModuleRecordBuilder<'a>),
+}
+
+impl<'a> ModuleRecordBuilder<'a> {
+    pub fn new(allocator: &'a Allocator, source_type: SourceType, enabled: bool) -> Self {
+        if enabled {
+            Self::Full(FullModuleRecordBuilder::new(allocator, source_type))
+        } else {
+            Self::SyntaxOnly(SyntaxOnlyModuleRecordBuilder::new(source_type))
+        }
+    }
+
+    pub fn build(
+        self,
+        program: &Program<'a>,
+    ) -> (Option<ModuleRecord<'a>>, bool, Vec<OxcDiagnostic>) {
+        match self {
+            Self::Full(builder) => {
+                let (module_record, errors) = builder.build();
+                let has_module_syntax = module_record.has_module_syntax;
+                (Some(module_record), has_module_syntax, errors)
+            }
+            Self::SyntaxOnly(builder) => {
+                let (has_module_syntax, errors) = builder.build(program);
+                (None, has_module_syntax, errors)
+            }
+        }
+    }
+
+    /// Returns true if the file contains module syntax (`import`/`export` declarations or `import.meta`).
+    #[inline]
+    pub fn has_module_syntax(&self) -> bool {
+        match self {
+            Self::Full(builder) => builder.has_module_syntax(),
+            Self::SyntaxOnly(builder) => builder.has_module_syntax,
+        }
+    }
+
+    /// Number of dynamic imports recorded.
+    #[inline]
+    pub fn dynamic_imports_len(&self) -> usize {
+        match self {
+            Self::Full(builder) => builder.dynamic_imports_len(),
+            Self::SyntaxOnly(_) => 0,
+        }
+    }
+
+    /// Number of `import.meta`s recorded.
+    #[inline]
+    pub fn import_metas_len(&self) -> usize {
+        match self {
+            Self::Full(builder) => builder.import_metas_len(),
+            Self::SyntaxOnly(_) => 0,
+        }
+    }
+
+    /// Keep the first `dynamic_imports_len` dynamic imports and `import_metas_len` `import.meta`s.
+    #[inline]
+    pub fn truncate_expression_records(
+        &mut self,
+        dynamic_imports_len: usize,
+        import_metas_len: usize,
+    ) {
+        if let Self::Full(builder) = self {
+            builder.truncate_expression_records(dynamic_imports_len, import_metas_len);
+        }
+    }
+
+    /// Remove the dynamic imports and `import.meta`s, and return them.
+    pub fn take_expression_records(
+        &mut self,
+    ) -> (Option<ArenaVec<'a, DynamicImport>>, Option<ArenaVec<'a, Span>>) {
+        match self {
+            Self::Full(builder) => {
+                let (dynamic_imports, import_metas) = builder.take_expression_records();
+                (Some(dynamic_imports), Some(import_metas))
+            }
+            Self::SyntaxOnly(_) => (None, None),
+        }
+    }
+
+    #[inline]
+    pub fn add_dynamic_import(&mut self, dynamic_import: DynamicImport) {
+        if let Self::Full(builder) = self {
+            builder.add_dynamic_import(dynamic_import);
+        }
+    }
+
+    #[inline]
+    pub fn add_import_meta(&mut self, span: Span) {
+        if let Self::Full(builder) = self {
+            builder.add_import_meta(span);
+        }
+    }
+
+    /// Add the records of `other`, which are of source after the source recorded in `self`.
+    pub fn append(&mut self, other: Self) {
+        match (self, other) {
+            (Self::Full(this), Self::Full(other)) => this.append(other),
+            (Self::SyntaxOnly(this), Self::SyntaxOnly(other)) => this.append(other),
+            _ => unreachable!(),
+        }
+    }
+
+    #[inline]
+    pub fn visit_import_expression(&mut self, e: &ImportExpression<'a>) {
+        if let Self::Full(builder) = self {
+            builder.visit_import_expression(e);
+        }
+    }
+
+    #[inline]
+    pub fn visit_import_meta(&mut self, span: Span) {
+        match self {
+            Self::Full(builder) => builder.visit_import_meta(span),
+            Self::SyntaxOnly(builder) => builder.has_module_syntax = true,
+        }
+    }
+
+    pub fn visit_import_declaration(&mut self, decl: &ImportDeclaration<'a>) {
+        match self {
+            Self::Full(builder) => builder.visit_import_declaration(decl),
+            Self::SyntaxOnly(builder) => builder.has_module_syntax = true,
+        }
+    }
+
+    pub fn visit_export_all_declaration(&mut self, decl: &ExportAllDeclaration<'a>) {
+        match self {
+            Self::Full(builder) => builder.visit_export_all_declaration(decl),
+            Self::SyntaxOnly(builder) => builder.visit_export_all_declaration(decl),
+        }
+    }
+
+    pub fn visit_export_default_declaration(
+        &mut self,
+        decl: &ExportDefaultDeclaration<'a>,
+        default_keyword_span: Span,
+    ) {
+        match self {
+            Self::Full(builder) => {
+                builder.visit_export_default_declaration(decl, default_keyword_span);
+            }
+            Self::SyntaxOnly(builder) => {
+                builder.visit_export_default_declaration(default_keyword_span);
+            }
+        }
+    }
+
+    pub fn visit_export_declaration(&mut self, decl: &ExportDeclaration<'a>) {
+        match self {
+            Self::Full(builder) => builder.visit_export_declaration(decl),
+            Self::SyntaxOnly(builder) => builder.visit_export_declaration(decl),
+        }
+    }
+
+    pub fn visit_export_named_declaration(&mut self, decl: &ExportNamedDeclaration<'a>) {
+        match self {
+            Self::Full(builder) => builder.visit_export_named_declaration(decl),
+            Self::SyntaxOnly(builder) => builder.visit_export_named_declaration(decl),
+        }
+    }
+
+    pub fn visit_export_from_declaration(&mut self, decl: &ExportFromDeclaration<'a>) {
+        match self {
+            Self::Full(builder) => builder.visit_export_from_declaration(decl),
+            Self::SyntaxOnly(builder) => builder.visit_export_from_declaration(decl),
+        }
+    }
+
+    #[inline]
+    pub fn set_module_syntax(&mut self) {
+        match self {
+            Self::Full(builder) => builder.set_module_syntax(),
+            Self::SyntaxOnly(builder) => builder.has_module_syntax = true,
+        }
+    }
+
+    /// Forget module syntax that only a discarded parse has seen.
+    #[inline]
+    pub fn unset_module_syntax(&mut self) {
+        match self {
+            Self::Full(builder) => builder.unset_module_syntax(),
+            Self::SyntaxOnly(builder) => builder.has_module_syntax = false,
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
+enum DefaultExportCandidate<'a> {
+    Local(Span),
+    MaybeReexport { span: Span, local: Str<'a> },
+    Indirect(Span),
+}
+
+enum ExportBindingsTracker<'a> {
+    Inline { entries: [(Str<'a>, Span); INLINE_EXPORT_BINDINGS_CAP], len: usize },
+    Heap(FxHashMap<Str<'a>, Span>),
+}
+
+impl<'a> ExportBindingsTracker<'a> {
+    fn new() -> Self {
+        Self::Inline {
+            entries: [(Str::from(""), Span::default()); INLINE_EXPORT_BINDINGS_CAP],
+            len: 0,
+        }
+    }
+
+    #[inline]
+    fn insert(&mut self, name: Str<'a>, span: Span) -> Option<Span> {
+        match self {
+            Self::Inline { entries, len } => {
+                for (existing_name, existing_span) in &mut entries[..*len] {
+                    if *existing_name == name {
+                        return Some(std::mem::replace(existing_span, span));
+                    }
+                }
+                if *len < INLINE_EXPORT_BINDINGS_CAP {
+                    entries[*len] = (name, span);
+                    *len += 1;
+                    None
+                } else {
+                    let mut map = FxHashMap::with_capacity_and_hasher(
+                        INLINE_EXPORT_BINDINGS_CAP * 2,
+                        FxBuildHasher,
+                    );
+                    for &(existing_name, existing_span) in &entries[..*len] {
+                        map.insert(existing_name, existing_span);
+                    }
+                    map.insert(name, span);
+                    *self = Self::Heap(map);
+                    None
+                }
+            }
+            Self::Heap(map) => map.insert(name, span),
+        }
+    }
+
+    fn get(&self, name: &Str<'a>) -> Span {
+        match self {
+            Self::Inline { entries, len } => entries[..*len]
+                .iter()
+                .find_map(|(k, v)| (k == name).then_some(*v))
+                .expect("duplicated export binding must exist"),
+            Self::Heap(map) => map[name],
+        }
+    }
+
+    fn into_vec(self) -> Vec<(Str<'a>, Span)> {
+        match self {
+            Self::Inline { entries, len } => entries[..len].to_vec(),
+            Self::Heap(map) => map.into_iter().collect(),
+        }
+    }
+}
+
+pub struct SyntaxOnlyModuleRecordBuilder<'a> {
+    is_ts: bool,
+    has_module_syntax: bool,
+    exported_bindings: ExportBindingsTracker<'a>,
+    exported_bindings_duplicated: Vec<NameSpan<'a>>,
+    first_default_export: Option<DefaultExportCandidate<'a>>,
+    extra_default_exports: Vec<DefaultExportCandidate<'a>>,
+    skipped_default_exports: Vec<Span>,
+}
+
+impl<'a> SyntaxOnlyModuleRecordBuilder<'a> {
+    fn new(source_type: SourceType) -> Self {
+        Self {
+            is_ts: source_type.is_typescript(),
+            has_module_syntax: false,
+            exported_bindings: ExportBindingsTracker::new(),
+            exported_bindings_duplicated: Vec::new(),
+            first_default_export: None,
+            extra_default_exports: Vec::new(),
+            skipped_default_exports: Vec::new(),
+        }
+    }
+
+    #[inline]
+    fn add_export_binding(&mut self, name: Str<'a>, span: Span) {
+        if let Some(old_span) = self.exported_bindings.insert(name, span) {
+            self.exported_bindings_duplicated.push(NameSpan::new(name, old_span));
+        }
+    }
+
+    #[inline]
+    fn push_default_export(&mut self, candidate: DefaultExportCandidate<'a>) {
+        if self.first_default_export.is_none() {
+            self.first_default_export = Some(candidate);
+        } else {
+            self.extra_default_exports.push(candidate);
+        }
+    }
+
+    fn visit_export_all_declaration(&mut self, decl: &ExportAllDeclaration<'a>) {
+        self.has_module_syntax = true;
+        if self.is_ts {
+            return;
+        }
+        if let Some(exported) = &decl.exported {
+            let name = exported.name();
+            let span = exported.span();
+            self.add_export_binding(name, span);
+            if name == "default" {
+                if decl.source.value.as_str().is_some() {
+                    self.push_default_export(DefaultExportCandidate::Indirect(span));
+                } else {
+                    self.skipped_default_exports.push(span);
+                }
+            }
+        }
+    }
+
+    fn visit_export_default_declaration(&mut self, default_keyword_span: Span) {
+        self.has_module_syntax = true;
+        if !self.is_ts {
+            self.push_default_export(DefaultExportCandidate::Local(default_keyword_span));
+        }
+    }
+
+    fn visit_export_declaration(&mut self, decl: &ExportDeclaration<'a>) {
+        self.has_module_syntax = true;
+        if self.is_ts {
+            return;
+        }
+        iter_binding_identifiers_of_declaration(&decl.declaration, &mut |ident| {
+            self.add_export_binding(ident.name.into(), ident.span);
+        });
+    }
+
+    fn visit_export_named_declaration(&mut self, decl: &ExportNamedDeclaration<'a>) {
+        self.has_module_syntax = true;
+        if self.is_ts {
+            return;
+        }
+        for specifier in &decl.specifiers {
+            let name = specifier.exported.name();
+            let span = specifier.exported.span();
+            self.add_export_binding(name, span);
+            if name == "default" {
+                self.push_default_export(DefaultExportCandidate::MaybeReexport {
+                    span,
+                    local: specifier.local.name(),
+                });
+            }
+        }
+    }
+
+    fn visit_export_from_declaration(&mut self, decl: &ExportFromDeclaration<'a>) {
+        self.has_module_syntax = true;
+        if self.is_ts {
+            return;
+        }
+        let has_utf8_source = decl.source.value.as_str().is_some();
+        for specifier in &decl.specifiers {
+            let name = specifier.exported.name();
+            let span = specifier.exported.span();
+            self.add_export_binding(name, span);
+            if name == "default" {
+                if has_utf8_source {
+                    self.push_default_export(DefaultExportCandidate::Indirect(span));
+                } else {
+                    self.skipped_default_exports.push(span);
+                }
+            }
+        }
+    }
+
+    fn append(&mut self, other: Self) {
+        self.has_module_syntax |= other.has_module_syntax;
+        if self.is_ts {
+            return;
+        }
+        let mut bindings = other.exported_bindings.into_vec();
+        bindings.extend(other.exported_bindings_duplicated.into_iter().map(|b| (b.name, b.span)));
+        bindings.sort_unstable_by_key(|(_, span)| span.start);
+        for (name, span) in bindings {
+            self.add_export_binding(name, span);
+        }
+        if let Some(first) = other.first_default_export {
+            self.push_default_export(first);
+            for candidate in other.extra_default_exports {
+                self.push_default_export(candidate);
+            }
+        }
+        self.skipped_default_exports.extend(other.skipped_default_exports);
+    }
+
+    fn build(self, program: &Program<'a>) -> (bool, Vec<OxcDiagnostic>) {
+        if self.is_ts {
+            return (self.has_module_syntax, Vec::new());
+        }
+
+        let mut errors = Vec::new();
+        for name_span in &self.exported_bindings_duplicated {
+            let last_span = self.exported_bindings.get(&name_span.name);
+            errors.push(diagnostics::duplicate_export(&name_span.name, name_span.span, last_span));
+        }
+
+        let default_count = usize::from(self.first_default_export.is_some())
+            + self.extra_default_exports.len()
+            + self.skipped_default_exports.len();
+        if default_count > 1 {
+            errors.push(Self::build_duplicate_default_diagnostic(
+                program,
+                self.first_default_export,
+                self.extra_default_exports,
+                self.skipped_default_exports,
+            ));
+        }
+
+        (self.has_module_syntax, errors)
+    }
+
+    #[cold]
+    fn build_duplicate_default_diagnostic(
+        program: &Program<'a>,
+        first_default_export: Option<DefaultExportCandidate<'a>>,
+        extra_default_exports: Vec<DefaultExportCandidate<'a>>,
+        skipped_default_exports: Vec<Span>,
+    ) -> OxcDiagnostic {
+        let candidates = first_default_export.into_iter().chain(extra_default_exports);
+        let mut imported_locals = FxHashSet::default();
+        for stmt in &program.body {
+            if let Statement::ImportDeclaration(decl) = stmt
+                && decl.source.value.as_str().is_some()
+                && let Some(specifiers) = &decl.specifiers
+            {
+                for specifier in specifiers {
+                    imported_locals.insert(Str::from(specifier.local().name));
+                }
+            }
+        }
+
+        let mut local_spans = Vec::new();
+        let mut indirect_spans = Vec::new();
+        for candidate in candidates {
+            match candidate {
+                DefaultExportCandidate::Local(span) => local_spans.push(span),
+                DefaultExportCandidate::MaybeReexport { span, local } => {
+                    if imported_locals.contains(&local) {
+                        indirect_spans.push(span);
+                    } else {
+                        local_spans.push(span);
+                    }
+                }
+                DefaultExportCandidate::Indirect(span) => indirect_spans.push(span),
+            }
+        }
+
+        local_spans.extend(indirect_spans);
+        local_spans.extend(skipped_default_exports);
+        diagnostics::duplicate_default_export(local_spans)
+    }
+}
+
+pub struct FullModuleRecordBuilder<'a> {
     allocator: &'a Allocator,
     source_type: SourceType,
     module_record: ModuleRecord<'a>,
@@ -22,7 +491,7 @@ pub struct ModuleRecordBuilder<'a> {
     skipped_default_exports: ArenaVec<'a, Span>,
 }
 
-impl<'a> ModuleRecordBuilder<'a> {
+impl<'a> FullModuleRecordBuilder<'a> {
     pub fn new(allocator: &'a Allocator, source_type: SourceType) -> Self {
         Self {
             allocator,
@@ -567,13 +1036,13 @@ mod module_record_tests {
     use oxc_span::{SourceType, Span};
     use oxc_syntax::module_record::*;
 
-    use crate::Source;
+    use crate::{ParseOptions, Source};
 
     fn build<'a>(allocator: &'a Allocator, source_text: &str) -> ModuleRecord<'a> {
         let source_type = SourceType::ts();
         let ret = Source::from_str(source_text, source_type, allocator).parse();
         assert!(ret.diagnostics.is_empty());
-        ret.module_record
+        ret.module_record.unwrap()
     }
 
     // Table 55 gives examples of ImportEntry records fields used to represent the syntactic import forms:
@@ -845,9 +1314,10 @@ mod module_record_tests {
             let allocator = Allocator::default();
             let ret = Source::from_str(source, SourceType::mjs(), &allocator).parse();
             assert!(ret.diagnostics.is_empty());
-            assert!(ret.module_record.local_export_entries.is_empty());
-            assert_eq!(ret.module_record.indirect_export_entries.len(), 1);
-            let entry = &ret.module_record.indirect_export_entries[0];
+            let module_record = ret.module_record.unwrap();
+            assert!(module_record.local_export_entries.is_empty());
+            assert_eq!(module_record.indirect_export_entries.len(), 1);
+            let entry = &module_record.indirect_export_entries[0];
             let import_start = u32::try_from(source.find("import d").unwrap()).unwrap() + 7;
             assert_eq!(
                 entry.import_name,
@@ -962,7 +1432,7 @@ mod module_record_tests {
         ";
         let ret = Source::from_str(source, SourceType::mjs(), &allocator).parse();
         assert!(ret.diagnostics.is_empty());
-        let module_record = ret.module_record;
+        let module_record = ret.module_record.unwrap();
         assert_eq!(
             module_record
                 .local_export_entries
@@ -1040,8 +1510,9 @@ mod module_record_tests {
         let source_text = "async (x = () => await, y = import('m')) => 0;";
         let ret = Source::from_str(source_text, SourceType::script(), &allocator).parse();
         assert!(ret.diagnostics.is_empty());
-        assert_eq!(ret.module_record.dynamic_imports.len(), 1);
-        assert_eq!(ret.module_record.dynamic_imports[0].span, Span::new(28, 39));
+        let module_record = ret.module_record.unwrap();
+        assert_eq!(module_record.dynamic_imports.len(), 1);
+        assert_eq!(module_record.dynamic_imports[0].span, Span::new(28, 39));
 
         // Type arguments cannot be followed by `b` on the same line, so `<` is a comparison
         let module_record = build(&allocator, "a < {[import('m')]: 1} > b;");
@@ -1074,5 +1545,57 @@ mod module_record_tests {
         assert_eq!(entry.local_name.name().unwrap().as_str(), "Foo");
         assert!(entry.export_name.is_default());
         assert!(!entry.is_type);
+    }
+
+    #[test]
+    fn disabled_module_record_skips_arena_allocations_and_preserves_semantics() {
+        let source_text = "
+            import def, { a as b, c } from './dep';
+            import * as ns from './ns';
+            export { b, c as d };
+            export * from './other';
+            export const local = 1;
+            const dyn = import('./lazy');
+            const meta = import.meta.url;
+        ";
+        let alloc_on = Allocator::default();
+        let ret_on = Source::from_str(source_text, SourceType::unambiguous(), &alloc_on).parse();
+        assert!(ret_on.module_record.is_some());
+        assert!(ret_on.program.source_type.is_module());
+
+        let alloc_off = Allocator::default();
+        let ret_off = Source::from_str(source_text, SourceType::unambiguous(), &alloc_off)
+            .parse_with_options(ParseOptions {
+                build_module_record: false,
+                ..ParseOptions::default()
+            });
+        assert!(ret_off.module_record.is_none());
+        assert!(ret_off.diagnostics.is_empty());
+        assert_eq!(ret_off.program.source_type, ret_on.program.source_type);
+        assert!(alloc_off.used_bytes() < alloc_on.used_bytes());
+
+        for (bad_js, source_type) in [
+            ("export const x = 1; export { x };", SourceType::mjs()),
+            ("export const x = 1; export { x }; export { x };", SourceType::mjs()),
+            (
+                "export const e0 = 0, e1 = 1, e2 = 2, e3 = 3, e4 = 4, e5 = 5, e6 = 6, e7 = 7, e8 = 8, e9 = 9; export { e0, e9 };",
+                SourceType::mjs(),
+            ),
+            ("export default 1; export default 2;", SourceType::mjs()),
+            ("import x from 'm'; export { x as default }; export default 1;", SourceType::mjs()),
+            ("export * as a from 'm1'; export * as a from 'm2';", SourceType::mjs()),
+            ("await /x/u; export const x = 1; export { x };", SourceType::unambiguous()),
+        ] {
+            let a1 = Allocator::default();
+            let on = Source::from_str(bad_js, source_type, &a1).parse();
+            let a2 = Allocator::default();
+            let off = Source::from_str(bad_js, source_type, &a2).parse_with_options(ParseOptions {
+                build_module_record: false,
+                ..ParseOptions::default()
+            });
+            assert!(!on.diagnostics.is_empty(), "{bad_js}");
+            assert_eq!(off.diagnostics, on.diagnostics, "{bad_js}");
+            assert_eq!(off.program.source_type, on.program.source_type, "{bad_js}");
+        }
     }
 }
