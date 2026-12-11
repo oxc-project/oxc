@@ -45,15 +45,6 @@ use crate::fixed_size::{BLOCK_ALIGN, BLOCK_SIZE};
 
 use super::{Arena, CHUNK_ALIGN, CHUNK_FOOTER_SIZE, ChunkFooter};
 
-// `ChunkFooter` lives in the last `CHUNK_FOOTER_SIZE` bytes of the block and must be aligned on `CHUNK_ALIGN` (16).
-// `BLOCK_SIZE` and `CHUNK_FOOTER_SIZE` are both multiples of `CHUNK_ALIGN`.
-const _: () = {
-    assert!(BLOCK_SIZE > 0);
-    assert!(BLOCK_SIZE.is_multiple_of(CHUNK_ALIGN));
-    assert!(BLOCK_SIZE >= CHUNK_FOOTER_SIZE);
-    assert!(CHUNK_FOOTER_SIZE.is_multiple_of(CHUNK_ALIGN));
-};
-
 #[cfg(target_os = "windows")]
 mod windows;
 #[cfg(target_os = "windows")]
@@ -63,6 +54,15 @@ use windows::dealloc_fixed_size_arena_chunk;
 mod unix;
 #[cfg(not(target_os = "windows"))]
 use unix::dealloc_fixed_size_arena_chunk;
+
+// `ChunkFooter` lives in the last `CHUNK_FOOTER_SIZE` bytes of the block and must be aligned on `CHUNK_ALIGN` (16).
+// `BLOCK_SIZE` and `CHUNK_FOOTER_SIZE` are both multiples of `CHUNK_ALIGN`.
+const _: () = {
+    assert!(BLOCK_SIZE > 0);
+    assert!(BLOCK_SIZE.is_multiple_of(CHUNK_ALIGN));
+    assert!(BLOCK_SIZE >= CHUNK_FOOTER_SIZE);
+    assert!(CHUNK_FOOTER_SIZE.is_multiple_of(CHUNK_ALIGN));
+};
 
 impl<const MIN_ALIGN: usize> Arena<MIN_ALIGN> {
     /// Construct an [`Arena`] which uses an existing fixed-size block, without altering the block.
