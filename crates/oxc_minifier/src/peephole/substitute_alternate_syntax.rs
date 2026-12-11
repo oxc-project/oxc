@@ -5,7 +5,7 @@ use oxc_allocator::{ArenaVec, CloneIn, GetAllocator, ReplaceWith, TakeIn};
 use oxc_ast::ast::*;
 use oxc_compat::ESFeature;
 use oxc_ecmascript::{
-    BoundNames, ToNumber,
+    BoundNames, GlobalContext, ToNumber,
     constant_evaluation::{
         ConstantEvaluation, ConstantValue, DetermineValueType, evaluate_to_js_string,
     },
@@ -859,12 +859,7 @@ impl<'a> PeepholeOptimizations {
                     ctx.scoping().get_reference(right.reference_id()).symbol_id(),
                 )),
                 Expression::StaticMemberExpression(sm) => {
-                    let Expression::Identifier(id) = &sm.object else {
-                        return;
-                    };
-                    if id.name != "arguments"
-                        || !ctx.is_global_reference(id)
-                        || sm.property.name != "length"
+                    if !ctx.is_global_expr("arguments", &sm.object) || sm.property.name != "length"
                     {
                         return;
                     }
@@ -924,11 +919,7 @@ impl<'a> PeepholeOptimizations {
                 return;
             }
             let Some(Expression::StaticMemberExpression(sm)) = &de.init else { return };
-            let Expression::Identifier(id) = &sm.object else { return };
-            if id.name != "arguments"
-                || !ctx.is_global_reference(id)
-                || sm.property.name != "length"
-            {
+            if !ctx.is_global_expr("arguments", &sm.object) || sm.property.name != "length" {
                 return;
             }
 
@@ -960,8 +951,7 @@ impl<'a> PeepholeOptimizations {
             match &de_r.init {
                 // Array(e > 1 ? e - 1 : 0) or Array(e)
                 Some(Expression::CallExpression(call)) => {
-                    let Expression::Identifier(id) = &call.callee else { return };
-                    if id.name != "Array" || !ctx.is_global_reference(id) {
+                    if !ctx.is_global_expr("Array", &call.callee) {
                         return;
                     }
                     if call.arguments.len() != 1 {
@@ -1548,10 +1538,7 @@ impl<'a> PeepholeOptimizations {
         if inner_call.optional || inner_call.arguments.len() != 1 {
             return;
         }
-        let Expression::Identifier(callee) = &inner_call.callee else {
-            return;
-        };
-        if callee.name != "Object" || !ctx.is_global_reference(callee) {
+        if !ctx.is_global_expr("Object", &inner_call.callee) {
             return;
         }
 
