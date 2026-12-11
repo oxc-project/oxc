@@ -67,7 +67,7 @@ The shared rules (FORMATTER_POLICY.md "Comment placement") apply; this section r
   - A gap a compiler reads stays as the compiler needs it: a Less keyword `-` keeps its glue (`1 -/* c */ 2` is no operation to less.js, `1 - /* c */ 2` is `-1`)
   - Raw regions ("Printing raw vs typed") keep their bytes, comments included: selectors, an unquoted `url()`'s contents, Less mixin arguments and guards
   - Not the comments inside `!important` (the unit rule above)
-  - The `:` after a name or a key (a variable, a parameter, a map key, a keyword argument) is a separator for FORMATTER_POLICY.md's E1 (`write_key_colon`):
+  - The `:` after a name or a key (a variable, a parameter, a map key, a keyword argument) is a separator for FORMATTER_POLICY.md's E1 (`write_colon`):
     a comment before it trails the name, joining its line (`$x /* c */\n: v` -> `$x /* c */: v`);
     a declaration keeps such a line break as written (DIVERGENCES.md#declaration-colon-comments)
 
