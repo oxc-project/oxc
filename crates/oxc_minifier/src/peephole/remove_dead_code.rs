@@ -895,17 +895,6 @@ impl<'a> PeepholeOptimizations {
             ctx.notice_change();
         }
     }
-
-    pub fn remove_empty_spread_arguments(args: &mut ArenaVec<'a, Argument<'a>>) {
-        if args.len() != 1 {
-            return;
-        }
-        let Argument::SpreadElement(e) = &args[0] else { return };
-        let Expression::ArrayExpression(e) = &e.argument else { return };
-        if e.elements.is_empty() {
-            args.drain(..);
-        }
-    }
 }
 
 /// Rewrites `break label` and `continue label` when the unlabeled jump has the same target.

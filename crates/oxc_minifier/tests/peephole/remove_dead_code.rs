@@ -273,12 +273,6 @@ fn keep_module_syntax() {
 }
 
 #[test]
-fn remove_empty_spread_arguments() {
-    test("foo(...[])", "foo()");
-    test("new Foo(...[])", "new Foo()");
-}
-
-#[test]
 fn remove_unreachable() {
     test("while(true) { break a; unreachable;}", "for(;;) break a");
     test("while(true) { continue a; unreachable;}", "for(;;) continue a");
