@@ -7,3 +7,11 @@ let foo = 1 + 2;
 type T = `___${123}___`;
 
 // Comment
+
+namespace N {
+  let x;
+}
+
+declare module "m";
+
+declare module "n" with { type: "json" } {}
