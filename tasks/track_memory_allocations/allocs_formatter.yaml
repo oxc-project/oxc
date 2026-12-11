@@ -45,7 +45,7 @@ pdf.mjs:
 antd.js:
   file size: 6686316 # 6.69 MB
   sys allocs: 74768
-  sys reallocs: 375
+  sys reallocs: 374
   sys deallocs: 74767
   sys alloc bytes: 19271454 # 19.27 MB
   sys peak growth: 13644512 # 13.64 MB
