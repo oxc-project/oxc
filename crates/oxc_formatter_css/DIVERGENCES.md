@@ -1031,35 +1031,6 @@ Prettier glues the sign to the number (removing the source space, a postcss word
 Matching that gluing is ad-hoc work for a torture-test-only shape.
 A sign GLUED in the source never gains a space in either implementation (that direction is the parser's folded-sign handling, not a divergence).
 
-## unary-operand-comment-gap
-
-- Why: uniform-rule (comment presence never changes layout)
-- Pin: `tests/fixtures/format/scss/unary-operand-comment.scss`
-
-```scss
-/* input */
-a {
-  glued: -/* c */foo(1);
-  spaced: - /* c */ foo(1);
-}
-
-/* ours */
-a {
-  glued: -/* c */ foo(1);
-  spaced: - /* c */ foo(1);
-}
-
-/* prettier */
-a {
-  glued: -/* c */ foo(1);
-  spaced: -/* c */ foo(1);
-}
-```
-
-A SCSS unary `-` / `+` keeps the source gap before a function call (`- foo(1)` stays spaced),
-and a comment leading the call leaves that gap as it is: the gap is the one right after the operator.
-Prettier glues the comment to the operator, so the comment drops the space that `- foo(1)` keeps.
-
 ## less-keyword-minus
 
 - Why: semantics

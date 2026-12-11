@@ -1834,16 +1834,15 @@ pub(super) fn write_component_value<'a>(
             // (`- ( $x / 2 )` → `-($x / 2)`, `- 2deg` → `-2deg`).
             // EXCEPT before a function call, where the gap is preserved (`- pow(2, 2)` stays spaced).
             // `not` already wrote its space.
-            // The gap is the one right after the operator, so a comment leading the operand changes nothing:
-            // `- /* c */ pow(2, 2)` stays spaced, `-/* c */pow(2, 2)` stays glued (the comment's own space follows it).
+            // A comment leading the operand glues to the operator, as after any prefix token
+            // (`- /* c */ pow(2, 2)` -> `-/* c */ pow(2, 2)`): the comment already parts the two
             let expr_start = unary.expr.span().start;
-            let next_start = f
-                .context()
-                .comments()
-                .iter_before(expr_start)
-                .find(|c| c.span.start >= unary.op.span.end)
-                .map_or(expr_start, |c| c.span.start);
-            if !keyword_not && is_func_like(&unary.expr) && unary.op.span.end != next_start {
+            let gap = f.context().source_text().slice_range(unary.op.span.end, expr_start);
+            if !keyword_not
+                && is_func_like(&unary.expr)
+                && !gap.is_empty()
+                && gap.trim_ascii().is_empty()
+            {
                 write!(f, " ");
             }
             flush_value_comments(expr_start, f);
