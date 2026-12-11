@@ -6,7 +6,7 @@ use oxc_syntax::line_terminator::is_line_terminator;
 
 use crate::{config::LexerConfig as Config, diagnostics};
 
-use super::{Kind, Lexer};
+use super::{Kind, Lexer, source::PADDING};
 
 // Irregular line breaks - '\u{2028}' (LS) and '\u{2029}' (PS)
 const LS_OR_PS_FIRST: u8 = 0xE2;
@@ -44,7 +44,13 @@ trait CommentScan {
     fn is_end(&mut self, bytes: &[u8], index: usize, byte: u8) -> bool;
 
     /// Look for the end of the comment in `bytes[range]`, checking `LEN` bytes at a time
-    /// with `matcher`. `bytes` is the source from the start of the comment's content.
+    /// with `matcher`. `bytes` is the source from the start of the comment's content,
+    /// along with the zero bytes of padding which follow the source.
+    ///
+    /// Only whole chunks of `range` are searched. Where `range` ends at the end of `bytes`,
+    /// what is left over is padding, as `LEN` is no more than the length of the padding.
+    /// So no chunk has to be assembled for the end of the source.
+    /// Zero bytes are never searched for, so nothing is found in the padding.
     ///
     /// Returns the index of the byte which ends the comment, or `None` if it is not in `range`.
     // `#[inline(always)]` so the code is compiled with the CPU features of the function it is in
@@ -56,7 +62,9 @@ trait CommentScan {
         range: Range<usize>,
         matcher: impl ChunkMatcher<LEN>,
     ) -> Option<usize> {
-        let (chunks, tail) = bytes[range.clone()].as_chunks::<LEN>();
+        const { assert!(LEN <= PADDING) };
+
+        let (chunks, _) = bytes[range.clone()].as_chunks::<LEN>();
         let mut chunk_start = range.start;
         for chunk in chunks {
             for index_in_chunk in self.find(chunk, matcher) {
@@ -66,18 +74,6 @@ trait CommentScan {
                 }
             }
             chunk_start += LEN;
-        }
-
-        // Less than a chunk remains. Pad it to a whole chunk with zeros, which are never searched for.
-        if !tail.is_empty() {
-            let mut chunk = [0; LEN];
-            chunk[..tail.len()].copy_from_slice(tail);
-            for index_in_chunk in self.find(&chunk, matcher) {
-                let index = chunk_start + index_in_chunk;
-                if self.is_end(bytes, index, chunk[index_in_chunk]) {
-                    return Some(index);
-                }
-            }
         }
 
         None
@@ -178,7 +174,8 @@ impl CommentScan for BlockCommentScan {
     }
 }
 
-/// Look for the end of a comment. `bytes` is the source from the start of the comment's content.
+/// Look for the end of a comment. `bytes` is the source from the start of the comment's content,
+/// along with the zero bytes of padding which follow the source.
 ///
 /// Returns the index of the byte which ends the comment, or `None` if the comment continues
 /// to the end of the source.
@@ -198,15 +195,13 @@ fn scan_comment(scan: &mut impl CommentScan, bytes: &[u8]) -> Option<usize> {
         /// Number of bytes at the start of a comment which are read without AVX2.
         const SHORT_COMMENT_LEN: usize = 32;
 
-        let start = if bytes.len() >= SHORT_COMMENT_LEN {
-            let end = scan.scan(bytes, 0..SHORT_COMMENT_LEN, BASELINE);
-            if end.is_some() {
-                return end;
-            }
-            SHORT_COMMENT_LEN
-        } else {
-            0
-        };
+        // `bytes` includes the padding, so it is at least this long
+        const { assert!(SHORT_COMMENT_LEN <= PADDING) };
+        let end = scan.scan(bytes, 0..SHORT_COMMENT_LEN, BASELINE);
+        if end.is_some() {
+            return end;
+        }
+        let start = SHORT_COMMENT_LEN;
 
         match Avx2::detect() {
             // SAFETY: `Avx2` only exists if the CPU supports AVX2
@@ -245,7 +240,7 @@ impl<C: Config> Lexer<'_, C> {
     /// Section 12.4 Single Line Comment
     pub(super) fn skip_single_line_comment(&mut self, kind: CommentKind) -> Kind {
         let start = self.source.position();
-        let bytes = self.source.remaining().as_bytes();
+        let bytes = self.source.remaining_padded_bytes();
         let mut scan = LineCommentScan { has_legal_tag: false };
         let Some(index) = scan_comment(&mut scan, bytes) else {
             self.source.advance_to_end();
@@ -285,7 +280,7 @@ impl<C: Config> Lexer<'_, C> {
     pub(super) fn skip_multi_line_comment(&mut self) -> Kind {
         let start = self.source.position();
         let mut scan = BlockCommentScan { has_line_break: false, has_legal_tag: false };
-        let end = scan_comment(&mut scan, self.source.remaining().as_bytes());
+        let end = scan_comment(&mut scan, self.source.remaining_padded_bytes());
 
         // We need to identify if comment contains line breaks or not
         // (`CommentKind::SingleLineBlock` or `CommentKind::MultiLineBlock`),
