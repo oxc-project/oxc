@@ -147,6 +147,10 @@ fn same_scope_basic() {
         "console.log(new function(x) { this.x = x; }(1));",
     );
     test_smallest(
+        "function f(x) { return g(x); } use(f(new Foo())); function Foo() { this.x = h(); }",
+        "use(function(x) { return g(x); }(new function() { this.x = h(); }()));",
+    );
+    test_smallest(
         "function cb(x) { return x + 1; } arr.map(cb);",
         "arr.map(function(x) { return x + 1; });",
     );

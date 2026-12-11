@@ -31,6 +31,40 @@ impl<'a> PeepholeOptimizations {
             return;
         }
 
+        let mut candidates = Candidate::collect(stmts, ctx);
+        if candidates.is_empty() {
+            return;
+        }
+
+        // Walk each statement while holding the others, so a candidate's declaration
+        // is moved out of its slot (and the placeholder allocated) only once its sole
+        // reference is placed. Unplaced declarations stay where they are; the walker
+        // does not enter function bodies, so visiting them is a no-op. Placed slots
+        // become EmptyStatement and are dropped by minimize_statements without
+        // drop_statement.
+        let mut remaining = candidates.len();
+        for stmt_idx in 0..stmts.len() {
+            let (before, rest) = stmts.split_at_mut(stmt_idx);
+            let Some((current, after)) = rest.split_first_mut() else { unreachable!() };
+            let mut inliner = FunctionInliner {
+                ctx,
+                candidates: &mut candidates,
+                remaining,
+                stmt_idx,
+                before,
+                after,
+            };
+            inliner.visit_statement(current);
+            remaining = inliner.remaining;
+            if remaining == 0 {
+                break;
+            }
+        }
+    }
+}
+
+impl Candidate {
+    fn collect<'a>(stmts: &[Statement<'a>], ctx: &TraverseCtx<'a>) -> ArenaVec<'a, Self> {
         let decl_scope_id = ctx.current_scope_id();
         let mut candidates = ArenaVec::new_in(ctx);
         let scoping = ctx.scoping();
@@ -106,13 +140,9 @@ impl<'a> PeepholeOptimizations {
             candidates.push(Candidate { stmt_idx, symbol_id, scope_id: f_scope_id, placed: false });
         }
 
-        if candidates.is_empty() {
-            return;
-        }
-
         if any_sloppy {
             let mut nested_annex_b = IdentHashSet::default();
-            for stmt in stmts.iter() {
+            for stmt in stmts {
                 collect_nested_annex_b_functions(stmt, false, &mut nested_annex_b);
             }
             if !nested_annex_b.is_empty() {
@@ -127,39 +157,12 @@ impl<'a> PeepholeOptimizations {
                     let Some(id) = &func.id else { unreachable!() };
                     !nested_annex_b.contains(&id.name)
                 });
-                if candidates.is_empty() {
-                    return;
-                }
             }
         }
 
         // Sorted for `lookup_candidate`; placement uses `stmt_idx`, not this order.
         candidates.sort_unstable_by_key(|c| c.symbol_id);
-
-        // Walk each statement while holding the others, so a candidate's declaration
-        // is moved out of its slot (and the placeholder allocated) only once its sole
-        // reference is placed. Unplaced declarations stay where they are; the walker
-        // does not enter function bodies, so visiting them is a no-op. Placed slots
-        // become EmptyStatement and are dropped by minimize_statements without
-        // drop_statement.
-        let mut remaining = candidates.len();
-        for stmt_idx in 0..stmts.len() {
-            let (before, rest) = stmts.split_at_mut(stmt_idx);
-            let Some((current, after)) = rest.split_first_mut() else { unreachable!() };
-            let mut inliner = FunctionInliner {
-                ctx,
-                candidates: &mut candidates,
-                remaining,
-                stmt_idx,
-                before,
-                after,
-            };
-            inliner.visit_statement(current);
-            remaining = inliner.remaining;
-            if remaining == 0 {
-                break;
-            }
-        }
+        candidates
     }
 }
 
@@ -242,7 +245,7 @@ fn collect_nested_annex_b_functions<'a>(
 
 struct FunctionInliner<'a, 's> {
     ctx: &'s mut TraverseCtx<'a>,
-    candidates: &'s mut ArenaVec<'a, Candidate>,
+    candidates: &'s mut [Candidate],
     remaining: usize,
     /// Index of the statement being walked.
     stmt_idx: usize,
@@ -268,26 +271,29 @@ impl<'a> FunctionInliner<'a, '_> {
         func
     }
 
-    fn lookup_candidate(&self, symbol_id: SymbolId) -> Option<usize> {
-        self.candidates.binary_search_by_key(&symbol_id, |c| c.symbol_id).ok()
-    }
-
-    /// Try to replace `expr` (an `IdentifierReference` to a single-use candidate)
-    /// with a `FunctionExpression`. Returns `Some(func.pure)` on success.
-    fn try_place_expression(&mut self, expr: &mut Expression<'a>) -> Option<bool> {
+    fn lookup_candidate(&self, expr: &Expression<'a>) -> Option<usize> {
         let Expression::Identifier(ident) = expr else { return None };
         let reference_id = ident.reference_id.get()?;
         let symbol_id = self.ctx.scoping().get_reference(reference_id).symbol_id()?;
-        let candidate_idx = self.lookup_candidate(symbol_id)?;
-        let candidate = &mut self.candidates[candidate_idx];
-        if candidate.placed {
-            return None;
-        }
+        let index = self.candidates.binary_search_by_key(&symbol_id, |c| c.symbol_id).ok()?;
+        (!self.candidates[index].placed).then_some(index)
+    }
+
+    fn place_expression(
+        &mut self,
+        expr: &mut Expression<'a>,
+        index: usize,
+        pure: Option<&mut bool>,
+    ) {
+        let candidate = &mut self.candidates[index];
         candidate.placed = true;
+        let symbol_id = candidate.symbol_id;
         let scope_id = candidate.scope_id;
         let candidate_stmt_idx = candidate.stmt_idx;
         let mut func = self.take_function(candidate_stmt_idx);
-        let pure = func.pure;
+        if let Some(pure) = pure {
+            *pure |= std::mem::take(&mut func.pure);
+        }
 
         if let Some(liveness) = self.ctx.state.symbols.liveness_mut() {
             liveness.unregister_function_declaration(scope_id, symbol_id);
@@ -302,32 +308,16 @@ impl<'a> FunctionInliner<'a, '_> {
         // binding from the transformed AST.
         self.ctx.replace_expression(expr, Expression::FunctionExpression(func));
         self.remaining -= 1;
-
-        Some(pure)
     }
 
-    fn visit_call_or_new(
-        &mut self,
-        callee: &mut Expression<'a>,
-        arguments: &mut ArenaVec<'a, Argument<'a>>,
-        pure: &mut bool,
-    ) {
-        if self.remaining == 0 {
-            return;
-        }
+    fn visit_callee(&mut self, callee: &mut Expression<'a>, pure: &mut bool) {
         if matches!(callee, Expression::Identifier(_)) {
-            if let Some(is_pure) = self.try_place_expression(callee)
-                && is_pure
-            {
-                *pure = true;
-                if let Expression::FunctionExpression(func) = callee {
-                    func.pure = false;
-                }
+            if let Some(index) = self.lookup_candidate(callee) {
+                self.place_expression(callee, index, Some(pure));
             }
         } else {
             self.visit_expression(callee);
         }
-        self.visit_arguments(arguments);
     }
 }
 
@@ -343,7 +333,8 @@ impl<'a> VisitJsMut<'a> for FunctionInliner<'a, '_> {
         if self.remaining == 0 {
             return;
         }
-        if self.try_place_expression(it).is_some() {
+        if let Some(index) = self.lookup_candidate(it) {
+            self.place_expression(it, index, None);
             return;
         }
         walk_js_mut::walk_expression(self, it);
@@ -378,7 +369,8 @@ impl<'a> VisitJsMut<'a> for FunctionInliner<'a, '_> {
             if it.key.is_specific_id("__proto__") {
                 return;
             }
-            if self.try_place_expression(&mut it.value).is_some() {
+            if let Some(index) = self.lookup_candidate(&it.value) {
+                self.place_expression(&mut it.value, index, None);
                 it.shorthand = false;
             }
             return;
@@ -387,11 +379,19 @@ impl<'a> VisitJsMut<'a> for FunctionInliner<'a, '_> {
     }
 
     fn visit_call_expression(&mut self, it: &mut CallExpression<'a>) {
-        self.visit_call_or_new(&mut it.callee, &mut it.arguments, &mut it.pure);
+        if self.remaining == 0 {
+            return;
+        }
+        self.visit_callee(&mut it.callee, &mut it.pure);
+        self.visit_arguments(&mut it.arguments);
     }
 
     fn visit_new_expression(&mut self, it: &mut NewExpression<'a>) {
-        self.visit_call_or_new(&mut it.callee, &mut it.arguments, &mut it.pure);
+        if self.remaining == 0 {
+            return;
+        }
+        self.visit_callee(&mut it.callee, &mut it.pure);
+        self.visit_arguments(&mut it.arguments);
     }
 
     // Same-scope only: do not enter nested scopes or repeatable loop bodies.
