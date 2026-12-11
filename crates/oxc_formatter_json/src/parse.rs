@@ -58,6 +58,7 @@ pub fn parse_json<'a>(
     let options = ParseOptions {
         preserve_parens: false,
         enable_ident_hashes: false, // the JSON formatter does not use `Ident` hashes
+        build_module_record: false,
         ..ParseOptions::default()
     };
     let ret = wrapped_source.parse_with_options(options);

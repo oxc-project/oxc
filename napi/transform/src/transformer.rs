@@ -8,6 +8,7 @@ use oxc::{
     CompilerInterface,
     codegen::CodegenReturn,
     diagnostics::{Diagnostics, OxcDiagnostic},
+    parser::ParseOptions,
     transformer_plugins::{InjectGlobalVariablesConfig, InjectImport, ReplaceGlobalDefinesConfig},
 };
 use oxc_napi::{NapiSource, OxcError, get_source_type};
@@ -267,6 +268,10 @@ impl CompilerInterface for Compiler {
 
     fn enable_sourcemap(&self) -> bool {
         self.sourcemap
+    }
+
+    fn parse_options(&self) -> ParseOptions {
+        ParseOptions { build_module_record: false, ..ParseOptions::default() }
     }
 
     fn transform_options(&self) -> Option<&oxc::transformer::TransformOptions> {

@@ -25,7 +25,8 @@ pub fn run(files: &TestFiles) -> io::Result<()> {
         assert!(parsed.diagnostics.is_empty());
         let path = Path::new(&file.file_name);
         let semantic = SemanticBuilder::new_linter().build(&parsed.program).semantic;
-        let module_record = Arc::new(ModuleRecord::new(path, &parsed.module_record, &semantic));
+        let module_record =
+            Arc::new(ModuleRecord::new(path, parsed.module_record.as_ref().unwrap(), &semantic));
         let state = config_store.resolve(path);
         let host = Rc::new(ContextHost::new(
             path,
