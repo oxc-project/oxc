@@ -11,7 +11,6 @@ use oxc_ecmascript::{
     constant_evaluation::{ConstantEvaluation, ConstantValue},
     side_effects::MayHaveSideEffects,
 };
-use oxc_semantic::IsGlobalReference;
 use oxc_span::GetSpan;
 
 use super::PeepholeOptimizations;
@@ -38,7 +37,7 @@ impl<'a> PeepholeOptimizations {
                 let new_value = match &e.argument {
                     Expression::Identifier(ident)
                         if matches!(ident.name.as_str(), "undefined" | "Infinity" | "NaN")
-                            && ident.is_global_reference(ctx.scoping()) =>
+                            && ctx.is_global_reference(ident) =>
                     {
                         false
                     }
