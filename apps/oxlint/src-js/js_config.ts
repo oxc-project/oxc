@@ -8,6 +8,10 @@ interface JsConfigResult {
 
 const isObject = (v: unknown) => typeof v === "object" && v !== null && !Array.isArray(v);
 
+const isPromiseLike = (v: unknown): boolean =>
+  ((typeof v === "object" && v !== null) || typeof v === "function")
+  && typeof (v as { then?: unknown }).then === "function";
+
 type LoadJsConfigsResult =
   | { Success: JsConfigResult[] }
   | { Failures: { path: string; error: string }[] }
@@ -80,11 +84,43 @@ function validateConfigExtends(root: object): void {
 }
 
 /**
+ * Reject Promise values anywhere in the config before `JSON.stringify`,
+ * which would otherwise serialize them as `{}` and silently drop the field.
+ */
+function validateConfigNoPromises(root: object): void {
+  const visited = new WeakSet<object>([root]);
+
+  const visit = (value: unknown, path: string): void => {
+    if (isPromiseLike(value)) {
+      throw new Error(`\`${path}\` must not be a Promise (\`await\` it first).`);
+    }
+    if (typeof value !== "object" || value === null || visited.has(value)) return;
+    visited.add(value);
+
+    if (Array.isArray(value)) {
+      for (let i = 0; i < value.length; i++) {
+        visit(value[i], `${path}[${i}]`);
+      }
+      return;
+    }
+
+    for (const key of Object.keys(value)) {
+      visit((value as Record<string, unknown>)[key], `${path}.${key}`);
+    }
+  };
+
+  for (const key of Object.keys(root)) {
+    visit((root as Record<string, unknown>)[key], key);
+  }
+}
+
+/**
  * Resolve a single config path to a `JsConfigResult`.
  * Standard mode: default export must be a plain object.
  */
 async function resolveJsConfig(path: string, cacheKey: number): Promise<JsConfigResult> {
   const config = await importJsConfig(path, cacheKey);
+  validateConfigNoPromises(config);
   validateConfigExtends(config);
   return { path, config };
 }
@@ -96,6 +132,7 @@ async function resolveJsConfig(path: string, cacheKey: number): Promise<JsConfig
 async function resolveVitePlusConfig(path: string): Promise<JsConfigResult> {
   const lintConfig = await loadViteConfigField(path, "lint");
   if (lintConfig === null) return { path, config: null };
+  validateConfigNoPromises(lintConfig);
   validateConfigExtends(lintConfig);
   return { path, config: lintConfig };
 }
