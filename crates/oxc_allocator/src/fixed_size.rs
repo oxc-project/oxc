@@ -10,6 +10,24 @@
 //! - [`Allocator::release_fixed_size`]
 //! - [`RawTransferMetadata`]
 //! - constants describing the layout of fixed-size allocators
+//!
+//! # Ownership
+//!
+//! A fixed-size block can have 2 owners at once. It's freed when its last owner releases its ownership.
+//!
+//! - [`Allocator::new_fixed_size`] creates a block with 1 owner - the returned [`Allocator`].
+//! - Dropping an [`Allocator`] which owns a block releases its ownership.
+//! - [`Allocator::acquire_fixed_size`] acquires a 2nd ownership of a block.
+//! - [`Allocator::release_fixed_size`] releases an ownership which is held by something other than
+//!   an [`Allocator`] (e.g. a JS buffer which wraps the block).
+//!
+//! An ownership can be transferred - e.g. from an [`Allocator`] to a JS buffer which wraps the block,
+//! or to an [`Allocator`] created with [`Allocator::from_fixed_size_block`].
+//!
+//! The block's `is_double_owned` flag, stored in its `ChunkFooter`, records whether it currently has 2 owners.
+//! Only that flag is accessed when acquiring an ownership, or when releasing an ownership before deciding
+//! whether to free the block. So ownerships can be acquired and released while another thread is using
+//! an [`Allocator`] which owns the block.
 
 use std::{
     ptr::NonNull,
@@ -156,7 +174,7 @@ impl Allocator {
 
     /// Acquire an ownership of a fixed-size block, given a pointer to the start of the block.
     ///
-    /// A fixed-size block can have 2 owners at once (see [`Allocator::fixed_size_is_double_owned_flag`]).
+    /// A fixed-size block can have 2 owners at once (see [module docs]).
     ///
     /// - If the block's `is_double_owned` flag is `false`, sets it to `true`, and returns `true`.
     ///   Caller now holds one of the block's ownerships, and must release it with [`Allocator::release_fixed_size`],
@@ -171,6 +189,8 @@ impl Allocator {
     ///
     /// `block_ptr` must point to start of a block belonging to an [`Allocator`] created with
     /// [`Allocator::new_fixed_size`], and the block must not be freed while this method runs.
+    ///
+    /// [module docs]: crate::fixed_size
     pub unsafe fn acquire_fixed_size(block_ptr: NonNull<u8>) -> bool {
         // `ChunkFooter` is in the last `CHUNK_FOOTER_SIZE` bytes of the block.
         // SAFETY: Caller guarantees `block_ptr` is start of a fixed-size block, which is `BLOCK_SIZE` bytes.
@@ -193,7 +213,7 @@ impl Allocator {
     /// Use it where the owner of the block is not an [`Allocator`] - e.g. in the finalizer of a JS buffer
     /// which wraps the block.
     ///
-    /// A fixed-size block can have 2 owners at once (see [`Allocator::fixed_size_is_double_owned_flag`]).
+    /// A fixed-size block can have 2 owners at once (see [module docs]).
     ///
     /// * If the block's `is_double_owned` flag is `true`, sets it to `false`, and does not free the block.
     ///   The other owner still holds the block, and it will be freed when the other owner releases it.
@@ -207,6 +227,8 @@ impl Allocator {
     /// * `block_ptr` must point to start of a block belonging to an [`Allocator`] created with
     ///   [`Allocator::new_fixed_size`].
     /// * Caller must hold one of the block's ownerships, and must not use the block after calling this method.
+    ///
+    /// [module docs]: crate::fixed_size
     pub unsafe fn release_fixed_size(block_ptr: NonNull<u8>) {
         // `ChunkFooter` is in the last `CHUNK_FOOTER_SIZE` bytes of the block.
         // SAFETY: Caller guarantees `block_ptr` is start of a fixed-size block, which is `BLOCK_SIZE` bytes

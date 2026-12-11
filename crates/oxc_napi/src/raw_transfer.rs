@@ -27,10 +27,11 @@ use std::{
 
 use napi::{
     Env, Unknown,
-    bindgen_prelude::FromNapiValue,
+    bindgen_prelude::{FromNapiValue, ToNapiValue},
     check_status,
     sys::{
-        Status, napi_create_external_arraybuffer, napi_env, napi_get_arraybuffer_info, napi_value,
+        Status, TypedarrayType, napi_create_external_arraybuffer, napi_create_typedarray, napi_env,
+        napi_get_arraybuffer_info, napi_value,
     },
 };
 
@@ -62,9 +63,11 @@ const _: () = {
     assert!(RAW_METADATA_OFFSET.is_multiple_of(align_of::<RawTransferMetadata>()));
 };
 
-/// Raw transfer buffer received from JS, holding one of the ownerships of the buffer's block.
+/// Raw transfer buffer, holding one of the ownerships of the buffer's block.
 ///
 /// # Usage
+///
+/// ## Receiving a buffer from JS
 ///
 /// Use [`RawTransferBuffer`] as the type of the buffer parameter of a `#[napi]` function,
 /// and pass it to [`commit_buffer`], or convert it to an [`Allocator`] with [`RawTransferBuffer::into_allocator`]
@@ -73,38 +76,60 @@ const _: () = {
 ///
 /// Give the parameter a `ts_arg_type`, so it's typed as `ArrayBuffer` in the TypeScript definitions.
 ///
+/// ## Sending a buffer to JS
+///
+/// Create a [`RawTransferBuffer`] for the block of a fixed-size [`Allocator`] with [`RawTransferBuffer::acquire`],
+/// and use it as an argument of a `ThreadsafeFunction`.
+///
+/// NAPI-RS converts the arguments of a `ThreadsafeFunction` call to JS values on the JS thread, when the call runs.
+/// Creating a JS value requires a `napi_env`, which is only available then.
+/// So [`RawTransferBuffer`] holds only a pointer to the block until then, and [`to_napi_value`] creates a `Uint8Array`.
+///
+/// The `Uint8Array` covers the first [`BUFFER_SIZE`] bytes of the block - the allocatable region,
+/// and [`RawTransferMetadata`]. It does not include the `ChunkFooter` at the end of the block,
+/// so JS cannot overwrite it.
+///
 /// # Invariants
 ///
-/// The buffer is [`BLOCK_SIZE`] bytes long, and aligned on [`BLOCK_ALIGN`].
-/// [`from_napi_value`] checks this, and it's the only way to create a [`RawTransferBuffer`].
+/// The buffer is the block of an [`Allocator`] created with [`Allocator::new_fixed_size`],
+/// so it's [`BLOCK_SIZE`] bytes long, and aligned on [`BLOCK_ALIGN`].
 ///
-/// JS must only pass an `ArrayBuffer` created by [`create_buffer`]. [`from_napi_value`] cannot check that,
-/// and passing any other `ArrayBuffer` would likely cause UB.
+/// [`from_napi_value`] and [`RawTransferBuffer::acquire`] are the only ways to create a [`RawTransferBuffer`].
+/// [`RawTransferBuffer::acquire`] requires a fixed-size [`Allocator`].
+///
+/// JS must only pass an `ArrayBuffer` created by [`create_buffer`]. [`from_napi_value`] checks the buffer's
+/// length and alignment, but cannot check that it was created by [`create_buffer`], and passing any other
+/// `ArrayBuffer` would likely cause UB.
 /// Functions with a [`RawTransferBuffer`] parameter should make this a safety requirement for their caller.
 ///
 /// # Ownership
 ///
-/// A raw transfer buffer's block can have 2 owners at once (see [`Allocator::fixed_size_is_double_owned_flag`]).
-/// The JS `ArrayBuffer` created by [`create_buffer`] is one owner. [`RawTransferBuffer`] is the other.
+/// A buffer's block can have 2 owners at once (see docs on [ownership of fixed-size blocks]).
+/// A [`RawTransferBuffer`] is always one of them.
 ///
-/// - [`from_napi_value`] acquires an ownership of the block (see [`Allocator::acquire_fixed_size`]).
-///   It returns an error if the block already has 2 owners - i.e. the buffer is already being used
-///   on Rust side (e.g. by an async task which is parsing into it).
+/// - [`from_napi_value`] acquires an ownership of the block. The `ArrayBuffer` created by [`create_buffer`]
+///   is the other owner. It returns an error if the block already has 2 owners - i.e. the buffer is already
+///   being used on Rust side (e.g. by an async task which is parsing into it).
+/// - [`RawTransferBuffer::acquire`] acquires an ownership of an [`Allocator`]'s block. The [`Allocator`]
+///   is the other owner. It returns `None` if the block already has 2 owners - e.g. the buffer has already
+///   been sent to JS, and JS still holds it.
 /// - Dropping a [`RawTransferBuffer`] releases its ownership.
 /// - [`RawTransferBuffer::into_allocator`] transfers the ownership to an [`Allocator`],
 ///   which releases it when it's dropped.
+/// - [`to_napi_value`] transfers the ownership to a JS `ArrayBuffer`,
+///   which releases it when it's garbage collected.
 ///
 /// So the block is not freed while a [`RawTransferBuffer`], or an [`Allocator`] created from one, exists,
 /// even if the `ArrayBuffer` is garbage collected in the meantime. A function which returns an `AsyncTask`
 /// can store the [`RawTransferBuffer`] in the task, and the block stays alive until the task is dropped.
 ///
-/// The JS `ArrayBuffer` never allocates in the block, so the ownership also ensures that only one
-/// [`RawTransferBuffer`] or [`Allocator`] uses the block at a time.
+/// For a buffer received from JS, the other owner is the JS `ArrayBuffer`, which never allocates in the block.
+/// So the ownership also ensures that only one [`RawTransferBuffer`] or [`Allocator`] uses the block at a time.
 ///
 /// # Why not NAPI-RS's `ArrayBuffer` or `Uint8Array`?
 ///
 /// [`RawTransferBuffer`] holds only a pointer to the start of the buffer.
-/// It differs from NAPI-RS's types in 2 ways:
+/// It differs from NAPI-RS's types in 3 ways:
 ///
 /// - It does not create a `&[u8]` or `&mut [u8]` covering the buffer. NAPI-RS's `ArrayBuffer` creates
 ///   a `&[u8]` when it's received, and `Uint8Array` only provides access to its data via a `&[u8]`
@@ -113,8 +138,14 @@ const _: () = {
 /// - It's cheaper to receive than NAPI-RS's `Uint8Array`, which creates a reference to the JS object,
 ///   and deletes it again when it's dropped. `RawTransferBuffer` makes a single N-API call,
 ///   and acquiring and releasing its ownership of the block are a single atomic operation each.
+/// - When sending a buffer to JS, if the JS runtime does not support external `ArrayBuffer`s,
+///   NAPI-RS's `Uint8Array::with_external_data` falls back to copying the data into a new `ArrayBuffer`.
+///   That would copy 2 GiB of memory, and on Linux or Windows it would read memory which is not committed,
+///   which crashes. [`to_napi_value`] returns an error instead.
 ///
 /// [`from_napi_value`]: Self::from_napi_value
+/// [`to_napi_value`]: Self::to_napi_value
+/// [ownership of fixed-size blocks]: oxc_allocator::fixed_size
 #[repr(transparent)]
 pub struct RawTransferBuffer {
     /// Pointer to start of the buffer
@@ -122,6 +153,33 @@ pub struct RawTransferBuffer {
 }
 
 impl RawTransferBuffer {
+    /// Acquire an ownership of the block of a fixed-size [`Allocator`], to send the block to JS.
+    ///
+    /// Returns `None` if the block already has 2 owners (e.g. the block has already been sent to JS,
+    /// and JS still holds it).
+    ///
+    /// # SAFETY
+    ///
+    /// - `allocator` must have been created with [`Allocator::new_fixed_size`]
+    ///   or [`Allocator::from_fixed_size_block`].
+    /// - The returned [`RawTransferBuffer`] must not be converted into an [`Allocator`]
+    ///   with [`RawTransferBuffer::into_allocator`]. The block's other owner is `allocator`,
+    ///   and 2 [`Allocator`]s must not use the same block at once.
+    pub unsafe fn acquire(allocator: &Allocator) -> Option<Self> {
+        // SAFETY: Caller guarantees `allocator` was created with `Allocator::new_fixed_size`
+        // or `Allocator::from_fixed_size_block`
+        let ptr = unsafe { allocator.fixed_size_block_ptr() };
+
+        // SAFETY: `ptr` is start of the block of an `Allocator` created with `Allocator::new_fixed_size`
+        // (`Allocator::from_fixed_size_block` also requires its block to be created that way).
+        // The block is not freed while `allocator` exists, and `allocator` is borrowed for this whole call.
+        let acquired = unsafe { Allocator::acquire_fixed_size(ptr) };
+
+        // Use `then`, not `then_some`, so the `RawTransferBuffer` is only created if the ownership was acquired.
+        // Otherwise it'd be dropped, and release an ownership which it does not hold.
+        acquired.then(|| Self { ptr })
+    }
+
     /// Convert this [`RawTransferBuffer`] into an [`Allocator`] which uses the buffer's block.
     ///
     /// The [`RawTransferBuffer`]'s ownership of the block is transferred to the returned [`Allocator`],
@@ -138,12 +196,14 @@ impl RawTransferBuffer {
         // So `self` must not be dropped, as that would release the ownership.
         let buffer = ManuallyDrop::new(self);
 
-        // SAFETY: JS is required to pass a buffer created by `create_buffer` (see "Invariants" above),
-        // so it's the block of an `Allocator` created with `Allocator::new_fixed_size`.
+        // SAFETY: The buffer is the block of an `Allocator` created with `Allocator::new_fixed_size`
+        // (see "Invariants" above).
         // `buffer` holds one of the block's ownerships, which is transferred to the `Allocator`.
         // So the block is not freed while the `Allocator` exists, and the `Allocator` releases the ownership
         // when it's dropped.
-        // The block's only other owner is the JS `ArrayBuffer`, which does not allocate in the block.
+        // A `RawTransferBuffer` created by `acquire` is never converted into an `Allocator` (see its safety
+        // requirements), so this one was created by `from_napi_value`. So the block's only other owner is
+        // the JS `ArrayBuffer` created by `create_buffer`, which does not allocate in the block.
         // So no other `Allocator` using the block can be used to allocate while the `Allocator` exists.
         // Caller guarantees no live references to data in the block's allocatable region exist.
         unsafe { Allocator::from_fixed_size_block(buffer.ptr) }
@@ -153,11 +213,11 @@ impl RawTransferBuffer {
 impl Drop for RawTransferBuffer {
     /// Release [`RawTransferBuffer`]'s ownership of the block.
     fn drop(&mut self) {
-        // SAFETY: JS is required to pass a buffer created by `create_buffer` (see "Invariants" above),
-        // so it's the block of an `Allocator` created with `Allocator::new_fixed_size`.
-        // `from_napi_value` acquired one of the block's ownerships for this `RawTransferBuffer`.
-        // It's not been transferred to an `Allocator`, because `into_allocator` does not drop the
-        // `RawTransferBuffer`. It does not use the block again.
+        // SAFETY: The buffer is the block of an `Allocator` created with `Allocator::new_fixed_size`
+        // (see "Invariants" above).
+        // `from_napi_value` or `acquire` acquired one of the block's ownerships for this `RawTransferBuffer`.
+        // It's not been transferred to an `Allocator` or a JS `ArrayBuffer`, because `into_allocator`
+        // and `to_napi_value` do not drop the `RawTransferBuffer`. It does not use the block again.
         unsafe { Allocator::release_fixed_size(self.ptr) };
     }
 }
@@ -217,6 +277,54 @@ impl FromNapiValue for RawTransferBuffer {
         }
 
         Ok(Self { ptr })
+    }
+}
+
+impl ToNapiValue for RawTransferBuffer {
+    /// Create a `Uint8Array` covering the first [`BUFFER_SIZE`] bytes of the block,
+    /// and transfer [`RawTransferBuffer`]'s ownership of the block to it.
+    ///
+    /// For sending a buffer created with [`RawTransferBuffer::acquire`] to JS.
+    /// Converting a buffer which was received from JS back to a JS value would create a 2nd `ArrayBuffer`
+    /// covering the same memory.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`napi::Error`] if creating the `Uint8Array` fails, or the JS runtime does not support
+    /// external `ArrayBuffer`s.
+    ///
+    /// # SAFETY
+    ///
+    /// - `env` must be a valid `napi_env`.
+    /// - Must be called on the thread which `env` belongs to.
+    unsafe fn to_napi_value(env: napi_env, val: Self) -> napi::Result<napi_value> {
+        // Ownership of the block is transferred to `create_external_array_buffer`.
+        // So `val` must not be dropped, as that would release the ownership - hence `ManuallyDrop`.
+        let val = ManuallyDrop::new(val);
+
+        // SAFETY: Caller guarantees `env` is a valid `napi_env`, and this function is called on its thread.
+        // The buffer is the block of an `Allocator` created with `Allocator::new_fixed_size`
+        // (see "Invariants" above), and `val` holds one of the block's ownerships.
+        // That ownership is transferred to `create_external_array_buffer`. `BUFFER_SIZE < BLOCK_SIZE`.
+        let array_buffer = unsafe { create_external_array_buffer(env, val.ptr, BUFFER_SIZE) }?;
+
+        let mut uint8_array = ptr::null_mut();
+        // SAFETY: Caller guarantees `env` is a valid `napi_env`, and this function is called on its thread.
+        // `array_buffer` is a valid `napi_value` belonging to `env`, and is `BUFFER_SIZE` bytes long.
+        let status = unsafe {
+            napi_create_typedarray(
+                env,
+                TypedarrayType::uint8_array,
+                BUFFER_SIZE,
+                array_buffer,
+                0,
+                &raw mut uint8_array,
+            )
+        };
+        // If this fails, the `ArrayBuffer` still owns the block, and releases it when it's garbage collected
+        check_status!(status, "Failed to create `Uint8Array` for raw transfer buffer")?;
+
+        Ok(uint8_array)
     }
 }
 
@@ -314,38 +422,11 @@ pub fn create_buffer(env: &Env) -> napi::Result<Unknown<'_>> {
     // SAFETY: `allocator` was created with `Allocator::new_fixed_size`
     let block_ptr = unsafe { allocator.fixed_size_block_ptr() };
 
-    // Create an external `ArrayBuffer` covering the block.
-    //
-    // Don't use NAPI-RS's `ArrayBuffer::from_external`. If the JS runtime doesn't support external buffers,
-    // it falls back to copying the data into a new `ArrayBuffer`. That would read all of the block,
-    // including uncommitted memory on Linux and Windows. It also creates a `&[u8]` covering the whole block.
-    let mut array_buffer = ptr::null_mut();
-    // SAFETY: `env` is a valid `napi_env`.
-    // `block_ptr` points to the start of a block which is `BLOCK_SIZE` bytes long,
-    // and stays valid until the finalizer frees it.
-    let status = unsafe {
-        napi_create_external_arraybuffer(
-            env.raw(),
-            block_ptr.as_ptr().cast::<c_void>(),
-            BLOCK_SIZE,
-            Some(finalize_buffer),
-            ptr::null_mut(),
-            &raw mut array_buffer,
-        )
-    };
-
-    if status == Status::napi_no_external_buffers_allowed {
-        // JS runtime refused to create the `ArrayBuffer` (e.g. Electron), so it hasn't taken ownership
-        // of the block. Free the block.
-        drop(ManuallyDrop::into_inner(allocator));
-        return Err(napi::Error::from_reason(
-            "Raw transfer is not supported in this JS runtime, as it does not support external `ArrayBuffer`s",
-        ));
-    }
-
-    // If any other error occurs, the JS runtime may have taken ownership of the block,
-    // and may call the finalizer, which frees it. So leak the block, rather than risk freeing it twice.
-    check_status!(status, "Failed to create raw transfer buffer")?;
+    // Create an external `ArrayBuffer` covering the whole block.
+    // SAFETY: `env` is a valid `napi_env`, and this function is called on its thread.
+    // `block_ptr` is start of the block of an `Allocator` created with `Allocator::new_fixed_size`.
+    // `allocator` holds the block's only ownership, and it's transferred to `create_external_array_buffer`.
+    let array_buffer = unsafe { create_external_array_buffer(env.raw(), block_ptr, BLOCK_SIZE) }?;
 
     // Return `Unknown`, not NAPI-RS's `ArrayBuffer`. Every way of creating an `ArrayBuffer` creates
     // a `&[u8]` covering the whole buffer, which would be UB. On Linux and Windows, most of the buffer's
@@ -356,14 +437,85 @@ pub fn create_buffer(env: &Env) -> napi::Result<Unknown<'_>> {
     Ok(unsafe { Unknown::from_raw_unchecked(env.raw(), array_buffer) })
 }
 
-/// Finalizer for `ArrayBuffer`s created by [`create_buffer`].
+/// Create an external `ArrayBuffer` covering the first `len` bytes of a fixed-size block.
 ///
-/// Called when the `ArrayBuffer` is garbage collected. Frees the block, unless an async task also owns it.
+/// Caller transfers one of the block's ownerships to this function:
+///
+/// - If the `ArrayBuffer` is created, it takes the ownership. Its finalizer ([`finalize_buffer`])
+///   releases the ownership when the `ArrayBuffer` is garbage collected.
+/// - If the JS runtime does not support external `ArrayBuffer`s (e.g. Electron), the ownership is released.
+/// - If any other error occurs, the JS runtime may have taken the ownership, and may call the finalizer.
+///   So the ownership is not released, to avoid releasing it twice. If the JS runtime did not take it,
+///   the block is leaked.
+///
+/// Don't use NAPI-RS's `ArrayBuffer::from_external` or `Uint8Array::with_external_data` instead.
+/// If the JS runtime doesn't support external buffers, they fall back to copying the data into a new
+/// `ArrayBuffer`. That would read all of the block, including uncommitted memory on Linux or Windows.
+/// `ArrayBuffer::from_external` also creates a `&[u8]` covering the whole block.
+///
+/// # Errors
+///
+/// Returns [`napi::Error`] if creating the `ArrayBuffer` fails, or the JS runtime does not support
+/// external `ArrayBuffer`s.
+///
+/// # SAFETY
+///
+/// - `env` must be a valid `napi_env`.
+/// - Must be called on the thread which `env` belongs to.
+/// - `block_ptr` must point to start of a block belonging to an [`Allocator`] created with
+///   [`Allocator::new_fixed_size`].
+/// - `len` must not be greater than [`BLOCK_SIZE`].
+/// - Caller must hold one of the block's ownerships, and transfers it to this function.
+unsafe fn create_external_array_buffer(
+    env: napi_env,
+    block_ptr: NonNull<u8>,
+    len: usize,
+) -> napi::Result<napi_value> {
+    let mut array_buffer = ptr::null_mut();
+    // SAFETY: Caller guarantees `env` is a valid `napi_env`, and this function is called on its thread.
+    // Caller guarantees `block_ptr` points to the start of a block which is at least `len` bytes long.
+    // The block stays valid until all its owners have released their ownerships,
+    // and the `ArrayBuffer` holds one of them until its finalizer releases it.
+    let status = unsafe {
+        napi_create_external_arraybuffer(
+            env,
+            block_ptr.as_ptr().cast::<c_void>(),
+            len,
+            Some(finalize_buffer),
+            ptr::null_mut(),
+            &raw mut array_buffer,
+        )
+    };
+
+    if status == Status::napi_no_external_buffers_allowed {
+        // JS runtime refused to create the `ArrayBuffer` (e.g. Electron), so it hasn't taken ownership
+        // of the block. Release the ownership.
+        // SAFETY: Caller guarantees `block_ptr` is start of the block of an `Allocator` created with
+        // `Allocator::new_fixed_size`, and that they've transferred one of the block's ownerships
+        // to this function. It's not used again.
+        unsafe { Allocator::release_fixed_size(block_ptr) };
+        return Err(napi::Error::from_reason(
+            "Raw transfer is not supported in this JS runtime, as it does not support external `ArrayBuffer`s",
+        ));
+    }
+
+    // If any other error occurs, the JS runtime may have taken ownership of the block,
+    // and may call the finalizer, which releases it. So leak the ownership, rather than risk releasing it twice.
+    check_status!(status, "Failed to create raw transfer buffer")?;
+
+    Ok(array_buffer)
+}
+
+/// Finalizer for `ArrayBuffer`s created by [`create_external_array_buffer`].
+///
+/// Called when the `ArrayBuffer` is garbage collected. Releases the `ArrayBuffer`'s ownership of the block.
+/// This frees the block, unless another owner still holds it (e.g. an async task in `napi/parser`,
+/// or the `Allocator` on Rust side in Oxlint).
 ///
 /// # SAFETY
 ///
 /// `data` must be the pointer to start of the block passed to `napi_create_external_arraybuffer`
-/// in [`create_buffer`].
+/// in [`create_external_array_buffer`].
 unsafe extern "C" fn finalize_buffer(_env: napi_env, data: *mut c_void, _hint: *mut c_void) {
     // SAFETY: Caller guarantees `data` is pointer to start of a block, so it's not null
     let block_ptr = unsafe { NonNull::new_unchecked(data.cast::<u8>()) };
