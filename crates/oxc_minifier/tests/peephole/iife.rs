@@ -229,6 +229,13 @@ fn unwrap_iife_with_literal_arguments() {
     test("use((__proto__ => ({ __proto__ }))(1))", "use({ ['__proto__']: 1 })");
     test("(x => log(x, x => x))(1)", "log(1, x => x)");
     test("(x => (() => log(x))())(1)", "log(1)");
+    test("use((x => class { field = x })(1))", "use(class { field = 1 })");
+    test("use(((x, y) => [{x}, class { field = y }])(1, 2))", "use([{x: 1}, class { field = 2 }])");
+    test(
+        "use((function(x) { return class { static field = x; method(x) { return x } } })(1))",
+        "use(class { static field = 1; method(x) { return x } })",
+    );
+    test("use((x => class { [x]() {} })(2))", "use(class { 2() {} })");
     test("use((x => obj[x])('key'))", "use(obj.key)");
     test("(x => log(x))(-0)", "log(-0)");
     test("((a,b,c,d) => log(a,b,c,d))(true, null, -1, 2n)", "log(!0, null, -1, 2n)");
@@ -435,8 +442,10 @@ fn preserve_iife_parameter_scope() {
         "use((x => foo(x))(/a/))",
         "use((x => foo(x, x))(1))",
         "use((x => () => x)(1))",
-        "use((x => class { field = x })(1))",
-        "use(((x, y) => [{x}, class { field = y }])(1, 2))",
+        "use((x => class { field = x })(read()))",
+        "use((x => class { field = x })(/a/))",
+        "use((x => class { method() { return x } })(1))",
+        "use((x => class { field = eval('x') })(1))",
         "use((() => eval(code))(arg()))",
         "use((x => eval('x'))())",
         "use((x => eval('x'))(1))",
