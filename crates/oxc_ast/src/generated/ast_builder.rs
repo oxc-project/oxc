@@ -450,7 +450,7 @@ impl<'a> Expression<'a> {
         ))
     }
 
-    /// Build an [`Expression::CallExpression`] with `pure`.
+    /// Build an [`Expression::CallExpression`] with `pure` and `no_inline`.
     ///
     /// This node contains a [`CallExpression`] that will be stored in the memory arena.
     ///
@@ -461,23 +461,26 @@ impl<'a> Expression<'a> {
     /// * `arguments`
     /// * `optional`
     /// * `pure`: `true` if the call expression is marked with a `/* @__PURE__ */` comment
+    /// * `no_inline`: `true` if the call expression is marked with a `/*#__NOINLINE__*/` or
     #[inline]
-    pub fn new_call_expression_with_pure(
+    pub fn new_call_expression_with_pure_and_no_inline(
         span: Span,
         callee: Expression<'a>,
         type_arguments: Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>>,
         arguments: impl IntoIn<'a, ArenaVec<'a, Argument<'a>>>,
         optional: bool,
         pure: bool,
+        no_inline: bool,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
-        Self::CallExpression(CallExpression::boxed_with_pure(
+        Self::CallExpression(CallExpression::boxed_with_pure_and_no_inline(
             span,
             callee,
             type_arguments,
             arguments,
             optional,
             pure,
+            no_inline,
             builder.builder(),
         ))
     }
@@ -1975,7 +1978,7 @@ impl<'a> ArrayExpressionElement<'a> {
         ))
     }
 
-    /// Build an [`ArrayExpressionElement::CallExpression`] with `pure`.
+    /// Build an [`ArrayExpressionElement::CallExpression`] with `pure` and `no_inline`.
     ///
     /// This node contains a [`CallExpression`] that will be stored in the memory arena.
     ///
@@ -1986,23 +1989,26 @@ impl<'a> ArrayExpressionElement<'a> {
     /// * `arguments`
     /// * `optional`
     /// * `pure`: `true` if the call expression is marked with a `/* @__PURE__ */` comment
+    /// * `no_inline`: `true` if the call expression is marked with a `/*#__NOINLINE__*/` or
     #[inline]
-    pub fn new_call_expression_with_pure(
+    pub fn new_call_expression_with_pure_and_no_inline(
         span: Span,
         callee: Expression<'a>,
         type_arguments: Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>>,
         arguments: impl IntoIn<'a, ArenaVec<'a, Argument<'a>>>,
         optional: bool,
         pure: bool,
+        no_inline: bool,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
-        Self::CallExpression(CallExpression::boxed_with_pure(
+        Self::CallExpression(CallExpression::boxed_with_pure_and_no_inline(
             span,
             callee,
             type_arguments,
             arguments,
             optional,
             pure,
+            no_inline,
             builder.builder(),
         ))
     }
@@ -3461,7 +3467,7 @@ impl<'a> PropertyKey<'a> {
         ))
     }
 
-    /// Build a [`PropertyKey::CallExpression`] with `pure`.
+    /// Build a [`PropertyKey::CallExpression`] with `pure` and `no_inline`.
     ///
     /// This node contains a [`CallExpression`] that will be stored in the memory arena.
     ///
@@ -3472,23 +3478,26 @@ impl<'a> PropertyKey<'a> {
     /// * `arguments`
     /// * `optional`
     /// * `pure`: `true` if the call expression is marked with a `/* @__PURE__ */` comment
+    /// * `no_inline`: `true` if the call expression is marked with a `/*#__NOINLINE__*/` or
     #[inline]
-    pub fn new_call_expression_with_pure(
+    pub fn new_call_expression_with_pure_and_no_inline(
         span: Span,
         callee: Expression<'a>,
         type_arguments: Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>>,
         arguments: impl IntoIn<'a, ArenaVec<'a, Argument<'a>>>,
         optional: bool,
         pure: bool,
+        no_inline: bool,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
-        Self::CallExpression(CallExpression::boxed_with_pure(
+        Self::CallExpression(CallExpression::boxed_with_pure_and_no_inline(
             span,
             callee,
             type_arguments,
             arguments,
             optional,
             pure,
+            no_inline,
             builder.builder(),
         ))
     }
@@ -4676,6 +4685,7 @@ impl<'a> CallExpression<'a> {
             arguments: arguments.into_in(builder.allocator()),
             optional,
             pure: Default::default(),
+            no_inline: Default::default(),
         }
     }
 
@@ -4706,10 +4716,10 @@ impl<'a> CallExpression<'a> {
         )
     }
 
-    /// Build a [`CallExpression`] with `pure`.
+    /// Build a [`CallExpression`] with `pure` and `no_inline`.
     ///
     /// If you want the built node to be allocated in the memory arena,
-    /// use [`CallExpression::boxed_with_pure`] instead.
+    /// use [`CallExpression::boxed_with_pure_and_no_inline`] instead.
     ///
     /// ## Parameters
     /// * `span`: The [`Span`] covering this node
@@ -4718,14 +4728,16 @@ impl<'a> CallExpression<'a> {
     /// * `arguments`
     /// * `optional`
     /// * `pure`: `true` if the call expression is marked with a `/* @__PURE__ */` comment
+    /// * `no_inline`: `true` if the call expression is marked with a `/*#__NOINLINE__*/` or
     #[inline]
-    pub fn new_with_pure(
+    pub fn new_with_pure_and_no_inline(
         span: Span,
         callee: Expression<'a>,
         type_arguments: Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>>,
         arguments: impl IntoIn<'a, ArenaVec<'a, Argument<'a>>>,
         optional: bool,
         pure: bool,
+        no_inline: bool,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         let builder = builder.builder();
@@ -4737,13 +4749,14 @@ impl<'a> CallExpression<'a> {
             arguments: arguments.into_in(builder.allocator()),
             optional,
             pure,
+            no_inline,
         }
     }
 
-    /// Build a [`CallExpression`] with `pure`, and store it in the memory arena.
+    /// Build a [`CallExpression`] with `pure` and `no_inline`, and store it in the memory arena.
     ///
     /// Returns a [`Box`](ArenaBox) containing the newly-allocated node.
-    /// If you want a stack-allocated node, use [`CallExpression::new_with_pure`] instead.
+    /// If you want a stack-allocated node, use [`CallExpression::new_with_pure_and_no_inline`] instead.
     ///
     /// ## Parameters
     /// * `span`: The [`Span`] covering this node
@@ -4752,19 +4765,30 @@ impl<'a> CallExpression<'a> {
     /// * `arguments`
     /// * `optional`
     /// * `pure`: `true` if the call expression is marked with a `/* @__PURE__ */` comment
+    /// * `no_inline`: `true` if the call expression is marked with a `/*#__NOINLINE__*/` or
     #[inline]
-    pub fn boxed_with_pure(
+    pub fn boxed_with_pure_and_no_inline(
         span: Span,
         callee: Expression<'a>,
         type_arguments: Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>>,
         arguments: impl IntoIn<'a, ArenaVec<'a, Argument<'a>>>,
         optional: bool,
         pure: bool,
+        no_inline: bool,
         builder: &impl GetAstBuilder<'a>,
     ) -> ArenaBox<'a, Self> {
         let builder = builder.builder();
         ArenaBox::new_in(
-            Self::new_with_pure(span, callee, type_arguments, arguments, optional, pure, builder),
+            Self::new_with_pure_and_no_inline(
+                span,
+                callee,
+                type_arguments,
+                arguments,
+                optional,
+                pure,
+                no_inline,
+                builder,
+            ),
             &builder.allocator(),
         )
     }
@@ -5342,7 +5366,7 @@ impl<'a> Argument<'a> {
         ))
     }
 
-    /// Build an [`Argument::CallExpression`] with `pure`.
+    /// Build an [`Argument::CallExpression`] with `pure` and `no_inline`.
     ///
     /// This node contains a [`CallExpression`] that will be stored in the memory arena.
     ///
@@ -5353,23 +5377,26 @@ impl<'a> Argument<'a> {
     /// * `arguments`
     /// * `optional`
     /// * `pure`: `true` if the call expression is marked with a `/* @__PURE__ */` comment
+    /// * `no_inline`: `true` if the call expression is marked with a `/*#__NOINLINE__*/` or
     #[inline]
-    pub fn new_call_expression_with_pure(
+    pub fn new_call_expression_with_pure_and_no_inline(
         span: Span,
         callee: Expression<'a>,
         type_arguments: Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>>,
         arguments: impl IntoIn<'a, ArenaVec<'a, Argument<'a>>>,
         optional: bool,
         pure: bool,
+        no_inline: bool,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
-        Self::CallExpression(CallExpression::boxed_with_pure(
+        Self::CallExpression(CallExpression::boxed_with_pure_and_no_inline(
             span,
             callee,
             type_arguments,
             arguments,
             optional,
             pure,
+            no_inline,
             builder.builder(),
         ))
     }
@@ -8032,7 +8059,7 @@ impl<'a> ChainElement<'a> {
         ))
     }
 
-    /// Build a [`ChainElement::CallExpression`] with `pure`.
+    /// Build a [`ChainElement::CallExpression`] with `pure` and `no_inline`.
     ///
     /// This node contains a [`CallExpression`] that will be stored in the memory arena.
     ///
@@ -8043,23 +8070,26 @@ impl<'a> ChainElement<'a> {
     /// * `arguments`
     /// * `optional`
     /// * `pure`: `true` if the call expression is marked with a `/* @__PURE__ */` comment
+    /// * `no_inline`: `true` if the call expression is marked with a `/*#__NOINLINE__*/` or
     #[inline]
-    pub fn new_call_expression_with_pure(
+    pub fn new_call_expression_with_pure_and_no_inline(
         span: Span,
         callee: Expression<'a>,
         type_arguments: Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>>,
         arguments: impl IntoIn<'a, ArenaVec<'a, Argument<'a>>>,
         optional: bool,
         pure: bool,
+        no_inline: bool,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
-        Self::CallExpression(CallExpression::boxed_with_pure(
+        Self::CallExpression(CallExpression::boxed_with_pure_and_no_inline(
             span,
             callee,
             type_arguments,
             arguments,
             optional,
             pure,
+            no_inline,
             builder.builder(),
         ))
     }
@@ -10936,7 +10966,7 @@ impl<'a> ForStatementInit<'a> {
         ))
     }
 
-    /// Build a [`ForStatementInit::CallExpression`] with `pure`.
+    /// Build a [`ForStatementInit::CallExpression`] with `pure` and `no_inline`.
     ///
     /// This node contains a [`CallExpression`] that will be stored in the memory arena.
     ///
@@ -10947,23 +10977,26 @@ impl<'a> ForStatementInit<'a> {
     /// * `arguments`
     /// * `optional`
     /// * `pure`: `true` if the call expression is marked with a `/* @__PURE__ */` comment
+    /// * `no_inline`: `true` if the call expression is marked with a `/*#__NOINLINE__*/` or
     #[inline]
-    pub fn new_call_expression_with_pure(
+    pub fn new_call_expression_with_pure_and_no_inline(
         span: Span,
         callee: Expression<'a>,
         type_arguments: Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>>,
         arguments: impl IntoIn<'a, ArenaVec<'a, Argument<'a>>>,
         optional: bool,
         pure: bool,
+        no_inline: bool,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
-        Self::CallExpression(CallExpression::boxed_with_pure(
+        Self::CallExpression(CallExpression::boxed_with_pure_and_no_inline(
             span,
             callee,
             type_arguments,
             arguments,
             optional,
             pure,
+            no_inline,
             builder.builder(),
         ))
     }
@@ -14065,7 +14098,7 @@ impl<'a> ArrowFunctionBody<'a> {
         ))
     }
 
-    /// Build an [`ArrowFunctionBody::CallExpression`] with `pure`.
+    /// Build an [`ArrowFunctionBody::CallExpression`] with `pure` and `no_inline`.
     ///
     /// This node contains a [`CallExpression`] that will be stored in the memory arena.
     ///
@@ -14076,23 +14109,26 @@ impl<'a> ArrowFunctionBody<'a> {
     /// * `arguments`
     /// * `optional`
     /// * `pure`: `true` if the call expression is marked with a `/* @__PURE__ */` comment
+    /// * `no_inline`: `true` if the call expression is marked with a `/*#__NOINLINE__*/` or
     #[inline]
-    pub fn new_call_expression_with_pure(
+    pub fn new_call_expression_with_pure_and_no_inline(
         span: Span,
         callee: Expression<'a>,
         type_arguments: Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>>,
         arguments: impl IntoIn<'a, ArenaVec<'a, Argument<'a>>>,
         optional: bool,
         pure: bool,
+        no_inline: bool,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
-        Self::CallExpression(CallExpression::boxed_with_pure(
+        Self::CallExpression(CallExpression::boxed_with_pure_and_no_inline(
             span,
             callee,
             type_arguments,
             arguments,
             optional,
             pure,
+            no_inline,
             builder.builder(),
         ))
     }
@@ -17453,7 +17489,7 @@ impl<'a> ExportDefaultDeclarationKind<'a> {
         ))
     }
 
-    /// Build an [`ExportDefaultDeclarationKind::CallExpression`] with `pure`.
+    /// Build an [`ExportDefaultDeclarationKind::CallExpression`] with `pure` and `no_inline`.
     ///
     /// This node contains a [`CallExpression`] that will be stored in the memory arena.
     ///
@@ -17464,23 +17500,26 @@ impl<'a> ExportDefaultDeclarationKind<'a> {
     /// * `arguments`
     /// * `optional`
     /// * `pure`: `true` if the call expression is marked with a `/* @__PURE__ */` comment
+    /// * `no_inline`: `true` if the call expression is marked with a `/*#__NOINLINE__*/` or
     #[inline]
-    pub fn new_call_expression_with_pure(
+    pub fn new_call_expression_with_pure_and_no_inline(
         span: Span,
         callee: Expression<'a>,
         type_arguments: Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>>,
         arguments: impl IntoIn<'a, ArenaVec<'a, Argument<'a>>>,
         optional: bool,
         pure: bool,
+        no_inline: bool,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
-        Self::CallExpression(CallExpression::boxed_with_pure(
+        Self::CallExpression(CallExpression::boxed_with_pure_and_no_inline(
             span,
             callee,
             type_arguments,
             arguments,
             optional,
             pure,
+            no_inline,
             builder.builder(),
         ))
     }
@@ -19517,7 +19556,7 @@ impl<'a> JSXExpression<'a> {
         ))
     }
 
-    /// Build a [`JSXExpression::CallExpression`] with `pure`.
+    /// Build a [`JSXExpression::CallExpression`] with `pure` and `no_inline`.
     ///
     /// This node contains a [`CallExpression`] that will be stored in the memory arena.
     ///
@@ -19528,23 +19567,26 @@ impl<'a> JSXExpression<'a> {
     /// * `arguments`
     /// * `optional`
     /// * `pure`: `true` if the call expression is marked with a `/* @__PURE__ */` comment
+    /// * `no_inline`: `true` if the call expression is marked with a `/*#__NOINLINE__*/` or
     #[inline]
-    pub fn new_call_expression_with_pure(
+    pub fn new_call_expression_with_pure_and_no_inline(
         span: Span,
         callee: Expression<'a>,
         type_arguments: Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>>,
         arguments: impl IntoIn<'a, ArenaVec<'a, Argument<'a>>>,
         optional: bool,
         pure: bool,
+        no_inline: bool,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
-        Self::CallExpression(CallExpression::boxed_with_pure(
+        Self::CallExpression(CallExpression::boxed_with_pure_and_no_inline(
             span,
             callee,
             type_arguments,
             arguments,
             optional,
             pure,
+            no_inline,
             builder.builder(),
         ))
     }

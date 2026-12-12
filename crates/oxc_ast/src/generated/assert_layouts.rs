@@ -173,13 +173,14 @@ const _: () = {
     assert!(offset_of!(PrivateFieldExpression, object) == 16);
     assert!(offset_of!(PrivateFieldExpression, field) == 32);
 
-    // Padding: 2 bytes
+    // Padding: 1 bytes
     assert!(size_of::<CallExpression>() == 64);
     assert!(align_of::<CallExpression>() == 8);
     assert!(offset_of!(CallExpression, span) == 0);
     assert!(offset_of!(CallExpression, node_id) == 8);
     assert!(offset_of!(CallExpression, optional) == 12);
     assert!(offset_of!(CallExpression, pure) == 13);
+    assert!(offset_of!(CallExpression, no_inline) == 14);
     assert!(offset_of!(CallExpression, callee) == 16);
     assert!(offset_of!(CallExpression, type_arguments) == 32);
     assert!(offset_of!(CallExpression, arguments) == 40);
@@ -2023,13 +2024,14 @@ const _: () = if cfg!(target_family = "wasm") || align_of::<u64>() == 8 {
     assert!(offset_of!(PrivateFieldExpression, object) == 16);
     assert!(offset_of!(PrivateFieldExpression, field) == 24);
 
-    // Padding: 2 bytes
+    // Padding: 1 bytes
     assert!(size_of::<CallExpression>() == 44);
     assert!(align_of::<CallExpression>() == 4);
     assert!(offset_of!(CallExpression, span) == 0);
     assert!(offset_of!(CallExpression, node_id) == 8);
     assert!(offset_of!(CallExpression, optional) == 12);
     assert!(offset_of!(CallExpression, pure) == 13);
+    assert!(offset_of!(CallExpression, no_inline) == 14);
     assert!(offset_of!(CallExpression, callee) == 16);
     assert!(offset_of!(CallExpression, type_arguments) == 24);
     assert!(offset_of!(CallExpression, arguments) == 28);

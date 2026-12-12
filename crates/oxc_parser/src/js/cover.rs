@@ -883,14 +883,16 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         }
         self.state.cover_elements.truncate(cover.base);
         self.state.cover_parenthesized.truncate(cover.parenthesized_base);
-        Expression::new_call_expression(
+        let mut call = Expression::new_call_expression(
             self.end_span(cover.start),
             callee,
             None::<ArenaBox<'a, TSTypeParameterInstantiation<'a>>>,
             arguments,
             false,
             self,
-        )
+        );
+        Self::mark_no_inline_call(&mut call, cover.start, self);
+        call
     }
 
     /// Refine an element of a cover list to an expression.

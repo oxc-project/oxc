@@ -630,6 +630,12 @@ impl<'a> VisitJsMut<'a> for FunctionInliner<'a, '_> {
         if self.remaining == 0 {
             return;
         }
+        if it.no_inline && self.ctx.options().treeshake.annotations {
+            // `/*#__NOINLINE__*/` keeps the callee out of this call site, so the
+            // candidate stays declared where it is and the call keeps calling it.
+            self.visit_arguments(&mut it.arguments);
+            return;
+        }
         self.visit_callee(&mut it.callee, &mut it.pure, !it.optional);
         self.visit_arguments(&mut it.arguments);
     }

@@ -355,6 +355,7 @@ impl ContentEq for CallExpression<'_> {
             && ContentEq::content_eq(&self.arguments, &other.arguments)
             && ContentEq::content_eq(&self.optional, &other.optional)
             && ContentEq::content_eq(&self.pure, &other.pure)
+            && ContentEq::content_eq(&self.no_inline, &other.no_inline)
     }
 }
 

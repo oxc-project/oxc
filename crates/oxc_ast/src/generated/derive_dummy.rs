@@ -325,6 +325,7 @@ impl<'a> Dummy<'a> for CallExpression<'a> {
             arguments: Dummy::dummy(allocator),
             optional: Dummy::dummy(allocator),
             pure: Dummy::dummy(allocator),
+            no_inline: Dummy::dummy(allocator),
         }
     }
 }

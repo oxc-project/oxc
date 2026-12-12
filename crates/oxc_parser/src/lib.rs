@@ -1138,7 +1138,8 @@ mod test {
     use std::{alloc::Layout, ptr::NonNull};
 
     use oxc_ast::ast::{
-        CommentKind, Expression, Statement, TSNamespaceDeclarationBody, TSNamespaceDeclarationKind,
+        Argument, CommentKind, Expression, Statement, TSNamespaceDeclarationBody,
+        TSNamespaceDeclarationKind,
     };
     use oxc_span::GetSpan;
 
@@ -1406,6 +1407,51 @@ mod test {
             let Expression::CallExpression(right) = &binary.right else { panic!("{source_text}") };
             assert_eq!(left.pure, annotated_left, "{source_text}");
             assert_eq!(right.pure, !annotated_left, "{source_text}");
+        }
+    }
+
+    #[test]
+    fn noinline_annotation_on_calls() {
+        for source_text in [
+            "/*#__NOINLINE__*/ callee()",
+            "/*@__NOINLINE__*/ callee()",
+            "/*#__NOINLINE__*/ callee.method()",
+            "/*#__NOINLINE__*/ (function() {})()",
+            "/*#__NOINLINE__*/\ncallee()",
+        ] {
+            let allocator = Allocator::default();
+            let source = Source::from_str(source_text, SourceType::default(), &allocator);
+            let expr = source.parse_expression().unwrap();
+            let Expression::CallExpression(call) = expr else { panic!("{source_text}") };
+            assert!(call.no_inline, "{source_text}");
+        }
+
+        for source_text in [
+            "callee()",
+            "/*#__PURE__*/ callee()",
+            "/*#__NOINLINE__*/ callee",
+            "/*#__NOINLINE__*/ new callee()",
+        ] {
+            let allocator = Allocator::default();
+            let source = Source::from_str(source_text, SourceType::default(), &allocator);
+            let expr = source.parse_expression().unwrap();
+            if let Expression::CallExpression(call) = expr {
+                assert!(!call.no_inline, "{source_text}");
+            }
+        }
+
+        // An annotation inside an argument list marks only the call it precedes.
+        for source_text in ["use(/*#__NOINLINE__*/ callee())", "callee(/*#__NOINLINE__*/ other())"]
+        {
+            let allocator = Allocator::default();
+            let source = Source::from_str(source_text, SourceType::default(), &allocator);
+            let expr = source.parse_expression().unwrap();
+            let Expression::CallExpression(outer) = expr else { panic!("{source_text}") };
+            assert!(!outer.no_inline, "{source_text}");
+            let [Argument::CallExpression(inner)] = &outer.arguments[..] else {
+                panic!("{source_text}")
+            };
+            assert!(inner.no_inline, "{source_text}");
         }
     }
 

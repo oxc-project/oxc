@@ -121,6 +121,13 @@ pub enum CommentContent {
     /// `/* @__KEY__ */` or `/* #__KEY__ */`
     /// <https://esbuild.github.io/api/#mangle-key>
     PropertyKey = 13,
+
+    /// `/* #__NOINLINE__ */`
+    ///
+    /// Marks the callee of the following call expression to not be inlined into it.
+    /// Both `/*#__NOINLINE__*/` and `/*@__NOINLINE__*/` spellings are recognized.
+    /// <https://terser.org/api/#annotations>
+    NoInline = 14,
 }
 
 bitflags! {
@@ -331,6 +338,12 @@ impl Comment {
     #[inline]
     pub fn is_no_side_effects(&self) -> bool {
         self.content == CommentContent::NoSideEffects
+    }
+
+    /// Is `/* #__NOINLINE__*/` or `/* @__NOINLINE__*/`.
+    #[inline]
+    pub fn is_no_inline(&self) -> bool {
+        self.content == CommentContent::NoInline
     }
 
     /// Is a leading `/* @__KEY__ */` or `/* #__KEY__ */` annotation.

@@ -444,6 +444,7 @@ impl FullEq for CallExpression<'_> {
             && FullEq::full_eq(&self.arguments, &other.arguments)
             && FullEq::full_eq(&self.optional, &other.optional)
             && FullEq::full_eq(&self.pure, &other.pure)
+            && FullEq::full_eq(&self.no_inline, &other.no_inline)
     }
 }
 

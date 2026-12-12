@@ -396,6 +396,8 @@ fn comment_content(bytes: &[u8], is_block: bool, legal: bool, cpu: impl Cpu) -> 
             return CommentContent::Pure;
         } else if rest.starts_with(b"NO_SIDE_EFFECTS__") {
             return CommentContent::NoSideEffects;
+        } else if rest.starts_with(b"NOINLINE__") {
+            return CommentContent::NoInline;
         }
     }
 

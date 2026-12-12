@@ -798,8 +798,8 @@ impl<'a> JsxImpl<'a> {
         debug_assert!(arguments.len() <= capacity);
 
         let callee = self.get_create_element(has_key_after_props_spread, need_jsxs, ctx);
-        Expression::new_call_expression_with_pure(
-            span, callee, None, arguments, false, self.pure, ctx,
+        Expression::new_call_expression_with_pure_and_no_inline(
+            span, callee, None, arguments, false, self.pure, false, ctx,
         )
     }
 

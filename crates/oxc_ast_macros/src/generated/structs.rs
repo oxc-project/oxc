@@ -264,7 +264,7 @@ pub static STRUCTS: phf::Map<&'static str, StructDetails> = ::phf::Map {
         (
             "CallExpression",
             StructDetails {
-                field_order: Some(&[1, 0, 4, 5, 6, 2, 3]),
+                field_order: Some(&[1, 0, 5, 6, 7, 2, 3, 4]),
                 is_node: true,
                 is_transparent: false,
             },

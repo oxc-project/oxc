@@ -1714,7 +1714,7 @@ impl<'a> PeepholeOptimizations {
         let concatenated_string = strings.collect::<Vec<_>>().join(delimiter);
 
         // "str1,str2".split(',')
-        let new_value = Expression::new_call_expression_with_pure(
+        let new_value = Expression::new_call_expression_with_pure_and_no_inline(
             expr.span(),
             Expression::new_static_member_expression(
                 expr.span(),
@@ -1737,6 +1737,7 @@ impl<'a> PeepholeOptimizations {
             )],
             false,
             true,
+            false,
             ctx,
         );
         ctx.replace_expression(expr, new_value);
@@ -1836,13 +1837,14 @@ impl<'a> PeepholeOptimizations {
     ) -> Expression<'a> {
         let Expression::NewExpression(new_expr) = expr else { unreachable!() };
         let e = new_expr.unbox();
-        Expression::new_call_expression_with_pure(
+        Expression::new_call_expression_with_pure_and_no_inline(
             e.span,
             e.callee,
             None,
             e.arguments,
             false,
             e.pure,
+            false,
             ctx,
         )
     }

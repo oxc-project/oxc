@@ -624,6 +624,11 @@ pub struct CallExpression<'a> {
     #[builder(default)]
     #[estree(skip)]
     pub pure: bool,
+    /// `true` if the call expression is marked with a `/*#__NOINLINE__*/` or
+    /// `/*@__NOINLINE__*/` comment, which asks minifiers to not inline its callee
+    #[builder(default)]
+    #[estree(skip)]
+    pub no_inline: bool,
 }
 
 /// `new C()` in `class C {}; new C();`

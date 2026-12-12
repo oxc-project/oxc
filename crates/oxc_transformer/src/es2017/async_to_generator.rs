@@ -417,7 +417,16 @@ impl<'a> AsyncGeneratorExecutor<'a> {
 
         // Construct the IIFE
         let callee = Expression::FunctionExpression(wrapper_function.take_in_box(ctx));
-        Expression::new_call_expression_with_pure(span, callee, None, [], false, true, ctx)
+        Expression::new_call_expression_with_pure_and_no_inline(
+            span,
+            callee,
+            None,
+            [],
+            false,
+            true,
+            false,
+            ctx,
+        )
     }
 
     /// Transforms async function declarations into generator functions wrapped in the asyncToGenerator helper.

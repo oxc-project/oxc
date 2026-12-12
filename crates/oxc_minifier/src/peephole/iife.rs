@@ -107,6 +107,7 @@ impl<'a> PeepholeOptimizations {
             || function.generator
             || call.optional
             || (call.pure && ctx.annotations())
+            || (call.no_inline && ctx.annotations())
             || argument.is_spread()
             || argument.to_expression().is_anonymous_function_definition()
             || !function.params.is_simple_parameter_list()
@@ -190,6 +191,10 @@ impl<'a> PeepholeOptimizations {
     pub(super) fn substitute_iife_call(expr: &mut Expression<'a>, ctx: &mut TraverseCtx<'a>) {
         let Expression::CallExpression(call) = expr else { return };
         let call = &mut **call;
+        // `/*#__NOINLINE__*/` keeps the invoked function out of the call site.
+        if call.no_inline && ctx.annotations() {
+            return;
+        }
         let (params, scope_id, async_or_generator, body) = match &mut call.callee {
             Expression::FunctionExpression(function) => {
                 let function = &mut **function;
@@ -472,7 +477,11 @@ impl<'a> PeepholeOptimizations {
         call: &mut CallExpression<'a>,
         ctx: &mut TraverseCtx<'a>,
     ) -> Option<Statement<'a>> {
-        if !call.arguments.is_empty() || call.optional || (call.pure && ctx.annotations()) {
+        if !call.arguments.is_empty()
+            || call.optional
+            || (call.pure && ctx.annotations())
+            || (call.no_inline && ctx.annotations())
+        {
             return None;
         }
         let (scope_id, body) = match &mut call.callee {

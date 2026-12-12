@@ -618,3 +618,14 @@ fn empty_iife_preserves_rest_destructuring() {
     test("x = (function (...args) {})();", "x = void 0;");
     test("x = ((...args) => {})();", "x = void 0;");
 }
+
+#[test]
+fn noinline_annotation_on_iife_call() {
+    // `/*#__NOINLINE__*/` on a call keeps the invoked function expression out of the
+    // call site. The `@` spelling works too, and unannotated IIFEs still inline.
+    // <https://github.com/oxc-project/oxc/issues/31262>
+    test_same("use(/*#__NOINLINE__*/ function() { return r; }(r))");
+    test_same("use(/*@__NOINLINE__*/ (() => r)())");
+    test("use(function() { return r; }(r))", "use((r, r))");
+    test("use((() => r)())", "use(r)");
+}

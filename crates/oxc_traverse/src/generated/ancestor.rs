@@ -3610,6 +3610,7 @@ pub(crate) const OFFSET_CALL_EXPRESSION_TYPE_ARGUMENTS: usize =
 pub(crate) const OFFSET_CALL_EXPRESSION_ARGUMENTS: usize = offset_of!(CallExpression, arguments);
 pub(crate) const OFFSET_CALL_EXPRESSION_OPTIONAL: usize = offset_of!(CallExpression, optional);
 pub(crate) const OFFSET_CALL_EXPRESSION_PURE: usize = offset_of!(CallExpression, pure);
+pub(crate) const OFFSET_CALL_EXPRESSION_NO_INLINE: usize = offset_of!(CallExpression, no_inline);
 
 #[repr(transparent)]
 #[derive(Clone, Copy, Debug)]
@@ -3655,6 +3656,11 @@ impl<'a, 't> CallExpressionWithoutCallee<'a, 't> {
     #[inline]
     pub fn pure(self) -> &'t bool {
         unsafe { &*((self.0 as *const u8).add(OFFSET_CALL_EXPRESSION_PURE) as *const bool) }
+    }
+
+    #[inline]
+    pub fn no_inline(self) -> &'t bool {
+        unsafe { &*((self.0 as *const u8).add(OFFSET_CALL_EXPRESSION_NO_INLINE) as *const bool) }
     }
 }
 
@@ -3709,6 +3715,11 @@ impl<'a, 't> CallExpressionWithoutTypeArguments<'a, 't> {
     pub fn pure(self) -> &'t bool {
         unsafe { &*((self.0 as *const u8).add(OFFSET_CALL_EXPRESSION_PURE) as *const bool) }
     }
+
+    #[inline]
+    pub fn no_inline(self) -> &'t bool {
+        unsafe { &*((self.0 as *const u8).add(OFFSET_CALL_EXPRESSION_NO_INLINE) as *const bool) }
+    }
 }
 
 impl<'a, 't> GetAddress for CallExpressionWithoutTypeArguments<'a, 't> {
@@ -3761,6 +3772,11 @@ impl<'a, 't> CallExpressionWithoutArguments<'a, 't> {
     #[inline]
     pub fn pure(self) -> &'t bool {
         unsafe { &*((self.0 as *const u8).add(OFFSET_CALL_EXPRESSION_PURE) as *const bool) }
+    }
+
+    #[inline]
+    pub fn no_inline(self) -> &'t bool {
+        unsafe { &*((self.0 as *const u8).add(OFFSET_CALL_EXPRESSION_NO_INLINE) as *const bool) }
     }
 }
 

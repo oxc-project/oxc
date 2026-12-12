@@ -272,13 +272,14 @@ impl<'a> TypeScriptEnum {
             [argument]
         };
 
-        let call_expression = Expression::new_call_expression_with_pure(
+        let call_expression = Expression::new_call_expression_with_pure_and_no_inline(
             span,
             callee,
             None,
             arguments,
             false,
             !has_potential_side_effect,
+            false,
             ctx,
         );
 

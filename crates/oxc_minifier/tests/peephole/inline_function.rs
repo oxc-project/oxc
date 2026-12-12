@@ -619,3 +619,42 @@ fn many_candidates_map_lookup_and_partial_placement() {
          export default f8;",
     );
 }
+
+#[test]
+fn noinline_annotation_on_call() {
+    // `/*#__NOINLINE__*/` and `/*@__NOINLINE__*/` keep the single-use declaration out of
+    // the annotated call site, which keeps calling the separately declared helper.
+    // <https://github.com/oxc-project/oxc/issues/31262>
+    test_same(
+        "function d(r) { return () => r; } \
+         export function c(f, r) { return () => f(/*#__NOINLINE__*/ d(r)); }",
+    );
+    test_same(
+        "function d(r) { return () => r; } \
+         export function c(f, r) { return () => f(/*@__NOINLINE__*/ d(r)); }",
+    );
+    // Without the annotation the single-use declaration still inlines into the call.
+    test(
+        "function d(r) { return () => r; } \
+         export function c(f, r) { return () => f(d(r)); }",
+        "export function c(f, r) { return () => f(function(r) { return () => r; }(r)); }",
+    );
+    // The helper has two references, so it is no longer a single-use candidate and
+    // neither call inlines. The annotation does not change candidate selection.
+    test_same(
+        "function d(r) { return () => r; } \
+         export function c(f, r) { return () => (f(/*#__NOINLINE__*/ d(r)), d(1)); }",
+    );
+
+    // `treeshake.annotations: false` ignores the annotation, like `@__PURE__`.
+    let options = CompressOptions {
+        treeshake: TreeShakeOptions { annotations: false, ..TreeShakeOptions::default() },
+        ..default_options()
+    };
+    test_options(
+        "function d(r) { return () => r; } \
+         export function c(f, r) { return () => f(/*#__NOINLINE__*/ d(r)); }",
+        "export function c(f, r) { return () => f(/*#__NOINLINE__*/ function(r) { return () => r; }(r)); }",
+        &options,
+    );
+}

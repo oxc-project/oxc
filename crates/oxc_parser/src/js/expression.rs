@@ -1271,14 +1271,16 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             )
         });
         self.expect(Kind::RParen);
-        Expression::new_call_expression(
+        let mut call = Expression::new_call_expression(
             self.end_span(lhs_start),
             lhs,
             type_parameters,
             call_arguments,
             optional,
             self,
-        )
+        );
+        Self::mark_no_inline_call(&mut call, lhs_start, self);
+        call
     }
 
     fn parse_call_argument(&mut self) -> Argument<'a> {
@@ -1925,6 +1927,24 @@ impl<'a, C: Config> ParserImpl<'a, C> {
 
     pub(super) fn apply_no_side_effects_comments(&mut self, comments: (u32, NonZeroU32)) {
         self.lexer.trivia_builder.mark_no_side_effects_comments_applied(comments);
+    }
+
+    /// Mark the call expression with the `/*#__NOINLINE__*/` or `/*@__NOINLINE__*/`
+    /// comment attached to its first token, if any.
+    ///
+    /// Both spellings mark the callee of the call to not be inlined into the call site.
+    /// <https://terser.org/api/#annotations>
+    #[inline]
+    pub(super) fn mark_no_inline_call(
+        expr: &mut Expression<'a>,
+        call_start: u32,
+        parser: &ParserImpl<'a, C>,
+    ) {
+        if parser.lexer.trivia_builder.has_noinline_annotation(call_start)
+            && let Expression::CallExpression(call) = expr
+        {
+            call.no_inline = true;
+        }
     }
 
     fn set_pure_on_call_or_new_expr(expr: &mut Expression<'a>) -> bool {

@@ -2399,6 +2399,11 @@ impl<'parent, 'a> AstNode<'parent, 'a, CallExpression<'a>> {
         self.inner.pure
     }
 
+    #[inline]
+    pub fn no_inline(&self) -> bool {
+        self.inner.no_inline
+    }
+
     pub fn format_leading_comments(&self, f: &mut JsFormatter<'_, 'a>) {
         format_leading_comments(self.span()).fmt(f);
     }

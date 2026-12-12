@@ -114,6 +114,14 @@ pub struct TriviaBuilder<'a> {
     /// Previous token, used to attach trailing comments to its end.
     previous_token: Token,
 
+    /// `attached_to` offsets of leading `/*#__NOINLINE__*/` comments, in source order.
+    ///
+    /// `@__NOINLINE__` annotations mark the call expression starting at the annotated
+    /// token, so the parser only needs "is a NOINLINE comment attached to this offset?".
+    /// No-inline comments always stay leading (see [`Self::should_stay_leading`]), so
+    /// their `attached_to` offsets are sorted and can be binary-searched.
+    noinline_annotations: Vec<u32>,
+
     /// Annotation ranges preceding the current token, also saved by lexer checkpoints.
     annotation_comments: AnnotationComments,
 }
@@ -124,6 +132,7 @@ pub(super) struct TriviaCheckpoint {
     pub(super) comments_len: usize,
     pub(super) irregular_whitespaces_len: usize,
     previous_token: Token,
+    noinline_annotations_len: usize,
     annotation_comments: AnnotationComments,
 }
 
@@ -146,6 +155,7 @@ impl<'a> TriviaBuilder<'a> {
             irregular_whitespaces: vec![],
             processed: 0,
             previous_token,
+            noinline_annotations: vec![],
             annotation_comments: AnnotationComments::default(),
         }
     }
@@ -161,6 +171,7 @@ impl<'a> TriviaBuilder<'a> {
             comments_len: self.comments.len(),
             irregular_whitespaces_len: self.irregular_whitespaces.len(),
             previous_token: self.previous_token,
+            noinline_annotations_len: self.noinline_annotations.len(),
             annotation_comments: self.annotation_comments,
         }
     }
@@ -170,6 +181,7 @@ impl<'a> TriviaBuilder<'a> {
     pub(super) fn rewind(&mut self, checkpoint: TriviaCheckpoint) {
         self.comments.truncate(checkpoint.comments_len);
         self.irregular_whitespaces.truncate(checkpoint.irregular_whitespaces_len);
+        self.noinline_annotations.truncate(checkpoint.noinline_annotations_len);
         self.processed = self.comments.len();
         self.previous_token = checkpoint.previous_token;
         self.annotation_comments = checkpoint.annotation_comments;
@@ -413,7 +425,27 @@ impl<'a> TriviaBuilder<'a> {
                 comment.attached_to = token.start();
             }
         }
+        self.record_noinline_annotations(self.processed, len);
         self.processed = len;
+    }
+
+    /// Record the `attached_to` offsets of leading NOINLINE comments attached in
+    /// `comments[from..to]`. Offsets are appended in attachment (source) order, so
+    /// [`Self::noinline_annotations`] stays sorted.
+    #[cold]
+    fn record_noinline_annotations(&mut self, from: usize, to: usize) {
+        for comment in &self.comments[from..to] {
+            if comment.is_no_inline() && comment.is_leading() {
+                self.noinline_annotations.push(comment.attached_to);
+            }
+        }
+    }
+
+    /// Whether a `/*#__NOINLINE__*/` or `/*@__NOINLINE__*/` comment is attached to the
+    /// token starting at `start`, marking the call expression which starts there.
+    #[inline]
+    pub fn has_noinline_annotation(&self, start: u32) -> bool {
+        self.noinline_annotations.binary_search(&start).is_ok()
     }
 
     /// Whether comments between `previous_token` and `token` which are on the same line as
@@ -524,6 +556,7 @@ impl<'a> TriviaBuilder<'a> {
                 | CommentContent::PureNotApplied
                 | CommentContent::NoSideEffects
                 | CommentContent::NoSideEffectsNotApplied
+                | CommentContent::NoInline
                 | CommentContent::PropertyKey
         )
     }
@@ -689,6 +722,8 @@ fn annotation_content(
             return Some(CommentContent::PureNotApplied);
         } else if rest.starts_with(b"NO_SIDE_EFFECTS__") {
             return Some(CommentContent::NoSideEffectsNotApplied);
+        } else if rest.starts_with(b"NOINLINE__") {
+            return Some(CommentContent::NoInline);
         }
     }
 

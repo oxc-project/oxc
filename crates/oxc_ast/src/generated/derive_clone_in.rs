@@ -740,6 +740,7 @@ impl<'new_alloc> CloneIn<'new_alloc> for CallExpression<'_> {
             arguments: CloneIn::clone_in_impl(&self.arguments, with_semantic_ids, allocator),
             optional: CloneIn::clone_in_impl(&self.optional, with_semantic_ids, allocator),
             pure: CloneIn::clone_in_impl(&self.pure, with_semantic_ids, allocator),
+            no_inline: CloneIn::clone_in_impl(&self.no_inline, with_semantic_ids, allocator),
         }
     }
 }
