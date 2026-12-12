@@ -23,12 +23,12 @@
 //! Except: AVX2's `punct_kinds` compares against 0x1F, not 0x20, so LLVM can reuse the splat
 //! of `WORD_MASK` (also 0x1F). So on AVX2, control char 0x1F uses the hash too.
 //!
-//! Neon's `punct_kinds` uses `PUNCT_HASH_HI_NEON` and `PUNCT_HASH_KINDS_NEON` instead,
+//! Neon's and SIMD128's `punct_kinds` use `PUNCT_HASH_HI_NEON` and `PUNCT_HASH_KINDS_NEON` instead,
 //! which are derived from `PUNCT_HASH_HI` and `PUNCT_HASH_KINDS`. They give control chars
 //! `Invalid` without a compare:
 //!
 //! - `PUNCT_HASH_HI_NEON` is 0x80 for rows 0 and 1, so a control char's `h` is 0x80 or more.
-//!   `tbl` gives 0 for an index of 32 or more.
+//!   `tbl` (and SIMD128's swizzle) gives 0 for an index of 32 or more.
 //! - `PUNCT_HASH_KINDS_NEON` holds each kind + 1, and `punct_kinds` subtracts 1 after the
 //!   lookup. That gives back the kind, and turns the 0 for a control char into `Invalid` (255).
 //!
@@ -99,7 +99,7 @@ pub(super) const PUNCT_HASH_KINDS: VecData256 = VecData256::from_bytes([
     40, 255, 43, 50, 64, 61, 255, 255, 35, 36, 80, 89, 255, 82, 32, 41, // High half
 ]);
 
-/// [`PUNCT_HASH_HI`] for Neon, with rows 0 and 1 (control chars) set to 0x80.
+/// [`PUNCT_HASH_HI`] for Neon and SIMD128, with rows 0 and 1 (control chars) set to 0x80.
 pub(super) const PUNCT_HASH_HI_NEON: VecData128 = {
     let mut hi = *PUNCT_HASH_HI.as_bytes();
     hi[0] = 0x80;
@@ -107,7 +107,7 @@ pub(super) const PUNCT_HASH_HI_NEON: VecData128 = {
     VecData128::from_bytes(hi)
 };
 
-/// [`PUNCT_HASH_KINDS`] for Neon, holding each kind + 1 (wrapping, so `Invalid` is stored as 0).
+/// [`PUNCT_HASH_KINDS`] for Neon and SIMD128, holding each kind + 1 (`Invalid` is stored as 0).
 pub(super) const PUNCT_HASH_KINDS_NEON: VecData256 = {
     let kinds = PUNCT_HASH_KINDS.as_bytes();
     let mut entries = [0; 32];

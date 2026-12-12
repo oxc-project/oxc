@@ -3,13 +3,16 @@ use std::{borrow::Cow, ops::Deref};
 use unicode_width::UnicodeWidthStr;
 
 use oxc_allocator::Allocator;
-use oxc_formatter_core::{Format, arena_cow_str, spec::normalize_string};
+use oxc_ast::ast::StringLiteral;
+use oxc_formatter_core::{Format, arena_cow_str, normalize_newlines, spec::normalize_string};
 use oxc_span::SourceType;
 use oxc_syntax::identifier::is_identifier_name_patched;
 
 use crate::{
     QuoteProperties, QuoteStyle,
+    ast_nodes::{AstNode, AstNodes},
     formatter::{JsFormatter, prelude::*},
+    print::host_js_string,
 };
 
 #[derive(Eq, PartialEq, Debug, Clone, Copy)]
@@ -33,13 +36,37 @@ pub struct FormatLiteralStringToken<'a> {
 
     jsx: bool,
 
+    /// A JSX attribute's value the host reads as a JS string ([`crate::JsxMarkup::js_string_attributes`]).
+    js_string: bool,
+
     /// The parent that holds the token
     parent_kind: StringLiteralParentKind,
 }
 
 impl<'a> FormatLiteralStringToken<'a> {
     pub fn new(string: &'a str, jsx: bool, parent_kind: StringLiteralParentKind) -> Self {
-        Self { string, jsx, parent_kind }
+        Self { string, jsx, js_string: false, parent_kind }
+    }
+
+    /// String literal `literal` as written: a JSX attribute's value, which a host may read as a JS string
+    /// ([`crate::JsxMarkup::js_string_attributes`]), or an expression's.
+    pub fn of_literal(
+        literal: &AstNode<'_, 'a, StringLiteral<'a>>,
+        f: &JsFormatter<'_, 'a>,
+    ) -> Self {
+        let mut token = Self::new(
+            f.source_text().text_for(literal),
+            false,
+            StringLiteralParentKind::Expression,
+        );
+        if let AstNodes::JSXAttribute(attribute) = literal.parent() {
+            token.jsx = true;
+            token.js_string = matches!(
+                attribute.parent(),
+                AstNodes::JSXOpeningElement(element) if f.context().reads_js_string_attributes(&element.name)
+            );
+        }
+        token
     }
 
     pub fn clean_text(&self, f: &JsFormatter<'_, 'a>) -> CleanedStringLiteralText<'a> {
@@ -225,21 +252,32 @@ impl<'a> LiteralStringNormalizer<'a> {
         }
     }
 
-    /// Normalizes a JSX attribute string value using HTML entity escaping.
+    /// Normalizes a JSX attribute string value using HTML entity escaping;
+    /// one the host reads as a JS string as written, in the preferred quote unless it holds it.
     fn normalize_jsx_attribute(&self) -> Cow<'a, str> {
         let raw_content = self.raw_content();
         let current_quote =
             self.token.string.bytes().next().and_then(QuoteStyle::from_byte).unwrap_or_default();
+
+        if self.token.js_string {
+            let quote = host_js_string::quote(raw_content, self.chosen_quote_style)
+                .unwrap_or(current_quote);
+            return if quote == current_quote {
+                normalize_newlines(self.token.string)
+            } else {
+                self.quoted(quote, &normalize_newlines(raw_content))
+            };
+        }
 
         let (normalized, chosen_quote) = normalize_jsx_string(raw_content, self.chosen_quote_style);
 
         match normalized {
             Cow::Borrowed(s) if s == raw_content && current_quote == chosen_quote => {
                 // No changes needed, return original
-                normalize_newlines(self.token.string, ['\r'])
+                normalize_newlines(self.token.string)
             }
             // Content changed or quotes need swapping
-            _ => self.quoted(chosen_quote, &normalize_newlines(&normalized, ['\r'])),
+            _ => self.quoted(chosen_quote, &normalize_newlines(&normalized)),
         }
     }
 
@@ -263,7 +301,7 @@ impl<'a> LiteralStringNormalizer<'a> {
         //
         // Note that we could change the quotes if the preferred quote is escaped.
         // However, Prettier doesn't go that far.
-        let normalized = normalize_newlines(self.raw_content(), ['\r']);
+        let normalized = normalize_newlines(self.raw_content());
         match normalized {
             Cow::Borrowed(string) => {
                 if string_information.raw_content_has_quotes {

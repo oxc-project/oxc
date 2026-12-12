@@ -1,4 +1,7 @@
-use oxc_ast::{AstKind, ast::BindingPattern};
+use oxc_ast::{
+    AstKind,
+    ast::{ArrayPatternElement, BindingPattern},
+};
 use oxc_diagnostics::OxcDiagnostic;
 use oxc_macros::declare_oxc_lint;
 use oxc_span::{GetSpan, Span};
@@ -109,7 +112,9 @@ fn get_param_references_count(binding_pat: &BindingPattern, ctx: &LintContext) -
         BindingPattern::ArrayPattern(array_pat) => {
             let mut count = 0;
 
-            for element in (&array_pat.elements).into_iter().flatten() {
+            for element in
+                array_pat.elements.iter().filter_map(ArrayPatternElement::as_binding_pattern)
+            {
                 count += get_param_references_count(element, ctx);
             }
 

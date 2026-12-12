@@ -27,7 +27,7 @@ use super::{
         line_shape, printed_line_at, printed_line_opens_block, source_line_at,
     },
     link,
-    parts::{Atom, Parts, Sep},
+    parts::{Parts, Sep},
     text as words, with_depth,
 };
 
@@ -79,15 +79,23 @@ pub fn collect_phrasing<'a>(
         parent.paragraph && wiki_link_risk(children, &opaque, f)
     };
     let collect = |initial: Raw, f: &mut MarkdownFormatter<'_, 'a>| {
-        let mut parts = Parts::new(f.allocator());
+        let mut parts = Parts::new(f.allocator(), f.context().source_text().as_str());
         f.context().raw_text().set(initial);
         collect_inlines(children, parent, &mut parts, f);
         f.context().raw_text().set(Raw::No);
         parts
     };
     let consistent = |parts: &Parts<'a>, f: &MarkdownFormatter<'_, 'a>| {
-        !parts.marks.iter().any(|m| matches!(m, Mark::Delimiter { .. }))
-            || pairing::consistent(parts.flat(f.allocator()), &parts.marks)
+        if !parts.marks.iter().any(|m| matches!(m, Mark::Delimiter { .. })) {
+            return true;
+        }
+        // Printed as the parser read it: the runs pair as they did
+        let as_written = children.first().zip(children.last()).is_some_and(|(first, last)| {
+            parts.reads_as(
+                f.context().source_text().slice_range(first.span().start, last.span().end),
+            )
+        });
+        as_written || pairing::consistent(parts.flat(f.allocator()), &parts.marks)
     };
     let initial = if raw { Raw::Text } else { Raw::No };
     let mut parts = collect(initial, f);
@@ -115,6 +123,10 @@ fn code_span_literal_runs<'a>(
     f: &MarkdownFormatter<'_, 'a>,
 ) {
     out.clear();
+    // No code span: nothing to record
+    if !opaque.iter().any(|&(_, is_code)| is_code) {
+        return;
+    }
     let (Some(first), Some(last)) = (children.first(), children.last()) else { return };
     let source = f.context().source_text();
     if !source.bytes_contain(first.span().start, last.span().end, b'`') {
@@ -222,6 +234,9 @@ fn wiki_link_risk<'a>(
     let (Some(first), Some(last)) = (children.first(), children.last()) else { return false };
     let start = first.span().start;
     let raw = f.context().source_text().slice_range(start, last.span().end);
+    if memchr::memmem::find(raw.as_bytes(), b"[[").is_none() {
+        return false;
+    }
     let Some(last_close) = raw.rfind("]]") else { return false };
     raw[..last_close].match_indices("[[").any(|(at, _)| {
         let abs = start + u32::try_from(at).unwrap_or(u32::MAX);
@@ -407,11 +422,11 @@ pub fn collect_inlines<'a>(
                 match b.kind {
                     HardBreakKind::Spaces => {
                         parts.push_str("  ");
-                        parts.push_atom(Atom::LiteralLine);
+                        parts.push_sep(Sep::LiteralLine);
                     }
                     HardBreakKind::Backslash => {
                         parts.push_str("\\");
-                        parts.push_atom(Atom::HardLine);
+                        parts.push_sep(Sep::HardLine);
                     }
                 }
                 f.context().raw_text().set(raw_line(i + 1, f));
@@ -481,12 +496,12 @@ pub fn collect_inlines<'a>(
                         let printed = print_code_span(c, f);
                         code_span_joined = !printed.contains('\n');
                         code_span_tail = printed.rsplit('\n').next();
-                        parts.push_lines(printed, Atom::VerbatimLine);
+                        parts.push_lines(printed);
                     }
                     Inline::Image(img) => link::collect_image(img, parts, f),
                     Inline::HtmlInline(h) => {
                         // Verbatim, continuation indentation included (mdast's `html` value is the source slice)
-                        parts.push_lines(join_pieces(&h.pieces, f), Atom::VerbatimLine);
+                        parts.push_lines(join_pieces(&h.pieces, f));
                     }
                     Inline::WikiLink(w) => {
                         let raw = f.context().slice(w.span);
@@ -502,11 +517,11 @@ pub fn collect_inlines<'a>(
                         parts.push_str("]]");
                     }
                     Inline::Liquid(l) => {
-                        parts.push_lines(join_pieces(&l.pieces, f), Atom::VerbatimLine);
+                        parts.push_lines(join_pieces(&l.pieces, f));
                     }
                     // Printed as written: remark-math trims math spans, but the match may be accidental
                     Inline::MathSpan(m) => {
-                        parts.push_lines(join_pieces(&m.pieces, f), Atom::VerbatimLine);
+                        parts.push_lines(join_pieces(&m.pieces, f));
                     }
                     // Printed as written; single-line by construction.
                     _ => parts.push_str(raw),
@@ -556,6 +571,10 @@ fn mark_delimiter(open: u32, parts: &mut Parts<'_>, strong: bool) {
 /// Bit `n - 1` set: a run of exactly `n` `ch`s occurs in `bytes` (runs past 64 count as 64).
 /// `escapes`: `bytes` is markdown text, where a backslash-escaped `ch` is not part of a run.
 fn run_mask(bytes: &[u8], ch: u8, escapes: bool) -> u64 {
+    // No `ch`, no run (most texts hold no backtick)
+    if memchr::memchr(ch, bytes).is_none() {
+        return 0;
+    }
     let mut present: u64 = 0;
     let mut run = 0usize;
     let mut i = 0;
@@ -632,6 +651,8 @@ fn next_word_of<'a>(
     // A delimiter row makes a table only under a matching header: the line above, under `preserve`
     let header = if f.options().prose_wrap == ProseWrap::Preserve
         && matches!(children[i], Inline::SoftBreak(_))
+        // A delimiter row starts with one of these: the printed line has no leading whitespace (`source_line_at`)
+        && matches!(line.as_bytes().first(), Some(b'|' | b'-' | b':'))
         && lexical::line_start(&Constructs::markdown(), line, true)
             == Some(lexical::LineStart::TableDelimiterRow)
     {
@@ -770,5 +791,15 @@ pub fn print_code_span<'a>(code: &'a CodeSpan<'a>, f: &MarkdownFormatter<'_, 'a>
             && value.ends_with(is_space_or_newline)
             && value.chars().any(|c| !is_space_or_newline(c)));
     let padding = if padding { " " } else { "" };
+    // Most spans print as written: return the source instead of a copy
+    let source = f.context().slice(code.span);
+    let as_written = source
+        .strip_prefix(&*fence)
+        .and_then(|s| s.strip_prefix(padding))
+        .and_then(|s| s.strip_suffix(&*fence))
+        .and_then(|s| s.strip_suffix(padding));
+    if as_written == Some(&*value) {
+        return source;
+    }
     f.allocator().alloc_concat_strs_array([&fence, padding, &value, padding, &fence])
 }

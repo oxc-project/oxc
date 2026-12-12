@@ -453,6 +453,7 @@ impl<'a> Symbol<'_, 'a> {
         // symbol, or for some other logically-relevant purpose?
         let mut is_used_by_others = true;
         let mut saw_self_update = false;
+        let mut is_discarded_self_update = false;
         let ref_span = self.get_ref_span(reference);
 
         for node in self.nodes().ancestors(reference.node_id()) {
@@ -501,11 +502,14 @@ impl<'a> Symbol<'_, 'a> {
                         if !is_member_expr {
                             is_used_by_others = false;
                             saw_self_update = true;
+                            if self.is_unused_expression(node.id()) {
+                                is_discarded_self_update = true;
+                            }
                         }
                     }
                 // RHS usage when LHS != reference's symbol is definitely used by
                 // others
-                AstKind::AssignmentExpression(AssignmentExpression { left, .. }) => {
+                AstKind::AssignmentExpression(AssignmentExpression { left, operator, .. }) => {
                     match left {
                         AssignmentTarget::AssignmentTargetIdentifier(id) => {
                             if self.scoping().get_reference(id.reference_id()).symbol_id()
@@ -528,7 +532,20 @@ impl<'a> Symbol<'_, 'a> {
                                 //   cancel = cancel?.();  // `cancel` is used
                                 // }
                                 // ```
-                                if self.get_parent_variable_scope(Symbol::get_ref_scope(reference))
+                                //
+                                // The left side of a compound assignment such as `a += 1;` reads `a`
+                                // only to update `a`. If the result is discarded, this read is not a
+                                // usage in any variable scope. ESLint does the same. A logical
+                                // assignment such as `a ||= 1` keeps the variable scope check.
+                                let is_discarded_compound_self_update = id.node_id()
+                                    == reference.node_id()
+                                    && !operator.is_assign()
+                                    && !operator.is_logical()
+                                    && self.is_unused_expression(node.id());
+                                if is_discarded_compound_self_update {
+                                    is_discarded_self_update = true;
+                                } else if self
+                                    .get_parent_variable_scope(Symbol::get_ref_scope(reference))
                                     != self.get_parent_variable_scope(self.scope_id())
                                 {
                                     return false;
@@ -605,12 +622,10 @@ impl<'a> Symbol<'_, 'a> {
                 AstKind::ForInStatement(_)
                 | AstKind::ForOfStatement(_)
                 | AstKind::WhileStatement(_) => break,
-                // this is needed to handle `return () => foo++`
+                // An expression statement discards its value, so stop here. This is also
+                // true in a returned callback, such as `return () => { foo++; }`.
                 AstKind::ExpressionStatement(_) => {
-                    if self.is_in_loop_body(node.id()) {
-                        return false;
-                    }
-                    if self.is_in_return_statement(node.id()) {
+                    if !is_discarded_self_update && self.is_in_loop_body(node.id()) {
                         return false;
                     }
                     break;
@@ -641,6 +656,37 @@ impl<'a> Symbol<'_, 'a> {
         }
 
         !is_used_by_others
+    }
+
+    /// Returns `true` if the value of the expression at `node_id` is discarded:
+    /// the expression is an expression statement, an item of a sequence
+    /// expression that is not the last item, or the last item of a sequence
+    /// expression whose own value is discarded. This follows
+    /// `isUnusedExpression` in ESLint.
+    ///
+    /// ```ts
+    /// a += 1;          // discarded
+    /// (a += 1, 0);     // discarded
+    /// (0, a += 1);     // discarded
+    /// f(a += 1);       // used
+    /// x = (0, a += 1); // used
+    /// ```
+    fn is_unused_expression(&self, node_id: NodeId) -> bool {
+        let mut span = self.nodes().get_node(node_id).span();
+        for parent in self.nodes().ancestors(node_id) {
+            match parent.kind() {
+                AstKind::ExpressionStatement(_) => return true,
+                AstKind::ParenthesizedExpression(_) => {}
+                AstKind::SequenceExpression(seq) => {
+                    if seq.expressions.last().is_none_or(|last| last.span() != span) {
+                        return true;
+                    }
+                }
+                _ => return false,
+            }
+            span = parent.span();
+        }
+        false
     }
 
     /// Check if a [`AstNode`] is within the test or update section of a for loop.
@@ -688,23 +734,6 @@ impl<'a> Symbol<'_, 'a> {
                 AstKind::Function(_)
                 | AstKind::ArrowFunctionExpression(_)
                 | AstKind::Program(_) => return false,
-                _ => {}
-            }
-        }
-        false
-    }
-
-    /// Check if a [`AstNode`] is within a return statement or implicit return.
-    fn is_in_return_statement(&self, node_id: NodeId) -> bool {
-        for parent in self.iter_relevant_parents_of(node_id).map(AstNode::kind) {
-            match parent {
-                AstKind::ReturnStatement(_) => return true,
-                AstKind::ExpressionStatement(_) => {}
-                AstKind::Function(f) if f.is_expression() => {}
-                AstKind::ArrowFunctionExpression(f) if f.is_expression() => {
-                    return true;
-                }
-                x if x.is_statement() => return false,
                 _ => {}
             }
         }

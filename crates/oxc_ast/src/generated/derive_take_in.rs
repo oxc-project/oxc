@@ -94,6 +94,8 @@ impl<'a> TakeIn<'a> for ObjectAssignmentTarget<'a> {}
 
 impl<'a> TakeIn<'a> for AssignmentTargetRest<'a> {}
 
+impl<'a> TakeIn<'a> for ArrayAssignmentTargetElement<'a> {}
+
 impl<'a> TakeIn<'a> for AssignmentTargetMaybeDefault<'a> {}
 
 impl<'a> TakeIn<'a> for AssignmentTargetWithDefault<'a> {}
@@ -183,6 +185,8 @@ impl<'a> TakeIn<'a> for ObjectPattern<'a> {}
 impl<'a> TakeIn<'a> for BindingProperty<'a> {}
 
 impl<'a> TakeIn<'a> for ArrayPattern<'a> {}
+
+impl<'a> TakeIn<'a> for ArrayPatternElement<'a> {}
 
 impl<'a> TakeIn<'a> for BindingRestElement<'a> {}
 

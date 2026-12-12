@@ -68,7 +68,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for ArrayElementList<'a, '_> {
             ArrayLayout::OnePerLine => write_array_node(
                 array_span,
                 None,
-                self.elements.iter().map(|e| if e.is_elision() { None } else { Some(e) }),
+                self.elements.iter(),
+                ArrayExpressionElement::is_elision,
                 f,
             ),
         }

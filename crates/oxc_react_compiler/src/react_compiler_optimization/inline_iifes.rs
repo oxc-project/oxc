@@ -41,7 +41,7 @@
 //! Analogous to TS `Inference/InlineImmediatelyInvokedFunctionExpressions.ts`.
 
 use crate::react_compiler_utils::ordered_map::ArenaOrderedSet;
-use oxc_allocator::{CloneIn, Vec as ArenaVec};
+use oxc_allocator::{ArenaVec, CloneIn};
 use oxc_diagnostics::OxcDiagnostic;
 use oxc_str::format_ident;
 use rustc_hash::{FxHashMap, FxHashSet};
@@ -119,6 +119,9 @@ pub fn inline_immediately_invoked_function_expressions<'a>(
                     };
 
                     let inner_func = &env.functions[inner_func_id];
+                    if inner_func.preserve_memo_callback_scope {
+                        continue;
+                    }
                     if !inner_func.params.is_empty() || inner_func.is_async || inner_func.generator
                     {
                         // Can't inline functions with params, or async/generator functions

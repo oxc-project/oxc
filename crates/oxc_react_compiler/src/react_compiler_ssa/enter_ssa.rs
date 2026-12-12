@@ -2,7 +2,7 @@ use std::mem::replace;
 
 use rustc_hash::{FxHashMap, FxHashSet};
 
-use oxc_allocator::{Allocator, Vec as ArenaVec};
+use oxc_allocator::{Allocator, ArenaVec};
 use oxc_diagnostics::OxcDiagnostic;
 
 use crate::diagnostics;
@@ -477,6 +477,8 @@ pub fn placeholder_function<'a>(alloc: &'a Allocator) -> HirFunction<'a> {
         instructions: ArenaVec::new_in(&alloc),
         generator: false,
         is_async: false,
+        is_memo_callback: false,
+        preserve_memo_callback_scope: false,
         directives: ArenaVec::new_in(&alloc),
         aliasing_effects: None,
     }

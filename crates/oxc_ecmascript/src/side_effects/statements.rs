@@ -124,7 +124,11 @@ impl<'a> MayHaveSideEffects<'a> for BindingPattern<'a> {
         match &self {
             BindingPattern::ArrayPattern(array_pattern) => {
                 ctx.property_read_side_effects() != PropertyReadSideEffects::None
-                    || array_pattern.elements.iter().any(|el| el.may_have_side_effects(ctx))
+                    || array_pattern
+                        .elements
+                        .iter()
+                        .filter_map(ArrayPatternElement::as_binding_pattern)
+                        .any(|el| el.may_have_side_effects(ctx))
             }
             BindingPattern::ObjectPattern(object_pattern) => {
                 ctx.property_read_side_effects() != PropertyReadSideEffects::None

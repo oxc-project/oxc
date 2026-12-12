@@ -3,7 +3,7 @@ use std::mem::{replace, take};
 
 use rustc_hash::{FxHashMap, FxHashSet};
 
-use oxc_allocator::{Allocator, CloneIn, Vec as ArenaVec};
+use oxc_allocator::{Allocator, ArenaVec, CloneIn};
 use oxc_diagnostics::OxcDiagnostic;
 use oxc_index::IndexSlice;
 use oxc_str::Ident;

@@ -317,7 +317,7 @@ describe("strings", () => {
     [
       "quote and controls",
       e(str('"\\\0' + "1\n\r\u0007\u000b\f\u001b\u00a0\u2028\u2029")),
-      '("\\\"\\\\\\x001\\n\\r\\x07\\v\\f\\x1B\\xA0\\u2028\\u2029");\n',
+      '("\\"\\\\\\x001\\n\\r\\x07\\v\\f\\x1B\\xA0\\u2028\\u2029");\n',
     ],
     ["paired surrogate", e(str("\ud83d\ude00")), '("😀");\n'],
     ["lone high surrogate", e(str("\ud800")), '("\\ud800");\n'],

@@ -1,0 +1,108 @@
+---
+source: crates/oxc_formatter_markdown/tests/fixtures/mod.rs
+---
+==================== Input ====================
+[Lorem ipsum dolor sit amet consectetur](https://example.com/some/long/path/that/goes/on?name=foo&page=2).  
+_This is the new line._
+
+[Lorem ipsum dolor sit amet consectetur](https://example.com/some/long/path/that/goes/on?name=foo&page=2)\
+This is the new line.
+
+_This is the new line._
+
+[Lorem ipsum dolor sit amet consectetur](https://example.com/some/long/path/that/goes/on?name=foo&page=2)\
+This is the new line.
+===
+
+==================== Output ====================
+---------------------------------------
+{ printWidth: 80, proseWrap: "always" }
+---------------------------------------
+[Lorem ipsum dolor sit amet consectetur](https://example.com/some/long/path/that/goes/on?name=foo&page=2).  
+_This is the new line._
+
+[Lorem ipsum dolor sit amet consectetur](https://example.com/some/long/path/that/goes/on?name=foo&page=2)\
+This is the new line.
+
+_This is the new line._
+
+[Lorem ipsum dolor sit amet consectetur](https://example.com/some/long/path/that/goes/on?name=foo&page=2)\
+This is the new line.
+===
+
+----------------------------------------
+{ printWidth: 100, proseWrap: "always" }
+----------------------------------------
+[Lorem ipsum dolor sit amet consectetur](https://example.com/some/long/path/that/goes/on?name=foo&page=2).  
+_This is the new line._
+
+[Lorem ipsum dolor sit amet consectetur](https://example.com/some/long/path/that/goes/on?name=foo&page=2)\
+This is the new line.
+
+_This is the new line._
+
+[Lorem ipsum dolor sit amet consectetur](https://example.com/some/long/path/that/goes/on?name=foo&page=2)\
+This is the new line.
+===
+
+--------------------------------------
+{ printWidth: 80, proseWrap: "never" }
+--------------------------------------
+[Lorem ipsum dolor sit amet consectetur](https://example.com/some/long/path/that/goes/on?name=foo&page=2).  
+_This is the new line._
+
+[Lorem ipsum dolor sit amet consectetur](https://example.com/some/long/path/that/goes/on?name=foo&page=2)\
+This is the new line.
+
+_This is the new line._
+
+[Lorem ipsum dolor sit amet consectetur](https://example.com/some/long/path/that/goes/on?name=foo&page=2)\
+This is the new line.
+===
+
+---------------------------------------
+{ printWidth: 100, proseWrap: "never" }
+---------------------------------------
+[Lorem ipsum dolor sit amet consectetur](https://example.com/some/long/path/that/goes/on?name=foo&page=2).  
+_This is the new line._
+
+[Lorem ipsum dolor sit amet consectetur](https://example.com/some/long/path/that/goes/on?name=foo&page=2)\
+This is the new line.
+
+_This is the new line._
+
+[Lorem ipsum dolor sit amet consectetur](https://example.com/some/long/path/that/goes/on?name=foo&page=2)\
+This is the new line.
+===
+
+-----------------------------------------
+{ printWidth: 80, proseWrap: "preserve" }
+-----------------------------------------
+[Lorem ipsum dolor sit amet consectetur](https://example.com/some/long/path/that/goes/on?name=foo&page=2).  
+_This is the new line._
+
+[Lorem ipsum dolor sit amet consectetur](https://example.com/some/long/path/that/goes/on?name=foo&page=2)\
+This is the new line.
+
+_This is the new line._
+
+[Lorem ipsum dolor sit amet consectetur](https://example.com/some/long/path/that/goes/on?name=foo&page=2)\
+This is the new line.
+===
+
+------------------------------------------
+{ printWidth: 100, proseWrap: "preserve" }
+------------------------------------------
+[Lorem ipsum dolor sit amet consectetur](https://example.com/some/long/path/that/goes/on?name=foo&page=2).  
+_This is the new line._
+
+[Lorem ipsum dolor sit amet consectetur](https://example.com/some/long/path/that/goes/on?name=foo&page=2)\
+This is the new line.
+
+_This is the new line._
+
+[Lorem ipsum dolor sit amet consectetur](https://example.com/some/long/path/that/goes/on?name=foo&page=2)\
+This is the new line.
+===
+
+===================== End =====================

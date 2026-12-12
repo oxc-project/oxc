@@ -13,3 +13,8 @@
 @include m($a: 1, /* c */ $b: 2);
 @include m( // c
   1 2, 3);
+// A comment after a keyword argument's `:` leads its value, never claimed past it
+@include m($a: /* c */ 1);
+@include m($a:
+  /* c */
+  1, $b: 2);

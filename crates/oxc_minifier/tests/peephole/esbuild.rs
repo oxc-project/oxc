@@ -1170,10 +1170,7 @@ fn test_minimize_exit_statements() {
         "function foo(x) { if (!x.y) return undefined; return x }",
         "function foo(x) { if (x.y) return x;}",
     );
-    test(
-        "function x() { if (y) return; function y() {} }",
-        "function x() { if (y) return; function y() { }}",
-    );
+    test("function x() { if (y) return; function y() {} }", "function x() {}");
     test("function x() { if (y) return; let y }", "function x() { if (y) return; let y;}");
     test("function x() { if (y) return; var y }", "function x() { if (!y) var y;}");
     test(
@@ -1655,7 +1652,7 @@ fn test_inline_single_use_variable() {
     );
     test(
         "var foo; function wrapper(arg0, arg1) { let x = foo; if (true) x++; return x}",
-        "var foo; function wrapper(arg0, arg1) { let x = foo; return x++, x;}",
+        "var foo; function wrapper(arg0, arg1) { let x = foo; return ++x;}",
     );
     test(
         "function wrapper(foo, arg0, arg1) { let x = foo; return x + x}",

@@ -4,11 +4,7 @@ use oxc_ast_visit::VisitJs;
 use oxc_ecmascript::BoundNames;
 use oxc_span::{SPAN, Span};
 use oxc_str::Ident;
-use oxc_syntax::{
-    node::NodeId,
-    scope::ScopeId,
-    symbol::{SymbolFlags, SymbolId},
-};
+use oxc_syntax::{scope::ScopeId, symbol::SymbolId};
 
 use crate::traverse_context::redeclared_symbols;
 
@@ -21,27 +17,16 @@ impl<'a> VisitJs<'a> for KeepVar<'a> {
         // Only visit blocks where vars could be hoisted
         match it {
             Statement::BlockStatement(it) => self.visit_block_statement(it),
-            Statement::BreakStatement(it) => self.visit_break_statement(it),
-            Statement::ContinueStatement(it) => self.visit_continue_statement(it),
-            // Statement::DebuggerStatement(it) => self.visit_debugger_statement(it),
             Statement::DoWhileStatement(it) => self.visit_do_while_statement(it),
-            // Statement::EmptyStatement(it) => self.visit_empty_statement(it),
-            // Statement::ExpressionStatement(it) => self.visit_expression_statement(it),
             Statement::ForInStatement(it) => self.visit_for_in_statement(it),
             Statement::ForOfStatement(it) => self.visit_for_of_statement(it),
             Statement::ForStatement(it) => self.visit_for_statement(it),
             Statement::IfStatement(it) => self.visit_if_statement(it),
             Statement::LabeledStatement(it) => self.visit_labeled_statement(it),
-            // Statement::ReturnStatement(it) => self.visit_return_statement(it),
             Statement::SwitchStatement(it) => self.visit_switch_statement(it),
-            // Statement::ThrowStatement(it) => self.visit_throw_statement(it),
             Statement::TryStatement(it) => self.visit_try_statement(it),
             Statement::WhileStatement(it) => self.visit_while_statement(it),
             Statement::WithStatement(it) => self.visit_with_statement(it),
-            // match_declaration!(Statement) => visitor.visit_declaration(it.to_declaration()),
-            // match_module_declaration!(Statement) => {
-            // visitor.visit_module_declaration(it.to_module_declaration())
-            // }
             Statement::VariableDeclaration(decl) => self.visit_variable_declaration(decl),
             _ => {}
         }
@@ -142,12 +127,7 @@ impl<'a> KeepVar<'a> {
                 // The regenerated `var` redeclares the surviving catch parameter, which links
                 // that catch to `var_binding` (see `Scoping::catch_var_binding`).
                 if scoping.catch_var_binding(catch).is_none() {
-                    ctx.scoping_mut().add_symbol_redeclaration(
-                        catch,
-                        SymbolFlags::FunctionScopedVariable,
-                        NodeId::DUMMY,
-                        span,
-                    );
+                    ctx.add_var_redeclaration(catch, span);
                 }
                 debug_assert_eq!(ctx.scoping().catch_var_binding(catch), Some(var_binding));
                 catch

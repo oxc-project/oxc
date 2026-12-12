@@ -76,6 +76,10 @@ pub struct ReactCompilerOptions {
     /// @default false
     pub report_diagnostics: Option<bool>,
 
+    /// Include per-function outcomes for React Compiler candidates in the result.
+    /// @default false
+    pub report_compilation_outcomes: Option<bool>,
+
     /// React runtime target. React 17 and 18 use `react-compiler-runtime`;
     /// React 19 uses `react/compiler-runtime`.
     ///
@@ -317,6 +321,13 @@ impl TransformOptions {
         matches!(
             &self.react_compiler,
             Some(Either::B(options)) if options.report_diagnostics == Some(true)
+        )
+    }
+
+    pub(crate) fn report_compilation_outcomes(&self) -> bool {
+        matches!(
+            &self.react_compiler,
+            Some(Either::B(options)) if options.report_compilation_outcomes == Some(true)
         )
     }
 

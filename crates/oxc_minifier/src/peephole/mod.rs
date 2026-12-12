@@ -1,6 +1,8 @@
 mod convert_to_dotted_properties;
 mod fold_constants;
+mod iife;
 mod inline;
+mod inline_function;
 mod minimize_binary_expression;
 mod minimize_conditional_expression;
 mod minimize_conditions;
@@ -60,6 +62,19 @@ impl<'a> PeepholeOptimizations {
             }
         }
         None
+    }
+
+    /// For `x == null` / `null == x` (or `!=`), returns the non-null operand.
+    pub fn extract_null_comparison_operand<'b>(
+        binary_expr: &'b mut BinaryExpression<'a>,
+    ) -> Option<&'b mut Expression<'a>> {
+        if binary_expr.right.is_null() {
+            Some(&mut binary_expr.left)
+        } else if binary_expr.left.is_null() {
+            Some(&mut binary_expr.right)
+        } else {
+            None
+        }
     }
 
     /// A body-level statement is "declarative" if executing it cannot run user
@@ -210,8 +225,8 @@ impl<'a> PeepholeOptimizations {
             return true;
         }
 
-        if let Some(sv) = ctx.state.symbols.value(symbol_id) {
-            sv.references.has_writes()
+        if ctx.state.symbols.value(symbol_id).is_some() {
+            ctx.state.symbols.references(symbol_id).has_writes()
         } else {
             scoping.symbol_is_mutated(symbol_id)
         }
@@ -405,7 +420,12 @@ impl<'a> Traverse<'a> for PeepholeOptimizations {
         stmts: &mut ArenaVec<'a, Statement<'a>>,
         ctx: &mut TraverseCtx<'a>,
     ) {
+        // Statement-list rewrites can revisit a statement after later declarators were
+        // traversed, so the in-order initialization proof must stay conservative here.
+        let was_reprocessing = std::mem::replace(&mut ctx.state.reprocessing_statements, true);
+        Self::inline_single_use_function_declarations(stmts, ctx);
         Self::minimize_statements(stmts, ctx);
+        ctx.state.reprocessing_statements = was_reprocessing;
     }
 
     fn enter_statement(&mut self, stmt: &mut Statement<'a>, ctx: &mut TraverseCtx<'a>) {
@@ -583,7 +603,7 @@ impl<'a> Traverse<'a> for PeepholeOptimizations {
                 }
                 Expression::ObjectExpression(e) => Self::fold_object_exp(e, ctx),
                 Expression::BinaryExpression(e) => {
-                    Self::substitute_swap_binary_expressions(e);
+                    Self::substitute_swap_binary_expressions(e, ctx);
                     Self::fold_binary_expr(expr, ctx);
                     Self::fold_binary_typeof_comparison(expr, ctx);
                     Self::fold_sequence_expression(expr, ctx);
@@ -594,14 +614,17 @@ impl<'a> Traverse<'a> for PeepholeOptimizations {
                     Self::substitute_typeof_undefined(expr, ctx);
                     Self::substitute_rotate_binary_expression(expr, ctx);
                 }
-                Expression::UnaryExpression(_) => {
+                Expression::UnaryExpression(e) => {
+                    if e.operator.is_not() {
+                        Self::minimize_expression_in_boolean_context(&mut e.argument, ctx);
+                    }
                     Self::fold_unary_expr(expr, ctx);
                     Self::minimize_unary(expr, ctx);
                     Self::substitute_unary_plus(expr, ctx);
                     Self::fold_sequence_expression(expr, ctx);
                 }
                 Expression::YieldExpression(e) => {
-                    Self::substitute_yield_expression(e);
+                    Self::substitute_yield_expression(e, ctx);
                     Self::fold_sequence_expression(expr, ctx);
                 }
                 Expression::AwaitExpression(_) => {
@@ -649,8 +672,11 @@ impl<'a> Traverse<'a> for PeepholeOptimizations {
                     Self::minimize_assignment_to_update_expression(expr, ctx);
                     Self::remove_unused_assignment_expr(expr, ctx);
                 }
-                Expression::SequenceExpression(_) => Self::remove_sequence_expression(expr, ctx),
-                Expression::ArrowFunctionExpression(e) => Self::substitute_arrow_expression(e),
+                Expression::SequenceExpression(_) => {
+                    Self::remove_sequence_expression(expr, ctx);
+                    Self::minimize_sequence_expression(expr, ctx);
+                }
+                Expression::ArrowFunctionExpression(e) => Self::substitute_arrow_expression(e, ctx),
                 Expression::FunctionExpression(e) => Self::try_remove_name_from_functions(e, ctx),
                 Expression::ClassExpression(e) => Self::try_remove_name_from_classes(e, ctx),
                 Expression::NewExpression(e) => {
@@ -669,15 +695,6 @@ impl<'a> Traverse<'a> for PeepholeOptimizations {
         }
     }
 
-    fn exit_unary_expression(&mut self, expr: &mut UnaryExpression<'a>, ctx: &mut TraverseCtx<'a>) {
-        if ctx.is_tree_shake_only() {
-            return;
-        }
-        if expr.operator.is_not() {
-            Self::minimize_expression_in_boolean_context(&mut expr.argument, ctx);
-        }
-    }
-
     fn enter_call_expression(&mut self, e: &mut CallExpression<'a>, ctx: &mut TraverseCtx<'a>) {
         if !ctx.is_tree_shake_only() {
             Self::init_iife_parameter_values(e, ctx);
@@ -687,7 +704,6 @@ impl<'a> Traverse<'a> for PeepholeOptimizations {
     fn exit_call_expression(&mut self, e: &mut CallExpression<'a>, ctx: &mut TraverseCtx<'a>) {
         if !ctx.is_tree_shake_only() {
             Self::substitute_call_expression(e, ctx);
-            Self::remove_empty_spread_arguments(&mut e.arguments);
         }
         // Re-evaluate each iteration: peephole folding/inlining may expose a
         // pure-eligible arg shape that `Normalize`'s one-shot pass missed.
@@ -697,7 +713,6 @@ impl<'a> Traverse<'a> for PeepholeOptimizations {
     fn exit_new_expression(&mut self, e: &mut NewExpression<'a>, ctx: &mut TraverseCtx<'a>) {
         if !ctx.is_tree_shake_only() {
             Self::substitute_new_expression(e, ctx);
-            Self::remove_empty_spread_arguments(&mut e.arguments);
         }
         Normalize::set_pure_or_no_side_effects_to_new_expr(e, ctx);
     }

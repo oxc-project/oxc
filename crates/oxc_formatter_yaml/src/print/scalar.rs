@@ -49,47 +49,35 @@ pub fn write_quoted(
         FlowScalarKind::Plain => unreachable!("plain scalars are not quoted"),
     };
 
-    if has_unreencodable_escape {
-        let quote = if kind == FlowScalarKind::QuoteDouble { "\"" } else { "'" };
-        write!(f, text(quote));
-        write_flow_scalar_content(kind, raw, multiline, f);
-        write!(f, text(quote));
+    let source_quote = if kind == FlowScalarKind::QuoteDouble { "\"" } else { "'" };
+    // The quote, and whether the content is re-encoded for it (only when it holds the other quote)
+    let (quote, reencode) = if has_unreencodable_escape {
+        (source_quote, false)
+    } else if raw.contains('"') {
+        ("'", kind == FlowScalarKind::QuoteDouble)
+    } else if raw.contains('\'') {
+        ("\"", kind == FlowScalarKind::QuoteSingle)
+    } else {
+        (f.options().single_quote.as_str(), false)
+    };
+    // Same quote, so nothing is re-encoded: printed as written, the scalar is one slice of the source
+    if quote == source_quote && content_prints_as_written(multiline, f) {
+        write!(f, text(source.text_for(&span)));
         return;
     }
+    let content = if !reencode {
+        raw
+    } else if kind == FlowScalarKind::QuoteDouble {
+        // `\"` unescapes to `"`; `'` must be doubled in single quotes.
+        // (The second replace may borrow the first's temporary: copy only the result into the arena.)
+        f.allocator().alloc_str(&raw.cow_replace("\\\"", "\"").cow_replace('\'', "''"))
+    } else {
+        // `''` unescapes to `'` (nothing else needs escaping in double quotes here)
+        arena_cow_str(&raw.cow_replace("''", "'"), f)
+    };
 
-    if raw.contains('"') {
-        // Re-quote with single quotes
-        write!(f, text("'"));
-        if kind == FlowScalarKind::QuoteDouble {
-            // `\"` unescapes to `"`; `'` must be doubled in single quotes.
-            // (The guarding `contains('"')` means the first replace always matches,
-            // so the chain is owned; copy it into the arena once.)
-            let content = raw.cow_replace("\\\"", "\"").cow_replace('\'', "''").into_owned();
-            write_flow_scalar_content(kind, f.allocator().alloc_str(&content), multiline, f);
-        } else {
-            write_flow_scalar_content(kind, raw, multiline, f);
-        }
-        write!(f, text("'"));
-        return;
-    }
-
-    if raw.contains('\'') {
-        // Re-quote with double quotes
-        write!(f, text("\""));
-        if kind == FlowScalarKind::QuoteSingle {
-            // `''` unescapes to `'` (nothing else needs escaping in double quotes here)
-            let content = raw.cow_replace("''", "'");
-            write_flow_scalar_content(kind, arena_cow_str(&content, f), multiline, f);
-        } else {
-            write_flow_scalar_content(kind, raw, multiline, f);
-        }
-        write!(f, text("\""));
-        return;
-    }
-
-    let quote = f.options().single_quote.as_str();
     write!(f, text(quote));
-    write_flow_scalar_content(kind, raw, multiline, f);
+    write_flow_scalar_content(kind, content, multiline, f);
     write!(f, text(quote));
 }
 
@@ -102,18 +90,16 @@ pub fn write_flow_scalar_content<'a>(
     multiline: bool,
     f: &mut YamlFormatter<'_, 'a>,
 ) {
-    let prose_wrap = f.options().prose_wrap;
-    // Fast path:
-    // a single-line scalar under `preserve` (the default) prints verbatim,
-    // skip the line-contents machinery and its allocations.
-    if prose_wrap == ProseWrap::Preserve && !multiline {
+    // Fast path: skip the line-contents machinery and its allocations
+    if content_prints_as_written(multiline, f) {
         if !content.is_empty() {
             write!(f, text(content));
         }
         return;
     }
+    let prose_wrap = f.options().prose_wrap;
     // Words fold to the arena lifetime:
-    // borrowed words already slice the arena-backed source, only owned (merged) words need an arena copy.
+    // borrowed words already slice the `'a` source, only owned (merged) words need an arena copy.
     let line_groups: Vec<Vec<&'a str>> = flow_scalar_line_contents(kind, content, prose_wrap)
         .into_iter()
         .map(|words| {
@@ -170,6 +156,12 @@ pub fn write_flow_scalar_content<'a>(
             write!(f, exact_line_breaks(separators));
         }
     }
+}
+
+/// Whether [write_flow_scalar_content] prints the content as written:
+/// a single-line scalar under `preserve` (the default).
+pub fn content_prints_as_written(multiline: bool, f: &YamlFormatter<'_, '_>) -> bool {
+    f.options().prose_wrap == ProseWrap::Preserve && !multiline
 }
 
 /// Prettier's `getFlowScalarLineContents`:

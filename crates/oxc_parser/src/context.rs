@@ -124,11 +124,6 @@ impl Context {
     }
 
     #[inline]
-    pub(crate) fn union_yield_if(self, include: bool) -> Self {
-        self.union_if(Self::Yield, include)
-    }
-
-    #[inline]
     fn union_if(self, other: Self, include: bool) -> Self {
         if include { self.union(other) } else { self }
     }

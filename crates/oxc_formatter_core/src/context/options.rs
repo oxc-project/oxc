@@ -56,11 +56,6 @@ impl LineEnding {
             LineEnding::Cr => b"\r",
         }
     }
-
-    /// Returns `true` if this is a [LineEnding::Crlf].
-    pub const fn is_carriage_return_line_feed(self) -> bool {
-        matches!(self, LineEnding::Crlf)
-    }
 }
 
 impl FromStr for LineEnding {

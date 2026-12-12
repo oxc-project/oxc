@@ -1,7 +1,8 @@
 use oxc_formatter_core::{
     Format, GroupId, MemoizeFormat, best_fitting,
     builders::{
-        align, expand_parent, group, hard_line_break, if_group_breaks, if_group_fits_on_line, space,
+        align, expand_parent, group, hard_line_break, if_group_breaks, if_group_fits_on_line,
+        space, text,
     },
     format_args, write,
 };
@@ -15,8 +16,8 @@ use crate::{
     context::YamlFormatContext,
     options::ProseWrap,
     print::{
-        YamlFormatter, column_of, format_with, source_starts_with_document_marker, to_span,
-        write_node, write_node_or_suppressed,
+        YamlFormatter, column_of, format_with, prints_as_written,
+        source_starts_with_document_marker, to_span, write_node, write_node_or_suppressed,
     },
 };
 
@@ -179,6 +180,11 @@ pub fn write_mapping_item<'a>(
         && key_absolutely_single_line
         && is_absolutely_single_line(value_content, f)
     {
+        // No comment is pending here, so `write_node` prints nothing else around either side
+        if let Some(pair) = verbatim_pair(key_node, value_node, space_before_colon, f) {
+            write!(f, text(pair));
+            return;
+        }
         write_key(item, f);
         if space_before_colon {
             write!(f, space());
@@ -374,6 +380,24 @@ fn write_value<'a>(item: &'a MappingItem<'a>, f: &mut YamlFormatter<'_, 'a>) {
     if let Some(value) = item.value_content() {
         write_node(value, f);
     }
+}
+
+/// The source text of `key: value` when both sides print as written
+/// and the source separates them with exactly the colon and one space.
+fn verbatim_pair<'a>(
+    key: &Node<'_>,
+    value: &Node<'_>,
+    space_before_colon: bool,
+    f: &YamlFormatter<'_, 'a>,
+) -> Option<&'a str> {
+    if !prints_as_written(key, f) || !prints_as_written(value, f) {
+        return None;
+    }
+    let source = f.context().source_text();
+    let (key, value) = (to_span(key.content.span()), to_span(value.content.span()));
+    let separator: &[u8] = if space_before_colon { b" : " } else { b": " };
+    (source.bytes_range(key.end, value.start) == separator)
+        .then(|| source.slice_range(key.start, value.end))
 }
 
 /// `isInlineNode`: scalars, aliases and flow collections are inline.

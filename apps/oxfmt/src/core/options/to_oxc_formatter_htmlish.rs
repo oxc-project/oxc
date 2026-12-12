@@ -1,7 +1,9 @@
 use oxc_formatter_core::{CoreFormatOptions, FormatOptions};
-use oxc_formatter_htmlish::{HtmlishFormatOptions, WhitespaceSensitivity};
+use oxc_formatter_htmlish::{AstroCompressHtml, HtmlishFormatOptions, WhitespaceSensitivity};
 
-use super::super::oxfmtrc::{FormatConfig, HtmlWhitespaceSensitivityConfig};
+use super::super::oxfmtrc::{
+    AstroCompressHtmlConfig, AstroUserConfig, FormatConfig, HtmlWhitespaceSensitivityConfig,
+};
 
 /// Convert `FormatConfig` into `HtmlishFormatOptions` for `oxc_formatter_htmlish`.
 ///
@@ -38,12 +40,30 @@ pub fn to_oxc_formatter_htmlish(
         options.vue_indent_script_and_style = vue_indent_script_and_style;
     }
 
+    if let Some(AstroUserConfig::Object(astro)) = &config.astro {
+        // [Prettier] astroCompressHTML: "jsx" | "html" | "none" (`astro.compressHTML`)
+        if let Some(compress_html) = astro.compress_html {
+            options.astro_compress_html = match compress_html {
+                AstroCompressHtmlConfig::Jsx => AstroCompressHtml::Jsx,
+                AstroCompressHtmlConfig::Html => AstroCompressHtml::Html,
+                AstroCompressHtmlConfig::None => AstroCompressHtml::None,
+            };
+        }
+        // [Prettier] astroAllowShorthand: boolean (`astro.allowShorthand`), unset keeps the form written
+        options.astro_allow_shorthand = astro.allow_shorthand;
+        // [Prettier] astroSkipFrontmatter: boolean (`astro.skipFrontmatter`)
+        options.astro_skip_frontmatter = astro.skip_frontmatter.unwrap_or(false);
+    }
+
     // [Oxfmt] sortTailwindcss: collect `class` (and `attributes`) classes for batch sorting.
     // napi only, like the JS / CSS mappers: the sorter itself is JS-side.
     #[cfg(feature = "napi")]
     {
         options.sort_tailwindcss =
-            config.tailwind_config().map(|tw_config| tw_config.attributes.unwrap_or_default());
+            config.tailwind_config().map(|tw| oxc_formatter_htmlish::SortTailwindcss {
+                attributes: tw.attributes.unwrap_or_default(),
+                preserve_whitespace: tw.preserve_whitespace.unwrap_or(false),
+            });
     }
 
     options

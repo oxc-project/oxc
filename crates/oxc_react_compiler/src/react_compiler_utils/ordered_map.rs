@@ -15,9 +15,7 @@
 use std::fmt;
 use std::hash::Hash;
 
-use oxc_allocator::{
-    Allocator, CloneIn, CloneInSemanticIds, HashMap as ArenaHashMap, Vec as ArenaVec,
-};
+use oxc_allocator::{Allocator, ArenaHashMap, ArenaVec, CloneIn, CloneInSemanticIds};
 use rustc_hash::FxHashMap;
 
 /// Insertion-ordered map with O(1) keyed lookup. Mirrors the subset of the

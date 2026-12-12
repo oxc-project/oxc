@@ -7,7 +7,7 @@ use std::{
 use rustc_hash::FxHashMap;
 
 use oxc_diagnostics::{DiagnosticSender, DiagnosticService, OxcDiagnostic};
-use oxc_span::{SourceType, Span};
+use oxc_span::SourceType;
 
 use crate::{
     AllowWarnDeny, DisableDirectives, FixKind, Fixer, LintService, LintServiceOptions, Linter,
@@ -22,8 +22,6 @@ pub struct LintRunner {
     lint_service: LintService,
     /// Type-aware tsgolint
     type_aware_linter: Option<TsGoLintState>,
-    /// Shared disable directives coordinator
-    directives_store: DirectivesStore,
     /// Current working directory
     cwd: PathBuf,
     fix_kind: FixKind,
@@ -33,12 +31,8 @@ pub struct LintRunner {
     regular_pass_writes_files: bool,
 }
 
-/// Manages disable directives across all linting engines.
-///
-/// This coordinator stores disable directives for each file and provides
-/// thread-safe access using a `Mutex<HashMap>`. The map is shared via `Arc`
-/// with `LintService` instances to enable consistent directive handling
-/// across regular and type-aware linting.
+/// Stores disable directives for each file. The regular lint runtime owns the
+/// store and shares its map with the type-aware pass.
 pub struct DirectivesStore {
     /// Map of file paths to their disable directives
     map: Arc<Mutex<FxHashMap<PathBuf, DisableDirectives>>>,
@@ -50,37 +44,15 @@ impl DirectivesStore {
         Self { map: Arc::new(Mutex::new(FxHashMap::default())) }
     }
 
-    /// Get the underlying map (for sharing with LintService)
-    pub fn map(&self) -> Arc<Mutex<FxHashMap<PathBuf, DisableDirectives>>> {
+    /// Shares the underlying map with the type-aware linter.
+    fn map(&self) -> Arc<Mutex<FxHashMap<PathBuf, DisableDirectives>>> {
         Arc::clone(&self.map)
     }
 
-    /// Check if a diagnostic should be disabled
-    ///
-    /// # Panics
-    /// Panics if the mutex is poisoned.
-    pub fn should_disable(&self, path: &Path, rule: &str, span: Span) -> bool {
-        let map = self.map.lock().expect("DirectivesStore mutex poisoned in should_disable");
-        if let Some(directives) = map.get(path) {
-            // Check with various rule name formats
-            directives.contains(rule, span)
-                || directives.contains(&format!("typescript-eslint/{rule}"), span)
-                || directives.contains(&format!("@typescript-eslint/{rule}"), span)
-        } else {
-            false
-        }
-    }
-
-    /// Insert disable directives for a file
-    ///
-    /// # Panics
-    /// Panics if the mutex is poisoned.
-    pub fn insert(&self, path: PathBuf, directives: DisableDirectives) {
+    pub(crate) fn insert(&self, path: PathBuf, directives: DisableDirectives) {
         self.map.lock().expect("DirectivesStore mutex poisoned in insert").insert(path, directives);
     }
 
-    /// Get disable directives for a file
-    ///
     /// Returns a clone of the directives for the given path, if they exist.
     ///
     /// # Panics
@@ -147,14 +119,6 @@ impl DirectivesStore {
                 tx_error.send(wrapped).expect("failed to send unused directive diagnostics");
             }
         }
-    }
-
-    /// Clear all disable directives
-    ///
-    /// # Panics
-    /// Panics if the mutex is poisoned.
-    pub fn clear(&self) {
-        self.map.lock().expect("DirectivesStore mutex poisoned in clear").clear();
     }
 
     /// Remove disable directives for a specific file
@@ -257,8 +221,6 @@ impl LintRunnerBuilder {
     /// # Errors
     /// Returns an error if the type-aware linter fails to initialize.
     pub fn build(self) -> Result<LintRunner, String> {
-        let directives_coordinator = DirectivesStore::new();
-
         let type_aware_linter = if self.type_aware_enabled {
             match TsGoLintState::try_new(
                 self.lint_service_options.cwd(),
@@ -281,13 +243,11 @@ impl LintRunnerBuilder {
 
         let cwd = self.lint_service_options.cwd().to_path_buf();
         let regular_pass_writes_files = self.regular_linter.options().fix.is_some();
-        let mut lint_service = LintService::new(self.regular_linter, self.lint_service_options);
-        lint_service.set_disable_directives_map(directives_coordinator.map());
+        let lint_service = LintService::new(self.regular_linter, self.lint_service_options);
 
         Ok(LintRunner {
             lint_service,
             type_aware_linter,
-            directives_store: directives_coordinator,
             cwd,
             fix_kind: self.fix_kind,
             type_check_only: self.type_check_only,
@@ -337,7 +297,7 @@ impl LintRunner {
             .or_else(|| self.type_aware_linter.take().map(|linter| linter.start(files)));
         if let Some(type_aware_run) = type_aware_run {
             type_aware_run.finish(
-                self.directives_store.map(),
+                self.directives_coordinator().map(),
                 tx_error,
                 fs,
                 diff_manager,
@@ -361,8 +321,11 @@ impl LintRunner {
         let mut messages = self.lint_service.run_source(file_system, files.to_owned());
 
         if let Some(type_aware_linter) = &self.type_aware_linter {
-            let tsgo_messages =
-                type_aware_linter.lint_source(files, file_system, &self.directives_store.map())?;
+            let tsgo_messages = type_aware_linter.lint_source(
+                files,
+                file_system,
+                &self.directives_coordinator().map(),
+            )?;
             messages.extend(tsgo_messages);
         }
 
@@ -376,13 +339,18 @@ impl LintRunner {
         tx_error: &DiagnosticSender,
     ) {
         if let Some(severity) = severity {
-            self.directives_store.report_unused(severity, self.fix_kind, &self.cwd, tx_error);
+            self.directives_coordinator().report_unused(
+                severity,
+                self.fix_kind,
+                &self.cwd,
+                tx_error,
+            );
         }
     }
 
     /// Get the directives coordinator for external use
     pub fn directives_coordinator(&self) -> &DirectivesStore {
-        &self.directives_store
+        self.lint_service.directives_store()
     }
 
     /// Check if type-aware linting is enabled

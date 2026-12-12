@@ -5,16 +5,12 @@ use oxc_allocator::{ArenaVec, CloneIn, GetAllocator, ReplaceWith, TakeIn};
 use oxc_ast::ast::*;
 use oxc_compat::ESFeature;
 use oxc_ecmascript::{
-    BoundNames, ToNumber,
+    BoundNames, GlobalContext, ToNumber,
     constant_evaluation::{
         ConstantEvaluation, ConstantValue, DetermineValueType, evaluate_to_js_string,
     },
-    side_effects::{
-        MayHaveSideEffects, MayHaveSideEffectsContext, is_error_constructor,
-        is_typed_array_constructor,
-    },
+    side_effects::{MayHaveSideEffects, is_error_constructor, is_typed_array_constructor},
 };
-use oxc_semantic::ReferenceFlags;
 use oxc_span::{GetSpan, SPAN};
 use oxc_str::static_ident;
 use oxc_syntax::{
@@ -45,7 +41,7 @@ impl<'a> PeepholeOptimizations {
         // can turn `{ "x": x }` into `{ x: x }`, which then becomes a candidate
         // for shorthand normalisation in the same visit.
         Self::try_compress_property_key(&mut prop.key, ctx);
-        Self::normalize_object_property_shorthand(prop);
+        Self::normalize_object_property_shorthand(prop, ctx);
     }
 
     pub fn substitute_object_method_property(
@@ -61,9 +57,12 @@ impl<'a> PeepholeOptimizations {
     /// adjacent `if` statements with identical jump bodies) treat the two
     /// forms as different on the first pass and only converge on the second.
     ///
-    /// Output text is unchanged, so we deliberately do not record a
-    /// mutation.
-    fn normalize_object_property_shorthand(prop: &mut ObjectProperty<'a>) {
+    /// Output text is unchanged, but the AST is not, so record a change like
+    /// any other in-place rewrite.
+    fn normalize_object_property_shorthand(
+        prop: &mut ObjectProperty<'a>,
+        ctx: &mut TraverseCtx<'a>,
+    ) {
         if prop.shorthand {
             return;
         }
@@ -79,6 +78,7 @@ impl<'a> PeepholeOptimizations {
         // Converting would change observable behaviour, so bail out.
         if key.name == value.name && key.name != "__proto__" {
             prop.shorthand = true;
+            ctx.notice_change();
         }
     }
 
@@ -133,51 +133,49 @@ impl<'a> PeepholeOptimizations {
         prop: &mut MethodDefinition<'a>,
         ctx: &mut TraverseCtx<'a>,
     ) {
-        let property_key_parent: ClassPropertyKeyParent = prop.into();
-        // Only check for computed property restrictions if this is actually a computed property
-        if let PropertyKey::StringLiteral(str) = &prop.key
-            && str
-                .value
-                .as_str()
-                .is_some_and(|value| property_key_parent.should_keep_as_computed_property(value))
-        {
-            return;
-        }
-        Self::try_compress_property_key(&mut prop.key, ctx);
+        Self::substitute_class_property_key(&mut prop.key, prop.r#static, true, ctx);
     }
 
     pub fn substitute_property_definition(
         prop: &mut PropertyDefinition<'a>,
         ctx: &mut TraverseCtx<'a>,
     ) {
-        let property_key_parent: ClassPropertyKeyParent = prop.into();
-        // Only check for computed property restrictions if this is actually a computed property
-        if let PropertyKey::StringLiteral(str) = &prop.key
-            && str
-                .value
-                .as_str()
-                .is_some_and(|value| property_key_parent.should_keep_as_computed_property(value))
-        {
-            return;
-        }
-        Self::try_compress_property_key(&mut prop.key, ctx);
+        Self::substitute_class_property_key(&mut prop.key, prop.r#static, false, ctx);
     }
 
     pub fn substitute_accessor_property(
         prop: &mut AccessorProperty<'a>,
         ctx: &mut TraverseCtx<'a>,
     ) {
-        let property_key_parent: ClassPropertyKeyParent = prop.into();
-        // Only check for computed property restrictions if this is actually a computed property
-        if let PropertyKey::StringLiteral(str) = &prop.key
-            && str
-                .value
-                .as_str()
-                .is_some_and(|value| property_key_parent.should_keep_as_computed_property(value))
+        Self::substitute_class_property_key(&mut prop.key, prop.r#static, false, ctx);
+    }
+
+    /// Compress a class element's property key, preserving computed string keys that would
+    /// trigger early errors if made non-computed.
+    ///
+    /// <https://tc39.es/ecma262/2024/multipage/ecmascript-language-functions-and-classes.html#sec-static-semantics-classelementkind>
+    /// <https://tc39.es/ecma262/2024/multipage/ecmascript-language-functions-and-classes.html#sec-class-definitions-static-semantics-early-errors>
+    /// <https://arai-a.github.io/ecma262-compare/?pr=2417&id=sec-class-definitions-static-semantics-early-errors>
+    fn substitute_class_property_key(
+        key: &mut PropertyKey<'a>,
+        is_static: bool,
+        is_method: bool,
+        ctx: &mut TraverseCtx<'a>,
+    ) {
+        if let PropertyKey::StringLiteral(str) = &*key
+            && let Some(value) = str.value.as_str()
         {
-            return;
+            let keep_computed = match value {
+                "prototype" => is_static,
+                "constructor" => !is_method || !is_static,
+                "#constructor" => true,
+                _ => false,
+            };
+            if keep_computed {
+                return;
+            }
         }
-        Self::try_compress_property_key(&mut prop.key, ctx);
+        Self::try_compress_property_key(key, ctx);
     }
 
     pub fn substitute_for_statement(stmt: &mut ForStatement<'a>, ctx: &mut TraverseCtx<'a>) {
@@ -188,8 +186,17 @@ impl<'a> PeepholeOptimizations {
         decl: &mut VariableDeclaration<'a>,
         ctx: &mut TraverseCtx<'a>,
     ) {
+        if decl.kind != VariableDeclarationKind::Let {
+            return;
+        }
         for declarator in &mut decl.declarations {
-            Self::compress_variable_declarator(declarator, decl.kind, ctx);
+            // Destructuring Pattern has error throwing side effect.
+            if !declarator.id.is_destructuring_pattern()
+                && declarator.init.as_ref().is_some_and(|init| ctx.is_expression_undefined(init))
+                && let Some(old) = declarator.init.take()
+            {
+                ctx.drop_expression(&old);
+            }
         }
     }
 
@@ -208,17 +215,24 @@ impl<'a> PeepholeOptimizations {
         Self::substitute_chain_call_expression(e, ctx);
     }
 
-    pub fn substitute_swap_binary_expressions(e: &mut BinaryExpression<'a>) {
+    pub fn substitute_swap_binary_expressions(
+        e: &mut BinaryExpression<'a>,
+        ctx: &mut TraverseCtx<'a>,
+    ) {
         if e.operator.is_equality()
             && (e.left.is_literal() || e.left.is_no_substitution_template() || e.left.is_void_0())
             && !e.right.is_literal()
         {
             std::mem::swap(&mut e.left, &mut e.right);
+            ctx.notice_change();
         }
     }
 
     /// `() => { return foo })` -> `() => foo`
-    pub fn substitute_arrow_expression(arrow_expr: &mut ArrowFunctionExpression<'a>) {
+    pub fn substitute_arrow_expression(
+        arrow_expr: &mut ArrowFunctionExpression<'a>,
+        ctx: &mut TraverseCtx<'a>,
+    ) {
         if let Some(body) = arrow_expr.get_function_body_mut()
             && body.directives.is_empty()
             && body.statements.len() == 1
@@ -226,6 +240,7 @@ impl<'a> PeepholeOptimizations {
             && let Some(expr) = return_statement.argument.take()
         {
             arrow_expr.body = ArrowFunctionBody::from(expr);
+            ctx.notice_change();
         }
     }
 
@@ -584,7 +599,8 @@ impl<'a> PeepholeOptimizations {
         // The replacement must not alias `ReferenceId`s from the dropped subtree:
         // `replace_expression` walks the old tree and marks its references dead,
         // so a reused id would be pruned from scoping while still live in the
-        // program. Mint fresh references (same name, same resolution) instead.
+        // program. Mint fresh references (same name, same resolution) instead,
+        // counted so the bindings' per-pass read counts still match the AST.
         let typeof_symbol_id =
             ctx.scoping().get_reference(typeof_id_ref.reference_id()).symbol_id();
         let is_null_symbol_id =
@@ -599,7 +615,7 @@ impl<'a> PeepholeOptimizations {
             new_left_expr_binary.operator =
                 if inversed { BinaryOperator::Inequality } else { BinaryOperator::Equality };
             let fresh_reference_id =
-                ctx.create_reference(typeof_id_ref.name, typeof_symbol_id, ReferenceFlags::Read);
+                ctx.create_read_reference(typeof_id_ref.name, typeof_symbol_id);
             let BinaryExpression { left, right, .. } = &mut **new_left_expr_binary;
             for operand in [left, right] {
                 if let Expression::UnaryExpression(unary) = operand
@@ -613,12 +629,8 @@ impl<'a> PeepholeOptimizations {
             unreachable!();
         }
 
-        let is_null_id_ref = ctx.create_ident_expr(
-            is_null_id_ref.span,
-            is_null_id_ref.name,
-            is_null_symbol_id,
-            ReferenceFlags::Read,
-        );
+        let is_null_id_ref =
+            ctx.new_read_identifier(is_null_id_ref.span, is_null_id_ref.name, is_null_symbol_id);
 
         let new_right_expr = if inversed {
             Expression::new_unary_expression(SPAN, UnaryOperator::LogicalNot, is_null_id_ref, ctx)
@@ -844,12 +856,7 @@ impl<'a> PeepholeOptimizations {
                     ctx.scoping().get_reference(right.reference_id()).symbol_id(),
                 )),
                 Expression::StaticMemberExpression(sm) => {
-                    let Expression::Identifier(id) = &sm.object else {
-                        return;
-                    };
-                    if id.name != "arguments"
-                        || !ctx.is_global_reference(id)
-                        || sm.property.name != "length"
+                    if !ctx.is_global_expr("arguments", &sm.object) || sm.property.name != "length"
                     {
                         return;
                     }
@@ -909,11 +916,7 @@ impl<'a> PeepholeOptimizations {
                 return;
             }
             let Some(Expression::StaticMemberExpression(sm)) = &de.init else { return };
-            let Expression::Identifier(id) = &sm.object else { return };
-            if id.name != "arguments"
-                || !ctx.is_global_reference(id)
-                || sm.property.name != "length"
-            {
+            if !ctx.is_global_expr("arguments", &sm.object) || sm.property.name != "length" {
                 return;
             }
 
@@ -945,8 +948,7 @@ impl<'a> PeepholeOptimizations {
             match &de_r.init {
                 // Array(e > 1 ? e - 1 : 0) or Array(e)
                 Some(Expression::CallExpression(call)) => {
-                    let Expression::Identifier(id) = &call.callee else { return };
-                    if id.name != "Array" || !ctx.is_global_reference(id) {
+                    if !ctx.is_global_expr("Array", &call.callee) {
                         return;
                     }
                     if call.arguments.len() != 1 {
@@ -1085,30 +1087,10 @@ impl<'a> PeepholeOptimizations {
 
     /// Remove `void 0` from a non-delegating `yield`.
     /// `yield void 0` -> `yield`
-    pub fn substitute_yield_expression(expr: &mut YieldExpression<'a>) {
-        if !expr.delegate && expr.argument.as_ref().is_some_and(Expression::is_void_0) {
-            expr.argument = None;
-        }
-    }
-
-    fn compress_variable_declarator(
-        decl: &mut VariableDeclarator<'a>,
-        kind: VariableDeclarationKind,
-        ctx: &mut TraverseCtx<'a>,
-    ) {
-        // Destructuring Pattern has error throwing side effect.
-        if matches!(
-            kind,
-            VariableDeclarationKind::Const
-                | VariableDeclarationKind::Using
-                | VariableDeclarationKind::AwaitUsing
-        ) || decl.id.is_destructuring_pattern()
-        {
-            return;
-        }
-        if !kind.is_var()
-            && decl.init.as_ref().is_some_and(|init| ctx.is_expression_undefined(init))
-            && let Some(old) = decl.init.take()
+    pub fn substitute_yield_expression(expr: &mut YieldExpression<'a>, ctx: &mut TraverseCtx<'a>) {
+        if !expr.delegate
+            && expr.argument.as_ref().is_some_and(Expression::is_void_0)
+            && let Some(old) = expr.argument.take()
         {
             ctx.drop_expression(&old);
         }
@@ -1382,20 +1364,29 @@ impl<'a> PeepholeOptimizations {
                     .is_some_and(|mem_expr| mem_expr.is_specific_member_access("window", "Object"))
             {
                 let object = static_ident!("Object");
-                let reference_id = ctx.create_unbound_reference(object, ReferenceFlags::Read);
-                let new_callee = Expression::new_identifier_with_reference_id(
-                    call_expr.callee.span(),
-                    object,
-                    reference_id,
-                    ctx,
-                );
+                let new_callee = ctx.new_read_identifier(call_expr.callee.span(), object, None);
                 ctx.replace_expression(&mut call_expr.callee, new_callee);
             }
         }
     }
 
     pub fn substitute_template_literal(expr: &mut Expression<'a>, ctx: &mut TraverseCtx<'a>) {
-        let Expression::TemplateLiteral(t) = &*expr else { return };
+        let Expression::TemplateLiteral(t) = expr else { return };
+        // Tagged templates have observable raw text and do not reach this expression pass.
+        if !t.expressions.is_empty() {
+            for quasi in &mut t.quasis {
+                if !quasi.value.raw.contains('\\') {
+                    continue;
+                }
+                let Some(cooked) = quasi.value.cooked else { continue };
+                if !Self::is_escaped_template_literal_shorter(cooked, quasi.value.raw.len()) {
+                    continue;
+                }
+                let raw = Self::escape_string_for_template_literal(cooked);
+                quasi.value.raw = Str::from_cow_in(&raw, ctx);
+                ctx.notice_change();
+            }
+        }
         if t.may_have_side_effects(ctx) {
             return;
         }
@@ -1544,10 +1535,7 @@ impl<'a> PeepholeOptimizations {
         if inner_call.optional || inner_call.arguments.len() != 1 {
             return;
         }
-        let Expression::Identifier(callee) = &inner_call.callee else {
-            return;
-        };
-        if callee.name != "Object" || !ctx.is_global_reference(callee) {
+        if !ctx.is_global_expr("Object", &inner_call.callee) {
             return;
         }
 
@@ -1596,7 +1584,10 @@ impl<'a> PeepholeOptimizations {
     }
 
     /// `new Int8Array(0)` -> `new Int8Array()` (also for other TypedArrays)
-    pub fn substitute_typed_array_constructor(e: &mut NewExpression<'a>, ctx: &TraverseCtx<'a>) {
+    pub fn substitute_typed_array_constructor(
+        e: &mut NewExpression<'a>,
+        ctx: &mut TraverseCtx<'a>,
+    ) {
         let Expression::Identifier(ident) = &e.callee else { return };
         let name = ident.name.as_str();
         if !is_typed_array_constructor(name) || !ctx.is_global_reference(ident) {
@@ -1606,6 +1597,7 @@ impl<'a> PeepholeOptimizations {
             && e.arguments[0].as_expression().is_some_and(Expression::is_number_0)
         {
             e.arguments.clear();
+            ctx.notice_change();
         }
     }
 
@@ -1765,7 +1757,7 @@ impl<'a> PeepholeOptimizations {
         DELIMITERS.into_iter().find(|&delimiter| strings.clone().all(|s| !s.contains(delimiter)))
     }
 
-    pub fn substitute_catch_clause(catch: &mut CatchClause<'a>, ctx: &TraverseCtx<'a>) {
+    pub fn substitute_catch_clause(catch: &mut CatchClause<'a>, ctx: &mut TraverseCtx<'a>) {
         if ctx.supports_feature(ESFeature::ES2019OptionalCatchBinding)
             && let Some(param) = &catch.param
             && let BindingPattern::BindingIdentifier(ident) = &param.pattern
@@ -1779,6 +1771,7 @@ impl<'a> PeepholeOptimizations {
             && !Self::catch_body_has_same_name_var(&catch.body, ident.name)
         {
             catch.param = None;
+            ctx.notice_change();
         }
     }
 
@@ -1837,224 +1830,6 @@ impl<'a> PeepholeOptimizations {
         })
     }
 
-    /// Whether the expression's result will be discarded — bare expression
-    /// statement, or the init of a `var`/`let`/`const` whose binding is unused
-    /// by count. Used by the IIFE inliner to short-circuit
-    /// pure-annotated IIFEs to `void 0` so they drop regardless of body shape,
-    /// and to allow `(async () => {})()` / `(function* () {})()` (whose return
-    /// value isn't a meaningful result) to collapse in those positions too.
-    /// Fixes <https://github.com/oxc-project/oxc/issues/17480>.
-    fn is_expression_result_unused(ctx: &TraverseCtx<'a>) -> bool {
-        match ctx.parent() {
-            Ancestor::ExpressionStatementExpression(_) => true,
-            Ancestor::VariableDeclaratorInit(decl) => {
-                if !Self::can_remove_unused_declarators(ctx) {
-                    return false;
-                }
-                // `using` runs `[Symbol.dispose]` at scope exit.
-                let Ancestor::VariableDeclarationDeclarations(declaration) = ctx.ancestor(1) else {
-                    unreachable!();
-                };
-                if declaration.kind().is_using() {
-                    return false;
-                }
-                let BindingPattern::BindingIdentifier(ident) = decl.id() else {
-                    return false;
-                };
-                Self::symbol_is_unused_by_count(ident.symbol_id(), ctx)
-            }
-            _ => false,
-        }
-    }
-
-    /// Optimizes the usage of Immediately Invoked Function Expressions (IIFEs)
-    /// within the given expression and context by performing various substitutions
-    /// to clean up and simplify the code.
-    ///
-    /// - Replaces empty IIFEs (e.g., `(() => {})()` or `(function() {})()`) with the value `undefined`.
-    /// - Simplifies single-expression non-async arrow function IIFEs (e.g., `(() => foo())()` to `foo()`).
-    /// - Converts arrow function IIFEs that return void or execute one expression
-    ///   (e.g., `(() => { foo() })()` or `(() => { return foo() })()`) into simpler expressions.
-    pub fn substitute_iife_call(e: &mut Expression<'a>, ctx: &mut TraverseCtx<'a>) {
-        let Expression::CallExpression(call_expr) = e else { return };
-
-        if !call_expr.callee.is_function() {
-            return;
-        }
-
-        if !call_expr.arguments.is_empty() {
-            Self::substitute_empty_body_iife_call_with_args(e, ctx);
-            return;
-        }
-
-        let is_empty_iife = match &call_expr.callee {
-            Expression::FunctionExpression(f) => {
-                f.params.is_empty()
-                    && f.params
-                        .rest
-                        .as_ref()
-                        .is_none_or(|rest| rest.rest.argument.is_binding_identifier())
-                    && f.body.as_ref().is_some_and(|body| body.is_empty())
-                    // ignore async/generator if a return value is not used
-                    && ((!f.r#async && !f.generator) || Self::is_expression_result_unused(ctx))
-            }
-            Expression::ArrowFunctionExpression(f) => {
-                f.params.is_empty()
-                    && f.params
-                        .rest
-                        .as_ref()
-                        .is_none_or(|rest| rest.rest.argument.is_binding_identifier())
-                    && f.body.is_empty()
-                    // ignore async if a return value is not used
-                    && (!f.r#async || Self::is_expression_result_unused(ctx))
-            }
-            _ => false,
-        };
-
-        if is_empty_iife {
-            // Replace "(() => {})()" with "undefined"
-            // Replace "(function () => { return })()" with "undefined"
-            let new_value = Expression::new_void_0(call_expr.span, ctx);
-            ctx.replace_expression(e, new_value);
-            return;
-        }
-
-        // The callee here is always a function/arrow literal, so
-        // `manual_pure_functions` (which matches named paths like `styled`)
-        // can never apply — only an explicit `/* @__PURE__ */` annotation can.
-        let is_pure = call_expr.pure && ctx.annotations();
-
-        if let Expression::ArrowFunctionExpression(f) = &mut call_expr.callee
-            && !f.r#async
-            && !f.params.has_parameter()
-        {
-            if let Some(expr) = f.get_expression_mut() {
-                // Replace "(() => foo())()" with "foo()"
-                let new_value = if is_pure && Self::is_expression_result_unused(ctx) {
-                    Expression::new_void_0(call_expr.span, ctx)
-                } else if let Some(taken) = Self::try_take_iife_body(expr, is_pure, ctx) {
-                    // Replace "(() => o.f)()()" with "(0, o.f)()"
-                    Self::preserve_indirect_access_if_needed(call_expr.span, taken, ctx)
-                } else {
-                    return;
-                };
-                ctx.replace_expression(e, new_value);
-                return;
-            }
-            let Some(body) = f.get_function_body_mut() else { return };
-            if body.statements.len() != 1 || !body.directives.is_empty() {
-                return;
-            }
-            match &mut body.statements[0] {
-                Statement::ExpressionStatement(expr_stmt) => {
-                    // Replace "(() => { foo() })()" with "(foo(), undefined)"
-                    let new_value = if is_pure && Self::is_expression_result_unused(ctx) {
-                        Expression::new_void_0(call_expr.span, ctx)
-                    } else if let Some(taken) =
-                        Self::try_take_iife_body(&mut expr_stmt.expression, is_pure, ctx)
-                    {
-                        Self::join_sequence(
-                            expr_stmt.span,
-                            taken,
-                            Expression::new_void_0(call_expr.span, ctx),
-                            ctx,
-                        )
-                    } else {
-                        return;
-                    };
-
-                    ctx.replace_expression(e, new_value);
-                }
-                Statement::ReturnStatement(ret_stmt) => {
-                    if let Some(argument) = &mut ret_stmt.argument {
-                        // Replace "(() => { return foo() })()" with "foo()"
-                        let new_value = if is_pure && Self::is_expression_result_unused(ctx) {
-                            Expression::new_void_0(call_expr.span, ctx)
-                        } else if let Some(taken) = Self::try_take_iife_body(argument, is_pure, ctx)
-                        {
-                            // Replace "(() => { return o.f })()()" with "(0, o.f)()"
-                            Self::preserve_indirect_access_if_needed(call_expr.span, taken, ctx)
-                        } else {
-                            return;
-                        };
-                        ctx.replace_expression(e, new_value);
-                    }
-                }
-                _ => {}
-            }
-        }
-    }
-
-    /// `(() => {})(a, b)` → `(a, b, void 0)` — drop the wrapper when the body
-    /// is empty and every param is a bare identifier; spread args become
-    /// `[...a]` to keep the iterator-protocol invocation.
-    fn substitute_empty_body_iife_call_with_args(
-        e: &mut Expression<'a>,
-        ctx: &mut TraverseCtx<'a>,
-    ) {
-        let Expression::CallExpression(call_expr) = e else { return };
-
-        // Looser than the spec's `IsSimpleParameterList` (which forbids rest):
-        // a rest binding to an identifier is safe here — the empty body never
-        // observes the collected array.
-        let params_simple = |p: &FormalParameters<'a>| {
-            p.items
-                .iter()
-                .all(|item| item.pattern.is_binding_identifier() && item.initializer.is_none())
-                && p.rest.as_ref().is_none_or(|r| r.rest.argument.is_binding_identifier())
-        };
-
-        let is_drop_candidate = match &call_expr.callee {
-            Expression::FunctionExpression(f) => {
-                !f.r#async
-                    && !f.generator
-                    && f.body.as_ref().is_some_and(|b| b.is_empty())
-                    && params_simple(&f.params)
-            }
-            Expression::ArrowFunctionExpression(f) => {
-                !f.r#async && f.body.is_empty() && params_simple(&f.params)
-            }
-            _ => false,
-        };
-
-        if !is_drop_candidate {
-            return;
-        }
-
-        let span = call_expr.span;
-        let mut exprs = Self::fold_arguments_into_needed_expressions(&mut call_expr.arguments, ctx);
-        let new_value = if exprs.is_empty() {
-            Expression::new_void_0(span, ctx)
-        } else {
-            exprs.push(Expression::new_void_0(span, ctx));
-            Expression::new_sequence_expression(span, exprs, ctx)
-        };
-        ctx.replace_expression(e, new_value);
-    }
-
-    /// Take the IIFE body out for inlining and propagate `pure` onto a
-    /// call/new body. Bails in tree-shake-only mode — see the
-    /// `preserve_iife_in_dce_mode` test.
-    /// Returns `None` to signal the caller should leave the IIFE intact.
-    fn try_take_iife_body(
-        body: &mut Expression<'a>,
-        is_pure: bool,
-        ctx: &TraverseCtx<'a>,
-    ) -> Option<Expression<'a>> {
-        if ctx.is_tree_shake_only() {
-            return None;
-        }
-        let mut taken = body.take_in(ctx);
-        if is_pure {
-            match &mut taken {
-                Expression::CallExpression(c) => c.pure = true,
-                Expression::NewExpression(n) => n.pure = true,
-                _ => {}
-            }
-        }
-        Some(taken)
-    }
-
     fn transform_new_expr_to_call_expr(
         expr: Expression<'a>,
         ctx: &mut TraverseCtx<'a>,
@@ -2070,67 +1845,5 @@ impl<'a> PeepholeOptimizations {
             e.pure,
             ctx,
         )
-    }
-}
-
-struct ClassPropertyKeyParent {
-    pub ty: ClassPropertyKeyParentType,
-    /// Whether the property is static.
-    pub r#static: bool,
-}
-
-impl ClassPropertyKeyParent {
-    /// Whether the key should be kept as a computed property to avoid early errors.
-    ///
-    /// <https://tc39.es/ecma262/2024/multipage/ecmascript-language-functions-and-classes.html#sec-static-semantics-classelementkind>
-    /// <https://tc39.es/ecma262/2024/multipage/ecmascript-language-functions-and-classes.html#sec-class-definitions-static-semantics-early-errors>
-    /// <https://arai-a.github.io/ecma262-compare/?pr=2417&id=sec-class-definitions-static-semantics-early-errors>
-    fn should_keep_as_computed_property(&self, key: &str) -> bool {
-        match key {
-            "prototype" => self.r#static,
-            "constructor" => match self.ty {
-                // Uncaught SyntaxError: Class constructor may not be an accessor
-                ClassPropertyKeyParentType::MethodDefinition => !self.r#static,
-                // Uncaught SyntaxError: Classes may not have a field named 'constructor'
-                // Uncaught SyntaxError: Class constructor may not be a private method
-                ClassPropertyKeyParentType::AccessorProperty
-                | ClassPropertyKeyParentType::PropertyDefinition => true,
-            },
-            "#constructor" => true,
-            _ => false,
-        }
-    }
-}
-
-enum ClassPropertyKeyParentType {
-    PropertyDefinition,
-    AccessorProperty,
-    MethodDefinition,
-}
-
-impl From<&PropertyDefinition<'_>> for ClassPropertyKeyParent {
-    fn from(prop: &PropertyDefinition<'_>) -> Self {
-        Self { ty: ClassPropertyKeyParentType::PropertyDefinition, r#static: prop.r#static }
-    }
-}
-
-impl From<&AccessorProperty<'_>> for ClassPropertyKeyParent {
-    fn from(accessor: &AccessorProperty<'_>) -> Self {
-        Self { ty: ClassPropertyKeyParentType::AccessorProperty, r#static: accessor.r#static }
-    }
-}
-
-impl From<&MethodDefinition<'_>> for ClassPropertyKeyParent {
-    fn from(method: &MethodDefinition<'_>) -> Self {
-        Self { ty: ClassPropertyKeyParentType::MethodDefinition, r#static: method.r#static }
-    }
-}
-
-impl<T> From<&mut T> for ClassPropertyKeyParent
-where
-    ClassPropertyKeyParent: for<'a> std::convert::From<&'a T>,
-{
-    fn from(prop: &mut T) -> Self {
-        (&*prop).into()
     }
 }

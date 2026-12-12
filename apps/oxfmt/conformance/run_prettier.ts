@@ -14,6 +14,7 @@ import {
   type Divergence,
   listDivergences,
   checkStaleDivergences,
+  divergencesOf,
   inputVariants,
   readLineEndings,
   showLineEndings,
@@ -468,25 +469,46 @@ function printResult(
 
 /** Returns the rows given `listDivergences` lines, all a DIVERGENCES.md entry may list. */
 function writeReport(divergences: Divergence[]) {
+  // The `Why` reasons, in `FORMATTER_POLICY.md`'s order
+  const REASONS = ["semantics", "invariant", "uniform-rule", "cost", "style-hold"];
   const listable: string[] = [];
+  // An overview table of every language comes first, each language's lists follow
+  // Rates align right to line up their digits, the sparse counts center
+  const table = [
+    "## Summary",
+    "",
+    `| language | files | match | ${REASONS.join(" | ")} | ❓ |`,
+    `| :--- | ---: | ---: | ${REASONS.map(() => ":---:").join(" | ")} | :---: |`,
+  ];
   const lines: string[] = [];
   for (const language of new Set(Object.values(LANGUAGES))) {
     const rows = rowsByLanguage.get(language);
     if (!rows) continue;
     const sorted = [...rows].sort(([a], [b]) => a.localeCompare(b));
-    let total = 0;
-    let passed = 0;
-    for (const [, row] of sorted) {
-      total += row.total;
-      passed += row.passed;
+    // Counted per file, as DIVERGENCES.md lists them: a file passes when every run of it does.
+    // A differing file counts once, under the `Why` of the first entry listing it
+    const whys = new Map<string, number>();
+    let differ = 0;
+    let unclassified = 0;
+    for (const [path, row] of sorted) {
+      if (row.passed === row.total) continue;
+      differ++;
+      const why = divergencesOf(divergences, path)[0]?.[2];
+      if (why === undefined) unclassified++;
+      else whys.set(why, (whys.get(why) ?? 0) + 1);
     }
-    const summary = `${passed}/${total} (${((passed / total) * 100).toFixed(2)}%)`;
-    console.log(`[${language}] ${summary}`);
-    lines.push(`## ${language}`, "", summary, "");
+    const passed = sorted.length - differ;
+    const files = `${passed}/${sorted.length}`;
+    const match = `${((passed / sorted.length) * 100).toFixed(2)}%`;
+    console.log(`[${language}] ${files} files (${match})`);
+    // A zero is left blank, so a row of blanks reads as every file matching
+    const counts = [...REASONS.map((why) => whys.get(why)), unclassified].map((n) => n || "");
+    table.push(`| ${language} | ${files} | ${match} | ${counts.join(" | ")} |`);
+    const section: string[] = [];
 
     const lists: [string, (row: Row) => string | null, withRefs?: boolean][] = [
       [
-        "Failed",
+        "Differs from Prettier",
         (r) => {
           if (r.failed === 0) return null;
           const marks = "💥".repeat(r.failed) + "✨".repeat(r.passed);
@@ -514,13 +536,15 @@ function writeReport(divergences: Divergence[]) {
       const entries = withRefs
         ? listDivergences(divergences, items)
         : items.map(([, line]) => line);
-      lines.push(`### ${heading}`, "", ...entries, "");
+      section.push(`### ${heading}`, "", ...entries, "");
     }
+    // A language whose every file matches has nothing to list
+    if (section.length > 0) lines.push(`## ${language}`, "", ...section);
   }
 
   mkdirSync(SNAPSHOTS_DIR, { recursive: true });
   const outPath = join(SNAPSHOTS_DIR, "prettier.snap.md");
-  writeFileSync(outPath, lines.join("\n"));
+  writeFileSync(outPath, [...table, "", ...lines].join("\n"));
   console.log(`Report written to ${relative(process.cwd(), outPath)}`);
   return listable;
 }

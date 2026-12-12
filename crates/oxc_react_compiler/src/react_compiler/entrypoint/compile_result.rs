@@ -21,6 +21,30 @@ pub enum CompileResult<'a> {
     Fatal { diagnostics: Diagnostics },
 }
 
+/// The outcome of a React Compiler candidate in the original source.
+#[derive(Debug)]
+pub struct FunctionCompilationOutcome {
+    pub span: Span,
+    pub kind: FunctionCompilationOutcomeKind,
+    pub reason: Option<String>,
+    pub memo_slots: Option<u32>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FunctionCompilationOutcomeKind {
+    Compiled,
+    Bailout,
+    Skipped,
+    OptedOut,
+    Analyzed,
+}
+
+pub enum FunctionCompile<'a> {
+    Compiled(CodegenFunction<'a>),
+    Skipped(&'static str),
+    Analyzed,
+}
+
 /// Codegen output for a single compiled function.
 ///
 /// Stage 2: the generated AST fields are now arena-allocated oxc nodes (lifetime

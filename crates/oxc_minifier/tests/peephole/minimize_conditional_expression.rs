@@ -1,4 +1,7 @@
-use crate::{test, test_same, test_target};
+use crate::{
+    CompressOptions, CompressOptionsKeepNames, default_options, test, test_options, test_same,
+    test_same_options, test_target,
+};
 
 #[test]
 fn test_minimize_expr_condition() {
@@ -203,4 +206,33 @@ fn test_conditional_to_unary_plus_uses_to_boolean() {
     test("x = ('0.0' ? 1 : 0) || 2", "x = 1");
     // `ToNumber([])` is `0`, but every object is truthy.
     test("x = ([] ? 1 : 0) || 2", "x = 1");
+}
+
+#[test]
+fn test_keep_names_on_merged_conditional_assignments() {
+    let options =
+        CompressOptions { keep_names: CompressOptionsKeepNames::all_true(), ..default_options() };
+    // Merging would move the function or class out of the assignment that names it.
+    test_same_options("let f; x ? f = () => 1 : f = () => 2", &options);
+    test_same_options("let f; x ? f = () => 1 : f = 2", &options);
+    test_same_options("let f; x ? f = 1 : f = () => 2", &options);
+    test_same_options("function g(f, x) { x ? f ||= () => 1 : f ||= () => 2 }", &options);
+    test_options("let f; x ? f = class {} : f = class {}", "let f; x, f = class {}", &options);
+    // No name is inferred for these, so they still merge.
+    test_options("let f; x ? f = 1 : f = 2", "let f; f = x ? 1 : 2", &options);
+    test_options(
+        "let o = {}; x ? o.f = () => 1 : o.f = () => 2",
+        "let o = {}; o.f = x ? () => 1 : () => 2",
+        &options,
+    );
+    test_options(
+        "x ? this.f = () => 1 : this.f = () => 2",
+        "this.f = x ? () => 1 : () => 2",
+        &options,
+    );
+    test_options(
+        "function g(f, x) { x ? f += () => 1 : f += () => 2 }",
+        "function g(f, x) { f += x ? () => 1 : () => 2 }",
+        &options,
+    );
 }

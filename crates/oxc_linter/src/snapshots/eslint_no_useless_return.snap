@@ -110,6 +110,55 @@ source: crates/oxc_linter/src/tester.rs
   help: Remove this redundant `return` statement.
 
   ⚠ eslint(no-useless-return): Unnecessary return statement.
+   ╭─[no_useless_return.tsx:1:56]
+ 1 │ function foo() { switch (bar) { case 1: doSomething(); return; case 2: return; } }
+   ·                                                        ───────
+   ╰────
+  help: Remove this redundant `return` statement.
+
+  ⚠ eslint(no-useless-return): Unnecessary return statement.
+   ╭─[no_useless_return.tsx:1:72]
+ 1 │ function foo() { switch (bar) { case 1: doSomething(); return; case 2: return; } }
+   ·                                                                        ───────
+   ╰────
+  help: Remove this redundant `return` statement.
+
+  ⚠ eslint(no-useless-return): Unnecessary return statement.
+   ╭─[no_useless_return.tsx:1:56]
+ 1 │ function foo() { switch (bar) { case 1: doSomething(); return; case 2: return; default: return; } }
+   ·                                                        ───────
+   ╰────
+  help: Remove this redundant `return` statement.
+
+  ⚠ eslint(no-useless-return): Unnecessary return statement.
+   ╭─[no_useless_return.tsx:1:72]
+ 1 │ function foo() { switch (bar) { case 1: doSomething(); return; case 2: return; default: return; } }
+   ·                                                                        ───────
+   ╰────
+  help: Remove this redundant `return` statement.
+
+  ⚠ eslint(no-useless-return): Unnecessary return statement.
+   ╭─[no_useless_return.tsx:1:89]
+ 1 │ function foo() { switch (bar) { case 1: doSomething(); return; case 2: return; default: return; } }
+   ·                                                                                         ───────
+   ╰────
+  help: Remove this redundant `return` statement.
+
+  ⚠ eslint(no-useless-return): Unnecessary return statement.
+   ╭─[no_useless_return.tsx:1:56]
+ 1 │ function foo() { switch (bar) { case 1: doSomething(); return; case 2: return; case 3: break; } }
+   ·                                                        ───────
+   ╰────
+  help: Remove this redundant `return` statement.
+
+  ⚠ eslint(no-useless-return): Unnecessary return statement.
+   ╭─[no_useless_return.tsx:1:72]
+ 1 │ function foo() { switch (bar) { case 1: doSomething(); return; case 2: return; case 3: break; } }
+   ·                                                                        ───────
+   ╰────
+  help: Remove this redundant `return` statement.
+
+  ⚠ eslint(no-useless-return): Unnecessary return statement.
    ╭─[no_useless_return.tsx:1:39]
  1 │ function foo() { try {} catch (err) { return; } }
    ·                                       ───────

@@ -1,6 +1,10 @@
 use oxc_allocator::ArenaVec;
-use oxc_ast::ast::{Expression, SequenceExpression};
+use oxc_ast::ast::{
+    AssignmentTarget, Expression, IdentifierReference, SequenceExpression, SimpleAssignmentTarget,
+    UnaryOperator,
+};
 use oxc_span::Span;
+use oxc_syntax::symbol::{SymbolFlags, SymbolId};
 
 use crate::TraverseCtx;
 
@@ -60,5 +64,126 @@ impl<'a> PeepholeOptimizations {
         }
 
         seq.expressions.pop()
+    }
+
+    /// Whether `read` evaluated right after `prev` yields the same value as `prev`,
+    /// so the read can be replaced by `prev`: `x = e, x` -> `x = e`.
+    ///
+    /// Named function expression self-names are skipped because sloppy writes to them are
+    /// ignored, and Script-root bindings because they can be global accessor properties.
+    pub fn reads_last_assigned_local(
+        prev: &Expression<'a>,
+        read: &IdentifierReference<'a>,
+        ctx: &TraverseCtx<'a>,
+    ) -> bool {
+        let last = match prev {
+            Expression::SequenceExpression(seq) => Self::last_expression_in_sequence(seq),
+            _ => Some(prev),
+        };
+        let scoping = ctx.scoping();
+        if let Some(Expression::AssignmentExpression(assign)) = last
+            && let AssignmentTarget::AssignmentTargetIdentifier(target) = &assign.left
+            && let Some(symbol_id) = scoping.get_reference(target.reference_id()).symbol_id()
+        {
+            return scoping.get_reference(read.reference_id()).symbol_id() == Some(symbol_id)
+                && Self::is_collapsible_local_symbol(symbol_id, ctx);
+        }
+        false
+    }
+
+    /// Collapse an `UpdateExpression` into an immediately following read of the
+    /// same local binding within a `SequenceExpression` when the read is the
+    /// first-evaluated operand (excluding `delete`):
+    /// - `U--, U === 0` -> `--U === 0`
+    /// - `U++, !U` -> `!++U`
+    pub fn minimize_sequence_expression(expr: &mut Expression<'a>, ctx: &mut TraverseCtx<'a>) {
+        let Expression::SequenceExpression(seq) = expr else { return };
+        if seq.expressions.len() < 2 {
+            return;
+        }
+
+        let mut write = 1;
+        for read in 1..seq.expressions.len() {
+            if let Some(symbol_id) =
+                Self::collapsible_local_update(&seq.expressions[write - 1], ctx)
+            {
+                let (head, tail) = seq.expressions.split_at_mut(read);
+                if let Some(slot) =
+                    Self::first_evaluated_symbol_read_mut(&mut tail[0], symbol_id, ctx)
+                {
+                    if let Expression::UpdateExpression(update) = &mut head[write - 1] {
+                        update.prefix = true;
+                    }
+                    ctx.drop_expression(slot);
+                    std::mem::swap(&mut head[write - 1], slot);
+                    seq.expressions.swap(write - 1, read);
+                    continue;
+                }
+            }
+            seq.expressions.swap(write, read);
+            write += 1;
+        }
+        debug_assert!(
+            seq.expressions[write..].iter().all(|expr| matches!(expr, Expression::Identifier(_)))
+        );
+        seq.expressions.truncate(write);
+
+        if seq.expressions.len() == 1 {
+            let single = seq.expressions.pop().unwrap();
+            ctx.replace_expression(expr, single);
+        }
+    }
+
+    fn is_collapsible_local_symbol(symbol_id: SymbolId, ctx: &TraverseCtx<'a>) -> bool {
+        let scoping = ctx.scoping();
+        if scoping.symbol_flags(symbol_id).contains(SymbolFlags::FunctionExpression) {
+            return false;
+        }
+        !(ctx.source_type().is_script()
+            && scoping.symbol_scope_id(symbol_id) == scoping.root_scope_id())
+    }
+
+    fn collapsible_local_update(expr: &Expression<'a>, ctx: &TraverseCtx<'a>) -> Option<SymbolId> {
+        let Expression::UpdateExpression(update) = expr else { return None };
+        let SimpleAssignmentTarget::AssignmentTargetIdentifier(target) = &update.argument else {
+            return None;
+        };
+        let symbol_id = ctx.scoping().get_reference(target.reference_id()).symbol_id()?;
+        Self::is_collapsible_local_symbol(symbol_id, ctx).then_some(symbol_id)
+    }
+
+    fn first_evaluated_symbol_read_mut<'e>(
+        expr: &'e mut Expression<'a>,
+        symbol_id: SymbolId,
+        ctx: &TraverseCtx<'a>,
+    ) -> Option<&'e mut Expression<'a>> {
+        match expr {
+            Expression::Identifier(ident)
+                if ctx.scoping().get_reference(ident.reference_id()).symbol_id()
+                    == Some(symbol_id) =>
+            {
+                Some(expr)
+            }
+            Expression::BinaryExpression(bin) => {
+                Self::first_evaluated_symbol_read_mut(&mut bin.left, symbol_id, ctx)
+            }
+            Expression::LogicalExpression(logical) => {
+                Self::first_evaluated_symbol_read_mut(&mut logical.left, symbol_id, ctx)
+            }
+            Expression::ConditionalExpression(cond) => {
+                Self::first_evaluated_symbol_read_mut(&mut cond.test, symbol_id, ctx)
+            }
+            Expression::UnaryExpression(unary) if unary.operator != UnaryOperator::Delete => {
+                Self::first_evaluated_symbol_read_mut(&mut unary.argument, symbol_id, ctx)
+            }
+            Expression::AwaitExpression(await_expr) => {
+                Self::first_evaluated_symbol_read_mut(&mut await_expr.argument, symbol_id, ctx)
+            }
+            Expression::YieldExpression(yield_expr) => yield_expr
+                .argument
+                .as_mut()
+                .and_then(|arg| Self::first_evaluated_symbol_read_mut(arg, symbol_id, ctx)),
+            _ => None,
+        }
     }
 }

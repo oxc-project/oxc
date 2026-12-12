@@ -55,6 +55,13 @@ describe("simple", () => {
     expect(ret.errors.length).toBe(0);
   });
 
+  it("rejects empty legalComments.linked path", () => {
+    const ret = minifySync("test.js", "foo();", { codegen: { legalComments: { linked: "" } } });
+    expect(ret.errors.length).toBe(1);
+    expect(ret.errors[0].message).toContain("legalComments.linked must be a non-empty path");
+    expect(ret.errors[0].codeframe).toBeNull();
+  });
+
   it("defaults to esnext", () => {
     const code = "try { foo } catch (e) {}";
     const ret = minifySync("test.js", code);
@@ -100,6 +107,30 @@ it.each([
   const ret = minifySync(filename, source, { compress: { unused: false }, mangle });
   expect(ret.errors).toEqual([]);
   expect(runInNewContext(ret.code)).toBe(1);
+});
+
+describe("module option", () => {
+  it("parses as a script with module: false when the filename has no JS extension", () => {
+    const source = `(function () {
+  var log = [], bank = { kind: "bank" }, click;
+  if (bank) { function draw() { log.push("draw " + bank.kind); } click = function () { draw(); }; }
+  var imgs = { kind: "imgs" };
+  if (imgs) { function set(v) { log.push("set " + v); } set(imgs.kind); }
+  click();
+  result = log.join(", ");
+})();`;
+    const ret = minifySync("page.html inline <script>", source, { module: false });
+    expect(ret.errors).toEqual([]);
+    const context: { result?: string } = {};
+    runInNewContext(ret.code, context);
+    expect(context.result).toBe("set imgs, draw bank");
+  });
+
+  it("keeps TypeScript from the filename with module: false", () => {
+    const ret = minifySync("test.ts", "let x: number = 1; console.log(x);", { module: false });
+    expect(ret.errors).toEqual([]);
+    expect(ret.code).toBe("let x:number=1;console.log(1);");
+  });
 });
 
 describe("treeshake options", () => {
@@ -176,6 +207,7 @@ describe("treeshake options", () => {
     });
     expect(ret.errors.length).toBe(1);
     expect(ret.errors[0].message).toContain("Invalid propertyReadSideEffects value");
+    expect(ret.errors[0].codeframe).toBeNull();
   });
 });
 
@@ -372,6 +404,7 @@ describe("property mangling", () => {
     const ret = minifySync("test.js", "obj._field;", { mangleProps: mangleProps as any });
     expect(ret.errors).toHaveLength(1);
     expect(ret.errors[0].message).toContain(message);
+    expect(ret.errors[0].codeframe).toBeNull();
     expect(ret.mangleCache).toBeUndefined();
   });
 });

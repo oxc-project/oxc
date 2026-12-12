@@ -109,8 +109,26 @@ impl<'a> DetermineValueType<'a> for Expression<'a> {
             Expression::ParenthesizedExpression(e) => e.expression.value_type(ctx),
             Expression::StaticMemberExpression(e) => e.value_type(ctx),
             Expression::NewExpression(e) => e.value_type(ctx),
+            Expression::CallExpression(e) => e
+                .callee
+                .as_member_expression()
+                .filter(|m| !m.optional() && matches!(m.object(), Expression::StringLiteral(_)))
+                .and_then(|m| m.static_property_name()?.as_str().map(string_method_value_type))
+                .unwrap_or(ValueType::Undetermined),
             _ => ValueType::Undetermined,
         }
+    }
+}
+
+/// Result type of a `String.prototype` method that constant evaluation folds, assuming the
+/// method is unmodified. `Undetermined` for any other method.
+pub fn string_method_value_type(name: &str) -> ValueType {
+    match name {
+        "toLowerCase" | "toUpperCase" | "trim" | "trimStart" | "trimEnd" | "substring"
+        | "slice" | "charAt" | "replace" | "replaceAll" => ValueType::String,
+        "indexOf" | "lastIndexOf" | "charCodeAt" => ValueType::Number,
+        "startsWith" => ValueType::Boolean,
+        _ => ValueType::Undetermined,
     }
 }
 
@@ -118,9 +136,12 @@ impl<'a> DetermineValueType<'a> for BinaryExpression<'a> {
     fn value_type(&self, ctx: &impl GlobalContext<'a>) -> ValueType {
         match self.operator {
             BinaryOperator::Addition => {
-                let left = self.left.to_primitive(ctx);
                 let right = self.right.to_primitive(ctx);
-                if left.is_string() == Some(true) || right.is_string() == Some(true) {
+                if right.is_string() == Some(true) {
+                    return ValueType::String;
+                }
+                let left = self.left.to_primitive(ctx);
+                if left.is_string() == Some(true) {
                     return ValueType::String;
                 }
                 let left_to_numeric_type = left.to_numeric(ctx);

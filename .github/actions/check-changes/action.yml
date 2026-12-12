@@ -47,5 +47,5 @@ runs:
         if [ -n "$INPUT_PATHS" ]; then
           ARGS+=("--paths" "$INPUT_PATHS")
         fi
-        SHOULD_RUN=$(node .github/scripts/check-changes.js "${ARGS[@]}")
+        SHOULD_RUN=$(node .github/scripts/check-changes.mts "${ARGS[@]}")
         echo "changed=$SHOULD_RUN" >> $GITHUB_OUTPUT

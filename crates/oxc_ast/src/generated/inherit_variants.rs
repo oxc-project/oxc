@@ -1872,6 +1872,812 @@ impl<'a> From<MemberExpression<'a>> for SimpleAssignmentTarget<'a> {
     }
 }
 
+impl<'a> ArrayAssignmentTargetElement<'a> {
+    /// Return if an [`ArrayAssignmentTargetElement`] is an [`AssignmentTargetMaybeDefault`].
+    #[inline]
+    pub fn is_assignment_target_maybe_default(&self) -> bool {
+        matches!(
+            self,
+            Self::AssignmentTargetWithDefault(_)
+                | Self::AssignmentTargetIdentifier(_)
+                | Self::TSAsExpression(_)
+                | Self::TSSatisfiesExpression(_)
+                | Self::TSNonNullExpression(_)
+                | Self::TSTypeAssertion(_)
+                | Self::ComputedMemberExpression(_)
+                | Self::StaticMemberExpression(_)
+                | Self::PrivateFieldExpression(_)
+                | Self::ArrayAssignmentTarget(_)
+                | Self::ObjectAssignmentTarget(_)
+        )
+    }
+
+    /// Convert an [`ArrayAssignmentTargetElement`] to an [`AssignmentTargetMaybeDefault`].
+    ///
+    /// # Panics
+    /// Panics if not convertible.
+    #[inline]
+    pub fn into_assignment_target_maybe_default(self) -> AssignmentTargetMaybeDefault<'a> {
+        AssignmentTargetMaybeDefault::try_from(self).unwrap()
+    }
+
+    /// Convert an [`&ArrayAssignmentTargetElement`] to an [`&AssignmentTargetMaybeDefault`].
+    ///
+    /// [`&ArrayAssignmentTargetElement`]: ArrayAssignmentTargetElement
+    /// [`&AssignmentTargetMaybeDefault`]: AssignmentTargetMaybeDefault
+    #[inline]
+    pub fn as_assignment_target_maybe_default(&self) -> Option<&AssignmentTargetMaybeDefault<'a>> {
+        if self.is_assignment_target_maybe_default() {
+            // SAFETY: Transmute is safe because discriminants + types are identical between
+            // `parent` and `child` for the shared variants
+            Some(unsafe { NonNull::from_ref(self).cast::<AssignmentTargetMaybeDefault>().as_ref() })
+        } else {
+            None
+        }
+    }
+
+    /// Convert an [`&mut ArrayAssignmentTargetElement`] to an [`&mut AssignmentTargetMaybeDefault`].
+    ///
+    /// [`&mut ArrayAssignmentTargetElement`]: ArrayAssignmentTargetElement
+    /// [`&mut AssignmentTargetMaybeDefault`]: AssignmentTargetMaybeDefault
+    #[inline]
+    pub fn as_assignment_target_maybe_default_mut(
+        &mut self,
+    ) -> Option<&mut AssignmentTargetMaybeDefault<'a>> {
+        if self.is_assignment_target_maybe_default() {
+            // SAFETY: Transmute is safe because discriminants + types are identical between
+            // `parent` and `child` for the shared variants
+            Some(unsafe { NonNull::from_mut(self).cast::<AssignmentTargetMaybeDefault>().as_mut() })
+        } else {
+            None
+        }
+    }
+
+    /// Convert an [`&ArrayAssignmentTargetElement`] to an [`&AssignmentTargetMaybeDefault`].
+    ///
+    /// # Panics
+    /// Panics if not convertible.
+    ///
+    /// [`&ArrayAssignmentTargetElement`]: ArrayAssignmentTargetElement
+    /// [`&AssignmentTargetMaybeDefault`]: AssignmentTargetMaybeDefault
+    #[inline]
+    pub fn to_assignment_target_maybe_default(&self) -> &AssignmentTargetMaybeDefault<'a> {
+        self.as_assignment_target_maybe_default().unwrap()
+    }
+
+    /// Convert an [`&mut ArrayAssignmentTargetElement`] to an [`&mut AssignmentTargetMaybeDefault`].
+    ///
+    /// # Panics
+    /// Panics if not convertible.
+    ///
+    /// [`&mut ArrayAssignmentTargetElement`]: ArrayAssignmentTargetElement
+    /// [`&mut AssignmentTargetMaybeDefault`]: AssignmentTargetMaybeDefault
+    #[inline]
+    pub fn to_assignment_target_maybe_default_mut(
+        &mut self,
+    ) -> &mut AssignmentTargetMaybeDefault<'a> {
+        self.as_assignment_target_maybe_default_mut().unwrap()
+    }
+}
+
+impl<'a> AssignmentTargetMaybeDefault<'a> {
+    /// Convert an [`&AssignmentTargetMaybeDefault`] to an [`&ArrayAssignmentTargetElement`].
+    ///
+    /// [`&AssignmentTargetMaybeDefault`]: AssignmentTargetMaybeDefault
+    /// [`&ArrayAssignmentTargetElement`]: ArrayAssignmentTargetElement
+    #[inline]
+    pub fn as_array_assignment_target_element(&self) -> &ArrayAssignmentTargetElement<'a> {
+        // SAFETY: Transmute is safe because discriminants + types are identical between
+        // `parent` and `child` for the shared variants
+        unsafe { NonNull::from_ref(self).cast::<ArrayAssignmentTargetElement>().as_ref() }
+    }
+}
+
+impl<'a> TryFrom<ArrayAssignmentTargetElement<'a>> for AssignmentTargetMaybeDefault<'a> {
+    type Error = ();
+
+    /// Convert an [`ArrayAssignmentTargetElement`] to an [`AssignmentTargetMaybeDefault`].
+    ///
+    /// # Errors
+    /// Returns `Err` if not convertible.
+    #[inline]
+    fn try_from(value: ArrayAssignmentTargetElement<'a>) -> Result<Self, Self::Error> {
+        // Compiler should implement this as a check of discriminant and then zero-cost transmute,
+        // as discriminants for `parent` and `child` are aligned
+        match value {
+            ArrayAssignmentTargetElement::AssignmentTargetWithDefault(o) => {
+                Ok(AssignmentTargetMaybeDefault::AssignmentTargetWithDefault(o))
+            }
+            ArrayAssignmentTargetElement::AssignmentTargetIdentifier(o) => {
+                Ok(AssignmentTargetMaybeDefault::AssignmentTargetIdentifier(o))
+            }
+            ArrayAssignmentTargetElement::TSAsExpression(o) => {
+                Ok(AssignmentTargetMaybeDefault::TSAsExpression(o))
+            }
+            ArrayAssignmentTargetElement::TSSatisfiesExpression(o) => {
+                Ok(AssignmentTargetMaybeDefault::TSSatisfiesExpression(o))
+            }
+            ArrayAssignmentTargetElement::TSNonNullExpression(o) => {
+                Ok(AssignmentTargetMaybeDefault::TSNonNullExpression(o))
+            }
+            ArrayAssignmentTargetElement::TSTypeAssertion(o) => {
+                Ok(AssignmentTargetMaybeDefault::TSTypeAssertion(o))
+            }
+            ArrayAssignmentTargetElement::ComputedMemberExpression(o) => {
+                Ok(AssignmentTargetMaybeDefault::ComputedMemberExpression(o))
+            }
+            ArrayAssignmentTargetElement::StaticMemberExpression(o) => {
+                Ok(AssignmentTargetMaybeDefault::StaticMemberExpression(o))
+            }
+            ArrayAssignmentTargetElement::PrivateFieldExpression(o) => {
+                Ok(AssignmentTargetMaybeDefault::PrivateFieldExpression(o))
+            }
+            ArrayAssignmentTargetElement::ArrayAssignmentTarget(o) => {
+                Ok(AssignmentTargetMaybeDefault::ArrayAssignmentTarget(o))
+            }
+            ArrayAssignmentTargetElement::ObjectAssignmentTarget(o) => {
+                Ok(AssignmentTargetMaybeDefault::ObjectAssignmentTarget(o))
+            }
+            _ => Err(()),
+        }
+    }
+}
+
+impl<'a> From<AssignmentTargetMaybeDefault<'a>> for ArrayAssignmentTargetElement<'a> {
+    /// Convert an [`AssignmentTargetMaybeDefault`] to an [`ArrayAssignmentTargetElement`].
+    #[inline]
+    fn from(value: AssignmentTargetMaybeDefault<'a>) -> Self {
+        // Compiler should implement this as zero-cost transmute as discriminants
+        // for `child` and `parent` are aligned
+        match value {
+            AssignmentTargetMaybeDefault::AssignmentTargetWithDefault(o) => {
+                ArrayAssignmentTargetElement::AssignmentTargetWithDefault(o)
+            }
+            AssignmentTargetMaybeDefault::AssignmentTargetIdentifier(o) => {
+                ArrayAssignmentTargetElement::AssignmentTargetIdentifier(o)
+            }
+            AssignmentTargetMaybeDefault::TSAsExpression(o) => {
+                ArrayAssignmentTargetElement::TSAsExpression(o)
+            }
+            AssignmentTargetMaybeDefault::TSSatisfiesExpression(o) => {
+                ArrayAssignmentTargetElement::TSSatisfiesExpression(o)
+            }
+            AssignmentTargetMaybeDefault::TSNonNullExpression(o) => {
+                ArrayAssignmentTargetElement::TSNonNullExpression(o)
+            }
+            AssignmentTargetMaybeDefault::TSTypeAssertion(o) => {
+                ArrayAssignmentTargetElement::TSTypeAssertion(o)
+            }
+            AssignmentTargetMaybeDefault::ComputedMemberExpression(o) => {
+                ArrayAssignmentTargetElement::ComputedMemberExpression(o)
+            }
+            AssignmentTargetMaybeDefault::StaticMemberExpression(o) => {
+                ArrayAssignmentTargetElement::StaticMemberExpression(o)
+            }
+            AssignmentTargetMaybeDefault::PrivateFieldExpression(o) => {
+                ArrayAssignmentTargetElement::PrivateFieldExpression(o)
+            }
+            AssignmentTargetMaybeDefault::ArrayAssignmentTarget(o) => {
+                ArrayAssignmentTargetElement::ArrayAssignmentTarget(o)
+            }
+            AssignmentTargetMaybeDefault::ObjectAssignmentTarget(o) => {
+                ArrayAssignmentTargetElement::ObjectAssignmentTarget(o)
+            }
+        }
+    }
+}
+
+impl<'a> ArrayAssignmentTargetElement<'a> {
+    /// Return if an [`ArrayAssignmentTargetElement`] is an [`AssignmentTarget`].
+    #[inline]
+    pub fn is_assignment_target(&self) -> bool {
+        matches!(
+            self,
+            Self::AssignmentTargetIdentifier(_)
+                | Self::TSAsExpression(_)
+                | Self::TSSatisfiesExpression(_)
+                | Self::TSNonNullExpression(_)
+                | Self::TSTypeAssertion(_)
+                | Self::ComputedMemberExpression(_)
+                | Self::StaticMemberExpression(_)
+                | Self::PrivateFieldExpression(_)
+                | Self::ArrayAssignmentTarget(_)
+                | Self::ObjectAssignmentTarget(_)
+        )
+    }
+
+    /// Convert an [`ArrayAssignmentTargetElement`] to an [`AssignmentTarget`].
+    ///
+    /// # Panics
+    /// Panics if not convertible.
+    #[inline]
+    pub fn into_assignment_target(self) -> AssignmentTarget<'a> {
+        AssignmentTarget::try_from(self).unwrap()
+    }
+
+    /// Convert an [`&ArrayAssignmentTargetElement`] to an [`&AssignmentTarget`].
+    ///
+    /// [`&ArrayAssignmentTargetElement`]: ArrayAssignmentTargetElement
+    /// [`&AssignmentTarget`]: AssignmentTarget
+    #[inline]
+    pub fn as_assignment_target(&self) -> Option<&AssignmentTarget<'a>> {
+        if self.is_assignment_target() {
+            // SAFETY: Transmute is safe because discriminants + types are identical between
+            // `parent` and `child` for the shared variants
+            Some(unsafe { NonNull::from_ref(self).cast::<AssignmentTarget>().as_ref() })
+        } else {
+            None
+        }
+    }
+
+    /// Convert an [`&mut ArrayAssignmentTargetElement`] to an [`&mut AssignmentTarget`].
+    ///
+    /// [`&mut ArrayAssignmentTargetElement`]: ArrayAssignmentTargetElement
+    /// [`&mut AssignmentTarget`]: AssignmentTarget
+    #[inline]
+    pub fn as_assignment_target_mut(&mut self) -> Option<&mut AssignmentTarget<'a>> {
+        if self.is_assignment_target() {
+            // SAFETY: Transmute is safe because discriminants + types are identical between
+            // `parent` and `child` for the shared variants
+            Some(unsafe { NonNull::from_mut(self).cast::<AssignmentTarget>().as_mut() })
+        } else {
+            None
+        }
+    }
+
+    /// Convert an [`&ArrayAssignmentTargetElement`] to an [`&AssignmentTarget`].
+    ///
+    /// # Panics
+    /// Panics if not convertible.
+    ///
+    /// [`&ArrayAssignmentTargetElement`]: ArrayAssignmentTargetElement
+    /// [`&AssignmentTarget`]: AssignmentTarget
+    #[inline]
+    pub fn to_assignment_target(&self) -> &AssignmentTarget<'a> {
+        self.as_assignment_target().unwrap()
+    }
+
+    /// Convert an [`&mut ArrayAssignmentTargetElement`] to an [`&mut AssignmentTarget`].
+    ///
+    /// # Panics
+    /// Panics if not convertible.
+    ///
+    /// [`&mut ArrayAssignmentTargetElement`]: ArrayAssignmentTargetElement
+    /// [`&mut AssignmentTarget`]: AssignmentTarget
+    #[inline]
+    pub fn to_assignment_target_mut(&mut self) -> &mut AssignmentTarget<'a> {
+        self.as_assignment_target_mut().unwrap()
+    }
+}
+
+impl<'a> AssignmentTarget<'a> {
+    /// Convert an [`&AssignmentTarget`] to an [`&ArrayAssignmentTargetElement`].
+    ///
+    /// [`&AssignmentTarget`]: AssignmentTarget
+    /// [`&ArrayAssignmentTargetElement`]: ArrayAssignmentTargetElement
+    #[inline]
+    pub fn as_array_assignment_target_element(&self) -> &ArrayAssignmentTargetElement<'a> {
+        // SAFETY: Transmute is safe because discriminants + types are identical between
+        // `parent` and `child` for the shared variants
+        unsafe { NonNull::from_ref(self).cast::<ArrayAssignmentTargetElement>().as_ref() }
+    }
+}
+
+impl<'a> TryFrom<ArrayAssignmentTargetElement<'a>> for AssignmentTarget<'a> {
+    type Error = ();
+
+    /// Convert an [`ArrayAssignmentTargetElement`] to an [`AssignmentTarget`].
+    ///
+    /// # Errors
+    /// Returns `Err` if not convertible.
+    #[inline]
+    fn try_from(value: ArrayAssignmentTargetElement<'a>) -> Result<Self, Self::Error> {
+        // Compiler should implement this as a check of discriminant and then zero-cost transmute,
+        // as discriminants for `parent` and `child` are aligned
+        match value {
+            ArrayAssignmentTargetElement::AssignmentTargetIdentifier(o) => {
+                Ok(AssignmentTarget::AssignmentTargetIdentifier(o))
+            }
+            ArrayAssignmentTargetElement::TSAsExpression(o) => {
+                Ok(AssignmentTarget::TSAsExpression(o))
+            }
+            ArrayAssignmentTargetElement::TSSatisfiesExpression(o) => {
+                Ok(AssignmentTarget::TSSatisfiesExpression(o))
+            }
+            ArrayAssignmentTargetElement::TSNonNullExpression(o) => {
+                Ok(AssignmentTarget::TSNonNullExpression(o))
+            }
+            ArrayAssignmentTargetElement::TSTypeAssertion(o) => {
+                Ok(AssignmentTarget::TSTypeAssertion(o))
+            }
+            ArrayAssignmentTargetElement::ComputedMemberExpression(o) => {
+                Ok(AssignmentTarget::ComputedMemberExpression(o))
+            }
+            ArrayAssignmentTargetElement::StaticMemberExpression(o) => {
+                Ok(AssignmentTarget::StaticMemberExpression(o))
+            }
+            ArrayAssignmentTargetElement::PrivateFieldExpression(o) => {
+                Ok(AssignmentTarget::PrivateFieldExpression(o))
+            }
+            ArrayAssignmentTargetElement::ArrayAssignmentTarget(o) => {
+                Ok(AssignmentTarget::ArrayAssignmentTarget(o))
+            }
+            ArrayAssignmentTargetElement::ObjectAssignmentTarget(o) => {
+                Ok(AssignmentTarget::ObjectAssignmentTarget(o))
+            }
+            _ => Err(()),
+        }
+    }
+}
+
+impl<'a> From<AssignmentTarget<'a>> for ArrayAssignmentTargetElement<'a> {
+    /// Convert an [`AssignmentTarget`] to an [`ArrayAssignmentTargetElement`].
+    #[inline]
+    fn from(value: AssignmentTarget<'a>) -> Self {
+        // Compiler should implement this as zero-cost transmute as discriminants
+        // for `child` and `parent` are aligned
+        match value {
+            AssignmentTarget::AssignmentTargetIdentifier(o) => {
+                ArrayAssignmentTargetElement::AssignmentTargetIdentifier(o)
+            }
+            AssignmentTarget::TSAsExpression(o) => ArrayAssignmentTargetElement::TSAsExpression(o),
+            AssignmentTarget::TSSatisfiesExpression(o) => {
+                ArrayAssignmentTargetElement::TSSatisfiesExpression(o)
+            }
+            AssignmentTarget::TSNonNullExpression(o) => {
+                ArrayAssignmentTargetElement::TSNonNullExpression(o)
+            }
+            AssignmentTarget::TSTypeAssertion(o) => {
+                ArrayAssignmentTargetElement::TSTypeAssertion(o)
+            }
+            AssignmentTarget::ComputedMemberExpression(o) => {
+                ArrayAssignmentTargetElement::ComputedMemberExpression(o)
+            }
+            AssignmentTarget::StaticMemberExpression(o) => {
+                ArrayAssignmentTargetElement::StaticMemberExpression(o)
+            }
+            AssignmentTarget::PrivateFieldExpression(o) => {
+                ArrayAssignmentTargetElement::PrivateFieldExpression(o)
+            }
+            AssignmentTarget::ArrayAssignmentTarget(o) => {
+                ArrayAssignmentTargetElement::ArrayAssignmentTarget(o)
+            }
+            AssignmentTarget::ObjectAssignmentTarget(o) => {
+                ArrayAssignmentTargetElement::ObjectAssignmentTarget(o)
+            }
+        }
+    }
+}
+
+impl<'a> ArrayAssignmentTargetElement<'a> {
+    /// Return if an [`ArrayAssignmentTargetElement`] is a [`SimpleAssignmentTarget`].
+    #[inline]
+    pub fn is_simple_assignment_target(&self) -> bool {
+        matches!(
+            self,
+            Self::AssignmentTargetIdentifier(_)
+                | Self::TSAsExpression(_)
+                | Self::TSSatisfiesExpression(_)
+                | Self::TSNonNullExpression(_)
+                | Self::TSTypeAssertion(_)
+                | Self::ComputedMemberExpression(_)
+                | Self::StaticMemberExpression(_)
+                | Self::PrivateFieldExpression(_)
+        )
+    }
+
+    /// Convert an [`ArrayAssignmentTargetElement`] to a [`SimpleAssignmentTarget`].
+    ///
+    /// # Panics
+    /// Panics if not convertible.
+    #[inline]
+    pub fn into_simple_assignment_target(self) -> SimpleAssignmentTarget<'a> {
+        SimpleAssignmentTarget::try_from(self).unwrap()
+    }
+
+    /// Convert an [`&ArrayAssignmentTargetElement`] to a [`&SimpleAssignmentTarget`].
+    ///
+    /// [`&ArrayAssignmentTargetElement`]: ArrayAssignmentTargetElement
+    /// [`&SimpleAssignmentTarget`]: SimpleAssignmentTarget
+    #[inline]
+    pub fn as_simple_assignment_target(&self) -> Option<&SimpleAssignmentTarget<'a>> {
+        if self.is_simple_assignment_target() {
+            // SAFETY: Transmute is safe because discriminants + types are identical between
+            // `parent` and `child` for the shared variants
+            Some(unsafe { NonNull::from_ref(self).cast::<SimpleAssignmentTarget>().as_ref() })
+        } else {
+            None
+        }
+    }
+
+    /// Convert an [`&mut ArrayAssignmentTargetElement`] to a [`&mut SimpleAssignmentTarget`].
+    ///
+    /// [`&mut ArrayAssignmentTargetElement`]: ArrayAssignmentTargetElement
+    /// [`&mut SimpleAssignmentTarget`]: SimpleAssignmentTarget
+    #[inline]
+    pub fn as_simple_assignment_target_mut(&mut self) -> Option<&mut SimpleAssignmentTarget<'a>> {
+        if self.is_simple_assignment_target() {
+            // SAFETY: Transmute is safe because discriminants + types are identical between
+            // `parent` and `child` for the shared variants
+            Some(unsafe { NonNull::from_mut(self).cast::<SimpleAssignmentTarget>().as_mut() })
+        } else {
+            None
+        }
+    }
+
+    /// Convert an [`&ArrayAssignmentTargetElement`] to a [`&SimpleAssignmentTarget`].
+    ///
+    /// # Panics
+    /// Panics if not convertible.
+    ///
+    /// [`&ArrayAssignmentTargetElement`]: ArrayAssignmentTargetElement
+    /// [`&SimpleAssignmentTarget`]: SimpleAssignmentTarget
+    #[inline]
+    pub fn to_simple_assignment_target(&self) -> &SimpleAssignmentTarget<'a> {
+        self.as_simple_assignment_target().unwrap()
+    }
+
+    /// Convert an [`&mut ArrayAssignmentTargetElement`] to a [`&mut SimpleAssignmentTarget`].
+    ///
+    /// # Panics
+    /// Panics if not convertible.
+    ///
+    /// [`&mut ArrayAssignmentTargetElement`]: ArrayAssignmentTargetElement
+    /// [`&mut SimpleAssignmentTarget`]: SimpleAssignmentTarget
+    #[inline]
+    pub fn to_simple_assignment_target_mut(&mut self) -> &mut SimpleAssignmentTarget<'a> {
+        self.as_simple_assignment_target_mut().unwrap()
+    }
+}
+
+impl<'a> SimpleAssignmentTarget<'a> {
+    /// Convert a [`&SimpleAssignmentTarget`] to an [`&ArrayAssignmentTargetElement`].
+    ///
+    /// [`&SimpleAssignmentTarget`]: SimpleAssignmentTarget
+    /// [`&ArrayAssignmentTargetElement`]: ArrayAssignmentTargetElement
+    #[inline]
+    pub fn as_array_assignment_target_element(&self) -> &ArrayAssignmentTargetElement<'a> {
+        // SAFETY: Transmute is safe because discriminants + types are identical between
+        // `parent` and `child` for the shared variants
+        unsafe { NonNull::from_ref(self).cast::<ArrayAssignmentTargetElement>().as_ref() }
+    }
+}
+
+impl<'a> TryFrom<ArrayAssignmentTargetElement<'a>> for SimpleAssignmentTarget<'a> {
+    type Error = ();
+
+    /// Convert an [`ArrayAssignmentTargetElement`] to a [`SimpleAssignmentTarget`].
+    ///
+    /// # Errors
+    /// Returns `Err` if not convertible.
+    #[inline]
+    fn try_from(value: ArrayAssignmentTargetElement<'a>) -> Result<Self, Self::Error> {
+        // Compiler should implement this as a check of discriminant and then zero-cost transmute,
+        // as discriminants for `parent` and `child` are aligned
+        match value {
+            ArrayAssignmentTargetElement::AssignmentTargetIdentifier(o) => {
+                Ok(SimpleAssignmentTarget::AssignmentTargetIdentifier(o))
+            }
+            ArrayAssignmentTargetElement::TSAsExpression(o) => {
+                Ok(SimpleAssignmentTarget::TSAsExpression(o))
+            }
+            ArrayAssignmentTargetElement::TSSatisfiesExpression(o) => {
+                Ok(SimpleAssignmentTarget::TSSatisfiesExpression(o))
+            }
+            ArrayAssignmentTargetElement::TSNonNullExpression(o) => {
+                Ok(SimpleAssignmentTarget::TSNonNullExpression(o))
+            }
+            ArrayAssignmentTargetElement::TSTypeAssertion(o) => {
+                Ok(SimpleAssignmentTarget::TSTypeAssertion(o))
+            }
+            ArrayAssignmentTargetElement::ComputedMemberExpression(o) => {
+                Ok(SimpleAssignmentTarget::ComputedMemberExpression(o))
+            }
+            ArrayAssignmentTargetElement::StaticMemberExpression(o) => {
+                Ok(SimpleAssignmentTarget::StaticMemberExpression(o))
+            }
+            ArrayAssignmentTargetElement::PrivateFieldExpression(o) => {
+                Ok(SimpleAssignmentTarget::PrivateFieldExpression(o))
+            }
+            _ => Err(()),
+        }
+    }
+}
+
+impl<'a> From<SimpleAssignmentTarget<'a>> for ArrayAssignmentTargetElement<'a> {
+    /// Convert a [`SimpleAssignmentTarget`] to an [`ArrayAssignmentTargetElement`].
+    #[inline]
+    fn from(value: SimpleAssignmentTarget<'a>) -> Self {
+        // Compiler should implement this as zero-cost transmute as discriminants
+        // for `child` and `parent` are aligned
+        match value {
+            SimpleAssignmentTarget::AssignmentTargetIdentifier(o) => {
+                ArrayAssignmentTargetElement::AssignmentTargetIdentifier(o)
+            }
+            SimpleAssignmentTarget::TSAsExpression(o) => {
+                ArrayAssignmentTargetElement::TSAsExpression(o)
+            }
+            SimpleAssignmentTarget::TSSatisfiesExpression(o) => {
+                ArrayAssignmentTargetElement::TSSatisfiesExpression(o)
+            }
+            SimpleAssignmentTarget::TSNonNullExpression(o) => {
+                ArrayAssignmentTargetElement::TSNonNullExpression(o)
+            }
+            SimpleAssignmentTarget::TSTypeAssertion(o) => {
+                ArrayAssignmentTargetElement::TSTypeAssertion(o)
+            }
+            SimpleAssignmentTarget::ComputedMemberExpression(o) => {
+                ArrayAssignmentTargetElement::ComputedMemberExpression(o)
+            }
+            SimpleAssignmentTarget::StaticMemberExpression(o) => {
+                ArrayAssignmentTargetElement::StaticMemberExpression(o)
+            }
+            SimpleAssignmentTarget::PrivateFieldExpression(o) => {
+                ArrayAssignmentTargetElement::PrivateFieldExpression(o)
+            }
+        }
+    }
+}
+
+impl<'a> ArrayAssignmentTargetElement<'a> {
+    /// Return if an [`ArrayAssignmentTargetElement`] is a [`MemberExpression`].
+    #[inline]
+    pub fn is_member_expression(&self) -> bool {
+        matches!(
+            self,
+            Self::ComputedMemberExpression(_)
+                | Self::StaticMemberExpression(_)
+                | Self::PrivateFieldExpression(_)
+        )
+    }
+
+    /// Convert an [`ArrayAssignmentTargetElement`] to a [`MemberExpression`].
+    ///
+    /// # Panics
+    /// Panics if not convertible.
+    #[inline]
+    pub fn into_member_expression(self) -> MemberExpression<'a> {
+        MemberExpression::try_from(self).unwrap()
+    }
+
+    /// Convert an [`&ArrayAssignmentTargetElement`] to a [`&MemberExpression`].
+    ///
+    /// [`&ArrayAssignmentTargetElement`]: ArrayAssignmentTargetElement
+    /// [`&MemberExpression`]: MemberExpression
+    #[inline]
+    pub fn as_member_expression(&self) -> Option<&MemberExpression<'a>> {
+        if self.is_member_expression() {
+            // SAFETY: Transmute is safe because discriminants + types are identical between
+            // `parent` and `child` for the shared variants
+            Some(unsafe { NonNull::from_ref(self).cast::<MemberExpression>().as_ref() })
+        } else {
+            None
+        }
+    }
+
+    /// Convert an [`&mut ArrayAssignmentTargetElement`] to a [`&mut MemberExpression`].
+    ///
+    /// [`&mut ArrayAssignmentTargetElement`]: ArrayAssignmentTargetElement
+    /// [`&mut MemberExpression`]: MemberExpression
+    #[inline]
+    pub fn as_member_expression_mut(&mut self) -> Option<&mut MemberExpression<'a>> {
+        if self.is_member_expression() {
+            // SAFETY: Transmute is safe because discriminants + types are identical between
+            // `parent` and `child` for the shared variants
+            Some(unsafe { NonNull::from_mut(self).cast::<MemberExpression>().as_mut() })
+        } else {
+            None
+        }
+    }
+
+    /// Convert an [`&ArrayAssignmentTargetElement`] to a [`&MemberExpression`].
+    ///
+    /// # Panics
+    /// Panics if not convertible.
+    ///
+    /// [`&ArrayAssignmentTargetElement`]: ArrayAssignmentTargetElement
+    /// [`&MemberExpression`]: MemberExpression
+    #[inline]
+    pub fn to_member_expression(&self) -> &MemberExpression<'a> {
+        self.as_member_expression().unwrap()
+    }
+
+    /// Convert an [`&mut ArrayAssignmentTargetElement`] to a [`&mut MemberExpression`].
+    ///
+    /// # Panics
+    /// Panics if not convertible.
+    ///
+    /// [`&mut ArrayAssignmentTargetElement`]: ArrayAssignmentTargetElement
+    /// [`&mut MemberExpression`]: MemberExpression
+    #[inline]
+    pub fn to_member_expression_mut(&mut self) -> &mut MemberExpression<'a> {
+        self.as_member_expression_mut().unwrap()
+    }
+}
+
+impl<'a> MemberExpression<'a> {
+    /// Convert a [`&MemberExpression`] to an [`&ArrayAssignmentTargetElement`].
+    ///
+    /// [`&MemberExpression`]: MemberExpression
+    /// [`&ArrayAssignmentTargetElement`]: ArrayAssignmentTargetElement
+    #[inline]
+    pub fn as_array_assignment_target_element(&self) -> &ArrayAssignmentTargetElement<'a> {
+        // SAFETY: Transmute is safe because discriminants + types are identical between
+        // `parent` and `child` for the shared variants
+        unsafe { NonNull::from_ref(self).cast::<ArrayAssignmentTargetElement>().as_ref() }
+    }
+}
+
+impl<'a> TryFrom<ArrayAssignmentTargetElement<'a>> for MemberExpression<'a> {
+    type Error = ();
+
+    /// Convert an [`ArrayAssignmentTargetElement`] to a [`MemberExpression`].
+    ///
+    /// # Errors
+    /// Returns `Err` if not convertible.
+    #[inline]
+    fn try_from(value: ArrayAssignmentTargetElement<'a>) -> Result<Self, Self::Error> {
+        // Compiler should implement this as a check of discriminant and then zero-cost transmute,
+        // as discriminants for `parent` and `child` are aligned
+        match value {
+            ArrayAssignmentTargetElement::ComputedMemberExpression(o) => {
+                Ok(MemberExpression::ComputedMemberExpression(o))
+            }
+            ArrayAssignmentTargetElement::StaticMemberExpression(o) => {
+                Ok(MemberExpression::StaticMemberExpression(o))
+            }
+            ArrayAssignmentTargetElement::PrivateFieldExpression(o) => {
+                Ok(MemberExpression::PrivateFieldExpression(o))
+            }
+            _ => Err(()),
+        }
+    }
+}
+
+impl<'a> From<MemberExpression<'a>> for ArrayAssignmentTargetElement<'a> {
+    /// Convert a [`MemberExpression`] to an [`ArrayAssignmentTargetElement`].
+    #[inline]
+    fn from(value: MemberExpression<'a>) -> Self {
+        // Compiler should implement this as zero-cost transmute as discriminants
+        // for `child` and `parent` are aligned
+        match value {
+            MemberExpression::ComputedMemberExpression(o) => {
+                ArrayAssignmentTargetElement::ComputedMemberExpression(o)
+            }
+            MemberExpression::StaticMemberExpression(o) => {
+                ArrayAssignmentTargetElement::StaticMemberExpression(o)
+            }
+            MemberExpression::PrivateFieldExpression(o) => {
+                ArrayAssignmentTargetElement::PrivateFieldExpression(o)
+            }
+        }
+    }
+}
+
+impl<'a> ArrayAssignmentTargetElement<'a> {
+    /// Return if an [`ArrayAssignmentTargetElement`] is an [`AssignmentTargetPattern`].
+    #[inline]
+    pub fn is_assignment_target_pattern(&self) -> bool {
+        matches!(self, Self::ArrayAssignmentTarget(_) | Self::ObjectAssignmentTarget(_))
+    }
+
+    /// Convert an [`ArrayAssignmentTargetElement`] to an [`AssignmentTargetPattern`].
+    ///
+    /// # Panics
+    /// Panics if not convertible.
+    #[inline]
+    pub fn into_assignment_target_pattern(self) -> AssignmentTargetPattern<'a> {
+        AssignmentTargetPattern::try_from(self).unwrap()
+    }
+
+    /// Convert an [`&ArrayAssignmentTargetElement`] to an [`&AssignmentTargetPattern`].
+    ///
+    /// [`&ArrayAssignmentTargetElement`]: ArrayAssignmentTargetElement
+    /// [`&AssignmentTargetPattern`]: AssignmentTargetPattern
+    #[inline]
+    pub fn as_assignment_target_pattern(&self) -> Option<&AssignmentTargetPattern<'a>> {
+        if self.is_assignment_target_pattern() {
+            // SAFETY: Transmute is safe because discriminants + types are identical between
+            // `parent` and `child` for the shared variants
+            Some(unsafe { NonNull::from_ref(self).cast::<AssignmentTargetPattern>().as_ref() })
+        } else {
+            None
+        }
+    }
+
+    /// Convert an [`&mut ArrayAssignmentTargetElement`] to an [`&mut AssignmentTargetPattern`].
+    ///
+    /// [`&mut ArrayAssignmentTargetElement`]: ArrayAssignmentTargetElement
+    /// [`&mut AssignmentTargetPattern`]: AssignmentTargetPattern
+    #[inline]
+    pub fn as_assignment_target_pattern_mut(&mut self) -> Option<&mut AssignmentTargetPattern<'a>> {
+        if self.is_assignment_target_pattern() {
+            // SAFETY: Transmute is safe because discriminants + types are identical between
+            // `parent` and `child` for the shared variants
+            Some(unsafe { NonNull::from_mut(self).cast::<AssignmentTargetPattern>().as_mut() })
+        } else {
+            None
+        }
+    }
+
+    /// Convert an [`&ArrayAssignmentTargetElement`] to an [`&AssignmentTargetPattern`].
+    ///
+    /// # Panics
+    /// Panics if not convertible.
+    ///
+    /// [`&ArrayAssignmentTargetElement`]: ArrayAssignmentTargetElement
+    /// [`&AssignmentTargetPattern`]: AssignmentTargetPattern
+    #[inline]
+    pub fn to_assignment_target_pattern(&self) -> &AssignmentTargetPattern<'a> {
+        self.as_assignment_target_pattern().unwrap()
+    }
+
+    /// Convert an [`&mut ArrayAssignmentTargetElement`] to an [`&mut AssignmentTargetPattern`].
+    ///
+    /// # Panics
+    /// Panics if not convertible.
+    ///
+    /// [`&mut ArrayAssignmentTargetElement`]: ArrayAssignmentTargetElement
+    /// [`&mut AssignmentTargetPattern`]: AssignmentTargetPattern
+    #[inline]
+    pub fn to_assignment_target_pattern_mut(&mut self) -> &mut AssignmentTargetPattern<'a> {
+        self.as_assignment_target_pattern_mut().unwrap()
+    }
+}
+
+impl<'a> AssignmentTargetPattern<'a> {
+    /// Convert an [`&AssignmentTargetPattern`] to an [`&ArrayAssignmentTargetElement`].
+    ///
+    /// [`&AssignmentTargetPattern`]: AssignmentTargetPattern
+    /// [`&ArrayAssignmentTargetElement`]: ArrayAssignmentTargetElement
+    #[inline]
+    pub fn as_array_assignment_target_element(&self) -> &ArrayAssignmentTargetElement<'a> {
+        // SAFETY: Transmute is safe because discriminants + types are identical between
+        // `parent` and `child` for the shared variants
+        unsafe { NonNull::from_ref(self).cast::<ArrayAssignmentTargetElement>().as_ref() }
+    }
+}
+
+impl<'a> TryFrom<ArrayAssignmentTargetElement<'a>> for AssignmentTargetPattern<'a> {
+    type Error = ();
+
+    /// Convert an [`ArrayAssignmentTargetElement`] to an [`AssignmentTargetPattern`].
+    ///
+    /// # Errors
+    /// Returns `Err` if not convertible.
+    #[inline]
+    fn try_from(value: ArrayAssignmentTargetElement<'a>) -> Result<Self, Self::Error> {
+        // Compiler should implement this as a check of discriminant and then zero-cost transmute,
+        // as discriminants for `parent` and `child` are aligned
+        match value {
+            ArrayAssignmentTargetElement::ArrayAssignmentTarget(o) => {
+                Ok(AssignmentTargetPattern::ArrayAssignmentTarget(o))
+            }
+            ArrayAssignmentTargetElement::ObjectAssignmentTarget(o) => {
+                Ok(AssignmentTargetPattern::ObjectAssignmentTarget(o))
+            }
+            _ => Err(()),
+        }
+    }
+}
+
+impl<'a> From<AssignmentTargetPattern<'a>> for ArrayAssignmentTargetElement<'a> {
+    /// Convert an [`AssignmentTargetPattern`] to an [`ArrayAssignmentTargetElement`].
+    #[inline]
+    fn from(value: AssignmentTargetPattern<'a>) -> Self {
+        // Compiler should implement this as zero-cost transmute as discriminants
+        // for `child` and `parent` are aligned
+        match value {
+            AssignmentTargetPattern::ArrayAssignmentTarget(o) => {
+                ArrayAssignmentTargetElement::ArrayAssignmentTarget(o)
+            }
+            AssignmentTargetPattern::ObjectAssignmentTarget(o) => {
+                ArrayAssignmentTargetElement::ObjectAssignmentTarget(o)
+            }
+        }
+    }
+}
+
 impl<'a> AssignmentTargetMaybeDefault<'a> {
     /// Return if an [`AssignmentTargetMaybeDefault`] is an [`AssignmentTarget`].
     #[inline]
@@ -3908,6 +4714,132 @@ impl<'a> From<AssignmentTargetPattern<'a>> for ForStatementLeft<'a> {
     }
 }
 
+impl<'a> ArrayPatternElement<'a> {
+    /// Return if an [`ArrayPatternElement`] is a [`BindingPattern`].
+    #[inline]
+    pub fn is_binding_pattern(&self) -> bool {
+        matches!(
+            self,
+            Self::BindingIdentifier(_)
+                | Self::ObjectPattern(_)
+                | Self::ArrayPattern(_)
+                | Self::AssignmentPattern(_)
+        )
+    }
+
+    /// Convert an [`ArrayPatternElement`] to a [`BindingPattern`].
+    ///
+    /// # Panics
+    /// Panics if not convertible.
+    #[inline]
+    pub fn into_binding_pattern(self) -> BindingPattern<'a> {
+        BindingPattern::try_from(self).unwrap()
+    }
+
+    /// Convert an [`&ArrayPatternElement`] to a [`&BindingPattern`].
+    ///
+    /// [`&ArrayPatternElement`]: ArrayPatternElement
+    /// [`&BindingPattern`]: BindingPattern
+    #[inline]
+    pub fn as_binding_pattern(&self) -> Option<&BindingPattern<'a>> {
+        if self.is_binding_pattern() {
+            // SAFETY: Transmute is safe because discriminants + types are identical between
+            // `parent` and `child` for the shared variants
+            Some(unsafe { NonNull::from_ref(self).cast::<BindingPattern>().as_ref() })
+        } else {
+            None
+        }
+    }
+
+    /// Convert an [`&mut ArrayPatternElement`] to a [`&mut BindingPattern`].
+    ///
+    /// [`&mut ArrayPatternElement`]: ArrayPatternElement
+    /// [`&mut BindingPattern`]: BindingPattern
+    #[inline]
+    pub fn as_binding_pattern_mut(&mut self) -> Option<&mut BindingPattern<'a>> {
+        if self.is_binding_pattern() {
+            // SAFETY: Transmute is safe because discriminants + types are identical between
+            // `parent` and `child` for the shared variants
+            Some(unsafe { NonNull::from_mut(self).cast::<BindingPattern>().as_mut() })
+        } else {
+            None
+        }
+    }
+
+    /// Convert an [`&ArrayPatternElement`] to a [`&BindingPattern`].
+    ///
+    /// # Panics
+    /// Panics if not convertible.
+    ///
+    /// [`&ArrayPatternElement`]: ArrayPatternElement
+    /// [`&BindingPattern`]: BindingPattern
+    #[inline]
+    pub fn to_binding_pattern(&self) -> &BindingPattern<'a> {
+        self.as_binding_pattern().unwrap()
+    }
+
+    /// Convert an [`&mut ArrayPatternElement`] to a [`&mut BindingPattern`].
+    ///
+    /// # Panics
+    /// Panics if not convertible.
+    ///
+    /// [`&mut ArrayPatternElement`]: ArrayPatternElement
+    /// [`&mut BindingPattern`]: BindingPattern
+    #[inline]
+    pub fn to_binding_pattern_mut(&mut self) -> &mut BindingPattern<'a> {
+        self.as_binding_pattern_mut().unwrap()
+    }
+}
+
+impl<'a> BindingPattern<'a> {
+    /// Convert a [`&BindingPattern`] to an [`&ArrayPatternElement`].
+    ///
+    /// [`&BindingPattern`]: BindingPattern
+    /// [`&ArrayPatternElement`]: ArrayPatternElement
+    #[inline]
+    pub fn as_array_pattern_element(&self) -> &ArrayPatternElement<'a> {
+        // SAFETY: Transmute is safe because discriminants + types are identical between
+        // `parent` and `child` for the shared variants
+        unsafe { NonNull::from_ref(self).cast::<ArrayPatternElement>().as_ref() }
+    }
+}
+
+impl<'a> TryFrom<ArrayPatternElement<'a>> for BindingPattern<'a> {
+    type Error = ();
+
+    /// Convert an [`ArrayPatternElement`] to a [`BindingPattern`].
+    ///
+    /// # Errors
+    /// Returns `Err` if not convertible.
+    #[inline]
+    fn try_from(value: ArrayPatternElement<'a>) -> Result<Self, Self::Error> {
+        // Compiler should implement this as a check of discriminant and then zero-cost transmute,
+        // as discriminants for `parent` and `child` are aligned
+        match value {
+            ArrayPatternElement::BindingIdentifier(o) => Ok(BindingPattern::BindingIdentifier(o)),
+            ArrayPatternElement::ObjectPattern(o) => Ok(BindingPattern::ObjectPattern(o)),
+            ArrayPatternElement::ArrayPattern(o) => Ok(BindingPattern::ArrayPattern(o)),
+            ArrayPatternElement::AssignmentPattern(o) => Ok(BindingPattern::AssignmentPattern(o)),
+            _ => Err(()),
+        }
+    }
+}
+
+impl<'a> From<BindingPattern<'a>> for ArrayPatternElement<'a> {
+    /// Convert a [`BindingPattern`] to an [`ArrayPatternElement`].
+    #[inline]
+    fn from(value: BindingPattern<'a>) -> Self {
+        // Compiler should implement this as zero-cost transmute as discriminants
+        // for `child` and `parent` are aligned
+        match value {
+            BindingPattern::BindingIdentifier(o) => ArrayPatternElement::BindingIdentifier(o),
+            BindingPattern::ObjectPattern(o) => ArrayPatternElement::ObjectPattern(o),
+            BindingPattern::ArrayPattern(o) => ArrayPatternElement::ArrayPattern(o),
+            BindingPattern::AssignmentPattern(o) => ArrayPatternElement::AssignmentPattern(o),
+        }
+    }
+}
+
 impl<'a> ArrowFunctionBody<'a> {
     /// Return if an [`ArrowFunctionBody`] is an [`Expression`].
     #[inline]
@@ -5601,6 +6533,27 @@ macro_rules! match_assignment_target_pattern {
 }
 pub use match_assignment_target_pattern;
 
+/// Macro for matching [`AssignmentTargetMaybeDefault`]'s variants.
+///
+/// Includes variants inherited from [`AssignmentTarget`], [`SimpleAssignmentTarget`], [`MemberExpression`], [`AssignmentTargetPattern`].
+#[macro_export]
+macro_rules! match_assignment_target_maybe_default {
+    ($ty:ident) => {
+        $ty::AssignmentTargetWithDefault(_)
+            | $ty::AssignmentTargetIdentifier(_)
+            | $ty::TSAsExpression(_)
+            | $ty::TSSatisfiesExpression(_)
+            | $ty::TSNonNullExpression(_)
+            | $ty::TSTypeAssertion(_)
+            | $ty::ComputedMemberExpression(_)
+            | $ty::StaticMemberExpression(_)
+            | $ty::PrivateFieldExpression(_)
+            | $ty::ArrayAssignmentTarget(_)
+            | $ty::ObjectAssignmentTarget(_)
+    };
+}
+pub use match_assignment_target_maybe_default;
+
 /// Macro for matching [`Declaration`]'s variants.
 #[macro_export]
 macro_rules! match_declaration {
@@ -5618,6 +6571,18 @@ macro_rules! match_declaration {
     };
 }
 pub use match_declaration;
+
+/// Macro for matching [`BindingPattern`]'s variants.
+#[macro_export]
+macro_rules! match_binding_pattern {
+    ($ty:ident) => {
+        $ty::BindingIdentifier(_)
+            | $ty::ObjectPattern(_)
+            | $ty::ArrayPattern(_)
+            | $ty::AssignmentPattern(_)
+    };
+}
+pub use match_binding_pattern;
 
 /// Macro for matching [`ModuleDeclaration`]'s variants.
 #[macro_export]

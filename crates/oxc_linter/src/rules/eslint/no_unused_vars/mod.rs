@@ -490,6 +490,11 @@ fn remove_unused_catch_parameter<'a>(
     if ctx.scoping().catch_var_binding(id.symbol_id()).is_some() {
         return fixer.noop();
     }
+    // Removing the parameter would redirect its references (for example, `e += 1`)
+    // to an enclosing binding or a global.
+    if !ctx.scoping().symbol_is_unused(id.symbol_id()) {
+        return fixer.noop();
+    }
     let Span { start, end, .. } = catch.span();
     let AstKind::CatchClause(catch_clause) = ctx.nodes().parent_node(catch.node_id()).kind() else {
         return fixer.noop();

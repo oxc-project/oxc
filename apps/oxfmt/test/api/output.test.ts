@@ -14,15 +14,15 @@ describe("format results", () => {
     expect(result.code).toBe(source);
   });
 
-  it.each([
-    ["App.astro", "astro", "<div   class='a'  />\n"],
-    ["App.svelte", "svelte", "<script>let   count=$state(0);</script>\n<p>{count}</p>\n"],
-  ])("should format %s with `%s: true` as with `{}`", async (filename, key, input) => {
-    const trueResult = await format(filename, input, { [key]: true });
-    const objectResult = await format(filename, input, { [key]: {} });
-    expect(trueResult.errors).toStrictEqual([]);
-    expect(trueResult.code).toBe(objectResult.code);
-  });
+  it.each([["App.svelte", "svelte", "<script>let   count=$state(0);</script>\n<p>{count}</p>\n"]])(
+    "should format %s with `%s: true` as with `{}`",
+    async (filename, key, input) => {
+      const trueResult = await format(filename, input, { [key]: true });
+      const objectResult = await format(filename, input, { [key]: {} });
+      expect(trueResult.errors).toStrictEqual([]);
+      expect(trueResult.code).toBe(objectResult.code);
+    },
+  );
 
   // `prettier-plugin-svelte` does not handle this (https://github.com/sveltejs/prettier-plugin-svelte/issues/456),
   // and dumps the offending AST node via `console.error` before throwing

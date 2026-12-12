@@ -3,7 +3,9 @@ use std::hint;
 use constcat::concat_slices;
 
 use oxc_data_structures::str::const_str_eq;
-use oxc_simd::{Avx2, BASELINE, Cpu, DynCpu, Neon, Vec128, cpu_multiversion, cpu_version};
+use oxc_simd::{
+    Avx2, BASELINE, Const, Cpu, DynCpu, Neon, Simd128, Vec128, cpu_multiversion, cpu_version,
+};
 
 use crate::token::{KW_KIND_BASE, TokenKind};
 
@@ -57,9 +59,8 @@ impl KeywordDef {
     }
 
     /// Get a keyword's JS slot (`is_ts == false`) or TS slot (`is_ts == true`), same as [`kw_match`] does.
-    const fn slot(&self, is_ts: bool) -> usize {
-        let cpu = BASELINE;
-
+    #[cpu_multiversion]
+    const fn slot(&self, is_ts: bool, cpu: impl Cpu) -> usize {
         let word = self.word.as_bytes();
         if is_ts {
             keyword_hash_ts(self.padded()[0], cpu)
@@ -264,7 +265,7 @@ static KW_TEXT_JS: Aligned64<[u64; JS_SLOT_COUNT + 1]> = {
     while i < KEYWORDS_JS.len() {
         let kw = &KEYWORDS_JS[i];
         if !matches!(kw.kind, TokenKind::Ident) {
-            let slot = kw.slot(false);
+            let slot = kw.slot(false, Const);
             let padded = kw.padded();
             assert!(
                 text[slot] == 0 && (padded[1] == 0 || text[slot + 1] == 0),
@@ -287,7 +288,7 @@ static KW_BITS_JS: Aligned64<[u32; JS_SLOT_COUNT]> = {
     while i < KEYWORDS_JS.len() {
         let kw = &KEYWORDS_JS[i];
         if !matches!(kw.kind, TokenKind::Ident) {
-            bits[kw.slot(false)] = (1 << kw.word.len()) - 1;
+            bits[kw.slot(false, Const)] = (1 << kw.word.len()) - 1;
         }
         i += 1;
     }
@@ -303,7 +304,7 @@ static KW_MASKS_JS: Aligned64<[[u64; 2]; JS_SLOT_COUNT]> = {
     while i < KEYWORDS_JS.len() {
         let kw = &KEYWORDS_JS[i];
         if !matches!(kw.kind, TokenKind::Ident) {
-            let slot = kw.slot(false);
+            let slot = kw.slot(false, Const);
             let mut j = 0;
             while j < kw.word.len() {
                 masks[slot][j / 8] |= 0xFF << ((j % 8) * 8);
@@ -324,7 +325,7 @@ static KW_TEXT_TS: Aligned64<[[u64; 2]; SLOT_COUNT]> = {
     while i < KEYWORDS_TS.len() {
         let kw = &KEYWORDS_TS[i];
         if !matches!(kw.kind, TokenKind::Ident) {
-            let slot = kw.slot(true);
+            let slot = kw.slot(true, Const);
             assert!(text[slot][0] == 0, "TS hash is not perfect");
             text[slot] = kw.padded();
         }
@@ -356,7 +357,7 @@ const fn kinds_table<const N: usize>(keywords: &[KeywordDef], is_ts: bool) -> [T
     while i < keywords.len() {
         let kw = &keywords[i];
         if !matches!(kw.kind, TokenKind::Ident) {
-            kinds[kw.slot(is_ts)] = kw.kind;
+            kinds[kw.slot(is_ts, Const)] = kw.kind;
         }
         i += 1;
     }
@@ -418,6 +419,7 @@ pub(super) fn kw_match<const IS_TS: bool>(word: &[u8; 16], len: usize, cpu: impl
         match DynCpu::from(cpu) {
             DynCpu::Avx2(cpu) => ts_match_avx2(word, len, cpu),
             DynCpu::Neon(cpu) => ts_match_neon(word, len, cpu),
+            DynCpu::Simd128(cpu) => ts_match_simd128(word, len, cpu),
             DynCpu::Generic(_) => ts_match_generic(word, len),
         }
     } else {
@@ -425,6 +427,7 @@ pub(super) fn kw_match<const IS_TS: bool>(word: &[u8; 16], len: usize, cpu: impl
         let is_match = match DynCpu::from(cpu) {
             DynCpu::Avx2(cpu) => js_match_avx2(word, slot, cpu),
             DynCpu::Neon(cpu) => js_match_neon(word, slot, cpu),
+            DynCpu::Simd128(cpu) => js_match_simd128(word, slot, cpu),
             DynCpu::Generic(_) => js_match_generic(word, slot),
         };
         (slot, is_match)
@@ -453,6 +456,14 @@ fn js_match_neon(word: &[u8; 16], slot: usize, cpu: Neon) -> bool {
     ((word ^ text) & Vec128::read_unaligned(&KW_MASKS_JS.0[slot], cpu)).is_zero()
 }
 
+#[cpu_version(Simd128)]
+#[inline(always)]
+fn js_match_simd128(word: &[u8; 16], slot: usize, cpu: Simd128) -> bool {
+    let word = Vec128::read_unaligned(word, cpu);
+    let text = Vec128::read_unaligned(KW_TEXT_JS.0[slot..].first_chunk::<2>().unwrap(), cpu);
+    ((word ^ text) & Vec128::read_unaligned(&KW_MASKS_JS.0[slot], cpu)).is_zero()
+}
+
 #[cpu_version(Generic)]
 #[inline(always)]
 fn js_match_generic(word: &[u8; 16], slot: usize) -> bool {
@@ -476,6 +487,14 @@ fn ts_match_avx2(word: &[u8; 16], len: usize, cpu: Avx2) -> (usize, bool) {
 #[cpu_version(Neon)]
 #[inline(always)]
 fn ts_match_neon(word: &[u8; 16], len: usize, cpu: Neon) -> (usize, bool) {
+    let word = Vec128::read_unaligned(word, cpu) & Vec128::read_unaligned(len_mask(len, cpu), cpu);
+    let slot = keyword_hash_ts(word.get_u64::<0>(), cpu);
+    (slot, word.all_eq_u8(Vec128::read_unaligned(&KW_TEXT_TS.0[slot], cpu)))
+}
+
+#[cpu_version(Simd128)]
+#[inline(always)]
+fn ts_match_simd128(word: &[u8; 16], len: usize, cpu: Simd128) -> (usize, bool) {
     let word = Vec128::read_unaligned(word, cpu) & Vec128::read_unaligned(len_mask(len, cpu), cpu);
     let slot = keyword_hash_ts(word.get_u64::<0>(), cpu);
     (slot, word.all_eq_u8(Vec128::read_unaligned(&KW_TEXT_TS.0[slot], cpu)))
@@ -597,12 +616,12 @@ mod tests {
         }
     }
 
-    #[test]
-    fn test_js_hash_is_perfect() {
+    #[test_cpus]
+    fn test_js_hash_is_perfect(cpu: impl Cpu) {
         let mut used: [Option<&str>; JS_SLOT_COUNT] = [None; JS_SLOT_COUNT];
         for kw in keywords(&KEYWORDS_JS) {
             let word = kw.word;
-            let slot = kw.slot(false);
+            let slot = kw.slot(false, cpu);
             if let Some(other) = used[slot] {
                 panic!("JS hash is not perfect: `{word}` and `{other}` both hash to slot {slot}");
             }
@@ -610,12 +629,12 @@ mod tests {
         }
     }
 
-    #[test]
-    fn test_ts_hash_is_perfect() {
+    #[test_cpus]
+    fn test_ts_hash_is_perfect(cpu: impl Cpu) {
         let mut used: [Option<&str>; SLOT_COUNT] = [None; SLOT_COUNT];
         for kw in keywords(&KEYWORDS_TS) {
             let word = kw.word;
-            let slot = kw.slot(true);
+            let slot = kw.slot(true, cpu);
             if let Some(other) = used[slot] {
                 panic!("TS hash is not perfect: `{word}` and `{other}` both hash to slot {slot}");
             }

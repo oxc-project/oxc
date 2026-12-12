@@ -1,7 +1,3 @@
-use std::borrow::Cow;
-
-use cow_utils::CowUtils;
-
 use oxc_formatter_core::{
     CoreFormatOptions, FormatOptions, IndentStyle, IndentWidth, LineEnding, LineWidth,
 };
@@ -97,18 +93,6 @@ impl SingleQuote {
 
     pub fn as_str(self) -> &'static str {
         if self.0 { "'" } else { "\"" }
-    }
-
-    /// Prettier's `adjustStrings` for a single token:
-    /// if `token` contains only the alternate quote and not the preferred one,
-    /// replace alternates with preferreds.
-    /// Returns the slice borrowed when no rewrite is needed.
-    pub fn requote(self, token: &str) -> Cow<'_, str> {
-        let (preferred, other) = if self.0 { ('\'', '"') } else { ('"', '\'') };
-        if !token.contains(other) || token.contains(preferred) {
-            return Cow::Borrowed(token);
-        }
-        token.cow_replace(other, preferred.encode_utf8(&mut [0; 4]))
     }
 }
 

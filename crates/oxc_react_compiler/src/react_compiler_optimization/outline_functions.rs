@@ -18,6 +18,8 @@ use rustc_hash::FxHashSet;
 use oxc_allocator::CloneIn;
 use oxc_str::Ident;
 
+use crate::options::PluginOptions;
+use crate::react_compiler::entrypoint::program::find_directive_disabling_memoization;
 use crate::react_compiler_hir::environment::Environment;
 use crate::react_compiler_hir::{
     FunctionId, HirFunction, IdentifierId, InstructionValue, NonLocalBinding,
@@ -31,6 +33,7 @@ pub fn outline_functions<'a>(
     func: &mut HirFunction<'a>,
     env: &mut Environment<'a>,
     fbt_operands: &FxHashSet<IdentifierId>,
+    opts: &PluginOptions,
 ) {
     // Collect per-instruction actions to maintain depth-first name allocation order.
     // Each entry: (instr index, function_id to recurse into, should_outline)
@@ -46,35 +49,35 @@ pub fn outline_functions<'a>(
     for block in func.body.blocks.values() {
         for &instr_id in &block.instructions {
             let instr = &func.instructions[instr_id.index()];
-            let lvalue_id = instr.lvalue.identifier;
-
-            match &instr.value {
+            let (function_id, can_outline) = match &instr.value {
                 InstructionValue::FunctionExpression { lowered_func, .. } => {
-                    let inner_func = &env.functions[lowered_func.func];
+                    (lowered_func.func, true)
+                }
+                // Object methods stay in place, but may contain outline candidates.
+                InstructionValue::ObjectMethod { lowered_func, .. } => (lowered_func.func, false),
+                _ => continue,
+            };
+            let inner_func = &env.functions[function_id];
+            if !opts.ignore_use_no_forget
+                && find_directive_disabling_memoization(
+                    inner_func.directives.iter().filter_map(|directive| directive.value.as_str()),
+                    opts.custom_opt_out_directives.as_deref(),
+                )
+                .is_some()
+            {
+                continue;
+            }
 
-                    // Check outlining conditions (TS only checks func.id === null, not name):
-                    // 1. No captured context variables
-                    // 2. Anonymous (no explicit id on the inner function)
-                    // 3. Not an fbt operand
-                    if inner_func.context.is_empty()
-                        && (!inner_func.has_outer_lexical_reference
-                            || env.allow_outer_lexical_outlining)
-                        && inner_func.id.is_none()
-                        && !fbt_operands.contains(&lvalue_id)
-                    {
-                        actions.push(Action::RecurseAndOutline {
-                            instr_idx: instr_id.index(),
-                            function_id: lowered_func.func,
-                        });
-                    } else {
-                        actions.push(Action::Recurse(lowered_func.func));
-                    }
-                }
-                InstructionValue::ObjectMethod { lowered_func, .. } => {
-                    // Recurse into object methods (but don't outline them)
-                    actions.push(Action::Recurse(lowered_func.func));
-                }
-                _ => {}
+            if can_outline
+                && inner_func.context.is_empty()
+                && (!inner_func.has_outer_lexical_reference || env.allow_outer_lexical_outlining)
+                && inner_func.id.is_none()
+                && !fbt_operands.contains(&instr.lvalue.identifier)
+            {
+                actions
+                    .push(Action::RecurseAndOutline { instr_idx: instr_id.index(), function_id });
+            } else {
+                actions.push(Action::Recurse(function_id));
             }
         }
     }
@@ -87,14 +90,14 @@ pub fn outline_functions<'a>(
             Action::Recurse(function_id) => {
                 let mut inner_func =
                     replace(&mut env.functions[function_id], placeholder_function(env.allocator));
-                outline_functions(&mut inner_func, env, fbt_operands);
+                outline_functions(&mut inner_func, env, fbt_operands, opts);
                 env.functions[function_id] = inner_func;
             }
             Action::RecurseAndOutline { instr_idx, function_id } => {
                 // First recurse into the inner function (depth-first)
                 let mut inner_func =
                     replace(&mut env.functions[function_id], placeholder_function(env.allocator));
-                outline_functions(&mut inner_func, env, fbt_operands);
+                outline_functions(&mut inner_func, env, fbt_operands, opts);
                 env.functions[function_id] = inner_func;
 
                 // Then generate the name and outline (after recursion, matching TS order)

@@ -5,6 +5,7 @@ use std::{
     cell::Cell,
     cmp::max,
     ptr::NonNull,
+    sync::atomic::AtomicBool,
 };
 
 use super::bumpalo_alloc::AllocErr;
@@ -36,14 +37,21 @@ const _: () = {
     assert!(TYPICAL_PAGE_SIZE <= (usize::MAX / 8) + 1);
 };
 
-// Check the hard-coded value in `ast_tools` raw transfer generator is accurate.
+// Check the hard-coded values in `ast_tools` raw transfer generator are accurate.
 // We can only do this check if we're on a 64-bit little-endian platform with the `fixed_size` feature enabled,
-// because the `fixed_size_constants` module is only compiled under those conditions.
-// That's good enough, as the size of `ChunkFooter` only matters in that case anyway (Oxlint JS plugins).
+// because the `fixed_size` module is only compiled under those conditions.
+// That's good enough, as the layout of `ChunkFooter` only matters in that case anyway (raw transfer).
 #[cfg(all(feature = "fixed_size", target_pointer_width = "64", target_endian = "little"))]
 const _: () = {
-    use crate::generated::fixed_size_constants::CHUNK_FOOTER_SIZE as EXPECTED_CHUNK_FOOTER_SIZE;
+    use std::mem::offset_of;
+
+    use crate::{
+        fixed_size::CHUNK_FOOTER_SIZE as EXPECTED_CHUNK_FOOTER_SIZE,
+        generated::fixed_size_constants::CHUNK_FOOTER_CURSOR_PTR_OFFSET,
+    };
+
     assert!(CHUNK_FOOTER_SIZE == EXPECTED_CHUNK_FOOTER_SIZE);
+    assert!(offset_of!(ChunkFooter, cursor_ptr) == CHUNK_FOOTER_CURSOR_PTR_OFFSET);
 };
 
 /// Maximum typical overhead per allocation imposed by allocators.
@@ -429,7 +437,7 @@ impl<const MIN_ALIGN: usize> Arena<MIN_ALIGN> {
     /// Allocate a new chunk and return pointers to its start and its initialized footer.
     ///
     /// The actual chunk size is derived from `new_size_without_footer` and `requested_layout`,
-    /// rounded up to play nicely with the allocator
+    /// rounded up to play nicely with the parent/global allocator
     /// (power of two for small chunks, or a page boundary for larger ones).
     ///
     /// `previous_chunk_footer_ptr` is `None` when the new chunk will be the first chunk in the arena.
@@ -437,14 +445,15 @@ impl<const MIN_ALIGN: usize> Arena<MIN_ALIGN> {
     /// The chunk is allocated from `parent`, or from the global allocator if `parent` is `None`.
     ///
     /// Returns `None` if either:
-    /// * The requested size/layout is too large for the allocator to service.
-    /// * The allocator fails to allocate the requested size.
+    /// * The requested size/layout is too large for the parent/global allocator to service.
+    /// * The parent/global allocator fails to allocate the requested size.
     ///
     /// # SAFETY
     ///
     /// * `previous_chunk_footer_ptr` must point to the current `ChunkFooter` for this `Arena`,
     ///   or `None` if this will be the first chunk in the arena.
-    /// * `parent` must be the parent allocator of the `Arena` that will own the new chunk.
+    /// * `parent` must be the parent allocator of the `Arena` that will own the new chunk,
+    ///   (`None` if the `Arena` has no parent and uses the global allocator).
     pub(super) unsafe fn new_chunk(
         new_size_without_footer: usize,
         requested_layout: Layout,
@@ -528,8 +537,10 @@ impl<const MIN_ALIGN: usize> Arena<MIN_ALIGN> {
 
         // Allocate memory for the chunk.
         let start_ptr = if let Some(parent) = parent {
-            // Not marked as a chunk operation. A parent allocator does not necessarily call the global allocator,
-            // and then nothing would consume the marker.
+            // No call to `tracking::start_chunk_operation` here. A parent allocator does not
+            // necessarily call the global allocator, so if the "chunk operation pending"
+            // flag was set, nothing would unset it again.
+            //
             // SAFETY: `layout` has non-zero size.
             unsafe { parent.alloc(layout) }
         } else {
@@ -551,11 +562,6 @@ impl<const MIN_ALIGN: usize> Arena<MIN_ALIGN> {
         debug_assert!(is_pointer_aligned_to(start_ptr, align));
         debug_assert!(is_pointer_aligned_to(footer_ptr, CHUNK_ALIGN));
 
-        // Initial cursor sits at the footer, which is the end of the allocatable region.
-        // The footer is aligned on `CHUNK_ALIGN`, which is `>= MIN_ALIGN`, so this is already aligned to `MIN_ALIGN`.
-        let cursor_ptr = footer_ptr.cast::<u8>();
-        debug_assert!(is_pointer_aligned_to(cursor_ptr, MIN_ALIGN));
-
         // SAFETY: `footer_ptr + size_of::<ChunkFooter>()` is the end of the allocation we just made,
         // and `footer_ptr` is aligned for `ChunkFooter`
         unsafe {
@@ -563,8 +569,11 @@ impl<const MIN_ALIGN: usize> Arena<MIN_ALIGN> {
                 backing_alloc_ptr: start_ptr,
                 layout,
                 previous_chunk_footer_ptr: Cell::new(previous_chunk_footer_ptr),
-                cursor_ptr: Cell::new(cursor_ptr),
+                // Start of allocatable region, not cursor (see `ChunkFooter::cursor_ptr`)
+                cursor_ptr: Cell::new(start_ptr),
                 is_fixed_size: false,
+                is_double_owned: AtomicBool::new(false),
+                id: 0,
             });
         }
 

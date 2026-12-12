@@ -5,7 +5,7 @@ source: crates/oxc_formatter_graphql/tests/fixtures/mod.rs
 { a deep { } ...Frag } fragment Frag on Type { }
 query Q @d { }
 mutation M { x(y: 1) { } }
-# DIVERGENCES.md#empty-selection-set-comments
+# Comments in an empty selection set
 query {
   c {
     # s1
@@ -33,7 +33,7 @@ query Q @d {}
 mutation M {
   x(y: 1) {}
 }
-# DIVERGENCES.md#empty-selection-set-comments
+# Comments in an empty selection set
 query {
   c {
     # s1
@@ -61,7 +61,7 @@ query Q @d {}
 mutation M {
   x(y: 1) {}
 }
-# DIVERGENCES.md#empty-selection-set-comments
+# Comments in an empty selection set
 query {
   c {
     # s1

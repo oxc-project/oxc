@@ -1,7 +1,7 @@
 use oxc_ast::ast::{
-    ArrayPattern, AssignmentPattern, BindingIdentifier, BindingPattern, BindingRestElement, Class,
-    Declaration, ExportDeclaration, FormalParameter, FormalParameters, Function, ImportDeclaration,
-    ModuleDeclaration, ObjectPattern, VariableDeclaration,
+    ArrayPattern, ArrayPatternElement, AssignmentPattern, BindingIdentifier, BindingPattern,
+    BindingRestElement, Class, Declaration, ExportDeclaration, FormalParameter, FormalParameters,
+    Function, ImportDeclaration, ModuleDeclaration, ObjectPattern, VariableDeclaration,
 };
 
 /// [`BoundName`](https://tc39.es/ecma262/#sec-static-semantics-boundnames)
@@ -32,7 +32,7 @@ impl<'a> BoundNames<'a> for BindingIdentifier<'a> {
 
 impl<'a> BoundNames<'a> for ArrayPattern<'a> {
     fn bound_names<F: FnMut(&BindingIdentifier<'a>)>(&self, f: &mut F) {
-        for elem in self.elements.iter().flatten() {
+        for elem in self.elements.iter().filter_map(ArrayPatternElement::as_binding_pattern) {
             elem.bound_names(f);
         }
         if let Some(rest) = &self.rest {

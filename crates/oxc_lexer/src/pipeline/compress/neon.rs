@@ -1,6 +1,6 @@
 use std::mem::MaybeUninit;
 
-use oxc_simd::{Neon, Vec128, Vec256, VecData128, cpu_version};
+use oxc_simd::{Neon, Vec128, Vec256, cpu_version};
 use oxc_span::Span;
 
 use crate::token::{TRIVIA_MAX, TRIVIA_MIN, tk};
@@ -13,36 +13,9 @@ use crate::pipeline::{
 };
 
 use super::{
-    common::{BCOMPACT, emit_value, invalid_diags},
+    common::{BCOMPACT, SPAN_COMPACT, emit_value, invalid_diags},
     generic::build_spans_generic,
     pair_luts::{PairLuts, get_pair_luts},
-};
-
-/// For each 4-bit "keep" mask, the shuffle controls which gather the kept spans out of
-/// a window of 4 spans: the first 2 kept spans, then the next 2.
-///
-/// A `Span` is 8 bytes, so span `k` of the window is bytes `8 * k` to `8 * k + 7`.
-/// Unused lanes are `0x80`, which zeroes them, and the next group's store lands on top of them.
-static SPAN_COMPACT: [[VecData128; 2]; 16] = {
-    let mut t = [[VecData128::from_bytes([0x80; 16]); 2]; 16];
-    let mut mask = 0usize;
-    while mask < 16 {
-        let (mut span, mut kept) = (0usize, 0usize);
-        while span < 4 {
-            if mask & (1 << span) != 0 {
-                let mut byte = 0usize;
-                while byte < 8 {
-                    t[mask][kept / 2].as_bytes_mut()[(kept % 2) * 8 + byte] =
-                        (span * 8 + byte) as u8;
-                    byte += 1;
-                }
-                kept += 1;
-            }
-            span += 1;
-        }
-        mask += 1;
-    }
-    t
 };
 
 /// Turn the token-start bitmap into a list of token positions and kinds, 16 bits at a time.

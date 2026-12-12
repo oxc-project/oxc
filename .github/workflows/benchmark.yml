@@ -11,14 +11,14 @@ permissions: {}
 on:
   workflow_dispatch:
   # No `paths` filter for PRs: GitHub applies it to a PR's own diff, so on the top PR of a native GitHub stack it'd miss
-  # the changes in the PRs below, which skip this workflow (see `if` below). `generate-benchmark-matrix.js` filters
+  # the changes in the PRs below, which skip this workflow (see `if` below). `generate-benchmark-matrix.mts` filters
   # on PRs instead.
   pull_request:
     types: [opened, synchronize]
   push:
     branches:
       - main
-    # Keep in sync with `isRelevantFile` in `.github/scripts/generate-benchmark-matrix.js`.
+    # Keep in sync with `isRelevantFile` in `.github/scripts/generate-benchmark-matrix.mts`.
     paths:
       - "crates/**/*.rs"
       - "tasks/benchmark/**/*.rs"
@@ -63,7 +63,7 @@ jobs:
           GITHUB_PR_NUMBER: ${{ github.event.pull_request.number }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          MATRIX=$(node .github/scripts/generate-benchmark-matrix.js)
+          MATRIX=$(node .github/scripts/generate-benchmark-matrix.mts)
           echo "Matrix: $MATRIX"
           echo "matrix=$MATRIX" >> $GITHUB_OUTPUT
 

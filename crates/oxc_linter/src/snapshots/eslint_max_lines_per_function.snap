@@ -262,3 +262,19 @@ source: crates/oxc_linter/src/tester.rs
  7 │ ╰─▶             })();
    ╰────
   help: Consider splitting it into smaller functions.
+
+  ⚠ eslint(max-lines-per-function): The function `f` has too many lines (7). Maximum allowed is 6.
+    ╭─[max_lines_per_function.tsx:1:1]
+  1 │ ╭─▶ function f() {
+  2 │ │       /*
+  3 │ │        a
+  4 │ │   
+  5 │ │   
+... · │   
+  9 │ │       const b = 2;
+ 10 │ │       const c = 3;
+ 11 │ │       const d = a + b + c;
+ 12 │ │       return d;
+ 13 │ ╰─▶ }
+    ╰────
+  help: Consider splitting it into smaller functions.

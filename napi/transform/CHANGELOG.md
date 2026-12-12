@@ -4,6 +4,65 @@ All notable changes to this package will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0).
 
+## [0.162.0] - 2026-12-07
+
+### 💥 BREAKING CHANGES
+
+- 614fe8f compat: [**BREAKING**] Precompute feature bitmasks on `EngineTargets` (#30683) (Cameron)
+- 3d81e40 ast: [**BREAKING**] Add `Elision` to `ArrayPattern` elements (#30607) (Yuji Sugiura)
+- 5b041eb ast: [**BREAKING**] Add `Elision` to `ArrayAssignmentTarget` elements (#30606) (Yuji Sugiura)
+
+### 🚀 Features
+
+- ee6af97 parser: Support attributes on ambient modules (#26247) (Cameron)
+- b872ffa napi: Expose structured diagnostic codes (#30564) (Boshen)
+
+### 🐛 Bug Fixes
+
+- e6a7eab transformer/legacy-decorator: Emit `BigInt` metadata for negative bigint literal types (#30329) (oxc-captain[bot])
+- c3463a7 codegen: Don't split call arguments for a comment inside the last argument (#30557) (Dunqing)
+- eb4b880 transformer_plugins: Do not add references when a define cannot replace an assignment target (#30765) (Jerry Zhao)
+
+Full release notes: [0.162.0](https://github.com/oxc-project/oxc/blob/main/crates/CHANGELOG.md#01620---2026-12-07)
+
+## [0.161.0] - 2026-11-30
+
+### 💥 BREAKING CHANGES
+
+- b7dd935 ast: [**BREAKING**] Split object methods into `ObjectMethodProperty` (#29951) (Cameron)
+
+### 🚀 Features
+
+- 746ad93 transformer: Expose `Helper::ALL` and check `@oxc-project/runtime` ships every helper (#30250) (Dunqing)
+- 697a09b transformer: Expose whether env options lower any JavaScript syntax (#30251) (Dunqing)
+
+### 🐛 Bug Fixes
+
+- 0f7b19f transformer/class-properties: Map private name storage declarations to their source (#30552) (Dunqing)
+- 4b63792 napi: Type source map `sources` as `Array<string | null>` (#30344) (Cameron)
+- ab59476 transformer: Map lowered auto-accessors and class field initializers to their source (#30326) (Dunqing)
+- 56b8f4f transformer/legacy-decorator: Evaluate computed keys of decorated `declare` fields (#30264) (Dunqing)
+- f10f033 napi/transform: Correct error messages for compile options (#30280) (overlookmotel)
+- 5a0133f transformer/typescript: Don't evaluate keys of `declare` fields with `removeClassFieldsWithoutInitializer` (#30272) (Dunqing)
+- 983509d transformer/object-rest-spread: Reparent scopes of destructuring moved into the loop body (#30220) (Dunqing)
+- f7ec42a transformer/class-properties: Reparent scopes of computed keys moved out of the class (#30218) (Dunqing)
+- a876984 transformer/async-generator-functions: Reparent scopes of the for-await iterable (#30216) (Dunqing)
+- 30f2001 transformer/legacy-decorator: Keep class decorators when a member decorator uses private-in (#30215) (Dunqing)
+- 6fe9062 transformer/legacy-decorator: Reparent scopes of decorator expressions moved out of the class (#30214) (Dunqing)
+- 1abb96d transformer/typescript: Hide computed key methods from decorators (#30184) (Dunqing)
+- 9353d2c transformer/typescript: Preserve computed key context (#30148) (Dunqing)
+- f2f83f8 transformer/legacy-decorator: Keep decorated static fields with `setPublicClassFields` (#29979) (Dunqing)
+
+### ⚡ Performance
+
+- d3e39c5 napi: Drop all data on worker thread (#30434) (overlookmotel)
+
+### 📚 Documentation
+
+- e18e0b3 napi: Improve JSDoc comments for all NAPI entry point functions (#30437) (overlookmotel)
+
+Full release notes: [0.161.0](https://github.com/oxc-project/oxc/blob/main/crates/CHANGELOG.md#01610---2026-11-30)
+
 ## [0.160.0] - 2026-11-23
 
 ### 💥 BREAKING CHANGES

@@ -11,6 +11,7 @@ use crate::{
         prelude::*,
         trivia::{FormatLeadingComments, FormatTrailingComments},
     },
+    print::host_pipe,
     utils::format_node_without_trailing_comments::FormatNodeWithoutTrailingComments,
     write,
 };
@@ -544,12 +545,11 @@ impl<'a> Format<'a, JsFormatContext<'a>> for FormatConditionalLike<'a, '_> {
             //      : b // <- enforce line break here if the conditional breaks
             // ).more // or `)[more]`
             // ```
-            // An embedded expression's root, before the host's `)` (`ExpressionRoot::closes_paren`), too
+            // A pipe's left side, too (`(a⏎  ? b⏎  : c⏎) | p`, prettier#5389)
             if !should_extra_indent
                 && !is_jsx_chain
                 && (self.parent().is_member_object_span(self.span())
-                    || (f.context().is_embedded_root(self.parent())
-                        && f.context().expression_root().is_some_and(|root| root.closes_paren)))
+                    || host_pipe::is_left_of_pipe(self.span(), self.parent(), f))
             {
                 write!(f, [soft_line_break()]);
             }

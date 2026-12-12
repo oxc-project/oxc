@@ -555,6 +555,21 @@ pub trait Traverse<'a, State> {
     }
 
     #[inline]
+    fn enter_array_assignment_target_element(
+        &mut self,
+        node: &mut ArrayAssignmentTargetElement<'a>,
+        ctx: &mut TraverseCtx<'a, State>,
+    ) {
+    }
+    #[inline]
+    fn exit_array_assignment_target_element(
+        &mut self,
+        node: &mut ArrayAssignmentTargetElement<'a>,
+        ctx: &mut TraverseCtx<'a, State>,
+    ) {
+    }
+
+    #[inline]
     fn enter_assignment_target_maybe_default(
         &mut self,
         node: &mut AssignmentTargetMaybeDefault<'a>,
@@ -1147,6 +1162,21 @@ pub trait Traverse<'a, State> {
     fn exit_array_pattern(
         &mut self,
         node: &mut ArrayPattern<'a>,
+        ctx: &mut TraverseCtx<'a, State>,
+    ) {
+    }
+
+    #[inline]
+    fn enter_array_pattern_element(
+        &mut self,
+        node: &mut ArrayPatternElement<'a>,
+        ctx: &mut TraverseCtx<'a, State>,
+    ) {
+    }
+    #[inline]
+    fn exit_array_pattern_element(
+        &mut self,
+        node: &mut ArrayPatternElement<'a>,
         ctx: &mut TraverseCtx<'a, State>,
     ) {
     }

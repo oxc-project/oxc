@@ -4,7 +4,7 @@ use oxc_allocator::{Allocator, ArenaVec};
 use oxc_ast::ast::Expression;
 use oxc_span::Span;
 
-use crate::{cursor::ParserCheckpoint, js::CoverElement, ts::TypeArgumentLookahead};
+use crate::{js::CoverElement, top_level_await::StatementCheckpoint, ts::TypeArgumentLookahead};
 
 /// The initializer and diagnostic span of a shorthand property awaiting cover validation.
 pub struct CoverInitializedName<'a> {
@@ -58,14 +58,21 @@ pub struct ParserState<'a> {
     /// Keyed by the expression start and consumed when checked.
     pub trailing_commas: FxHashMap<u32, Span>,
 
-    /// Statements that may need reparsing when `sourceType` is `unambiguous`.
+    /// `invalid_assignment` spans of the array, object and assignment expressions directly inside
+    /// parentheses that `preserve_parens: false` omits, keyed by the expression start and sorted
+    /// by it. Checked when covering a nested assignment target, as in `[([])] = x` and
+    /// `[(a = b)] = x`.
     ///
-    /// In unambiguous mode, we initially parse top-level `await ...` as
-    /// `await(...)` (identifier/function call). But if ESM syntax is detected
-    /// later, we need to reparse these as await expressions.
+    /// The span is the innermost parentheses around an array or object, or the assignment itself.
+    /// The entries inside parentheses are removed when they close, and those of a statement when
+    /// it ends: neither can be a nested assignment target anymore.
+    pub parenthesized_targets: ArenaVec<'a, (u32, Span)>,
+
+    /// Checkpoints of the top-level statements from the first with an `await` identifier on,
+    /// when `sourceType` is `unambiguous` and no module syntax has been found yet.
     ///
-    /// Each entry contains: (statement_index, checkpoint_before_statement)
-    pub potential_await_reparse: Vec<(usize, ParserCheckpoint<'a>)>,
+    /// See `top_level_await.rs`.
+    pub statement_checkpoints: Vec<StatementCheckpoint<'a>>,
 
     /// Flag to track if an `await` identifier was encountered during statement parsing.
     /// Used to determine if a statement needs to be stored for potential reparsing
@@ -85,7 +92,8 @@ impl<'a> ParserState<'a> {
             type_argument_lookahead: None,
             cover_initialized_name: FxHashMap::default(),
             trailing_commas: FxHashMap::default(),
-            potential_await_reparse: Vec::new(),
+            parenthesized_targets: ArenaVec::new_in(&allocator),
+            statement_checkpoints: Vec::new(),
             encountered_await_identifier: false,
         }
     }

@@ -63,10 +63,7 @@ fn test_function_return_optimization() {
     test("function f(){if(true){a();return;}else;b();}", "function f(){a();}");
     test("function f(){if(false){a();return;}else;b();return;}", "function f(){b();}");
     test("function f(){if(a()){b();return;}else;c();}", "function f(){a()?b():c()}");
-    test(
-        "function f(){if(a()){b()}else{c();return;}}",
-        "function f(){if(a())b();else{c();return}}",
-    ); // function f(){a()?b():c()}
+    test("function f(){if(a()){b()}else{c();return;}}", "function f(){a()?b():c()}");
     test(
         "function f(){ if(a()) { if (a) { return } throw a; } else return 2; }",
         "function f(){ if(a()) { if (a) return; throw a } return 2 }",
@@ -98,11 +95,11 @@ fn test_function_return_optimization() {
     ); // function f(){}
     test_same("function f(){try{throw 9;}finally{return;}}");
 
-    test("function f(){try{return;}catch(e){return;}}", "function f(){try{return}catch{return}}"); // function f(){}
+    test("function f(){try{return;}catch(e){return;}}", "function f(){}");
     test(
         "function f(){try{if(a()){return;}else{return;} return;}catch(e){}}",
-        "function f(){try{a();return}catch{}}",
-    ); // function f(){try{a()}catch{}}
+        "function f(){try{a()}catch{}}",
+    );
 
     test("function f(){g:return}", "function f(){}");
     test("function f(){g:{return}}", "function f(){}");
@@ -120,7 +117,7 @@ fn test_function_return_optimization() {
     );
 
     test("function g(){if(a)return b;return c;var x}", "function g(){return a?b:c;var x;}");
-    test("function g(){if(a)return;return;var x}", "function g(){if(!a){return;var x;}}");
+    test("function g(){if(a)return;return;var x}", "function g(){if(!a)var x;}");
     test("function g(){if(a)throw b;throw c;var x}", "function g(){throw a?b:c;var x;}");
     test(
         "function g(){if(d){if(a)return b;return;}return c;}",
@@ -330,9 +327,11 @@ fn test_for_continue_optimization() {
 
 #[test]
 fn test_code_motion_doesnt_break_function_hoisting() {
-    test_same("function f() { if (x) return; foo(); function foo() {} }");
+    test("function f() { if (x) return; foo(); function foo() {} }", "function f() { x; }");
+    test_same("function f() { if (x) return; foo(), foo(); function foo() { bar(); } }");
     test_same("function f() { if (x) return; foo(); label: function foo() {} }");
-    test_same("function a() { if (typeof f == 'function') return; function f() {} }");
+    test("function a() { if (typeof f == 'function') return; function f() {} }", "function a() {}");
+    test_same("function a() { if (typeof f == 'function') return; f(); function f() {} }");
     test_same("function a() { if (typeof f == 'function') return; label: function f() {} }");
 }
 
@@ -446,4 +445,95 @@ fn test_dont_test_block_scoped_variables_in_loops() {
     test_same("function f() { for (;;) { if (true) { return; } let c = 3; } }");
     test_same("function f(y) { for(x in []){ if(x) { return; } let c = 3; } }");
     test_same("async function f(y) { for await (x in []){ if(x) { return; } let c = 3; } }");
+}
+
+#[test]
+fn test_drop_redundant_trailing_return() {
+    test(
+        "export function f(e) { switch (e.$$typeof) { case a: return 'case a'; case l: try { return b(); } catch { return null; } } return null; }",
+        "export function f(e) { switch (e.$$typeof) { case a: return 'case a'; case l: try { return b(); } catch {} } return null; }",
+    );
+
+    for (input_ret, expected_ret) in [
+        ("return null;", "return null;"),
+        ("return true;", "return !0;"),
+        ("return false;", "return !1;"),
+        ("return void 0;", ""),
+        ("return 'x';", "return 'x';"),
+        ("return 42;", "return 42;"),
+        ("return -1;", "return -1;"),
+        ("return 1n;", "return 1n;"),
+        ("return -1n;", "return -1n;"),
+    ] {
+        test(
+            &format!(
+                "export function f(c) {{ if (c) {{ try {{ return a(); }} catch {{ {input_ret} }} }} {input_ret} }}"
+            ),
+            &format!(
+                "export function f(c) {{ if (c) try {{ return a(); }} catch {{}} {expected_ret} }}"
+            ),
+        );
+    }
+
+    test(
+        "export const f = (c) => { if (c) try { return a(); } catch { return null; } return null; };",
+        "export const f = (c) => { if (c) try { return a(); } catch {} return null; };",
+    );
+    test(
+        "export function f(c) { if (c) try { return a(); } catch { return null; var x; } return null; }",
+        "export function f(c) { if (c) try { return a(); } catch { var x; } return null; }",
+    );
+
+    // Distinct signed zeros and shadowed `undefined` must not match
+    for (inner, outer) in [("-0", "0"), ("0", "-0")] {
+        test_same(&format!(
+            "export function f(c) {{ if (c) try {{ return a(); }} catch {{ return {inner}; }} return {outer}; }}"
+        ));
+    }
+    test_same(
+        "export function f(c, undefined) { if (c) try { return a(); } catch { return undefined; } }",
+    );
+
+    // Trailing switch cases falling out of switch
+    test(
+        "export function f(x) { switch (x) { case 0: return 'a'; case 1: try { return b(); } catch { return null; } case 2: return null; } return null; }",
+        "export function f(x) { switch (x) { case 0: return 'a'; case 1: try { return b(); } catch {} } return null; }",
+    );
+    // Non-trailing switch case falling into non-empty case must not drop
+    test_same(
+        "export function f(x) { switch (x) { case 1: try { return a(); } catch { return null; } case 2: foo(); } return null; }",
+    );
+    // Switch with default in the middle falling into a non-empty case must not drop
+    test_same(
+        "export function f(x) { switch (x) { case 0: return 'a'; default: try { return a(); } catch { return null; } case 1: foo(); } return null; }",
+    );
+
+    // Never cross finally
+    test_same(
+        "export function f(c) { if (c) try { return a(); } catch { return null; } finally { cleanup(); } return null; }",
+    );
+    test_same(
+        "export function f(c) { try { if (c) return null; } finally { cleanup(); } return null; }",
+    );
+    // Never descend into loops or labelled blocks
+    test_same("export function f(c) { do if (c) return null; while (cond()); return null; }");
+    test_same(
+        "export function f(c) { l: { if (c) break l; try { return a(); } catch { return null; } } return null; }",
+    );
+
+    // Non-primitive expressions are not dropped
+    test_same(
+        "export function f(c, e) { if (c) try { return a(); } catch (e) { return e; } return e; }",
+    );
+    test_same(
+        "export function f(c) { if (c) try { return a(); } catch { return foo(); } return foo(); }",
+    );
+
+    // Async generators distinguish return; from return void 0;
+    test_same("export async function* f() { try { return a(); } catch { return void 0; } }");
+    test_same(
+        "export async function* f(c) { if (c) try { return a(); } catch { return; } return void 0; }",
+    );
+    // Async generators await `return <expr>` before exiting enclosing `using` blocks
+    test_same("export async function* f(c) { if (c) { using _ = get(); return 1; } return 1; }");
 }

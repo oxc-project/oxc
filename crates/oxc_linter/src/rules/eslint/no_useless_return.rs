@@ -226,6 +226,7 @@ impl NoUselessReturn {
             }
 
             let mut path_stopped = false;
+            let mut chained_unreachable_return = false;
             for instr in cfg.basic_block(block_id).instructions() {
                 if instr.node_id.is_some_and(|node_id| Self::is_inside_finalizer(node_id, ctx)) {
                     if matches!(
@@ -252,10 +253,12 @@ impl NoUselessReturn {
                     | InstructionKind::Return(ReturnInstructionKind::NotImplicitUndefined) => {
                         return true;
                     }
-                    InstructionKind::Break(_)
-                    | InstructionKind::Continue(_)
-                    | InstructionKind::Return(ReturnInstructionKind::ImplicitUndefined) => {
+                    InstructionKind::Break(_) | InstructionKind::Continue(_) => {
                         path_stopped = true;
+                        break;
+                    }
+                    InstructionKind::Return(ReturnInstructionKind::ImplicitUndefined) => {
+                        chained_unreachable_return = true;
                         break;
                     }
                     InstructionKind::Statement
@@ -266,6 +269,13 @@ impl NoUselessReturn {
             }
 
             if path_stopped {
+                continue;
+            }
+
+            if chained_unreachable_return {
+                stack.extend(graph.edges_directed(block_id, Direction::Outgoing).filter_map(
+                    |edge| matches!(edge.weight(), EdgeType::Unreachable).then_some(edge.target()),
+                ));
                 continue;
             }
 
@@ -569,6 +579,31 @@ fn test() {
         "function foo() { try { try { throw 1; } catch (e) { return; } } catch (e) { } doSomething(); }",
         // Removing the return reaches code after the finalizer
         "function foo(x, a) { switch (x) { case 1: try { if (a) return; } finally {} setStep(1); break; } }",
+        "
+        const handle = (kind) => {
+            switch (kind) {
+                case 1:
+                    foo();
+                    return;
+                case 2:
+                    return;
+                default:
+                    foo();
+            }
+        };
+        ",
+        "
+        function foo(bar) {
+            switch (bar) {
+                case 1:
+                    doSomething();
+                    return;
+                case 2:
+                    return;
+                    doSomethingElse();
+            }
+        }
+        ",
     ];
 
     // ESLint invalid test cases
@@ -600,6 +635,9 @@ fn test() {
         "function foo() { switch (bar) { case 1: if (a) return; { break; } default: doSomethingElse(); } }",
         "function foo() { switch (bar) { case 1: if (a) return; case 2: break; default: doSomethingElse(); } }",
         "function foo() { switch (bar) { case 1: if (a) return; default: break; case 2: doSomethingElse(); } }",
+        "function foo() { switch (bar) { case 1: doSomething(); return; case 2: return; } }",
+        "function foo() { switch (bar) { case 1: doSomething(); return; case 2: return; default: return; } }",
+        "function foo() { switch (bar) { case 1: doSomething(); return; case 2: return; case 3: break; } }",
         // try-catch (useless return in catch)
         "function foo() { try {} catch (err) { return; } }",
         // try with useless return, catch has return value

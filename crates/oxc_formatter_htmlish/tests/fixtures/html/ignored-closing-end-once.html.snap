@@ -6,6 +6,8 @@ source: crates/oxc_formatter_htmlish/tests/fixtures/mod.rs
 <mark>
 <input />
 </mark></time>
+<b><!-- prettier-ignore --><br /></b>
+<b><!-- prettier-ignore --><br></b>
 
 ==================== Output ====================
 ------------------
@@ -17,6 +19,8 @@ source: crates/oxc_formatter_htmlish/tests/fixtures/mod.rs
 <input />
 </mark
 ></time>
+<b><!-- prettier-ignore --><br /></b>
+<b><!-- prettier-ignore --><br></b>
 
 -------------------
 { printWidth: 100 }
@@ -27,5 +31,7 @@ source: crates/oxc_formatter_htmlish/tests/fixtures/mod.rs
 <input />
 </mark
 ></time>
+<b><!-- prettier-ignore --><br /></b>
+<b><!-- prettier-ignore --><br></b>
 
 ===================== End =====================

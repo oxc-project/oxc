@@ -18,6 +18,7 @@ const CLI_TEST_DIR = import.meta.dirname;
 // --- Types ---
 
 interface TestCaseOptions {
+  /** `<fixtures>` is replaced with the absolute path of `fixtures/` */
   args: string[];
   cwd?: string;
   env?: Record<string, string>;
@@ -100,7 +101,13 @@ export async function runFixture(fixture: Fixture, testCase: TestCaseOptions): P
     // Execute
     const { stdout, stderr, exitCode } = await execa(
       "node",
-      [CLI_PATH, ...testCase.args, "--threads=1"],
+      [
+        CLI_PATH,
+        ...testCase.args.map((arg) =>
+          arg.replace("<fixtures>", fixture.fixturesPath.replace(/\\/g, "/")),
+        ),
+        "--threads=1",
+      ],
       {
         cwd,
         reject: false,
@@ -127,8 +134,8 @@ export async function runFixture(fixture: Fixture, testCase: TestCaseOptions): P
       env: testCase.env,
       cwdRelative: testCase.cwd ?? null,
       tree,
-      stdout: normalizeOutput(String(stdout), cwd),
-      stderr: normalizeOutput(String(stderr), cwd),
+      stdout: normalizeOutput(String(stdout), cwd, fixture.fixturesPath),
+      stderr: normalizeOutput(String(stderr), cwd, fixture.fixturesPath),
       exitCode: exitCode ?? -1,
       changes,
     });
@@ -331,10 +338,11 @@ function buildTreeView(files: Map<string, string | undefined>, cwdRelative: stri
 
 // --- Output normalization ---
 
-function normalizeOutput(output: string, cwd: string): string {
+function normalizeOutput(output: string, cwd: string, fixturesPath: string): string {
   if (!output) return "";
 
   const cwdPath = cwd.replace(/\\/g, "/");
+  const fixturesPathPosix = fixturesPath.replace(/\\/g, "/");
   const repoRoot = join(import.meta.dirname, "..", "..", "..", "..");
   const rootPath = repoRoot.replace(/\\/g, "/");
 
@@ -355,6 +363,7 @@ function normalizeOutput(output: string, cwd: string): string {
       .replace(/\.timestamp-[0-9a-f-]+/g, ".timestamp-<timestamp-hash>")
       .replace(/\\/g, "/")
       .replace(new RegExp(RegExp.escape(cwdPath), "g"), "<cwd>")
+      .replace(new RegExp(RegExp.escape(fixturesPathPosix), "g"), "<fixtures>")
       .replace(new RegExp(RegExp.escape(rootPath), "g"), "<root>")
       .replace(/[^\S\n]+$/gm, "")
   );

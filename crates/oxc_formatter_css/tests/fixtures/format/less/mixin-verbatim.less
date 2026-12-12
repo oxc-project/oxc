@@ -28,3 +28,9 @@
 .commented(@a, /* keep me */ @b) {
   color: @a;
 }
+.each {
+  each(@list, {
+    // inside a verbatim function call
+    a: @value;
+  });
+}

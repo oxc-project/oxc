@@ -1,7 +1,7 @@
 use std::{
     ffi::OsStr,
     path::{Path, PathBuf},
-    sync::{Arc, Mutex, OnceLock, mpsc},
+    sync::{Arc, OnceLock, mpsc},
 };
 
 use fast_glob::glob_match;
@@ -10,10 +10,12 @@ use rustc_hash::{FxHashMap, FxHashSet};
 use tracing::instrument;
 
 use oxc_config::{
-    GitignoreChecker, all_paths_have_vcs_boundary, configure_walk_builder, validate_glob_pattern,
+    GitignoreChecker, NoIgnoreKinds, all_paths_have_vcs_boundary, configure_walk_builder,
+    validate_glob_pattern,
 };
-use oxc_diagnostics::{DiagnosticSender, DiagnosticService, OxcDiagnostic};
+use oxc_diagnostics::{DiagnosticSender, OxcDiagnostic};
 
+use super::reporter::wrap_diagnostics;
 use crate::core::{
     ConfigResolver, ConfigScopes, FormatPlan, ResolveOutcome, build_global_ignore_matchers,
     is_ignored,
@@ -32,6 +34,7 @@ use crate::core::{
 /// - Phase 1: Classify CLI paths into directory targets, file targets, and globs.
 /// - Phase 2: Resolve & format file targets directly (no walk).
 /// - Phase 3: Walk directory targets in parallel with on-demand nested config discovery.
+///   A directory target nested in another is walked only from itself.
 ///
 /// # Ignore handling
 /// `filter_entry()` and `visit()` apply:
@@ -46,7 +49,8 @@ use crate::core::{
 pub struct ScopedWalker {
     cwd: PathBuf,
     paths: Vec<PathBuf>,
-    glob_patterns: Vec<String>,
+    /// Glob patterns paired with the directory they are matched from.
+    glob_patterns: Vec<(PathBuf, String)>,
     exclude_patterns: Vec<String>,
 }
 
@@ -81,7 +85,7 @@ impl ScopedWalker {
 
             if is_glob_pattern(normalized, &cwd) {
                 validate_glob_pattern(normalized)?;
-                glob_patterns.push(normalized.to_string());
+                glob_patterns.push(split_glob_base(&cwd, normalized));
                 continue;
             }
 
@@ -106,26 +110,29 @@ impl ScopedWalker {
         &self,
         config_scopes: &ConfigScopes,
         ignore_paths: &[PathBuf],
+        no_ignore: NoIgnoreKinds,
         with_node_modules: bool,
         tx_entry: &mpsc::Sender<FormatPlan>,
         tx_error: &DiagnosticSender,
     ) -> Result<(), String> {
-        // Global ignores: .prettierignore, --ignore-path, CLI `!` patterns
-        let ignore_file_matchers: Arc<[Gitignore]> = Arc::from(build_global_ignore_matchers(
-            &self.cwd,
-            &self.exclude_patterns,
-            ignore_paths,
-        )?);
+        let respect_gitignore = !no_ignore.vcs;
+        let respect_config_ignores = !no_ignore.config;
+
+        // Global ignores: .prettierignore, --ignore-path, CLI `!` patterns.
+        // Disabled as a whole by the `cli` kind of `--no-ignore`.
+        let ignore_file_matchers: Arc<[Gitignore]> = Arc::from(if no_ignore.cli {
+            vec![]
+        } else {
+            build_global_ignore_matchers(&self.cwd, &self.exclude_patterns, ignore_paths)?
+        });
 
         // Phase 1: Classify targets into directories (walk) and files (direct)
         let (walk_targets, file_targets) = {
             let mut initial_targets: FxHashSet<PathBuf> = self.paths.iter().cloned().collect();
 
-            // When glob patterns exist, walk from cwd to find matching files during traversal.
+            // When glob patterns exist, walk from their bases to find matching files during traversal.
             // Concrete file paths are still added individually as base paths.
-            if !self.glob_patterns.is_empty() {
-                initial_targets.insert(self.cwd.clone());
-            }
+            initial_targets.extend(self.glob_patterns.iter().map(|(base, _)| base.clone()));
 
             // Default to `cwd` if no positive paths were specified.
             // Exclude patterns alone should still walk, but unmatched globs should not.
@@ -147,7 +154,7 @@ impl ScopedWalker {
                 }
                 // Also, the walker never filters gitignored walk roots.
                 // (including roots inside a gitignored directory)
-                if gitignore_checker.is_gitignored_walk_root(path, &self.cwd) {
+                if respect_gitignore && gitignore_checker.is_gitignored_walk_root(path, &self.cwd) {
                     continue;
                 }
 
@@ -178,7 +185,7 @@ impl ScopedWalker {
                 }
                 let config_resolver = Arc::clone(&scope_cache[parent]);
 
-                if config_resolver.is_path_ignored(file, false) {
+                if respect_config_ignores && config_resolver.is_path_ignored(file, false) {
                     continue;
                 }
 
@@ -195,12 +202,18 @@ impl ScopedWalker {
         }
 
         // Phase 3: Walk directory targets.
-        let has_vcs_boundary = all_paths_have_vcs_boundary(&walk_targets, &self.cwd);
         // Build the glob matcher once for walk-time filtering.
         // When glob patterns exist, files are matched against them during `visit()`.
         // When no globs, `visit()` has zero overhead.
         let glob_matcher = (!self.glob_patterns.is_empty()).then(|| {
-            Arc::new(GlobMatcher::new(self.cwd.clone(), self.glob_patterns.clone(), &walk_targets))
+            Arc::new(GlobMatcher {
+                glob_patterns: self.glob_patterns.clone(),
+                concrete_dirs: walk_targets
+                    .iter()
+                    .filter(|dir| self.paths.contains(dir))
+                    .cloned()
+                    .collect(),
+            })
         });
         let directly_processed: Arc<FxHashSet<PathBuf>> = Arc::new(directly_processed);
         // Only consulted by `ensure_scope_cached` when `detect_nested` is true,
@@ -215,7 +228,7 @@ impl ScopedWalker {
         walk_and_stream(
             &self.cwd,
             &walk_targets,
-            has_vcs_boundary,
+            respect_gitignore,
             with_node_modules,
             WalkFilters {
                 ignore_file_matchers: Arc::clone(&ignore_file_matchers),
@@ -224,7 +237,11 @@ impl ScopedWalker {
             },
             // Shares the caches with Phase 2 above,
             // so each directory's config load runs at most once walk-wide.
-            WalkConfigState { scopes: config_scopes.clone(), walk_target_roots },
+            WalkConfigState {
+                scopes: config_scopes.clone(),
+                walk_target_roots,
+                respect_config_ignores,
+            },
             WalkSinks {
                 tx_entry: tx_entry.clone(),
                 tx_error: tx_error.clone(),
@@ -248,8 +265,38 @@ impl ScopedWalker {
 /// If the path actually exists on disk, it is treated as a concrete path.
 /// e.g. `{config}.js`, `[id].tsx`
 fn is_glob_pattern(s: &str, cwd: &Path) -> bool {
-    let has_glob_chars = s.contains('*') || s.contains('?') || s.contains('[') || s.contains('{');
-    has_glob_chars && !cwd.join(s).exists()
+    has_glob_chars(s) && !cwd.join(s).exists()
+}
+
+fn has_glob_chars(s: &str) -> bool {
+    s.contains(['*', '?', '[', '{'])
+}
+
+/// Split a glob pattern into the directory to walk and the pattern to match paths relative to it.
+/// - Relative patterns are matched from `cwd`.
+///   Patterns without `/` are prefixed with `**/` to match at any depth (gitignore/prettier semantics).
+///   e.g. `*.js` → (`cwd`, `**/*.js`), `foo/**/*.js` stays as-is
+/// - Absolute patterns are matched from their leading components without glob characters.
+///   e.g. `/a/b/*.js` → (`/a/b`, `*.js`)
+fn split_glob_base(cwd: &Path, pattern: &str) -> (PathBuf, String) {
+    let path = Path::new(pattern);
+    if !path.is_absolute() {
+        let pattern =
+            if pattern.contains('/') { pattern.to_string() } else { format!("**/{pattern}") };
+        return (cwd.to_path_buf(), pattern);
+    }
+
+    let mut base = PathBuf::new();
+    let mut rest = vec![];
+    for component in path.components() {
+        let s = component.as_os_str().to_string_lossy();
+        if rest.is_empty() && !has_glob_chars(&s) {
+            base.push(component);
+        } else {
+            rest.push(s);
+        }
+    }
+    (base, rest.join("/"))
 }
 
 /// Matches file paths against glob patterns during walk.
@@ -259,48 +306,22 @@ fn is_glob_pattern(s: &str, cwd: &Path) -> bool {
 ///
 /// Uses `fast_glob::glob_match` instead of `ignore::Overrides` because
 /// overrides have the highest priority in the `ignore` crate and would bypass `.gitignore` rules.
-///
-/// Also tracks concrete target paths (non-glob) because when globs are present,
-/// cwd is added as a base path, which means concrete paths can be visited twice.
-/// (as direct base paths and during the cwd walk)
-/// This struct handles both acceptance and dedup of those paths via `matches()`.
 struct GlobMatcher {
-    /// cwd for computing relative paths for glob matching.
-    cwd: PathBuf,
-    /// Normalized glob pattern strings for matching via `fast_glob::glob_match`.
-    glob_patterns: Vec<String>,
-    /// Concrete target paths (absolute) specified via CLI.
-    /// These are always accepted even when glob filtering is active.
-    concrete_paths: FxHashSet<PathBuf>,
-    /// Tracks seen concrete paths to avoid duplicates (visited both as
-    /// direct base paths and via cwd walk).
-    seen: Mutex<FxHashSet<PathBuf>>,
+    /// Glob patterns paired with the directory the paths are made relative to.
+    glob_patterns: Vec<(PathBuf, String)>,
+    /// Directories specified via CLI, every file under them is accepted.
+    concrete_dirs: Vec<PathBuf>,
 }
 
 impl GlobMatcher {
-    fn new(cwd: PathBuf, glob_patterns: Vec<String>, target_paths: &[PathBuf]) -> Self {
-        // Normalize glob patterns: patterns without `/` are prefixed with `**/`
-        // to match at any depth (gitignore/prettier semantics).
-        // e.g., `*.js` → `**/*.js`, `foo/**/*.js` stays as-is.
-        let glob_patterns = glob_patterns
-            .into_iter()
-            .map(|pat| if pat.contains('/') { pat } else { format!("**/{pat}") })
-            .collect();
-        // Store concrete paths (excluding cwd itself) for dedup and acceptance.
-        let concrete_paths = target_paths.iter().filter(|p| p.as_path() != cwd).cloned().collect();
-        Self { cwd, glob_patterns, concrete_paths, seen: Mutex::new(FxHashSet::default()) }
-    }
-
-    /// Returns `true` if the path matches any glob pattern or is a concrete target path.
-    /// Concrete paths are deduplicated (they can appear both as direct base paths and via cwd walk).
+    /// Returns `true` if the path is under a concrete directory or matches any glob pattern.
     fn matches(&self, path: &Path) -> bool {
-        // Accept concrete paths (explicitly specified via CLI), with dedup
-        if self.concrete_paths.contains(path) {
-            return self.seen.lock().unwrap().insert(path.to_path_buf());
-        }
-
-        let relative = path.strip_prefix(&self.cwd).unwrap_or(path).to_string_lossy();
-        self.glob_patterns.iter().any(|pattern| glob_match(pattern, relative.as_ref()))
+        self.concrete_dirs.iter().any(|dir| path.starts_with(dir))
+            || self.glob_patterns.iter().any(|(base, pattern)| {
+                path.strip_prefix(base).is_ok_and(|relative| {
+                    glob_match(pattern, relative.as_os_str().as_encoded_bytes())
+                })
+            })
     }
 }
 
@@ -324,6 +345,8 @@ struct WalkSinks {
 struct WalkConfigState {
     scopes: ConfigScopes,
     walk_target_roots: Arc<[PathBuf]>,
+    /// `false` when the `config` kind of `--no-ignore` disables scope-local `ignorePatterns`.
+    respect_config_ignores: bool,
 }
 
 /// Walk-wide filter inputs (ignore matchers, glob filter, dedup set).
@@ -338,7 +361,7 @@ struct WalkFilters {
 fn walk_and_stream(
     cwd: &Path,
     target_paths: &[PathBuf],
-    has_vcs_boundary: bool,
+    respect_gitignore: bool,
     with_node_modules: bool,
     filters: WalkFilters,
     config_state: WalkConfigState,
@@ -348,6 +371,9 @@ fn walk_and_stream(
         return;
     };
 
+    // `require_git` is inert once the git layer is off, so skip the boundary stats
+    let has_vcs_boundary = respect_gitignore && all_paths_have_vcs_boundary(target_paths, cwd);
+
     let mut inner = ignore::WalkBuilder::new(first_path);
     for path in target_paths.iter().skip(1) {
         inner.add(path);
@@ -355,12 +381,25 @@ fn walk_and_stream(
 
     let filter_global = Arc::clone(&filters.ignore_file_matchers);
     let nested_config_ctx = config_state.scopes.nested_ctx().clone();
+    // Only needed when roots can overlap, e.g. `oxfmt . src`
+    let walk_roots: FxHashSet<PathBuf> = if target_paths.len() > 1 {
+        target_paths.iter().cloned().collect()
+    } else {
+        FxHashSet::default()
+    };
     inner.filter_entry(move |entry| {
         let Some(file_type) = entry.file_type() else {
             return false;
         };
 
         let is_dir = file_type.is_dir();
+        // Do not descend into another root, it is walked on its own.
+        // Otherwise the files under overlapping roots are visited twice.
+        // NOTE: Roots themselves (depth 0) never reach `filter_entry()`,
+        // so a root inside a skipped directory like `node_modules` is still walked.
+        if is_dir && entry.depth() > 0 && walk_roots.contains(entry.path()) {
+            return false;
+        }
         // Check if a directory should be excluded from walking.
         //
         // Skips VCS directories (`.git`, `.svn`, etc.), `node_modules` (by default),
@@ -391,7 +430,7 @@ fn walk_and_stream(
 
     // Git-related settings come from the shared helper to align with Oxlint.
     // NOTE: Prettier only reads `.gitignore` in the cwd and does not respect `.git/info/exclude`.
-    configure_walk_builder(&mut inner, has_vcs_boundary)
+    configure_walk_builder(&mut inner, has_vcs_boundary, respect_gitignore)
         // Do not follow symlinks like Prettier does.
         // See https://github.com/prettier/prettier/pull/14627
         .follow_links(false)
@@ -451,7 +490,8 @@ impl WalkVisitor {
 
         // Case 2: Nested config disabled, shares the root scope, no probe needed
         if !self.config_state.scopes.use_nested() {
-            let parent_ignored = root_config_resolver.is_path_ignored(parent, true);
+            let parent_ignored = self.config_state.respect_config_ignores
+                && root_config_resolver.is_path_ignored(parent, true);
             self.scope_cache
                 .insert(parent.to_path_buf(), (Arc::clone(root_config_resolver), parent_ignored));
             return Ok(());
@@ -528,7 +568,8 @@ impl WalkVisitor {
             .chain(std::iter::once(parent.to_path_buf()));
         for dir in dirs_to_cache {
             self.scope_cache.entry(dir).or_insert_with_key(|d| {
-                let parent_ignored = resolver.is_path_ignored(d, true);
+                let parent_ignored =
+                    self.config_state.respect_config_ignores && resolver.is_path_ignored(d, true);
                 (Arc::clone(&resolver), parent_ignored)
             });
         }
@@ -553,7 +594,9 @@ impl WalkVisitor {
         // Scope-local `ignorePatterns`:
         // - parent dir (cached) catches directory patterns like `lib`
         // - file-level catches patterns like `temp.js`
-        if *parent_ignored || resolver.is_path_ignored(path, false) {
+        if *parent_ignored
+            || (self.config_state.respect_config_ignores && resolver.is_path_ignored(path, false))
+        {
             return ignore::WalkState::Continue;
         }
         if let Some(glob_matcher) = &self.filters.glob_matcher
@@ -646,19 +689,8 @@ fn resolve_format_plan(
         Ok(ResolveOutcome::MissingPlugin(_)) => None,
         Err(err) => {
             // Report a per-file config resolve error via the diagnostic channel.
-            let diagnostics = DiagnosticService::wrap_diagnostics(
-                cwd,
-                path,
-                "",
-                vec![
-                    OxcDiagnostic::error(format!(
-                        "Invalid resolved configuration for {}",
-                        path.display()
-                    ))
-                    .with_help(err),
-                ],
-            );
-            let _ = tx_error.send(diagnostics);
+            let error = OxcDiagnostic::error("Invalid resolved configuration").with_help(err);
+            let _ = tx_error.send(wrap_diagnostics(cwd, path, "", vec![error]));
             None
         }
     }
@@ -721,6 +753,7 @@ mod tests_scope_resolution {
             config_state: WalkConfigState {
                 scopes,
                 walk_target_roots: Arc::from(vec![walk_root.to_path_buf()]),
+                respect_config_ignores: true,
             },
             sinks: WalkSinks { tx_entry, tx_error, fatal_error: Arc::new(OnceLock::new()) },
             scope_cache: FxHashMap::default(),
@@ -890,7 +923,7 @@ mod tests_scope_resolution {
                 .expect("create walker");
         let (tx_entry, rx_entry) = mpsc::channel();
         let (tx_error, rx_error) = mpsc::channel();
-        walker.run(&scopes, &[], false, &tx_entry, &tx_error).expect("walk");
+        walker.run(&scopes, &[], NoIgnoreKinds::NONE, false, &tx_entry, &tx_error).expect("walk");
 
         assert_eq!(rx_entry.try_iter().count(), 2, "both config and source must be visited");
         assert_eq!(rx_error.try_iter().count(), 0);

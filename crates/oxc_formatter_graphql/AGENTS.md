@@ -7,26 +7,10 @@ Known divergences live in DIVERGENCES.md.
 
 Prettier compatible GraphQL formatter (`oxfmt`'s Tier 1 backend), using the `oxc_formatter_core` APIs.
 
-- Built on `oxc_formatter_core` for the language-agnostic IR + Printer + builders + macros
-  - See `crates/oxc_formatter_core/AGENTS.md` for the IR/pipeline details
-- Entry points:
-  - `format()`: standalone files (returns a printable `Formatted`)
-  - `format_to_ir()`: embedded use via the dispatcher (e.g. graphql-in-js)
-  - `parse_for_format()`: the parse `format()` runs, exposed for callers that inspect the AST (e.g. the fixture harness's fingerprint)
+### Parser
 
-### Forked parser
-
-Prettier uses `graphql-js`, which is also the reference implementation of the GraphQL specification.
-This means it is not locked to a specific GraphQL version and can parse a wide range of syntaxes, including draft syntax.
-
-On the other hand, `apollo-parser`, the upstream we selected, strictly follows its versioning and currently only supports syntax up to Oct2021.
-Therefore, we forked it as [`oxc-graphql-parser`](https://crates.io/crates/oxc-graphql-parser) and added some support ourselves, pinned via the workspace `Cargo.toml`.
-
-The fork aligns with graphql-js v17.x, which Prettier targets:
-
-- executable descriptions (Sep2025 spec) and directive extensions (`extend directive`) are always-on
-- fragment arguments (`...F(size: $size)`) are behind the `experimental_fragment_arguments` flag
-  - which also covers the legacy `fragment F($x: Int) on T` definition-side syntax
+Parses with [`oxc-graphql-parser`](https://crates.io/crates/oxc-graphql-parser), pinned via the workspace `Cargo.toml`.
+Parse behavior and why it is a fork are that repo's `AGENTS.md`.
 
 ### Error semantics
 
@@ -42,11 +26,9 @@ Prettier collects them from the token stream and attaches leading/trailing/dangl
 
 This crate instead collects comment spans into a positional cursor, drained in source order by claim points spread through the printers, like the other `oxc_formatter_*` crates.
 
-- The policy's opener exception needs no code: nothing claims a comment right after `{` / `(` / `[`, so `write_sequence`'s leading flush takes it
+- Units (the policy's unit rule): a type (`[String!]!`), whose comments `write_type` prints after the whole type
+- The policy's opener rule needs no code: nothing claims a comment right after `{` / `(` / `[`, so `write_sequence`'s leading flush takes it
   - Prettier's attachment differs for some openers, see DIVERGENCES.md
-- Two known invariant violations, kept deliberately (details live on the helpers' doc comments):
-  - an own-line comment claimed right after a printed literal inlines on that literal's line (`write_leading_comments`)
-  - positions no printer claims fall back to a trailing comment after the node, which may cross remaining in-span tokens (`flush_overlooked_inside_comments`)
 - Two constraints the code cannot show:
   - the cursor is monotonic: every claim point must drain everything inside the span it just printed, or a later flush point's gap range inverts and panics (issue #24927)
   - trailing claims are bounded at the literal's SOURCE position, or re-formatting is not idempotent (`g: # c` must not become `g # c` + `:`)
@@ -64,12 +46,6 @@ Dedenting in the parser would copy every indented block string into the arena: t
 
 Blank-line runs inside block strings are part of the string VALUE and are emitted with `exact_line_breaks()`. Values are written pre-trimmed, the core printer never trims.
 
-### Notable layout rules
-
-- Blank-line preservation classifies the inter-token gap (`classify_gap`):
-  a blank line is a whitespace-only line strictly inside the gap.
-  Counting raw newlines would over-report when tokens (e.g. the `&` between two `implements` comments, or an insignificant comma) sit on their own line.
-
 ## Verification
 
 Manual checks:
@@ -79,7 +55,7 @@ cargo run -p oxc_formatter_graphql --example graphql_formatter [filename]
 ```
 
 A good large real-world stress input is GitHub's public GraphQL schema (~72k lines).
-It is too large and third-party to commit as a fixture, bug-catching shapes are distilled into `tests/fixtures/graphql/implements-width.graphql`):
+It is too large and third-party to commit as a fixture, bug-catching shapes are distilled into `tests/fixtures/graphql/implements-width.graphql`:
 
 ```sh
 curl -sL https://docs.github.com/public/fpt/schema.docs.graphql -o /tmp/github-schema.graphql

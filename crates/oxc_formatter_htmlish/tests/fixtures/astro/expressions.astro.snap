@@ -1,0 +1,67 @@
+---
+source: crates/oxc_formatter_htmlish/tests/fixtures/mod.rs
+---
+==================== Input ====================
+{
+<div   class="a"   ></div>
+}
+<p>{ /* c */ <b>x</b> }</p>
+<div>{   /* c */   }</div>
+<div>{ // d
+}</div>
+<div>{  }</div>
+{cond && <><span>a</span><b>long long long long long long long long long long long</b></>}
+{
+// a
+		// b
+}
+<div>{/**
+ * a
+ */}</div>
+
+==================== Output ====================
+---------------------------------------------
+{ astroCompressHTML: "html", printWidth: 80 }
+---------------------------------------------
+{<div class="a"></div>}
+<p>{ /* c */ <b>x</b> }</p>
+<div>{   /* c */   }</div>
+<div>
+  { // d
+}
+</div>
+<div>{  }</div>
+{cond && <><span>a</span><b>long long long long long long long long long long long</b></>}
+{
+// a
+		// b
+}
+<div>
+  {/**
+ * a
+ */}
+</div>
+
+----------------------------------------------
+{ astroCompressHTML: "html", printWidth: 100 }
+----------------------------------------------
+{<div class="a"></div>}
+<p>{ /* c */ <b>x</b> }</p>
+<div>{   /* c */   }</div>
+<div>
+  { // d
+}
+</div>
+<div>{  }</div>
+{cond && <><span>a</span><b>long long long long long long long long long long long</b></>}
+{
+// a
+		// b
+}
+<div>
+  {/**
+ * a
+ */}
+</div>
+
+===================== End =====================

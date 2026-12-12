@@ -23,7 +23,7 @@ pub use assert_terminal_blocks_exist::{
 };
 pub use assert_valid_block_nesting::assert_valid_block_nesting;
 pub(crate) use assert_valid_block_nesting::{get_scopes, recursively_traverse_items};
-use oxc_allocator::{Allocator, CloneIn, CloneInSemanticIds, Vec as ArenaVec};
+use oxc_allocator::{Allocator, ArenaVec, CloneIn, CloneInSemanticIds};
 use oxc_ast::ast::*;
 use oxc_index::define_nonmax_u32_index_type;
 use oxc_str::{Ident, JSStr, Str};
@@ -204,6 +204,10 @@ pub struct HirFunction<'a> {
     pub instructions: ArenaVec<'a, Instruction<'a>>,
     pub generator: bool,
     pub is_async: bool,
+    /// The callback was invoked by a useMemo call during render.
+    pub is_memo_callback: bool,
+    /// Inlining would change the scope of locals captured by a returned closure.
+    pub preserve_memo_callback_scope: bool,
     pub directives: ArenaVec<'a, FunctionDirective<'a>>,
     pub aliasing_effects: Option<ArenaVec<'a, AliasingEffect<'a>>>,
 }
@@ -1586,6 +1590,8 @@ impl<'a> CloneIn<'a> for HirFunction<'a> {
             instructions: self.instructions.clone_in_impl(sem, alloc),
             generator: self.generator,
             is_async: self.is_async,
+            is_memo_callback: self.is_memo_callback,
+            preserve_memo_callback_scope: self.preserve_memo_callback_scope,
             directives: self.directives.clone_in_impl(sem, alloc),
             aliasing_effects: self.aliasing_effects.as_ref().map(|v| v.clone_in_impl(sem, alloc)),
         }

@@ -15,8 +15,29 @@ use syn::{
 /// which start a generated function (visibility, `const` and `unsafe`), and parameter names
 /// where they're passed on. They get the macro's span, so rustc and clippy treat the generated
 /// functions as macro output, not as the user's code. See [`call_site`].
+///
+/// Otherwise rustc and clippy would report lints on code which the macros generate,
+/// which the user can't fix:
+///
+/// - `unused_variables` on parameters which a generated function passes on after `unreachable!()`,
+///   where its CPU type is uninhabited.
+/// - `clippy::used_underscore_binding` on a parameter like `_cpu`, which it passes on.
+/// - `clippy::inline_always` on the `#[inline(always)]` which the macros add,
+///   e.g. to a `const fn`'s generated functions, which would start with the user's `const`.
+///
+/// `__impl` is the exception. It's the user's function as written, so it starts with the user's
+/// own `const`, `unsafe` and `fn` ([`fn_keywords`]). Lints which check the whole function then
+/// apply to it, e.g. `clippy::inline_always` on the user's own `#[inline(always)]`, or
+/// `clippy::unused_self`. `cpu_multiversion` adds `#[inline(always)]` to its `__impl`, so it adds
+/// `#[allow(clippy::inline_always)]` too. `allow`, not `expect`, because the lint is pedantic,
+/// and some code allows all pedantic lints (e.g. `oxc_lexer`'s `pipeline` module).
+///
+/// [`fn_keywords`]: Self::fn_keywords
 pub struct Func {
-    /// The function's original tokens. Output when a macro leaves the function unchanged.
+    /// The function's original tokens. Output when a macro leaves the function unchanged,
+    /// or with statements added at the start of its body ([`with_body_prefix`]).
+    ///
+    /// [`with_body_prefix`]: Self::with_body_prefix
     pub original: TokenStream,
     /// The attributes, sorted by which of the generated functions they go on.
     pub attrs: Attrs,
@@ -26,6 +47,9 @@ pub struct Func {
     pub constness: Option<Token![const]>,
     /// `unsafe`, if the function is an `unsafe fn`.
     pub unsafety: Option<Token![unsafe]>,
+    /// `const`, `unsafe` and `fn`, with the user's spans. Only `__impl` starts with these.
+    /// See above.
+    pub fn_keywords: TokenStream,
     /// The function's name.
     pub name: Ident,
     /// Generic parameters, with their bounds and the `where` clause.
@@ -56,6 +80,16 @@ impl Func {
         reject(sig.abi, "`extern` functions")?;
         reject(sig.variadic, "variadic functions")?;
 
+        let fn_keywords = {
+            let constness = sig.constness;
+            let unsafety = match sig.safety {
+                Safety::Unsafe(unsafe_token) => Some(unsafe_token),
+                _ => None,
+            };
+            let fn_token = sig.fn_token;
+            quote!(#constness #unsafety #fn_token)
+        };
+
         let unsafety = match sig.safety {
             Safety::Unsafe(_) => Some(<Token![unsafe]>::default()),
             Safety::Default => None,
@@ -82,6 +116,7 @@ impl Func {
             vis: call_site(&vis),
             constness: sig.constness.map(|_| <Token![const]>::default()),
             unsafety,
+            fn_keywords,
             name: sig.ident,
             generics: sig.generics,
             receiver,
@@ -90,6 +125,19 @@ impl Func {
             return_type: sig.output,
             body,
         })
+    }
+
+    /// The original function, with `statements` at the start of its body.
+    pub fn with_body_prefix(&self, statements: Option<&TokenStream>) -> TokenStream {
+        // Everything but the body
+        let mut head = self.original.clone().into_iter().collect::<Vec<_>>();
+        head.pop();
+
+        let body_statements = self.body.stream();
+        let mut body = Group::new(Delimiter::Brace, quote!(#statements #body_statements));
+        body.set_span(self.body.span());
+
+        quote!(#(#head)* #body)
     }
 
     /// `true` if one of the function's `#[inline]` attributes is `#[inline(always)]`.
@@ -288,10 +336,41 @@ impl Parse for FuncParts {
 
 /// `true` if `ty` is `impl Cpu`.
 pub fn is_impl_cpu(ty: &Type) -> bool {
-    let Type::ImplTrait(impl_trait) = ty else { return false };
-    impl_trait.bounds.iter().any(|bound| match bound {
-        TypeParamBound::Trait(bound) => bound.path.is_ident("Cpu"),
-        _ => false,
+    impl_idents(ty).any(|ident| ident == "Cpu")
+}
+
+/// Whether `ty` is a CPU type written as `impl Trait`, and if so, which trait.
+///
+/// - `impl Cpu` -> `Some(false)`
+/// - `impl CpuSimd` -> `Some(true)`
+/// - Any other type -> `None`
+///
+/// Other bounds don't affect it, e.g. `impl Cpu + Send` is `Some(false)`.
+///
+/// A `CpuSimd` bound wins over a `Cpu` bound, in either order. `impl Cpu + CpuSimd` only accepts
+/// `CpuSimd` types, so it must not get a `__generic` entry point, or a `__const` path.
+pub fn get_impl_cpu(ty: &Type) -> Option<bool> {
+    let mut ret = None;
+    for ident in impl_idents(ty) {
+        match ident.to_string().as_str() {
+            "CpuSimd" => return Some(true),
+            "Cpu" => ret = Some(false),
+            _ => {}
+        }
+    }
+    ret
+}
+
+/// If `ty` is `impl Trait1 + Trait2 + ...`, the traits which are written as a single `Ident`.
+/// Empty for any other type.
+fn impl_idents(ty: &Type) -> impl Iterator<Item = &Ident> {
+    let bounds = match ty {
+        Type::ImplTrait(impl_trait) => Some(&impl_trait.bounds),
+        _ => None,
+    };
+    bounds.into_iter().flatten().filter_map(|bound| match bound {
+        TypeParamBound::Trait(bound) => bound.path.get_ident(),
+        _ => None,
     })
 }
 

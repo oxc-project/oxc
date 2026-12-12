@@ -44,6 +44,8 @@
 mod expression;
 mod ts_type;
 
+pub use expression::is_parenthesized_in_source;
+
 use crate::formatter::JsFormatter;
 
 /// Node that may be parenthesized to ensure it forms valid syntax or to improve readability

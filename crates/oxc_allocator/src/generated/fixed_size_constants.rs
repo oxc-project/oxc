@@ -19,12 +19,16 @@ pub const BLOCK_SIZE: usize = 2147483632;
 pub const BLOCK_ALIGN: usize = 4294967296;
 
 /// Total size of the transfer buffer used on JS side, in bytes
-/// (`BLOCK_SIZE` minus `FixedSizeAllocatorMetadata` and `ChunkFooter`).
-pub const BUFFER_SIZE: usize = 2147483576;
+/// (`BLOCK_SIZE` minus `ChunkFooter`).
+pub const BUFFER_SIZE: usize = 2147483584;
 
 /// Size of the active data region in bytes - the region where source text and AST live
 /// (`BUFFER_SIZE` minus `RawTransferMetadata`).
-pub const ACTIVE_SIZE: usize = 2147483560;
+pub const ACTIVE_SIZE: usize = 2147483568;
+
+/// Number of bytes which must be free after the source text in the buffer.
+/// Must equal `oxc_parser::Source::PADDING`.
+pub const SOURCE_PADDING: usize = 64;
 
 /// Size of `RawTransferMetadata` in bytes.
 pub const RAW_METADATA_SIZE: usize = 16;
@@ -34,6 +38,9 @@ pub const RAW_METADATA_ALIGN: usize = 4;
 
 /// Size of `ChunkFooter` struct in bytes.
 pub const CHUNK_FOOTER_SIZE: usize = 48;
+
+/// Offset of `cursor_ptr` field in `ChunkFooter` struct.
+pub const CHUNK_FOOTER_CURSOR_PTR_OFFSET: usize = 32;
 
 /// Minimum alignment requirement for `Arena`'s cursor pointer (`ARENA::MIN_ALIGN`).
 pub const CURSOR_MIN_ALIGN: usize = 1;

@@ -1,6 +1,6 @@
 use oxc_ast::{
     AstKind,
-    ast::{Expression, MemberExpression},
+    ast::{Expression, MemberExpression, RegExpFlags},
 };
 use oxc_diagnostics::OxcDiagnostic;
 use oxc_macros::declare_oxc_lint;
@@ -148,7 +148,7 @@ impl Rule for PreferRegexpTest {
             return;
         }
 
-        let fix_kind = if !is_match || is_known_regexp(&call_expr.arguments[0], ctx) {
+        let fix_kind = if !is_match || is_known_stateless_regexp(&call_expr.arguments[0], ctx) {
             FixKind::Fix
         } else {
             FixKind::Suggestion
@@ -168,7 +168,12 @@ impl Rule for PreferRegexpTest {
     }
 }
 
-fn is_known_regexp<'a>(argument: &oxc_ast::ast::Argument<'a>, ctx: &LintContext<'a>) -> bool {
+/// Returns `true` if `argument` is statically known to evaluate to a `RegExp`
+/// without the stateful `g` or `y` flags, so `str.match(re)` -> `re.test(str)` is safe.
+fn is_known_stateless_regexp<'a>(
+    argument: &oxc_ast::ast::Argument<'a>,
+    ctx: &LintContext<'a>,
+) -> bool {
     let Some(mut expr) = argument.as_expression().map(Expression::get_inner_expression) else {
         return false;
     };
@@ -193,9 +198,50 @@ fn is_known_regexp<'a>(argument: &oxc_ast::ast::Argument<'a>, ctx: &LintContext<
         expr = init.get_inner_expression();
     }
     match expr {
-        Expression::RegExpLiteral(_) => true,
-        Expression::NewExpression(constructor) => is_regexp_callee(&constructor.callee, ctx),
-        Expression::CallExpression(call) => !call.optional && is_regexp_callee(&call.callee, ctx),
+        Expression::RegExpLiteral(literal) => {
+            !literal.regex.flags.intersects(RegExpFlags::G | RegExpFlags::Y)
+        }
+        Expression::NewExpression(constructor) => {
+            is_regexp_callee(&constructor.callee, ctx)
+                && is_known_stateless_regexp_args(&constructor.arguments)
+        }
+        Expression::CallExpression(call) => {
+            !call.optional
+                && is_regexp_callee(&call.callee, ctx)
+                && is_known_stateless_regexp_args(&call.arguments)
+        }
+        _ => false,
+    }
+}
+
+/// Checks the arguments of a `RegExp` constructor call, requiring the resulting
+/// `RegExp` to be statically free of the stateful `g` and `y` flags.
+fn is_known_stateless_regexp_args<'a>(
+    arguments: &oxc_allocator::Vec<'a, oxc_ast::ast::Argument<'a>>,
+) -> bool {
+    let Some(first) = arguments.first() else {
+        return true;
+    };
+    let Some(pattern) = first.as_expression().map(Expression::get_inner_expression) else {
+        return false;
+    };
+    match arguments
+        .get(1)
+        .map(|argument| argument.as_expression().map(Expression::get_inner_expression))
+    {
+        None => match pattern {
+            Expression::StringLiteral(_) | Expression::TemplateLiteral(_) => true,
+            Expression::RegExpLiteral(literal) => {
+                !literal.regex.flags.intersects(RegExpFlags::G | RegExpFlags::Y)
+            }
+            _ => false,
+        },
+        Some(Some(Expression::StringLiteral(flags))) => {
+            !flags.value.contains('g') && !flags.value.contains('y')
+        }
+        Some(Some(Expression::TemplateLiteral(flags))) => {
+            flags.single_quasi().is_some_and(|value| !value.contains('g') && !value.contains('y'))
+        }
         _ => false,
     }
 }
@@ -427,6 +473,98 @@ fn test_fix_requires_regexp() {
             FixKind::Fix,
         ),
         ("if (/a/.exec(title)) {}", "if (/a/.test(title)) {}", None, FixKind::Fix),
+        (
+            "const COMMA = /,/g; const hasComma = (text) => (text.match(COMMA) ? 'yes' : 'no');",
+            "const COMMA = /,/g; const hasComma = (text) => (COMMA.test(text) ? 'yes' : 'no');",
+            None,
+            FixKind::Suggestion,
+        ),
+        (
+            "const re = /a/g; if (title.match(re)) {}",
+            "const re = /a/g; if (re.test(title)) {}",
+            None,
+            FixKind::Suggestion,
+        ),
+        ("if (title.match(/a/g)) {}", "if (/a/g.test(title)) {}", None, FixKind::Suggestion),
+        ("if (title.match(/a/y)) {}", "if (/a/y.test(title)) {}", None, FixKind::Suggestion),
+        (
+            r"if (title.match(new RegExp('a', 'g'))) {}",
+            r"if (new RegExp('a', 'g').test(title)) {}",
+            None,
+            FixKind::Suggestion,
+        ),
+        (
+            "const re = new RegExp('a', flags); if (title.match(re)) {}",
+            "const re = new RegExp('a', flags); if (re.test(title)) {}",
+            None,
+            FixKind::Suggestion,
+        ),
+        (
+            r"const re = new RegExp('a', 'i'); if (title.match(re)) {}",
+            r"const re = new RegExp('a', 'i'); if (re.test(title)) {}",
+            None,
+            FixKind::Fix,
+        ),
+        (
+            "if (title.match(new RegExp(/a/g))) {}",
+            "if (new RegExp(/a/g).test(title)) {}",
+            None,
+            FixKind::Suggestion,
+        ),
+        (
+            "if (title.match(RegExp(/a/g))) {}",
+            "if (RegExp(/a/g).test(title)) {}",
+            None,
+            FixKind::Suggestion,
+        ),
+        (
+            "const re = /a/g; if (title.match(new RegExp(re))) {}",
+            "const re = /a/g; if (new RegExp(re).test(title)) {}",
+            None,
+            FixKind::Suggestion,
+        ),
+        (
+            "if (title.match(new RegExp(pattern))) {}",
+            "if (new RegExp(pattern).test(title)) {}",
+            None,
+            FixKind::Suggestion,
+        ),
+        (
+            "if (title.match(new RegExp(...args))) {}",
+            "if (new RegExp(...args).test(title)) {}",
+            None,
+            FixKind::Suggestion,
+        ),
+        (
+            "if (title.match(new RegExp(...args, 'i'))) {}",
+            "if (new RegExp(...args, 'i').test(title)) {}",
+            None,
+            FixKind::Suggestion,
+        ),
+        (
+            "if (title.match(new RegExp(/a/i))) {}",
+            "if (new RegExp(/a/i).test(title)) {}",
+            None,
+            FixKind::Fix,
+        ),
+        (
+            "if (title.match(new RegExp(/a/g, 'i'))) {}",
+            "if (new RegExp(/a/g, 'i').test(title)) {}",
+            None,
+            FixKind::Fix,
+        ),
+        (
+            "if (title.match(new RegExp('a', `i`))) {}",
+            "if (new RegExp('a', `i`).test(title)) {}",
+            None,
+            FixKind::Fix,
+        ),
+        (
+            "if (title.match(new RegExp('a', `g`))) {}",
+            "if (new RegExp('a', `g`).test(title)) {}",
+            None,
+            FixKind::Suggestion,
+        ),
     ]);
     Tester::new(
         PreferRegexpTest::NAME,

@@ -1,8 +1,7 @@
 # Input
 
 `````js
-// DIVERGES: broken `${}` holding comments indents to the placeholder;
-// see apps/oxfmt/DIVERGENCES.md#broken-template-comment-indent
+// A broken `${}` holding comments
 html`
 ${
       foo
@@ -17,8 +16,7 @@ ${
 ## `{"printWidth":80}`
 
 `````js
-// DIVERGES: broken `${}` holding comments indents to the placeholder;
-// see apps/oxfmt/DIVERGENCES.md#broken-template-comment-indent
+// A broken `${}` holding comments
 html`
   ${
     foo
@@ -31,8 +29,7 @@ html`
 ## `{"printWidth":100}`
 
 `````js
-// DIVERGES: broken `${}` holding comments indents to the placeholder;
-// see apps/oxfmt/DIVERGENCES.md#broken-template-comment-indent
+// A broken `${}` holding comments
 html`
   ${
     foo

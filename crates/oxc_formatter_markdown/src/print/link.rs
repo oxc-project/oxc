@@ -22,7 +22,7 @@ use super::{
     MarkdownFormatter, format_with,
     inline::{InlineParent, collect_inlines},
     join_pieces,
-    parts::{Atom, Parts},
+    parts::Parts,
     text as words, with_depth,
 };
 
@@ -71,7 +71,7 @@ pub fn collect_image<'a>(
     match &image.kind {
         LinkKind::Inline { .. } | LinkKind::Reference { kind: ReferenceKind::Full, .. } => {
             parts.push_str("![");
-            parts.push_lines(join_pieces(&image.alt, f), Atom::VerbatimLine);
+            parts.push_lines(join_pieces(&image.alt, f));
             push_target(&image.kind, parts, f);
         }
         LinkKind::Reference { kind, label } => {
@@ -96,7 +96,7 @@ fn push_target<'a>(kind: &LinkKind<'a>, parts: &mut Parts<'a>, f: &MarkdownForma
                 let cooked = decode::title(source, title);
                 if !cooked.is_empty() {
                     parts.push_str(" ");
-                    parts.push_lines(print_title(&cooked, f), Atom::VerbatimLine);
+                    parts.push_lines(print_title(&cooked, f));
                 }
             }
             parts.push_str(")");
@@ -157,7 +157,10 @@ pub fn write_definition<'a>(definition: &'a Definition<'a>, f: &mut MarkdownForm
                 indent(&format_with(|f| {
                     write!(f, [line_or_space, text(url)]);
                     if let Some(title) = title {
-                        // A multi-line title prints as is; its newlines do not break the group
+                        // A multi-line title prints as is; its newlines do not break the group.
+                        // NOTE: Prettier measures it by its lines' widths summed, the core up to its first line break
+                        // (DIVERGENCES.md#definition-multiline-title-width). Summing them from column 0 into the group's `should_expand`
+                        // would match a top-level definition, as `oxc_formatter_htmlish`'s block parameters do
                         write!(f, [line_or_space, text(title).without_expand_parent()]);
                     }
                 }))

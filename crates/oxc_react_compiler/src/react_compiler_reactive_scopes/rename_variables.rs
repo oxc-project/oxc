@@ -209,8 +209,11 @@ pub fn rename_variables<'a>(
     // Phase 2: Apply the computed renames to all identifiers in env.
     for identifier in env.identifiers.iter_mut() {
         if let Some(mapped_name) = scopes.seen.get(&identifier.declaration_id)
-            && identifier.name.is_some()
+            && let Some(prev_name) = identifier.name
         {
+            if matches!(prev_name, IdentifierName::Promoted(_)) {
+                env.promoted_declarations.insert(identifier.declaration_id);
+            }
             identifier.name = Some(*mapped_name);
         }
     }

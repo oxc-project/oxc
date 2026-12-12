@@ -19,3 +19,12 @@ source: crates/oxc_linter/src/tester.rs
  8 │                             <title>My page title</title>
    ╰────
   help: See https://nextjs.org/docs/messages/no-head-element
+
+  ⚠ next(no-head-element): Do not use `<head>` element. Use `<Head />` from `next/head` instead.
+   ╭─[no_head_element.tsx:7:27]
+ 6 │                         <div>
+ 7 │                           <head>
+   ·                           ──────
+ 8 │                             <title>My page title</title>
+   ╰────
+  help: See https://nextjs.org/docs/messages/no-head-element

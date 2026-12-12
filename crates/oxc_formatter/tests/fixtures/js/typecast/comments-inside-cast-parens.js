@@ -72,3 +72,14 @@ const member = foo(/** @type {X} */ (
 
 // Same-line comments after the cast `)` still move behind the `;`.
 const after = /** @type {string} */ (value) /* after */;
+
+// A comment after the cast `)` trails the parens and stays outside them.
+const elements = [/** @type {X} */ (a) /* after */, b];
+const lastElement = [/** @type {X} */ (a) /* after */];
+const beforeHole = [/** @type {X} */ (a) /* after */, , b];
+const argument = foo(/** @type {X} */ (a) /* after */, b);
+const lineAfter = foo(
+  /** @type {X} */ (a), // after
+  b,
+);
+const nested = [/** @type {U} */ (/** @type {T} */ (a) /* inner */) /* outer */, b];

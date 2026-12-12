@@ -26,6 +26,8 @@ fn es_target() {
         ("es2022", "await fetch('/')"),                    // no error for es2022
         ("es2021", "async function f() { await fetch('/'); }"), // no error inside async function
         ("es2021", "{ await fetch('/'); }"), // test top-level await in block, should also error
+        ("edge120", "using x = g();"),
+        ("edge134", "using x = g();"),
     ];
 
     // Test no transformation for esnext.

@@ -73,8 +73,13 @@ impl CpuSimdPrivate for Neon {
 /// [`Vec128`] methods which are specific to Neon.
 impl Vec128<Neon> {
     /// Shift each of the 16 bytes of this [`Vec128`] left by `BITS` bits.
+    ///
+    /// `BITS` must be between 1 and 7 (inclusive).
     #[inline(always)]
     pub fn shl_u8<const BITS: i32>(self) -> Self {
+        // Neon allows 0 to 7. 0 is pointless (no-op), so only allow 1 to 7.
+        const { assert!(BITS >= 1 && BITS <= 7, "`BITS` must be 1 to 7") };
+
         cpu_select!(self.cpu(), {
             Neon => {
                 // SAFETY: `Vec128<Neon>` type guarantees platform supports Neon
@@ -85,8 +90,13 @@ impl Vec128<Neon> {
     }
 
     /// Shift each of the 16 bytes of this [`Vec128`] right by `BITS` bits.
+    ///
+    /// `BITS` must be between 1 and 7 (inclusive).
     #[inline(always)]
     pub fn shr_u8<const BITS: i32>(self) -> Self {
+        // Neon allows 1 to 8. 8 is pointless, as it always gives 0, so only allow 1 to 7.
+        const { assert!(BITS >= 1 && BITS <= 7, "`BITS` must be 1 to 7") };
+
         cpu_select!(self.cpu(), {
             Neon => {
                 // SAFETY: `Vec128<Neon>` type guarantees platform supports Neon

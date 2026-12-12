@@ -44,7 +44,7 @@ declare_oxc_lint!(
     RequireTemplateDescription,
     jsdoc,
     style,
-    version = "next",
+    version = "1.96.0",
     short_description = "Requires a description for `@template` tags.",
 );
 

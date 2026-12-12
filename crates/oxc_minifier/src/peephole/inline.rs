@@ -5,57 +5,11 @@ use oxc_span::GetSpan;
 use oxc_syntax::symbol::SymbolId;
 
 use crate::TraverseCtx;
-use crate::symbol_value::FreshValueKind;
+use crate::symbol_value::{FreshValueKind, ValueOrigin};
 
 use super::PeepholeOptimizations;
 
 impl<'a> PeepholeOptimizations {
-    /// Seed parameter constants before traversing an immediately invoked function.
-    /// The arguments stay at the call site, preserving their evaluation order.
-    pub fn init_iife_parameter_values(call: &CallExpression<'a>, ctx: &mut TraverseCtx<'a>) {
-        let params = match &call.callee {
-            Expression::ArrowFunctionExpression(arrow) => &arrow.params,
-            Expression::FunctionExpression(function) => {
-                // Sloppy functions expose mapped arguments and caller introspection.
-                // A referenced function name can escape or recurse with other arguments.
-                if !ctx.scoping().scope_flags(function.scope_id()).is_strict_mode()
-                    || function
-                        .id
-                        .as_ref()
-                        .is_some_and(|id| !ctx.scoping().symbol_is_unused(id.symbol_id()))
-                {
-                    return;
-                }
-                &function.params
-            }
-            _ => return,
-        };
-        if params.items.is_empty()
-            || params.rest.is_some()
-            || params
-                .items
-                .iter()
-                .any(|param| !param.pattern.is_binding_identifier() || param.initializer.is_some())
-            || call.arguments.iter().any(Argument::is_spread)
-        {
-            return;
-        }
-        for (param, argument) in params.items.iter().zip(&call.arguments) {
-            let BindingPattern::BindingIdentifier(id) = &param.pattern else { unreachable!() };
-            let symbol_id = id.symbol_id();
-            // A body declaration can replace a parameter before its first read.
-            if !ctx.scoping().symbol_redeclarations(symbol_id).is_empty() {
-                continue;
-            }
-            if let Some(value) = argument.to_expression().evaluate_value(ctx) {
-                // `init_value` and its consumers reject direct eval and writes,
-                // including writes from nested closures.
-                ctx.init_value(symbol_id, Some(value), FreshValueKind::None, false, false)
-                    .allow_constant_inlining = false;
-            }
-        }
-    }
-
     pub fn init_symbol_value(decl: &VariableDeclarator<'a>, ctx: &mut TraverseCtx<'a>) {
         let Ancestor::VariableDeclarationDeclarations(declaration) = ctx.parent() else {
             unreachable!();
@@ -72,8 +26,8 @@ impl<'a> PeepholeOptimizations {
         // `init_value`, which turns it into the `boolean_falsy` fact (see
         // `SymbolValue::boolean_falsy`).
         let falsy_init = init_constant.as_ref().is_some_and(Self::is_falsy_constant);
-        let declaration_in_body_statement_list =
-            !declaration_kind.is_var() || Self::is_declaration_in_body_statement_list(ctx);
+        let is_body_statement = Self::is_declaration_in_body_statement_list(ctx);
+        let declaration_in_body_statement_list = !declaration_kind.is_var() || is_body_statement;
         let value = if Self::is_for_statement_init(ctx) {
             // for-statement initializers have their value set by the for statement itself.
             None
@@ -106,7 +60,43 @@ impl<'a> PeepholeOptimizations {
             .init
             .as_ref()
             .is_none_or(|init| Self::is_direct_implicit_undefined_alias(init, ctx));
-        ctx.init_value(symbol_id, value, kind, falsy_init, implicit_undefined);
+        let origin = Self::inert_constructor_origin(
+            decl,
+            declaration_kind,
+            is_body_statement,
+            symbol_id,
+            ctx,
+        );
+        ctx.init_value(symbol_id, value, kind, falsy_init, implicit_undefined, origin);
+    }
+
+    /// Only direct body statements give traversal order the same meaning as execution order.
+    fn inert_constructor_origin(
+        decl: &VariableDeclarator<'a>,
+        declaration_kind: VariableDeclarationKind,
+        is_body_statement: bool,
+        symbol_id: SymbolId,
+        ctx: &TraverseCtx<'a>,
+    ) -> ValueOrigin {
+        let Some(Expression::ClassExpression(class)) = &decl.init else {
+            return ValueOrigin::Other;
+        };
+        let body_scope = ctx.state.body_frames.last().scope_id;
+        if ctx.current_scope_id() != body_scope
+            || ctx.scoping().symbol_scope_id(symbol_id) != body_scope
+            || !is_body_statement
+            || declaration_kind.is_using()
+            || Self::is_script_root_scope(ctx)
+            || !ctx.scoping().symbol_redeclarations(symbol_id).is_empty()
+        {
+            return ValueOrigin::Other;
+        }
+        // Check heritage at the initializer, while only earlier facts are available.
+        // This builds the proof one superclass at a time, so a cycle cannot seed a fact.
+        if !Self::class_construction_is_inert(class, ctx) {
+            return ValueOrigin::Other;
+        }
+        ValueOrigin::InertClass { derived: class.heritage.is_some() }
     }
 
     /// Preserve the provenance of an implicit `undefined` through direct
@@ -304,7 +294,7 @@ impl<'a> PeepholeOptimizations {
     ) {
         let Some(id) = id else { return };
         let Some(symbol_id) = id.symbol_id.get() else { return };
-        ctx.init_value(symbol_id, None, FreshValueKind::Function, false, false);
+        ctx.init_value(symbol_id, None, FreshValueKind::Function, false, false, ValueOrigin::Other);
     }
 
     /// Initialize symbol value for class declarations.
@@ -318,7 +308,7 @@ impl<'a> PeepholeOptimizations {
         } else {
             FreshValueKind::Class
         };
-        ctx.init_value(symbol_id, None, kind, false, false);
+        ctx.init_value(symbol_id, None, kind, false, false, ValueOrigin::Other);
     }
 
     fn is_for_statement_init(ctx: &TraverseCtx<'a>) -> bool {
@@ -332,7 +322,7 @@ impl<'a> PeepholeOptimizations {
         let Some(symbol_value) = ctx.state.symbols.value(symbol_id) else {
             return;
         };
-        if !symbol_value.can_inline_initialized_constant() {
+        if !symbol_value.can_inline_initialized_constant(ctx.state.symbols.references(symbol_id)) {
             return;
         }
         let constant = symbol_value.initialized_constant.as_ref().unwrap();

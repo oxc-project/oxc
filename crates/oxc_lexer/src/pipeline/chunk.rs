@@ -1,4 +1,4 @@
-use oxc_simd::{Neon, Vec128, VecData128, cpu_version};
+use oxc_simd::{Neon, Simd128, Vec128, VecData128, cpu_version};
 
 /// Compare every byte of chunk `x` against `b`.
 ///
@@ -48,4 +48,18 @@ pub fn mm64(a: Vec128<Neon>, b: Vec128<Neon>, c: Vec128<Neon>, d: Vec128<Neon>) 
     let cd = (c & m).pairwise_add_u8(d & m);
     let s = ab.pairwise_add_u8(cd);
     s.pairwise_add_u8(s).get_u64::<0>()
+}
+
+/// The top bit of each byte of `a`, `b`, `c` then `d` as a 64-bit mask, like `mm64` on Neon.
+#[cpu_version(Simd128)]
+#[inline(always)]
+pub fn movemask64(
+    a: Vec128<Simd128>,
+    b: Vec128<Simd128>,
+    c: Vec128<Simd128>,
+    d: Vec128<Simd128>,
+) -> u64 {
+    let (a, b) = (u64::from(a.movemask()), u64::from(b.movemask()));
+    let (c, d) = (u64::from(c.movemask()), u64::from(d.movemask()));
+    a | (b << 16) | (c << 32) | (d << 48)
 }

@@ -95,11 +95,10 @@ impl Rule for CheckAccess {
                 {
                     ctx.diagnostic(invalid_access_level(comment.span_trimmed_first_line()));
                 }
+            }
 
-                // Has redundant access level?
-                if 1 < access_related_tags_count {
-                    ctx.diagnostic(redundant_access_tags(tag.kind.span));
-                }
+            if 1 < access_related_tags_count {
+                ctx.diagnostic(redundant_access_tags(jsdoc.comment_span()));
             }
         }
     }
@@ -197,6 +196,20 @@ fn test() {
                   (function(exports, require, module, __filename, __dirname) {
                   // Module code actually lives in here
                   });
+                  ",
+            None,
+            None,
+        ),
+        (
+            r"
+                      // oxlint-disable-next-line jsdoc/check-access
+                      /**
+                       * @access public
+                       * @public
+                       */
+                      function quux (foo) {
+
+                      }
                   ",
             None,
             None,
@@ -358,6 +371,20 @@ fn test() {
                       /**
                        * @public
                        * @public
+                       */
+                      function quux (foo) {
+
+                      }
+                  ",
+            None,
+            None,
+        ),
+        (
+            r"
+                      /**
+                       * @access public
+                       * @public
+                       * @param {string} foo
                        */
                       function quux (foo) {
 

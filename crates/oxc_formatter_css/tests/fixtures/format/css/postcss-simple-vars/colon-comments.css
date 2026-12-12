@@ -1,5 +1,5 @@
-/* A comment between the name and the colon never crosses the `:`
-   (kept verbatim, glued, as Prettier prints it). */
+/* A comment between the name and the colon never crosses the `:`,
+   spaced as before a declaration's `:` (DIVERGENCES.md#comment-gaps). */
 $x /* between */: red;
 $y /* between-empty */: ;
 $z /* prettier-ignore */: red   blue;

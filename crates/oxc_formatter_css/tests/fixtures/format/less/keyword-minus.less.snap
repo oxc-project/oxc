@@ -1,0 +1,63 @@
+---
+source: crates/oxc_formatter_css/tests/fixtures/mod.rs
+---
+==================== Input ====================
+// A lone `-` less.js reads as a keyword, not an operator: its glued sides stay glued
+.a {
+  p: 1 -'t';
+  q: 1 -#FFF;
+  r: 1-"t";
+  s: 1-;
+  t: (1)-;
+  u: 1 -  'x'   2;
+  // DIVERGENCES.md#less-keyword-minus
+  v: -  1;
+}
+// A comment glued after it keeps the glue: `1 - /* c */ 2` would be `-1` (AGENTS.md "Comment placement")
+.b {
+  w: 1 -/* c */ 2;
+  x: @a -/* c */@a;
+}
+
+==================== Output ====================
+------------------
+{ printWidth: 80 }
+------------------
+// A lone `-` less.js reads as a keyword, not an operator: its glued sides stay glued
+.a {
+  p: 1 -"t";
+  q: 1 -#fff;
+  r: 1-"t";
+  s: 1-;
+  t: (1)-;
+  u: 1 - "x" 2;
+  // DIVERGENCES.md#less-keyword-minus
+  v: - 1;
+}
+// A comment glued after it keeps the glue: `1 - /* c */ 2` would be `-1` (AGENTS.md "Comment placement")
+.b {
+  w: 1 -/* c */ 2;
+  x: @a -/* c */ @a;
+}
+
+-------------------
+{ printWidth: 100 }
+-------------------
+// A lone `-` less.js reads as a keyword, not an operator: its glued sides stay glued
+.a {
+  p: 1 -"t";
+  q: 1 -#fff;
+  r: 1-"t";
+  s: 1-;
+  t: (1)-;
+  u: 1 - "x" 2;
+  // DIVERGENCES.md#less-keyword-minus
+  v: - 1;
+}
+// A comment glued after it keeps the glue: `1 - /* c */ 2` would be `-1` (AGENTS.md "Comment placement")
+.b {
+  w: 1 -/* c */ 2;
+  x: @a -/* c */ @a;
+}
+
+===================== End =====================

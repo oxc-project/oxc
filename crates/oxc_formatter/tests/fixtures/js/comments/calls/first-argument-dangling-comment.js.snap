@@ -1,0 +1,55 @@
+---
+source: crates/oxc_formatter/tests/fixtures/mod.rs
+---
+==================== Input ====================
+a(function (/* c */) { c; }, b);
+a((/* c */) => { c; }, b);
+a(function (// c
+) { c; }, b);
+a(function (/* c */ x) { c; }, b);
+a(b, function (/* c */) { c; });
+
+==================== Output ====================
+------------------
+{ printWidth: 80 }
+------------------
+a(function (/* c */) {
+  c;
+}, b);
+a((/* c */) => {
+  c;
+}, b);
+a(function (
+  // c
+) {
+  c;
+}, b);
+a(function (/* c */ x) {
+  c;
+}, b);
+a(b, function (/* c */) {
+  c;
+});
+
+-------------------
+{ printWidth: 100 }
+-------------------
+a(function (/* c */) {
+  c;
+}, b);
+a((/* c */) => {
+  c;
+}, b);
+a(function (
+  // c
+) {
+  c;
+}, b);
+a(function (/* c */ x) {
+  c;
+}, b);
+a(b, function (/* c */) {
+  c;
+});
+
+===================== End =====================

@@ -877,8 +877,9 @@ function printSequenceExpression(
 }
 
 /**
- * Wraps from `PREC_ASSIGN` upwards, and when it does the parens fence the body, so `CTX_FORBID_IN`
- * is dropped on the way in.
+ * Wraps from `PREC_ASSIGN` upwards, and in a `for` init (`CTX_FORBID_IN`), where JavaScriptCore
+ * rejects an `in` in the params or block body (https://bugs.webkit.org/show_bug.cgi?id=313669).
+ * The parens fence the body, so `CTX_FORBID_IN` is dropped on the way in.
  *
  * A concise body marks `last`, which is how an object literal body knows to parenthesize itself.
  * A TS return type has to sit between the parameters and the arrow, so those are printed separately,
@@ -895,8 +896,8 @@ function printArrowFunctionExpression(
   precedence: number,
   ctx: number,
 ): void {
-  const wrap = precedence >= PREC_ASSIGN;
-  const bodyCtx = wrap ? ctx & ~CTX_FORBID_IN : ctx;
+  const wrap = precedence >= PREC_ASSIGN || (ctx & CTX_FORBID_IN) !== 0;
+  const bodyCtx = ctx & ~CTX_FORBID_IN;
 
   if (wrap) write(state, "(", CAT_OTHER);
 

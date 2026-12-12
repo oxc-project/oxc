@@ -1,0 +1,40 @@
+---
+source: crates/oxc_formatter_graphql/tests/fixtures/mod.rs
+---
+==================== Input ====================
+# The strings contain a raw U+2028 and U+2029, which are valid in a GraphQL string
+# and not line terminators in GraphQL
+
+# prettier-ignore
+query   Suppressed   { a(s: " ", t: " ") }
+
+query Formatted { a(s: " ", t: " ") }
+
+==================== Output ====================
+------------------
+{ printWidth: 80 }
+------------------
+# The strings contain a raw U+2028 and U+2029, which are valid in a GraphQL string
+# and not line terminators in GraphQL
+
+# prettier-ignore
+query   Suppressed   { a(s: " ", t: " ") }
+
+query Formatted {
+  a(s: " ", t: " ")
+}
+
+-------------------
+{ printWidth: 100 }
+-------------------
+# The strings contain a raw U+2028 and U+2029, which are valid in a GraphQL string
+# and not line terminators in GraphQL
+
+# prettier-ignore
+query   Suppressed   { a(s: " ", t: " ") }
+
+query Formatted {
+  a(s: " ", t: " ")
+}
+
+===================== End =====================

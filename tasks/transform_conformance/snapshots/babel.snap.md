@@ -1,14 +1,13 @@
-commit: 51225612
+commit: ab263aa5
 
-Passed: 753/1208
+Passed: 755/1247
 
 # All Passed:
-* babel-plugin-transform-logical-assignment-operators
 * babel-plugin-transform-optional-catch-binding
 * babel-plugin-transform-react-display-name
 
 
-# babel-preset-env (36/85)
+# babel-preset-env (36/86)
 * dynamic-import/auto-esm-unsupported-import-unsupported/input.mjs
 x Output mismatch
 
@@ -111,6 +110,9 @@ x Output mismatch
 * preset-options/ios-6/input.mjs
 x Output mismatch
 
+* preset-options/object-spread-ie-11/input.js
+x Output mismatch
+
 * preset-options/regexp-modifiers-chrome-121/input.js
 x Output mismatch
 
@@ -200,7 +202,7 @@ x Output mismatch
 x Output mismatch
 
 
-# babel-plugin-transform-class-properties (213/269)
+# babel-plugin-transform-class-properties (214/276)
 * assumption-constantSuper/complex-super-class/input.js
 x Output mismatch
 
@@ -249,6 +251,9 @@ x Output mismatch
 * private/class-shadow-builtins/input.mjs
 x Output mismatch
 
+* private/instance-new-target/input.js
+x Output mismatch
+
 * private/optional-chain-cast-to-boolean/input.js
 x Output mismatch
 
@@ -268,6 +273,9 @@ x Output mismatch
 x Output mismatch
 
 * private/parenthesized-optional-member-call-with-transform/input.js
+x Output mismatch
+
+* private/parenthesized-optional-member-tagged-template/input.js
 x Output mismatch
 
 * private/static-shadow/input.js
@@ -324,6 +332,12 @@ x Output mismatch
 * private-loose/parenthesized-optional-member-call-with-transform/input.js
 x Output mismatch
 
+* public/accessor-property-unsupported/input.js
+x Expected transform error, but transformation succeeded: Class accessor properties are not compiled by this transform. Please make sure that "@babel/plugin-proposal-decorators" comes *before* the other class features plugins.
+
+* public/arrow-static-this-without-transform/input.js
+x Expected transform error, but transformation succeeded: Unable to transform arrow inside class property
+
 * public/arrow-this-without-transform/input.js
 x Expected transform error, but transformation succeeded: Unable to transform arrow inside class property
 
@@ -334,6 +348,9 @@ x Output mismatch
 x Output mismatch
 
 * public/delete-super-property/input.js
+x Output mismatch
+
+* public/instance-new-target/input.js
 x Output mismatch
 
 * public/super-destructuring-array-pattern/input.js
@@ -347,6 +364,9 @@ x Expected transform error, but transformation succeeded: Destructuring to a sup
 
 * public/super-destructuring-object-pattern-1/input.js
 x Expected transform error, but transformation succeeded: Destructuring to a super field is not supported yet.
+
+* public-loose/arrow-static-this-without-transform/input.js
+x Expected transform error, but transformation succeeded: Unable to transform arrow inside class property
 
 * public-loose/arrow-this-without-transform/input.js
 x Expected transform error, but transformation succeeded: Unable to transform arrow inside class property
@@ -381,7 +401,7 @@ x Output mismatch
 x Output mismatch
 
 
-# babel-plugin-transform-private-methods (41/148)
+# babel-plugin-transform-private-methods (41/150)
 * accessors-assumption-privateFieldsAsProperties/basic/input.js
 x Output mismatch
 
@@ -462,6 +482,12 @@ x Expected transform error, but transformation succeeded: Duplicate private name
 
 * duplicated-names/set-set/input.js
 x Expected transform error, but transformation succeeded: Duplicate private name #getSet
+
+* private-method/accessor-property-unsupported/input.js
+x Expected transform error, but transformation succeeded: Class accessor properties are not compiled by this transform. Please make sure that "@babel/plugin-proposal-decorators" comes *before* the other class features plugins.
+
+* private-method/parenthesized-optional-tagged-template/input.js
+x Output mismatch
 
 * private-method/super/input.js
 x Output mismatch
@@ -736,7 +762,7 @@ x Output mismatch
 x Output mismatch
 
 
-# babel-plugin-transform-private-property-in-object (25/60)
+# babel-plugin-transform-private-property-in-object (25/61)
 * assumption-noUninitializedPrivateFieldAccess/static-field/input.js
 x Output mismatch
 
@@ -833,6 +859,9 @@ x Output mismatch
 * private-assumption-privateFieldsAsProperties/static-shadow/input.js
 x Output mismatch
 
+* to-native-fields/accessor-property-unsupported/input.js
+x Expected transform error, but transformation succeeded: Class accessor properties are not compiled by this transform. Please add "@babel/plugin-proposal-decorators" to your configuration.
+
 * to-native-fields/class-expression-in-default-param/input.js
 x Output mismatch
 
@@ -840,6 +869,11 @@ x Output mismatch
 x Output mismatch
 
 * to-native-fields/static-shadowed-binding/input.js
+x Output mismatch
+
+
+# babel-plugin-transform-logical-assignment-operators (9/10)
+* logical-assignment/imported-binding/input.mjs
 x Output mismatch
 
 
@@ -904,11 +938,14 @@ x Output mismatch
 x Output mismatch
 
 
-# babel-plugin-transform-optional-chaining (37/46)
+# babel-plugin-transform-optional-chaining (37/49)
 * general/function-call-assumption-noDocumentAll-pureGetters/input.js
 x Output mismatch
 
 * general/iife-rest-param/input.js
+x Output mismatch
+
+* general/imported-binding/input.mjs
 x Output mismatch
 
 * general/in-function-params-assumption-noDocumentAll/input.js
@@ -923,6 +960,12 @@ x Output mismatch
 * general/parenthesized-member-call-assumption-noDocumentAll-pureGetters/input.js
 x Output mismatch
 
+* general/parenthesized-member-tagged-template/input.js
+x Output mismatch
+
+* general/reassigned-binding/input.js
+x Output mismatch
+
 * general/super-method-call-assumption-noDocumentAll-pureGetters/input.js
 x Output mismatch
 
@@ -933,8 +976,20 @@ x Output mismatch
 x Output mismatch
 
 
-# babel-plugin-transform-async-generator-functions (19/20)
+# babel-plugin-transform-async-generator-functions (19/24)
 * async-generators/class-private-method/input.js
+x Output mismatch
+
+* async-generators/object-method-strict-directive/input.js
+x Output mismatch
+
+* for-await/lhs-parenthesized/input.js
+x Output mismatch
+
+* for-await/lhs-typescript-wrapper/input.ts
+x Output mismatch
+
+* for-await/lhs-typescript-wrapper-parenthesized/input.ts
 x Output mismatch
 
 
@@ -1238,7 +1293,7 @@ x Output mismatch
 x Output mismatch
 
 
-# babel-plugin-transform-arrow-functions (1/11)
+# babel-plugin-transform-arrow-functions (1/21)
 * arrow-functions/implicit-var-arguments/input.js
 x Output mismatch
 
@@ -1262,7 +1317,38 @@ x Output mismatch
 * assumption-newableArrowFunctions-false/naming/input.js
 x Output mismatch
 
+* assumption-newableArrowFunctions-false/parameter-default/input.js
+x Output mismatch
+
+* assumption-newableArrowFunctions-false/parameter-default-derived-constructor/input.js
+x Output mismatch
+
+* assumption-newableArrowFunctions-false/parameter-default-derived-constructor-arguments/input.js
+x Output mismatch
+
 * assumption-newableArrowFunctions-false/self-referential/input.js
+x Output mismatch
+
+* in-parameter-default/arguments/input.js
+x Output mismatch
+
+* in-parameter-default/derived-constructor-arguments/input.js
+x Output mismatch
+
+* in-parameter-default/derived-constructor-this/input.js
+x Expected transform error, but transformation succeeded: When using '@babel/plugin-transform-arrow-functions', it's not possible to compile `this` or `super` in an arrow function in the parameters of a derived class constructor without compiling parameters.
+Please add '@babel/plugin-transform-parameters' to your Babel configuration.
+
+* in-parameter-default/destructuring/input.js
+x Output mismatch
+
+* in-parameter-default/mixed-with-body/input.js
+x Output mismatch
+
+* in-parameter-default/new-target/input.js
+x Output mismatch
+
+* in-parameter-default/this/input.js
 x Output mismatch
 
 * spec/newableArrowFunction-default/input.js
@@ -1289,7 +1375,21 @@ x Output mismatch
 x Output mismatch
 
 
-# babel-plugin-transform-typescript (113/161)
+# babel-plugin-transform-typescript (114/171)
+* class/accessor-abstract-after-accessor-wrong-order/input.ts
+x Expected transform error, but transformation succeeded: TypeScript 'abstract' accessors must first be removed by @babel/plugin-transform-typescript.
+If you have already enabled that plugin (or '@babel/preset-typescript'), make sure that it runs before any plugin related to additional class features:
+ - @babel/plugin-transform-class-properties
+ - @babel/plugin-transform-private-methods
+ - @babel/plugin-proposal-decorators
+
+* class/accessor-abstract-wrong-order/input.ts
+x Expected transform error, but transformation succeeded: TypeScript 'abstract' accessors must first be removed by @babel/plugin-transform-typescript.
+If you have already enabled that plugin (or '@babel/preset-typescript'), make sure that it runs before any plugin related to additional class features:
+ - @babel/plugin-transform-class-properties
+ - @babel/plugin-transform-private-methods
+ - @babel/plugin-proposal-decorators
+
 * class/accessor-allowDeclareFields-false/input.ts
 
   x TS(18010): An accessibility modifier cannot be used with a private
@@ -1411,7 +1511,21 @@ Symbol redeclarations mismatch for "E":
 after transform: SymbolId(0): [Span { start: 12, end: 13 }, Span { start: 40, end: 41 }]
 rebuilt        : SymbolId(0): []
 
+* enum/merging-block-scoping/input.ts
+x Output mismatch
+
 * enum/mix-references/input.ts
+x Output mismatch
+
+* enum/negative-auto-increment/input.ts
+Symbol reference IDs mismatch for "G":
+after transform: SymbolId(3): [ReferenceId(0), ReferenceId(15)]
+rebuilt        : SymbolId(2): [ReferenceId(13)]
+Symbol reference IDs mismatch for "H":
+after transform: SymbolId(7): [ReferenceId(1), ReferenceId(23)]
+rebuilt        : SymbolId(4): [ReferenceId(21)]
+
+* enum/nested-same-name/input.ts
 x Output mismatch
 
 * enum/non-constant-member-reference/input.ts
@@ -1492,6 +1606,22 @@ rebuilt        : SymbolId(0): Span { start: 29, end: 30 }
 Symbol redeclarations mismatch for "f":
 after transform: SymbolId(0): [Span { start: 9, end: 10 }, Span { start: 29, end: 30 }]
 rebuilt        : SymbolId(0): []
+
+* imports/elide-ambient-declarations/input.ts
+x Output mismatch
+
+* imports/elide-declare-class/input.ts
+Bindings mismatch:
+after transform: ScopeId(0): ["B"]
+rebuilt        : ScopeId(0): []
+
+* imports/elide-import-equals-entity-declare-class/input.ts
+Bindings mismatch:
+after transform: ScopeId(0): ["C"]
+rebuilt        : ScopeId(0): []
+
+* imports/elide-import-equals-require-declare-class/input.ts
+x Output mismatch
 
 * imports/import=-module/input.ts
 x Expected transform error, but transformation succeeded: `import lib = require(...);` is only supported when compiling modules to CommonJS.

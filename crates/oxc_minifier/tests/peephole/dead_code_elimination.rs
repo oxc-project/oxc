@@ -5,7 +5,7 @@ use oxc_allocator::Allocator;
 use oxc_codegen::Codegen;
 use oxc_compat::EngineTargets;
 use oxc_minifier::{CompressOptions, Compressor, TreeShakeOptions};
-use oxc_parser::Parser;
+use oxc_parser::Source;
 use oxc_span::SourceType;
 
 #[track_caller]
@@ -20,7 +20,7 @@ fn run_with_iterations(
     options: Option<CompressOptions>,
 ) -> (String, u8) {
     let allocator = Allocator::default();
-    let mut ret = Parser::new(&allocator, source_text, source_type).parse();
+    let mut ret = Source::from_str(source_text, source_type, &allocator).parse();
     assert!(ret.diagnostics.is_empty(), "Parser errors: {:?}", ret.diagnostics);
     let program = &mut ret.program;
     let iterations = options
@@ -199,10 +199,35 @@ fn dce_if_statement() {
                 if (foo++, false) foo++;
                 else 'Side effect free code to be dropped';
             else throw new Error();",
-        "if (unknown) {
-            for (var x = 1; x-- > 0;) if (foo++, false);
-           } else throw new Error();",
+        "if (unknown) for (var x = 1; x-- > 0;) foo++;
+         else throw new Error();",
     );
+
+    // Empty consequent with no alternate
+    test("if (a) {}", "a;");
+    test("if (a);", "a;");
+    test("if (b()) {}", "b();");
+    test("if (a) {} else {}", "a;");
+    test("if (a); else ;", "a;");
+    test("if (typeof a === 'undefined') {}", "");
+    test("export function f(a) { if (a) {} }", "export function f(a) {}");
+    test("export function f(a) { if (a); }", "export function f(a) {}");
+    test("export function f(a) { if (a) {} else {} }", "export function f(a) {}");
+    test("const x = /*#__PURE__*/ make(); if (x) { if (false) foo(); }", "");
+    test("if (foo(), false) bar();", "foo();");
+    test("if (foo(), true) {} else bar();", "foo();");
+    test("if (foo(), false) { var a = bar(); }", "foo();");
+    test("if (foo(), false) var a = bar();", "foo();");
+    test("if (foo(), false) { var a = bar(); } use(a);", "if (foo(), false) var a; use(a);");
+    test(
+        "if (foo(), true) {} else { var a = bar(); } use(a);",
+        "if (foo(), true) {} else var a; use(a);",
+    );
+    test("export function f(a, b) { if (a) {} else if (b) {} }", "export function f(a, b) {}");
+    test("if (a) {} else if (b()) {}", "if (a) {} else b();");
+    test("export function f(a) { if (a) { if (false) foo(); } }", "export function f(a) {}");
+    test("export function f(a, b) { if (a) if (b) {} }", "export function f(a, b) {}");
+    test("if (true) {} else bar();", "");
 }
 
 #[test]
@@ -765,6 +790,14 @@ fn remove_pure_function_calls() {
     test("var foo = () => 1; foo(), foo()", "");
     test("var foo = function() {}; foo()", "");
     test_same("function foo() { bar() } foo()");
+
+    // `(0, fn)` keeps `fn` unnamed, but a call still runs `fn`.
+    test("var foo = true ? () => {} : 0; foo('a'), foo('b')", "");
+    test("var foo = (0, function() {}); foo('a'), foo('b')", "");
+    test("var foo = (0, (x) => x); foo('a'), foo('b')", "");
+    test_same("var foo = (0, () => bar()); foo('a'), foo('b')");
+    test("const foo = (bar(), () => {}); foo('a'), foo('b')", "bar()");
+    test_same("var foo = (bar(), () => {}); foo('a'), foo('b')");
 }
 
 #[test]
@@ -1200,4 +1233,40 @@ fn dce_inline_template_literal_does_not_create_octal_escape() {
 fn keeps_numeric_identities() {
     // Rewriting `a * 1` to `+a` only shrinks code, so tree-shake-only mode leaves it.
     test_same("foo(a * 1), foo(b - 0), foo(1 * c / 1)");
+}
+
+#[test]
+fn dce_drops_unused_builtin_property_reads() {
+    test(
+        "const is_array = Array.isArray;
+        const index_of = Array.prototype.indexOf;
+        const includes = Array.prototype.includes;
+        const array_from = Array.from;
+        const array_prototype = Array.prototype;",
+        "",
+    );
+    test(
+        "const slice = String.prototype.slice;
+        const call = Function.prototype.call;
+        const hasOwn = Object.hasOwn;
+        const then = Promise.prototype.then;
+        const mapGet = Map.prototype.get;
+        const setAdd = Set.prototype.add;",
+        "",
+    );
+    // Throwing prototype getters and shadowed globals must be kept.
+    test("const x = Map.prototype.size;", "Map.prototype.size;");
+    test("const x = Function.prototype.caller;", "Function.prototype.caller;");
+    test("const x = Uint8Array.prototype.length;", "Uint8Array.prototype.length;");
+    test(
+        "export function f(Array) { const x = Array.isArray; const y = Array.prototype.indexOf; }",
+        "export function f(Array) { Array.isArray; Array.prototype.indexOf; }",
+    );
+}
+
+#[test]
+fn dce_keeps_redundant_trailing_return() {
+    test_same(
+        "export function f(x) { if (x) try { return a(); } catch { return null; } return null; }",
+    );
 }

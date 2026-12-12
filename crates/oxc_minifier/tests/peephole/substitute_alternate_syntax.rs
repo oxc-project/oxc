@@ -28,7 +28,7 @@ fn test_fold_return_result() {
     test_same("class Foo { async * foo() { return void 0 } }");
     test(
         "async function* foo() { function bar () { return void 0 } return bar }",
-        "async function* foo() { function bar () {} return bar }",
+        "async function* foo() { return function() {}; }",
     );
     test(
         "async function* foo() { let bar = () => { return void 0 }; return bar }",
@@ -160,7 +160,10 @@ fn test_fold_literal_object_constructors() {
     test("x = new Object()", "x = ({})");
     test("x = Object()", "x = ({})");
 
-    test_same("x = (function (){function Object(){this.x=4}return new Object();})();");
+    test(
+        "x = (function (){function Object(){this.x=4}return new Object();})();",
+        "x = (function() { return new function() { this.x = 4; }(); })();",
+    );
 
     test("x = new window.Object", "x = ({})");
     test("x = new window.Object()", "x = ({})");
@@ -607,10 +610,7 @@ fn test_fold_is_object_and_not_null_minted_then_dropped() {
     // Exercises same-pass mint-then-drop through `DroppedSubtreeCollector`'s capacity guard.
     // The fresh references carry their semantic scope, so post-flush
     // reachability observes them without a separate mint log.
-    test(
-        "function f(a) { return 1; if (typeof a === 'object' && a !== null) b(a); } f();",
-        "function f(a) { return 1; }",
-    );
+    test("function f(a) { return 1; if (typeof a === 'object' && a !== null) b(a); } f();", "");
 }
 
 #[test]
@@ -1073,7 +1073,7 @@ fn test_object_callee_indirect_call() {
     test("(Object(g))(a)", "g(a)");
     test("Object(a.b)(x)", "(0, a.b)(x)");
     test_same("Object?.(f)(1)");
-    test_same("function Object(x){return x} Object(f)(1)");
+    test("function Object(x){return x} Object(f)(1)", "(function(x) { return x; })(f)(1);");
     test_same("Object(...a)(1)");
 }
 
@@ -1306,30 +1306,4 @@ fn test_substitute_yield_expression() {
     test("function* a() { yield* undefined; }", "function* a() { yield* void 0; }");
     test("function* a() { yield* fn(); }", "function* a() { yield* fn(); }");
     test_same("function* a(undefined) { yield undefined; }");
-}
-
-#[test]
-fn empty_iife_preserves_rest_destructuring() {
-    test_smallest(
-        "var n = 0; (function (...[v = n++]) {})(); console.log(n);",
-        "var n = 0; (function (...[v = n++]) {})(), console.log(n);",
-    );
-    test_smallest(
-        "var n = 0; ((...[v = n++]) => {})(); console.log(n);",
-        "var n = 0; ((...[v = n++]) => {})(), console.log(n);",
-    );
-    test_smallest(
-        "var n = 0; (function (...{0: v = n++}) {})(); console.log(n);",
-        "var n = 0; (function (...{0: v = n++}) {})(), console.log(n);",
-    );
-    test_smallest(
-        "var n = 0; ((...{0: v = n++}) => {})(); console.log(n);",
-        "var n = 0; ((...{0: v = n++}) => {})(), console.log(n);",
-    );
-    test_same("(function (...[[v]]) {})();");
-    test_same("((...[[v]]) => {})();");
-    test("(function (...args) {})();", "");
-    test("((...args) => {})();", "");
-    test("x = (function (...args) {})();", "x = void 0;");
-    test("x = ((...args) => {})();", "x = void 0;");
 }

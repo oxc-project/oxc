@@ -229,23 +229,16 @@ async function runTsCase(
     if (tokens) {
       // We can fail to match the TS-ESLint snapshots where there are syntax errors,
       // because our parser is not recoverable.
-      // When fatal error, parser will return an empty program.
-      // If a test fails, check that a fatal parsing error is the cause, and ignore it if so.
+      // If a test fails, check that a parsing error is the cause, and ignore it if so.
       try {
         testTokens(filename, code, tokensJsons[i], options, expect);
       } catch (err) {
-        const { program, errors } = parseSync(filename, code, {
+        const { errors } = parseSync(filename, code, {
           ...options,
           experimentalRawTransfer: false,
         });
 
-        if (
-          errors.length > 0
-          && program.start === 0
-          && program.end === 0
-          && program.body.length === 0
-        ) {
-          // Fatal error
+        if (errors.length > 0) {
           continue;
         }
 

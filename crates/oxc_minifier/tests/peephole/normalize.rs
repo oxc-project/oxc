@@ -1,5 +1,6 @@
 use crate::{
     CompressOptions, default_options, test, test_options, test_options_source_type, test_same,
+    test_same_options,
 };
 
 #[test]
@@ -61,6 +62,25 @@ fn drop_console() {
     // return-position `console.*` call was dropped (otherwise the call would
     // keep the IIFE alive).
     test_options("(() => { try { return console.log() } catch {} })()", "", &options);
+    // Keep the bind call and its arguments, while replacing the console method with a no-op.
+    test_options(
+        "const log = console.log.bind(console); log('hello');",
+        "/* @__NO_SIDE_EFFECTS__ */ (() => {}).bind(console)('hello');",
+        &options,
+    );
+    test_options(
+        "const error = console['error'].bind(console); error('hello');",
+        "/* @__NO_SIDE_EFFECTS__ */ (() => {}).bind(console)('hello');",
+        &options,
+    );
+    // A shadowed `console` is not the global console.
+    test_same_options("function f(console) { console.log('x') }", &options);
+    test_options(
+        "{ let console = { log() {} }; console.log('x') }",
+        "({ log() {} }).log('x');",
+        &options,
+    );
+    test_same_options("const console = foo(); console.log.bind(console)", &options);
 }
 
 // Same leak class as `test_void_ident_does_not_leak_reference`: dropped

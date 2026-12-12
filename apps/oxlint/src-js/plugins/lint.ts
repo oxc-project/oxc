@@ -5,8 +5,8 @@ import { allOptions, DEFAULT_OPTIONS_ID } from "./options.ts";
 import { diagnostics } from "./report.ts";
 import { setSettingsForFile, resetSettings } from "./settings.ts";
 import { ast, initAst, resetSourceAndAst, setupSourceForFile } from "./source_code.ts";
-import { HAS_BOM_FLAG_POS } from "../generated/constants.ts";
-import { typeAssertIs, debugAssert, debugAssertIsNonNull } from "../utils/asserts.ts";
+import { BUFFER_SIZE, HAS_BOM_FLAG_POS } from "../generated/constants.ts";
+import { debugAssert, debugAssertIsNonNull } from "../utils/asserts.ts";
 import { getErrorMessage } from "../utils/utils.ts";
 import { setGlobalsForFile, resetGlobals } from "./globals.ts";
 import { resetWeakMaps } from "./weak_map.ts";
@@ -60,7 +60,7 @@ const OPTIONS_DESCRIPTOR: PropertyDescriptor = { value: null };
 export function lintFile(
   filePath: string,
   bufferId: number,
-  buffer: Uint8Array | null,
+  buffer: ArrayBuffer | null,
   ruleIds: number[],
   optionsIds: number[],
   settingsJSON: string,
@@ -120,7 +120,7 @@ export function lintFile(
  *
  * @param filePath - Absolute path of file being linted
  * @param bufferId - ID of buffer containing file data
- * @param buffer - Buffer containing file data, or `null` if buffer with this ID was previously sent to JS
+ * @param arrayBuffer - Buffer containing file data, or `null` if buffer with this ID was previously sent to JS
  * @param ruleIds - IDs of rules to run on this file
  * @param optionsIds - IDs of options to use for rules on this file, in same order as `ruleIds`
  * @param settingsJSON - Settings for this file, as JSON string
@@ -133,7 +133,7 @@ export function lintFile(
 export function lintFileImpl(
   filePath: string,
   bufferId: number,
-  buffer: Uint8Array | null,
+  arrayBuffer: ArrayBuffer | null,
   ruleIds: number[],
   optionsIds: number[],
   settingsJSON: string,
@@ -142,24 +142,25 @@ export function lintFileImpl(
   timings: RuleTiming[] | null = null,
 ): void {
   // If new buffer, add it to `buffers` array. Otherwise, get existing buffer from array.
-  // Do this before checks below, to make sure buffer doesn't get garbage collected when not expected
-  // if there's an error.
-  // TODO: Is this enough to guarantee soundness?
-  if (buffer === null) {
+  // Do this before checks below, so the buffer is stored even if there's an error.
+  // Rust only sends each buffer once, so if it wasn't stored, later calls with this `bufferId`
+  // would find no buffer.
+  let buffer: BufferWithArrays;
+  if (arrayBuffer === null) {
     // Rust will only send a `bufferId` alone, if it previously sent a buffer with this same ID
     buffer = buffers[bufferId]!;
   } else {
-    typeAssertIs<BufferWithArrays>(buffer);
-    const { buffer: arrayBuffer, byteOffset } = buffer;
-    buffer.int32 = new Int32Array(arrayBuffer, byteOffset);
-    buffer.float64 = new Float64Array(arrayBuffer, byteOffset);
+    // `arrayBuffer` is `BLOCK_SIZE` bytes. Views only cover the first `BUFFER_SIZE` bytes,
+    // which excludes `ChunkFooter`, so it can't be accidentally overwritten on JS side.
+    buffer = new Uint8Array(arrayBuffer, 0, BUFFER_SIZE) as BufferWithArrays;
+    buffer.int32 = new Int32Array(arrayBuffer, 0, BUFFER_SIZE / 4);
+    buffer.float64 = new Float64Array(arrayBuffer, 0, BUFFER_SIZE / 8);
 
     for (let i = bufferId - buffers.length; i >= 0; i--) {
       buffers.push(null);
     }
     buffers[bufferId] = buffer;
   }
-  typeAssertIs<BufferWithArrays>(buffer);
 
   // Debug asserts that input is valid
   debugAssert(

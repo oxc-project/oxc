@@ -378,7 +378,8 @@ fn write_thematic_break(index: usize, parent: Parent, f: &mut MarkdownFormatter<
 /// HTML blocks are verbatim, line by line.
 ///
 /// Comments re-indent at the current indention;
-/// anything else goes through literal lines anchored at the current indention, which never trim.
+/// anything else goes through literal lines anchored at the current indention, which keep a line's trailing whitespace
+/// (a blank line takes no indention, DIVERGENCES.md#blank-line-in-html-block-in-container).
 fn write_html_block<'a>(
     html: &'a HtmlBlock<'a>,
     is_last_in_root: bool,

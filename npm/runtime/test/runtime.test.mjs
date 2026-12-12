@@ -701,6 +701,24 @@ for (const mode of ["commonjs", "esm"]) {
   });
 }
 
+test("the package ships TypeScript's license for the copied legacy decorator helpers", () => {
+  const runtimeDir = new URL("../", import.meta.url);
+  const packageJson = JSON.parse(readFileSync(new URL("package.json", runtimeDir), "utf8"));
+  assert.ok(packageJson.files.includes("LICENSE-typescript"));
+  const notice = readFileSync(new URL("LICENSE-typescript", runtimeDir), "utf8");
+  assert.match(notice, /Copyright \(c\) Microsoft Corporation/);
+  assert.match(notice, /Apache License\s+Version 2\.0/);
+  for (const helper of ["decorate", "decorateParam", "decorateMetadata"]) {
+    for (const path of [`src/helpers/${helper}.js`, `src/helpers/esm/${helper}.js`]) {
+      const source = readFileSync(new URL(path, runtimeDir), "utf8");
+      assert.match(
+        source,
+        /Copyright \(c\) Microsoft Corporation\. Licensed under the Apache License/,
+      );
+    }
+  }
+});
+
 test("the package ships esbuild's license notice for the adapted decorator helpers", () => {
   const runtimeDir = new URL("../", import.meta.url);
   const packageJson = JSON.parse(readFileSync(new URL("package.json", runtimeDir), "utf8"));
