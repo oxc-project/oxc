@@ -3,7 +3,7 @@ use rustc_hash::FxHashSet;
 
 use oxc_ast::{
     AstKind,
-    ast::{CallExpression, Expression, match_member_expression},
+    ast::{CallExpression, Expression, TSType, TSTypeName, match_member_expression},
 };
 use oxc_diagnostics::OxcDiagnostic;
 use oxc_macros::declare_oxc_lint;
@@ -43,10 +43,18 @@ declare_oxc_lint!(
     /// [...set].map(() => {});
     /// Array.from(...argumentsArray);
     /// ```
+    ///
+    /// ### Fix behavior
+    ///
+    /// Spreading a receiver that is not an array changes behavior (e.g. an
+    /// `ArrayBuffer` has no iterator, so `[...buffer]` throws). When the spread
+    /// expression is a variable or parameter annotated with a TypeScript type
+    /// that is not an array type, the `[...]` rewrite is only offered as a
+    /// suggestion and is not applied by a plain `--fix`.
     PreferSpread,
     unicorn,
     style,
-    conditional_fix,
+    conditional_fix_suggestion,
     version = "0.0.17",
     short_description = "Enforces the use of the spread operator (`...`) over outdated patterns.",
 );
@@ -275,14 +283,16 @@ fn is_not_array<'a>(expr: &Expression<'a>, ctx: &LintContext<'a>) -> Option<bool
     }
 }
 
-fn report_with_spread_fixer(
+fn report_with_spread_fixer<'a>(
     node: &AstNode,
-    ctx: &LintContext,
+    ctx: &LintContext<'a>,
     span: Span,
     bad_method: &str,
-    expr_to_spread: &Expression,
+    expr_to_spread: &Expression<'a>,
 ) {
-    ctx.diagnostic_with_fix(unicorn_prefer_spread_diagnostic(span, bad_method), |fixer| {
+    let diagnostic = unicorn_prefer_spread_diagnostic(span, bad_method);
+    let fix_kind = spread_fix_kind(expr_to_spread, ctx);
+    ctx.diagnostic_with_fix_of_kind(diagnostic, fix_kind, |fixer| {
         let needs_semi = ast_util::could_be_asi_hazard(node, ctx);
         let mut codegen = fixer.codegen();
         if needs_semi {
@@ -293,6 +303,58 @@ fn report_with_spread_fixer(
         codegen.print_str("]");
         fixer.replace(span, codegen.into_source_text())
     });
+}
+
+/// Fix kind for the `[...expr]` rewrite.
+///
+/// Spreading a receiver that is not an array changes behavior: an `ArrayBuffer`
+/// has no iterator, so `[...buffer]` throws where `buffer.slice()` returned a
+/// copy. When the spread expression is an identifier whose declaration carries a
+/// TypeScript type annotation that is not an array type, the rewrite is only a
+/// suggestion, so a plain `--fix` keeps the original call. Identifiers without a
+/// resolvable annotation keep the automatic fix, matching the rule's behavior
+/// for plain JavaScript.
+fn spread_fix_kind(expr: &Expression<'_>, ctx: &LintContext<'_>) -> FixKind {
+    let Expression::Identifier(ident) = expr.without_parentheses() else {
+        return FixKind::SafeFix;
+    };
+
+    let Some(symbol_id) = ast_util::get_symbol_id_of_variable(ident, ctx) else {
+        return FixKind::SafeFix;
+    };
+
+    let symbol_table = ctx.scoping();
+    let declaration = ctx.nodes().get_node(symbol_table.symbol_declaration(symbol_id));
+    let annotation = match declaration.kind() {
+        AstKind::VariableDeclarator(declarator) => declarator.type_annotation.as_deref(),
+        AstKind::FormalParameter(parameter) => parameter.type_annotation.as_deref(),
+        AstKind::FormalParameterRest(parameter) => parameter.type_annotation.as_deref(),
+        AstKind::CatchParameter(parameter) => parameter.type_annotation.as_deref(),
+        _ => None,
+    };
+
+    if annotation.is_some_and(|annotation| !ts_type_is_array(&annotation.type_annotation)) {
+        FixKind::Suggestion
+    } else {
+        FixKind::SafeFix
+    }
+}
+
+/// Check whether a TypeScript type is an array type: `T[]`, a tuple, or a
+/// reference to `Array`/`ReadonlyArray`.
+fn ts_type_is_array(ty: &TSType<'_>) -> bool {
+    match ty {
+        TSType::TSArrayType(_) | TSType::TSTupleType(_) => true,
+        TSType::TSTypeReference(reference) => matches!(
+            &reference.type_name,
+            TSTypeName::IdentifierReference(ident)
+                if matches!(ident.name.as_str(), "Array" | "ReadonlyArray")
+        ),
+        TSType::TSParenthesizedType(parenthesized) => {
+            ts_type_is_array(&parenthesized.type_annotation)
+        }
+        _ => false,
+    }
 }
 
 #[test]
@@ -608,6 +670,14 @@ str.split("")"#,
             foo.toSpliced()",
         r#""".toSpliced()"#,
         "new Uint8Array([10, 20, 30, 40, 50]).toSpliced()",
+        // Receivers whose TypeScript type annotation is not an array type still
+        // report, but the `[...]` rewrite is only a suggestion, not an
+        // automatic fix (`ArrayBuffer` has no iterator, so `[...data]` throws).
+        "const copied = (data: ArrayBuffer): ArrayBuffer => data.slice();",
+        "function f(data: ArrayBuffer) { return data.slice(); }",
+        "function f(data: ArrayBuffer) { return Array.from(data); }",
+        "const data: ArrayBuffer = getBuffer(); data.slice()",
+        "function f(items: ArrayBuffer) { return items.toSpliced(); }",
     ];
 
     let fix = vec![
@@ -706,6 +776,90 @@ str.split("")"#,
     Tester::new(PreferSpread::NAME, PreferSpread::PLUGIN, pass, fail)
         .expect_fix(fix)
         .test_and_snapshot();
+}
+
+#[test]
+fn test_fix_kind() {
+    use crate::{fixer::FixKind, tester::Tester};
+
+    let fail = vec![
+        "const copied = (data: ArrayBuffer): ArrayBuffer => data.slice();",
+        "function f(data: ArrayBuffer) { return data.slice(); }",
+        "function f(data: ArrayBuffer) { return Array.from(data); }",
+        "const data: ArrayBuffer = getBuffer(); data.slice()",
+        "function f(items: ArrayBuffer) { return items.toSpliced(); }",
+        "function f(items: string[]) { return items.slice(); }",
+        "function f(items: Array<string>) { return items.slice(); }",
+    ];
+
+    let fix = vec![
+        // Receivers whose TypeScript type annotation is not an array type keep
+        // reporting, but the `[...]` rewrite is only a suggestion, so a plain
+        // `--fix` leaves the call untouched (`[...arrayBuffer]` would throw).
+        (
+            "const copied = (data: ArrayBuffer): ArrayBuffer => data.slice();",
+            "const copied = (data: ArrayBuffer): ArrayBuffer => [...data];",
+            None,
+            FixKind::Suggestion,
+        ),
+        (
+            "const copied = (data: ArrayBuffer): ArrayBuffer => data.slice();",
+            "const copied = (data: ArrayBuffer): ArrayBuffer => data.slice();",
+            None,
+            FixKind::SafeFix,
+        ),
+        (
+            "function f(data: ArrayBuffer) { return data.slice(); }",
+            "function f(data: ArrayBuffer) { return [...data]; }",
+            None,
+            FixKind::Suggestion,
+        ),
+        (
+            "const data: ArrayBuffer = getBuffer(); data.slice()",
+            "const data: ArrayBuffer = getBuffer(); data.slice()",
+            None,
+            FixKind::SafeFix,
+        ),
+        (
+            "function f(data: ArrayBuffer) { return Array.from(data); }",
+            "function f(data: ArrayBuffer) { return [...data]; }",
+            None,
+            FixKind::Suggestion,
+        ),
+        (
+            "function f(items: ArrayBuffer) { return items.toSpliced(); }",
+            "function f(items: ArrayBuffer) { return [...items]; }",
+            None,
+            FixKind::Suggestion,
+        ),
+        // Array-like annotations keep the automatic fix.
+        (
+            "function f(items: string[]) { return items.slice(); }",
+            "function f(items: string[]) { return [...items]; }",
+            None,
+            FixKind::SafeFix,
+        ),
+        (
+            "function f(items: Array<string>) { return items.slice(); }",
+            "function f(items: Array<string>) { return [...items]; }",
+            None,
+            FixKind::SafeFix,
+        ),
+        (
+            "function f(items: ReadonlyArray<string>) { return items.slice(); }",
+            "function f(items: ReadonlyArray<string>) { return [...items]; }",
+            None,
+            FixKind::SafeFix,
+        ),
+        (
+            "function f(items: [string, number]) { return items.toSpliced(); }",
+            "function f(items: [string, number]) { return [...items]; }",
+            None,
+            FixKind::SafeFix,
+        ),
+    ];
+
+    Tester::new(PreferSpread::NAME, PreferSpread::PLUGIN, vec![], fail).expect_fix(fix).test();
 }
 
 #[test]
