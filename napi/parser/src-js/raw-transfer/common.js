@@ -17,11 +17,11 @@ import { rawTransferSupported } from "./supported.js";
 // Throw an error if running on a platform which raw transfer doesn't support.
 //
 // Note: This module is lazy-loaded only when user calls `parseSync` or `parseAsync` with
-// `experimentalRawTransfer` or `experimentalLazy` options, or calls `experimentalGetLazyVisitor`.
+// `rawTransfer` or `experimentalLazy` options, or calls `experimentalGetLazyVisitor`.
 if (!rawTransferSupported()) {
   throw new Error(
-    "`experimentalRawTransfer` and `experimentalLazy` options are not supported on 32-bit or "
-      + "big-endian systems, or runtimes that do not support external `ArrayBuffer`s (e.g. Electron)",
+    "`rawTransfer` and `experimentalLazy` options are not supported on 32-bit or big-endian systems, "
+      + "or runtimes that do not support external `ArrayBuffer`s (e.g. Electron)",
   );
 }
 
