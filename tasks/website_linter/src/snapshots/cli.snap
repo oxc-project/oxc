@@ -93,6 +93,8 @@ Arguments:
   Apply auto-fixable suggestions. May change program behavior.
 - **`    --fix-dangerously`** &mdash; 
   Apply dangerous fixes and suggestions
+- **`    --report-fixed-files`**=_`PATH`_ &mdash; 
+  Write a JSON array of absolute paths to PATH. Each file written by a fix appears once, in sorted order. If no files were written, the array is empty.
 
 
 

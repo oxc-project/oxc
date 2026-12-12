@@ -56,6 +56,9 @@ Fix Problems
                               the output.
         --fix-suggestions     Apply auto-fixable suggestions. May change program behavior.
         --fix-dangerously     Apply dangerous fixes and suggestions
+        --report-fixed-files=PATH  Write a JSON array of absolute paths to PATH. Each file written
+                              by a fix appears once, in sorted order. If no files were written, the
+                              array is empty.
 
 Ignore Files
         --ignore-path=PATH    Specify the file to use as your `.eslintignore`

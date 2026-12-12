@@ -18,6 +18,7 @@ use crate::{
 /// Unified runner that orchestrates both regular (oxc) and type-aware (tsgolint) linting
 /// with centralized disable directives handling.
 pub struct LintRunner {
+    file_system: Box<dyn RuntimeFileSystem + Send + Sync>,
     /// Regular oxc linter
     lint_service: LintService,
     /// Type-aware tsgolint
@@ -75,6 +76,17 @@ impl DirectivesStore {
         cwd: &Path,
         tx_error: &DiagnosticSender,
     ) {
+        self.report_unused_with_fs(severity, fix_kind, cwd, tx_error, &OsFileSystem);
+    }
+
+    fn report_unused_with_fs(
+        &self,
+        severity: AllowWarnDeny,
+        fix_kind: FixKind,
+        cwd: &Path,
+        tx_error: &DiagnosticSender,
+        file_system: &dyn RuntimeFileSystem,
+    ) {
         let map = self.map.lock().expect("DirectivesStore mutex poisoned in report_unused");
         for (path, directives) in map.iter() {
             let mut messages = create_unused_directives_messages(directives, severity, None);
@@ -94,7 +106,7 @@ impl DirectivesStore {
                     .map(|st| if st.is_javascript() { st.with_jsx(true) } else { st });
                 let fix_result = Fixer::new(&source_text, messages, source_type).fix();
                 if fix_result.fixed
-                    && let Err(error) = OsFileSystem.write_file(path, &fix_result.fixed_code)
+                    && let Err(error) = file_system.write_file(path, &fix_result.fixed_code)
                 {
                     tx_error
                         .send(vec![
@@ -246,6 +258,7 @@ impl LintRunnerBuilder {
         let lint_service = LintService::new(self.regular_linter, self.lint_service_options);
 
         Ok(LintRunner {
+            file_system: Box::new(OsFileSystem),
             lint_service,
             type_aware_linter,
             cwd,
@@ -257,6 +270,13 @@ impl LintRunnerBuilder {
 }
 
 impl LintRunner {
+    /// Use the same file system for regular, type-aware and directive fixes.
+    #[must_use]
+    pub fn with_file_system(mut self, fs: impl RuntimeFileSystem + Send + Sync + 'static) -> Self {
+        self.file_system = Box::new(fs);
+        self
+    }
+
     /// Create a new builder for LintRunner
     pub fn builder(lint_service_options: LintServiceOptions, linter: Linter) -> LintRunnerBuilder {
         LintRunnerBuilder::new(lint_service_options, linter)
@@ -272,7 +292,7 @@ impl LintRunner {
         diff_manager: &Arc<DiffManager>,
         rule_timing_store: Option<&RuleTimingStore>,
     ) -> Result<Self, String> {
-        let fs: &(dyn crate::RuntimeFileSystem + Sync + Send) = &OsFileSystem;
+        let fs = self.file_system.as_ref();
 
         // Start type-aware linting first so it runs alongside the regular pass. Its diagnostics
         // are only filtered and reported after the regular pass has collected disable directives.
@@ -339,11 +359,12 @@ impl LintRunner {
         tx_error: &DiagnosticSender,
     ) {
         if let Some(severity) = severity {
-            self.directives_coordinator().report_unused(
+            self.directives_coordinator().report_unused_with_fs(
                 severity,
                 self.fix_kind,
                 &self.cwd,
                 tx_error,
+                self.file_system.as_ref(),
             );
         }
     }

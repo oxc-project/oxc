@@ -18,6 +18,7 @@ pub enum CliRunResult {
     LintMaxWarningsExceeded,
     LintNoWarningsAllowed,
     LintNoFilesFound,
+    FixedFilesReportFailed,
     PrintConfigResult,
     ConfigFileInitFailed,
     ConfigFileInitSucceeded,
@@ -32,6 +33,7 @@ impl Termination for CliRunResult {
             | Self::ConfigFileInitSucceeded
             | Self::LintSucceeded => ExitCode::SUCCESS,
             Self::ConfigFileInitFailed
+            | Self::FixedFilesReportFailed
             | Self::JsPluginWorkspaceSetupFailed
             | Self::LintFoundErrors
             | Self::LintNoFilesFound
