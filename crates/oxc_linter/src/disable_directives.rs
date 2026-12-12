@@ -365,6 +365,14 @@ impl DisableDirectives {
         self.used_disable_comments.borrow_mut().push(disable_directive);
     }
 
+    /// Returns `true` if a directive covers a report of a rule that has more than one name, such
+    /// as a rule of a JS plugin that is loaded under an alias
+    /// (see [`crate::ExternalPluginStore::directive_rule_names`]).
+    /// Each directive that covers the report is marked as used, even if another name matches too.
+    pub fn contains_any(&self, rule_names: &[String], span: Span) -> bool {
+        rule_names.iter().fold(false, |covered, rule_name| self.contains(rule_name, span) | covered)
+    }
+
     pub fn contains(&self, rule_name: &str, span: Span) -> bool {
         // For `eslint-disable-next-line` and `eslint-disable-line` directives, we only check
         // if the diagnostic's starting position falls within the disabled interval.
@@ -2231,6 +2239,26 @@ function test() {
         assert!(
             directives.contains("export", export_span),
             "`import/export` directive must suppress the `export` rule"
+        );
+    }
+
+    #[test]
+    fn contains_any_marks_all_matching_names_as_used() {
+        let source_text = "/* eslint-disable foo/no-var */\n// eslint-disable-next-line foojs/no-var\nvar x = 1;\n";
+        let allocator = Allocator::default();
+        let semantic = process_source(&allocator, source_text);
+        let directives =
+            DisableDirectivesBuilder::new().build(semantic.source_text(), semantic.comments());
+
+        #[expect(clippy::cast_possible_truncation)]
+        let var_start = source_text.find("var x").unwrap() as u32;
+        let var_span = Span::sized(var_start, 10);
+        let names = ["foojs/no-var".to_string(), "foo/no-var".to_string()];
+
+        assert!(directives.contains_any(&names, var_span));
+        assert!(
+            directives.collect_unused_disable_comments().is_empty(),
+            "both the alias directive and the canonical-name directive must be marked as used"
         );
     }
 }
