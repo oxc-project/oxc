@@ -108,11 +108,14 @@ fn preserve_iife_statement_scope() {
 }
 
 #[test]
-fn iife_scope_is_dissolved_at_pass_completion() {
+fn iife_scope_is_dissolved_in_the_same_pass() {
     let source = "function f() { log() } (function() { f() })()";
-    let options = CompressOptions { max_iterations: Some(0), ..CompressOptions::smallest() };
-    test_options_once_with_iterations(source, "function f() { log() } f()", 0, &options);
-    test_smallest(source, "log()");
+    let options = CompressOptions::smallest();
+    test_options_with_iterations(source, "log()", 3, &options);
+    test_options_with_iterations("(x => (() => log(x))())(1)", "log(1)", 1, &options);
+
+    let first_pass = CompressOptions { max_iterations: Some(0), ..options };
+    test_options_once_with_iterations(source, "(function() { log() })()", 0, &first_pass);
 }
 
 #[test]
