@@ -807,10 +807,20 @@ impl<'de> Deserialize<'de> for DiagnosticKind {
     }
 }
 
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum DiagnosticCategory {
+    Error,
+    Warning,
+    Message,
+}
+
 /// Represents the raw output binary data from `tsgolint`.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 struct TsGoLintDiagnosticPayload {
     pub kind: DiagnosticKind,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    category: Option<DiagnosticCategory>,
     pub range: Option<Range>,
     pub message: RuleMessage,
     pub file_path: Option<String>,
@@ -870,6 +880,7 @@ pub struct TsGoLintRuleDiagnostic {
 #[derive(Debug, Clone)]
 pub struct TsGoLintInternalDiagnostic {
     pub message: RuleMessage,
+    category: Option<DiagnosticCategory>,
     pub span: Option<Span>,
     pub file_path: Option<PathBuf>,
 }
@@ -915,8 +926,11 @@ impl From<TsGoLintRuleDiagnostic> for OxcDiagnostic {
 }
 impl From<TsGoLintInternalDiagnostic> for OxcDiagnostic {
     fn from(val: TsGoLintInternalDiagnostic) -> Self {
-        let mut d = OxcDiagnostic::error(val.message.description)
-            .with_error_code("typescript", val.message.id);
+        let mut d = match val.category {
+            Some(DiagnosticCategory::Warning) => OxcDiagnostic::warn(val.message.description),
+            _ => OxcDiagnostic::error(val.message.description),
+        }
+        .with_error_code("typescript", val.message.id);
         if let Some(help) = val.message.help {
             d = d.with_help(help);
         }
@@ -1408,6 +1422,7 @@ fn parse_single_message(
                 DiagnosticKind::Internal => {
                     TsGoLintDiagnostic::Internal(TsGoLintInternalDiagnostic {
                         message: diagnostic_payload.message,
+                        category: diagnostic_payload.category,
                         span: diagnostic_payload.range.map(|range| Span::new(range.pos, range.end)),
                         file_path: diagnostic_payload.file_path.map(PathBuf::from),
                     })
@@ -1520,9 +1535,10 @@ pub fn try_find_tsgolint_executable(cwd: &Path) -> Result<PathBuf, String> {
 
 #[cfg(test)]
 mod test {
-    use oxc_diagnostics::{LabeledSpan, OxcCode, Severity};
+    use oxc_diagnostics::{LabeledSpan, OxcCode, OxcDiagnostic, Severity};
     use oxc_span::Span;
 
+    use super::{MessageType, TsGoLintMessage, parse_single_message};
     use crate::{
         fixer::{FixKind, Message, PossibleFixes},
         tsgolint::{Fix, LabeledRange, Range, RuleMessage, Suggestion, TsGoLintRuleDiagnostic},
@@ -1833,26 +1849,55 @@ mod test {
         assert_eq!(payload.labeled_ranges[1].range.end, 10);
     }
 
+    fn parse_message(message_type: MessageType, payload: &serde_json::Value) -> TsGoLintMessage {
+        let payload = serde_json::to_vec(payload).unwrap();
+        let payload_len = u32::try_from(payload.len()).unwrap();
+        let mut bytes = payload_len.to_le_bytes().to_vec();
+        bytes.push(message_type as u8);
+        bytes.extend_from_slice(&payload);
+        parse_single_message(&mut std::io::Cursor::new(&bytes))
+            .unwrap_or_else(|err| panic!("{err}"))
+    }
+
+    #[test]
+    fn test_type_check_diagnostic_severity() {
+        for (category, expected) in [
+            (Some("warning"), Severity::Warning),
+            (Some("error"), Severity::Error),
+            (Some("message"), Severity::Error),
+            (None, Severity::Error),
+        ] {
+            let mut payload = serde_json::json!({
+                "kind": 1,
+                "message": {
+                    "id": "TS377000",
+                    "description": "@effect-diagnostics directive has no effect."
+                }
+            });
+            if let Some(category) = category {
+                payload["category"] = category.into();
+            }
+            let TsGoLintMessage::Diagnostic(diagnostic) =
+                parse_message(MessageType::Diagnostic, &payload)
+            else {
+                panic!("expected diagnostic message");
+            };
+            assert_eq!(
+                OxcDiagnostic::from(diagnostic).severity,
+                expected,
+                "category: {category:?}"
+            );
+        }
+    }
+
     #[test]
     fn test_timing_message_deserialize() {
-        use super::{TsGoLintMessage, parse_single_message};
-
         let payload = serde_json::json!({
             "rules": [
                 {"rule_name": "no-floating-promises", "duration": 123_456_u64, "calls": 7_u64}
             ]
-        })
-        .to_string();
-        let payload = payload.as_bytes();
-
-        let mut bytes = Vec::new();
-        let payload_len: u32 = payload.len().try_into().expect("payload length should fit in u32");
-        bytes.extend_from_slice(&payload_len.to_le_bytes());
-        bytes.push(2);
-        bytes.extend_from_slice(payload);
-
-        let mut cursor = std::io::Cursor::new(bytes.as_slice());
-        let message = parse_single_message(&mut cursor).unwrap_or_else(|err| panic!("{err}"));
+        });
+        let message = parse_message(MessageType::Timing, &payload);
 
         let TsGoLintMessage::Timing(payload) = message else {
             panic!("expected timing message");
