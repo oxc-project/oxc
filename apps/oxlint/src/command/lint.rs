@@ -249,8 +249,9 @@ pub struct FixOptions {
     #[bpaf(switch, hide_usage)]
     pub fix_dangerously: bool,
 
-    /// Write a JSON array of absolute paths to PATH. Each file written by a fix
-    /// appears once, in sorted order. If no files were written, the array is empty.
+    /// Write a sorted JSON array to PATH. List each file written by a fix once.
+    /// Paths are relative to the working directory. Files outside it keep their
+    /// absolute paths. If no fix writes a file, the array is empty.
     #[bpaf(argument("PATH"), hide_usage)]
     pub report_fixed_files: Option<PathBuf>,
 }

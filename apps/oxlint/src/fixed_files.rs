@@ -8,18 +8,24 @@ use oxc_allocator::Allocator;
 use oxc_linter::{OsFileSystem, RuntimeFileSystem};
 use oxc_parser::Source;
 use oxc_span::SourceType;
+use rayon::slice::ParallelSliceMut;
 
 /// Record successful writes across all lint passes in one CLI invocation.
-#[derive(Clone, Default)]
+#[derive(Clone)]
 pub struct FixedFiles {
+    cwd: Arc<Path>,
     paths: Arc<Mutex<Vec<PathBuf>>>,
 }
 
 impl FixedFiles {
+    pub(super) fn new(cwd: &Path) -> Self {
+        Self { cwd: cwd.into(), paths: Arc::default() }
+    }
+
     pub(super) fn save(self, destination: &Path) -> io::Result<()> {
         // Workers finish in any order. More than one pass can fix the same file.
         let mut paths = self.paths.lock().unwrap();
-        paths.sort_unstable();
+        paths.par_sort_unstable();
         paths.dedup();
         fs::write(destination, serde_json::to_vec(&*paths)?)
     }
@@ -37,7 +43,8 @@ impl RuntimeFileSystem for FixedFiles {
 
     fn write_file(&self, path: &Path, content: &str) -> io::Result<()> {
         OsFileSystem.write_file(path, content)?;
-        self.paths.lock().unwrap().push(path.to_path_buf());
+        let reported_path = path.strip_prefix(&self.cwd).unwrap_or(path).to_path_buf();
+        self.paths.lock().unwrap().push(reported_path);
         Ok(())
     }
 }
