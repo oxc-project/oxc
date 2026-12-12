@@ -3695,6 +3695,9 @@
             }
           ]
         },
+        "jsdoc/check-template-names": {
+          "$ref": "#/definitions/RuleNoConfig"
+        },
         "jsdoc/empty-tags": {
           "anyOf": [
             {
