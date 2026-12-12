@@ -26,6 +26,7 @@ oxc_span = { workspace = true }
 oxc_tasks_common = { workspace = true }
 oxc_transformer_plugins = { workspace = true }
 
+brotli = { workspace = true }
 cow-utils = { workspace = true }
 flate2 = { workspace = true }
 humansize = { workspace = true }

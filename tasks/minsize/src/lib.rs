@@ -7,6 +7,7 @@ use std::{
     path::Path,
 };
 
+use brotli::CompressorWriter;
 use cow_utils::CowUtils;
 use flate2::{Compression, write::GzEncoder};
 use humansize::{DECIMAL, format_size};
@@ -52,10 +53,11 @@ pub fn run() -> Result<(), io::Error> {
     let width = 11;
     writeln!(
         out,
-        "{:width$} | {:width$} | {:width$} | {:width$} | File",
+        "{:width$} | {:width$} | {:width$} | {:width$} | {:width$} | File",
         "Original",
         "Minified",
         "Gzip",
+        "Brotli",
         "Iterations",
         width = width,
     )
@@ -68,7 +70,7 @@ pub fn run() -> Result<(), io::Error> {
         .unwrap()
         .file_name
         .len();
-    out.push_str(&str::repeat("-", (width + 3) * 4 + fixture_width));
+    out.push_str(&str::repeat("-", (width + 3) * 5 + fixture_width));
     out.push('\n');
 
     let save_path = Path::new("./target/minifier").join(marker);
@@ -80,10 +82,11 @@ pub fn run() -> Result<(), io::Error> {
         fs::write(save_path.join(&file.file_name), &minified).unwrap();
 
         let s = format!(
-            "{:width$} | {:width$} | {:width$} | {:width$} | {}\n\n",
+            "{:width$} | {:width$} | {:width$} | {:width$} | {:width$} | {}\n\n",
             format_size(file.source_text.len(), DECIMAL),
             format_bytes(minified.len()),
             format_bytes(gzip_size(&minified)),
+            format_bytes(brotli_size(&minified)),
             iterations,
             file.file_name,
             width = width
@@ -166,6 +169,13 @@ fn gzip_size(s: &str) -> usize {
     e.write_all(s.as_bytes()).unwrap();
     let s = e.finish().unwrap();
     s.len()
+}
+
+fn brotli_size(s: &str) -> usize {
+    // Use the highest quality with Brotli's default window size.
+    let mut encoder = CompressorWriter::new(Vec::new(), 4096, 11, 22);
+    encoder.write_all(s.as_bytes()).unwrap();
+    encoder.finish().unwrap().len()
 }
 
 fn assert_eq_minified_code(s1: &str, s2: &str, filename: &str) {
