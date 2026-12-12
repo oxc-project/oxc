@@ -496,14 +496,22 @@ impl<'a> PeepholeOptimizations {
             return None;
         }
         let (last, preceding) = body.statements.split_last()?;
-        if !preceding.iter().all(Self::is_iife_block_statement)
-            || !(Self::is_iife_block_statement(last)
-                || matches!(last, Statement::ReturnStatement(_) | Statement::ThrowStatement(_)))
-        {
-            return None;
+        let mut check = IifeScopeCheck {
+            is_arrow: flags.is_arrow(),
+            check_statements: true,
+            ..IifeScopeCheck::default()
+        };
+        for stmt in preceding {
+            check.visit_statement(stmt);
+            if check.unsafe_to_move {
+                return None;
+            }
         }
-        let mut check = IifeScopeCheck { is_arrow: flags.is_arrow(), ..IifeScopeCheck::default() };
-        check.visit_statements(&body.statements);
+        if let Statement::ReturnStatement(ret) = last {
+            walk_js::walk_return_statement(&mut check, ret);
+        } else {
+            check.visit_statement(last);
+        }
         if check.unsafe_to_move {
             return None;
         }
@@ -519,16 +527,6 @@ impl<'a> PeepholeOptimizations {
         }
         ctx.dissolve_iife_scope(scope_id);
         Some(Statement::new_block_statement_with_scope_id(body.span, statements, scope_id, ctx))
-    }
-
-    fn is_iife_block_statement(stmt: &Statement<'a>) -> bool {
-        match stmt {
-            Statement::ExpressionStatement(_) => true,
-            Statement::VariableDeclaration(decl) => {
-                matches!(decl.kind, VariableDeclarationKind::Let | VariableDeclarationKind::Const)
-            }
-            _ => false,
-        }
     }
 
     fn is_iife_name_unused(function: &Function<'a>, ctx: &TraverseCtx<'a>) -> bool {
@@ -655,10 +653,47 @@ impl<'a> VisitJsMut<'a> for IifeArgumentInliner<'a, '_> {
 struct IifeScopeCheck {
     is_arrow: bool,
     reject_classes: bool,
+    check_statements: bool,
     unsafe_to_move: bool,
 }
 
 impl<'a> VisitJs<'a> for IifeScopeCheck {
+    fn visit_statement(&mut self, stmt: &Statement<'a>) {
+        if self.unsafe_to_move {
+            return;
+        }
+        if self.check_statements
+            && matches!(
+                stmt,
+                Statement::ReturnStatement(_)
+                    | Statement::FunctionDeclaration(_)
+                    | Statement::LabeledStatement(_)
+                    | Statement::WithStatement(_)
+            )
+        {
+            self.unsafe_to_move = true;
+        } else {
+            walk_js::walk_statement(self, stmt);
+        }
+    }
+
+    fn visit_variable_declaration(&mut self, decl: &VariableDeclaration<'a>) {
+        if self.check_statements
+            && !matches!(decl.kind, VariableDeclarationKind::Let | VariableDeclarationKind::Const)
+        {
+            self.unsafe_to_move = true;
+        } else {
+            walk_js::walk_variable_declaration(self, decl);
+        }
+    }
+
+    fn visit_arrow_function_expression(&mut self, arrow: &ArrowFunctionExpression<'a>) {
+        let check_statements = self.check_statements;
+        self.check_statements = false;
+        walk_js::walk_arrow_function_expression(self, arrow);
+        self.check_statements = check_statements;
+    }
+
     fn visit_expression(&mut self, expr: &Expression<'a>) {
         if !self.unsafe_to_move {
             walk_js::walk_expression(self, expr);
