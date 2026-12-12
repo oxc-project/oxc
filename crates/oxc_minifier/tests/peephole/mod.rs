@@ -4,6 +4,7 @@ mod convert_to_dotted_properties;
 mod dead_code_elimination;
 mod esbuild;
 mod fold_constants;
+mod iife;
 mod inline;
 mod inline_function;
 mod inline_single_use_variable;

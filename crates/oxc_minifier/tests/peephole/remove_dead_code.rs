@@ -273,21 +273,15 @@ fn keep_module_syntax() {
 }
 
 #[test]
-fn remove_empty_spread_arguments() {
-    test("foo(...[])", "foo()");
-    test("new Foo(...[])", "new Foo()");
-}
-
-#[test]
 fn remove_unreachable() {
     test("while(true) { break a; unreachable;}", "for(;;) break a");
     test("while(true) { continue a; unreachable;}", "for(;;) continue a");
     test("while(true) { throw a; unreachable;}", "for(;;) throw a");
     test("while(true) { return a; unreachable;}", "for(;;) return a");
 
-    // A kept function declaration (not a dead IIFE) so the unreachable `var a`
-    // after `return` is preserved under `unused: Keep`.
-    test("function f() { return; var a }", "function f() { return; var a }");
+    // A kept function declaration (not a dead IIFE) so `var a` is preserved under `unused: Keep`,
+    // while the redundant trailing `return;` is dropped.
+    test("function f() { return; var a }", "function f() { var a }");
     test_unused("(function () { return; var a })()", "");
 
     // https://github.com/rolldown/rolldown/issues/10184

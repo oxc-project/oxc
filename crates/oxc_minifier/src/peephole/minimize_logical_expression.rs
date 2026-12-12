@@ -3,7 +3,7 @@ use oxc_ast::ast::*;
 use oxc_compat::ESFeature;
 use oxc_span::{ContentEq, GetSpan, SPAN};
 
-use crate::{TraverseCtx, symbol_metadata::MemberWriteEffect};
+use crate::TraverseCtx;
 
 use super::PeepholeOptimizations;
 
@@ -255,15 +255,13 @@ impl<'a> PeepholeOptimizations {
 
                 let AssignmentExpression { left: assign_left, right: assign_right, .. } =
                     assignment_expr.unbox();
-                Self::mark_assignment_target_as_read(&assign_left, ctx);
-
                 sequence_expr.expressions.push(assign_right);
-                let new_expr = Expression::new_assignment_expression(
+                let right = right.take_in(ctx);
+                let new_expr = ctx.new_assignment_expression(
                     *span,
                     operator.to_assignment_operator(),
                     assign_left,
-                    right.take_in(ctx),
-                    ctx,
+                    right,
                 );
                 ctx.replace_expression(expr, new_expr);
             }
@@ -274,48 +272,12 @@ impl<'a> PeepholeOptimizations {
                     return;
                 }
 
-                Self::mark_assignment_target_as_read(&assignment_expr.left, ctx);
-
                 assignment_expr.span = *span;
-                assignment_expr.operator = operator.to_assignment_operator();
+                ctx.set_assignment_operator(assignment_expr, operator.to_assignment_operator());
                 let new_expr = right.take_in(ctx);
                 ctx.replace_expression(expr, new_expr);
             }
             _ => {}
-        }
-    }
-
-    /// Marks the AssignmentTargetIdentifier of assignment expressions as ReferenceFlags::Read
-    ///
-    /// When creating AssignmentTargetIdentifier from normal expressions, the identifier only has ReferenceFlags::Write.
-    /// But assignment expressions changes the value, so we should add ReferenceFlags::Read.
-    ///
-    /// This is the single choke point where the fixed-point loop FORMS new
-    /// compound/logical assignments (`o.x = o.x + 1` → `o.x += 1`,
-    /// `o.x = o.x || y` → `o.x ||= y`). For member targets, the formed
-    /// operator READS the property, so the base symbol is also inserted into
-    /// the program-wide member-write hazard set — Normalize only saw the
-    /// plain-`=` source shape (whose blocking RHS read this rewrite consumes),
-    /// and the default-mode drop of write-only property assignments must not
-    /// remove a sibling plain write whose value the formed read observes.
-    pub fn mark_assignment_target_as_read(
-        assign_target: &AssignmentTarget,
-        ctx: &mut TraverseCtx<'a>,
-    ) {
-        let object = match assign_target {
-            AssignmentTarget::AssignmentTargetIdentifier(id) => {
-                ctx.mark_reference_as_read(id.reference_id());
-                return;
-            }
-            AssignmentTarget::StaticMemberExpression(e) => &e.object,
-            AssignmentTarget::ComputedMemberExpression(e) => &e.object,
-            AssignmentTarget::PrivateFieldExpression(e) => &e.object,
-            _ => return,
-        };
-        if let Expression::Identifier(ident) = object
-            && let Some(symbol_id) = ctx.scoping().get_reference(ident.reference_id()).symbol_id()
-        {
-            ctx.state.symbols.record_member_write_effect(symbol_id, MemberWriteEffect::Hazard);
         }
     }
 }

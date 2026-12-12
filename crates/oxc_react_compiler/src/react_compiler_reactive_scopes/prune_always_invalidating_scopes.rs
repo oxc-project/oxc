@@ -13,7 +13,7 @@
 
 use std::mem::replace;
 
-use oxc_allocator::Vec as ArenaVec;
+use oxc_allocator::ArenaVec;
 use rustc_hash::FxHashSet;
 
 use oxc_diagnostics::OxcDiagnostic;

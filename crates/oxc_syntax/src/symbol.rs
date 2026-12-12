@@ -41,8 +41,10 @@ define_nonmax_u32_index_type! {
 }
 
 bitflags! {
+    #[ast]
     #[derive(Debug, Clone, Copy, PartialEq, Eq)]
     #[cfg_attr(feature = "serialize", derive(Serialize))]
+    #[generate_derive(CloneIn)]
     pub struct SymbolFlags: u32 {
         const None                    = 0;
         /// Variable (var) or parameter

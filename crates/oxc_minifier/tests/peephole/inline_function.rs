@@ -147,6 +147,10 @@ fn same_scope_basic() {
         "console.log(new function(x) { this.x = x; }(1));",
     );
     test_smallest(
+        "function f(x) { return g(x); } use(f(new Foo())); function Foo() { this.x = h(); }",
+        "use(function(x) { return g(x); }(new function() { this.x = h(); }()));",
+    );
+    test_smallest(
         "function cb(x) { return x + 1; } arr.map(cb);",
         "arr.map(function(x) { return x + 1; });",
     );
@@ -335,6 +339,87 @@ fn inline_into_unwrapped_block_statement() {
         "function f() { return this; } if (cond) { r.x = f; }",
         "cond && (r.x = function() { return this; });",
     );
+}
+
+#[test]
+fn inline_into_nested_blocks() {
+    test_smallest(
+        "function helper(x) { return log(x); } if (cond) { let item = getItem(); use(helper(item)); }",
+        "if (cond) { let item = getItem(); use(function(x) { return log(x); }(item)); }",
+    );
+    test_smallest(
+        "{ let item = getItem(); use({ helper }, item); } function helper(item) { return log(item); }",
+        "{ let item = getItem(); use({ helper: function(item) { return log(item); } }, item); }",
+    );
+    test_smallest(
+        "function f() { return log(); } if (a) { let x = get(); if (b) { let y = get(); use(x, y, f); } }",
+        "if (a) { let x = get(); if (b) { let y = get(); use(x, y, function() { return log(); }); } }",
+    );
+    test_smallest(
+        "function f() { return log(); } if (cond) { let log; let x = get(); use(x, f); }",
+        "if (cond) { let x = get(); use(x, function() { return log(); }); }",
+    );
+    test_smallest(
+        "function f() { return x => x; } if (cond) { let x = get(); use(x, f); }",
+        "if (cond) { let x = get(); use(x, function() { return x => x; }); }",
+    );
+    test_options_source_type(
+        "function outer() { function f() { return log(); } if (cond) { let x = get(); use(x, f); } }",
+        "function outer() { if (cond) { let x = get(); use(x, function() { return log(); }); } }",
+        SourceType::script(),
+        &CompressOptions::smallest(),
+    );
+}
+
+#[test]
+fn block_placement_preserves_free_references() {
+    test_same_smallest(
+        "function f() { return log(); } if (cond) { let log = get(); use(log, f()); }",
+    );
+    test_same_smallest(
+        "export function outer(log) { function f() { return log(); } if (cond) { let log = get(); use(log, f()); } }",
+    );
+    test_same_smallest(
+        "function f(x = log()) { return x; } if (cond) { let log = get(); use({ f }, log); }",
+    );
+    test_same_smallest(
+        "function f() { return () => log(); } if (a) { let log = get(); if (b) { let y = get(); use(log, y, f); } }",
+    );
+    test_same_smallest("function f() { log = 1; } if (cond) { let log = f(); use(log); }");
+    test_same_smallest(
+        "function f() { return log(); } if (cond) { let { method: log } = get(); use(log, f); }",
+    );
+    test_same_smallest(
+        "function f() { return new Log(); } if (cond) { class Log {} use(Log, f); }",
+    );
+    test_same_options_source_type(
+        "function outer() { function f() { return log(); } if (cond) { function log() { return local(); } use(log, f); } }",
+        SourceType::script(),
+        &CompressOptions::smallest(),
+    );
+    test_smallest(
+        "function f() { return log(); } function g() { return log(); } if (cond) { let log = get(); use(log, f); } else { let x = get(); use(x, g); }",
+        "function f() { return log(); } if (cond) { let log = get(); use(log, f); } else { let x = get(); use(x, function() { return log(); }); }",
+    );
+}
+
+#[test]
+fn block_placement_boundaries() {
+    test_same_smallest(
+        "function helper(x) { return transform(x) + 1; } export function run(items) { return items.map(item => helper(item)); }",
+    );
+    test_same_smallest("function f() { return g(); } for (; cond;) { let x = get(); use(x, f); }");
+    test_same_smallest("function f() { return g(); } try { use(f); } catch {}");
+    test_same_smallest("function f() { return g(); } try { run(); } catch { use(f); }");
+    test_same_smallest(
+        "function f() { return g(); } switch (x) { case 1: { let x = get(); use(x, f); } break; case 2: h(); }",
+    );
+    test_same_options_source_type(
+        "function outer(obj) { function f() { return g(); } with (obj) { let x = get(); use(x, f); } }",
+        SourceType::script(),
+        &CompressOptions::smallest(),
+    );
+    test_same_smallest("function f() { return g(); } if (cond) { let x = get(); eval(x, f); }");
 }
 
 #[test]

@@ -2,6 +2,7 @@ use crate::generated::ancestor::Ancestor;
 use oxc_allocator::{ArenaVec, ReplaceWith};
 use oxc_ast::ast::*;
 use oxc_ecmascript::{
+    GlobalContext,
     constant_evaluation::{ConstantValue, DetermineValueType, ValueType},
     side_effects::{MayHaveSideEffects, is_pure_global_constructor, is_typed_array_constructor},
 };
@@ -48,6 +49,10 @@ pub struct Normalize {
 
 impl<'a> Normalize {
     pub fn build(&mut self, program: &mut Program<'a>, ctx: &mut ReusableTraverseCtx<'a>) {
+        // Debug-only: remember where every reference starts, so the semantic
+        // oracle can still name the span of one dropped without a helper.
+        #[cfg(debug_assertions)]
+        crate::semantic_oracle::record_reference_spans(program, ctx.get_mut());
         traverse_mut_with_ctx(self, program, ctx);
     }
 }
@@ -256,11 +261,11 @@ impl<'a> Normalize {
         Self { options }
     }
 
-    fn is_console_call_expression(call_expr: &CallExpression<'_>, ctx: &TraverseCtx<'a>) -> bool {
-        let Some(member_expr) = call_expr.callee.as_member_expression() else { return false };
-        let obj = member_expr.object();
-        let Some(ident) = obj.get_identifier_reference() else { return false };
-        ident.name == "console" && ident.is_global_reference(ctx.scoping())
+    fn is_console_call_expression(call_expr: &CallExpression<'a>, ctx: &TraverseCtx<'a>) -> bool {
+        call_expr
+            .callee
+            .as_member_expression()
+            .is_some_and(|member_expr| ctx.is_global_expr("console", member_expr.object()))
     }
 
     fn replace_bound_console_method(
@@ -277,10 +282,7 @@ impl<'a> Normalize {
         let Some(console_member) = bound_method.as_member_expression() else {
             return false;
         };
-        let Some(console) = console_member.object().get_identifier_reference() else {
-            return false;
-        };
-        if console.name != "console" || !console.is_global_reference(ctx.scoping()) {
+        if !ctx.is_global_expr("console", console_member.object()) {
             return false;
         }
 
@@ -395,21 +397,14 @@ impl<'a> Normalize {
         e: &StaticMemberExpression<'a>,
         ctx: &TraverseCtx<'a>,
     ) -> Option<Expression<'a>> {
-        let Expression::Identifier(ident) = &e.object else { return None };
-        if ident.name != "Number" {
-            return None;
-        }
-        if e.property.name != "NaN" {
-            return None;
-        }
-        if !ctx.is_global_reference(ident) {
+        if e.property.name != "NaN" || !ctx.is_global_expr("Number", &e.object) {
             return None;
         }
         // `delete Number.NaN` is false (or throws in strict mode), but `delete NaN` is true.
         if Self::is_unary_delete_ancestor(ctx.ancestors()) {
             return None;
         }
-        Some(Expression::new_nan(ident.span, ctx))
+        Some(Expression::new_nan(e.object.span(), ctx))
     }
 
     pub(crate) fn set_no_side_effects_to_call_expr(

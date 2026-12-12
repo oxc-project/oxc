@@ -1,3 +1,6 @@
+#[cfg(debug_assertions)]
+use std::panic::Location;
+
 use oxc_allocator::{GetAllocator, ReplaceWith};
 use oxc_ast::ast::*;
 use oxc_compat::{ESFeature, EngineTargets};
@@ -11,6 +14,7 @@ use oxc_ecmascript::{
     },
 };
 use oxc_semantic::{IsGlobalReference, SymbolId};
+use oxc_span::Span;
 use oxc_str::{Ident, format_str};
 use oxc_syntax::{
     node::NodeId,
@@ -23,12 +27,15 @@ use crate::{
     generated::ancestor::Ancestor,
     options::CompressOptions,
     state::MinifierState,
-    symbol_value::{FreshValueKind, ReferenceCounts, SymbolValue, ValueOrigin},
+    symbol_metadata::MemberWriteEffect,
+    symbol_value::{FreshValueKind, SymbolValue, ValueOrigin},
 };
 
 use oxc_ast_visit::Visit;
 
 use super::{TraverseCtx, dropped_subtree_collector::DroppedSubtreeCollector};
+#[cfg(debug_assertions)]
+use crate::{oracle_journal::ReferenceEventKind, symbol_value::ReferenceCounts};
 
 impl<'a> GlobalContext<'a> for TraverseCtx<'a, MinifierState<'a>> {
     fn is_global_reference(&self, ident: &IdentifierReference<'_>) -> bool {
@@ -44,40 +51,6 @@ impl<'a> GlobalContext<'a> for TraverseCtx<'a, MinifierState<'a>> {
 
     fn value_type_for_reference_id(&self, reference_id: ReferenceId) -> Option<ValueType> {
         self.tracked_constant_for_reference_id(reference_id).map(ConstantValue::value_type)
-    }
-}
-
-impl<'a> GlobalContext<'a> for &TraverseCtx<'a, MinifierState<'a>> {
-    fn is_global_reference(&self, ident: &IdentifierReference<'_>) -> bool {
-        (*self).is_global_reference(ident)
-    }
-
-    fn get_constant_value_for_reference_id(
-        &self,
-        reference_id: ReferenceId,
-    ) -> Option<ConstantValue<'a>> {
-        (*self).get_constant_value_for_reference_id(reference_id)
-    }
-
-    fn value_type_for_reference_id(&self, reference_id: ReferenceId) -> Option<ValueType> {
-        (*self).value_type_for_reference_id(reference_id)
-    }
-}
-
-impl<'a> GlobalContext<'a> for &mut TraverseCtx<'a, MinifierState<'a>> {
-    fn is_global_reference(&self, ident: &IdentifierReference<'_>) -> bool {
-        (**self).is_global_reference(ident)
-    }
-
-    fn get_constant_value_for_reference_id(
-        &self,
-        reference_id: ReferenceId,
-    ) -> Option<ConstantValue<'a>> {
-        (**self).get_constant_value_for_reference_id(reference_id)
-    }
-
-    fn value_type_for_reference_id(&self, reference_id: ReferenceId) -> Option<ValueType> {
-        (**self).value_type_for_reference_id(reference_id)
     }
 }
 
@@ -108,58 +81,6 @@ impl<'a> MayHaveSideEffectsContext<'a> for TraverseCtx<'a, MinifierState<'a>> {
 
     fn unknown_global_side_effects(&self) -> bool {
         self.options().treeshake.unknown_global_side_effects
-    }
-}
-
-impl<'a> MayHaveSideEffectsContext<'a> for &TraverseCtx<'a, MinifierState<'a>> {
-    fn engine_targets(&self) -> Option<&EngineTargets> {
-        MayHaveSideEffectsContext::engine_targets(*self)
-    }
-
-    fn annotations(&self) -> bool {
-        (*self).annotations()
-    }
-
-    fn manual_pure_functions(&self, callee: &Expression) -> bool {
-        (*self).manual_pure_functions(callee)
-    }
-
-    fn property_read_side_effects(&self) -> PropertyReadSideEffects {
-        (*self).property_read_side_effects()
-    }
-
-    fn property_write_side_effects(&self) -> bool {
-        (*self).property_write_side_effects()
-    }
-
-    fn unknown_global_side_effects(&self) -> bool {
-        (*self).unknown_global_side_effects()
-    }
-}
-
-impl<'a> MayHaveSideEffectsContext<'a> for &mut TraverseCtx<'a, MinifierState<'a>> {
-    fn engine_targets(&self) -> Option<&EngineTargets> {
-        MayHaveSideEffectsContext::engine_targets(&**self)
-    }
-
-    fn annotations(&self) -> bool {
-        (**self).annotations()
-    }
-
-    fn manual_pure_functions(&self, callee: &Expression) -> bool {
-        (**self).manual_pure_functions(callee)
-    }
-
-    fn property_read_side_effects(&self) -> PropertyReadSideEffects {
-        (**self).property_read_side_effects()
-    }
-
-    fn property_write_side_effects(&self) -> bool {
-        (**self).property_write_side_effects()
-    }
-
-    fn unknown_global_side_effects(&self) -> bool {
-        (**self).unknown_global_side_effects()
     }
 }
 
@@ -379,6 +300,7 @@ impl<'a> TraverseCtx<'a, MinifierState<'a>> {
     ///
     /// Scoping keeps references dropped earlier in this pass until the pass
     /// finishes, so skip them here.
+    #[cfg(debug_assertions)]
     fn current_reference_counts(&self, symbol_id: SymbolId) -> ReferenceCounts {
         let mut references = ReferenceCounts::default();
         let removed_references = &self.state.pass_changes.removed_references;
@@ -398,15 +320,21 @@ impl<'a> TraverseCtx<'a, MinifierState<'a>> {
     /// dropped delays the optimization to a later pass.
     #[inline]
     pub fn debug_assert_reference_counts_current(&self, symbol_id: SymbolId) {
-        if cfg!(debug_assertions) {
+        #[cfg(not(debug_assertions))]
+        let _ = (self, symbol_id);
+
+        #[cfg(debug_assertions)]
+        {
             let current = self.current_reference_counts(symbol_id);
             let counted = self.state.symbols.usage(symbol_id);
             assert!(
                 counted == current,
-                "reference counts for `{}` are stale: counted {counted:?}, current {current:?}. \
-                 A site minted a bound reference or added `Read` to one without \
-                 `create_reference` or `mark_reference_as_read`",
+                "reference counts for `{}` are stale in {}: counted {counted:?}, current \
+                 {current:?}. A site minted a bound reference or added `Read` to one without \
+                 `create_read_reference` or `set_assignment_operator`. Its references:{}",
                 self.scoping().symbol_name(symbol_id),
+                self.state.oracle_journal.pass(),
+                self.state.oracle_journal.describe_symbol_references(self.scoping(), symbol_id),
             );
         }
     }
@@ -473,11 +401,16 @@ impl<'a> TraverseCtx<'a, MinifierState<'a>> {
     /// Construct a [`DroppedSubtreeCollector`] borrowing the per-pass change accumulator.
     /// Used by the `replace_*` / `drop_*` helpers.
     #[inline]
+    #[cfg_attr(debug_assertions, track_caller)]
     fn dropped_subtree_collector(&mut self) -> DroppedSubtreeCollector<'a, '_> {
         DroppedSubtreeCollector::new(
             &mut self.state.pass_changes,
             &mut self.state.symbols,
             self.scoping.scoping(),
+            #[cfg(debug_assertions)]
+            &mut self.state.oracle_journal,
+            #[cfg(debug_assertions)]
+            Location::caller(),
         )
     }
 
@@ -492,20 +425,99 @@ impl<'a> TraverseCtx<'a, MinifierState<'a>> {
         );
     }
 
-    /// Add `Read` to a write reference that now also reads its binding, such
-    /// as the target of `a = a || b` rewritten to `a ||= b`.
+    /// Add `Read` to a write reference that now also reads its binding.
     ///
     /// Counts the new read in the usage table, which
     /// [`DroppedSubtreeCollector`] lowers when the replaced read is dropped.
-    pub fn mark_reference_as_read(&mut self, reference_id: ReferenceId) {
+    /// Private: callers change an assignment's operator through
+    /// [`Self::set_assignment_operator`] or build one with
+    /// [`Self::new_assignment_expression`], which call this for them.
+    #[cfg_attr(debug_assertions, track_caller)]
+    fn mark_reference_as_read(&mut self, reference_id: ReferenceId) {
         let reference = self.scoping.scoping_mut().get_reference_mut(reference_id);
         if reference.flags().is_read() {
             return;
         }
+        #[cfg(debug_assertions)]
+        self.state.oracle_journal.record_reference(
+            reference_id,
+            ReferenceEventKind::MarkedRead,
+            Location::caller(),
+        );
         reference.flags_mut().insert(ReferenceFlags::Read);
         if let Some(symbol_id) = reference.symbol_id() {
             self.state.symbols.record_read(symbol_id);
         }
+    }
+
+    /// Record that an assignment with `operator` now reads `target`, when the
+    /// operator reads it.
+    ///
+    /// A compound or logical operator (`+=`, `||=`, `??=`) reads the target
+    /// before writing it. An identifier target gets `Read`, so later passes
+    /// don't see it as write-only and delete the assignment (#21546). A member
+    /// target's base symbol is added to the member-write hazard set: Normalize
+    /// only saw the plain-`=` source shape, and the default-mode drop of
+    /// write-only property assignments must not remove a sibling plain write
+    /// whose value the formed read observes.
+    #[cfg_attr(debug_assertions, track_caller)]
+    fn mark_assignment_target_read_by(
+        &mut self,
+        target: &AssignmentTarget<'a>,
+        operator: AssignmentOperator,
+    ) {
+        if operator == AssignmentOperator::Assign {
+            return;
+        }
+        let object = match target {
+            AssignmentTarget::AssignmentTargetIdentifier(id) => {
+                self.mark_reference_as_read(id.reference_id());
+                return;
+            }
+            AssignmentTarget::StaticMemberExpression(e) => &e.object,
+            AssignmentTarget::ComputedMemberExpression(e) => &e.object,
+            AssignmentTarget::PrivateFieldExpression(e) => &e.object,
+            _ => return,
+        };
+        if let Expression::Identifier(ident) = object
+            && let Some(symbol_id) = self.scoping().get_reference(ident.reference_id()).symbol_id()
+        {
+            self.state.symbols.record_member_write_effect(symbol_id, MemberWriteEffect::Hazard);
+        }
+    }
+
+    /// Set the operator of an existing assignment, keeping its target's flags
+    /// in sync.
+    ///
+    /// Use this instead of writing `expr.operator` directly. When the new
+    /// operator reads the target (`a = a || b` → `a ||= b`), the target gets
+    /// `Read` and, for member targets, the member-write hazard. Doesn't signal
+    /// a change: the caller's `replace_*` or `notice_change` does.
+    #[cfg_attr(debug_assertions, track_caller)]
+    pub fn set_assignment_operator(
+        &mut self,
+        expr: &mut AssignmentExpression<'a>,
+        operator: AssignmentOperator,
+    ) {
+        self.mark_assignment_target_read_by(&expr.left, operator);
+        expr.operator = operator;
+    }
+
+    /// Build an assignment expression, keeping its target's flags in sync.
+    ///
+    /// Use this instead of `Expression::new_assignment_expression`. When
+    /// `operator` reads the target, `left` gets `Read` and, for member targets,
+    /// the member-write hazard, as in [`Self::set_assignment_operator`].
+    #[cfg_attr(debug_assertions, track_caller)]
+    pub fn new_assignment_expression(
+        &mut self,
+        span: Span,
+        operator: AssignmentOperator,
+        left: AssignmentTarget<'a>,
+        right: Expression<'a>,
+    ) -> Expression<'a> {
+        self.mark_assignment_target_read_by(&left, operator);
+        Expression::new_assignment_expression(span, operator, left, right, self)
     }
 
     /// Whether no resolved reference to `symbol_id` is left in the AST,
@@ -524,19 +536,44 @@ impl<'a> TraverseCtx<'a, MinifierState<'a>> {
         }
     }
 
-    /// Create a reference optionally bound to a `SymbolId`, and count it in
-    /// the binding's reference counts.
-    pub fn create_reference(
+    /// Create a read reference to `name`, bound to `symbol_id` when given, and
+    /// count it in the binding's reference counts.
+    ///
+    /// Use it to give a copied identifier its own reference (`clone_in` leaves
+    /// `reference_id` unset). The minifier only mints references in read
+    /// positions; a write target is moved, never minted, so its flags come
+    /// from the original reference.
+    #[cfg_attr(debug_assertions, track_caller)]
+    pub fn create_read_reference(
         &mut self,
         name: Ident<'_>,
         symbol_id: Option<SymbolId>,
-        flags: ReferenceFlags,
     ) -> ReferenceId {
+        let flags = ReferenceFlags::Read;
         let reference_id = self.scoping.create_reference(name, symbol_id, flags);
+        #[cfg(debug_assertions)]
+        self.state.oracle_journal.record_reference(
+            reference_id,
+            ReferenceEventKind::Minted,
+            Location::caller(),
+        );
         if let Some(symbol_id) = symbol_id {
             self.state.symbols.record_reference(symbol_id, flags);
         }
         reference_id
+    }
+
+    /// Build `name` as an identifier expression with a fresh read reference,
+    /// bound to `symbol_id` when given (see [`Self::create_read_reference`]).
+    #[cfg_attr(debug_assertions, track_caller)]
+    pub fn new_read_identifier(
+        &mut self,
+        span: Span,
+        name: Ident<'a>,
+        symbol_id: Option<SymbolId>,
+    ) -> Expression<'a> {
+        let reference_id = self.create_read_reference(name, symbol_id);
+        Expression::new_identifier_with_reference_id(span, name, reference_id, self)
     }
 
     /// Replace an expression slot. Marks the pass as having mutated the AST.
@@ -545,6 +582,7 @@ impl<'a> TraverseCtx<'a, MinifierState<'a>> {
     /// the typed helper keeps dropped-subtree bookkeeping, the slot update,
     /// and the pass revisit request together.
     #[inline]
+    #[cfg_attr(debug_assertions, track_caller)]
     pub fn replace_expression(&mut self, slot: &mut Expression<'a>, new: Expression<'a>) {
         self.dropped_subtree_collector().visit_expression(slot);
         *slot = new;
@@ -573,6 +611,7 @@ impl<'a> TraverseCtx<'a, MinifierState<'a>> {
     /// the typed helper keeps dropped-subtree bookkeeping, the slot update,
     /// and the pass revisit request together.
     #[inline]
+    #[cfg_attr(debug_assertions, track_caller)]
     pub fn replace_statement(&mut self, slot: &mut Statement<'a>, new: Statement<'a>) {
         self.dropped_subtree_collector().visit_statement(slot);
         *slot = new;
@@ -587,6 +626,7 @@ impl<'a> TraverseCtx<'a, MinifierState<'a>> {
     /// references, symbol values, side effects). Dropped-subtree bookkeeping
     /// still runs, so the caller must not drop any references.
     #[inline]
+    #[cfg_attr(debug_assertions, track_caller)]
     pub fn replace_statement_settled(&mut self, slot: &mut Statement<'a>, new: Statement<'a>) {
         self.dropped_subtree_collector().visit_statement(slot);
         *slot = new;
@@ -610,6 +650,7 @@ impl<'a> TraverseCtx<'a, MinifierState<'a>> {
 
     /// Replace an assignment-target-property slot. Marks the pass as having mutated the AST.
     #[inline]
+    #[cfg_attr(debug_assertions, track_caller)]
     pub fn replace_assignment_target_property(
         &mut self,
         slot: &mut AssignmentTargetProperty<'a>,
@@ -622,6 +663,7 @@ impl<'a> TraverseCtx<'a, MinifierState<'a>> {
 
     /// Replace a property-key slot. Marks the pass as having mutated the AST.
     #[inline]
+    #[cfg_attr(debug_assertions, track_caller)]
     pub fn replace_property_key(&mut self, slot: &mut PropertyKey<'a>, new: PropertyKey<'a>) {
         self.dropped_subtree_collector().visit_property_key(slot);
         *slot = new;
@@ -631,6 +673,7 @@ impl<'a> TraverseCtx<'a, MinifierState<'a>> {
     /// Replace a `for-in` / `for-of` statement's `left` slot. Same contract
     /// as `replace_expression`.
     #[inline]
+    #[cfg_attr(debug_assertions, track_caller)]
     pub fn replace_for_statement_left(
         &mut self,
         slot: &mut ForStatementLeft<'a>,
@@ -658,6 +701,7 @@ impl<'a> TraverseCtx<'a, MinifierState<'a>> {
     /// without an immediate slot-replacement helper (e.g. inside a `retain_mut`
     /// predicate, before `field = None`, after `vec.pop()`).
     #[inline]
+    #[cfg_attr(debug_assertions, track_caller)]
     pub fn drop_expression(&mut self, expr: &Expression<'a>) {
         self.dropped_subtree_collector().visit_expression(expr);
         self.state.record_ast_change();
@@ -666,6 +710,7 @@ impl<'a> TraverseCtx<'a, MinifierState<'a>> {
     /// Mark a statement subtree as about to be dropped. Same contract as
     /// `drop_expression`.
     #[inline]
+    #[cfg_attr(debug_assertions, track_caller)]
     pub fn drop_statement(&mut self, stmt: &Statement<'a>) {
         self.dropped_subtree_collector().visit_statement(stmt);
         self.state.record_ast_change();
@@ -674,6 +719,7 @@ impl<'a> TraverseCtx<'a, MinifierState<'a>> {
     /// Mark a class element subtree as about to be dropped. Same contract as
     /// `drop_expression`.
     #[inline]
+    #[cfg_attr(debug_assertions, track_caller)]
     pub fn drop_class_element(&mut self, element: &ClassElement<'a>) {
         self.dropped_subtree_collector().visit_class_element(element);
         self.state.record_ast_change();
@@ -685,6 +731,7 @@ impl<'a> TraverseCtx<'a, MinifierState<'a>> {
     /// attached. Same contract as `drop_expression`. If the init is kept
     /// alive elsewhere, `take()` it out of the declarator before calling this.
     #[inline]
+    #[cfg_attr(debug_assertions, track_caller)]
     pub fn drop_variable_declarator(&mut self, decl: &VariableDeclarator<'a>) {
         self.dropped_subtree_collector().visit_variable_declarator(decl);
         self.state.record_ast_change();
@@ -695,6 +742,7 @@ impl<'a> TraverseCtx<'a, MinifierState<'a>> {
     /// as `drop_expression`. Use this helper when removing a case from a switch statement's
     /// case vector to properly notify the scope tracking system about dropped references.
     #[inline]
+    #[cfg_attr(debug_assertions, track_caller)]
     pub fn drop_switch_case(&mut self, switch_case: &SwitchCase<'a>) {
         self.dropped_subtree_collector().visit_switch_case(switch_case);
         self.state.record_ast_change();

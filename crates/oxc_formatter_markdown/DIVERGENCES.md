@@ -586,6 +586,33 @@ A setext heading's content wraps like a paragraph's, which Prettier breaks befor
 Prettier makes setext headings breakable but prints their children without the paragraph's `flattenFill`:
 each sentence is its own fill, so the whitespace before a link, emphasis or code span ends a fill and never breaks.
 
+## hard-break-next-line-width
+
+- Why: uniform-rule (same construct, same output: a setext heading; prettier/prettier#20723, prettier/prettier#20724)
+- Pin: `tests/fixtures/markdown/prose-wrap/hard-break-next-line.md`
+- Conformance:
+  - `externals/prettier/markdown/break/wrap.md`
+
+```markdown
+<!-- input, proseWrap always, printWidth 80 -->
+[Lorem ipsum dolor sit amet consectetur](https://example.com/some/long/path?name=foo)\
+This is the new line.
+
+<!-- ours -->
+[Lorem ipsum dolor sit amet consectetur](https://example.com/some/long/path?name=foo)\
+This is the new line.
+
+<!-- prettier -->
+[Lorem ipsum dolor sit amet consectetur](https://example.com/some/long/path?name=foo)\
+This
+is the new line.
+```
+
+The line after a hard break (two spaces or `\`) is measured from its own start, as Prettier does in a setext heading.
+In a paragraph, Prettier measures the break's line and the first word after it as one fill item,
+so it breaks after that word when the line before the break overflows, and keeps two words that do not fit when it does not.
+Prettier `main` fixed it (#20724).
+
 ## nul-character
 
 - Why: semantics

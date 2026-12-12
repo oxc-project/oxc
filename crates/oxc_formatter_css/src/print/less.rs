@@ -205,7 +205,7 @@ pub(super) fn write_less_mixin_call_statement<'a>(
 /// (statement position goes through `write_less_mixin_call_statement`).
 fn write_less_mixin_call<'a>(call: &LessMixinCall<'a>, f: &mut CssFormatter<'_, 'a>) {
     let source = f.context().source_text();
-    for child in &call.callee.children {
+    for child in call.callee.children {
         if let Some(combinator) = &child.combinator {
             let span = to_span(combinator.span);
             write!(f, [space(), text(source.text_for(&span)), space()]);
@@ -285,7 +285,7 @@ fn write_less_namespace_value<'a>(
             write!(f, text(source.text_for(&span)));
         }
     }
-    for lookup in &namespace.lookups.lookups {
+    for lookup in namespace.lookups.lookups {
         write!(f, "[");
         if let Some(name) = &lookup.name {
             let span = to_span(name.span());
@@ -320,8 +320,8 @@ pub(super) fn write_less_extend_rule<'a>(rule: &LessExtendRule<'a>, f: &mut CssF
     if let Some(suffix) = &rule.nesting_selector.suffix {
         selector::write_interpolable_ident(suffix, f);
     }
-    write!(f, ":");
-    write!(f, text(rule.name_of_extend.raw));
+    // The parser takes `extend` only as written
+    write!(f, ":extend");
     selector::write_pseudo_args_group(
         |f| write_less_extend_list(&rule.extend, rule.span.end - 1, f),
         f,
@@ -359,7 +359,7 @@ fn write_less_extend<'a>(extend: &LessExtend<'a>, f: &mut CssFormatter<'_, 'a>) 
         selector::write_complex_selector(&extend.selector, f);
         // A comment before `all` trails the selector
         value::flush_trailing_value_comments(to_span(all.span).start, f);
-        write!(f, soft_line_indent_or_space(&text(all.raw)));
+        write!(f, soft_line_indent_or_space(&text("all")));
     });
     write!(f, group(&body));
 }

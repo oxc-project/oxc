@@ -1,4 +1,4 @@
-use oxc_allocator::{Allocator, BitSet};
+use oxc_allocator::{Allocator, ArenaVec, BitSet};
 use oxc_data_structures::stack::NonEmptyStack;
 use oxc_semantic::Scoping;
 use oxc_span::{SourceType, Span};
@@ -68,6 +68,16 @@ pub struct PassChanges<'a> {
     /// Declarations `(symbol, binding span)` of redeclared symbols that `KeepVar`
     /// re-emitted. These may be in `removed_declarations` and still be live.
     pub(crate) reemitted_declarations: FxHashSet<(SymbolId, Span)>,
+
+    /// Symbols that lost their last counted live reference while a statement
+    /// list was being minimized (see `record_dirty_symbols`). A list retries its
+    /// declarations of the symbols recorded during its own minimization.
+    pub(crate) dirty_symbols: ArenaVec<'a, SymbolId>,
+
+    /// Set while `minimize_statements` runs. Symbols freed at any other time
+    /// are seen by their statement list's own minimization, which runs later,
+    /// so recording them would only cost time.
+    pub(crate) record_dirty_symbols: bool,
 }
 
 impl<'a> PassChanges<'a> {
@@ -78,6 +88,17 @@ impl<'a> PassChanges<'a> {
             direct_eval_dropped: false,
             removed_declarations: FxHashSet::default(),
             reemitted_declarations: FxHashSet::default(),
+            dirty_symbols: ArenaVec::new_in(&allocator),
+            record_dirty_symbols: false,
+        }
+    }
+
+    /// Record `symbol_id`, whose last counted live reference was just dropped,
+    /// if a statement list is being minimized.
+    #[inline]
+    pub(crate) fn symbol_became_unused(&mut self, symbol_id: SymbolId) {
+        if self.record_dirty_symbols {
+            self.dirty_symbols.push(symbol_id);
         }
     }
 }
@@ -124,6 +145,10 @@ pub struct MinifierState<'a> {
     /// consumed by `compression_pass` after Normalize and every peephole pass.
     pub(crate) pass_changes: PassChanges<'a>,
 
+    /// Reused statement indices for retrying declarations dirtied while the
+    /// current statement list was minimized.
+    pub(crate) dirty_statement_scratch: ArenaVec<'a, usize>,
+
     /// Scratch set of live references for the semantic oracle (see
     /// `crate::semantic_oracle`), allocated once and reused by every flush.
     /// Sized to `Scoping::references_len()` when the run started: references
@@ -131,6 +156,11 @@ pub struct MinifierState<'a> {
     /// oracle's under-prune check.
     #[cfg(debug_assertions)]
     pub(crate) oracle_live_references: BitSet<'a>,
+
+    /// The current pass and the helper calls that last touched each
+    /// reference, for the semantic oracle's error messages.
+    #[cfg(debug_assertions)]
+    pub(crate) oracle_journal: crate::oracle_journal::OracleJournal,
 }
 
 impl<'a> MinifierState<'a> {
@@ -153,8 +183,11 @@ impl<'a> MinifierState<'a> {
             }),
             reprocessing_statements: false,
             pass_changes: PassChanges::new(scoping.references_len(), allocator),
+            dirty_statement_scratch: ArenaVec::new_in(&allocator),
             #[cfg(debug_assertions)]
             oracle_live_references: BitSet::new_in(scoping.references_len(), allocator),
+            #[cfg(debug_assertions)]
+            oracle_journal: crate::oracle_journal::OracleJournal::new(scoping.references_len()),
         }
     }
 

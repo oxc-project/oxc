@@ -1679,9 +1679,9 @@ dependencies = [
 
 [[package]]
 name = "oxc-css-parser"
-version = "0.0.28"
+version = "0.0.29"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "65c551e3ebebea08c3fc3df9e85ab3fd94173fccdccb00b9a29d603f41888804"
+checksum = "31355068b867702f0f8bc5c376fd54fc40daa8ea0cd4b349eb400ba274837e18"
 dependencies = [
  "oxc_allocator",
 ]
@@ -1699,9 +1699,9 @@ dependencies = [
 
 [[package]]
 name = "oxc-htmlish-parser"
-version = "0.0.17"
+version = "0.0.18"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "7595bbb4f39a26c4ebf019c4de609ba687b7a9e73130d7158f52645094616a6c"
+checksum = "2a10cee5629e272425f691b034381d6cc7c6d20b3042bed9f9443f3a99fcf6f3"
 dependencies = [
  "memchr",
  "oxc_allocator",
@@ -1709,10 +1709,11 @@ dependencies = [
 
 [[package]]
 name = "oxc-markdown-parser"
-version = "0.0.5"
+version = "0.0.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "8f18fc4b6caef44f81d0aea65b7cc76d9211bfde9a7e410d353a417dada604f5"
+checksum = "84191e2da7e74a74f216bd26aa99d927169021c373462774cf22954198dd47b3"
 dependencies = [
+ "memchr",
  "oxc_allocator",
 ]
 
@@ -1946,6 +1947,7 @@ dependencies = [
 name = "oxc_config"
 version = "0.0.0"
 dependencies = [
+ "bpaf",
  "fast-glob",
  "ignore",
  "oxc-schemars",
@@ -2644,6 +2646,7 @@ dependencies = [
  "memchr",
  "oxc_allocator",
  "oxc_ast",
+ "oxc_ast_macros",
  "oxc_ast_visit",
  "oxc_cfg",
  "oxc_data_structures",

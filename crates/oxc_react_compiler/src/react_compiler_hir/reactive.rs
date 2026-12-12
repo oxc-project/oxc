@@ -20,7 +20,7 @@ use oxc_str::Ident;
 use crate::react_compiler_hir::{
     BlockId, EvaluationOrder, FunctionDirective, InstructionValue, ParamPattern, Place, ScopeId,
 };
-use oxc_allocator::{Allocator, Box as ArenaBox, CloneIn, CloneInOptions, Vec as ArenaVec};
+use oxc_allocator::{Allocator, ArenaBox, ArenaVec, CloneIn, CloneInOptions};
 use oxc_ast::ast::LogicalOperator;
 use oxc_span::Span;
 

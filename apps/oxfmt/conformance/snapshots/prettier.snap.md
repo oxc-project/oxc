@@ -14,7 +14,7 @@
 | less | 223/252 | 88.49% | 2 | 3 | 24 |  |  |  |
 | graphql | 116/116 | 100.00% |  |  |  |  |  |  |
 | yaml | 1007/1022 | 98.53% |  |  | 15 |  |  |  |
-| markdown | 1342/1352 | 99.26% | 2 |  | 8 |  |  |  |
+| markdown | 1341/1352 | 99.19% | 2 |  | 9 |  |  |  |
 | html | 154/166 | 92.77% | 11 |  | 1 |  |  |  |
 | angular-html | 64/87 | 73.56% | 11 | 1 | 10 | 1 |  |  |
 | vue | 79/93 | 84.95% | 9 |  | 5 |  |  |  |
@@ -568,6 +568,8 @@
   - crates/oxc_formatter_markdown/DIVERGENCES.md#ignored-block-trailing-quote-line
 - externals/prettier/markdown/blockquote/notext-end.md (💥💥✨, 94.07%)
   - crates/oxc_formatter_markdown/DIVERGENCES.md#line-shapes
+- externals/prettier/markdown/break/wrap.md (💥, 80.00%)
+  - crates/oxc_formatter_markdown/DIVERGENCES.md#hard-break-next-line-width
 - externals/prettier/markdown/code/0-indent-js.md (💥, 90.00%)
   - apps/oxfmt/DIVERGENCES.md#blank-line-in-text-in-container
 - externals/prettier/markdown/code/lwc/lwc.md (💥✨, 90.00%)

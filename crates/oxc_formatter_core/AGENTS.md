@@ -98,52 +98,22 @@ The core is parameterized over a consumer-supplied context so it stays language-
 
 ### Embedded-language infrastructure (`session/`)
 
-`FormatSession` / `FormatDispatcher` / `DispatchRequest` / `EmbeddedIr` let one formatter's IR be built inside another's document (e.g. graphql-in-js):
+`FormatSession` / `FormatDispatcher` / `DispatchRequest` / `EmbeddedIr` let one formatter's IR be built inside another's document (e.g. graphql-in-js).
+The contracts live in the `session/` rustdocs and on `builders::host_frame` / `builders::host_part`; the design rules that span them:
 
-- The orchestrator (oxfmt) assembles the dispatcher, mapping language names to formatter implementations (or a Prettier fallback)
-  - Formatter crates only invoke it via `FormatSession::dispatch`
-- Parent and child share one arena, one `GroupId` space, and one Tailwind class scope through the session
-  - A child adds classes straight into the parent's index space, so its doc is written as-is (no remap)
-  - A root formatter opens a fresh scope (`with_new_tailwind_scope`) and sorts it when finalizing its `Document` (`take_sorted_tailwind_classes`)
-- A language crate's `format_to_ir` entry returns `EmbeddedIr`, one shape for every child language, no per-crate tuples
-  - The dispatcher answers with it as-is (`DispatchResponse::Formatted`): data flows parent→child only, a child reports nothing back
-    but a syntax error, which the host decides what to do with (below)
+- The orchestrator (oxfmt) assembles the dispatcher; formatter crates only call `FormatSession::dispatch`
+- Parent and child share one arena, one `GroupId` space and one Tailwind class scope, so a child's IR is written as-is (no remap)
+- Data flows parent→child only: a child answers with `EmbeddedIr`, `PreserveOriginal` or a syntax error, and the host decides what to do with it
+  - `PreserveOriginal` is a deliberate keep, `Err` an operational failure: callers degrade the same way, but never conflate them at the source
 - Only language-pair specific data crosses as `dyn Any`, core never learns concrete languages:
   - When the parent picks the child language, it passes the pair's own data (css-in-js's `CssInJsTemplate`, html-in-js's `HtmlInJsTemplate`)
   - When it cannot (a Markdown code block's name resolves in the host), it passes a fact about itself to every child,
     and the host translates it into the pair's data once the child language is known (`XxxInMarkdownCodeBlock` → JS's `JsRoot::Program`)
-- `FormatSession` (`session/mod.rs`) is the execution unit:
-  - One arena, one shared `GroupId` space (`Arc<UniqueGroupIdBuilder>`), one Tailwind class scope (`Rc<RefCell<Vec<String>>>`), the host's `SessionServices`, and the input's envelope semantics (`InputKind`), usable by standalone roots and dispatched children alike
-  - `SessionServices` names the three per-run duties, one field each: `dispatcher` (IR channel), `string_embedder` (string-out channel, `(language, code, print_width)`; temporary, see domain (4)'s exit criterion), `tailwind_sorter` (print-time batch sort). Core only transports them,
-    but for `embedded_languages_off`, which `dispatch` applies (`FormatSession::formats_embedded_languages`)
-  - `FormatSession::dispatch_to_string(request, printer_options)` is the string-out counterpart of `dispatch` (caller supplies the printer options; `Ok(None)` = deliberate keep; see its rustdoc)
-  - `FormatState` holds one (`new_with_session`; plain `new` wraps a service-less `PhysicalFile` session), and `Formatter::session()` exposes it during a write
-- A dispatch states its request as `DispatchRequest` (language, text, `InputKind`, pair-specific context) and yields `Result<DispatchResponse, String>`:
-  - `DispatchResponse::PreserveOriginal` is the DELIBERATE "keep the source as-is" answer (unsupported language, child parse failure, no dispatcher installed, `embeddedLanguageFormatting: off`); `Err` is reserved for operational failures (transport / internal, recursion limit)
-  - Optional-embed callers degrade the same way for both, but never conflate them at the source
-  - A part in the host's own language (`DispatchRequest::host_language`: Astro's frontmatter and `{}`, whose code is JS) is no embedded language:
-    it formats under `off`
-  - A child reports a syntax error whatever the part, and a part that parses but does not format as `PreserveOriginal` (a host language's too): the host decides what a syntax error is
-  - `FormatSession::dispatch` owns the no-dispatcher case, `embeddedLanguageFormatting: off` and the recursion limit (`MAX_DISPATCH_DEPTH`), and runs the callback on a `derive_child`ed session
-- A host that puts stand-ins for its own parts in the code it dispatches (css-in-js's `${}`, html-in-js's) uses `Placeholder` (`session/placeholder.rs`):
-  core owns its grammar (`{prefix}{index}{suffix}`, found in the child's IR, in order), the host its affixes and the substitution (`map_text_in_ir`)
-  - The affixes are the host's, one definition: the pair's context type holds them (`CssInJsTemplate::PLACEHOLDER`, `HtmlInJsTemplate::PLACEHOLDER`),
-    and the dispatcher hands them to the child with the request; a child whose parser fixes part of the form asserts it (css-in-js's backticks, oxc-css-parser's)
-  - A marker of one form is a `Placeholder` const; one composed per dispatch passes its prefix and a test for a whole one instead (html-in-js's, its dispatch depth in it)
-  - A child whose layout must see a part's content (JS deciding while it builds its IR) gets the part's IR as `DispatchRequest::preformatted` instead,
-    and writes each part at the node starting at its offset itself: the write-in sibling of `FormatElement::EmbedPlaceholder`, which the host substitutes after.
-    The host masks what the child cannot parse (the part as a node of its own), and gives where the text is in its source and the masked texts as they print,
-    which the child prints from where it prints the text as written
-  - A child that reads a parent's learns it from the dispatch context (html-in-js's, which an HTML part passes on to an HTML body in it as its own marker);
-    a host that finds its own coming back through another child needs none (JS knows html-in-js's in a `<script>`, `is_html_placeholder`)
-- A host's IR written inside a child's is the host's, not the child's: it resolves against the host's roots (`builders::host_frame`, `builders::host_part`)
-  - Root-relative IR (a multi-line `Text`'s newlines, `literal_line_break`, `dedent_to_root`) resolves by its position at print time, its meaning is its emitter's:
-    a host's `${}` substituted inside a child's root (a Markdown code block's `embedded_root`) would move on every pass
-  - Every host piece written inside child IR is a `host_part`, whatever puts it there:
-    a placeholder substituted after (html-in-js's `Text` ones, css-in-js's `EmbedPlaceholder`) or a `preformatted` slice the child writes at a hole
-  - Every dispatch whose child IR receives parts is wrapped in a `host_frame` where the host writes it, outside any root the host adds for that child:
-    only the host knows which roots are its own, so neither the dispatch nor the substitution can place it
-  - Both carry the host's dispatch depth, so a part finds its own host's frame through the frames of hosts nested in between
+- A host's stand-ins for its own parts (css-in-js's `${}`, html-in-js's) are a `Placeholder`:
+  core owns its grammar (`{prefix}{index}{suffix}`), the host its affixes (one definition, on the pair's context type) and the substitution (`map_text_in_ir`)
+  - A child whose layout must see a part's content gets the part's IR as `DispatchRequest::preformatted` instead, and writes it at the hole itself
+- Host IR written inside a child's IR resolves against the host's roots:
+  every such piece is a `host_part`, and every dispatch receiving parts is wrapped in a `host_frame` where the host writes it
 
 ## What belongs in core (the boundary)
 
@@ -165,18 +135,6 @@ Admission: the structure makes no output decision by itself; language difference
 
 Output targets Prettier compatibility, but the domain is defined by what it is, not by Prettier.
 
-- (4) `session/`: per-run host services, transported opaquely (`SessionServices`: dispatcher / string embedder / Tailwind sorter)
-
-Admission: core stores the service and hands it back (or applies it mechanically at finalize);
-every value crossing the closure boundary is an opaque string/vec, never a language enum or an option type, and core makes no decision from the result;
-the one policy it applies is the run's off flag (`embedded_languages_off`: every dispatch kept as written but a part the host marks as its own language), which names no language.
-The embedded-IR helpers there (`map_text_in_ir`, `Placeholder`) are the same kind: mechanical rewrites and a placeholder grammar any host uses, which name no language.
-`string_embedder` additionally carries an exit criterion: it is removed when the host's string-out consumers (JSDoc fences) can express their re-embedding in IR (see `apps/oxfmt`'s AGENTS.md for that half; html, the other half, has an IR-capable formatter now); until then it is the string-out channel's transport.
-
-- (5) `envelope/`: IR-composing behavior shared by document-envelope hosts (`write_front_matter`)
-
-Admission: the host opts in by CALLING, and every language difference arrives as a data parameter (`embeddable_languages`); core asserts nothing about what the names mean. Unlike `spec/`, this domain writes IR and drives the dispatcher.
-
 Three gates, all required and note "shared across languages" describes what lives here but is not the admission test.
 The gates are:
 
@@ -188,6 +146,18 @@ Import discipline (convention): `spec/` only imports `std`, `cow-utils`, etc.
 
 A pure predicate over text shared by design (e.g. `is_suppression_marker`: all formatters honor the same ignore directives) is a desired contract and belongs here.
 Unlike option types like `QuoteStyle`, where sharing would encode a coincidental contract that breaks when languages diverge.
+
+- (4) `session/`: per-run host services, transported opaquely (`SessionServices`: dispatcher / string embedder / Tailwind sorter)
+
+Admission: core stores the service and hands it back (or applies it mechanically at finalize);
+every value crossing the closure boundary is an opaque string/vec, never a language enum or an option type, and core makes no decision from the result;
+the one policy it applies is the run's off flag (`embedded_languages_off`: every dispatch kept as written but a part the host marks as its own language), which names no language.
+The embedded-IR helpers there (`map_text_in_ir`, `Placeholder`) are the same kind: mechanical rewrites and a placeholder grammar any host uses, which name no language.
+`string_embedder` additionally carries an exit criterion: it is removed when the host's string-out consumers (JSDoc fences) can express their re-embedding in IR (see `apps/oxfmt`'s AGENTS.md for that half; html, the other half, has an IR-capable formatter now); until then it is the string-out channel's transport.
+
+- (5) `envelope/`: IR-composing behavior shared by document-envelope hosts (`write_front_matter`)
+
+Admission: the host opts in by CALLING, and every language difference arrives as a data parameter (`embeddable_languages`); core asserts nothing about what the names mean. Unlike `spec/`, this domain writes IR and drives the dispatcher.
 
 `spec/front_matter.rs` shows the same line from the envelope side:
 core owns pure detection (`parse_front_matter`, a Prettier `front-matter/parse.js` port) and byte-preserving blanking; the IR half is domain (5).

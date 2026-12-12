@@ -61,6 +61,78 @@ fn redeclarations_with_synthetic_spans() {
     );
 }
 
+/// Each case discards a subtree that reads a local binding. The semantic
+/// oracle's reference checks skip globals, so with global-only inputs a missing
+/// `ctx.drop_*` call at these sites goes unseen. Each case names its drop site.
+#[test]
+fn discarded_subtrees_drop_references_to_local_bindings() {
+    // `minimize_conditional_expression`
+    test_smallest(
+        "export function f(a, b, c, y) { return a ? b ? c : y : y; }",
+        "export function f(a, b, c, y) { return a && b ? c : y; }",
+    );
+    // `minimize_conditional_expression`
+    test_smallest(
+        "export function f(a, b, c, y) { return a ? y : b ? y : c; }",
+        "export function f(a, b, c, y) { return a || b ? y : c; }",
+    );
+    // `minimize_expression_in_boolean_context`
+    test_smallest(
+        "export function f(a, y) { if (a && (() => y)) g(); }",
+        "export function f(a, y) { a && g(); }",
+    );
+    // `minimize_expression_in_boolean_context`
+    test_smallest(
+        "export function f(a, b, y) { if (a ? () => y : b) g(); }",
+        "export function f(a, b, y) { (a || b) && g(); }",
+    );
+    // `minimize_expression_in_boolean_context`
+    test_smallest(
+        "export function f(a, b, y) { if (a ? b : () => y) g(); }",
+        "export function f(a, b, y) { (!a || b) && g(); }",
+    );
+    // `try_fold_if`
+    test_smallest(
+        "export function f(y) { if ((g(), 1)) h(); else y(); }",
+        "export function f(y) { g(), h(); }",
+    );
+    // `try_fold_for`
+    test_smallest(
+        "export function f(a, y) { for (y; a;) g(); }",
+        "export function f(a, y) { for (; a;) g(); }",
+    );
+    // `try_fold_for`
+    test_smallest(
+        "export function f(a, y) { for (; a; y) g(); }",
+        "export function f(a, y) { for (; a;) g(); }",
+    );
+    // `try_fold_for`
+    test_smallest(
+        "export function f(y) { for (; () => y;) g(); }",
+        "export function f(y) { for (;;) g(); }",
+    );
+    // `remove_unused_private_members`
+    test_smallest(
+        "export function f(y) { return class { #p = y; #m() { y(); } }; }",
+        "export function f(y) { return class {}; }",
+    );
+    // `try_fold_and_or`
+    test_smallest(
+        "export function f(a, b, y) { return a && (() => y) && b; }",
+        "export function f(a, b, y) { return a && b; }",
+    );
+    // `unfold_left_from_logical_expression`
+    test_smallest(
+        "export function f(y) { return [] ?? y; }",
+        "export function f(y) { return []; }",
+    );
+    // `merge_identical_switch_cases`
+    test_smallest(
+        "export function f(x, a) { switch (x) { case 1: return a; case 2: return a; default: b(); } }",
+        "export function f(x, a) { switch (x) { case 1: case 2: return a; default: b(); } }",
+    );
+}
+
 #[test]
 fn iteration_counts() {
     let options = CompressOptions::smallest();
@@ -94,6 +166,45 @@ fn removed_references_are_visible_within_pass() {
     // pass, and so on down the chain.
     let options = CompressOptions::smallest();
     test_options_with_iterations("var d = c; var c = b; var b = a; var a = 0;", "", 1, &options);
+}
+
+#[test]
+fn dirty_declaration_worklist_converges_within_pass() {
+    let options = CompressOptions::dce();
+    test_options_with_iterations(
+        "var a = 0; var b = [a, a]; var c = [b, b]; var d = [c, c];",
+        "",
+        1,
+        &options,
+    );
+}
+
+#[test]
+fn dirty_declaration_worklist_handles_redeclarations() {
+    let options = CompressOptions::dce();
+    test_options_with_iterations(
+        "var a = 0; var a = 1; var b = [a, a]; var c = [b, b];",
+        "",
+        1,
+        &options,
+    );
+}
+
+/// Every dirtied symbol maps back to the same statement, whose declarators all
+/// survive because their initializers have side effects. The worklist must
+/// revisit that statement once, not once per dirty symbol.
+#[test]
+fn dirty_declaration_worklist_shares_one_statement() {
+    let options = CompressOptions::dce();
+    test_options_with_iterations(
+        "var a0 = (foo(), 0), a1 = (foo(), 0), a2 = (foo(), 0);
+         var b0 = a0, b1 = a1, b2 = a2;",
+        "foo(); foo(); foo();",
+        // Pass 1 drops the `b` declaration and reduces the dirtied `a`
+        // initializers; pass 2 lowers the leftover declarators to statements.
+        2,
+        &options,
+    );
 }
 
 #[test]
@@ -176,4 +287,79 @@ fn in_place_rewrites_request_another_pass() {
         2,
         &options,
     );
+}
+
+/// Compress `source` with scoping built before `corrupt` edits the program,
+/// and return the semantic oracle's panic message.
+#[cfg(debug_assertions)]
+fn oracle_failure(source: &str, corrupt: impl FnOnce(&mut oxc_ast::ast::Program<'_>)) -> String {
+    use std::panic::{AssertUnwindSafe, catch_unwind};
+
+    use oxc_allocator::Allocator;
+    use oxc_parser::Source;
+    use oxc_semantic::SemanticBuilder;
+    use oxc_span::SourceType;
+
+    use crate::Compressor;
+
+    let allocator = Allocator::default();
+    let mut program = Source::from_str(source, SourceType::mjs(), &allocator).parse().program;
+    let scoping = SemanticBuilder::new().build(&program).semantic.into_scoping();
+    corrupt(&mut program);
+    let payload = catch_unwind(AssertUnwindSafe(|| {
+        Compressor::new(&allocator).build_with_scoping(
+            &mut program,
+            scoping,
+            CompressOptions::smallest(),
+        );
+    }))
+    .expect_err("the semantic oracle should reject the corrupted scoping");
+    payload
+        .downcast_ref::<String>()
+        .cloned()
+        .or_else(|| payload.downcast_ref::<&str>().map(ToString::to_string))
+        .unwrap()
+}
+
+/// Oracle failures name the pass, the span and the helper call responsible.
+#[cfg(debug_assertions)]
+#[test]
+fn semantic_oracle_failures_name_pass_span_and_call_site() {
+    use cow_utils::CowUtils;
+    use oxc_ast::ast::{Expression, Statement};
+
+    fn identifier<'s, 'a>(
+        statement: &'s Statement<'a>,
+    ) -> &'s oxc_ast::ast::IdentifierReference<'a> {
+        let Statement::ExpressionStatement(statement) = statement else { unreachable!() };
+        let Expression::Identifier(ident) = &statement.expression else { unreachable!() };
+        ident
+    }
+
+    // The dropped `if (false) x` shares a reference id with the live `x`, so
+    // the drop helper prunes a live reference.
+    let message = oracle_failure("x; if (false) x;", |program| {
+        let reference_id = identifier(&program.body[0]).reference_id.get();
+        let Statement::IfStatement(if_statement) = &program.body[1] else { unreachable!() };
+        identifier(&if_statement.consequent).reference_id.set(reference_id);
+    });
+    assert!(message.contains("over-prune"), "{message}");
+    assert!(message.contains("peephole pass 1"), "{message}");
+    assert!(message.contains("at 0..1"), "{message}");
+    assert!(
+        message
+            .cow_replace('\\', "/")
+            .contains("last dropped in peephole pass 1 at crates/oxc_minifier/src/peephole/"),
+        "{message}"
+    );
+
+    // `f(a)` vanishes without a drop helper, so its reference to `a` is stale.
+    // It is gone before the run starts, so there is no span to report; one
+    // dropped by a pass is reported where the previous walk saw it.
+    let message = oracle_failure("let a = 1; f(a); f(a);", |program| {
+        program.body.pop();
+    });
+    assert!(message.contains("under-prune"), "{message}");
+    assert!(message.contains("Normalize"), "{message}");
+    assert!(message.contains(" to `a` "), "{message}");
 }

@@ -14,6 +14,8 @@ use std::cell::Cell;
 use oxc_allocator::{Allocator, CloneIn, CloneInOptions, CloneInSize};
 
 use crate::operator::*;
+use crate::reference::*;
+use crate::symbol::*;
 
 impl<'new_alloc> CloneIn<'new_alloc> for AssignmentOperator {
     type Cloned = AssignmentOperator;
@@ -109,6 +111,46 @@ impl<'new_alloc> CloneIn<'new_alloc> for UpdateOperator {
 }
 
 impl CloneInSize for UpdateOperator {
+    #[inline(always)]
+    fn clone_in_size(&self, _options: &CloneInOptions<'_>) -> usize {
+        0
+    }
+}
+
+impl<'new_alloc> CloneIn<'new_alloc> for ReferenceFlags {
+    type Cloned = ReferenceFlags;
+
+    #[inline(always)]
+    fn clone_in_impl(
+        &self,
+        _options: &CloneInOptions<'new_alloc>,
+        allocator: &'new_alloc Allocator,
+    ) -> Self::Cloned {
+        *self
+    }
+}
+
+impl CloneInSize for ReferenceFlags {
+    #[inline(always)]
+    fn clone_in_size(&self, _options: &CloneInOptions<'_>) -> usize {
+        0
+    }
+}
+
+impl<'new_alloc> CloneIn<'new_alloc> for SymbolFlags {
+    type Cloned = SymbolFlags;
+
+    #[inline(always)]
+    fn clone_in_impl(
+        &self,
+        _options: &CloneInOptions<'new_alloc>,
+        allocator: &'new_alloc Allocator,
+    ) -> Self::Cloned {
+        *self
+    }
+}
+
+impl CloneInSize for SymbolFlags {
     #[inline(always)]
     fn clone_in_size(&self, _options: &CloneInOptions<'_>) -> usize {
         0

@@ -26,6 +26,7 @@ required-features = ["cfg"]
 [dependencies]
 oxc_allocator = { workspace = true, features = ["bitset"] }
 oxc_ast = { workspace = true }
+oxc_ast_macros = { workspace = true }
 oxc_ast_visit = { workspace = true }
 oxc_cfg = { workspace = true, optional = true }
 oxc_data_structures = { workspace = true }

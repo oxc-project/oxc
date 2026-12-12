@@ -3,4 +3,7 @@
 a {
   glued: -/* c */foo(1);
   spaced: - /* c */ foo(1);
+  // A `//` there breaks the line: the operand continues one level in
+  line: -// c
+    foo(1);
 }

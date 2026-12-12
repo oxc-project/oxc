@@ -80,8 +80,10 @@ bitflags! {
     /// [`Write`]: ReferenceFlags::Write
     /// [`Type`]: ReferenceFlags::Type
     /// [`ValueAsType`]: ReferenceFlags::ValueAsType
+    #[ast]
     #[derive(Debug, Default, Clone, Copy, Eq, PartialEq)]
     #[cfg_attr(feature = "serialize", derive(Serialize))]
+    #[generate_derive(CloneIn)]
     pub struct ReferenceFlags: u8 {
         const None = 0;
         /// Symbol is being read from as a Value.
@@ -222,18 +224,6 @@ impl ReferenceFlags {
     #[inline]
     pub const fn is_namespace(self) -> bool {
         self.contains(Self::Namespace)
-    }
-}
-
-impl<'alloc> CloneIn<'alloc> for ReferenceFlags {
-    type Cloned = Self;
-
-    fn clone_in_impl(
-        &self,
-        _options: &CloneInOptions<'alloc>,
-        _: &'alloc oxc_allocator::Allocator,
-    ) -> Self::Cloned {
-        *self
     }
 }
 

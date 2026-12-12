@@ -327,54 +327,36 @@ impl<'a> PeepholeOptimizations {
             || ctx.supports_feature(ESFeature::ES2020OptionalChaining))
             && let Expression::BinaryExpression(test_binary) = &mut expr.test
             && test_binary.operator == BinaryOperator::Equality
+            && let Some(value_expr) = Self::extract_null_comparison_operand(test_binary)
+            && let Some(target_id_name) = Self::extract_id_or_assign_to_id(value_expr)
+                .filter(|id| !ctx.is_global_reference(id))
+                .map(|id| id.name)
         {
-            // a == null / (a = foo) == null
-            let value_expr_with_id_name = if test_binary.left.is_null() {
-                if let Some(id) = Self::extract_id_or_assign_to_id(&test_binary.right)
-                    .filter(|id| !ctx.is_global_reference(id))
-                {
-                    Some((id.name, &mut test_binary.right))
-                } else {
-                    None
-                }
-            } else if test_binary.right.is_null() {
-                if let Some(id) = Self::extract_id_or_assign_to_id(&test_binary.left)
-                    .filter(|id| !ctx.is_global_reference(id))
-                {
-                    Some((id.name, &mut test_binary.left))
-                } else {
-                    None
-                }
-            } else {
-                None
-            };
-            if let Some((target_id_name, value_expr)) = value_expr_with_id_name {
-                if ctx.supports_feature(ESFeature::ES2020NullishCoalescingOperator)
-                    && expr.alternate.is_specific_id(target_id_name)
-                {
-                    // `a == null ? b : a` -> `a ?? b`
-                    // `(a = foo) == null ? b : a` -> `(a = foo) ?? b`
-                    return Some(Expression::new_logical_expression(
-                        expr.span,
-                        value_expr.take_in(ctx),
-                        LogicalOperator::Coalesce,
-                        expr.consequent.take_in(ctx),
-                        ctx,
-                    ));
-                }
-                if ctx.supports_feature(ESFeature::ES2020OptionalChaining)
-                    && ctx.is_expression_undefined(&expr.consequent)
-                    && Self::inject_optional_chaining_if_matched(
-                        target_id_name,
-                        value_expr,
-                        &mut expr.alternate,
-                        ctx,
-                    )
-                {
-                    // "a == null ? undefined : a.b.c[d](e)" => "a?.b.c[d](e)"
-                    // "(a = foo) == null ? undefined : a.b.c[d](e)" => "(a = foo)?.b.c[d](e)"
-                    return Some(expr.alternate.take_in(ctx));
-                }
+            if ctx.supports_feature(ESFeature::ES2020NullishCoalescingOperator)
+                && expr.alternate.is_specific_id(target_id_name)
+            {
+                // `a == null ? b : a` -> `a ?? b`
+                // `(a = foo) == null ? b : a` -> `(a = foo) ?? b`
+                return Some(Expression::new_logical_expression(
+                    expr.span,
+                    value_expr.take_in(ctx),
+                    LogicalOperator::Coalesce,
+                    expr.consequent.take_in(ctx),
+                    ctx,
+                ));
+            }
+            if ctx.supports_feature(ESFeature::ES2020OptionalChaining)
+                && ctx.is_expression_undefined(&expr.consequent)
+                && Self::inject_optional_chaining_if_matched(
+                    target_id_name,
+                    value_expr,
+                    &mut expr.alternate,
+                    ctx,
+                )
+            {
+                // "a == null ? undefined : a.b.c[d](e)" => "a?.b.c[d](e)"
+                // "(a = foo) == null ? undefined : a.b.c[d](e)" => "(a = foo)?.b.c[d](e)"
+                return Some(expr.alternate.take_in(ctx));
             }
         }
 
@@ -659,13 +641,8 @@ impl<'a> PeepholeOptimizations {
             alternate.right.take_in(ctx),
             ctx,
         );
-        Some(Expression::new_assignment_expression(
-            expr.span,
-            consequent.operator,
-            alternate.left.take_in(ctx),
-            cond_expr,
-            ctx,
-        ))
+        let left = alternate.left.take_in(ctx);
+        Some(ctx.new_assignment_expression(expr.span, consequent.operator, left, cond_expr))
     }
 
     /// Modify `expr` if that has `target_expr` as a parent, and returns true if modified.
