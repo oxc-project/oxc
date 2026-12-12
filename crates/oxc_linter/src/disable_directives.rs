@@ -347,9 +347,24 @@ pub struct DisableDirectives {
     used_disable_comments: RefCell<Vec<DisabledRule>>,
     /// Hash of the source text these directives were built from, if recorded
     source_hash: Option<u64>,
+    /// Whether the file text started with a UTF-8 byte order mark (BOM) when these directives were
+    /// collected.
+    has_bom: bool,
 }
 
 impl DisableDirectives {
+    /// Whether the file text started with a UTF-8 byte order mark (BOM) when these directives were
+    /// collected.
+    #[must_use]
+    pub const fn has_bom(&self) -> bool {
+        self.has_bom
+    }
+
+    /// Update whether the full file text started with a UTF-8 byte order mark (BOM).
+    pub(crate) fn set_has_bom(&mut self, has_bom: bool) {
+        self.has_bom = has_bom;
+    }
+
     /// Record the source text these directives were built from, so that fixes for
     /// unused directives can later be skipped if the file has changed since.
     pub fn record_source(&mut self, source_text: &str) {
@@ -547,6 +562,7 @@ impl DisableDirectivesBuilder {
             unused_enable_comments: self.unused_enable_comments.into_boxed_slice(),
             used_disable_comments: RefCell::new(Vec::new()),
             source_hash: None,
+            has_bom: source_text.starts_with('\u{feff}'),
         }
     }
 
