@@ -274,7 +274,10 @@ fn lower_block_statement_inner<'a>(
                 )
                 && !matches!(
                     scope.decl_kind(sid),
-                    DeclKind::FunctionExpression
+                    // Unlike the TS implementation, don't hoist catch parameters. They are
+                    // already initialized, so hoisting can turn a local into a context mid-block.
+                    DeclKind::CatchClause
+                        | DeclKind::FunctionExpression
                         | DeclKind::TSTypeAliasDeclaration
                         | DeclKind::TSEnumDeclaration
                 )
@@ -400,9 +403,8 @@ fn lower_block_statement_inner<'a>(
                 // are handled when those blocks are recursively lowered. TS
                 // never sees child-block bindings here (Babel's
                 // stmt.scope.bindings holds only the block's own scope), so the
-                // guard must NOT apply to own-scope bindings: catch params and
-                // for-in/for-of head vars belong to the block's scope without
-                // being declared by any direct statement, and TS hoists them.
+                // guard must NOT apply to own-scope bindings: TS hoists for-in/for-of
+                // head vars even though no direct statement declares them.
                 if scope.symbol_scope(*binding_id) != scope_id
                     && !is_binding_in_block_direct_statements(*decl_start, statements)
                 {
@@ -6789,10 +6791,12 @@ fn lower_statement<'a>(
             let handler_param_span = handler_clause.param.as_ref().map(|p| p.pattern.span());
             let handler_block = builder.try_enter(BlockKind::Catch, |builder, _block_id| {
                 if let Some((ref place, pattern)) = handler_binding_for_block {
+                    // Unlike the TS implementation, reserve `Catch` for the handler temporary.
+                    // Codegen skips `Catch` stores, leaving captured, reassigned bindings undeclared.
                     lower_binding_assignment(
                         builder,
                         handler_param_span.unwrap_or(handler_span),
-                        InstructionKind::Catch,
+                        InstructionKind::Let,
                         pattern,
                         *place,
                         AssignmentStyle::Assignment,
