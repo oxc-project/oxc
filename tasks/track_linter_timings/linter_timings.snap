@@ -269,6 +269,7 @@ jsdoc/require-throws-type                               |      7
 jsdoc/require-yields                                    |  14283
 jsdoc/require-yields-description                        |      7
 jsdoc/require-yields-type                               |      7
+jsdoc/sort-tags                                         |      7
 jsx_a11y/alt-text                                       |    452
 jsx_a11y/anchor-ambiguous-text                          |    452
 jsx_a11y/anchor-has-content                             |    452
