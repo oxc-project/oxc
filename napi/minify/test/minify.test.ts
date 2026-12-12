@@ -19,6 +19,19 @@ describe("simple", () => {
     });
   });
 
+  it("adds scope information with `sourcemap.scopes`", () => {
+    const ret = minifySync("test.js", code, { sourcemap: { scopes: true } });
+    expect(ret.code).toEqual("function foo(){var e;e(void 0)}foo();");
+    expect(ret.map?.scopes).toHaveLength(1);
+    expect(ret.map?.ranges).toHaveLength(1);
+    // The mangled name is the binding expression of `bar`.
+    expect(ret.map?.names).toEqual(expect.arrayContaining(["bar", "e", "foo", "Function"]));
+
+    const withoutScopes = minifySync("test.js", code, { sourcemap: true });
+    expect(withoutScopes.map?.scopes).toBeUndefined();
+    expect(withoutScopes.map?.ranges).toBeUndefined();
+  });
+
   it("can turn off everything", () => {
     const ret = minifySync("test.js", code, {
       compress: false,

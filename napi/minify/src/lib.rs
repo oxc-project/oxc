@@ -172,8 +172,10 @@ fn minify_impl(
         },
     };
 
-    if options.sourcemap == Some(true) {
+    let (sourcemap, scopes) = SourcemapOptions::resolve(options.sourcemap.as_ref());
+    if sourcemap {
         codegen_options.source_map_path = Some(PathBuf::from(&filename));
+        codegen_options.scopes = scopes;
     }
 
     let ret = Codegen::new()

@@ -95,12 +95,14 @@ pub struct TransformOptions {
 
     /// Enable source map generation.
     ///
-    /// When `true`, the `sourceMap` field of transform result objects will be populated.
+    /// When `true` or an object, the `sourceMap` field of transform result objects will be
+    /// populated. Pass `{ scopes: true }` to also add scope information.
     ///
     /// @default false
     ///
     /// @see {@link SourceMap}
-    pub sourcemap: Option<bool>,
+    #[napi(ts_type = "boolean | SourcemapOptions")]
+    pub sourcemap: Option<Either<bool, SourcemapOptions>>,
 }
 
 impl TryFrom<TransformOptions> for oxc::transformer::TransformOptions {
@@ -673,6 +675,31 @@ impl From<HelperMode> for HelperLoaderMode {
         match value {
             HelperMode::Runtime => Self::Runtime,
             HelperMode::External => Self::External,
+        }
+    }
+}
+
+/// Source map options.
+#[napi(object)]
+#[derive(Debug, Default, Clone, Copy)]
+pub struct SourcemapOptions {
+    /// Add scope information to the source map: the `scopes` and `ranges` fields of the
+    /// ECMA-426 Scopes proposal, which let debuggers show original function and variable names.
+    ///
+    /// @default false
+    ///
+    /// @see {@link https://github.com/tc39/ecma426/blob/main/proposals/scopes.md}
+    pub scopes: Option<bool>,
+}
+
+impl SourcemapOptions {
+    /// Resolve a `sourcemap: boolean | SourcemapOptions` option into whether to generate a source
+    /// map, and whether to add scope information to it. An object enables source maps.
+    pub fn resolve(option: Option<&Either<bool, Self>>) -> (bool, bool) {
+        match option {
+            None | Some(Either::A(false)) => (false, false),
+            Some(Either::A(true)) => (true, false),
+            Some(Either::B(options)) => (true, options.scopes.unwrap_or(false)),
         }
     }
 }
