@@ -6,7 +6,8 @@ use oxc_ecmascript::{
     side_effects::MayHaveSideEffectsContext,
 };
 use oxc_span::Span;
-use oxc_syntax::{reference::ReferenceId, scope::ScopeFlags};
+use oxc_str::Ident;
+use oxc_syntax::{reference::ReferenceId, scope::ScopeFlags, symbol::SymbolId};
 
 use crate::{
     TraverseCtx,
@@ -93,6 +94,65 @@ impl<'a> PeepholeOptimizations {
             }
             _ => false,
         }
+    }
+
+    pub(super) fn unwrap_iife_with_local(expr: &mut Expression<'a>, ctx: &mut TraverseCtx<'a>) {
+        let Expression::CallExpression(call) = expr else { return };
+        let call = &mut **call;
+        let Expression::FunctionExpression(function) = &mut call.callee else { return };
+        let function = &mut **function;
+        let [argument] = call.arguments.as_mut_slice() else { return };
+        if ctx.is_tree_shake_only()
+            || function.r#async
+            || function.generator
+            || call.optional
+            || (call.pure && ctx.annotations())
+            || argument.is_spread()
+            || argument.to_expression().is_anonymous_function_definition()
+            || !function.params.is_simple_parameter_list()
+            || !ctx.options().treeshake.manual_pure_functions.is_empty()
+        {
+            return;
+        }
+        let [param] = function.params.items.as_slice() else { return };
+        let BindingPattern::BindingIdentifier(id) = &param.pattern else { return };
+        let symbol_id = id.symbol_id();
+        let scope_id = function.scope_id();
+        let dest = ctx.state.body_frames.last().scope_id;
+        let scoping = ctx.scoping();
+        let flags = scoping.scope_flags(dest);
+        if dest != ctx.current_scope_id()
+            || !flags.is_function()
+            || flags.contains_direct_eval()
+            || !scoping.scope_flags(scope_id).is_strict_mode()
+            || !scoping.symbol_redeclarations(symbol_id).is_empty()
+            || scoping.get_resolved_reference_ids(symbol_id).len() < 2
+            || scoping.get_resolved_references(symbol_id).any(|reference| {
+                !reference.is_read()
+                    || reference.is_write()
+                    || Self::read_crosses_function_boundary(reference.scope_id(), scope_id, ctx)
+            })
+            || !Self::can_unwrap_iife_function(function, ctx)
+            || argument.to_expression().evaluate_value(ctx).is_some()
+        {
+            return;
+        }
+        let Some(block) = function.body.as_mut() else { return };
+        let Some((body, None)) = Self::iife_block_expression(block) else { return };
+        let mut check = IifeScopeCheck { reject_classes: true, ..IifeScopeCheck::default() };
+        check.visit_expression(body);
+        if check.unsafe_to_move {
+            return;
+        }
+        let Some((name, target)) = ctx.promote_iife_parameter(id) else { return };
+        IifeParameterRenamer { symbol_id, name, ctx }.visit_expression(body);
+        let span = call.span;
+        let value = argument.to_expression_mut().take_in(ctx);
+        let assignment =
+            ctx.new_assignment_expression(span, AssignmentOperator::Assign, target, value);
+        let replacement = Self::join_sequence(span, assignment, body.take_in(ctx), ctx);
+        ctx.dissolve_iife_scope(scope_id);
+        ctx.replace_expression(expr, replacement);
     }
 
     pub(super) fn substitute_iife_call(expr: &mut Expression<'a>, ctx: &mut TraverseCtx<'a>) {
@@ -482,6 +542,33 @@ impl<'a> PeepholeOptimizations {
     }
 }
 
+struct IifeParameterRenamer<'a, 'b> {
+    symbol_id: SymbolId,
+    name: Ident<'a>,
+    ctx: &'b mut TraverseCtx<'a>,
+}
+
+impl<'a> VisitJsMut<'a> for IifeParameterRenamer<'a, '_> {
+    fn visit_identifier_reference(&mut self, ident: &mut IdentifierReference<'a>) {
+        if self.ctx.scoping().get_reference(ident.reference_id()).symbol_id()
+            == Some(self.symbol_id)
+        {
+            ident.name = self.name;
+        }
+    }
+
+    fn visit_object_property(&mut self, property: &mut ObjectProperty<'a>) {
+        walk_js_mut::walk_object_property(self, property);
+        if property.shorthand && property.value.is_specific_id(self.name.as_str()) {
+            PeepholeOptimizations::expand_object_shorthand(property, self.ctx);
+        }
+    }
+
+    fn visit_function(&mut self, _: &mut Function<'a>, _: ScopeFlags) {}
+
+    fn visit_arrow_function_expression(&mut self, _: &mut ArrowFunctionExpression<'a>) {}
+}
+
 struct IifeArgumentInliner<'a, 'b> {
     reads: &'b [(ReferenceId, usize)],
     arguments: &'b mut [Argument<'a>],
@@ -532,6 +619,7 @@ impl<'a> VisitJsMut<'a> for IifeArgumentInliner<'a, '_> {
 #[derive(Default)]
 struct IifeScopeCheck {
     is_arrow: bool,
+    reject_classes: bool,
     unsafe_to_move: bool,
 }
 
@@ -560,6 +648,14 @@ impl<'a> VisitJs<'a> for IifeScopeCheck {
     }
 
     fn visit_function(&mut self, _: &Function<'a>, _: ScopeFlags) {}
+
+    fn visit_class(&mut self, class: &Class<'a>) {
+        if self.reject_classes {
+            self.unsafe_to_move = true;
+        } else {
+            walk_js::walk_class(self, class);
+        }
+    }
 
     fn visit_property_definition(&mut self, property: &PropertyDefinition<'a>) {
         self.visit_decorators(&property.decorators);

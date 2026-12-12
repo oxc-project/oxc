@@ -2,8 +2,8 @@ use oxc_span::SourceType;
 
 use crate::{
     CompressOptions, CompressOptionsKeepNames, default_options, test, test_options,
-    test_options_once_with_iterations, test_options_source_type, test_same,
-    test_same_options_source_type, test_smallest,
+    test_options_once_with_iterations, test_options_source_type, test_options_with_iterations,
+    test_same, test_same_options_source_type, test_smallest,
 };
 
 #[test]
@@ -246,6 +246,90 @@ fn unwrap_iife_with_first_argument_read() {
     test("(x => x.method)(read())()", "(0, read().method)()");
     test("use((x => x.value)(obj?.key))", "use((obj?.key).value)");
     test("/* @__PURE__ */ (x => x.run())(read())", "read()");
+}
+
+#[test]
+fn unwrap_iife_with_repeated_reads() {
+    test_options(
+        "function deserializeTemplateElement(pos) {
+            let tail = uint8[pos + 12] === 1,
+                value = (function deserializeTemplateElementValue(pos) {
+                    return {
+                        raw: deserializeStr(pos),
+                        cooked: (function deserializeOptionJSStr(pos) {
+                            return uint8[pos + 12] === 2 ? null : deserializeJSStr(pos);
+                        })(pos + 16),
+                    };
+                })(pos + 16);
+            return [tail, value];
+        }",
+        "function deserializeTemplateElement(pos) {
+            var _1, _2;
+            return [uint8[pos + 12] === 1, (_1 = pos + 16, {
+                    raw: deserializeStr(_1),
+                    cooked: (_2 = _1 + 16, uint8[_2 + 12] === 2 ? null : deserializeJSStr(_2)),
+                })];
+        }",
+        &CompressOptions {
+            sequences: false,
+            keep_names: CompressOptionsKeepNames::all_true(),
+            ..default_options()
+        },
+    );
+    test(
+        "function f(_1) { return ok && (function(x) { return use(_1, x, x) })(_2()) }",
+        "function f(_1) { var _3; return ok && (_3 = _2(), use(_1, _3, _3)) }",
+    );
+    test(
+        "function f() { return (function(__proto__) { return {__proto__, other: __proto__} })(read()) }",
+        "function f() { var _1 = read(); return {['__proto__']: _1, other: _1} }",
+    );
+}
+
+#[test]
+fn merge_iife_locals_in_the_same_pass() {
+    test_options_with_iterations(
+        "const f = () => (function(x) { return x + x })(read())",
+        "const f = () => { var _1 = read(); return _1 + _1 }",
+        1,
+        &default_options(),
+    );
+    test_options_with_iterations(
+        "function f(props, key) { if ((function(x) { return x && x.valid })(props[key])) log() }",
+        "function f(props, key) { var _1 = props[key]; _1 && _1.valid && log() }",
+        1,
+        &default_options(),
+    );
+    test_options_with_iterations(
+        "function f() { var state = check(); return state.ok && (function(x) { return x + x })(state.value) }",
+        "function f() { var _1, state = check(); return state.ok && (_1 = state.value, _1 + _1) }",
+        1,
+        &default_options(),
+    );
+}
+
+#[test]
+fn preserve_iife_with_repeated_reads() {
+    for source in [
+        "use((function(x) { return x + x })(read()))",
+        "function f(y = (function(x) { return x + x })(read())) { return y }",
+        "function f() { return (function(x) { return [x, () => x] })(read()) }",
+        "function f() { return (function(x) { return [x, class { field = x }] })(read()) }",
+        "function f() { return (function(x) { return [x, x++, x] })(read()) }",
+        "function f() { return (function(x) { return [x, x, arguments] })(read()) }",
+        "function f() { return (function(x) { return [x, x, this] })(read()) }",
+        "function f() { return (function(x) { return [x, x, eval(code)] })(read()) }",
+        "function f() { return [eval(code), (function(x) { return x + x })(read())] }",
+        "function f() { return (function(x) { return [x.name, x] })(() => 1) }",
+        "function f() { return /* @__PURE__ */ (function(x) { return x + x })(read()) }",
+    ] {
+        test_same(source);
+    }
+    test_same_options_source_type(
+        "function f() { return (function(x) { return x + x })(read()) }",
+        SourceType::script(),
+        &default_options(),
+    );
 }
 
 #[test]

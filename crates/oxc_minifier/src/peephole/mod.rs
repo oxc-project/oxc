@@ -25,9 +25,10 @@ mod substitute_alternate_syntax;
 
 use oxc_syntax::{scope::ScopeId, symbol::SymbolId};
 
-use oxc_allocator::ArenaVec;
+use oxc_allocator::{ArenaVec, TakeIn};
 use oxc_ast::ast::*;
 use oxc_ecmascript::constant_evaluation::IsLiteralValue;
+use oxc_span::GetSpan;
 
 use crate::{Traverse, TraverseCtx, generated::ancestor::Ancestor, state::BodyFrame};
 
@@ -339,6 +340,7 @@ impl<'a> Traverse<'a> for PeepholeOptimizations {
             scope_id: ctx.scoping().root_scope_id(),
             hoisted_var_inlining_unsafe: module_has_loaders,
             this_initialized_at: None,
+            iife_vars: None,
         };
         // `PassChanges` is managed by pass completion, not reset per
         // traversal.
@@ -362,6 +364,7 @@ impl<'a> Traverse<'a> for PeepholeOptimizations {
             scope_id: ctx.current_scope_id(),
             hoisted_var_inlining_unsafe: false,
             this_initialized_at: initialized_at,
+            iife_vars: None,
         });
     }
 
@@ -394,14 +397,24 @@ impl<'a> Traverse<'a> for PeepholeOptimizations {
             scope_id: ctx.current_scope_id(),
             hoisted_var_inlining_unsafe: false,
             this_initialized_at: initialized_at,
+            iife_vars: None,
         });
     }
 
     fn exit_arrow_function_body(
         &mut self,
-        _body: &mut ArrowFunctionBody<'a>,
+        body: &mut ArrowFunctionBody<'a>,
         ctx: &mut TraverseCtx<'a>,
     ) {
+        if let Some(vars) = ctx.state.body_frames.last_mut().iife_vars.take() {
+            let declaration = Statement::VariableDeclaration(vars);
+            let span = body.span();
+            let result = body.to_expression_mut().take_in(ctx);
+            let ret = Statement::new_return_statement(span, Some(result), ctx);
+            let mut statements = ArenaVec::from_array_in([declaration, ret], ctx);
+            Self::minimize_statements(&mut statements, ctx);
+            *body = ArrowFunctionBody::new_function_body(span, [], statements, ctx);
+        }
         ctx.state.body_frames.pop();
     }
 
@@ -420,6 +433,11 @@ impl<'a> Traverse<'a> for PeepholeOptimizations {
         stmts: &mut ArenaVec<'a, Statement<'a>>,
         ctx: &mut TraverseCtx<'a>,
     ) {
+        if ctx.parent().is_function_body()
+            && let Some(vars) = ctx.state.body_frames.last_mut().iife_vars.take()
+        {
+            stmts.insert(0, Statement::VariableDeclaration(vars));
+        }
         // Statement-list rewrites can revisit a statement after later declarators were
         // traversed, so the in-order initialization proof must stay conservative here.
         let was_reprocessing = std::mem::replace(&mut ctx.state.reprocessing_statements, true);
@@ -556,6 +574,10 @@ impl<'a> Traverse<'a> for PeepholeOptimizations {
         if !Self::is_declarative_variable_declarator(decl) {
             Self::mark_current_body_unsafe(ctx);
         }
+    }
+
+    fn enter_expression(&mut self, expr: &mut Expression<'a>, ctx: &mut TraverseCtx<'a>) {
+        Self::unwrap_iife_with_local(expr, ctx);
     }
 
     fn exit_expression(&mut self, expr: &mut Expression<'a>, ctx: &mut TraverseCtx<'a>) {
