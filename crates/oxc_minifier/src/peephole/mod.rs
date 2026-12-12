@@ -327,7 +327,7 @@ impl<'a> Traverse<'a> for PeepholeOptimizations {
         // Any module loader (`import`, `export * from`, `export … from`) can, on a
         // cycle, evaluate a foreign module that observes a not-yet-assigned binding
         // our exports close over. So the program root starts its prelude "unsafe"
-        // when the body has any loader — bailing every program-scope var inline.
+        // when the body has any loader, preventing propagation into closures.
         // Loaders are hoisted, so scan the whole current body each pass (an
         // import may follow a leading var, or an earlier pass may remove one).
         let module_has_loaders = program
@@ -574,6 +574,16 @@ impl<'a> Traverse<'a> for PeepholeOptimizations {
         // would fire too late for subsequent declarators' `init_symbol_value`.
         if !Self::is_declarative_variable_declarator(decl) {
             Self::mark_current_body_unsafe(ctx);
+        }
+    }
+
+    fn enter_identifier_reference(
+        &mut self,
+        ident: &mut IdentifierReference<'a>,
+        ctx: &mut TraverseCtx<'a>,
+    ) {
+        if let Some(symbol_id) = ctx.scoping().get_reference(ident.reference_id()).symbol_id() {
+            ctx.state.symbols.seen_references.set_bit(symbol_id.index());
         }
     }
 

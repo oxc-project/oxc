@@ -213,6 +213,10 @@ impl SymbolValue<'_> {
             return false;
         }
         let Some(constant) = &self.initialized_constant else { return false };
+        Self::can_inline_constant(constant, references)
+    }
+
+    pub fn can_inline_constant(constant: &ConstantValue<'_>, references: ReferenceCounts) -> bool {
         references.has_single_read()
             || match constant {
                 ConstantValue::Number(n) => n.fract() == 0.0 && *n >= -99.0 && *n <= 999.0,

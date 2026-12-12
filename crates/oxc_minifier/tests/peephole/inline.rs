@@ -390,6 +390,38 @@ fn readonly_var() {
 }
 
 #[test]
+fn readonly_var_same_body() {
+    test_smallest("var a = 1, b = 2, mask = a | b; log(a, b, mask);", "log(1, 2, 3);");
+    test_smallest(
+        "export function setup() { init(); var mapping = 300; if (ok) use(mapping); return mapping; }",
+        "export function setup() { return init(), ok && use(300), 300; }",
+    );
+    test_smallest(
+        "var flag = 1; export function read() { return flag; } log(flag);",
+        "export function read() { return 1; } log(1);",
+    );
+    test_smallest("var version = '17.0.2'; effect(); log(version);", "effect(), log('17.0.2');");
+    test_smallest("var __proto__ = 1; log({__proto__}, __proto__);", "log({['__proto__']: 1}, 1);");
+    let options = CompressOptions::smallest();
+    test_same_options("var large = 1001; log(large, large);", &options);
+    test_same_options("var label = 'long string'; log(label, label + '!');", &options);
+    test_same_options("log(flag); var flag = 1; log(flag, flag);", &options);
+    test_same_options(
+        "setup(read); var flag = 1; function read() { return flag; } log(flag, read);",
+        &options,
+    );
+    test_same_options(
+        "var flag = (read(), 1); function read() { log(flag); } log(flag), read();",
+        &options,
+    );
+    test_same_options_source_type(
+        "function setup(obj) { var flag = 1; with (obj) use(flag); return flag; }",
+        SourceType::cjs().with_script(true),
+        &options,
+    );
+}
+
+#[test]
 fn readonly_var_unsafe_preceding_call() {
     // sapphi-red's case: a preceding call could invoke `output` before `foo` is
     // assigned. The read inside `output` would see `undefined`, so inlining
@@ -408,9 +440,7 @@ fn readonly_var_unsafe_preceding_read() {
 
     // Canonical hoisting trap: the name is used directly before its own `var`
     // declaration, so the read sees the hoisted `undefined`. `console.log(a)`
-    // must print `undefined`, never `0`. Doubly guarded — the read is in the
-    // same call frame (does not cross a function boundary) and the preceding
-    // call ends the declarative prelude.
+    // must print `undefined`, never `0`.
     test_smallest("console.log(a); var a = 0;", "console.log(a); var a = 0;");
 }
 
@@ -424,10 +454,8 @@ fn readonly_var_reassigned() {
 #[test]
 fn readonly_var_reassigned_cross_function_read() {
     // The read crosses a function boundary (the gap this path targets), but
-    // `foo` is also reassigned. The predicate's read-loop ignores writes, so it
-    // relies on the downstream cached write-reference guard in
-    // `inline_identifier_reference` to block inlining — substituting `1` would be
-    // wrong once `foo = 2` runs before `f()` is called.
+    // `foo` is also reassigned. Substituting `1` would be wrong once `foo = 2`
+    // runs before `f()` is called.
     test_smallest(
         "var foo = 1; foo = 2; function f() { return foo; } log(f());",
         "var foo = 1; foo = 2, log(foo);",
@@ -454,7 +482,7 @@ fn readonly_var_reader_declared_before_var() {
 fn readonly_var_with_imports_present() {
     // A circular importer can observe ANY module-private var our exported
     // functions/classes close over, regardless of export status. As long as the
-    // module has any static import, skip program-scope inlining outright.
+    // module has any static import, skip inlining into closures.
     // Non-exported var captured by an exported function — the cyclic-closure
     // hazard Codex flagged. Must NOT inline.
     test_smallest(
