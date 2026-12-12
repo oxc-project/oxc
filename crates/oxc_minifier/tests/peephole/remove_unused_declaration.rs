@@ -561,12 +561,11 @@ fn keep_recursive_declarator_and_class_cycles() {
 }
 
 #[test]
-fn keep_recursive_multi_declarator_cycle() {
-    // The declarator member of the cycle keeps the function member live, so
-    // the cycle survives even after the used sibling declarator is inlined.
+fn remove_recursive_multi_declarator_cycle_after_inlining() {
+    // Inlining b turns a into a self-recursive declarator.
     test_smallest(
         "const a = () => b(), keep = 1; function b() { a() } console.log(keep);",
-        "const a = () => b();\nfunction b() {\n\ta();\n}\nconsole.log(1);",
+        "console.log(1);",
     );
 }
 
@@ -587,10 +586,6 @@ fn keep_declarator_cycle_in_bare_statement_slot() {
 #[ignore = "TODO: extend recursive reachability to mutual variable declarators"]
 fn remove_recursive_unused_mutual_declarator_cycles() {
     test_smallest("const a = () => b(); const b = () => a();", "");
-    test_smallest(
-        "const a = () => b(), keep = 1; function b() { a() } console.log(keep);",
-        "console.log(1);",
-    );
 }
 
 // Future extension: class evaluation needs a stable removability proof before
