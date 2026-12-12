@@ -116,6 +116,7 @@ export type HyphenTags =
     }
   | HyphenTagKeyword;
 export type HyphenTagKeyword = "any";
+export type LinesMode = "always" | "any" | "never";
 export type AltTextElements = "img" | "object" | "area" | 'input[type="image"]';
 export type AnchorIsValidAspect = "noHref" | "invalidHref" | "preferButton";
 export type Assert = "htmlFor" | "nesting" | "both" | "either";
@@ -1063,6 +1064,7 @@ export interface DummyRuleMap {
   "jsdoc/require-yields"?: RuleNoConfig | [AllowWarnDeny, RequireYieldsConfig];
   "jsdoc/require-yields-description"?: RuleNoConfig;
   "jsdoc/require-yields-type"?: RuleNoConfig;
+  "jsdoc/tag-lines"?: RuleNoConfig | [AllowWarnDeny, LinesMode] | [AllowWarnDeny, LinesMode, TagLinesOptions];
   "jsx-a11y/alt-text"?: RuleNoConfig | [AllowWarnDeny, AltTextConfigSchema];
   "jsx-a11y/anchor-ambiguous-text"?: RuleNoConfig | [AllowWarnDeny, AnchorAmbiguousTextConfig];
   "jsx-a11y/anchor-has-content"?: RuleNoConfig | [AllowWarnDeny, AnchorHasContentConfig];
@@ -1908,6 +1910,8 @@ export interface DummyRuleMap {
     | [AllowWarnDeny, RequireParamTypeConfig]
     | [AllowWarnDeny, RequireReturnsConfig]
     | [AllowWarnDeny, RequireYieldsConfig]
+    | [AllowWarnDeny, LinesMode]
+    | [AllowWarnDeny, LinesMode, TagLinesOptions]
     | [AllowWarnDeny, AltTextConfigSchema]
     | [AllowWarnDeny, AnchorAmbiguousTextConfig]
     | [AllowWarnDeny, AnchorHasContentConfig]
@@ -3125,6 +3129,53 @@ export interface RequireYieldsConfig {
    * When `true`, require `@yields` when a `@generator` tag is present.
    */
   withGeneratorTag?: boolean;
+}
+export interface TagLinesOptions {
+  /**
+   * Set to `false` with `"always"` to not require lines after the last tag.
+   */
+  applyToEndTag?: boolean;
+  /**
+   * The number of lines to require with `"always"`.
+   */
+  count?: number;
+  /**
+   * The number of empty lines to require after the last tag. Set to `null` to not
+   * enforce it.
+   */
+  endLines?: number;
+  /**
+   * The maximum number of consecutive empty lines in the block description. Set to
+   * `null` to not enforce it. If set, it must be greater than or equal to `startLines`.
+   */
+  maxBlockLines?: number;
+  /**
+   * The number of empty lines to require between the block description and the first
+   * tag. Set to `null` to not enforce it. Blocks whose description is only whitespace
+   * are skipped.
+   */
+  startLines?: number;
+  /**
+   * The number of empty lines to require after the block description when the block
+   * has no tags.
+   */
+  startLinesWithNoTags?: number;
+  /**
+   * Override the behavior for tags, keyed by tag name without `@`.
+   */
+  tags?: {
+    [k: string]: TagOverride | undefined;
+  };
+}
+export interface TagOverride {
+  /**
+   * Overrides `count` for this tag with `"always"`.
+   */
+  count?: number;
+  /**
+   * Overrides the first option for this tag.
+   */
+  lines?: LinesMode;
 }
 export interface AltTextConfigSchema {
   /**
