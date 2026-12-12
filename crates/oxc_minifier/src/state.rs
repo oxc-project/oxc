@@ -150,6 +150,7 @@ pub struct MinifierState<'a> {
     /// Reused statement indices for retrying declarations dirtied while the
     /// current statement list was minimized.
     pub(crate) dirty_statement_scratch: ArenaVec<'a, usize>,
+    pub(crate) placement_function_scopes: ArenaVec<'a, ScopeId>,
     pub(crate) placement_bindings: Option<PlacementBindings<'a>>,
 
     /// Scratch set of live references for the semantic oracle (see
@@ -188,6 +189,7 @@ impl<'a> MinifierState<'a> {
             reprocessing_statements: false,
             pass_changes: PassChanges::new(scoping.references_len(), allocator),
             dirty_statement_scratch: ArenaVec::new_in(&allocator),
+            placement_function_scopes: ArenaVec::new_in(&allocator),
             placement_bindings: None,
             #[cfg(debug_assertions)]
             oracle_live_references: BitSet::new_in(scoping.references_len(), allocator),
