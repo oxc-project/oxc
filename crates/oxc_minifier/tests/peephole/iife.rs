@@ -160,6 +160,23 @@ fn unwrap_iife_with_literal_arguments() {
 }
 
 #[test]
+fn unwrap_iife_with_first_argument_read() {
+    test("use((x => x.value)(read()))", "use(read().value)");
+    test("use((x => x[key()])(read()))", "use(read()[key()])");
+    test("(x => x.method(next()))(read())", "read().method(next())");
+    test("use((function(x) { return x + offset })(read()))", "use(read() + offset)");
+    test("use((function(x) { x.run() })(read()))", "use((read().run(), void 0))");
+    test("use((x => !x)(read()))", "use(!read())");
+    test("use((x => x && next())(read()))", "use(read() && next())");
+    test("use((x => x ? yes() : no())(read()))", "use(read() ? yes() : no())");
+    test("use((x => (x.run(), end()))(read()))", "use((read().run(), end()))");
+    test("use(((unused, x) => x.value)(before(), read(), 1))", "use((before(), read().value))");
+    test("(x => x.method)(read())()", "(0, read().method)()");
+    test("use((x => x.value)(obj?.key))", "use((obj?.key).value)");
+    test("/* @__PURE__ */ (x => x.run())(read())", "read()");
+}
+
+#[test]
 fn preserve_iife_parameter_scope() {
     for source in [
         "(function(x) { log(arguments[0]) })(arg())",
@@ -171,6 +188,18 @@ fn preserve_iife_parameter_scope() {
     }
     for source in [
         "use((x => x)(arg(), later()))",
+        "use((x => x.value)(read(), later()))",
+        "use((x => before() + x)(read()))",
+        "use((x => enabled && x)(read()))",
+        "use((x => enabled ? x : other)(read()))",
+        "use((x => x + x)(read()))",
+        "use((x => typeof x)(missing))",
+        "use((x => x())(obj.method))",
+        "use((x => x(code))(eval))",
+        "use((x => x``)(obj.tag))",
+        "use((x => x?.value)(read()))",
+        "use(/* @__PURE__ */ (x => x.run())(read()))",
+        "use((x => /* @__PURE__ */ x.run())(read()))",
         "use((x => foo(x))(bar()))",
         "use((x => foo(x))(obj.key))",
         "use((x => foo(x))(/a/))",
