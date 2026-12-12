@@ -451,6 +451,16 @@ fn nested_direct_calls() {
 }
 
 #[test]
+fn nested_call_preserves_closure_factory_scope() {
+    test_same_smallest(
+        "function dispose(root) { return () => clean(root); } export function create(fn, root) { return () => fn(dispose(root)); }",
+    );
+    test_same_smallest(
+        "function dispose(root) { return function() { clean(root); }; } export function create(fn, root) { return () => fn(dispose(root)); }",
+    );
+}
+
+#[test]
 fn nested_call_liveness_after_branch_folding() {
     test_smallest(
         "function left() { return left(); }

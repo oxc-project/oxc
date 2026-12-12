@@ -259,11 +259,14 @@ fn can_repeat_creation(func: &Function<'_>) -> bool {
     !func.r#async
         && !func.generator
         && func.params.is_simple_parameter_list()
-        && func.body.as_ref().is_some_and(|body| {
-            matches!(
-                body.statements.as_slice(),
-                [Statement::ReturnStatement(_) | Statement::ExpressionStatement(_)]
-            )
+        && func.body.as_ref().is_some_and(|body| match body.statements.as_slice() {
+            // Moving a closure factory into a nested call can make the returned
+            // closure retain the caller's captured variables (e.g. Solid's createDisposer).
+            [Statement::ReturnStatement(ret)] => {
+                ret.argument.as_ref().is_none_or(|arg| !arg.is_function())
+            }
+            [Statement::ExpressionStatement(_)] => true,
+            _ => false,
         })
 }
 
