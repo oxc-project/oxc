@@ -927,7 +927,7 @@ impl<'a> PeepholeOptimizations {
         })
     }
 
-    fn is_pure_primitive_literal(expr: &Expression<'_>) -> bool {
+    pub(super) fn is_pure_primitive_literal(expr: &Expression<'_>) -> bool {
         match expr {
             Expression::BooleanLiteral(_)
             | Expression::NullLiteral(_)
@@ -1365,6 +1365,17 @@ impl<'a> PeepholeOptimizations {
             Statement::VariableDeclaration(decl) => !decl.kind.is_var(),
             _ => true,
         }
+    }
+
+    pub(super) fn expand_object_shorthand(
+        prop: &mut ObjectProperty<'a>,
+        ctx: &mut TraverseCtx<'a>,
+    ) {
+        if prop.shorthand && prop.key.is_specific_id("__proto__") {
+            let key = PropertyKey::new_string_literal(prop.key.span(), "__proto__", None, ctx);
+            ctx.replace_property_key(&mut prop.key, key);
+        }
+        prop.shorthand = false;
     }
 
     /// Inline single-use variable declarations where possible:
@@ -1844,16 +1855,7 @@ impl<'a, 'b> SingleUseSubstituter<'a, 'b> {
                                 // Only a replaced value stops being shorthand: `Break(false)`
                                 // means the search stopped here without replacing anything.
                                 if changed {
-                                    if prop.shorthand && prop.key.is_specific_id("__proto__") {
-                                        // { __proto__ } -> { ['__proto__']: value }
-                                        prop.key = PropertyKey::new_string_literal(
-                                            prop.key.span(),
-                                            "__proto__",
-                                            None,
-                                            self.ctx,
-                                        );
-                                    }
-                                    prop.shorthand = false;
+                                    PeepholeOptimizations::expand_object_shorthand(prop, self.ctx);
                                 }
                                 return ControlFlow::Break(changed);
                             }

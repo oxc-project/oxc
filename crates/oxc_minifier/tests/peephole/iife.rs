@@ -116,14 +116,75 @@ fn unwrap_iife_preserves_argument_and_result_semantics() {
 }
 
 #[test]
-fn preserve_iife_parameter_scope() {
-    test_same_options_source_type(
-        "(function(x) { log(arguments[0]) })(arg())",
+fn unwrap_iife_returning_parameter() {
+    test_options_source_type(
+        "use((function(x) { return x })(arg()))",
+        "use(arg())",
         SourceType::script(),
         &default_options(),
     );
+    test("use((x => x)(arg()))", "use(arg())");
+    test("use((function(x) { return x })(arg()))", "use(arg())");
+    test("use((x => { return x })())", "use(void 0)");
+    test("use(((x, y) => y)(first(), second()))", "use((first(), second()))");
+    test("use(((x, y) => y)(first()))", "use((first(), void 0))");
+    test("use((x => x)(1, last()))", "use((last(), 1))");
+    test("(x => x)(obj.method)()", "(0, obj.method)()");
+    test("(x => x)(obj?.method)()", "(0, obj?.method)()");
+    test("(x => x)(eval)(code)", "(0, eval)(code)");
+    test("(x => x)(obj.method)``", "(0, obj.method)``");
+    test("v = typeof (x => x)(missing)", "v = typeof (0, missing)");
+    test("delete (x => x)(obj.key)", "obj.key");
+    test("/* @__PURE__ */ (x => x)(arg())", "arg()");
+    test("use(/* @__PURE__ */ (x => x)(arg()))", "use(arg())");
+    test_options(
+        "var f = (x => x)(() => 1)",
+        "var f = (0, () => 1)",
+        &CompressOptions { keep_names: CompressOptionsKeepNames::all_true(), ..default_options() },
+    );
+}
+
+#[test]
+fn unwrap_iife_with_literal_arguments() {
+    test("(x => console.log(x))(1)", "console.log(1)");
+    test("((x, y) => foo(y, x))(1, 2)", "foo(2, 1)");
+    test("use((function(x) { log(x) })(1))", "use((log(1), void 0))");
+    test("((x, y, z) => foo(y))(first(), 's', last())", "first(), last(), foo('s')");
+    test("(x => log({ x }))(1)", "log({ x: 1 })");
+    test("use((__proto__ => ({ __proto__ }))(1))", "use({ ['__proto__']: 1 })");
+    test("(x => log(x, x => x))(1)", "log(1, x => x)");
+    test("(x => (() => log(x))())(1)", "log(1)");
+    test("use((x => obj[x])('key'))", "use(obj.key)");
+    test("(x => log(x))(-0)", "log(-0)");
+    test("((a,b,c,d) => log(a,b,c,d))(true, null, -1, 2n)", "log(!0, null, -1, 2n)");
+}
+
+#[test]
+fn preserve_iife_parameter_scope() {
     for source in [
-        "use((x => x)(arg()))",
+        "(function(x) { log(arguments[0]) })(arg())",
+        "use((function(x, x) { return x })(1, 2))",
+        "use((x => delete x)(1))",
+        "with (obj) (x => x)(method)()",
+    ] {
+        test_same_options_source_type(source, SourceType::script(), &default_options());
+    }
+    for source in [
+        "use((x => x)(arg(), later()))",
+        "use((x => foo(x))(bar()))",
+        "use((x => foo(x))(obj.key))",
+        "use((x => foo(x))(/a/))",
+        "use((x => foo(x, x))(1))",
+        "use((x => () => x)(1))",
+        "use((x => class { field = x })(1))",
+        "use((x => eval('x'))(1))",
+        "use((x => foo(x))(void side()))",
+        "use((x => foo(x))((side(), 1)))",
+        "use((x => foo(x))(value))",
+        "use((async x => x)(arg()))",
+        "use(((x = init()) => x)(1))",
+        "use((x => x++)(1))",
+        "use((x => x)(...args))",
         "use((x => () => x)(arg()))",
         "use((x => x++)(arg()))",
         "use((x => eval('x'))(arg()))",

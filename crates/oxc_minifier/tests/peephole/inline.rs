@@ -20,10 +20,9 @@ fn inline_constant_iife_arguments() {
     // Parameter facts also reach nested closures, respecting shadowing.
     test_smallest("use((x => () => x + 1)(1));", "use(() => 2);");
     test_smallest("use((x => x + (x => x + 1)(2))(1));", "use(4);");
-    // Recording the argument must not duplicate it at a bare parameter read.
     test_smallest(
         "(x => effect(x))('a long string with many characters');",
-        "(x => effect(x))('a long string with many characters');",
+        "effect('a long string with many characters');",
     );
 }
 
@@ -35,7 +34,7 @@ fn inline_iife_arguments_preserves_side_effects() {
 
     // The type of a nonconstant argument is unknown; a mixed BigInt addition throws.
     test_smallest("(x => x + 1)(value);", "(x => x + 1)(value);");
-    test_smallest("(x => x + 1)(1n);", "(x => x + 1)(1n);");
+    test_smallest("(x => x + 1)(1n);", "1n + 1;");
     test_smallest("(x => x + 1)(Symbol());", "(x => x + 1)(Symbol());");
 
     let options = CompressOptions::smallest();
@@ -62,6 +61,7 @@ fn inline_iife_arguments_preserves_side_effects() {
 #[test]
 fn inline_constant_function_iife_arguments() {
     test_smallest("(function (x) { return x + 1 })(1);", "");
+    test_smallest("(function (x) { return x + 1 })(1n);", "1n + 1;");
     test_smallest("const f = function (x) { return x + 1 }; f(1);", "");
     test_smallest("(function unused(x, y) { return x + y })(1, 2);", "");
     test_smallest("(function (x) { effect(x + 1) })(1);", "effect(2);");
@@ -72,7 +72,7 @@ fn inline_constant_function_iife_arguments() {
     test_smallest("use((function (x) { return () => x + 1 })(1));", "use(() => 2);");
     test_smallest(
         "(function (x) { effect(x) })('a long string with many characters');",
-        "(function (x) { effect(x) })('a long string with many characters');",
+        "effect('a long string with many characters');",
     );
 
     // Explicit strict mode also makes regular script IIFEs eligible.
@@ -205,7 +205,6 @@ fn inline_function_iife_arguments_preserves_reentry_and_writes() {
         "(function (x) { use(() => x++), effect(x + 1) })(1);",
         "(function (x) { eval('x = 2'), effect(x + 1) })(1);",
         "(function (x) { function x() {} effect(x + 1) })(1);",
-        "(function (x) { return x + 1 })(1n);",
         "(function (x) { return x + 1 })(value);",
     ] {
         test_same_options(source, &options);
