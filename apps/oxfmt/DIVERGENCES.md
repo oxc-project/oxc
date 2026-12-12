@@ -2527,3 +2527,26 @@ An element whose tag name is a `${}` expression (lit's static `html`, Solid, htm
 Prettier gives each `${}` its own placeholder, so the end tag names another element than the start tag: its parser stops ("Unexpected closing tag") and the template stays as written.
 The parser is told the placeholders, not the expressions (`oxc-htmlish-parser`'s `ParserOptions::template_placeholder`):
 an end tag named by one closes the innermost element named by one, and such an element written `/>` closes there.
+
+## angular-in-js-attribute-dollar-before-interpolation
+
+- Why: semantics (Prettier's output does not re-parse: it drops the escape of a `$` before a `{{ }}` in an attribute's value, turning text into a `${` substitution)
+- Pin: `conformance/fixtures/angular-in-js/issue-31237.ts`
+
+```ts
+// input
+@Component({ template: `<div title="\${{ item.price }}">total</div>` })
+
+// ours
+@Component({ template: `<div title="\${{ item.price }}">total</div>` })
+
+// prettier
+@Component({ template: `<div title="${{ item.price }}">total</div>` })
+```
+
+An escaped `$` directly before an interpolation keeps its backslash, in text and in an attribute's value alike (oxc#31237).
+Prettier keeps it in text, where its HTML printer merges the `$` and the `{{` into one string before uncooking,
+but its attribute path (`printAngularInterpolation`, `src/language-html/embed/angular-interpolation.js`) leaves the `$` and the `{{` in separate docs,
+so its per-string `uncookTemplateElementValue` misses the boundary the same way ours did before the fix.
+Its output then reads a substitution where the input had the text `$` (`{ item.price }` is no object literal, so it does not parse; `{ price }` parses and changes the rendered text to `[object Object]`),
+so the escape is kept as written instead.
