@@ -421,7 +421,7 @@ impl<'a> PeepholeOptimizations {
         call: &mut CallExpression<'a>,
         ctx: &mut TraverseCtx<'a>,
     ) -> Option<Statement<'a>> {
-        if !call.arguments.is_empty() || call.optional || (call.pure && ctx.annotations()) {
+        if call.optional || (call.pure && ctx.annotations()) {
             return None;
         }
         let (scope_id, body) = match &mut call.callee {
@@ -444,6 +444,12 @@ impl<'a> PeepholeOptimizations {
         if !body.directives.is_empty() || flags.contains_direct_eval() {
             return None;
         }
+        if !call.arguments.is_empty()
+            && (!ctx.scoping().get_bindings(scope_id).is_empty()
+                || call.arguments.iter().any(Argument::is_spread))
+        {
+            return None;
+        }
         let (last, preceding) = body.statements.split_last()?;
         if !preceding.iter().all(Self::is_iife_block_statement)
             || !(Self::is_iife_block_statement(last)
@@ -458,6 +464,15 @@ impl<'a> PeepholeOptimizations {
         }
 
         let mut statements = body.statements.take_in(ctx);
+        if !call.arguments.is_empty() {
+            let effects = Self::fold_arguments_into_needed_expressions(&mut call.arguments, ctx);
+            statements.splice(
+                0..0,
+                effects
+                    .into_iter()
+                    .map(|expr| Statement::new_expression_statement(call.span, expr, ctx)),
+            );
+        }
         if let Some(Statement::ReturnStatement(ret)) = statements.last_mut() {
             let span = ret.span;
             let argument = ret.argument.take();
@@ -471,8 +486,14 @@ impl<'a> PeepholeOptimizations {
     }
 
     fn is_iife_block_statement(stmt: &Statement<'a>) -> bool {
+        let is_loop_body = |body: &Statement<'a>| {
+            matches!(body, Statement::EmptyStatement(_) | Statement::ExpressionStatement(_))
+        };
         match stmt {
             Statement::ExpressionStatement(_) => true,
+            Statement::DoWhileStatement(stmt) => is_loop_body(&stmt.body),
+            Statement::WhileStatement(stmt) => is_loop_body(&stmt.body),
+            Statement::ForStatement(stmt) => stmt.init.is_none() && is_loop_body(&stmt.body),
             Statement::VariableDeclaration(decl) => {
                 matches!(decl.kind, VariableDeclarationKind::Let | VariableDeclarationKind::Const)
             }

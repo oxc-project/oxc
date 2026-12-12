@@ -78,6 +78,25 @@ fn unwrap_iife_statement_block() {
 }
 
 #[test]
+fn unwrap_iife_loop() {
+    test(
+        "(function () { do {} while (true) })(console.log('before')); console.log('after');",
+        "console.log('before'); do; while (1); console.log('after');",
+    );
+    test("(() => { do; while (1) })()", "do; while (1)");
+    test("(() => { while (true) {} })(first(), 0, last())", "for (first(), last();;);");
+    test(
+        "(function () { do work(); while (more()) })(start())",
+        "start(); do work(); while (more())",
+    );
+    test_same("(function () { do work(); while (this.more) })()");
+    test_same("(function () { do return stop(); while (more()) })()");
+    test_same("(function () { do var x = read(); while (more()) })()");
+    test_same("(() => { let x = read(); do log(x); while (x) })(start(x))");
+    test_same("(() => { do; while (1) })(...args)");
+}
+
+#[test]
 fn preserve_iife_statement_scope() {
     for source in [
         "use((() => { let x = read(); return save(x, x) })())",
