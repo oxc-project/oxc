@@ -831,6 +831,8 @@ fn preserve_iife_in_dce_mode() {
     test_same("export const x = (unused => foo())(arg());");
     test_same("export const x = (value => value)(arg());");
     test_same("export const x = (value => foo(value))(1);");
+    test_same("export const x = /* @__PURE__ */ (value => foo(value))(1);");
+    test("/* @__PURE__ */ ((x, y) => foo(x, y))(1, 2, first(), second());", "first(), second();");
     test_same("export const x = /* @__PURE__ */ (() => foo())();");
     test_same("export const x = /* @__PURE__ */ (() => new Foo())();");
     test_same("export const x = /* @__PURE__ */ (() => foo(bar()))();");

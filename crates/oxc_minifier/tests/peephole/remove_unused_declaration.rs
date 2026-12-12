@@ -816,12 +816,12 @@ fn keep_exported_binding_writes_when_a_dead_cycle_held_its_other_reads() {
 }
 
 // Export observability also gates `is_expression_result_unused`
-// (`substitute_alternate_syntax`). A dead cycle's removal can discard all
+// (`substitute_iife_call`). A dead cycle's removal can discard all
 // ordinary reads while importers still observe the binding. Without the
 // stable export bit, the empty async/generator IIFE arms
 // collapse the initializer to `void 0` — importers would read `undefined`
 // instead of a Promise / Generator object. (The pure-arrow arms share the
-// gate but their shapes dissolve on pass 1 via `try_take_iife_body`,
+// gate but their wrappers dissolve on pass 1,
 // before the count can zero; the async/generator family keeps its shape,
 // which is what makes this reachable.)
 #[test]

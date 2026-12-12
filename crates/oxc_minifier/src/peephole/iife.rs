@@ -247,15 +247,24 @@ impl<'a> PeepholeOptimizations {
             return;
         };
 
-        if async_or_generator
+        let is_pure = call.pure && ctx.annotations();
+        if is_pure && Self::is_expression_result_unused(ctx) {
+            let replacement =
+                Self::prepend_iife_argument_effects(call, Expression::new_void_0(span, ctx), ctx);
+            ctx.replace_expression(expr, replacement);
+            return;
+        }
+
+        if ctx.is_tree_shake_only()
+            || async_or_generator
             || !params.is_simple_parameter_list()
             || call.arguments.iter().any(Argument::is_spread)
         {
             return;
         }
         let flags = ctx.scoping().scope_flags(scope_id);
-        if (!flags.is_arrow() || params.has_parameter() || !call.arguments.is_empty())
-            && (ctx.is_tree_shake_only() || flags.contains_direct_eval())
+        if flags.contains_direct_eval()
+            && (!flags.is_arrow() || params.has_parameter() || !call.arguments.is_empty())
         {
             return;
         }
@@ -266,7 +275,6 @@ impl<'a> PeepholeOptimizations {
                 return;
             }
         }
-        let is_pure = call.pure && ctx.annotations();
 
         if !params.is_empty()
             && expr_stmt_span.is_none()
@@ -291,17 +299,19 @@ impl<'a> PeepholeOptimizations {
             return;
         }
 
-        let replacement = if is_pure && Self::is_expression_result_unused(ctx) {
-            Expression::new_void_0(span, ctx)
-        } else if let Some(taken) = Self::try_take_iife_body(body_expr, is_pure, ctx) {
-            ctx.dissolve_iife_scope(scope_id);
-            if let Some(expr_stmt_span) = expr_stmt_span {
-                Self::join_sequence(expr_stmt_span, taken, Expression::new_void_0(span, ctx), ctx)
-            } else {
-                taken
+        let mut body = body_expr.take_in(ctx);
+        if is_pure {
+            match &mut body {
+                Expression::CallExpression(call) => call.pure = true,
+                Expression::NewExpression(new) => new.pure = true,
+                _ => {}
             }
+        }
+        ctx.dissolve_iife_scope(scope_id);
+        let replacement = if let Some(expr_stmt_span) = expr_stmt_span {
+            Self::join_sequence(expr_stmt_span, body, Expression::new_void_0(span, ctx), ctx)
         } else {
-            return;
+            body
         };
         let replacement = Self::prepend_iife_argument_effects(call, replacement, ctx);
         ctx.replace_expression(expr, replacement);
@@ -556,29 +566,6 @@ impl<'a> PeepholeOptimizations {
             }
         }
         Self::preserve_indirect_access_if_needed(span, result, ctx)
-    }
-
-    /// Take the IIFE body out for inlining and propagate `pure` onto a
-    /// call/new body. Bails in tree-shake-only mode — see the
-    /// `preserve_iife_in_dce_mode` test.
-    /// Returns `None` to signal the caller should leave the IIFE intact.
-    fn try_take_iife_body(
-        body: &mut Expression<'a>,
-        is_pure: bool,
-        ctx: &TraverseCtx<'a>,
-    ) -> Option<Expression<'a>> {
-        if ctx.is_tree_shake_only() {
-            return None;
-        }
-        let mut taken = body.take_in(ctx);
-        if is_pure {
-            match &mut taken {
-                Expression::CallExpression(c) => c.pure = true,
-                Expression::NewExpression(n) => n.pure = true,
-                _ => {}
-            }
-        }
-        Some(taken)
     }
 }
 
