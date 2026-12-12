@@ -487,7 +487,7 @@ fn merge_iife_locals_in_the_same_pass() {
     );
     test_options_with_iterations(
         "function f() { var state = check(); return state.ok && (function(x) { return x + x })(state.value) }",
-        "function f() { var _0, state = check(); return state.ok && (_0 = state.value, _0 + _0) }",
+        "function f() { var _0, state = check(); return state.ok && (_0 = state.value) + _0 }",
         1,
         &default_options(),
     );

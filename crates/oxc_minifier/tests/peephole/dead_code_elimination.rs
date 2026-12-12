@@ -1276,6 +1276,11 @@ fn dce_drops_unused_builtin_property_reads() {
 }
 
 #[test]
+fn dce_keeps_assignment_sequence() {
+    test_same("export function f(a) { return a = g(), a < 16 }");
+}
+
+#[test]
 fn dce_keeps_redundant_trailing_return() {
     test_same(
         "export function f(x) { if (x) try { return a(); } catch { return null; } return null; }",

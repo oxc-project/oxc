@@ -1,11 +1,12 @@
 use oxc_allocator::ArenaVec;
 use oxc_ast::ast::{
-    Expression, IdentifierReference, SequenceExpression, SimpleAssignmentTarget, UnaryOperator,
+    Expression, ForStatementLeft, IdentifierReference, SequenceExpression, SimpleAssignmentTarget,
+    UnaryOperator,
 };
 use oxc_span::Span;
 use oxc_syntax::symbol::{SymbolFlags, SymbolId};
 
-use crate::TraverseCtx;
+use crate::{TraverseCtx, generated::ancestor::Ancestor};
 
 use super::PeepholeOptimizations;
 
@@ -86,12 +87,56 @@ impl<'a> PeepholeOptimizations {
         })
     }
 
-    /// Collapse an `UpdateExpression` into an immediately following read of the
+    pub(super) fn starts_with_plain_assignment(expr: &Expression<'a>) -> bool {
+        let Expression::SequenceExpression(seq) = expr else { return false };
+        matches!(seq.expressions.first(), Some(Expression::AssignmentExpression(assign)) if assign.operator.is_assign())
+    }
+
+    fn can_merge_into_declaration(ctx: &TraverseCtx<'a>) -> bool {
+        let parent = match ctx.parent() {
+            Ancestor::ArrowFunctionExpressionBody(_) => {
+                return ctx.state.body_frames.last().iife_vars.is_some();
+            }
+            Ancestor::VariableDeclaratorInit(_) => ctx.ancestor(2),
+            Ancestor::ExpressionStatementExpression(_)
+            | Ancestor::ReturnStatementArgument(_)
+            | Ancestor::ThrowStatementArgument(_)
+            | Ancestor::IfStatementTest(_)
+            | Ancestor::SwitchStatementDiscriminant(_)
+            | Ancestor::ForStatementInit(_) => ctx.ancestor(1),
+            Ancestor::ForOfStatementRight(stmt) if !stmt.left().is_lexical_declaration() => {
+                ctx.ancestor(1)
+            }
+            Ancestor::ForInStatementRight(stmt)
+                if !stmt.left().is_lexical_declaration()
+                    && !matches!(stmt.left(), ForStatementLeft::VariableDeclaration(decl) if decl.has_init()) =>
+            {
+                ctx.ancestor(1)
+            }
+            _ => return false,
+        };
+        matches!(
+            parent,
+            Ancestor::ProgramBody(_)
+                | Ancestor::FunctionBodyStatements(_)
+                | Ancestor::BlockStatementBody(_)
+                | Ancestor::StaticBlockBody(_)
+                | Ancestor::SwitchCaseConsequent(_)
+        )
+    }
+
+    pub fn minimize_sequence_expression(expr: &mut Expression<'a>, ctx: &mut TraverseCtx<'a>) {
+        if !Self::starts_with_plain_assignment(expr) || !Self::can_merge_into_declaration(ctx) {
+            Self::compact_sequence(expr, ctx);
+        }
+    }
+
+    /// Collapse an assignment or update into an immediately following read of the
     /// same local binding within a `SequenceExpression` when the read is the
     /// first-evaluated operand (excluding `delete`):
     /// - `U--, U === 0` -> `--U === 0`
-    /// - `U++, !U` -> `!++U`
-    pub fn minimize_sequence_expression(expr: &mut Expression<'a>, ctx: &mut TraverseCtx<'a>) {
+    /// - `a = f(), !a` -> `!(a = f())`
+    pub(super) fn compact_sequence(expr: &mut Expression<'a>, ctx: &mut TraverseCtx<'a>) {
         let Expression::SequenceExpression(seq) = expr else { return };
         if seq.expressions.len() < 2 {
             return;
@@ -118,19 +163,30 @@ impl<'a> PeepholeOptimizations {
         }
     }
 
-    fn collapse_into_next_read(
+    pub(super) fn collapse_into_next_read(
         prev: &mut Expression<'a>,
-        next: &mut Expression<'a>,
+        mut next: &mut Expression<'a>,
         ctx: &mut TraverseCtx<'a>,
     ) -> bool {
-        let Expression::UpdateExpression(update) = prev else { return false };
-        let Some(symbol_id) = Self::collapsible_local_target(&update.argument, ctx) else {
-            return false;
+        let target = match prev {
+            Expression::UpdateExpression(update) => &update.argument,
+            Expression::AssignmentExpression(assign) => {
+                let Some(target) = assign.left.as_simple_assignment_target() else { return false };
+                while let Expression::SequenceExpression(seq) = next {
+                    let Some(first) = seq.expressions.first_mut() else { return false };
+                    next = first;
+                }
+                target
+            }
+            _ => return false,
         };
+        let Some(symbol_id) = Self::collapsible_local_target(target, ctx) else { return false };
         let Some(slot) = Self::first_evaluated_symbol_read_mut(next, symbol_id, ctx) else {
             return false;
         };
-        update.prefix = true;
+        if let Expression::UpdateExpression(update) = prev {
+            update.prefix = true;
+        }
         ctx.drop_expression(slot);
         std::mem::swap(prev, slot);
         true
@@ -144,10 +200,16 @@ impl<'a> PeepholeOptimizations {
             return None;
         };
         let scoping = ctx.scoping();
-        let symbol_id = scoping.get_reference(target.reference_id()).symbol_id()?;
+        let reference = scoping.get_reference(target.reference_id());
+        let symbol_id = reference.symbol_id()?;
+        let binding_scope = scoping.symbol_scope_id(symbol_id);
         if scoping.symbol_flags(symbol_id).contains(SymbolFlags::FunctionExpression)
-            || (ctx.source_type().is_script()
-                && scoping.symbol_scope_id(symbol_id) == scoping.root_scope_id())
+            || (ctx.source_type().is_script() && binding_scope == scoping.root_scope_id())
+            || scoping.scope_flags(binding_scope).contains_direct_eval()
+            || scoping
+                .scope_ancestors(reference.scope_id())
+                .take_while(|&scope| scope != binding_scope)
+                .any(|scope| scoping.scope_flags(scope).is_with())
         {
             return None;
         }
