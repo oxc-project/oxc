@@ -268,7 +268,6 @@ project-root = "0.2.2" # Project root detection
 quickcheck = "1.1.0" # Property-based testing
 rand = "0.10.2" # Random number generation
 rayon = "1.12.0" # Data parallelism
-ropey = "1.6.1" # Rope text structure
 rust-lapper = "2.0.0" # Interval tree
 saphyr = "0.4.0" # YAML parser
 schemars = { package = "oxc-schemars", version = "0.9.1" } # JSON schema generation

@@ -21,9 +21,6 @@ test = true
 # Doctests must be enabled for this crate as they are used to run compilation failure tests
 doctest = true
 
-[dependencies]
-ropey = { workspace = true, optional = true }
-
 [features]
 default = []
 all = [
@@ -52,7 +49,7 @@ code_buffer = ["assert_unchecked"]
 fieldless_enum = []
 inline_string = ["assert_unchecked"]
 non_null = []
-rope = ["dep:ropey"]
+rope = []
 slice_iter = ["assert_unchecked"]
 stack = []
 str = []
