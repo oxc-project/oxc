@@ -856,9 +856,13 @@ mod test {
         Tester::new().test_and_snapshot(args);
     }
 
-    fn read_fixed_files(dir: &Path) -> Vec<PathBuf> {
+    fn assert_fixed_files(dir: &Path, mut expected: Vec<PathBuf>) {
         let report = fs::read(dir.join("writes.json")).unwrap();
-        serde_json::from_slice(&report).unwrap()
+        let mut paths: Vec<PathBuf> = serde_json::from_slice(&report).unwrap();
+        // Compare without relying on order or hiding duplicate paths.
+        paths.sort_unstable();
+        expected.sort_unstable();
+        assert_eq!(paths, expected);
     }
 
     #[test]
@@ -887,7 +891,7 @@ mod test {
         for expected in [vec![directive, file], vec![]] {
             let (stdout, result) = tester.test_output(&args);
             assert!(matches!(result, CliRunResult::LintSucceeded), "{result:?}\n{stdout}");
-            assert_eq!(read_fixed_files(cwd), expected);
+            assert_fixed_files(cwd, expected);
         }
     }
 
@@ -911,9 +915,7 @@ mod test {
             outside.to_str().unwrap(),
         ]);
         assert!(matches!(result, CliRunResult::LintSucceeded), "{result:?}\n{stdout}");
-        let mut expected = [inside, outside];
-        expected.sort_unstable();
-        assert_eq!(read_fixed_files(temp.path()), expected);
+        assert_fixed_files(temp.path(), vec![inside, outside]);
     }
 
     #[test]
@@ -932,7 +934,7 @@ mod test {
             "--report-fixed-files=writes.json",
         ]);
         assert!(matches!(result, CliRunResult::LintFoundErrors), "{result:?}\n{stdout}");
-        assert_eq!(read_fixed_files(cwd), [file]);
+        assert_fixed_files(cwd, vec![file]);
     }
 
     #[test]
@@ -976,7 +978,10 @@ mod test {
         fs::copy("fixtures/cli/tsgolint_fix/tsconfig.json", cwd.join("tsconfig.json")).unwrap();
         let source = "const str: string = 'hello';\nexport const value = str as string;\n";
         fs::write(cwd.join("a.ts"), source).unwrap();
-        fs::write(cwd.join("b.ts"), format!("{source}if (str) run();\n")).unwrap();
+        // Both passes write these files, so repeated paths cannot all be adjacent.
+        for name in ["b.ts", "c.ts"] {
+            fs::write(cwd.join(name), format!("{source}if (str) run();\n")).unwrap();
+        }
 
         let (stdout, result) = Tester::new().with_cwd(cwd.to_owned()).test_output(&[
             "--fix",
@@ -988,12 +993,15 @@ mod test {
             "--report-fixed-files=writes.json",
             "a.ts",
             "b.ts",
+            "c.ts",
         ]);
         assert!(matches!(result, CliRunResult::LintSucceeded), "{result:?}\n{stdout}");
-        assert_eq!(read_fixed_files(cwd), [PathBuf::from("a.ts"), PathBuf::from("b.ts")]);
-        let fixed = fs::read_to_string(cwd.join("b.ts")).unwrap();
-        assert!(fixed.contains("if (str) {"), "{fixed}");
-        assert!(!fixed.contains("as string"), "{fixed}");
+        assert_fixed_files(cwd, vec!["a.ts".into(), "b.ts".into(), "c.ts".into()]);
+        for name in ["b.ts", "c.ts"] {
+            let fixed = fs::read_to_string(cwd.join(name)).unwrap();
+            assert!(fixed.contains("if (str) {"), "{fixed}");
+            assert!(!fixed.contains("as string"), "{fixed}");
+        }
     }
 
     #[test]

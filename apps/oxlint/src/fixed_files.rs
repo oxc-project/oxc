@@ -8,7 +8,7 @@ use oxc_allocator::Allocator;
 use oxc_linter::{OsFileSystem, RuntimeFileSystem};
 use oxc_parser::Source;
 use oxc_span::SourceType;
-use rayon::slice::ParallelSliceMut;
+use rustc_hash::FxHashSet;
 
 /// Record successful writes across all lint passes in one CLI invocation.
 #[derive(Clone)]
@@ -23,11 +23,10 @@ impl FixedFiles {
     }
 
     pub(super) fn save(self, destination: &Path) -> io::Result<()> {
-        // Workers finish in any order. More than one pass can fix the same file.
-        let mut paths = self.paths.lock().unwrap();
-        paths.par_sort_unstable();
-        paths.dedup();
-        fs::write(destination, serde_json::to_vec(&*paths)?)
+        // Deduplicate after all passes so workers only append paths under the lock.
+        let paths = self.paths.lock().unwrap();
+        let unique: FxHashSet<_> = paths.iter().collect();
+        fs::write(destination, serde_json::to_vec(&unique)?)
     }
 }
 
