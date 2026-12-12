@@ -14,7 +14,7 @@ fn test_inline_single_use_function_declaration() {
     );
     test(
         "function c() { function b() { return 1; } function e() { return b(); } r.e = e; }",
-        "function c() { function b() { return 1; } r.e = function() { return b(); }; }",
+        "function c() { r.e = function() { return 1; }; }",
     );
     test(
         "function c() { function f() {} r.a = f; r.b = f; }",
@@ -38,7 +38,7 @@ fn test_inline_single_use_function_declaration() {
     );
     test(
         "function c() { function a() { g() } function b() { a() } r.b = b; }",
-        "function c() { function a() { g(); } r.b = function() { a(); }; }",
+        "function c() { r.b = function() { g(); }; }",
     );
     test(
         "function c() { function f() { g() } for (const x of k()) h(x); r.f = f; }",
@@ -243,11 +243,10 @@ fn same_scope_skips() {
         &CompressOptions::smallest(),
     );
 
-    // Self-recursion and cross-scope uses are not inlined in same-scope mode.
+    // Self-recursion and loops are not inlined.
     test_same_smallest(
         "function fact(n) { return n <= 1 ? 1 : n * fact(n - 1); } console.log(fact(5));",
     );
-    test_same_smallest("function f(x) { return g(x); } export function outer(a) { return f(a); }");
     test_same_smallest(
         "function f() { return g(); } for (let i = 0; i < 10; i++) console.log(f());",
     );
@@ -401,9 +400,6 @@ fn block_placement_preserves_free_references() {
 
 #[test]
 fn block_placement_boundaries() {
-    test_same_smallest(
-        "function helper(x) { return transform(x) + 1; } export function run(items) { return items.map(item => helper(item)); }",
-    );
     test_same_smallest("function f() { return g(); } for (; cond;) { let x = get(); use(x, f); }");
     test_same_smallest("function f() { return g(); } try { use(f); } catch {}");
     test_same_smallest("function f() { return g(); } try { run(); } catch { use(f); }");
@@ -416,6 +412,101 @@ fn block_placement_boundaries() {
         &CompressOptions::smallest(),
     );
     test_same_smallest("function f() { return g(); } if (cond) { let x = get(); eval(x, f); }");
+}
+
+#[test]
+fn nested_direct_calls() {
+    test_smallest(
+        "function helper(x) { return transform(x) + 1; } export function run(items) { return items.map(item => helper(item)); }",
+        "export function run(items) { return items.map(item => function(x) { return transform(x) + 1; }(item)); }",
+    );
+    test_smallest(
+        "function f(x) { return g(x); } export function outer(a) { return f(a); }",
+        "export function outer(a) { return function(x) { return g(x); }(a); }",
+    );
+    test_smallest(
+        "function f(t) { return normalize(t); } export function run(t) { if (!t) return; var item = f(t); use(item, item.a); }",
+        "export function run(t) { if (t) { var item = function(t) { return normalize(t); }(t); use(item, item.a); } }",
+    );
+    test_smallest(
+        "export const run = x => f(x); function f(x) { return g(x); }",
+        "export const run = x => function(x) { return g(x); }(x);",
+    );
+    test_smallest(
+        "function f() { return log(); } export function run() { let log; if (ok) { let item = get(); use(item, f()); } }",
+        "export function run() { if (ok) { let item = get(); use(item, log()); } }",
+    );
+    test_smallest(
+        "/*#__NO_SIDE_EFFECTS__*/ function f(x) { return g(x); } export const run = () => { f(side()); };",
+        "export const run = () => { side(); };",
+    );
+    test_smallest(
+        "function a(x) { return b(x); } function b(x) { return a(x); } export function run(x) { return a(x); }",
+        "function a(x) { return function(x) { return a(x); }(x); } export function run(x) { return a(x); }",
+    );
+    test_smallest(
+        "function f() { return g(); } function h() { return k(); } export const run = () => use(f(), h);",
+        "function h() { return k(); } export const run = () => use(g(), h);",
+    );
+}
+
+#[test]
+fn nested_call_captures() {
+    test_same_smallest(
+        "export function outer(log) { function f() { return log(); } return log => f(); }",
+    );
+    test_same_smallest(
+        "function f() { return log(); } export function run(log) { return () => f(); }",
+    );
+    test_same_smallest("function f() { return log(); } export const run = ({log}) => f();");
+    test_same_smallest(
+        "function f() { return log(); } export function run() { let log = get(); return use(log, f()); }",
+    );
+    test_same_smallest(
+        "function f() { return log(); } export function run() { if (ok) var log = get(); return use(log, f()); }",
+    );
+    test_same_smallest(
+        "function f() { return log(); } export const run = function log() { return use(log, f()); };",
+    );
+    test_same_smallest(
+        "function f() { return log(); } export function run() { if (ok) { let log = get(); use(log, f()); } }",
+    );
+    test_same_smallest("function f() { return () => log(); } export const run = log => f();");
+    test_same_smallest("function f() { return NaN; } export const run = NaN => f();");
+}
+
+#[test]
+fn nested_call_boundaries() {
+    test_same_smallest("function f() { return g(); } export const run = () => ({f});");
+    test_same_smallest("function f() { return g(); } export const run = () => use(f);");
+    test_same_smallest("function f() { return g(); } export const run = () => new f();");
+    test_same_smallest("function f() { return g(); } export const run = () => f.call(null);");
+    test_same_smallest("function f() { return g(); } export const run = () => f?.();");
+    test_same_smallest("function f() { return g(); } export const run = () => f`hi`;");
+    test_same_smallest("function f() { return g(); } export const run = (x = f()) => x;");
+    test_same_smallest("function f() { return g(); } export const run = () => eval(f());");
+    test_same_smallest("function* f() { return g(); } export const run = () => f();");
+    test_same_smallest("async function f() { return g(); } export const run = () => f();");
+    test_same_smallest("function f(x = g()) { return x; } export const run = () => f();");
+    test_same_smallest(
+        "function f() { return g(); } export const run = () => () => () => () => () => f();",
+    );
+    let large = format!(
+        "function f() {{ return {}x{}; }} export const run = () => f();",
+        "g(".repeat(16),
+        ")".repeat(16)
+    );
+    test_same_smallest(&large);
+    test_same_options_source_type(
+        "function f() { return arguments.callee; } exports.run = () => f();",
+        SourceType::cjs(),
+        &CompressOptions::smallest(),
+    );
+    test_same("function f() { return f(); } use();");
+    test_smallest(
+        "function f() { return g(); } function g() { return f(); } export const run = () => 1;",
+        "export const run = () => 1;",
+    );
 }
 
 #[test]

@@ -1,27 +1,27 @@
             | Oxc props   | ESBuild     | Oxc props   | ESBuild     |
 Original    | minified    | minified    | gzip        | gzip        | Iterations  | File
 ------------------------------------------------------------------------------------------
-72.14 kB    | 22,359 B    | 23.70 kB    | 8,118 B     | 8.54 kB     |           2 | react.development.js
+72.14 kB    | 22,349 B    | 23.70 kB    | 8,113 B     | 8.54 kB     |           2 | react.development.js
 
-173.90 kB   | 54,847 B    | 59.82 kB    | 18,331 B    | 19.33 kB    |           2 | moment.js
+173.90 kB   | 54,749 B    | 59.82 kB    | 18,303 B    | 19.33 kB    |           2 | moment.js
 
 287.63 kB   | 88,917 B    | 90.07 kB    | 30,805 B    | 31.95 kB    |           2 | jquery.js
 
-342.15 kB   | 114,520 B   | 118.14 kB   | 42,523 B    | 44.37 kB    |           2 | vue.js
+342.15 kB   | 114,334 B   | 118.14 kB   | 42,486 B    | 44.37 kB    |           2 | vue.js
 
 544.10 kB   | 68,823 B    | 72.48 kB    | 24,859 B    | 26.20 kB    |           2 | lodash.js
 
-555.77 kB   | 261,202 B   | 270.13 kB   | 87,305 B    | 90.80 kB    |           2 | d3.js
+555.77 kB   | 260,846 B   | 270.13 kB   | 87,196 B    | 90.80 kB    |           3 | d3.js
 
-1.01 MB     | 435,632 B   | 458.89 kB   | 121,677 B   | 126.71 kB   |           2 | bundle.min.js
+1.01 MB     | 435,510 B   | 458.89 kB   | 121,691 B   | 126.71 kB   |           2 | bundle.min.js
 
-1.25 MB     | 633,415 B   | 646.76 kB   | 157,742 B   | 163.73 kB   |           3 | three.js
+1.25 MB     | 633,262 B   | 646.76 kB   | 157,676 B   | 163.73 kB   |           3 | three.js
 
-2.14 MB     | 706,225 B   | 724.14 kB   | 159,188 B   | 181.07 kB   |           2 | victory.js
+2.14 MB     | 705,650 B   | 724.14 kB   | 158,692 B   | 181.07 kB   |           2 | victory.js
 
-3.20 MB     | 956,373 B   | 1.01 MB     | 315,986 B   | 331.56 kB   |           3 | echarts.js
+3.20 MB     | 955,247 B   | 1.01 MB     | 315,592 B   | 331.56 kB   |           3 | echarts.js
 
-6.69 MB     | 2,118,721 B | 2.31 MB     | 452,426 B   | 488.28 kB   |           3 | antd.js
+6.69 MB     | 2,118,007 B | 2.31 MB     | 452,178 B   | 488.28 kB   |           3 | antd.js
 
-10.95 MB    | 3,298,483 B | 3.49 MB     | 842,237 B   | 915.50 kB   |           4 | typescript.js
+10.95 MB    | 3,292,655 B | 3.49 MB     | 840,712 B   | 915.50 kB   |           4 | typescript.js
 

@@ -7,7 +7,7 @@ use oxc_str::{Ident, IdentHashSet};
 use oxc_syntax::{scope::ScopeId, symbol::SymbolId};
 use rustc_hash::FxHashSet;
 
-use crate::{CompressOptions, symbol_state::SymbolState};
+use crate::{CompressOptions, peephole::PlacementBindings, symbol_state::SymbolState};
 
 /// Compression pipeline selected for this run.
 #[derive(Clone, Copy)]
@@ -35,8 +35,7 @@ struct CompressionConfig {
 pub struct PassChanges<'a> {
     /// Whether the completed pass changed facts or AST shape in a way that
     /// requires another peephole traversal. This signal does not itself force
-    /// liveness analysis; removed candidate references and dropped direct eval
-    /// calls continue to gate that work independently.
+    /// liveness analysis; changes to graph inputs gate that work independently.
     revisit_requested: bool,
 
     /// `ReferenceId`s whose AST node has been removed and not re-installed
@@ -61,6 +60,7 @@ pub struct PassChanges<'a> {
     /// At least one direct `eval(...)` call was dropped this pass. Gates
     /// the small `LiveDirectEvalCollector` walk at flush time.
     pub(crate) direct_eval_dropped: bool,
+    pub(crate) function_owner_changed: bool,
 
     pub(crate) dissolved_iife_scopes: ArenaVec<'a, ScopeId>,
 
@@ -89,6 +89,7 @@ impl<'a> PassChanges<'a> {
             revisit_requested: false,
             removed_references: BitSet::new_in(references_len, allocator),
             direct_eval_dropped: false,
+            function_owner_changed: false,
             dissolved_iife_scopes: ArenaVec::new_in(&allocator),
             removed_declarations: FxHashSet::default(),
             reemitted_declarations: FxHashSet::default(),
@@ -156,6 +157,7 @@ pub struct MinifierState<'a> {
     /// Reused statement indices for retrying declarations dirtied while the
     /// current statement list was minimized.
     pub(crate) dirty_statement_scratch: ArenaVec<'a, usize>,
+    pub(crate) placement_bindings: Option<PlacementBindings<'a>>,
 
     /// Scratch set of live references for the semantic oracle (see
     /// `crate::semantic_oracle`), allocated once and reused by every flush.
@@ -194,6 +196,7 @@ impl<'a> MinifierState<'a> {
             reprocessing_statements: false,
             pass_changes: PassChanges::new(scoping.references_len(), allocator),
             dirty_statement_scratch: ArenaVec::new_in(&allocator),
+            placement_bindings: None,
             #[cfg(debug_assertions)]
             oracle_live_references: BitSet::new_in(scoping.references_len(), allocator),
             #[cfg(debug_assertions)]
@@ -252,6 +255,7 @@ impl<'a> MinifierState<'a> {
         !self.pass_changes.revisit_requested
             && self.pass_changes.removed_references.is_empty()
             && !self.pass_changes.direct_eval_dropped
+            && !self.pass_changes.function_owner_changed
             && self.pass_changes.dissolved_iife_scopes.is_empty()
             && self.pass_changes.removed_declarations.is_empty()
             && self.pass_changes.reemitted_declarations.is_empty()
