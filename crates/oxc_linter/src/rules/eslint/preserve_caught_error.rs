@@ -5,8 +5,8 @@ use oxc_ast::{
     AstKind,
     ast::{
         Argument, ArrowFunctionExpression, BindingPattern, CatchClause, Expression, Function,
-        IdentifierReference, ObjectExpression, ObjectPropertyKind, PropertyKey, StaticBlock,
-        ThrowStatement, TryStatement,
+        IdentifierReference, ObjectExpression, ObjectPropertyKind, StaticBlock, ThrowStatement,
+        TryStatement,
     },
 };
 use oxc_ast_visit::VisitJs;
@@ -165,16 +165,22 @@ impl<'a> VisitJs<'a> for ThrowFinder<'a, '_> {
 
                     // if the second argument is an existing object, merge into it
                     if let Argument::ObjectExpression(obj_expr) = &args[1] {
-                        let cause_prop = obj_expr.properties.iter().find(|prop| match prop {
-                            ObjectPropertyKind::ObjectProperty(prop) if prop.shorthand => {
-                                prop.key.is_specific_id("cause")
-                            }
-                            ObjectPropertyKind::SpreadProperty(_) => true,
-                            _ => matches!(
-                                prop.key(),
-                                Some(PropertyKey::StaticIdentifier(ident)) if ident.name == "cause"
-                            ),
-                        });
+                        let is_cause_key = |prop: &ObjectPropertyKind| {
+                            prop.key().is_some_and(|key| key.is_specific_static_name("cause"))
+                        };
+
+                        // With several `cause` properties a fix could be confusing.
+                        if obj_expr.properties.iter().filter(|prop| is_cause_key(prop)).count() > 1
+                        {
+                            return fixer.noop();
+                        }
+
+                        // A spread makes the cause unknown, otherwise use the `cause` property.
+                        let cause_prop = obj_expr
+                            .properties
+                            .iter()
+                            .find(|prop| matches!(prop, ObjectPropertyKind::SpreadProperty(_)))
+                            .or_else(|| obj_expr.properties.iter().find(|prop| is_cause_key(prop)));
 
                         if let Some(cause_prop) = cause_prop {
                             match cause_prop {
@@ -261,28 +267,24 @@ fn has_cause_property(
     catch_param: &BindingPattern,
     ctx: &LintContext,
 ) -> bool {
+    // A spread makes the cause unknown. Otherwise the last `cause` wins.
+    let mut last_cause = None;
     for prop in &obj_expr.properties {
         match prop {
-            ObjectPropertyKind::ObjectProperty(prop) if prop.shorthand => {
-                if prop.key.is_specific_id("cause") {
-                    let Expression::Identifier(ident) = &prop.value else { return false };
-                    return is_catch_parameter_reference(ident, catch_param, ctx);
-                }
-            }
             ObjectPropertyKind::ObjectProperty(prop) => {
-                if prop.key.is_specific_id("cause") {
-                    return is_catch_parameter(&prop.value, catch_param, ctx);
+                if prop.key.is_specific_static_name("cause") {
+                    last_cause = Some(is_catch_parameter(&prop.value, catch_param, ctx));
                 }
             }
             ObjectPropertyKind::MethodProperty(prop) => {
-                if prop.key.is_specific_id("cause") {
-                    return false;
+                if prop.key.is_specific_static_name("cause") {
+                    last_cause = Some(false);
                 }
             }
             ObjectPropertyKind::SpreadProperty(_) => return true,
         }
     }
-    false
+    last_cause.unwrap_or(false)
 }
 
 fn is_catch_parameter(expr: &Expression, catch_param: &BindingPattern, ctx: &LintContext) -> bool {
@@ -564,6 +566,38 @@ fn test() {
 				}"#,
             None,
         ),
+        (
+            r#"try {} catch (error) { throw new Error("Something failed", { 'cause': error }); }"#,
+            None,
+        ),
+        (
+            r#"try {} catch (error) { throw new Error("Something failed", { "cause": error }); }"#,
+            None,
+        ),
+        (
+            r#"try {} catch (error) { throw new Error("Something failed", { ['cause']: error }); }"#,
+            None,
+        ),
+        (
+            r#"try {} catch (error) { throw new Error("Something failed", { ["cause"]: error }); }"#,
+            None,
+        ),
+        (
+            r#"try {} catch (error) { throw new Error("Something failed", { [`cause`]: error }); }"#,
+            None,
+        ),
+        (
+            r#"try {} catch (error) { throw new Error("Something failed", { cause: anotherError, cause: error }); }"#,
+            None,
+        ),
+        (
+            r#"try {} catch (error) { throw new Error("Something failed", { "cause": anotherError, "cause": error }); }"#,
+            None,
+        ),
+        (
+            r#"try {} catch (error) { throw new Error("Something failed", { cause: anotherError, "cause": error }); }"#,
+            None,
+        ),
     ];
 
     let fail = vec![
@@ -842,6 +876,14 @@ fn test() {
         ("try { doSomething(); } catch ({ message }) { throw new Error(...args); }", None),
         (
             r#"try { doSomething(); } catch ([error]) { throw new Error("Something failed", { ...options }); }"#,
+            None,
+        ),
+        (
+            r#"try {} catch (error) { throw new Error("Something failed", { cause: error, cause: anotherError }); }"#,
+            None,
+        ),
+        (
+            r#"try {} catch (error) { throw new Error("Something failed", { cause: error, "cause": anotherError }); }"#,
             None,
         ),
     ];
@@ -1274,6 +1316,22 @@ fn test() {
         (
             "try { doSomething(); } catch (err) { throw new SyntaxError(\"Invalid JSON\"); }",
             "try { doSomething(); } catch (err) { throw new SyntaxError(\"Invalid JSON\", { cause: err }); }",
+            None,
+        ),
+        (
+            r#"try {} catch (error) { throw new Error("x", { "cause": unrelated }); }"#,
+            r#"try {} catch (error) { throw new Error("x", { "cause": error }); }"#,
+            None,
+        ),
+        (
+            r#"try {} catch (error) { throw new Error("x", { ["cause"]: unrelated }); }"#,
+            r#"try {} catch (error) { throw new Error("x", { ["cause"]: error }); }"#,
+            None,
+        ),
+        // several `cause` properties are reported without a fix
+        (
+            r#"try {} catch (error) { throw new Error("x", { cause: error, "cause": unrelated }); }"#,
+            r#"try {} catch (error) { throw new Error("x", { cause: error, "cause": unrelated }); }"#,
             None,
         ),
     ];
