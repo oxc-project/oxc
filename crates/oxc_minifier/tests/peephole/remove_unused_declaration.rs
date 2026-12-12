@@ -305,7 +305,7 @@ fn remove_unused_pure_iife_init() {
 fn remove_unused_function_declaration() {
     let options = CompressOptions::smallest();
     test_options("function foo() {}", "", &options);
-    test_options("function foo() { bar } foo()", "(function() { bar; })()", &options);
+    test_options("function foo() { bar } foo()", "bar;", &options);
     test_same_options("export function foo() {} foo()", &options);
     test_same_options("function foo() { bar } eval('foo()')", &options);
     test_options("function foo() { eval('foo()') }", "", &options);
@@ -499,10 +499,7 @@ fn remove_recursive_unused_nested_in_live_function() {
     // Dead recursion inside a used function: statement-level tree shaking
     // (rolldown's linker) cannot see inside bodies, so this must be handled
     // here.
-    test_smallest(
-        "function live() { function inner() { inner() } return 1; } g(live());",
-        "g(function() { return 1; }());",
-    );
+    test_smallest("function live() { function inner() { inner() } return 1; } g(live());", "g(1);");
 }
 
 // ---- Site-local self-recursive declarators ----

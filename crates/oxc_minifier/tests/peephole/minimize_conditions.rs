@@ -1095,28 +1095,20 @@ fn test_compress_conditional_expression_inside() {
         "globalThis.x = 0; let a = {}; x ? (x = 1, a).b = 0 : (x = 1, a).b = 1, console.log(x, a)",
     );
     // outputs `0 1`, but `1 0` if merged
-    test(
+    test_same(
         "let a = { b: 0 }, saved = a;
-        function f() {
+        export function f() {
             return a = { b: 0 }, !0;
         }
         f() ? a.b = 1 : a.b = 2, console.log(saved.b, a.b);",
-        "let a = { b: 0 }, saved = a;
-        (function() {
-            return a = { b: 0 }, !0;
-        })() ? a.b = 1 : a.b = 2, console.log(saved.b, a.b);",
     );
     // outputs `[0,8]`, but `[8,0]` if merged
-    test(
+    test_same(
         "let a = [0, 0], i = 0;
-        function f() {
+        export function f() {
             return i = 1, !0;
         }
         f() ? a[i] = 8 : a[i] = 9, console.log(a);",
-        "let a = [0, 0], i = 0;
-        (function() {
-            return i = 1, !0;
-        })() ? a[i] = 8 : a[i] = 9, console.log(a);",
     );
     // logs `x, g`, but `g, x` if merged
     test_same("let a = []; x() ? a[g()] = 1 : a[g()] = 2, console.log(a)");
@@ -1174,16 +1166,12 @@ fn test_compress_conditional_expression_inside() {
     test_same("x ? a += 0 : a += 1");
     test_same("x ? a &&= 0 : a &&= 1");
     // outputs `3`, but outputs `1` if merged
-    test(
+    test_same(
         "let a = 0;
-        function f() {
+        export function f() {
             return a = 2, !0;
         }
         f() ? a += 1 : a += 2, console.log(a);",
-        "let a = 0;
-        (function() {
-            return a = 2, !0;
-        })() ? a += 1 : a += 2, console.log(a);",
     );
     // outputs `1 3`, but outputs `1 2` if merged
     test_same(
@@ -1195,16 +1183,12 @@ fn test_compress_conditional_expression_inside() {
     // `a.b` may have a getter; the merged form calls it before evaluating `x`
     test_same("let a = {}, x = bar; x ? a.b += 1 : a.b += 2, console.log(a, x)");
     // logs `f called` and `1`, but only `1` if merged
-    test(
+    test_same(
         "let a = 1;
-        function f() {
+        export function f() {
             return console.log('f called'), !0;
         }
         f() ? a ||= 1 : a ||= 2, console.log(a);",
-        "let a = 1;
-        (function() {
-            return console.log('f called'), !0;
-        })() ? a ||= 1 : a ||= 2, console.log(a);",
     );
 }
 

@@ -19,7 +19,7 @@ use oxc_str::{Ident, format_str};
 use oxc_syntax::{
     node::NodeId,
     reference::{ReferenceFlags, ReferenceId},
-    scope::ScopeFlags,
+    scope::{ScopeFlags, ScopeId},
     symbol::SymbolFlags,
 };
 
@@ -396,6 +396,10 @@ impl<'a> TraverseCtx<'a, MinifierState<'a>> {
         }
         let is_class = matches!(expr, Expression::ClassExpression(_));
         (options.class && is_class) || (options.function && !is_class)
+    }
+
+    pub(crate) fn dissolve_iife_scope(&mut self, scope_id: ScopeId) {
+        self.state.pass_changes.dissolved_iife_scopes.push(scope_id);
     }
 
     /// Construct a [`DroppedSubtreeCollector`] borrowing the per-pass change accumulator.

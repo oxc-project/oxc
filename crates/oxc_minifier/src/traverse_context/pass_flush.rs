@@ -11,6 +11,13 @@ use super::TraverseCtx;
 use crate::state::MinifierState;
 
 impl<'a> TraverseCtx<'a, MinifierState<'a>> {
+    pub(crate) fn flush_dissolved_iife_scopes(&mut self) {
+        let scoping = self.scoping.scoping_mut();
+        for scope_id in self.state.pass_changes.dissolved_iife_scopes.drain(..) {
+            scoping.scope_flags_mut(scope_id).remove(ScopeFlags::Function | ScopeFlags::Arrow);
+        }
+    }
+
     /// Remove this pass's dropped references from `Scoping`.
     pub(crate) fn prune_removed_references(&mut self) {
         // Disjoint-field borrows: `state.pass_changes` and `scoping` don't overlap.

@@ -160,7 +160,7 @@ fn test_fold_dead_for_lexical_initializer() {
     for kind in ["let", "const"] {
         test_unused(
             &format!("function f(){{for({kind} x=console.log('effect');false;){{}}}} f();"),
-            "(function() { console.log('effect'); })();",
+            "console.log('effect');",
         );
         test(
             &format!("for ({kind} x = foo(); false; update()) {{ body(); }}"),
@@ -303,7 +303,7 @@ fn remove_unreachable() {
     // hide that the block terminates.
     test(
         "function f() { { const a = g(); a.x = a; return a; function g() { return {} } } h(); }",
-        "function f() { { let a = function() { return {}; }(); return a.x = a, a; } }",
+        "function f() { { let a = {}; return a.x = a, a; } }",
     );
     test(
         "function f() { { const a = g(); return a.x = g(), a; function g() { return {} } } h(); }",

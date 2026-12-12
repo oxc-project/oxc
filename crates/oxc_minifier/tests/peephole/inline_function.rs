@@ -225,14 +225,14 @@ fn same_scope_skips() {
     // Inside a function body in script mode, the declaration is local and safe to inline.
     test_options_source_type(
         "function outer() { function f() { return g(); } return f(); } console.log(outer());",
-        "function outer() { return function() { return g(); }(); } console.log(outer());",
+        "function outer() { return g(); } console.log(outer());",
         SourceType::script(),
         &CompressOptions::smallest(),
     );
     // CommonJS top-level is wrapper-scoped, not global.
     test_options_source_type(
         "function f() { return g(); } console.log(f());",
-        "console.log(function() { return g(); }());",
+        "console.log(g());",
         SourceType::cjs(),
         &CompressOptions::smallest(),
     );
@@ -267,7 +267,12 @@ fn keep_names_and_annotations() {
     };
     test_options(
         "function foo() { return g(); } console.log(foo());",
-        "console.log(function foo() { return g(); }());",
+        "console.log(g());",
+        &keep_fn,
+    );
+    test_options(
+        "function foo() { return g(); } console.log(foo);",
+        "console.log(function foo() { return g(); });",
         &keep_fn,
     );
     // `async function await() {}` and `function* yield() {}` are valid sloppy declarations
@@ -303,7 +308,7 @@ fn keep_names_and_annotations() {
     );
     test_smallest(
         "/*#__NO_SIDE_EFFECTS__*/ function f() { return g(); } export const x = f();",
-        "export const x = /* @__PURE__ */ function() { return g(); }();",
+        "export const x = /* @__PURE__ */ g();",
     );
     test_smallest(
         "/*#__NO_SIDE_EFFECTS__*/ function f() { return g(); } export const x = f;",
@@ -318,16 +323,9 @@ fn keep_names_and_annotations() {
 
 #[test]
 fn unused_keep_still_inlines_single_use() {
-    test(
-        "function f() { return g(); } console.log(f());",
-        "console.log(function() { return g(); }());",
-    );
+    test("function f() { return g(); } console.log(f());", "console.log(g());");
     let options = CompressOptions { unused: CompressOptionsUnused::Keep, ..default_options() };
-    test_options(
-        "function f() { return g(); } console.log(f());",
-        "console.log(function() { return g(); }());",
-        &options,
-    );
+    test_options("function f() { return g(); } console.log(f());", "console.log(g());", &options);
 }
 
 #[test]
@@ -435,11 +433,11 @@ fn same_scope_positions_and_scoping() {
     // Statement heads: switch discriminant and with object are same-scope; loops and finally stay.
     test_smallest(
         "function f() { return g(); } switch (f()) { case 1: h(); break; case 2: k(); }",
-        "switch (function() { return g(); }()) { case 1: h(); break; case 2: k(); }",
+        "switch (g()) { case 1: h(); break; case 2: k(); }",
     );
     test_options_source_type(
         "function outer() { function f() { return g(); } with (f()) h(); } outer();",
-        "(function() { with (function() { return g(); }()) h(); })();",
+        "(function() { with (g()) h(); })();",
         SourceType::cjs(),
         &CompressOptions::smallest(),
     );
@@ -451,10 +449,7 @@ fn same_scope_positions_and_scoping() {
     test_same_smallest("function f() { return g(); } try { a(); } finally { h(f); }");
 
     // Expression forms.
-    test_smallest(
-        "function f() { return g(); } console.log(f?.());",
-        "console.log(function() { return g(); }());",
-    );
+    test_smallest("function f() { return g(); } console.log(f?.());", "console.log(g());");
     test_smallest(
         "function f(s) { return g(s); } console.log(f`a`);",
         "console.log(function(s) { return g(s); }`a`);",
@@ -478,13 +473,13 @@ fn same_scope_positions_and_scoping() {
     );
     test_options_source_type(
         "function c() { function arguments() { return g(); } return arguments(); } c();",
-        "(function() { return function() { return g(); }(); })();",
+        "g();",
         SourceType::cjs(),
         &CompressOptions::smallest(),
     );
     test_options_source_type(
         "function c(o) { with (o) { function f() { return g(); } console.log(f()); } } c(x);",
-        "(function(o) { with (o) console.log(function() { return g(); }()); })(x);",
+        "(function(o) { with (o) console.log(g()); })(x);",
         SourceType::cjs(),
         &CompressOptions::smallest(),
     );
@@ -505,17 +500,7 @@ fn many_candidates_map_lookup_and_partial_placement() {
          function f7() { return g(7); }
          function f8() { return g(8); }
          console.log(f0(), f1(), f2(), f3(), f4(), f5(), f6(), f7(), f8());",
-        "console.log(
-             function() { return g(0); }(),
-             function() { return g(1); }(),
-             function() { return g(2); }(),
-             function() { return g(3); }(),
-             function() { return g(4); }(),
-             function() { return g(5); }(),
-             function() { return g(6); }(),
-             function() { return g(7); }(),
-             function() { return g(8); }()
-         );",
+        "console.log(g(0), g(1), g(2), g(3), g(4), g(5), g(6), g(7), g(8));",
     );
     test_smallest(
         "function f0() { return g(0); }
@@ -530,16 +515,7 @@ fn many_candidates_map_lookup_and_partial_placement() {
          console.log(f0(), f1(), f2(), f3(), f4(), f5(), f6(), f7());
          export default f8;",
         "function f8() { return g(8); }
-         console.log(
-             function() { return g(0); }(),
-             function() { return g(1); }(),
-             function() { return g(2); }(),
-             function() { return g(3); }(),
-             function() { return g(4); }(),
-             function() { return g(5); }(),
-             function() { return g(6); }(),
-             function() { return g(7); }()
-         );
+         console.log(g(0), g(1), g(2), g(3), g(4), g(5), g(6), g(7));
          export default f8;",
     );
 }

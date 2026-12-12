@@ -303,9 +303,7 @@ mod terser_tests {
                 }());
             "#,
             r#"
-                (function() {
-                    return console.log("PASS"), "FAIL";
-                })();
+                console.log("PASS");
             "#,
             &["debug"],
         );
@@ -324,9 +322,7 @@ mod terser_tests {
                 }());
             "#,
             r#"
-                (function() {
-                    return console.log("PASS"), "FAIL";
-                })();
+                console.log("PASS");
             "#,
             &["debug"],
         );

@@ -58,7 +58,7 @@ fn inline_iife_arguments_preserves_side_effects() {
     // Redeclarations may replace the parameter before an earlier closure reads it.
     test_smallest(
         "(x => { function read() { effect(x) } function x() { sideEffect() } read() })(1);",
-        "(x => { function x() { sideEffect() } (function() { effect(x) })() })(1);",
+        "(x => { function x() { sideEffect() } effect(x) })(1);",
     );
 }
 
@@ -290,7 +290,11 @@ fn redeclared_falsy_var_is_not_assumed_falsy() {
     // traversal reaches the later declaration.
     test_smallest(
         "export function outer() { sideEffect(); var x = false; function read() { return x ? 'T' : 'F'; } var x = true; return read(); }",
-        "export function outer() { sideEffect(); var x = !1, x = !0; return function() { return x ? 'T' : 'F'; }(); }",
+        "export function outer() { return sideEffect(), 'T'; }",
+    );
+    test_smallest(
+        "export function outer() { sideEffect(); var x = false; function read() { return x ? 'T' : 'F'; } var x = true; return [read, read()]; }",
+        "export function outer() { sideEffect(); var x = !1; function read() { return x ? 'T' : 'F'; } var x = !0; return [read, read()]; }",
     );
     // A conditional `var` that redeclares a parameter may leave the argument
     // value untouched, so the falsy initializer is not the only runtime value.
@@ -307,7 +311,11 @@ fn redeclared_var_facts_are_disabled_before_first_use() {
     // immediately; invalidating the slot on the second visit is too late.
     test_smallest(
         "export function outer() { var x = false; function read() { return x ? 'ok' : 'fail'; } var x = true; return read(); }",
-        "export function outer() { var x = !1, x = !0; return function() { return x ? 'ok' : 'fail'; }(); }",
+        "export function outer() { return 'ok'; }",
+    );
+    test_smallest(
+        "export function outer() { var x = false; function read() { return x ? 'ok' : 'fail'; } var x = true; return [read, read()]; }",
+        "export function outer() { var x = !1; function read() { return x ? 'ok' : 'fail'; } var x = !0; return [read, read()]; }",
     );
 }
 
@@ -334,7 +342,7 @@ fn redeclared_vars_are_not_assumed_fresh() {
     // even though traversal sees it while the first declaration's fact is set.
     test_smallest(
         "export function outer(o) { var x = {}; function write() { x.p = 1; } var x = o; write(); }",
-        "export function outer(o) { var x = {}, x = o; (function() { x.p = 1; })(); }",
+        "export function outer(o) { var x = {}, x = o; x.p = 1; }",
     );
 }
 
@@ -354,7 +362,7 @@ fn unconditional_var_declarator_positions_still_inline() {
     // Unconditional declarators at the body top keep inlining.
     test_options(
         "function t() { var flag = false; return () => flag ? 'a' : 'b'; } NOOP(t());",
-        "NOOP(function() { return () => 'b'; }());",
+        "NOOP(() => 'b');",
         &options,
     );
     // Direct declarations terminate at the module's ProgramBody ancestor.
@@ -380,15 +388,12 @@ fn readonly_var() {
     // statement before the `var` can run code that reads it.
     test_smallest(
         "var used = false; function test() { if (used) return 123; return 321; } log(test());",
-        "log(function() { return 321; }());",
+        "log(321);",
     );
 
     // Multiple readonly vars in a row — every preceding statement is itself a
     // safe `var = literal` so each one is inlineable in turn.
-    test_smallest(
-        "var a = 1; var b = 2; function f() { return a + b; } log(f());",
-        "log(function() { return 3; }());",
-    );
+    test_smallest("var a = 1; var b = 2; function f() { return a + b; } log(f());", "log(3);");
 }
 
 #[test]
@@ -398,7 +403,7 @@ fn readonly_var_unsafe_preceding_call() {
     // `foo` to `true` would change observable behavior — `foo` must stay.
     test_smallest(
         "output(); var foo = true; function output() { if (!foo) log('foo'); }",
-        "(function() { foo || log('foo'); })(); var foo = !0;",
+        "foo || log('foo'); var foo = !0;",
     );
 }
 
@@ -432,7 +437,11 @@ fn readonly_var_reassigned_cross_function_read() {
     // wrong once `foo = 2` runs before `f()` is called.
     test_smallest(
         "var foo = 1; foo = 2; function f() { return foo; } log(f());",
-        "var foo = 1; foo = 2, log(function() { return foo; }());",
+        "var foo = 1; foo = 2, log(foo);",
+    );
+    test_smallest(
+        "var foo = 1; foo = 2; function f() { return foo; } log(f(), f());",
+        "var foo = 1; foo = 2; function f() { return foo; } log(f(), f());",
     );
 }
 
@@ -441,10 +450,7 @@ fn readonly_var_reader_declared_before_var() {
     // Single-use `f` is inlined after `var foo = true`, letting the next pass
     // fold `foo` to `!0`. When `f` is multi-use and stays declared before
     // `var foo`, the constant isn't recorded until `exit_variable_declarator`.
-    test_smallest(
-        "function f() { return foo; } var foo = true; log(f());",
-        "log(function() { return !0; }());",
-    );
+    test_smallest("function f() { return foo; } var foo = true; log(f());", "log(!0);");
     test_smallest(
         "function f() { return foo; } var foo = true; log(f(), f());",
         "function f() { return foo; } var foo = !0; log(f(), f());",
@@ -502,11 +508,11 @@ fn readonly_var_through_declarative_exports() {
     // and a later var stays inlineable.
     test_smallest(
         "export function helper() {} export var A = 1; var b = 2; function f() { return b; } log(f());",
-        "export function helper() {} export var A = 1; log(function() { return 2; }());",
+        "export function helper() {} export var A = 1; log(2);",
     );
     test_smallest(
         "export default function helper() {} var b = 2; function f() { return b; } log(f());",
-        "export default function helper() {} log(function() { return 2; }());",
+        "export default function helper() {} log(2);",
     );
 }
 
@@ -516,7 +522,11 @@ fn readonly_var_export_default_expression_breaks_prelude() {
     // can call user code. A later var must not inline.
     test_smallest(
         "export default sideEffect(); var b = 2; function f() { return b; } log(f());",
-        "export default sideEffect(); var b = 2; log(function() { return b; }());",
+        "export default sideEffect(); log(2);",
+    );
+    test_smallest(
+        "export default sideEffect(); var b = 2; export function f() { return b; }",
+        "export default sideEffect(); var b = 2; export function f() { return b; }",
     );
 }
 
@@ -527,7 +537,7 @@ fn readonly_var_unsafe_destructuring_default_prelude() {
     // would observe `true` instead of the required hoisted `undefined`.
     test_smallest(
         "var [x = inner()] = ''; var flag = true; function inner() { return flag; } log(x);",
-        "var [x = function() { return flag; }()] = '', flag = !0; log(x);",
+        "var [x = flag] = '', flag = !0; log(x);",
     );
 }
 
@@ -538,7 +548,7 @@ fn readonly_var_in_function_body() {
     // which substitute_single_use_symbol can't reach.
     test_smallest(
         "function outer() { var flag = false; function inner() { return flag ? 1 : 2; } return inner(); } log(outer());",
-        "log(function() { return function() { return 2; }(); }());",
+        "log(2);",
     );
 }
 
@@ -549,7 +559,11 @@ fn readonly_var_in_function_body_unsafe_preceding_call() {
     // reads `flag` as `undefined`. Skip.
     test_smallest(
         "function outer() { sideEffect(); var flag = true; function inner() { return flag; } return inner(); } log(outer());",
-        "log(function() { sideEffect(); var flag = !0; return function() { return flag; }(); }());",
+        "log((sideEffect(), !0));",
+    );
+    test_smallest(
+        "function outer() { sideEffect(inner); var flag = true; function inner() { return flag; } return inner(); } log(outer());",
+        "log(function() { sideEffect(inner); var flag = !0; function inner() { return flag; } return inner(); }());",
     );
 }
 
@@ -573,7 +587,7 @@ fn readonly_var_after_type_declaration() {
     // stays inlineable.
     test_options_source_type(
         "type T = number; interface I {} var b = 2; function f() { return b; } log(f());",
-        "type T = number; interface I {} log(function() { return 2; }());",
+        "type T = number; interface I {} log(2);",
         SourceType::ts().with_module(true),
         &CompressOptions::smallest(),
     );
@@ -592,10 +606,12 @@ fn fold_writeonce_falsy_var_in_boolean_context() {
     // the hoisting gate withholds value-context folding; boolean context is sound.
     test_smallest("g(); var h = false; function f() { if (h) a() } f()", "g();");
 
+    test_smallest("g(); var h = false; function f() { sink(h) } f()", "g(), sink(!1);");
+
     // Value context must NOT fold (a pre-init read would observe `undefined`).
     test_smallest(
-        "g(); var h = false; function f() { sink(h) } f()",
-        "g(); var h = !1; (function() { sink(h); })();",
+        "g(f); var h = false; function f() { sink(h) }",
+        "g(function() { sink(h); }); var h = !1;",
     );
     // Reassigned => not write-once => not folded.
     test_smallest("var h = false; h = 1; if (h) a()", "var h = !1; h = 1, h && a();");
@@ -622,7 +638,7 @@ fn r#const() {
     // A constant with a statically unknown type can still be a string.
     test_options(
         "function f() { const y = (true ? '5' : true) + 1; return [y, y]; } log(f());",
-        "log(function() { return ['51', '51']; }());",
+        "log(['51', '51']);",
         &options,
     );
     test_options(

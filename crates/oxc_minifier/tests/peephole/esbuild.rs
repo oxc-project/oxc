@@ -1298,7 +1298,7 @@ fn test_flatten_values() {
     test("(function() {})()", "");
     test("(function*() {})()", "");
     test("(async function() {})()", "");
-    test("(function() { a() })()", "(function() { a();})();");
+    test("(function() { a() })()", "a();");
     test("(function*() { a() })()", "(function* () { a();})();");
     test("(async function() { a() })()", "(async function() { a();})();");
     test("(() => x)()", "x;");

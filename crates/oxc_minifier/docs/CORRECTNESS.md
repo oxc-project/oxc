@@ -161,10 +161,11 @@ what it changed in `PassChanges` (`src/state.rs`):
 
 - removed references;
 - dropped direct `eval` calls;
+- scopes of unwrapped IIFEs whose bodies moved into the caller;
 - dropped declarations of redeclared symbols.
 
-The `ctx.replace_*` and `ctx.drop_*` helpers fill this journal (the checklist is
-in [AGENTS.md](../AGENTS.md#semantic-bookkeeping-checklist)).
+The `ctx.replace_*`, `ctx.drop_*` and `ctx.dissolve_iife_scope` helpers fill this
+journal (the checklist is in [AGENTS.md](../AGENTS.md#semantic-bookkeeping-checklist)).
 
 ### Facts may only over-approximate within a pass
 
@@ -180,6 +181,8 @@ used":
 - reference flags are only ever added;
 - `ScopeFlags::DirectEval` stays set until the flush re-derives it from the live
   `eval` calls;
+- moved references keep their scope IDs and still cross the old IIFE boundary
+  until the flush clears its `Function` and `Arrow` flags;
 - a dropped redeclaration stays recorded until the flush prunes it.
 
 The one exception is the usage table (`SymbolState::usage`): the drop helpers
@@ -201,7 +204,8 @@ At the end of Normalize and of every peephole pass, the flush:
 1. removes the journaled references from every resolved-reference list;
 2. if a direct `eval` was dropped, recomputes `DirectEval` from the live calls;
 3. prunes dropped redeclarations;
-4. reruns function liveness when its inputs changed.
+4. clears the function boundaries of unwrapped IIFEs;
+5. reruns function liveness when its inputs changed.
 
 After the flush, `Scoping` matches the AST and the usage table again, and the
 next pass starts from exact facts. Apart from the usage table, the pass that
