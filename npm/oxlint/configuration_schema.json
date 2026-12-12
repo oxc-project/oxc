@@ -3718,6 +3718,26 @@
         "jsdoc/implements-on-classes": {
           "$ref": "#/definitions/RuleNoConfig"
         },
+        "jsdoc/informative-docs": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/RuleNoConfig"
+            },
+            {
+              "type": "array",
+              "items": [
+                {
+                  "$ref": "#/definitions/AllowWarnDeny"
+                },
+                {
+                  "$ref": "#/definitions/InformativeDocsConfig"
+                }
+              ],
+              "maxItems": 2,
+              "minItems": 2
+            }
+          ]
+        },
         "jsdoc/no-bad-blocks": {
           "anyOf": [
             {
@@ -12348,6 +12368,55 @@
             "$ref": "#/definitions/ModuleStylesOverride"
           },
           "markdownDescription": "Per-module import style preferences.\n\nEach key is a module specifier. Set the value to `false` to disable checking for the\nmodule, or to an object that allows one or more import styles. The available styles are\n`unassigned`, `default`, `namespace`, and `named`. When `extendDefaultStyles` is `true`,\nthese entries extend the built-in defaults instead of replacing them.\n\nThe default module preferences are default imports for `chalk`, `path`, and `node:path`,\nand named imports for `util` and `node:util`.\n\nWith `{ \"styles\": { \"node:util\": { \"named\": true, \"default\": false } } }`,\nexamples of **incorrect** code:\n```js\nimport util from \"node:util\";\n```\n\nExamples of **correct** code:\n```js\nimport {promisify} from \"node:util\";\n```"
+        }
+      },
+      "additionalProperties": false
+    },
+    "InformativeDocsConfig": {
+      "type": "object",
+      "properties": {
+        "aliases": {
+          "description": "Words that are treated as synonyms (aliases) of the key word when comparing against\nthe documented name.",
+          "default": {
+            "a": [
+              "an",
+              "our"
+            ]
+          },
+          "type": "object",
+          "additionalProperties": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "markdownDescription": "Words that are treated as synonyms (aliases) of the key word when comparing against\nthe documented name."
+        },
+        "excludedTags": {
+          "description": "Tags whose descriptions are not checked.",
+          "default": [],
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "markdownDescription": "Tags whose descriptions are not checked."
+        },
+        "uselessWords": {
+          "description": "Words that are ignored when looking for one that adds meaning.",
+          "default": [
+            "a",
+            "an",
+            "i",
+            "in",
+            "of",
+            "s",
+            "the"
+          ],
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "markdownDescription": "Words that are ignored when looking for one that adds meaning."
         }
       },
       "additionalProperties": false
