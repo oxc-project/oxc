@@ -110,7 +110,7 @@ export type JestFnType = "hook" | "describe" | "test" | "expect" | "jest" | "unk
 export type SnapshotHintMode = "always" | "multi";
 /**
  * Allows enforcing that titles must match or must not match a given Regular Expression, with an optional message.
- * An object can be provided to apply different Regular Expressions (with optional messages) to specific test function groups (describe, test, and it).
+ * An object can be provided to apply different Regular Expressions (with optional messages) to specific test function groups (`describe`, `test`, and `it`).
  */
 export type TitleMatcher =
   | {

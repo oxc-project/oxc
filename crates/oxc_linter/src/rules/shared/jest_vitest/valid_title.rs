@@ -220,7 +220,7 @@ enum MatchKind {
 }
 
 /// Allows enforcing that titles must match or must not match a given Regular Expression, with an optional message.
-/// An object can be provided to apply different Regular Expressions (with optional messages) to specific test function groups (describe, test, and it).
+/// An object can be provided to apply different Regular Expressions (with optional messages) to specific test function groups (`describe`, `test`, and `it`).
 #[derive(Debug, Deserialize, JsonSchema)]
 #[serde(untagged, deny_unknown_fields)]
 pub enum TitleMatcher {

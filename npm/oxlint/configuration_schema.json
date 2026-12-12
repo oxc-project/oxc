@@ -19909,7 +19909,7 @@
       "additionalProperties": false
     },
     "TitleMatcher": {
-      "description": "Allows enforcing that titles must match or must not match a given Regular Expression, with an optional message.\nAn object can be provided to apply different Regular Expressions (with optional messages) to specific test function groups (describe, test, and it).",
+      "description": "Allows enforcing that titles must match or must not match a given Regular Expression, with an optional message.\nAn object can be provided to apply different Regular Expressions (with optional messages) to specific test function groups (`describe`, `test`, and `it`).",
       "anyOf": [
         {
           "type": "object",
@@ -19930,7 +19930,7 @@
           "$ref": "#/definitions/TitlePattern"
         }
       ],
-      "markdownDescription": "Allows enforcing that titles must match or must not match a given Regular Expression, with an optional message.\nAn object can be provided to apply different Regular Expressions (with optional messages) to specific test function groups (describe, test, and it)."
+      "markdownDescription": "Allows enforcing that titles must match or must not match a given Regular Expression, with an optional message.\nAn object can be provided to apply different Regular Expressions (with optional messages) to specific test function groups (`describe`, `test`, and `it`)."
     },
     "TitlePattern": {
       "anyOf": [
