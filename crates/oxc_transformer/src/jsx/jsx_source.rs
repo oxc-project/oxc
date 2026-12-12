@@ -34,9 +34,8 @@
 //! * Babel plugin implementation: <https://github.com/babel/babel/blob/v7.26.2/packages/babel-plugin-transform-react-jsx-source/src/index.ts>
 
 use oxc_ast::ast::*;
-use oxc_data_structures::rope::{Rope, get_line_column};
 use oxc_span::SPAN;
-use oxc_syntax::symbol::SymbolFlags;
+use oxc_syntax::{line_terminator::LineTerminatorSplitter, symbol::SymbolFlags};
 use oxc_traverse::{BoundIdentifier, Traverse};
 
 use crate::{context::TraverseCtx, state::TransformState};
@@ -46,12 +45,12 @@ const FILE_NAME_VAR: &str = "jsxFileName";
 
 pub struct JsxSource<'a> {
     filename_var: Option<BoundIdentifier<'a>>,
-    source_rope: Option<Rope>,
+    line_starts: Vec<u32>,
 }
 
 impl JsxSource<'_> {
     pub fn new() -> Self {
-        Self { filename_var: None, source_rope: None }
+        Self { filename_var: None, line_starts: Vec::new() }
     }
 }
 
@@ -78,12 +77,21 @@ impl<'a> JsxSource<'a> {
     /// Column number is in UTF-16 characters, and starts at 1.
     ///
     /// This matches Babel's output.
+    #[expect(clippy::cast_possible_truncation)]
     pub fn get_line_column(&mut self, offset: u32, ctx: &TraverseCtx<'a>) -> (u32, u32) {
-        let source_rope =
-            self.source_rope.get_or_insert_with(|| Rope::from_str(ctx.state.source_text));
-        let (line, column) = get_line_column(source_rope, offset, ctx.state.source_text);
-        // line and column are zero-indexed, but we want 1-indexed
-        (line + 1, column + 1)
+        let source_text = ctx.state.source_text;
+        if self.line_starts.is_empty() {
+            self.line_starts.push(0);
+            self.line_starts.extend(
+                LineTerminatorSplitter::new(source_text)
+                    .skip(1)
+                    .map(|line| source_text.substr_range(line).unwrap().start as u32),
+            );
+        }
+        let line = self.line_starts.partition_point(|&start| start <= offset);
+        let line_start = self.line_starts[line - 1] as usize;
+        let column = source_text[line_start..offset as usize].encode_utf16().count();
+        (line as u32, column as u32 + 1)
     }
 
     pub fn get_object_property_kind_for_jsx_plugin(
@@ -118,9 +126,6 @@ impl<'a> JsxSource<'a> {
         }
 
         let key = JSXAttributeName::new_identifier(SPAN, SOURCE, ctx);
-        // TODO: We shouldn't calculate line + column from scratch each time as it's expensive.
-        // Build a table of byte indexes of each line's start on first usage, and save it.
-        // Then calculate line and column from that.
         let (line, column) = self.get_line_column(elem.span.start, ctx);
         let object = self.get_source_object(line, column, ctx);
         let value =
