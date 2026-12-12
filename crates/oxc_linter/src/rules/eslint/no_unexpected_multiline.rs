@@ -1,4 +1,7 @@
-use oxc_ast::{AstKind, ast::BinaryOperator};
+use oxc_ast::{
+    AstKind,
+    ast::{Argument, BinaryOperator, CallExpression},
+};
 use oxc_diagnostics::OxcDiagnostic;
 use oxc_macros::declare_oxc_lint;
 use oxc_span::{GetSpan, Span};
@@ -134,7 +137,14 @@ impl Rule for NoUnexpectedMultiline {
                         no_unexpected_multiline_diagnostic(&DiagnosticKind::FunctionCall {
                             open_paren_span: paren_span,
                         }),
-                        |fixer| fixer.insert_text_before_range(paren_span, ";"),
+                        |fixer| {
+                            if !arguments_form_expression(call_expr, ctx)
+                                || !can_split_statement(node, ctx)
+                            {
+                                return fixer.noop();
+                            }
+                            fixer.insert_text_before_range(paren_span, ";")
+                        },
                     );
                 }
             }
@@ -151,7 +161,12 @@ impl Rule for NoUnexpectedMultiline {
                         no_unexpected_multiline_diagnostic(&DiagnosticKind::PropertyAccess {
                             open_bracket_span: bracket_span,
                         }),
-                        |fixer| fixer.insert_text_before_range(bracket_span, ";"),
+                        |fixer| {
+                            if !can_split_statement(node, ctx) {
+                                return fixer.noop();
+                            }
+                            fixer.insert_text_before_range(bracket_span, ";")
+                        },
                     );
                 }
             }
@@ -170,7 +185,12 @@ impl Rule for NoUnexpectedMultiline {
                         no_unexpected_multiline_diagnostic(&DiagnosticKind::TaggedTemplate {
                             backtick_span,
                         }),
-                        |fixer| fixer.insert_text_before_range(backtick_span, ";"),
+                        |fixer| {
+                            if !can_split_statement(node, ctx) {
+                                return fixer.noop();
+                            }
+                            fixer.insert_text_before_range(backtick_span, ";")
+                        },
                     );
                 }
             }
@@ -222,13 +242,98 @@ impl Rule for NoUnexpectedMultiline {
                         no_unexpected_multiline_diagnostic(&DiagnosticKind::Division {
                             slash_span,
                         }),
-                        |fixer| fixer.insert_text_before_range(slash_span, ";"),
+                        |fixer| {
+                            if !can_split_statement(node, ctx) {
+                                return fixer.noop();
+                            }
+                            fixer.insert_text_before_range(slash_span, ";")
+                        },
                     );
                 }
             }
             _ => {}
         }
     }
+}
+
+/// Whether the code still parses after inserting `;` inside `node`, right after its first part
+/// (the callee, object, tag or numerator). The code before the `;` has to be a complete
+/// statement, so nothing that encloses `node` may be left open, as in `foo(a\n(b))`.
+fn can_split_statement(node: &AstNode, ctx: &LintContext) -> bool {
+    let mut child_span = node.kind().span();
+    for parent in ctx.nodes().ancestors(node.id()) {
+        let can_continue = match parent.kind() {
+            AstKind::ExpressionStatement(_)
+            | AstKind::ReturnStatement(_)
+            | AstKind::ThrowStatement(_)
+            | AstKind::ExportDefaultDeclaration(_) => {
+                return can_end_statement(parent, ctx);
+            }
+            AstKind::VariableDeclaration(_) => {
+                return !matches!(
+                    ctx.nodes().parent_kind(parent.id()),
+                    AstKind::ForStatement(_)
+                        | AstKind::ForInStatement(_)
+                        | AstKind::ForOfStatement(_)
+                ) && can_end_statement(parent, ctx);
+            }
+            // `class C { a = b\n[c] }` becomes a field with a computed key.
+            AstKind::PropertyDefinition(prop) => {
+                return matches!(node.kind(), AstKind::ComputedMemberExpression(_))
+                    && prop.value.as_ref().is_some_and(|value| value.span() == child_span);
+            }
+            AstKind::VariableDeclarator(decl) => {
+                decl.init.as_ref().is_some_and(|init| init.span() == child_span)
+            }
+            AstKind::CallExpression(call) => call.callee.span() == child_span,
+            AstKind::StaticMemberExpression(member) => member.object.span() == child_span,
+            AstKind::ComputedMemberExpression(member) => member.object.span() == child_span,
+            AstKind::PrivateFieldExpression(member) => member.object.span() == child_span,
+            AstKind::TaggedTemplateExpression(tagged) => tagged.tag.span() == child_span,
+            AstKind::AssignmentExpression(assign) => assign.right.span() == child_span,
+            AstKind::ConditionalExpression(cond) => cond.consequent.span() != child_span,
+            // The body of `() => a\n(b)`
+            AstKind::ArrowFunctionExpression(_)
+            | AstKind::AwaitExpression(_)
+            | AstKind::BinaryExpression(_)
+            | AstKind::ChainExpression(_)
+            | AstKind::LogicalExpression(_)
+            | AstKind::SequenceExpression(_)
+            | AstKind::TSAsExpression(_)
+            | AstKind::TSNonNullExpression(_)
+            | AstKind::TSSatisfiesExpression(_)
+            | AstKind::UnaryExpression(_)
+            | AstKind::YieldExpression(_) => true,
+            _ => false,
+        };
+        if !can_continue {
+            return false;
+        }
+        child_span = parent.kind().span();
+    }
+    false
+}
+
+/// An extra `;` ends `statement` early. That breaks `if (a) b\n(c)\nelse d` and
+/// `do a\n(b)\nwhile (c)`, which need a single statement before `else` or `while`.
+fn can_end_statement(statement: &AstNode, ctx: &LintContext) -> bool {
+    match ctx.nodes().parent_kind(statement.id()) {
+        AstKind::IfStatement(if_stmt) => {
+            if_stmt.alternate.is_none() || if_stmt.consequent.span() != statement.kind().span()
+        }
+        AstKind::DoWhileStatement(_) => false,
+        _ => true,
+    }
+}
+
+/// `(b)` in `a\n(b)` turns into a parenthesized expression, which can't be empty, spread or
+/// end with a comma.
+fn arguments_form_expression(call: &CallExpression, ctx: &LintContext) -> bool {
+    let Some(last) = call.arguments.last() else {
+        return false;
+    };
+    !call.arguments.iter().any(Argument::is_spread)
+        && ctx.find_next_token_within(last.span().end, call.span.end, ",").is_none()
 }
 
 // based on ESLint source: REGEX_FLAG_MATCHER = /^[gimsuy]+$/u;
@@ -387,7 +492,29 @@ fn test() {
     ];
 
     // TODO: add more fixer tests
-    let fix = vec![("var a = b\n(x || y).doSomething()", "var a = b\n;(x || y).doSomething()")];
+    let fix = vec![
+        ("var a = b\n(x || y).doSomething()", "var a = b\n;(x || y).doSomething()"),
+        ("const f = () => a\n(b)", "const f = () => a\n;(b)"),
+        ("x = a\n[b].forEach(f)", "x = a\n;[b].forEach(f)"),
+        ("if (a) b\n(c)", "if (a) b\n;(c)"),
+        ("class C { a = b\n[c] }", "class C { a = b\n;[c] }"),
+        // `;` would leave the code before it incomplete
+        ("foo(a\n(b))", "foo(a\n(b))"),
+        ("f(a\n[0])", "f(a\n[0])"),
+        ("f(a\n`b`)", "f(a\n`b`)"),
+        ("f(a\n/b/g)", "f(a\n/b/g)"),
+        ("const x = { k: a\n(b) }", "const x = { k: a\n(b) }"),
+        ("if (a\n(b)) {}", "if (a\n(b)) {}"),
+        ("x ? a\n(b) : c", "x ? a\n(b) : c"),
+        ("for (let i = a\n(b); i; ) {}", "for (let i = a\n(b); i; ) {}"),
+        ("if (a) b\n(c)\nelse d", "if (a) b\n(c)\nelse d"),
+        ("do a\n(b)\nwhile (c)", "do a\n(b)\nwhile (c)"),
+        ("class C { a = b\n(c) }", "class C { a = b\n(c) }"),
+        // `;(...)` would not be a valid expression
+        ("x = a\n()", "x = a\n()"),
+        ("x = a\n(...b)", "x = a\n(...b)"),
+        ("x = a\n(b,)", "x = a\n(b,)"),
+    ];
 
     Tester::new(NoUnexpectedMultiline::NAME, NoUnexpectedMultiline::PLUGIN, pass, fail)
         .expect_fix(fix)
