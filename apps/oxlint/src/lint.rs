@@ -940,13 +940,14 @@ mod test {
     #[test]
     #[cfg(all(not(target_os = "windows"), not(target_endian = "big")))]
     fn report_fixed_files_across_lint_passes() {
-        let temp = tempfile::tempdir().unwrap();
+        // Keep the project under the workspace so Oxlint can find node_modules/.bin/tsgolint.
+        let temp = tempfile::tempdir_in("fixtures/cli").unwrap();
         let cwd = temp.path();
         fs::copy("fixtures/cli/tsgolint_fix/tsconfig.json", cwd.join("tsconfig.json")).unwrap();
         let source = "const str: string = 'hello';\nexport const value = str as string;\n";
         fs::write(cwd.join("a.ts"), source).unwrap();
         fs::write(cwd.join("b.ts"), format!("{source}if (str) run();\n")).unwrap();
-        let (_, result) = Tester::new().with_cwd(cwd.to_owned()).test_output(&[
+        let (stdout, result) = Tester::new().with_cwd(cwd.to_owned()).test_output(&[
             "--fix",
             "--type-aware",
             "-D",
@@ -957,7 +958,7 @@ mod test {
             "a.ts",
             "b.ts",
         ]);
-        assert!(matches!(result, CliRunResult::LintSucceeded), "{result:?}");
+        assert!(matches!(result, CliRunResult::LintSucceeded), "{result:?}\n{stdout}");
         let paths: Vec<std::path::PathBuf> =
             serde_json::from_slice(&fs::read(cwd.join("writes.json")).unwrap()).unwrap();
         assert_eq!(paths, [cwd.join("a.ts"), cwd.join("b.ts")]);
