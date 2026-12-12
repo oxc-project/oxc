@@ -30,21 +30,17 @@ function deserializeWith(buffer, sourceTextInput, sourceStartPosInput, sourceByt
   float64 = buffer.float64;
   sourceText = sourceTextInput;
   sourceStartPos = sourceStartPosInput;
-  // Find first non-ASCII byte in source region.
+  // Get position of first non-ASCII byte in source region.
+  // Rust side writes its offset relative to start of source text into `RawTransferMetadata`.
+  // If source text is all ASCII, it's the end of source text.
   // `sourceText.substr()` can be used for strings which are within source text and ending before
   // this position, since byte offsets equal char offsets in the all-ASCII prefix.
-  // Also decode source text as Latin-1 (or reuse `sourceText` if it's all ASCII).
-  if (sourceText.length === sourceByteLen) {
-    firstNonAsciiPos = sourceStartPos + sourceByteLen;
-    sourceTextLatin = sourceText;
-  } else {
-    let i = sourceStartPos,
-      sourceEndPos = sourceStartPos + sourceByteLen;
-    for (; i < sourceEndPos && uint8[i] < 128; i++);
-    firstNonAsciiPos = i;
-    sourceTextLatin = latin1Slice.call(uint8, sourceStartPos, sourceEndPos);
-  }
-  let data = deserialize(int32[536870892]);
+  firstNonAsciiPos = sourceStartPos + int32[536870894];
+  sourceTextLatin =
+    sourceText.length === sourceByteLen
+      ? sourceText
+      : latin1Slice.call(uint8, sourceStartPos, sourceStartPos + sourceByteLen);
+  let data = deserialize(int32[536870891]);
   resetBuffer();
   return data;
 }

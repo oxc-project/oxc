@@ -304,6 +304,8 @@ fn parse_source(
 
     let span_converter = Utf8ToUtf16::new(source_text);
 
+    let first_non_ascii_offset = span_converter.first_non_ascii_offset();
+
     // Convert tokens.
     // `experimentalTokens` option is only honored when `tokens` Cargo feature is enabled.
     // Otherwise, parser doesn't collect tokens, and `tokens_offset` / `tokens_len` are 0.
@@ -349,6 +351,7 @@ fn parse_source(
         data_offset,
         tokens_offset,
         tokens_len,
+        first_non_ascii_offset,
         is_ts,
         is_jsx: false,
         has_bom: false,

@@ -773,6 +773,8 @@ impl Linter {
             Utf8ToUtf16::new(source_text)
         };
 
+        let first_non_ascii_offset = span_converter.first_non_ascii_offset();
+
         // Convert the end of the (trimmed) source text to the UTF-16 offsets used by JS plugins.
         let mut source_text_utf16_len = source_text_utf8_end;
         if let Some(mut converter) = span_converter.converter() {
@@ -815,6 +817,7 @@ impl Linter {
             data_offset: program_offset,
             tokens_offset,
             tokens_len,
+            first_non_ascii_offset,
             is_ts,
             is_jsx,
             has_bom,

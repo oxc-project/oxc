@@ -146,6 +146,7 @@ fn generate_deserializers(
     // Prelude to generated deserializer.
     // Defines the main `deserialize` function.
     let data_pointer_pos_32 = consts.data_pointer_pos / 4;
+    let first_non_ascii_offset_pos_32 = consts.first_non_ascii_offset_pos / 4;
 
     #[rustfmt::skip]
     let mut code = format!("
@@ -204,22 +205,19 @@ fn generate_deserializers(
             sourceText = sourceTextInput;
             sourceStartPos = sourceStartPosInput;
 
-            const sourceIsAscii = sourceText.length === sourceByteLen;
-
-            // Find first non-ASCII byte in source region.
+            // Get position of first non-ASCII byte in source region.
+            // Rust side writes its offset relative to start of source text into `RawTransferMetadata`.
+            // If source text is all ASCII, it's the end of source text.
             // `sourceText.substr()` can be used for strings which are within source text and ending before
             // this position, since byte offsets equal char offsets in the all-ASCII prefix.
-            // Also decode source text as Latin-1 (or reuse `sourceText` if it's all ASCII).
+            firstNonAsciiPos = sourceStartPos + int32[{first_non_ascii_offset_pos_32}];
+
+            // Decode source text as Latin-1 (or reuse `sourceText` if it's all ASCII)
+            const sourceIsAscii = sourceText.length === sourceByteLen;
             if (sourceIsAscii === true) {{
-                firstNonAsciiPos = sourceStartPos + sourceByteLen;
                 sourceTextLatin = sourceText;
             }} else {{
-                let i = sourceStartPos;
-                const sourceEndPos = sourceStartPos + sourceByteLen;
-                for (; i < sourceEndPos && uint8[i] < 128; i++);
-                firstNonAsciiPos = i;
-
-                sourceTextLatin = latin1Slice.call(uint8, sourceStartPos, sourceEndPos);
+                sourceTextLatin = latin1Slice.call(uint8, sourceStartPos, sourceStartPos + sourceByteLen);
             }}
 
             const data = deserialize(int32[{data_pointer_pos_32}]);
@@ -1689,6 +1687,8 @@ struct Constants {
     tokens_offset_pos: u32,
     /// Offset within buffer of `u32` containing number of lexer `Token`s
     tokens_len_pos: u32,
+    /// Offset within buffer of `u32` containing offset of first non-ASCII byte in source text
+    first_non_ascii_offset_pos: u32,
     /// Offset of `Program` in buffer, relative to position of `RawTransferData`
     program_offset: u32,
     /// Offset of `u32` source text start pos, relative to position of `Program`
@@ -1736,6 +1736,7 @@ fn generate_constants(consts: Constants) -> (String, TokenStream) {
         comment_line_kind,
         raw_metadata_size,
         raw_metadata_align,
+        ..
     } = consts;
 
     let data_pointer_pos_32 = data_pointer_pos / 4;
@@ -1955,6 +1956,8 @@ fn get_constants(schema: &Schema) -> Constants {
         raw_metadata_pos + raw_metadata_struct.field_by_name("tokens_offset").offset_64();
     let tokens_len_pos =
         raw_metadata_pos + raw_metadata_struct.field_by_name("tokens_len").offset_64();
+    let first_non_ascii_offset_pos =
+        raw_metadata_pos + raw_metadata_struct.field_by_name("first_non_ascii_offset").offset_64();
 
     let program_offset = schema
         .type_by_name("RawTransferData")
@@ -1990,6 +1993,7 @@ fn get_constants(schema: &Schema) -> Constants {
         has_bom_pos,
         tokens_offset_pos,
         tokens_len_pos,
+        first_non_ascii_offset_pos,
         program_offset,
         source_start_offset,
         source_len_offset,
