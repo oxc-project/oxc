@@ -184,6 +184,10 @@ impl<'a, State> TraverseCtx<'a, State> {
     ) -> ScopeId {
         self.scoping.insert_scope_below_statements(stmts, flags)
     }
+
+    pub(crate) fn reparent_scope(&mut self, scope_id: ScopeId, new_parent_id: ScopeId) {
+        self.scoping.scoping_mut().set_scope_parent_id(scope_id, Some(new_parent_id));
+    }
 }
 
 // Methods used internally within crate

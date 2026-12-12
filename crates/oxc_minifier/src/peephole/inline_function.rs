@@ -1,9 +1,10 @@
-use oxc_allocator::{ArenaBox, ArenaVec};
+use oxc_allocator::{ArenaBox, ArenaVec, GetAllocator};
 use oxc_ast::ast::*;
-use oxc_ast_visit::{VisitJsMut, walk_js_mut};
+use oxc_ast_visit::{VisitJs, VisitJsMut, walk_js_mut};
+use oxc_ecmascript::BoundNames;
 use oxc_semantic::{ScopeFlags, Scoping};
 use oxc_span::SPAN;
-use oxc_str::IdentHashSet;
+use oxc_str::{ArenaIdentHashSet, Ident, IdentHashSet};
 use oxc_syntax::{operator::UnaryOperator, scope::ScopeId, symbol::SymbolId};
 
 use super::PeepholeOptimizations;
@@ -18,7 +19,7 @@ struct Candidate {
 
 impl<'a> PeepholeOptimizations {
     /// Inline single-use `FunctionDeclaration`s into their sole expression
-    /// reference within the same scope.
+    /// reference in the same scope or a non-repeating descendant block.
     pub(super) fn inline_single_use_function_declarations(
         stmts: &mut ArenaVec<'a, Statement<'a>>,
         ctx: &mut TraverseCtx<'a>,
@@ -31,7 +32,7 @@ impl<'a> PeepholeOptimizations {
             return;
         }
 
-        let mut candidates = Candidate::collect(stmts, ctx);
+        let (mut candidates, visit_blocks) = Candidate::collect(stmts, ctx);
         if candidates.is_empty() {
             return;
         }
@@ -43,10 +44,17 @@ impl<'a> PeepholeOptimizations {
         // become EmptyStatement and are dropped by minimize_statements without
         // drop_statement.
         let mut remaining = candidates.len();
+        let mut bindings = BlockBindings {
+            names: ArenaIdentHashSet::new_in(ctx.allocator()),
+            stack: ArenaVec::new_in(ctx),
+        };
         for stmt_idx in 0..stmts.len() {
             let (before, rest) = stmts.split_at_mut(stmt_idx);
             let Some((current, after)) = rest.split_first_mut() else { unreachable!() };
             let mut inliner = FunctionInliner {
+                visit_blocks,
+                destination: ctx.current_scope_id(),
+                bindings: &mut bindings,
                 ctx,
                 candidates: &mut candidates,
                 remaining,
@@ -64,7 +72,7 @@ impl<'a> PeepholeOptimizations {
 }
 
 impl Candidate {
-    fn collect<'a>(stmts: &[Statement<'a>], ctx: &TraverseCtx<'a>) -> ArenaVec<'a, Self> {
+    fn collect<'a>(stmts: &[Statement<'a>], ctx: &TraverseCtx<'a>) -> (ArenaVec<'a, Self>, bool) {
         let decl_scope_id = ctx.current_scope_id();
         let mut candidates = ArenaVec::new_in(ctx);
         let scoping = ctx.scoping();
@@ -74,6 +82,7 @@ impl Candidate {
         let root_scope_id = scoping.root_scope_id();
 
         let mut any_sloppy = false;
+        let mut visit_blocks = false;
 
         for (stmt_idx, stmt) in stmts.iter().enumerate() {
             let Statement::FunctionDeclaration(f) = stmt else { continue };
@@ -90,7 +99,7 @@ impl Candidate {
             }
             let sole_ref = scoping.get_reference(refs[0]);
             if sole_ref.is_write()
-                || !is_same_or_unwrapped_block_scope(sole_ref.scope_id(), decl_scope_id, scoping)
+                || !is_possible_placement_scope(sole_ref.scope_id(), decl_scope_id, scoping)
             {
                 continue;
             }
@@ -137,6 +146,7 @@ impl Candidate {
             }
 
             any_sloppy |= is_sloppy;
+            visit_blocks |= sole_ref.scope_id() != decl_scope_id;
             candidates.push(Candidate { stmt_idx, symbol_id, scope_id: f_scope_id, placed: false });
         }
 
@@ -162,16 +172,13 @@ impl Candidate {
 
         // Sorted for `lookup_candidate`; placement uses `stmt_idx`, not this order.
         candidates.sort_unstable_by_key(|c| c.symbol_id);
-        candidates
+        (candidates, visit_blocks)
     }
 }
 
-/// Pre-filter: whether `ref_scope_id` is `decl_scope_id` or a descendant
-/// non-function/non-class-static-block scope that could have been unwrapped into
-/// `decl_scope_id` without rewriting `Reference::scope_id`. Soundness is enforced
-/// by `FunctionInliner`, which does not enter remaining nested scope nodes, so
-/// only references now syntactically in `decl_scope_id` can match.
-fn is_same_or_unwrapped_block_scope(
+/// A removed block can leave `Reference::scope_id` behind. Use it only to
+/// pre-filter candidates; the placement walk checks the actual block path.
+fn is_possible_placement_scope(
     ref_scope_id: ScopeId,
     decl_scope_id: ScopeId,
     scoping: &Scoping,
@@ -243,7 +250,82 @@ fn collect_nested_annex_b_functions<'a>(
     }
 }
 
+struct BlockBindings<'a> {
+    names: ArenaIdentHashSet<'a>,
+    stack: ArenaVec<'a, Ident<'a>>,
+}
+
+impl<'a> BlockBindings<'a> {
+    fn enter(&mut self, stmts: &[Statement<'a>]) -> usize {
+        let start = self.stack.len();
+        for mut stmt in stmts {
+            while let Statement::LabeledStatement(label) = stmt {
+                stmt = &label.body;
+            }
+            let Some(decl) = stmt.as_declaration() else { continue };
+            if matches!(decl, Declaration::VariableDeclaration(var) if var.kind.is_var()) {
+                continue;
+            }
+            decl.bound_names(&mut |id| {
+                if self.names.insert(id.name) {
+                    self.stack.push(id.name);
+                }
+            });
+        }
+        start
+    }
+
+    fn leave(&mut self, start: usize) {
+        for name in &self.stack[start..] {
+            self.names.remove(name);
+        }
+        self.stack.truncate(start);
+    }
+}
+
+struct CaptureCheck<'a, 's> {
+    names: &'s ArenaIdentHashSet<'a>,
+    scoping: &'s Scoping,
+    function_scope: ScopeId,
+    captured: bool,
+}
+
+impl<'a, 's> CaptureCheck<'a, 's> {
+    fn would_capture(
+        func: &Function<'a>,
+        names: &'s ArenaIdentHashSet<'a>,
+        scoping: &'s Scoping,
+    ) -> bool {
+        if names.is_empty() {
+            return false;
+        }
+        let mut check = Self { names, scoping, function_scope: func.scope_id(), captured: false };
+        check.visit_function(func, ScopeFlags::Function);
+        check.captured
+    }
+}
+
+impl<'a> VisitJs<'a> for CaptureCheck<'a, '_> {
+    fn visit_identifier_reference(&mut self, ident: &IdentifierReference<'a>) {
+        if self.captured || !self.names.contains(&ident.name) {
+            return;
+        }
+        if let Some(symbol_id) = self.scoping.get_reference(ident.reference_id()).symbol_id() {
+            let scope = self.scoping.symbol_scope_id(symbol_id);
+            if scope == self.function_scope
+                || self.scoping.scope_is_descendant_of(scope, self.function_scope)
+            {
+                return;
+            }
+        }
+        self.captured = true;
+    }
+}
+
 struct FunctionInliner<'a, 's> {
+    visit_blocks: bool,
+    destination: ScopeId,
+    bindings: &'s mut BlockBindings<'a>,
     ctx: &'s mut TraverseCtx<'a>,
     candidates: &'s mut [Candidate],
     remaining: usize,
@@ -257,18 +339,28 @@ struct FunctionInliner<'a, 's> {
 impl<'a> FunctionInliner<'a, '_> {
     /// Move the candidate's declaration out of its statement slot, leaving an
     /// `EmptyStatement`.
-    fn take_function(&mut self, candidate_stmt_idx: usize) -> ArenaBox<'a, Function<'a>> {
+    fn try_take_function(
+        &mut self,
+        candidate_stmt_idx: usize,
+    ) -> Option<ArenaBox<'a, Function<'a>>> {
         let slot = if candidate_stmt_idx < self.stmt_idx {
             &mut self.before[candidate_stmt_idx]
         } else {
             debug_assert!(candidate_stmt_idx > self.stmt_idx);
             &mut self.after[candidate_stmt_idx - self.stmt_idx - 1]
         };
+        if self.destination != self.ctx.current_scope_id() {
+            let Statement::FunctionDeclaration(func) = slot else { unreachable!() };
+            if CaptureCheck::would_capture(func, &self.bindings.names, self.ctx.scoping()) {
+                return None;
+            }
+            self.ctx.reparent_scope(func.scope_id(), self.destination);
+        }
         let empty = Statement::new_empty_statement(SPAN, self.ctx);
         let Statement::FunctionDeclaration(func) = std::mem::replace(slot, empty) else {
             unreachable!();
         };
-        func
+        Some(func)
     }
 
     fn lookup_candidate(&self, expr: &Expression<'a>) -> Option<usize> {
@@ -279,18 +371,18 @@ impl<'a> FunctionInliner<'a, '_> {
         (!self.candidates[index].placed).then_some(index)
     }
 
-    fn place_expression(
+    fn try_place_expression(
         &mut self,
         expr: &mut Expression<'a>,
         index: usize,
         pure: Option<&mut bool>,
-    ) {
-        let candidate = &mut self.candidates[index];
-        candidate.placed = true;
+    ) -> bool {
+        let candidate = &self.candidates[index];
         let symbol_id = candidate.symbol_id;
         let scope_id = candidate.scope_id;
         let candidate_stmt_idx = candidate.stmt_idx;
-        let mut func = self.take_function(candidate_stmt_idx);
+        let Some(mut func) = self.try_take_function(candidate_stmt_idx) else { return false };
+        self.candidates[index].placed = true;
         if let Some(pure) = pure {
             *pure |= std::mem::take(&mut func.pure);
         }
@@ -308,12 +400,13 @@ impl<'a> FunctionInliner<'a, '_> {
         // binding from the transformed AST.
         self.ctx.replace_expression(expr, Expression::FunctionExpression(func));
         self.remaining -= 1;
+        true
     }
 
     fn visit_callee(&mut self, callee: &mut Expression<'a>, pure: &mut bool) {
         if matches!(callee, Expression::Identifier(_)) {
             if let Some(index) = self.lookup_candidate(callee) {
-                self.place_expression(callee, index, Some(pure));
+                self.try_place_expression(callee, index, Some(pure));
             }
         } else {
             self.visit_expression(callee);
@@ -334,7 +427,7 @@ impl<'a> VisitJsMut<'a> for FunctionInliner<'a, '_> {
             return;
         }
         if let Some(index) = self.lookup_candidate(it) {
-            self.place_expression(it, index, None);
+            self.try_place_expression(it, index, None);
             return;
         }
         walk_js_mut::walk_expression(self, it);
@@ -369,8 +462,9 @@ impl<'a> VisitJsMut<'a> for FunctionInliner<'a, '_> {
             if it.key.is_specific_id("__proto__") {
                 return;
             }
-            if let Some(index) = self.lookup_candidate(&it.value) {
-                self.place_expression(&mut it.value, index, None);
+            if let Some(index) = self.lookup_candidate(&it.value)
+                && self.try_place_expression(&mut it.value, index, None)
+            {
                 it.shorthand = false;
             }
             return;
@@ -394,8 +488,17 @@ impl<'a> VisitJsMut<'a> for FunctionInliner<'a, '_> {
         self.visit_arguments(&mut it.arguments);
     }
 
-    // Same-scope only: do not enter nested scopes or repeatable loop bodies.
-    fn visit_block_statement(&mut self, _it: &mut BlockStatement<'a>) {}
+    fn visit_block_statement(&mut self, it: &mut BlockStatement<'a>) {
+        if self.remaining == 0 || !self.visit_blocks {
+            return;
+        }
+        let Some(scope_id) = it.scope_id.get() else { return };
+        let previous = std::mem::replace(&mut self.destination, scope_id);
+        let start = self.bindings.enter(&it.body);
+        self.visit_statements(&mut it.body);
+        self.bindings.leave(start);
+        self.destination = previous;
+    }
 
     fn visit_function(&mut self, _it: &mut Function<'a>, _flags: ScopeFlags) {}
 
@@ -415,7 +518,7 @@ impl<'a> VisitJsMut<'a> for FunctionInliner<'a, '_> {
         self.visit_expression(&mut it.discriminant);
     }
 
-    fn visit_catch_clause(&mut self, _it: &mut CatchClause<'a>) {}
+    fn visit_try_statement(&mut self, _it: &mut TryStatement<'a>) {}
 
     fn visit_with_statement(&mut self, it: &mut WithStatement<'a>) {
         if self.remaining == 0 {
