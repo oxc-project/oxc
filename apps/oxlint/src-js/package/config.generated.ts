@@ -418,6 +418,12 @@ export type CaseType2 = "camelCase" | "snake_case";
 export type AllowYoda = "never" | "always";
 export type OxlintOverrides = OxlintOverride[];
 export type JestVersionSchema = number | string;
+/**
+ * `settings.jsdoc.mode` of eslint-plugin-jsdoc
+ *
+ * <https://github.com/gajus/eslint-plugin-jsdoc/blob/v65.0.1/docs/settings.md#mode>
+ */
+export type JSDocMode = "typescript" | "closure" | "jsdoc" | "permissive";
 export type TagNamePreference =
   | string
   | {
@@ -1055,6 +1061,7 @@ export interface DummyRuleMap {
   "jsdoc/require-property-name"?: RuleNoConfig;
   "jsdoc/require-property-type"?: RuleNoConfig;
   "jsdoc/require-returns"?: RuleNoConfig | [AllowWarnDeny, RequireReturnsConfig];
+  "jsdoc/require-returns-check"?: RuleNoConfig | [AllowWarnDeny, RequireReturnsCheckConfig];
   "jsdoc/require-returns-description"?: RuleNoConfig;
   "jsdoc/require-returns-type"?: RuleNoConfig;
   "jsdoc/require-template-description"?: RuleNoConfig;
@@ -1907,6 +1914,7 @@ export interface DummyRuleMap {
     | [AllowWarnDeny, RequireParamDescriptionConfig]
     | [AllowWarnDeny, RequireParamTypeConfig]
     | [AllowWarnDeny, RequireReturnsConfig]
+    | [AllowWarnDeny, RequireReturnsCheckConfig]
     | [AllowWarnDeny, RequireYieldsConfig]
     | [AllowWarnDeny, AltTextConfigSchema]
     | [AllowWarnDeny, AnchorAmbiguousTextConfig]
@@ -3111,6 +3119,27 @@ export interface RequireReturnsConfig {
    * Whether to require a `@returns` tag for async functions.
    */
   forceReturnsWithAsync?: boolean;
+}
+export interface RequireReturnsCheckConfig {
+  /**
+   * Do not report async functions, and treat any returned `Promise` as a
+   * return value.
+   */
+  exemptAsync?: boolean;
+  /**
+   * Do not report generator functions. Defaults to `true` in the default
+   * `typescript` mode (and to `false` otherwise).
+   */
+  exemptGenerators?: boolean;
+  /**
+   * Report async functions documented with a native return type.
+   */
+  noNativeTypes?: boolean;
+  /**
+   * Report a missing return even when the documented type can be
+   * `undefined` or `void`.
+   */
+  reportMissingReturnForUndefinedTypes?: boolean;
 }
 export interface RequireYieldsConfig {
   /**
@@ -7399,6 +7428,12 @@ export interface JSDocPluginSettings {
    * Only for `require-(yields|returns|description|example|param|throws)` rule
    */
   implementsReplacesDocs?: boolean;
+  /**
+   * For rules that vary behavior by JSDoc dialect
+   *
+   * Defaults to `typescript`, like `eslint-plugin-jsdoc`.
+   */
+  mode?: JSDocMode;
   /**
    * Only for `require-(yields|returns|description|example|param|throws)` rule
    */

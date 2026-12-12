@@ -40,6 +40,7 @@ working directory:
       "augmentsExtendsReplacesDocs": false,
       "implementsReplacesDocs": false,
       "exemptDestructuredRootsFromChecks": false,
+      "mode": "typescript",
       "tagNamePreference": {}
     },
     "vitest": {
