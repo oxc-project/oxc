@@ -120,12 +120,14 @@ impl<'a> PeepholeOptimizations {
         let scope_id = function.scope_id();
         let dest = ctx.state.body_frames.last().scope_id;
         let scoping = ctx.scoping();
-        let flags = scoping.scope_flags(dest);
+        let dest_flags = scoping.scope_flags(dest);
+        let flags = scoping.scope_flags(scope_id);
         let mut has_member_write = false;
         if dest != ctx.current_scope_id()
-            || !flags.is_function()
+            || !dest_flags.is_function()
+            || dest_flags.contains_direct_eval()
+            || !flags.is_strict_mode()
             || flags.contains_direct_eval()
-            || !scoping.scope_flags(scope_id).is_strict_mode()
             || !scoping.symbol_redeclarations(symbol_id).is_empty()
             || scoping.get_resolved_reference_ids(symbol_id).len() < 2
             || scoping.get_resolved_references(symbol_id).any(|reference| {
@@ -134,7 +136,7 @@ impl<'a> PeepholeOptimizations {
                     || reference.is_write()
                     || Self::read_crosses_function_boundary(reference.scope_id(), scope_id, ctx)
             })
-            || !Self::can_unwrap_iife_function(function, ctx)
+            || !Self::is_iife_name_unused(function, ctx)
             || argument.to_expression().evaluate_value(ctx).is_some()
         {
             return;
@@ -195,7 +197,7 @@ impl<'a> PeepholeOptimizations {
                 let body = if function.body.as_ref().is_some_and(|body| body.is_empty()) {
                     None
                 } else {
-                    if ctx.is_tree_shake_only() || !Self::can_unwrap_iife_function(function, ctx) {
+                    if !Self::is_iife_name_unused(function, ctx) {
                         return;
                     }
                     let Some(block) = function.body.as_mut() else { return };
@@ -252,7 +254,7 @@ impl<'a> PeepholeOptimizations {
             return;
         }
         let flags = ctx.scoping().scope_flags(scope_id);
-        if (params.has_parameter() || !call.arguments.is_empty())
+        if (!flags.is_arrow() || params.has_parameter() || !call.arguments.is_empty())
             && (ctx.is_tree_shake_only() || flags.contains_direct_eval())
         {
             return;
@@ -453,7 +455,7 @@ impl<'a> PeepholeOptimizations {
                 if !function.r#async
                     && !function.generator
                     && !function.params.has_parameter()
-                    && Self::can_unwrap_iife_function(function, ctx) =>
+                    && Self::is_iife_name_unused(function, ctx) =>
             {
                 (function.scope_id(), function.body.as_deref_mut()?)
             }
@@ -499,12 +501,8 @@ impl<'a> PeepholeOptimizations {
         }
     }
 
-    fn can_unwrap_iife_function(function: &Function<'a>, ctx: &TraverseCtx<'a>) -> bool {
-        !ctx.scoping().scope_flags(function.scope_id()).contains_direct_eval()
-            && function
-                .id
-                .as_ref()
-                .is_none_or(|id| ctx.symbol_has_no_live_references(id.symbol_id()))
+    fn is_iife_name_unused(function: &Function<'a>, ctx: &TraverseCtx<'a>) -> bool {
+        function.id.as_ref().is_none_or(|id| ctx.symbol_has_no_live_references(id.symbol_id()))
     }
 
     fn iife_block_expression<'b>(

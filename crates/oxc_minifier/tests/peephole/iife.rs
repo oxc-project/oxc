@@ -430,6 +430,8 @@ fn preserve_iife_parameter_scope() {
         "use((x => foo(x, x))(1))",
         "use((x => () => x)(1))",
         "use((x => class { field = x })(1))",
+        "use((() => eval(code))(arg()))",
+        "use((x => eval('x'))())",
         "use((x => eval('x'))(1))",
         "use((x => foo(x))(void side()))",
         "use((x => foo(x))((side(), 1)))",
