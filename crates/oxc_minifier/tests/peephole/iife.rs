@@ -287,6 +287,60 @@ fn unwrap_iife_with_repeated_reads() {
 }
 
 #[test]
+fn reuse_stable_iife_arguments() {
+    test_options_with_iterations(
+        "function f(e) { return `ease${(function(x) { return x && x[0].toUpperCase() + x.slice(1) })(e)}` }",
+        "function f(e) { return `ease${e && e[0].toUpperCase() + e.slice(1)}` }",
+        1,
+        &default_options(),
+    );
+    test(
+        "function f(value) { return (function(value) { return {value, other: value} })(value) }",
+        "function f(value) { return {value, other: value} }",
+    );
+    test(
+        "function f() { const value = read(); return (function(x) { return {x, value, other: x} })(value) }",
+        "function f() { let value = read(); return {x: value, value, other: value} }",
+    );
+    test(
+        "function f(obj) { return (function(x) { return x[x.key] })(obj)() }",
+        "function f(obj) { return (0, obj[obj.key])() }",
+    );
+    test(
+        "function f(arg) { return (function(x) { return [x, (function(y) { return [y, y] })(x)] })(arg) }",
+        "function f(arg) { return [arg, [arg, arg]] }",
+    );
+}
+
+#[test]
+fn snapshot_unstable_iife_arguments() {
+    test_smallest(
+        "export function f(obj, proto) { (function(x) { return x.__proto__ = proto, x.a = 2 })(obj) }",
+        "export function f(obj, proto) { var _1 = obj; _1.__proto__ = proto, _1.a = 2 }",
+    );
+    test(
+        "function f(value) { return (function(x) { return [x, value = other, x] })(value) }",
+        "function f(value) { var _1 = value; return [_1, value = other, _1] }",
+    );
+    test(
+        "function f() { return (function(x) { return ok && use(x, x) })(missing) }",
+        "function f() { var _1 = missing; return ok && use(_1, _1) }",
+    );
+    test(
+        "function f() { const value = (function(x) { return ok && use(x, x) })(value); return value }",
+        "function f() { var _1 = value; let value = ok && use(_1, _1); return value }",
+    );
+    test(
+        "function f(value) { return (function(x) { return [x, run(() => value++), x] })(value) }",
+        "function f(value) { var _1 = value; return [_1, run(() => value++), _1] }",
+    );
+    test(
+        "import {value} from 'mod'; function f() { return (function(x) { return [x, run(), x] })(value) }",
+        "import {value} from 'mod'; function f() { var _1 = value; return [_1, run(), _1] }",
+    );
+}
+
+#[test]
 fn merge_iife_locals_in_the_same_pass() {
     test_options_with_iterations(
         "const f = () => (function(x) { return x + x })(read())",

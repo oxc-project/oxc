@@ -121,6 +121,7 @@ impl<'a> PeepholeOptimizations {
         let dest = ctx.state.body_frames.last().scope_id;
         let scoping = ctx.scoping();
         let flags = scoping.scope_flags(dest);
+        let mut has_member_write = false;
         if dest != ctx.current_scope_id()
             || !flags.is_function()
             || flags.contains_direct_eval()
@@ -128,6 +129,7 @@ impl<'a> PeepholeOptimizations {
             || !scoping.symbol_redeclarations(symbol_id).is_empty()
             || scoping.get_resolved_reference_ids(symbol_id).len() < 2
             || scoping.get_resolved_references(symbol_id).any(|reference| {
+                has_member_write |= reference.flags().is_member_write_target();
                 !reference.is_read()
                     || reference.is_write()
                     || Self::read_crosses_function_boundary(reference.scope_id(), scope_id, ctx)
@@ -144,15 +146,43 @@ impl<'a> PeepholeOptimizations {
         if check.unsafe_to_move {
             return;
         }
-        let Some((name, target)) = ctx.promote_iife_parameter(id) else { return };
-        IifeParameterRenamer { symbol_id, name, ctx }.visit_expression(body);
         let span = call.span;
-        let value = argument.to_expression_mut().take_in(ctx);
-        let assignment =
-            ctx.new_assignment_expression(span, AssignmentOperator::Assign, target, value);
-        let replacement = Self::join_sequence(span, assignment, body.take_in(ctx), ctx);
+        let replacement = if !has_member_write
+            && let Some((name, binding)) = Self::stable_iife_argument(argument, ctx)
+        {
+            IifeParameterRenamer { symbol_id, name, binding: Some(binding), ctx }
+                .visit_expression(body);
+            Self::preserve_indirect_access_if_needed(span, body.take_in(ctx), ctx)
+        } else {
+            let Some((name, target)) = ctx.promote_iife_parameter(id) else { return };
+            IifeParameterRenamer { symbol_id, name, binding: None, ctx }.visit_expression(body);
+            let value = argument.to_expression_mut().take_in(ctx);
+            let assignment =
+                ctx.new_assignment_expression(span, AssignmentOperator::Assign, target, value);
+            Self::join_sequence(span, assignment, body.take_in(ctx), ctx)
+        };
         ctx.dissolve_iife_scope(scope_id);
         ctx.replace_expression(expr, replacement);
+    }
+
+    fn stable_iife_argument(
+        argument: &Argument<'a>,
+        ctx: &TraverseCtx<'a>,
+    ) -> Option<(Ident<'a>, SymbolId)> {
+        let Argument::Identifier(ident) = argument else { return None };
+        let scoping = ctx.scoping();
+        let symbol_id = scoping.get_reference(ident.reference_id()).symbol_id()?;
+        let flags = scoping.symbol_flags(symbol_id);
+        if scoping.symbol_scope_id(symbol_id) != ctx.current_scope_id()
+            || !flags.is_variable()
+            || (flags.is_block_scoped() && ctx.state.symbols.value(symbol_id).is_none())
+            || !scoping.symbol_redeclarations(symbol_id).is_empty()
+            || ctx.state.symbols.is_implicitly_observable(symbol_id)
+            || ctx.state.symbols.references(symbol_id).has_writes()
+        {
+            return None;
+        }
+        Some((ident.name, symbol_id))
     }
 
     pub(super) fn substitute_iife_call(expr: &mut Expression<'a>, ctx: &mut TraverseCtx<'a>) {
@@ -545,6 +575,7 @@ impl<'a> PeepholeOptimizations {
 struct IifeParameterRenamer<'a, 'b> {
     symbol_id: SymbolId,
     name: Ident<'a>,
+    binding: Option<SymbolId>,
     ctx: &'b mut TraverseCtx<'a>,
 }
 
@@ -553,13 +584,20 @@ impl<'a> VisitJsMut<'a> for IifeParameterRenamer<'a, '_> {
         if self.ctx.scoping().get_reference(ident.reference_id()).symbol_id()
             == Some(self.symbol_id)
         {
-            ident.name = self.name;
+            if let Some(binding) = self.binding {
+                self.ctx.replace_identifier_read(ident, self.name, binding);
+            } else {
+                ident.name = self.name;
+            }
         }
     }
 
     fn visit_object_property(&mut self, property: &mut ObjectProperty<'a>) {
         walk_js_mut::walk_object_property(self, property);
-        if property.shorthand && property.value.is_specific_id(self.name.as_str()) {
+        if property.shorthand
+            && property.value.is_specific_id(self.name.as_str())
+            && !property.key.is_specific_id(self.name.as_str())
+        {
             PeepholeOptimizations::expand_object_shorthand(property, self.ctx);
         }
     }
