@@ -7,60 +7,70 @@ source: crates/oxc_linter/src/tester.rs
  1 │ a = a || b
    · ──────────
    ╰────
+  help: Replace `a = a || b` with `a ||= b`.
 
   ⚠ eslint(logical-assignment-operators): Assignment (=) can be replaced with operator assignment (&&=).
    ╭─[logical_assignment_operators.tsx:1:1]
  1 │ a = a && b
    · ──────────
    ╰────
+  help: Replace `a = a && b` with `a &&= b`.
 
   ⚠ eslint(logical-assignment-operators): Assignment (=) can be replaced with operator assignment (??=).
    ╭─[logical_assignment_operators.tsx:1:1]
  1 │ a = a ?? b
    · ──────────
    ╰────
+  help: Replace `a = a ?? b` with `a ??= b`.
 
   ⚠ eslint(logical-assignment-operators): Assignment (=) can be replaced with operator assignment (||=).
    ╭─[logical_assignment_operators.tsx:1:1]
  1 │ foo = foo || bar
    · ────────────────
    ╰────
+  help: Replace `foo = foo || bar` with `foo ||= bar`.
 
   ⚠ eslint(logical-assignment-operators): Assignment (=) can be replaced with operator assignment (||=).
    ╭─[logical_assignment_operators.tsx:1:1]
  1 │ a = a || fn()
    · ─────────────
    ╰────
+  help: Replace `a = a || fn()` with `a ||= fn()`.
 
   ⚠ eslint(logical-assignment-operators): Assignment (=) can be replaced with operator assignment (||=).
    ╭─[logical_assignment_operators.tsx:1:1]
  1 │ a = a || b && c
    · ───────────────
    ╰────
+  help: Replace `a = a || b && c` with `a ||= b && c`.
 
   ⚠ eslint(logical-assignment-operators): Assignment (=) can be replaced with operator assignment (||=).
    ╭─[logical_assignment_operators.tsx:1:1]
  1 │ a = a || (b || c)
    · ─────────────────
    ╰────
+  help: Replace `a = a || (b || c)` with `a ||= (b || c)`.
 
   ⚠ eslint(logical-assignment-operators): Assignment (=) can be replaced with operator assignment (||=).
    ╭─[logical_assignment_operators.tsx:1:1]
  1 │ a = a || (b ? c : d)
    · ────────────────────
    ╰────
+  help: Replace `a = a || (b ? c : d)` with `a ||= (b ? c : d)`.
 
   ⚠ eslint(logical-assignment-operators): Assignment (=) can be replaced with operator assignment (||=).
    ╭─[logical_assignment_operators.tsx:1:14]
  1 │ /* before */ a = a || b
    ·              ──────────
    ╰────
+  help: Replace `a = a || b` with `a ||= b`.
 
   ⚠ eslint(logical-assignment-operators): Assignment (=) can be replaced with operator assignment (||=).
    ╭─[logical_assignment_operators.tsx:1:1]
  1 │ a = a || b // after
    · ──────────
    ╰────
+  help: Replace `a = a || b` with `a ||= b`.
 
   ⚠ eslint(logical-assignment-operators): Assignment (=) can be replaced with operator assignment (||=).
    ╭─[logical_assignment_operators.tsx:1:1]
@@ -85,36 +95,42 @@ source: crates/oxc_linter/src/tester.rs
  1 │ (a) = a || b
    · ────────────
    ╰────
+  help: Replace `(a) = a || b` with `(a) ||= b`.
 
   ⚠ eslint(logical-assignment-operators): Assignment (=) can be replaced with operator assignment (||=).
    ╭─[logical_assignment_operators.tsx:1:1]
  1 │ a = (a) || b
    · ────────────
    ╰────
+  help: Replace `a = (a) || b` with `a ||= b`.
 
   ⚠ eslint(logical-assignment-operators): Assignment (=) can be replaced with operator assignment (||=).
    ╭─[logical_assignment_operators.tsx:1:1]
  1 │ a = a || (b)
    · ────────────
    ╰────
+  help: Replace `a = a || (b)` with `a ||= (b)`.
 
   ⚠ eslint(logical-assignment-operators): Assignment (=) can be replaced with operator assignment (||=).
    ╭─[logical_assignment_operators.tsx:1:1]
  1 │ a = a || ((b))
    · ──────────────
    ╰────
+  help: Replace `a = a || ((b))` with `a ||= ((b))`.
 
   ⚠ eslint(logical-assignment-operators): Assignment (=) can be replaced with operator assignment (||=).
    ╭─[logical_assignment_operators.tsx:1:2]
  1 │ (a = a || b)
    ·  ──────────
    ╰────
+  help: Replace `a = a || b` with `a ||= b`.
 
   ⚠ eslint(logical-assignment-operators): Assignment (=) can be replaced with operator assignment (||=).
    ╭─[logical_assignment_operators.tsx:1:1]
  1 │ a = a || (f(), b)
    · ─────────────────
    ╰────
+  help: Replace `a = a || (f(), b)` with `a ||= (f(), b)`.
 
   ⚠ eslint(logical-assignment-operators): Assignment (=) can be replaced with operator assignment (??=).
    ╭─[logical_assignment_operators.tsx:1:1]
@@ -181,24 +197,28 @@ source: crates/oxc_linter/src/tester.rs
  1 │ with (a = a || b) {}
    ·       ──────────
    ╰────
+  help: Replace `a = a || b` with `a ||= b`.
 
   ⚠ eslint(logical-assignment-operators): Assignment (=) can be replaced with operator assignment (||=).
    ╭─[logical_assignment_operators.tsx:1:18]
  1 │ with (object) {} a = a || b
    ·                  ──────────
    ╰────
+  help: Replace `a = a || b` with `a ||= b`.
 
   ⚠ eslint(logical-assignment-operators): Assignment (=) can be replaced with operator assignment (||=).
    ╭─[logical_assignment_operators.tsx:1:1]
  1 │ a = a || b; with (object) {}
    · ──────────
    ╰────
+  help: Replace `a = a || b` with `a ||= b`.
 
   ⚠ eslint(logical-assignment-operators): Assignment (=) can be replaced with operator assignment (||=).
    ╭─[logical_assignment_operators.tsx:1:16]
  1 │ if (condition) a = a || b
    ·                ──────────
    ╰────
+  help: Replace `a = a || b` with `a ||= b`.
 
   ⚠ eslint(logical-assignment-operators): Assignment (=) can be replaced with operator assignment (||=).
    ╭─[logical_assignment_operators.tsx:3:16]
@@ -213,114 +233,133 @@ source: crates/oxc_linter/src/tester.rs
  1 │ fn(a = a || b)
    ·    ──────────
    ╰────
+  help: Replace `a = a || b` with `a ||= b`.
 
   ⚠ eslint(logical-assignment-operators): Assignment (=) can be replaced with operator assignment (||=).
    ╭─[logical_assignment_operators.tsx:1:5]
  1 │ fn((a = a || b))
    ·     ──────────
    ╰────
+  help: Replace `a = a || b` with `a ||= b`.
 
   ⚠ eslint(logical-assignment-operators): Assignment (=) can be replaced with operator assignment (||=).
    ╭─[logical_assignment_operators.tsx:1:2]
  1 │ (a = a || b) ? c : d
    ·  ──────────
    ╰────
+  help: Replace `a = a || b` with `a ||= b`.
 
   ⚠ eslint(logical-assignment-operators): Assignment (=) can be replaced with operator assignment (||=).
    ╭─[logical_assignment_operators.tsx:1:5]
  1 │ a = b = b || c
    ·     ──────────
    ╰────
+  help: Replace `b = b || c` with `b ||= c`.
 
   ⚠ eslint(logical-assignment-operators): Logical expression can be replaced with an assignment (||=).
    ╭─[logical_assignment_operators.tsx:1:1]
  1 │ a || (a = b)
    · ────────────
    ╰────
+  help: Replace `a || (a = b)` with `a ||= b`.
 
   ⚠ eslint(logical-assignment-operators): Logical expression can be replaced with an assignment (&&=).
    ╭─[logical_assignment_operators.tsx:1:1]
  1 │ a && (a = b)
    · ────────────
    ╰────
+  help: Replace `a && (a = b)` with `a &&= b`.
 
   ⚠ eslint(logical-assignment-operators): Logical expression can be replaced with an assignment (??=).
    ╭─[logical_assignment_operators.tsx:1:1]
  1 │ a ?? (a = b)
    · ────────────
    ╰────
+  help: Replace `a ?? (a = b)` with `a ??= b`.
 
   ⚠ eslint(logical-assignment-operators): Logical expression can be replaced with an assignment (??=).
    ╭─[logical_assignment_operators.tsx:1:1]
  1 │ foo ?? (foo = bar)
    · ──────────────────
    ╰────
+  help: Replace `foo ?? (foo = bar)` with `foo ??= bar`.
 
   ⚠ eslint(logical-assignment-operators): Logical expression can be replaced with an assignment (||=).
    ╭─[logical_assignment_operators.tsx:1:1]
  1 │ a || (a = 0)
    · ────────────
    ╰────
+  help: Replace `a || (a = 0)` with `a ||= 0`.
 
   ⚠ eslint(logical-assignment-operators): Logical expression can be replaced with an assignment (||=).
    ╭─[logical_assignment_operators.tsx:1:1]
  1 │ a || (a = fn())
    · ───────────────
    ╰────
+  help: Replace `a || (a = fn())` with `a ||= fn()`.
 
   ⚠ eslint(logical-assignment-operators): Logical expression can be replaced with an assignment (||=).
    ╭─[logical_assignment_operators.tsx:1:1]
  1 │ a || (a = (b || c))
    · ───────────────────
    ╰────
+  help: Replace `a || (a = (b || c))` with `a ||= (b || c)`.
 
   ⚠ eslint(logical-assignment-operators): Logical expression can be replaced with an assignment (||=).
    ╭─[logical_assignment_operators.tsx:1:1]
  1 │ (a) || (a = b)
    · ──────────────
    ╰────
+  help: Replace `(a) || (a = b)` with `a ||= b`.
 
   ⚠ eslint(logical-assignment-operators): Logical expression can be replaced with an assignment (||=).
    ╭─[logical_assignment_operators.tsx:1:1]
  1 │ a || ((a) = b)
    · ──────────────
    ╰────
+  help: Replace `a || ((a) = b)` with `(a) ||= b`.
 
   ⚠ eslint(logical-assignment-operators): Logical expression can be replaced with an assignment (||=).
    ╭─[logical_assignment_operators.tsx:1:1]
  1 │ a || (a = (b))
    · ──────────────
    ╰────
+  help: Replace `a || (a = (b))` with `a ||= (b)`.
 
   ⚠ eslint(logical-assignment-operators): Logical expression can be replaced with an assignment (||=).
    ╭─[logical_assignment_operators.tsx:1:1]
  1 │ a || ((a = b))
    · ──────────────
    ╰────
+  help: Replace `a || ((a = b))` with `a ||= b`.
 
   ⚠ eslint(logical-assignment-operators): Logical expression can be replaced with an assignment (||=).
    ╭─[logical_assignment_operators.tsx:1:1]
  1 │ a || (((a = b)))
    · ────────────────
    ╰────
+  help: Replace `a || (((a = b)))` with `a ||= b`.
 
   ⚠ eslint(logical-assignment-operators): Logical expression can be replaced with an assignment (||=).
    ╭─[logical_assignment_operators.tsx:1:1]
  1 │ a || ( ( a = b ) )
    · ──────────────────
    ╰────
+  help: Replace `a || ( ( a = b ) )` with `a ||= b`.
 
   ⚠ eslint(logical-assignment-operators): Logical expression can be replaced with an assignment (||=).
    ╭─[logical_assignment_operators.tsx:1:14]
  1 │ /* before */ a || (a = b)
    ·              ────────────
    ╰────
+  help: Replace `a || (a = b)` with `a ||= b`.
 
   ⚠ eslint(logical-assignment-operators): Logical expression can be replaced with an assignment (||=).
    ╭─[logical_assignment_operators.tsx:1:1]
  1 │ a || (a = b) // after
    · ────────────
    ╰────
+  help: Replace `a || (a = b)` with `a ||= b`.
 
   ⚠ eslint(logical-assignment-operators): Logical expression can be replaced with an assignment (||=).
    ╭─[logical_assignment_operators.tsx:1:1]
@@ -339,36 +378,42 @@ source: crates/oxc_linter/src/tester.rs
  1 │ a.b || (a.b = c)
    · ────────────────
    ╰────
+  help: Replace `a.b || (a.b = c)` with `a.b ||= c`.
 
   ⚠ eslint(logical-assignment-operators): Logical expression can be replaced with an assignment (||=).
    ╭─[logical_assignment_operators.tsx:1:38]
  1 │ class Class { #prop; constructor() { this.#prop || (this.#prop = value) } }
    ·                                      ──────────────────────────────────
    ╰────
+  help: Replace `this.#prop || (this.#prop = value)` with `this.#prop ||= value`.
 
   ⚠ eslint(logical-assignment-operators): Logical expression can be replaced with an assignment (||=).
    ╭─[logical_assignment_operators.tsx:1:1]
  1 │ a['b'] || (a['b'] = c)
    · ──────────────────────
    ╰────
+  help: Replace `a['b'] || (a['b'] = c)` with `a['b'] ||= c`.
 
   ⚠ eslint(logical-assignment-operators): Logical expression can be replaced with an assignment (||=).
    ╭─[logical_assignment_operators.tsx:1:1]
  1 │ a[0] || (a[0] = b)
    · ──────────────────
    ╰────
+  help: Replace `a[0] || (a[0] = b)` with `a[0] ||= b`.
 
   ⚠ eslint(logical-assignment-operators): Logical expression can be replaced with an assignment (||=).
    ╭─[logical_assignment_operators.tsx:1:1]
  1 │ a[this] || (a[this] = b)
    · ────────────────────────
    ╰────
+  help: Replace `a[this] || (a[this] = b)` with `a[this] ||= b`.
 
   ⚠ eslint(logical-assignment-operators): Logical expression can be replaced with an assignment (||=).
    ╭─[logical_assignment_operators.tsx:1:1]
  1 │ foo.bar || (foo.bar = baz)
    · ──────────────────────────
    ╰────
+  help: Replace `foo.bar || (foo.bar = baz)` with `foo.bar ||= baz`.
 
   ⚠ eslint(logical-assignment-operators): Logical expression can be replaced with an assignment (||=).
    ╭─[logical_assignment_operators.tsx:1:1]
@@ -399,114 +444,133 @@ source: crates/oxc_linter/src/tester.rs
  1 │ a = a.b || (a.b = {})
    ·     ─────────────────
    ╰────
+  help: Replace `a.b || (a.b = {})` with `a.b ||= {}`.
 
   ⚠ eslint(logical-assignment-operators): Logical expression can be replaced with an assignment (||=).
    ╭─[logical_assignment_operators.tsx:1:1]
  1 │ a || (a = 0) || b
    · ────────────
    ╰────
+  help: Replace `a || (a = 0)` with `(a ||= 0)`.
 
   ⚠ eslint(logical-assignment-operators): Logical expression can be replaced with an assignment (||=).
    ╭─[logical_assignment_operators.tsx:1:2]
  1 │ (a || (a = 0)) || b
    ·  ────────────
    ╰────
+  help: Replace `a || (a = 0)` with `a ||= 0`.
 
   ⚠ eslint(logical-assignment-operators): Logical expression can be replaced with an assignment (||=).
    ╭─[logical_assignment_operators.tsx:1:7]
  1 │ a || (b || (b = 0))
    ·       ────────────
    ╰────
+  help: Replace `b || (b = 0)` with `b ||= 0`.
 
   ⚠ eslint(logical-assignment-operators): Logical expression can be replaced with an assignment (||=).
    ╭─[logical_assignment_operators.tsx:1:5]
  1 │ a = b || (b = c)
    ·     ────────────
    ╰────
+  help: Replace `b || (b = c)` with `b ||= c`.
 
   ⚠ eslint(logical-assignment-operators): Logical expression can be replaced with an assignment (||=).
    ╭─[logical_assignment_operators.tsx:1:1]
  1 │ a || (a = 0) ? b : c
    · ────────────
    ╰────
+  help: Replace `a || (a = 0)` with `(a ||= 0)`.
 
   ⚠ eslint(logical-assignment-operators): Logical expression can be replaced with an assignment (||=).
    ╭─[logical_assignment_operators.tsx:1:4]
  1 │ fn(a || (a = 0))
    ·    ────────────
    ╰────
+  help: Replace `a || (a = 0)` with `a ||= 0`.
 
   ⚠ eslint(logical-assignment-operators): `if` statement can be replaced with a logical operator assignment with operator `&&=`.
    ╭─[logical_assignment_operators.tsx:1:1]
  1 │ if (a) a = b
    · ────────────
    ╰────
+  help: Replace `if (a) a = b` with `a &&= b`.
 
   ⚠ eslint(logical-assignment-operators): `if` statement can be replaced with a logical operator assignment with operator `&&=`.
    ╭─[logical_assignment_operators.tsx:1:1]
  1 │ if (Boolean(a)) a = b
    · ─────────────────────
    ╰────
+  help: Replace `if (Boolean(a)) a = b` with `a &&= b`.
 
   ⚠ eslint(logical-assignment-operators): `if` statement can be replaced with a logical operator assignment with operator `&&=`.
    ╭─[logical_assignment_operators.tsx:1:1]
  1 │ if (!!a) a = b
    · ──────────────
    ╰────
+  help: Replace `if (!!a) a = b` with `a &&= b`.
 
   ⚠ eslint(logical-assignment-operators): `if` statement can be replaced with a logical operator assignment with operator `||=`.
    ╭─[logical_assignment_operators.tsx:1:1]
  1 │ if (!a) a = b
    · ─────────────
    ╰────
+  help: Replace `if (!a) a = b` with `a ||= b`.
 
   ⚠ eslint(logical-assignment-operators): `if` statement can be replaced with a logical operator assignment with operator `||=`.
    ╭─[logical_assignment_operators.tsx:1:1]
  1 │ if (!Boolean(a)) a = b
    · ──────────────────────
    ╰────
+  help: Replace `if (!Boolean(a)) a = b` with `a ||= b`.
 
   ⚠ eslint(logical-assignment-operators): `if` statement can be replaced with a logical operator assignment with operator `??=`.
    ╭─[logical_assignment_operators.tsx:1:1]
  1 │ if (a == undefined) a = b
    · ─────────────────────────
    ╰────
+  help: Replace `if (a == undefined) a = b` with `a ??= b`.
 
   ⚠ eslint(logical-assignment-operators): `if` statement can be replaced with a logical operator assignment with operator `??=`.
    ╭─[logical_assignment_operators.tsx:1:1]
  1 │ if (a == null) a = b
    · ────────────────────
    ╰────
+  help: Replace `if (a == null) a = b` with `a ??= b`.
 
   ⚠ eslint(logical-assignment-operators): `if` statement can be replaced with a logical operator assignment with operator `??=`.
    ╭─[logical_assignment_operators.tsx:1:1]
  1 │ if (a === null || a === undefined) a = b
    · ────────────────────────────────────────
    ╰────
+  help: Replace `if (a === null || a === undefined) a = b` with `a ??= b`.
 
   ⚠ eslint(logical-assignment-operators): `if` statement can be replaced with a logical operator assignment with operator `??=`.
    ╭─[logical_assignment_operators.tsx:1:1]
  1 │ if (a === undefined || a === null) a = b
    · ────────────────────────────────────────
    ╰────
+  help: Replace `if (a === undefined || a === null) a = b` with `a ??= b`.
 
   ⚠ eslint(logical-assignment-operators): `if` statement can be replaced with a logical operator assignment with operator `??=`.
    ╭─[logical_assignment_operators.tsx:1:1]
  1 │ if (a === null || a === void 0) a = b
    · ─────────────────────────────────────
    ╰────
+  help: Replace `if (a === null || a === void 0) a = b` with `a ??= b`.
 
   ⚠ eslint(logical-assignment-operators): `if` statement can be replaced with a logical operator assignment with operator `??=`.
    ╭─[logical_assignment_operators.tsx:1:1]
  1 │ if (a === void 0 || a === null) a = b
    · ─────────────────────────────────────
    ╰────
+  help: Replace `if (a === void 0 || a === null) a = b` with `a ??= b`.
 
   ⚠ eslint(logical-assignment-operators): `if` statement can be replaced with a logical operator assignment with operator `&&=`.
    ╭─[logical_assignment_operators.tsx:1:1]
  1 │ if (a) { a = b; }
    · ─────────────────
    ╰────
+  help: Replace `if (a) { a = b; }` with `a &&= b;`.
 
   ⚠ eslint(logical-assignment-operators): `if` statement can be replaced with a logical operator assignment with operator `??=`.
    ╭─[logical_assignment_operators.tsx:2:13]
@@ -514,6 +578,7 @@ source: crates/oxc_linter/src/tester.rs
  2 │             if (a == undefined) a = b
    ·             ─────────────────────────
    ╰────
+  help: Replace `if (a == undefined) a = b` with `a ??= b`.
 
   ⚠ eslint(logical-assignment-operators): `if` statement can be replaced with a logical operator assignment with operator `??=`.
    ╭─[logical_assignment_operators.tsx:1:1]
@@ -521,96 +586,112 @@ source: crates/oxc_linter/src/tester.rs
    · ─────────────────────────
  2 │             { const undefined = 0; }
    ╰────
+  help: Replace `if (a == undefined) a = b` with `a ??= b`.
 
   ⚠ eslint(logical-assignment-operators): `if` statement can be replaced with a logical operator assignment with operator `??=`.
    ╭─[logical_assignment_operators.tsx:1:1]
  1 │ if (null == a) a = b
    · ────────────────────
    ╰────
+  help: Replace `if (null == a) a = b` with `a ??= b`.
 
   ⚠ eslint(logical-assignment-operators): `if` statement can be replaced with a logical operator assignment with operator `??=`.
    ╭─[logical_assignment_operators.tsx:1:1]
  1 │ if (undefined == a) a = b
    · ─────────────────────────
    ╰────
+  help: Replace `if (undefined == a) a = b` with `a ??= b`.
 
   ⚠ eslint(logical-assignment-operators): `if` statement can be replaced with a logical operator assignment with operator `??=`.
    ╭─[logical_assignment_operators.tsx:1:1]
  1 │ if (undefined === a || a === null) a = b
    · ────────────────────────────────────────
    ╰────
+  help: Replace `if (undefined === a || a === null) a = b` with `a ??= b`.
 
   ⚠ eslint(logical-assignment-operators): `if` statement can be replaced with a logical operator assignment with operator `??=`.
    ╭─[logical_assignment_operators.tsx:1:1]
  1 │ if (a === undefined || null === a) a = b
    · ────────────────────────────────────────
    ╰────
+  help: Replace `if (a === undefined || null === a) a = b` with `a ??= b`.
 
   ⚠ eslint(logical-assignment-operators): `if` statement can be replaced with a logical operator assignment with operator `??=`.
    ╭─[logical_assignment_operators.tsx:1:1]
  1 │ if (undefined === a || null === a) a = b
    · ────────────────────────────────────────
    ╰────
+  help: Replace `if (undefined === a || null === a) a = b` with `a ??= b`.
 
   ⚠ eslint(logical-assignment-operators): `if` statement can be replaced with a logical operator assignment with operator `??=`.
    ╭─[logical_assignment_operators.tsx:1:1]
  1 │ if (null === a || a === undefined) a = b
    · ────────────────────────────────────────
    ╰────
+  help: Replace `if (null === a || a === undefined) a = b` with `a ??= b`.
 
   ⚠ eslint(logical-assignment-operators): `if` statement can be replaced with a logical operator assignment with operator `??=`.
    ╭─[logical_assignment_operators.tsx:1:1]
  1 │ if (a === null || undefined === a) a = b
    · ────────────────────────────────────────
    ╰────
+  help: Replace `if (a === null || undefined === a) a = b` with `a ??= b`.
 
   ⚠ eslint(logical-assignment-operators): `if` statement can be replaced with a logical operator assignment with operator `??=`.
    ╭─[logical_assignment_operators.tsx:1:1]
  1 │ if (null === a || undefined === a) a = b
    · ────────────────────────────────────────
    ╰────
+  help: Replace `if (null === a || undefined === a) a = b` with `a ??= b`.
 
   ⚠ eslint(logical-assignment-operators): `if` statement can be replaced with a logical operator assignment with operator `&&=`.
    ╭─[logical_assignment_operators.tsx:1:1]
  1 │ if ((a)) a = b
    · ──────────────
    ╰────
+  help: Replace `if ((a)) a = b` with `a &&= b`.
 
   ⚠ eslint(logical-assignment-operators): `if` statement can be replaced with a logical operator assignment with operator `&&=`.
    ╭─[logical_assignment_operators.tsx:1:1]
  1 │ if (a) (a) = b
    · ──────────────
    ╰────
+  help: Replace `if (a) (a) = b` with `(a) &&= b`.
 
   ⚠ eslint(logical-assignment-operators): `if` statement can be replaced with a logical operator assignment with operator `&&=`.
    ╭─[logical_assignment_operators.tsx:1:1]
  1 │ if (a) a = (b)
    · ──────────────
    ╰────
+  help: Replace `if (a) a = (b)` with `a &&= (b)`.
 
   ⚠ eslint(logical-assignment-operators): `if` statement can be replaced with a logical operator assignment with operator `&&=`.
    ╭─[logical_assignment_operators.tsx:1:1]
  1 │ if (a) (a = b)
    · ──────────────
    ╰────
+  help: Replace `if (a) (a = b)` with `(a &&= b)`.
 
   ⚠ eslint(logical-assignment-operators): `if` statement can be replaced with a logical operator assignment with operator `&&=`.
    ╭─[logical_assignment_operators.tsx:1:2]
  1 │ ;if (a) (a) = b
    ·  ──────────────
    ╰────
+  help: Replace `if (a) (a) = b` with `(a) &&= b`.
 
   ⚠ eslint(logical-assignment-operators): `if` statement can be replaced with a logical operator assignment with operator `&&=`.
    ╭─[logical_assignment_operators.tsx:1:3]
  1 │ { if (a) (a) = b }
    ·   ──────────────
    ╰────
+  help: Replace `if (a) (a) = b` with `(a) &&= b`.
 
   ⚠ eslint(logical-assignment-operators): `if` statement can be replaced with a logical operator assignment with operator `&&=`.
    ╭─[logical_assignment_operators.tsx:1:6]
  1 │ fn();if (a) (a) = b
    ·      ──────────────
    ╰────
+  help: Replace `if (a) (a) = b` with `(a) &&= b`.
 
   ⚠ eslint(logical-assignment-operators): `if` statement can be replaced with a logical operator assignment with operator `&&=`.
    ╭─[logical_assignment_operators.tsx:2:13]
@@ -618,6 +699,7 @@ source: crates/oxc_linter/src/tester.rs
  2 │             if (a) a = b
    ·             ────────────
    ╰────
+  help: Replace `if (a) a = b` with `a &&= b`.
 
   ⚠ eslint(logical-assignment-operators): `if` statement can be replaced with a logical operator assignment with operator `&&=`.
    ╭─[logical_assignment_operators.tsx:2:13]
@@ -625,6 +707,7 @@ source: crates/oxc_linter/src/tester.rs
  2 │             if (a) (a) = b
    ·             ──────────────
    ╰────
+  help: Replace `if (a) (a) = b` with `(a) &&= b`.
 
   ⚠ eslint(logical-assignment-operators): `if` statement can be replaced with a logical operator assignment with operator `&&=`.
    ╭─[logical_assignment_operators.tsx:2:13]
@@ -632,6 +715,7 @@ source: crates/oxc_linter/src/tester.rs
  2 │             if (a) (a) = b
    ·             ──────────────
    ╰────
+  help: Replace `if (a) (a) = b` with `(a) &&= b`.
 
   ⚠ eslint(logical-assignment-operators): `if` statement can be replaced with a logical operator assignment with operator `&&=`.
    ╭─[logical_assignment_operators.tsx:2:13]
@@ -639,6 +723,7 @@ source: crates/oxc_linter/src/tester.rs
  2 │             if (a) (a) = b
    ·             ──────────────
    ╰────
+  help: Replace `if (a) (a) = b` with `(a) &&= b`.
 
   ⚠ eslint(logical-assignment-operators): `if` statement can be replaced with a logical operator assignment with operator `&&=`.
    ╭─[logical_assignment_operators.tsx:2:13]
@@ -646,18 +731,21 @@ source: crates/oxc_linter/src/tester.rs
  2 │             if (a) (a) = b
    ·             ──────────────
    ╰────
+  help: Replace `if (a) (a) = b` with `(a) &&= b`.
 
   ⚠ eslint(logical-assignment-operators): `if` statement can be replaced with a logical operator assignment with operator `&&=`.
    ╭─[logical_assignment_operators.tsx:1:1]
  1 │ if (a) a = b; fn();
    · ─────────────
    ╰────
+  help: Replace `if (a) a = b;` with `a &&= b;`.
 
   ⚠ eslint(logical-assignment-operators): `if` statement can be replaced with a logical operator assignment with operator `&&=`.
    ╭─[logical_assignment_operators.tsx:1:1]
  1 │ if (a) { a = b }
    · ────────────────
    ╰────
+  help: Replace `if (a) { a = b }` with `a &&= b;`.
 
   ⚠ eslint(logical-assignment-operators): `if` statement can be replaced with a logical operator assignment with operator `&&=`.
    ╭─[logical_assignment_operators.tsx:1:1]
@@ -665,6 +753,7 @@ source: crates/oxc_linter/src/tester.rs
    · ─────────────────
  2 │             fn();
    ╰────
+  help: Replace `if (a) { a = b; }` with `a &&= b;`.
 
   ⚠ eslint(logical-assignment-operators): `if` statement can be replaced with a logical operator assignment with operator `&&=`.
    ╭─[logical_assignment_operators.tsx:1:1]
@@ -672,30 +761,37 @@ source: crates/oxc_linter/src/tester.rs
    · ────────────────
  2 │             fn();
    ╰────
+  help: Replace `if (a) { a = b }` with `a &&= b;`.
 
   ⚠ eslint(logical-assignment-operators): `if` statement can be replaced with a logical operator assignment with operator `&&=`.
    ╭─[logical_assignment_operators.tsx:1:1]
  1 │ if (a) { a = b } fn();
    · ────────────────
    ╰────
+  help: Replace `if (a) { a = b }` with `a &&= b;`.
 
   ⚠ eslint(logical-assignment-operators): `if` statement can be replaced with a logical operator assignment with operator `&&=`.
    ╭─[logical_assignment_operators.tsx:1:1]
  1 │ ╭─▶ if (a) { a = b
  2 │ ╰─▶             } fn();
    ╰────
+  help: Replace `if (a) { a = b
+                    }` with `a &&= b;`.
 
   ⚠ eslint(logical-assignment-operators): `if` statement can be replaced with a logical operator assignment with operator `&&=`.
    ╭─[logical_assignment_operators.tsx:1:1]
  1 │ if (a) a  =  b
    · ──────────────
    ╰────
+  help: Replace `if (a) a  =  b` with `a  &&=  b`.
 
   ⚠ eslint(logical-assignment-operators): `if` statement can be replaced with a logical operator assignment with operator `&&=`.
    ╭─[logical_assignment_operators.tsx:1:1]
  1 │ ╭─▶ if (a)
  2 │ ╰─▶              a = b
    ╰────
+  help: Replace `if (a)
+                     a = b` with `a &&= b`.
 
   ⚠ eslint(logical-assignment-operators): `if` statement can be replaced with a logical operator assignment with operator `&&=`.
    ╭─[logical_assignment_operators.tsx:1:1]
@@ -703,18 +799,23 @@ source: crates/oxc_linter/src/tester.rs
  2 │ │                a = b; 
  3 │ ╰─▶             }
    ╰────
+  help: Replace `if (a) {
+                     a = b;
+                    }` with `a &&= b;`.
 
   ⚠ eslint(logical-assignment-operators): `if` statement can be replaced with a logical operator assignment with operator `&&=`.
    ╭─[logical_assignment_operators.tsx:1:14]
  1 │ /* before */ if (a) a = b
    ·              ────────────
    ╰────
+  help: Replace `if (a) a = b` with `a &&= b`.
 
   ⚠ eslint(logical-assignment-operators): `if` statement can be replaced with a logical operator assignment with operator `&&=`.
    ╭─[logical_assignment_operators.tsx:1:1]
  1 │ if (a) a = b /* after */
    · ────────────
    ╰────
+  help: Replace `if (a) a = b` with `a &&= b`.
 
   ⚠ eslint(logical-assignment-operators): `if` statement can be replaced with a logical operator assignment with operator `&&=`.
    ╭─[logical_assignment_operators.tsx:1:1]
@@ -733,36 +834,42 @@ source: crates/oxc_linter/src/tester.rs
  1 │ if (a.b) a.b = c
    · ────────────────
    ╰────
+  help: Replace `if (a.b) a.b = c` with `a.b &&= c`.
 
   ⚠ eslint(logical-assignment-operators): `if` statement can be replaced with a logical operator assignment with operator `&&=`.
    ╭─[logical_assignment_operators.tsx:1:1]
  1 │ if (a[b]) a[b] = c
    · ──────────────────
    ╰────
+  help: Replace `if (a[b]) a[b] = c` with `a[b] &&= c`.
 
   ⚠ eslint(logical-assignment-operators): `if` statement can be replaced with a logical operator assignment with operator `&&=`.
    ╭─[logical_assignment_operators.tsx:1:1]
  1 │ if (a['b']) a['b'] = c
    · ──────────────────────
    ╰────
+  help: Replace `if (a['b']) a['b'] = c` with `a['b'] &&= c`.
 
   ⚠ eslint(logical-assignment-operators): `if` statement can be replaced with a logical operator assignment with operator `&&=`.
    ╭─[logical_assignment_operators.tsx:1:1]
  1 │ if (this.prop) this.prop = value
    · ────────────────────────────────
    ╰────
+  help: Replace `if (this.prop) this.prop = value` with `this.prop &&= value`.
 
   ⚠ eslint(logical-assignment-operators): `if` statement can be replaced with a logical operator assignment with operator `&&=`.
    ╭─[logical_assignment_operators.tsx:1:40]
  1 │ (class extends SuperClass { method() { if (super.prop) super.prop = value } })
    ·                                        ──────────────────────────────────
    ╰────
+  help: Replace `if (super.prop) super.prop = value` with `super.prop &&= value`.
 
   ⚠ eslint(logical-assignment-operators): `if` statement can be replaced with a logical operator assignment with operator `&&=`.
    ╭─[logical_assignment_operators.tsx:1:15]
  1 │ with (object) if (a) a = b
    ·               ────────────
    ╰────
+  help: Replace `if (a) a = b` with `a &&= b`.
 
   ⚠ eslint(logical-assignment-operators): `if` statement can be replaced with a logical operator assignment with operator `??=`.
    ╭─[logical_assignment_operators.tsx:1:1]
@@ -799,12 +906,14 @@ source: crates/oxc_linter/src/tester.rs
  1 │ if (unrelated) {} else if (a) a = b;
    ·                        ─────────────
    ╰────
+  help: Replace `if (a) a = b;` with `a &&= b;`.
 
   ⚠ eslint(logical-assignment-operators): `if` statement can be replaced with a logical operator assignment with operator `&&=`.
    ╭─[logical_assignment_operators.tsx:1:31]
  1 │ if (a) {} else if (b) {} else if (a) a = b;
    ·                               ─────────────
    ╰────
+  help: Replace `if (a) a = b;` with `a &&= b;`.
 
   ⚠ eslint(logical-assignment-operators): `if` statement can be replaced with a logical operator assignment with operator `&&=`.
    ╭─[logical_assignment_operators.tsx:2:13]
@@ -812,6 +921,7 @@ source: crates/oxc_linter/src/tester.rs
  2 │             if (a) a = b;
    ·             ─────────────
    ╰────
+  help: Replace `if (a) a = b;` with `a &&= b;`.
 
   ⚠ eslint(logical-assignment-operators): `if` statement can be replaced with a logical operator assignment with operator `&&=`.
    ╭─[logical_assignment_operators.tsx:3:18]
@@ -820,12 +930,16 @@ source: crates/oxc_linter/src/tester.rs
  4 │ │               a = b;
  5 │ ╰─▶             }
    ╰────
+  help: Replace `if (a) {
+                    a = b;
+                    }` with `a &&= b;`.
 
   ⚠ eslint(logical-assignment-operators): `if` statement can be replaced with a logical operator assignment with operator `&&=`.
    ╭─[logical_assignment_operators.tsx:1:32]
  1 │ if (unrelated) statement; else if (a) a = b;
    ·                                ─────────────
    ╰────
+  help: Replace `if (a) a = b;` with `a &&= b;`.
 
   ⚠ eslint(logical-assignment-operators): `if` statement can be replaced with a logical operator assignment with operator `&&=`.
    ╭─[logical_assignment_operators.tsx:2:18]
@@ -833,24 +947,28 @@ source: crates/oxc_linter/src/tester.rs
  2 │             else if (a) (a) = b
    ·                  ──────────────
    ╰────
+  help: Replace `if (a) (a) = b` with `(a) &&= b`.
 
   ⚠ eslint(logical-assignment-operators): `if` statement can be replaced with a logical operator assignment with operator `&&=`.
    ╭─[logical_assignment_operators.tsx:1:43]
  1 │ if (unrelated) {} else if (a) a = b; else if (c) c = d
    ·                                           ────────────
    ╰────
+  help: Replace `if (c) c = d` with `c &&= d`.
 
   ⚠ eslint(logical-assignment-operators): `if` statement can be replaced with a logical operator assignment with operator `&&=`.
    ╭─[logical_assignment_operators.tsx:1:36]
  1 │ if (unrelated) { /* body */ } else if (a) a = b;
    ·                                    ─────────────
    ╰────
+  help: Replace `if (a) a = b;` with `a &&= b;`.
 
   ⚠ eslint(logical-assignment-operators): `if` statement can be replaced with a logical operator assignment with operator `&&=`.
    ╭─[logical_assignment_operators.tsx:1:42]
  1 │ if (unrelated) {} /* before else */ else if (a) a = b;
    ·                                          ─────────────
    ╰────
+  help: Replace `if (a) a = b;` with `a &&= b;`.
 
   ⚠ eslint(logical-assignment-operators): `if` statement can be replaced with a logical operator assignment with operator `&&=`.
    ╭─[logical_assignment_operators.tsx:2:13]
@@ -858,102 +976,119 @@ source: crates/oxc_linter/src/tester.rs
  2 │             if (a) a = b;
    ·             ─────────────
    ╰────
+  help: Replace `if (a) a = b;` with `a &&= b;`.
 
   ⚠ eslint(logical-assignment-operators): `if` statement can be replaced with a logical operator assignment with operator `&&=`.
    ╭─[logical_assignment_operators.tsx:1:36]
  1 │ if (unrelated) {} else /* Block */ if (a) a = b;
    ·                                    ─────────────
    ╰────
+  help: Replace `if (a) a = b;` with `a &&= b;`.
 
   ⚠ eslint(logical-assignment-operators): `if` statement can be replaced with a logical operator assignment with operator `&&=`.
    ╭─[logical_assignment_operators.tsx:1:1]
  1 │ if (array) array = array.filter(predicate)
    · ──────────────────────────────────────────
    ╰────
+  help: Replace `if (array) array = array.filter(predicate)` with `array &&= array.filter(predicate)`.
 
   ⚠ eslint(logical-assignment-operators): Unexpected logical operator assignment (||=) shorthand.
    ╭─[logical_assignment_operators.tsx:1:1]
  1 │ a ||= b
    · ───────
    ╰────
+  help: Replace `a ||= b` with `a = a || b`.
 
   ⚠ eslint(logical-assignment-operators): Unexpected logical operator assignment (&&=) shorthand.
    ╭─[logical_assignment_operators.tsx:1:1]
  1 │ a &&= b
    · ───────
    ╰────
+  help: Replace `a &&= b` with `a = a && b`.
 
   ⚠ eslint(logical-assignment-operators): Unexpected logical operator assignment (??=) shorthand.
    ╭─[logical_assignment_operators.tsx:1:1]
  1 │ a ??= b
    · ───────
    ╰────
+  help: Replace `a ??= b` with `a = a ?? b`.
 
   ⚠ eslint(logical-assignment-operators): Unexpected logical operator assignment (||=) shorthand.
    ╭─[logical_assignment_operators.tsx:1:1]
  1 │ foo ||= bar
    · ───────────
    ╰────
+  help: Replace `foo ||= bar` with `foo = foo || bar`.
 
   ⚠ eslint(logical-assignment-operators): Unexpected logical operator assignment (||=) shorthand.
    ╭─[logical_assignment_operators.tsx:1:1]
  1 │ a.b ||= c
    · ─────────
    ╰────
+  help: Replace `a.b ||= c` with `a.b = a.b || c`.
 
   ⚠ eslint(logical-assignment-operators): Unexpected logical operator assignment (||=) shorthand.
    ╭─[logical_assignment_operators.tsx:1:1]
  1 │ a[b] ||= c
    · ──────────
    ╰────
+  help: Replace `a[b] ||= c` with `a[b] = a[b] || c`.
 
   ⚠ eslint(logical-assignment-operators): Unexpected logical operator assignment (||=) shorthand.
    ╭─[logical_assignment_operators.tsx:1:1]
  1 │ a['b'] ||= c
    · ────────────
    ╰────
+  help: Replace `a['b'] ||= c` with `a['b'] = a['b'] || c`.
 
   ⚠ eslint(logical-assignment-operators): Unexpected logical operator assignment (||=) shorthand.
    ╭─[logical_assignment_operators.tsx:1:1]
  1 │ this.prop ||= 0
    · ───────────────
    ╰────
+  help: Replace `this.prop ||= 0` with `this.prop = this.prop || 0`.
 
   ⚠ eslint(logical-assignment-operators): Unexpected logical operator assignment (||=) shorthand.
    ╭─[logical_assignment_operators.tsx:1:15]
  1 │ with (object) a ||= b
    ·               ───────
    ╰────
+  help: Replace `a ||= b` with `a = a || b`.
 
   ⚠ eslint(logical-assignment-operators): Unexpected logical operator assignment (||=) shorthand.
    ╭─[logical_assignment_operators.tsx:1:1]
  1 │ (a) ||= b
    · ─────────
    ╰────
+  help: Replace `(a) ||= b` with `(a) = a || b`.
 
   ⚠ eslint(logical-assignment-operators): Unexpected logical operator assignment (||=) shorthand.
    ╭─[logical_assignment_operators.tsx:1:1]
  1 │ a ||= (b)
    · ─────────
    ╰────
+  help: Replace `a ||= (b)` with `a = a || (b)`.
 
   ⚠ eslint(logical-assignment-operators): Unexpected logical operator assignment (||=) shorthand.
    ╭─[logical_assignment_operators.tsx:1:2]
  1 │ (a ||= b)
    ·  ───────
    ╰────
+  help: Replace `a ||= b` with `a = a || b`.
 
   ⚠ eslint(logical-assignment-operators): Unexpected logical operator assignment (||=) shorthand.
    ╭─[logical_assignment_operators.tsx:1:14]
  1 │ /* before */ a ||= b
    ·              ───────
    ╰────
+  help: Replace `a ||= b` with `a = a || b`.
 
   ⚠ eslint(logical-assignment-operators): Unexpected logical operator assignment (||=) shorthand.
    ╭─[logical_assignment_operators.tsx:1:1]
  1 │ a ||= b // after
    · ───────
    ╰────
+  help: Replace `a ||= b` with `a = a || b`.
 
   ⚠ eslint(logical-assignment-operators): Unexpected logical operator assignment (||=) shorthand.
    ╭─[logical_assignment_operators.tsx:1:1]
@@ -972,60 +1107,70 @@ source: crates/oxc_linter/src/tester.rs
  1 │ a ||= b && c
    · ────────────
    ╰────
+  help: Replace `a ||= b && c` with `a = a || b && c`.
 
   ⚠ eslint(logical-assignment-operators): Unexpected logical operator assignment (&&=) shorthand.
    ╭─[logical_assignment_operators.tsx:1:1]
  1 │ a &&= b || c
    · ────────────
    ╰────
+  help: Replace `a &&= b || c` with `a = a && (b || c)`.
 
   ⚠ eslint(logical-assignment-operators): Unexpected logical operator assignment (||=) shorthand.
    ╭─[logical_assignment_operators.tsx:1:1]
  1 │ a ||= b || c
    · ────────────
    ╰────
+  help: Replace `a ||= b || c` with `a = a || (b || c)`.
 
   ⚠ eslint(logical-assignment-operators): Unexpected logical operator assignment (&&=) shorthand.
    ╭─[logical_assignment_operators.tsx:1:1]
  1 │ a &&= b && c
    · ────────────
    ╰────
+  help: Replace `a &&= b && c` with `a = a && (b && c)`.
 
   ⚠ eslint(logical-assignment-operators): Unexpected logical operator assignment (??=) shorthand.
    ╭─[logical_assignment_operators.tsx:1:1]
  1 │ a ??= b || c
    · ────────────
    ╰────
+  help: Replace `a ??= b || c` with `a = a ?? (b || c)`.
 
   ⚠ eslint(logical-assignment-operators): Unexpected logical operator assignment (??=) shorthand.
    ╭─[logical_assignment_operators.tsx:1:1]
  1 │ a ??= b && c
    · ────────────
    ╰────
+  help: Replace `a ??= b && c` with `a = a ?? (b && c)`.
 
   ⚠ eslint(logical-assignment-operators): Unexpected logical operator assignment (??=) shorthand.
    ╭─[logical_assignment_operators.tsx:1:1]
  1 │ a ??= b ?? c
    · ────────────
    ╰────
+  help: Replace `a ??= b ?? c` with `a = a ?? (b ?? c)`.
 
   ⚠ eslint(logical-assignment-operators): Unexpected logical operator assignment (??=) shorthand.
    ╭─[logical_assignment_operators.tsx:1:1]
  1 │ a ??= (b || c)
    · ──────────────
    ╰────
+  help: Replace `a ??= (b || c)` with `a = a ?? (b || c)`.
 
   ⚠ eslint(logical-assignment-operators): Unexpected logical operator assignment (??=) shorthand.
    ╭─[logical_assignment_operators.tsx:1:1]
  1 │ a ??= b + c
    · ───────────
    ╰────
+  help: Replace `a ??= b + c` with `a = a ?? b + c`.
 
   ⚠ eslint(logical-assignment-operators): Unexpected logical operator assignment (||=) shorthand.
    ╭─[logical_assignment_operators.tsx:1:1]
  1 │ a ||= b as number;
    · ─────────────────
    ╰────
+  help: Replace `a ||= b as number` with `a = a || (b as number)`.
 
   ⚠ eslint(logical-assignment-operators): Logical expression can be replaced with an assignment (||=).
    ╭─[logical_assignment_operators.tsx:1:1]
@@ -1050,75 +1195,88 @@ source: crates/oxc_linter/src/tester.rs
  1 │ a = a || b || c
    · ───────────────
    ╰────
+  help: Replace `a = a || b || c` with `a ||= b || c`.
 
   ⚠ eslint(logical-assignment-operators): Assignment (=) can be replaced with operator assignment (&&=).
    ╭─[logical_assignment_operators.tsx:1:1]
  1 │ a = a && b && c
    · ───────────────
    ╰────
+  help: Replace `a = a && b && c` with `a &&= b && c`.
 
   ⚠ eslint(logical-assignment-operators): Assignment (=) can be replaced with operator assignment (??=).
    ╭─[logical_assignment_operators.tsx:1:1]
  1 │ a = a ?? b ?? c
    · ───────────────
    ╰────
+  help: Replace `a = a ?? b ?? c` with `a ??= b ?? c`.
 
   ⚠ eslint(logical-assignment-operators): Assignment (=) can be replaced with operator assignment (||=).
    ╭─[logical_assignment_operators.tsx:1:1]
  1 │ a = a || b && c
    · ───────────────
    ╰────
+  help: Replace `a = a || b && c` with `a ||= b && c`.
 
   ⚠ eslint(logical-assignment-operators): Assignment (=) can be replaced with operator assignment (||=).
    ╭─[logical_assignment_operators.tsx:1:1]
  1 │ a = a || b || c || d
    · ────────────────────
    ╰────
+  help: Replace `a = a || b || c || d` with `a ||= b || c || d`.
 
   ⚠ eslint(logical-assignment-operators): Assignment (=) can be replaced with operator assignment (&&=).
    ╭─[logical_assignment_operators.tsx:1:1]
  1 │ a = a && b && c && d
    · ────────────────────
    ╰────
+  help: Replace `a = a && b && c && d` with `a &&= b && c && d`.
 
   ⚠ eslint(logical-assignment-operators): Assignment (=) can be replaced with operator assignment (??=).
    ╭─[logical_assignment_operators.tsx:1:1]
  1 │ a = a ?? b ?? c ?? d
    · ────────────────────
    ╰────
+  help: Replace `a = a ?? b ?? c ?? d` with `a ??= b ?? c ?? d`.
 
   ⚠ eslint(logical-assignment-operators): Assignment (=) can be replaced with operator assignment (||=).
    ╭─[logical_assignment_operators.tsx:1:1]
  1 │ a = a || b || c && d
    · ────────────────────
    ╰────
+  help: Replace `a = a || b || c && d` with `a ||= b || c && d`.
 
   ⚠ eslint(logical-assignment-operators): Assignment (=) can be replaced with operator assignment (||=).
    ╭─[logical_assignment_operators.tsx:1:1]
  1 │ a = a || b && c || d
    · ────────────────────
    ╰────
+  help: Replace `a = a || b && c || d` with `a ||= b && c || d`.
 
   ⚠ eslint(logical-assignment-operators): Assignment (=) can be replaced with operator assignment (||=).
    ╭─[logical_assignment_operators.tsx:1:1]
  1 │ a = (a) || b || c
    · ─────────────────
    ╰────
+  help: Replace `a = (a) || b || c` with `a ||= b || c`.
 
   ⚠ eslint(logical-assignment-operators): Assignment (=) can be replaced with operator assignment (||=).
    ╭─[logical_assignment_operators.tsx:1:1]
  1 │ a = a || (b || c) || d
    · ──────────────────────
    ╰────
+  help: Replace `a = a || (b || c) || d` with `a ||= (b || c) || d`.
 
   ⚠ eslint(logical-assignment-operators): Assignment (=) can be replaced with operator assignment (||=).
    ╭─[logical_assignment_operators.tsx:1:1]
  1 │ a = (a || b || c)
    · ─────────────────
    ╰────
+  help: Replace `a = (a || b || c)` with `a ||= (b || c)`.
 
   ⚠ eslint(logical-assignment-operators): Assignment (=) can be replaced with operator assignment (||=).
    ╭─[logical_assignment_operators.tsx:1:1]
  1 │ a = ((a) || (b || c) || d)
    · ──────────────────────────
    ╰────
+  help: Replace `a = ((a) || (b || c) || d)` with `a ||= ((b || c) || d)`.

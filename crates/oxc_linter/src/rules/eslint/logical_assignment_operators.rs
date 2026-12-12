@@ -7,19 +7,21 @@ use oxc_ast::{
     ast::{
         Argument, AssignmentExpression, AssignmentTarget, BinaryExpression, BinaryOperator,
         CallExpression, Expression, IfStatement, LogicalExpression, LogicalOperator,
-        SimpleAssignmentTarget, Statement,
+        MemberExpression, SimpleAssignmentTarget, Statement,
     },
 };
 use oxc_diagnostics::OxcDiagnostic;
 use oxc_macros::declare_oxc_lint;
-use oxc_span::Span;
-use oxc_syntax::operator::AssignmentOperator;
+use oxc_semantic::NodeId;
+use oxc_span::{GetSpan, Span};
+use oxc_syntax::{operator::AssignmentOperator, precedence::GetPrecedence};
 
 use crate::{
     AstNode,
     context::LintContext,
+    fixer::RuleFixer,
     rule::{Rule, TupleRuleConfig},
-    utils::{AlwaysNever, is_same_member_expression},
+    utils::{AlwaysNever, get_precedence, is_same_member_expression},
 };
 
 fn logical_assignment_operators_diagnostic(
@@ -167,7 +169,7 @@ declare_oxc_lint!(
     LogicalAssignmentOperators,
     eslint,
     style,
-    pending,
+    conditional_fix_or_suggestion,
     config = LogicalAssignmentOperators,
     version = "1.63.0",
     short_description = "This rule requires or disallows logical assignment operator shorthand.",
@@ -197,16 +199,32 @@ impl Rule for LogicalAssignmentOperators {
     }
 }
 
-fn check_never(assignment: &AssignmentExpression, ctx: &LintContext) {
+fn check_never<'a>(assignment: &'a AssignmentExpression<'a>, ctx: &LintContext<'a>) {
     let Some(operator) = assignment.operator.to_logical_operator() else {
         return;
     };
 
-    ctx.diagnostic(logical_assignment_operators_diagnostic(
+    let diagnostic = logical_assignment_operators_diagnostic(
         &LogicalAssignmentOperatorsDiagnosticKind::Unexpected,
         operator,
         assignment.span,
-    ));
+    );
+
+    let Some(new_text) = never_fix_text(assignment, operator, ctx) else {
+        ctx.diagnostic(diagnostic);
+        return;
+    };
+
+    let span = assignment.span;
+    let fix = move |fixer: RuleFixer<'_, 'a>| fixer.replace(span, new_text);
+
+    // `a ||= b` -> `a = a || b` can trigger a setter when `a` is already truthy,
+    // so only offer it as an auto-fix when `a` cannot be a getter/setter access.
+    if cannot_be_getter(&assignment.left, assignment.node_id.get(), ctx) {
+        ctx.diagnostic_with_fix(diagnostic, fix);
+    } else {
+        ctx.diagnostic_with_suggestion(diagnostic, fix);
+    }
 }
 
 fn check_assignment(assignment: &AssignmentExpression, ctx: &LintContext) {
@@ -223,14 +241,21 @@ fn check_assignment(assignment: &AssignmentExpression, ctx: &LintContext) {
         return;
     }
 
-    ctx.diagnostic(logical_assignment_operators_diagnostic(
+    let diagnostic = logical_assignment_operators_diagnostic(
         &LogicalAssignmentOperatorsDiagnosticKind::Assignment,
         logical.operator,
         assignment.span,
-    ));
+    );
+
+    report_with_optional_fix(
+        ctx,
+        diagnostic,
+        assignment.span,
+        assignment_fix_text(assignment, logical, ctx),
+    );
 }
 
-fn check_logical(logical: &LogicalExpression, ctx: &LintContext) {
+fn check_logical<'a>(logical: &'a LogicalExpression<'a>, ctx: &LintContext<'a>) {
     let Expression::AssignmentExpression(assignment) = logical.right.get_inner_expression() else {
         return;
     };
@@ -242,14 +267,22 @@ fn check_logical(logical: &LogicalExpression, ctx: &LintContext) {
         return;
     }
 
-    ctx.diagnostic(logical_assignment_operators_diagnostic(
+    let diagnostic = logical_assignment_operators_diagnostic(
         &LogicalAssignmentOperatorsDiagnosticKind::Logical,
         logical.operator,
         logical.span,
-    ));
+    );
+
+    let needs_parens = needs_outer_parentheses(ctx.nodes().parent_kind(logical.node_id.get()));
+    report_with_optional_fix(
+        ctx,
+        diagnostic,
+        logical.span,
+        logical_fix_text(logical, assignment, needs_parens, ctx),
+    );
 }
 
-fn check_if_statement(if_statement: &IfStatement, ctx: &LintContext) {
+fn check_if_statement<'a>(if_statement: &'a IfStatement<'a>, ctx: &LintContext<'a>) {
     if if_statement.alternate.is_some() {
         return;
     }
@@ -281,11 +314,18 @@ fn check_if_statement(if_statement: &IfStatement, ctx: &LintContext) {
         return;
     }
 
-    ctx.diagnostic(logical_assignment_operators_diagnostic(
+    let diagnostic = logical_assignment_operators_diagnostic(
         &LogicalAssignmentOperatorsDiagnosticKind::If,
         existence.operator,
         if_statement.span,
-    ));
+    );
+
+    report_with_optional_fix(
+        ctx,
+        diagnostic,
+        if_statement.span,
+        if_fix_text(if_statement, body, existence.reference, assignment, existence.operator, ctx),
+    );
 }
 
 fn get_leftmost_operand<'a>(logical: &'a LogicalExpression<'a>) -> &'a Expression<'a> {
@@ -299,6 +339,24 @@ fn get_leftmost_operand<'a>(logical: &'a LogicalExpression<'a>) -> &'a Expressio
     }
 
     left
+}
+
+/// Get the logical expression that directly contains the leftmost operand.
+///
+/// For `a || b || c` this is the inner `a || b`, not the outer `a || (b || c)`.
+fn get_leftmost_operand_parent<'a, 'b>(
+    logical: &'b LogicalExpression<'a>,
+) -> &'b LogicalExpression<'a> {
+    let mut parent = logical;
+
+    while let Expression::LogicalExpression(inner) = &parent.left {
+        if inner.operator != logical.operator {
+            break;
+        }
+        parent = inner;
+    }
+
+    parent
 }
 
 fn is_reference(expression: &Expression) -> bool {
@@ -360,6 +418,259 @@ fn is_same_expression_reference(left: &Expression, right: &Expression, ctx: &Lin
             };
             is_same_member_expression(left_member, right_member, ctx)
         }
+    }
+}
+
+/// Report a diagnostic, attaching a fix when one is available.
+fn report_with_optional_fix(
+    ctx: &LintContext<'_>,
+    diagnostic: OxcDiagnostic,
+    span: Span,
+    replacement: Option<String>,
+) {
+    if let Some(new_text) = replacement {
+        ctx.diagnostic_with_fix(diagnostic, move |fixer| fixer.replace(span, new_text));
+    } else {
+        ctx.diagnostic(diagnostic);
+    }
+}
+
+/// Find the span of `operator` between an assignment's target and right-hand side.
+#[expect(clippy::cast_possible_truncation)]
+fn find_operator_span(
+    assignment: &AssignmentExpression,
+    operator: &str,
+    ctx: &LintContext,
+) -> Span {
+    let start = assignment.left.span().end;
+    let offset = ctx
+        .find_next_token_within(start, assignment.right.span().start, operator)
+        .expect("operator must be present between the operands");
+    Span::sized(start + offset, operator.len() as u32)
+}
+
+/// `a = a || b` -> `a ||= b`
+fn assignment_fix_text(
+    assignment: &AssignmentExpression,
+    logical: &LogicalExpression,
+    ctx: &LintContext,
+) -> Option<String> {
+    if ctx.has_comments_between(assignment.span) {
+        return None;
+    }
+
+    if !cannot_be_getter(&assignment.left, assignment.node_id.get(), ctx) {
+        return None;
+    }
+
+    let parent_logical = get_leftmost_operand_parent(logical);
+    let operator_span = find_operator_span(assignment, "=", ctx);
+    let source = ctx.source_text();
+
+    // Keep the assignment target, add the logical operator to the assignment operator,
+    // and drop the leftmost operand (and its operator) from the right-hand side.
+    Some(format!(
+        "{}{}={}{}",
+        Span::new(assignment.span.start, operator_span.start).source_text(source),
+        logical.operator.as_str(),
+        Span::new(operator_span.end, parent_logical.span.start).source_text(source),
+        Span::new(parent_logical.right.span().start, assignment.span.end).source_text(source),
+    ))
+}
+
+/// `a || (a = b)` -> `a ||= b`
+fn logical_fix_text(
+    logical: &LogicalExpression,
+    assignment: &AssignmentExpression,
+    needs_parens: bool,
+    ctx: &LintContext,
+) -> Option<String> {
+    if ctx.has_comments_between(logical.span) {
+        return None;
+    }
+
+    let node_id = logical.node_id.get();
+    if !(cannot_be_getter_expression(&logical.left, node_id, ctx)
+        || accesses_single_property(&logical.left, node_id, ctx))
+    {
+        return None;
+    }
+
+    let operator_span = find_operator_span(assignment, "=", ctx);
+    let source = ctx.source_text();
+    let left = Span::new(assignment.span.start, operator_span.start).source_text(source);
+    let right = Span::new(operator_span.end, assignment.span.end).source_text(source);
+    let replacement = format!("{left}{}={right}", logical.operator.as_str());
+
+    Some(if needs_parens { format!("({replacement})") } else { replacement })
+}
+
+/// `if (a) a = b` -> `a &&= b`
+fn if_fix_text(
+    if_statement: &IfStatement,
+    body: &Statement,
+    reference: &Expression,
+    assignment: &AssignmentExpression,
+    operator: LogicalOperator,
+    ctx: &LintContext,
+) -> Option<String> {
+    if ctx.has_comments_between(if_statement.span) {
+        return None;
+    }
+
+    let node_id = if_statement.node_id.get();
+    let can_fix = cannot_be_getter_expression(reference, node_id, ctx)
+        || (!matches!(&if_statement.test, Expression::LogicalExpression(_))
+            && accesses_single_property(reference, node_id, ctx));
+    if !can_fix {
+        return None;
+    }
+
+    let operator_span = find_operator_span(assignment, "=", ctx);
+    let source = ctx.source_text();
+    let body_span = body.span();
+    let left = Span::new(body_span.start, operator_span.start).source_text(source);
+    let right = Span::new(operator_span.end, body_span.end).source_text(source);
+    let mut replacement = format!("{left}{}={right}", operator.as_str());
+
+    // Removing a block body also removes the `}` that might have followed the
+    // expression statement's semicolon, so add one back when it is missing.
+    if matches!(&if_statement.consequent, Statement::BlockStatement(_)) && !right.ends_with(';') {
+        replacement.push(';');
+    }
+
+    Some(replacement)
+}
+
+/// `a ||= b` -> `a = a || b`
+fn never_fix_text(
+    assignment: &AssignmentExpression,
+    operator: LogicalOperator,
+    ctx: &LintContext,
+) -> Option<String> {
+    if ctx.has_comments_between(assignment.span) {
+        return None;
+    }
+
+    let operator_span = find_operator_span(assignment, assignment.operator.as_str(), ctx);
+    let source = ctx.source_text();
+    let prefix = Span::new(assignment.span.start, operator_span.start).source_text(source);
+    let left = assignment.left.span().source_text(source);
+    let leading = Span::new(operator_span.end, assignment.right.span().start).source_text(source);
+    let right = assignment.right.span().source_text(source);
+
+    let needs_parens = !matches!(assignment.right, Expression::ParenthesizedExpression(_))
+        && never_needs_parentheses(assignment.operator, &assignment.right);
+    let right = if needs_parens { format!("({right})") } else { right.to_string() };
+
+    Some(format!("{prefix}= {left} {}{leading}{right}", operator.as_str()))
+}
+
+/// Does replacing this logical expression with an assignment expression require
+/// wrapping the result in parentheses to preserve its meaning?
+fn needs_outer_parentheses(parent_kind: AstKind) -> bool {
+    matches!(
+        parent_kind,
+        AstKind::LogicalExpression(_)
+            | AstKind::BinaryExpression(_)
+            | AstKind::ConditionalExpression(_)
+    )
+}
+
+/// Does the right-hand side of `a <op>= <right>` need parentheses when expanded
+/// to `a = a <op> <right>`?
+fn never_needs_parentheses(operator: AssignmentOperator, right: &Expression) -> bool {
+    let Some(logical_operator) = operator.to_logical_operator() else {
+        return false;
+    };
+
+    let requires_parentheses =
+        get_precedence(right).is_some_and(|precedence| precedence <= logical_operator.precedence());
+
+    // `??` cannot be mixed with `||`/`&&` without parentheses.
+    let mixed = operator == AssignmentOperator::LogicalNullish
+        && matches!(right, Expression::LogicalExpression(logical) if !logical.operator.is_coalesce());
+
+    requires_parentheses || mixed
+}
+
+/// Returns true if the node with `node_id` is inside the body of a `with` statement.
+fn is_inside_with_block(node_id: NodeId, ctx: &LintContext) -> bool {
+    let nodes = ctx.nodes();
+    let mut id = node_id;
+
+    loop {
+        let parent_id = nodes.parent_id(id);
+        if parent_id == id {
+            return false;
+        }
+
+        if let AstKind::WithStatement(with_statement) = nodes.kind(parent_id) {
+            let child_span = nodes.kind(id).span();
+            let body_span = with_statement.body.span();
+            if child_span.start >= body_span.start && child_span.end <= body_span.end {
+                return true;
+            }
+        }
+
+        id = parent_id;
+    }
+}
+
+/// Returns true when accessing `node_id` cannot go through a getter/setter, so
+/// the fix cannot observe different runtime semantics.
+fn is_safe_from_getters(node_id: NodeId, ctx: &LintContext) -> bool {
+    ctx.source_type().is_strict() || !is_inside_with_block(node_id, ctx)
+}
+
+/// Returns false if the assignment target could be a getter/setter access, in
+/// which case the fix may change runtime semantics.
+fn cannot_be_getter(target: &AssignmentTarget, node_id: NodeId, ctx: &LintContext) -> bool {
+    matches!(
+        target.as_simple_assignment_target(),
+        Some(SimpleAssignmentTarget::AssignmentTargetIdentifier(_))
+    ) && is_safe_from_getters(node_id, ctx)
+}
+
+fn cannot_be_getter_expression(
+    expression: &Expression,
+    node_id: NodeId,
+    ctx: &LintContext,
+) -> bool {
+    matches!(expression.get_inner_expression(), Expression::Identifier(_))
+        && is_safe_from_getters(node_id, ctx)
+}
+
+fn is_base_expression(expression: &Expression) -> bool {
+    matches!(
+        expression.get_inner_expression(),
+        Expression::Identifier(_) | Expression::ThisExpression(_) | Expression::Super(_)
+    )
+}
+
+/// Returns true if the reference accesses exactly one property on a base value,
+/// e.g. `a.b`, `a['b']`, `a[0]`, `this.#prop`.
+fn accesses_single_property(expression: &Expression, node_id: NodeId, ctx: &LintContext) -> bool {
+    let expression = expression.get_inner_expression();
+
+    if !ctx.source_type().is_strict() && is_inside_with_block(node_id, ctx) {
+        return matches!(expression, Expression::Identifier(_));
+    }
+
+    match expression.as_member_expression() {
+        Some(MemberExpression::StaticMemberExpression(member)) => {
+            is_base_expression(&member.object)
+        }
+        Some(MemberExpression::PrivateFieldExpression(member)) => {
+            is_base_expression(&member.object)
+        }
+        Some(MemberExpression::ComputedMemberExpression(member)) => {
+            let property = member.expression.get_inner_expression();
+            is_base_expression(&member.object)
+                && property.as_member_expression().is_none()
+                && !matches!(property, Expression::ChainExpression(_))
+        }
+        None => false,
     }
 }
 
@@ -1235,8 +1546,7 @@ fn test() {
         ("a = ((a) || (b || c) || d)", Some(serde_json::json!(["always"]))),
     ];
 
-    // TODO: Implement a suggestion for this rule
-    let _fix = vec![
+    let fix = vec![
         ("a = a || b", "a ||= b", None),
         ("a = a && b", "a &&= b", None),
         ("a = a ?? b", "a ??= b", None),
@@ -1629,8 +1939,44 @@ fn test() {
             "a ||= ((b || c) || d)",
             Some(serde_json::json!(["always"])),
         ),
+        // The following cases are not part of the upstream ESLint test suite.
+        // They cover extra edge cases added manually.
+        //
+        // Whitespace and multi-line preservation
+        ("a=a||b", "a||=b", None),
+        ("a =\n  a || b", "a ||=\n  b", None),
+        (
+            "if(a)a=b",
+            "a&&=b",
+            Some(serde_json::json!(["always", { "enforceForIfStatements": true }])),
+        ),
+        // Parenthesized, member, and computed references
+        ("(a) || ((a) = b)", "(a) ||= b", None),
+        ("this.x || (this.x = y)", "this.x ||= y", None),
+        ("a[b] || (a[b] = c)", "a[b] ||= c", None),
+        ("[a || (a = 0)]", "[a ||= 0]", None),
+        // Right-hand sides that are themselves logical/conditional expressions
+        ("a = a && (b ?? c)", "a &&= (b ?? c)", None),
+        ("a || (a = b ? c : d)", "a ||= b ? c : d", None),
+        (
+            "if (a) a = b ? c : d",
+            "a &&= b ? c : d",
+            Some(serde_json::json!(["always", { "enforceForIfStatements": true }])),
+        ),
+        // Comments after the replaced node are preserved
+        (
+            "if (a) { a = b } // after",
+            "a &&= b; // after",
+            Some(serde_json::json!(["always", { "enforceForIfStatements": true }])),
+        ),
+        // `never` mode expansion
+        ("a||= b", "a= a || b", Some(serde_json::json!(["never"]))),
+        ("a ??= b ? c : d", "a = a ?? (b ? c : d)", Some(serde_json::json!(["never"]))),
+        ("a ||= b!", "a = a || b!", Some(serde_json::json!(["never"]))),
+        ("this.x ||= y", "this.x = this.x || y", Some(serde_json::json!(["never"]))),
     ];
 
     Tester::new(LogicalAssignmentOperators::NAME, LogicalAssignmentOperators::PLUGIN, pass, fail)
+        .expect_fix(fix)
         .test_and_snapshot();
 }
