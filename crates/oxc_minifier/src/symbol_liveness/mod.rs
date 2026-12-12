@@ -48,8 +48,11 @@
 //!    become a candidate. Removing an existing declaration is supported.
 //! 2. **Keep reference ownership current.** Ownership comes from
 //!    `Reference::scope_id()` and the registered function-scope ancestors.
-//!    Moving a whole function into a nested call must reparent its scope,
-//!    unregister the declaration and signal `function_owner_changed`.
+//!    Inlining a function at its sole use must reparent its scope to the
+//!    destination and unregister the declaration. This replaces each path
+//!    `caller → helper → target` with `caller → target`. Since the helper is
+//!    not implicitly observable and has no other incoming edge, reachability
+//!    of the remaining functions is unchanged, even in a cycle.
 //!    Individual references changing owners must be dropped and recreated.
 //! 3. **Do not create a path to a function already published as dead.** Deadness
 //!    is monotonic. Transforms may duplicate an already-live reference, but
@@ -681,7 +684,7 @@ pub fn register_default_export(
 /// later pass removes the count-dead owner; removing its body then drops
 /// candidate-target references and triggers recomputation. Fresh references
 /// cannot resurrect a published dead function, so additions alone need no
-/// recompute. Changed function owners are signaled separately at pass completion.
+/// recompute.
 pub fn dead_references_affect_analysis(ctx: &TraverseCtx<'_>) -> bool {
     let Some(liveness) = ctx.state.symbols.liveness() else { return false };
     let Some(graph) = &liveness.recursive_functions else { return false };

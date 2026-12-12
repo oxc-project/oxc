@@ -451,6 +451,17 @@ fn nested_direct_calls() {
 }
 
 #[test]
+fn nested_call_liveness_after_branch_folding() {
+    test_smallest(
+        "function left() { return left(); }
+         function right() { return right(); }
+         function helper(flag) { return flag ? left() : right(); }
+         export function run() { return helper(false); }",
+        "function right() { return right(); } export function run() { return right(); }",
+    );
+}
+
+#[test]
 fn nested_call_captures() {
     test_same_smallest(
         "export function outer(log) { function f() { return log(); } return log => f(); }",
