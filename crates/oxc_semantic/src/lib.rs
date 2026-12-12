@@ -63,6 +63,7 @@ pub use scoping::Scoping;
 pub use stats::Stats;
 
 use class::ClassTable;
+#[cfg(debug_assertions)]
 use scoping::Redeclaration;
 
 /// Semantic analysis of a JavaScript/TypeScript program.
