@@ -406,6 +406,7 @@ fn preserve_iife_parameter_scope() {
         "(function(x) { log(arguments[0]) })(arg())",
         "use((function(x, x) { return x })(1, 2))",
         "use((x => delete x)(1))",
+        "use(((x, y) => [x, delete y])(1, 2))",
         "with (obj) (x => x)(method)()",
     ] {
         test_same_options_source_type(source, SourceType::script(), &default_options());
@@ -413,6 +414,8 @@ fn preserve_iife_parameter_scope() {
     for source in [
         "use((x => x)(arg(), later()))",
         "use((x => x.value)(read(), later()))",
+        "use(((x, y) => x.method(y))(read(), 1))",
+        "use(((x, y) => y.method(x))(1, read()))",
         "use((x => before() + x)(read()))",
         "use((x => enabled && x)(read()))",
         "use((x => enabled ? x : other)(read()))",
@@ -430,6 +433,7 @@ fn preserve_iife_parameter_scope() {
         "use((x => foo(x, x))(1))",
         "use((x => () => x)(1))",
         "use((x => class { field = x })(1))",
+        "use(((x, y) => [{x}, class { field = y }])(1, 2))",
         "use((() => eval(code))(arg()))",
         "use((x => eval('x'))())",
         "use((x => eval('x'))(1))",
