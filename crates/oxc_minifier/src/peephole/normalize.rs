@@ -351,7 +351,7 @@ impl<'a> Normalize {
     ) -> Option<Expression<'a>> {
         let name = ident.name.as_str();
         if !matches!(name, "undefined" | "Infinity" | "NaN")
-            || !ident.is_global_reference(ctx.scoping())
+            || !ctx.is_global_reference(ident)
             // `delete undefined` / `delete Infinity` / `delete NaN` returns `false`,
             // whereas `delete void 0` / `delete (1/0)` / `delete (0/0)` returns `true`.
             || Self::is_unary_delete_ancestor(ctx.ancestors())
@@ -383,7 +383,7 @@ impl<'a> Normalize {
     fn fold_void_ident(e: &mut UnaryExpression<'a>, ctx: &mut TraverseCtx<'a>) {
         debug_assert!(e.operator.is_void());
         let Expression::Identifier(ident) = &e.argument else { return };
-        if ident.is_global_reference(ctx.scoping()) {
+        if ctx.is_global_reference(ident) {
             return;
         }
         // `replace_expression` walks the dropped ident into `PassChanges`, so
