@@ -60,7 +60,6 @@ pub struct PassChanges<'a> {
     /// At least one direct `eval(...)` call was dropped this pass. Gates
     /// the small `LiveDirectEvalCollector` walk at flush time.
     pub(crate) direct_eval_dropped: bool,
-    pub(crate) function_owner_changed: bool,
 
     /// Declarations `(symbol, binding span)` of redeclared symbols found in dropped
     /// subtrees, to remove from `Scoping::symbol_redeclarations` at flush time.
@@ -87,7 +86,6 @@ impl<'a> PassChanges<'a> {
             revisit_requested: false,
             removed_references: BitSet::new_in(references_len, allocator),
             direct_eval_dropped: false,
-            function_owner_changed: false,
             removed_declarations: FxHashSet::default(),
             reemitted_declarations: FxHashSet::default(),
             dirty_symbols: ArenaVec::new_in(&allocator),
@@ -249,7 +247,6 @@ impl<'a> MinifierState<'a> {
         !self.pass_changes.revisit_requested
             && self.pass_changes.removed_references.is_empty()
             && !self.pass_changes.direct_eval_dropped
-            && !self.pass_changes.function_owner_changed
             && self.pass_changes.removed_declarations.is_empty()
             && self.pass_changes.reemitted_declarations.is_empty()
     }

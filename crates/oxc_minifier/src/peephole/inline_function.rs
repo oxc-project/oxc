@@ -493,7 +493,6 @@ impl<'a> FunctionInliner<'a, '_> {
 
         if let Some(liveness) = self.ctx.state.symbols.liveness_mut() {
             liveness.unregister_function_declaration(scope_id, symbol_id);
-            self.ctx.state.pass_changes.function_owner_changed |= self.in_function;
         }
 
         func.r#type = FunctionType::FunctionExpression;
