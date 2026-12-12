@@ -271,7 +271,7 @@ folding is dispatched from `peephole/mod.rs`.
 
 ### IIFE Simplification
 
-**Module**: `substitute_alternate_syntax.rs`
+**Module**: `iife.rs`
 **Description**: Simplifies eligible immediately invoked function expressions,
 including empty bodies and parameterless single-expression arrow functions.
 
