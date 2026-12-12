@@ -1,4 +1,4 @@
-use oxc_allocator::{ArenaBox, ArenaHashSet, ArenaVec, GetAllocator};
+use oxc_allocator::{ArenaBox, ArenaVec, GetAllocator};
 use oxc_ast::ast::*;
 use oxc_ast_visit::{VisitJs, VisitJsMut, walk_js, walk_js_mut};
 use oxc_ecmascript::{BoundNames, IsSimpleParameterList};
@@ -19,7 +19,7 @@ struct Candidate {
 
 struct PlacementScopes<'a> {
     blocks: bool,
-    functions: ArenaHashSet<'a, ScopeId>,
+    functions: ArenaVec<'a, ScopeId>,
 }
 
 impl<'a> PeepholeOptimizations {
@@ -37,8 +37,12 @@ impl<'a> PeepholeOptimizations {
             return;
         }
 
-        let (mut candidates, scopes) = Candidate::collect(stmts, ctx);
+        let empty = ArenaVec::new_in(ctx);
+        let mut functions = std::mem::replace(&mut ctx.state.placement_function_scopes, empty);
+        functions.clear();
+        let (mut candidates, scopes) = Candidate::collect(stmts, functions, ctx);
         if candidates.is_empty() {
+            ctx.state.placement_function_scopes = scopes.functions;
             return;
         }
 
@@ -75,12 +79,14 @@ impl<'a> PeepholeOptimizations {
             }
         }
         ctx.state.placement_bindings = Some(bindings);
+        ctx.state.placement_function_scopes = scopes.functions;
     }
 }
 
 impl Candidate {
     fn collect<'a>(
         stmts: &[Statement<'a>],
+        functions: ArenaVec<'a, ScopeId>,
         ctx: &TraverseCtx<'a>,
     ) -> (ArenaVec<'a, Self>, PlacementScopes<'a>) {
         let decl_scope_id = ctx.current_scope_id();
@@ -92,8 +98,7 @@ impl Candidate {
         let root_scope_id = scoping.root_scope_id();
 
         let mut any_sloppy = false;
-        let mut scopes =
-            PlacementScopes { blocks: false, functions: ArenaHashSet::new_in(ctx.allocator()) };
+        let mut scopes = PlacementScopes { blocks: false, functions };
 
         for (stmt_idx, stmt) in stmts.iter().enumerate() {
             let Statement::FunctionDeclaration(f) = stmt else { continue };
@@ -181,8 +186,14 @@ impl Candidate {
             }
         }
 
-        // Sorted for `lookup_candidate`; placement uses `stmt_idx`, not this order.
-        candidates.sort_unstable_by_key(|c| c.symbol_id);
+        if !candidates.is_empty() {
+            // Sorted for `lookup_candidate`; placement uses `stmt_idx`, not this order.
+            candidates.sort_unstable_by_key(|c| c.symbol_id);
+            if scopes.functions.len() > 1 {
+                scopes.functions.sort_unstable();
+                scopes.functions.dedup();
+            }
+        }
         (candidates, scopes)
     }
 }
@@ -190,6 +201,14 @@ impl Candidate {
 /// A removed block can leave `Reference::scope_id` behind. Use it only to
 /// pre-filter candidates; the placement walk checks the actual path.
 impl PlacementScopes<'_> {
+    fn contains_function(&self, scope: ScopeId) -> bool {
+        if self.functions.len() <= 16 {
+            self.functions.contains(&scope)
+        } else {
+            self.functions.binary_search(&scope).is_ok()
+        }
+    }
+
     fn record_path(
         &mut self,
         from: ScopeId,
@@ -204,7 +223,7 @@ impl PlacementScopes<'_> {
         for scope_id in scoping.scope_ancestors(from) {
             if scope_id == to {
                 if depth > 0 {
-                    self.functions.extend(path[..depth].iter().copied());
+                    self.functions.extend_from_slice(&path[..depth]);
                 }
                 self.blocks |= blocks;
                 return true;
@@ -518,7 +537,7 @@ impl<'a> FunctionInliner<'a, '_> {
         visit_body: impl FnOnce(&mut Self),
     ) {
         let Some(scope) = scope else { return };
-        if self.remaining == 0 || !self.scopes.functions.contains(&scope) {
+        if self.remaining == 0 || !self.scopes.contains_function(scope) {
             return;
         }
         let previous = std::mem::replace(&mut self.destination, scope);
