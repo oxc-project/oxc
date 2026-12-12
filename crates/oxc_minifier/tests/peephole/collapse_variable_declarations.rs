@@ -116,7 +116,7 @@ mod join_vars {
         // incompatible with strict mode
         test(
             "function f(x) { let y = 3; x = 4, x + y; }",
-            "function f(x) { let y = 3; x = 4, x + 3 }",
+            "function f(x) { let y = 3; (x = 4) + 3 }",
         );
     }
 

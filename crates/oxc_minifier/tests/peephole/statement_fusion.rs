@@ -5,7 +5,10 @@
 /// <https://github.com/google/closure-compiler/blob/v20240609/src/com/google/javascript/jscomp/StatementFusion.java>
 use oxc_span::SourceType;
 
-use crate::{default_options, test, test_options_source_type, test_same, test_smallest};
+use crate::{
+    default_options, test, test_options, test_options_source_type, test_options_with_iterations,
+    test_same, test_same_options, test_same_options_source_type, test_smallest,
+};
 
 #[test]
 fn fold_block_with_statements() {
@@ -169,7 +172,7 @@ fn collapse_assignment_into_following_read() {
         "export function f(hint) { return g(hint) }",
     );
 
-    test("function f(a) { a = g(); return a < 16 }", "function f(a) { return a = g(), a < 16 }");
+    test("function f(a) { a = g(); return a < 16 }", "function f(a) { return (a = g()) < 16 }");
     test("function f(a) { a = g(); h(); return a }", "function f(a) { return a = g(), h(), a }");
     test("function f(a, b) { a = g(); return b }", "function f(a, b) { return a = g(), b }");
     test("function f(a) { a.b = g(); return a.b }", "function f(a) { return a.b = g(), a.b }");
@@ -181,6 +184,97 @@ fn collapse_assignment_into_following_read() {
         "var a = 1; switch (a = g(), a) { case 1: h(); case 2: i() }",
         SourceType::script(),
         &default_options(),
+    );
+}
+
+#[test]
+fn collapse_assignment_during_fusion() {
+    test_options_with_iterations(
+        "function f(a) { g(); a = h(); return a < 16 }",
+        "function f(a) { return g(), (a = h()) < 16 }",
+        1,
+        &default_options(),
+    );
+    test_options_with_iterations(
+        "function f(a, b) { return b ?? (a = g(), b = a ? h() : i()) }",
+        "function f(a, b) { return b ??= (a = g()) ? h() : i() }",
+        1,
+        &default_options(),
+    );
+    test(
+        "function f(a) { var b; return b = g(), a = h(), a < b }",
+        "function f(a) { var b = g(); return (a = h()) < b }",
+    );
+    test(
+        "function f(a) { var b = g(), c = (a = h(), a < b); use(b, c) }",
+        "function f(a) { var b = g(), c = (a = h()) < b; use(b, c) }",
+    );
+}
+
+#[test]
+fn collapse_assignment_in_sequence() {
+    test("function f(a) { return a = g(), a }", "function f(a) { return a = g() }");
+    test("function f(a) { return a = g(), !a }", "function f(a) { return !(a = g()) }");
+    test("function f(a) { return a = g(), a && h() }", "function f(a) { return (a = g()) && h() }");
+    test(
+        "function f(a) { return a = g(), a ? h() : i() }",
+        "function f(a) { return (a = g()) ? h() : i() }",
+    );
+    test("function f(a) { return a += g(), a > 0 }", "function f(a) { return (a += g()) > 0 }");
+    test(
+        "function f(a, b) { return a ||= g(), a === b }",
+        "function f(a, b) { return (a ||= g()) === b }",
+    );
+    test(
+        "function f(a) { a = a || 0; if (a === 0) return g(); h(); i(); return g() }",
+        "function f(a) { return (a ||= 0) === 0 || (h(), i()), g() }",
+    );
+    test(
+        "async function f(a) { return a = g(), await a }",
+        "async function f(a) { return await (a = g()) }",
+    );
+    test("function* f(a) { return a = g(), yield a }", "function* f(a) { return yield (a = g()) }");
+    test(
+        "function f(a) { return a = g(), a && h(), a = i(), j(a), a++, !a }",
+        "function f(a) { return (a = g()) && h(), a = i(), j(a), !++a }",
+    );
+    test_smallest(
+        "export function f(a) { a = g(); return a < 16 }",
+        "export function f(a) { return (a = g()) < 16 }",
+    );
+    test(
+        "let a = 0; export function f() { return a = g(), a < 16 }",
+        "let a = 0; export function f() { return (a = g()) < 16 }",
+    );
+
+    test_same("function f(a) { return a = g(), h() + a }");
+    test_same("function f(a, b) { return a = g(), b && a }");
+    test_same("function f(a, b) { return a = g(), b ? a : c }");
+    test_same("function f(a) { return a = g(), delete a }");
+    test_same("function f(a) { return a = g(), h(a) }");
+    test_same("function f(a) { return a = g(), a.x }");
+    test_same("function f(a, b) { return a = g(), b = a }");
+    test_same("function f() { return x = g(), x < 16 }");
+    test_same("x = function a() { return a = g(), a < 16 }");
+    test_same("function f(a) { return a = eval(s), a < 16 }");
+    test_same_options_source_type(
+        "var a = 0; foo((a = g(), a < 16))",
+        SourceType::script(),
+        &default_options(),
+    );
+    test_same_options_source_type(
+        "function f(a) { with (obj) return a = g(), a < 16 }",
+        SourceType::script(),
+        &default_options(),
+    );
+
+    let mut options = default_options();
+    options.sequences = false;
+    test_same_options("function f(a) { a = g(); return a < 16 }", &options);
+    test_options(
+        "function f(a) { return a = g(), a < 16 }",
+        "function f(a) { return (a = g()) < 16 }",
+        &options,
     );
 }
 

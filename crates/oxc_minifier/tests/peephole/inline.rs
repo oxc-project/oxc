@@ -638,7 +638,8 @@ fn fold_writeonce_falsy_var_in_boolean_context() {
         "g(function() { sink(h); }); var h = !1;",
     );
     // Reassigned => not write-once => not folded.
-    test_smallest("var h = false; h = 1; if (h) a()", "var h = !1; h = 1, h && a();");
+    test_smallest("var h = false; h = 1; g(); if (h) a()", "var h = !1; h = 1, g(), h && a();");
+    test_smallest("var h = false; h = 1; if (h) a()", "a()");
 
     // Script mode: a top-level `var` is a global another script can reassign, so
     // an in-module write count of 0 doesn't prove write-once — not folded.
@@ -698,11 +699,15 @@ fn dead_code_depending_on_const() {
         "",
     );
 
+    test_smallest(
+        "let MODE = 'production'; MODE = 'dev'; if (MODE !== 'production') { longFunction() }",
+        "longFunction();",
+    );
     // Negative case: a reassigned binding is not a constant, so the guard must
     // be preserved (no flow-sensitive last-write analysis here).
     test_smallest(
-        "let MODE = 'production'; MODE = 'dev'; if (MODE !== 'production') { longFunction() }",
-        "let MODE = 'production'; MODE = 'dev', MODE !== 'production' && longFunction();",
+        "let MODE = 'production'; MODE = 'dev'; g(); if (MODE !== 'production') { longFunction() }",
+        "let MODE = 'production'; MODE = 'dev', g(), MODE !== 'production' && longFunction();",
     );
 
     // Negative case: a non-constant initializer leaves the guard intact (the

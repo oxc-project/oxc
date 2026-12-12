@@ -343,14 +343,26 @@ impl<'a> PeepholeOptimizations {
         }
         let last_epr = result.pop().unwrap();
         let Statement::ExpressionStatement(prev_expr_stmt) = last_epr else { unreachable!() };
-        let ExpressionStatement { span, expression: a, .. } = prev_expr_stmt.unbox();
+        let ExpressionStatement { span, expression: mut a, .. } = prev_expr_stmt.unbox();
         if let Expression::Identifier(read) = target
             && Self::reads_last_assigned_local(&a, read, ctx)
         {
             ctx.replace_expression(target, a);
-        } else {
-            ctx.replace_expression_with(target, |b, ctx| Self::join_sequence(span, a, b, ctx));
+            return;
         }
+        if !ctx.is_tree_shake_only() {
+            if let Expression::SequenceExpression(seq) = &mut a {
+                if let Some(last) = seq.expressions.last_mut()
+                    && last.is_assignment()
+                    && Self::collapse_into_next_read(last, target, ctx)
+                {
+                    seq.expressions.pop();
+                }
+            } else if a.is_assignment() && Self::collapse_into_next_read(&mut a, target, ctx) {
+                return;
+            }
+        }
+        ctx.replace_expression_with(target, |b, ctx| Self::join_sequence(span, a, b, ctx));
     }
 
     /// For variable declarations:
@@ -464,9 +476,6 @@ impl<'a> PeepholeOptimizations {
             return;
         }
 
-        // `a; b;` => `a, b;`
-        Self::merge_last_expression_into_sequence(&mut expr_stmt.expression, result, ctx);
-
         // `var a; a = b();` => `var a = b();`
         if Self::merge_leading_assignments_to_declaration(
             &mut expr_stmt.expression,
@@ -479,6 +488,8 @@ impl<'a> PeepholeOptimizations {
             return;
         }
 
+        // `a; b;` => `a, b;`
+        Self::merge_last_expression_into_sequence(&mut expr_stmt.expression, result, ctx);
         result.push(Statement::ExpressionStatement(expr_stmt));
     }
 
@@ -538,6 +549,21 @@ impl<'a> PeepholeOptimizations {
 
     /// Fold leading assignments in `expr` into the variable declaration.
     fn merge_leading_assignments_to_declaration(
+        expr: &mut Expression<'a>,
+        value_is_discarded: bool,
+        result: &mut ArenaVec<'a, Statement<'a>>,
+        ctx: &mut TraverseCtx<'a>,
+    ) -> bool {
+        if Self::try_merge_leading_assignments(expr, value_is_discarded, result, ctx) {
+            return true;
+        }
+        if !ctx.is_tree_shake_only() && Self::starts_with_plain_assignment(expr) {
+            Self::compact_sequence(expr, ctx);
+        }
+        false
+    }
+
+    fn try_merge_leading_assignments(
         expr: &mut Expression<'a>,
         value_is_discarded: bool,
         result: &mut ArenaVec<'a, Statement<'a>>,
