@@ -49,13 +49,8 @@ fn disable_for_this_line(
     let message = format!("Disable {rule_name} for this line");
 
     // Reuse an inline disable-line comment on the same line when present.
-    if let Some(existing_comment_end) = get_inline_disable_line_comment_end(error_offset, bytes) {
-        return Fix {
-            message: Some(Cow::Owned(message)),
-            content: Cow::Owned(format!(" {rule_name}")),
-            span: Span::empty(existing_comment_end),
-            kind: FixKind::IgnoreFix,
-        };
+    if let Some(rule_list) = get_inline_disable_rule_list(error_offset, bytes) {
+        return append_rule(rule_list, section_source_text, rule_name, message);
     }
 
     // Find the line break before the error
@@ -71,15 +66,10 @@ fn disable_for_this_line(
         get_section_insert_position(section_offset, line_break_offset, bytes);
 
     // Reuse an existing disable-next-line comment when present by appending the rule.
-    if let Some(existing_comment_end) =
-        get_existing_disable_comment_end(insert_offset, DisableDirective::NextLine, bytes)
+    if let Some(rule_list) =
+        get_existing_disable_rule_list(insert_offset, DisableDirective::NextLine, bytes)
     {
-        return Fix {
-            message: Some(Cow::Owned(message)),
-            content: Cow::Owned(format!(" {rule_name}")),
-            span: Span::empty(existing_comment_end),
-            kind: FixKind::IgnoreFix,
-        };
+        return append_rule(rule_list, section_source_text, rule_name, message);
     }
 
     // Preserve leading indentation from the target line for newly inserted comments.
@@ -105,6 +95,18 @@ fn disable_for_this_line(
     }
 }
 
+fn append_rule(rule_list: Span, source: &str, rule_name: &str, message: String) -> Fix {
+    let rules = rule_list.source_text(source);
+    let separator = if rules.is_empty() || rules.ends_with(',') { " " } else { ", " };
+    let suffix = if source[rule_list.end as usize..].starts_with('-') { " " } else { "" };
+    Fix {
+        message: Some(Cow::Owned(message)),
+        content: Cow::Owned(format!("{separator}{rule_name}{suffix}")),
+        span: Span::empty(rule_list.end),
+        kind: FixKind::IgnoreFix,
+    }
+}
+
 fn disable_for_this_section(
     rule_name: &str,
     section_offset: u32,
@@ -116,15 +118,10 @@ fn disable_for_this_section(
     let (content_prefix, insert_offset) = get_section_insert_position(section_offset, 0, bytes);
 
     // Reuse an existing section disable comment when present by appending the rule.
-    if let Some(existing_comment_end) =
-        get_existing_disable_comment_end(insert_offset, DisableDirective::Section, bytes)
+    if let Some(rule_list) =
+        get_existing_disable_rule_list(insert_offset, DisableDirective::Section, bytes)
     {
-        return Fix {
-            message: Some(Cow::Owned(message)),
-            content: Cow::Owned(format!(" {rule_name}")),
-            span: Span::empty(existing_comment_end),
-            kind: FixKind::IgnoreFix,
-        };
+        return append_rule(rule_list, section_source_text, rule_name, message);
     }
 
     let content = format!("{content_prefix}// oxlint-disable {rule_name}\n");
@@ -185,8 +182,7 @@ fn get_section_insert_position(
     }
 }
 
-#[expect(clippy::cast_possible_truncation)]
-fn get_inline_disable_line_comment_end(error_offset: u32, bytes: &[u8]) -> Option<u32> {
+fn get_inline_disable_rule_list(error_offset: u32, bytes: &[u8]) -> Option<Span> {
     let error_offset = error_offset as usize;
     if error_offset > bytes.len() {
         return None;
@@ -200,15 +196,14 @@ fn get_inline_disable_line_comment_end(error_offset: u32, bytes: &[u8]) -> Optio
     let comment_start = bytes[error_offset..line_end].windows(2).position(|w| w == b"//")?;
     let comment_offset = error_offset + comment_start;
 
-    get_disable_comment_end_at_comment_start(comment_offset, DisableDirective::Line, bytes)
-        .map(|offset| offset as u32)
+    get_disable_rule_list_at_comment_start(comment_offset, DisableDirective::Line, bytes)
 }
 
-fn get_disable_comment_end_at_line_start(
+fn get_disable_rule_list_at_line_start(
     line_start: usize,
     directive: DisableDirective,
     bytes: &[u8],
-) -> Option<usize> {
+) -> Option<Span> {
     if line_start > bytes.len() {
         return None;
     }
@@ -217,15 +212,14 @@ fn get_disable_comment_end_at_line_start(
         return None;
     }
 
-    get_disable_comment_end_at_comment_start(line_start, directive, bytes)
+    get_disable_rule_list_at_comment_start(line_start, directive, bytes)
 }
 
-#[expect(clippy::cast_possible_truncation)]
-fn get_existing_disable_comment_end(
+fn get_existing_disable_rule_list(
     insert_offset: u32,
     directive: DisableDirective,
     bytes: &[u8],
-) -> Option<u32> {
+) -> Option<Span> {
     let insert_offset = insert_offset as usize;
 
     if insert_offset > bytes.len() {
@@ -233,8 +227,8 @@ fn get_existing_disable_comment_end(
     }
 
     // First check the insertion line itself (e.g. section offsets that already point at a comment).
-    if let Some(line_end) = get_disable_comment_end_at_line_start(insert_offset, directive, bytes) {
-        return Some(line_end as u32);
+    if let Some(rule_list) = get_disable_rule_list_at_line_start(insert_offset, directive, bytes) {
+        return Some(rule_list);
     }
 
     if insert_offset == 0 {
@@ -261,15 +255,15 @@ fn get_existing_disable_comment_end(
         line_start -= 1;
     }
 
-    get_disable_comment_end_at_line_start(line_start, directive, bytes)
-        .map(|line_end| line_end as u32)
+    get_disable_rule_list_at_line_start(line_start, directive, bytes)
 }
 
-fn get_disable_comment_end_at_comment_start(
+#[expect(clippy::cast_possible_truncation)]
+fn get_disable_rule_list_at_comment_start(
     comment_start: usize,
     directive: DisableDirective,
     bytes: &[u8],
-) -> Option<usize> {
+) -> Option<Span> {
     if comment_start > bytes.len() {
         return None;
     }
@@ -335,10 +329,10 @@ fn get_disable_comment_end_at_comment_start(
     // Match the same description forms as `DisableDirectivesBuilder::get_rule_names`:
     // - `--` anywhere
     // - a single `-` surrounded by whitespace
-    let merge_end = find_description_start_offset(&line[idx..])
-        .map_or(line_end, |pos| comment_start + idx + pos);
-
-    Some(merge_end)
+    let remainder = &line[idx..];
+    let rules = find_description_start_offset(remainder).map_or(remainder, |pos| &remainder[..pos]);
+    let start = comment_start + idx;
+    Some(Span::new(start as u32, (start + rules.trim_ascii_end().len()) as u32))
 }
 
 fn find_description_start_offset(text: &[u8]) -> Option<usize> {
@@ -514,7 +508,7 @@ mod tests {
         let fix =
             super::disable_for_this_section("no-console", section_offset, section_source_text);
 
-        assert_eq!(fix.content, " no-console");
+        assert_eq!(fix.content, ", no-console");
         assert_eq!(fix.span, Span::empty(26));
     }
 
@@ -731,7 +725,7 @@ mod tests {
 
         let fix = super::disable_for_this_line("no-console", error_offset, 0, &source);
 
-        assert_eq!(fix.content, " no-console");
+        assert_eq!(fix.content, ", no-console");
         assert_eq!(fix.span, Span::empty(36));
     }
 
@@ -744,7 +738,7 @@ mod tests {
 
         let fix = super::disable_for_this_line("no-console", error_offset, 0, &source);
 
-        assert_eq!(fix.content, " no-console");
+        assert_eq!(fix.content, ", no-console");
         assert_eq!(fix.span, Span::empty(insert_offset));
     }
 
@@ -753,60 +747,32 @@ mod tests {
         let existing = "// oxlint-disable-line no-alert -- reason";
         let source = format!("console.log('hello'); {existing}");
         let error_offset = source.find("console").unwrap() as u32;
-        let insert_offset = source.find("--").unwrap() as u32;
+        let insert_offset = source.find(" --").unwrap() as u32;
 
         let fix = super::disable_for_this_line("no-console", error_offset, 0, &source);
 
-        assert_eq!(fix.content, " no-console");
+        assert_eq!(fix.content, ", no-console");
         assert_eq!(fix.span, Span::empty(insert_offset));
     }
 
     #[test]
-    fn disable_for_this_line_merges_before_description_suffix() {
-        let existing = "// oxlint-disable-next-line no-alert -- description";
-        let source = format!("{existing}\nconsole.log('hello');");
-        let error_offset = source.find("console").unwrap() as u32;
+    fn disable_for_this_line_appends_rules_before_the_description() {
+        for (before, after) in [
+            ("no-alert", "no-alert, no-console"),
+            ("no-alert -- description", "no-alert, no-console -- description"),
+            ("no-alert\t-\treason", "no-alert, no-console\t-\treason"),
+            ("no-alert-- reason", "no-alert, no-console -- reason"),
+            ("no-alert,  -- reason", "no-alert, no-console  -- reason"),
+        ] {
+            let prefix = "// eslint-disable-next-line ";
+            let code = "\nconsole.log('hello');";
+            let mut source = format!("{prefix}{before}{code}");
+            let error_offset = source.find("console").unwrap() as u32;
+            let fix = super::disable_for_this_line("no-console", error_offset, 0, &source);
+            source.replace_range(fix.span.start as usize..fix.span.end as usize, &fix.content);
 
-        let fix = super::disable_for_this_line("no-console", error_offset, 0, &source);
-
-        assert_eq!(fix.content, " no-console");
-        assert_eq!(fix.span, Span::empty(37));
-    }
-
-    #[test]
-    fn disable_for_this_line_merges_before_single_dash_description_suffix() {
-        let existing = "// oxlint-disable-next-line no-alert\t-\treason";
-        let source = format!("{existing}\nconsole.log('hello');");
-        let error_offset = source.find("console").unwrap() as u32;
-
-        let fix = super::disable_for_this_line("no-console", error_offset, 0, &source);
-
-        assert_eq!(fix.content, " no-console");
-        assert_eq!(fix.span, Span::empty(37));
-    }
-
-    #[test]
-    fn disable_for_this_line_merges_before_double_dash_without_leading_space() {
-        let existing = "// oxlint-disable-next-line no-alert-- reason";
-        let source = format!("{existing}\nconsole.log('hello');");
-        let error_offset = source.find("console").unwrap() as u32;
-
-        let fix = super::disable_for_this_line("no-console", error_offset, 0, &source);
-
-        assert_eq!(fix.content, " no-console");
-        assert_eq!(fix.span, Span::empty(36));
-    }
-
-    #[test]
-    fn disable_for_this_line_merges_with_eslint_disable_comment_above() {
-        let existing = "// eslint-disable-next-line no-alert";
-        let source = format!("{existing}\nconsole.log('hello');");
-        let error_offset = source.find("console").unwrap() as u32;
-
-        let fix = super::disable_for_this_line("no-console", error_offset, 0, &source);
-
-        assert_eq!(fix.content, " no-console");
-        assert_eq!(fix.span, Span::empty(36));
+            assert_eq!(source, format!("{prefix}{after}{code}"));
+        }
     }
 
     #[test]
@@ -819,7 +785,7 @@ mod tests {
         let fix =
             super::disable_for_this_section("no-console", section_offset, section_source_text);
 
-        assert_eq!(fix.content, " no-console");
+        assert_eq!(fix.content, ", no-console");
         assert_eq!(fix.span, Span::empty(26));
     }
 
@@ -833,7 +799,7 @@ mod tests {
         let fix =
             super::disable_for_this_section("no-console", section_offset, section_source_text);
 
-        assert_eq!(fix.content, " no-console");
+        assert_eq!(fix.content, ", no-console");
         assert_eq!(fix.span, Span::empty(26));
     }
 
