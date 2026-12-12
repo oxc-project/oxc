@@ -501,6 +501,12 @@ impl<'a> Traverse<'a> for PeepholeOptimizations {
                 _ => {}
             }
             Self::try_fold_expression_stmt(stmt, ctx);
+            if let Statement::ExpressionStatement(expression) = stmt
+                && let Expression::CallExpression(call) = &mut expression.expression
+                && let Some(block) = Self::take_iife_block(call, ctx)
+            {
+                ctx.replace_statement(stmt, block);
+            }
         }
 
         // Maintain the per-body declarative-prelude flag used by
