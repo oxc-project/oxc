@@ -336,6 +336,10 @@ fn inline_into_unwrapped_block_statement() {
 #[test]
 fn inline_into_nested_blocks() {
     test_smallest(
+        "export function run(a, b) { function helper() { return log(); } if (a) if (b) use(helper); else return fail(); done(); }",
+        "export function run(a, b) { if (a) { if (b) use(function() { return log(); }); else return fail(); } done(); }",
+    );
+    test_smallest(
         "function helper(x) { return log(x); } if (cond) { let item = getItem(); use(helper(item)); }",
         "if (cond) { let item = getItem(); use(function(x) { return log(x); }(item)); }",
     );

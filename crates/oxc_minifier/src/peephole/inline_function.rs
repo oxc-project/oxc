@@ -2,7 +2,7 @@ use oxc_allocator::{ArenaBox, ArenaVec, GetAllocator};
 use oxc_ast::ast::*;
 use oxc_ast_visit::{VisitJs, VisitJsMut, walk_js_mut};
 use oxc_ecmascript::BoundNames;
-use oxc_semantic::{ScopeFlags, Scoping};
+use oxc_semantic::{NodeId, ScopeFlags, Scoping};
 use oxc_span::SPAN;
 use oxc_str::{ArenaIdentHashSet, Ident, IdentHashSet};
 use oxc_syntax::{operator::UnaryOperator, scope::ScopeId, symbol::SymbolId};
@@ -489,10 +489,13 @@ impl<'a> VisitJsMut<'a> for FunctionInliner<'a, '_> {
     }
 
     fn visit_block_statement(&mut self, it: &mut BlockStatement<'a>) {
-        if self.remaining == 0 || !self.visit_blocks {
+        if self.remaining == 0 {
             return;
         }
         let Some(scope_id) = it.scope_id.get() else { return };
+        if !self.visit_blocks && self.ctx.scoping().get_node_id(scope_id) != NodeId::DUMMY {
+            return;
+        }
         let previous = std::mem::replace(&mut self.destination, scope_id);
         let start = self.bindings.enter(&it.body);
         self.visit_statements(&mut it.body);
