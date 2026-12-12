@@ -347,8 +347,12 @@ impl<'a> PeepholeOptimizations {
         is_pure: bool,
         ctx: &mut TraverseCtx<'a>,
     ) -> bool {
-        let mut reads = ArenaVec::new_in(ctx);
-        let mut first_read = None;
+        enum Plan<'a> {
+            Literals(ArenaVec<'a, (ReferenceId, usize)>),
+            FirstRead { reference_id: ReferenceId, index: usize },
+        }
+
+        let mut plan = Plan::Literals(ArenaVec::new_in(ctx));
         let scoping = ctx.scoping();
         for (index, param) in params.items.iter().enumerate() {
             let BindingPattern::BindingIdentifier(id) = &param.pattern else { unreachable!() };
@@ -356,8 +360,9 @@ impl<'a> PeepholeOptimizations {
             if ctx.symbol_has_no_live_references(symbol_id) {
                 continue;
             }
+            let Plan::Literals(reads) = &mut plan else { return false };
             let Some(argument) = arguments.get(index) else { return false };
-            if (!flags.is_arrow() && !flags.is_strict_mode()) || first_read.is_some() {
+            if !flags.is_arrow() && !flags.is_strict_mode() {
                 return false;
             }
             let &[reference_id] = scoping.get_resolved_reference_ids(symbol_id) else {
@@ -381,27 +386,42 @@ impl<'a> PeepholeOptimizations {
                 && reads.is_empty()
                 && arguments[index + 1..].iter().all(Self::is_reorderable_iife_argument)
             {
-                first_read = Some((reference_id, index));
+                plan = Plan::FirstRead { reference_id, index };
             } else {
                 return false;
             }
         }
-        if let Some((reference_id, index)) = first_read {
-            let Some(slot) = Self::first_iife_read_mut(body, reference_id, ctx) else {
-                return false;
-            };
-            let argument = arguments[index].to_expression_mut().take_in(ctx);
-            ctx.replace_expression(slot, argument);
-            return true;
+
+        match plan {
+            Plan::FirstRead { reference_id, index } => {
+                let Some(slot) = Self::first_iife_read_mut(body, reference_id, ctx) else {
+                    return false;
+                };
+                let argument = arguments[index].to_expression_mut().take_in(ctx);
+                ctx.replace_expression(slot, argument);
+                true
+            }
+            Plan::Literals(mut reads) => {
+                if reads.is_empty() {
+                    return true;
+                }
+                reads.sort_unstable_by_key(|&(reference_id, _)| reference_id);
+                let mut visit_reads = |arguments: Option<&mut [Argument<'a>]>| {
+                    let mut inliner = IifeArgumentInliner {
+                        reads: &reads,
+                        remaining: reads.len(),
+                        arguments,
+                        ctx,
+                    };
+                    inliner.visit_expression(body);
+                    inliner.remaining == 0
+                };
+                if reads.len() > 1 && !visit_reads(None) {
+                    return false;
+                }
+                visit_reads(Some(arguments))
+            }
         }
-        if reads.is_empty() {
-            return true;
-        }
-        reads.sort_unstable_by_key(|&(reference_id, _)| reference_id);
-        let mut inliner =
-            IifeArgumentInliner { reads: &reads, arguments, remaining: reads.len(), ctx };
-        inliner.visit_expression(body);
-        inliner.remaining == 0
     }
 
     fn first_iife_read_mut<'b>(
@@ -599,7 +619,7 @@ impl<'a> VisitJsMut<'a> for IifeParameterRenamer<'a, '_> {
 
 struct IifeArgumentInliner<'a, 'b> {
     reads: &'b [(ReferenceId, usize)],
-    arguments: &'b mut [Argument<'a>],
+    arguments: Option<&'b mut [Argument<'a>]>,
     remaining: usize,
     ctx: &'b mut TraverseCtx<'a>,
 }
@@ -613,9 +633,11 @@ impl<'a> VisitJsMut<'a> for IifeArgumentInliner<'a, '_> {
             if let Ok(position) =
                 self.reads.binary_search_by_key(&ident.reference_id(), |&(id, _)| id)
             {
-                let index = self.reads[position].1;
-                let argument = self.arguments[index].to_expression_mut().take_in(self.ctx);
-                self.ctx.replace_expression(expr, argument);
+                if let Some(arguments) = &mut self.arguments {
+                    let index = self.reads[position].1;
+                    let argument = arguments[index].to_expression_mut().take_in(self.ctx);
+                    self.ctx.replace_expression(expr, argument);
+                }
                 self.remaining -= 1;
             }
             return;
@@ -632,7 +654,7 @@ impl<'a> VisitJsMut<'a> for IifeArgumentInliner<'a, '_> {
     fn visit_object_property(&mut self, property: &mut ObjectProperty<'a>) {
         let before = self.remaining;
         walk_js_mut::walk_object_property(self, property);
-        if property.shorthand && before != self.remaining {
+        if self.arguments.is_some() && property.shorthand && before != self.remaining {
             PeepholeOptimizations::expand_object_shorthand(property, self.ctx);
         }
     }
