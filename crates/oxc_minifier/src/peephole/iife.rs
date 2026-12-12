@@ -154,7 +154,7 @@ impl<'a> PeepholeOptimizations {
                 .visit_expression(body);
             Self::preserve_indirect_access_if_needed(span, body.take_in(ctx), ctx)
         } else {
-            let Some((name, target)) = ctx.promote_iife_parameter(id) else { return };
+            let (name, target) = ctx.promote_iife_parameter(id);
             IifeParameterRenamer { symbol_id, name, binding: None, ctx }.visit_expression(body);
             let value = argument.to_expression_mut().take_in(ctx);
             let assignment =

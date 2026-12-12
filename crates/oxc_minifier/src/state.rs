@@ -143,8 +143,6 @@ pub struct MinifierState<'a> {
     /// Pushed by `enter_function_body` and popped by `exit_function_body`.
     pub body_frames: NonEmptyStack<BodyFrame<'a>>,
 
-    pub(crate) last_iife_temp: Option<u32>,
-
     /// Statement-list rewrites can revisit a statement after later declarators have been
     /// traversed. Symbol values cannot establish initialization order during those rewrites.
     pub reprocessing_statements: bool,
@@ -190,7 +188,6 @@ impl<'a> MinifierState<'a> {
                 this_initialized_at: None,
                 iife_vars: None,
             }),
-            last_iife_temp: None,
             reprocessing_statements: false,
             pass_changes: PassChanges::new(scoping.references_len(), allocator),
             dirty_statement_scratch: ArenaVec::new_in(&allocator),

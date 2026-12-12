@@ -15,7 +15,7 @@ use oxc_ecmascript::{
 };
 use oxc_semantic::{IsGlobalReference, SymbolId};
 use oxc_span::Span;
-use oxc_str::{Ident, format_ident, format_str};
+use oxc_str::{Ident, format_str};
 use oxc_syntax::{
     node::NodeId,
     reference::{ReferenceFlags, ReferenceId},
@@ -577,23 +577,12 @@ impl<'a> TraverseCtx<'a, MinifierState<'a>> {
     pub(crate) fn promote_iife_parameter(
         &mut self,
         param: &BindingIdentifier<'a>,
-    ) -> Option<(Ident<'a>, AssignmentTarget<'a>)> {
-        let scoping = self.scoping.scoping();
-        let index = self.state.last_iife_temp.get_or_insert_with(|| {
-            scoping
-                .symbol_names()
-                .chain(scoping.root_unresolved_references().keys().map(Ident::as_str))
-                .filter_map(|name| name.strip_prefix('_')?.parse::<u32>().ok())
-                .max()
-                .unwrap_or(0)
-        });
-        *index = index.checked_add(1)?;
-        let name = format_ident!(self.ast.allocator(), "_{index}");
-
+    ) -> (Ident<'a>, AssignmentTarget<'a>) {
+        let name = self.scoping.generate_uid_name(self.ast.allocator());
         let symbol_id = param.symbol_id();
-        let from = scoping.symbol_scope_id(symbol_id);
         let frame = self.state.body_frames.last_mut();
         let scoping = self.scoping.scoping_mut();
+        let from = scoping.symbol_scope_id(symbol_id);
         scoping.rename_symbol(symbol_id, from, name);
         scoping.move_binding_by_symbol_id(from, frame.scope_id, symbol_id);
 
@@ -612,7 +601,7 @@ impl<'a> TraverseCtx<'a, MinifierState<'a>> {
             reference_id,
             self,
         );
-        Some((name, target))
+        (name, target)
     }
 
     #[cfg_attr(debug_assertions, track_caller)]

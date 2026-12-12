@@ -2402,6 +2402,7 @@ version = "0.162.0"
 dependencies = [
  "cow-utils",
  "insta",
+ "itoa",
  "javascript-globals",
  "lazy-regex",
  "oxc_allocator",
