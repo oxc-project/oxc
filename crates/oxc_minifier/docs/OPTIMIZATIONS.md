@@ -273,9 +273,13 @@ folding is dispatched from `peephole/mod.rs`.
 
 **Module**: `iife.rs`
 **Description**: Simplifies eligible immediately invoked function expressions,
-including empty bodies and parameterless arrows and ordinary functions with a
-single expression or return. For example, `(function () { log() })()` becomes
+including empty bodies and arrows and ordinary functions with a single
+expression or return. For example, `(function () { log() })()` becomes
 `log()` as a statement and `(log(), void 0)` when its result is used.
+For nonempty bodies, all parameters must be plain identifiers with no remaining
+references after constant folding. Arguments still run left to right before
+the body: `(x => log())(first(), second())` becomes `first(), second(), log()`.
+Spread arguments are supported only for empty bodies.
 Ordinary functions keep their wrapper when the expression depends on the
 function's name, `this`, `arguments`, `new.target`, or direct `eval`. Nested
 arrows inherit those bindings; nested ordinary functions have their own.

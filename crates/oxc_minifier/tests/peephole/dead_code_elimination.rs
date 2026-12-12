@@ -825,6 +825,8 @@ fn preserve_iife_in_dce_mode() {
     test_same("export const x = /* @__PURE__ */ (function() { return _M.exec; })();");
     test_same("export const x = /* @__PURE__ */ (function() { a(); return b(); })();");
     test_same("(function() { console.log(); })();");
+    test_same("(function(x) { console.log(); })(arg());");
+    test_same("export const x = (unused => foo())(arg());");
     test_same("export const x = /* @__PURE__ */ (() => foo())();");
     test_same("export const x = /* @__PURE__ */ (() => new Foo())();");
     test_same("export const x = /* @__PURE__ */ (() => foo(bar()))();");

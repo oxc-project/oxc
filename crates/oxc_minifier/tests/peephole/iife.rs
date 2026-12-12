@@ -2,7 +2,8 @@ use oxc_span::SourceType;
 
 use crate::{
     CompressOptions, CompressOptionsKeepNames, default_options, test, test_options,
-    test_options_once_with_iterations, test_same, test_same_options_source_type, test_smallest,
+    test_options_once_with_iterations, test_options_source_type, test_same,
+    test_same_options_source_type, test_smallest,
 };
 
 #[test]
@@ -60,7 +61,6 @@ fn function_iife_scope() {
     );
     test("use((function() { return class { x = this } })())", "use(class { x = this })");
     test_same("(function() { 'use cache'; log() })()");
-    test_same("(function() { log() })(arg())");
     test_same("(function(x) { log(x) })(arg())");
     test_same("(function(...xs) { log(xs) })()");
     for source in [
@@ -70,6 +70,76 @@ fn function_iife_scope() {
         "function* g() { return (function() { return yield })() }",
     ] {
         test_same_options_source_type(source, SourceType::cjs(), &default_options());
+    }
+}
+
+#[test]
+fn unwrap_iife_with_unused_parameters() {
+    test("(function() { log() })(arg())", "arg(), log()");
+    test("(() => { foo() })(a)", "a, foo()");
+    test_options_source_type(
+        "(function(unused) { log() })(arg())",
+        "arg(), log()",
+        SourceType::script(),
+        &default_options(),
+    );
+    test("(function(x, y) { log() })(first(), 2, last())", "first(), last(), log()");
+    test("use(((x, y) => value())(first()))", "use((first(), value()))");
+    test("use((function(x) { body() })(arg()))", "use((arg(), body(), void 0))");
+    test("use((x => { body() })())", "use((body(), void 0))");
+    test("use((function(x) { return result() })())", "use(result())");
+    test("(x => log())(1, null, 's')", "log()");
+    test("(x => log())(unknown, obj.key)", "unknown, obj.key, log()");
+    test("use((x => x => x)(arg()))", "use((arg(), x => x))");
+    test_smallest("function f(x) { log() } f(arg())", "arg(), log()");
+    test_options(
+        "use((x => body())(first(), second()))",
+        "use((first(), second(), body()))",
+        &CompressOptions { sequences: false, ..default_options() },
+    );
+}
+
+#[test]
+fn unwrap_iife_preserves_argument_and_result_semantics() {
+    test("(x => obj.method)(arg())()", "(arg(), obj.method)()");
+    test("(function(x) { return obj.method })(1)()", "(0, obj.method)()");
+    test("(x => eval)(arg())(code)", "(arg(), eval)(code)");
+    test("v = typeof (x => missing)(1)", "v = typeof (0, missing)");
+    test("/* @__PURE__ */ (x => body())(first(), second())", "first(), second()");
+    test_smallest("const x = /* @__PURE__ */ (function(y) { return f() })(arg())", "arg()");
+    test("use(/* @__PURE__ */ (x => f())(arg()))", "use((arg(), /* @__PURE__ */ f()))");
+    test_options(
+        "var f = (x => () => 1)(42)",
+        "var f = (0, () => 1)",
+        &CompressOptions { keep_names: CompressOptionsKeepNames::all_true(), ..default_options() },
+    );
+}
+
+#[test]
+fn preserve_iife_parameter_scope() {
+    test_same_options_source_type(
+        "(function(x) { log(arguments[0]) })(arg())",
+        SourceType::script(),
+        &default_options(),
+    );
+    for source in [
+        "use((x => x)(arg()))",
+        "use((x => () => x)(arg()))",
+        "use((x => x++)(arg()))",
+        "use((x => eval('x'))(arg()))",
+        "use((x => () => eval('x'))(arg()))",
+        "use((function(x) { return arguments[0] })(arg()))",
+        "use((function(x) { return () => this })(arg()))",
+        "use(((x = init()) => body())())",
+        "use((({ x }) => body())(arg()))",
+        "use((function([x]) { return body() })(arg()))",
+        "use(((...xs) => body())(arg()))",
+        "use((x => body())(...args))",
+        "use((function() { return body() })(...args))",
+        "use((async x => body())(arg()))",
+        "use((function*(x) { return body() })(arg()))",
+    ] {
+        test_same(source);
     }
 }
 
@@ -139,7 +209,7 @@ fn test_fold_iife() {
     test("(() => o.f())()()", "o.f()()");
 
     test("var a = /* @__PURE__ */ (() => x)()", "var a = x");
-    test_same("var a = /* @__PURE__ */ (() => x)(y, z)");
+    test("var a = /* @__PURE__ */ (() => x)(y, z)", "var a = (y, z, x)");
     test("(/* @__PURE__ */ (() => !0)() ? () => x() : () => {})();", "x();");
     test("/* @__PURE__ */ (() => x)()", "");
     test("/* @__PURE__ */ (() => { return x })()", "");
@@ -185,7 +255,6 @@ fn test_fold_iife() {
     test_same("((...{x}) => {})(a)");
     test_same("(async () => {})(a)");
     test_same("(function*() {})(a)");
-    test_same("(() => { foo() })(a)");
     // Directive-only body: in module source the redundant `'use strict'` is
     // stripped upstream, then the empty-body path drops the wrapper.
     test("(function() { 'use strict' })(a)", "a;");
