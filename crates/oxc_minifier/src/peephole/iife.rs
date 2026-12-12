@@ -131,13 +131,22 @@ impl<'a> PeepholeOptimizations {
                 {
                     return;
                 }
-                Self::empty_iife_with_args(call, ctx)
+                Self::prepend_iife_argument_effects(call, Expression::new_void_0(span, ctx), ctx)
             };
             ctx.replace_expression(expr, replacement);
             return;
         }
 
-        if async_or_generator || params.has_parameter() || !call.arguments.is_empty() {
+        if async_or_generator || call.arguments.iter().any(Argument::is_spread) {
+            return;
+        }
+        if params.has_parameter() && !Self::can_drop_iife_parameters(params, ctx) {
+            return;
+        }
+        if (params.has_parameter() || !call.arguments.is_empty())
+            && (ctx.is_tree_shake_only()
+                || ctx.scoping().scope_flags(scope_id).contains_direct_eval())
+        {
             return;
         }
         let is_pure = call.pure && ctx.annotations();
@@ -152,12 +161,21 @@ impl<'a> PeepholeOptimizations {
             if let Some(expr_stmt_span) = expr_stmt_span {
                 Self::join_sequence(expr_stmt_span, taken, Expression::new_void_0(span, ctx), ctx)
             } else {
-                Self::preserve_indirect_access_if_needed(span, taken, ctx)
+                taken
             }
         } else {
             return;
         };
+        let replacement = Self::prepend_iife_argument_effects(call, replacement, ctx);
         ctx.replace_expression(expr, replacement);
+    }
+
+    fn can_drop_iife_parameters(params: &FormalParameters<'a>, ctx: &TraverseCtx<'a>) -> bool {
+        params.rest.is_none()
+            && params.items.iter().all(|param| {
+                let BindingPattern::BindingIdentifier(id) = &param.pattern else { return false };
+                param.initializer.is_none() && ctx.symbol_has_no_live_references(id.symbol_id())
+            })
     }
 
     fn iife_expression<'b>(
@@ -204,21 +222,21 @@ impl<'a> PeepholeOptimizations {
         }
     }
 
-    /// `(() => {})(a, b)` → `(a, b, void 0)` — drop the wrapper when the body
-    /// is empty and every param is a bare identifier; spread args become
-    /// `[...a]` to keep the iterator-protocol invocation.
-    fn empty_iife_with_args(
+    fn prepend_iife_argument_effects(
         call: &mut CallExpression<'a>,
+        result: Expression<'a>,
         ctx: &mut TraverseCtx<'a>,
     ) -> Expression<'a> {
         let span = call.span;
-        let mut exprs = Self::fold_arguments_into_needed_expressions(&mut call.arguments, ctx);
-        if exprs.is_empty() {
-            Expression::new_void_0(span, ctx)
-        } else {
-            exprs.push(Expression::new_void_0(span, ctx));
-            Expression::new_sequence_expression(span, exprs, ctx)
+        if !call.arguments.is_empty() {
+            let mut effects =
+                Self::fold_arguments_into_needed_expressions(&mut call.arguments, ctx);
+            if !effects.is_empty() {
+                effects.push(result);
+                return Expression::new_sequence_expression(span, effects, ctx);
+            }
         }
+        Self::preserve_indirect_access_if_needed(span, result, ctx)
     }
 
     /// Take the IIFE body out for inlining and propagate `pure` onto a

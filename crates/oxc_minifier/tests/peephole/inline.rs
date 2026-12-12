@@ -18,8 +18,8 @@ fn inline_constant_iife_arguments() {
     test_smallest("(x => x + 1n)(1n);", "");
 
     // Parameter facts also reach nested closures, respecting shadowing.
-    test_smallest("use((x => () => x + 1)(1));", "use((x => () => 2)(1));");
-    test_smallest("use((x => x + (x => x + 1)(2))(1));", "use((x => x + (x => 3)(2))(1));");
+    test_smallest("use((x => () => x + 1)(1));", "use(() => 2);");
+    test_smallest("use((x => x + (x => x + 1)(2))(1));", "use(4);");
     // Recording the argument must not duplicate it at a bare parameter read.
     test_smallest(
         "(x => effect(x))('a long string with many characters');",
@@ -29,12 +29,9 @@ fn inline_constant_iife_arguments() {
 
 #[test]
 fn inline_iife_arguments_preserves_side_effects() {
-    test_smallest("(x => effect(x + 1))(1);", "(x => effect(2))(1);");
-    test_smallest(
-        "(x => effect(x + 1))((sideEffect(), 1));",
-        "(x => effect(2))((sideEffect(), 1));",
-    );
-    test_smallest("(x => x + 1)(1, sideEffect());", "(x => 2)(1, sideEffect());");
+    test_smallest("(x => effect(x + 1))(1);", "effect(2);");
+    test_smallest("(x => effect(x + 1))((sideEffect(), 1));", "sideEffect(), effect(2);");
+    test_smallest("(x => x + 1)(1, sideEffect());", "sideEffect();");
 
     // The type of a nonconstant argument is unknown; a mixed BigInt addition throws.
     test_smallest("(x => x + 1)(value);", "(x => x + 1)(value);");
@@ -67,15 +64,12 @@ fn inline_constant_function_iife_arguments() {
     test_smallest("(function (x) { return x + 1 })(1);", "");
     test_smallest("const f = function (x) { return x + 1 }; f(1);", "");
     test_smallest("(function unused(x, y) { return x + y })(1, 2);", "");
-    test_smallest("(function (x) { effect(x + 1) })(1);", "(function (x) { effect(2) })(1);");
+    test_smallest("(function (x) { effect(x + 1) })(1);", "effect(2);");
     test_smallest(
         "(function (x) { effect(x + 1) })((sideEffect(), 1));",
-        "(function (x) { effect(2) })((sideEffect(), 1));",
+        "sideEffect(), effect(2);",
     );
-    test_smallest(
-        "use((function (x) { return () => x + 1 })(1));",
-        "use((function (x) { return () => 2 })(1));",
-    );
+    test_smallest("use((function (x) { return () => x + 1 })(1));", "use(() => 2);");
     test_smallest(
         "(function (x) { effect(x) })('a long string with many characters');",
         "(function (x) { effect(x) })('a long string with many characters');",
@@ -191,7 +185,7 @@ fn unmapped_parameters_allow_unused_writes() {
     );
     test_options_source_type(
         "(function (outer) { (a => { var a; console.log(a = 'foo', arguments[0]) })('bar') })('outer');",
-        "(function (outer) { (a => { console.log('foo', arguments[0]) })('bar') })('outer');",
+        "(function (outer) { console.log('foo', arguments[0]) })('outer');",
         SourceType::cjs(),
         &options,
     );
