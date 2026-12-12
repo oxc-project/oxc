@@ -61,6 +61,8 @@ pub struct PassChanges<'a> {
     /// the small `LiveDirectEvalCollector` walk at flush time.
     pub(crate) direct_eval_dropped: bool,
 
+    pub(crate) dissolved_iife_scopes: ArenaVec<'a, ScopeId>,
+
     /// Declarations `(symbol, binding span)` of redeclared symbols found in dropped
     /// subtrees, to remove from `Scoping::symbol_redeclarations` at flush time.
     pub(crate) removed_declarations: FxHashSet<(SymbolId, Span)>,
@@ -86,6 +88,7 @@ impl<'a> PassChanges<'a> {
             revisit_requested: false,
             removed_references: BitSet::new_in(references_len, allocator),
             direct_eval_dropped: false,
+            dissolved_iife_scopes: ArenaVec::new_in(&allocator),
             removed_declarations: FxHashSet::default(),
             reemitted_declarations: FxHashSet::default(),
             dirty_symbols: ArenaVec::new_in(&allocator),
@@ -242,6 +245,7 @@ impl<'a> MinifierState<'a> {
         !self.pass_changes.revisit_requested
             && self.pass_changes.removed_references.is_empty()
             && !self.pass_changes.direct_eval_dropped
+            && self.pass_changes.dissolved_iife_scopes.is_empty()
             && self.pass_changes.removed_declarations.is_empty()
             && self.pass_changes.reemitted_declarations.is_empty()
     }

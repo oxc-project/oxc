@@ -118,6 +118,8 @@ fn flush_pass_changes(program: &Program<'_>, ctx: &mut TraverseCtx<'_>) -> bool 
         prune_removed_declarations(program, ctx);
     }
 
+    ctx.flush_dissolved_iife_scopes();
+
     // Debug-only: check the settled scoping against the live program, while
     // `pass_changes` still holds this pass's removed references and pruned
     // declarations.

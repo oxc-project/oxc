@@ -1,6 +1,77 @@
 use oxc_span::SourceType;
 
-use crate::{CompressOptions, test, test_same, test_same_options_source_type, test_smallest};
+use crate::{
+    CompressOptions, CompressOptionsKeepNames, default_options, test, test_options,
+    test_options_once_with_iterations, test_same, test_same_options_source_type, test_smallest,
+};
+
+#[test]
+fn unwrap_function_iife() {
+    test("(function() { console.log() })()", "console.log()");
+    test("use((function() { a(); b() })())", "use((a(), b(), void 0))");
+    test("use((function() { a(); return b() })())", "use((a(), b()))");
+    test("(function() { return o.f })()()", "(0, o.f)()");
+    test("(function() { return o?.f })()``", "(0, o?.f)``");
+    test("(function() { return eval })()(code)", "(0, eval)(code)");
+    test("delete (function() { return o.f })()", "o.f");
+    test("v = typeof (function() { return x })()", "v = typeof (0, x)");
+    test("use(/* @__PURE__ */ (function() { return f() })())", "use(/* @__PURE__ */ f())");
+    test("use(/* @__PURE__ */ (function() { return new F() })())", "use(/* @__PURE__ */ new F())");
+    test_smallest("function f() { log() } (function() { (() => f())() })()", "log()");
+    test_smallest("function f() { log() } (() => (function() { f() })())()", "log()");
+
+    let keep_names =
+        CompressOptions { keep_names: CompressOptionsKeepNames::all_true(), ..default_options() };
+    test_options(
+        "var f = (function named() { return () => 1 })()",
+        "var f = (0, () => 1)",
+        &keep_names,
+    );
+    test_options(
+        "var C = (function() { return class {} })()",
+        "var C = (0, class {})",
+        &keep_names,
+    );
+}
+
+#[test]
+fn iife_scope_is_dissolved_at_pass_completion() {
+    let source = "function f() { log() } (function() { f() })()";
+    let options = CompressOptions { max_iterations: Some(0), ..CompressOptions::smallest() };
+    test_options_once_with_iterations(source, "function f() { log() } f()", 0, &options);
+    test_smallest(source, "log()");
+}
+
+#[test]
+fn function_iife_scope() {
+    test_same("use((function f() { return f })())");
+    test_same("use((function f() { return () => f })())");
+    test_same("use((function() { return eval(code) })())");
+    test_same("use((function() { return () => eval(code) })())");
+    test_same("use((function() { return () => this })())");
+    test_same("use((function() { return () => arguments })())");
+    test_same("use((function() { return () => new.target })())");
+    test_same("use((function() { return class extends this {} })())");
+    test_same("use((function() { return class { [arguments[0]]() {} } })())");
+    test_same("use((function() { return class { [new.target] = 1 } })())");
+    test(
+        "use((function() { return function() { return this } })())",
+        "use(function() { return this })",
+    );
+    test("use((function() { return class { x = this } })())", "use(class { x = this })");
+    test_same("(function() { 'use cache'; log() })()");
+    test_same("(function() { log() })(arg())");
+    test_same("(function(x) { log(x) })(arg())");
+    test_same("(function(...xs) { log(xs) })()");
+    for source in [
+        "(function() { 'use strict'; log() })()",
+        "async function f() { return (function() { return await })() }",
+        "async function f() { return (function() { return (await) => 1 })() }",
+        "function* g() { return (function() { return yield })() }",
+    ] {
+        test_same_options_source_type(source, SourceType::cjs(), &default_options());
+    }
+}
 
 #[test]
 fn test_fold_iife() {
@@ -41,23 +112,23 @@ fn test_fold_iife() {
     );
     test_same("(() => { 'use cache'; return a() })()");
 
-    test_same("var a = (function () { b() })()");
-    test_same("var a = (function () { return b() })()");
+    test("var a = (function () { b() })()", "var a = (b(), void 0)");
+    test("var a = (function () { return b() })()", "var a = b()");
     test_same("var a = (function () { return this })()");
     test_same("var a = (function () { return arguments })()");
     test_same("var a = (function () { return new.target })()");
-    test_same("var a = (function () { return !0 })()");
-    test_same("a((function () { return !0 })());");
+    test("var a = (function () { return !0 })()", "var a = !0");
+    test("a((function () { return !0 })());", "a(!0);");
     test("(function() {})()", "");
     test("(function*() {})()", "");
     test("(async function() {})()", "");
-    test_same("(function() { a() })()");
+    test("(function() { a() })()", "a();");
     test_same("(function*() { a() })()");
     test_same("(async function() { a() })()");
 
     test("(() => x)()", "x;");
     test("(() => { return x })()", "x;");
-    test_same("(function () { return x })()");
+    test("(function () { return x })()", "x;");
 
     test("(() => o.f)()()", "(0, o.f)()");
     test("(() => { return o.f })()()", "(0, o.f)()");

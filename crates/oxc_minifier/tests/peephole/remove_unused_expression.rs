@@ -331,7 +331,7 @@ fn test_keep_inline_class_construction_effects() {
     );
     test_options(
         "f(); var Base = class {}; function f() { new class extends Base {}; }",
-        "(function f() { new class extends Base {}; })(); var Base = class {};",
+        "new class extends Base {}; var Base = class {};",
         &options,
     );
     for source in [
@@ -375,7 +375,7 @@ fn test_template_literal_drop_walks_removed_element_refs() {
     let options = CompressOptions::smallest();
     test_options(
         "function f() { let p = 'metric'; let t = { [`${p}_x`]: 0, [`${p}_y`]: 0 }; void t; return 1; } g(f());",
-        "g(function() { return 1; }());",
+        "g(1);",
         &options,
     );
 }
@@ -398,7 +398,7 @@ fn test_array_spread_drop_walks_argument_refs() {
     let options = CompressOptions::smallest();
     test_options(
         "function f() { let p = 'metric'; [...[p, , , p]]; return 1; } g(f());",
-        "g(function() { return 1; }());",
+        "g(1);",
         &options,
     );
 }
@@ -658,9 +658,9 @@ fn test_remove_side_effect_free_iife() {
     test_options("var unused = (function () { function test() {} return test })()", "", &remove);
 
     // Negative cases — the call has real side effects and must be kept.
-    test_same("(function () { sideEffect() })()"); // global call in body
-    test_same("(function () { return sideEffect() })()"); // global call in return
-    test_same("(function () { globalRead })()"); // global read can throw ReferenceError
+    test("(function () { sideEffect() })()", "sideEffect();"); // global call in body
+    test("(function () { return sideEffect() })()", "sideEffect();"); // global call in return
+    test("(function () { globalRead })()", "globalRead;"); // global read can throw ReferenceError
     test_same("(function () { throw 1 })()"); // throws
     test_same("(function () { for (;;) sideEffect() })()"); // loop body
     test_same("(function (a = sideEffect()) { })()"); // param default runs user code
@@ -747,11 +747,7 @@ fn treeshake_options_annotations_false() {
         treeshake: TreeShakeOptions { annotations: false, ..TreeShakeOptions::default() },
         ..default_options()
     };
-    test_options(
-        "function test() { bar } /* @__PURE__ */ test()",
-        "/* @__PURE__ */ (function() { bar })()",
-        &options,
-    );
+    test_options("function test() { bar } /* @__PURE__ */ test()", "bar;", &options);
     test_options(
         "function test() {} /* @__PURE__ */ new test()",
         "/* @__PURE__ */ new function() {}()",
@@ -783,16 +779,8 @@ fn remove_unused_assignment_expression() {
     test_same_options("var x = 1; x = 2, eval('x')", &options);
     test_same_options("export var foo; foo = 0;", &options);
     test_same_options("var x = 1; x = 2, foo(x)", &options);
-    test_options(
-        "function foo() { return t = x(); } foo();",
-        "(function() { return t = x(); })();",
-        &options,
-    );
-    test_options(
-        "function foo() { var t; return t = x(); } foo();",
-        "(function() { return x(); })();",
-        &options,
-    );
+    test_options("function foo() { return t = x(); } foo();", "t = x();", &options);
+    test_options("function foo() { var t; return t = x(); } foo();", "x();", &options);
     test_options(
         "function foo(t) { return t = x(); } foo();",
         "(function(t) { return t = x(); })();",
@@ -803,57 +791,33 @@ fn remove_unused_assignment_expression() {
     test_options("let x = 1; x = foo();", "foo()", &options);
     test_same_options("export let foo; foo = 0;", &options);
     test_same_options("let x = 1; x = 2, foo(x)", &options);
-    test_options(
-        "function foo() { return t = x(); } foo();",
-        "(function() { return t = x(); })();",
-        &options,
-    );
-    test_options(
-        "function foo() { let t; return t = x(); } foo();",
-        "(function() { return x() })()",
-        &options,
-    );
+    test_options("function foo() { return t = x(); } foo();", "t = x();", &options);
+    test_options("function foo() { let t; return t = x(); } foo();", "x();", &options);
     test_options(
         "function foo(t) { return t = x(); } foo();",
         "(function(t) { return t = x(); })();",
         &options,
     );
 
-    test_options(
-        "function foo() { let t; return (t = o.f)() } foo();",
-        "(function() { return (0, o.f)() })();",
-        &options,
-    );
-    test_options(
-        "function foo() { let t; return (t = o?.f)`` } foo();",
-        "(function() { return (0, o?.f)`` })();",
-        &options,
-    );
+    test_options("function foo() { let t; return (t = o.f)() } foo();", "(0, o.f)();", &options);
+    test_options("function foo() { let t; return (t = o?.f)`` } foo();", "(0, o?.f)``;", &options);
     test_options(
         "function foo() { let t; return (t = eval)(x) } foo();",
-        "(function() { return (0, eval)(x) })();",
+        "(0, eval)(x);",
         &options,
     );
-    test_options(
-        "function foo() { let t; return delete (t = o.f) } foo();",
-        "(function() { return o.f, !0 })();",
-        &options,
-    );
+    test_options("function foo() { let t; return delete (t = o.f) } foo();", "o.f;", &options);
     test_options(
         "function foo() { let t = {}; return (t.x = o.f)() } foo();",
-        "(function() { return (0, o.f)() })();",
+        "(0, o.f)();",
         &options,
     );
     test_options(
         "function foo() { let t; return (t = o.f) == null ? void 0 : t() } foo();",
-        "(function() { return (0, o.f)?.() })();",
+        "(0, o.f)?.();",
         &options,
     );
-    test_options(
-        "function foo() { let t; return t = o.f } foo();",
-        "(function() { return o.f })();",
-        &options,
-    );
+    test_options("function foo() { let t; return t = o.f } foo();", "o.f;", &options);
 
     // For loops
     test_options("for (let i;;) i = 0", "for (;;);", &options);
@@ -931,16 +895,8 @@ fn remove_unused_assignment_keep_names() {
         &keep_names,
     );
     // The value is unused, so the assignment is still removed.
-    test_options(
-        "function foo() { let f; f = () => {}, bar() } foo();",
-        "(function foo() { bar() })();",
-        &keep_names,
-    );
-    test_options(
-        "function foo() { let f; f = class {}, bar() } foo();",
-        "(function foo() { bar() })();",
-        &keep_names,
-    );
+    test_options("function foo() { let f; f = () => {}, bar() } foo();", "bar();", &keep_names);
+    test_options("function foo() { let f; f = class {}, bar() } foo();", "bar();", &keep_names);
     // The binding is read, so the assignment is not removed at all.
     test_options(
         "function foo() { let f; f = () => {}, bar(f) } foo();",
@@ -955,13 +911,13 @@ fn remove_unused_assignment_keep_names() {
     );
     test_options(
         "function foo() { let f; return (f = class {}).name } foo();",
-        "(function foo() { return (class {}).name })();",
+        "(class {}).name;",
         &function_only,
     );
     // Names are not guaranteed without `keepNames`.
     test_smallest(
         "function foo() { let f; return (f = () => {}).name } foo();",
-        "(function() { return (() => {}).name })();",
+        "(() => {}).name;",
     );
 }
 
@@ -1216,7 +1172,7 @@ fn test_property_write_side_effects() {
     // that would trigger it must survive.
     test_options(
         "const obj = {}; f(); obj.a = 1; function f() { g(); obj.__proto__ = { set a(v) { console.log('hello'); } }; }",
-        "const obj = {};\n(function() {\n\tg(), obj.__proto__ = { set a(v) {\n\t\tconsole.log('hello');\n\t} };\n})(), obj.a = 1;\n",
+        "const obj = {};\ng(), obj.__proto__ = { set a(v) {\n\tconsole.log('hello');\n} }, obj.a = 1;\n",
         &options,
     );
 
@@ -1244,12 +1200,9 @@ fn test_drop_write_only_property_assignments_by_default() {
     // binding (terser parity). See `docs/ASSUMPTIONS.md`.
 
     // Headline: one `displayName` write must not keep an entire module alive.
-    // (The `(function(){...})()` wrapper itself survives only because plain-
-    // function IIFE inlining is a separate, pre-existing limitation —
-    // `substitute_iife_call` unwraps arrow bodies only.)
     test_smallest(
         "(function() { var r = require('react'); var o = function(e, t) { return r.create(e, t); }; o.displayName = 'X'; })();",
-        "(function() { require('react'); })();",
+        "require('react');",
     );
     test_smallest(
         "(() => { var r = require('react'); var o = function(e, t) { return r.create(e, t); }; o.displayName = 'X'; })();",
@@ -1311,7 +1264,7 @@ fn test_drop_write_only_property_assignments_by_default() {
     // the facts before the fixed-point loop.
     test_smallest(
         "const obj = {}; f(); obj.a = 1; function f() { obj.__proto__ = { set a(v) { console.log(v); } }; }",
-        "const obj = {}; (function() { obj.__proto__ = { set a(v) { console.log(v); } }; })(), obj.a = 1;",
+        "const obj = {}; obj.__proto__ = { set a(v) { console.log(v); } }, obj.a = 1;",
     );
 
     // Single-level `delete` neither reads the property nor triggers setters:

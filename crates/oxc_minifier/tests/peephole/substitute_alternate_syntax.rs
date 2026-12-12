@@ -162,7 +162,7 @@ fn test_fold_literal_object_constructors() {
 
     test(
         "x = (function (){function Object(){this.x=4}return new Object();})();",
-        "x = (function() { return new function() { this.x = 4; }(); })();",
+        "x = new function() { this.x = 4; }();",
     );
 
     test("x = new window.Object", "x = ({})");
