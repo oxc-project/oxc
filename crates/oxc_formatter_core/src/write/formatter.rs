@@ -5,7 +5,8 @@ use std::borrow::Cow;
 use oxc_allocator::{Allocator, ArenaVec, GetAllocator};
 
 use crate::{
-    Arguments, Format, FormatContext, FormatElement, FormatSession, FormatState, ScratchBuffer,
+    Arguments, Format, FormatContext, FormatElement, FormatElements, FormatSession, FormatState,
+    ScratchBuffer,
     builders::{FillBuilder, JoinBuilder},
     format_element::Interned,
     write::buffer::SoftLines,
@@ -187,6 +188,15 @@ impl<'buf, 'ast, C> Formatter<'buf, 'ast, C> {
         let (start, ()) = self.stage(|f| content.fmt(f));
         let allocator = self.state.allocator();
         intern_tail(self.state.elements_mut(), start, allocator)
+    }
+
+    /// Checks whether `content` will break without interning or keeping its elements.
+    pub fn content_will_break(&mut self, content: &dyn Format<'ast, C>) -> bool {
+        let (start, ()) = self.stage(|staged| content.fmt(staged));
+        let elements = self.state.elements_mut();
+        let will_break = elements[start..].will_break();
+        elements.truncate(start);
+        will_break
     }
 
     /// Interns a builder's heap accumulator, moving it into the arena exactly-sized.

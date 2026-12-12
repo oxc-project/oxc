@@ -5,7 +5,7 @@
 //! the JS-specific operations are exposed via the [`JsFormatter`] type alias and an
 //! extension trait that is blanket-implemented for the alias.
 
-use oxc_formatter_core::{Format, FormatElements, Formatter, GroupId, SourceText};
+use oxc_formatter_core::{Format, Formatter, GroupId, SourceText};
 use oxc_span::{GetSpan, Span};
 
 use crate::source_text::SourceTextExt as _;
@@ -82,7 +82,7 @@ impl<'buf, 'ast> JsFormatterExt<'buf, 'ast> for Formatter<'buf, 'ast, JsFormatCo
     ) -> bool {
         let snapshot = self.context().comments().snapshot();
         self.context_mut().comments_mut().skip_comments_before(content.span().start);
-        let will_break = self.intern(content).is_some_and(|e| e.will_break());
+        let will_break = self.content_will_break(content);
         self.context_mut().comments_mut().restore(snapshot);
         will_break
     }
