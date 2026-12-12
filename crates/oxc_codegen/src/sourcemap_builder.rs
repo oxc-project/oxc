@@ -80,6 +80,12 @@ pub struct SourcemapBuilder<'a> {
     line_offset_tables: LineOffsetTables,
     generated_line: u32,
     generated_column: u32,
+    /// Whether the current generated line has received a token, mapped or unmapped.
+    ///
+    /// A generated line with no token leaves source-map consumers with no mapping at all for
+    /// its positions. Istanbul drops any coverage entry whose start or end cannot be mapped,
+    /// so such a line swallows coverage. See `cover_line` for the fallback.
+    current_line_has_token: bool,
     /// Tracks the last accessed line index to optimize sequential lookups in `search_original_line_and_column`.
     /// Most calls to this method access positions in increasing order (e.g., when mapping source tokens linearly),
     /// so we can avoid unnecessary binary searches by advancing linearly from this cached index.
@@ -103,8 +109,15 @@ impl<'a> SourcemapBuilder<'a> {
             line_offset_tables,
             generated_line: 0,
             generated_column: 0,
+            current_line_has_token: false,
             last_line_lookup: 0,
         }
+    }
+
+    /// Scan the rest of the output for line breaks, so the last generated lines are not
+    /// left without a mapping. Must be called after printing is complete.
+    pub fn finalize(&mut self, output: &[u8]) {
+        self.update_generated_line_and_column(output);
     }
 
     pub fn into_sourcemap(self) -> oxc_sourcemap::SourceMap<'a> {
@@ -158,12 +171,55 @@ impl<'a> SourcemapBuilder<'a> {
         self.original_source.get(span.start as usize..span.end as usize)
     }
 
+    /// Add a mapping at column 0 of `generated_line`, replicating the previous token's original
+    /// position, so the line does not end up without any mapping.
+    ///
+    /// esbuild does the same in its sourcemap builder ("coverLinesWithoutMappings"): a line
+    /// without a mapping is covered by repeating the previous mapping. Istanbul remaps
+    /// coverage through the map and drops any entry whose start or end has no mapping, so a
+    /// generated line without a segment - the continuation lines of a multi-line template
+    /// literal, or the synthesized debug object of a dev-mode `jsxDEV` call - makes the
+    /// entries ending on it disappear from the report.
+    ///
+    /// Returns `true` when a token was added. No token is added when there is no previous
+    /// token yet, or when the previous token is deliberately unmapped: a mapping must not be
+    /// invented for output which the printer explicitly left unmapped.
+    fn cover_line(&mut self, generated_line: u32) -> bool {
+        let Some(last) = self.tokens.last() else {
+            return false;
+        };
+        let Some(source_id) = last.get_source_id() else {
+            return false;
+        };
+        self.tokens.push(oxc_sourcemap::Token::new(
+            generated_line,
+            0,
+            last.get_src_line(),
+            last.get_src_col(),
+            Some(source_id),
+            None,
+        ));
+        true
+    }
+
+    /// Cover the current generated line at its start, when a mapping is about to be added
+    /// mid-line and the line has no token yet. See [`Self::cover_line`].
+    fn cover_current_line_start(&mut self) {
+        if !self.current_line_has_token
+            && self.generated_column > 0
+            && self.cover_line(self.generated_line)
+        {
+            self.current_line_has_token = true;
+        }
+    }
+
     /// End the preceding source range before emitting generated code.
     pub fn add_unmapped_source_mapping(&mut self, output: &[u8]) {
         if self.last_position.is_none() {
             return;
         }
         self.update_generated_line_and_column(output);
+        self.cover_current_line_start();
         let token =
             oxc_sourcemap::Token::new(self.generated_line, self.generated_column, 0, 0, None, None);
         match self.tokens.last_mut() {
@@ -175,6 +231,7 @@ impl<'a> SourcemapBuilder<'a> {
             }
             _ => self.tokens.push(token),
         }
+        self.current_line_has_token = true;
         self.last_position = None;
         self.last_token_has_name = false;
     }
@@ -200,6 +257,7 @@ impl<'a> SourcemapBuilder<'a> {
         }
         let (original_line, original_column) = self.search_original_line_and_column(position);
         self.update_generated_line_and_column(output);
+        self.cover_current_line_start();
         let name_id = name.map(|s| self.add_name(s));
         let token = oxc_sourcemap::Token::new(
             self.generated_line,
@@ -222,6 +280,7 @@ impl<'a> SourcemapBuilder<'a> {
             }
             _ => self.tokens.push(token),
         }
+        self.current_line_has_token = true;
         self.last_position = Some(position);
         self.last_token_has_name = name_id.is_some();
     }
@@ -433,10 +492,16 @@ impl<'a> SourcemapBuilder<'a> {
             }
 
             // Line break found.
+            // If the line which is being left has no token, cover it at column 0 by
+            // replicating the previous mapping. See `cover_line`.
+            if !self.current_line_has_token {
+                self.cover_line(self.generated_line);
+            }
             line_start_index = idx + 1;
             self.generated_line += 1;
             self.generated_column = 0;
             last_line_is_ascii = true;
+            self.current_line_has_token = false;
             idx += 1;
         }
 

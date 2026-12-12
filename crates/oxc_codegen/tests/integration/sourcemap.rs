@@ -819,3 +819,51 @@ fn renamed_label_records_original_name() {
         .collect::<Vec<_>>();
     assert_eq!(names, [(0, 0, "outer"), (9, 15, "outer")]);
 }
+
+/// The continuation lines of a multi-line template literal are covered by a mapping, like
+/// esbuild's `coverLinesWithoutMappings`, so every generated line has at least one segment.
+/// Istanbul drops any coverage entry whose start or end cannot be mapped through the source
+/// map, and a statement ending on an uncovered line disappears from the report. The
+/// continuation lines and the closing backtick replicate the template literal's mapping.
+#[test]
+fn multi_line_template_literal_lines_are_mapped() {
+    let source_text = "const fragment = gql`\n  fragment Example on Thing {\n    id\n  }\n`;\n";
+    let allocator = Allocator::default();
+    let ret = Source::from_str(source_text, SourceType::mjs(), &allocator).parse();
+    assert!(ret.diagnostics.is_empty(), "parse errors: {:?}", ret.diagnostics);
+
+    let result = Codegen::new().with_options(default_options()).build(&ret.program);
+    // The printed code is the statement unchanged: the template spans all generated lines.
+    assert_eq!(result.code, source_text);
+
+    let tokens = result
+        .map
+        .expect("sourcemap should be generated")
+        .get_tokens()
+        .map(|token| Mapping {
+            dst: pos(token.get_dst_line(), token.get_dst_col()),
+            src: pos(token.get_src_line(), token.get_src_col()),
+        })
+        .collect::<Vec<_>>();
+
+    let template_start = u32::try_from(source_text.find('`').unwrap()).unwrap();
+    for (index, _) in source_text.lines().enumerate() {
+        let line = u32::try_from(index).unwrap();
+        assert!(
+            tokens.iter().any(|token| token.dst.line == line),
+            "generated line {} has no mapping\n{}",
+            line + 1,
+            source_text
+        );
+        // The continuation lines have no source positions of their own, so each is covered
+        // at column 0 by a mapping replicating the template literal's.
+        if line > 0 {
+            assert!(
+                has_mapping(&tokens, pos(0, template_start), pos(line, 0)),
+                "generated line {} is not covered by the template literal's mapping\n{}",
+                line + 1,
+                source_text
+            );
+        }
+    }
+}

@@ -107,6 +107,18 @@ export function generateSourceMap(state: State, output: string, options: Options
   for (let index = 0, positionIndex = 0; index < mappingCount; index++, positionIndex += 2) {
     const offset = mapPositions[positionIndex];
     while (offset >= nextLineStart) {
+      if (!hasSegmentOnLine && index > 0) {
+        if (mappingLength + MAX_MAPPING_SEGMENT_LENGTH > mappingBuffer.length) {
+          mappingBuffer = growMappingBuffer(mappingBuffer, mappingLength);
+        }
+        // Cover the line being left, which no mapping reached: repeat the previous
+        // mapping at column 0. esbuild does the same ("coverLinesWithoutMappings") so no
+        // generated line is left without a segment for a consumer to resolve.
+        mappingLength = writeVlq(mappingBuffer, mappingLength, 0); // column 0 of the line being left
+        mappingBuffer[mappingLength++] = 65; // `A`: source index delta 0
+        mappingLength = writeVlq(mappingBuffer, mappingLength, 0); // original line delta 0
+        mappingLength = writeVlq(mappingBuffer, mappingLength, 0); // original column delta 0
+      }
       lineStart = nextLineStart;
       nextLineStart = findNextLineStart(output, lineStart, useOutputLineFeedFastPath);
       previousGeneratedColumn = 0;
@@ -118,6 +130,19 @@ export function generateSourceMap(state: State, output: string, options: Options
     }
 
     const generatedColumn = offset - lineStart;
+
+    // A mapping which does not start its generated line leaves the start of the line
+    // unmapped. Cover it at column 0 by repeating the previous mapping.
+    if (!hasSegmentOnLine && generatedColumn > 0 && index > 0) {
+      if (mappingLength + MAX_MAPPING_SEGMENT_LENGTH > mappingBuffer.length) {
+        mappingBuffer = growMappingBuffer(mappingBuffer, mappingLength);
+      }
+      mappingLength = writeVlq(mappingBuffer, mappingLength, 0); // column 0 of the line
+      mappingBuffer[mappingLength++] = 65; // `A`: source index delta 0
+      mappingLength = writeVlq(mappingBuffer, mappingLength, 0); // original line delta 0
+      mappingLength = writeVlq(mappingBuffer, mappingLength, 0); // original column delta 0
+      hasSegmentOnLine = true;
+    }
 
     // Rust end mappings use `span.end - 1`, which may land inside a multi-byte code point.
     // The JS equivalent can land on a low surrogate - normalize it back to the code point's start.
@@ -267,6 +292,36 @@ export function generateSourceMap(state: State, output: string, options: Options
     previousGeneratedColumn = generatedColumn;
     previousOriginalLine = originalLine;
     previousOriginalColumn = originalColumn;
+  }
+
+  // Generated lines after the last mapping are not visited by the loop above. Rust scans the
+  // remaining output when codegen finishes; cover each line left by a line break the same way,
+  // so a file ending in multi-line output without mappings - the continuation lines of a
+  // template literal, or the debug object of a dev-mode `jsxDEV` call - is still mapped.
+  // The line after the last line break is never left, so it gets no segment and no group,
+  // like Rust's serializer, which ends the mappings at the last mapped line.
+  while (nextLineStart !== Infinity) {
+    if (!hasSegmentOnLine) {
+      if (mappingLength + MAX_MAPPING_SEGMENT_LENGTH > mappingBuffer.length) {
+        mappingBuffer = growMappingBuffer(mappingBuffer, mappingLength);
+      }
+      mappingLength = writeVlq(mappingBuffer, mappingLength, 0); // column 0 of the line
+      mappingBuffer[mappingLength++] = 65; // `A`: source index delta 0
+      mappingLength = writeVlq(mappingBuffer, mappingLength, 0); // original line delta 0
+      mappingLength = writeVlq(mappingBuffer, mappingLength, 0); // original column delta 0
+    }
+    lineStart = nextLineStart;
+    nextLineStart = findNextLineStart(output, lineStart, useOutputLineFeedFastPath);
+    previousGeneratedColumn = 0;
+    hasSegmentOnLine = false;
+    // The `;` ends the group of the line which was just left. The final line, which no line
+    // break leaves, opens no group.
+    if (nextLineStart !== Infinity) {
+      if (mappingLength === mappingBuffer.length) {
+        mappingBuffer = growMappingBuffer(mappingBuffer, mappingLength);
+      }
+      mappingBuffer[mappingLength++] = 59; // `;`
+    }
   }
 
   return {

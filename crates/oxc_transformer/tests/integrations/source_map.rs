@@ -8,7 +8,8 @@ use oxc_parser::Source;
 use oxc_semantic::SemanticBuilder;
 use oxc_span::SourceType;
 use oxc_transformer::{
-    CompilerAssumptions, DecoratorOptions, ESTarget, TransformOptions, Transformer,
+    CompilerAssumptions, DecoratorOptions, ESTarget, JsxOptions, JsxRuntime, TransformOptions,
+    Transformer,
 };
 
 /// A source map token: generated `(line, column)` and original `(line, column)`.
@@ -161,5 +162,49 @@ fn lowered_private_name_storage() {
             ("var _x = ", "#x = 1"),
             ("_x2 = /* @__PURE__ */ _classPrivateFieldLooseKey", "#x = 1;\n};"),
         ],
+    );
+}
+
+/// Every generated line of a dev-mode automatic JSX element carries a mapping: the debug
+/// object (`fileName` / `lineNumber` / `columnNumber`) and the closing `}, this)` are
+/// synthesized without source positions of their own, and are covered by replicating the
+/// element's mapping, like esbuild does. Without them, Istanbul drops the component's
+/// statements and function when remapping coverage through the source map.
+#[test]
+fn jsx_dev_arguments_cover_all_lines() {
+    let source = "export const View = () => (\n  <div>\n    <span>ready</span>\n  </div>\n);\n";
+    let options = TransformOptions {
+        jsx: JsxOptions {
+            runtime: JsxRuntime::Automatic,
+            development: true,
+            ..JsxOptions::default()
+        },
+        ..TransformOptions::default()
+    };
+    let (code, tokens) = transform(source, SourceType::tsx(), &options);
+    assert!(code.contains("fileName:"), "development mode should add the debug object\n{code}");
+
+    // The lines before the component - the hoisted `var _jsxFileName` and the runtime
+    // import - are synthesized and precede the first mapping, so they stay unmapped.
+    // Every line from the component on must be mapped.
+    let first_mapped_line = tokens.iter().map(|((line, _), _)| *line).min().unwrap();
+    let line_count = u32::try_from(code.lines().count()).unwrap();
+    for line in first_mapped_line..line_count {
+        assert!(
+            tokens.iter().any(|((token_line, _), _)| *token_line == line),
+            "generated line {} has no mapping\n{code}",
+            line + 1
+        );
+    }
+
+    // The closing `}, this);` of the component resolves like a source map consumer
+    // resolves it: to the element's end mapping, the `>` of `</div>`. Before the line was
+    // covered, it resolved to `None` and Istanbul dropped the component.
+    let (div_end_line, div_end_col) = position(source, "</div>");
+    let div_end_col = div_end_col + u32::try_from("</div>".len() - 1).unwrap();
+    assert_eq!(
+        original(&tokens, position(&code, "}, this);")),
+        Some((div_end_line, div_end_col)),
+        "the component's closing line should map back to the JSX element\n{code}"
     );
 }
