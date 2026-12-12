@@ -168,7 +168,14 @@ impl<'a> PeepholeOptimizations {
         }
 
         if !params.is_empty()
-            && !Self::inline_iife_literals(params, &mut call.arguments, body_expr, flags, ctx)
+            && !Self::inline_iife_arguments(
+                params,
+                &mut call.arguments,
+                body_expr,
+                flags,
+                is_pure,
+                ctx,
+            )
         {
             return;
         }
@@ -216,14 +223,21 @@ impl<'a> PeepholeOptimizations {
         arguments.pop().map(Argument::into_expression)
     }
 
-    fn inline_iife_literals(
+    fn is_reorderable_iife_argument(argument: &Argument<'a>) -> bool {
+        let expr = argument.to_expression();
+        Self::is_pure_primitive_literal(expr) || expr.is_no_substitution_template()
+    }
+
+    fn inline_iife_arguments(
         params: &FormalParameters<'a>,
         arguments: &mut [Argument<'a>],
         body: &mut Expression<'a>,
         flags: ScopeFlags,
+        is_pure: bool,
         ctx: &mut TraverseCtx<'a>,
     ) -> bool {
         let mut reads = ArenaVec::new_in(ctx);
+        let mut first_read = None;
         let scoping = ctx.scoping();
         for (index, param) in params.items.iter().enumerate() {
             let BindingPattern::BindingIdentifier(id) = &param.pattern else { unreachable!() };
@@ -232,10 +246,7 @@ impl<'a> PeepholeOptimizations {
                 continue;
             }
             let Some(argument) = arguments.get(index) else { return false };
-            let expr = argument.to_expression();
-            if (!flags.is_arrow() && !flags.is_strict_mode())
-                || !(Self::is_pure_primitive_literal(expr) || expr.is_no_substitution_template())
-            {
+            if (!flags.is_arrow() && !flags.is_strict_mode()) || first_read.is_some() {
                 return false;
             }
             let &[reference_id] = scoping.get_resolved_reference_ids(symbol_id) else {
@@ -253,7 +264,24 @@ impl<'a> PeepholeOptimizations {
             {
                 return false;
             }
-            reads.push((reference_id, index));
+            if Self::is_reorderable_iife_argument(argument) {
+                reads.push((reference_id, index));
+            } else if !is_pure
+                && reads.is_empty()
+                && arguments[index + 1..].iter().all(Self::is_reorderable_iife_argument)
+            {
+                first_read = Some((reference_id, index));
+            } else {
+                return false;
+            }
+        }
+        if let Some((reference_id, index)) = first_read {
+            let Some(slot) = Self::first_iife_read_mut(body, reference_id, ctx) else {
+                return false;
+            };
+            let argument = arguments[index].to_expression_mut().take_in(ctx);
+            ctx.replace_expression(slot, argument);
+            return true;
         }
         if reads.is_empty() {
             return true;
@@ -263,6 +291,40 @@ impl<'a> PeepholeOptimizations {
             IifeArgumentInliner { reads: &reads, arguments, remaining: reads.len(), ctx };
         inliner.visit_expression(body);
         inliner.remaining == 0
+    }
+
+    fn first_iife_read_mut<'b>(
+        mut expr: &'b mut Expression<'a>,
+        reference_id: ReferenceId,
+        ctx: &TraverseCtx<'a>,
+    ) -> Option<&'b mut Expression<'a>> {
+        loop {
+            expr = match expr {
+                Expression::BinaryExpression(binary) => &mut binary.left,
+                Expression::LogicalExpression(logical) => &mut logical.left,
+                Expression::ConditionalExpression(conditional) => &mut conditional.test,
+                Expression::SequenceExpression(sequence) => sequence.expressions.first_mut()?,
+                Expression::UnaryExpression(unary)
+                    if !unary.operator.is_delete() && !unary.operator.is_typeof() =>
+                {
+                    &mut unary.argument
+                }
+                Expression::StaticMemberExpression(member) => &mut member.object,
+                Expression::ComputedMemberExpression(member) => &mut member.object,
+                Expression::PrivateFieldExpression(member) => &mut member.object,
+                Expression::CallExpression(call)
+                    if !(call.callee.is_identifier_reference()
+                        || (call.pure && ctx.annotations()))
+                        && ctx.options().treeshake.manual_pure_functions.is_empty() =>
+                {
+                    &mut call.callee
+                }
+                _ => return None,
+            };
+            if let Expression::Identifier(ident) = expr {
+                return (ident.reference_id() == reference_id).then_some(expr);
+            }
+        }
     }
 
     fn iife_expression<'b>(

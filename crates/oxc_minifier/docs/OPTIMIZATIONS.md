@@ -281,8 +281,11 @@ still run left to right before the body: `(x => log())(first(), second())`
 becomes `first(), second(), log()`. A directly returned parameter can forward
 the last argument (`(x => x)(read())` becomes `read()`) or `void 0` if omitted.
 Single-use primitive literals can also move into the body: `(x => log(x))(1)`
-becomes `log(1)`. Other arguments stay in place when moving them could change
-evaluation order, as in `(x => log(x))(read())`.
+becomes `log(1)`. When only one parameter is used, its argument can move to
+the first operation in the body if all later arguments are primitive literals.
+For example, `(x => x.run())(read())` becomes `read().run()`, but
+`(x => log(x))(read())` stays wrapped because `read()` must run before the
+lookup of `log`.
 Spread arguments are supported only for empty bodies.
 Ordinary functions keep their wrapper when the expression depends on the
 function's name, `this`, `arguments`, `new.target`, or direct `eval`. Nested

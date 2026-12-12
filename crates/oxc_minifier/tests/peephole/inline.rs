@@ -33,9 +33,10 @@ fn inline_iife_arguments_preserves_side_effects() {
     test_smallest("(x => x + 1)(1, sideEffect());", "sideEffect();");
 
     // The type of a nonconstant argument is unknown; a mixed BigInt addition throws.
-    test_smallest("(x => x + 1)(value);", "(x => x + 1)(value);");
+    test_smallest("(x => x + 1)(value);", "value + 1;");
+    test_smallest("(function (x) { return x + 1 })(value);", "value + 1;");
     test_smallest("(x => x + 1)(1n);", "1n + 1;");
-    test_smallest("(x => x + 1)(Symbol());", "(x => x + 1)(Symbol());");
+    test_smallest("(x => x + 1)(Symbol());", "Symbol() + 1;");
 
     let options = CompressOptions::smallest();
     for source in [
@@ -205,7 +206,6 @@ fn inline_function_iife_arguments_preserves_reentry_and_writes() {
         "(function (x) { use(() => x++), effect(x + 1) })(1);",
         "(function (x) { eval('x = 2'), effect(x + 1) })(1);",
         "(function (x) { function x() {} effect(x + 1) })(1);",
-        "(function (x) { return x + 1 })(value);",
     ] {
         test_same_options(source, &options);
     }
