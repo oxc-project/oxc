@@ -662,8 +662,6 @@ impl<'a> VisitJsMut<'a> for IifeArgumentInliner<'a, '_> {
     fn visit_function(&mut self, _: &mut Function<'a>, _: ScopeFlags) {}
 
     fn visit_arrow_function_expression(&mut self, _: &mut ArrowFunctionExpression<'a>) {}
-
-    fn visit_class(&mut self, _: &mut Class<'a>) {}
 }
 
 #[derive(Default)]
