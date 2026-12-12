@@ -77,7 +77,7 @@ impl CliRunner {
         };
 
         let path = self.cwd.join(path);
-        let files = FixedFiles::default();
+        let files = FixedFiles::new(&self.cwd);
         let result = self.run_inner(stdout, stderr, Some((&path, files.clone())));
         if result.lint_completed()
             && let Err(error) = files.save(&path)
@@ -856,8 +856,8 @@ mod test {
         Tester::new().test_and_snapshot(args);
     }
 
-    fn read_fixed_files(cwd: &Path) -> Vec<PathBuf> {
-        let report = fs::read(cwd.join("writes.json")).unwrap();
+    fn read_fixed_files(dir: &Path) -> Vec<PathBuf> {
+        let report = fs::read(dir.join("writes.json")).unwrap();
         serde_json::from_slice(&report).unwrap()
     }
 
@@ -865,10 +865,11 @@ mod test {
     fn report_fixed_files() {
         let temp = tempfile::tempdir().unwrap();
         let cwd = temp.path();
-        let file = cwd.join("needs fix.js");
-        let directive = cwd.join("directive.js");
-        fs::write(&directive, "// oxlint-disable-next-line no-debugger\nrun();\n").unwrap();
-        fs::write(&file, "if (x) run();\n").unwrap();
+        let file = PathBuf::from("needs fix.js");
+        let directive = PathBuf::from("directive.js");
+        fs::write(cwd.join(&directive), "// oxlint-disable-next-line no-debugger\nrun();\n")
+            .unwrap();
+        fs::write(cwd.join(&file), "if (x) run();\n").unwrap();
         fs::write(cwd.join("clean.js"), "run();\n").unwrap();
 
         let tester = Tester::new().with_cwd(cwd.to_owned());
@@ -891,11 +892,36 @@ mod test {
     }
 
     #[test]
+    fn report_fixed_files_relative_to_cwd() {
+        let temp = tempfile::tempdir().unwrap();
+        let cwd = temp.path().join("app");
+        let inside = PathBuf::from("src/inside.js");
+        let outside = temp.path().join("outside.js");
+        fs::create_dir_all(cwd.join("src")).unwrap();
+        fs::write(cwd.join(&inside), "if (x) run();\n").unwrap();
+        fs::write(&outside, "if (x) run();\n").unwrap();
+
+        let report = temp.path().join("writes.json");
+        let (stdout, result) = Tester::new().with_cwd(cwd).test_output(&[
+            "--fix",
+            "-D",
+            "curly",
+            &format!("--report-fixed-files={}", report.display()),
+            "src/inside.js",
+            outside.to_str().unwrap(),
+        ]);
+        assert!(matches!(result, CliRunResult::LintSucceeded), "{result:?}\n{stdout}");
+        let mut expected = [inside, outside];
+        expected.sort_unstable();
+        assert_eq!(read_fixed_files(temp.path()), expected);
+    }
+
+    #[test]
     fn report_fixed_files_with_unfixed_errors() {
         let temp = tempfile::tempdir().unwrap();
         let cwd = temp.path();
-        let file = cwd.join("file.js");
-        fs::write(&file, "if (x) run();\ndebugger;\n").unwrap();
+        let file = PathBuf::from("file.js");
+        fs::write(cwd.join(&file), "if (x) run();\ndebugger;\n").unwrap();
 
         let (stdout, result) = Tester::new().with_cwd(cwd.to_owned()).test_output(&[
             "--fix",
@@ -964,7 +990,7 @@ mod test {
             "b.ts",
         ]);
         assert!(matches!(result, CliRunResult::LintSucceeded), "{result:?}\n{stdout}");
-        assert_eq!(read_fixed_files(cwd), [cwd.join("a.ts"), cwd.join("b.ts")]);
+        assert_eq!(read_fixed_files(cwd), [PathBuf::from("a.ts"), PathBuf::from("b.ts")]);
         let fixed = fs::read_to_string(cwd.join("b.ts")).unwrap();
         assert!(fixed.contains("if (str) {"), "{fixed}");
         assert!(!fixed.contains("as string"), "{fixed}");
