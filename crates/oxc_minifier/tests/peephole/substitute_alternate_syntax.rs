@@ -1073,7 +1073,11 @@ fn test_object_callee_indirect_call() {
     test("(Object(g))(a)", "g(a)");
     test("Object(a.b)(x)", "(0, a.b)(x)");
     test_same("Object?.(f)(1)");
-    test("function Object(x){return x} Object(f)(1)", "(function(x) { return x; })(f)(1);");
+    test("function Object(x){return x} Object(f)(1)", "f(1)");
+    test(
+        "function Object(x){return other(x)} Object(f)(1)",
+        "(function(x) { return other(x); })(f)(1);",
+    );
     test_same("Object(...a)(1)");
 }
 

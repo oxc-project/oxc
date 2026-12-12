@@ -138,10 +138,7 @@ fn test_inline_function_declaration_preserves_annex_b_aliases() {
 
 #[test]
 fn same_scope_basic() {
-    test_smallest(
-        "function f(a) { return g(a); } console.log(f(1));",
-        "console.log(function(a) { return g(a); }(1));",
-    );
+    test_smallest("function f(a) { return g(a); } console.log(f(1));", "console.log(g(1));");
     test_smallest(
         "function Foo(x) { this.x = x; } console.log(new Foo(1));",
         "console.log(new function(x) { this.x = x; }(1));",
@@ -162,10 +159,7 @@ fn same_scope_basic() {
         "export function outer() { function f() { return g(); } return f; }",
         "export function outer() { return function() { return g(); }; }",
     );
-    test_smallest(
-        "console.log(f(1)); function f(a) { return g(a); }",
-        "console.log(function(a) { return g(a); }(1));",
-    );
+    test_smallest("console.log(f(1)); function f(a) { return g(a); }", "console.log(g(1));");
     test_smallest(
         "async function f(a) { return await g(a); } console.log(f(1));",
         "console.log(async function(a) { return await g(a); }(1));",

@@ -19,7 +19,7 @@ Original    | minified    | minified    | gzip        | gzip        | Iterations
 
 2.14 MB     | 706,349 B   | 724.14 kB   | 159,206 B   | 181.07 kB   |           2 | victory.js
 
-3.20 MB     | 956,413 B   | 1.01 MB     | 315,984 B   | 331.56 kB   |           3 | echarts.js
+3.20 MB     | 956,390 B   | 1.01 MB     | 315,981 B   | 331.56 kB   |           3 | echarts.js
 
 6.69 MB     | 2,118,721 B | 2.31 MB     | 452,426 B   | 488.28 kB   |           3 | antd.js
 
