@@ -14,7 +14,7 @@
 
 use std::mem::replace;
 
-use oxc_allocator::Vec as ArenaVec;
+use oxc_allocator::ArenaVec;
 use oxc_str::format_ident;
 use rustc_hash::{FxHashMap, FxHashSet};
 

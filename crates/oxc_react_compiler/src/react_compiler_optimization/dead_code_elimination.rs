@@ -11,7 +11,7 @@
 //!
 //! Ported from TypeScript `src/Optimization/DeadCodeElimination.ts`.
 
-use oxc_allocator::Vec as ArenaVec;
+use oxc_allocator::ArenaVec;
 use oxc_index::{IndexSlice, IndexVec};
 use oxc_str::IdentHashSet;
 use rustc_hash::FxHashSet;
