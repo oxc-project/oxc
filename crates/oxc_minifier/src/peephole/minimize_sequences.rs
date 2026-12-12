@@ -1,7 +1,6 @@
 use oxc_allocator::ArenaVec;
 use oxc_ast::ast::{
-    AssignmentTarget, Expression, IdentifierReference, SequenceExpression, SimpleAssignmentTarget,
-    UnaryOperator,
+    Expression, IdentifierReference, SequenceExpression, SimpleAssignmentTarget, UnaryOperator,
 };
 use oxc_span::Span;
 use oxc_syntax::symbol::{SymbolFlags, SymbolId};
@@ -80,15 +79,11 @@ impl<'a> PeepholeOptimizations {
             Expression::SequenceExpression(seq) => Self::last_expression_in_sequence(seq),
             _ => Some(prev),
         };
-        let scoping = ctx.scoping();
-        if let Some(Expression::AssignmentExpression(assign)) = last
-            && let AssignmentTarget::AssignmentTargetIdentifier(target) = &assign.left
-            && let Some(symbol_id) = scoping.get_reference(target.reference_id()).symbol_id()
-        {
-            return scoping.get_reference(read.reference_id()).symbol_id() == Some(symbol_id)
-                && Self::is_collapsible_local_symbol(symbol_id, ctx);
-        }
-        false
+        let Some(Expression::AssignmentExpression(assign)) = last else { return false };
+        let Some(target) = assign.left.as_simple_assignment_target() else { return false };
+        Self::collapsible_local_target(target, ctx).is_some_and(|symbol_id| {
+            ctx.scoping().get_reference(read.reference_id()).symbol_id() == Some(symbol_id)
+        })
     }
 
     /// Collapse an `UpdateExpression` into an immediately following read of the
@@ -104,24 +99,13 @@ impl<'a> PeepholeOptimizations {
 
         let mut write = 1;
         for read in 1..seq.expressions.len() {
-            if let Some(symbol_id) =
-                Self::collapsible_local_update(&seq.expressions[write - 1], ctx)
-            {
-                let (head, tail) = seq.expressions.split_at_mut(read);
-                if let Some(slot) =
-                    Self::first_evaluated_symbol_read_mut(&mut tail[0], symbol_id, ctx)
-                {
-                    if let Expression::UpdateExpression(update) = &mut head[write - 1] {
-                        update.prefix = true;
-                    }
-                    ctx.drop_expression(slot);
-                    std::mem::swap(&mut head[write - 1], slot);
-                    seq.expressions.swap(write - 1, read);
-                    continue;
-                }
+            let (head, tail) = seq.expressions.split_at_mut(read);
+            if Self::collapse_into_next_read(&mut head[write - 1], &mut tail[0], ctx) {
+                seq.expressions.swap(write - 1, read);
+            } else {
+                seq.expressions.swap(write, read);
+                write += 1;
             }
-            seq.expressions.swap(write, read);
-            write += 1;
         }
         debug_assert!(
             seq.expressions[write..].iter().all(|expr| matches!(expr, Expression::Identifier(_)))
@@ -134,22 +118,40 @@ impl<'a> PeepholeOptimizations {
         }
     }
 
-    fn is_collapsible_local_symbol(symbol_id: SymbolId, ctx: &TraverseCtx<'a>) -> bool {
-        let scoping = ctx.scoping();
-        if scoping.symbol_flags(symbol_id).contains(SymbolFlags::FunctionExpression) {
+    fn collapse_into_next_read(
+        prev: &mut Expression<'a>,
+        next: &mut Expression<'a>,
+        ctx: &mut TraverseCtx<'a>,
+    ) -> bool {
+        let Expression::UpdateExpression(update) = prev else { return false };
+        let Some(symbol_id) = Self::collapsible_local_target(&update.argument, ctx) else {
             return false;
-        }
-        !(ctx.source_type().is_script()
-            && scoping.symbol_scope_id(symbol_id) == scoping.root_scope_id())
+        };
+        let Some(slot) = Self::first_evaluated_symbol_read_mut(next, symbol_id, ctx) else {
+            return false;
+        };
+        update.prefix = true;
+        ctx.drop_expression(slot);
+        std::mem::swap(prev, slot);
+        true
     }
 
-    fn collapsible_local_update(expr: &Expression<'a>, ctx: &TraverseCtx<'a>) -> Option<SymbolId> {
-        let Expression::UpdateExpression(update) = expr else { return None };
-        let SimpleAssignmentTarget::AssignmentTargetIdentifier(target) = &update.argument else {
+    fn collapsible_local_target(
+        target: &SimpleAssignmentTarget<'a>,
+        ctx: &TraverseCtx<'a>,
+    ) -> Option<SymbolId> {
+        let SimpleAssignmentTarget::AssignmentTargetIdentifier(target) = target else {
             return None;
         };
-        let symbol_id = ctx.scoping().get_reference(target.reference_id()).symbol_id()?;
-        Self::is_collapsible_local_symbol(symbol_id, ctx).then_some(symbol_id)
+        let scoping = ctx.scoping();
+        let symbol_id = scoping.get_reference(target.reference_id()).symbol_id()?;
+        if scoping.symbol_flags(symbol_id).contains(SymbolFlags::FunctionExpression)
+            || (ctx.source_type().is_script()
+                && scoping.symbol_scope_id(symbol_id) == scoping.root_scope_id())
+        {
+            return None;
+        }
+        Some(symbol_id)
     }
 
     fn first_evaluated_symbol_read_mut<'e>(

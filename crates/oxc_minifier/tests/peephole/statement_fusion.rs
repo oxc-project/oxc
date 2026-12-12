@@ -186,6 +186,9 @@ fn collapse_assignment_into_following_read() {
 
 #[test]
 fn collapse_update_into_following_read() {
+    test_smallest("export function f(a) { return a++, a }", "export function f(a) { return ++a }");
+    test_same("function f(a) { return a.x++, a.x }");
+    test_same("function f() { return x++, x }");
     test("function f(a) { return a--, a }", "function f(a) { return --a }");
     test("function f(a) { return ++a, a }", "function f(a) { return ++a }");
     test("function f(a) { return a++, a, a }", "function f(a) { return ++a }");
