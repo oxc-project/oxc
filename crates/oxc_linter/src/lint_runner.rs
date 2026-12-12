@@ -24,7 +24,8 @@ pub struct LintRunner {
     type_aware_linter: Option<TsGoLintState>,
     /// Current working directory
     cwd: PathBuf,
-    fix_kind: FixKind,
+    /// Fix kinds applied when removing unused disable directives.
+    unused_directives_fix_kind: FixKind,
     type_check_only: bool,
     /// The regular pass writes fixed files, so type-aware linting must wait until it is done to
     /// read them.
@@ -242,14 +243,15 @@ impl LintRunnerBuilder {
         };
 
         let cwd = self.lint_service_options.cwd().to_path_buf();
-        let regular_pass_writes_files = self.regular_linter.options().fix.is_some();
+        let unused_directives_fix_kind = self.regular_linter.options().unused_directives_fix_kind();
+        let regular_pass_writes_files = unused_directives_fix_kind.is_some();
         let lint_service = LintService::new(self.regular_linter, self.lint_service_options);
 
         Ok(LintRunner {
             lint_service,
             type_aware_linter,
             cwd,
-            fix_kind: self.fix_kind,
+            unused_directives_fix_kind,
             type_check_only: self.type_check_only,
             regular_pass_writes_files,
         })
@@ -341,7 +343,7 @@ impl LintRunner {
         if let Some(severity) = severity {
             self.directives_coordinator().report_unused(
                 severity,
-                self.fix_kind,
+                self.unused_directives_fix_kind,
                 &self.cwd,
                 tx_error,
             );

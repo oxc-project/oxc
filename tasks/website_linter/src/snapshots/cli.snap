@@ -93,6 +93,8 @@ Arguments:
   Apply auto-fixable suggestions. May change program behavior.
 - **`    --fix-dangerously`** &mdash; 
   Apply dangerous fixes and suggestions
+- **`    --fix-unused-disable-directives`** &mdash; 
+  Remove unused `oxlint-disable` and `eslint-disable` directives. Can be used without other fix options to only remove unused directives. Reports unused directives as warnings if reporting is not enabled with a severity.
 
 
 

@@ -248,6 +248,12 @@ pub struct FixOptions {
     /// Apply dangerous fixes and suggestions
     #[bpaf(switch, hide_usage)]
     pub fix_dangerously: bool,
+
+    /// Remove unused `oxlint-disable` and `eslint-disable` directives.
+    /// Can be used without other fix options to only remove unused directives.
+    /// Reports unused directives as warnings if reporting is not enabled with a severity.
+    #[bpaf(switch, hide_usage)]
+    pub fix_unused_disable_directives: bool,
 }
 
 impl FixOptions {

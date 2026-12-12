@@ -78,6 +78,13 @@ impl Tester {
 
     /// Test fix with additional CLI arguments (e.g., `--type-aware` for tsgolint)
     pub fn test_fix_with_args(&self, file: &str, before: &str, after: &str, extra_args: &[&str]) {
+        let mut args = vec!["--fix"];
+        args.extend(extra_args);
+        self.test_fix_with_exact_args(file, before, after, &args);
+    }
+
+    /// Test fix with exactly the given CLI arguments, without adding `--fix`.
+    pub fn test_fix_with_exact_args(&self, file: &str, before: &str, after: &str, args: &[&str]) {
         use std::fs;
         let path = self.cwd.join(file);
 
@@ -85,8 +92,7 @@ impl Tester {
         let content_original = fs::read_to_string(&path).unwrap().replace("\r\n", "\n");
         assert_eq!(content_original, before);
 
-        let mut args = vec!["--fix"];
-        args.extend(extra_args);
+        let mut args = args.to_vec();
         args.push(file);
         self.test(&args);
 
