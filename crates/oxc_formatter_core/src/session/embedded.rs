@@ -20,7 +20,7 @@ use oxc_diagnostics::OxcDiagnostic;
 
 use crate::{
     FormatContext, FormatElement, FormatSession, Formatter, InputKind,
-    format_element::{BestFittingElement, Interned},
+    format_element::{BestFittingElement, Interned, tag::Tag},
     write::formatter::intern_exact,
 };
 
@@ -235,8 +235,54 @@ pub fn map_text_in_ir<'a, F>(
 where
     F: FnMut(&'a str, &mut ArenaVec<'a, FormatElement<'a>>) -> bool,
 {
+    map_text_in_ir_with_next(ir, allocator, &mut |text, _next, out| map_text(text, out))
+}
+
+/// Like [`map_text_in_ir`], but `map_text` also receives the start of the `Text`/`Token` run
+/// that follows in printing order, `""` when the next printable element is not adjacent text.
+///
+/// A host re-inserts the IR into a construct of its own whose reading can depend on the
+/// boundary between two runs (a `$` ending one run of a template literal and the `{` starting
+/// the next reassemble into a `${` substitution); an element-local map cannot see that,
+/// while Prettier escapes merged strings and always can.
+pub fn map_text_in_ir_with_next<'a, F>(
+    ir: ArenaVec<'a, FormatElement<'a>>,
+    allocator: &'a Allocator,
+    map_text: &mut F,
+) -> ArenaVec<'a, FormatElement<'a>>
+where
+    F: FnMut(&'a str, &'a str, &mut ArenaVec<'a, FormatElement<'a>>) -> bool,
+{
     let mut interned_cache = FxHashMap::default();
-    map_text_in_ir_impl(&ir, allocator, map_text, &mut interned_cache).unwrap_or(ir)
+    map_text_in_ir_impl(&ir, allocator, map_text, &mut interned_cache, "").unwrap_or(ir)
+}
+
+/// The start of the `Text`/`Token` run following `ir` in printing order, `next_after` once
+/// `ir` ends.
+///
+/// Only elements that print nothing and never hold back what follows them (group, indent,
+/// fill, label tags, `ExpandParent`) are skipped: a run ending at the slice's end is adjacent
+/// to whatever follows it. Everything else ends the sequence: a space or line break prints
+/// in between, conditional content and line suffixes may not print, and interned content and
+/// best-fitting variants are opaque here, so a run before one of them cannot rely on the
+/// text that happens to sit inside it.
+fn next_text_start<'a>(ir: &[FormatElement<'a>], next_after: &'a str) -> &'a str {
+    for element in ir {
+        match element {
+            FormatElement::Text { text, .. } | FormatElement::Token { text } => {
+                return text.as_str();
+            }
+            FormatElement::Tag(
+                Tag::StartConditionalContent(_)
+                | Tag::EndConditionalContent
+                | Tag::StartLineSuffix
+                | Tag::EndLineSuffix,
+            ) => return "",
+            FormatElement::Tag(_) | FormatElement::ExpandParent => {}
+            _ => return "",
+        }
+    }
+    next_after
 }
 
 /// Whether a `Text` or `Token` run of an embedded IR satisfies `predicate`,
@@ -271,9 +317,11 @@ fn map_text_in_ir_impl<'a, F>(
     map_text: &mut F,
     // `None` for an unchanged subtree, `Some(None)` for one rebuilt empty
     interned_cache: &mut FxHashMap<Interned<'a>, Option<Option<FormatElement<'a>>>>,
+    // The start of the `Text`/`Token` run following this slice in printing order, `""` at the end of the IR
+    next_after: &'a str,
 ) -> Option<ArenaVec<'a, FormatElement<'a>>>
 where
-    F: FnMut(&'a str, &mut ArenaVec<'a, FormatElement<'a>>) -> bool,
+    F: FnMut(&'a str, &'a str, &mut ArenaVec<'a, FormatElement<'a>>) -> bool,
 {
     // Holds nothing until the first change, then the rebuilt IR
     let mut out = ArenaVec::new_in(&allocator);
@@ -281,8 +329,9 @@ where
     for (index, element) in ir.iter().enumerate() {
         let changed = match element {
             FormatElement::Text { text, width } => {
+                let next = next_text_start(&ir[index + 1..], next_after);
                 let start = out.len();
-                let changed = map_text(text.as_str(), &mut out);
+                let changed = map_text(text.as_str(), next, &mut out);
                 // The texts replacing a `without_expand_parent()` one keep it
                 if width.is_multiline() && !width.propagates_expand() {
                     for element in &mut out[start..] {
@@ -293,13 +342,18 @@ where
                 }
                 changed
             }
-            FormatElement::Token { text } => map_text(text.as_str(), &mut out),
+            FormatElement::Token { text } => {
+                let next = next_text_start(&ir[index + 1..], next_after);
+                map_text(text.as_str(), next, &mut out)
+            }
             FormatElement::BestFitting(best_fitting) => {
+                let next = next_text_start(&ir[index + 1..], next_after);
                 let mut changed = false;
                 let mut variants =
                     ArenaVec::with_capacity_in(best_fitting.variants().len(), &allocator);
                 for variant in best_fitting.variants() {
-                    match map_text_in_ir_impl(variant, allocator, map_text, interned_cache) {
+                    // Each variant prints in place of the element, so each is followed by what follows it
+                    match map_text_in_ir_impl(variant, allocator, map_text, interned_cache, next) {
                         Some(mapped) => {
                             changed = true;
                             variants.push(mapped.into_arena_slice());
@@ -319,8 +373,12 @@ where
                 let mapped = if let Some(mapped) = interned_cache.get(interned) {
                     mapped.clone()
                 } else {
-                    let mapped = map_text_in_ir_impl(interned, allocator, map_text, interned_cache)
-                        .map(|mapped| intern_exact(allocator, mapped.into_iter()));
+                    // A shared subtree is rebuilt once and re-shared, so what follows one
+                    // occurrence cannot decide a rewrite inside it: the content's end reads
+                    // as not adjacent (`""`)
+                    let mapped =
+                        map_text_in_ir_impl(interned, allocator, map_text, interned_cache, "")
+                            .map(|mapped| intern_exact(allocator, mapped.into_iter()));
                     interned_cache.insert(interned.clone(), mapped.clone());
                     mapped
                 };

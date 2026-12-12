@@ -5,7 +5,7 @@ mod markdown;
 
 use oxc_allocator::{Allocator, ArenaStringBuilder, ArenaVec};
 use oxc_ast::ast::*;
-use oxc_formatter_core::{FormatElement, map_text_in_ir};
+use oxc_formatter_core::{FormatElement, map_text_in_ir, map_text_in_ir_with_next};
 use oxc_span::GetSpan;
 
 use crate::{
@@ -311,7 +311,15 @@ fn escape_template_chars_in_ir<'a>(
     ir: ArenaVec<'a, FormatElement<'a>>,
     f: &JsFormatter<'_, 'a>,
 ) -> ArenaVec<'a, FormatElement<'a>> {
-    escape_text_in_ir(ir, f, escape_template_chars)
+    let allocator = f.allocator();
+    let indent_width = f.options().indent_width;
+    map_text_in_ir_with_next(ir, allocator, &mut |text, next, out| {
+        let Some(text) = escape_template_chars_with_next(text, next, allocator) else {
+            return false;
+        };
+        out.push(FormatElement::text(text, indent_width));
+        true
+    })
 }
 
 /// Re-escape backticks in `Text` elements of an embedded IR using Prettier's "raw" escape rule.
@@ -321,6 +329,40 @@ fn escape_backticks_raw_in_ir<'a>(
     f: &JsFormatter<'_, 'a>,
 ) -> ArenaVec<'a, FormatElement<'a>> {
     escape_text_in_ir(ir, f, escape_backticks_raw)
+}
+
+/// [`escape_template_chars`] for a text followed by the start of the next `Text`/`Token` run,
+/// escaping a trailing `$` before a `{`-starting next run too ([`escape_trailing_dollar`]).
+///
+/// Returns `None` when no escape is needed.
+pub(super) fn escape_template_chars_with_next<'a>(
+    s: &'a str,
+    next: &str,
+    allocator: &'a Allocator,
+) -> Option<&'a str> {
+    // In-element escaping never touches a trailing lone `$` (a `\` and a backtick are
+    // escaped as whole chars, `${` ends with `{`), so a text ends with `$` before and
+    // after it either way
+    let escaped = escape_template_chars(s, allocator);
+    if s.ends_with('$') && next.starts_with('{') {
+        return Some(escape_trailing_dollar(escaped.unwrap_or(s), allocator));
+    }
+    escaped
+}
+
+/// Escape a text's trailing `$` (`...$` -> `...\$`), for a text directly followed by a
+/// `{`-starting one: unescaped, the two runs reassemble into a `${` substitution the
+/// template literal's cooked value did not have, corrupting it (`\${{ price }}` reading
+/// as an object literal substitution at best, a syntax error at worst).
+///
+/// The `$` is ASCII, so the split point is a char boundary.
+fn escape_trailing_dollar<'a>(s: &'a str, allocator: &'a Allocator) -> &'a str {
+    let mut result = ArenaStringBuilder::with_capacity_in(s.len() + 1, allocator);
+    let (text, dollar) = s.split_at(s.len() - 1);
+    result.push_str(text);
+    result.push('\\');
+    result.push_str(dollar);
+    result.into_str()
 }
 
 fn escape_text_in_ir<'a>(

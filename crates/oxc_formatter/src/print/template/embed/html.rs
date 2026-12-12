@@ -1,7 +1,7 @@
 use oxc_allocator::ArenaStringBuilder;
 use oxc_ast::ast::*;
 use oxc_formatter_core::{
-    FormatElement, Placeholder, PlaceholderPiece, dispatch_fragment_ir, map_text_in_ir,
+    FormatElement, Placeholder, PlaceholderPiece, dispatch_fragment_ir, map_text_in_ir_with_next,
 };
 
 use crate::{
@@ -118,8 +118,8 @@ pub(super) fn format_html_doc<'a>(
     // and substituting placeholders inside every `BestFitting` variant.
     // Escaping cannot alter placeholders: the sentinel is ASCII word characters only.
     let indent_width = f.options().indent_width;
-    let ir = map_text_in_ir(ir, allocator, &mut |text, out| {
-        let escaped = super::escape_template_chars(text, allocator);
+    let ir = map_text_in_ir_with_next(ir, allocator, &mut |text, next, out| {
+        let escaped = super::escape_template_chars_with_next(text, next, allocator);
         let text = escaped.unwrap_or(text);
         if placeholder.pieces(text).any(|piece| matches!(piece, PlaceholderPiece::Index(_))) {
             for piece in placeholder.pieces(text) {
