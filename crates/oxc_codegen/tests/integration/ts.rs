@@ -853,6 +853,15 @@ fn export_assignment_sequence_expression() {
 }
 
 #[test]
+fn ts_comparison_parens_long_sequences() {
+    let plain = format!("a{}, 0;\n", " + a".repeat(10_000));
+    test_ts(&plain, &plain);
+
+    let ambiguous = format!("(a < b), c > d{};\n", " && f()".repeat(10_000));
+    test_ts(&ambiguous, &ambiguous);
+}
+
+#[test]
 fn ts_comparison_parens() {
     // Nested `<` inside `>` in TypeScript (#25116)
     test_ts("(null < 356) > /a/;", "(null < 356) > /a/;\n");
