@@ -71,24 +71,16 @@ impl CliRunner {
     }
 
     /// # Panics
-    pub fn run(mut self, stdout: &mut dyn Write, stderr: &mut dyn Write) -> CliRunResult {
-        let Some(path) = self.options.fix_options.report_fixed_files.take() else {
+    pub fn run(self, stdout: &mut dyn Write, stderr: &mut dyn Write) -> CliRunResult {
+        let Some(path) = &self.options.fix_options.report_fixed_files else {
             return self.run_inner(stdout, stderr, None);
         };
-        let report = FixedFiles::default();
+
         let path = self.cwd.join(path);
-        let result = self.run_inner(stdout, stderr, Some((&path, report.clone())));
-        // A completed lint run can still have unfixed diagnostics. Do not
-        // publish an empty or partial report if setup or linting failed.
-        if matches!(
-            result,
-            CliRunResult::LintSucceeded
-                | CliRunResult::LintFoundErrors
-                | CliRunResult::LintNoWarningsAllowed
-                | CliRunResult::LintMaxWarningsExceeded
-                | CliRunResult::LintUnprunedSuppressions
-                | CliRunResult::LintNoFilesFound
-        ) && let Err(error) = report.save(&path)
+        let files = FixedFiles::default();
+        let result = self.run_inner(stdout, stderr, Some((&path, files.clone())));
+        if result.lint_completed()
+            && let Err(error) = files.save(&path)
         {
             print_and_flush_stderr(
                 stderr,
@@ -523,7 +515,7 @@ impl CliRunner {
         let cwd = options.cwd().to_path_buf();
 
         // TODO: Add a warning message if `tsgolint` cannot be found, but type-aware rules are enabled
-        let lint_runner = match LintRunner::builder(options, linter)
+        let mut lint_runner = match LintRunner::builder(options, linter)
             .with_type_aware(type_aware)
             .with_type_check(type_check)
             .with_silent(misc_options.silent)
@@ -539,22 +531,20 @@ impl CliRunner {
             }
         };
 
-        let lint_runner = match report {
-            Some((path, report)) => {
-                if files_to_lint.iter().any(|file| Path::new(file.as_ref()) == path) {
-                    print_and_flush_stderr(
-                        stderr,
-                        &format!(
-                            "Cannot write the fixed files report to an input file: {}\n",
-                            path.display()
-                        ),
-                    );
-                    return CliRunResult::FixedFilesReportFailed;
-                }
-                lint_runner.with_file_system(report)
+        if let Some((path, files)) = report {
+            if files_to_lint.iter().any(|file| Path::new(file.as_ref()) == path) {
+                print_and_flush_stderr(
+                    stderr,
+                    &format!(
+                        "Cannot write the fixed files report to an input file: {}\n",
+                        path.display()
+                    ),
+                );
+                return CliRunResult::FixedFilesReportFailed;
             }
-            None => lint_runner,
-        };
+            lint_runner = lint_runner.with_file_system(files);
+        }
+
         let diff_manager = suppression_manager.build_diff();
 
         let rule_timing_store = debug_timings.then(RuleTimingStore::new);
@@ -815,7 +805,11 @@ fn render_config_builder_error(
 
 #[cfg(test)]
 mod test {
-    use std::{fs, process::Termination};
+    use std::{
+        fs,
+        path::{Path, PathBuf},
+        process::Termination,
+    };
 
     use crate::{DEFAULT_OXLINTRC_NAME, cli::CliRunResult, tester::Tester};
     use oxc_linter::rules::RULES;
@@ -862,16 +856,22 @@ mod test {
         Tester::new().test_and_snapshot(args);
     }
 
+    fn read_fixed_files(cwd: &Path) -> Vec<PathBuf> {
+        let report = fs::read(cwd.join("writes.json")).unwrap();
+        serde_json::from_slice(&report).unwrap()
+    }
+
     #[test]
     fn report_fixed_files() {
         let temp = tempfile::tempdir().unwrap();
-        let cwd = temp.path().to_owned();
+        let cwd = temp.path();
         let file = cwd.join("needs fix.js");
         let directive = cwd.join("directive.js");
         fs::write(&directive, "// oxlint-disable-next-line no-debugger\nrun();\n").unwrap();
         fs::write(&file, "if (x) run();\n").unwrap();
         fs::write(cwd.join("clean.js"), "run();\n").unwrap();
-        let tester = Tester::new().with_cwd(cwd.clone());
+
+        let tester = Tester::new().with_cwd(cwd.to_owned());
         let args = [
             "--fix",
             "-D",
@@ -882,12 +882,11 @@ mod test {
             "needs fix.js",
             "clean.js",
         ];
+        // A second run must replace the first report with an empty list.
         for expected in [vec![directive, file], vec![]] {
-            let (_, result) = tester.test_output(&args);
-            assert!(matches!(result, CliRunResult::LintSucceeded), "{result:?}");
-            let actual: Vec<std::path::PathBuf> =
-                serde_json::from_slice(&fs::read(cwd.join("writes.json")).unwrap()).unwrap();
-            assert_eq!(actual, expected);
+            let (stdout, result) = tester.test_output(&args);
+            assert!(matches!(result, CliRunResult::LintSucceeded), "{result:?}\n{stdout}");
+            assert_eq!(read_fixed_files(cwd), expected);
         }
     }
 
@@ -895,8 +894,10 @@ mod test {
     fn report_fixed_files_with_unfixed_errors() {
         let temp = tempfile::tempdir().unwrap();
         let cwd = temp.path();
-        fs::write(cwd.join("file.js"), "if (x) run();\ndebugger;\n").unwrap();
-        let (_, result) = Tester::new().with_cwd(cwd.to_owned()).test_output(&[
+        let file = cwd.join("file.js");
+        fs::write(&file, "if (x) run();\ndebugger;\n").unwrap();
+
+        let (stdout, result) = Tester::new().with_cwd(cwd.to_owned()).test_output(&[
             "--fix",
             "-D",
             "curly",
@@ -904,18 +905,19 @@ mod test {
             "no-debugger",
             "--report-fixed-files=writes.json",
         ]);
-        assert!(matches!(result, CliRunResult::LintFoundErrors), "{result:?}");
-        let paths: Vec<std::path::PathBuf> =
-            serde_json::from_slice(&fs::read(cwd.join("writes.json")).unwrap()).unwrap();
-        assert_eq!(paths, [cwd.join("file.js")]);
+        assert!(matches!(result, CliRunResult::LintFoundErrors), "{result:?}\n{stdout}");
+        assert_eq!(read_fixed_files(cwd), [file]);
     }
 
     #[test]
     fn report_fixed_files_rejects_input_path() {
         let temp = tempfile::tempdir().unwrap();
-        let file = temp.path().join("file.js");
-        fs::write(&file, "if (x) run();\n").unwrap();
-        let (_, result) = Tester::new().with_cwd(temp.path().to_owned()).test_output(&[
+        let cwd = temp.path();
+        let file = cwd.join("file.js");
+        let source = "if (x) run();\n";
+        fs::write(&file, source).unwrap();
+
+        let (_, result) = Tester::new().with_cwd(cwd.to_owned()).test_output(&[
             "--fix",
             "-D",
             "curly",
@@ -923,15 +925,17 @@ mod test {
             "file.js",
         ]);
         assert!(matches!(result, CliRunResult::FixedFilesReportFailed), "{result:?}");
-        assert_eq!(fs::read_to_string(file).unwrap(), "if (x) run();\n");
+        assert_eq!(fs::read_to_string(file).unwrap(), source);
     }
 
     #[test]
     fn report_fixed_files_write_error() {
         let temp = tempfile::tempdir().unwrap();
-        fs::write(temp.path().join("file.js"), "run();\n").unwrap();
+        let cwd = temp.path();
+        fs::write(cwd.join("file.js"), "run();\n").unwrap();
+
         let (_, stderr, result) = Tester::new()
-            .with_cwd(temp.path().to_owned())
+            .with_cwd(cwd.to_owned())
             .test_output_with_stderr(&["--fix", "--report-fixed-files=.", "file.js"]);
         assert!(matches!(result, CliRunResult::FixedFilesReportFailed), "{result:?}");
         assert!(stderr.contains("Failed to write fixed files report"), "{stderr}");
@@ -947,6 +951,7 @@ mod test {
         let source = "const str: string = 'hello';\nexport const value = str as string;\n";
         fs::write(cwd.join("a.ts"), source).unwrap();
         fs::write(cwd.join("b.ts"), format!("{source}if (str) run();\n")).unwrap();
+
         let (stdout, result) = Tester::new().with_cwd(cwd.to_owned()).test_output(&[
             "--fix",
             "--type-aware",
@@ -959,11 +964,10 @@ mod test {
             "b.ts",
         ]);
         assert!(matches!(result, CliRunResult::LintSucceeded), "{result:?}\n{stdout}");
-        let paths: Vec<std::path::PathBuf> =
-            serde_json::from_slice(&fs::read(cwd.join("writes.json")).unwrap()).unwrap();
-        assert_eq!(paths, [cwd.join("a.ts"), cwd.join("b.ts")]);
+        assert_eq!(read_fixed_files(cwd), [cwd.join("a.ts"), cwd.join("b.ts")]);
         let fixed = fs::read_to_string(cwd.join("b.ts")).unwrap();
-        assert!(fixed.contains("if (str) {") && !fixed.contains("as string"), "{fixed}");
+        assert!(fixed.contains("if (str) {"), "{fixed}");
+        assert!(!fixed.contains("as string"), "{fixed}");
     }
 
     #[test]

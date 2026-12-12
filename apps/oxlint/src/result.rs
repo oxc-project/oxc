@@ -25,6 +25,21 @@ pub enum CliRunResult {
     TsGoLintError,
 }
 
+impl CliRunResult {
+    /// A completed lint run can still have unfixed diagnostics.
+    pub(crate) fn lint_completed(&self) -> bool {
+        matches!(
+            self,
+            Self::LintSucceeded
+                | Self::LintFoundErrors
+                | Self::LintUnprunedSuppressions
+                | Self::LintMaxWarningsExceeded
+                | Self::LintNoWarningsAllowed
+                | Self::LintNoFilesFound
+        )
+    }
+}
+
 impl Termination for CliRunResult {
     fn report(self) -> ExitCode {
         match self {
