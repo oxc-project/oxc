@@ -2320,7 +2320,6 @@
       ]
     },
     "DummyRuleMap": {
-      "description": "See [Oxlint Rules](https://oxc.rs/docs/guide/usage/linter/rules.html)",
       "type": "object",
       "properties": {
         "accessor-pairs": {
@@ -11001,8 +11000,7 @@
       },
       "additionalProperties": {
         "$ref": "#/definitions/DummyRule"
-      },
-      "markdownDescription": "See [Oxlint Rules](https://oxc.rs/docs/guide/usage/linter/rules.html)"
+      }
     },
     "ElementOverrideOptions": {
       "description": "One entry in `elementOverrides`: the base options plus override-only fields.",
@@ -17566,12 +17564,14 @@
           "markdownDescription": "Optionally change what plugins are enabled for this override. When\nomitted, the base config's plugins are used."
         },
         "rules": {
+          "description": "See [Oxlint Rules](https://oxc.rs/docs/guide/usage/linter/rules.html) for the list of rules.",
           "default": {},
           "allOf": [
             {
               "$ref": "#/definitions/OxlintRules"
             }
-          ]
+          ],
+          "markdownDescription": "See [Oxlint Rules](https://oxc.rs/docs/guide/usage/linter/rules.html) for the list of rules."
         }
       },
       "additionalProperties": false
