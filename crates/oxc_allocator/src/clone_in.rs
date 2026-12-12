@@ -253,11 +253,13 @@ pub trait CloneIn<'new_alloc>: Sized {
 /// strings which those options copy (see [`CloneInOptions::share_source`]).
 ///
 /// An [`Allocator`] created with [`Allocator::with_capacity`] of this size holds the clone
-/// without growing. Every allocation counts as its size rounded up to a multiple of 8, plus
-/// `align - 8` if its alignment is more than 8. That is enough in whatever order the allocations
-/// are made: the arena allocates downwards from a 16-aligned address, and each allocation starts
-/// at most its count below the previous start rounded down to a multiple of 8. The size can
-/// exceed the space used by up to 7 bytes per allocation, plus the extra alignment counted.
+/// without growing. Let `W` be the alignment of `usize` (8 on 64-bit, 4 on 32-bit). An allocation
+/// aligned on at most `W` counts as its size rounded up to a multiple of `W`. One aligned on more
+/// counts as its size rounded up to its alignment, plus `align - W`. That is enough in whatever
+/// order the allocations are made: the arena allocates downwards from a 16-aligned address, and
+/// each allocation starts at most its count below the previous start rounded down to a multiple
+/// of `W`. The size can exceed the space used by up to `W - 1` bytes per allocation, plus the
+/// extra alignment counted.
 ///
 /// The `CloneIn` derive implements it, so a type with a hand-written `CloneIn` needs a hand-written
 /// `CloneInSize` too, to be a field of a type which derives `CloneIn`.
@@ -266,10 +268,24 @@ pub trait CloneInSize {
     fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize;
 }
 
+/// The alignment which most allocations have: 8 on 64-bit, 4 on 32-bit.
+const TYPICAL_ALIGNMENT: usize = align_of::<usize>();
+
 /// Upper bound of the arena space one allocation of `layout` uses. See [`CloneInSize`].
-#[inline]
+//
+// `#[inline(always)]` so it's const-folded. `layout.align()` is a constant for `T` or `[T]`,
+// and `layout.size()` is a constant for `T`.
+#[expect(clippy::inline_always)]
+#[inline(always)]
 const fn clone_in_alloc_size(layout: Layout) -> usize {
-    layout.size().next_multiple_of(8) + layout.align().saturating_sub(8)
+    if layout.align() <= TYPICAL_ALIGNMENT {
+        layout.size().next_multiple_of(TYPICAL_ALIGNMENT)
+    } else {
+        // A `Layout`'s size doesn't have to be a multiple of its alignment
+        let rounded_size = layout.size().next_multiple_of(layout.align());
+        let padding = layout.align() - TYPICAL_ALIGNMENT;
+        rounded_size + padding
+    }
 }
 
 impl<'alloc, T, C> CloneIn<'alloc> for Option<T>
@@ -678,9 +694,10 @@ mod test {
         assert_eq!(cloned2_as_vec, &[(&"x", &"xx"), (&"y", &"yy"), (&"z", &"zz")]);
     }
 
-    /// Size of a `Vec` of `n` `&str`s, plus each string, rounded up to 8 bytes as `CloneInSize` counts them.
+    /// Size of a `Vec` of `n` `&str`s, plus each string, rounded up as `CloneInSize` counts them.
     fn vec_of_strs_size(n: usize, strs: &[&str]) -> usize {
-        n * size_of::<&str>() + strs.iter().map(|s| s.len().next_multiple_of(8)).sum::<usize>()
+        n * size_of::<&str>()
+            + strs.iter().map(|s| s.len().next_multiple_of(align_of::<usize>())).sum::<usize>()
     }
 
     #[test]

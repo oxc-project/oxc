@@ -90,7 +90,10 @@ fn clone_in_size() {
         // Copying the source text once costs exactly its size more than sharing the caller's text.
         // Copying each string costs more than that, unless there are no strings.
         let [copy_each, copy_source_once, share_caller_text] = sizes;
-        assert_eq!(copy_source_once, share_caller_text + source.len().next_multiple_of(8));
+        assert_eq!(
+            copy_source_once,
+            share_caller_text + source.len().next_multiple_of(align_of::<usize>())
+        );
         if source.is_empty() {
             assert_eq!(copy_each, copy_source_once);
         } else {
