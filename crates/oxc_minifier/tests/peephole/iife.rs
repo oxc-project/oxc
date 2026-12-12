@@ -109,10 +109,10 @@ fn preserve_iife_statement_scope() {
 
 #[test]
 fn iife_scope_is_dissolved_at_pass_completion() {
-    let source = "function f() { log() } (function() { f() })()";
+    let source = "async function f() { log() } (function() { f() })()";
     let options = CompressOptions { max_iterations: Some(0), ..CompressOptions::smallest() };
-    test_options_once_with_iterations(source, "function f() { log() } f()", 0, &options);
-    test_smallest(source, "log()");
+    test_options_once_with_iterations(source, "async function f() { log() } f()", 0, &options);
+    test_smallest(source, "(async function() { log() })()");
 }
 
 #[test]
