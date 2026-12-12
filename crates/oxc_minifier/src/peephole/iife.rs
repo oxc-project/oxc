@@ -188,21 +188,40 @@ impl<'a> PeepholeOptimizations {
     pub(super) fn substitute_iife_call(expr: &mut Expression<'a>, ctx: &mut TraverseCtx<'a>) {
         let Expression::CallExpression(call) = expr else { return };
         let call = &mut **call;
-        let (params, empty_body, async_or_generator, scope_id) = match &call.callee {
-            Expression::FunctionExpression(function) => (
-                &function.params,
-                function.body.as_ref().is_some_and(|body| body.is_empty()),
-                function.r#async || function.generator,
-                function.scope_id(),
-            ),
+        let (params, scope_id, async_or_generator, body) = match &mut call.callee {
+            Expression::FunctionExpression(function) => {
+                let function = &mut **function;
+                let scope_id = function.scope_id();
+                let body = if function.body.as_ref().is_some_and(|body| body.is_empty()) {
+                    None
+                } else {
+                    if ctx.is_tree_shake_only() || !Self::can_unwrap_iife_function(function, ctx) {
+                        return;
+                    }
+                    let Some(block) = function.body.as_mut() else { return };
+                    let Some(expr) = Self::iife_block_expression(block) else { return };
+                    Some(expr)
+                };
+                (&function.params, scope_id, function.r#async || function.generator, body)
+            }
             Expression::ArrowFunctionExpression(arrow) => {
-                (&arrow.params, arrow.body.is_empty(), arrow.r#async, arrow.scope_id())
+                let arrow = &mut **arrow;
+                let scope_id = arrow.scope_id();
+                let body = match &mut arrow.body {
+                    ArrowFunctionBody::FunctionBody(block) if block.is_empty() => None,
+                    ArrowFunctionBody::FunctionBody(block) => {
+                        let Some(expr) = Self::iife_block_expression(block) else { return };
+                        Some(expr)
+                    }
+                    body => Some((body.to_expression_mut(), None)),
+                };
+                (&arrow.params, scope_id, arrow.r#async, body)
             }
             _ => return,
         };
 
         let span = call.span;
-        if empty_body {
+        let Some((body_expr, expr_stmt_span)) = body else {
             if params.rest.as_ref().is_some_and(|rest| !rest.rest.argument.is_binding_identifier())
             {
                 return;
@@ -226,7 +245,7 @@ impl<'a> PeepholeOptimizations {
             };
             ctx.replace_expression(expr, replacement);
             return;
-        }
+        };
 
         if async_or_generator
             || !params.is_simple_parameter_list()
@@ -240,12 +259,14 @@ impl<'a> PeepholeOptimizations {
         {
             return;
         }
+        if !flags.is_arrow() {
+            let mut check = IifeScopeCheck::default();
+            check.visit_expression(body_expr);
+            if check.unsafe_to_move {
+                return;
+            }
+        }
         let is_pure = call.pure && ctx.annotations();
-        let Some((params, body_expr, expr_stmt_span)) =
-            Self::iife_expression(&mut call.callee, ctx)
-        else {
-            return;
-        };
 
         if !params.is_empty()
             && expr_stmt_span.is_none()
@@ -486,33 +507,6 @@ impl<'a> PeepholeOptimizations {
                 .id
                 .as_ref()
                 .is_none_or(|id| ctx.symbol_has_no_live_references(id.symbol_id()))
-    }
-
-    fn iife_expression<'b>(
-        callee: &'b mut Expression<'a>,
-        ctx: &TraverseCtx<'a>,
-    ) -> Option<(&'b FormalParameters<'a>, &'b mut Expression<'a>, Option<Span>)> {
-        match callee {
-            Expression::ArrowFunctionExpression(arrow) => {
-                let arrow = &mut **arrow;
-                let (expr, span) = match &mut arrow.body {
-                    ArrowFunctionBody::FunctionBody(body) => Self::iife_block_expression(body)?,
-                    body => (body.to_expression_mut(), None),
-                };
-                Some((&arrow.params, expr, span))
-            }
-            Expression::FunctionExpression(function) => {
-                let function = &mut **function;
-                if ctx.is_tree_shake_only() || !Self::can_unwrap_iife_function(function, ctx) {
-                    return None;
-                }
-                let (expr, span) = Self::iife_block_expression(function.body.as_mut()?)?;
-                let mut check = IifeScopeCheck::default();
-                check.visit_expression(expr);
-                (!check.unsafe_to_move).then_some((&function.params, expr, span))
-            }
-            _ => None,
-        }
     }
 
     fn iife_block_expression<'b>(
