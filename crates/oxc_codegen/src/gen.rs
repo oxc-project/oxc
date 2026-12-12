@@ -1792,6 +1792,14 @@ impl GenExpr for ObjectExpression<'_> {
                     p.print_soft_newline();
                     p.print_comments_at(item.span().start);
                     p.print_indent();
+                    #[cfg(feature = "sourcemap")]
+                    if let Some(builder) = &mut p.sourcemap_builder
+                        && !p.options.minify
+                        && item.span().is_empty()
+                        && !self.span.is_empty()
+                    {
+                        builder.add_source_mapping_on_new_line(p.code.as_bytes(), self.span.start);
+                    }
                 } else {
                     p.print_soft_space();
                     if let Some(comments) = p.get_comments(item.span().start) {
@@ -2436,7 +2444,7 @@ impl Gen for TemplateLiteral<'_> {
         debug_assert_eq!(self.quasis.len(), self.expressions.len() + 1);
         let (first_quasi, remaining_quasis) = self.quasis.split_first().unwrap();
         let tagged = ctx.contains(Context::TAGGED_TEMPLATE);
-        p.print_template_quasi_raw(first_quasi.value.raw.as_str(), tagged);
+        p.print_template_quasi(first_quasi, tagged);
         for (expr, quasi) in self.expressions.iter().zip(remaining_quasis) {
             p.print_str("${");
             p.print_leading_comments_before_expression(expr);
@@ -2444,7 +2452,7 @@ impl Gen for TemplateLiteral<'_> {
             p.print_expression(expr);
             p.print_ascii_byte(b'}');
             p.add_source_mapping(quasi.span);
-            p.print_template_quasi_raw(quasi.value.raw.as_str(), tagged);
+            p.print_template_quasi(quasi, tagged);
         }
         p.print_ascii_byte(b'`');
     }

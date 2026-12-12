@@ -19,7 +19,9 @@ import {
   debugAssertLastFresh,
   markMapAfter,
   markMapAtStartOffset,
+  markMapOnNewLine,
   markMapStart,
+  markTemplateLines,
   write,
   writeIdent,
   writeNoLast,
@@ -471,7 +473,11 @@ function printObjectExpression(node: ESTree.ObjectExpression, state: State): voi
     for (let i = 0; i < length; i++) {
       write(state, i > 0 ? ",\n" : "\n", CAT_OTHER);
       printIndent(state);
-      printObjectProperty(properties[i], state);
+      const property = properties[i];
+      if (SOURCEMAPS && property.start === property.end) {
+        markMapOnNewLine(state, node.start, node.end);
+      }
+      printObjectProperty(property, state);
     }
 
     write(state, "\n", CAT_OTHER);
@@ -966,7 +972,9 @@ function printTemplateLiteral(node: ESTree.TemplateLiteral, state: State): void 
   const { quasis, expressions } = node;
   const { length } = expressions;
   const firstQuasi = quasis[0];
-  writeNoLast(state, templateQuasiRaw(firstQuasi));
+  const firstRaw = templateQuasiRaw(firstQuasi);
+  if (SOURCEMAPS) markTemplateLines(state, firstQuasi, firstRaw);
+  writeNoLast(state, firstRaw);
 
   for (let i = 0; i < length; i++) {
     write(state, "${", CAT_OTHER);
@@ -978,6 +986,7 @@ function printTemplateLiteral(node: ESTree.TemplateLiteral, state: State): void 
     // A TS-shaped Oxc ESTree quasi includes the substitution's closing `}` in its span.
     // The JS-shaped ESTree quasi and Oxc's Rust AST both start at the raw template text.
     if (raw.length > 0) markMapAtStartOffset(state, TS ? 1 : 0, quasi.start, quasi.end, quasi);
+    if (SOURCEMAPS) markTemplateLines(state, quasi, raw);
     writeNoLast(state, raw);
   }
 

@@ -112,6 +112,11 @@ describe("Rust conformance", () => {
       lang: "js" as const,
     },
     {
+      name: "multiline-template.ts",
+      code: "gql`\r\n</script>\r\n${value}\r\n\u2028\u2029`;",
+      lang: "ts" as const,
+    },
+    {
       name: "large-line-gap.js",
       code: `\`${"\n".repeat(200)}\`;\nvalue;`,
       lang: "js" as const,
@@ -128,6 +133,55 @@ describe("Rust conformance", () => {
     },
   ])("$name mappings match oxc_codegen", ({ name, code, lang }) => {
     expect(checkFixture(name, code, lang, "module")).toBe(true);
+  });
+
+  test("generated properties map to the enclosing object on each line", () => {
+    const code = "const source = { lineNumber: 1, columnNumber: 2 };";
+    const program = parseProgram("generated.js", code);
+    const statement = program.body[0];
+    if (statement.type !== "VariableDeclaration") throw new Error("Expected variable declaration");
+    const object = statement.declarations[0].init;
+    if (object?.type !== "ObjectExpression") throw new Error("Expected object literal");
+    for (const property of object.properties) {
+      if (property.type !== "Property") throw new Error("Expected property");
+      for (const node of [property, property.key, property.value]) {
+        node.start = node.end = 0;
+      }
+    }
+    const { map } = printSync(program, {
+      sourcemap: true,
+      sourceFilename: "generated.js",
+      sourceText: code,
+    });
+    const mappings = decodeSourceMap(map!);
+    for (const generatedLine of [2, 3]) {
+      expect(mappings).toContainEqual(
+        expect.objectContaining({ generatedLine, originalLine: 1, originalColumn: object.start }),
+      );
+    }
+  });
+
+  test("edited template lines do not borrow offsets from later source lines", () => {
+    const code = "`first\nsecond`;\nafter();";
+    const program = parseProgram("edited.js", code);
+    const statement = program.body[0];
+    if (
+      statement.type !== "ExpressionStatement"
+      || statement.expression.type !== "TemplateLiteral"
+    ) {
+      throw new Error("Expected template literal");
+    }
+    statement.expression.quasis[0].value.raw = "new\nnext\nextra";
+    const { map } = printSync(program, { sourcemap: true, sourceText: code });
+    const mappings = decodeSourceMap(map!);
+    const lineStarts = mappings.filter(({ generatedColumn }) => generatedColumn === 0);
+    expect(
+      lineStarts.map(({ generatedLine, originalLine }) => [generatedLine, originalLine]),
+    ).toEqual([
+      [1, 1],
+      [2, 2],
+      [4, 3],
+    ]);
   });
 
   test("invalid source offsets fall back to the printed name", () => {

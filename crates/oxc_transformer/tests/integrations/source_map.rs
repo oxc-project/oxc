@@ -8,7 +8,8 @@ use oxc_parser::Source;
 use oxc_semantic::SemanticBuilder;
 use oxc_span::SourceType;
 use oxc_transformer::{
-    CompilerAssumptions, DecoratorOptions, ESTarget, TransformOptions, Transformer,
+    CompilerAssumptions, DecoratorOptions, ESTarget, JsxOptions, JsxRuntime, TransformOptions,
+    Transformer,
 };
 
 /// A source map token: generated `(line, column)` and original `(line, column)`.
@@ -66,6 +67,48 @@ fn assert_maps(source: &str, code: &str, tokens: &[Token], pairs: &[(&str, &str)
             original(tokens, position(code, generated)),
             Some(position(source, expected)),
             "`{generated}` should map to `{expected}`\n{code}"
+        );
+    }
+}
+
+#[test]
+fn jsx_dev_source_arguments_map_to_their_element() {
+    let source = "const View = () => (\n  <div>\n    {ready && <span />}\n  </div>\n);";
+    let options = TransformOptions {
+        jsx: JsxOptions { development: true, ..JsxOptions::default() },
+        ..TransformOptions::default()
+    };
+    let (code, tokens) = transform(source, SourceType::tsx(), &options);
+    assert_maps(
+        source,
+        &code,
+        &tokens,
+        &[
+            ("fileName:", "<span"),
+            ("lineNumber: 3", "<span"),
+            ("columnNumber: 15", "<span"),
+            ("}, this)", ">}"),
+            ("lineNumber: 2", "<div"),
+            ("columnNumber: 3", "<div"),
+            ("}, this);", ">\n);"),
+        ],
+    );
+}
+
+#[test]
+fn jsx_source_attributes_map_to_their_element() {
+    let source = "const view = <div />;";
+    for jsx in [
+        JsxOptions { development: true, runtime: JsxRuntime::Classic, ..JsxOptions::default() },
+        JsxOptions { jsx_source_plugin: true, ..JsxOptions::disable() },
+    ] {
+        let options = TransformOptions { jsx, ..TransformOptions::default() };
+        let (code, tokens) = transform(source, SourceType::tsx(), &options);
+        assert_maps(
+            source,
+            &code,
+            &tokens,
+            &[("fileName:", "<div"), ("lineNumber:", "<div"), ("columnNumber:", "<div")],
         );
     }
 }

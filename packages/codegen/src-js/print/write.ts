@@ -4,6 +4,7 @@
 // see `categories.ts` for what the categories are, and why.
 
 import { debugAssert } from "../asserts.ts";
+import { findNextLineStart } from "./source_map.ts";
 import {
   CAT_CLOSE_BRACKET,
   CAT_IDENT,
@@ -611,6 +612,39 @@ function hasMappableSpan(start: number, end: number): boolean {
   );
 }
 
+export function markMapOnNewLine(state: State, start: number, end: number): void {
+  if (
+    hasMappableSpan(start, end)
+    && state.sourceText !== null
+    && start <= state.sourceText.length
+  ) {
+    appendMapping(state, state.spilledOutputLength + state.output.length, start);
+  }
+}
+
+export function markTemplateLines(state: State, quasi: ESTree.TemplateElement, raw: string): void {
+  if (raw.length === 0) return;
+  let lineStart = findNextLineStart(raw, 0, false);
+  if (lineStart === Infinity || !hasMappableSpan(quasi.start, quasi.end)) return;
+
+  const { sourceText } = state;
+  debugAssert(sourceText !== null, "Expected source text for template mappings");
+  const start = quasi.start + (TS ? 1 : 0);
+  const end = quasi.end - (TS ? (quasi.tail ? 1 : 2) : 0);
+  if (end <= start) return;
+  const source = sourceText.slice(start, end);
+  const unchanged = source === raw;
+  const onlyLF = !raw.includes("\u2028", lineStart) && !raw.includes("\u2029", lineStart);
+  const outputStart = state.spilledOutputLength + state.output.length;
+  let sourceLineStart = 0;
+  do {
+    sourceLineStart = unchanged ? lineStart : findNextLineStart(source, sourceLineStart, false);
+    if (sourceLineStart === Infinity) break;
+    appendMapping(state, outputStart + lineStart, start + sourceLineStart);
+    lineStart = findNextLineStart(raw, lineStart, onlyLF);
+  } while (lineStart !== Infinity);
+}
+
 /**
  * Record source mapping at specified offset.
  *
@@ -626,7 +660,7 @@ function recordMapping(state: State, sourceOffset: number): void {
   if (sourceOffset > state.sourceText.length) return;
 
   // On the first mapping the read is index -1, which on a typed array is `undefined` - never equal
-  let { mapPositions } = state;
+  const { mapPositions } = state;
   const { mapNames, mapPositionsLen } = state;
   if (mapPositions[mapPositionsLen - 1] === sourceOffset) return;
 
@@ -642,6 +676,13 @@ function recordMapping(state: State, sourceOffset: number): void {
     return;
   }
 
+  appendMapping(state, outputOffset, sourceOffset);
+}
+
+function appendMapping(state: State, outputOffset: number, sourceOffset: number): void {
+  let { mapPositions } = state;
+  debugAssert(mapPositions !== null, "Expected mapping positions");
+  const { mapPositionsLen } = state;
   if (mapPositionsLen === mapPositions.length) mapPositions = state.growMapPositions();
   mapPositions[mapPositionsLen] = outputOffset;
   mapPositions[mapPositionsLen + 1] = sourceOffset;

@@ -34,7 +34,7 @@
 //! * Babel plugin implementation: <https://github.com/babel/babel/blob/v7.26.2/packages/babel-plugin-transform-react-jsx-source/src/index.ts>
 
 use oxc_ast::ast::*;
-use oxc_span::SPAN;
+use oxc_span::{SPAN, Span};
 use oxc_syntax::{line_terminator::LineTerminatorSplitter, symbol::SymbolFlags};
 use oxc_traverse::{BoundIdentifier, Traverse};
 
@@ -78,7 +78,7 @@ impl<'a> JsxSource<'a> {
     ///
     /// This matches Babel's output.
     #[expect(clippy::cast_possible_truncation)]
-    pub fn get_line_column(&mut self, offset: u32, ctx: &TraverseCtx<'a>) -> (u32, u32) {
+    fn get_line_column(&mut self, offset: u32, ctx: &TraverseCtx<'a>) -> (u32, u32) {
         let source_text = ctx.state.source_text;
         if self.line_starts.is_empty() {
             self.line_starts.push(0);
@@ -96,12 +96,11 @@ impl<'a> JsxSource<'a> {
 
     pub fn get_object_property_kind_for_jsx_plugin(
         &mut self,
-        line: u32,
-        column: u32,
+        span: Span,
         ctx: &mut TraverseCtx<'a>,
     ) -> ObjectPropertyKind<'a> {
         let key = PropertyKey::new_static_identifier(SPAN, SOURCE, ctx);
-        let value = self.get_source_object(line, column, ctx);
+        let value = self.get_source_object(span, ctx);
         ObjectPropertyKind::new_object_property(SPAN, key, value, false, ctx)
     }
 
@@ -126,8 +125,7 @@ impl<'a> JsxSource<'a> {
         }
 
         let key = JSXAttributeName::new_identifier(SPAN, SOURCE, ctx);
-        let (line, column) = self.get_line_column(elem.span.start, ctx);
-        let object = self.get_source_object(line, column, ctx);
+        let object = self.get_source_object(elem.span, ctx);
         let value =
             JSXAttributeValue::new_expression_container(SPAN, JSXExpression::from(object), ctx);
         let attribute_item = JSXAttributeItem::new_attribute(SPAN, key, Some(value), ctx);
@@ -135,12 +133,8 @@ impl<'a> JsxSource<'a> {
     }
 
     #[expect(clippy::cast_lossless)]
-    pub fn get_source_object(
-        &mut self,
-        line: u32,
-        column: u32,
-        ctx: &mut TraverseCtx<'a>,
-    ) -> Expression<'a> {
+    pub fn get_source_object(&mut self, span: Span, ctx: &mut TraverseCtx<'a>) -> Expression<'a> {
+        let (line, column) = self.get_line_column(span.start, ctx);
         let filename = {
             let key = PropertyKey::new_static_identifier(SPAN, "fileName", ctx);
             let value = self.get_filename_var(ctx).create_read_expression(ctx);
@@ -159,7 +153,7 @@ impl<'a> JsxSource<'a> {
             ObjectPropertyKind::new_object_property(SPAN, key, value, false, ctx)
         };
 
-        Expression::new_object_expression(SPAN, [filename, line_number, column_number], ctx)
+        Expression::new_object_expression(span, [filename, line_number, column_number], ctx)
     }
 
     pub fn get_filename_var_statement(&self, ctx: &TraverseCtx<'a>) -> Option<Statement<'a>> {

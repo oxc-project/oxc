@@ -484,6 +484,25 @@ impl<'a> Codegen<'a> {
         unsafe { self.code.print_bytes_unchecked(&bytes) };
     }
 
+    #[inline]
+    fn print_template_quasi(&mut self, quasi: &TemplateElement<'_>, tagged: bool) {
+        let raw = quasi.value.raw.as_str();
+        #[cfg(feature = "sourcemap")]
+        let start = self.code_len();
+        self.print_template_quasi_raw(raw, tagged);
+        #[cfg(feature = "sourcemap")]
+        if let Some(builder) = &mut self.sourcemap_builder
+            && !quasi.span.is_empty()
+        {
+            builder.add_template_mappings(
+                self.code.as_bytes(),
+                start,
+                quasi.span,
+                self.options.ascii_only && !tagged,
+            );
+        }
+    }
+
     /// Print a template literal quasi's raw text, removing redundant dollar escapes when minifying
     /// untagged templates. Only untagged templates are escaped under
     /// [CodegenOptions::ascii_only]: a tag function (e.g. `String.raw`) can observe the raw

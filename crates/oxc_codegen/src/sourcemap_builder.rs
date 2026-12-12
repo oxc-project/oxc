@@ -179,6 +179,60 @@ impl<'a> SourcemapBuilder<'a> {
         self.last_token_has_name = false;
     }
 
+    pub fn add_source_mapping_on_new_line(&mut self, output: &[u8], position: u32) {
+        self.last_position = None;
+        self.add_source_mapping(output, position, None);
+    }
+
+    #[expect(clippy::cast_possible_truncation)]
+    pub fn add_template_mappings(
+        &mut self,
+        output: &[u8],
+        start: usize,
+        span: Span,
+        escape_unicode: bool,
+    ) {
+        let first = self.search_original_line(span.start) + 1;
+        let Some(line) = self.line_offset_tables.lines.get(first) else { return };
+        if line.byte_offset_to_start_of_line > span.end {
+            return;
+        }
+
+        self.update_generated_line_and_column(&output[..start]);
+        let mut generated_line = self.generated_line;
+        self.update_generated_line_and_column(output);
+        for (index, line) in self.line_offset_tables.lines.iter().enumerate().skip(first) {
+            let position = line.byte_offset_to_start_of_line;
+            if position > span.end || generated_line == self.generated_line {
+                break;
+            }
+            if escape_unicode && self.is_escaped_template_break(position) {
+                continue;
+            }
+            generated_line += 1;
+            self.tokens.push(oxc_sourcemap::Token::new(
+                generated_line,
+                0,
+                index as u32,
+                0,
+                Some(0),
+                None,
+            ));
+            self.last_line_lookup = index as u32;
+            self.last_position = Some(position);
+            self.last_token_has_name = false;
+        }
+    }
+
+    fn is_escaped_template_break(&self, position: u32) -> bool {
+        let prefix = &self.original_source[..position as usize];
+        if !prefix.ends_with([LS, PS]) {
+            return false;
+        }
+        let before = &prefix.as_bytes()[..prefix.len() - LS.len_utf8()];
+        before.iter().rev().take_while(|&&byte| byte == b'\\').count().is_multiple_of(2)
+    }
+
     pub fn add_source_mapping(&mut self, output: &[u8], position: u32, name: Option<&'a str>) {
         if self.last_position == Some(position) {
             if let Some(name) = name

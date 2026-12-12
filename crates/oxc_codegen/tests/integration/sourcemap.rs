@@ -769,6 +769,34 @@ fn execute_with_node(code: &str, sourcemap_url: &str) -> String {
 }
 
 #[test]
+fn multiline_template_continuations_map_to_source_lines() {
+    for source in ["gql`\r\n  fragment\r\n\r\n`;", "`first\u{2028}${value}\nlast\u{2029}`;"] {
+        let tokens = sourcemap_tokens(source, SourceType::mjs());
+        for line in 1..=3 {
+            assert!(has_mapping(&tokens, pos(line, 0), pos(line, 0)), "{source:?}, line {line}");
+        }
+    }
+}
+
+#[test]
+fn ascii_only_template_maps_only_emitted_line_breaks() {
+    let source = "`first\u{2028}second\\\u{2029}third\n`;";
+    let allocator = Allocator::default();
+    let ret = Source::from_str(source, SourceType::mjs(), &allocator).parse();
+    assert!(ret.diagnostics.is_empty());
+    let result = Codegen::new()
+        .with_options(CodegenOptions { ascii_only: true, ..default_options() })
+        .build(&ret.program);
+    assert_eq!(result.code, "`first\\u2028second\\\nthird\n`;\n");
+    let map = result.map.unwrap();
+    let lines = map
+        .get_tokens()
+        .map(|token| (token.get_dst_line(), token.get_src_line()))
+        .collect::<Vec<_>>();
+    assert_eq!(lines, [(0, 0), (1, 2), (2, 3)]);
+}
+
+#[test]
 fn minified_template_dollar_escapes() {
     let source = r"`\$${first}\$${second}\$`;after();";
     let allocator = Allocator::default();

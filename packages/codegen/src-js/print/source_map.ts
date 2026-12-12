@@ -382,7 +382,11 @@ function growMappingBuffer(buffer: Uint8Array, writtenLength: number): Uint8Arra
  * @param from - UTF-16 offset to search from
  * @param useLineFeedFastPath - `true` if `\n` is the only line terminator to search for
  */
-function findNextLineStart(output: string, from: number, useLineFeedFastPath: boolean): number {
+export function findNextLineStart(
+  output: string,
+  from: number,
+  useLineFeedFastPath: boolean,
+): number {
   if (useLineFeedFastPath) {
     const index = output.indexOf("\n", from);
     return index === -1 ? Infinity : index + 1;
