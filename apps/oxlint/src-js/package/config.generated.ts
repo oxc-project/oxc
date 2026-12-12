@@ -3020,6 +3020,10 @@ export interface HyphenTagOptions {
 }
 export interface RequireParamConfig {
   /**
+   * The number that `unnamedRootBase` names start from. Defaults to `0`.
+   */
+  autoIncrementBase?: number;
+  /**
    * Whether to check constructor methods. Defaults to `true`.
    */
   checkConstructors?: boolean;
@@ -3051,6 +3055,20 @@ export interface RequireParamConfig {
    */
   checkTypesPattern?: string;
   /**
+   * Whether to add the missing `@param` tags when fixing. Defaults to `true`.
+   */
+  enableFixer?: boolean;
+  /**
+   * Set to `false` to skip a rest parameter and any destructured parameter that contains a
+   * rest element. Defaults to `true`.
+   */
+  enableRestElementFixer?: boolean;
+  /**
+   * Whether to add the missing `@param` tags of destructured roots that were named
+   * automatically from `unnamedRootBase`. Defaults to `true`.
+   */
+  enableRootFixer?: boolean;
+  /**
    * List of JSDoc tags that exempt functions from `@param` checking.
    */
   exemptedBy?: string[];
@@ -3063,6 +3081,12 @@ export interface RequireParamConfig {
    * Will check for a type defining the function itself (on a variable declaration) or if there is a single destructured object with a type. Defaults to `false`.
    */
   interfaceExemptsParamsCheck?: boolean;
+  /**
+   * Names for undocumented destructured roots, used in messages and fixes. With a single name,
+   * roots are numbered from `autoIncrementBase` (`root0`, `root1`, ...). With several names, they
+   * are used in order and the last one is numbered. Defaults to `["root"]`.
+   */
+  unnamedRootBase?: string[];
   /**
    * Set to `true` if you wish to expect documentation of properties on objects supplied as default values. Defaults to `false`.
    */
@@ -3099,6 +3123,10 @@ export interface RequireReturnsConfig {
    * Whether to check getter methods.
    */
   checkGetters?: boolean;
+  /**
+   * Whether to enable the fixer, which adds an empty `@returns` tag.
+   */
+  enableFixer?: boolean;
   /**
    * Tags that exempt functions from requiring `@returns`.
    */

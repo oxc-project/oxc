@@ -11,6 +11,7 @@ use oxc_ast::{
 };
 use oxc_diagnostics::OxcDiagnostic;
 use oxc_macros::declare_oxc_lint;
+use oxc_semantic::JSDoc;
 use oxc_span::Span;
 
 use crate::{
@@ -18,20 +19,20 @@ use crate::{
     rule::{DefaultRuleConfig, Rule},
     utils::{
         get_function_nearest_jsdoc_node, is_duplicated_special_tag, is_missing_special_tag,
-        should_ignore_as_avoid, should_ignore_as_custom_skip, should_ignore_as_internal,
-        should_ignore_as_private,
+        should_ignore_as_avoid, should_ignore_as_class_avoid, should_ignore_as_custom_skip,
+        should_ignore_as_internal, should_ignore_as_private,
     },
 };
 
-fn missing_returns_diagnostic(span: Span) -> OxcDiagnostic {
-    OxcDiagnostic::warn("Missing JSDoc `@returns` declaration for function.")
-        .with_help("Add a `@returns` tag to the JSDoc comment.")
+fn missing_returns_diagnostic(tag_name: &str, span: Span) -> OxcDiagnostic {
+    OxcDiagnostic::warn(format!("Missing JSDoc @{tag_name} declaration."))
+        .with_help(format!("Add a `@{tag_name}` tag to the JSDoc comment."))
         .with_label(span)
 }
 
-fn duplicate_returns_diagnostic(span: Span) -> OxcDiagnostic {
-    OxcDiagnostic::warn("Duplicate `@returns` tags.")
-        .with_help("Remove the redundant `@returns` tag.")
+fn duplicate_returns_diagnostic(tag_name: &str, span: Span) -> OxcDiagnostic {
+    OxcDiagnostic::warn(format!("Found more than one @{tag_name} declaration."))
+        .with_help(format!("Remove the redundant `@{tag_name}` tag."))
         .with_label(span)
 }
 
@@ -51,6 +52,8 @@ struct RequireReturnsConfig {
     force_require_return: bool,
     /// Whether to require a `@returns` tag for async functions.
     force_returns_with_async: bool,
+    /// Whether to enable the fixer, which adds an empty `@returns` tag.
+    enable_fixer: bool,
 }
 
 impl Default for RequireReturnsConfig {
@@ -61,6 +64,7 @@ impl Default for RequireReturnsConfig {
             check_getters: true,
             force_require_return: false,
             force_returns_with_async: false,
+            enable_fixer: false,
         }
     }
 }
@@ -98,7 +102,7 @@ declare_oxc_lint!(
     jsdoc,
     pedantic,
     recommended,
-    pending,
+    conditional_fix,
     config = RequireReturnsConfig,
     version = "0.4.0",
     short_description = "Requires that return statements are documented with `@returns`.",
@@ -115,7 +119,7 @@ impl Rule for RequireReturns {
         // Search `ReturnStatement` when visiting `Function` requires a lot of work.
         // Instead, we collect all functions and their attributes first.
 
-        // Value of map: (AstNode, Span, Attrs: (isAsync, hasReturnValue))
+        // Value of map: (AstNode, Attrs: (isAsync, hasReturnValue))
         let mut functions_to_check = FxHashMap::default();
         'visit_node: for node in ctx.nodes() {
             match node.kind() {
@@ -125,14 +129,13 @@ impl Rule for RequireReturns {
                     } else {
                         (func.r#async, false)
                     };
-                    functions_to_check.insert(node.id(), (node, func.span, attrs));
+                    functions_to_check.insert(node.id(), (node, attrs));
                 }
                 AstKind::ArrowFunctionExpression(arrow_func) => {
                     functions_to_check.insert(
                         node.id(),
                         (
                             node,
-                            arrow_func.span,
                             if let Some(expr) = arrow_func.get_expression() {
                                 is_promise_resolve_with_value(expr, ctx)
                                     .map_or((arrow_func.r#async, true), |v| (true, v))
@@ -167,8 +170,8 @@ impl Rule for RequireReturns {
                                 functions_to_check.entry(parent_node.id()).and_modify(|e| {
                                     // If `return somePromise` is found, treat this function as async
                                     match is_promise_resolve_with_value(argument, ctx) {
-                                        Some(v) => e.2 = (true, v),
-                                        None => e.2 = (e.2.0, true),
+                                        Some(v) => e.1 = (true, v),
+                                        None => e.1 = (e.1.0, true),
                                     }
                                 });
                                 continue 'visit_node;
@@ -184,7 +187,7 @@ impl Rule for RequireReturns {
         }
 
         // Step 2. Check collected functions
-        for (node, func_span, (is_async, has_return_value)) in functions_to_check.values() {
+        for (node, (is_async, has_return_value)) in functions_to_check.values() {
             let Some(func_def_node) = get_function_nearest_jsdoc_node(node, ctx) else {
                 continue;
             };
@@ -198,6 +201,7 @@ impl Rule for RequireReturns {
             // If JSDoc is found but safely ignored, skip
             if should_ignore_as_custom_skip(jsdoc)
                 || should_ignore_as_avoid(jsdoc, settings, &config.exempted_by)
+                || should_ignore_as_class_avoid(func_def_node, ctx, settings)
                 || should_ignore_as_private(jsdoc, settings)
                 || should_ignore_as_internal(jsdoc, settings)
             {
@@ -217,6 +221,17 @@ impl Rule for RequireReturns {
                 }
             }
 
+            let resolved_returns_tag_name = settings.resolve_tag_name("returns");
+            // The span of the whole JSDoc comment, including `/**` and `*/`.
+            let comment_span = Span::new(jsdoc.span.start - 3, jsdoc.span.end + 2);
+
+            if is_duplicated_special_tag(jsdoc.tags(), resolved_returns_tag_name).is_some() {
+                ctx.diagnostic(duplicate_returns_diagnostic(
+                    resolved_returns_tag_name,
+                    comment_span,
+                ));
+            }
+
             if !config.force_require_return &&
             // If sync, no return value, skip
             (!has_return_value && !is_async)
@@ -230,22 +245,66 @@ impl Rule for RequireReturns {
                 continue;
             }
 
-            let resolved_returns_tag_name = settings.resolve_tag_name("returns");
-
             if is_missing_special_tag(jsdoc.tags(), resolved_returns_tag_name) {
-                ctx.diagnostic(missing_returns_diagnostic(*func_span));
-                continue;
-            }
-
-            if let Some(span) = is_duplicated_special_tag(jsdoc.tags(), resolved_returns_tag_name) {
-                ctx.diagnostic(duplicate_returns_diagnostic(span));
+                let diagnostic =
+                    missing_returns_diagnostic(resolved_returns_tag_name, comment_span);
+                match config
+                    .enable_fixer
+                    .then(|| add_tag_fix(jsdoc, comment_span, resolved_returns_tag_name, ctx))
+                    .flatten()
+                {
+                    Some((offset, text)) => ctx.diagnostic_with_fix(diagnostic, |fixer| {
+                        fixer.insert_text_before_range(Span::empty(offset), text)
+                    }),
+                    None => ctx.diagnostic(diagnostic),
+                }
             }
         }
     }
 }
 
+/// Inserts ` * @{tag_name}` as a new line after the line of the last tag,
+/// or before the closing `*/` line when there are no tags.
+/// Returns `None` for a single-line JSDoc block.
+fn add_tag_fix(
+    jsdoc: &JSDoc,
+    comment_span: Span,
+    tag_name: &str,
+    ctx: &LintContext,
+) -> Option<(u32, String)> {
+    let source_text = ctx.source_text();
+    let comment = comment_span.source_text(source_text);
+    if !comment.contains('\n') {
+        return None;
+    }
+
+    let line_start = source_text[..comment_span.start as usize].rfind('\n').map_or(0, |i| i + 1);
+    let column = comment_span.start as usize - line_start;
+    let indent_char = match source_text.as_bytes()[line_start] {
+        b'\t' => '\t',
+        _ => ' ',
+    };
+    let indent = indent_char.to_string().repeat(column);
+
+    let offset = match jsdoc.tags().last() {
+        Some(tag) => {
+            // After the line where the last tag starts
+            let from = tag.kind.span.end as usize;
+            from + source_text[from..].find('\n')?
+        }
+        // Before the line of the closing `*/`
+        None => line_start_of(source_text, comment_span.end as usize - 2) - 1,
+    };
+
+    Some((u32::try_from(offset).ok()?, format!("\n{indent} * @{tag_name}")))
+}
+
+fn line_start_of(source_text: &str, offset: usize) -> usize {
+    source_text[..offset].rfind('\n').map_or(0, |i| i + 1)
+}
+
 fn default_exempted_by() -> Vec<String> {
-    vec!["inheritdoc".to_string()]
+    vec!["inheritDoc".to_string(), "inheritdoc".to_string()]
 }
 
 /// - Some(true): `Promise` with value
@@ -460,6 +519,47 @@ fn test() {
 			           */
 			          function quux (foo) {
 			            return true;
+			          }
+			      ",
+            None,
+            None,
+        ),
+        (
+            "
+			          /**
+			           * @implements
+			           */
+			          function quux (foo) {
+			            return true;
+			          }
+			      ",
+            None,
+            None,
+        ),
+        (
+            "
+			          /**
+			           * @inheritDoc
+			           */
+			          function quux (foo) {
+			            return true;
+			          }
+			      ",
+            None,
+            None,
+        ),
+        (
+            "
+			          /**
+			           * @override
+			           */
+			          export class A {
+			            /**
+			             *
+			             */
+			            quux (foo) {
+			              return true;
+			            }
 			          }
 			      ",
             None,
@@ -1305,6 +1405,142 @@ fn test() {
             None,
             None,
         ),
+        // Cases added from eslint-plugin-jsdoc v65.0.1 `test/rules/assertions/requireReturns.js`.
+        // Disabled: `contexts` is not implemented by this rule, and `deny_unknown_fields` rejects it.
+        // See https://github.com/oxc-project/oxc/issues/1170#issuecomment-1963274445
+        // (
+        //     r"
+        //   /**
+        //    * @returns Foo.
+        //    */
+        //   function quux () {
+        //
+        //     return foo;
+        //   }
+        //       ",
+        //     Some(serde_json::json!([{"contexts":["any"]}])),
+        //     None,
+        // ),
+        // Disabled: `contexts` is not implemented by this rule, and `deny_unknown_fields` rejects it.
+        // See https://github.com/oxc-project/oxc/issues/1170#issuecomment-1963274445
+        // (
+        //     r"
+        //   /**
+        //    *
+        //    */
+        //       ",
+        //     Some(serde_json::json!([{"contexts":["any"]}])),
+        //     None,
+        // ),
+        // Disabled: `contexts` is not implemented by this rule, and `deny_unknown_fields` rejects it.
+        // See https://github.com/oxc-project/oxc/issues/1170#issuecomment-1963274445
+        // (
+        //     r"
+        //   /**
+        //    * @async
+        //    */
+        //       ",
+        //     Some(serde_json::json!([{"contexts":["any"]}])),
+        //     None,
+        // ),
+        // Disabled: `contexts` is not implemented by this rule, and `deny_unknown_fields` rejects it.
+        // See https://github.com/oxc-project/oxc/issues/1170#issuecomment-1963274445
+        // (
+        //     r"
+        //   /**
+        //    * @function
+        //    */
+        //       ",
+        //     Some(serde_json::json!([{"contexts":["any"],"forceReturnsWithAsync":true}])),
+        //     None,
+        // ),
+        // Disabled: `contexts` is not implemented by this rule, and `deny_unknown_fields` rejects it.
+        // See https://github.com/oxc-project/oxc/issues/1170#issuecomment-1963274445
+        // (
+        //     r"
+        //   /**
+        //    * @callback
+        //    */
+        //       ",
+        //     Some(serde_json::json!([{"contexts":["any"],"forceReturnsWithAsync":true}])),
+        //     None,
+        // ),
+        (
+            r"
+      class TestClass {
+        /**
+         *
+         */
+        get Test() {
+          return 0;
+        }
+      }
+      ",
+            Some(serde_json::json!([{"checkGetters":false}])),
+            None,
+        ),
+        // Disabled: `contexts` is not implemented by this rule, and `deny_unknown_fields` rejects it.
+        // See https://github.com/oxc-project/oxc/issues/1170#issuecomment-1963274445
+        // (
+        //     r"
+        //       /** Enumerates possible genders for a product's target demographic. */
+        //       enum Gender {
+        // Unisex,
+        // Mens,
+        // Women
+        //       }
+        //
+        //       export default Gender;
+        //       ",
+        //     Some(serde_json::json!([{"contexts":[":not(:matches(VariableDeclarator))"]}])),
+        //     None,
+        // ),
+        (
+            r"
+      /**
+       * Reads a test fixture.
+       *
+       * @returns The file contents as buffer.
+       */
+      export function readFixture(path: string): Promise<Buffer>;
+      ",
+            None,
+            None,
+        ),
+        // Disabled: `contexts` is not implemented by this rule, and `deny_unknown_fields` rejects it.
+        // See https://github.com/oxc-project/oxc/issues/1170#issuecomment-1963274445
+        // (
+        //     r"
+        // /**
+        //  *
+        //  */
+        // function quux () {}
+        //
+        // class Test {
+        //   /**
+        //    * @returns {string} The test value
+        //    */
+        //   abstract Test(): string;
+        // }
+        //       ",
+        //     Some(serde_json::json!([{"contexts":["FunctionDeclaration",{"context":"TSEmptyBodyFunctionExpression","forceRequireReturn":true}]}])),
+        //     None,
+        // ),
+        // Disabled: `publicOnly` is not implemented by this rule, and `deny_unknown_fields` rejects it.
+        // See https://github.com/oxc-project/oxc/issues/1170#issuecomment-1963274445
+        // (
+        //     r"
+        // /**
+        //  *
+        //  */
+        // function quux (foo) {
+        //
+        //   return foo;
+        // }
+        //       ",
+        //     Some(serde_json::json!([{"publicOnly":true}])),
+        //     None,
+        // ),
     ];
 
     let fail = vec![
@@ -2491,7 +2727,2169 @@ fn test() {
             None,
             None,
         ),
+        // Cases added from eslint-plugin-jsdoc v65.0.1 `test/rules/assertions/requireReturns.js`.
+        (
+            r"
+          /**
+           *
+           */
+          function quux (foo) {
+
+            return foo;
+          }
+      ",
+            None,
+            None,
+        ),
+        (
+            r"
+        /**
+         *
+         */
+        function quux (foo) {
+
+          return foo;
+        }
+      ",
+            Some(serde_json::json!([{"enableFixer":true}])),
+            None,
+        ),
+        (
+            r"
+          /**
+           *
+           */
+          async function quux() {
+          }
+      ",
+            Some(serde_json::json!([{"forceRequireReturn":true}])),
+            None,
+        ),
+        (
+            r"
+          /**
+           *
+           */
+          const quux = async () => {}
+      ",
+            Some(serde_json::json!([{"forceRequireReturn":true}])),
+            None,
+        ),
+        (
+            r"
+           /**
+            *
+            */
+           async function quux () {}
+      ",
+            Some(serde_json::json!([{"forceRequireReturn":true}])),
+            None,
+        ),
+        // Disabled: `contexts` is not implemented by this rule, and `deny_unknown_fields` rejects it.
+        // See https://github.com/oxc-project/oxc/issues/1170#issuecomment-1963274445
+        // (
+        //     r"
+        //   /**
+        //    *
+        //    */
+        //   function quux () {
+        //   }
+        //       ",
+        //     Some(serde_json::json!([{"contexts":["any"],"forceRequireReturn":true}])),
+        //     None,
+        // ),
+        // Disabled: `contexts` is not implemented by this rule, and `deny_unknown_fields` rejects it.
+        // See https://github.com/oxc-project/oxc/issues/1170#issuecomment-1963274445
+        // (
+        //     r"
+        //   /**
+        //    * @function
+        //    */
+        //       ",
+        //     Some(serde_json::json!([{"contexts":["any"],"forceRequireReturn":true}])),
+        //     None,
+        // ),
+        // Disabled: `contexts` is not implemented by this rule, and `deny_unknown_fields` rejects it.
+        // See https://github.com/oxc-project/oxc/issues/1170#issuecomment-1963274445
+        // (
+        //     r"
+        //   /**
+        //    * @callback
+        //    */
+        //       ",
+        //     Some(serde_json::json!([{"contexts":["any"],"forceRequireReturn":true}])),
+        //     None,
+        // ),
+        (
+            r"
+          /**
+           *
+           */
+          async function quux () {
+          }
+      ",
+            Some(serde_json::json!([{"forceReturnsWithAsync":true}])),
+            None,
+        ),
+        // Disabled: `contexts` is not implemented by this rule, and `deny_unknown_fields` rejects it.
+        // See https://github.com/oxc-project/oxc/issues/1170#issuecomment-1963274445
+        // (
+        //     r"
+        //   /**
+        //    * @function
+        //    * @async
+        //    */
+        //       ",
+        //     Some(serde_json::json!([{"contexts":["any"],"forceReturnsWithAsync":true}])),
+        //     None,
+        // ),
+        // Disabled: `contexts` is not implemented by this rule, and `deny_unknown_fields` rejects it.
+        // See https://github.com/oxc-project/oxc/issues/1170#issuecomment-1963274445
+        // (
+        //     r"
+        //   /**
+        //    * @callback
+        //    * @async
+        //    */
+        //       ",
+        //     Some(serde_json::json!([{"contexts":["any"],"forceReturnsWithAsync":true}])),
+        //     None,
+        // ),
+        // Disabled: blocked tags (`tagNamePreference` set to `false`) are reported by `check-tag-names` only.
+        // See https://github.com/oxc-project/oxc/issues/1170#issuecomment-1963274445
+        // (
+        //     r"
+        //   /**
+        //    * @returns
+        //    */
+        //   function quux () {
+        //
+        //   }
+        //       ",
+        //     None,
+        //     Some(serde_json::json!({"settings":{"jsdoc":{"tagNamePreference":{"returns":false}}}})),
+        // ),
+        // Disabled: `contexts` is not implemented by this rule, and `deny_unknown_fields` rejects it.
+        // See https://github.com/oxc-project/oxc/issues/1170#issuecomment-1963274445
+        // (
+        //     r"
+        //       class quux {
+        // /**
+        //  *
+        //  */
+        // quux () {
+        // }
+        //       }
+        //       ",
+        //     Some(serde_json::json!([{"contexts":["any"],"forceRequireReturn":true}])),
+        //     None,
+        // ),
+        // Disabled: `contexts` is not implemented by this rule, and `deny_unknown_fields` rejects it.
+        // See https://github.com/oxc-project/oxc/issues/1170#issuecomment-1963274445
+        // (
+        //     r#"
+        // export class A {
+        //   /**
+        //    * Description.
+        //    */
+        //   public f(): string {
+        //     return "";
+        //   }
+        // }
+        //
+        // export interface B {
+        //   /**
+        //    * Description.
+        //    */
+        //   f(): string;
+        //
+        //   /**
+        //    * Description.
+        //    */
+        //   g: () => string;
+        //
+        //   /**
+        //    * Description.
+        //    */
+        //   h(): void;
+        //
+        //   /**
+        //    * Description.
+        //    */
+        //   i: () => void;
+        // }
+        //
+        // /**
+        //  * Description.
+        //  */
+        // export function f(): string {
+        //   return "";
+        // }
+        //       "#,
+        //     Some(serde_json::json!([{"contexts":[":not(BlockStatement) > FunctionDeclaration","MethodDefinition","TSMethodSignature","TSPropertySignature > TSTypeAnnotation > TSFunctionType"]}])),
+        //     None,
+        // ),
+        (
+            r"
+        /**
+         * @param ms time in millis
+         */
+        export const sleep = (ms: number) =>
+          new Promise<string>((res) => setTimeout(res, ms));
+      ",
+            None,
+            None,
+        ),
+        (
+            r"
+        /**
+         * @param ms time in millis
+         */
+        export const sleep = (ms: number) => {
+          return new Promise<string>((res) => setTimeout(res, ms));
+        };
+      ",
+            None,
+            None,
+        ),
+        // Disabled: `contexts` is not implemented by this rule, and `deny_unknown_fields` rejects it.
+        // See https://github.com/oxc-project/oxc/issues/1170#issuecomment-1963274445
+        // (
+        //     r"
+        // /**
+        //  *
+        //  */
+        // function quux () {}
+        //
+        // class Test {
+        //   /**
+        //    *
+        //    */
+        //   abstract Test(): string;
+        // }
+        //       ",
+        //     Some(serde_json::json!([{"contexts":["FunctionDeclaration",{"context":"TSEmptyBodyFunctionExpression","forceRequireReturn":true}]}])),
+        //     None,
+        // ),
+        // Disabled: `publicOnly` is not implemented by this rule, and `deny_unknown_fields` rejects it.
+        // See https://github.com/oxc-project/oxc/issues/1170#issuecomment-1963274445
+        // (
+        //     r"
+        // /**
+        //  *
+        //  */
+        // module.exports = function quux (foo) {
+        //
+        //   return foo;
+        // }
+        //       ",
+        //     Some(serde_json::json!([{"publicOnly":true}])),
+        //     None,
+        // ),
+        // Disabled: `publicOnly` is not implemented by this rule, and `deny_unknown_fields` rejects it.
+        // See https://github.com/oxc-project/oxc/issues/1170#issuecomment-1963274445
+        // (
+        //     r"
+        // /**
+        //  *
+        //  */
+        // const a = function quux (foo) {
+        //
+        //   return foo;
+        // };
+        //
+        // export default a;
+        //       ",
+        //     Some(serde_json::json!([{"publicOnly":true}])),
+        //     None,
+        // ),
+        // Disabled: `publicOnly` is not implemented by this rule, and `deny_unknown_fields` rejects it.
+        // See https://github.com/oxc-project/oxc/issues/1170#issuecomment-1963274445
+        // (
+        //     r"
+        // /**
+        //  *
+        //  */
+        // export default function quux (foo) {
+        //
+        //   return foo;
+        // };
+        //       ",
+        //     Some(serde_json::json!([{"publicOnly":{"ancestorsOnly":true,"esm":true}}])),
+        //     None,
+        // ),
+        // Disabled: `publicOnly` is not implemented by this rule, and `deny_unknown_fields` rejects it.
+        // See https://github.com/oxc-project/oxc/issues/1170#issuecomment-1963274445
+        // (
+        //     r"
+        // /**
+        //  *
+        //  */
+        // exports.quux = function quux (foo) {
+        //
+        //   return foo;
+        // };
+        //       ",
+        //     Some(serde_json::json!([{"publicOnly":{"cjs":true}}])),
+        //     None,
+        // ),
+        // Disabled: `publicOnly` is not implemented by this rule, and `deny_unknown_fields` rejects it.
+        // See https://github.com/oxc-project/oxc/issues/1170#issuecomment-1963274445
+        // (
+        //     r"
+        // /**
+        //  *
+        //  */
+        // window.quux = function quux (foo) {
+        //
+        //   return foo;
+        // };
+        //       ",
+        //     Some(serde_json::json!([{"publicOnly":{"window":true}}])),
+        //     None,
+        // ),
     ];
 
-    Tester::new(RequireReturns::NAME, RequireReturns::PLUGIN, pass, fail).test_and_snapshot();
+    // eslint-plugin-jsdoc v65.0.1 invalid cases with their `output`, or unchanged code when there is none.
+    let fix = vec![
+        (
+            r"
+          /**
+           *
+           */
+          function quux (foo) {
+
+            return foo;
+          }
+      ",
+            r"
+          /**
+           *
+           */
+          function quux (foo) {
+
+            return foo;
+          }
+      ",
+            None,
+            None,
+        ),
+        (
+            r"
+        /**
+         *
+         */
+        function quux (foo) {
+
+          return foo;
+        }
+      ",
+            r"
+        /**
+         *
+         * @returns
+         */
+        function quux (foo) {
+
+          return foo;
+        }
+      ",
+            Some(serde_json::json!([{"enableFixer":true}])),
+            None,
+        ),
+        (
+            r"
+          /**
+           *
+           */
+          function quux (foo) {
+            someLabel: {
+              return foo;
+            }
+          }
+      ",
+            r"
+          /**
+           *
+           */
+          function quux (foo) {
+            someLabel: {
+              return foo;
+            }
+          }
+      ",
+            None,
+            None,
+        ),
+        (
+            r"
+          /**
+           *
+           */
+          const foo = () => ({
+            bar: 'baz'
+          })
+      ",
+            r"
+          /**
+           *
+           */
+          const foo = () => ({
+            bar: 'baz'
+          })
+      ",
+            None,
+            None,
+        ),
+        (
+            r"
+          /**
+           *
+           */
+          const foo = bar=>({ bar })
+      ",
+            r"
+          /**
+           *
+           */
+          const foo = bar=>({ bar })
+      ",
+            None,
+            None,
+        ),
+        (
+            r"
+          /**
+           *
+           */
+          const foo = bar => bar.baz()
+      ",
+            r"
+          /**
+           *
+           */
+          const foo = bar => bar.baz()
+      ",
+            None,
+            None,
+        ),
+        (
+            r"
+          /**
+           *
+           */
+          function quux (foo) {
+
+            return foo;
+          }
+      ",
+            r"
+          /**
+           *
+           */
+          function quux (foo) {
+
+            return foo;
+          }
+      ",
+            None,
+            Some(
+                serde_json::json!({"settings":{"jsdoc":{"tagNamePreference":{"returns":"return"}}}}),
+            ),
+        ),
+        (
+            r"
+          /**
+           *
+           */
+          async function quux() {
+          }
+      ",
+            r"
+          /**
+           *
+           */
+          async function quux() {
+          }
+      ",
+            Some(serde_json::json!([{"forceRequireReturn":true}])),
+            None,
+        ),
+        (
+            r"
+          /**
+           *
+           */
+          const quux = async function () {}
+      ",
+            r"
+          /**
+           *
+           */
+          const quux = async function () {}
+      ",
+            Some(serde_json::json!([{"forceRequireReturn":true}])),
+            None,
+        ),
+        (
+            r"
+          /**
+           *
+           */
+          const quux = async () => {}
+      ",
+            r"
+          /**
+           *
+           */
+          const quux = async () => {}
+      ",
+            Some(serde_json::json!([{"forceRequireReturn":true}])),
+            None,
+        ),
+        (
+            r"
+           /**
+            *
+            */
+           async function quux () {}
+      ",
+            r"
+           /**
+            *
+            */
+           async function quux () {}
+      ",
+            Some(serde_json::json!([{"forceRequireReturn":true}])),
+            None,
+        ),
+        (
+            r"
+          /**
+           *
+           */
+          function quux () {
+          }
+      ",
+            r"
+          /**
+           *
+           */
+          function quux () {
+          }
+      ",
+            Some(serde_json::json!([{"forceRequireReturn":true}])),
+            None,
+        ),
+        (
+            r"
+      const language = {
+        /**
+         * @param {string} name
+         */
+        get name() {
+          return this._name;
+        }
+      }
+      ",
+            r"
+      const language = {
+        /**
+         * @param {string} name
+         */
+        get name() {
+          return this._name;
+        }
+      }
+      ",
+            None,
+            None,
+        ),
+        (
+            r"
+          /**
+           *
+           */
+          async function quux () {
+          }
+      ",
+            r"
+          /**
+           *
+           */
+          async function quux () {
+          }
+      ",
+            Some(serde_json::json!([{"forceReturnsWithAsync":true}])),
+            None,
+        ),
+        (
+            r"
+          /**
+           * @returns {undefined}
+           * @returns {void}
+           */
+          function quux (foo) {
+
+            return foo;
+          }
+      ",
+            r"
+          /**
+           * @returns {undefined}
+           * @returns {void}
+           */
+          function quux (foo) {
+
+            return foo;
+          }
+      ",
+            None,
+            None,
+        ),
+        (
+            r"
+          /**
+           * @param foo
+           */
+          function quux (foo) {
+            return 'bar';
+          }
+      ",
+            r"
+          /**
+           * @param foo
+           */
+          function quux (foo) {
+            return 'bar';
+          }
+      ",
+            Some(serde_json::json!([{"exemptedBy":["notPresent"]}])),
+            None,
+        ),
+        (
+            r"
+      /**
+       * @param {array} a
+       */
+      async function foo(a) {
+        return;
+      }
+      ",
+            r"
+      /**
+       * @param {array} a
+       */
+      async function foo(a) {
+        return;
+      }
+      ",
+            Some(serde_json::json!([{"forceReturnsWithAsync":true}])),
+            None,
+        ),
+        (
+            r"
+      /**
+       * @param {array} a
+       */
+      async function foo(a) {
+        return Promise.all(a);
+      }
+      ",
+            r"
+      /**
+       * @param {array} a
+       */
+      async function foo(a) {
+        return Promise.all(a);
+      }
+      ",
+            Some(serde_json::json!([{"forceReturnsWithAsync":true}])),
+            None,
+        ),
+        (
+            r"
+      class foo {
+        /** gets bar */
+        get bar() {
+          return 0;
+        }
+      }
+      ",
+            r"
+      class foo {
+        /** gets bar */
+        get bar() {
+          return 0;
+        }
+      }
+      ",
+            Some(serde_json::json!([{"checkGetters":true}])),
+            None,
+        ),
+        (
+            r"
+        class TestClass {
+          /**
+           *
+           */
+          constructor() {
+            return new Map();
+          }
+        }
+        ",
+            r"
+        class TestClass {
+          /**
+           *
+           */
+          constructor() {
+            return new Map();
+          }
+        }
+        ",
+            Some(serde_json::json!([{"checkConstructors":true}])),
+            None,
+        ),
+        (
+            r"
+      class TestClass {
+        /**
+         *
+         */
+        get Test() {
+          return 0;
+        }
+      }
+      ",
+            r"
+      class TestClass {
+        /**
+         *
+         */
+        get Test() {
+          return 0;
+        }
+      }
+      ",
+            Some(serde_json::json!([{"checkGetters":true}])),
+            None,
+        ),
+        (
+            r"
+          /**
+           *
+           */
+          function quux (foo) {
+
+            return new Promise(function (resolve, reject) {
+              resolve(foo);
+            });
+          }
+      ",
+            r"
+          /**
+           *
+           */
+          function quux (foo) {
+
+            return new Promise(function (resolve, reject) {
+              resolve(foo);
+            });
+          }
+      ",
+            None,
+            None,
+        ),
+        (
+            r"
+          /**
+           *
+           */
+          function quux (foo) {
+
+            return new Promise(function (resolve, reject) {
+              setTimeout(() => {
+                resolve(true);
+              });
+            });
+          }
+      ",
+            r"
+          /**
+           *
+           */
+          function quux (foo) {
+
+            return new Promise(function (resolve, reject) {
+              setTimeout(() => {
+                resolve(true);
+              });
+            });
+          }
+      ",
+            None,
+            None,
+        ),
+        (
+            r"
+          /**
+           *
+           */
+          function quux (foo) {
+
+            return new Promise(function (resolve, reject) {
+              foo(resolve);
+            });
+          }
+      ",
+            r"
+          /**
+           *
+           */
+          function quux (foo) {
+
+            return new Promise(function (resolve, reject) {
+              foo(resolve);
+            });
+          }
+      ",
+            None,
+            None,
+        ),
+        (
+            r"
+          /**
+           *
+           */
+          function quux () {
+            return new Promise((resolve, reject) => {
+              while(true) {
+                resolve(true);
+              }
+            });
+          }
+      ",
+            r"
+          /**
+           *
+           */
+          function quux () {
+            return new Promise((resolve, reject) => {
+              while(true) {
+                resolve(true);
+              }
+            });
+          }
+      ",
+            None,
+            None,
+        ),
+        (
+            r"
+          /**
+           *
+           */
+          function quux () {
+            return new Promise((resolve, reject) => {
+              do {
+                resolve(true);
+              }
+              while(true)
+            });
+          }
+      ",
+            r"
+          /**
+           *
+           */
+          function quux () {
+            return new Promise((resolve, reject) => {
+              do {
+                resolve(true);
+              }
+              while(true)
+            });
+          }
+      ",
+            None,
+            None,
+        ),
+        (
+            r"
+          /**
+           *
+           */
+          function quux () {
+            return new Promise((resolve, reject) => {
+              if (true) {
+                resolve(true);
+              }
+              return;
+            });
+          }
+      ",
+            r"
+          /**
+           *
+           */
+          function quux () {
+            return new Promise((resolve, reject) => {
+              if (true) {
+                resolve(true);
+              }
+              return;
+            });
+          }
+      ",
+            None,
+            None,
+        ),
+        (
+            r"
+          /**
+           *
+           */
+          function quux () {
+            return new Promise((resolve, reject) => {
+              if (resolve(true)) {
+                return;
+              }
+              return;
+            });
+          }
+      ",
+            r"
+          /**
+           *
+           */
+          function quux () {
+            return new Promise((resolve, reject) => {
+              if (resolve(true)) {
+                return;
+              }
+              return;
+            });
+          }
+      ",
+            None,
+            None,
+        ),
+        (
+            r"
+          /**
+           *
+           */
+          function quux () {
+            return new Promise((resolve, reject) => {
+              if (true) {
+                resolve(true);
+              }
+            });
+          }
+      ",
+            r"
+          /**
+           *
+           */
+          function quux () {
+            return new Promise((resolve, reject) => {
+              if (true) {
+                resolve(true);
+              }
+            });
+          }
+      ",
+            None,
+            None,
+        ),
+        (
+            r"
+          /**
+           *
+           */
+          function quux () {
+            return new Promise((resolve, reject) => {
+              true ? resolve(true) : null;
+              return;
+            });
+          }
+      ",
+            r"
+          /**
+           *
+           */
+          function quux () {
+            return new Promise((resolve, reject) => {
+              true ? resolve(true) : null;
+              return;
+            });
+          }
+      ",
+            None,
+            None,
+        ),
+        (
+            r"
+          /**
+           *
+           */
+          function quux () {
+            var a = {};
+            return new Promise((resolve, reject) => {
+              with (a) {
+                resolve(true);
+              }
+            });
+          }
+      ",
+            r"
+          /**
+           *
+           */
+          function quux () {
+            var a = {};
+            return new Promise((resolve, reject) => {
+              with (a) {
+                resolve(true);
+              }
+            });
+          }
+      ",
+            None,
+            None,
+        ),
+        (
+            r"
+          /**
+           *
+           */
+          function quux () {
+            var a = {};
+            return new Promise((resolve, reject) => {
+              try {
+                resolve(true);
+              } catch (err) {}
+            });
+          }
+      ",
+            r"
+          /**
+           *
+           */
+          function quux () {
+            var a = {};
+            return new Promise((resolve, reject) => {
+              try {
+                resolve(true);
+              } catch (err) {}
+            });
+          }
+      ",
+            None,
+            None,
+        ),
+        (
+            r"
+          /**
+           *
+           */
+          function quux () {
+            var a = {};
+            return new Promise((resolve, reject) => {
+              try {
+              } catch (err) {
+                resolve(true);
+              }
+            });
+          }
+      ",
+            r"
+          /**
+           *
+           */
+          function quux () {
+            var a = {};
+            return new Promise((resolve, reject) => {
+              try {
+              } catch (err) {
+                resolve(true);
+              }
+            });
+          }
+      ",
+            None,
+            None,
+        ),
+        (
+            r"
+          /**
+           *
+           */
+          function quux () {
+            var a = {};
+            return new Promise((resolve, reject) => {
+              try {
+              } catch (err) {
+              } finally {
+                resolve(true);
+              }
+            });
+          }
+      ",
+            r"
+          /**
+           *
+           */
+          function quux () {
+            var a = {};
+            return new Promise((resolve, reject) => {
+              try {
+              } catch (err) {
+              } finally {
+                resolve(true);
+              }
+            });
+          }
+      ",
+            None,
+            None,
+        ),
+        (
+            r"
+          /**
+           *
+           */
+          function quux () {
+            var a = {};
+            return new Promise((resolve, reject) => {
+              switch (a) {
+              case 'abc':
+                resolve(true);
+              }
+            });
+          }
+      ",
+            r"
+          /**
+           *
+           */
+          function quux () {
+            var a = {};
+            return new Promise((resolve, reject) => {
+              switch (a) {
+              case 'abc':
+                resolve(true);
+              }
+            });
+          }
+      ",
+            None,
+            None,
+        ),
+        (
+            r"
+          /**
+           *
+           */
+          function quux () {
+            return new Promise((resolve, reject) => {
+              if (true) {
+                resolve();
+              } else {
+                resolve(true);
+              }
+            });
+          }
+      ",
+            r"
+          /**
+           *
+           */
+          function quux () {
+            return new Promise((resolve, reject) => {
+              if (true) {
+                resolve();
+              } else {
+                resolve(true);
+              }
+            });
+          }
+      ",
+            None,
+            None,
+        ),
+        (
+            r"
+          /**
+           *
+           */
+          function quux () {
+            return new Promise((resolve, reject) => {
+              for (let i = 0; i < 5 ; i++) {
+                resolve(true);
+              }
+            });
+          }
+      ",
+            r"
+          /**
+           *
+           */
+          function quux () {
+            return new Promise((resolve, reject) => {
+              for (let i = 0; i < 5 ; i++) {
+                resolve(true);
+              }
+            });
+          }
+      ",
+            None,
+            None,
+        ),
+        (
+            r"
+          /**
+           *
+           */
+          function quux () {
+            return new Promise((resolve, reject) => {
+              for (const i of obj) {
+                resolve(true);
+              }
+            });
+          }
+      ",
+            r"
+          /**
+           *
+           */
+          function quux () {
+            return new Promise((resolve, reject) => {
+              for (const i of obj) {
+                resolve(true);
+              }
+            });
+          }
+      ",
+            None,
+            None,
+        ),
+        (
+            r"
+          /**
+           *
+           */
+          function quux () {
+            return new Promise((resolve, reject) => {
+              for (const i in obj) {
+                resolve(true);
+              }
+            });
+          }
+      ",
+            r"
+          /**
+           *
+           */
+          function quux () {
+            return new Promise((resolve, reject) => {
+              for (const i in obj) {
+                resolve(true);
+              }
+            });
+          }
+      ",
+            None,
+            None,
+        ),
+        (
+            r"
+          /**
+           *
+           */
+          function quux () {
+            return new Promise((resolve, reject) => {
+              if (true) {
+                return;
+              } else {
+                resolve(true);
+              }
+            });
+          }
+      ",
+            r"
+          /**
+           *
+           */
+          function quux () {
+            return new Promise((resolve, reject) => {
+              if (true) {
+                return;
+              } else {
+                resolve(true);
+              }
+            });
+          }
+      ",
+            None,
+            None,
+        ),
+        (
+            r"
+          /**
+           *
+           */
+          function quux () {
+            return new Promise((resolve, reject) => {
+              function a () {
+                resolve(true);
+              }
+              a();
+            });
+          }
+      ",
+            r"
+          /**
+           *
+           */
+          function quux () {
+            return new Promise((resolve, reject) => {
+              function a () {
+                resolve(true);
+              }
+              a();
+            });
+          }
+      ",
+            None,
+            None,
+        ),
+        (
+            r"
+          /**
+           *
+           */
+          function quux () {
+            return new Promise((resolve, reject) => {
+              return () => {
+                identifierForCoverage;
+                resolve(true);
+              };
+            });
+          }
+      ",
+            r"
+          /**
+           *
+           */
+          function quux () {
+            return new Promise((resolve, reject) => {
+              return () => {
+                identifierForCoverage;
+                resolve(true);
+              };
+            });
+          }
+      ",
+            None,
+            None,
+        ),
+        (
+            r"
+          /**
+           *
+           */
+          function quux () {
+            return new Promise((resolve, reject) => {
+              a || resolve(true);
+            });
+          }
+      ",
+            r"
+          /**
+           *
+           */
+          function quux () {
+            return new Promise((resolve, reject) => {
+              a || resolve(true);
+            });
+          }
+      ",
+            None,
+            None,
+        ),
+        (
+            r"
+          /**
+           *
+           */
+          function quux () {
+            return new Promise((resolve, reject) => {
+              (r = resolve(true));
+            });
+          }
+      ",
+            r"
+          /**
+           *
+           */
+          function quux () {
+            return new Promise((resolve, reject) => {
+              (r = resolve(true));
+            });
+          }
+      ",
+            None,
+            None,
+        ),
+        (
+            r"
+          /**
+           *
+           */
+          function quux () {
+            return new Promise((resolve, reject) => {
+              a + (resolve(true));
+            });
+          }
+      ",
+            r"
+          /**
+           *
+           */
+          function quux () {
+            return new Promise((resolve, reject) => {
+              a + (resolve(true));
+            });
+          }
+      ",
+            None,
+            None,
+        ),
+        (
+            r"
+          /**
+           *
+           */
+          function quux () {
+            return new Promise((resolve, reject) => {
+              a, resolve(true);
+            });
+          }
+      ",
+            r"
+          /**
+           *
+           */
+          function quux () {
+            return new Promise((resolve, reject) => {
+              a, resolve(true);
+            });
+          }
+      ",
+            None,
+            None,
+        ),
+        (
+            r"
+          /**
+           *
+           */
+          function quux () {
+            return new Promise((resolve, reject) => {
+              +resolve();
+              [...resolve()];
+              [...+resolve(true)];
+            });
+          }
+      ",
+            r"
+          /**
+           *
+           */
+          function quux () {
+            return new Promise((resolve, reject) => {
+              +resolve();
+              [...resolve()];
+              [...+resolve(true)];
+            });
+          }
+      ",
+            None,
+            None,
+        ),
+        (
+            r"
+          /**
+           *
+           */
+          function quux () {
+            return new Promise(function * (resolve, reject) {
+              yield resolve(true)
+            });
+          }
+      ",
+            r"
+          /**
+           *
+           */
+          function quux () {
+            return new Promise(function * (resolve, reject) {
+              yield resolve(true)
+            });
+          }
+      ",
+            None,
+            None,
+        ),
+        (
+            r"
+          /**
+           *
+           */
+          function quux () {
+            return new Promise(async function (resolve, reject) {
+              await resolve(true)
+            });
+          }
+      ",
+            r"
+          /**
+           *
+           */
+          function quux () {
+            return new Promise(async function (resolve, reject) {
+              await resolve(true)
+            });
+          }
+      ",
+            None,
+            None,
+        ),
+        (
+            r"
+          /**
+           *
+           */
+          function quux () {
+            return new Promise((resolve, reject) => {
+              someLabel: {
+                resolve(true);
+              }
+            });
+          }
+      ",
+            r"
+          /**
+           *
+           */
+          function quux () {
+            return new Promise((resolve, reject) => {
+              someLabel: {
+                resolve(true);
+              }
+            });
+          }
+      ",
+            None,
+            None,
+        ),
+        (
+            r"
+          /**
+           *
+           */
+          function quux () {
+            return new Promise((resolve, reject) => {
+              var obj = {
+                [someKey]: 'val',
+                anotherKey: resolve(true)
+              }
+            });
+          }
+      ",
+            r"
+          /**
+           *
+           */
+          function quux () {
+            return new Promise((resolve, reject) => {
+              var obj = {
+                [someKey]: 'val',
+                anotherKey: resolve(true)
+              }
+            });
+          }
+      ",
+            None,
+            None,
+        ),
+        (
+            r"
+          /**
+           *
+           */
+          function quux () {
+            return new Promise((resolve, reject) => {
+              var obj = {
+                [resolve(true)]: 'val',
+              }
+            });
+          }
+      ",
+            r"
+          /**
+           *
+           */
+          function quux () {
+            return new Promise((resolve, reject) => {
+              var obj = {
+                [resolve(true)]: 'val',
+              }
+            });
+          }
+      ",
+            None,
+            None,
+        ),
+        (
+            r"
+          /**
+           *
+           */
+          function quux () {
+            return new Promise((resolve, reject) => {
+              `abc${resolve(true)}`;
+            });
+          }
+      ",
+            r"
+          /**
+           *
+           */
+          function quux () {
+            return new Promise((resolve, reject) => {
+              `abc${resolve(true)}`;
+            });
+          }
+      ",
+            None,
+            None,
+        ),
+        (
+            r"
+          /**
+           *
+           */
+          function quux () {
+            return new Promise((resolve, reject) => {
+              tagTemp`abc${resolve(true)}`;
+            });
+          }
+      ",
+            r"
+          /**
+           *
+           */
+          function quux () {
+            return new Promise((resolve, reject) => {
+              tagTemp`abc${resolve(true)}`;
+            });
+          }
+      ",
+            None,
+            None,
+        ),
+        (
+            r"
+          /**
+           *
+           */
+          function quux () {
+            return new Promise((resolve, reject) => {
+              a.b[resolve(true)].c;
+            });
+          }
+      ",
+            r"
+          /**
+           *
+           */
+          function quux () {
+            return new Promise((resolve, reject) => {
+              a.b[resolve(true)].c;
+            });
+          }
+      ",
+            None,
+            None,
+        ),
+        (
+            r"
+          /**
+           *
+           */
+          function quux () {
+            return new Promise((resolve, reject) => {
+              abc?.[resolve(true)].d?.e(resolve(true));
+            });
+          }
+      ",
+            r"
+          /**
+           *
+           */
+          function quux () {
+            return new Promise((resolve, reject) => {
+              abc?.[resolve(true)].d?.e(resolve(true));
+            });
+          }
+      ",
+            None,
+            None,
+        ),
+        (
+            r"
+          /**
+           *
+           */
+          function quux () {
+            return new Promise((resolve, reject) => {
+              const [a = resolve(true)] = arr;
+            });
+          }
+      ",
+            r"
+          /**
+           *
+           */
+          function quux () {
+            return new Promise((resolve, reject) => {
+              const [a = resolve(true)] = arr;
+            });
+          }
+      ",
+            None,
+            None,
+        ),
+        (
+            r"
+          /**
+           *
+           */
+          function quux () {
+            return new Promise((resolve, reject) => {
+              const {a = resolve(true)} = obj;
+            });
+          }
+      ",
+            r"
+          /**
+           *
+           */
+          function quux () {
+            return new Promise((resolve, reject) => {
+              const {a = resolve(true)} = obj;
+            });
+          }
+      ",
+            None,
+            None,
+        ),
+        (
+            r"
+          /**
+           *
+           */
+          function quux () {
+            return new Promise((resolve, reject) => {
+              import(resolve(true));
+            });
+          }
+      ",
+            r"
+          /**
+           *
+           */
+          function quux () {
+            return new Promise((resolve, reject) => {
+              import(resolve(true));
+            });
+          }
+      ",
+            None,
+            None,
+        ),
+        (
+            r"
+          /**
+           *
+           */
+          function quux () {
+            return new Promise((resolve, reject) => {
+              class A {
+                method1 () {
+                  resolve();
+                }
+                @dec(function () {
+                  resolve()
+                })
+                method2 () {
+                  resolve(true);
+                }
+              }
+            });
+          }
+      ",
+            r"
+          /**
+           *
+           */
+          function quux () {
+            return new Promise((resolve, reject) => {
+              class A {
+                method1 () {
+                  resolve();
+                }
+                @dec(function () {
+                  resolve()
+                })
+                method2 () {
+                  resolve(true);
+                }
+              }
+            });
+          }
+      ",
+            None,
+            None,
+        ),
+        (
+            r"
+          /**
+           *
+           */
+          function quux () {
+            return new Promise((resolve, reject) => {
+              class A {
+                method1 () {
+                  resolve();
+                }
+                @dec(function () {
+                  resolve(true)
+                })
+                method2 () {}
+              }
+            });
+          }
+      ",
+            r"
+          /**
+           *
+           */
+          function quux () {
+            return new Promise((resolve, reject) => {
+              class A {
+                method1 () {
+                  resolve();
+                }
+                @dec(function () {
+                  resolve(true)
+                })
+                method2 () {}
+              }
+            });
+          }
+      ",
+            None,
+            None,
+        ),
+        (
+            r"
+          /**
+           *
+           */
+          function quux () {
+            return new Promise((resolve, reject) => {
+              const a = class {
+                [b] () {
+                  resolve();
+                }
+                method1 () {
+                  resolve(true);
+                }
+                method2 () {}
+              }
+            });
+          }
+      ",
+            r"
+          /**
+           *
+           */
+          function quux () {
+            return new Promise((resolve, reject) => {
+              const a = class {
+                [b] () {
+                  resolve();
+                }
+                method1 () {
+                  resolve(true);
+                }
+                method2 () {}
+              }
+            });
+          }
+      ",
+            None,
+            None,
+        ),
+        (
+            r"
+          /**
+           *
+           */
+          function quux () {
+            return new Promise((resolve, reject) => {
+              const a = class {
+                [b] () {
+                  resolve(true);
+                }
+              }
+            });
+          }
+      ",
+            r"
+          /**
+           *
+           */
+          function quux () {
+            return new Promise((resolve, reject) => {
+              const a = class {
+                [b] () {
+                  resolve(true);
+                }
+              }
+            });
+          }
+      ",
+            None,
+            None,
+        ),
+        (
+            r"
+          /**
+           *
+           */
+          export function quux () {
+            return new Promise((resolve, reject) => {
+              resolve(true);
+            });
+          }
+      ",
+            r"
+          /**
+           *
+           */
+          export function quux () {
+            return new Promise((resolve, reject) => {
+              resolve(true);
+            });
+          }
+      ",
+            None,
+            None,
+        ),
+        (
+            r"
+          /**
+           *
+           */
+          function quux () {
+            return new Promise();
+          }
+      ",
+            r"
+          /**
+           *
+           */
+          function quux () {
+            return new Promise();
+          }
+      ",
+            Some(serde_json::json!([{"forceReturnsWithAsync":true}])),
+            None,
+        ),
+        (
+            r"
+          /**
+           *
+           */
+          async function quux () {
+            return new Promise();
+          }
+      ",
+            r"
+          /**
+           *
+           */
+          async function quux () {
+            return new Promise();
+          }
+      ",
+            Some(serde_json::json!([{"forceReturnsWithAsync":true}])),
+            None,
+        ),
+        (
+            r"
+          /**
+           *
+           */
+          async function quux () {
+            return new Promise((resolve, reject) => {});
+          }
+      ",
+            r"
+          /**
+           *
+           */
+          async function quux () {
+            return new Promise((resolve, reject) => {});
+          }
+      ",
+            Some(serde_json::json!([{"forceReturnsWithAsync":true}])),
+            None,
+        ),
+        (
+            r"
+        /**
+         * @param ms time in millis
+         */
+        export const sleep = (ms: number) =>
+          new Promise<string>((res) => setTimeout(res, ms));
+      ",
+            r"
+        /**
+         * @param ms time in millis
+         */
+        export const sleep = (ms: number) =>
+          new Promise<string>((res) => setTimeout(res, ms));
+      ",
+            None,
+            None,
+        ),
+        (
+            r"
+        /**
+         * @param ms time in millis
+         */
+        export const sleep = (ms: number) => {
+          return new Promise<string>((res) => setTimeout(res, ms));
+        };
+      ",
+            r"
+        /**
+         * @param ms time in millis
+         */
+        export const sleep = (ms: number) => {
+          return new Promise<string>((res) => setTimeout(res, ms));
+        };
+      ",
+            None,
+            None,
+        ),
+        (
+            r"
+      /**
+       * Reads a test fixture.
+       */
+      export function readFixture(path: string): void;
+      ",
+            r"
+      /**
+       * Reads a test fixture.
+       */
+      export function readFixture(path: string): void;
+      ",
+            Some(serde_json::json!([{"forceRequireReturn":true}])),
+            None,
+        ),
+        (
+            r"
+      /**
+       * Reads a test fixture.
+       */
+      export function readFixture(path: string);
+      ",
+            r"
+      /**
+       * Reads a test fixture.
+       */
+      export function readFixture(path: string);
+      ",
+            Some(serde_json::json!([{"forceRequireReturn":true}])),
+            None,
+        ),
+        (
+            r"
+      /**
+       * Reads a test fixture.
+       */
+      export function readFixture(path: string): Promise<Buffer>;
+      ",
+            r"
+      /**
+       * Reads a test fixture.
+       */
+      export function readFixture(path: string): Promise<Buffer>;
+      ",
+            None,
+            None,
+        ),
+        (
+            r"
+      /**
+       * @param {array} a
+       */
+      async function foo(a) {
+        return Promise.all(a);
+      }
+      ",
+            r"
+      /**
+       * @param {array} a
+       */
+      async function foo(a) {
+        return Promise.all(a);
+      }
+      ",
+            None,
+            None,
+        ),
+        (
+            r"
+      /**
+       * Description.
+       */
+      export default async function demo() {
+        return true;
+      }
+      ",
+            r"
+      /**
+       * Description.
+       */
+      export default async function demo() {
+        return true;
+      }
+      ",
+            None,
+            None,
+        ),
+    ];
+
+    Tester::new(RequireReturns::NAME, RequireReturns::PLUGIN, pass, fail)
+        .expect_fix(fix)
+        .test_and_snapshot();
 }

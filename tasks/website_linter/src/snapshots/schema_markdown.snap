@@ -808,7 +808,7 @@ Only for `require-(yields|returns|description|example|param|throws)` rule
 
 type: `boolean`
 
-default: `false`
+default: `true`
 
 Only for `require-(yields|returns|description|example|param|throws)` rule
 
