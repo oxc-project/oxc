@@ -598,11 +598,10 @@ impl Allocator {
     /// In practice, this almost always means that the result returned from this function will be an
     /// over-estimate vs the amount of "live" data in the arena.
     ///
-    /// However, if you are using the result of this method to create a new `Allocator` to clone
-    /// an AST into, it is theoretically possible (though very unlikely) that it may be a slight
-    /// under-estimate of the capacity required in new allocator to clone the AST into, depending
-    /// on the order that `&str`s were allocated into arena in parser vs the order they get allocated
-    /// during cloning. The order allocations are made in affects the amount of padding bytes required.
+    /// It is not the capacity a clone of an AST needs. The parser keeps most strings as slices of
+    /// the source text, but a clone copies each of them separately, unless the options share the
+    /// source text, e.g. with [`CloneInOptions::share_source_cloned`]. Use [`CloneInSize`] for that
+    /// capacity.
     ///
     /// # Examples
     /// ```
@@ -638,6 +637,8 @@ impl Allocator {
     /// [`Vec`]: crate::Vec
     /// [`StringBuilder`]: crate::StringBuilder
     /// [`HashMap`]: crate::HashMap
+    /// [`CloneInSize`]: crate::CloneInSize
+    /// [`CloneInOptions::share_source_cloned`]: crate::CloneInOptions::share_source_cloned
     //
     // `#[inline(always)]` because just delegates to `Arena` method
     #[expect(clippy::inline_always)]
