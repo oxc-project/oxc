@@ -1681,6 +1681,13 @@ impl<'a, 'b> SingleUseSubstituter<'a, 'b> {
                 }
             }
             Expression::UnaryExpression(unary_expr) => {
+                if unary_expr.operator.is_typeof()
+                    && unary_expr.argument.is_specific_id(self.search_for)
+                    && let Expression::Identifier(id) = self.replacement
+                    && self.ctx.is_global_reference(id)
+                {
+                    return ControlFlow::Break(false);
+                }
                 if !unary_expr.operator.is_delete() {
                     self.visit_expr(&mut unary_expr.argument)?;
                 }
