@@ -327,6 +327,77 @@ impl<'a> PeepholeOptimizations {
         }
     }
 
+    pub(super) fn take_iife_block(
+        call: &mut CallExpression<'a>,
+        ctx: &mut TraverseCtx<'a>,
+    ) -> Option<Statement<'a>> {
+        if !call.arguments.is_empty() || call.optional || (call.pure && ctx.annotations()) {
+            return None;
+        }
+        let (scope_id, body) = match &mut call.callee {
+            Expression::ArrowFunctionExpression(arrow)
+                if !arrow.r#async && !arrow.params.has_parameter() =>
+            {
+                (arrow.scope_id(), arrow.body.as_function_body_mut()?)
+            }
+            Expression::FunctionExpression(function)
+                if !function.r#async
+                    && !function.generator
+                    && !function.params.has_parameter()
+                    && Self::can_unwrap_iife_function(function, ctx) =>
+            {
+                (function.scope_id(), function.body.as_deref_mut()?)
+            }
+            _ => return None,
+        };
+        let flags = ctx.scoping().scope_flags(scope_id);
+        if !body.directives.is_empty() || flags.contains_direct_eval() {
+            return None;
+        }
+        let (last, preceding) = body.statements.split_last()?;
+        if !preceding.iter().all(Self::is_iife_block_statement)
+            || !(Self::is_iife_block_statement(last)
+                || matches!(last, Statement::ReturnStatement(_) | Statement::ThrowStatement(_)))
+        {
+            return None;
+        }
+        let mut check = IifeScopeCheck { is_arrow: flags.is_arrow(), ..IifeScopeCheck::default() };
+        check.visit_statements(&body.statements);
+        if check.unsafe_to_move {
+            return None;
+        }
+
+        let mut statements = body.statements.take_in(ctx);
+        if let Some(Statement::ReturnStatement(ret)) = statements.last_mut() {
+            let span = ret.span;
+            let argument = ret.argument.take();
+            statements.pop();
+            if let Some(argument) = argument {
+                statements.push(Statement::new_expression_statement(span, argument, ctx));
+            }
+        }
+        ctx.dissolve_iife_scope(scope_id);
+        Some(Statement::new_block_statement_with_scope_id(body.span, statements, scope_id, ctx))
+    }
+
+    fn is_iife_block_statement(stmt: &Statement<'a>) -> bool {
+        match stmt {
+            Statement::ExpressionStatement(_) => true,
+            Statement::VariableDeclaration(decl) => {
+                matches!(decl.kind, VariableDeclarationKind::Let | VariableDeclarationKind::Const)
+            }
+            _ => false,
+        }
+    }
+
+    fn can_unwrap_iife_function(function: &Function<'a>, ctx: &TraverseCtx<'a>) -> bool {
+        !ctx.scoping().scope_flags(function.scope_id()).contains_direct_eval()
+            && function
+                .id
+                .as_ref()
+                .is_none_or(|id| ctx.symbol_has_no_live_references(id.symbol_id()))
+    }
+
     fn iife_expression<'b>(
         callee: &'b mut Expression<'a>,
         ctx: &TraverseCtx<'a>,
@@ -342,13 +413,7 @@ impl<'a> PeepholeOptimizations {
             }
             Expression::FunctionExpression(function) => {
                 let function = &mut **function;
-                if ctx.is_tree_shake_only()
-                    || ctx.scoping().scope_flags(function.scope_id()).contains_direct_eval()
-                    || function
-                        .id
-                        .as_ref()
-                        .is_some_and(|id| !ctx.symbol_has_no_live_references(id.symbol_id()))
-                {
+                if ctx.is_tree_shake_only() || !Self::can_unwrap_iife_function(function, ctx) {
                     return None;
                 }
                 let (expr, span) = Self::iife_block_expression(function.body.as_mut()?)?;
@@ -466,6 +531,7 @@ impl<'a> VisitJsMut<'a> for IifeArgumentInliner<'a, '_> {
 
 #[derive(Default)]
 struct IifeScopeCheck {
+    is_arrow: bool,
     unsafe_to_move: bool,
 }
 
@@ -477,15 +543,16 @@ impl<'a> VisitJs<'a> for IifeScopeCheck {
     }
 
     fn visit_this_expression(&mut self, _: &ThisExpression) {
-        self.unsafe_to_move = true;
+        self.unsafe_to_move |= !self.is_arrow;
     }
 
     fn visit_new_target(&mut self, _: &NewTarget) {
-        self.unsafe_to_move = true;
+        self.unsafe_to_move |= !self.is_arrow;
     }
 
     fn visit_identifier_reference(&mut self, ident: &IdentifierReference<'a>) {
-        self.unsafe_to_move |= matches!(ident.name.as_str(), "arguments" | "await" | "yield");
+        self.unsafe_to_move |= matches!(ident.name.as_str(), "await" | "yield")
+            || (!self.is_arrow && ident.name == "arguments");
     }
 
     fn visit_binding_identifier(&mut self, ident: &BindingIdentifier<'a>) {

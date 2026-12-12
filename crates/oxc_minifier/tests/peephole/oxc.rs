@@ -145,12 +145,12 @@ fn unused() {
           }
         })()
         ",
-        "(function() {
+        "{
           let v;
           window.foo = function() {
             return v ??= bar();
           }
-        })()
+        }
         ",
     );
     test_unused(
@@ -161,12 +161,12 @@ fn unused() {
           }
         })()
         ",
-        "(function() {
+        "{
           let v;
           window.foo = function() {
             return v ??= (console.log(), bar());
           }
-        })()
+        }
         ",
     );
     test_unused(
@@ -177,12 +177,12 @@ fn unused() {
           }
         })()
         ",
-        "(function() {
+        "{
           let v;
           window.foo = function() {
             return v ||= bar();
           }
-        })()
+        }
         ",
     );
     test_unused(
@@ -193,12 +193,12 @@ fn unused() {
           }
         })()
         ",
-        "(function() {
+        "{
           let v;
           window.foo = function() {
             return v += bar();
           }
-        })()
+        }
         ",
     );
 }

@@ -291,6 +291,14 @@ Ordinary functions keep their wrapper when the expression depends on the
 function's name, `this`, `arguments`, `new.target`, or direct `eval`. Nested
 arrows inherit those bindings; nested ordinary functions have their own.
 
+When a parameterless IIFE is called without arguments as a standalone
+statement, a straight-line body can become a block. For example,
+`(() => { let x = read(); return log(x, x) })()` becomes
+`{ let x = read(); log(x, x) }`. The block retains the original lexical
+scope, including for closures that outlive the call. Only expressions and
+`let` or `const` declarations may precede a final `return` or `throw`.
+The wrapper stays for `var`, early returns, directives and direct `eval`.
+
 ## Ideas for Further Optimization
 
 These are possible future directions, not implemented features or commitments.

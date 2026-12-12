@@ -36,6 +36,78 @@ fn unwrap_function_iife() {
 }
 
 #[test]
+fn unwrap_iife_statement_block() {
+    test_smallest(
+        "(function() { const x = read(); log(x, x) })()",
+        "{ let x = read(); log(x, x) }",
+    );
+    test(
+        "(() => { let x = read(); return save(x, x) })(); next()",
+        "{ let x = read(); save(x, x) } next()",
+    );
+    test(
+        "(function() { let x = read(); throw fail(x, x) })()",
+        "{ let x = read(); throw fail(x, x) }",
+    );
+    test(
+        "if (ok) (() => { let x = read(); log(x, x) })()",
+        "if (ok) { let x = read(); log(x, x) }",
+    );
+    test(
+        "let x = outer(); (function() { let x = read(); log(x, x) })(); log(x)",
+        "let x = outer(); { let x = read(); log(x, x) } log(x)",
+    );
+    test(
+        "for (;;) (() => { let x = read(); save(() => x) })()",
+        "for (;;) { let x = read(); save(() => x) }",
+    );
+    test(
+        "(function() { let x = read(); save(function() { return this[x] }) })()",
+        "{ let x = read(); save(function() { return this[x] }) }",
+    );
+    test(
+        "function f() { (() => { let x = read(); log(x, x, this, arguments, new.target) })() }",
+        "function f() { { let x = read(); log(x, x, this, arguments, new.target) } }",
+    );
+    test_options(
+        "(function() { first(); return second() })()",
+        "first(); second()",
+        &CompressOptions { sequences: false, ..default_options() },
+    );
+    test("/* @__PURE__ */ (() => { let x = read(); log(x, x) })()", "");
+}
+
+#[test]
+fn preserve_iife_statement_scope() {
+    for source in [
+        "use((() => { let x = read(); return save(x, x) })())",
+        "(function() { var x = read(); log(x, x) })()",
+        "(() => { using x = read(); log(x, x) })()",
+        "(function() { let x = read(); log(x, x, this) })()",
+        "(function() { let x = read(); save(() => arguments[x]) })()",
+        "(function() { let x = read(); save(() => new.target[x]) })()",
+        "(function f() { let x = read(); log(x, x, f) })()",
+        "(() => { let x = read(); eval('x') })()",
+        "(function() { let x = read(); eval('x') })()",
+        "(() => { 'use cache'; let x = read(); log(x, x) })()",
+        "(async () => { let x = read(); log(x, x) })()",
+        "(function*() { let x = read(); log(x, x) })()",
+        "(x => { let y = read(); log(x, y, y) })(arg())",
+        "(() => { let x = read(); log(x, x) })(arg())",
+        "(() => { if (stop) return; let x = read(); log(x, x) })()",
+    ] {
+        test_same(source);
+    }
+    for source in [
+        "async function f() { (function() { let await = read(); log(await, await) })() }",
+        "function* f() { (() => { let yield = read(); log(yield, yield) })() }",
+        "(function() { 'use strict'; let x = read(); log(x, x) })()",
+    ] {
+        test_same_options_source_type(source, SourceType::cjs(), &default_options());
+    }
+}
+
+#[test]
 fn iife_scope_is_dissolved_at_pass_completion() {
     let source = "function f() { log() } (function() { f() })()";
     let options = CompressOptions { max_iterations: Some(0), ..CompressOptions::smallest() };

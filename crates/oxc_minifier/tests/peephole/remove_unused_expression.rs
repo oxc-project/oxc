@@ -661,7 +661,7 @@ fn test_remove_side_effect_free_iife() {
     test("(function () { sideEffect() })()", "sideEffect();"); // global call in body
     test("(function () { return sideEffect() })()", "sideEffect();"); // global call in return
     test("(function () { globalRead })()", "globalRead;"); // global read can throw ReferenceError
-    test_same("(function () { throw 1 })()"); // throws
+    test("(function () { throw 1 })()", "throw 1"); // throws
     test_same("(function () { for (;;) sideEffect() })()"); // loop body
     test_same("(function (a = sideEffect()) { })()"); // param default runs user code
     test_same("(function ({ x }) { })(obj)"); // destructuring param reads properties
@@ -865,33 +865,33 @@ fn remove_unused_assignment_keep_names() {
     // The assignment names the function or class, so it stays when its value is used.
     test_options(
         "function foo() { let f; return (f = () => {}).name } foo();",
-        "(function foo() { let f; return (f = () => {}).name })();",
+        "{ let f; (f = () => {}).name; }",
         &keep_names,
     );
     test_options(
         "function foo() { let f; return (f = function () {}).name } foo();",
-        "(function foo() { let f; return (f = function () {}).name })();",
+        "{ let f; (f = function () {}).name; }",
         &keep_names,
     );
     test_options(
         "function foo() { let f; return (f = class {}).name } foo();",
-        "(function foo() { let f; return (f = class {}).name })();",
+        "{ let f; (f = class {}).name; }",
         &keep_names,
     );
     test_options(
         "function foo() { let f; return bar(f = () => {}) } foo();",
-        "(function foo() { let f; return bar(f = () => {}) })();",
+        "{ let f; bar(f = () => {}); }",
         &keep_names,
     );
     test_options(
         "function foo() { let f; return g = f = () => {} } foo();",
-        "(function foo() { let f; return g = f = () => {} })();",
+        "{ let f; g = f = () => {}; }",
         &keep_names,
     );
     // The class reads its name while it is evaluated, even though the value is unused.
     test_options(
         "function foo() { let f; f = class { static { bar(this.name) } } } foo();",
-        "(function foo() { let f; f = class { static { bar(this.name) } } })();",
+        "{ let f; f = class { static { bar(this.name) } }; }",
         &keep_names,
     );
     // The value is unused, so the assignment is still removed.
@@ -900,13 +900,13 @@ fn remove_unused_assignment_keep_names() {
     // The binding is read, so the assignment is not removed at all.
     test_options(
         "function foo() { let f; f = () => {}, bar(f) } foo();",
-        "(function foo() { let f = () => {}; bar(f) })();",
+        "{ let f = () => {}; bar(f) }",
         &keep_names,
     );
     // Only the kinds that `keepNames` asks for.
     test_options(
         "function foo() { let f; return (f = () => {}).name } foo();",
-        "(function foo() { let f; return (f = () => {}).name })();",
+        "{ let f; (f = () => {}).name; }",
         &function_only,
     );
     test_options(
