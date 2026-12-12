@@ -2,7 +2,7 @@
 
 use rustc_hash::FxHashMap;
 
-use oxc_allocator::{Allocator, ArenaVec};
+use oxc_allocator::{Allocator, ArenaVec, BitSet};
 use oxc_index::IndexVec;
 use oxc_semantic::Scoping;
 use oxc_span::SourceType;
@@ -21,7 +21,7 @@ use crate::{
 /// contracts:
 /// - `usage` is dense and lives for the whole run, kept in step with the
 ///   references in the AST by the `TraverseCtx` helpers;
-/// - `values` is dense scratch rebuilt for each peephole pass;
+/// - `values` and `seen_references` are dense scratch rebuilt for each peephole pass;
 /// - `persistent` is sparse metadata retained across passes;
 /// - `liveness` is stable observability metadata plus optional graph results.
 pub struct SymbolState<'a> {
@@ -39,6 +39,7 @@ pub struct SymbolState<'a> {
     /// Sized once from `Scoping::symbols_len()`; no minifier pass mints new
     /// symbols, so indexed writes intentionally panic if that contract changes.
     values: IndexVec<SymbolId, Option<SymbolValue<'a>>>,
+    pub(crate) seen_references: BitSet<'a>,
     persistent: FxHashMap<SymbolId, PersistentSymbolMetadata>,
     liveness: Option<SymbolLiveness<'a>>,
 }
@@ -66,6 +67,7 @@ impl<'a> SymbolState<'a> {
         Self {
             usage,
             values,
+            seen_references: BitSet::new_in(scoping.symbols_len(), allocator),
             persistent: FxHashMap::default(),
             liveness: SymbolLiveness::new_if_enabled(source_type, options, scoping, allocator),
         }
@@ -74,6 +76,7 @@ impl<'a> SymbolState<'a> {
     /// Clear values without releasing the buffer so the next pass stays on
     /// the indexed-write fast path.
     pub fn reset_values(&mut self) {
+        self.seen_references.clear();
         for value in &mut self.values {
             *value = None;
         }
