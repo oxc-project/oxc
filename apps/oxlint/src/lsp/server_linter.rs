@@ -1473,6 +1473,20 @@ mod test {
     }
 
     #[test]
+    fn test_disable_directives_across_scripts() {
+        // In a Vue file, the directives of the first `<script>` block also apply to the second
+        // block: `debugger` is not reported, and `oxlint-enable` is used. Only the
+        // `oxlint-disable-next-line` directive is unused.
+        Tester::new(
+            "fixtures/lsp/disable_directives_across_scripts",
+            json!({
+                "unusedDisableDirectives": "deny"
+            }),
+        )
+        .test_and_snapshot_single_file("two_scripts.vue");
+    }
+
+    #[test]
     fn test_allow_unused_directives() {
         Tester::new(
             "fixtures/lsp/allow_unused_disabled_directives",

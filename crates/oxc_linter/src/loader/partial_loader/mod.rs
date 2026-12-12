@@ -19,6 +19,15 @@ const COMMENT_END: &str = "-->";
 /// be loaded using a [`PartialLoader`].
 pub const LINT_PARTIAL_LOADER_EXTENSIONS: &[&str] = &["vue", "astro", "svelte"];
 
+/// Partial loader file extensions where a disable directive in one `<script>` block also applies
+/// to the blocks after it.
+///
+/// ESLint parses a Vue or Svelte file as one source, so `/* eslint-disable */` in the first
+/// `<script>` block applies until the end of the file (or until `/* eslint-enable */`).
+/// For Astro files, `eslint-plugin-astro` lints each client-side `<script>` block as a separate
+/// file. Astro is therefore not in this list.
+pub const DIRECTIVES_ACROSS_SCRIPTS_EXTENSIONS: &[&str] = &["vue", "svelte"];
+
 /// All valid JavaScript/TypeScript extensions, plus additional framework files that
 /// contain JavaScript/TypeScript code in them (e.g., Vue, Astro, Svelte, etc.).
 pub const LINTABLE_EXTENSIONS: &[&str] =
