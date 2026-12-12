@@ -39,6 +39,11 @@ pub struct JSDocPluginSettings {
 
     #[serde(default, rename = "tagNamePreference")]
     tag_name_preference: FxHashMap<String, TagNamePreference>,
+
+    /// Default `contexts` for rules that accept a `contexts` option and leave it unset.
+    /// Only for `require-description` rule
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub contexts: Option<Vec<JSDocContext>>,
     // Not planning to support for now
     // min_lines: number
     // max_lines: number
@@ -92,11 +97,27 @@ impl Default for JSDocPluginSettings {
             implements_replaces_docs: false,
             exempt_destructured_roots_from_checks: false,
             tag_name_preference: FxHashMap::default(),
+            contexts: None,
         }
     }
 }
 
 impl JSDocPluginSettings {
+    /// Return the configured message or the rule's default message for a blocked tag.
+    pub fn blocked_tag_message<'a>(&'a self, name: &str, default: &'a str) -> Option<&'a str> {
+        let message = match self.tag_name_preference.get(name)? {
+            TagNamePreference::FalseOnly(false) => return Some(default),
+            TagNamePreference::ObjectWithMessage { message } => message,
+            TagNamePreference::ObjectWithMessageAndReplacement { message, replacement }
+                if replacement.is_empty() =>
+            {
+                message
+            }
+            _ => return None,
+        };
+        Some(if message.is_empty() { default } else { message })
+    }
+
     /// Only for `check-tag-names` rule
     /// Return `Some(reason)` if blocked
     pub fn check_blocked_tag_name(&self, tag_name: &str) -> Option<Cow<'_, str>> {
@@ -179,6 +200,34 @@ fn default_preferred_tag_name(original_name: &str) -> &str {
         "exception" => "throws",
         "yield" => "yields",
         _ => original_name,
+    }
+}
+
+/// An entry of `contexts`: an AST node type such as `ClassDeclaration`, `any`,
+/// or an object with an optional `context` and `comment` selector.
+#[derive(Clone, Debug, Deserialize, Serialize, JsonSchema, PartialEq, Eq)]
+#[serde(untagged)]
+pub enum JSDocContext {
+    Selector(String),
+    Object {
+        /// The AST node type. Defaults to `any`.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        context: Option<String>,
+        /// A selector on the JSDoc comment. Not supported: entries with it never match.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        comment: Option<String>,
+    },
+}
+
+impl JSDocContext {
+    /// Return the node selector, or `None` when the entry also needs a `comment` selector,
+    /// which is not supported.
+    pub fn context(&self) -> Option<&str> {
+        match self {
+            Self::Selector(selector) => Some(selector),
+            Self::Object { comment: Some(_), .. } => None,
+            Self::Object { context, comment: None } => Some(context.as_deref().unwrap_or("any")),
+        }
     }
 }
 

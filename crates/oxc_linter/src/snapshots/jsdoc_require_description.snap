@@ -1,0 +1,237 @@
+---
+source: crates/oxc_linter/src/tester.rs
+---
+
+  ⚠ jsdoc(require-description): Missing JSDoc @description declaration.
+   ╭─[require_description.tsx:2:11]
+ 1 │ 
+ 2 │           /**
+   ·           ───
+ 3 │            *
+   ╰────
+  help: Describe what the documented code does.
+
+  ⚠ jsdoc(require-description): Missing JSDoc block description or @description declaration.
+   ╭─[require_description.tsx:2:11]
+ 1 │ 
+ 2 │           /**
+   ·           ───
+ 3 │            *
+   ╰────
+  help: Describe what the documented code does.
+
+  ⚠ jsdoc(require-description): Missing JSDoc block description.
+   ╭─[require_description.tsx:2:11]
+ 1 │ 
+ 2 │           /**
+   ·           ───
+ 3 │            *
+   ╰────
+  help: Describe what the documented code does.
+
+  ⚠ jsdoc(require-description): Remove the @desc tag to leave a plain block description or add additional description text above the @desc line.
+   ╭─[require_description.tsx:2:11]
+ 1 │ 
+ 2 │           /**
+   ·           ───
+ 3 │            * @desc Not a blank description
+   ╰────
+  help: Describe what the documented code does.
+
+  ⚠ jsdoc(require-description): Remove the @description tag to leave a plain block description or add additional description text above the @description line.
+   ╭─[require_description.tsx:2:11]
+ 1 │ 
+ 2 │           /**
+   ·           ───
+ 3 │            * @description Not a blank description
+   ╰────
+  help: Describe what the documented code does.
+
+  ⚠ jsdoc(require-description): Missing JSDoc @description declaration.
+   ╭─[require_description.tsx:2:11]
+ 1 │ 
+ 2 │           /**
+   ·           ───
+ 3 │            *
+   ╰────
+  help: Describe what the documented code does.
+
+  ⚠ jsdoc(require-description): Missing JSDoc @description declaration.
+   ╭─[require_description.tsx:2:11]
+ 1 │ 
+ 2 │           /**
+   ·           ───
+ 3 │            *
+   ╰────
+  help: Describe what the documented code does.
+
+  ⚠ jsdoc(require-description): Missing JSDoc @description declaration.
+   ╭─[require_description.tsx:2:11]
+ 1 │ 
+ 2 │           /**
+   ·           ───
+ 3 │            *
+   ╰────
+  help: Describe what the documented code does.
+
+  ⚠ jsdoc(require-description): Missing JSDoc @description description.
+   ╭─[require_description.tsx:3:14]
+ 2 │           /**
+ 3 │            * @description
+   ·              ────────────
+ 4 │            */
+   ╰────
+  help: Describe what the documented code does.
+
+  ⚠ jsdoc(require-description): Missing JSDoc @description declaration.
+   ╭─[require_description.tsx:2:11]
+ 1 │ 
+ 2 │           /**
+   ·           ───
+ 3 │            *
+   ╰────
+  help: Describe what the documented code does.
+
+  ⚠ jsdoc(require-description): Missing JSDoc @description declaration.
+   ╭─[require_description.tsx:2:11]
+ 1 │ 
+ 2 │           /**
+   ·           ───
+ 3 │            *
+   ╰────
+  help: Describe what the documented code does.
+
+  ⚠ jsdoc(require-description): Missing JSDoc @description declaration.
+   ╭─[require_description.tsx:2:11]
+ 1 │ 
+ 2 │           /**
+   ·           ───
+ 3 │            *
+   ╰────
+  help: Describe what the documented code does.
+
+  ⚠ jsdoc(require-description): Missing JSDoc @someDesc description.
+   ╭─[require_description.tsx:3:14]
+ 2 │           /**
+ 3 │            * @someDesc
+   ·              ─────────
+ 4 │            */
+   ╰────
+  help: Describe what the documented code does.
+
+  ⚠ jsdoc(require-description): Unexpected tag `@description`
+   ╭─[require_description.tsx:3:14]
+ 2 │           /**
+ 3 │            * @description
+   ·              ────────────
+ 4 │            */
+   ╰────
+  help: Describe what the documented code does.
+
+  ⚠ jsdoc(require-description): Missing JSDoc block description or @description declaration.
+   ╭─[require_description.tsx:2:11]
+ 1 │ 
+ 2 │           /**
+   ·           ───
+ 3 │            * @description
+   ╰────
+  help: Describe what the documented code does.
+
+  ⚠ jsdoc(require-description): Missing JSDoc block description.
+   ╭─[require_description.tsx:2:11]
+ 1 │ 
+ 2 │           /**
+   ·           ───
+ 3 │            *
+   ╰────
+  help: Describe what the documented code does.
+
+  ⚠ jsdoc(require-description): Missing JSDoc block description.
+   ╭─[require_description.tsx:3:11]
+ 2 │         class TestClass {
+ 3 │           /**
+   ·           ───
+ 4 │            *
+   ╰────
+  help: Describe what the documented code does.
+
+  ⚠ jsdoc(require-description): Missing JSDoc block description.
+   ╭─[require_description.tsx:3:11]
+ 2 │         class TestClass {
+ 3 │           /**
+   ·           ───
+ 4 │            *
+   ╰────
+  help: Describe what the documented code does.
+
+  ⚠ jsdoc(require-description): Missing JSDoc block description.
+   ╭─[require_description.tsx:3:9]
+ 2 │       class TestClass {
+ 3 │         /**
+   ·         ───
+ 4 │          *
+   ╰────
+  help: Describe what the documented code does.
+
+  ⚠ jsdoc(require-description): Missing JSDoc block description.
+   ╭─[require_description.tsx:3:9]
+ 2 │       class TestClass {
+ 3 │         /**
+   ·         ───
+ 4 │          *
+   ╰────
+  help: Describe what the documented code does.
+
+  ⚠ jsdoc(require-description): Missing JSDoc block description.
+   ╭─[require_description.tsx:3:9]
+ 2 │       class TestClass {
+ 3 │         /**
+   ·         ───
+ 4 │          *
+   ╰────
+  help: Describe what the documented code does.
+
+  ⚠ jsdoc(require-description): Missing JSDoc block description.
+   ╭─[require_description.tsx:3:9]
+ 2 │       class TestClass {
+ 3 │         /**
+   ·         ───
+ 4 │          *
+   ╰────
+  help: Describe what the documented code does.
+
+  ⚠ jsdoc(require-description): Missing JSDoc block description.
+    ╭─[require_description.tsx:11:11]
+ 10 │ 
+ 11 │           /**
+    ·           ───
+ 12 │            *
+    ╰────
+  help: Describe what the documented code does.
+
+  ⚠ jsdoc(require-description): Missing JSDoc block description.
+   ╭─[require_description.tsx:3:11]
+ 2 │         app.use(
+ 3 │           /** @type {express.ErrorRequestHandler} */
+   ·           ───
+ 4 │           (err, req, res, next) => {
+   ╰────
+  help: Describe what the documented code does.
+
+  ⚠ jsdoc(require-description): Missing JSDoc block description.
+   ╭─[require_description.tsx:3:11]
+ 2 │         app.use(
+ 3 │           /** @type {express.ErrorRequestHandler} */
+   ·           ───
+ 4 │           (
+   ╰────
+  help: Describe what the documented code does.
+
+  ⚠ jsdoc(require-description): Missing JSDoc block description.
+   ╭─[require_description.tsx:2:9]
+ 1 │ 
+ 2 │         /** @type {TreeViewItemData[]} */
+   ·         ───
+ 3 │         this.treeViewSelection = [];
+   ╰────
+  help: Describe what the documented code does.
