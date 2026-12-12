@@ -1,10 +1,12 @@
 use oxc_allocator::{ArenaVec, TakeIn};
 use oxc_ast::ast::*;
 use oxc_ast_visit::{VisitJs, VisitJsMut, walk_js, walk_js_mut};
+use oxc_compat::ESFeature;
 use oxc_ecmascript::{
     IsSimpleParameterList, constant_evaluation::ConstantEvaluation,
     side_effects::MayHaveSideEffectsContext,
 };
+use oxc_semantic::{ScopeId, Scoping};
 use oxc_span::Span;
 use oxc_str::Ident;
 use oxc_syntax::{reference::ReferenceId, scope::ScopeFlags, symbol::SymbolId};
@@ -472,27 +474,30 @@ impl<'a> PeepholeOptimizations {
         call: &mut CallExpression<'a>,
         ctx: &mut TraverseCtx<'a>,
     ) -> Option<Statement<'a>> {
-        if !call.arguments.is_empty() || call.optional || (call.pure && ctx.annotations()) {
+        if call.optional || (call.pure && ctx.annotations()) {
             return None;
         }
-        let (scope_id, body) = match &mut call.callee {
-            Expression::ArrowFunctionExpression(arrow)
-                if !arrow.r#async && !arrow.params.has_parameter() =>
-            {
-                (arrow.scope_id(), arrow.body.as_function_body_mut()?)
+        let (scope_id, params, body) = match &mut call.callee {
+            Expression::ArrowFunctionExpression(arrow) if !arrow.r#async => {
+                let arrow = &mut **arrow;
+                (arrow.scope_id(), &mut arrow.params, arrow.body.as_function_body_mut()?)
             }
             Expression::FunctionExpression(function)
                 if !function.r#async
                     && !function.generator
-                    && !function.params.has_parameter()
                     && Self::is_iife_name_unused(function, ctx) =>
             {
-                (function.scope_id(), function.body.as_deref_mut()?)
+                let function = &mut **function;
+                (function.scope_id(), &mut function.params, function.body.as_deref_mut()?)
             }
             _ => return None,
         };
         let flags = ctx.scoping().scope_flags(scope_id);
-        if !body.directives.is_empty() || flags.contains_direct_eval() {
+        if !body.directives.is_empty()
+            || flags.contains_direct_eval()
+            || params.items.len() != call.arguments.len()
+            || !params.is_simple_parameter_list()
+        {
             return None;
         }
         let (last, preceding) = body.statements.split_last()?;
@@ -516,6 +521,11 @@ impl<'a> PeepholeOptimizations {
             return None;
         }
 
+        let parameters = if params.is_empty() {
+            None
+        } else {
+            Some(Self::take_iife_parameters(params, &mut call.arguments, body, scope_id, ctx)?)
+        };
         let mut statements = body.statements.take_in(ctx);
         if let Some(Statement::ReturnStatement(ret)) = statements.last_mut() {
             let span = ret.span;
@@ -526,7 +536,105 @@ impl<'a> PeepholeOptimizations {
             }
         }
         ctx.dissolve_iife_scope(scope_id);
+        if let Some((declaration, parameter_scope)) = parameters {
+            if parameter_scope != scope_id {
+                let block = Statement::new_block_statement_with_scope_id(
+                    body.span, statements, scope_id, ctx,
+                );
+                let statements = ArenaVec::from_array_in([declaration, block], ctx);
+                return Some(Statement::new_block_statement_with_scope_id(
+                    body.span,
+                    statements,
+                    parameter_scope,
+                    ctx,
+                ));
+            }
+            statements.insert(0, declaration);
+        }
         Some(Statement::new_block_statement_with_scope_id(body.span, statements, scope_id, ctx))
+    }
+
+    fn take_iife_parameters(
+        params: &mut FormalParameters<'a>,
+        arguments: &mut ArenaVec<'a, Argument<'a>>,
+        body: &mut FunctionBody<'a>,
+        scope_id: ScopeId,
+        ctx: &mut TraverseCtx<'a>,
+    ) -> Option<(Statement<'a>, ScopeId)> {
+        let scoping = ctx.scoping();
+        let flags = scoping.scope_flags(scope_id);
+        if (!flags.is_arrow() && !flags.is_strict_mode())
+            || ctx.current_scope_flags().contains_direct_eval()
+            || (!flags.is_strict_mode()
+                && ctx.ancestor_scopes().any(|scope| scoping.scope_flags(scope).is_with()))
+            || !ctx.supports_feature(ESFeature::ES2015BlockScoping)
+            || !ctx.options().treeshake.manual_pure_functions.is_empty()
+            || arguments.iter().any(|arg| {
+                arg.is_spread() || arg.to_expression().is_anonymous_function_definition()
+            })
+        {
+            return None;
+        }
+        let mut check = IifeArgumentCheck {
+            scoping,
+            scope_id,
+            conflict: None,
+            needs_outer_scope: false,
+            rejected: false,
+        };
+        check.visit_arguments(arguments);
+        if check.rejected {
+            return None;
+        }
+        for param in &params.items {
+            let BindingPattern::BindingIdentifier(id) = &param.pattern else { unreachable!() };
+            if matches!(id.name.as_str(), "let" | "await" | "yield")
+                || !scoping.symbol_redeclarations(id.symbol_id()).is_empty()
+                || (check.conflict == Some(id.symbol_id())
+                    && (!flags.is_strict_mode()
+                        || ctx.state.symbols.references(id.symbol_id()).has_writes()))
+            {
+                return None;
+            }
+        }
+
+        let conflict = check.conflict;
+        let parameter_scope = if check.needs_outer_scope {
+            let outer = ctx.create_child_scope_of_current(ScopeFlags::empty());
+            ctx.reparent_scope(scope_id, outer);
+            outer
+        } else {
+            scope_id
+        };
+        let mut declarations = ArenaVec::with_capacity_in(params.items.len(), ctx);
+        for (param, argument) in params.items.drain(..).zip(arguments.drain(..)) {
+            let mut pattern = param.pattern;
+            let BindingPattern::BindingIdentifier(id) = &mut pattern else { unreachable!() };
+            let symbol_id = id.symbol_id();
+            if conflict == Some(symbol_id) {
+                let name = ctx.rename_iife_parameter(symbol_id);
+                id.name = name;
+                IifeParameterRenamer { symbol_id, name, binding: None, ctx }
+                    .visit_function_body(body);
+            }
+            ctx.make_iife_parameter_lexical(symbol_id, parameter_scope);
+            declarations.push(VariableDeclarator::new(
+                param.span,
+                pattern,
+                None,
+                Some(argument.into_expression()),
+                false,
+                ctx,
+            ));
+        }
+        let declaration = Statement::new_variable_declaration(
+            params.span,
+            VariableDeclarationKind::Let,
+            declarations,
+            false,
+            ctx,
+        );
+        Some((declaration, parameter_scope))
     }
 
     fn is_iife_name_unused(function: &Function<'a>, ctx: &TraverseCtx<'a>) -> bool {
@@ -567,6 +675,32 @@ impl<'a> PeepholeOptimizations {
     }
 }
 
+struct IifeArgumentCheck<'s> {
+    scoping: &'s Scoping,
+    scope_id: ScopeId,
+    conflict: Option<SymbolId>,
+    needs_outer_scope: bool,
+    rejected: bool,
+}
+
+impl<'a> VisitJs<'a> for IifeArgumentCheck<'_> {
+    fn visit_identifier_reference(&mut self, ident: &IdentifierReference<'a>) {
+        if let Some(symbol_id) = self.scoping.get_binding(self.scope_id, ident.name) {
+            if self.scoping.symbol_flags(symbol_id).is_function_scoped_declaration() {
+                self.rejected |= self.conflict.is_some_and(|previous| previous != symbol_id);
+                self.conflict = Some(symbol_id);
+            } else {
+                self.needs_outer_scope = true;
+            }
+        }
+    }
+
+    fn visit_numeric_literal(&mut self, literal: &NumericLiteral<'a>) {
+        self.rejected |=
+            literal.value.is_nan() && self.scoping.scope_has_binding(self.scope_id, "NaN".into());
+    }
+}
+
 struct IifeParameterRenamer<'a, 'b> {
     symbol_id: SymbolId,
     name: Ident<'a>,
@@ -596,10 +730,6 @@ impl<'a> VisitJsMut<'a> for IifeParameterRenamer<'a, '_> {
             PeepholeOptimizations::expand_object_shorthand(property, self.ctx);
         }
     }
-
-    fn visit_function(&mut self, _: &mut Function<'a>, _: ScopeFlags) {}
-
-    fn visit_arrow_function_expression(&mut self, _: &mut ArrowFunctionExpression<'a>) {}
 }
 
 struct IifeArgumentInliner<'a, 'b> {

@@ -199,11 +199,14 @@ fn unmapped_parameters_allow_unused_writes() {
 #[test]
 fn inline_function_iife_arguments_preserves_reentry_and_writes() {
     let options = CompressOptions::smallest();
+    test_smallest(
+        "(function (x) { use(() => x++), effect(x + 1) })(1);",
+        "{ let x = 1; use(() => x++), effect(x + 1) }",
+    );
     // The function's own name may be used to call it with different arguments.
     for source in [
         "(function f(x) { x && f(0), effect(x + 1) })(1);",
         "use((function f(x) { return () => (use(f), x + 1) })(1));",
-        "(function (x) { use(() => x++), effect(x + 1) })(1);",
         "(function (x) { eval('x = 2'), effect(x + 1) })(1);",
         "(function (x) { function x() {} effect(x + 1) })(1);",
     ] {

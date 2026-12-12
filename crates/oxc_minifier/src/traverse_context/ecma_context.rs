@@ -577,16 +577,31 @@ impl<'a> TraverseCtx<'a, MinifierState<'a>> {
         reference_id
     }
 
+    pub(crate) fn make_iife_parameter_lexical(&mut self, symbol_id: SymbolId, scope_id: ScopeId) {
+        let scoping = self.scoping.scoping_mut();
+        let from = scoping.symbol_scope_id(symbol_id);
+        if from != scope_id {
+            scoping.move_binding_by_symbol_id(from, scope_id, symbol_id);
+        }
+        *scoping.symbol_flags_mut(symbol_id) = SymbolFlags::BlockScopedVariable;
+    }
+
+    pub(crate) fn rename_iife_parameter(&mut self, symbol_id: SymbolId) -> Ident<'a> {
+        let name = self.scoping.generate_uid_name(self.ast.allocator());
+        let scoping = self.scoping.scoping_mut();
+        scoping.rename_symbol(symbol_id, scoping.symbol_scope_id(symbol_id), name);
+        name
+    }
+
     pub(crate) fn promote_iife_parameter(
         &mut self,
         param: &BindingIdentifier<'a>,
     ) -> (Ident<'a>, AssignmentTarget<'a>) {
-        let name = self.scoping.generate_uid_name(self.ast.allocator());
         let symbol_id = param.symbol_id();
+        let name = self.rename_iife_parameter(symbol_id);
         let frame = self.state.body_frames.last_mut();
         let scoping = self.scoping.scoping_mut();
         let from = scoping.symbol_scope_id(symbol_id);
-        scoping.rename_symbol(symbol_id, from, name);
         scoping.move_binding_by_symbol_id(from, frame.scope_id, symbol_id);
 
         let span = param.span;
