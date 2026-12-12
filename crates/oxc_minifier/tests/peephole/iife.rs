@@ -264,10 +264,10 @@ fn unwrap_iife_with_repeated_reads() {
             return [tail, value];
         }",
         "function deserializeTemplateElement(pos) {
-            var _1, _2;
-            return [uint8[pos + 12] === 1, (_1 = pos + 16, {
-                    raw: deserializeStr(_1),
-                    cooked: (_2 = _1 + 16, uint8[_2 + 12] === 2 ? null : deserializeJSStr(_2)),
+            var _0, _1;
+            return [uint8[pos + 12] === 1, (_0 = pos + 16, {
+                    raw: deserializeStr(_0),
+                    cooked: (_1 = _0 + 16, uint8[_1 + 12] === 2 ? null : deserializeJSStr(_1)),
                 })];
         }",
         &CompressOptions {
@@ -277,12 +277,26 @@ fn unwrap_iife_with_repeated_reads() {
         },
     );
     test(
-        "function f(_1) { return ok && (function(x) { return use(_1, x, x) })(_2()) }",
-        "function f(_1) { var _3; return ok && (_3 = _2(), use(_1, _3, _3)) }",
+        "function f(_0) { return ok && (function(x) { return use(_0, x, x) })(__0()) }",
+        "function f(_0) { var ___0; return ok && (___0 = __0(), use(_0, ___0, ___0)) }",
     );
     test(
         "function f() { return (function(__proto__) { return {__proto__, other: __proto__} })(read()) }",
-        "function f() { var _1 = read(); return {['__proto__']: _1, other: _1} }",
+        "function f() { var ___0 = read(); return {['__proto__']: ___0, other: ___0} }",
+    );
+}
+
+#[test]
+fn iife_temporary_names_are_unique_across_functions() {
+    test(
+        "export function first() { return (function(x) { return use(x, x) })(read()) }
+         export function second(__0) { return (function(x) { return use(__0, x, x) })(read()) }",
+        "export function first() { var ___0 = read(); return use(___0, ___0) }
+         export function second(__0) { var ___1 = read(); return use(__0, ___1, ___1) }",
+    );
+    test(
+        "function f() { return (function(x) { return use(x, x) })(_4294967295()) }",
+        "function f() { var __0 = _4294967295(); return use(__0, __0) }",
     );
 }
 
@@ -316,27 +330,27 @@ fn reuse_stable_iife_arguments() {
 fn snapshot_unstable_iife_arguments() {
     test_smallest(
         "export function f(obj, proto) { (function(x) { return x.__proto__ = proto, x.a = 2 })(obj) }",
-        "export function f(obj, proto) { var _1 = obj; _1.__proto__ = proto, _1.a = 2 }",
+        "export function f(obj, proto) { var _0 = obj; _0.__proto__ = proto, _0.a = 2 }",
     );
     test(
         "function f(value) { return (function(x) { return [x, value = other, x] })(value) }",
-        "function f(value) { var _1 = value; return [_1, value = other, _1] }",
+        "function f(value) { var _0 = value; return [_0, value = other, _0] }",
     );
     test(
         "function f() { return (function(x) { return ok && use(x, x) })(missing) }",
-        "function f() { var _1 = missing; return ok && use(_1, _1) }",
+        "function f() { var _0 = missing; return ok && use(_0, _0) }",
     );
     test(
         "function f() { const value = (function(x) { return ok && use(x, x) })(value); return value }",
-        "function f() { var _1 = value; let value = ok && use(_1, _1); return value }",
+        "function f() { var _0 = value; let value = ok && use(_0, _0); return value }",
     );
     test(
         "function f(value) { return (function(x) { return [x, run(() => value++), x] })(value) }",
-        "function f(value) { var _1 = value; return [_1, run(() => value++), _1] }",
+        "function f(value) { var _0 = value; return [_0, run(() => value++), _0] }",
     );
     test(
         "import {value} from 'mod'; function f() { return (function(x) { return [x, run(), x] })(value) }",
-        "import {value} from 'mod'; function f() { var _1 = value; return [_1, run(), _1] }",
+        "import {value} from 'mod'; function f() { var _0 = value; return [_0, run(), _0] }",
     );
 }
 
@@ -344,19 +358,19 @@ fn snapshot_unstable_iife_arguments() {
 fn merge_iife_locals_in_the_same_pass() {
     test_options_with_iterations(
         "const f = () => (function(x) { return x + x })(read())",
-        "const f = () => { var _1 = read(); return _1 + _1 }",
+        "const f = () => { var _0 = read(); return _0 + _0 }",
         1,
         &default_options(),
     );
     test_options_with_iterations(
         "function f(props, key) { if ((function(x) { return x && x.valid })(props[key])) log() }",
-        "function f(props, key) { var _1 = props[key]; _1 && _1.valid && log() }",
+        "function f(props, key) { var _0 = props[key]; _0 && _0.valid && log() }",
         1,
         &default_options(),
     );
     test_options_with_iterations(
         "function f() { var state = check(); return state.ok && (function(x) { return x + x })(state.value) }",
-        "function f() { var _1, state = check(); return state.ok && (_1 = state.value, _1 + _1) }",
+        "function f() { var _0, state = check(); return state.ok && (_0 = state.value, _0 + _0) }",
         1,
         &default_options(),
     );
