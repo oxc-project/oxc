@@ -3667,7 +3667,24 @@
           "$ref": "#/definitions/RuleNoConfig"
         },
         "jest/valid-title": {
-          "$ref": "#/definitions/DummyRule"
+          "anyOf": [
+            {
+              "$ref": "#/definitions/RuleNoConfig"
+            },
+            {
+              "type": "array",
+              "items": [
+                {
+                  "$ref": "#/definitions/AllowWarnDeny"
+                },
+                {
+                  "$ref": "#/definitions/JestValidTitleOptions"
+                }
+              ],
+              "maxItems": 2,
+              "minItems": 2
+            }
+          ]
         },
         "jsdoc/check-access": {
           "$ref": "#/definitions/RuleNoConfig"
@@ -10574,7 +10591,24 @@
           "$ref": "#/definitions/RuleNoConfig"
         },
         "vitest/valid-title": {
-          "$ref": "#/definitions/DummyRule"
+          "anyOf": [
+            {
+              "$ref": "#/definitions/RuleNoConfig"
+            },
+            {
+              "type": "array",
+              "items": [
+                {
+                  "$ref": "#/definitions/AllowWarnDeny"
+                },
+                {
+                  "$ref": "#/definitions/VitestValidTitleOptions"
+                }
+              ],
+              "maxItems": 2,
+              "minItems": 2
+            }
+          ]
         },
         "vitest/warn-todo": {
           "$ref": "#/definitions/RuleNoConfig"
@@ -12526,6 +12560,57 @@
         }
       },
       "markdownDescription": "Configure Jest plugin rules.\n\nSee [eslint-plugin-jest](https://github.com/jest-community/eslint-plugin-jest)'s\nconfiguration for a full reference."
+    },
+    "JestValidTitleOptions": {
+      "type": "object",
+      "properties": {
+        "disallowedWords": {
+          "description": "Words that cannot appear in titles. Matches whole words regardless of case.",
+          "default": [],
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "markdownDescription": "Words that cannot appear in titles. Matches whole words regardless of case."
+        },
+        "ignoreSpaces": {
+          "description": "When enabled, the leading and trailing spaces won't be checked.",
+          "default": false,
+          "type": "boolean",
+          "markdownDescription": "When enabled, the leading and trailing spaces won't be checked."
+        },
+        "ignoreTypeOfDescribeName": {
+          "description": "When enabled, the type of the first argument to `describe` blocks won't be checked.",
+          "default": false,
+          "type": "boolean",
+          "markdownDescription": "When enabled, the type of the first argument to `describe` blocks won't be checked."
+        },
+        "ignoreTypeOfTestName": {
+          "description": "When enabled, the type of the first argument to `test` blocks won't be checked.",
+          "default": false,
+          "type": "boolean",
+          "markdownDescription": "When enabled, the type of the first argument to `test` blocks won't be checked."
+        },
+        "mustMatch": {
+          "description": "Patterns that titles must match.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/TitleMatcher"
+            }
+          ],
+          "markdownDescription": "Patterns that titles must match."
+        },
+        "mustNotMatch": {
+          "description": "Patterns that titles must not match.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/TitleMatcher"
+            }
+          ],
+          "markdownDescription": "Patterns that titles must not match."
+        }
+      },
+      "additionalProperties": false
     },
     "JestVersionSchema": {
       "anyOf": [
@@ -19823,6 +19908,53 @@
       },
       "additionalProperties": false
     },
+    "TitleMatcher": {
+      "description": "Allows enforcing that titles must match or must not match a given Regular Expression, with an optional message.\nAn object can be provided to apply different Regular Expressions (with optional messages) to specific test function groups (`describe`, `test`, and `it`).",
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "describe": {
+              "$ref": "#/definitions/TitlePattern"
+            },
+            "it": {
+              "$ref": "#/definitions/TitlePattern"
+            },
+            "test": {
+              "$ref": "#/definitions/TitlePattern"
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "$ref": "#/definitions/TitlePattern"
+        }
+      ],
+      "markdownDescription": "Allows enforcing that titles must match or must not match a given Regular Expression, with an optional message.\nAn object can be provided to apply different Regular Expressions (with optional messages) to specific test function groups (`describe`, `test`, and `it`)."
+    },
+    "TitlePattern": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 1,
+          "minItems": 1
+        },
+        {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 2,
+          "minItems": 2
+        }
+      ]
+    },
     "TripleSlashReferenceConfig": {
       "type": "object",
       "properties": {
@@ -20110,6 +20242,51 @@
         }
       },
       "markdownDescription": "Configure Vitest plugin rules.\n\nSee [eslint-plugin-vitest](https://github.com/vitest-dev/eslint-plugin-vitest)'s\nconfiguration for a full reference."
+    },
+    "VitestValidTitleOptions": {
+      "type": "object",
+      "properties": {
+        "allowArguments": {
+          "description": "Allow identifiers as titles for `describe`, `it`, and `test`.",
+          "default": false,
+          "type": "boolean",
+          "markdownDescription": "Allow identifiers as titles for `describe`, `it`, and `test`."
+        },
+        "disallowedWords": {
+          "description": "Words that cannot appear in titles. Matches whole words regardless of case.",
+          "default": [],
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "markdownDescription": "Words that cannot appear in titles. Matches whole words regardless of case."
+        },
+        "ignoreTypeOfDescribeName": {
+          "description": "If `true`, the rule ignores the type of the first argument of `describe` function.",
+          "default": false,
+          "type": "boolean",
+          "markdownDescription": "If `true`, the rule ignores the type of the first argument of `describe` function."
+        },
+        "mustMatch": {
+          "description": "Patterns that titles must match.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/TitleMatcher"
+            }
+          ],
+          "markdownDescription": "Patterns that titles must match."
+        },
+        "mustNotMatch": {
+          "description": "Patterns that titles must not match.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/TitleMatcher"
+            }
+          ],
+          "markdownDescription": "Patterns that titles must not match."
+        }
+      },
+      "additionalProperties": false
     },
     "Yoda": {
       "type": "array",

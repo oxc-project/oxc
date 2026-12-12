@@ -108,7 +108,18 @@ export type Target = "single" | "any";
 export type TestCaseName = "it" | "test";
 export type JestFnType = "hook" | "describe" | "test" | "expect" | "jest" | "unknown";
 export type SnapshotHintMode = "always" | "multi";
-export type DummyRule = AllowWarnDeny | [AllowWarnDeny, ...unknown[]];
+/**
+ * Allows enforcing that titles must match or must not match a given Regular Expression, with an optional message.
+ * An object can be provided to apply different Regular Expressions (with optional messages) to specific test function groups (`describe`, `test`, and `it`).
+ */
+export type TitleMatcher =
+  | {
+      describe?: TitlePattern;
+      it?: TitlePattern;
+      test?: TitlePattern;
+    }
+  | TitlePattern;
+export type TitlePattern = string | [string] | [string, string];
 export type AsteriskPrefixStyle = "always" | "never" | "any";
 export type HyphenTags =
   | {
@@ -363,6 +374,7 @@ export type TypesOption = "always" | "never" | "prefer-import";
 export type BomOptionType = "always" | "never";
 export type NonZero = "greater-than" | "not-equal";
 export type ExplicitTimerDelayMode = "always" | "never";
+export type DummyRule = AllowWarnDeny | [AllowWarnDeny, ...unknown[]];
 export type ModuleStylesOverride =
   | false
   | {
@@ -1033,7 +1045,7 @@ export interface DummyRuleMap {
   "jest/valid-describe-callback"?: RuleNoConfig;
   "jest/valid-expect"?: RuleNoConfig | [AllowWarnDeny, ValidExpectConfig];
   "jest/valid-expect-in-promise"?: RuleNoConfig;
-  "jest/valid-title"?: DummyRule;
+  "jest/valid-title"?: RuleNoConfig | [AllowWarnDeny, JestValidTitleOptions];
   "jsdoc/check-access"?: RuleNoConfig;
   "jsdoc/check-property-names"?: RuleNoConfig;
   "jsdoc/check-tag-names"?: RuleNoConfig | [AllowWarnDeny, CheckTagNamesConfig];
@@ -1775,7 +1787,7 @@ export interface DummyRuleMap {
   "vitest/valid-describe-callback"?: RuleNoConfig;
   "vitest/valid-expect"?: RuleNoConfig | [AllowWarnDeny, ValidExpectConfig];
   "vitest/valid-expect-in-promise"?: RuleNoConfig;
-  "vitest/valid-title"?: DummyRule;
+  "vitest/valid-title"?: RuleNoConfig | [AllowWarnDeny, VitestValidTitleOptions];
   "vitest/warn-todo"?: RuleNoConfig;
   "vue/component-definition-name-casing"?: RuleNoConfig | [AllowWarnDeny, CaseType];
   "vue/define-emits-declaration"?: RuleNoConfig | [AllowWarnDeny, DeclarationStyle];
@@ -1894,6 +1906,7 @@ export interface DummyRuleMap {
     | [AllowWarnDeny, RequireHookConfig]
     | [AllowWarnDeny, RequireTopLevelDescribeConfig]
     | [AllowWarnDeny, ValidExpectConfig]
+    | [AllowWarnDeny, JestValidTitleOptions]
     | [AllowWarnDeny, CheckTagNamesConfig]
     | [AllowWarnDeny, EmptyTagsConfig]
     | [AllowWarnDeny, NoBadBlocksConfig]
@@ -2160,6 +2173,7 @@ export interface DummyRuleMap {
     | [AllowWarnDeny, ConsistentVitestConfig]
     | [AllowWarnDeny, PreferImportInMockConfig]
     | [AllowWarnDeny, RequireMockTypeParametersConfig]
+    | [AllowWarnDeny, VitestValidTitleOptions]
     | [AllowWarnDeny, CaseType]
     | [AllowWarnDeny, DeclarationStyle]
     | [AllowWarnDeny, DeclarationStyle2]
@@ -2944,6 +2958,32 @@ export interface ValidExpectConfig {
    * Minimum number of arguments `expect` should be called with.
    */
   minArgs?: number;
+}
+export interface JestValidTitleOptions {
+  /**
+   * Words that cannot appear in titles. Matches whole words regardless of case.
+   */
+  disallowedWords?: string[];
+  /**
+   * When enabled, the leading and trailing spaces won't be checked.
+   */
+  ignoreSpaces?: boolean;
+  /**
+   * When enabled, the type of the first argument to `describe` blocks won't be checked.
+   */
+  ignoreTypeOfDescribeName?: boolean;
+  /**
+   * When enabled, the type of the first argument to `test` blocks won't be checked.
+   */
+  ignoreTypeOfTestName?: boolean;
+  /**
+   * Patterns that titles must match.
+   */
+  mustMatch?: TitleMatcher;
+  /**
+   * Patterns that titles must not match.
+   */
+  mustNotMatch?: TitleMatcher;
 }
 export interface CheckTagNamesConfig {
   /**
@@ -7213,6 +7253,28 @@ export interface RequireMockTypeParametersConfig {
    * Also require type parameters for `importActual` and `importMock`.
    */
   checkImportFunctions?: boolean;
+}
+export interface VitestValidTitleOptions {
+  /**
+   * Allow identifiers as titles for `describe`, `it`, and `test`.
+   */
+  allowArguments?: boolean;
+  /**
+   * Words that cannot appear in titles. Matches whole words regardless of case.
+   */
+  disallowedWords?: string[];
+  /**
+   * If `true`, the rule ignores the type of the first argument of `describe` function.
+   */
+  ignoreTypeOfDescribeName?: boolean;
+  /**
+   * Patterns that titles must match.
+   */
+  mustMatch?: TitleMatcher;
+  /**
+   * Patterns that titles must not match.
+   */
+  mustNotMatch?: TitleMatcher;
 }
 export interface DefinePropsDestructuring {
   /**
