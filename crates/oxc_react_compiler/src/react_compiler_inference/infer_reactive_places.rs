@@ -194,24 +194,47 @@ pub fn infer_reactive_places(
                 }
 
                 if has_reactive_input || has_reactive_control {
+                    // Unlike the TS implementation, a `useMemo` callback that declares a
+                    // context variable keeps its own scope (see DropManualMemoization) and
+                    // is not inlined here, so it stays as a `FunctionExpression` whose
+                    // operands are its captured values. The callback runs during render,
+                    // so its captures behave like the reads of the corresponding inlined
+                    // code: a captured value cannot change between capture and use, and
+                    // its reactivity is already determined by its own stores and
+                    // mutations. Marking the captures from a sibling reactive operand
+                    // would instead report stable values such as `useRef` refs as
+                    // missing memoization dependencies.
+                    let is_preserved_memo_callback = match &instr.value {
+                        InstructionValue::FunctionExpression { lowered_func, .. }
+                        | InstructionValue::ObjectMethod { lowered_func, .. } => {
+                            env.functions[lowered_func.func].preserve_memo_callback_scope
+                        }
+                        _ => false,
+                    };
+
                     // Mark mutable operands reactive
-                    for op_place in &operands {
-                        match op_place.effect {
-                            Effect::Capture
-                            | Effect::Store
-                            | Effect::ConditionallyMutate
-                            | Effect::ConditionallyMutateIterator
-                            | Effect::Mutate => {
-                                let op_range = &env.identifiers[op_place.identifier].mutable_range;
-                                if op_range.contains(instr.id) {
-                                    reactive_map.mark_reactive(op_place.identifier);
+                    if !is_preserved_memo_callback {
+                        for op_place in &operands {
+                            match op_place.effect {
+                                Effect::Capture
+                                | Effect::Store
+                                | Effect::ConditionallyMutate
+                                | Effect::ConditionallyMutateIterator
+                                | Effect::Mutate => {
+                                    let op_range =
+                                        &env.identifiers[op_place.identifier].mutable_range;
+                                    if op_range.contains(instr.id) {
+                                        reactive_map.mark_reactive(op_place.identifier);
+                                    }
                                 }
-                            }
-                            Effect::Freeze | Effect::Read => {
-                                // no-op
-                            }
-                            Effect::Unknown => {
-                                return Err(diagnostics::unexpected_unknown_effect(op_place.span));
+                                Effect::Freeze | Effect::Read => {
+                                    // no-op
+                                }
+                                Effect::Unknown => {
+                                    return Err(diagnostics::unexpected_unknown_effect(
+                                        op_place.span,
+                                    ));
+                                }
                             }
                         }
                     }
