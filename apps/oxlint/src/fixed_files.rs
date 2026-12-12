@@ -11,12 +11,14 @@ use oxc_span::SourceType;
 
 /// Record successful writes across all lint passes in one CLI invocation.
 #[derive(Clone, Default)]
-pub struct FixedFiles(Arc<Mutex<Vec<PathBuf>>>);
+pub struct FixedFiles {
+    paths: Arc<Mutex<Vec<PathBuf>>>,
+}
 
 impl FixedFiles {
     pub(super) fn save(self, destination: &Path) -> io::Result<()> {
         // Workers finish in any order. More than one pass can fix the same file.
-        let mut paths = self.0.lock().unwrap();
+        let mut paths = self.paths.lock().unwrap();
         paths.sort_unstable();
         paths.dedup();
         fs::write(destination, serde_json::to_vec(&*paths)?)
@@ -35,7 +37,7 @@ impl RuntimeFileSystem for FixedFiles {
 
     fn write_file(&self, path: &Path, content: &str) -> io::Result<()> {
         OsFileSystem.write_file(path, content)?;
-        self.0.lock().unwrap().push(path.to_path_buf());
+        self.paths.lock().unwrap().push(path.to_path_buf());
         Ok(())
     }
 }
