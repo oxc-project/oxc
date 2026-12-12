@@ -17,7 +17,7 @@ Original    | minified    | minified    | gzip        | gzip        | Iterations
 
 1.25 MB     | 633,415 B   | 646.76 kB   | 157,742 B   | 163.73 kB   |           3 | three.js
 
-2.14 MB     | 706,265 B   | 724.14 kB   | 159,208 B   | 181.07 kB   |           2 | victory.js
+2.14 MB     | 706,225 B   | 724.14 kB   | 159,188 B   | 181.07 kB   |           2 | victory.js
 
 3.20 MB     | 956,373 B   | 1.01 MB     | 315,986 B   | 331.56 kB   |           3 | echarts.js
 

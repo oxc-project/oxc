@@ -615,6 +615,23 @@ impl<'a> TraverseCtx<'a, MinifierState<'a>> {
         Some((name, target))
     }
 
+    #[cfg_attr(debug_assertions, track_caller)]
+    pub(crate) fn replace_identifier_read(
+        &mut self,
+        ident: &mut IdentifierReference<'a>,
+        name: Ident<'a>,
+        symbol_id: SymbolId,
+    ) {
+        debug_assert_eq!(
+            self.scoping().get_reference(ident.reference_id()).flags(),
+            ReferenceFlags::Read
+        );
+        self.dropped_subtree_collector().visit_identifier_reference(ident);
+        ident.name = name;
+        ident.reference_id.set(Some(self.create_read_reference(name, Some(symbol_id))));
+        self.notice_change();
+    }
+
     /// Build `name` as an identifier expression with a fresh read reference,
     /// bound to `symbol_id` when given (see [`Self::create_read_reference`]).
     #[cfg_attr(debug_assertions, track_caller)]
