@@ -103,6 +103,10 @@ impl Rule for ValidTitle {
 fn test() {
     use crate::tester::{ExpectFixTestCase, Tester};
 
+    assert!(
+        ValidTitle::from_configuration(serde_json::json!([{ "allowArguments": true }])).is_err()
+    );
+
     let pass = vec![
         ("describe('the correct way to properly handle all the things', () => {});", None),
         ("test('that all is as it should be', () => {});", None),
