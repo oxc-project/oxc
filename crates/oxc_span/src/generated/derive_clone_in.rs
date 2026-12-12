@@ -20,7 +20,7 @@ impl<'new_alloc> CloneIn<'new_alloc> for SourceType {
 
     fn clone_in_impl(
         &self,
-        options: &CloneInOptions<'new_alloc>,
+        options: &CloneInOptions<'new_alloc, '_>,
         allocator: &'new_alloc Allocator,
     ) -> Self::Cloned {
         SourceType {
@@ -33,7 +33,7 @@ impl<'new_alloc> CloneIn<'new_alloc> for SourceType {
 }
 
 impl CloneInSize for SourceType {
-    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+    fn clone_in_size(&self, options: &CloneInOptions<'_, '_>) -> usize {
         CloneInSize::clone_in_size(&self.language, options)
             + CloneInSize::clone_in_size(&self.module_kind, options)
             + CloneInSize::clone_in_size(&self.variant, options)
@@ -47,7 +47,7 @@ impl<'new_alloc> CloneIn<'new_alloc> for Language {
     #[inline(always)]
     fn clone_in_impl(
         &self,
-        _options: &CloneInOptions<'new_alloc>,
+        _options: &CloneInOptions<'new_alloc, '_>,
         allocator: &'new_alloc Allocator,
     ) -> Self::Cloned {
         *self
@@ -56,7 +56,7 @@ impl<'new_alloc> CloneIn<'new_alloc> for Language {
 
 impl CloneInSize for Language {
     #[inline(always)]
-    fn clone_in_size(&self, _options: &CloneInOptions<'_>) -> usize {
+    fn clone_in_size(&self, _options: &CloneInOptions<'_, '_>) -> usize {
         0
     }
 }
@@ -67,7 +67,7 @@ impl<'new_alloc> CloneIn<'new_alloc> for ModuleKind {
     #[inline(always)]
     fn clone_in_impl(
         &self,
-        _options: &CloneInOptions<'new_alloc>,
+        _options: &CloneInOptions<'new_alloc, '_>,
         allocator: &'new_alloc Allocator,
     ) -> Self::Cloned {
         *self
@@ -76,7 +76,7 @@ impl<'new_alloc> CloneIn<'new_alloc> for ModuleKind {
 
 impl CloneInSize for ModuleKind {
     #[inline(always)]
-    fn clone_in_size(&self, _options: &CloneInOptions<'_>) -> usize {
+    fn clone_in_size(&self, _options: &CloneInOptions<'_, '_>) -> usize {
         0
     }
 }
@@ -87,7 +87,7 @@ impl<'new_alloc> CloneIn<'new_alloc> for LanguageVariant {
     #[inline(always)]
     fn clone_in_impl(
         &self,
-        _options: &CloneInOptions<'new_alloc>,
+        _options: &CloneInOptions<'new_alloc, '_>,
         allocator: &'new_alloc Allocator,
     ) -> Self::Cloned {
         *self
@@ -96,7 +96,7 @@ impl<'new_alloc> CloneIn<'new_alloc> for LanguageVariant {
 
 impl CloneInSize for LanguageVariant {
     #[inline(always)]
-    fn clone_in_size(&self, _options: &CloneInOptions<'_>) -> usize {
+    fn clone_in_size(&self, _options: &CloneInOptions<'_, '_>) -> usize {
         0
     }
 }
@@ -107,7 +107,7 @@ impl<'new_alloc> CloneIn<'new_alloc> for FileExtension {
     #[inline(always)]
     fn clone_in_impl(
         &self,
-        _options: &CloneInOptions<'new_alloc>,
+        _options: &CloneInOptions<'new_alloc, '_>,
         allocator: &'new_alloc Allocator,
     ) -> Self::Cloned {
         *self
@@ -116,7 +116,7 @@ impl<'new_alloc> CloneIn<'new_alloc> for FileExtension {
 
 impl CloneInSize for FileExtension {
     #[inline(always)]
-    fn clone_in_size(&self, _options: &CloneInOptions<'_>) -> usize {
+    fn clone_in_size(&self, _options: &CloneInOptions<'_, '_>) -> usize {
         0
     }
 }

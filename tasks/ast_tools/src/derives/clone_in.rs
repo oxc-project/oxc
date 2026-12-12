@@ -315,7 +315,7 @@ fn generate_impl(
             #inline
             fn clone_in_impl(
                 &self,
-                #options_param: &CloneInOptions<'new_alloc>,
+                #options_param: &CloneInOptions<'new_alloc, '_>,
                 allocator: &'new_alloc Allocator,
             ) -> Self::Cloned {
                 #clone_in_impl_body
@@ -325,7 +325,7 @@ fn generate_impl(
         ///@@line_break
         impl CloneInSize for #type_ident #from_lifetime {
             #inline
-            fn clone_in_size(&self, #size_options_param: &CloneInOptions<'_>) -> usize {
+            fn clone_in_size(&self, #size_options_param: &CloneInOptions<'_, '_>) -> usize {
                 #size_body
             }
         }

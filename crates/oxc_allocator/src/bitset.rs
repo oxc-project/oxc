@@ -182,7 +182,7 @@ impl<'new_alloc> CloneIn<'new_alloc> for BitSet<'_> {
 
     fn clone_in_impl(
         &self,
-        _options: &CloneInOptions<'new_alloc>,
+        _options: &CloneInOptions<'new_alloc, '_>,
         allocator: &'new_alloc Allocator,
     ) -> BitSet<'new_alloc> {
         let slice = self.entries.as_ref();

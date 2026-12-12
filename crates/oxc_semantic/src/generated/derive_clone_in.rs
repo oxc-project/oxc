@@ -20,7 +20,7 @@ impl<'new_alloc> CloneIn<'new_alloc> for Redeclaration {
 
     fn clone_in_impl(
         &self,
-        options: &CloneInOptions<'new_alloc>,
+        options: &CloneInOptions<'new_alloc, '_>,
         allocator: &'new_alloc Allocator,
     ) -> Self::Cloned {
         Redeclaration {
@@ -32,7 +32,7 @@ impl<'new_alloc> CloneIn<'new_alloc> for Redeclaration {
 }
 
 impl CloneInSize for Redeclaration {
-    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+    fn clone_in_size(&self, options: &CloneInOptions<'_, '_>) -> usize {
         CloneInSize::clone_in_size(&self.span, options)
             + CloneInSize::clone_in_size(&self.declaration, options)
             + CloneInSize::clone_in_size(&self.flags, options)

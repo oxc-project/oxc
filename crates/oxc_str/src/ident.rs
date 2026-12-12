@@ -473,7 +473,7 @@ impl<'new_alloc> CloneIn<'new_alloc> for Ident<'_> {
     #[inline]
     fn clone_in_impl(
         &self,
-        options: &CloneInOptions<'new_alloc>,
+        options: &CloneInOptions<'new_alloc, '_>,
         allocator: &'new_alloc Allocator,
     ) -> Self::Cloned {
         let s =
@@ -490,7 +490,7 @@ impl<'new_alloc> CloneIn<'new_alloc> for Ident<'_> {
 
 impl CloneInSize for Ident<'_> {
     #[inline]
-    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+    fn clone_in_size(&self, options: &CloneInOptions<'_, '_>) -> usize {
         self.as_str().clone_in_size(options)
     }
 }

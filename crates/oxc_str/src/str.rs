@@ -126,7 +126,7 @@ impl<'new_alloc> CloneIn<'new_alloc> for Str<'_> {
     #[inline]
     fn clone_in_impl(
         &self,
-        options: &CloneInOptions<'new_alloc>,
+        options: &CloneInOptions<'new_alloc, '_>,
         allocator: &'new_alloc Allocator,
     ) -> Self::Cloned {
         match options.shared_str(self.as_str()) {
@@ -138,7 +138,7 @@ impl<'new_alloc> CloneIn<'new_alloc> for Str<'_> {
 
 impl CloneInSize for Str<'_> {
     #[inline]
-    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+    fn clone_in_size(&self, options: &CloneInOptions<'_, '_>) -> usize {
         self.as_str().clone_in_size(options)
     }
 }

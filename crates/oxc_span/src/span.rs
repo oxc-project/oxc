@@ -628,14 +628,14 @@ impl<'a> CloneIn<'a> for Span {
     type Cloned = Self;
 
     #[inline]
-    fn clone_in_impl(&self, _options: &CloneInOptions<'a>, _: &'a Allocator) -> Self {
+    fn clone_in_impl(&self, _options: &CloneInOptions<'a, '_>, _: &'a Allocator) -> Self {
         *self
     }
 }
 
 impl CloneInSize for Span {
     #[inline]
-    fn clone_in_size(&self, _options: &CloneInOptions<'_>) -> usize {
+    fn clone_in_size(&self, _options: &CloneInOptions<'_, '_>) -> usize {
         0
     }
 }

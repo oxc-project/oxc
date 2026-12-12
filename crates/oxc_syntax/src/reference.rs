@@ -23,14 +23,14 @@ impl<'alloc> CloneIn<'alloc> for ReferenceId {
 
     #[expect(clippy::inline_always)]
     #[inline(always)] // Because this method only delegates
-    fn clone_in_impl(&self, options: &CloneInOptions<'alloc>, _: &'alloc Allocator) -> Self {
+    fn clone_in_impl(&self, options: &CloneInOptions<'alloc, '_>, _: &'alloc Allocator) -> Self {
         self.clone_id(options.semantic_ids)
     }
 }
 
 impl CloneInSize for ReferenceId {
     #[inline]
-    fn clone_in_size(&self, _options: &CloneInOptions<'_>) -> usize {
+    fn clone_in_size(&self, _options: &CloneInOptions<'_, '_>) -> usize {
         0
     }
 }

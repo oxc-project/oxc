@@ -599,8 +599,9 @@ impl Allocator {
     /// over-estimate vs the amount of "live" data in the arena.
     ///
     /// It is not the capacity a clone of an AST needs. The parser keeps most strings as slices of
-    /// the source text, but a clone copies each of them separately, unless
-    /// [`CloneInOptions::share_source`] is used. Use [`CloneInSize`] for that capacity.
+    /// the source text, but a clone copies each of them separately, unless the options share the
+    /// source text, e.g. with [`CloneInOptions::share_source_cloned`]. Use [`CloneInSize`] for that
+    /// capacity.
     ///
     /// # Examples
     /// ```
@@ -637,7 +638,7 @@ impl Allocator {
     /// [`StringBuilder`]: crate::StringBuilder
     /// [`HashMap`]: crate::HashMap
     /// [`CloneInSize`]: crate::CloneInSize
-    /// [`CloneInOptions::share_source`]: crate::CloneInOptions::share_source
+    /// [`CloneInOptions::share_source_cloned`]: crate::CloneInOptions::share_source_cloned
     //
     // `#[inline(always)]` because just delegates to `Arena` method
     #[expect(clippy::inline_always)]

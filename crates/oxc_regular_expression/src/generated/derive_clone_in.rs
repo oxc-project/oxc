@@ -20,7 +20,7 @@ impl<'new_alloc> CloneIn<'new_alloc> for Pattern<'_> {
 
     fn clone_in_impl(
         &self,
-        options: &CloneInOptions<'new_alloc>,
+        options: &CloneInOptions<'new_alloc, '_>,
         allocator: &'new_alloc Allocator,
     ) -> Self::Cloned {
         Pattern {
@@ -31,7 +31,7 @@ impl<'new_alloc> CloneIn<'new_alloc> for Pattern<'_> {
 }
 
 impl CloneInSize for Pattern<'_> {
-    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+    fn clone_in_size(&self, options: &CloneInOptions<'_, '_>) -> usize {
         CloneInSize::clone_in_size(&self.span, options)
             + CloneInSize::clone_in_size(&self.body, options)
     }
@@ -42,7 +42,7 @@ impl<'new_alloc> CloneIn<'new_alloc> for Disjunction<'_> {
 
     fn clone_in_impl(
         &self,
-        options: &CloneInOptions<'new_alloc>,
+        options: &CloneInOptions<'new_alloc, '_>,
         allocator: &'new_alloc Allocator,
     ) -> Self::Cloned {
         Disjunction {
@@ -53,7 +53,7 @@ impl<'new_alloc> CloneIn<'new_alloc> for Disjunction<'_> {
 }
 
 impl CloneInSize for Disjunction<'_> {
-    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+    fn clone_in_size(&self, options: &CloneInOptions<'_, '_>) -> usize {
         CloneInSize::clone_in_size(&self.span, options)
             + CloneInSize::clone_in_size(&self.body, options)
     }
@@ -64,7 +64,7 @@ impl<'new_alloc> CloneIn<'new_alloc> for Alternative<'_> {
 
     fn clone_in_impl(
         &self,
-        options: &CloneInOptions<'new_alloc>,
+        options: &CloneInOptions<'new_alloc, '_>,
         allocator: &'new_alloc Allocator,
     ) -> Self::Cloned {
         Alternative {
@@ -75,7 +75,7 @@ impl<'new_alloc> CloneIn<'new_alloc> for Alternative<'_> {
 }
 
 impl CloneInSize for Alternative<'_> {
-    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+    fn clone_in_size(&self, options: &CloneInOptions<'_, '_>) -> usize {
         CloneInSize::clone_in_size(&self.span, options)
             + CloneInSize::clone_in_size(&self.body, options)
     }
@@ -86,7 +86,7 @@ impl<'new_alloc> CloneIn<'new_alloc> for Term<'_> {
 
     fn clone_in_impl(
         &self,
-        options: &CloneInOptions<'new_alloc>,
+        options: &CloneInOptions<'new_alloc, '_>,
         allocator: &'new_alloc Allocator,
     ) -> Self::Cloned {
         match self {
@@ -127,7 +127,7 @@ impl<'new_alloc> CloneIn<'new_alloc> for Term<'_> {
 }
 
 impl CloneInSize for Term<'_> {
-    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+    fn clone_in_size(&self, options: &CloneInOptions<'_, '_>) -> usize {
         match self {
             Self::BoundaryAssertion(it) => CloneInSize::clone_in_size(it, options),
             Self::LookAroundAssertion(it) => CloneInSize::clone_in_size(it, options),
@@ -150,7 +150,7 @@ impl<'new_alloc> CloneIn<'new_alloc> for BoundaryAssertion {
 
     fn clone_in_impl(
         &self,
-        options: &CloneInOptions<'new_alloc>,
+        options: &CloneInOptions<'new_alloc, '_>,
         allocator: &'new_alloc Allocator,
     ) -> Self::Cloned {
         BoundaryAssertion {
@@ -161,7 +161,7 @@ impl<'new_alloc> CloneIn<'new_alloc> for BoundaryAssertion {
 }
 
 impl CloneInSize for BoundaryAssertion {
-    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+    fn clone_in_size(&self, options: &CloneInOptions<'_, '_>) -> usize {
         CloneInSize::clone_in_size(&self.span, options)
             + CloneInSize::clone_in_size(&self.kind, options)
     }
@@ -173,7 +173,7 @@ impl<'new_alloc> CloneIn<'new_alloc> for BoundaryAssertionKind {
     #[inline(always)]
     fn clone_in_impl(
         &self,
-        _options: &CloneInOptions<'new_alloc>,
+        _options: &CloneInOptions<'new_alloc, '_>,
         allocator: &'new_alloc Allocator,
     ) -> Self::Cloned {
         *self
@@ -182,7 +182,7 @@ impl<'new_alloc> CloneIn<'new_alloc> for BoundaryAssertionKind {
 
 impl CloneInSize for BoundaryAssertionKind {
     #[inline(always)]
-    fn clone_in_size(&self, _options: &CloneInOptions<'_>) -> usize {
+    fn clone_in_size(&self, _options: &CloneInOptions<'_, '_>) -> usize {
         0
     }
 }
@@ -192,7 +192,7 @@ impl<'new_alloc> CloneIn<'new_alloc> for LookAroundAssertion<'_> {
 
     fn clone_in_impl(
         &self,
-        options: &CloneInOptions<'new_alloc>,
+        options: &CloneInOptions<'new_alloc, '_>,
         allocator: &'new_alloc Allocator,
     ) -> Self::Cloned {
         LookAroundAssertion {
@@ -204,7 +204,7 @@ impl<'new_alloc> CloneIn<'new_alloc> for LookAroundAssertion<'_> {
 }
 
 impl CloneInSize for LookAroundAssertion<'_> {
-    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+    fn clone_in_size(&self, options: &CloneInOptions<'_, '_>) -> usize {
         CloneInSize::clone_in_size(&self.span, options)
             + CloneInSize::clone_in_size(&self.kind, options)
             + CloneInSize::clone_in_size(&self.body, options)
@@ -217,7 +217,7 @@ impl<'new_alloc> CloneIn<'new_alloc> for LookAroundAssertionKind {
     #[inline(always)]
     fn clone_in_impl(
         &self,
-        _options: &CloneInOptions<'new_alloc>,
+        _options: &CloneInOptions<'new_alloc, '_>,
         allocator: &'new_alloc Allocator,
     ) -> Self::Cloned {
         *self
@@ -226,7 +226,7 @@ impl<'new_alloc> CloneIn<'new_alloc> for LookAroundAssertionKind {
 
 impl CloneInSize for LookAroundAssertionKind {
     #[inline(always)]
-    fn clone_in_size(&self, _options: &CloneInOptions<'_>) -> usize {
+    fn clone_in_size(&self, _options: &CloneInOptions<'_, '_>) -> usize {
         0
     }
 }
@@ -236,7 +236,7 @@ impl<'new_alloc> CloneIn<'new_alloc> for Quantifier<'_> {
 
     fn clone_in_impl(
         &self,
-        options: &CloneInOptions<'new_alloc>,
+        options: &CloneInOptions<'new_alloc, '_>,
         allocator: &'new_alloc Allocator,
     ) -> Self::Cloned {
         Quantifier {
@@ -250,7 +250,7 @@ impl<'new_alloc> CloneIn<'new_alloc> for Quantifier<'_> {
 }
 
 impl CloneInSize for Quantifier<'_> {
-    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+    fn clone_in_size(&self, options: &CloneInOptions<'_, '_>) -> usize {
         CloneInSize::clone_in_size(&self.span, options)
             + CloneInSize::clone_in_size(&self.min, options)
             + CloneInSize::clone_in_size(&self.max, options)
@@ -264,7 +264,7 @@ impl<'new_alloc> CloneIn<'new_alloc> for Character {
 
     fn clone_in_impl(
         &self,
-        options: &CloneInOptions<'new_alloc>,
+        options: &CloneInOptions<'new_alloc, '_>,
         allocator: &'new_alloc Allocator,
     ) -> Self::Cloned {
         Character {
@@ -276,7 +276,7 @@ impl<'new_alloc> CloneIn<'new_alloc> for Character {
 }
 
 impl CloneInSize for Character {
-    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+    fn clone_in_size(&self, options: &CloneInOptions<'_, '_>) -> usize {
         CloneInSize::clone_in_size(&self.span, options)
             + CloneInSize::clone_in_size(&self.kind, options)
             + CloneInSize::clone_in_size(&self.value, options)
@@ -289,7 +289,7 @@ impl<'new_alloc> CloneIn<'new_alloc> for CharacterKind {
     #[inline(always)]
     fn clone_in_impl(
         &self,
-        _options: &CloneInOptions<'new_alloc>,
+        _options: &CloneInOptions<'new_alloc, '_>,
         allocator: &'new_alloc Allocator,
     ) -> Self::Cloned {
         *self
@@ -298,7 +298,7 @@ impl<'new_alloc> CloneIn<'new_alloc> for CharacterKind {
 
 impl CloneInSize for CharacterKind {
     #[inline(always)]
-    fn clone_in_size(&self, _options: &CloneInOptions<'_>) -> usize {
+    fn clone_in_size(&self, _options: &CloneInOptions<'_, '_>) -> usize {
         0
     }
 }
@@ -308,7 +308,7 @@ impl<'new_alloc> CloneIn<'new_alloc> for CharacterClassEscape {
 
     fn clone_in_impl(
         &self,
-        options: &CloneInOptions<'new_alloc>,
+        options: &CloneInOptions<'new_alloc, '_>,
         allocator: &'new_alloc Allocator,
     ) -> Self::Cloned {
         CharacterClassEscape {
@@ -319,7 +319,7 @@ impl<'new_alloc> CloneIn<'new_alloc> for CharacterClassEscape {
 }
 
 impl CloneInSize for CharacterClassEscape {
-    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+    fn clone_in_size(&self, options: &CloneInOptions<'_, '_>) -> usize {
         CloneInSize::clone_in_size(&self.span, options)
             + CloneInSize::clone_in_size(&self.kind, options)
     }
@@ -331,7 +331,7 @@ impl<'new_alloc> CloneIn<'new_alloc> for CharacterClassEscapeKind {
     #[inline(always)]
     fn clone_in_impl(
         &self,
-        _options: &CloneInOptions<'new_alloc>,
+        _options: &CloneInOptions<'new_alloc, '_>,
         allocator: &'new_alloc Allocator,
     ) -> Self::Cloned {
         *self
@@ -340,7 +340,7 @@ impl<'new_alloc> CloneIn<'new_alloc> for CharacterClassEscapeKind {
 
 impl CloneInSize for CharacterClassEscapeKind {
     #[inline(always)]
-    fn clone_in_size(&self, _options: &CloneInOptions<'_>) -> usize {
+    fn clone_in_size(&self, _options: &CloneInOptions<'_, '_>) -> usize {
         0
     }
 }
@@ -350,7 +350,7 @@ impl<'new_alloc> CloneIn<'new_alloc> for UnicodePropertyEscape<'_> {
 
     fn clone_in_impl(
         &self,
-        options: &CloneInOptions<'new_alloc>,
+        options: &CloneInOptions<'new_alloc, '_>,
         allocator: &'new_alloc Allocator,
     ) -> Self::Cloned {
         UnicodePropertyEscape {
@@ -364,7 +364,7 @@ impl<'new_alloc> CloneIn<'new_alloc> for UnicodePropertyEscape<'_> {
 }
 
 impl CloneInSize for UnicodePropertyEscape<'_> {
-    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+    fn clone_in_size(&self, options: &CloneInOptions<'_, '_>) -> usize {
         CloneInSize::clone_in_size(&self.span, options)
             + CloneInSize::clone_in_size(&self.negative, options)
             + CloneInSize::clone_in_size(&self.strings, options)
@@ -378,7 +378,7 @@ impl<'new_alloc> CloneIn<'new_alloc> for Dot {
 
     fn clone_in_impl(
         &self,
-        options: &CloneInOptions<'new_alloc>,
+        options: &CloneInOptions<'new_alloc, '_>,
         allocator: &'new_alloc Allocator,
     ) -> Self::Cloned {
         Dot { span: CloneIn::clone_in_impl(&self.span, options, allocator) }
@@ -386,7 +386,7 @@ impl<'new_alloc> CloneIn<'new_alloc> for Dot {
 }
 
 impl CloneInSize for Dot {
-    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+    fn clone_in_size(&self, options: &CloneInOptions<'_, '_>) -> usize {
         CloneInSize::clone_in_size(&self.span, options)
     }
 }
@@ -396,7 +396,7 @@ impl<'new_alloc> CloneIn<'new_alloc> for CharacterClass<'_> {
 
     fn clone_in_impl(
         &self,
-        options: &CloneInOptions<'new_alloc>,
+        options: &CloneInOptions<'new_alloc, '_>,
         allocator: &'new_alloc Allocator,
     ) -> Self::Cloned {
         CharacterClass {
@@ -410,7 +410,7 @@ impl<'new_alloc> CloneIn<'new_alloc> for CharacterClass<'_> {
 }
 
 impl CloneInSize for CharacterClass<'_> {
-    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+    fn clone_in_size(&self, options: &CloneInOptions<'_, '_>) -> usize {
         CloneInSize::clone_in_size(&self.span, options)
             + CloneInSize::clone_in_size(&self.negative, options)
             + CloneInSize::clone_in_size(&self.strings, options)
@@ -425,7 +425,7 @@ impl<'new_alloc> CloneIn<'new_alloc> for CharacterClassContentsKind {
     #[inline(always)]
     fn clone_in_impl(
         &self,
-        _options: &CloneInOptions<'new_alloc>,
+        _options: &CloneInOptions<'new_alloc, '_>,
         allocator: &'new_alloc Allocator,
     ) -> Self::Cloned {
         *self
@@ -434,7 +434,7 @@ impl<'new_alloc> CloneIn<'new_alloc> for CharacterClassContentsKind {
 
 impl CloneInSize for CharacterClassContentsKind {
     #[inline(always)]
-    fn clone_in_size(&self, _options: &CloneInOptions<'_>) -> usize {
+    fn clone_in_size(&self, _options: &CloneInOptions<'_, '_>) -> usize {
         0
     }
 }
@@ -444,7 +444,7 @@ impl<'new_alloc> CloneIn<'new_alloc> for CharacterClassContents<'_> {
 
     fn clone_in_impl(
         &self,
-        options: &CloneInOptions<'new_alloc>,
+        options: &CloneInOptions<'new_alloc, '_>,
         allocator: &'new_alloc Allocator,
     ) -> Self::Cloned {
         match self {
@@ -471,7 +471,7 @@ impl<'new_alloc> CloneIn<'new_alloc> for CharacterClassContents<'_> {
 }
 
 impl CloneInSize for CharacterClassContents<'_> {
-    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+    fn clone_in_size(&self, options: &CloneInOptions<'_, '_>) -> usize {
         match self {
             Self::CharacterClassRange(it) => CloneInSize::clone_in_size(it, options),
             Self::CharacterClassEscape(it) => CloneInSize::clone_in_size(it, options),
@@ -488,7 +488,7 @@ impl<'new_alloc> CloneIn<'new_alloc> for CharacterClassRange {
 
     fn clone_in_impl(
         &self,
-        options: &CloneInOptions<'new_alloc>,
+        options: &CloneInOptions<'new_alloc, '_>,
         allocator: &'new_alloc Allocator,
     ) -> Self::Cloned {
         CharacterClassRange {
@@ -500,7 +500,7 @@ impl<'new_alloc> CloneIn<'new_alloc> for CharacterClassRange {
 }
 
 impl CloneInSize for CharacterClassRange {
-    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+    fn clone_in_size(&self, options: &CloneInOptions<'_, '_>) -> usize {
         CloneInSize::clone_in_size(&self.span, options)
             + CloneInSize::clone_in_size(&self.min, options)
             + CloneInSize::clone_in_size(&self.max, options)
@@ -512,7 +512,7 @@ impl<'new_alloc> CloneIn<'new_alloc> for ClassStringDisjunction<'_> {
 
     fn clone_in_impl(
         &self,
-        options: &CloneInOptions<'new_alloc>,
+        options: &CloneInOptions<'new_alloc, '_>,
         allocator: &'new_alloc Allocator,
     ) -> Self::Cloned {
         ClassStringDisjunction {
@@ -524,7 +524,7 @@ impl<'new_alloc> CloneIn<'new_alloc> for ClassStringDisjunction<'_> {
 }
 
 impl CloneInSize for ClassStringDisjunction<'_> {
-    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+    fn clone_in_size(&self, options: &CloneInOptions<'_, '_>) -> usize {
         CloneInSize::clone_in_size(&self.span, options)
             + CloneInSize::clone_in_size(&self.strings, options)
             + CloneInSize::clone_in_size(&self.body, options)
@@ -536,7 +536,7 @@ impl<'new_alloc> CloneIn<'new_alloc> for ClassString<'_> {
 
     fn clone_in_impl(
         &self,
-        options: &CloneInOptions<'new_alloc>,
+        options: &CloneInOptions<'new_alloc, '_>,
         allocator: &'new_alloc Allocator,
     ) -> Self::Cloned {
         ClassString {
@@ -548,7 +548,7 @@ impl<'new_alloc> CloneIn<'new_alloc> for ClassString<'_> {
 }
 
 impl CloneInSize for ClassString<'_> {
-    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+    fn clone_in_size(&self, options: &CloneInOptions<'_, '_>) -> usize {
         CloneInSize::clone_in_size(&self.span, options)
             + CloneInSize::clone_in_size(&self.strings, options)
             + CloneInSize::clone_in_size(&self.body, options)
@@ -560,7 +560,7 @@ impl<'new_alloc> CloneIn<'new_alloc> for CapturingGroup<'_> {
 
     fn clone_in_impl(
         &self,
-        options: &CloneInOptions<'new_alloc>,
+        options: &CloneInOptions<'new_alloc, '_>,
         allocator: &'new_alloc Allocator,
     ) -> Self::Cloned {
         CapturingGroup {
@@ -572,7 +572,7 @@ impl<'new_alloc> CloneIn<'new_alloc> for CapturingGroup<'_> {
 }
 
 impl CloneInSize for CapturingGroup<'_> {
-    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+    fn clone_in_size(&self, options: &CloneInOptions<'_, '_>) -> usize {
         CloneInSize::clone_in_size(&self.span, options)
             + CloneInSize::clone_in_size(&self.name, options)
             + CloneInSize::clone_in_size(&self.body, options)
@@ -584,7 +584,7 @@ impl<'new_alloc> CloneIn<'new_alloc> for IgnoreGroup<'_> {
 
     fn clone_in_impl(
         &self,
-        options: &CloneInOptions<'new_alloc>,
+        options: &CloneInOptions<'new_alloc, '_>,
         allocator: &'new_alloc Allocator,
     ) -> Self::Cloned {
         IgnoreGroup {
@@ -596,7 +596,7 @@ impl<'new_alloc> CloneIn<'new_alloc> for IgnoreGroup<'_> {
 }
 
 impl CloneInSize for IgnoreGroup<'_> {
-    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+    fn clone_in_size(&self, options: &CloneInOptions<'_, '_>) -> usize {
         CloneInSize::clone_in_size(&self.span, options)
             + CloneInSize::clone_in_size(&self.modifiers, options)
             + CloneInSize::clone_in_size(&self.body, options)
@@ -608,7 +608,7 @@ impl<'new_alloc> CloneIn<'new_alloc> for Modifiers {
 
     fn clone_in_impl(
         &self,
-        options: &CloneInOptions<'new_alloc>,
+        options: &CloneInOptions<'new_alloc, '_>,
         allocator: &'new_alloc Allocator,
     ) -> Self::Cloned {
         Modifiers {
@@ -620,7 +620,7 @@ impl<'new_alloc> CloneIn<'new_alloc> for Modifiers {
 }
 
 impl CloneInSize for Modifiers {
-    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+    fn clone_in_size(&self, options: &CloneInOptions<'_, '_>) -> usize {
         CloneInSize::clone_in_size(&self.span, options)
             + CloneInSize::clone_in_size(&self.enabling, options)
             + CloneInSize::clone_in_size(&self.disabling, options)
@@ -633,7 +633,7 @@ impl<'new_alloc> CloneIn<'new_alloc> for Modifier {
     #[inline(always)]
     fn clone_in_impl(
         &self,
-        _options: &CloneInOptions<'new_alloc>,
+        _options: &CloneInOptions<'new_alloc, '_>,
         allocator: &'new_alloc Allocator,
     ) -> Self::Cloned {
         *self
@@ -642,7 +642,7 @@ impl<'new_alloc> CloneIn<'new_alloc> for Modifier {
 
 impl CloneInSize for Modifier {
     #[inline(always)]
-    fn clone_in_size(&self, _options: &CloneInOptions<'_>) -> usize {
+    fn clone_in_size(&self, _options: &CloneInOptions<'_, '_>) -> usize {
         0
     }
 }
@@ -652,7 +652,7 @@ impl<'new_alloc> CloneIn<'new_alloc> for IndexedReference {
 
     fn clone_in_impl(
         &self,
-        options: &CloneInOptions<'new_alloc>,
+        options: &CloneInOptions<'new_alloc, '_>,
         allocator: &'new_alloc Allocator,
     ) -> Self::Cloned {
         IndexedReference {
@@ -663,7 +663,7 @@ impl<'new_alloc> CloneIn<'new_alloc> for IndexedReference {
 }
 
 impl CloneInSize for IndexedReference {
-    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+    fn clone_in_size(&self, options: &CloneInOptions<'_, '_>) -> usize {
         CloneInSize::clone_in_size(&self.span, options)
             + CloneInSize::clone_in_size(&self.index, options)
     }
@@ -674,7 +674,7 @@ impl<'new_alloc> CloneIn<'new_alloc> for NamedReference<'_> {
 
     fn clone_in_impl(
         &self,
-        options: &CloneInOptions<'new_alloc>,
+        options: &CloneInOptions<'new_alloc, '_>,
         allocator: &'new_alloc Allocator,
     ) -> Self::Cloned {
         NamedReference {
@@ -685,7 +685,7 @@ impl<'new_alloc> CloneIn<'new_alloc> for NamedReference<'_> {
 }
 
 impl CloneInSize for NamedReference<'_> {
-    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+    fn clone_in_size(&self, options: &CloneInOptions<'_, '_>) -> usize {
         CloneInSize::clone_in_size(&self.span, options)
             + CloneInSize::clone_in_size(&self.name, options)
     }

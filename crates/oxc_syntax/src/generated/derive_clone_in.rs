@@ -23,7 +23,7 @@ impl<'new_alloc> CloneIn<'new_alloc> for AssignmentOperator {
     #[inline(always)]
     fn clone_in_impl(
         &self,
-        _options: &CloneInOptions<'new_alloc>,
+        _options: &CloneInOptions<'new_alloc, '_>,
         allocator: &'new_alloc Allocator,
     ) -> Self::Cloned {
         *self
@@ -32,7 +32,7 @@ impl<'new_alloc> CloneIn<'new_alloc> for AssignmentOperator {
 
 impl CloneInSize for AssignmentOperator {
     #[inline(always)]
-    fn clone_in_size(&self, _options: &CloneInOptions<'_>) -> usize {
+    fn clone_in_size(&self, _options: &CloneInOptions<'_, '_>) -> usize {
         0
     }
 }
@@ -43,7 +43,7 @@ impl<'new_alloc> CloneIn<'new_alloc> for BinaryOperator {
     #[inline(always)]
     fn clone_in_impl(
         &self,
-        _options: &CloneInOptions<'new_alloc>,
+        _options: &CloneInOptions<'new_alloc, '_>,
         allocator: &'new_alloc Allocator,
     ) -> Self::Cloned {
         *self
@@ -52,7 +52,7 @@ impl<'new_alloc> CloneIn<'new_alloc> for BinaryOperator {
 
 impl CloneInSize for BinaryOperator {
     #[inline(always)]
-    fn clone_in_size(&self, _options: &CloneInOptions<'_>) -> usize {
+    fn clone_in_size(&self, _options: &CloneInOptions<'_, '_>) -> usize {
         0
     }
 }
@@ -63,7 +63,7 @@ impl<'new_alloc> CloneIn<'new_alloc> for LogicalOperator {
     #[inline(always)]
     fn clone_in_impl(
         &self,
-        _options: &CloneInOptions<'new_alloc>,
+        _options: &CloneInOptions<'new_alloc, '_>,
         allocator: &'new_alloc Allocator,
     ) -> Self::Cloned {
         *self
@@ -72,7 +72,7 @@ impl<'new_alloc> CloneIn<'new_alloc> for LogicalOperator {
 
 impl CloneInSize for LogicalOperator {
     #[inline(always)]
-    fn clone_in_size(&self, _options: &CloneInOptions<'_>) -> usize {
+    fn clone_in_size(&self, _options: &CloneInOptions<'_, '_>) -> usize {
         0
     }
 }
@@ -83,7 +83,7 @@ impl<'new_alloc> CloneIn<'new_alloc> for UnaryOperator {
     #[inline(always)]
     fn clone_in_impl(
         &self,
-        _options: &CloneInOptions<'new_alloc>,
+        _options: &CloneInOptions<'new_alloc, '_>,
         allocator: &'new_alloc Allocator,
     ) -> Self::Cloned {
         *self
@@ -92,7 +92,7 @@ impl<'new_alloc> CloneIn<'new_alloc> for UnaryOperator {
 
 impl CloneInSize for UnaryOperator {
     #[inline(always)]
-    fn clone_in_size(&self, _options: &CloneInOptions<'_>) -> usize {
+    fn clone_in_size(&self, _options: &CloneInOptions<'_, '_>) -> usize {
         0
     }
 }
@@ -103,7 +103,7 @@ impl<'new_alloc> CloneIn<'new_alloc> for UpdateOperator {
     #[inline(always)]
     fn clone_in_impl(
         &self,
-        _options: &CloneInOptions<'new_alloc>,
+        _options: &CloneInOptions<'new_alloc, '_>,
         allocator: &'new_alloc Allocator,
     ) -> Self::Cloned {
         *self
@@ -112,7 +112,7 @@ impl<'new_alloc> CloneIn<'new_alloc> for UpdateOperator {
 
 impl CloneInSize for UpdateOperator {
     #[inline(always)]
-    fn clone_in_size(&self, _options: &CloneInOptions<'_>) -> usize {
+    fn clone_in_size(&self, _options: &CloneInOptions<'_, '_>) -> usize {
         0
     }
 }
@@ -123,7 +123,7 @@ impl<'new_alloc> CloneIn<'new_alloc> for ReferenceFlags {
     #[inline(always)]
     fn clone_in_impl(
         &self,
-        _options: &CloneInOptions<'new_alloc>,
+        _options: &CloneInOptions<'new_alloc, '_>,
         allocator: &'new_alloc Allocator,
     ) -> Self::Cloned {
         *self
@@ -132,7 +132,7 @@ impl<'new_alloc> CloneIn<'new_alloc> for ReferenceFlags {
 
 impl CloneInSize for ReferenceFlags {
     #[inline(always)]
-    fn clone_in_size(&self, _options: &CloneInOptions<'_>) -> usize {
+    fn clone_in_size(&self, _options: &CloneInOptions<'_, '_>) -> usize {
         0
     }
 }
@@ -143,7 +143,7 @@ impl<'new_alloc> CloneIn<'new_alloc> for SymbolFlags {
     #[inline(always)]
     fn clone_in_impl(
         &self,
-        _options: &CloneInOptions<'new_alloc>,
+        _options: &CloneInOptions<'new_alloc, '_>,
         allocator: &'new_alloc Allocator,
     ) -> Self::Cloned {
         *self
@@ -152,7 +152,7 @@ impl<'new_alloc> CloneIn<'new_alloc> for SymbolFlags {
 
 impl CloneInSize for SymbolFlags {
     #[inline(always)]
-    fn clone_in_size(&self, _options: &CloneInOptions<'_>) -> usize {
+    fn clone_in_size(&self, _options: &CloneInOptions<'_, '_>) -> usize {
         0
     }
 }
