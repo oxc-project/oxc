@@ -248,6 +248,12 @@ pub struct FixOptions {
     /// Apply dangerous fixes and suggestions
     #[bpaf(switch, hide_usage)]
     pub fix_dangerously: bool,
+
+    /// Write a JSON array to PATH. List each file written by a fix once, in any order.
+    /// Paths are relative to the working directory. Files outside it keep their
+    /// absolute paths. If no fix writes a file, the array is empty.
+    #[bpaf(argument("PATH"), hide_usage)]
+    pub report_fixed_files: Option<PathBuf>,
 }
 
 impl FixOptions {

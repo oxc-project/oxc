@@ -18,10 +18,26 @@ pub enum CliRunResult {
     LintMaxWarningsExceeded,
     LintNoWarningsAllowed,
     LintNoFilesFound,
+    FixedFilesReportFailed,
     PrintConfigResult,
     ConfigFileInitFailed,
     ConfigFileInitSucceeded,
     TsGoLintError,
+}
+
+impl CliRunResult {
+    /// A completed lint run can still have unfixed diagnostics.
+    pub(crate) fn lint_completed(&self) -> bool {
+        matches!(
+            self,
+            Self::LintSucceeded
+                | Self::LintFoundErrors
+                | Self::LintUnprunedSuppressions
+                | Self::LintMaxWarningsExceeded
+                | Self::LintNoWarningsAllowed
+                | Self::LintNoFilesFound
+        )
+    }
 }
 
 impl Termination for CliRunResult {
@@ -32,6 +48,7 @@ impl Termination for CliRunResult {
             | Self::ConfigFileInitSucceeded
             | Self::LintSucceeded => ExitCode::SUCCESS,
             Self::ConfigFileInitFailed
+            | Self::FixedFilesReportFailed
             | Self::JsPluginWorkspaceSetupFailed
             | Self::LintFoundErrors
             | Self::LintNoFilesFound
