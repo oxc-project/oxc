@@ -217,7 +217,7 @@ impl Oxc {
         let ParserReturn { program, diagnostics, module_record, .. } =
             source.parse_with_options(parser_options);
         self.diagnostics.extend(diagnostics);
-        (program, module_record)
+        (program, module_record.expect("`build_module_record` is enabled in playground"))
     }
 
     fn build_semantic<'a>(

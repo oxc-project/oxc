@@ -100,7 +100,10 @@ fn unambiguous_diff(code: &str, source_type: SourceType) -> TestResult {
     if actual.fatal_error != expected.fatal_error || actual_diagnostics != expected_diagnostics {
         return mismatch("Diagnostics", &actual_diagnostics, &expected_diagnostics);
     }
-    if !module_record_eq(&actual.module_record, &expected.module_record) {
+    if !module_record_eq(
+        actual.module_record.as_ref().unwrap(),
+        expected.module_record.as_ref().unwrap(),
+    ) {
         return mismatch("Module record", &actual.module_record, &expected.module_record);
     }
     TestResult::Passed
