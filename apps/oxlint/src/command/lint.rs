@@ -35,7 +35,7 @@ pub struct LintCommand {
     #[bpaf(external)]
     pub output_options: OutputOptions,
 
-    /// List all the rules that are currently registered
+    /// List all built-in rules
     #[bpaf(long("rules"), switch, hide_usage)]
     pub list_rules: bool,
 
@@ -781,6 +781,15 @@ mod lint_options {
     fn list_rules() {
         let options = get_lint_options("--rules");
         assert!(options.list_rules);
+    }
+
+    #[test]
+    fn list_rules_help() {
+        let help = lint_command().run_inner(&["--help"]).unwrap_err().unwrap_stdout();
+        assert!(help.lines().any(|line| {
+            line.split_whitespace().next() == Some("--rules")
+                && line.contains("List all built-in rules")
+        }));
     }
 
     #[test]
