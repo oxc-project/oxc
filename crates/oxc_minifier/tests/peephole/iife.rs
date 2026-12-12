@@ -181,6 +181,7 @@ fn unwrap_iife_preserves_argument_and_result_semantics() {
     test("(x => eval)(arg())(code)", "(arg(), eval)(code)");
     test("v = typeof (x => missing)(1)", "v = typeof (0, missing)");
     test("/* @__PURE__ */ (x => body())(first(), second())", "first(), second()");
+    test("/* @__PURE__ */ ((x, y) => f(x, y))(1, 2, first(), second())", "first(), second()");
     test_smallest("const x = /* @__PURE__ */ (function(y) { return f() })(arg())", "arg()");
     test("use(/* @__PURE__ */ (x => f())(arg()))", "use((arg(), /* @__PURE__ */ f()))");
     test_options(
