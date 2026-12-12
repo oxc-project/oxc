@@ -1,5 +1,3 @@
-use memchr::memchr;
-
 use oxc_data_structures::branch_hints::cold_path;
 use oxc_span::Span;
 use oxc_syntax::identifier::is_identifier_part;
@@ -8,7 +6,7 @@ use crate::{config::LexerConfig as Config, diagnostics};
 
 use super::{
     Kind, Lexer, Token, cold_branch,
-    search::{SafeByteMatchTable, byte_search, safe_byte_match_table},
+    search::{SEARCH_BATCH_SIZE, SafeByteMatchTable, byte_search, safe_byte_match_table},
 };
 
 static NOT_ASCII_JSX_ID_CONTINUE_TABLE: SafeByteMatchTable =
@@ -37,20 +35,42 @@ impl<C: Config> Lexer<'_, C> {
 
         // Skip opening quote
         // SAFETY: Caller guarantees next byte is ASCII, so `.add(1)` is a UTF-8 char boundary
-        let after_opening_quote = unsafe { self.source.position().add(1) };
-        let remaining = self.source.str_from_pos_to_end(after_opening_quote);
+        let mut pos = unsafe { self.source.position().add(1) };
 
-        let len = memchr(delimiter, remaining.as_bytes());
-        if let Some(len) = len {
-            // SAFETY: `after_opening_quote` + `len` is position of delimiter.
-            // Caller guarantees delimiter is ASCII, so 1 byte after it is a UTF-8 char boundary.
-            let after_closing_quote = unsafe { after_opening_quote.add(len + 1) };
-            self.source.set_position(after_closing_quote);
-            Kind::Str
-        } else {
-            self.source.advance_to_end();
-            self.error(diagnostics::unterminated_string(self.unterminated_range()));
-            Kind::Eof
+        // Search for the closing quote, or a zero byte, a batch of bytes at a time.
+        // The source is followed by zero bytes, so no check for the end of the source is needed
+        // until a zero byte is found.
+        loop {
+            // SAFETY: `pos` is in bounds, or at end of source. It is only advanced past bytes
+            // which are not 0, and the byte at the end of the source is 0.
+            let batch: [u8; SEARCH_BATCH_SIZE] = unsafe { pos.read_array() };
+            let Some(index) = batch.iter().position(|&byte| byte == delimiter || byte == 0) else {
+                // SAFETY: No byte in the batch is 0, so all of the batch is within the source
+                pos = unsafe { pos.add(SEARCH_BATCH_SIZE) };
+                continue;
+            };
+
+            // SAFETY: Byte at `index` is within the source, or is the first byte after it
+            pos = unsafe { pos.add(index) };
+            if batch[index] == delimiter {
+                // SAFETY: `pos` is position of delimiter.
+                // Caller guarantees delimiter is ASCII, so 1 byte after it is a UTF-8 char boundary.
+                let after_closing_quote = unsafe { pos.add(1) };
+                self.source.set_position(after_closing_quote);
+                return Kind::Str;
+            }
+
+            if pos.is_end_of(&self.source) {
+                return cold_branch(|| {
+                    self.source.advance_to_end();
+                    self.error(diagnostics::unterminated_string(self.unterminated_range()));
+                    Kind::Eof
+                });
+            }
+
+            // A NUL character, which is legal in a JSX string. Continue searching after it.
+            // SAFETY: Byte at `pos` is 0, which is ASCII, and is not the end of the source
+            pos = unsafe { pos.add(1) };
         }
     }
 
@@ -125,13 +145,11 @@ impl<C: Config> Lexer<'_, C> {
         self.token_start = start;
         self.consume_char();
 
-        // Consume bytes which are part of identifier tail
+        // Consume bytes which are part of identifier tail.
+        // At EOF, `next_byte` is 0, which ends an identifier, as a NUL character does.
         let next_byte = byte_search! {
             lexer: self,
             table: NOT_ASCII_JSX_ID_CONTINUE_TABLE,
-            handle_eof: {
-                return self.finish_next_retokenized(Kind::Ident);
-            },
         };
 
         // Found a matching byte.

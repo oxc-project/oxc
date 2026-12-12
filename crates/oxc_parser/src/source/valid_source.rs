@@ -19,15 +19,14 @@ use super::Source;
 /// - Valid UTF-8.
 /// - No longer than [`MAX_LEN`].
 ///
-/// There are 2 ways to create a `ValidSource`, both of which perform the validation:
+/// - Followed by [`Source::PADDING`] zero bytes.
 ///
-/// - [`ValidSource::new`] creates one from a [`Source`].
-///   Its source text is followed by [`Source::PADDING`] zero bytes.
-/// - [`ValidSource::from_str`] creates one from a `&str`, without copying it.
-///   Its source text is *not* followed by padding.
+/// [`ValidSource::new`] is the only way to create a `ValidSource`. It creates one from
+/// a [`Source`], and performs the validation. The padding comes from the `Source`.
 ///
-/// So the parser and lexer must not rely on the padding. They must not read past the end
-/// of the source text.
+/// The lexer relies on the padding. It reads past the end of the source text, into the padding,
+/// and uses the zero byte which follows the source text as a sentinel for end of file,
+/// instead of comparing its position to the end of the source text before each read.
 ///
 /// `ParserImpl::new` takes a `ValidSource`, so a `ParserImpl` cannot be created for source text
 /// which has not been validated.
@@ -38,15 +37,15 @@ use super::Source;
 //
 // # Invariants
 //
-// 1. `ptr` points to a region of memory `len` bytes long.
-// 2. `ptr` is valid for reading all of that region, for the whole of `'a`.
+// 1. `ptr` points to a region of memory `len + Source::PADDING` bytes long.
+// 2. `ptr` is valid for reading all of that region, for as long as this `ValidSource`,
+//    or anything created from it which can read the padding (a `Lexer`, and its
+//    `SourcePosition`s), exists. It is valid for reading the first `len` bytes of the region
+//    for the whole of `'a`.
 // 3. The first `len` bytes of the region are valid UTF-8.
 // 4. Nothing writes to those `len` bytes during `'a`.
-// 5. If this `ValidSource` was created from a `Source`:
-//    The `Source::PADDING` bytes after them are zero. Nothing writes to them while
-//    this `ValidSource`, or anything created from it which can read the padding
-//    (a `Lexer`, and its `SourcePosition`s), exists.
-//    A `ValidSource` created from a `&str` has no padding.
+// 5. The `Source::PADDING` bytes after them are zero. Nothing writes to them while
+//    this `ValidSource`, or anything created from it which can read the padding, exists.
 // 6. `len <= MAX_LEN`.
 //
 // (5) is weaker than (4) because the padding of a section of a `Source` is only borrowed
@@ -90,29 +89,6 @@ impl<'a> ValidSource<'a> {
         Ok(Self { ptr, len, source_type, allocator })
     }
 
-    /// Create a [`ValidSource`] from a `&str`, without copying it.
-    ///
-    /// The source text is not followed by padding.
-    ///
-    /// # Errors
-    ///
-    /// Returns the [`ParserDiagnostic`] to report, if source text is longer than [`MAX_LEN`].
-    #[inline]
-    pub fn from_str(
-        source_text: &'a str,
-        source_type: SourceType,
-        allocator: &'a Allocator,
-    ) -> Result<Self, ParserDiagnostic<'a>> {
-        if source_text.len() > MAX_LEN {
-            return Err(diagnostics::overlong_source());
-        }
-
-        // `source_text` is a `&'a str`, so its bytes are valid UTF-8, are valid for reads for `'a`,
-        // and nothing writes to them during `'a`
-        let ptr = NonNull::from(source_text).cast::<u8>();
-        Ok(Self { ptr, len: source_text.len(), source_type, allocator })
-    }
-
     /// Get source text.
     #[inline]
     pub fn source_text(&self) -> &'a str {
@@ -126,8 +102,8 @@ impl<'a> ValidSource<'a> {
     /// Get pointer to start of source text.
     ///
     /// The pointer is valid for reading the source text for the whole of `'a`.
-    /// It is not valid for reading past the end of the source text.
-    /// A `ValidSource` created from a `&str` has no padding.
+    /// It is also valid for reading the [`Source::PADDING`] zero bytes which follow the source
+    /// text, for as long as this `ValidSource`, or a `Lexer` created from it, exists.
     #[inline]
     pub fn as_ptr(&self) -> *const u8 {
         self.ptr.as_ptr().cast_const()
