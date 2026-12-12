@@ -1,6 +1,7 @@
-use std::borrow::Cow;
-
-use oxc_ast::{AstKind, StaticPropertyName, ast::ClassElement};
+use oxc_ast::{
+    AstKind,
+    ast::{ClassElement, MethodDefinitionKind},
+};
 use oxc_diagnostics::OxcDiagnostic;
 use oxc_macros::declare_oxc_lint;
 use oxc_span::{GetSpan, Span};
@@ -137,19 +138,27 @@ impl Rule for NoStaticOnlyClass {
             for (idx, item) in ele_arr.iter().enumerate() {
                 match item {
                     ClassElement::MethodDefinition(v) => {
+                        // Object literals can't have decorators or overload signatures.
+                        if !v.decorators.is_empty() || v.value.body.is_none() {
+                            return fixer.noop();
+                        }
                         let not_last = idx != len - 1;
                         let (key, value) = (&v.key, &v.value);
                         let name = if v.key.is_computed() {
                             format!("[{}]", ctx.source_range(key.span()))
                         } else {
-                            let name = key
-                                .literal_name()
-                                .and_then(StaticPropertyName::into_cow_str)
-                                .map(Cow::into_owned);
-                            let Some(name) = name else {
-                                return fixer.noop();
-                            };
-                            name
+                            ctx.source_range(key.span()).to_string()
+                        };
+                        // `value` starts at the parameters, so keep the keywords before the name.
+                        let modifiers = match v.kind {
+                            MethodDefinitionKind::Get => "get ",
+                            MethodDefinitionKind::Set => "set ",
+                            _ => match (value.r#async, value.generator) {
+                                (true, true) => "async *",
+                                (true, false) => "async ",
+                                (false, true) => "*",
+                                (false, false) => "",
+                            },
                         };
 
                         // we need to check is there have a trailing semicolon
@@ -169,25 +178,19 @@ impl Rule for NoStaticOnlyClass {
                         if let Some(pos) = target_semicolon_pos {
                             rule_fixes.push(fixer.delete_range(Span::sized(pos, 1)));
                         }
-                        let replacement = format!("{name}{},", ctx.source_range(value.span()));
+                        let replacement =
+                            format!("{modifiers}{name}{},", ctx.source_range(value.span()));
                         rule_fixes.push(fixer.replace(v.span, replacement));
                     }
                     ClassElement::PropertyDefinition(v) => {
-                        if v.type_annotation.is_some() {
+                        if v.type_annotation.is_some() || !v.decorators.is_empty() {
                             return fixer.noop();
                         }
                         let (key, value) = (&v.key, &v.value);
                         let name = if v.key.is_computed() {
                             format!("[{}]", ctx.source_range(key.span()))
                         } else {
-                            let name = key
-                                .literal_name()
-                                .and_then(StaticPropertyName::into_cow_str)
-                                .map(Cow::into_owned);
-                            let Some(name) = name else {
-                                return fixer.noop();
-                            };
-                            name
+                            ctx.source_range(key.span()).to_string()
                         };
                         let value_str = if value.is_none() {
                             "undefined"
@@ -321,11 +324,33 @@ fn test() {
     ];
 
     let fix = vec![
-        (r#"class A { static "\uD800"() {} }"#, r#"class A { static "\uD800"() {} }"#),
-        (r#"class A { static "\uDC00" = 1; }"#, r#"class A { static "\uDC00" = 1; }"#),
+        (r#"class A { static "\uD800"() {} }"#, r#"const A = { "\uD800"() {}, }"#),
+        (r#"class A { static "\uDC00" = 1; }"#, r#"const A = { "\uDC00": 1, }"#),
         (
             r#"class A { static a() {}; static "\uD800"() {} }"#,
-            r#"class A { static a() {}; static "\uD800"() {} }"#,
+            r#"const A = { a() {}, "\uD800"() {}, }"#,
+        ),
+        (
+            "class A { static get a() { return 1; } static set a(v) {} }",
+            "const A = { get a() { return 1; }, set a(v) {}, }",
+        ),
+        (
+            "class A { static async a() { await b; } static *b() {} static async *c() {} }",
+            "const A = { async a() { await b; }, *b() {}, async *c() {}, }",
+        ),
+        (
+            "class A { static async [a]() {} static get [b]() { return 1; } }",
+            "const A = { async [a]() {}, get [b]() { return 1; }, }",
+        ),
+        (
+            "class A { static 'a-b'() {} static \"c-d\" = 1; static 0x10 = 2; }",
+            "const A = { 'a-b'() {}, \"c-d\": 1, 0x10: 2, }",
+        ),
+        ("class A { @dec static a() {} }", "class A { @dec static a() {} }"),
+        ("class A { @dec static a = 1; }", "class A { @dec static a = 1; }"),
+        (
+            "class A { static a(): void; static a(b?: number) {} }",
+            "class A { static a(): void; static a(b?: number) {} }",
         ),
         ("class A { static a() {}; }", "const A = { a() {}, }"),
         ("class A { static a() {} }", "const A = { a() {}, }"),
