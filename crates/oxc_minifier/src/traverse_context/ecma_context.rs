@@ -15,7 +15,7 @@ use oxc_ecmascript::{
 };
 use oxc_semantic::{IsGlobalReference, SymbolId};
 use oxc_span::Span;
-use oxc_str::{Ident, format_str};
+use oxc_str::{Ident, format_ident, format_str};
 use oxc_syntax::{
     node::NodeId,
     reference::{ReferenceFlags, ReferenceId},
@@ -544,16 +544,23 @@ impl<'a> TraverseCtx<'a, MinifierState<'a>> {
     /// count it in the binding's reference counts.
     ///
     /// Use it to give a copied identifier its own reference (`clone_in` leaves
-    /// `reference_id` unset). The minifier only mints references in read
-    /// positions; a write target is moved, never minted, so its flags come
-    /// from the original reference.
+    /// `reference_id` unset).
     #[cfg_attr(debug_assertions, track_caller)]
     pub fn create_read_reference(
         &mut self,
         name: Ident<'_>,
         symbol_id: Option<SymbolId>,
     ) -> ReferenceId {
-        let flags = ReferenceFlags::Read;
+        self.create_reference(name, symbol_id, ReferenceFlags::Read)
+    }
+
+    #[cfg_attr(debug_assertions, track_caller)]
+    fn create_reference(
+        &mut self,
+        name: Ident<'_>,
+        symbol_id: Option<SymbolId>,
+        flags: ReferenceFlags,
+    ) -> ReferenceId {
         let reference_id = self.scoping.create_reference(name, symbol_id, flags);
         #[cfg(debug_assertions)]
         self.state.oracle_journal.record_reference(
@@ -565,6 +572,47 @@ impl<'a> TraverseCtx<'a, MinifierState<'a>> {
             self.state.symbols.record_reference(symbol_id, flags);
         }
         reference_id
+    }
+
+    pub(crate) fn promote_iife_parameter(
+        &mut self,
+        param: &BindingIdentifier<'a>,
+    ) -> Option<(Ident<'a>, AssignmentTarget<'a>)> {
+        let scoping = self.scoping.scoping();
+        let index = self.state.last_iife_temp.get_or_insert_with(|| {
+            scoping
+                .symbol_names()
+                .chain(scoping.root_unresolved_references().keys().map(Ident::as_str))
+                .filter_map(|name| name.strip_prefix('_')?.parse::<u32>().ok())
+                .max()
+                .unwrap_or(0)
+        });
+        *index = index.checked_add(1)?;
+        let name = format_ident!(self.ast.allocator(), "_{index}");
+
+        let symbol_id = param.symbol_id();
+        let from = scoping.symbol_scope_id(symbol_id);
+        let frame = self.state.body_frames.last_mut();
+        let scoping = self.scoping.scoping_mut();
+        scoping.rename_symbol(symbol_id, from, name);
+        scoping.move_binding_by_symbol_id(from, frame.scope_id, symbol_id);
+
+        let span = param.span;
+        let vars = frame.iife_vars.get_or_insert_with(|| {
+            VariableDeclaration::boxed(span, VariableDeclarationKind::Var, [], false, &self.ast)
+        });
+        let binding =
+            BindingPattern::new_binding_identifier_with_symbol_id(span, name, symbol_id, &self.ast);
+        vars.declarations
+            .push(VariableDeclarator::new(span, binding, None, None, false, &self.ast));
+        let reference_id = self.create_reference(name, Some(symbol_id), ReferenceFlags::Write);
+        let target = AssignmentTarget::new_assignment_target_identifier_with_reference_id(
+            span,
+            name,
+            reference_id,
+            self,
+        );
+        Some((name, target))
     }
 
     /// Build `name` as an identifier expression with a fresh read reference,

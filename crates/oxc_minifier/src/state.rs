@@ -1,4 +1,5 @@
-use oxc_allocator::{Allocator, ArenaVec, BitSet};
+use oxc_allocator::{Allocator, ArenaBox, ArenaVec, BitSet};
+use oxc_ast::ast::VariableDeclaration;
 use oxc_data_structures::stack::NonEmptyStack;
 use oxc_semantic::Scoping;
 use oxc_span::{SourceType, Span};
@@ -107,7 +108,7 @@ impl<'a> PassChanges<'a> {
 }
 
 /// State associated with one enclosing function body or the program root.
-pub struct BodyFrame {
+pub struct BodyFrame<'a> {
     /// Semantic scope containing the body's top-level statements.
     pub scope_id: ScopeId,
 
@@ -120,6 +121,8 @@ pub struct BodyFrame {
     /// used to distinguish initialized and uninitialized derived-constructor
     /// `this` accesses.
     pub this_initialized_at: Option<u32>,
+
+    pub iife_vars: Option<ArenaBox<'a, VariableDeclaration<'a>>>,
 }
 
 pub struct MinifierState<'a> {
@@ -138,7 +141,9 @@ pub struct MinifierState<'a> {
 
     /// One frame per enclosing function body (program root at the bottom).
     /// Pushed by `enter_function_body` and popped by `exit_function_body`.
-    pub body_frames: NonEmptyStack<BodyFrame>,
+    pub body_frames: NonEmptyStack<BodyFrame<'a>>,
+
+    pub(crate) last_iife_temp: Option<u32>,
 
     /// Statement-list rewrites can revisit a statement after later declarators have been
     /// traversed. Symbol values cannot establish initialization order during those rewrites.
@@ -183,7 +188,9 @@ impl<'a> MinifierState<'a> {
                 scope_id: scoping.root_scope_id(),
                 hoisted_var_inlining_unsafe: false,
                 this_initialized_at: None,
+                iife_vars: None,
             }),
+            last_iife_temp: None,
             reprocessing_statements: false,
             pass_changes: PassChanges::new(scoping.references_len(), allocator),
             dirty_statement_scratch: ArenaVec::new_in(&allocator),
