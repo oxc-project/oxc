@@ -78,6 +78,30 @@ fn unwrap_iife_statement_block() {
 }
 
 #[test]
+fn unwrap_iife_control_flow() {
+    test_smallest(
+        "export function run(value) { (function() { if (value === undefined) throw Error(); for (const item of value) console.log(item) })() }",
+        "export function run(value) { if (value === void 0) throw Error(); for (let item of value) console.log(item) }",
+    );
+    test(
+        "(() => { for (let item of items) { if (skip(item)) continue; if (stop(item)) break; save(item) } })()",
+        "for (let item of items) if (!skip(item)) { if (stop(item)) break; save(item) }",
+    );
+    test(
+        "(function() { switch (kind) { case 1: run(); break; case 2: wait(); break; default: throw fail() } })()",
+        "switch (kind) { case 1: run(); break; case 2: wait(); break; default: throw fail() }",
+    );
+    test(
+        "(() => { try { run() } catch (err) { log(err) } finally { cleanup() } return finish() })()",
+        "try { run() } catch (err) { log(err) } finally { cleanup() } finish()",
+    );
+    test(
+        "(function() { if (bad) throw fail(); save(() => { var x = read(); return x + x }) })()",
+        "if (bad) throw fail(); save(() => { var x = read(); return x + x })",
+    );
+}
+
+#[test]
 fn preserve_iife_statement_scope() {
     for source in [
         "use((() => { let x = read(); return save(x, x) })())",
@@ -95,6 +119,14 @@ fn preserve_iife_statement_scope() {
         "(x => { let y = read(); log(x, y, y) })(arg())",
         "(() => { let x = read(); log(x, x) })(arg())",
         "(() => { if (stop) return; let x = read(); log(x, x) })()",
+        "(() => { try { if (stop) return } finally { cleanup() } next() })()",
+        "(() => { for (var item of items) save(item) })()",
+        "(() => { for (var i = 0; i < n; i++) save(i) })()",
+        "(() => { if (ok) { var x = read(); log(x, x) } })()",
+        "(() => { if (ok) { function f() {} use(f, f) } })()",
+        "(function() { if (bad) throw fail(); save(() => this) })()",
+        "(function() { if (bad) throw fail(); return report(arguments) })()",
+        "(() => { outer: for (;;) for (let item of items) if (stop(item)) break outer })()",
     ] {
         test_same(source);
     }
@@ -102,6 +134,7 @@ fn preserve_iife_statement_scope() {
         "async function f() { (function() { let await = read(); log(await, await) })() }",
         "function* f() { (() => { let yield = read(); log(yield, yield) })() }",
         "(function() { 'use strict'; let x = read(); log(x, x) })()",
+        "(function() { with (obj) run() })()",
     ] {
         test_same_options_source_type(source, SourceType::cjs(), &default_options());
     }
