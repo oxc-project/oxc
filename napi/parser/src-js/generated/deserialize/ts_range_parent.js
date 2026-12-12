@@ -56,6 +56,7 @@ export function resetBuffer() {
 }
 
 function deserializeProgram(pos) {
+  var _0;
   let start = int32[pos >> 2],
     end = int32[(pos >> 2) + 1],
     program = (parent = {
@@ -68,7 +69,9 @@ function deserializeProgram(pos) {
       range: [start, end],
       parent: null,
     });
-  program.hashbang = deserializeOptionHashbang(pos + 56);
+  program.hashbang =
+    ((_0 = pos + 56),
+    int32[(_0 >> 2) + 4] === 0 && int32[(_0 >> 2) + 5] === 0 ? null : deserializeHashbang(_0));
   let body = deserializeVecDirective(pos + 88);
   program.body = deserializeVecStatement(pos + 112, body);
   parent = null;
@@ -606,24 +609,23 @@ function deserializeTaggedTemplateExpression(pos) {
 }
 
 function deserializeTemplateElement(pos) {
+  var _19, _1;
   let tail = uint8[pos + 12] === 1,
     start = int32[pos >> 2] - 1,
     end = int32[(pos >> 2) + 1] + 2 - tail;
   return {
     type: "TemplateElement",
-    value: deserializeTemplateElementValue(pos + 16),
+    value:
+      ((_1 = pos + 16),
+      {
+        raw: deserializeStr(_1),
+        cooked: ((_19 = _1 + 16), uint8[_19 + 12] === 2 ? null : deserializeJSStr(_19)),
+      }),
     tail,
     start,
     end,
     range: [start, end],
     parent,
-  };
-}
-
-function deserializeTemplateElementValue(pos) {
-  return {
-    raw: deserializeStr(pos),
-    cooked: deserializeOptionJSStr(pos + 16),
   };
 }
 
@@ -1733,6 +1735,7 @@ function deserializeExpressionStatement(pos) {
 }
 
 function deserializeIfStatement(pos) {
+  var _2;
   let start,
     end,
     previousParent = parent,
@@ -1748,7 +1751,7 @@ function deserializeIfStatement(pos) {
     });
   node.test = deserializeExpression(pos + 16);
   node.consequent = deserializeStatement(pos + 32);
-  node.alternate = deserializeOptionStatement(pos + 48);
+  node.alternate = ((_2 = pos + 48), uint8[_2] === 255 ? null : deserializeStatement(_2));
   parent = previousParent;
   return node;
 }
@@ -1792,6 +1795,7 @@ function deserializeWhileStatement(pos) {
 }
 
 function deserializeForStatement(pos) {
+  var _3;
   let start,
     end,
     previousParent = parent,
@@ -1806,7 +1810,7 @@ function deserializeForStatement(pos) {
       range: [start, end],
       parent,
     });
-  node.init = deserializeOptionForStatementInit(pos + 16);
+  node.init = ((_3 = pos + 16), uint8[_3] === 255 ? null : deserializeForStatementInit(_3));
   node.test = deserializeOptionExpression(pos + 32);
   node.update = deserializeOptionExpression(pos + 48);
   node.body = deserializeStatement(pos + 64);
@@ -2132,6 +2136,7 @@ function deserializeThrowStatement(pos) {
 }
 
 function deserializeTryStatement(pos) {
+  var _4, _5;
   let start,
     end,
     previousParent = parent,
@@ -2146,13 +2151,22 @@ function deserializeTryStatement(pos) {
       parent,
     });
   node.block = deserializeBlockStatement(int32[(pos >> 2) + 4]);
-  node.handler = deserializeOptionBoxCatchClause(pos + 24);
-  node.finalizer = deserializeOptionBoxBlockStatement(pos + 32);
+  node.handler =
+    ((_4 = pos + 24),
+    int32[_4 >> 2] === 0 && int32[(_4 >> 2) + 1] === 0
+      ? null
+      : deserializeCatchClause(int32[_4 >> 2]));
+  node.finalizer =
+    ((_5 = pos + 32),
+    int32[_5 >> 2] === 0 && int32[(_5 >> 2) + 1] === 0
+      ? null
+      : deserializeBlockStatement(int32[_5 >> 2]));
   parent = previousParent;
   return node;
 }
 
 function deserializeCatchClause(pos) {
+  var _6;
   let start,
     end,
     previousParent = parent,
@@ -2165,7 +2179,7 @@ function deserializeCatchClause(pos) {
       range: [start, end],
       parent,
     });
-  node.param = deserializeOptionCatchParameter(pos + 16);
+  node.param = ((_6 = pos + 16), uint8[_6 + 16] === 255 ? null : deserializeCatchParameter(_6));
   node.body = deserializeBlockStatement(int32[(pos >> 2) + 14]);
   parent = previousParent;
   return node;
@@ -2348,6 +2362,7 @@ function deserializeBindingRestElement(pos) {
 }
 
 function deserializeFunction(pos) {
+  var _7;
   let start,
     end,
     previousParent = parent,
@@ -2376,7 +2391,11 @@ function deserializeFunction(pos) {
   node.typeParameters = deserializeOptionBoxTSTypeParameterDeclaration(pos + 48);
   node.params = params;
   node.returnType = deserializeOptionBoxTSTypeAnnotation(pos + 72);
-  node.body = deserializeOptionBoxFunctionBody(pos + 80);
+  node.body =
+    ((_7 = pos + 80),
+    int32[_7 >> 2] === 0 && int32[(_7 >> 2) + 1] === 0
+      ? null
+      : deserializeFunctionBody(int32[_7 >> 2]));
   parent = previousParent;
   return node;
 }
@@ -2990,6 +3009,7 @@ function deserializeImportExpression(pos) {
 }
 
 function deserializeImportDeclaration(pos) {
+  var _8;
   let start,
     end,
     previousParent = parent,
@@ -3005,7 +3025,11 @@ function deserializeImportDeclaration(pos) {
       range: [start, end],
       parent,
     }),
-    specifiers = deserializeOptionVecImportDeclarationSpecifier(pos + 16);
+    specifiers =
+      ((_8 = pos + 16),
+      int32[_8 >> 2] === 0 && int32[(_8 >> 2) + 1] === 0
+        ? null
+        : deserializeVecImportDeclarationSpecifier(_8));
   specifiers === null && (specifiers = []);
   let withClause = deserializeOptionBoxWithClause(pos + 88);
   node.specifiers = specifiers;
@@ -3093,10 +3117,6 @@ function deserializeImportNamespaceSpecifier(pos) {
   node.local = deserializeBindingIdentifier(pos + 16);
   parent = previousParent;
   return node;
-}
-
-function deserializeWithClause(pos) {
-  return { attributes: deserializeVecImportAttribute(pos + 16) };
 }
 
 function deserializeImportAttribute(pos) {
@@ -3221,6 +3241,7 @@ function deserializeExportDefaultDeclaration(pos) {
 }
 
 function deserializeExportAllDeclaration(pos) {
+  var _9;
   let start,
     end,
     previousParent = parent,
@@ -3236,7 +3257,7 @@ function deserializeExportAllDeclaration(pos) {
       parent,
     }),
     withClause = deserializeOptionBoxWithClause(pos + 120);
-  node.exported = deserializeOptionModuleExportName(pos + 16);
+  node.exported = ((_9 = pos + 16), uint8[_9] === 255 ? null : deserializeModuleExportName(_9));
   node.source = deserializeStringLiteral(pos + 72);
   node.attributes = withClause === null ? [] : withClause.attributes;
   parent = previousParent;
@@ -3485,6 +3506,7 @@ function deserializeBigIntLiteral(pos) {
 }
 
 function deserializeRegExpLiteral(pos) {
+  var _10;
   let start = int32[pos >> 2],
     end = int32[(pos >> 2) + 1],
     previousParent = parent,
@@ -3501,7 +3523,12 @@ function deserializeRegExpLiteral(pos) {
       range: [start, end],
       parent,
     }),
-    regex = deserializeRegExp(pos + 16),
+    regex =
+      ((_10 = pos + 16),
+      {
+        pattern: deserializeStr(_10),
+        flags: deserializeRegExpFlags(_10 + 24),
+      }),
     value = null;
   try {
     value = new RegExp(regex.pattern, regex.flags);
@@ -3510,13 +3537,6 @@ function deserializeRegExpLiteral(pos) {
   node.regex = regex;
   parent = previousParent;
   return node;
-}
-
-function deserializeRegExp(pos) {
-  return {
-    pattern: deserializeStr(pos),
-    flags: deserializeRegExpFlags(pos + 24),
-  };
 }
 
 function deserializeRegExpFlags(pos) {
@@ -3535,6 +3555,7 @@ function deserializeRegExpFlags(pos) {
 }
 
 function deserializeJSXElement(pos) {
+  var _11;
   let start,
     end,
     previousParent = parent,
@@ -3548,7 +3569,11 @@ function deserializeJSXElement(pos) {
       range: [start, end],
       parent,
     }),
-    closingElement = deserializeOptionBoxJSXClosingElement(pos + 48),
+    closingElement =
+      ((_11 = pos + 48),
+      int32[_11 >> 2] === 0 && int32[(_11 >> 2) + 1] === 0
+        ? null
+        : deserializeJSXClosingElement(int32[_11 >> 2])),
     openingElement = deserializeJSXOpeningElement(int32[(pos >> 2) + 4]);
   closingElement === null && (openingElement.selfClosing = true);
   node.openingElement = openingElement;
@@ -3881,6 +3906,7 @@ function deserializeJSXAttributeItem(pos) {
 }
 
 function deserializeJSXAttribute(pos) {
+  var _12;
   let start,
     end,
     previousParent = parent,
@@ -3894,7 +3920,7 @@ function deserializeJSXAttribute(pos) {
       parent,
     });
   node.name = deserializeJSXAttributeName(pos + 16);
-  node.value = deserializeOptionJSXAttributeValue(pos + 32);
+  node.value = ((_12 = pos + 32), uint8[_12] === 255 ? null : deserializeJSXAttributeValue(_12));
   parent = previousParent;
   return node;
 }
@@ -5211,12 +5237,17 @@ function deserializeTSTypePredicateName(pos) {
 }
 
 function deserializeTSExternalModuleDeclaration(pos) {
+  var _13;
   let start = int32[pos >> 2],
     end = int32[(pos >> 2) + 1],
     declare = uint8[pos + 80] === 1,
     previousParent = parent,
     withClause = deserializeOptionBoxWithClause(pos + 64),
-    body = deserializeOptionBoxTSModuleBlock(pos + 72),
+    body =
+      ((_13 = pos + 72),
+      int32[_13 >> 2] === 0 && int32[(_13 >> 2) + 1] === 0
+        ? null
+        : deserializeTSModuleBlock(int32[_13 >> 2])),
     node = (parent = {
       type: "TSModuleDeclaration",
       id: null,
@@ -5461,6 +5492,7 @@ function deserializeTSTypeQueryExprName(pos) {
 }
 
 function deserializeTSImportType(pos) {
+  var _14, _15;
   let start,
     end,
     previousParent = parent,
@@ -5476,8 +5508,13 @@ function deserializeTSImportType(pos) {
       parent,
     });
   node.source = deserializeStringLiteral(pos + 16);
-  node.options = deserializeOptionBoxObjectExpression(pos + 64);
-  node.qualifier = deserializeOptionTSImportTypeQualifier(pos + 72);
+  node.options =
+    ((_14 = pos + 64),
+    int32[_14 >> 2] === 0 && int32[(_14 >> 2) + 1] === 0
+      ? null
+      : deserializeObjectExpression(int32[_14 >> 2]));
+  node.qualifier =
+    ((_15 = pos + 72), uint8[_15] === 2 ? null : deserializeTSImportTypeQualifier(_15));
   node.typeArguments = deserializeOptionBoxTSTypeParameterInstantiation(pos + 88);
   parent = previousParent;
   return node;
@@ -5985,9 +6022,12 @@ function deserializeImportImportName(pos) {
 }
 
 function deserializeExportEntry(pos) {
+  var _16;
   let start, end;
   return {
-    moduleRequest: deserializeOptionNameSpan(pos + 16),
+    moduleRequest:
+      ((_16 = pos + 16),
+      int32[(_16 >> 2) + 2] === 0 && int32[(_16 >> 2) + 3] === 0 ? null : deserializeNameSpan(_16)),
     importName: deserializeExportImportName(pos + 40),
     exportName: deserializeExportExportName(pos + 72),
     localName: deserializeExportLocalName(pos + 104),
@@ -6259,29 +6299,40 @@ function deserializeUpdateOperator(pos) {
 }
 
 function deserializeRawTransferData(pos) {
+  var _17;
   return {
     program: deserializeProgram(pos),
     comments: deserializeVecComment(pos + 144),
-    module: deserializeEcmaScriptModule(pos + 168),
+    module:
+      ((_17 = pos + 168),
+      {
+        hasModuleSyntax: uint8[_17 + 96] === 1,
+        staticImports: deserializeVecStaticImport(_17),
+        staticExports: deserializeVecStaticExport(_17 + 24),
+        dynamicImports: deserializeVecDynamicImport(_17 + 48),
+        importMetas: deserializeVecSpan(_17 + 72),
+      }),
     errors: deserializeVecError(pos + 272),
   };
 }
 
 function deserializeError(pos) {
+  var _20, _18;
   return {
     severity: deserializeErrorSeverity(pos + 80),
     message: deserializeStr(pos),
     labels: deserializeVecErrorLabel(pos + 16),
     helpMessage: deserializeOptionStr(pos + 40),
     codeframe: deserializeStr(pos + 56),
-    code: deserializeOptionBoxErrorCode(pos + 72),
-  };
-}
-
-function deserializeErrorCode(pos) {
-  return {
-    scope: deserializeOptionStr(pos),
-    name: deserializeOptionStr(pos + 16),
+    code:
+      ((_18 = pos + 72),
+      int32[_18 >> 2] === 0 && int32[(_18 >> 2) + 1] === 0
+        ? null
+        : ((_20 = int32[_18 >> 2]),
+          {
+            scope: deserializeOptionStr(_20),
+            name: deserializeOptionStr(_20 + 16),
+          })),
   };
 }
 
@@ -6305,16 +6356,6 @@ function deserializeErrorLabel(pos) {
     start: (start = int32[pos >> 2]),
     end: (end = int32[(pos >> 2) + 1]),
     range: [start, end],
-  };
-}
-
-function deserializeEcmaScriptModule(pos) {
-  return {
-    hasModuleSyntax: uint8[pos + 96] === 1,
-    staticImports: deserializeVecStaticImport(pos),
-    staticExports: deserializeVecStaticExport(pos + 24),
-    dynamicImports: deserializeVecDynamicImport(pos + 48),
-    importMetas: deserializeVecSpan(pos + 72),
   };
 }
 
@@ -6381,12 +6422,6 @@ function deserializeVecComment(pos) {
     pos += 24;
   }
   return arr;
-}
-
-function deserializeOptionHashbang(pos) {
-  return int32[(pos >> 2) + 4] === 0 && int32[(pos >> 2) + 5] === 0
-    ? null
-    : deserializeHashbang(pos);
 }
 
 function deserializeVecDirective(pos) {
@@ -6507,10 +6542,6 @@ function deserializeJSStr(pos) {
   return out;
 }
 
-function deserializeOptionJSStr(pos) {
-  return uint8[pos + 12] === 2 ? null : deserializeJSStr(pos);
-}
-
 function deserializeVecArgument(pos) {
   let pos32 = pos >> 2,
     len = int32[pos32 + 2];
@@ -6579,14 +6610,6 @@ function deserializeOptionBoxTSTypeAnnotation(pos) {
     : deserializeTSTypeAnnotation(int32[pos >> 2]);
 }
 
-function deserializeOptionStatement(pos) {
-  return uint8[pos] === 255 ? null : deserializeStatement(pos);
-}
-
-function deserializeOptionForStatementInit(pos) {
-  return uint8[pos] === 255 ? null : deserializeForStatementInit(pos);
-}
-
 function deserializeOptionLabelIdentifier(pos) {
   return int32[(pos >> 2) + 4] === 0 && int32[(pos >> 2) + 5] === 0
     ? null
@@ -6604,22 +6627,6 @@ function deserializeVecSwitchCase(pos) {
     pos += 56;
   }
   return arr;
-}
-
-function deserializeOptionBoxCatchClause(pos) {
-  return int32[pos >> 2] === 0 && int32[(pos >> 2) + 1] === 0
-    ? null
-    : deserializeCatchClause(int32[pos >> 2]);
-}
-
-function deserializeOptionBoxBlockStatement(pos) {
-  return int32[pos >> 2] === 0 && int32[(pos >> 2) + 1] === 0
-    ? null
-    : deserializeBlockStatement(int32[pos >> 2]);
-}
-
-function deserializeOptionCatchParameter(pos) {
-  return uint8[pos + 16] === 255 ? null : deserializeCatchParameter(pos);
 }
 
 function deserializeVecBindingProperty(pos) {
@@ -6670,12 +6677,6 @@ function deserializeOptionBoxTSThisParameter(pos) {
   return int32[pos >> 2] === 0 && int32[(pos >> 2) + 1] === 0
     ? null
     : deserializeTSThisParameter(int32[pos >> 2]);
-}
-
-function deserializeOptionBoxFunctionBody(pos) {
-  return int32[pos >> 2] === 0 && int32[(pos >> 2) + 1] === 0
-    ? null
-    : deserializeFunctionBody(int32[pos >> 2]);
 }
 
 function deserializeVecFormalParameter(pos) {
@@ -6757,16 +6758,12 @@ function deserializeVecImportDeclarationSpecifier(pos) {
   return arr;
 }
 
-function deserializeOptionVecImportDeclarationSpecifier(pos) {
-  return int32[pos >> 2] === 0 && int32[(pos >> 2) + 1] === 0
-    ? null
-    : deserializeVecImportDeclarationSpecifier(pos);
-}
-
 function deserializeOptionBoxWithClause(pos) {
   return int32[pos >> 2] === 0 && int32[(pos >> 2) + 1] === 0
     ? null
-    : deserializeWithClause(int32[pos >> 2]);
+    : (function deserializeWithClause(pos) {
+        return { attributes: deserializeVecImportAttribute(pos + 16) };
+      })(int32[pos >> 2]);
 }
 
 function deserializeVecImportAttribute(pos) {
@@ -6795,10 +6792,6 @@ function deserializeVecExportSpecifier(pos) {
   return arr;
 }
 
-function deserializeOptionModuleExportName(pos) {
-  return uint8[pos] === 255 ? null : deserializeModuleExportName(pos);
-}
-
 function deserializeOptionStr(pos) {
   return int32[pos >> 2] === 0 && int32[(pos >> 2) + 1] === 0 ? null : deserializeStr(pos);
 }
@@ -6816,12 +6809,6 @@ function deserializeVecJSXChild(pos) {
   return arr;
 }
 
-function deserializeOptionBoxJSXClosingElement(pos) {
-  return int32[pos >> 2] === 0 && int32[(pos >> 2) + 1] === 0
-    ? null
-    : deserializeJSXClosingElement(int32[pos >> 2]);
-}
-
 function deserializeVecJSXAttributeItem(pos) {
   let pos32 = pos >> 2,
     len = int32[pos32 + 2];
@@ -6833,10 +6820,6 @@ function deserializeVecJSXAttributeItem(pos) {
     pos += 16;
   }
   return arr;
-}
-
-function deserializeOptionJSXAttributeValue(pos) {
-  return uint8[pos] === 255 ? null : deserializeJSXAttributeValue(pos);
 }
 
 function deserializeVecTSEnumMember(pos) {
@@ -6921,30 +6904,8 @@ function deserializeVecTSSignature(pos) {
   return arr;
 }
 
-function deserializeOptionBoxTSModuleBlock(pos) {
-  return int32[pos >> 2] === 0 && int32[(pos >> 2) + 1] === 0
-    ? null
-    : deserializeTSModuleBlock(int32[pos >> 2]);
-}
-
-function deserializeOptionBoxObjectExpression(pos) {
-  return int32[pos >> 2] === 0 && int32[(pos >> 2) + 1] === 0
-    ? null
-    : deserializeObjectExpression(int32[pos >> 2]);
-}
-
-function deserializeOptionTSImportTypeQualifier(pos) {
-  return uint8[pos] === 2 ? null : deserializeTSImportTypeQualifier(pos);
-}
-
 function deserializeOptionTSMappedTypeModifierOperator(pos) {
   return uint8[pos] === 255 ? null : deserializeTSMappedTypeModifierOperator(pos);
-}
-
-function deserializeOptionNameSpan(pos) {
-  return int32[(pos >> 2) + 2] === 0 && int32[(pos >> 2) + 3] === 0
-    ? null
-    : deserializeNameSpan(pos);
 }
 
 function deserializeVecError(pos) {
@@ -6971,12 +6932,6 @@ function deserializeVecErrorLabel(pos) {
     pos += 24;
   }
   return arr;
-}
-
-function deserializeOptionBoxErrorCode(pos) {
-  return int32[pos >> 2] === 0 && int32[(pos >> 2) + 1] === 0
-    ? null
-    : deserializeErrorCode(int32[pos >> 2]);
 }
 
 function deserializeVecStaticImport(pos) {

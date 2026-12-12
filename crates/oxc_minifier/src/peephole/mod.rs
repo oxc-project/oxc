@@ -32,6 +32,7 @@ use oxc_span::GetSpan;
 
 use crate::{Traverse, TraverseCtx, generated::ancestor::Ancestor, state::BodyFrame};
 
+pub use self::inline_function::PlacementBindings;
 pub use self::normalize::{Normalize, NormalizeOptions};
 
 /// Stateless peephole optimizer. Configuration and the per-pass

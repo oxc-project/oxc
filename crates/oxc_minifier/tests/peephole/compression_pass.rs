@@ -144,6 +144,22 @@ fn iteration_counts() {
 }
 
 #[test]
+fn inline_nested_call_in_forward_declaration_in_same_pass() {
+    test_options_with_iterations(
+        "export function create() {
+            return run;
+            function run(value) { return helper(value); }
+            function helper(value) { return transform(value); }
+        }",
+        "export function create() {
+            return function(value) { return function(value) { return transform(value); }(value); };
+        }",
+        1,
+        &CompressOptions::smallest(),
+    );
+}
+
+#[test]
 fn dropped_reads_leave_reference_counts_in_same_pass() {
     // Folding the copy loop drops its read of `r` in `r[a - 1] = ...`, so the
     // same pass sees a single read left and inlines it.

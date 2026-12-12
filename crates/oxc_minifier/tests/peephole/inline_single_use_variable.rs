@@ -702,14 +702,7 @@ fn integration() {
         return args.concat(0)
         }
     ",
-        "
-        export function foo() {
-                return bar([...arguments]);
-        }
-        function bar(args) {
-                return args.concat(0);
-        }
-    ",
+        "export function foo() { return [...arguments, 0]; }",
     );
     test(
         "
