@@ -207,23 +207,21 @@ impl<'a> PeepholeOptimizations {
             {
                 return;
             }
-            let replacement = if call.arguments.is_empty() {
+            if call.arguments.is_empty() {
                 if !params.is_empty()
                     || (async_or_generator && !Self::is_expression_result_unused(ctx))
                 {
                     return;
                 }
-                Expression::new_void_0(span, ctx)
-            } else {
-                if async_or_generator
-                    || params.items.iter().any(|param| {
-                        !param.pattern.is_binding_identifier() || param.initializer.is_some()
-                    })
-                {
-                    return;
-                }
-                Self::prepend_iife_argument_effects(call, Expression::new_void_0(span, ctx), ctx)
-            };
+            } else if async_or_generator
+                || params.items.iter().any(|param| {
+                    !param.pattern.is_binding_identifier() || param.initializer.is_some()
+                })
+            {
+                return;
+            }
+            let replacement =
+                Self::prepend_iife_argument_effects(call, Expression::new_void_0(span, ctx), ctx);
             ctx.replace_expression(expr, replacement);
             return;
         }
