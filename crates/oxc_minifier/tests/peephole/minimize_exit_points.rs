@@ -1,6 +1,57 @@
 use crate::{test, test_same};
 
 #[test]
+fn test_nested_statement_termination() {
+    test("for (;;) if (condition) continue; else continue;", "for (;;) condition;");
+    test("function f() { a: if (condition) return; else return; }", "function f() { condition; }");
+    test("switch (x) { case 1: if (y) break; else break; case 2: break; }", "x === 1 && y;");
+    test(
+        "function f() { if (condition) { if (condition) return; return; } return; }",
+        "function f() { condition && condition; }",
+    );
+    test("function f() { if (a) for (;;); else return; }", "function f() { if (a) for (;;); }");
+    test(
+        "function f() { if (a) { if (b) return; else throw err; } else return; dead(); }",
+        "function f() { if (a) { if (b) return; throw err; } }",
+    );
+}
+
+#[test]
+fn test_nested_jump_boundaries() {
+    test(
+        "switch (x) { case 1: if (check()) break; else break; dead(); case 2: work(); }",
+        "switch (x) { case 1: check(); break; case 2: work(); }",
+    );
+    test_same("switch (x) { case 1: if (y) break; case 2: work(); }");
+    test(
+        "switch (x) { case 1: if (y) { a(); break; } else { b(); break; } case 2: work(); }",
+        "switch (x) { case 1: y ? a() : b(); break; case 2: work(); }",
+    );
+    test_same("switch (x) { case 1: if (y) break; work(); case 2: more(); }");
+    test(
+        "switch (x) { case 1: if (y) break; case check(): break; }",
+        "switch (x) { case 1: y; case check(): }",
+    );
+    test_same(
+        "outer: for (;;) { switch (x) { case 1: if (y) break outer; case 2: work(); } after(); }",
+    );
+    test(
+        "for (;;) { if (a) { if (check()) continue; continue; } work(); }",
+        "for (;;) a ? check() : work();",
+    );
+    test_same("for (;;) { try { if (y) continue; } catch {} work(); }");
+    test_same("switch (x) { case 1: try { work(); } finally { if (y) break; } }");
+    test_same("for (;;) try { work(); } finally { if (y) continue; }");
+    test_same("outer: for (;;) for (item of items) if (y) continue outer;");
+    test_same("do if (y) break; while (check());");
+    test("do if (y) break; while (false);", "do y; while (0);");
+    test(
+        "for (;;) switch (x) { case 1: if (y) continue; case 2: if (z) continue; }",
+        "for (;;) switch (x) { case 1: if (y) continue; case 2: z; }",
+    );
+}
+
+#[test]
 fn test_break_optimization() {
     test("f:{if(true){a();break f;}else;b();}", "f:{a();break f}"); // a();
     test("f:{if(false){a();break f;}else;b();break f;}", "f:{b();break f}"); // b();
@@ -31,15 +82,12 @@ fn test_break_optimization() {
 
 #[test]
 fn test_labeled_continue_optimization() {
-    test("a:while(true)continue a;", "for(;;)continue;"); // for(;;);
+    test("a:while(true)continue a;", "for(;;);");
     test(
         "x:while(x)y:while(y){if(a)continue x;if(b)continue x;}",
         "x:for(;x;)for(;y;)if(a||b)continue x;",
     );
-    test(
-        "x:while(x)y:while(y){if(a)continue y;if(b)continue y;}",
-        "for(;x;)for(;y;)if(a||b)continue;",
-    ); // for(;x;)for(;y;)a||b;
+    test("x:while(x)y:while(y){if(a)continue y;if(b)continue y;}", "for(;x;)for(;y;)a||b;");
     test(
         "x:while(x)y:while(y){if(a)continue x;if(b)continue y}",
         "x:for(;x;)for(;y;){if(a)continue x;b}",
@@ -163,7 +211,7 @@ fn test_while_continue_optimization() {
     test("while(true){if(true){a();continue;}else;b();}", "for(;;)a();");
     test("while(true){if(false){a();continue;}else;b();continue;}", "for(;;)b();");
     test("while(true){if(a()){b();continue;}else;c();}", "for(;;)a()?b():c()");
-    test("while(true){if(a()){b();}else{c();continue;}}", "for(;;)if(a())b();else{c();continue}"); // for(;;)a()?b():c();
+    test("while(true){if(a()){b();}else{c();continue;}}", "for(;;)a()?b():c();");
     test("while(true){if(a()){b();continue;}else;}", "for(;;)a()&&b()");
     test("while(true){if(a()){continue;}else{continue;} continue;}", "for(;;)a();");
     test("while(true){if(a()){continue;}else{continue;} b();}", "for(;;)a();");
@@ -172,27 +220,24 @@ fn test_while_continue_optimization() {
         "for(;;)d(),a()||b()&&c()",
     );
 
-    test("while(true)while(a())continue;", "for(;;)for(;a();)continue;"); // for(;;)for(;a(););
-    test("while(true)for(x in a())continue", "for(;;)for(x in a())continue;"); // for(;;)for(x in a());
+    test("while(true)while(a())continue;", "for(;;)for(;a(););");
+    test("while(true)for(x in a())continue", "for(;;)for(x in a());");
 
     test("while(true)while(a())break;", "for(;;)for(;a();)break");
     test("while(true)for(x in a())break", "for(;;)for(x in a())break");
 
-    test("while(true){try{continue;}catch(e){continue;}}", "for(;;)try{continue}catch{continue}"); // for(;;);
+    test("while(true){try{continue;}catch(e){continue;}}", "for(;;);");
     test(
         "while(true){try{if(a()){continue;}else{continue;} continue;}catch(e){}}",
-        "for(;;)try{if(a())continue;continue}catch{}",
-    ); // for(;;)try{a()}catch{}
+        "for(;;)try{a()}catch{}",
+    );
 
     test("while(true){g:continue}", "for(;;);");
     test("while(true){g:{continue}}", "for(;;);");
     test("while(true){g:if(a()){continue;}else{continue;} continue;}", "for(;;)a();");
     test("for(;;){g:{if(x)break g;a();continue}}", "for(;;)g:{if(x)break g;a();continue}"); // for(;;)g:{if(x)break g;a()}
-    test("while(true){g:{if(a()){continue;}else{continue;} continue;}}", "for(;;)if(a())continue;"); // for(;;)a();
-    test(
-        "while(true){g:{a();if(b()){continue;}else{continue;} continue;}}",
-        "for(;;)if(a(),b())continue;",
-    ); // for(;;)a(),b();
+    test("while(true){g:{if(a()){continue;}else{continue;} continue;}}", "for(;;)a();");
+    test("while(true){g:{a();if(b()){continue;}else{continue;} continue;}}", "for(;;)a(),b();");
 }
 
 #[test]
@@ -202,28 +247,22 @@ fn test_do_continue_optimization() {
     test("do{if(true){a();continue;}else;b();}while(true)", "do a();while(1)");
     test("do{if(false){a();continue;}else;b();continue;}while(true)", "do b();while(1)");
     test("do{if(a()){b();continue;}else;c();}while(true)", "do a()?b():c();while(1)");
-    test(
-        "do{if(a()){b();}else{c();continue;}}while(true)",
-        "do if(a())b();else{c();continue}while(1);",
-    ); // do a()?b():c();while(1)
+    test("do{if(a()){b();}else{c();continue;}}while(true)", "do a()?b():c();while(1);");
     test("do{if(a()){b();continue;}else;}while(true)", "do a()&&b();while(1)");
     test("do{if(a()){continue;}else{continue;} continue;}while(true)", "do a();while(1)");
     test("do{if(a()){continue;}else{continue;} b();}while(true)", "do a();while(1)");
 
-    test("do{while(a())continue;}while(true)", "do for(;a();)continue;while(1);"); // do for(;a(););while(1)
-    test("do{for(x in a())continue}while(true)", "do for(x in a())continue;while(1);"); // do for(x in a());while(1)
+    test("do{while(a())continue;}while(true)", "do for(;a(););while(1);");
+    test("do{for(x in a())continue}while(true)", "do for(x in a());while(1);");
 
     test("do{while(a())break;}while(true)", "do for(;a();)break;while(1)");
     test("do for(x in a())break;while(true)", "do for(x in a())break;while(1)");
 
-    test(
-        "do{try{continue;}catch(e){continue;}}while(true)",
-        "do try{continue}catch{continue}while(1);",
-    ); // do;while(1)
+    test("do{try{continue;}catch(e){continue;}}while(true)", "do;while(1);");
     test(
         "do{try{if(a()){continue;}else{continue;} continue;}catch(e){}}while(true)",
-        "do try{if(a())continue;continue}catch{}while(1);",
-    ); // do try{a()}catch{}while(1);
+        "do try{a()}catch{}while(1);",
+    );
 
     test("do{g:continue}while(true)", "do;while(1);");
     test("do{g:if(a()){continue;}else{continue;} continue;}while(true)", "do a();while(1);");
@@ -249,20 +288,14 @@ fn test_for_continue_optimization() {
     test("for(x in y){if(true){a();continue;}else;b();}", "for(x in y)a()");
     test("for(x in y){if(false){a();continue;}else;b();continue;}", "for(x in y)b()");
     test("for(x in y){if(a()){b();continue;}else;c();}", "for(x in y)a()?b():c()"); // for(x in y)a()?b():c()
-    test(
-        "for(x in y){if(a()){b();}else{c();continue;}}",
-        "for(x in y)if(a())b();else{c();continue}",
-    ); // for(x in y)a()?b():c()
+    test("for(x in y){if(a()){b();}else{c();continue;}}", "for(x in y)a()?b():c()");
 
     test("for(x of y){if(x)continue; x=3; continue; }", "for(x of y)x||=3");
     test("for(x of y){a();continue;b()}", "for(x of y)a()");
     test("for(x of y){if(true){a();continue;}else;b();}", "for(x of y)a()");
     test("for(x of y){if(false){a();continue;}else;b();continue;}", "for(x of y)b()");
     test("for(x of y){if(a()){b();continue;}else;c();}", "for(x of y)a()?b():c()");
-    test(
-        "for(x of y){if(a()){b();}else{c();continue;}}",
-        "for(x of y)if(a())b();else{c();continue}",
-    ); // for(x of y)a()?b():c()
+    test("for(x of y){if(a()){b();}else{c();continue;}}", "for(x of y)a()?b():c()");
 
     test(
         "r=async () => { for await (x of y){if(x)continue; x=3; continue; }}",
@@ -286,27 +319,24 @@ fn test_for_continue_optimization() {
     );
     test(
         "r=async () => { for await (x of y){if(a()){b();}else{c();continue;}}}",
-        "r=async() => { for await(x of y)if(a())b();else{c();continue}}",
-    ); // r=async () => { for await (x of y) a() ? b() : c() };
+        "r=async() => { for await(x of y) a() ? b() : c() }",
+    );
 
     test("for(x=0;x<y;x++){if(a()){b();continue;}else;}", "for(x=0;x<y;x++)a()&&b()");
     test("for(x=0;x<y;x++){if(a()){continue;}else{continue;} continue;}", "for(x=0;x<y;x++)a()");
     test("for(x=0;x<y;x++){if(a()){continue;}else{continue;} b();}", "for(x=0;x<y;x++)a();");
 
-    test("for(x=0;x<y;x++)while(a())continue;", "for(x=0;x<y;x++)for(;a();)continue;"); // for(x=0;x<y;x++)for(;a(););
-    test("for(x=0;x<y;x++)for(x in a())continue", "for(x=0;x<y;x++)for(x in a())continue;"); // for(x=0;x<y;x++)for(x in a());
+    test("for(x=0;x<y;x++)while(a())continue;", "for(x=0;x<y;x++)for(;a(););");
+    test("for(x=0;x<y;x++)for(x in a())continue", "for(x=0;x<y;x++)for(x in a());");
 
     test("for(x=0;x<y;x++)while(a())break;", "for(x=0;x<y;x++)for(;a();)break");
     test_same("for(x=0;x<y;x++)for(x in a())break");
 
-    test(
-        "for(x=0;x<y;x++){try{continue;}catch(e){continue;}}",
-        "for(x=0;x<y;x++)try{continue}catch{continue}",
-    ); // for(x=0;x<y;x++);
+    test("for(x=0;x<y;x++){try{continue;}catch(e){continue;}}", "for(x=0;x<y;x++);");
     test(
         "for(x=0;x<y;x++){try{if(a()){continue;}else{continue;} continue;}catch(e){}}",
-        "for(x=0;x<y;x++)try{if(a())continue;continue}catch{}",
-    ); // for(x=0;x<y;x++)try{a()}catch{}
+        "for(x=0;x<y;x++)try{a()}catch{}",
+    );
 
     test("for(x=0;x<y;x++){g:continue}", "for(x=0;x<y;x++);");
     test("for(x=0;x<y;x++){g:{continue}}", "for(x=0;x<y;x++);");
@@ -317,11 +347,11 @@ fn test_for_continue_optimization() {
     ); // for(x=0;x<y;x++)g:{if(z)break g;a()}
     test(
         "for(x=0;x<y;x++){g:{if(a()){continue;}else{continue;} continue;}}",
-        "for(x=0;x<y;x++)if(a())continue;",
-    ); // for(x=0;x<y;x++)a();
+        "for(x=0;x<y;x++)a();",
+    );
     test(
         "for(x=0;x<y;x++){g:{a();if(b()){continue;}else{continue;} continue;}}",
-        "for(x=0;x<y;x++)if(a(),b())continue;",
+        "for(x=0;x<y;x++)a(),b();",
     );
 }
 
@@ -386,8 +416,8 @@ fn test_switch_exit_points1() {
     );
     test(
         "switch (x) { case 1: if (x) { f(); break; } break; default: g(); break; }",
-        "switch (x) { case 1: if (x) { f(); break; } break; default: g()          }",
-    ); // switch (x) { case 1: x && f();              break; default: g()         }
+        "x === 1 ? x && f() : g();",
+    );
 }
 
 #[test]

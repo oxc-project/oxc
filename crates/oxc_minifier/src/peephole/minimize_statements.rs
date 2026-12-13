@@ -18,6 +18,34 @@ use super::{PeepholeOptimizations, minimize_sequences::AssignmentChain};
 
 type StatementIter<'a> = <ArenaVec<'a, Statement<'a>> as IntoIterator>::IntoIter;
 
+#[derive(Clone, Copy)]
+pub(super) enum Jump<'b, 'a> {
+    Return(&'b Option<Expression<'a>>),
+    Break,
+    Continue,
+}
+
+impl Jump<'_, '_> {
+    fn from_unlabeled_jump(stmt: &Statement<'_>) -> Option<Self> {
+        match stmt {
+            Statement::BreakStatement(jump) if jump.label.is_none() => Some(Self::Break),
+            Statement::ContinueStatement(jump) if jump.label.is_none() => Some(Self::Continue),
+            _ => None,
+        }
+    }
+
+    fn matches(self, stmt: &Statement<'_>) -> bool {
+        match (self, stmt) {
+            (Self::Return(argument), Statement::ReturnStatement(ret)) => {
+                ret.argument.content_eq(argument)
+            }
+            (Self::Break, Statement::BreakStatement(jump)) => jump.label.is_none(),
+            (Self::Continue, Statement::ContinueStatement(jump)) => jump.label.is_none(),
+            _ => false,
+        }
+    }
+}
+
 /// `false` when dropping `stmt` produces a byte-identical AST — a `var`
 /// with no initializers, which `KeepVar` re-emits unchanged at the end of
 /// the block. Flagging such an identity drop as a real change would
@@ -120,7 +148,7 @@ impl<'a> PeepholeOptimizations {
             ctx.drop_statement(&dropped);
         }
         if !ctx.is_tree_shake_only() && ctx.parent().is_function_body() {
-            Self::drop_redundant_trailing_return_in_statements(&mut new_stmts, None, ctx);
+            Self::drop_trailing_jump_in_statements(&mut new_stmts, Jump::Return(&None), ctx);
         }
         if ctx.state.pass_changes.dirty_symbols.len() > dirty_since {
             Self::drain_dirty_declarators(&mut new_stmts, dirty_since, ctx);
@@ -291,6 +319,14 @@ impl<'a> PeepholeOptimizations {
             }
             Statement::ReturnStatement(ret_stmt) => {
                 Self::handle_return_statement(ret_stmt, result, ctx);
+            }
+            Statement::BreakStatement(_) | Statement::ContinueStatement(_) => {
+                if !ctx.is_tree_shake_only()
+                    && let Some(target) = Jump::from_unlabeled_jump(&stmt)
+                {
+                    Self::drop_trailing_jump_in_statements(result, target, ctx);
+                }
+                result.push(stmt);
             }
             Statement::ThrowStatement(throw_stmt) => {
                 Self::handle_throw_statement(throw_stmt, result, ctx);
@@ -744,12 +780,23 @@ impl<'a> PeepholeOptimizations {
                 ctx.drop_statement(&previous.consequent);
             }
 
-            let can_merge_with_alternate = match &if_stmt.consequent {
-                Statement::BlockStatement(block) => block.body.last().is_some_and(|last_stmt| {
-                    Self::can_remove_termination_statement(last_stmt, ctx)
-                }),
-                stmt => Self::can_remove_termination_statement(stmt, ctx),
+            let consequent_tail = match &if_stmt.consequent {
+                Statement::BlockStatement(block) => block.body.last(),
+                stmt => Some(stmt),
             };
+            let can_merge_with_alternate = consequent_tail
+                .is_some_and(|stmt| Self::can_remove_termination_statement(stmt, ctx));
+            if !ctx.is_tree_shake_only()
+                && let Some(target) = consequent_tail.and_then(Jump::from_unlabeled_jump)
+                && let Some(Statement::BlockStatement(alternate)) = &mut if_stmt.alternate
+                && alternate.body.last().is_some_and(|stmt| target.matches(stmt))
+            {
+                let jump = alternate.body.pop().unwrap();
+                Self::drop_trailing_jump_in_body(&mut if_stmt.consequent, target, ctx);
+                result.push(Statement::IfStatement(if_stmt));
+                result.push(jump);
+                return;
+            }
             if can_merge_with_alternate {
                 // Don't do this transformation if the branch condition could
                 // potentially access symbols declared later on in this scope below.
@@ -936,11 +983,7 @@ impl<'a> PeepholeOptimizations {
             // would run `using` / `await using` disposal before that microtask suspension.
             && !(ret_stmt.argument.is_some() && ctx.is_closest_function_scope_an_async_generator())
         {
-            Self::drop_redundant_trailing_return_in_statements(
-                result,
-                ret_stmt.argument.as_ref(),
-                ctx,
-            );
+            Self::drop_trailing_jump_in_statements(result, Jump::Return(&ret_stmt.argument), ctx);
         }
 
         result.push(Statement::ReturnStatement(ret_stmt));
@@ -979,43 +1022,55 @@ impl<'a> PeepholeOptimizations {
         }
     }
 
-    fn drop_redundant_trailing_return_in_statements(
+    pub(super) fn drop_trailing_jump_in_switch(
+        switch: &mut SwitchStatement<'a>,
+        target: Jump<'_, 'a>,
+        ctx: &mut TraverseCtx<'a>,
+    ) {
+        for case in switch.cases.iter_mut().rev() {
+            Self::drop_trailing_jump_in_statements(&mut case.consequent, target, ctx);
+            if Self::last_runtime_statement_index(&case.consequent).is_some() {
+                break;
+            }
+        }
+    }
+
+    pub(super) fn drop_trailing_jump_in_body(
+        stmt: &mut Statement<'a>,
+        target: Jump<'_, 'a>,
+        ctx: &mut TraverseCtx<'a>,
+    ) {
+        if Self::drop_trailing_jump(stmt, target, ctx) {
+            ctx.replace_statement(stmt, Statement::new_empty_statement(stmt.span(), ctx));
+        }
+    }
+
+    fn drop_trailing_jump_in_statements(
         stmts: &mut ArenaVec<'a, Statement<'a>>,
-        target: Option<&Expression<'a>>,
+        target: Jump<'_, 'a>,
         ctx: &mut TraverseCtx<'a>,
     ) {
         let Some(idx) = Self::last_runtime_statement_index(stmts) else { return };
-        if Self::drop_redundant_trailing_return(&mut stmts[idx], target, ctx) {
+        if Self::drop_trailing_jump(&mut stmts[idx], target, ctx) {
             let dropped = stmts.remove(idx);
             ctx.drop_statement(&dropped);
         }
     }
 
-    fn drop_redundant_trailing_return(
+    fn drop_trailing_jump(
         stmt: &mut Statement<'a>,
-        target: Option<&Expression<'a>>,
+        target: Jump<'_, 'a>,
         ctx: &mut TraverseCtx<'a>,
     ) -> bool {
         match stmt {
-            Statement::ReturnStatement(ret_stmt) => match (&ret_stmt.argument, target) {
-                (None, None) => true,
-                (Some(cand), Some(target_expr)) => cand.content_eq(target_expr),
-                _ => false,
-            },
             Statement::BlockStatement(block) => {
-                Self::drop_redundant_trailing_return_in_statements(&mut block.body, target, ctx);
+                Self::drop_trailing_jump_in_statements(&mut block.body, target, ctx);
                 false
             }
             Statement::IfStatement(if_stmt) => {
-                if Self::drop_redundant_trailing_return(&mut if_stmt.consequent, target, ctx) {
-                    let span = if_stmt.consequent.span();
-                    ctx.replace_statement(
-                        &mut if_stmt.consequent,
-                        Statement::new_empty_statement(span, ctx),
-                    );
-                }
+                Self::drop_trailing_jump_in_body(&mut if_stmt.consequent, target, ctx);
                 if let Some(alternate) = &mut if_stmt.alternate
-                    && Self::drop_redundant_trailing_return(alternate, target, ctx)
+                    && Self::drop_trailing_jump(alternate, target, ctx)
                 {
                     let dropped = if_stmt.alternate.take().unwrap();
                     ctx.drop_statement(&dropped);
@@ -1027,36 +1082,16 @@ impl<'a> PeepholeOptimizations {
                     return false;
                 }
                 if let Some(handler) = &mut try_stmt.handler {
-                    Self::drop_redundant_trailing_return_in_statements(
-                        &mut handler.body.body,
-                        target,
-                        ctx,
-                    );
-                    Self::drop_redundant_trailing_return_in_statements(
-                        &mut try_stmt.block.body,
-                        target,
-                        ctx,
-                    );
+                    Self::drop_trailing_jump_in_statements(&mut handler.body.body, target, ctx);
+                    Self::drop_trailing_jump_in_statements(&mut try_stmt.block.body, target, ctx);
                 }
                 false
             }
-            Statement::SwitchStatement(switch_stmt) => {
-                for case in switch_stmt.cases.iter_mut().rev() {
-                    if case.consequent.is_empty() {
-                        continue;
-                    }
-                    Self::drop_redundant_trailing_return_in_statements(
-                        &mut case.consequent,
-                        target,
-                        ctx,
-                    );
-                    if Self::last_runtime_statement_index(&case.consequent).is_some() {
-                        break;
-                    }
-                }
+            Statement::SwitchStatement(switch_stmt) if !matches!(target, Jump::Break) => {
+                Self::drop_trailing_jump_in_switch(switch_stmt, target, ctx);
                 false
             }
-            _ => false,
+            _ => target.matches(stmt),
         }
     }
 
