@@ -1729,6 +1729,12 @@ impl<'a, 'b> SingleUseSubstituter<'a, 'b> {
                 self.visit_expr(&mut binary_expr.right)?;
             }
             Expression::AssignmentExpression(assign_expr) => {
+                if let Expression::AssignmentExpression(inner) = &assign_expr.right
+                    && inner.right.is_specific_id(self.search_for)
+                    && self.replacement.is_anonymous_function_definition()
+                {
+                    return ControlFlow::Break(false);
+                }
                 if assign_expr.left.may_have_side_effects(self.ctx) {
                     // Do not reorder past a side effect in an assignment target, as that may
                     // change the replacement value. For example, "fn()" may change "a" here:

@@ -49,8 +49,8 @@ antd.js:
   sys deallocs: 162
   sys alloc bytes: 33242995 # 33.24 MB
   sys peak growth: 19934797 # 19.93 MB
-  arena allocs: 121904
-  arena reallocs: 9351
+  arena allocs: 121902
+  arena reallocs: 9350
   arena size: 41067192 # 41.07 MB
 
 binder.ts:

@@ -15,6 +15,7 @@ const MAX_ASSIGNMENT_CHAIN_DEPTH: usize = 32;
 
 #[derive(Clone, Copy, PartialEq)]
 enum AssignmentValue<'a> {
+    Local(SymbolId),
     Number(u64),
     BigInt(Str<'a>, bool),
     String(JSStr<'a>),
@@ -24,8 +25,15 @@ enum AssignmentValue<'a> {
 }
 
 impl<'a> AssignmentValue<'a> {
-    fn from_expression(expr: &Expression<'a>) -> Option<Self> {
+    fn from_expression(expr: &Expression<'a>, ctx: &TraverseCtx<'a>) -> Option<Self> {
         Some(match expr {
+            Expression::Identifier(read) => {
+                let id = PeepholeOptimizations::collapsible_local(read, ctx)?;
+                if ctx.scoping().symbol_flags(id).is_import() {
+                    return None;
+                }
+                Self::Local(id)
+            }
             Expression::NumericLiteral(num) => Self::Number(num.value.to_bits()),
             Expression::BigIntLiteral(num) => Self::BigInt(num.value, false),
             Expression::StringLiteral(string) => Self::String(string.value),
@@ -216,7 +224,7 @@ impl<'a> PeepholeOptimizations {
         }
         debug_assert!(seq.expressions[write..].iter().all(|expr| {
             matches!(expr, Expression::Identifier(_))
-                || AssignmentValue::from_expression(expr).is_some()
+                || AssignmentValue::from_expression(expr, ctx).is_some()
         }));
         seq.expressions.truncate(write);
 
@@ -306,7 +314,7 @@ impl<'a> PeepholeOptimizations {
             {
                 None
             }
-            right => Some(AssignmentValue::from_expression(right)?),
+            right => Some(AssignmentValue::from_expression(right, ctx)?),
         };
         let receiver =
             Self::collapsible_local_target(copy.left.as_simple_assignment_target()?, ctx)?;
@@ -314,7 +322,11 @@ impl<'a> PeepholeOptimizations {
             let flags = ctx.scoping().symbol_flags(id);
             (flags.is_variable() || flags.is_function()) && !flags.is_const_variable()
         };
-        if receiver == source || !writable(source) || !writable(receiver) {
+        if receiver == source
+            || value == Some(AssignmentValue::Local(receiver))
+            || !writable(source)
+            || !writable(receiver)
+        {
             return None;
         }
         let target_bit = |id: SymbolId| 1_u64 << (id.index() % 64);
@@ -334,7 +346,10 @@ impl<'a> PeepholeOptimizations {
                         inner.left.as_simple_assignment_target()?,
                         ctx,
                     )?;
-                    if target == receiver || !writable(target) {
+                    if target == receiver
+                        || value == Some(AssignmentValue::Local(target))
+                        || !writable(target)
+                    {
                         return None;
                     }
                     chain.targets |= target_bit(target);
@@ -343,7 +358,7 @@ impl<'a> PeepholeOptimizations {
                 assign = inner;
             }
             if value.is_some() {
-                chain.value = AssignmentValue::from_expression(&assign.right);
+                chain.value = AssignmentValue::from_expression(&assign.right, ctx);
             }
         }
         if chain.depth >= MAX_ASSIGNMENT_CHAIN_DEPTH || (value.is_some() && value != chain.value) {
@@ -351,6 +366,9 @@ impl<'a> PeepholeOptimizations {
         }
         chain.depth += 1;
         chain.targets |= target_bit(receiver);
+        if chain.value == Some(AssignmentValue::Local(receiver)) {
+            chain.value = None;
+        }
         Some(chain)
     }
 
@@ -361,8 +379,15 @@ impl<'a> PeepholeOptimizations {
         let SimpleAssignmentTarget::AssignmentTargetIdentifier(target) = target else {
             return None;
         };
+        Self::collapsible_local(target, ctx)
+    }
+
+    fn collapsible_local(
+        ident: &IdentifierReference<'a>,
+        ctx: &TraverseCtx<'a>,
+    ) -> Option<SymbolId> {
         let scoping = ctx.scoping();
-        let reference = scoping.get_reference(target.reference_id());
+        let reference = scoping.get_reference(ident.reference_id());
         let symbol_id = reference.symbol_id()?;
         let binding_scope = scoping.symbol_scope_id(symbol_id);
         if scoping.symbol_flags(symbol_id).contains(SymbolFlags::FunctionExpression)
