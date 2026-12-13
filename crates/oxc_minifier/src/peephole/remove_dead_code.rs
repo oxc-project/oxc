@@ -11,7 +11,7 @@ use oxc_str::Ident;
 
 use crate::{TraverseCtx, keep_var::KeepVar, symbol_metadata::FunctionSummary};
 
-use super::PeepholeOptimizations;
+use super::{PeepholeOptimizations, minimize_statements::Jump};
 
 /// Remove Dead Code from the AST.
 ///
@@ -426,6 +426,8 @@ impl<'a> PeepholeOptimizations {
                 ctx,
             );
             ctx.replace_statement(stmt, new_stmt);
+        } else if !ctx.is_tree_shake_only() {
+            Self::drop_trailing_jump_in_switch(switch_stmt, Jump::Break, ctx);
         } else if let Some(last_case) = switch_stmt.cases.last_mut()
             && let Some(Statement::BreakStatement(last_break)) = last_case.consequent.last()
             && last_break.label.is_none()

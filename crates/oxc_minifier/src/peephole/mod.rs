@@ -27,12 +27,13 @@ use oxc_syntax::{scope::ScopeId, symbol::SymbolId};
 
 use oxc_allocator::{ArenaVec, TakeIn};
 use oxc_ast::ast::*;
-use oxc_ecmascript::constant_evaluation::IsLiteralValue;
+use oxc_ecmascript::constant_evaluation::{ConstantEvaluation, IsLiteralValue};
 use oxc_span::GetSpan;
 
 use crate::{Traverse, TraverseCtx, generated::ancestor::Ancestor, state::BodyFrame};
 
 pub use self::inline_function::PlacementBindings;
+use self::minimize_statements::Jump;
 pub use self::normalize::{Normalize, NormalizeOptions};
 
 /// Stateless peephole optimizer. Configuration and the per-pass
@@ -486,15 +487,27 @@ impl<'a> Traverse<'a> for PeepholeOptimizations {
                     Self::try_minimize_if(stmt, ctx);
                 }
                 Statement::WhileStatement(s) => {
+                    Self::drop_trailing_jump_in_body(&mut s.body, Jump::Continue, ctx);
                     Self::minimize_expression_in_boolean_context(&mut s.test, ctx);
                 }
                 Statement::ForStatement(s) => {
+                    Self::drop_trailing_jump_in_body(&mut s.body, Jump::Continue, ctx);
                     if let Some(test) = &mut s.test {
                         Self::minimize_expression_in_boolean_context(test, ctx);
                     }
                     Self::try_fold_for(stmt, ctx);
                 }
+                Statement::ForInStatement(for_in) => {
+                    Self::drop_trailing_jump_in_body(&mut for_in.body, Jump::Continue, ctx);
+                }
+                Statement::ForOfStatement(for_of) => {
+                    Self::drop_trailing_jump_in_body(&mut for_of.body, Jump::Continue, ctx);
+                }
                 Statement::DoWhileStatement(s) => {
+                    Self::drop_trailing_jump_in_body(&mut s.body, Jump::Continue, ctx);
+                    if s.test.get_side_free_boolean_value(ctx) == Some(false) {
+                        Self::drop_trailing_jump_in_body(&mut s.body, Jump::Break, ctx);
+                    }
                     Self::minimize_expression_in_boolean_context(&mut s.test, ctx);
                 }
                 Statement::TryStatement(_) => Self::try_fold_try(stmt, ctx),
