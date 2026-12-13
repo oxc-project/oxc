@@ -546,11 +546,13 @@ impl<'a> Traverse<'a> for PeepholeOptimizations {
             return;
         }
         Self::substitute_variable_declaration(decl, ctx);
-        for declarator in decl.declarations.iter_mut().skip(1) {
-            if let Some(init) = &mut declarator.init
-                && Self::starts_with_plain_assignment(init)
-            {
-                Self::compact_sequence(init, ctx);
+        if Self::is_statement_body(ctx.parent()) {
+            for declarator in decl.declarations.iter_mut().skip(1) {
+                if let Some(init) = &mut declarator.init
+                    && Self::starts_with_plain_assignment(init)
+                {
+                    Self::compact_sequence(init, ctx);
+                }
             }
         }
     }

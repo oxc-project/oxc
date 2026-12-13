@@ -123,6 +123,17 @@ impl<'a> PeepholeOptimizations {
         matches!(seq.expressions.first(), Some(Expression::AssignmentExpression(assign)) if assign.operator.is_assign())
     }
 
+    pub(super) fn is_statement_body(ancestor: Ancestor<'a, '_>) -> bool {
+        matches!(
+            ancestor,
+            Ancestor::ProgramBody(_)
+                | Ancestor::FunctionBodyStatements(_)
+                | Ancestor::BlockStatementBody(_)
+                | Ancestor::StaticBlockBody(_)
+                | Ancestor::SwitchCaseConsequent(_)
+        )
+    }
+
     fn can_merge_into_declaration(ctx: &TraverseCtx<'a>) -> bool {
         let parent = match ctx.parent() {
             Ancestor::ArrowFunctionExpressionBody(_) => {
@@ -146,14 +157,7 @@ impl<'a> PeepholeOptimizations {
             }
             _ => return false,
         };
-        matches!(
-            parent,
-            Ancestor::ProgramBody(_)
-                | Ancestor::FunctionBodyStatements(_)
-                | Ancestor::BlockStatementBody(_)
-                | Ancestor::StaticBlockBody(_)
-                | Ancestor::SwitchCaseConsequent(_)
-        )
+        Self::is_statement_body(parent)
     }
 
     pub fn minimize_sequence_expression(expr: &mut Expression<'a>, ctx: &mut TraverseCtx<'a>) {
