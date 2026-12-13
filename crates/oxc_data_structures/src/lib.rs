@@ -3,6 +3,9 @@
 #[cfg(feature = "assert_unchecked")]
 mod assert_unchecked;
 
+#[cfg(test)]
+pub(crate) mod bit_vec;
+
 #[cfg(feature = "box_macros")]
 pub mod box_macros;
 
