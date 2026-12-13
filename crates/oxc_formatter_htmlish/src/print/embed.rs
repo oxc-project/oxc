@@ -171,7 +171,7 @@ pub fn dispatch_attribute_value<'a>(
     }
     let ir = dispatch_fragment_ir(f, language, value, Some(parent_context))?;
     let indent_width = f.options().indent_width();
-    Some(map_text_in_ir(ir, f.allocator(), &mut |text, out| {
+    Some(map_text_in_ir(ir, f.allocator(), &mut |text, _, out| {
         if !text.contains('"') {
             return false;
         }
@@ -253,7 +253,7 @@ fn escape_script_end<'a>(
 
     let allocator = f.allocator();
     let indent_width = f.options().indent_width();
-    map_text_in_ir(ir, allocator, &mut |text, out| {
+    map_text_in_ir(ir, allocator, &mut |text, _, out| {
         let bytes = text.as_bytes();
         let is_script_end = |i: usize| {
             bytes.get(i + 1..i + 8).is_some_and(|tag| tag.eq_ignore_ascii_case(b"/script"))

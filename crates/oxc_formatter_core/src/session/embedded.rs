@@ -221,7 +221,8 @@ pub fn dispatch_ir<'a, C: FormatContext>(
 
 /// Rebuild an embedded IR, descending into BestFitting variants and interned content.
 ///
-/// `map_text` receives each `Text` and `Token` run (a child may print any character as a token, e.g. JS's `` ` ``);
+/// `map_text` receives each `Text` and `Token` run (a child may print any character as a token, e.g. JS's `` ` ``)
+/// and what prints right after it ([NextText]), for a rewrite of a sequence the IR may split across elements;
 /// it either pushes replacement elements into the output and returns `true`, or returns `false` to keep the element unchanged.
 /// The `Text`s it pushes itself (not inside a pushed subtree) in place of a `text(..).without_expand_parent()` keep that flag.
 /// A shared `Interned` subtree is rebuilt once and the rebuilt element re-shared.
@@ -233,10 +234,38 @@ pub fn map_text_in_ir<'a, F>(
     map_text: &mut F,
 ) -> ArenaVec<'a, FormatElement<'a>>
 where
-    F: FnMut(&'a str, &mut ArenaVec<'a, FormatElement<'a>>) -> bool,
+    F: FnMut(&'a str, NextText<'_, 'a>, &mut ArenaVec<'a, FormatElement<'a>>) -> bool,
 {
     let mut interned_cache = FxHashMap::default();
     map_text_in_ir_impl(&ir, allocator, map_text, &mut interned_cache).unwrap_or(ir)
+}
+
+/// What prints right after a `Text` or `Token` run of an embedded IR (see [map_text_in_ir]).
+#[derive(Clone, Copy)]
+pub struct NextText<'s, 'a> {
+    rest: &'s [FormatElement<'a>],
+}
+
+impl<'a> NextText<'_, 'a> {
+    /// The first non-empty `Text` or `Token` after the run in its slice with only tags in between,
+    /// which print nothing: `None` for anything else in between (a line, a space, interned content) or the slice's end.
+    ///
+    /// The content of a tag that may not print (conditional content, a line suffix) is read as printed:
+    /// a rewrite has to read the same when it does not, and a text after it is a known miss (no IR is known to put one there).
+    pub fn first(self) -> Option<&'a str> {
+        for element in self.rest {
+            match element {
+                FormatElement::Text { text, .. } | FormatElement::Token { text } => {
+                    if !text.as_str().is_empty() {
+                        return Some(text.as_str());
+                    }
+                }
+                FormatElement::Tag(_) => {}
+                _ => return None,
+            }
+        }
+        None
+    }
 }
 
 /// Whether a `Text` or `Token` run of an embedded IR satisfies `predicate`,
@@ -273,16 +302,17 @@ fn map_text_in_ir_impl<'a, F>(
     interned_cache: &mut FxHashMap<Interned<'a>, Option<Option<FormatElement<'a>>>>,
 ) -> Option<ArenaVec<'a, FormatElement<'a>>>
 where
-    F: FnMut(&'a str, &mut ArenaVec<'a, FormatElement<'a>>) -> bool,
+    F: FnMut(&'a str, NextText<'_, 'a>, &mut ArenaVec<'a, FormatElement<'a>>) -> bool,
 {
     // Holds nothing until the first change, then the rebuilt IR
     let mut out = ArenaVec::new_in(&allocator);
     let mut rebuilt = false;
     for (index, element) in ir.iter().enumerate() {
+        let next = NextText { rest: &ir[index + 1..] };
         let changed = match element {
             FormatElement::Text { text, width } => {
                 let start = out.len();
-                let changed = map_text(text.as_str(), &mut out);
+                let changed = map_text(text.as_str(), next, &mut out);
                 // The texts replacing a `without_expand_parent()` one keep it
                 if width.is_multiline() && !width.propagates_expand() {
                     for element in &mut out[start..] {
@@ -293,7 +323,7 @@ where
                 }
                 changed
             }
-            FormatElement::Token { text } => map_text(text.as_str(), &mut out),
+            FormatElement::Token { text } => map_text(text.as_str(), next, &mut out),
             FormatElement::BestFitting(best_fitting) => {
                 let mut changed = false;
                 let mut variants =
@@ -347,7 +377,27 @@ where
 
 #[cfg(test)]
 mod tests {
-    use super::SourceRun;
+    use super::{FormatElement, NextText, SourceRun};
+    use crate::{IndentWidth, format_element::LineMode, tag::Tag};
+
+    #[test]
+    fn next_text() {
+        let text = |s| FormatElement::text(s, IndentWidth::default());
+        let first = |rest: &[FormatElement<'_>]| NextText { rest }.first().map(str::to_string);
+
+        // Through tags and an empty text: `$` then `{{` across an attribute's group
+        assert_eq!(first(&[text("{{")]).as_deref(), Some("{{"));
+        assert_eq!(
+            first(&[FormatElement::Tag(Tag::StartIndent), text(""), FormatElement::token("{{")])
+                .as_deref(),
+            Some("{{")
+        );
+        assert_eq!(first(&[text("x"), text("{")]).as_deref(), Some("x"));
+        // Nothing that may print in between, nor the slice's end
+        assert_eq!(first(&[FormatElement::Space, text("{")]), None);
+        assert_eq!(first(&[FormatElement::Line(LineMode::Soft), text("{")]), None);
+        assert_eq!(first(&[FormatElement::Tag(Tag::StartIndent)]), None);
+    }
 
     #[test]
     fn source_run_map_range() {

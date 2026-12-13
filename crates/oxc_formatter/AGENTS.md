@@ -321,6 +321,16 @@ Meant to be fixed, deferred (FORMATTER_POLICY "Fixing").
   Moving it always is worse: a superclass breaking inside anyway only gets indented deeper (`extends Modal<` + break + ... + `>` + break + `{`).
   The fix moves it only when it then fits, a fits check in the class head
 
+### Embedded languages
+
+- A `${` split across embedded texts is escaped only when the two sit in one slice with tags between (`NextText::first`):
+  a JSX `$` then `{x}` in an html-in-js `<script type="text/babel">` (a fill soft line and interned content between) loses its `\`.
+  The fix looks through soft lines and into interned content, escaping a `$` before a soft line as if flat (harmless when it breaks)
+- Tailwind classes in a cooked template (html-in-js, an Angular `template`) are sorted at print time, after the IR is escaped:
+  a `\` or backtick in a class (`content-['\201C']`) prints unescaped. The fix escapes the classes a dispatch added after sorting
+- Markdown-in-js doubles the backslashes before a backtick within one text only: a run split from its backtick across texts is not doubled.
+  The fix uses the same next-text lookahead
+
 ## Verification
 
 ### Fixture tests
