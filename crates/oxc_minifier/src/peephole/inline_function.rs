@@ -255,16 +255,13 @@ impl PlacementScopes<'_> {
     }
 }
 
+const MAX_NESTED_STATEMENTS: usize = 3;
+
 fn can_repeat_creation(func: &Function<'_>) -> bool {
     !func.r#async
         && !func.generator
         && func.params.is_simple_parameter_list()
-        && func.body.as_ref().is_some_and(|body| {
-            matches!(
-                body.statements.as_slice(),
-                [Statement::ReturnStatement(_) | Statement::ExpressionStatement(_)]
-            )
-        })
+        && func.body.as_ref().is_some_and(|body| body.statements.len() <= MAX_NESTED_STATEMENTS)
 }
 
 /// Collect names of plain function declarations nested inside a block, `if`,
@@ -377,6 +374,7 @@ struct PlacementCheck<'a, 's> {
     names: &'s ArenaIdentHashSet<'a>,
     scoping: &'s Scoping,
     function_scope: ScopeId,
+    statements_left: usize,
     expressions_left: usize,
     rejected: bool,
 }
@@ -388,16 +386,15 @@ impl<'a, 's> PlacementCheck<'a, 's> {
         scoping: &'s Scoping,
         nested: bool,
     ) -> bool {
-        const MAX_NESTED_EXPRESSIONS: usize = 32;
         if !nested && names.is_empty() {
             return true;
         }
-        let expressions_left = if nested { MAX_NESTED_EXPRESSIONS } else { usize::MAX };
         let mut check = Self {
             names,
             scoping,
             function_scope: func.scope_id(),
-            expressions_left,
+            statements_left: if nested { MAX_NESTED_STATEMENTS } else { usize::MAX },
+            expressions_left: usize::MAX,
             rejected: false,
         };
         check.visit_function(func, ScopeFlags::Function);
@@ -406,6 +403,21 @@ impl<'a, 's> PlacementCheck<'a, 's> {
 }
 
 impl<'a> VisitJs<'a> for PlacementCheck<'a, '_> {
+    fn visit_statement(&mut self, stmt: &Statement<'a>) {
+        const MAX_EXPRESSIONS_PER_STATEMENT: usize = 32;
+        if self.rejected || self.statements_left == 0 {
+            self.rejected = true;
+            return;
+        }
+        let expressions_left = self.expressions_left;
+        if self.statements_left != usize::MAX {
+            self.statements_left -= 1;
+            self.expressions_left = MAX_EXPRESSIONS_PER_STATEMENT;
+        }
+        walk_js::walk_statement(self, stmt);
+        self.expressions_left = expressions_left;
+    }
+
     fn visit_expression(&mut self, expr: &Expression<'a>) {
         if self.rejected || self.expressions_left == 0 {
             self.rejected = true;

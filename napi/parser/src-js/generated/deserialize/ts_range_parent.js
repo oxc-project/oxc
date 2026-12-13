@@ -71,7 +71,19 @@ function deserializeProgram(pos) {
     });
   program.hashbang =
     ((_0 = pos + 56),
-    int32[(_0 >> 2) + 4] === 0 && int32[(_0 >> 2) + 5] === 0 ? null : deserializeHashbang(_0));
+    int32[(_0 >> 2) + 4] === 0 && int32[(_0 >> 2) + 5] === 0
+      ? null
+      : (function deserializeHashbang(pos) {
+          let start, end;
+          return {
+            type: "Hashbang",
+            value: deserializeStr(pos + 16),
+            start: (start = int32[pos >> 2]),
+            end: (end = int32[(pos >> 2) + 1]),
+            range: [start, end],
+            parent,
+          };
+        })(_0));
   let body = deserializeVecDirective(pos + 88);
   program.body = deserializeVecStatement(pos + 112, body);
   parent = null;
@@ -1578,18 +1590,6 @@ function deserializeDirective(pos) {
   node.expression = deserializeStringLiteral(pos + 16);
   parent = previousParent;
   return node;
-}
-
-function deserializeHashbang(pos) {
-  let start, end;
-  return {
-    type: "Hashbang",
-    value: deserializeStr(pos + 16),
-    start: (start = int32[pos >> 2]),
-    end: (end = int32[(pos >> 2) + 1]),
-    range: [start, end],
-    parent,
-  };
 }
 
 function deserializeBlockStatement(pos) {
@@ -3636,33 +3636,29 @@ function deserializeJSXFragment(pos) {
       range: [start, end],
       parent,
     });
-  node.openingFragment = deserializeJSXOpeningFragment(pos + 16);
+  node.openingFragment = (function deserializeJSXOpeningFragment(pos) {
+    let start, end;
+    return {
+      type: "JSXOpeningFragment",
+      start: (start = int32[pos >> 2]),
+      end: (end = int32[(pos >> 2) + 1]),
+      range: [start, end],
+      parent,
+    };
+  })(pos + 16);
   node.children = deserializeVecJSXChild(pos + 32);
-  node.closingFragment = deserializeJSXClosingFragment(pos + 56);
+  node.closingFragment = (function deserializeJSXClosingFragment(pos) {
+    let start, end;
+    return {
+      type: "JSXClosingFragment",
+      start: (start = int32[pos >> 2]),
+      end: (end = int32[(pos >> 2) + 1]),
+      range: [start, end],
+      parent,
+    };
+  })(pos + 56);
   parent = previousParent;
   return node;
-}
-
-function deserializeJSXOpeningFragment(pos) {
-  let start, end;
-  return {
-    type: "JSXOpeningFragment",
-    start: (start = int32[pos >> 2]),
-    end: (end = int32[(pos >> 2) + 1]),
-    range: [start, end],
-    parent,
-  };
-}
-
-function deserializeJSXClosingFragment(pos) {
-  let start, end;
-  return {
-    type: "JSXClosingFragment",
-    start: (start = int32[pos >> 2]),
-    end: (end = int32[(pos >> 2) + 1]),
-    range: [start, end],
-    parent,
-  };
 }
 
 function deserializeJSXElementName(pos) {
