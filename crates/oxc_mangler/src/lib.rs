@@ -417,8 +417,14 @@ impl<'t> Mangler<'t> {
         // ── Phase 3: rank slots by reference frequency (hottest first). ──
         let ranking = SlotRanking::tally(allocator, scoping, &slots);
         // ── Phase 4: generate that many short, collision-free names. ──
-        let names =
-            NameTable::generate(allocator, scoping, &constraints, &ranking, &slots, &generate_name);
+        let names = NameTable::generate(allocator, scoping, &constraints, &ranking, &slots, |n| {
+            let index = if self.options.debug {
+                n
+            } else {
+                base54::binding_index(n, ranking.frequencies.len())
+            };
+            generate_name(index)
+        });
         // ── Phase 5: give each slot its name and rewrite every reference. ──
         names.apply(allocator, scoping, &ranking);
         // ── Phase 6: name labels by nesting depth. ──

@@ -339,6 +339,17 @@ fn destructured_exports_keep_names() {
     );
 }
 
+#[test]
+fn two_character_names_skip_reserved_and_global_bindings() {
+    // Skip the single letters and the first group of 12 pairs. The first
+    // candidate with the next suffix, `et`, is already used by a global.
+    let options = MangleOptions {
+        reserved: (0..66).map(|n| oxc_mangler::base54(n).as_str().into()).collect(),
+        ..MangleOptions::default()
+    };
+    test("function f(value) { return et(value); }", "function f(tt) { return et(tt); }", &options);
+}
+
 /// With `reserved: ["exports", "module"]`, those bindings keep their names. Node's
 /// cjs-module-lexer detects a CommonJS module's named exports by lexically scanning
 /// for `exports.<name> =` / `module.exports` token patterns — it does no scope
