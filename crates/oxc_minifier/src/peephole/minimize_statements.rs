@@ -14,7 +14,7 @@ use crate::{
     TraverseCtx, generated::ancestor::Ancestor, is_terminated::IsTerminated, keep_var::KeepVar,
 };
 
-use super::PeepholeOptimizations;
+use super::{PeepholeOptimizations, minimize_sequences::AssignmentChain};
 
 type StatementIter<'a> = <ArenaVec<'a, Statement<'a>> as IntoIterator>::IntoIter;
 
@@ -351,15 +351,16 @@ impl<'a> PeepholeOptimizations {
             return;
         }
         if !ctx.is_tree_shake_only() {
+            let mut chain = AssignmentChain::default();
             if let Expression::SequenceExpression(seq) = &mut a {
                 if let Some(last) = seq.expressions.last_mut()
                     && last.is_assignment()
-                    && Self::collapse_into_next_read(last, target, &mut 0, ctx)
+                    && Self::collapse_adjacent_expressions(last, target, &mut chain, ctx)
                 {
                     seq.expressions.pop();
                 }
             } else if a.is_assignment()
-                && Self::collapse_into_next_read(&mut a, target, &mut 0, ctx)
+                && Self::collapse_adjacent_expressions(&mut a, target, &mut chain, ctx)
             {
                 return;
             }

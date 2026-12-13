@@ -490,6 +490,94 @@ fn limit_local_copy_chain_depth() {
 }
 
 #[test]
+fn chain_equal_primitives() {
+    for value in ["0", "-0", "-42", "0.5", "null", "!0", "!1", "'hello'", "12n", "-12n", "void 0"] {
+        test(
+            &format!("function f(a,b,c) {{ return a={value},b={value},c={value},[a,b,c] }}"),
+            &format!("function f(a,b,c) {{ return c=b=a={value},[a,b,c] }}"),
+        );
+    }
+    test_options_with_iterations(
+        "function f(a,b,c) { a = false; b = false; return c = false }",
+        "function f(a,b,c) { return c = b = a = !1 }",
+        1,
+        &default_options(),
+    );
+    test(
+        r"function f(a,b) { return a = '\x61', b = 'a', g(), a = '\uD800', b = '\uD800' }",
+        r"function f(a,b) { return b = a = 'a', g(), b = a = '\uD800' }",
+    );
+    test(
+        "function f(a,b,c,d) { return b = a = 3, c = 3, d = c, g(), a = 4, b = 4 }",
+        "function f(a,b,c,d) { return d = c = b = a = 3, g(), b = a = 4 }",
+    );
+    test(
+        "function f(b) { var a; return a = 0, b = 0 }",
+        "function f(b) { var a = 0; return b = 0 }",
+    );
+    test_smallest(
+        "export function f(a,b) { a = true; b = true; return [a,b] }",
+        "export function f(a,b) { return b = a = !0, [a,b] }",
+    );
+    test_smallest(
+        "export function f(a) { try { a = 0; b = 0; let b } catch (err) { return [a, err.name] } }",
+        "export function f(a) { try { b = a = 0; let b } catch (err) { return [a, err.name] } }",
+    );
+    test("let a, b; use((a = 0, b = 0))", "let a, b; use(b = a = 0)");
+    let mut options = default_options();
+    options.sequences = false;
+    test_same_options("function f(a,b) { a = 0; return b = 0 }", &options);
+    test_options(
+        "function f(a,b) { return a = 0, b = 0 }",
+        "function f(a,b) { return b = a = 0 }",
+        &options,
+    );
+}
+
+#[test]
+fn keep_distinct_or_observable_primitives() {
+    for value in ["{}", "[]", "/foo/", "() => 1", "g()", "obj.x", "void g()", "!g()", "+obj"] {
+        test_same(&format!("function f(a,b) {{ return a={value},b={value},[a,b] }}"));
+    }
+    test_same("function f(a,b) { return a = 0, b = -0, a = 1, b = 1n, a = !0, b = 1 }");
+    test_same(r"function f(a,b) { return a = '\uD800', b = '\uFFFD' }");
+    test_same("function f(a,b) { return a += 2, b = 2, a ||= 2, b = 2, a += 2 }");
+    test_same("function f(a,b) { return a = 0, g(), b = 0, obj.x = 0, a = 0 }");
+    test_same("function f(a,b) { return a = obj.x = 0, b = 0 }");
+    test_same("function f(a,b) { return b = a = 0, a = 0 }");
+    test_same("function f(a,b) { return a = 0, a = 0, b = 1, x = 1 }");
+    test_same("function f(a) { const b = g(); return a = 0, b = 0 }");
+    test_same("function f(a,b) { return eval(s), a = 0, b = 0 }");
+    test_same_options_source_type(
+        "var a, b; use((a = 0, b = 0))",
+        SourceType::script(),
+        &default_options(),
+    );
+    test_same_options_source_type(
+        "function f(a,b) { with (obj) return a = 0, b = 0 }",
+        SourceType::script(),
+        &default_options(),
+    );
+}
+
+#[test]
+fn limit_equal_primitive_chain_depth() {
+    let names = (0..65).map(|index| format!("a{index}")).collect::<Vec<_>>();
+    let function = format!("function f({})", names.join(","));
+    let writes = names.iter().map(|name| format!("{name}=0")).collect::<Vec<_>>();
+    let chains = names
+        .chunks(32)
+        .map(|chunk| {
+            let targets = chunk.iter().rev().cloned().collect::<Vec<_>>().join("=");
+            format!("{targets}=0")
+        })
+        .collect::<Vec<_>>();
+    let expected = format!("{function} {{ return {} }}", chains.join(","));
+    test(&format!("{function} {{ return {} }}", writes.join(",")), &expected);
+    test(&format!("{function} {{ {}; return a64=0 }}", writes[..64].join(";")), &expected);
+}
+
+#[test]
 fn collapse_update_into_following_read() {
     test_smallest("export function f(a) { return a++, a }", "export function f(a) { return ++a }");
     test_same("function f(a) { return a.x++, a.x }");

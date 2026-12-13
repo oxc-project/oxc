@@ -4,6 +4,7 @@ use oxc_ast::ast::{
     SequenceExpression, SimpleAssignmentTarget, UnaryOperator,
 };
 use oxc_span::Span;
+use oxc_str::{JSStr, Str};
 use oxc_syntax::symbol::{SymbolFlags, SymbolId};
 
 use crate::{CompressOptionsUnused, TraverseCtx, generated::ancestor::Ancestor};
@@ -11,6 +12,54 @@ use crate::{CompressOptionsUnused, TraverseCtx, generated::ancestor::Ancestor};
 use super::PeepholeOptimizations;
 
 const MAX_ASSIGNMENT_CHAIN_DEPTH: usize = 32;
+
+#[derive(Clone, Copy, PartialEq)]
+enum AssignmentValue<'a> {
+    Number(u64),
+    BigInt(Str<'a>, bool),
+    String(JSStr<'a>),
+    Boolean(bool),
+    Null,
+    Undefined,
+}
+
+impl<'a> AssignmentValue<'a> {
+    fn from_expression(expr: &Expression<'a>) -> Option<Self> {
+        Some(match expr {
+            Expression::NumericLiteral(num) => Self::Number(num.value.to_bits()),
+            Expression::BigIntLiteral(num) => Self::BigInt(num.value, false),
+            Expression::StringLiteral(string) => Self::String(string.value),
+            Expression::BooleanLiteral(boolean) => Self::Boolean(boolean.value),
+            Expression::NullLiteral(_) => Self::Null,
+            Expression::UnaryExpression(unary) => match (unary.operator, &unary.argument) {
+                (UnaryOperator::UnaryNegation, Expression::NumericLiteral(num)) => {
+                    Self::Number((-num.value).to_bits())
+                }
+                (UnaryOperator::UnaryPlus, Expression::NumericLiteral(num)) => {
+                    Self::Number(num.value.to_bits())
+                }
+                (UnaryOperator::UnaryNegation, Expression::BigIntLiteral(num)) => {
+                    Self::BigInt(num.value, num.value != "0")
+                }
+                (UnaryOperator::LogicalNot, Expression::NumericLiteral(num))
+                    if matches!(num.value, 0.0 | 1.0) =>
+                {
+                    Self::Boolean(num.value == 0.0)
+                }
+                (UnaryOperator::Void, _) if unary.argument.is_number_0() => Self::Undefined,
+                _ => return None,
+            },
+            _ => return None,
+        })
+    }
+}
+
+#[derive(Default)]
+pub(super) struct AssignmentChain<'a> {
+    depth: usize,
+    value: Option<AssignmentValue<'a>>,
+    targets: u64,
+}
 
 impl<'a> PeepholeOptimizations {
     /// Joins two expressions into a sequence, preserving evaluation order.
@@ -133,9 +182,8 @@ impl<'a> PeepholeOptimizations {
         }
     }
 
-    /// Collapse an assignment or update into an immediately following read of the
-    /// same local binding within a `SequenceExpression` when the read is the
-    /// first-evaluated operand (excluding `delete`):
+    /// Collapse adjacent local writes with a shared value or forward an assignment
+    /// or update into the first-evaluated read (excluding `delete`):
     /// - `U--, U === 0` -> `--U === 0`
     /// - `a = f(), !a` -> `!(a = f())`
     pub(super) fn compact_sequence(expr: &mut Expression<'a>, ctx: &mut TraverseCtx<'a>) {
@@ -145,7 +193,7 @@ impl<'a> PeepholeOptimizations {
         }
 
         let mut write = 1;
-        let mut chain_depth = 0;
+        let mut chain = AssignmentChain::default();
         for read in 1..seq.expressions.len() {
             let (head, tail) = seq.expressions.split_at_mut(read);
             let keep_indirect = write == 1
@@ -153,10 +201,10 @@ impl<'a> PeepholeOptimizations {
                 && tail[0].get_member_expr().is_some()
                 && Self::should_keep_indirect_access(&tail[0], ctx);
             if !keep_indirect
-                && Self::collapse_into_next_read(
+                && Self::collapse_adjacent_expressions(
                     &mut head[write - 1],
                     &mut tail[0],
-                    &mut chain_depth,
+                    &mut chain,
                     ctx,
                 )
             {
@@ -166,9 +214,10 @@ impl<'a> PeepholeOptimizations {
                 write += 1;
             }
         }
-        debug_assert!(
-            seq.expressions[write..].iter().all(|expr| matches!(expr, Expression::Identifier(_)))
-        );
+        debug_assert!(seq.expressions[write..].iter().all(|expr| {
+            matches!(expr, Expression::Identifier(_))
+                || AssignmentValue::from_expression(expr).is_some()
+        }));
         seq.expressions.truncate(write);
 
         if seq.expressions.len() == 1 {
@@ -177,13 +226,13 @@ impl<'a> PeepholeOptimizations {
         }
     }
 
-    pub(super) fn collapse_into_next_read(
+    pub(super) fn collapse_adjacent_expressions(
         prev: &mut Expression<'a>,
         mut next: &mut Expression<'a>,
-        chain_depth: &mut usize,
+        chain: &mut AssignmentChain<'a>,
         ctx: &mut TraverseCtx<'a>,
     ) -> bool {
-        let prev_depth = std::mem::take(chain_depth);
+        let previous = std::mem::take(chain);
         let target = match prev {
             Expression::UpdateExpression(update) => &update.argument,
             Expression::AssignmentExpression(assign) => {
@@ -204,15 +253,15 @@ impl<'a> PeepholeOptimizations {
             Expression::AssignmentExpression(copy),
         ) = (&*prev, &mut *next)
         {
-            if !can_forward || !Self::is_local_copy(copy, symbol_id, ctx) {
+            if !can_forward || !copy.operator.is_assign() {
                 return false;
             }
-            let depth =
-                if prev_depth == 0 { Self::assignment_chain_depth(assign) } else { prev_depth };
-            if depth >= MAX_ASSIGNMENT_CHAIN_DEPTH {
+            let Some(extended) =
+                Self::extend_assignment_chain(assign, symbol_id, copy, previous, ctx)
+            else {
                 return false;
-            }
-            *chain_depth = depth + 1;
+            };
+            *chain = extended;
             &mut copy.right
         } else {
             let Some(slot) =
@@ -244,35 +293,65 @@ impl<'a> PeepholeOptimizations {
                     == ctx.state.body_frames.last().scope_id)
     }
 
-    fn is_local_copy(
-        copy: &AssignmentExpression<'a>,
+    fn extend_assignment_chain(
+        mut assign: &AssignmentExpression<'a>,
         source: SymbolId,
+        copy: &AssignmentExpression<'a>,
+        mut chain: AssignmentChain<'a>,
         ctx: &TraverseCtx<'a>,
-    ) -> bool {
-        let Expression::Identifier(read) = &copy.right else { return false };
-        if !copy.operator.is_assign()
-            || ctx.scoping().get_reference(read.reference_id()).symbol_id() != Some(source)
-        {
-            return false;
-        }
-        let Some(target) = copy.left.as_simple_assignment_target() else { return false };
-        let Some(receiver) = Self::collapsible_local_target(target, ctx) else { return false };
+    ) -> Option<AssignmentChain<'a>> {
+        let value = match &copy.right {
+            Expression::Identifier(read)
+                if ctx.scoping().get_reference(read.reference_id()).symbol_id() == Some(source) =>
+            {
+                None
+            }
+            right => Some(AssignmentValue::from_expression(right)?),
+        };
+        let receiver =
+            Self::collapsible_local_target(copy.left.as_simple_assignment_target()?, ctx)?;
         let writable = |id| {
             let flags = ctx.scoping().symbol_flags(id);
             (flags.is_variable() || flags.is_function()) && !flags.is_const_variable()
         };
-        receiver != source && writable(source) && writable(receiver)
-    }
-
-    fn assignment_chain_depth(mut assign: &AssignmentExpression<'a>) -> usize {
-        let mut depth = 1;
-        while depth < MAX_ASSIGNMENT_CHAIN_DEPTH
-            && let Expression::AssignmentExpression(inner) = &assign.right
-        {
-            depth += 1;
-            assign = inner;
+        if receiver == source || !writable(source) || !writable(receiver) {
+            return None;
         }
-        depth
+        let target_bit = |id: SymbolId| 1_u64 << (id.index() % 64);
+        let may_repeat_target = chain.targets & target_bit(receiver) != 0;
+        if chain.depth == 0 || (value.is_some() && (chain.value.is_none() || may_repeat_target)) {
+            chain.depth = 1;
+            chain.targets = target_bit(source);
+            loop {
+                if chain.depth >= MAX_ASSIGNMENT_CHAIN_DEPTH
+                    || (value.is_some() && !assign.operator.is_assign())
+                {
+                    return None;
+                }
+                let Expression::AssignmentExpression(inner) = &assign.right else { break };
+                if value.is_some() {
+                    let target = Self::collapsible_local_target(
+                        inner.left.as_simple_assignment_target()?,
+                        ctx,
+                    )?;
+                    if target == receiver || !writable(target) {
+                        return None;
+                    }
+                    chain.targets |= target_bit(target);
+                }
+                chain.depth += 1;
+                assign = inner;
+            }
+            if value.is_some() {
+                chain.value = AssignmentValue::from_expression(&assign.right);
+            }
+        }
+        if chain.depth >= MAX_ASSIGNMENT_CHAIN_DEPTH || (value.is_some() && value != chain.value) {
+            return None;
+        }
+        chain.depth += 1;
+        chain.targets |= target_bit(receiver);
+        Some(chain)
     }
 
     fn collapsible_local_target(
