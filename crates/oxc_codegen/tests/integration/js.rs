@@ -757,6 +757,16 @@ fn import_phase() {
     test("import.source('foo')", "import.source(\"foo\");\n");
 }
 
+#[test]
+fn import_sync() {
+    test_minify("import.sync('foo')", "import.sync(`foo`);");
+    test("import.sync('foo')", "import.sync(\"foo\");\n");
+    test(
+        "import.sync('foo', { with: { type: 'json' } })",
+        "import.sync(\"foo\", { with: { type: \"json\" } });\n",
+    );
+}
+
 // <https://github.com/javascript-compiler-hints/compiler-notations-spec/blob/main/pure-notation-spec.md#semantics>
 #[test]
 fn pure_comment() {

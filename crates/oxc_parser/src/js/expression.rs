@@ -763,12 +763,20 @@ impl<'a, C: Config> ParserImpl<'a, C> {
                     // `import.source(expr)`
                     Kind::Source => {
                         self.bump_any();
-                        self.parse_import_expression(start, Some(ImportPhase::Source))
+                        self.parse_import_expression(start, Some(ImportPhase::Source), false)
                     }
                     // `import.defer(expr)`
                     Kind::Defer => {
                         self.bump_any();
-                        self.parse_import_expression(start, Some(ImportPhase::Defer))
+                        self.parse_import_expression(start, Some(ImportPhase::Defer), false)
+                    }
+                    // `import.sync(expr)`
+                    // <https://github.com/tc39/proposal-import-sync>
+                    // `sync` is not a keyword token, so match on its source text.
+                    // Escaped forms (e.g. `import.s\u0079nc`) do not match and are rejected below.
+                    Kind::Ident if self.cur_src() == "sync" => {
+                        self.bump_any();
+                        self.parse_import_expression(start, None, true)
                     }
                     _ => {
                         self.bump_any();
@@ -776,7 +784,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
                     }
                 }
             }
-            Kind::LParen => self.parse_import_expression(start, None),
+            Kind::LParen => self.parse_import_expression(start, None, false),
             _ => self.unexpected(),
         }
     }

@@ -1547,6 +1547,7 @@ impl<'a> Dummy<'a> for ImportExpression<'a> {
             source: Dummy::dummy(allocator),
             options: Dummy::dummy(allocator),
             phase: Dummy::dummy(allocator),
+            sync: Dummy::dummy(allocator),
         }
     }
 }

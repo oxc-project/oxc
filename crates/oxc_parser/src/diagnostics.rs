@@ -831,7 +831,7 @@ parser_diagnostics! {
 
     invalid_import_property(span: Span) => {
         OxcDiagnostic::error(
-            "The only valid property accesses on import are `import.meta`, `import.source()`, and `import.defer()`",
+            "The only valid property accesses on import are `import.meta`, `import.source()`, `import.defer()`, and `import.sync()`",
         )
         .with_label(span)
     };

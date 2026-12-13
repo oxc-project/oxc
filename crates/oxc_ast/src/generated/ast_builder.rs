@@ -726,13 +726,15 @@ impl<'a> Expression<'a> {
     /// * `span`: The [`Span`] covering this node
     /// * `source`
     /// * `options`
-    /// * `phase`
+    /// * `phase`: `Some` for `import.source(...)` and `import.defer(...)`.
+    /// * `sync`: `true` for `import.sync(...)`. `phase` is always `None` when this is `true`.
     #[inline]
     pub fn new_import_expression(
         span: Span,
         source: Expression<'a>,
         options: Option<Expression<'a>>,
         phase: Option<ImportPhase>,
+        sync: bool,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         Self::ImportExpression(ImportExpression::boxed(
@@ -740,6 +742,7 @@ impl<'a> Expression<'a> {
             source,
             options,
             phase,
+            sync,
             builder.builder(),
         ))
     }
@@ -2251,13 +2254,15 @@ impl<'a> ArrayExpressionElement<'a> {
     /// * `span`: The [`Span`] covering this node
     /// * `source`
     /// * `options`
-    /// * `phase`
+    /// * `phase`: `Some` for `import.source(...)` and `import.defer(...)`.
+    /// * `sync`: `true` for `import.sync(...)`. `phase` is always `None` when this is `true`.
     #[inline]
     pub fn new_import_expression(
         span: Span,
         source: Expression<'a>,
         options: Option<Expression<'a>>,
         phase: Option<ImportPhase>,
+        sync: bool,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         Self::ImportExpression(ImportExpression::boxed(
@@ -2265,6 +2270,7 @@ impl<'a> ArrayExpressionElement<'a> {
             source,
             options,
             phase,
+            sync,
             builder.builder(),
         ))
     }
@@ -3737,13 +3743,15 @@ impl<'a> PropertyKey<'a> {
     /// * `span`: The [`Span`] covering this node
     /// * `source`
     /// * `options`
-    /// * `phase`
+    /// * `phase`: `Some` for `import.source(...)` and `import.defer(...)`.
+    /// * `sync`: `true` for `import.sync(...)`. `phase` is always `None` when this is `true`.
     #[inline]
     pub fn new_import_expression(
         span: Span,
         source: Expression<'a>,
         options: Option<Expression<'a>>,
         phase: Option<ImportPhase>,
+        sync: bool,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         Self::ImportExpression(ImportExpression::boxed(
@@ -3751,6 +3759,7 @@ impl<'a> PropertyKey<'a> {
             source,
             options,
             phase,
+            sync,
             builder.builder(),
         ))
     }
@@ -5618,13 +5627,15 @@ impl<'a> Argument<'a> {
     /// * `span`: The [`Span`] covering this node
     /// * `source`
     /// * `options`
-    /// * `phase`
+    /// * `phase`: `Some` for `import.source(...)` and `import.defer(...)`.
+    /// * `sync`: `true` for `import.sync(...)`. `phase` is always `None` when this is `true`.
     #[inline]
     pub fn new_import_expression(
         span: Span,
         source: Expression<'a>,
         options: Option<Expression<'a>>,
         phase: Option<ImportPhase>,
+        sync: bool,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         Self::ImportExpression(ImportExpression::boxed(
@@ -5632,6 +5643,7 @@ impl<'a> Argument<'a> {
             source,
             options,
             phase,
+            sync,
             builder.builder(),
         ))
     }
@@ -11212,13 +11224,15 @@ impl<'a> ForStatementInit<'a> {
     /// * `span`: The [`Span`] covering this node
     /// * `source`
     /// * `options`
-    /// * `phase`
+    /// * `phase`: `Some` for `import.source(...)` and `import.defer(...)`.
+    /// * `sync`: `true` for `import.sync(...)`. `phase` is always `None` when this is `true`.
     #[inline]
     pub fn new_import_expression(
         span: Span,
         source: Expression<'a>,
         options: Option<Expression<'a>>,
         phase: Option<ImportPhase>,
+        sync: bool,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         Self::ImportExpression(ImportExpression::boxed(
@@ -11226,6 +11240,7 @@ impl<'a> ForStatementInit<'a> {
             source,
             options,
             phase,
+            sync,
             builder.builder(),
         ))
     }
@@ -14341,13 +14356,15 @@ impl<'a> ArrowFunctionBody<'a> {
     /// * `span`: The [`Span`] covering this node
     /// * `source`
     /// * `options`
-    /// * `phase`
+    /// * `phase`: `Some` for `import.source(...)` and `import.defer(...)`.
+    /// * `sync`: `true` for `import.sync(...)`. `phase` is always `None` when this is `true`.
     #[inline]
     pub fn new_import_expression(
         span: Span,
         source: Expression<'a>,
         options: Option<Expression<'a>>,
         phase: Option<ImportPhase>,
+        sync: bool,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         Self::ImportExpression(ImportExpression::boxed(
@@ -14355,6 +14372,7 @@ impl<'a> ArrowFunctionBody<'a> {
             source,
             options,
             phase,
+            sync,
             builder.builder(),
         ))
     }
@@ -16188,17 +16206,26 @@ impl<'a> ImportExpression<'a> {
     /// * `span`: The [`Span`] covering this node
     /// * `source`
     /// * `options`
-    /// * `phase`
+    /// * `phase`: `Some` for `import.source(...)` and `import.defer(...)`.
+    /// * `sync`: `true` for `import.sync(...)`. `phase` is always `None` when this is `true`.
     #[inline]
     pub fn new(
         span: Span,
         source: Expression<'a>,
         options: Option<Expression<'a>>,
         phase: Option<ImportPhase>,
+        sync: bool,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         let builder = builder.builder();
-        ImportExpression { node_id: Cell::new(builder.node_id()), span, source, options, phase }
+        ImportExpression {
+            node_id: Cell::new(builder.node_id()),
+            span,
+            source,
+            options,
+            phase,
+            sync,
+        }
     }
 
     /// Build an [`ImportExpression`], and store it in the memory arena.
@@ -16210,17 +16237,22 @@ impl<'a> ImportExpression<'a> {
     /// * `span`: The [`Span`] covering this node
     /// * `source`
     /// * `options`
-    /// * `phase`
+    /// * `phase`: `Some` for `import.source(...)` and `import.defer(...)`.
+    /// * `sync`: `true` for `import.sync(...)`. `phase` is always `None` when this is `true`.
     #[inline]
     pub fn boxed(
         span: Span,
         source: Expression<'a>,
         options: Option<Expression<'a>>,
         phase: Option<ImportPhase>,
+        sync: bool,
         builder: &impl GetAstBuilder<'a>,
     ) -> ArenaBox<'a, Self> {
         let builder = builder.builder();
-        ArenaBox::new_in(Self::new(span, source, options, phase, builder), &builder.allocator())
+        ArenaBox::new_in(
+            Self::new(span, source, options, phase, sync, builder),
+            &builder.allocator(),
+        )
     }
 }
 
@@ -17729,13 +17761,15 @@ impl<'a> ExportDefaultDeclarationKind<'a> {
     /// * `span`: The [`Span`] covering this node
     /// * `source`
     /// * `options`
-    /// * `phase`
+    /// * `phase`: `Some` for `import.source(...)` and `import.defer(...)`.
+    /// * `sync`: `true` for `import.sync(...)`. `phase` is always `None` when this is `true`.
     #[inline]
     pub fn new_import_expression(
         span: Span,
         source: Expression<'a>,
         options: Option<Expression<'a>>,
         phase: Option<ImportPhase>,
+        sync: bool,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         Self::ImportExpression(ImportExpression::boxed(
@@ -17743,6 +17777,7 @@ impl<'a> ExportDefaultDeclarationKind<'a> {
             source,
             options,
             phase,
+            sync,
             builder.builder(),
         ))
     }
@@ -19793,13 +19828,15 @@ impl<'a> JSXExpression<'a> {
     /// * `span`: The [`Span`] covering this node
     /// * `source`
     /// * `options`
-    /// * `phase`
+    /// * `phase`: `Some` for `import.source(...)` and `import.defer(...)`.
+    /// * `sync`: `true` for `import.sync(...)`. `phase` is always `None` when this is `true`.
     #[inline]
     pub fn new_import_expression(
         span: Span,
         source: Expression<'a>,
         options: Option<Expression<'a>>,
         phase: Option<ImportPhase>,
+        sync: bool,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         Self::ImportExpression(ImportExpression::boxed(
@@ -19807,6 +19844,7 @@ impl<'a> JSXExpression<'a> {
             source,
             options,
             phase,
+            sync,
             builder.builder(),
         ))
     }

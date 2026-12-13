@@ -5792,6 +5792,11 @@ impl<'parent, 'a> AstNode<'parent, 'a, ImportExpression<'a>> {
         self.inner.phase
     }
 
+    #[inline]
+    pub fn sync(&self) -> bool {
+        self.inner.sync
+    }
+
     pub fn format_leading_comments(&self, f: &mut JsFormatter<'_, 'a>) {
         format_leading_comments(self.span()).fmt(f);
     }

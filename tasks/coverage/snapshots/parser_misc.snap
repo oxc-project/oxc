@@ -1,7 +1,7 @@
 parser_misc Summary:
-AST Parsed     : 212/212 (100.00%)
-Positive Passed: 212/212 (100.00%)
-Negative Passed: 357/357 (100.00%)
+AST Parsed     : 213/213 (100.00%)
+Positive Passed: 213/213 (100.00%)
+Negative Passed: 362/362 (100.00%)
 
   × TS(1029): 'declare' modifier must precede 'abstract' modifier.
    ╭─[misc/fail/abstract-declare-property-order.ts:2:14]
@@ -1828,10 +1828,42 @@ Negative Passed: 357/357 (100.00%)
    ·                   ╰── `from` expected
    ╰────
 
-  × The only valid property accesses on import are `import.meta`, `import.source()`, and `import.defer()`
-   ╭─[misc/fail/import-sync-expression.js:1:11]
- 1 │ const x = import.sync("baz");
-   ·           ───────────
+  × The only valid property accesses on import are `import.meta`, `import.source()`, `import.defer()`, and `import.sync()`
+   ╭─[misc/fail/import-sync-escaped.js:1:14]
+ 1 │ const mod1 = import.\u0073ync("./foo.js");
+   ·              ────────────────
+   ╰────
+
+  × Cannot use new with dynamic import
+   ╭─[misc/fail/import-sync-new.js:1:17]
+ 1 │ const mod = new import.sync("./foo.js");
+   ·                 ───────────────────────
+   ╰────
+  help: Wrap this with parenthesis
+
+  × import() requires a specifier.
+   ╭─[misc/fail/import-sync-no-arguments.js:1:13]
+ 1 │ const mod = import.sync();
+   ·             ─────────────
+   ╰────
+
+  × TS(1325): Argument of dynamic import cannot be a spread element.
+   ╭─[misc/fail/import-sync-spread.js:1:25]
+ 1 │ const mod = import.sync(...args);
+   ·                         ───
+   ╰────
+
+  × Dynamic imports can only accept a module specifier and an optional set of attributes as arguments
+   ╭─[misc/fail/import-sync-too-many-arguments.js:1:13]
+ 1 │ const mod = import.sync("./foo.js", {}, {});
+   ·             ───────────────────────────
+   ╰────
+
+  × Expected `(` but found `;`
+   ╭─[misc/fail/import-sync-without-call.js:1:22]
+ 1 │ const f = import.sync;
+   ·                      ┬
+   ·                      ╰── `(` expected
    ╰────
 
   × TS(1363): A type-only import can specify a default import or named bindings, but not both.

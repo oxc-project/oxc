@@ -33,7 +33,9 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         &mut self,
         start: u32,
         phase: Option<ImportPhase>,
+        sync: bool,
     ) -> Expression<'a> {
+        debug_assert!(!(sync && phase.is_some()));
         self.expect(Kind::LParen);
         if self.eat(Kind::RParen) {
             let error = diagnostics::import_requires_a_specifier(self.end_span(start));
@@ -55,7 +57,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         }
         self.ctx = self.ctx.and_in(has_in);
         let expr =
-            ImportExpression::boxed(self.end_span(start), expression, arguments, phase, self);
+            ImportExpression::boxed(self.end_span(start), expression, arguments, phase, sync, self);
         self.module_record_builder.visit_import_expression(&expr);
         Expression::ImportExpression(expr)
     }

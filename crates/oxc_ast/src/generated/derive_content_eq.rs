@@ -1396,6 +1396,7 @@ impl ContentEq for ImportExpression<'_> {
         ContentEq::content_eq(&self.source, &other.source)
             && ContentEq::content_eq(&self.options, &other.options)
             && ContentEq::content_eq(&self.phase, &other.phase)
+            && ContentEq::content_eq(&self.sync, &other.sync)
     }
 }
 
