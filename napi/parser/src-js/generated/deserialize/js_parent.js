@@ -8,6 +8,7 @@ let uint8,
   sourceTextLatin,
   sourceStartPos = 0,
   firstNonAsciiPos = 0,
+  lastNonAsciiCharEndPos = 0,
   parent = null;
 
 const { fromCharCode } = String,
@@ -31,17 +32,20 @@ function deserializeWith(buffer, sourceTextInput, sourceStartPosInput, sourceByt
   float64 = buffer.float64;
   sourceText = sourceTextInput;
   sourceStartPos = sourceStartPosInput;
-  // Get position of first non-ASCII byte in source region.
-  // Rust side writes its offset relative to start of source text into `RawTransferMetadata`.
-  // If source text is all ASCII, it's the end of source text.
-  // `sourceText.substr()` can be used for strings which are within source text and ending before
-  // this position, since byte offsets equal char offsets in the all-ASCII prefix.
-  firstNonAsciiPos = sourceStartPos + int32[536870894];
+  // Get positions of first non-ASCII byte, and end of last non-ASCII character, in source region.
+  // Rust side writes their offsets relative to start of source text into `RawTransferMetadata`.
+  // If source text is all ASCII, they're the end and the start of source text respectively.
+  // Source text is after all other strings in the buffer, so strings which start at or after
+  // `lastNonAsciiCharEndPos` are within source text, and all ASCII.
+  // Strings within source text which end at or before `firstNonAsciiPos` are also all ASCII.
+  // These strings can be sliced from `sourceTextLatin`.
+  firstNonAsciiPos = sourceStartPos + int32[536870893];
+  lastNonAsciiCharEndPos = sourceStartPos + int32[536870894];
   sourceTextLatin =
     sourceText.length === sourceByteLen
       ? sourceText
       : latin1Slice.call(uint8, sourceStartPos, sourceStartPos + sourceByteLen);
-  let data = deserialize(int32[536870891]);
+  let data = deserialize(int32[536870890]);
   resetBuffer();
   return data;
 }
@@ -5474,12 +5478,15 @@ function deserializeStaticExport(pos) {
 function deserializeStr(pos) {
   let pos32 = pos >> 2,
     len = int32[pos32 + 2];
-  if (len === 0) return "";
   pos = int32[pos32];
+  // String which starts at or after end of last non-ASCII character in source text
+  // is within source text, and all ASCII. So slice it from `sourceTextLatin`.
+  if (pos >= lastNonAsciiCharEndPos) return sourceTextLatin.substr(pos - sourceStartPos, len);
   let end = pos + len,
     isInSourceRegion = pos >= sourceStartPos;
   if (isInSourceRegion && end <= firstNonAsciiPos)
     return sourceTextLatin.substr(pos - sourceStartPos, len);
+  if (len === 0) return "";
   // Use `utf8Slice` for strings longer than 64 bytes
   if (len > 64) return utf8Slice.call(uint8, pos, end);
   // If string is in source region, use slice of `sourceTextLatin` if all ASCII
