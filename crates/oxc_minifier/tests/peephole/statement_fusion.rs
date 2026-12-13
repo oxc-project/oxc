@@ -201,6 +201,24 @@ fn collapse_assignment_during_fusion() {
         1,
         &default_options(),
     );
+    test_options_with_iterations(
+        "function f(a) { g(); switch (a = h(), a < 16) { case !0: return 1; case !1: return 2 } }",
+        "function f(a) { switch (g(), (a = h()) < 16) { case !0: return 1; case !1: return 2 } }",
+        1,
+        &default_options(),
+    );
+    test_options_with_iterations(
+        "function f(a) { g(); throw a = h(), a < 16 }",
+        "function f(a) { throw g(), (a = h()) < 16 }",
+        1,
+        &default_options(),
+    );
+    test_options_with_iterations(
+        "function f(a) { var b; return b = g(), i(), a = h(), a < b }",
+        "function f(a) { var b = g(); return i(), (a = h()) < b }",
+        1,
+        &default_options(),
+    );
     test(
         "function f(a) { var b; return b = g(), a = h(), a < b }",
         "function f(a) { var b = g(); return (a = h()) < b }",

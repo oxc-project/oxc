@@ -575,13 +575,25 @@ impl<'a> PeepholeOptimizations {
         result: &mut ArenaVec<'a, Statement<'a>>,
         ctx: &mut TraverseCtx<'a>,
     ) -> bool {
+        let deferred_sequence =
+            !ctx.is_tree_shake_only() && Self::starts_with_plain_assignment(expr);
         if Self::try_merge_leading_assignments(expr, value_is_discarded, result, ctx) {
             return true;
         }
-        if !ctx.is_tree_shake_only() && Self::starts_with_plain_assignment(expr) {
+        if deferred_sequence {
             Self::compact_sequence(expr, ctx);
         }
         false
+    }
+
+    fn merge_statement_head_expression(
+        expr: &mut Expression<'a>,
+        result: &mut ArenaVec<'a, Statement<'a>>,
+        ctx: &mut TraverseCtx<'a>,
+    ) {
+        Self::substitute_single_use_symbol_in_statement(expr, result, ctx, false);
+        Self::merge_leading_assignments_to_declaration(expr, false, result, ctx);
+        Self::merge_last_expression_into_sequence(expr, result, ctx);
     }
 
     fn try_merge_leading_assignments(
@@ -654,23 +666,7 @@ impl<'a> PeepholeOptimizations {
 
         ctx: &mut TraverseCtx<'a>,
     ) {
-        Self::substitute_single_use_symbol_in_statement(
-            &mut switch_stmt.discriminant,
-            result,
-            ctx,
-            false,
-        );
-
-        // `a; switch(b){}` => `switch(a, b){}`
-        Self::merge_last_expression_into_sequence(&mut switch_stmt.discriminant, result, ctx);
-
-        // `var a; switch (a = b(), c) {}` => `var a = b(); switch (c) {}`
-        Self::merge_leading_assignments_to_declaration(
-            &mut switch_stmt.discriminant,
-            false,
-            result,
-            ctx,
-        );
+        Self::merge_statement_head_expression(&mut switch_stmt.discriminant, result, ctx);
 
         if !ctx.is_tree_shake_only()
             && switch_stmt.cases.len() == 1
@@ -729,13 +725,7 @@ impl<'a> PeepholeOptimizations {
 
         ctx: &mut TraverseCtx<'a>,
     ) {
-        Self::substitute_single_use_symbol_in_statement(&mut if_stmt.test, result, ctx, false);
-
-        // `var a; if (a = b(), c) d;` => `var a = b(); if (c) d;`
-        Self::merge_leading_assignments_to_declaration(&mut if_stmt.test, false, result, ctx);
-
-        // `a; if (b) c;` => `if (a, b) c;`
-        Self::merge_last_expression_into_sequence(&mut if_stmt.test, result, ctx);
+        Self::merge_statement_head_expression(&mut if_stmt.test, result, ctx);
 
         if ctx.options().sequences {
             if let Some(Statement::IfStatement(prev_if_stmt)) = result.last_mut()
@@ -1083,23 +1073,7 @@ impl<'a> PeepholeOptimizations {
 
         ctx: &mut TraverseCtx<'a>,
     ) {
-        Self::substitute_single_use_symbol_in_statement(
-            &mut throw_stmt.argument,
-            result,
-            ctx,
-            false,
-        );
-
-        // `a; throw b;` => `throw a, b;`
-        Self::merge_last_expression_into_sequence(&mut throw_stmt.argument, result, ctx);
-
-        // `var a; throw a = b(), c;` => `var a = b(); throw c;`
-        Self::merge_leading_assignments_to_declaration(
-            &mut throw_stmt.argument,
-            false,
-            result,
-            ctx,
-        );
+        Self::merge_statement_head_expression(&mut throw_stmt.argument, result, ctx);
 
         // `if (a) throw b; throw c;` => `throw a ? b : c;`
         if ctx.options().sequences {
