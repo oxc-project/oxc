@@ -102,6 +102,57 @@ fn unwrap_iife_control_flow() {
 }
 
 #[test]
+fn unwrap_iife_early_returns() {
+    test(
+        "(() => { if (stop) return; let x = read(); log(x, x) })()",
+        "a: { if (stop) break a; let x = read(); log(x, x) }",
+    );
+    test(
+        "(() => { try { if (stop) return } finally { cleanup() } next() })()",
+        "a: { try { if (stop) break a } finally { cleanup() } next() }",
+    );
+    test(
+        "(function(x) { for (let item of x) if (stop(item)) return report(item); log(x, x) })(read()); next()",
+        "a: { let x = read(); for (let item of x) if (stop(item)) { report(item); break a } log(x, x) } next()",
+    );
+    test(
+        "(() => { switch (kind) { case 1: return save(); case 2: return; default: work() } finish() })()",
+        "a: { switch (kind) { case 1: save(); break a; case 2: break a; default: work() } finish() }",
+    );
+    test(
+        "(function() { try { if (stop) return report() } finally { cleanup() } return finish() })()",
+        "a: { try { if (stop) { report(); break a } } finally { cleanup() } finish() }",
+    );
+    test(
+        "(x => { for (let item of x) if (stop(item)) return; return finish(x) })(read())",
+        "a: { let x = read(); for (let item of x) if (stop(item)) break a; finish(x) }",
+    );
+    test(
+        "(function(x) { if (!x) return; let y = read(); log(x, y, y) })(y)",
+        "a: { let x = y; { if (!x) break a; let y = read(); log(x, y, y) } }",
+    );
+    test(
+        "(function() { try { work() } catch (err) { return save(() => err) } finally { if (stop) return } next() })()",
+        "a: { try { work() } catch (err) { save(() => err); break a } finally { if (stop) break a } next() }",
+    );
+    test(
+        "(() => { for (let x of xs) if (stop(x)) return; save(() => { if (bad) throw fail(); return read() }, function() { return other() }) })()",
+        "a: { for (let x of xs) if (stop(x)) break a; save(() => { if (bad) throw fail(); return read() }, function() { return other() }) }",
+    );
+    test(
+        "a: for (;;) { (() => { if (stop) return; let x = read(); log(x, x) })(); for (;;) if (done) break a }",
+        "a: for (;;) { b: { if (stop) break b; let x = read(); log(x, x) } for (;;) if (done) break a }",
+    );
+    let mut options = default_options();
+    options.drop_labels.insert("a".into());
+    test_options(
+        "(() => { if (stop) return; let x = read(); log(x, x) })()",
+        "b: { if (stop) break b; let x = read(); log(x, x) }",
+        &options,
+    );
+}
+
+#[test]
 fn unwrap_iife_statement_parameters() {
     test_smallest(
         "export function run(value) {
@@ -192,8 +243,9 @@ fn preserve_iife_statement_scope() {
         "(async () => { let x = read(); log(x, x) })()",
         "(function*() { let x = read(); log(x, x) })()",
         "(() => { let x = read(); log(x, x) })(arg())",
-        "(() => { if (stop) return; let x = read(); log(x, x) })()",
-        "(() => { try { if (stop) return } finally { cleanup() } next() })()",
+        "(() => { for (let x of xs) if (stop(x)) return; var y = read(); log(y, y) })()",
+        "(function() { for (let x of xs) if (stop(x)) return this.x; next() })()",
+        "(() => { for (let x of xs) { if (stop(x)) return report(x); if (bad(x)) return fail(x) } next() })()",
         "(() => { for (var item of items) save(item) })()",
         "(() => { for (var i = 0; i < n; i++) save(i) })()",
         "(() => { if (ok) { var x = read(); log(x, x) } })()",

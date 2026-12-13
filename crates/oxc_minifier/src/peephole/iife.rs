@@ -1,3 +1,5 @@
+use std::cell::Cell;
+
 use oxc_allocator::{ArenaVec, TakeIn};
 use oxc_ast::ast::*;
 use oxc_ast_visit::{VisitJs, VisitJsMut, walk_js, walk_js_mut};
@@ -521,6 +523,18 @@ impl<'a> PeepholeOptimizations {
             return None;
         }
 
+        let label = if check.early_return_cost == 0 {
+            None
+        } else {
+            let wrapper = if flags.is_arrow() { "(()=>{})()" } else { "(function(){})()" };
+            let tail_savings =
+                if matches!(last, Statement::ReturnStatement(_)) { "return".len() } else { 0 };
+            let bindings = if params.is_empty() { 0 } else { "let =;".len() };
+            if check.early_return_cost + bindings + "a:{}".len() >= wrapper.len() + tail_savings {
+                return None;
+            }
+            Some(Self::iife_exit_label(ctx)?)
+        };
         let parameters = if params.is_empty() {
             None
         } else {
@@ -536,22 +550,42 @@ impl<'a> PeepholeOptimizations {
             }
         }
         ctx.dissolve_iife_scope(scope_id);
-        if let Some((declaration, parameter_scope)) = parameters {
-            if parameter_scope != scope_id {
+        if let Some(label) = label {
+            IifeReturnRewriter { label, scope_id, ctx }.visit_statements(&mut statements);
+        }
+        let block_scope = if let Some((declaration, parameter_scope)) = parameters {
+            if parameter_scope == scope_id {
+                statements.insert(0, declaration);
+            } else {
                 let block = Statement::new_block_statement_with_scope_id(
                     body.span, statements, scope_id, ctx,
                 );
-                let statements = ArenaVec::from_array_in([declaration, block], ctx);
-                return Some(Statement::new_block_statement_with_scope_id(
-                    body.span,
-                    statements,
-                    parameter_scope,
-                    ctx,
-                ));
+                statements = ArenaVec::from_array_in([declaration, block], ctx);
             }
-            statements.insert(0, declaration);
-        }
-        Some(Statement::new_block_statement_with_scope_id(body.span, statements, scope_id, ctx))
+            parameter_scope
+        } else {
+            scope_id
+        };
+        let block =
+            Statement::new_block_statement_with_scope_id(body.span, statements, block_scope, ctx);
+        Some(if let Some(label) = label {
+            let id = LabelIdentifier::new(body.span, label, ctx);
+            Statement::new_labeled_statement(body.span, id, block, ctx)
+        } else {
+            block
+        })
+    }
+
+    fn iife_exit_label(ctx: &TraverseCtx<'a>) -> Option<&'static str> {
+        const LABELS: &str = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ$_";
+        (0..LABELS.len()).map(|index| &LABELS[index..=index]).find(|&name| {
+            !ctx.options().drop_labels.contains(name)
+                && !ctx.ancestors().any(|ancestor| {
+                    matches!(ancestor,
+                        Ancestor::LabeledStatementBody(stmt) if stmt.label().name == name
+                    )
+                })
+        })
     }
 
     fn take_iife_parameters(
@@ -779,11 +813,50 @@ impl<'a> VisitJsMut<'a> for IifeArgumentInliner<'a, '_> {
     fn visit_arrow_function_expression(&mut self, _: &mut ArrowFunctionExpression<'a>) {}
 }
 
+struct IifeReturnRewriter<'a, 'ctx> {
+    label: &'static str,
+    scope_id: ScopeId,
+    ctx: &'ctx mut TraverseCtx<'a>,
+}
+
+impl<'a> VisitJsMut<'a> for IifeReturnRewriter<'a, '_> {
+    fn visit_expression(&mut self, _: &mut Expression<'a>) {}
+
+    fn enter_scope(&mut self, _: ScopeFlags, scope_id: &Cell<Option<ScopeId>>) {
+        self.scope_id = scope_id.get().unwrap();
+    }
+
+    fn visit_statement(&mut self, stmt: &mut Statement<'a>) {
+        let Statement::ReturnStatement(ret) = stmt else {
+            if !stmt.is_declaration() {
+                let scope_id = self.scope_id;
+                walk_js_mut::walk_statement(self, stmt);
+                self.scope_id = scope_id;
+            }
+            return;
+        };
+        let span = ret.span;
+        let label = LabelIdentifier::new(span, self.label, self.ctx);
+        let jump = Statement::new_break_statement(span, Some(label), self.ctx);
+        let replacement = if let Some(argument) = ret.argument.take() {
+            let effect = Statement::new_expression_statement(span, argument, self.ctx);
+            let statements = ArenaVec::from_array_in([effect, jump], self.ctx);
+            let scope_id = self.ctx.insert_scope_below_statements(&statements, ScopeFlags::empty());
+            self.ctx.reparent_scope(scope_id, self.scope_id);
+            Statement::new_block_statement_with_scope_id(span, statements, scope_id, self.ctx)
+        } else {
+            jump
+        };
+        self.ctx.replace_statement(stmt, replacement);
+    }
+}
+
 #[derive(Default)]
 struct IifeScopeCheck {
     is_arrow: bool,
     reject_classes: bool,
     check_statements: bool,
+    early_return_cost: usize,
     unsafe_to_move: bool,
 }
 
@@ -795,8 +868,7 @@ impl<'a> VisitJs<'a> for IifeScopeCheck {
         if self.check_statements
             && matches!(
                 stmt,
-                Statement::ReturnStatement(_)
-                    | Statement::FunctionDeclaration(_)
+                Statement::FunctionDeclaration(_)
                     | Statement::LabeledStatement(_)
                     | Statement::WithStatement(_)
             )
@@ -805,6 +877,14 @@ impl<'a> VisitJs<'a> for IifeScopeCheck {
         } else {
             walk_js::walk_statement(self, stmt);
         }
+    }
+
+    fn visit_return_statement(&mut self, ret: &ReturnStatement<'a>) {
+        if self.check_statements {
+            let replacement = if ret.argument.is_some() { "{;break a}" } else { "break a" };
+            self.early_return_cost += replacement.len() - "return".len();
+        }
+        walk_js::walk_return_statement(self, ret);
     }
 
     fn visit_variable_declaration(&mut self, decl: &VariableDeclaration<'a>) {
