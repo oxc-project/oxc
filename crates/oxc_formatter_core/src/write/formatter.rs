@@ -190,7 +190,8 @@ impl<'buf, 'ast, C> Formatter<'buf, 'ast, C> {
         intern_tail(self.state.elements_mut(), start, allocator)
     }
 
-    /// Checks whether `content` will break without interning or keeping its elements.
+    /// Checks whether `content` will break, discarding its elements.
+    /// Changes `content` makes to the context stay; callers restore them as needed.
     pub fn content_will_break(&mut self, content: &dyn Format<'ast, C>) -> bool {
         let (start, ()) = self.stage(|staged| content.fmt(staged));
         let elements = self.state.elements_mut();
