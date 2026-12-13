@@ -33,11 +33,13 @@ const BASE54_CHARS: Aligned64 =
 const BASE64_CHARS: Aligned64 =
     Aligned64(*b"etnriaoscludfpmhg_10vy2436b8x579SCwTEDOkAjMNPFILRzBVHUWGKqJYXZQ$");
 
-/// Visit 27 common initials per suffix before using the remaining 27.
+/// Visit 18 initials per suffix before moving to the next group of 18.
+/// This keeps common letters in both positions while retaining runs of names
+/// with the same suffix, which helps gzip and Brotli compress the output.
 /// Keep the original order once even the full set of pairs would be used,
 /// since permuting the entire alphabet no longer concentrates character use.
 pub fn binding_index(n: u32, slots: usize) -> u32 {
-    const WIDTH: u32 = 27;
+    const WIDTH: u32 = 18;
     const END: u32 = 54 + 54 * 64;
     if slots >= END as usize || !(54..END).contains(&n) {
         return n;
@@ -96,9 +98,9 @@ mod test {
     fn binding_order() {
         let index = |n| binding_index(n, 3509);
         assert_eq!(index(54), 54);
-        assert_eq!(index(80), 80);
-        assert_eq!(index(81), 108);
-        assert_eq!(index(54 + 27 * 64), 81);
+        assert_eq!(index(71), 71);
+        assert_eq!(index(72), 108);
+        assert_eq!(index(54 + 18 * 64), 72);
         for n in (0..54).chain([3510, 3511, u32::MAX]) {
             assert_eq!(index(n), n);
         }
