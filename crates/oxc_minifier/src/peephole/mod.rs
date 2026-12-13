@@ -30,7 +30,7 @@ use oxc_ast::ast::*;
 use oxc_ecmascript::constant_evaluation::IsLiteralValue;
 use oxc_span::GetSpan;
 
-use crate::{Traverse, TraverseCtx, generated::ancestor::Ancestor, state::BodyFrame};
+use crate::{Traverse, TraverseCtx, state::BodyFrame};
 
 pub use self::inline_function::PlacementBindings;
 pub use self::normalize::{Normalize, NormalizeOptions};
@@ -346,9 +346,6 @@ impl<'a> Traverse<'a> for PeepholeOptimizations {
     }
 
     fn enter_function_body(&mut self, body: &mut FunctionBody<'a>, ctx: &mut TraverseCtx<'a>) {
-        if matches!(ctx.parent(), Ancestor::ArrowFunctionExpressionBody(_)) {
-            return;
-        }
         let mut frame = BodyFrame::new(ctx.current_scope_id());
         if Self::derived_constructor_this_scope(ctx).is_some() {
             frame.this_initialized_at = body.statements.iter().find_map(|stmt| match stmt {
@@ -362,9 +359,7 @@ impl<'a> Traverse<'a> for PeepholeOptimizations {
     }
 
     fn exit_function_body(&mut self, _body: &mut FunctionBody<'a>, ctx: &mut TraverseCtx<'a>) {
-        if !matches!(ctx.parent(), Ancestor::ArrowFunctionExpressionBody(_)) {
-            ctx.state.body_frames.pop();
-        }
+        ctx.state.body_frames.pop();
     }
 
     fn enter_arrow_function_body(
@@ -372,18 +367,10 @@ impl<'a> Traverse<'a> for PeepholeOptimizations {
         body: &mut ArrowFunctionBody<'a>,
         ctx: &mut TraverseCtx<'a>,
     ) {
+        let Some(expr) = body.as_expression() else { return };
         let mut frame = BodyFrame::new(ctx.current_scope_id());
         if Self::derived_constructor_this_scope(ctx).is_some() {
-            frame.this_initialized_at = if let Some(body) = body.as_function_body() {
-                body.statements.iter().find_map(|stmt| match stmt {
-                    Statement::ExpressionStatement(stmt) => {
-                        Self::unconditional_super_call_end(&stmt.expression)
-                    }
-                    _ => None,
-                })
-            } else {
-                body.as_expression().and_then(Self::unconditional_super_call_end)
-            };
+            frame.this_initialized_at = Self::unconditional_super_call_end(expr);
         }
         ctx.state.body_frames.push(frame);
     }
@@ -393,10 +380,11 @@ impl<'a> Traverse<'a> for PeepholeOptimizations {
         body: &mut ArrowFunctionBody<'a>,
         ctx: &mut TraverseCtx<'a>,
     ) {
+        let Some(expr) = body.as_expression_mut() else { return };
         if let Some(vars) = ctx.state.body_frames.last_mut().iife_vars.take() {
             let declaration = Statement::VariableDeclaration(vars);
-            let span = body.span();
-            let result = body.to_expression_mut().take_in(ctx);
+            let span = expr.span();
+            let result = expr.take_in(ctx);
             let ret = Statement::new_return_statement(span, Some(result), ctx);
             let mut statements = ArenaVec::from_array_in([declaration, ret], ctx);
             Self::minimize_statements(&mut statements, ctx);
