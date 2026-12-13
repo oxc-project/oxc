@@ -380,24 +380,8 @@ impl<'a> PeepholeOptimizations {
         let last_epr = result.pop().unwrap();
         let Statement::ExpressionStatement(prev_expr_stmt) = last_epr else { unreachable!() };
         let ExpressionStatement { span, expression: mut a, .. } = prev_expr_stmt.unbox();
-        if let Expression::Identifier(read) = target
-            && Self::reads_last_assigned_local(&a, read, ctx)
-        {
-            ctx.replace_expression(target, a);
+        if !ctx.is_tree_shake_only() && Self::collapse_trailing_assignment(&mut a, target, ctx) {
             return;
-        }
-        if !ctx.is_tree_shake_only() {
-            if let Expression::SequenceExpression(seq) = &mut a {
-                if let Some(last) = seq.expressions.last_mut()
-                    && last.is_assignment()
-                    && Self::collapse_adjacent_expressions(last, target, ctx)
-                {
-                    seq.expressions.pop();
-                }
-            } else if a.is_assignment() && Self::collapse_adjacent_expressions(&mut a, target, ctx)
-            {
-                return;
-            }
         }
         ctx.replace_expression_with(target, |b, ctx| Self::join_sequence(span, a, b, ctx));
     }

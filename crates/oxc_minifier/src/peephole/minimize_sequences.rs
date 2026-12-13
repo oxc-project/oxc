@@ -118,27 +118,6 @@ impl<'a> PeepholeOptimizations {
         seq.expressions.pop()
     }
 
-    /// Whether `read` evaluated right after `prev` yields the same value as `prev`,
-    /// so the read can be replaced by `prev`: `x = e, x` -> `x = e`.
-    ///
-    /// Named function expression self-names are skipped because sloppy writes to them are
-    /// ignored, and Script-root bindings because they can be global accessor properties.
-    pub fn reads_last_assigned_local(
-        prev: &Expression<'a>,
-        read: &IdentifierReference<'a>,
-        ctx: &TraverseCtx<'a>,
-    ) -> bool {
-        let last = match prev {
-            Expression::SequenceExpression(seq) => Self::last_expression_in_sequence(seq),
-            _ => Some(prev),
-        };
-        let Some(Expression::AssignmentExpression(assign)) = last else { return false };
-        let Some(target) = assign.left.as_simple_assignment_target() else { return false };
-        Self::collapsible_local_target(target, ctx).is_some_and(|symbol_id| {
-            ctx.scoping().get_reference(read.reference_id()).symbol_id() == Some(symbol_id)
-        })
-    }
-
     pub(super) fn starts_with_plain_assignment(expr: &Expression<'a>) -> bool {
         let Expression::SequenceExpression(seq) = expr else { return false };
         matches!(seq.expressions.first(), Some(Expression::AssignmentExpression(assign)) if assign.operator.is_assign())
@@ -221,7 +200,38 @@ impl<'a> PeepholeOptimizations {
         }
     }
 
-    pub(super) fn collapse_adjacent_expressions(
+    /// Collapse a trailing assignment in `prev` into `next`.
+    /// Returns `true` when `prev` itself was completely consumed.
+    pub(super) fn collapse_trailing_assignment(
+        prev: &mut Expression<'a>,
+        next: &mut Expression<'a>,
+        ctx: &mut TraverseCtx<'a>,
+    ) -> bool {
+        let Expression::SequenceExpression(seq) = prev else {
+            return prev.is_assignment() && Self::collapse_adjacent_expressions(prev, next, ctx);
+        };
+        let Some(last) = seq.expressions.last_mut() else {
+            return false;
+        };
+        let len_before = match last {
+            Expression::SequenceExpression(inner) => inner.expressions.len(),
+            _ => 0,
+        };
+        if Self::collapse_trailing_assignment(last, next, ctx) {
+            seq.expressions.pop();
+            return seq.expressions.is_empty();
+        }
+        if let Expression::SequenceExpression(inner) = last
+            && inner.expressions.len() == 1
+            && len_before > 1
+        {
+            let single = inner.expressions.pop().unwrap();
+            *last = single;
+        }
+        false
+    }
+
+    fn collapse_adjacent_expressions(
         prev: &mut Expression<'a>,
         mut next: &mut Expression<'a>,
         ctx: &mut TraverseCtx<'a>,
