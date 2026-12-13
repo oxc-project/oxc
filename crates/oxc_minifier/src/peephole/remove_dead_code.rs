@@ -86,14 +86,6 @@ impl<'a> PeepholeOptimizations {
 
         let Some(boolean) = if_stmt.test.evaluate_value_to_boolean(ctx) else { return };
         let test_has_side_effects = if_stmt.test.may_have_side_effects(ctx);
-        let value = f64::from(boolean);
-        if !test_has_side_effects
-            && !matches!(&if_stmt.test, Expression::NumericLiteral(n) if n.value == value)
-        {
-            let new_test = Expression::new_numeric_literal(if_stmt.test.span(), value, None, ctx);
-            ctx.replace_expression(&mut if_stmt.test, new_test);
-        }
-
         let if_stmt = &mut **if_stmt;
         let (live, mut dead) = if boolean {
             (Some(&if_stmt.consequent), if_stmt.alternate.as_mut())
@@ -107,6 +99,14 @@ impl<'a> PeepholeOptimizations {
                 .get_variable_declaration_statement(ctx)
                 .and_then(|stmt| Self::remove_unused_variable_declaration(stmt, ctx))
             {
+                let value = f64::from(boolean);
+                if !test_has_side_effects
+                    && !matches!(&if_stmt.test, Expression::NumericLiteral(n) if n.value == value)
+                {
+                    let new_test =
+                        Expression::new_numeric_literal(if_stmt.test.span(), value, None, ctx);
+                    ctx.replace_expression(&mut if_stmt.test, new_test);
+                }
                 if !Self::is_keep_var_canonical(dead) {
                     ctx.replace_statement(dead, var_stmt);
                 }
