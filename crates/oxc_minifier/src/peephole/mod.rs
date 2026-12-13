@@ -338,10 +338,8 @@ impl<'a> Traverse<'a> for PeepholeOptimizations {
         // single program-root entry by the next pass; reset it in place rather
         // than reallocating (matching the `reset`/`clear` above).
         *ctx.state.body_frames.last_mut() = BodyFrame {
-            scope_id: ctx.scoping().root_scope_id(),
             hoisted_var_inlining_unsafe: module_has_loaders,
-            this_initialized_at: None,
-            iife_vars: None,
+            ..BodyFrame::new(ctx.scoping().root_scope_id())
         };
         // `PassChanges` is managed by pass completion, not reset per
         // traversal.
@@ -351,22 +349,16 @@ impl<'a> Traverse<'a> for PeepholeOptimizations {
         if matches!(ctx.parent(), Ancestor::ArrowFunctionExpressionBody(_)) {
             return;
         }
-        let initialized_at = if Self::derived_constructor_this_scope(ctx).is_some() {
-            body.statements.iter().find_map(|stmt| match stmt {
+        let mut frame = BodyFrame::new(ctx.current_scope_id());
+        if Self::derived_constructor_this_scope(ctx).is_some() {
+            frame.this_initialized_at = body.statements.iter().find_map(|stmt| match stmt {
                 Statement::ExpressionStatement(stmt) => {
                     Self::unconditional_super_call_end(&stmt.expression)
                 }
                 _ => None,
-            })
-        } else {
-            None
-        };
-        ctx.state.body_frames.push(BodyFrame {
-            scope_id: ctx.current_scope_id(),
-            hoisted_var_inlining_unsafe: false,
-            this_initialized_at: initialized_at,
-            iife_vars: None,
-        });
+            });
+        }
+        ctx.state.body_frames.push(frame);
     }
 
     fn exit_function_body(&mut self, _body: &mut FunctionBody<'a>, ctx: &mut TraverseCtx<'a>) {
@@ -380,8 +372,9 @@ impl<'a> Traverse<'a> for PeepholeOptimizations {
         body: &mut ArrowFunctionBody<'a>,
         ctx: &mut TraverseCtx<'a>,
     ) {
-        let initialized_at = if Self::derived_constructor_this_scope(ctx).is_some() {
-            if let Some(body) = body.as_function_body() {
+        let mut frame = BodyFrame::new(ctx.current_scope_id());
+        if Self::derived_constructor_this_scope(ctx).is_some() {
+            frame.this_initialized_at = if let Some(body) = body.as_function_body() {
                 body.statements.iter().find_map(|stmt| match stmt {
                     Statement::ExpressionStatement(stmt) => {
                         Self::unconditional_super_call_end(&stmt.expression)
@@ -390,16 +383,9 @@ impl<'a> Traverse<'a> for PeepholeOptimizations {
                 })
             } else {
                 body.as_expression().and_then(Self::unconditional_super_call_end)
-            }
-        } else {
-            None
-        };
-        ctx.state.body_frames.push(BodyFrame {
-            scope_id: ctx.current_scope_id(),
-            hoisted_var_inlining_unsafe: false,
-            this_initialized_at: initialized_at,
-            iife_vars: None,
-        });
+            };
+        }
+        ctx.state.body_frames.push(frame);
     }
 
     fn exit_arrow_function_body(
