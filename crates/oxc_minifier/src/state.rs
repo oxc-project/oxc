@@ -121,6 +121,17 @@ pub struct BodyFrame<'a> {
     pub iife_vars: Option<ArenaBox<'a, VariableDeclaration<'a>>>,
 }
 
+impl BodyFrame<'_> {
+    pub fn new(scope_id: ScopeId) -> Self {
+        Self {
+            scope_id,
+            hoisted_var_inlining_unsafe: false,
+            this_initialized_at: None,
+            iife_vars: None,
+        }
+    }
+}
+
 pub struct MinifierState<'a> {
     /// Source semantics, compression options, and pipeline selection fixed for
     /// the lifetime of this run.
@@ -136,7 +147,6 @@ pub struct MinifierState<'a> {
     pub private_member_usage: PrivateMemberUsageStack<'a>,
 
     /// One frame per enclosing function body (program root at the bottom).
-    /// Pushed by `enter_function_body` and popped by `exit_function_body`.
     pub body_frames: NonEmptyStack<BodyFrame<'a>>,
 
     /// Statement-list rewrites can revisit a statement after later declarators have been
@@ -180,12 +190,7 @@ impl<'a> MinifierState<'a> {
             config: CompressionConfig { source_type, options, mode },
             symbols,
             private_member_usage: PrivateMemberUsageStack::new(),
-            body_frames: NonEmptyStack::new(BodyFrame {
-                scope_id: scoping.root_scope_id(),
-                hoisted_var_inlining_unsafe: false,
-                this_initialized_at: None,
-                iife_vars: None,
-            }),
+            body_frames: NonEmptyStack::new(BodyFrame::new(scoping.root_scope_id())),
             reprocessing_statements: false,
             pass_changes: PassChanges::new(scoping.references_len(), allocator),
             dirty_statement_scratch: ArenaVec::new_in(&allocator),
