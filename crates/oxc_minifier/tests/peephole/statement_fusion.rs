@@ -562,19 +562,112 @@ fn keep_distinct_or_observable_primitives() {
 
 #[test]
 fn limit_equal_primitive_chain_depth() {
+    check_equal_chain_depth("0");
+}
+
+#[test]
+fn limit_equal_local_chain_depth() {
+    check_equal_chain_depth("value");
+}
+
+fn check_equal_chain_depth(value: &str) {
     let names = (0..65).map(|index| format!("a{index}")).collect::<Vec<_>>();
-    let function = format!("function f({})", names.join(","));
-    let writes = names.iter().map(|name| format!("{name}=0")).collect::<Vec<_>>();
+    let function = format!("function f(value,{})", names.join(","));
+    let writes = names.iter().map(|name| format!("{name}={value}")).collect::<Vec<_>>();
     let chains = names
         .chunks(32)
         .map(|chunk| {
             let targets = chunk.iter().rev().cloned().collect::<Vec<_>>().join("=");
-            format!("{targets}=0")
+            format!("{targets}={value}")
         })
         .collect::<Vec<_>>();
     let expected = format!("{function} {{ return {} }}", chains.join(","));
     test(&format!("{function} {{ return {} }}", writes.join(",")), &expected);
-    test(&format!("{function} {{ {}; return a64=0 }}", writes[..64].join(";")), &expected);
+    test(&format!("{function} {{ {}; return a64={value} }}", writes[..64].join(";")), &expected);
+}
+
+#[test]
+fn chain_equal_local_reads() {
+    test_options_with_iterations(
+        "function f(a,b,c,x) { a = x; b = x; return c = x }",
+        "function f(a,b,c,x) { return c = b = a = x }",
+        1,
+        &default_options(),
+    );
+    test(
+        "function f(a,b,c,x) { return a = x, b = a, c = x, g(), a = x, b = x }",
+        "function f(a,b,c,x) { return c = b = a = x, g(), b = a = x }",
+    );
+    test(
+        "function f(a,b) { let x = init(); return a = x, b = x, x++, a = x, b = x }",
+        "function f(a,b) { let x = init(); return b = a = x, x++, b = a = x }",
+    );
+    test(
+        "function f(b,x) { var a; return a = x, b = x }",
+        "function f(b,x) { var a = x; return b = x }",
+    );
+    test(
+        "let x = init(); function f(a,b) { return a = x, b = x }",
+        "let x = init(); function f(a,b) { return b = a = x }",
+    );
+    test_smallest(
+        "export function f(a,b,x) { a = x; b = x; return [a,b] }",
+        "export function f(a,b,x) { return b = a = x, [a,b] }",
+    );
+    test_smallest(
+        "export function f(a,b) { const x = load(); return a = x, b = x, [a,b] }",
+        "export function f(a,b) { return b = a = load(), [a,b] }",
+    );
+    test_smallest(
+        "export function f(a,b) { const value = () => 7; return a = value, b = value, [a.name,b.name] }",
+        "export function f(a,b) { let value = () => 7; return b = a = value, [a.name,b.name] }",
+    );
+    test_smallest(
+        "export function f(a,b) { const value = class { static val = this.name }; return a = value, b = value, [a.val,b.val] }",
+        "export function f(a,b) { let value = class { static val = this.name }; return b = a = value, [a.val,b.val] }",
+    );
+    test_smallest(
+        "export function f(a,x) { try { a = x; b = x; let b } catch (err) { return [a, err.name] } }",
+        "export function f(a,x) { try { b = a = x; let b } catch (err) { return [a, err.name] } }",
+    );
+    let mut options = default_options();
+    options.sequences = false;
+    test_same_options("function f(a,b,x) { a = x; return b = x }", &options);
+    test_options(
+        "function f(a,b,x) { return a = x, b = x }",
+        "function f(a,b,x) { return b = a = x }",
+        &options,
+    );
+}
+
+#[test]
+fn keep_unstable_or_non_local_reads() {
+    test_same("function f(a,b) { return a = globalValue, b = globalValue }");
+    test_same("import { x } from 'm'; function f(a,b) { return a = x, b = x }");
+    test_same("f = function x(a,b) { return a = x, b = x }");
+    test_same("function f(a,b,x,y) { return a = x, b = y }");
+    test_same("function f(a,b,x) { return a = x, g(), b = x }");
+    test_same("function f(a,b,x) { return a = x, x++, b = x }");
+    test(
+        "function f(a,b,x) { return a = x, x = load(), b = x }",
+        "function f(a,b,x) { return a = x, b = x = load() }",
+    );
+    test_same("function f(a,b,x) { return obj.a = x, b = x, a = obj.x, b = obj.x }");
+    test_same("function f(a,b,x) { return a = obj.x = x, b = x }");
+    test_same("function f(a,b,x) { return a = x = x, b = x }");
+    test_same("function f(a,b,x) { return a = x, x = x }");
+    test_same("function f(a,b,x) { return a += x, b = x, a ||= x }");
+    test_same("function f(a,b,x) { return eval(s), a = x, b = x }");
+    test_same_options_source_type(
+        "var x = init(); function f(a,b) { return a = x, b = x }",
+        SourceType::script(),
+        &default_options(),
+    );
+    test_same_options_source_type(
+        "function f(x) { with (obj) { let a = 0, b = 0; return a = x, b = x } }",
+        SourceType::script(),
+        &default_options(),
+    );
 }
 
 #[test]

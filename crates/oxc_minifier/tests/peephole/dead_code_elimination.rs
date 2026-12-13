@@ -1289,6 +1289,7 @@ fn dce_keeps_assignment_sequence() {
     test_same("export function f(a, b) { return a = g(), b = a }");
     test_same("export function f(a) { return a = g(), a.x() }");
     test_same("export function f(a, b) { return a = 0, b = 0 }");
+    test_same("export function f(a, b, x) { return a = x, b = x }");
 }
 
 #[test]
