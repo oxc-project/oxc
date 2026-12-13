@@ -416,6 +416,7 @@ impl<'a> Fixer<'a> {
                 parse_regular_expression: true,
                 allow_return_outside_function: true,
                 enable_ident_hashes: false,
+                build_module_record: false,
                 ..ParseOptions::default()
             });
             debug_assert!(

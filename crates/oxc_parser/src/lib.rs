@@ -195,7 +195,10 @@ pub struct ParserReturn<'a> {
     pub program: Program<'a>,
 
     /// See <https://tc39.es/ecma262/#sec-abstract-module-records>
-    pub module_record: ModuleRecord<'a>,
+    ///
+    /// [`Some`] when [`ParseOptions::build_module_record`] is `true` (the default),
+    /// or [`None`] when [`ParseOptions::build_module_record`] is `false`.
+    pub module_record: Option<ModuleRecord<'a>>,
 
     /// Syntax errors encountered while parsing.
     ///
@@ -244,6 +247,8 @@ pub struct ParserReturn<'a> {
 unsafe impl Unbranded for ParserReturn<'_> {
     type WithLifetime<'a> = ParserReturn<'a>;
 }
+
+const _: () = assert!(size_of::<Option<ModuleRecord<'_>>>() == size_of::<ModuleRecord<'_>>());
 
 /// Parse options
 ///
@@ -297,6 +302,16 @@ pub struct ParseOptions {
     ///
     /// Default: `true`
     pub enable_ident_hashes: bool,
+
+    /// Build the [`ModuleRecord`] during parsing.
+    ///
+    /// When `false`, [`ParserReturn::module_record`] is [`None`], avoiding arena allocations
+    /// for import and export entry tables when the consumer does not read [`ModuleRecord`].
+    /// `SourceType::unambiguous()` module detection and JavaScript duplicate-export syntax errors
+    /// remain active.
+    ///
+    /// Default: `true`
+    pub build_module_record: bool,
 }
 
 impl Default for ParseOptions {
@@ -308,6 +323,7 @@ impl Default for ParseOptions {
             preserve_parens: true,
             allow_v8_intrinsics: false,
             enable_ident_hashes: true,
+            build_module_record: true,
         }
     }
 }
@@ -372,7 +388,9 @@ impl<'a, C: ParserConfig> Parser<'a, C> {
         let Self { allocator, source_text, source_type, options, config } = self;
         match ValidSource::from_str(source_text, source_type, allocator) {
             Ok(source) => Source::parse_valid_source(source, options, config),
-            Err(error) => invalid_parser_return(error, source_type, allocator),
+            Err(error) => {
+                invalid_parser_return(error, source_type, allocator, options.build_module_record)
+            }
         }
     }
 
@@ -453,7 +471,9 @@ impl<'a> Source<'a> {
         let source_type = self.source_type();
         match ValidSource::new(self) {
             Ok(source) => Self::parse_valid_source(source, options, config),
-            Err(error) => invalid_parser_return(error, source_type, allocator),
+            Err(error) => {
+                invalid_parser_return(error, source_type, allocator, options.build_module_record)
+            }
         }
     }
 
@@ -824,7 +844,11 @@ impl<'a, C: ParserConfig> ParserImpl<'a, C> {
             state: ParserState::new(allocator),
             ctx: Self::default_context(source_type, options),
             ast: ParserAstBuilder::new(allocator),
-            module_record_builder: ModuleRecordBuilder::new(allocator, source_type),
+            module_record_builder: ModuleRecordBuilder::new(
+                allocator,
+                source_type,
+                options.build_module_record,
+            ),
             is_ts: source_type.is_typescript(),
         }
     }
@@ -874,10 +898,6 @@ impl<'a, C: ParserConfig> ParserImpl<'a, C> {
             } else {
                 parser.error(fatal_error.error);
             }
-
-            program = Program::dummy(parser.allocator());
-            program.source_type = parser.source_type;
-            program.source_text = parser.source_text;
         }
 
         parser.check_unfinished_errors();
@@ -891,7 +911,13 @@ impl<'a, C: ParserConfig> ParserImpl<'a, C> {
             is_flow_language = true;
             errors.push(error.into_diagnostic());
         }
-        let (module_record, mut module_record_errors) = parser.module_record_builder.build();
+        let (module_record, has_module_syntax, mut module_record_errors) =
+            parser.module_record_builder.build(&program);
+        if has_fatal_error {
+            program = Program::dummy(parser.ast.allocator());
+            program.source_type = parser.source_type;
+            program.source_text = parser.source_text;
+        }
         if errors.len() != 1 {
             errors.reserve(
                 parser.lexer.errors.len() + parser.errors.len() + module_record_errors.len(),
@@ -906,7 +932,7 @@ impl<'a, C: ParserConfig> ParserImpl<'a, C> {
 
         let source_type = program.source_type;
         if source_type.is_unambiguous() {
-            if module_record.has_module_syntax {
+            if has_module_syntax {
                 // Resolved to Module - discard deferred script errors (TLA is valid in ESM)
                 // but emit deferred module errors (HTML comments are invalid in ESM)
                 program.source_type = source_type.with_module(true);
@@ -987,6 +1013,7 @@ impl<'a, C: ParserConfig> ParserImpl<'a, C> {
         config: C,
         brand_origin: BrandOrigin<'a>,
     ) -> Result<Expression<'a>, Diagnostics> {
+        let options = ParseOptions { build_module_record: false, ..options };
         let mut parser = Self::new(source, options, config, brand_origin);
 
         // Initialize by moving onto the first token
@@ -1097,6 +1124,7 @@ fn invalid_parser_return<'a>(
     error: ParserDiagnostic<'a>,
     source_type: SourceType,
     allocator: &'a Allocator,
+    build_module_record: bool,
 ) -> ParserReturn<'a> {
     let mut program = Program::dummy(allocator);
     // Same as when parsing fails for any other reason, an unambiguous source resolves to a script
@@ -1105,7 +1133,7 @@ fn invalid_parser_return<'a>(
 
     ParserReturn {
         program,
-        module_record: ModuleRecord::new(allocator),
+        module_record: build_module_record.then(|| ModuleRecord::new(allocator)),
         diagnostics: error.into_diagnostic().into(),
         irregular_whitespaces: Box::default(),
         tokens: ArenaVec::new_in(&allocator),

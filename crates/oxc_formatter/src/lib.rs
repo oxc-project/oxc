@@ -259,6 +259,7 @@ pub fn parse_for_format(mut source: Source<'_>) -> ParserReturn<'_> {
         // The formatter does not use `Ident` hashes, but `detect_code_removal` runs semantic
         // analysis on this AST, and semantic requires hashed `Ident`s.
         enable_ident_hashes: cfg!(feature = "detect_code_removal"),
+        build_module_record: false,
     };
     source.parse_with_options(options)
 }
