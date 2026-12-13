@@ -1,14 +1,16 @@
 use oxc_allocator::ArenaVec;
 use oxc_ast::ast::{
-    Expression, ForStatementLeft, IdentifierReference, SequenceExpression, SimpleAssignmentTarget,
-    UnaryOperator,
+    AssignmentExpression, Expression, ForStatementLeft, IdentifierReference, SequenceExpression,
+    SimpleAssignmentTarget, UnaryOperator,
 };
 use oxc_span::Span;
 use oxc_syntax::symbol::{SymbolFlags, SymbolId};
 
-use crate::{TraverseCtx, generated::ancestor::Ancestor};
+use crate::{CompressOptionsUnused, TraverseCtx, generated::ancestor::Ancestor};
 
 use super::PeepholeOptimizations;
+
+const MAX_ASSIGNMENT_CHAIN_DEPTH: usize = 32;
 
 impl<'a> PeepholeOptimizations {
     /// Joins two expressions into a sequence, preserving evaluation order.
@@ -143,9 +145,15 @@ impl<'a> PeepholeOptimizations {
         }
 
         let mut write = 1;
+        let mut chain_depth = 0;
         for read in 1..seq.expressions.len() {
             let (head, tail) = seq.expressions.split_at_mut(read);
-            if Self::collapse_into_next_read(&mut head[write - 1], &mut tail[0], ctx) {
+            if Self::collapse_into_next_read(
+                &mut head[write - 1],
+                &mut tail[0],
+                &mut chain_depth,
+                ctx,
+            ) {
                 seq.expressions.swap(write - 1, read);
             } else {
                 seq.expressions.swap(write, read);
@@ -166,8 +174,10 @@ impl<'a> PeepholeOptimizations {
     pub(super) fn collapse_into_next_read(
         prev: &mut Expression<'a>,
         mut next: &mut Expression<'a>,
+        chain_depth: &mut usize,
         ctx: &mut TraverseCtx<'a>,
     ) -> bool {
+        let prev_depth = std::mem::take(chain_depth);
         let target = match prev {
             Expression::UpdateExpression(update) => &update.argument,
             Expression::AssignmentExpression(assign) => {
@@ -181,8 +191,35 @@ impl<'a> PeepholeOptimizations {
             _ => return false,
         };
         let Some(symbol_id) = Self::collapsible_local_target(target, ctx) else { return false };
-        let Some(slot) = Self::first_evaluated_symbol_read_mut(next, symbol_id, ctx) else {
-            return false;
+        let slot = if let (
+            Expression::AssignmentExpression(assign),
+            Expression::AssignmentExpression(copy),
+        ) = (&*prev, &mut *next)
+        {
+            if !Self::is_local_copy(copy, symbol_id, ctx) {
+                return false;
+            }
+            if ctx.options().unused == CompressOptionsUnused::Remove
+                && assign.operator.is_assign()
+                && (assign.right.is_anonymous_function_definition()
+                    || (ctx.scoping().symbol_flags(symbol_id).is_block_scoped()
+                        && ctx.scoping().symbol_scope_id(symbol_id)
+                            != ctx.state.body_frames.last().scope_id))
+            {
+                return false;
+            }
+            let depth =
+                if prev_depth == 0 { Self::assignment_chain_depth(assign) } else { prev_depth };
+            if depth >= MAX_ASSIGNMENT_CHAIN_DEPTH {
+                return false;
+            }
+            *chain_depth = depth + 1;
+            &mut copy.right
+        } else {
+            let Some(slot) = Self::first_evaluated_symbol_read_mut(next, symbol_id, ctx) else {
+                return false;
+            };
+            slot
         };
         if let Expression::UpdateExpression(update) = prev {
             update.prefix = true;
@@ -190,6 +227,37 @@ impl<'a> PeepholeOptimizations {
         ctx.drop_expression(slot);
         std::mem::swap(prev, slot);
         true
+    }
+
+    fn is_local_copy(
+        copy: &AssignmentExpression<'a>,
+        source: SymbolId,
+        ctx: &TraverseCtx<'a>,
+    ) -> bool {
+        let Expression::Identifier(read) = &copy.right else { return false };
+        if !copy.operator.is_assign()
+            || ctx.scoping().get_reference(read.reference_id()).symbol_id() != Some(source)
+        {
+            return false;
+        }
+        let Some(target) = copy.left.as_simple_assignment_target() else { return false };
+        let Some(receiver) = Self::collapsible_local_target(target, ctx) else { return false };
+        let writable = |id| {
+            let flags = ctx.scoping().symbol_flags(id);
+            (flags.is_variable() || flags.is_function()) && !flags.is_const_variable()
+        };
+        receiver != source && writable(source) && writable(receiver)
+    }
+
+    fn assignment_chain_depth(mut assign: &AssignmentExpression<'a>) -> usize {
+        let mut depth = 1;
+        while depth < MAX_ASSIGNMENT_CHAIN_DEPTH
+            && let Expression::AssignmentExpression(inner) = &assign.right
+        {
+            depth += 1;
+            assign = inner;
+        }
+        depth
     }
 
     fn collapsible_local_target(

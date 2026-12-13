@@ -2,9 +2,9 @@ Original    | Minified    | Gzip        | Brotli      | Iterations  | File
 ------------------------------------------------------------------------------------------
 72.14 kB    | 22,342 B    | 8,107 B     | 7,127 B     |           2 | react.development.js
 
-173.90 kB   | 54,686 B    | 18,291 B    | 16,641 B    |           2 | moment.js
+173.90 kB   | 54,684 B    | 18,289 B    | 16,589 B    |           2 | moment.js
 
-287.63 kB   | 88,874 B    | 30,794 B    | 27,983 B    |           2 | jquery.js
+287.63 kB   | 88,872 B    | 30,798 B    | 28,004 B    |           2 | jquery.js
 
 342.15 kB   | 114,290 B   | 42,473 B    | 37,944 B    |           3 | vue.js
 
@@ -18,9 +18,9 @@ Original    | Minified    | Gzip        | Brotli      | Iterations  | File
 
 2.14 MB     | 705,569 B   | 158,641 B   | 123,790 B   |           2 | victory.js
 
-3.20 MB     | 955,083 B   | 315,518 B   | 256,504 B   |           3 | echarts.js
+3.20 MB     | 955,071 B   | 315,528 B   | 256,381 B   |           3 | echarts.js
 
-6.69 MB     | 2,117,898 B | 452,156 B   | 354,440 B   |           3 | antd.js
+6.69 MB     | 2,117,890 B | 452,150 B   | 354,320 B   |           3 | antd.js
 
-10.95 MB    | 3,289,025 B | 840,836 B   | 630,168 B   |           4 | typescript.js
+10.95 MB    | 3,289,013 B | 840,841 B   | 630,276 B   |           4 | typescript.js
 
