@@ -494,6 +494,70 @@ fn merge_iife_locals_in_the_same_pass() {
 }
 
 #[test]
+fn unwrap_arrow_iife_with_repeated_reads() {
+    // A stable argument identifier replaces the parameter at every read.
+    test(
+        "function g(v) { return \"<b>\" + ((n) => n ? n + \" B\" : \"\")(v) + \"</b>\" }",
+        "function g(v) { return '<b>' + (v ? v + ' B' : '') + '</b>' }",
+    );
+    test("function f(x) { return ((n) => n * 2 + n)(x) }", "function f(x) { return x * 2 + x }");
+    // Other arguments are bound once at the original call site.
+    test(
+        "function f() { return ((n) => n + n)(read()) }",
+        "function f() { var _0 = read(); return _0 + _0 }",
+    );
+    test(
+        "function f() { return ((n) => { return n + n })(read()) }",
+        "function f() { var _0 = read(); return _0 + _0 }",
+    );
+    // A concise enclosing arrow becomes a block to hold the promoted local.
+    test(
+        "const f = () => ((x) => x + x)(read())",
+        "const f = () => { var _0 = read(); return _0 + _0 }",
+    );
+    // Arrow `this` and `arguments` come from the enclosing function, so they
+    // survive the move within it. Sloppy scripts have no mapped `arguments`
+    // of the callee's own to worry about.
+    test_options_source_type(
+        "function f() { return ((x) => [x, x, this])(read()) }",
+        "function f() { var _0 = read(); return [_0, _0, this] }",
+        SourceType::script(),
+        &default_options(),
+    );
+    test_options_source_type(
+        "function f() { return ((x) => [x, x, arguments])(read()) }",
+        "function f() { var _0 = read(); return [_0, _0, arguments] }",
+        SourceType::script(),
+        &default_options(),
+    );
+}
+
+#[test]
+fn preserve_arrow_iife_with_repeated_reads() {
+    for source in [
+        // Captured reads must stay inside the function.
+        "function f() { return ((x) => [x, () => x])(read()) }",
+        "function f() { return ((x) => [x, class { field = x }])(read()) }",
+        // A written parameter is not a stable value.
+        "function f() { return ((x) => [x, x++, x])(read()) }",
+        // Direct eval can observe the parameter binding.
+        "function f() { return ((x) => [x, x, eval('x')])(read()) }",
+        "function f() { return [eval(code), ((x) => x + x)(read())] }",
+        // Only one simple parameter, one argument.
+        "function f() { return ((x, y) => x + x)(read(), 1) }",
+        "function f() { return ((...x) => x)(read()) }",
+        "function f() { return ((x = 1) => x + x)(read()) }",
+        "async function f() { return (async (x) => x + x)(read()) }",
+        "function f() { return ((x) => x + x)(...args) }",
+        // Top level has no function frame to hold the promoted local.
+        "use((x => x + x)(read()))",
+        "use((x => x ? x + ' B' : '')(value))",
+    ] {
+        test_same(source);
+    }
+}
+
+#[test]
 fn preserve_iife_with_repeated_reads() {
     for source in [
         "use((function(x) { return x + x })(read()))",

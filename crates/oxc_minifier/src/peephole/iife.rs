@@ -101,25 +101,61 @@ impl<'a> PeepholeOptimizations {
     pub(super) fn unwrap_iife_with_local(expr: &mut Expression<'a>, ctx: &mut TraverseCtx<'a>) {
         let Expression::CallExpression(call) = expr else { return };
         let call = &mut **call;
-        let Expression::FunctionExpression(function) = &mut call.callee else { return };
-        let function = &mut **function;
         let [argument] = call.arguments.as_mut_slice() else { return };
+        let (params, scope_id, body) = match &mut call.callee {
+            Expression::FunctionExpression(function) => {
+                let function = &mut **function;
+                // Sloppy functions expose mapped `arguments` and caller
+                // introspection. A referenced function name can escape or
+                // recurse with other arguments.
+                if function.r#async
+                    || function.generator
+                    || !Self::is_iife_name_unused(function, ctx)
+                {
+                    return;
+                }
+                let scope_id = function.scope_id();
+                let Some(block) = function.body.as_mut() else { return };
+                // A lone expression statement discards its value; only a
+                // single `return` preserves the call's result.
+                let Some((body, None)) = Self::iife_block_expression(block) else { return };
+                (&mut function.params, scope_id, body)
+            }
+            Expression::ArrowFunctionExpression(arrow) => {
+                let arrow = &mut **arrow;
+                // An async arrow returns a promise; the bare body would not.
+                if arrow.r#async {
+                    return;
+                }
+                let scope_id = arrow.scope_id();
+                let body = match &mut arrow.body {
+                    // A lone expression statement discards its value; only a
+                    // single `return` preserves the call's result.
+                    ArrowFunctionBody::FunctionBody(block) => {
+                        let Some((body, None)) = Self::iife_block_expression(block) else {
+                            return;
+                        };
+                        body
+                    }
+                    body => body.to_expression_mut(),
+                };
+                (&mut arrow.params, scope_id, body)
+            }
+            _ => return,
+        };
         if ctx.is_tree_shake_only()
-            || function.r#async
-            || function.generator
             || call.optional
             || (call.pure && ctx.annotations())
             || argument.is_spread()
             || argument.to_expression().is_anonymous_function_definition()
-            || !function.params.is_simple_parameter_list()
+            || !params.is_simple_parameter_list()
             || !ctx.options().treeshake.manual_pure_functions.is_empty()
         {
             return;
         }
-        let [param] = function.params.items.as_slice() else { return };
+        let [param] = params.items.as_slice() else { return };
         let BindingPattern::BindingIdentifier(id) = &param.pattern else { return };
         let symbol_id = id.symbol_id();
-        let scope_id = function.scope_id();
         let dest = ctx.state.body_frames.last().scope_id;
         let scoping = ctx.scoping();
         let dest_flags = scoping.scope_flags(dest);
@@ -128,7 +164,9 @@ impl<'a> PeepholeOptimizations {
         if dest != ctx.current_scope_id()
             || !dest_flags.is_function()
             || dest_flags.contains_direct_eval()
-            || !flags.is_strict_mode()
+            // Only functions bind their own `arguments`, so only they need
+            // strict mode; arrows keep the enclosing binding either way.
+            || (!flags.is_arrow() && !flags.is_strict_mode())
             || flags.contains_direct_eval()
             || !scoping.symbol_redeclarations(symbol_id).is_empty()
             || scoping.get_resolved_reference_ids(symbol_id).len() < 2
@@ -138,14 +176,15 @@ impl<'a> PeepholeOptimizations {
                     || reference.is_write()
                     || Self::read_crosses_function_boundary(reference.scope_id(), scope_id, ctx)
             })
-            || !Self::is_iife_name_unused(function, ctx)
             || argument.to_expression().evaluate_value(ctx).is_some()
         {
             return;
         }
-        let Some(block) = function.body.as_mut() else { return };
-        let Some((body, None)) = Self::iife_block_expression(block) else { return };
-        let mut check = IifeScopeCheck { reject_classes: true, ..IifeScopeCheck::default() };
+        let mut check = IifeScopeCheck {
+            is_arrow: flags.is_arrow(),
+            reject_classes: true,
+            ..IifeScopeCheck::default()
+        };
         check.visit_expression(body);
         if check.unsafe_to_move {
             return;
