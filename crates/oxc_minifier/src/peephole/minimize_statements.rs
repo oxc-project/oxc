@@ -354,11 +354,13 @@ impl<'a> PeepholeOptimizations {
             if let Expression::SequenceExpression(seq) = &mut a {
                 if let Some(last) = seq.expressions.last_mut()
                     && last.is_assignment()
-                    && Self::collapse_into_next_read(last, target, ctx)
+                    && Self::collapse_into_next_read(last, target, &mut 0, ctx)
                 {
                     seq.expressions.pop();
                 }
-            } else if a.is_assignment() && Self::collapse_into_next_read(&mut a, target, ctx) {
+            } else if a.is_assignment()
+                && Self::collapse_into_next_read(&mut a, target, &mut 0, ctx)
+            {
                 return;
             }
         }

@@ -7,7 +7,7 @@ use oxc_span::SourceType;
 
 use crate::{
     default_options, test, test_options, test_options_source_type, test_options_with_iterations,
-    test_same, test_same_options, test_same_options_source_type, test_smallest,
+    test_same, test_same_options, test_same_options_source_type, test_same_smallest, test_smallest,
 };
 
 #[test]
@@ -253,7 +253,6 @@ fn collapse_assignment_in_sequence() {
     test_same("function f(a) { return a = g(), delete a }");
     test_same("function f(a) { return a = g(), h(a) }");
     test_same("function f(a) { return a = g(), a.x }");
-    test_same("function f(a, b) { return a = g(), b = a }");
     test_same("function f() { return x = g(), x < 16 }");
     test_same("x = function a() { return a = g(), a < 16 }");
     test_same("function f(a) { return a = eval(s), a < 16 }");
@@ -276,6 +275,117 @@ fn collapse_assignment_in_sequence() {
         "function f(a) { return (a = g()) < 16 }",
         &options,
     );
+}
+
+#[test]
+fn collapse_assignment_into_local_copy() {
+    test("function f(a, b) { return a = g(), b = a }", "function f(a, b) { return b = a = g() }");
+    test(
+        "function f(a, b) { return a = () => 1, b = a }",
+        "function f(a, b) { return b = a = () => 1 }",
+    );
+    test_options_with_iterations(
+        "function f(a, b, c) { a = g(); b = a; return c = b }",
+        "function f(a, b, c) { return c = b = a = g() }",
+        1,
+        &default_options(),
+    );
+    test(
+        "function f(a, b) { return a += g(), b = a, h(), a ||= i(), b = a, b < 16 }",
+        "function f(a, b) { return b = a += g(), h(), (b = a ||= i()) < 16 }",
+    );
+    test(
+        "function f(a, b) { return a = g(), b = a, a = h(), obj.x = a, a = i(), b = a }",
+        "function f(a, b) { return b = a = g(), a = h(), obj.x = a, b = a = i() }",
+    );
+    test(
+        "function f(b) { var a; return a = g(), b = a, [a,b] }",
+        "function f(b) { var a = g(); return b = a, [a,b] }",
+    );
+    test("let a = 0, b = 0; use((a = g(), b = a))", "let a = 0, b = 0; use(b = a = g())");
+    test_smallest(
+        "export function f(a, b) { a = g(); b = a; return [a, b] }",
+        "export function f(a, b) { return b = a = g(), [a, b] }",
+    );
+    test_smallest(
+        "export function f(b) { var a = 0; return a = g(), b = a }",
+        "export function f(b) { return b = g() }",
+    );
+}
+
+#[test]
+fn preserve_observable_copy_source_writes() {
+    test_same_smallest(
+        "export function f(b) { let a = init(); return a = () => 1, b = a, b.name }",
+    );
+    test_same_smallest(
+        "export function f(b) { var a = init(); return a = class { static x = this.name }, b = a, b.x }",
+    );
+    test_same_smallest(
+        "export function f(b) { try { run() } catch (err) { return [b, err.name] } let a = init(); function run() { a = g(), b = a } return b }",
+    );
+    test_same_smallest(
+        "export function f(b) { switch (b) { case 1: let a = init(); break; case 2: a = g(), b = a } return b }",
+    );
+    test_smallest(
+        "export function f(a) { try { a = g(); b = a; let b } catch (err) { return [a, err.name] } }",
+        "export function f(a) { try { b = a = g(); let b } catch (err) { return [a, err.name] } }",
+    );
+}
+
+#[test]
+fn keep_non_local_or_non_copy_assignments() {
+    test_same("function f(a) { return a = g(), a = a }");
+    test_same("function f(a, b) { return a = g(), b = a + 1 }");
+    test_same("function f(a, b) { return a = g(), b += a }");
+    test_same("function f(a, b) { return a = g(), b ||= a }");
+    test_same("function f(a, b) { return a = g(), [b] = a }");
+    test_same("function f(a, b) { return a++, b = a }");
+    test_same("function f(a, b) { return a = g(), b = h(a) }");
+    test_same("function f(a, b) { return a = g(), h(), b = a }");
+    test_same("function f(a) { return a = g(), obj.x = a }");
+    test_same("function f(a) { return a = g(), obj[h()] = a }");
+    test_same("function f(a) { return a = g(), x = a }");
+    test_same("function f(b) { return x = g(), b = x }");
+    test_same("function f(a) { const b = h(); return a = g(), b = a }");
+    test_same("function f(b) { const a = h(); return a = g(), b = a }");
+    test_same("import { b } from 'm'; function f(a) { return a = g(), b = a }");
+    test_same("import { a } from 'm'; function f(b) { return a = g(), b = a }");
+    test_same("x = function b(a) { return a = g(), b = a }");
+    test_same("function f(a, b) { return a = eval(s), b = a }");
+    test_same_options_source_type(
+        "var b = 0; function f(a) { return a = g(), b = a }",
+        SourceType::script(),
+        &default_options(),
+    );
+    test_same_options_source_type(
+        "function f(b) { with (obj) { let a = 0; return a = g(), b = a } }",
+        SourceType::script(),
+        &default_options(),
+    );
+
+    let mut options = default_options();
+    options.sequences = false;
+    test_same_options("function f(a, b) { a = g(); return b = a }", &options);
+    test_options(
+        "function f(a, b) { return a = g(), b = a }",
+        "function f(a, b) { return b = a = g() }",
+        &options,
+    );
+}
+
+#[test]
+fn limit_local_copy_chain_depth() {
+    let mut names = (0..65).map(|index| format!("a{index}")).collect::<Vec<_>>();
+    let function = format!("function f({})", names.join(","));
+    let copies = (1..65).map(|index| format!("a{index}=a{}", index - 1)).collect::<Vec<_>>();
+    names[..32].reverse();
+    names[32..64].reverse();
+    let first = names[..32].join("=");
+    let second = names[32..64].join("=");
+    let expected = format!("{function} {{ return {first}=g(),{second}=a31,a64=a63 }}");
+    test(&format!("{function} {{ return a0=g(),{} }}", copies.join(",")), &expected);
+    test(&format!("{function} {{ a0=g();{};return a64=a63 }}", copies[..63].join(";")), &expected);
 }
 
 #[test]
