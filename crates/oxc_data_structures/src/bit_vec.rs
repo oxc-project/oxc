@@ -1,6 +1,47 @@
 //! Implementation of bit vector with fixed size (more accurately, a bit array). Used internally for
 //! [`EliasFano`](crate::elias_fano::EliasFano); hence, `pub(crate)` visibility.
 
+/// Get the bit position of the `rank`th (0-indexed) 1 bit in `word`. `rank` must be less than
+/// `word.count_ones()`.
+///
+/// This implementation uses a combination of binary search and popcount similarly described in
+/// [González et al. (2005)][gonzalez2005]. The described algorithm used bytewise search for the
+/// final block since popcount then (in 2005) relied on tables, as popcount was not yet supported by
+/// consumer-grade hardware until 2008.
+///
+/// A different algorithm described by [Vigna (2008)][vigna2008] and implemented in Meta's
+/// [folly][folly] and [bsuccint-rs][bsuccint-rs] would do the equivalent in constant time, but
+/// requires a precomputed lookup table.
+///
+/// This could also be improved by using `arch::_pdep_u64(1u64 << rank, n).trailing_zeros()` when
+/// `target_arch = "x86_64"`, `target_feature = "bmi2"`.
+///
+/// [gonzalez2005]: https://users.dcc.uchile.cl/~gnavarro/ps/wea05.pdf
+/// [vigna2008]: https://vigna.di.unimi.it/ftp/papers/Broadword.pdf
+/// [folly]: https://github.com/meta/folly/blob/v2026.12.07.00/folly/compression/Select64.h#L69
+/// [bsuccint-rs]: https://github.com/beling/bsuccinct-rs/blob/10a057eec2663d83a32972781a6f4da740d2646e/bitm/src/rank_select/select.rs#L130
+#[inline]
+pub fn select_in_word(mut word: u64, mut rank: u32) -> u32 {
+    debug_assert!(rank < word.count_ones());
+
+    let mut pos = 0;
+    // Narrow down to the half of the word which contains the target bit; log_2(64) = 6 comparisons
+    for width in [32, 16, 8, 4, 2, 1] {
+        // As noted in González et al. (2005), this is equivalent to the precomputed table:
+        // R_p[S,i] = popcount(S & (2^i - 1)).
+        let lower_half = word & ((1u64 << width) - 1);
+        let ones_in_lower_half = lower_half.count_ones();
+        if rank >= ones_in_lower_half {
+            rank -= ones_in_lower_half;
+            word >>= width;
+            pos += width;
+        } else {
+            word = lower_half;
+        }
+    }
+    pos
+}
+
 /// Number of bits in each word of a [`BitVec`].
 pub const WORD_BITS: usize = u64::BITS as usize;
 
@@ -107,10 +148,9 @@ impl BitVec {
         loop {
             let ones = word.count_ones() as usize;
             if k < ones {
-                for _ in 0..k {
-                    word &= word - 1;
-                }
-                return (word_index * 64) + word.trailing_zeros() as usize;
+                // `k < count <= 64`, so cannot truncate
+                #[expect(clippy::cast_possible_truncation)]
+                return (word_index * 64) + select_in_word(word, k as u32) as usize;
             }
             k -= ones;
             word_index += 1;
@@ -131,7 +171,40 @@ impl BitVec {
 
 #[cfg(test)]
 mod tests {
-    use super::{BitVec, WORD_BITS};
+    use super::{BitVec, WORD_BITS, select_in_word};
+
+    #[test]
+    fn select_in_word_matches_naive_scan() {
+        let words = [1, 1 << 63, u64::MAX, 0x8000_0000_0000_0001, 0xAAAA_AAAA_AAAA_AAAA];
+        let mut state = 0x9E37_79B9_7F4A_7C15_u64;
+        let random = std::iter::repeat_with(|| {
+            state ^= state << 13;
+            state ^= state >> 7;
+            state ^= state << 17;
+            state
+        });
+        for word in words.into_iter().chain(random.take(1000)) {
+            let set_bits = (0..u64::BITS).filter(|bit| (word >> bit) & 1 != 0);
+            for (rank, bit) in (0..).zip(set_bits) {
+                assert_eq!(select_in_word(word, rank), bit, "word {word:#x}, rank {rank}");
+            }
+        }
+    }
+
+    #[test]
+    fn select_from_across_word_boundaries() {
+        let mut vec = BitVec::new(192);
+        for pos in [0, 63, 64, 130] {
+            vec.set_bit(pos);
+        }
+        assert_eq!(vec.select_one_from(0, 0), 0);
+        assert_eq!(vec.select_one_from(0, 1), 63);
+        assert_eq!(vec.select_one_from(1, 1), 64);
+        assert_eq!(vec.select_one_from(0, 65), 130);
+        assert_eq!(vec.select_zero_from(0, 0), 1);
+        assert_eq!(vec.select_zero_from(0, 63), 65);
+        assert_eq!(vec.select_zero_from(62, 0), 65);
+    }
 
     #[test]
     fn empty() {
