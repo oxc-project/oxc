@@ -27,6 +27,32 @@ fn inline_constant_iife_arguments() {
 }
 
 #[test]
+fn inline_omitted_iife_arguments() {
+    test_smallest("use((x => x === void 0)());", "use(!0);");
+    test_smallest("use(((x, y) => y === void 0 ? x : y)(42));", "use(42);");
+    test_smallest("use(((x, y, z) => () => x + (y === z))(1));", "use(() => 2);");
+    test_smallest(
+        "(function (x, y) { effect(x === void 0, y === void 0) })(read());",
+        "(function (x, y) { effect(x === void 0, !0) })(read());",
+    );
+    test_smallest("((x, y) => effect(y === void 0))(sideEffect());", "sideEffect(), effect(!0);");
+    test_smallest(
+        "(function (x) { effect(arguments.length, x === void 0) })();",
+        "(function (x) { effect(arguments.length, !0) })();",
+    );
+
+    let options = CompressOptions::smallest();
+    for source in [
+        "((x, y) => effect(y === void 0))(...values);",
+        "((x = init()) => effect(x === void 0))();",
+        "(x => (eval('x = 2'), effect(x === void 0)))();",
+        "use((x => [() => x++, () => x === void 0])());",
+    ] {
+        test_same_options(source, &options);
+    }
+}
+
+#[test]
 fn inline_iife_arguments_preserves_side_effects() {
     test_smallest("(x => effect(x + 1))(1);", "effect(2);");
     test_smallest("(x => effect(x + 1))((sideEffect(), 1));", "sideEffect(), effect(2);");
@@ -240,8 +266,8 @@ fn conditional_var_alternate_after_declarative_consequent_not_inlined() {
     // The alternate is still conditional when the consequent is itself
     // declarative and therefore has not ended the body's prelude.
     test_smallest(
-        "function t(c) { if (c) var a = 1; else var flag = true; return () => flag ? 'ng' : 'ok'; } NOOP(t());",
-        "NOOP(function(c) { if (c) var a = 1; else var flag = !0; return () => flag ? 'ng' : 'ok'; }());",
+        "function t(c) { if (c) var a = 1; else var flag = true; return () => flag ? 'ng' : 'ok'; } NOOP(t(value));",
+        "NOOP(function(c) { if (c) var a = 1; else var flag = !0; return () => flag ? 'ng' : 'ok'; }(value));",
     );
 }
 
@@ -347,8 +373,8 @@ fn conditional_labeled_var_declarator_not_inlined() {
     // A label introduces no scope, so the ancestry check must reject this
     // conditional body explicitly.
     test_smallest(
-        "function t(c) { if (c) L: var flag = true; return () => flag ? 'ng' : 'ok'; } NOOP(t());",
-        "NOOP(function(c) { if (c) var flag = !0; return () => flag ? 'ng' : 'ok'; }());",
+        "function t(c) { if (c) L: var flag = true; return () => flag ? 'ng' : 'ok'; } NOOP(t(value));",
+        "NOOP(function(c) { if (c) var flag = !0; return () => flag ? 'ng' : 'ok'; }(value));",
     );
 }
 
