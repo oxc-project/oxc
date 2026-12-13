@@ -1,7 +1,7 @@
 use oxc_allocator::ArenaVec;
 use oxc_ast::ast::{
-    AssignmentExpression, Expression, ForStatementLeft, IdentifierReference, SequenceExpression,
-    SimpleAssignmentTarget, UnaryOperator,
+    AssignmentExpression, ChainElement, Expression, ForStatementLeft, IdentifierReference,
+    SequenceExpression, SimpleAssignmentTarget, UnaryOperator,
 };
 use oxc_span::Span;
 use oxc_syntax::symbol::{SymbolFlags, SymbolId};
@@ -148,12 +148,18 @@ impl<'a> PeepholeOptimizations {
         let mut chain_depth = 0;
         for read in 1..seq.expressions.len() {
             let (head, tail) = seq.expressions.split_at_mut(read);
-            if Self::collapse_into_next_read(
-                &mut head[write - 1],
-                &mut tail[0],
-                &mut chain_depth,
-                ctx,
-            ) {
+            let keep_indirect = write == 1
+                && tail.len() == 1
+                && tail[0].get_member_expr().is_some()
+                && Self::should_keep_indirect_access(&tail[0], ctx);
+            if !keep_indirect
+                && Self::collapse_into_next_read(
+                    &mut head[write - 1],
+                    &mut tail[0],
+                    &mut chain_depth,
+                    ctx,
+                )
+            {
                 seq.expressions.swap(write - 1, read);
             } else {
                 seq.expressions.swap(write, read);
@@ -191,21 +197,14 @@ impl<'a> PeepholeOptimizations {
             _ => return false,
         };
         let Some(symbol_id) = Self::collapsible_local_target(target, ctx) else { return false };
+        let can_forward = matches!(&*prev, Expression::AssignmentExpression(assign)
+            if Self::can_elide_local_read(assign, symbol_id, ctx));
         let slot = if let (
             Expression::AssignmentExpression(assign),
             Expression::AssignmentExpression(copy),
         ) = (&*prev, &mut *next)
         {
-            if !Self::is_local_copy(copy, symbol_id, ctx) {
-                return false;
-            }
-            if ctx.options().unused == CompressOptionsUnused::Remove
-                && assign.operator.is_assign()
-                && (assign.right.is_anonymous_function_definition()
-                    || (ctx.scoping().symbol_flags(symbol_id).is_block_scoped()
-                        && ctx.scoping().symbol_scope_id(symbol_id)
-                            != ctx.state.body_frames.last().scope_id))
-            {
+            if !can_forward || !Self::is_local_copy(copy, symbol_id, ctx) {
                 return false;
             }
             let depth =
@@ -216,7 +215,9 @@ impl<'a> PeepholeOptimizations {
             *chain_depth = depth + 1;
             &mut copy.right
         } else {
-            let Some(slot) = Self::first_evaluated_symbol_read_mut(next, symbol_id, ctx) else {
+            let Some(slot) =
+                Self::first_evaluated_symbol_read_mut(next, symbol_id, can_forward, ctx)
+            else {
                 return false;
             };
             slot
@@ -227,6 +228,20 @@ impl<'a> PeepholeOptimizations {
         ctx.drop_expression(slot);
         std::mem::swap(prev, slot);
         true
+    }
+
+    fn can_elide_local_read(
+        assign: &AssignmentExpression<'a>,
+        symbol_id: SymbolId,
+        ctx: &TraverseCtx<'a>,
+    ) -> bool {
+        if ctx.options().unused != CompressOptionsUnused::Remove || !assign.operator.is_assign() {
+            return true;
+        }
+        !assign.right.is_anonymous_function_definition()
+            && (!ctx.scoping().symbol_flags(symbol_id).is_block_scoped()
+                || ctx.scoping().symbol_scope_id(symbol_id)
+                    == ctx.state.body_frames.last().scope_id)
     }
 
     fn is_local_copy(
@@ -285,37 +300,50 @@ impl<'a> PeepholeOptimizations {
     }
 
     fn first_evaluated_symbol_read_mut<'e>(
-        expr: &'e mut Expression<'a>,
+        mut expr: &'e mut Expression<'a>,
         symbol_id: SymbolId,
+        allow_member: bool,
         ctx: &TraverseCtx<'a>,
     ) -> Option<&'e mut Expression<'a>> {
-        match expr {
-            Expression::Identifier(ident)
-                if ctx.scoping().get_reference(ident.reference_id()).symbol_id()
-                    == Some(symbol_id) =>
-            {
-                Some(expr)
-            }
-            Expression::BinaryExpression(bin) => {
-                Self::first_evaluated_symbol_read_mut(&mut bin.left, symbol_id, ctx)
-            }
-            Expression::LogicalExpression(logical) => {
-                Self::first_evaluated_symbol_read_mut(&mut logical.left, symbol_id, ctx)
-            }
-            Expression::ConditionalExpression(cond) => {
-                Self::first_evaluated_symbol_read_mut(&mut cond.test, symbol_id, ctx)
-            }
-            Expression::UnaryExpression(unary) if unary.operator != UnaryOperator::Delete => {
-                Self::first_evaluated_symbol_read_mut(&mut unary.argument, symbol_id, ctx)
-            }
-            Expression::AwaitExpression(await_expr) => {
-                Self::first_evaluated_symbol_read_mut(&mut await_expr.argument, symbol_id, ctx)
-            }
-            Expression::YieldExpression(yield_expr) => yield_expr
-                .argument
-                .as_mut()
-                .and_then(|arg| Self::first_evaluated_symbol_read_mut(arg, symbol_id, ctx)),
-            _ => None,
+        loop {
+            expr = match expr {
+                Expression::Identifier(ident) => {
+                    let read = ctx.scoping().get_reference(ident.reference_id());
+                    return (read.symbol_id() == Some(symbol_id)).then_some(expr);
+                }
+                Expression::BinaryExpression(bin) => &mut bin.left,
+                Expression::LogicalExpression(logical) => &mut logical.left,
+                Expression::ConditionalExpression(cond) => &mut cond.test,
+                Expression::UnaryExpression(unary) => {
+                    if unary.operator == UnaryOperator::Delete {
+                        return None;
+                    }
+                    &mut unary.argument
+                }
+                Expression::AwaitExpression(await_expr) => &mut await_expr.argument,
+                Expression::YieldExpression(yield_expr) => yield_expr.argument.as_mut()?,
+                other if allow_member => Self::member_base_mut(other)?,
+                _ => return None,
+            };
         }
+    }
+
+    fn member_base_mut<'e>(expr: &'e mut Expression<'a>) -> Option<&'e mut Expression<'a>> {
+        let call = match expr {
+            Expression::CallExpression(call) => call,
+            Expression::ChainExpression(chain) => match &mut chain.expression {
+                ChainElement::CallExpression(call) => call,
+                member => return Some(member.as_member_expression_mut()?.object_mut()),
+            },
+            member => return Some(member.as_member_expression_mut()?.object_mut()),
+        };
+        if call.pure {
+            return None;
+        }
+        let member = match &mut call.callee {
+            Expression::ChainExpression(chain) => chain.expression.as_member_expression_mut()?,
+            callee => callee.as_member_expression_mut()?,
+        };
+        Some(member.object_mut())
     }
 }
