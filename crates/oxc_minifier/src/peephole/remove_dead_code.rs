@@ -5,6 +5,7 @@ use oxc_allocator::{ArenaVec, TakeIn};
 use oxc_ast::ast::*;
 use oxc_ast_visit::{VisitJs, VisitJsMut, walk_js_mut};
 use oxc_ecmascript::{constant_evaluation::ConstantEvaluation, side_effects::MayHaveSideEffects};
+use oxc_semantic::ScopeFlags;
 use oxc_span::GetSpan;
 use oxc_str::Ident;
 
@@ -112,13 +113,14 @@ impl<'a> PeepholeOptimizations {
                 );
                 ctx.replace_expression(&mut if_stmt.test, new_test);
             }
-            let mut keep_var = KeepVar::new();
-            if boolean {
-                if let Some(alternate) = &if_stmt.alternate {
-                    keep_var.visit_statement(alternate);
-                }
+            let (live, dead) = if boolean {
+                (Some(&if_stmt.consequent), if_stmt.alternate.as_ref())
             } else {
-                keep_var.visit_statement(&if_stmt.consequent);
+                (if_stmt.alternate.as_ref(), Some(&if_stmt.consequent))
+            };
+            let mut keep_var = KeepVar::new();
+            if let Some(dead) = dead {
+                keep_var.visit_statement(dead);
             }
             let var_stmt = keep_var
                 .get_variable_declaration_statement(ctx)
@@ -148,38 +150,27 @@ impl<'a> PeepholeOptimizations {
                 }
                 return;
             }
-            if test_has_side_effects {
-                if boolean {
-                    // Idempotent: `Option::take` only fires when the slot still holds a value.
-                    if let Some(old) = if_stmt.alternate.take() {
-                        ctx.drop_statement(&old);
-                    }
-                    if Self::is_statement_empty(&if_stmt.consequent) {
-                        Self::fold_empty_if(stmt, ctx);
-                    }
-                } else if if_stmt.alternate.is_none() {
-                    ctx.drop_statement(&if_stmt.consequent);
-                    Self::fold_empty_if(stmt, ctx);
-                } else if !matches!(&if_stmt.consequent, Statement::EmptyStatement(_)) {
-                    // Idempotency: skip when consequent is already empty.
-                    let new_consequent =
-                        Statement::new_empty_statement(if_stmt.consequent.span(), ctx);
-                    ctx.replace_statement(&mut if_stmt.consequent, new_consequent);
-                }
+            if test_has_side_effects && live.is_some_and(Self::statement_cares_about_scope) {
                 return;
             }
-            let new_stmt = if boolean {
-                if Self::is_statement_empty(&if_stmt.consequent) {
-                    Statement::new_empty_statement(if_stmt.span, ctx)
-                } else {
-                    if_stmt.consequent.take_in(ctx)
+            if let Some(dead) = dead {
+                ctx.drop_statement(dead);
+            }
+            ctx.replace_statement_with(stmt, |stmt, ctx| {
+                let Statement::IfStatement(if_stmt) = stmt else { unreachable!() };
+                let IfStatement { span, mut test, consequent, alternate, .. } = if_stmt.unbox();
+                let live = if boolean { Some(consequent) } else { alternate };
+                let live = live.filter(|branch| !Self::is_statement_empty(branch));
+                if !test_has_side_effects || Self::remove_unused_expression(&mut test, ctx) {
+                    ctx.drop_expression(&test);
+                    return live.unwrap_or_else(|| Statement::new_empty_statement(span, ctx));
                 }
-            } else if let Some(alternate) = if_stmt.alternate.take() {
-                alternate
-            } else {
-                Statement::new_empty_statement(if_stmt.span, ctx)
-            };
-            ctx.replace_statement(stmt, new_stmt);
+                let effects = Statement::new_expression_statement(test.span(), test, ctx);
+                let Some(live) = live else { return effects };
+                let body = ArenaVec::from_array_in([effects, live], ctx);
+                let scope_id = ctx.insert_scope_below_statements(&body, ScopeFlags::empty());
+                Statement::new_block_statement_with_scope_id(span, body, scope_id, ctx)
+            });
         }
     }
 
