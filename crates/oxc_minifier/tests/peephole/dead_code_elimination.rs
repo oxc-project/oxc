@@ -146,6 +146,10 @@ fn dce_if_statement() {
         "if (xxx) { foo } else if (false) { var a; var b; } else if (false) { var c; var d; } f(a,b,c,d)",
         "if (xxx) foo; else if (0) var a, b; else if (0) var c, d; f(a,b,c,d)",
     );
+    test(
+        "if (xxx) foo(); else if (true) bar(); else { var a = baz(); } f(a)",
+        "if (xxx) foo(); else if (1) bar(); else var a; f(a)",
+    );
 
     test("if (!false) { foo }", "foo");
     test("if (!true) { foo } else { bar }", "bar");
