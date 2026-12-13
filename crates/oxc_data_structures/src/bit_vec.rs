@@ -167,6 +167,26 @@ impl BitVec {
     pub fn select_one_from(&self, k: usize, start_pos: usize) -> usize {
         self.select_from::<false>(k, start_pos)
     }
+
+    /// Count the consecutive set bits starting at bit `start_pos`. There must be an index at or
+    /// after `start_pos` that is 0, or this will panic.
+    #[inline]
+    pub fn get_negated_unary_bits(&self, start_pos: usize) -> usize {
+        let (mut word_index, bit_index) = (start_pos / WORD_BITS, start_pos % WORD_BITS);
+
+        let mut count = (self.word(word_index) >> bit_index).trailing_ones() as usize;
+        if count < WORD_BITS - bit_index {
+            return count;
+        }
+        loop {
+            word_index += 1;
+            let ones = self.word(word_index).trailing_ones() as usize;
+            count += ones;
+            if ones < WORD_BITS {
+                return count;
+            }
+        }
+    }
 }
 
 #[cfg(test)]
@@ -204,6 +224,18 @@ mod tests {
         assert_eq!(vec.select_zero_from(0, 0), 1);
         assert_eq!(vec.select_zero_from(0, 63), 65);
         assert_eq!(vec.select_zero_from(62, 0), 65);
+    }
+
+    #[test]
+    fn negated_unary_bits_across_word_boundaries() {
+        let mut vec = BitVec::new(192);
+        for pos in 60..128 {
+            vec.set_bit(pos);
+        }
+        assert_eq!(vec.get_negated_unary_bits(59), 0);
+        assert_eq!(vec.get_negated_unary_bits(60), 68);
+        assert_eq!(vec.get_negated_unary_bits(64), 64);
+        assert_eq!(vec.get_negated_unary_bits(127), 1);
     }
 
     #[test]
