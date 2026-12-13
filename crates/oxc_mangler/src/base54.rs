@@ -33,6 +33,21 @@ const BASE54_CHARS: Aligned64 =
 const BASE64_CHARS: Aligned64 =
     Aligned64(*b"etnriaoscludfpmhg_10vy2436b8x579SCwTEDOkAjMNPFILRzBVHUWGKqJYXZQ$");
 
+/// Visit 27 common initials per suffix before using the remaining 27.
+/// Keep the original order once even the full set of pairs would be used,
+/// since permuting the entire alphabet no longer concentrates character use.
+pub fn binding_index(n: u32, slots: usize) -> u32 {
+    const WIDTH: u32 = 27;
+    const END: u32 = 54 + 54 * 64;
+    if slots >= END as usize || !(54..END).contains(&n) {
+        return n;
+    }
+    let pair = n - 54;
+    let initial = pair / (WIDTH * 64) * WIDTH + pair % WIDTH;
+    let suffix = pair / WIDTH % 64;
+    54 + initial + suffix * 54
+}
+
 /// Get the shortest mangled name for a given n.
 /// Code adapted from [terser](https://github.com/terser/terser/blob/8b966d687395ab493d2c6286cc9dd38650324c11/lib/scope.js#L1041-L1051)
 //
@@ -75,7 +90,25 @@ pub fn base54(n: u32) -> InlineString<7, u8> {
 mod test {
     use rustc_hash::FxHashSet;
 
-    use super::base54;
+    use super::{base54, binding_index};
+
+    #[test]
+    fn binding_order() {
+        let index = |n| binding_index(n, 3509);
+        assert_eq!(index(54), 54);
+        assert_eq!(index(80), 80);
+        assert_eq!(index(81), 108);
+        assert_eq!(index(54 + 27 * 64), 81);
+        for n in (0..54).chain([3510, 3511, u32::MAX]) {
+            assert_eq!(index(n), n);
+        }
+        let mut pairs = FxHashSet::default();
+        for n in 54..3510 {
+            assert_eq!(binding_index(n, 3510), n);
+            assert!((54..3510).contains(&index(n)));
+            assert!(pairs.insert(index(n)));
+        }
+    }
 
     #[test]
     fn test_base54() {
