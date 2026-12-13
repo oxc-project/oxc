@@ -3,7 +3,8 @@ use oxc_ast::ast::*;
 use oxc_ast_visit::{VisitJs, VisitJsMut, walk_js, walk_js_mut};
 use oxc_compat::ESFeature;
 use oxc_ecmascript::{
-    IsSimpleParameterList, constant_evaluation::ConstantEvaluation,
+    IsSimpleParameterList,
+    constant_evaluation::{ConstantEvaluation, ConstantValue},
     side_effects::MayHaveSideEffectsContext,
 };
 use oxc_semantic::{ScopeId, Scoping};
@@ -46,14 +47,18 @@ impl<'a> PeepholeOptimizations {
         {
             return;
         }
-        for (param, argument) in params.items.iter().zip(&call.arguments) {
+        for (index, param) in params.items.iter().enumerate() {
             let BindingPattern::BindingIdentifier(id) = &param.pattern else { unreachable!() };
             let symbol_id = id.symbol_id();
             // A body declaration can replace a parameter before its first read.
             if !ctx.scoping().symbol_redeclarations(symbol_id).is_empty() {
                 continue;
             }
-            if let Some(value) = argument.to_expression().evaluate_value(ctx) {
+            let value = match call.arguments.get(index) {
+                Some(argument) => argument.to_expression().evaluate_value(ctx),
+                None => Some(ConstantValue::Undefined),
+            };
+            if let Some(value) = value {
                 // `init_value` and its consumers reject direct eval and writes,
                 // including writes from nested closures.
                 ctx.init_value(
@@ -230,10 +235,8 @@ impl<'a> PeepholeOptimizations {
             {
                 return;
             }
-            if call.arguments.is_empty() {
-                if !params.is_empty()
-                    || (async_or_generator && !Self::is_expression_result_unused(ctx))
-                {
+            if call.arguments.is_empty() && params.is_empty() {
+                if async_or_generator && !Self::is_expression_result_unused(ctx) {
                     return;
                 }
             } else if async_or_generator
