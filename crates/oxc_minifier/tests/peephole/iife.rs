@@ -473,12 +473,17 @@ fn snapshot_unstable_iife_arguments() {
 
 #[test]
 fn merge_iife_locals_in_the_same_pass() {
-    test_options_with_iterations(
+    for source in [
         "const f = () => (function(x) { return x + x })(read())",
-        "const f = () => { var _0 = read(); return _0 + _0 }",
-        1,
-        &default_options(),
-    );
+        "const f = () => { return (function(x) { return x + x })(read()) }",
+    ] {
+        test_options_with_iterations(
+            source,
+            "const f = () => { var _0 = read(); return _0 + _0 }",
+            1,
+            &default_options(),
+        );
+    }
     test_options_with_iterations(
         "function f(props, key) { if ((function(x) { return x && x.valid })(props[key])) log() }",
         "function f(props, key) { var _0 = props[key]; _0 && _0.valid && log() }",
