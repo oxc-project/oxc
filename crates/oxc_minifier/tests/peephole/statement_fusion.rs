@@ -338,6 +338,40 @@ fn collapse_assignment_into_member_base() {
 }
 
 #[test]
+fn collapse_assignment_into_computed_write_key() {
+    test_smallest(
+        "export function setProp(res, name, val) { name = camelize(val), res[name] = { type: null }; return name }",
+        "export function setProp(res, name, val) { return res[name = camelize(val)] = { type: null }, name }",
+    );
+    test(
+        "function f(key) { const obj = get(); key = g(); return obj[key] = h(key) }",
+        "function f(key) { let obj = get(); return obj[key = g()] = h(key) }",
+    );
+    test(
+        "function f(obj, key) { return key ??= g(), obj[key] += h() }",
+        "function f(obj, key) { return obj[key ??= g()] += h() }",
+    );
+}
+
+#[test]
+fn keep_assignment_before_computed_write() {
+    test_same("function f(obj) { return obj = g(), obj[obj] = h() }");
+    test_same("function f(key) { return key ||= g(), obj[key] = h() }");
+    test_same("function f(key) { return key = g(), get()[key] = h() }");
+    test_same("function f(obj, key) { return key = g(), obj.data[key] = h() }");
+    test_same("function f(obj, key) { return key = g(obj = other), obj[key] = h() }");
+    test_same("function f(obj, key) { return key = g(() => obj = other), obj[key] = h() }");
+    test_same("function f(obj, key) { return key = g(), obj[h(key)] = i() }");
+    test_same("import { obj } from 'm'; function f(key) { return key = g(), obj[key] = h() }");
+    test_same("async function f(key) { return key = await g(), obj[key] = h() } var obj = get()");
+    test_same_options_source_type(
+        "function f(obj, key) { return key = g(arguments), obj[key] = h() }",
+        SourceType::script(),
+        &default_options(),
+    );
+}
+
+#[test]
 fn keep_indirect_member_access() {
     test_same("function f(a) { return (a = g(), a.x)() }");
     test_same("function f(a) { return (a = g(), a?.x)() }");

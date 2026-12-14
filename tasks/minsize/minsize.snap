@@ -4,9 +4,9 @@ Original    | Minified    | Gzip        | Brotli      | Iterations  | File
 
 173.90 kB   | 54,638 B    | 18,240 B    | 16,527 B    |           2 | moment.js
 
-287.63 kB   | 88,850 B    | 30,736 B    | 28,003 B    |           2 | jquery.js
+287.63 kB   | 88,848 B    | 30,736 B    | 27,946 B    |           2 | jquery.js
 
-342.15 kB   | 114,208 B   | 42,335 B    | 37,653 B    |           3 | vue.js
+342.15 kB   | 114,196 B   | 42,338 B    | 37,677 B    |           3 | vue.js
 
 544.10 kB   | 68,804 B    | 24,788 B    | 22,098 B    |           2 | lodash.js
 
