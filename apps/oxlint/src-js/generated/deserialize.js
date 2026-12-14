@@ -3,7 +3,7 @@
 
 import { tokens, initTokens } from "../plugins/tokens.js";
 import { comments, initComments } from "../plugins/comments.js";
-import { getNodeLoc } from "../plugins/location.js";
+import { computeLoc } from "../plugins/location.js";
 
 let uint8,
   int32,
@@ -20,15 +20,24 @@ const { fromCharCode } = String,
   stringDecodeArrays = Array(65).fill(null);
 for (let i = 0; i <= 64; i++) stringDecodeArrays[i] = Array(i).fill(0);
 
-const NodeProto = Object.create(Object.prototype, {
-  loc: {
-    // Note: Not configurable
-    get() {
-      return getNodeLoc(this);
-    },
-    enumerable: true,
-  },
-});
+class AstNode {
+  #loc = null;
+  constructor(type) {
+    this.type = type;
+  }
+  static {
+    delete this.prototype.constructor;
+    Object.defineProperty(this.prototype, "loc", {
+      // Note: Not configurable
+      get() {
+        let loc = this.#loc;
+        loc === null && (this.#loc = loc = computeLoc(this.start, this.end));
+        return loc;
+      },
+      enumerable: true,
+    });
+  }
+}
 
 export function deserializeProgramOnly(buffer, sourceText, sourceStartPos, sourceByteLen) {
   return deserializeWith(buffer, sourceText, sourceStartPos, sourceByteLen, deserializeProgram);
@@ -68,8 +77,7 @@ function deserializeProgram(pos) {
     start = int32[pos >> 2],
     end = int32[(pos >> 2) + 1],
     program = (parent =
-      ((node$0 = Object.create(NodeProto)),
-      (node$0.type = "Program"),
+      ((node$0 = new AstNode("Program")),
       (node$0.body = null),
       (node$0.sourceType = deserializeModuleKind(pos + 137)),
       Object.defineProperty(node$0, "comments", {
@@ -199,8 +207,7 @@ function deserializeExpression(pos) {
 function deserializeIdentifierName(pos) {
   let node$0, start, end;
   return (
-    (node$0 = Object.create(NodeProto)),
-    (node$0.type = "Identifier"),
+    (node$0 = new AstNode("Identifier")),
     (node$0.decorators = []),
     (node$0.name = deserializeStr(pos + 16)),
     (node$0.optional = false),
@@ -216,8 +223,7 @@ function deserializeIdentifierName(pos) {
 function deserializeIdentifierReference(pos) {
   let node$0, start, end;
   return (
-    (node$0 = Object.create(NodeProto)),
-    (node$0.type = "Identifier"),
+    (node$0 = new AstNode("Identifier")),
     (node$0.decorators = []),
     (node$0.name = deserializeStr(pos + 16)),
     (node$0.optional = false),
@@ -233,8 +239,7 @@ function deserializeIdentifierReference(pos) {
 function deserializeBindingIdentifier(pos) {
   let node$0, start, end;
   return (
-    (node$0 = Object.create(NodeProto)),
-    (node$0.type = "Identifier"),
+    (node$0 = new AstNode("Identifier")),
     (node$0.decorators = []),
     (node$0.name = deserializeStr(pos + 16)),
     (node$0.optional = false),
@@ -250,8 +255,7 @@ function deserializeBindingIdentifier(pos) {
 function deserializeLabelIdentifier(pos) {
   let node$0, start, end;
   return (
-    (node$0 = Object.create(NodeProto)),
-    (node$0.type = "Identifier"),
+    (node$0 = new AstNode("Identifier")),
     (node$0.decorators = []),
     (node$0.name = deserializeStr(pos + 16)),
     (node$0.optional = false),
@@ -267,8 +271,7 @@ function deserializeLabelIdentifier(pos) {
 function deserializeThisExpression(pos) {
   let node$0, start, end;
   return (
-    (node$0 = Object.create(NodeProto)),
-    (node$0.type = "ThisExpression"),
+    (node$0 = new AstNode("ThisExpression")),
     (node$0.start = start = int32[pos >> 2]),
     (node$0.end = end = int32[(pos >> 2) + 1]),
     (node$0.range = [start, end]),
@@ -283,8 +286,7 @@ function deserializeArrayExpression(pos) {
     end,
     previousParent = parent,
     node = (parent =
-      ((node$0 = Object.create(NodeProto)),
-      (node$0.type = "ArrayExpression"),
+      ((node$0 = new AstNode("ArrayExpression")),
       (node$0.elements = null),
       (node$0.start = start = int32[pos >> 2]),
       (node$0.end = end = int32[(pos >> 2) + 1]),
@@ -407,8 +409,7 @@ function deserializeObjectExpression(pos) {
     end,
     previousParent = parent,
     node = (parent =
-      ((node$0 = Object.create(NodeProto)),
-      (node$0.type = "ObjectExpression"),
+      ((node$0 = new AstNode("ObjectExpression")),
       (node$0.properties = null),
       (node$0.start = start = int32[pos >> 2]),
       (node$0.end = end = int32[(pos >> 2) + 1]),
@@ -441,8 +442,7 @@ function deserializeObjectProperty(pos) {
     end,
     previousParent = parent,
     node = (parent =
-      ((node$0 = Object.create(NodeProto)),
-      (node$0.type = "Property"),
+      ((node$0 = new AstNode("Property")),
       (node$0.kind = "init"),
       (node$0.key = null),
       (node$0.value = null),
@@ -467,8 +467,7 @@ function deserializeObjectMethodProperty(pos) {
     end,
     previousParent = parent,
     node = (parent =
-      ((node$0 = Object.create(NodeProto)),
-      (node$0.type = "Property"),
+      ((node$0 = new AstNode("Property")),
       (node$0.kind = deserializeObjectMethodKind(pos + 12)),
       (node$0.key = null),
       (node$0.value = null),
@@ -613,8 +612,7 @@ function deserializeTemplateLiteral(pos) {
     end,
     previousParent = parent,
     node = (parent =
-      ((node$0 = Object.create(NodeProto)),
-      (node$0.type = "TemplateLiteral"),
+      ((node$0 = new AstNode("TemplateLiteral")),
       (node$0.quasis = null),
       (node$0.expressions = null),
       (node$0.start = start = int32[pos >> 2]),
@@ -634,8 +632,7 @@ function deserializeTaggedTemplateExpression(pos) {
     end,
     previousParent = parent,
     node = (parent =
-      ((node$0 = Object.create(NodeProto)),
-      (node$0.type = "TaggedTemplateExpression"),
+      ((node$0 = new AstNode("TaggedTemplateExpression")),
       (node$0.tag = null),
       (node$0.typeArguments = null),
       (node$0.quasi = null),
@@ -652,7 +649,7 @@ function deserializeTaggedTemplateExpression(pos) {
 }
 
 function deserializeTemplateElement(pos) {
-  var _15, _0;
+  var _23, _0;
   let node$0,
     tail = uint8[pos + 12] === 1,
     start = int32[pos >> 2] - 1,
@@ -661,11 +658,10 @@ function deserializeTemplateElement(pos) {
       ((_0 = pos + 16),
       {
         raw: deserializeStr(_0),
-        cooked: ((_15 = _0 + 16), uint8[_15 + 12] === 2 ? null : deserializeJSStr(_15)),
+        cooked: ((_23 = _0 + 16), uint8[_23 + 12] === 2 ? null : deserializeJSStr(_23)),
       });
   return (
-    (node$0 = Object.create(NodeProto)),
-    (node$0.type = "TemplateElement"),
+    (node$0 = new AstNode("TemplateElement")),
     (node$0.value = value),
     (node$0.tail = tail),
     (node$0.start = start),
@@ -682,8 +678,7 @@ function deserializeComputedMemberExpression(pos) {
     end,
     previousParent = parent,
     node = (parent =
-      ((node$0 = Object.create(NodeProto)),
-      (node$0.type = "MemberExpression"),
+      ((node$0 = new AstNode("MemberExpression")),
       (node$0.object = null),
       (node$0.property = null),
       (node$0.optional = uint8[pos + 12] === 1),
@@ -705,8 +700,7 @@ function deserializeStaticMemberExpression(pos) {
     end,
     previousParent = parent,
     node = (parent =
-      ((node$0 = Object.create(NodeProto)),
-      (node$0.type = "MemberExpression"),
+      ((node$0 = new AstNode("MemberExpression")),
       (node$0.object = null),
       (node$0.property = null),
       (node$0.optional = uint8[pos + 12] === 1),
@@ -728,8 +722,7 @@ function deserializePrivateFieldExpression(pos) {
     end,
     previousParent = parent,
     node = (parent =
-      ((node$0 = Object.create(NodeProto)),
-      (node$0.type = "MemberExpression"),
+      ((node$0 = new AstNode("MemberExpression")),
       (node$0.object = null),
       (node$0.property = null),
       (node$0.optional = uint8[pos + 12] === 1),
@@ -751,8 +744,7 @@ function deserializeCallExpression(pos) {
     end,
     previousParent = parent,
     node = (parent =
-      ((node$0 = Object.create(NodeProto)),
-      (node$0.type = "CallExpression"),
+      ((node$0 = new AstNode("CallExpression")),
       (node$0.callee = null),
       (node$0.typeArguments = null),
       (node$0.arguments = null),
@@ -775,8 +767,7 @@ function deserializeNewExpression(pos) {
     end,
     previousParent = parent,
     node = (parent =
-      ((node$0 = Object.create(NodeProto)),
-      (node$0.type = "NewExpression"),
+      ((node$0 = new AstNode("NewExpression")),
       (node$0.callee = null),
       (node$0.typeArguments = null),
       (node$0.arguments = null),
@@ -798,8 +789,7 @@ function deserializeImportMeta(pos) {
     end,
     previousParent = parent,
     node = (parent =
-      ((node$0 = Object.create(NodeProto)),
-      (node$0.type = "MetaProperty"),
+      ((node$0 = new AstNode("MetaProperty")),
       (node$0.meta = null),
       (node$0.property = null),
       (node$0.start = start = int32[pos >> 2]),
@@ -810,8 +800,7 @@ function deserializeImportMeta(pos) {
     importStart = int32[pos >> 2],
     importEnd = int32[(pos >> 2) + 1] === 0 ? 0 : importStart + 6,
     importIdent =
-      ((node$0 = Object.create(NodeProto)),
-      (node$0.type = "Identifier"),
+      ((node$0 = new AstNode("Identifier")),
       (node$0.decorators = []),
       (node$0.name = "import"),
       (node$0.optional = false),
@@ -824,8 +813,7 @@ function deserializeImportMeta(pos) {
     metaEnd = int32[(pos >> 2) + 1],
     metaStart = metaEnd === 0 ? 0 : metaEnd - 4,
     metaIdent =
-      ((node$0 = Object.create(NodeProto)),
-      (node$0.type = "Identifier"),
+      ((node$0 = new AstNode("Identifier")),
       (node$0.decorators = []),
       (node$0.name = "meta"),
       (node$0.optional = false),
@@ -847,8 +835,7 @@ function deserializeNewTarget(pos) {
     end,
     previousParent = parent,
     node = (parent =
-      ((node$0 = Object.create(NodeProto)),
-      (node$0.type = "MetaProperty"),
+      ((node$0 = new AstNode("MetaProperty")),
       (node$0.meta = null),
       (node$0.property = null),
       (node$0.start = start = int32[pos >> 2]),
@@ -859,8 +846,7 @@ function deserializeNewTarget(pos) {
     newStart = int32[pos >> 2],
     newEnd = int32[(pos >> 2) + 1] === 0 ? 0 : newStart + 3,
     newIdent =
-      ((node$0 = Object.create(NodeProto)),
-      (node$0.type = "Identifier"),
+      ((node$0 = new AstNode("Identifier")),
       (node$0.decorators = []),
       (node$0.name = "new"),
       (node$0.optional = false),
@@ -873,8 +859,7 @@ function deserializeNewTarget(pos) {
     targetEnd = int32[(pos >> 2) + 1],
     targetStart = targetEnd === 0 ? 0 : targetEnd - 6,
     targetIdent =
-      ((node$0 = Object.create(NodeProto)),
-      (node$0.type = "Identifier"),
+      ((node$0 = new AstNode("Identifier")),
       (node$0.decorators = []),
       (node$0.name = "target"),
       (node$0.optional = false),
@@ -896,8 +881,7 @@ function deserializeSpreadElement(pos) {
     end,
     previousParent = parent,
     node = (parent =
-      ((node$0 = Object.create(NodeProto)),
-      (node$0.type = "SpreadElement"),
+      ((node$0 = new AstNode("SpreadElement")),
       (node$0.argument = null),
       (node$0.start = start = int32[pos >> 2]),
       (node$0.end = end = int32[(pos >> 2) + 1]),
@@ -1014,8 +998,7 @@ function deserializeUpdateExpression(pos) {
     end,
     previousParent = parent,
     node = (parent =
-      ((node$0 = Object.create(NodeProto)),
-      (node$0.type = "UpdateExpression"),
+      ((node$0 = new AstNode("UpdateExpression")),
       (node$0.operator = deserializeUpdateOperator(pos + 12)),
       (node$0.prefix = uint8[pos + 13] === 1),
       (node$0.argument = null),
@@ -1035,8 +1018,7 @@ function deserializeUnaryExpression(pos) {
     end,
     previousParent = parent,
     node = (parent =
-      ((node$0 = Object.create(NodeProto)),
-      (node$0.type = "UnaryExpression"),
+      ((node$0 = new AstNode("UnaryExpression")),
       (node$0.operator = deserializeUnaryOperator(pos + 12)),
       (node$0.argument = null),
       (node$0.prefix = true),
@@ -1056,8 +1038,7 @@ function deserializeBinaryExpression(pos) {
     end,
     previousParent = parent,
     node = (parent =
-      ((node$0 = Object.create(NodeProto)),
-      (node$0.type = "BinaryExpression"),
+      ((node$0 = new AstNode("BinaryExpression")),
       (node$0.left = null),
       (node$0.operator = deserializeBinaryOperator(pos + 12)),
       (node$0.right = null),
@@ -1078,8 +1059,7 @@ function deserializePrivateInExpression(pos) {
     end,
     previousParent = parent,
     node = (parent =
-      ((node$0 = Object.create(NodeProto)),
-      (node$0.type = "BinaryExpression"),
+      ((node$0 = new AstNode("BinaryExpression")),
       (node$0.left = null),
       (node$0.operator = "in"),
       (node$0.right = null),
@@ -1100,8 +1080,7 @@ function deserializeLogicalExpression(pos) {
     end,
     previousParent = parent,
     node = (parent =
-      ((node$0 = Object.create(NodeProto)),
-      (node$0.type = "LogicalExpression"),
+      ((node$0 = new AstNode("LogicalExpression")),
       (node$0.left = null),
       (node$0.operator = deserializeLogicalOperator(pos + 12)),
       (node$0.right = null),
@@ -1122,8 +1101,7 @@ function deserializeConditionalExpression(pos) {
     end,
     previousParent = parent,
     node = (parent =
-      ((node$0 = Object.create(NodeProto)),
-      (node$0.type = "ConditionalExpression"),
+      ((node$0 = new AstNode("ConditionalExpression")),
       (node$0.test = null),
       (node$0.consequent = null),
       (node$0.alternate = null),
@@ -1145,8 +1123,7 @@ function deserializeAssignmentExpression(pos) {
     end,
     previousParent = parent,
     node = (parent =
-      ((node$0 = Object.create(NodeProto)),
-      (node$0.type = "AssignmentExpression"),
+      ((node$0 = new AstNode("AssignmentExpression")),
       (node$0.operator = deserializeAssignmentOperator(pos + 12)),
       (node$0.left = null),
       (node$0.right = null),
@@ -1221,8 +1198,7 @@ function deserializeArrayAssignmentTarget(pos) {
     end,
     previousParent = parent,
     node = (parent =
-      ((node$0 = Object.create(NodeProto)),
-      (node$0.type = "ArrayPattern"),
+      ((node$0 = new AstNode("ArrayPattern")),
       (node$0.decorators = []),
       (node$0.elements = null),
       (node$0.optional = false),
@@ -1246,8 +1222,7 @@ function deserializeObjectAssignmentTarget(pos) {
     end,
     previousParent = parent,
     node = (parent =
-      ((node$0 = Object.create(NodeProto)),
-      (node$0.type = "ObjectPattern"),
+      ((node$0 = new AstNode("ObjectPattern")),
       (node$0.decorators = []),
       (node$0.properties = null),
       (node$0.optional = false),
@@ -1271,8 +1246,7 @@ function deserializeAssignmentTargetRest(pos) {
     end,
     previousParent = parent,
     node = (parent =
-      ((node$0 = Object.create(NodeProto)),
-      (node$0.type = "RestElement"),
+      ((node$0 = new AstNode("RestElement")),
       (node$0.decorators = []),
       (node$0.argument = null),
       (node$0.optional = false),
@@ -1358,8 +1332,7 @@ function deserializeAssignmentTargetWithDefault(pos) {
     end,
     previousParent = parent,
     node = (parent =
-      ((node$0 = Object.create(NodeProto)),
-      (node$0.type = "AssignmentPattern"),
+      ((node$0 = new AstNode("AssignmentPattern")),
       (node$0.decorators = []),
       (node$0.left = null),
       (node$0.right = null),
@@ -1395,8 +1368,7 @@ function deserializeAssignmentTargetPropertyIdentifier(pos) {
     end = int32[(pos >> 2) + 1],
     previousParent = parent,
     node = (parent =
-      ((node$0 = Object.create(NodeProto)),
-      (node$0.type = "Property"),
+      ((node$0 = new AstNode("Property")),
       (node$0.kind = "init"),
       (node$0.key = null),
       (node$0.value = null),
@@ -1413,8 +1385,7 @@ function deserializeAssignmentTargetPropertyIdentifier(pos) {
     keyStart,
     keyEnd,
     value =
-      ((node$0 = Object.create(NodeProto)),
-      (node$0.type = "Identifier"),
+      ((node$0 = new AstNode("Identifier")),
       (node$0.decorators = []),
       (node$0.name = key.name),
       (node$0.optional = false),
@@ -1428,8 +1399,7 @@ function deserializeAssignmentTargetPropertyIdentifier(pos) {
   if (init !== null) {
     let left = value;
     value =
-      ((node$0 = Object.create(NodeProto)),
-      (node$0.type = "AssignmentPattern"),
+      ((node$0 = new AstNode("AssignmentPattern")),
       (node$0.decorators = []),
       (node$0.left = left),
       (node$0.right = init),
@@ -1455,8 +1425,7 @@ function deserializeAssignmentTargetPropertyProperty(pos) {
     end,
     previousParent = parent,
     node = (parent =
-      ((node$0 = Object.create(NodeProto)),
-      (node$0.type = "Property"),
+      ((node$0 = new AstNode("Property")),
       (node$0.kind = "init"),
       (node$0.key = null),
       (node$0.value = null),
@@ -1481,8 +1450,7 @@ function deserializeSequenceExpression(pos) {
     end,
     previousParent = parent,
     node = (parent =
-      ((node$0 = Object.create(NodeProto)),
-      (node$0.type = "SequenceExpression"),
+      ((node$0 = new AstNode("SequenceExpression")),
       (node$0.expressions = null),
       (node$0.start = start = int32[pos >> 2]),
       (node$0.end = end = int32[(pos >> 2) + 1]),
@@ -1497,8 +1465,7 @@ function deserializeSequenceExpression(pos) {
 function deserializeSuper(pos) {
   let node$0, start, end;
   return (
-    (node$0 = Object.create(NodeProto)),
-    (node$0.type = "Super"),
+    (node$0 = new AstNode("Super")),
     (node$0.start = start = int32[pos >> 2]),
     (node$0.end = end = int32[(pos >> 2) + 1]),
     (node$0.range = [start, end]),
@@ -1513,8 +1480,7 @@ function deserializeAwaitExpression(pos) {
     end,
     previousParent = parent,
     node = (parent =
-      ((node$0 = Object.create(NodeProto)),
-      (node$0.type = "AwaitExpression"),
+      ((node$0 = new AstNode("AwaitExpression")),
       (node$0.argument = null),
       (node$0.start = start = int32[pos >> 2]),
       (node$0.end = end = int32[(pos >> 2) + 1]),
@@ -1532,8 +1498,7 @@ function deserializeChainExpression(pos) {
     end,
     previousParent = parent,
     node = (parent =
-      ((node$0 = Object.create(NodeProto)),
-      (node$0.type = "ChainExpression"),
+      ((node$0 = new AstNode("ChainExpression")),
       (node$0.expression = null),
       (node$0.start = start = int32[pos >> 2]),
       (node$0.end = end = int32[(pos >> 2) + 1]),
@@ -1657,8 +1622,7 @@ function deserializeDirective(pos) {
     end,
     previousParent = parent,
     node = (parent =
-      ((node$0 = Object.create(NodeProto)),
-      (node$0.type = "ExpressionStatement"),
+      ((node$0 = new AstNode("ExpressionStatement")),
       (node$0.expression = null),
       (node$0.directive = deserializeStr(pos + 64)),
       (node$0.start = start = int32[pos >> 2]),
@@ -1677,8 +1641,7 @@ function deserializeBlockStatement(pos) {
     end,
     previousParent = parent,
     node = (parent =
-      ((node$0 = Object.create(NodeProto)),
-      (node$0.type = "BlockStatement"),
+      ((node$0 = new AstNode("BlockStatement")),
       (node$0.body = null),
       (node$0.start = start = int32[pos >> 2]),
       (node$0.end = end = int32[(pos >> 2) + 1]),
@@ -1725,8 +1688,7 @@ function deserializeVariableDeclaration(pos) {
     end,
     previousParent = parent,
     node = (parent =
-      ((node$0 = Object.create(NodeProto)),
-      (node$0.type = "VariableDeclaration"),
+      ((node$0 = new AstNode("VariableDeclaration")),
       (node$0.kind = deserializeVariableDeclarationKind(pos + 12)),
       (node$0.declarations = null),
       (node$0.declare = uint8[pos + 13] === 1),
@@ -1763,8 +1725,7 @@ function deserializeVariableDeclarator(pos) {
     end,
     previousParent = parent,
     node = (parent =
-      ((node$0 = Object.create(NodeProto)),
-      (node$0.type = "VariableDeclarator"),
+      ((node$0 = new AstNode("VariableDeclarator")),
       (node$0.id = null),
       (node$0.init = null),
       (node$0.definite = uint8[pos + 12] === 1),
@@ -1793,8 +1754,7 @@ function deserializeVariableDeclarator(pos) {
 function deserializeEmptyStatement(pos) {
   let node$0, start, end;
   return (
-    (node$0 = Object.create(NodeProto)),
-    (node$0.type = "EmptyStatement"),
+    (node$0 = new AstNode("EmptyStatement")),
     (node$0.start = start = int32[pos >> 2]),
     (node$0.end = end = int32[(pos >> 2) + 1]),
     (node$0.range = [start, end]),
@@ -1809,8 +1769,7 @@ function deserializeExpressionStatement(pos) {
     end,
     previousParent = parent,
     node = (parent =
-      ((node$0 = Object.create(NodeProto)),
-      (node$0.type = "ExpressionStatement"),
+      ((node$0 = new AstNode("ExpressionStatement")),
       (node$0.expression = null),
       (node$0.directive = null),
       (node$0.start = start = int32[pos >> 2]),
@@ -1830,8 +1789,7 @@ function deserializeIfStatement(pos) {
     end,
     previousParent = parent,
     node = (parent =
-      ((node$0 = Object.create(NodeProto)),
-      (node$0.type = "IfStatement"),
+      ((node$0 = new AstNode("IfStatement")),
       (node$0.test = null),
       (node$0.consequent = null),
       (node$0.alternate = null),
@@ -1853,8 +1811,7 @@ function deserializeDoWhileStatement(pos) {
     end,
     previousParent = parent,
     node = (parent =
-      ((node$0 = Object.create(NodeProto)),
-      (node$0.type = "DoWhileStatement"),
+      ((node$0 = new AstNode("DoWhileStatement")),
       (node$0.body = null),
       (node$0.test = null),
       (node$0.start = start = int32[pos >> 2]),
@@ -1874,8 +1831,7 @@ function deserializeWhileStatement(pos) {
     end,
     previousParent = parent,
     node = (parent =
-      ((node$0 = Object.create(NodeProto)),
-      (node$0.type = "WhileStatement"),
+      ((node$0 = new AstNode("WhileStatement")),
       (node$0.test = null),
       (node$0.body = null),
       (node$0.start = start = int32[pos >> 2]),
@@ -1896,8 +1852,7 @@ function deserializeForStatement(pos) {
     end,
     previousParent = parent,
     node = (parent =
-      ((node$0 = Object.create(NodeProto)),
-      (node$0.type = "ForStatement"),
+      ((node$0 = new AstNode("ForStatement")),
       (node$0.init = null),
       (node$0.test = null),
       (node$0.update = null),
@@ -2020,8 +1975,7 @@ function deserializeForInStatement(pos) {
     end,
     previousParent = parent,
     node = (parent =
-      ((node$0 = Object.create(NodeProto)),
-      (node$0.type = "ForInStatement"),
+      ((node$0 = new AstNode("ForInStatement")),
       (node$0.left = null),
       (node$0.right = null),
       (node$0.body = null),
@@ -2074,8 +2028,7 @@ function deserializeForOfStatement(pos) {
     end,
     previousParent = parent,
     node = (parent =
-      ((node$0 = Object.create(NodeProto)),
-      (node$0.type = "ForOfStatement"),
+      ((node$0 = new AstNode("ForOfStatement")),
       (node$0.await = uint8[pos + 64] === 1),
       (node$0.left = null),
       (node$0.right = null),
@@ -2098,8 +2051,7 @@ function deserializeContinueStatement(pos) {
     end,
     previousParent = parent,
     node = (parent =
-      ((node$0 = Object.create(NodeProto)),
-      (node$0.type = "ContinueStatement"),
+      ((node$0 = new AstNode("ContinueStatement")),
       (node$0.label = null),
       (node$0.start = start = int32[pos >> 2]),
       (node$0.end = end = int32[(pos >> 2) + 1]),
@@ -2117,8 +2069,7 @@ function deserializeBreakStatement(pos) {
     end,
     previousParent = parent,
     node = (parent =
-      ((node$0 = Object.create(NodeProto)),
-      (node$0.type = "BreakStatement"),
+      ((node$0 = new AstNode("BreakStatement")),
       (node$0.label = null),
       (node$0.start = start = int32[pos >> 2]),
       (node$0.end = end = int32[(pos >> 2) + 1]),
@@ -2136,8 +2087,7 @@ function deserializeReturnStatement(pos) {
     end,
     previousParent = parent,
     node = (parent =
-      ((node$0 = Object.create(NodeProto)),
-      (node$0.type = "ReturnStatement"),
+      ((node$0 = new AstNode("ReturnStatement")),
       (node$0.argument = null),
       (node$0.start = start = int32[pos >> 2]),
       (node$0.end = end = int32[(pos >> 2) + 1]),
@@ -2155,8 +2105,7 @@ function deserializeWithStatement(pos) {
     end,
     previousParent = parent,
     node = (parent =
-      ((node$0 = Object.create(NodeProto)),
-      (node$0.type = "WithStatement"),
+      ((node$0 = new AstNode("WithStatement")),
       (node$0.object = null),
       (node$0.body = null),
       (node$0.start = start = int32[pos >> 2]),
@@ -2176,8 +2125,7 @@ function deserializeSwitchStatement(pos) {
     end,
     previousParent = parent,
     node = (parent =
-      ((node$0 = Object.create(NodeProto)),
-      (node$0.type = "SwitchStatement"),
+      ((node$0 = new AstNode("SwitchStatement")),
       (node$0.discriminant = null),
       (node$0.cases = null),
       (node$0.start = start = int32[pos >> 2]),
@@ -2197,8 +2145,7 @@ function deserializeSwitchCase(pos) {
     end,
     previousParent = parent,
     node = (parent =
-      ((node$0 = Object.create(NodeProto)),
-      (node$0.type = "SwitchCase"),
+      ((node$0 = new AstNode("SwitchCase")),
       (node$0.test = null),
       (node$0.consequent = null),
       (node$0.start = start = int32[pos >> 2]),
@@ -2218,8 +2165,7 @@ function deserializeLabeledStatement(pos) {
     end,
     previousParent = parent,
     node = (parent =
-      ((node$0 = Object.create(NodeProto)),
-      (node$0.type = "LabeledStatement"),
+      ((node$0 = new AstNode("LabeledStatement")),
       (node$0.label = null),
       (node$0.body = null),
       (node$0.start = start = int32[pos >> 2]),
@@ -2239,8 +2185,7 @@ function deserializeThrowStatement(pos) {
     end,
     previousParent = parent,
     node = (parent =
-      ((node$0 = Object.create(NodeProto)),
-      (node$0.type = "ThrowStatement"),
+      ((node$0 = new AstNode("ThrowStatement")),
       (node$0.argument = null),
       (node$0.start = start = int32[pos >> 2]),
       (node$0.end = end = int32[(pos >> 2) + 1]),
@@ -2259,8 +2204,7 @@ function deserializeTryStatement(pos) {
     end,
     previousParent = parent,
     node = (parent =
-      ((node$0 = Object.create(NodeProto)),
-      (node$0.type = "TryStatement"),
+      ((node$0 = new AstNode("TryStatement")),
       (node$0.block = null),
       (node$0.handler = null),
       (node$0.finalizer = null),
@@ -2291,8 +2235,7 @@ function deserializeCatchClause(pos) {
     end,
     previousParent = parent,
     node = (parent =
-      ((node$0 = Object.create(NodeProto)),
-      (node$0.type = "CatchClause"),
+      ((node$0 = new AstNode("CatchClause")),
       (node$0.param = null),
       (node$0.body = null),
       (node$0.start = start = int32[pos >> 2]),
@@ -2325,8 +2268,7 @@ function deserializeCatchParameter(pos) {
 function deserializeDebuggerStatement(pos) {
   let node$0, start, end;
   return (
-    (node$0 = Object.create(NodeProto)),
-    (node$0.type = "DebuggerStatement"),
+    (node$0 = new AstNode("DebuggerStatement")),
     (node$0.start = start = int32[pos >> 2]),
     (node$0.end = end = int32[(pos >> 2) + 1]),
     (node$0.range = [start, end]),
@@ -2358,8 +2300,7 @@ function deserializeAssignmentPattern(pos) {
     end,
     previousParent = parent,
     node = (parent =
-      ((node$0 = Object.create(NodeProto)),
-      (node$0.type = "AssignmentPattern"),
+      ((node$0 = new AstNode("AssignmentPattern")),
       (node$0.decorators = []),
       (node$0.left = null),
       (node$0.right = null),
@@ -2382,8 +2323,7 @@ function deserializeObjectPattern(pos) {
     end,
     previousParent = parent,
     node = (parent =
-      ((node$0 = Object.create(NodeProto)),
-      (node$0.type = "ObjectPattern"),
+      ((node$0 = new AstNode("ObjectPattern")),
       (node$0.decorators = []),
       (node$0.properties = null),
       (node$0.optional = false),
@@ -2407,8 +2347,7 @@ function deserializeBindingProperty(pos) {
     end,
     previousParent = parent,
     node = (parent =
-      ((node$0 = Object.create(NodeProto)),
-      (node$0.type = "Property"),
+      ((node$0 = new AstNode("Property")),
       (node$0.kind = "init"),
       (node$0.key = null),
       (node$0.value = null),
@@ -2433,8 +2372,7 @@ function deserializeArrayPattern(pos) {
     end,
     previousParent = parent,
     node = (parent =
-      ((node$0 = Object.create(NodeProto)),
-      (node$0.type = "ArrayPattern"),
+      ((node$0 = new AstNode("ArrayPattern")),
       (node$0.decorators = []),
       (node$0.elements = null),
       (node$0.optional = false),
@@ -2477,8 +2415,7 @@ function deserializeBindingRestElement(pos) {
     end,
     previousParent = parent,
     node = (parent =
-      ((node$0 = Object.create(NodeProto)),
-      (node$0.type = "RestElement"),
+      ((node$0 = new AstNode("RestElement")),
       (node$0.decorators = []),
       (node$0.argument = null),
       (node$0.optional = false),
@@ -2501,8 +2438,7 @@ function deserializeFunction(pos) {
     end,
     previousParent = parent,
     node = (parent =
-      ((node$0 = Object.create(NodeProto)),
-      (node$0.type = deserializeFunctionType(pos + 88)),
+      ((node$0 = new AstNode(deserializeFunctionType(pos + 88))),
       (node$0.id = null),
       (node$0.generator = uint8[pos + 89] === 1),
       (node$0.async = uint8[pos + 90] === 1),
@@ -2560,8 +2496,7 @@ function deserializeFormalParameters(pos) {
       end,
       previousParent = parent,
       rest = (parent =
-        ((node$0 = Object.create(NodeProto)),
-        (node$0.type = "RestElement"),
+        ((node$0 = new AstNode("RestElement")),
         (node$0.decorators = []),
         (node$0.argument = null),
         (node$0.optional = false),
@@ -2601,8 +2536,7 @@ function deserializeFormalParameter(pos) {
       if (hasInitializer) {
         let start, end;
         param = parent =
-          ((node$0 = Object.create(NodeProto)),
-          (node$0.type = "AssignmentPattern"),
+          ((node$0 = new AstNode("AssignmentPattern")),
           (node$0.decorators = null),
           (node$0.left = null),
           (node$0.right = null),
@@ -2646,8 +2580,7 @@ function deserializeFormalParameter(pos) {
     } else {
       let start, end;
       param = parent =
-        ((node$0 = Object.create(NodeProto)),
-        (node$0.type = "TSParameterProperty"),
+        ((node$0 = new AstNode("TSParameterProperty")),
         (node$0.accessibility = accessibility),
         (node$0.decorators = null),
         (node$0.override = override),
@@ -2666,8 +2599,7 @@ function deserializeFormalParameter(pos) {
           assignStart,
           assignEnd,
           assignParam = (parent =
-            ((node$0 = Object.create(NodeProto)),
-            (node$0.type = "AssignmentPattern"),
+            ((node$0 = new AstNode("AssignmentPattern")),
             (node$0.decorators = []),
             (node$0.left = null),
             (node$0.right = null),
@@ -2723,8 +2655,7 @@ function deserializeFunctionBody(pos) {
     end,
     previousParent = parent,
     node = (parent =
-      ((node$0 = Object.create(NodeProto)),
-      (node$0.type = "BlockStatement"),
+      ((node$0 = new AstNode("BlockStatement")),
       (node$0.body = null),
       (node$0.start = start = int32[pos >> 2]),
       (node$0.end = end = int32[(pos >> 2) + 1]),
@@ -2844,8 +2775,7 @@ function deserializeArrowFunctionExpression(pos) {
     end,
     previousParent = parent,
     node = (parent =
-      ((node$0 = Object.create(NodeProto)),
-      (node$0.type = "ArrowFunctionExpression"),
+      ((node$0 = new AstNode("ArrowFunctionExpression")),
       (node$0.expression = uint8[pos + 40] !== 64),
       (node$0.async = uint8[pos + 56] === 1),
       (node$0.typeParameters = null),
@@ -2873,8 +2803,7 @@ function deserializeYieldExpression(pos) {
     end,
     previousParent = parent,
     node = (parent =
-      ((node$0 = Object.create(NodeProto)),
-      (node$0.type = "YieldExpression"),
+      ((node$0 = new AstNode("YieldExpression")),
       (node$0.delegate = uint8[pos + 12] === 1),
       (node$0.argument = null),
       (node$0.start = start = int32[pos >> 2]),
@@ -2893,8 +2822,7 @@ function deserializeClass(pos) {
     end,
     previousParent = parent,
     node = (parent =
-      ((node$0 = Object.create(NodeProto)),
-      (node$0.type = deserializeClassType(pos + 136)),
+      ((node$0 = new AstNode(deserializeClassType(pos + 136))),
       (node$0.decorators = null),
       (node$0.id = null),
       (node$0.typeParameters = null),
@@ -2941,8 +2869,7 @@ function deserializeClassBody(pos) {
     end,
     previousParent = parent,
     node = (parent =
-      ((node$0 = Object.create(NodeProto)),
-      (node$0.type = "ClassBody"),
+      ((node$0 = new AstNode("ClassBody")),
       (node$0.body = null),
       (node$0.start = start = int32[pos >> 2]),
       (node$0.end = end = int32[(pos >> 2) + 1]),
@@ -2979,8 +2906,7 @@ function deserializeMethodDefinition(pos) {
     end,
     previousParent = parent,
     node = (parent =
-      ((node$0 = Object.create(NodeProto)),
-      (node$0.type = deserializeMethodDefinitionType(pos + 12)),
+      ((node$0 = new AstNode(deserializeMethodDefinitionType(pos + 12))),
       (node$0.decorators = null),
       (node$0.key = null),
       (node$0.value = null),
@@ -3019,8 +2945,7 @@ function deserializePropertyDefinition(pos) {
     end,
     previousParent = parent,
     node = (parent =
-      ((node$0 = Object.create(NodeProto)),
-      (node$0.type = deserializePropertyDefinitionType(pos + 12)),
+      ((node$0 = new AstNode(deserializePropertyDefinitionType(pos + 12))),
       (node$0.decorators = null),
       (node$0.key = null),
       (node$0.typeAnnotation = null),
@@ -3075,8 +3000,7 @@ function deserializeMethodDefinitionKind(pos) {
 function deserializePrivateIdentifier(pos) {
   let node$0, start, end;
   return (
-    (node$0 = Object.create(NodeProto)),
-    (node$0.type = "PrivateIdentifier"),
+    (node$0 = new AstNode("PrivateIdentifier")),
     (node$0.name = deserializeStr(pos + 16)),
     (node$0.start = start = int32[pos >> 2]),
     (node$0.end = end = int32[(pos >> 2) + 1]),
@@ -3092,8 +3016,7 @@ function deserializeStaticBlock(pos) {
     end,
     previousParent = parent,
     node = (parent =
-      ((node$0 = Object.create(NodeProto)),
-      (node$0.type = "StaticBlock"),
+      ((node$0 = new AstNode("StaticBlock")),
       (node$0.body = null),
       (node$0.start = start = int32[pos >> 2]),
       (node$0.end = end = int32[(pos >> 2) + 1]),
@@ -3122,8 +3045,7 @@ function deserializeAccessorProperty(pos) {
     end,
     previousParent = parent,
     node = (parent =
-      ((node$0 = Object.create(NodeProto)),
-      (node$0.type = deserializeAccessorPropertyType(pos + 12)),
+      ((node$0 = new AstNode(deserializeAccessorPropertyType(pos + 12))),
       (node$0.decorators = null),
       (node$0.key = null),
       (node$0.typeAnnotation = null),
@@ -3155,8 +3077,7 @@ function deserializeImportExpression(pos) {
     end,
     previousParent = parent,
     node = (parent =
-      ((node$0 = Object.create(NodeProto)),
-      (node$0.type = "ImportExpression"),
+      ((node$0 = new AstNode("ImportExpression")),
       (node$0.source = null),
       (node$0.options = null),
       (node$0.phase = deserializeOptionImportPhase(pos + 12)),
@@ -3178,8 +3099,7 @@ function deserializeImportDeclaration(pos) {
     end,
     previousParent = parent,
     node = (parent =
-      ((node$0 = Object.create(NodeProto)),
-      (node$0.type = "ImportDeclaration"),
+      ((node$0 = new AstNode("ImportDeclaration")),
       (node$0.specifiers = null),
       (node$0.source = null),
       (node$0.phase = deserializeOptionImportPhase(pos + 12)),
@@ -3236,8 +3156,7 @@ function deserializeImportSpecifier(pos) {
     end,
     previousParent = parent,
     node = (parent =
-      ((node$0 = Object.create(NodeProto)),
-      (node$0.type = "ImportSpecifier"),
+      ((node$0 = new AstNode("ImportSpecifier")),
       (node$0.imported = null),
       (node$0.local = null),
       (node$0.importKind = deserializeImportOrExportKind(pos + 12)),
@@ -3258,8 +3177,7 @@ function deserializeImportDefaultSpecifier(pos) {
     end,
     previousParent = parent,
     node = (parent =
-      ((node$0 = Object.create(NodeProto)),
-      (node$0.type = "ImportDefaultSpecifier"),
+      ((node$0 = new AstNode("ImportDefaultSpecifier")),
       (node$0.local = null),
       (node$0.start = start = int32[pos >> 2]),
       (node$0.end = end = int32[(pos >> 2) + 1]),
@@ -3277,8 +3195,7 @@ function deserializeImportNamespaceSpecifier(pos) {
     end,
     previousParent = parent,
     node = (parent =
-      ((node$0 = Object.create(NodeProto)),
-      (node$0.type = "ImportNamespaceSpecifier"),
+      ((node$0 = new AstNode("ImportNamespaceSpecifier")),
       (node$0.local = null),
       (node$0.start = start = int32[pos >> 2]),
       (node$0.end = end = int32[(pos >> 2) + 1]),
@@ -3296,8 +3213,7 @@ function deserializeImportAttribute(pos) {
     end,
     previousParent = parent,
     node = (parent =
-      ((node$0 = Object.create(NodeProto)),
-      (node$0.type = "ImportAttribute"),
+      ((node$0 = new AstNode("ImportAttribute")),
       (node$0.key = null),
       (node$0.value = null),
       (node$0.start = start = int32[pos >> 2]),
@@ -3328,8 +3244,7 @@ function deserializeExportDeclaration(pos) {
     end,
     previousParent = parent,
     node = (parent =
-      ((node$0 = Object.create(NodeProto)),
-      (node$0.type = "ExportNamedDeclaration"),
+      ((node$0 = new AstNode("ExportNamedDeclaration")),
       (node$0.declaration = null),
       (node$0.specifiers = []),
       (node$0.source = null),
@@ -3358,8 +3273,7 @@ function deserializeExportNamedDeclaration(pos) {
     end,
     previousParent = parent,
     node = (parent =
-      ((node$0 = Object.create(NodeProto)),
-      (node$0.type = "ExportNamedDeclaration"),
+      ((node$0 = new AstNode("ExportNamedDeclaration")),
       (node$0.declaration = null),
       (node$0.specifiers = null),
       (node$0.source = null),
@@ -3381,8 +3295,7 @@ function deserializeExportFromDeclaration(pos) {
     end,
     previousParent = parent,
     node = (parent =
-      ((node$0 = Object.create(NodeProto)),
-      (node$0.type = "ExportNamedDeclaration"),
+      ((node$0 = new AstNode("ExportNamedDeclaration")),
       (node$0.declaration = null),
       (node$0.specifiers = null),
       (node$0.source = null),
@@ -3407,8 +3320,7 @@ function deserializeExportDefaultDeclaration(pos) {
     end,
     previousParent = parent,
     node = (parent =
-      ((node$0 = Object.create(NodeProto)),
-      (node$0.type = "ExportDefaultDeclaration"),
+      ((node$0 = new AstNode("ExportDefaultDeclaration")),
       (node$0.declaration = null),
       (node$0.exportKind = "value"),
       (node$0.start = start = int32[pos >> 2]),
@@ -3428,8 +3340,7 @@ function deserializeExportAllDeclaration(pos) {
     end,
     previousParent = parent,
     node = (parent =
-      ((node$0 = Object.create(NodeProto)),
-      (node$0.type = "ExportAllDeclaration"),
+      ((node$0 = new AstNode("ExportAllDeclaration")),
       (node$0.exported = null),
       (node$0.source = null),
       (node$0.attributes = null),
@@ -3453,8 +3364,7 @@ function deserializeExportSpecifier(pos) {
     end,
     previousParent = parent,
     node = (parent =
-      ((node$0 = Object.create(NodeProto)),
-      (node$0.type = "ExportSpecifier"),
+      ((node$0 = new AstNode("ExportSpecifier")),
       (node$0.local = null),
       (node$0.exported = null),
       (node$0.exportKind = deserializeImportOrExportKind(pos + 12)),
@@ -3591,8 +3501,7 @@ function deserializeV8IntrinsicExpression(pos) {
     end,
     previousParent = parent,
     node = (parent =
-      ((node$0 = Object.create(NodeProto)),
-      (node$0.type = "V8IntrinsicExpression"),
+      ((node$0 = new AstNode("V8IntrinsicExpression")),
       (node$0.name = null),
       (node$0.arguments = null),
       (node$0.start = start = int32[pos >> 2]),
@@ -3613,8 +3522,7 @@ function deserializeBooleanLiteral(pos) {
     end = int32[(pos >> 2) + 1],
     previousParent = parent,
     node = (parent =
-      ((node$0 = Object.create(NodeProto)),
-      (node$0.type = "Literal"),
+      ((node$0 = new AstNode("Literal")),
       (node$0.value = value),
       (node$0.raw = null),
       (node$0.start = start),
@@ -3632,8 +3540,7 @@ function deserializeNullLiteral(pos) {
     start = int32[pos >> 2],
     end = int32[(pos >> 2) + 1];
   return (
-    (node$0 = Object.create(NodeProto)),
-    (node$0.type = "Literal"),
+    (node$0 = new AstNode("Literal")),
     (node$0.value = null),
     (node$0.raw = start === 0 && end === 0 ? null : "null"),
     (node$0.start = start),
@@ -3649,8 +3556,7 @@ function deserializeNumericLiteral(pos) {
     start = int32[pos >> 2],
     end = int32[(pos >> 2) + 1];
   return (
-    (node$0 = Object.create(NodeProto)),
-    (node$0.type = "Literal"),
+    (node$0 = new AstNode("Literal")),
     (node$0.value = float64[(pos >> 3) + 4]),
     (node$0.raw =
       int32[(pos >> 2) + 4] === 0 && int32[(pos >> 2) + 5] === 0
@@ -3669,8 +3575,7 @@ function deserializeStringLiteral(pos) {
     start = int32[pos >> 2],
     end = int32[(pos >> 2) + 1];
   return (
-    (node$0 = Object.create(NodeProto)),
-    (node$0.type = "Literal"),
+    (node$0 = new AstNode("Literal")),
     (node$0.value = deserializeJSStr(pos + 16)),
     (node$0.raw =
       int32[(pos >> 2) + 8] === 0 && int32[(pos >> 2) + 9] === 0
@@ -3690,8 +3595,7 @@ function deserializeBigIntLiteral(pos) {
     end = int32[(pos >> 2) + 1],
     bigint = deserializeStr(pos + 16);
   return (
-    (node$0 = Object.create(NodeProto)),
-    (node$0.type = "Literal"),
+    (node$0 = new AstNode("Literal")),
     (node$0.value = BigInt(bigint)),
     (node$0.raw =
       int32[(pos >> 2) + 8] === 0 && int32[(pos >> 2) + 9] === 0
@@ -3713,8 +3617,7 @@ function deserializeRegExpLiteral(pos) {
     end = int32[(pos >> 2) + 1],
     previousParent = parent,
     node = (parent =
-      ((node$0 = Object.create(NodeProto)),
-      (node$0.type = "Literal"),
+      ((node$0 = new AstNode("Literal")),
       (node$0.value = null),
       (node$0.raw =
         int32[(pos >> 2) + 12] === 0 && int32[(pos >> 2) + 13] === 0
@@ -3764,8 +3667,7 @@ function deserializeJSXElement(pos) {
     end,
     previousParent = parent,
     node = (parent =
-      ((node$0 = Object.create(NodeProto)),
-      (node$0.type = "JSXElement"),
+      ((node$0 = new AstNode("JSXElement")),
       (node$0.openingElement = null),
       (node$0.children = null),
       (node$0.closingElement = null),
@@ -3794,8 +3696,7 @@ function deserializeJSXOpeningElement(pos) {
     end,
     previousParent = parent,
     node = (parent =
-      ((node$0 = Object.create(NodeProto)),
-      (node$0.type = "JSXOpeningElement"),
+      ((node$0 = new AstNode("JSXOpeningElement")),
       (node$0.name = null),
       (node$0.typeArguments = null),
       (node$0.attributes = null),
@@ -3818,8 +3719,7 @@ function deserializeJSXClosingElement(pos) {
     end,
     previousParent = parent,
     node = (parent =
-      ((node$0 = Object.create(NodeProto)),
-      (node$0.type = "JSXClosingElement"),
+      ((node$0 = new AstNode("JSXClosingElement")),
       (node$0.name = null),
       (node$0.start = start = int32[pos >> 2]),
       (node$0.end = end = int32[(pos >> 2) + 1]),
@@ -3832,13 +3732,13 @@ function deserializeJSXClosingElement(pos) {
 }
 
 function deserializeJSXFragment(pos) {
+  var _11, _12, _13, _14, _15, _16, _17, _18;
   let node$0,
     start,
     end,
     previousParent = parent,
     node = (parent =
-      ((node$0 = Object.create(NodeProto)),
-      (node$0.type = "JSXFragment"),
+      ((node$0 = new AstNode("JSXFragment")),
       (node$0.openingFragment = null),
       (node$0.children = null),
       (node$0.closingFragment = null),
@@ -3847,37 +3747,25 @@ function deserializeJSXFragment(pos) {
       (node$0.range = [start, end]),
       (node$0.parent = parent),
       node$0));
-  node.openingFragment = deserializeJSXOpeningFragment(pos + 16);
+  node.openingFragment =
+    ((_11 = pos + 16),
+    (_12 = new AstNode("JSXOpeningFragment")),
+    (_12.start = _13 = int32[_11 >> 2]),
+    (_12.end = _14 = int32[(_11 >> 2) + 1]),
+    (_12.range = [_13, _14]),
+    (_12.parent = parent),
+    _12);
   node.children = deserializeVecJSXChild(pos + 32);
-  node.closingFragment = deserializeJSXClosingFragment(pos + 56);
+  node.closingFragment =
+    ((_15 = pos + 56),
+    (_16 = new AstNode("JSXClosingFragment")),
+    (_16.start = _17 = int32[_15 >> 2]),
+    (_16.end = _18 = int32[(_15 >> 2) + 1]),
+    (_16.range = [_17, _18]),
+    (_16.parent = parent),
+    _16);
   parent = previousParent;
   return node;
-}
-
-function deserializeJSXOpeningFragment(pos) {
-  let node$0, start, end;
-  return (
-    (node$0 = Object.create(NodeProto)),
-    (node$0.type = "JSXOpeningFragment"),
-    (node$0.start = start = int32[pos >> 2]),
-    (node$0.end = end = int32[(pos >> 2) + 1]),
-    (node$0.range = [start, end]),
-    (node$0.parent = parent),
-    node$0
-  );
-}
-
-function deserializeJSXClosingFragment(pos) {
-  let node$0, start, end;
-  return (
-    (node$0 = Object.create(NodeProto)),
-    (node$0.type = "JSXClosingFragment"),
-    (node$0.start = start = int32[pos >> 2]),
-    (node$0.end = end = int32[(pos >> 2) + 1]),
-    (node$0.range = [start, end]),
-    (node$0.parent = parent),
-    node$0
-  );
 }
 
 function deserializeJSXElementName(pos) {
@@ -3888,8 +3776,7 @@ function deserializeJSXElementName(pos) {
     case 1:
       let ident = deserializeIdentifierReference(int32[(pos >> 2) + 2]);
       return (
-        (node$0 = Object.create(NodeProto)),
-        (node$0.type = "JSXIdentifier"),
+        (node$0 = new AstNode("JSXIdentifier")),
         (node$0.name = ident.name),
         (node$0.start = ident.start),
         (node$0.end = ident.end),
@@ -3904,8 +3791,7 @@ function deserializeJSXElementName(pos) {
     case 4:
       let thisExpr = deserializeThisExpression(int32[(pos >> 2) + 2]);
       return (
-        (node$0 = Object.create(NodeProto)),
-        (node$0.type = "JSXIdentifier"),
+        (node$0 = new AstNode("JSXIdentifier")),
         (node$0.name = "this"),
         (node$0.start = thisExpr.start),
         (node$0.end = thisExpr.end),
@@ -3924,8 +3810,7 @@ function deserializeJSXNamespacedName(pos) {
     end,
     previousParent = parent,
     node = (parent =
-      ((node$0 = Object.create(NodeProto)),
-      (node$0.type = "JSXNamespacedName"),
+      ((node$0 = new AstNode("JSXNamespacedName")),
       (node$0.namespace = null),
       (node$0.name = null),
       (node$0.start = start = int32[pos >> 2]),
@@ -3945,8 +3830,7 @@ function deserializeJSXMemberExpression(pos) {
     end,
     previousParent = parent,
     node = (parent =
-      ((node$0 = Object.create(NodeProto)),
-      (node$0.type = "JSXMemberExpression"),
+      ((node$0 = new AstNode("JSXMemberExpression")),
       (node$0.object = null),
       (node$0.property = null),
       (node$0.start = start = int32[pos >> 2]),
@@ -3966,8 +3850,7 @@ function deserializeJSXMemberExpressionObject(pos) {
     case 0:
       let ident = deserializeIdentifierReference(int32[(pos >> 2) + 2]);
       return (
-        (node$0 = Object.create(NodeProto)),
-        (node$0.type = "JSXIdentifier"),
+        (node$0 = new AstNode("JSXIdentifier")),
         (node$0.name = ident.name),
         (node$0.start = ident.start),
         (node$0.end = ident.end),
@@ -3980,8 +3863,7 @@ function deserializeJSXMemberExpressionObject(pos) {
     case 2:
       let thisExpr = deserializeThisExpression(int32[(pos >> 2) + 2]);
       return (
-        (node$0 = Object.create(NodeProto)),
-        (node$0.type = "JSXIdentifier"),
+        (node$0 = new AstNode("JSXIdentifier")),
         (node$0.name = "this"),
         (node$0.start = thisExpr.start),
         (node$0.end = thisExpr.end),
@@ -4000,8 +3882,7 @@ function deserializeJSXExpressionContainer(pos) {
     end,
     previousParent = parent,
     node = (parent =
-      ((node$0 = Object.create(NodeProto)),
-      (node$0.type = "JSXExpressionContainer"),
+      ((node$0 = new AstNode("JSXExpressionContainer")),
       (node$0.expression = null),
       (node$0.start = start = int32[pos >> 2]),
       (node$0.end = end = int32[(pos >> 2) + 1]),
@@ -4115,8 +3996,7 @@ function deserializeJSXExpression(pos) {
 function deserializeJSXEmptyExpression(pos) {
   let node$0, start, end;
   return (
-    (node$0 = Object.create(NodeProto)),
-    (node$0.type = "JSXEmptyExpression"),
+    (node$0 = new AstNode("JSXEmptyExpression")),
     (node$0.start = start = int32[pos >> 2]),
     (node$0.end = end = int32[(pos >> 2) + 1]),
     (node$0.range = [start, end]),
@@ -4139,14 +4019,13 @@ function deserializeJSXAttributeItem(pos) {
 }
 
 function deserializeJSXAttribute(pos) {
-  var _11;
+  var _19;
   let node$0,
     start,
     end,
     previousParent = parent,
     node = (parent =
-      ((node$0 = Object.create(NodeProto)),
-      (node$0.type = "JSXAttribute"),
+      ((node$0 = new AstNode("JSXAttribute")),
       (node$0.name = null),
       (node$0.value = null),
       (node$0.start = start = int32[pos >> 2]),
@@ -4155,7 +4034,7 @@ function deserializeJSXAttribute(pos) {
       (node$0.parent = parent),
       node$0));
   node.name = deserializeJSXAttributeName(pos + 16);
-  node.value = ((_11 = pos + 32), uint8[_11] === 255 ? null : deserializeJSXAttributeValue(_11));
+  node.value = ((_19 = pos + 32), uint8[_19] === 255 ? null : deserializeJSXAttributeValue(_19));
   parent = previousParent;
   return node;
 }
@@ -4166,8 +4045,7 @@ function deserializeJSXSpreadAttribute(pos) {
     end,
     previousParent = parent,
     node = (parent =
-      ((node$0 = Object.create(NodeProto)),
-      (node$0.type = "JSXSpreadAttribute"),
+      ((node$0 = new AstNode("JSXSpreadAttribute")),
       (node$0.argument = null),
       (node$0.start = start = int32[pos >> 2]),
       (node$0.end = end = int32[(pos >> 2) + 1]),
@@ -4212,8 +4090,7 @@ function deserializeJSXAttributeValue(pos) {
 function deserializeJSXIdentifier(pos) {
   let node$0, start, end;
   return (
-    (node$0 = Object.create(NodeProto)),
-    (node$0.type = "JSXIdentifier"),
+    (node$0 = new AstNode("JSXIdentifier")),
     (node$0.name = deserializeStr(pos + 16)),
     (node$0.start = start = int32[pos >> 2]),
     (node$0.end = end = int32[(pos >> 2) + 1]),
@@ -4248,8 +4125,7 @@ function deserializeJSXSpreadChild(pos) {
     end,
     previousParent = parent,
     node = (parent =
-      ((node$0 = Object.create(NodeProto)),
-      (node$0.type = "JSXSpreadChild"),
+      ((node$0 = new AstNode("JSXSpreadChild")),
       (node$0.expression = null),
       (node$0.start = start = int32[pos >> 2]),
       (node$0.end = end = int32[(pos >> 2) + 1]),
@@ -4266,8 +4142,7 @@ function deserializeJSXText(pos) {
     start = int32[pos >> 2],
     end = int32[(pos >> 2) + 1];
   return (
-    (node$0 = Object.create(NodeProto)),
-    (node$0.type = "JSXText"),
+    (node$0 = new AstNode("JSXText")),
     (node$0.value = deserializeStr(pos + 16)),
     (node$0.raw =
       int32[(pos >> 2) + 8] === 0 && int32[(pos >> 2) + 9] === 0
@@ -4287,8 +4162,7 @@ function deserializeTSThisParameter(pos) {
     end,
     previousParent = parent,
     node = (parent =
-      ((node$0 = Object.create(NodeProto)),
-      (node$0.type = "Identifier"),
+      ((node$0 = new AstNode("Identifier")),
       (node$0.decorators = []),
       (node$0.name = "this"),
       (node$0.optional = false),
@@ -4309,8 +4183,7 @@ function deserializeTSEnumDeclaration(pos) {
     end,
     previousParent = parent,
     node = (parent =
-      ((node$0 = Object.create(NodeProto)),
-      (node$0.type = "TSEnumDeclaration"),
+      ((node$0 = new AstNode("TSEnumDeclaration")),
       (node$0.id = null),
       (node$0.body = null),
       (node$0.const = uint8[pos + 12] === 1),
@@ -4332,8 +4205,7 @@ function deserializeTSEnumBody(pos) {
     end,
     previousParent = parent,
     node = (parent =
-      ((node$0 = Object.create(NodeProto)),
-      (node$0.type = "TSEnumBody"),
+      ((node$0 = new AstNode("TSEnumBody")),
       (node$0.members = null),
       (node$0.start = start = int32[pos >> 2]),
       (node$0.end = end = int32[(pos >> 2) + 1]),
@@ -4351,8 +4223,7 @@ function deserializeTSEnumMember(pos) {
     end,
     previousParent = parent,
     node = (parent =
-      ((node$0 = Object.create(NodeProto)),
-      (node$0.type = "TSEnumMember"),
+      ((node$0 = new AstNode("TSEnumMember")),
       (node$0.id = null),
       (node$0.initializer = null),
       (node$0.computed = uint8[pos + 16] > 1),
@@ -4389,8 +4260,7 @@ function deserializeTSTypeAnnotation(pos) {
     end,
     previousParent = parent,
     node = (parent =
-      ((node$0 = Object.create(NodeProto)),
-      (node$0.type = "TSTypeAnnotation"),
+      ((node$0 = new AstNode("TSTypeAnnotation")),
       (node$0.typeAnnotation = null),
       (node$0.start = start = int32[pos >> 2]),
       (node$0.end = end = int32[(pos >> 2) + 1]),
@@ -4408,8 +4278,7 @@ function deserializeTSLiteralType(pos) {
     end,
     previousParent = parent,
     node = (parent =
-      ((node$0 = Object.create(NodeProto)),
-      (node$0.type = "TSLiteralType"),
+      ((node$0 = new AstNode("TSLiteralType")),
       (node$0.literal = null),
       (node$0.start = start = int32[pos >> 2]),
       (node$0.end = end = int32[(pos >> 2) + 1]),
@@ -4531,8 +4400,7 @@ function deserializeTSConditionalType(pos) {
     end,
     previousParent = parent,
     node = (parent =
-      ((node$0 = Object.create(NodeProto)),
-      (node$0.type = "TSConditionalType"),
+      ((node$0 = new AstNode("TSConditionalType")),
       (node$0.checkType = null),
       (node$0.extendsType = null),
       (node$0.trueType = null),
@@ -4556,8 +4424,7 @@ function deserializeTSUnionType(pos) {
     end,
     previousParent = parent,
     node = (parent =
-      ((node$0 = Object.create(NodeProto)),
-      (node$0.type = "TSUnionType"),
+      ((node$0 = new AstNode("TSUnionType")),
       (node$0.types = null),
       (node$0.start = start = int32[pos >> 2]),
       (node$0.end = end = int32[(pos >> 2) + 1]),
@@ -4575,8 +4442,7 @@ function deserializeTSIntersectionType(pos) {
     end,
     previousParent = parent,
     node = (parent =
-      ((node$0 = Object.create(NodeProto)),
-      (node$0.type = "TSIntersectionType"),
+      ((node$0 = new AstNode("TSIntersectionType")),
       (node$0.types = null),
       (node$0.start = start = int32[pos >> 2]),
       (node$0.end = end = int32[(pos >> 2) + 1]),
@@ -4600,8 +4466,7 @@ function deserializeTSTypeOperator(pos) {
     end,
     previousParent = parent,
     node = (parent =
-      ((node$0 = Object.create(NodeProto)),
-      (node$0.type = "TSTypeOperator"),
+      ((node$0 = new AstNode("TSTypeOperator")),
       (node$0.operator = deserializeTSTypeOperatorOperator(pos + 12)),
       (node$0.typeAnnotation = null),
       (node$0.start = start = int32[pos >> 2]),
@@ -4633,8 +4498,7 @@ function deserializeTSArrayType(pos) {
     end,
     previousParent = parent,
     node = (parent =
-      ((node$0 = Object.create(NodeProto)),
-      (node$0.type = "TSArrayType"),
+      ((node$0 = new AstNode("TSArrayType")),
       (node$0.elementType = null),
       (node$0.start = start = int32[pos >> 2]),
       (node$0.end = end = int32[(pos >> 2) + 1]),
@@ -4652,8 +4516,7 @@ function deserializeTSIndexedAccessType(pos) {
     end,
     previousParent = parent,
     node = (parent =
-      ((node$0 = Object.create(NodeProto)),
-      (node$0.type = "TSIndexedAccessType"),
+      ((node$0 = new AstNode("TSIndexedAccessType")),
       (node$0.objectType = null),
       (node$0.indexType = null),
       (node$0.start = start = int32[pos >> 2]),
@@ -4673,8 +4536,7 @@ function deserializeTSTupleType(pos) {
     end,
     previousParent = parent,
     node = (parent =
-      ((node$0 = Object.create(NodeProto)),
-      (node$0.type = "TSTupleType"),
+      ((node$0 = new AstNode("TSTupleType")),
       (node$0.elementTypes = null),
       (node$0.start = start = int32[pos >> 2]),
       (node$0.end = end = int32[(pos >> 2) + 1]),
@@ -4692,8 +4554,7 @@ function deserializeTSNamedTupleMember(pos) {
     end,
     previousParent = parent,
     node = (parent =
-      ((node$0 = Object.create(NodeProto)),
-      (node$0.type = "TSNamedTupleMember"),
+      ((node$0 = new AstNode("TSNamedTupleMember")),
       (node$0.label = null),
       (node$0.elementType = null),
       (node$0.optional = uint8[pos + 12] === 1),
@@ -4714,8 +4575,7 @@ function deserializeTSOptionalType(pos) {
     end,
     previousParent = parent,
     node = (parent =
-      ((node$0 = Object.create(NodeProto)),
-      (node$0.type = "TSOptionalType"),
+      ((node$0 = new AstNode("TSOptionalType")),
       (node$0.typeAnnotation = null),
       (node$0.start = start = int32[pos >> 2]),
       (node$0.end = end = int32[(pos >> 2) + 1]),
@@ -4733,8 +4593,7 @@ function deserializeTSRestType(pos) {
     end,
     previousParent = parent,
     node = (parent =
-      ((node$0 = Object.create(NodeProto)),
-      (node$0.type = "TSRestType"),
+      ((node$0 = new AstNode("TSRestType")),
       (node$0.typeAnnotation = null),
       (node$0.start = start = int32[pos >> 2]),
       (node$0.end = end = int32[(pos >> 2) + 1]),
@@ -4836,8 +4695,7 @@ function deserializeTSTupleElement(pos) {
 function deserializeTSAnyKeyword(pos) {
   let node$0, start, end;
   return (
-    (node$0 = Object.create(NodeProto)),
-    (node$0.type = "TSAnyKeyword"),
+    (node$0 = new AstNode("TSAnyKeyword")),
     (node$0.start = start = int32[pos >> 2]),
     (node$0.end = end = int32[(pos >> 2) + 1]),
     (node$0.range = [start, end]),
@@ -4849,8 +4707,7 @@ function deserializeTSAnyKeyword(pos) {
 function deserializeTSStringKeyword(pos) {
   let node$0, start, end;
   return (
-    (node$0 = Object.create(NodeProto)),
-    (node$0.type = "TSStringKeyword"),
+    (node$0 = new AstNode("TSStringKeyword")),
     (node$0.start = start = int32[pos >> 2]),
     (node$0.end = end = int32[(pos >> 2) + 1]),
     (node$0.range = [start, end]),
@@ -4862,8 +4719,7 @@ function deserializeTSStringKeyword(pos) {
 function deserializeTSBooleanKeyword(pos) {
   let node$0, start, end;
   return (
-    (node$0 = Object.create(NodeProto)),
-    (node$0.type = "TSBooleanKeyword"),
+    (node$0 = new AstNode("TSBooleanKeyword")),
     (node$0.start = start = int32[pos >> 2]),
     (node$0.end = end = int32[(pos >> 2) + 1]),
     (node$0.range = [start, end]),
@@ -4875,8 +4731,7 @@ function deserializeTSBooleanKeyword(pos) {
 function deserializeTSNumberKeyword(pos) {
   let node$0, start, end;
   return (
-    (node$0 = Object.create(NodeProto)),
-    (node$0.type = "TSNumberKeyword"),
+    (node$0 = new AstNode("TSNumberKeyword")),
     (node$0.start = start = int32[pos >> 2]),
     (node$0.end = end = int32[(pos >> 2) + 1]),
     (node$0.range = [start, end]),
@@ -4888,8 +4743,7 @@ function deserializeTSNumberKeyword(pos) {
 function deserializeTSNeverKeyword(pos) {
   let node$0, start, end;
   return (
-    (node$0 = Object.create(NodeProto)),
-    (node$0.type = "TSNeverKeyword"),
+    (node$0 = new AstNode("TSNeverKeyword")),
     (node$0.start = start = int32[pos >> 2]),
     (node$0.end = end = int32[(pos >> 2) + 1]),
     (node$0.range = [start, end]),
@@ -4901,8 +4755,7 @@ function deserializeTSNeverKeyword(pos) {
 function deserializeTSIntrinsicKeyword(pos) {
   let node$0, start, end;
   return (
-    (node$0 = Object.create(NodeProto)),
-    (node$0.type = "TSIntrinsicKeyword"),
+    (node$0 = new AstNode("TSIntrinsicKeyword")),
     (node$0.start = start = int32[pos >> 2]),
     (node$0.end = end = int32[(pos >> 2) + 1]),
     (node$0.range = [start, end]),
@@ -4914,8 +4767,7 @@ function deserializeTSIntrinsicKeyword(pos) {
 function deserializeTSUnknownKeyword(pos) {
   let node$0, start, end;
   return (
-    (node$0 = Object.create(NodeProto)),
-    (node$0.type = "TSUnknownKeyword"),
+    (node$0 = new AstNode("TSUnknownKeyword")),
     (node$0.start = start = int32[pos >> 2]),
     (node$0.end = end = int32[(pos >> 2) + 1]),
     (node$0.range = [start, end]),
@@ -4927,8 +4779,7 @@ function deserializeTSUnknownKeyword(pos) {
 function deserializeTSNullKeyword(pos) {
   let node$0, start, end;
   return (
-    (node$0 = Object.create(NodeProto)),
-    (node$0.type = "TSNullKeyword"),
+    (node$0 = new AstNode("TSNullKeyword")),
     (node$0.start = start = int32[pos >> 2]),
     (node$0.end = end = int32[(pos >> 2) + 1]),
     (node$0.range = [start, end]),
@@ -4940,8 +4791,7 @@ function deserializeTSNullKeyword(pos) {
 function deserializeTSUndefinedKeyword(pos) {
   let node$0, start, end;
   return (
-    (node$0 = Object.create(NodeProto)),
-    (node$0.type = "TSUndefinedKeyword"),
+    (node$0 = new AstNode("TSUndefinedKeyword")),
     (node$0.start = start = int32[pos >> 2]),
     (node$0.end = end = int32[(pos >> 2) + 1]),
     (node$0.range = [start, end]),
@@ -4953,8 +4803,7 @@ function deserializeTSUndefinedKeyword(pos) {
 function deserializeTSVoidKeyword(pos) {
   let node$0, start, end;
   return (
-    (node$0 = Object.create(NodeProto)),
-    (node$0.type = "TSVoidKeyword"),
+    (node$0 = new AstNode("TSVoidKeyword")),
     (node$0.start = start = int32[pos >> 2]),
     (node$0.end = end = int32[(pos >> 2) + 1]),
     (node$0.range = [start, end]),
@@ -4966,8 +4815,7 @@ function deserializeTSVoidKeyword(pos) {
 function deserializeTSSymbolKeyword(pos) {
   let node$0, start, end;
   return (
-    (node$0 = Object.create(NodeProto)),
-    (node$0.type = "TSSymbolKeyword"),
+    (node$0 = new AstNode("TSSymbolKeyword")),
     (node$0.start = start = int32[pos >> 2]),
     (node$0.end = end = int32[(pos >> 2) + 1]),
     (node$0.range = [start, end]),
@@ -4979,8 +4827,7 @@ function deserializeTSSymbolKeyword(pos) {
 function deserializeTSThisType(pos) {
   let node$0, start, end;
   return (
-    (node$0 = Object.create(NodeProto)),
-    (node$0.type = "TSThisType"),
+    (node$0 = new AstNode("TSThisType")),
     (node$0.start = start = int32[pos >> 2]),
     (node$0.end = end = int32[(pos >> 2) + 1]),
     (node$0.range = [start, end]),
@@ -4992,8 +4839,7 @@ function deserializeTSThisType(pos) {
 function deserializeTSObjectKeyword(pos) {
   let node$0, start, end;
   return (
-    (node$0 = Object.create(NodeProto)),
-    (node$0.type = "TSObjectKeyword"),
+    (node$0 = new AstNode("TSObjectKeyword")),
     (node$0.start = start = int32[pos >> 2]),
     (node$0.end = end = int32[(pos >> 2) + 1]),
     (node$0.range = [start, end]),
@@ -5005,8 +4851,7 @@ function deserializeTSObjectKeyword(pos) {
 function deserializeTSBigIntKeyword(pos) {
   let node$0, start, end;
   return (
-    (node$0 = Object.create(NodeProto)),
-    (node$0.type = "TSBigIntKeyword"),
+    (node$0 = new AstNode("TSBigIntKeyword")),
     (node$0.start = start = int32[pos >> 2]),
     (node$0.end = end = int32[(pos >> 2) + 1]),
     (node$0.range = [start, end]),
@@ -5021,8 +4866,7 @@ function deserializeTSTypeReference(pos) {
     end,
     previousParent = parent,
     node = (parent =
-      ((node$0 = Object.create(NodeProto)),
-      (node$0.type = "TSTypeReference"),
+      ((node$0 = new AstNode("TSTypeReference")),
       (node$0.typeName = null),
       (node$0.typeArguments = null),
       (node$0.start = start = int32[pos >> 2]),
@@ -5057,8 +4901,7 @@ function deserializeTSQualifiedName(pos) {
     end,
     previousParent = parent,
     node = (parent =
-      ((node$0 = Object.create(NodeProto)),
-      (node$0.type = "TSQualifiedName"),
+      ((node$0 = new AstNode("TSQualifiedName")),
       (node$0.left = null),
       (node$0.right = null),
       (node$0.start = start = int32[pos >> 2]),
@@ -5078,8 +4921,7 @@ function deserializeTSTypeParameterInstantiation(pos) {
     end,
     previousParent = parent,
     node = (parent =
-      ((node$0 = Object.create(NodeProto)),
-      (node$0.type = "TSTypeParameterInstantiation"),
+      ((node$0 = new AstNode("TSTypeParameterInstantiation")),
       (node$0.params = null),
       (node$0.start = start = int32[pos >> 2]),
       (node$0.end = end = int32[(pos >> 2) + 1]),
@@ -5097,8 +4939,7 @@ function deserializeTSTypeParameter(pos) {
     end,
     previousParent = parent,
     node = (parent =
-      ((node$0 = Object.create(NodeProto)),
-      (node$0.type = "TSTypeParameter"),
+      ((node$0 = new AstNode("TSTypeParameter")),
       (node$0.name = null),
       (node$0.constraint = null),
       (node$0.default = null),
@@ -5123,8 +4964,7 @@ function deserializeTSTypeParameterDeclaration(pos) {
     end,
     previousParent = parent,
     node = (parent =
-      ((node$0 = Object.create(NodeProto)),
-      (node$0.type = "TSTypeParameterDeclaration"),
+      ((node$0 = new AstNode("TSTypeParameterDeclaration")),
       (node$0.params = null),
       (node$0.start = start = int32[pos >> 2]),
       (node$0.end = end = int32[(pos >> 2) + 1]),
@@ -5142,8 +4982,7 @@ function deserializeTSTypeAliasDeclaration(pos) {
     end,
     previousParent = parent,
     node = (parent =
-      ((node$0 = Object.create(NodeProto)),
-      (node$0.type = "TSTypeAliasDeclaration"),
+      ((node$0 = new AstNode("TSTypeAliasDeclaration")),
       (node$0.id = null),
       (node$0.typeParameters = null),
       (node$0.typeAnnotation = null),
@@ -5179,8 +5018,7 @@ function deserializeTSClassImplements(pos) {
     end,
     previousParent = parent,
     node = (parent =
-      ((node$0 = Object.create(NodeProto)),
-      (node$0.type = "TSClassImplements"),
+      ((node$0 = new AstNode("TSClassImplements")),
       (node$0.expression = null),
       (node$0.typeArguments = null),
       (node$0.start = start = int32[pos >> 2]),
@@ -5195,8 +5033,7 @@ function deserializeTSClassImplements(pos) {
       start,
       end,
       previous = (expression =
-        ((node$0 = Object.create(NodeProto)),
-        (node$0.type = "MemberExpression"),
+        ((node$0 = new AstNode("MemberExpression")),
         (node$0.object = object),
         (node$0.property = right),
         (node$0.optional = false),
@@ -5214,8 +5051,7 @@ function deserializeTSClassImplements(pos) {
       }
       let { left, right } = object;
       previous = previous.object =
-        ((node$0 = Object.create(NodeProto)),
-        (node$0.type = "MemberExpression"),
+        ((node$0 = new AstNode("MemberExpression")),
         (node$0.object = left),
         (node$0.property = right),
         (node$0.optional = false),
@@ -5241,8 +5077,7 @@ function deserializeTSInterfaceDeclaration(pos) {
     end,
     previousParent = parent,
     node = (parent =
-      ((node$0 = Object.create(NodeProto)),
-      (node$0.type = "TSInterfaceDeclaration"),
+      ((node$0 = new AstNode("TSInterfaceDeclaration")),
       (node$0.id = null),
       (node$0.typeParameters = null),
       (node$0.extends = null),
@@ -5267,8 +5102,7 @@ function deserializeTSInterfaceBody(pos) {
     end,
     previousParent = parent,
     node = (parent =
-      ((node$0 = Object.create(NodeProto)),
-      (node$0.type = "TSInterfaceBody"),
+      ((node$0 = new AstNode("TSInterfaceBody")),
       (node$0.body = null),
       (node$0.start = start = int32[pos >> 2]),
       (node$0.end = end = int32[(pos >> 2) + 1]),
@@ -5286,8 +5120,7 @@ function deserializeTSPropertySignature(pos) {
     end,
     previousParent = parent,
     node = (parent =
-      ((node$0 = Object.create(NodeProto)),
-      (node$0.type = "TSPropertySignature"),
+      ((node$0 = new AstNode("TSPropertySignature")),
       (node$0.computed = uint8[pos + 16] < 64),
       (node$0.optional = uint8[pos + 12] === 1),
       (node$0.readonly = uint8[pos + 13] === 1),
@@ -5331,8 +5164,7 @@ function deserializeTSIndexSignature(pos) {
     end,
     previousParent = parent,
     node = (parent =
-      ((node$0 = Object.create(NodeProto)),
-      (node$0.type = "TSIndexSignature"),
+      ((node$0 = new AstNode("TSIndexSignature")),
       (node$0.parameters = null),
       (node$0.typeAnnotation = null),
       (node$0.readonly = uint8[pos + 12] === 1),
@@ -5355,8 +5187,7 @@ function deserializeTSCallSignatureDeclaration(pos) {
     end,
     previousParent = parent,
     node = (parent =
-      ((node$0 = Object.create(NodeProto)),
-      (node$0.type = "TSCallSignatureDeclaration"),
+      ((node$0 = new AstNode("TSCallSignatureDeclaration")),
       (node$0.typeParameters = null),
       (node$0.params = null),
       (node$0.returnType = null),
@@ -5394,8 +5225,7 @@ function deserializeTSMethodSignature(pos) {
     end,
     previousParent = parent,
     node = (parent =
-      ((node$0 = Object.create(NodeProto)),
-      (node$0.type = "TSMethodSignature"),
+      ((node$0 = new AstNode("TSMethodSignature")),
       (node$0.key = null),
       (node$0.computed = uint8[pos + 16] < 64),
       (node$0.optional = uint8[pos + 64] === 1),
@@ -5428,8 +5258,7 @@ function deserializeTSConstructSignatureDeclaration(pos) {
     end,
     previousParent = parent,
     node = (parent =
-      ((node$0 = Object.create(NodeProto)),
-      (node$0.type = "TSConstructSignatureDeclaration"),
+      ((node$0 = new AstNode("TSConstructSignatureDeclaration")),
       (node$0.typeParameters = null),
       (node$0.params = null),
       (node$0.returnType = null),
@@ -5451,8 +5280,7 @@ function deserializeTSIndexSignatureName(pos) {
     end,
     previousParent = parent,
     node = (parent =
-      ((node$0 = Object.create(NodeProto)),
-      (node$0.type = "Identifier"),
+      ((node$0 = new AstNode("Identifier")),
       (node$0.decorators = []),
       (node$0.name = deserializeStr(pos + 16)),
       (node$0.optional = false),
@@ -5473,8 +5301,7 @@ function deserializeTSInterfaceHeritage(pos) {
     end,
     previousParent = parent,
     node = (parent =
-      ((node$0 = Object.create(NodeProto)),
-      (node$0.type = "TSInterfaceHeritage"),
+      ((node$0 = new AstNode("TSInterfaceHeritage")),
       (node$0.expression = null),
       (node$0.typeArguments = null),
       (node$0.start = start = int32[pos >> 2]),
@@ -5489,8 +5316,7 @@ function deserializeTSInterfaceHeritage(pos) {
       start,
       end,
       previous = (expression =
-        ((node$0 = Object.create(NodeProto)),
-        (node$0.type = "MemberExpression"),
+        ((node$0 = new AstNode("MemberExpression")),
         (node$0.object = object),
         (node$0.property = right),
         (node$0.optional = false),
@@ -5508,8 +5334,7 @@ function deserializeTSInterfaceHeritage(pos) {
       }
       let { left, right } = object;
       previous = previous.object =
-        ((node$0 = Object.create(NodeProto)),
-        (node$0.type = "MemberExpression"),
+        ((node$0 = new AstNode("MemberExpression")),
         (node$0.object = left),
         (node$0.property = right),
         (node$0.optional = false),
@@ -5535,8 +5360,7 @@ function deserializeTSTypePredicate(pos) {
     end,
     previousParent = parent,
     node = (parent =
-      ((node$0 = Object.create(NodeProto)),
-      (node$0.type = "TSTypePredicate"),
+      ((node$0 = new AstNode("TSTypePredicate")),
       (node$0.parameterName = null),
       (node$0.asserts = uint8[pos + 12] === 1),
       (node$0.typeAnnotation = null),
@@ -5565,7 +5389,7 @@ function deserializeTSTypePredicateName(pos) {
 }
 
 function deserializeTSExternalModuleDeclaration(pos) {
-  var _12;
+  var _20;
   let node$0,
     start = int32[pos >> 2],
     end = int32[(pos >> 2) + 1],
@@ -5573,13 +5397,12 @@ function deserializeTSExternalModuleDeclaration(pos) {
     previousParent = parent,
     withClause = deserializeOptionBoxWithClause(pos + 64),
     body =
-      ((_12 = pos + 72),
-      int32[_12 >> 2] === 0 && int32[(_12 >> 2) + 1] === 0
+      ((_20 = pos + 72),
+      int32[_20 >> 2] === 0 && int32[(_20 >> 2) + 1] === 0
         ? null
-        : deserializeTSModuleBlock(int32[_12 >> 2])),
+        : deserializeTSModuleBlock(int32[_20 >> 2])),
     node = (parent =
-      ((node$0 = Object.create(NodeProto)),
-      (node$0.type = "TSModuleDeclaration"),
+      ((node$0 = new AstNode("TSModuleDeclaration")),
       (node$0.id = null),
       withClause !== null && (node$0.attributes = withClause.attributes),
       body !== null && (node$0.body = body),
@@ -5607,8 +5430,7 @@ function deserializeTSNamespaceDeclaration(pos) {
     previousParent = parent,
     body = deserializeTSNamespaceDeclarationBody(pos + 48),
     node = (parent =
-      ((node$0 = Object.create(NodeProto)),
-      (node$0.type = "TSModuleDeclaration"),
+      ((node$0 = new AstNode("TSModuleDeclaration")),
       (node$0.id = null),
       (node$0.body = body),
       (node$0.kind = kind),
@@ -5631,8 +5453,7 @@ function deserializeTSNamespaceDeclaration(pos) {
         outerId =
           (node.id =
           parent =
-            ((node$0 = Object.create(NodeProto)),
-            (node$0.type = "TSQualifiedName"),
+            ((node$0 = new AstNode("TSQualifiedName")),
             (node$0.left = id),
             (node$0.right = innerId),
             (node$0.start = start = id.start),
@@ -5657,8 +5478,7 @@ function deserializeTSNamespaceDeclaration(pos) {
       id.parent =
         right.parent =
         innerId.left =
-          ((node$0 = Object.create(NodeProto)),
-          (node$0.type = "TSQualifiedName"),
+          ((node$0 = new AstNode("TSQualifiedName")),
           (node$0.left = id),
           (node$0.right = right),
           (node$0.start = start),
@@ -5705,8 +5525,7 @@ function deserializeTSGlobalDeclaration(pos) {
     end,
     previousParent = parent,
     node = (parent =
-      ((node$0 = Object.create(NodeProto)),
-      (node$0.type = "TSModuleDeclaration"),
+      ((node$0 = new AstNode("TSModuleDeclaration")),
       (node$0.id = null),
       (node$0.body = null),
       (node$0.kind = "global"),
@@ -5720,8 +5539,7 @@ function deserializeTSGlobalDeclaration(pos) {
     keywordStart,
     keywordEnd;
   node.id =
-    ((node$0 = Object.create(NodeProto)),
-    (node$0.type = "Identifier"),
+    ((node$0 = new AstNode("Identifier")),
     (node$0.decorators = []),
     (node$0.name = "global"),
     (node$0.optional = false),
@@ -5742,8 +5560,7 @@ function deserializeTSModuleBlock(pos) {
     end,
     previousParent = parent,
     node = (parent =
-      ((node$0 = Object.create(NodeProto)),
-      (node$0.type = "TSModuleBlock"),
+      ((node$0 = new AstNode("TSModuleBlock")),
       (node$0.body = null),
       (node$0.start = start = int32[pos >> 2]),
       (node$0.end = end = int32[(pos >> 2) + 1]),
@@ -5764,8 +5581,7 @@ function deserializeTSTypeLiteral(pos) {
     end,
     previousParent = parent,
     node = (parent =
-      ((node$0 = Object.create(NodeProto)),
-      (node$0.type = "TSTypeLiteral"),
+      ((node$0 = new AstNode("TSTypeLiteral")),
       (node$0.members = null),
       (node$0.start = start = int32[pos >> 2]),
       (node$0.end = end = int32[(pos >> 2) + 1]),
@@ -5783,8 +5599,7 @@ function deserializeTSInferType(pos) {
     end,
     previousParent = parent,
     node = (parent =
-      ((node$0 = Object.create(NodeProto)),
-      (node$0.type = "TSInferType"),
+      ((node$0 = new AstNode("TSInferType")),
       (node$0.typeParameter = null),
       (node$0.start = start = int32[pos >> 2]),
       (node$0.end = end = int32[(pos >> 2) + 1]),
@@ -5802,8 +5617,7 @@ function deserializeTSTypeQuery(pos) {
     end,
     previousParent = parent,
     node = (parent =
-      ((node$0 = Object.create(NodeProto)),
-      (node$0.type = "TSTypeQuery"),
+      ((node$0 = new AstNode("TSTypeQuery")),
       (node$0.exprName = null),
       (node$0.typeArguments = null),
       (node$0.start = start = int32[pos >> 2]),
@@ -5835,14 +5649,13 @@ function deserializeTSTypeQueryExprName(pos) {
 }
 
 function deserializeTSImportType(pos) {
-  var _13, _14;
+  var _21, _22;
   let node$0,
     start,
     end,
     previousParent = parent,
     node = (parent =
-      ((node$0 = Object.create(NodeProto)),
-      (node$0.type = "TSImportType"),
+      ((node$0 = new AstNode("TSImportType")),
       (node$0.source = null),
       (node$0.options = null),
       (node$0.qualifier = null),
@@ -5854,12 +5667,12 @@ function deserializeTSImportType(pos) {
       node$0));
   node.source = deserializeStringLiteral(pos + 16);
   node.options =
-    ((_13 = pos + 64),
-    int32[_13 >> 2] === 0 && int32[(_13 >> 2) + 1] === 0
+    ((_21 = pos + 64),
+    int32[_21 >> 2] === 0 && int32[(_21 >> 2) + 1] === 0
       ? null
-      : deserializeObjectExpression(int32[_13 >> 2]));
+      : deserializeObjectExpression(int32[_21 >> 2]));
   node.qualifier =
-    ((_14 = pos + 72), uint8[_14] === 2 ? null : deserializeTSImportTypeQualifier(_14));
+    ((_22 = pos + 72), uint8[_22] === 2 ? null : deserializeTSImportTypeQualifier(_22));
   node.typeArguments = deserializeOptionBoxTSTypeParameterInstantiation(pos + 88);
   parent = previousParent;
   return node;
@@ -5884,8 +5697,7 @@ function deserializeTSImportTypeQualifiedName(pos) {
     end,
     previousParent = parent,
     node = (parent =
-      ((node$0 = Object.create(NodeProto)),
-      (node$0.type = "TSQualifiedName"),
+      ((node$0 = new AstNode("TSQualifiedName")),
       (node$0.left = null),
       (node$0.right = null),
       (node$0.start = start = int32[pos >> 2]),
@@ -5905,8 +5717,7 @@ function deserializeTSFunctionType(pos) {
     end,
     previousParent = parent,
     node = (parent =
-      ((node$0 = Object.create(NodeProto)),
-      (node$0.type = "TSFunctionType"),
+      ((node$0 = new AstNode("TSFunctionType")),
       (node$0.typeParameters = null),
       (node$0.params = null),
       (node$0.returnType = null),
@@ -5931,8 +5742,7 @@ function deserializeTSConstructorType(pos) {
     end,
     previousParent = parent,
     node = (parent =
-      ((node$0 = Object.create(NodeProto)),
-      (node$0.type = "TSConstructorType"),
+      ((node$0 = new AstNode("TSConstructorType")),
       (node$0.abstract = uint8[pos + 40] === 1),
       (node$0.typeParameters = null),
       (node$0.params = null),
@@ -5955,8 +5765,7 @@ function deserializeTSMappedType(pos) {
     end,
     previousParent = parent,
     node = (parent =
-      ((node$0 = Object.create(NodeProto)),
-      (node$0.type = "TSMappedType"),
+      ((node$0 = new AstNode("TSMappedType")),
       (node$0.key = null),
       (node$0.constraint = null),
       (node$0.nameType = null),
@@ -5998,8 +5807,7 @@ function deserializeTSTemplateLiteralType(pos) {
     end,
     previousParent = parent,
     node = (parent =
-      ((node$0 = Object.create(NodeProto)),
-      (node$0.type = "TSTemplateLiteralType"),
+      ((node$0 = new AstNode("TSTemplateLiteralType")),
       (node$0.quasis = null),
       (node$0.types = null),
       (node$0.start = start = int32[pos >> 2]),
@@ -6019,8 +5827,7 @@ function deserializeTSAsExpression(pos) {
     end,
     previousParent = parent,
     node = (parent =
-      ((node$0 = Object.create(NodeProto)),
-      (node$0.type = "TSAsExpression"),
+      ((node$0 = new AstNode("TSAsExpression")),
       (node$0.expression = null),
       (node$0.typeAnnotation = null),
       (node$0.start = start = int32[pos >> 2]),
@@ -6040,8 +5847,7 @@ function deserializeTSSatisfiesExpression(pos) {
     end,
     previousParent = parent,
     node = (parent =
-      ((node$0 = Object.create(NodeProto)),
-      (node$0.type = "TSSatisfiesExpression"),
+      ((node$0 = new AstNode("TSSatisfiesExpression")),
       (node$0.expression = null),
       (node$0.typeAnnotation = null),
       (node$0.start = start = int32[pos >> 2]),
@@ -6061,8 +5867,7 @@ function deserializeTSTypeAssertion(pos) {
     end,
     previousParent = parent,
     node = (parent =
-      ((node$0 = Object.create(NodeProto)),
-      (node$0.type = "TSTypeAssertion"),
+      ((node$0 = new AstNode("TSTypeAssertion")),
       (node$0.typeAnnotation = null),
       (node$0.expression = null),
       (node$0.start = start = int32[pos >> 2]),
@@ -6082,8 +5887,7 @@ function deserializeTSImportEqualsDeclaration(pos) {
     end,
     previousParent = parent,
     node = (parent =
-      ((node$0 = Object.create(NodeProto)),
-      (node$0.type = "TSImportEqualsDeclaration"),
+      ((node$0 = new AstNode("TSImportEqualsDeclaration")),
       (node$0.id = null),
       (node$0.moduleReference = null),
       (node$0.importKind = deserializeImportOrExportKind(pos + 12)),
@@ -6119,8 +5923,7 @@ function deserializeTSExternalModuleReference(pos) {
     end,
     previousParent = parent,
     node = (parent =
-      ((node$0 = Object.create(NodeProto)),
-      (node$0.type = "TSExternalModuleReference"),
+      ((node$0 = new AstNode("TSExternalModuleReference")),
       (node$0.expression = null),
       (node$0.start = start = int32[pos >> 2]),
       (node$0.end = end = int32[(pos >> 2) + 1]),
@@ -6138,8 +5941,7 @@ function deserializeTSNonNullExpression(pos) {
     end,
     previousParent = parent,
     node = (parent =
-      ((node$0 = Object.create(NodeProto)),
-      (node$0.type = "TSNonNullExpression"),
+      ((node$0 = new AstNode("TSNonNullExpression")),
       (node$0.expression = null),
       (node$0.start = start = int32[pos >> 2]),
       (node$0.end = end = int32[(pos >> 2) + 1]),
@@ -6157,8 +5959,7 @@ function deserializeDecorator(pos) {
     end,
     previousParent = parent,
     node = (parent =
-      ((node$0 = Object.create(NodeProto)),
-      (node$0.type = "Decorator"),
+      ((node$0 = new AstNode("Decorator")),
       (node$0.expression = null),
       (node$0.start = start = int32[pos >> 2]),
       (node$0.end = end = int32[(pos >> 2) + 1]),
@@ -6176,8 +5977,7 @@ function deserializeTSExportAssignment(pos) {
     end,
     previousParent = parent,
     node = (parent =
-      ((node$0 = Object.create(NodeProto)),
-      (node$0.type = "TSExportAssignment"),
+      ((node$0 = new AstNode("TSExportAssignment")),
       (node$0.expression = null),
       (node$0.start = start = int32[pos >> 2]),
       (node$0.end = end = int32[(pos >> 2) + 1]),
@@ -6195,8 +5995,7 @@ function deserializeTSNamespaceExportDeclaration(pos) {
     end,
     previousParent = parent,
     node = (parent =
-      ((node$0 = Object.create(NodeProto)),
-      (node$0.type = "TSNamespaceExportDeclaration"),
+      ((node$0 = new AstNode("TSNamespaceExportDeclaration")),
       (node$0.id = null),
       (node$0.start = start = int32[pos >> 2]),
       (node$0.end = end = int32[(pos >> 2) + 1]),
@@ -6214,8 +6013,7 @@ function deserializeTSInstantiationExpression(pos) {
     end,
     previousParent = parent,
     node = (parent =
-      ((node$0 = Object.create(NodeProto)),
-      (node$0.type = "TSInstantiationExpression"),
+      ((node$0 = new AstNode("TSInstantiationExpression")),
       (node$0.expression = null),
       (node$0.typeArguments = null),
       (node$0.start = start = int32[pos >> 2]),
@@ -6246,8 +6044,7 @@ function deserializeJSDocNullableType(pos) {
     end,
     previousParent = parent,
     node = (parent =
-      ((node$0 = Object.create(NodeProto)),
-      (node$0.type = "TSJSDocNullableType"),
+      ((node$0 = new AstNode("TSJSDocNullableType")),
       (node$0.typeAnnotation = null),
       (node$0.postfix = uint8[pos + 12] === 1),
       (node$0.start = start = int32[pos >> 2]),
@@ -6266,8 +6063,7 @@ function deserializeJSDocNonNullableType(pos) {
     end,
     previousParent = parent,
     node = (parent =
-      ((node$0 = Object.create(NodeProto)),
-      (node$0.type = "TSJSDocNonNullableType"),
+      ((node$0 = new AstNode("TSJSDocNonNullableType")),
       (node$0.typeAnnotation = null),
       (node$0.postfix = uint8[pos + 12] === 1),
       (node$0.start = start = int32[pos >> 2]),
@@ -6283,8 +6079,7 @@ function deserializeJSDocNonNullableType(pos) {
 function deserializeJSDocUnknownType(pos) {
   let node$0, start, end;
   return (
-    (node$0 = Object.create(NodeProto)),
-    (node$0.type = "TSJSDocUnknownType"),
+    (node$0 = new AstNode("TSJSDocUnknownType")),
     (node$0.start = start = int32[pos >> 2]),
     (node$0.end = end = int32[(pos >> 2) + 1]),
     (node$0.range = [start, end]),
