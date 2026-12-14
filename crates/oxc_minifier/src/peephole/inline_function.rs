@@ -12,8 +12,8 @@ use crate::TraverseCtx;
 
 struct Candidate {
     stmt_idx: usize,
+    declarator_idx: Option<u32>,
     symbol_id: SymbolId,
-    scope_id: ScopeId,
     placed: bool,
 }
 
@@ -23,8 +23,8 @@ struct PlacementScopes<'a> {
 }
 
 impl<'a> PeepholeOptimizations {
-    /// Inline single-use `FunctionDeclaration`s into their sole expression
-    /// reference in the same scope, a non-repeating block, or a nested direct call.
+    /// Inline single-use function declarations into their sole expression reference
+    /// and `var` function initializers into nested direct calls after initialization.
     pub(super) fn inline_single_use_function_declarations(
         stmts: &mut ArenaVec<'a, Statement<'a>>,
         ctx: &mut TraverseCtx<'a>,
@@ -63,6 +63,12 @@ impl<'a> PeepholeOptimizations {
             let mut inliner = FunctionInliner {
                 scopes: &scopes,
                 in_function: false,
+                can_place_initializer: matches!(
+                    current,
+                    Statement::ExpressionStatement(_)
+                        | Statement::ReturnStatement(_)
+                        | Statement::VariableDeclaration(_)
+                ),
                 destination: ctx.current_scope_id(),
                 bindings: &mut bindings,
                 ctx,
@@ -99,15 +105,58 @@ impl Candidate {
 
         let mut any_sloppy = false;
         let mut scopes = PlacementScopes { blocks: false, functions };
+        let allow_initializers = !keep_function_names
+            && manual_pure_functions.is_empty()
+            && ctx.current_scope_flags().is_strict_mode()
+            && (ctx.parent().is_function_body() || ctx.parent().is_program())
+            && PeepholeOptimizations::can_remove_unused_declarators(ctx);
 
         for (stmt_idx, stmt) in stmts.iter().enumerate() {
+            if allow_initializers
+                && let Statement::VariableDeclaration(decl) = stmt
+                && decl.kind.is_var()
+            {
+                for (declarator_idx, declarator) in decl.declarations.iter().enumerate() {
+                    if let Some(Expression::FunctionExpression(func)) = &declarator.init
+                        && func.id.is_none()
+                        && let Some(body) = &func.body
+                        && matches!(body.statements.as_slice(), [Statement::ReturnStatement(_)])
+                        && let BindingPattern::BindingIdentifier(id) = &declarator.id
+                        && let Some(symbol_id) = id.symbol_id.get()
+                        && let &[reference_id] = scoping.get_resolved_reference_ids(symbol_id)
+                        && let Ok(declarator_idx) = u32::try_from(declarator_idx)
+                    {
+                        let reference = scoping.get_reference(reference_id);
+                        if reference.is_write()
+                            || reference.scope_id() == decl_scope_id
+                            || scoping.symbol_scope_id(symbol_id) != decl_scope_id
+                            || ctx.state.symbols.is_implicitly_observable(symbol_id)
+                            || !scoping.symbol_redeclarations(symbol_id).is_empty()
+                            || !scopes.record_path(
+                                reference.scope_id(),
+                                decl_scope_id,
+                                func,
+                                scoping,
+                            )
+                        {
+                            continue;
+                        }
+                        candidates.push(Candidate {
+                            stmt_idx,
+                            declarator_idx: Some(declarator_idx),
+                            symbol_id,
+                            placed: false,
+                        });
+                    }
+                }
+                continue;
+            }
             let Statement::FunctionDeclaration(f) = stmt else { continue };
-            if f.r#type != FunctionType::FunctionDeclaration || f.body.is_none() {
+            if !f.is_function_declaration() || f.body.is_none() {
                 continue;
             }
             let Some(id) = &f.id else { continue };
             let Some(symbol_id) = id.symbol_id.get() else { continue };
-            let Some(f_scope_id) = f.scope_id.get() else { continue };
 
             let refs = scoping.get_resolved_reference_ids(symbol_id);
             if refs.len() != 1 {
@@ -163,7 +212,7 @@ impl Candidate {
                 continue;
             }
             any_sloppy |= is_sloppy;
-            candidates.push(Candidate { stmt_idx, symbol_id, scope_id: f_scope_id, placed: false });
+            candidates.push(Candidate { stmt_idx, declarator_idx: None, symbol_id, placed: false });
         }
 
         if any_sloppy {
@@ -452,6 +501,7 @@ impl<'a> VisitJs<'a> for PlacementCheck<'a, '_> {
 struct FunctionInliner<'a, 's> {
     scopes: &'s PlacementScopes<'a>,
     in_function: bool,
+    can_place_initializer: bool,
     destination: ScopeId,
     bindings: &'s mut PlacementBindings<'a>,
     ctx: &'s mut TraverseCtx<'a>,
@@ -465,12 +515,29 @@ struct FunctionInliner<'a, 's> {
 }
 
 impl<'a> FunctionInliner<'a, '_> {
-    /// Move the candidate's declaration out of its statement slot, leaving an
-    /// `EmptyStatement`.
+    /// Take a `var` initializer or replace a function declaration with an `EmptyStatement`.
     fn try_take_function(
         &mut self,
         candidate_stmt_idx: usize,
+        declarator_idx: Option<u32>,
     ) -> Option<ArenaBox<'a, Function<'a>>> {
+        if let Some(index) = declarator_idx {
+            if !self.in_function || !self.can_place_initializer {
+                return None;
+            }
+            let Statement::VariableDeclaration(decl) = self.before.get_mut(candidate_stmt_idx)?
+            else {
+                return None;
+            };
+            let init = &mut decl.declarations[index as usize].init;
+            let Some(Expression::FunctionExpression(func)) = init else { return None };
+            if !PlacementCheck::can_place(func, &self.bindings.names, self.ctx.scoping(), true) {
+                return None;
+            }
+            self.ctx.reparent_scope(func.scope_id(), self.destination);
+            let Some(Expression::FunctionExpression(func)) = init.take() else { unreachable!() };
+            return Some(func);
+        }
         if candidate_stmt_idx == self.stmt_idx {
             return None;
         }
@@ -514,21 +581,24 @@ impl<'a> FunctionInliner<'a, '_> {
     ) -> bool {
         let candidate = &self.candidates[index];
         let symbol_id = candidate.symbol_id;
-        let scope_id = candidate.scope_id;
         let candidate_stmt_idx = candidate.stmt_idx;
-        let Some(mut func) = self.try_take_function(candidate_stmt_idx) else { return false };
+        let Some(mut func) = self.try_take_function(candidate_stmt_idx, candidate.declarator_idx)
+        else {
+            return false;
+        };
         self.candidates[index].placed = true;
         if let Some(pure) = pure {
             *pure |= std::mem::take(&mut func.pure);
         }
 
-        if let Some(liveness) = self.ctx.state.symbols.liveness_mut() {
-            liveness.unregister_function_declaration(scope_id, symbol_id);
-        }
-
-        func.r#type = FunctionType::FunctionExpression;
-        if !self.ctx.options().keep_names.function {
-            func.id = None;
+        if func.is_function_declaration() {
+            if let Some(liveness) = self.ctx.state.symbols.liveness_mut() {
+                liveness.unregister_function_declaration(func.scope_id(), symbol_id);
+            }
+            func.r#type = FunctionType::FunctionExpression;
+            if !self.ctx.options().keep_names.function {
+                func.id = None;
+            }
         }
         // When `keep_names.function` is enabled, the retained name keeps its original
         // outer `SymbolId` with no live uses; mangling rebuilds the function-expression

@@ -52,7 +52,7 @@ fn test_inline_single_use_function_declaration() {
     test("function f() {} r.f = f;", "r.f = function() {};");
     test_smallest(
         "(function(a) { var b = function() { return 1; }; function moved() { return b(); } a.moved = moved; })(a);",
-        "(function(a) { var b = function() { return 1; }; a.moved = function() { return b(); }; })(a);",
+        "{ let _0 = a; _0.moved = function() { return 1; }; }",
     );
     // regression test for symbol liveliness
     test_options_source_type(
@@ -258,6 +258,7 @@ fn keep_names_and_annotations() {
         keep_names: CompressOptionsKeepNames::function_only(),
         ..CompressOptions::smallest()
     };
+    test_same_options("var helper = function() { return value }; run = () => helper()", &keep_fn);
     test_options(
         "function foo() { return g(); } console.log(foo());",
         "console.log(g());",
@@ -448,6 +449,38 @@ fn nested_direct_calls() {
         "function f() { return g(); } function h() { return k(); } export const run = () => use(f(), h);",
         "function h() { return k(); } export const run = () => use(g(), h);",
     );
+}
+
+#[test]
+fn nested_calls_to_function_initializers() {
+    test_smallest(
+        r"export function install() {
+            var classifyRE = /(?:^|[-_])(\w)/g, classify = function(str) {
+                return str.replace(classifyRE, function(c) { return c.toUpperCase() }).replace(/[-_]/g, '');
+            };
+            setup();
+            formatComponentName = function(name) { return name ? classify(name) : '<Anonymous>' };
+        }",
+        r"export function install() {
+            var classifyRE = /(?:^|[-_])(\w)/g;
+            setup(), formatComponentName = function(name) {
+                return name ? name.replace(classifyRE, function(c) { return c.toUpperCase() }).replace(/[-_]/g, '') : '<Anonymous>';
+            };
+        }",
+    );
+    test_smallest(
+        "var helper = function() { return value }; run = () => helper()",
+        "run = () => value",
+    );
+    for source in [
+        "var helper = function() { return value }; export function run() { return helper() }",
+        "run = () => helper(); var helper = function() { return value }",
+        "var helper = function() { return value }; run = value => helper()",
+        "var helper = function() { return value }; run = () => helper",
+        "var helper = function() { return value }; run = () => helper() + helper()",
+    ] {
+        test_same_smallest(source);
+    }
 }
 
 #[test]
