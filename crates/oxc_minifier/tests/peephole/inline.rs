@@ -1,8 +1,8 @@
 use oxc_span::SourceType;
 
 use crate::{
-    CompressOptions, CompressOptionsUnused, test_options, test_options_source_type,
-    test_same_options, test_same_options_source_type, test_smallest,
+    CompressOptions, CompressOptionsUnused, TreeShakeOptions, test_options,
+    test_options_source_type, test_same_options, test_same_options_source_type, test_smallest,
 };
 
 #[test]
@@ -478,6 +478,55 @@ fn readonly_var_reassigned() {
     // `foo` has a write reference, so even though `var foo = 1;` is at the top,
     // inlining is unsafe.
     test_smallest("var foo = 1; foo = 2; log(foo);", "var foo = 1; foo = 2, log(foo);");
+}
+
+// https://github.com/oxc-project/oxc/issues/31308
+#[test]
+fn readonly_var_property_write_prelude() {
+    let options = CompressOptions {
+        treeshake: TreeShakeOptions {
+            property_write_side_effects: false,
+            ..TreeShakeOptions::default()
+        },
+        ..CompressOptions::smallest()
+    };
+    let source = "export function Badge() { return 'ok'; } Badge.displayName = 'Badge'; var MAX = 3; export function f(v) { return v < MAX; }";
+    let inlined = "export function Badge() { return 'ok'; } Badge.displayName = 'Badge'; export function f(v) { return v < 3; }";
+
+    // By default a setter can call `f` before `MAX` is initialized.
+    test_smallest(source, source);
+    test_options(source, inlined, &options);
+
+    // Folding the key to a static property also makes the write eligible.
+    test_options(
+        "export function Badge() {} Badge['display' + 'Name'] = 'Badge'; var MAX = 3; export function f(v) { return v < MAX; }",
+        "export function Badge() {} Badge.displayName = 'Badge'; export function f(v) { return v < 3; }",
+        &options,
+    );
+
+    // Pure calls and key coercion can observe the hoisted value of `MAX`.
+    test_same_options(
+        "export function Badge() {} Badge.x = /* @__PURE__ */ read(); var MAX = 3; export function read() { return MAX; }",
+        &options,
+    );
+    test_same_options(
+        "export function Badge() {} Badge[{ toString: read }] = 1; var MAX = 3; export function read() { return MAX; }",
+        &options,
+    );
+    test_same_options(
+        "export function A() {} export function B() {} /* @__PURE__ */ get().x = 1; var MAX = 3; export function get() { return MAX ? A : B; }",
+        &options,
+    );
+
+    test_same_options(
+        "export function Badge() {} Badge.x = init(); var MAX = 3; export function f(v) { return v < MAX; }",
+        &options,
+    );
+    test_same_options(
+        "export function Badge() {} Badge.x += 1; var MAX = 3; export function f(v) { return v < MAX; }",
+        &options,
+    );
+    test_same_options("init(); var MAX = 3; export function f(v) { return v < MAX; }", &options);
 }
 
 #[test]

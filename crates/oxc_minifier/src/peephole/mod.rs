@@ -28,6 +28,7 @@ use oxc_syntax::{scope::ScopeId, symbol::SymbolId};
 use oxc_allocator::{ArenaVec, TakeIn};
 use oxc_ast::ast::*;
 use oxc_ecmascript::constant_evaluation::{ConstantEvaluation, IsLiteralValue};
+use oxc_ecmascript::side_effects::MayHaveSideEffectsContext;
 use oxc_span::GetSpan;
 
 use crate::{Traverse, TraverseCtx, state::BodyFrame};
@@ -87,7 +88,7 @@ impl<'a> PeepholeOptimizations {
     /// cycle — handled at program scope by starting the root prelude unsafe when
     /// the module has loaders (see `enter_program`).
     /// Type-only declarations (`type`, `interface`) are erased and never run.
-    fn is_declarative_body_statement(stmt: &Statement<'a>) -> bool {
+    fn is_declarative_body_statement(stmt: &Statement<'a>, ctx: &TraverseCtx<'a>) -> bool {
         match stmt {
             Statement::EmptyStatement(_)
             | Statement::ImportDeclaration(_)
@@ -103,6 +104,18 @@ impl<'a> PeepholeOptimizations {
             // or `export default class C extends … {}` runs user code.
             Statement::ExportDefaultDeclaration(e) => {
                 matches!(&e.declaration, ExportDefaultDeclarationKind::FunctionDeclaration(_))
+            }
+            // With setter effects disabled, allow `Badge.displayName = "Badge"` (#31308).
+            // Even a pure call or key coercion can read a later hoisted `var` and
+            // affect the write, so require a local identifier, static key and literal.
+            Statement::ExpressionStatement(e) if !ctx.property_write_side_effects() => {
+                let Expression::AssignmentExpression(assign) = &e.expression else { return false };
+                let AssignmentTarget::StaticMemberExpression(member) = &assign.left else {
+                    return false;
+                };
+                assign.operator.is_assign()
+                    && assign.right.is_literal()
+                    && matches!(&member.object, Expression::Identifier(id) if !ctx.is_global_reference(id))
             }
             // Bare declarations route through the shared classifier; anything else
             // (blocks, expressions, control flow) can run user code.
@@ -517,7 +530,7 @@ impl<'a> Traverse<'a> for PeepholeOptimizations {
 
         // Maintain the per-body declarative-prelude flag used by
         // `is_hoisted_var_inlineable`.
-        if !Self::is_declarative_body_statement(stmt) {
+        if !Self::is_declarative_body_statement(stmt, ctx) {
             Self::mark_current_body_unsafe(ctx);
         }
     }
