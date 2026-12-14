@@ -40,6 +40,8 @@ impl<C: Config> Lexer<'_, C> {
         // Search for the closing quote, or a zero byte, a batch of bytes at a time.
         // The source is followed by zero bytes, so no check for the end of the source is needed
         // until a zero byte is found.
+        // `byte_search!` is not used, as it needs a table for each delimiter, and comparing
+        // to the delimiter is cheaper than a table lookup.
         loop {
             // SAFETY: `pos` is in bounds, or at end of source. It is only advanced past bytes
             // which are not 0, and the byte at the end of the source is 0.

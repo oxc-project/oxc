@@ -7,21 +7,12 @@ use oxc_data_structures::{
 
 use crate::source::{Source, ValidSource};
 
-use super::{keyword::KEYWORD_LOAD_LEN, search::SEARCH_BATCH_SIZE};
-
 /// Number of bytes which can be read from any position in source text, including its end.
 ///
 /// Source text is followed by this many zero bytes (see [`ValidSource`]), so any read of up to
 /// this many bytes, which starts at or before the end of the source text, is in bounds.
+/// [`SourcePosition::read_array`] checks the length of such reads at compile time.
 pub(super) const PADDING: usize = Source::PADDING;
-
-// `byte_search!` reads a batch of `SEARCH_BATCH_SIZE` bytes from any position up to the end
-// of source text, without checking how many bytes of source text remain
-const _: () = assert!(SEARCH_BATCH_SIZE <= PADDING);
-
-// `keyword::match_keyword_in_source` is given `KEYWORD_LOAD_LEN` bytes from the start of
-// an identifier, however long the identifier is
-const _: () = assert!(KEYWORD_LOAD_LEN <= PADDING);
 
 /// `LexerSource` holds the source text for the lexer, and provides APIs to read it.
 ///
@@ -144,8 +135,8 @@ impl<'a> LexerSource<'a> {
     #[inline]
     pub(super) fn whole(&self) -> &'a str {
         // SAFETY:
-        // `start` and `end` are created from a `&str` in `LexerSource::new`,
-        // so `start` cannot be after `end`.
+        // `start` and `end` are the start and end of the source text which `LexerSource::new`
+        // was given, so `start` cannot be after `end`.
         // `start` and `end` are by definition on UTF-8 char boundaries.
         unsafe { self.str_between_positions_unchecked(self.start(), self.end()) }
     }
@@ -156,7 +147,7 @@ impl<'a> LexerSource<'a> {
         // SAFETY:
         // Invariant of `LexerSource` is that `ptr` is always <= `end`,
         // and is on a UTF-8 char boundary.
-        // `end` is pointer to end of original `&str`, so by definition on a UTF-8 char boundary.
+        // `end` is pointer to end of the source text, so by definition on a UTF-8 char boundary.
         unsafe { self.str_between_positions_unchecked(self.position(), self.end()) }
     }
 
@@ -166,12 +157,9 @@ impl<'a> LexerSource<'a> {
     /// source text in whole chunks, with only padding left over.
     #[inline]
     pub(super) fn remaining_padded_bytes(&self) -> &'a [u8] {
-        // SAFETY:
-        // Invariant of `LexerSource` is that `ptr` is always <= `end`.
-        // `LexerSource` is created from a `ValidSource`, so the source text is followed by
-        // `PADDING` initialized zero bytes, in the same allocation, which nothing writes to
-        // while the `Lexer` exists.
-        unsafe { slice::from_raw_parts(self.ptr, self.remaining_bytes() + PADDING) }
+        // SAFETY: Invariant of `LexerSource` is that `ptr` is always <= `end`,
+        // and the slice ends at the end of the padding
+        unsafe { self.position().slice(self.remaining_bytes() + PADDING) }
     }
 
     /// Get number of bytes of source text remaining.
@@ -190,7 +178,7 @@ impl<'a> LexerSource<'a> {
 
     /// Get [`SourcePosition`] for end of source.
     #[inline]
-    pub(super) fn end(&self) -> SourcePosition<'a> {
+    fn end(&self) -> SourcePosition<'a> {
         // SAFETY: `end` is the end of source, so in bounds and on a UTF-8 char boundary
         unsafe { SourcePosition::new(self.end, self.brand_origin.brand()) }
     }
@@ -645,19 +633,10 @@ impl<'a> LexerSource<'a> {
     /// the result to a non-zero byte, the compiler removes the check for end of file altogether.
     #[inline]
     pub(super) fn peek_byte(&self) -> Option<u8> {
-        let byte = self.peek_byte_or_nul();
-        if byte == 0 && self.is_eof() { None } else { Some(byte) }
-    }
-
-    /// Peek next byte of source without consuming it. Returns 0 if at end of file.
-    ///
-    /// 0 does not always mean end of file. Source text can contain NUL characters.
-    /// So only use this where a NUL character and end of file are to be treated the same.
-    #[inline]
-    pub(super) fn peek_byte_or_nul(&self) -> u8 {
         // SAFETY: `ptr <= end`, and source text is followed by padding,
         // so a byte can be read from `ptr` even when it is at the end of the source text
-        unsafe { self.position().read() }
+        let byte = unsafe { self.position().read() };
+        if byte == 0 && self.is_eof() { None } else { Some(byte) }
     }
 
     /// Peek next two bytes of source without consuming them.
@@ -671,7 +650,7 @@ impl<'a> LexerSource<'a> {
     pub(super) fn peek_2_bytes(&self) -> Option<[u8; 2]> {
         // SAFETY: `ptr <= end`, and source text is followed by padding,
         // so 2 bytes can be read from `ptr` even when it is at the end of the source text
-        let bytes = unsafe { self.position().read2() };
+        let bytes: [u8; 2] = unsafe { self.position().read_array() };
         // If less than 2 bytes of source remain, one of the bytes read is the first byte of padding
         if (bytes[0] == 0 || bytes[1] == 0) && self.remaining_bytes() < 2 {
             None
@@ -837,30 +816,6 @@ impl<'a> SourcePosition<'a> {
         unsafe { *self.ptr.as_ref_unchecked() }
     }
 
-    /// Read 2 bytes from this `SourcePosition`.
-    ///
-    /// Any bytes read from after the end of source text are padding, which is 0.
-    ///
-    /// # SAFETY
-    /// `SourcePosition` must be in bounds of the source text, or at its end (it always is,
-    /// unless it has been advanced past the end with `SourcePosition::add`).
-    #[inline]
-    pub(super) unsafe fn read2(self) -> [u8; 2] {
-        debug_assert!(!self.ptr.is_null());
-
-        // SAFETY:
-        // Caller guarantees `self` is not after end of source text.
-        // `LexerSource` is created from a `ValidSource`, so points to allocated, initialized memory,
-        // which is followed by `PADDING` zero bytes, and `PADDING >= 2`.
-        // `ValidSource` guarantees nothing writes to the source text, or to the padding, while
-        // a `Lexer` created from it (and so this `SourcePosition`) exists.
-        // Alignment is not relevant as `u8` is aligned on 1 (i.e. no alignment requirements).
-        unsafe {
-            let p = self.ptr.cast::<[u8; 2]>();
-            *p.as_ref_unchecked()
-        }
-    }
-
     /// Read `N` bytes from this `SourcePosition`.
     ///
     /// Any bytes read from after the end of source text are padding, which is 0.
@@ -874,14 +829,9 @@ impl<'a> SourcePosition<'a> {
     pub(super) unsafe fn read_array<const N: usize>(self) -> [u8; N] {
         const { assert!(N <= PADDING) };
 
-        // SAFETY:
-        // Caller guarantees `self` is not after end of source text.
-        // `LexerSource` is created from a `ValidSource`, so points to allocated, initialized memory,
-        // which is followed by `PADDING` zero bytes, and `N <= PADDING`.
-        // `ValidSource` guarantees nothing writes to the source text, or to the padding, while
-        // a `Lexer` created from it (and so this `SourcePosition`) exists.
-        // Alignment is not relevant as `u8` is aligned on 1 (i.e. no alignment requirements).
-        unsafe { self.ptr.cast::<[u8; N]>().read() }
+        // SAFETY: As for `read`. `N <= PADDING`, so all `N` bytes are source text or padding.
+        // Reading through a reference, as `read` does.
+        unsafe { *self.ptr.cast::<[u8; N]>().as_ref_unchecked() }
     }
 
     /// Get slice of bytes starting from this [`SourcePosition`], with length `len`.

@@ -201,12 +201,11 @@ fn scan_comment(scan: &mut impl CommentScan, bytes: &[u8]) -> Option<usize> {
         if end.is_some() {
             return end;
         }
-        let start = SHORT_COMMENT_LEN;
 
         match Avx2::detect() {
             // SAFETY: `Avx2` only exists if the CPU supports AVX2
-            Some(avx2) => unsafe { scan_long_comment_avx2(scan, bytes, start, avx2) },
-            None => scan_long_comment_baseline(scan, bytes, start),
+            Some(avx2) => unsafe { scan_long_comment_avx2(scan, bytes, SHORT_COMMENT_LEN, avx2) },
+            None => scan_long_comment_baseline(scan, bytes, SHORT_COMMENT_LEN),
         }
     }
 }

@@ -19,17 +19,17 @@ static SINGLE_QUOTE_STRING_END_TABLE: SafeByteMatchTable =
 
 /// Find the next quote, escape, or line break after an escape sequence.
 #[inline(always)]
-fn find_string_chunk_end<const DELIMITER: u8>(
-    bytes: &[u8],
-    table: &SafeByteMatchTable,
-) -> Option<usize> {
+fn find_string_chunk_end<const DELIMITER: u8>(bytes: &[u8]) -> Option<usize> {
     const PREFIX_LEN: usize = 16;
+
+    let ends_chunk = |byte: u8| byte == DELIMITER || matches!(byte, b'\\' | b'\r' | b'\n');
+
     // Handle short chunks inline before paying for the two bulk searches.
     let Some(prefix) = bytes.get(..PREFIX_LEN) else {
-        return bytes.iter().position(|&byte| table.matches(byte));
+        return bytes.iter().position(|&byte| ends_chunk(byte));
     };
     for (index, &byte) in prefix.iter().enumerate() {
-        if table.matches(byte) {
+        if ends_chunk(byte) {
             return Some(index);
         }
     }
@@ -121,28 +121,24 @@ macro_rules! handle_plain_string_literal {
 macro_rules! handle_string_literal_rest {
     ($lexer:ident, $pos:ident, $delimiter:literal, $table:ident, $next_byte:ident) => {{
         let mut next_byte = $next_byte;
-        if next_byte == 0 && !$lexer.source.is_eof() {
-            // A NUL character, which is legal in a string. Continue searching after it.
-            // This search skips any further NUL characters, and only produces 0 at EOF.
-            // SAFETY: Position of source is on a NUL character, which is ASCII,
-            // so after it is in bounds, and on a UTF-8 character boundary.
-            let after_nul = $lexer.source.position().add(1);
+        if next_byte == 0 {
+            // A NUL character, which is legal in a string, or the end of the source.
+            // Continue searching. This search skips NUL characters, and only produces 0 at EOF.
             next_byte = byte_search! {
                 lexer: $lexer,
                 table: $table,
-                start: after_nul,
                 handle_eof: 0,
             };
-            if next_byte == $delimiter {
-                // SAFETY: Macro user guarantees delimiter is ASCII, so consuming it cannot move
-                // `lexer.source` off a UTF-8 character boundary.
-                let end = $lexer.source.position().add(1);
-                $lexer.source.set_position(end);
-                return Kind::Str;
-            }
         }
 
         match next_byte {
+            $delimiter => {
+                // Closing quote, after a NUL character.
+                // SAFETY: Macro user guarantees delimiter is ASCII, so consuming it cannot move
+                // `lexer.source` off a UTF-8 character boundary.
+                $lexer.source.next_byte_unchecked();
+                Kind::Str
+            }
             b'\\' => {
                 // SAFETY: Macro user guarantees byte at `$pos` is ASCII, so safe to advance past it.
                 let after_opening_quote = $pos.add(1);
@@ -185,7 +181,7 @@ macro_rules! handle_string_literal_escape {
 
         let chunk_start = $lexer.source.position();
         let remaining = $lexer.source.remaining().as_bytes();
-        let Some(end) = find_string_chunk_end::<$delimiter>(remaining, &$table) else {
+        let Some(end) = find_string_chunk_end::<$delimiter>(remaining) else {
             $lexer.source.advance_to_end();
             $lexer.error(diagnostics::unterminated_string($lexer.unterminated_range()));
             return Kind::Undetermined;
@@ -266,7 +262,7 @@ macro_rules! handle_string_literal_escape {
             // Consume bytes until reach end of string, line break, or another escape
             let chunk_start = $lexer.source.position();
             let remaining = $lexer.source.remaining().as_bytes();
-            let Some(end) = find_string_chunk_end::<$delimiter>(remaining, &$table) else {
+            let Some(end) = find_string_chunk_end::<$delimiter>(remaining) else {
                 $lexer.source.advance_to_end();
                 $lexer.error(diagnostics::unterminated_string($lexer.unterminated_range()));
                 return Kind::Undetermined;

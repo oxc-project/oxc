@@ -8,6 +8,10 @@
 /// Batch size for searching
 pub const SEARCH_BATCH_SIZE: usize = 16;
 
+// `byte_search!` reads a batch from any position up to the end of source text,
+// without checking how many bytes of source text remain
+const _: () = assert!(SEARCH_BATCH_SIZE <= super::source::PADDING);
+
 /// Safe byte matcher lookup table.
 ///
 /// Create table at compile time as a `static` or `const` with `safe_byte_match_table!` macro.
@@ -45,15 +49,11 @@ pub const SEARCH_BATCH_SIZE: usize = 16;
 /// the pattern is. `matches_nul` records whether the pattern itself matches 0. If it does not,
 /// `byte_search!` skips over NUL characters in the source text.
 ///
-/// [`SafeByteMatchTable::matches`] tests a byte against the pattern, not against `search_table`.
-///
 /// # Examples
 /// ```rust,ignore
 /// use crate::lexer::search::{SafeByteMatchTable, safe_byte_match_table};
 ///
 /// static NOT_ASCII: SafeByteMatchTable = safe_byte_match_table!(|b| !b.is_ascii());
-/// assert_eq!(NOT_ASCII.matches(b'X'), false);
-/// assert_eq!(NOT_ASCII.matches(192), true);
 ///
 /// impl<'a> Lexer<'a> {
 ///   fn eat_ascii(&mut self) {
@@ -121,15 +121,6 @@ impl SafeByteMatchTable {
     #[expect(clippy::unused_self)]
     #[inline]
     pub const fn use_table(&self) {}
-
-    /// Test a value against this `SafeByteMatchTable`'s pattern.
-    ///
-    /// This costs a comparison more than a lookup in a plain table does.
-    /// Use a `[bool; 256]` instead for a table which is not searched with.
-    #[inline]
-    pub const fn matches(&self, b: u8) -> bool {
-        self.search_table[b as usize] && (b != 0 || self.matches_nul)
-    }
 
     /// Test a value against the pattern, where 0 always passes the test.
     /// `byte_search!` searches with this.
@@ -262,7 +253,7 @@ pub(crate) use safe_byte_match_table;
 ///           // Only match a specific Unicode char (in this case 0xE2, 0x80, 0xA8).
 ///           // `pos` is not at EOF here, and reading past the end of the source text
 ///           // reads padding, which is 0.
-///           unsafe { pos.add(1).read2() != [0x80, 0xA8] }
+///           unsafe { pos.add(1).read_array() != [0x80, 0xA8] }
 ///         } else {
 ///           // End search for all other possibilities
 ///           false
@@ -363,29 +354,8 @@ macro_rules! byte_search {
         start: $start:ident,
         stop_at_nul: true,
     ) => {{
-        // SAFETY: See the implementation with `handle_eof` below, for why reading a batch
-        // from `pos`, and advancing `pos`, cannot go out of bounds, and why the search ends
-        // on a UTF-8 character boundary.
-        #[allow(clippy::unnecessary_safety_comment, clippy::allow_attributes)]
-        $table.use_table();
-
         let mut pos = $start;
-        // Silence warnings if macro called in unsafe code
-        #[allow(unused_unsafe, clippy::unnecessary_safety_comment, clippy::allow_attributes)]
-        let byte = 'outer: loop {
-            // SAFETY: See above
-            let batch = unsafe { pos.slice(crate::lexer::search::SEARCH_BATCH_SIZE) };
-            for (i, &byte) in batch.iter().enumerate() {
-                if $table.matches_or_is_nul(byte) {
-                    // SAFETY: See above
-                    pos = unsafe { pos.add(i) };
-                    break 'outer byte;
-                }
-            }
-            // No match in batch - search next batch.
-            // SAFETY: See above
-            pos = unsafe { pos.add(crate::lexer::search::SEARCH_BATCH_SIZE) };
-        };
+        let byte = byte_search!(@scan $table, pos);
 
         // Advance `lexer.source`'s position up to `pos`, consuming unmatched bytes
         $lexer.source.set_position(pos);
@@ -452,55 +422,11 @@ macro_rules! byte_search {
         continue_if: ($byte:ident, $pos:ident) $should_continue:expr,
         handle_eof: $eof_handler:expr,
     ) => {{
-        // SAFETY:
-        // The caller must provide `$start` on a UTF-8 character boundary. Given that precondition,
-        // `$table` is always a `SafeByteMatchTable`, so it's guaranteed that `lexer.source` will be
-        // positioned on a UTF-8 character boundary before `handle_match` is called. Therefore we
-        // can assume this is taken care of and wrap the calls to unsafe functions in this macro
-        // with `unsafe {}`.
-        #[allow(clippy::unnecessary_safety_comment, clippy::allow_attributes)]
-        $table.use_table();
-
         let mut $pos = $start;
         // Silence warnings if macro called in unsafe code
         #[allow(unused_unsafe, clippy::unnecessary_safety_comment, clippy::allow_attributes)]
         'outer: loop {
-            // Search a batch of `SEARCH_BATCH_SIZE` bytes.
-            //
-            // `'inner: loop {}` is not a real loop - it always exits on first turn.
-            // Only using `loop {}` so that can use `break 'inner` to get out of it.
-            // This allows complex logic of `$should_continue` and `$match_handler` to be
-            // outside the `for` loop, keeping it as minimal as possible, to encourage
-            // compiler to unroll it.
-            //
-            // SAFETY:
-            // `$pos` is in bounds of the source text, or at its end, at the start of each turn
-            // of `'outer` loop (see below). Source text is followed by at least
-            // `SEARCH_BATCH_SIZE` bytes of padding, so `SEARCH_BATCH_SIZE` bytes can be read
-            // from `$pos`. `batch` is not used after this turn of the loop.
-            //
-            // All bytes of `batch` before the first one which matches are non-zero, because
-            // the table matches 0. The byte at the end of the source text is 0 (the first byte
-            // of padding). So all bytes of `batch` before the first one which matches,
-            // and that byte itself, are in bounds of the source text, or at its end.
-            // So if byte `i` is the first which matches, `$pos + i` is in bounds, or at the end.
-            // If no byte matches, `$pos + SEARCH_BATCH_SIZE` is in bounds, or at the end.
-            let batch = unsafe { $pos.slice(crate::lexer::search::SEARCH_BATCH_SIZE) };
-            let $byte = 'inner: loop {
-                for (i, &byte) in batch.iter().enumerate() {
-                    if $table.matches_or_is_nul(byte) {
-                        // SAFETY: Cannot go out of bounds (see above).
-                        // Also see above about UTF-8 character boundaries invariant.
-                        $pos = unsafe { $pos.add(i) };
-                        break 'inner byte;
-                    }
-                }
-                // No match in batch - search next batch.
-                // SAFETY: Cannot go out of bounds (see above).
-                // Also see above about UTF-8 character boundaries invariant.
-                $pos = unsafe { $pos.add(crate::lexer::search::SEARCH_BATCH_SIZE) };
-                continue 'outer;
-            };
+            let $byte = byte_search!(@scan $table, $pos);
 
             // Found match, or a zero byte.
             // A zero byte is either the first byte of padding, or a NUL character in the source.
@@ -553,6 +479,53 @@ macro_rules! byte_search {
             $lexer.source.set_position($pos);
 
             break $byte;
+        }
+    }};
+
+    // Internal: Advance `$pos` to the first byte which the table matches, or which is 0,
+    // and evaluate to that byte. All the other versions search with this.
+    (@scan $table:ident, $pos:ident) => {{
+        // SAFETY:
+        // The caller must provide `$pos` on a UTF-8 character boundary. Given that precondition,
+        // `$table` is always a `SafeByteMatchTable`, so it's guaranteed that `$pos` is on a UTF-8
+        // character boundary when the search ends. Therefore we can assume this is taken care of
+        // and wrap the calls to unsafe functions in this macro with `unsafe {}`.
+        #[allow(clippy::unnecessary_safety_comment, clippy::allow_attributes)]
+        $table.use_table();
+
+        // Silence warnings if macro called in unsafe code
+        #[allow(unused_unsafe, clippy::unnecessary_safety_comment, clippy::allow_attributes)]
+        'scan: loop {
+            // Search a batch of `SEARCH_BATCH_SIZE` bytes.
+            // The `for` loop is kept as minimal as possible, to encourage compiler to unroll it.
+            //
+            // SAFETY:
+            // `$pos` is in bounds of the source text, or at its end, at the start of each turn
+            // of the loop (see below). Source text is followed by at least `SEARCH_BATCH_SIZE`
+            // bytes of padding, so a batch can be read from it. `batch` is not used after
+            // this turn of the loop.
+            // A slice is used, not `SourcePosition::read_array`, because copying the batch
+            // compiles to slower code.
+            //
+            // All bytes of `batch` before the first one which matches are non-zero, because
+            // the table matches 0. The byte at the end of the source text is 0 (the first byte
+            // of padding). So all bytes of `batch` before the first one which matches,
+            // and that byte itself, are in bounds of the source text, or at its end.
+            // So if byte `i` is the first which matches, `$pos + i` is in bounds, or at the end.
+            // If no byte matches, `$pos + SEARCH_BATCH_SIZE` is in bounds, or at the end.
+            let batch = unsafe { $pos.slice(crate::lexer::search::SEARCH_BATCH_SIZE) };
+            for (i, &byte) in batch.iter().enumerate() {
+                if $table.matches_or_is_nul(byte) {
+                    // SAFETY: Cannot go out of bounds (see above).
+                    // Also see above about UTF-8 character boundaries invariant.
+                    $pos = unsafe { $pos.add(i) };
+                    break 'scan byte;
+                }
+            }
+            // No match in batch - search next batch.
+            // SAFETY: Cannot go out of bounds (see above).
+            // Also see above about UTF-8 character boundaries invariant.
+            $pos = unsafe { $pos.add(crate::lexer::search::SEARCH_BATCH_SIZE) };
         }
     }};
 }

@@ -202,28 +202,26 @@ impl<'a, C: Config> Lexer<'a, C> {
                 if next_byte == b'$' {
                     // SAFETY: Next byte is `$` which is ASCII, so after it is a UTF-8 char boundary
                     let after_dollar = unsafe {pos.add(1)};
-                    {
-                        // If `${`, exit.
-                        // If the `$` is the last byte of the source, this reads the first byte
-                        // of padding, which is 0. So search continues, to `handle_eof`.
-                        // SAFETY: `after_dollar` is in bounds, or at end of source.
-                        if unsafe {after_dollar.read()} == b'{' {
-                            // Add last chunk to `str`.
-                            // SAFETY: Caller guarantees `chunk_start` is not after `pos` at start of
-                            // this function. `pos` only increases during searching.
-                            // Where `chunk_start` is updated, it's always before or equal to `pos`.
-                            // So `chunk_start` cannot be after `pos`.
-                            let chunk = unsafe {self.source.str_between_positions_unchecked(chunk_start, pos)};
-                            str.push_str(chunk);
+                    // If `${`, exit.
+                    // If the `$` is the last byte of the source, this reads the first byte
+                    // of padding, which is 0. So search continues, to `handle_eof`.
+                    // SAFETY: `after_dollar` is in bounds, or at end of source.
+                    if unsafe {after_dollar.read()} == b'{' {
+                        // Add last chunk to `str`.
+                        // SAFETY: Caller guarantees `chunk_start` is not after `pos` at start of
+                        // this function. `pos` only increases during searching.
+                        // Where `chunk_start` is updated, it's always before or equal to `pos`.
+                        // So `chunk_start` cannot be after `pos`.
+                        let chunk = unsafe {self.source.str_between_positions_unchecked(chunk_start, pos)};
+                        str.push_str(chunk);
 
-                            // Skip `${` and stop searching.
-                            // SAFETY: Consuming `${` leaves `pos` on a UTF-8 char boundary.
-                            pos = unsafe {pos.add(2)};
-                            false
-                        } else {
-                            // Not `${`. Continue searching.
-                            true
-                        }
+                        // Skip `${` and stop searching.
+                        // SAFETY: Consuming `${` leaves `pos` on a UTF-8 char boundary.
+                        pos = unsafe {pos.add(2)};
+                        false
+                    } else {
+                        // Not `${`. Continue searching.
+                        true
                     }
                 } else {
                     // Next byte is '`', `\r`, or `\`.
@@ -251,31 +249,29 @@ impl<'a, C: Config> Lexer<'a, C> {
                             // brought up to `chunk_start` again.
                             chunk_start = unsafe {pos.add(1)};
 
-                            {
-                                // Either `\r` alone or `\r\n` needs to be converted to `\n`.
-                                // If the `\r` is the last byte of the source, this reads the first
-                                // byte of padding, which is 0, so it is handled as a lone `\r`.
-                                // Search then continues to `handle_eof`, and `str` is discarded.
-                                // SAFETY: `chunk_start` is in bounds, or at end of source.
-                                if unsafe {chunk_start.read()} == b'\n' {
-                                    // We have `\r\n`.
-                                    // Start next search after the `\n`.
-                                    // `chunk_start` is before the `\n`, so no need to push an `\n`
-                                    // to `str` here. The `\n` is first char of next chunk, so it'll get
-                                    // pushed to `str` later on when that next chunk is pushed.
-                                    // Note: `byte_search!` macro already advances `pos` by 1, so only
-                                    // advance by 1 here, so that in total we skip 2 bytes for `\r\n`.
-                                    pos = chunk_start;
-                                } else {
-                                    // We have a lone `\r`.
-                                    // Convert it to `\n` by pushing an `\n` to `str`.
-                                    // `chunk_start` is *after* the `\r`, so the `\r` is not included in
-                                    // next chunk, so it will not also get included in `str` when that
-                                    // next chunk is pushed.
-                                    // Note: `byte_search!` macro already advances `pos` by 1,
-                                    // which steps past the `\r`, so don't advance `pos` here.
-                                    str.push('\n');
-                                }
+                            // Either `\r` alone or `\r\n` needs to be converted to `\n`.
+                            // If the `\r` is the last byte of the source, this reads the first
+                            // byte of padding, which is 0, so it is handled as a lone `\r`.
+                            // Search then continues to `handle_eof`, and `str` is discarded.
+                            // SAFETY: `chunk_start` is in bounds, or at end of source.
+                            if unsafe {chunk_start.read()} == b'\n' {
+                                // We have `\r\n`.
+                                // Start next search after the `\n`.
+                                // `chunk_start` is before the `\n`, so no need to push an `\n`
+                                // to `str` here. The `\n` is first char of next chunk, so it'll get
+                                // pushed to `str` later on when that next chunk is pushed.
+                                // Note: `byte_search!` macro already advances `pos` by 1, so only
+                                // advance by 1 here, so that in total we skip 2 bytes for `\r\n`.
+                                pos = chunk_start;
+                            } else {
+                                // We have a lone `\r`.
+                                // Convert it to `\n` by pushing an `\n` to `str`.
+                                // `chunk_start` is *after* the `\r`, so the `\r` is not included in
+                                // next chunk, so it will not also get included in `str` when that
+                                // next chunk is pushed.
+                                // Note: `byte_search!` macro already advances `pos` by 1,
+                                // which steps past the `\r`, so don't advance `pos` here.
+                                str.push('\n');
                             }
 
                             // Continue searching
