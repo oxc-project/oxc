@@ -36,8 +36,9 @@ impl<'a> PeepholeOptimizations {
             None
         } else if let Some(Expression::Identifier(ident)) = &decl.init
             && init_constant.is_none()
-            && is_body_statement
             && !declaration_kind.is_using()
+            && declaration_in_body_statement_list
+            && (is_body_statement || matches!(ctx.ancestor(1), Ancestor::BlockStatementBody(_)))
         {
             Self::parameter_alias(ident, symbol_id, ctx)
         } else if declaration_kind.is_var()
@@ -124,37 +125,43 @@ impl<'a> PeepholeOptimizations {
     ) -> Option<InitializedValue<'a>> {
         let symbols = &ctx.state.symbols;
         let references = symbols.usage(alias);
-        if !references.has_multiple_reads()
-            || references.has_writes()
+        if references.has_writes()
             || references.has_only_member_write_target_reads()
             || symbols.seen_references.has_bit(alias.index())
-            || !ctx.current_scope_flags().is_function()
-            || !ctx.current_scope_flags().is_strict_mode()
+            || ctx.is_tree_shake_only()
             || !Self::can_remove_unused_declarators(ctx)
             || !ctx.options().treeshake.manual_pure_functions.is_empty()
         {
             return None;
         }
-        let params = match ctx.ancestor(2) {
-            Ancestor::FunctionBody(function) => function.params(),
-            Ancestor::ArrowFunctionExpressionBody(arrow) => arrow.params(),
-            _ => return None,
-        };
         let scoping = ctx.scoping();
         let parameter = scoping.get_reference(ident.reference_id()).symbol_id()?;
-        let body_scope = ctx.current_scope_id();
-        if scoping.symbol_scope_id(parameter) != body_scope
+        let body_scope = ctx.current_hoist_scope_id();
+        let flags = scoping.scope_flags(body_scope);
+        if !flags.is_function()
+            || !flags.is_strict_mode()
+            || scoping.symbol_scope_id(parameter) != body_scope
+            || !scoping.symbol_flags(parameter).is_function_scoped_declaration()
             || !scoping.symbol_redeclarations(alias).is_empty()
             || symbols.member_write_effect(alias).is_hazardous()
             || symbols.references(parameter).has_writes()
             || !scoping.symbol_redeclarations(parameter).is_empty()
-            || !params.iter_bindings().any(|pattern| {
-                pattern.any_binding_identifiers(&mut |id| id.symbol_id() == parameter)
-            })
+        {
+            return None;
+        }
+        let params = ctx.ancestors().find_map(|ancestor| match ancestor {
+            Ancestor::FunctionBody(function) => Some(function.params()),
+            Ancestor::ArrowFunctionExpressionBody(arrow) => Some(arrow.params()),
+            _ => None,
+        })?;
+        let alias_scope = ctx.current_scope_id();
+        if !params
+            .iter_bindings()
+            .any(|pattern| pattern.any_binding_identifiers(&mut |id| id.symbol_id() == parameter))
             || scoping.get_resolved_references(alias).any(|read| {
                 let scope = read.scope_id();
-                scope != body_scope
-                    && (Self::read_crosses_function_boundary(scope, body_scope, ctx)
+                scope != alias_scope
+                    && (Self::read_crosses_function_boundary(scope, alias_scope, ctx)
                         || scoping.find_binding(scope, ident.name) != Some(parameter))
             })
         {
