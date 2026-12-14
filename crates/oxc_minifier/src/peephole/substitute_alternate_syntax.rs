@@ -940,14 +940,15 @@ impl<'a> PeepholeOptimizations {
         };
 
         // Check `r = Array(e > 1 ? e - 1 : 0)`, or `r = []`
-        let r_id_pat_with_info = {
+        let (r_init, r_symbol_id) = {
             let de_r = var_init
                 .declarations
                 .get_mut(idx)
                 .expect("var_init.declarations.len() check above ensures this");
-            match &de_r.init {
+            let Some(init) = &mut de_r.init else { return };
+            match &*init {
                 // Array(e > 1 ? e - 1 : 0) or Array(e)
-                Some(Expression::CallExpression(call)) => {
+                Expression::CallExpression(call) => {
                     if !ctx.is_global_expr("Array", &call.callee) {
                         return;
                     }
@@ -962,7 +963,7 @@ impl<'a> PeepholeOptimizations {
                     }
                     e_ref_count += if result == VerifyArrayArgResult::WithOffset { 2 } else { 1 };
                 }
-                Some(Expression::ArrayExpression(arr)) => {
+                Expression::ArrayExpression(arr) => {
                     if !arr.elements.is_empty() {
                         return;
                     }
@@ -973,8 +974,7 @@ impl<'a> PeepholeOptimizations {
             if de_id.name != r_id_name {
                 return;
             }
-            let de_id_symbol_id = de_id.symbol_id();
-            (&mut de_r.id, de_id_symbol_id)
+            (init, de_id.symbol_id())
         };
 
         // bail out if `e` or `a` is used outside the for-loop
@@ -993,16 +993,9 @@ impl<'a> PeepholeOptimizations {
 
         // Build `var r = [...arguments]` (with optional `.slice(offset)`) and drop test/update/body.
 
-        let r_id_pat = {
-            let (r_id, de_id_symbol_id) = r_id_pat_with_info;
-            // `var r = [...arguments]` / `var r = [...arguments].slice(n)` is not needed
-            // if r is not used by other places because `[...arguments]` does not have a sideeffect
-            // `r` is used once in the for-loop (assignment for each index)
-            (ctx.scoping().get_resolved_references(de_id_symbol_id).count() > 1)
-                .then(|| r_id.take_in(ctx))
-        };
-
-        if let Some(r_id_pat) = r_id_pat {
+        // `r` is used once in the for-loop (assignment for each index)
+        let keep_array = ctx.scoping().get_resolved_references(r_symbol_id).count() > 1;
+        if keep_array {
             let base_arr = Expression::new_array_expression(
                 SPAN,
                 [ArrayExpressionElement::new_spread_element(
@@ -1034,22 +1027,17 @@ impl<'a> PeepholeOptimizations {
                 base_arr
             };
 
-            let new_decl = VariableDeclarator::new(SPAN, r_id_pat, None, Some(arr), false, ctx);
-            // Drop only the copy-loop declarators. Siblings remain in the `var` statement.
-            // Walk removed declarators so refs inside them reach `PassChanges`.
-            for decl in var_init.declarations.drain(leading_var_count..pattern_end) {
-                ctx.drop_variable_declarator(&decl);
-            }
-            var_init.declarations.insert(leading_var_count, new_decl);
-        } else {
-            // The copied array is unused, but sibling declarations still need to survive.
-            for decl in var_init.declarations.drain(leading_var_count..pattern_end) {
-                ctx.drop_variable_declarator(&decl);
-            }
-            // Avoid invalid `for (var; 0;)` when no siblings remain.
-            if var_init.declarations.is_empty() {
-                for_stmt.init = None;
-            }
+            ctx.replace_expression(r_init, arr);
+            var_init.declarations.swap(leading_var_count, idx);
+        }
+        // Drop only the copy-loop declarators. Siblings remain in the `var` statement.
+        let drop_start = leading_var_count + usize::from(keep_array);
+        for decl in var_init.declarations.drain(drop_start..pattern_end) {
+            ctx.drop_variable_declarator(&decl);
+        }
+        // Avoid invalid `for (var; 0;)` when no siblings remain.
+        if var_init.declarations.is_empty() {
+            for_stmt.init = None;
         }
         if let Some(old) = for_stmt.test.take() {
             ctx.drop_expression(&old);
