@@ -518,6 +518,16 @@ fn nested_direct_calls_with_control_flow() {
          export const run = value => read(value);",
         "export const run = value => function(x) { try { return parse(x); } catch { return null; } }(value);",
     );
+    test_smallest(
+        "function f(x) { switch (x) { case 1: return a(); case 2: return b(); default: return c(); } }
+         export const run = x => f(x);",
+        "export const run = x => function(x) { switch (x) { case 1: return a(); case 2: return b(); default: return c(); } }(x);",
+    );
+    test_smallest(
+        "function check(x) { if (x < 0) throw low(); if (x > 10) throw high(); if (x === 5) throw invalid(); return x; }
+         export const run = x => check(x);",
+        "export const run = x => function(x) { if (x < 0) throw low(); if (x > 10) throw high(); if (x === 5) throw invalid(); return x; }(x);",
+    );
 }
 
 #[test]
@@ -661,10 +671,6 @@ fn nested_call_boundaries() {
     test_same_smallest("function f(x = g()) { return x; } export const run = () => f();");
     test_same_smallest(
         "function f() { return g(); } export const run = () => () => () => () => () => f();",
-    );
-    test_same_smallest(
-        "function f(x) { switch (x) { case 1: return a(); case 2: return b(); default: return c(); } }
-         export const run = x => f(x);",
     );
     let large = format!(
         "function f() {{ return {}x{}; }} export const run = () => f();",
