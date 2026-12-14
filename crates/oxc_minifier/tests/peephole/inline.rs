@@ -1,8 +1,8 @@
 use oxc_span::SourceType;
 
 use crate::{
-    CompressOptions, CompressOptionsUnused, test_options, test_options_source_type,
-    test_same_options, test_same_options_source_type, test_smallest,
+    CompressOptions, CompressOptionsUnused, TreeShakeOptions, test_options,
+    test_options_source_type, test_same_options, test_same_options_source_type, test_smallest,
 };
 
 #[test]
@@ -478,6 +478,64 @@ fn readonly_var_reassigned() {
     // `foo` has a write reference, so even though `var foo = 1;` is at the top,
     // inlining is unsafe.
     test_smallest("var foo = 1; foo = 2; log(foo);", "var foo = 1; foo = 2, log(foo);");
+}
+
+// https://github.com/oxc-project/oxc/issues/31308
+#[test]
+fn readonly_var_property_write_prelude() {
+    // Bundled React shape: a `Component.displayName = "…"` assignment before
+    // the constants a closure reads.
+    let source = "export function Badge() { return 'ok'; } Badge.displayName = 'Badge'; var MAX = 3; export function f(v) { return v < MAX; }";
+    let inlined = "export function Badge() { return 'ok'; } Badge.displayName = 'Badge'; export function f(v) { return v < 3; }";
+
+    // Default options: the write could invoke a prototype setter (e.g. on
+    // `Function.prototype`) that calls `f` before `MAX` is assigned, so the
+    // prelude ends and `MAX` keeps its declaration.
+    test_smallest(
+        source,
+        "export function Badge() { return 'ok'; } Badge.displayName = 'Badge'; var MAX = 3; export function f(v) { return v < MAX; }",
+    );
+
+    // `treeshake.property_write_side_effects: false` opts out of setter side
+    // effects — the same assumption that lets the unused-write drop remove
+    // such assignments — so the write stays in the prelude and `MAX` inlines
+    // into the closure read.
+    let options = CompressOptions {
+        treeshake: TreeShakeOptions {
+            property_write_side_effects: false,
+            ..TreeShakeOptions::default()
+        },
+        ..CompressOptions::smallest()
+    };
+    test_options(source, inlined, &options);
+
+    // Only a plain `=` write with side-effect-free object, key, and value
+    // qualifies. An impure initializer, a compound assignment, and an
+    // unknown call still end the prelude under the opt-in.
+    test_options(
+        "export function Badge() {} Badge.x = init(); var MAX = 3; export function f(v) { return v < MAX; }",
+        "export function Badge() {} Badge.x = init(); var MAX = 3; export function f(v) { return v < MAX; }",
+        &options,
+    );
+    test_options(
+        "export function Badge() {} Badge.x += 1; var MAX = 3; export function f(v) { return v < MAX; }",
+        "export function Badge() {} Badge.x += 1; var MAX = 3; export function f(v) { return v < MAX; }",
+        &options,
+    );
+    test_options(
+        "init(); var MAX = 3; export function f(v) { return v < MAX; }",
+        "init(); var MAX = 3; export function f(v) { return v < MAX; }",
+        &options,
+    );
+
+    // A computed key with a side-effect-free expression is as safe as a
+    // static one. (The compressor also folds `'display' + 'Name'` to a
+    // static member access.)
+    test_options(
+        "export function Badge() {} Badge['display' + 'Name'] = 'Badge'; var MAX = 3; export function f(v) { return v < MAX; }",
+        "export function Badge() {} Badge.displayName = 'Badge'; export function f(v) { return v < 3; }",
+        &options,
+    );
 }
 
 #[test]
