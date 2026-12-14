@@ -222,85 +222,119 @@ fn compare_key_names(a: JSStr<'_>, b: JSStr<'_>, options: &SortKeysOptions) -> O
     }
 }
 
-/// Count contiguous groups of statically-named properties, separated by
-/// spreads or blank lines. Replaces the full `collect_property_groups`
-/// call used only for the group-count check.
-fn count_static_groups(
-    object: &ObjectExpression<'_>,
-    source_text: &str,
-    options: &SortKeysOptions,
-) -> usize {
-    let mut count = 0;
-    let mut in_static_group = false;
-
-    for (i, prop) in object.properties.iter().enumerate() {
-        if prop.is_spread() {
-            in_static_group = false;
-            continue;
-        }
-        if prop.key().and_then(oxc_ast::ast::PropertyKey::static_name).is_none() {
-            continue;
-        }
-        if !in_static_group {
-            count += 1;
-            in_static_group = true;
-        }
-        if options.allow_line_separated_groups && i + 1 < object.properties.len() {
-            let text_between = extract_text_between_spans(
-                source_text,
-                prop.span(),
-                object.properties[i + 1].span(),
-            );
-            if has_blank_line(text_between) {
-                in_static_group = false;
-            }
-        }
-    }
-
-    count
-}
-
 fn build_object_fix<'a>(
     object: &'a ObjectExpression<'a>,
     ctx: &LintContext<'a>,
     sort_order: &SortOrder,
     options: &SortKeysOptions,
 ) -> Option<(Span, String)> {
-    let props = collect_fixable_properties(object, ctx, sort_order, options)?;
-    let indices = sorted_property_indices(&props, sort_order, options);
-    let has_nested_fix = props.iter().any(|prop| prop.text.as_ref() != ctx.source_range(prop.span));
-    let needs_reordering = indices.iter().enumerate().any(|(position, index)| position != *index);
+    let groups = collect_fixable_properties(object, ctx, sort_order, options)?;
 
-    if !needs_reordering && !has_nested_fix {
+    // Each group's replacement text, paired with whether its (reordered) last
+    // property already carries the `,` that follows it.
+    let mut parts: Vec<(Cow<'a, str>, bool)> = Vec::with_capacity(groups.len());
+    let mut has_fix = false;
+
+    for (index, group) in groups.iter().enumerate() {
+        let indices = sorted_property_indices(group, sort_order, options);
+        let has_nested_fix =
+            group.iter().any(|prop| prop.text.as_ref() != ctx.source_range(prop.span));
+        let needs_reordering =
+            indices.iter().enumerate().any(|(position, sorted_index)| position != *sorted_index);
+
+        if !needs_reordering && !has_nested_fix {
+            // An already-sorted group keeps its exact source text.
+            let span = Span::new(group[0].span.start, group[group.len() - 1].span.end);
+            parts.push((
+                Cow::Borrowed(ctx.source_range(span)),
+                group[group.len() - 1].consumed_trailing_comma,
+            ));
+            continue;
+        }
+
+        has_fix = true;
+        parts.push(build_group_text(group, &indices, ctx, index + 1 == groups.len()));
+    }
+
+    if !has_fix {
         return None;
     }
 
+    // Pre-compute the capacity we need for the string so we don't need to re-allocate as we build it.
+    let capacity = parts.iter().map(|(text, _)| text.len()).sum::<usize>()
+        + groups
+            .windows(2)
+            .map(|window| {
+                let boundary =
+                    Span::new(window[0][window[0].len() - 1].span.end, window[1][0].span.start);
+                ctx.source_range(boundary).len() + 1
+            })
+            .sum::<usize>();
+    let mut sorted_text = String::with_capacity(capacity);
+    for (index, ((text, consumed_trailing_comma), group)) in
+        parts.iter().zip(groups.iter()).enumerate()
+    {
+        sorted_text.push_str(text);
+        let Some(next_group) = groups.get(index + 1) else { break };
+
+        if !consumed_trailing_comma {
+            sorted_text.push(',');
+        }
+        // Groups are separated by the original text between them, with its
+        // comma moved in front so it follows the reordered last property.
+        let boundary = Span::new(group[group.len() - 1].span.end, next_group[0].span.start);
+        let raw = ctx.source_range(boundary);
+        if let Some((before, after)) = raw.split_once(',') {
+            sorted_text.push_str(before);
+            sorted_text.push_str(after);
+        } else {
+            sorted_text.push_str(raw);
+        }
+    }
+
+    let last_prop = groups.last().and_then(|group| group.last())?;
+    Some((Span::new(groups[0][0].span.start, last_prop.span.end), sorted_text))
+}
+
+/// Build the sorted text of one group of properties.
+///
+/// Returns the group's text and whether its (reordered) last property already
+/// carries the `,` that follows it. `is_last_group` controls whether a
+/// trailing comma absorbed by the original last property of the object has to
+/// be preserved after reordering.
+fn build_group_text<'a>(
+    group: &[FixableProperty<'a>],
+    indices: &[usize],
+    ctx: &LintContext<'a>,
+    is_last_group: bool,
+) -> (Cow<'a, str>, bool) {
     // Derive a canonical inter-property whitespace pattern from the first gap in the source
-    let canonical_ws: Cow<'_, str> = if let [first, second, ..] = props.as_slice() {
+    let canonical_ws: Cow<'_, str> = if let [first, second, ..] = group {
         let raw = ctx.source_range(Span::new(first.span.end, second.span.start));
         raw.split_once(',').map_or(Cow::Borrowed(raw), |(b, a)| Cow::Owned(format!("{b}{a}")))
     } else {
         Cow::Borrowed(" ")
     };
 
-    let preserve_trailing_comma = matches!(
-        (props.last(), indices.last()),
-        (Some(orig_last), Some(&new_last))
-            if orig_last.consumed_trailing_comma && !props[new_last].consumed_trailing_comma
-    );
+    let preserve_trailing_comma = is_last_group
+        && matches!(
+            (group.last(), indices.last()),
+            (Some(orig_last), Some(&new_last))
+                if orig_last.consumed_trailing_comma && !group[new_last].consumed_trailing_comma
+        );
     // Pre-compute the capacity we need for the string so we don't need to re-allocate as we build it.
-    let capacity = props.iter().map(|prop| prop.text.len()).sum::<usize>()
+    let capacity = group.iter().map(|prop| prop.text.len()).sum::<usize>()
         + canonical_ws.len() * (indices.len() - 1)
         + indices[..indices.len() - 1]
             .iter()
-            .filter(|&&idx| !props[idx].consumed_trailing_comma)
+            .filter(|&&idx| !group[idx].consumed_trailing_comma)
             .count()
         + usize::from(preserve_trailing_comma);
     let mut sorted_text = String::with_capacity(capacity);
     for (slot, &idx) in indices.iter().enumerate() {
-        sorted_text.push_str(&props[idx].text);
+        sorted_text.push_str(&group[idx].text);
         if slot + 1 < indices.len() {
-            if !props[idx].consumed_trailing_comma {
+            if !group[idx].consumed_trailing_comma {
                 sorted_text.push(',');
             }
             sorted_text.push_str(&canonical_ws);
@@ -313,7 +347,7 @@ fn build_object_fix<'a>(
         sorted_text.push(',');
     }
 
-    Some((Span::new(props[0].span.start, props[props.len() - 1].span.end), sorted_text))
+    (Cow::Owned(sorted_text), group[indices[indices.len() - 1]].consumed_trailing_comma)
 }
 
 fn collect_fixable_properties<'a>(
@@ -321,15 +355,11 @@ fn collect_fixable_properties<'a>(
     ctx: &LintContext<'a>,
     sort_order: &SortOrder,
     options: &SortKeysOptions,
-) -> Option<Vec<FixableProperty<'a>>> {
+) -> Option<Vec<Vec<FixableProperty<'a>>>> {
     enum SpreadPos {
         Start,
         CanEnd,
         End,
-    }
-
-    if count_static_groups(object, ctx.source_text(), options) != 1 {
-        return None;
     }
 
     // For each property, the source span we'd lift to move it — widened to
@@ -354,7 +384,11 @@ fn collect_fixable_properties<'a>(
     }
 
     let mut spread_pos = SpreadPos::Start;
-    let mut props = Vec::with_capacity(object.properties.len());
+    // Groups of properties that are sorted together. Like the rule's check, a
+    // blank line between two properties starts a new group when
+    // `allow_line_separated_groups` is enabled; otherwise all properties form
+    // one group.
+    let mut groups: Vec<Vec<FixableProperty<'a>>> = Vec::new();
 
     for (i, prop) in object.properties.iter().enumerate() {
         let gap_after = (i + 1 < object.properties.len())
@@ -382,12 +416,25 @@ fn collect_fixable_properties<'a>(
 
         let key = prop.key()?.static_name()?;
 
-        props.push(FixableProperty {
+        let starts_new_group = options.allow_line_separated_groups
+            && groups.last().and_then(|group| group.last()).is_some_and(|prev| {
+                has_blank_line(ctx.source_range(Span::new(prev.span.end, lifted[i].start)))
+            });
+
+        let property = FixableProperty {
             key,
             span: lifted[i],
             text: build_property_text(prop, lifted[i], ctx, sort_order, options),
             consumed_trailing_comma: lifted[i].end > prop.span().end,
-        });
+        };
+
+        if starts_new_group {
+            groups.push(vec![property]);
+        } else if let Some(group) = groups.last_mut() {
+            group.push(property);
+        } else {
+            groups.push(vec![property]);
+        }
 
         if let Some(gap) = gap_after
             && ctx.has_comments_between(gap)
@@ -396,7 +443,7 @@ fn collect_fixable_properties<'a>(
         }
     }
 
-    (!props.is_empty()).then_some(props)
+    (!groups.is_empty()).then_some(groups)
 }
 
 /// Widen `prop_span` to absorb a leading jsdoc anchored at its start and a
@@ -876,6 +923,12 @@ fn test() {
         (
             "var obj = {\u{2028}  c: 1,\u{2028}  d: 2,\u{2028}\u{2029}  a: 3,\u{2028}  b: 4,\u{2028}};",
             Some(serde_json::json!(["asc", { "allowLineSeparatedGroups": true }])),
+        ),
+        // Descending order within every line-separated group (also exercises the fixer's
+        // grouping: nothing to sort, so `--fix` must leave the object untouched).
+        (
+            "var obj = {\n  b: 1,\n  a: 2,\n\n  d: 3,\n  c: 4\n};",
+            Some(serde_json::json!(["desc", { "allowLineSeparatedGroups": true }])),
         ),
         (
             "
@@ -1469,6 +1522,11 @@ fn test() {
         ("var obj = {c:1, [a]:2, b:3}", Some(serde_json::json!(["desc"]))),
         ("var obj = {[c]:1, [B]:2}", Some(serde_json::json!(["asc", { "caseSensitive": false }]))),
         ("var obj = {[a10]:1, [a2]:2}", Some(serde_json::json!(["asc", { "natural": true }]))),
+        // A comment in the gap between line-separated groups still blocks the fix.
+        (
+            "var obj = {\n  b: 1,\n  a: 2,\n\n  /* keep me last */\n  d: 3\n};",
+            Some(serde_json::json!(["asc", { "allowLineSeparatedGroups": true }])),
+        ),
     ];
 
     // Add comprehensive fixer tests: the rule now advertises conditional fixes,
@@ -1746,6 +1804,71 @@ fn test_natural_fix() {
             r#"var obj = {"a2": 2, "a10": 3, "a1\uD800": 1}"#,
             r#"var obj = {"a1\uD800": 1, "a2": 2, "a10": 3}"#,
             Some(serde_json::json!(["asc", { "natural": true }])),
+        ),
+    ];
+    Tester::new::<&str>(SortKeys::NAME, SortKeys::PLUGIN, vec![], vec![]).expect_fix(fix).test();
+}
+
+#[test]
+fn test_line_separated_groups_fix() {
+    use crate::tester::Tester;
+
+    let sort_groups = serde_json::json!(["asc", { "allowLineSeparatedGroups": true }]);
+
+    let fix = vec![
+        // The reported case: every group sorts in place, blank lines preserved.
+        (
+            "var obj = {\n  b: 1,\n  a: 2,\n\n  d: 3,\n  c: 4\n};",
+            "var obj = {\n  a: 2,\n  b: 1,\n\n  c: 4,\n  d: 3\n};",
+            Some(sort_groups.clone()),
+        ),
+        // Only one group unsorted.
+        (
+            "var obj = {\n  a: 1,\n  b: 2,\n\n  d: 3,\n  c: 4\n};",
+            "var obj = {\n  a: 1,\n  b: 2,\n\n  c: 4,\n  d: 3\n};",
+            Some(sort_groups.clone()),
+        ),
+        // An already-sorted group keeps its exact source text.
+        (
+            "var obj = {\n  b: 1,\n  a: 2,\n\n  c: 3,\n  d: 4\n};",
+            "var obj = {\n  a: 2,\n  b: 1,\n\n  c: 3,\n  d: 4\n};",
+            Some(sort_groups.clone()),
+        ),
+        // Three groups, only the middle one unsorted.
+        (
+            "var obj = {\n  a: 1,\n\n  d: 2,\n  c: 3,\n\n  b: 4\n};",
+            "var obj = {\n  a: 1,\n\n  c: 3,\n  d: 2,\n\n  b: 4\n};",
+            Some(sort_groups.clone()),
+        ),
+        // CRLF separators are preserved.
+        (
+            "var obj = {\r\n  b: 1,\r\n  a: 2,\r\n\r\n  d: 3,\r\n  c: 4\r\n};",
+            "var obj = {\r\n  a: 2,\r\n  b: 1,\r\n\r\n  c: 4,\r\n  d: 3\r\n};",
+            Some(sort_groups.clone()),
+        ),
+        // A trailing comma after the last group stays in place.
+        (
+            "var obj = {\n  b: 1,\n  a: 2,\n\n  c: 3,\n  d: 4,\n};",
+            "var obj = {\n  a: 2,\n  b: 1,\n\n  c: 3,\n  d: 4,\n};",
+            Some(sort_groups.clone()),
+        ),
+        // A trailing `// ...` comment lifted with a key travels across a group boundary.
+        (
+            "var obj = {\n  c: 1, // c\n  b: 2,\n\n  a: 3\n};",
+            "var obj = {\n  b: 2,\n  c: 1, // c\n\n  a: 3\n};",
+            Some(sort_groups.clone()),
+        ),
+        // Nested objects sort in the same pass, within their group.
+        (
+            "const values = {\n  b: {\n    z: 2,\n    y: 1,\n  },\n\n  a: 4,\n};",
+            "const values = {\n  b: {\n    y: 1,\n    z: 2,\n  },\n\n  a: 4,\n};",
+            Some(sort_groups.clone()),
+        ),
+        // Spreads around the groups keep working.
+        (
+            "var obj = {\n  ...z,\n  b: 1,\n  a: 2,\n\n  d: 3,\n  c: 4,\n  ...y,\n};",
+            "var obj = {\n  ...z,\n  a: 2,\n  b: 1,\n\n  c: 4,\n  d: 3,\n  ...y,\n};",
+            Some(sort_groups),
         ),
     ];
     Tester::new::<&str>(SortKeys::NAME, SortKeys::PLUGIN, vec![], vec![]).expect_fix(fix).test();
