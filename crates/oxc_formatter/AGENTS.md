@@ -5,7 +5,7 @@ Known divergences live in DIVERGENCES.md.
 
 ## Overview
 
-Prettier compatible JS/TSX formatter (`oxfmt`'s Tier 1 backend), ported from [Biome](https://github.com/biomejs/biome)'s `biome_js_formatter`.
+JS/TSX formatter (`oxfmt`'s Tier 1 backend), ported from [Biome](https://github.com/biomejs/biome)'s `biome_js_formatter`.
 It turns a parsed AST into an IR ("Document") of `FormatElement`s, then prints that IR via the shared `oxc_formatter_core` Printer.
 
 The AST glue under `ast_nodes/generated/` comes from `tasks/ast_tools` (`just ast`).
@@ -110,7 +110,7 @@ so no statement rule applies to it (no `;`, no ASI guard):
 - A root the host reads as statements (`ExpressionRoot::reads_as_statements`) starts one, as an expression statement does (`parentheses::expression::starts_statement`):
   a leading `{`, `function`, `class` or `let[` prints in parens
 
-For now, Svelte is formatted by Prettier, but its `<script>` goes through `prettier-plugin-oxfmt` (`format_with_session`); see `apps/oxfmt`'s AGENTS.md for details.
+For now, Svelte is formatted by Prettier, but its `<script>` goes through `prettier-plugin-oxfmt` (`format_with_session`), from `apps/oxfmt`'s `src/api/text_to_doc_api.rs`.
 
 ## Comments
 
@@ -158,8 +158,11 @@ Three token classes decide a comment's freedom of movement:
 - (3) Delimiter: a body's `{` `}`, a head's `(` `)`, a call's argument `(` `)` and type argument `<` `>`, the `}`-to-keyword gap.
   User content: comments keep their side of it (FORMATTER_POLICY's best-effort position, applied here: "Head-body and operator gaps (class 3)")
 
-Redundant expression parens are formatter-owned, not delimiters (FORMATTER_POLICY):
-a comment inside a dropped pair moves with the content's trailing run; a pair that survives keeps its comments inside (the keeps table below).
+Redundant expression parens are not delimiters: the formatter drops them and re-derives parens by its own rules, so any paren in the output is formatter-owned.
+
+- A comment inside a dropped pair moves with the content's trailing run, behind the terminator, even across a re-printed pair
+  - Never across a re-printed paren that ends up on its own line (the same-line comment keeps its line)
+- The source pair stays user content only where a sub-printer claims it and prints the comment inside (the keeps table below)
 
 ### Moving behind a terminator (class 1)
 
