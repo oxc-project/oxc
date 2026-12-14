@@ -212,7 +212,7 @@ so a joined boundary must not form what it looks for, and a split one must not s
 A parse error is a SAFE failure (the input is left as-is); silent token corruption is the UNSAFE one.
 When triaging a report: don't corrupt → then accept → then pretty-print.
 
-A part in another language (or the host's own, Astro's `{}`) fails alone, printed as written, where its boundary does not depend on it, and the rest formats:
+A part in another language (or the host's own, Astro's frontmatter) fails alone, printed as written, where its boundary does not depend on it, and the rest formats:
 
 - Its boundary is found without its grammar: by delimiters (a fence, a tag, a quote, `}}`) or by tokens only (strings, comments, bracket depth)
 - The language's reader finds the same boundary (a parser's oracle)
