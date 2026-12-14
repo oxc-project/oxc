@@ -169,37 +169,91 @@ impl<'a> PeepholeOptimizations {
     }
 
     /// React Compiler emits `let a; if (...) ...; let b; if (...) ...` (#31309).
-    /// Join the slots after local rewrites so `let b; b = 1` can first become
-    /// `let b = 1`. The next pass can fuse the intervening statements.
+    /// Give assignment folding and single-use inlining first chance at each
+    /// declaration before joining the remaining slots.
     fn join_bare_lets(stmts: &mut ArenaVec<'a, Statement<'a>>, ctx: &mut TraverseCtx<'a>) {
-        let mut target: Option<&mut VariableDeclaration<'a>> = None;
-        let mut changed = false;
-        for stmt in stmts.iter_mut() {
+        let mut target: Option<(usize, &mut VariableDeclaration<'a>)> = None;
+        let mut retry_from = None;
+        let mut iter = stmts.iter_mut().enumerate().peekable();
+        while let Some((index, stmt)) = iter.next() {
             let Statement::VariableDeclaration(decl) = stmt else { continue };
             if decl.kind != VariableDeclarationKind::Let || decl.declare {
                 continue;
             }
-            if let Some(previous) = &mut target
+            // Only the last binding can absorb a following assignment, so
+            // neither move this declaration nor append more bindings to it.
+            if let Some(last) = decl.declarations.last()
+                && last.init.is_none()
+                && let BindingPattern::BindingIdentifier(id) = &last.id
+                && let Some((_, next)) = iter.peek()
+                && Self::may_initialize_let(id, next, ctx)
+            {
+                continue;
+            }
+            if let Some((previous_index, previous)) = &mut target
                 && decl.declarations.iter().all(|d| Self::can_move_bare_let(d, ctx))
             {
                 previous.declarations.append(&mut decl.declarations);
-                changed = true;
+                retry_from.get_or_insert(*previous_index + 1);
             } else {
-                target = Some(decl);
+                target = Some((index, decl));
             }
         }
-        if changed {
-            stmts.retain(|stmt| {
-                !matches!(stmt, Statement::VariableDeclaration(decl) if decl.declarations.is_empty())
-            });
-            ctx.notice_change();
+
+        let Some(start) = retry_from else { return };
+        ctx.notice_change();
+        // Retry only the affected suffix, once. Removing a declaration can
+        // unblock a preceding early return, or expose a run of expressions
+        // that can fuse into a single return. Keep the original output buffer.
+        let mut suffix = stmts.split_off(start);
+        suffix.retain(|stmt| {
+            !matches!(stmt, Statement::VariableDeclaration(decl) if decl.declarations.is_empty())
+        });
+        let mut pending = suffix.into_iter();
+        while let Some(stmt) = pending.next() {
+            Self::minimize_statement(stmt, &mut pending, stmts, ctx);
         }
+    }
+
+    /// A guard such as `enabled() && (x = 1)` can become unconditional
+    /// after inlining. Keep the write adjacent so the next pass can fold
+    /// it into the declaration and propagate the constant.
+    fn may_initialize_let(
+        id: &BindingIdentifier<'a>,
+        stmt: &Statement<'a>,
+        ctx: &TraverseCtx<'a>,
+    ) -> bool {
+        let expr = match stmt {
+            Statement::ExpressionStatement(s) => &s.expression,
+            Statement::ReturnStatement(s) => {
+                let Some(expr) = &s.argument else { return false };
+                expr
+            }
+            Statement::ThrowStatement(s) => &s.argument,
+            Statement::IfStatement(s) => &s.test,
+            Statement::SwitchStatement(s) => &s.discriminant,
+            _ => return false,
+        };
+        let first = match expr {
+            Expression::SequenceExpression(seq) => &seq.expressions[0],
+            _ => expr,
+        };
+        let Expression::LogicalExpression(logical) = first else { return false };
+        let Expression::AssignmentExpression(assign) = &logical.right else { return false };
+        let AssignmentTarget::AssignmentTargetIdentifier(write) = &assign.left else {
+            return false;
+        };
+        // A plain flag has already had its constant propagated on the
+        // in-order walk. More complex guards may need another pass.
+        assign.operator.is_assign()
+            && write.name == id.name
+            && !logical.left.is_identifier_reference()
+            && assign.right.evaluate_value(ctx).is_some()
     }
 
     fn can_move_bare_let(decl: &VariableDeclarator<'a>, ctx: &TraverseCtx<'a>) -> bool {
         let BindingPattern::BindingIdentifier(id) = &decl.id else { return false };
         let Some(symbol_id) = id.symbol_id.get() else { return false };
-        // A leading assignment may have supplied an initializer since traversal.
         if decl.init.is_some()
             || decl.type_annotation.is_some()
             || decl.definite
@@ -876,6 +930,8 @@ impl<'a> PeepholeOptimizations {
                         ctx.replace_expression_with(&mut if_stmt.test, |test, ctx| {
                             Self::minimize_not(test.span(), test, ctx, true)
                         });
+                        // Inverting `!x || !(x = f())` exposes `x && (x = f())`.
+                        Self::minimize_logical_expression(&mut if_stmt.test, ctx);
                         ctx.replace_statement(&mut if_stmt.consequent, alternate);
                     }
 

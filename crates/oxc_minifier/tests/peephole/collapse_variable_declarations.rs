@@ -150,9 +150,11 @@ mod join_vars {
     #[test]
     fn join_bare_lets_across_statements() {
         // React Compiler memo slots (#31309). Joining them exposes the return sequence.
-        test(
+        crate::test_options_with_iterations(
             "function f() { let x; if (a) x = 1; let y; if (b) y = 2; let z; if (c) z = 3; return [x, y, z]; }",
             "function f() { let x, y, z; return a && (x = 1), b && (y = 2), c && (z = 3), [x, y, z]; }",
+            1,
+            &crate::default_options(),
         );
         test("let a; var b = f(); let x, y; use(x, y);", "let a, x, y; var b = f(); use(x, y);");
         test(
@@ -165,6 +167,25 @@ mod join_vars {
         );
         let options = crate::CompressOptions { join_vars: false, ..crate::default_options() };
         crate::test_same_options("let a; f(); let b; use(a, b);", &options);
+    }
+
+    #[test]
+    fn join_bare_lets_before_simplifying_early_returns() {
+        // Reduced from react-docgen. The removed slot unblocks guard inversion,
+        // which in turn exposes a logical assignment. Both fit in the first pass.
+        crate::test_options_with_iterations(
+            "export function f() { let x = get(); if (!x) return; x = resolve(x); if (!x) return; let y; if (a) y = b(); use(x, y); }",
+            "export function f() { let x = get(), y; (x &&= resolve(x)) && (a && (y = b()), use(x, y)); }",
+            1,
+            &crate::CompressOptions::smallest(),
+        );
+        // The traversal removes explicit undefined before the list is joined.
+        crate::test_options_with_iterations(
+            "export function f(a, b) { let x; if (a) x = 1; let y = undefined; if (b) y = 2; return [x, y]; }",
+            "export function f(a, b) { let x, y; return a && (x = 1), b && (y = 2), [x, y]; }",
+            1,
+            &crate::CompressOptions::smallest(),
+        );
     }
 
     #[test]
@@ -183,6 +204,16 @@ mod join_vars {
         crate::test_smallest(
             "export function f(a, b) { let t; if (a) t = b(); let x; x = 1; return x === 1 ? [t, x] : b(t); }",
             "export function f(a, b) { let t; return a && (t = b()), [t, 1]; }",
+        );
+        // Inlining enabled() exposes the assignment on the next pass.
+        crate::test_smallest(
+            "function enabled() { return true; } export function f(a, b) { let t; if (a) t = b(); let x; if (enabled()) x = 1; return x === 1 ? [t, x] : b(t); }",
+            "export function f(a, b) { let t; return a && (t = b()), [t, 1]; }",
+        );
+        // Appending y to x instead of t would also block the initializer.
+        crate::test_smallest(
+            "function enabled() { return true; } export function f(a, b) { let t; if (a) t = b(); let x; if (enabled()) x = 1; let y; if (b) y = b(); return x === 1 ? [t, x, y] : b(t); }",
+            "export function f(a, b) { let t, y; return a && (t = b()), b && (y = b()), [t, 1, y]; }",
         );
     }
 }

@@ -80,7 +80,7 @@ impl<'a> PeepholeOptimizations {
         // Save this before later references are visited. By the time we join
         // declarations the whole statement list has already been traversed.
         if declaration_kind == VariableDeclarationKind::Let
-            && decl.init.is_none()
+            && decl.init.as_ref().is_none_or(|init| ctx.is_expression_undefined(init))
             && !ctx.state.symbols.seen_references.has_bit(symbol_id.index())
         {
             return ValueOrigin::BareLet;
