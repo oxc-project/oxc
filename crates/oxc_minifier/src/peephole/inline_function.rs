@@ -677,15 +677,29 @@ impl<'a> FunctionInliner<'a, '_> {
         self.destination = previous;
     }
 
-    fn visit_callee(&mut self, callee: &mut Expression<'a>, pure: &mut bool, direct_call: bool) {
-        if matches!(callee, Expression::Identifier(_)) {
-            if (!self.in_function || direct_call)
-                && let Some(index) = self.lookup_candidate(callee)
-            {
-                self.try_place_expression(callee, index, Some(pure), None);
+    fn visit_callee(
+        &mut self,
+        callee: &mut Expression<'a>,
+        pure: Option<&mut bool>,
+        direct_call: bool,
+    ) {
+        if self.remaining == 0 {
+            return;
+        }
+        match callee {
+            Expression::Identifier(_) => {
+                if (!self.in_function || direct_call)
+                    && let Some(index) = self.lookup_candidate(callee)
+                {
+                    self.try_place_expression(callee, index, pure, None);
+                }
             }
-        } else {
-            self.visit_expression(callee);
+            Expression::ConditionalExpression(cond) if direct_call => {
+                self.visit_expression(&mut cond.test);
+                self.visit_callee(&mut cond.consequent, None, true);
+                self.visit_callee(&mut cond.alternate, None, true);
+            }
+            _ => self.visit_expression(callee),
         }
     }
 }
@@ -773,7 +787,7 @@ impl<'a> VisitJsMut<'a> for FunctionInliner<'a, '_> {
         if self.remaining == 0 {
             return;
         }
-        self.visit_callee(&mut it.callee, &mut it.pure, !it.optional);
+        self.visit_callee(&mut it.callee, Some(&mut it.pure), !it.optional);
         self.visit_arguments(&mut it.arguments);
     }
 
@@ -781,7 +795,7 @@ impl<'a> VisitJsMut<'a> for FunctionInliner<'a, '_> {
         if self.remaining == 0 {
             return;
         }
-        self.visit_callee(&mut it.callee, &mut it.pure, false);
+        self.visit_callee(&mut it.callee, Some(&mut it.pure), false);
         self.visit_arguments(&mut it.arguments);
     }
 
