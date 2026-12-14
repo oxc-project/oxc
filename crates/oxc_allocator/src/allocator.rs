@@ -541,23 +541,6 @@ impl Allocator {
         self.arena.reset();
     }
 
-    /// Reset this allocator, and return all its chunks except the current one to the parent allocator
-    /// (the global allocator by default).
-    ///
-    /// Same as [`reset`], but keeps only the current chunk, and no spare chunks for a next round.
-    /// The allocator pool uses it, so an [`Allocator`] waiting in the pool holds little memory,
-    /// and other code can use the rest meanwhile.
-    ///
-    /// [`reset`]: Allocator::reset
-    //
-    // `#[inline(always)]` because just delegates to `Arena` method
-    #[cfg(feature = "pool")]
-    #[expect(clippy::inline_always)]
-    #[inline(always)]
-    pub(crate) fn reset_and_shrink(&mut self) {
-        self.arena.reset_and_shrink();
-    }
-
     /// Calculate the total capacity of this [`Allocator`] including all chunks, in bytes.
     ///
     /// This includes spare chunks which [`reset`] kept for the next round.

@@ -163,36 +163,6 @@ fn all_chunks_come_from_parent() {
 }
 
 #[test]
-fn reset_and_shrink_frees_all_chunks_except_current() {
-    static PARENT: CountingAlloc = CountingAlloc::new();
-
-    let num_chunks = 3;
-
-    let mut arena = Arena::new_in_parent(&PARENT);
-    for _ in 0..num_chunks {
-        alloc_in_new_chunk(&arena);
-    }
-    assert_eq!(PARENT.num_allocs(), num_chunks);
-
-    arena.reset_and_shrink();
-    let Events { allocs, deallocs } = PARENT.events();
-    assert_eq!(deallocs.len(), num_chunks - 1);
-    let current_chunk = allocs.last().unwrap();
-    assert!(
-        !deallocs.contains(current_chunk),
-        "current chunk must not be freed by `reset_and_shrink`"
-    );
-
-    // Arena still works, and uses the chunk it kept
-    arena.alloc(1u64);
-    assert_eq!(PARENT.num_allocs(), num_chunks);
-
-    drop(arena);
-    assert_eq!(PARENT.num_deallocs(), num_chunks);
-    PARENT.assert_all_freed();
-}
-
-#[test]
 fn reset_keeps_chunks_for_next_round() {
     static PARENT: CountingAlloc = CountingAlloc::new();
 

@@ -103,28 +103,6 @@ impl<const MIN_ALIGN: usize> Arena<MIN_ALIGN> {
             );
         }
     }
-
-    /// Reset this arena, and return all its chunks except the current one to the arena's parent allocator
-    /// (the global allocator by default).
-    ///
-    /// Same as [`reset`], but the arena keeps no spare chunks for a next round.
-    /// It keeps only the current chunk, whatever its size.
-    ///
-    /// [`reset`]: Arena::reset
-    pub fn reset_and_shrink(&mut self) {
-        // SAFETY: Takes `&mut self`, so no allocations are in use. `self.parent` never changes after
-        // the `Arena` is created, so all non-fixed-size chunks were allocated from `self.parent`.
-        unsafe {
-            dealloc_chunk_list(self.spare_chunk_footer_ptr.take(), self.parent);
-            if let Some(current_footer_ptr) = self.current_chunk_footer_ptr.get() {
-                let prev_footer_ptr =
-                    current_footer_ptr.as_ref().previous_chunk_footer_ptr.replace(None);
-                dealloc_chunk_list(prev_footer_ptr, self.parent);
-            }
-        }
-        // Only the current chunk is left, so this just rewinds the cursor
-        self.reset();
-    }
 }
 
 /// `Drop` implementation for `Arena`.
@@ -195,7 +173,7 @@ unsafe fn dealloc_chunk(
             // SAFETY: Caller guarantees that `footer_ptr` points to a valid `ChunkFooter`,
             // and `is_fixed_size` indicates that the chunk is fixed-size.
             // Fixed-size `Arena`s only ever have 1 chunk, so this is only reached when the `Arena` is dropped
-            // (`reset` and `reset_and_shrink` never deallocate an `Arena`'s only chunk).
+            // (`reset` never deallocates an `Arena`'s only chunk).
             // The `Arena` holds one of the chunk's ownerships
             // (`Arena::from_fixed_size_block` requires that an `Arena` which doesn't own the chunk is not dropped),
             // and it does not use the chunk again.
