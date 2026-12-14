@@ -457,6 +457,21 @@ impl<'a> PatternParser<'a> {
     fn parse_extended_atom(&mut self) -> Result<Option<ast::Term<'a>>> {
         let span_start = self.reader.offset();
 
+        // Only these can start a dot, an escape, a class, a group or a quantifier.
+        // For anything else, go straight to ExtendedPatternCharacter.
+        if !self.reader.peek().is_some_and(|cp| {
+            cp == '.' as u32
+                || cp == '\\' as u32
+                || cp == '[' as u32
+                || cp == '(' as u32
+                || cp == '*' as u32
+                || cp == '+' as u32
+                || cp == '?' as u32
+                || cp == '{' as u32
+        }) {
+            return Ok(self.parse_extended_pattern_character(span_start));
+        }
+
         // .
         if self.reader.eat('.') {
             return Ok(Some(ast::Term::Dot(ast::Dot {
@@ -516,20 +531,21 @@ impl<'a> PatternParser<'a> {
             ));
         }
 
-        // ExtendedPatternCharacter
-        let escape_kind = self.reader.peek_escape_kind();
-        if let Some(cp) = self.consume_extended_pattern_character() {
-            return Ok(Some(ast::Term::Character(ArenaBox::new_in(
-                ast::Character {
-                    span: self.span_factory.create(span_start, self.reader.offset()),
-                    kind: Self::escape_kind_to_character_kind(escape_kind),
-                    value: cp,
-                },
-                self,
-            ))));
-        }
+        Ok(self.parse_extended_pattern_character(span_start))
+    }
 
-        Ok(None)
+    // ExtendedPatternCharacter
+    fn parse_extended_pattern_character(&mut self, span_start: u32) -> Option<ast::Term<'a>> {
+        let escape_kind = self.reader.peek_escape_kind();
+        let cp = self.consume_extended_pattern_character()?;
+        Some(ast::Term::Character(ArenaBox::new_in(
+            ast::Character {
+                span: self.span_factory.create(span_start, self.reader.offset()),
+                kind: Self::escape_kind_to_character_kind(escape_kind),
+                value: cp,
+            },
+            self,
+        )))
     }
 
     // ```
