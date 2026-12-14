@@ -449,6 +449,21 @@ fn commonjs_wrapper_names() {
 }
 
 #[test]
+fn reused_slot_becomes_live_in_a_nested_scope() {
+    // A sibling can reuse the local's slot. Its captured parameter then needs
+    // that slot in the arrow, but the next sibling is free to reuse it again.
+    test(
+        "function a(local) { return local }
+         function b(captured) { return inner => captured + inner }
+         function c(other) { return other }",
+        "function a(slot_0) { return slot_0 }
+         function b(slot_0) { return slot_1 => slot_0 + slot_1 }
+         function c(slot_0) { return slot_0 }",
+        &MangleOptions { debug: true, ..MangleOptions::default() },
+    );
+}
+
+#[test]
 fn non_mangleable_symbols_do_not_consume_slots() {
     let options = MangleOptions { debug: true, ..MangleOptions::default() };
 

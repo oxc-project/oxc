@@ -17,7 +17,7 @@ use oxc_ast::{
 };
 use oxc_data_structures::inline_string::InlineString;
 use oxc_ecmascript::BoundNames;
-use oxc_semantic::{AstNodes, Reference, Scoping, Semantic, SemanticBuilder, Stats, SymbolId};
+use oxc_semantic::{AstNodes, Scoping, Semantic, SemanticBuilder, Stats, SymbolId};
 use oxc_span::SourceType;
 use oxc_str::{ArenaIdentHashSet, CompactStr, Ident};
 
@@ -644,10 +644,10 @@ impl<'a> SlotAssignment<'a> {
             iter::repeat_n(SLOT_UNASSIGNED, scoping.symbols_len()),
             &allocator,
         );
-        // Stores the lived scope ids for each slot. Keyed by slot number. Symbol count is the
-        // upper bound on slots.
+        // Defer allocation until a binding is used outside its own scope.
+        // None represents an empty set of descendant scopes.
         let mut slot_liveness =
-            ArenaVec::<BitSet>::with_capacity_in(scoping.symbols_len(), &allocator);
+            ArenaVec::<Option<BitSet>>::with_capacity_in(scoping.symbols_len(), &allocator);
         let mut tmp_bindings = ArenaVec::with_capacity_in(100, &allocator);
         let mut reusable_slots = ArenaVec::new_in(&allocator);
         // Pre-computed BitSet for ancestor membership tests - reused across iterations
@@ -681,7 +681,7 @@ impl<'a> SlotAssignment<'a> {
             }
             tmp_bindings.sort_unstable();
 
-            let mut slot = slot_liveness.len();
+            let slot = slot_liveness.len();
 
             reusable_slots.clear();
             reusable_slots.extend(
@@ -689,7 +689,9 @@ impl<'a> SlotAssignment<'a> {
                 slot_liveness
                     .iter()
                     .enumerate()
-                    .filter(|(_, slot_liveness)| !slot_liveness.has_bit(scope_id.index()))
+                    .filter(|(_, live)| {
+                        live.as_ref().is_none_or(|bits| !bits.has_bit(scope_id.index()))
+                    })
                     .map(
                         // `slot_liveness` is an arena `Vec`, so its indexes cannot exceed `u32::MAX`
                         #[expect(clippy::cast_possible_truncation)]
@@ -705,13 +707,7 @@ impl<'a> SlotAssignment<'a> {
             #[expect(clippy::cast_possible_truncation)]
             reusable_slots.extend((slot as Slot)..(slot + remaining_count) as Slot);
 
-            slot += remaining_count;
-            if slot_liveness.len() < slot {
-                slot_liveness.extend(
-                    iter::repeat_with(|| BitSet::new_in(scoping.scopes_len(), allocator))
-                        .take(remaining_count),
-                );
-            }
+            slot_liveness.extend(repeat_with(|| None).take(remaining_count));
 
             // Pre-compute the set of ancestors from root to scope_id (exclusive) for O(1) tests.
             ancestor_set.clear();
@@ -740,21 +736,16 @@ impl<'a> SlotAssignment<'a> {
                 // (for cases like `function foo() { { var x; let y; } }`).
                 let declared_scope_id =
                     ast_nodes.get_node(scoping.symbol_declaration(symbol_id)).scope_id();
-                let redeclared_scope_ids = scoping
-                    .symbol_redeclarations(symbol_id)
-                    .iter()
-                    .map(|r| ast_nodes.get_node(r.declaration).scope_id());
-                let referenced_scope_ids =
-                    scoping.get_resolved_references(symbol_id).map(Reference::scope_id);
 
-                // The scopes this symbol is alive in: for each use, walk up to (but not including)
-                // `scope_id`, marking the descendant scopes it passes through.
-                let slot_liveness_bitset = &mut slot_liveness[assigned_slot as usize];
-                for used_scope_id in referenced_scope_ids
-                    .chain(redeclared_scope_ids)
-                    .chain([declared_scope_id])
-                    .chain(catch_body_scope_id)
-                {
+                // Only nonlocal uses need a liveness walk. Allocate once per slot, outside
+                // the ancestor loop, and keep its bits when a sibling reuses the slot.
+                let live = &mut slot_liveness[assigned_slot as usize];
+                let mut mark_live = |used_scope_id| {
+                    if used_scope_id == scope_id {
+                        return;
+                    }
+                    let slot_liveness_bitset =
+                        live.get_or_insert_with(|| BitSet::new_in(scoping.scopes_len(), allocator));
                     for ancestor_id in scoping.scope_ancestors(used_scope_id) {
                         let ancestor_index = ancestor_id.index();
                         // Stop when we reach scope_id or any of its ancestors
@@ -776,6 +767,17 @@ impl<'a> SlotAssignment<'a> {
                         }
                         slot_liveness_bitset.set_bit(ancestor_index);
                     }
+                };
+
+                for reference in scoping.get_resolved_references(symbol_id) {
+                    mark_live(reference.scope_id());
+                }
+                for redeclaration in scoping.symbol_redeclarations(symbol_id) {
+                    mark_live(ast_nodes.get_node(redeclaration.declaration).scope_id());
+                }
+                mark_live(declared_scope_id);
+                if let Some(body_scope_id) = catch_body_scope_id {
+                    mark_live(body_scope_id);
                 }
             }
 
