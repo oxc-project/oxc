@@ -1,6 +1,6 @@
 use oxc_formatter_core::{CoreFormatOptions, FormatOptions};
 use oxc_formatter_json::{
-    BracketSpacing, Expand, JsonFormatOptions, JsonVariant, QuoteProps, TrailingCommas,
+    BracketSpacing, JsonFormatOptions, JsonVariant, ObjectWrap, QuoteProperties, TrailingCommas,
 };
 
 use super::super::oxfmtrc::{
@@ -36,9 +36,9 @@ pub fn to_oxc_formatter_json(
     }
     // [Prettier] objectWrap: "preserve" | "collapse"
     if let Some(wrap) = config.object_wrap {
-        options.expand = match wrap {
-            ObjectWrapConfig::Preserve => Expand::Auto,
-            ObjectWrapConfig::Collapse => Expand::Never,
+        options.object_wrap = match wrap {
+            ObjectWrapConfig::Preserve => ObjectWrap::Preserve,
+            ObjectWrapConfig::Collapse => ObjectWrap::Collapse,
         };
     }
     // [Prettier] singleQuote: boolean
@@ -47,10 +47,10 @@ pub fn to_oxc_formatter_json(
     }
     // [Prettier] quoteProps: "as-needed" | "consistent" | "preserve"
     if let Some(quote_props) = config.quote_props {
-        options.quote_props = match quote_props {
-            QuotePropsConfig::AsNeeded => QuoteProps::AsNeeded,
-            QuotePropsConfig::Consistent => QuoteProps::Consistent,
-            QuotePropsConfig::Preserve => QuoteProps::Preserve,
+        options.quote_properties = match quote_props {
+            QuotePropsConfig::AsNeeded => QuoteProperties::AsNeeded,
+            QuotePropsConfig::Consistent => QuoteProperties::Consistent,
+            QuotePropsConfig::Preserve => QuoteProperties::Preserve,
         };
     }
 

@@ -114,7 +114,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for FormatOpeningElement<'a, '_> {
                         write!(f, [soft_line_indent_or_space(&attributes)]);
                     }
 
-                    let force_bracket_same_line = f.options().bracket_same_line.value();
+                    let force_bracket_same_line = f.options().bracket_same_line;
                     let wants_bracket_same_line = attributes.is_empty() && !name_has_comment;
 
                     if self.is_self_closing {

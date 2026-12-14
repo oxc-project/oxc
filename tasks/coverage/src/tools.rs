@@ -17,8 +17,8 @@ use oxc::{
 };
 use oxc_estree_tokens::{ESTreeTokenOptions, to_estree_tokens_pretty_json};
 use oxc_formatter::{
-    ArrowParentheses, AttributePosition, BracketSameLine, BracketSpacing, Expand, JsFormatOptions,
-    QuoteProperties, QuoteStyle, Semicolons, TrailingCommas,
+    ArrowParentheses, BracketSpacing, JsFormatOptions, ObjectWrap, QuoteProperties, QuoteStyle,
+    Semicolons, TrailingCommas,
 };
 use oxc_formatter_core::{IndentStyle, IndentWidth, LineEnding, LineWidth};
 use rayon::prelude::*;
@@ -453,9 +453,9 @@ fn get_formatter_options_list() -> [JsFormatOptions; 3] {
             semicolons: Semicolons::AsNeeded,
             arrow_parentheses: ArrowParentheses::AsNeeded,
             bracket_spacing: BracketSpacing::from(false),
-            bracket_same_line: BracketSameLine::from(false),
-            attribute_position: AttributePosition::Multiline,
-            expand: Expand::Never,
+            bracket_same_line: false,
+            single_attribute_per_line: true,
+            object_wrap: ObjectWrap::Collapse,
             ..Default::default()
         },
         JsFormatOptions {

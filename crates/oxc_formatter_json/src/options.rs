@@ -42,13 +42,13 @@ pub struct JsonFormatOptions {
     // Used by: JSON, JSONC, JSON5
     pub bracket_spacing: BracketSpacing,
     // Used by: JSON, JSONC, JSON5
-    pub expand: Expand,
+    pub object_wrap: ObjectWrap,
     // Used by: JSONC, JSON5
     pub trailing_commas: TrailingCommas,
     // Used by: JSON5
     pub single_quote: SingleQuote,
     // Used by: JSON5
-    pub quote_props: QuoteProps,
+    pub quote_properties: QuoteProperties,
 }
 
 impl JsonFormatOptions {
@@ -87,7 +87,7 @@ impl JsonFormatOptions {
         }
         let is_single_quote = self.single_quote.value();
         // `quoteProps: "preserve"` + `singleQuote: false` pins to `"` (JSON-with-comments mode).
-        if matches!(self.quote_props, QuoteProps::Preserve) && !is_single_quote {
+        if matches!(self.quote_properties, QuoteProperties::Preserve) && !is_single_quote {
             return b'"';
         }
 
@@ -109,7 +109,7 @@ impl JsonFormatOptions {
 /// Whether and when to quote object keys.
 /// Mirrors Prettier's `quoteProps`: when (and whether) object keys keep their quotes.
 #[derive(Clone, Copy, Debug, Default, Eq, Hash, PartialEq)]
-pub enum QuoteProps {
+pub enum QuoteProperties {
     /// `quoteProps: "as-needed"`.
     /// Drop quotes from keys that are valid identifier names,
     /// quote the rest (numeric-string keys like `"1.5"` stay quoted in json5).
@@ -165,12 +165,12 @@ impl From<bool> for BracketSpacing {
 /// Whether objects keep their authored multi-line shape or collapse to one line when they fit.
 /// Mirrors Prettier's `objectWrap` option.
 #[derive(Clone, Copy, Debug, Default, Eq, Hash, PartialEq)]
-pub enum Expand {
-    /// `objectWrap: "preserve"`. Stays multi-line when the source has a newline right after `{`.
+pub enum ObjectWrap {
+    /// Stays multi-line when the source has a newline right after `{`.
     #[default]
-    Auto,
-    /// `objectWrap: "collapse"`. Collapses when it fits regardless of authored shape.
-    Never,
+    Preserve,
+    /// Collapses when it fits regardless of authored shape.
+    Collapse,
 }
 
 /// Whether to print a trailing comma after the last entry of a multi-line object/array.
