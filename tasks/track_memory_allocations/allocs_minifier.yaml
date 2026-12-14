@@ -38,8 +38,8 @@ pdf.mjs:
   sys deallocs: 1944
   sys alloc bytes: 5506031 # 5.51 MB
   sys peak growth: 3693601 # 3.69 MB
-  arena allocs: 13659
-  arena reallocs: 1400
+  arena allocs: 13688
+  arena reallocs: 1396
   arena size: 5491768 # 5.49 MB
 
 antd.js:
@@ -71,6 +71,6 @@ kitchen-sink.tsx:
   sys deallocs: 370
   sys alloc bytes: 6008997 # 6.01 MB
   sys peak growth: 3707674 # 3.71 MB
-  arena allocs: 17007
-  arena reallocs: 866
+  arena allocs: 17026
+  arena reallocs: 863
   arena size: 7835432 # 7.84 MB

@@ -1,6 +1,8 @@
 use oxc_ecmascript::constant_evaluation::ConstantValue;
 use oxc_syntax::reference::ReferenceFlags;
 
+use crate::peephole::PeepholeOptimizations;
+
 /// The kind of fresh value a binding was initialized with, or `None` when the
 /// value may alias another binding (or is untracked).
 ///
@@ -200,7 +202,7 @@ impl SymbolValue<'_> {
     /// Constants with one read can always be inlined without duplication:
     /// `const value = "a long string"; use(value)` -> `use("a long string")`.
     ///
-    /// With multiple reads, only integers in `-99..=999`, strings with `len() <= 3`,
+    /// With multiple reads, only cheap numeric literals, strings with `len() <= 3`,
     /// booleans, `null`, and `undefined` can be inlined. Bindings with writes or an
     /// implicit `undefined` cannot be inlined.
     ///
@@ -222,11 +224,27 @@ impl SymbolValue<'_> {
     pub fn can_inline_constant(constant: &ConstantValue<'_>, references: ReferenceCounts) -> bool {
         references.has_single_read()
             || match constant {
-                ConstantValue::Number(n) => n.fract() == 0.0 && *n >= -99.0 && *n <= 999.0,
+                ConstantValue::Number(value) => Self::can_inline_number(*value, references),
                 ConstantValue::BigInt(_) => false,
                 // A lone surrogate is 3 bytes but prints as a 6-character escape.
                 ConstantValue::String(s) => s.as_str().is_some_and(|s| s.len() <= 3),
                 ConstantValue::Boolean(_) | ConstantValue::Undefined | ConstantValue::Null => true,
             }
+    }
+
+    /// Keep inlining short numbers even with many reads: names can be longer
+    /// than one byte, especially in scripts. For longer numbers, removing
+    /// `var x=N;` and the first read leaves eight bytes for extra copies:
+    /// `(printed_len - 1) * (reads - 1) <= 8` for a one-byte mangled name.
+    fn can_inline_number(value: f64, references: ReferenceCounts) -> bool {
+        if (-99.0..=999.0).contains(&value) && value.fract() == 0.0 {
+            return true;
+        }
+        let max_len = match references.reads {
+            2 => 9,
+            3 => 5,
+            _ => 3,
+        };
+        PeepholeOptimizations::number_literal_source_len(value).is_some_and(|len| len <= max_len)
     }
 }
