@@ -15,7 +15,9 @@ const Foo = getTrue() ? function Foo() {
 		t0 = $[0];
 	}
 	return t0;
-} : function Foo() {
+} : 
+// @dynamicGating:{"source":"shared-runtime"}
+function Foo() {
 	"use memo if(getTrue)";
 	return <div>hello world</div>;
 };

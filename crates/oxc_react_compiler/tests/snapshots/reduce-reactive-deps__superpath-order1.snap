@@ -49,10 +49,12 @@ export const FIXTURE_ENTRYPOINT = {
 			props: {},
 			cond: false
 		},
+		(
+		// test that we preserve nullthrows
 		{
 			props: { a: { b: undefined } },
 			cond: true
-		},
+		}),
 		{
 			props: { a: undefined },
 			cond: true

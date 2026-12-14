@@ -22,6 +22,7 @@ function Component() {
 }
 function useDispatch() {
 	"use no memo";
+	// skip compilation to make it easier to debug the above function
 	return (...values) => {
 		console.log(...values);
 	};
