@@ -11,10 +11,11 @@ use rustc_hash::FxHashSet;
 use oxc_allocator::{Allocator, ArenaBox, ArenaVec, GetAllocator, ReplaceWith};
 use oxc_ast::{
     ast::{
-        Argument, AssignmentOperator, AssignmentTarget, BindingIdentifier, BindingPattern,
-        Expression, Function, IdentifierName, LogicalExpression, LogicalOperator, ObjectExpression,
-        ObjectMethodKind, ObjectMethodProperty, ObjectProperty, ObjectPropertyKind, Program,
-        PropertyKey, Statement, VariableDeclarationKind, VariableDeclarator,
+        Argument, ArrowFunctionBody, ArrowFunctionExpression, AssignmentOperator, AssignmentTarget,
+        BindingIdentifier, BindingPattern, Expression, Function, IdentifierName, LogicalExpression,
+        LogicalOperator, ObjectExpression, ObjectMethodKind, ObjectMethodProperty, ObjectProperty,
+        ObjectPropertyKind, Program, PropertyKey, Statement, VariableDeclarationKind,
+        VariableDeclarator,
     },
     builder::AstBuilder,
 };
@@ -175,7 +176,7 @@ fn generate_deserializers(
         }}
 
         /* IF LINTER */
-        class AstNode {{
+        const AstNode = class {{
             #loc = null;
             constructor(type) {{
                 this.type = type;
@@ -192,7 +193,7 @@ fn generate_deserializers(
                     enumerable: true,
                 }});
             }}
-        }}
+        }};
 
         // V8 initially gives `AstNode` objects space for 10 properties in-object (including `#loc`).
         // When the 7th `AstNode` is created, V8 shrinks that to the most properties any `AstNode`
@@ -218,18 +219,23 @@ fn generate_deserializers(
         /* END_IF */
 
         /* IF !LINTER */
-        export function deserialize(buffer, sourceText, sourceStartPos, sourceByteLen) {{
+        export const deserialize = (buffer, sourceText, sourceStartPos, sourceByteLen) => {{
             return deserializeWith(buffer, sourceText, sourceStartPos, sourceByteLen, deserializeRawTransferData);
-        }}
+        }};
         /* END_IF */
 
         /* IF LINTER */
-        export function deserializeProgramOnly(buffer, sourceText, sourceStartPos, sourceByteLen) {{
+        export const deserializeProgramOnly = (buffer, sourceText, sourceStartPos, sourceByteLen) => {{
             return deserializeWith(buffer, sourceText, sourceStartPos, sourceByteLen, deserializeProgram);
-        }}
+        }};
         /* END_IF */
 
-        function deserializeWith(buffer, sourceTextInput, sourceStartPosInput, sourceByteLen, deserialize) {{
+        export const resetBuffer = () => {{
+            // Clear buffer and source text strings to allow them to be garbage collected
+            uint8 = int32 = float64 = sourceText = sourceTextLatin = undefined;
+        }};
+
+        const deserializeWith = (buffer, sourceTextInput, sourceStartPosInput, sourceByteLen, deserialize) => {{
             uint8 = buffer;
             int32 = buffer.int32;
             float64 = buffer.float64;
@@ -258,12 +264,7 @@ fn generate_deserializers(
             const data = deserialize(int32[{data_pointer_pos_32}]);
             resetBuffer();
             return data;
-        }}
-
-        export function resetBuffer() {{
-            // Clear buffer and source text strings to allow them to be garbage collected
-            uint8 = int32 = float64 = sourceText = sourceTextLatin = undefined;
-        }}
+        }};
     ");
 
     // Type definition for deserialize.js (linter variant)
@@ -593,9 +594,9 @@ fn generate_struct(
 
     #[rustfmt::skip]
     write_it!(code, "
-        function {fn_name}(pos) {{
+        const {fn_name} = (pos) => {{
             {body}
-        }}
+        }};
     ");
 }
 
@@ -996,9 +997,9 @@ fn generate_enum(
 
     #[rustfmt::skip]
     write_it!(code, "
-        function {fn_name}(pos) {{
+        const {fn_name} = (pos) => {{
             {body}
-        }}
+        }};
     ");
 }
 
@@ -1053,9 +1054,9 @@ fn generate_primitive(primitive_def: &PrimitiveDef, code: &mut String, schema: &
 
     #[rustfmt::skip]
     write_it!(code, "
-        function {fn_name}(pos) {{
+        const {fn_name} = (pos) => {{
             {ret}
-        }}
+        }};
     ");
 }
 
@@ -1174,9 +1175,9 @@ fn generate_option(
 
     #[rustfmt::skip]
     write_it!(code, "
-        function {fn_name}(pos) {{
+        const {fn_name} = (pos) => {{
             return ({none_condition}) ? null : {inner_deser};
-        }}
+        }};
     ");
 }
 
@@ -1240,7 +1241,7 @@ fn generate_vec(
     if is_concat_target {
         #[rustfmt::skip]
         write_it!(code, "
-            function {fn_name}(pos, arr) {{
+            const {fn_name} = (pos, arr) => {{
                 const pos32 = pos >> 2;
                 const len = int32[{len_pos32}];
                 if (len === 0) return arr === undefined ? [] : arr;
@@ -1258,12 +1259,12 @@ fn generate_vec(
                     pos += {inner_type_size};
                 }}
                 return arr;
-            }}
+            }};
         ");
     } else {
         #[rustfmt::skip]
         write_it!(code, "
-            function {fn_name}(pos) {{
+            const {fn_name} = (pos) => {{
                 const pos32 = pos >> 2;
                 const len = int32[{len_pos32}];
                 if (len === 0) return [];
@@ -1274,7 +1275,7 @@ fn generate_vec(
                     pos += {inner_type_size};
                 }}
                 return arr;
-            }}
+            }};
         ");
     }
 }
@@ -2095,6 +2096,50 @@ impl<'a> LocFieldAdder<'a> {
         Self { ast: AstBuilder::new(allocator), depth: 0, temp_count: None }
     }
 
+    /// Start visiting a function.
+    ///
+    /// Returns state of the enclosing function, to pass to [`exit_function`].
+    ///
+    /// [`exit_function`]: Self::exit_function
+    fn enter_function(&mut self) -> (usize, Option<usize>) {
+        let depth = mem::take(&mut self.depth);
+        let temp_count = self.temp_count.replace(0);
+        (depth, temp_count)
+    }
+
+    /// Finish visiting a function, and restore state of the enclosing function.
+    ///
+    /// Returns declaration of the temp vars which the function needs (`let node$0, node$1;`),
+    /// to insert at start of the function's body, or `None` if it doesn't need any.
+    fn exit_function(&mut self, outer: (usize, Option<usize>)) -> Option<Statement<'a>> {
+        let count = self.temp_count.unwrap();
+        (self.depth, self.temp_count) = outer;
+        if count == 0 {
+            return None;
+        }
+
+        let declarations = ArenaVec::from_iter_in(
+            (0..count).map(|index| {
+                VariableDeclarator::new(
+                    SPAN,
+                    BindingPattern::new_binding_identifier(SPAN, self.temp_name(index), &self.ast),
+                    None,
+                    None,
+                    false,
+                    &self.ast,
+                )
+            }),
+            &self.ast,
+        );
+        Some(Statement::new_variable_declaration(
+            SPAN,
+            VariableDeclarationKind::Let,
+            declarations,
+            false,
+            &self.ast,
+        ))
+    }
+
     /// Get name of temp var for object literals at nesting depth `index`.
     fn temp_name(&self, index: usize) -> Ident<'a> {
         // In practice, nested object literals don't occur, so `index` is always 0.
@@ -2319,43 +2364,37 @@ impl<'a> LocFieldAdder<'a> {
 
 impl<'a> VisitMut<'a> for LocFieldAdder<'a> {
     fn visit_function(&mut self, func: &mut Function<'a>, flags: ScopeFlags) {
-        let depth = mem::take(&mut self.depth);
-        let temp_count = self.temp_count.replace(0);
-
+        let outer = self.enter_function();
         walk_mut::walk_function(self, func, flags);
-
-        // Declare temp vars at start of function (`let node$0, node$1;`)
-        let count = self.temp_count.unwrap();
-        if count > 0 {
-            let declarations = ArenaVec::from_iter_in(
-                (0..count).map(|index| {
-                    VariableDeclarator::new(
-                        SPAN,
-                        BindingPattern::new_binding_identifier(
-                            SPAN,
-                            self.temp_name(index),
-                            &self.ast,
-                        ),
-                        None,
-                        None,
-                        false,
-                        &self.ast,
-                    )
-                }),
-                &self.ast,
-            );
-            let decl = Statement::new_variable_declaration(
-                SPAN,
-                VariableDeclarationKind::Let,
-                declarations,
-                false,
-                &self.ast,
-            );
+        if let Some(decl) = self.exit_function(outer) {
             func.body.as_mut().unwrap().statements.insert(0, decl);
         }
+    }
 
-        self.depth = depth;
-        self.temp_count = temp_count;
+    fn visit_arrow_function_expression(&mut self, func: &mut ArrowFunctionExpression<'a>) {
+        let outer = self.enter_function();
+        walk_mut::walk_arrow_function_expression(self, func);
+        if let Some(decl) = self.exit_function(outer) {
+            if let ArrowFunctionBody::FunctionBody(body) = &mut func.body {
+                body.statements.insert(0, decl);
+            } else {
+                // Convert expression body to block body, to make room for temp vars declaration.
+                // `() => expr` -> `() => { let node$0; return expr; }`.
+                func.body.replace_with(|body| {
+                    let ret = Statement::new_return_statement(
+                        SPAN,
+                        Some(body.into_expression()),
+                        &self.ast,
+                    );
+                    ArrowFunctionBody::new_function_body(
+                        SPAN,
+                        [],
+                        ArenaVec::from_array_in([decl, ret], &self.ast),
+                        &self.ast,
+                    )
+                });
+            }
+        }
     }
 
     fn visit_expression(&mut self, expr: &mut Expression<'a>) {
