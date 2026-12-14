@@ -157,7 +157,7 @@ jobs:
           echo "bench=$bench" >> "$GITHUB_OUTPUT"
 
       - name: Count instructions
-        uses: oxc-project/seabed/actions/criterion@a06913f3e70250fb5d3c7dec318136a07e00c9dc
+        uses: oxc-project/seabed/actions/criterion@c258c48ea5b337d313c019d3697db3febe10c93d
         with:
           benchmarks: ${{ steps.build.outputs.bench }}
           repeat: 2 # Temporary: checks that every count is deterministic before this merges.
