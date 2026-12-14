@@ -60,7 +60,6 @@ impl<'a> PeepholeOptimizations {
         )
     }
 
-    #[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
     #[expect(clippy::float_cmp)]
     pub fn fold_binary_expr(expr: &mut Expression<'a>, ctx: &mut TraverseCtx<'a>) {
         let Expression::BinaryExpression(e) = expr else { return };
@@ -94,25 +93,12 @@ impl<'a> PeepholeOptimizations {
                 ctx.eval_binary(e).or_else(|| Self::try_fold_left_child_op(e, ctx))
             }
             BinaryOperator::Addition => Self::try_fold_add(e, ctx),
-            BinaryOperator::Subtraction => {
-                // Subtraction of small-ish integers can definitely be folded without issues
-                Self::extract_numeric_values(e, ctx)
-                    .filter(|(left, right)| {
-                        left.is_nan()
-                            || left.is_finite()
-                            || right.is_nan()
-                            || right.is_finite()
-                            || (left.fract() == 0.0
-                                && right.fract() == 0.0
-                                && (left.abs() as usize) <= 0xFFFF_FFFF
-                                && (right.abs() as usize) <= 0xFFFF_FFFF)
-                    })
-                    .filter(|(left, right)| {
-                        Self::folded_numeric_expression_is_shorter(e, left - right) != Some(false)
-                    })
-                    .and_then(|_| ctx.eval_binary(e))
-                    .or_else(|| Self::try_fold_int32_add_sub(e, ctx))
-            }
+            BinaryOperator::Subtraction => Self::extract_numeric_values(e, ctx)
+                .filter(|(left, right)| {
+                    Self::folded_numeric_expression_is_shorter(e, left - right) != Some(false)
+                })
+                .and_then(|_| ctx.eval_binary(e))
+                .or_else(|| Self::try_fold_int32_add_sub(e, ctx)),
             BinaryOperator::Multiplication
             | BinaryOperator::Exponential
             | BinaryOperator::Remainder => {

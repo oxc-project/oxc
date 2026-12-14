@@ -11,7 +11,6 @@ use oxc_ecmascript::{
     constant_evaluation::{ConstantEvaluation, ConstantValue},
     side_effects::MayHaveSideEffects,
 };
-use oxc_semantic::IsGlobalReference;
 use oxc_span::GetSpan;
 
 use super::PeepholeOptimizations;
@@ -38,7 +37,7 @@ impl<'a> PeepholeOptimizations {
                 let new_value = match &e.argument {
                     Expression::Identifier(ident)
                         if matches!(ident.name.as_str(), "undefined" | "Infinity" | "NaN")
-                            && ident.is_global_reference(ctx.scoping()) =>
+                            && ctx.is_global_reference(ident) =>
                     {
                         false
                     }
@@ -125,8 +124,6 @@ impl<'a> PeepholeOptimizations {
         }
         let Some(arg) = e.arguments[0].as_expression() else { return };
         let value = ConstantValue::Number(match arg {
-            // `Number(undefined)` -> `NaN`
-            Expression::Identifier(ident) if ctx.is_identifier_undefined(ident) => f64::NAN,
             // `Number(null)` -> `0`
             Expression::NullLiteral(_) => 0.0,
             // `Number(true)` -> `1` `Number(false)` -> `0`
@@ -149,7 +146,8 @@ impl<'a> PeepholeOptimizations {
                     return;
                 }
             }
-            e if e.is_void_0() => f64::NAN,
+            // `Number(undefined)` / `Number(void 0)` -> `NaN`
+            _ if ctx.is_expression_undefined(arg) => f64::NAN,
             _ => return,
         });
         let new_expr = ctx.value_to_expr(e.span, value);

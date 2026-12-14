@@ -1,9 +1,9 @@
-commit: ab263aa5
+commit: 017fbdf9
 
 parser_babel Summary:
-AST Parsed     : 2379/2383 (99.83%)
-Positive Passed: 2357/2383 (98.91%)
-Negative Passed: 1934/1953 (99.03%)
+AST Parsed     : 2380/2384 (99.83%)
+Positive Passed: 2358/2384 (98.91%)
+Negative Passed: 1938/1957 (99.03%)
 Expect Syntax Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/cast/unparenthesized-assert-and-assign/input.ts
 
 Expect Syntax Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/cast/unparenthesized-type-assertion-and-assign/input.ts
@@ -14538,6 +14538,14 @@ Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/typesc
    ╰────
   help: Expected an identifier or a destructuring pattern.
 
+  × Expected `in` but found `as`
+   ╭─[babel/packages/babel-parser/test/fixtures/typescript/cast/invalid-private-name-as-or-satisfies/input.ts:1:6]
+ 1 │ #foo as any;
+   ·      ─┬
+   ·       ╰── `in` expected
+ 2 │ #foo satisfies any;
+   ╰────
+
   × Expected a semicolon or an implicit semicolon after a statement, but found none
    ╭─[babel/packages/babel-parser/test/fixtures/typescript/cast/invalid-type-assertion-async-arrow/input.ts:1:13]
  1 │ <const>async x => 1;
@@ -17124,6 +17132,14 @@ Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/typesc
    ·            ────
    ╰────
 
+  × Illegal break statement
+   ╭─[babel/packages/babel-parser/test/fixtures/typescript/scope/function-labels-after-backtracking/input.ts:6:1]
+ 5 │ }
+ 6 │ break;
+   · ──────
+   ╰────
+  help: A `break` statement can only be used within an enclosing iteration or switch statement.
+
   × Identifier `Collator` has already been declared
    ╭─[babel/packages/babel-parser/test/fixtures/typescript/scope/global-augmentation-import-alias-errors/input.ts:4:10]
  3 │ declare global {
@@ -17759,6 +17775,13 @@ Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/typesc
    ·               ────────
    ╰────
 
+  × Identifier expected. 'const' is a reserved word that cannot be used here.
+   ╭─[babel/packages/babel-parser/test/fixtures/typescript/types/const-type-parameter-lookahead-strict-error/input.ts:1:8]
+ 1 │ type X<const
+   ·        ─────
+ 2 │ 01> = T;
+   ╰────
+
   × TS(1277): 'const' modifier can only appear on a type parameter of a function, method or class
    ╭─[babel/packages/babel-parser/test/fixtures/typescript/types/const-type-parameters-invalid/input.ts:1:8]
  1 │ type T<const U> = {};
@@ -17862,6 +17885,12 @@ Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/typesc
    ╭─[babel/packages/babel-parser/test/fixtures/typescript/types/literal-number-invalid-decrement/input.ts:1:10]
  1 │ type T = --0["toString"][];
    ·          ──
+   ╰────
+
+  × Unexpected token
+   ╭─[babel/packages/babel-parser/test/fixtures/typescript/types/literal-number-negative-invalid-escape/input.ts:1:10]
+ 1 │ type T = -\u0030;
+   ·          ─
    ╰────
 
   × '0'-prefixed octal literals and octal escape sequences are deprecated

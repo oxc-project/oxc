@@ -1,0 +1,2 @@
+/* A raw `-` token is no prefix token (it may be an operator): a comment beside it takes its spaces (DIVERGENCES.md#comment-gaps) */
+b{b: -/* a */url(/* c */x)}

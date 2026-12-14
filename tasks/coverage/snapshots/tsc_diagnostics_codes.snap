@@ -1,4 +1,4 @@
-commit: 7141cc0b
+commit: 9cb19ed1
 
 ---
 NOTE: If you are seeing this file with Git diffs, please follow the instructions below to review the changes.
@@ -844,6 +844,7 @@ Q. Is it possible for `oxc_parser` to detect and report this error during static
 6231
 6234
 6263
+6305
 6379
 6424
 6504

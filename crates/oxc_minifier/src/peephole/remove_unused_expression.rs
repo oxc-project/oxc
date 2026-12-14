@@ -1,4 +1,4 @@
-use std::iter;
+use std::{iter, mem};
 
 use crate::{
     CompressOptionsUnused, TraverseCtx,
@@ -12,7 +12,7 @@ use oxc_ecmascript::{
     ToPrimitive,
     side_effects::{MayHaveSideEffects, MayHaveSideEffectsContext},
 };
-use oxc_span::GetSpan;
+use oxc_span::{GetSpan, Span};
 use oxc_syntax::{scope::ScopeId, symbol::SymbolId};
 
 use super::PeepholeOptimizations;
@@ -169,19 +169,16 @@ impl<'a> PeepholeOptimizations {
                     | (LogicalOperator::Or, BinaryOperator::Equality)
                         if ctx.supports_feature(ESFeature::ES2020OptionalChaining) =>
                     {
-                        let name_and_id = if let Expression::Identifier(id) = &binary_expr.left {
-                            (!ctx.is_global_reference(id) && binary_expr.right.is_null())
-                                .then_some((id.name, &mut binary_expr.left))
-                        } else if let Expression::Identifier(id) = &binary_expr.right {
-                            (!ctx.is_global_reference(id) && binary_expr.left.is_null())
-                                .then_some((id.name, &mut binary_expr.right))
-                        } else {
-                            None
-                        };
-                        if let Some((name, id)) = name_and_id
+                        if let Some(value_expr) = Self::extract_null_comparison_operand(binary_expr)
+                            && let Some(name) = match value_expr {
+                                Expression::Identifier(id) if !ctx.is_global_reference(id) => {
+                                    Some(id.name)
+                                }
+                                _ => None,
+                            }
                             && Self::inject_optional_chaining_if_matched(
                                 name,
-                                id,
+                                value_expr,
                                 logical_right,
                                 ctx,
                             )
@@ -199,14 +196,9 @@ impl<'a> PeepholeOptimizations {
                     | (LogicalOperator::Or, BinaryOperator::Inequality)
                         if ctx.supports_feature(ESFeature::ES2020NullishCoalescingOperator) =>
                     {
-                        let new_left_hand_expr = if binary_expr.right.is_null() {
-                            Some(&mut binary_expr.left)
-                        } else if binary_expr.left.is_null() {
-                            Some(&mut binary_expr.right)
-                        } else {
-                            None
-                        };
-                        if let Some(new_left_hand_expr) = new_left_hand_expr {
+                        if let Some(new_left_hand_expr) =
+                            Self::extract_null_comparison_operand(binary_expr)
+                        {
                             if ctx.supports_feature(ESFeature::ES2021LogicalAssignmentOperators)
                                 && let Expression::AssignmentExpression(assignment_expr) =
                                     logical_right
@@ -218,9 +210,12 @@ impl<'a> PeepholeOptimizations {
                                 )
                             {
                                 assignment_expr.span = *logical_span;
-                                assignment_expr.operator = AssignmentOperator::LogicalNullish;
-                                // `??=` reads the LHS to check for nullish, so update reference flags.
-                                Self::mark_assignment_target_as_read(&assignment_expr.left, ctx);
+                                // `??=` reads the LHS to check for nullish, so this
+                                // also adds `Read` to it.
+                                ctx.set_assignment_operator(
+                                    assignment_expr,
+                                    AssignmentOperator::LogicalNullish,
+                                );
                                 let new_expr = logical_right.take_in(ctx);
                                 ctx.replace_expression(e, new_expr);
                                 return false;
@@ -306,37 +301,40 @@ impl<'a> PeepholeOptimizations {
             return false;
         }
 
-        let mut expressions = ArenaVec::from_iter_in(
+        let span = array_expr.span;
+        let expressions = ArenaVec::from_iter_in(
             array_expr.elements.drain(..).map(ArrayExpressionElement::into_expression),
             ctx,
         );
-        if expressions.len() == 1 {
-            let new_expr = expressions.pop().unwrap();
-            ctx.replace_expression(e, new_expr);
-            return false;
-        }
+        Self::replace_with_expressions(e, span, expressions, ctx)
+    }
 
-        let span = array_expr.span;
-        let new_expr = Expression::new_sequence_expression(span, expressions, ctx);
-        ctx.replace_expression(e, new_expr);
-        false
+    fn replace_with_expressions(
+        e: &mut Expression<'a>,
+        span: Span,
+        mut exprs: ArenaVec<'a, Expression<'a>>,
+        ctx: &mut TraverseCtx<'a>,
+    ) -> bool {
+        match exprs.len() {
+            0 => true,
+            1 => {
+                ctx.replace_expression(e, exprs.pop().unwrap());
+                false
+            }
+            _ => {
+                let new_expr = Expression::new_sequence_expression(span, exprs, ctx);
+                ctx.replace_expression(e, new_expr);
+                false
+            }
+        }
     }
 
     fn remove_unused_new_expr(e: &mut Expression<'a>, ctx: &mut TraverseCtx<'a>) -> bool {
         let Expression::NewExpression(new_expr) = e else { return false };
         if (new_expr.pure && ctx.annotations()) || ctx.manual_pure_functions(&new_expr.callee) {
-            let mut exprs =
-                Self::fold_arguments_into_needed_expressions(&mut new_expr.arguments, ctx);
-            if exprs.is_empty() {
-                return true;
-            } else if exprs.len() == 1 {
-                let folded = exprs.pop().unwrap();
-                ctx.replace_expression(e, folded);
-                return false;
-            }
-            let folded = Expression::new_sequence_expression(new_expr.span, exprs, ctx);
-            ctx.replace_expression(e, folded);
-            return false;
+            let span = new_expr.span;
+            let exprs = Self::fold_arguments_into_needed_expressions(&mut new_expr.arguments, ctx);
+            return Self::replace_with_expressions(e, span, exprs, ctx);
         }
         let Expression::ClassExpression(class) = &new_expr.callee else { return false };
         new_expr.arguments.is_empty() && Self::class_construction_is_inert(class, ctx)
@@ -421,6 +419,7 @@ impl<'a> PeepholeOptimizations {
             return false;
         }
 
+        let span = temp_lit.span;
         let mut transformed_elements = ArenaVec::new_in(ctx);
         let mut pending_to_string_required_exprs = ArenaVec::new_in(ctx);
 
@@ -433,73 +432,50 @@ impl<'a> PeepholeOptimizations {
                 // instead of leaking.
                 ctx.drop_expression(&e);
             } else {
-                if !pending_to_string_required_exprs.is_empty() {
-                    // flush pending to string required expressions
-                    let expressions =
-                        ArenaVec::from_iter_in(pending_to_string_required_exprs.drain(..), ctx);
-                    let mut quasis = ArenaVec::from_iter_in(
-                        iter::repeat_with(|| {
-                            TemplateElement::new(
-                                e.span(),
-                                TemplateElementValue { raw: "".into(), cooked: Some("".into()) },
-                                false,
-                                ctx,
-                            )
-                        })
-                        .take(expressions.len() + 1),
-                        ctx,
-                    );
-                    quasis
-                        .last_mut()
-                        .expect("template literal must have at least one quasi")
-                        .tail = true;
-                    transformed_elements.push(Expression::new_template_literal(
-                        e.span(),
-                        quasis,
-                        expressions,
-                        ctx,
-                    ));
-                }
+                Self::flush_pending_template_expressions(
+                    &mut pending_to_string_required_exprs,
+                    &mut transformed_elements,
+                    e.span(),
+                    ctx,
+                );
                 transformed_elements.push(e);
             }
         }
 
-        if !pending_to_string_required_exprs.is_empty() {
-            let expressions =
-                ArenaVec::from_iter_in(pending_to_string_required_exprs.drain(..), ctx);
-            let mut quasis = ArenaVec::from_iter_in(
-                iter::repeat_with(|| {
-                    TemplateElement::new(
-                        temp_lit.span,
-                        TemplateElementValue { raw: "".into(), cooked: Some("".into()) },
-                        false,
-                        ctx,
-                    )
-                })
-                .take(expressions.len() + 1),
-                ctx,
-            );
-            quasis.last_mut().expect("template literal must have at least one quasi").tail = true;
-            transformed_elements.push(Expression::new_template_literal(
-                temp_lit.span,
-                quasis,
-                expressions,
-                ctx,
-            ));
-        }
+        Self::flush_pending_template_expressions(
+            &mut pending_to_string_required_exprs,
+            &mut transformed_elements,
+            span,
+            ctx,
+        );
 
-        if transformed_elements.is_empty() {
-            return true;
-        } else if transformed_elements.len() == 1 {
-            let new_expr = transformed_elements.pop().unwrap();
-            ctx.replace_expression(e, new_expr);
-            return false;
-        }
+        Self::replace_with_expressions(e, span, transformed_elements, ctx)
+    }
 
-        let new_expr =
-            Expression::new_sequence_expression(temp_lit.span, transformed_elements, ctx);
-        ctx.replace_expression(e, new_expr);
-        false
+    fn flush_pending_template_expressions(
+        pending: &mut ArenaVec<'a, Expression<'a>>,
+        out: &mut ArenaVec<'a, Expression<'a>>,
+        span: Span,
+        ctx: &TraverseCtx<'a>,
+    ) {
+        if pending.is_empty() {
+            return;
+        }
+        let expressions = mem::replace(pending, ArenaVec::new_in(ctx));
+        let mut quasis = ArenaVec::from_iter_in(
+            iter::repeat_with(|| {
+                TemplateElement::new(
+                    span,
+                    TemplateElementValue { raw: "".into(), cooked: Some("".into()) },
+                    false,
+                    ctx,
+                )
+            })
+            .take(expressions.len() + 1),
+            ctx,
+        );
+        quasis.last_mut().expect("template literal must have at least one quasi").tail = true;
+        out.push(Expression::new_template_literal(span, quasis, expressions, ctx));
     }
 
     // `({ 1: 1, [foo()]: bar() })` -> `foo(), bar()`
@@ -583,26 +559,16 @@ impl<'a> PeepholeOptimizations {
             }
         }
 
+        let span = object_expr.span;
         if !pending_spread_elements.is_empty() {
             transformed_elements.push(Expression::new_object_expression(
-                object_expr.span,
+                span,
                 pending_spread_elements,
                 ctx,
             ));
         }
 
-        if transformed_elements.is_empty() {
-            return true;
-        } else if transformed_elements.len() == 1 {
-            let new_expr = transformed_elements.pop().unwrap();
-            ctx.replace_expression(e, new_expr);
-            return false;
-        }
-
-        let new_expr =
-            Expression::new_sequence_expression(object_expr.span, transformed_elements, ctx);
-        ctx.replace_expression(e, new_expr);
-        false
+        Self::replace_with_expressions(e, span, transformed_elements, ctx)
     }
 
     fn remove_unused_conditional_expr(e: &mut Expression<'a>, ctx: &mut TraverseCtx<'a>) -> bool {
@@ -757,29 +723,25 @@ impl<'a> PeepholeOptimizations {
         let is_pure = {
             (call_expr.pure && ctx.annotations())
                 || ctx.manual_pure_functions(&call_expr.callee)
-                || (if let Expression::Identifier(id) = &call_expr.callee
-                    && let Some(symbol_id) =
-                        ctx.scoping().get_reference(id.reference_id()).symbol_id()
-                {
-                    ctx.state.symbols.function_summary(symbol_id).is_side_effect_free()
-                } else {
-                    false
-                })
+                || match &call_expr.callee {
+                    Expression::Identifier(id) => {
+                        ctx.scoping().get_reference(id.reference_id()).symbol_id().is_some_and(
+                            |symbol_id| {
+                                ctx.state.symbols.function_summary(symbol_id).is_side_effect_free()
+                            },
+                        )
+                    }
+                    Expression::FunctionExpression(f) if !ctx.is_tree_shake_only() => {
+                        Self::classify_function_expression_summary(f, ctx).is_side_effect_free()
+                    }
+                    _ => false,
+                }
         };
 
         if is_pure {
-            let mut exprs =
-                Self::fold_arguments_into_needed_expressions(&mut call_expr.arguments, ctx);
-            if exprs.is_empty() {
-                return true;
-            } else if exprs.len() == 1 {
-                let new_expr = exprs.pop().unwrap();
-                ctx.replace_expression(e, new_expr);
-                return false;
-            }
-            let new_expr = Expression::new_sequence_expression(call_expr.span, exprs, ctx);
-            ctx.replace_expression(e, new_expr);
-            return false;
+            let span = call_expr.span;
+            let exprs = Self::fold_arguments_into_needed_expressions(&mut call_expr.arguments, ctx);
+            return Self::replace_with_expressions(e, span, exprs, ctx);
         }
 
         !Self::has_side_effects_or_preserved_iife(e, ctx)
@@ -867,10 +829,11 @@ impl<'a> PeepholeOptimizations {
         if ctx.state.symbols.is_implicitly_observable(symbol_id) {
             return false;
         }
-        let Some(symbol_value) = ctx.state.symbols.value(symbol_id) else {
+        ctx.debug_assert_reference_counts_current(symbol_id);
+        if ctx.state.symbols.value(symbol_id).is_none() {
             return false;
-        };
-        if symbol_value.references.has_reads() {
+        }
+        if ctx.state.symbols.references(symbol_id).has_reads() {
             return false;
         }
         // Eval in the binding's scope can read writes from a nested block or function,
@@ -1090,6 +1053,7 @@ impl<'a> PeepholeOptimizations {
         if ctx.state.symbols.is_implicitly_observable(symbol_id) {
             return false;
         }
+        ctx.debug_assert_reference_counts_current(symbol_id);
         let Some(sv) = ctx.state.symbols.value(symbol_id) else {
             return false;
         };
@@ -1097,18 +1061,14 @@ impl<'a> PeepholeOptimizations {
             return false;
         }
         // Check: all references are member write targets (O(1) via pre-computed count).
-        sv.references.has_only_member_write_target_reads()
+        ctx.state.symbols.references(symbol_id).has_only_member_write_target_reads()
     }
 
     fn remove_unused_class_expr(e: &mut Expression<'a>, ctx: &mut TraverseCtx<'a>) -> bool {
         let Expression::ClassExpression(c) = e else { return false };
         if let Some(exprs) = Self::remove_unused_class(c, ctx) {
-            if exprs.is_empty() {
-                return true;
-            }
             let span = c.span;
-            let new_expr = Expression::new_sequence_expression(span, exprs, ctx);
-            ctx.replace_expression(e, new_expr);
+            return Self::replace_with_expressions(e, span, exprs, ctx);
         }
         false
     }

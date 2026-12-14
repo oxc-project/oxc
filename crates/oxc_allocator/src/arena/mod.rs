@@ -11,6 +11,7 @@ use std::{
     cell::Cell,
     fmt::{self, Debug},
     ptr::NonNull,
+    sync::atomic::AtomicBool,
 };
 
 #[cfg(all(feature = "track_allocations", not(feature = "disable_track_allocations")))]
@@ -339,7 +340,7 @@ pub(crate) struct ChunkFooter {
     /// - Current chunk:
     ///   Start of the chunk's allocatable region (same as `Arena::start_ptr`).
     ///   Written when the chunk is created.
-    ///   Fixed-size chunks on Windows grow by committing more memory, and `Arena::grow_fixed_size_chunk`
+    ///   Fixed-size chunks on Linux and Windows grow by committing more memory, and `Arena::grow_fixed_size_chunk`
     ///   updates this field when it does.
     ///   Recording it here makes it available to code which has access to the chunk, but not the `Arena`.
     ///   The current chunk's bump cursor is NOT stored here. `Arena::cursor_ptr` is the authoritative cursor.
@@ -359,6 +360,24 @@ pub(crate) struct ChunkFooter {
     ///
     /// Set to `true` for chunks created via [`Arena::from_raw_parts`], `false` otherwise.
     is_fixed_size: bool,
+
+    /// `true` if this fixed-size chunk currently has 2 owners.
+    ///
+    /// Only used for fixed-size chunks. Always `false` for other chunks.
+    ///
+    /// - `false` initially. The chunk has 1 owner.
+    /// - Set to `true` when a 2nd ownership is acquired (`Allocator::acquire_fixed_size`).
+    /// - Set back to `false` when one of the 2 owners releases its ownership (`release_fixed_size_chunk`).
+    ///   The chunk is deallocated when its last owner releases its ownership.
+    ///
+    /// See "Ownership" section of `oxc_allocator::fixed_size` module docs.
+    is_double_owned: AtomicBool,
+
+    /// ID of the fixed-size allocator which owns this chunk.
+    ///
+    /// Set to the `id` passed to `Arena::new_fixed_size` when the chunk is created, and never changed after that.
+    /// `0` for all other chunks.
+    id: u32,
 }
 
 /// We only support alignments of up to 16 bytes for `iter_allocated_chunks`.

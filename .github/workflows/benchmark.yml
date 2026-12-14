@@ -11,8 +11,8 @@ permissions: {}
 on:
   workflow_dispatch:
   # No `paths` filter for PRs: GitHub applies it to a PR's own diff, so on the top PR of a native GitHub stack it'd miss
-  # the changes in the PRs below, which skip this workflow (see `if` below). `generate-benchmark-matrix.mts` filters
-  # on PRs instead.
+  # the changes in the PRs below, which skip the `benchmark` job (see `if` there). `generate-benchmark-matrix.mts`
+  # filters on PRs instead.
   pull_request:
     types: [opened, synchronize]
   push:
@@ -35,17 +35,11 @@ jobs:
   determine-matrix:
     name: Determine Benchmark
     runs-on: ubuntu-latest
-    # Skip on PRs in the middle of a native GitHub stack. Same as `*not-mid-stack` in `ci.yml`, see comment there.
     if: >
       github.repository == 'oxc-project/oxc' &&
       (
         github.event_name != 'pull_request' ||
         !contains(github.event.pull_request.labels.*.name, '0-merge')
-      ) &&
-      (
-        github.event.pull_request.stack == null ||
-        github.event.pull_request.base.ref == github.event.pull_request.stack.base.ref ||
-        github.event.pull_request.stack.position == github.event.pull_request.stack.size
       )
     outputs:
       matrix: ${{ steps.set-matrix.outputs.matrix }}
@@ -69,7 +63,14 @@ jobs:
 
   benchmark:
     needs: determine-matrix
-    if: needs.determine-matrix.outputs.matrix != '[]'
+    # Skip on PRs in the middle of a native GitHub stack. Same as `*not-mid-stack` in `ci.yml`, see comment there.
+    if: >
+      needs.determine-matrix.outputs.matrix != '[]' &&
+      (
+        github.event.pull_request.stack == null ||
+        github.event.pull_request.base.ref == github.event.pull_request.stack.base.ref ||
+        github.event.pull_request.stack.position == github.event.pull_request.stack.size
+      )
     runs-on: ubuntu-latest
     permissions:
       id-token: write # required for OIDC authentication with CodSpeed
@@ -114,3 +115,50 @@ jobs:
         with:
           mode: ${{ matrix.mode }}
           run: cargo codspeed run ${{ matrix.component }}
+
+  # Instruction counts from Seabed (https://github.com/oxc-project/seabed). Each benchmark runs once
+  # per process under `seabed-inscount`; Seabed compares each PR with its base and comments on the PR.
+  seabed:
+    needs: determine-matrix
+    # Runs on every PR, including the middle of a native GitHub stack: Seabed compares each PR with the PR below it.
+    # Fork PRs get no OIDC token to upload with, so skip them before building.
+    if: >
+      needs.determine-matrix.outputs.matrix != '[]' &&
+      (
+        github.event_name != 'pull_request' ||
+        github.event.pull_request.head.repo.full_name == github.repository
+      )
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      id-token: write # Authenticates the Seabed upload.
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.determine-matrix.outputs.matrix) }}
+    name: Seabed ${{ matrix.component }}
+    steps:
+      - uses: taiki-e/checkout-action@7d1e50e93dc4fb3bba58f85018fadf77898aee8b # v1.4.2
+
+      - uses: oxc-project/setup-rust@3d6fb132fbe7cdcb66bf8ec193911c2945369d12 # v1.0.17
+        with:
+          cache-key: seabed-${{ matrix.feature }}
+          save-cache: ${{ github.ref_name == 'main' }}
+
+      - name: Build benchmark
+        id: build
+        shell: bash
+        env:
+          COMPONENT: ${{ matrix.component }}
+          FEATURE: ${{ matrix.feature }}
+        run: |
+          bench=$(cargo build --release -p oxc_benchmark --bench "$COMPONENT" \
+            --no-default-features --features "$FEATURE" --message-format=json \
+            | jq -r 'select(.reason == "compiler-artifact" and .target.kind == ["bench"]) | .executable')
+          [[ -x $bench ]]
+          echo "bench=$bench" >> "$GITHUB_OUTPUT"
+
+      - name: Count instructions
+        uses: oxc-project/seabed/actions/criterion@12f0be9e3642062862c7739c1473678ebbc560e2
+        with:
+          benchmarks: ${{ steps.build.outputs.bench }}

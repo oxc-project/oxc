@@ -61,8 +61,15 @@ pub fn infer_reactive_places(
         reactive_map.mark_reactive(place.identifier);
     }
 
-    // Collect block IDs for iteration
-    let block_ids: Vec<BlockId> = func.body.blocks.keys().copied().collect();
+    let mut block_ids = Vec::with_capacity(func.body.blocks.len());
+    for (&block_id, block) in &func.body.blocks {
+        // Unlike the TS implementation, treat a caught value as a reactive input.
+        // A memoized callback must not retain a previous render's exception.
+        if let Terminal::Try { handler_binding: Some(binding), .. } = &block.terminal {
+            reactive_map.mark_reactive(binding.identifier);
+        }
+        block_ids.push(block_id);
+    }
 
     let next_block_id = env.next_block_id().index() as u32;
     let mut frontiers = compute_post_dominator_frontiers(func, next_block_id, false)?;

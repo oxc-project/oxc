@@ -95,7 +95,7 @@
 use std::{
     borrow::{Borrow, BorrowMut},
     cmp::Ordering,
-    fmt,
+    fmt::{self, Debug},
     hash::{self, Hash},
     hint::assert_unchecked,
     iter::FusedIterator,
@@ -2624,9 +2624,9 @@ impl<'a, T: 'a + Ord, A: Alloc> Ord for Vec<'a, T, A> {
 // Misc
 ////////////////////////////////////////////////////////////////////////////////
 
-impl<'a, T: 'a + fmt::Debug, A: Alloc> fmt::Debug for Vec<'a, T, A> {
+impl<'a, T: 'a + Debug, A: Alloc> Debug for Vec<'a, T, A> {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
-        fmt::Debug::fmt(&**self, f)
+        Debug::fmt(&**self, f)
     }
 }
 
@@ -2709,7 +2709,7 @@ pub struct IntoIter<'a, T> {
     end: *const T,
 }
 
-impl<T: fmt::Debug> fmt::Debug for IntoIter<'_, T> {
+impl<T: Debug> Debug for IntoIter<'_, T> {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
         f.debug_tuple("IntoIter").field(&self.as_slice()).finish()
     }
@@ -2846,7 +2846,7 @@ pub struct Drain<'a, 's, T: 'a + 's, A: Alloc> {
     vec: NonNull<Vec<'a, T, A>>,
 }
 
-impl<'a, 's, T: 'a + 's + fmt::Debug, A: Alloc> fmt::Debug for Drain<'a, 's, T, A> {
+impl<'a, 's, T: 'a + 's + Debug, A: Alloc> Debug for Drain<'a, 's, T, A> {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
         f.debug_tuple("Drain").field(&self.iter.as_slice()).finish()
     }

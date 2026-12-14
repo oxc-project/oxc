@@ -146,17 +146,21 @@ fn dce_if_statement() {
         "if (xxx) { foo } else if (false) { var a; var b; } else if (false) { var c; var d; } f(a,b,c,d)",
         "if (xxx) foo; else if (0) var a, b; else if (0) var c, d; f(a,b,c,d)",
     );
+    test(
+        "if (xxx) foo(); else if (true) bar(); else { var a = baz(); } f(a)",
+        "if (xxx) foo(); else if (1) bar(); else var a; f(a)",
+    );
 
     test("if (!false) { foo }", "foo");
     test("if (!true) { foo } else { bar }", "bar");
 
     test("if (!false && xxx) { foo }", "if (xxx) foo");
     test("if (!true && yyy) { foo } else { bar }", "bar");
-    test("if (xxx && false) { foo } else { bar }", "if (xxx && false); else bar");
+    test("if (xxx && false) { foo } else { bar }", "xxx; bar;");
 
     test("if (true || xxx) { foo }", "foo");
     test("if (false || xxx) { foo }", "if (xxx) foo");
-    test("if (xxx || true) { foo } else { bar }", "if (xxx || true) foo");
+    test("if (xxx || true) { foo } else { bar }", "xxx; foo;");
 
     test("if ('production' == 'production') { foo } else { bar }", "foo");
     test("if ('development' == 'production') { foo } else { bar }", "bar");
@@ -199,10 +203,43 @@ fn dce_if_statement() {
                 if (foo++, false) foo++;
                 else 'Side effect free code to be dropped';
             else throw new Error();",
-        "if (unknown) {
-            for (var x = 1; x-- > 0;) if (foo++, false);
-           } else throw new Error();",
+        "if (unknown) for (var x = 1; x-- > 0;) foo++;
+         else throw new Error();",
     );
+
+    // Empty consequent with no alternate
+    test("if (a) {}", "a;");
+    test("if (a);", "a;");
+    test("if (b()) {}", "b();");
+    test("if (a) {} else {}", "a;");
+    test("if (a); else ;", "a;");
+    test("if (typeof a === 'undefined') {}", "");
+    test("export function f(a) { if (a) {} }", "export function f(a) {}");
+    test("export function f(a) { if (a); }", "export function f(a) {}");
+    test("export function f(a) { if (a) {} else {} }", "export function f(a) {}");
+    test("const x = /*#__PURE__*/ make(); if (x) { if (false) foo(); }", "");
+    test("if (foo(), false) bar();", "foo();");
+    test("if (foo(), true) {} else bar();", "foo();");
+    test(
+        "export function f(n) { if (n.kind, !0) return visit(n); }",
+        "export function f(n) { n.kind; return visit(n); }",
+    );
+    test(
+        "if (check(x), true) { let x = get(); use(x, x); } else miss();",
+        "check(x); { let x = get(); use(x, x); }",
+    );
+    test("if (foo(), false) { var a = bar(); }", "foo();");
+    test("if (foo(), false) var a = bar();", "foo();");
+    test("if (foo(), false) { var a = bar(); } use(a);", "if (foo(), false) var a; use(a);");
+    test(
+        "if (foo(), true) {} else { var a = bar(); } use(a);",
+        "if (foo(), true) {} else var a; use(a);",
+    );
+    test("export function f(a, b) { if (a) {} else if (b) {} }", "export function f(a, b) {}");
+    test("if (a) {} else if (b()) {}", "if (a) {} else b();");
+    test("export function f(a) { if (a) { if (false) foo(); } }", "export function f(a) {}");
+    test("export function f(a, b) { if (a) if (b) {} }", "export function f(a, b) {}");
+    test("if (true) {} else bar();", "");
 }
 
 #[test]
@@ -797,6 +834,17 @@ fn preserve_iife_in_dce_mode() {
     test_same("export const x = /* @__PURE__ */ (() => (a(), b()))();");
     test_same("export const x = /* @__PURE__ */ (() => c ? a() : b())();");
     test_same("export const x = /* @__PURE__ */ (() => a ? b : c)();");
+    test_same("export const x = /* @__PURE__ */ (function() { return _M.exec; })();");
+    test_same("export const x = /* @__PURE__ */ (function() { a(); return b(); })();");
+    test_same("(function() { console.log(); })();");
+    test_same("(function() { let x = read(); log(x, x); })();");
+    test_same("(() => { let x = read(); log(x, x); })();");
+    test_same("(function(x) { console.log(); })(arg());");
+    test_same("export const x = (unused => foo())(arg());");
+    test_same("export const x = (value => value)(arg());");
+    test_same("export const x = (value => foo(value))(1);");
+    test_same("export const x = /* @__PURE__ */ (value => foo(value))(1);");
+    test("/* @__PURE__ */ ((x, y) => foo(x, y))(1, 2, first(), second());", "first(), second();");
     test_same("export const x = /* @__PURE__ */ (() => foo())();");
     test_same("export const x = /* @__PURE__ */ (() => new Foo())();");
     test_same("export const x = /* @__PURE__ */ (() => foo(bar()))();");
@@ -1208,4 +1256,49 @@ fn dce_inline_template_literal_does_not_create_octal_escape() {
 fn keeps_numeric_identities() {
     // Rewriting `a * 1` to `+a` only shrinks code, so tree-shake-only mode leaves it.
     test_same("foo(a * 1), foo(b - 0), foo(1 * c / 1)");
+}
+
+#[test]
+fn dce_drops_unused_builtin_property_reads() {
+    test(
+        "const is_array = Array.isArray;
+        const index_of = Array.prototype.indexOf;
+        const includes = Array.prototype.includes;
+        const array_from = Array.from;
+        const array_prototype = Array.prototype;",
+        "",
+    );
+    test(
+        "const slice = String.prototype.slice;
+        const call = Function.prototype.call;
+        const hasOwn = Object.hasOwn;
+        const then = Promise.prototype.then;
+        const mapGet = Map.prototype.get;
+        const setAdd = Set.prototype.add;",
+        "",
+    );
+    // Throwing prototype getters and shadowed globals must be kept.
+    test("const x = Map.prototype.size;", "Map.prototype.size;");
+    test("const x = Function.prototype.caller;", "Function.prototype.caller;");
+    test("const x = Uint8Array.prototype.length;", "Uint8Array.prototype.length;");
+    test(
+        "export function f(Array) { const x = Array.isArray; const y = Array.prototype.indexOf; }",
+        "export function f(Array) { Array.isArray; Array.prototype.indexOf; }",
+    );
+}
+
+#[test]
+fn dce_keeps_assignment_sequence() {
+    test_same("export function f(a) { return a = g(), a < 16 }");
+    test_same("export function f(a, b) { return a = g(), b = a }");
+    test_same("export function f(a) { return a = g(), a.x() }");
+    test_same("export function f(a, b) { return a = 0, b = 0 }");
+    test_same("export function f(a, b, x) { return a = x, b = x }");
+}
+
+#[test]
+fn dce_keeps_redundant_trailing_return() {
+    test_same(
+        "export function f(x) { if (x) try { return a(); } catch { return null; } return null; }",
+    );
 }

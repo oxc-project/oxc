@@ -1,10 +1,10 @@
 #[cfg(feature = "napi")]
 use oxc_formatter::SortTailwindcssOptions;
 use oxc_formatter::{
-    ArrowParentheses, AttributePosition, BracketSameLine, BracketSpacing, CommentLineStrategy,
-    CustomGroupDefinition, Expand, GroupEntry, ImportModifier, ImportSelector, JsFormatOptions,
-    JsdocOptions, LineWrappingStyle, OperatorPosition, QuoteProperties, QuoteStyle, Semicolons,
-    SortImportsOptions, SortOrder, TrailingCommas,
+    ArrowParentheses, BracketSpacing, CommentLineStrategy, CustomGroupDefinition, GroupEntry,
+    ImportModifier, ImportSelector, JsFormatOptions, JsdocOptions, LineWrappingStyle, ObjectWrap,
+    OperatorPosition, QuoteProperties, QuoteStyle, Semicolons, SortImportsOptions, SortOrder,
+    TrailingCommas,
 };
 use oxc_formatter_core::{CoreFormatOptions, FormatOptions};
 
@@ -80,23 +80,19 @@ pub fn to_oxc_formatter(
 
     // [Prettier] bracketSameLine: boolean
     if let Some(same_line) = config.bracket_same_line {
-        format_options.bracket_same_line = BracketSameLine::from(same_line);
+        format_options.bracket_same_line = same_line;
     }
 
     // [Prettier] singleAttributePerLine: boolean
     if let Some(single_attribute_per_line) = config.single_attribute_per_line {
-        format_options.attribute_position = if single_attribute_per_line {
-            AttributePosition::Multiline
-        } else {
-            AttributePosition::Auto
-        };
+        format_options.single_attribute_per_line = single_attribute_per_line;
     }
 
     // [Prettier] objectWrap: "preserve" | "collapse"
     if let Some(object_wrap) = config.object_wrap {
-        format_options.expand = match object_wrap {
-            ObjectWrapConfig::Preserve => Expand::Auto,
-            ObjectWrapConfig::Collapse => Expand::Never,
+        format_options.object_wrap = match object_wrap {
+            ObjectWrapConfig::Preserve => ObjectWrap::Preserve,
+            ObjectWrapConfig::Collapse => ObjectWrap::Collapse,
         };
     }
 
@@ -318,7 +314,7 @@ pub(super) fn to_jsdoc(config: &FormatConfig) -> Option<JsdocOptions> {
 
 #[cfg(test)]
 mod tests {
-    use oxc_formatter::{Expand, GroupEntry, GroupName};
+    use oxc_formatter::{GroupEntry, GroupName};
 
     use super::super::validate::validate;
     use super::*;
@@ -373,8 +369,8 @@ mod tests {
         assert!(format_options.indent_style.is_tab());
         assert_eq!(format_options.indent_width.value(), 4);
         assert_eq!(format_options.line_width.value(), 100);
-        assert!(!format_options.quote_style.is_double());
-        assert!(format_options.semicolons.is_as_needed());
+        assert_eq!(format_options.quote_style, QuoteStyle::Single);
+        assert_eq!(format_options.semicolons, Semicolons::AsNeeded);
 
         let sort_imports = format_options.sort_imports.unwrap();
         assert!(sort_imports.partition_by_newline);
@@ -411,32 +407,6 @@ mod tests {
         assert_eq!(format_options.indent_width.value(), 2);
         assert_eq!(format_options.line_width.value(), 100);
         assert_eq!(format_options.sort_imports, None);
-    }
-
-    #[test]
-    fn test_arrow_parens_normalization() {
-        // Test "avoid" -> "as-needed" normalization
-        let config: FormatConfig = serde_json::from_str(r#"{"arrowParens": "avoid"}"#).unwrap();
-        let format_options = build(&config).unwrap();
-        assert!(format_options.arrow_parentheses.is_as_needed());
-
-        // Test "always" remains unchanged
-        let config: FormatConfig = serde_json::from_str(r#"{"arrowParens": "always"}"#).unwrap();
-        let format_options = build(&config).unwrap();
-        assert!(format_options.arrow_parentheses.is_always());
-    }
-
-    #[test]
-    fn test_object_wrap_normalization() {
-        // Test "preserve" -> "auto" normalization
-        let config: FormatConfig = serde_json::from_str(r#"{"objectWrap": "preserve"}"#).unwrap();
-        let format_options = build(&config).unwrap();
-        assert_eq!(format_options.expand, Expand::Auto);
-
-        // Test "collapse" -> "never" normalization
-        let config: FormatConfig = serde_json::from_str(r#"{"objectWrap": "collapse"}"#).unwrap();
-        let format_options = build(&config).unwrap();
-        assert_eq!(format_options.expand, Expand::Never);
     }
 
     #[test]

@@ -40,7 +40,7 @@ pub fn run(
     format_embedded_doc_cb: JsFormatEmbeddedDocCb,
     sort_tailwind_classes_cb: JsSortTailwindClassesCb,
 ) -> Option<String> {
-    // Embedded text belongs to the host file (`.svelte`, `.astro`),
+    // Embedded text belongs to the host file (`.svelte`),
     // so the `SourceType` carries no file extension of its own.
     // `source_ext` selects the parse grammar only,
     // and extension-keyed formatter rules (e.g. the `.mts`/`.cts` trailing comma reservation) must not fire from it.
@@ -77,7 +77,7 @@ pub fn run(
     let source = napi_source.source(source_type);
     let session = FormatSession::with_services(
         source.allocator(),
-        // A Svelte/Astro `<script>` (or Astro frontmatter) block is a complete document the host passes as embedded input,
+        // A Svelte `<script>` block is a complete document the host passes as embedded input,
         // never the owner of file envelopes (BOM / front matter).
         InputKind::VirtualDocument,
         services,

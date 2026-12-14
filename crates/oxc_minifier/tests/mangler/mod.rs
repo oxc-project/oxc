@@ -339,6 +339,17 @@ fn destructured_exports_keep_names() {
     );
 }
 
+#[test]
+fn two_character_names_skip_reserved_and_global_bindings() {
+    // Skip the single letters and the first group of 12 pairs. The first
+    // candidate with the next suffix, `et`, is already used by a global.
+    let options = MangleOptions {
+        reserved: (0..66).map(|n| oxc_mangler::base54(n).as_str().into()).collect(),
+        ..MangleOptions::default()
+    };
+    test("function f(value) { return et(value); }", "function f(tt) { return et(tt); }", &options);
+}
+
 /// With `reserved: ["exports", "module"]`, those bindings keep their names. Node's
 /// cjs-module-lexer detects a CommonJS module's named exports by lexically scanning
 /// for `exports.<name> =` / `module.exports` token patterns — it does no scope
@@ -434,6 +445,33 @@ fn commonjs_wrapper_names() {
         "var exports = 1; use(exports); export {};",
         "var e = 1; use(e); export {};",
         &MangleOptions::default(),
+    );
+}
+
+#[test]
+fn wide_scope_leaves_the_first_slot_free_for_sibling_parameters() {
+    let locals = (0..54).map(|index| format!("local{index}")).collect::<Vec<_>>().join(",");
+    let source = format!(
+        "function outer(captured) {{ var {locals}; return [left => left + captured, right => right]; }}"
+    );
+    let options = MangleOptions::default();
+    let mangled = mangle_script(&source, &options);
+    assert!(mangled.contains("[(e) => e + i, (e) => e]"), "{mangled}");
+    assert_eq!(mangle_script(&mangled, &options), mangled);
+}
+
+#[test]
+fn reused_slot_becomes_live_in_a_nested_scope() {
+    // A sibling can reuse the local's slot. Its captured parameter then needs
+    // that slot in the arrow, but the next sibling is free to reuse it again.
+    test(
+        "function a(local) { return local }
+         function b(captured) { return inner => captured + inner }
+         function c(other) { return other }",
+        "function a(slot_0) { return slot_0 }
+         function b(slot_0) { return slot_1 => slot_0 + slot_1 }
+         function c(slot_0) { return slot_0 }",
+        &MangleOptions { debug: true, ..MangleOptions::default() },
     );
 }
 

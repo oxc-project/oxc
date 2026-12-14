@@ -44,6 +44,26 @@ export const sources = [
     repo: "withastro/prettier-plugin-astro/test/fixtures",
     version: `v${pkg.dependencies["prettier-plugin-astro"]}`,
   },
+  {
+    name: "astro-starlight",
+    repo: "withastro/starlight/packages/starlight",
+    version: "@astrojs/starlight@0.43.2",
+  },
+  {
+    name: "astro-examples",
+    repo: "withastro/astro/examples",
+    version: "astro@7.4.9",
+  },
+  {
+    name: "astrowind",
+    repo: "arthelokyo/astrowind/src",
+    version: "v1.0.0-beta.65",
+  },
+  {
+    name: "fulldev-ui",
+    repo: "fulldotdev/ui/src",
+    version: "v0.20.0",
+  },
   // graphql
   {
     name: "gitlab",

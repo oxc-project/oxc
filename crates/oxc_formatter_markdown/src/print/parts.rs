@@ -1,5 +1,5 @@
-//! The fill of one phrasing content: every whitespace that may break is a separator,
-//! everything else (words, markers, code spans, hard breaks) is content.
+//! The fill of one phrasing content: every line break kept and every whitespace that may break is a separator,
+//! everything else (words, markers, code spans) is content.
 
 use oxc_allocator::{Allocator, ArenaVec, StringBuilder};
 use oxc_formatter_core::{
@@ -17,14 +17,8 @@ use super::{MarkdownFormatter, format_with};
 
 /// A piece of fill content.
 #[derive(Clone, Copy)]
-pub enum Atom<'a> {
+enum Atom<'a> {
     Str(&'a str),
-    /// A forced break inside content (backslash hard break), not a separator:
-    /// a fill measures an item only up to a hard break,
-    /// so the first two words after one always share a line, whatever the width (Prettier does the same).
-    HardLine,
-    /// A line break that keeps trailing whitespace and resumes at the current indention (two-space hard break).
-    LiteralLine,
     /// A line break inside a verbatim inline construct (HTML, liquid, code span):
     /// the next line resumes at the container's content column, the only indention the parser strips.
     VerbatimLine,
@@ -34,20 +28,22 @@ impl<'a> Format<'a, MarkdownFormatContext<'a>> for Atom<'a> {
     fn fmt(&self, f: &mut MarkdownFormatter<'_, 'a>) {
         match self {
             Atom::Str(s) => write!(f, text(s)),
-            Atom::LiteralLine => write!(f, mark_as_root(&literal_line_break())),
             // Containers mark their content column as root; a list item's extra alignment
             // (checkbox, tab width) is not stripped by the parser and must not be printed here
             Atom::VerbatimLine => write!(f, dedent_to_root(&hard_line_break())),
-            Atom::HardLine => write!(f, hard_line_break()),
         }
     }
 }
 
-/// A fill separator.
+/// A fill separator: the line after a break is measured from its own start.
+/// Ordered by strength, adjacent ones collapse to the strongest.
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Sep {
     Line,
+    /// A kept soft break, or a backslash hard break.
     HardLine,
+    /// A two-space hard break: keeps its trailing whitespace and resumes at the current indention.
+    LiteralLine,
 }
 
 impl<'a> Format<'a, MarkdownFormatContext<'a>> for Sep {
@@ -55,6 +51,7 @@ impl<'a> Format<'a, MarkdownFormatContext<'a>> for Sep {
         match self {
             Sep::Line => write!(f, soft_line_break_or_space()),
             Sep::HardLine => write!(f, hard_line_break()),
+            Sep::LiteralLine => write!(f, mark_as_root(&literal_line_break())),
         }
     }
 }
@@ -82,7 +79,7 @@ impl<'a> Item<'a> {
     fn flat(&self) -> &'a str {
         match self {
             Item::Atom(Atom::Str(s)) => s,
-            Item::Atom(_) | Item::Sep(Sep::HardLine) => "\n",
+            Item::Atom(_) | Item::Sep(Sep::HardLine | Sep::LiteralLine) => "\n",
             Item::Sep(Sep::Line) => " ",
         }
     }
@@ -105,7 +102,7 @@ impl<'a> Parts<'a> {
         }
     }
 
-    pub fn push_atom(&mut self, atom: Atom<'a>) {
+    fn push_atom(&mut self, atom: Atom<'a>) {
         self.push(Item::Atom(atom));
     }
 
@@ -170,11 +167,11 @@ impl<'a> Parts<'a> {
         rest.is_empty()
     }
 
-    /// `value` split into lines, `separator` between them.
-    pub fn push_lines(&mut self, value: &'a str, separator: Atom<'a>) {
+    /// Verbatim `value` split into lines, a [`Atom::VerbatimLine`] between them.
+    pub fn push_lines(&mut self, value: &'a str) {
         for (i, line) in value.split('\n').enumerate() {
             if i > 0 {
-                self.push_atom(separator);
+                self.push_atom(Atom::VerbatimLine);
             }
             self.push_str(line);
         }

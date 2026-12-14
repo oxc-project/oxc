@@ -5,7 +5,7 @@ Known divergences live in DIVERGENCES.md.
 
 ## Overview
 
-Prettier compatible JS/TSX formatter (`oxfmt`'s Tier 1 backend), ported from [Biome](https://github.com/biomejs/biome)'s `biome_js_formatter`.
+JS/TSX formatter (`oxfmt`'s Tier 1 backend), ported from [Biome](https://github.com/biomejs/biome)'s `biome_js_formatter`.
 It turns a parsed AST into an IR ("Document") of `FormatElement`s, then prints that IR via the shared `oxc_formatter_core` Printer.
 
 The AST glue under `ast_nodes/generated/` comes from `tasks/ast_tools` (`just ast`).
@@ -97,20 +97,20 @@ Known gaps, left as is for their cost (loud: the host fails to compile the outpu
 
 Each kind's wrapper, checks and printing live in `print/embedded/`, one module per kind;
 a host's new use is a new policy of a kind (Astro's frontmatter is a `Program`), or a new `JsRoot` variant and module there (Svelte's `{@const}`).
-A host's syntax JS has not goes to JS as code the host's grammar has not, which prints as the host writes it (Angular's pipe as `(a) | new (~"name")((x))`, `JsEmbeddedIn::pipes`):
-its rules live in its module there (`print/embedded/host_pipe.rs`), each asked from one line where a generic printer decides (find them by `host_pipe::`), never for a file.
+A host's syntax or markup in the code (Angular's pipe, Astro's `{a && <b>x</b>}`) reaches JS masked as code it parses;
+its rules live in a `host_*` module there (see each module doc), each asked from one line where a generic printer decides (find them by `host_pipe::`, `host_markup::`, ...), never for a file.
+A host fact is named by what the host reads (`JsEmbeddedIn::jsx_markup`), never by the host.
+A printer writing the code as written goes through `host_markup::verbatim` / `printed_pieces`: a slice of `source_text()` prints the mask, and nothing catches it.
 
 An embedded expression's root prints with the parsed `Program` as its parent, skipping its `ExpressionStatement`,
 so no statement rule applies to it (no `;`, no ASI guard):
 
-- A rule tells the root's parent by `JsFormatContext::is_embedded_root`, the `Program` while an embedded expression formats: a file has none
-- A walk up the ancestors ends at the `Program` as in any file
-- No `AstNodes` variant of its own: one would cost every node, as `AstNodes::span` would no longer inline
+- A rule tells the root's parent by `JsFormatContext::is_embedded_root` (see its rustdoc); a walk up the ancestors ends at the `Program` as in any file
 - Where the root needs a rule of its own, it asks `is_embedded_root`, commented "An embedded expression's root" (find them by either)
 - A root the host reads as statements (`ExpressionRoot::reads_as_statements`) starts one, as an expression statement does (`parentheses::expression::starts_statement`):
   a leading `{`, `function`, `class` or `let[` prints in parens
 
-For now, Svelte and Astro are hosted (formatted) by Prettier, but `<script>` goes through `prettier-plugin-oxfmt` (`format_with_session`). See `apps/oxfmt` in details.
+For now, Svelte is formatted by Prettier, but its `<script>` goes through `prettier-plugin-oxfmt` (`format_with_session`), from `apps/oxfmt`'s `src/api/text_to_doc_api.rs`.
 
 ## Comments
 
@@ -158,8 +158,11 @@ Three token classes decide a comment's freedom of movement:
 - (3) Delimiter: a body's `{` `}`, a head's `(` `)`, a call's argument `(` `)` and type argument `<` `>`, the `}`-to-keyword gap.
   User content: comments keep their side of it (FORMATTER_POLICY's best-effort position, applied here: "Head-body and operator gaps (class 3)")
 
-Redundant expression parens are formatter-owned, not delimiters (FORMATTER_POLICY):
-a comment inside a dropped pair moves with the content's trailing run; a pair that survives keeps its comments inside (the keeps table below).
+Redundant expression parens are not delimiters: the formatter drops them and re-derives parens by its own rules, so any paren in the output is formatter-owned.
+
+- A comment inside a dropped pair moves with the content's trailing run, behind the terminator, even across a re-printed pair
+  - Never across a re-printed paren that ends up on its own line (the same-line comment keeps its line)
+- The source pair stays user content only where a sub-printer claims it and prints the comment inside (the keeps table below)
 
 ### Moving behind a terminator (class 1)
 
@@ -218,9 +221,9 @@ A suppression comment protects content; the token classes above still apply to w
 - Target: a trailing suppression comment counts like a leading one for every node (`is_span_suppressed` in the generated `fmt`), and the outermost node ending there claims it.
   The one exception to FORMATTER_POLICY's leading-only target, kept because Prettier honors it in JS/TS
 - Placement and target are separate questions: a suppression line comment ending the `=` line (or a property's `:` line) keeps its line (printed right after the operator) and targets the right-hand side
-- Statements and class members: content verbatim, terminator per `semi` (`write_suppressed_statement`, `FormatClassElementWithSemicolon`);
+- Statements, directives and class members: content verbatim, terminator per `semi` (`write_suppressed_statement`, `FormatClassElementWithSemicolon`, the directive list's fmt);
   a node without a terminator of its own prints its whole span.
-  Prettier re-adds a statement's `;` only when the source had one and prints class members whole (DIVERGENCES.md#suppressed-terminator-per-semi)
+  Prettier differs for some TS declarations (DIVERGENCES.md#suppressed-terminator-per-semi)
   - A statement is decided before its own generated `fmt`, so leading and trailing comments take one path and a pre-`export` decorator is inside the ignored range (`statement_span`)
   - A `for` head declaration has no terminator of its own and stays verbatim
 - Expressions: `write_suppressed_expression` (`utils/suppressed.rs`) owns the whole sequence for expression-shaped nodes
@@ -294,13 +297,6 @@ The second line of each item is the drift symptom.
 - `Comments::is_quiet` (the generated `fmt` fast path) ⇄ the bound of `get_trailing_comments` (the parent's end), `is_span_suppressed`, `classify_type_cast`
   - a comment near no other one is dropped or misplaced
 
-## No Prettier baseline
-
-Syntax Prettier rejects at the pin, so a rule of ours decides; re-check each at a pin bump.
-
-- An ambient module's attributes (`declare module "*.css" with { type: "css" }`, TS 7.1) print as an import's (`,`, a sole `type` never breaks): the same `WithClause` node (prettier/prettier#20531).
-  TS parses them as a type literal; switch to its layout if the AST ever becomes one
-
 ## Known issues
 
 Meant to be fixed, deferred (FORMATTER_POLICY "Fixing").
@@ -327,6 +323,22 @@ Meant to be fixed, deferred (FORMATTER_POLICY "Fixing").
   any other breaks inside itself, so `class X extends a.B<T> {}` overflows when neither `a.B` nor `<T>` can break (Prettier too).
   Moving it always is worse: a superclass breaking inside anyway only gets indented deeper (`extends Modal<` + break + ... + `>` + break + `{`).
   The fix moves it only when it then fits, a fits check in the class head
+
+### Embedded languages
+
+- A `${` split across embedded texts is escaped only when the two sit in one slice with tags between (`NextText::first`):
+  a JSX `$` then `{x}` in an html-in-js `<script type="text/babel">` (a fill soft line and interned content between) loses its `\`,
+  and so does a `{` after conditional content or a line suffix.
+  The fix escapes a `$` whenever a `{` may print next, looking into interned and `BestFitting` content (any variant):
+  a soft line, the end of interned content (shared, so no continuation to carry), conditional content and a line suffix count as may,
+  as an unneeded `\$` still reads `$`
+- Tailwind classes in a cooked template (html-in-js, an Angular `template`) are sorted at print time, after the IR is escaped:
+  a `\` or backtick in a class (`content-['\201C']`) prints unescaped.
+  The fix escapes the classes a dispatch added after sorting (a post-sort rewrite the host registers in the session),
+  or, with no core change, writes such a class list as escaped text, unsorted
+- Markdown-in-js doubles the backslashes before a backtick within one text only: a run split from its backtick across texts is not doubled.
+  The fix doubles them across texts adjacent with tags between; where it cannot tell (a soft line between), the template prints as written:
+  an unneeded doubling would change the Markdown, unlike an unneeded `\$`
 
 ## Verification
 

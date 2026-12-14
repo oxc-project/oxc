@@ -644,7 +644,7 @@ fn test_fold_logical_op() {
 fn test_fold_logical_op2() {
     fold("x = function(){} && x", "x=x");
     fold("x = true && function(){}", "x=function(){}");
-    fold("x = [(function(){alert(x)})()] && x", "x=((function(){alert(x)})(),x)");
+    fold("x = [(function(){alert(x)})()] && x", "x=(alert(x),x)");
 }
 
 // `cjs-module-lexer` scans `module.exports = { ... }` syntactically. esbuild
@@ -1030,6 +1030,10 @@ fn test_fold_arithmetic() {
 fn test_fold_arithmetic_infinity() {
     fold("x=-Infinity-2", "x=-1e400");
     fold("x=Infinity-2", "x=1e400");
+    fold("x = Infinity - Infinity", "x = NaN");
+    fold("x = Infinity - -Infinity", "x = 1e400");
+    fold("x = -Infinity - Infinity", "x = -1e400");
+    fold("x = -Infinity - -Infinity", "x = NaN");
     fold("x=Infinity*5", "x=1e400");
     fold("x = Infinity ** 2", "x = 1e400");
     fold("x = Infinity ** -2", "x = 0");
@@ -1366,7 +1370,7 @@ fn test_instance_of_preserves_left_side_effects() {
     }
     test(
         "function main() { var log = []; return [(log.push(1) > 0) instanceof Object, log]; } console.log(JSON.stringify(main()));",
-        "function main() { var log = []; return [log.push(1) > 0 instanceof Object, log]; } console.log(JSON.stringify(main()));",
+        "console.log(JSON.stringify(function() { var log = []; return [log.push(1) > 0 instanceof Object, log]; }()));",
     );
 }
 

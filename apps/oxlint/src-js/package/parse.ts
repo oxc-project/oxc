@@ -45,8 +45,8 @@ let rawTransferIsSupported: boolean | null = null;
 export function parse(path: string, sourceText: string, options?: ParseOptions) {
   if (!rawTransferSupported()) {
     throw new Error(
-      "`RuleTester` is not supported on 32-bit or big-endian systems, versions of NodeJS prior to v22.0.0, "
-        + "versions of Deno prior to v2.0.0, or other runtimes",
+      "`RuleTester` is not supported on 32-bit or big-endian systems, "
+        + "or runtimes that do not support external `ArrayBuffer`s (e.g. Electron)",
     );
   }
 
@@ -67,8 +67,9 @@ export function parse(path: string, sourceText: string, options?: ParseOptions) 
   if (maxSourceByteLen > ONE_GIB) throw new Error("Source text is too long");
   const sourceStartPos = ACTIVE_SIZE - SOURCE_PADDING - maxSourceByteLen;
 
-  // On Windows, memory in the buffer is committed lazily, and the committed region grows downwards
-  // from end of the buffer. Memory before the start of the committed region must not be written to.
+  // On Linux and Windows, memory in the buffer is committed lazily, and the committed region
+  // grows downwards from end of the buffer. Memory before the start of the committed region
+  // must not be written to.
   // If the source text would start before the committed region, commit more memory.
   // On other platforms, start of the committed region is always 0, so this branch is never taken.
   const committedStartPos = committedStartView[0];
@@ -98,7 +99,7 @@ export function parse(path: string, sourceText: string, options?: ParseOptions) 
  * Rust side frees its memory when the `ArrayBuffer` is garbage collected.
  *
  * `buffer` itself, and `int32` and `float64` views of `buffer`, are `BUFFER_SIZE` bytes,
- * which excludes `FixedSizeAllocatorMetadata` and `ChunkFooter`.
+ * which excludes `ChunkFooter`.
  * This ensures this critical data cannot be accidentally overwritten on JS side.
  * We pass the `ArrayBuffer` (`buffer.buffer`) to Rust.
  * `committedStartView` is a view of the bottom 32 bits of the pointer to start of the buffer's committed region,
@@ -125,60 +126,14 @@ export function initBuffer() {
 /**
  * Returns `true` if raw transfer is supported.
  *
- * Raw transfer is only supported on 64-bit little-endian systems,
- * and NodeJS >= v22.0.0 or Deno >= v2.0.0.
+ * Raw transfer is only supported on 64-bit little-endian systems.
+ * It also requires the JS runtime to support external `ArrayBuffer`s (e.g. Electron does not).
  *
- * These restrictions date from when the buffer was a 6 GiB `ArrayBuffer` created on JS side.
- * Versions of NodeJS prior to v22.0.0, and Bun (as at v1.2.4), could not create an `ArrayBuffer` that large.
- * Buffers are now created on Rust side, so they may no longer be a problem, but they have not been re-tested.
- * Support on Deno v1 is unknown and it's EOL, so treating Deno before v2.0.0 as unsupported.
+ * No way to detect this on JS side, so call a function on Rust side to find out.
  *
- * No easy way to determining pointer width (64 bit or 32 bit) in JS,
- * so call a function on Rust side to find out.
- *
- * @returns {boolean} - `true` if raw transfer is supported on this platform
+ * @returns `true` if raw transfer is supported on this platform
  */
-function rawTransferSupported() {
-  if (rawTransferIsSupported === null) {
-    rawTransferIsSupported = rawTransferRuntimeSupported() && rawTransferSupportedBinding();
-  }
+function rawTransferSupported(): boolean {
+  if (rawTransferIsSupported === null) rawTransferIsSupported = rawTransferSupportedBinding();
   return rawTransferIsSupported;
-}
-
-declare global {
-  var Bun: unknown;
-  var Deno:
-    | {
-        version: {
-          deno: string;
-        };
-      }
-    | undefined;
-}
-
-// Checks copied from:
-// https://github.com/unjs/std-env/blob/ab15595debec9e9115a9c1d31bc7597a8e71dbfd/src/runtimes.ts
-// MIT license: https://github.com/unjs/std-env/blob/ab15595debec9e9115a9c1d31bc7597a8e71dbfd/LICENCE
-function rawTransferRuntimeSupported() {
-  let global;
-  try {
-    global = globalThis;
-  } catch {
-    return false;
-  }
-
-  const isBun = !!global.Bun || !!global.process?.versions?.bun;
-  if (isBun) return false;
-
-  const isDeno = !!global.Deno;
-  if (isDeno) {
-    const match = Deno!.version?.deno?.match(/^(\d+)\./);
-    return !!match && +match[1] >= 2;
-  }
-
-  const isNode = global.process?.release?.name === "node";
-  if (!isNode) return false;
-
-  const match = process.version?.match(/^v(\d+)\./);
-  return !!match && +match[1] >= 22;
 }

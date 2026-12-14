@@ -93,7 +93,7 @@ export type JsCreateWorkspaceCb = ((arg: string) => Promise<undefined>)
 export type JsDestroyWorkspaceCb = ((arg: string) => void)
 
 /** JS callback to lint a file. */
-export type JsLintFileCb = ((arg0: string, arg1: number, arg2: Uint8Array | undefined | null, arg3: Array<number>, arg4: Array<number>, arg5: string, arg6: string, arg7: boolean, arg8?: string | undefined | null) => string | null)
+export type JsLintFileCb = ((arg0: string, arg1: number, arg2: RawTransferBuffer | undefined | null, arg3: Array<number>, arg4: Array<number>, arg5: string, arg6: string, arg7: boolean, arg8?: string | undefined | null) => string | null)
 
 /** JS callback to load JavaScript config files. */
 export type JsLoadJsConfigsCb = ((arg: Array<string>) => Promise<string>)
@@ -138,7 +138,7 @@ export declare function lint(args: Array<string>, loadPlugin: JsLoadPluginCb, se
  * Caller must ensure:
  * * The buffer was created by `createBuffer`.
  * * The buffer's committed region starts at or before `source_start`.
- *   On Windows, that may require calling `commitBuffer` first.
+ *   On Linux and Windows, that may require calling `commitBuffer` first.
  * * Source text is written into the buffer.
  * * Start of source text is at `source_start` bytes from the start of the buffer.
  * * Source text's UTF-8 byte length is `source_len`.
@@ -163,6 +163,9 @@ export interface ParserOptions {
   /** Ignore non-fatal parsing errors */
   ignoreNonFatalErrors?: boolean
 }
+
+/** Raw transfer buffer. Passed to JS as an `ArrayBuffer`. */
+export type RawTransferBuffer = ArrayBuffer
 
 /** Returns `true` if raw transfer is supported on this platform. */
 export declare function rawTransferSupported(): boolean

@@ -41,7 +41,7 @@
 //! Analogous to TS `Inference/InlineImmediatelyInvokedFunctionExpressions.ts`.
 
 use crate::react_compiler_utils::ordered_map::ArenaOrderedSet;
-use oxc_allocator::{CloneIn, Vec as ArenaVec};
+use oxc_allocator::{ArenaVec, CloneIn};
 use oxc_diagnostics::OxcDiagnostic;
 use oxc_str::format_ident;
 use rustc_hash::{FxHashMap, FxHashSet};

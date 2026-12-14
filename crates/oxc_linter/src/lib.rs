@@ -23,7 +23,10 @@ use std::{
 };
 
 #[cfg(all(target_pointer_width = "64", target_endian = "little"))]
-use oxc_allocator::{ArenaVec, CloneIn, TakeIn, fixed_size::RawTransferMetadata};
+use oxc_allocator::{
+    ArenaVec, CloneIn, TakeIn,
+    fixed_size::{ACTIVE_SIZE, RawTransferMetadata},
+};
 #[cfg(all(target_pointer_width = "64", target_endian = "little"))]
 use oxc_ast::ast::{Comment, CommentContent, CommentKind, Program};
 #[cfg(all(target_pointer_width = "64", target_endian = "little"))]
@@ -770,6 +773,9 @@ impl Linter {
             Utf8ToUtf16::new(source_text)
         };
 
+        let (first_non_ascii_offset, last_non_ascii_char_end_offset) =
+            span_converter.non_ascii_offsets();
+
         // Convert the end of the (trimmed) source text to the UTF-16 offsets used by JS plugins.
         let mut source_text_utf16_len = source_text_utf8_end;
         if let Some(mut converter) = span_converter.converter() {
@@ -812,20 +818,19 @@ impl Linter {
             data_offset: program_offset,
             tokens_offset,
             tokens_len,
+            first_non_ascii_offset,
+            last_non_ascii_char_end_offset,
             is_ts,
             is_jsx,
             has_bom,
         };
-        // `RawTransferMetadata` sits immediately before `FixedSizeAllocatorMetadata` in the chunk.
-        // SAFETY: `Allocator` was created by `FixedSizeAllocator`, so the chunk has a valid
-        // `FixedSizeAllocatorMetadata` and a `RawTransferMetadata`-sized region right before it.
+        // `RawTransferMetadata` is at offset `ACTIVE_SIZE` in the block, immediately before the `ChunkFooter`.
+        // SAFETY: `Allocator` was created by `FixedSizeAllocator`, so it's a fixed-size allocator,
+        // and its block has a `RawTransferMetadata`-sized region at offset `ACTIVE_SIZE`.
         // The position is aligned for `RawTransferMetadata`.
         unsafe {
-            let metadata_ptr = allocator
-                .fixed_size_metadata_ptr()
-                .cast::<u8>()
-                .sub(size_of::<RawTransferMetadata>())
-                .cast::<RawTransferMetadata>();
+            let metadata_ptr =
+                allocator.fixed_size_block_ptr().add(ACTIVE_SIZE).cast::<RawTransferMetadata>();
             debug_assert!(
                 metadata_ptr.addr().get().is_multiple_of(align_of::<RawTransferMetadata>())
             );

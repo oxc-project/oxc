@@ -14,7 +14,7 @@ use crate::scope::ScopeResolver;
 use crate::scope::SymbolId;
 use rustc_hash::FxHashSet;
 
-use oxc_allocator::{Allocator, CloneIn, Vec as ArenaVec};
+use oxc_allocator::{Allocator, ArenaVec, CloneIn};
 use oxc_diagnostics::OxcDiagnostic;
 use oxc_span::Span;
 use oxc_str::{Ident, format_ident};

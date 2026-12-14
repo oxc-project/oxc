@@ -3,7 +3,8 @@ use std::{collections::hash_map::Entry, fmt, mem};
 use rustc_hash::{FxHashMap, FxHashSet};
 use self_cell::self_cell;
 
-use oxc_allocator::{Allocator, ArenaVec, BitSet, CloneIn, CloneInSemanticIds};
+use oxc_allocator::{Allocator, ArenaVec, BitSet, CloneIn};
+use oxc_ast_macros::ast;
 use oxc_index::IndexVec;
 use oxc_span::Span;
 use oxc_str::{ArenaIdentHashMap, Ident, JSStr};
@@ -25,28 +26,13 @@ pub type UnresolvedReferences<'a> = ArenaIdentHashMap<'a, ArenaVec<'a, Reference
 ///
 /// A `var` redeclaring a catch parameter also links that parameter to the separate
 /// enclosing var binding; see [`Scoping::catch_var_binding`].
+#[ast]
 #[derive(Clone, Debug)]
+#[generate_derive(CloneIn)]
 pub struct Redeclaration {
     pub span: Span,
     pub declaration: NodeId,
     pub flags: SymbolFlags,
-}
-
-impl CloneIn<'_> for Redeclaration {
-    type Cloned = Self;
-
-    #[inline]
-    fn clone_in_impl(
-        &self,
-        with_semantic_ids: CloneInSemanticIds,
-        allocator: &Allocator,
-    ) -> Self::Cloned {
-        Self {
-            span: self.span,
-            declaration: self.declaration.clone_in_impl(with_semantic_ids, allocator),
-            flags: self.flags,
-        }
-    }
 }
 
 multi_index_vec! {

@@ -618,7 +618,7 @@ where
     HostScope { content: Argument::new(content), part: false }
 }
 
-/// A piece of host IR spliced into a child's IR (an html-in-js `${}`, css-in-js's):
+/// A piece of host IR spliced into a child's IR (an html-in-js `${}`, css-in-js's, a `preformatted` slice):
 /// it resolves against the roots of the host's innermost [host_frame], not the child's.
 ///
 /// - The mark root and the text root return to the frame's: the piece's `Text` newlines, literal lines and [dedent_to_root]

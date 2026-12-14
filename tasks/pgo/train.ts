@@ -19,7 +19,7 @@ export interface TrainResult {
 }
 
 interface ParserWorkloadOptions {
-  experimentalRawTransfer?: boolean;
+  rawTransfer?: boolean;
   experimentalLazy?: boolean;
   range?: boolean;
   preserveParens?: boolean;
@@ -134,13 +134,13 @@ const schedules: {
 } = {
   parser: [
     parserJson,
-    { name: "raw", options: { experimentalRawTransfer: true } },
+    { name: "raw", options: { rawTransfer: true } },
     parserJson,
     { name: "json-ranges", options: { range: true, preserveParens: false } },
     parserJson,
     parserJson,
     { name: "json-ts-ast", languages: ["js", "jsx"], options: { astType: "ts" } },
-    { name: "raw-semantic", options: { experimentalRawTransfer: true, showSemanticErrors: true } },
+    { name: "raw-semantic", options: { rawTransfer: true, showSemanticErrors: true } },
   ],
   transform: [
     transformSourcemap,
@@ -224,7 +224,7 @@ async function trainRecord(
       result = await parse(filename, code, parseOptions);
     } catch (error) {
       if (
-        parseOptions.experimentalRawTransfer
+        parseOptions.rawTransfer
         || parseOptions.experimentalLazy
         || getErrorMessage(error) !== "Failed to convert rust `String` into napi `string`"
       ) {
@@ -232,7 +232,7 @@ async function trainRecord(
       }
       // Node-API reports an AST that exceeds V8's string limit as a failed
       // conversion. Raw transfer avoids creating the JSON string.
-      result = await parse(filename, code, { ...parseOptions, experimentalRawTransfer: true });
+      result = await parse(filename, code, { ...parseOptions, rawTransfer: true });
       workload = { ...parserWorkload, name: "raw-json-overflow" };
     }
     // The default wrapper already takes the serialized AST from Rust. Only

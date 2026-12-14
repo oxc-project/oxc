@@ -4,7 +4,7 @@ use napi::{Env, Task, Unknown, bindgen_prelude::AsyncTask};
 use napi_derive::napi;
 
 use oxc::{
-    allocator::{ArenaVec, FromIn},
+    allocator::{Allocator, ArenaVec, FromIn},
     ast_visit::utf8_to_utf16::Utf8ToUtf16,
     parser::Source,
     semantic::SemanticBuilder,
@@ -42,18 +42,14 @@ pub fn create_buffer(env: &Env) -> napi::Result<Unknown<'_>> {
 ///
 /// # SAFETY
 ///
-/// Caller must ensure:
-/// * The buffer was created by `createBuffer`.
-/// * The buffer is not in use by a call to `parseRaw` which has not resolved yet.
+/// Caller must ensure the buffer was created by `createBuffer`.
 ///
 /// # Panics
 ///
 /// Panics if `offset` is after `ACTIVE_SIZE`, or if committing memory fails.
 #[napi(skip_typescript)]
 pub unsafe fn commit_buffer(buffer: RawTransferBuffer, offset: u32) {
-    // SAFETY: Caller guarantees the buffer was created by `createBuffer`, and is not in use by `parseRaw`.
-    // This function is called synchronously, so JS cannot access the buffer during this call,
-    // and the buffer is kept alive by being an argument of this call.
+    // SAFETY: Caller guarantees the buffer was created by `createBuffer`
     unsafe { raw_transfer::commit_buffer(buffer, offset) };
 }
 
@@ -61,8 +57,16 @@ pub unsafe fn commit_buffer(buffer: RawTransferBuffer, offset: u32) {
 pub struct ParseRawTask {
     /// File path.
     filename: String,
-    /// Buffer containing the source text, which the AST is written into.
-    buffer: RawTransferBuffer,
+    /// Buffer containing the source text, which the AST is written into. `None` if `compute` has run.
+    ///
+    /// The buffer holds one of the block's 2 ownerships. The JS `ArrayBuffer` holds the other.
+    /// So the block is not freed until the buffer's ownership is released, even if the `ArrayBuffer`
+    /// is garbage collected.
+    ///
+    /// `compute` takes the buffer out of the task, and converts it into an `Allocator`, which takes over
+    /// its ownership. The `Allocator` releases the ownership when it's dropped at the end of `compute`.
+    /// If the task is dropped without `compute` running, dropping the buffer releases the ownership.
+    buffer: Option<RawTransferBuffer>,
     /// Offset of start of source text within the buffer.
     source_start: u32,
     /// Length of source text, in UTF-8 bytes.
@@ -77,20 +81,29 @@ impl Task for ParseRawTask {
     type Output = ();
 
     fn compute(&mut self) -> napi::Result<()> {
-        // Move filename and options out of the task, so they're dropped here on worker thread
+        // Move filename, buffer and options out of the task, so they're dropped here on worker thread
         let filename = mem::take(&mut self.filename);
+        let buffer = self.buffer.take();
         let mut options = self.options.take();
 
+        // `compute` is only called once, so `buffer` is always `Some`
+        let Some(buffer) = buffer else { unreachable!() };
+
+        // Create `Allocator` which uses the buffer's block.
+        // `buffer`'s ownership of the block is transferred to the `Allocator`,
+        // which releases it when it's dropped at the end of this function.
+        //
+        // SAFETY: No references to data in the block exist - the block contains only the source text
+        // which JS has written into it, and no reference to it has been taken yet.
+        let allocator = unsafe { buffer.into_allocator() };
+
         // SAFETY: Caller of `parse_raw` guarantees to uphold invariants of `parse_raw_impl`,
-        // including keeping the buffer alive, and not accessing it, until the `AsyncTask` resolves
+        // including not accessing the buffer until the `AsyncTask` resolves.
+        // `allocator` was created with `RawTransferBuffer::into_allocator`.
+        // It holds one of the block's ownerships, so the block is not freed while this function runs.
+        // No references to data in the block exist (see above).
         unsafe {
-            parse_raw_impl(
-                &filename,
-                self.buffer,
-                self.source_start,
-                self.source_len,
-                &mut options,
-            );
+            parse_raw_impl(&filename, &allocator, self.source_start, self.source_len, &mut options);
         }
         Ok(())
     }
@@ -119,15 +132,13 @@ impl Task for ParseRawTask {
 /// Caller must ensure:
 /// * The buffer was created by `createBuffer`.
 /// * The buffer's committed region starts at or before `source_start`.
-///   On Windows, that may require calling `commitBuffer` first.
+///   On Linux and Windows, that may require calling `commitBuffer` first.
 /// * Source text is written into buffer starting at offset `source_start`.
 /// * Source text's UTF-8 byte length is `source_len`.
 /// * The bytes comprising the source text form a valid UTF-8 string.
 /// * The `SOURCE_PADDING` bytes after the source text are within the active region of the buffer
 ///   (before offset `ACTIVE_SIZE`), and unused. This function overwrites them with zeros.
-/// * Buffer must be kept alive, and must not be accessed by caller, until the `AsyncTask` returned
-///   by this function resolves. Holding a reference to the buffer on JS side until then ensures
-///   it's not garbage collected.
+/// * Buffer must not be accessed by caller until the `AsyncTask` returned by this function resolves.
 ///
 /// If source text is originally a JS string on JS side, and converted to a buffer with
 /// `Buffer.from(str)` or `new TextEncoder().encode(str)`, this guarantees it's valid UTF-8.
@@ -143,6 +154,13 @@ pub fn parse_raw(
     source_len: u32,
     options: Option<ParserOptions>,
 ) -> AsyncTask<ParseRawTask> {
+    // Store `buffer` in the task. `buffer` holds one of the block's 2 ownerships, and the JS `ArrayBuffer`
+    // holds the other. The block is not freed until both have been released - the `ArrayBuffer`'s
+    // when it's garbage collected, and `buffer`'s at the end of `compute` (or when the task is dropped,
+    // if `compute` never runs). So the block is not freed while the task runs, even if the `ArrayBuffer`
+    // is garbage collected in the meantime.
+    // `compute` converts `buffer` into an `Allocator`, so that work is done on the worker thread.
+    let buffer = Some(buffer);
     AsyncTask::new(ParseRawTask { filename, buffer, source_start, source_len, options })
 }
 
@@ -162,7 +180,7 @@ pub fn parse_raw(
 /// Caller must ensure:
 /// * The buffer was created by `createBuffer`.
 /// * The buffer's committed region starts at or before `source_start`.
-///   On Windows, that may require calling `commitBuffer` first.
+///   On Linux and Windows, that may require calling `commitBuffer` first.
 /// * Source text is written into buffer starting at offset `source_start`.
 /// * Source text's UTF-8 byte length is `source_len`.
 /// * The bytes comprising the source text form a valid UTF-8 string.
@@ -184,10 +202,18 @@ pub unsafe fn parse_raw_sync(
     source_len: u32,
     mut options: Option<ParserOptions>,
 ) {
+    // Create `Allocator` which uses the buffer's block.
+    // `buffer`'s ownership of the block is transferred to the `Allocator`,
+    // which releases it when it's dropped at the end of this function.
+    //
+    // SAFETY: No references to data in the block exist - the block contains only the source text which JS
+    // has written into it, and no reference to it has been taken yet
+    let allocator = unsafe { buffer.into_allocator() };
+
     // SAFETY: Caller guarantees the other safety requirements of `parse_raw_impl`.
     // This function is called synchronously, so JS cannot access the buffer during this call,
     // and the buffer is kept alive by being an argument of this call.
-    unsafe { parse_raw_impl(&filename, buffer, source_start, source_len, &mut options) };
+    unsafe { parse_raw_impl(&filename, &allocator, source_start, source_len, &mut options) };
 }
 
 /// Parse AST into buffer.
@@ -195,11 +221,12 @@ pub unsafe fn parse_raw_sync(
 /// # SAFETY
 ///
 /// Caller must ensure:
-/// * The buffer was created by `createBuffer`.
+/// * `allocator` was created with `RawTransferBuffer::into_allocator`, from a buffer created by `createBuffer`.
 /// * The buffer's committed region starts at or before `source_start`.
-///   On Windows, that may require calling `commitBuffer` first.
+///   On Linux and Windows, that may require calling `commitBuffer` first.
 /// * The buffer is not freed, and is not accessed by anything other than this function,
 ///   until this function returns.
+/// * No references to data in the buffer exist.
 /// * Source text is written into buffer starting at offset `source_start`.
 /// * Source text's UTF-8 byte length is `source_len`.
 /// * The bytes comprising the source text form a valid UTF-8 string.
@@ -210,7 +237,7 @@ pub unsafe fn parse_raw_sync(
 /// `Buffer.from(str)` or `new TextEncoder().encode(str)`, this guarantees it's valid UTF-8.
 unsafe fn parse_raw_impl(
     filename: &str,
-    buffer: RawTransferBuffer,
+    allocator: &Allocator,
     source_start: u32,
     source_len: u32,
     options: &mut Option<ParserOptions>,
@@ -223,9 +250,13 @@ unsafe fn parse_raw_impl(
     // SAFETY: Caller guarantees the same requirements as `parse_into_buffer` has.
     // `parse` only accesses the buffer via the `Source` it's passed.
     unsafe {
-        raw_transfer::parse_into_buffer(buffer, source_start, source_len, source_type, |source| {
-            parse_source(source, filename, options)
-        });
+        raw_transfer::parse_into_buffer(
+            allocator,
+            source_start,
+            source_len,
+            source_type,
+            |source| parse_source(source, filename, options),
+        );
     }
 }
 
@@ -273,6 +304,9 @@ fn parse_source(
 
     let span_converter = Utf8ToUtf16::new(source_text);
 
+    let (first_non_ascii_offset, last_non_ascii_char_end_offset) =
+        span_converter.non_ascii_offsets();
+
     // Convert tokens.
     // `experimentalTokens` option is only honored when `tokens` Cargo feature is enabled.
     // Otherwise, parser doesn't collect tokens, and `tokens_offset` / `tokens_len` are 0.
@@ -318,6 +352,8 @@ fn parse_source(
         data_offset,
         tokens_offset,
         tokens_len,
+        first_non_ascii_offset,
+        last_non_ascii_char_end_offset,
         is_ts,
         is_jsx: false,
         has_bom: false,
