@@ -420,7 +420,6 @@ struct PlacementCheck<'a, 's> {
     function_scope: ScopeId,
     conflict: Option<Ident<'a>>,
     nested: bool,
-    expressions_left: usize,
     rejected: bool,
 }
 
@@ -437,10 +436,9 @@ impl<'a, 's> PlacementCheck<'a, 's> {
             function_scope: func.scope_id(),
             conflict: None,
             nested,
-            expressions_left: usize::MAX,
             rejected: false,
         };
-        if nested || !names.is_empty() {
+        if !names.is_empty() {
             check.visit_function(func, ScopeFlags::Function);
         }
         (!check.rejected).then_some(check)
@@ -449,25 +447,15 @@ impl<'a, 's> PlacementCheck<'a, 's> {
 
 impl<'a> VisitJs<'a> for PlacementCheck<'a, '_> {
     fn visit_statement(&mut self, stmt: &Statement<'a>) {
-        const MAX_EXPRESSIONS_PER_STATEMENT: usize = 32;
-        if self.rejected {
-            return;
+        if !self.rejected {
+            walk_js::walk_statement(self, stmt);
         }
-        let expressions_left = self.expressions_left;
-        if self.nested {
-            self.expressions_left = MAX_EXPRESSIONS_PER_STATEMENT;
-        }
-        walk_js::walk_statement(self, stmt);
-        self.expressions_left = expressions_left;
     }
 
     fn visit_expression(&mut self, expr: &Expression<'a>) {
-        if self.rejected || self.expressions_left == 0 {
-            self.rejected = true;
-            return;
+        if !self.rejected {
+            walk_js::walk_expression(self, expr);
         }
-        self.expressions_left -= 1;
-        walk_js::walk_expression(self, expr);
     }
 
     fn visit_numeric_literal(&mut self, literal: &NumericLiteral<'a>) {

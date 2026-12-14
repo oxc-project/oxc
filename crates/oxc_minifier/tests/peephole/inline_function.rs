@@ -698,12 +698,12 @@ fn nested_call_boundaries() {
     test_same_smallest(
         "function f() { return g(); } export const run = () => () => () => () => () => f();",
     );
-    let large = format!(
-        "function f() {{ return {}x{}; }} export const run = () => f();",
-        "g(".repeat(16),
-        ")".repeat(16)
+    let expr = format!("{}x{}", "g(".repeat(16), ")".repeat(16));
+    test_smallest(
+        &format!("function f() {{ return {expr}; }} export const run = y => f();"),
+        &format!("export const run = y => {expr};"),
     );
-    test_same_smallest(&large);
+    test_same_smallest(&format!("function f() {{ return {expr}; }} export const run = x => f();"));
     test_same_options_source_type(
         "function f() { return arguments.callee; } exports.run = () => f();",
         SourceType::cjs(),
