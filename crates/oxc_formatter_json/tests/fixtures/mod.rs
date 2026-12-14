@@ -2,8 +2,8 @@ use std::path::Path;
 
 use oxc_allocator::Allocator;
 use oxc_formatter_json::{
-    BracketSpacing, JsonFormatOptions, JsonVariant, ObjectWrap, QuoteProperties, TrailingCommas,
-    format, parse_for_format,
+    BracketSpacing, JsonFormatOptions, JsonVariant, ObjectWrap, QuoteProperties, QuoteStyle,
+    TrailingCommas, format, parse_for_format,
 };
 use oxc_formatter_tests::{FixtureFormatter, OptionValue, build_fixture_snapshot};
 
@@ -51,7 +51,7 @@ impl FixtureFormatter for JsonHarness {
             }
             "singleQuote" => {
                 if let Some(b) = value.as_bool() {
-                    options.single_quote = b.into();
+                    options.quote_style = if b { QuoteStyle::Single } else { QuoteStyle::Double };
                 }
             }
             "quoteProps" => {

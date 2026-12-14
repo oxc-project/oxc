@@ -1,6 +1,7 @@
 use oxc_formatter_core::{CoreFormatOptions, FormatOptions};
 use oxc_formatter_json::{
-    BracketSpacing, JsonFormatOptions, JsonVariant, ObjectWrap, QuoteProperties, TrailingCommas,
+    BracketSpacing, JsonFormatOptions, JsonVariant, ObjectWrap, QuoteProperties, QuoteStyle,
+    TrailingCommas,
 };
 
 use super::super::oxfmtrc::{
@@ -43,7 +44,7 @@ pub fn to_oxc_formatter_json(
     }
     // [Prettier] singleQuote: boolean
     if let Some(single_quote) = config.single_quote {
-        options.single_quote = single_quote.into();
+        options.quote_style = if single_quote { QuoteStyle::Single } else { QuoteStyle::Double };
     }
     // [Prettier] quoteProps: "as-needed" | "consistent" | "preserve"
     if let Some(quote_props) = config.quote_props {
