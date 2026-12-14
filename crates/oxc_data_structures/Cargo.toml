@@ -33,6 +33,7 @@ all = [
   "brands",
   "buffered_vec",
   "code_buffer",
+  "elias_fano",
   "fieldless_enum",
   "inline_string",
   "non_null",
@@ -49,6 +50,7 @@ branch_hints = []
 brands = []
 buffered_vec = []
 code_buffer = ["assert_unchecked"]
+elias_fano = []
 fieldless_enum = []
 inline_string = ["assert_unchecked"]
 non_null = []
