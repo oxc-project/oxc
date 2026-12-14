@@ -7,7 +7,7 @@ use oxc_ecmascript::{
     constant_evaluation::{ConstantEvaluation, DetermineValueType, IsLiteralValue, ValueType},
     side_effects::MayHaveSideEffects,
 };
-use oxc_semantic::{ScopeFlags, SymbolId};
+use oxc_semantic::{ScopeFlags, Scoping, SymbolId};
 use oxc_span::{ContentEq, GetSpan, GetSpanMut, SPAN};
 
 use crate::{
@@ -42,6 +42,30 @@ impl Jump<'_, '_> {
             (Self::Break, Statement::BreakStatement(jump)) => jump.label.is_none(),
             (Self::Continue, Statement::ContinueStatement(jump)) => jump.label.is_none(),
             _ => false,
+        }
+    }
+}
+
+/// Reports whether a subtree references any of `symbol_ids`.
+///
+/// Reference IDs resolve through `scoping`; identifiers without a resolved
+/// reference never match a moved binding.
+struct MovedBindingReferences<'s> {
+    scoping: &'s Scoping,
+    symbol_ids: &'s [SymbolId],
+    found: bool,
+}
+
+impl<'a> VisitJs<'a> for MovedBindingReferences<'_> {
+    fn visit_identifier_reference(&mut self, it: &IdentifierReference<'a>) {
+        if self.found {
+            return;
+        }
+        if let Some(reference_id) = it.reference_id.get()
+            && let Some(symbol_id) = self.scoping.get_reference(reference_id).symbol_id()
+            && self.symbol_ids.contains(&symbol_id)
+        {
+            self.found = true;
         }
     }
 }
@@ -386,6 +410,91 @@ impl<'a> PeepholeOptimizations {
         ctx.replace_expression_with(target, |b, ctx| Self::join_sequence(span, a, b, ctx));
     }
 
+    /// Merge a bare, entirely-uninitialized `let x;` into an earlier `let`
+    /// declaration of the same block, skipping over the statements in between.
+    ///
+    /// React Compiler output declares each memo slot right before the `if`
+    /// that fills it (`let t0; if (…) {…} let t1; …`), so the adjacent-only
+    /// `join_vars` merge above leaves one `let` statement per slot, and each
+    /// leftover declaration blocks the statements around it from fusing into
+    /// a single sequence (#31309).
+    ///
+    /// Hoisting the declarator is unobservable as long as no reference to the
+    /// binding can run before the original declaration: the skipped
+    /// statements — and the target declaration's own initializers, which may
+    /// hold closures — must not mention the symbol, or the TDZ would become
+    /// observable. Movement stays within the statement list being minimized,
+    /// so the binding never crosses a block or loop-body boundary. Direct
+    /// `eval` in the scope could observe the moved TDZ dynamically, so it
+    /// disables the merge.
+    ///
+    /// Returns `true` when every declarator was moved.
+    fn merge_bare_let_into_earlier_declaration(
+        var_decl: &mut ArenaBox<'a, VariableDeclaration<'a>>,
+        result: &mut ArenaVec<'a, Statement<'a>>,
+        ctx: &TraverseCtx<'a>,
+    ) -> bool {
+        if !ctx.options().join_vars
+            || var_decl.declare
+            || var_decl.kind != VariableDeclarationKind::Let
+            || var_decl.declarations.is_empty()
+        {
+            return false;
+        }
+        let mut symbol_ids = Vec::with_capacity(var_decl.declarations.len());
+        for decl in &var_decl.declarations {
+            // Only plain, entirely-uninitialized identifier bindings can move;
+            // a binding pattern or initializer would change evaluation order.
+            let BindingPattern::BindingIdentifier(ident) = &decl.id else { return false };
+            if decl.init.is_some() || decl.type_annotation.is_some() || decl.definite {
+                return false;
+            }
+            let Some(symbol_id) = ident.symbol_id.get() else { return false };
+            // The binding must live in the block this statement list forms,
+            // or the move would cross a block boundary.
+            let scope_id = ctx.scoping().symbol_scope_id(symbol_id);
+            if scope_id != ctx.current_scope_id()
+                || ctx.scoping().scope_flags(scope_id).contains_direct_eval()
+            {
+                return false;
+            }
+            symbol_ids.push(symbol_id);
+        }
+        // The nearest earlier `let` declaration is the merge target.
+        let Some(target_index) = result.iter().rposition(|stmt| {
+            matches!(stmt, Statement::VariableDeclaration(decl)
+                if !decl.declare && decl.kind == VariableDeclarationKind::Let)
+        }) else {
+            return false;
+        };
+        let mut finder = MovedBindingReferences {
+            scoping: ctx.scoping(),
+            symbol_ids: &symbol_ids,
+            found: false,
+        };
+        // The target's initializers may hold closures created before the moved
+        // declaration; invoking one early would observe the TDZ.
+        if let Statement::VariableDeclaration(target) = &result[target_index] {
+            finder.visit_variable_declaration(target);
+        }
+        // A reference in a skipped statement reads the binding before its
+        // declaration and must keep throwing.
+        for stmt in &result[target_index + 1..] {
+            if finder.found {
+                break;
+            }
+            finder.visit_statement(stmt);
+        }
+        if finder.found {
+            return false;
+        }
+        let Statement::VariableDeclaration(target) = &mut result[target_index] else {
+            unreachable!()
+        };
+        target.declarations.append(&mut var_decl.declarations);
+        true
+    }
+
     /// For variable declarations:
     /// * merge retained declarators into an immediately preceding declaration of the same
     ///   kind when `join_vars` is enabled or at least one declarator is removed
@@ -420,6 +529,10 @@ impl<'a> PeepholeOptimizations {
                 && kind == prev_var_decl.kind
             {
                 prev_var_decl.declarations.append(&mut var_decl.declarations);
+                ctx.notice_change();
+            } else if Self::merge_bare_let_into_earlier_declaration(&mut var_decl, result, ctx) {
+                // Every declarator moved into an earlier `let` declaration of
+                // this block; nothing is left to emit for this statement.
                 ctx.notice_change();
             } else {
                 result.push(Statement::VariableDeclaration(var_decl));

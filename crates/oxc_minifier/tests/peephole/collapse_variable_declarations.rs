@@ -146,6 +146,67 @@ mod join_vars {
         test("let x = 1; let z = 3; var y = 2;", "let x = 1, z = 3; var y = 2;");
         test("let x = 1; let y = 2; var z = 3; var a = 4;", "let x = 1, y = 2; var z = 3, a = 4");
     }
+
+    #[test]
+    fn test_merge_bare_let_across_statements() {
+        // #31309: React Compiler declares each memo slot right before the
+        // statement that fills it, so the slots are separated from the earlier
+        // declarations. A bare, entirely-uninitialized `let` still merges into
+        // the nearest earlier `let` declaration of the same block.
+        test(
+            "let t0; if (a) { t0 = 1; } let t1; if (b) { t1 = 2; } use(t0, t1);",
+            "let t0, t1; a && (t0 = 1), b && (t1 = 2), use(t0, t1);",
+        );
+        // Declarations of other kinds in between are skipped, not joined.
+        test("let a; var b = c(); let x; x = 1;", "let a, x; var b = c(); x = 1;");
+        // Every declarator of the moved statement is entirely uninitialized.
+        test("let a; b(); let x, y; x = 1; y = 2;", "let a, x, y; b(), x = 1, y = 2;");
+        // A same-named binding of an inner block is a different symbol; the
+        // outer slot still merges.
+        test(
+            "let a; { let x = c(); use(x, x); } let x; x = 2;",
+            "let a, x; { let x = c(); use(x, x); } x = 2;",
+        );
+        // The nearest earlier `let` declaration is the merge target.
+        test("let p; let q; r(); let x; x = 1;", "let p, q, x; r(), x = 1;");
+    }
+
+    #[test]
+    fn test_dont_merge_bare_let_across_references() {
+        // A reference before the original declaration keeps throwing (TDZ), so
+        // the declaration must not move up past it.
+        test("let a; b(x); let x; x = 1;", "let a; b(x); let x = 1;");
+        // Same for a reference inside a closure that the skipped statements
+        // create before the declaration.
+        test(
+            "let a; const f = () => x; use(f, f); let x; x = 1;",
+            "let a; const f = () => x; use(f, f); let x = 1;",
+        );
+        // A closure created in the target declaration's initializer could run
+        // before the original declaration, so the merge is refused.
+        test("let g = () => x; use(g, g); let x; x = 1;", "let g = () => x; use(g, g); let x = 1;");
+        // Direct eval can observe the moved TDZ dynamically.
+        test("let a; eval(''); let x; x = 1;", "let a; eval(''); let x = 1;");
+        // An initialized declarator cannot move without changing evaluation
+        // order.
+        test("let a; b(); let x = c(); use(x);", "let a; b(); let x = c(); use(x);");
+        // No earlier `let` declaration to merge into.
+        test("a(); let x; x = 1;", "a(); let x = 1;");
+    }
+
+    #[test]
+    fn test_merge_bare_let_block_boundaries() {
+        // The merge never crosses a block boundary: a loop body's slot merges
+        // only into the loop body's own declarations, so each iteration keeps a
+        // fresh binding.
+        test(
+            "for (;;) { let s; t(); let u; u = s; s = 1; }",
+            "for (;;) { let s, u; t(), u = s, s = 1; }",
+        );
+        // A `let` inside a nested block is not a merge target for the outer
+        // statement list.
+        test("if (a) { let b; } c(); let x; x = 1;", "if (a) { let b; } c(); let x = 1;");
+    }
 }
 
 /// <https://github.com/google/closure-compiler/blob/v20240609/test/com/google/javascript/jscomp/DenormalizeTest.java>
