@@ -43,9 +43,7 @@ fn children<'a>(s: &mut JsText<'a>, content: impl FnOnce(&mut JsText<'a>)) {
 /// Writes the template, the document's children after the first `skip` (the frontmatter, which `print::write_root` writes), laid out by JS as JSX;
 /// as written with no dispatcher.
 ///
-/// An expression whose code JS cannot parse prints as written (htmlish's AGENTS.md "Embedded languages", rule 2):
-/// the error's position finds it, and the template goes to JS again with it a hole, one more dispatch per such expression;
-/// an error in no expression (this crate's markup) fails the format.
+/// Code JS cannot parse fails the format (htmlish's AGENTS.md "Embedded languages", rule 2).
 pub fn write_template<'a>(t: &'a Tree<'a>, skip: usize, f: &mut HtmlishFormatter<'_, 'a>) {
     let source = t.source();
     let kids = || t.children(NodeId::DOCUMENT).skip(skip);
@@ -58,22 +56,9 @@ pub fn write_template<'a>(t: &'a Tree<'a>, skip: usize, f: &mut HtmlishFormatter
         markup_as_html: false,
         tailwind_classes: false,
     };
-    let mut verbatim = Vec::new();
-    let result = loop {
-        let mut s = JsText::new(source, f.allocator()).with_verbatim(verbatim.clone());
-        children(&mut s, |s| list(t, None, kids(), from, to, s, f));
-        match s.dispatch(part, f) {
-            Err(err) => {
-                let broken = err.labels.first().and_then(|label| t.expression_at(label.offset()));
-                match broken.filter(|id| !verbatim.contains(id)) {
-                    Some(id) => verbatim.push(id),
-                    None => break Err(err),
-                }
-            }
-            done => break done,
-        }
-    };
-    match result {
+    let mut s = JsText::new(source, f.allocator());
+    children(&mut s, |s| list(t, None, kids(), from, to, s, f));
+    match s.dispatch(part, f) {
         // The JS holds this host's markup at its holes (`host_part`)
         Ok(Some(ir)) => write!(f, group(&host_frame(&format_ir(ir)))),
         Ok(None) => write!(f, text(Span::new(start(t, first), end(t, last)).slice(source))),
@@ -81,7 +66,7 @@ pub fn write_template<'a>(t: &'a Tree<'a>, skip: usize, f: &mut HtmlishFormatter
     }
 }
 
-/// Writes node `id` as written, a hole: an element whose name JSX cannot read, an expression whose code JS cannot parse ([`write_template`]).
+/// Writes node `id` as written, a hole: an element whose name JSX cannot read.
 fn as_written<'a>(
     t: &'a Tree<'a>,
     id: NodeId,
@@ -144,16 +129,15 @@ fn node<'a>(t: &'a Tree<'a>, id: NodeId, s: &mut JsText<'a>, f: &mut HtmlishForm
             for attribute in &el.attributes {
                 s.push(" ");
                 // One JSX cannot read is a hole this writes (`@click="a"`, `{a}`, `` a=`b` ``, a comment),
-                // and so is one this decides as in every mode: as written (`prettier-ignore-attribute`, or code JS cannot parse),
+                // and so is one this decides as in every mode: as written (`prettier-ignore-attribute`),
                 // a shorthand (`astro.allowShorthand`)
-                let verbatim = is_ignored(attribute.name.slice(source))
-                    || matches!(attribute.kind, AttributeKind::AstroExpression(e) | AttributeKind::AstroSpread(e) if s.is_verbatim(e));
-                if verbatim
+                let ignored = is_ignored(attribute.name.slice(source));
+                if ignored
                     || !attribute_reads_as_jsx(t, id, attribute)
                     || (shorthand && becomes_shorthand(t, attribute))
                 {
                     let ir = markup_ir(f, |f| {
-                        if verbatim {
+                        if ignored {
                             write!(f, text(attribute.span().slice(source)));
                         } else {
                             attribute::write_attribute(t, id, attribute, f);
@@ -230,7 +214,6 @@ fn node<'a>(t: &'a Tree<'a>, id: NodeId, s: &mut JsText<'a>, f: &mut HtmlishForm
         // A comment of one line reads as a word in a text, as JSX's printer lays out one in `prettier-plugin-astro`
         NodeKind::Comment(_) if in_text(t, id) => s.mask_all(t[id].span),
         // Markup up to the `}` too (`{<a/> && b}`, which Astro reads as children): its chunk JSX's children, in no tags
-        NodeKind::AstroExpression(_) if s.is_verbatim(id) => as_written(t, id, s, f),
         NodeKind::AstroExpression(_) => {
             s.anchor(t[id].span.start);
             s.push("{");
