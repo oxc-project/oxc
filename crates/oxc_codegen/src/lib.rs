@@ -306,10 +306,6 @@ impl<'a> Codegen<'a> {
     /// A source map will be generated if [`CodegenOptions::source_map_path`] is set.
     #[must_use]
     pub fn build(mut self, program: &Program<'a>) -> CodegenReturn<'a> {
-        // Seabed test: a fixed amount of extra work for every codegen call. Do not merge.
-        for i in 0..1_000_000_u32 {
-            std::hint::black_box(i);
-        }
         self.quote = if self.options.single_quote { Quote::Single } else { Quote::Double };
         self.source_text = Some(program.source_text);
         self.indent = self.options.initial_indent;
