@@ -5,6 +5,7 @@ use oxc_ast::{
 use oxc_diagnostics::OxcDiagnostic;
 use oxc_macros::declare_oxc_lint;
 use oxc_span::{GetSpan, Span};
+use oxc_syntax::line_terminator::is_line_terminator;
 
 use crate::{AstNode, context::LintContext, rule::Rule};
 
@@ -71,23 +72,68 @@ impl Rule for PreferOptionalCatchBinding {
         ctx.diagnostic_with_fix(
             prefer_optional_catch_binding_diagnostic(catch_param.pattern.span()),
             |fixer| {
-                let mut start = catch_clause.span().start + 5;
-                let total_param = Span::new(start, catch_param.span().start);
-                let total_param_value = ctx.source_range(total_param);
-                let plus_space: u32 = total_param_value
-                    .as_bytes()
-                    .iter()
-                    .position(|x| !x.is_ascii_whitespace())
-                    .unwrap_or(0)
-                    .try_into()
-                    .unwrap();
-                start += plus_space;
-                let end = catch_clause.body.span().start;
-                let span = Span::new(start, end);
-                if ctx.has_comments_between(span) {
+                let param = catch_param.span;
+                let start = catch_clause.span.start;
+                let end = catch_clause.body.span.start;
+                let (Some(open), Some(close)) = (
+                    ctx.find_prev_token_within(start, param.start, "("),
+                    ctx.find_next_token_within(param.end, end, ")"),
+                ) else {
                     return fixer.noop();
+                };
+                let open = start + open;
+                let close = param.end + close;
+                let mut delete_end = end;
+                let mut has_inner_comment = false;
+                let multiline =
+                    ctx.source_range(Span::new(open, close)).contains(is_line_terminator);
+                for comment in ctx.comments_range(start..end) {
+                    if param.contains_inclusive(comment.span) {
+                        return fixer.noop();
+                    }
+                    let pos = comment.span.start;
+                    let text = ctx.source_range(comment.content_span());
+                    // A directive can target the parameter or move onto unrelated code.
+                    // ESLint also treats a byte order mark as whitespace.
+                    let directive = text
+                        .split(|c: char| c.is_whitespace() || c == '\u{feff}')
+                        .find(|word| !word.is_empty())
+                        .unwrap_or_default();
+                    let disable = directive
+                        .strip_prefix("eslint-disable")
+                        .or_else(|| directive.strip_prefix("oxlint-disable"));
+                    if pos < param.start && disable == Some("") {
+                        return fixer.noop();
+                    }
+                    if pos > close && disable == Some("-line") {
+                        let gap = ctx.source_range(Span::new(close + 1, pos));
+                        // A lone CR does not start a new line for Oxlint directives.
+                        if !gap.contains('\n') {
+                            return fixer.noop();
+                        }
+                    }
+                    if (pos < close || multiline)
+                        && (matches!(disable, Some("-line" | "-next-line"))
+                            || text.contains("@ts-expect-error")
+                            || text.contains("@ts-ignore"))
+                    {
+                        return fixer.noop();
+                    }
+                    if pos > close && delete_end == end {
+                        let gap = ctx.source_range(Span::new(close + 1, pos));
+                        delete_end = if gap.contains(is_line_terminator) { close + 1 } else { pos };
+                    } else if pos > open && pos < close {
+                        has_inner_comment = true;
+                    }
                 }
-                fixer.delete(&span)
+                if !has_inner_comment {
+                    return fixer.delete_range(Span::new(open, delete_end));
+                }
+                // Keep comments between the parentheses and the parameter.
+                fixer
+                    .delete_range(Span::sized(open, 1))
+                    .extend(fixer.delete_range(param))
+                    .extend(fixer.delete_range(Span::new(close, delete_end)))
             },
         );
     }
@@ -197,13 +243,63 @@ fn test() {
     ];
 
     let fix = vec![
-        ("try {} catch /* keep */ (e) {}", "try {} catch /* keep */ (e) {}"),
-        ("try {} catch (/* keep */ e) {}", "try {} catch (/* keep */ e) {}"),
-        ("try {} catch (e // keep\n) {}", "try {} catch (e // keep\n) {}"),
+        (
+            "try {} catch (//\u{feff}eslint-disable-next-line no-unused-vars\ne)\n{ let x; }",
+            "try {} catch (//\u{feff}eslint-disable-next-line no-unused-vars\ne)\n{ let x; }",
+        ),
+        (
+            "try {} catch (e: any)\r// oxlint-disable-line typescript/no-explicit-any\n{}",
+            "try {} catch (e: any)\r// oxlint-disable-line typescript/no-explicit-any\n{}",
+        ),
+        (
+            "try {} catch (e: any) // oxlint-disable-line typescript/no-explicit-any\n{}",
+            "try {} catch (e: any) // oxlint-disable-line typescript/no-explicit-any\n{}",
+        ),
+        (
+            "try {} catch (/* eslint-disable typescript/no-explicit-any */ e: any /* eslint-enable */) {}",
+            "try {} catch (/* eslint-disable typescript/no-explicit-any */ e: any /* eslint-enable */) {}",
+        ),
+        (
+            "try {} catch (e) /* oxlint-disable no-empty */ {}",
+            "try {} catch /* oxlint-disable no-empty */ {}",
+        ),
+        (
+            "try {} catch (\n// @ts-ignore\ne: Error) {}",
+            "try {} catch (\n// @ts-ignore\ne: Error) {}",
+        ),
+        ("try {} catch (e)/* keep */{}", "try {} catch /* keep */{}"),
+        ("try {} catch (e /* keep */: unknown) {}", "try {} catch (e /* keep */: unknown) {}"),
+        ("try {} catch (/* a */ e: (unknown)) /* b */ {}", "try {} catch /* a */ /* b */ {}"),
+        ("try {} catch (\n// a\ne\n/* b */\n) {}", "try {} catch \n// a\n\n/* b */\n{}"),
+        (
+            "try { debugger; } catch (\ne\n) // oxlint-disable-line no-debugger\n{}",
+            "try { debugger; } catch (\ne\n) // oxlint-disable-line no-debugger\n{}",
+        ),
+        (
+            "try {} catch (// eslint-disable-next-line typescript/no-explicit-any\ne: any)\n{ let y: any; }",
+            "try {} catch (// eslint-disable-next-line typescript/no-explicit-any\ne: any)\n{ let y: any; }",
+        ),
+        (
+            "try {} catch (\n// @ts-expect-error TS1196\ne: Error) {}",
+            "try {} catch (\n// @ts-expect-error TS1196\ne: Error) {}",
+        ),
+        (
+            "try { debugger; } catch (/* a */ e:\nunknown) // oxlint-disable-line no-debugger\n{}",
+            "try { debugger; } catch (/* a */ e:\nunknown) // oxlint-disable-line no-debugger\n{}",
+        ),
+        ("try {} catch /* keep */ (e) {}", "try {} catch /* keep */ {}"),
+        ("try {} catch (/* keep */ e) {}", "try {} catch /* keep */ {}"),
+        ("try {} catch (e // keep\n) {}", "try {} catch  // keep\n{}"),
+        ("try {} catch (/* ( */ e/* ) */) {}", "try {} catch /* ( */ /* ) */{}"),
+        ("try {} catch (e) /* keep */ {}", "try {} catch /* keep */ {}"),
+        (
+            "try { debugger; } catch(e)\n// oxlint-disable-line no-debugger\n{}",
+            "try { debugger; } catch\n// oxlint-disable-line no-debugger\n{}",
+        ),
         ("try {} catch (e: /* keep */ unknown) {}", "try {} catch (e: /* keep */ unknown) {}"),
         (
             "try { run(); } catch (e) // oxlint-disable-next-line no-empty\n{}",
-            "try { run(); } catch (e) // oxlint-disable-next-line no-empty\n{}",
+            "try { run(); } catch // oxlint-disable-next-line no-empty\n{}",
         ),
         ("try {} catch (e) { /* keep */ }", "try {} catch { /* keep */ }"),
         ("try {} catch (_) {}", "try {} catch {}"),
