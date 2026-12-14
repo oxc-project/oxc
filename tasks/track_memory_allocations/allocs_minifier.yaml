@@ -58,7 +58,7 @@ binder.ts:
   sys allocs: 33
   sys reallocs: 2
   sys deallocs: 33
-  sys alloc bytes: 994258 # 994.26 kB
+  sys alloc bytes: 994322 # 994.32 kB
   sys peak growth: 657476 # 657.48 kB
   arena allocs: 2344
   arena reallocs: 223
