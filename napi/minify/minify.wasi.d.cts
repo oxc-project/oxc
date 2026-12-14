@@ -247,7 +247,12 @@ export interface MinifyOptions {
    */
   mangleProps?: ManglePropertiesOptions
   codegen?: boolean | CodegenOptions
-  sourcemap?: boolean
+  /**
+   * Generate a source map. Pass `{ scopes: true }` to also add scope information.
+   *
+   * @default false
+   */
+  sourcemap?: boolean | SourcemapOptions
 }
 
 export interface MinifyResult {
@@ -275,6 +280,19 @@ export interface MinifyResult {
  * @returns An object containing the minified code, source map, and any errors that occurred.
  */
 export declare function minifySync(filename: string, sourceText: string, options?: MinifyOptions | undefined | null): MinifyResult
+
+/** Source map options. */
+export interface SourcemapOptions {
+  /**
+   * Add scope information to the source map: the `scopes` and `ranges` fields of the
+   * ECMA-426 Scopes proposal, which let debuggers show original function and variable names.
+   *
+   * @default false
+   *
+   * @see {@link https://github.com/tc39/ecma426/blob/main/proposals/scopes.md}
+   */
+  scopes?: boolean
+}
 
 export interface TreeShakeOptions {
   /**

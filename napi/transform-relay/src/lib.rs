@@ -128,7 +128,8 @@ fn transform_impl(
         options.as_ref().and_then(|options| options.lang.as_deref()),
         options.as_ref().and_then(|options| options.source_type.as_deref()),
     );
-    let sourcemap = options.as_ref().and_then(|options| options.sourcemap).unwrap_or(false);
+    let (sourcemap, sourcemap_scopes) =
+        SourcemapOptions::resolve(options.as_ref().and_then(|options| options.sourcemap.as_ref()));
 
     let relay_options = match options.unwrap_or_default().resolve() {
         Ok(options) => options,
@@ -169,6 +170,7 @@ fn transform_impl(
     let codegen_return = Codegen::new()
         .with_options(CodegenOptions {
             source_map_path: sourcemap.then(|| Path::new(filename).to_path_buf()),
+            scopes: sourcemap_scopes,
             ..CodegenOptions::default()
         })
         .build(&program);

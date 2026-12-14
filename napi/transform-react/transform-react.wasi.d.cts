@@ -371,6 +371,19 @@ export interface ReactRefreshOptions {
   emitFullSignatures?: boolean
 }
 
+/** Source map options. */
+export interface SourcemapOptions {
+  /**
+   * Add scope information to the source map: the `scopes` and `ranges` fields of the
+   * ECMA-426 Scopes proposal, which let debuggers show original function and variable names.
+   *
+   * @default false
+   *
+   * @see {@link https://github.com/tc39/ecma426/blob/main/proposals/scopes.md}
+   */
+  scopes?: boolean
+}
+
 /**
  * Compile a JavaScript or TypeScript React module, asynchronously on a separate thread.
  *
@@ -398,11 +411,11 @@ export interface TransformOptions {
   /** Treat the source as script, module, CommonJS, or infer it from syntax. */
   sourceType?: 'script' | 'module' | 'commonjs' | 'unambiguous'
   /**
-   * Generate a source map.
+   * Generate a source map. Pass `{ scopes: true }` to also add scope information.
    *
    * @default false
    */
-  sourcemap?: boolean
+  sourcemap?: boolean | SourcemapOptions
   /**
    * Configure how TSX and JSX are transformed, or preserve JSX syntax.
    *
