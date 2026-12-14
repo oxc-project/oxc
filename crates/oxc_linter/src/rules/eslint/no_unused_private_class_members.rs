@@ -280,6 +280,10 @@ fn scan_node<'a>(ctx: &LintContext<'a>, members: &mut TsPrivateMembers<'a>, node
                 && let Some(name) = lit.value.as_str()
             {
                 mark_used(ctx, members, node, &member.object, name, true);
+            } else {
+                // The key cannot be resolved to a member name statically, so the access
+                // can reach any member of the receiver.
+                mark_all_used(ctx, members, node, &member.object);
             }
         }
         AstKind::VariableDeclarator(decl) => {
@@ -370,6 +374,46 @@ fn mark_used<'a>(
         candidates.swap_remove(pos);
         if candidates.is_empty() {
             members.by_name.remove(name);
+        }
+    }
+}
+
+/// Marks every member of the receiver's class as used. Called for computed member accesses
+/// with a dynamic key (`this[key]`, `` this[`on${action}`] ``, `this['on' + 'Open']`, ...),
+/// which can statically reach any member of the receiver, so no member can be proven unused.
+/// Read/write semantics match [`mark_used`]: a property only counts when the access reads it.
+fn mark_all_used<'a>(
+    ctx: &LintContext<'a>,
+    members: &mut TsPrivateMembers<'a>,
+    node: &AstNode<'a>,
+    object: &Expression<'a>,
+) {
+    let span = node.span();
+    // Cheap span check before the semantic receiver walk, mirroring `mark_used`.
+    if !members.list.iter().any(|m| !m.used && m.class_span.contains_inclusive(span)) {
+        return;
+    }
+    let Some(receiver) = resolve_receiver(ctx, object, node.id()) else { return };
+    let is_read_access = is_read(node, ctx.semantic());
+    for index in 0..members.list.len() {
+        let member = &members.list[index];
+        if member.used
+            || !member.class_span.contains_inclusive(span)
+            || !receiver.matches(member)
+            || (member.is_property && !is_read_access)
+        {
+            continue;
+        }
+        let name = member.name;
+        members.list[index].used = true;
+        members.remaining_unused -= 1;
+        if let Some(candidates) = members.by_name.get_mut(name) {
+            if let Some(pos) = candidates.iter().position(|&i| i == index) {
+                candidates.swap_remove(pos);
+            }
+            if candidates.is_empty() {
+                members.by_name.remove(name);
+            }
         }
     }
 }
@@ -1566,6 +1610,28 @@ fn test() {
               }
             }
                 ",
+        // Issue #31360: computed member access with a dynamic key can read a
+        // TypeScript `private` member at runtime.
+        r"
+            enum Action {
+                Open = 'Open',
+            }
+
+            export class MyClass {
+                private onOpen = () => 'open';
+
+                register(on: (action: Action, handler: () => string) => void) {
+                    for (const action of Object.values(Action)) {
+                        on(action, this[`on${action}`]);
+                    }
+                }
+            }
+                ",
+        "class Foo { private onOpen = 1; method(key: string) { return this[`on${key}`]; } }",
+        "class Foo { private onOpen = 1; method() { return this['on' + 'Open']; } }",
+        "class Foo { private onOpen = 1; method(key) { return this[key]; } }",
+        "class Foo { private onOpen() { return 1; } method(key) { return this[key](); } }",
+        "class Foo { private static onOpen = 1; static method(key) { return this[key]; } }",
     ];
 
     let fail_typescript = vec![
@@ -1972,6 +2038,26 @@ fn test() {
 
               method() {
                 const { [foo]: test } = this;
+              }
+            }
+                  ",
+        // Dynamic computed access only counts as a use when the receiver resolves to the
+        // class and the access reads the member (consistent with `this.member = 1`).
+        "
+            class Foo {
+              private onOpen = 1;
+
+              method(key) {
+                this[key] = 2;
+              }
+            }
+                  ",
+        "
+            class Foo {
+              private onOpen = 1;
+
+              method(other, key) {
+                return other[key];
               }
             }
                   ",
