@@ -1,4 +1,4 @@
-use oxc_allocator::{ArenaVec, TakeIn};
+use oxc_allocator::{ArenaHashMap, ArenaVec, GetAllocator, TakeIn};
 use oxc_ast::ast::*;
 use oxc_ast_visit::{VisitJs, VisitJsMut, walk_js, walk_js_mut};
 use oxc_compat::ESFeature;
@@ -744,7 +744,7 @@ impl<'a> PeepholeOptimizations {
         let mut check = IifeArgumentCheck {
             scoping,
             scope_id,
-            conflict: None,
+            conflicts: ArenaHashMap::new_in(ctx.allocator()),
             needs_outer_scope: false,
             rejected: false,
         };
@@ -756,7 +756,7 @@ impl<'a> PeepholeOptimizations {
             let BindingPattern::BindingIdentifier(id) = &param.pattern else { unreachable!() };
             if matches!(id.name.as_str(), "let" | "await" | "yield")
                 || !scoping.symbol_redeclarations(id.symbol_id()).is_empty()
-                || (check.conflict == Some(id.symbol_id())
+                || (check.conflicts.contains_key(&id.symbol_id())
                     && (!flags.is_strict_mode()
                         || ctx.state.symbols.references(id.symbol_id()).has_writes()))
             {
@@ -764,7 +764,7 @@ impl<'a> PeepholeOptimizations {
             }
         }
 
-        let conflict = check.conflict;
+        let mut conflicts = check.conflicts;
         let parameter_scope = if check.needs_outer_scope {
             let outer = ctx.create_child_scope_of_current(ScopeFlags::empty());
             ctx.reparent_scope(scope_id, outer);
@@ -777,11 +777,9 @@ impl<'a> PeepholeOptimizations {
             let mut pattern = param.pattern;
             let BindingPattern::BindingIdentifier(id) = &mut pattern else { unreachable!() };
             let symbol_id = id.symbol_id();
-            if conflict == Some(symbol_id) {
-                let name = ctx.rename_iife_binding(symbol_id);
-                id.name = name;
-                IifeBindingRenamer { symbol_id, name, binding: None, locals: &[], ctx }
-                    .visit_function_body(body);
+            if let Some(name) = conflicts.get_mut(&symbol_id) {
+                id.name = ctx.rename_local_binding(symbol_id);
+                *name = id.name;
             }
             ctx.make_iife_parameter_lexical(symbol_id, parameter_scope);
             declarations.push(VariableDeclarator::new(
@@ -793,6 +791,7 @@ impl<'a> PeepholeOptimizations {
                 ctx,
             ));
         }
+        Self::rename_local_references(&conflicts, body, ctx);
         let declaration = Statement::new_variable_declaration(
             params.span,
             VariableDeclarationKind::Let,
@@ -801,6 +800,16 @@ impl<'a> PeepholeOptimizations {
             ctx,
         );
         Some((declaration, parameter_scope))
+    }
+
+    pub(super) fn rename_local_references(
+        names: &ArenaHashMap<'a, SymbolId, Ident<'a>>,
+        body: &mut FunctionBody<'a>,
+        ctx: &mut TraverseCtx<'a>,
+    ) {
+        if !names.is_empty() {
+            LocalReferenceRenamer { names, ctx }.visit_function_body(body);
+        }
     }
 
     fn is_iife_name_unused(function: &Function<'a>, ctx: &TraverseCtx<'a>) -> bool {
@@ -841,20 +850,19 @@ impl<'a> PeepholeOptimizations {
     }
 }
 
-struct IifeArgumentCheck<'s> {
+struct IifeArgumentCheck<'a, 's> {
     scoping: &'s Scoping,
     scope_id: ScopeId,
-    conflict: Option<SymbolId>,
+    conflicts: ArenaHashMap<'a, SymbolId, Ident<'a>>,
     needs_outer_scope: bool,
     rejected: bool,
 }
 
-impl<'a> VisitJs<'a> for IifeArgumentCheck<'_> {
+impl<'a> VisitJs<'a> for IifeArgumentCheck<'a, '_> {
     fn visit_identifier_reference(&mut self, ident: &IdentifierReference<'a>) {
         if let Some(symbol_id) = self.scoping.get_binding(self.scope_id, ident.name) {
             if self.scoping.symbol_flags(symbol_id).is_function_scoped_declaration() {
-                self.rejected |= self.conflict.is_some_and(|previous| previous != symbol_id);
-                self.conflict = Some(symbol_id);
+                self.conflicts.insert(symbol_id, ident.name);
             } else {
                 self.needs_outer_scope = true;
             }
@@ -871,6 +879,26 @@ struct IifeBody<'a, 'b> {
     locals: &'b mut [VariableDeclarator<'a>],
     effect: Option<&'b mut Expression<'a>>,
     result: &'b mut Expression<'a>,
+}
+
+struct LocalReferenceRenamer<'a, 'b> {
+    names: &'b ArenaHashMap<'a, SymbolId, Ident<'a>>,
+    ctx: &'b mut TraverseCtx<'a>,
+}
+
+impl<'a> VisitJsMut<'a> for LocalReferenceRenamer<'a, '_> {
+    fn visit_identifier_reference(&mut self, ident: &mut IdentifierReference<'a>) {
+        if let Some(symbol_id) = self.ctx.scoping().get_reference(ident.reference_id()).symbol_id()
+            && let Some(&name) = self.names.get(&symbol_id)
+        {
+            ident.name = name;
+        }
+    }
+
+    fn visit_object_property(&mut self, property: &mut ObjectProperty<'a>) {
+        walk_js_mut::walk_object_property(self, property);
+        expand_renamed_shorthand(property, self.ctx);
+    }
 }
 
 struct IifeBindingRenamer<'a, 'b> {
@@ -903,12 +931,16 @@ impl<'a> VisitJsMut<'a> for IifeBindingRenamer<'a, '_> {
 
     fn visit_object_property(&mut self, property: &mut ObjectProperty<'a>) {
         walk_js_mut::walk_object_property(self, property);
-        if property.shorthand
-            && let Expression::Identifier(ident) = &property.value
-            && !property.key.is_specific_id(ident.name)
-        {
-            PeepholeOptimizations::expand_object_shorthand(property, self.ctx);
-        }
+        expand_renamed_shorthand(property, self.ctx);
+    }
+}
+
+fn expand_renamed_shorthand<'a>(property: &mut ObjectProperty<'a>, ctx: &mut TraverseCtx<'a>) {
+    if property.shorthand
+        && let Expression::Identifier(ident) = &property.value
+        && !property.key.is_specific_id(ident.name)
+    {
+        PeepholeOptimizations::expand_object_shorthand(property, ctx);
     }
 }
 
