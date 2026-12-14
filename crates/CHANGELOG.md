@@ -46,6 +46,115 @@ Each package has its own changelog with only the changes relevant to it:
 
 <!-- cargo-release-oxc: releases -->
 
+## [0.163.0] - 2026-12-14
+
+### 💥 BREAKING CHANGES
+
+- 147b401 allocator: [**BREAKING**] Release fixed-size blocks in `Arena`'s drop (#31074) (overlookmotel)
+- c42ebcc allocator: [**BREAKING**] Remove `Allocator::from_raw_parts` and `from_raw_parts` Cargo feature (#30949) (overlookmotel)
+- 4b44d21 allocator: [**BREAKING**] Move `Allocator::set_cursor_ptr` behind `fixed_size` Cargo feature (#30947) (overlookmotel)
+
+### 🚀 Features
+
+- 27887f2 minifier: Inline small functions with control flow at nested direct calls (#31289) (Cameron)
+- a0cfc47 minifier: Treat omitted trailing IIFE parameters as `undefined` (#31284) (Cameron)
+- 51269c9 minifier: Remove redundant `break` and `continue` in nested statements (#31281) (Cameron)
+- 9ea2bbd minifier: Chain consecutive assignments of the same local value (#31277) (Cameron)
+- c11cd3d minifier: Chain consecutive assignments of equal primitive values (#31276) (Cameron)
+- 8bbb04d minifier: Fold constant `if` conditions with side effects (#31280) (Cameron)
+- a0c0f3c minifier: Collapse assignments into member expression bases (#31275) (Cameron)
+- 9170137 minifier: Collapse assignments into following local copies (#31269) (Cameron)
+- 224bf4d minifier: Collapse assignments into following reads in sequences (#31267) (Cameron)
+- 5d30acd minifier: Unwrap standalone IIFEs with simple parameters (#31265) (Cameron)
+- 2621d2d minifier: Unwrap standalone IIFEs with control flow (#31264) (Cameron)
+- 4689a14 minifier: Inline read-only `var` constants in the same body (#31258) (Cameron)
+- 38609a2 minifier: Inline literal IIFE arguments in class expressions (#31255) (Cameron)
+- bffc6f0 minifier: Inline single-use function declarations at direct calls in nested functions (#31214) (Cameron)
+- 6f8e8f6 allocator: Implement `CloneIn` for `ArenaHashSet` (#31251) (overlookmotel)
+- 991882c minifier: Reuse stable arguments when unwrapping IIFEs (#31240) (Cameron)
+- 684a1bb minifier: Unwrap IIFEs with repeated parameter reads (#31236) (Cameron)
+- da99ca3 minifier: Unwrap standalone IIFEs as lexical blocks (#31230) (Cameron)
+- c31b9a1 minifier: Inline IIFE arguments at the first evaluated read (#31231) (Cameron)
+- c5451a7 napi/parser: Stabilize raw transfer (#31189) (overlookmotel)
+- e32fee4 minifier: Inline returned IIFE arguments and single-use literals (#31227) (Cameron)
+- b4dd3d6 minifier: Unwrap IIFEs with unused parameters (#31225) (Cameron)
+- 0072664 minifier: Unwrap parameterless function IIFEs with a single expression or return (#31224) (Cameron)
+- 2fb91d7 minifier: Inline single-use function declarations into nested blocks (#31212) (Cameron)
+- d0fbc60 minifier: Drop redundant trailing returns before identical return (#31190) (Cameron)
+- 365babf minifier: Collapse update expressions into following reads in sequences (#31187) (Cameron)
+- 6f11f75 napi/parser, linter/plugins: Make raw transfer supported on all NodeJS versions and Bun (#31166) (overlookmotel)
+- ffd57d0 minifier: Fold empty `if` statements in DCE mode (#31176) (Cameron)
+- b963584 allocator, napi/parser, oxlint/plugins: Fixed-size allocators use `mmap` on Linux (#31150) (overlookmotel)
+- 4e32297 minifier: Inline single-use function declarations in same scope (#31102) (Cameron)
+- e28f8f7 ecmascript: Treat built-in static and prototype property reads as side-effect-free (#31104) (Cameron)
+- 8e11593 minifier: Classify inline function expressions for pure call folding (#31101) (Cameron)
+- 6905d3e allocator: Add `Allocator::from_fixed_size_block` method (#30890) (overlookmotel)
+
+### 🐛 Bug Fixes
+
+- 92fcaa6 minifier: Inline hoisted var constants after literal property writes (#31317) (Dunqing)
+- 0a3f7bc minifier: Avoid partial IIFE argument substitution (#31249) (Cameron)
+- c0c026a react-compiler: Skip hoisting captured catch parameters (#31235) (Cameron)
+- 38ace54 transformer/react-jsx-source: Use ECMAScript line breaks for JSX locations (#31228) (Cameron)
+- 66da0bf semantic: Gate the `Redeclaration` import on debug assertions (#31213) (Cameron)
+- d5d6a69 linter/plugins: Create buffers for JS plugins without NAPI-RS `Uint8Array` (#31168) (overlookmotel)
+- 91557de minifier: Fix clippy warning in release builds (#31164) (overlookmotel)
+- 15eae4b transformer/object-rest-spread: Keep `var` in for loop heads (#29313) (Ashok Ram)
+- 3f65628 allocator: Fix clippy warnings on 32-bit and big-endian systems (#31155) (overlookmotel)
+- aca29e9 minifier: Request another pass after in-place peephole rewrites (#30648) (Dunqing)
+- 18acad6 codegen: Avoid double-parenthesizing pife function and arrow decorators (#31100) (Cameron)
+- 100302f transformer/legacy-decorator: Pass key of decorated fields lowered by target (#30958) (oxc-captain[bot])
+- 782bd2c napi/parser, linter/plugins: `rawTransferSupported` return false for Electron (#31077) (overlookmotel)
+- ece4d90 minifier: Remove broken operand filter in subtraction folding (#31086) (Cameron)
+- f6e1f2b react-compiler: Hoist temporary declarations from value blocks and for initializers (#31039) (Cameron)
+- 491c55a lexer: Read using declarations in JavaScript (#31063) (Shanon Jackson)
+- 70df117 lexer: Apply decorators only to the class they decorate (#31062) (Shanon Jackson)
+- bb5a7b8 lexer: Limit export default to the declaration right after it (#31061) (Shanon Jackson)
+- 901e8f0 lexer: Read let in a single-statement body as a name (#31060) (Shanon Jackson)
+- e4205b6 lexer: Read let before a reserved word as a name (#31059) (Shanon Jackson)
+- f17a839 lexer: Read words in import and export clauses as names (#31058) (Shanon Jackson)
+- 268ffd4 lexer: Continue import and export declarations across line breaks (#31057) (Shanon Jackson)
+- 73905fd lexer: End an export clause without from (#31056) (Shanon Jackson)
+- 2c05b32 lexer: End only a bare yield at a line break before a closer (#31055) (Shanon Jackson)
+- e221dce lexer: End the previous keyword at template heads and yield stars (#31054) (Shanon Jackson)
+- b8ee796 lexer: Find no walk anchor in a JSX expression container (#31053) (Shanon Jackson)
+- 524d00f lexer: Find no walk anchor at class members named by keywords (#31052) (Shanon Jackson)
+- 99e77a6 lexer: Find no walk anchor inside a for head (#31051) (Shanon Jackson)
+- 43f1bc2 parser: Allow type arguments on a new line in class `implements` clauses (#30981) (Yuji Sugiura)
+- 6d02d2a parser: Report errors for `readonly` on getters and setters (#30980) (Yuji Sugiura)
+- 5c715dc ecmascript: Treat object spread with a getter as not a literal value (#30726) (Dunqing)
+- bb5d3f3 linter/jsdoc: Anchor check-access, require-property, require-throws-type, require-yields-description and require-yields-type diagnostics at the JSDoc block start (#30851) (oxc-captain[bot])
+- 3648ea7 napi/parser, linter/plugins: Create raw transfer buffers on Rust side (#30892) (overlookmotel)
+- 52ef403 parser: Parse `keyof.`, `unique.`, `readonly.`, and `infer.` as qualified type names (#30931) (Cameron)
+- c11b890 parser: Promote top-level `for await` to module in unambiguous mode (#30930) (Cameron)
+- 7c7cc47 parser: Reject `U+0085` and `U+200B` as whitespace in TypeScript (#30927) (Cameron)
+
+### ⚡ Performance
+
+- b8ede63 mangler: Reuse frequent initials in two-character binding names (#31271) (Cameron)
+- 2029b23 minifier: Skip inlining unused pure IIFE bodies (#31257) (Cameron)
+- d97765d minifier: Reuse a sorted `ArenaVec` for function placement scopes (#31256) (Cameron)
+- 07f97c7 minifier: Dissolve IIFE scopes as soon as the wrapper is removed (#31250) (Cameron)
+- 26c7696 linter/plugins: Send `ArrayBuffer` to JS instead of `Uint8Array` (#31170) (overlookmotel)
+- c1ce055 minifier: Reduce redundant fixed-point scans (#25589) (Kotaro Chikuba)
+- 338a319 minifier: Remove unused declarations using same-pass reference counts (#31120) (Dunqing)
+- d0cdc90 minifier: Update read counts as soon as references are dropped (#30004) (Cameron)
+- ced340b minifier: Allocate inline placeholder only when a function is placed (#31107) (Dunqing)
+- 6313f72 napi/parser, linter/plugins: Inline primitive and Box helpers in raw transfer deserializers (#31017) (Cameron)
+- 3722196 napi/parser, linter/plugins: Pre-size arrays in raw transfer deserializers (#31013) (Cameron)
+- 3b87b79 napi/parser: Return plain object from eager raw transfer (#31012) (Cameron)
+- efa3947 parser: Fast-path `interface`, `type`, and `enum` statements (#30818) (Cameron)
+- 3979c0e napi/parser, linter/plugins: Use `ArrayBuffer` for passing buffer to Rust in raw transfer (#30893) (overlookmotel)
+- 0e9514b napi/parser, linter/plugins: Receive raw transfer buffer via `RawTransferBuffer` (#30891) (overlookmotel)
+
+### 📚 Documentation
+
+- 629d289 allocator: Clarify wording around freeing memory in fixed-size allocator comments (#31145) (overlookmotel)
+- 69d7524 allocator: Document methods of `VirtualMemory` implementation for Miri (#31144) (overlookmotel)
+- f260e1b allocator: Clarify comments in fixed-size allocators implementation (#31143) (overlookmotel)
+- 3db9f29 minifier: Add a semantic bookkeeping checklist (#30647) (Dunqing)
+- 29ae7d5 allocator: Fix outdated comments (#30898) (overlookmotel)
+
 ## [0.162.0] - 2026-12-07
 
 ### 💥 BREAKING CHANGES
