@@ -160,6 +160,11 @@ impl<'a, C: Config> CoverGrammar<'a, Expression<'a>, C> for AssignmentTargetMayb
             return p.fatal_error(diagnostics::invalid_assignment(span));
         }
         match expr {
+            // Reuse identifiers in patterns like `[a, b] = xs` without converting each
+            // one through both `SimpleAssignmentTarget` and `AssignmentTarget`.
+            Expression::Identifier(ident) => {
+                AssignmentTargetMaybeDefault::AssignmentTargetIdentifier(ident)
+            }
             Expression::AssignmentExpression(assignment_expr) => {
                 if assignment_expr.operator != AssignmentOperator::Assign {
                     p.error(diagnostics::invalid_assignment_target_default_value_operator(
