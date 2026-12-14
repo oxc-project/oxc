@@ -2239,6 +2239,7 @@ function deserializeYieldExpression(pos) {
 }
 
 function deserializeClass(pos) {
+  var _21, _22;
   let node = {
       type: deserializeClassType(pos + 136),
       decorators: null,
@@ -2263,16 +2264,16 @@ function deserializeClass(pos) {
       ? null
       : deserializeOptionBoxTSTypeParameterInstantiation(pos + 80 + (pos + 16 - pos));
   node.implements = deserializeVecTSClassImplements(pos + 104);
-  node.body = (function deserializeClassBody(pos) {
-    let node = {
+  node.body =
+    ((_21 = int32[(pos >> 2) + 32]),
+    (_22 = {
       type: "ClassBody",
       body: null,
-      start: int32[pos >> 2],
-      end: int32[(pos >> 2) + 1],
-    };
-    node.body = deserializeVecClassElement(pos + 16);
-    return node;
-  })(int32[(pos >> 2) + 32]);
+      start: int32[_21 >> 2],
+      end: int32[(_21 >> 2) + 1],
+    }),
+    (_22.body = deserializeVecClassElement(_21 + 16)),
+    _22);
   return node;
 }
 
@@ -2918,7 +2919,7 @@ function deserializeRegExpFlags(pos) {
 }
 
 function deserializeJSXElement(pos) {
-  var _11;
+  var _23, _24, _11;
   let node = {
       type: "JSXElement",
       openingElement: null,
@@ -2931,16 +2932,15 @@ function deserializeJSXElement(pos) {
       ((_11 = pos + 48),
       int32[_11 >> 2] === 0 && int32[(_11 >> 2) + 1] === 0
         ? null
-        : (function deserializeJSXClosingElement(pos) {
-            let node = {
-              type: "JSXClosingElement",
-              name: null,
-              start: int32[pos >> 2],
-              end: int32[(pos >> 2) + 1],
-            };
-            node.name = deserializeJSXElementName(pos + 16);
-            return node;
-          })(int32[_11 >> 2])),
+        : ((_23 = int32[_11 >> 2]),
+          (_24 = {
+            type: "JSXClosingElement",
+            name: null,
+            start: int32[_23 >> 2],
+            end: int32[(_23 >> 2) + 1],
+          }),
+          (_24.name = deserializeJSXElementName(_23 + 16)),
+          _24)),
     openingElement = deserializeJSXOpeningElement(int32[(pos >> 2) + 4]);
   closingElement === null && (openingElement.selfClosing = true);
   node.openingElement = openingElement;
@@ -2966,7 +2966,7 @@ function deserializeJSXOpeningElement(pos) {
 }
 
 function deserializeJSXFragment(pos) {
-  var _21, _22;
+  var _25, _26;
   let node = {
     type: "JSXFragment",
     openingFragment: null,
@@ -2976,19 +2976,19 @@ function deserializeJSXFragment(pos) {
     end: int32[(pos >> 2) + 1],
   };
   node.openingFragment =
-    ((_21 = pos + 16),
+    ((_25 = pos + 16),
     {
       type: "JSXOpeningFragment",
-      start: int32[_21 >> 2],
-      end: int32[(_21 >> 2) + 1],
+      start: int32[_25 >> 2],
+      end: int32[(_25 >> 2) + 1],
     });
   node.children = deserializeVecJSXChild(pos + 32);
   node.closingFragment =
-    ((_22 = pos + 56),
+    ((_26 = pos + 56),
     {
       type: "JSXClosingFragment",
-      start: int32[_22 >> 2],
-      end: int32[(_22 >> 2) + 1],
+      start: int32[_26 >> 2],
+      end: int32[(_26 >> 2) + 1],
     });
   return node;
 }
@@ -3314,6 +3314,7 @@ function deserializeJSXText(pos) {
 }
 
 function deserializeTSEnumDeclaration(pos) {
+  var _27, _28;
   let node = {
     type: "TSEnumDeclaration",
     id: null,
@@ -3324,16 +3325,16 @@ function deserializeTSEnumDeclaration(pos) {
     end: int32[(pos >> 2) + 1],
   };
   node.id = deserializeBindingIdentifier(pos + 16);
-  node.body = (function deserializeTSEnumBody(pos) {
-    let node = {
+  node.body =
+    ((_27 = pos + 48),
+    (_28 = {
       type: "TSEnumBody",
       members: null,
-      start: int32[pos >> 2],
-      end: int32[(pos >> 2) + 1],
-    };
-    node.members = deserializeVecTSEnumMember(pos + 16);
-    return node;
-  })(pos + 48);
+      start: int32[_27 >> 2],
+      end: int32[(_27 >> 2) + 1],
+    }),
+    (_28.members = deserializeVecTSEnumMember(_27 + 16)),
+    _28);
   return node;
 }
 
@@ -3979,6 +3980,7 @@ function deserializeTSClassImplements(pos) {
 }
 
 function deserializeTSInterfaceDeclaration(pos) {
+  var _29, _30;
   let node = {
     type: "TSInterfaceDeclaration",
     id: null,
@@ -3992,16 +3994,16 @@ function deserializeTSInterfaceDeclaration(pos) {
   node.id = deserializeBindingIdentifier(pos + 16);
   node.typeParameters = deserializeOptionBoxTSTypeParameterDeclaration(pos + 48);
   node.extends = deserializeVecTSInterfaceHeritage(pos + 56);
-  node.body = (function deserializeTSInterfaceBody(pos) {
-    let node = {
+  node.body =
+    ((_29 = int32[(pos >> 2) + 20]),
+    (_30 = {
       type: "TSInterfaceBody",
       body: null,
-      start: int32[pos >> 2],
-      end: int32[(pos >> 2) + 1],
-    };
-    node.body = deserializeVecTSSignature(pos + 16);
-    return node;
-  })(int32[(pos >> 2) + 20]);
+      start: int32[_29 >> 2],
+      end: int32[(_29 >> 2) + 1],
+    }),
+    (_30.body = deserializeVecTSSignature(_29 + 16)),
+    _30);
   return node;
 }
 
@@ -4043,6 +4045,7 @@ function deserializeTSSignature(pos) {
 }
 
 function deserializeTSIndexSignature(pos) {
+  var _31, _32;
   let node = {
     type: "TSIndexSignature",
     parameters: null,
@@ -4054,19 +4057,18 @@ function deserializeTSIndexSignature(pos) {
     end: int32[(pos >> 2) + 1],
   };
   node.parameters = [
-    (function deserializeTSIndexSignatureName(pos) {
-      let node = {
-        type: "Identifier",
-        decorators: [],
-        name: deserializeStr(pos + 16),
-        optional: false,
-        typeAnnotation: null,
-        start: int32[pos >> 2],
-        end: int32[(pos >> 2) + 1],
-      };
-      node.typeAnnotation = deserializeTSTypeAnnotation(int32[(pos >> 2) + 8]);
-      return node;
-    })(pos + 16),
+    ((_31 = pos + 16),
+    (_32 = {
+      type: "Identifier",
+      decorators: [],
+      name: deserializeStr(_31 + 16),
+      optional: false,
+      typeAnnotation: null,
+      start: int32[_31 >> 2],
+      end: int32[(_31 >> 2) + 1],
+    }),
+    (_32.typeAnnotation = deserializeTSTypeAnnotation(int32[(_31 >> 2) + 8])),
+    _32),
   ];
   node.typeAnnotation = deserializeTSTypeAnnotation(int32[(pos >> 2) + 14]);
   return node;
@@ -5097,7 +5099,7 @@ function deserializeRawTransferData(pos) {
 }
 
 function deserializeError(pos) {
-  var _23, _18;
+  var _33, _18;
   return {
     severity: deserializeErrorSeverity(pos + 80),
     message: deserializeStr(pos),
@@ -5108,10 +5110,10 @@ function deserializeError(pos) {
       ((_18 = pos + 72),
       int32[_18 >> 2] === 0 && int32[(_18 >> 2) + 1] === 0
         ? null
-        : ((_23 = int32[_18 >> 2]),
+        : ((_33 = int32[_18 >> 2]),
           {
-            scope: deserializeOptionStr(_23),
-            name: deserializeOptionStr(_23 + 16),
+            scope: deserializeOptionStr(_33),
+            name: deserializeOptionStr(_33 + 16),
           })),
   };
 }
@@ -5343,22 +5345,22 @@ function deserializeVecArrayAssignmentTargetElement(pos) {
 }
 
 function deserializeOptionBoxAssignmentTargetRest(pos) {
+  var _34, _35;
   return int32[pos >> 2] === 0 && int32[(pos >> 2) + 1] === 0
     ? null
-    : (function deserializeAssignmentTargetRest(pos) {
-        let node = {
-          type: "RestElement",
-          decorators: [],
-          argument: null,
-          optional: false,
-          typeAnnotation: null,
-          value: null,
-          start: int32[pos >> 2],
-          end: int32[(pos >> 2) + 1],
-        };
-        node.argument = deserializeAssignmentTarget(pos + 16);
-        return node;
-      })(int32[pos >> 2]);
+    : ((_34 = int32[pos >> 2]),
+      (_35 = {
+        type: "RestElement",
+        decorators: [],
+        argument: null,
+        optional: false,
+        typeAnnotation: null,
+        value: null,
+        start: int32[_34 >> 2],
+        end: int32[(_34 >> 2) + 1],
+      }),
+      (_35.argument = deserializeAssignmentTarget(_34 + 16)),
+      _35);
 }
 
 function deserializeVecAssignmentTargetProperty(pos) {
@@ -5430,22 +5432,22 @@ function deserializeVecBindingProperty(pos) {
 }
 
 function deserializeOptionBoxBindingRestElement(pos) {
+  var _36, _37;
   return int32[pos >> 2] === 0 && int32[(pos >> 2) + 1] === 0
     ? null
-    : (function deserializeBindingRestElement(pos) {
-        let node = {
-          type: "RestElement",
-          decorators: [],
-          argument: null,
-          optional: false,
-          typeAnnotation: null,
-          value: null,
-          start: int32[pos >> 2],
-          end: int32[(pos >> 2) + 1],
-        };
-        node.argument = deserializeBindingPattern(pos + 16);
-        return node;
-      })(int32[pos >> 2]);
+    : ((_36 = int32[pos >> 2]),
+      (_37 = {
+        type: "RestElement",
+        decorators: [],
+        argument: null,
+        optional: false,
+        typeAnnotation: null,
+        value: null,
+        start: int32[_36 >> 2],
+        end: int32[(_36 >> 2) + 1],
+      }),
+      (_37.argument = deserializeBindingPattern(_36 + 16)),
+      _37);
 }
 
 function deserializeVecArrayPatternElement(pos) {
@@ -5468,36 +5470,36 @@ function deserializeOptionBindingIdentifier(pos) {
 }
 
 function deserializeOptionBoxTSTypeParameterDeclaration(pos) {
+  var _38, _39;
   return int32[pos >> 2] === 0 && int32[(pos >> 2) + 1] === 0
     ? null
-    : (function deserializeTSTypeParameterDeclaration(pos) {
-        let node = {
-          type: "TSTypeParameterDeclaration",
-          params: null,
-          start: int32[pos >> 2],
-          end: int32[(pos >> 2) + 1],
-        };
-        node.params = deserializeVecTSTypeParameter(pos + 16);
-        return node;
-      })(int32[pos >> 2]);
+    : ((_38 = int32[pos >> 2]),
+      (_39 = {
+        type: "TSTypeParameterDeclaration",
+        params: null,
+        start: int32[_38 >> 2],
+        end: int32[(_38 >> 2) + 1],
+      }),
+      (_39.params = deserializeVecTSTypeParameter(_38 + 16)),
+      _39);
 }
 
 function deserializeOptionBoxTSThisParameter(pos) {
+  var _40, _41;
   return int32[pos >> 2] === 0 && int32[(pos >> 2) + 1] === 0
     ? null
-    : (function deserializeTSThisParameter(pos) {
-        let node = {
-          type: "Identifier",
-          decorators: [],
-          name: "this",
-          optional: false,
-          typeAnnotation: null,
-          start: int32[pos >> 2],
-          end: int32[(pos >> 2) + 1],
-        };
-        node.typeAnnotation = deserializeOptionBoxTSTypeAnnotation(pos + 24);
-        return node;
-      })(int32[pos >> 2]);
+    : ((_40 = int32[pos >> 2]),
+      (_41 = {
+        type: "Identifier",
+        decorators: [],
+        name: "this",
+        optional: false,
+        typeAnnotation: null,
+        start: int32[_40 >> 2],
+        end: int32[(_40 >> 2) + 1],
+      }),
+      (_41.typeAnnotation = deserializeOptionBoxTSTypeAnnotation(_40 + 24)),
+      _41);
 }
 
 function deserializeVecFormalParameter(pos) {

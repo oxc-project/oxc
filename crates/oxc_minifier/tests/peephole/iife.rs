@@ -404,6 +404,65 @@ fn unwrap_iife_with_repeated_reads() {
 }
 
 #[test]
+fn unwrap_iife_with_body_locals() {
+    let options = CompressOptions {
+        sequences: false,
+        keep_names: CompressOptionsKeepNames::all_true(),
+        ..CompressOptions::smallest()
+    };
+    test_options(
+        "function child(pos) {
+            const node = { start: read(pos), body: null };
+            node.body = parse(pos + 16);
+            return node;
+        }
+        export function run(node, pos) { node.body = child(next(pos)); return node }",
+        "export function run(node, pos) {
+            var _0, _1;
+            node.body = (_0 = next(pos), _1 = { start: read(_0), body: null }, _1.body = parse(_0 + 16), _1);
+            return node;
+        }",
+        &options,
+    );
+    test_options(
+        "function range(pos) {
+            let start, end;
+            return { start: start = read(pos), end: end = read(pos + 1), range: [start, end] };
+        }
+        export function run(pos) { return pos ? range(pos) : null }",
+        "export function run(pos) {
+            var _0, _1;
+            return pos ? { start: _0 = read(pos), end: _1 = read(pos + 1), range: [_0, _1] } : null;
+        }",
+        &options,
+    );
+    test(
+        "function f(pos) { return (function(x) { let start, end, node = { start: start = read(x), end: end = read(x + 1), range: [start, end] }; node.body = parse(x); return node })(pos) }",
+        "function f(pos) { var _0, _1, _2 = { start: _0 = read(pos), end: _1 = read(pos + 1), range: [_0, _1] }; return _2.body = parse(pos), _2 }",
+    );
+    test(
+        "function f(item) { return (function(p) { let item = read(p); return {p, item, pair: [p, item]} })(item) }",
+        "function f(item) { var _0 = read(item); return {p: item, item: _0, pair: [item, _0]} }",
+    );
+}
+
+#[test]
+fn preserve_iife_body_local_scope() {
+    for source in [
+        "function f(x) { return (function(p) { let item = read(p, item); return [p, item, item] })(x) }",
+        "function f(x) { return (function(p) { let item = read(p, later), later = get(p); return [item, item, later, later] })(x) }",
+        "function f(x) { return (function(p) { let item = read(p); return [p, item, () => item] })(x) }",
+        "function f(x) { return (function(p) { let item = read(this, p); return [p, item, item] })(x) }",
+        "function f(x) { return (function(p) { let item = read(p); return [p, {item} = obj, item] })(x) }",
+        "function f(x) { return (function(p) { const item = read(p); return [p, item = get(), item] })(x) }",
+        "function f(x) { return (function(p) { let item; return [p, item = () => 1, item.name, p] })(x) }",
+        "function f(x) { for (;;) use((function(p) { let item; return [p, item, item = p] })(x)) }",
+    ] {
+        test_same(source);
+    }
+}
+
+#[test]
 fn iife_temporary_names_are_unique_across_functions() {
     test(
         "export function first() { return (function(x) { return use(x, x) })(read()) }
