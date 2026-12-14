@@ -231,6 +231,9 @@ pub struct RawTransferMetadata {
     /// Offset of first non-ASCII byte in source text, relative to start of source text.
     /// Length of source text if it's all ASCII.
     pub first_non_ascii_offset: u32,
+    /// Offset of end of last non-ASCII character in source text, relative to start of source text.
+    /// 0 if source text is all ASCII.
+    pub last_non_ascii_char_end_offset: u32,
     /// `true` if AST is TypeScript.
     pub is_ts: bool,
     /// `true` if AST is JSX. Only used by Oxlint. Always `false` in `napi/parser`.

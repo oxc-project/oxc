@@ -147,6 +147,7 @@ fn generate_deserializers(
     // Defines the main `deserialize` function.
     let data_pointer_pos_32 = consts.data_pointer_pos / 4;
     let first_non_ascii_offset_pos_32 = consts.first_non_ascii_offset_pos / 4;
+    let last_non_ascii_char_end_offset_pos_32 = consts.last_non_ascii_char_end_offset_pos / 4;
 
     #[rustfmt::skip]
     let mut code = format!("
@@ -157,7 +158,7 @@ fn generate_deserializers(
         /* END_IF */
 
         let uint8, int32, float64, sourceText, sourceTextLatin,
-            sourceStartPos = 0, firstNonAsciiPos = 0;
+            sourceStartPos = 0, firstNonAsciiPos = 0, lastNonAsciiCharEndPos = 0;
 
         let parent = null;
 
@@ -205,12 +206,15 @@ fn generate_deserializers(
             sourceText = sourceTextInput;
             sourceStartPos = sourceStartPosInput;
 
-            // Get position of first non-ASCII byte in source region.
-            // Rust side writes its offset relative to start of source text into `RawTransferMetadata`.
-            // If source text is all ASCII, it's the end of source text.
-            // `sourceText.substr()` can be used for strings which are within source text and ending before
-            // this position, since byte offsets equal char offsets in the all-ASCII prefix.
+            // Get positions of first non-ASCII byte, and end of last non-ASCII character, in source region.
+            // Rust side writes their offsets relative to start of source text into `RawTransferMetadata`.
+            // If source text is all ASCII, they're the end and the start of source text respectively.
+            // Source text is after all other strings in the buffer, so strings which start at or after
+            // `lastNonAsciiCharEndPos` are within source text, and all ASCII.
+            // Strings within source text which end at or before `firstNonAsciiPos` are also all ASCII.
+            // These strings can be sliced from `sourceTextLatin`.
             firstNonAsciiPos = sourceStartPos + int32[{first_non_ascii_offset_pos_32}];
+            lastNonAsciiCharEndPos = sourceStartPos + int32[{last_non_ascii_char_end_offset_pos_32}];
 
             // Decode source text as Latin-1 (or reuse `sourceText` if it's all ASCII)
             const sourceIsAscii = sourceText.length === sourceByteLen;
@@ -1028,13 +1032,17 @@ fn generate_primitive(primitive_def: &PrimitiveDef, code: &mut String, schema: &
 static STR_DESERIALIZER_BODY: &str = "
     const pos32 = pos >> 2,
         len = int32[pos32 + 2];
-
-    if (len === 0) return '';
-
     pos = int32[pos32];
+
+    // String which starts at or after end of last non-ASCII character in source text
+    // is within source text, and all ASCII. So slice it from `sourceTextLatin`.
+    if (pos >= lastNonAsciiCharEndPos) return sourceTextLatin.substr(pos - sourceStartPos, len);
 
     const end = pos + len;
 
+    // String which is within source text and ends at or before first non-ASCII character in source text
+    // is all ASCII. So slice it from `sourceTextLatin`.
+    //
     // Note: Tried reducing this check to a single branch by making the comparison the equivalent of this Rust:
     // `end.wrapping_sub(sourceStartPos) <= firstNonAsciiOffset`.
     //
@@ -1055,6 +1063,8 @@ static STR_DESERIALIZER_BODY: &str = "
     if (isInSourceRegion && end <= firstNonAsciiPos) {
         return sourceTextLatin.substr(pos - sourceStartPos, len);
     }
+
+    if (len === 0) return '';
 
     // Use `utf8Slice` for strings longer than 64 bytes
     if (len > STRING_DECODE_CROSSOVER) return utf8Slice.call(uint8, pos, end);
@@ -1689,6 +1699,8 @@ struct Constants {
     tokens_len_pos: u32,
     /// Offset within buffer of `u32` containing offset of first non-ASCII byte in source text
     first_non_ascii_offset_pos: u32,
+    /// Offset within buffer of `u32` containing offset of end of last non-ASCII character in source text
+    last_non_ascii_char_end_offset_pos: u32,
     /// Offset of `Program` in buffer, relative to position of `RawTransferData`
     program_offset: u32,
     /// Offset of `u32` source text start pos, relative to position of `Program`
@@ -1958,6 +1970,8 @@ fn get_constants(schema: &Schema) -> Constants {
         raw_metadata_pos + raw_metadata_struct.field_by_name("tokens_len").offset_64();
     let first_non_ascii_offset_pos =
         raw_metadata_pos + raw_metadata_struct.field_by_name("first_non_ascii_offset").offset_64();
+    let last_non_ascii_char_end_offset_pos = raw_metadata_pos
+        + raw_metadata_struct.field_by_name("last_non_ascii_char_end_offset").offset_64();
 
     let program_offset = schema
         .type_by_name("RawTransferData")
@@ -1994,6 +2008,7 @@ fn get_constants(schema: &Schema) -> Constants {
         tokens_offset_pos,
         tokens_len_pos,
         first_non_ascii_offset_pos,
+        last_non_ascii_char_end_offset_pos,
         program_offset,
         source_start_offset,
         source_len_offset,
