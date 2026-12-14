@@ -522,7 +522,7 @@ impl<'a> Traverse<'a> for PeepholeOptimizations {
             Self::try_fold_expression_stmt(stmt, ctx);
             if let Statement::ExpressionStatement(expression) = stmt
                 && let Expression::CallExpression(call) = &mut expression.expression
-                && let Some(block) = Self::take_iife_block(call, ctx)
+                && let Some(block) = Self::take_iife_block(call, ctx.current_scope_id(), ctx)
             {
                 ctx.replace_statement(stmt, block);
             }

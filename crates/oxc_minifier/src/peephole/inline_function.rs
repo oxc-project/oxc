@@ -70,7 +70,6 @@ impl<'a> PeepholeOptimizations {
                         | Statement::VariableDeclaration(_)
                 ),
                 destination: ctx.current_scope_id(),
-                conflicts: ArenaHashMap::new_in(ctx.allocator()),
                 bindings: &mut bindings,
                 ctx,
                 candidates: &mut candidates,
@@ -511,7 +510,6 @@ struct FunctionInliner<'a, 's> {
     in_function: bool,
     can_place_initializer: bool,
     destination: ScopeId,
-    conflicts: ArenaHashMap<'a, usize, Ident<'a>>,
     bindings: &'s mut PlacementBindings<'a>,
     ctx: &'s mut TraverseCtx<'a>,
     candidates: &'s mut [Candidate],
@@ -523,12 +521,49 @@ struct FunctionInliner<'a, 's> {
     after: &'s mut [Statement<'a>],
 }
 
+struct CallResultBinding<'a, 's> {
+    id: &'s mut BindingIdentifier<'a>,
+    body_start: usize,
+    renames: &'s mut ArenaHashMap<'a, SymbolId, Ident<'a>>,
+}
+
+impl<'a> CallResultBinding<'a, '_> {
+    fn resolve_conflict(
+        self,
+        name: Ident<'a>,
+        destination: ScopeId,
+        bindings: &mut PlacementBindings<'a>,
+        ctx: &mut TraverseCtx<'a>,
+    ) -> Option<()> {
+        let symbol_id = self.id.symbol_id();
+        let scoping = ctx.scoping();
+        if self.id.name != name
+            || !bindings.stack[self.body_start..].contains(&name)
+            || ctx.options().keep_names.function
+            || ctx.options().keep_names.class
+            || !ctx.options().treeshake.manual_pure_functions.is_empty()
+            || scoping.get_binding(destination, name) != Some(symbol_id)
+            || !scoping.symbol_redeclarations(symbol_id).is_empty()
+            || scoping
+                .get_resolved_references(symbol_id)
+                .any(|reference| reference.flags().is_write_only())
+        {
+            return None;
+        }
+        self.id.name = ctx.rename_local_binding(symbol_id);
+        self.renames.insert(symbol_id, self.id.name);
+        bindings.names.remove(&name);
+        Some(())
+    }
+}
+
 impl<'a> FunctionInliner<'a, '_> {
     /// Take a `var` initializer or replace a function declaration with an `EmptyStatement`.
     fn try_take_function(
         &mut self,
         candidate_stmt_idx: usize,
         declarator_idx: Option<u32>,
+        result: Option<CallResultBinding<'a, '_>>,
     ) -> Option<ArenaBox<'a, Function<'a>>> {
         if let Some(index) = declarator_idx {
             if !self.in_function || !self.can_place_initializer {
@@ -568,8 +603,7 @@ impl<'a> FunctionInliner<'a, '_> {
             )?
             .conflict
             {
-                self.conflicts.insert(candidate_stmt_idx, name);
-                return None;
+                result?.resolve_conflict(name, self.destination, self.bindings, self.ctx)?;
             }
             self.ctx.reparent_scope(func.scope_id(), self.destination);
         }
@@ -593,11 +627,13 @@ impl<'a> FunctionInliner<'a, '_> {
         expr: &mut Expression<'a>,
         index: usize,
         pure: Option<&mut bool>,
+        result: Option<CallResultBinding<'a, '_>>,
     ) -> bool {
         let candidate = &self.candidates[index];
         let symbol_id = candidate.symbol_id;
         let candidate_stmt_idx = candidate.stmt_idx;
-        let Some(mut func) = self.try_take_function(candidate_stmt_idx, candidate.declarator_idx)
+        let Some(mut func) =
+            self.try_take_function(candidate_stmt_idx, candidate.declarator_idx, result)
         else {
             return false;
         };
@@ -655,7 +691,7 @@ impl<'a> FunctionInliner<'a, '_> {
             if (!self.in_function || direct_call)
                 && let Some(index) = self.lookup_candidate(callee)
             {
-                self.try_place_expression(callee, index, Some(pure));
+                self.try_place_expression(callee, index, Some(pure), None);
             }
         } else {
             self.visit_expression(callee);
@@ -668,6 +704,25 @@ impl<'a> VisitJsMut<'a> for FunctionInliner<'a, '_> {
         if self.remaining == 0 {
             return;
         }
+        if self.in_function
+            && let Statement::ExpressionStatement(stmt) = it
+            && let Expression::CallExpression(call) = &mut stmt.expression
+            && matches!(call.callee, Expression::Identifier(_))
+        {
+            self.visit_call_expression(call);
+            if let Expression::FunctionExpression(func) = &call.callee
+                && func.params.items.len() > 1
+                && func.params.items.iter().any(|param| {
+                    matches!(&param.pattern, BindingPattern::BindingIdentifier(id)
+                        if self.ctx.scoping().get_resolved_reference_ids(id.symbol_id()).len() > 1)
+                })
+                && let Some(block) =
+                    PeepholeOptimizations::take_iife_block(call, self.destination, self.ctx)
+            {
+                self.ctx.replace_statement(it, block);
+            }
+            return;
+        }
         walk_js_mut::walk_statement(self, it);
     }
 
@@ -678,7 +733,7 @@ impl<'a> VisitJsMut<'a> for FunctionInliner<'a, '_> {
         if !self.in_function
             && let Some(index) = self.lookup_candidate(it)
         {
-            self.try_place_expression(it, index, None);
+            self.try_place_expression(it, index, None, None);
             return;
         }
         walk_js_mut::walk_expression(self, it);
@@ -714,7 +769,7 @@ impl<'a> VisitJsMut<'a> for FunctionInliner<'a, '_> {
                 return;
             }
             if let Some(index) = self.lookup_candidate(&it.value)
-                && self.try_place_expression(&mut it.value, index, None)
+                && self.try_place_expression(&mut it.value, index, None, None)
             {
                 it.shorthand = false;
             }
@@ -772,41 +827,46 @@ impl<'a> VisitJsMut<'a> for FunctionInliner<'a, '_> {
     }
 
     fn visit_function_body(&mut self, it: &mut FunctionBody<'a>) {
-        self.bindings.enter(&it.statements);
+        let body_start = self.bindings.enter(&it.statements);
         HoistedVars(self.bindings).visit_statements(&it.statements);
-        let previous =
-            std::mem::replace(&mut self.conflicts, ArenaHashMap::new_in(self.ctx.allocator()));
-        self.visit_statements(&mut it.statements);
-        let conflicts = std::mem::replace(&mut self.conflicts, previous);
-        if conflicts.is_empty() || !self.ctx.options().treeshake.manual_pure_functions.is_empty() {
-            return;
-        }
-        let mut names = ArenaHashMap::new_in(self.ctx.allocator());
+        let mut renames = ArenaHashMap::new_in(self.ctx.allocator());
         for stmt in &mut it.statements {
-            let Statement::VariableDeclaration(decl) = stmt else { continue };
+            if self.remaining == 0 {
+                break;
+            }
+            let Statement::VariableDeclaration(decl) = stmt else {
+                self.visit_statement(stmt);
+                continue;
+            };
             for declarator in &mut decl.declarations {
-                let BindingPattern::BindingIdentifier(id) = &mut declarator.id else { continue };
-                let Some(Expression::CallExpression(call)) = &declarator.init else { continue };
-                let Some(index) = self.lookup_candidate(&call.callee) else { continue };
-                let symbol_id = id.symbol_id();
-                let scoping = self.ctx.scoping();
-                if conflicts.get(&self.candidates[index].stmt_idx) != Some(&id.name)
-                    || scoping.get_binding(self.destination, id.name) != Some(symbol_id)
-                    || !scoping.symbol_redeclarations(symbol_id).is_empty()
-                    || scoping
-                        .get_resolved_references(symbol_id)
-                        .any(|reference| reference.flags().is_write_only())
+                if let BindingPattern::BindingIdentifier(id) = &mut declarator.id
+                    && let Some(Expression::CallExpression(call)) = &mut declarator.init
+                    && !call.optional
+                    && let Some(index) = self.lookup_candidate(&call.callee)
                 {
-                    continue;
+                    let name = id.name;
+                    let result = CallResultBinding { id, body_start, renames: &mut renames };
+                    let call = &mut **call;
+                    self.try_place_expression(
+                        &mut call.callee,
+                        index,
+                        Some(&mut call.pure),
+                        Some(result),
+                    );
+                    self.visit_arguments(&mut call.arguments);
+                    if id.name != name
+                        && !call.pure
+                        && call.arguments.is_empty()
+                        && let Some(init) = &mut declarator.init
+                    {
+                        PeepholeOptimizations::substitute_iife_call(init, self.ctx);
+                    }
+                } else {
+                    self.visit_variable_declarator(declarator);
                 }
-                id.name = self.ctx.rename_local_binding(symbol_id);
-                names.insert(symbol_id, id.name);
             }
         }
-        if !names.is_empty() {
-            PeepholeOptimizations::rename_local_references(&names, it, self.ctx);
-            self.ctx.notice_change();
-        }
+        PeepholeOptimizations::rename_local_references(&renames, it, self.ctx);
     }
 
     fn visit_class(&mut self, it: &mut Class<'a>) {
