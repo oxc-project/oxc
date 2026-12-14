@@ -4,6 +4,42 @@ All notable changes to this package will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0).
 
+## [1.98.0] - 2026-12-14
+
+### 🚀 Features
+
+- a2a6b1c linter: Support typescript variant of no-unused-private-class-members (#29845) (Alexander S.)
+
+### 🐛 Bug Fixes
+
+- 396e972 linter: Preserve TypeScript warnings in `--type-check` (#31232) (Cameron)
+- 25148de linter/eslint/no-unused-vars: Keep referenced catch parameters in fixes (#30939) (YT)
+- 4ba48f1 linter: Treat `*.test-d.*` and `*.spec-d.*` files as test files (#30837) (oxc-captain[bot])
+- effb024 linter/valid-title: Support [pattern, message] form in per-function mustMatch/mustNotMatch objects (#30880) (oxc-captain[bot])
+- e460329 linter/jsx-a11y/no-redundant-roles: Suggest removing redundant roles instead of autofixing (#29788) (oxc-captain[bot])
+- 0733e82 linter/jsx-a11y: Flag falsy alt expressions and bare string-valued ARIA attributes (#29829) (oxc-captain[bot])
+- b8b555f linter/react: Resolve React aliases and flag nested components in object properties (#29830) (oxc-captain[bot])
+- dad74f2 linter/vitest/expect-expect: Follow arrow function references used as test callbacks (#30503) (oxc-captain[bot])
+- d22632c linter/jsx-a11y/scope: Offer scope attribute removal as a suggestion (#29787) (oxc-captain[bot])
+- cba72da linter/react/exhaustive-deps: Report stale assignments inside hook callbacks (#29832) (oxc-captain[bot])
+- a9aa648 linter/react/rules-of-hooks: Resolve assignment-target default names and report function names (#30954) (Cameron)
+- bb5d3f3 linter/jsdoc: Anchor check-access, require-property, require-throws-type, require-yields-description and require-yields-type diagnostics at the JSDoc block start (#30851) (oxc-captain[bot])
+- ccd2607 linter/react/display-name: Report anonymous components in default-exported wrapper calls (#30424) (oxc-captain[bot])
+- f8ecf4c linter/unicorn/prefer-regexp-test: Stop autofixing swaps on g/y regexes (#30529) (oxc-captain[bot])
+- 7b71b21 linter/jsx-a11y/aria-unsupported-elements: Don't safe-fix attributes after a spread (#29780) (oxc-captain[bot])
+- dd1001d linter/vitest/consistent-vitest-vi: Withhold incomplete binding rewrites (#29504) (oxc-captain[bot])
+- 085b492 linter/import/consistent-type-specifier-style: Omit attributes on split type imports and emit as suggestion (#30945) (Cameron)
+- a72f33d linter/import/consistent-type-specifier-style: Ignore type imports with import attributes in prefer-inline (#30944) (Cameron)
+- 519e9a0 linter/jsx-a11y: Treat `separator` as a non-interactive ARIA role (#29774) (oxc-captain[bot])
+- 4b224e4 linter/jsx-a11y/no-noninteractive-tabindex: Apply element checks to expression tabIndex values (#30701) (oxc-captain[bot])
+- 0335e44 linter/eslint/no-unused-vars: Keep shorthand property keys in rename fixes (#30912) (YT)
+- 8afcd80 linter/eslint/no-unused-vars: Skip delete fix for rest siblings (#30932) (YT)
+- 07c2564 linter/eslint/no-useless-return: Stop reporting returns whose removal causes switch fall-through (#30519) (oxc-captain[bot])
+- 39af865 linter: Stop double-counting blank lines inside block comments in max-lines rules (#30691) (oxc-captain[bot])
+- 7c7cc47 parser: Reject `U+0085` and `U+200B` as whitespace in TypeScript (#30927) (Cameron)
+- d1677f6 linter/unicorn/no-useless-promise-resolve-reject: Parenthesize object literals wrapped in as/satisfies in fixes (#30804) (oxc-captain[bot])
+- 836509a linter/jsdoc/check-property-names: Scope duplicate detection per @typedef (#30845) (oxc-captain[bot])
+
 ## [1.97.0] - 2026-12-07
 
 ### 💥 BREAKING CHANGES
