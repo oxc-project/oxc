@@ -206,74 +206,79 @@ fn parse_source(source: Source<'_>, options: &ParserOptions) -> RawTransferMetad
         parsing_failed = !semantic_ret.diagnostics.is_empty();
     }
 
-    let (program_offset, has_bom, tokens_offset, tokens_len) = if parsing_failed {
-        // Use sentinel value for program offset to indicate that parsing failed
-        (PARSE_FAIL_SENTINEL, false, 0, 0)
-    } else {
-        // If has BOM, remove it
-        const BOM: &str = "\u{feff}";
-        const BOM_LEN: usize = BOM.len();
+    let (program_offset, has_bom, tokens_offset, tokens_len, first_non_ascii_offset) =
+        if parsing_failed {
+            // Use sentinel value for program offset to indicate that parsing failed
+            (PARSE_FAIL_SENTINEL, false, 0, 0, 0)
+        } else {
+            // If has BOM, remove it
+            const BOM: &str = "\u{feff}";
+            const BOM_LEN: usize = BOM.len();
 
-        let original_source_text = program.source_text;
-        let mut source_text = original_source_text;
-        let has_bom = source_text.starts_with(BOM);
-        if has_bom {
-            source_text = &source_text[BOM_LEN..];
-            program.source_text = source_text;
-        }
+            let original_source_text = program.source_text;
+            let mut source_text = original_source_text;
+            let has_bom = source_text.starts_with(BOM);
+            if has_bom {
+                source_text = &source_text[BOM_LEN..];
+                program.source_text = source_text;
+            }
 
-        // If file has a hashbang, add it to comments.
-        // It will be converted to a `Shebang` comment on JS side.
-        if let Some(hashbang) = &program.hashbang {
-            program
-                .comments
-                .insert(0, Comment::new(hashbang.span.start, hashbang.span.end, CommentKind::Line));
-        }
+            // If file has a hashbang, add it to comments.
+            // It will be converted to a `Shebang` comment on JS side.
+            if let Some(hashbang) = &program.hashbang {
+                program.comments.insert(
+                    0,
+                    Comment::new(hashbang.span.start, hashbang.span.end, CommentKind::Line),
+                );
+            }
 
-        // Create span converter.
-        // If source starts with BOM, create converter which ignores the BOM.
-        let span_converter = if has_bom {
+            // Create span converter.
+            // If source starts with BOM, create converter which ignores the BOM.
+            let span_converter = if has_bom {
+                #[expect(clippy::cast_possible_truncation)]
+                Utf8ToUtf16::new_with_offset(source_text, BOM_LEN as u32)
+            } else {
+                Utf8ToUtf16::new(source_text)
+            };
+
+            let first_non_ascii_offset = span_converter.first_non_ascii_offset();
+
+            // Convert token spans to UTF-16 and update token kinds
+            update_tokens_as_js(&mut tokens, program, &span_converter);
+
+            // Convert AST spans to UTF-16
+            span_converter.convert_program(program);
+
+            // Convert comment spans to UTF-16.
+            // Also set the `content` field of each comment to `None` (0).
+            // JS side uses this byte as a "deserialized" flag for tracking lazy deserialization.
+            if let Some(mut converter) = span_converter.converter() {
+                for comment in &mut program.comments {
+                    converter.convert_span(&mut comment.span);
+                    comment.content = CommentContent::None;
+                }
+            } else {
+                for comment in &mut program.comments {
+                    comment.content = CommentContent::None;
+                }
+            }
+
+            let tokens_offset = tokens.as_ptr() as u32;
             #[expect(clippy::cast_possible_truncation)]
-            Utf8ToUtf16::new_with_offset(source_text, BOM_LEN as u32)
-        } else {
-            Utf8ToUtf16::new(source_text)
+            let tokens_len = tokens.len() as u32;
+
+            // Return offset of `Program` within buffer (bottom 32 bits of pointer)
+            let program_offset = ptr::from_ref(program) as u32;
+
+            (program_offset, has_bom, tokens_offset, tokens_len, first_non_ascii_offset)
         };
-
-        // Convert token spans to UTF-16 and update token kinds
-        update_tokens_as_js(&mut tokens, program, &span_converter);
-
-        // Convert AST spans to UTF-16
-        span_converter.convert_program(program);
-
-        // Convert comment spans to UTF-16.
-        // Also set the `content` field of each comment to `None` (0).
-        // JS side uses this byte as a "deserialized" flag for tracking lazy deserialization.
-        if let Some(mut converter) = span_converter.converter() {
-            for comment in &mut program.comments {
-                converter.convert_span(&mut comment.span);
-                comment.content = CommentContent::None;
-            }
-        } else {
-            for comment in &mut program.comments {
-                comment.content = CommentContent::None;
-            }
-        }
-
-        let tokens_offset = tokens.as_ptr() as u32;
-        #[expect(clippy::cast_possible_truncation)]
-        let tokens_len = tokens.len() as u32;
-
-        // Return offset of `Program` within buffer (bottom 32 bits of pointer)
-        let program_offset = ptr::from_ref(program) as u32;
-
-        (program_offset, has_bom, tokens_offset, tokens_len)
-    };
 
     // Return metadata, to be written into end of buffer
     RawTransferMetadata {
         data_offset: program_offset,
         tokens_offset,
         tokens_len,
+        first_non_ascii_offset,
         is_ts: source_type.is_typescript(),
         is_jsx: source_type.is_jsx(),
         has_bom,

@@ -14,7 +14,7 @@ export const BUFFER_SIZE = 2147483584;
  * Size of the active data region in bytes - the region where source text and AST live
  * (`BUFFER_SIZE` minus `RawTransferMetadata`).
  */
-export const ACTIVE_SIZE = 2147483568;
+export const ACTIVE_SIZE = 2147483564;
 
 /**
  * Number of bytes which must be free after the source text in the buffer.
@@ -38,7 +38,7 @@ export const COMMITTED_START_POINTER_POS = 2147483616;
 /**
  * Byte offset of the data pointer within the buffer, divided by 4 (for `Int32Array` indexing).
  */
-export const DATA_POINTER_POS_32 = 536870892;
+export const DATA_POINTER_POS_32 = 536870891;
 
 /**
  * Byte offset of the `is_ts` flag within the buffer.
@@ -58,12 +58,12 @@ export const HAS_BOM_FLAG_POS = 2147483582;
 /**
  * Byte offset of the tokens offset within the buffer, divided by 4 (for `Int32Array` indexing).
  */
-export const TOKENS_OFFSET_POS_32 = 536870893;
+export const TOKENS_OFFSET_POS_32 = 536870892;
 
 /**
  * Byte offset of the tokens length within the buffer, divided by 4 (for `Int32Array` indexing).
  */
-export const TOKENS_LEN_POS_32 = 536870894;
+export const TOKENS_LEN_POS_32 = 536870893;
 
 /**
  * Byte offset of the `program` field, relative to start of `RawTransferData`.
