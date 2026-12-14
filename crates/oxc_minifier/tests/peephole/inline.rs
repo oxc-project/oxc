@@ -431,8 +431,9 @@ fn readonly_var_same_body() {
     );
     test_smallest("var version = '17.0.2'; effect(); log(version);", "effect(), log('17.0.2');");
     test_smallest("var __proto__ = 1; log({__proto__}, __proto__);", "log({['__proto__']: 1}, 1);");
+    test_smallest("var large = 1001; log(large, large);", "log(1001, 1001);");
     let options = CompressOptions::smallest();
-    test_same_options("var large = 1001; log(large, large);", &options);
+    test_same_options("var large = 1234567891; log(large, large);", &options);
     test_same_options("var label = 'long string'; log(label, label + '!');", &options);
     test_same_options("log(flag); var flag = 1; log(flag, flag);", &options);
     test_same_options(
@@ -836,10 +837,27 @@ fn keep_value_context_read_of_uninitialized_binding() {
 #[test]
 fn small_value() {
     let options = CompressOptions::smallest();
-    test_options("const foo = 999; log(foo), log(foo)", "log(999), log(999)", &options);
-    test_options("const foo = -99; log(foo), log(foo)", "log(-99), log(-99)", &options);
-    test_same_options("const foo = 1000; log(foo), log(foo)", &options);
-    test_same_options("const foo = -100; log(foo), log(foo)", &options);
+    test_options("const foo = 100000; log(foo), log(foo)", "log(100000), log(100000)", &options);
+    test_options("const foo = -100000; log(foo), log(foo)", "log(-100000), log(-100000)", &options);
+    test_options("const foo = 1234.5; log(foo), log(foo)", "log(1234.5), log(1234.5)", &options);
+    test_options("const foo = 0.5; log(foo, foo)", "log(0.5, 0.5)", &options);
+    test_options("const foo = 1e12; log(foo, foo, foo)", "log(1e12, 1e12, 1e12)", &options);
+    test_options("const foo = 123456789; log(foo, foo)", "log(123456789, 123456789)", &options);
+    test_same_options("const foo = -123456789; log(foo, foo)", &options);
+    test_same_options("const foo = 0.13793103448275862; log(foo, foo)", &options);
+    test_options("const foo = 12345; log(foo, foo, foo)", "log(12345, 12345, 12345)", &options);
+    test_same_options("const foo = 12345; log(foo, foo, foo, foo)", &options);
+    test_options(
+        "const n = 999; log(n, n, n, n, n, n)",
+        "log(999, 999, 999, 999, 999, 999)",
+        &options,
+    );
+    test_options(
+        "const n = 1e5; log(n, n, n, n, n, n)",
+        "log(1e5, 1e5, 1e5, 1e5, 1e5, 1e5)",
+        &options,
+    );
+    test_same_options("const n = -1e5; log(n, n, n, n)", &options);
 
     test_same_options("const foo = 0n; log(foo), log(foo)", &options);
 

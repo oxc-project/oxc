@@ -1,4 +1,4 @@
-use oxc_allocator::{ArenaBox, ArenaVec, GetAllocator};
+use oxc_allocator::{ArenaBox, ArenaHashMap, ArenaVec, GetAllocator};
 use oxc_ast::ast::*;
 use oxc_ast_visit::{VisitJs, VisitJsMut, walk_js, walk_js_mut};
 use oxc_ecmascript::{BoundNames, IsSimpleParameterList};
@@ -70,6 +70,7 @@ impl<'a> PeepholeOptimizations {
                         | Statement::VariableDeclaration(_)
                 ),
                 destination: ctx.current_scope_id(),
+                conflicts: ArenaHashMap::new_in(ctx.allocator()),
                 bindings: &mut bindings,
                 ctx,
                 candidates: &mut candidates,
@@ -423,31 +424,32 @@ struct PlacementCheck<'a, 's> {
     names: &'s ArenaIdentHashSet<'a>,
     scoping: &'s Scoping,
     function_scope: ScopeId,
+    conflict: Option<Ident<'a>>,
     statements_left: usize,
     expressions_left: usize,
     rejected: bool,
 }
 
 impl<'a, 's> PlacementCheck<'a, 's> {
-    fn can_place(
+    fn check(
         func: &Function<'a>,
         names: &'s ArenaIdentHashSet<'a>,
         scoping: &'s Scoping,
         nested: bool,
-    ) -> bool {
-        if !nested && names.is_empty() {
-            return true;
-        }
+    ) -> Option<Self> {
         let mut check = Self {
             names,
             scoping,
             function_scope: func.scope_id(),
+            conflict: None,
             statements_left: if nested { MAX_NESTED_STATEMENTS } else { usize::MAX },
             expressions_left: usize::MAX,
             rejected: false,
         };
-        check.visit_function(func, ScopeFlags::Function);
-        !check.rejected
+        if nested || !names.is_empty() {
+            check.visit_function(func, ScopeFlags::Function);
+        }
+        (!check.rejected).then_some(check)
     }
 }
 
@@ -493,6 +495,12 @@ impl<'a> VisitJs<'a> for PlacementCheck<'a, '_> {
             {
                 return;
             }
+            if self.statements_left != usize::MAX
+                && self.conflict.is_none_or(|name| name == ident.name)
+            {
+                self.conflict = Some(ident.name);
+                return;
+            }
         }
         self.rejected = true;
     }
@@ -503,6 +511,7 @@ struct FunctionInliner<'a, 's> {
     in_function: bool,
     can_place_initializer: bool,
     destination: ScopeId,
+    conflicts: ArenaHashMap<'a, usize, Ident<'a>>,
     bindings: &'s mut PlacementBindings<'a>,
     ctx: &'s mut TraverseCtx<'a>,
     candidates: &'s mut [Candidate],
@@ -531,7 +540,10 @@ impl<'a> FunctionInliner<'a, '_> {
             };
             let init = &mut decl.declarations[index as usize].init;
             let Some(Expression::FunctionExpression(func)) = init else { return None };
-            if !PlacementCheck::can_place(func, &self.bindings.names, self.ctx.scoping(), true) {
+            if PlacementCheck::check(func, &self.bindings.names, self.ctx.scoping(), true)?
+                .conflict
+                .is_some()
+            {
                 return None;
             }
             self.ctx.reparent_scope(func.scope_id(), self.destination);
@@ -548,12 +560,15 @@ impl<'a> FunctionInliner<'a, '_> {
         };
         if self.destination != self.ctx.current_scope_id() {
             let Statement::FunctionDeclaration(func) = slot else { unreachable!() };
-            if !PlacementCheck::can_place(
+            if let Some(name) = PlacementCheck::check(
                 func,
                 &self.bindings.names,
                 self.ctx.scoping(),
                 self.in_function,
-            ) {
+            )?
+            .conflict
+            {
+                self.conflicts.insert(candidate_stmt_idx, name);
                 return None;
             }
             self.ctx.reparent_scope(func.scope_id(), self.destination);
@@ -759,7 +774,39 @@ impl<'a> VisitJsMut<'a> for FunctionInliner<'a, '_> {
     fn visit_function_body(&mut self, it: &mut FunctionBody<'a>) {
         self.bindings.enter(&it.statements);
         HoistedVars(self.bindings).visit_statements(&it.statements);
+        let previous =
+            std::mem::replace(&mut self.conflicts, ArenaHashMap::new_in(self.ctx.allocator()));
         self.visit_statements(&mut it.statements);
+        let conflicts = std::mem::replace(&mut self.conflicts, previous);
+        if conflicts.is_empty() || !self.ctx.options().treeshake.manual_pure_functions.is_empty() {
+            return;
+        }
+        let mut names = ArenaHashMap::new_in(self.ctx.allocator());
+        for stmt in &mut it.statements {
+            let Statement::VariableDeclaration(decl) = stmt else { continue };
+            for declarator in &mut decl.declarations {
+                let BindingPattern::BindingIdentifier(id) = &mut declarator.id else { continue };
+                let Some(Expression::CallExpression(call)) = &declarator.init else { continue };
+                let Some(index) = self.lookup_candidate(&call.callee) else { continue };
+                let symbol_id = id.symbol_id();
+                let scoping = self.ctx.scoping();
+                if conflicts.get(&self.candidates[index].stmt_idx) != Some(&id.name)
+                    || scoping.get_binding(self.destination, id.name) != Some(symbol_id)
+                    || !scoping.symbol_redeclarations(symbol_id).is_empty()
+                    || scoping
+                        .get_resolved_references(symbol_id)
+                        .any(|reference| reference.flags().is_write_only())
+                {
+                    continue;
+                }
+                id.name = self.ctx.rename_local_binding(symbol_id);
+                names.insert(symbol_id, id.name);
+            }
+        }
+        if !names.is_empty() {
+            PeepholeOptimizations::rename_local_references(&names, it, self.ctx);
+            self.ctx.notice_change();
+        }
     }
 
     fn visit_class(&mut self, it: &mut Class<'a>) {

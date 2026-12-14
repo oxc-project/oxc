@@ -618,7 +618,7 @@ impl<'a> TraverseCtx<'a, MinifierState<'a>> {
         *scoping.symbol_flags_mut(symbol_id) = SymbolFlags::BlockScopedVariable;
     }
 
-    pub(crate) fn rename_iife_binding(&mut self, symbol_id: SymbolId) -> Ident<'a> {
+    pub(crate) fn rename_local_binding(&mut self, symbol_id: SymbolId) -> Ident<'a> {
         let name = self.scoping.generate_uid_name(self.ast.allocator());
         let scoping = self.scoping.scoping_mut();
         scoping.rename_symbol(symbol_id, scoping.symbol_scope_id(symbol_id), name);
@@ -627,7 +627,7 @@ impl<'a> TraverseCtx<'a, MinifierState<'a>> {
 
     pub(crate) fn promote_iife_binding(&mut self, id: &BindingIdentifier<'a>) -> Ident<'a> {
         let symbol_id = id.symbol_id();
-        let name = self.rename_iife_binding(symbol_id);
+        let name = self.rename_local_binding(symbol_id);
         let frame = self.state.body_frames.last_mut();
         let scoping = self.scoping.scoping_mut();
         let from = scoping.symbol_scope_id(symbol_id);

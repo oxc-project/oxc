@@ -525,6 +525,24 @@ fn nested_call_liveness_after_branch_folding() {
 
 #[test]
 fn nested_call_captures() {
+    test_smallest(
+        "export function outer(value) {
+            function get() { return value(); }
+            return () => { var value = get(); value++; return {value, read: () => value}; };
+        }",
+        "export function outer(value) {
+            return () => {
+                var _0 = value();
+                return _0++, {value: _0, read: () => _0};
+            };
+        }",
+    );
+    test_same_smallest(
+        "export function outer(value) {
+            function get() { return value(); }
+            return () => { var value = get(); return use(value), {value} = read(), value; };
+        }",
+    );
     test_same_smallest(
         "export function outer(log) { function f() { return log(); } return log => f(); }",
     );
