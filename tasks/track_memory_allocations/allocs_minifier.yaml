@@ -62,7 +62,7 @@ binder.ts:
   sys peak growth: 657476 # 657.48 kB
   arena allocs: 2804
   arena reallocs: 229
-  arena size: 1245096 # 1.25 MB
+  arena size: 1246256 # 1.25 MB
 
 kitchen-sink.tsx:
   file size: 732898 # 732.90 kB
