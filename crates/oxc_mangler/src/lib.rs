@@ -650,8 +650,10 @@ impl<'a> SlotAssignment<'a> {
             ArenaVec::<BitSet>::with_capacity_in(scoping.symbols_len(), &allocator);
         let mut tmp_bindings = ArenaVec::with_capacity_in(100, &allocator);
         let mut reusable_slots = ArenaVec::new_in(&allocator);
-        // Pre-computed BitSet for ancestor membership tests - reused across iterations
-        let mut ancestor_set = BitSet::new_in(scoping.scopes_len(), allocator);
+        // Stamp ancestors with the current scope ID. Each scope is processed once, so
+        // stale stamps never match and we avoid clearing a file-sized bitset per scope.
+        let mut ancestor_of =
+            ArenaVec::from_iter_in(iter::repeat_n(None, scoping.scopes_len()), &allocator);
 
         // Walk down the scope tree and assign a slot number for each symbol. Doing it as a scope
         // walk (rather than a flat symbol loop) generates better code.
@@ -713,10 +715,8 @@ impl<'a> SlotAssignment<'a> {
                 );
             }
 
-            // Pre-compute the set of ancestors from root to scope_id (exclusive) for O(1) tests.
-            ancestor_set.clear();
             for ancestor_id in scoping.scope_ancestors(scope_id).skip(1) {
-                ancestor_set.set_bit(ancestor_id.index());
+                ancestor_of[ancestor_id.index()] = Some(scope_id);
             }
 
             // Catch parameters are bound in the catch clause scope, but a lexical declaration
@@ -758,7 +758,8 @@ impl<'a> SlotAssignment<'a> {
                     for ancestor_id in scoping.scope_ancestors(used_scope_id) {
                         let ancestor_index = ancestor_id.index();
                         // Stop when we reach scope_id or any of its ancestors
-                        if ancestor_index == scope_id_index || ancestor_set.has_bit(ancestor_index)
+                        if ancestor_index == scope_id_index
+                            || ancestor_of[ancestor_index] == Some(scope_id)
                         {
                             break;
                         }
@@ -768,7 +769,7 @@ impl<'a> SlotAssignment<'a> {
                                     let idx = a.index();
                                     slot_liveness_bitset.has_bit(idx)
                                         || idx == scope_id_index
-                                        || ancestor_set.has_bit(idx)
+                                        || ancestor_of[idx] == Some(scope_id)
                                 }),
                                 "Invariant violated: ancestor chain should be fully marked live"
                             );
