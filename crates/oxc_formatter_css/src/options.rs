@@ -36,7 +36,7 @@ pub struct CssFormatOptions {
     pub line_ending: LineEnding,
     pub variant: CssVariant,
     // Used by: CSS, SCSS, Less
-    pub single_quote: SingleQuote,
+    pub quote_style: QuoteStyle,
     // Used by: SCSS
     pub trailing_commas: TrailingCommas,
     // Used by: CSS, SCSS, Less
@@ -58,47 +58,34 @@ impl CssFormatOptions {
 
     /// The quote byte (`b'"'` / `b'\''`) to enclose a string literal whose body is `inner`
     /// (the content between the quotes), per Prettier's `getPreferredQuote`:
-    /// start from the configured preference (`singleQuote`) and flip to the alternate
-    /// when that reduces escapes (i.e. when the preferred quote occurs more often in `inner` than the alternate).
+    /// see [`oxc_formatter_core::spec::preferred_quote`].
     pub fn preferred_quote(&self, inner: &str) -> u8 {
-        let (preferred, alternate) =
-            if self.single_quote.value() { (b'\'', b'"') } else { (b'"', b'\'') };
-        // Count every occurrence (escaped ones included, matching `getPreferredQuote`).
-        let (mut preferred_count, mut alternate_count) = (0u32, 0u32);
-        for byte in inner.bytes() {
-            if byte == preferred {
-                preferred_count += 1;
-            } else if byte == alternate {
-                alternate_count += 1;
-            }
-        }
-
-        if preferred_count > alternate_count { alternate } else { preferred }
+        oxc_formatter_core::spec::preferred_quote(inner, self.quote_style.as_byte())
     }
 }
 
-/// Whether string literals prefer single quotes (`'`) over double (`"`).
-/// Mirrors Prettier's `singleQuote` (default `false`).
+/// The preferred quote for string literals.
+/// Mirrors Prettier's `singleQuote` (default: double).
 #[derive(Clone, Copy, Debug, Default, Eq, Hash, PartialEq)]
-pub struct SingleQuote(bool);
-
-impl SingleQuote {
-    pub fn value(self) -> bool {
-        self.0
-    }
-
-    pub fn as_char(self) -> char {
-        if self.0 { '\'' } else { '"' }
-    }
-
-    pub fn as_str(self) -> &'static str {
-        if self.0 { "'" } else { "\"" }
-    }
+pub enum QuoteStyle {
+    #[default]
+    Double,
+    Single,
 }
 
-impl From<bool> for SingleQuote {
-    fn from(value: bool) -> Self {
-        Self(value)
+impl QuoteStyle {
+    pub const fn as_byte(self) -> u8 {
+        match self {
+            Self::Double => b'"',
+            Self::Single => b'\'',
+        }
+    }
+
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Double => "\"",
+            Self::Single => "'",
+        }
     }
 }
 

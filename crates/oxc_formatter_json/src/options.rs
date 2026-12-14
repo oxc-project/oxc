@@ -46,7 +46,7 @@ pub struct JsonFormatOptions {
     // Used by: JSONC, JSON5
     pub trailing_commas: TrailingCommas,
     // Used by: JSON5
-    pub single_quote: SingleQuote,
+    pub quote_style: QuoteStyle,
     // Used by: JSON5
     pub quote_properties: QuoteProperties,
 }
@@ -77,32 +77,19 @@ impl JsonFormatOptions {
     /// - `json` / `jsonc` / `json-stringify`: always `"`
     /// - `json5` with `quoteProps: "preserve"` and `singleQuote: false`:
     ///   - pinned to `"` (this lets the `json5` parser double as "JSON with comments and trailing commas")
-    /// - `json5` otherwise: Prettier's `getPreferredQuote`
-    ///   - start from the configured preference (`singleQuote`) and flip to the alternate when that reduces escapes
-    ///   - (i.e. when the preferred quote occurs more often in `inner` than the alternate)
+    /// - `json5` otherwise: [`oxc_formatter_core::spec::preferred_quote`]
     pub fn preferred_quote(&self, inner: &str) -> u8 {
         // Non-json5 always double-quotes: bail before touching any json5-only option.
         if self.variant != JsonVariant::Json5 {
             return b'"';
         }
-        let is_single_quote = self.single_quote.value();
         // `quoteProps: "preserve"` + `singleQuote: false` pins to `"` (JSON-with-comments mode).
-        if matches!(self.quote_properties, QuoteProperties::Preserve) && !is_single_quote {
+        if self.quote_properties == QuoteProperties::Preserve
+            && self.quote_style == QuoteStyle::Double
+        {
             return b'"';
         }
-
-        let (preferred, alternate) = if is_single_quote { (b'\'', b'"') } else { (b'"', b'\'') };
-        // Count every occurrence (escaped ones included, matching `getPreferredQuote`).
-        let (mut preferred_count, mut alternate_count) = (0u32, 0u32);
-        for byte in inner.bytes() {
-            if byte == preferred {
-                preferred_count += 1;
-            } else if byte == alternate {
-                alternate_count += 1;
-            }
-        }
-
-        if preferred_count > alternate_count { alternate } else { preferred }
+        oxc_formatter_core::spec::preferred_quote(inner, self.quote_style.as_byte())
     }
 }
 
@@ -123,20 +110,21 @@ pub enum QuoteProperties {
     Consistent,
 }
 
-/// Whether string literals/keys prefer single quotes (`'`) over double (`"`).
-/// Mirrors Prettier's `singleQuote` (default `false`).
+/// The preferred quote for string literals/keys.
+/// Mirrors Prettier's `singleQuote` (default: double).
 #[derive(Clone, Copy, Debug, Default, Eq, Hash, PartialEq)]
-pub struct SingleQuote(bool);
-
-impl SingleQuote {
-    pub fn value(self) -> bool {
-        self.0
-    }
+pub enum QuoteStyle {
+    #[default]
+    Double,
+    Single,
 }
 
-impl From<bool> for SingleQuote {
-    fn from(value: bool) -> Self {
-        Self(value)
+impl QuoteStyle {
+    pub const fn as_byte(self) -> u8 {
+        match self {
+            Self::Double => b'"',
+            Self::Single => b'\'',
+        }
     }
 }
 

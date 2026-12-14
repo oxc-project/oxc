@@ -82,3 +82,26 @@ pub fn normalize_string(
         Cow::Owned(reduced_string)
     }
 }
+
+/// The quote byte (`b'"'` / `b'\''`) to enclose a string whose body is `inner`, per Prettier's `getPreferredQuote`.
+///
+/// Starts from `preferred` and flips to the alternate when that reduces escapes
+/// (i.e. when `preferred` occurs more often in `inner` than the alternate; a tie keeps `preferred`).
+///
+/// Every occurrence is counted, escaped ones included, matching `getPreferredQuote`.
+///
+/// NOTE: JS/JSX keep their own count on purpose:
+/// JS string literals fuse it with other facts in one pass on a hot path,
+/// and JSX also counts `&apos;` / `&quot;` entities.
+pub fn preferred_quote(inner: &str, preferred: u8) -> u8 {
+    let alternate = if preferred == b'"' { b'\'' } else { b'"' };
+    let (mut preferred_count, mut alternate_count) = (0u32, 0u32);
+    for byte in inner.bytes() {
+        if byte == preferred {
+            preferred_count += 1;
+        } else if byte == alternate {
+            alternate_count += 1;
+        }
+    }
+    if preferred_count > alternate_count { alternate } else { preferred }
+}

@@ -14,8 +14,8 @@ pub struct MarkdownFormatOptions {
     pub line_ending: LineEnding,
     /// How paragraph text is re-flowed. Mirrors Prettier's `proseWrap`.
     pub prose_wrap: ProseWrap,
-    /// Preferred quote for re-quotable titles. Mirrors Prettier's `singleQuote`.
-    pub single_quote: SingleQuote,
+    /// Preferred quote for re-quotable titles.
+    pub quote_style: QuoteStyle,
 }
 
 /// How paragraph text is re-flowed.
@@ -31,38 +31,29 @@ pub enum ProseWrap {
     Never,
 }
 
-/// Whether `'` is the preferred quote when a title can be re-quoted freely.
+/// The preferred quote for titles that can be re-quoted freely.
+/// Mirrors Prettier's `singleQuote` (default: double).
 #[derive(Clone, Copy, Debug, Default, Eq, Hash, PartialEq)]
-pub struct SingleQuote(bool);
-
-impl SingleQuote {
-    pub fn value(self) -> bool {
-        self.0
-    }
+pub enum QuoteStyle {
+    #[default]
+    Double,
+    Single,
 }
 
-impl From<bool> for SingleQuote {
-    fn from(value: bool) -> Self {
-        Self(value)
+impl QuoteStyle {
+    pub const fn as_byte(self) -> u8 {
+        match self {
+            Self::Double => b'"',
+            Self::Single => b'\'',
+        }
     }
 }
 
 impl MarkdownFormatOptions {
-    /// The quote byte (`b'"'` / `b'\''`) to enclose a title whose body is `inner`:
-    /// start from the configured preference (`singleQuote`) and flip to the alternate when that reduces escapes
-    /// (i.e. when the preferred quote occurs more often in `inner` than the alternate).
+    /// The quote byte (`b'"'` / `b'\''`) to enclose a title whose body is `inner`,
+    /// see [`oxc_formatter_core::spec::preferred_quote`].
     pub fn preferred_quote(self, inner: &str) -> u8 {
-        let (preferred, alternate) =
-            if self.single_quote.value() { (b'\'', b'"') } else { (b'"', b'\'') };
-        let (mut preferred_count, mut alternate_count) = (0u32, 0u32);
-        for byte in inner.bytes() {
-            if byte == preferred {
-                preferred_count += 1;
-            } else if byte == alternate {
-                alternate_count += 1;
-            }
-        }
-        if preferred_count > alternate_count { alternate } else { preferred }
+        oxc_formatter_core::spec::preferred_quote(inner, self.quote_style.as_byte())
     }
 }
 

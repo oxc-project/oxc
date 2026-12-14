@@ -388,7 +388,7 @@ pub(super) fn write_requoted_verbatim(span: Span, f: &mut CssFormatter<'_, '_>) 
         // The outer quote re-appearing inside the content splits the string in postcss;
         // every piece gets requoted to the preferred quote.
         let outer = raw.as_bytes()[0] as char;
-        let preferred = f.options().single_quote.as_char();
+        let preferred = f.options().quote_style.as_byte() as char;
         if outer != preferred && content.contains(outer) && !content.contains(preferred) {
             let replaced = raw.cow_replace(outer, preferred.encode_utf8(&mut [0; 4]));
             let normalized = normalize_quoted_numbers(&replaced);
