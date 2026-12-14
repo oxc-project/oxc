@@ -5,7 +5,7 @@ checker.ts:
   sys deallocs: 50
   sys alloc bytes: 17117352 # 17.12 MB
   sys peak growth: 10169664 # 10.17 MB
-  arena allocs: 40741
+  arena allocs: 40739
   arena reallocs: 2326
   arena size: 17816752 # 17.82 MB
 
@@ -38,8 +38,8 @@ pdf.mjs:
   sys deallocs: 1944
   sys alloc bytes: 5506031 # 5.51 MB
   sys peak growth: 3693601 # 3.69 MB
-  arena allocs: 13659
-  arena reallocs: 1400
+  arena allocs: 13657
+  arena reallocs: 1399
   arena size: 5491864 # 5.49 MB
 
 antd.js:

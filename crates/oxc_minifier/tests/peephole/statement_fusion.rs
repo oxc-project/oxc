@@ -465,6 +465,34 @@ fn collapse_assignment_into_local_copy() {
 }
 
 #[test]
+fn collapse_assignment_into_assigned_member_read() {
+    test_smallest(
+        "export function count(val, keys, i) { keys = Object.keys(val), i = keys.length; return [keys, i] }",
+        "export function count(val, keys, i) { return i = (keys = Object.keys(val)).length, [keys, i] }",
+    );
+    test(
+        "function f(a, b) { a = g(); return b = a[h(a)] }",
+        "function f(a, b) { return b = (a = g())[h(a)] }",
+    );
+    test(
+        "function f(a, b) { return a ??= g(), b = a?.x }",
+        "function f(a, b) { return b = (a ??= g())?.x }",
+    );
+    test_same("function f(a, b) { return a = g(), b += a.x }");
+    test_same("function f(a, b) { return a = g(), b ||= a.x }");
+    test_same("function f(a, b) { return a = g(), b = other[a] }");
+    test_same("function f(a, b) { return a = g(), b = other.x }");
+    test_same("function f(a, b, x) { return a = x, b = x.length }");
+    test(
+        "function f(a, b, c, x) { return a = x, b = a.length, c = x }",
+        "function f(a, b, c, x) { return b = (a = x).length, c = x }",
+    );
+    test_same("function f(a) { return a = g(), obj.x = a.x }");
+    test_same("function f(a) { return a = g(), b = a.x }");
+    test_same("function f(a, b) { return a = eval(s), b = a.x }");
+}
+
+#[test]
 fn preserve_observable_copy_source_writes() {
     test_smallest(
         "export function f(b) { let a = init(); return a = () => 1, b = a, b.name }",
@@ -539,6 +567,20 @@ fn limit_local_copy_chain_depth() {
     let expected = format!("{function} {{ return {first}=g(),{second}=a31,a64=a63 }}");
     test(&format!("{function} {{ return a0=g(),{} }}", copies.join(",")), &expected);
     test(&format!("{function} {{ a0=g();{};return a64=a63 }}", copies[..63].join(";")), &expected);
+}
+
+#[test]
+fn limit_assigned_member_chain_depth() {
+    let names = (0..33).map(|index| format!("a{index}")).collect::<Vec<_>>();
+    let function = format!("function f({})", names.join(","));
+    let reads = (1..33).map(|index| format!("a{index}=a{}.x", index - 1)).collect::<Vec<_>>();
+    let chain = names[1..32]
+        .iter()
+        .fold(String::from("a0=g()"), |chain, name| format!("{name}=({chain}).x"));
+    test(
+        &format!("{function} {{ return a0=g(),{} }}", reads.join(",")),
+        &format!("{function} {{ return {chain},a32=a31.x }}"),
+    );
 }
 
 #[test]

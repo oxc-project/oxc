@@ -261,21 +261,14 @@ impl<'a> PeepholeOptimizations {
         ) = (&*prev, &mut *next)
             && !matches!(copy.left, AssignmentTarget::ComputedMemberExpression(_))
         {
-            if !can_forward
-                || !copy.operator.is_assign()
-                || !Self::can_extend_assignment_chain(assign, symbol_id, copy, ctx)
-            {
+            if !can_forward || !copy.operator.is_assign() {
                 return false;
             }
-            &mut copy.right
+            Self::assignment_chain_slot_mut(assign, symbol_id, copy, ctx)
         } else {
-            let Some(slot) =
-                Self::first_evaluated_symbol_read_mut(next, symbol_id, can_forward, ctx)
-            else {
-                return false;
-            };
-            slot
+            Self::first_evaluated_symbol_read_mut(next, symbol_id, can_forward, ctx)
         };
+        let Some(slot) = slot else { return false };
         if let Expression::UpdateExpression(update) = prev {
             update.prefix = true;
         }
@@ -298,32 +291,26 @@ impl<'a> PeepholeOptimizations {
                     == ctx.state.body_frames.last().scope_id)
     }
 
-    fn can_extend_assignment_chain(
+    fn assignment_chain_slot_mut<'e>(
         mut assign: &AssignmentExpression<'a>,
         source: SymbolId,
-        copy: &AssignmentExpression<'a>,
+        copy: &'e mut AssignmentExpression<'a>,
         ctx: &TraverseCtx<'a>,
-    ) -> bool {
-        let value = match &copy.right {
+    ) -> Option<&'e mut Expression<'a>> {
+        let is_member = copy.right.get_member_expr().is_some();
+        let slot =
+            if is_member { Self::member_read_mut(&mut copy.right, ctx)? } else { &mut copy.right };
+        let value = match &*slot {
             Expression::Identifier(read)
                 if ctx.scoping().get_reference(read.reference_id()).symbol_id() == Some(source) =>
             {
                 None
             }
-            right => {
-                let Some(value) = AssignmentValue::from_expression(right, ctx) else {
-                    return false;
-                };
-                Some(value)
-            }
+            _ if is_member => return None,
+            right => Some(AssignmentValue::from_expression(right, ctx)?),
         };
-        let Some(receiver) = copy
-            .left
-            .as_simple_assignment_target()
-            .and_then(|target| Self::collapsible_local_target(target, ctx))
-        else {
-            return false;
-        };
+        let receiver =
+            Self::collapsible_local_target(copy.left.as_simple_assignment_target()?, ctx)?;
         let writable = |id| {
             let flags = ctx.scoping().symbol_flags(id);
             (flags.is_variable() || flags.is_function()) && !flags.is_const_variable()
@@ -333,35 +320,38 @@ impl<'a> PeepholeOptimizations {
             || !writable(source)
             || !writable(receiver)
         {
-            return false;
+            return None;
         }
         let mut depth = 1;
         loop {
             if depth >= MAX_ASSIGNMENT_CHAIN_DEPTH
                 || (value.is_some() && !assign.operator.is_assign())
             {
-                return false;
+                return None;
             }
-            let Expression::AssignmentExpression(inner) = &assign.right else { break };
+            let right = if value.is_none()
+                && let Some(member) = assign.right.get_member_expr()
+            {
+                member.object()
+            } else {
+                &assign.right
+            };
+            let Expression::AssignmentExpression(inner) = right else { break };
             if value.is_some() {
-                let Some(target) = inner
-                    .left
-                    .as_simple_assignment_target()
-                    .and_then(|target| Self::collapsible_local_target(target, ctx))
-                else {
-                    return false;
-                };
+                let target =
+                    Self::collapsible_local_target(inner.left.as_simple_assignment_target()?, ctx)?;
                 if target == receiver
                     || value == Some(AssignmentValue::Local(target))
                     || !writable(target)
                 {
-                    return false;
+                    return None;
                 }
             }
             depth += 1;
             assign = inner;
         }
-        value.is_none() || value == AssignmentValue::from_expression(&assign.right, ctx)
+        (value.is_none() || value == AssignmentValue::from_expression(&assign.right, ctx))
+            .then_some(slot)
     }
 
     fn collapsible_local_target(
