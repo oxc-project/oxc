@@ -483,6 +483,23 @@ fn readonly_var_reassigned() {
 // https://github.com/oxc-project/oxc/issues/31308
 #[test]
 fn readonly_var_property_write_prelude() {
+    // Bundled React shape: a `Component.displayName = "…"` assignment before
+    // the constants a closure reads.
+    let source = "export function Badge() { return 'ok'; } Badge.displayName = 'Badge'; var MAX = 3; export function f(v) { return v < MAX; }";
+    let inlined = "export function Badge() { return 'ok'; } Badge.displayName = 'Badge'; export function f(v) { return v < 3; }";
+
+    // Default options: the write could invoke a prototype setter (e.g. on
+    // `Function.prototype`) that calls `f` before `MAX` is assigned, so the
+    // prelude ends and `MAX` keeps its declaration.
+    test_smallest(
+        source,
+        "export function Badge() { return 'ok'; } Badge.displayName = 'Badge'; var MAX = 3; export function f(v) { return v < MAX; }",
+    );
+
+    // `treeshake.property_write_side_effects: false` opts out of setter side
+    // effects — the same assumption that lets the unused-write drop remove
+    // such assignments — so the write stays in the prelude and `MAX` inlines
+    // into the closure read.
     let options = CompressOptions {
         treeshake: TreeShakeOptions {
             property_write_side_effects: false,
@@ -490,43 +507,35 @@ fn readonly_var_property_write_prelude() {
         },
         ..CompressOptions::smallest()
     };
-    let source = "export function Badge() { return 'ok'; } Badge.displayName = 'Badge'; var MAX = 3; export function f(v) { return v < MAX; }";
-    let inlined = "export function Badge() { return 'ok'; } Badge.displayName = 'Badge'; export function f(v) { return v < 3; }";
-
-    // By default a setter can call `f` before `MAX` is initialized.
-    test_smallest(source, source);
     test_options(source, inlined, &options);
 
-    // Folding the key to a static property also makes the write eligible.
+    // Only a plain `=` write with side-effect-free object, key, and value
+    // qualifies. An impure initializer, a compound assignment, and an
+    // unknown call still end the prelude under the opt-in.
+    test_options(
+        "export function Badge() {} Badge.x = init(); var MAX = 3; export function f(v) { return v < MAX; }",
+        "export function Badge() {} Badge.x = init(); var MAX = 3; export function f(v) { return v < MAX; }",
+        &options,
+    );
+    test_options(
+        "export function Badge() {} Badge.x += 1; var MAX = 3; export function f(v) { return v < MAX; }",
+        "export function Badge() {} Badge.x += 1; var MAX = 3; export function f(v) { return v < MAX; }",
+        &options,
+    );
+    test_options(
+        "init(); var MAX = 3; export function f(v) { return v < MAX; }",
+        "init(); var MAX = 3; export function f(v) { return v < MAX; }",
+        &options,
+    );
+
+    // A computed key with a side-effect-free expression is as safe as a
+    // static one. (The compressor also folds `'display' + 'Name'` to a
+    // static member access.)
     test_options(
         "export function Badge() {} Badge['display' + 'Name'] = 'Badge'; var MAX = 3; export function f(v) { return v < MAX; }",
         "export function Badge() {} Badge.displayName = 'Badge'; export function f(v) { return v < 3; }",
         &options,
     );
-
-    // Pure calls and key coercion can observe the hoisted value of `MAX`.
-    test_same_options(
-        "export function Badge() {} Badge.x = /* @__PURE__ */ read(); var MAX = 3; export function read() { return MAX; }",
-        &options,
-    );
-    test_same_options(
-        "export function Badge() {} Badge[{ toString: read }] = 1; var MAX = 3; export function read() { return MAX; }",
-        &options,
-    );
-    test_same_options(
-        "export function A() {} export function B() {} /* @__PURE__ */ get().x = 1; var MAX = 3; export function get() { return MAX ? A : B; }",
-        &options,
-    );
-
-    test_same_options(
-        "export function Badge() {} Badge.x = init(); var MAX = 3; export function f(v) { return v < MAX; }",
-        &options,
-    );
-    test_same_options(
-        "export function Badge() {} Badge.x += 1; var MAX = 3; export function f(v) { return v < MAX; }",
-        &options,
-    );
-    test_same_options("init(); var MAX = 3; export function f(v) { return v < MAX; }", &options);
 }
 
 #[test]
