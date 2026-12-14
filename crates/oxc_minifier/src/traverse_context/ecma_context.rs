@@ -457,6 +457,38 @@ impl<'a> TraverseCtx<'a, MinifierState<'a>> {
         }
     }
 
+    #[cfg_attr(debug_assertions, track_caller)]
+    pub(crate) fn replace_static_write_object(
+        &mut self,
+        member: &mut StaticMemberExpression<'a>,
+        object: Expression<'a>,
+    ) {
+        if let Expression::Identifier(ident) = &object {
+            let reference_id = ident.reference_id();
+            let reference = self.scoping.scoping_mut().get_reference_mut(reference_id);
+            if let Some(symbol_id) = reference.symbol_id() {
+                if !reference.flags().is_member_write_target() {
+                    #[cfg(debug_assertions)]
+                    self.state.oracle_journal.record_reference(
+                        reference_id,
+                        ReferenceEventKind::MarkedMemberWriteTarget,
+                        Location::caller(),
+                    );
+                    self.state.symbols.forget_reference(symbol_id, reference.flags());
+                    reference.flags_mut().insert(ReferenceFlags::MemberWriteTarget);
+                    self.state.symbols.record_reference(symbol_id, reference.flags());
+                }
+                if member.property.name == "__proto__" {
+                    self.state.symbols.record_member_write_effect(
+                        symbol_id,
+                        MemberWriteEffect::MayMutatePrototype,
+                    );
+                }
+            }
+        }
+        self.replace_expression(&mut member.object, object);
+    }
+
     /// Record that an assignment with `operator` now reads `target`, when the
     /// operator reads it.
     ///

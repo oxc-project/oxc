@@ -366,6 +366,42 @@ fn unwrap_iife_with_first_argument_read() {
 }
 
 #[test]
+fn unwrap_iife_with_member_assignment() {
+    test(
+        "hasProto ? function(target, src) { target.__proto__ = src; }(value, arrayMethods) : copyAugment(value, arrayMethods, arrayKeys)",
+        "hasProto ? value.__proto__ = arrayMethods : copyAugment(value, arrayMethods, arrayKeys)",
+    );
+    test(
+        "use((function(obj, val) { obj.prop = val })(getObj(), getVal()))",
+        "use((getObj().prop = getVal(), void 0))",
+    );
+    test("use(((obj, val) => obj.prop = val)(first(), second()))", "use(first().prop = second())");
+    test_smallest(
+        "export function run(val) { const obj = {}; ((a, b) => a.x = b)(obj, val); obj.y = 2 }",
+        "export function run(val) {}",
+    );
+    test_smallest(
+        "export function run(proto) { const obj = {}; ((a, b) => a.__proto__ = b)(obj, proto); obj.y = 2 }",
+        "export function run(proto) { let obj = {}; obj.__proto__ = proto, obj.y = 2 }",
+    );
+
+    for source in [
+        "use(((obj, val) => val.prop = obj)(first(), second()))",
+        "use(((obj, val) => obj.prop += val)(first(), second()))",
+        "use(((obj, val) => obj[key()] = val)(first(), second()))",
+        "use(((obj, val) => obj.prop = val)(first(), second(), extra()))",
+        "use(/* @__PURE__ */ ((obj, val) => obj.prop = val)(first(), second()))",
+    ] {
+        test_same(source);
+    }
+    test_same_options_source_type(
+        "use((function(obj, val) { obj.prop = val })(first(), second()))",
+        SourceType::script(),
+        &default_options(),
+    );
+}
+
+#[test]
 fn unwrap_iife_with_repeated_reads() {
     test_options(
         "function deserializeTemplateElement(pos) {
