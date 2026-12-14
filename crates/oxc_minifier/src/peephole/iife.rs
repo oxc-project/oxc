@@ -749,7 +749,10 @@ impl<'a> PeepholeOptimizations {
             rejected: false,
         };
         check.visit_arguments(arguments);
-        if check.rejected {
+        if check.rejected
+            || (check.conflicts.len() > 1
+                && !arguments.iter().all(|arg| matches!(arg, Argument::Identifier(_))))
+        {
             return None;
         }
         for param in &params.items {

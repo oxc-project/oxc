@@ -157,6 +157,7 @@ fn unwrap_iife_statement_parameters() {
 fn preserve_iife_statement_parameters() {
     for source in [
         "((x, y) => { if (x === y) throw Error(); save(x, y++) })(y, x)",
+        "((x, range, y) => { if (x) throw fail(range); save(y) })(x, { start: read() }, y)",
         "(x => { if (!x) throw Error(); save(x.name) })(() => {})",
         "(x => { if (!x) throw Error(); save(x) })(eval('x'))",
         "(x => { if (!x) throw Error(); eval('x') })(arg())",
