@@ -5,7 +5,7 @@ Known divergences live in DIVERGENCES.md.
 
 ## Overview
 
-Prettier compatible formatter for HTML and the template languages built on it (Vue, Angular, ...), on `oxc_formatter_core`.
+Formatter for HTML and the template languages built on it (Vue, Angular, ...), on `oxc_formatter_core`.
 
 ### Parser
 

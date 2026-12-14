@@ -49,6 +49,7 @@ Every Prettier doc primitive its own language printers emit has a counterpart he
 
 Unlike Prettier's `printDocToString`, this printer emits exactly what was written:
 end-of-line whitespace never appearing in the output is guaranteed by construction (pending space/indention, no indention on blank lines), not by a trimming pass.
+An empty line's indention is written only when content claims it, whatever line break ends the line: a hard line, a literal line, or a newline inside a multi-line `Text`.
 Text/Token content is the emitter's responsibility, language crates write their values pre-trimmed.
 
 NOTE: The printer's runtime optimizations (pending-space dedup, consecutive-hardline merging, this no-trim rule, ...) are mirrored downstream by `apps/oxfmt`'s `prettier_compat` (IR ↔ Prettier Doc interop; kept there because core never learns Prettier-as-a-system).
@@ -79,6 +80,24 @@ Interning does not make content shared for every IR walk:
 and `Document::propagate_expand` caches per `Interned` only.
 So a single `BestFitting` placed in both variants of an outer `best_fitting!` is walked once per variant (2^depth when nested);
 prefer one group with conditional content over duplicating children into variants.
+
+### Shrinking the IR
+
+A perf change may write adjacent pieces as one text (a source slice), or drop a group / fill that decides nothing, when the output stays byte-identical.
+The printer cannot tell:
+
+- Widths add up across a boundary with an ASCII character other than a keycap base (`#`, `*`, a digit) on either side (FORMATTER_POLICY.md "Text width")
+- `fits_text` measures a multiline text up to its first line break and `print_text` tracks the column through it, joined or not
+- A group around a single group decides as its content does (its id still has to exist where a condition reads it); so does a fill of one entry, with no separator to decide
+
+A group with no line break inside still decides something:
+its start, printed in break mode, measures the rest of the line and clears a pending re-measure (`measured_group_fits`, Prettier's `shouldRemeasure`),
+which a line break or a multiline text printed in flat mode leaves behind.
+Without it, the next flat group measures instead and can break where it printed flat, so `oxc_formatter`'s `tests/fixtures/js/jsx/issue-27496.jsx` changes when such groups are dropped.
+
+What walks the texts after formatting (every `map_text_in_ir` caller, and placeholder substitution) sees each text alone,
+or with the next text of its slice when only tags lie between (`NextText`, for a `${` to escape),
+so a joined boundary must not form what it looks for, and a split one must not split it beyond that (across a line or interned content, a placeholder's sentinel at all).
 
 ### Generic context design
 
@@ -137,7 +156,7 @@ Admission: the structure makes no output decision by itself; language difference
 
 - (3) `spec/`: Shared formatter behaviors reused across language formatters
 
-Output targets Prettier compatibility, but the domain is defined by what it is, not by Prettier.
+The domain is defined by what it is, not by Prettier.
 
 Three gates, all required and note "shared across languages" describes what lives here but is not the admission test.
 The gates are:
@@ -157,7 +176,7 @@ Admission: core stores the service and hands it back (or applies it mechanically
 every value crossing the closure boundary is an opaque string/vec, never a language enum or an option type, and core makes no decision from the result;
 the one policy it applies is the run's off flag (`embedded_languages_off`: every dispatch kept as written but a part the host marks as its own language), which names no language.
 The embedded-IR helpers there (`map_text_in_ir`, `Placeholder`) are the same kind: mechanical rewrites and a placeholder grammar any host uses, which name no language.
-`string_embedder` additionally carries an exit criterion: it is removed when the host's string-out consumers (JSDoc fences) can express their re-embedding in IR (see `apps/oxfmt`'s AGENTS.md for that half; html, the other half, has an IR-capable formatter now); until then it is the string-out channel's transport.
+`string_embedder` additionally carries an exit criterion: it is removed when its one consumer, JSDoc fences, can express their re-embedding in IR (`apps/oxfmt`'s AGENTS.md); until then it is the string-out channel's transport.
 
 - (5) `envelope/`: IR-composing behavior shared by document-envelope hosts (`write_front_matter`)
 
