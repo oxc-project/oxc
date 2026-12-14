@@ -143,6 +143,7 @@ impl ReferenceCounts {
 #[derive(Debug, Clone, Copy)]
 pub enum ValueOrigin {
     Other,
+    InitializedLocal,
     /// IIFE arguments stay at the call site, so their constants guide folding but are not inlined.
     IifeArgument,
     /// A bare `let` (including a removable `= undefined`) with no earlier
@@ -159,7 +160,7 @@ pub enum ValueOrigin {
 #[derive(Debug)]
 pub enum InitializedValue<'a> {
     Constant(ConstantValue<'a>),
-    ParameterAlias(Ident<'a>, SymbolId),
+    LocalAlias(Ident<'a>, SymbolId),
 }
 
 #[derive(Debug)]
