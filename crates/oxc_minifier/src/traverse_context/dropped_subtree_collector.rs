@@ -152,13 +152,7 @@ impl<'a> Visit<'a> for DroppedSubtreeCollector<'a, '_> {
         // semantic state to mark removed, so skip them.
         let Some(reference_id) = it.reference_id.get() else { return };
         let idx = reference_id.index();
-        // References minted mid-pass have indices beyond the bitset's capacity
-        // and are treated as live — see `PassChanges::removed_references`.
-        // This is a legal flow (a fresh ident minted by one optimization can
-        // be dropped later in the same pass by another), so no debug_assert.
-        if idx < self.pass_changes.removed_references.capacity()
-            && !self.pass_changes.removed_references.has_bit(idx)
-        {
+        if !self.pass_changes.removed_references.has_bit(idx) {
             self.pass_changes.removed_references.set_bit(idx);
             #[cfg(debug_assertions)]
             self.journal.record_reference(reference_id, ReferenceEventKind::Dropped, self.caller);

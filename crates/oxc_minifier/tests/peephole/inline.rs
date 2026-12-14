@@ -38,6 +38,23 @@ fn inline_parameter_alias() {
 }
 
 #[test]
+fn inline_alias_after_folding_iife_parameter_assignment() {
+    test_smallest(
+        "export function check(type) {
+            var unique = fill(type);
+            return reduce(unique) !== unique;
+        }
+        function fill(type) {
+            return type.flags & 262143 ? type : type.cache || (type.cache = instantiate(type, mapper));
+        }",
+        "export function check(type) {
+            var unique = type.flags & 262143 ? type : type.cache ||= instantiate(type, mapper);
+            return reduce(unique) !== unique;
+        }",
+    );
+}
+
+#[test]
 fn inline_local_alias() {
     test_smallest(
         "export function f() { let value = read(), first = value, second = first; return [second, second]; }",
