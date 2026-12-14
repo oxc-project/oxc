@@ -552,11 +552,10 @@ fn keep_recursive_declarator_and_class_cycles() {
     test_same_smallest(
         "class A {\n\tm() {\n\t\tnew B();\n\t}\n}\nclass B {\n\tm() {\n\t\tnew A();\n\t}\n}",
     );
-    // Mixed function / const arrow / class cycle: the non-function members
-    // keep the function member live, so nothing is removed.
+    // Inlining the function leaves the const arrow / class cycle live.
     test_smallest(
         "function a() { b() } const b = () => { new C() }; class C { m() { a() } }",
-        "function a() {\n\tb();\n}\nconst b = () => {\n\tnew C();\n};\nclass C {\n\tm() {\n\t\ta();\n\t}\n}",
+        "const b = () => { new C() }; class C { m() { b() } }",
     );
 }
 

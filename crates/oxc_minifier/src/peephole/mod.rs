@@ -155,7 +155,7 @@ impl<'a> PeepholeOptimizations {
             && decl.init.as_ref().is_none_or(Expression::is_literal)
     }
 
-    /// Mark the current function/program body as no longer in its declarative
+    /// Mark the current body as no longer in its declarative
     /// prelude. No-op if the flag is already set, or if `current_scope_id` is
     /// some inner scope (a block/for/etc.) — those don't end the prelude.
     fn mark_current_body_unsafe(ctx: &mut TraverseCtx<'a>) {
@@ -373,6 +373,14 @@ impl<'a> Traverse<'a> for PeepholeOptimizations {
     }
 
     fn exit_function_body(&mut self, _body: &mut FunctionBody<'a>, ctx: &mut TraverseCtx<'a>) {
+        ctx.state.body_frames.pop();
+    }
+
+    fn enter_static_block(&mut self, block: &mut StaticBlock<'a>, ctx: &mut TraverseCtx<'a>) {
+        ctx.state.body_frames.push(BodyFrame::new(block.scope_id()));
+    }
+
+    fn exit_static_block(&mut self, _block: &mut StaticBlock<'a>, ctx: &mut TraverseCtx<'a>) {
         ctx.state.body_frames.pop();
     }
 

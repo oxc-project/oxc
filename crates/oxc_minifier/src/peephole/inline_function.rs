@@ -65,12 +65,22 @@ impl<'a> PeepholeOptimizations {
             let mut inliner = FunctionInliner {
                 scopes: &scopes,
                 function_depth: 0,
-                can_place_initializer: matches!(
-                    current,
+                can_place_initializer: match current {
                     Statement::ExpressionStatement(_)
-                        | Statement::ReturnStatement(_)
-                        | Statement::VariableDeclaration(_)
-                ),
+                    | Statement::ReturnStatement(_)
+                    | Statement::VariableDeclaration(_)
+                    | Statement::ClassDeclaration(_) => true,
+                    Statement::ExportDeclaration(export) => {
+                        matches!(export.declaration, Declaration::ClassDeclaration(_))
+                    }
+                    Statement::ExportDefaultDeclaration(export) => {
+                        matches!(
+                            export.declaration,
+                            ExportDefaultDeclarationKind::ClassDeclaration(_)
+                        )
+                    }
+                    _ => false,
+                },
                 destination: ctx.current_scope_id(),
                 bindings: &mut bindings,
                 ctx,
@@ -110,7 +120,9 @@ impl Candidate {
         let allow_initializers = !keep_function_names
             && manual_pure_functions.is_empty()
             && ctx.current_scope_flags().is_strict_mode()
-            && (ctx.parent().is_function_body() || ctx.parent().is_program())
+            && (ctx.parent().is_function_body()
+                || ctx.parent().is_program()
+                || ctx.parent().is_static_block())
             && PeepholeOptimizations::can_remove_unused_declarators(ctx);
 
         for (stmt_idx, stmt) in stmts.iter().enumerate() {
@@ -279,11 +291,7 @@ impl PlacementScopes<'_> {
                 return true;
             }
             let flags = scoping.scope_flags(scope_id);
-            if scope_id == func.scope_id()
-                || flags.is_class_static_block()
-                || flags.is_catch_clause()
-                || flags.is_with()
-            {
+            if scope_id == func.scope_id() || flags.is_catch_clause() || flags.is_with() {
                 return false;
             }
             if flags.is_function() {
@@ -435,6 +443,9 @@ impl<'a, 's> PlacementCheck<'a, 's> {
         scoping: &'s Scoping,
         nested: bool,
     ) -> Option<Self> {
+        if nested && !can_repeat_creation(func) {
+            return None;
+        }
         let mut check = Self {
             names,
             scoping,
@@ -646,17 +657,17 @@ impl<'a> FunctionInliner<'a, '_> {
         true
     }
 
-    fn visit_nested_function(
+    fn visit_nested_scope(
         &mut self,
         scope: Option<ScopeId>,
         id: Option<&BindingIdentifier<'a>>,
-        params: &FormalParameters<'a>,
+        params: Option<&FormalParameters<'a>>,
         visit_body: impl FnOnce(&mut Self),
     ) {
         let Some(scope) = scope else { return };
         if self.remaining == 0
             || self.function_depth == MAX_FUNCTION_DEPTH
-            || !self.scopes.contains_function(scope)
+            || (params.is_some() && !self.scopes.contains_function(scope))
         {
             return;
         }
@@ -666,7 +677,9 @@ impl<'a> FunctionInliner<'a, '_> {
         if let Some(id) = id {
             self.bindings.add(id);
         }
-        params.bound_names(&mut |id| self.bindings.add(id));
+        if let Some(params) = params {
+            params.bound_names(&mut |id| self.bindings.add(id));
+        }
         visit_body(self);
         self.bindings.leave(start);
         self.function_depth -= 1;
@@ -816,13 +829,13 @@ impl<'a> VisitJsMut<'a> for FunctionInliner<'a, '_> {
     fn visit_function(&mut self, it: &mut Function<'a>, _flags: ScopeFlags) {
         let id = if it.is_expression() { it.id.as_ref() } else { None };
         let Some(body) = &mut it.body else { return };
-        self.visit_nested_function(it.scope_id.get(), id, &it.params, |visitor| {
+        self.visit_nested_scope(it.scope_id.get(), id, Some(&it.params), |visitor| {
             visitor.visit_function_body(body);
         });
     }
 
     fn visit_arrow_function_expression(&mut self, it: &mut ArrowFunctionExpression<'a>) {
-        self.visit_nested_function(it.scope_id.get(), None, &it.params, |visitor| {
+        self.visit_nested_scope(it.scope_id.get(), None, Some(&it.params), |visitor| {
             visitor.visit_arrow_function_body(&mut it.body);
         });
     }
@@ -875,6 +888,25 @@ impl<'a> VisitJsMut<'a> for FunctionInliner<'a, '_> {
             return;
         }
         self.visit_decorators(&mut it.decorators);
+        if self.remaining == 0
+            || !self.scopes.blocks
+            || !self.ctx.current_scope_flags().is_strict_mode()
+            || (!self.ctx.state.private_member_usage.is_at_root()
+                && PeepholeOptimizations::declared_private_member_names(&it.body).next().is_some())
+        {
+            return;
+        }
+        self.visit_nested_scope(it.scope_id.get(), it.id.as_ref(), None, |visitor| {
+            visitor.visit_class_body(&mut it.body);
+        });
+    }
+
+    fn visit_static_block(&mut self, it: &mut StaticBlock<'a>) {
+        self.visit_nested_scope(it.scope_id.get(), None, None, |visitor| {
+            visitor.bindings.enter(&it.body);
+            HoistedVars(visitor.bindings).visit_statements(&it.body);
+            visitor.visit_statements(&mut it.body);
+        });
     }
 
     fn visit_switch_statement(&mut self, it: &mut SwitchStatement<'a>) {
