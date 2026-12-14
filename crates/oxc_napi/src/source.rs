@@ -67,7 +67,7 @@ use oxc_span::SourceType;
 // # Invariants
 //
 // 1. `ptr` points to a region of memory `len + Source::PADDING` bytes long,
-//    within `allocator`'s arena.
+//    within `allocator`'s arena. `ptr` is aligned on `Source::ALIGNMENT`.
 // 2. The first `len` bytes of the region are initialized, and are valid UTF-8.
 // 3. No reference to any part of the region exists, except:
 //    - Ones which have the lifetime of a `Source` returned by `source` method
@@ -117,6 +117,8 @@ impl NapiSource {
         // - While the `Source` returned here exists, the region is only read or written via it.
         //   `ptr` is private, `allocator` does not hand out the region again,
         //   and `as_str` cannot be called while `self` is mutably borrowed.
+        // - `ptr` is aligned on `Source::ALIGNMENT`, so there are no bytes before it
+        //   which must be readable.
         unsafe { Source::from_raw_parts(self.ptr, self.len, true, source_type, &self.allocator) }
     }
 
@@ -147,7 +149,8 @@ impl FromNapiValue for NapiSource {
     /// Returns [`napi::Error`] if either:
     ///
     /// - `napi_val` is not a JS string.
-    /// - The string as UTF-8, plus padding, is larger than `isize::MAX` bytes.
+    /// - The string as UTF-8, plus padding, rounded up to a multiple of [`Source::ALIGNMENT`],
+    ///   is larger than `isize::MAX` bytes.
     ///
     /// # SAFETY
     ///
@@ -168,9 +171,12 @@ impl FromNapiValue for NapiSource {
             unsafe { napi_get_value_string_utf8(env, napi_val, ptr::null_mut(), 0, &raw mut len) };
         check_status!(status, "Source text must be a string")?;
 
-        // Allocate space for the string and padding in a new arena
+        // Allocate space for the string and padding in a new arena.
+        // Align it on `Source::ALIGNMENT`, so `Source::from_raw_parts` doesn't require any bytes
+        // before it to be readable.
         let padded_len = len.checked_add(Source::PADDING);
-        let layout = padded_len.and_then(|padded_len| Layout::from_size_align(padded_len, 1).ok());
+        let layout = padded_len
+            .and_then(|padded_len| Layout::from_size_align(padded_len, Source::ALIGNMENT).ok());
         let Some(layout) = layout else {
             return Err(napi::Error::from_reason("Source text is too long"));
         };
@@ -198,8 +204,8 @@ impl FromNapiValue for NapiSource {
         debug_assert!(written_len <= len);
 
         // This upholds the invariants of `NapiSource`:
-        // - `ptr` points to a new allocation of `len + PADDING` bytes in `allocator`'s arena.
-        //   No reference to it exists.
+        // - `ptr` points to a new allocation of `len + PADDING` bytes in `allocator`'s arena,
+        //   aligned on `Source::ALIGNMENT`. No reference to it exists.
         // - `written_len <= len`.
         // - The first `written_len` bytes were initialized by N-API.
         // - N-API specifies that `napi_get_value_string_utf8` writes the string encoded as UTF-8.

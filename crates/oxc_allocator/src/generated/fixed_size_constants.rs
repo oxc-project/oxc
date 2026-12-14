@@ -30,6 +30,10 @@ pub const ACTIVE_SIZE: usize = 2147483560;
 /// Must equal `oxc_parser::Source::PADDING`.
 pub const SOURCE_PADDING: usize = 64;
 
+/// Alignment which start of the source text in the buffer must be aligned on.
+/// Must equal `oxc_parser::Source::ALIGNMENT`.
+pub const SOURCE_ALIGNMENT: usize = 64;
+
 /// Size of `RawTransferMetadata` in bytes.
 pub const RAW_METADATA_SIZE: usize = 24;
 
