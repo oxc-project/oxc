@@ -40,6 +40,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0).
 - d1677f6 linter/unicorn/no-useless-promise-resolve-reject: Parenthesize object literals wrapped in as/satisfies in fixes (#30804) (oxc-captain[bot])
 - 836509a linter/jsdoc/check-property-names: Scope duplicate detection per @typedef (#30845) (oxc-captain[bot])
 
+### ⚡ Performance
+
+- b72bec4 napi/parser, linter/plugins: Fast path for deserializing strings in ASCII head and tail of source text (#31301) (overlookmotel)
+- 2b98053 napi/parser, linter/plugins: Avoid searching source for first non-ASCII byte on JS side (#31300) (overlookmotel)
+
 ## [1.97.0] - 2026-12-07
 
 ### 💥 BREAKING CHANGES

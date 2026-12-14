@@ -29,6 +29,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0).
 
 ### ⚡ Performance
 
+- b72bec4 napi/parser, linter/plugins: Fast path for deserializing strings in ASCII head and tail of source text (#31301) (overlookmotel)
+- 2b98053 napi/parser, linter/plugins: Avoid searching source for first non-ASCII byte on JS side (#31300) (overlookmotel)
 - 2670d58 linter/plugins: Simplify creating buffers for tokens and comments (#31188) (overlookmotel)
 - 26c7696 linter/plugins: Send `ArrayBuffer` to JS instead of `Uint8Array` (#31170) (overlookmotel)
 - 97d18d6 oxlint,oxfmt: Read only the requested Vite+ settings (#30759) (MK (fengmk2))
