@@ -2,7 +2,7 @@ commit: 017fbdf9
 
 node: v26.12.1
 
-Passed: 363 of 637 (56.99%)
+Passed: 364 of 637 (57.14%)
 
 Failures:
 
@@ -1756,11 +1756,6 @@ Error: Transform error
 AssertionError: expected [ { …(145), …(6) }, 'a' ] to deeply equal [ { …(2) }, 'a' ]
     at ./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-optional-chaining-test-fixtures-general-parenthesized-member-tagged-template-exec.test.js:9:20
     at ./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-optional-chaining-test-fixtures-general-parenthesized-member-tagged-template-exec.test.js:13:7
-
-./fixtures/babel/babel-plugin-transform-optional-chaining-test-fixtures-transparent-expr-wrappers-ts-reassigned-call-context-exec.test.js
-AssertionError: expected 2 to be 1 // Object.is equality
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-optional-chaining-test-fixtures-transparent-expr-wrappers-ts-reassigned-call-context-exec.test.js:10:47
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-optional-chaining-test-fixtures-transparent-expr-wrappers-ts-reassigned-call-context-exec.test.js:13:7
 
 ./fixtures/babel/babel-plugin-transform-private-methods-test-fixtures-accessors-assumption-privateFieldsAsProperties-basic-exec.test.js
 ReferenceError: _Cl_brand is not defined

@@ -1,6 +1,6 @@
 commit: 017fbdf9
 
-Passed: 755/1256
+Passed: 756/1256
 
 # All Passed:
 * babel-plugin-transform-optional-catch-binding
@@ -950,7 +950,7 @@ x Output mismatch
 x Output mismatch
 
 
-# babel-plugin-transform-optional-chaining (37/50)
+# babel-plugin-transform-optional-chaining (38/50)
 * general/function-call-assumption-noDocumentAll-pureGetters/input.js
 x Output mismatch
 
@@ -985,9 +985,6 @@ x Output mismatch
 x Output mismatch
 
 * transparent-expr-wrappers/ts-instantiation-call-context/input.ts
-x Output mismatch
-
-* transparent-expr-wrappers/ts-reassigned-call-context/input.ts
 x Output mismatch
 
 
