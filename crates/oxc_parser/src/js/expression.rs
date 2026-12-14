@@ -194,7 +194,9 @@ impl<'a, C: Config> ParserImpl<'a, C> {
     }
 
     /// Parse an `IdentifierName` whose token kind has already been checked.
-    #[inline]
+    // Keep property names in the member access loop.
+    #[expect(clippy::inline_always)]
+    #[inline(always)]
     pub(crate) fn parse_known_identifier_name(&mut self) -> IdentifierName<'a> {
         debug_assert!(self.cur_kind().is_identifier_name());
         let (span, name) = self.parse_identifier_kind(Kind::Ident);
@@ -885,7 +887,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         }
     }
 
-    /// Section 13.3 Left-Hand-Side Expression
+    /// [Left-Hand-Side Expressions](https://tc39.es/ecma262/#sec-left-hand-side-expressions)
     pub(crate) fn parse_lhs_expression_or_higher(&mut self) -> Expression<'a> {
         let pure_comments = self.lexer.trivia_builder.previous_token_pure_comments();
         self.parse_lhs_expression_with_pure_comments(pure_comments)
@@ -911,7 +913,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
     #[inline]
     fn parse_lhs_expression_rest(&mut self, start: u32, primary: Expression<'a>) -> Expression<'a> {
         let mut in_optional_chain = false;
-        let (lhs, type_arguments) = self.parse_member_expression_rest(
+        let (lhs, type_arguments) = self.parse_member_or_call_expression_rest(
             start,
             primary,
             &mut in_optional_chain,
@@ -1002,13 +1004,14 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         }
     }
 
-    /// Parse the member accesses and calls that follow `lhs`.
+    /// Parse member accesses and calls in one pass. A call may be followed by another
+    /// member access, and `?.` can introduce either a member access or a call.
     ///
-    /// When parsing the callee of `new`, stop before `(` or `?.` and return any type
-    /// arguments immediately preceding `(` to the caller.
+    /// When parsing the callee of `new`, stop before `(` or `?.` and return type arguments
+    /// followed by `(` separately. The `new` expression owns those arguments.
     #[expect(clippy::inline_always)]
     #[inline(always)]
-    fn parse_member_expression_rest(
+    fn parse_member_or_call_expression_rest(
         &mut self,
         lhs_start: u32,
         lhs: Expression<'a>,
@@ -1023,7 +1026,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
 
             match self.cur_kind() {
                 Kind::Dot => {
-                    self.bump_any();
+                    self.advance_after_dot();
                     self.error_if_unparenthesized_instantiation_expression(&lhs, lhs_start);
                     lhs = self.parse_static_member_expression(lhs_start, lhs, false);
                 }
@@ -1175,7 +1178,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         let mut optional = false;
         let (callee, type_arguments) = {
             let lhs = self.parse_primary_expression();
-            self.parse_member_expression_rest(
+            self.parse_member_or_call_expression_rest(
                 rhs_start,
                 lhs,
                 &mut optional,
@@ -1183,7 +1186,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             )
         };
 
-        // `new A<T>;` has no `(` for `parse_member_expression_rest` to split the type arguments at
+        // Without a following `(`, as in `new A<T>;`, the type arguments are part of the callee.
         let (callee, type_arguments) = match type_arguments {
             None => split_unparenthesized_instantiation(callee, rhs_start),
             type_arguments => (callee, type_arguments),
@@ -1237,7 +1240,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         lhs: Expression<'a>,
     ) -> Expression<'a> {
         let question_dot_span = self.cur_token().span();
-        self.bump_any();
+        self.advance_after_dot();
         if self.cur_kind().is_identifier_or_keyword() {
             self.error_if_unparenthesized_instantiation_expression(&lhs, lhs_start);
             return self.parse_static_member_expression(lhs_start, lhs, true);

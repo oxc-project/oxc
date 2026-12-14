@@ -17,7 +17,7 @@ impl<C: Config> Lexer<'_, C> {
     /// tokens on subsequent `next_token` calls, so the stream ends up with all of them.
     ///
     /// If the speculative parse fails and `try_parse` rewinds, `truncate` leaves this `<`
-    /// as the last collected token, and the caller (`expression.rs`) restores the original
+    /// as the last collected token, and `parse_type_arguments_in_expression` restores the original
     /// compound token over it via `rewrite_last_collected_token`.
     pub(crate) fn re_lex_as_typescript_l_angle(&mut self, offset: u32) -> Token {
         self.token_start = self.offset() - offset;
