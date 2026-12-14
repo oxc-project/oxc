@@ -154,7 +154,7 @@ fn generate_deserializers(
         /* IF LINTER */
         import {{ tokens, initTokens }} from '../plugins/tokens.js';
         import {{ comments, initComments }} from '../plugins/comments.js';
-        import {{ getNodeLoc }} from '../plugins/location.js';
+        import {{ computeLoc }} from '../plugins/location.js';
         /* END_IF */
 
         let uint8, int32, float64, sourceText, sourceTextLatin,
@@ -175,15 +175,24 @@ fn generate_deserializers(
         }}
 
         /* IF LINTER */
-        const NodeProto = Object.create(Object.prototype, {{
-            loc: {{
-                // Note: Not configurable
-                get() {{
-                    return getNodeLoc(this);
-                }},
-                enumerable: true,
+        class AstNode {{
+            #loc = null;
+            constructor(type) {{
+                this.type = type;
             }}
-        }});
+            static {{
+                delete this.prototype.constructor;
+                Object.defineProperty(this.prototype, 'loc', {{
+                    // Note: Not configurable
+                    get() {{
+                        let loc = this.#loc;
+                        if (loc === null) this.#loc = loc = computeLoc(this.start, this.end);
+                        return loc;
+                    }},
+                    enumerable: true,
+                }});
+            }}
+        }}
         /* END_IF */
 
         /* IF !LINTER */
@@ -2023,24 +2032,24 @@ fn get_constants(schema: &Schema) -> Constants {
     }
 }
 
-/// Visitor to make all objects with `range` field in all deserialize functions have `NodeProto` as prototype,
-/// to give access to `loc`.
+/// Visitor that instantiates AST node objects with a `range` field with `new AstNode(type)`
+/// (or `Object.create(AstNode.prototype)` if `type` is not the first property).
+/// `AstNode` caches `loc` in a private `#loc` field without post-creation V8 Map transitions
+/// or 4-slot `Object.create` overflow.
 ///
-/// Each object literal is replaced with a sequence expression which creates the object with
-/// `Object.create(NodeProto)` and assigns its properties, using a temp var:
+/// Each object literal is replaced with a sequence expression which instantiates `AstNode`
+/// and assigns its remaining properties in order, using a temp var:
 ///
 /// ```js
 /// // Object literal
 /// { type: 'X', foo, ...(RANGE && { range: [start, end] }) }
 /// // Replaced with
-/// (node$0 = Object.create(NodeProto), node$0.type = 'X', node$0.foo = foo,
+/// (node$0 = new AstNode('X'), node$0.foo = foo,
 ///   RANGE && (node$0.range = [start, end]), node$0)
 /// ```
 ///
-/// V8 creates objects this way much faster than with object literals containing `__proto__`.
-/// The sequence expression creates the object and then evaluates property values in the same order
-/// as the object literal does, and produces an identical object: same prototype, same own properties
-/// in same order with same attributes.
+/// The sequence expression evaluates property values in the same order as the object literal does,
+/// and produces an object with the same own properties in the same order with the same attributes.
 ///
 /// Getters are defined with `Object.defineProperty`, with the same attributes as a getter in an object literal
 /// (enumerable, configurable).
@@ -2073,38 +2082,68 @@ impl<'a> LocFieldAdder<'a> {
         }
     }
 
-    /// Create sequence expression which creates object with `NodeProto` as prototype,
-    /// and assigns properties of `obj_expr` to it, using temp var `temp`.
+    /// Create sequence expression which instantiates `new AstNode(type)`
+    /// (or `Object.create(AstNode.prototype)` when `type` is not first)
+    /// and assigns remaining properties of `obj_expr` to it, using temp var `temp`.
     fn create_node(&self, obj_expr: ObjectExpression<'a>, temp: Ident<'a>) -> Expression<'a> {
         let mut exprs = ArenaVec::new_in(&self.ast);
 
-        // `node$0 = Object.create(NodeProto)`
-        let callee = Expression::new_static_member_expression(
-            SPAN,
-            Expression::new_identifier(SPAN, "Object", &self.ast),
-            IdentifierName::new(SPAN, "create", &self.ast),
-            false,
-            &self.ast,
+        let is_type_first = matches!(
+            obj_expr.properties.first(),
+            Some(ObjectPropertyKind::ObjectProperty(prop))
+                if matches!(&prop.key, PropertyKey::StaticIdentifier(id) if id.name == "type")
         );
-        let proto = Argument::from(Expression::new_identifier(SPAN, "NodeProto", &self.ast));
-        let object_create = Expression::new_call_expression(
-            SPAN,
-            callee,
-            None,
-            ArenaVec::from_iter_in([proto], &self.ast),
-            false,
-            &self.ast,
-        );
+
+        let mut props = obj_expr.properties.into_iter();
+        let init_node = if is_type_first {
+            // `new AstNode(type)`
+            let Some(ObjectPropertyKind::ObjectProperty(first_prop)) = props.next() else {
+                unreachable!()
+            };
+            let type_arg = Argument::from(first_prop.unbox().value);
+            Expression::new_new_expression(
+                SPAN,
+                Expression::new_identifier(SPAN, "AstNode", &self.ast),
+                None,
+                ArenaVec::from_iter_in([type_arg], &self.ast),
+                &self.ast,
+            )
+        } else {
+            // Use `Object.create(AstNode.prototype)` so that no `type: null` property is added
+            let callee = Expression::new_static_member_expression(
+                SPAN,
+                Expression::new_identifier(SPAN, "Object", &self.ast),
+                IdentifierName::new(SPAN, "create", &self.ast),
+                false,
+                &self.ast,
+            );
+            let proto = Argument::from(Expression::new_static_member_expression(
+                SPAN,
+                Expression::new_identifier(SPAN, "AstNode", &self.ast),
+                IdentifierName::new(SPAN, "prototype", &self.ast),
+                false,
+                &self.ast,
+            ));
+            Expression::new_call_expression(
+                SPAN,
+                callee,
+                None,
+                ArenaVec::from_iter_in([proto], &self.ast),
+                false,
+                &self.ast,
+            )
+        };
+
         let target = AssignmentTarget::new_assignment_target_identifier(SPAN, temp, &self.ast);
         exprs.push(Expression::new_assignment_expression(
             SPAN,
             AssignmentOperator::Assign,
             target,
-            object_create,
+            init_node,
             &self.ast,
         ));
 
-        for prop in obj_expr.properties {
+        for prop in props {
             match prop {
                 ObjectPropertyKind::SpreadProperty(spread) => {
                     // `...(cond && { a, b })` -> `cond && (node$0.a = a, node$0.b = b)`
