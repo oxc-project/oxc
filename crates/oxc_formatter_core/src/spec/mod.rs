@@ -10,7 +10,7 @@
 //! 2. language differences arrive as explicit parameters, never hidden defaults or baked-in language rules,
 //! 3. nothing here is re-aliased as a language's public config type.
 //!
-//! Import discipline: files here import only `std` + `cow_utils`,
+//! Import discipline: files here use only `std` and general-purpose string/byte crates (`cow_utils`, `memchr`),
 //! never `oxc_*` crates or engine IR types via `crate::`.
 
 mod bom;
