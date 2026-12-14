@@ -1,6 +1,6 @@
 commit: ab263aa5
 
-Passed: 755/1247
+Passed: 754/1247
 
 # All Passed:
 * babel-plugin-transform-optional-catch-binding
@@ -202,7 +202,7 @@ x Output mismatch
 x Output mismatch
 
 
-# babel-plugin-transform-class-properties (214/276)
+# babel-plugin-transform-class-properties (213/276)
 * assumption-constantSuper/complex-super-class/input.js
 x Output mismatch
 
@@ -381,6 +381,9 @@ x Output mismatch
 x Output mismatch
 
 * regression/6153/input.js
+x Output mismatch
+
+* regression/8882/input.js
 x Output mismatch
 
 * source-maps/private-get/input.js
