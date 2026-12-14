@@ -157,7 +157,7 @@ fn generate_deserializers(
         import {{ computeLoc }} from '../plugins/location.js';
         /* END_IF */
 
-        let uint8, int32, float64, sourceText, sourceTextLatin,
+        let sourceText, sourceTextLatin,
             sourceStartPos = 0, firstNonAsciiPos = 0, lastNonAsciiCharEndPos = 0;
 
         let parent = null;
@@ -217,53 +217,72 @@ fn generate_deserializers(
         }}
         /* END_IF */
 
+        // Cache per-buffer deserializer closures so `uint8`, `int32`, and `float64` are
+        // immutable context slots per buffer rather than mutable module bindings reassigned on
+        // every parse. This lets V8 constant-fold their backing stores and avoid repeated
+        // mutable context-slot loads across AST reads.
+        // Keyed by `WeakMap` so cached closures are collected automatically when a buffer is evicted.
+        const deserializers = new WeakMap();
+
         /* IF !LINTER */
         export function deserialize(buffer, sourceText, sourceStartPos, sourceByteLen) {{
-            return deserializeWith(buffer, sourceText, sourceStartPos, sourceByteLen, deserializeRawTransferData);
+            let deserializeBuffer = deserializers.get(buffer);
+            if (deserializeBuffer === undefined) {{
+                deserializeBuffer = createDeserializer(buffer, buffer.int32, buffer.float64);
+                deserializers.set(buffer, deserializeBuffer);
+            }}
+            return deserializeBuffer(sourceText, sourceStartPos, sourceByteLen);
         }}
         /* END_IF */
 
         /* IF LINTER */
         export function deserializeProgramOnly(buffer, sourceText, sourceStartPos, sourceByteLen) {{
-            return deserializeWith(buffer, sourceText, sourceStartPos, sourceByteLen, deserializeProgram);
+            let deserializeBuffer = deserializers.get(buffer);
+            if (deserializeBuffer === undefined) {{
+                deserializeBuffer = createDeserializer(buffer, buffer.int32, buffer.float64);
+                deserializers.set(buffer, deserializeBuffer);
+            }}
+            return deserializeBuffer(sourceText, sourceStartPos, sourceByteLen);
         }}
         /* END_IF */
 
-        function deserializeWith(buffer, sourceTextInput, sourceStartPosInput, sourceByteLen, deserialize) {{
-            uint8 = buffer;
-            int32 = buffer.int32;
-            float64 = buffer.float64;
-
-            sourceText = sourceTextInput;
-            sourceStartPos = sourceStartPosInput;
-
-            // Get positions of first non-ASCII byte, and end of last non-ASCII character, in source region.
-            // Rust side writes their offsets relative to start of source text into `RawTransferMetadata`.
-            // If source text is all ASCII, they're the end and the start of source text respectively.
-            // Source text is after all other strings in the buffer, so strings which start at or after
-            // `lastNonAsciiCharEndPos` are within source text, and all ASCII.
-            // Strings within source text which end at or before `firstNonAsciiPos` are also all ASCII.
-            // These strings can be sliced from `sourceTextLatin`.
-            firstNonAsciiPos = sourceStartPos + int32[{first_non_ascii_offset_pos_32}];
-            lastNonAsciiCharEndPos = sourceStartPos + int32[{last_non_ascii_char_end_offset_pos_32}];
-
-            // Decode source text as Latin-1 (or reuse `sourceText` if it's all ASCII)
-            const sourceIsAscii = sourceText.length === sourceByteLen;
-            if (sourceIsAscii === true) {{
-                sourceTextLatin = sourceText;
-            }} else {{
-                sourceTextLatin = latin1Slice.call(uint8, sourceStartPos, sourceStartPos + sourceByteLen);
-            }}
-
-            const data = deserialize(int32[{data_pointer_pos_32}]);
-            resetBuffer();
-            return data;
-        }}
-
         export function resetBuffer() {{
-            // Clear buffer and source text strings to allow them to be garbage collected
-            uint8 = int32 = float64 = sourceText = sourceTextLatin = undefined;
+            // Clear source text strings to allow them to be garbage collected
+            sourceText = sourceTextLatin = undefined;
         }}
+
+        function createDeserializer(uint8, int32, float64) {{
+            function deserializeWith(sourceTextInput, sourceStartPosInput, sourceByteLen) {{
+                sourceText = sourceTextInput;
+                sourceStartPos = sourceStartPosInput;
+
+                // Get positions of first non-ASCII byte, and end of last non-ASCII character, in source region.
+                // Rust side writes their offsets relative to start of source text into `RawTransferMetadata`.
+                // If source text is all ASCII, they're the end and the start of source text respectively.
+                // Source text is after all other strings in the buffer, so strings which start at or after
+                // `lastNonAsciiCharEndPos` are within source text, and all ASCII.
+                // Strings within source text which end at or before `firstNonAsciiPos` are also all ASCII.
+                // These strings can be sliced from `sourceTextLatin`.
+                firstNonAsciiPos = sourceStartPos + int32[{first_non_ascii_offset_pos_32}];
+                lastNonAsciiCharEndPos = sourceStartPos + int32[{last_non_ascii_char_end_offset_pos_32}];
+
+                // Decode source text as Latin-1 (or reuse `sourceText` if it's all ASCII)
+                const sourceIsAscii = sourceText.length === sourceByteLen;
+                if (sourceIsAscii === true) {{
+                    sourceTextLatin = sourceText;
+                }} else {{
+                    sourceTextLatin = latin1Slice.call(uint8, sourceStartPos, sourceStartPos + sourceByteLen);
+                }}
+
+                /* IF !LINTER */
+                const data = deserializeRawTransferData(int32[{data_pointer_pos_32}]);
+                /* END_IF */
+                /* IF LINTER */
+                const data = deserializeProgram(int32[{data_pointer_pos_32}]);
+                /* END_IF */
+                resetBuffer();
+                return data;
+            }}
     ");
 
     // Type definition for deserialize.js (linter variant)
@@ -351,6 +370,8 @@ fn generate_deserializers(
             }
         }
     }
+
+    code.push_str("\n        return deserializeWith;\n    }\n");
 
     // Create deserializers with various settings, by setting `IS_TS`, `RANGE`, `LOC`, `PARENT`,
     // and `PRESERVE_PARENS` consts, and running through minifier to shake out
