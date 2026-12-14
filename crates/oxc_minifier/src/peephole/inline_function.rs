@@ -124,10 +124,12 @@ impl Candidate {
                         && let Some(body) = &func.body
                         && matches!(body.statements.as_slice(), [Statement::ReturnStatement(_)])
                         && let BindingPattern::BindingIdentifier(id) = &declarator.id
-                        && let Some(symbol_id) = id.symbol_id.get()
-                        && let &[reference_id] = scoping.get_resolved_reference_ids(symbol_id)
                         && let Ok(declarator_idx) = u32::try_from(declarator_idx)
                     {
+                        let symbol_id = id.symbol_id();
+                        let &[reference_id] = scoping.get_resolved_reference_ids(symbol_id) else {
+                            continue;
+                        };
                         let reference = scoping.get_reference(reference_id);
                         if reference.is_write()
                             || reference.scope_id() == decl_scope_id
@@ -158,7 +160,7 @@ impl Candidate {
                 continue;
             }
             let Some(id) = &f.id else { continue };
-            let Some(symbol_id) = id.symbol_id.get() else { continue };
+            let symbol_id = id.symbol_id();
 
             let refs = scoping.get_resolved_reference_ids(symbol_id);
             if refs.len() != 1 {

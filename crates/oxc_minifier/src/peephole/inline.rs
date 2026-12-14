@@ -19,7 +19,7 @@ impl<'a> PeepholeOptimizations {
         };
         let declaration_kind = *declaration.kind();
         let BindingPattern::BindingIdentifier(ident) = &decl.id else { return };
-        let Some(symbol_id) = ident.symbol_id.get() else { return };
+        let symbol_id = ident.symbol_id();
         // Evaluate the initializer's constant once; reuse it for the value-context
         // constant and the boolean-falsy fact below. `None` for a non-constant or
         // absent initializer.
@@ -397,8 +397,14 @@ impl<'a> PeepholeOptimizations {
         ctx: &mut TraverseCtx<'a>,
     ) {
         let Some(id) = id else { return };
-        let Some(symbol_id) = id.symbol_id.get() else { return };
-        ctx.init_value(symbol_id, None, FreshValueKind::Function, false, false, ValueOrigin::Other);
+        ctx.init_value(
+            id.symbol_id(),
+            None,
+            FreshValueKind::Function,
+            false,
+            false,
+            ValueOrigin::Other,
+        );
     }
 
     /// Initialize symbol value for class declarations.
@@ -406,13 +412,12 @@ impl<'a> PeepholeOptimizations {
     /// are not considered fresh because property writes trigger setter side effects.
     pub fn init_class_declaration_symbol_value(class: &Class<'a>, ctx: &mut TraverseCtx<'a>) {
         let Some(id) = &class.id else { return };
-        let Some(symbol_id) = id.symbol_id.get() else { return };
         let kind = if Self::class_may_have_property_side_effects(class) {
             FreshValueKind::None
         } else {
             FreshValueKind::Class
         };
-        ctx.init_value(symbol_id, None, kind, false, false, ValueOrigin::Other);
+        ctx.init_value(id.symbol_id(), None, kind, false, false, ValueOrigin::Other);
     }
 
     fn is_for_statement_init(ctx: &TraverseCtx<'a>) -> bool {

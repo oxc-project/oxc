@@ -649,7 +649,8 @@ impl<'a> PeepholeOptimizations {
         if body_has_side_effects {
             return;
         }
-        let Some(symbol_id) = id.and_then(|id| id.symbol_id.get()) else { return };
+        let Some(id) = id else { return };
+        let symbol_id = id.symbol_id();
         let binding_scope_id = ctx.scoping().symbol_scope_id(symbol_id);
         let binding_scope_flags = ctx.scoping().scope_flags(binding_scope_id);
         // Redeclarations are span-only in semantic and create no references,
