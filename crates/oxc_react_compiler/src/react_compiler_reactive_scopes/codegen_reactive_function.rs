@@ -2174,10 +2174,31 @@ fn ox_codegen_base_instruction_value<'a>(
         InstructionValue::MethodCall { property, args, .. } => {
             let member_expr = ox_codegen_place_to_expression(cx, property)?;
             if !ox_is_member_like(&member_expr) {
-                return Err(diagnostics::invalid_method_call_property(
-                    ox_expression_type_name(&member_expr),
-                    property.span,
-                ));
+                // Unlike the TS implementation, record a Todo and continue
+                // rather than throwing the internal invariant
+                // `MethodCall::property must be an unpromoted + unmemoized
+                // MemberExpression`. Scope formation can group a method call's
+                // property load (e.g. the `Math.max` load of
+                // `Math.max(first(items))` with render-local `items`) into a
+                // reactive scope while the `MethodCall` itself stays outside
+                // every scope. `align_method_call_scopes` clears the
+                // property's scope membership, but the defining instruction
+                // remains inside the scope's block, so
+                // `propagate_scope_dependencies` re-records the property
+                // temporary as a scope declaration and it gets promoted to a
+                // named, memoized variable. Upstream throws the invariant here
+                // (react/react#34072), which escalates to a fatal error under
+                // `panicThreshold: "critical_errors"` and breaks builds: a
+                // promoted property identifier would also silently drop the
+                // receiver (`t1(args)` instead of `Math.max(args)`), so the
+                // call must not be emitted either way. A Todo leaves the whole
+                // function uncompiled (errors are recorded, so the emitted
+                // body is discarded) without failing the build, and the
+                // diagnostics point at the limitation instead of claiming an
+                // internal error.
+                cx.record_error(diagnostics::todo_method_call_property_memoized(
+                    property.span.or(Some(span)),
+                ))?;
             }
             let arguments = ox_codegen_arguments(cx, args)?;
             let call =
@@ -2616,13 +2637,6 @@ fn ox_is_member_like(expr: &oxc::Expression) -> bool {
             | oxc::Expression::PrivateFieldExpression(_)
             | oxc::Expression::ChainExpression(_)
     )
-}
-
-fn ox_expression_type_name(expr: &oxc::Expression) -> &'static str {
-    match expr {
-        oxc::Expression::Identifier(_) => "Identifier",
-        _ => "unknown",
-    }
 }
 
 // =============================================================================
