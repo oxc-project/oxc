@@ -290,7 +290,7 @@ tracing-subscriber = "0.3.23" # Tracing implementation
 unicode-width = "0.2" # Unicode display width
 ureq = { version = "3.3.0", default-features = false } # HTTP client
 url = { version = "2.5.9" } # URL parsing
-walkdir = "2.5.0" # Directory traversal
+walkdir = "3.0.0" # Directory traversal
 windows-sys = { version = "0.101.0" } # Windows API bindings
 zmij_ecma = "1.0.23" # Fast float formatting
 

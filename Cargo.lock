@@ -1205,7 +1205,7 @@ dependencies = [
  "memchr",
  "regex-automata",
  "same-file",
- "walkdir",
+ "walkdir 2.5.0",
  "winapi-util",
 ]
 
@@ -1233,7 +1233,7 @@ dependencies = [
  "once_cell",
  "similar 2.7.0",
  "tempfile",
- "walkdir",
+ "walkdir 2.5.0",
 ]
 
 [[package]]
@@ -1329,9 +1329,9 @@ checksum = "bbd2bcb4c963f2ddae06a2efc7e9f3591312473c50c6685e1f298068316e66fe"
 
 [[package]]
 name = "libc"
-version = "0.2.186"
+version = "0.2.191"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "68ab91017fe16c622486840e4c83c9a37afeff978bd239b5293d61ece587de66"
+checksum = "65cd87c9a6d60536580b316ad985726104730a5151c99845f2490428ef91240a"
 
 [[package]]
 name = "libloading"
@@ -2019,7 +2019,7 @@ dependencies = [
  "serde",
  "serde_json",
  "similar 3.2.0",
- "walkdir",
+ "walkdir 3.1.1",
 ]
 
 [[package]]
@@ -2122,7 +2122,7 @@ dependencies = [
  "similar 3.2.0",
  "smallvec",
  "unicode-width",
- "walkdir",
+ "walkdir 3.1.1",
 ]
 
 [[package]]
@@ -2860,7 +2860,7 @@ dependencies = [
  "oxc_tasks_common",
  "oxc_tasks_transform_checker",
  "pico-args",
- "walkdir",
+ "walkdir 3.1.1",
 ]
 
 [[package]]
@@ -4307,6 +4307,18 @@ checksum = "29790946404f91d9c5d06f9874efddea1dc06c5efe94541a7d6863108e3a5e4b"
 dependencies = [
  "same-file",
  "winapi-util",
+]
+
+[[package]]
+name = "walkdir"
+version = "3.1.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d99cfc326f8bdfc7d9b8db9c2f02873a493eb56853f75a568893b4a9eaa843c2"
+dependencies = [
+ "cc",
+ "libc",
+ "same-file",
+ "windows-sys 0.101.0",
 ]
 
 [[package]]
