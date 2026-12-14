@@ -583,16 +583,30 @@ fn nested_call_conflicts_in_one_pass() {
             x ? error(diag) : warn(diag);
         }
         export function run(x, y) { report(x, {start: read(), end: end()}, y) }";
-    let expected = "export function run(x, y) {
-        {
-            let _0 = x, range = {start: read(), end: end()}, _1 = y,
-                diag = make(range.start, range.end, _1);
-            _0 ? error(diag) : warn(diag);
-        }
-    }";
-    test_options_with_iterations(source, expected, 1, &options);
+    test_options_with_iterations(
+        source,
+        "export function run(x, y) {
+            {
+                let range = {start: read(), end: end()}, diag = make(range.start, range.end, y);
+                x ? error(diag) : warn(diag);
+            }
+        }",
+        2,
+        &options,
+    );
     let first_pass = CompressOptions { max_iterations: Some(0), ..options };
-    test_options_once_with_iterations(source, expected, 0, &first_pass);
+    test_options_once_with_iterations(
+        source,
+        "export function run(x, y) {
+            {
+                let _0 = x, range = {start: read(), end: end()}, _1 = y,
+                    diag = make(range.start, range.end, _1);
+                _0 ? error(diag) : warn(diag);
+            }
+        }",
+        0,
+        &first_pass,
+    );
     test_options_once_with_iterations(
         "function report(x, data, y) { data && each(data, y, () => use(x, data)); }
         export function run(x, y) { report(x, read(), y); }",

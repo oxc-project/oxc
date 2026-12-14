@@ -153,7 +153,11 @@ fn unwrap_iife_statement_parameters() {
     );
     test_smallest(
         "export function f(y) { (x => { let y = 1; if (x) throw Error(); save(x) })(y) }",
-        "export function f(y) { { let x = y; if (x) throw Error(); save(x) } }",
+        "export function f(y) { if (y) throw Error(); save(y) }",
+    );
+    test_smallest(
+        "export function f(y) { (x => { let y = read(); if (x) throw Error(); save(x, y, y) })(y) }",
+        "export function f(y) { { let x = y; { let y = read(); if (x) throw Error(); save(x, y, y) } } }",
     );
 }
 

@@ -851,6 +851,14 @@ impl<'a> TraverseCtx<'a, MinifierState<'a>> {
     #[cfg_attr(debug_assertions, track_caller)]
     pub fn drop_variable_declarator(&mut self, decl: &VariableDeclarator<'a>) {
         self.dropped_subtree_collector().visit_variable_declarator(decl);
+        if let BindingPattern::BindingIdentifier(id) = &decl.id
+            && let Some(symbol_id) = id.symbol_id.get()
+            && self.scoping().symbol_flags(symbol_id).contains(SymbolFlags::BlockScopedVariable)
+            && self.scoping().symbol_redeclarations(symbol_id).is_empty()
+        {
+            let scope_id = self.scoping().symbol_scope_id(symbol_id);
+            self.scoping.scoping_mut().remove_binding(scope_id, id.name);
+        }
         self.state.record_ast_change();
     }
 
