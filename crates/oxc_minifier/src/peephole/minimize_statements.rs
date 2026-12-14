@@ -475,6 +475,19 @@ impl<'a> PeepholeOptimizations {
         }
     }
 
+    fn skip_hoisted_functions(stmts: &[Statement<'a>], ctx: &TraverseCtx<'a>) -> usize {
+        // Sloppy-mode block/switch function declarations assign to an outer `var` binding at
+        // their syntactic position (Annex B.3.2), so only skip them in hoisted/strict scopes.
+        let flags = ctx.current_scope_flags();
+        let mut end = stmts.len();
+        if flags.is_function() || flags.is_top() || flags.is_strict_mode() {
+            while end > 0 && matches!(stmts[end - 1], Statement::FunctionDeclaration(_)) {
+                end -= 1;
+            }
+        }
+        end
+    }
+
     /// Fold `target` expression into previous expression as sequence
     /// `a; b` -> `a, b`, dropping a read of the local `a` just assigned:
     /// `x = e; return x` -> `return x = e`.
@@ -620,9 +633,31 @@ impl<'a> PeepholeOptimizations {
             return;
         }
 
+        if ctx.options().sequences
+            && matches!(result.last(), Some(Statement::FunctionDeclaration(_)))
+        {
+            let end = Self::skip_hoisted_functions(result, ctx);
+            if let Some(Statement::ExpressionStatement(prev)) = result[..end].last()
+                && !Self::is_single_use_function_call(&prev.expression, ctx)
+            {
+                result[end - 1..].rotate_left(1);
+            }
+        }
+
         // `a; b;` => `a, b;`
         Self::merge_last_expression_into_sequence(&mut expr_stmt.expression, result, ctx);
         result.push(Statement::ExpressionStatement(expr_stmt));
+    }
+
+    fn is_single_use_function_call(expr: &Expression<'a>, ctx: &TraverseCtx<'a>) -> bool {
+        let Expression::CallExpression(call) = expr else { return false };
+        let Expression::Identifier(callee) = &call.callee else { return false };
+        let scoping = ctx.scoping();
+        let Some(symbol) = scoping.get_reference(callee.reference_id()).symbol_id() else {
+            return false;
+        };
+        scoping.symbol_flags(symbol).is_function()
+            && scoping.get_resolved_reference_ids(symbol).len() == 1
     }
 
     /// Merge a single assignment into a matching uninitialized declarator of the
@@ -1536,24 +1571,11 @@ impl<'a> PeepholeOptimizations {
             return false;
         }
 
-        // Sloppy-mode block/switch function declarations assign to an outer `var` binding at
-        // their syntactic position (Annex B.3.2), so only skip them in hoisted/strict scopes.
-        let skip_fn_decls = {
-            let flags = ctx.current_scope_flags();
-            flags.is_function() || flags.is_top() || flags.is_strict_mode()
-        };
-
         let mut inlined = false;
         let mut read = stmts.len();
         let mut write = read;
         loop {
-            let mut next = read;
-            while skip_fn_decls
-                && next > 0
-                && matches!(stmts[next - 1], Statement::FunctionDeclaration(_))
-            {
-                next -= 1;
-            }
+            let next = Self::skip_hoisted_functions(&stmts[..read], ctx);
             if next == 0 {
                 break;
             }

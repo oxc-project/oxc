@@ -196,7 +196,10 @@ mod join_vars {
         test_same("let a; f(); let x, y = g(); use(x, y);");
         // Both closures can run in the gap even though their bodies are outside it.
         test_same("save(() => x); let a; run(); let x; x = f();");
-        test_same("let a; run(read); let x; x = f(); function read() { return x; } use(read);");
+        test(
+            "let a; run(read); let x; x = f(); function read() { return x; } use(read);",
+            "let a; run(read); let x; function read() { return x; } x = f(), use(read);",
+        );
     }
 
     #[test]

@@ -49,8 +49,8 @@ antd.js:
   sys deallocs: 162
   sys alloc bytes: 33242995 # 33.24 MB
   sys peak growth: 19934797 # 19.93 MB
-  arena allocs: 122542
-  arena reallocs: 9748
+  arena allocs: 122534
+  arena reallocs: 9753
   arena size: 41098560 # 41.10 MB
 
 binder.ts:
@@ -71,6 +71,6 @@ kitchen-sink.tsx:
   sys deallocs: 370
   sys alloc bytes: 6008997 # 6.01 MB
   sys peak growth: 3707674 # 3.71 MB
-  arena allocs: 17002
-  arena reallocs: 862
+  arena allocs: 17006
+  arena reallocs: 866
   arena size: 7835432 # 7.84 MB

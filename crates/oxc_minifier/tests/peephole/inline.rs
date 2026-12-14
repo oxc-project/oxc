@@ -540,7 +540,7 @@ fn readonly_var_reassigned_cross_function_read() {
     );
     test_smallest(
         "var foo = 1; foo = 2; function f() { return foo; } log(f(), f());",
-        "var foo = 1; foo = 2; function f() { return foo; } log(f(), f());",
+        "var foo = 1; function f() { return foo; } foo = 2, log(f(), f());",
     );
 }
 
