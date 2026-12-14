@@ -324,12 +324,18 @@ Meant to be fixed, deferred (FORMATTER_POLICY "Fixing").
 ### Embedded languages
 
 - A `${` split across embedded texts is escaped only when the two sit in one slice with tags between (`NextText::first`):
-  a JSX `$` then `{x}` in an html-in-js `<script type="text/babel">` (a fill soft line and interned content between) loses its `\`.
-  The fix looks through soft lines and into interned content, escaping a `$` before a soft line as if flat (harmless when it breaks)
+  a JSX `$` then `{x}` in an html-in-js `<script type="text/babel">` (a fill soft line and interned content between) loses its `\`,
+  and so does a `{` after conditional content or a line suffix.
+  The fix escapes a `$` whenever a `{` may print next, looking into interned and `BestFitting` content (any variant):
+  a soft line, the end of interned content (shared, so no continuation to carry), conditional content and a line suffix count as may,
+  as an unneeded `\$` still reads `$`
 - Tailwind classes in a cooked template (html-in-js, an Angular `template`) are sorted at print time, after the IR is escaped:
-  a `\` or backtick in a class (`content-['\201C']`) prints unescaped. The fix escapes the classes a dispatch added after sorting
+  a `\` or backtick in a class (`content-['\201C']`) prints unescaped.
+  The fix escapes the classes a dispatch added after sorting (a post-sort rewrite the host registers in the session),
+  or, with no core change, writes such a class list as escaped text, unsorted
 - Markdown-in-js doubles the backslashes before a backtick within one text only: a run split from its backtick across texts is not doubled.
-  The fix uses the same next-text lookahead
+  The fix doubles them across texts adjacent with tags between; where it cannot tell (a soft line between), the template prints as written:
+  an unneeded doubling would change the Markdown, unlike an unneeded `\$`
 
 ## Verification
 
