@@ -103,7 +103,7 @@ impl<'a> PassChanges<'a> {
     }
 }
 
-/// State associated with one enclosing function body or the program root.
+/// State associated with one function body, class static block, or the program root.
 pub struct BodyFrame<'a> {
     /// Semantic scope containing the body's top-level statements.
     pub scope_id: ScopeId,
@@ -146,7 +146,7 @@ pub struct MinifierState<'a> {
     /// `SymbolState`.
     pub private_member_usage: PrivateMemberUsageStack<'a>,
 
-    /// One frame per enclosing function body (program root at the bottom).
+    /// One frame per enclosing function body or class static block (program root at the bottom).
     pub body_frames: NonEmptyStack<BodyFrame<'a>>,
 
     /// Statement-list rewrites can revisit a statement after later declarators have been

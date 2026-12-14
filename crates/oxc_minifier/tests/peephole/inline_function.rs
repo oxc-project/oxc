@@ -746,15 +746,51 @@ fn nested_call_boundaries() {
 }
 
 #[test]
-fn same_scope_positions_and_scoping() {
-    // Class positions are not entered in same-scope mode.
+fn class_body_direct_calls() {
+    test_smallest(
+        "function f() { return g(); } export class A { method() { return f(); } }",
+        "export class A { method() { return g(); } }",
+    );
+    test_smallest(
+        "function f() { return g(); } export default class { x = f(); }",
+        "export default class { x = g(); }",
+    );
+    test_smallest(
+        "function f() { return g(); } export class A { static { console.log(f()); } }",
+        "export class A { static { console.log(g()); } }",
+    );
+    test_smallest(
+        "function f() { return g(); } export class A { [f()]() {} }",
+        "export class A { [g()]() {} }",
+    );
+    test_smallest(
+        "var f = function() { return g(); }; export class A { static x = f(); }",
+        "export class A { static x = g(); }",
+    );
+    test_same_smallest("export class A { static x = f(); } var f = function() { return g(); };");
+    test_same_smallest("async function f() { return g(); } export class A { x = f(); }");
+    test_same_smallest("function f() { return g(); } export class A { method(g) { return f(); } }");
+    test_same_smallest(
+        "function f() { return g(); } export const A = class g { x = f(); y = g; };",
+    );
+    test_same_smallest(
+        "function f() { return g(); } export class A { static { var g = get(); use(g, f()); } }",
+    );
+    test_same_smallest(
+        "export class A { #x; run() { function f(o) { return o.#x; } return class { #x; read(o) { return [o.#x, f(o)]; } }; } }",
+    );
+    test_same_options_source_type(
+        "exports.outer = function() { function f() { return this; } return class { x = f(); }; };",
+        SourceType::cjs(),
+        &CompressOptions::smallest(),
+    );
     test_same_smallest("function f() { return g(); } export class A extends f {}");
     test_same_smallest("function f() { return g(); } export class A { static x = f; }");
-    test_same_smallest(
-        "function f() { return g(); } export class A { static { console.log(f()); } }",
-    );
-    test_same_smallest("function f() { return g(); } export class A { [f()]() {} }");
+    test_same_smallest("function f() { return g(); } export class A { x = f; }");
+}
 
+#[test]
+fn same_scope_positions_and_scoping() {
     // Statement heads: switch discriminant and with object are same-scope; loops and finally stay.
     test_smallest(
         "function f() { return g(); } switch (f()) { case 1: h(); break; case 2: k(); }",

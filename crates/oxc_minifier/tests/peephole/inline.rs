@@ -556,6 +556,20 @@ fn readonly_var_only_reachable_after_initialization() {
 }
 
 #[test]
+fn readonly_var_in_class_static_block() {
+    test_smallest(
+        "export class A { static { var x = 2; use(x, x); } }",
+        "export class A { static { use(2, 2); } }",
+    );
+    let options = CompressOptions::smallest();
+    test_same_options("export class A { static { use(x); var x = 2; use(x, x); } }", &options);
+    test_same_options(
+        "export class A { static { setup(read); var x = 2; function read() { return x; } use(x, read); } }",
+        &options,
+    );
+}
+
+#[test]
 fn readonly_var_unsafe_preceding_call() {
     // sapphi-red's case: a preceding call could invoke `output` before `foo` is
     // assigned. The read inside `output` would see `undefined`, so inlining

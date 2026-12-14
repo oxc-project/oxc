@@ -201,7 +201,9 @@ impl<'a> PeepholeOptimizations {
             match ancestor {
                 Ancestor::VariableDeclarationDeclarations(_)
                 | Ancestor::ExportDeclarationDeclaration(_) => {}
-                Ancestor::ProgramBody(_) | Ancestor::FunctionBodyStatements(_) => return true,
+                Ancestor::ProgramBody(_)
+                | Ancestor::FunctionBodyStatements(_)
+                | Ancestor::StaticBlockBody(_) => return true,
                 _ => return false,
             }
         }

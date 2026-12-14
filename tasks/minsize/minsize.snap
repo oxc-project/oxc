@@ -10,7 +10,7 @@ Original    | Minified    | Gzip        | Brotli      | Iterations  | File
 
 544.10 kB   | 68,793 B    | 24,500 B    | 21,844 B    |           2 | lodash.js
 
-555.77 kB   | 260,230 B   | 86,462 B    | 72,983 B    |           3 | d3.js
+555.77 kB   | 260,210 B   | 86,434 B    | 73,135 B    |           3 | d3.js
 
 1.01 MB     | 435,237 B   | 121,463 B   | 105,360 B   |           2 | bundle.min.js
 
