@@ -6,6 +6,70 @@ use crate::{
 };
 
 #[test]
+fn inline_parameter_alias() {
+    test_smallest(
+        "export function foo(arg0) { const arg1 = arg0; console.log(arg1); return arg1; }",
+        "export function foo(arg0) { return console.log(arg0), arg0; }",
+    );
+    test_smallest(
+        "export function foo(arg0) { let arg1 = arg0; let arg2 = arg1; let arg3 = arg2; console.log(arg3); return arg3; }",
+        "export function foo(arg0) { return console.log(arg0), arg0; }",
+    );
+    test_smallest(
+        "export function foo(arg0) { { let arg1 = arg0; console.log(arg1); return arg1; } }",
+        "export function foo(arg0) { return console.log(arg0), arg0; }",
+    );
+    test_smallest(
+        "export function foo(arg0) { let arg1 = arg0; effect(); if (ok) { const arg2 = arg1; let arg3 = arg2; console.log(arg3); return arg3; } }",
+        "export function foo(arg0) { if (effect(), ok) return console.log(arg0), arg0; }",
+    );
+    test_smallest(
+        "export const foo = (first, value) => { let copy = value; return [copy, { copy }]; };",
+        "export const foo = (first, value) => [value, { copy: value }];",
+    );
+    test_smallest(
+        "export function foo(value) { const copy = value; copy.x = 1; return copy; }",
+        "export function foo(value) { return value.x = 1, value; }",
+    );
+    test_smallest(
+        "export function foo(value) { var copy = value; if (ok) { use(copy); } return copy; }",
+        "export function foo(value) { return ok && use(value), value; }",
+    );
+}
+
+#[test]
+fn preserve_parameter_alias() {
+    let options = CompressOptions::smallest();
+    for source in [
+        "export function foo(value) { let copy = value; return [copy, value++, copy]; }",
+        "export function foo(value) { let copy = value; return [copy, copy++, copy]; }",
+        "export function foo(value) { let copy = value; return [copy, () => value++, copy]; }",
+        "export function foo(value) { let copy = value; return [copy, value => copy]; }",
+        "export function foo(value) { let copy = value; for (let value of list) use(copy, value); return copy; }",
+        "export function foo(value) { if (ok) { let copy = value; for (let value of list) use(copy, value); return copy; } }",
+        "export function foo(value) { let copy = value; return [copy, eval('value++'), copy]; }",
+        "export function foo(value) { use(copy); var copy = value; return [copy, copy]; }",
+        "export function foo(value) { let copy = value; var value = next(); return [copy, copy, value]; }",
+        "export function foo() { let copy = value; var value = next(); return [copy, copy, value]; }",
+    ] {
+        test_same_options(source, &options);
+    }
+    test_smallest(
+        "export function foo(value) { if (ok) { var copy = value; } return [copy, copy]; }",
+        "export function foo(value) { if (ok) var copy = value; return [copy, copy]; }",
+    );
+    test_smallest(
+        "export function foo(value) { let first = value; effect(); if (ok) { let copy = first; return [copy, value++, copy]; } }",
+        "export function foo(value) { let first = value; if (effect(), ok) { let copy = first; return [copy, value++, copy]; } }",
+    );
+    test_same_options_source_type(
+        "function foo(value) { let copy = value; return [copy, arguments[0] = 1, copy]; }",
+        SourceType::script(),
+        &options,
+    );
+}
+
+#[test]
 fn inline_constant_iife_arguments() {
     // https://github.com/oxc-project/oxc/issues/27379
     test_smallest("const f = x => x + 1; f(1);", "");
