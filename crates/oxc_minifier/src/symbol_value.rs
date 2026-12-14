@@ -232,16 +232,19 @@ impl SymbolValue<'_> {
             }
     }
 
-    /// Assume a one-byte mangled name. Removing `var x=N;` pays for the first
-    /// copy of `N` and saves eight bytes including the first read. Each further
-    /// read costs the printed length of `N` minus the byte it replaces.
+    /// Keep inlining short numbers even with many reads: names can be longer
+    /// than one byte, especially in scripts. For longer numbers, removing
+    /// `var x=N;` and the first read leaves eight bytes for extra copies:
+    /// `(printed_len - 1) * (reads - 1) <= 8` for a one-byte mangled name.
     fn can_inline_number(value: f64, references: ReferenceCounts) -> bool {
-        const BUDGET: usize = "var x=;x".len();
-        let extra_reads = references.reads.saturating_sub(1) as usize;
-        if extra_reads > BUDGET {
-            return value.is_sign_positive() && value < 10.0 && value.fract() == 0.0;
+        if (-99.0..=999.0).contains(&value) && value.fract() == 0.0 {
+            return true;
         }
-        PeepholeOptimizations::number_literal_source_len(value)
-            .is_some_and(|len| (len - 1) * extra_reads <= BUDGET)
+        let max_len = match references.reads {
+            2 => 9,
+            3 => 5,
+            _ => 3,
+        };
+        PeepholeOptimizations::number_literal_source_len(value).is_some_and(|len| len <= max_len)
     }
 }

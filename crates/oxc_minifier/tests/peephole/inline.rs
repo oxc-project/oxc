@@ -847,13 +847,17 @@ fn small_value() {
     test_same_options("const foo = 0.13793103448275862; log(foo, foo)", &options);
     test_options("const foo = 12345; log(foo, foo, foo)", "log(12345, 12345, 12345)", &options);
     test_same_options("const foo = 12345; log(foo, foo, foo, foo)", &options);
-    test_same_options("const n = 10; log(n, n, n, n, n, n, n, n, n, n)", &options);
-    test_same_options("const n = -0; log(n, n, n, n, n, n, n, n, n, n)", &options);
     test_options(
-        "const n = 9; log(n, n, n, n, n, n, n, n, n, n)",
-        "log(9, 9, 9, 9, 9, 9, 9, 9, 9, 9)",
+        "const n = 999; log(n, n, n, n, n, n)",
+        "log(999, 999, 999, 999, 999, 999)",
         &options,
     );
+    test_options(
+        "const n = 1e5; log(n, n, n, n, n, n)",
+        "log(1e5, 1e5, 1e5, 1e5, 1e5, 1e5)",
+        &options,
+    );
+    test_same_options("const n = -1e5; log(n, n, n, n)", &options);
 
     test_same_options("const foo = 0n; log(foo), log(foo)", &options);
 
