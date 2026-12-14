@@ -33,6 +33,8 @@ const BASE54_CHARS: Aligned64 =
 const BASE64_CHARS: Aligned64 =
     Aligned64(*b"etnriaoscludfpmhg_10vy2436b8x579SCwTEDOkAjMNPFILRzBVHUWGKqJYXZQ$");
 
+pub const FIRST_BASE: usize = 54;
+
 /// Use common characters in both positions of two-character binding names.
 /// Keep runs with a shared suffix, but widen them as the number of slots grows
 /// so we don't need rare suffixes too early. Once all pairs are needed, their
@@ -82,7 +84,6 @@ pub fn base54(n: u32) -> InlineString<7, u8> {
 
     // Base 54 at first because these are the usable first characters in JavaScript identifiers
     // <https://tc39.es/ecma262/#prod-IdentifierStart>
-    const FIRST_BASE: usize = 54;
     let byte = BASE54_CHARS.0[num % FIRST_BASE];
     // SAFETY: All `BASE54_CHARS` are ASCII, and `str` is empty with capacity 7.
     unsafe { str.push_unchecked(byte) };
