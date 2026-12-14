@@ -419,7 +419,7 @@ fn unwrap_iife_with_body_locals() {
         export function run(node, pos) { node.body = child(next(pos)); return node }",
         "export function run(node, pos) {
             var _0, _1;
-            node.body = (_0 = next(pos), _1 = { start: read(_0), body: null }, _1.body = parse(_0 + 16), _1);
+            node.body = (_0 = next(pos), (_1 = { start: read(_0), body: null }).body = parse(_0 + 16), _1);
             return node;
         }",
         &options,

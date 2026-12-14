@@ -1396,10 +1396,10 @@ fn test_fold_logical_expression_to_assignment_expression() {
     test_same("x.y ?? (a, x.y = 3)");
 
     // https://github.com/oxc-project/oxc/issues/16647
-    test_same("var x = {}; x.y || (x = {}, x.y = 3)");
-    test_same("var x = { y: 1 }; x.y && (x = {}, x.y = 3)");
-    test_same("var x = {}; x.y ?? (x = {}, x.y = 3)");
-    test_same("var x = {}; x.y || (a, x = {}, x.y = 3)");
+    test("var x = {}; x.y || (x = {}, x.y = 3)", "var x = {}; x.y || ((x = {}).y = 3)");
+    test("var x = { y: 1 }; x.y && (x = {}, x.y = 3)", "var x = { y: 1 }; x.y && ((x = {}).y = 3)");
+    test("var x = {}; x.y ?? (x = {}, x.y = 3)", "var x = {}; x.y ?? ((x = {}).y = 3)");
+    test("var x = {}; x.y || (a, x = {}, x.y = 3)", "var x = {}; x.y || (a, (x = {}).y = 3)");
     test_same("var x = {}; x.y || (foo(x = {}), x.y = 3)");
     test_same("var x = { y: {} }; x.y.z || (x.y = {}, x.y.z = 3)");
     // ESM imports are live bindings and can be updated by `mutate`.
@@ -1412,7 +1412,7 @@ fn test_fold_logical_expression_to_assignment_expression() {
     // (even though `f` is not called in the expression)
     test_same("var x = {}; function f() { x = {} } x.y || (foo(), x.y = 3)");
     test_same("var x = {}; x.y.z || (x.y = {}, x.y.z = 3)");
-    test_same("var x = {}; x.y.z || (x = {}, x.y.z = 3)");
+    test("var x = {}; x.y.z || (x = {}, x.y.z = 3)", "var x = {}; x.y.z || ((x = {}).y.z = 3)");
     test_same("var x = {}; x.y.z.w || (x.y = {}, x.y.z.w = 3)");
     // `x` is not mutated anywhere, and the preceding expression `x.y.z = {}` doesn't affect `x`
     test("var x = {}; x.y || (x.y.z = {}, x.y = 3)", "var x = {}; x.y ||= (x.y.z = {}, 3)");

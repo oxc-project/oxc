@@ -462,13 +462,14 @@ fn keep_names_indirect_anonymous_function_definition() {
     test_options("x += (0, class {})", "x += class {}", &keep_names);
 
     // Output of the class-properties transform for a lowered anonymous class (#29931).
-    test_same_options(
+    test_options(
         "var _Class; function make(v) { return _Class = (0, class extends v {}), _Class.r = 1, _Class }",
+        "var _Class; function make(v) { return (_Class = (0, class extends v {})).r = 1, _Class }",
         &keep_names,
     );
     test(
         "var _Class; function make(v) { return _Class = (0, class extends v {}), _Class.r = 1, _Class }",
-        "var _Class; function make(v) { return _Class = class extends v {}, _Class.r = 1, _Class }",
+        "var _Class; function make(v) { return (_Class = class extends v {}).r = 1, _Class }",
     );
 }
 

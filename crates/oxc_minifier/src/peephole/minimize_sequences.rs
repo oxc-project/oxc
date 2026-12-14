@@ -259,6 +259,7 @@ impl<'a> PeepholeOptimizations {
             Expression::AssignmentExpression(assign),
             Expression::AssignmentExpression(copy),
         ) = (&*prev, &mut *next)
+            && !copy.left.is_member_expression()
         {
             if !can_forward
                 || !copy.operator.is_assign()
@@ -425,6 +426,9 @@ impl<'a> PeepholeOptimizations {
 
     fn member_base_mut<'e>(expr: &'e mut Expression<'a>) -> Option<&'e mut Expression<'a>> {
         let call = match expr {
+            Expression::AssignmentExpression(assign) => {
+                return Some(assign.left.as_member_expression_mut()?.object_mut());
+            }
             Expression::CallExpression(call) => call,
             Expression::ChainExpression(chain) => match &mut chain.expression {
                 ChainElement::CallExpression(call) => call,

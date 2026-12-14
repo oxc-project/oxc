@@ -338,6 +338,29 @@ fn collapse_assignment_into_member_base() {
 }
 
 #[test]
+fn collapse_assignment_into_member_write() {
+    test_smallest(
+        "export function f(arg0, arg1) { arg0 ||= arg1, arg0.prop = makeProp() }",
+        "export function f(arg0, arg1) { (arg0 ||= arg1).prop = makeProp() }",
+    );
+    test_smallest(
+        "export function f(arg0, arg1) { arg0 ??= arg1, arg0.prop = makeProp() }",
+        "export function f(arg0, arg1) { (arg0 ??= arg1).prop = makeProp() }",
+    );
+    test(
+        "function f(a) { return a = g(), a.x = h() }",
+        "function f(a) { return (a = g()).x = h() }",
+    );
+    test(
+        "function f(a) { a ??= g(); return a[key()] += h(a) }",
+        "function f(a) { return (a ??= g())[key()] += h(a) }",
+    );
+    test_same("function f(a) { return a ||= g(), obj[a] = h() }");
+    test_same("function f(a) { return a ||= g(), (h(), a).x = i() }");
+    test_same("function f() { return a ||= g(), a.x = h() }");
+}
+
+#[test]
 fn keep_indirect_member_access() {
     test_same("function f(a) { return (a = g(), a.x)() }");
     test_same("function f(a) { return (a = g(), a?.x)() }");
@@ -369,7 +392,6 @@ fn keep_unsupported_member_reads() {
         "export function f(a) { return void (a = g(), /*#__PURE__*/ a.x()) }",
         "export function f(a) { a = g() }",
     );
-    test_same("function f(a) { return a = g(), a.x = h() }");
     test_same("function f(a) { return a = g(), h() && a.x }");
     test_same("function f(a) { return a = g(), delete a.x }");
     test_same("function f(a) { return a++, a.x }");
