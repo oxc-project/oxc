@@ -14,8 +14,11 @@ impl<const MIN_ALIGN: usize> Arena<MIN_ALIGN> {
     /// the underlying chunk of memory to the start of the chunk. Does not run any `Drop` implementations
     /// on deallocated objects. See [the top-level documentation] for details.
     ///
-    /// If this arena has allocated multiple chunks to allocate into, then the excess chunks are returned to
-    /// the arena's parent allocator (the global allocator by default).
+    /// If this arena has allocated multiple chunks to allocate into, they are kept for the next round.
+    /// When the current chunk is full, that round takes the next kept chunk, in the same order, if the
+    /// allocation fits in it. If not, a new chunk is created, and the kept chunk waits. Kept chunks which
+    /// that round does not use are returned to the arena's parent allocator (the global allocator by
+    /// default) by the following `reset`.
     ///
     /// # Example
     ///
@@ -49,16 +52,36 @@ impl<const MIN_ALIGN: usize> Arena<MIN_ALIGN> {
         // SAFETY: Takes `&mut self` so `self` must be unique, and there can't be any borrows active
         // that would get invalidated by resetting
         unsafe {
-            let Some(current_footer_ptr) = self.current_chunk_footer_ptr.get() else {
+            let Some(mut current_footer_ptr) = self.current_chunk_footer_ptr.get() else {
                 return;
             };
 
-            // Deallocate all chunks except the current one
-            let prev_footer_ptr =
-                current_footer_ptr.as_ref().previous_chunk_footer_ptr.replace(None);
+            // Deallocate spare chunks which the last round did not use.
             // `self.parent` never changes after the `Arena` is created, so all non-fixed-size chunks
-            // in the list were allocated from `self.parent`
-            dealloc_chunk_list(prev_footer_ptr, self.parent);
+            // were allocated from `self.parent`
+            dealloc_chunk_list(self.spare_chunk_footer_ptr.take(), self.parent);
+
+            // Keep the chunks which this round used. The oldest one becomes the current chunk, and the others
+            // become spare chunks, oldest first, so the next round takes them in the order this round created them.
+            // Fixed-size arenas only ever have 1 chunk, so they skip this, and their `start_ptr` is unchanged.
+            if current_footer_ptr.as_ref().previous_chunk_footer_ptr.get().is_some() {
+                // Walk from the newest chunk to the oldest, reversing the links
+                let mut spare_footer_ptr = None;
+                while let Some(previous_footer_ptr) =
+                    current_footer_ptr.as_ref().previous_chunk_footer_ptr.get()
+                {
+                    current_footer_ptr.as_ref().previous_chunk_footer_ptr.set(spare_footer_ptr);
+                    spare_footer_ptr = Some(current_footer_ptr);
+                    current_footer_ptr = previous_footer_ptr;
+                }
+                self.spare_chunk_footer_ptr.set(spare_footer_ptr);
+
+                // The oldest chunk is not fixed-size, so its allocatable region starts at `backing_alloc_ptr`
+                let footer = current_footer_ptr.as_ref();
+                footer.cursor_ptr.set(footer.backing_alloc_ptr);
+                self.start_ptr.set(footer.backing_alloc_ptr);
+                self.current_chunk_footer_ptr.set(Some(current_footer_ptr));
+            }
 
             // Reset the bump cursor to the end of the chunk.
             // We don't need to update `cursor_ptr` in `ChunkFooter`. For the current chunk,
@@ -91,6 +114,7 @@ impl<const MIN_ALIGN: usize> Drop for Arena<MIN_ALIGN> {
         // in the list were allocated from `self.parent`.
         unsafe {
             dealloc_chunk_list(self.current_chunk_footer_ptr.get(), self.parent);
+            dealloc_chunk_list(self.spare_chunk_footer_ptr.get(), self.parent);
         }
     }
 }
@@ -149,7 +173,8 @@ unsafe fn dealloc_chunk(
             // SAFETY: Caller guarantees that `footer_ptr` points to a valid `ChunkFooter`,
             // and `is_fixed_size` indicates that the chunk is fixed-size.
             // Fixed-size `Arena`s only ever have 1 chunk, so this is only reached when the `Arena` is dropped
-            // (`reset` only deallocates previous chunks). The `Arena` holds one of the chunk's ownerships
+            // (`reset` never deallocates an `Arena`'s only chunk).
+            // The `Arena` holds one of the chunk's ownerships
             // (`Arena::from_fixed_size_block` requires that an `Arena` which doesn't own the chunk is not dropped),
             // and it does not use the chunk again.
             unsafe { super::fixed_size::release_fixed_size_chunk(footer_ptr) };

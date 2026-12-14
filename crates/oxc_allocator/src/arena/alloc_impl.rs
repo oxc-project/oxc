@@ -4,14 +4,19 @@
 //! They all ultimately call into `alloc_layout` or `try_alloc_layout`, defined in this module.
 //! (`alloc_layout` and `try_alloc_layout` are also public methods)
 
-use std::{alloc::Layout, cmp::max, ptr::NonNull};
+use std::{
+    alloc::Layout,
+    cmp::{max, min},
+    ptr::NonNull,
+};
 
 use allocator_api2::alloc::{AllocError, Allocator};
 
 use oxc_data_structures::assert_unchecked;
 
 use super::{
-    Arena, CHUNK_FOOTER_SIZE, DEFAULT_CHUNK_SIZE_WITHOUT_FOOTER, EMPTY_ARENA_DATA_PTR,
+    Arena, CHUNK_FOOTER_SIZE, ChunkFooter, DEFAULT_CHUNK_SIZE_WITHOUT_FOOTER, EMPTY_ARENA_DATA_PTR,
+    MAX_GROWN_CHUNK_SIZE_WITHOUT_FOOTER,
     bumpalo_alloc::{Alloc as BumpaloAlloc, AllocErr},
     utils::{
         is_pointer_aligned_to, layout_from_size_align, oom, round_down_to, round_mut_ptr_down_to,
@@ -377,45 +382,56 @@ impl<const MIN_ALIGN: usize> Arena<MIN_ALIGN> {
             }
         }
 
-        // Get a new chunk from the parent allocator (the global allocator by default).
-        // By default, we want our new chunk to be about twice as big as the previous chunk.
-        // If the parent allocator refuses it, we try to divide it by half until it works for `layout`
-        // or the requested size is smaller than the default chunk size.
-        let min_new_chunk_size = max(layout.size(), DEFAULT_CHUNK_SIZE_WITHOUT_FOOTER);
+        // Take the next spare chunk which the last `reset` kept, if `layout` fits in it.
+        // Otherwise, get a new chunk from the parent allocator (the global allocator by default).
+        let (new_start_ptr, new_footer_ptr) = if let Some(chunk) = self.take_spare_chunk(layout) {
+            chunk
+        } else {
+            // By default, we want our new chunk to be about twice as big as the previous chunk,
+            // up to `MAX_GROWN_CHUNK_SIZE_WITHOUT_FOOTER`.
+            // If the parent allocator refuses it, we try to divide it by half until it works for `layout`
+            // or the requested size is smaller than the default chunk size.
+            let min_new_chunk_size = max(layout.size(), DEFAULT_CHUNK_SIZE_WITHOUT_FOOTER);
 
-        let mut size = match current_footer_ptr {
-            // Double the size of the current chunk, but not less than `min_new_chunk_size`
-            Some(footer_ptr) => {
-                // SAFETY: `footer_ptr` always points to a valid `ChunkFooter`
-                let footer = unsafe { footer_ptr.as_ref() };
-                let current_size_without_footer = footer.layout.size() - CHUNK_FOOTER_SIZE;
-                // `current_size_without_footer * 2` cannot overflow because `Layout::size()` is always `<= isize::MAX`
-                max(current_size_without_footer * 2, min_new_chunk_size)
-            }
-            // No existing chunks, so just use `min_new_chunk_size`
-            None => min_new_chunk_size,
+            let mut size = match current_footer_ptr {
+                // Double the size of the current chunk, up to the maximum, but not less than `min_new_chunk_size`
+                Some(footer_ptr) => {
+                    // SAFETY: `footer_ptr` always points to a valid `ChunkFooter`
+                    let footer = unsafe { footer_ptr.as_ref() };
+                    let current_size_without_footer = footer.layout.size() - CHUNK_FOOTER_SIZE;
+                    // `current_size_without_footer * 2` cannot overflow because `Layout::size()` is always `<= isize::MAX`
+                    max(
+                        min(current_size_without_footer * 2, MAX_GROWN_CHUNK_SIZE_WITHOUT_FOOTER),
+                        min_new_chunk_size,
+                    )
+                }
+                // No existing chunks, so just use `min_new_chunk_size`
+                None => min_new_chunk_size,
+            };
+
+            let (new_start_ptr, new_footer_ptr) = loop {
+                // Try to allocate a chunk of `size` bytes (plus footer and rounding).
+                // SAFETY: `current_footer_ptr` points to a valid `ChunkFooter` for a chunk in this `Arena`, or it's `None`.
+                // `self.parent` is this `Arena`'s parent allocator.
+                let new_chunk =
+                    unsafe { Self::new_chunk(size, layout, current_footer_ptr, self.parent) };
+                if let Some(new_chunk) = new_chunk {
+                    break new_chunk;
+                }
+
+                // Failed. Halve size and try again.
+                // TODO: Before admitting defeat, try one last time with minimum size required to service the request.
+                // This can be a value somewhere between `size` and `size / 2`.
+                size /= 2;
+                if size < min_new_chunk_size {
+                    return None;
+                }
+            };
+
+            debug_assert!(is_pointer_aligned_to(new_start_ptr, layout.align()));
+
+            (new_start_ptr, new_footer_ptr)
         };
-
-        let (new_start_ptr, new_footer_ptr) = loop {
-            // Try to allocate a chunk of `size` bytes (plus footer and rounding).
-            // SAFETY: `current_footer_ptr` points to a valid `ChunkFooter` for a chunk in this `Arena`, or it's `None`.
-            // `self.parent` is this `Arena`'s parent allocator.
-            let new_chunk =
-                unsafe { Self::new_chunk(size, layout, current_footer_ptr, self.parent) };
-            if let Some(new_chunk) = new_chunk {
-                break new_chunk;
-            }
-
-            // Failed. Halve size and try again.
-            // TODO: Before admitting defeat, try one last time with minimum size required to service the request.
-            // This can be a value somewhere between `size` and `size / 2`.
-            size /= 2;
-            if size < min_new_chunk_size {
-                return None;
-            }
-        };
-
-        debug_assert!(is_pointer_aligned_to(new_start_ptr, layout.align()));
 
         // Sync `Arena::cursor_ptr` back to the retiring chunk's footer so iteration over chunks
         // can read its final cursor position later. Skip this if there was no current chunk.
@@ -436,6 +452,34 @@ impl<const MIN_ALIGN: usize> Arena<MIN_ALIGN> {
         let ptr = self.try_alloc_layout_fast(layout);
         debug_assert!(ptr.is_some());
         ptr
+    }
+
+    /// Take the next spare chunk which the last [`reset`] kept, if `layout` fits in it.
+    ///
+    /// Removes the chunk from the spare list, and links it after the current chunk.
+    /// Returns pointers to the start of the chunk's allocatable region, and to its footer.
+    ///
+    /// [`reset`]: Arena::reset
+    fn take_spare_chunk(&self, layout: Layout) -> Option<(NonNull<u8>, NonNull<ChunkFooter>)> {
+        let footer_ptr = self.spare_chunk_footer_ptr.get()?;
+        // SAFETY: `footer_ptr` always points to a valid `ChunkFooter`
+        let footer = unsafe { footer_ptr.as_ref() };
+
+        // Spare chunks are never fixed-size, so their allocatable region starts at `backing_alloc_ptr`.
+        // Check that `layout` fits in the empty chunk, the same way as `try_alloc_layout_fast` does.
+        let start_ptr = footer.backing_alloc_ptr;
+        let start = start_ptr.addr().get();
+        let end = footer_ptr.addr().get();
+        let align = max(layout.align(), MIN_ALIGN);
+        if layout.size() > end - start || round_down_to(end - layout.size(), align) < start {
+            return None;
+        }
+
+        self.spare_chunk_footer_ptr.set(footer.previous_chunk_footer_ptr.get());
+        footer.previous_chunk_footer_ptr.set(self.current_chunk_footer_ptr.get());
+        // Start of allocatable region, not cursor (see `ChunkFooter::cursor_ptr`)
+        footer.cursor_ptr.set(start_ptr);
+        Some((start_ptr, footer_ptr))
     }
 
     #[inline]
