@@ -460,6 +460,32 @@ fn nested_direct_calls() {
 }
 
 #[test]
+fn nested_conditional_callees() {
+    test_smallest(
+        "function left() { return a(); } function right() { return b(); } export const run = flag => (flag ? left : right)();",
+        "export const run = flag => (flag ? function() { return a(); } : function() { return b(); })();",
+    );
+    test_smallest(
+        "function check() { return ready(); } function helper() { return work(); } export const run = flag => (check() ? other : flag ? fallback : helper)();",
+        "export const run = flag => (ready() ? other : flag ? fallback : function() { return work(); })();",
+    );
+    test_smallest(
+        "/*#__NO_SIDE_EFFECTS__*/ function helper() { return work(); } export function run(flag) { (flag ? helper : other)(); }",
+        "export function run(flag) { (flag ? /*#__NO_SIDE_EFFECTS__*/ function() { return work(); } : other)(); }",
+    );
+    test_smallest(
+        "function left() { return value; } var right = function(x) { return log(x); }; run = value => (value ? left : right)(next());",
+        "function left() { return value; } run = value => (value ? left : function(x) { return log(x); })(next());",
+    );
+    test_same_smallest(
+        "function f() { return g(); } export const run = flag => (flag ? f : other)?.();",
+    );
+    test_same_smallest(
+        "function f() { return g(); } export const run = flag => new (flag ? f : other)();",
+    );
+}
+
+#[test]
 fn nested_calls_to_function_initializers() {
     test_smallest(
         r"export function install() {
