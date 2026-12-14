@@ -86,6 +86,24 @@ impl<'a, C: Config> Lexer<'a, C> {
         (kind, self.source.position())
     }
 
+    /// A property name usually follows `.` or `?.` immediately. Use the identifier
+    /// scanner directly. Even without token collection, comment attachment needs
+    /// the exact keyword kind, for example in `obj.default /* comment */ + 1`.
+    #[inline(never)] // Keep the identifier scanner out of the member access loop.
+    pub(crate) fn next_token_after_dot(&mut self) -> Token {
+        debug_assert_eq!(self.pending, PendingToken::NONE);
+        if let Some(byte) = self.peek_byte()
+            && is_identifier_start_ascii_byte(byte)
+        {
+            let pos = self.source.position();
+            self.trivia_builder.clear_annotation_comments();
+            // SAFETY: The byte at `pos` is an ASCII identifier start and no trivia
+            // has been seen since the previous token.
+            return unsafe { self.identifier_token::<true, false>(pos) };
+        }
+        self.next_token()
+    }
+
     /// Token handler for an identifier starting with an ASCII byte.
     /// `CHECK_KEYWORD` may be false only for starting bytes that cannot begin a keyword.
     ///

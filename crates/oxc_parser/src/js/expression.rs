@@ -194,7 +194,9 @@ impl<'a, C: Config> ParserImpl<'a, C> {
     }
 
     /// Parse an `IdentifierName` whose token kind has already been checked.
-    #[inline]
+    // Keep property names in the member access loop.
+    #[expect(clippy::inline_always)]
+    #[inline(always)]
     pub(crate) fn parse_known_identifier_name(&mut self) -> IdentifierName<'a> {
         debug_assert!(self.cur_kind().is_identifier_name());
         let (span, name) = self.parse_identifier_kind(Kind::Ident);
@@ -837,7 +839,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         }
     }
 
-    /// Section 13.3 Left-Hand-Side Expression
+    /// [Left-Hand-Side Expressions](https://tc39.es/ecma262/#sec-left-hand-side-expressions)
     pub(crate) fn parse_lhs_expression_or_higher(&mut self) -> Expression<'a> {
         self.with_pure_comments(Self::parse_lhs_expression_or_higher_impl)
     }
@@ -854,25 +856,13 @@ impl<'a, C: Config> ParserImpl<'a, C> {
     #[inline]
     fn parse_lhs_expression_rest(&mut self, start: u32, primary: Expression<'a>) -> Expression<'a> {
         let mut in_optional_chain = false;
-        let (member_expression, type_arguments) = self.parse_member_expression_rest(
+        let (lhs, type_arguments) = self.parse_member_or_call_expression_rest(
             start,
             primary,
             &mut in_optional_chain,
-            /* allow_optional_chain */ true,
+            /* allow_calls */ true,
         );
-        // A fully-parsed `MemberExpression` only extends into a `LeftHandSideExpression` via
-        // `Arguments` (`(`) or an `OptionalChain` (`?.`); see <https://tc39.es/ecma262/#sec-left-hand-side-expressions>.
-        // So skip `parse_call_expression_rest` (and its redundant member-rest re-scan) otherwise.
-        let lhs = if matches!(self.cur_kind(), Kind::LParen | Kind::QuestionDot) {
-            self.parse_call_expression_rest(
-                start,
-                member_expression,
-                type_arguments,
-                &mut in_optional_chain,
-            )
-        } else {
-            member_expression
-        };
+        debug_assert!(type_arguments.is_none());
         if !in_optional_chain {
             return lhs;
         }
@@ -956,17 +946,19 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         }
     }
 
-    /// parse rhs of a member expression, starting from lhs
+    /// Parse member accesses and calls in one pass. A call may be followed by another
+    /// member access, and `?.` can introduce either a member access or a call.
     ///
-    /// Return type arguments followed by `(` separately for the call or `new` expression.
+    /// When parsing the callee of `new`, stop before `(` or `?.` and return type arguments
+    /// followed by `(` separately. The `new` expression owns those arguments.
     #[expect(clippy::inline_always)]
     #[inline(always)]
-    fn parse_member_expression_rest(
+    fn parse_member_or_call_expression_rest(
         &mut self,
         lhs_start: u32,
         lhs: Expression<'a>,
         in_optional_chain: &mut bool,
-        allow_optional_chain: bool,
+        allow_calls: bool,
     ) -> (Expression<'a>, Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>>) {
         let mut lhs = lhs;
         loop {
@@ -975,43 +967,26 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             }
 
             match self.cur_kind() {
-                Kind::Dot => {
-                    self.bump_any();
-                    self.error_if_unparenthesized_instantiation_expression(&lhs, lhs_start);
-                    lhs = self.parse_static_member_expression(lhs_start, lhs, false);
-                }
-                Kind::QuestionDot if allow_optional_chain => {
-                    // Consume `?.` when a member or a template follows it, which is nearly always.
-                    let is_member = self.eat_if_next(|next| {
-                        let next_kind = next.kind();
-                        next_kind == Kind::LBrack
-                            || next_kind.is_identifier_or_keyword()
-                            || next_kind.is_template_start_of_tagged_template()
-                    });
-                    if is_member {
+                kind @ (Kind::Dot | Kind::QuestionDot) if allow_calls || kind == Kind::Dot => {
+                    let optional = kind == Kind::QuestionDot;
+                    let span = self.cur_token().span();
+                    self.advance_after_dot();
+                    if optional {
                         *in_optional_chain = true;
-                        if self.cur_kind().is_identifier_or_keyword() {
-                            // ?.something
-                            self.error_if_unparenthesized_instantiation_expression(&lhs, lhs_start);
-                            lhs = self.parse_static_member_expression(lhs_start, lhs, true);
-                        } else if self.at(Kind::LBrack) {
-                            // ?.[
+                        if self.at(Kind::LBrack) {
                             lhs = self.parse_computed_member_expression(lhs_start, lhs, true);
-                        } else {
-                            // ?.template`...`
-                            lhs = self.parse_tagged_template(
-                                lhs_start,
-                                lhs,
-                                *in_optional_chain,
-                                None,
-                            );
+                            continue;
                         }
-                    } else {
-                        // This is not a valid optional chain pattern, don't consume ?.
-                        // Should be a cold branch here, as most real-world optional chaining will look like
-                        // `?.something` or `?.[expr]`
-                        return (lhs, None);
+                        if !self.cur_kind().is_identifier_or_keyword() {
+                            lhs = self.parse_optional_call_or_template(lhs_start, lhs, span);
+                            continue;
+                        }
                     }
+                    self.error_if_unparenthesized_instantiation_expression(&lhs, lhs_start);
+                    lhs = self.parse_static_member_expression(lhs_start, lhs, optional);
+                }
+                Kind::LParen if allow_calls => {
+                    lhs = self.parse_call_arguments(lhs_start, lhs, false, None);
                 }
                 Kind::LBrack if !self.ctx.has_decorator() => {
                     lhs = self.parse_computed_member_expression(lhs_start, lhs, false);
@@ -1020,50 +995,45 @@ impl<'a, C: Config> ParserImpl<'a, C> {
                     lhs = self.parse_tagged_template(lhs_start, lhs, *in_optional_chain, None);
                 }
                 Kind::Bang if self.is_ts && !self.cur_token().is_on_new_line() => {
-                    self.bump_any();
+                    self.advance(Kind::Bang);
                     lhs =
                         Expression::new_ts_non_null_expression(self.end_span(lhs_start), lhs, self);
                 }
                 Kind::LAngle | Kind::ShiftLeft if self.is_ts => {
-                    if let Some(arguments) = self.parse_type_arguments_in_expression() {
-                        if !self.has_fatal_error() {
-                            if self.at(Kind::LParen) {
+                    let Some(arguments) = self.parse_type_arguments_in_expression() else {
+                        return (lhs, None);
+                    };
+                    if !self.has_fatal_error() {
+                        if self.at(Kind::LParen) {
+                            if !allow_calls {
                                 return (lhs, Some(arguments));
                             }
-                            if self.cur_kind().is_template_start_of_tagged_template() {
-                                lhs = self.parse_tagged_template(
-                                    lhs_start,
-                                    lhs,
-                                    *in_optional_chain,
-                                    Some(arguments),
-                                );
-                                continue;
-                            }
+                            lhs = self.parse_call_arguments(lhs_start, lhs, false, Some(arguments));
+                            continue;
                         }
-                        let span = self.end_span(lhs_start);
-                        // As in TypeScript, `a?.b<c>` ends the optional chain, so a later
-                        // suffix applies to the instantiation: `a?.b<c>\n[d]` is `(a?.b)[d]`
-                        // after type erasure.
-                        if *in_optional_chain {
-                            *in_optional_chain = false;
-                            if self.ctx.has_decorator() {
-                                self.error(diagnostics::decorator_expression_not_parenthesized(
-                                    span,
-                                ));
-                            }
-                            let lhs_span = lhs.span();
-                            lhs = self.map_to_chain_expression(lhs_span, lhs);
+                        if self.cur_kind().is_template_start_of_tagged_template() {
+                            lhs = self.parse_tagged_template(
+                                lhs_start,
+                                lhs,
+                                *in_optional_chain,
+                                Some(arguments),
+                            );
+                            continue;
                         }
-                        lhs =
-                            Expression::new_ts_instantiation_expression(span, lhs, arguments, self);
-                    } else {
-                        // `re_lex_as_typescript_l_angle` may have overwritten the original `<<`
-                        // in the collected token stream with the single `<` it re-lexed.
-                        // Rewind restored the parser's current token, so write it back over that `<`.
-                        // This is a no-op when tokens are statically disabled (`NoTokensLexerConfig`).
-                        self.lexer.rewrite_last_collected_token(self.token);
-                        return (lhs, None);
                     }
+                    let span = self.end_span(lhs_start);
+                    // As in TypeScript, `a?.b<c>` ends the optional chain, so a later
+                    // suffix applies to the instantiation: `a?.b<c>\n[d]` is `(a?.b)[d]`
+                    // after type erasure.
+                    if *in_optional_chain {
+                        *in_optional_chain = false;
+                        if self.ctx.has_decorator() {
+                            self.error(diagnostics::decorator_expression_not_parenthesized(span));
+                        }
+                        let lhs_span = lhs.span();
+                        lhs = self.map_to_chain_expression(lhs_span, lhs);
+                    }
+                    lhs = Expression::new_ts_instantiation_expression(span, lhs, arguments, self);
                 }
                 _ => return (lhs, None),
             }
@@ -1145,15 +1115,15 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         let mut optional = false;
         let (callee, type_arguments) = {
             let lhs = self.parse_primary_expression();
-            self.parse_member_expression_rest(
+            self.parse_member_or_call_expression_rest(
                 rhs_start,
                 lhs,
                 &mut optional,
-                /* allow_optional_chain */ false,
+                /* allow_calls */ false,
             )
         };
 
-        // `new A<T>;` has no `(` for `parse_member_expression_rest` to split the type arguments at
+        // Without a following `(`, as in `new A<T>;`, the type arguments are part of the callee.
         let (callee, type_arguments) = match type_arguments {
             None => split_unparenthesized_instantiation(callee, rhs_start),
             type_arguments => (callee, type_arguments),
@@ -1200,79 +1170,26 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         Expression::new_new_expression(span, callee, type_arguments, arguments, self)
     }
 
-    /// Section 13.3 Call Expression
-    fn parse_call_expression_rest(
+    /// Finish an optional call or tagged template after consuming `?.`.
+    fn parse_optional_call_or_template(
         &mut self,
         lhs_start: u32,
         lhs: Expression<'a>,
-        mut type_arguments: Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>>,
-        in_optional_chain: &mut bool,
+        question_dot_span: Span,
     ) -> Expression<'a> {
-        let mut lhs = lhs;
-        // The caller has already parsed all member continuations, leaving `(` or `?.`.
-        // Skip the initial member re-scan, including repeated lookahead after `?.`.
-        // Later iterations must parse members following the call arguments.
-        debug_assert!(
-            matches!(self.cur_kind(), Kind::LParen | Kind::QuestionDot),
-            "parse_call_expression_rest is only entered on `(` or `?.`",
-        );
-        let mut rescan_members = false;
-        while self.fatal_error.is_none() {
-            if rescan_members {
-                (lhs, type_arguments) = self.parse_member_expression_rest(
-                    lhs_start,
-                    lhs,
-                    in_optional_chain,
-                    /* allow_optional_chain */ true,
-                );
-            }
-            rescan_members = true;
-            let question_dot_span = self.at(Kind::QuestionDot).then(|| self.cur_token().span());
-            let question_dot = question_dot_span.is_some();
-            if question_dot {
-                self.bump_any();
-                *in_optional_chain = true;
-            }
-
-            if question_dot {
-                if self.is_ts && matches!(self.cur_kind(), Kind::LAngle | Kind::ShiftLeft) {
-                    if let Some(args) = self.parse_type_arguments_in_expression() {
-                        type_arguments = Some(args);
-                    } else {
-                        // `re_lex_as_typescript_l_angle` may have overwritten the original `<<`
-                        // in the collected token stream with the single `<` it re-lexed.
-                        // Rewind restored the parser's current token, so write it back over that `<`.
-                        // This is a no-op when tokens are statically disabled (`NoTokensLexerConfig`).
-                        self.lexer.rewrite_last_collected_token(self.token);
-                    }
-                }
-                if self.cur_kind().is_template_start_of_tagged_template() {
-                    lhs = self.parse_tagged_template(
-                        lhs_start,
-                        lhs,
-                        question_dot,
-                        type_arguments.take(),
-                    );
-                    continue;
-                }
-            }
-
-            if type_arguments.is_some() || self.at(Kind::LParen) {
-                lhs =
-                    self.parse_call_arguments(lhs_start, lhs, question_dot, type_arguments.take());
-                continue;
-            }
-
-            if let Some(span) = question_dot_span {
-                // We parsed `?.` but then failed to parse anything, so report a missing identifier here.
-                let error = diagnostics::identifier_expected_after_question_dot(span);
-                return self.fatal_error(error);
-            }
-
-            break;
+        let type_arguments =
+            if self.is_ts && matches!(self.cur_kind(), Kind::LAngle | Kind::ShiftLeft) {
+                self.parse_type_arguments_in_expression()
+            } else {
+                None
+            };
+        if self.cur_kind().is_template_start_of_tagged_template() {
+            return self.parse_tagged_template(lhs_start, lhs, true, type_arguments);
         }
-
-        lhs
+        if type_arguments.is_some() || self.at(Kind::LParen) {
+            return self.parse_call_arguments(lhs_start, lhs, true, type_arguments);
+        }
+        self.fatal_error(diagnostics::identifier_expected_after_question_dot(question_dot_span))
     }
 
     #[expect(clippy::inline_always)]
