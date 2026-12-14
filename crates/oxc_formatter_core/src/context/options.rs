@@ -1,4 +1,4 @@
-use std::{fmt, str::FromStr};
+use std::fmt;
 
 // Language-agnostic format options shared by all formatter implementations.
 //
@@ -26,16 +26,6 @@ impl IndentStyle {
     }
 }
 
-impl fmt::Display for IndentStyle {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        let s = match self {
-            IndentStyle::Tab => "Tab",
-            IndentStyle::Space => "Space",
-        };
-        f.write_str(s)
-    }
-}
-
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq, Default)]
 pub enum LineEnding {
     ///  Line Feed only (\n), common on Linux and macOS as well as inside git repos
@@ -55,30 +45,6 @@ impl LineEnding {
             LineEnding::Crlf => b"\r\n",
             LineEnding::Cr => b"\r",
         }
-    }
-}
-
-impl FromStr for LineEnding {
-    type Err = &'static str;
-
-    fn from_str(s: &str) -> Result<Self, Self::Err> {
-        match s {
-            "lf" => Ok(Self::Lf),
-            "crlf" => Ok(Self::Crlf),
-            "cr" => Ok(Self::Cr),
-            _ => Err("Value not supported for LineEnding"),
-        }
-    }
-}
-
-impl fmt::Display for LineEnding {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        let s = match self {
-            LineEnding::Lf => "LF",
-            LineEnding::Crlf => "CRLF",
-            LineEnding::Cr => "CR",
-        };
-        f.write_str(s)
     }
 }
 

@@ -1,8 +1,8 @@
 use oxc_span::SourceType;
 
 use crate::{
-    CompressOptions, CompressOptionsUnused, test_options, test_options_source_type,
-    test_same_options, test_same_options_source_type, test_smallest,
+    CompressOptions, CompressOptionsUnused, TreeShakeOptions, test_options,
+    test_options_source_type, test_same_options, test_same_options_source_type, test_smallest,
 };
 
 #[test]
@@ -24,6 +24,32 @@ fn inline_constant_iife_arguments() {
         "(x => effect(x))('a long string with many characters');",
         "effect('a long string with many characters');",
     );
+}
+
+#[test]
+fn inline_omitted_iife_arguments() {
+    test_smallest("use((x => x === void 0)());", "use(!0);");
+    test_smallest("use(((x, y) => y === void 0 ? x : y)(42));", "use(42);");
+    test_smallest("use(((x, y, z) => () => x + (y === z))(1));", "use(() => 2);");
+    test_smallest(
+        "(function (x, y) { effect(x === void 0, y === void 0) })(read());",
+        "(function (x, y) { effect(x === void 0, !0) })(read());",
+    );
+    test_smallest("((x, y) => effect(y === void 0))(sideEffect());", "sideEffect(), effect(!0);");
+    test_smallest(
+        "(function (x) { effect(arguments.length, x === void 0) })();",
+        "(function (x) { effect(arguments.length, !0) })();",
+    );
+
+    let options = CompressOptions::smallest();
+    for source in [
+        "((x, y) => effect(y === void 0))(...values);",
+        "((x = init()) => effect(x === void 0))();",
+        "(x => (eval('x = 2'), effect(x === void 0)))();",
+        "use((x => [() => x++, () => x === void 0])());",
+    ] {
+        test_same_options(source, &options);
+    }
 }
 
 #[test]
@@ -199,11 +225,14 @@ fn unmapped_parameters_allow_unused_writes() {
 #[test]
 fn inline_function_iife_arguments_preserves_reentry_and_writes() {
     let options = CompressOptions::smallest();
+    test_smallest(
+        "(function (x) { use(() => x++), effect(x + 1) })(1);",
+        "{ let x = 1; use(() => x++), effect(x + 1) }",
+    );
     // The function's own name may be used to call it with different arguments.
     for source in [
         "(function f(x) { x && f(0), effect(x + 1) })(1);",
         "use((function f(x) { return () => (use(f), x + 1) })(1));",
-        "(function (x) { use(() => x++), effect(x + 1) })(1);",
         "(function (x) { eval('x = 2'), effect(x + 1) })(1);",
         "(function (x) { function x() {} effect(x + 1) })(1);",
     ] {
@@ -237,8 +266,8 @@ fn conditional_var_alternate_after_declarative_consequent_not_inlined() {
     // The alternate is still conditional when the consequent is itself
     // declarative and therefore has not ended the body's prelude.
     test_smallest(
-        "function t(c) { if (c) var a = 1; else var flag = true; return () => flag ? 'ng' : 'ok'; } NOOP(t());",
-        "NOOP(function(c) { if (c) var a = 1; else var flag = !0; return () => flag ? 'ng' : 'ok'; }());",
+        "function t(c) { if (c) var a = 1; else var flag = true; return () => flag ? 'ng' : 'ok'; } NOOP(t(value));",
+        "NOOP(function(c) { if (c) var a = 1; else var flag = !0; return () => flag ? 'ng' : 'ok'; }(value));",
     );
 }
 
@@ -344,8 +373,8 @@ fn conditional_labeled_var_declarator_not_inlined() {
     // A label introduces no scope, so the ancestry check must reject this
     // conditional body explicitly.
     test_smallest(
-        "function t(c) { if (c) L: var flag = true; return () => flag ? 'ng' : 'ok'; } NOOP(t());",
-        "NOOP(function(c) { if (c) var flag = !0; return () => flag ? 'ng' : 'ok'; }());",
+        "function t(c) { if (c) L: var flag = true; return () => flag ? 'ng' : 'ok'; } NOOP(t(value));",
+        "NOOP(function(c) { if (c) var flag = !0; return () => flag ? 'ng' : 'ok'; }(value));",
     );
 }
 
@@ -402,8 +431,9 @@ fn readonly_var_same_body() {
     );
     test_smallest("var version = '17.0.2'; effect(); log(version);", "effect(), log('17.0.2');");
     test_smallest("var __proto__ = 1; log({__proto__}, __proto__);", "log({['__proto__']: 1}, 1);");
+    test_smallest("var large = 1001; log(large, large);", "log(1001, 1001);");
     let options = CompressOptions::smallest();
-    test_same_options("var large = 1001; log(large, large);", &options);
+    test_same_options("var large = 1234567891; log(large, large);", &options);
     test_same_options("var label = 'long string'; log(label, label + '!');", &options);
     test_same_options("log(flag); var flag = 1; log(flag, flag);", &options);
     test_same_options(
@@ -451,6 +481,55 @@ fn readonly_var_reassigned() {
     test_smallest("var foo = 1; foo = 2; log(foo);", "var foo = 1; foo = 2, log(foo);");
 }
 
+// https://github.com/oxc-project/oxc/issues/31308
+#[test]
+fn readonly_var_property_write_prelude() {
+    let options = CompressOptions {
+        treeshake: TreeShakeOptions {
+            property_write_side_effects: false,
+            ..TreeShakeOptions::default()
+        },
+        ..CompressOptions::smallest()
+    };
+    let source = "export function Badge() { return 'ok'; } Badge.displayName = 'Badge'; var MAX = 3; export function f(v) { return v < MAX; }";
+    let inlined = "export function Badge() { return 'ok'; } Badge.displayName = 'Badge'; export function f(v) { return v < 3; }";
+
+    // By default a setter can call `f` before `MAX` is initialized.
+    test_smallest(source, source);
+    test_options(source, inlined, &options);
+
+    // Folding the key to a static property also makes the write eligible.
+    test_options(
+        "export function Badge() {} Badge['display' + 'Name'] = 'Badge'; var MAX = 3; export function f(v) { return v < MAX; }",
+        "export function Badge() {} Badge.displayName = 'Badge'; export function f(v) { return v < 3; }",
+        &options,
+    );
+
+    // Pure calls and key coercion can observe the hoisted value of `MAX`.
+    test_same_options(
+        "export function Badge() {} Badge.x = /* @__PURE__ */ read(); var MAX = 3; export function read() { return MAX; }",
+        &options,
+    );
+    test_same_options(
+        "export function Badge() {} Badge[{ toString: read }] = 1; var MAX = 3; export function read() { return MAX; }",
+        &options,
+    );
+    test_same_options(
+        "export function A() {} export function B() {} /* @__PURE__ */ get().x = 1; var MAX = 3; export function get() { return MAX ? A : B; }",
+        &options,
+    );
+
+    test_same_options(
+        "export function Badge() {} Badge.x = init(); var MAX = 3; export function f(v) { return v < MAX; }",
+        &options,
+    );
+    test_same_options(
+        "export function Badge() {} Badge.x += 1; var MAX = 3; export function f(v) { return v < MAX; }",
+        &options,
+    );
+    test_same_options("init(); var MAX = 3; export function f(v) { return v < MAX; }", &options);
+}
+
 #[test]
 fn readonly_var_reassigned_cross_function_read() {
     // The read crosses a function boundary (the gap this path targets), but
@@ -462,7 +541,7 @@ fn readonly_var_reassigned_cross_function_read() {
     );
     test_smallest(
         "var foo = 1; foo = 2; function f() { return foo; } log(f(), f());",
-        "var foo = 1; foo = 2; function f() { return foo; } log(f(), f());",
+        "var foo = 1; function f() { return foo; } foo = 2, log(f(), f());",
     );
 }
 
@@ -635,7 +714,8 @@ fn fold_writeonce_falsy_var_in_boolean_context() {
         "g(function() { sink(h); }); var h = !1;",
     );
     // Reassigned => not write-once => not folded.
-    test_smallest("var h = false; h = 1; if (h) a()", "var h = !1; h = 1, h && a();");
+    test_smallest("var h = false; h = 1; g(); if (h) a()", "var h = !1; h = 1, g(), h && a();");
+    test_smallest("var h = false; h = 1; if (h) a()", "a()");
 
     // Script mode: a top-level `var` is a global another script can reassign, so
     // an in-module write count of 0 doesn't prove write-once — not folded.
@@ -695,11 +775,15 @@ fn dead_code_depending_on_const() {
         "",
     );
 
+    test_smallest(
+        "let MODE = 'production'; MODE = 'dev'; if (MODE !== 'production') { longFunction() }",
+        "longFunction();",
+    );
     // Negative case: a reassigned binding is not a constant, so the guard must
     // be preserved (no flow-sensitive last-write analysis here).
     test_smallest(
-        "let MODE = 'production'; MODE = 'dev'; if (MODE !== 'production') { longFunction() }",
-        "let MODE = 'production'; MODE = 'dev', MODE !== 'production' && longFunction();",
+        "let MODE = 'production'; MODE = 'dev'; g(); if (MODE !== 'production') { longFunction() }",
+        "let MODE = 'production'; MODE = 'dev', g(), MODE !== 'production' && longFunction();",
     );
 
     // Negative case: a non-constant initializer leaves the guard intact (the
@@ -753,10 +837,27 @@ fn keep_value_context_read_of_uninitialized_binding() {
 #[test]
 fn small_value() {
     let options = CompressOptions::smallest();
-    test_options("const foo = 999; log(foo), log(foo)", "log(999), log(999)", &options);
-    test_options("const foo = -99; log(foo), log(foo)", "log(-99), log(-99)", &options);
-    test_same_options("const foo = 1000; log(foo), log(foo)", &options);
-    test_same_options("const foo = -100; log(foo), log(foo)", &options);
+    test_options("const foo = 100000; log(foo), log(foo)", "log(100000), log(100000)", &options);
+    test_options("const foo = -100000; log(foo), log(foo)", "log(-100000), log(-100000)", &options);
+    test_options("const foo = 1234.5; log(foo), log(foo)", "log(1234.5), log(1234.5)", &options);
+    test_options("const foo = 0.5; log(foo, foo)", "log(0.5, 0.5)", &options);
+    test_options("const foo = 1e12; log(foo, foo, foo)", "log(1e12, 1e12, 1e12)", &options);
+    test_options("const foo = 123456789; log(foo, foo)", "log(123456789, 123456789)", &options);
+    test_same_options("const foo = -123456789; log(foo, foo)", &options);
+    test_same_options("const foo = 0.13793103448275862; log(foo, foo)", &options);
+    test_options("const foo = 12345; log(foo, foo, foo)", "log(12345, 12345, 12345)", &options);
+    test_same_options("const foo = 12345; log(foo, foo, foo, foo)", &options);
+    test_options(
+        "const n = 999; log(n, n, n, n, n, n)",
+        "log(999, 999, 999, 999, 999, 999)",
+        &options,
+    );
+    test_options(
+        "const n = 1e5; log(n, n, n, n, n, n)",
+        "log(1e5, 1e5, 1e5, 1e5, 1e5, 1e5)",
+        &options,
+    );
+    test_same_options("const n = -1e5; log(n, n, n, n)", &options);
 
     test_same_options("const foo = 0n; log(foo), log(foo)", &options);
 

@@ -52,7 +52,7 @@ fn test_inline_single_use_function_declaration() {
     test("function f() {} r.f = f;", "r.f = function() {};");
     test_smallest(
         "(function(a) { var b = function() { return 1; }; function moved() { return b(); } a.moved = moved; })(a);",
-        "(function(a) { var b = function() { return 1; }; a.moved = function() { return b(); }; })(a);",
+        "{ let _0 = a; _0.moved = function() { return 1; }; }",
     );
     // regression test for symbol liveliness
     test_options_source_type(
@@ -258,6 +258,7 @@ fn keep_names_and_annotations() {
         keep_names: CompressOptionsKeepNames::function_only(),
         ..CompressOptions::smallest()
     };
+    test_same_options("var helper = function() { return value }; run = () => helper()", &keep_fn);
     test_options(
         "function foo() { return g(); } console.log(foo());",
         "console.log(g());",
@@ -451,6 +452,67 @@ fn nested_direct_calls() {
 }
 
 #[test]
+fn nested_calls_to_function_initializers() {
+    test_smallest(
+        r"export function install() {
+            var classifyRE = /(?:^|[-_])(\w)/g, classify = function(str) {
+                return str.replace(classifyRE, function(c) { return c.toUpperCase() }).replace(/[-_]/g, '');
+            };
+            setup();
+            formatComponentName = function(name) { return name ? classify(name) : '<Anonymous>' };
+        }",
+        r"export function install() {
+            var classifyRE = /(?:^|[-_])(\w)/g;
+            setup(), formatComponentName = function(name) {
+                return name ? name.replace(classifyRE, function(c) { return c.toUpperCase() }).replace(/[-_]/g, '') : '<Anonymous>';
+            };
+        }",
+    );
+    test_smallest(
+        "var helper = function() { return value }; run = () => helper()",
+        "run = () => value",
+    );
+    for source in [
+        "var helper = function() { return value }; export function run() { return helper() }",
+        "run = () => helper(); var helper = function() { return value }",
+        "var helper = function() { return value }; run = value => helper()",
+        "var helper = function() { return value }; run = () => helper",
+        "var helper = function() { return value }; run = () => helper() + helper()",
+    ] {
+        test_same_smallest(source);
+    }
+}
+
+#[test]
+fn nested_direct_calls_with_control_flow() {
+    test_smallest(
+        "function _classCallCheck(instance, Constructor) {
+             if (!(instance instanceof Constructor)) throw TypeError('Cannot call a class as a function');
+         }
+         export function VictoryArea() { return _classCallCheck(this, VictoryArea), render(this); }",
+        "export function VictoryArea() {
+             return function(instance, Constructor) {
+                 if (!(instance instanceof Constructor)) throw TypeError('Cannot call a class as a function');
+             }(this, VictoryArea), render(this);
+         }",
+    );
+    test_smallest(
+        "function check(value) { if (value === void 0) throw ReferenceError(); return value; }
+         export const run = item => check(item);",
+        "export const run = item => function(value) { if (value === void 0) throw ReferenceError(); return value; }(item);",
+    );
+    test_smallest(
+        "function fail() { throw TypeError(); } export const run = () => read() || fail();",
+        "export const run = () => read() || function() { throw TypeError(); }();",
+    );
+    test_smallest(
+        "function read(x) { try { return parse(x); } catch { return null; } }
+         export const run = value => read(value);",
+        "export const run = value => function(x) { try { return parse(x); } catch { return null; } }(value);",
+    );
+}
+
+#[test]
 fn nested_call_liveness_after_branch_folding() {
     test_smallest(
         "function left() { return left(); }
@@ -463,6 +525,24 @@ fn nested_call_liveness_after_branch_folding() {
 
 #[test]
 fn nested_call_captures() {
+    test_smallest(
+        "export function outer(value) {
+            function get() { return value(); }
+            return () => { var value = get(); value++; return {value, read: () => value}; };
+        }",
+        "export function outer(value) {
+            return () => {
+                var _0 = value();
+                return _0++, {value: _0, read: () => _0};
+            };
+        }",
+    );
+    test_same_smallest(
+        "export function outer(value) {
+            function get() { return value(); }
+            return () => { var value = get(); return use(value), {value} = read(), value; };
+        }",
+    );
     test_same_smallest(
         "export function outer(log) { function f() { return log(); } return log => f(); }",
     );
@@ -484,10 +564,21 @@ fn nested_call_captures() {
     );
     test_same_smallest("function f() { return () => log(); } export const run = log => f();");
     test_same_smallest("function f() { return NaN; } export const run = NaN => f();");
+    test_same_smallest(
+        "var x = get(); function helper() { if (x) return x; } export function run(x) { return helper(); }",
+    );
+    test_same_smallest(
+        "function f() { if (bad) throw error; return NaN; } export const run = NaN => f();",
+    );
 }
 
 #[test]
 fn nested_call_boundaries() {
+    test_same_smallest("function* gen() { yield 1; } export function run() { return gen(); }");
+    test_same_smallest("function Foo() {} export function make() { return new Foo(); }");
+    test_same_smallest(
+        "function identity(x) { return x; } export function getIdentity() { return identity; }",
+    );
     test_same_smallest("function f() { return g(); } export const run = () => ({f});");
     test_same_smallest("function f() { return g(); } export const run = () => use(f);");
     test_same_smallest("function f() { return g(); } export const run = () => new f();");
@@ -501,6 +592,10 @@ fn nested_call_boundaries() {
     test_same_smallest("function f(x = g()) { return x; } export const run = () => f();");
     test_same_smallest(
         "function f() { return g(); } export const run = () => () => () => () => () => f();",
+    );
+    test_same_smallest(
+        "function f(x) { switch (x) { case 1: return a(); case 2: return b(); default: return c(); } }
+         export const run = x => f(x);",
     );
     let large = format!(
         "function f() {{ return {}x{}; }} export const run = () => f();",

@@ -256,6 +256,7 @@ impl<'a> PeepholeOptimizations {
                 let AssignmentExpression { left: assign_left, right: assign_right, .. } =
                     assignment_expr.unbox();
                 sequence_expr.expressions.push(assign_right);
+                Self::compact_sequence(right, ctx);
                 let right = right.take_in(ctx);
                 let new_expr = ctx.new_assignment_expression(
                     *span,

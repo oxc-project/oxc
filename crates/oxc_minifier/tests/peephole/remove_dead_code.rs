@@ -243,6 +243,17 @@ fn test_fold_if_statement() {
     test("if (foo) {} else {}", "foo");
     test("if (false) {}", "");
     test("if (true) {}", "");
+    test(
+        "function f(n, e, r, t) { if (n.kind, !0) return e.visitEachChild(n, r, t); }",
+        "function f(n, e, r, t) { return n.kind, e.visitEachChild(n, r, t); }",
+    );
+    test("if (check(), false) miss(); else throw error();", "throw check(), error();");
+    test("if (outer) if (check(), true) return value();", "if (outer) return check(), value();");
+    test_same_options_source_type(
+        "if (check(f), 1) function f() {}",
+        SourceType::script(),
+        &default_options(),
+    );
     test("if (false) { var a; console.log(a) }", "if (0) var a");
     test_unused("if (false) { var a; console.log(a) }", "");
 }

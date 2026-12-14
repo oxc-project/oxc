@@ -44,19 +44,13 @@ fn test_drop_unreachable_switch_cases_with_hoisted_vars() {
         "if (0) var q; return;",
     );
     test("switch (3) { case 1: var q = 1; break; default: w(); } return q;", "w(); var q; return;");
-    test(
-        "switch (3) { default: w(); break; case 1: var q = 1; } return q;",
-        "switch (3) { default: w(); break; var q; } return;",
-    );
+    test("switch (3) { default: w(); break; case 1: var q = 1; } return q;", "w(); var q; return;");
     test("switch (2) { case 1: var q = 1; break; case 2: w(); } return q;", "w(); var q; return;");
     test(
         "switch (1) { case 1: foo(); break; case 2: var z = 1; } return z;",
-        "switch (1) { case 1: foo(); break; var z; } return;",
+        "foo(); var z; return;",
     );
-    test(
-        "switch ('r') { case 'r': a();break; case 'r': var x=0;break;}",
-        "switch ('r') { case 'r': a(); break; var x; }",
-    );
+    test("switch ('r') { case 'r': a();break; case 'r': var x=0;break;}", "a(); var x;");
 }
 
 #[test]
@@ -87,7 +81,7 @@ fn test_fold_switch_with_default_to_if() {
     );
     test(
         "for (;;) switch (x) { case 1: a(); continue; default: b(); }",
-        "for (;;) if (x === 1) { a(); continue; } else b();",
+        "for (;;) x === 1 ? a() : b();",
     );
     test("x: switch (a) { case 1: b(); break x; default: c(); }", "a === 1 ? b() : c();");
     test(

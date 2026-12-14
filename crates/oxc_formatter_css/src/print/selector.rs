@@ -407,7 +407,7 @@ fn write_attribute_selector<'a>(attribute: &AttributeSelector<'a>, f: &mut CssFo
         match value {
             // Unquoted values get quoted (Prettier's `quoteAttributeValue`).
             AttributeSelectorValue::Ident(ident) => {
-                let quote = f.options().single_quote.as_str();
+                let quote = f.options().quote_style.as_str();
                 let span = to_span(ident.span());
                 write!(f, [text(quote), text(source.text_for(&span)), text(quote)]);
             }

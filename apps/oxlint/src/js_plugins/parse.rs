@@ -206,9 +206,16 @@ fn parse_source(source: Source<'_>, options: &ParserOptions) -> RawTransferMetad
         parsing_failed = !semantic_ret.diagnostics.is_empty();
     }
 
-    let (program_offset, has_bom, tokens_offset, tokens_len) = if parsing_failed {
+    let (
+        program_offset,
+        has_bom,
+        tokens_offset,
+        tokens_len,
+        first_non_ascii_offset,
+        last_non_ascii_char_end_offset,
+    ) = if parsing_failed {
         // Use sentinel value for program offset to indicate that parsing failed
-        (PARSE_FAIL_SENTINEL, false, 0, 0)
+        (PARSE_FAIL_SENTINEL, false, 0, 0, 0, 0)
     } else {
         // If has BOM, remove it
         const BOM: &str = "\u{feff}";
@@ -239,6 +246,9 @@ fn parse_source(source: Source<'_>, options: &ParserOptions) -> RawTransferMetad
             Utf8ToUtf16::new(source_text)
         };
 
+        let (first_non_ascii_offset, last_non_ascii_char_end_offset) =
+            span_converter.non_ascii_offsets();
+
         // Convert token spans to UTF-16 and update token kinds
         update_tokens_as_js(&mut tokens, program, &span_converter);
 
@@ -266,7 +276,14 @@ fn parse_source(source: Source<'_>, options: &ParserOptions) -> RawTransferMetad
         // Return offset of `Program` within buffer (bottom 32 bits of pointer)
         let program_offset = ptr::from_ref(program) as u32;
 
-        (program_offset, has_bom, tokens_offset, tokens_len)
+        (
+            program_offset,
+            has_bom,
+            tokens_offset,
+            tokens_len,
+            first_non_ascii_offset,
+            last_non_ascii_char_end_offset,
+        )
     };
 
     // Return metadata, to be written into end of buffer
@@ -274,6 +291,8 @@ fn parse_source(source: Source<'_>, options: &ParserOptions) -> RawTransferMetad
         data_offset: program_offset,
         tokens_offset,
         tokens_len,
+        first_non_ascii_offset,
+        last_non_ascii_char_end_offset,
         is_ts: source_type.is_typescript(),
         is_jsx: source_type.is_jsx(),
         has_bom,

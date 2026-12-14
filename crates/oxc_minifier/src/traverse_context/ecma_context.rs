@@ -457,6 +457,38 @@ impl<'a> TraverseCtx<'a, MinifierState<'a>> {
         }
     }
 
+    #[cfg_attr(debug_assertions, track_caller)]
+    pub(crate) fn replace_static_write_object(
+        &mut self,
+        member: &mut StaticMemberExpression<'a>,
+        object: Expression<'a>,
+    ) {
+        if let Expression::Identifier(ident) = &object {
+            let reference_id = ident.reference_id();
+            let reference = self.scoping.scoping_mut().get_reference_mut(reference_id);
+            if let Some(symbol_id) = reference.symbol_id() {
+                if !reference.flags().is_member_write_target() {
+                    #[cfg(debug_assertions)]
+                    self.state.oracle_journal.record_reference(
+                        reference_id,
+                        ReferenceEventKind::MarkedMemberWriteTarget,
+                        Location::caller(),
+                    );
+                    self.state.symbols.forget_reference(symbol_id, reference.flags());
+                    reference.flags_mut().insert(ReferenceFlags::MemberWriteTarget);
+                    self.state.symbols.record_reference(symbol_id, reference.flags());
+                }
+                if member.property.name == "__proto__" {
+                    self.state.symbols.record_member_write_effect(
+                        symbol_id,
+                        MemberWriteEffect::MayMutatePrototype,
+                    );
+                }
+            }
+        }
+        self.replace_expression(&mut member.object, object);
+    }
+
     /// Record that an assignment with `operator` now reads `target`, when the
     /// operator reads it.
     ///
@@ -577,19 +609,32 @@ impl<'a> TraverseCtx<'a, MinifierState<'a>> {
         reference_id
     }
 
-    pub(crate) fn promote_iife_parameter(
-        &mut self,
-        param: &BindingIdentifier<'a>,
-    ) -> (Ident<'a>, AssignmentTarget<'a>) {
+    pub(crate) fn make_iife_parameter_lexical(&mut self, symbol_id: SymbolId, scope_id: ScopeId) {
+        let scoping = self.scoping.scoping_mut();
+        let from = scoping.symbol_scope_id(symbol_id);
+        if from != scope_id {
+            scoping.move_binding_by_symbol_id(from, scope_id, symbol_id);
+        }
+        *scoping.symbol_flags_mut(symbol_id) = SymbolFlags::BlockScopedVariable;
+    }
+
+    pub(crate) fn rename_local_binding(&mut self, symbol_id: SymbolId) -> Ident<'a> {
         let name = self.scoping.generate_uid_name(self.ast.allocator());
-        let symbol_id = param.symbol_id();
+        let scoping = self.scoping.scoping_mut();
+        scoping.rename_symbol(symbol_id, scoping.symbol_scope_id(symbol_id), name);
+        name
+    }
+
+    pub(crate) fn promote_iife_binding(&mut self, id: &BindingIdentifier<'a>) -> Ident<'a> {
+        let symbol_id = id.symbol_id();
+        let name = self.rename_local_binding(symbol_id);
         let frame = self.state.body_frames.last_mut();
         let scoping = self.scoping.scoping_mut();
         let from = scoping.symbol_scope_id(symbol_id);
-        scoping.rename_symbol(symbol_id, from, name);
         scoping.move_binding_by_symbol_id(from, frame.scope_id, symbol_id);
+        *scoping.symbol_flags_mut(symbol_id) = SymbolFlags::FunctionScopedVariable;
 
-        let span = param.span;
+        let span = id.span;
         let vars = frame.iife_vars.get_or_insert_with(|| {
             VariableDeclaration::boxed(span, VariableDeclarationKind::Var, [], false, &self.ast)
         });
@@ -597,14 +642,24 @@ impl<'a> TraverseCtx<'a, MinifierState<'a>> {
             BindingPattern::new_binding_identifier_with_symbol_id(span, name, symbol_id, &self.ast);
         vars.declarations
             .push(VariableDeclarator::new(span, binding, None, None, false, &self.ast));
+        name
+    }
+
+    pub(crate) fn new_iife_assignment(
+        &mut self,
+        id: &BindingIdentifier<'a>,
+        name: Ident<'a>,
+        value: Expression<'a>,
+    ) -> Expression<'a> {
+        let symbol_id = id.symbol_id();
         let reference_id = self.create_reference(name, Some(symbol_id), ReferenceFlags::Write);
         let target = AssignmentTarget::new_assignment_target_identifier_with_reference_id(
-            span,
+            id.span,
             name,
             reference_id,
             self,
         );
-        (name, target)
+        self.new_assignment_expression(id.span, AssignmentOperator::Assign, target, value)
     }
 
     #[cfg_attr(debug_assertions, track_caller)]
@@ -614,13 +669,11 @@ impl<'a> TraverseCtx<'a, MinifierState<'a>> {
         name: Ident<'a>,
         symbol_id: SymbolId,
     ) {
-        debug_assert_eq!(
-            self.scoping().get_reference(ident.reference_id()).flags(),
-            ReferenceFlags::Read
-        );
+        let flags = self.scoping().get_reference(ident.reference_id()).flags();
+        debug_assert!(flags.is_read() && !flags.is_write());
         self.dropped_subtree_collector().visit_identifier_reference(ident);
         ident.name = name;
-        ident.reference_id.set(Some(self.create_read_reference(name, Some(symbol_id))));
+        ident.reference_id.set(Some(self.create_reference(name, Some(symbol_id), flags)));
         self.notice_change();
     }
 

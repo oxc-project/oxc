@@ -662,7 +662,7 @@ fn test_remove_side_effect_free_iife() {
     test("(function () { return sideEffect() })()", "sideEffect();"); // global call in return
     test("(function () { globalRead })()", "globalRead;"); // global read can throw ReferenceError
     test("(function () { throw 1 })()", "throw 1"); // throws
-    test_same("(function () { for (;;) sideEffect() })()"); // loop body
+    test("(function () { for (;;) sideEffect() })()", "for (;;) sideEffect()"); // loop body
     test_same("(function (a = sideEffect()) { })()"); // param default runs user code
     test_same("(function ({ x }) { })(obj)"); // destructuring param reads properties
     test_same("(function* () { return 1 })()"); // generator: kept conservatively
@@ -781,11 +781,7 @@ fn remove_unused_assignment_expression() {
     test_same_options("var x = 1; x = 2, foo(x)", &options);
     test_options("function foo() { return t = x(); } foo();", "t = x();", &options);
     test_options("function foo() { var t; return t = x(); } foo();", "x();", &options);
-    test_options(
-        "function foo(t) { return t = x(); } foo();",
-        "(function(t) { return t = x(); })();",
-        &options,
-    );
+    test_options("function foo(t) { return t = x(); } foo();", "x();", &options);
 
     test_options("let x = 1; x = 2;", "", &options);
     test_options("let x = 1; x = foo();", "foo()", &options);
@@ -793,11 +789,7 @@ fn remove_unused_assignment_expression() {
     test_same_options("let x = 1; x = 2, foo(x)", &options);
     test_options("function foo() { return t = x(); } foo();", "t = x();", &options);
     test_options("function foo() { let t; return t = x(); } foo();", "x();", &options);
-    test_options(
-        "function foo(t) { return t = x(); } foo();",
-        "(function(t) { return t = x(); })();",
-        &options,
-    );
+    test_options("function foo(t) { return t = x(); } use(foo());", "use(x());", &options);
 
     test_options("function foo() { let t; return (t = o.f)() } foo();", "(0, o.f)();", &options);
     test_options("function foo() { let t; return (t = o?.f)`` } foo();", "(0, o?.f)``;", &options);

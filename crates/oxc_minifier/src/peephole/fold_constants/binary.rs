@@ -231,7 +231,7 @@ impl<'a> PeepholeOptimizations {
         )
     }
 
-    pub(in crate::peephole) fn number_literal_source_len(value: f64) -> Option<usize> {
+    pub(crate) fn number_literal_source_len(value: f64) -> Option<usize> {
         value.is_finite().then(|| {
             usize::from(value.is_sign_negative()) + with_number_literal(value.abs(), str::len)
         })

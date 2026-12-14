@@ -47,9 +47,9 @@ fn test_undefined() {
     test("for (undefined in {}) {}", "for(undefined in {});");
     test("undefined++;", "undefined++");
     test("undefined += undefined;", "undefined+=void 0");
-    // shadowed: a parameter named `undefined` must not be substituted with
-    // `void 0`. `foo()` keeps the IIFE from being dropped as dead code.
-    test_same("(function(undefined) { foo(typeof undefined); })()");
+    // shadowed: a parameter named `undefined` must not be substituted with `void 0`.
+    test_same("use((function(undefined) { return typeof undefined; })(value))");
+    test("(function(undefined) { foo(typeof undefined); })()", "foo('undefined')");
     // destructuring throw error side effect
     test_same("var {} = void 0");
     test_same("var [] = void 0");

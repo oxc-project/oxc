@@ -226,8 +226,6 @@ pub struct JsText<'a> {
     masked: ArenaVec<'a, (u32, &'a str)>,
     /// The markup's IR, by the offset of its hole in [`Self::code`].
     parts: ArenaVec<'a, (u32, &'a [FormatElement<'a>])>,
-    /// The Astro expressions JS could not parse, which print as written (`jsx::write_template`).
-    verbatim: Vec<NodeId>,
 }
 
 impl<'a> JsText<'a> {
@@ -238,19 +236,7 @@ impl<'a> JsText<'a> {
             runs: ArenaVec::new_in(&allocator),
             masked: ArenaVec::new_in(&allocator),
             parts: ArenaVec::new_in(&allocator),
-            verbatim: Vec::new(),
         }
-    }
-
-    /// Prints each of `expressions` as written, a hole.
-    pub fn with_verbatim(mut self, expressions: Vec<NodeId>) -> Self {
-        self.verbatim = expressions;
-        self
-    }
-
-    /// Astro expression `id` prints as written ([`Self::with_verbatim`]).
-    pub fn is_verbatim(&self, id: NodeId) -> bool {
-        self.verbatim.contains(&id)
     }
 
     /// Writes `text`, which JS reads as it is.
@@ -328,7 +314,7 @@ impl<'a> JsText<'a> {
         part: JsInAstroExpression,
         f: &HtmlishFormatter<'_, 'a>,
     ) -> Result<Option<ArenaVec<'a, FormatElement<'a>>>, OxcDiagnostic> {
-        let Self { source, code, runs, masked, parts, verbatim: _ } = self;
+        let Self { source, code, runs, masked, parts } = self;
         let runs = runs.into_arena_slice();
         let preformatted = Preformatted {
             source,
@@ -370,7 +356,7 @@ pub fn dispatch_js<'a>(
     }
 }
 
-/// Writes what is between Astro expression `id`'s braces (a spread's after its `...`), its JS laid out by JS, as written where it does not format;
+/// Writes what is between Astro expression `id`'s braces (a spread's after its `...`), its JS laid out by JS, as written with no dispatcher;
 /// markup up to the `}` (`{<a/> && b}`, which Astro reads as children) as that markup.
 pub fn write_expression<'a>(
     t: &'a Tree<'a>,
@@ -409,12 +395,15 @@ pub fn write_expression<'a>(
         markup_as_html: t.rules().expression_markup_as_html,
         tailwind_classes,
     };
-    if let Some(ir) = format_expression(t, id, code, part, f) {
+    match format_expression(t, id, code, part, f) {
         // The JS holds this host's markup at its holes (`host_part`);
         // a line comment it defers to the end of its line ends before the `}`, as in a JSX container
-        write!(f, [group(&host_frame(&format_ir(ir))), line_suffix_boundary()]);
-    } else {
-        write!(f, text(code.slice(t.source())));
+        Ok(Some(ir)) => {
+            write!(f, [group(&host_frame(&format_ir(ir))), line_suffix_boundary()]);
+        }
+        Ok(None) => write!(f, text(code.slice(t.source()))),
+        // Code JS cannot parse fails the format (htmlish's AGENTS.md "Embedded languages", rule 2)
+        Err(err) => f.context_mut().set_syntax_error(err),
     }
 }
 
@@ -450,20 +439,19 @@ pub(super) fn is_ascii_identifier(name: &str, dash: bool) -> bool {
 
 /// The JS of Astro expression `id` (`code` of it), its markup chunks formatted first and given to JS at their holes:
 /// every layout decision JS makes sees the markup it holds (a member chain reads whether it breaks).
+/// The result is [`dispatch_js`]'s.
 fn format_expression<'a>(
     t: &'a Tree<'a>,
     id: NodeId,
     code: Span,
     part: JsInAstroExpression,
     f: &mut HtmlishFormatter<'_, 'a>,
-) -> Option<ArenaVec<'a, FormatElement<'a>>> {
+) -> Result<Option<ArenaVec<'a, FormatElement<'a>>>, OxcDiagnostic> {
     let source = t.source();
     let mut chunks = t.chunks(id).peekable();
-    // As written where JS cannot parse it (`None`). No markup: the code as written, no copy
+    // No markup: the code as written, no copy
     if chunks.peek().is_none() {
-        return dispatch_js(code.slice(source), Some(&part), None, &[source_run(0, code)], f)
-            .ok()
-            .flatten();
+        return dispatch_js(code.slice(source), Some(&part), None, &[source_run(0, code)], f);
     }
     let mut js = JsText::new(source, f.allocator());
     let mut at = code.start;
@@ -474,7 +462,7 @@ fn format_expression<'a>(
         at = t[chunk].span.end;
     }
     js.copy(Span::new(at, code.end));
-    js.dispatch(part, f).ok().flatten()
+    js.dispatch(part, f)
 }
 
 /// Writes markup chunk `chunk` of an Astro expression, and the space its text ends in where that renders (`{<b/> hello }world`):

@@ -127,8 +127,8 @@ A separate string-out channel (the session's `string_embedder` service, NOT the 
   - everything else stays verbatim
   - the embedder carries the caller's effective print width (a `PrintWidth` override), so a fence prints at the same width a JS/TS snippet in the same position would (see `upstream-jsdoc-bugs.md` #11 for the deliberate divergence from upstream's flat `printWidth - 4`)
 
-NOTE: The string-out channel outlives the html rewrite; its exit criterion is owned by `oxc_formatter_core`'s AGENTS.md (domain (4)).
-The half owned here: JSDoc's string-out is NOT structural, fences can move to IR-out (session dispatch inside the comment IR).
+NOTE: The string-out channel's exit criterion is owned by `oxc_formatter_core`'s AGENTS.md (domain (4)).
+What is owned here: JSDoc's string-out is NOT structural, fences can move to IR-out (session dispatch inside the comment IR).
 The printer already has the per-line prefix mechanism the `*` continuation needs (`prefix_align`); what remains is JSDoc emitting its output as lines plus embedded IR instead of one string, deferred for verification time, not by design.
 
 ### Tailwind CSS class sorting
@@ -161,9 +161,14 @@ pnpm t -u
 
 # Run conformance tests (`conformance:fixture`, `conformance:prettier` and `conformance:live`)
 pnpm build-dev && pnpm download-externals && pnpm conformance
+# Prettier's suite only (`download-externals` with no name fetches every source `conformance:live` needs too)
+pnpm download-externals prettier && pnpm conformance:prettier
 # Print the diffs of Prettier's test suite matching a path substring, without writing the report
 pnpm conformance:prettier --filter <substring>
 ```
+
+`download-externals` fetches into `conformance/externals/`, Prettier's suite at the pin.
+It is gitignored, so use `rg --no-ignore` (or `-u`) when searching it.
 
 To manually verify the CLI behavior after building:
 

@@ -131,7 +131,7 @@ export interface OxcFormatterOptions {
   bracketSpacing?: boolean
   /** Put > of multi-line elements at the end of the last line (default: false) */
   bracketSameLine?: boolean
-  /** Object wrapping style: "preserve" | "collapse" | "always" (default: "preserve") */
+  /** Object wrapping style: "preserve" | "collapse" (default: "preserve") */
   objectWrap?: string
   /** Put each attribute on its own line (default: false) */
   singleAttributePerLine?: boolean

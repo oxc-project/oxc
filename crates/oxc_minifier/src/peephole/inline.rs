@@ -65,24 +65,28 @@ impl<'a> PeepholeOptimizations {
             .init
             .as_ref()
             .is_none_or(|init| Self::is_direct_implicit_undefined_alias(init, ctx));
-        let origin = Self::inert_constructor_origin(
-            decl,
-            declaration_kind,
-            is_body_statement,
-            symbol_id,
-            ctx,
-        );
+        let origin =
+            Self::declarator_origin(decl, declaration_kind, is_body_statement, symbol_id, ctx);
         ctx.init_value(symbol_id, value, kind, falsy_init, implicit_undefined, origin);
     }
 
-    /// Only direct body statements give traversal order the same meaning as execution order.
-    fn inert_constructor_origin(
+    fn declarator_origin(
         decl: &VariableDeclarator<'a>,
         declaration_kind: VariableDeclarationKind,
         is_body_statement: bool,
         symbol_id: SymbolId,
         ctx: &TraverseCtx<'a>,
     ) -> ValueOrigin {
+        // Save this before later references are visited. By the time we join
+        // declarations the whole statement list has already been traversed.
+        if declaration_kind == VariableDeclarationKind::Let
+            && decl.init.as_ref().is_none_or(|init| ctx.is_expression_undefined(init))
+            && !ctx.state.symbols.seen_references.has_bit(symbol_id.index())
+        {
+            return ValueOrigin::BareLet;
+        }
+
+        // Only direct body statements give traversal order the same meaning as execution order.
         let Some(Expression::ClassExpression(class)) = &decl.init else {
             return ValueOrigin::Other;
         };

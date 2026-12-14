@@ -734,7 +734,7 @@ fn js_parser_test() {
     );
     test(
         "x: while (x) y: while (y) { if (a) continue y; if (b) continue y; }",
-        "for (; x; ) for (; y; ) if (a || b) continue;",
+        "for (; x; ) for (; y; ) a || b;",
     );
     test("if (x ? y : 0) foo()", "x && y && foo();");
     test("if (x ? y : 1) foo()", "(!x || y) && foo();");
@@ -2284,9 +2284,9 @@ fn test_remove_dead_expr_other() {
     test("b: { if (x) a(); else { break b } }", "b: if (x) a(); else break b;");
     test("b: { if (1) a(); else { break b } }", "a();");
     test("b: { if (0) a(); else { break b } }", "");
-    test("b: while (1) if (x) a(); else { continue b }", "for (;;) if (x) a(); else continue;");
+    test("b: while (1) if (x) a(); else { continue b }", "for (;;) x && a();");
     test("b: while (1) if (1) a(); else { continue b }", "for (;;) a();");
-    test("b: while (1) if (0) a(); else { continue b }", "for (;;) continue;");
+    test("b: while (1) if (0) a(); else { continue b }", "for (;;);");
     test("if (1) a(); else { class b {} }", "a();");
     test("if (1) a(); else { debugger }", "a();");
     test("if (1) a(); else { switch (1) { case 1: b() } }", "a();");
