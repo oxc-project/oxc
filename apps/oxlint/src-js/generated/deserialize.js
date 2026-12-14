@@ -38,6 +38,27 @@ class AstNode {
     });
   }
 }
+// V8 initially gives `AstNode` objects space for 10 properties in-object (including `#loc`).
+// When the 7th `AstNode` is created, V8 shrinks that to the most properties any `AstNode`
+// has had so far, for all `AstNode`s created afterwards (V8's in-object slack tracking).
+//
+// If the first nodes deserialized on a thread were all small, all nodes for the rest of
+// the thread's life would get less in-object space, and larger nodes would need an extra
+// allocation for the properties which don't fit. In unlikely event that GC had freed
+// all the earlier nodes by then, V8 would shrink `AstNode`s to no in-object space at all.
+//
+// Prevent this by creating 7 nodes with 10 properties here, so V8 fixes the size at 10
+// before any real nodes are created. Property names don't matter, only the count.
+// Keep the nodes alive in an array until all 7 are created, so GC can't free them
+// before V8 fixes the size.
+{
+  let nodes = [];
+  for (let i = 0; i < 7; i++) {
+    let node = new AstNode("Dummy");
+    node.a = node.b = node.c = node.d = node.e = node.f = node.g = node.h = null;
+    nodes.push(node);
+  }
+}
 
 export function deserializeProgramOnly(buffer, sourceText, sourceStartPos, sourceByteLen) {
   return deserializeWith(buffer, sourceText, sourceStartPos, sourceByteLen, deserializeProgram);
