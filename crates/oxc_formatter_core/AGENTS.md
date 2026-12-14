@@ -114,6 +114,10 @@ The contracts live in the `session/` rustdocs and on `builders::host_frame` / `b
   - A child whose layout must see a part's content gets the part's IR as `DispatchRequest::preformatted` instead, and writes it at the hole itself
 - Host IR written inside a child's IR resolves against the host's roots:
   every such piece is a `host_part`, and every dispatch receiving parts is wrapped in a `host_frame` where the host writes it
+- A host escaping the child's text for its own string context (a JS template literal, HTML's `</script`) rewrites the child's IR (`map_text_in_ir`), not the printed text:
+  an escape widens its text, which the layout counts before printing
+  - Escaping in the printer was prototyped and rejected: the widths still needed this IR walk, on top of the printer's bookkeeping
+  - A sequence the child prints from two texts is matched with the next one (`NextText`)
 
 ## What belongs in core (the boundary)
 

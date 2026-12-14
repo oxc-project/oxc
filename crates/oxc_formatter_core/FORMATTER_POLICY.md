@@ -197,8 +197,9 @@ its start, printed in break mode, measures the rest of the line and clears a pen
 which a line break or a multiline text printed in flat mode leaves behind.
 Without it, the next flat group measures instead and can break where it printed flat, so `oxc_formatter`'s `tests/fixtures/js/jsx/issue-27496.jsx` changes when such groups are dropped.
 
-What walks the texts after formatting (every `map_text_in_ir` caller, and placeholder substitution) sees them one by one,
-so a joined boundary must not form or split what it looks for (a `${` to escape, a placeholder's sentinel, ...).
+What walks the texts after formatting (every `map_text_in_ir` caller, and placeholder substitution) sees each text alone,
+or with the next text of its slice when only tags lie between (`NextText`, for a `${` to escape),
+so a joined boundary must not form what it looks for, and a split one must not split it beyond that (across a line or interned content, a placeholder's sentinel at all).
 
 ## Error semantics
 

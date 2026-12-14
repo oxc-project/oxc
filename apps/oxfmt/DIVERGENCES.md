@@ -2262,6 +2262,28 @@ On the next parse (Prettier's and ours), the block closes there and the rest of 
 An HTML `<script>` body never prints `</script`: one the formatting produces (an embedded template part printed from its cooked value, html-in-js or gql-in-js) prints as `<\/script`.
 Prettier keeps it in html-in-js, css-in-js and markdown-in-js, but a gql-in-js part prints the cooked `</script`, which closes the `<script>` there.
 
+## escaped-dollar-before-attribute-interpolation
+
+- Why: semantics
+- Pin: `conformance/fixtures/angular-in-js/escaped-dollar-before-attribute-interpolation.ts`
+
+```ts
+// input
+@Component({ template: `<span title="\${{ price }}">x</span>` })
+class Attribute {}
+
+// ours
+@Component({ template: `<span title="\${{ price }}">x</span>` })
+class Attribute {}
+
+// prettier
+@Component({ template: `<span title="${{ price }}">x</span>` })
+class Attribute {}
+```
+
+A `$` right before an attribute's `{{ }}` keeps its `\`: the child prints the `$` and the `{{` as two texts, and the template's escape reads the next text, so the two still make a `${` to escape.
+Prettier drops the `\` there: the template then holds a `${{ price }}` expression, an object where the text was (a syntax error for a member access, `${{ item.price }}`).
+
 ## host-part-in-child-root
 
 - Why: semantics
