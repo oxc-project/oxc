@@ -40,6 +40,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0).
 
 ### 🐛 Bug Fixes
 
+- 54b7a5d minifier: Join uninitialized let declarations after folding assignments (#31325) (Dunqing)
 - 92fcaa6 minifier: Inline hoisted var constants after literal property writes (#31317) (Dunqing)
 - 0a3f7bc minifier: Avoid partial IIFE argument substitution (#31249) (Cameron)
 - 91557de minifier: Fix clippy warning in release builds (#31164) (overlookmotel)

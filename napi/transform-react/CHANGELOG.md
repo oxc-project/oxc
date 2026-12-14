@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0).
 
 ### 🐛 Bug Fixes
 
+- 4d45707 transformer/optional-chaining: Preserve the receiver across reassignment (#31338) (Cameron)
 - c0c026a react-compiler: Skip hoisting captured catch parameters (#31235) (Cameron)
 - 38ace54 transformer/react-jsx-source: Use ECMAScript line breaks for JSX locations (#31228) (Cameron)
 - 15eae4b transformer/object-rest-spread: Keep `var` in for loop heads (#29313) (Ashok Ram)

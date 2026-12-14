@@ -24,6 +24,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0).
 - 3f65628 allocator: Fix clippy warnings on 32-bit and big-endian systems (#31155) (overlookmotel)
 - 3648ea7 napi/parser, linter/plugins: Create raw transfer buffers on Rust side (#30892) (overlookmotel)
 
+### ⚡ Performance
+
+- b72bec4 napi/parser, linter/plugins: Fast path for deserializing strings in ASCII head and tail of source text (#31301) (overlookmotel)
+- 2b98053 napi/parser, linter/plugins: Avoid searching source for first non-ASCII byte on JS side (#31300) (overlookmotel)
+
 ### 📚 Documentation
 
 - 629d289 allocator: Clarify wording around freeing memory in fixed-size allocator comments (#31145) (overlookmotel)

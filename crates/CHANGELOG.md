@@ -93,6 +93,8 @@ Each package has its own changelog with only the changes relevant to it:
 
 ### 🐛 Bug Fixes
 
+- 54b7a5d minifier: Join uninitialized let declarations after folding assignments (#31325) (Dunqing)
+- 4d45707 transformer/optional-chaining: Preserve the receiver across reassignment (#31338) (Cameron)
 - 92fcaa6 minifier: Inline hoisted var constants after literal property writes (#31317) (Dunqing)
 - 0a3f7bc minifier: Avoid partial IIFE argument substitution (#31249) (Cameron)
 - c0c026a react-compiler: Skip hoisting captured catch parameters (#31235) (Cameron)
@@ -132,6 +134,8 @@ Each package has its own changelog with only the changes relevant to it:
 
 ### ⚡ Performance
 
+- b72bec4 napi/parser, linter/plugins: Fast path for deserializing strings in ASCII head and tail of source text (#31301) (overlookmotel)
+- 2b98053 napi/parser, linter/plugins: Avoid searching source for first non-ASCII byte on JS side (#31300) (overlookmotel)
 - b8ede63 mangler: Reuse frequent initials in two-character binding names (#31271) (Cameron)
 - 2029b23 minifier: Skip inlining unused pure IIFE bodies (#31257) (Cameron)
 - d97765d minifier: Reuse a sorted `ArenaVec` for function placement scopes (#31256) (Cameron)
