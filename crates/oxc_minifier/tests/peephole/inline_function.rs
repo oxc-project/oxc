@@ -425,6 +425,14 @@ fn block_placement_boundaries() {
 
 #[test]
 fn nested_direct_calls() {
+    test_options_with_iterations(
+        "export function run(x) { return outer(x); }
+        function outer(x) { return inner(x); }
+        function inner(x) { return read(x); }",
+        "export function run(x) { return function(x) { return function(x) { return read(x); }(x); }(x); }",
+        1,
+        &CompressOptions::smallest(),
+    );
     test_smallest(
         "function helper(x) { return transform(x) + 1; } export function run(items) { return items.map(item => helper(item)); }",
         "export function run(items) { return items.map(item => function(x) { return transform(x) + 1; }(item)); }",
@@ -624,6 +632,13 @@ fn nested_call_conflicts_in_one_pass() {
 
 #[test]
 fn nested_call_captures() {
+    test_smallest(
+        "export function run(read) { return outer(read); }
+        function outer(x) { return inner(x); }
+        function inner(x) { return read(x); }",
+        "export function run(read) { return function(x) { return inner(x); }(read); }
+        function inner(x) { return read(x); }",
+    );
     test_same_smallest(
         "export function outer(value) {
             function get() { return value(); }
@@ -698,12 +713,12 @@ fn nested_call_boundaries() {
     test_same_smallest(
         "function f() { return g(); } export const run = () => () => () => () => () => f();",
     );
-    let large = format!(
-        "function f() {{ return {}x{}; }} export const run = () => f();",
-        "g(".repeat(16),
-        ")".repeat(16)
+    let expr = format!("{}x{}", "g(".repeat(16), ")".repeat(16));
+    test_smallest(
+        &format!("function f() {{ return {expr}; }} export const run = y => f();"),
+        &format!("export const run = y => {expr};"),
     );
-    test_same_smallest(&large);
+    test_same_smallest(&format!("function f() {{ return {expr}; }} export const run = x => f();"));
     test_same_options_source_type(
         "function f() { return arguments.callee; } exports.run = () => f();",
         SourceType::cjs(),

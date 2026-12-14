@@ -10,6 +10,8 @@ use oxc_syntax::{operator::UnaryOperator, scope::ScopeId, symbol::SymbolId};
 use super::PeepholeOptimizations;
 use crate::TraverseCtx;
 
+const MAX_FUNCTION_DEPTH: usize = 4;
+
 struct Candidate {
     stmt_idx: usize,
     declarator_idx: Option<u32>,
@@ -62,7 +64,7 @@ impl<'a> PeepholeOptimizations {
             let Some((current, after)) = rest.split_first_mut() else { unreachable!() };
             let mut inliner = FunctionInliner {
                 scopes: &scopes,
-                in_function: false,
+                function_depth: 0,
                 can_place_initializer: matches!(
                     current,
                     Statement::ExpressionStatement(_)
@@ -265,7 +267,6 @@ impl PlacementScopes<'_> {
         func: &Function<'_>,
         scoping: &Scoping,
     ) -> bool {
-        const MAX_FUNCTION_DEPTH: usize = 4;
         let mut path = [from; MAX_FUNCTION_DEPTH];
         let mut depth = 0;
         let mut blocks = false;
@@ -391,8 +392,12 @@ impl<'a> PlacementBindings<'a> {
     }
 
     fn leave(&mut self, start: usize) {
-        for name in &self.stack[start..] {
-            self.names.remove(name);
+        if start == 0 {
+            self.names.clear();
+        } else {
+            for name in &self.stack[start..] {
+                self.names.remove(name);
+            }
         }
         self.stack.truncate(start);
     }
@@ -420,7 +425,6 @@ struct PlacementCheck<'a, 's> {
     function_scope: ScopeId,
     conflict: Option<Ident<'a>>,
     nested: bool,
-    expressions_left: usize,
     rejected: bool,
 }
 
@@ -437,10 +441,9 @@ impl<'a, 's> PlacementCheck<'a, 's> {
             function_scope: func.scope_id(),
             conflict: None,
             nested,
-            expressions_left: usize::MAX,
             rejected: false,
         };
-        if nested || !names.is_empty() {
+        if !names.is_empty() {
             check.visit_function(func, ScopeFlags::Function);
         }
         (!check.rejected).then_some(check)
@@ -449,25 +452,15 @@ impl<'a, 's> PlacementCheck<'a, 's> {
 
 impl<'a> VisitJs<'a> for PlacementCheck<'a, '_> {
     fn visit_statement(&mut self, stmt: &Statement<'a>) {
-        const MAX_EXPRESSIONS_PER_STATEMENT: usize = 32;
-        if self.rejected {
-            return;
+        if !self.rejected {
+            walk_js::walk_statement(self, stmt);
         }
-        let expressions_left = self.expressions_left;
-        if self.nested {
-            self.expressions_left = MAX_EXPRESSIONS_PER_STATEMENT;
-        }
-        walk_js::walk_statement(self, stmt);
-        self.expressions_left = expressions_left;
     }
 
     fn visit_expression(&mut self, expr: &Expression<'a>) {
-        if self.rejected || self.expressions_left == 0 {
-            self.rejected = true;
-            return;
+        if !self.rejected {
+            walk_js::walk_expression(self, expr);
         }
-        self.expressions_left -= 1;
-        walk_js::walk_expression(self, expr);
     }
 
     fn visit_numeric_literal(&mut self, literal: &NumericLiteral<'a>) {
@@ -498,7 +491,7 @@ impl<'a> VisitJs<'a> for PlacementCheck<'a, '_> {
 
 struct FunctionInliner<'a, 's> {
     scopes: &'s PlacementScopes<'a>,
-    in_function: bool,
+    function_depth: usize,
     can_place_initializer: bool,
     destination: ScopeId,
     bindings: &'s mut PlacementBindings<'a>,
@@ -557,7 +550,7 @@ impl<'a> FunctionInliner<'a, '_> {
         result: Option<CallResultBinding<'a, '_>>,
     ) -> Option<ArenaBox<'a, Function<'a>>> {
         if let Some(index) = declarator_idx {
-            if !self.in_function || !self.can_place_initializer {
+            if self.function_depth == 0 || !self.can_place_initializer {
                 return None;
             }
             let Statement::VariableDeclaration(decl) = self.before.get_mut(candidate_stmt_idx)?
@@ -590,7 +583,7 @@ impl<'a> FunctionInliner<'a, '_> {
                 func,
                 &self.bindings.names,
                 self.ctx.scoping(),
-                self.in_function,
+                self.function_depth != 0,
             )?
             .conflict
             {
@@ -646,7 +639,7 @@ impl<'a> FunctionInliner<'a, '_> {
         // outer `SymbolId` with no live uses; mangling rebuilds the function-expression
         // binding from the transformed AST.
         self.remaining -= 1;
-        if !self.in_function && candidate_stmt_idx > self.stmt_idx {
+        if candidate_stmt_idx > self.stmt_idx {
             self.visit_function(&mut func, ScopeFlags::Function);
         }
         self.ctx.replace_expression(expr, Expression::FunctionExpression(func));
@@ -661,11 +654,14 @@ impl<'a> FunctionInliner<'a, '_> {
         visit_body: impl FnOnce(&mut Self),
     ) {
         let Some(scope) = scope else { return };
-        if self.remaining == 0 || !self.scopes.contains_function(scope) {
+        if self.remaining == 0
+            || self.function_depth == MAX_FUNCTION_DEPTH
+            || !self.scopes.contains_function(scope)
+        {
             return;
         }
         let previous = std::mem::replace(&mut self.destination, scope);
-        let was_in_function = std::mem::replace(&mut self.in_function, true);
+        self.function_depth += 1;
         let start = self.bindings.stack.len();
         if let Some(id) = id {
             self.bindings.add(id);
@@ -673,7 +669,7 @@ impl<'a> FunctionInliner<'a, '_> {
         params.bound_names(&mut |id| self.bindings.add(id));
         visit_body(self);
         self.bindings.leave(start);
-        self.in_function = was_in_function;
+        self.function_depth -= 1;
         self.destination = previous;
     }
 
@@ -688,7 +684,7 @@ impl<'a> FunctionInliner<'a, '_> {
         }
         match callee {
             Expression::Identifier(_) => {
-                if (!self.in_function || direct_call)
+                if (self.function_depth == 0 || direct_call)
                     && let Some(index) = self.lookup_candidate(callee)
                 {
                     self.try_place_expression(callee, index, pure, None);
@@ -709,7 +705,7 @@ impl<'a> VisitJsMut<'a> for FunctionInliner<'a, '_> {
         if self.remaining == 0 {
             return;
         }
-        if self.in_function
+        if self.function_depth != 0
             && let Statement::ExpressionStatement(stmt) = it
             && let Expression::CallExpression(call) = &mut stmt.expression
             && matches!(call.callee, Expression::Identifier(_))
@@ -735,7 +731,7 @@ impl<'a> VisitJsMut<'a> for FunctionInliner<'a, '_> {
         if self.remaining == 0 {
             return;
         }
-        if !self.in_function
+        if self.function_depth == 0
             && let Some(index) = self.lookup_candidate(it)
         {
             self.try_place_expression(it, index, None, None);
@@ -770,7 +766,7 @@ impl<'a> VisitJsMut<'a> for FunctionInliner<'a, '_> {
             return;
         }
         if it.shorthand {
-            if self.in_function || it.key.is_specific_id("__proto__") {
+            if self.function_depth != 0 || it.key.is_specific_id("__proto__") {
                 return;
             }
             if let Some(index) = self.lookup_candidate(&it.value)
@@ -805,7 +801,7 @@ impl<'a> VisitJsMut<'a> for FunctionInliner<'a, '_> {
         }
         let Some(scope_id) = it.scope_id.get() else { return };
         if !self.scopes.blocks
-            && !self.in_function
+            && self.function_depth == 0
             && self.ctx.scoping().get_node_id(scope_id) != NodeId::DUMMY
         {
             return;
