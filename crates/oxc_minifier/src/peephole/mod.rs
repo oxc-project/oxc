@@ -28,7 +28,7 @@ use oxc_syntax::{scope::ScopeId, symbol::SymbolId};
 use oxc_allocator::{ArenaVec, TakeIn};
 use oxc_ast::ast::*;
 use oxc_ecmascript::constant_evaluation::{ConstantEvaluation, IsLiteralValue};
-use oxc_ecmascript::side_effects::{MayHaveSideEffects, MayHaveSideEffectsContext};
+use oxc_ecmascript::side_effects::MayHaveSideEffectsContext;
 use oxc_span::GetSpan;
 
 use crate::{Traverse, TraverseCtx, state::BodyFrame};
@@ -88,9 +88,6 @@ impl<'a> PeepholeOptimizations {
     /// cycle — handled at program scope by starting the root prelude unsafe when
     /// the module has loaders (see `enter_program`).
     /// Type-only declarations (`type`, `interface`) are erased and never run.
-    /// A property-write expression statement joins the prelude only under the
-    /// `property_write_side_effects: false` opt-in (see
-    /// `is_prelude_safe_property_write`).
     fn is_declarative_body_statement(stmt: &Statement<'a>, ctx: &TraverseCtx<'a>) -> bool {
         match stmt {
             Statement::EmptyStatement(_)
@@ -108,36 +105,22 @@ impl<'a> PeepholeOptimizations {
             Statement::ExportDefaultDeclaration(e) => {
                 matches!(&e.declaration, ExportDefaultDeclarationKind::FunctionDeclaration(_))
             }
-            // Bundled React code assigns display names before constants are
-            // declared (`Component.displayName = "…"`), and rolldown emits
-            // module-level `const` as `var` (#31308).
-            Statement::ExpressionStatement(e) => {
-                Self::is_prelude_safe_property_write(&e.expression, ctx)
+            // With setter effects disabled, allow `Badge.displayName = "Badge"` (#31308).
+            // Even a pure call or key coercion can read a later hoisted `var` and
+            // affect the write, so require a local identifier, static key and literal.
+            Statement::ExpressionStatement(e) if !ctx.property_write_side_effects() => {
+                let Expression::AssignmentExpression(assign) = &e.expression else { return false };
+                let AssignmentTarget::StaticMemberExpression(member) = &assign.left else {
+                    return false;
+                };
+                assign.operator.is_assign()
+                    && assign.right.is_literal()
+                    && matches!(&member.object, Expression::Identifier(id) if !ctx.is_global_reference(id))
             }
             // Bare declarations route through the shared classifier; anything else
             // (blocks, expressions, control flow) can run user code.
             _ => stmt.as_declaration().is_some_and(Self::is_declarative_declaration),
         }
-    }
-
-    /// Whether an expression-statement expression may stay in a body's
-    /// declarative prelude. Only a plain `=` assignment to a member expression
-    /// (or private field) qualifies, and only under the
-    /// `treeshake.property_write_side_effects: false` opt-in, where the
-    /// bundler declares property writes side-effect free — the same assumption
-    /// that lets the unused-write drop remove them
-    /// (`remove_unused_expression.rs`, `docs/ASSUMPTIONS.md`).
-    ///
-    /// Under the default (`true`), the write could invoke a prototype setter
-    /// (e.g. on `Function.prototype`) that runs a closure observing a later
-    /// hoisted `var` as `undefined`, so the prelude ends. Every other
-    /// statement expression — calls (pure-annotated ones still execute their
-    /// callee), reads, compound assignments, and plain variable writes —
-    /// retains side effects under `may_have_side_effects` and is rejected.
-    fn is_prelude_safe_property_write(expr: &Expression<'a>, ctx: &TraverseCtx<'a>) -> bool {
-        !ctx.property_write_side_effects()
-            && matches!(expr, Expression::AssignmentExpression(_))
-            && !expr.may_have_side_effects(ctx)
     }
 
     /// A `Declaration` runs no user code at evaluation: function/type/interface
