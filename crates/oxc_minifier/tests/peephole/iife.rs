@@ -124,6 +124,10 @@ fn unwrap_iife_statement_parameters() {
         "{ let _0 = y, _1 = x; if (_0 === _1) throw Error(); save(_0, _1) }",
     );
     test(
+        "((x, range, y) => { if (x) throw fail(range); save(y) })(x, { start: read() }, y)",
+        "{ let _0 = x, range = { start: read() }, _1 = y; if (_0) throw fail(range); save(_1) }",
+    );
+    test(
         "for (;;) (x => { if (!x) throw Error(); save(() => x++) })(next())",
         "for (;;) { let x = next(); if (!x) throw Error(); save(() => x++) }",
     );
@@ -157,7 +161,6 @@ fn unwrap_iife_statement_parameters() {
 fn preserve_iife_statement_parameters() {
     for source in [
         "((x, y) => { if (x === y) throw Error(); save(x, y++) })(y, x)",
-        "((x, range, y) => { if (x) throw fail(range); save(y) })(x, { start: read() }, y)",
         "(x => { if (!x) throw Error(); save(x.name) })(() => {})",
         "(x => { if (!x) throw Error(); save(x) })(eval('x'))",
         "(x => { if (!x) throw Error(); eval('x') })(arg())",

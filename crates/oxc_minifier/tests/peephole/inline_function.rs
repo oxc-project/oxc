@@ -2,7 +2,8 @@ use oxc_span::SourceType;
 
 use crate::{
     CompressOptions, CompressOptionsKeepNames, CompressOptionsUnused, TreeShakeOptions,
-    default_options, test, test_options, test_options_source_type, test_same, test_same_options,
+    default_options, test, test_options, test_options_once_with_iterations,
+    test_options_source_type, test_options_with_iterations, test_same, test_same_options,
     test_same_options_source_type, test_same_smallest, test_smallest,
 };
 
@@ -259,6 +260,13 @@ fn keep_names_and_annotations() {
         ..CompressOptions::smallest()
     };
     test_same_options("var helper = function() { return value }; run = () => helper()", &keep_fn);
+    test_same_options(
+        "export function outer(value) {
+            function get() { return value(); }
+            return () => { var value = get(); return value ||= function() {}; };
+        }",
+        &keep_fn,
+    );
     test_options(
         "function foo() { return g(); } console.log(foo());",
         "console.log(g());",
@@ -524,7 +532,68 @@ fn nested_call_liveness_after_branch_folding() {
 }
 
 #[test]
+fn nested_call_conflicts_in_one_pass() {
+    let options = CompressOptions::smallest();
+    let source = "function report(x, range, y) {
+            let diag = make(range.start, range.end, y);
+            x ? error(diag) : warn(diag);
+        }
+        export function run(x, y) { report(x, {start: read(), end: end()}, y) }";
+    let expected = "export function run(x, y) {
+        {
+            let _0 = x, range = {start: read(), end: end()}, _1 = y,
+                diag = make(range.start, range.end, _1);
+            _0 ? error(diag) : warn(diag);
+        }
+    }";
+    test_options_with_iterations(source, expected, 1, &options);
+    let first_pass = CompressOptions { max_iterations: Some(0), ..options };
+    test_options_once_with_iterations(source, expected, 0, &first_pass);
+    test_options_once_with_iterations(
+        "function report(x, data, y) { data && each(data, y, () => use(x, data)); }
+        export function run(x, y) { report(x, read(), y); }",
+        "export function run(x, y) {
+            {
+                let _0 = x, data = read(), _1 = y;
+                data && each(data, _1, () => use(_0, data));
+            }
+        }",
+        0,
+        &first_pass,
+    );
+    test_options_once_with_iterations(
+        "export function outer(value) {
+            function get() { return value(); }
+            return () => { var value = get(); value++; return {value}; };
+        }",
+        "export function outer(value) {
+            return () => { var _0 = value(); return _0++, {value: _0}; };
+        }",
+        0,
+        &first_pass,
+    );
+    test_options_once_with_iterations(
+        source,
+        "export function run(x, y) {
+            {
+                let _0 = x, range = {start: read(), end: end()}, _1 = y;
+                let diag = make(range.start, range.end, _1);
+                _0 ? error(diag) : warn(diag);
+            }
+        }",
+        0,
+        &CompressOptions { join_vars: false, ..first_pass },
+    );
+}
+
+#[test]
 fn nested_call_captures() {
+    test_same_smallest(
+        "export function outer(value) {
+            function get() { return value(); }
+            return value => () => { var value = get(); return value++, {value}; };
+        }",
+    );
     test_smallest(
         "export function outer(value) {
             function get() { return value(); }

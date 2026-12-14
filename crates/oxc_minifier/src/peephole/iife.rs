@@ -638,6 +638,7 @@ impl<'a> PeepholeOptimizations {
 
     pub(super) fn take_iife_block(
         call: &mut CallExpression<'a>,
+        destination: ScopeId,
         ctx: &mut TraverseCtx<'a>,
     ) -> Option<Statement<'a>> {
         if call.optional || (call.pure && ctx.annotations()) {
@@ -687,10 +688,10 @@ impl<'a> PeepholeOptimizations {
             return None;
         }
 
-        let parameters = if params.is_empty() {
-            None
+        let parameter_scope = if params.is_empty() {
+            scope_id
         } else {
-            Some(Self::take_iife_parameters(params, &mut call.arguments, body, scope_id, ctx)?)
+            Self::bind_iife_parameters(params, &call.arguments, body, scope_id, destination, ctx)?
         };
         let mut statements = body.statements.take_in(ctx);
         if let Some(Statement::ReturnStatement(ret)) = statements.last_mut() {
@@ -702,7 +703,45 @@ impl<'a> PeepholeOptimizations {
             }
         }
         ctx.dissolve_iife_scope(scope_id);
-        if let Some((declaration, parameter_scope)) = parameters {
+        if !params.is_empty() {
+            let leading_let = match statements.first_mut() {
+                Some(Statement::VariableDeclaration(first))
+                    if parameter_scope == scope_id
+                        && ctx.options().join_vars
+                        && first.kind == VariableDeclarationKind::Let =>
+                {
+                    Some(first)
+                }
+                _ => None,
+            };
+            let capacity = params.items.len()
+                + leading_let.as_ref().map_or(0, |first| first.declarations.len());
+            let mut declarations = ArenaVec::with_capacity_in(capacity, ctx);
+            for (param, argument) in params.items.drain(..).zip(call.arguments.drain(..)) {
+                declarations.push(VariableDeclarator::new(
+                    param.span,
+                    param.pattern,
+                    None,
+                    Some(argument.into_expression()),
+                    false,
+                    ctx,
+                ));
+            }
+            if let Some(first) = leading_let {
+                declarations.append(&mut first.declarations);
+                first.declarations = declarations;
+                first.span = params.span;
+                return Some(Statement::new_block_statement_with_scope_id(
+                    body.span, statements, scope_id, ctx,
+                ));
+            }
+            let declaration = Statement::new_variable_declaration(
+                params.span,
+                VariableDeclarationKind::Let,
+                declarations,
+                false,
+                ctx,
+            );
             if parameter_scope != scope_id {
                 let block = Statement::new_block_statement_with_scope_id(
                     body.span, statements, scope_id, ctx,
@@ -720,19 +759,22 @@ impl<'a> PeepholeOptimizations {
         Some(Statement::new_block_statement_with_scope_id(body.span, statements, scope_id, ctx))
     }
 
-    fn take_iife_parameters(
+    fn bind_iife_parameters(
         params: &mut FormalParameters<'a>,
-        arguments: &mut ArenaVec<'a, Argument<'a>>,
+        arguments: &ArenaVec<'a, Argument<'a>>,
         body: &mut FunctionBody<'a>,
         scope_id: ScopeId,
+        destination: ScopeId,
         ctx: &mut TraverseCtx<'a>,
-    ) -> Option<(Statement<'a>, ScopeId)> {
+    ) -> Option<ScopeId> {
         let scoping = ctx.scoping();
         let flags = scoping.scope_flags(scope_id);
         if (!flags.is_arrow() && !flags.is_strict_mode())
-            || ctx.current_scope_flags().contains_direct_eval()
+            || scoping.scope_flags(destination).contains_direct_eval()
             || (!flags.is_strict_mode()
-                && ctx.ancestor_scopes().any(|scope| scoping.scope_flags(scope).is_with()))
+                && scoping
+                    .scope_ancestors(destination)
+                    .any(|scope| scoping.scope_flags(scope).is_with()))
             || !ctx.supports_feature(ESFeature::ES2015BlockScoping)
             || !ctx.options().treeshake.manual_pure_functions.is_empty()
             || arguments.iter().any(|arg| {
@@ -749,10 +791,7 @@ impl<'a> PeepholeOptimizations {
             rejected: false,
         };
         check.visit_arguments(arguments);
-        if check.rejected
-            || (check.conflicts.len() > 1
-                && !arguments.iter().all(|arg| matches!(arg, Argument::Identifier(_))))
-        {
+        if check.rejected {
             return None;
         }
         for param in &params.items {
@@ -769,40 +808,23 @@ impl<'a> PeepholeOptimizations {
 
         let mut conflicts = check.conflicts;
         let parameter_scope = if check.needs_outer_scope {
-            let outer = ctx.create_child_scope_of_current(ScopeFlags::empty());
+            let outer = ctx.scoping.create_child_scope(destination, ScopeFlags::empty());
             ctx.reparent_scope(scope_id, outer);
             outer
         } else {
             scope_id
         };
-        let mut declarations = ArenaVec::with_capacity_in(params.items.len(), ctx);
-        for (param, argument) in params.items.drain(..).zip(arguments.drain(..)) {
-            let mut pattern = param.pattern;
-            let BindingPattern::BindingIdentifier(id) = &mut pattern else { unreachable!() };
+        for param in &mut params.items {
+            let BindingPattern::BindingIdentifier(id) = &mut param.pattern else { unreachable!() };
             let symbol_id = id.symbol_id();
             if let Some(name) = conflicts.get_mut(&symbol_id) {
                 id.name = ctx.rename_local_binding(symbol_id);
                 *name = id.name;
             }
             ctx.make_iife_parameter_lexical(symbol_id, parameter_scope);
-            declarations.push(VariableDeclarator::new(
-                param.span,
-                pattern,
-                None,
-                Some(argument.into_expression()),
-                false,
-                ctx,
-            ));
         }
         Self::rename_local_references(&conflicts, body, ctx);
-        let declaration = Statement::new_variable_declaration(
-            params.span,
-            VariableDeclarationKind::Let,
-            declarations,
-            false,
-            ctx,
-        );
-        Some((declaration, parameter_scope))
+        Some(parameter_scope)
     }
 
     pub(super) fn rename_local_references(
