@@ -1,7 +1,7 @@
 use oxc_allocator::ArenaVec;
 use oxc_ast::ast::{
-    AssignmentExpression, ChainElement, Expression, ForStatementLeft, IdentifierReference,
-    SequenceExpression, SimpleAssignmentTarget, UnaryOperator,
+    AssignmentExpression, AssignmentTarget, ChainElement, Expression, ForStatementLeft,
+    IdentifierReference, SequenceExpression, SimpleAssignmentTarget, UnaryOperator,
 };
 use oxc_span::Span;
 use oxc_str::{JSStr, Str};
@@ -259,6 +259,7 @@ impl<'a> PeepholeOptimizations {
             Expression::AssignmentExpression(assign),
             Expression::AssignmentExpression(copy),
         ) = (&*prev, &mut *next)
+            && !matches!(copy.left, AssignmentTarget::ComputedMemberExpression(_))
         {
             if !can_forward
                 || !copy.operator.is_assign()
@@ -417,14 +418,38 @@ impl<'a> PeepholeOptimizations {
                 }
                 Expression::AwaitExpression(await_expr) => &mut await_expr.argument,
                 Expression::YieldExpression(yield_expr) => yield_expr.argument.as_mut()?,
-                other if allow_member => Self::member_base_mut(other)?,
+                other if allow_member => Self::member_read_mut(other, ctx)?,
                 _ => return None,
             };
         }
     }
 
-    fn member_base_mut<'e>(expr: &'e mut Expression<'a>) -> Option<&'e mut Expression<'a>> {
+    fn can_reorder_write_object(object: &Expression<'a>, ctx: &TraverseCtx<'a>) -> bool {
+        let Expression::Identifier(ident) = object else { return false };
+        let Some(id) = Self::collapsible_local(ident, ctx) else { return false };
+        !ctx.state.symbols.references(id).has_writes()
+            && !ctx.state.symbols.is_implicitly_observable(id)
+            && !ctx.scoping().symbol_flags(id).is_import()
+            && !Self::read_crosses_function_boundary(
+                ctx.current_scope_id(),
+                ctx.scoping().symbol_scope_id(id),
+                ctx,
+            )
+    }
+
+    fn member_read_mut<'e>(
+        expr: &'e mut Expression<'a>,
+        ctx: &TraverseCtx<'a>,
+    ) -> Option<&'e mut Expression<'a>> {
         let call = match expr {
+            Expression::AssignmentExpression(assign) => {
+                let AssignmentTarget::ComputedMemberExpression(member) = &mut assign.left else {
+                    return None;
+                };
+                return (member.expression.is_identifier_reference()
+                    && Self::can_reorder_write_object(&member.object, ctx))
+                .then_some(&mut member.expression);
+            }
             Expression::CallExpression(call) => call,
             Expression::ChainExpression(chain) => match &mut chain.expression {
                 ChainElement::CallExpression(call) => call,
