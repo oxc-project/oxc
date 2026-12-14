@@ -465,6 +465,17 @@ impl<'a> PeepholeOptimizations {
         Self::is_pure_primitive_literal(expr) || expr.is_no_substitution_template()
     }
 
+    fn is_sole_iife_parameter_read(
+        expr: &Expression<'a>,
+        param: &FormalParameter<'a>,
+        scoping: &Scoping,
+    ) -> bool {
+        let Expression::Identifier(ident) = expr else { return false };
+        let BindingPattern::BindingIdentifier(id) = &param.pattern else { unreachable!() };
+        scoping.get_resolved_reference_ids(id.symbol_id()) == [ident.reference_id()]
+            && scoping.symbol_redeclarations(id.symbol_id()).is_empty()
+    }
+
     fn inline_iife_arguments(
         params: &FormalParameters<'a>,
         arguments: &mut [Argument<'a>],
@@ -478,8 +489,23 @@ impl<'a> PeepholeOptimizations {
             FirstRead { reference_id: ReferenceId, index: usize },
         }
 
-        let mut plan = Plan::Literals(ArenaVec::new_in(ctx));
         let scoping = ctx.scoping();
+        if let Expression::AssignmentExpression(assign) = body
+            && assign.operator.is_assign()
+            && !is_pure
+            && (flags.is_arrow() || flags.is_strict_mode())
+            && let [target, value] = params.items.as_slice()
+            && let [object_arg, value_arg] = arguments
+            && Self::is_sole_iife_parameter_read(&assign.right, value, scoping)
+            && let AssignmentTarget::StaticMemberExpression(member) = &mut assign.left
+            && Self::is_sole_iife_parameter_read(&member.object, target, scoping)
+        {
+            ctx.replace_static_write_object(member, object_arg.to_expression_mut().take_in(ctx));
+            ctx.replace_expression(&mut assign.right, value_arg.to_expression_mut().take_in(ctx));
+            return true;
+        }
+
+        let mut plan = Plan::Literals(ArenaVec::new_in(ctx));
         for (index, param) in params.items.iter().enumerate() {
             let BindingPattern::BindingIdentifier(id) = &param.pattern else { unreachable!() };
             let symbol_id = id.symbol_id();
