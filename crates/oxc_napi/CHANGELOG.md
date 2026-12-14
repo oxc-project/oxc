@@ -4,6 +4,30 @@ All notable changes to this package will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0).
 
+## [0.163.0] - 2026-12-14
+
+### 💥 BREAKING CHANGES
+
+- 147b401 allocator: [**BREAKING**] Release fixed-size blocks in `Arena`'s drop (#31074) (overlookmotel)
+
+### 🚀 Features
+
+- b963584 allocator, napi/parser, oxlint/plugins: Fixed-size allocators use `mmap` on Linux (#31150) (overlookmotel)
+
+### 🐛 Bug Fixes
+
+- d5d6a69 linter/plugins: Create buffers for JS plugins without NAPI-RS `Uint8Array` (#31168) (overlookmotel)
+- 782bd2c napi/parser, linter/plugins: `rawTransferSupported` return false for Electron (#31077) (overlookmotel)
+- 3648ea7 napi/parser, linter/plugins: Create raw transfer buffers on Rust side (#30892) (overlookmotel)
+
+### ⚡ Performance
+
+- 26c7696 linter/plugins: Send `ArrayBuffer` to JS instead of `Uint8Array` (#31170) (overlookmotel)
+- 3979c0e napi/parser, linter/plugins: Use `ArrayBuffer` for passing buffer to Rust in raw transfer (#30893) (overlookmotel)
+- 0e9514b napi/parser, linter/plugins: Receive raw transfer buffer via `RawTransferBuffer` (#30891) (overlookmotel)
+
+Full release notes: [0.163.0](https://github.com/oxc-project/oxc/blob/main/crates/CHANGELOG.md#01630---2026-12-14)
+
 ## [0.162.0] - 2026-12-07
 
 ### 🚀 Features
