@@ -2032,10 +2032,12 @@ fn get_constants(schema: &Schema) -> Constants {
     }
 }
 
-/// Visitor that instantiates AST node objects with a `range` field with `new AstNode(type)`
-/// (or `Object.create(AstNode.prototype)` if `type` is not the first property).
+/// Visitor that instantiates AST node objects with `new AstNode(type)`.
 /// `AstNode` caches `loc` in a private `#loc` field without post-creation V8 Map transitions
 /// or 4-slot `Object.create` overflow.
+///
+/// AST node objects are object literals with `type` as first property and a `range` field.
+/// Other objects (e.g. `NameSpan`) are left as plain object literals.
 ///
 /// Each object literal is replaced with a sequence expression which instantiates `AstNode`
 /// and assigns its remaining properties in order, using a temp var:
@@ -2083,56 +2085,25 @@ impl<'a> LocFieldAdder<'a> {
     }
 
     /// Create sequence expression which instantiates `new AstNode(type)`
-    /// (or `Object.create(AstNode.prototype)` when `type` is not first)
     /// and assigns remaining properties of `obj_expr` to it, using temp var `temp`.
+    ///
+    /// `obj_expr` must be an AST node object (see [`Self::is_ast_node`]).
     fn create_node(&self, obj_expr: ObjectExpression<'a>, temp: Ident<'a>) -> Expression<'a> {
         let mut exprs = ArenaVec::new_in(&self.ast);
 
-        let is_type_first = matches!(
-            obj_expr.properties.first(),
-            Some(ObjectPropertyKind::ObjectProperty(prop))
-                if matches!(&prop.key, PropertyKey::StaticIdentifier(id) if id.name == "type")
-        );
-
+        // `new AstNode(type)`
         let mut props = obj_expr.properties.into_iter();
-        let init_node = if is_type_first {
-            // `new AstNode(type)`
-            let Some(ObjectPropertyKind::ObjectProperty(first_prop)) = props.next() else {
-                unreachable!()
-            };
-            let type_arg = Argument::from(first_prop.unbox().value);
-            Expression::new_new_expression(
-                SPAN,
-                Expression::new_identifier(SPAN, "AstNode", &self.ast),
-                None,
-                ArenaVec::from_iter_in([type_arg], &self.ast),
-                &self.ast,
-            )
-        } else {
-            // Use `Object.create(AstNode.prototype)` so that no `type: null` property is added
-            let callee = Expression::new_static_member_expression(
-                SPAN,
-                Expression::new_identifier(SPAN, "Object", &self.ast),
-                IdentifierName::new(SPAN, "create", &self.ast),
-                false,
-                &self.ast,
-            );
-            let proto = Argument::from(Expression::new_static_member_expression(
-                SPAN,
-                Expression::new_identifier(SPAN, "AstNode", &self.ast),
-                IdentifierName::new(SPAN, "prototype", &self.ast),
-                false,
-                &self.ast,
-            ));
-            Expression::new_call_expression(
-                SPAN,
-                callee,
-                None,
-                ArenaVec::from_iter_in([proto], &self.ast),
-                false,
-                &self.ast,
-            )
+        let Some(ObjectPropertyKind::ObjectProperty(type_prop)) = props.next() else {
+            unreachable!()
         };
+        let type_arg = Argument::from(type_prop.unbox().value);
+        let init_node = Expression::new_new_expression(
+            SPAN,
+            Expression::new_identifier(SPAN, "AstNode", &self.ast),
+            None,
+            ArenaVec::from_iter_in([type_arg], &self.ast),
+            &self.ast,
+        );
 
         let target = AssignmentTarget::new_assignment_target_identifier(SPAN, temp, &self.ast);
         exprs.push(Expression::new_assignment_expression(
@@ -2186,6 +2157,36 @@ impl<'a> LocFieldAdder<'a> {
 
         exprs.push(Expression::new_identifier(SPAN, temp, &self.ast));
         Expression::new_sequence_expression(SPAN, exprs, &self.ast)
+    }
+
+    /// Check if object literal is an AST node object.
+    ///
+    /// AST node objects have `type` as first property, and a `range` field
+    /// (`...(RANGE && { range: [start, end] })`).
+    fn is_ast_node(obj_expr: &ObjectExpression<'a>) -> bool {
+        // Check first field is `type`
+        if !matches!(
+            obj_expr.properties.first(),
+            Some(ObjectPropertyKind::ObjectProperty(prop))
+                if matches!(&prop.key, PropertyKey::StaticIdentifier(id) if id.name == "type")
+        ) {
+            return false;
+        }
+
+        // Check has range field
+        obj_expr.properties[1..].iter().any(|prop| {
+            if let ObjectPropertyKind::SpreadProperty(spread) = prop
+                && let Expression::ParenthesizedExpression(paren_expr) = &spread.argument
+                && let Expression::LogicalExpression(logical_expr) = &paren_expr.expression
+                && logical_expr.operator == LogicalOperator::And
+                && let Expression::Identifier(ident) = &logical_expr.left
+                && ident.name == "RANGE"
+            {
+                true
+            } else {
+                false
+            }
+        })
     }
 
     /// Create expression which defines property `prop` on temp var `temp`.
@@ -2336,25 +2337,11 @@ impl<'a> VisitMut<'a> for LocFieldAdder<'a> {
     }
 
     fn visit_expression(&mut self, expr: &mut Expression<'a>) {
-        // Check if expression is object with `range` field (`...(RANGE && { range: [start, end] })`)
         let Expression::ObjectExpression(obj_expr) = expr else {
             walk_mut::walk_expression(self, expr);
             return;
         };
-        let has_range_field = obj_expr.properties.iter().any(|prop| {
-            if let ObjectPropertyKind::SpreadProperty(spread) = prop
-                && let Expression::ParenthesizedExpression(paren_expr) = &spread.argument
-                && let Expression::LogicalExpression(logical_expr) = &paren_expr.expression
-                && logical_expr.operator == LogicalOperator::And
-                && let Expression::Identifier(ident) = &logical_expr.left
-                && ident.name == "RANGE"
-            {
-                true
-            } else {
-                false
-            }
-        });
-        if !has_range_field {
+        if !Self::is_ast_node(obj_expr) {
             walk_mut::walk_expression(self, expr);
             return;
         }
