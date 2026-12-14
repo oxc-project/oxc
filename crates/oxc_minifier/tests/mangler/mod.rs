@@ -449,6 +449,18 @@ fn commonjs_wrapper_names() {
 }
 
 #[test]
+fn wide_scope_leaves_the_first_slot_free_for_sibling_parameters() {
+    let locals = (0..54).map(|index| format!("local{index}")).collect::<Vec<_>>().join(",");
+    let source = format!(
+        "function outer(captured) {{ var {locals}; return [left => left + captured, right => right]; }}"
+    );
+    let options = MangleOptions::default();
+    let mangled = mangle_script(&source, &options);
+    assert!(mangled.contains("[(e) => e + i, (e) => e]"), "{mangled}");
+    assert_eq!(mangle_script(&mangled, &options), mangled);
+}
+
+#[test]
 fn reused_slot_becomes_live_in_a_nested_scope() {
     // A sibling can reuse the local's slot. Its captured parameter then needs
     // that slot in the arrow, but the next sibling is free to reuse it again.

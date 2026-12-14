@@ -17,7 +17,7 @@ use oxc_ast::{
 };
 use oxc_data_structures::inline_string::InlineString;
 use oxc_ecmascript::BoundNames;
-use oxc_semantic::{AstNodes, Scoping, Semantic, SemanticBuilder, Stats, SymbolId};
+use oxc_semantic::{AstNodes, ScopeId, Scoping, Semantic, SemanticBuilder, Stats, SymbolId};
 use oxc_span::SourceType;
 use oxc_str::{ArenaIdentHashSet, CompactStr, Ident};
 
@@ -391,7 +391,7 @@ impl<'t> Mangler<'t> {
     /// - **generate names**: `e, t, n, r, …` (base54), skipping any that collide with a keyword,
     ///   a global like `log`, an export, a kept name, or an eval-visible name.
     /// - **apply names**: shortest-*length* names to the hottest slots; within one length, in
-    ///   source order. Here the live slots are 1 char, assigned in declaration order:
+    ///   slot order. Here the live slots are 1 char, assigned in declaration order:
     /// ```js
     /// function C(e) {
     ///   for (var t = 0; t < e; t++) log(t);
@@ -682,6 +682,9 @@ impl<'a> SlotAssignment<'a> {
             tmp_bindings.sort_unstable();
 
             let slot = slot_liveness.len();
+            if slot < base54::FIRST_BASE && tmp_bindings.len() > base54::FIRST_BASE {
+                Self::prefer_locals_for_early_slots(&mut tmp_bindings, scope_id, scoping);
+            }
 
             reusable_slots.clear();
             reusable_slots.extend(
@@ -804,6 +807,27 @@ impl<'a> SlotAssignment<'a> {
         let total_slots = slot_liveness.len();
         Self { slots, total_slots, eval_reserved_names }
     }
+
+    fn prefer_locals_for_early_slots(
+        bindings: &mut [SymbolId],
+        scope_id: ScopeId,
+        scoping: &Scoping,
+    ) {
+        const REUSABLE_PREFIX: usize = 4;
+        let mut local_count = 0;
+        for index in 0..bindings.len() {
+            if scoping
+                .get_resolved_references(bindings[index])
+                .all(|reference| reference.scope_id() == scope_id)
+            {
+                bindings.swap(local_count, index);
+                local_count += 1;
+                if local_count == REUSABLE_PREFIX {
+                    break;
+                }
+            }
+        }
+    }
 }
 
 impl<'a> SlotRanking<'a> {
@@ -877,8 +901,8 @@ impl<'a, const CAPACITY: usize> NameTable<'a, CAPACITY> {
 
     /// Phase 5: give each slot its name and rewrite every reference to it.
     ///
-    /// Names are bucketed by length and, within a bucket, handed out in source order (slot number
-    /// == declaration order). Symbols declared near each other thus get near-identical names,
+    /// Names are bucketed by length and, within a bucket, handed out in slot order (usually
+    /// declaration order). Symbols declared near each other thus get near-identical names,
     /// which gzip compresses better — the trick is from Closure Compiler's `RenameVars`:
     /// <https://github.com/google/closure-compiler/blob/c383a3a1d2fce33b6c778ef76b5a626e07abca41/src/com/google/javascript/jscomp/RenameVars.java#L475-L483>
     fn apply(self, allocator: &'a Allocator, scoping: &mut Scoping, ranking: &SlotRanking) {
@@ -898,7 +922,7 @@ impl<'a, const CAPACITY: usize> NameTable<'a, CAPACITY> {
 
             debug_assert_eq!(symbols_renamed_in_this_batch.len(), slice_of_same_len_strings.len());
 
-            // ...but hand the names out in source order, so neighbours get similar names.
+            // ...but hand the names out in slot order, so neighbours get similar names.
             sort_batch_by_slot(&mut symbols_renamed_in_this_batch);
 
             for (symbol_to_rename, new_name) in
@@ -912,7 +936,7 @@ impl<'a, const CAPACITY: usize> NameTable<'a, CAPACITY> {
     }
 }
 
-/// Sort a batch of renamed symbols into source order (by slot).
+/// Sort a batch of renamed symbols into slot order.
 ///
 /// Non-generic free fn, so the sort implementation is compiled once, rather than once per
 /// `NameTable` `CAPACITY` instantiation (the `apply` caller is generic over `CAPACITY`).
