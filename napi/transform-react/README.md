@@ -107,6 +107,7 @@ omitted.
 | --------------------------- | ------------------------------------- | ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `compilationMode`           | `string`                              | `"infer"`                 | Select which functions to compile: `"infer"`, `"syntax"`, `"annotation"`, or `"all"`.                                                                                                        |
 | `panicThreshold`            | `string`                              | `"none"`                  | Select which diagnostics abort the transform: `"none"`, `"critical_errors"`, or `"all_errors"`.                                                                                              |
+| `bailoutOn`                 | `string[]`                            | `[]`                      | Additional validation categories that trigger a function bailout in any output mode.                                                                                                         |
 | `reportDiagnostics`         | `boolean`                             | `false`                   | Include recoverable React Compiler diagnostics (skipped functions, rule suppressions, lint findings) in `result.errors` while still emitting code. Fatal diagnostics are always reported.    |
 | `reportCompilationOutcomes` | `boolean`                             | `false`                   | Include a per-function React Compiler decision in `result.compilationOutcomes`.                                                                                                              |
 | `target`                    | `string` or `ReactCompilerMetaTarget` | `"19"`                    | Target React `"17"`, `"18"`, `"19"`, or a Meta-internal runtime.                                                                                                                             |
@@ -165,6 +166,41 @@ interface ReactCompilerDynamicGating {
 
 Unset environment properties retain the compiler defaults shown here.
 
+These checks are report-only by default. To skip optimization of a function
+when a check finds a violation, enable the check in `reactCompiler.environment`
+and add its category to `reactCompiler.bailoutOn`.
+
+| Environment option                          | Category (`error.code.name`)   |
+| ------------------------------------------- | ------------------------------ |
+| `validateNoSetStateInEffects`               | `EffectSetState`               |
+| `validateNoDerivedComputationsInEffects`    | `EffectDerivationsOfState`     |
+| `validateNoDerivedComputationsInEffectsExp` | `EffectDerivationsOfState`     |
+| `validateExhaustiveEffectDependencies`      | `EffectExhaustiveDependencies` |
+| `validateNoVoidUseMemo`                     | `VoidUseMemo`                  |
+| `validateNoJsxInTryStatements`              | `ErrorBoundaries`              |
+| `validateStaticComponents`                  | `StaticComponents`             |
+
+`bailoutOn` accepts only the categories above. It cannot disable required bailouts
+or enable checks. With the default `panicThreshold: "none"`, the compiler
+continues with other functions. Both stricter thresholds make these
+error-severity bailouts fatal. Use `reportDiagnostics: true` to see recoverable
+findings in `result.errors`, regardless of whether they caused a bailout.
+
+The first bailout diagnostic supplies the function’s `reason`. The compiler
+checks all bailout diagnostics against `panicThreshold`, including those
+recorded before a later pass stops compilation. Report-only findings do not
+count toward the threshold.
+
+To retain the previous bailout behavior for stable derived-state or effect
+dependency checks, include `"EffectDerivationsOfState"` or
+`"EffectExhaustiveDependencies"`, respectively. Manual memoization dependency
+violations (`MemoDependencies`) still cause a bailout. In emitting modes, enabling
+both derived-state checks can produce two findings for the same update.
+
+Lint mode reports the bailouts that would prevent optimization and applies the
+same `panicThreshold` rules. A fatal bailout stops analysis of the remaining
+functions in the file. SSR removes effect calls before these checks run.
+
 | Option                                          | Type       | Default     | Description                                                                                                     |
 | ----------------------------------------------- | ---------- | ----------- | --------------------------------------------------------------------------------------------------------------- |
 | `customMacros`                                  | `string[]` | Unset       | Name macro-like functions whose calls and operands must stay together during compilation.                       |
@@ -179,11 +215,11 @@ Unset environment properties retain the compiler defaults shown here.
 | `validateRefAccessDuringRender`                 | `boolean`  | `true`      | Validate that ref values are not accessed during render.                                                        |
 | `validateNoSetStateInRender`                    | `boolean`  | `true`      | Validate that state setters are not called unconditionally during render.                                       |
 | `enableUseKeyedState`                           | `boolean`  | `false`     | Recommend keyed state when reporting render-time state resets.                                                  |
-| `validateNoSetStateInEffects`                   | `boolean`  | `false`     | In lint mode, validate that state setters are not called synchronously in effects.                              |
+| `validateNoSetStateInEffects`                   | `boolean`  | `false`     | Report synchronous state setters in effects.                                                                    |
 | `validateNoDerivedComputationsInEffects`        | `boolean`  | `false`     | Validate that effects are not used to calculate data that can be derived during render.                         |
-| `validateNoDerivedComputationsInEffectsExp`     | `boolean`  | `false`     | In lint mode, enable the experimental form of derived-computation validation.                                   |
-| `validateNoJsxInTryStatements`                  | `boolean`  | `false`     | In lint mode, validate against creating JSX inside `try` blocks.                                                |
-| `validateStaticComponents`                      | `boolean`  | `false`     | In lint mode, validate against dynamically creating components during render.                                   |
+| `validateNoDerivedComputationsInEffectsExp`     | `boolean`  | `false`     | Report derived computations in effects using the experimental analysis.                                         |
+| `validateNoJsxInTryStatements`                  | `boolean`  | `false`     | Report JSX created inside `try` blocks.                                                                         |
+| `validateStaticComponents`                      | `boolean`  | `false`     | Report components created dynamically during render.                                                            |
 | `validateNoCapitalizedCalls`                    | `string[]` | Unset       | Validate capitalized function calls. The array adds allowed names; `[]` enables validation without extra names. |
 | `validateBlocklistedImports`                    | `string[]` | Unset       | Bail out files that import any listed module.                                                                   |
 | `validateSourceLocations`                       | `boolean`  | Unsupported | Accepted for upstream option compatibility but currently has no effect.                                         |

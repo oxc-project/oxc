@@ -4,8 +4,88 @@ input_file: crates/oxc_react_compiler/fixtures/exhaustive-deps/error.exhaustive-
 ---
 Diagnostics:
 
-OxcDiagnostic { inner: OxcDiagnosticInner { message: "Found extra effect dependencies", labels: [LabeledSpan { label: Some("Functions returned from `useEffectEvent` must not be included in the dependency array. Remove `effectEvent` from the dependencies."), span: Span { start: 354, end: 365 }, primary: true }], help: Some("Extra dependencies can cause an effect to fire more often than it should, resulting in performance problems such as excessive renders and side effects"), note: Some("React Compiler skipped optimizing this component or hook"), severity: Error, code: OxcCode { scope: Some("react-compiler"), number: Some("EffectExhaustiveDependencies") }, url: Some("https://react.dev/reference/eslint-plugin-react-hooks/lints/exhaustive-deps") } }
-OxcDiagnostic { inner: OxcDiagnosticInner { message: "Found extra effect dependencies", labels: [LabeledSpan { label: Some("Functions returned from `useEffectEvent` must not be included in the dependency array. Remove `effectEvent2` from the dependencies."), span: Span { start: 466, end: 478 }, primary: true }], help: Some("Extra dependencies can cause an effect to fire more often than it should, resulting in performance problems such as excessive renders and side effects"), note: Some("React Compiler skipped optimizing this component or hook"), severity: Error, code: OxcCode { scope: Some("react-compiler"), number: Some("EffectExhaustiveDependencies") }, url: Some("https://react.dev/reference/eslint-plugin-react-hooks/lints/exhaustive-deps") } }
-OxcDiagnostic { inner: OxcDiagnosticInner { message: "Found extra effect dependencies", labels: [LabeledSpan { label: Some("Unnecessary dependency `y`"), span: Span { start: 598, end: 599 }, primary: true }], help: Some("Extra dependencies can cause an effect to fire more often than it should, resulting in performance problems such as excessive renders and side effects"), note: Some("React Compiler skipped optimizing this component or hook"), severity: Error, code: OxcCode { scope: Some("react-compiler"), number: Some("EffectExhaustiveDependencies") }, url: Some("https://react.dev/reference/eslint-plugin-react-hooks/lints/exhaustive-deps") } }
+OxcDiagnostic { inner: OxcDiagnosticInner { message: "Found extra effect dependencies", labels: [LabeledSpan { label: Some("Functions returned from `useEffectEvent` must not be included in the dependency array. Remove `effectEvent` from the dependencies."), span: Span { start: 354, end: 365 }, primary: true }], help: Some("Extra dependencies can cause an effect to fire more often than it should, resulting in performance problems such as excessive renders and side effects"), note: None, severity: Error, code: OxcCode { scope: Some("react-compiler"), number: Some("EffectExhaustiveDependencies") }, url: Some("https://react.dev/reference/eslint-plugin-react-hooks/lints/exhaustive-deps") } }
+OxcDiagnostic { inner: OxcDiagnosticInner { message: "Found extra effect dependencies", labels: [LabeledSpan { label: Some("Functions returned from `useEffectEvent` must not be included in the dependency array. Remove `effectEvent2` from the dependencies."), span: Span { start: 466, end: 478 }, primary: true }], help: Some("Extra dependencies can cause an effect to fire more often than it should, resulting in performance problems such as excessive renders and side effects"), note: None, severity: Error, code: OxcCode { scope: Some("react-compiler"), number: Some("EffectExhaustiveDependencies") }, url: Some("https://react.dev/reference/eslint-plugin-react-hooks/lints/exhaustive-deps") } }
+OxcDiagnostic { inner: OxcDiagnosticInner { message: "Found extra effect dependencies", labels: [LabeledSpan { label: Some("Unnecessary dependency `y`"), span: Span { start: 598, end: 599 }, primary: true }], help: Some("Extra dependencies can cause an effect to fire more often than it should, resulting in performance problems such as excessive renders and side effects"), note: None, severity: Error, code: OxcCode { scope: Some("react-compiler"), number: Some("EffectExhaustiveDependencies") }, url: Some("https://react.dev/reference/eslint-plugin-react-hooks/lints/exhaustive-deps") } }
 
-No changes.
+import { c as _c } from "react/compiler-runtime";
+// @validateExhaustiveEffectDependencies:"all"
+import { useEffect, useEffectEvent } from "react";
+function Component(t0) {
+	const $ = _c(17);
+	const { x, y, z } = t0;
+	let t1;
+	if ($[0] !== x) {
+		t1 = () => {
+			log(x);
+		};
+		$[0] = x;
+		$[1] = t1;
+	} else {
+		t1 = $[1];
+	}
+	const effectEvent = useEffectEvent(t1);
+	let t2;
+	if ($[2] !== y) {
+		t2 = (z_0) => {
+			log(y, z_0);
+		};
+		$[2] = y;
+		$[3] = t2;
+	} else {
+		t2 = $[3];
+	}
+	const effectEvent2 = useEffectEvent(t2);
+	let t3;
+	let t4;
+	if ($[4] !== effectEvent) {
+		t3 = () => {
+			effectEvent();
+		};
+		t4 = [effectEvent];
+		$[4] = effectEvent;
+		$[5] = t3;
+		$[6] = t4;
+	} else {
+		t3 = $[5];
+		t4 = $[6];
+	}
+	useEffect(t3, t4);
+	let t5;
+	let t6;
+	if ($[7] !== effectEvent2 || $[8] !== z) {
+		t5 = () => {
+			effectEvent2(z);
+		};
+		t6 = [effectEvent2, z];
+		$[7] = effectEvent2;
+		$[8] = z;
+		$[9] = t5;
+		$[10] = t6;
+	} else {
+		t5 = $[9];
+		t6 = $[10];
+	}
+	useEffect(t5, t6);
+	let t7;
+	if ($[11] !== effectEvent2 || $[12] !== z) {
+		t7 = () => {
+			effectEvent2(z);
+		};
+		$[11] = effectEvent2;
+		$[12] = z;
+		$[13] = t7;
+	} else {
+		t7 = $[13];
+	}
+	let t8;
+	if ($[14] !== y || $[15] !== z) {
+		t8 = [y, z];
+		$[14] = y;
+		$[15] = z;
+		$[16] = t8;
+	} else {
+		t8 = $[16];
+	}
+	useEffect(t7, t8);
+}

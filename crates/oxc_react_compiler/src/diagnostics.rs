@@ -89,6 +89,39 @@ impl ErrorCategory {
         }
     }
 
+    /// Whether a finding in this category makes a rewrite unsafe or unsupported.
+    pub const fn requires_bailout(self) -> bool {
+        match self {
+            Self::EffectSetState
+            | Self::EffectDerivationsOfState
+            | Self::EffectExhaustiveDependencies
+            | Self::ErrorBoundaries
+            | Self::StaticComponents
+            | Self::VoidUseMemo => false,
+
+            // Rules of React violations can make introducing memoization unsafe.
+            Self::Hooks
+            | Self::CapitalizedCalls
+            | Self::UseMemo
+            | Self::PreserveManualMemo
+            | Self::MemoDependencies
+            | Self::IncompatibleLibrary
+            | Self::Immutability
+            | Self::Globals
+            | Self::Refs
+            | Self::Purity
+            | Self::RenderSetState => true,
+
+            Self::Invariant
+            | Self::Todo
+            | Self::Syntax
+            | Self::UnsupportedSyntax
+            | Self::Config
+            | Self::Gating
+            | Self::Suppression => true,
+        }
+    }
+
     /// Displayed severity, matching the TS compiler's `getRuleForCategory()`.
     /// `PreserveManualMemo` displays as an error but does not count towards
     /// `panicThreshold: critical_errors` (see [`has_critical_errors`]).
@@ -149,7 +182,7 @@ impl ErrorCategory {
         }
     }
 
-    const fn default_note(self) -> &'static str {
+    const fn bailout_note(self) -> &'static str {
         match self {
             Self::Invariant => {
                 "This is an internal React Compiler error; the component or hook was not optimized"
@@ -162,7 +195,7 @@ impl ErrorCategory {
     }
 
     /// The category whose [`Self::as_str`] is `name`.
-    fn from_name(name: &str) -> Option<Self> {
+    pub fn from_name(name: &str) -> Option<Self> {
         Some(match name {
             "Hooks" => Self::Hooks,
             "CapitalizedCalls" => Self::CapitalizedCalls,
@@ -205,7 +238,6 @@ fn diagnostic(category: ErrorCategory, reason: impl AsRef<str>) -> OxcDiagnostic
         .with_severity(category.severity())
         .with_error_code(ErrorCategory::CODE_SCOPE, category.as_str())
         .with_help(category.default_help())
-        .with_note(category.default_note())
         .with_url(category.documentation_url())
 }
 
@@ -1472,6 +1504,7 @@ pub fn todo_member_expression_chain_too_long(span: Span, max_length: usize) -> O
 pub fn blocklisted_import(module: &str, span: Span) -> OxcDiagnostic {
     diagnostic(ErrorCategory::Todo, "Import from a blocklisted module")
         .with_help(format!("Remove the import from blocklisted module `{module}`"))
+        .with_note("React Compiler skipped optimizing this file")
         .with_label(span.primary_label(format!("`{module}` is blocklisted")))
 }
 
@@ -1947,7 +1980,7 @@ pub fn capitalized_call(name: &str, span: Option<Span>) -> OxcDiagnostic {
             "Render `{name}` with JSX if it is a component; otherwise rename it to start with a lowercase letter or allowlist it in the compiler configuration"
         ))
         .with_note(format!(
-            "`{name}` is treated as a component because it begins with an uppercase letter; React Compiler skipped optimizing this component or hook"
+            "`{name}` is treated as a component because it begins with an uppercase letter"
         ))
         .with_labels(span.map(|span| span.primary_label(format!("`{name}` may be a component"))))
 }
@@ -2687,15 +2720,31 @@ pub struct LintDiagnostic {
     pub diagnostic: OxcDiagnostic,
 }
 
-/// Pair a compiler diagnostic with the category in its structured error code.
-pub(crate) fn categorize(diagnostic: OxcDiagnostic) -> LintDiagnostic {
-    let category = diagnostic
+pub(crate) fn diagnostic_category(diagnostic: &OxcDiagnostic) -> Option<ErrorCategory> {
+    diagnostic
         .code
         .scope
         .as_deref()
         .filter(|scope| *scope == ErrorCategory::CODE_SCOPE)
         .and_then(|_| diagnostic.code.number.as_deref())
-        .and_then(ErrorCategory::from_name);
+        .and_then(ErrorCategory::from_name)
+}
+
+pub(crate) fn add_bailout_note(diagnostic: &mut OxcDiagnostic) {
+    let Some(category) = diagnostic_category(diagnostic) else { return };
+    let bailout_note = category.bailout_note();
+    if let Some(note) = &mut diagnostic.note {
+        let note = note.to_mut();
+        note.push_str("; ");
+        note.push_str(bailout_note);
+    } else {
+        diagnostic.note = Some(bailout_note.into());
+    }
+}
+
+/// Pair a compiler diagnostic with the category in its structured error code.
+pub(crate) fn categorize(diagnostic: OxcDiagnostic) -> LintDiagnostic {
+    let category = diagnostic_category(&diagnostic);
     debug_assert!(category.is_some(), "missing React Compiler diagnostic category");
     LintDiagnostic { category: category.unwrap_or(ErrorCategory::Invariant), diagnostic }
 }
@@ -2723,6 +2772,14 @@ pub fn should_panic(diagnostics: &[OxcDiagnostic], panic_threshold: PanicThresho
         }
 }
 
+pub(crate) fn ensure_primary_label(diagnostic: &mut OxcDiagnostic) {
+    if !diagnostic.labels.iter().any(LabeledSpan::primary)
+        && let Some(first) = diagnostic.labels.first_mut()
+    {
+        *first = primary_label(first.clone());
+    }
+}
+
 /// Owned copy of a diagnostic for the log accumulator. Promote the first
 /// existing location to primary, or use `fallback_span` when the diagnostic has
 /// no source location of its own.
@@ -2741,9 +2798,7 @@ pub fn with_fallback_label(
             None => diagnostic,
         }
     } else {
-        if !diagnostic.labels.iter().any(LabeledSpan::primary) {
-            diagnostic.labels[0] = primary_label(diagnostic.labels[0].clone());
-        }
+        ensure_primary_label(&mut diagnostic);
         diagnostic
     }
 }
@@ -2786,7 +2841,7 @@ mod tests {
             assert_eq!(diagnostic.message, "Example diagnostic");
             assert!(category.matches(&diagnostic));
             assert!(diagnostic.help.is_some());
-            assert!(diagnostic.note.is_some());
+            assert!(diagnostic.note.is_none());
             assert!(diagnostic.url.is_some());
         }
     }

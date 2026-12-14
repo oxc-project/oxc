@@ -11,4 +11,4 @@ source: crates/oxc_linter/src/tester.rs
  5 │   return <div>{value}</div>;
    ╰────
   help: This useMemo() callback doesn't return a value. useMemo() is for computing and caching values, not for arbitrary side effects
-  note: React Compiler skipped optimizing this component or hook. Additional guidance: https://react.dev/reference/eslint-plugin-react-hooks/lints/use-memo
+  note: Additional guidance: https://react.dev/reference/eslint-plugin-react-hooks/lints/use-memo

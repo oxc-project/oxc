@@ -657,6 +657,40 @@ fn memo_wrapped_component_compiles() {
     assert!(output.contains("_c("), "expected memo cache reads:\n{output}");
 }
 
+#[test]
+fn only_bailout_diagnostics_report_skipped_optimization() {
+    let source = r#"
+import { useEffect, useState } from "react";
+
+export function Compiled({ value }) {
+  const [state, setState] = useState(null);
+  useEffect(() => { setState(value); }, [value]);
+  return <div>{state}</div>;
+}
+
+export function Bailout({ enabled }) {
+  if (enabled) useState(0);
+  return <div />;
+}
+"#;
+    let allocator = Allocator::default();
+    let mut options = options();
+    options.environment.validate_no_set_state_in_effects = true;
+    let (_, result) = transform_source(source, SourceType::tsx(), &allocator, options);
+
+    assert!(result.changed);
+    assert_eq!(result.diagnostics.len(), 2);
+    let finding = &result.diagnostics[0];
+    assert!(ErrorCategory::EffectSetState.matches(finding));
+    assert!(finding.note.is_none());
+    let bailout = &result.diagnostics[1];
+    assert!(ErrorCategory::Hooks.matches(bailout));
+    assert_eq!(
+        bailout.note.as_deref(),
+        Some("React Compiler skipped optimizing this component or hook")
+    );
+}
+
 /// Diagnostics are surfaced at the compiler's own severity, not flattened.
 #[test]
 fn diagnostics_preserve_compiler_severity() {

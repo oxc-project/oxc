@@ -7,6 +7,7 @@
 
 use std::str::FromStr;
 
+use crate::diagnostics::ErrorCategory;
 use crate::react_compiler_hir::environment_config::EnvironmentConfig;
 
 /// Which functions the compiler considers for compilation.
@@ -112,6 +113,10 @@ pub struct PluginOptions {
     /// offending function untouched. See [`PanicThreshold`].
     pub panic_threshold: PanicThreshold,
 
+    /// Additional findings that trigger a function bailout in any output mode.
+    /// The corresponding environment validations must be enabled separately.
+    pub bailout_on: Vec<ErrorCategory>,
+
     /// React version (or Meta-internal runtime) the output targets. Selects which
     /// `react/compiler-runtime` module the memo-cache `c` helper is imported from.
     pub target: CompilerTarget,
@@ -174,6 +179,7 @@ impl Default for PluginOptions {
         PluginOptions {
             compilation_mode: CompilationMode::default(),
             panic_threshold: PanicThreshold::default(),
+            bailout_on: Vec::new(),
             target: CompilerTarget::default(),
             gating: None,
             dynamic_gating: None,
