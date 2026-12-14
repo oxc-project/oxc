@@ -16,8 +16,9 @@ critcmp # via `cargo binstall critcmp`
 
 CI also counts the instructions each benchmark executes with [Seabed](https://github.com/oxc-project/seabed).
 Each benchmark runs once in its own process (`--test --exact <name>`) under `seabed-inscount`, so the counts are
-deterministic. Seabed compares a PR with its base on `main`, comments on the PR, and keeps the history at
-<https://oxc-seabed.void.app/repos/oxc-project/oxc>.
+deterministic. Seabed compares each PR with its base, comments on the PR, and keeps the history at
+<https://oxc-seabed.void.app/repos/oxc-project/oxc>. In a native GitHub stack, every PR is counted and compared
+with the PR below it, so each PR's comment shows only its own changes.
 
 To reproduce a count on Linux, install `seabed-inscount` from its
 [release](https://github.com/oxc-project/seabed/releases/tag/inscount-v0.2.0), then:
