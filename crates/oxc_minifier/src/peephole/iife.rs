@@ -15,7 +15,7 @@ use oxc_syntax::{reference::ReferenceId, scope::ScopeFlags, symbol::SymbolId};
 use crate::{
     TraverseCtx,
     generated::ancestor::Ancestor,
-    symbol_value::{FreshValueKind, ValueOrigin},
+    symbol_value::{FreshValueKind, InitializedValue, ValueOrigin},
 };
 
 use super::PeepholeOptimizations;
@@ -63,7 +63,7 @@ impl<'a> PeepholeOptimizations {
                 // including writes from nested closures.
                 ctx.init_value(
                     symbol_id,
-                    Some(value),
+                    Some(InitializedValue::Constant(value)),
                     FreshValueKind::None,
                     false,
                     false,

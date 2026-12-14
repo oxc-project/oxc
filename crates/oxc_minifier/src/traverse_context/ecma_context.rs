@@ -28,7 +28,7 @@ use crate::{
     options::CompressOptions,
     state::MinifierState,
     symbol_metadata::MemberWriteEffect,
-    symbol_value::{FreshValueKind, SymbolValue, ValueOrigin},
+    symbol_value::{FreshValueKind, InitializedValue, SymbolValue, ValueOrigin},
 };
 
 use oxc_ast_visit::Visit;
@@ -127,7 +127,7 @@ impl<'a> TraverseCtx<'a, MinifierState<'a>> {
         if self.state.symbols.references(symbol_id).has_writes() {
             return None;
         }
-        self.state.symbols.value(symbol_id)?.initialized_constant.as_ref()
+        self.state.symbols.value(symbol_id)?.initialized_constant()
     }
 
     pub fn eval_binary(&self, e: &BinaryExpression<'a>) -> Option<Expression<'a>> {
@@ -223,7 +223,7 @@ impl<'a> TraverseCtx<'a, MinifierState<'a>> {
     pub fn init_value(
         &mut self,
         symbol_id: SymbolId,
-        constant: Option<ConstantValue<'a>>,
+        value: Option<InitializedValue<'a>>,
         kind: FreshValueKind,
         falsy_init: bool,
         implicit_undefined_source: bool,
@@ -245,14 +245,14 @@ impl<'a> TraverseCtx<'a, MinifierState<'a>> {
             .nth(1)
             .is_some();
 
-        // `constant` is the value-context value, `None` when withheld (e.g. a hoisted
+        // `value` is the value-context value, `None` when withheld (e.g. a hoisted
         // `var` past a dirty prelude). Capture before it's moved just below.
-        let value_withheld = constant.is_none();
-        let initialized_constant =
+        let value_withheld = value.is_none();
+        let initialized_value =
             if has_multiple_value_declarations || scope_flags.contains(ScopeFlags::DirectEval) {
                 None
             } else {
-                constant
+                value
             };
 
         // `boolean_falsy` (see `SymbolValue::boolean_falsy`) gated to a sound subset:
@@ -273,7 +273,10 @@ impl<'a> TraverseCtx<'a, MinifierState<'a>> {
         // recorded constant is the implicit `undefined` of an uninitialized
         // binding or a direct alias of one.
         let implicit_undefined = implicit_undefined_source
-            && initialized_constant.as_ref().is_some_and(ConstantValue::is_undefined);
+            && matches!(
+                initialized_value,
+                Some(InitializedValue::Constant(ConstantValue::Undefined))
+            );
 
         let origin = match origin {
             ValueOrigin::InertClass { .. }
@@ -285,7 +288,7 @@ impl<'a> TraverseCtx<'a, MinifierState<'a>> {
         };
         let symbol_value = SymbolValue {
             origin,
-            initialized_constant,
+            initialized_value,
             implicit_undefined,
             written: references.has_writes(),
             kind: if has_multiple_value_declarations { FreshValueKind::None } else { kind },

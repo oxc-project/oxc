@@ -1,5 +1,6 @@
 use oxc_ecmascript::constant_evaluation::ConstantValue;
-use oxc_syntax::reference::ReferenceFlags;
+use oxc_str::Ident;
+use oxc_syntax::{reference::ReferenceFlags, symbol::SymbolId};
 
 use crate::peephole::PeepholeOptimizations;
 
@@ -156,12 +157,15 @@ pub enum ValueOrigin {
 }
 
 #[derive(Debug)]
+pub enum InitializedValue<'a> {
+    Constant(ConstantValue<'a>),
+    ParameterAlias(Ident<'a>, SymbolId),
+}
+
+#[derive(Debug)]
 pub struct SymbolValue<'a> {
     pub origin: ValueOrigin,
-
-    /// Initialized constant value evaluated from expressions.
-    /// `None` when the value is not a constant evaluated value.
-    pub initialized_constant: Option<ConstantValue<'a>>,
+    pub initialized_value: Option<InitializedValue<'a>>,
 
     /// The `initialized_constant` originates from the implicit `undefined` of
     /// a declaration with no initializer, possibly through direct aliases.
@@ -198,7 +202,14 @@ pub struct SymbolValue<'a> {
     pub boolean_falsy: bool,
 }
 
-impl SymbolValue<'_> {
+impl<'a> SymbolValue<'a> {
+    pub fn initialized_constant(&self) -> Option<&ConstantValue<'a>> {
+        match &self.initialized_value {
+            Some(InitializedValue::Constant(value)) => Some(value),
+            _ => None,
+        }
+    }
+
     /// Constants with one read can always be inlined without duplication:
     /// `const value = "a long string"; use(value)` -> `use("a long string")`.
     ///
@@ -217,7 +228,7 @@ impl SymbolValue<'_> {
         {
             return false;
         }
-        let Some(constant) = &self.initialized_constant else { return false };
+        let Some(constant) = self.initialized_constant() else { return false };
         Self::can_inline_constant(constant, references)
     }
 

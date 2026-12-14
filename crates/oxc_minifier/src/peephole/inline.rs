@@ -8,7 +8,7 @@ use oxc_span::GetSpan;
 use oxc_syntax::symbol::SymbolId;
 
 use crate::TraverseCtx;
-use crate::symbol_value::{FreshValueKind, SymbolValue, ValueOrigin};
+use crate::symbol_value::{FreshValueKind, InitializedValue, SymbolValue, ValueOrigin};
 
 use super::PeepholeOptimizations;
 
@@ -34,6 +34,12 @@ impl<'a> PeepholeOptimizations {
         let value = if Self::is_for_statement_init(ctx) {
             // for-statement initializers have their value set by the for statement itself.
             None
+        } else if let Some(Expression::Identifier(ident)) = &decl.init
+            && init_constant.is_none()
+            && is_body_statement
+            && !declaration_kind.is_using()
+        {
+            Self::parameter_alias(ident, symbol_id, ctx)
         } else if declaration_kind.is_var()
             && let Some(constant) = &init_constant
             && let Some(init) = &decl.init
@@ -52,7 +58,10 @@ impl<'a> PeepholeOptimizations {
             None
         } else {
             // No initializer hoists to `undefined`; otherwise reuse the constant.
-            decl.init.as_ref().map_or(Some(ConstantValue::Undefined), |_| init_constant)
+            decl.init
+                .as_ref()
+                .map_or(Some(ConstantValue::Undefined), |_| init_constant)
+                .map(InitializedValue::Constant)
         };
         // A conditional `var` may still hold its previous value or hoisted
         // `undefined`, so its initializer alone cannot prove the binding fresh.
@@ -106,6 +115,52 @@ impl<'a> PeepholeOptimizations {
             return ValueOrigin::Other;
         }
         ValueOrigin::InertClass { derived: class.heritage.is_some() }
+    }
+
+    fn parameter_alias(
+        ident: &IdentifierReference<'a>,
+        alias: SymbolId,
+        ctx: &TraverseCtx<'a>,
+    ) -> Option<InitializedValue<'a>> {
+        let symbols = &ctx.state.symbols;
+        let references = symbols.usage(alias);
+        if !references.has_multiple_reads()
+            || references.has_writes()
+            || references.has_only_member_write_target_reads()
+            || symbols.seen_references.has_bit(alias.index())
+            || !ctx.current_scope_flags().is_function()
+            || !ctx.current_scope_flags().is_strict_mode()
+            || !Self::can_remove_unused_declarators(ctx)
+            || !ctx.options().treeshake.manual_pure_functions.is_empty()
+        {
+            return None;
+        }
+        let params = match ctx.ancestor(2) {
+            Ancestor::FunctionBody(function) => function.params(),
+            Ancestor::ArrowFunctionExpressionBody(arrow) => arrow.params(),
+            _ => return None,
+        };
+        let scoping = ctx.scoping();
+        let parameter = scoping.get_reference(ident.reference_id()).symbol_id()?;
+        let body_scope = ctx.current_scope_id();
+        if scoping.symbol_scope_id(parameter) != body_scope
+            || !scoping.symbol_redeclarations(alias).is_empty()
+            || symbols.member_write_effect(alias).is_hazardous()
+            || symbols.references(parameter).has_writes()
+            || !scoping.symbol_redeclarations(parameter).is_empty()
+            || !params.iter_bindings().any(|pattern| {
+                pattern.any_binding_identifiers(&mut |id| id.symbol_id() == parameter)
+            })
+            || scoping.get_resolved_references(alias).any(|read| {
+                let scope = read.scope_id();
+                scope != body_scope
+                    && (Self::read_crosses_function_boundary(scope, body_scope, ctx)
+                        || scoping.find_binding(scope, ident.name) != Some(parameter))
+            })
+        {
+            return None;
+        }
+        Some(InitializedValue::ParameterAlias(ident.name, parameter))
     }
 
     /// Preserve the provenance of an implicit `undefined` through direct
@@ -364,14 +419,23 @@ impl<'a> PeepholeOptimizations {
         let Some(symbol_value) = ctx.state.symbols.value(symbol_id) else {
             return;
         };
-        if !symbol_value.can_inline_initialized_constant(ctx.state.symbols.references(symbol_id))
-            || (ident.name == "__proto__"
-                && matches!(ctx.parent(), Ancestor::ObjectPropertyValue(prop) if *prop.shorthand()))
+        if ident.name == "__proto__"
+            && matches!(ctx.parent(), Ancestor::ObjectPropertyValue(prop) if *prop.shorthand())
         {
             return;
         }
-        let constant = symbol_value.initialized_constant.as_ref().unwrap();
-        let new_expr = ctx.value_to_expr(expr.span(), constant.clone());
-        ctx.replace_expression(expr, new_expr);
+        match &symbol_value.initialized_value {
+            Some(InitializedValue::ParameterAlias(name, parameter)) => {
+                ctx.replace_identifier_read(ident, *name, *parameter);
+            }
+            Some(InitializedValue::Constant(constant))
+                if symbol_value
+                    .can_inline_initialized_constant(ctx.state.symbols.references(symbol_id)) =>
+            {
+                let new_expr = ctx.value_to_expr(expr.span(), constant.clone());
+                ctx.replace_expression(expr, new_expr);
+            }
+            _ => {}
+        }
     }
 }
