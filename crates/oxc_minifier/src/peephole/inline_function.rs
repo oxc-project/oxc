@@ -304,13 +304,8 @@ impl PlacementScopes<'_> {
     }
 }
 
-const MAX_NESTED_STATEMENTS: usize = 3;
-
 fn can_repeat_creation(func: &Function<'_>) -> bool {
-    !func.r#async
-        && !func.generator
-        && func.params.is_simple_parameter_list()
-        && func.body.as_ref().is_some_and(|body| body.statements.len() <= MAX_NESTED_STATEMENTS)
+    !func.r#async && !func.generator && func.params.is_simple_parameter_list()
 }
 
 /// Collect names of plain function declarations nested inside a block, `if`,
@@ -424,7 +419,7 @@ struct PlacementCheck<'a, 's> {
     scoping: &'s Scoping,
     function_scope: ScopeId,
     conflict: Option<Ident<'a>>,
-    statements_left: usize,
+    nested: bool,
     expressions_left: usize,
     rejected: bool,
 }
@@ -441,7 +436,7 @@ impl<'a, 's> PlacementCheck<'a, 's> {
             scoping,
             function_scope: func.scope_id(),
             conflict: None,
-            statements_left: if nested { MAX_NESTED_STATEMENTS } else { usize::MAX },
+            nested,
             expressions_left: usize::MAX,
             rejected: false,
         };
@@ -455,13 +450,11 @@ impl<'a, 's> PlacementCheck<'a, 's> {
 impl<'a> VisitJs<'a> for PlacementCheck<'a, '_> {
     fn visit_statement(&mut self, stmt: &Statement<'a>) {
         const MAX_EXPRESSIONS_PER_STATEMENT: usize = 32;
-        if self.rejected || self.statements_left == 0 {
-            self.rejected = true;
+        if self.rejected {
             return;
         }
         let expressions_left = self.expressions_left;
-        if self.statements_left != usize::MAX {
-            self.statements_left -= 1;
+        if self.nested {
             self.expressions_left = MAX_EXPRESSIONS_PER_STATEMENT;
         }
         walk_js::walk_statement(self, stmt);
@@ -494,9 +487,7 @@ impl<'a> VisitJs<'a> for PlacementCheck<'a, '_> {
             {
                 return;
             }
-            if self.statements_left != usize::MAX
-                && self.conflict.is_none_or(|name| name == ident.name)
-            {
+            if self.nested && self.conflict.is_none_or(|name| name == ident.name) {
                 self.conflict = Some(ident.name);
                 return;
             }
