@@ -66,6 +66,11 @@ const CHUNK_FOOTER_CURSOR_PTR_OFFSET: u32 = 32;
 /// Code in `napi/parser` and `apps/oxlint` checks that this is correct.
 const SOURCE_PADDING: u32 = 64;
 
+/// Alignment which start of the source text in the buffer must be aligned on.
+/// Must equal `oxc_parser::Source::ALIGNMENT`.
+/// Code in `oxc_napi` checks that this is correct.
+const SOURCE_ALIGNMENT: u32 = 64;
+
 /// Minimum alignment requirement for end of `Allocator`'s chunk
 const ALLOCATOR_CHUNK_END_ALIGN: u32 = 16;
 
@@ -1815,6 +1820,12 @@ fn generate_constants(consts: Constants) -> (String, TokenStream) {
         export const SOURCE_PADDING = {SOURCE_PADDING};
 
         /**
+         * Alignment which start of the source text in the buffer must be aligned on.
+         * Must equal `oxc_parser::Source::ALIGNMENT`.
+         */
+        export const SOURCE_ALIGNMENT = {SOURCE_ALIGNMENT};
+
+        /**
          * Byte offset within the buffer of the pointer to start of the buffer's committed region
          * (`cursor_ptr` field of `ChunkFooter`).
          *
@@ -1911,6 +1922,7 @@ fn generate_constants(consts: Constants) -> (String, TokenStream) {
     let buffer_size = number_lit(buffer_size);
     let active_size = number_lit(active_size);
     let source_padding = number_lit(SOURCE_PADDING);
+    let source_alignment = number_lit(SOURCE_ALIGNMENT);
     let raw_metadata_size = number_lit(raw_metadata_size);
     let raw_metadata_align = number_lit(raw_metadata_align);
     let chunk_footer_size = number_lit(CHUNK_FOOTER_SIZE);
@@ -1952,6 +1964,11 @@ fn generate_constants(consts: Constants) -> (String, TokenStream) {
         /// Number of bytes which must be free after the source text in the buffer.
         /// Must equal `oxc_parser::Source::PADDING`.
         pub const SOURCE_PADDING: usize = #source_padding;
+
+        ///@@line_break
+        /// Alignment which start of the source text in the buffer must be aligned on.
+        /// Must equal `oxc_parser::Source::ALIGNMENT`.
+        pub const SOURCE_ALIGNMENT: usize = #source_alignment;
 
         ///@@line_break
         /// Size of `RawTransferMetadata` in bytes.

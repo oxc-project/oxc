@@ -23,6 +23,12 @@ export const ACTIVE_SIZE = 2147483560;
 export const SOURCE_PADDING = 64;
 
 /**
+ * Alignment which start of the source text in the buffer must be aligned on.
+ * Must equal `oxc_parser::Source::ALIGNMENT`.
+ */
+export const SOURCE_ALIGNMENT = 64;
+
+/**
  * Byte offset within the buffer of the pointer to start of the buffer's committed region
  * (`cursor_ptr` field of `ChunkFooter`).
  *

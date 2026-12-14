@@ -11,6 +11,7 @@ import {
   DATA_POINTER_POS_32,
   ACTIVE_SIZE,
   SOURCE_PADDING,
+  SOURCE_ALIGNMENT,
   COMMITTED_START_POINTER_POS,
 } from "../generated/constants.ts";
 
@@ -63,9 +64,11 @@ export function parse(path: string, sourceText: string, options?: ParseOptions) 
   // `TextEncoder` cannot write into a `Uint8Array` larger than 1 GiB, so size is capped at 1 GiB.
   // Leave `SOURCE_PADDING` bytes free after the source text. Rust side writes zero padding there,
   // which the lexer relies on.
+  // Start of source text must be aligned on `SOURCE_ALIGNMENT`, so round it down.
   const maxSourceByteLen = sourceText.length * 3;
   if (maxSourceByteLen > ONE_GIB) throw new Error("Source text is too long");
-  const sourceStartPos = ACTIVE_SIZE - SOURCE_PADDING - maxSourceByteLen;
+  const sourceStartPos =
+    (ACTIVE_SIZE - SOURCE_PADDING - maxSourceByteLen) & ~(SOURCE_ALIGNMENT - 1);
 
   // On Linux and Windows, memory in the buffer is committed lazily, and the committed region
   // grows downwards from end of the buffer. Memory before the start of the committed region

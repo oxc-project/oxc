@@ -38,7 +38,7 @@ use oxc_allocator::{
     Allocator,
     fixed_size::{
         ACTIVE_SIZE, BLOCK_ALIGN, BLOCK_SIZE, BUFFER_SIZE, CHUNK_FOOTER_SIZE, CURSOR_MIN_ALIGN,
-        RawTransferMetadata, SOURCE_PADDING,
+        RawTransferMetadata, SOURCE_ALIGNMENT, SOURCE_PADDING,
     },
 };
 use oxc_parser::Source;
@@ -56,6 +56,12 @@ const RAW_METADATA_OFFSET: usize = ACTIVE_SIZE;
 const _: () = {
     // Padding which JS side leaves after source text must be the size which `Source` requires
     assert!(SOURCE_PADDING == Source::PADDING);
+
+    // Alignment which JS side aligns start of source text on must be what `Source` requires,
+    // for `Source::from_raw_parts` not to require any bytes before the source text to be readable
+    assert!(SOURCE_ALIGNMENT == Source::ALIGNMENT);
+    // Offsets in the buffer which are multiples of `SOURCE_ALIGNMENT` are aligned on it
+    assert!(BLOCK_ALIGN.is_multiple_of(SOURCE_ALIGNMENT));
 
     // `RawTransferMetadata` must end before `ChunkFooter`, which is after `BUFFER_SIZE`
     assert!(RAW_METADATA_OFFSET + size_of::<RawTransferMetadata>() <= BUFFER_SIZE);
@@ -566,6 +572,7 @@ pub unsafe fn commit_buffer(buffer: RawTransferBuffer, offset: u32) {
 /// * The buffer's committed region starts at or before offset `source_start`.
 ///   On Linux and Windows, that may require calling [`commit_buffer`] first (see [`create_buffer`]).
 /// * Source text is written into buffer starting at offset `source_start`.
+/// * `source_start` is a multiple of `SOURCE_ALIGNMENT`.
 /// * Source text's UTF-8 byte length is `source_len`.
 /// * The bytes comprising the source text form a valid UTF-8 string.
 /// * The `SOURCE_PADDING` bytes after the source text are within the active region of the buffer
@@ -579,6 +586,7 @@ pub unsafe fn commit_buffer(buffer: RawTransferBuffer, offset: u32) {
 ///
 /// Panics if:
 /// * Source text and the `SOURCE_PADDING` bytes after it are not within the active region of the buffer.
+/// * `source_start` is not a multiple of `SOURCE_ALIGNMENT`.
 /// * The AST takes more memory than is available in the buffer, or committing memory for it fails
 ///   (Linux and Windows only).
 pub unsafe fn parse_into_buffer(
@@ -603,6 +611,11 @@ pub unsafe fn parse_into_buffer(
     let source_len = source_len as usize;
     let source_end = source_start + source_len;
     assert!(source_end <= ACTIVE_SIZE - SOURCE_PADDING);
+
+    // Check start of source text is aligned on `SOURCE_ALIGNMENT`.
+    // Caller guarantees this, but `Source::from_raw_parts` requires it (see below),
+    // so we add this defensive runtime check too.
+    assert!(source_start.is_multiple_of(SOURCE_ALIGNMENT));
 
     // Set cursor to before start of source text. AST will be written into the buffer before the source text.
     // Round down the pointer, so it's aligned on `CURSOR_MIN_ALIGN`.
@@ -651,6 +664,11 @@ pub unsafe fn parse_into_buffer(
     //   - After this, the source text is only accessed by `parse`, which caller guarantees
     //     only accesses it via `source`.
     // - Caller guarantees the source text is valid UTF-8.
+    // - `buffer_ptr` is aligned on `BLOCK_ALIGN`, which is a multiple of `SOURCE_ALIGNMENT`
+    //   (checked at top of this file), and the assert above ensures `source_start` is a multiple
+    //   of `SOURCE_ALIGNMENT`.
+    //   So `source_ptr` is aligned on `SOURCE_ALIGNMENT`, which equals `Source::ALIGNMENT`,
+    //   and there are no bytes before it which must be readable.
     let source =
         unsafe { Source::from_raw_parts(source_ptr, source_len, true, source_type, allocator) };
 
