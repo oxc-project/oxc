@@ -452,6 +452,46 @@ fn readonly_var_same_body() {
 }
 
 #[test]
+fn readonly_var_only_reachable_after_initialization() {
+    test_smallest(
+        "export function setup() {
+            dispatch();
+            var CREATED = 0;
+            function schedule() { return { state: CREATED }; }
+            function init(state) { return state > CREATED; }
+            return [schedule, init, schedule, init];
+        }",
+        "export function setup() {
+            dispatch();
+            function schedule() { return { state: 0 }; }
+            function init(state) { return state > 0; }
+            return [schedule, init, schedule, init];
+        }",
+    );
+    test_smallest(
+        "setup(); var state = 1; function read() { return state; } function call() { return read() + read(); } use(call, call, state);",
+        "function read() { return 1; } function call() { return read() + read(); } setup(), use(call, call, 1);",
+    );
+    test_smallest(
+        "setup(); var state = 1; function read(n) { return n ? read(n - 1) : state; } use(read);",
+        "function read(n) { return n ? read(n - 1) : 1; } setup(), use(read);",
+    );
+    let options = CompressOptions::smallest();
+    test_same_options(
+        "setup(call); var state = 1; function read() { return state; } function call() { return read() + read(); } use(call, state);",
+        &options,
+    );
+    test_same_options(
+        "import './dep.js'; var state = 1; function read() { return state; } export function call() { return read() + read(); }",
+        &options,
+    );
+    test_same_options(
+        "setup(); var state = 1; export default function() { return state; }",
+        &options,
+    );
+}
+
+#[test]
 fn readonly_var_unsafe_preceding_call() {
     // sapphi-red's case: a preceding call could invoke `output` before `foo` is
     // assigned. The read inside `output` would see `undefined`, so inlining

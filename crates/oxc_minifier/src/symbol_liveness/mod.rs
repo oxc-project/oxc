@@ -170,6 +170,10 @@ impl<'a> SymbolLiveness<'a> {
         self.recursive_functions.as_ref().is_some_and(|graph| graph.is_dead(symbol_id))
     }
 
+    pub fn function_declaration(&self, scope_id: ScopeId) -> Option<SymbolId> {
+        *self.recursive_functions.as_ref()?.function_by_scope.get(scope_id.index())?
+    }
+
     pub fn has_live_direct_eval(&self, s: ScopeId) -> bool {
         let evals = self.recursive_functions.as_ref().map(|g| &g.live_direct_eval_scopes);
         evals.is_none_or(|e| e.as_ref().is_none_or(|l| l.contains(s.index())))

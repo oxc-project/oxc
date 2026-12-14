@@ -148,8 +148,8 @@ impl<'a> PeepholeOptimizations {
 
     /// A direct body declaration dominates later reads in the same activation.
     /// Reject earlier references because statement-list rewrites can revisit them.
-    /// Nested functions still require a declarative prelude: a cyclic import,
-    /// earlier call or the initializer itself could run them before assignment.
+    /// After a potentially observable statement, nested readers must themselves
+    /// be unreachable before assignment, including through other hoisted functions.
     fn is_hoisted_var_inlineable(
         symbol_id: SymbolId,
         init: &Expression<'a>,
@@ -171,19 +171,61 @@ impl<'a> PeepholeOptimizations {
             && Self::can_remove_unused_declarators(ctx)
             && SymbolValue::can_inline_constant(constant, references);
         let allow_closure = !frame.hoisted_var_inlining_unsafe && !init.may_have_side_effects(ctx);
-        if allow_local && allow_closure {
-            return true;
+        if allow_local {
+            return allow_closure || Self::only_reachable_after_init(symbol_id, ctx);
         }
-        if !allow_local && !allow_closure {
-            return false;
-        }
-        ctx.scoping().get_resolved_references(symbol_id).filter(|read| read.is_read()).all(|read| {
-            if Self::read_crosses_function_boundary(read.scope_id(), frame.scope_id, ctx) {
-                allow_closure
-            } else {
-                allow_local
+        allow_closure
+            && ctx.scoping().get_resolved_references(symbol_id).filter(|read| read.is_read()).all(
+                |read| Self::read_crosses_function_boundary(read.scope_id(), frame.scope_id, ctx),
+            )
+    }
+
+    fn only_reachable_after_init(symbol_id: SymbolId, ctx: &TraverseCtx<'a>) -> bool {
+        const MAX_SYMBOLS: usize = 32;
+        const MAX_CALLER_REFERENCES: usize = 128;
+
+        let scoping = ctx.scoping();
+        let body = ctx.current_scope_id();
+        let symbols = &ctx.state.symbols;
+        let mut pending = [symbol_id; MAX_SYMBOLS];
+        let mut caller_references = 0;
+        let mut len = 1;
+        let mut index = 0;
+        while index < len {
+            let target = pending[index];
+            index += 1;
+            for read in scoping.get_resolved_references(target).filter(|read| read.is_read()) {
+                let Some(scope) = scoping
+                    .scope_ancestors(read.scope_id())
+                    .take_while(|&scope| scope != body)
+                    .filter(|&scope| scoping.scope_flags(scope).is_function())
+                    .last()
+                else {
+                    continue;
+                };
+                let Some(owner) =
+                    symbols.liveness().and_then(|live| live.function_declaration(scope))
+                else {
+                    return false;
+                };
+                if pending[..len].contains(&owner) {
+                    continue;
+                }
+                caller_references += scoping.get_resolved_reference_ids(owner).len();
+                if caller_references > MAX_CALLER_REFERENCES
+                    || len == pending.len()
+                    || symbols.seen_references.has_bit(owner.index())
+                    || symbols.is_implicitly_observable(owner)
+                    || scoping.symbol_scope_id(owner) != body
+                    || !scoping.symbol_redeclarations(owner).is_empty()
+                {
+                    return false;
+                }
+                pending[len] = owner;
+                len += 1;
             }
-        })
+        }
+        true
     }
 
     /// Whether a symbol is declared in the root scope of a module.
