@@ -425,6 +425,14 @@ fn block_placement_boundaries() {
 
 #[test]
 fn nested_direct_calls() {
+    test_options_with_iterations(
+        "export function run(x) { return outer(x); }
+        function outer(x) { return inner(x); }
+        function inner(x) { return read(x); }",
+        "export function run(x) { return function(x) { return function(x) { return read(x); }(x); }(x); }",
+        1,
+        &CompressOptions::smallest(),
+    );
     test_smallest(
         "function helper(x) { return transform(x) + 1; } export function run(items) { return items.map(item => helper(item)); }",
         "export function run(items) { return items.map(item => function(x) { return transform(x) + 1; }(item)); }",
@@ -624,6 +632,13 @@ fn nested_call_conflicts_in_one_pass() {
 
 #[test]
 fn nested_call_captures() {
+    test_smallest(
+        "export function run(read) { return outer(read); }
+        function outer(x) { return inner(x); }
+        function inner(x) { return read(x); }",
+        "export function run(read) { return function(x) { return inner(x); }(read); }
+        function inner(x) { return read(x); }",
+    );
     test_same_smallest(
         "export function outer(value) {
             function get() { return value(); }
