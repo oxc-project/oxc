@@ -2511,7 +2511,6 @@ version = "0.163.0"
 dependencies = [
  "bitflags",
  "cow-utils",
- "memchr",
  "num-bigint",
  "num-traits",
  "oxc_allocator",
