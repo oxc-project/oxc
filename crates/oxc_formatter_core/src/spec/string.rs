@@ -89,10 +89,6 @@ pub fn normalize_string(
 /// (i.e. when `preferred` occurs more often in `inner` than the alternate; a tie keeps `preferred`).
 ///
 /// Every occurrence is counted, escaped ones included, matching `getPreferredQuote`.
-///
-/// NOTE: JS/JSX keep their own count on purpose:
-/// JS string literals fuse it with other facts in one pass on a hot path,
-/// and JSX also counts `&apos;` / `&quot;` entities.
 pub fn preferred_quote(inner: &str, preferred: u8) -> u8 {
     let alternate = if preferred == b'"' { b'\'' } else { b'"' };
     let (mut preferred_count, mut alternate_count) = (0u32, 0u32);

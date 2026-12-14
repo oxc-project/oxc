@@ -14,7 +14,7 @@ pub struct MarkdownFormatOptions {
     pub line_ending: LineEnding,
     /// How paragraph text is re-flowed. Mirrors Prettier's `proseWrap`.
     pub prose_wrap: ProseWrap,
-    /// Preferred quote for re-quotable titles.
+    /// Preferred quote for re-quotable titles. Mirrors Prettier's `singleQuote`.
     pub quote_style: QuoteStyle,
 }
 
@@ -51,7 +51,7 @@ impl QuoteStyle {
 
 impl MarkdownFormatOptions {
     /// The quote byte (`b'"'` / `b'\''`) to enclose a title whose body is `inner`,
-    /// see [`oxc_formatter_core::spec::preferred_quote`].
+    /// per [`oxc_formatter_core::spec::preferred_quote`].
     pub fn preferred_quote(self, inner: &str) -> u8 {
         oxc_formatter_core::spec::preferred_quote(inner, self.quote_style.as_byte())
     }

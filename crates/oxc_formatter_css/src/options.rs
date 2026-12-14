@@ -57,8 +57,7 @@ impl CssFormatOptions {
     }
 
     /// The quote byte (`b'"'` / `b'\''`) to enclose a string literal whose body is `inner`
-    /// (the content between the quotes), per Prettier's `getPreferredQuote`:
-    /// see [`oxc_formatter_core::spec::preferred_quote`].
+    /// (the content between the quotes), per [`oxc_formatter_core::spec::preferred_quote`].
     pub fn preferred_quote(&self, inner: &str) -> u8 {
         oxc_formatter_core::spec::preferred_quote(inner, self.quote_style.as_byte())
     }
