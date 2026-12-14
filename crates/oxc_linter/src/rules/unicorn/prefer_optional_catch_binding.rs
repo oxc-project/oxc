@@ -1,7 +1,4 @@
-use oxc_ast::{
-    AstKind,
-    ast::{ArrayPatternElement, BindingPattern},
-};
+use oxc_ast::{AstKind, ast::BindingPattern};
 use oxc_diagnostics::OxcDiagnostic;
 use oxc_macros::declare_oxc_lint;
 use oxc_span::{GetSpan, Span};
@@ -54,20 +51,25 @@ impl Rule for PreferOptionalCatchBinding {
         let AstKind::CatchParameter(catch_param) = node.kind() else {
             return;
         };
+        // Destructuring can throw or run getters, iterators, and computed keys.
+        let BindingPattern::BindingIdentifier(ident) = &catch_param.pattern else {
+            return;
+        };
         // A same-named `var` assigns to this catch binding. Removing the parameter
         // would redirect its initializer to the enclosing var binding instead.
-        if let BindingPattern::BindingIdentifier(ident) = &catch_param.pattern
-            && ctx.scoping().catch_var_binding(ident.symbol_id()).is_some()
-        {
+        if ctx.scoping().catch_var_binding(ident.symbol_id()).is_some() {
             return;
         }
-        let references_count = get_param_references_count(&catch_param.pattern, ctx);
-        if references_count != 0 {
+        if !ctx.scoping().symbol_is_unused(ident.symbol_id()) {
             return;
         }
         let AstKind::CatchClause(catch_clause) = ctx.nodes().parent_kind(node.id()) else {
             return;
         };
+        // Direct `eval` in the catch body can access this binding by name.
+        if ctx.scoping().scope_flags(catch_clause.body.scope_id()).contains_direct_eval() {
+            return;
+        }
         ctx.diagnostic_with_fix(
             prefer_optional_catch_binding_diagnostic(catch_param.pattern.span()),
             |fixer| {
@@ -87,39 +89,6 @@ impl Rule for PreferOptionalCatchBinding {
                 fixer.delete(&span)
             },
         );
-    }
-}
-
-fn get_param_references_count(binding_pat: &BindingPattern, ctx: &LintContext) -> usize {
-    match &binding_pat {
-        BindingPattern::BindingIdentifier(binding_ident) => {
-            ctx.semantic().symbol_references(binding_ident.symbol_id()).count()
-        }
-        BindingPattern::ObjectPattern(object_pat) => {
-            let mut count = 0;
-
-            for prop in &object_pat.properties {
-                count += get_param_references_count(&prop.value, ctx);
-            }
-
-            if let Some(rest) = &object_pat.rest {
-                count += get_param_references_count(&rest.argument, ctx);
-            }
-
-            count
-        }
-        BindingPattern::AssignmentPattern(_) => 1,
-        BindingPattern::ArrayPattern(array_pat) => {
-            let mut count = 0;
-
-            for element in
-                array_pat.elements.iter().filter_map(ArrayPatternElement::as_binding_pattern)
-            {
-                count += get_param_references_count(element, ctx);
-            }
-
-            count
-        }
     }
 }
 
@@ -146,6 +115,23 @@ fn test() {
         "try {} catch ({message}) {alert(message)}",
         "try {} catch ({cause: {message}}) {alert(message)}",
         "try {} catch({nonExistsProperty = thisWillExecute()}) {}",
+        "try {} catch ([...xs]) { console.error(xs); }",
+        "try {} catch ([unused, ...xs]) { console.error(xs); }",
+        "try {} catch ({ items: [...xs] }) { console.error(xs); }",
+        "try {} catch ({}) {}",
+        "try {} catch ({message}) {}",
+        "try {} catch ({message: notUsedMessage}) {}",
+        "try {} catch ({cause: {message}}) {}",
+        "try {} catch ({[getKey()]: unused}) {}",
+        "try {} catch ([]) {}",
+        "try {} catch ([unused]) {}",
+        "try {} catch ([...unused]) {}",
+        "try {} catch (e) { e = 1; }",
+        "try {} catch (e) { type E = typeof e; }",
+        "try {} catch (error) { eval('error'); }",
+        "try {} catch (error) { const read = () => eval('error.message'); read(); }",
+        "try {} catch (error) { function f(x = eval('error')) { return x; } f(); }",
+        "try {} catch (error) { (eval as any)('error'); }",
     ];
 
     let fail = vec![
@@ -187,10 +173,11 @@ fn test() {
                 {    }",
         "try {} catch(e) {}",
         "try {} catch (e){}",
-        "try {} catch ({}) {}",
-        "try {} catch ({message}) {}",
-        "try {} catch ({message: notUsedMessage}) {}",
-        "try {} catch ({cause: {message}}) {}",
+        "try {} catch (e: unknown) {}",
+        "try {} catch (error) { (0, eval)('1'); }",
+        "try {} catch (error) { eval?.('1'); }",
+        "try { eval('1'); } catch (error) {} finally { eval('1'); }",
+        "try {} catch (outer) { try {} catch (inner) {} eval('outer'); }",
     ];
 
     let fix = vec![
@@ -203,10 +190,17 @@ fn test() {
         ),
         ("try {} catch(e) {}", "try {} catch{}"),
         ("try {} catch (e){}", "try {} catch {}"),
-        ("try {} catch ({}) {}", "try {} catch {}"),
-        ("try {} catch ({message}) {}", "try {} catch {}"),
-        ("try {} catch ({message: notUsedMessage}) {}", "try {} catch {}"),
-        ("try {} catch ({cause: {message}}) {}", "try {} catch {}"),
+        ("try {} catch (e: unknown) {}", "try {} catch {}"),
+        ("try {} catch (error) { (0, eval)('1'); }", "try {} catch { (0, eval)('1'); }"),
+        ("try {} catch (error) { eval?.('1'); }", "try {} catch { eval?.('1'); }"),
+        (
+            "try { eval('1'); } catch (error) {} finally { eval('1'); }",
+            "try { eval('1'); } catch {} finally { eval('1'); }",
+        ),
+        (
+            "try {} catch (outer) { try {} catch (inner) {} eval('outer'); }",
+            "try {} catch (outer) { try {} catch {} eval('outer'); }",
+        ),
     ];
 
     Tester::new(PreferOptionalCatchBinding::NAME, PreferOptionalCatchBinding::PLUGIN, pass, fail)
