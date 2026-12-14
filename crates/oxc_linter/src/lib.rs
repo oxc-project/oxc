@@ -36,9 +36,9 @@ use oxc_diagnostics::OxcDiagnostic;
 #[cfg(all(target_pointer_width = "64", target_endian = "little"))]
 use oxc_estree_tokens::update_tokens_as_js;
 #[cfg(all(target_pointer_width = "64", target_endian = "little"))]
-use oxc_parser::Token;
+use oxc_parser::{Source, Token};
 #[cfg(all(target_pointer_width = "64", target_endian = "little"))]
-use oxc_span::Span;
+use oxc_span::{SourceType, Span};
 
 #[cfg(all(target_pointer_width = "64", target_endian = "little"))]
 use crate::external_linter::GlobalsAndEnvs;
@@ -668,7 +668,15 @@ impl Linter {
         // Copy source text to the fixed-size allocator.
         // We have to allocate source text first, because the JS deserializer expects source text
         // to be later in the buffer than all other strings in the AST, and the allocator bumps downwards.
-        let new_source_text = js_allocator.alloc_str(original_source_text);
+        //
+        // Copy it via `Source`, which writes `Source::PADDING` zero bytes after it.
+        // Nothing relies on that padding here at present, but source text parsed directly
+        // in a fixed-size allocator is always followed by padding, so make this path match.
+        // `into_str` cannot fail, because the `Source` was created from a `&str`.
+        let new_source_text =
+            Source::from_str(original_source_text, SourceType::default(), js_allocator)
+                .into_str()
+                .unwrap();
 
         // If file has a hashbang, add it to comments.
         // It will be converted to a `Shebang` comment on JS side.
