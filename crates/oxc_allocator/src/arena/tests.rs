@@ -109,17 +109,19 @@ fn allocated_and_used_bytes() {
     assert_eq!(b.allocated_bytes(), DEFAULT_CHUNK_SIZE_WITHOUT_FOOTER + SECOND_CHUNK);
 }
 
-// Chunk footer addresses of the arena's chunks, oldest first.
-fn chunk_addrs<const MIN_ALIGN: usize>(b: &Arena<MIN_ALIGN>) -> Vec<usize> {
-    let mut addrs = vec![];
+// Footer address, and size without footer, of each of the arena's chunks, oldest first.
+// Uses private `CHUNK_FOOTER_SIZE`.
+fn chunks<const MIN_ALIGN: usize>(b: &Arena<MIN_ALIGN>) -> Vec<(usize, usize)> {
+    let mut chunks = vec![];
     let mut next_footer_ptr = b.current_chunk_footer_ptr.get();
     while let Some(footer_ptr) = next_footer_ptr {
-        addrs.push(footer_ptr.addr().get());
         // SAFETY: `footer_ptr` always points to a valid `ChunkFooter`
-        next_footer_ptr = unsafe { footer_ptr.as_ref() }.previous_chunk_footer_ptr.get();
+        let footer = unsafe { footer_ptr.as_ref() };
+        chunks.push((footer_ptr.addr().get(), footer.layout.size() - CHUNK_FOOTER_SIZE));
+        next_footer_ptr = footer.previous_chunk_footer_ptr.get();
     }
-    addrs.reverse();
-    addrs
+    chunks.reverse();
+    chunks
 }
 
 #[test]
@@ -139,30 +141,15 @@ fn reset_reuses_chunks() {
 
     let mut b = Arena::new();
     workload(&b);
-    let chunks = chunk_addrs(&b);
-    assert!(chunks.len() > 10);
+    let first_round = chunks(&b);
+    assert!(first_round.len() > 10);
 
     // Every later round of the same work runs in the same chunks, so it allocates no new chunk
     for _ in 0..3 {
         b.reset();
         workload(&b);
-        assert_eq!(chunk_addrs(&b), chunks);
+        assert_eq!(chunks(&b), first_round);
     }
-}
-
-// Sizes of the arena's chunks without footer, oldest first.
-// Uses private `CHUNK_FOOTER_SIZE`.
-fn chunk_sizes<const MIN_ALIGN: usize>(b: &Arena<MIN_ALIGN>) -> Vec<usize> {
-    let mut sizes = vec![];
-    let mut next_footer_ptr = b.current_chunk_footer_ptr.get();
-    while let Some(footer_ptr) = next_footer_ptr {
-        // SAFETY: `footer_ptr` always points to a valid `ChunkFooter`
-        let footer = unsafe { footer_ptr.as_ref() };
-        sizes.push(footer.layout.size() - CHUNK_FOOTER_SIZE);
-        next_footer_ptr = footer.previous_chunk_footer_ptr.get();
-    }
-    sizes.reverse();
-    sizes
 }
 
 // Uses private `DEFAULT_CHUNK_SIZE_WITHOUT_FOOTER` and `MAX_GROWN_CHUNK_SIZE_WITHOUT_FOOTER`
@@ -175,7 +162,7 @@ fn chunk_growth_is_capped() {
     for _ in 0..10_000 {
         b.alloc_layout(small);
     }
-    let sizes = chunk_sizes(&b);
+    let sizes = chunks(&b).into_iter().map(|(_, size)| size).collect::<Vec<_>>();
     assert_eq!(sizes[0], DEFAULT_CHUNK_SIZE_WITHOUT_FOOTER);
     assert!(sizes.len() > 3);
     assert!(sizes.iter().all(|&size| size <= MAX_GROWN_CHUNK_SIZE_WITHOUT_FOOTER));
@@ -192,7 +179,7 @@ fn chunk_growth_is_capped() {
     b.alloc_layout(big);
     let medium = Layout::from_size_align(MAX_GROWN_CHUNK_SIZE_WITHOUT_FOOTER, 1).unwrap();
     b.alloc_layout(medium);
-    let sizes = chunk_sizes(&b);
+    let sizes = chunks(&b).into_iter().map(|(_, size)| size).collect::<Vec<_>>();
     assert!(sizes[sizes.len() - 2] >= big.size());
     assert_eq!(sizes[sizes.len() - 1], MAX_GROWN_CHUNK_SIZE_WITHOUT_FOOTER);
 }

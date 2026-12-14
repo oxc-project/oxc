@@ -52,7 +52,7 @@ impl<const MIN_ALIGN: usize> Arena<MIN_ALIGN> {
         // SAFETY: Takes `&mut self` so `self` must be unique, and there can't be any borrows active
         // that would get invalidated by resetting
         unsafe {
-            let Some(current_footer_ptr) = self.current_chunk_footer_ptr.get() else {
+            let Some(mut current_footer_ptr) = self.current_chunk_footer_ptr.get() else {
                 return;
             };
 
@@ -61,21 +61,23 @@ impl<const MIN_ALIGN: usize> Arena<MIN_ALIGN> {
             // were allocated from `self.parent`
             dealloc_chunk_list(self.spare_chunk_footer_ptr.take(), self.parent);
 
-            let mut current_footer_ptr = current_footer_ptr;
+            // Keep the chunks which this round used. The oldest one becomes the current chunk, and the others
+            // become spare chunks, oldest first, so the next round takes them in the order this round created them.
+            // Fixed-size arenas only ever have 1 chunk, so they skip this, and their `start_ptr` is unchanged.
             if current_footer_ptr.as_ref().previous_chunk_footer_ptr.get().is_some() {
-                // Reverse the chunk list, so it runs oldest first. Next round then takes the chunks
-                // in the order this round created them, so a similar round finds a fitting chunk.
-                // Fixed-size chunks cannot be in a list of more than one chunk.
-                let mut reversed = None;
-                let mut next = Some(current_footer_ptr);
-                while let Some(footer_ptr) = next {
-                    next = footer_ptr.as_ref().previous_chunk_footer_ptr.replace(reversed);
-                    reversed = Some(footer_ptr);
-                    // The oldest chunk becomes the current chunk, the others are spare
-                    current_footer_ptr = footer_ptr;
+                // Walk from the newest chunk to the oldest, reversing the links
+                let mut spare_footer_ptr = None;
+                while let Some(previous_footer_ptr) =
+                    current_footer_ptr.as_ref().previous_chunk_footer_ptr.get()
+                {
+                    current_footer_ptr.as_ref().previous_chunk_footer_ptr.set(spare_footer_ptr);
+                    spare_footer_ptr = Some(current_footer_ptr);
+                    current_footer_ptr = previous_footer_ptr;
                 }
+                self.spare_chunk_footer_ptr.set(spare_footer_ptr);
+
+                // The oldest chunk is not fixed-size, so its allocatable region starts at `backing_alloc_ptr`
                 let footer = current_footer_ptr.as_ref();
-                self.spare_chunk_footer_ptr.set(footer.previous_chunk_footer_ptr.replace(None));
                 footer.cursor_ptr.set(footer.backing_alloc_ptr);
                 self.start_ptr.set(footer.backing_alloc_ptr);
                 self.current_chunk_footer_ptr.set(Some(current_footer_ptr));
@@ -193,7 +195,8 @@ unsafe fn dealloc_chunk(
             // SAFETY: Caller guarantees that `footer_ptr` points to a valid `ChunkFooter`,
             // and `is_fixed_size` indicates that the chunk is fixed-size.
             // Fixed-size `Arena`s only ever have 1 chunk, so this is only reached when the `Arena` is dropped
-            // (`reset` only deallocates previous chunks). The `Arena` holds one of the chunk's ownerships
+            // (`reset` and `reset_and_shrink` never deallocate an `Arena`'s only chunk).
+            // The `Arena` holds one of the chunk's ownerships
             // (`Arena::from_fixed_size_block` requires that an `Arena` which doesn't own the chunk is not dropped),
             // and it does not use the chunk again.
             unsafe { super::fixed_size::release_fixed_size_chunk(footer_ptr) };

@@ -110,7 +110,7 @@ use oxc_data_structures::assert_unchecked;
 ///
 /// If workload is completely uniform, it reaches stable state on the 2nd round.
 ///
-/// ```no_run
+/// ```
 /// # use oxc_allocator::Allocator;
 /// let mut allocator = Allocator::new();
 ///

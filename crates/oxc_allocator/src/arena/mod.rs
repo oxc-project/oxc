@@ -316,6 +316,9 @@ impl<const MIN_ALIGN: usize> Debug for Arena<MIN_ALIGN> {
 /// and each chunk's `ChunkFooter::previous_chunk_footer_ptr` pointing to the previous chunk's footer.
 /// The list ends with `previous_chunk_footer_ptr` of the oldest chunk being `None`.
 ///
+/// Spare chunks which `Arena::reset` kept form a 2nd list, starting at `Arena::spare_chunk_footer_ptr`.
+/// It runs oldest first, so in this list `previous_chunk_footer_ptr` points to the next spare chunk.
+///
 /// An empty `Arena`, which does not own any memory, has `Arena::current_chunk_footer_ptr` set to `None`.
 #[repr(C, align(16))]
 #[derive(Debug)]
@@ -330,16 +333,16 @@ pub(crate) struct ChunkFooter {
     /// The layout of this chunk's backing allocation.
     layout: Layout,
 
-    /// Link to the previous chunk.
+    /// Link to the previous chunk, or to the next spare chunk for a spare chunk.
     ///
-    /// `None` for the oldest chunk in the linked list.
+    /// `None` for the last chunk in the linked list.
     previous_chunk_footer_ptr: Cell<Option<NonNull<ChunkFooter>>>,
 
     /// Meaning of this field depends on whether the chunk is the `Arena`'s current chunk.
     ///
     /// - Current chunk:
     ///   Start of the chunk's allocatable region (same as `Arena::start_ptr`).
-    ///   Written when the chunk is created.
+    ///   Written when the chunk becomes the current chunk.
     ///   Fixed-size chunks on Linux and Windows grow by committing more memory, and `Arena::grow_fixed_size_chunk`
     ///   updates this field when it does.
     ///   Recording it here makes it available to code which has access to the chunk, but not the `Arena`.
@@ -347,8 +350,10 @@ pub(crate) struct ChunkFooter {
     ///
     /// - Retired chunks:
     ///   Bump allocation cursor at the time the chunk was retired.
-    ///   Written when the chunk is retired (when a new chunk is created).
+    ///   Written when the chunk is retired (when the `Arena` moves on to another chunk).
     ///   Only read by `ChunkIter` and `ChunkRawIter` iterators, and `used_bytes` method.
+    ///
+    /// - Spare chunks: Not used.
     ///
     /// Fixed-size chunks are never retired, so for them this field always holds start of allocatable region.
     cursor_ptr: Cell<NonNull<u8>>,
