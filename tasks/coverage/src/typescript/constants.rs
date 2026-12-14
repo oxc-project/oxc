@@ -111,7 +111,7 @@ pub static NOT_SUPPORTED_TEST_PATHS: phf::Set<&'static str> = phf::phf_set![
 ];
 
 pub static NOT_SUPPORTED_ERROR_CODES: phf::Set<&'static str> = phf::phf_set![
-    "1006",  // A file cannot have a reference to itself.
+    "1006", // A file cannot have a reference to itself.
     "1055", // Type 'PromiseAlias' is not a valid async function return type in ES5 because it does not refer to a Promise-compatible constructor value.
     "1058", // The return type of an async function must either be a valid promise or must not contain a callable 'then' member.
     "1062", // Type is referenced directly or indirectly in the fulfillment callback of its own 'then' method.
@@ -567,11 +567,11 @@ pub static NOT_SUPPORTED_ERROR_CODES: phf::Set<&'static str> = phf::phf_set![
     "6232", // Declaration augments declaration in another file. This cannot be serialized.
     "6234", // This expression is not callable because it is a 'get' accessor. Did you mean to use it without '()'?
     "6263", // Module './dir/native.node' was resolved to 'dir/native.d.node.ts', but '--allowArbitraryExtensions' is not set.
-    "6379", // Composite projects may not disable incremental compilation.
-    "6424", // Multiple 'module.exports' assignments cannot be serialized for declaration emit.
-    "7005", // Variable 'x' implicitly has an 'any' type.
-    "7006", // Parameter 'x' implicitly has an 'any' type.
-    "7008", // Member 'v' implicitly has an 'any' type.
+    "6305", "6379",  // Composite projects may not disable incremental compilation.
+    "6424",  // Multiple 'module.exports' assignments cannot be serialized for declaration emit.
+    "7005",  // Variable 'x' implicitly has an 'any' type.
+    "7006",  // Parameter 'x' implicitly has an 'any' type.
+    "7008",  // Member 'v' implicitly has an 'any' type.
     "7009", // 'new' expression, whose target lacks a construct signature, implicitly has an 'any' type.
     "7010", // 'temp', which lacks return-type annotation, implicitly has an 'any' return type.
     "7011", // Function expression, which lacks return-type annotation, implicitly has an 'any' return type.

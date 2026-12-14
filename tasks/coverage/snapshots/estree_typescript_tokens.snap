@@ -1,8 +1,8 @@
-commit: 7141cc0b
+commit: 9cb19ed1
 
 estree_typescript_tokens Summary:
-AST Parsed     : 9968/9970 (99.98%)
-Positive Passed: 9968/9970 (99.98%)
+AST Parsed     : 10044/10046 (99.98%)
+Positive Passed: 10044/10046 (99.98%)
 Fatal error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/indexSignatureMissingType.ts
 An index signature must have a type annotation.
 Fatal error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/jsdocThisTagWithThisParameter.ts
