@@ -12,6 +12,7 @@ use oxc_span::{ContentEq, GetSpan, GetSpanMut, SPAN};
 
 use crate::{
     TraverseCtx, generated::ancestor::Ancestor, is_terminated::IsTerminated, keep_var::KeepVar,
+    symbol_value::ValueOrigin,
 };
 
 use super::PeepholeOptimizations;
@@ -158,7 +159,63 @@ impl<'a> PeepholeOptimizations {
             }
         }
         ctx.state.pass_changes.record_dirty_symbols = was_recording;
+        if ctx.options().join_vars
+            && new_stmts.len() >= 3
+            && !ctx.current_scope_flags().contains_direct_eval()
+        {
+            Self::join_bare_lets(&mut new_stmts, ctx);
+        }
         *stmts = new_stmts;
+    }
+
+    /// React Compiler emits `let a; if (...) ...; let b; if (...) ...` (#31309).
+    /// Join the slots after local rewrites so `let b; b = 1` can first become
+    /// `let b = 1`. The next pass can fuse the intervening statements.
+    fn join_bare_lets(stmts: &mut ArenaVec<'a, Statement<'a>>, ctx: &mut TraverseCtx<'a>) {
+        let mut target: Option<&mut VariableDeclaration<'a>> = None;
+        let mut changed = false;
+        for stmt in stmts.iter_mut() {
+            let Statement::VariableDeclaration(decl) = stmt else { continue };
+            if decl.kind != VariableDeclarationKind::Let || decl.declare {
+                continue;
+            }
+            if let Some(previous) = &mut target
+                && decl.declarations.iter().all(|d| Self::can_move_bare_let(d, ctx))
+            {
+                previous.declarations.append(&mut decl.declarations);
+                changed = true;
+            } else {
+                target = Some(decl);
+            }
+        }
+        if changed {
+            stmts.retain(|stmt| {
+                !matches!(stmt, Statement::VariableDeclaration(decl) if decl.declarations.is_empty())
+            });
+            ctx.notice_change();
+        }
+    }
+
+    fn can_move_bare_let(decl: &VariableDeclarator<'a>, ctx: &TraverseCtx<'a>) -> bool {
+        let BindingPattern::BindingIdentifier(id) = &decl.id else { return false };
+        let Some(symbol_id) = id.symbol_id.get() else { return false };
+        // A leading assignment may have supplied an initializer since traversal.
+        if decl.init.is_some()
+            || decl.type_annotation.is_some()
+            || decl.definite
+            || ctx.scoping().symbol_scope_id(symbol_id) != ctx.current_scope_id()
+            || !matches!(
+                ctx.state.symbols.value(symbol_id).map(|v| v.origin),
+                Some(ValueOrigin::BareLet)
+            )
+        {
+            return false;
+        }
+        // Even a later function declaration can be called before this statement.
+        // Check only this binding's references, never rescan the statements between slots.
+        !ctx.scoping().get_resolved_references(symbol_id).any(|reference| {
+            Self::read_crosses_function_boundary(reference.scope_id(), ctx.current_scope_id(), ctx)
+        })
     }
 
     /// Retry declarations in this statement list whose binding lost its last

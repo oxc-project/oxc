@@ -146,6 +146,45 @@ mod join_vars {
         test("let x = 1; let z = 3; var y = 2;", "let x = 1, z = 3; var y = 2;");
         test("let x = 1; let y = 2; var z = 3; var a = 4;", "let x = 1, y = 2; var z = 3, a = 4");
     }
+
+    #[test]
+    fn join_bare_lets_across_statements() {
+        // React Compiler memo slots (#31309). Joining them exposes the return sequence.
+        test(
+            "function f() { let x; if (a) x = 1; let y; if (b) y = 2; let z; if (c) z = 3; return [x, y, z]; }",
+            "function f() { let x, y, z; return a && (x = 1), b && (y = 2), c && (z = 3), [x, y, z]; }",
+        );
+        test("let a; var b = f(); let x, y; use(x, y);", "let a, x, y; var b = f(); use(x, y);");
+        test(
+            "let a; { let x = f(); use(x, x); } let x; use(x);",
+            "let a, x; { let x = f(); use(x, x); } use(x);",
+        );
+        test(
+            "let a; for (;;) { let x; f(); let y; use(x, y); }",
+            "let a; for (;;) { let x, y; f(), use(x, y); }",
+        );
+        let options = crate::CompressOptions { join_vars: false, ..crate::default_options() };
+        crate::test_same_options("let a; f(); let b; use(a, b);", &options);
+    }
+
+    #[test]
+    fn keep_bare_lets_with_earlier_or_captured_references() {
+        test_same("let a; use(x); let x; x = f();");
+        test_same("let a; use(y); let x, y; use(x, y);");
+        test_same("let a; eval('x'); let x; x = f();");
+        test_same("let a; f(); let x, y = g(); use(x, y);");
+        // Both closures can run in the gap even though their bodies are outside it.
+        test_same("save(() => x); let a; run(); let x; x = f();");
+        test_same("let a; run(read); let x; x = f(); function read() { return x; } use(read);");
+    }
+
+    #[test]
+    fn fold_adjacent_assignment_before_joining_bare_lets() {
+        crate::test_smallest(
+            "export function f(a, b) { let t; if (a) t = b(); let x; x = 1; return x === 1 ? [t, x] : b(t); }",
+            "export function f(a, b) { let t; return a && (t = b()), [t, 1]; }",
+        );
+    }
 }
 
 /// <https://github.com/google/closure-compiler/blob/v20240609/test/com/google/javascript/jscomp/DenormalizeTest.java>

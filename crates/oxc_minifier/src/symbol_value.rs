@@ -142,6 +142,9 @@ pub enum ValueOrigin {
     Other,
     /// IIFE arguments stay at the call site, so their constants guide folding but are not inlined.
     IifeArgument,
+    /// An uninitialized `let` with no earlier reference in traversal order.
+    /// Hoisted functions can still capture it and run before initialization.
+    BareLet,
     /// Inert class initializer at a straight-line declarator in its own binding scope.
     /// Only later reads in that body during the in-order walk may use this fact.
     /// `derived` records that the default constructor also calls its current superclass.
