@@ -10,7 +10,7 @@
 //! A place is reactive if it derives from any source of reactivity:
 //! 1. Props (component parameters may change between renders)
 //! 2. Hooks (can access state or context)
-//! 3. `use` operator (can access context)
+//! 3. `use` operator and callbacks containing hooks or `use` (can access context)
 //! 4. Tagged templates (calls may produce a new result with stable operands)
 //! 5. Mutation with reactive operands
 //! 6. Conditional assignment based on reactive control flow
@@ -29,7 +29,7 @@ use crate::react_compiler_hir::object_shape::HookKind;
 use crate::react_compiler_hir::visitors;
 use crate::react_compiler_hir::{
     BlockId, Effect, FunctionId, HirFunction, IdentifierId, Instruction, InstructionId,
-    InstructionValue, ParamPattern, Terminal, Type,
+    InstructionValue, ParamPattern, Terminal, Type, instruction_contains_hook_or_use,
 };
 
 use crate::react_compiler_utils::DisjointSet;
@@ -162,33 +162,8 @@ pub fn infer_reactive_places(
                     has_reactive_input = has_reactive_input || reactive;
                 }
 
-                // Hooks and `use` operator are sources of reactivity
-                match value {
-                    InstructionValue::CallExpression { callee, .. } => {
-                        let callee_ty = &env.types[env.identifiers[callee.identifier].type_];
-                        if get_hook_kind_for_type(env, callee_ty)?.is_some()
-                            || is_use_operator_type(callee_ty)
-                        {
-                            has_reactive_input = true;
-                        }
-                    }
-                    InstructionValue::TaggedTemplateExpression { .. } => {
-                        // A tag may produce a new result even when its explicit operands are
-                        // stable. Proven-pure tags retain the resulting scope; other tags have it
-                        // flattened later so the call remains unconditional.
-                        has_reactive_input = true;
-                    }
-                    InstructionValue::MethodCall { property, .. } => {
-                        let property_ty = &env.types[env.identifiers[property.identifier].type_];
-                        if get_hook_kind_for_type(env, property_ty)?.is_some()
-                            || is_use_operator_type(property_ty)
-                        {
-                            has_reactive_input = true;
-                        }
-                    }
-                    _ => {}
-                }
-
+                // A callback can be created in a different scope from the call that runs it.
+                let has_reactive_input = has_reactive_input || is_reactive_source(value, env)?;
                 if has_reactive_input {
                     // Mark lvalues reactive (unless stable)
                     for lvalue in visitors::each_instruction_lvalue(instr) {
@@ -524,7 +499,13 @@ impl ThrowingBlocks {
 // Type helpers (ported from HIR.ts)
 // =============================================================================
 
-use crate::react_compiler_hir::is_use_operator_type;
+fn is_reactive_source(value: &InstructionValue, env: &Environment) -> Result<bool, OxcDiagnostic> {
+    // A tag may produce a new result even when its explicit operands are stable.
+    if matches!(value, InstructionValue::TaggedTemplateExpression { .. }) {
+        return Ok(true);
+    }
+    instruction_contains_hook_or_use(value, env)
+}
 
 fn get_hook_kind_for_type<'a>(
     env: &'a Environment,
@@ -699,7 +680,6 @@ fn apply_reactive_flags_replay(
         for instr_id in &instr_ids {
             let instr = &func.instructions[instr_id.index()];
 
-            // Compute hasReactiveInput by checking value operands
             let mut has_reactive_input = false;
             for operand in visitors::each_instruction_value_operand(&instr.value, env) {
                 if reactive_ids[operand.identifier] {
@@ -708,30 +688,8 @@ fn apply_reactive_flags_replay(
                 }
             }
 
-            // Check hooks/use
-            match &instr.value {
-                InstructionValue::CallExpression { callee, .. } => {
-                    let callee_ty = &env.types[env.identifiers[callee.identifier].type_];
-                    if get_hook_kind_for_type(env, callee_ty).ok().flatten().is_some()
-                        || is_use_operator_type(callee_ty)
-                    {
-                        has_reactive_input = true;
-                    }
-                }
-                InstructionValue::TaggedTemplateExpression { .. } => {
-                    // Mirror the fixpoint rule above when writing the final reactive flags.
-                    has_reactive_input = true;
-                }
-                InstructionValue::MethodCall { property, .. } => {
-                    let property_ty = &env.types[env.identifiers[property.identifier].type_];
-                    if get_hook_kind_for_type(env, property_ty).ok().flatten().is_some()
-                        || is_use_operator_type(property_ty)
-                    {
-                        has_reactive_input = true;
-                    }
-                }
-                _ => {}
-            }
+            let has_reactive_input =
+                has_reactive_input || is_reactive_source(&instr.value, env).unwrap_or(false);
 
             // Value operands: set reactive flag using canonical visitor
             let instr = &mut func.instructions[instr_id.index()];

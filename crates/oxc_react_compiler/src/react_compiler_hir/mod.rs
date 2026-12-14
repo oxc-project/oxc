@@ -25,6 +25,7 @@ pub use assert_valid_block_nesting::assert_valid_block_nesting;
 pub(crate) use assert_valid_block_nesting::{get_scopes, recursively_traverse_items};
 use oxc_allocator::{Allocator, ArenaVec, CloneIn, CloneInSemanticIds};
 use oxc_ast::ast::*;
+use oxc_diagnostics::OxcDiagnostic;
 use oxc_index::define_nonmax_u32_index_type;
 use oxc_str::{Ident, JSStr, Str};
 use oxc_syntax::number::ToJsString;
@@ -2304,12 +2305,14 @@ impl<'a> CloneIn<'a> for AliasingSignature<'a> {
 // Type helper functions (ported from HIR.ts)
 // =============================================================================
 
+use crate::react_compiler_hir::environment::Environment;
 use crate::react_compiler_hir::object_shape::BUILT_IN_ARRAY_ID;
 use crate::react_compiler_hir::object_shape::BUILT_IN_JSX_ID;
 use crate::react_compiler_hir::object_shape::BUILT_IN_PROPS_ID;
 use crate::react_compiler_hir::object_shape::BUILT_IN_REF_VALUE_ID;
 use crate::react_compiler_hir::object_shape::BUILT_IN_USE_OPERATOR_ID;
 use crate::react_compiler_hir::object_shape::BUILT_IN_USE_REF_ID;
+use crate::react_compiler_hir::visitors::has_matching_instruction;
 
 /// Returns true if the type (looked up via identifier) is primitive.
 pub fn is_primitive_type(ty: &Type) -> bool {
@@ -2399,4 +2402,36 @@ pub fn is_plain_object_type(ty: &Type) -> bool {
 /// Returns true if the type is a startTransition function (BuiltInStartTransition).
 pub fn is_start_transition_type(ty: &Type) -> bool {
     matches!(ty, Type::Function { shape_id: Some(id), .. } if *id == object_shape::BUILT_IN_START_TRANSITION_ID)
+}
+
+fn is_hook_or_use_call(value: &InstructionValue, env: &Environment) -> Result<bool, OxcDiagnostic> {
+    let callee = match value {
+        InstructionValue::CallExpression { callee, .. } => callee,
+        InstructionValue::MethodCall { property, .. } => property,
+        _ => return Ok(false),
+    };
+    let ty = &env.types[env.identifiers[callee.identifier].type_];
+    Ok(env.get_hook_kind_for_type(ty)?.is_some() || is_use_operator_type(ty))
+}
+
+// Unlike the TS implementation, include nested callbacks. A cache hit on ids.map(render)
+// would skip a context read inside render even when the IDs are unchanged.
+pub fn contains_hook_or_use<'a>(
+    func: &HirFunction<'a>,
+    env: &Environment<'a>,
+) -> Result<bool, OxcDiagnostic> {
+    has_matching_instruction(func, env, |instr| is_hook_or_use_call(&instr.value, env))
+}
+
+pub fn instruction_contains_hook_or_use(
+    value: &InstructionValue,
+    env: &Environment,
+) -> Result<bool, OxcDiagnostic> {
+    match value {
+        InstructionValue::FunctionExpression { lowered_func, .. }
+        | InstructionValue::ObjectMethod { lowered_func, .. } => {
+            contains_hook_or_use(&env.functions[lowered_func.func], env)
+        }
+        _ => is_hook_or_use_call(value, env),
+    }
 }

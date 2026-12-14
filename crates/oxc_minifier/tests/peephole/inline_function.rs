@@ -2,7 +2,8 @@ use oxc_span::SourceType;
 
 use crate::{
     CompressOptions, CompressOptionsKeepNames, CompressOptionsUnused, TreeShakeOptions,
-    default_options, test, test_options, test_options_source_type, test_same, test_same_options,
+    default_options, test, test_options, test_options_once_with_iterations,
+    test_options_source_type, test_options_with_iterations, test_same, test_same_options,
     test_same_options_source_type, test_same_smallest, test_smallest,
 };
 
@@ -259,6 +260,13 @@ fn keep_names_and_annotations() {
         ..CompressOptions::smallest()
     };
     test_same_options("var helper = function() { return value }; run = () => helper()", &keep_fn);
+    test_same_options(
+        "export function outer(value) {
+            function get() { return value(); }
+            return () => { var value = get(); return value ||= function() {}; };
+        }",
+        &keep_fn,
+    );
     test_options(
         "function foo() { return g(); } console.log(foo());",
         "console.log(g());",
@@ -452,6 +460,32 @@ fn nested_direct_calls() {
 }
 
 #[test]
+fn nested_conditional_callees() {
+    test_smallest(
+        "function left() { return a(); } function right() { return b(); } export const run = flag => (flag ? left : right)();",
+        "export const run = flag => (flag ? function() { return a(); } : function() { return b(); })();",
+    );
+    test_smallest(
+        "function check() { return ready(); } function helper() { return work(); } export const run = flag => (check() ? other : flag ? fallback : helper)();",
+        "export const run = flag => (ready() ? other : flag ? fallback : function() { return work(); })();",
+    );
+    test_smallest(
+        "/*#__NO_SIDE_EFFECTS__*/ function helper() { return work(); } export function run(flag) { (flag ? helper : other)(); }",
+        "export function run(flag) { (flag ? /*#__NO_SIDE_EFFECTS__*/ function() { return work(); } : other)(); }",
+    );
+    test_smallest(
+        "function left() { return value; } var right = function(x) { return log(x); }; run = value => (value ? left : right)(next());",
+        "function left() { return value; } run = value => (value ? left : function(x) { return log(x); })(next());",
+    );
+    test_same_smallest(
+        "function f() { return g(); } export const run = flag => (flag ? f : other)?.();",
+    );
+    test_same_smallest(
+        "function f() { return g(); } export const run = flag => new (flag ? f : other)();",
+    );
+}
+
+#[test]
 fn nested_calls_to_function_initializers() {
     test_smallest(
         r"export function install() {
@@ -510,6 +544,16 @@ fn nested_direct_calls_with_control_flow() {
          export const run = value => read(value);",
         "export const run = value => function(x) { try { return parse(x); } catch { return null; } }(value);",
     );
+    test_smallest(
+        "function f(x) { switch (x) { case 1: return a(); case 2: return b(); default: return c(); } }
+         export const run = x => f(x);",
+        "export const run = x => function(x) { switch (x) { case 1: return a(); case 2: return b(); default: return c(); } }(x);",
+    );
+    test_smallest(
+        "function check(x) { if (x < 0) throw low(); if (x > 10) throw high(); if (x === 5) throw invalid(); return x; }
+         export const run = x => check(x);",
+        "export const run = x => function(x) { if (x < 0) throw low(); if (x > 10) throw high(); if (x === 5) throw invalid(); return x; }(x);",
+    );
 }
 
 #[test]
@@ -524,7 +568,68 @@ fn nested_call_liveness_after_branch_folding() {
 }
 
 #[test]
+fn nested_call_conflicts_in_one_pass() {
+    let options = CompressOptions::smallest();
+    let source = "function report(x, range, y) {
+            let diag = make(range.start, range.end, y);
+            x ? error(diag) : warn(diag);
+        }
+        export function run(x, y) { report(x, {start: read(), end: end()}, y) }";
+    let expected = "export function run(x, y) {
+        {
+            let _0 = x, range = {start: read(), end: end()}, _1 = y,
+                diag = make(range.start, range.end, _1);
+            _0 ? error(diag) : warn(diag);
+        }
+    }";
+    test_options_with_iterations(source, expected, 1, &options);
+    let first_pass = CompressOptions { max_iterations: Some(0), ..options };
+    test_options_once_with_iterations(source, expected, 0, &first_pass);
+    test_options_once_with_iterations(
+        "function report(x, data, y) { data && each(data, y, () => use(x, data)); }
+        export function run(x, y) { report(x, read(), y); }",
+        "export function run(x, y) {
+            {
+                let _0 = x, data = read(), _1 = y;
+                data && each(data, _1, () => use(_0, data));
+            }
+        }",
+        0,
+        &first_pass,
+    );
+    test_options_once_with_iterations(
+        "export function outer(value) {
+            function get() { return value(); }
+            return () => { var value = get(); value++; return {value}; };
+        }",
+        "export function outer(value) {
+            return () => { var _0 = value(); return _0++, {value: _0}; };
+        }",
+        0,
+        &first_pass,
+    );
+    test_options_once_with_iterations(
+        source,
+        "export function run(x, y) {
+            {
+                let _0 = x, range = {start: read(), end: end()}, _1 = y;
+                let diag = make(range.start, range.end, _1);
+                _0 ? error(diag) : warn(diag);
+            }
+        }",
+        0,
+        &CompressOptions { join_vars: false, ..first_pass },
+    );
+}
+
+#[test]
 fn nested_call_captures() {
+    test_same_smallest(
+        "export function outer(value) {
+            function get() { return value(); }
+            return value => () => { var value = get(); return value++, {value}; };
+        }",
+    );
     test_smallest(
         "export function outer(value) {
             function get() { return value(); }
@@ -592,10 +697,6 @@ fn nested_call_boundaries() {
     test_same_smallest("function f(x = g()) { return x; } export const run = () => f();");
     test_same_smallest(
         "function f() { return g(); } export const run = () => () => () => () => () => f();",
-    );
-    test_same_smallest(
-        "function f(x) { switch (x) { case 1: return a(); case 2: return b(); default: return c(); } }
-         export const run = x => f(x);",
     );
     let large = format!(
         "function f() {{ return {}x{}; }} export const run = () => f();",
