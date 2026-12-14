@@ -149,8 +149,34 @@ impl<'a> PeepholeOptimizations {
             return;
         }
         let Some(block) = function.body.as_mut() else { return };
-        let Some(body) = Self::promotable_iife_body(block, scope_id, ctx) else { return };
         let span = call.span;
+        if has_member_write
+            && let Some((effect, Some(stmt_span))) = Self::iife_block_expression(block)
+        {
+            if ctx.state.symbols.references(symbol_id).has_only_member_write_target_reads()
+                || ctx.state.symbols.member_write_effect(symbol_id).is_hazardous()
+            {
+                return;
+            }
+            let Some((name, binding)) = Self::stable_iife_argument(argument, ctx) else { return };
+            let mut check = IifeScopeCheck { reject_classes: true, ..IifeScopeCheck::default() };
+            check.visit_expression(effect);
+            if check.unsafe_to_move {
+                return;
+            }
+            IifeBindingRenamer { symbol_id, name, binding: Some(binding), locals: &[], ctx }
+                .visit_expression(effect);
+            let replacement = Self::join_sequence(
+                stmt_span,
+                effect.take_in(ctx),
+                Expression::new_void_0(span, ctx),
+                ctx,
+            );
+            ctx.dissolve_iife_scope(scope_id);
+            ctx.replace_expression(expr, replacement);
+            return;
+        }
+        let Some(body) = Self::promotable_iife_body(block, scope_id, ctx) else { return };
         let (name, binding, assignment) = if !has_member_write
             && let Some((name, binding)) = Self::stable_iife_argument(argument, ctx)
         {
