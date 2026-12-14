@@ -22,7 +22,6 @@ pub fn parse_regexp_literal(
     span_offset: u32,
     combine_surrogate_pair: bool,
 ) -> Vec<CodePoint> {
-    // Each UTF-8 byte yields at most one unit.
     let mut body = Vec::with_capacity(source_text.len());
 
     let mut offset = 0;
@@ -31,7 +30,6 @@ pub fn parse_regexp_literal(
         #[expect(clippy::cast_possible_truncation)]
         let end = start + ch.len_utf8() as u32;
 
-        // A `char` is never a surrogate, so there is no pair to combine.
         let span = Span::new(span_offset + start, span_offset + end);
         Parser::push_code_point(
             &mut body,
