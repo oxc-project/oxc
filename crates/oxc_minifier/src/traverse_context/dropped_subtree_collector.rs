@@ -47,7 +47,7 @@ pub fn redeclared_symbols(
 /// must be told about, since it does not also declare the enclosing var binding.
 pub fn catch_parameter_symbol(it: &CatchParameter<'_>) -> Option<SymbolId> {
     match &it.pattern {
-        BindingPattern::BindingIdentifier(ident) => ident.symbol_id.get(),
+        BindingPattern::BindingIdentifier(ident) => Some(ident.symbol_id()),
         _ => None,
     }
 }
@@ -70,7 +70,7 @@ impl<'s, F: FnMut(SymbolId, Span)> RedeclaredBindings<'s, F> {
 
 impl<'a, F: FnMut(SymbolId, Span)> Visit<'a> for RedeclaredBindings<'_, F> {
     fn visit_binding_identifier(&mut self, it: &BindingIdentifier<'a>) {
-        let Some(symbol_id) = it.symbol_id.get() else { return };
+        let symbol_id = it.symbol_id();
         for symbol_id in
             redeclared_symbols(symbol_id, self.scoping, self.catch_parameter == Some(symbol_id))
         {
@@ -172,7 +172,7 @@ impl<'a> Visit<'a> for DroppedSubtreeCollector<'a, '_> {
     }
 
     fn visit_binding_identifier(&mut self, it: &BindingIdentifier<'a>) {
-        let Some(symbol_id) = it.symbol_id.get() else { return };
+        let symbol_id = it.symbol_id();
         for symbol_id in
             redeclared_symbols(symbol_id, self.scoping, self.catch_parameter == Some(symbol_id))
         {

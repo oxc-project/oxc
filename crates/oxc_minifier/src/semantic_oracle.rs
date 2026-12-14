@@ -398,7 +398,7 @@ impl<'a> Visit<'a> for SemanticOracle<'_, '_> {
     }
 
     fn visit_binding_identifier(&mut self, it: &BindingIdentifier<'a>) {
-        let Some(symbol_id) = it.symbol_id.get() else { return };
+        let symbol_id = it.symbol_id();
         for symbol_id in
             redeclared_symbols(symbol_id, self.scoping, self.catch_parameter == Some(symbol_id))
         {

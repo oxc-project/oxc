@@ -253,7 +253,7 @@ impl<'a> PeepholeOptimizations {
 
     fn can_move_bare_let(decl: &VariableDeclarator<'a>, ctx: &TraverseCtx<'a>) -> bool {
         let BindingPattern::BindingIdentifier(id) = &decl.id else { return false };
-        let Some(symbol_id) = id.symbol_id.get() else { return false };
+        let symbol_id = id.symbol_id();
         if decl.init.is_some()
             || decl.type_annotation.is_some()
             || decl.definite
@@ -314,7 +314,7 @@ impl<'a> PeepholeOptimizations {
             for decl in &var_decl.declarations {
                 let BindingPattern::BindingIdentifier(ident) = &decl.id else { continue };
                 declaration_count += 1;
-                owns_dirty_symbol |= ident.symbol_id.get().is_some_and(is_recorded);
+                owns_dirty_symbol |= is_recorded(ident.symbol_id());
             }
         }
         if !owns_dirty_symbol {
@@ -329,8 +329,7 @@ impl<'a> PeepholeOptimizations {
             let Statement::VariableDeclaration(var_decl) = stmt else { continue };
             for decl in &var_decl.declarations {
                 let BindingPattern::BindingIdentifier(ident) = &decl.id else { continue };
-                let Some(symbol_id) = ident.symbol_id.get() else { continue };
-                declarations_by_symbol.push((symbol_id, statement_index));
+                declarations_by_symbol.push((ident.symbol_id(), statement_index));
             }
         }
         declarations_by_symbol.sort_unstable_by_key(|(symbol_id, statement_index)| {
