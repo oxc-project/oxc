@@ -157,6 +157,19 @@ jobs:
           echo "bench=$bench" >> "$GITHUB_OUTPUT"
 
       - name: Count instructions
-        uses: oxc-project/seabed/actions/criterion@c258c48ea5b337d313c019d3697db3febe10c93d
+        uses: oxc-project/seabed/actions/criterion@a1b9433898d25e724fdeb69d3911250234ad692e
         with:
           benchmarks: ${{ steps.build.outputs.bench }}
+          # `seabed-publish` comments once every component is counted.
+          publish: false
+
+  seabed-publish:
+    name: Seabed publish
+    needs: seabed
+    # Publish what was counted, even when a component failed.
+    if: ${{ !cancelled() && needs.seabed.result != 'skipped' }}
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write # Authenticates to Seabed.
+    steps:
+      - uses: oxc-project/seabed/actions/publish@a1b9433898d25e724fdeb69d3911250234ad692e
