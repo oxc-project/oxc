@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0).
 
 ### 🚀 Features
 
+- 53649e2 minifier: Unwrap IIFEs with local declarations (#31329) (Cameron)
 - 27887f2 minifier: Inline small functions with control flow at nested direct calls (#31289) (Cameron)
 - bffc6f0 minifier: Inline single-use function declarations at direct calls in nested functions (#31214) (Cameron)
 - c5451a7 napi/parser: Stabilize raw transfer (#31189) (overlookmotel)

@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0).
 
 ### 🚀 Features
 
+- 53649e2 minifier: Unwrap IIFEs with local declarations (#31329) (Cameron)
 - 27887f2 minifier: Inline small functions with control flow at nested direct calls (#31289) (Cameron)
 - a0cfc47 minifier: Treat omitted trailing IIFE parameters as `undefined` (#31284) (Cameron)
 - 51269c9 minifier: Remove redundant `break` and `continue` in nested statements (#31281) (Cameron)
