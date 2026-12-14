@@ -440,6 +440,29 @@ fn unwrap_iife_with_repeated_reads() {
 }
 
 #[test]
+fn unwrap_iife_with_repeated_reads_and_no_return() {
+    test(
+        "function activate(vm) { mounted ? function(vm) { vm._inactive = !1, activatedChildren.push(vm); }(vm) : activateChildComponent(vm, !0) }",
+        "function activate(vm) { mounted ? (vm._inactive = !1, activatedChildren.push(vm)) : activateChildComponent(vm, !0) }",
+    );
+    test(
+        "function f(value) { use((function(x) { x.a = 1, save(x) })(value)) }",
+        "function f(value) { use((value.a = 1, save(value), void 0)) }",
+    );
+    for source in [
+        "function f() { ok && function(x) { x.a = 1, save(x) }(read()) }",
+        "function f(vm) { return () => ok && function(x) { x.a = 1, save(x) }(vm) }",
+        "function f(vm) { ok && function(x) { x.a = 1, vm = other, save(x) }(vm) }",
+        "function f(vm) { ok && function(x) { x.__proto__ = other, save(x) }(vm) }",
+        "function f(vm) { ok && function(x) { x.a = this, save(x) }(vm) }",
+        "function f(obj) { ok && function(x) { x.a = 1, x.b = 2 }(obj) }",
+        "function f(vm) { ok && function(x) { x.a = 1, save(() => x) }(vm) }",
+    ] {
+        test_same(source);
+    }
+}
+
+#[test]
 fn unwrap_iife_with_body_locals() {
     let options = CompressOptions {
         sequences: false,

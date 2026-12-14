@@ -669,13 +669,11 @@ impl<'a> TraverseCtx<'a, MinifierState<'a>> {
         name: Ident<'a>,
         symbol_id: SymbolId,
     ) {
-        debug_assert_eq!(
-            self.scoping().get_reference(ident.reference_id()).flags(),
-            ReferenceFlags::Read
-        );
+        let flags = self.scoping().get_reference(ident.reference_id()).flags();
+        debug_assert!(flags.is_read() && !flags.is_write());
         self.dropped_subtree_collector().visit_identifier_reference(ident);
         ident.name = name;
-        ident.reference_id.set(Some(self.create_read_reference(name, Some(symbol_id))));
+        ident.reference_id.set(Some(self.create_reference(name, Some(symbol_id), flags)));
         self.notice_change();
     }
 
