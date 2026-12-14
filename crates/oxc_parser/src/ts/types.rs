@@ -1641,8 +1641,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
                 (key, value)
             } else {
                 let key = if self.at(Kind::Str) {
-                    let string_literal = self.parse_known_literal_string();
-                    PropertyKey::StaticStringLiteral(self.alloc(string_literal))
+                    PropertyKey::StaticStringLiteral(self.parse_boxed_literal_string())
                 } else {
                     let ident = self.parse_identifier_name();
                     PropertyKey::StaticIdentifier(self.alloc(ident))

@@ -79,10 +79,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
 
     fn parse_ts_enum_member_name(&mut self) -> TSEnumMemberName<'a> {
         match self.cur_kind() {
-            Kind::Str => {
-                let literal = self.parse_known_literal_string();
-                TSEnumMemberName::String(self.alloc(literal))
-            }
+            Kind::Str => TSEnumMemberName::String(self.parse_boxed_literal_string()),
             Kind::LBrack => match self.parse_computed_property_name() {
                 Expression::StringLiteral(literal) => TSEnumMemberName::ComputedString(literal),
                 Expression::TemplateLiteral(template) if template.is_no_substitution_template() => {

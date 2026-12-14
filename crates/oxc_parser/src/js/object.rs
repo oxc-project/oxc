@@ -59,7 +59,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         let kind = self.cur_kind();
         let (value, shorthand) = if kind == Kind::Colon {
             self.bump_any(); // `:`
-            (self.parse_assignment_expression_or_higher(), false)
+            (self.parse_argument_or_property_value(), false)
         } else if matches!(kind, Kind::LParen | Kind::LAngle) {
             let method =
                 self.parse_method(/* async */ false, None, FunctionKind::ObjectMethod);
@@ -160,7 +160,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             Expression::new_identifier(identifier_name.span, identifier_name.name, self)
         } else {
             self.expect(Kind::Colon);
-            self.parse_assignment_expression_or_higher()
+            self.parse_argument_or_property_value()
         };
         ObjectPropertyKind::ObjectProperty(ObjectProperty::boxed(
             self.end_span(start),
@@ -189,10 +189,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
                 let ident = self.parse_known_identifier_name();
                 PropertyKey::StaticIdentifier(self.alloc(ident))
             }
-            Kind::Str => {
-                let literal = self.parse_known_literal_string();
-                PropertyKey::StaticStringLiteral(self.alloc(literal))
-            }
+            Kind::Str => PropertyKey::StaticStringLiteral(self.parse_boxed_literal_string()),
             Kind::DecimalBigInt | Kind::BinaryBigInt | Kind::OctalBigInt | Kind::HexBigInt => {
                 PropertyKey::StaticBigIntLiteral(self.parse_literal_bigint())
             }

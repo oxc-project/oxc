@@ -624,8 +624,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             && self.cur_js_string() == "constructor"
             && self.lexer.peek_token().kind() == Kind::LParen
         {
-            let string_literal = self.parse_known_literal_string();
-            return Some(PropertyKey::StaticStringLiteral(self.alloc(string_literal)));
+            return Some(PropertyKey::StaticStringLiteral(self.parse_boxed_literal_string()));
         }
         None
     }
