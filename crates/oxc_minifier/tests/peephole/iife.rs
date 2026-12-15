@@ -78,6 +78,20 @@ fn unwrap_iife_statement_block() {
 }
 
 #[test]
+fn unwrap_iife_loop() {
+    test(
+        "(function () { do {} while (true) })(console.log('before')); console.log('after');",
+        "(function () { do; while (1) })(console.log('before')), console.log('after');",
+    );
+    test("(() => { do; while (1) })()", "do; while (1)");
+    test_same("(function () { do work(); while (this.more) })()");
+    test_same("(function () { do return stop(); while (more()) })()");
+    test_same("(function () { do var x = read(); while (more()) })()");
+    test_same("(() => { let x = read(); do log(x); while (x) })(start(x))");
+    test_same("(() => { do; while (1) })(...args)");
+}
+
+#[test]
 fn unwrap_iife_control_flow() {
     test_smallest(
         "export function run(value) { (function() { if (value === undefined) throw Error(); for (const item of value) console.log(item) })() }",

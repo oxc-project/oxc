@@ -662,7 +662,17 @@ fn test_remove_side_effect_free_iife() {
     test("(function () { return sideEffect() })()", "sideEffect();"); // global call in return
     test("(function () { globalRead })()", "globalRead;"); // global read can throw ReferenceError
     test("(function () { throw 1 })()", "throw 1"); // throws
-    test("(function () { for (;;) sideEffect() })()", "for (;;) sideEffect()"); // loop body
+    test("(function () { for (;;) sideEffect() })()", "for (;;) sideEffect()");
+    test_same("(function () { do; while (arguments[0]) })(1)");
+    test_same("(() => { do; while (1) })(), next()");
+    test("(function () { do {} while (false) })(sideEffect())", "sideEffect()");
+    test("(function () { if (a) do; while (1) })()", "if (a) do; while (1)");
+    test("(function () { l: do; while (1) })()", "do; while (1)");
+    test_same("(function () { if (a) do; while (1) })(), next()");
+    test(
+        "(function () { l: do; while (1) })(), next()",
+        "(function () { do; while (1) })(), next()",
+    );
     test_same("(function (a = sideEffect()) { })()"); // param default runs user code
     test_same("(function ({ x }) { })(obj)"); // destructuring param reads properties
     test_same("(function* () { return 1 })()"); // generator: kept conservatively
