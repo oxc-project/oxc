@@ -550,6 +550,10 @@ fn test_object_literal() {
 
     test("({ [bar()]: foo() })", "bar(), foo()");
     test("({ ...baz, [bar()]: foo() })", "({ ...baz }), bar(), foo()");
+    test(
+        "({ ...a, ...b, [key()]: value(), [method()]() {}, ...c })",
+        "({ ...a, ...b }), key(), value(), method(), ({ ...c })",
+    );
 }
 
 #[test]

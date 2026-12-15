@@ -309,6 +309,18 @@ impl<'a> PeepholeOptimizations {
         Self::replace_with_expressions(e, span, expressions, ctx)
     }
 
+    fn keep_side_effects(
+        mut expr: Expression<'a>,
+        ctx: &mut TraverseCtx<'a>,
+    ) -> Option<Expression<'a>> {
+        if Self::remove_unused_expression(&mut expr, ctx) {
+            ctx.drop_expression(&expr);
+            None
+        } else {
+            Some(expr)
+        }
+    }
+
     fn replace_with_expressions(
         e: &mut Expression<'a>,
         span: Span,
@@ -423,15 +435,10 @@ impl<'a> PeepholeOptimizations {
         let mut transformed_elements = ArenaVec::new_in(ctx);
         let mut pending_to_string_required_exprs = ArenaVec::new_in(ctx);
 
-        for mut e in temp_lit.expressions.drain(..) {
+        for e in temp_lit.expressions.drain(..) {
             if e.to_primitive(ctx).is_symbol() != Some(false) {
                 pending_to_string_required_exprs.push(e);
-            } else if Self::remove_unused_expression(&mut e, ctx) {
-                // The element collapsed to nothing and is dropped right here
-                // by the `drain` — walk it so refs inside reach `PassChanges`
-                // instead of leaking.
-                ctx.drop_expression(&e);
-            } else {
+            } else if let Some(e) = Self::keep_side_effects(e, ctx) {
                 Self::flush_pending_template_expressions(
                     &mut pending_to_string_required_exprs,
                     &mut transformed_elements,
@@ -495,80 +502,45 @@ impl<'a> PeepholeOptimizations {
                 .any(|property| property.may_have_side_effects(ctx));
         }
 
-        let mut transformed_elements = ArenaVec::new_in(ctx);
-        let mut pending_spread_elements = ArenaVec::new_in(ctx);
-
-        for prop in object_expr.properties.drain(..) {
-            match prop {
-                ObjectPropertyKind::SpreadProperty(_) => {
-                    pending_spread_elements.push(prop);
-                }
-                ObjectPropertyKind::ObjectProperty(_) | ObjectPropertyKind::MethodProperty(_) => {
-                    if !pending_spread_elements.is_empty() {
-                        // flush pending spread elements
-                        transformed_elements.push(Expression::new_object_expression(
-                            prop.span(),
-                            pending_spread_elements,
-                            ctx,
-                        ));
-                        pending_spread_elements = ArenaVec::new_in(ctx);
-                    }
-
-                    let (key, mut value) = match prop {
-                        ObjectPropertyKind::ObjectProperty(prop) => {
-                            let ObjectProperty { key, value, .. } = prop.unbox();
-                            (key, value)
-                        }
-                        ObjectPropertyKind::MethodProperty(prop) => {
-                            let ObjectMethodProperty { key, value, .. } = prop.unbox();
-                            (key, Expression::FunctionExpression(value))
-                        }
-                        ObjectPropertyKind::SpreadProperty(_) => unreachable!(),
-                    };
-                    // ToPropertyKey(key) throws an error when ToPrimitive(key) throws an Error
-                    // But we can ignore that by using the assumption.
-                    match key {
-                        PropertyKey::StaticIdentifier(_)
-                        | PropertyKey::StaticStringLiteral(_)
-                        | PropertyKey::StaticNumericLiteral(_)
-                        | PropertyKey::StaticBigIntLiteral(_)
-                        | PropertyKey::PrivateIdentifier(_) => {}
-                        match_expression!(PropertyKey) => {
-                            let mut prop_key = key.into_expression();
-                            if Self::remove_unused_expression(&mut prop_key, ctx) {
-                                // Mark refs in the dropped key as dead so the per-pass
-                                // scoping refresh removes them; otherwise refs inside
-                                // (e.g. computed-key identifier references) leak.
-                                ctx.drop_expression(&prop_key);
-                            } else {
-                                transformed_elements.push(prop_key);
-                            }
-                        }
-                    }
-
-                    if Self::remove_unused_expression(&mut value, ctx) {
-                        // Same rationale as the key branch above — the property
-                        // value is being dropped without a `replace_*` helper,
-                        // so its references must be walked into
-                        // `pass_changes.removed_references`.
-                        ctx.drop_expression(&value);
-                    } else {
-                        transformed_elements.push(value);
-                    }
-                }
-            }
-        }
-
         let span = object_expr.span;
-        if !pending_spread_elements.is_empty() {
-            transformed_elements.push(Expression::new_object_expression(
-                span,
-                pending_spread_elements,
-                ctx,
-            ));
+        let mut out = ArenaVec::new_in(ctx);
+        let mut spreads = ArenaVec::new_in(ctx);
+        for prop in object_expr.properties.drain(..) {
+            let (prop_span, key, value) = match prop {
+                ObjectPropertyKind::SpreadProperty(_) => {
+                    spreads.push(prop);
+                    continue;
+                }
+                ObjectPropertyKind::ObjectProperty(prop) => {
+                    let ObjectProperty { span, key, value, .. } = prop.unbox();
+                    (span, key, value)
+                }
+                ObjectPropertyKind::MethodProperty(prop) => {
+                    let ObjectMethodProperty { span, key, value, .. } = prop.unbox();
+                    (span, key, Expression::FunctionExpression(value))
+                }
+            };
+            Self::flush_pending_spreads(&mut spreads, &mut out, prop_span, ctx);
+            // ToPropertyKey(key) throws an error when ToPrimitive(key) throws an Error
+            // But we can ignore that by using the assumption.
+            if let Ok(key) = Expression::try_from(key) {
+                out.extend(Self::keep_side_effects(key, ctx));
+            }
+            out.extend(Self::keep_side_effects(value, ctx));
         }
+        Self::flush_pending_spreads(&mut spreads, &mut out, span, ctx);
+        Self::replace_with_expressions(e, span, out, ctx)
+    }
 
-        Self::replace_with_expressions(e, span, transformed_elements, ctx)
+    fn flush_pending_spreads(
+        pending: &mut ArenaVec<'a, ObjectPropertyKind<'a>>,
+        out: &mut ArenaVec<'a, Expression<'a>>,
+        span: Span,
+        ctx: &TraverseCtx<'a>,
+    ) {
+        if !pending.is_empty() {
+            out.push(Expression::new_object_expression(span, pending.take_in(ctx), ctx));
+        }
     }
 
     fn remove_unused_conditional_expr(e: &mut Expression<'a>, ctx: &mut TraverseCtx<'a>) -> bool {
@@ -772,13 +744,9 @@ impl<'a> PeepholeOptimizations {
         args: &mut ArenaVec<'a, Argument<'a>>,
         ctx: &mut TraverseCtx<'a>,
     ) -> ArenaVec<'a, Expression<'a>> {
-        // `args.drain(..)` would silently move owned `Argument`s out and the
-        // filter would drop any whose inner expression `remove_unused_expression`
-        // collapsed to nothing — leaking references in the dropped subtree.
-        // Use a manual loop so we can `drop_expression` before discarding.
         let mut out: ArenaVec<'a, Expression<'a>> = ArenaVec::with_capacity_in(args.len(), ctx);
         for arg in args.drain(..) {
-            let mut expr = match arg {
+            let expr = match arg {
                 Argument::SpreadElement(e) => Expression::new_array_expression(
                     e.span,
                     [ArrayExpressionElement::SpreadElement(e)],
@@ -786,11 +754,7 @@ impl<'a> PeepholeOptimizations {
                 ),
                 match_expression!(Argument) => arg.into_expression(),
             };
-            if Self::remove_unused_expression(&mut expr, ctx) {
-                ctx.drop_expression(&expr);
-            } else {
-                out.push(expr);
-            }
+            out.extend(Self::keep_side_effects(expr, ctx));
         }
         out
     }
