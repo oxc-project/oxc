@@ -240,19 +240,21 @@ impl<'a> TraverseCtx<'a, MinifierState<'a>> {
         // consume the first declaration's facts before a later declaration of
         // the same symbol is visited. Disable every declaration-derived fact
         // from the outset instead of trying to repair an already-consumed value.
-        let has_multiple_value_declarations = self
-            .scoping()
-            .symbol_redeclarations(symbol_id)
-            .iter()
-            .filter(|declaration| declaration.flags.is_value())
-            .nth(1)
-            .is_some();
+        let has_annex_b_write = self.scoping().has_annex_b_write(symbol_id);
+        let has_multiple_value_sources = has_annex_b_write
+            || self
+                .scoping()
+                .symbol_redeclarations(symbol_id)
+                .iter()
+                .filter(|declaration| declaration.flags.is_value())
+                .nth(1)
+                .is_some();
 
         // `value` is the value-context value, `None` when withheld (e.g. a hoisted
         // `var` past a dirty prelude). Capture before it's moved just below.
         let value_withheld = value.is_none();
         let initialized_value =
-            if has_multiple_value_declarations || scope_flags.contains(ScopeFlags::DirectEval) {
+            if has_multiple_value_sources || scope_flags.contains(ScopeFlags::DirectEval) {
                 None
             } else {
                 value
@@ -262,7 +264,7 @@ impl<'a> TraverseCtx<'a, MinifierState<'a>> {
         // one value declaration, no resolved writes, outside a direct-`eval` scope,
         // and not a script's top-level global (another script could reassign it, so
         // a 0 in-module write count doesn't prove write-once).
-        let boolean_falsy = if has_multiple_value_declarations {
+        let boolean_falsy = if has_multiple_value_sources {
             false
         } else {
             falsy_init
@@ -293,8 +295,8 @@ impl<'a> TraverseCtx<'a, MinifierState<'a>> {
             origin,
             initialized_value,
             implicit_undefined,
-            written: references.has_writes(),
-            kind: if has_multiple_value_declarations { FreshValueKind::None } else { kind },
+            written: has_annex_b_write || references.has_writes(),
+            kind: if has_multiple_value_sources { FreshValueKind::None } else { kind },
             boolean_falsy,
         };
         self.state.symbols.init_value(symbol_id, symbol_value);
@@ -436,6 +438,12 @@ impl<'a> TraverseCtx<'a, MinifierState<'a>> {
             NodeId::DUMMY,
             span,
         );
+    }
+
+    pub(crate) fn prune_annex_b_functions(&mut self) {
+        for symbol in self.state.pass_changes.removed_annex_b_functions.drain(..) {
+            self.scoping.scoping_mut().remove_annex_b_block_function(symbol);
+        }
     }
 
     /// Add `Read` to a write reference that now also reads its binding.

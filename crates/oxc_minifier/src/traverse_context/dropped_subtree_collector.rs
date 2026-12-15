@@ -4,11 +4,11 @@ use std::panic::Location;
 use oxc_ast::ast::*;
 use oxc_ast_visit::{
     Visit,
-    walk::{walk_call_expression, walk_catch_parameter},
+    walk::{walk_call_expression, walk_catch_parameter, walk_function},
 };
 use oxc_semantic::Scoping;
 use oxc_span::Span;
-use oxc_syntax::symbol::SymbolId;
+use oxc_syntax::{scope::ScopeFlags, symbol::SymbolId};
 
 #[cfg(debug_assertions)]
 use crate::oracle_journal::{OracleJournal, ReferenceEventKind};
@@ -188,5 +188,14 @@ impl<'a> Visit<'a> for DroppedSubtreeCollector<'a, '_> {
         }
         // Recurse — eval may be nested inside another call's arguments.
         walk_call_expression(self, it);
+    }
+
+    fn visit_function(&mut self, it: &Function<'a>, flags: ScopeFlags) {
+        if let Some(symbol_id) = it.id.as_ref().and_then(|id| id.symbol_id.get())
+            && self.scoping.annex_b_block_functions().contains_key(&symbol_id)
+        {
+            self.pass_changes.removed_annex_b_functions.push(symbol_id);
+        }
+        walk_function(self, it, flags);
     }
 }

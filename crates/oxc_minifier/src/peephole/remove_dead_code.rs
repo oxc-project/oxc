@@ -42,9 +42,7 @@ impl<'a> PeepholeOptimizations {
             }
             1 => {
                 let first = &s.body[0];
-                if matches!(first, Statement::VariableDeclaration(decl) if !decl.kind.is_var())
-                    || matches!(first, Statement::ClassDeclaration(_))
-                    || matches!(first, Statement::FunctionDeclaration(_))
+                if Self::statement_cares_about_scope(first)
                     || (matches!(first, Statement::IfStatement(decl) if decl.alternate.is_some())
                         && matches!(ctx.parent(), Ancestor::IfStatementConsequent(_)))
                     || (first.is_iteration_statement() && ctx.parent().is_labeled_statement())
@@ -113,7 +111,9 @@ impl<'a> PeepholeOptimizations {
                 return;
             }
         }
-        if test_has_side_effects && live.is_some_and(Self::statement_cares_about_scope) {
+        if matches!(live, Some(Statement::FunctionDeclaration(_)))
+            || test_has_side_effects && live.is_some_and(Self::statement_cares_about_scope)
+        {
             return;
         }
         if let Some(dead) = dead {
@@ -656,7 +656,9 @@ impl<'a> PeepholeOptimizations {
         // Redeclarations are span-only in semantic and create no references,
         // so the read-only-reference check below cannot see them. A different
         // declaration of the same symbol may be impure and win at runtime.
-        if !ctx.scoping().symbol_redeclarations(symbol_id).is_empty() {
+        if ctx.scoping().has_annex_b_write(symbol_id)
+            || !ctx.scoping().symbol_redeclarations(symbol_id).is_empty()
+        {
             ctx.state.symbols.clear_function_summary(symbol_id);
             return;
         }

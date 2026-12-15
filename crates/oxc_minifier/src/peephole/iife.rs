@@ -315,6 +315,7 @@ impl<'a> PeepholeOptimizations {
         let flags = scoping.symbol_flags(symbol_id);
         if scoping.symbol_scope_id(symbol_id) != ctx.current_scope_id()
             || !flags.is_variable()
+            || scoping.has_annex_b_write(symbol_id)
             || (flags.is_block_scoped() && ctx.state.symbols.value(symbol_id).is_none())
             || !scoping.symbol_redeclarations(symbol_id).is_empty()
             || ctx.state.symbols.is_implicitly_observable(symbol_id)

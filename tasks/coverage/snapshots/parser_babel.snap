@@ -2,7 +2,7 @@ commit: 017fbdf9
 
 parser_babel Summary:
 AST Parsed     : 2380/2384 (99.83%)
-Positive Passed: 2358/2384 (98.91%)
+Positive Passed: 2359/2384 (98.95%)
 Negative Passed: 1938/1957 (99.03%)
 Expect Syntax Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/cast/unparenthesized-assert-and-assign/input.ts
 
@@ -49,26 +49,6 @@ Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/annex-
  1 │ export default from <!-- c
    · ──────
  2 │ "x";
-   ╰────
-
-Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/annex-b/enabled/3.3-function-in-if-body-lexical-redeclaration/input.js
-
-  × Identifier `f` has already been declared
-   ╭─[babel/packages/babel-parser/test/fixtures/annex-b/enabled/3.3-function-in-if-body-lexical-redeclaration/input.js:1:17]
- 1 │ if (0) function f() {} let f;
-   ·                 ┬          ┬
-   ·                 │          ╰── It can not be redeclared here
-   ·                 ╰── `f` has already been declared here
- 2 │ { if (0) function g() {} let g; }
-   ╰────
-
-  × Identifier `g` has already been declared
-   ╭─[babel/packages/babel-parser/test/fixtures/annex-b/enabled/3.3-function-in-if-body-lexical-redeclaration/input.js:2:19]
- 1 │ if (0) function f() {} let f;
- 2 │ { if (0) function g() {} let g; }
-   ·                   ┬          ┬
-   ·                   │          ╰── It can not be redeclared here
-   ·                   ╰── `g` has already been declared here
    ╰────
 
 Fatal error: tasks/coverage/babel/packages/babel-parser/test/fixtures/annex-b/enabled/3.5-for-in-initializer-yield-before-in/input.js
@@ -1562,8 +1542,8 @@ Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/typesc
    ·            ─┬─
    ·             ╰── `foo` has already been declared here
  3 │   var foo = 1;
-   ·       ───┬───
-   ·          ╰── It can not be redeclared here
+   ·       ─┬─
+   ·        ╰── It can not be redeclared here
  4 │ }
    ╰────
 

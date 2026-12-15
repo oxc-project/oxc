@@ -112,7 +112,7 @@ impl<'a> TraverseScoping<'a> {
         scope_id: ScopeId,
         flags: ScopeFlags,
     ) -> ScopeId {
-        let mut collector = ChildScopeCollector::new();
+        let mut collector = ChildScopeCollector::new(&self.scoping, scope_id);
         collector.visit_statement(stmt);
         self.insert_scope_below(scope_id, &collector.scope_ids, flags)
     }
@@ -129,7 +129,7 @@ impl<'a> TraverseScoping<'a> {
         expr: &Expression,
         flags: ScopeFlags,
     ) -> ScopeId {
-        let mut collector = ChildScopeCollector::new();
+        let mut collector = ChildScopeCollector::new(&self.scoping, self.current_scope_id);
         collector.visit_expression(expr);
         self.insert_scope_below(self.current_scope_id, &collector.scope_ids, flags)
     }
@@ -141,7 +141,7 @@ impl<'a> TraverseScoping<'a> {
     /// within the statements is updated to match. Scopes which are strict mode in their own right
     /// (classes, and functions with a `"use strict"` directive) remain strict mode.
     pub fn move_scopes_of_statements(&mut self, stmts: &[Statement], parent_id: ScopeId) {
-        let mut collector = ChildScopeCollector::new();
+        let mut collector = ChildScopeCollector::new(&self.scoping, self.current_scope_id);
         for stmt in stmts {
             collector.visit_statement(stmt);
         }
@@ -157,7 +157,7 @@ impl<'a> TraverseScoping<'a> {
     ///
     /// Same as [`TraverseScoping::move_scopes_of_statements`], but for expressions.
     pub fn move_scopes_of_expressions(&mut self, exprs: &[Expression], parent_id: ScopeId) {
-        let mut collector = ChildScopeCollector::new();
+        let mut collector = ChildScopeCollector::new(&self.scoping, self.current_scope_id);
         for expr in exprs {
             collector.visit_expression(expr);
         }
@@ -197,7 +197,7 @@ impl<'a> TraverseScoping<'a> {
         stmts: &ArenaVec<'a, Statement<'a>>,
         flags: ScopeFlags,
     ) -> ScopeId {
-        let mut collector = ChildScopeCollector::new();
+        let mut collector = ChildScopeCollector::new(&self.scoping, self.current_scope_id);
         collector.visit_statements(stmts);
         self.insert_scope_below(self.current_scope_id, &collector.scope_ids, flags)
     }
@@ -266,7 +266,7 @@ impl<'a> TraverseScoping<'a> {
     /// For example when unwrapping `(() => foo)()` to just `foo`.
     /// `foo` here could be an expression which itself contains scopes.
     pub fn remove_scope_for_expression(&mut self, scope_id: ScopeId, expr: &Expression) {
-        let mut collector = ChildScopeCollector::new();
+        let mut collector = ChildScopeCollector::new(&self.scoping, scope_id);
         collector.visit_expression(expr);
 
         let child_ids = collector.scope_ids;

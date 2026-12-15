@@ -5,11 +5,13 @@ use oxc_ecmascript::BoundNames;
 use oxc_span::{SPAN, Span};
 use oxc_str::Ident;
 use oxc_syntax::{scope::ScopeId, symbol::SymbolId};
+use rustc_hash::FxHashSet;
 
 use crate::traverse_context::redeclared_symbols;
 
 pub struct KeepVar<'a> {
     vars: Vec<(Ident<'a>, Span, SymbolId)>,
+    functions: Vec<(Ident<'a>, Span, SymbolId)>,
 }
 
 impl<'a> VisitJs<'a> for KeepVar<'a> {
@@ -28,9 +30,16 @@ impl<'a> VisitJs<'a> for KeepVar<'a> {
             Statement::WhileStatement(it) => self.visit_while_statement(it),
             Statement::WithStatement(it) => self.visit_with_statement(it),
             Statement::VariableDeclaration(decl) => self.visit_variable_declaration(decl),
+            Statement::FunctionDeclaration(function) => {
+                if let Some(id) = &function.id {
+                    self.functions.push((id.name, id.span, id.symbol_id()));
+                }
+            }
             _ => {}
         }
     }
+
+    fn visit_expression(&mut self, _: &Expression<'a>) {}
 
     fn visit_variable_declaration(&mut self, it: &VariableDeclaration<'a>) {
         if it.kind.is_var() {
@@ -43,7 +52,7 @@ impl<'a> VisitJs<'a> for KeepVar<'a> {
 
 impl<'a> KeepVar<'a> {
     pub fn new() -> Self {
-        Self { vars: std::vec![] }
+        Self { vars: Vec::new(), functions: Vec::new() }
     }
 
     /// Declare the collected `var`s in the current scope.
@@ -61,6 +70,15 @@ impl<'a> KeepVar<'a> {
         scope_id: ScopeId,
         ctx: &mut crate::TraverseCtx<'a>,
     ) -> Option<ArenaBox<'a, VariableDeclaration<'a>>> {
+        let mut emitted = FxHashSet::default();
+        for (name, span, function) in self.functions {
+            if let Some(binding) = ctx.scoping().annex_b_var_binding(function)
+                && ctx.scoping().is_implicit_annex_b_var(binding)
+                && emitted.insert(binding)
+            {
+                self.vars.push((name, span, binding));
+            }
+        }
         if self.vars.is_empty() {
             return None;
         }

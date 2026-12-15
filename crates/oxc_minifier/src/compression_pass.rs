@@ -93,7 +93,12 @@ fn prune_removed_declarations(program: &Program<'_>, ctx: &mut TraverseCtx<'_>) 
 /// every step below is a cheap no-op.
 fn flush_pass_changes(program: &Program<'_>, ctx: &mut TraverseCtx<'_>) -> bool {
     let had_removed_references = !ctx.state.pass_changes.removed_references.is_empty();
-    let liveness_inputs_changed = ctx.state.pass_changes.direct_eval_dropped
+    let removed_aliases = !ctx.state.pass_changes.removed_annex_b_functions.is_empty();
+    if removed_aliases {
+        ctx.prune_annex_b_functions();
+    }
+    let liveness_inputs_changed = removed_aliases
+        || ctx.state.pass_changes.direct_eval_dropped
         || (had_removed_references && symbol_liveness::dead_references_affect_analysis(ctx));
 
     // (1) Resolved references — direct consumption, no walk.

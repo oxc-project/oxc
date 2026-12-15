@@ -53,6 +53,7 @@ pub struct PassChanges<'a> {
     /// Declarations `(symbol, binding span)` of redeclared symbols found in dropped
     /// subtrees, to remove from `Scoping::symbol_redeclarations` at flush time.
     pub(crate) removed_declarations: FxHashSet<(SymbolId, Span)>,
+    pub(crate) removed_annex_b_functions: Vec<SymbolId>,
 
     /// Declarations `(symbol, binding span)` of redeclared symbols that `KeepVar`
     /// re-emitted. These may be in `removed_declarations` and still be live.
@@ -76,6 +77,7 @@ impl<'a> PassChanges<'a> {
             removed_references: BitSet::new_in(references_len, allocator),
             direct_eval_dropped: false,
             removed_declarations: FxHashSet::default(),
+            removed_annex_b_functions: Vec::new(),
             reemitted_declarations: FxHashSet::default(),
             dirty_symbols: ArenaVec::new_in(&allocator),
             record_dirty_symbols: false,
@@ -243,6 +245,7 @@ impl<'a> MinifierState<'a> {
             && self.pass_changes.removed_references.is_empty()
             && !self.pass_changes.direct_eval_dropped
             && self.pass_changes.removed_declarations.is_empty()
+            && self.pass_changes.removed_annex_b_functions.is_empty()
             && self.pass_changes.reemitted_declarations.is_empty()
     }
 }

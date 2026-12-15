@@ -279,6 +279,31 @@ impl<'a> Traverse<'a, TransformState<'a>> for ExplicitResourceManagement<'a> {
                 );
             }
 
+            for stmt in &new_stmts {
+                if let Statement::FunctionDeclaration(function) = stmt
+                    && let Some(id) = &function.id
+                    && ctx.scoping().symbol_scope_id(id.symbol_id()) == current_scope_id
+                    && ctx.scoping().symbol_redeclarations(id.symbol_id()).is_empty()
+                {
+                    ctx.scoping_mut().move_binding_by_symbol_id(
+                        current_scope_id,
+                        block_stmt_scope_id,
+                        id.symbol_id(),
+                    );
+                    if !function.r#async
+                        && !function.generator
+                        && !ctx.state.source_type.is_typescript()
+                    {
+                        ctx.scoping_mut().bind_annex_b_function(
+                            id.name,
+                            id.symbol_id(),
+                            current_scope_id,
+                            |_| false,
+                        );
+                    }
+                }
+            }
+
             body.statements = ArenaVec::from_value_in(
                 Self::create_try_stmt(
                     BlockStatement::boxed_with_scope_id(SPAN, new_stmts, block_stmt_scope_id, ctx),

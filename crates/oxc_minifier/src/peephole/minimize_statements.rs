@@ -1709,7 +1709,8 @@ impl<'a> PeepholeOptimizations {
             // An `export { foo }` specifier also contributes a reference, but
             // consult the shared metadata explicitly for consistency with the
             // other count-based consumers.
-            if ctx.state.symbols.is_implicitly_observable(prev_decl_id.symbol_id())
+            if ctx.scoping().has_annex_b_dependents(prev_decl_id.symbol_id())
+                || ctx.state.symbols.is_implicitly_observable(prev_decl_id.symbol_id())
                 || references.has_multiple_reads()
                 || references.has_writes()
             {

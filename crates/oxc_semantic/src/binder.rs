@@ -9,7 +9,7 @@ use oxc_span::GetSpan;
 use oxc_str::Ident;
 use oxc_syntax::{node::NodeId, scope::ScopeFlags, scope::ScopeId, symbol::SymbolFlags};
 
-use crate::{SemanticBuilder, checker::is_function_decl_part_of_if_statement};
+use crate::SemanticBuilder;
 
 pub trait Binder<'a> {
     fn bind(&self, builder: &mut SemanticBuilder<'a>);
@@ -74,17 +74,16 @@ impl<'a> Binder<'a> for VariableDeclarator<'a> {
                 // Validate crossed StatementLists before changing any bindings.
                 // A cached hoisted var must not be diagnosed for every crossed scope.
                 for &scope_id in &var_scope_ids {
-                    let lexical_function =
-                        builder.lexical_function_bindings.contains(&(scope_id, name));
                     let local_binding = builder.scoping.get_binding(scope_id, name);
-                    if local_binding.is_none() && !lexical_function {
+                    if local_binding.is_none() {
                         continue;
                     }
 
-                    // A block-level Annex B function may have had its binding
-                    // moved out, but still contributes to LexicallyDeclaredNames.
-                    let scope_excludes =
-                        if lexical_function { excludes | SymbolFlags::Function } else { excludes };
+                    let scope_excludes = if builder.source_type.is_typescript() {
+                        excludes
+                    } else {
+                        excludes | SymbolFlags::Function
+                    };
                     let Some(symbol_id) = builder.check_redeclaration_with_binding(
                         scope_id,
                         local_binding,
@@ -112,12 +111,14 @@ impl<'a> Binder<'a> for VariableDeclarator<'a> {
 
                 // Module-top functions are lexical despite sharing the var scope.
                 // Validate that scope even when reusing a crossed-scope binding.
-                let target_excludes =
-                    if builder.lexical_function_bindings.contains(&(target_scope_id, name)) {
-                        excludes | SymbolFlags::Function
-                    } else {
-                        excludes
-                    };
+                let target_excludes = if builder.source_type.is_module()
+                    && !builder.source_type.is_typescript()
+                    && target_scope_id == builder.scoping.root_scope_id()
+                {
+                    excludes | SymbolFlags::Function
+                } else {
+                    excludes
+                };
                 let symbol_id = if let Some((scope_id, symbol_id)) = declared_symbol {
                     let _ =
                         builder.check_redeclaration(target_scope_id, span, name, target_excludes);
@@ -203,12 +204,8 @@ impl<'a> Binder<'a> for Function<'a> {
                 includes |= SymbolFlags::AsyncOrGeneratorFunction;
             }
 
-            let is_annex_b_if_function =
-                is_declaration && is_function_decl_part_of_if_statement(self, builder);
             let excludes = if builder.source_type.is_typescript() {
                 SymbolFlags::FunctionExcludes
-            } else if is_annex_b_if_function {
-                SymbolFlags::empty()
             } else {
                 // `var x; function x() {}` is valid in non-strict mode, but `TypeScript`
                 // doesn't care about non-strict mode, so we need to exclude this,
@@ -221,24 +218,9 @@ impl<'a> Binder<'a> for Function<'a> {
 
             let scope_flags = builder.current_scope_flags();
 
-            // A FunctionDeclaration contributes to LexicallyDeclaredNames in block scopes
-            // and at module top level. Annex B.3.3 treats a legacy function used directly as
-            // an `if` branch as if it were wrapped in a synthetic block, so it does not
-            // create this lexical collision in the surrounding StatementList.
-            let is_lexical_function_scope =
-                !scope_flags.is_var() || (builder.source_type.is_module() && scope_flags.is_top());
-            if builder.check_syntax_error()
-                && !builder.source_type.is_typescript()
-                && is_declaration
-                && is_lexical_function_scope
-                && !is_annex_b_if_function
-            {
-                builder.lexical_function_bindings.insert((builder.current_scope_id, ident.name));
-            }
-
             // Annex B.3.2.1: In sloppy mode, plain function declarations inside block
-            // scopes also create an implicit var-like binding in the enclosing function
-            // scope. Hoist to the var scope — same pattern as var hoisting (line 46).
+            // scopes may also create a var binding in the enclosing function or script.
+            // Decided once the var scope has been bound. See `crate::annex_b`.
             if is_declaration // function expressions are bound in their own (var) scope
                 && !self.r#async // Annex B only applies to plain functions
                 && !self.generator // not generators or async generators
@@ -247,22 +229,7 @@ impl<'a> Binder<'a> for Function<'a> {
                 && !scope_flags.is_strict_mode()
             // no Annex B in strict mode / modules
             {
-                let block_scope_id = builder.current_scope_id;
-                let var_scope_id = builder
-                    .scoping
-                    .scope_ancestors(block_scope_id)
-                    .skip(1)
-                    .find(|&id| builder.scoping.scope_flags(id).is_var());
-                if let Some(var_scope_id) = var_scope_id
-                    && !builder.scoping.scope_has_binding(var_scope_id, ident.name)
-                {
-                    builder.scoping.move_binding_by_symbol_id(
-                        block_scope_id,
-                        var_scope_id,
-                        symbol_id,
-                    );
-                    builder.hoisting_variables.insert((block_scope_id, ident.name), symbol_id);
-                }
+                builder.declare_annex_b_function(symbol_id, ident.name);
             }
 
             // Save `@__NO_SIDE_EFFECTS__`

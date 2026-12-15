@@ -359,7 +359,7 @@ impl<'a> Traverse<'a> for PeepholeOptimizations {
 
     fn enter_function_body(&mut self, body: &mut FunctionBody<'a>, ctx: &mut TraverseCtx<'a>) {
         let mut frame = BodyFrame::new(ctx.current_scope_id());
-        if !ctx.current_scope_flags().is_strict_mode() {
+        if ctx.source_type().is_typescript() && !ctx.current_scope_flags().is_strict_mode() {
             frame.annex_b_functions =
                 inline_function::collect_nested_annex_b_functions(&body.statements);
         }

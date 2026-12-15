@@ -81,6 +81,8 @@ mod generated {
 pub use generated::{ancestor, ancestor::Ancestor, traverse::Traverse};
 use generated::{scopes_collector, walk::walk_ast};
 
+#[cfg(test)]
+mod annex_b_tests;
 mod compile_fail_tests;
 
 /// Traverse AST with a [`Traverse`] impl.

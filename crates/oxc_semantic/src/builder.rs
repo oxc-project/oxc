@@ -5,7 +5,7 @@ use std::{
     mem,
 };
 
-use rustc_hash::{FxHashMap, FxHashSet};
+use rustc_hash::FxHashMap;
 
 use oxc_allocator::{Address, ArenaVec};
 use oxc_ast::{AstKind, ast::*};
@@ -30,6 +30,7 @@ use oxc_syntax::{
 
 use crate::{
     Semantic,
+    annex_b::AnnexBFunction,
     binder::{Binder, ModuleInstanceState},
     checker::{self, is_function_decl_part_of_if_statement},
     class::ClassTableBuilder,
@@ -88,24 +89,19 @@ pub struct SemanticBuilder<'a> {
     /// Nesting depth of TypeScript ambient contexts.
     ambient_depth: u32,
     /// Symbols that have been hoisted out of a scope (e.g. `var` declarations hoisted to
-    /// the enclosing function scope, or Annex B function declarations hoisted to the var scope).
+    /// the enclosing function scope).
     /// Keyed by the `(original scope, name)` the symbol was declared in, so that future
     /// declarations in that scope can still detect redeclarations via `check_redeclaration`.
     /// A single flat map avoids allocating a per-scope inner map for every hoisting scope.
     pub(crate) hoisting_variables: FxHashMap<(ScopeId, Ident<'a>), SymbolId>,
+    /// Function declarations in blocks of the var scopes being bound, in source order, whose
+    /// Annex B var binding is decided when their var scope has been bound. See [`crate::annex_b`].
+    pub(crate) annex_b_functions: Vec<AnnexBFunction<'a>>,
     /// Scope of the innermost catch clause body being visited, if any. It stays set while
     /// visiting blocks and functions nested in that body; only declarations whose scope equals
     /// it (i.e. directly in the catch body) are checked against the catch parameters, which are
     /// bound in the parent catch clause scope. See `check_catch_parameter_redeclaration`.
     catch_body_scope_id: Option<ScopeId>,
-    /// Function declarations that contribute to `LexicallyDeclaredNames` for redeclaration
-    /// checks, including block scopes and module top level.
-    ///
-    /// A `var` declaration hoisted across or into one of these bindings is an early error.
-    /// Legacy Annex B functions used directly as an `if` branch are intentionally excluded
-    /// because Annex B.3.3 places them in a synthetic block instead of the surrounding
-    /// StatementList.
-    pub(crate) lexical_function_bindings: FxHashSet<(ScopeId, Ident<'a>)>,
 
     // builders
     /// Node-id counter, current-node cursor/flags, and the node storage (full
@@ -172,8 +168,8 @@ impl<'a> SemanticBuilder<'a> {
             module_instance_state_cache: FxHashMap::default(),
             node_store: AstNodeStore::default(),
             hoisting_variables: FxHashMap::default(),
+            annex_b_functions: Vec::new(),
             catch_body_scope_id: None,
-            lexical_function_bindings: FxHashSet::default(),
             scoping,
             unresolved_references: UnresolvedReferences::new(),
             unused_labels: UnusedLabels::default(),
@@ -239,11 +235,6 @@ impl<'a> SemanticBuilder<'a> {
     pub fn with_check_syntax_error(mut self, yes: bool) -> Self {
         self.check_syntax_error = yes;
         self
-    }
-
-    #[inline]
-    pub(crate) fn check_syntax_error(&self) -> bool {
-        self.check_syntax_error
     }
 
     /// Enable or disable building the full [`AstNodes`](crate::AstNodes) store.
@@ -1076,6 +1067,11 @@ impl<'a> Visit<'a> for SemanticBuilder<'a> {
         /* cfg */
         control_flow!(self, |cfg| cfg.release_error_harness(error_harness));
         /* cfg */
+
+        if self.has_annex_b_functions_in_current_scope() {
+            self.bind_annex_b_functions(None);
+        }
+        debug_assert!(self.annex_b_functions.is_empty());
 
         // Resolve all remaining unresolved references by walking up the scope chain.
         // This replaces the old bubble-up approach where references were merged on every scope exit.
@@ -2175,6 +2171,25 @@ impl<'a> Visit<'a> for SemanticBuilder<'a> {
         self.enter_node(kind);
         self.enter_ambient_context(func.declare);
 
+        // Annex B.3.3: a bare function declaration in an `if` branch has an implicit block scope.
+        // The function node supplies its source range; traversal recovers the implicit scope
+        // as the function body scope's parent.
+        let has_annex_b_if_scope = func.is_declaration()
+            && func.id.is_some()
+            && !func.r#async
+            && !func.generator
+            && !self.source_type.is_typescript()
+            && checker::is_function_decl_part_of_if_statement(func, self);
+        if has_annex_b_if_scope {
+            let parent_scope_id = self.current_scope_id;
+            let flags = self.scoping.get_new_scope_flags(ScopeFlags::empty(), parent_scope_id);
+            self.current_scope_id = self.scoping.add_scope(
+                Some(parent_scope_id),
+                self.node_store.current_node_id,
+                flags,
+            );
+        }
+
         if func.is_declaration() {
             func.bind(self);
         }
@@ -2256,7 +2271,13 @@ impl<'a> Visit<'a> for SemanticBuilder<'a> {
         });
         /* cfg */
 
+        if self.has_annex_b_functions_in_current_scope() {
+            self.bind_annex_b_functions(Some(&func.params));
+        }
         self.leave_scope();
+        if has_annex_b_if_scope {
+            self.leave_scope();
+        }
         self.leave_node(kind);
         self.leave_ambient_context(func.declare);
     }
@@ -2354,6 +2375,9 @@ impl<'a> Visit<'a> for SemanticBuilder<'a> {
         });
         /* cfg */
 
+        if self.has_annex_b_functions_in_current_scope() {
+            self.bind_annex_b_functions(Some(&expr.params));
+        }
         self.leave_scope();
         self.leave_node(kind);
     }

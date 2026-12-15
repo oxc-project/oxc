@@ -3,7 +3,7 @@ use std::{collections::hash_map::Entry, fmt, mem};
 use rustc_hash::{FxHashMap, FxHashSet};
 use self_cell::self_cell;
 
-use oxc_allocator::{Allocator, ArenaVec, BitSet, CloneIn};
+use oxc_allocator::{Allocator, ArenaHashMap, ArenaVec, BitSet, CloneIn};
 use oxc_ast_macros::ast;
 use oxc_index::IndexVec;
 use oxc_span::Span;
@@ -21,6 +21,13 @@ use crate::multi_index_vec::multi_index_vec;
 
 pub type Bindings<'a> = ArenaIdentHashMap<'a, SymbolId>;
 pub type UnresolvedReferences<'a> = ArenaIdentHashMap<'a, ArenaVec<'a, ReferenceId>>;
+
+#[derive(Debug, Clone, Copy)]
+struct AnnexBBinding {
+    count: u32,
+    writes: bool,
+    implicit: bool,
+}
 
 /// One declaration of a symbol that is declared more than once.
 ///
@@ -179,6 +186,8 @@ impl Scoping {
                 root_unresolved_references: UnresolvedReferences::new_in(allocator),
                 label_names: ArenaVec::new_in(&allocator),
                 label_depths: ArenaVec::new_in(&allocator),
+                annex_b_block_functions: ArenaHashMap::new_in(allocator),
+                annex_b_bindings: ArenaHashMap::new_in(allocator),
                 has_unresolved_labels: false,
             }),
         }
@@ -349,6 +358,9 @@ pub struct ScopingInner<'cell> {
 
     pub(crate) root_unresolved_references: UnresolvedReferences<'cell>,
 
+    annex_b_block_functions: ArenaHashMap<'cell, SymbolId, SymbolId>,
+    annex_b_bindings: ArenaHashMap<'cell, SymbolId, AnnexBBinding>,
+
     /* Label Table Fields */
     label_names: ArenaVec<'cell, Ident<'cell>>,
     label_depths: ArenaVec<'cell, u32>,
@@ -453,6 +465,68 @@ impl Scoping {
     #[inline]
     pub fn symbol_flags(&self, symbol_id: SymbolId) -> SymbolFlags {
         *self.symbol_table.symbol_flags(symbol_id)
+    }
+
+    /// Whether this binding must be preserved for a surviving block function.
+    ///
+    /// Removing such a declaration can change reference resolution and runtime hoisting.
+    #[inline]
+    pub fn has_annex_b_dependents(&self, symbol_id: SymbolId) -> bool {
+        self.cell.borrow_dependent().annex_b_bindings.contains_key(&symbol_id)
+    }
+
+    pub fn has_annex_b_write(&self, symbol_id: SymbolId) -> bool {
+        self.cell
+            .borrow_dependent()
+            .annex_b_bindings
+            .get(&symbol_id)
+            .is_some_and(|binding| binding.writes)
+    }
+
+    pub fn annex_b_var_binding(&self, function_id: SymbolId) -> Option<SymbolId> {
+        self.annex_b_block_functions()
+            .get(&function_id)
+            .copied()
+            .filter(|&binding| self.has_annex_b_write(binding))
+    }
+
+    pub fn is_implicit_annex_b_var(&self, symbol_id: SymbolId) -> bool {
+        self.cell
+            .borrow_dependent()
+            .annex_b_bindings
+            .get(&symbol_id)
+            .is_some_and(|binding| binding.implicit)
+    }
+
+    pub(crate) fn add_annex_b_block_function(
+        &mut self,
+        function_id: SymbolId,
+        binding_id: SymbolId,
+        writes: bool,
+        implicit: bool,
+    ) {
+        self.cell.with_dependent_mut(|_, cell| {
+            cell.annex_b_block_functions.insert(function_id, binding_id);
+            cell.annex_b_bindings
+                .entry(binding_id)
+                .or_insert(AnnexBBinding { count: 0, writes, implicit })
+                .count += 1;
+        });
+    }
+
+    /// Remove the blocker relation for a function declaration being dropped.
+    ///
+    /// # Panics
+    /// Panics if the internal Annex B dependent counts are inconsistent.
+    pub fn remove_annex_b_block_function(&mut self, function_id: SymbolId) {
+        self.cell.with_dependent_mut(|_, cell| {
+            let Some(binding) = cell.annex_b_block_functions.remove(&function_id) else { return };
+            let relation = cell.annex_b_bindings.get_mut(&binding).unwrap();
+            relation.count -= 1;
+            if relation.count == 0 {
+                cell.annex_b_bindings.remove(&binding);
+            }
+        });
     }
 
     /// Get a mutable reference to a symbol's [flags](SymbolFlags).
@@ -747,7 +821,8 @@ impl Scoping {
         if self.symbol_table.symbol_flags(symbol_id).contains(SymbolFlags::ConstVariable) {
             false
         } else {
-            self.get_resolved_references(symbol_id).any(Reference::is_write)
+            self.has_annex_b_write(symbol_id)
+                || self.get_resolved_references(symbol_id).any(Reference::is_write)
         }
     }
 
@@ -823,6 +898,16 @@ impl Scoping {
     /// Symbols marked with `@__NO_SIDE_EFFECTS__`.
     pub fn no_side_effects(&self) -> &FxHashSet<SymbolId> {
         &self.no_side_effects
+    }
+
+    /// Sloppy-mode function declarations in blocks that Annex B.3.2 did not bind in their var
+    /// scope, each paired with the binding of the same name that kept them in their block.
+    ///
+    /// That binding is in the var scope, or in a scope between the block and the var scope. The
+    /// function either writes it when evaluated, or it prevents the function's var binding.
+    /// Giving the function and that binding different names changes the meaning of the program.
+    pub fn annex_b_block_functions(&self) -> &ArenaHashMap<'_, SymbolId, SymbolId> {
+        &self.cell.borrow_dependent().annex_b_block_functions
     }
 
     /// Get the computed constant value for an enum member symbol.
@@ -1339,6 +1424,14 @@ impl Scoping {
                         .clone_in_with_semantic_ids(allocator),
                     label_names: cell.label_names.clone_in_with_semantic_ids(allocator),
                     label_depths: cell.label_depths.clone_in_with_semantic_ids(allocator),
+                    annex_b_block_functions: ArenaHashMap::from_iter_in(
+                        cell.annex_b_block_functions.iter().map(|(&key, &value)| (key, value)),
+                        allocator,
+                    ),
+                    annex_b_bindings: ArenaHashMap::from_iter_in(
+                        cell.annex_b_bindings.iter().map(|(&key, &value)| (key, value)),
+                        allocator,
+                    ),
                     has_unresolved_labels: cell.has_unresolved_labels,
                 })
             },

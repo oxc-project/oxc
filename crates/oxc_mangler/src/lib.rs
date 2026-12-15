@@ -640,12 +640,31 @@ impl<'a> SlotAssignment<'a> {
     /// each scope's bindings take the slots that aren't live in it, allocating fresh slots only
     /// when none are free. `slot_liveness[slot]` records the scopes a slot passes through live so
     /// descendant scopes can tell what's free. Invariant on the result: two symbols sharing a slot
-    /// never have overlapping live ranges, so giving them one name is always safe.
+    /// never have overlapping live ranges, so giving them one name is always safe. The exception
+    /// is an Annex B block function, which shares the slot of the binding that keeps it in its
+    /// block (see [`AnnexBBlockFunctions`]), as the two share a name in the original program.
     fn compute(
         allocator: &'a Allocator,
         scoping: &'a Scoping,
         ast_nodes: &AstNodes,
         constraints: &Constraints,
+    ) -> Self {
+        let annex_b = AnnexBBlockFunctions::collect(allocator, scoping, constraints);
+        // Most programs have no such functions (there are none in strict mode). Compile a
+        // separate loop without their bookkeeping for those.
+        if annex_b.functions.is_empty() {
+            Self::compute_impl::<false>(allocator, scoping, ast_nodes, constraints, &annex_b)
+        } else {
+            Self::compute_impl::<true>(allocator, scoping, ast_nodes, constraints, &annex_b)
+        }
+    }
+
+    fn compute_impl<const ANNEX_B: bool>(
+        allocator: &'a Allocator,
+        scoping: &'a Scoping,
+        ast_nodes: &AstNodes,
+        constraints: &Constraints,
+        annex_b: &AnnexBBlockFunctions<'a>,
     ) -> Self {
         // Names of bindings in direct-`eval` scopes — collected here, reserved in Phase 4.
         // TODO: eval reservation is conservative — ideally we'd reserve names per-slot.
@@ -664,10 +683,20 @@ impl<'a> SlotAssignment<'a> {
         let mut reusable_slots = ArenaVec::new_in(&allocator);
         // Pre-computed BitSet for ancestor membership tests - reused across iterations
         let mut ancestor_set = BitSet::new_in(scoping.scopes_len(), allocator);
+        let mut annex_b_cursor = 0;
 
         // Walk down the scope tree and assign a slot number for each symbol. Doing it as a scope
         // walk (rather than a flat symbol loop) generates better code.
         for (scope_id, bindings) in scoping.iter_bindings() {
+            // Scopes are visited in increasing id order, so the functions of this scope come next.
+            let annex_b_start = annex_b_cursor;
+            if ANNEX_B {
+                while annex_b.functions.get(annex_b_cursor).is_some_and(|f| f.0 == scope_id) {
+                    annex_b_cursor += 1;
+                }
+            }
+            let annex_b_functions = &annex_b.functions[annex_b_start..annex_b_cursor];
+
             if bindings.is_empty() {
                 continue;
             }
@@ -682,13 +711,11 @@ impl<'a> SlotAssignment<'a> {
 
             // Sort `bindings` in declaration order.
             tmp_bindings.clear();
-            tmp_bindings.extend(
-                bindings
-                    .values()
-                    .copied()
-                    .filter(|&binding| constraints.is_mangle_candidate(binding, scoping)),
-            );
-            if tmp_bindings.is_empty() {
+            tmp_bindings.extend(bindings.values().copied().filter(|&binding| {
+                constraints.is_mangle_candidate(binding, scoping)
+                    && !(ANNEX_B && annex_b.is_excluded(binding))
+            }));
+            if tmp_bindings.is_empty() && annex_b_functions.is_empty() {
                 continue;
             }
             tmp_bindings.sort_unstable();
@@ -743,10 +770,7 @@ impl<'a> SlotAssignment<'a> {
             };
 
             let scope_id_index = scope_id.index();
-            for (&symbol_id, &assigned_slot) in tmp_bindings.iter().zip(&reusable_slots) {
-                debug_assert!(constraints.is_mangle_candidate(symbol_id, scoping));
-                slots[symbol_id.index()] = assigned_slot;
-
+            let mut mark_symbol = |symbol_id: SymbolId, assigned_slot: Slot| {
                 // `var` is hoisted, so include the scope where it is declared
                 // (for cases like `function foo() { { var x; let y; } }`).
                 let declared_scope_id =
@@ -791,9 +815,26 @@ impl<'a> SlotAssignment<'a> {
                     mark_live(ast_nodes.get_node(redeclaration.declaration).scope_id());
                 }
                 mark_live(declared_scope_id);
+                if ANNEX_B {
+                    mark_live(scoping.symbol_scope_id(symbol_id));
+                }
                 if let Some(body_scope_id) = catch_body_scope_id {
                     mark_live(body_scope_id);
                 }
+            };
+            for (&symbol_id, &assigned_slot) in tmp_bindings.iter().zip(&reusable_slots) {
+                debug_assert!(constraints.is_mangle_candidate(symbol_id, scoping));
+                slots[symbol_id.index()] = assigned_slot;
+                mark_symbol(symbol_id, assigned_slot);
+            }
+
+            for &(_, binding_id, function_id) in annex_b_functions {
+                let slot = slots[binding_id.index()];
+                if slot == SLOT_UNASSIGNED {
+                    continue;
+                }
+                slots[function_id.index()] = slot;
+                mark_symbol(function_id, slot);
             }
 
             // Repair an orphaned named-fn-expr name: a same-named body declaration
@@ -839,6 +880,70 @@ impl<'a> SlotAssignment<'a> {
                 }
             }
         }
+    }
+}
+
+/// Rename constraints for Annex B block functions that were not bound in their var scope (see
+/// [`Scoping::annex_b_block_functions`]).
+///
+/// Renaming must keep each pair's names equal, so an inner symbol shares its binding's slot. The
+/// symbol gets that slot when the binding's scope is visited, so that the scopes in between are
+/// marked live before they are. If either of the two keeps its name, both do.
+struct AnnexBBlockFunctions<'a> {
+    /// `(scope of the binding, binding, function)`, sorted by scope.
+    functions: ArenaVec<'a, (ScopeId, SymbolId, SymbolId)>,
+    /// Symbols that get no slot with the other bindings of their scope: the functions, and the
+    /// bindings of functions that keep their names. `None` if there are no functions.
+    excluded: Option<BitSet<'a>>,
+}
+
+impl<'a> AnnexBBlockFunctions<'a> {
+    fn collect(allocator: &'a Allocator, scoping: &Scoping, constraints: &Constraints) -> Self {
+        let block_functions = scoping.annex_b_block_functions();
+        let mut functions = ArenaVec::with_capacity_in(block_functions.len(), &allocator);
+        if block_functions.is_empty() {
+            return Self { functions, excluded: None };
+        }
+        let mut excluded = BitSet::new_in(scoping.symbols_len(), allocator);
+        for (&function_id, &binding_id) in block_functions {
+            let binding_scope_id = scoping.symbol_scope_id(binding_id);
+            functions.push((binding_scope_id, binding_id, function_id));
+            excluded.set_bit(function_id.index());
+        }
+        functions.sort_unstable();
+
+        // Exclusion propagates through chains such as a block function kept by another block
+        // function, which is itself kept by a class whose name is preserved. Pairs are oriented
+        // from an outer binding to an inner symbol and sorted by the binding's scope, so a reverse
+        // pass propagates inner exclusions outwards and a forward pass propagates them inwards.
+        let mut kept_names = BitSet::new_in(scoping.symbols_len(), allocator);
+        for &(_, binding_id, function_id) in &functions {
+            if !constraints.is_mangle_candidate(function_id, scoping) {
+                kept_names.set_bit(function_id.index());
+            }
+            if !constraints.is_mangle_candidate(binding_id, scoping) {
+                kept_names.set_bit(binding_id.index());
+            }
+        }
+        for &(_, binding_id, function_id) in functions.iter().rev() {
+            if kept_names.has_bit(function_id.index()) {
+                kept_names.set_bit(binding_id.index());
+            }
+        }
+        for &(_, binding_id, function_id) in &functions {
+            if kept_names.has_bit(binding_id.index()) {
+                kept_names.set_bit(function_id.index());
+            }
+        }
+        for symbol_id in kept_names.ones() {
+            excluded.set_bit(symbol_id);
+        }
+        Self { functions, excluded: Some(excluded) }
+    }
+
+    #[inline]
+    fn is_excluded(&self, symbol_id: SymbolId) -> bool {
+        self.excluded.as_ref().is_some_and(|excluded| excluded.has_bit(symbol_id.index()))
     }
 }
 

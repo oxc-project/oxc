@@ -94,9 +94,6 @@
 //! - While any direct eval remains in the program, cyclic function-graph
 //!   deadness is not published; only function declarations outside
 //!   `live_direct_eval_scopes` can be removed until all direct evals are gone.
-//! - Sloppy unhoisted Annex B block functions are always kept, even when
-//!   nothing can reach them. Removing them requires modeling the runtime
-//!   var-alias write.
 
 use oxc_allocator::{Allocator, ArenaVec, BitSet, GetAllocator};
 use oxc_ast::ast::*;
@@ -109,6 +106,20 @@ use oxc_span::SourceType;
 use oxc_syntax::{reference::ReferenceId, scope::ScopeId, symbol::SymbolId};
 
 use crate::{CompressOptions, CompressOptionsUnused, TraverseCtx};
+
+pub fn has_unused_annex_b_alias(
+    scoping: &Scoping,
+    symbol_id: SymbolId,
+    source_type: SourceType,
+) -> bool {
+    scoping.annex_b_var_binding(symbol_id).is_some_and(|outer| {
+        let scope = scoping.symbol_scope_id(outer);
+        scoping.is_implicit_annex_b_var(outer)
+            && scoping.symbol_is_unused(outer)
+            && !(source_type.is_script() && scope == scoping.root_scope_id())
+            && !scoping.scope_flags(scope).contains_direct_eval()
+    })
+}
 
 /// Stable program-wide symbol facts plus the optional recursive-function graph.
 ///
@@ -209,18 +220,12 @@ impl<'a> SymbolLiveness<'a> {
 
         let binding_scope_id = scoping.symbol_scope_id(symbol_id);
 
-        // Annex B block functions also assign their function object to a
-        // var-like binding when the block executes. Semantic hoisting records
-        // that alias when possible, but duplicates and TypeScript declarations
-        // can retain a block-scoped symbol even though the runtime alias write
-        // still occurs. Such a declaration and writes to it can be observed
-        // with no resolved reference to its own symbol, so mark it implicitly
-        // observable instead of registering it.
         let binding_scope_flags = scoping.scope_flags(binding_scope_id);
         if !function.r#async
             && !function.generator
             && !binding_scope_flags.is_var()
             && !binding_scope_flags.is_strict_mode()
+            && !has_unused_annex_b_alias(scoping, symbol_id, source_type)
         {
             self.mark_implicitly_observable(symbol_id);
             return;
@@ -344,7 +349,7 @@ impl<'a> FunctionGraph<'a> {
             let target = SymbolId::from_usize(bit);
             // Implicitly observable candidates (e.g. exported functions) are
             // unconditionally live regardless of their references.
-            if implicitly_observable.contains(bit) {
+            if implicitly_observable.contains(bit) || scoping.has_annex_b_dependents(target) {
                 self.scratch.mark_live(target);
             }
             let mut has_registered_function_owner = false;
@@ -356,7 +361,9 @@ impl<'a> FunctionGraph<'a> {
                 };
 
                 has_registered_function_owner = true;
-                if implicitly_observable.contains(owner.index()) {
+                if implicitly_observable.contains(owner.index())
+                    || scoping.has_annex_b_dependents(owner)
+                {
                     // A reference owned by a permanently live function keeps
                     // its target live unconditionally. Avoid storing and
                     // sorting the common implicitly observable owner case; the

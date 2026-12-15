@@ -126,6 +126,7 @@ impl Candidate {
                 && let reference = scoping.get_reference(reference_id)
                 && !reference.is_write()
                 && !ctx.state.symbols.is_implicitly_observable(symbol_id)
+                && !scoping.has_annex_b_dependents(symbol_id)
                 && scoping.symbol_redeclarations(symbol_id).is_empty()
             {
                 Some(reference.scope_id())
@@ -194,9 +195,6 @@ impl Candidate {
                 continue;
             }
 
-            // A hoisted sloppy block declaration is bound in the enclosing var scope,
-            // so check direct eval, script-root visibility, and Annex B status against
-            // its binding scope.
             let binding_scope_id = scoping.symbol_scope_id(symbol_id);
             if is_script && binding_scope_id == root_scope_id {
                 continue;
@@ -225,7 +223,16 @@ impl Candidate {
             // A sloppy block declaration can also initialize an enclosing var binding.
             // Converting it to an expression loses that Annex B write.
             let is_sloppy = !binding_scope_flags.is_strict_mode();
-            if is_sloppy && !f.r#async && !f.generator && !binding_scope_flags.is_var() {
+            if is_sloppy
+                && !f.r#async
+                && !f.generator
+                && !binding_scope_flags.is_var()
+                && !crate::symbol_liveness::has_unused_annex_b_alias(
+                    scoping,
+                    symbol_id,
+                    ctx.source_type(),
+                )
+            {
                 continue;
             }
 
@@ -242,7 +249,7 @@ impl Candidate {
             });
         }
 
-        if any_sloppy {
+        if any_sloppy && ctx.source_type().is_typescript() {
             let nested = collect_nested_annex_b_functions(stmts);
             if !nested.is_empty() {
                 candidates.retain(|candidate| {
@@ -537,6 +544,7 @@ impl<'a> CallResultBinding<'a, '_> {
             || ctx.options().keep_names.class
             || !ctx.options().treeshake.manual_pure_functions.is_empty()
             || scoping.get_binding(destination, name) != Some(symbol_id)
+            || scoping.has_annex_b_dependents(symbol_id)
             || !scoping.symbol_redeclarations(symbol_id).is_empty()
             || scoping
                 .get_resolved_references(symbol_id)
@@ -666,6 +674,9 @@ impl<'a> DeclarationInliner<'a, '_> {
         }
 
         if func.is_function_declaration() {
+            if self.ctx.scoping().annex_b_block_functions().contains_key(&candidate.symbol_id) {
+                self.ctx.state.pass_changes.removed_annex_b_functions.push(candidate.symbol_id);
+            }
             if let Some(liveness) = self.ctx.state.symbols.liveness_mut() {
                 liveness.unregister_function_declaration(func.scope_id(), candidate.symbol_id);
             }

@@ -92,6 +92,12 @@ impl ConformanceTest for SymbolDeclarationTest {
             }
             AstKind::CatchParameter(caught) => check_binding_pattern(symbol_id, &caught.pattern),
             AstKind::Function(func) => match func.id.as_ref() {
+                Some(id)
+                    if semantic.scoping().annex_b_var_binding(id.symbol_id())
+                        == Some(symbol_id) =>
+                {
+                    TestResult::Pass
+                }
                 Some(id) => check_binding(symbol_id, id),
                 None => bound_to_statement_with_no_binding_identifier(symbol_id, span, "Function"),
             },

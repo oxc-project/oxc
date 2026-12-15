@@ -428,6 +428,7 @@ impl<'a> PeepholeOptimizations {
         let Expression::Identifier(ident) = object else { return false };
         let Some(id) = Self::collapsible_local(ident, ctx) else { return false };
         !ctx.state.symbols.references(id).has_writes()
+            && !ctx.scoping().has_annex_b_write(id)
             && !ctx.state.symbols.is_implicitly_observable(id)
             && !ctx.scoping().symbol_flags(id).is_import()
             && !Self::read_crosses_function_boundary(

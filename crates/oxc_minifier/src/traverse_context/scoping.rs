@@ -130,13 +130,14 @@ impl TraverseScoping {
         stmts: &ArenaVec<'_, Statement<'_>>,
         flags: ScopeFlags,
     ) -> ScopeId {
-        let mut collector = ChildScopeCollector::new();
+        let mut collector = ChildScopeCollector::new(&self.scoping, self.current_scope_id);
         collector.visit_statements(stmts);
+        let children = collector.scope_ids;
         // Create new scope as child of parent
         let new_scope_id = self.create_child_scope(self.current_scope_id, flags);
 
         // Set scopes as children of new scope instead
-        for &child_id in &collector.scope_ids {
+        for child_id in children {
             self.scoping.set_scope_parent_id(child_id, Some(new_scope_id));
         }
 
