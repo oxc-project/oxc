@@ -1979,7 +1979,7 @@ impl<'a, 'b> SingleUseSubstituter<'a, 'b> {
             }
             Expression::CallExpression(call_expr) => {
                 let keep_indirect = call_expr.callee.is_specific_id(self.search_for)
-                    && (Self::passes_this_when_called(self.replacement)
+                    && (self.replacement.get_member_expr().is_some()
                         || (!call_expr.optional && self.replacement.is_specific_id("eval")));
                 self.visit_callee(&mut call_expr.callee, keep_indirect)?;
 
@@ -2044,7 +2044,7 @@ impl<'a, 'b> SingleUseSubstituter<'a, 'b> {
             }
             Expression::TaggedTemplateExpression(tagged_expr) => {
                 let keep_indirect = tagged_expr.tag.is_specific_id(self.search_for)
-                    && Self::passes_this_when_called(self.replacement);
+                    && self.replacement.get_member_expr().is_some();
                 self.visit_callee(&mut tagged_expr.tag, keep_indirect)?;
                 self.visit_expressions(&mut tagged_expr.quasi.expressions)?;
             }
@@ -2131,17 +2131,6 @@ impl<'a, 'b> SingleUseSubstituter<'a, 'b> {
             self.visit_expr(expr)?;
         }
         ControlFlow::Continue(())
-    }
-
-    /// Whether a direct call of `expr` takes `this` from its member reference.
-    fn passes_this_when_called(expr: &Expression<'a>) -> bool {
-        match expr {
-            match_member_expression!(Expression) => true,
-            Expression::ChainExpression(chain) => {
-                matches!(&chain.expression, match_member_expression!(ChainElement))
-            }
-            _ => false,
-        }
     }
 }
 
