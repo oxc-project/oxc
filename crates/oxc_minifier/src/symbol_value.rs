@@ -1,4 +1,4 @@
-use oxc_ecmascript::constant_evaluation::ConstantValue;
+use oxc_ecmascript::constant_evaluation::{ConstantValue, ValueType};
 use oxc_str::Ident;
 use oxc_syntax::{reference::ReferenceFlags, symbol::SymbolId};
 
@@ -161,6 +161,7 @@ pub enum ValueOrigin {
 pub enum InitializedValue<'a> {
     Constant(ConstantValue<'a>),
     LocalAlias(Ident<'a>, SymbolId),
+    StablePrimitive(ValueType),
 }
 
 #[derive(Debug)]
@@ -204,6 +205,13 @@ pub struct SymbolValue<'a> {
 }
 
 impl<'a> SymbolValue<'a> {
+    pub fn stable_primitive_type(&self) -> Option<ValueType> {
+        match self.initialized_value {
+            Some(InitializedValue::StablePrimitive(ty)) => Some(ty),
+            _ => None,
+        }
+    }
+
     pub fn initialized_constant(&self) -> Option<&ConstantValue<'a>> {
         match &self.initialized_value {
             Some(InitializedValue::Constant(value)) => Some(value),
