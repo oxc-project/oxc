@@ -9,10 +9,10 @@ use oxc_syntax::class::ClassId;
 use rustc_hash::{FxBuildHasher, FxHashMap, FxHashSet};
 
 pub use base54::base54;
-use oxc_allocator::{Allocator, ArenaVec, BitSet};
+use oxc_allocator::{Allocator, ArenaHashMap, ArenaVec, BitSet};
 use oxc_ast::{
     AstKind,
-    ast::{Declaration, Program, Statement},
+    ast::{Declaration, ImportDeclarationSpecifier, Program, Statement},
 };
 use oxc_data_structures::inline_string::InlineString;
 use oxc_ecmascript::BoundNames;
@@ -425,7 +425,8 @@ impl<'t> Mangler<'t> {
             generate_name(index)
         });
         // ── Phase 5: give each slot its name and rewrite every reference. ──
-        names.apply(scoping, ranking);
+        let match_imports = constraints.has_short_imports && !self.options.debug;
+        names.apply(allocator, scoping, ranking, match_imports.then_some(ast_nodes));
         // ── Phase 6: name labels by nesting depth. ──
         labels::mangle_labels(allocator, scoping, generate_name);
 
@@ -503,6 +504,15 @@ impl<'t> SlotFrequency<'t> {
     fn new(temp_allocator: &'t Allocator) -> Self {
         Self { slot: 0, frequency: 0, symbol_ids: ArenaVec::new_in(&temp_allocator) }
     }
+
+    fn can_swap_for_import(&self, other: &Self, name_len: usize) -> bool {
+        const MAX_SHARED_OCCURRENCES: usize = 24;
+        if self.symbol_ids.len() == 1 && other.symbol_ids.len() == 1 {
+            return true;
+        }
+        let occurrences = |slot: &Self| slot.frequency + slot.symbol_ids.len();
+        name_len == 1 && occurrences(self).max(occurrences(other)) <= MAX_SHARED_OCCURRENCES
+    }
 }
 
 // ─────────────────────────── Pipeline stages ───────────────────────────
@@ -522,6 +532,7 @@ struct Constraints<'a> {
     /// Names of top-level exports — kept when `top_level` so importers still resolve.
     exported_names: ArenaIdentHashSet<'a>,
     exported_symbols: Option<BitSet<'a>>,
+    has_short_imports: bool,
     /// Names preserved by the `keep_names` option (function / class names).
     keep_name_names: ArenaIdentHashSet<'a>,
     keep_name_symbols: Option<BitSet<'a>>,
@@ -560,11 +571,12 @@ impl<'a> Constraints<'a> {
         options: &'a MangleOptions,
     ) -> Self {
         let top_level = options.top_level(program.source_type);
-        let (exported_names, exported_symbols) = if top_level && program.source_type.is_module() {
-            collect_exported_symbols(program, allocator, scoping.symbols_len())
-        } else {
-            (ArenaIdentHashSet::new_in(allocator), None)
-        };
+        let (exported_names, exported_symbols, has_short_imports) =
+            if top_level && program.source_type.is_module() {
+                collect_module_constraints(program, allocator, scoping.symbols_len())
+            } else {
+                (ArenaIdentHashSet::new_in(allocator), None, false)
+            };
         let (keep_name_names, keep_name_symbols) =
             collect_keep_name_symbols(options.keep_names, allocator, scoping, ast_nodes);
         let mut reserved = ArenaIdentHashSet::from_iter_in(
@@ -580,6 +592,7 @@ impl<'a> Constraints<'a> {
             reserved,
             exported_names,
             exported_symbols,
+            has_short_imports,
             keep_name_names,
             keep_name_symbols,
             is_commonjs: program.source_type.is_commonjs(),
@@ -903,14 +916,20 @@ impl<'a, const CAPACITY: usize> NameTable<'a, CAPACITY> {
     /// declaration order). Symbols declared near each other thus get near-identical names,
     /// which gzip compresses better — the trick is from Closure Compiler's `RenameVars`:
     /// <https://github.com/google/closure-compiler/blob/c383a3a1d2fce33b6c778ef76b5a626e07abca41/src/com/google/javascript/jscomp/RenameVars.java#L475-L483>
-    fn apply(self, scoping: &mut Scoping, mut ranking: SlotRanking) {
+    fn apply(
+        mut self,
+        allocator: &'a Allocator,
+        scoping: &mut Scoping,
+        mut ranking: SlotRanking,
+        import_nodes: Option<&AstNodes>,
+    ) {
         let Some(first) = self.names.first() else { return };
         let multiple_lengths = first.len() != self.names.last().unwrap().len();
         let mut remaining = ranking.frequencies.as_mut_slice();
         if multiple_lengths {
             remaining.sort_unstable_by_key(|slot| std::cmp::Reverse(slot.frequency));
         }
-        for names in self.names.chunk_by(|left, right| left.len() == right.len()) {
+        for names in self.names.chunk_by_mut(|left, right| left.len() == right.len()) {
             // Take the N hottest remaining slots to receive the N names of this length...
             let (slots, rest) = remaining.split_at_mut(names.len());
             remaining = rest;
@@ -919,22 +938,79 @@ impl<'a, const CAPACITY: usize> NameTable<'a, CAPACITY> {
                 slots.sort_unstable_by_key(|slot| slot.slot);
             }
 
+            if let Some(nodes) = import_nodes
+                && names[0].len() <= 2
+            {
+                Self::prefer_import_names(allocator, scoping, nodes, slots, names);
+            }
+
             for (slot, name) in slots.iter().zip(names.iter()) {
                 // A slot can be shared by several symbols (cross-scope reuse); rename them all.
                 scoping.set_symbol_names(&slot.symbol_ids, Ident::from(name.as_str()));
             }
         }
     }
+
+    fn prefer_import_names(
+        allocator: &Allocator,
+        scoping: &Scoping,
+        nodes: &AstNodes,
+        slots: &[SlotFrequency<'_>],
+        names: &mut [InlineString<CAPACITY, u8>],
+    ) {
+        let key = |name: &str| [name.as_bytes()[0], name.as_bytes().get(1).copied().unwrap_or(0)];
+        let mut available = None;
+        for (index, slot) in slots.iter().enumerate() {
+            let Some(&symbol) =
+                slot.symbol_ids.iter().find(|&&id| scoping.symbol_flags(id).is_import())
+            else {
+                continue;
+            };
+            let AstKind::ImportSpecifier(specifier) =
+                nodes.kind(scoping.symbol_declaration(symbol))
+            else {
+                continue;
+            };
+            let imported = specifier.imported.name().as_str();
+            if imported.len() != names[index].len_usize() {
+                continue;
+            }
+            let positions = available.get_or_insert_with(|| {
+                ArenaHashMap::<[u8; 2], usize>::from_iter_in(
+                    names.iter().map(|name| key(name.as_str())).zip(0..),
+                    allocator,
+                )
+            });
+            let Some(&target) = positions.get(&key(imported)) else { continue };
+            if !slot.can_swap_for_import(&slots[target], imported.len()) {
+                continue;
+            }
+            positions.remove(&key(imported));
+            if target != index {
+                positions.insert(key(names[index].as_str()), target);
+                names.swap(index, target);
+            }
+        }
+    }
 }
 
-fn collect_exported_symbols<'a>(
+fn collect_module_constraints<'a>(
     program: &Program<'a>,
     allocator: &'a Allocator,
     symbols_len: usize,
-) -> (ArenaIdentHashSet<'a>, Option<BitSet<'a>>) {
+) -> (ArenaIdentHashSet<'a>, Option<BitSet<'a>>, bool) {
     let mut exported_symbols = BitSet::new_in(symbols_len, allocator);
     let mut exported_names = ArenaIdentHashSet::new_in(allocator);
+    let mut has_short_imports = false;
     for statement in &program.body {
+        if let Statement::ImportDeclaration(import) = statement
+            && !has_short_imports
+            && let Some(specifiers) = &import.specifiers
+        {
+            has_short_imports = specifiers.iter().any(|specifier| {
+                matches!(specifier, ImportDeclarationSpecifier::ImportSpecifier(spec) if spec.imported.name().len() <= 2)
+            });
+        }
         let Statement::ExportDeclaration(v) = statement else { continue };
         let decl = &v.declaration;
         if let Declaration::VariableDeclaration(decl) = decl {
@@ -950,7 +1026,7 @@ fn collect_exported_symbols<'a>(
             exported_symbols.set_bit(id.symbol_id().index());
         }
     }
-    (exported_names, Some(exported_symbols))
+    (exported_names, Some(exported_symbols), has_short_imports)
 }
 
 fn collect_keep_name_symbols<'alloc>(
