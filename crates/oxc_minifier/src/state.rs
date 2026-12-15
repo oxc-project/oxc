@@ -41,20 +41,8 @@ pub struct PassChanges<'a> {
     /// `ReferenceId`s whose AST node has been removed and not re-installed
     /// in any later mutation this pass.
     ///
-    /// Arena-allocated bitset sized to the program's `references_len()` at
-    /// construction / the previous flush. A `BitSet` (rather than an
-    /// `FxHashSet`) keeps the per-ident cost on the
-    /// `DroppedSubtreeCollector` hot path to
-    /// a direct array store instead of a hash + heap insert.
-    ///
-    /// INVARIANT (the "capacity guard", relied on by `DroppedSubtreeCollector`,
-    /// `Scoping::retain_resolved_references_excluding`, and the semantic
-    /// oracle's over-prune check): references minted MID-pass have indices beyond the
-    /// bitset's capacity and are treated as live everywhere — never marked,
-    /// never excluded. Conservative: such a reference stays in its symbol's
-    /// list until callers rebuild scoping (a missed optimization, never a
-    /// correctness issue). `Normalize` mints no references, so a capacity
-    /// taken at construction is exact for the first pass.
+    /// `TraverseCtx::create_reference` grows this bitset so the drop collector
+    /// can also mark references created and discarded in the same pass.
     pub(crate) removed_references: BitSet<'a>,
 
     /// At least one direct `eval(...)` call was dropped this pass. Gates
@@ -164,10 +152,7 @@ pub struct MinifierState<'a> {
     pub(crate) placement_bindings: Option<PlacementBindings<'a>>,
 
     /// Scratch set of live references for the semantic oracle (see
-    /// `crate::semantic_oracle`), allocated once and reused by every flush.
-    /// Sized to `Scoping::references_len()` when the run started: references
-    /// with larger indices are minted during the run and exempt from the
-    /// oracle's under-prune check.
+    /// `crate::semantic_oracle`), grown alongside `PassChanges::removed_references`.
     #[cfg(debug_assertions)]
     pub(crate) oracle_live_references: BitSet<'a>,
 

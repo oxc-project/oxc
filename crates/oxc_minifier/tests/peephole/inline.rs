@@ -38,6 +38,96 @@ fn inline_parameter_alias() {
 }
 
 #[test]
+fn inline_alias_after_folding_iife_parameter_assignment() {
+    test_smallest(
+        "export function check(type) {
+            var unique = fill(type);
+            return reduce(unique) !== unique;
+        }
+        function fill(type) {
+            return type.flags & 262143 ? type : type.cache || (type.cache = instantiate(type, mapper));
+        }",
+        "export function check(type) {
+            var unique = type.flags & 262143 ? type : type.cache ||= instantiate(type, mapper);
+            return reduce(unique) !== unique;
+        }",
+    );
+}
+
+#[test]
+fn inline_local_alias() {
+    test_smallest(
+        "export function f() { let value = read(), first = value, second = first; return [second, second]; }",
+        "export function f() { let value = read(); return [value, value]; }",
+    );
+    test_smallest(
+        "export function f() { var value = read(); if (ok) { let copy = value; return [copy, copy]; } }",
+        "export function f() { var value = read(); if (ok) return [value, value]; }",
+    );
+    test_smallest(
+        "export function f() { if (ok) { const value = read(); { let copy = value; return [copy, { copy }]; } } }",
+        "export function f() { if (ok) { let value = read(); return [value, { copy: value }]; } }",
+    );
+    test_smallest(
+        "const value = read(), copy = value; use(copy, copy);",
+        "const value = read(); use(value, value);",
+    );
+    test_smallest(
+        "export function f() { class C {} let copy = C; return [copy, copy]; }",
+        "export function f() { class C {} return [C, C]; }",
+    );
+}
+
+#[test]
+fn inline_inherits_aliases() {
+    test_smallest(
+        "function _inherits(subClass, superClass) {
+            if (!superClass) throw Error();
+            subClass.prototype = Object.create(superClass.prototype, { constructor: { value: subClass } });
+            subClass.__proto__ = superClass;
+        }
+        export function create(Base) {
+            _inherits(Child, Base);
+            function Child() {}
+            return Child;
+        }",
+        "export function create(Base) {
+            if (!Base) throw Error();
+            Child.prototype = Object.create(Base.prototype, { constructor: { value: Child } }), Child.__proto__ = Base;
+            function Child() {}
+            return Child;
+        }",
+    );
+}
+
+#[test]
+fn inline_local_alias_preserves_prototype_write_hazard() {
+    test_smallest(
+        "export function f(proto) { let obj = {}, copy = obj; copy.__proto__ = proto; copy.x = 1; copy; }",
+        "export function f(proto) { let obj = {}; obj.__proto__ = proto, obj.x = 1; }",
+    );
+}
+
+#[test]
+fn preserve_local_alias() {
+    let options = CompressOptions::smallest();
+    for source in [
+        "export function f() { let value = read(), copy = value; return [copy, value++, copy]; }",
+        "export function f() { let value = read(), copy = value; return [copy, () => value++, copy]; }",
+        "export function f() { let value = read(), copy = value; return [copy, copy++, value]; }",
+        "export function f() { let value = read(), copy = value; for (let value of list) use(value, copy); return [copy, value]; }",
+        "export function f() { let copy = value, value = read(); return [copy, copy, value]; }",
+        "export function f() { var copy = value, value = read(); return [copy, copy, value]; }",
+        "export function f() { if (ok) var value = read(); let copy = value; return [copy, copy, value]; }",
+        "export function f() { let value = read(), copy = value; return [copy, eval('value++'), copy]; }",
+        "import { value } from 'mod'; const copy = value; use(copy, run(), copy);",
+        "const value = read(); export function f() { let copy = value; return [copy, copy, value]; }",
+    ] {
+        test_same_options(source, &options);
+    }
+}
+
+#[test]
 fn preserve_parameter_alias() {
     let options = CompressOptions::smallest();
     for source in [
@@ -60,7 +150,7 @@ fn preserve_parameter_alias() {
     );
     test_smallest(
         "export function foo(value) { let first = value; effect(); if (ok) { let copy = first; return [copy, value++, copy]; } }",
-        "export function foo(value) { let first = value; if (effect(), ok) { let copy = first; return [copy, value++, copy]; } }",
+        "export function foo(value) { let first = value; if (effect(), ok) return [first, value++, first]; }",
     );
     test_same_options_source_type(
         "function foo(value) { let copy = value; return [copy, arguments[0] = 1, copy]; }",

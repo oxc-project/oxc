@@ -1,7 +1,7 @@
 #[cfg(debug_assertions)]
 use std::panic::Location;
 
-use oxc_allocator::{GetAllocator, ReplaceWith};
+use oxc_allocator::{BitSet, GetAllocator, ReplaceWith};
 use oxc_ast::ast::*;
 use oxc_compat::{ESFeature, EngineTargets};
 use oxc_ecmascript::{
@@ -600,6 +600,17 @@ impl<'a> TraverseCtx<'a, MinifierState<'a>> {
         flags: ReferenceFlags,
     ) -> ReferenceId {
         let reference_id = self.scoping.create_reference(name, symbol_id, flags);
+        let removed = &mut self.state.pass_changes.removed_references;
+        if reference_id.index() >= removed.capacity() {
+            let capacity = (reference_id.index() + 1).next_power_of_two();
+            let mut grown = BitSet::new_in(capacity, self.ast.allocator());
+            grown.union(removed);
+            *removed = grown;
+            #[cfg(debug_assertions)]
+            {
+                self.state.oracle_live_references = BitSet::new_in(capacity, self.ast.allocator());
+            }
+        }
         #[cfg(debug_assertions)]
         self.state.oracle_journal.record_reference(
             reference_id,

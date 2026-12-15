@@ -5,7 +5,7 @@ use oxc_ecmascript::{
     side_effects::MayHaveSideEffects,
 };
 use oxc_span::GetSpan;
-use oxc_syntax::symbol::SymbolId;
+use oxc_syntax::symbol::{SymbolFlags, SymbolId};
 
 use crate::TraverseCtx;
 use crate::symbol_value::{FreshValueKind, InitializedValue, SymbolValue, ValueOrigin};
@@ -31,16 +31,17 @@ impl<'a> PeepholeOptimizations {
         let falsy_init = init_constant.as_ref().is_some_and(Self::is_falsy_constant);
         let is_body_statement = Self::is_declaration_in_body_statement_list(ctx);
         let declaration_in_body_statement_list = !declaration_kind.is_var() || is_body_statement;
+        let is_straight_line = !declaration_kind.is_using()
+            && declaration_in_body_statement_list
+            && (is_body_statement || matches!(ctx.ancestor(1), Ancestor::BlockStatementBody(_)));
         let value = if Self::is_for_statement_init(ctx) {
             // for-statement initializers have their value set by the for statement itself.
             None
         } else if let Some(Expression::Identifier(ident)) = &decl.init
             && init_constant.is_none()
-            && !declaration_kind.is_using()
-            && declaration_in_body_statement_list
-            && (is_body_statement || matches!(ctx.ancestor(1), Ancestor::BlockStatementBody(_)))
+            && is_straight_line
         {
-            Self::parameter_alias(ident, symbol_id, ctx)
+            Self::local_alias(ident, symbol_id, ctx)
         } else if declaration_kind.is_var()
             && let Some(constant) = &init_constant
             && let Some(init) = &decl.init
@@ -76,14 +77,14 @@ impl<'a> PeepholeOptimizations {
             .as_ref()
             .is_none_or(|init| Self::is_direct_implicit_undefined_alias(init, ctx));
         let origin =
-            Self::declarator_origin(decl, declaration_kind, is_body_statement, symbol_id, ctx);
+            Self::declarator_origin(decl, declaration_kind, is_straight_line, symbol_id, ctx);
         ctx.init_value(symbol_id, value, kind, falsy_init, implicit_undefined, origin);
     }
 
     fn declarator_origin(
         decl: &VariableDeclarator<'a>,
         declaration_kind: VariableDeclarationKind,
-        is_body_statement: bool,
+        is_straight_line: bool,
         symbol_id: SymbolId,
         ctx: &TraverseCtx<'a>,
     ) -> ValueOrigin {
@@ -96,38 +97,35 @@ impl<'a> PeepholeOptimizations {
             return ValueOrigin::BareLet;
         }
 
-        // Only direct body statements give traversal order the same meaning as execution order.
-        let Some(Expression::ClassExpression(class)) = &decl.init else {
-            return ValueOrigin::Other;
-        };
-        let body_scope = ctx.state.body_frames.last().scope_id;
-        if ctx.current_scope_id() != body_scope
-            || ctx.scoping().symbol_scope_id(symbol_id) != body_scope
-            || !is_body_statement
-            || declaration_kind.is_using()
-            || Self::is_script_root_scope(ctx)
-            || !ctx.scoping().symbol_redeclarations(symbol_id).is_empty()
-        {
+        if !is_straight_line || decl.init.is_none() {
             return ValueOrigin::Other;
         }
+        let body_scope = ctx.state.body_frames.last().scope_id;
         // Check heritage at the initializer, while only earlier facts are available.
         // This builds the proof one superclass at a time, so a cycle cannot seed a fact.
-        if !Self::class_construction_is_inert(class, ctx) {
-            return ValueOrigin::Other;
+        if let Some(Expression::ClassExpression(class)) = &decl.init
+            && ctx.current_scope_id() == body_scope
+            && ctx.scoping().symbol_scope_id(symbol_id) == body_scope
+            && !Self::is_script_root_scope(ctx)
+            && ctx.scoping().symbol_redeclarations(symbol_id).is_empty()
+            && Self::class_construction_is_inert(class, ctx)
+        {
+            return ValueOrigin::InertClass { derived: class.heritage.is_some() };
         }
-        ValueOrigin::InertClass { derived: class.heritage.is_some() }
+        ValueOrigin::InitializedLocal
     }
 
-    fn parameter_alias(
+    fn local_alias(
         ident: &IdentifierReference<'a>,
         alias: SymbolId,
-        ctx: &TraverseCtx<'a>,
+        ctx: &mut TraverseCtx<'a>,
     ) -> Option<InitializedValue<'a>> {
         let symbols = &ctx.state.symbols;
         let references = symbols.usage(alias);
         if references.has_writes()
             || references.has_only_member_write_target_reads()
             || symbols.seen_references.has_bit(alias.index())
+            || symbols.is_implicitly_observable(alias)
             || ctx.is_tree_shake_only()
             || !Self::can_remove_unused_declarators(ctx)
             || !ctx.options().treeshake.manual_pure_functions.is_empty()
@@ -135,39 +133,65 @@ impl<'a> PeepholeOptimizations {
             return None;
         }
         let scoping = ctx.scoping();
-        let parameter = scoping.get_reference(ident.reference_id()).symbol_id()?;
-        let body_scope = ctx.current_hoist_scope_id();
-        let flags = scoping.scope_flags(body_scope);
-        if !flags.is_function()
-            || !flags.is_strict_mode()
-            || scoping.symbol_scope_id(parameter) != body_scope
-            || !scoping.symbol_flags(parameter).is_function_scoped_declaration()
-            || !scoping.symbol_redeclarations(alias).is_empty()
-            || symbols.member_write_effect(alias).is_hazardous()
-            || symbols.references(parameter).has_writes()
-            || !scoping.symbol_redeclarations(parameter).is_empty()
+        let source = scoping.get_reference(ident.reference_id()).symbol_id()?;
+        if !scoping.symbol_redeclarations(alias).is_empty()
+            || symbols.references(source).has_writes()
+            || !scoping.symbol_redeclarations(source).is_empty()
+            || !Self::is_initialized_local(source, ctx)
         {
             return None;
         }
-        let params = ctx.ancestors().find_map(|ancestor| match ancestor {
-            Ancestor::FunctionBody(function) => Some(function.params()),
-            Ancestor::ArrowFunctionExpressionBody(arrow) => Some(arrow.params()),
-            _ => None,
-        })?;
         let alias_scope = ctx.current_scope_id();
-        if !params
-            .iter_bindings()
-            .any(|pattern| pattern.any_binding_identifiers(&mut |id| id.symbol_id() == parameter))
-            || scoping.get_resolved_references(alias).any(|read| {
-                let scope = read.scope_id();
-                scope != alias_scope
-                    && (Self::read_crosses_function_boundary(scope, alias_scope, ctx)
-                        || scoping.find_binding(scope, ident.name) != Some(parameter))
-            })
-        {
+        if scoping.get_resolved_references(alias).any(|read| {
+            let scope = read.scope_id();
+            scope != alias_scope
+                && (Self::read_crosses_function_boundary(scope, alias_scope, ctx)
+                    || scoping.find_binding(scope, ident.name) != Some(source))
+        }) {
             return None;
         }
-        Some(InitializedValue::ParameterAlias(ident.name, parameter))
+        let effect = symbols.member_write_effect(alias);
+        if effect.is_hazardous() {
+            ctx.state.symbols.record_member_write_effect(source, effect);
+        }
+        Some(InitializedValue::LocalAlias(ident.name, source))
+    }
+
+    fn is_initialized_local(source: SymbolId, ctx: &TraverseCtx<'a>) -> bool {
+        let scoping = ctx.scoping();
+        let body = ctx.current_hoist_scope_id();
+        let flags = scoping.scope_flags(body);
+        let scope = scoping.symbol_scope_id(source);
+        if !flags.is_strict_mode()
+            || !(flags.is_function() || (flags.is_top() && ctx.source_type().is_module()))
+            || (scope != body && !scoping.scope_is_descendant_of(scope, body))
+        {
+            return false;
+        }
+        let binding = scoping.symbol_flags(source);
+        if binding.is_function() {
+            return !binding.contains(SymbolFlags::FunctionExpression);
+        }
+        if matches!(
+            ctx.state.symbols.value(source).map(|value| value.origin),
+            Some(ValueOrigin::InitializedLocal | ValueOrigin::InertClass { .. })
+        ) {
+            return true;
+        }
+        if !binding.is_function_scoped_declaration() || scope != body || !flags.is_function() {
+            return false;
+        }
+        ctx.ancestors()
+            .find_map(|ancestor| match ancestor {
+                Ancestor::FunctionBody(function) => Some(function.params()),
+                Ancestor::ArrowFunctionExpressionBody(arrow) => Some(arrow.params()),
+                _ => None,
+            })
+            .is_some_and(|params| {
+                params.iter_bindings().any(|pattern| {
+                    pattern.any_binding_identifiers(&mut |id| id.symbol_id() == source)
+                })
+            })
     }
 
     /// Preserve the provenance of an implicit `undefined` through direct
@@ -419,7 +443,13 @@ impl<'a> PeepholeOptimizations {
         } else {
             FreshValueKind::Class
         };
-        ctx.init_value(id.symbol_id(), None, kind, false, false, ValueOrigin::Other);
+        let origin = match ctx.parent() {
+            Ancestor::FunctionBodyStatements(_)
+            | Ancestor::ProgramBody(_)
+            | Ancestor::BlockStatementBody(_) => ValueOrigin::InitializedLocal,
+            _ => ValueOrigin::Other,
+        };
+        ctx.init_value(id.symbol_id(), None, kind, false, false, origin);
     }
 
     fn is_for_statement_init(ctx: &TraverseCtx<'a>) -> bool {
@@ -439,8 +469,8 @@ impl<'a> PeepholeOptimizations {
             return;
         }
         match &symbol_value.initialized_value {
-            Some(InitializedValue::ParameterAlias(name, parameter)) => {
-                ctx.replace_identifier_read(ident, *name, *parameter);
+            Some(InitializedValue::LocalAlias(name, source)) => {
+                ctx.replace_identifier_read(ident, *name, *source);
             }
             Some(InitializedValue::Constant(constant))
                 if symbol_value

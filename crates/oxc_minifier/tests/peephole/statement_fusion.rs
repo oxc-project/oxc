@@ -39,7 +39,7 @@ fn keep_single_use_call_for_block_inlining() {
     test_smallest(
         "function init(ctor) { if (!ctor) throw error(); register(ctor) }
          export function make() { init(Ctor); function Ctor() {} use(Ctor); return Ctor }",
-        "export function make() { { let ctor = Ctor; if (!ctor) throw error(); register(ctor) }
+        "export function make() { if (!Ctor) throw error(); register(Ctor);
          function Ctor() {} return use(Ctor), Ctor }",
     );
 }
