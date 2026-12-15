@@ -794,7 +794,7 @@ fn pure_comment_before_parentheses() {
         "/*#__PURE__*/ (a?.());",
         "/*#__PURE__*/ (a?.b());",
         "/*#__PURE__*/ (a()).b;",
-        // Unparenthesized, the annotation still applies to the innermost call, as in Rollup.
+        // Without parentheses, the annotation still applies to `a()`.
         "/*#__PURE__*/ a().b;",
     ] {
         let source = format!("function a() {{ console.log('a'); return {{ b: 1 }} }} {source}");

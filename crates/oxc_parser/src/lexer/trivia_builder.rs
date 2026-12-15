@@ -1321,8 +1321,7 @@ function bar() {}";
 
     #[test]
     fn pure_comment_applied_on_member_chain() {
-        // Rollup/esbuild treat PURE as applying to the innermost call/new even when
-        // member access wraps it; member-access side effects are a separate concern.
+        // PURE applies to the first call or `new` reached through member accesses.
         let cases = [
             "/*#__PURE__*/ test().a.b.c;",
             "/*#__PURE__*/ new Foo().a;",

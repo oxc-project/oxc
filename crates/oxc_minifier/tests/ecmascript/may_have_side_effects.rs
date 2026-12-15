@@ -1644,7 +1644,7 @@ fn test_pure_comment_before_parentheses() {
     test("/*#__PURE__*/ (a?.b())", false);
     test("/*#__PURE__*/ (a()).b.c", false);
     test("/*#__PURE__*/ (a().b)()", false);
-    // Unparenthesized, the annotation still applies to the innermost call.
+    // Without parentheses, the annotation still applies to `a()`.
     test("/*#__PURE__*/ a().b", false);
 }
 

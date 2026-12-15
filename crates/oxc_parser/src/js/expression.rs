@@ -1947,11 +1947,10 @@ impl<'a, C: Config> ParserImpl<'a, C> {
 
     /// Mark the call or `new` that a pure annotation before `expr` refers to.
     ///
-    /// `primary` is the address of the primary expression at the start of `expr`. The member
-    /// accesses and calls parsed after it are walked from the outside in, so an unparenthesized
-    /// member chain applies the annotation to its innermost call (`/* #__PURE__ */ a().b` marks
-    /// `a()`), as Rollup, Terser, and SWC do. The walk stops at the primary, whose own member
-    /// accesses are not looked through; see [`Self::set_pure_on_lone_call`].
+    /// Walk inward through member accesses to the first call or `new`. For example,
+    /// `/* #__PURE__ */ a().b().c` marks `a().b()`, not `a()`.
+    /// `primary` is the address of the primary expression at the start of `expr`. The walk
+    /// stops there; see [`Self::set_pure_on_lone_call`].
     fn set_pure_on_call_or_new_expr(expr: &mut Expression<'a>, primary: Address) -> Option<NodeId> {
         let mut expr = expr;
         loop {
