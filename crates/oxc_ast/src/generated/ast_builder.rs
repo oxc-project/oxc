@@ -59,7 +59,7 @@ impl<'a> Program<'a> {
             directives: directives.into_in(builder.allocator()),
             body: body.into_in(builder.allocator()),
             scope_id: Default::default(),
-            next_node_id: NodeIdCounter::new_in(builder.allocator()),
+            next_node_id: NodeIdCounter::with_start_in(builder.next_node_id(), builder.allocator()),
         }
     }
 
@@ -97,7 +97,7 @@ impl<'a> Program<'a> {
             directives: directives.into_in(builder.allocator()),
             body: body.into_in(builder.allocator()),
             scope_id: Cell::new(Some(scope_id)),
-            next_node_id: NodeIdCounter::new_in(builder.allocator()),
+            next_node_id: NodeIdCounter::with_start_in(builder.next_node_id(), builder.allocator()),
         }
     }
 }

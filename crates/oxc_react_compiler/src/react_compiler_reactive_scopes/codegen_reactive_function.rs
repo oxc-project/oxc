@@ -83,7 +83,7 @@ pub fn codegen_function<'a>(
     // (see TS `codegenFunction`), so keep a copy before it is moved into the context.
     let fbt_operands_for_outlined = fbt_operands.clone();
     let mut cx = OxcContext::new(
-        oxc_ast::builder::AstBuilder::new(ast.allocator()),
+        oxc_ast::builder::AstBuilder::from_counter(ast.allocator(), ast.counter()),
         env,
         unique_identifiers,
         fbt_operands,
@@ -3209,7 +3209,7 @@ fn ox_codegen_inner_function<'a>(
 ) -> Result<OxcCompiledFunction<'a>, OxcDiagnostic> {
     let unique_identifiers = std::mem::take(&mut cx.unique_identifiers);
     let mut inner_cx = OxcContext::new(
-        oxc_ast::builder::AstBuilder::new(cx.ast.allocator()),
+        oxc_ast::builder::AstBuilder::from_counter(cx.ast.allocator(), cx.ast.counter()),
         cx.env,
         unique_identifiers,
         cx.fbt_operands.clone(),

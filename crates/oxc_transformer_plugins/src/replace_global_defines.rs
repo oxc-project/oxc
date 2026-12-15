@@ -38,7 +38,7 @@ use oxc_semantic::{ReferenceFlags, ScopeFlags, Scoping};
 use oxc_span::{SPAN, SourceType};
 use oxc_str::CompactStr;
 use oxc_syntax::identifier::is_identifier_name;
-use oxc_syntax::node::NodeId;
+use oxc_syntax::node::NodeIdCounter;
 use oxc_syntax::reference::Reference;
 
 /// Configuration for [ReplaceGlobalDefines].
@@ -340,6 +340,7 @@ pub struct ReplaceGlobalDefines<'a> {
     changed: bool,
     /// Scoping data, stored during `build()`.
     scoping: Option<Scoping>,
+    next_node_id: Option<NodeIdCounter<'a>>,
     /// Depth of non-arrow functions we're inside of. Used to compute scope flags for `this`
     /// replacement.
     non_arrow_function_depth: u32,
@@ -462,6 +463,7 @@ impl<'a> ReplaceGlobalDefines<'a> {
             ast_node_lock: None,
             changed: false,
             scoping: None,
+            next_node_id: None,
             non_arrow_function_depth: 0,
             class_this_depth: 0,
             destructuring_keys: None,
@@ -486,7 +488,9 @@ impl<'a> ReplaceGlobalDefines<'a> {
         program: &mut Program<'a>,
     ) -> ReplaceGlobalDefinesReturn {
         self.scoping = Some(scoping);
+        self.next_node_id = Some(program.next_node_id);
         self.visit_program(program);
+        self.next_node_id = None;
         let scoping = self.scoping.take().unwrap();
         ReplaceGlobalDefinesReturn { scoping, changed: self.changed }
     }
@@ -515,7 +519,7 @@ impl<'a> ReplaceGlobalDefines<'a> {
     fn parse_expression(&self, source_text: &str) -> Expression<'a> {
         let source = Source::from_str(source_text, SourceType::default(), self.allocator);
         // Unwrapping here, it should already be checked by [ReplaceGlobalDefinesConfig::new].
-        source.parse_expression().unwrap()
+        source.parse_expression_with_node_ids(self.next_node_id.unwrap()).unwrap()
     }
 
     // ===== Matchers =====
@@ -1155,7 +1159,7 @@ struct UpdateReplacedExpression<'a> {
 impl VisitJsMut<'_> for UpdateReplacedExpression<'_> {
     fn visit_identifier_reference(&mut self, ident: &mut IdentifierReference<'_>) {
         let reference =
-            Reference::new(NodeId::DUMMY, self.scoping.root_scope_id(), ReferenceFlags::Read);
+            Reference::new(ident.node_id.get(), self.scoping.root_scope_id(), ReferenceFlags::Read);
         let reference_id = self.scoping.create_reference(reference);
         self.scoping.add_root_unresolved_reference(ident.name, reference_id);
         ident.set_reference_id(reference_id);
