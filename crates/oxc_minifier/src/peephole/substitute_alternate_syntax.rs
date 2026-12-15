@@ -1290,51 +1290,47 @@ impl<'a> PeepholeOptimizations {
     // `foo(...[1,2,3])` -> `foo(1,2,3)`
     // `new Foo(...[1,2,3])` -> `new Foo(1,2,3)`
     fn try_flatten_arguments(args: &mut ArenaVec<'a, Argument<'a>>, ctx: &mut TraverseCtx<'a>) {
-        let (new_size, should_fold) =
-            args.iter().fold((0, false), |(mut new_size, mut should_fold), arg| {
-                new_size += if let Argument::SpreadElement(spread_el) = arg {
-                    if let Expression::ArrayExpression(array_expr) = &spread_el.argument {
-                        should_fold = true;
-                        array_expr.elements.len()
-                    } else {
-                        1
-                    }
-                } else {
-                    1
-                };
+        Self::flatten_spreads(args, ctx, |arg| {
+            let Argument::SpreadElement(spread) = arg else { return None };
+            let Expression::ArrayExpression(array) = &mut spread.argument else { return None };
+            Some(&mut array.elements)
+        });
+    }
 
-                (new_size, should_fold)
-            });
-        if !should_fold {
+    fn flatten_spreads<Item: From<Argument<'a>>>(
+        items: &mut ArenaVec<'a, Item>,
+        ctx: &mut TraverseCtx<'a>,
+        spread_elements: impl Fn(&mut Item) -> Option<&mut ArenaVec<'a, ArrayExpressionElement<'a>>>,
+    ) {
+        let mut size = items.len();
+        let mut changed = false;
+        for item in &mut *items {
+            if let Some(elements) = spread_elements(item) {
+                size = size - 1 + elements.len();
+                changed = true;
+            }
+        }
+        if !changed {
             return;
         }
 
-        let old_args = std::mem::replace(args, ArenaVec::with_capacity_in(new_size, ctx));
-        let new_args = args;
-
-        for arg in old_args {
-            if let Argument::SpreadElement(spread_el) = arg {
-                let SpreadElement { span, argument, .. } = spread_el.unbox();
-                if let Expression::ArrayExpression(array_expr) = argument {
-                    for el in array_expr.unbox().elements {
-                        match el {
-                            ArrayExpressionElement::SpreadElement(spread_el) => {
-                                let SpreadElement { span, argument, .. } = spread_el.unbox();
-                                new_args.push(Argument::new_spread_element(span, argument, ctx));
-                            }
-                            ArrayExpressionElement::Elision(elision) => {
-                                new_args.push(Expression::new_void_0(elision.span, ctx).into());
-                            }
-                            match_expression!(ArrayExpressionElement) => {
-                                new_args.push(el.into_expression().into());
-                            }
-                        }
+        let old_items = std::mem::replace(items, ArenaVec::with_capacity_in(size, ctx));
+        for mut item in old_items {
+            let Some(elements) = spread_elements(&mut item) else {
+                items.push(item);
+                continue;
+            };
+            for element in elements.drain(..) {
+                let arg = match element {
+                    ArrayExpressionElement::SpreadElement(spread) => {
+                        Argument::SpreadElement(spread)
                     }
-                } else {
-                    new_args.push(Argument::new_spread_element(span, argument, ctx));
-                }
-            } else {
-                new_args.push(arg);
+                    ArrayExpressionElement::Elision(hole) => {
+                        Expression::new_void_0(hole.span, ctx).into()
+                    }
+                    match_expression!(ArrayExpressionElement) => element.into_expression().into(),
+                };
+                items.push(arg.into());
             }
         }
         ctx.notice_change();
@@ -1476,57 +1472,14 @@ impl<'a> PeepholeOptimizations {
             return;
         };
 
-        let (new_size, should_fold) =
-            array.elements.iter().fold((0, false), |(mut new_size, mut should_fold), arg| {
-                new_size += if let ArrayExpressionElement::SpreadElement(spread_el) = arg {
-                    if let Expression::ArrayExpression(array_expr) = &spread_el.argument
-                        && array_expr
-                            .elements
-                            .iter()
-                            .filter(|inner_el| inner_el.is_elision())
-                            .count()
-                            < 2
-                    {
-                        should_fold = true;
-                        array_expr.elements.len()
-                    } else {
-                        1
-                    }
-                } else {
-                    1
-                };
-
-                (new_size, should_fold)
-            });
-        if !should_fold {
-            return;
-        }
-
-        let old_elements =
-            std::mem::replace(&mut array.elements, ArenaVec::with_capacity_in(new_size, ctx));
-        let new_elements = &mut array.elements;
-
-        for elem in old_elements {
-            if let ArrayExpressionElement::SpreadElement(mut spread_el) = elem {
-                if let Expression::ArrayExpression(array_expr) = &mut spread_el.argument
-                    && array_expr.elements.iter().filter(|inner_el| inner_el.is_elision()).count()
-                        < 2
-                {
-                    for inner_el in array_expr.elements.drain(..) {
-                        if let ArrayExpressionElement::Elision(elision) = inner_el {
-                            new_elements.push(Expression::new_void_0(elision.span, ctx).into());
-                        } else {
-                            new_elements.push(inner_el);
-                        }
-                    }
-                } else {
-                    new_elements.push(ArrayExpressionElement::SpreadElement(spread_el));
-                }
-            } else {
-                new_elements.push(elem);
+        Self::flatten_spreads(&mut array.elements, ctx, |element| {
+            let ArrayExpressionElement::SpreadElement(spread) = element else { return None };
+            let Expression::ArrayExpression(inner) = &mut spread.argument else { return None };
+            if inner.elements.iter().filter(|item| item.is_elision()).nth(1).is_some() {
+                return None;
             }
-        }
-        ctx.notice_change();
+            Some(&mut inner.elements)
+        });
     }
 
     /// Transforms long array expression with string literals to `"str1,str2".split(',')`
