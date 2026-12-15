@@ -955,6 +955,10 @@ fn test_fold_concat_chaining() {
     test_same("x = [].map(a => a + 1).concat(1)");
     // Merging would read `arr` after `arr.pop()` runs.
     test_same("function f(arr) { return [].concat(arr).concat(arr.pop()) }");
+    test(
+        "function f(arr) { return [].concat(1).concat(arr).concat(arr.pop()) }",
+        "function f(arr) { return [1].concat(arr).concat(arr.pop()) }",
+    );
     // The innermost call still folds its leading literals into the array it is called on.
     test(
         "function f(arr) { return [1].concat(1, [2], arr).concat(arr.pop()) }",

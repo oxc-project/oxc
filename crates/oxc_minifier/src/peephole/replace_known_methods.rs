@@ -17,6 +17,13 @@ use super::PeepholeOptimizations;
 
 type Arguments<'a> = ArenaVec<'a, Argument<'a>>;
 
+enum ConcatAction<'a> {
+    Keep,
+    FoldInner,
+    Merge,
+    Template(JSStr<'a>, usize),
+}
+
 /// Minimize With Known Methods
 /// <https://github.com/google/closure-compiler/blob/v20240609/src/com/google/javascript/jscomp/PeepholeReplaceKnownMethods.java>
 impl<'a> PeepholeOptimizations {
@@ -143,154 +150,73 @@ impl<'a> PeepholeOptimizations {
     /// `[].concat(a).concat(b)` -> `[].concat(a, b)`
     /// `"".concat(a).concat(b)` -> `"".concat(a, b)`
     pub fn replace_concat_chain(node: &mut Expression<'a>, ctx: &mut TraverseCtx<'a>) {
-        let original_span = if let Expression::CallExpression(root_call_expr) = node {
-            root_call_expr.span
-        } else {
-            return;
-        };
-
         if matches!(ctx.parent(), Ancestor::StaticMemberExpressionObject(member) if member.property().name == "concat")
         {
             return;
         }
 
-        let mut current_node: &mut Expression = node;
-        let mut collected_arguments = ArenaVec::new_in(ctx);
-        let new_root_callee: &mut Expression<'a>;
-        loop {
-            let Expression::CallExpression(ce) = current_node else {
-                return;
-            };
-            let Expression::StaticMemberExpression(member) = &ce.callee else {
-                return;
-            };
+        let span = node.span();
+        let mut current = &mut *node;
+        let mut calls: ArenaVec<'_, &mut Arguments<'a>> = ArenaVec::new_in(ctx);
+        let action = loop {
+            let Expression::CallExpression(call) = &*current else { return };
+            let Expression::StaticMemberExpression(member) = &call.callee else { return };
             if member.optional || member.property.name != "concat" {
                 return;
             }
-
-            // For arrays, creating the intermediate result can throw when it is too long.
-            // With the compressor assumption, that error can be moved.
-            //
-            // For example, if we have `[].concat(a).concat(b)`, the steps before the compression is:
-            // 1. evaluate `a`
-            // 2. `[].concat(a)` creates `[a]`
-            // 3. evaluate `b`
-            // 4. `.concat(b)` creates `[a, b]`
-            //
-            // The steps after the compression (`[].concat(a, b)`) is:
-            // 1. evaluate `a`
-            // 2. evaluate `b`
-            // 3. `[].concat(a, b)` creates `[a, b]`
-            //
-            // The error that has to be thrown in the second step before the compression will be thrown in the third step.
-
-            let CallExpression { callee, arguments, .. } = ce.as_mut();
-            collected_arguments.push(arguments);
-
-            // [].concat() or "".concat()
-            let is_root_expr_concat = {
-                let Expression::StaticMemberExpression(member) = callee else { unreachable!() };
-                matches!(
-                    &member.object,
-                    Expression::ArrayExpression(_) | Expression::StringLiteral(_)
-                )
-            };
-            if is_root_expr_concat {
-                new_root_callee = callee;
-                break;
+            let ordered =
+                std::iter::once(&call.arguments).chain(calls.iter().rev().map(|args| &**args));
+            match &member.object {
+                Expression::CallExpression(_) => {
+                    let Expression::CallExpression(call) = current else { unreachable!() };
+                    let CallExpression { arguments, callee, .. } = call.as_mut();
+                    let Expression::StaticMemberExpression(member) = callee else { unreachable!() };
+                    calls.push(arguments);
+                    current = &mut member.object;
+                }
+                _ if calls.is_empty() => return,
+                Expression::ArrayExpression(_) => {
+                    if Self::array_concat_calls_can_merge(ordered, ctx) {
+                        break ConcatAction::Merge;
+                    }
+                    break ConcatAction::FoldInner;
+                }
+                Expression::StringLiteral(base) => {
+                    break Self::string_concat_action(base.value, ordered, ctx);
+                }
+                _ => return,
             }
-
-            let Expression::StaticMemberExpression(member) = callee else { unreachable!() };
-            current_node = &mut member.object;
-        }
-
-        if collected_arguments.len() <= 1 {
-            return;
-        }
-
-        let Expression::StaticMemberExpression(member) = &*new_root_callee else { unreachable!() };
-        // Convert the chain directly when each call can interleave its own argument
-        // evaluations and coercions. Keeping the calls' coercion boundaries permits
-        // later calls to mutate earlier arguments, even when flattening is unsafe.
-        if let Expression::StringLiteral(base) = &member.object
-            && ctx.supports_feature(ESFeature::ES2015TemplateLiterals)
-            && collected_arguments
-                .iter()
-                .all(|args| Self::string_concat_can_interleave(args.iter(), ctx))
-        {
-            let argument_count = collected_arguments.iter().map(|args| args.len()).sum::<usize>();
-            let expression_count = collected_arguments
-                .iter()
-                .flat_map(|args| args.iter())
-                .filter(|arg| !matches!(arg, Argument::StringLiteral(_)))
-                .count();
-            // If flattening is unsafe, the alternative is the whole original chain.
-            let call_count = if Self::string_concat_can_interleave(
-                collected_arguments.iter().rev().flat_map(|args| args.iter()),
-                ctx,
-            ) {
-                1
-            } else {
-                collected_arguments.len()
-            };
-            if Self::string_concat_prefers_template(argument_count, expression_count, call_count) {
-                let replacement = Self::fold_string_concat(
-                    original_span,
-                    base.value,
-                    collected_arguments.into_iter().rev().flat_map(|args| args.take_in(ctx)),
-                    expression_count,
-                    ctx,
-                );
-                ctx.replace_expression(node, replacement);
+        };
+        let Expression::CallExpression(call) = current else { unreachable!() };
+        let CallExpression { span: inner_span, callee, arguments, .. } = call.as_mut();
+        let flatten = |arguments| {
+            std::iter::once(arguments)
+                .chain(calls.into_iter().rev())
+                .flat_map(|args| args.take_in(ctx))
+        };
+        let replacement = match action {
+            ConcatAction::Keep => return,
+            ConcatAction::FoldInner => {
+                if let Some(replacement) =
+                    Self::try_fold_concat(*inner_span, arguments, callee, ctx)
+                {
+                    ctx.replace_expression(current, replacement);
+                }
                 return;
             }
-        }
-        if matches!(member.object, Expression::StringLiteral(_))
-            && !Self::string_concat_can_interleave(
-                collected_arguments.iter().rev().flat_map(|args| args.iter()),
-                ctx,
-            )
-        {
-            return;
-        }
-        if matches!(member.object, Expression::ArrayExpression(_))
-            && !Self::array_concat_calls_can_merge(
-                collected_arguments.iter().rev().map(|args| &**args),
-                ctx,
-            )
-        {
-            Self::fold_innermost_array_concat(node, ctx);
-            return;
-        }
-
-        let new_expr = Expression::new_call_expression(
-            original_span,
-            new_root_callee.take_in(ctx),
-            None,
-            ArenaVec::from_iter_in(
-                collected_arguments.into_iter().rev().flat_map(|arg| arg.take_in(ctx)),
+            ConcatAction::Merge => Expression::new_call_expression(
+                span,
+                callee.take_in(ctx),
+                None,
+                ArenaVec::from_iter_in(flatten(arguments), ctx),
+                false,
                 ctx,
             ),
-            false,
-            ctx,
-        );
-        ctx.replace_expression(node, new_expr);
-    }
-
-    /// When a chain cannot merge, its innermost call can still fold into the array literal it is
-    /// called on: `[1].concat(1, a).concat(b())` -> `[1, 1].concat(a).concat(b())`.
-    /// [`Self::try_fold_concat`] leaves that call to the chain, so fold it here.
-    fn fold_innermost_array_concat(node: &mut Expression<'a>, ctx: &mut TraverseCtx<'a>) {
-        let Expression::CallExpression(call) = node else { return };
-        let Expression::StaticMemberExpression(member) = &mut call.callee else { return };
-        if !matches!(member.object, Expression::ArrayExpression(_)) {
-            Self::fold_innermost_array_concat(&mut member.object, ctx);
-            return;
-        }
-        let CallExpression { span, callee, arguments, .. } = call.as_mut();
-        if let Some(replacement) = Self::try_fold_concat(*span, arguments, callee, ctx) {
-            ctx.replace_expression(node, replacement);
-        }
+            ConcatAction::Template(base, count) => {
+                Self::fold_string_concat(span, base, flatten(arguments), count, ctx)
+            }
+        };
+        ctx.replace_expression(node, replacement);
     }
 
     /// `[].concat(1, 2)` -> `[1, 2]`
@@ -315,40 +241,25 @@ impl<'a> PeepholeOptimizations {
         };
         match object {
             Expression::ArrayExpression(array_expr) => {
-                let can_merge_until = args
+                let prefix = args
                     .iter()
-                    .enumerate()
-                    .take_while(|(_, argument)| match argument {
-                        Argument::SpreadElement(_) => false,
-                        match_expression!(Argument) => {
-                            let argument = argument.to_expression();
-                            if argument.is_literal() {
-                                true
-                            } else {
-                                matches!(argument, Expression::ArrayExpression(_))
-                            }
-                        }
+                    .take_while(|arg| {
+                        arg.as_expression().is_some_and(|expr| {
+                            expr.is_literal() || matches!(expr, Expression::ArrayExpression(_))
+                        })
                     })
-                    .map(|(i, _)| i)
-                    .last();
-
-                if let Some(can_merge_until) = can_merge_until {
-                    for argument in args.drain(..=can_merge_until) {
-                        let argument = argument.into_expression();
-                        if argument.is_literal() {
-                            array_expr.elements.push(ArrayExpressionElement::from(argument));
-                        } else {
-                            let Expression::ArrayExpression(mut argument_array) = argument else {
-                                unreachable!()
-                            };
-                            array_expr.elements.append(&mut argument_array.elements);
+                    .count();
+                for argument in args.drain(..prefix) {
+                    match argument.into_expression() {
+                        Expression::ArrayExpression(mut array) => {
+                            array_expr.elements.append(&mut array.elements);
                         }
+                        literal => array_expr.elements.push(ArrayExpressionElement::from(literal)),
                     }
                 }
-
                 if args.is_empty() {
                     Some(object.take_in(ctx))
-                } else if can_merge_until.is_some() {
+                } else if prefix > 0 {
                     Some(Expression::new_call_expression(
                         span,
                         callee.take_in(ctx),
@@ -362,26 +273,12 @@ impl<'a> PeepholeOptimizations {
                 }
             }
             Expression::StringLiteral(base_str) => {
-                if !ctx.supports_feature(ESFeature::ES2015TemplateLiterals)
-                    || args.is_empty()
-                    || !Self::string_concat_can_interleave(args.iter(), ctx)
-                {
+                let ConcatAction::Template(base, expression_count) =
+                    Self::string_concat_action(base_str.value, std::iter::once(&*args), ctx)
+                else {
                     return None;
-                }
-
-                let expression_count =
-                    args.iter().filter(|arg| !matches!(arg, Argument::StringLiteral(_))).count();
-                if !Self::string_concat_prefers_template(args.len(), expression_count, 1) {
-                    return None;
-                }
-
-                Some(Self::fold_string_concat(
-                    span,
-                    base_str.value,
-                    args.drain(..),
-                    expression_count,
-                    ctx,
-                ))
+                };
+                Some(Self::fold_string_concat(span, base, args.drain(..), expression_count, ctx))
             }
             _ => None,
         }
@@ -433,25 +330,52 @@ impl<'a> PeepholeOptimizations {
     /// `concat` evaluates every argument before coercing any of them. Templates interleave
     /// evaluation and coercion, and flattening a chain delays the inner calls' coercions.
     /// An earlier object's coercion can observe mutations made by a later argument.
-    fn string_concat_can_interleave<'b>(
-        arguments: impl Iterator<Item = &'b Argument<'a>>,
+    fn string_concat_action<'b>(
+        base: JSStr<'a>,
+        calls: impl Iterator<Item = &'b Arguments<'a>>,
         ctx: &TraverseCtx<'a>,
-    ) -> bool
+    ) -> ConcatAction<'a>
     where
         'a: 'b,
     {
-        // Coercion methods are assumed pure, so an earlier coercion cannot change
-        // a binding read by a later argument.
-        let mut may_coerce_object = false;
-        for argument in arguments {
-            let Some(argument) = argument.as_expression() else { return false };
-            if may_coerce_object && argument.may_have_side_effects(ctx) {
-                return false;
+        let mut call_count = 0;
+        let mut argument_count = 0;
+        let mut expression_count = 0;
+        let mut earlier_call_may_coerce = false;
+        let mut can_merge = true;
+        for args in calls {
+            call_count += 1;
+            argument_count += args.len();
+            let mut may_coerce_object = false;
+            for arg in args {
+                let Some(expr) = arg.as_expression() else { return ConcatAction::Keep };
+                expression_count += usize::from(!matches!(arg, Argument::StringLiteral(_)));
+                if (may_coerce_object || earlier_call_may_coerce) && expr.may_have_side_effects(ctx)
+                {
+                    if may_coerce_object {
+                        return ConcatAction::Keep;
+                    }
+                    can_merge = false;
+                }
+                may_coerce_object |=
+                    matches!(expr.value_type(ctx), ValueType::Object | ValueType::Undetermined);
             }
-            may_coerce_object |=
-                matches!(argument.value_type(ctx), ValueType::Object | ValueType::Undetermined);
+            earlier_call_may_coerce |= may_coerce_object;
         }
-        true
+        if (argument_count > 0 || call_count > 1)
+            && ctx.supports_feature(ESFeature::ES2015TemplateLiterals)
+            && Self::string_concat_prefers_template(
+                argument_count,
+                expression_count,
+                if can_merge { 1 } else { call_count },
+            )
+        {
+            ConcatAction::Template(base, expression_count)
+        } else if can_merge && call_count > 1 {
+            ConcatAction::Merge
+        } else {
+            ConcatAction::Keep
+        }
     }
 
     /// Each call in an array `concat` chain reads its arguments' elements before the next call
