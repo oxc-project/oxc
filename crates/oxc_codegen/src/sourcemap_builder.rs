@@ -107,6 +107,12 @@ impl<'a> SourcemapBuilder<'a> {
         }
     }
 
+    /// Account for the output printed after the last mapping, so the generated lines there are
+    /// covered too (see [`Self::cover_line`]). Call once printing is complete.
+    pub fn finalize(&mut self, output: &[u8]) {
+        self.update_generated_line_and_column(output);
+    }
+
     pub fn into_sourcemap(self) -> oxc_sourcemap::SourceMap<'a> {
         oxc_sourcemap::SourceMap::from_parts(oxc_sourcemap::SourceMapParts {
             file: None,
@@ -350,6 +356,35 @@ impl<'a> SourcemapBuilder<'a> {
         idx
     }
 
+    /// Called when leaving the current generated line. If no token was added on it, add one at
+    /// its column 0 which repeats the original position of the previous token.
+    ///
+    /// Without this, a generated line which no mapping reaches (the continuation lines of a
+    /// multi-line template literal, or the debug object printed for a dev-mode `jsxDEV` call)
+    /// has no segment, and source map consumers resolve none of its positions. Istanbul, for
+    /// example, drops coverage entries which start or end on such a line.
+    /// esbuild covers these lines the same way (`coverLinesWithoutMappings`).
+    ///
+    /// Nothing is added before the first token, or after an unmapped token, which marks output
+    /// the printer deliberately left without a mapping.
+    #[inline]
+    fn cover_line(&mut self) {
+        if let Some(last) = self.tokens.last()
+            && last.get_dst_line() != self.generated_line
+            && let Some(source_id) = last.get_source_id()
+        {
+            let token = oxc_sourcemap::Token::new(
+                self.generated_line,
+                0,
+                last.get_src_line(),
+                last.get_src_col(),
+                Some(source_id),
+                None,
+            );
+            self.tokens.push(token);
+        }
+    }
+
     #[expect(clippy::cast_possible_truncation)]
     fn update_generated_line_and_column(&mut self, output: &[u8]) {
         let len = output.len();
@@ -433,6 +468,7 @@ impl<'a> SourcemapBuilder<'a> {
             }
 
             // Line break found.
+            self.cover_line();
             line_start_index = idx + 1;
             self.generated_line += 1;
             self.generated_column = 0;
