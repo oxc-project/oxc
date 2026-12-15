@@ -8,13 +8,20 @@ use oxc_str::{ArenaIdentHashSet, Ident, IdentHashSet};
 use oxc_syntax::{operator::UnaryOperator, scope::ScopeId, symbol::SymbolId};
 
 use super::PeepholeOptimizations;
-use crate::TraverseCtx;
+use crate::{TraverseCtx, symbol_value::SymbolValue};
 
 const MAX_FUNCTION_DEPTH: usize = 4;
 
+#[derive(Clone, Copy)]
+enum CandidateKind {
+    FunctionDeclaration,
+    FunctionInitializer(u32),
+    PrimitiveInitializer(u32),
+}
+
 struct Candidate {
     stmt_idx: usize,
-    declarator_idx: Option<u32>,
+    kind: CandidateKind,
     symbol_id: SymbolId,
     placed: bool,
 }
@@ -25,9 +32,8 @@ struct PlacementScopes<'a> {
 }
 
 impl<'a> PeepholeOptimizations {
-    /// Inline single-use function declarations into their sole expression reference
-    /// and `var` function initializers into nested direct calls after initialization.
-    pub(super) fn inline_single_use_function_declarations(
+    /// Inline single-use functions and stable primitive initializers at their sole read.
+    pub(super) fn inline_single_use_declarations(
         stmts: &mut ArenaVec<'a, Statement<'a>>,
         ctx: &mut TraverseCtx<'a>,
     ) {
@@ -62,7 +68,7 @@ impl<'a> PeepholeOptimizations {
         for stmt_idx in 0..stmts.len() {
             let (before, rest) = stmts.split_at_mut(stmt_idx);
             let Some((current, after)) = rest.split_first_mut() else { unreachable!() };
-            let mut inliner = FunctionInliner {
+            let mut inliner = DeclarationInliner {
                 scopes: &scopes,
                 function_depth: 0,
                 can_place_initializer: match current {
@@ -130,9 +136,7 @@ impl Candidate {
 
         let mut any_sloppy = false;
         let mut scopes = PlacementScopes { blocks: false, functions };
-        let allow_initializers = !keep_function_names
-            && manual_pure_functions.is_empty()
-            && ctx.current_scope_flags().is_strict_mode()
+        let allow_initializers = manual_pure_functions.is_empty()
             && (ctx.parent().is_function_body()
                 || ctx.parent().is_program()
                 || ctx.parent().is_static_block())
@@ -144,23 +148,36 @@ impl Candidate {
                 && decl.kind.is_var()
             {
                 for (declarator_idx, declarator) in decl.declarations.iter().enumerate() {
-                    if let Some(Expression::FunctionExpression(func)) = &declarator.init
-                        && func.id.is_none()
-                        && let Some(body) = &func.body
-                        && matches!(body.statements.as_slice(), [Statement::ReturnStatement(_)])
+                    if let Some(init) = &declarator.init
                         && let BindingPattern::BindingIdentifier(id) = &declarator.id
                         && let Ok(declarator_idx) = u32::try_from(declarator_idx)
                         && let Some(scope) = sole_use_scope(id.symbol_id())
-                        && scope != decl_scope_id
                         && scoping.symbol_scope_id(id.symbol_id()) == decl_scope_id
-                        && scopes.record_path(scope, decl_scope_id, func, scoping)
                     {
-                        candidates.push(Self {
-                            stmt_idx,
-                            declarator_idx: Some(declarator_idx),
-                            symbol_id: id.symbol_id(),
-                            placed: false,
-                        });
+                        let symbol_id = id.symbol_id();
+                        let (kind, func) = if let Expression::FunctionExpression(func) = init
+                            && scope != decl_scope_id
+                            && !keep_function_names
+                            && ctx.current_scope_flags().is_strict_mode()
+                            && func.id.is_none()
+                            && let Some(body) = &func.body
+                            && matches!(body.statements.as_slice(), [Statement::ReturnStatement(_)])
+                        {
+                            (CandidateKind::FunctionInitializer(declarator_idx), Some(&**func))
+                        } else if ctx
+                            .state
+                            .symbols
+                            .value(symbol_id)
+                            .and_then(SymbolValue::stable_primitive_type)
+                            .is_some()
+                        {
+                            (CandidateKind::PrimitiveInitializer(declarator_idx), None)
+                        } else {
+                            continue;
+                        };
+                        if scopes.record_path(scope, decl_scope_id, func, scoping) {
+                            candidates.push(Self { stmt_idx, kind, symbol_id, placed: false });
+                        }
                     }
                 }
                 continue;
@@ -212,11 +229,17 @@ impl Candidate {
                 continue;
             }
 
-            if scope != decl_scope_id && !scopes.record_path(scope, decl_scope_id, f, scoping) {
+            if scope != decl_scope_id && !scopes.record_path(scope, decl_scope_id, Some(f), scoping)
+            {
                 continue;
             }
             any_sloppy |= is_sloppy;
-            candidates.push(Candidate { stmt_idx, declarator_idx: None, symbol_id, placed: false });
+            candidates.push(Candidate {
+                stmt_idx,
+                kind: CandidateKind::FunctionDeclaration,
+                symbol_id,
+                placed: false,
+            });
         }
 
         if any_sloppy {
@@ -257,7 +280,7 @@ impl PlacementScopes<'_> {
         &mut self,
         from: ScopeId,
         to: ScopeId,
-        func: &Function<'_>,
+        func: Option<&Function<'_>>,
         scoping: &Scoping,
     ) -> bool {
         let mut path = [from; MAX_FUNCTION_DEPTH];
@@ -272,7 +295,10 @@ impl PlacementScopes<'_> {
                 return true;
             }
             let flags = scoping.scope_flags(scope_id);
-            if scope_id == func.scope_id() || flags.is_catch_clause() || flags.is_with() {
+            if func.is_some_and(|func| scope_id == func.scope_id())
+                || flags.is_catch_clause()
+                || flags.is_with()
+            {
                 return false;
             }
             if flags.is_function() {
@@ -280,6 +306,7 @@ impl PlacementScopes<'_> {
                     return false;
                 }
                 if depth == 0
+                    && let Some(func) = func
                     && (!scoping.scope_flags(to).is_strict_mode() || !can_repeat_creation(func))
                 {
                     return false;
@@ -392,7 +419,7 @@ impl<'a> VisitJs<'a> for HoistedVars<'_, 'a> {
 struct PlacementCheck<'a, 's> {
     names: &'s ArenaIdentHashSet<'a>,
     scoping: &'s Scoping,
-    function_scope: ScopeId,
+    function_scope: Option<ScopeId>,
     conflict: Option<Ident<'a>>,
     nested: bool,
     rejected: bool,
@@ -411,7 +438,7 @@ impl<'a, 's> PlacementCheck<'a, 's> {
         let mut check = Self {
             names,
             scoping,
-            function_scope: func.scope_id(),
+            function_scope: Some(func.scope_id()),
             conflict: None,
             nested,
             rejected: false,
@@ -446,10 +473,11 @@ impl<'a> VisitJs<'a> for PlacementCheck<'a, '_> {
         if self.rejected || !self.names.contains(&ident.name) {
             return;
         }
-        if let Some(symbol_id) = self.scoping.get_reference(ident.reference_id()).symbol_id() {
+        if let Some(function_scope) = self.function_scope
+            && let Some(symbol_id) = self.scoping.get_reference(ident.reference_id()).symbol_id()
+        {
             let scope = self.scoping.symbol_scope_id(symbol_id);
-            if scope == self.function_scope
-                || self.scoping.scope_is_descendant_of(scope, self.function_scope)
+            if scope == function_scope || self.scoping.scope_is_descendant_of(scope, function_scope)
             {
                 return;
             }
@@ -462,7 +490,16 @@ impl<'a> VisitJs<'a> for PlacementCheck<'a, '_> {
     }
 }
 
-struct FunctionInliner<'a, 's> {
+struct RecreatePrimitiveReads<'a, 's>(&'s mut TraverseCtx<'a>);
+
+impl<'a> VisitJsMut<'a> for RecreatePrimitiveReads<'a, '_> {
+    fn visit_identifier_reference(&mut self, ident: &mut IdentifierReference<'a>) {
+        let symbol_id = self.0.scoping().get_reference(ident.reference_id()).symbol_id().unwrap();
+        self.0.replace_identifier_read(ident, ident.name, symbol_id);
+    }
+}
+
+struct DeclarationInliner<'a, 's> {
     scopes: &'s PlacementScopes<'a>,
     function_depth: usize,
     can_place_initializer: bool,
@@ -514,7 +551,7 @@ impl<'a> CallResultBinding<'a, '_> {
     }
 }
 
-impl<'a> FunctionInliner<'a, '_> {
+impl<'a> DeclarationInliner<'a, '_> {
     /// Take a `var` initializer or replace a function declaration with an `EmptyStatement`.
     fn try_take_function(
         &mut self,
@@ -523,7 +560,7 @@ impl<'a> FunctionInliner<'a, '_> {
     ) -> Option<ArenaBox<'a, Function<'a>>> {
         let candidate = &self.candidates[index];
         let candidate_stmt_idx = candidate.stmt_idx;
-        if let Some(declarator_idx) = candidate.declarator_idx {
+        if let CandidateKind::FunctionInitializer(declarator_idx) = candidate.kind {
             if self.function_depth == 0 || !self.can_place_initializer {
                 return None;
             }
@@ -587,6 +624,40 @@ impl<'a> FunctionInliner<'a, '_> {
         pure: Option<&mut bool>,
         result: Option<CallResultBinding<'a, '_>>,
     ) -> bool {
+        let candidate = &mut self.candidates[index];
+        if let CandidateKind::PrimitiveInitializer(declarator_idx) = candidate.kind {
+            let Some(Statement::VariableDeclaration(decl)) =
+                self.before.get_mut(candidate.stmt_idx)
+            else {
+                return false;
+            };
+            let slot = &mut decl.declarations[declarator_idx as usize].init;
+            let Some(init) = slot else { return false };
+            if !self.bindings.names.is_empty() {
+                let mut check = PlacementCheck {
+                    names: &self.bindings.names,
+                    scoping: self.ctx.scoping(),
+                    function_scope: None,
+                    conflict: None,
+                    nested: false,
+                    rejected: false,
+                };
+                check.visit_expression(init);
+                if check.rejected {
+                    return false;
+                }
+            }
+            let original_scope = self.ctx.current_scope_id();
+            if self.destination != original_scope {
+                self.ctx.set_current_scope_id(self.destination);
+                RecreatePrimitiveReads(self.ctx).visit_expression(init);
+                self.ctx.set_current_scope_id(original_scope);
+            }
+            self.ctx.replace_expression(expr, slot.take().unwrap());
+            candidate.placed = true;
+            self.remaining -= 1;
+            return true;
+        }
         let Some(mut func) = self.try_take_function(index, result) else { return false };
         let candidate = &mut self.candidates[index];
         candidate.placed = true;
@@ -670,7 +741,7 @@ impl<'a> FunctionInliner<'a, '_> {
     }
 }
 
-impl<'a> VisitJsMut<'a> for FunctionInliner<'a, '_> {
+impl<'a> VisitJsMut<'a> for DeclarationInliner<'a, '_> {
     fn visit_statement(&mut self, it: &mut Statement<'a>) {
         if self.remaining == 0 {
             return;
@@ -701,8 +772,9 @@ impl<'a> VisitJsMut<'a> for FunctionInliner<'a, '_> {
         if self.remaining == 0 {
             return;
         }
-        if self.function_depth == 0
-            && let Some(index) = self.lookup_candidate(it)
+        if let Some(index) = self.lookup_candidate(it)
+            && (self.function_depth == 0
+                || matches!(self.candidates[index].kind, CandidateKind::PrimitiveInitializer(_)))
         {
             self.try_place_expression(it, index, None, None);
             return;

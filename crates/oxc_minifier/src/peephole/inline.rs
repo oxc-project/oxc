@@ -1,11 +1,14 @@
 use crate::generated::ancestor::Ancestor;
 use oxc_ast::ast::*;
 use oxc_ecmascript::{
-    constant_evaluation::{ConstantEvaluation, ConstantValue},
+    constant_evaluation::{ConstantEvaluation, ConstantValue, DetermineValueType},
     side_effects::MayHaveSideEffects,
 };
 use oxc_span::GetSpan;
-use oxc_syntax::symbol::{SymbolFlags, SymbolId};
+use oxc_syntax::{
+    keyword::is_reserved_keyword,
+    symbol::{SymbolFlags, SymbolId},
+};
 
 use crate::TraverseCtx;
 use crate::symbol_value::{FreshValueKind, InitializedValue, SymbolValue, ValueOrigin};
@@ -48,15 +51,13 @@ impl<'a> PeepholeOptimizations {
         {
             Self::local_alias(ident, symbol_id, ctx)
         } else if let Some(init) = init {
-            init_constant
-                .filter(|constant| {
-                    !is_var
-                        || (is_body_statement
-                            && Self::is_hoisted_var_inlineable(
-                                symbol_id, ident.name, init, constant, ctx,
-                            ))
-                })
-                .map(InitializedValue::Constant)
+            if !is_var {
+                init_constant.map(InitializedValue::Constant)
+            } else if is_body_statement {
+                Self::hoisted_var_value(symbol_id, ident.name, init, init_constant, ctx)
+            } else {
+                None
+            }
         } else if !is_var || Self::is_module_scope_symbol(symbol_id, ctx) {
             Some(InitializedValue::Constant(ConstantValue::Undefined))
         } else {
@@ -109,6 +110,50 @@ impl<'a> PeepholeOptimizations {
             return ValueOrigin::InertClass { derived: class.heritage.is_some() };
         }
         ValueOrigin::InitializedLocal
+    }
+
+    pub(super) fn is_stable_primitive(expr: &Expression<'a>, ctx: &TraverseCtx<'a>) -> bool {
+        match expr {
+            Expression::NumericLiteral(_)
+            | Expression::BooleanLiteral(_)
+            | Expression::NullLiteral(_)
+            | Expression::StringLiteral(_) => true,
+            Expression::Identifier(id) => {
+                let Some(source) = ctx.scoping().get_reference(id.reference_id()).symbol_id()
+                else {
+                    return false;
+                };
+                ctx.scoping().symbol_scope_id(source) == ctx.current_scope_id()
+                    && !ctx.state.symbols.references(source).has_writes()
+                    && ctx
+                        .state
+                        .symbols
+                        .value(source)
+                        .and_then(SymbolValue::stable_primitive_type)
+                        .is_some()
+                    && id.name != "arguments"
+                    && !is_reserved_keyword(id.name.as_str())
+            }
+            Expression::UnaryExpression(unary) => {
+                !unary.operator.is_delete() && Self::is_stable_primitive(&unary.argument, ctx)
+            }
+            Expression::BinaryExpression(binary) => {
+                !binary.operator.is_in()
+                    && !binary.operator.is_instance_of()
+                    && Self::is_stable_primitive(&binary.left, ctx)
+                    && Self::is_stable_primitive(&binary.right, ctx)
+            }
+            Expression::LogicalExpression(logical) => {
+                Self::is_stable_primitive(&logical.left, ctx)
+                    && Self::is_stable_primitive(&logical.right, ctx)
+            }
+            Expression::ConditionalExpression(cond) => {
+                Self::is_stable_primitive(&cond.test, ctx)
+                    && Self::is_stable_primitive(&cond.consequent, ctx)
+                    && Self::is_stable_primitive(&cond.alternate, ctx)
+            }
+            _ => false,
+        }
     }
 
     fn local_alias(
@@ -216,37 +261,53 @@ impl<'a> PeepholeOptimizations {
     /// Reject earlier references because statement-list rewrites can revisit them.
     /// After a potentially observable statement, nested readers must themselves
     /// be unreachable before assignment, including through other hoisted functions.
-    fn is_hoisted_var_inlineable(
+    fn hoisted_var_value(
         symbol_id: SymbolId,
         name: Ident<'a>,
         init: &Expression<'a>,
-        constant: &ConstantValue<'a>,
+        constant: Option<ConstantValue<'a>>,
         ctx: &TraverseCtx<'a>,
-    ) -> bool {
+    ) -> Option<InitializedValue<'a>> {
         let frame = ctx.state.body_frames.last();
+        if constant.is_none()
+            && (frame.hoisted_var_inlining_unsafe || !Self::is_stable_primitive(init, ctx))
+        {
+            return None;
+        }
         let references = ctx.state.symbols.usage(symbol_id);
         if Self::is_script_root_scope(ctx)
             || ctx.current_scope_id() != frame.scope_id
             || !references.has_reads()
             || references.has_writes()
         {
-            return false;
+            return None;
         }
         if !ctx.current_scope_flags().is_strict_mode() && frame.annex_b_functions.contains(&name) {
-            return false;
+            return None;
         }
         let allow_local = !ctx.state.symbols.seen_references.has_bit(symbol_id.index())
             && !ctx.state.symbols.is_implicitly_observable(symbol_id)
-            && Self::can_remove_unused_declarators(ctx)
-            && SymbolValue::can_inline_constant(constant, references);
+            && Self::can_remove_unused_declarators(ctx);
         let allow_closure = !frame.hoisted_var_inlining_unsafe && !init.may_have_side_effects(ctx);
-        if allow_local {
-            return allow_closure || Self::only_reachable_after_init(symbol_id, ctx);
+        let Some(constant) = constant else {
+            return (allow_local && allow_closure)
+                .then(|| InitializedValue::StablePrimitive(init.value_type(ctx)));
+        };
+        if allow_local && SymbolValue::can_inline_constant(&constant, references) {
+            return (allow_closure || Self::only_reachable_after_init(symbol_id, ctx))
+                .then_some(InitializedValue::Constant(constant));
         }
-        allow_closure
-            && ctx.scoping().get_resolved_references(symbol_id).filter(|read| read.is_read()).all(
-                |read| Self::read_crosses_function_boundary(read.scope_id(), frame.scope_id, ctx),
-            )
+        if !allow_closure {
+            return None;
+        }
+        if allow_local && Self::is_stable_primitive(init, ctx) {
+            return Some(InitializedValue::StablePrimitive(init.value_type(ctx)));
+        }
+        ctx.scoping()
+            .get_resolved_references(symbol_id)
+            .filter(|read| read.is_read())
+            .all(|read| Self::read_crosses_function_boundary(read.scope_id(), frame.scope_id, ctx))
+            .then_some(InitializedValue::Constant(constant))
     }
 
     fn only_reachable_after_init(symbol_id: SymbolId, ctx: &TraverseCtx<'a>) -> bool {

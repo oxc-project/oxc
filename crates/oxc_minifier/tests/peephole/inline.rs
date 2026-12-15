@@ -601,6 +601,70 @@ fn readonly_var_same_body() {
 }
 
 #[test]
+fn readonly_var_stable_expressions() {
+    test_smallest(
+        "var prefix = 'long string', label = prefix + '!'; use(prefix, () => label);",
+        "var prefix = 'long string'; use(prefix, () => prefix + '!');",
+    );
+    test_smallest(
+        "var low = 1000000001, high = 2000000001, width = ~(high - low); use(low, high, () => width);",
+        "var low = 1000000001, high = 2000000001; use(low, high, () => ~(high - low));",
+    );
+    test_smallest(
+        "var table = [1, 2], flag = true; use(table, table, () => flag);",
+        "var table = [1, 2]; use(table, table, () => !0);",
+    );
+    let options = CompressOptions::smallest();
+    test_same_options(
+        "var low = 1000000001, high = 2000000001, width = high - low; use(low, high, low => width);",
+        &options,
+    );
+    test_same_options(
+        "var max = 4294967295, last = max - 1; use(max, () => last, () => last);",
+        &options,
+    );
+    test_same_options("var obj = {}; use(() => obj);", &options);
+    test_same_options("var val = /* @__PURE__ */ get(); use(() => val);", &options);
+    test_same_options("var val = obj.value; use(() => val);", &options);
+    test_same_options("var val = 1n / 0n; use(() => val);", &options);
+    test_same_options(
+        "var max = 4294967295; observe(read); var last = max - 1; function read() { return last; } use(max, read);",
+        &options,
+    );
+    test_same_options_source_type(
+        "function setup() { var max = 4294967295, last = max - 1; use(max, function() { with (obj) return last; }); }",
+        SourceType::cjs().with_script(true),
+        &options,
+    );
+}
+
+#[test]
+fn readonly_var_derived_array_limits() {
+    test_smallest(
+        "var max = 4294967295, last = max - 1, twice = last * 2; use(max, () => twice);",
+        "var max = 4294967295; use(max, () => (max - 1) * 2);",
+    );
+    test_smallest(
+        "var inf = 1 / 0, nan = 0 / 0, max = 4294967295, last = max - 1, half = max >>> 1; use(inf, inf, nan, nan, () => max, () => last, () => half);",
+        "var inf = 1 / 0, nan = NaN, max = 4294967295; use(inf, inf, nan, nan, () => max, () => max - 1, () => max >>> 1);",
+    );
+    let options = CompressOptions::smallest();
+    test_same_options("var max = 4294967295, last = max - 1; use(max, max => last);", &options);
+    test_same_options(
+        "var max = 4294967295, last = max - 1; max = next(), use(max, () => last);",
+        &options,
+    );
+    test_same_options(
+        "var max = 4294967295, last = max - 1; last = next(), use(max, () => last);",
+        &options,
+    );
+    test_same_options(
+        "var max = 4294967295, result = input / 0, last = max - 1; use(result, max, () => last);",
+        &options,
+    );
+}
+
+#[test]
 fn readonly_var_sloppy_body() {
     let script = SourceType::cjs().with_script(true);
     let options = CompressOptions::smallest();

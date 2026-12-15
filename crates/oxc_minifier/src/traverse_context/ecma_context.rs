@@ -46,11 +46,14 @@ impl<'a> GlobalContext<'a> for TraverseCtx<'a, MinifierState<'a>> {
         &self,
         reference_id: ReferenceId,
     ) -> Option<ConstantValue<'a>> {
-        self.tracked_constant_for_reference_id(reference_id).cloned()
+        self.tracked_value_for_reference_id(reference_id)?.initialized_constant().cloned()
     }
 
     fn value_type_for_reference_id(&self, reference_id: ReferenceId) -> Option<ValueType> {
-        self.tracked_constant_for_reference_id(reference_id).map(ConstantValue::value_type)
+        let value = self.tracked_value_for_reference_id(reference_id)?;
+        value
+            .stable_primitive_type()
+            .or_else(|| value.initialized_constant().map(ConstantValue::value_type))
     }
 }
 
@@ -119,15 +122,15 @@ impl<'a> TraverseCtx<'a, MinifierState<'a>> {
         ident.is_global_reference(self.scoping())
     }
 
-    fn tracked_constant_for_reference_id(
+    fn tracked_value_for_reference_id(
         &self,
         reference_id: ReferenceId,
-    ) -> Option<&ConstantValue<'a>> {
+    ) -> Option<&SymbolValue<'a>> {
         let symbol_id = self.scoping().get_reference(reference_id).symbol_id()?;
         if self.state.symbols.references(symbol_id).has_writes() {
             return None;
         }
-        self.state.symbols.value(symbol_id)?.initialized_constant()
+        self.state.symbols.value(symbol_id)
     }
 
     pub fn eval_binary(&self, e: &BinaryExpression<'a>) -> Option<Expression<'a>> {

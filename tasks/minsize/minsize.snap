@@ -8,7 +8,7 @@ Original    | Minified    | Gzip        | Brotli      | Iterations  | File
 
 342.15 kB   | 113,721 B   | 41,820 B    | 37,241 B    |           3 | vue.js
 
-544.10 kB   | 68,644 B    | 24,429 B    | 21,818 B    |           2 | lodash.js
+544.10 kB   | 68,560 B    | 24,388 B    | 21,840 B    |           2 | lodash.js
 
 555.77 kB   | 260,198 B   | 86,409 B    | 73,050 B    |           3 | d3.js
 
@@ -20,7 +20,7 @@ Original    | Minified    | Gzip        | Brotli      | Iterations  | File
 
 3.20 MB     | 953,038 B   | 313,982 B   | 255,135 B   |           3 | echarts.js
 
-6.69 MB     | 2,116,916 B | 451,256 B   | 353,695 B   |           3 | antd.js
+6.69 MB     | 2,116,894 B | 451,251 B   | 354,288 B   |           3 | antd.js
 
-10.95 MB    | 3,282,576 B | 837,553 B   | 627,610 B   |           4 | typescript.js
+10.95 MB    | 3,282,565 B | 837,529 B   | 627,613 B   |           4 | typescript.js
 
