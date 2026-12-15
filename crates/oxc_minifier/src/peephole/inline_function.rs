@@ -322,7 +322,7 @@ fn can_repeat_creation(func: &Function<'_>) -> bool {
 /// Collect names of plain function declarations nested inside a block, `if`,
 /// `switch`, loop, `try`, or `with` without crossing into expressions or
 /// nested function/class bodies (which start a new var scope).
-fn collect_nested_annex_b_functions<'a>(
+pub(super) fn collect_nested_annex_b_functions<'a>(
     stmt: &Statement<'a>,
     nested: bool,
     names: &mut IdentHashSet<'a>,

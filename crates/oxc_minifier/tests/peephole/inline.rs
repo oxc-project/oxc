@@ -598,9 +598,27 @@ fn readonly_var_same_body() {
         "var flag = (read(), 1); function read() { log(flag); } log(flag), read();",
         &options,
     );
+}
+
+#[test]
+fn readonly_var_sloppy_body() {
+    let script = SourceType::cjs().with_script(true);
+    let options = CompressOptions::smallest();
+    test_options_source_type(
+        "function setup() { var flag = 1; use([flag], () => flag); }",
+        "function setup() { use([1], () => 1); }",
+        script,
+        &options,
+    );
+    test_options_source_type(
+        "function setup() { init(); var flag = 1; function read() { return flag; } use(flag, read, read); }",
+        "function setup() { function read() { return 1; } init(), use(1, read, read); }",
+        script,
+        &options,
+    );
     test_same_options_source_type(
-        "function setup(obj) { var flag = 1; with (obj) use(flag); return flag; }",
-        SourceType::cjs().with_script(true),
+        "function setup() { var flag = 1; if (ok) { function flag() {} } use(flag, flag); }",
+        script,
         &options,
     );
 }

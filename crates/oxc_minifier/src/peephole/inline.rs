@@ -46,7 +46,7 @@ impl<'a> PeepholeOptimizations {
             && let Some(constant) = &init_constant
             && let Some(init) = &decl.init
             && (!is_body_statement
-                || !Self::is_hoisted_var_inlineable(symbol_id, init, constant, ctx))
+                || !Self::is_hoisted_var_inlineable(symbol_id, ident.name, init, constant, ctx))
         {
             // `var` is hoisted: reads before the initializer line see `undefined`.
             // Skip unless the safety predicate proves no such read exists.
@@ -240,6 +240,7 @@ impl<'a> PeepholeOptimizations {
     /// be unreachable before assignment, including through other hoisted functions.
     fn is_hoisted_var_inlineable(
         symbol_id: SymbolId,
+        name: Ident<'a>,
         init: &Expression<'a>,
         constant: &ConstantValue<'a>,
         ctx: &TraverseCtx<'a>,
@@ -253,8 +254,10 @@ impl<'a> PeepholeOptimizations {
         {
             return false;
         }
-        let allow_local = ctx.current_scope_flags().is_strict_mode()
-            && !ctx.state.symbols.seen_references.has_bit(symbol_id.index())
+        if !ctx.current_scope_flags().is_strict_mode() && frame.annex_b_functions.contains(&name) {
+            return false;
+        }
+        let allow_local = !ctx.state.symbols.seen_references.has_bit(symbol_id.index())
             && !ctx.state.symbols.is_implicitly_observable(symbol_id)
             && Self::can_remove_unused_declarators(ctx)
             && SymbolValue::can_inline_constant(constant, references);
