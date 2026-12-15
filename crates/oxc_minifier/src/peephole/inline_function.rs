@@ -115,6 +115,19 @@ impl Candidate {
         let is_script = ctx.source_type().is_script();
         let root_scope_id = scoping.root_scope_id();
 
+        let sole_use_scope = |symbol_id| {
+            if let &[reference_id] = scoping.get_resolved_reference_ids(symbol_id)
+                && let reference = scoping.get_reference(reference_id)
+                && !reference.is_write()
+                && !ctx.state.symbols.is_implicitly_observable(symbol_id)
+                && scoping.symbol_redeclarations(symbol_id).is_empty()
+            {
+                Some(reference.scope_id())
+            } else {
+                None
+            }
+        };
+
         let mut any_sloppy = false;
         let mut scopes = PlacementScopes { blocks: false, functions };
         let allow_initializers = !keep_function_names
@@ -137,30 +150,15 @@ impl Candidate {
                         && matches!(body.statements.as_slice(), [Statement::ReturnStatement(_)])
                         && let BindingPattern::BindingIdentifier(id) = &declarator.id
                         && let Ok(declarator_idx) = u32::try_from(declarator_idx)
+                        && let Some(scope) = sole_use_scope(id.symbol_id())
+                        && scope != decl_scope_id
+                        && scoping.symbol_scope_id(id.symbol_id()) == decl_scope_id
+                        && scopes.record_path(scope, decl_scope_id, func, scoping)
                     {
-                        let symbol_id = id.symbol_id();
-                        let &[reference_id] = scoping.get_resolved_reference_ids(symbol_id) else {
-                            continue;
-                        };
-                        let reference = scoping.get_reference(reference_id);
-                        if reference.is_write()
-                            || reference.scope_id() == decl_scope_id
-                            || scoping.symbol_scope_id(symbol_id) != decl_scope_id
-                            || ctx.state.symbols.is_implicitly_observable(symbol_id)
-                            || !scoping.symbol_redeclarations(symbol_id).is_empty()
-                            || !scopes.record_path(
-                                reference.scope_id(),
-                                decl_scope_id,
-                                func,
-                                scoping,
-                            )
-                        {
-                            continue;
-                        }
-                        candidates.push(Candidate {
+                        candidates.push(Self {
                             stmt_idx,
                             declarator_idx: Some(declarator_idx),
-                            symbol_id,
+                            symbol_id: id.symbol_id(),
                             placed: false,
                         });
                     }
@@ -174,16 +172,8 @@ impl Candidate {
             let Some(id) = &f.id else { continue };
             let symbol_id = id.symbol_id();
 
-            let refs = scoping.get_resolved_reference_ids(symbol_id);
-            if refs.len() != 1 {
-                continue;
-            }
-            let sole_ref = scoping.get_reference(refs[0]);
-            if sole_ref.is_write()
-                || ctx.state.symbols.is_implicitly_observable(symbol_id)
-                || ctx.state.symbols.function_is_dead(symbol_id)
-                || !scoping.symbol_redeclarations(symbol_id).is_empty()
-            {
+            let Some(scope) = sole_use_scope(symbol_id) else { continue };
+            if ctx.state.symbols.function_is_dead(symbol_id) {
                 continue;
             }
 
@@ -222,9 +212,7 @@ impl Candidate {
                 continue;
             }
 
-            if sole_ref.scope_id() != decl_scope_id
-                && !scopes.record_path(sole_ref.scope_id(), decl_scope_id, f, scoping)
-            {
+            if scope != decl_scope_id && !scopes.record_path(scope, decl_scope_id, f, scoping) {
                 continue;
             }
             any_sloppy |= is_sloppy;
