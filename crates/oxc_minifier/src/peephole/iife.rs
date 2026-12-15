@@ -143,7 +143,7 @@ impl<'a> PeepholeOptimizations {
                     || reference.is_write()
                     || Self::read_crosses_function_boundary(reference.scope_id(), scope_id, ctx)
             })
-            || !Self::is_iife_name_unused(function, ctx)
+            || !Self::is_iife_name_unused(function.id.as_ref(), ctx)
             || argument.to_expression().evaluate_value(ctx).is_some()
         {
             return;
@@ -333,20 +333,29 @@ impl<'a> PeepholeOptimizations {
 
     pub(super) fn substitute_iife_call(expr: &mut Expression<'a>, ctx: &mut TraverseCtx<'a>) {
         let Expression::CallExpression(call) = expr else { return };
-        let call = &mut **call;
+        let Some(result) = Self::take_iife_result(call, ctx) else { return };
+        let replacement = Self::prepend_iife_argument_effects(call, result, ctx);
+        ctx.replace_expression(expr, replacement);
+    }
+
+    /// Take the result only after checking that the wrapper can be removed.
+    /// The caller preserves the effects of any arguments we leave behind.
+    fn take_iife_result(
+        call: &mut CallExpression<'a>,
+        ctx: &mut TraverseCtx<'a>,
+    ) -> Option<Expression<'a>> {
         let (params, scope_id, async_or_generator, body) = match &mut call.callee {
             Expression::FunctionExpression(function) => {
                 let function = &mut **function;
                 let scope_id = function.scope_id();
-                let body = if function.body.as_ref().is_some_and(|body| body.is_empty()) {
+                let block = function.body.as_mut()?;
+                let body = if block.is_empty() {
                     None
                 } else {
-                    if !Self::is_iife_name_unused(function, ctx) {
-                        return;
+                    if !Self::is_iife_name_unused(function.id.as_ref(), ctx) {
+                        return None;
                     }
-                    let Some(block) = function.body.as_mut() else { return };
-                    let Some(expr) = Self::iife_block_expression(block) else { return };
-                    Some(expr)
+                    Some(Self::iife_block_expression(block)?)
                 };
                 (&function.params, scope_id, function.r#async || function.generator, body)
             }
@@ -356,45 +365,35 @@ impl<'a> PeepholeOptimizations {
                 let body = match &mut arrow.body {
                     ArrowFunctionBody::FunctionBody(block) if block.is_empty() => None,
                     ArrowFunctionBody::FunctionBody(block) => {
-                        let Some(expr) = Self::iife_block_expression(block) else { return };
-                        Some(expr)
+                        Some(Self::iife_block_expression(block)?)
                     }
                     body => Some((body.to_expression_mut(), None)),
                 };
                 (&arrow.params, scope_id, arrow.r#async, body)
             }
-            _ => return,
+            _ => return None,
         };
 
         let span = call.span;
         let Some((body_expr, expr_stmt_span)) = body else {
+            // Even an empty body can run parameter initializers or destructuring.
             if params.rest.as_ref().is_some_and(|rest| !rest.rest.argument.is_binding_identifier())
-            {
-                return;
-            }
-            if call.arguments.is_empty() && params.is_empty() {
-                if async_or_generator && !Self::is_expression_result_unused(ctx) {
-                    return;
-                }
-            } else if async_or_generator
                 || params.items.iter().any(|param| {
                     !param.pattern.is_binding_identifier() || param.initializer.is_some()
                 })
+                || (async_or_generator
+                    && (!call.arguments.is_empty()
+                        || !params.is_empty()
+                        || !Self::is_expression_result_unused(ctx)))
             {
-                return;
+                return None;
             }
-            let replacement =
-                Self::prepend_iife_argument_effects(call, Expression::new_void_0(span, ctx), ctx);
-            ctx.replace_expression(expr, replacement);
-            return;
+            return Some(Expression::new_void_0(span, ctx));
         };
 
         let is_pure = call.pure && ctx.annotations();
         if is_pure && Self::is_expression_result_unused(ctx) {
-            let replacement =
-                Self::prepend_iife_argument_effects(call, Expression::new_void_0(span, ctx), ctx);
-            ctx.replace_expression(expr, replacement);
-            return;
+            return Some(Expression::new_void_0(span, ctx));
         }
 
         if ctx.is_tree_shake_only()
@@ -402,43 +401,33 @@ impl<'a> PeepholeOptimizations {
             || !params.is_simple_parameter_list()
             || call.arguments.iter().any(Argument::is_spread)
         {
-            return;
+            return None;
         }
         let flags = ctx.scoping().scope_flags(scope_id);
         if flags.contains_direct_eval()
             && (!flags.is_arrow() || params.has_parameter() || !call.arguments.is_empty())
         {
-            return;
+            return None;
         }
         if !flags.is_arrow() {
             let mut check = IifeScopeCheck::default();
             check.visit_expression(body_expr);
             if check.unsafe_to_move {
-                return;
+                return None;
             }
         }
 
-        if !params.is_empty()
-            && expr_stmt_span.is_none()
-            && let Some(result) =
-                Self::take_returned_iife_argument(params, &mut call.arguments, body_expr, ctx)
-        {
-            let replacement = Self::prepend_iife_argument_effects(call, result, ctx);
-            ctx.replace_expression(expr, replacement);
-            return;
-        }
-
-        if !params.is_empty()
-            && !Self::inline_iife_arguments(
-                params,
-                &mut call.arguments,
-                body_expr,
-                flags,
-                is_pure,
-                ctx,
-            )
-        {
-            return;
+        if !params.is_empty() {
+            let args = &mut call.arguments;
+            if expr_stmt_span.is_none()
+                && let Some(result) =
+                    Self::take_returned_iife_argument(params, args, body_expr, ctx)
+            {
+                return Some(result);
+            }
+            if !Self::inline_iife_arguments(params, args, body_expr, flags, is_pure, ctx) {
+                return None;
+            }
         }
 
         let mut body = body_expr.take_in(ctx);
@@ -450,13 +439,11 @@ impl<'a> PeepholeOptimizations {
             }
         }
         ctx.dissolve_iife_scope(scope_id);
-        let replacement = if let Some(expr_stmt_span) = expr_stmt_span {
-            Self::join_sequence(expr_stmt_span, body, Expression::new_void_0(span, ctx), ctx)
+        Some(if let Some(span) = expr_stmt_span {
+            Self::join_sequence(span, body, Expression::new_void_0(call.span, ctx), ctx)
         } else {
             body
-        };
-        let replacement = Self::prepend_iife_argument_effects(call, replacement, ctx);
-        ctx.replace_expression(expr, replacement);
+        })
     }
 
     fn take_returned_iife_argument(
@@ -652,7 +639,7 @@ impl<'a> PeepholeOptimizations {
             Expression::FunctionExpression(function)
                 if !function.r#async
                     && !function.generator
-                    && Self::is_iife_name_unused(function, ctx) =>
+                    && Self::is_iife_name_unused(function.id.as_ref(), ctx) =>
             {
                 let function = &mut **function;
                 (function.scope_id(), &mut function.params, function.body.as_deref_mut()?)
@@ -837,8 +824,8 @@ impl<'a> PeepholeOptimizations {
         }
     }
 
-    fn is_iife_name_unused(function: &Function<'a>, ctx: &TraverseCtx<'a>) -> bool {
-        function.id.as_ref().is_none_or(|id| ctx.symbol_has_no_live_references(id.symbol_id()))
+    fn is_iife_name_unused(id: Option<&BindingIdentifier<'a>>, ctx: &TraverseCtx<'a>) -> bool {
+        id.is_none_or(|id| ctx.symbol_has_no_live_references(id.symbol_id()))
     }
 
     fn iife_block_expression<'b>(
