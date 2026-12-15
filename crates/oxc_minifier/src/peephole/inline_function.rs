@@ -232,21 +232,12 @@ impl Candidate {
         }
 
         if any_sloppy {
-            let mut nested_annex_b = IdentHashSet::default();
-            for stmt in stmts {
-                collect_nested_annex_b_functions(stmt, false, &mut nested_annex_b);
-            }
-            if !nested_annex_b.is_empty() {
+            let nested = collect_nested_annex_b_functions(stmts);
+            if !nested.is_empty() {
                 candidates.retain(|candidate| {
-                    let binding_scope_id = scoping.symbol_scope_id(candidate.symbol_id);
-                    if scoping.scope_flags(binding_scope_id).is_strict_mode() {
-                        return true;
-                    }
-                    let Statement::FunctionDeclaration(func) = &stmts[candidate.stmt_idx] else {
-                        unreachable!();
-                    };
-                    let Some(id) = &func.id else { unreachable!() };
-                    !nested_annex_b.contains(&id.name)
+                    let scope = scoping.symbol_scope_id(candidate.symbol_id);
+                    scoping.scope_flags(scope).is_strict_mode()
+                        || !nested.contains(scoping.symbol_name(candidate.symbol_id))
                 });
             }
         }
@@ -319,59 +310,43 @@ fn can_repeat_creation(func: &Function<'_>) -> bool {
     !func.r#async && !func.generator && func.params.is_simple_parameter_list()
 }
 
-/// Collect names of plain function declarations nested inside a block, `if`,
-/// `switch`, loop, `try`, or `with` without crossing into expressions or
-/// nested function/class bodies (which start a new var scope).
-pub(super) fn collect_nested_annex_b_functions<'a>(
-    stmt: &Statement<'a>,
-    nested: bool,
-    names: &mut IdentHashSet<'a>,
-) {
-    let mut collect_list = |stmts: &[Statement<'a>]| {
-        for stmt in stmts {
-            collect_nested_annex_b_functions(stmt, true, names);
-        }
-    };
-    match stmt {
-        Statement::FunctionDeclaration(function) => {
-            if nested
-                && !function.r#async
-                && !function.generator
-                && let Some(id) = &function.id
-            {
-                names.insert(id.name);
-            }
-        }
-        Statement::LabeledStatement(s) => collect_nested_annex_b_functions(&s.body, nested, names),
-        Statement::BlockStatement(s) => collect_list(&s.body),
-        Statement::IfStatement(s) => {
-            collect_nested_annex_b_functions(&s.consequent, true, names);
-            if let Some(alt) = &s.alternate {
-                collect_nested_annex_b_functions(alt, true, names);
-            }
-        }
-        Statement::SwitchStatement(s) => {
-            for case in &s.cases {
-                collect_list(&case.consequent);
-            }
-        }
-        Statement::TryStatement(s) => {
-            collect_list(&s.block.body);
-            if let Some(handler) = &s.handler {
-                collect_list(&handler.body.body);
-            }
-            if let Some(finalizer) = &s.finalizer {
-                collect_list(&finalizer.body);
-            }
-        }
-        Statement::WithStatement(s) => collect_nested_annex_b_functions(&s.body, true, names),
-        Statement::ForStatement(s) => collect_nested_annex_b_functions(&s.body, true, names),
-        Statement::ForInStatement(s) => collect_nested_annex_b_functions(&s.body, true, names),
-        Statement::ForOfStatement(s) => collect_nested_annex_b_functions(&s.body, true, names),
-        Statement::WhileStatement(s) => collect_nested_annex_b_functions(&s.body, true, names),
-        Statement::DoWhileStatement(s) => collect_nested_annex_b_functions(&s.body, true, names),
-        _ => {}
+fn without_labels<'a, 's>(mut stmt: &'s Statement<'a>) -> &'s Statement<'a> {
+    while let Statement::LabeledStatement(label) = stmt {
+        stmt = &label.body;
     }
+    stmt
+}
+
+pub(super) fn collect_nested_annex_b_functions<'a>(stmts: &[Statement<'a>]) -> IdentHashSet<'a> {
+    let mut nested = NestedAnnexB::default();
+    for stmt in stmts {
+        let stmt = without_labels(stmt);
+        if !stmt.is_declaration() {
+            nested.visit_statement(stmt);
+        }
+    }
+    nested.names
+}
+
+#[derive(Default)]
+struct NestedAnnexB<'a> {
+    names: IdentHashSet<'a>,
+}
+
+impl<'a> VisitJs<'a> for NestedAnnexB<'a> {
+    fn visit_statement(&mut self, stmt: &Statement<'a>) {
+        if let Statement::FunctionDeclaration(function) = stmt
+            && !function.r#async
+            && !function.generator
+            && let Some(id) = &function.id
+        {
+            self.names.insert(id.name);
+        } else if !stmt.is_declaration() {
+            walk_js::walk_statement(self, stmt);
+        }
+    }
+
+    fn visit_expression(&mut self, _: &Expression<'a>) {}
 }
 
 pub struct PlacementBindings<'a> {
@@ -388,11 +363,8 @@ impl<'a> PlacementBindings<'a> {
 
     fn enter(&mut self, stmts: &[Statement<'a>]) -> usize {
         let start = self.stack.len();
-        for mut stmt in stmts {
-            while let Statement::LabeledStatement(label) = stmt {
-                stmt = &label.body;
-            }
-            let Some(decl) = stmt.as_declaration() else { continue };
+        for stmt in stmts {
+            let Some(decl) = without_labels(stmt).as_declaration() else { continue };
             if matches!(decl, Declaration::VariableDeclaration(var) if var.kind.is_var()) {
                 continue;
             }

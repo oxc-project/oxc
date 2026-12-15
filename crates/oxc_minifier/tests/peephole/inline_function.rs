@@ -118,6 +118,10 @@ fn test_inline_function_declaration_preserves_annex_b_aliases() {
             "function main(x) { function f() { return 1; } l: for (; x;) { try { function f() { return 2; } } catch {} for (; x;) break l; } r.f = f; } main(1);",
             "(function(x) { function f() { return 1; } l: for (; x;) { try { function f() { return 2; } } catch {} for (; x;) break l; } r.f = f; })(1);",
         ),
+        (
+            "function main(x) { function f() { return 1; } switch (x) { case 1: function f() { return 2; } break; default: g(); } r.f = f; } main(1);",
+            "(function(x) { function f() { return 1; } switch (x) { case 1: function f() { return 2; } break; default: g(); } r.f = f; })(1);",
+        ),
         // A direct eval outside the block can read the hoisted var binding.
         (
             "function main() { { function f() { return 1; } r.f = f; } return eval('typeof f'); } main();",
@@ -135,6 +139,16 @@ fn test_inline_function_declaration_preserves_annex_b_aliases() {
             test_options_source_type(source, cjs_expected, SourceType::cjs(), &options);
         }
     }
+}
+
+#[test]
+fn annex_b_in_nested_function_does_not_block_outer_inlining() {
+    test_options_source_type(
+        "function main(x) { function f() { return 1; } sink(function() { if (x) { function f() { return 2; } } r.g = f; }); r.f = f; } main(1);",
+        "(function(x) { sink(function() { if (x) { function f() { return 2; } } r.g = f; }), r.f = function() { return 1; }; })(1);",
+        SourceType::cjs(),
+        &CompressOptions::smallest(),
+    );
 }
 
 #[test]
