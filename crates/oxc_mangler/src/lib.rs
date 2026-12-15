@@ -363,7 +363,7 @@ impl<'t> Mangler<'t> {
     ///  collect constraints → assign slots → tally frequencies → generate names → apply names
     ///    names we must NOT     group bindings   rank slots by how    make that many    give each slot a
     ///    reuse or shadow       that can share   often referenced     short, legal      name and rewrite
-    ///    (keywords, globals,   one name into    (hottest first)      names             every reference
+    ///    (keywords, globals,   one name into    (in slot order)      names             every reference
     ///    exports, eval, …)     numbered "slots"
     /// ```
     ///
@@ -386,7 +386,7 @@ impl<'t> Mangler<'t> {
     /// ```
     /// - **assign slots**: `C`,`log` untouched (root binding / global); `n`→slot 1; `i`→slot 2;
     ///   `j`→slot 3 (each its own slot — same-scope bindings never share today).
-    /// - **tally**: count references per slot, hottest first.
+    /// - **tally**: count references per slot.
     /// - **generate names**: `e, t, n, r, …` (base54), skipping any that collide with a keyword,
     ///   a global like `log`, an export, a kept name, or an eval-visible name.
     /// - **apply names**: shortest-*length* names to the hottest slots; within one length, in
@@ -413,7 +413,7 @@ impl<'t> Mangler<'t> {
             Constraints::collect(allocator, scoping, ast_nodes, program, &self.options);
         // ── Phase 2: assign slots — give bindings that can share a name the same slot. ──
         let slots = SlotAssignment::compute(allocator, scoping, ast_nodes, &constraints);
-        // ── Phase 3: rank slots by reference frequency (hottest first). ──
+        // ── Phase 3: tally references per slot. ──
         let ranking = SlotRanking::tally(allocator, scoping, &slots);
         // ── Phase 4: generate that many short, collision-free names. ──
         let names = NameTable::generate(allocator, scoping, &constraints, &ranking, &slots, |n| {
@@ -540,7 +540,7 @@ struct SlotAssignment<'a> {
     eval_reserved_names: ArenaIdentHashSet<'a>,
 }
 
-/// Phase 3 output — slots ranked by reference count, hottest first.
+/// Phase 3 output — reference counts in slot order.
 struct SlotRanking<'a> {
     frequencies: ArenaVec<'a, SlotFrequency<'a>>,
 }
@@ -830,7 +830,7 @@ impl<'a> SlotAssignment<'a> {
 }
 
 impl<'a> SlotRanking<'a> {
-    /// Phase 3: count references per candidate slot and sort hottest-first.
+    /// Phase 3: count references per candidate slot.
     fn tally(allocator: &'a Allocator, scoping: &Scoping, slots: &SlotAssignment) -> Self {
         let mut frequencies = ArenaVec::from_iter_in(
             repeat_with(|| SlotFrequency::new(allocator)).take(slots.total_slots),
@@ -849,7 +849,6 @@ impl<'a> SlotRanking<'a> {
         }
 
         frequencies.retain(|x| !x.symbol_ids.is_empty());
-        frequencies.sort_unstable_by_key(|x| std::cmp::Reverse(x.frequency));
         Self { frequencies }
     }
 }
@@ -905,13 +904,20 @@ impl<'a, const CAPACITY: usize> NameTable<'a, CAPACITY> {
     /// which gzip compresses better — the trick is from Closure Compiler's `RenameVars`:
     /// <https://github.com/google/closure-compiler/blob/c383a3a1d2fce33b6c778ef76b5a626e07abca41/src/com/google/javascript/jscomp/RenameVars.java#L475-L483>
     fn apply(self, scoping: &mut Scoping, mut ranking: SlotRanking) {
+        let Some(first) = self.names.first() else { return };
+        let multiple_lengths = first.len() != self.names.last().unwrap().len();
         let mut remaining = ranking.frequencies.as_mut_slice();
+        if multiple_lengths {
+            remaining.sort_unstable_by_key(|slot| std::cmp::Reverse(slot.frequency));
+        }
         for names in self.names.chunk_by(|left, right| left.len() == right.len()) {
             // Take the N hottest remaining slots to receive the N names of this length...
             let (slots, rest) = remaining.split_at_mut(names.len());
             remaining = rest;
             // ...but hand the names out in slot order, so neighbours get similar names.
-            slots.sort_unstable_by_key(|slot| slot.slot);
+            if multiple_lengths {
+                slots.sort_unstable_by_key(|slot| slot.slot);
+            }
 
             for (slot, name) in slots.iter().zip(names.iter()) {
                 // A slot can be shared by several symbols (cross-scope reuse); rename them all.
