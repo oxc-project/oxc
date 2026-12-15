@@ -7,6 +7,7 @@ use crate::{
 };
 use oxc_allocator::{ArenaVec, TakeIn};
 use oxc_ast::ast::*;
+use oxc_ast_visit::VisitJs;
 use oxc_compat::ESFeature;
 use oxc_ecmascript::{
     ToPrimitive,
@@ -1155,6 +1156,11 @@ impl<'a> PeepholeOptimizations {
                 && let Some(expr) = key.as_expression()
                 && expr.may_have_side_effects(ctx)
             {
+                let mut visitor = PrivateNameDependency { body: &c.body, found: false };
+                visitor.visit_expression(expr);
+                if visitor.found {
+                    return ClassRemovability::Keep;
+                }
                 extracts = true;
             }
         }
@@ -1162,6 +1168,18 @@ impl<'a> PeepholeOptimizations {
             extracts = true;
         }
         if extracts { ClassRemovability::Extracts } else { ClassRemovability::RemovesClean }
+    }
+}
+
+struct PrivateNameDependency<'body, 'a> {
+    body: &'body ClassBody<'a>,
+    found: bool,
+}
+
+impl<'a> VisitJs<'a> for PrivateNameDependency<'_, 'a> {
+    fn visit_private_identifier(&mut self, id: &PrivateIdentifier<'a>) {
+        self.found |= PeepholeOptimizations::declared_private_member_names(self.body)
+            .any(|name| name == id.name);
     }
 }
 
