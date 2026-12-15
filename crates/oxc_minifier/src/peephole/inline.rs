@@ -20,62 +20,58 @@ impl<'a> PeepholeOptimizations {
         let declaration_kind = *declaration.kind();
         let BindingPattern::BindingIdentifier(ident) = &decl.id else { return };
         let symbol_id = ident.symbol_id();
-        // Evaluate the initializer's constant once; reuse it for the value-context
-        // constant and the boolean-falsy fact below. `None` for a non-constant or
-        // absent initializer.
-        let init_constant = decl.init.as_ref().and_then(|e| e.evaluate_value(ctx));
-        // Whether the initializer is an explicit falsy constant (not the implicit
-        // `undefined` of `var x;`, which `init_constant` leaves `None`). Fed to
-        // `init_value`, which turns it into the `boolean_falsy` fact (see
-        // `SymbolValue::boolean_falsy`).
+        // An absent initializer can imply `undefined`, but only explicit
+        // constants establish the falsy fact.
+        let init = decl.init.as_ref();
+        let init_constant = init.and_then(|e| e.evaluate_value(ctx));
         let falsy_init = init_constant.as_ref().is_some_and(Self::is_falsy_constant);
-        let is_body_statement = Self::is_declaration_in_body_statement_list(ctx);
-        let declaration_in_body_statement_list = !declaration_kind.is_var() || is_body_statement;
+        let parent = ctx.ancestor(1);
+        // Exporting a declaration doesn't change whether it executes unconditionally.
+        // A brace-less conditional, however, need not introduce its own scope.
+        let is_body_statement = matches!(
+            parent,
+            Ancestor::ExportDeclarationDeclaration(_)
+                | Ancestor::ProgramBody(_)
+                | Ancestor::FunctionBodyStatements(_)
+                | Ancestor::StaticBlockBody(_)
+        );
+        let is_var = declaration_kind.is_var();
         let is_straight_line = !declaration_kind.is_using()
-            && declaration_in_body_statement_list
-            && (is_body_statement || matches!(ctx.ancestor(1), Ancestor::BlockStatementBody(_)));
-        let value = if Self::is_for_statement_init(ctx) {
-            // for-statement initializers have their value set by the for statement itself.
+            && (is_body_statement
+                || (!is_var && matches!(parent, Ancestor::BlockStatementBody(_))));
+        let value = if parent.is_parent_of_for_statement_left() {
+            // Each iteration supplies the value for a for-in or for-of binding.
             None
-        } else if let Some(Expression::Identifier(ident)) = &decl.init
+        } else if let Some(Expression::Identifier(ident)) = init
             && init_constant.is_none()
             && is_straight_line
         {
             Self::local_alias(ident, symbol_id, ctx)
-        } else if declaration_kind.is_var()
-            && let Some(constant) = &init_constant
-            && let Some(init) = &decl.init
-            && (!is_body_statement
-                || !Self::is_hoisted_var_inlineable(symbol_id, ident.name, init, constant, ctx))
-        {
-            // `var` is hoisted: reads before the initializer line see `undefined`.
-            // Skip unless the safety predicate proves no such read exists.
-            None
-        } else if declaration_kind.is_var()
-            && decl.init.is_none()
-            && !Self::is_module_scope_symbol(symbol_id, ctx)
-        {
-            // Keep the new fact module-scoped. Script globals alias the global
-            // object, and function-scoped vars have additional runtime cases.
-            None
-        } else {
-            // No initializer hoists to `undefined`; otherwise reuse the constant.
-            decl.init
-                .as_ref()
-                .map_or(Some(ConstantValue::Undefined), |_| init_constant)
+        } else if let Some(init) = init {
+            init_constant
+                .filter(|constant| {
+                    !is_var
+                        || (is_body_statement
+                            && Self::is_hoisted_var_inlineable(
+                                symbol_id, ident.name, init, constant, ctx,
+                            ))
+                })
                 .map(InitializedValue::Constant)
+        } else if !is_var || Self::is_module_scope_symbol(symbol_id, ctx) {
+            Some(InitializedValue::Constant(ConstantValue::Undefined))
+        } else {
+            // Script globals alias the global object and local vars can be redeclared.
+            None
         };
         // A conditional `var` may still hold its previous value or hoisted
         // `undefined`, so its initializer alone cannot prove the binding fresh.
-        let kind = if declaration_in_body_statement_list {
-            decl.init.as_ref().map_or(FreshValueKind::None, Self::fresh_value_kind)
+        let kind = if !is_var || is_body_statement {
+            init.map_or(FreshValueKind::None, Self::fresh_value_kind)
         } else {
             FreshValueKind::None
         };
-        let implicit_undefined = decl
-            .init
-            .as_ref()
-            .is_none_or(|init| Self::is_direct_implicit_undefined_alias(init, ctx));
+        let implicit_undefined =
+            init.is_none_or(|init| Self::is_direct_implicit_undefined_alias(init, ctx));
         let origin =
             Self::declarator_origin(decl, declaration_kind, is_straight_line, symbol_id, ctx);
         ctx.init_value(symbol_id, value, kind, falsy_init, implicit_undefined, origin);
@@ -214,24 +210,6 @@ impl<'a> PeepholeOptimizations {
             ConstantValue::Null | ConstantValue::Undefined => true,
             ConstantValue::BigInt(_) => false,
         }
-    }
-
-    /// Whether a declaration is a direct item in the current body rather than
-    /// nested in another statement position. Other positions are rejected
-    /// conservatively: in particular, brace-less conditional bodies carry no
-    /// scope that could reveal that the initializer is optional (#24531).
-    fn is_declaration_in_body_statement_list(ctx: &TraverseCtx<'a>) -> bool {
-        for ancestor in ctx.ancestors() {
-            match ancestor {
-                Ancestor::VariableDeclarationDeclarations(_)
-                | Ancestor::ExportDeclarationDeclaration(_) => {}
-                Ancestor::ProgramBody(_)
-                | Ancestor::FunctionBodyStatements(_)
-                | Ancestor::StaticBlockBody(_) => return true,
-                _ => return false,
-            }
-        }
-        false
     }
 
     /// A direct body declaration dominates later reads in the same activation.
@@ -453,10 +431,6 @@ impl<'a> PeepholeOptimizations {
             _ => ValueOrigin::Other,
         };
         ctx.init_value(id.symbol_id(), None, kind, false, false, origin);
-    }
-
-    fn is_for_statement_init(ctx: &TraverseCtx<'a>) -> bool {
-        ctx.ancestor(1).is_parent_of_for_statement_left()
     }
 
     pub fn inline_identifier_reference(expr: &mut Expression<'a>, ctx: &mut TraverseCtx<'a>) {
