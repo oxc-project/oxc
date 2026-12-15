@@ -518,11 +518,12 @@ impl<'a> FunctionInliner<'a, '_> {
     /// Take a `var` initializer or replace a function declaration with an `EmptyStatement`.
     fn try_take_function(
         &mut self,
-        candidate_stmt_idx: usize,
-        declarator_idx: Option<u32>,
+        index: usize,
         result: Option<CallResultBinding<'a, '_>>,
     ) -> Option<ArenaBox<'a, Function<'a>>> {
-        if let Some(index) = declarator_idx {
+        let candidate = &self.candidates[index];
+        let candidate_stmt_idx = candidate.stmt_idx;
+        if let Some(declarator_idx) = candidate.declarator_idx {
             if self.function_depth == 0 || !self.can_place_initializer {
                 return None;
             }
@@ -530,7 +531,7 @@ impl<'a> FunctionInliner<'a, '_> {
             else {
                 return None;
             };
-            let init = &mut decl.declarations[index as usize].init;
+            let init = &mut decl.declarations[declarator_idx as usize].init;
             let Some(Expression::FunctionExpression(func)) = init else { return None };
             if PlacementCheck::check(func, &self.bindings.names, self.ctx.scoping(), true)?
                 .conflict
@@ -586,22 +587,16 @@ impl<'a> FunctionInliner<'a, '_> {
         pure: Option<&mut bool>,
         result: Option<CallResultBinding<'a, '_>>,
     ) -> bool {
-        let candidate = &self.candidates[index];
-        let symbol_id = candidate.symbol_id;
-        let candidate_stmt_idx = candidate.stmt_idx;
-        let Some(mut func) =
-            self.try_take_function(candidate_stmt_idx, candidate.declarator_idx, result)
-        else {
-            return false;
-        };
-        self.candidates[index].placed = true;
+        let Some(mut func) = self.try_take_function(index, result) else { return false };
+        let candidate = &mut self.candidates[index];
+        candidate.placed = true;
         if let Some(pure) = pure {
             *pure |= std::mem::take(&mut func.pure);
         }
 
         if func.is_function_declaration() {
             if let Some(liveness) = self.ctx.state.symbols.liveness_mut() {
-                liveness.unregister_function_declaration(func.scope_id(), symbol_id);
+                liveness.unregister_function_declaration(func.scope_id(), candidate.symbol_id);
             }
             func.r#type = FunctionType::FunctionExpression;
             if !self.ctx.options().keep_names.function {
@@ -612,7 +607,7 @@ impl<'a> FunctionInliner<'a, '_> {
         // outer `SymbolId` with no live uses; mangling rebuilds the function-expression
         // binding from the transformed AST.
         self.remaining -= 1;
-        if candidate_stmt_idx > self.stmt_idx {
+        if candidate.stmt_idx > self.stmt_idx {
             self.visit_function(&mut func, ScopeFlags::Function);
         }
         self.ctx.replace_expression(expr, Expression::FunctionExpression(func));
