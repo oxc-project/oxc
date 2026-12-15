@@ -107,40 +107,30 @@ impl<'a> PeepholeOptimizations {
         }
 
         // `a ? b ? c : d : d` => `a && b ? c : d`
-        if let Expression::ConditionalExpression(consequent) = &mut expr.consequent
-            && ctx.expr_eq(&consequent.alternate, &expr.alternate)
-        {
-            let cons_expr = consequent.take_in(ctx);
-            ctx.replace_expression_with(&mut expr.test, |expr_0, ctx| {
-                Self::join_with_left_associative_op(
-                    expr_0.span(),
-                    LogicalOperator::And,
-                    expr_0,
-                    cons_expr.test,
-                    ctx,
-                )
-            });
-            ctx.replace_expression(&mut expr.consequent, cons_expr.consequent);
-            ctx.drop_expression(&cons_expr.alternate);
-            return Self::minimize_conditional_expression(expr, ctx);
-        }
-
         // `a ? b : c ? b : d` => `a || c ? b : d`
-        if let Expression::ConditionalExpression(alternate) = &mut expr.alternate
-            && ctx.expr_eq(&alternate.consequent, &expr.consequent)
-        {
-            let alt_expr = alternate.take_in(ctx);
-            ctx.replace_expression_with(&mut expr.test, |expr_0, ctx| {
-                Self::join_with_left_associative_op(
-                    expr_0.span(),
-                    LogicalOperator::Or,
-                    expr_0,
-                    alt_expr.test,
-                    ctx,
-                )
+        let nested = match (&mut expr.consequent, &mut expr.alternate) {
+            (Expression::ConditionalExpression(inner), other)
+                if ctx.expr_eq(&inner.alternate, other) =>
+            {
+                let inner = inner.take_in(ctx);
+                ctx.replace_expression(&mut expr.consequent, inner.consequent);
+                ctx.drop_expression(&inner.alternate);
+                Some((LogicalOperator::And, inner.test))
+            }
+            (other, Expression::ConditionalExpression(inner))
+                if ctx.expr_eq(&inner.consequent, other) =>
+            {
+                let inner = inner.take_in(ctx);
+                ctx.replace_expression(&mut expr.alternate, inner.alternate);
+                ctx.drop_expression(&inner.consequent);
+                Some((LogicalOperator::Or, inner.test))
+            }
+            _ => None,
+        };
+        if let Some((operator, test)) = nested {
+            ctx.replace_expression_with(&mut expr.test, |left, ctx| {
+                Self::join_with_left_associative_op(left.span(), operator, left, test, ctx)
             });
-            ctx.replace_expression(&mut expr.alternate, alt_expr.alternate);
-            ctx.drop_expression(&alt_expr.consequent);
             return Self::minimize_conditional_expression(expr, ctx);
         }
 
