@@ -33,9 +33,9 @@ RadixUIAdoptionSection.jsx:
 
 pdf.mjs:
   file size: 567296 # 567.30 kB
-  sys allocs: 60
+  sys allocs: 59
   sys reallocs: 10
-  sys deallocs: 60
+  sys deallocs: 59
   sys alloc bytes: 15776 # 15.78 kB
   sys peak growth: 9972 # 9.97 kB
   arena allocs: 88776
@@ -44,11 +44,11 @@ pdf.mjs:
 
 antd.js:
   file size: 6686316 # 6.69 MB
-  sys allocs: 175
-  sys reallocs: 42
-  sys deallocs: 175
-  sys alloc bytes: 130252 # 130.25 kB
-  sys peak growth: 68744 # 68.74 kB
+  sys allocs: 174
+  sys reallocs: 35
+  sys deallocs: 174
+  sys alloc bytes: 64716 # 64.72 kB
+  sys peak growth: 28232 # 28.23 kB
   arena allocs: 515407
   arena reallocs: 402
   arena size: 33974848 # 33.97 MB
