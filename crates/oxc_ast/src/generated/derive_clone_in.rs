@@ -5910,7 +5910,10 @@ impl<'new_alloc> CloneIn<'new_alloc> for Comment {
         Comment {
             span: CloneIn::clone_in_impl(&self.span, with_semantic_ids, allocator),
             attached_to: CloneIn::clone_in_impl(&self.attached_to, with_semantic_ids, allocator),
-            node_id: CloneIn::clone_in_impl(&self.node_id, with_semantic_ids, allocator),
+            node_id: oxc_syntax::semantic_id::SemanticId::clone_cell_option_id(
+                &self.node_id,
+                with_semantic_ids,
+            ),
             placement: CloneIn::clone_in_impl(&self.placement, with_semantic_ids, allocator),
             kind: CloneIn::clone_in_impl(&self.kind, with_semantic_ids, allocator),
             position: CloneIn::clone_in_impl(&self.position, with_semantic_ids, allocator),
