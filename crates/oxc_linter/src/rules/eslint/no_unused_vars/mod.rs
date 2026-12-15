@@ -234,6 +234,9 @@ impl Rule for NoUnusedVars {
         let precomputed_exported_names = Symbol::collect_exported_local_names(ctx.module_record());
 
         for symbol in ctx.scoping().symbol_ids() {
+            if ctx.scoping().is_implicit_annex_b_var(symbol) {
+                continue;
+            }
             let symbol = Symbol::new(ctx, ctx.module_record(), symbol);
             if Self::should_skip_symbol(&symbol) {
                 continue;

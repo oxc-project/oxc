@@ -78,6 +78,12 @@ impl<'s, 'a> Symbol<'s, 'a> {
         self.scoping().get_resolved_references(self.id)
     }
 
+    /// The var-scope binding assigned by this block function under Annex B.
+    pub fn annex_b_var_binding(&self) -> Option<Self> {
+        let binding_id = self.scoping().annex_b_var_binding(self.id)?;
+        Some(Self::new(self.semantic, self.module_record, binding_id))
+    }
+
     /// Is this [`Symbol`] declared in the root scope?
     pub fn is_root(&self) -> bool {
         self.scoping().symbol_scope_id(self.id) == self.scoping().root_scope_id()
