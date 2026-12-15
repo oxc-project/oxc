@@ -1949,14 +1949,16 @@ impl<'a, C: Config> ParserImpl<'a, C> {
     ///
     /// Walk inward through member accesses to the first call or `new`. For example,
     /// `/* #__PURE__ */ a().b().c` marks `a().b()`, not `a()`.
-    /// `primary` is the address of the primary expression at the start of `expr`. The walk
-    /// stops there; see [`Self::set_pure_on_lone_call`].
+    ///
+    /// Inside the primary expression, unwrap parentheses and TS wrappers but not member
+    /// accesses: `/* #__PURE__ */ (a().b)` must not mark `a()`. Identify the primary by
+    /// address so the same boundary works with `preserve_parens: false`.
+    /// <https://github.com/javascript-compiler-hints/compiler-notations-spec/blob/main/pure-notation/pure-notation-spec.md>
     fn set_pure_on_call_or_new_expr(expr: &mut Expression<'a>, primary: Address) -> Option<NodeId> {
         let mut expr = expr;
+        let mut in_primary = false;
         loop {
-            if expr.address() == primary {
-                return Self::set_pure_on_lone_call(expr);
-            }
+            in_primary |= expr.address() == primary;
             expr = match expr {
                 Expression::CallExpression(call_expr) => {
                     call_expr.pure = true;
@@ -1966,7 +1968,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
                     new_expr.pure = true;
                     return Some(new_expr.node_id());
                 }
-                expr @ match_member_expression!(Expression) => {
+                expr @ match_member_expression!(Expression) if !in_primary => {
                     expr.to_member_expression_mut().object_mut()
                 }
                 Expression::ChainExpression(chain_expr) => match &mut chain_expr.expression {
@@ -1974,12 +1976,13 @@ impl<'a, C: Config> ParserImpl<'a, C> {
                         call_expr.pure = true;
                         return Some(call_expr.node_id());
                     }
-                    element @ match_member_expression!(ChainElement) => {
+                    element @ match_member_expression!(ChainElement) if !in_primary => {
                         element.to_member_expression_mut().object_mut()
                     }
                     ChainElement::TSNonNullExpression(non_null_expr) => {
                         &mut non_null_expr.expression
                     }
+                    _ => return None,
                 },
                 // Step through one wrapper at a time, so the walk cannot skip past the primary
                 // (`(a().b)!.c`).
@@ -1991,41 +1994,6 @@ impl<'a, C: Config> ParserImpl<'a, C> {
                 Expression::TSTypeAssertion(e) => &mut e.expression,
                 _ => return None,
             };
-        }
-    }
-
-    /// Mark `expr`, the primary expression that a pure annotation precedes, if it is a call
-    /// or `new`.
-    ///
-    /// A parenthesized primary is unwrapped, but member accesses inside it are not looked
-    /// through. The annotation precedes `(`, so it applies only when the parentheses contain
-    /// nothing but a call: `/* #__PURE__ */ (a().b)` does not mark `a()`.
-    /// <https://github.com/javascript-compiler-hints/compiler-notations-spec/blob/main/pure-notation/pure-notation-spec.md>
-    /// The primary is matched by node, not by `ParenthesizedExpression`, so this also works with
-    /// `preserve_parens: false`. An unparenthesized primary is never a member access or call,
-    /// so the same rule applies to it.
-    fn set_pure_on_lone_call(expr: &mut Expression<'a>) -> Option<NodeId> {
-        match expr.get_inner_expression_mut() {
-            Expression::CallExpression(call_expr) => {
-                call_expr.pure = true;
-                Some(call_expr.node_id())
-            }
-            Expression::NewExpression(new_expr) => {
-                new_expr.pure = true;
-                Some(new_expr.node_id())
-            }
-            Expression::ChainExpression(chain_expr) => match &mut chain_expr.expression {
-                ChainElement::CallExpression(call_expr) => {
-                    call_expr.pure = true;
-                    Some(call_expr.node_id())
-                }
-                // `(a?.()!)`
-                ChainElement::TSNonNullExpression(non_null_expr) => {
-                    Self::set_pure_on_lone_call(&mut non_null_expr.expression)
-                }
-                _ => None,
-            },
-            _ => None,
         }
     }
 
