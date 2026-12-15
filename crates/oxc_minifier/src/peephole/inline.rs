@@ -334,89 +334,50 @@ impl<'a> PeepholeOptimizations {
             Expression::ArrowFunctionExpression(_) | Expression::FunctionExpression(_) => {
                 FreshValueKind::Function
             }
-            Expression::ObjectExpression(obj) => {
-                // Object literals with setter/getter properties are not safe to treat as fresh.
-                // Setters trigger side effects on property writes.
-                // Getter-only properties throw TypeError in strict mode on write.
-                // Also check property values for nested setters/getters.
-                let has_side_effects = obj.properties.iter().any(|prop| match prop {
-                    ObjectPropertyKind::ObjectProperty(p) => {
-                        Self::expression_has_setter_or_getter(&p.value)
-                            // `{ __proto__: ... }` sets the prototype chain and could
-                            // install setters that make property writes side-effectful.
-                            || p.key.is_specific_literal_name("__proto__")
-                    }
-                    ObjectPropertyKind::MethodProperty(p) => p.kind.is_accessor(),
-                    ObjectPropertyKind::SpreadProperty(_) => false,
-                });
-                if has_side_effects { FreshValueKind::None } else { FreshValueKind::Object }
+            Expression::ObjectExpression(obj) if !Self::object_has_accessors(obj, true) => {
+                FreshValueKind::Object
             }
-            Expression::ClassExpression(class) => {
-                if Self::class_may_have_property_side_effects(class) {
-                    FreshValueKind::None
-                } else {
-                    FreshValueKind::Class
-                }
+            Expression::ClassExpression(class) if Self::class_is_fresh(class) => {
+                FreshValueKind::Class
             }
             _ => FreshValueKind::None,
         }
     }
 
-    /// Check if a class may have side effects on property writes.
-    /// Returns `true` if the class has static setters, static accessor properties,
-    /// static property definitions with values, or an `extends` clause.
-    /// Following SWC's approach: any class with static property definitions
-    /// is not considered fresh, because the static initializer runs during
-    /// class creation and defines the property via `[[DefineOwnProperty]]`.
-    fn class_may_have_property_side_effects(class: &Class<'a>) -> bool {
-        // Classes with `extends` may inherit static setters from the parent.
-        // We can't statically determine the parent's static setters,
-        // so conservatively mark as non-fresh.
-        if class.heritage.is_some() {
-            return true;
-        }
-        // Class-level decorators run arbitrary code during class creation and can
-        // replace the constructor or install setters — never fresh.
-        if !class.decorators.is_empty() {
-            return true;
-        }
-        class.body.body.iter().any(|element| match element {
-            ClassElement::MethodDefinition(method) => {
-                // Any decorator can install a setter or replace the member.
-                !method.decorators.is_empty()
-                    // A static getter OR setter makes a write to that key throw in
-                    // strict mode (a get-only accessor has no [[Set]]; a setter runs
-                    // on write), so neither is a droppable fresh-value write.
-                    || (method.r#static && method.kind.is_accessor())
+    /// A setter can run code and a getter-only property can throw on strict writes.
+    /// Only the outer literal's `__proto__` changes the prototype of the binding.
+    fn object_has_accessors(obj: &ObjectExpression<'a>, check_prototype: bool) -> bool {
+        obj.properties.iter().any(|prop| match prop {
+            ObjectPropertyKind::ObjectProperty(p) => {
+                (check_prototype && p.key.is_specific_literal_name("__proto__"))
+                    || match &p.value {
+                        Expression::ObjectExpression(nested) => {
+                            Self::object_has_accessors(nested, false)
+                        }
+                        Expression::ClassExpression(class) => !Self::class_is_fresh(class),
+                        _ => false,
+                    }
             }
-            // `static accessor foo` auto-generates a getter+setter pair.
-            ClassElement::AccessorProperty(prop) => prop.r#static || !prop.decorators.is_empty(),
-            // Any static property definition with a value prevents fresh marking.
-            // The value is evaluated during class creation and could interact with
-            // property writes in unexpected ways (e.g. nested setters, proxies).
-            ClassElement::PropertyDefinition(prop) => {
-                !prop.decorators.is_empty() || (prop.r#static && prop.value.is_some())
-            }
-            // A static block runs arbitrary code during class creation and can
-            // install setters or define static properties.
-            ClassElement::StaticBlock(_) => true,
-            ClassElement::TSIndexSignature(_) => false,
+            ObjectPropertyKind::MethodProperty(p) => p.kind.is_accessor(),
+            ObjectPropertyKind::SpreadProperty(_) => false,
         })
     }
 
-    /// Check if an expression contains setter or getter definitions (recursively).
-    fn expression_has_setter_or_getter(expr: &Expression<'a>) -> bool {
-        match expr {
-            Expression::ObjectExpression(obj) => obj.properties.iter().any(|prop| match prop {
-                ObjectPropertyKind::ObjectProperty(p) => {
-                    Self::expression_has_setter_or_getter(&p.value)
+    /// Inheritance, decorators and static initialization can install accessors
+    /// or replace the constructor, making later property writes observable.
+    fn class_is_fresh(class: &Class<'a>) -> bool {
+        class.heritage.is_none()
+            && class.decorators.is_empty()
+            && !class.body.body.iter().any(|element| match element {
+                _ if element.has_decorator() => true,
+                ClassElement::MethodDefinition(method) => {
+                    method.r#static && method.kind.is_accessor()
                 }
-                ObjectPropertyKind::MethodProperty(p) => p.kind.is_accessor(),
-                ObjectPropertyKind::SpreadProperty(_) => false,
-            }),
-            Expression::ClassExpression(class) => Self::class_may_have_property_side_effects(class),
-            _ => false,
-        }
+                ClassElement::AccessorProperty(prop) => prop.r#static,
+                ClassElement::PropertyDefinition(prop) => prop.r#static && prop.value.is_some(),
+                ClassElement::StaticBlock(_) => true,
+                ClassElement::TSIndexSignature(_) => false,
+            })
     }
 
     /// Initialize symbol value for function declarations.
@@ -441,11 +402,8 @@ impl<'a> PeepholeOptimizations {
     /// are not considered fresh because property writes trigger setter side effects.
     pub fn init_class_declaration_symbol_value(class: &Class<'a>, ctx: &mut TraverseCtx<'a>) {
         let Some(id) = &class.id else { return };
-        let kind = if Self::class_may_have_property_side_effects(class) {
-            FreshValueKind::None
-        } else {
-            FreshValueKind::Class
-        };
+        let kind =
+            if Self::class_is_fresh(class) { FreshValueKind::Class } else { FreshValueKind::None };
         let origin = match ctx.parent() {
             Ancestor::FunctionBodyStatements(_)
             | Ancestor::ProgramBody(_)
