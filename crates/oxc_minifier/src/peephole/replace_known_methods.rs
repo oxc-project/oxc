@@ -660,96 +660,57 @@ impl<'a> PeepholeOptimizations {
             return;
         }
 
-        let (name, object, span) = match node {
+        if let Some(replacement) = Self::try_fold_property_access(node, ctx) {
+            ctx.replace_expression(node, replacement);
+        }
+    }
+
+    fn try_fold_property_access(
+        node: &mut Expression<'a>,
+        ctx: &TraverseCtx<'a>,
+    ) -> Option<Expression<'a>> {
+        let span = node.span();
+        let (name, object) = match node {
             Expression::StaticMemberExpression(member) if !member.optional => {
-                let span = member.span;
-                (member.property.name.as_str(), &mut member.object, span)
+                (member.property.name.as_str(), &mut member.object)
             }
             Expression::ComputedMemberExpression(member) if !member.optional => {
-                match &member.expression {
-                    Expression::StringLiteral(s) => {
-                        let span = member.span;
-                        let Some(name) = s.value.as_str() else { return };
-                        (name, &mut member.object, span)
-                    }
-                    Expression::NumericLiteral(n) => {
-                        if let Some(integer_index) = n.value.to_integer_index() {
-                            let span = member.span;
-                            if let Some(replacement) = Self::try_fold_integer_index_access(
-                                &mut member.object,
-                                integer_index,
-                                span,
-                                ctx,
-                            ) {
-                                ctx.replace_expression(node, replacement);
-                            }
+                let ComputedMemberExpression { expression, object, .. } = member.as_mut();
+                if let Expression::StringLiteral(string) = expression {
+                    (string.value.as_str()?, object)
+                } else {
+                    let index = match expression {
+                        Expression::NumericLiteral(number) => number.value.to_integer_index()?,
+                        Expression::BigIntLiteral(bigint) if !bigint.is_negative() => {
+                            bigint.to_big_int(ctx)?.to_integer_index()?
                         }
-                        return;
-                    }
-                    Expression::BigIntLiteral(b) => {
-                        if !b.is_negative()
-                            && let Some(integer_index) =
-                                b.to_big_int(ctx).and_then(ToIntegerIndex::to_integer_index)
-                        {
-                            let span = member.span;
-                            if let Some(replacement) = Self::try_fold_integer_index_access(
-                                &mut member.object,
-                                integer_index,
-                                span,
-                                ctx,
-                            ) {
-                                ctx.replace_expression(node, replacement);
-                            }
-                        }
-                        return;
-                    }
-                    _ => return,
+                        _ => return None,
+                    };
+                    return Self::try_fold_integer_index_access(object, index, span, ctx);
                 }
             }
-            _ => return,
+            _ => return None,
         };
-
-        let replacement = match object {
-            Expression::Identifier(ident) => {
-                if !ctx.is_global_reference(ident) {
-                    return;
-                }
-                match ident.name.as_str() {
-                    "Number" => Self::try_fold_number_constants(name, span, ctx),
-                    _ => None,
-                }
+        match object {
+            Expression::Identifier(ident)
+                if ident.name == "Number" && ctx.is_global_reference(ident) =>
+            {
+                Self::try_fold_number_constants(name, span, ctx)
             }
-            Expression::RegExpLiteral(regex) => match name {
-                "source" => {
-                    if regex.regex.pattern.pattern.is_none()
-                        && let Ok(pattern) = regex.parse_pattern(ctx.allocator())
-                    {
-                        regex.regex.pattern.pattern = Some(ArenaBox::new_in(pattern, ctx));
-                    }
-                    if let Some(pattern) = &regex.regex.pattern.pattern
-                        && is_regexp_syntax_supported(
-                            pattern,
-                            regex.regex.flags.to_inline_string().as_str(),
-                            ctx,
-                        )
-                    {
-                        Some(Expression::new_string_literal(
-                            span,
-                            regex.regex.pattern.text,
-                            None,
-                            ctx,
-                        ))
-                    } else {
-                        // the pattern might be invalid, keep it as-is to preserve the error
-                        None
-                    }
+            Expression::RegExpLiteral(regex) if name == "source" => {
+                if regex.regex.pattern.pattern.is_none() {
+                    let pattern = regex.parse_pattern(ctx.allocator()).ok()?;
+                    regex.regex.pattern.pattern = Some(ArenaBox::new_in(pattern, ctx));
                 }
-                _ => None,
-            },
-            _ => return,
-        };
-        if let Some(replacement) = replacement {
-            ctx.replace_expression(node, replacement);
+                let pattern = regex.regex.pattern.pattern.as_ref()?;
+                is_regexp_syntax_supported(
+                    pattern,
+                    regex.regex.flags.to_inline_string().as_str(),
+                    ctx,
+                )
+                .then(|| Expression::new_string_literal(span, regex.regex.pattern.text, None, ctx))
+            }
+            _ => None,
         }
     }
 
