@@ -35,6 +35,8 @@
 //! 5. Chunk (`start_ptr..footer_ptr + CHUNK_FOOTER_SIZE`)
 //!    What the Arena considers its chunk.
 //!    Same start point as Committed (expands downwards as the Arena grows).
+//!    Except once whole of Container is committed, Chunk starts `MIN_CHUNK_START_OFFSET` bytes after start
+//!    of Container, so the Arena never allocates at the very start of the Container (see `mod.rs`).
 //!    End point is fixed at Block's end (16 bytes earlier than Container's end).
 //!    Only relevant for `INITIAL_CHUNK_SIZE` (what we report to `Arena::from_raw_parts`).
 //!
@@ -100,7 +102,7 @@ use super::super::{
     utils::{is_pointer_aligned_to, round_down_to, round_mut_ptr_down_to, round_up_to},
 };
 
-use super::{PAGE_SIZE, VirtualMemory};
+use super::{MIN_CHUNK_START_OFFSET, PAGE_SIZE, VirtualMemory};
 
 /// Alignment of the Container region.
 /// Same as the cross-platform `BLOCK_ALIGN`.
@@ -163,6 +165,8 @@ const _: () = {
     // Initial commit covers `CONTAINER_SIZE - INITIAL_COMMIT_SIZE..CONTAINER_SIZE`.
     // So footer start must be `>= initial commit start`.
     assert!(BLOCK_SIZE - CHUNK_FOOTER_SIZE >= INITIAL_COMMITTED_START_OFFSET);
+    // Initial Chunk must not extend into the first `MIN_CHUNK_START_OFFSET` bytes of the Container
+    assert!(INITIAL_COMMITTED_START_OFFSET >= MIN_CHUNK_START_OFFSET);
 };
 
 impl<const MIN_ALIGN: usize> Arena<MIN_ALIGN> {
@@ -317,14 +321,14 @@ impl<const MIN_ALIGN: usize> Arena<MIN_ALIGN> {
         let cursor_ptr = self.cursor_ptr.get().as_ptr();
         let chunk_start_addr = chunk_start_ptr.addr().get();
 
-        debug_assert!(is_pointer_aligned_to(chunk_start_ptr, PAGE_SIZE));
-
         // Compute the Container's start, and the page-aligned upper bound of the Committed region.
         // `current_committed_size`, `new_committed_size`, and `new_committed_start_addr` are all
         // multiples of `PAGE_SIZE` by construction (since `container_addr` and `CONTAINER_SIZE` are
         // both page-aligned) - no separate page-alignment rounding step needed.
         let container_start_addr = round_down_to(chunk_start_addr, CONTAINER_ALIGN);
         let container_end_addr = container_start_addr + CONTAINER_SIZE;
+        // Lowest address that Chunk can start at (see `MIN_CHUNK_START_OFFSET` in `mod.rs`)
+        let min_chunk_start_addr = container_start_addr + MIN_CHUNK_START_OFFSET;
 
         // Compute the new pointer the same way as allocation fast path (`Arena::try_alloc_layout_fast`).
         // See comments in that method for rationale and codegen notes.
@@ -332,17 +336,23 @@ impl<const MIN_ALIGN: usize> Arena<MIN_ALIGN> {
         let align = max(layout.align(), MIN_ALIGN);
         let new_ptr = round_mut_ptr_down_to(new_ptr, align);
 
-        // Bail if `new_ptr` is out of bounds of the Container.
+        // Bail if `new_ptr` is out of bounds of the Container, or in the first `MIN_CHUNK_START_OFFSET` bytes of it.
         // The wrapping-sub trick (same as in `try_alloc_layout_fast`) detects this with a single branch.
         //
         // This handles two cases:
         // 1. The request is too large to fit, even with the whole Container fully committed.
-        // 2. The Container is already fully committed (`chunk_start_addr == container_start_addr`).
-        if new_ptr.addr().wrapping_sub(container_start_addr) > isize::MAX as usize {
+        // 2. The Container is already fully committed (`chunk_start_addr == min_chunk_start_addr`).
+        if new_ptr.addr().wrapping_sub(min_chunk_start_addr) > isize::MAX as usize {
             return None;
         }
         // SAFETY: The bounds check above ensures `new_ptr` is in bounds of the Container, so it cannot be null
         let new_ptr = unsafe { NonNull::new_unchecked(new_ptr) };
+
+        // Chunk starts at same point as Committed region, which is page-aligned, unless the whole Container
+        // is already committed. In that case, chunk starts at `min_chunk_start_addr`, and the check above bails out,
+        // because caller guarantees `new_ptr < chunk_start_addr`.
+        // So here `chunk_start_addr` is the start of Committed region, and is page-aligned.
+        debug_assert!(is_pointer_aligned_to(chunk_start_ptr, PAGE_SIZE));
 
         // Compute the new Committed region start as whichever of the following results in a larger Committed region:
         // 1. Doubling: Extend committed region to twice its current size, capped at full Container size.
@@ -382,13 +392,26 @@ impl<const MIN_ALIGN: usize> Arena<MIN_ALIGN> {
             return None;
         }
 
-        self.start_ptr.set(new_committed_start_ptr);
+        // Chunk starts at same point as Committed region, unless the whole Container is now committed.
+        // In that case, chunk starts at `min_chunk_start_addr`, so the `Arena` never allocates at the very start
+        // of the Container.
+        // Either way, `new_ptr` is within the chunk. The check above ensures `new_ptr >= min_chunk_start_addr`,
+        // and `new_committed_start_addr <= needed_start_addr <= new_ptr`.
+        let new_chunk_start_ptr = if new_committed_start_addr == container_start_addr {
+            // SAFETY: `MIN_CHUNK_START_OFFSET < BLOCK_SIZE <= CONTAINER_SIZE` (checked in `mod.rs`),
+            // so this is within the Container
+            unsafe { new_committed_start_ptr.add(MIN_CHUNK_START_OFFSET) }
+        } else {
+            new_committed_start_ptr
+        };
 
-        // Record new start of committed region in `ChunkFooter` too.
+        self.start_ptr.set(new_chunk_start_ptr);
+
+        // Record new start of chunk in `ChunkFooter` too.
         // SAFETY: Caller guarantees `Arena` is fixed-size, so it has a current chunk.
         // `current_chunk_footer_ptr` always points to a valid `ChunkFooter`.
         let footer = unsafe { self.current_chunk_footer_ptr.get().unwrap_unchecked().as_ref() };
-        footer.cursor_ptr.set(new_committed_start_ptr);
+        footer.cursor_ptr.set(new_chunk_start_ptr);
 
         Some(new_ptr)
     }
@@ -434,7 +457,9 @@ mod tests {
 
     use super::*;
 
-    /// Address of start of the chunk. This is the start of the committed region.
+    /// Address of start of the chunk.
+    /// This is start of the committed region, unless the whole Container is committed
+    /// (see `grow_fixed_size_chunk`).
     ///
     /// Also checks that `ChunkFooter` records the same start pointer as the `Arena`.
     fn chunk_start_addr(arena: &Arena) -> usize {
@@ -460,9 +485,10 @@ mod tests {
         cursor_addr - start_addr
     }
 
-    /// Maximum single allocation that can fit. Block size minus the `ChunkFooter`.
+    /// Maximum single allocation that can fit. Block size minus the first `MIN_CHUNK_START_OFFSET` bytes
+    /// (never used), minus the `ChunkFooter`.
     /// Block = `CONTAINER_SIZE - 16`. Footer occupies the last `CHUNK_FOOTER_SIZE` bytes of Block.
-    const MAX_ALLOCATION: usize = BLOCK_SIZE - CHUNK_FOOTER_SIZE;
+    const MAX_ALLOCATION: usize = BLOCK_SIZE - MIN_CHUNK_START_OFFSET - CHUNK_FOOTER_SIZE;
     const MALLOC_OVERHEAD: usize = CONTAINER_SIZE - BLOCK_SIZE;
     const OVERHEAD: usize = MALLOC_OVERHEAD + CHUNK_FOOTER_SIZE;
 
@@ -534,6 +560,7 @@ mod tests {
     /// The unclamped doubling target would exceed `CONTAINER_SIZE`, so the `max(_, container_start_ptr)`
     /// clamp in `grow_fixed_size_chunk` must kick in. The grow should still succeed, with committed
     /// pinned at exactly `CONTAINER_SIZE` (the whole Container).
+    /// The chunk then starts `MIN_CHUNK_START_OFFSET` bytes after start of the Container.
     #[test]
     fn grow_capped_at_container_size() {
         let arena: Arena = Arena::new_fixed_size(0).unwrap();
@@ -556,18 +583,38 @@ mod tests {
 
         // Step 2: A small allocation that triggers a further grow.
         // Doubling target would be `2 * (CONTAINER_SIZE / 2 + PAGE_SIZE)`, which would exceed `CONTAINER_SIZE`.
-        // Check that committed region is clamped to `CONTAINER_SIZE` maximum.
+        // Check that committed region is clamped to `CONTAINER_SIZE` maximum,
+        // and chunk starts `MIN_CHUNK_START_OFFSET` bytes after start of the Container.
         let alloc_size2 = 100 * 1024; // 100 KiB - much less than the remaining ~1 GiB
         arena.alloc_layout(Layout::from_size_align(alloc_size2, 1).unwrap());
-        assert_eq!(chunk_start_addr(&arena), container_end_addr - CONTAINER_SIZE);
-        assert_eq!(data_capacity(&arena), CONTAINER_SIZE - OVERHEAD);
-        assert_eq!(available(&arena), CONTAINER_SIZE - OVERHEAD - alloc_size1 - alloc_size2);
+        let capacity = CONTAINER_SIZE - MIN_CHUNK_START_OFFSET - OVERHEAD;
+        assert_eq!(
+            chunk_start_addr(&arena),
+            container_end_addr - (CONTAINER_SIZE - MIN_CHUNK_START_OFFSET)
+        );
+        assert_eq!(data_capacity(&arena), capacity);
+        assert_eq!(available(&arena), capacity - alloc_size1 - alloc_size2);
     }
 
+    /// Filling the `Arena` completely puts the last allocation `MIN_CHUNK_START_OFFSET` bytes after start
+    /// of the block, not at the very start of the block.
     #[test]
     fn alloc_max_capacity_succeeds() {
         let arena: Arena = Arena::new_fixed_size(0).unwrap();
+        let ptr = arena.alloc_layout(Layout::from_size_align(MAX_ALLOCATION, 1).unwrap());
+        // SAFETY: `arena` was created with `Arena::new_fixed_size`
+        let block_ptr = unsafe { arena.fixed_size_block_ptr() };
+        assert_eq!(ptr.addr().get() - block_ptr.addr().get(), MIN_CHUNK_START_OFFSET);
+    }
+
+    /// Once the `Arena` is full, its chunk does not start on a page boundary.
+    /// A further allocation calls `grow_fixed_size_chunk` in that state, which must fail cleanly.
+    #[test]
+    #[should_panic(expected = "out of memory")]
+    fn alloc_after_max_capacity_panics() {
+        let arena: Arena = Arena::new_fixed_size(0).unwrap();
         arena.alloc_layout(Layout::from_size_align(MAX_ALLOCATION, 1).unwrap());
+        arena.alloc_layout(Layout::from_size_align(1, 1).unwrap());
     }
 
     #[test]

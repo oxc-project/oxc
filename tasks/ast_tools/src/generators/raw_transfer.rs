@@ -1834,7 +1834,8 @@ fn generate_constants(consts: Constants) -> (String, TokenStream) {
          *
          * On Linux and Windows, memory is committed lazily, and the committed region grows downwards
          * from end of the buffer.
-         * On other platforms, the OS commits memory on demand, so the offset is always 0.
+         * On other platforms, the OS commits memory on demand, so the offset is fixed,
+         * close to start of the buffer.
          */
         export const COMMITTED_START_POINTER_POS = {committed_start_pointer_pos};
 
