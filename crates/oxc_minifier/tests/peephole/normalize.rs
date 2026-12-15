@@ -131,6 +131,10 @@ fn keep_debugger() {
 #[test]
 fn fold_number_nan() {
     test("foo(Number.NaN)", "foo(NaN)");
+    test(
+        "function f(NaN) { return [Number.NaN, Number['NaN'], NaN]; }",
+        "function f(NaN) { return [0 / 0, 0 / 0, NaN]; }",
+    );
     test_same("var Number; foo(Number.NaN)");
     test_same("let Number; foo((void 0).NaN)");
 }

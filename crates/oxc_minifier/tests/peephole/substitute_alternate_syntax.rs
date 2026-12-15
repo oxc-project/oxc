@@ -171,6 +171,10 @@ fn test_fold_literal_object_constructors() {
     // Mustn't fold optional chains
     test("x = window.Object()", "x = ({})");
     test("x = window.Object?.()", "x = Object?.()");
+    test_same("function f(window) { return new window.Object(); }");
+    test_same("function f(window) { return window.Array(); }");
+    test_same("function f(window) { return window.Object?.(); }");
+    test_same("function f(Object) { return window.Object?.(); }");
 
     test(
         "x = (function (){function Object(){this.x=4};return new window.Object;})();",

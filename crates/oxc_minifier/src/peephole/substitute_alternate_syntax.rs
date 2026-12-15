@@ -1024,7 +1024,7 @@ impl<'a> PeepholeOptimizations {
         };
         let name = match callee {
             Expression::StaticMemberExpression(member)
-                if member.object.is_specific_id("window") =>
+                if ctx.is_global_expr("window", &member.object) =>
             {
                 member.property.name.as_str()
             }
@@ -1125,10 +1125,13 @@ impl<'a> PeepholeOptimizations {
         if let ChainElement::CallExpression(call_expr) = &mut expr.expression {
             // `window.Object?.()` -> `Object?.()`
             if call_expr.arguments.is_empty()
-                && call_expr
-                    .callee
-                    .as_member_expression()
-                    .is_some_and(|mem_expr| mem_expr.is_specific_member_access("window", "Object"))
+                && let Some(member) = call_expr.callee.as_member_expression()
+                && member.static_property_name().is_some_and(|name| name == "Object")
+                && ctx.is_global_expr("window", member.object())
+                && ctx
+                    .scoping()
+                    .find_binding(ctx.current_scope_id(), static_ident!("Object"))
+                    .is_none()
             {
                 let object = static_ident!("Object");
                 let new_callee = ctx.new_read_identifier(call_expr.callee.span(), object, None);
