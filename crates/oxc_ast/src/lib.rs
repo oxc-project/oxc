@@ -132,3 +132,30 @@ fn lifetime_variance() {
         program
     }
 }
+
+#[test]
+fn program_next_node_id() {
+    use oxc_allocator::{Allocator, CloneIn};
+    use oxc_span::{SPAN, SourceType};
+    use oxc_syntax::node::NodeId;
+
+    use crate::{ast::Program, builder::AstBuilder};
+
+    let alloc1 = Allocator::default();
+    let alloc2 = Allocator::default();
+    let builder = AstBuilder::new(&alloc1);
+    let program = Program::new(SPAN, SourceType::mjs(), "", [], None, [], [], &builder);
+
+    assert_eq!(program.node_id.get(), NodeId::ROOT);
+    assert_eq!(program.next_node_id.get(), 1);
+    assert_eq!(program.next_node_id.next_id(), NodeId::new(1));
+    assert_eq!(program.next_node_id.get(), 2);
+
+    let cloned = program.clone_in(&alloc2);
+    assert_eq!(cloned.next_node_id.get(), 1);
+
+    let cloned_with_ids = program.clone_in_with_semantic_ids(&alloc2);
+    assert_eq!(cloned_with_ids.next_node_id.get(), 2);
+    assert_eq!(cloned_with_ids.next_node_id.next_id(), NodeId::new(2));
+    assert_eq!(program.next_node_id.get(), 2);
+}

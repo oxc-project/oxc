@@ -104,7 +104,7 @@ const deserializeWith = (
       program = (parent =
         ((node$0 = new AstNode("Program")),
         (node$0.body = null),
-        (node$0.sourceType = deserializeModuleKind(pos + 137)),
+        (node$0.sourceType = deserializeModuleKind(pos + 145)),
         Object.defineProperty(node$0, "comments", {
           get() {
             comments === null && initComments();

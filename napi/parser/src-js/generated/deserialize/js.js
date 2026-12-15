@@ -58,7 +58,7 @@ const deserializeWith = (
       program = {
         type: "Program",
         body: null,
-        sourceType: deserializeModuleKind(pos + 137),
+        sourceType: deserializeModuleKind(pos + 145),
         hashbang: null,
         start,
         end,
@@ -4477,9 +4477,9 @@ const deserializeWith = (
   },
   deserializeRawTransferData = (pos) => ({
     program: deserializeProgram(pos),
-    comments: deserializeVecComment(pos + 144),
-    module: deserializeEcmaScriptModule(pos + 168),
-    errors: deserializeVecError(pos + 272),
+    comments: deserializeVecComment(pos + 152),
+    module: deserializeEcmaScriptModule(pos + 176),
+    errors: deserializeVecError(pos + 280),
   }),
   deserializeError = (pos) => ({
     severity: deserializeErrorSeverity(pos + 80),
