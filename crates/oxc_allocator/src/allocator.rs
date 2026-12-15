@@ -1,7 +1,9 @@
 use std::{
     alloc::{GlobalAlloc, Layout},
+    ops::Range,
     ptr::{self, NonNull},
     slice, str,
+    vec::Vec as StdVec,
 };
 
 use crate::arena::Arena;
@@ -644,6 +646,38 @@ impl Allocator {
     #[inline(always)]
     pub fn used_bytes(&self) -> usize {
         self.arena.used_bytes()
+    }
+
+    /// Get address ranges of the memory which has been used in this [`Allocator`].
+    ///
+    /// Returns one range for each chunk of memory which the [`Allocator`] owns,
+    /// covering the part of the chunk which has been used so far.
+    /// Everything which has been allocated in this [`Allocator`] is within one of these ranges.
+    ///
+    /// Ranges are not in any particular order.
+    ///
+    /// The ranges are a snapshot. They become out of date when another allocation is made,
+    /// or the [`Allocator`] is reset.
+    ///
+    /// # Example
+    /// ```
+    /// use oxc_allocator::Allocator;
+    ///
+    /// let allocator = Allocator::default();
+    /// let num = allocator.alloc(123u64);
+    /// let ptr = std::ptr::from_ref(num).cast::<u8>();
+    /// assert!(allocator.used_ranges().iter().any(|range| range.contains(&ptr)));
+    /// ```
+    pub fn used_ranges(&self) -> StdVec<Range<*const u8>> {
+        // SAFETY: Nothing is allocated in the arena while the iterator is alive.
+        // The chunks' memory is not read, only their addresses.
+        let chunks = unsafe { self.arena.iter_allocated_chunks_raw() };
+        chunks
+            .map(|(start_ptr, len)| {
+                let start_ptr = start_ptr.as_ptr().cast_const();
+                start_ptr..start_ptr.wrapping_add(len)
+            })
+            .collect()
     }
 
     /// Get inner [`Arena`].
