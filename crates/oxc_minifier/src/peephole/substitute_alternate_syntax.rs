@@ -5,7 +5,7 @@ use oxc_allocator::{ArenaVec, CloneIn, GetAllocator, ReplaceWith, TakeIn};
 use oxc_ast::ast::*;
 use oxc_compat::ESFeature;
 use oxc_ecmascript::{
-    BoundNames, GlobalContext, ToNumber,
+    BoundNames, GlobalContext, ToIntegerIndex, ToNumber,
     constant_evaluation::{
         ConstantEvaluation, ConstantValue, DetermineValueType, evaluate_to_js_string,
     },
@@ -1023,150 +1023,86 @@ impl<'a> PeepholeOptimizations {
         }
     }
 
-    /// Fold `Object` or `Array` constructor
-    fn get_fold_constructor_name(
-        callee: &Expression<'a>,
-        ctx: &TraverseCtx<'a>,
-    ) -> Option<&'a str> {
-        match callee {
-            Expression::StaticMemberExpression(e) => {
-                if !e.object.is_specific_id("window") {
-                    return None;
-                }
-                Some(e.property.name.as_str())
-            }
-            Expression::Identifier(ident) => {
-                let name = ident.name.as_str();
-                if !matches!(name, "Object" | "Array") {
-                    return None;
-                }
-                if !ctx.is_global_reference(ident) {
-                    return None;
-                }
-                Some(name)
-            }
-            _ => None,
-        }
-    }
-
     /// `window.Object()`, `new Object()`, `Object()`  -> `{}`
     /// `window.Array()`, `new Array()`, `Array()`  -> `[]`
     pub fn substitute_object_or_array_constructor(
         expr: &mut Expression<'a>,
         ctx: &mut TraverseCtx<'a>,
     ) {
-        let callee = match expr {
-            Expression::NewExpression(e) => &e.callee,
-            Expression::CallExpression(e) => &e.callee,
-            _ => return,
-        };
-        let Some(name) = Self::get_fold_constructor_name(callee, ctx) else { return };
-        let (span, args, is_new_expr) = match expr {
-            Expression::NewExpression(e) => {
-                let NewExpression { span, arguments, .. } = e.as_mut();
-                (span, arguments, true)
+        let (span, callee, args, is_new) = match expr {
+            Expression::NewExpression(new) => {
+                let new = new.as_mut();
+                (new.span, &new.callee, &mut new.arguments, true)
             }
-            Expression::CallExpression(e) => {
-                let CallExpression { span, arguments, .. } = e.as_mut();
-                (span, arguments, false)
+            Expression::CallExpression(call) => {
+                let call = call.as_mut();
+                (call.span, &call.callee, &mut call.arguments, false)
             }
             _ => return,
         };
-        match name {
-            "Object" if args.is_empty() => {
-                let new_value = Expression::new_object_expression(*span, [], ctx);
-                ctx.replace_expression(expr, new_value);
+        let name = match callee {
+            Expression::StaticMemberExpression(member)
+                if member.object.is_specific_id("window") =>
+            {
+                member.property.name.as_str()
             }
-            "Array" => {
-                // `new Array` -> `[]`
-                if args.is_empty() {
-                    let new_value = Expression::new_array_expression(*span, [], ctx);
-                    ctx.replace_expression(expr, new_value);
-                } else if args.len() == 1 {
-                    let Some(arg) = args[0].as_expression_mut() else { return };
-                    // `new Array(0)` -> `[]`
-                    if arg.is_number_0() {
-                        let new_value = Expression::new_array_expression(*span, [], ctx);
-                        ctx.replace_expression(expr, new_value);
-                    }
-                    // `new Array(8)` -> `Array(8)`
-                    else if let Expression::NumericLiteral(n) = arg {
-                        // new Array(2) -> `[,,]`
-                        // this does not work with IE8 and below
-                        // learned from https://github.com/babel/minify/pull/45
-                        #[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-                        if n.value.fract() == 0.0 {
-                            let n_int = n.value as usize;
-                            if (1..=6).contains(&n_int) {
-                                let elisions = repeat_with(|| {
-                                    ArrayExpressionElement::new_elision(n.span, ctx)
-                                })
-                                .take(n_int);
-                                let new_value = Expression::new_array_expression(
-                                    *span,
-                                    ArenaVec::from_iter_in(elisions, ctx),
-                                    ctx,
-                                );
-                                ctx.replace_expression(expr, new_value);
-                                return;
-                            }
-                        }
-                        if is_new_expr {
-                            ctx.replace_expression_with(
-                                expr,
-                                Self::transform_new_expr_to_call_expr,
-                            );
-                        }
-                    }
-                    // `new Array(literal)` -> `[literal]`
-                    else if arg.is_literal() || matches!(arg, Expression::ArrayExpression(_)) {
-                        let new_value = Expression::new_array_expression(
-                            *span,
-                            [ArrayExpressionElement::from(arg.take_in(ctx))],
-                            ctx,
-                        );
-                        ctx.replace_expression(expr, new_value);
-                    }
-                    // `new Array(x)` -> `Array(x)`
-                    else if is_new_expr {
+            Expression::Identifier(id)
+                if matches!(id.name.as_str(), "Array" | "Object")
+                    && ctx.is_global_reference(id) =>
+            {
+                id.name.as_str()
+            }
+            _ => return,
+        };
+        let replacement = match (name, args.as_mut_slice()) {
+            ("Object", []) => Expression::new_object_expression(span, [], ctx),
+            ("Array", []) => Expression::new_array_expression(span, [], ctx),
+            ("Array", [arg]) => {
+                let Some(arg) = arg.as_expression_mut() else { return };
+                // new Array(2) -> `[,,]`
+                // this does not work with IE8 and below
+                // learned from https://github.com/babel/minify/pull/45
+                if let Expression::NumericLiteral(number) = arg
+                    && let Some(length @ 0..=6) = number.value.to_integer_index()
+                {
+                    let holes =
+                        repeat_with(|| ArrayExpressionElement::new_elision(number.span, ctx))
+                            .take(length as usize);
+                    Expression::new_array_expression(span, ArenaVec::from_iter_in(holes, ctx), ctx)
+                } else if !arg.is_number()
+                    && (arg.is_literal() || matches!(arg, Expression::ArrayExpression(_)))
+                {
+                    Expression::new_array_expression(
+                        span,
+                        [ArrayExpressionElement::from(arg.take_in(ctx))],
+                        ctx,
+                    )
+                } else {
+                    if is_new {
                         ctx.replace_expression_with(expr, Self::transform_new_expr_to_call_expr);
                     }
-                } else {
-                    // `Array` has special length-constructor behavior only when it receives
-                    // exactly one argument. See
-                    // <https://tc39.es/ecma262/#sec-array-constructor-array>. If a call contains
-                    // spread arguments, we can still fold it to an array literal once we have two
-                    // non-spread arguments, because the final argument count is guaranteed to be
-                    // at least 2 regardless of how many values the spreads produce. With fewer
-                    // than two non-spread arguments, a spread may produce 0 values and expose the
-                    // single-argument special case, e.g. `Array(foo, ...[])`.
-                    let mut has_spread = false;
-                    let mut non_spread_count = 0;
-                    for arg in args.iter() {
-                        if arg.is_spread() {
-                            has_spread = true;
-                        } else {
-                            non_spread_count += 1;
-                        }
-                        if has_spread && non_spread_count >= 2 {
-                            break;
-                        }
-                    }
-                    if has_spread && non_spread_count < 2 {
-                        return;
-                    }
-
-                    // `new Array(1, 2, ...xs)` -> `[1, 2, ...xs]`
-                    let elements = ArenaVec::from_iter_in(
-                        args.iter_mut().map(|arg| ArrayExpressionElement::from(arg.take_in(ctx))),
-                        ctx,
-                    );
-                    let new_value = Expression::new_array_expression(*span, elements, ctx);
-                    ctx.replace_expression(expr, new_value);
+                    return;
                 }
             }
-            _ => {}
-        }
+            ("Array", args) => {
+                // `Array` has special length-constructor behavior only when it receives
+                // exactly one argument. See
+                // <https://tc39.es/ecma262/#sec-array-constructor-array>. If a call contains
+                // spread arguments, we can still fold it to an array literal once we have two
+                // non-spread arguments, because the final argument count is guaranteed to be
+                // at least 2 regardless of how many values the spreads produce. With fewer
+                // than two non-spread arguments, a spread may produce 0 values and expose the
+                // single-argument special case, e.g. `Array(foo, ...[])`.
+                if args.iter().filter(|arg| !arg.is_spread()).nth(1).is_none() {
+                    return;
+                }
+                let elements =
+                    args.iter_mut().map(|arg| ArrayExpressionElement::from(arg.take_in(ctx)));
+                Expression::new_array_expression(span, ArenaVec::from_iter_in(elements, ctx), ctx)
+            }
+            _ => return,
+        };
+        ctx.replace_expression(expr, replacement);
     }
 
     /// `new Error()` -> `Error()` (also for NativeErrors)
