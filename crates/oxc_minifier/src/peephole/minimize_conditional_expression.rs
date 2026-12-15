@@ -360,177 +360,8 @@ impl<'a> PeepholeOptimizations {
             }
         }
 
-        let consequent_value = expr.consequent.evaluate_value(ctx);
-        let alternate_value = expr.alternate.evaluate_value(ctx);
-
-        // "a ? true : false" => "!!a"
-        // "a ? false : true" => "!a"
-        match (
-            consequent_value
-                .as_ref()
-                .and_then(|v| match v {
-                    ConstantValue::Boolean(b) => Some(*b),
-                    _ => None,
-                })
-                .filter(|_| !expr.consequent.may_have_side_effects(ctx)),
-            alternate_value
-                .as_ref()
-                .and_then(|v| match v {
-                    ConstantValue::Boolean(b) => Some(*b),
-                    _ => None,
-                })
-                .filter(|_| !expr.alternate.may_have_side_effects(ctx)),
-        ) {
-            (Some(true), Some(false)) => {
-                let test = expr.test.take_in(ctx);
-                let test = Self::minimize_not(expr.span, test, ctx, false);
-                let test = Self::minimize_not(expr.span, test, ctx, false);
-                return Some(test);
-            }
-            (Some(false), Some(true)) => {
-                let test = expr.test.take_in(ctx);
-                let test = Self::minimize_not(expr.span, test, ctx, false);
-                return Some(test);
-            }
-            // "c ? false : x" => "!c && x" (exact for any `c`)
-            (Some(false), None)
-                if Self::can_fold_negated_test(&expr.test)
-                    && !Self::logical_operand_adds_parens(
-                        &expr.alternate,
-                        LogicalOperator::And,
-                        Precedence::Yield,
-                    ) =>
-            {
-                let test = expr.test.take_in(ctx);
-                let test = Self::minimize_not(expr.span, test, ctx, false);
-                let right = expr.alternate.take_in(ctx);
-                return Some(Self::join_with_left_associative_op(
-                    expr.span,
-                    LogicalOperator::And,
-                    test,
-                    right,
-                    ctx,
-                ));
-            }
-            // "c ? x : true" => "!c || x" (exact for any `c`)
-            (None, Some(true))
-                if Self::can_fold_negated_test(&expr.test)
-                    && !Self::logical_operand_adds_parens(
-                        &expr.consequent,
-                        LogicalOperator::Or,
-                        Precedence::Yield,
-                    ) =>
-            {
-                let test = expr.test.take_in(ctx);
-                let test = Self::minimize_not(expr.span, test, ctx, false);
-                let right = expr.consequent.take_in(ctx);
-                return Some(Self::join_with_left_associative_op(
-                    expr.span,
-                    LogicalOperator::Or,
-                    test,
-                    right,
-                    ctx,
-                ));
-            }
-            // "c ? true : x" => "c || x" (only when `c` is boolean-typed; a
-            // non-boolean truthy `c` would be returned instead of `true`)
-            (Some(true), None)
-                if expr.test.value_type(ctx).is_boolean()
-                    && !Self::logical_operand_adds_parens(
-                        &expr.test,
-                        LogicalOperator::Or,
-                        Precedence::Conditional,
-                    )
-                    && !Self::logical_operand_adds_parens(
-                        &expr.alternate,
-                        LogicalOperator::Or,
-                        Precedence::Yield,
-                    ) =>
-            {
-                let test = expr.test.take_in(ctx);
-                let right = expr.alternate.take_in(ctx);
-                return Some(Self::join_with_left_associative_op(
-                    expr.span,
-                    LogicalOperator::Or,
-                    test,
-                    right,
-                    ctx,
-                ));
-            }
-            // "c ? x : false" => "c && x" (only when `c` is boolean-typed; a
-            // non-boolean falsy `c` would be returned instead of `false`)
-            (None, Some(false))
-                if expr.test.value_type(ctx).is_boolean()
-                    && !Self::logical_operand_adds_parens(
-                        &expr.test,
-                        LogicalOperator::And,
-                        Precedence::Conditional,
-                    )
-                    && !Self::logical_operand_adds_parens(
-                        &expr.consequent,
-                        LogicalOperator::And,
-                        Precedence::Yield,
-                    ) =>
-            {
-                let test = expr.test.take_in(ctx);
-                let right = expr.consequent.take_in(ctx);
-                return Some(Self::join_with_left_associative_op(
-                    expr.span,
-                    LogicalOperator::And,
-                    test,
-                    right,
-                    ctx,
-                ));
-            }
-            _ => {}
-        }
-
-        // "a ? 1 : 0" => "+a" (if a is boolean) or "+!!a" (if no parens needed)
-        // "a ? 0 : 1" => "+!a" (if no parens needed)
-        match (
-            consequent_value
-                .and_then(ConstantValue::into_number)
-                .filter(|_| !expr.consequent.may_have_side_effects(ctx)),
-            alternate_value
-                .and_then(ConstantValue::into_number)
-                .filter(|_| !expr.alternate.may_have_side_effects(ctx)),
-        ) {
-            // The `0` must be `+0`: `a ? 1 : -0` would become `+a`, which yields `+0` (not `-0`)
-            // when the test is falsy. `-0.0` matches the `0.0` pattern (`-0.0 == 0.0`), so guard it.
-            (Some(1.0), Some(alternate @ 0.0)) if !alternate.is_sign_negative() => {
-                // "a ? 1 : 0"
-                let is_boolean = expr.test.value_type(ctx).is_boolean();
-                let needs_parens = Self::test_needs_parens(&expr.test);
-                if is_boolean {
-                    // Known boolean: +a (saves 3 chars: "a?1:0" => "+a")
-                    let test = expr.test.take_in(ctx);
-                    return Some(Expression::new_unary_expression(expr.span,
-                    UnaryOperator::UnaryPlus,
-                    test, ctx));
-                }
-                // Unknown type: +!!a (saves 1 char: "a?1:0" => "+!!a")
-                // But skip if parens would be needed (e.g., "a+b?1:0" => "+!!(a+b)" is longer)
-                if !needs_parens {
-                    let test = expr.test.take_in(ctx);
-                    let test = Self::minimize_not(expr.span, test, ctx, false);
-                    let test = Self::minimize_not(expr.span, test, ctx, false);
-                    return Some(Expression::new_unary_expression(expr.span,
-                    UnaryOperator::UnaryPlus,
-                    test, ctx));
-                }
-            }
-            (Some(consequent @ 0.0), Some(1.0))
-                // "a ? 0 : 1" => "+!a"
-                // Skip if parens would be needed (e.g., "a+b?0:1" => "+!(a+b)" is same length).
-                // The `0` must be `+0`: `a ? -0 : 1` would become `+!a`, yielding `+0`, not `-0`.
-                if !consequent.is_sign_negative() && !Self::test_needs_parens(&expr.test) => {
-                    let test = expr.test.take_in(ctx);
-                    let test = Self::minimize_not(expr.span, test, ctx, false);
-                    return Some(Expression::new_unary_expression(expr.span,
-                    UnaryOperator::UnaryPlus,
-                    test, ctx));
-                }
-            _ => {}
+        if let Some(folded) = Self::fold_constant_branches(expr, ctx) {
+            return Some(folded);
         }
 
         if ctx.expr_eq(&expr.alternate, &expr.consequent) {
@@ -549,6 +380,102 @@ impl<'a> PeepholeOptimizations {
         }
 
         None
+    }
+
+    fn fold_constant_branches(
+        expr: &mut ConditionalExpression<'a>,
+        ctx: &mut TraverseCtx<'a>,
+    ) -> Option<Expression<'a>> {
+        use ConstantValue::{Boolean, Number};
+
+        let constant = |branch: &Expression<'a>| {
+            branch.evaluate_value(ctx).filter(|value| {
+                matches!(value, Boolean(_) | Number(_)) && !branch.may_have_side_effects(ctx)
+            })
+        };
+        let (operator, negate, right) =
+            match (constant(&expr.consequent), constant(&expr.alternate)) {
+                // "a ? true : false" => "!!a"
+                // "a ? false : true" => "!a"
+                (Some(Boolean(yes)), Some(Boolean(no))) => {
+                    if yes == no {
+                        return None;
+                    }
+                    let test = Self::minimize_not(expr.span, expr.test.take_in(ctx), ctx, false);
+                    return Some(if yes {
+                        Self::minimize_not(expr.span, test, ctx, false)
+                    } else {
+                        test
+                    });
+                }
+                // The `0` must be `+0`: `a ? 1 : -0` would become `+a`, which yields `+0` (not `-0`)
+                // when the test is falsy. `-0.0` matches the `0.0` pattern (`-0.0 == 0.0`), so guard it.
+                (Some(Number(yes)), Some(Number(no))) => {
+                    let test = match (yes, no) {
+                        (1.0, zero @ 0.0) if !zero.is_sign_negative() => {
+                            if expr.test.value_type(ctx).is_boolean() {
+                                expr.test.take_in(ctx)
+                            } else if !Self::test_needs_parens(&expr.test) {
+                                let test = Self::minimize_not(
+                                    expr.span,
+                                    expr.test.take_in(ctx),
+                                    ctx,
+                                    false,
+                                );
+                                Self::minimize_not(expr.span, test, ctx, false)
+                            } else {
+                                return None;
+                            }
+                        }
+                        (zero @ 0.0, 1.0)
+                            if !zero.is_sign_negative() && !Self::test_needs_parens(&expr.test) =>
+                        {
+                            Self::minimize_not(expr.span, expr.test.take_in(ctx), ctx, false)
+                        }
+                        _ => return None,
+                    };
+                    return Some(Expression::new_unary_expression(
+                        expr.span,
+                        UnaryOperator::UnaryPlus,
+                        test,
+                        ctx,
+                    ));
+                }
+                // "c ? false : x" => "!c && x" (exact for any `c`)
+                (Some(Boolean(false)), _) => (LogicalOperator::And, true, &mut expr.alternate),
+                // "c ? x : true" => "!c || x" (exact for any `c`)
+                (_, Some(Boolean(true))) => (LogicalOperator::Or, true, &mut expr.consequent),
+                // "c ? true : x" => "c || x" (only when `c` is boolean-typed; a
+                // non-boolean truthy `c` would be returned instead of `true`)
+                (Some(Boolean(true)), _) => (LogicalOperator::Or, false, &mut expr.alternate),
+                // "c ? x : false" => "c && x" (only when `c` is boolean-typed; a
+                // non-boolean falsy `c` would be returned instead of `false`)
+                (_, Some(Boolean(false))) => (LogicalOperator::And, false, &mut expr.consequent),
+                _ => return None,
+            };
+        if Self::logical_operand_adds_parens(right, operator, Precedence::Yield) {
+            return None;
+        }
+        let test = if negate {
+            if !Self::can_fold_negated_test(&expr.test) {
+                return None;
+            }
+            Self::minimize_not(expr.span, expr.test.take_in(ctx), ctx, false)
+        } else {
+            if !expr.test.value_type(ctx).is_boolean()
+                || Self::logical_operand_adds_parens(&expr.test, operator, Precedence::Conditional)
+            {
+                return None;
+            }
+            expr.test.take_in(ctx)
+        };
+        Some(Self::join_with_left_associative_op(
+            expr.span,
+            operator,
+            test,
+            right.take_in(ctx),
+            ctx,
+        ))
     }
 
     /// Merge `consequent` and `alternate` of `ConditionalExpression` inside.
