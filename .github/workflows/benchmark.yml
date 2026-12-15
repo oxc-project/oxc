@@ -152,13 +152,14 @@ jobs:
           COMPONENT: ${{ matrix.component }}
           FEATURE: ${{ matrix.feature }}
         run: |
+          # criterion2's `callgrind` feature marks each benchmark's routine, so Seabed counts only the routine.
           bench=$(cargo build --release -p oxc_benchmark --bench "$COMPONENT" \
-            --no-default-features --features "$FEATURE" --message-format=json \
+            --no-default-features --features "$FEATURE,criterion2/callgrind" --message-format=json \
             | jq -r 'select(.reason == "compiler-artifact" and .target.kind == ["bench"]) | .executable')
           [[ -x $bench ]]
           echo "bench=$bench" >> "$GITHUB_OUTPUT"
 
       - name: Count instructions
-        uses: oxc-project/seabed/actions/criterion@12f0be9e3642062862c7739c1473678ebbc560e2
+        uses: oxc-project/seabed/actions/criterion@112e3ef890fef02b23c8fe05c91deb762baddd7d
         with:
           benchmarks: ${{ steps.build.outputs.bench }}
