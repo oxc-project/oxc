@@ -96,7 +96,9 @@ impl<'a> SourcemapBuilder<'a> {
             original_source: source_text,
             names: Vec::with_capacity(source_len / 64),
             names_map: FxHashMap::default(),
-            tokens: Vec::with_capacity(source_len / 4),
+            // Most code has 8 or more source bytes per mapping. Denser code, like minified input,
+            // grows the `Vec`.
+            tokens: Vec::with_capacity(source_len / 8),
             last_generated_update: 0,
             last_position: None,
             last_token_has_name: false,
