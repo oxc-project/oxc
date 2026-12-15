@@ -5,9 +5,9 @@ checker.ts:
   sys deallocs: 50
   sys alloc bytes: 17186672 # 17.19 MB
   sys peak growth: 10169664 # 10.17 MB
-  arena allocs: 41072
+  arena allocs: 41104
   arena reallocs: 2309
-  arena size: 17754232 # 17.75 MB
+  arena size: 17889280 # 17.89 MB
 
 App.tsx:
   file size: 415342 # 415.34 kB
@@ -16,9 +16,9 @@ App.tsx:
   sys deallocs: 44
   sys alloc bytes: 2309181 # 2.31 MB
   sys peak growth: 1612528 # 1.61 MB
-  arena allocs: 5242
+  arena allocs: 5245
   arena reallocs: 415
-  arena size: 2898536 # 2.90 MB
+  arena size: 2926312 # 2.93 MB
 
 RadixUIAdoptionSection.jsx:
   file size: 2520 # 2.52 kB
@@ -60,9 +60,9 @@ binder.ts:
   sys deallocs: 34
   sys alloc bytes: 1100714 # 1.10 MB
   sys peak growth: 657476 # 657.48 kB
-  arena allocs: 2804
+  arena allocs: 2822
   arena reallocs: 229
-  arena size: 1246072 # 1.25 MB
+  arena size: 1271280 # 1.27 MB
 
 kitchen-sink.tsx:
   file size: 732898 # 732.90 kB
