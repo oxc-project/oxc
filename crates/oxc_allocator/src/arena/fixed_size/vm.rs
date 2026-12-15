@@ -116,10 +116,7 @@ const CONTAINER_ALIGN: usize = BLOCK_ALIGN;
 ///
 /// The 16 trailing bytes (Container minus Block) are inside our reservation but never used by the `Arena`.
 /// Cursor never goes above `ChunkFooter`, which sits at offset `BLOCK_SIZE - CHUNK_FOOTER_SIZE` within the Container.
-const CONTAINER_SIZE: usize = match round_up_to(BLOCK_SIZE, PAGE_SIZE) {
-    Some(x) => x,
-    None => panic!(),
-};
+const CONTAINER_SIZE: usize = round_up_to(BLOCK_SIZE, PAGE_SIZE).unwrap();
 
 /// Total size of address space we reserve.
 /// Over-reserve by `CONTAINER_ALIGN` so we can find a `CONTAINER_ALIGN`-aligned region for Container within it.
@@ -130,10 +127,7 @@ const RESERVED_SIZE: usize = CONTAINER_SIZE + CONTAINER_ALIGN;
 ///
 /// `FIRST_ALLOCATION_GOAL` (16 KiB), rounded up to a multiple of `PAGE_SIZE`.
 /// So 16 KiB, unless `PAGE_SIZE` is larger (64 KiB on Linux).
-const INITIAL_COMMIT_SIZE: usize = match round_up_to(FIRST_ALLOCATION_GOAL, PAGE_SIZE) {
-    Some(x) => x,
-    None => panic!(),
-};
+const INITIAL_COMMIT_SIZE: usize = round_up_to(FIRST_ALLOCATION_GOAL, PAGE_SIZE).unwrap();
 
 const _: () = {
     assert!(PAGE_SIZE.is_power_of_two());
