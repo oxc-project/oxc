@@ -11,6 +11,7 @@ mod coalesce;
 mod compress;
 mod disambiguate;
 mod find;
+mod front;
 mod keywords;
 mod kinds;
 mod lanes;

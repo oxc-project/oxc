@@ -16,6 +16,7 @@ use crate::pipeline::{
     classify::{Planes, classify},
     coalesce::{BATCH_SLOTS, coalesce},
     compress::{STAGE_CAP, compress, lanes_post},
+    front::carve_lazy_neon,
     kinds::Kinds,
     lex::{Lex, LexState},
     misc::{misc_post, misc_pre, retain_code_whitespace},
@@ -30,6 +31,7 @@ pub struct Lexer {
     digit: Vec<u64>,
     dot: Vec<u64>,
     misc: Vec<u64>,
+    stops: Vec<u64>,
     kinds: Vec<u8>,
     kw_candidates: Vec<u32>,
     events: Vec<u32>,
@@ -73,6 +75,7 @@ impl Lexer {
             digit: Vec::new(),
             dot: Vec::new(),
             misc: Vec::new(),
+            stops: Vec::new(),
             kinds: Vec::new(),
             kw_candidates: Vec::new(),
             events: Vec::new(),
@@ -115,18 +118,25 @@ impl Lexer {
         cpu: impl Cpu,
     ) -> usize {
         self.ensure(src, cpu);
-        let planes = Planes {
-            token_start: &mut self.token_start,
-            word: &mut self.word,
-            keyword_initial: &mut self.keyword_initial,
-            op_char: &mut self.op_char,
-            digit: &mut self.digit,
-            dot: &mut self.dot,
-            misc: &mut self.misc,
-            kinds: self.kinds.as_chunks_mut().0,
+        // On Neon, classify runs as carve goes, so it can skip the blocks inside a token.
+        let lazy = match DynCpu::from(cpu) {
+            DynCpu::Neon(cpu) if src.len() != 0 => Some(cpu),
+            _ => None,
         };
-        // Only TS input gets the TS keyword initials.
-        classify(src, options.ts, planes, cpu);
+        if lazy.is_none() {
+            let planes = Planes {
+                token_start: &mut self.token_start,
+                word: &mut self.word,
+                keyword_initial: &mut self.keyword_initial,
+                op_char: &mut self.op_char,
+                digit: &mut self.digit,
+                dot: &mut self.dot,
+                misc: &mut self.misc,
+                kinds: self.kinds.as_chunks_mut().0,
+            };
+            // Only TS input gets the TS keyword initials.
+            classify(src, options.ts, planes, cpu);
+        }
 
         let bitmaps = &Bitmaps {
             token_start: Bitmap::new(&mut self.token_start),
@@ -150,8 +160,13 @@ impl Lexer {
                 cpu,
             );
         }
-        let escaped_ident_count = misc_pre(lex, &mut self.state, cpu);
-        carve(lex, &mut self.state, cpu);
+        let escaped_ident_count = if let Some(neon) = lazy {
+            carve_lazy_neon(lex, &mut self.state, &mut self.stops, neon)
+        } else {
+            let escaped_ident_count = misc_pre(lex, &mut self.state, cpu);
+            carve(lex, &mut self.state, cpu);
+            escaped_ident_count
+        };
         coalesce(lex, &mut self.kw_candidates, &mut self.events, &mut self.state, cpu);
         misc_post(lex, escaped_ident_count, cpu);
         if !self.state.lanes.irregular_whitespaces.is_empty() {
@@ -178,6 +193,7 @@ impl Lexer {
             self.digit.resize(blocks, 0);
             self.dot.resize(blocks, 0);
             self.misc.resize(blocks, 0);
+            self.stops.resize(blocks, 0);
             self.kinds.resize(blocks * 64, 0);
             self.block_capacity = blocks;
         }

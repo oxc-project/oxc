@@ -15,6 +15,7 @@ mod tests;
 use avx2::classify_avx2;
 use generic::classify_generic;
 use neon::classify_neon;
+pub(super) use neon::{Luts as NeonLuts, block as classify_block_neon};
 use simd128::classify_simd128;
 
 /// The bitmaps and kinds classify fills in, before the later stages share them.

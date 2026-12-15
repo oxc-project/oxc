@@ -127,8 +127,15 @@ impl DisambiguateState {
 
     #[cpu_multiversion]
     #[inline(always)]
-    pub fn not_operator_position(&mut self, lex: Lex, p: usize, cpu: impl Cpu) -> bool {
+    pub fn not_operator_position(
+        &mut self,
+        lex: Lex,
+        p: usize,
+        ready: Option<&dyn Fn(usize) -> usize>,
+        cpu: impl Cpu,
+    ) -> bool {
         let (tokens, walks) = self.view_and_walks(lex, 0, cpu);
+        let tokens = TokensView { ready, ..tokens };
         operator::not_operator_position(&tokens, walks, p, cpu)
     }
 
@@ -155,8 +162,15 @@ impl DisambiguateState {
 
     #[cpu_multiversion]
     #[inline(always)]
-    pub fn jsx_over_generic(&mut self, lex: Lex, lt: usize, cpu: impl Cpu) -> bool {
+    pub fn jsx_over_generic(
+        &mut self,
+        lex: Lex,
+        lt: usize,
+        ready: Option<&dyn Fn(usize) -> usize>,
+        cpu: impl Cpu,
+    ) -> bool {
         let (tokens, walks) = self.view_and_walks(lex, 0, cpu);
+        let tokens = TokensView { ready, ..tokens };
         type_context::jsx_over_generic(&tokens, walks, lt)
     }
 }

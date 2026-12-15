@@ -34,6 +34,12 @@ impl<'a> Bitmap<'a> {
         self.0[block_idx].get()
     }
 
+    /// Overwrite block block_idx.
+    #[inline(always)]
+    pub(super) fn store(self, block_idx: usize, value: u64) {
+        self.0[block_idx].set(value);
+    }
+
     #[cpu_multiversion]
     #[inline(always)]
     pub(super) fn get(self, i: usize, _cpu: impl Cpu) -> bool {
@@ -76,6 +82,26 @@ impl<'a> Bitmap<'a> {
         }
         let r = (w << 6) + inv.trailing_zeros() as usize;
         if r < n { r } else { n }
+    }
+
+    /// Like next0, reading only bits before ready(j), which makes them final and is past j.
+    #[cpu_multiversion]
+    #[inline(always)]
+    pub(super) fn next0_ready(
+        self,
+        mut i: usize,
+        n: usize,
+        mut ready: impl FnMut(usize) -> usize,
+        cpu: impl Cpu,
+    ) -> usize {
+        loop {
+            let lim = ready(i).min(n);
+            let e = self.next0(i, lim, cpu);
+            if e < lim || lim == n {
+                return e;
+            }
+            i = lim;
+        }
     }
 
     /// Last set bit before p.

@@ -12,7 +12,10 @@ use crate::pipeline::{
     source::Source,
 };
 
-use super::common::{find_line_terminator, mark_token};
+use super::{
+    Front,
+    common::{find_line_terminator, mark_token},
+};
 
 /// Lex the `//` line comment at `s`. Returns the resume index.
 #[cpu_multiversion]
@@ -23,10 +26,11 @@ pub(super) fn lex_line_comment(
     kinds: Kinds,
     s: usize,
     lanes: &mut Lanes,
+    front: &mut impl Front,
     cpu: impl Cpu,
 ) -> usize {
     let (end, license_at) = scan_line_comment(src, s + 2, cpu);
-    mark_token(token_start, kinds, s, end, TokenKind::LineComment, cpu);
+    mark_token(token_start, kinds, s, end, TokenKind::LineComment, front, cpu);
     if end < src.len() {
         token_start.set(end, cpu);
     }
@@ -52,6 +56,7 @@ pub(super) fn lex_block_comment(
     kinds: Kinds,
     s: usize,
     lanes: &mut Lanes,
+    front: &mut impl Front,
     cpu: impl Cpu,
 ) -> usize {
     let (e, mut saw_nl, license_at) = scan_block_comment(src, s + 2, cpu);
@@ -59,7 +64,7 @@ pub(super) fn lex_block_comment(
     if e >= src.len() {
         lanes.push_diag(s as u32, (src.len() - s) as u32, DiagCode::UnterminatedBlockComment);
     }
-    mark_token(token_start, kinds, s, end, TokenKind::BlockComment, cpu);
+    mark_token(token_start, kinds, s, end, TokenKind::BlockComment, front, cpu);
 
     let body = comment_body(src.bytes(), s as u32, end as u32, true, cpu);
     let m = if e < src.len() {
@@ -115,11 +120,12 @@ pub(super) fn lex_comment_at(
     kinds: Kinds,
     s: usize,
     lanes: &mut Lanes,
+    front: &mut impl Front,
     cpu: impl Cpu,
 ) -> usize {
     match (src[s], src[s + 1]) {
-        (b'/', b'*') => lex_block_comment(src, token_start, kinds, s, lanes, cpu),
-        (b'/', b'/') => lex_line_comment(src, token_start, kinds, s, lanes, cpu),
+        (b'/', b'*') => lex_block_comment(src, token_start, kinds, s, lanes, front, cpu),
+        (b'/', b'/') => lex_line_comment(src, token_start, kinds, s, lanes, front, cpu),
         _ => s + 1,
     }
 }
@@ -154,11 +160,12 @@ pub(super) fn lex_html_open_comment(
     s: usize,
     module: bool,
     lanes: &mut Lanes,
+    front: &mut impl Front,
 ) -> usize {
     if module {
         lanes.push_diag(s as u32, 4, DiagCode::HtmlCommentInModule);
     }
-    lex_html_comment(src, token_start, kinds, op_char, s, 4, CommentKind::HtmlOpen, lanes)
+    lex_html_comment(src, token_start, kinds, op_char, s, 4, CommentKind::HtmlOpen, lanes, front)
 }
 
 /// Annex B B.1.3: does the `>` at `s` end a `-->` that opens a comment? Only in a script, and
@@ -189,8 +196,19 @@ pub(super) fn lex_html_close_comment(
     op_char: Bitmap,
     s: usize,
     lanes: &mut Lanes,
+    front: &mut impl Front,
 ) -> usize {
-    lex_html_comment(src, token_start, kinds, op_char, s - 2, 3, CommentKind::HtmlClose, lanes)
+    lex_html_comment(
+        src,
+        token_start,
+        kinds,
+        op_char,
+        s - 2,
+        3,
+        CommentKind::HtmlClose,
+        lanes,
+        front,
+    )
 }
 
 /// Lex the HTML comment at start, which runs to the end of the line after its delimiter.
@@ -204,13 +222,14 @@ fn lex_html_comment(
     delimiter_len: usize,
     kind: CommentKind,
     lanes: &mut Lanes,
+    front: &mut impl Front,
 ) -> usize {
     let cpu = BASELINE;
 
     let body_start = start + delimiter_len;
     let end = find_line_terminator(src, body_start, cpu);
     token_start.set(start, cpu);
-    mark_token(token_start, kinds, start, end, TokenKind::LineComment, cpu);
+    mark_token(token_start, kinds, start, end, TokenKind::LineComment, front, cpu);
     if end < src.len() {
         token_start.set(end, cpu);
     }
