@@ -964,63 +964,45 @@ impl<'a> PeepholeOptimizations {
             return;
         }
         let span = e.span;
-        let args = &mut e.arguments;
-        let arg = match args.get_mut(0) {
-            None => None,
-            Some(arg) => match arg.as_expression_mut() {
-                Some(arg) => Some(arg),
-                None => return,
-            },
+        let arg = match e.arguments.as_mut_slice() {
+            [] => None,
+            [arg] if !arg.is_spread() => Some(arg.to_expression_mut()),
+            _ => return,
         };
-        let changed = match name {
+        let replacement = match (name, arg) {
             // `Boolean(a)` -> `!!(a)`
             // http://www.ecma-international.org/ecma-262/6.0/index.html#sec-boolean-constructor-boolean-value
             // and
             // http://www.ecma-international.org/ecma-262/6.0/index.html#sec-logical-not-operator-runtime-semantics-evaluation
-            "Boolean" => match arg {
-                None => Some(Expression::new_boolean_literal(span, false, ctx)),
-                Some(arg) => {
-                    let mut arg = arg.take_in(ctx);
-                    Self::minimize_expression_in_boolean_context(&mut arg, ctx);
-                    let arg =
-                        Expression::new_unary_expression(span, UnaryOperator::LogicalNot, arg, ctx);
-                    Some(Self::minimize_not(span, arg, ctx, false))
-                }
-            },
-            "String" => {
-                match arg {
-                    // `String()` -> `''`
-                    None => Some(Expression::new_string_literal(span, "", None, ctx)),
-                    Some(arg) => arg
-                        .evaluate_value_to_string(ctx)
-                        .filter(|_| !arg.may_have_side_effects(ctx))
-                        .map(|s| ctx.value_to_expr(e.span, ConstantValue::String(s))),
-                }
+            ("Boolean", None) => Expression::new_boolean_literal(span, false, ctx),
+            ("Boolean", Some(arg)) => {
+                let mut arg = arg.take_in(ctx);
+                Self::minimize_expression_in_boolean_context(&mut arg, ctx);
+                let arg =
+                    Expression::new_unary_expression(span, UnaryOperator::LogicalNot, arg, ctx);
+                Self::minimize_not(span, arg, ctx, false)
             }
-            "Number" => Some(Expression::new_numeric_literal(
-                span,
-                match arg {
-                    None => 0.0,
-                    Some(arg) => {
-                        match arg.to_number(ctx).filter(|_| !arg.may_have_side_effects(ctx)) {
-                            Some(n) => n,
-                            None => return,
-                        }
-                    }
-                },
-                None,
-                ctx,
-            )),
-            // `BigInt(1n)` -> `1n`
-            "BigInt" => match arg {
-                None => None,
-                Some(arg) => arg.is_big_int_literal().then(|| arg.take_in(ctx)),
-            },
-            _ => None,
+            ("String", None) => Expression::new_string_literal(span, "", None, ctx),
+            ("String", Some(arg)) => {
+                let Some(value) =
+                    arg.evaluate_value_to_string(ctx).filter(|_| !arg.may_have_side_effects(ctx))
+                else {
+                    return;
+                };
+                ctx.value_to_expr(span, ConstantValue::String(value))
+            }
+            ("Number", None) => Expression::new_number_0(span, ctx),
+            ("Number", Some(arg)) => {
+                let Some(value) = arg.to_number(ctx).filter(|_| !arg.may_have_side_effects(ctx))
+                else {
+                    return;
+                };
+                Expression::new_numeric_literal(span, value, None, ctx)
+            }
+            ("BigInt", Some(arg)) if arg.is_big_int_literal() => arg.take_in(ctx),
+            _ => return,
         };
-        if let Some(changed) = changed {
-            ctx.replace_expression(expr, changed);
-        }
+        ctx.replace_expression(expr, replacement);
     }
 
     /// `window.Object()`, `new Object()`, `Object()`  -> `{}`
