@@ -140,6 +140,10 @@ fn comment_attachment() {
         SourceType::mjs(),
     );
     cases.add("x = /* @__PURE__ */ new Foo();", SourceType::mjs());
+    cases.add("x = /* @__PURE__ */ (a());", SourceType::mjs());
+    cases.add("x = /* @__PURE__ */ (a().b);", SourceType::mjs());
+    cases.add("x = /* @__PURE__ */ (a().b)();", SourceType::mjs());
+    cases.add("x = /* @__PURE__ */ a().b().c;", SourceType::mjs());
     cases.add("const a = /* #__NO_SIDE_EFFECTS__ */ (() => {});", SourceType::mjs());
     cases.add("const a = /* #__NO_SIDE_EFFECTS__ */ (function() {});", SourceType::mjs());
     cases.add("const a = (/* #__NO_SIDE_EFFECTS__ */ x => x);", SourceType::mjs());
