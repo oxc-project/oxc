@@ -1978,14 +1978,12 @@ impl<'a, 'b> SingleUseSubstituter<'a, 'b> {
                 self.visit_expr(&mut private_field_expr.object)?;
             }
             Expression::CallExpression(call_expr) => {
-                let keep_indirect = call_expr.callee.is_specific_id(self.search_for)
-                    && (self.replacement.get_member_expr().is_some()
-                        || (!call_expr.optional && self.replacement.is_specific_id("eval")));
-                self.visit_callee(&mut call_expr.callee, keep_indirect)?;
+                let optional = call_expr.optional;
+                self.visit_callee(&mut call_expr.callee, !optional)?;
 
                 // Do not substitute our unconditionally-executed value into a branch
                 // unless the value itself has no side effects
-                if !self.replacement_has_side_effect || !call_expr.optional {
+                if !self.replacement_has_side_effect || !optional {
                     self.visit_arguments(&mut call_expr.arguments)?;
                 }
             }
@@ -2043,9 +2041,7 @@ impl<'a, 'b> SingleUseSubstituter<'a, 'b> {
                 }
             }
             Expression::TaggedTemplateExpression(tagged_expr) => {
-                let keep_indirect = tagged_expr.tag.is_specific_id(self.search_for)
-                    && self.replacement.get_member_expr().is_some();
-                self.visit_callee(&mut tagged_expr.tag, keep_indirect)?;
+                self.visit_callee(&mut tagged_expr.tag, false)?;
                 self.visit_expressions(&mut tagged_expr.quasi.expressions)?;
             }
             Expression::TemplateLiteral(template_literal) => {
@@ -2097,17 +2093,20 @@ impl<'a, 'b> SingleUseSubstituter<'a, 'b> {
     fn visit_callee(
         &mut self,
         callee: &mut Expression<'a>,
-        keep_indirect: bool,
+        can_be_direct_eval: bool,
     ) -> ControlFlow<bool> {
-        if let ControlFlow::Break(changed) = self.visit_expr(callee) {
-            if changed && keep_indirect {
-                self.ctx.replace_expression_with(callee, |callee, ctx| {
-                    PeepholeOptimizations::preserve_indirect_access(callee.span(), callee, ctx)
-                });
-            }
-            return ControlFlow::Break(changed);
+        let is_target = callee.is_specific_id(self.search_for);
+        let result = self.visit_expr(callee);
+        if is_target
+            && result == ControlFlow::Break(true)
+            && (callee.get_member_expr().is_some()
+                || (can_be_direct_eval && callee.is_specific_id("eval")))
+        {
+            self.ctx.replace_expression_with(callee, |callee, ctx| {
+                PeepholeOptimizations::preserve_indirect_access(callee.span(), callee, ctx)
+            });
         }
-        ControlFlow::Continue(())
+        result
     }
 
     fn visit_arguments(&mut self, args: &mut [Argument<'a>]) -> ControlFlow<bool> {
