@@ -374,6 +374,32 @@ describe("property mangling", () => {
     ]);
   });
 
+  it("accepts RegExps from another realm", () => {
+    const { include, exclude } = runInNewContext(
+      "({ include: /^_field/i, exclude: /^_fieldKeep$/ })",
+    );
+    expect(include).not.toBeInstanceOf(RegExp);
+    const ret = minifySync("test.js", "obj._FIELD; obj._fieldKeep; obj._other;", {
+      compress: false,
+      mangle: false,
+      mangleProps: { include, exclude },
+    });
+    expect(ret.errors).toHaveLength(0);
+    expect(ret.code).toBe("obj.e;obj._fieldKeep;obj._other;");
+  });
+
+  it.each([
+    ["a RegExp-like object", { source: "^_", flags: "" }],
+    ["RegExp.prototype", RegExp.prototype],
+    ["another realm's RegExp.prototype", runInNewContext("RegExp.prototype")],
+    ["an object inheriting from RegExp.prototype", Object.create(RegExp.prototype)],
+    ["a Proxy of a RegExp", new Proxy(/^_/, {})],
+  ])("rejects %s as a filter", (_, include) => {
+    expect(() =>
+      minifySync("test.js", "obj._field;", { mangleProps: { include: include as any } }),
+    ).toThrow("Expected a RegExp object");
+  });
+
   it("requires RegExp filters", () => {
     expect(() =>
       minifySync("test.js", "obj._field;", {
