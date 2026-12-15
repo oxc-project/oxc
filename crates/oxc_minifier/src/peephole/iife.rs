@@ -83,20 +83,14 @@ impl<'a> PeepholeOptimizations {
     fn is_expression_result_unused(ctx: &TraverseCtx<'a>) -> bool {
         match ctx.parent() {
             Ancestor::ExpressionStatementExpression(_) => true,
-            Ancestor::VariableDeclaratorInit(decl) => {
-                if !Self::can_remove_unused_declarators(ctx) {
-                    return false;
-                }
-                // `using` runs `[Symbol.dispose]` at scope exit.
-                let Ancestor::VariableDeclarationDeclarations(declaration) = ctx.ancestor(1) else {
-                    unreachable!();
-                };
-                if declaration.kind().is_using() {
-                    return false;
-                }
-                let BindingPattern::BindingIdentifier(ident) = decl.id() else {
-                    return false;
-                };
+            // `using` runs [Symbol.dispose] at scope exit even for unused bindings.
+            Ancestor::VariableDeclaratorInit(decl)
+                if Self::can_remove_unused_declarators(ctx)
+                    && let Ancestor::VariableDeclarationDeclarations(declaration) =
+                        ctx.ancestor(1)
+                    && !declaration.kind().is_using()
+                    && let BindingPattern::BindingIdentifier(ident) = decl.id() =>
+            {
                 Self::symbol_is_unused_by_count(ident.symbol_id(), ctx)
             }
             _ => false,
