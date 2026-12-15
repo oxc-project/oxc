@@ -101,7 +101,7 @@ use oxc_ast::{
 use oxc_data_structures::brands::{BrandOrigin, BrandScope, Unbranded};
 use oxc_diagnostics::Diagnostics;
 use oxc_span::{SourceType, Span};
-use oxc_syntax::module_record::ModuleRecord;
+use oxc_syntax::{module_record::ModuleRecord, node::NodeIdCounter};
 
 use crate::{
     ast_builder::ParserAstBuilder,
@@ -675,6 +675,25 @@ impl<'a> Source<'a> {
         self.parse_expression_with_options(ParseOptions::default())
     }
 
+    /// Parse an expression for insertion into an existing [`Program`], allocating
+    /// IDs from its `next_node_id` counter. A failed parse leaves the counter unchanged.
+    ///
+    /// # Errors
+    ///
+    /// Returns `Err` if the source has syntax errors, or is not valid UTF-8.
+    pub fn parse_expression_with_node_ids(
+        self,
+        next_node_id: NodeIdCounter<'_>,
+    ) -> Result<Expression<'a>, Diagnostics> {
+        let source = ValidSource::new(self).map_err(ParserDiagnostic::into_diagnostic)?;
+        ParserImpl::parse_expression(
+            source,
+            ParseOptions::default(),
+            NoTokensParserConfig,
+            Some(next_node_id),
+        )
+    }
+
     /// Parse this [`Source`] as a single [`Expression`], with the provided [`ParseOptions`].
     ///
     /// # Errors
@@ -725,7 +744,7 @@ impl<'a> Source<'a> {
                 source: ValidSource<'_>,
                 options: ParseOptions,
             ) -> Result<Expression<'_>, Diagnostics> {
-                ParserImpl::parse_expression(source, options, NoTokensParserConfig)
+                ParserImpl::parse_expression(source, options, NoTokensParserConfig, None)
             }
             parse(source, options)
         } else if config_any.is::<TokensParserConfig>() {
@@ -734,7 +753,7 @@ impl<'a> Source<'a> {
                 source: ValidSource<'_>,
                 options: ParseOptions,
             ) -> Result<Expression<'_>, Diagnostics> {
-                ParserImpl::parse_expression(source, options, TokensParserConfig)
+                ParserImpl::parse_expression(source, options, TokensParserConfig, None)
             }
             parse(source, options)
         } else if let Some(&config) = config_any.downcast_ref::<RuntimeParserConfig>() {
@@ -744,11 +763,11 @@ impl<'a> Source<'a> {
                 options: ParseOptions,
                 config: RuntimeParserConfig,
             ) -> Result<Expression<'_>, Diagnostics> {
-                ParserImpl::parse_expression(source, options, config)
+                ParserImpl::parse_expression(source, options, config, None)
             }
             parse(source, options, config)
         } else {
-            ParserImpl::parse_expression(source, options, config)
+            ParserImpl::parse_expression(source, options, config, None)
         }
     }
 }
@@ -975,6 +994,7 @@ impl<'a, C: ParserConfig> ParserImpl<'a, C> {
         source: ValidSource<'a>,
         options: ParseOptions,
         config: C,
+        next_node_id: Option<NodeIdCounter<'_>>,
     ) -> Result<Expression<'a>, Diagnostics> {
         /// Wrapper around `Result<Expression<'a>, Diagnostics>`.
         /// `Result<T, E>` is only [`Unbranded`] if `T` and `E` are. `Expression` and `Diagnostics`
@@ -991,7 +1011,13 @@ impl<'a, C: ParserConfig> ParserImpl<'a, C> {
 
         // See comments in `parse`
         BrandOrigin::scope_within(|brand_origin, brand_scope: BrandScope<'_, 'a>| {
-            let ret = ParserImpl::parse_expression_impl(source, options, config, brand_origin);
+            let ret = ParserImpl::parse_expression_impl(
+                source,
+                options,
+                config,
+                brand_origin,
+                next_node_id,
+            );
 
             // Change lifetime of the output from `'brand` back to `'a`
             brand_scope.extend_lifetime::<ExpressionParserReturn>(ExpressionParserReturn(ret)).0
@@ -1008,8 +1034,12 @@ impl<'a, C: ParserConfig> ParserImpl<'a, C> {
         options: ParseOptions,
         config: C,
         brand_origin: BrandOrigin<'a>,
+        next_node_id: Option<NodeIdCounter<'_>>,
     ) -> Result<Expression<'a>, Diagnostics> {
         let mut parser = Self::new(source, options, config, brand_origin);
+        if let Some(counter) = next_node_id {
+            parser.ast.next_node_id.set(counter.get());
+        }
 
         // Initialize by moving onto the first token
         parser.token = parser.lexer.first_token_without_hashbang();
@@ -1031,6 +1061,9 @@ impl<'a, C: ParserConfig> ParserImpl<'a, C> {
         if !errors.is_empty() {
             return Err(errors);
         }
+        if let Some(counter) = next_node_id {
+            counter.set(parser.ast.next_node_id.get());
+        }
         Ok(expr)
     }
 
@@ -1046,7 +1079,7 @@ impl<'a, C: ParserConfig> ParserImpl<'a, C> {
             self.parse_directives_and_statements(/* in_ts_namespace_body */ false);
 
         let span = Span::new(0, self.source_text.len() as u32);
-        let program = Program::new(
+        Program::new(
             span,
             self.source_type,
             self.source_text,
@@ -1056,9 +1089,7 @@ impl<'a, C: ParserConfig> ParserImpl<'a, C> {
             directives,
             statements,
             self,
-        );
-        program.next_node_id.set(self.ast.next_node_id());
-        program
+        )
     }
 
     fn default_context(source_type: SourceType, options: ParseOptions) -> Context {

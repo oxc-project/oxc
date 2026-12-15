@@ -444,7 +444,9 @@ fn get_struct_fn_params_and_fields(
                 return None;
             }
             Some(AutoField::NodeIdCounter) => {
-                fields.push(quote!( #param_ident: NodeIdCounter::new_in(builder.allocator()) ));
+                fields.push(quote!(
+                    #param_ident: NodeIdCounter::with_start_in(builder.next_node_id(), builder.allocator())
+                ));
                 return None;
             }
             None => {}
