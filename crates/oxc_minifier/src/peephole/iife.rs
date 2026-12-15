@@ -703,16 +703,18 @@ impl<'a> PeepholeOptimizations {
             }
         }
         ctx.dissolve_iife_scope(scope_id);
+        let block = |statements, scope| {
+            Statement::new_block_statement_with_scope_id(body.span, statements, scope, ctx)
+        };
         if !params.is_empty() {
-            let leading_let = match statements.first_mut() {
-                Some(Statement::VariableDeclaration(first))
-                    if parameter_scope == scope_id
-                        && ctx.options().join_vars
-                        && first.kind == VariableDeclarationKind::Let =>
-                {
-                    Some(first)
-                }
-                _ => None,
+            let leading_let = if parameter_scope == scope_id
+                && ctx.options().join_vars
+                && let Some(Statement::VariableDeclaration(first)) = statements.first_mut()
+                && first.kind == VariableDeclarationKind::Let
+            {
+                Some(first)
+            } else {
+                None
             };
             let capacity = params.items.len()
                 + leading_let.as_ref().map_or(0, |first| first.declarations.len());
@@ -731,32 +733,24 @@ impl<'a> PeepholeOptimizations {
                 declarations.append(&mut first.declarations);
                 first.declarations = declarations;
                 first.span = params.span;
-                return Some(Statement::new_block_statement_with_scope_id(
-                    body.span, statements, scope_id, ctx,
-                ));
-            }
-            let declaration = Statement::new_variable_declaration(
-                params.span,
-                VariableDeclarationKind::Let,
-                declarations,
-                false,
-                ctx,
-            );
-            if parameter_scope != scope_id {
-                let block = Statement::new_block_statement_with_scope_id(
-                    body.span, statements, scope_id, ctx,
-                );
-                let statements = ArenaVec::from_array_in([declaration, block], ctx);
-                return Some(Statement::new_block_statement_with_scope_id(
-                    body.span,
-                    statements,
-                    parameter_scope,
+            } else {
+                let declaration = Statement::new_variable_declaration(
+                    params.span,
+                    VariableDeclarationKind::Let,
+                    declarations,
+                    false,
                     ctx,
-                ));
+                );
+                if parameter_scope == scope_id {
+                    statements.insert(0, declaration);
+                } else {
+                    // Keep argument evaluation outside the body's shadowing bindings.
+                    statements =
+                        ArenaVec::from_array_in([declaration, block(statements, scope_id)], ctx);
+                }
             }
-            statements.insert(0, declaration);
         }
-        Some(Statement::new_block_statement_with_scope_id(body.span, statements, scope_id, ctx))
+        Some(block(statements, parameter_scope))
     }
 
     fn bind_iife_parameters(
