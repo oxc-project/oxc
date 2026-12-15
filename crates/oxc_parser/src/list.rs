@@ -5,9 +5,11 @@ use std::ops::ControlFlow;
 use oxc_allocator::{ArenaBox, ArenaVec};
 use oxc_ast::ast::BindingRestElement;
 use oxc_span::{GetSpan, Span};
+use oxc_syntax::node::GetNodeId;
 
 use crate::{
     ParserConfig as Config, ParserImpl,
+    comment_attachment::ListElement,
     diagnostics::{self, ParserDiagnostic},
     lexer::Kind,
 };
@@ -104,7 +106,41 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         list
     }
 
-    pub(crate) fn parse_delimited_list<F, T>(
+    /// Parse a `{ }` list of elements without separators: statements in a block, switch cases or
+    /// class elements. Comments are assigned as each element is parsed. With `SKIP_SEMICOLONS`, `;`
+    /// between elements is skipped, as in a class body, where it is an empty element with no node.
+    #[expect(clippy::inline_always)]
+    #[inline(always)]
+    pub(crate) fn parse_braced_list<const SKIP_SEMICOLONS: bool, T: ListElement<'a>>(
+        &mut self,
+        mut parse_element: impl FnMut(&mut Self) -> T,
+    ) -> ArenaVec<'a, T> {
+        let opening_span = self.cur_token().span();
+        self.expect(Kind::LCurly);
+        let mut list_comments = self.start_list_comments();
+        let list = self.collect_list(|p| {
+            loop {
+                if p.at(Kind::RCurly) || p.has_fatal_error() {
+                    return None;
+                }
+                if SKIP_SEMICOLONS && p.eat(Kind::Semicolon) {
+                    while p.eat(Kind::Semicolon) {}
+                    // Restart after empty class elements `;`; comments before them are assigned by
+                    // walking the enclosing class body.
+                    list_comments = p.start_list_comments();
+                    continue;
+                }
+                let element = parse_element(p);
+                p.finish_list_element_comments(&element, &mut list_comments);
+                return Some(element);
+            }
+        });
+        self.attach_comments_after_last(&list, Kind::RCurly);
+        self.expect_closing(Kind::RCurly, opening_span);
+        list
+    }
+
+    pub(crate) fn parse_delimited_list<F, T: GetSpan + GetNodeId>(
         &mut self,
         close: Kind,
         separator: Kind,
@@ -118,7 +154,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
     }
 
     /// Include an already parsed prefix without consuming a separator for it.
-    pub(crate) fn parse_delimited_list_with_prefix<F, T>(
+    pub(crate) fn parse_delimited_list_with_prefix<F, T: GetSpan + GetNodeId>(
         &mut self,
         mut first: Option<T>,
         close: Kind,
@@ -138,7 +174,11 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             if finished {
                 return None;
             }
-            let element = parse_element(p);
+            let element = if p.cur_token().follows_comment() {
+                p.parse_delimited_list_element_with_comments(&mut parse_element, opening_span.end)
+            } else {
+                parse_element(p)
+            };
             if let ControlFlow::Break(trailing) =
                 p.parse_delimited_list_separator(close, separator, opening_span)
             {
@@ -220,7 +260,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
                         p.set_fatal_error(error);
                         return None;
                     }
-                    p.bump_any();
+                    p.advance(Kind::Comma);
                     let kind = p.cur_kind();
                     if kind == close {
                         if rest.is_some() && !p.ctx.has_ambient() {

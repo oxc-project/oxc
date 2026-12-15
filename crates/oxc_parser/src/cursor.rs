@@ -273,7 +273,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
                 diagnostics::expect_conditional_alternative(self.cur_kind(), range, question_span);
             self.set_fatal_error(error);
         }
-        self.bump_any(); // bump `:`
+        self.advance(Kind::Colon);
     }
 
     /// Expect the next next token to be a `JsxChild`, i.e. `<` or `{` or `JSXText`
@@ -392,6 +392,10 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             has_fatal_error,
         } = checkpoint;
 
+        if self.has_assigned_comments() {
+            self.rewind_comments(prev_token_end, cur_token.start());
+        }
+
         // A fatal error set after the checkpoint is discarded. If it is a lexer error that
         // `set_unexpected` took from the lexer, give it back.
         if !has_fatal_error
@@ -422,6 +426,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         self.lexer.resume(&checkpoint.lexer);
         self.token = checkpoint.cur_token;
         self.prev_token_end = checkpoint.prev_token_end;
+        self.resume_comments();
     }
 
     pub(crate) fn lookahead<U>(&mut self, predicate: impl Fn(&mut ParserImpl<'a, C>) -> U) -> U {

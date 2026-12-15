@@ -10,7 +10,6 @@ use std::{path::Path, rc::Rc};
 
 use oxc_allocator::{Allocator, AllocatorPool};
 use oxc_ast::ast_kind::AST_TYPE_MAX;
-use oxc_ast_macros::ast;
 use oxc_data_structures::box_macros::boxed_array;
 use oxc_semantic::{AstNode, Semantic};
 
@@ -24,7 +23,10 @@ use std::{
 };
 
 #[cfg(all(target_pointer_width = "64", target_endian = "little"))]
-use oxc_allocator::{ArenaVec, CloneIn, TakeIn};
+use oxc_allocator::{
+    ArenaVec, CloneIn, TakeIn,
+    fixed_size::{ACTIVE_SIZE, RawTransferMetadata},
+};
 #[cfg(all(target_pointer_width = "64", target_endian = "little"))]
 use oxc_ast::ast::{Comment, CommentContent, CommentKind, Program};
 #[cfg(all(target_pointer_width = "64", target_endian = "little"))]
@@ -34,9 +36,9 @@ use oxc_diagnostics::OxcDiagnostic;
 #[cfg(all(target_pointer_width = "64", target_endian = "little"))]
 use oxc_estree_tokens::update_tokens_as_js;
 #[cfg(all(target_pointer_width = "64", target_endian = "little"))]
-use oxc_parser::Token;
+use oxc_parser::{Source, Token};
 #[cfg(all(target_pointer_width = "64", target_endian = "little"))]
-use oxc_span::Span;
+use oxc_span::{SourceType, Span};
 
 #[cfg(all(target_pointer_width = "64", target_endian = "little"))]
 use crate::external_linter::GlobalsAndEnvs;
@@ -66,8 +68,6 @@ pub mod rules;
 pub mod table;
 
 mod generated {
-    #[cfg(debug_assertions)]
-    mod assert_layouts;
     mod rule_runner_impls;
     pub mod rules_enum;
 }
@@ -668,7 +668,15 @@ impl Linter {
         // Copy source text to the fixed-size allocator.
         // We have to allocate source text first, because the JS deserializer expects source text
         // to be later in the buffer than all other strings in the AST, and the allocator bumps downwards.
-        let new_source_text = js_allocator.alloc_str(original_source_text);
+        //
+        // Copy it via `Source`, which writes `Source::PADDING` zero bytes after it.
+        // Nothing relies on that padding here at present, but source text parsed directly
+        // in a fixed-size allocator is always followed by padding, so make this path match.
+        // `into_str` cannot fail, because the `Source` was created from a `&str`.
+        let new_source_text =
+            Source::from_str(original_source_text, SourceType::default(), js_allocator)
+                .into_str()
+                .unwrap();
 
         // If file has a hashbang, add it to comments.
         // It will be converted to a `Shebang` comment on JS side.
@@ -773,6 +781,9 @@ impl Linter {
             Utf8ToUtf16::new(source_text)
         };
 
+        let (first_non_ascii_offset, last_non_ascii_char_end_offset) =
+            span_converter.non_ascii_offsets();
+
         // Convert the end of the (trimmed) source text to the UTF-16 offsets used by JS plugins.
         let mut source_text_utf16_len = source_text_utf8_end;
         if let Some(mut converter) = span_converter.converter() {
@@ -811,24 +822,23 @@ impl Linter {
         // Write offset of `Program` in metadata at end of buffer
         let is_ts = program.source_type.is_typescript();
         let is_jsx = program.source_type.is_jsx();
-        let metadata = RawTransferMetadata::new(
-            program_offset,
+        let metadata = RawTransferMetadata {
+            data_offset: program_offset,
+            tokens_offset,
+            tokens_len,
+            first_non_ascii_offset,
+            last_non_ascii_char_end_offset,
             is_ts,
             is_jsx,
             has_bom,
-            tokens_offset,
-            tokens_len,
-        );
-        // `RawTransferMetadata` sits immediately before `FixedSizeAllocatorMetadata` in the chunk.
-        // SAFETY: `Allocator` was created by `FixedSizeAllocator`, so the chunk has a valid
-        // `FixedSizeAllocatorMetadata` and a `RawTransferMetadata`-sized region right before it.
+        };
+        // `RawTransferMetadata` is at offset `ACTIVE_SIZE` in the block, immediately before the `ChunkFooter`.
+        // SAFETY: `Allocator` was created by `FixedSizeAllocator`, so it's a fixed-size allocator,
+        // and its block has a `RawTransferMetadata`-sized region at offset `ACTIVE_SIZE`.
         // The position is aligned for `RawTransferMetadata`.
         unsafe {
-            let metadata_ptr = allocator
-                .fixed_size_metadata_ptr()
-                .cast::<u8>()
-                .sub(size_of::<RawTransferMetadata>())
-                .cast::<RawTransferMetadata>();
+            let metadata_ptr =
+                allocator.fixed_size_block_ptr().add(ACTIVE_SIZE).cast::<RawTransferMetadata>();
             debug_assert!(
                 metadata_ptr.addr().get().is_multiple_of(align_of::<RawTransferMetadata>())
             );
@@ -1015,44 +1025,5 @@ impl Linter {
     #[cfg(all(target_pointer_width = "64", target_endian = "little"))]
     fn duration_from_millis(duration_ms: f64) -> Option<Duration> {
         Duration::try_from_secs_f64(duration_ms / 1000.0).ok()
-    }
-}
-
-/// Metadata written to end of buffer.
-///
-/// Duplicate of `RawTransferMetadata` in `napi/parser/src/raw_transfer_types.rs`.
-/// Any changes made here also need to be made there.
-/// `oxc_ast_tools` checks that the 2 copies are identical.
-#[ast]
-pub struct RawTransferMetadata2 {
-    /// Offset of `Program` within buffer.
-    /// Note: In `RawTransferMetadata` (in `napi/parser`), this field is offset of `RawTransferData`,
-    /// but here it's offset of `Program`.
-    pub data_offset: u32,
-    /// `true` if AST is TypeScript.
-    pub is_ts: bool,
-    /// `true` if AST is JSX.
-    pub is_jsx: bool,
-    /// `true` if source text has a BOM.
-    pub has_bom: bool,
-    /// Offset of lexer `Token`s within buffer.
-    pub tokens_offset: u32,
-    /// Number of lexer `Token`s.
-    pub tokens_len: u32,
-}
-
-use RawTransferMetadata2 as RawTransferMetadata;
-
-impl RawTransferMetadata {
-    pub fn new(
-        data_offset: u32,
-        is_ts: bool,
-        is_jsx: bool,
-        has_bom: bool,
-        tokens_offset: u32,
-        tokens_len: u32,
-    ) -> Self {
-        #[expect(clippy::inconsistent_struct_constructor)] // `#[ast]` macro reorders fields
-        Self { data_offset, is_ts, is_jsx, has_bom, tokens_offset, tokens_len }
     }
 }

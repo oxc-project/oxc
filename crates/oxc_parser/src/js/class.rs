@@ -77,21 +77,23 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             start = d.span.start;
         }
 
-        let id = if self.cur_kind().is_binding_identifier()
-            && !(self.at(Kind::Implements)
+        let cur_kind = self.cur_kind();
+        let id = if cur_kind == Kind::Ident {
+            Some(self.parse_plain_binding_identifier())
+        } else if cur_kind.is_binding_identifier()
+            && !(cur_kind == Kind::Implements
                 && self.lexer.peek_token().kind().is_identifier_or_keyword())
         {
-            Some(self.parse_known_binding_identifier())
+            let id = self.parse_known_binding_identifier();
+            // A class name may not be a reserved type name, but only in TypeScript
+            // (`class string {}` is valid JavaScript).
+            if self.is_ts {
+                self.check_reserved_type_name(cur_kind, id.span, "Class");
+            }
+            Some(id)
         } else {
             None
         };
-        // A class name may not be a reserved type name, but only in TypeScript
-        // (`class string {}` is valid JavaScript).
-        if self.is_ts
-            && let Some(id) = &id
-        {
-            self.check_reserved_type_name(id, "Class");
-        }
 
         let type_parameters =
             if self.is_ts { self.parse_ts_type_parameters_with_variance() } else { None };
@@ -150,6 +152,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             match self.cur_kind() {
                 Kind::Extends => {
                     let duplicate_extends = extends.is_some();
+                    let checkpoint = duplicate_extends.then(|| self.comment_checkpoint());
                     if duplicate_extends {
                         self.error(diagnostics::extends_clause_already_seen(
                             self.cur_token().span(),
@@ -161,7 +164,9 @@ impl<'a, C: Config> ParserImpl<'a, C> {
                         ));
                     }
                     let parsed_extends = parse_extends_clause(self);
-                    if !duplicate_extends {
+                    if let Some(checkpoint) = checkpoint {
+                        self.discard_comments(checkpoint);
+                    } else {
                         extends = Some(parsed_extends);
                     }
                 }
@@ -203,6 +208,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         // additional entries for the existing multiple-superclass diagnostics.
         let mut extends = BufferedVec::new(ArenaVec::new_in(self));
         loop {
+            let checkpoint = (!extends.is_empty()).then(|| self.comment_checkpoint());
             let start = self.cur_start();
             let extend = self.parse_lhs_expression_or_higher();
             if self.fatal_error.is_some() {
@@ -210,6 +216,9 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             }
             let (extend, type_argument) = split_unparenthesized_instantiation(extend, start);
             let type_argument = type_argument.or_else(|| self.try_parse_type_arguments());
+            if let Some(checkpoint) = checkpoint {
+                self.discard_comments(checkpoint);
+            }
 
             extends.push((extend, type_argument));
 
@@ -224,16 +233,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
     fn parse_class_body(&mut self) -> ArenaBox<'a, ClassBody<'a>> {
         let start = self.cur_start();
         let class_elements = self.context_remove(Context::Decorator, |p| {
-            p.parse_normal_list_breakable(Kind::LCurly, Kind::RCurly, |p| {
-                // Skip empty class element `;`
-                if p.eat(Kind::Semicolon) {
-                    while p.eat(Kind::Semicolon) {}
-                    if p.at(Kind::RCurly) {
-                        return None;
-                    }
-                }
-                Some(Self::parse_class_element(p))
-            })
+            p.parse_braced_list::<true, _>(Self::parse_class_element)
         });
         ClassBody::boxed(self.end_span(start), class_elements, self)
     }
@@ -292,10 +292,8 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         );
 
         // static { block }
-        if self.at(Kind::Static) && self.lexer.peek_token().kind() == Kind::LCurly {
-            for decorator in decorators {
-                self.error(diagnostics::decorators_are_not_valid_here(decorator.span));
-            }
+        if self.at(Kind::Static) && self.eat_if_next(|next| next.kind() == Kind::LCurly) {
+            self.report_decorators_not_valid_here(decorators);
             self.verify_modifiers(
                 &modifiers,
                 ModifierKinds::none(),
@@ -354,9 +352,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         // Index signatures exist only in TypeScript. As in tsc, `[async x` starts one there, so an
         // `async x => x` computed key is an error in TypeScript.
         if self.is_ts && self.is_index_signature() {
-            for decorator in decorators {
-                self.error(diagnostics::decorators_are_not_valid_here(decorator.span));
-            }
+            self.report_decorators_not_valid_here(decorators);
 
             // No modifiers except `static` and `readonly` are valid here
             self.verify_modifiers(
@@ -431,7 +427,6 @@ impl<'a, C: Config> ParserImpl<'a, C> {
     /// `ClassStaticBlockStatementList` :
     ///    `StatementList`[~Yield, +Await, ~Return]
     fn parse_class_static_block(&mut self, start: u32) -> ClassElement<'a> {
-        self.bump_any(); // bump `static`
         let block = self.context(
             Context::In | Context::Await | Context::NewTarget,
             Context::Yield | Context::Return,
@@ -449,7 +444,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         modifiers: &Modifiers,
         decorators: ArenaVec<'a, Decorator<'a>>,
     ) -> ClassElement<'a> {
-        let type_annotation = if self.is_ts { self.parse_ts_type_annotation() } else { None };
+        let type_annotation = self.parse_ts_type_annotation();
         let value = self.eat(Kind::Eq).then(|| {
             self.context(
                 Context::In | Context::NewTarget,
@@ -547,15 +542,20 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             ModifierKinds::all_except([
                 ModifierKind::Async,
                 ModifierKind::Declare,
+                ModifierKind::Readonly,
                 ModifierKind::Accessor,
             ]),
             false,
-            |modifier, allowed| {
-                if modifier.kind == ModifierKind::Accessor {
-                    diagnostics::accessor_only_on_property_declaration(modifier, allowed)
-                } else {
-                    diagnostics::modifier_cannot_be_used_here(modifier, allowed)
+            |modifier, allowed| match modifier.kind {
+                ModifierKind::Readonly => {
+                    diagnostics::modifier_only_on_property_declaration_or_index_signature(
+                        modifier, allowed,
+                    )
                 }
+                ModifierKind::Accessor => {
+                    diagnostics::accessor_only_on_property_declaration(modifier, allowed)
+                }
+                _ => diagnostics::modifier_cannot_be_used_here(modifier, allowed),
             },
         );
         ClassElement::MethodDefinition(method_definition)
@@ -767,7 +767,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         modifiers: &Modifiers,
         decorators: ArenaVec<'a, Decorator<'a>>,
     ) -> ClassElement<'a> {
-        let type_annotation = if self.is_ts { self.parse_ts_type_annotation() } else { None };
+        let type_annotation = self.parse_ts_type_annotation();
         // Initializer[+In, ?Yield, ?Await]opt
         // `new.target` is allowed in a class field initializer, and `await` in it is not
         // top-level `await`.

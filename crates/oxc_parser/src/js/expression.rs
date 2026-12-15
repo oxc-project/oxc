@@ -1,14 +1,14 @@
 use std::num::NonZeroU32;
 
 use cow_utils::CowUtils;
-use oxc_allocator::{ArenaBox, ArenaVec, GetAllocator};
+use oxc_allocator::{Address, ArenaBox, ArenaVec, GetAddress, GetAllocator};
 use oxc_ast::ast::*;
 use oxc_data_structures::buffered_vec::BufferedVec;
 #[cfg(feature = "regular_expression")]
 use oxc_regular_expression::ast::Pattern;
 use oxc_span::{GetSpan, Span};
 use oxc_str::{Ident, JSStr, Str};
-use oxc_syntax::precedence::Precedence;
+use oxc_syntax::{node::NodeId, precedence::Precedence};
 
 use super::{
     grammar::CoverGrammar,
@@ -246,7 +246,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
     pub(crate) fn parse_private_identifier(&mut self) -> PrivateIdentifier<'a> {
         let span = self.cur_token().span();
         let name = self.ident(self.cur_string());
-        self.bump_any();
+        self.advance(Kind::PrivateIdentifier);
         PrivateIdentifier::new(span, name, self)
     }
 
@@ -294,18 +294,15 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         }
         let kind = self.cur_kind();
         match kind {
-            // Fast path: `Ident` is already classified as a valid identifier reference.
-            Kind::Ident => self.parse_plain_identifier_expression(),
             Kind::Function => self.parse_function_expression(self.cur_start(), false),
-            Kind::Async
-                if {
-                    let token = self.lexer.peek_token();
-                    token.kind() == Kind::Function && !token.is_on_new_line()
-                } =>
-            {
+            Kind::Async => {
                 let start = self.cur_start();
-                self.bump_any();
-                self.parse_function_expression(start, true)
+                if self.eat_if_next(|next| next.kind() == Kind::Function && !next.is_on_new_line())
+                {
+                    self.parse_function_expression(start, true)
+                } else {
+                    self.parse_identifier_expression()
+                }
             }
             // ArrayLiteral
             Kind::LBrack => self.parse_array_expression(),
@@ -389,14 +386,14 @@ impl<'a, C: Config> ParserImpl<'a, C> {
                 arrow_expr.pife = true;
                 if let Some(comments) = no_side_effects_comments {
                     arrow_expr.pure = true;
-                    self.lexer.trivia_builder.mark_no_side_effects_comments_applied(comments);
+                    self.apply_no_side_effects_comments(comments, arrow_expr.node_id());
                 }
             }
             Expression::FunctionExpression(func_expr) => {
                 func_expr.pife = true;
                 if let Some(comments) = no_side_effects_comments {
                     func_expr.pure = true;
-                    self.lexer.trivia_builder.mark_no_side_effects_comments_applied(comments);
+                    self.apply_no_side_effects_comments(comments, func_expr.node_id());
                 }
             }
             _ => {}
@@ -566,7 +563,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         } else {
             JSStr::from(&raw[1..raw.len() - 1])
         };
-        self.bump_any();
+        self.advance(Kind::Str);
         StringLiteral::new(span, value, Some(Str::from(raw)), self)
     }
 
@@ -729,7 +726,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             Some(raw.into())
         };
 
-        self.bump_any();
+        self.advance(cur_kind);
 
         let mut span = self.end_span(start);
         span.start += 1;
@@ -816,16 +813,25 @@ impl<'a, C: Config> ParserImpl<'a, C> {
 
     /// Section 13.3 Left-Hand-Side Expression
     pub(crate) fn parse_lhs_expression_or_higher(&mut self) -> Expression<'a> {
-        self.with_pure_comments(Self::parse_lhs_expression_or_higher_impl)
+        let pure_comments = self.lexer.trivia_builder.previous_token_pure_comments();
+        self.parse_lhs_expression_with_pure_comments(pure_comments)
     }
 
     #[expect(clippy::inline_always)]
     #[inline(always)]
-    fn parse_lhs_expression_or_higher_impl(&mut self) -> Expression<'a> {
+    fn parse_lhs_expression_with_pure_comments(
+        &mut self,
+        pure_comments: Option<(u32, NonZeroU32)>,
+    ) -> Expression<'a> {
         let start = self.cur_start();
         // `MemberExpression`
         let primary = self.parse_primary_expression();
-        self.parse_lhs_expression_rest(start, primary)
+        let primary_address = primary.address();
+        let mut expr = self.parse_lhs_expression_rest(start, primary);
+        if let Some(comments) = pure_comments {
+            self.apply_pure_comments_to_call(comments, &mut expr, primary_address);
+        }
+        expr
     }
 
     #[inline]
@@ -860,16 +866,17 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         self.map_to_chain_expression(span, lhs)
     }
 
+    /// Parse a TS type assertion `<T>expr`, applying pure comments before `<` to the result.
+    ///
+    /// There is no primary to stop at, so the walk looks through member accesses in the operand
+    /// (`/* #__PURE__ */ <T>(a().b)` marks `a()`).
     #[expect(clippy::inline_always)]
     #[inline(always)]
-    fn with_pure_comments(
-        &mut self,
-        parse: impl FnOnce(&mut Self) -> Expression<'a>,
-    ) -> Expression<'a> {
+    fn parse_ts_type_assertion_with_pure_comments(&mut self) -> Expression<'a> {
         let pure_comments = self.lexer.trivia_builder.previous_token_pure_comments();
-        let mut expr = parse(self);
+        let mut expr = self.parse_ts_type_assertion();
         if let Some(comments) = pure_comments {
-            self.apply_pure_comments_to_call(comments, &mut expr);
+            self.apply_pure_comments_to_call(comments, &mut expr, Address::DUMMY);
         }
         expr
     }
@@ -1087,7 +1094,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         optional: bool,
     ) -> Expression<'a> {
         self.bump_any(); // advance `[`
-        let property = self.context_add(Context::In, Self::parse_expr);
+        let property = self.parse_after_delimiter(|p| p.context_add(Context::In, Self::parse_expr));
         self.expect(Kind::RBrack);
         Expression::new_computed_member_expression(
             self.end_span(lhs_start),
@@ -1212,7 +1219,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             }
 
             if question_dot {
-                if self.is_ts {
+                if self.is_ts && matches!(self.cur_kind(), Kind::LAngle | Kind::ShiftLeft) {
                     if let Some(args) = self.parse_type_arguments_in_expression() {
                         type_arguments = Some(args);
                     } else {
@@ -1372,7 +1379,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             // which parses the JSX element.)
             Kind::LAngle if !self.source_type.is_jsx() => {
                 if self.is_ts {
-                    self.with_pure_comments(Self::parse_ts_type_assertion)
+                    self.parse_ts_type_assertion_with_pure_comments()
                 } else {
                     self.parse_jsx_in_non_jsx_error()
                 }
@@ -1382,23 +1389,6 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             Kind::Await => self.parse_await_expression(lhs_start),
             // `UnaryExpression : UpdateExpression` — a `LeftHandSideExpression` with an optional
             // prefix or postfix `++`/`--`. e.g. `a`, `f()`, `a++`, `++a`
-            _ => self.parse_update_expression(lhs_start),
-        }
-    }
-
-    pub(crate) fn parse_simple_unary_expression(&mut self, lhs_start: u32) -> Expression<'a> {
-        match self.cur_kind() {
-            kind if kind.is_unary_operator() => self.parse_unary_expression(),
-            Kind::LAngle => {
-                if self.source_type.is_jsx() {
-                    return self.parse_jsx_operand();
-                }
-                if self.is_ts {
-                    return self.with_pure_comments(Self::parse_ts_type_assertion);
-                }
-                self.parse_jsx_in_non_jsx_error()
-            }
-            Kind::Await => self.parse_await_expression(lhs_start),
             _ => self.parse_update_expression(lhs_start),
         }
     }
@@ -1414,7 +1404,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         let start = self.cur_start();
         let operator = map_unary_operator(self.cur_kind());
         self.bump_any();
-        let argument = self.parse_simple_unary_expression(self.cur_start());
+        let argument = self.parse_unary_expression_or_higher(self.cur_start());
         Expression::new_unary_expression(self.end_span(start), operator, argument, self)
     }
 
@@ -1426,8 +1416,8 @@ impl<'a, C: Config> ParserImpl<'a, C> {
     ) -> Expression<'a> {
         let lhs_start = self.cur_start();
 
-        let lhs_parenthesized = self.at(Kind::LParen);
         let kind = self.cur_kind();
+        let lhs_parenthesized = kind == Kind::LParen;
         let lhs = if kind == Kind::Ident {
             // Identifiers cannot start a unary or prefix-update expression. Parse their
             // suffixes directly, keeping pure annotations inside the postfix update.
@@ -1449,7 +1439,11 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             self.parse_primary_expression_rest(lhs_start, primary, pure_comments)
         };
 
-        if kind_to_precedence(self.cur_kind()).is_none() {
+        let next_kind = self.cur_kind();
+        let Some(next_precedence) = kind_to_precedence(next_kind) else {
+            return lhs;
+        };
+        if next_precedence <= lhs_precedence && !matches!(next_kind, Kind::Star2 | Kind::RAngle) {
             return lhs;
         }
         self.parse_binary_expression_rest(lhs_start, lhs, lhs_parenthesized, lhs_precedence)
@@ -1463,6 +1457,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         primary: Expression<'a>,
         pure_comments: Option<(u32, NonZeroU32)>,
     ) -> Expression<'a> {
+        let primary_address = primary.address();
         let has_lhs_rest = match self.cur_kind() {
             Kind::Dot
             | Kind::LBrack
@@ -1476,7 +1471,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         let mut lhs =
             if has_lhs_rest { self.parse_lhs_expression_rest(start, primary) } else { primary };
         if let Some(comments) = pure_comments {
-            self.apply_pure_comments_to_call(comments, &mut lhs);
+            self.apply_pure_comments_to_call(comments, &mut lhs, primary_address);
         }
         self.parse_postfix_update_expression(start, lhs)
     }
@@ -1688,8 +1683,8 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         let no_side_effects_comments =
             self.lexer.trivia_builder.previous_token_no_side_effects_comments();
         let start = self.cur_start();
-        let lhs_parenthesized = self.at(Kind::LParen);
         let kind = self.cur_kind();
+        let lhs_parenthesized = kind == Kind::LParen;
         let lhs = if matches!(kind, Kind::Ident | Kind::This) || kind.is_literal() {
             let pure_comments = self.lexer.trivia_builder.previous_token_pure_comments();
             let primary = match kind {
@@ -1709,9 +1704,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
                             && let Expression::ArrowFunctionExpression(func) = &mut arrow_expr
                         {
                             func.pure = true;
-                            self.lexer
-                                .trivia_builder
-                                .mark_no_side_effects_comments_applied(comments);
+                            self.apply_no_side_effects_comments(comments, func.node_id());
                         }
                         return arrow_expr;
                     }
@@ -1819,7 +1812,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
                         && let Expression::ArrowFunctionExpression(func) = &mut arrow_expr
                     {
                         func.pure = true;
-                        self.lexer.trivia_builder.mark_no_side_effects_comments_applied(comments);
+                        self.apply_no_side_effects_comments(comments, func.node_id());
                     }
                     return arrow_expr;
                 }
@@ -1844,7 +1837,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
                 && let Expression::ArrowFunctionExpression(func) = &mut arrow_expr
             {
                 func.pure = true;
-                self.lexer.trivia_builder.mark_no_side_effects_comments_applied(comments);
+                self.apply_no_side_effects_comments(comments, func.node_id());
             }
             return arrow_expr;
         }
@@ -1858,7 +1851,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             );
         }
 
-        let mut expr = if self.at(Kind::Question) {
+        let mut expr = if kind == Kind::Question {
             self.parse_conditional_expression_rest(start, lhs, allow_return_type_in_arrow_function)
         } else {
             lhs
@@ -1923,9 +1916,11 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         &mut self,
         comments: (u32, NonZeroU32),
         expr: &mut Expression<'a>,
+        primary: Address,
     ) {
-        if Self::set_pure_on_call_or_new_expr(expr) {
+        if let Some(node_id) = Self::set_pure_on_call_or_new_expr(expr, primary) {
             self.lexer.trivia_builder.mark_pure_comments_applied(comments);
+            self.attach_annotation_comments(comments.0, comments.1.get(), node_id);
         }
     }
 
@@ -1936,53 +1931,83 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         comments: (u32, NonZeroU32),
         expr: &mut Expression<'a>,
     ) {
-        if Self::set_pure_on_function_expr(expr) {
-            self.lexer.trivia_builder.mark_no_side_effects_comments_applied(comments);
+        if let Some(node_id) = Self::set_pure_on_function_expr(expr) {
+            self.apply_no_side_effects_comments(comments, node_id);
         }
     }
 
-    fn set_pure_on_call_or_new_expr(expr: &mut Expression<'a>) -> bool {
-        match expr.get_inner_expression_mut() {
-            Expression::CallExpression(call_expr) => {
-                call_expr.pure = true;
-                true
-            }
-            Expression::NewExpression(new_expr) => {
-                new_expr.pure = true;
-                true
-            }
-            expr @ match_member_expression!(Expression) => {
-                Self::set_pure_on_call_or_new_expr(expr.to_member_expression_mut().object_mut())
-            }
-            Expression::ChainExpression(chain_expr) => match &mut chain_expr.expression {
-                ChainElement::CallExpression(call_expr) => {
+    pub(super) fn apply_no_side_effects_comments(
+        &mut self,
+        comments: (u32, NonZeroU32),
+        node_id: NodeId,
+    ) {
+        self.lexer.trivia_builder.mark_no_side_effects_comments_applied(comments);
+        self.attach_annotation_comments(comments.0, comments.1.get(), node_id);
+    }
+
+    /// Mark the call or `new` that a pure annotation before `expr` refers to.
+    ///
+    /// Walk inward through member accesses to the first call or `new`. For example,
+    /// `/* #__PURE__ */ a().b().c` marks `a().b()`, not `a()`.
+    ///
+    /// Inside the primary expression, unwrap parentheses and TS wrappers but not member
+    /// accesses: `/* #__PURE__ */ (a().b)` must not mark `a()`. Identify the primary by
+    /// address so the same boundary works with `preserve_parens: false`.
+    /// <https://github.com/javascript-compiler-hints/compiler-notations-spec/blob/main/pure-notation/pure-notation-spec.md>
+    fn set_pure_on_call_or_new_expr(expr: &mut Expression<'a>, primary: Address) -> Option<NodeId> {
+        let mut expr = expr;
+        let mut in_primary = false;
+        loop {
+            in_primary |= expr.address() == primary;
+            expr = match expr {
+                Expression::CallExpression(call_expr) => {
                     call_expr.pure = true;
-                    true
+                    return Some(call_expr.node_id());
                 }
-                element @ match_member_expression!(ChainElement) => {
-                    Self::set_pure_on_call_or_new_expr(
-                        element.to_member_expression_mut().object_mut(),
-                    )
+                Expression::NewExpression(new_expr) => {
+                    new_expr.pure = true;
+                    return Some(new_expr.node_id());
                 }
-                ChainElement::TSNonNullExpression(non_null_expr) => {
-                    Self::set_pure_on_call_or_new_expr(&mut non_null_expr.expression)
+                expr @ match_member_expression!(Expression) if !in_primary => {
+                    expr.to_member_expression_mut().object_mut()
                 }
-            },
-            _ => false,
+                Expression::ChainExpression(chain_expr) => match &mut chain_expr.expression {
+                    ChainElement::CallExpression(call_expr) => {
+                        call_expr.pure = true;
+                        return Some(call_expr.node_id());
+                    }
+                    element @ match_member_expression!(ChainElement) if !in_primary => {
+                        element.to_member_expression_mut().object_mut()
+                    }
+                    ChainElement::TSNonNullExpression(non_null_expr) => {
+                        &mut non_null_expr.expression
+                    }
+                    _ => return None,
+                },
+                // Step through one wrapper at a time, so the walk cannot skip past the primary
+                // (`(a().b)!.c`).
+                Expression::ParenthesizedExpression(e) => &mut e.expression,
+                Expression::TSAsExpression(e) => &mut e.expression,
+                Expression::TSSatisfiesExpression(e) => &mut e.expression,
+                Expression::TSInstantiationExpression(e) => &mut e.expression,
+                Expression::TSNonNullExpression(e) => &mut e.expression,
+                Expression::TSTypeAssertion(e) => &mut e.expression,
+                _ => return None,
+            };
         }
     }
 
-    pub(crate) fn set_pure_on_function_expr(expr: &mut Expression<'a>) -> bool {
+    pub(crate) fn set_pure_on_function_expr(expr: &mut Expression<'a>) -> Option<NodeId> {
         match expr {
             Expression::FunctionExpression(func) => {
                 func.pure = true;
-                true
+                Some(func.node_id())
             }
             Expression::ArrowFunctionExpression(func) => {
                 func.pure = true;
-                true
+                Some(func.node_id())
             }
-            _ => false,
+            _ => None,
         }
     }
 
@@ -2245,6 +2270,16 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             diagnostics::decorator_expression_not_parenthesized(expr.span())
         };
         self.error(error);
+    }
+
+    pub(crate) fn report_decorators_not_valid_here(
+        &mut self,
+        decorators: ArenaVec<'a, Decorator<'a>>,
+    ) {
+        for decorator in decorators {
+            self.error(diagnostics::decorators_are_not_valid_here(decorator.span));
+            self.unassign_comments(decorator.span);
+        }
     }
 
     fn is_yield_expression(&mut self) -> bool {

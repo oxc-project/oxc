@@ -11,13 +11,12 @@ use tower_lsp_server::gen_lsp_types::{
 use tracing::{debug, error, warn};
 
 use oxc_allocator::AllocatorPool;
+use oxc_formatter::{Source, SourceType};
 use oxc_language_server::{
     Capabilities, ClientMessage, LanguageId, TextDocument, Tool, ToolBuildResult, ToolBuilder,
     ToolRestartChanges, offset_to_position, uri_utils::uri_to_file_path,
     utils::normalize_user_config_path_to_watch_pattern,
 };
-use oxc_parser::Source;
-use oxc_span::SourceType;
 
 use crate::core::{
     ConfigScopes, ExternalServices, FormatPlan, FormatResult, JsConfigLoaderCb, Language,

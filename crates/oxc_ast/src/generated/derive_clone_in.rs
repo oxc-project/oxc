@@ -34,6 +34,7 @@ impl<'new_alloc> CloneIn<'new_alloc> for Program<'_> {
                 &self.scope_id,
                 with_semantic_ids,
             ),
+            next_node_id: CloneIn::clone_in_impl(&self.next_node_id, with_semantic_ids, allocator),
         }
     }
 }
@@ -5193,6 +5194,7 @@ impl<'new_alloc> CloneIn<'new_alloc> for TSExternalModuleDeclaration<'_> {
             node_id: CloneIn::clone_in_impl(&self.node_id, with_semantic_ids, allocator),
             span: CloneIn::clone_in_impl(&self.span, with_semantic_ids, allocator),
             id: CloneIn::clone_in_impl(&self.id, with_semantic_ids, allocator),
+            attributes: CloneIn::clone_in_impl(&self.attributes, with_semantic_ids, allocator),
             body: CloneIn::clone_in_impl(&self.body, with_semantic_ids, allocator),
             declare: CloneIn::clone_in_impl(&self.declare, with_semantic_ids, allocator),
             scope_id: oxc_syntax::semantic_id::SemanticId::clone_cell_option_id(
@@ -5909,7 +5911,10 @@ impl<'new_alloc> CloneIn<'new_alloc> for Comment {
         Comment {
             span: CloneIn::clone_in_impl(&self.span, with_semantic_ids, allocator),
             attached_to: CloneIn::clone_in_impl(&self.attached_to, with_semantic_ids, allocator),
-            node_id: CloneIn::clone_in_impl(&self.node_id, with_semantic_ids, allocator),
+            node_id: oxc_syntax::semantic_id::SemanticId::clone_cell_option_id(
+                &self.node_id,
+                with_semantic_ids,
+            ),
             placement: CloneIn::clone_in_impl(&self.placement, with_semantic_ids, allocator),
             kind: CloneIn::clone_in_impl(&self.kind, with_semantic_ids, allocator),
             position: CloneIn::clone_in_impl(&self.position, with_semantic_ids, allocator),

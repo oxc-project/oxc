@@ -213,3 +213,48 @@ source: crates/oxc_linter/src/tester.rs
    ·                                          ╰── 'a' is declared here
    ╰────
   help: Did you mean to use this variable?
+
+  ⚠ eslint(no-unused-vars): Variable 'sum' is assigned a value but never used. Unused variables should start with a '_'.
+   ╭─[no_unused_vars.tsx:1:36]
+ 1 │ export function total(items) { let sum = 0; for (const item of items) { sum += item; } }
+   ·                                    ─┬─                                  ─┬─
+   ·                                     │                                    ╰── it was last assigned here
+   ·                                     ╰── 'sum' is declared here
+   ╰────
+  help: Did you mean to use this variable?
+
+  ⚠ eslint(no-unused-vars): Variable 'n' is assigned a value but never used. Unused variables should start with a '_'.
+   ╭─[no_unused_vars.tsx:1:36]
+ 1 │ export function count(items) { let n = 0; for (let i = 0; i < items.length; i++) { n++; } }
+   ·                                    ┬                                               ┬
+   ·                                    │                                               ╰── it was last assigned here
+   ·                                    ╰── 'n' is declared here
+   ╰────
+  help: Did you mean to use this variable?
+
+  ⚠ eslint(no-unused-vars): Variable 'sum' is assigned a value but never used. Unused variables should start with a '_'.
+   ╭─[no_unused_vars.tsx:1:40]
+ 1 │ export function whileLoop(items) { let sum = 0; while (items.length) { sum += items.pop(); } }
+   ·                                        ─┬─                             ─┬─
+   ·                                         │                               ╰── it was last assigned here
+   ·                                         ╰── 'sum' is declared here
+   ╰────
+  help: Did you mean to use this variable?
+
+  ⚠ eslint(no-unused-vars): Variable 'n' is assigned a value but never used. Unused variables should start with a '_'.
+   ╭─[no_unused_vars.tsx:1:41]
+ 1 │ export function doWhileLoop(cond) { let n = 0; do { n++; } while (cond); }
+   ·                                         ┬           ┬
+   ·                                         │           ╰── it was last assigned here
+   ·                                         ╰── 'n' is declared here
+   ╰────
+  help: Did you mean to use this variable?
+
+  ⚠ eslint(no-unused-vars): Variable 'n' is assigned a value but never used. Unused variables should start with a '_'.
+   ╭─[no_unused_vars.tsx:1:38]
+ 1 │ export function forInLoop(obj) { let n = 0; for (const k in obj) { n++; void k; } }
+   ·                                      ┬                             ┬
+   ·                                      │                             ╰── it was last assigned here
+   ·                                      ╰── 'n' is declared here
+   ╰────
+  help: Did you mean to use this variable?

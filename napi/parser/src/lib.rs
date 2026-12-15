@@ -1,6 +1,6 @@
 use std::mem;
 
-use napi::{Task, bindgen_prelude::AsyncTask};
+use napi::{Env, Task, bindgen_prelude::AsyncTask};
 use napi_derive::napi;
 
 use oxc::{
@@ -27,17 +27,13 @@ pub use types::*;
 mod raw_transfer;
 mod raw_transfer_types;
 #[cfg(all(target_pointer_width = "64", target_endian = "little"))]
-pub use raw_transfer::{get_buffer_offset, parse_raw, parse_raw_sync};
+pub use raw_transfer::{commit_buffer, create_buffer, parse_raw, parse_raw_sync};
 
 mod generated {
     // Note: We intentionally don't import `generated/derive_estree.rs`. It's not needed.
     #[cfg(debug_assertions)]
     mod assert_layouts;
-    #[cfg(all(target_pointer_width = "64", target_endian = "little"))]
-    pub mod raw_transfer_constants;
 }
-#[cfg(all(target_pointer_width = "64", target_endian = "little"))]
-use generated::raw_transfer_constants;
 
 #[cfg(all(
     feature = "allocator",
@@ -76,8 +72,8 @@ fn get_ast_type(source_type: SourceType, options: &ParserOptions) -> AstType {
 ///
 /// @returns `true` if raw transfer is supported, otherwise `false`.
 #[napi]
-pub fn raw_transfer_supported() -> bool {
-    cfg!(all(target_pointer_width = "64", target_endian = "little"))
+pub fn raw_transfer_supported(env: Env) -> bool {
+    oxc_napi::raw_transfer_supported(env)
 }
 
 /// Async task for [`parse`].

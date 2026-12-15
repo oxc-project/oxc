@@ -108,6 +108,10 @@ impl Codegen<'_> {
         // Each retained comment can create at most one map entry. Reserving
         // this upper bound avoids incremental map growth while preprocessing.
         self.comments.reserve(comments.len());
+        // `Eof`, `Linked` and `External` print legal comments away from their position, so a
+        // JSDoc comment that is also a legal comment is not printed in place.
+        let legal_moved =
+            !matches!(self.options.comments.legal, LegalComment::None | LegalComment::Inline);
         for comment in comments {
             // The parser could not apply these annotations. Printing one is unsafe: once codegen
             // drops the parentheses that blocked it, the next parse can apply it to a node it never
@@ -135,7 +139,9 @@ impl Codegen<'_> {
             let mut add = false;
             if comment.is_leading() {
                 add = (comment.is_legal() && self.options.print_legal_comment())
-                    || (comment.is_jsdoc() && self.options.print_jsdoc_comment())
+                    || (comment.is_jsdoc()
+                        && self.options.print_jsdoc_comment()
+                        && !(legal_moved && comment.is_legal()))
                     || (comment.is_annotation() && self.options.print_annotation_comment())
                     || (comment.is_normal() && self.options.print_normal_comment());
             }

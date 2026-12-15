@@ -4,6 +4,25 @@ All notable changes to this package will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0).
 
+## [0.83.0] - 2026-12-14
+
+### 📚 Documentation
+
+- 29ef71b formatter: Put oxc's rules before Prettier and slim down FORMATTER_POLICY (#31313) (Yuji Sugiura)
+- 0423d00 formatter: Trim restated code and stale facts from AGENTS.md files (#31161) (Yuji Sugiura)
+
+## [0.82.0] - 2026-12-07
+
+### 🐛 Bug Fixes
+
+- 4c16782 formatter,formatter_json,formatter_graphql: Keep LS / PS as written in verbatim text (#30907) (Yuji Sugiura)
+
+### ⚡ Performance
+
+- b995f05 formatter: Optimize `normalize_newlines` (#30807) (overlookmotel)
+- cc7ae61 formatter: Normalize line endings directly into the arena (#30491) (overlookmotel)
+- 6dd70c8 formatter/json: Parse with `Source` (#30468) (overlookmotel)
+
 ## [0.81.0] - 2026-11-30
 
 ### 💥 BREAKING CHANGES

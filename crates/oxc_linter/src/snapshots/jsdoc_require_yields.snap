@@ -550,16 +550,6 @@ source: crates/oxc_linter/src/tester.rs
    ╭─[require_yields.tsx:5:29]
  4 │                                  */
  5 │ ╭─▶                             function * quux () {
- 6 │ │                                 abc?.[yield true].d?.e(yield true);
- 7 │ ╰─▶                             }
- 8 │                             
-   ╰────
-  help: Add `@yields` tag to the JSDoc comment.
-
-  ⚠ jsdoc(require-yields): Missing JSDoc `@yields` declaration for generator function.
-   ╭─[require_yields.tsx:5:29]
- 4 │                                  */
- 5 │ ╭─▶                             function * quux () {
  6 │ │                                 const [a = yield true] = arr;
  7 │ ╰─▶                             }
  8 │                             
@@ -593,4 +583,26 @@ source: crates/oxc_linter/src/tester.rs
    ·                                  ──────────
  5 │                                */
    ╰────
+  help: Add `@yields` tag to the JSDoc comment.
+
+  ⚠ jsdoc(require-yields): Missing JSDoc `@yields` declaration for generator function.
+    ╭─[require_yields.tsx:5:31]
+  4 │                                    */
+  5 │ ╭─▶                               function * count () {
+  6 │ │                                   yield 1;
+  7 │ │                                   yield 2;
+  8 │ │                                   yield 3;
+  9 │ ╰─▶                               }
+ 10 │                               
+    ╰────
+  help: Add `@yields` tag to the JSDoc comment.
+
+  ⚠ jsdoc(require-yields): Missing JSDoc `@yields` declaration for generator function.
+    ╭─[require_yields.tsx:7:31]
+  6 │                                    */
+  7 │ ╭─▶                               function * quux () {
+  8 │ │                                   abc?.[yield true].d?.e(yield true);
+  9 │ ╰─▶                               }
+ 10 │                               
+    ╰────
   help: Add `@yields` tag to the JSDoc comment.

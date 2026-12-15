@@ -4,12 +4,13 @@ use oxc_allocator::{ArenaBox, ArenaVec};
 use oxc_ast::ast::*;
 use oxc_span::{GetSpan, Span};
 use oxc_str::Str;
+use oxc_syntax::node::NodeId;
 
 use super::{VariableDeclarationParent, grammar::CoverGrammar};
 use crate::{
-    Context, ParserConfig as Config, ParserImpl, StatementContext, diagnostics,
-    lexer::Kind,
-    modifiers::{ModifierKind, Modifiers},
+    Context, ParserConfig as Config, ParserImpl, StatementContext,
+    comment_attachment::ListComments, diagnostics, lexer::Kind, modifiers::Modifiers,
+    top_level_await::TopLevelList,
 };
 
 impl<'a, C: Config> ParserImpl<'a, C> {
@@ -49,6 +50,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         let mut track_await_reparse = is_top_level && self.source_type.is_unambiguous();
 
         let mut expecting_directives = true;
+        let mut list_comments = self.start_list_comments();
         let mut statements = self.collect_list(|p| {
             while !p.has_fatal_error() && (is_top_level || !p.at(Kind::RCurly)) {
                 // Commit once module syntax is detected (`export` commits eagerly in
@@ -81,22 +83,26 @@ impl<'a, C: Config> ParserImpl<'a, C> {
                     let start = p.cur_start();
                     let expression = p.parse_expr();
                     p.asi();
-                    match ExpressionStatement::new(p.end_span(start), expression, p) {
-                        ExpressionStatement {
-                            span,
-                            expression: Expression::StringLiteral(string),
-                            ..
-                        } => {
+                    let span = p.end_span(start);
+                    match expression {
+                        Expression::StringLiteral(string) => {
                             let string = string.unbox();
                             let src = &p.source_text
                                 [string.span.start as usize + 1..string.span.end as usize - 1];
-                            directives.push(Directive::new(span, string, Str::from(src), p));
+                            let directive = Directive::new(span, string, Str::from(src), p);
+                            p.finish_list_element_comments(&directive, &mut list_comments);
+                            directives.push(directive);
                             continue;
                         }
-                        statement => Statement::ExpressionStatement(p.alloc(statement)),
+                        expression => {
+                            let statement =
+                                Statement::new_expression_statement(span, expression, p);
+                            p.finish_list_element_comments(&statement, &mut list_comments);
+                            statement
+                        }
                     }
                 } else {
-                    p.parse_statement_list_item(stmt_ctx)
+                    p.parse_statement_in_list(stmt_ctx, &mut list_comments)
                 };
 
                 // Record every statement from the first with an `await` identifier on
@@ -126,10 +132,36 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         });
 
         if is_top_level && !self.state.statement_checkpoints.is_empty() {
-            self.finish_top_level_statements(&mut statements, &mut reported_ambient_statement);
+            let list = TopLevelList { comments: &mut list_comments, directives: &directives };
+            self.finish_top_level_statements(
+                &mut statements,
+                list,
+                &mut reported_ambient_statement,
+            );
         }
 
+        if self.cur_token().follows_comment() {
+            let close = if is_top_level { Kind::Eof } else { Kind::RCurly };
+            if statements.is_empty() {
+                self.attach_comments_after_last(&directives, close);
+            } else {
+                self.attach_comments_after_last(&statements, close);
+            }
+        }
         (directives, statements)
+    }
+
+    /// Parse a statement in a statement list, and assign comments in and before it.
+    #[expect(clippy::inline_always)]
+    #[inline(always)]
+    pub(crate) fn parse_statement_in_list(
+        &mut self,
+        stmt_ctx: StatementContext,
+        list: &mut ListComments,
+    ) -> Statement<'a> {
+        let stmt = self.parse_statement_list_item(stmt_ctx);
+        self.finish_list_element_comments(&stmt, list);
+        stmt
     }
 
     /// `StatementListItem`[Yield, Await, Return] :
@@ -184,12 +216,12 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             Kind::Const => self.parse_const_statement(stmt_ctx),
             Kind::Using if self.is_using_declaration() => self.parse_using_statement(stmt_ctx),
             Kind::Await if self.is_using_statement() => self.parse_using_statement(stmt_ctx),
-            Kind::Interface
-            | Kind::Type
-            | Kind::Module
+            Kind::Interface if self.is_ts => self.parse_ts_interface_statement(stmt_ctx),
+            Kind::Type if self.is_ts => self.parse_ts_type_alias_statement(stmt_ctx),
+            Kind::Enum if self.is_ts => self.parse_ts_enum_statement(stmt_ctx),
+            Kind::Module
             | Kind::Namespace
             | Kind::Declare
-            | Kind::Enum
             | Kind::Private
             | Kind::Protected
             | Kind::Public
@@ -220,56 +252,56 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         comments: (u32, NonZeroU32),
         stmt: &mut Statement<'a>,
     ) {
-        if Self::set_pure_on_function_stmt(stmt) {
-            self.lexer.trivia_builder.mark_no_side_effects_comments_applied(comments);
+        if let Some(node_id) = Self::set_pure_on_function_stmt(stmt) {
+            self.apply_no_side_effects_comments(comments, node_id);
         }
     }
 
-    fn set_pure_on_function_stmt(stmt: &mut Statement<'a>) -> bool {
+    fn set_pure_on_function_stmt(stmt: &mut Statement<'a>) -> Option<NodeId> {
         match stmt {
             Statement::FunctionDeclaration(func) => {
                 func.pure = true;
-                true
+                Some(func.node_id())
             }
             Statement::ExportDefaultDeclaration(decl) => match &mut decl.declaration {
                 ExportDefaultDeclarationKind::FunctionExpression(func)
                 | ExportDefaultDeclarationKind::FunctionDeclaration(func) => {
                     func.pure = true;
-                    true
+                    Some(func.node_id())
                 }
                 ExportDefaultDeclarationKind::ArrowFunctionExpression(func) => {
                     func.pure = true;
-                    true
+                    Some(func.node_id())
                 }
-                _ => false,
+                _ => None,
             },
             Statement::ExportDeclaration(decl) => match &mut decl.declaration {
                 Declaration::FunctionDeclaration(func) => {
                     func.pure = true;
-                    true
+                    Some(func.node_id())
                 }
                 Declaration::VariableDeclaration(var_decl) if var_decl.kind.is_const() => {
                     if let Some(Some(expr)) = var_decl.declarations.first_mut().map(|d| &mut d.init)
                     {
                         Self::set_pure_on_function_expr(expr)
                     } else {
-                        false
+                        None
                     }
                 }
-                _ => false,
+                _ => None,
             },
             Statement::VariableDeclaration(var_decl) if var_decl.kind.is_const() => {
                 if let Some(Some(expr)) = var_decl.declarations.first_mut().map(|d| &mut d.init) {
                     Self::set_pure_on_function_expr(expr)
                 } else {
-                    false
+                    None
                 }
             }
-            _ => false,
+            _ => None,
         }
     }
 
-    pub(super) fn parse_expression_or_labeled_statement(&mut self) -> Statement<'a> {
+    pub(crate) fn parse_expression_or_labeled_statement(&mut self) -> Statement<'a> {
         let start = self.cur_start();
         let expr = self.parse_expr();
         // Section 14.13 Labelled Statement
@@ -289,7 +321,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
     /// Section 14.2 Block Statement
     pub(crate) fn parse_block(&mut self) -> BlockStatement<'a> {
         let start = self.cur_start();
-        let body = self.parse_normal_list(Kind::LCurly, Kind::RCurly, |p| {
+        let body = self.parse_braced_list::<false, _>(|p| {
             p.parse_statement_list_item(StatementContext::StatementList)
         });
         BlockStatement::new(self.end_span(start), body, self)
@@ -377,15 +409,12 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         // [+Await]
         let r#await = if self.at(Kind::Await) {
             if !self.ctx.has_await() {
-                let error = diagnostics::for_await_statement(self.cur_token().span());
-                if self.ctx.has_top_level() {
-                    // For `ModuleKind::Unambiguous`, defer the error until we know whether
-                    // this is a Module (where for-await is valid at top-level) or Script.
-                    self.error_on_script(error);
+                if self.ctx.has_top_level() && self.source_type.is_unambiguous() {
+                    // Top-level `for await` is module syntax in unambiguous mode.
+                    self.module_record_builder.set_module_syntax();
+                    self.set_await_context(true);
                 } else {
-                    // A module only permits await at top level, so an await loop inside a
-                    // non-async function is always invalid.
-                    self.error(error);
+                    self.error(diagnostics::for_await_statement(self.cur_token().span()));
                 }
             }
             self.bump_any();
@@ -397,13 +426,15 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         let parenthesis_opening_span = self.cur_token().span();
         self.expect(Kind::LParen);
 
-        // for (;..
-        if self.at(Kind::Semicolon) {
-            return self.parse_for_loop(for_start, parenthesis_opening_span, None, r#await);
-        }
+        let mut is_let = false;
+        let mut is_async = false;
+        let mut init_parenthesized = false;
 
-        // `for (const` | `for (var`
         match self.cur_kind() {
+            // `for (;..` or `for ()`
+            Kind::Semicolon | Kind::RParen => {
+                return self.parse_for_loop(for_start, parenthesis_opening_span, None, r#await);
+            }
             Kind::Const => {
                 let decl_start = self.cur_start();
                 self.bump_any();
@@ -440,54 +471,56 @@ impl<'a, C: Config> ParserImpl<'a, C> {
                     );
                 }
                 // Should be a relatively cold branch, since most tokens after `let` will be allowed in most files
+                is_let = true;
+            }
+            // [+Using, +Await] await [no LineTerminator here] using [no LineTerminator here] ForBinding[?Yield, ?Await, ~Pattern]
+            Kind::Await => {
+                if self.is_using_statement() {
+                    return self.parse_using_declaration_for_statement(
+                        for_start,
+                        parenthesis_opening_span,
+                        r#await,
+                    );
+                }
+            }
+            // [+Using] using [no LineTerminator here] ForBinding[?Yield, ?Await, ~Pattern]
+            Kind::Using => {
+                let checkpoint = self.lexer.checkpoint();
+                let next = self.lexer.next_token();
+                let is_using = !next.is_on_new_line() && {
+                    let kind = next.kind();
+                    // `for (using of` is only a using declaration if followed by `=`, `;`, or `:`
+                    // to distinguish from `for (using of collection)` which is a for-of loop.
+                    // An escaped `of` cannot be the delimiter, so it is parsed as the binding.
+                    if kind == Kind::Of && !next.escaped() {
+                        matches!(
+                            self.lexer.next_token().kind(),
+                            Kind::Eq | Kind::Semicolon | Kind::Colon
+                        )
+                    } else {
+                        kind.is_binding_identifier()
+                    }
+                };
+                self.lexer.rewind(checkpoint);
+                if is_using {
+                    return self.parse_using_declaration_for_statement(
+                        for_start,
+                        parenthesis_opening_span,
+                        r#await,
+                    );
+                }
+            }
+            // `async` is allowed as `for (async of ...)` if `async` is escaped
+            Kind::Async => {
+                is_async = !self.cur_token().escaped();
+            }
+            Kind::LParen => {
+                init_parenthesized = true;
             }
             _ => {}
         }
 
-        // [+Using, +Await] await [no LineTerminator here] using [no LineTerminator here] ForBinding[?Yield, ?Await, ~Pattern]
-        if self.at(Kind::Await) && self.is_using_statement() {
-            return self.parse_using_declaration_for_statement(
-                for_start,
-                parenthesis_opening_span,
-                r#await,
-            );
-        }
-
-        // [+Using] using [no LineTerminator here] ForBinding[?Yield, ?Await, ~Pattern]
-        if self.at(Kind::Using)
-            && self.lookahead(|p| {
-                p.bump_any(); // bump `using`
-                let token = p.cur_token();
-                if token.is_on_new_line() {
-                    return false;
-                }
-                let kind = token.kind();
-                // `for (using of` is only a using declaration if followed by `=`, `;`, or `:`
-                // to distinguish from `for (using of collection)` which is a for-of loop.
-                // An escaped `of` cannot be the delimiter, so it is parsed as the binding.
-                if kind == Kind::Of && !token.escaped() {
-                    p.bump_any(); // bump `of`
-                    return matches!(p.cur_kind(), Kind::Eq | Kind::Semicolon | Kind::Colon);
-                }
-                kind.is_binding_identifier()
-            })
-        {
-            return self.parse_using_declaration_for_statement(
-                for_start,
-                parenthesis_opening_span,
-                r#await,
-            );
-        }
-
-        if self.at(Kind::RParen) {
-            return self.parse_for_loop(for_start, parenthesis_opening_span, None, r#await);
-        }
-
-        let is_let = self.at(Kind::Let) && !self.cur_token().escaped();
-        // `async` is allowed as `for (async of ...)` if `async` is escaped
-        let is_async = self.at(Kind::Async) && !self.cur_token().escaped();
         let expr_start = self.cur_start();
-        let init_parenthesized = self.at(Kind::LParen);
 
         let init_expression = self.context_remove(Context::In, ParserImpl::parse_expr);
 
@@ -780,7 +813,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         // and report only the first duplicate, all in the single parsing pass.
         let mut first_default: Option<Span> = None;
         let mut reported_duplicate = false;
-        let cases = self.parse_normal_list(Kind::LCurly, Kind::RCurly, |p| {
+        let cases = self.parse_braced_list::<false, _>(|p| {
             let case = p.parse_switch_case();
             if case.test.is_none() {
                 match first_default {
@@ -815,6 +848,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             }
         };
         self.expect(Kind::Colon);
+        let mut list_comments = self.start_list_comments();
         let consequent = self.collect_list(|p| {
             let kind = p.cur_kind();
             if matches!(
@@ -824,7 +858,8 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             {
                 return None;
             }
-            let stmt = p.parse_statement_list_item(StatementContext::StatementList);
+            let stmt =
+                p.parse_statement_in_list(StatementContext::StatementList, &mut list_comments);
             if let Statement::VariableDeclaration(var_decl) = &stmt
                 && var_decl.kind.is_using()
             {
@@ -921,8 +956,11 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         let start = self.cur_start();
         self.bump_any();
         if self.is_ts && self.at(Kind::Enum) {
-            let modifiers = Modifiers::new_single(ModifierKind::Const, start);
-            Statement::from(self.parse_ts_enum_declaration(start, &modifiers))
+            Statement::TSEnumDeclaration(self.parse_ts_enum_declaration(
+                start,
+                &Modifiers::empty(),
+                true,
+            ))
         } else {
             self.parse_variable_statement(start, VariableDeclarationKind::Const, stmt_ctx)
         }
@@ -946,11 +984,9 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         }
     }
 
-    /// Parse statements that start with `sync`.
+    /// Parse statements that start with `async`.
     fn parse_async_statement(&mut self, start: u32, stmt_ctx: StatementContext) -> Statement<'a> {
-        let token = self.lexer.peek_token();
-        if token.kind() == Kind::Function && !token.is_on_new_line() {
-            self.bump_any(); // bump `async`
+        if self.eat_if_next(|next| next.kind() == Kind::Function && !next.is_on_new_line()) {
             return self.parse_function_declaration(start, /* async */ true, stmt_ctx);
         }
         if self.is_ts && self.at_start_of_ts_declaration() {

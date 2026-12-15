@@ -9,7 +9,7 @@ use crate::FormatElement;
 ///
 /// Its affixes are for the host to pick: one token for the child where it goes, which it prints as written
 /// (an ASCII lowercase name: `oxfmt_html_0_1_`).
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Placeholder<'p> {
     pub prefix: &'p str,
     pub suffix: &'p str,

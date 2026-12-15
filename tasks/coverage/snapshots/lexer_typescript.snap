@@ -1,7 +1,9 @@
-commit: 6327ae16
+commit: 9cb19ed1
 
 lexer_typescript Summary:
-AST Parsed     : 12880/12880 (100.00%)
-Positive Passed: 12879/12880 (99.99%)
+AST Parsed     : 12987/12987 (100.00%)
+Positive Passed: 12985/12987 (99.98%)
+Tokens: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/sourceMap-LineBreaks.ts
+
 Comments: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/unicodeLineSeparatorInMultilineComment.ts
 

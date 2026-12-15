@@ -1,11 +1,16 @@
 use oxc_allocator::Allocator;
+use oxc_ast::AstKind;
 use oxc_ast_visit::Visit;
 use oxc_codegen::{Codegen, CodegenOptions};
 use oxc_minifier::{CompressOptions, Compressor};
 use oxc_parser::{ParseOptions, Source};
-use oxc_semantic::SemanticBuilder;
-use oxc_span::SourceType;
-use oxc_transformer_plugins::{ReplaceGlobalDefines, ReplaceGlobalDefinesConfig};
+use oxc_semantic::{Scoping, SemanticBuilder};
+use oxc_span::{GetSpan, SPAN, SourceType};
+use oxc_syntax::node::NodeId;
+use oxc_transformer_plugins::{
+    InjectGlobalVariables, InjectGlobalVariablesConfig, InjectImport, ReplaceGlobalDefines,
+    ReplaceGlobalDefinesConfig,
+};
 
 use crate::codegen;
 
@@ -77,6 +82,42 @@ impl Visit<'_> for AssertAst {
 
 fn config<S: AsRef<str>>(defines: &[(S, S)]) -> ReplaceGlobalDefinesConfig {
     ReplaceGlobalDefinesConfig::new(defines).unwrap()
+}
+
+#[test]
+fn replacements_use_fresh_program_node_ids() {
+    struct CheckIds<'s> {
+        scoping: &'s Scoping,
+        fresh: std::ops::Range<usize>,
+        ids: rustc_hash::FxHashSet<NodeId>,
+    }
+
+    impl Visit<'_> for CheckIds<'_> {
+        fn enter_node(&mut self, kind: AstKind<'_>) {
+            assert!(self.ids.insert(kind.node_id()), "duplicate ID on {kind:?}");
+            if kind.span() == SPAN {
+                assert!(self.fresh.contains(&kind.node_id().index()));
+                if let AstKind::IdentifierReference(ident) = kind {
+                    let reference = self.scoping.get_reference(ident.reference_id.get().unwrap());
+                    assert_eq!(reference.node_id(), ident.node_id.get());
+                }
+            }
+        }
+    }
+
+    let allocator = Allocator::default();
+    let source = "foo(/*keep*/ x); DEBUG; DEBUG; OUT = 0;";
+    let mut program = Source::from_str(source, SourceType::mjs(), &allocator).parse().program;
+    let scoping = SemanticBuilder::new_compiler().build(&program).semantic.into_scoping();
+    let first_fresh = program.next_node_id.get();
+    let defines = config(&[("DEBUG", "1 + 2"), ("OUT", "target.value")]);
+    let ret = ReplaceGlobalDefines::new(&allocator, defines).build(scoping, &mut program);
+    assert!(ret.changed);
+    let fresh = first_fresh as usize..program.next_node_id.get() as usize;
+    let mut check =
+        CheckIds { scoping: &ret.scoping, fresh, ids: rustc_hash::FxHashSet::default() };
+    check.visit_program(&program);
+    assert_eq!(check.ids.iter().filter(|id| check.fresh.contains(&id.index())).count(), 9);
 }
 
 #[test]
@@ -537,6 +578,13 @@ console.log(
         "console.log([a = 0,b.c = 0,b['c'] = 0], [ident = 0,ident = 0,ident = 0], [dot.chain = 0,dot.chain = 0,dot.chain = 0\n]);",
         &config,
     );
+    // `test` rebuilds the scoping when the AST changed, which would hide a replacement that has
+    // no references.
+    test_define_only(
+        "d = 0; e.f = 0; e['f'] = 0; g = 0; h.i = 0; h['i'] = 0",
+        "ident = 0; ident = 0; ident = 0; dot.chain = 0; dot.chain = 0; dot.chain = 0",
+        &config,
+    );
 }
 
 #[test]
@@ -566,6 +614,31 @@ fn declare_const_assignment_target_bailout() {
         "declare const IS_PROD: boolean; IS_PROD = 0;",
         &config,
     );
+}
+
+#[test]
+fn assignment_target_bailout_keeps_scoping() {
+    // `bar()` and `baz()` are not valid assignment targets, so the LHS stays as it is. The
+    // scoping must not get references for `bar` and `baz`, which are not in the AST, or an inject
+    // that runs next on this scoping adds imports that nothing uses.
+    let c = config(&[("FOO", "bar()"), ("a.b", "baz()")]);
+    let inject = InjectGlobalVariablesConfig::new(vec![
+        InjectImport::default_specifier("bar", "bar"),
+        InjectImport::default_specifier("baz", "baz"),
+    ]);
+    for source_text in ["FOO = 0", "a.b = 0", "a['b'] = 0"] {
+        let allocator = Allocator::default();
+        let mut program =
+            Source::from_str(source_text, SourceType::mjs(), &allocator).parse().program;
+        let scoping = SemanticBuilder::new().build(&program).semantic.into_scoping();
+        let references_len = scoping.references_len();
+        let ret = ReplaceGlobalDefines::new(&allocator, c.clone()).build(scoping, &mut program);
+        assert!(!ret.changed, "for source {source_text}");
+        assert_eq!(ret.scoping.references_len(), references_len, "for source {source_text}");
+        let ret =
+            InjectGlobalVariables::new(&allocator, inject.clone()).build(ret.scoping, &mut program);
+        assert!(!ret.changed, "for source {source_text}");
+    }
 }
 
 #[test]

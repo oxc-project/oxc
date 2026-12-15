@@ -4,6 +4,66 @@ All notable changes to this package will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0).
 
+## [0.83.0] - 2026-12-14
+
+### 💥 BREAKING CHANGES
+
+- 753cafc oxfmt: [**BREAKING**] Format `.astro` natively (#31008) (Yuji Sugiura)
+
+### 🚀 Features
+
+- f24f40a oxfmt: Bump prettier to 3.10.2 and prettier-plugin-svelte to 4.2.0 (#31113) (Yuji Sugiura)
+- c80ac13 formatter: Write a host's markup in embedded JS, and print what the host masks as it wrote it (#30913) (Yuji Sugiura)
+- affb481 formatter: Format Angular 22.3's `++` and `--`, and bump `oxc-htmlish-parser` to 0.0.17 (#31105) (Yuji Sugiura)
+
+### 🐛 Bug Fixes
+
+- 19123e2 formatter_core,formatter: Keep the escape of a `${` split across embedded texts (#31296) (Yuji Sugiura)
+- 132e911 formatter: Print a suppressed directive's `;` per `semi`, and put a suppressed node's added `;` before its same-line comment (#31117) (Yuji Sugiura)
+- f549b31 formatter_core,formatter: Resolve host IR spliced into an embedded child against the host's roots (#30940) (Yuji Sugiura)
+
+### ⚡ Performance
+
+- 9649180 formatter: Avoid interning type arguments in `speculate_will_break` (#31233) (Cameron)
+
+### 📚 Documentation
+
+- 29ef71b formatter: Put oxc's rules before Prettier and slim down FORMATTER_POLICY (#31313) (Yuji Sugiura)
+- 0423d00 formatter: Trim restated code and stale facts from AGENTS.md files (#31161) (Yuji Sugiura)
+
+## [0.82.0] - 2026-12-07
+
+### 💥 BREAKING CHANGES
+
+- 03897f7 formatter: [**BREAKING**] `format_with_session` take `Source`, parse JS/TS in place in `oxfmt` (#30467) (overlookmotel)
+- f4efe96 formatter: [**BREAKING**] `format` and `parse_for_format` take `Source` (#30466) (overlookmotel)
+- 3d81e40 ast: [**BREAKING**] Add `Elision` to `ArrayPattern` elements (#30607) (Yuji Sugiura)
+- 5b041eb ast: [**BREAKING**] Add `Elision` to `ArrayAssignmentTarget` elements (#30606) (Yuji Sugiura)
+
+### 🚀 Features
+
+- 09412d3 formatter_core,formatter,oxfmt: Format a part in the host's own language under `embeddedLanguageFormatting: off`, its syntax error reported (#30800) (Yuji Sugiura)
+- ee6af97 parser: Support attributes on ambient modules (#26247) (Cameron)
+- 5865752 formatter,formatter_htmlish/angular: Print every pipe expr in `oxc_formatter` (#30712) (Yuji Sugiura)
+
+### 🐛 Bug Fixes
+
+- 286b765 formatter: Print ambient module attributes like import attributes (#30910) (Yuji Sugiura)
+- 4c16782 formatter,formatter_json,formatter_graphql: Keep LS / PS as written in verbatim text (#30907) (Yuji Sugiura)
+- 306856d formatter: Add parentheses to JSDoc rest types which need them (#30476) (overlookmotel)
+- f636cd7 formatter: Keep comments after a JSDoc cast's parens outside them (#30612) (Yuji Sugiura)
+
+### ⚡ Performance
+
+- b995f05 formatter: Optimize `normalize_newlines` (#30807) (overlookmotel)
+- 288f5ee formatter: Reduce string copies in `format_type_via_formatter` (#30475) (overlookmotel)
+- cc7ae61 formatter: Normalize line endings directly into the arena (#30491) (overlookmotel)
+- 5efa233 formatter: Write call arguments in place instead of interning them (#28463) (Yuji Sugiura)
+
+### 📚 Documentation
+
+- 9a513f7 formatter: Record first-argument dangling comment hug and `new` last-argument function divergences (#30669) (Yuji Sugiura)
+
 ## [0.81.0] - 2026-11-30
 
 ### 💥 BREAKING CHANGES

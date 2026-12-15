@@ -819,3 +819,118 @@ fn renamed_label_records_original_name() {
         .collect::<Vec<_>>();
     assert_eq!(names, [(0, 0, "outer"), (9, 15, "outer")]);
 }
+
+/// Resolve the last column of every generated line, like a source map consumer: the last
+/// mapping at or before that column on the same line. `None` means the position has no
+/// original position, either because no mapping reaches it or because it is deliberately unmapped.
+fn resolve_line_ends(code: &str, map: &oxc_sourcemap::SourceMap) -> Vec<Option<(u32, u32)>> {
+    let table = map.generate_lookup_table();
+    code.lines()
+        .enumerate()
+        .map(|(line, text)| {
+            let line = u32::try_from(line).unwrap();
+            let column = u32::try_from(text.len().saturating_sub(1)).unwrap();
+            map.lookup_token(&table, line, column)
+                .filter(|token| token.get_source_id().is_some())
+                .map(|token| (token.get_src_line(), token.get_src_col()))
+        })
+        .collect()
+}
+
+/// Print `source_text`, and resolve the end of every generated line with [`resolve_line_ends`].
+fn print_and_resolve_line_ends(
+    source_text: &str,
+    minify: bool,
+) -> (String, Vec<Option<(u32, u32)>>) {
+    let allocator = Allocator::default();
+    let ret = Source::from_str(source_text, SourceType::mjs(), &allocator).parse();
+    assert!(ret.diagnostics.is_empty(), "parse errors: {:?}", ret.diagnostics);
+    let ret = Codegen::new()
+        .with_options(CodegenOptions { minify, ..default_options() })
+        .build(&ret.program);
+    let lines = resolve_line_ends(&ret.code, &ret.map.unwrap());
+    (ret.code, lines)
+}
+
+// Generated lines which no mapping reaches are covered by a mapping at column 0, which repeats
+// the previous mapping, as esbuild does. Without it, coverage tools such as Istanbul drop the
+// statements which end on such a line. https://github.com/oxc-project/oxc/issues/31191
+#[test]
+fn template_literal_lines_are_covered() {
+    let source = "import gql from \"g\";\nexport const fragment = gql`\n  fragment Example on Thing {\n    id\n  }\n`;\nfoo();\n";
+    let (code, lines) = print_and_resolve_line_ends(source, false);
+    assert_eq!(code, source);
+    // The continuation lines of the template, up to the closing backtick, map to the template.
+    let template = Some((1, 27));
+    assert_eq!(
+        lines,
+        [Some((0, 16)), template, template, template, template, template, Some((6, 4))]
+    );
+
+    // Minified output too.
+    let (code, lines) = print_and_resolve_line_ends("let t = `a\nb\nc`;\nfoo(t);", true);
+    assert_eq!(code, "let t=`a\nb\nc`;foo(t);");
+    let template = Some((0, 8));
+    assert_eq!(lines, [template, template, Some((3, 5))]);
+}
+
+#[test]
+fn comment_lines_are_covered() {
+    let source = "/* leading\n   comment */\nfunction f() {\n  /* multi\n     line */\n  return `a\nb`;\n}\n";
+    let (code, lines) = print_and_resolve_line_ends(source, false);
+    assert_eq!(
+        code,
+        "/* leading\ncomment */\nfunction f() {\n\t/* multi\n\tline */\n\treturn `a\nb`;\n}\n"
+    );
+    let body = Some((2, 13));
+    let template = Some((5, 9));
+    assert_eq!(
+        lines,
+        [
+            // Nothing is mapped before the first mapping.
+            None,
+            None,
+            body,
+            // The comment lines repeat the mapping of the `{` before them.
+            body,
+            body,
+            template,
+            template,
+            Some((7, 0)),
+        ]
+    );
+}
+
+// Output which the printer deliberately leaves unmapped is not covered: a line left after an
+// unmapped segment stays unmapped.
+#[test]
+fn unmapped_output_lines_are_not_covered() {
+    let source = "wrap(() => { a(); });\nafter();";
+    let allocator = Allocator::default();
+    let parsed = Source::from_str(source, SourceType::mjs(), &allocator).parse();
+    assert!(parsed.diagnostics.is_empty());
+    let mut program = parsed.program;
+    let Statement::ExpressionStatement(statement) = &mut program.body[0] else {
+        unreachable!();
+    };
+    let Expression::CallExpression(call) = &mut statement.expression else {
+        unreachable!();
+    };
+    call.span = Span::default();
+    let Some(Expression::ArrowFunctionExpression(arrow)) = call.arguments[0].as_expression_mut()
+    else {
+        unreachable!();
+    };
+    arrow.span = Span::default();
+    let ArrowFunctionBody::FunctionBody(body) = &mut arrow.body else {
+        unreachable!();
+    };
+    body.span = Span::default();
+    let output = Codegen::new().with_options(default_options()).build(&program);
+    assert_eq!(output.code, "wrap(() => {\n\ta();\n});\nafter();\n");
+    let map = output.map.unwrap();
+    assert_eq!(
+        resolve_line_ends(&output.code, &map),
+        [Some((0, 0)), Some((0, 15)), None, Some((1, 6))]
+    );
+}

@@ -13,14 +13,14 @@ use crate::{
 #[test]
 fn infinite_numeric_literals() {
     use oxc_allocator::Allocator;
-    use oxc_ast::{ast::*, builder::AstBuilder};
+    use oxc_ast::{ast::*, builder::DummyAstBuilder};
     use oxc_codegen::{Codegen, Context, Gen};
     use oxc_span::SPAN;
 
     test_ts("type T = { 2e308: 2e308 };", "type T = {\n\t2e308: 2e308;\n};\n");
 
     let allocator = Allocator::new();
-    let ast = AstBuilder::new(&allocator);
+    let ast = DummyAstBuilder::new(&allocator);
     let key = PropertyKey::new_static_numeric_literal(SPAN, f64::INFINITY, None, &ast);
     let literal = TSLiteral::new_numeric_literal(SPAN, f64::INFINITY, None, &ast);
     let ctx = Context::default().with_typescript();
@@ -150,6 +150,27 @@ fn quoted_type_import_names() {
     min(r#"import { type "a\u0062" as ab } from "m";"#, r#"import{type ab}from"m";"#);
     min(r#"import type { foo as foo } from "m";"#, r#"import type{foo}from"m";"#);
     min(r#"import { type foo as foo } from "m";"#, r#"import{type foo}from"m";"#);
+}
+
+#[test]
+fn ambient_module_import_attributes() {
+    let source = r#"declare module "*.css" with { type: "css", "format": "module" } {}
+declare module "*.empty" with {} {}
+declare module "*.text" with { type: "text" };
+declare module "*.config" with { mode: "strict" } {}"#;
+
+    test_options_with_source_type(
+        source,
+        "declare module \"*.css\" with {\n\ttype: \"css\";\n\t\"format\": \"module\";\n} {}\ndeclare module \"*.empty\" with {} {}\ndeclare module \"*.text\" with {\n\ttype: \"text\";\n};\ndeclare module \"*.config\" with {\n\tmode: \"strict\";\n} {}\n",
+        SourceType::ts(),
+        default_options(),
+    );
+    test_options_with_source_type(
+        source,
+        "declare module \"*.css\"with{type:\"css\";\"format\":\"module\";}{}declare module \"*.empty\"with{}{}declare module \"*.text\"with{type:\"text\";};declare module \"*.config\"with{mode:\"strict\";}{}",
+        SourceType::ts(),
+        CodegenOptions::minify(),
+    );
 }
 
 #[test]
@@ -642,9 +663,15 @@ fn decorator_parens_with_preserve_parens_off() {
             "class A {\n\t#x;\n\t@a.#x.y m() {}\n\t@(f().#x) n() {}\n}\n",
         ),
         ("@(a.b<T>()) class C {}", "@a.b<T>() class C {}\n"),
+        ("@(function() {}) class C {}", "@(function() {}) class C {}\n"),
+        ("@(() => {}) class C {}", "@(() => {}) class C {}\n"),
+        ("@((function() {}) as any) class C {}", "@((function() {}) as any) class C {}\n"),
+        ("@((() => {}) as any) class C {}", "@((() => {}) as any) class C {}\n"),
     ] {
         test_with_parse_options(source, expected, parse_options);
     }
+    test_ts("@((function() {}) as any) class C {}", "@((function() {}) as any) class C {}\n");
+    test_ts("@((() => {}) as any) class C {}", "@((() => {}) as any) class C {}\n");
 }
 
 #[test]

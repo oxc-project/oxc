@@ -4,6 +4,104 @@ All notable changes to this package will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0).
 
+## [0.163.0] - 2026-12-14
+
+### 🚀 Features
+
+- 53649e2 minifier: Unwrap IIFEs with local declarations (#31329) (Cameron)
+- 27887f2 minifier: Inline small functions with control flow at nested direct calls (#31289) (Cameron)
+- bffc6f0 minifier: Inline single-use function declarations at direct calls in nested functions (#31214) (Cameron)
+- c5451a7 napi/parser: Stabilize raw transfer (#31189) (overlookmotel)
+- 6f11f75 napi/parser, linter/plugins: Make raw transfer supported on all NodeJS versions and Bun (#31166) (overlookmotel)
+- b963584 allocator, napi/parser, oxlint/plugins: Fixed-size allocators use `mmap` on Linux (#31150) (overlookmotel)
+
+### 🐛 Bug Fixes
+
+- 782bd2c napi/parser, linter/plugins: `rawTransferSupported` return false for Electron (#31077) (overlookmotel)
+- 43f1bc2 parser: Allow type arguments on a new line in class `implements` clauses (#30981) (Yuji Sugiura)
+- 6d02d2a parser: Report errors for `readonly` on getters and setters (#30980) (Yuji Sugiura)
+- 3648ea7 napi/parser, linter/plugins: Create raw transfer buffers on Rust side (#30892) (overlookmotel)
+- 52ef403 parser: Parse `keyof.`, `unique.`, `readonly.`, and `infer.` as qualified type names (#30931) (Cameron)
+- c11b890 parser: Promote top-level `for await` to module in unambiguous mode (#30930) (Cameron)
+- 7c7cc47 parser: Reject `U+0085` and `U+200B` as whitespace in TypeScript (#30927) (Cameron)
+
+### ⚡ Performance
+
+- b72bec4 napi/parser, linter/plugins: Fast path for deserializing strings in ASCII head and tail of source text (#31301) (overlookmotel)
+- 2b98053 napi/parser, linter/plugins: Avoid searching source for first non-ASCII byte on JS side (#31300) (overlookmotel)
+- 6313f72 napi/parser, linter/plugins: Inline primitive and Box helpers in raw transfer deserializers (#31017) (Cameron)
+- 3722196 napi/parser, linter/plugins: Pre-size arrays in raw transfer deserializers (#31013) (Cameron)
+- 3b87b79 napi/parser: Return plain object from eager raw transfer (#31012) (Cameron)
+- efa3947 parser: Fast-path `interface`, `type`, and `enum` statements (#30818) (Cameron)
+- 3979c0e napi/parser, linter/plugins: Use `ArrayBuffer` for passing buffer to Rust in raw transfer (#30893) (overlookmotel)
+- 0e9514b napi/parser, linter/plugins: Receive raw transfer buffer via `RawTransferBuffer` (#30891) (overlookmotel)
+
+Full release notes: [0.163.0](https://github.com/oxc-project/oxc/blob/main/crates/CHANGELOG.md#01630---2026-12-14)
+
+## [0.162.0] - 2026-12-07
+
+### 💥 BREAKING CHANGES
+
+- 3d81e40 ast: [**BREAKING**] Add `Elision` to `ArrayPattern` elements (#30607) (Yuji Sugiura)
+- 5b041eb ast: [**BREAKING**] Add `Elision` to `ArrayAssignmentTarget` elements (#30606) (Yuji Sugiura)
+
+### 🚀 Features
+
+- ee6af97 parser: Support attributes on ambient modules (#26247) (Cameron)
+- fd6251a parser: Add `Source::parse_section` (#30650) (overlookmotel)
+- b5922d4 parser: Introduce `Source` type (#29763) (overlookmotel)
+- b872ffa napi: Expose structured diagnostic codes (#30564) (Boshen)
+
+### 🐛 Bug Fixes
+
+- 6c89ecc parser: Reset decorator context in nested bodies (#30749) (Cameron)
+- b339a13 parser: Treat private identifiers as expression starts (#30732) (Cameron)
+- edab088 parser: Require `[` and binding identifier in mapped type lookahead (#30729) (Cameron)
+- b693040 parser: Allow `in` inside JSX braces in a `for` initializer (#30591) (Cameron)
+- 41b1397 parser: Reject reserved words in import-equals module references (#30590) (Cameron)
+- a870896 parser: Reject `U+0085` and `U+200B` as whitespace in JavaScript (#30581) (Cameron)
+- 501c015 parser: Report non-ASCII regex flags as invalid flags (#30580) (Cameron)
+- 58eac77 parser: Reject Unicode escapes in JSX identifiers (#30578) (Cameron)
+- d67c54d parser: Reject parenthesized nested destructuring targets with `preserve_parens: false` (#30576) (Cameron)
+
+### ⚡ Performance
+
+- d6a88f3 parser: Avoid `export type` lookahead in `parse_export_declaration` (#30817) (Cameron)
+- 10f2cd6 parser: Avoid intermediate identifier nodes in TS type names (#30815) (Cameron)
+- 8b07cbc parser: Avoid intermediate `JSXIdentifier` in `parse_jsx_element_name` (#30816) (Cameron)
+- 47d1d60 parser: Avoid `const` lookahead in `eat_modifiers_before_declaration` (#30813) (Cameron)
+- 9822b07 parser: Check token `Kind` in `check_reserved_type_name` (#30812) (Cameron)
+- f3f76d7 parser: Avoid recursive self-call in `parse_ts_type` (#30811) (Cameron)
+- 89b8c62 parser: Guard `parse_type_arguments_in_expression` after `?.` (#30809) (Cameron)
+- fc3f7b6 parser: Check `Kind::Bang` first in `parse_variable_declarator` (#30808) (Cameron)
+- bdebc96 parser: Skip binary rest for non-binding operators (#30750) (Cameron)
+- 6c55fb8 napi/parser, linter/plugins: Raw transfer create `Source` from source text in buffer without copying (#30706) (overlookmotel)
+- 1da970f parser: Use lexer-only lookahead in cover parameter checks (#30795) (Cameron)
+- 84e286d parser: Use lexer-only lookahead for `for (using ...)` (#30794) (Cameron)
+- 1838727 parser: Use lexer-only lookahead for mapped types and tuple labels (#30793) (Cameron)
+- 7032287 parser: Use lexer-only lookahead in `is_index_signature` (#30792) (Cameron)
+- e44b14c parser: Use lexer-only lookahead in `at_start_of_ts_declaration` (#30791) (Cameron)
+- f41dfb2 parser: Fast-path keyword return types in `parse_type_or_type_predicate` (#30790) (Cameron)
+- d85a93b parser: Fast-path empty `()` in `parse_formal_parameters` (#30789) (Cameron)
+- 376c352 parser: Skip `parse_modifiers_impl` for non-modifier tokens (#30787) (Cameron)
+- 3414696 parser: Use `eat_if_next` for single-token lookaheads (#30736) (Cameron)
+- afe608e parser: Fast-path array types in `parse_postfix_type_rest` (#30783) (Cameron)
+- 56b9f1f parser: Use `advance` instead of `bump_any` for known non-keyword tokens (#30757) (Cameron)
+- 8925d9e parser: Avoid throwaway `IdentifierName` in `parse_keyword_type` (#30745) (Cameron)
+- 351763e parser: Construct `TSInstantiationExpression` only when it is kept (#30748) (Cameron)
+- fa56414 parser: Shrink `ParserAstBuilder::node_id` codegen (#30751) (Cameron)
+- 592a901 parser: Guard TS-only postfix tokens in `parse_primary_expression_rest` (#30739) (Cameron)
+- f4eddda parser: Store `Kind` instead of `&str` in `expect_*` diagnostics (#30735) (Cameron)
+
+### 📚 Documentation
+
+- e3bc6ca parser: Improve docs for `Source` (#30803) (overlookmotel)
+- e573b7c parser: Fix `async` typo in `parse_async_statement` doc comment (#30782) (Cameron)
+- c91c4d0 ast: Update docs for `Source` instead of `Parser` (#30649) (overlookmotel)
+- 6d6be73 parser: Update stale `OxcDiagnostic` comment in `asi` (#30740) (Cameron)
+
+Full release notes: [0.162.0](https://github.com/oxc-project/oxc/blob/main/crates/CHANGELOG.md#01620---2026-12-07)
+
 ## [0.161.0] - 2026-11-30
 
 ### 💥 BREAKING CHANGES

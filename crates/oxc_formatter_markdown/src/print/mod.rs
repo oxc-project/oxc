@@ -79,7 +79,7 @@ pub fn write_verbatim(span: Span, f: &mut MarkdownFormatter<'_, '_>) {
 /// Emits `lines` one per output line, `separator` between them.
 ///
 /// `hard_line_break` collapses consecutive breaks, so callers pass `exact_line_breaks(1)` (re-indents)
-/// or `literal_line_break` (root-anchored, keeps trailing whitespace).
+/// or `literal_line_break` (root-anchored, keeps a line's trailing whitespace).
 /// An empty line emits no text, so its indention stays pending and never prints.
 pub fn write_lines<'a>(
     lines: impl IntoIterator<Item = &'a str>,

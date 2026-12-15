@@ -36,7 +36,7 @@ export class Program {
 
   get sourceType() {
     const internal = this.#internal;
-    return new SourceType(internal.pos + 136, internal.ast);
+    return new SourceType(internal.pos + 144, internal.ast);
   }
 
   get hashbang() {
@@ -10695,14 +10695,19 @@ export class TSExternalModuleDeclaration {
     return new StringLiteral(internal.pos + 16, internal.ast);
   }
 
+  get attributes() {
+    const internal = this.#internal;
+    return constructOptionBoxWithClause(internal.pos + 64, internal.ast);
+  }
+
   get body() {
     const internal = this.#internal;
-    return constructOptionBoxTSModuleBlock(internal.pos + 64, internal.ast);
+    return constructOptionBoxTSModuleBlock(internal.pos + 72, internal.ast);
   }
 
   get declare() {
     const internal = this.#internal;
-    return constructBool(internal.pos + 72, internal.ast);
+    return constructBool(internal.pos + 80, internal.ast);
   }
 
   toJSON() {
@@ -10711,6 +10716,7 @@ export class TSExternalModuleDeclaration {
       start: this.start,
       end: this.end,
       id: this.id,
+      attributes: this.attributes,
       body: this.body,
       declare: this.declare,
     };
@@ -12693,19 +12699,19 @@ export class RawTransferData {
     const internal = this.#internal,
       cached = internal.$comments;
     if (cached !== void 0) return cached;
-    return (internal.$comments = constructVecComment(internal.pos + 144, internal.ast));
+    return (internal.$comments = constructVecComment(internal.pos + 152, internal.ast));
   }
 
   get module() {
     const internal = this.#internal;
-    return new EcmaScriptModule(internal.pos + 168, internal.ast);
+    return new EcmaScriptModule(internal.pos + 176, internal.ast);
   }
 
   get errors() {
     const internal = this.#internal,
       cached = internal.$errors;
     if (cached !== void 0) return cached;
-    return (internal.$errors = constructVecError(internal.pos + 272, internal.ast));
+    return (internal.$errors = constructVecError(internal.pos + 280, internal.ast));
   }
 
   toJSON() {

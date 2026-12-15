@@ -1,4 +1,4 @@
-use std::{path::Path, str::FromStr};
+use std::path::Path;
 
 use oxc_allocator::Allocator;
 use oxc_formatter::{
@@ -50,12 +50,21 @@ impl FixtureFormatter for JsHarness {
             }
             "quoteProps" => {
                 if let Some(s) = value.as_str() {
-                    options.quote_properties = QuoteProperties::from_str(s).unwrap_or_default();
+                    options.quote_properties = match s {
+                        "as-needed" => QuoteProperties::AsNeeded,
+                        "consistent" => QuoteProperties::Consistent,
+                        "preserve" => QuoteProperties::Preserve,
+                        _ => options.quote_properties,
+                    };
                 }
             }
             "experimentalOperatorPosition" => {
                 if let Some(s) = value.as_str() {
-                    options.operator_position = OperatorPosition::from_str(s).unwrap_or_default();
+                    options.operator_position = match s {
+                        "start" => OperatorPosition::Start,
+                        "end" => OperatorPosition::End,
+                        _ => options.operator_position,
+                    };
                 }
             }
             // NOTE: Not a Prettier option
@@ -79,8 +88,7 @@ impl FixtureFormatter for JsHarness {
         let source_type = SourceType::from_path(path).unwrap();
         let allocator = Allocator::default();
         let source = Source::from_str(source, source_type, &allocator);
-        let (formatted, _) =
-            oxc_formatter::format(source, options.clone()).map_err(|(err, _)| err)?;
+        let formatted = oxc_formatter::format(source, options.clone()).result?;
         Ok(formatted.print()?.into_code())
     }
 
@@ -123,8 +131,9 @@ fn test_file(path: &Path) {
 fn bom_is_preserved() {
     let allocator = Allocator::default();
     let source = Source::from_str("\u{feff}let a = 1", SourceType::mjs(), &allocator);
-    let (formatted, _) =
-        oxc_formatter::format(source, JsFormatOptions::default()).expect("BOM input should parse");
+    let formatted = oxc_formatter::format(source, JsFormatOptions::default())
+        .result
+        .expect("BOM input should parse");
     let formatted = formatted.print().expect("print should succeed").into_code();
     assert_eq!(formatted, "\u{feff}let a = 1;\n");
 }

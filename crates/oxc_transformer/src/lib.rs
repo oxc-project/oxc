@@ -137,7 +137,7 @@ impl<'a> Transformer<'a> {
         let allocator = self.allocator;
         let decorator_mode = self.decorator.mode();
 
-        let ast_builder = AstBuilder::new(allocator);
+        let ast_builder = AstBuilder::from_program(allocator, program);
 
         self.state.source_type = program.source_type;
         self.state.source_text = program.source_text;
@@ -177,6 +177,7 @@ impl<'a> Transformer<'a> {
                 self.state.class_transform,
                 !self.typescript.allow_declare_fields
                     || self.typescript.remove_class_fields_without_initializer,
+                decorator_mode.is_legacy(),
             ),
             x2_es2021: ES2021::new(self.env.es2021),
             x2_es2020: ES2020::new(self.env.es2020),

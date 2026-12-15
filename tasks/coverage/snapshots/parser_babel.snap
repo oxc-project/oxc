@@ -1,9 +1,9 @@
-commit: a6c5ca39
+commit: 017fbdf9
 
 parser_babel Summary:
-AST Parsed     : 2369/2370 (99.96%)
-Positive Passed: 2348/2370 (99.07%)
-Negative Passed: 1932/1949 (99.13%)
+AST Parsed     : 2380/2384 (99.83%)
+Positive Passed: 2358/2384 (98.91%)
+Negative Passed: 1938/1957 (99.03%)
 Expect Syntax Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/cast/unparenthesized-assert-and-assign/input.ts
 
 Expect Syntax Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/cast/unparenthesized-type-assertion-and-assign/input.ts
@@ -37,6 +37,10 @@ Expect Syntax Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/ty
 Expect Syntax Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/scope/export-import-from-closed-module/input.ts
 
 Expect Syntax Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/scope/export-import-in-declare-module-after/input.ts
+
+Expect Syntax Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/scope/global-augmentation-exported-import-across-modules/input.ts
+
+Expect Syntax Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/scope/global-augmentation-private-import-forward-export/input.ts
 
 Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/annex-b/enabled/1.1-html-comments-open-export-default-from/input.js
 
@@ -76,6 +80,45 @@ Fatal error: tasks/coverage/babel/packages/babel-parser/test/fixtures/annex-b/en
    ·                      ──
  3 │   for (var y = yield yield in z);
    ╰────
+
+Fatal error: tasks/coverage/babel/packages/babel-parser/test/fixtures/core/sourcetype-unambiguous/module-await-after-async-do/input.js
+
+  × Expected a semicolon or an implicit semicolon after a statement, but found none
+   ╭─[babel/packages/babel-parser/test/fixtures/core/sourcetype-unambiguous/module-await-after-async-do/input.js:1:16]
+ 1 │ const p = async do {};
+   ·                ▲
+ 2 │ const result = do { await p; };
+   ╰────
+  help: Try inserting a semicolon here
+
+Fatal error: tasks/coverage/babel/packages/babel-parser/test/fixtures/core/sourcetype-unambiguous/module-import-meta-in-async-do/input.js
+
+  × Expected a semicolon or an implicit semicolon after a statement, but found none
+   ╭─[babel/packages/babel-parser/test/fixtures/core/sourcetype-unambiguous/module-import-meta-in-async-do/input.js:1:16]
+ 1 │ const p = async do {
+   ·                ▲
+ 2 │   await import.meta;
+   ╰────
+  help: Try inserting a semicolon here
+
+Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/core/sourcetype-unambiguous/module-using/input.js
+
+  × 'using' declarations are not allowed at the top level of a script
+   ╭─[babel/packages/babel-parser/test/fixtures/core/sourcetype-unambiguous/module-using/input.js:1:1]
+ 1 │ using x = y;
+   · ────────────
+   ╰────
+  help: Wrap this code in a block or use a module
+
+Fatal error: tasks/coverage/babel/packages/babel-parser/test/fixtures/core/sourcetype-unambiguous/script-await-in-async-do/input.js
+
+  × Expected a semicolon or an implicit semicolon after a statement, but found none
+   ╭─[babel/packages/babel-parser/test/fixtures/core/sourcetype-unambiguous/script-await-in-async-do/input.js:1:16]
+ 1 │ const p = async do {
+   ·                ▲
+ 2 │   for await (const x of xs) {}
+   ╰────
+  help: Try inserting a semicolon here
 
 Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/es2015/let/export-default-let-with-linebreak-and-keyword/input.js
 
@@ -6298,6 +6341,38 @@ Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/typesc
  2 │   "use strict";
    ·   ─────────────
  3 │ }
+   ╰────
+  help: Wrap this function with an IIFE with a 'use strict' directive that returns this function
+
+  × Numeric separators must appear between digits
+   ╭─[babel/packages/babel-parser/test/fixtures/es2016/simple-parameter-list/use-strict-checks-before-next-token/input.js:1:36]
+ 1 │ function f(a, a) { "use strict" } 1_;
+   ·                                    ─
+ 2 │ function g(b = 1) { "use strict" } 0b12;
+   ╰────
+  help: Remove the separator or place it between two digits
+
+  × Invalid characters after number
+   ╭─[babel/packages/babel-parser/test/fixtures/es2016/simple-parameter-list/use-strict-checks-before-next-token/input.js:2:39]
+ 1 │ function f(a, a) { "use strict" } 1_;
+ 2 │ function g(b = 1) { "use strict" } 0b12;
+   ·                                       ─
+   ╰────
+
+  × Identifier `a` has already been declared
+   ╭─[babel/packages/babel-parser/test/fixtures/es2016/simple-parameter-list/use-strict-checks-before-next-token/input.js:1:12]
+ 1 │ function f(a, a) { "use strict" } 1_;
+   ·            ┬  ┬
+   ·            │  ╰── It can not be redeclared here
+   ·            ╰── `a` has already been declared here
+ 2 │ function g(b = 1) { "use strict" } 0b12;
+   ╰────
+
+  × Illegal 'use strict' directive in function with non-simple parameter list
+   ╭─[babel/packages/babel-parser/test/fixtures/es2016/simple-parameter-list/use-strict-checks-before-next-token/input.js:2:21]
+ 1 │ function f(a, a) { "use strict" } 1_;
+ 2 │ function g(b = 1) { "use strict" } 0b12;
+   ·                     ────────────
    ╰────
   help: Wrap this function with an IIFE with a 'use strict' directive that returns this function
 
@@ -14463,6 +14538,14 @@ Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/typesc
    ╰────
   help: Expected an identifier or a destructuring pattern.
 
+  × Expected `in` but found `as`
+   ╭─[babel/packages/babel-parser/test/fixtures/typescript/cast/invalid-private-name-as-or-satisfies/input.ts:1:6]
+ 1 │ #foo as any;
+   ·      ─┬
+   ·       ╰── `in` expected
+ 2 │ #foo satisfies any;
+   ╰────
+
   × Expected a semicolon or an implicit semicolon after a statement, but found none
    ╭─[babel/packages/babel-parser/test/fixtures/typescript/cast/invalid-type-assertion-async-arrow/input.ts:1:13]
  1 │ <const>async x => 1;
@@ -17049,6 +17132,26 @@ Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/typesc
    ·            ────
    ╰────
 
+  × Illegal break statement
+   ╭─[babel/packages/babel-parser/test/fixtures/typescript/scope/function-labels-after-backtracking/input.ts:6:1]
+ 5 │ }
+ 6 │ break;
+   · ──────
+   ╰────
+  help: A `break` statement can only be used within an enclosing iteration or switch statement.
+
+  × Identifier `Collator` has already been declared
+   ╭─[babel/packages/babel-parser/test/fixtures/typescript/scope/global-augmentation-import-alias-errors/input.ts:4:10]
+ 3 │ declare global {
+ 4 │   import Collator = Intl.Collator;
+   ·          ────┬───
+   ·              ╰── `Collator` has already been declared here
+ 5 │   import Collator = Intl.Collator;
+   ·          ────┬───
+   ·              ╰── It can not be redeclared here
+ 6 │ }
+   ╰────
+
   × Identifier `A` has already been declared
    ╭─[babel/packages/babel-parser/test/fixtures/typescript/scope/redeclaration-class-class/input.ts:1:7]
  1 │ class A {}
@@ -17672,6 +17775,13 @@ Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/typesc
    ·               ────────
    ╰────
 
+  × Identifier expected. 'const' is a reserved word that cannot be used here.
+   ╭─[babel/packages/babel-parser/test/fixtures/typescript/types/const-type-parameter-lookahead-strict-error/input.ts:1:8]
+ 1 │ type X<const
+   ·        ─────
+ 2 │ 01> = T;
+   ╰────
+
   × TS(1277): 'const' modifier can only appear on a type parameter of a function, method or class
    ╭─[babel/packages/babel-parser/test/fixtures/typescript/types/const-type-parameters-invalid/input.ts:1:8]
  1 │ type T<const U> = {};
@@ -17775,6 +17885,12 @@ Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/typesc
    ╭─[babel/packages/babel-parser/test/fixtures/typescript/types/literal-number-invalid-decrement/input.ts:1:10]
  1 │ type T = --0["toString"][];
    ·          ──
+   ╰────
+
+  × Unexpected token
+   ╭─[babel/packages/babel-parser/test/fixtures/typescript/types/literal-number-negative-invalid-escape/input.ts:1:10]
+ 1 │ type T = -\u0030;
+   ·          ─
    ╰────
 
   × '0'-prefixed octal literals and octal escape sequences are deprecated

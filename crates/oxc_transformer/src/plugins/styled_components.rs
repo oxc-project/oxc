@@ -63,8 +63,8 @@ use std::{
 use rustc_hash::FxHasher;
 use serde::Deserialize;
 
-use oxc_allocator::{ArenaVec, ReplaceWith, TakeIn};
-use oxc_ast::{ast::*, builder::AstBuilder};
+use oxc_allocator::{ArenaVec, GetAllocator, ReplaceWith, TakeIn};
+use oxc_ast::ast::*;
 use oxc_data_structures::{inline_string::InlineString, slice_iter::SliceIter};
 use oxc_semantic::SymbolId;
 use oxc_span::SPAN;
@@ -860,7 +860,7 @@ fn is_valid_styled_component_source(source: &str) -> bool {
 /// quasis = ["width:", "px;color:red;height:100px;"]
 /// expressions = [width]
 /// ```
-fn minify_template_literal<'a>(lit: &mut TemplateLiteral<'a>, ast: &AstBuilder<'a>) {
+fn minify_template_literal<'a>(lit: &mut TemplateLiteral<'a>, ast: &impl GetAllocator<'a>) {
     const NOT_IN_STRING: u8 = 0;
     /// `Span` used as a sentinel indicating quasi should be removed.
     /// Source text is limited to `MAX_LEN` (defined in `oxc_parser`), which is less than `u32::MAX`,
@@ -1137,12 +1137,12 @@ fn insert_space_if_required(output: &mut Vec<u8>, is_first_output: bool) {
 mod tests {
     use super::*;
     use oxc_allocator::Allocator;
-    use oxc_ast::{ast::TemplateElementValue, builder::AstBuilder};
+    use oxc_ast::{ast::TemplateElementValue, builder::DummyAstBuilder};
     use oxc_span::SPAN;
 
     fn minify_raw(input: &str) -> String {
         let allocator = Allocator::default();
-        let ast = AstBuilder::new(&allocator);
+        let ast = DummyAstBuilder::new(&allocator);
 
         let mut lit = TemplateLiteral::new(
             SPAN,

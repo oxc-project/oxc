@@ -1,9 +1,9 @@
-commit: 6327ae16
+commit: 9cb19ed1
 
 parser_typescript Summary:
-AST Parsed     : 10034/10049 (99.85%)
-Positive Passed: 10022/10049 (99.73%)
-Negative Passed: 1727/2834 (60.94%)
+AST Parsed     : 10152/10158 (99.94%)
+Positive Passed: 10140/10158 (99.82%)
+Negative Passed: 1730/2832 (61.09%)
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/FunctionDeclaration3.ts
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/FunctionDeclaration4.ts
@@ -36,6 +36,8 @@ Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/assignmentToAnyArrayRestParameters.ts
 
+Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/asyncGeneratorInvalidThenable.ts
+
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/augmentExportEquals1_1.ts
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/augmentExportEquals2_1.ts
@@ -64,6 +66,10 @@ Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/baseExpressionTypeParameters.ts
 
+Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/baseTypeCycleIndexedAccess.ts
+
+Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/baseTypeCycleIndexedAccessConstraint.ts
+
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/binaryArithmatic1.ts
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/binaryArithmatic2.ts
@@ -73,8 +79,6 @@ Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/binaryArithmatic4.ts
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/bindingPatternCannotBeOnlyInferenceSource.ts
-
-Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/boundedRecursiveTypeInferredThroughClosure.ts
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/callOverloads1.ts
 
@@ -182,6 +186,8 @@ Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/constEnumInitializerTypeErasureIsolated.ts
 
+Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/constEnumObjectInSpreadArgument.ts
+
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/constWithNonNull.ts
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/constantEnumAssert.ts
@@ -214,8 +220,6 @@ Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/declarationEmitCircularMergedExportAliases.ts
 
-Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/declarationEmitCommonJsModuleReferencedType.ts
-
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/declarationEmitComputedPropertyNameEnum3.ts
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/declarationEmitDefaultExportArrowFunctionPrivateName.ts
@@ -226,19 +230,9 @@ Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/declarationEmitIndexTypeNotFound.ts
 
-Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/declarationEmitObjectAssignedDefaultExport.ts
-
-Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/declarationEmitReexportedSymlinkReference3.ts
-
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/declarationEmitRelativeModuleError.ts
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/declarationEmitTwoMergedExportAliases.ts
-
-Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/declarationEmitUnreachablePackageExports.ts
-
-Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/declarationEmitUnsafeImportSymbolName.ts
-
-Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/declarationEmitUsingTypeAlias1.ts
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/decoratorRestNoCrash1.ts
 
@@ -420,6 +414,8 @@ Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/exportStarFromEmptyModule.ts
 
+Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/exportTypeStarBarrelReexports.ts
+
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/extBaseClass2.ts
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/extendFromAny.ts
@@ -566,6 +562,8 @@ Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/internalImportUnInstantiatedModuleMergedWithClassNotReferencingInstance.ts
 
+Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/intersectionOfConstructorTypesNewExpression.ts
+
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/intersectionWithConflictingPrivates.ts
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/intersectionsOfLargeUnions2.ts
@@ -633,8 +631,6 @@ Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/jsxNamespacePrefixIntrinsics.tsx
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/keepImportsInDts1.ts
-
-Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/keyofGenericExtendingClassDoubleLayer.ts
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/keyofIsLiteralContexualType.ts
 
@@ -1858,15 +1854,9 @@ Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conforma
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/node/allowJs/nodeModulesAllowJsTopLevelAwait.ts
 
-Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/node/legacyNodeModulesExportsSpecifierGenerationConditions.ts
-
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/node/nodeModulesCJSEmit1.ts
 
-Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/node/nodeModulesExportsBlocksSpecifierResolution.ts
-
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/node/nodeModulesExportsBlocksTypesVersions.ts
-
-Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/node/nodeModulesExportsSourceTs.ts
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/node/nodeModulesGeneratedNameCollisions.ts
 
@@ -2248,16 +2238,6 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/dec
    ╰────
   help: If you want to use `export =`, remove other `export`s and put all of them to the right hand value of `export =`. If you want to use `export`s, remove `export =` statement.
 
-Fatal error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/declarationEmitPatternAmbientModuleImportAttributes.ts
-
-  × Expected a semicolon or an implicit semicolon after a statement, but found none
-   ╭─[typescript/tsc/testdata/tests/cases/compiler/declarationEmitPatternAmbientModuleImportAttributes.ts:1:25]
- 1 │ declare module "*.style" with { type: "css" } {
-   ·                         ▲
- 2 │     export interface Style {
-   ╰────
-  help: Try inserting a semicolon here
-
 Fatal error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/declarationEmitPrivateNameInTypeQuery.ts
 
   × Unexpected token
@@ -2299,47 +2279,6 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/exp
    ╰────
   help: If you want to use `export =`, remove other `export`s and put all of them to the right hand value of `export =`. If you want to use `export`s, remove `export =` statement.
 
-Fatal error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/importAttributeDuplicatePatternMergedResolution.ts
-
-  × Expected a semicolon or an implicit semicolon after a statement, but found none
-   ╭─[typescript/tsc/testdata/tests/cases/compiler/importAttributeDuplicatePatternMergedResolution.ts:1:25]
- 1 │ declare module "*.asset" with { type: "css", format: "module" } {
-   ·                         ▲
- 2 │     export const fromA: "a";
-   ╰────
-  help: Try inserting a semicolon here
-
-Fatal error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/importAttributeDynamicImports.ts
-
-  × Expected a semicolon or an implicit semicolon after a statement, but found none
-   ╭─[typescript/tsc/testdata/tests/cases/compiler/importAttributeDynamicImports.ts:5:34]
- 4 │ 
- 5 │ declare module "typed/*.resource" with { type: "text" } {
-   ·                                  ▲
- 6 │     export const kind: "text";
-   ╰────
-  help: Try inserting a semicolon here
-
-Fatal error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/importAttributeMostSpecificType.ts
-
-  × Expected a semicolon or an implicit semicolon after a statement, but found none
-   ╭─[typescript/tsc/testdata/tests/cases/compiler/importAttributeMostSpecificType.ts:1:36]
- 1 │ declare module "databases/*.sqlite" with { type: "sqlite" } {
-   ·                                    ▲
- 2 │     const database: {
-   ╰────
-  help: Try inserting a semicolon here
-
-Fatal error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/importAttributeType2.ts
-
-  × Expected a semicolon or an implicit semicolon after a statement, but found none
-   ╭─[typescript/tsc/testdata/tests/cases/compiler/importAttributeType2.ts:1:36]
- 1 │ declare module "databases/*.sqlite" with { type: "sqlite", embed: "false" } {
-   ·                                    ▲
- 2 │     const database: {
-   ╰────
-  help: Try inserting a semicolon here
-
 Fatal error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/importAttributeValueCheckOrder.ts
 
   × Only string literals are allowed as module attribute values.
@@ -2349,16 +2288,6 @@ Fatal error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/importA
    ·                             ─
    ╰────
   help: Wrap this with quotes
-
-Fatal error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/importAttributesDeclarationEmit.ts
-
-  × Expected a semicolon or an implicit semicolon after a statement, but found none
-   ╭─[typescript/tsc/testdata/tests/cases/compiler/importAttributesDeclarationEmit.ts:1:25]
- 1 │ declare module "*.style" with { type: "css" } {
-   ·                         ▲
- 2 │     export interface Style {
-   ╰────
-  help: Try inserting a semicolon here
 
 Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/importDeclWithExportModifierAndExportAssignmentInAmbientContext.ts
 
@@ -2432,39 +2361,6 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/noF
  36 │     export { v as a } from "ia";
     ╰────
   help: If you want to use `export =`, remove other `export`s and put all of them to the right hand value of `export =`. If you want to use `export`s, remove `export =` statement.
-
-Fatal error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/patternAmbientModuleResolvedEmptyModule.ts
-
-  × Expected a semicolon or an implicit semicolon after a statement, but found none
-   ╭─[typescript/tsc/testdata/tests/cases/compiler/patternAmbientModuleResolvedEmptyModule.ts:5:26]
- 4 │ }
- 5 │ declare module "*.svelte" with { type: "text" } {
-   ·                          ▲
- 6 │     const value: string;
-   ╰────
-  help: Try inserting a semicolon here
-
-Fatal error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/patternAmbientModuleResolvedScript.ts
-
-  × Expected a semicolon or an implicit semicolon after a statement, but found none
-   ╭─[typescript/tsc/testdata/tests/cases/compiler/patternAmbientModuleResolvedScript.ts:5:26]
- 4 │ }
- 5 │ declare module "*.svelte" with { type: "text" } {
-   ·                          ▲
- 6 │     const value: string;
-   ╰────
-  help: Try inserting a semicolon here
-
-Fatal error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/patternAmbientModuleResolvedScriptWithoutPaths.ts
-
-  × Expected a semicolon or an implicit semicolon after a statement, but found none
-   ╭─[typescript/tsc/testdata/tests/cases/compiler/patternAmbientModuleResolvedScriptWithoutPaths.ts:5:26]
- 4 │ }
- 5 │ declare module "*.svelte" with { type: "text" } {
-   ·                          ▲
- 6 │     const value: string;
-   ╰────
-  help: Try inserting a semicolon here
 
 Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/regexInvalidUtf8WithUnicodeFlag.ts
 
@@ -6323,6 +6219,14 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
  15 │     }
     ╰────
 
+  × Declaration cannot appear in a single-statement context
+   ╭─[typescript/tsc/testdata/tests/cases/compiler/declarationEmitInaccessibleHeritageType.ts:1:8]
+ 1 │ label: interface I {}
+   ·        ──────────────
+ 2 │ export interface J extends I {}
+   ╰────
+  help: Wrap this declaration in a block statement
+
   × TS(2499): An interface can only extend an identifier/qualified-name with optional type arguments.
    ╭─[typescript/tsc/testdata/tests/cases/compiler/declarationEmitInterfaceWithNonEntityNameExpressionHeritage.ts:2:25]
  1 │ class A { }
@@ -6450,6 +6354,19 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
  2 │ export default Foo
    ╰────
 
+  × Identifier `Config` has already been declared
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/declarationFileMemberMerging.ts:9:18]
+  8 │ 
+  9 │ export interface Config { verbose: boolean; level: number }
+    ·                  ───┬──
+    ·                     ╰── `Config` has already been declared here
+ 10 │ export declare const Config: { create(): Config };
+ 11 │ export declare namespace Config { const defaults: Config; }
+    ·                          ───┬──
+    ·                             ╰── It can not be redeclared here
+ 12 │ 
+    ╰────
+
   × TS(2309): An export assignment cannot be used in a module with other exported elements
    ╭─[typescript/tsc/testdata/tests/cases/compiler/declarationFileNoCrashOnExtraExportModifier.ts:1:1]
  1 │ export = exports;
@@ -6514,6 +6431,14 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
  1 │ declare import a = b;
    · ───────
    ╰────
+
+  × Decorators are not valid here.
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/decoratedTypePredicateMethods.ts:32:5]
+ 31 │ class Invalid {
+ 32 │     @keepMethod
+    ·     ───────────
+ 33 │     constructor() {}
+    ╰────
 
   × Expected `,` or `)` but found `:`
    ╭─[typescript/tsc/testdata/tests/cases/compiler/decoratorInJsFile.ts:3:10]
@@ -8722,11 +8647,18 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
  4 │ }
    ╰────
 
-  × TS(1108): A 'return' statement can only be used within a function body.
-   ╭─[typescript/tsc/testdata/tests/cases/compiler/fileWithNextLine3.ts:3:1]
- 2 │ // 0.  It should be counted as a space and should not trigger ASI
+  × Invalid Character ``
+   ╭─[typescript/tsc/testdata/tests/cases/compiler/fileWithNextLine2.ts:3:8]
+ 2 │ // NEL is not ECMAScript whitespace, so it should be reported as an invalid character
+ 3 │ var v =0;
+   ·        ─
+   ╰────
+
+  × Invalid Character ``
+   ╭─[typescript/tsc/testdata/tests/cases/compiler/fileWithNextLine3.ts:3:7]
+ 2 │ // 0.  NEL is not ECMAScript whitespace, so it should be reported as an invalid character
  3 │ return0; 
-   · ──────
+   ·       ─
    ╰────
 
   × Expected `{` but found `<`
@@ -9040,70 +8972,52 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
   help: Wrap this with quotes
 
   × Expected a semicolon or an implicit semicolon after a statement, but found none
-   ╭─[typescript/tsc/testdata/tests/cases/compiler/importAttributeArbitraryExtension.ts:1:23]
- 1 │ declare module "*.ext" with { type: "custom" } {
-   ·                       ▲
- 2 │     export const ambient: "ambient";
-   ╰────
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/importAttributeType1.ts:11:44]
+ 10 │ 
+ 11 │ declare module "*.data" with { type: "json" | "json5" } {
+    ·                                            ▲
+ 12 │   const data: { version: number };
+    ╰────
   help: Try inserting a semicolon here
 
-  × Expected a semicolon or an implicit semicolon after a statement, but found none
-   ╭─[typescript/tsc/testdata/tests/cases/compiler/importAttributeModuleAugmentations.ts:5:36]
- 4 │ 
- 5 │ declare module "attributed/*.asset" with { type: "css" } {
-   ·                                    ▲
- 6 │     export const attributed: "attributed";
+  × TS(1557): 'resolution-mode' is not a valid key for an import attributes type.
+   ╭─[typescript/tsc/testdata/tests/cases/compiler/importAttributeTypeOnlyImports.ts:7:54]
+ 6 │ 
+ 7 │ declare module "require/*.style" with { type: "css", "resolution-mode": "require" } {
+   ·                                                      ─────────────────
+ 8 │     export interface RequireStyle {
    ╰────
-  help: Try inserting a semicolon here
 
-  × Expected a semicolon or an implicit semicolon after a statement, but found none
-   ╭─[typescript/tsc/testdata/tests/cases/compiler/importAttributePlainStringAmbientModule.ts:1:29]
- 1 │ declare module "plainstring" with { type: "css" } {
-   ·                             ▲
- 2 │     export const value: "plain";
-   ╰────
-  help: Try inserting a semicolon here
-
-  × Expected a semicolon or an implicit semicolon after a statement, but found none
-   ╭─[typescript/tsc/testdata/tests/cases/compiler/importAttributeType1.ts:1:25]
- 1 │ declare module "*.asset" with { type: "css" } {
-   ·                         ▲
- 2 │   const stylesheet: CSSStyleSheet;
-   ╰────
-  help: Try inserting a semicolon here
-
-  × Expected a semicolon or an implicit semicolon after a statement, but found none
-   ╭─[typescript/tsc/testdata/tests/cases/compiler/importAttributeTypeOnlyImports.ts:1:25]
- 1 │ declare module "*.style" with { type: "css" } {
-   ·                         ▲
- 2 │     export interface Style {
-   ╰────
-  help: Try inserting a semicolon here
-
-  × Expected a semicolon or an implicit semicolon after a statement, but found none
-   ╭─[typescript/tsc/testdata/tests/cases/compiler/importAttributeTypeReadonly.ts:1:23]
+  × TS(1558): An import attributes property cannot have a 'readonly' modifier.
+   ╭─[typescript/tsc/testdata/tests/cases/compiler/importAttributeTypeReadonly.ts:1:31]
  1 │ declare module "*.css" with { readonly type: "css" } {
-   ·                       ▲
+   ·                               ────────
  2 │     const stylesheet: CSSStyleSheet;
    ╰────
-  help: Try inserting a semicolon here
 
-  × Expected a semicolon or an implicit semicolon after a statement, but found none
-   ╭─[typescript/tsc/testdata/tests/cases/compiler/importAttributeTypeScope.ts:3:25]
+  × TS(1558): An import attributes property cannot have a 'readonly' modifier.
+   ╭─[typescript/tsc/testdata/tests/cases/compiler/importAttributeTypeReadonly.ts:6:32]
+ 5 │ 
+ 6 │ declare module "*.json" with { readonly type: "json", readonly kind: "data" } {
+   ·                                ────────
+ 7 │     const data: any;
+   ╰────
+
+  × TS(1558): An import attributes property cannot have a 'readonly' modifier.
+   ╭─[typescript/tsc/testdata/tests/cases/compiler/importAttributeTypeReadonly.ts:6:55]
+ 5 │ 
+ 6 │ declare module "*.json" with { readonly type: "json", readonly kind: "data" } {
+   ·                                                       ────────
+ 7 │     const data: any;
+   ╰────
+
+  × TS(1555): An import attributes property must have a string literal type annotation.
+   ╭─[typescript/tsc/testdata/tests/cases/compiler/importAttributeTypeScope.ts:3:39]
  2 │ 
  3 │ declare module "*.asset" with { type: AttributeValue } {
-   ·                         ▲
+   ·                                       ──────────────
  4 │     export type AttributeValue = "text";
    ╰────
-  help: Try inserting a semicolon here
-
-  × Expected a semicolon or an implicit semicolon after a statement, but found none
-   ╭─[typescript/tsc/testdata/tests/cases/compiler/importAttributeTypesJsImports.ts:1:25]
- 1 │ declare module "*.asset" with { type: "css" } {
-   ·                         ▲
- 2 │     export const shared: "css";
-   ╰────
-  help: Try inserting a semicolon here
 
   × 'public' modifier cannot be used here.
    ╭─[typescript/tsc/testdata/tests/cases/compiler/importDeclWithClassModifiers.ts:5:8]
@@ -9936,6 +9850,14 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
   9 │ var tooManySeparators1 = <a:ele:ment />;
     ·                                ─
  10 │ var tooManySeparators2 = <a:ele:ment></a:ele:ment>;
+    ╰────
+
+  × Decorators are not valid here.
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/legacyDecoratedTypePredicateMethods.ts:28:5]
+ 27 │ class Invalid {
+ 28 │     @decorate
+    ·     ─────────
+ 29 │     constructor() {}
     ╰────
 
   × Identifier `e0` has already been declared
@@ -11268,6 +11190,13 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
  5 │ }
    ╰────
 
+  × Invalid Character ``
+   ╭─[typescript/tsc/testdata/tests/cases/compiler/nonWhitespaceUnicodeSeparators.ts:1:4]
+ 1 │ varnel;
+   ·    ─
+ 2 │ var​zwsp;
+   ╰────
+
   × Expected a semicolon or an implicit semicolon after a statement, but found none
    ╭─[typescript/tsc/testdata/tests/cases/compiler/numberLiteralsWithLeadingZeros.ts:8:3]
  7 │ 
@@ -12471,14 +12400,6 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
  1 │ export = } x = ( y = z ==== 'function') {
    ·          ─
    ╰────
-
-  × Expected a semicolon or an implicit semicolon after a statement, but found none
-   ╭─[typescript/tsc/testdata/tests/cases/compiler/patternAmbientModuleAugmentationMergedSymbol.ts:1:25]
- 1 │ declare module "*.asset" with {} {
-   ·                         ▲
- 2 │     export const fromAttributed: "attributed";
-   ╰────
-  help: Try inserting a semicolon here
 
   × Expected `}` but found `EOF`
    ╭─[typescript/tsc/testdata/tests/cases/compiler/prettyContextNotDebugAssertion.ts:1:12]
@@ -13976,6 +13897,13 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
    · ─────────
    ╰────
 
+  × Invalid Character ``
+   ╭─[typescript/tsc/testdata/tests/cases/compiler/sourceMap-LineBreaks.ts:1:101]
+ 1 │ var endsWithlineSeparator = 10;  var endsWithParagraphSeparator = 10;  var endsWithNextLine = 1;var endsWithLineFeed = 1;
+   ·                                                                                                 ─
+ 2 │ var endsWithCarriageReturnLineFeed = 1;
+   ╰────
+
   × Expected `}` but found `EOF`
    ╭─[typescript/tsc/testdata/tests/cases/compiler/sourceMapUnclosedBlock.ts:1:2]
  1 │ {
@@ -14003,6 +13931,14 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
     ·     ────
  44 │         i = 2;
     ╰────
+
+  × Expected `from` but found `string`
+   ╭─[typescript/tsc/testdata/tests/cases/compiler/sourcePhaseImports.ts:1:15]
+ 1 │ import source "./mod";
+   ·               ───┬───
+   ·                  ╰── `from` expected
+ 2 │ import source * as namespaceImport from "./mod";
+   ╰────
 
   × Expected `,` or `}` but found `?`
    ╭─[typescript/tsc/testdata/tests/cases/compiler/spaceBeforeQuestionMarkInPropertyAssignment.ts:1:12]
@@ -19305,6 +19241,22 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
     ╰────
   help: Private identifiers are enforced at runtime, while accessibility modifiers only affect type checking, so using both is redundant.
 
+  × TS(1024): 'readonly' modifier can only appear on a property declaration or index signature.
+    ╭─[typescript/tsc/testdata/tests/cases/conformance/classes/members/privateNames/privateNamesIncompatibleModifiers.ts:23:5]
+ 22 │     protected set #bazProp(value: number) {  }   // Error
+ 23 │     readonly get #quxProp() { return  3; }       // Error
+    ·     ────────
+ 24 │     readonly set #quxProp(value: number) {  }    // Error
+    ╰────
+
+  × TS(1024): 'readonly' modifier can only appear on a property declaration or index signature.
+    ╭─[typescript/tsc/testdata/tests/cases/conformance/classes/members/privateNames/privateNamesIncompatibleModifiers.ts:24:5]
+ 23 │     readonly get #quxProp() { return  3; }       // Error
+ 24 │     readonly set #quxProp(value: number) {  }    // Error
+    ·     ────────
+ 25 │     declare get #whatProp()                      // Error
+    ╰────
+
   × 'declare' modifier cannot be used here.
     ╭─[typescript/tsc/testdata/tests/cases/conformance/classes/members/privateNames/privateNamesIncompatibleModifiers.ts:25:5]
  24 │     readonly set #quxProp(value: number) {  }    // Error
@@ -22229,7 +22181,25 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
  35 │     constructor() {
  36 │         super<number, string, T> `hello world`;
     ·         ─────
- 37 │     }
+ 37 │         super<T> `x`.foo;
+    ╰────
+  help: Replace with `super()` or `super.prop` or `super[prop]`
+
+  × 'super' can only be used with function calls or in property accesses
+    ╭─[typescript/tsc/testdata/tests/cases/conformance/es6/templates/taggedTemplatesWithTypeArguments2.ts:37:9]
+ 36 │         super<number, string, T> `hello world`;
+ 37 │         super<T> `x`.foo;
+    ·         ─────
+ 38 │         super<T> `a``b`;
+    ╰────
+  help: Replace with `super()` or `super.prop` or `super[prop]`
+
+  × 'super' can only be used with function calls or in property accesses
+    ╭─[typescript/tsc/testdata/tests/cases/conformance/es6/templates/taggedTemplatesWithTypeArguments2.ts:38:9]
+ 37 │         super<T> `x`.foo;
+ 38 │         super<T> `a``b`;
+    ·         ─────
+ 39 │     }
     ╰────
   help: Replace with `super()` or `super.prop` or `super[prop]`
 
@@ -27366,13 +27336,13 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
  4 │     }
    ╰────
 
-  × `for await` loops are only allowed within async functions and at the top levels of modules
-   ╭─[typescript/tsc/testdata/tests/cases/conformance/parser/ecmascript2018/forAwait/parser.forAwait.es2018.ts:1:5]
- 1 │ for await (const x of y) {
-   ·     ─────
+  × await can only be used in conjunction with `for...of` statements
+   ╭─[typescript/tsc/testdata/tests/cases/conformance/parser/ecmascript2018/forAwait/parser.forAwait.es2018.ts:1:1]
+ 1 │ for await (const x in y) {
+   · ────────────────────────
  2 │ }
    ╰────
-  help: Either remove this `await` or add the `async` keyword to the enclosing function
+  help: Did you mean to use a for...of statement?
 
   × Numeric separators must appear between digits
    ╭─[typescript/tsc/testdata/tests/cases/conformance/parser/ecmascript2021/numericSeparators/parser.numericSeparators.binaryNegative.ts:1:5]

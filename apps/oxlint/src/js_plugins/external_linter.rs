@@ -1,28 +1,21 @@
 use std::{
-    sync::{Arc, atomic::Ordering, mpsc::channel},
+    sync::{Arc, mpsc::channel},
     time::Duration,
 };
 
-use napi::{
-    Status,
-    bindgen_prelude::{FnArgs, Uint8Array},
-    threadsafe_function::ThreadsafeFunctionCallMode,
-};
+use napi::{Status, bindgen_prelude::FnArgs, threadsafe_function::ThreadsafeFunctionCallMode};
 use serde::Deserialize;
 
-use oxc_allocator::{Allocator, free_fixed_size_allocator};
+use oxc_allocator::Allocator;
 use oxc_linter::{
     ExternalLinter, ExternalLinterCreateWorkspaceCb, ExternalLinterDestroyWorkspaceCb,
     ExternalLinterLintFileCb, ExternalLinterLoadPluginCb, ExternalLinterSetupRuleConfigsCb,
     LintFileFailure, LintFileOutput, LoadPluginResult,
 };
+use oxc_napi::raw_transfer::RawTransferBuffer;
 
-use crate::{
-    generated::raw_transfer_constants::{BLOCK_ALIGN, BUFFER_SIZE},
-    run::{
-        JsCreateWorkspaceCb, JsDestroyWorkspaceCb, JsLintFileCb, JsLoadPluginCb,
-        JsSetupRuleConfigsCb,
-    },
+use crate::run::{
+    JsCreateWorkspaceCb, JsDestroyWorkspaceCb, JsLintFileCb, JsLoadPluginCb, JsSetupRuleConfigsCb,
 };
 
 /// Wrap JS callbacks as normal Rust functions, and create [`ExternalLinter`].
@@ -147,7 +140,7 @@ pub enum LintFileReturnValue {
 
 /// Wrap `lintFile` JS callback as a normal Rust function.
 ///
-/// The returned function creates a `Uint8Array` referencing the memory of the given `Allocator`,
+/// The returned function creates an `ArrayBuffer` referencing the memory of the given `Allocator`,
 /// and passes it to JS side, unless the `Allocator`'s buffer has already been sent to JS.
 ///
 /// Unlike `loadPlugin`, `lintFile` JS callback is not async. But `ThreadsafeFunction` executes the callback
@@ -172,6 +165,7 @@ fn wrap_lint_file(cb: JsLintFileCb) -> ExternalLinterLintFileCb {
             // This is somewhat sketchy, as we don't have a type-level guarantee of this invariant,
             // but it does hold at present.
             // TODO: Close this soundness hole with type-level guarantees.
+            // `buffer` is only passed to JS as an argument of `lintFile`. It's never converted into an `Allocator`.
             let (buffer_id, buffer) = unsafe { get_buffer(allocator) };
 
             // Send data to JS
@@ -219,9 +213,10 @@ fn wrap_lint_file(cb: JsLintFileCb) -> ExternalLinterLintFileCb {
                     }
                     // `lintFile` threw an error - should be impossible because `lintFile` is wrapped in try-catch
                     Ok(Err(err)) => Err(format!("`lintFile` threw an error: {err}").into()),
-                    // Sender "hung up" - should be impossible because closure passed to `call_with_return_value`
-                    // takes ownership of the sender `tx`. Unless NAPI-RS drops the closure without calling it,
-                    // `tx.send()` always happens before `tx` is dropped.
+                    // Sender "hung up". This happens if NAPI-RS drops the closure passed to `call_with_return_value`
+                    // without calling it, which it does if converting the arguments to JS values fails
+                    // (e.g. the JS runtime does not support external `ArrayBuffer`s).
+                    // In that case, NAPI-RS also raises an uncaught exception on JS side.
                     Err(err) => Err(format!("`lintFile` did not respond: {err}").into()),
                 }
             } else {
@@ -232,59 +227,43 @@ fn wrap_lint_file(cb: JsLintFileCb) -> ExternalLinterLintFileCb {
 }
 
 /// Get buffer ID of the `Allocator` and, if it hasn't already been sent to JS,
-/// create a `Uint8Array` referencing the `Allocator`'s memory.
+/// create a [`RawTransferBuffer`] for the `Allocator`'s memory, which is passed to JS as an `ArrayBuffer`.
 ///
 /// Each buffer is sent over to JS only once.
 /// JS side stores them in an array (indexed by buffer ID), and holds them until process ends.
 /// This means there's only ever 1 instance of a buffer on Rust side, and 1 on JS side,
 /// which makes it simpler to avoid use-after-free or double-free problems.
 ///
-/// So only create a `Uint8Array` if it's not already sent to JS.
+/// So only create an `ArrayBuffer` if it's not already sent to JS.
 ///
-/// Whether the buffer has already been sent to JS is tracked by a flag in `FixedSizeAllocatorMetadata`,
-/// which is stored in memory backing the `Allocator`.
+/// Whether the buffer has already been sent to JS is tracked by the number of owners of the `Allocator`'s block
+/// (see [`RawTransferBuffer::acquire`]). Once JS holds the buffer, the block has 2 owners - the `Allocator`,
+/// and the JS buffer.
 ///
 /// # SAFETY
-/// `allocator` must have been created via `FixedSizeAllocator`
+///
+/// - `allocator` must have been created via `FixedSizeAllocator`.
+/// - The returned [`RawTransferBuffer`] must not be converted into an `Allocator`
+///   (see [`RawTransferBuffer::acquire`]).
 unsafe fn get_buffer(
     allocator: &Allocator,
 ) -> (
-    u32,                // Buffer ID
-    Option<Uint8Array>, // Buffer, if not already sent to JS
+    u32,                       // Buffer ID
+    Option<RawTransferBuffer>, // Buffer, if not already sent to JS
 ) {
-    // SAFETY: Caller guarantees `Allocator` was created by a `FixedSizeAllocator`.
-    // We only create an immutable ref from this pointer.
-    let metadata_ptr = unsafe { allocator.fixed_size_metadata_ptr() };
-    // SAFETY: Fixed-size allocators always have a valid `FixedSizeAllocatorMetadata`
-    // stored at the pointer returned by `Allocator::fixed_size_metadata_ptr`
-    let metadata = unsafe { metadata_ptr.as_ref() };
+    // SAFETY: Caller guarantees `Allocator` was created by a `FixedSizeAllocator`,
+    // which creates it with `Allocator::new_fixed_size`
+    let buffer_id = unsafe { allocator.fixed_size_id() };
 
-    let buffer_id = metadata.id;
-
-    // Get whether this buffer has already been sent to JS
-    // TODO: Is `SeqCst` excessive here?
-    let already_sent_to_js = metadata.is_double_owned.swap(true, Ordering::SeqCst);
-
-    // If buffer has already been sent to JS, don't send it again
-    if already_sent_to_js {
-        return (buffer_id, None);
-    }
-
-    // Buffer has not already been sent to JS. Send it.
-
-    // Get pointer to start of allocator chunk.
-    // SAFETY: Fixed-size allocators have their chunk aligned on `BLOCK_ALIGN`, and size less than `BLOCK_ALIGN`.
-    // So we can get pointer to start of `Allocator` chunk by rounding down to next multiple of `BLOCK_ALIGN`.
-    // That can't go out of bounds of the backing allocation.
-    let chunk_ptr = unsafe {
-        let ptr = metadata_ptr.cast::<u8>();
-        let offset = ptr.addr().get() % BLOCK_ALIGN;
-        ptr.sub(offset)
-    };
-
+    // Acquire a 2nd ownership of the block, for JS.
+    // If the block already has 2 owners, the buffer has already been sent to JS, and JS still holds it.
+    // In that case, `acquire` returns `None`, and the buffer is not sent again.
+    // The `RawTransferBuffer` transfers its ownership to the `ArrayBuffer` sent to JS.
+    //
     // SAFETY:
-    // Range of memory starting at `chunk_ptr` and encompassing `BUFFER_SIZE` is all within
-    // the allocation backing the `Allocator`.
+    // Caller guarantees `Allocator` was created by a `FixedSizeAllocator`, which creates it with
+    // `Allocator::new_fixed_size`.
+    // Caller guarantees the `RawTransferBuffer` is not converted into an `Allocator`.
     //
     // We can't prove that no mutable references to data in the buffer exist,
     // but there shouldn't be any, because linter doesn't mutate the AST.
@@ -297,15 +276,12 @@ unsafe fn get_buffer(
     //
     // This is all a bit wavy, but such is the way with sharing memory outside of Rust.
     //
-    // The `Uint8Array` shared with JS covers the allocatable region plus `RawTransferMetadata`.
-    // It does not include `FixedSizeAllocatorMetadata` or `ChunkFooter`, which sit at the end of the block.
-    let buffer = unsafe {
-        Uint8Array::with_external_data(chunk_ptr.as_ptr(), BUFFER_SIZE, move |_ptr, _len| {
-            free_fixed_size_allocator(metadata_ptr);
-        })
-    };
+    // The `ArrayBuffer` shared with JS covers the whole block, including `ChunkFooter`,
+    // which sits at the end of the block. JS only creates views of the first `BUFFER_SIZE` bytes
+    // (the allocatable region plus `RawTransferMetadata`), so it cannot overwrite `ChunkFooter`.
+    let buffer = unsafe { RawTransferBuffer::acquire(allocator) };
 
-    (buffer_id, Some(buffer))
+    (buffer_id, buffer)
 }
 
 /// Wrap `createWorkspace` JS callback as a normal Rust function.

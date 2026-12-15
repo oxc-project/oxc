@@ -7,7 +7,7 @@ use std::{
     slice,
 };
 
-use crate::{Allocator, Box, HashMap, Vec};
+use crate::{Allocator, Box, HashMap, HashSet, Vec};
 
 /// Option to pass to [`CloneIn::clone_in_impl`] to determine how to clone semantic IDs.
 ///
@@ -296,6 +296,29 @@ where
     }
 }
 
+impl<'new_alloc, T, C, S> CloneIn<'new_alloc> for HashSet<'_, T, S>
+where
+    T: CloneIn<'new_alloc, Cloned = C>,
+    C: Hash + Eq,
+    S: Default + BuildHasher,
+{
+    type Cloned = HashSet<'new_alloc, C, S>;
+
+    fn clone_in_impl(
+        &self,
+        with_semantic_ids: CloneInSemanticIds,
+        allocator: &'new_alloc Allocator,
+    ) -> Self::Cloned {
+        // Values in original hash set are guaranteed to be unique, but cloned values (`C`) might not be.
+        // So can't use the faster `insert_unique_unchecked`. See comments on `HashMap` impl above.
+        let mut cloned = HashSet::with_capacity_in(self.len(), allocator);
+        for value in self {
+            cloned.insert(value.clone_in_impl(with_semantic_ids, allocator));
+        }
+        cloned
+    }
+}
+
 impl<'alloc, T, C> CloneIn<'alloc> for Cell<T>
 where
     T: Copy + CloneIn<'alloc, Cloned = C>,
@@ -347,7 +370,7 @@ impl_clone_in! {
 
 #[cfg(test)]
 mod test {
-    use super::{Allocator, CloneIn, HashMap, Vec};
+    use super::{Allocator, CloneIn, HashMap, HashSet, Vec};
 
     #[test]
     fn clone_in_boxed_slice() {
@@ -440,5 +463,32 @@ mod test {
         let mut cloned2_as_vec = cloned2.iter().collect::<std::vec::Vec<_>>();
         cloned2_as_vec.sort_unstable();
         assert_eq!(cloned2_as_vec, &[(&"x", &"xx"), (&"y", &"yy"), (&"z", &"zz")]);
+    }
+
+    #[test]
+    fn clone_in_hash_set() {
+        let allocator = Allocator::default();
+
+        let mut original: HashSet<'_, &str> = HashSet::with_capacity_in(8, &allocator);
+        original.extend(["x", "y", "z"]);
+
+        let cloned = original.clone_in(&allocator);
+        let cloned2 = original.clone_in_with_semantic_ids(&allocator);
+        original.remove("y");
+        original.insert("w");
+
+        let mut original_as_vec = original.iter().collect::<std::vec::Vec<_>>();
+        original_as_vec.sort_unstable();
+        assert_eq!(original_as_vec, &[&"w", &"x", &"z"]);
+
+        assert_eq!(cloned.capacity(), 3);
+        let mut cloned_as_vec = cloned.iter().collect::<std::vec::Vec<_>>();
+        cloned_as_vec.sort_unstable();
+        assert_eq!(cloned_as_vec, &[&"x", &"y", &"z"]);
+
+        assert_eq!(cloned2.capacity(), 3);
+        let mut cloned2_as_vec = cloned2.iter().collect::<std::vec::Vec<_>>();
+        cloned2_as_vec.sort_unstable();
+        assert_eq!(cloned2_as_vec, &[&"x", &"y", &"z"]);
     }
 }

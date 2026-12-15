@@ -293,6 +293,8 @@ fn test() {
         (r#"<img role="listitem" />"#, None, None),
         (r#"<li role="listitem" />"#, None, None),
         (r#"<li role="presentation" />"#, None, None),
+        (r#"<li role="separator" />"#, None, None),
+        (r#"<div role="separator" />"#, None, None),
         (r#"<main role="listitem" />"#, None, None),
         (r#"<nav role="listitem" />"#, None, None),
         (r#"<ol role="listitem" />"#, None, None),
