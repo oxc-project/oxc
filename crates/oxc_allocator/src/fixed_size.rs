@@ -43,11 +43,17 @@ pub use fixed_size_constants::{
     RAW_METADATA_ALIGN, RAW_METADATA_SIZE, SOURCE_ALIGNMENT, SOURCE_PADDING,
 };
 
+pub use crate::arena::fixed_size::MIN_CHUNK_START_OFFSET;
+
 impl Allocator {
     /// Construct a static-sized [`Allocator`] backed by memory obtained directly from the system.
     ///
     /// The returned [`Allocator`] uses a single block of `BLOCK_SIZE` bytes, aligned on `BLOCK_ALIGN`.
     /// It cannot grow beyond that size.
+    ///
+    /// It never allocates at the very start of the block. The block is aligned on 4 GiB, so the bottom 32 bits
+    /// of a pointer to any allocation in the block are never 0. This also applies to an [`Allocator`] created
+    /// with [`Allocator::from_fixed_size_block`] from the block.
     ///
     /// On Linux and Windows, memory is reserved up front, and committed lazily, as the [`Allocator`] needs it.
     /// On other platforms, memory is allocated via [`System`] allocator.
