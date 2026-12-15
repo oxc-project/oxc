@@ -21,36 +21,24 @@ use super::fold_constants::is_cjs_module_exports_hint;
 impl<'a> PeepholeOptimizations {
     /// `SimplifyUnusedExpr`: <https://github.com/evanw/esbuild/blob/v0.24.2/internal/js_ast/js_ast_helpers.go#L534>
     pub fn remove_unused_expression(e: &mut Expression<'a>, ctx: &mut TraverseCtx<'a>) -> bool {
-        // Routed through `expr_has_specialized_unused_handler` so the
-        // predicate cannot drift from the dispatch (see its doc).
-        if Self::expr_has_specialized_unused_handler(e) {
-            match e {
-                Expression::ArrayExpression(_) => Self::remove_unused_array_expr(e, ctx),
-                Expression::AssignmentExpression(_) => Self::remove_unused_assignment_expr(e, ctx),
-                Expression::BinaryExpression(_) => Self::remove_unused_binary_expr(e, ctx),
-                Expression::CallExpression(_) => Self::remove_unused_call_expr(e, ctx),
-                Expression::ClassExpression(_) => Self::remove_unused_class_expr(e, ctx),
-                Expression::ConditionalExpression(_) => {
-                    Self::remove_unused_conditional_expr(e, ctx)
-                }
-                Expression::LogicalExpression(_) => Self::remove_unused_logical_expr(e, ctx),
-                Expression::NewExpression(_) => Self::remove_unused_new_expr(e, ctx),
-                Expression::ObjectExpression(_) => Self::remove_unused_object_expr(e, ctx),
-                Expression::SequenceExpression(_) => Self::remove_unused_sequence_expr(e, ctx),
-                Expression::TemplateLiteral(_) => Self::remove_unused_template_literal(e, ctx),
-                Expression::UnaryExpression(_) => Self::remove_unused_unary_expr(e, ctx),
-                // In a derived class constructor, accessing `this` before `super()` throws
-                // a `ReferenceError`, so we must keep it. In all other positions (including
-                // non-derived constructors) `this` is always initialized and can be dropped.
-                Expression::ThisExpression(_) => {
-                    Self::derived_constructor_this_scope(ctx).is_none()
-                }
-                _ => unreachable!(
-                    "expr_has_specialized_unused_handler is out of sync with this dispatch"
-                ),
-            }
-        } else {
-            !e.may_have_side_effects(ctx)
+        match e {
+            Expression::ArrayExpression(_) => Self::remove_unused_array_expr(e, ctx),
+            Expression::AssignmentExpression(_) => Self::remove_unused_assignment_expr(e, ctx),
+            Expression::BinaryExpression(_) => Self::remove_unused_binary_expr(e, ctx),
+            Expression::CallExpression(_) => Self::remove_unused_call_expr(e, ctx),
+            Expression::ClassExpression(_) => Self::remove_unused_class_expr(e, ctx),
+            Expression::ConditionalExpression(_) => Self::remove_unused_conditional_expr(e, ctx),
+            Expression::LogicalExpression(_) => Self::remove_unused_logical_expr(e, ctx),
+            Expression::NewExpression(_) => Self::remove_unused_new_expr(e, ctx),
+            Expression::ObjectExpression(_) => Self::remove_unused_object_expr(e, ctx),
+            Expression::SequenceExpression(_) => Self::remove_unused_sequence_expr(e, ctx),
+            Expression::TemplateLiteral(_) => Self::remove_unused_template_literal(e, ctx),
+            Expression::UnaryExpression(_) => Self::remove_unused_unary_expr(e, ctx),
+            // In a derived class constructor, accessing `this` before `super()` throws
+            // a `ReferenceError`, so we must keep it. In all other positions (including
+            // non-derived constructors) `this` is always initialized and can be dropped.
+            Expression::ThisExpression(_) => Self::derived_constructor_this_scope(ctx).is_none(),
+            _ => !e.may_have_side_effects(ctx),
         }
     }
 
@@ -1174,34 +1162,6 @@ impl<'a> PeepholeOptimizations {
             extracts = true;
         }
         if extracts { ClassRemovability::Extracts } else { ClassRemovability::RemovesClean }
-    }
-
-    /// Expression kinds the `remove_unused_expression` dispatch above sends
-    /// to a specialized handler, which may REDUCE the expression (leaving
-    /// residue) instead of dropping it whole (`ThisExpression` counts as
-    /// specialized: its removal depends on traversal position).
-    ///
-    /// The dispatch routes through this predicate, so the two cannot drift
-    /// silently: a new specialized arm without a predicate entry is dead
-    /// code (its author's own tests fail), and a predicate entry without a
-    /// dispatch arm hits the `unreachable!`.
-    pub(crate) fn expr_has_specialized_unused_handler(e: &Expression<'a>) -> bool {
-        matches!(
-            e,
-            Expression::ArrayExpression(_)
-                | Expression::AssignmentExpression(_)
-                | Expression::BinaryExpression(_)
-                | Expression::CallExpression(_)
-                | Expression::ClassExpression(_)
-                | Expression::ConditionalExpression(_)
-                | Expression::LogicalExpression(_)
-                | Expression::NewExpression(_)
-                | Expression::ObjectExpression(_)
-                | Expression::SequenceExpression(_)
-                | Expression::TemplateLiteral(_)
-                | Expression::UnaryExpression(_)
-                | Expression::ThisExpression(_)
-        )
     }
 }
 
