@@ -6178,7 +6178,7 @@ const deserializeWith = (
     }
     return out;
   },
-  deserializeOptionJSStr = (pos) => (uint8[pos + 12] === 2 ? null : deserializeJSStr(pos)),
+  deserializeOptionJSStr = (pos) => (int32[pos >> 2] === 0 ? null : deserializeJSStr(pos)),
   deserializeVecArgument = (pos) => {
     let pos32 = pos >> 2,
       len = int32[pos32 + 2];
