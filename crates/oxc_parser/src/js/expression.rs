@@ -13,7 +13,7 @@ use oxc_syntax::precedence::Precedence;
 use super::{
     grammar::CoverGrammar,
     operator::{
-        kind_to_precedence, map_assignment_operator, map_binary_operator, map_logical_operator,
+        infix_operator, kind_to_precedence, map_assignment_operator, map_logical_operator,
         map_unary_operator, map_update_operator,
     },
 };
@@ -22,6 +22,22 @@ use crate::{
     lexer::{Kind, parse_big_int, parse_float, parse_int},
     modifiers::Modifiers,
 };
+
+/// A delimiter that ends an assignment expression, even in an argument list,
+/// a computed member access or the consequent of a conditional expression.
+#[inline]
+fn is_expression_delimiter(kind: Kind) -> bool {
+    matches!(
+        kind,
+        Kind::Comma
+            | Kind::RParen
+            | Kind::RBrack
+            | Kind::RCurly
+            | Kind::Semicolon
+            | Kind::Colon
+            | Kind::Eof
+    )
+}
 
 fn is_import_expression_or_member_access_on_import_expression(callee: &Expression<'_>) -> bool {
     let mut expr = callee;
@@ -1486,9 +1502,9 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             // This is needed for jsx `<div>=</div>` case
             let kind = self.re_lex_right_angle();
 
-            let Some(left_precedence) = kind_to_precedence(kind) else { break };
+            let (Some(left_precedence), binary_operator) = infix_operator(kind) else { break };
 
-            // Exponentiation is the only right-associative operator in PRECEDENCE_TABLE.
+            // Exponentiation is the only right-associative operator in the infix table.
             let stop = if kind == Kind::Star2 {
                 left_precedence < min_precedence
             } else {
@@ -1549,29 +1565,9 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             let rhs_start = self.cur_start();
             let rhs = self.parse_binary_expression_or_higher(left_precedence);
 
-            lhs = if kind.is_logical_operator() {
-                let span = self.end_span(lhs_start);
-                let op = map_logical_operator(kind);
-                // check mixed coalesce
-                if op == LogicalOperator::Coalesce {
-                    let is_unparenthesized_logical = |expr: &Expression<'a>, start: u32| {
-                        matches!(expr, Expression::LogicalExpression(expr)
-                            if expr.span.start == start
-                                && matches!(expr.operator, LogicalOperator::And | LogicalOperator::Or))
-                    };
-                    if is_unparenthesized_logical(&lhs, lhs_start)
-                        || is_unparenthesized_logical(&rhs, rhs_start)
-                    {
-                        self.error(diagnostics::mixed_coalesce(span));
-                    }
-                }
-                Expression::new_logical_expression(span, lhs, op, rhs, self)
-            } else {
-                // The precedence table contains only binary/logical operators and `as`/`satisfies`.
-                // The other categories have already been handled above.
+            let span = self.end_span(lhs_start);
+            lhs = if let Some(op) = binary_operator {
                 debug_assert!(kind.is_binary_operator());
-                let span = self.end_span(lhs_start);
-                let op = map_binary_operator(kind);
                 if op == BinaryOperator::Exponential && !lhs_parenthesized {
                     let mut operand = &lhs;
                     loop {
@@ -1601,6 +1597,25 @@ impl<'a, C: Config> ParserImpl<'a, C> {
                     }
                 }
                 Expression::new_binary_expression(span, lhs, op, rhs, self)
+            } else {
+                // TypeScript assertions were handled above. The only remaining
+                // entries in the precedence table are logical operators.
+                debug_assert!(kind.is_logical_operator());
+                let op = map_logical_operator(kind);
+                // Mixing `??` with `&&` or `||` requires parentheses.
+                if op == LogicalOperator::Coalesce {
+                    let is_unparenthesized_logical = |expr: &Expression<'a>, start: u32| {
+                        matches!(expr, Expression::LogicalExpression(expr)
+                            if expr.span.start == start
+                                && matches!(expr.operator, LogicalOperator::And | LogicalOperator::Or))
+                    };
+                    if is_unparenthesized_logical(&lhs, lhs_start)
+                        || is_unparenthesized_logical(&rhs, rhs_start)
+                    {
+                        self.error(diagnostics::mixed_coalesce(span));
+                    }
+                }
+                Expression::new_logical_expression(span, lhs, op, rhs, self)
             };
             last_operand_precedence = Some(left_precedence);
         }
@@ -1702,16 +1717,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
                 Kind::This => self.parse_this_expression(),
                 _ => self.parse_literal_expression(),
             };
-            // The leaf is complete when the next token is an expression delimiter.
-            if matches!(
-                self.cur_kind(),
-                Kind::Comma
-                    | Kind::RParen
-                    | Kind::RBrack
-                    | Kind::RCurly
-                    | Kind::Semicolon
-                    | Kind::Colon
-            ) {
+            if is_expression_delimiter(self.cur_kind()) {
                 return primary;
             }
             let lhs = self.parse_primary_expression_rest(start, primary, pure_comments);
@@ -1808,8 +1814,11 @@ impl<'a, C: Config> ParserImpl<'a, C> {
                 self.parse_binary_expression_or_higher(Precedence::Comma)
             }
         };
-        let lhs_parenthesized_span = lhs_parenthesized.then(|| self.end_span(start));
+        // At a delimiter only a pending no-side-effects annotation can still require work.
         let kind = self.cur_kind();
+        if is_expression_delimiter(kind) && no_side_effects_comments.is_none() {
+            return lhs;
+        }
 
         // `x => {}`
         if kind == Kind::Arrow
@@ -1831,17 +1840,16 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             return arrow_expr;
         }
 
-        if kind.is_assignment_operator() {
+        let mut expr = if kind == Kind::Question {
+            self.parse_conditional_expression_rest(start, lhs, allow_return_type_in_arrow_function)
+        } else if let Some(operator) = map_assignment_operator(kind) {
             return self.parse_assignment_expression_recursive(
                 start,
                 lhs,
-                lhs_parenthesized_span,
+                operator,
+                lhs_parenthesized.then(|| self.end_span(start)),
                 allow_return_type_in_arrow_function,
             );
-        }
-
-        let mut expr = if kind == Kind::Question {
-            self.parse_conditional_expression_rest(start, lhs, allow_return_type_in_arrow_function)
         } else {
             lhs
         };
@@ -1880,20 +1888,23 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         pure_comments: Option<(u32, NonZeroU32)>,
     ) -> Expression<'a> {
         let lhs = self.parse_primary_expression_rest(start, primary, pure_comments);
+        if is_expression_delimiter(self.cur_kind()) {
+            return lhs;
+        }
         let lhs = if kind_to_precedence(self.cur_kind()).is_none() {
             lhs
         } else {
             self.parse_binary_expression_rest(start, lhs, false, Precedence::Comma)
         };
         let kind = self.cur_kind();
-        if kind.is_assignment_operator() {
-            return self.parse_assignment_expression_recursive(
-                start, lhs, None, /* allow_return_type_in_arrow_function */ true,
-            );
-        }
         if kind == Kind::Question {
             return self.parse_conditional_expression_rest(
                 start, lhs, /* allow_return_type_in_arrow_function */ true,
+            );
+        }
+        if let Some(operator) = map_assignment_operator(kind) {
+            return self.parse_assignment_expression_recursive(
+                start, lhs, operator, None, /* allow_return_type_in_arrow_function */ true,
             );
         }
         lhs
@@ -1976,29 +1987,32 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         &mut self,
         start: u32,
         lhs: Expression<'a>,
+        operator: AssignmentOperator,
         left_parenthesized_span: Option<Span>,
         allow_return_type_in_arrow_function: bool,
     ) -> Expression<'a> {
-        let operator = map_assignment_operator(self.cur_kind());
-        // 13.15.5 Destructuring Assignment
-        // LeftHandSideExpression = AssignmentExpression
-        // is converted to
-        // AssignmentPattern[Yield, Await] :
-        //    ObjectAssignmentPattern
-        //    ArrayAssignmentPattern
-        if let Some(span) = left_parenthesized_span {
-            //  `({}) = x;`, `([]) = x;`
-            if matches!(lhs, Expression::ObjectExpression(_) | Expression::ArrayExpression(_)) {
-                return self.fatal_error(diagnostics::invalid_assignment(span));
+        // Identifiers and member expressions are already simple assignment targets.
+        // Reuse their nodes without going through the cover grammar.
+        let left = match lhs {
+            Expression::Identifier(ident) => AssignmentTarget::AssignmentTargetIdentifier(ident),
+            match_member_expression!(Expression) => {
+                AssignmentTarget::from(lhs.into_member_expression())
             }
-        }
-        // A destructuring pattern target is only valid with `=`, not a compound operator.
-        if operator != AssignmentOperator::Assign
-            && matches!(lhs, Expression::ObjectExpression(_) | Expression::ArrayExpression(_))
-        {
-            self.error(diagnostics::assignment_is_not_simple(lhs.span()));
-        }
-        let left = AssignmentTarget::cover(lhs, self);
+            _ => {
+                // Only `=` can reinterpret an array or object as an assignment pattern.
+                // A parenthesized pattern such as `({}) = x` is always invalid.
+                // https://tc39.es/ecma262/#sec-destructuring-assignment
+                if matches!(lhs, Expression::ObjectExpression(_) | Expression::ArrayExpression(_)) {
+                    if let Some(span) = left_parenthesized_span {
+                        return self.fatal_error(diagnostics::invalid_assignment(span));
+                    }
+                    if operator != AssignmentOperator::Assign {
+                        self.error(diagnostics::assignment_is_not_simple(lhs.span()));
+                    }
+                }
+                AssignmentTarget::cover(lhs, self)
+            }
+        };
         self.bump_any();
         let right =
             self.parse_assignment_expression_or_higher_impl(allow_return_type_in_arrow_function);
