@@ -698,193 +698,80 @@ impl<'a> PeepholeOptimizations {
     ///     r[a - 1] = arguments[a];
     /// ```
     fn try_rewrite_arguments_copy_loop(for_stmt: &mut ForStatement<'a>, ctx: &mut TraverseCtx<'a>) {
-        #[derive(PartialEq, Eq)]
-        enum VerifyArrayArgResult {
-            WithOffset,
-            WithoutOffset,
-            Invalid,
-        }
-
-        /// Verify whether `arg_expr` is `e > offset ? e - offset : 0` or `e`
-        fn verify_array_arg<'a>(
-            arg_expr: &Expression<'a>,
-            name_e: Ident<'a>,
-            offset: f64,
-        ) -> VerifyArrayArgResult {
-            match arg_expr {
-                Expression::Identifier(id) => {
-                    if offset == 0.0 && id.name == name_e {
-                        VerifyArrayArgResult::WithoutOffset
-                    } else {
-                        VerifyArrayArgResult::Invalid
-                    }
-                }
-                Expression::ConditionalExpression(cond_expr) => {
-                    let Expression::BinaryExpression(test_expr) = &cond_expr.test else {
-                        return VerifyArrayArgResult::Invalid;
-                    };
-                    let Expression::BinaryExpression(cons_expr) = &cond_expr.consequent else {
-                        return VerifyArrayArgResult::Invalid;
-                    };
-                    if test_expr.operator == BinaryOperator::GreaterThan
-                        && test_expr.left.is_specific_id(name_e)
-                        && matches!(&test_expr.right, Expression::NumericLiteral(n) if n.value == offset)
-                        && cons_expr.operator == BinaryOperator::Subtraction
-                        && matches!(&cons_expr.right, Expression::NumericLiteral(n) if n.value == offset)
-                        && cons_expr.left.is_specific_id(name_e)
-                        && cond_expr.alternate.is_number_0()
-                    {
-                        VerifyArrayArgResult::WithOffset
-                    } else {
-                        VerifyArrayArgResult::Invalid
-                    }
-                }
-                _ => VerifyArrayArgResult::Invalid,
-            }
-        }
-
         // In non-strict mode, a different value may be reassigned to the `arguments` variable
         if !ctx.current_scope_flags().is_strict_mode() {
             return;
         }
 
         // Parse statement: `r[a - offset] = arguments[a];`
-        let body_assign_expr = {
-            let assign = match &mut for_stmt.body {
-                Statement::ExpressionStatement(expr_stmt) => expr_stmt,
-                Statement::BlockStatement(block) if block.body.len() == 1 => {
-                    match &mut block.body[0] {
-                        Statement::ExpressionStatement(expr_stmt) => expr_stmt,
-                        _ => return,
-                    }
-                }
-                _ => return,
-            };
-            let Expression::AssignmentExpression(assign_expr) = &mut assign.expression else {
-                return;
-            };
-            if !assign_expr.operator.is_assign() {
-                return;
-            }
-            assign_expr
+        let body = match &mut for_stmt.body {
+            Statement::BlockStatement(block) if block.body.len() == 1 => &mut block.body[0],
+            body => body,
         };
-
-        // reference counts in the for-loop
-        let mut a_ref_count = 0;
-        let mut e_ref_count = 0;
-
-        let (r_id_name, a_id_name, offset) = {
-            let AssignmentTarget::ComputedMemberExpression(lhs_member_expr) =
-                &body_assign_expr.left
-            else {
-                return;
-            };
-            let Expression::Identifier(lhs_member_expr_obj) = &lhs_member_expr.object else {
-                return;
-            };
-            let (base_name, offset) = match &lhs_member_expr.expression {
-                Expression::Identifier(id) => (id.name, 0.0),
-                Expression::BinaryExpression(b) => {
-                    if b.operator != BinaryOperator::Subtraction {
-                        return;
-                    }
-                    let Expression::Identifier(id) = &b.left else { return };
-                    let Expression::NumericLiteral(n) = &b.right else { return };
-                    if n.value.fract() != 0.0 || n.value < 0.0 {
-                        return;
-                    }
-                    (id.name, n.value)
-                }
-                _ => return,
-            };
-            (lhs_member_expr_obj.name, base_name, offset)
-        };
-
-        let arguments_id = {
-            let Expression::ComputedMemberExpression(rhs_member_expr) = &mut body_assign_expr.right
-            else {
-                return;
-            };
-            let ComputedMemberExpression { object, expression, .. } = rhs_member_expr.as_mut();
-            let Expression::Identifier(rhs_member_expr_obj) = object else {
-                return;
-            };
-            if rhs_member_expr_obj.name != "arguments"
-                || !ctx.is_global_reference(rhs_member_expr_obj)
+        let Statement::ExpressionStatement(stmt) = body else { return };
+        let Expression::AssignmentExpression(assign) = &mut stmt.expression else { return };
+        let AssignmentExpression { left, operator, right, .. } = assign.as_mut();
+        let AssignmentTarget::ComputedMemberExpression(target) = left else { return };
+        let Expression::Identifier(array) = &target.object else { return };
+        let Expression::ComputedMemberExpression(source) = right else { return };
+        let ComputedMemberExpression { object, expression, .. } = source.as_mut();
+        let Expression::Identifier(arguments_id) = object else { return };
+        let Expression::Identifier(index) = expression else { return };
+        if !operator.is_assign()
+            || arguments_id.name != "arguments"
+            || !ctx.is_global_reference(arguments_id)
+        {
+            return;
+        }
+        let is_index = |expr: &Expression<'a>| matches!(expr, Expression::Identifier(id) if id.name == index.name);
+        let offset = match &target.expression {
+            expr if is_index(expr) => 0.0,
+            Expression::BinaryExpression(binary)
+                if binary.operator == BinaryOperator::Subtraction && is_index(&binary.left) =>
             {
-                return;
+                let Expression::NumericLiteral(number) = &binary.right else { return };
+                if number.value.fract() != 0.0 || number.value < 0.0 {
+                    return;
+                }
+                number.value
             }
-            let Expression::Identifier(rhs_member_expr_expr_id) = expression else {
-                return;
-            };
-            if rhs_member_expr_expr_id.name != a_id_name {
-                return;
-            }
-            rhs_member_expr_obj
+            _ => return,
         };
-        a_ref_count += 2;
 
         // Parse update: `a++`
-        {
-            let Some(Expression::UpdateExpression(u)) = &for_stmt.update else {
-                return;
-            };
-            let SimpleAssignmentTarget::AssignmentTargetIdentifier(id) = &u.argument else {
-                return;
-            };
-            if a_id_name != id.name {
-                return;
-            }
-            a_ref_count += 1;
+        let Some(Expression::UpdateExpression(update)) = &for_stmt.update else { return };
+        let SimpleAssignmentTarget::AssignmentTargetIdentifier(updated) = &update.argument else {
+            return;
         };
+        if updated.name != index.name {
+            return;
+        }
 
         // Parse test: `a < e` or `a < arguments.length`
-        let e_id_info = {
-            let Some(Expression::BinaryExpression(b)) = &for_stmt.test else {
-                return;
-            };
-            if b.operator != BinaryOperator::LessThan {
-                return;
-            }
-            let Expression::Identifier(left) = &b.left else { return };
-            if left.name != a_id_name {
-                return;
-            }
-            match &b.right {
-                Expression::Identifier(right) => Some((
-                    right.name,
-                    ctx.scoping().get_reference(right.reference_id()).symbol_id(),
-                )),
-                Expression::StaticMemberExpression(sm) => {
-                    if !ctx.is_global_expr("arguments", &sm.object) || sm.property.name != "length"
-                    {
-                        return;
-                    }
-                    None
-                }
-                _ => return,
-            }
-        };
-        if e_id_info.is_some() {
-            e_ref_count += 1;
+        let Some(Expression::BinaryExpression(test)) = &for_stmt.test else { return };
+        if test.operator != BinaryOperator::LessThan || !is_index(&test.left) {
+            return;
         }
-        a_ref_count += 1;
+        let is_arguments_length = |expr: &Expression<'a>| {
+            let Expression::StaticMemberExpression(member) = expr else { return false };
+            member.property.name == "length" && ctx.is_global_expr("arguments", &member.object)
+        };
+        let length = match &test.right {
+            Expression::Identifier(id) => Some(id),
+            expr if is_arguments_length(expr) => None,
+            _ => return,
+        };
 
-        let init_decl_len = if e_id_info.is_some() { 3 } else { 2 };
-
-        let Some(init) = &mut for_stmt.init else { return };
-        let ForStatementInit::VariableDeclaration(var_init) = init else { return };
+        let Some(ForStatementInit::VariableDeclaration(var_init)) = &mut for_stmt.init else {
+            return;
+        };
         let leading_var_count = if var_init.kind.is_var() {
-            let Some(var_position) =
-                var_init.declarations.iter().position(|decl| decl.init.is_some())
-            else {
-                return;
-            };
-            var_position
+            var_init.declarations.iter().take_while(|decl| decl.init.is_none()).count()
         } else {
             0
         };
-        let pattern_end = leading_var_count + init_decl_len;
+        let array_index = leading_var_count + usize::from(length.is_some());
+        let pattern_end = array_index + 2;
         let Some(siblings) = var_init.declarations.get(pattern_end..) else { return };
         // Sibling declarators may be in the source loop or folded into it by `sequences`.
         // Keep uninitialized `var` siblings, but don't move an initializer across the spread.
@@ -896,105 +783,80 @@ impl<'a> PeepholeOptimizations {
 
         // make sure `arguments` points to the arguments object
         // this is checked after the structure checks above because this check is slower than the structure checks
-        if ctx.ancestor_scopes().all(|s| {
-            let scope_flags = ctx.scoping().scope_flags(s);
-            !scope_flags.is_function() || scope_flags.is_arrow()
+        if ctx.ancestor_scopes().all(|scope| {
+            let flags = ctx.scoping().scope_flags(scope);
+            !flags.is_function() || flags.is_arrow()
         }) {
             return;
         }
 
-        let mut idx = leading_var_count;
-
         // Check `e = arguments.length`
-        if let Some((e_id_name, _)) = e_id_info {
-            let de = var_init
-                .declarations
-                .get(idx)
-                .expect("var_init.declarations.len() check above ensures this");
-            let BindingPattern::BindingIdentifier(de_id) = &de.id else { return };
-            if de_id.name != e_id_name {
-                return;
-            }
-            let Some(Expression::StaticMemberExpression(sm)) = &de.init else { return };
-            if !ctx.is_global_expr("arguments", &sm.object) || sm.property.name != "length" {
-                return;
-            }
-
-            idx += 1;
-        }
-
-        // Check `a = 0` or `a = k`
-        let a_id_symbol_id = {
-            let de_a = var_init
-                .declarations
-                .get(idx + 1)
-                .expect("var_init.declarations.len() check above ensures this");
-            let BindingPattern::BindingIdentifier(de_id) = &de_a.id else { return };
-            if de_id.name != a_id_name {
-                return;
-            }
-            if !matches!(&de_a.init, Some(Expression::NumericLiteral(n)) if n.value == offset) {
-                return;
-            }
-            de_id.symbol_id()
-        };
-
-        // Check `r = Array(e > 1 ? e - 1 : 0)`, or `r = []`
-        let (r_init, r_symbol_id) = {
-            let de_r = var_init
-                .declarations
-                .get_mut(idx)
-                .expect("var_init.declarations.len() check above ensures this");
-            let Some(init) = &mut de_r.init else { return };
-            match &*init {
-                // Array(e > 1 ? e - 1 : 0) or Array(e)
-                Expression::CallExpression(call) => {
-                    if !ctx.is_global_expr("Array", &call.callee) {
-                        return;
-                    }
-                    if call.arguments.len() != 1 {
-                        return;
-                    }
-                    let Some((e_id_name, _)) = e_id_info else { return };
-                    let Some(arg_expr) = call.arguments[0].as_expression() else { return };
-                    let result = verify_array_arg(arg_expr, e_id_name, offset);
-                    if result == VerifyArrayArgResult::Invalid {
-                        return;
-                    }
-                    e_ref_count += if result == VerifyArrayArgResult::WithOffset { 2 } else { 1 };
-                }
-                Expression::ArrayExpression(arr) => {
-                    if !arr.elements.is_empty() {
-                        return;
-                    }
-                }
-                _ => return,
-            }
-            let BindingPattern::BindingIdentifier(de_id) = &de_r.id else { return };
-            if de_id.name != r_id_name {
-                return;
-            }
-            (init, de_id.symbol_id())
-        };
-
-        // bail out if `e` or `a` is used outside the for-loop
-        {
-            if let Some((_, e_id_symbol_id)) = e_id_info
-                && e_id_symbol_id.is_none_or(|id| {
-                    ctx.scoping().get_resolved_references(id).count() != e_ref_count
-                })
+        if let Some(length) = length {
+            let decl = &var_init.declarations[leading_var_count];
+            if !matches!(&decl.id, BindingPattern::BindingIdentifier(id) if id.name == length.name)
+                || !decl.init.as_ref().is_some_and(is_arguments_length)
             {
                 return;
             }
-            if ctx.scoping().get_resolved_references(a_id_symbol_id).count() != a_ref_count {
-                return;
+        }
+
+        // Check `a = 0` or `a = k`
+        let reference_count = |symbol| ctx.scoping().get_resolved_reference_ids(symbol).len();
+        let matches_offset = |expr: &Expression<'a>| {
+            let Expression::NumericLiteral(number) = expr else { return false };
+            number.value == offset
+        };
+        let index_decl = &var_init.declarations[array_index + 1];
+        let BindingPattern::BindingIdentifier(index_id) = &index_decl.id else { return };
+        if index_id.name != index.name
+            || reference_count(index_id.symbol_id()) != 4
+            || !index_decl.init.as_ref().is_some_and(matches_offset)
+        {
+            return;
+        }
+
+        // Check `r = Array(e > 1 ? e - 1 : 0)`, or `r = []`
+        let array_decl = &mut var_init.declarations[array_index];
+        let BindingPattern::BindingIdentifier(array_id) = &array_decl.id else { return };
+        if array_id.name != array.name {
+            return;
+        }
+        let Some(array_init) = &mut array_decl.init else { return };
+        let length_reads = match &*array_init {
+            Expression::ArrayExpression(literal) if literal.elements.is_empty() => 0,
+            Expression::CallExpression(call) if ctx.is_global_expr("Array", &call.callee) => {
+                let Some(length) = length else { return };
+                let matches_length = |expr: &Expression<'a>, operator| {
+                    let Expression::BinaryExpression(binary) = expr else { return false };
+                    binary.operator == operator
+                        && binary.left.is_specific_id(length.name)
+                        && matches_offset(&binary.right)
+                };
+                match call.arguments.as_slice() {
+                    [Argument::Identifier(id)] if offset == 0.0 && id.name == length.name => 1,
+                    [Argument::ConditionalExpression(cond)]
+                        if matches_length(&cond.test, BinaryOperator::GreaterThan)
+                            && matches_length(&cond.consequent, BinaryOperator::Subtraction)
+                            && cond.alternate.is_number_0() =>
+                    {
+                        2
+                    }
+                    _ => return,
+                }
             }
+            _ => return,
+        };
+        if let Some(length) = length
+            && ctx.scoping().get_reference(length.reference_id()).symbol_id().map(reference_count)
+                != Some(1 + length_reads)
+        {
+            return;
         }
 
         // Build `var r = [...arguments]` (with optional `.slice(offset)`) and drop test/update/body.
 
         // `r` is used once in the for-loop (assignment for each index)
-        let keep_array = ctx.scoping().get_resolved_references(r_symbol_id).count() > 1;
+        let keep_array = reference_count(array_id.symbol_id()) > 1;
         if keep_array {
             let base_arr = Expression::new_array_expression(
                 SPAN,
@@ -1007,10 +869,9 @@ impl<'a> PeepholeOptimizations {
             );
             // wrap with `.slice(offset)`
             let arr = if offset > 0.0 {
-                let obj = base_arr;
                 let callee = Expression::new_static_member_expression(
                     SPAN,
-                    obj,
+                    base_arr,
                     IdentifierName::new(SPAN, "slice", ctx),
                     false,
                     ctx,
@@ -1027,8 +888,8 @@ impl<'a> PeepholeOptimizations {
                 base_arr
             };
 
-            ctx.replace_expression(r_init, arr);
-            var_init.declarations.swap(leading_var_count, idx);
+            ctx.replace_expression(array_init, arr);
+            var_init.declarations.swap(leading_var_count, array_index);
         }
         // Drop only the copy-loop declarators. Siblings remain in the `var` statement.
         let drop_start = leading_var_count + usize::from(keep_array);
