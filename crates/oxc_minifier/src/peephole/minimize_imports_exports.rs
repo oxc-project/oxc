@@ -180,21 +180,26 @@ impl<'a> PeepholeOptimizations {
     /// represented by the export and have no other references. This also keeps
     /// direct `eval` from observing a binding that is removed here.
     pub fn merge_import_export(stmts: &mut ArenaVec<'a, Statement<'a>>, ctx: &mut TraverseCtx<'a>) {
-        if ctx.scoping().root_scope_flags().contains_direct_eval() {
+        if ctx.scoping().root_scope_flags().contains_direct_eval()
+            || !stmts.iter().any(|stmt| matches!(stmt, Statement::ExportNamedDeclaration(_)))
+        {
             return;
         }
-        let mut imports: ArenaHashMap<'a, SymbolId, (usize, usize)> =
+        let mut imports: ArenaHashMap<'a, SymbolId, (u32, u32)> =
             ArenaHashMap::new_in(ctx.allocator());
-        let mut indices = ArenaVec::new_in(ctx);
         Self::merge_statements(stmts, |before, stmt| {
             if let Statement::ImportDeclaration(import) = stmt {
                 if import.phase.is_none()
                     && !import.import_kind.is_type()
                     && let Some(specifiers) = &import.specifiers
+                    && let Ok(statement) = u32::try_from(before.len())
                 {
-                    for (index, specifier) in specifiers.iter().enumerate() {
-                        imports.insert(specifier.symbol_id(), (before.len(), index));
-                    }
+                    imports.extend(
+                        specifiers
+                            .iter()
+                            .zip(0u32..)
+                            .map(|(specifier, index)| (specifier.symbol_id(), (statement, index))),
+                    );
                 }
                 return false;
             }
@@ -202,14 +207,16 @@ impl<'a> PeepholeOptimizations {
             if export.export_kind.is_type() {
                 return false;
             }
-            let binding = |specifier: &ExportSpecifier<'a>| {
+            let binding = |specifier: &ExportSpecifier<'a>, ctx: &TraverseCtx<'a>| {
                 let ModuleExportName::IdentifierReference(id) = &specifier.local else {
                     return None;
                 };
                 let symbol = ctx.scoping().get_reference(id.reference_id()).symbol_id()?;
-                imports.get(&symbol).copied()
+                let &(statement, index) = imports.get(&symbol)?;
+                Some((statement as usize, index as usize))
             };
-            let Some((index, _)) = export.specifiers.first().and_then(binding) else {
+            let Some((index, _)) = export.specifiers.first().and_then(|spec| binding(spec, ctx))
+            else {
                 return false;
             };
             let Statement::ImportDeclaration(import) = &mut before[index] else { return false };
@@ -221,13 +228,11 @@ impl<'a> PeepholeOptimizations {
             if specifiers.len() > export.specifiers.len() {
                 return false;
             }
-            indices.clear();
             for specifier in &export.specifiers {
-                let Some((source, position)) = binding(specifier) else { return false };
+                let Some((source, _)) = binding(specifier, ctx) else { return false };
                 if specifier.export_kind.is_type() || source != index {
                     return false;
                 }
-                indices.push(position);
             }
 
             if !Self::can_reexport(specifiers, export.specifiers.len(), ctx) {
@@ -252,7 +257,8 @@ impl<'a> PeepholeOptimizations {
                     ctx,
                 )
             } else {
-                for (specifier, &position) in export.specifiers.iter_mut().zip(&indices) {
+                for specifier in &mut export.specifiers {
+                    let (_, position) = binding(specifier, ctx).unwrap();
                     specifier.local = match &specifiers[position] {
                         ImportSpecifier(named) => named.imported.clone_in(ctx.allocator()),
                         ImportDefaultSpecifier(default) => ModuleExportName::IdentifierName(
