@@ -152,13 +152,25 @@ jobs:
           COMPONENT: ${{ matrix.component }}
           FEATURE: ${{ matrix.feature }}
         run: |
+          # criterion2's `callgrind` feature marks each benchmark's routine, so Seabed counts only the routine.
           bench=$(cargo build --release -p oxc_benchmark --bench "$COMPONENT" \
-            --no-default-features --features "$FEATURE" --message-format=json \
+            --no-default-features --features "$FEATURE,criterion2/callgrind" --message-format=json \
             | jq -r 'select(.reason == "compiler-artifact" and .target.kind == ["bench"]) | .executable')
           [[ -x $bench ]]
           echo "bench=$bench" >> "$GITHUB_OUTPUT"
 
+      # TODO: Temporary, until inscount v0.3.0 is released.
+      - name: Build Seabed inscount
+        shell: bash
+        run: |
+          git clone --quiet https://github.com/oxc-project/seabed "$RUNNER_TEMP/seabed"
+          git -C "$RUNNER_TEMP/seabed" checkout --quiet 5037e5e6d4978c55e2c9cf3e935fc7bd59d9f1b4
+          bash "$RUNNER_TEMP/seabed/tools/inscount/package.sh" "$RUNNER_TEMP/inscount.tar.gz" > /dev/null
+          mkdir -p "$RUNNER_TEMP/inscount"
+          tar -xzf "$RUNNER_TEMP/inscount.tar.gz" -C "$RUNNER_TEMP/inscount"
+          echo "$RUNNER_TEMP/inscount" >> "$GITHUB_PATH"
+
       - name: Count instructions
-        uses: oxc-project/seabed/actions/criterion@12f0be9e3642062862c7739c1473678ebbc560e2
+        uses: oxc-project/seabed/actions/criterion@5364176235540bdde92620165e21f730fe6fa23d
         with:
           benchmarks: ${{ steps.build.outputs.bench }}
