@@ -430,3 +430,18 @@ so `[list=[` is `spec:name:unpaired-brackets` and the tag keeps no name and no d
 
 **oxfmt behavior**: the `*` prefixes are stripped and the lines are kept as written.
 Pinned by `main/031-multiline-default-value`.
+
+## 16. Fenced code blocks inside `@example` are indented and parsed as JS
+
+**Severity**: High — breaks Markdown/VS Code rendering and injects stray `;` on fence lines
+
+Upstream `prettier-plugin-jsdoc` does not recognize fenced code blocks inside `@example`
+(`fardad-dev/prettier-plugin-jsdoc#241`): it indents them by `code_indent` and parses
+indented triple-backtick fences as JS template literals, inserting `;` before (with `semi: false`)
+or after (with `semi: true`) the fence marker.
+
+**oxfmt behavior**: when a `@example` body contains a code fence (`/^\s*[~`]{3}/m`, matching
+VS Code's Markdown heuristic), oxfmt formats it in Markdown mode at column 0, dedenting
+previously indented fences, formatting JS/TS fence contents, and keeping non-JS/TS fences,
+untagged fences, and surrounding prose verbatim (oxc-project/oxc#21549).
+Pinned by `descriptions/046-quote-before-multiline-code-span` and `js/jsdoc/example-fenced-code`.

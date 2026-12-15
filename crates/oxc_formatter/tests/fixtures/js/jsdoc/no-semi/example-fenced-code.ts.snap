@@ -1,0 +1,73 @@
+---
+source: crates/oxc_formatter/tests/fixtures/mod.rs
+---
+==================== Input ====================
+/**
+ *
+ * Xxx
+ *
+ * @example
+ *   ```html
+ *   <a title="a">text</a>
+ *   ```
+ */
+export type Xxx=string;
+
+/**
+ * TS fence under semi: false.
+ *
+ * @example
+ * ```ts
+ * const x = 1;
+ * ```
+ */
+export const y = 1;
+
+==================== Output ====================
+--------------------------------------------
+{ jsdoc: true, printWidth: 80, semi: false }
+--------------------------------------------
+/**
+ * Xxx
+ *
+ * @example
+ * ```html
+ * <a title="a">text</a>
+ * ```
+ */
+export type Xxx = string
+
+/**
+ * TS fence under semi: false.
+ *
+ * @example
+ * ```ts
+ * const x = 1
+ * ```
+ */
+export const y = 1
+
+---------------------------------------------
+{ jsdoc: true, printWidth: 100, semi: false }
+---------------------------------------------
+/**
+ * Xxx
+ *
+ * @example
+ * ```html
+ * <a title="a">text</a>
+ * ```
+ */
+export type Xxx = string
+
+/**
+ * TS fence under semi: false.
+ *
+ * @example
+ * ```ts
+ * const x = 1
+ * ```
+ */
+export const y = 1
+
+===================== End =====================

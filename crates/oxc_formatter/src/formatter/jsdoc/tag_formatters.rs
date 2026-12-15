@@ -63,6 +63,80 @@ fn dedent_lines(text: &str, base_indent: usize) -> String {
     result
 }
 
+/// Strip leading and trailing blank lines while preserving leading whitespace
+/// on the first non-blank line (so common indentation can be dedented accurately).
+fn trim_blank_lines(text: &str) -> &str {
+    let mut rest = text;
+    while let Some(pos) = rest.find('\n') {
+        if rest[..pos].trim().is_empty() {
+            rest = &rest[pos + 1..];
+        } else {
+            break;
+        }
+    }
+    rest.trim_end()
+}
+
+/// Returns `true` if `text` contains a line starting with a Markdown code fence
+/// (`` ``` `` or `~~~`), matching VS Code's `@example` Markdown heuristic (`/^\s*[~`]{3}/m`).
+fn contains_code_fence(text: &str) -> bool {
+    text.lines().any(|line| {
+        let trimmed = line.trim_start();
+        trimmed.starts_with("```") || trimmed.starts_with("~~~")
+    })
+}
+
+/// Parse a CommonMark opening code fence line (`` ``` `` or `~~~`, length >= 3).
+/// Returns `(leading_indent, fence_char, fence_len, info_string)`.
+/// Per CommonMark, backtick fence info strings must not contain backticks.
+fn parse_opening_fence(line: &str) -> Option<(&str, char, usize, &str)> {
+    let trimmed = line.trim_start();
+    let fence_char = trimmed.chars().next()?;
+    if !matches!(fence_char, '`' | '~') {
+        return None;
+    }
+    let fence_len = trimmed.bytes().take_while(|&b| b == fence_char as u8).count();
+    if fence_len < 3 {
+        return None;
+    }
+    let info = trimmed[fence_len..].trim();
+    if fence_char == '`' && info.contains('`') {
+        return None;
+    }
+    let indent_len = line.len() - trimmed.len();
+    Some((&line[..indent_len], fence_char, fence_len, info))
+}
+
+/// Returns `true` if `line` is a valid CommonMark closing fence matching
+/// `fence_char` with at least `min_len` fence characters and only trailing whitespace.
+fn is_closing_fence(line: &str, fence_char: char, min_len: usize) -> bool {
+    let trimmed = line.trim_start();
+    let count = trimmed.bytes().take_while(|&b| b == fence_char as u8).count();
+    count >= min_len && trimmed[count..].trim().is_empty()
+}
+
+/// Strip `fence_indent` (spaces and/or tabs) from the start of a fenced block's inner line.
+fn strip_fence_indent<'a>(line: &'a str, fence_indent: &str) -> &'a str {
+    if fence_indent.is_empty() {
+        return line;
+    }
+    if let Some(rest) = line.strip_prefix(fence_indent) {
+        return rest;
+    }
+    let max_chars = fence_indent.chars().count();
+    let mut stripped = 0;
+    let mut byte_idx = 0;
+    for ch in line.chars() {
+        if stripped < max_chars && matches!(ch, ' ' | '\t') {
+            stripped += 1;
+            byte_idx += ch.len_utf8();
+        } else {
+            break;
+        }
+    }
+    &line[byte_idx..]
+}
+
 impl JsdocFormatter<'_, '_> {
     pub(super) fn format_example_tag(
         &mut self,
@@ -77,7 +151,7 @@ impl JsdocFormatter<'_, '_> {
             && let Some(end_pos) = rest.find("</caption>")
         {
             let caption = &rest[..end_pos];
-            let after_caption = rest[end_pos + "</caption>".len()..].trim();
+            let after_caption = trim_blank_lines(&rest[end_pos + "</caption>".len()..]);
             {
                 let s = self.content_lines.begin_line();
                 s.push('@');
@@ -95,7 +169,7 @@ impl JsdocFormatter<'_, '_> {
             s.push('@');
             s.push_str(normalized_kind);
         }
-        self.format_example_code(trimmed);
+        self.format_example_code(trim_blank_lines(&raw_text));
     }
 
     /// Push formatted code lines with continuation indent, tracking template literal depth
@@ -132,32 +206,22 @@ impl JsdocFormatter<'_, '_> {
     }
 
     /// Format example code content with continuation indent.
-    /// Tries to format the code as JS/JSX first; falls back to pass-through on parse failure.
-    fn format_example_code(&mut self, code: &str) {
-        if code.is_empty() {
+    /// When the body contains a Markdown code fence, formats in Markdown mode (column 0,
+    /// formatting JS/TS fence contents and keeping non-JS/TS fences verbatim).
+    /// Otherwise tries to format the code as JS/JSX; falls back to pass-through on parse failure.
+    fn format_example_code(&mut self, raw_body: &str) {
+        if raw_body.is_empty() {
             return;
         }
 
-        // Check for fenced code blocks (```lang ... ```).
-        // Triple backticks are actually valid JavaScript (template literal expressions),
-        // so `format_jsdoc_js_snippet` would parse them as JS and produce wrong output.
-        // Handle fenced blocks by stripping the markers, formatting just the inner code,
-        // and re-adding the fences with proper indentation.
-        if let Some((first_line, rest)) = code.split_once('\n')
-            && first_line.starts_with("```")
-        {
-            if let Some(closing_pos) = rest.rfind("\n```") {
-                let inner_code = &rest[..closing_pos];
-                let closing_fence = rest[closing_pos + 1..].trim();
-                self.format_example_fenced_block(first_line, inner_code, closing_fence);
-                return;
-            } else if rest.trim() == "```" {
-                // Only two lines: opening + closing fence, no inner code
-                self.format_example_fenced_block(first_line, "", rest.trim());
-                return;
-            }
+        // If the body contains a Markdown code fence (matching VS Code's `/^\s*[~`]{3}/m`),
+        // format in Markdown mode at column 0 instead of indenting or parsing fences as JS.
+        if contains_code_fence(raw_body) {
+            self.format_example_markdown(raw_body);
+            return;
         }
 
+        let code = raw_body.trim();
         let indent = self.code_indent();
 
         // Try formatting the code. The effective print width for @example code is
@@ -183,51 +247,76 @@ impl JsdocFormatter<'_, '_> {
         self.push_raw_code_lines(code, indent);
     }
 
-    /// Handle fenced code blocks inside @example tags.
-    /// Strips the ``` markers, formats the inner code, and re-adds fences
-    /// with proper continuation indentation.
-    fn format_example_fenced_block(
-        &mut self,
-        lang_line: &str,
-        inner_code: &str,
-        closing_fence: &str,
-    ) {
-        let indent = self.code_indent();
-        let effective_width = self.wrap_width.saturating_sub(self.code_indent_width());
+    /// Format a `@example` body containing Markdown code fences at column 0.
+    ///
+    /// Dedents previously indented fences on input so broken output self-heals,
+    /// formats JS/TS fenced block contents with `format_jsdoc_js_snippet`, and
+    /// keeps non-JS/TS fences, untagged fences, and surrounding prose verbatim.
+    fn format_example_markdown(&mut self, raw_body: &str) {
+        let dedented = dedent_lines(raw_body, usize::MAX);
+        let mut lines = dedented.lines();
 
-        // Add opening fence with indent
-        {
-            let s = self.content_lines.begin_line();
-            s.push_str(indent);
-            s.push_str(lang_line);
-        }
+        while let Some(line) = lines.next() {
+            if let Some((fence_indent, fence_char, fence_len, info)) = parse_opening_fence(line) {
+                let mut inner_lines: Vec<&str> = Vec::new();
+                let mut closing_line: Option<&str> = None;
 
-        if !inner_code.is_empty() {
-            let lang = lang_line[3..].trim();
-            if is_js_ts_lang(lang) {
-                if let Some(formatted) = format_jsdoc_js_snippet(
-                    inner_code,
-                    effective_width,
-                    self.format_options,
-                    self.session,
-                ) {
-                    self.push_formatted_code_lines(&formatted, indent);
-                } else {
-                    // Fallback for unparsable inner code
-                    self.push_raw_code_lines(inner_code, indent);
+                for next_line in lines.by_ref() {
+                    if is_closing_fence(next_line, fence_char, fence_len) {
+                        closing_line = Some(next_line.trim());
+                        break;
+                    }
+                    inner_lines.push(strip_fence_indent(next_line, fence_indent).trim_end());
                 }
+
+                {
+                    let s = self.content_lines.begin_line();
+                    for _ in 0..fence_len {
+                        s.push(fence_char);
+                    }
+                    s.push_str(info);
+                }
+
+                if !inner_lines.is_empty() {
+                    let lang = info.split_whitespace().next().unwrap_or("");
+                    if closing_line.is_some() && is_js_ts_lang(lang) {
+                        let inner_code = inner_lines.join("\n");
+                        if let Some(formatted) = format_jsdoc_js_snippet(
+                            &inner_code,
+                            self.wrap_width,
+                            self.format_options,
+                            self.session,
+                        ) {
+                            self.push_formatted_code_lines(&formatted, "");
+                        } else {
+                            self.push_verbatim_lines(&inner_lines);
+                        }
+                    } else {
+                        // NOTE: Non-JS and untagged fences in `@example` stay verbatim
+                        // (no external callback) for now.
+                        self.push_verbatim_lines(&inner_lines);
+                    }
+                }
+
+                if let Some(closing) = closing_line {
+                    self.content_lines.push(closing);
+                }
+            } else if line.trim().is_empty() {
+                self.content_lines.push_empty();
             } else {
-                // NOTE: Non-JS fences in `@example` stay verbatim (no external callback) for now.
-                // Diverges from description fences; see `mdast_serialize::nodes::format_code_value`.
-                self.push_raw_code_lines(inner_code, indent);
+                self.content_lines.push(line.trim_end());
             }
         }
+    }
 
-        // Add closing fence with indent
-        {
-            let s = self.content_lines.begin_line();
-            s.push_str(indent);
-            s.push_str(closing_fence);
+    /// Push lines verbatim at column 0, keeping empty lines empty.
+    fn push_verbatim_lines(&mut self, lines: &[&str]) {
+        for &line in lines {
+            if line.is_empty() {
+                self.content_lines.push_empty();
+            } else {
+                self.content_lines.push(line);
+            }
         }
     }
 
@@ -1306,5 +1395,139 @@ fn capitalize_first_skip_type(s: &str) -> Cow<'_, str> {
     } else {
         // No balanced brace — fall back to normal capitalize
         capitalize_first(s)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use oxc_allocator::Allocator;
+    use oxc_formatter_core::IndentStyle;
+    use oxc_parser::Source;
+    use oxc_span::SourceType;
+
+    use crate::{JsFormatOptions, JsdocOptions, Semicolons};
+
+    fn format_ts(code: &str, options: &JsFormatOptions) -> String {
+        let allocator = Allocator::default();
+        let source = Source::from_str(code, SourceType::ts(), &allocator);
+        let first =
+            crate::format(source, options.clone()).result.unwrap().print().unwrap().into_code();
+        let allocator2 = Allocator::default();
+        let source2 = Source::from_str(&first, SourceType::ts(), &allocator2);
+        let second =
+            crate::format(source2, options.clone()).result.unwrap().print().unwrap().into_code();
+        assert_eq!(first, second, "formatting should be idempotent");
+        first
+    }
+
+    #[test]
+    fn example_fenced_html_semi_false_and_true() {
+        let input = "\
+/**
+ *
+ * Xxx
+ *
+ * @example
+ *   ```html
+ *   <a title=\"a\">text</a>
+ *   ```
+ */
+export type Xxx=string;
+";
+        let no_semi = JsFormatOptions {
+            jsdoc: Some(JsdocOptions::default()),
+            semicolons: Semicolons::AsNeeded,
+            ..JsFormatOptions::default()
+        };
+        let expected_no_semi = "\
+/**
+ * Xxx
+ *
+ * @example
+ * ```html
+ * <a title=\"a\">text</a>
+ * ```
+ */
+export type Xxx = string
+";
+        assert_eq!(format_ts(input, &no_semi), expected_no_semi);
+
+        let with_semi = JsFormatOptions {
+            jsdoc: Some(JsdocOptions::default()),
+            semicolons: Semicolons::Always,
+            ..JsFormatOptions::default()
+        };
+        let expected_with_semi = "\
+/**
+ * Xxx
+ *
+ * @example
+ * ```html
+ * <a title=\"a\">text</a>
+ * ```
+ */
+export type Xxx = string;
+";
+        assert_eq!(format_ts(input, &with_semi), expected_with_semi);
+    }
+
+    #[test]
+    fn example_fenced_nested_and_untagged_and_tabs() {
+        let opts =
+            JsFormatOptions { jsdoc: Some(JsdocOptions::default()), ..JsFormatOptions::default() };
+
+        // 4-backtick outer fence containing a 3-backtick block and text after backticks
+        let nested = "\
+/**
+ * @example
+ * ````md
+ * ```html
+ * <a title=\"a\">text</a>
+ * ```
+ * ``` not closing
+ * ````
+ */
+const a = 1;
+";
+        assert_eq!(format_ts(nested, &opts), nested);
+
+        // Untagged fence stays verbatim at column 0
+        let untagged = "\
+/**
+ * @example
+ * ```
+ * <a title=\"a\">text</a>
+ * ```
+ */
+const b = 1;
+";
+        assert_eq!(format_ts(untagged, &opts), untagged);
+
+        // Plain unfenced JS @example keeps 2-space indent
+        let unfenced = "\
+/**
+ * @example
+ * const x=1
+ */
+const c = 1;
+";
+        let expected_unfenced = "\
+/**
+ * @example
+ *   const x = 1;
+ */
+const c = 1;
+";
+        assert_eq!(format_ts(unfenced, &opts), expected_unfenced);
+
+        // Tab-indented fence self-heals under useTabs: true
+        let tab_opts = JsFormatOptions {
+            jsdoc: Some(JsdocOptions::default()),
+            indent_style: IndentStyle::Tab,
+            ..JsFormatOptions::default()
+        };
+        let tab_input = "/**\n * @example\n * \t```html\n * \t<div>\n * \t\t<a>hi</a>\n * \t</div>\n * \t```\n */\nconst d = 1;\n";
+        let tab_expected = "/**\n * @example\n * ```html\n * <div>\n * \t<a>hi</a>\n * </div>\n * ```\n */\nconst d = 1;\n";
+        assert_eq!(format_ts(tab_input, &tab_opts), tab_expected);
     }
 }
