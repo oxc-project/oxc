@@ -943,6 +943,7 @@ fn remove_unused_class_expression() {
     test_options("(class { [foo]() {} })", "foo", &options);
     test_options("(class { static foo() {} })", "", &options);
     test_options("(class { static [foo]() {} })", "foo", &options);
+    test_same_options("(class { get #x() {} [obj.#x] })", &options);
     test_options("(class { [1]() {} })", "", &options);
     test_options("(class { static [1]() {} })", "", &options);
 

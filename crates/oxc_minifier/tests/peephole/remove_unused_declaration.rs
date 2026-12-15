@@ -423,6 +423,10 @@ fn remove_unused_class_declaration() {
     test_options("class C { [foo] = 1 }", "foo", &options);
     test_same_options("class C { static [foo] = bar }", &options);
     test_options("class C { static [foo] = 1 }", "foo", &options);
+    test_same_options("class C { [obj.#x]; #x }", &options);
+    test_same_options("class C { #m() {} [obj.#m()]() {} }", &options);
+    test_same_options("class C { #x; [register(() => #x in obj)] }", &options);
+    test_options("class C { #x; [foo()]() { return this.#x } }", "foo()", &options);
 
     // accessor
     test_options("class C { accessor foo = 1 }", "", &options);
