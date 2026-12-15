@@ -942,7 +942,8 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         start: u32,
         mut left_name: TSTypeName<'a>,
     ) -> TSTypeName<'a> {
-        while self.eat(Kind::Dot) {
+        while self.at(Kind::Dot) {
+            self.advance_after_dot();
             let right = self.parse_identifier_name();
             left_name =
                 TSTypeName::new_qualified_name(self.end_span(start), left_name, right, self);
@@ -1120,6 +1121,9 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         let result = self.parse_type_arguments_in_expression_worker();
         self.state.type_argument_depth = depth;
         if result.is_none() {
+            // Rewinding restores the parser's current token, but re-lexing `<<` as `<`
+            // may also have overwritten the last token collected before the checkpoint.
+            self.lexer.rewrite_last_collected_token(self.token);
             self.record_type_argument_failure(
                 start,
                 context,
@@ -1535,7 +1539,8 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         let ident = self.parse_identifier_name();
         let mut left = TSImportTypeQualifier::new_identifier(ident.span, ident.name, self);
 
-        while self.eat(Kind::Dot) {
+        while self.at(Kind::Dot) {
+            self.advance_after_dot();
             let right = self.parse_identifier_name();
             left =
                 TSImportTypeQualifier::new_qualified_name(self.end_span(start), left, right, self);
