@@ -1,5 +1,5 @@
 use oxc_allocator::Allocator;
-use oxc_ast::{ast::Expression, builder::AstBuilder};
+use oxc_ast::{ast::Expression, builder::DummyAstBuilder};
 use oxc_ecmascript::ToBoolean;
 use oxc_span::SPAN;
 
@@ -8,7 +8,7 @@ use super::GlobalReferenceInformation;
 #[test]
 fn test() {
     let allocator = Allocator::default();
-    let ast = AstBuilder::new(&allocator);
+    let ast = DummyAstBuilder::new(&allocator);
     let ast = &ast;
 
     let undefined = Expression::new_identifier(SPAN, "undefined", ast);

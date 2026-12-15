@@ -13,14 +13,14 @@ use crate::{
 #[test]
 fn infinite_numeric_literals() {
     use oxc_allocator::Allocator;
-    use oxc_ast::{ast::*, builder::AstBuilder};
+    use oxc_ast::{ast::*, builder::DummyAstBuilder};
     use oxc_codegen::{Codegen, Context, Gen};
     use oxc_span::SPAN;
 
     test_ts("type T = { 2e308: 2e308 };", "type T = {\n\t2e308: 2e308;\n};\n");
 
     let allocator = Allocator::new();
-    let ast = AstBuilder::new(&allocator);
+    let ast = DummyAstBuilder::new(&allocator);
     let key = PropertyKey::new_static_numeric_literal(SPAN, f64::INFINITY, None, &ast);
     let literal = TSLiteral::new_numeric_literal(SPAN, f64::INFINITY, None, &ast);
     let ctx = Context::default().with_typescript();

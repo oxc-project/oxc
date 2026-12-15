@@ -163,3 +163,45 @@ impl<'a> GetAllocator<'a> for AstBuilder<'a> {
         self.allocator
     }
 }
+
+/// AST builder which assigns [`NodeId::DUMMY`] to all AST nodes.
+///
+/// For detached AST snippets, unit tests, and codegen-only helpers that do not attach
+/// built nodes to a [`Program`](crate::ast::Program).
+pub struct DummyAstBuilder<'a> {
+    /// The memory allocator used to allocate AST nodes in the arena.
+    allocator: &'a Allocator,
+}
+
+impl<'a> DummyAstBuilder<'a> {
+    /// Create a new [`DummyAstBuilder`] that allocates AST types in the provided [`Allocator`].
+    #[inline]
+    pub fn new(allocator: &'a Allocator) -> Self {
+        Self { allocator }
+    }
+}
+
+impl<'a> AstBuild<'a> for DummyAstBuilder<'a> {
+    /// Always returns [`NodeId::DUMMY`].
+    #[inline]
+    fn node_id(&self) -> NodeId {
+        NodeId::DUMMY
+    }
+}
+
+impl<'a> GetAstBuilder<'a> for DummyAstBuilder<'a> {
+    type Builder = Self;
+
+    #[inline]
+    fn builder(&self) -> &Self {
+        self
+    }
+}
+
+impl<'a> GetAllocator<'a> for DummyAstBuilder<'a> {
+    /// Get the memory [`Allocator`] to allocate AST types in.
+    #[inline]
+    fn allocator(&self) -> &'a Allocator {
+        self.allocator
+    }
+}
