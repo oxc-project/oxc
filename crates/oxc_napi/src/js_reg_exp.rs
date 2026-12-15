@@ -57,17 +57,20 @@ impl FromNapiValue for JsRegExp {
 /// Reads `object`'s pattern through the `RegExp.prototype.source` getter, or returns `None` if
 /// `object` isn't a regular expression.
 ///
-/// The getter is the spec's brand check: it throws for an object without a regular expression's
-/// internal slots, whichever realm created it. `instanceof` would only recognize this realm's
-/// `RegExp`, and one created in a `node:vm` context (Vitest's `vmThreads` and `vmForks` pools) has
-/// another `RegExp.prototype`. It would also accept an object that merely inherits from
-/// `RegExp.prototype`.
+/// `instanceof RegExp` isn't enough: each `node:vm` context (used by Vitest's `vmThreads` and
+/// `vmForks` pools) has its own `RegExp` and `RegExp.prototype`, so a regular expression from
+/// another context fails it, while an object that merely inherits from `RegExp.prototype` passes.
+/// Node-API has `napi_is_array`, `napi_is_date` and similar checks, but no `napi_is_regexp`.
+///
+/// The `source` getter is the spec's brand check instead: it throws a `TypeError` for any object
+/// without a regular expression's internal slots, whichever realm created it.
 fn reg_exp_source(env: Env, object: &Object) -> napi::Result<Option<String>> {
     let raw_env = env.raw();
     let global = env.get_global()?;
     let constructor = global.get_named_property::<Function<Unknown, ()>>("RegExp")?;
     let prototype = constructor.get_named_property::<Object>("prototype")?;
-    // The getter returns "(?:)" for `RegExp.prototype`, which isn't a regular expression.
+    // `RegExp.prototype` is the one non-regexp the getter accepts: it returns "(?:)" instead of
+    // throwing. Reject it up front.
     let mut is_prototype = false;
     // SAFETY: both values belong to `raw_env`, which is the current environment.
     let status = unsafe {
@@ -79,6 +82,9 @@ fn reg_exp_source(env: Env, object: &Object) -> napi::Result<Option<String>> {
     if is_prototype {
         return Ok(None);
     }
+    // Take the getter from `Object.getOwnPropertyDescriptor(RegExp.prototype, "source")` rather
+    // than reading `object.source`: a plain `{ source: "..." }`, or an object with its own `source`
+    // property, would otherwise pass without being a regular expression.
     let object_constructor = global.get_named_property::<Function<Unknown, ()>>("Object")?;
     let get_own_property_descriptor = object_constructor
         .get_named_property::<Function<FnArgs<(Object, &str)>, Object>>(
@@ -86,6 +92,8 @@ fn reg_exp_source(env: Env, object: &Object) -> napi::Result<Option<String>> {
         )?;
     let descriptor = get_own_property_descriptor.call(FnArgs::from((prototype, "source")))?;
     let getter = descriptor.get_named_property::<Unknown>("get")?;
+    // Call the getter with `object` as `this`, through raw `napi_call_function`, so a thrown
+    // `TypeError` shows up as `napi_pending_exception` and is handled below.
     let mut result = ptr::null_mut();
     // SAFETY: the getter and receiver belong to `raw_env`; the call passes no arguments.
     let status = unsafe {
@@ -102,7 +110,9 @@ fn reg_exp_source(env: Env, object: &Object) -> napi::Result<Option<String>> {
         // SAFETY: `result` is the getter's return value in `raw_env`.
         sys::Status::napi_ok => Ok(Some(unsafe { String::from_napi_value(raw_env, result) }?)),
         sys::Status::napi_pending_exception => {
-            // Not a regular expression: drop the getter's TypeError.
+            // Not a regular expression. The getter's `TypeError` stays pending in the environment
+            // until cleared: clear it so the caller can report "Expected a RegExp object" instead,
+            // and so later Node-API calls don't fail on the pending exception.
             let mut exception = ptr::null_mut();
             // SAFETY: `raw_env` has a pending exception, which this clears.
             let status =
