@@ -42,7 +42,7 @@ pub struct Utf8ToUtf16Converter<'t> {
     /// `utf16_offset = utf8_offset - range_start_utf8 + range_start_utf16`.
     /// We store UTF-16 range start, rather than `utf16_difference`, because it makes
     /// [`Self::convert_offset`] more efficient - 1 less instruction, and 1 less register.
-    /// <https://godbolt.org/z/hz5xWGfYn>
+    /// <https://godbolt.org/z/bPvzfE9Wf>
     range_start_utf16: u32,
     /// Index of current `Translation`
     index: u32,
