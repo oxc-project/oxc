@@ -449,6 +449,73 @@ fn commonjs_wrapper_names() {
 }
 
 #[test]
+fn prefer_short_import_names_without_reusing_them() {
+    let options = MangleOptions::default();
+    test(
+        "import { t as first, n as second, e as third } from 'mod'; use(first, second, third)",
+        "import { t, n, e } from 'mod'; use(t, n, e)",
+        &options,
+    );
+    test(
+        "import { t as first } from 'one'; import { t as second } from 'two'; use(first, second)",
+        "import { t } from 'one'; import { t as e } from 'two'; use(t, e)",
+        &options,
+    );
+    test(
+        "import { t as first } from 'mod'; let second = first; use(t, second)",
+        "import { t as e } from 'mod'; let n = e; use(t, n)",
+        &options,
+    );
+    test(
+        "import { t as first } from 'mod'; function second(param) { return param } use(first, second)",
+        "import { t } from 'mod'; function e(t) { return t } use(t, e)",
+        &options,
+    );
+    test(
+        "function first(param) { return first(param) } import { e as second } from 'mod'; use(first, second)",
+        "function t(e) { return t(e) } import { e } from 'mod'; use(t, e)",
+        &options,
+    );
+    test(
+        "import { t as first } from 'mod'; function second(param) { return first + param } use(second)",
+        "import { t } from 'mod'; function e(e) { return t + e } use(e)",
+        &options,
+    );
+    test(
+        "import { te as first } from 'mod'; let second = first; use(first, second)",
+        "import { te } from 'mod'; let ee = te; use(te, ee)",
+        &MangleOptions {
+            reserved: (0..54).map(|index| oxc_mangler::base54(index).as_str().into()).collect(),
+            ..MangleOptions::default()
+        },
+    );
+    test(
+        "import { t as first, e as second } from 'mod'; use(first, second)",
+        "import { t as slot_0, e as slot_1 } from 'mod'; use(slot_0, slot_1)",
+        &MangleOptions { debug: true, ..MangleOptions::default() },
+    );
+}
+
+#[test]
+fn preserve_hot_shared_slots_when_matching_imports() {
+    let options = MangleOptions::default();
+    for (count, import, first, second) in [(21, "t", "t", "e"), (22, "t as e", "e", "t")] {
+        let uses = vec!["param"; count].join(",");
+        let source = format!(
+            "import {{ t as first }} from 'mod'; function second(param) {{ use({uses}) }} use(first, second)"
+        );
+        let uses = vec![first; count].join(",");
+        test(
+            &source,
+            &format!(
+                "import {{ {import} }} from 'mod'; function {second}({first}) {{ use({uses}) }} use({first}, {second})"
+            ),
+            &options,
+        );
+    }
+}
+
+#[test]
 fn wide_scope_leaves_the_first_slot_free_for_sibling_parameters() {
     let locals = (0..54).map(|index| format!("local{index}")).collect::<Vec<_>>().join(",");
     let source = format!(
