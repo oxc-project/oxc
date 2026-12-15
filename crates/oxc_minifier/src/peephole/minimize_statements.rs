@@ -1951,19 +1951,14 @@ impl<'a, 'b> SingleUseSubstituter<'a, 'b> {
                     // flow paths. Handle this by allowing substitution into either branch.
                     // Side effects in one branch should not prevent the substitution into
                     // the other branch.
-                    let consequent_result = self.visit_expr(&mut cond_expr.consequent);
-                    if consequent_result == ControlFlow::Break(true) {
-                        return consequent_result;
-                    }
-                    let alternate_result = self.visit_expr(&mut cond_expr.alternate);
-                    if alternate_result == ControlFlow::Break(true) {
-                        return alternate_result;
+                    let consequent = self.visit_expr(&mut cond_expr.consequent);
+                    if consequent == ControlFlow::Break(true) {
+                        return consequent;
                     }
                     // Side effects in either branch should stop us from continuing to try to
                     // substitute the replacement after the control flow branches merge again.
-                    if consequent_result.is_break() || alternate_result.is_break() {
-                        return ControlFlow::Break(false);
-                    }
+                    self.visit_expr(&mut cond_expr.alternate)?;
+                    consequent?;
                 }
             }
             Expression::ComputedMemberExpression(member_expr) => {
