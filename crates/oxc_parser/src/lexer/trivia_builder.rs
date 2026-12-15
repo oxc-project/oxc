@@ -761,7 +761,7 @@ mod test {
     };
     use oxc_span::{SourceType, Span};
 
-    use crate::Source;
+    use crate::{ParseOptions, Source};
 
     fn get_comments(source_text: &str) -> Vec<Comment> {
         parse_comments(source_text, SourceType::default())
@@ -773,18 +773,23 @@ mod test {
 
     /// Parse comments, clearing their owners, which `tests/comment_attachment.rs` covers.
     fn parse_comments(source_text: &str, source_type: SourceType) -> Vec<Comment> {
-        let allocator = Allocator::default();
-        let ret = Source::from_str(source_text, source_type, &allocator).parse();
-        assert!(ret.diagnostics.is_empty());
-        ret.program
-            .comments
-            .into_iter()
-            .map(|comment| Comment {
-                node_id: Cell::new(None),
-                placement: CommentPlacement::Leading,
-                ..comment
-            })
-            .collect()
+        let [with_parens, without_parens] = [true, false].map(|preserve_parens| {
+            let allocator = Allocator::default();
+            let ret = Source::from_str(source_text, source_type, &allocator)
+                .parse_with_options(ParseOptions { preserve_parens, ..Default::default() });
+            assert!(ret.diagnostics.is_empty());
+            ret.program
+                .comments
+                .into_iter()
+                .map(|comment| Comment {
+                    node_id: Cell::new(None),
+                    placement: CommentPlacement::Leading,
+                    ..comment
+                })
+                .collect::<Vec<_>>()
+        });
+        assert_eq!(with_parens, without_parens, "preserve_parens changed comments: {source_text}");
+        with_parens
     }
 
     #[test]
@@ -1233,6 +1238,19 @@ function bar() {}";
             "foo\n/* #__PURE__ */ + bar;",
             "foo // #__PURE__\n+ bar;",
             "(a = foo /* #__PURE__ */ + bar)",
+            // Before `(`, the parentheses must contain nothing but a call.
+            "/*#__PURE__*/ (a().b);",
+            "/*#__PURE__*/ (a().b).c;",
+            "/*#__PURE__*/ (new Foo().b);",
+            "/*#__PURE__*/ (a(), b());",
+            "/*#__PURE__*/ ((a().b));",
+            "/*#__PURE__*/ (a?.().b);",
+            "/*#__PURE__*/ (a().b as any);",
+            "/*#__PURE__*/ (a().b)!;",
+            "x = /*#__PURE__*/ (a().b);",
+            "class C extends /*#__PURE__*/ (a().b) {}",
+            "/*#__PURE__*/ (a?.().b!);",
+            "/*#__PURE__*/ (a?.b.c!);",
         ];
         for source_text in cases {
             let comments = get_comments_typescript(source_text);
@@ -1257,6 +1275,23 @@ function bar() {}";
             "/* #__PURE__ */ foo();",
             "/* #__PURE__ */ (foo)();",
             "/* #__PURE__ */ (new Foo());",
+            "/*#__PURE__*/ (a());",
+            "/*#__PURE__*/ ((a()));",
+            "/*#__PURE__*/ (a?.());",
+            "/*#__PURE__*/ (a?.b());",
+            "/*#__PURE__*/ (a() as any);",
+            "/*#__PURE__*/ (a().b)();",
+            "x = /*#__PURE__*/ (a());",
+            "class C extends /*#__PURE__*/ (a()) {}",
+            "/*#__PURE__*/ (a?.()!);",
+            "/*#__PURE__*/ (a?.b()!);",
+            "/*#__PURE__*/ <any>a();",
+            "/*#__PURE__*/ <any>(a());",
+            "/*#__PURE__*/ <any>a().b;",
+            "/*#__PURE__*/ <any>(a()).b;",
+            "/*#__PURE__*/ <any><unknown>a().b;",
+            // Known limitation: unlike `(a().b as any)`, a `<T>` assertion looks through members.
+            "/*#__PURE__*/ <any>(a().b);",
             "a + /* #__PURE__ */ <T>foo(), bar;",
             "x = /* #__PURE__ */ pureOperation() || y;",
             "y || (x = /* #__PURE__ */ pureOperation());",
@@ -1286,8 +1321,7 @@ function bar() {}";
 
     #[test]
     fn pure_comment_applied_on_member_chain() {
-        // Rollup/esbuild treat PURE as applying to the innermost call/new even when
-        // member access wraps it; member-access side effects are a separate concern.
+        // PURE applies to the first call or `new` reached through member accesses.
         let cases = [
             "/*#__PURE__*/ test().a.b.c;",
             "/*#__PURE__*/ new Foo().a;",
@@ -1297,6 +1331,8 @@ function bar() {}";
             "/*#__PURE__*/ foo()?.a.b;",
             "/*#__PURE__*/ foo?.().a.b;",
             "/*#__PURE__*/ foo?.()[0];",
+            // The parentheses contain nothing but the call.
+            "/*#__PURE__*/ (test()).a.b;",
         ];
         for source_text in cases {
             let comments = get_comments(source_text);

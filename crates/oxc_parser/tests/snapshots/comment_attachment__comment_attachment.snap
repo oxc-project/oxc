@@ -288,6 +288,26 @@ x = /* @__PURE__ */ new Foo();
 /* @__PURE__ */ -> Leading NewExpression `new Foo()`
 
 === js ===
+x = /* @__PURE__ */ (a());
+---
+/* @__PURE__ */ -> Leading CallExpression `a()`
+
+=== js ===
+x = /* @__PURE__ */ (a().b);
+---
+/* @__PURE__ */ -> Leading ParenthesizedExpression `(a().b)`
+
+=== js ===
+x = /* @__PURE__ */ (a().b)();
+---
+/* @__PURE__ */ -> Leading CallExpression `(a().b)()`
+
+=== js ===
+x = /* @__PURE__ */ a().b().c;
+---
+/* @__PURE__ */ -> Leading CallExpression `a().b()`
+
+=== js ===
 const a = /* #__NO_SIDE_EFFECTS__ */ (() => {});
 ---
 /* #__NO_SIDE_EFFECTS__ */ -> Leading ArrowFunctionExpression `() => {}`
