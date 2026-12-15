@@ -2407,7 +2407,6 @@ dependencies = [
 name = "oxc_mangler"
 version = "0.163.0"
 dependencies = [
- "itertools",
  "oxc_allocator",
  "oxc_ast",
  "oxc_data_structures",

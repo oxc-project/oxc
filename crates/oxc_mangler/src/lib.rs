@@ -3,7 +3,6 @@ use std::{
     iter::{self, repeat_with},
 };
 
-use itertools::Itertools;
 use keep_names::collect_name_symbols;
 use oxc_index::IndexVec;
 use oxc_syntax::class::ClassId;
@@ -426,7 +425,7 @@ impl<'t> Mangler<'t> {
             generate_name(index)
         });
         // ── Phase 5: give each slot its name and rewrite every reference. ──
-        names.apply(allocator, scoping, &ranking);
+        names.apply(scoping, ranking);
         // ── Phase 6: name labels by nesting depth. ──
         labels::mangle_labels(allocator, scoping, generate_name);
 
@@ -905,43 +904,21 @@ impl<'a, const CAPACITY: usize> NameTable<'a, CAPACITY> {
     /// declaration order). Symbols declared near each other thus get near-identical names,
     /// which gzip compresses better — the trick is from Closure Compiler's `RenameVars`:
     /// <https://github.com/google/closure-compiler/blob/c383a3a1d2fce33b6c778ef76b5a626e07abca41/src/com/google/javascript/jscomp/RenameVars.java#L475-L483>
-    fn apply(self, allocator: &'a Allocator, scoping: &mut Scoping, ranking: &SlotRanking) {
-        // Yields slots hottest-first as we consume each length bucket.
-        let mut freq_iter = ranking.frequencies.iter();
-        // Scratch buffers in the temp arena (reused/reset across files via `new_with_temp_allocator`).
-        let mut symbols_renamed_in_this_batch = ArenaVec::with_capacity_in(100, &allocator);
-        let mut slice_of_same_len_strings = ArenaVec::with_capacity_in(100, &allocator);
-        // Names are generated shortest-first, so each `chunk_by(len)` group is one name length.
-        for (_, group) in &self.names.into_iter().chunk_by(InlineString::len) {
+    fn apply(self, scoping: &mut Scoping, mut ranking: SlotRanking) {
+        let mut remaining = ranking.frequencies.as_mut_slice();
+        for names in self.names.chunk_by(|left, right| left.len() == right.len()) {
             // Take the N hottest remaining slots to receive the N names of this length...
-            slice_of_same_len_strings.clear();
-            slice_of_same_len_strings.extend(group);
-            symbols_renamed_in_this_batch.clear();
-            symbols_renamed_in_this_batch
-                .extend(freq_iter.by_ref().take(slice_of_same_len_strings.len()));
-
-            debug_assert_eq!(symbols_renamed_in_this_batch.len(), slice_of_same_len_strings.len());
-
+            let (slots, rest) = remaining.split_at_mut(names.len());
+            remaining = rest;
             // ...but hand the names out in slot order, so neighbours get similar names.
-            sort_batch_by_slot(&mut symbols_renamed_in_this_batch);
+            slots.sort_unstable_by_key(|slot| slot.slot);
 
-            for (symbol_to_rename, new_name) in
-                symbols_renamed_in_this_batch.iter().zip(slice_of_same_len_strings.iter())
-            {
+            for (slot, name) in slots.iter().zip(names.iter()) {
                 // A slot can be shared by several symbols (cross-scope reuse); rename them all.
-                scoping
-                    .set_symbol_names(&symbol_to_rename.symbol_ids, Ident::from(new_name.as_str()));
+                scoping.set_symbol_names(&slot.symbol_ids, Ident::from(name.as_str()));
             }
         }
     }
-}
-
-/// Sort a batch of renamed symbols into slot order.
-///
-/// Non-generic free fn, so the sort implementation is compiled once, rather than once per
-/// `NameTable` `CAPACITY` instantiation (the `apply` caller is generic over `CAPACITY`).
-fn sort_batch_by_slot(symbols: &mut [&SlotFrequency<'_>]) {
-    symbols.sort_unstable_by_key(|a| a.slot);
 }
 
 fn collect_exported_symbols<'a>(
