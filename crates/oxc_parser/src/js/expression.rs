@@ -434,10 +434,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
     pub(crate) fn parse_literal_expression(&mut self) -> Expression<'a> {
         let kind = self.cur_kind();
         match kind {
-            Kind::Str => {
-                let lit = self.parse_known_literal_string();
-                Expression::StringLiteral(self.alloc(lit))
-            }
+            Kind::Str => Expression::StringLiteral(self.parse_boxed_literal_string()),
             Kind::True | Kind::False => Expression::BooleanLiteral(self.parse_literal_boolean()),
             Kind::Null => Expression::NullLiteral(self.parse_literal_null()),
             Kind::DecimalBigInt | Kind::BinaryBigInt | Kind::OctalBigInt | Kind::HexBigInt => {
@@ -569,6 +566,19 @@ impl<'a, C: Config> ParserImpl<'a, C> {
     /// Parse a string literal whose `Str` token kind has already been checked.
     #[inline]
     pub(crate) fn parse_known_literal_string(&mut self) -> StringLiteral<'a> {
+        let (span, value, raw) = self.parse_string_literal_parts();
+        StringLiteral::new(span, value, Some(raw), self)
+    }
+
+    /// Build a known string literal directly in the arena for expressions and property keys.
+    pub(crate) fn parse_boxed_literal_string(&mut self) -> ArenaBox<'a, StringLiteral<'a>> {
+        let (span, value, raw) = self.parse_string_literal_parts();
+        StringLiteral::boxed(span, value, Some(raw), self)
+    }
+
+    #[expect(clippy::inline_always, reason = "construct literals in their final location")]
+    #[inline(always)]
+    fn parse_string_literal_parts(&mut self) -> (Span, JSStr<'a>, Str<'a>) {
         debug_assert!(self.at(Kind::Str));
         let token = self.cur_token();
         let span = token.span();
@@ -580,7 +590,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             JSStr::from(&raw[1..raw.len() - 1])
         };
         self.advance(Kind::Str);
-        StringLiteral::new(span, value, Some(Str::from(raw)), self)
+        (span, value, Str::from(raw))
     }
 
     /// Section [Array Expression](https://tc39.es/ecma262/#prod-ArrayLiteral)
@@ -1156,8 +1166,8 @@ impl<'a, C: Config> ParserImpl<'a, C> {
 
         let opening_span = self.cur_token().span();
 
-        // parse `new ident` without arguments
-        let arguments = if self.eat(Kind::LParen) {
+        // Both `new C` and `new C()` have an empty argument list.
+        let arguments = if self.eat(Kind::LParen) && !self.eat(Kind::RParen) {
             // ArgumentList[Yield, Await] :
             //   AssignmentExpression[+In, ?Yield, ?Await]
             let (call_arguments, _) = self.context_add(Context::In, |p| {
@@ -1278,15 +1288,20 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         //   AssignmentExpression[+In, ?Yield, ?Await]
         let opening_span = self.cur_token().span();
         self.expect(Kind::LParen);
-        let (call_arguments, _) = self.context(Context::In, Context::Decorator, |p| {
-            p.parse_delimited_list(
-                Kind::RParen,
-                Kind::Comma,
-                opening_span,
-                Self::parse_call_argument,
-            )
-        });
-        self.expect(Kind::RParen);
+        let call_arguments = if self.eat(Kind::RParen) {
+            ArenaVec::new_in(self)
+        } else {
+            let (args, _) = self.context(Context::In, Context::Decorator, |p| {
+                p.parse_delimited_list(
+                    Kind::RParen,
+                    Kind::Comma,
+                    opening_span,
+                    Self::parse_call_argument,
+                )
+            });
+            self.expect(Kind::RParen);
+            args
+        };
         Expression::new_call_expression(
             self.end_span(lhs_start),
             lhs,
@@ -1301,7 +1316,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         if self.at(Kind::Dot3) {
             Argument::SpreadElement(self.parse_spread_element())
         } else {
-            Argument::from(self.parse_assignment_expression_or_higher())
+            Argument::from(self.parse_argument_or_property_value())
         }
     }
 
@@ -1680,6 +1695,22 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         )
     }
 
+    /// String literals are common in calls and object initializers. They cannot be
+    /// arrow parameters, so parse them without entering the full assignment parser.
+    #[inline]
+    pub(super) fn parse_argument_or_property_value(&mut self) -> Expression<'a> {
+        if self.at(Kind::Str) {
+            let start = self.cur_start();
+            let pure_comments = self.lexer.trivia_builder.previous_token_pure_comments();
+            let primary = Expression::StringLiteral(self.parse_boxed_literal_string());
+            if is_expression_delimiter(self.cur_kind()) {
+                return primary;
+            }
+            return self.parse_assignment_expression_rest(start, primary, pure_comments);
+        }
+        self.parse_assignment_expression_or_higher()
+    }
+
     pub(crate) fn parse_assignment_expression_or_higher_impl(
         &mut self,
         allow_return_type_in_arrow_function: bool,
@@ -1714,6 +1745,8 @@ impl<'a, C: Config> ParserImpl<'a, C> {
                     }
                     Expression::new_identifier(span, name, self)
                 }
+                // String literals are common enough here to skip a second dispatch on `kind`.
+                Kind::Str => Expression::StringLiteral(self.parse_boxed_literal_string()),
                 Kind::This => self.parse_this_expression(),
                 _ => self.parse_literal_expression(),
             };

@@ -131,22 +131,27 @@ impl<'a, C: Config> ParserImpl<'a, C> {
     {
         let mut finished = self.at(close) || self.has_fatal_error();
         let mut trailing_separator = None;
-        let list = self.collect_list(|p| {
-            if let Some(first) = first.take() {
-                return Some(first);
-            }
+        let trailing = &mut trailing_separator;
+        let mut next = move |p: &mut Self| {
             if finished {
                 return None;
             }
             let element = parse_element(p);
-            if let ControlFlow::Break(trailing) =
+            if let ControlFlow::Break(separator_pos) =
                 p.parse_delimited_list_separator(close, separator, opening_span)
             {
-                trailing_separator = trailing;
+                *trailing = separator_pos;
                 finished = true;
             }
             Some(element)
-        });
+        };
+        // Only import specifiers can have a prefix. Keep the prefix check out of
+        // the element loop for ordinary lists, especially call arguments.
+        let list = if first.is_some() {
+            self.collect_list(move |p| first.take().or_else(|| next(p)))
+        } else {
+            self.collect_list(next)
+        };
         (list, trailing_separator)
     }
 
