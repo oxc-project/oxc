@@ -144,59 +144,39 @@ impl<'a> PeepholeOptimizations {
             return Self::minimize_conditional_expression(expr, ctx);
         }
 
+        let mut fold_sequence = |branch: &mut Expression<'a>, other: &Expression<'a>, operator| {
+            let Expression::SequenceExpression(sequence) = branch else { return None };
+            if sequence.expressions.len() < 2
+                || !ctx.expr_eq(Self::last_expression_in_sequence(sequence)?, other)
+            {
+                return None;
+            }
+            let last = Self::pop_expression_from_sequence(sequence)?;
+            let prefix = if sequence.expressions.len() == 1 {
+                sequence.expressions.pop()?
+            } else {
+                branch.take_in(ctx)
+            };
+            let test = expr.test.take_in(ctx);
+            let left =
+                Self::join_with_left_associative_op(test.span(), operator, test, prefix, ctx);
+            Some(Self::join_sequence(expr.span, left, last, ctx))
+        };
+
         // `a ? c : (b, c)` => `(a || b), c`
         // `a ? d : (b, c, d)` => `(a || (b, c)), d`
-        if let Expression::SequenceExpression(alternate) = &mut expr.alternate
-            && alternate.expressions.len() > 1
-            && let Some(last) = Self::last_expression_in_sequence(alternate)
-            && ctx.expr_eq(last, &expr.consequent)
+        if let Some(folded) =
+            fold_sequence(&mut expr.alternate, &expr.consequent, LogicalOperator::Or)
         {
-            let last_expr = Self::pop_expression_from_sequence(alternate).unwrap();
-            let seq_prefix = if alternate.expressions.len() == 1 {
-                alternate.expressions.pop().unwrap()
-            } else {
-                expr.alternate.take_in(ctx)
-            };
-            return Some(Self::join_sequence(
-                expr.span,
-                Self::join_with_left_associative_op(
-                    expr.test.span(),
-                    LogicalOperator::Or,
-                    expr.test.take_in(ctx),
-                    seq_prefix,
-                    ctx,
-                ),
-                last_expr,
-                ctx,
-            ));
+            return Some(folded);
         }
 
         // `a ? (b, c) : c` => `(a && b), c`
         // `a ? (b, c, d) : d` => `(a && (b, c)), d`
-        if let Expression::SequenceExpression(consequent) = &mut expr.consequent
-            && consequent.expressions.len() > 1
-            && let Some(last) = Self::last_expression_in_sequence(consequent)
-            && ctx.expr_eq(last, &expr.alternate)
+        if let Some(folded) =
+            fold_sequence(&mut expr.consequent, &expr.alternate, LogicalOperator::And)
         {
-            let last_expr = Self::pop_expression_from_sequence(consequent).unwrap();
-            let seq_prefix = if consequent.expressions.len() == 1 {
-                consequent.expressions.pop().unwrap()
-            } else {
-                expr.consequent.take_in(ctx)
-            };
-
-            return Some(Self::join_sequence(
-                expr.span,
-                Self::join_with_left_associative_op(
-                    expr.test.span(),
-                    LogicalOperator::And,
-                    expr.test.take_in(ctx),
-                    seq_prefix,
-                    ctx,
-                ),
-                last_expr,
-                ctx,
-            ));
+            return Some(folded);
         }
 
         // `a ? b || c : c` => `(a && b) || c`
