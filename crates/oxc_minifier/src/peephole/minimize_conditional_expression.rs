@@ -200,41 +200,28 @@ impl<'a> PeepholeOptimizations {
         }
 
         // `a ? b || c : c` => `(a && b) || c`
-        if let Expression::LogicalExpression(logical_expr) = &mut expr.consequent
-            && logical_expr.operator.is_or()
-            && ctx.expr_eq(&logical_expr.right, &expr.alternate)
-        {
-            let mut new_logical = logical_expr.take_in_box(ctx);
-            new_logical.span = expr.span();
-            ctx.replace_expression_with(&mut new_logical.left, |left, ctx| {
-                Self::join_with_left_associative_op(
-                    expr.test.span(),
-                    LogicalOperator::And,
-                    expr.test.take_in(ctx),
-                    left,
-                    ctx,
-                )
-            });
-            return Some(Expression::LogicalExpression(new_logical));
-        }
-
         // `a ? c : b && c` => `(a || b) && c`
-        if let Expression::LogicalExpression(logical_expr) = &mut expr.alternate
-            && logical_expr.operator.is_and()
-            && ctx.expr_eq(&logical_expr.right, &expr.consequent)
-        {
-            let mut new_logical = logical_expr.take_in_box(ctx);
-            new_logical.span = expr.span();
-            ctx.replace_expression_with(&mut new_logical.left, |left, ctx| {
-                Self::join_with_left_associative_op(
-                    expr.test.span(),
-                    LogicalOperator::Or,
-                    expr.test.take_in(ctx),
-                    left,
-                    ctx,
-                )
+        let logical = match (&mut expr.consequent, &mut expr.alternate) {
+            (Expression::LogicalExpression(inner), other)
+                if inner.operator.is_or() && ctx.expr_eq(&inner.right, other) =>
+            {
+                Some((inner, LogicalOperator::And))
+            }
+            (other, Expression::LogicalExpression(inner))
+                if inner.operator.is_and() && ctx.expr_eq(&inner.right, other) =>
+            {
+                Some((inner, LogicalOperator::Or))
+            }
+            _ => None,
+        };
+        if let Some((inner, operator)) = logical {
+            let mut logical = inner.take_in_box(ctx);
+            logical.span = expr.span;
+            let test = expr.test.take_in(ctx);
+            ctx.replace_expression_with(&mut logical.left, |left, ctx| {
+                Self::join_with_left_associative_op(test.span(), operator, test, left, ctx)
             });
-            return Some(Expression::LogicalExpression(new_logical));
+            return Some(Expression::LogicalExpression(logical));
         }
 
         // `a ? b(c, d) : b(e, d)` -> `b(a ? c : e, d)`
