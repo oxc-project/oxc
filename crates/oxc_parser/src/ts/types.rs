@@ -17,9 +17,42 @@ use super::{
     type_arguments::{TYPE_ARGUMENT_LOOKAHEAD_DEPTH, TypeArgumentFailure},
 };
 
+/// Type keywords which can also be the first part of a qualified name, e.g. `string.X`.
+#[inline]
+fn is_keyword_type(kind: Kind) -> bool {
+    matches!(
+        kind,
+        Kind::Any
+            | Kind::Unknown
+            | Kind::String
+            | Kind::Number
+            | Kind::BigInt
+            | Kind::Symbol
+            | Kind::Boolean
+            | Kind::Undefined
+            | Kind::Never
+            | Kind::Object
+    )
+}
+
 impl<'a, C: Config> ParserImpl<'a, C> {
     pub(crate) fn parse_ts_type(&mut self) -> TSType<'a> {
         self.context_remove(Context::Await | Context::Yield, |p| {
+            // A name or type keyword cannot start a function type, a type operator,
+            // or a leading `|` or `&`. Parse the primary type directly, then handle
+            // postfixes, intersections, unions and conditional types as usual.
+            if p.at(Kind::Ident) {
+                let (span, name) = p.parse_identifier_kind(Kind::Ident);
+                return p.parse_ts_type_from_identifier(span, name);
+            }
+            if is_keyword_type(p.cur_kind()) {
+                let start = p.cur_start();
+                let ty = p.context_remove(Context::DisallowConditionalTypes, |p| {
+                    let ty = p.parse_keyword_type();
+                    p.parse_postfix_type_rest(start, ty)
+                });
+                return p.parse_ts_type_after_postfix(start, ty);
+            }
             if p.is_start_of_function_type_or_constructor_type() {
                 return p.parse_function_or_constructor_type();
             }
@@ -29,11 +62,13 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         })
     }
 
+    #[inline]
     fn parse_conditional_type(&mut self, start: u32, ty: TSType<'a>) -> TSType<'a> {
-        if !self.ctx.has_disallow_conditional_types()
+        if self.at(Kind::Extends)
+            && !self.ctx.has_disallow_conditional_types()
             && !self.cur_token().is_on_new_line()
-            && self.eat(Kind::Extends)
         {
+            self.advance(Kind::Extends);
             let extends_type =
                 self.context_add(Context::DisallowConditionalTypes, Self::parse_ts_type);
             let question_span = self.token.span();
@@ -418,7 +453,16 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         self.parse_postfix_type_rest(start, ty)
     }
 
-    fn parse_postfix_type_rest(&mut self, start: u32, mut ty: TSType<'a>) -> TSType<'a> {
+    #[inline] // Most types have no postfix. Avoid a call for those.
+    fn parse_postfix_type_rest(&mut self, start: u32, ty: TSType<'a>) -> TSType<'a> {
+        if matches!(self.cur_kind(), Kind::LBrack | Kind::Question | Kind::Bang) {
+            self.parse_postfix_type_rest_impl(start, ty)
+        } else {
+            ty
+        }
+    }
+
+    fn parse_postfix_type_rest_impl(&mut self, start: u32, mut ty: TSType<'a>) -> TSType<'a> {
         while !self.cur_token().is_on_new_line() {
             match self.cur_kind() {
                 Kind::Bang => {
@@ -472,16 +516,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
 
     fn parse_non_array_type(&mut self) -> TSType<'a> {
         match self.cur_kind() {
-            Kind::Any
-            | Kind::Unknown
-            | Kind::String
-            | Kind::Number
-            | Kind::BigInt
-            | Kind::Symbol
-            | Kind::Boolean
-            | Kind::Undefined
-            | Kind::Never
-            | Kind::Object => self.parse_keyword_type(),
+            kind if is_keyword_type(kind) => self.parse_keyword_type(),
             // Parse `null` as `TSNullKeyword` instead of null literal to align with typescript eslint.
             // Unlike the keywords above, it cannot begin a qualified name: `null.x`.
             Kind::Null => {
@@ -1181,20 +1216,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
     /// `parse_postfix_type_rest`, `parse_type_argument` and their callers, and must be kept in
     /// step with them.
     fn can_start_type_argument_after(&mut self, first: Kind) -> bool {
-        let is_name = matches!(
-            first,
-            Kind::Ident
-                | Kind::Any
-                | Kind::Unknown
-                | Kind::String
-                | Kind::Number
-                | Kind::BigInt
-                | Kind::Symbol
-                | Kind::Boolean
-                | Kind::Undefined
-                | Kind::Never
-                | Kind::Object
-        );
+        let is_name = first == Kind::Ident || is_keyword_type(first);
         if !is_name
             && !matches!(first, Kind::Null | Kind::This | Kind::Str | Kind::True | Kind::False)
             && !first.is_number()
