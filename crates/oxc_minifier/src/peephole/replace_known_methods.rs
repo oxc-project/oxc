@@ -791,22 +791,15 @@ impl<'a> PeepholeOptimizations {
                 Some(object.take_in(ctx))
             }
             Expression::ArrayExpression(array_expr) => {
-                let length_until_spread =
-                    array_expr.elements.iter().take_while(|el| !el.is_spread()).count();
-                if (property as usize) < length_until_spread {
-                    match &array_expr.elements[property as usize] {
-                        ArrayExpressionElement::SpreadElement(_) => unreachable!(),
-                        ArrayExpressionElement::Elision(_) => {
-                            Some(Expression::new_void_0(span, ctx))
-                        }
-                        match_expression!(ArrayExpressionElement) => {
-                            let element = array_expr.elements.swap_remove(property as usize);
-                            Some(element.into_expression())
-                        }
-                    }
-                } else {
-                    None
+                let index = property as usize;
+                let prefix = array_expr.elements.get(..=index)?;
+                if prefix.iter().any(ArrayExpressionElement::is_spread) {
+                    return None;
                 }
+                if matches!(array_expr.elements[index], ArrayExpressionElement::Elision(_)) {
+                    return Some(Expression::new_void_0(span, ctx));
+                }
+                Some(array_expr.elements.swap_remove(index).into_expression())
             }
             _ => None,
         }
