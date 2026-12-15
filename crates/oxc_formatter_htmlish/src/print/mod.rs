@@ -124,6 +124,9 @@ fn write_node<'a>(t: &'a Tree<'a>, id: NodeId, f: &mut HtmlishFormatter<'_, 'a>)
     let item = &t[id];
     match t.kind(id) {
         NodeKind::Element(_) | NodeKind::ConditionalComment(_) => write_element(t, id, f),
+        NodeKind::SvelteTag(_) | NodeKind::SvelteBlock(_) | NodeKind::SvelteBranch(_) => {
+            unreachable!("no variant reads Svelte")
+        }
         NodeKind::ConditionalStart(_) | NodeKind::ConditionalEnd => {
             write_opening_tag_start(t, id, f);
             write_closing_tag_end(t, id, f);

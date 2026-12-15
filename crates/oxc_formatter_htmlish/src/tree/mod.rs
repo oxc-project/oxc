@@ -17,8 +17,8 @@ use oxc_allocator::{Allocator, ArenaVec, StringBuilder};
 use oxc_htmlish_parser::{
     Span,
     ast::{
-        AngularAttribute, AngularBlock, AngularBlockKind, AstroElement, Attribute, AttributeKind,
-        Element, Namespace, NodeId, NodeKind, Root,
+        AngularAttribute, AngularBlock, AngularBlockKind, Attribute, AttributeKind, Element,
+        ElementKind, Namespace, NodeId, NodeKind, Root,
     },
 };
 
@@ -167,17 +167,14 @@ impl<'a> Tree<'a> {
             LoneWhitespace::Kept => false,
             LoneWhitespace::Dropped => true,
             LoneWhitespace::DroppedInComponents => {
-                let tag = self.tag(parent);
-                self.astro_element(parent) == AstroElement::Component
-                    && (tag.starts_with(|c: char| c.is_ascii_uppercase())
-                        || tag.contains(['.', ':']))
+                self.element_kind(parent) == ElementKind::Component
             }
         }
     }
 
-    /// What Astro's compiler renders `id` as; [`AstroElement::Html`] for a node that is no element.
-    pub fn astro_element(&self, id: NodeId) -> AstroElement {
-        self.element(id).map_or(AstroElement::Html, |el| el.astro)
+    /// What the dialect's compiler renders `id` as; [`ElementKind::Html`] for a node that is no element.
+    pub fn element_kind(&self, id: NodeId) -> ElementKind {
+        self.element(id).map_or(ElementKind::Html, |el| el.kind)
     }
 
     /// The document, or an Astro expression's markup chunk: what no tag contains, its edges no element's

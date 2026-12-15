@@ -14,8 +14,8 @@ use oxc_formatter_core::{
 };
 use oxc_htmlish_parser::Span;
 use oxc_htmlish_parser::ast::{
-    AstroElement, AstroExpressionKind, AstroFrontmatter, Attribute, AttributeKind, NodeId,
-    NodeKind, Quote,
+    AstroExpressionKind, AstroFrontmatter, Attribute, AttributeKind, ElementKind, NodeId, NodeKind,
+    Quote,
 };
 
 pub(super) mod jsx;
@@ -68,11 +68,11 @@ impl AstroExpressionPosition {
 impl JsInAstroExpression {
     /// The elements whose direct text Astro's compiler passes to them as written in `jsx`, by name: components
     /// (withastro/compiler-rs#216), which the host hands JS as `JsxMarkup::reads_raw_text`.
-    pub const READS_RAW_TEXT: fn(&str) -> bool = AstroElement::is_component_name;
+    pub const READS_RAW_TEXT: fn(&str) -> bool = ElementKind::is_astro_component_name;
 
     /// The elements whose attribute strings Astro's compiler reads as JS strings (their escapes, no character reference), by name:
     /// components, whose props it puts in an object, which the host hands JS as `JsxMarkup::js_string_attributes`.
-    pub const JS_STRING_ATTRIBUTES: fn(&str) -> bool = AstroElement::is_component_name;
+    pub const JS_STRING_ATTRIBUTES: fn(&str) -> bool = ElementKind::is_astro_component_name;
 
     /// The element that is the host's markup children in `jsx` (the template, an expression's roots),
     /// which the host hands JS as `JsxMarkup::children`.
@@ -112,7 +112,7 @@ pub fn write_attribute<'a>(
             }
             // Laid out by JS, its markup by this
             (Some(_), ..) => {
-                let position = if t.astro_element(element) == AstroElement::Component {
+                let position = if t.element_kind(element).renders_component() {
                     AstroExpressionPosition::Prop
                 } else {
                     AstroExpressionPosition::Attribute
@@ -128,7 +128,7 @@ pub fn write_attribute<'a>(
         return true;
     }
     // A string its compiler reads as JS's, its escapes but no character reference: the value as written, in the quote HTML's rule picks
-    if t.rules().component_props_as_written && t.astro_element(element) == AstroElement::Component {
+    if t.rules().component_props_as_written && t.element_kind(element).renders_component() {
         let name = attribute.name.slice(source);
         let Some((value, double)) = attribute
             .value
