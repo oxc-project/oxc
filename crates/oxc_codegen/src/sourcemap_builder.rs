@@ -107,6 +107,12 @@ impl<'a> SourcemapBuilder<'a> {
         }
     }
 
+    /// Account for the output printed after the last mapping, so the generated lines there are
+    /// covered too (see [`Self::cover_line`]). Call once printing is complete.
+    pub fn finalize(&mut self, output: &[u8]) {
+        self.update_generated_line_and_column(output);
+    }
+
     pub fn into_sourcemap(self) -> oxc_sourcemap::SourceMap<'a> {
         oxc_sourcemap::SourceMap::from_parts(oxc_sourcemap::SourceMapParts {
             file: None,
@@ -350,10 +356,47 @@ impl<'a> SourcemapBuilder<'a> {
         idx
     }
 
+    /// Cover the current generated line, which is being left without a token: add one at its
+    /// column 0 which repeats the original position of the last token.
+    ///
+    /// Without this, a generated line which no mapping reaches (the continuation lines of a
+    /// multi-line template literal, or the debug object printed for a dev-mode `jsxDEV` call)
+    /// has no segment, and source map consumers resolve none of its positions. Istanbul, for
+    /// example, drops coverage entries which start or end on such a line.
+    /// esbuild covers these lines the same way (`coverLinesWithoutMappings`).
+    ///
+    /// Nothing is added before the first token, or after an unmapped token, which marks output
+    /// the printer deliberately left without a mapping.
+    #[cold]
+    #[inline(never)]
+    fn cover_line(&mut self) {
+        if let Some(&last) = self.tokens.last()
+            && let Some(source_id) = last.get_source_id()
+        {
+            self.tokens.push(oxc_sourcemap::Token::new(
+                self.generated_line,
+                0,
+                last.get_src_line(),
+                last.get_src_col(),
+                Some(source_id),
+                None,
+            ));
+        }
+    }
+
+    /// Scan the output printed since the last call, advancing the generated line and column,
+    /// and cover the lines left without a token (see [`Self::cover_line`]).
+    ///
+    /// Callers other than [`Self::finalize`] must add a token on the line this ends on, so the
+    /// next scan starts on the line of the last token.
     #[expect(clippy::cast_possible_truncation)]
     fn update_generated_line_and_column(&mut self, output: &[u8]) {
         let len = output.len();
         let start_index = self.last_generated_update;
+        debug_assert!(
+            self.tokens.last().is_none_or(|token| token.get_dst_line() == self.generated_line),
+            "the line a scan starts on should have the last token"
+        );
 
         // Find last line break
         let mut line_start_index = start_index;
@@ -433,6 +476,12 @@ impl<'a> SourcemapBuilder<'a> {
             }
 
             // Line break found.
+            // Every call except the one in `finalize` is followed by adding a token on the line
+            // it ends on, so the line it starts on has the last token. A line left after an
+            // earlier line break in this call has no token.
+            if line_start_index != start_index {
+                self.cover_line();
+            }
             line_start_index = idx + 1;
             self.generated_line += 1;
             self.generated_column = 0;
