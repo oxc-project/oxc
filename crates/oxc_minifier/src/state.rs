@@ -7,7 +7,7 @@ use oxc_str::{Ident, IdentHashSet};
 use oxc_syntax::{scope::ScopeId, symbol::SymbolId};
 use rustc_hash::FxHashSet;
 
-use crate::{CompressOptions, symbol_state::SymbolState};
+use crate::{CompressOptions, peephole::PlacementBindings, symbol_state::SymbolState};
 
 /// Compression pipeline selected for this run.
 #[derive(Clone, Copy)]
@@ -35,34 +35,19 @@ struct CompressionConfig {
 pub struct PassChanges<'a> {
     /// Whether the completed pass changed facts or AST shape in a way that
     /// requires another peephole traversal. This signal does not itself force
-    /// liveness analysis; removed candidate references and dropped direct eval
-    /// calls continue to gate that work independently.
+    /// liveness analysis; changes to graph inputs gate that work independently.
     revisit_requested: bool,
 
     /// `ReferenceId`s whose AST node has been removed and not re-installed
     /// in any later mutation this pass.
     ///
-    /// Arena-allocated bitset sized to the program's `references_len()` at
-    /// construction / the previous flush. A `BitSet` (rather than an
-    /// `FxHashSet`) keeps the per-ident cost on the
-    /// `DroppedSubtreeCollector` hot path to
-    /// a direct array store instead of a hash + heap insert.
-    ///
-    /// INVARIANT (the "capacity guard", relied on by `DroppedSubtreeCollector`,
-    /// `Scoping::retain_resolved_references_excluding`, and the semantic
-    /// oracle's over-prune check): references minted MID-pass have indices beyond the
-    /// bitset's capacity and are treated as live everywhere — never marked,
-    /// never excluded. Conservative: such a reference stays in its symbol's
-    /// list until callers rebuild scoping (a missed optimization, never a
-    /// correctness issue). `Normalize` mints no references, so a capacity
-    /// taken at construction is exact for the first pass.
+    /// `TraverseCtx::create_reference` grows this bitset so the drop collector
+    /// can also mark references created and discarded in the same pass.
     pub(crate) removed_references: BitSet<'a>,
 
     /// At least one direct `eval(...)` call was dropped this pass. Gates
     /// the small `LiveDirectEvalCollector` walk at flush time.
     pub(crate) direct_eval_dropped: bool,
-
-    pub(crate) dissolved_iife_scopes: ArenaVec<'a, ScopeId>,
 
     /// Declarations `(symbol, binding span)` of redeclared symbols found in dropped
     /// subtrees, to remove from `Scoping::symbol_redeclarations` at flush time.
@@ -89,7 +74,6 @@ impl<'a> PassChanges<'a> {
             revisit_requested: false,
             removed_references: BitSet::new_in(references_len, allocator),
             direct_eval_dropped: false,
-            dissolved_iife_scopes: ArenaVec::new_in(&allocator),
             removed_declarations: FxHashSet::default(),
             reemitted_declarations: FxHashSet::default(),
             dirty_symbols: ArenaVec::new_in(&allocator),
@@ -107,7 +91,7 @@ impl<'a> PassChanges<'a> {
     }
 }
 
-/// State associated with one enclosing function body or the program root.
+/// State associated with one function body, class static block, or the program root.
 pub struct BodyFrame<'a> {
     /// Semantic scope containing the body's top-level statements.
     pub scope_id: ScopeId,
@@ -125,6 +109,17 @@ pub struct BodyFrame<'a> {
     pub iife_vars: Option<ArenaBox<'a, VariableDeclaration<'a>>>,
 }
 
+impl BodyFrame<'_> {
+    pub fn new(scope_id: ScopeId) -> Self {
+        Self {
+            scope_id,
+            hoisted_var_inlining_unsafe: false,
+            this_initialized_at: None,
+            iife_vars: None,
+        }
+    }
+}
+
 pub struct MinifierState<'a> {
     /// Source semantics, compression options, and pipeline selection fixed for
     /// the lifetime of this run.
@@ -139,8 +134,7 @@ pub struct MinifierState<'a> {
     /// `SymbolState`.
     pub private_member_usage: PrivateMemberUsageStack<'a>,
 
-    /// One frame per enclosing function body (program root at the bottom).
-    /// Pushed by `enter_function_body` and popped by `exit_function_body`.
+    /// One frame per enclosing function body or class static block (program root at the bottom).
     pub body_frames: NonEmptyStack<BodyFrame<'a>>,
 
     /// Statement-list rewrites can revisit a statement after later declarators have been
@@ -154,12 +148,11 @@ pub struct MinifierState<'a> {
     /// Reused statement indices for retrying declarations dirtied while the
     /// current statement list was minimized.
     pub(crate) dirty_statement_scratch: ArenaVec<'a, usize>,
+    pub(crate) placement_function_scopes: ArenaVec<'a, ScopeId>,
+    pub(crate) placement_bindings: Option<PlacementBindings<'a>>,
 
     /// Scratch set of live references for the semantic oracle (see
-    /// `crate::semantic_oracle`), allocated once and reused by every flush.
-    /// Sized to `Scoping::references_len()` when the run started: references
-    /// with larger indices are minted during the run and exempt from the
-    /// oracle's under-prune check.
+    /// `crate::semantic_oracle`), grown alongside `PassChanges::removed_references`.
     #[cfg(debug_assertions)]
     pub(crate) oracle_live_references: BitSet<'a>,
 
@@ -182,15 +175,12 @@ impl<'a> MinifierState<'a> {
             config: CompressionConfig { source_type, options, mode },
             symbols,
             private_member_usage: PrivateMemberUsageStack::new(),
-            body_frames: NonEmptyStack::new(BodyFrame {
-                scope_id: scoping.root_scope_id(),
-                hoisted_var_inlining_unsafe: false,
-                this_initialized_at: None,
-                iife_vars: None,
-            }),
+            body_frames: NonEmptyStack::new(BodyFrame::new(scoping.root_scope_id())),
             reprocessing_statements: false,
             pass_changes: PassChanges::new(scoping.references_len(), allocator),
             dirty_statement_scratch: ArenaVec::new_in(&allocator),
+            placement_function_scopes: ArenaVec::new_in(&allocator),
+            placement_bindings: None,
             #[cfg(debug_assertions)]
             oracle_live_references: BitSet::new_in(scoping.references_len(), allocator),
             #[cfg(debug_assertions)]
@@ -249,7 +239,6 @@ impl<'a> MinifierState<'a> {
         !self.pass_changes.revisit_requested
             && self.pass_changes.removed_references.is_empty()
             && !self.pass_changes.direct_eval_dropped
-            && self.pass_changes.dissolved_iife_scopes.is_empty()
             && self.pass_changes.removed_declarations.is_empty()
             && self.pass_changes.reemitted_declarations.is_empty()
     }

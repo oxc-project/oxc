@@ -5,7 +5,7 @@ Known divergences live in DIVERGENCES.md.
 
 ## Overview
 
-Prettier compatible JS/TSX formatter (`oxfmt`'s Tier 1 backend), ported from [Biome](https://github.com/biomejs/biome)'s `biome_js_formatter`.
+JS/TSX formatter (`oxfmt`'s Tier 1 backend), ported from [Biome](https://github.com/biomejs/biome)'s `biome_js_formatter`.
 It turns a parsed AST into an IR ("Document") of `FormatElement`s, then prints that IR via the shared `oxc_formatter_core` Printer.
 
 The AST glue under `ast_nodes/generated/` comes from `tasks/ast_tools` (`just ast`).
@@ -110,7 +110,7 @@ so no statement rule applies to it (no `;`, no ASI guard):
 - A root the host reads as statements (`ExpressionRoot::reads_as_statements`) starts one, as an expression statement does (`parentheses::expression::starts_statement`):
   a leading `{`, `function`, `class` or `let[` prints in parens
 
-For now, Svelte is formatted by Prettier, but its `<script>` goes through `prettier-plugin-oxfmt` (`format_with_session`); see `apps/oxfmt`'s AGENTS.md for details.
+For now, Svelte is formatted by Prettier, but its `<script>` goes through `prettier-plugin-oxfmt` (`format_with_session`), from `apps/oxfmt`'s `src/api/text_to_doc_api.rs`.
 
 ## Comments
 
@@ -158,8 +158,11 @@ Three token classes decide a comment's freedom of movement:
 - (3) Delimiter: a body's `{` `}`, a head's `(` `)`, a call's argument `(` `)` and type argument `<` `>`, the `}`-to-keyword gap.
   User content: comments keep their side of it (FORMATTER_POLICY's best-effort position, applied here: "Head-body and operator gaps (class 3)")
 
-Redundant expression parens are formatter-owned, not delimiters (FORMATTER_POLICY):
-a comment inside a dropped pair moves with the content's trailing run; a pair that survives keeps its comments inside (the keeps table below).
+Redundant expression parens are not delimiters: the formatter drops them and re-derives parens by its own rules, so any paren in the output is formatter-owned.
+
+- A comment inside a dropped pair moves with the content's trailing run, behind the terminator, even across a re-printed pair
+  - Never across a re-printed paren that ends up on its own line (the same-line comment keeps its line)
+- The source pair stays user content only where a sub-printer claims it and prints the comment inside (the keeps table below)
 
 ### Moving behind a terminator (class 1)
 
@@ -320,6 +323,22 @@ Meant to be fixed, deferred (FORMATTER_POLICY "Fixing").
   any other breaks inside itself, so `class X extends a.B<T> {}` overflows when neither `a.B` nor `<T>` can break (Prettier too).
   Moving it always is worse: a superclass breaking inside anyway only gets indented deeper (`extends Modal<` + break + ... + `>` + break + `{`).
   The fix moves it only when it then fits, a fits check in the class head
+
+### Embedded languages
+
+- A `${` split across embedded texts is escaped only when the two sit in one slice with tags between (`NextText::first`):
+  a JSX `$` then `{x}` in an html-in-js `<script type="text/babel">` (a fill soft line and interned content between) loses its `\`,
+  and so does a `{` after conditional content or a line suffix.
+  The fix escapes a `$` whenever a `{` may print next, looking into interned and `BestFitting` content (any variant):
+  a soft line, the end of interned content (shared, so no continuation to carry), conditional content and a line suffix count as may,
+  as an unneeded `\$` still reads `$`
+- Tailwind classes in a cooked template (html-in-js, an Angular `template`) are sorted at print time, after the IR is escaped:
+  a `\` or backtick in a class (`content-['\201C']`) prints unescaped.
+  The fix escapes the classes a dispatch added after sorting (a post-sort rewrite the host registers in the session),
+  or, with no core change, writes such a class list as escaped text, unsorted
+- Markdown-in-js doubles the backslashes before a backtick within one text only: a run split from its backtick across texts is not doubled.
+  The fix doubles them across texts adjacent with tags between; where it cannot tell (a soft line between), the template prints as written:
+  an unneeded doubling would change the Markdown, unlike an unneeded `\$`
 
 ## Verification
 

@@ -11,7 +11,7 @@ use opening_element::FormatOpeningElement;
 use oxc_span::GetSpan;
 
 use crate::{
-    AttributePosition, Format,
+    Format,
     ast_nodes::{AstNode, AstNodes},
     format_args,
     formatter::{
@@ -295,7 +295,7 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, JSXEmptyExpression> {
 
 impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, ArenaVec<'a, JSXAttributeItem<'a>>> {
     fn fmt(&self, f: &mut JsFormatter<'_, 'a>) {
-        if f.options().attribute_position == AttributePosition::Multiline {
+        if f.options().single_attribute_per_line {
             f.join_nodes_with_hardline().entries(self.iter());
         } else {
             f.join_nodes_with_soft_line().entries(self.iter());

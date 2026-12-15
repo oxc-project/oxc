@@ -33,6 +33,40 @@ const BASE54_CHARS: Aligned64 =
 const BASE64_CHARS: Aligned64 =
     Aligned64(*b"etnriaoscludfpmhg_10vy2436b8x579SCwTEDOkAjMNPFILRzBVHUWGKqJYXZQ$");
 
+pub const FIRST_BASE: usize = 54;
+
+/// Use common characters in both positions of two-character binding names.
+/// Keep runs with a shared suffix, but widen them as the number of slots grows
+/// so we don't need rare suffixes too early. Once all pairs are needed, their
+/// order no longer affects the alphabet and we keep the ordinary base54 order.
+pub fn binding_index(n: u32, slots: usize) -> u32 {
+    const END: u32 = 54 + 54 * 64;
+    if slots >= END as usize || !(54..END).contains(&n) {
+        return n;
+    }
+
+    // In the smaller groups allow up to twice as many suffixes as initials.
+    // Slot count is an estimate since reserved names are skipped afterwards.
+    let pairs = slots.saturating_sub(54);
+    let pair = n - 54;
+    if pairs <= 2 * 12 * 12 {
+        grouped_pair::<12>(pair)
+    } else if pairs <= 2 * 18 * 18 {
+        grouped_pair::<18>(pair)
+    } else {
+        grouped_pair::<27>(pair)
+    }
+}
+
+/// Enumerate all 64 suffixes for each group before moving to the next group
+/// of initials. The last group may be shorter when WIDTH doesn't divide 54.
+fn grouped_pair<const WIDTH: u32>(pair: u32) -> u32 {
+    let start = pair / (WIDTH * 64) * WIDTH;
+    let width = WIDTH.min(54 - start);
+    let offset = pair % (WIDTH * 64);
+    54 + start + offset % width + (offset / width) * 54
+}
+
 /// Get the shortest mangled name for a given n.
 /// Code adapted from [terser](https://github.com/terser/terser/blob/8b966d687395ab493d2c6286cc9dd38650324c11/lib/scope.js#L1041-L1051)
 //
@@ -50,7 +84,6 @@ pub fn base54(n: u32) -> InlineString<7, u8> {
 
     // Base 54 at first because these are the usable first characters in JavaScript identifiers
     // <https://tc39.es/ecma262/#prod-IdentifierStart>
-    const FIRST_BASE: usize = 54;
     let byte = BASE54_CHARS.0[num % FIRST_BASE];
     // SAFETY: All `BASE54_CHARS` are ASCII, and `str` is empty with capacity 7.
     unsafe { str.push_unchecked(byte) };
@@ -75,7 +108,28 @@ pub fn base54(n: u32) -> InlineString<7, u8> {
 mod test {
     use rustc_hash::FxHashSet;
 
-    use super::base54;
+    use super::{base54, binding_index};
+
+    #[test]
+    fn binding_order() {
+        for (slots, width) in [(342, 12), (343, 18), (702, 18), (703, 27), (3509, 27)] {
+            let index = |n| binding_index(n, slots);
+            assert_eq!(index(54 + width - 1), 54 + width - 1);
+            assert_eq!(index(54 + width), 108);
+            assert_eq!(index(54 + width * 64), 54 + width);
+            for n in (0..54).chain([3510, 3511, u32::MAX]) {
+                assert_eq!(index(n), n);
+            }
+            let mut pairs = FxHashSet::default();
+            for n in 54..3510 {
+                assert!((54..3510).contains(&index(n)));
+                assert!(pairs.insert(index(n)));
+            }
+        }
+        for n in 54..3510 {
+            assert_eq!(binding_index(n, 3510), n);
+        }
+    }
 
     #[test]
     fn test_base54() {

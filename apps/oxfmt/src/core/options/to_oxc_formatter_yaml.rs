@@ -1,6 +1,6 @@
 use oxc_formatter_core::{CoreFormatOptions, FormatOptions};
 use oxc_formatter_yaml::{
-    BracketSpacing, ProseWrap, SingleQuote, TrailingCommas, YamlFormatOptions,
+    BracketSpacing, ProseWrap, QuoteStyle, TrailingCommas, YamlFormatOptions,
 };
 
 use super::super::oxfmtrc::{FormatConfig, ProseWrapConfig, TrailingCommaConfig};
@@ -29,7 +29,7 @@ pub fn to_oxc_formatter_yaml(
     }
     // [Prettier] singleQuote: boolean
     if let Some(single_quote) = config.single_quote {
-        options.single_quote = SingleQuote::from(single_quote);
+        options.quote_style = if single_quote { QuoteStyle::Single } else { QuoteStyle::Double };
     }
     // [Prettier] bracketSpacing: boolean
     if let Some(spacing) = config.bracket_spacing {

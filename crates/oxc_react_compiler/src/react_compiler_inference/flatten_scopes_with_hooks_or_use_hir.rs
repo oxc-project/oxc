@@ -37,16 +37,14 @@ use oxc_diagnostics::OxcDiagnostic;
 use crate::diagnostics;
 use crate::react_compiler_hir::environment::Environment;
 use crate::react_compiler_hir::{
-    BlockId, HirFunction, InstructionValue, Terminal, Type, is_use_operator_type,
+    BlockId, HirFunction, InstructionValue, Terminal, instruction_contains_hook_or_use,
 };
 use crate::react_compiler_inference::is_known_pure_tagged_template;
 
 /// Flattens reactive scopes that contain hook calls, `use()` calls, or tagged templates.
 ///
-/// Hooks and `use` must be called unconditionally. Tagged templates without a known pure signature
-/// must also be recomputed because their inferred result type cannot establish that the call is pure
-/// or that its result is stable. Any reactive scope containing such an instruction must therefore
-/// be flattened to avoid making its evaluation conditional.
+/// A cache hit must not skip a hook or `use` call, including one inside a callback.
+/// Opaque tags must also run because their result type cannot establish purity or stability.
 pub fn flatten_scopes_with_hooks_or_use_hir(
     func: &mut HirFunction,
     env: &Environment,
@@ -65,30 +63,19 @@ pub fn flatten_scopes_with_hooks_or_use_hir(
 
         // Check instructions that must execute unconditionally.
         for instr_id in &block.instructions {
+            if active_scopes.is_empty() {
+                break;
+            }
             let instr = &func.instructions[instr_id.index()];
-            match &instr.value {
-                InstructionValue::CallExpression { callee, .. } => {
-                    let callee_ty = &env.types[env.identifiers[callee.identifier].type_];
-                    if is_hook_or_use(env, callee_ty)? {
-                        // All active scopes must be pruned
-                        prune.extend(active_scopes.iter().map(|s| s.block));
-                        active_scopes.clear();
-                    }
-                }
+            let must_run = match &instr.value {
                 InstructionValue::TaggedTemplateExpression { tag, subexprs, .. } => {
-                    if !is_known_pure_tagged_template(env, tag, subexprs.len()) {
-                        prune.extend(active_scopes.iter().map(|s| s.block));
-                        active_scopes.clear();
-                    }
+                    !is_known_pure_tagged_template(env, tag, subexprs.len())
                 }
-                InstructionValue::MethodCall { property, .. } => {
-                    let property_ty = &env.types[env.identifiers[property.identifier].type_];
-                    if is_hook_or_use(env, property_ty)? {
-                        prune.extend(active_scopes.iter().map(|s| s.block));
-                        active_scopes.clear();
-                    }
-                }
-                _ => {}
+                value => instruction_contains_hook_or_use(value, env)?,
+            };
+            if must_run {
+                prune.extend(active_scopes.iter().map(|s| s.block));
+                active_scopes.clear();
             }
         }
 
@@ -134,8 +121,4 @@ pub fn flatten_scopes_with_hooks_or_use_hir(
 struct ActiveScope {
     block: BlockId,
     fallthrough: BlockId,
-}
-
-fn is_hook_or_use(env: &Environment, ty: &Type) -> Result<bool, OxcDiagnostic> {
-    Ok(env.get_hook_kind_for_type(ty)?.is_some() || is_use_operator_type(ty))
 }

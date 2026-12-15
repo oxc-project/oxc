@@ -5,7 +5,7 @@ mod markdown;
 
 use oxc_allocator::{Allocator, ArenaStringBuilder, ArenaVec};
 use oxc_ast::ast::*;
-use oxc_formatter_core::{FormatElement, map_text_in_ir};
+use oxc_formatter_core::{FormatElement, NextText, map_text_in_ir};
 use oxc_span::GetSpan;
 
 use crate::{
@@ -297,59 +297,49 @@ fn get_angular_component_property<'a>(
 
 // ---
 
-// ---
-
-/// Re-escape template-literal characters (`` ` ``, `${`, `\`) in every `Text` element of an embedded IR.
-/// The IR is re-inserted into a JS template literal built from `.cooked` values,
-/// so these characters need escaping.
-///
-/// NOTE: This round-trip is lossy for any other JS escape in `.raw`, same as Prettier.
-/// e.g. `\uD83D\uDE00` is printed as `😀`, `\u200B` as an invisible character.
-/// The cooked value stays the same, but `.raw` and the author's intent do not.
-/// Embedding only quasis whose `.raw` equals the re-escaped `.cooked` would keep them as-is.
-fn escape_template_chars_in_ir<'a>(
-    ir: ArenaVec<'a, FormatElement<'a>>,
-    f: &JsFormatter<'_, 'a>,
-) -> ArenaVec<'a, FormatElement<'a>> {
-    escape_text_in_ir(ir, f, escape_template_chars)
-}
-
-/// Re-escape backticks in `Text` elements of an embedded IR using Prettier's "raw" escape rule.
-/// Used by markdown-in-JS, which uses `.raw` quasi values.
-fn escape_backticks_raw_in_ir<'a>(
-    ir: ArenaVec<'a, FormatElement<'a>>,
-    f: &JsFormatter<'_, 'a>,
-) -> ArenaVec<'a, FormatElement<'a>> {
-    escape_text_in_ir(ir, f, escape_backticks_raw)
-}
-
+/// Re-escape every `Text` and `Token` of an embedded IR with `escape` ([escape_template_chars], [escape_backticks_raw]).
 fn escape_text_in_ir<'a>(
     ir: ArenaVec<'a, FormatElement<'a>>,
     f: &JsFormatter<'_, 'a>,
-    escape: fn(&'a str, &'a Allocator) -> Option<&'a str>,
+    escape: impl Fn(&'a str, NextText<'_, 'a>, &'a Allocator) -> Option<&'a str>,
 ) -> ArenaVec<'a, FormatElement<'a>> {
     let allocator = f.allocator();
     let indent_width = f.options().indent_width;
-    map_text_in_ir(ir, allocator, &mut |text, out| {
-        let Some(text) = escape(text, allocator) else { return false };
+    map_text_in_ir(ir, allocator, &mut |text, next, out| {
+        let Some(text) = escape(text, next, allocator) else { return false };
         out.push(FormatElement::text(text, indent_width));
         true
     })
 }
 
-/// Escape characters that would break template literal syntax.
+/// Escape characters that would break template literal syntax,
+/// in an embedded IR re-inserted into a JS template literal built from `.cooked` values (html-in-js, gql-in-js).
 ///
 /// Equivalent to Prettier's `uncookTemplateElementValue`:
 /// `cookedValue.replaceAll(/([\\`]|\$\{)/gu, String.raw`\$1`);`
 ///
+/// A `$` ending `s` makes a `${` with a `{` the `next` text starts with: the child may print `$` and `{{` from two texts.
+///
 /// Returns `None` when no escape is needed.
-fn escape_template_chars<'a>(s: &'a str, allocator: &'a Allocator) -> Option<&'a str> {
+///
+/// NOTE: This round-trip is lossy for any other JS escape in `.raw`, same as Prettier.
+/// e.g. `\uD83D\uDE00` is printed as `😀`, `\u200B` as an invisible character.
+/// The cooked value stays the same, but `.raw` and the author's intent do not.
+/// Embedding only quasis whose `.raw` equals the re-escaped `.cooked` would keep them as-is.
+fn escape_template_chars<'a>(
+    s: &'a str,
+    next: NextText<'_, 'a>,
+    allocator: &'a Allocator,
+) -> Option<&'a str> {
     // All escape targets (`\`, `` ` ``, `${`) are single-byte ASCII;
     // UTF-8 continuation bytes never match, so byte scans/copies are safe.
     let bytes = s.as_bytes();
-    let first = bytes.iter().enumerate().position(|(i, &b)| {
-        b == b'\\' || b == b'`' || (b == b'$' && bytes.get(i + 1) == Some(&b'{'))
-    })?;
+    let brace_follows = s.ends_with('$') && next.first().is_some_and(|next| next.starts_with('{'));
+    let opens_expression = |i: usize| bytes.get(i + 1).map_or(brace_follows, |&b| b == b'{');
+    let first = bytes
+        .iter()
+        .enumerate()
+        .position(|(i, &b)| b == b'\\' || b == b'`' || (b == b'$' && opens_expression(i)))?;
 
     let mut result = ArenaStringBuilder::with_capacity_in(bytes.len(), allocator);
     result.push_str(&s[..first]);
@@ -364,10 +354,10 @@ fn escape_template_chars<'a>(s: &'a str, allocator: &'a Allocator) -> Option<&'a
             result.push(b as char);
             i += 1;
             run_start = i;
-        } else if b == b'$' && bytes.get(i + 1) == Some(&b'{') {
+        } else if b == b'$' && opens_expression(i) {
             result.push_str(&s[run_start..i]);
-            result.push_str("\\${");
-            i += 2;
+            result.push_str("\\$");
+            i += 1;
             run_start = i;
         } else {
             i += 1;

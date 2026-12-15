@@ -1933,35 +1933,31 @@ A `<script>` of a `type` no language names is raw text to Astro's compiler and t
 so it is no code to format, and its body prints as written as any that does not format (crates/oxc_formatter_htmlish/DIVERGENCES.md#verbatim-embedded-body).
 `prettier-plugin-astro` formats it as JS.
 
-## astro-rejected-code-as-written
+## astro-rejected-frontmatter-as-written
 
 - Why: uniform-rule (a part whose boundary is the host's prints as written where its compiler rejects it, in every dialect and mode: crates/oxc_formatter_core/FORMATTER_POLICY.md "Error semantics")
-- Pin: `conformance/fixtures/astro/jsx/rejected-code.astro`, `conformance/fixtures/astro/compress-html/rejected-code.astro`, `conformance/fixtures/astro/rejected-frontmatter.astro`
+- Pin: `conformance/fixtures/astro/rejected-frontmatter.astro`
 
 ```astro
 <!-- input -->
 ---
 const a =
 ---
-<p>{a +}</p>
-<p>{  ok  }</p>
+<p>{  x  }</p>
 
 <!-- ours -->
 ---
 const a =
 ---
 
-<p>
-  {a +}
-</p>
-<p>{ok}</p>
+<p>{x}</p>
 
 <!-- prettier: the file fails, `SyntaxError: Unexpected token` -->
 ```
 
-An expression JS cannot parse, and a frontmatter, print as written and the rest formats: this crate's parser finds a `{}`'s `}` by tokens and the frontmatter's fences, as Astro's compiler does,
-so the part bounds its failure, as a Vue `{{ a + }}` or an Angular `(click)="// c"` prints as written in Prettier's output and ours, and a Markdown fence's code.
-In `"jsx"`, where JS reads the template in one piece, the error's position finds the expression, which prints as a hole (crates/oxc_formatter_htmlish/AGENTS.md "Embedded languages").
+A frontmatter JS cannot parse prints as written and the rest formats: its fences bound it, as Astro's compiler reads them,
+so it bounds its failure, as a Vue `{{ a + }}` or an Angular `(click)="// c"` prints as written in Prettier's output and ours, and a Markdown fence's code.
+A `{}`'s code JS cannot parse fails the file, as in Prettier's output: its `}` is where JS's grammar ends the code, which no reader can tell where JS rejects it (crates/oxc_formatter_htmlish/AGENTS.md "Embedded languages").
 Astro's compiler reports the code, and `astro build` fails; `prettier-plugin-astro` fails the whole file.
 
 ## astro-jsx-mode-decides-layout-only
@@ -2261,6 +2257,28 @@ On the next parse (Prettier's and ours), the block closes there and the rest of 
 
 An HTML `<script>` body never prints `</script`: one the formatting produces (an embedded template part printed from its cooked value, html-in-js or gql-in-js) prints as `<\/script`.
 Prettier keeps it in html-in-js, css-in-js and markdown-in-js, but a gql-in-js part prints the cooked `</script`, which closes the `<script>` there.
+
+## escaped-dollar-before-attribute-interpolation
+
+- Why: semantics
+- Pin: `conformance/fixtures/angular-in-js/escaped-dollar-before-attribute-interpolation.ts`
+
+```ts
+// input
+@Component({ template: `<span title="\${{ price }}">x</span>` })
+class Attribute {}
+
+// ours
+@Component({ template: `<span title="\${{ price }}">x</span>` })
+class Attribute {}
+
+// prettier
+@Component({ template: `<span title="${{ price }}">x</span>` })
+class Attribute {}
+```
+
+A `$` right before an attribute's `{{ }}` keeps its `\`: the child prints the `$` and the `{{` as two texts, and the template's escape reads the next text, so the two still make a `${` to escape.
+Prettier drops the `\` there: the template then holds a `${{ price }}` expression, an object where the text was (a syntax error for a member access, `${{ item.price }}`).
 
 ## host-part-in-child-root
 

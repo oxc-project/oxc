@@ -4,6 +4,40 @@ All notable changes to this package will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0).
 
+## [0.163.0] - 2026-12-14
+
+### 🚀 Features
+
+- 53649e2 minifier: Unwrap IIFEs with local declarations (#31329) (Cameron)
+- 27887f2 minifier: Inline small functions with control flow at nested direct calls (#31289) (Cameron)
+- bffc6f0 minifier: Inline single-use function declarations at direct calls in nested functions (#31214) (Cameron)
+- c5451a7 napi/parser: Stabilize raw transfer (#31189) (overlookmotel)
+- 6f11f75 napi/parser, linter/plugins: Make raw transfer supported on all NodeJS versions and Bun (#31166) (overlookmotel)
+- b963584 allocator, napi/parser, oxlint/plugins: Fixed-size allocators use `mmap` on Linux (#31150) (overlookmotel)
+
+### 🐛 Bug Fixes
+
+- 782bd2c napi/parser, linter/plugins: `rawTransferSupported` return false for Electron (#31077) (overlookmotel)
+- 43f1bc2 parser: Allow type arguments on a new line in class `implements` clauses (#30981) (Yuji Sugiura)
+- 6d02d2a parser: Report errors for `readonly` on getters and setters (#30980) (Yuji Sugiura)
+- 3648ea7 napi/parser, linter/plugins: Create raw transfer buffers on Rust side (#30892) (overlookmotel)
+- 52ef403 parser: Parse `keyof.`, `unique.`, `readonly.`, and `infer.` as qualified type names (#30931) (Cameron)
+- c11b890 parser: Promote top-level `for await` to module in unambiguous mode (#30930) (Cameron)
+- 7c7cc47 parser: Reject `U+0085` and `U+200B` as whitespace in TypeScript (#30927) (Cameron)
+
+### ⚡ Performance
+
+- b72bec4 napi/parser, linter/plugins: Fast path for deserializing strings in ASCII head and tail of source text (#31301) (overlookmotel)
+- 2b98053 napi/parser, linter/plugins: Avoid searching source for first non-ASCII byte on JS side (#31300) (overlookmotel)
+- 6313f72 napi/parser, linter/plugins: Inline primitive and Box helpers in raw transfer deserializers (#31017) (Cameron)
+- 3722196 napi/parser, linter/plugins: Pre-size arrays in raw transfer deserializers (#31013) (Cameron)
+- 3b87b79 napi/parser: Return plain object from eager raw transfer (#31012) (Cameron)
+- efa3947 parser: Fast-path `interface`, `type`, and `enum` statements (#30818) (Cameron)
+- 3979c0e napi/parser, linter/plugins: Use `ArrayBuffer` for passing buffer to Rust in raw transfer (#30893) (overlookmotel)
+- 0e9514b napi/parser, linter/plugins: Receive raw transfer buffer via `RawTransferBuffer` (#30891) (overlookmotel)
+
+Full release notes: [0.163.0](https://github.com/oxc-project/oxc/blob/main/crates/CHANGELOG.md#01630---2026-12-14)
+
 ## [0.162.0] - 2026-12-07
 
 ### 💥 BREAKING CHANGES

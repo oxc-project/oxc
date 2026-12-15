@@ -5,7 +5,7 @@ Known divergences live in DIVERGENCES.md.
 
 ## Overview
 
-Prettier compatible formatter for HTML and the template languages built on it (Vue, Angular, ...), on `oxc_formatter_core`.
+Formatter for HTML and the template languages built on it (Vue, Angular, ...), on `oxc_formatter_core`.
 
 ### Parser
 
@@ -62,16 +62,17 @@ the dialect's own syntax formats, a part of it another formatter lays out includ
 
 A host asks the session (`FormatSession::formats_embedded_languages`), not whether a dispatcher is installed, which it is under `off` too.
 Astro's frontmatter, `{}` and its `jsx` template are its own language, whose code is JS: they format under `off`, and only `astroSkipFrontmatter` leaves the frontmatter as written.
-The host marks such a request (`DispatchRequest::host_language`, `print/astro/mod.rs`'s `dispatch_js`); JS failing to parse one prints it as written (rule 2 below).
+The host marks such a request (`DispatchRequest::host_language`, `print/astro/mod.rs`'s `dispatch_js`); JS failing to parse one fails the format, but the frontmatter, which prints as written (rule 2 below).
 
 What the dialect's compiler makes of a part decides how it prints, in every dialect:
 
 1. A part it accepts is laid out by its construct's rule: Astro's `{/* c */}`, which renders nothing, as JSX lays out an empty container
-2. A part it rejects prints as written, its boundary this crate's (FORMATTER_POLICY.md "Error semantics"): `{{ a + }}`, `(click)="// c"`, Astro's `{a +}` and frontmatter.
+2. A part it rejects prints as written, its boundary this crate's (FORMATTER_POLICY.md "Error semantics"): `{{ a + }}`, `(click)="// c"`, Astro's frontmatter.
    What tells a rejection is the parser's reading (`None`: Angular's own grammar, what printing it as TS would read otherwise) and JS's parse error;
    a rejection neither tells (an Angular binding's `a = b`) formats, which changes nothing the compiler reads.
-   In Astro's `jsx`, where the template is one dispatch, the error's position finds the expression (`print/astro/jsx.rs`'s `write_template`).
-   The structure (an unclosed `{`, a tag) is the parser's error, which fails the format
+   The structure (an unclosed `{`, a tag) is the parser's error, which fails the format.
+   Astro's `{}` (`{a +}`) fails the format, as Svelte's and MDX's do: its `}` is where JS's grammar ends the code, so where JS rejects the code, no reader can tell where it ends.
+   Printed as written, a wrong guess passes once Astro reads a stray `}` as text (withastro/oxc#13): the rest of a misread (`{x.replace(/}/g, '')}` ended at the `/}`) would be laid out as text
 3. A part it accepts that the part's formatter cannot stand behind prints as written (a comment JS has no place for)
 
 ## What Vue reads

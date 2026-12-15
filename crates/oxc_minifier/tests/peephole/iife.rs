@@ -3,7 +3,7 @@ use oxc_span::SourceType;
 use crate::{
     CompressOptions, CompressOptionsKeepNames, default_options, test, test_options,
     test_options_once_with_iterations, test_options_source_type, test_options_with_iterations,
-    test_same, test_same_options_source_type, test_smallest,
+    test_same, test_same_options_source_type, test_smallest, test_target_same,
 };
 
 #[test]
@@ -81,19 +81,125 @@ fn unwrap_iife_statement_block() {
 fn unwrap_iife_loop() {
     test(
         "(function () { do {} while (true) })(console.log('before')); console.log('after');",
-        "console.log('before'); do; while (1); console.log('after');",
+        "(function () { do; while (1) })(console.log('before')), console.log('after');",
     );
     test("(() => { do; while (1) })()", "do; while (1)");
-    test("(() => { while (true) {} })(first(), 0, last())", "for (first(), last();;);");
-    test(
-        "(function () { do work(); while (more()) })(start())",
-        "start(); do work(); while (more())",
-    );
     test_same("(function () { do work(); while (this.more) })()");
     test_same("(function () { do return stop(); while (more()) })()");
     test_same("(function () { do var x = read(); while (more()) })()");
     test_same("(() => { let x = read(); do log(x); while (x) })(start(x))");
     test_same("(() => { do; while (1) })(...args)");
+}
+
+#[test]
+fn unwrap_iife_control_flow() {
+    test_smallest(
+        "export function run(value) { (function() { if (value === undefined) throw Error(); for (const item of value) console.log(item) })() }",
+        "export function run(value) { if (value === void 0) throw Error(); for (let item of value) console.log(item) }",
+    );
+    test(
+        "(() => { for (let item of items) { if (skip(item)) continue; if (stop(item)) break; save(item) } })()",
+        "for (let item of items) if (!skip(item)) { if (stop(item)) break; save(item) }",
+    );
+    test(
+        "(function() { switch (kind) { case 1: run(); break; case 2: wait(); break; default: throw fail() } })()",
+        "switch (kind) { case 1: run(); break; case 2: wait(); break; default: throw fail() }",
+    );
+    test(
+        "(() => { try { run() } catch (err) { log(err) } finally { cleanup() } return finish() })()",
+        "try { run() } catch (err) { log(err) } finally { cleanup() } finish()",
+    );
+    test(
+        "(function() { if (bad) throw fail(); save(() => { var x = read(); return x + x }) })()",
+        "if (bad) throw fail(); save(() => { var x = read(); return x + x })",
+    );
+}
+
+#[test]
+fn unwrap_iife_statement_parameters() {
+    test_smallest(
+        "export function run(value) {
+            function assertDefined(value) { if (value === undefined) throw Error() }
+            assertDefined(value);
+        }",
+        "export function run(value) { if (value === void 0) throw Error() }",
+    );
+    test("(function(x) { log(x) })(arg())", "{ let x = arg(); log(x) }");
+    test(
+        "(x => { let y = read(); log(x, y, y) })(arg())",
+        "{ let x = arg(), y = read(); log(x, y, y) }",
+    );
+    test(
+        "((x, y) => { if (x === y) throw Error(); save(x, y) })(first(), second())",
+        "{ let x = first(), y = second(); if (x === y) throw Error(); save(x, y) }",
+    );
+    test(
+        "((x, y) => { if (x === y) throw Error(); save(x, y) })(y, x)",
+        "{ let _0 = y, _1 = x; if (_0 === _1) throw Error(); save(_0, _1) }",
+    );
+    test(
+        "((x, range, y) => { if (x) throw fail(range); save(y) })(x, { start: read() }, y)",
+        "{ let _0 = x, range = { start: read() }, _1 = y; if (_0) throw fail(range); save(_1) }",
+    );
+    test(
+        "for (;;) (x => { if (!x) throw Error(); save(() => x++) })(next())",
+        "for (;;) { let x = next(); if (!x) throw Error(); save(() => x++) }",
+    );
+    test(
+        "function f(x) { (x => { if (!x) throw Error(); save(() => ({x}), function() { return x }) })(x) }",
+        "function f(x) { { let _0 = x; if (!_0) throw Error(); save(() => ({x: _0}), function() { return _0 }) } }",
+    );
+    test(
+        "function f(x) { ((x, y) => { if (!x) throw Error(); save(x, y) })(read(), x) }",
+        "function f(x) { { let _0 = read(), y = x; if (!_0) throw Error(); save(_0, y) } }",
+    );
+    test(
+        "(x => { if (typeof x == 'string') throw Error() })(missing)",
+        "{ let x = missing; if (typeof x == 'string') throw Error() }",
+    );
+    test(
+        "(x => { let y = read(); log(x, y, y) })(y)",
+        "{ let x = y; { let y = read(); log(x, y, y) } }",
+    );
+    test(
+        "(x => { let y = read(); log(x, y, y) })(wrap(() => y))",
+        "{ let x = wrap(() => y); { let y = read(); log(x, y, y) } }",
+    );
+    test_smallest(
+        "export function f(y) { (x => { let y = 1; if (x) throw Error(); save(x) })(y) }",
+        "export function f(y) { if (y) throw Error(); save(y) }",
+    );
+    test_smallest(
+        "export function f(y) { (x => { let y = read(); if (x) throw Error(); save(x, y, y) })(y) }",
+        "export function f(y) { { let x = y; { let y = read(); if (x) throw Error(); save(x, y, y) } } }",
+    );
+}
+
+#[test]
+fn preserve_iife_statement_parameters() {
+    for source in [
+        "((x, y) => { if (x === y) throw Error(); save(x, y++) })(y, x)",
+        "(x => { if (!x) throw Error(); save(x.name) })(() => {})",
+        "(x => { if (!x) throw Error(); save(x) })(eval('x'))",
+        "(x => { if (!x) throw Error(); eval('x') })(arg())",
+        "(x => { if (!x) throw Error(); save(x) })(...args)",
+        "(x => { if (!x) throw Error(); save(x) })(arg(), extra())",
+        "((x = init()) => { if (!x) throw Error(); save(x) })(arg())",
+        "(({x}) => { if (!x) throw Error(); save(x) })(arg())",
+        "((...xs) => { if (!xs.length) throw Error(); save(xs) })(arg())",
+        "(function(x) { if (!x) throw Error(); save(arguments) })(arg())",
+        "(x => { if (!x) throw Error(); save(() => x++) })(x)",
+    ] {
+        test_same(source);
+    }
+    test_target_same("(function(x) { if (!x) throw Error(); save(x) })(arg())", "chrome49");
+    for source in [
+        "(function(x) { if (!x) throw Error(); save(x) })(arg())",
+        "(let => { if (!let) throw Error(); save(let) })(arg())",
+        "with (obj) (x => { if (x()) throw Error() })(method)",
+    ] {
+        test_same_options_source_type(source, SourceType::cjs(), &default_options());
+    }
 }
 
 #[test]
@@ -111,9 +217,16 @@ fn preserve_iife_statement_scope() {
         "(() => { 'use cache'; let x = read(); log(x, x) })()",
         "(async () => { let x = read(); log(x, x) })()",
         "(function*() { let x = read(); log(x, x) })()",
-        "(x => { let y = read(); log(x, y, y) })(arg())",
         "(() => { let x = read(); log(x, x) })(arg())",
         "(() => { if (stop) return; let x = read(); log(x, x) })()",
+        "(() => { try { if (stop) return } finally { cleanup() } next() })()",
+        "(() => { for (var item of items) save(item) })()",
+        "(() => { for (var i = 0; i < n; i++) save(i) })()",
+        "(() => { if (ok) { var x = read(); log(x, x) } })()",
+        "(() => { if (ok) { function f() {} use(f, f) } })()",
+        "(function() { if (bad) throw fail(); save(() => this) })()",
+        "(function() { if (bad) throw fail(); return report(arguments) })()",
+        "(() => { outer: for (;;) for (let item of items) if (stop(item)) break outer })()",
     ] {
         test_same(source);
     }
@@ -121,17 +234,21 @@ fn preserve_iife_statement_scope() {
         "async function f() { (function() { let await = read(); log(await, await) })() }",
         "function* f() { (() => { let yield = read(); log(yield, yield) })() }",
         "(function() { 'use strict'; let x = read(); log(x, x) })()",
+        "(function() { with (obj) run() })()",
     ] {
         test_same_options_source_type(source, SourceType::cjs(), &default_options());
     }
 }
 
 #[test]
-fn iife_scope_is_dissolved_at_pass_completion() {
+fn iife_scope_is_dissolved_in_the_same_pass() {
     let source = "function f() { log() } (function() { f() })()";
-    let options = CompressOptions { max_iterations: Some(0), ..CompressOptions::smallest() };
-    test_options_once_with_iterations(source, "function f() { log() } f()", 0, &options);
-    test_smallest(source, "log()");
+    let options = CompressOptions::smallest();
+    test_options_with_iterations(source, "log()", 3, &options);
+    test_options_with_iterations("(x => (() => log(x))())(1)", "log(1)", 1, &options);
+
+    let first_pass = CompressOptions { max_iterations: Some(0), ..options };
+    test_options_once_with_iterations(source, "(function() { log() })()", 0, &first_pass);
 }
 
 #[test]
@@ -152,7 +269,6 @@ fn function_iife_scope() {
     );
     test("use((function() { return class { x = this } })())", "use(class { x = this })");
     test_same("(function() { 'use cache'; log() })()");
-    test_same("(function(x) { log(x) })(arg())");
     test_same("(function(...xs) { log(xs) })()");
     for source in [
         "(function() { 'use strict'; log() })()",
@@ -197,6 +313,7 @@ fn unwrap_iife_preserves_argument_and_result_semantics() {
     test("(x => eval)(arg())(code)", "(arg(), eval)(code)");
     test("v = typeof (x => missing)(1)", "v = typeof (0, missing)");
     test("/* @__PURE__ */ (x => body())(first(), second())", "first(), second()");
+    test("/* @__PURE__ */ ((x, y) => f(x, y))(1, 2, first(), second())", "first(), second()");
     test_smallest("const x = /* @__PURE__ */ (function(y) { return f() })(arg())", "arg()");
     test("use(/* @__PURE__ */ (x => f())(arg()))", "use((arg(), /* @__PURE__ */ f()))");
     test_options(
@@ -245,6 +362,13 @@ fn unwrap_iife_with_literal_arguments() {
     test("use((__proto__ => ({ __proto__ }))(1))", "use({ ['__proto__']: 1 })");
     test("(x => log(x, x => x))(1)", "log(1, x => x)");
     test("(x => (() => log(x))())(1)", "log(1)");
+    test("use((x => class { field = x })(1))", "use(class { field = 1 })");
+    test("use(((x, y) => [{x}, class { field = y }])(1, 2))", "use([{x: 1}, class { field = 2 }])");
+    test(
+        "use((function(x) { return class { static field = x; method(x) { return x } } })(1))",
+        "use(class { static field = 1; method(x) { return x } })",
+    );
+    test("use((x => class { [x]() {} })(2))", "use(class { 2() {} })");
     test("use((x => obj[x])('key'))", "use(obj.key)");
     test("(x => log(x))(-0)", "log(-0)");
     test("((a,b,c,d) => log(a,b,c,d))(true, null, -1, 2n)", "log(!0, null, -1, 2n)");
@@ -265,6 +389,42 @@ fn unwrap_iife_with_first_argument_read() {
     test("(x => x.method)(read())()", "(0, read().method)()");
     test("use((x => x.value)(obj?.key))", "use((obj?.key).value)");
     test("/* @__PURE__ */ (x => x.run())(read())", "read()");
+}
+
+#[test]
+fn unwrap_iife_with_member_assignment() {
+    test(
+        "hasProto ? function(target, src) { target.__proto__ = src; }(value, arrayMethods) : copyAugment(value, arrayMethods, arrayKeys)",
+        "hasProto ? value.__proto__ = arrayMethods : copyAugment(value, arrayMethods, arrayKeys)",
+    );
+    test(
+        "use((function(obj, val) { obj.prop = val })(getObj(), getVal()))",
+        "use((getObj().prop = getVal(), void 0))",
+    );
+    test("use(((obj, val) => obj.prop = val)(first(), second()))", "use(first().prop = second())");
+    test_smallest(
+        "export function run(val) { const obj = {}; ((a, b) => a.x = b)(obj, val); obj.y = 2 }",
+        "export function run(val) {}",
+    );
+    test_smallest(
+        "export function run(proto) { const obj = {}; ((a, b) => a.__proto__ = b)(obj, proto); obj.y = 2 }",
+        "export function run(proto) { let obj = {}; obj.__proto__ = proto, obj.y = 2 }",
+    );
+
+    for source in [
+        "use(((obj, val) => val.prop = obj)(first(), second()))",
+        "use(((obj, val) => obj.prop += val)(first(), second()))",
+        "use(((obj, val) => obj[key()] = val)(first(), second()))",
+        "use(((obj, val) => obj.prop = val)(first(), second(), extra()))",
+        "use(/* @__PURE__ */ ((obj, val) => obj.prop = val)(first(), second()))",
+    ] {
+        test_same(source);
+    }
+    test_same_options_source_type(
+        "use((function(obj, val) { obj.prop = val })(first(), second()))",
+        SourceType::script(),
+        &default_options(),
+    );
 }
 
 #[test]
@@ -303,6 +463,88 @@ fn unwrap_iife_with_repeated_reads() {
         "function f() { return (function(__proto__) { return {__proto__, other: __proto__} })(read()) }",
         "function f() { var ___0 = read(); return {['__proto__']: ___0, other: ___0} }",
     );
+}
+
+#[test]
+fn unwrap_iife_with_repeated_reads_and_no_return() {
+    test(
+        "function activate(vm) { mounted ? function(vm) { vm._inactive = !1, activatedChildren.push(vm); }(vm) : activateChildComponent(vm, !0) }",
+        "function activate(vm) { mounted ? (vm._inactive = !1, activatedChildren.push(vm)) : activateChildComponent(vm, !0) }",
+    );
+    test(
+        "function f(value) { use((function(x) { x.a = 1, save(x) })(value)) }",
+        "function f(value) { use((value.a = 1, save(value), void 0)) }",
+    );
+    for source in [
+        "function f() { ok && function(x) { x.a = 1, save(x) }(read()) }",
+        "function f(vm) { return () => ok && function(x) { x.a = 1, save(x) }(vm) }",
+        "function f(vm) { ok && function(x) { x.a = 1, vm = other, save(x) }(vm) }",
+        "function f(vm) { ok && function(x) { x.__proto__ = other, save(x) }(vm) }",
+        "function f(vm) { ok && function(x) { x.a = this, save(x) }(vm) }",
+        "function f(obj) { ok && function(x) { x.a = 1, x.b = 2 }(obj) }",
+        "function f(vm) { ok && function(x) { x.a = 1, save(() => x) }(vm) }",
+    ] {
+        test_same(source);
+    }
+}
+
+#[test]
+fn unwrap_iife_with_body_locals() {
+    let options = CompressOptions {
+        sequences: false,
+        keep_names: CompressOptionsKeepNames::all_true(),
+        ..CompressOptions::smallest()
+    };
+    test_options(
+        "function child(pos) {
+            const node = { start: read(pos), body: null };
+            node.body = parse(pos + 16);
+            return node;
+        }
+        export function run(node, pos) { node.body = child(next(pos)); return node }",
+        "export function run(node, pos) {
+            var _0, _1;
+            node.body = (_0 = next(pos), _1 = { start: read(_0), body: null }, _1.body = parse(_0 + 16), _1);
+            return node;
+        }",
+        &options,
+    );
+    test_options(
+        "function range(pos) {
+            let start, end;
+            return { start: start = read(pos), end: end = read(pos + 1), range: [start, end] };
+        }
+        export function run(pos) { return pos ? range(pos) : null }",
+        "export function run(pos) {
+            var _0, _1;
+            return pos ? { start: _0 = read(pos), end: _1 = read(pos + 1), range: [_0, _1] } : null;
+        }",
+        &options,
+    );
+    test(
+        "function f(pos) { return (function(x) { let start, end, node = { start: start = read(x), end: end = read(x + 1), range: [start, end] }; node.body = parse(x); return node })(pos) }",
+        "function f(pos) { var _0, _1, _2 = { start: _0 = read(pos), end: _1 = read(pos + 1), range: [_0, _1] }; return _2.body = parse(pos), _2 }",
+    );
+    test(
+        "function f(item) { return (function(p) { let item = read(p); return {p, item, pair: [p, item]} })(item) }",
+        "function f(item) { var _0 = read(item); return {p: item, item: _0, pair: [item, _0]} }",
+    );
+}
+
+#[test]
+fn preserve_iife_body_local_scope() {
+    for source in [
+        "function f(x) { return (function(p) { let item = read(p, item); return [p, item, item] })(x) }",
+        "function f(x) { return (function(p) { let item = read(p, later), later = get(p); return [item, item, later, later] })(x) }",
+        "function f(x) { return (function(p) { let item = read(p); return [p, item, () => item] })(x) }",
+        "function f(x) { return (function(p) { let item = read(this, p); return [p, item, item] })(x) }",
+        "function f(x) { return (function(p) { let item = read(p); return [p, {item} = obj, item] })(x) }",
+        "function f(x) { return (function(p) { const item = read(p); return [p, item = get(), item] })(x) }",
+        "function f(x) { return (function(p) { let item; return [p, item = () => 1, item.name, p] })(x) }",
+        "function f(x) { for (;;) use((function(p) { let item; return [p, item, item = p] })(x)) }",
+    ] {
+        test_same(source);
+    }
 }
 
 #[test]
@@ -375,12 +617,17 @@ fn snapshot_unstable_iife_arguments() {
 
 #[test]
 fn merge_iife_locals_in_the_same_pass() {
-    test_options_with_iterations(
+    for source in [
         "const f = () => (function(x) { return x + x })(read())",
-        "const f = () => { var _0 = read(); return _0 + _0 }",
-        1,
-        &default_options(),
-    );
+        "const f = () => { return (function(x) { return x + x })(read()) }",
+    ] {
+        test_options_with_iterations(
+            source,
+            "const f = () => { var _0 = read(); return _0 + _0 }",
+            1,
+            &default_options(),
+        );
+    }
     test_options_with_iterations(
         "function f(props, key) { if ((function(x) { return x && x.valid })(props[key])) log() }",
         "function f(props, key) { var _0 = props[key]; _0 && _0.valid && log() }",
@@ -389,7 +636,7 @@ fn merge_iife_locals_in_the_same_pass() {
     );
     test_options_with_iterations(
         "function f() { var state = check(); return state.ok && (function(x) { return x + x })(state.value) }",
-        "function f() { var _0, state = check(); return state.ok && (_0 = state.value, _0 + _0) }",
+        "function f() { var _0, state = check(); return state.ok && (_0 = state.value) + _0 }",
         1,
         &default_options(),
     );
@@ -425,6 +672,7 @@ fn preserve_iife_parameter_scope() {
         "(function(x) { log(arguments[0]) })(arg())",
         "use((function(x, x) { return x })(1, 2))",
         "use((x => delete x)(1))",
+        "use(((x, y) => [x, delete y])(1, 2))",
         "with (obj) (x => x)(method)()",
     ] {
         test_same_options_source_type(source, SourceType::script(), &default_options());
@@ -432,6 +680,8 @@ fn preserve_iife_parameter_scope() {
     for source in [
         "use((x => x)(arg(), later()))",
         "use((x => x.value)(read(), later()))",
+        "use(((x, y) => x.method(y))(read(), 1))",
+        "use(((x, y) => y.method(x))(1, read()))",
         "use((x => before() + x)(read()))",
         "use((x => enabled && x)(read()))",
         "use((x => enabled ? x : other)(read()))",
@@ -448,7 +698,12 @@ fn preserve_iife_parameter_scope() {
         "use((x => foo(x))(/a/))",
         "use((x => foo(x, x))(1))",
         "use((x => () => x)(1))",
-        "use((x => class { field = x })(1))",
+        "use((x => class { field = x })(read()))",
+        "use((x => class { field = x })(/a/))",
+        "use((x => class { method() { return x } })(1))",
+        "use((x => class { field = eval('x') })(1))",
+        "use((() => eval(code))(arg()))",
+        "use((x => eval('x'))())",
         "use((x => eval('x'))(1))",
         "use((x => foo(x))(void side()))",
         "use((x => foo(x))((side(), 1)))",

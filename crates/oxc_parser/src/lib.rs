@@ -2045,7 +2045,7 @@ mod test {
         assert!(fill.is_ascii());
         assert!(head.len() + foot.len() <= len);
 
-        let layout = Layout::from_size_align(len + Source::PADDING, 1).unwrap();
+        let layout = Layout::from_size_align(len + Source::PADDING, Source::ALIGNMENT).unwrap();
         let ptr = allocator.alloc_layout(layout);
 
         // SAFETY: `ptr` points to an allocation of `len + PADDING` bytes.
@@ -2063,6 +2063,8 @@ mod test {
         //   No reference to it exists.
         // - The first `len` bytes were initialized just above.
         // - They are `head`, then ASCII bytes, then `foot`, which together are valid UTF-8.
+        // - `ptr` is aligned on `Source::ALIGNMENT`, so there are no bytes before it
+        //   which must be readable.
         let source =
             unsafe { Source::from_raw_parts(ptr, len, true, SourceType::default(), allocator) };
 

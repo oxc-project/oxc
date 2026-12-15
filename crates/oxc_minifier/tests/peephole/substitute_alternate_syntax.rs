@@ -47,9 +47,9 @@ fn test_undefined() {
     test("for (undefined in {}) {}", "for(undefined in {});");
     test("undefined++;", "undefined++");
     test("undefined += undefined;", "undefined+=void 0");
-    // shadowed: a parameter named `undefined` must not be substituted with
-    // `void 0`. `foo()` keeps the IIFE from being dropped as dead code.
-    test_same("(function(undefined) { foo(typeof undefined); })()");
+    // shadowed: a parameter named `undefined` must not be substituted with `void 0`.
+    test_same("use((function(undefined) { return typeof undefined; })(value))");
+    test("(function(undefined) { foo(typeof undefined); })()", "foo('undefined')");
     // destructuring throw error side effect
     test_same("var {} = void 0");
     test_same("var [] = void 0");
@@ -607,7 +607,7 @@ fn test_fold_is_object_and_not_null() {
 
 #[test]
 fn test_fold_is_object_and_not_null_minted_then_dropped() {
-    // Exercises same-pass mint-then-drop through `DroppedSubtreeCollector`'s capacity guard.
+    // Exercises same-pass mint-then-drop through `DroppedSubtreeCollector`.
     // The fresh references carry their semantic scope, so post-flush
     // reachability observes them without a separate mint log.
     test("function f(a) { return 1; if (typeof a === 'object' && a !== null) b(a); } f();", "");

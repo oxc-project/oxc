@@ -12,11 +12,40 @@ use oxc_span::{ContentEq, GetSpan, GetSpanMut, SPAN};
 
 use crate::{
     TraverseCtx, generated::ancestor::Ancestor, is_terminated::IsTerminated, keep_var::KeepVar,
+    symbol_value::ValueOrigin,
 };
 
 use super::PeepholeOptimizations;
 
 type StatementIter<'a> = <ArenaVec<'a, Statement<'a>> as IntoIterator>::IntoIter;
+
+#[derive(Clone, Copy)]
+pub(super) enum Jump<'b, 'a> {
+    Return(&'b Option<Expression<'a>>),
+    Break,
+    Continue,
+}
+
+impl Jump<'_, '_> {
+    fn from_unlabeled_jump(stmt: &Statement<'_>) -> Option<Self> {
+        match stmt {
+            Statement::BreakStatement(jump) if jump.label.is_none() => Some(Self::Break),
+            Statement::ContinueStatement(jump) if jump.label.is_none() => Some(Self::Continue),
+            _ => None,
+        }
+    }
+
+    fn matches(self, stmt: &Statement<'_>) -> bool {
+        match (self, stmt) {
+            (Self::Return(argument), Statement::ReturnStatement(ret)) => {
+                ret.argument.content_eq(argument)
+            }
+            (Self::Break, Statement::BreakStatement(jump)) => jump.label.is_none(),
+            (Self::Continue, Statement::ContinueStatement(jump)) => jump.label.is_none(),
+            _ => false,
+        }
+    }
+}
 
 /// `false` when dropping `stmt` produces a byte-identical AST — a `var`
 /// with no initializers, which `KeepVar` re-emits unchanged at the end of
@@ -120,7 +149,7 @@ impl<'a> PeepholeOptimizations {
             ctx.drop_statement(&dropped);
         }
         if !ctx.is_tree_shake_only() && ctx.parent().is_function_body() {
-            Self::drop_redundant_trailing_return_in_statements(&mut new_stmts, None, ctx);
+            Self::drop_trailing_jump_in_statements(&mut new_stmts, Jump::Return(&None), ctx);
         }
         if ctx.state.pass_changes.dirty_symbols.len() > dirty_since {
             Self::drain_dirty_declarators(&mut new_stmts, dirty_since, ctx);
@@ -130,7 +159,117 @@ impl<'a> PeepholeOptimizations {
             }
         }
         ctx.state.pass_changes.record_dirty_symbols = was_recording;
+        if ctx.options().join_vars
+            && new_stmts.len() >= 3
+            && !ctx.current_scope_flags().contains_direct_eval()
+        {
+            Self::join_bare_lets(&mut new_stmts, ctx);
+        }
         *stmts = new_stmts;
+    }
+
+    /// React Compiler emits `let a; if (...) ...; let b; if (...) ...` (#31309).
+    /// Give assignment folding and single-use inlining first chance at each
+    /// declaration before joining the remaining slots.
+    fn join_bare_lets(stmts: &mut ArenaVec<'a, Statement<'a>>, ctx: &mut TraverseCtx<'a>) {
+        let mut target: Option<(usize, &mut VariableDeclaration<'a>)> = None;
+        let mut retry_from = None;
+        let mut iter = stmts.iter_mut().enumerate().peekable();
+        while let Some((index, stmt)) = iter.next() {
+            let Statement::VariableDeclaration(decl) = stmt else { continue };
+            if decl.kind != VariableDeclarationKind::Let || decl.declare {
+                continue;
+            }
+            // Only the last binding can absorb a following assignment, so
+            // neither move this declaration nor append more bindings to it.
+            if let Some(last) = decl.declarations.last()
+                && last.init.is_none()
+                && let BindingPattern::BindingIdentifier(id) = &last.id
+                && let Some((_, next)) = iter.peek()
+                && Self::may_initialize_let(id, next, ctx)
+            {
+                continue;
+            }
+            if let Some((previous_index, previous)) = &mut target
+                && decl.declarations.iter().all(|d| Self::can_move_bare_let(d, ctx))
+            {
+                previous.declarations.append(&mut decl.declarations);
+                retry_from.get_or_insert(*previous_index + 1);
+            } else {
+                target = Some((index, decl));
+            }
+        }
+
+        let Some(start) = retry_from else { return };
+        ctx.notice_change();
+        // Retry only the affected suffix, once. Removing a declaration can
+        // unblock a preceding early return, or expose a run of expressions
+        // that can fuse into a single return. Keep the original output buffer.
+        let mut suffix = stmts.split_off(start);
+        suffix.retain(|stmt| {
+            !matches!(stmt, Statement::VariableDeclaration(decl) if decl.declarations.is_empty())
+        });
+        let mut pending = suffix.into_iter();
+        while let Some(stmt) = pending.next() {
+            Self::minimize_statement(stmt, &mut pending, stmts, ctx);
+        }
+    }
+
+    /// A guard such as `enabled() && (x = 1)` can become unconditional
+    /// after inlining. Keep the write adjacent so the next pass can fold
+    /// it into the declaration and propagate the constant.
+    fn may_initialize_let(
+        id: &BindingIdentifier<'a>,
+        stmt: &Statement<'a>,
+        ctx: &TraverseCtx<'a>,
+    ) -> bool {
+        let expr = match stmt {
+            Statement::ExpressionStatement(s) => &s.expression,
+            Statement::ReturnStatement(s) => {
+                let Some(expr) = &s.argument else { return false };
+                expr
+            }
+            Statement::ThrowStatement(s) => &s.argument,
+            Statement::IfStatement(s) => &s.test,
+            Statement::SwitchStatement(s) => &s.discriminant,
+            _ => return false,
+        };
+        let first = match expr {
+            Expression::SequenceExpression(seq) => &seq.expressions[0],
+            _ => expr,
+        };
+        let Expression::LogicalExpression(logical) = first else { return false };
+        let Expression::AssignmentExpression(assign) = &logical.right else { return false };
+        let AssignmentTarget::AssignmentTargetIdentifier(write) = &assign.left else {
+            return false;
+        };
+        // A plain flag has already had its constant propagated on the
+        // in-order walk. More complex guards may need another pass.
+        assign.operator.is_assign()
+            && write.name == id.name
+            && !logical.left.is_identifier_reference()
+            && assign.right.evaluate_value(ctx).is_some()
+    }
+
+    fn can_move_bare_let(decl: &VariableDeclarator<'a>, ctx: &TraverseCtx<'a>) -> bool {
+        let BindingPattern::BindingIdentifier(id) = &decl.id else { return false };
+        let symbol_id = id.symbol_id();
+        if decl.init.is_some()
+            || decl.type_annotation.is_some()
+            || decl.definite
+            || ctx.scoping().symbol_scope_id(symbol_id) != ctx.current_scope_id()
+            || !matches!(
+                ctx.state.symbols.value(symbol_id).map(|v| v.origin),
+                Some(ValueOrigin::BareLet)
+            )
+        {
+            return false;
+        }
+        // Even a later function declaration can be called before this statement.
+        // Check only this binding's references, never rescan the statements between slots.
+        !ctx.scoping().get_resolved_references(symbol_id).any(|reference| {
+            Self::read_crosses_function_boundary(reference.scope_id(), ctx.current_scope_id(), ctx)
+        })
     }
 
     /// Retry declarations in this statement list whose binding lost its last
@@ -175,7 +314,7 @@ impl<'a> PeepholeOptimizations {
             for decl in &var_decl.declarations {
                 let BindingPattern::BindingIdentifier(ident) = &decl.id else { continue };
                 declaration_count += 1;
-                owns_dirty_symbol |= ident.symbol_id.get().is_some_and(is_recorded);
+                owns_dirty_symbol |= is_recorded(ident.symbol_id());
             }
         }
         if !owns_dirty_symbol {
@@ -190,8 +329,7 @@ impl<'a> PeepholeOptimizations {
             let Statement::VariableDeclaration(var_decl) = stmt else { continue };
             for decl in &var_decl.declarations {
                 let BindingPattern::BindingIdentifier(ident) = &decl.id else { continue };
-                let Some(symbol_id) = ident.symbol_id.get() else { continue };
-                declarations_by_symbol.push((symbol_id, statement_index));
+                declarations_by_symbol.push((ident.symbol_id(), statement_index));
             }
         }
         declarations_by_symbol.sort_unstable_by_key(|(symbol_id, statement_index)| {
@@ -292,6 +430,14 @@ impl<'a> PeepholeOptimizations {
             Statement::ReturnStatement(ret_stmt) => {
                 Self::handle_return_statement(ret_stmt, result, ctx);
             }
+            Statement::BreakStatement(_) | Statement::ContinueStatement(_) => {
+                if !ctx.is_tree_shake_only()
+                    && let Some(target) = Jump::from_unlabeled_jump(&stmt)
+                {
+                    Self::drop_trailing_jump_in_statements(result, target, ctx);
+                }
+                result.push(stmt);
+            }
             Statement::ThrowStatement(throw_stmt) => {
                 Self::handle_throw_statement(throw_stmt, result, ctx);
             }
@@ -328,6 +474,19 @@ impl<'a> PeepholeOptimizations {
         }
     }
 
+    fn skip_hoisted_functions(stmts: &[Statement<'a>], ctx: &TraverseCtx<'a>) -> usize {
+        // Sloppy-mode block/switch function declarations assign to an outer `var` binding at
+        // their syntactic position (Annex B.3.2), so only skip them in hoisted/strict scopes.
+        let flags = ctx.current_scope_flags();
+        let mut end = stmts.len();
+        if flags.is_function() || flags.is_top() || flags.is_strict_mode() {
+            while end > 0 && matches!(stmts[end - 1], Statement::FunctionDeclaration(_)) {
+                end -= 1;
+            }
+        }
+        end
+    }
+
     /// Fold `target` expression into previous expression as sequence
     /// `a; b` -> `a, b`, dropping a read of the local `a` just assigned:
     /// `x = e; return x` -> `return x = e`.
@@ -343,14 +502,11 @@ impl<'a> PeepholeOptimizations {
         }
         let last_epr = result.pop().unwrap();
         let Statement::ExpressionStatement(prev_expr_stmt) = last_epr else { unreachable!() };
-        let ExpressionStatement { span, expression: a, .. } = prev_expr_stmt.unbox();
-        if let Expression::Identifier(read) = target
-            && Self::reads_last_assigned_local(&a, read, ctx)
-        {
-            ctx.replace_expression(target, a);
-        } else {
-            ctx.replace_expression_with(target, |b, ctx| Self::join_sequence(span, a, b, ctx));
+        let ExpressionStatement { span, expression: mut a, .. } = prev_expr_stmt.unbox();
+        if !ctx.is_tree_shake_only() && Self::collapse_trailing_assignment(&mut a, target, ctx) {
+            return;
         }
+        ctx.replace_expression_with(target, |b, ctx| Self::join_sequence(span, a, b, ctx));
     }
 
     /// For variable declarations:
@@ -464,9 +620,6 @@ impl<'a> PeepholeOptimizations {
             return;
         }
 
-        // `a; b;` => `a, b;`
-        Self::merge_last_expression_into_sequence(&mut expr_stmt.expression, result, ctx);
-
         // `var a; a = b();` => `var a = b();`
         if Self::merge_leading_assignments_to_declaration(
             &mut expr_stmt.expression,
@@ -479,7 +632,31 @@ impl<'a> PeepholeOptimizations {
             return;
         }
 
+        if ctx.options().sequences
+            && matches!(result.last(), Some(Statement::FunctionDeclaration(_)))
+        {
+            let end = Self::skip_hoisted_functions(result, ctx);
+            if let Some(Statement::ExpressionStatement(prev)) = result[..end].last()
+                && !Self::is_single_use_function_call(&prev.expression, ctx)
+            {
+                result[end - 1..].rotate_left(1);
+            }
+        }
+
+        // `a; b;` => `a, b;`
+        Self::merge_last_expression_into_sequence(&mut expr_stmt.expression, result, ctx);
         result.push(Statement::ExpressionStatement(expr_stmt));
+    }
+
+    fn is_single_use_function_call(expr: &Expression<'a>, ctx: &TraverseCtx<'a>) -> bool {
+        let Expression::CallExpression(call) = expr else { return false };
+        let Expression::Identifier(callee) = &call.callee else { return false };
+        let scoping = ctx.scoping();
+        let Some(symbol) = scoping.get_reference(callee.reference_id()).symbol_id() else {
+            return false;
+        };
+        scoping.symbol_flags(symbol).is_function()
+            && scoping.get_resolved_reference_ids(symbol).len() == 1
     }
 
     /// Merge a single assignment into a matching uninitialized declarator of the
@@ -538,6 +715,33 @@ impl<'a> PeepholeOptimizations {
 
     /// Fold leading assignments in `expr` into the variable declaration.
     fn merge_leading_assignments_to_declaration(
+        expr: &mut Expression<'a>,
+        value_is_discarded: bool,
+        result: &mut ArenaVec<'a, Statement<'a>>,
+        ctx: &mut TraverseCtx<'a>,
+    ) -> bool {
+        let deferred_sequence =
+            !ctx.is_tree_shake_only() && Self::starts_with_plain_assignment(expr);
+        if Self::try_merge_leading_assignments(expr, value_is_discarded, result, ctx) {
+            return true;
+        }
+        if deferred_sequence {
+            Self::compact_sequence(expr, ctx);
+        }
+        false
+    }
+
+    fn merge_statement_head_expression(
+        expr: &mut Expression<'a>,
+        result: &mut ArenaVec<'a, Statement<'a>>,
+        ctx: &mut TraverseCtx<'a>,
+    ) {
+        Self::substitute_single_use_symbol_in_statement(expr, result, ctx, false);
+        Self::merge_leading_assignments_to_declaration(expr, false, result, ctx);
+        Self::merge_last_expression_into_sequence(expr, result, ctx);
+    }
+
+    fn try_merge_leading_assignments(
         expr: &mut Expression<'a>,
         value_is_discarded: bool,
         result: &mut ArenaVec<'a, Statement<'a>>,
@@ -607,23 +811,7 @@ impl<'a> PeepholeOptimizations {
 
         ctx: &mut TraverseCtx<'a>,
     ) {
-        Self::substitute_single_use_symbol_in_statement(
-            &mut switch_stmt.discriminant,
-            result,
-            ctx,
-            false,
-        );
-
-        // `a; switch(b){}` => `switch(a, b){}`
-        Self::merge_last_expression_into_sequence(&mut switch_stmt.discriminant, result, ctx);
-
-        // `var a; switch (a = b(), c) {}` => `var a = b(); switch (c) {}`
-        Self::merge_leading_assignments_to_declaration(
-            &mut switch_stmt.discriminant,
-            false,
-            result,
-            ctx,
-        );
+        Self::merge_statement_head_expression(&mut switch_stmt.discriminant, result, ctx);
 
         if !ctx.is_tree_shake_only()
             && switch_stmt.cases.len() == 1
@@ -682,13 +870,7 @@ impl<'a> PeepholeOptimizations {
 
         ctx: &mut TraverseCtx<'a>,
     ) {
-        Self::substitute_single_use_symbol_in_statement(&mut if_stmt.test, result, ctx, false);
-
-        // `var a; if (a = b(), c) d;` => `var a = b(); if (c) d;`
-        Self::merge_leading_assignments_to_declaration(&mut if_stmt.test, false, result, ctx);
-
-        // `a; if (b) c;` => `if (a, b) c;`
-        Self::merge_last_expression_into_sequence(&mut if_stmt.test, result, ctx);
+        Self::merge_statement_head_expression(&mut if_stmt.test, result, ctx);
 
         if ctx.options().sequences {
             if let Some(Statement::IfStatement(prev_if_stmt)) = result.last_mut()
@@ -715,12 +897,23 @@ impl<'a> PeepholeOptimizations {
                 ctx.drop_statement(&previous.consequent);
             }
 
-            let can_merge_with_alternate = match &if_stmt.consequent {
-                Statement::BlockStatement(block) => block.body.last().is_some_and(|last_stmt| {
-                    Self::can_remove_termination_statement(last_stmt, ctx)
-                }),
-                stmt => Self::can_remove_termination_statement(stmt, ctx),
+            let consequent_tail = match &if_stmt.consequent {
+                Statement::BlockStatement(block) => block.body.last(),
+                stmt => Some(stmt),
             };
+            let can_merge_with_alternate = consequent_tail
+                .is_some_and(|stmt| Self::can_remove_termination_statement(stmt, ctx));
+            if !ctx.is_tree_shake_only()
+                && let Some(target) = consequent_tail.and_then(Jump::from_unlabeled_jump)
+                && let Some(Statement::BlockStatement(alternate)) = &mut if_stmt.alternate
+                && alternate.body.last().is_some_and(|stmt| target.matches(stmt))
+            {
+                let jump = alternate.body.pop().unwrap();
+                Self::drop_trailing_jump_in_body(&mut if_stmt.consequent, target, ctx);
+                result.push(Statement::IfStatement(if_stmt));
+                result.push(jump);
+                return;
+            }
             if can_merge_with_alternate {
                 // Don't do this transformation if the branch condition could
                 // potentially access symbols declared later on in this scope below.
@@ -771,6 +964,8 @@ impl<'a> PeepholeOptimizations {
                         ctx.replace_expression_with(&mut if_stmt.test, |test, ctx| {
                             Self::minimize_not(test.span(), test, ctx, true)
                         });
+                        // Inverting `!x || !(x = f())` exposes `x && (x = f())`.
+                        Self::minimize_logical_expression(&mut if_stmt.test, ctx);
                         ctx.replace_statement(&mut if_stmt.consequent, alternate);
                     }
 
@@ -907,11 +1102,7 @@ impl<'a> PeepholeOptimizations {
             // would run `using` / `await using` disposal before that microtask suspension.
             && !(ret_stmt.argument.is_some() && ctx.is_closest_function_scope_an_async_generator())
         {
-            Self::drop_redundant_trailing_return_in_statements(
-                result,
-                ret_stmt.argument.as_ref(),
-                ctx,
-            );
+            Self::drop_trailing_jump_in_statements(result, Jump::Return(&ret_stmt.argument), ctx);
         }
 
         result.push(Statement::ReturnStatement(ret_stmt));
@@ -950,43 +1141,55 @@ impl<'a> PeepholeOptimizations {
         }
     }
 
-    fn drop_redundant_trailing_return_in_statements(
+    pub(super) fn drop_trailing_jump_in_switch(
+        switch: &mut SwitchStatement<'a>,
+        target: Jump<'_, 'a>,
+        ctx: &mut TraverseCtx<'a>,
+    ) {
+        for case in switch.cases.iter_mut().rev() {
+            Self::drop_trailing_jump_in_statements(&mut case.consequent, target, ctx);
+            if Self::last_runtime_statement_index(&case.consequent).is_some() {
+                break;
+            }
+        }
+    }
+
+    pub(super) fn drop_trailing_jump_in_body(
+        stmt: &mut Statement<'a>,
+        target: Jump<'_, 'a>,
+        ctx: &mut TraverseCtx<'a>,
+    ) {
+        if Self::drop_trailing_jump(stmt, target, ctx) {
+            ctx.replace_statement(stmt, Statement::new_empty_statement(stmt.span(), ctx));
+        }
+    }
+
+    fn drop_trailing_jump_in_statements(
         stmts: &mut ArenaVec<'a, Statement<'a>>,
-        target: Option<&Expression<'a>>,
+        target: Jump<'_, 'a>,
         ctx: &mut TraverseCtx<'a>,
     ) {
         let Some(idx) = Self::last_runtime_statement_index(stmts) else { return };
-        if Self::drop_redundant_trailing_return(&mut stmts[idx], target, ctx) {
+        if Self::drop_trailing_jump(&mut stmts[idx], target, ctx) {
             let dropped = stmts.remove(idx);
             ctx.drop_statement(&dropped);
         }
     }
 
-    fn drop_redundant_trailing_return(
+    fn drop_trailing_jump(
         stmt: &mut Statement<'a>,
-        target: Option<&Expression<'a>>,
+        target: Jump<'_, 'a>,
         ctx: &mut TraverseCtx<'a>,
     ) -> bool {
         match stmt {
-            Statement::ReturnStatement(ret_stmt) => match (&ret_stmt.argument, target) {
-                (None, None) => true,
-                (Some(cand), Some(target_expr)) => cand.content_eq(target_expr),
-                _ => false,
-            },
             Statement::BlockStatement(block) => {
-                Self::drop_redundant_trailing_return_in_statements(&mut block.body, target, ctx);
+                Self::drop_trailing_jump_in_statements(&mut block.body, target, ctx);
                 false
             }
             Statement::IfStatement(if_stmt) => {
-                if Self::drop_redundant_trailing_return(&mut if_stmt.consequent, target, ctx) {
-                    let span = if_stmt.consequent.span();
-                    ctx.replace_statement(
-                        &mut if_stmt.consequent,
-                        Statement::new_empty_statement(span, ctx),
-                    );
-                }
+                Self::drop_trailing_jump_in_body(&mut if_stmt.consequent, target, ctx);
                 if let Some(alternate) = &mut if_stmt.alternate
-                    && Self::drop_redundant_trailing_return(alternate, target, ctx)
+                    && Self::drop_trailing_jump(alternate, target, ctx)
                 {
                     let dropped = if_stmt.alternate.take().unwrap();
                     ctx.drop_statement(&dropped);
@@ -998,36 +1201,16 @@ impl<'a> PeepholeOptimizations {
                     return false;
                 }
                 if let Some(handler) = &mut try_stmt.handler {
-                    Self::drop_redundant_trailing_return_in_statements(
-                        &mut handler.body.body,
-                        target,
-                        ctx,
-                    );
-                    Self::drop_redundant_trailing_return_in_statements(
-                        &mut try_stmt.block.body,
-                        target,
-                        ctx,
-                    );
+                    Self::drop_trailing_jump_in_statements(&mut handler.body.body, target, ctx);
+                    Self::drop_trailing_jump_in_statements(&mut try_stmt.block.body, target, ctx);
                 }
                 false
             }
-            Statement::SwitchStatement(switch_stmt) => {
-                for case in switch_stmt.cases.iter_mut().rev() {
-                    if case.consequent.is_empty() {
-                        continue;
-                    }
-                    Self::drop_redundant_trailing_return_in_statements(
-                        &mut case.consequent,
-                        target,
-                        ctx,
-                    );
-                    if Self::last_runtime_statement_index(&case.consequent).is_some() {
-                        break;
-                    }
-                }
+            Statement::SwitchStatement(switch_stmt) if !matches!(target, Jump::Break) => {
+                Self::drop_trailing_jump_in_switch(switch_stmt, target, ctx);
                 false
             }
-            _ => false,
+            _ => target.matches(stmt),
         }
     }
 
@@ -1037,23 +1220,7 @@ impl<'a> PeepholeOptimizations {
 
         ctx: &mut TraverseCtx<'a>,
     ) {
-        Self::substitute_single_use_symbol_in_statement(
-            &mut throw_stmt.argument,
-            result,
-            ctx,
-            false,
-        );
-
-        // `a; throw b;` => `throw a, b;`
-        Self::merge_last_expression_into_sequence(&mut throw_stmt.argument, result, ctx);
-
-        // `var a; throw a = b(), c;` => `var a = b(); throw c;`
-        Self::merge_leading_assignments_to_declaration(
-            &mut throw_stmt.argument,
-            false,
-            result,
-            ctx,
-        );
+        Self::merge_statement_head_expression(&mut throw_stmt.argument, result, ctx);
 
         // `if (a) throw b; throw c;` => `throw a ? b : c;`
         if ctx.options().sequences {
@@ -1403,24 +1570,11 @@ impl<'a> PeepholeOptimizations {
             return false;
         }
 
-        // Sloppy-mode block/switch function declarations assign to an outer `var` binding at
-        // their syntactic position (Annex B.3.2), so only skip them in hoisted/strict scopes.
-        let skip_fn_decls = {
-            let flags = ctx.current_scope_flags();
-            flags.is_function() || flags.is_top() || flags.is_strict_mode()
-        };
-
         let mut inlined = false;
         let mut read = stmts.len();
         let mut write = read;
         loop {
-            let mut next = read;
-            while skip_fn_decls
-                && next > 0
-                && matches!(stmts[next - 1], Statement::FunctionDeclaration(_))
-            {
-                next -= 1;
-            }
+            let next = Self::skip_hoisted_functions(&stmts[..read], ctx);
             if next == 0 {
                 break;
             }
@@ -1681,6 +1835,13 @@ impl<'a, 'b> SingleUseSubstituter<'a, 'b> {
                 }
             }
             Expression::UnaryExpression(unary_expr) => {
+                if unary_expr.operator.is_typeof()
+                    && unary_expr.argument.is_specific_id(self.search_for)
+                    && let Expression::Identifier(id) = self.replacement
+                    && self.ctx.is_global_reference(id)
+                {
+                    return ControlFlow::Break(false);
+                }
                 if !unary_expr.operator.is_delete() {
                     self.visit_expr(&mut unary_expr.argument)?;
                 }
@@ -1693,6 +1854,12 @@ impl<'a, 'b> SingleUseSubstituter<'a, 'b> {
                 self.visit_expr(&mut binary_expr.right)?;
             }
             Expression::AssignmentExpression(assign_expr) => {
+                if let Expression::AssignmentExpression(inner) = &assign_expr.right
+                    && inner.right.is_specific_id(self.search_for)
+                    && self.replacement.is_anonymous_function_definition()
+                {
+                    return ControlFlow::Break(false);
+                }
                 if assign_expr.left.may_have_side_effects(self.ctx) {
                     // Do not reorder past a side effect in an assignment target, as that may
                     // change the replacement value. For example, "fn()" may change "a" here:

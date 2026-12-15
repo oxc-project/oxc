@@ -16,9 +16,7 @@
 use std::path::Path;
 
 use oxc_allocator::Allocator;
-use oxc_formatter::{
-    BracketSameLine, FormatReturn, JsFormatOptions, JsdocOptions, Semicolons, Source,
-};
+use oxc_formatter::{FormatReturn, JsFormatOptions, JsdocOptions, Semicolons, Source};
 use oxc_formatter_core::LineWidth;
 use oxc_tasks_common::print_diff_in_terminal;
 use pico_args::Arguments;
@@ -49,7 +47,7 @@ fn main() -> Result<(), String> {
     };
     let jsdoc_options = if jsdoc { Some(JsdocOptions::default()) } else { None };
     let options = JsFormatOptions {
-        bracket_same_line: BracketSameLine::from(true),
+        bracket_same_line: true,
         semicolons,
         line_width,
         jsdoc: jsdoc_options,

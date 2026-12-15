@@ -89,6 +89,7 @@ pub unsafe fn commit_buffer(
 ///   On Linux and Windows, that may require calling `commitBuffer` first.
 /// * Source text is written into the buffer.
 /// * Start of source text is at `source_start` bytes from the start of the buffer.
+/// * `source_start` is a multiple of `SOURCE_ALIGNMENT`.
 /// * Source text's UTF-8 byte length is `source_len`.
 /// * This section of bytes in the buffer comprises a valid UTF-8 string.
 /// * The `SOURCE_PADDING` bytes after the source text are within the active region of the buffer
@@ -99,7 +100,8 @@ pub unsafe fn commit_buffer(
 ///
 /// # Panics
 ///
-/// Panics if source text is too long, or AST takes more memory than is available in the buffer.
+/// Panics if source text is too long, `source_start` is not a multiple of `SOURCE_ALIGNMENT`,
+/// or AST takes more memory than is available in the buffer.
 #[napi]
 #[allow(clippy::needless_pass_by_value, clippy::allow_attributes)]
 pub unsafe fn parse_raw_sync(
@@ -137,6 +139,7 @@ pub unsafe fn parse_raw_sync(
 /// * No references to data in the buffer exist.
 /// * Source text is written into the buffer.
 /// * Start of source text is at `source_start` bytes from the start of the buffer.
+/// * `source_start` is a multiple of `SOURCE_ALIGNMENT`.
 /// * End of source text is not after `ACTIVE_SIZE` bytes from the start of the buffer.
 /// * Source text's UTF-8 byte length is `source_len`.
 /// * This section of bytes in the buffer comprises a valid UTF-8 string.
@@ -206,9 +209,16 @@ fn parse_source(source: Source<'_>, options: &ParserOptions) -> RawTransferMetad
         parsing_failed = !semantic_ret.diagnostics.is_empty();
     }
 
-    let (program_offset, has_bom, tokens_offset, tokens_len) = if parsing_failed {
+    let (
+        program_offset,
+        has_bom,
+        tokens_offset,
+        tokens_len,
+        first_non_ascii_offset,
+        last_non_ascii_char_end_offset,
+    ) = if parsing_failed {
         // Use sentinel value for program offset to indicate that parsing failed
-        (PARSE_FAIL_SENTINEL, false, 0, 0)
+        (PARSE_FAIL_SENTINEL, false, 0, 0, 0, 0)
     } else {
         // If has BOM, remove it
         const BOM: &str = "\u{feff}";
@@ -239,6 +249,9 @@ fn parse_source(source: Source<'_>, options: &ParserOptions) -> RawTransferMetad
             Utf8ToUtf16::new(source_text)
         };
 
+        let (first_non_ascii_offset, last_non_ascii_char_end_offset) =
+            span_converter.non_ascii_offsets();
+
         // Convert token spans to UTF-16 and update token kinds
         update_tokens_as_js(&mut tokens, program, &span_converter);
 
@@ -266,7 +279,14 @@ fn parse_source(source: Source<'_>, options: &ParserOptions) -> RawTransferMetad
         // Return offset of `Program` within buffer (bottom 32 bits of pointer)
         let program_offset = ptr::from_ref(program) as u32;
 
-        (program_offset, has_bom, tokens_offset, tokens_len)
+        (
+            program_offset,
+            has_bom,
+            tokens_offset,
+            tokens_len,
+            first_non_ascii_offset,
+            last_non_ascii_char_end_offset,
+        )
     };
 
     // Return metadata, to be written into end of buffer
@@ -274,6 +294,8 @@ fn parse_source(source: Source<'_>, options: &ParserOptions) -> RawTransferMetad
         data_offset: program_offset,
         tokens_offset,
         tokens_len,
+        first_non_ascii_offset,
+        last_non_ascii_char_end_offset,
         is_ts: source_type.is_typescript(),
         is_jsx: source_type.is_jsx(),
         has_bom,

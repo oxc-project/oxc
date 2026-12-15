@@ -2,7 +2,7 @@ use std::path::Path;
 
 use oxc_allocator::Allocator;
 use oxc_formatter_tests::{FixtureFormatter, OptionValue, build_fixture_snapshot};
-use oxc_formatter_yaml::{ProseWrap, SingleQuote, YamlFormatOptions, format, parse_for_format};
+use oxc_formatter_yaml::{ProseWrap, QuoteStyle, YamlFormatOptions, format, parse_for_format};
 
 struct YamlHarness;
 
@@ -29,7 +29,7 @@ impl FixtureFormatter for YamlHarness {
             }
             "singleQuote" => {
                 if let Some(b) = value.as_bool() {
-                    options.single_quote = SingleQuote::from(b);
+                    options.quote_style = if b { QuoteStyle::Single } else { QuoteStyle::Double };
                 }
             }
             _ => return false,

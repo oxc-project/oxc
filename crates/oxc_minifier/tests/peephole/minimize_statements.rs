@@ -273,16 +273,13 @@ fn test_handle_switch_statement() {
     test("switch (a) { case 3: b(); case 2: case 1: break;}", "a === 3 && b();");
     test("switch (a) { case 3: b(); case 2: case 1: }", "a === 3 && b();");
     test_same("switch (x) { default: case 1: foo(); case 2: }"); // x !== 2 && foo();
-    test_same("switch (a) { case 3: if (b) break }"); // a === 3 && b;
+    test("switch (a) { case 3: if (b) break }", "a === 3 && b;");
     test_same("switch (a) { case 1: if (b) break; c(); }");
-    test(
-        "switch (a) { case 3: { if(b) {c()} else {break;} }}",
-        "switch (a) { case 3: if (b) c(); else break; }",
-    ); // a === 3 && b && c();
+    test("switch (a) { case 3: { if(b) {c()} else {break;} }}", "a === 3 && b && c();");
     test(
         "switch (a) { case 3: { if(b) {c(); break;} else { d(); break;} }}",
-        "switch (a) { case 3: if(b) {c(); break;} d(); }",
-    ); // if (a === 3) b ? c() : d();
+        "a === 3 && (b ? c() : d());",
+    );
     test("switch (a) { case 3: { for (;;) break } }", "if (a === 3) for (;;) break;");
     test("switch (a) { case 3: { for (b of c) break; } }", "if (a === 3) for (b of c) break;");
     test_same("switch (a) { case 3: with(b) break}");
@@ -312,10 +309,7 @@ fn test_handle_switch_statement() {
     );
     test("x: switch (a) { case 2: if(b) { break outer; } }", "if (a === 2 && b) break outer;");
 
-    test(
-        "switch ('r') { case 'r': a();break; case 'r': var x=0;break;}",
-        "switch ('r') { case 'r': a();break; var x;}",
-    );
+    test("switch ('r') { case 'r': a();break; case 'r': var x=0;break;}", "a(); var x;");
     test("switch (2) { default: a; case 1: b()}", "a, b();");
     test("switch (1) { case 1: a();break; default: b();}", "a();");
     test("switch ('e') { case 'e': case 'f': a();}", "a();");

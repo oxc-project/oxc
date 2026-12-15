@@ -552,21 +552,19 @@ fn keep_recursive_declarator_and_class_cycles() {
     test_same_smallest(
         "class A {\n\tm() {\n\t\tnew B();\n\t}\n}\nclass B {\n\tm() {\n\t\tnew A();\n\t}\n}",
     );
-    // Mixed function / const arrow / class cycle: the non-function members
-    // keep the function member live, so nothing is removed.
+    // Inlining the function leaves the const arrow / class cycle live.
     test_smallest(
         "function a() { b() } const b = () => { new C() }; class C { m() { a() } }",
-        "function a() {\n\tb();\n}\nconst b = () => {\n\tnew C();\n};\nclass C {\n\tm() {\n\t\ta();\n\t}\n}",
+        "const b = () => { new C() }; class C { m() { b() } }",
     );
 }
 
 #[test]
-fn keep_recursive_multi_declarator_cycle() {
-    // The declarator member of the cycle keeps the function member live, so
-    // the cycle survives even after the used sibling declarator is inlined.
+fn remove_recursive_multi_declarator_cycle_after_inlining() {
+    // Inlining b turns a into a self-recursive declarator.
     test_smallest(
         "const a = () => b(), keep = 1; function b() { a() } console.log(keep);",
-        "const a = () => b();\nfunction b() {\n\ta();\n}\nconsole.log(1);",
+        "console.log(1);",
     );
 }
 
@@ -587,10 +585,6 @@ fn keep_declarator_cycle_in_bare_statement_slot() {
 #[ignore = "TODO: extend recursive reachability to mutual variable declarators"]
 fn remove_recursive_unused_mutual_declarator_cycles() {
     test_smallest("const a = () => b(); const b = () => a();", "");
-    test_smallest(
-        "const a = () => b(), keep = 1; function b() { a() } console.log(keep);",
-        "console.log(1);",
-    );
 }
 
 // Future extension: class evaluation needs a stable removability proof before
@@ -821,12 +815,12 @@ fn keep_exported_binding_writes_when_a_dead_cycle_held_its_other_reads() {
 }
 
 // Export observability also gates `is_expression_result_unused`
-// (`substitute_alternate_syntax`). A dead cycle's removal can discard all
+// (`substitute_iife_call`). A dead cycle's removal can discard all
 // ordinary reads while importers still observe the binding. Without the
 // stable export bit, the empty async/generator IIFE arms
 // collapse the initializer to `void 0` — importers would read `undefined`
 // instead of a Promise / Generator object. (The pure-arrow arms share the
-// gate but their shapes dissolve on pass 1 via `try_take_iife_body`,
+// gate but their wrappers dissolve on pass 1,
 // before the count can zero; the async/generator family keeps its shape,
 // which is what makes this reachable.)
 #[test]
@@ -968,7 +962,7 @@ fn keep_script_root_var_in_nested_statement_after_cycle_removed() {
     let source = "function outer() { function d1() { return x + d2() } function d2() { return d1() } return 1 } outer(); switch (1) { case 1: var x = 42; }";
     // Script globals can be rebound through global-object properties without a
     // resolved write reference, so the call cannot reuse a pure summary.
-    let expected = "function outer() { return 1 } if (outer(), 1) var x = 42;";
+    let expected = "function outer() { return 1 } outer(); var x = 42;";
     test_options_source_type(source, expected, SourceType::script(), &options);
 
     // CommonJS top-level vars are wrapper-local, so ordinary counts may remove them.

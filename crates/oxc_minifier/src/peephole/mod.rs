@@ -27,11 +27,14 @@ use oxc_syntax::{scope::ScopeId, symbol::SymbolId};
 
 use oxc_allocator::{ArenaVec, TakeIn};
 use oxc_ast::ast::*;
-use oxc_ecmascript::constant_evaluation::IsLiteralValue;
+use oxc_ecmascript::constant_evaluation::{ConstantEvaluation, IsLiteralValue};
+use oxc_ecmascript::side_effects::MayHaveSideEffectsContext;
 use oxc_span::GetSpan;
 
-use crate::{Traverse, TraverseCtx, generated::ancestor::Ancestor, state::BodyFrame};
+use crate::{Traverse, TraverseCtx, state::BodyFrame};
 
+pub use self::inline_function::PlacementBindings;
+use self::minimize_statements::Jump;
 pub use self::normalize::{Normalize, NormalizeOptions};
 
 /// Stateless peephole optimizer. Configuration and the per-pass
@@ -85,7 +88,7 @@ impl<'a> PeepholeOptimizations {
     /// cycle — handled at program scope by starting the root prelude unsafe when
     /// the module has loaders (see `enter_program`).
     /// Type-only declarations (`type`, `interface`) are erased and never run.
-    fn is_declarative_body_statement(stmt: &Statement<'a>) -> bool {
+    fn is_declarative_body_statement(stmt: &Statement<'a>, ctx: &TraverseCtx<'a>) -> bool {
         match stmt {
             Statement::EmptyStatement(_)
             | Statement::ImportDeclaration(_)
@@ -101,6 +104,18 @@ impl<'a> PeepholeOptimizations {
             // or `export default class C extends … {}` runs user code.
             Statement::ExportDefaultDeclaration(e) => {
                 matches!(&e.declaration, ExportDefaultDeclarationKind::FunctionDeclaration(_))
+            }
+            // With setter effects disabled, allow `Badge.displayName = "Badge"` (#31308).
+            // Even a pure call or key coercion can read a later hoisted `var` and
+            // affect the write, so require a local identifier, static key and literal.
+            Statement::ExpressionStatement(e) if !ctx.property_write_side_effects() => {
+                let Expression::AssignmentExpression(assign) = &e.expression else { return false };
+                let AssignmentTarget::StaticMemberExpression(member) = &assign.left else {
+                    return false;
+                };
+                assign.operator.is_assign()
+                    && assign.right.is_literal()
+                    && matches!(&member.object, Expression::Identifier(id) if !ctx.is_global_reference(id))
             }
             // Bare declarations route through the shared classifier; anything else
             // (blocks, expressions, control flow) can run user code.
@@ -140,7 +155,7 @@ impl<'a> PeepholeOptimizations {
             && decl.init.as_ref().is_none_or(Expression::is_literal)
     }
 
-    /// Mark the current function/program body as no longer in its declarative
+    /// Mark the current body as no longer in its declarative
     /// prelude. No-op if the flag is already set, or if `current_scope_id` is
     /// some inner scope (a block/for/etc.) — those don't end the prelude.
     fn mark_current_body_unsafe(ctx: &mut TraverseCtx<'a>) {
@@ -326,7 +341,7 @@ impl<'a> Traverse<'a> for PeepholeOptimizations {
         // Any module loader (`import`, `export * from`, `export … from`) can, on a
         // cycle, evaluate a foreign module that observes a not-yet-assigned binding
         // our exports close over. So the program root starts its prelude "unsafe"
-        // when the body has any loader — bailing every program-scope var inline.
+        // when the body has any loader, preventing propagation into closures.
         // Loaders are hoisted, so scan the whole current body each pass (an
         // import may follow a leading var, or an earlier pass may remove one).
         let module_has_loaders = program
@@ -337,41 +352,36 @@ impl<'a> Traverse<'a> for PeepholeOptimizations {
         // single program-root entry by the next pass; reset it in place rather
         // than reallocating (matching the `reset`/`clear` above).
         *ctx.state.body_frames.last_mut() = BodyFrame {
-            scope_id: ctx.scoping().root_scope_id(),
             hoisted_var_inlining_unsafe: module_has_loaders,
-            this_initialized_at: None,
-            iife_vars: None,
+            ..BodyFrame::new(ctx.scoping().root_scope_id())
         };
         // `PassChanges` is managed by pass completion, not reset per
         // traversal.
     }
 
     fn enter_function_body(&mut self, body: &mut FunctionBody<'a>, ctx: &mut TraverseCtx<'a>) {
-        if matches!(ctx.parent(), Ancestor::ArrowFunctionExpressionBody(_)) {
-            return;
-        }
-        let initialized_at = if Self::derived_constructor_this_scope(ctx).is_some() {
-            body.statements.iter().find_map(|stmt| match stmt {
+        let mut frame = BodyFrame::new(ctx.current_scope_id());
+        if Self::derived_constructor_this_scope(ctx).is_some() {
+            frame.this_initialized_at = body.statements.iter().find_map(|stmt| match stmt {
                 Statement::ExpressionStatement(stmt) => {
                     Self::unconditional_super_call_end(&stmt.expression)
                 }
                 _ => None,
-            })
-        } else {
-            None
-        };
-        ctx.state.body_frames.push(BodyFrame {
-            scope_id: ctx.current_scope_id(),
-            hoisted_var_inlining_unsafe: false,
-            this_initialized_at: initialized_at,
-            iife_vars: None,
-        });
+            });
+        }
+        ctx.state.body_frames.push(frame);
     }
 
     fn exit_function_body(&mut self, _body: &mut FunctionBody<'a>, ctx: &mut TraverseCtx<'a>) {
-        if !matches!(ctx.parent(), Ancestor::ArrowFunctionExpressionBody(_)) {
-            ctx.state.body_frames.pop();
-        }
+        ctx.state.body_frames.pop();
+    }
+
+    fn enter_static_block(&mut self, block: &mut StaticBlock<'a>, ctx: &mut TraverseCtx<'a>) {
+        ctx.state.body_frames.push(BodyFrame::new(block.scope_id()));
+    }
+
+    fn exit_static_block(&mut self, _block: &mut StaticBlock<'a>, ctx: &mut TraverseCtx<'a>) {
+        ctx.state.body_frames.pop();
     }
 
     fn enter_arrow_function_body(
@@ -379,26 +389,12 @@ impl<'a> Traverse<'a> for PeepholeOptimizations {
         body: &mut ArrowFunctionBody<'a>,
         ctx: &mut TraverseCtx<'a>,
     ) {
-        let initialized_at = if Self::derived_constructor_this_scope(ctx).is_some() {
-            if let Some(body) = body.as_function_body() {
-                body.statements.iter().find_map(|stmt| match stmt {
-                    Statement::ExpressionStatement(stmt) => {
-                        Self::unconditional_super_call_end(&stmt.expression)
-                    }
-                    _ => None,
-                })
-            } else {
-                body.as_expression().and_then(Self::unconditional_super_call_end)
-            }
-        } else {
-            None
-        };
-        ctx.state.body_frames.push(BodyFrame {
-            scope_id: ctx.current_scope_id(),
-            hoisted_var_inlining_unsafe: false,
-            this_initialized_at: initialized_at,
-            iife_vars: None,
-        });
+        let Some(expr) = body.as_expression() else { return };
+        let mut frame = BodyFrame::new(ctx.current_scope_id());
+        if Self::derived_constructor_this_scope(ctx).is_some() {
+            frame.this_initialized_at = Self::unconditional_super_call_end(expr);
+        }
+        ctx.state.body_frames.push(frame);
     }
 
     fn exit_arrow_function_body(
@@ -406,10 +402,11 @@ impl<'a> Traverse<'a> for PeepholeOptimizations {
         body: &mut ArrowFunctionBody<'a>,
         ctx: &mut TraverseCtx<'a>,
     ) {
+        let Some(expr) = body.as_expression_mut() else { return };
         if let Some(vars) = ctx.state.body_frames.last_mut().iife_vars.take() {
             let declaration = Statement::VariableDeclaration(vars);
-            let span = body.span();
-            let result = body.to_expression_mut().take_in(ctx);
+            let span = expr.span();
+            let result = expr.take_in(ctx);
             let ret = Statement::new_return_statement(span, Some(result), ctx);
             let mut statements = ArenaVec::from_array_in([declaration, ret], ctx);
             Self::minimize_statements(&mut statements, ctx);
@@ -485,15 +482,27 @@ impl<'a> Traverse<'a> for PeepholeOptimizations {
                     Self::try_minimize_if(stmt, ctx);
                 }
                 Statement::WhileStatement(s) => {
+                    Self::drop_trailing_jump_in_body(&mut s.body, Jump::Continue, ctx);
                     Self::minimize_expression_in_boolean_context(&mut s.test, ctx);
                 }
                 Statement::ForStatement(s) => {
+                    Self::drop_trailing_jump_in_body(&mut s.body, Jump::Continue, ctx);
                     if let Some(test) = &mut s.test {
                         Self::minimize_expression_in_boolean_context(test, ctx);
                     }
                     Self::try_fold_for(stmt, ctx);
                 }
+                Statement::ForInStatement(for_in) => {
+                    Self::drop_trailing_jump_in_body(&mut for_in.body, Jump::Continue, ctx);
+                }
+                Statement::ForOfStatement(for_of) => {
+                    Self::drop_trailing_jump_in_body(&mut for_of.body, Jump::Continue, ctx);
+                }
                 Statement::DoWhileStatement(s) => {
+                    Self::drop_trailing_jump_in_body(&mut s.body, Jump::Continue, ctx);
+                    if s.test.get_side_free_boolean_value(ctx) == Some(false) {
+                        Self::drop_trailing_jump_in_body(&mut s.body, Jump::Break, ctx);
+                    }
                     Self::minimize_expression_in_boolean_context(&mut s.test, ctx);
                 }
                 Statement::TryStatement(_) => Self::try_fold_try(stmt, ctx),
@@ -521,7 +530,7 @@ impl<'a> Traverse<'a> for PeepholeOptimizations {
             Self::try_fold_expression_stmt(stmt, ctx);
             if let Statement::ExpressionStatement(expression) = stmt
                 && let Expression::CallExpression(call) = &mut expression.expression
-                && let Some(block) = Self::take_iife_block(call, ctx)
+                && let Some(block) = Self::take_iife_block(call, ctx.current_scope_id(), ctx)
             {
                 ctx.replace_statement(stmt, block);
             }
@@ -529,7 +538,7 @@ impl<'a> Traverse<'a> for PeepholeOptimizations {
 
         // Maintain the per-body declarative-prelude flag used by
         // `is_hoisted_var_inlineable`.
-        if !Self::is_declarative_body_statement(stmt) {
+        if !Self::is_declarative_body_statement(stmt, ctx) {
             Self::mark_current_body_unsafe(ctx);
         }
     }
@@ -558,6 +567,15 @@ impl<'a> Traverse<'a> for PeepholeOptimizations {
             return;
         }
         Self::substitute_variable_declaration(decl, ctx);
+        if Self::is_statement_body(ctx.parent()) {
+            for declarator in decl.declarations.iter_mut().skip(1) {
+                if let Some(init) = &mut declarator.init
+                    && Self::starts_with_plain_assignment(init)
+                {
+                    Self::compact_sequence(init, ctx);
+                }
+            }
+        }
     }
 
     fn exit_variable_declarator(
@@ -573,6 +591,16 @@ impl<'a> Traverse<'a> for PeepholeOptimizations {
         // would fire too late for subsequent declarators' `init_symbol_value`.
         if !Self::is_declarative_variable_declarator(decl) {
             Self::mark_current_body_unsafe(ctx);
+        }
+    }
+
+    fn enter_identifier_reference(
+        &mut self,
+        ident: &mut IdentifierReference<'a>,
+        ctx: &mut TraverseCtx<'a>,
+    ) {
+        if let Some(symbol_id) = ctx.scoping().get_reference(ident.reference_id()).symbol_id() {
+            ctx.state.symbols.seen_references.set_bit(symbol_id.index());
         }
     }
 

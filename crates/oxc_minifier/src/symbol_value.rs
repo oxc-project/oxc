@@ -1,5 +1,8 @@
 use oxc_ecmascript::constant_evaluation::ConstantValue;
-use oxc_syntax::reference::ReferenceFlags;
+use oxc_str::Ident;
+use oxc_syntax::{reference::ReferenceFlags, symbol::SymbolId};
+
+use crate::peephole::PeepholeOptimizations;
 
 /// The kind of fresh value a binding was initialized with, or `None` when the
 /// value may alias another binding (or is untracked).
@@ -140,8 +143,12 @@ impl ReferenceCounts {
 #[derive(Debug, Clone, Copy)]
 pub enum ValueOrigin {
     Other,
+    InitializedLocal,
     /// IIFE arguments stay at the call site, so their constants guide folding but are not inlined.
     IifeArgument,
+    /// A bare `let` (including a removable `= undefined`) with no earlier
+    /// reference in traversal order. Hoisted functions can still capture it.
+    BareLet,
     /// Inert class initializer at a straight-line declarator in its own binding scope.
     /// Only later reads in that body during the in-order walk may use this fact.
     /// `derived` records that the default constructor also calls its current superclass.
@@ -151,12 +158,15 @@ pub enum ValueOrigin {
 }
 
 #[derive(Debug)]
+pub enum InitializedValue<'a> {
+    Constant(ConstantValue<'a>),
+    LocalAlias(Ident<'a>, SymbolId),
+}
+
+#[derive(Debug)]
 pub struct SymbolValue<'a> {
     pub origin: ValueOrigin,
-
-    /// Initialized constant value evaluated from expressions.
-    /// `None` when the value is not a constant evaluated value.
-    pub initialized_constant: Option<ConstantValue<'a>>,
+    pub initialized_value: Option<InitializedValue<'a>>,
 
     /// The `initialized_constant` originates from the implicit `undefined` of
     /// a declaration with no initializer, possibly through direct aliases.
@@ -193,11 +203,18 @@ pub struct SymbolValue<'a> {
     pub boolean_falsy: bool,
 }
 
-impl SymbolValue<'_> {
+impl<'a> SymbolValue<'a> {
+    pub fn initialized_constant(&self) -> Option<&ConstantValue<'a>> {
+        match &self.initialized_value {
+            Some(InitializedValue::Constant(value)) => Some(value),
+            _ => None,
+        }
+    }
+
     /// Constants with one read can always be inlined without duplication:
     /// `const value = "a long string"; use(value)` -> `use("a long string")`.
     ///
-    /// With multiple reads, only integers in `-99..=999`, strings with `len() <= 3`,
+    /// With multiple reads, only cheap numeric literals, strings with `len() <= 3`,
     /// booleans, `null`, and `undefined` can be inlined. Bindings with writes or an
     /// implicit `undefined` cannot be inlined.
     ///
@@ -212,14 +229,34 @@ impl SymbolValue<'_> {
         {
             return false;
         }
-        let Some(constant) = &self.initialized_constant else { return false };
+        let Some(constant) = self.initialized_constant() else { return false };
+        Self::can_inline_constant(constant, references)
+    }
+
+    pub fn can_inline_constant(constant: &ConstantValue<'_>, references: ReferenceCounts) -> bool {
         references.has_single_read()
             || match constant {
-                ConstantValue::Number(n) => n.fract() == 0.0 && *n >= -99.0 && *n <= 999.0,
+                ConstantValue::Number(value) => Self::can_inline_number(*value, references),
                 ConstantValue::BigInt(_) => false,
                 // A lone surrogate is 3 bytes but prints as a 6-character escape.
                 ConstantValue::String(s) => s.as_str().is_some_and(|s| s.len() <= 3),
                 ConstantValue::Boolean(_) | ConstantValue::Undefined | ConstantValue::Null => true,
             }
+    }
+
+    /// Keep inlining short numbers even with many reads: names can be longer
+    /// than one byte, especially in scripts. For longer numbers, removing
+    /// `var x=N;` and the first read leaves eight bytes for extra copies:
+    /// `(printed_len - 1) * (reads - 1) <= 8` for a one-byte mangled name.
+    fn can_inline_number(value: f64, references: ReferenceCounts) -> bool {
+        if (-99.0..=999.0).contains(&value) && value.fract() == 0.0 {
+            return true;
+        }
+        let max_len = match references.reads {
+            2 => 9,
+            3 => 5,
+            _ => 3,
+        };
+        PeepholeOptimizations::number_literal_source_len(value).is_some_and(|len| len <= max_len)
     }
 }
