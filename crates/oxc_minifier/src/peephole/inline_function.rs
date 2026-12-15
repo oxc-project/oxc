@@ -490,6 +490,15 @@ impl<'a> VisitJs<'a> for PlacementCheck<'a, '_> {
     }
 }
 
+struct RecreatePrimitiveReads<'a, 's>(&'s mut TraverseCtx<'a>);
+
+impl<'a> VisitJsMut<'a> for RecreatePrimitiveReads<'a, '_> {
+    fn visit_identifier_reference(&mut self, ident: &mut IdentifierReference<'a>) {
+        let symbol_id = self.0.scoping().get_reference(ident.reference_id()).symbol_id().unwrap();
+        self.0.replace_identifier_read(ident, ident.name, symbol_id);
+    }
+}
+
 struct DeclarationInliner<'a, 's> {
     scopes: &'s PlacementScopes<'a>,
     function_depth: usize,
@@ -637,6 +646,12 @@ impl<'a> DeclarationInliner<'a, '_> {
                 if check.rejected {
                     return false;
                 }
+            }
+            let original_scope = self.ctx.current_scope_id();
+            if self.destination != original_scope {
+                self.ctx.set_current_scope_id(self.destination);
+                RecreatePrimitiveReads(self.ctx).visit_expression(init);
+                self.ctx.set_current_scope_id(original_scope);
             }
             self.ctx.replace_expression(expr, slot.take().unwrap());
             candidate.placed = true;

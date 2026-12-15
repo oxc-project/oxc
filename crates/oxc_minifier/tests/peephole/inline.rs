@@ -641,6 +641,10 @@ fn readonly_var_stable_expressions() {
 #[test]
 fn readonly_var_derived_array_limits() {
     test_smallest(
+        "var max = 4294967295, last = max - 1, twice = last * 2; use(max, () => twice);",
+        "var max = 4294967295; use(max, () => (max - 1) * 2);",
+    );
+    test_smallest(
         "var inf = 1 / 0, nan = 0 / 0, max = 4294967295, last = max - 1, half = max >>> 1; use(inf, inf, nan, nan, () => max, () => last, () => half);",
         "var inf = 1 / 0, nan = NaN, max = 4294967295; use(inf, inf, nan, nan, () => max, () => max - 1, () => max >>> 1);",
     );
