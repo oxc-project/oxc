@@ -496,7 +496,10 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             Expression::YieldExpression(expression) => {
                 let span = expression.span;
                 self.error(diagnostics::identifier_generator("yield", span, false));
-                BindingPattern::new_binding_identifier(span, self.ident("yield"), self)
+                // Copy `"yield"` into arena. All non-empty strings in AST must be in arena
+                // or source text. Don't slice source text as `yield` keyword may contain escapes.
+                let name = self.ident(self.allocator().alloc_str("yield"));
+                BindingPattern::new_binding_identifier(span, name, self)
             }
             Expression::ObjectExpression(object) => {
                 self.unassign_comments_keeping_annotations(object.span);
