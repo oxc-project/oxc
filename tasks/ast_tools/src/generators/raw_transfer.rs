@@ -1201,9 +1201,22 @@ fn get_option_none_condition_and_offset(
             1 => format!("uint8[{}] === {}", pos_offset(niche_offset), niche.value()),
             // 2 => format!("uint16[{}] === {}", pos_offset_shift(offset, 1), niche.value()),
             4 => format!("int32[{}] === {}", pos_offset_shift(niche_offset, 2), niche.value()),
+            8 if niche.is_pointer => {
+                // `None` is a null pointer. Checking the bottom 32 bits of the pointer are 0
+                // is sufficient, because a non-null pointer never has its bottom 32 bits all 0:
+                //
+                // - Raw transfer buffer is aligned on 4 GiB, so the bottom 32 bits of a pointer
+                //   into the buffer are its offset within the buffer. Fixed-size allocators
+                //   never allocate in the first `MIN_CHUNK_START_OFFSET` bytes of the buffer,
+                //   and source text never starts there either. So the offset is never 0.
+                //
+                // - Pointers outside the buffer can only be dangling pointers in empty strings
+                //   and empty `Vec`s. Dangling pointers are small non-zero values
+                //   e.g. `0x1` for `""`, `align_of::<T>()` for an empty `Vec<T>`.
+                assert_eq!(niche.value(), 0);
+                format!("int32[{}] === 0", pos_offset_shift(niche_offset, 2))
+            }
             8 => {
-                // TODO: Use `float64[pos >> 3] === 0` instead of
-                // `int32[pos >> 2] === 0 && int32[(pos >> 2) + 1] === 0`?
                 let value = niche.value();
                 format!(
                     "int32[{}] === {} && int32[{}] === {}",
