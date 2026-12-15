@@ -720,62 +720,41 @@ impl<'a> PeepholeOptimizations {
         span: Span,
         ctx: &TraverseCtx<'a>,
     ) -> Option<Expression<'a>> {
-        let num = |span: Span, n: f64| Expression::new_numeric_literal(span, n, None, ctx);
-        // [neg] base ** exponent [op] a
-        let pow_with_expr =
-            |span: Span, base: f64, exponent: f64, op: BinaryOperator, a: f64| -> Expression<'a> {
-                Expression::new_binary_expression(
-                    span,
-                    Expression::new_binary_expression(
-                        SPAN,
-                        num(SPAN, base),
-                        BinaryOperator::Exponential,
-                        num(SPAN, exponent),
-                        ctx,
-                    ),
-                    op,
-                    num(SPAN, a),
-                    ctx,
-                )
-            };
-
+        let num = |span, value| Expression::new_numeric_literal(span, value, None, ctx);
+        let power_of_two = |span, exponent| {
+            Expression::new_binary_expression(
+                span,
+                num(SPAN, 2.0),
+                BinaryOperator::Exponential,
+                num(SPAN, exponent),
+                ctx,
+            )
+        };
         Some(match name {
             "POSITIVE_INFINITY" => num(span, f64::INFINITY),
             "NEGATIVE_INFINITY" => num(span, f64::NEG_INFINITY),
             "NaN" => num(span, f64::NAN),
-            "MAX_SAFE_INTEGER" => {
-                if ctx.supports_feature(ESFeature::ES2016ExponentiationOperator) {
-                    // 2**53 - 1
-                    pow_with_expr(span, 2.0, 53.0, BinaryOperator::Subtraction, 1.0)
-                } else {
-                    num(span, 2.0f64.powi(53) - 1.0)
-                }
-            }
-            "MIN_SAFE_INTEGER" => {
-                if ctx.supports_feature(ESFeature::ES2016ExponentiationOperator) {
-                    // -(2**53 - 1)
-                    Expression::new_unary_expression(
-                        span,
-                        UnaryOperator::UnaryNegation,
-                        pow_with_expr(SPAN, 2.0, 53.0, BinaryOperator::Subtraction, 1.0),
-                        ctx,
-                    )
-                } else {
-                    num(span, -(2.0f64.powi(53) - 1.0))
-                }
-            }
-            "EPSILON" => {
+            "MAX_SAFE_INTEGER" | "MIN_SAFE_INTEGER" => {
+                let negative = name == "MIN_SAFE_INTEGER";
                 if !ctx.supports_feature(ESFeature::ES2016ExponentiationOperator) {
-                    return None;
+                    let max = 2.0f64.powi(53) - 1.0;
+                    return Some(num(span, if negative { -max } else { max }));
                 }
-                // 2**-52
-                Expression::new_binary_expression(
-                    span,
-                    num(SPAN, 2.0),
-                    BinaryOperator::Exponential,
-                    num(SPAN, -52.0),
+                let max = Expression::new_binary_expression(
+                    if negative { SPAN } else { span },
+                    power_of_two(SPAN, 53.0),
+                    BinaryOperator::Subtraction,
+                    num(SPAN, 1.0),
                     ctx,
-                )
+                );
+                if negative {
+                    Expression::new_unary_expression(span, UnaryOperator::UnaryNegation, max, ctx)
+                } else {
+                    max
+                }
+            }
+            "EPSILON" if ctx.supports_feature(ESFeature::ES2016ExponentiationOperator) => {
+                power_of_two(span, -52.0)
             }
             _ => return None,
         })
