@@ -120,10 +120,7 @@ async function runTest262Case(
     return;
   }
 
-  const { program } = parseSync(filename, sourceText, {
-    sourceType,
-    experimentalRawTransfer: true,
-  });
+  const { program } = parseSync(filename, sourceText, { sourceType, rawTransfer: true });
   const json = stringifyAcornTest262Style(program);
   expect(json).toEqual(acornJson);
 }
@@ -162,10 +159,7 @@ async function runJsxCase(
     return;
   }
 
-  const { program } = parseSync(filename, sourceText, {
-    sourceType,
-    experimentalRawTransfer: true,
-  });
+  const { program } = parseSync(filename, sourceText, { sourceType, rawTransfer: true });
   const json = stringifyAcornTest262Style(program);
   expect(json).toEqual(acornJson);
 }
@@ -218,7 +212,7 @@ async function runTsCase(
       sourceType: sourceType.module ? "module" : "unambiguous",
       astType: "ts",
       preserveParens: false,
-      experimentalRawTransfer: true,
+      rawTransfer: true,
     };
 
     if (rangeParent) {
@@ -233,10 +227,7 @@ async function runTsCase(
       try {
         testTokens(filename, code, tokensJsons[i], options, expect);
       } catch (err) {
-        const { errors } = parseSync(filename, code, {
-          ...options,
-          experimentalRawTransfer: false,
-        });
+        const { errors } = parseSync(filename, code, { ...options, rawTransfer: false });
 
         if (errors.length > 0) {
           continue;
@@ -263,10 +254,7 @@ async function runTsCase(
       // Fall back to comparing to AST parsed via JSON transfer.
       // We can fail to match the TS-ESLint snapshots where there are syntax errors,
       // because our parser is not recoverable.
-      const standard = parseSync(filename, code, {
-        ...options,
-        experimentalRawTransfer: false,
-      });
+      const standard = parseSync(filename, code, { ...options, rawTransfer: false });
       const standardJson = stringifyAcornTest262Style(standard.program);
       const errorsStandard = standard.errors;
 
@@ -326,7 +314,7 @@ function testRangeParent(
   const ret = parseSync(filename, sourceText, {
     ...options,
     range: true,
-    experimentalRawTransfer: true,
+    rawTransfer: true,
     experimentalParent: true,
   });
 
@@ -389,7 +377,7 @@ function testTokens(
 ): void {
   const ret = parseSync(filename, sourceText, {
     ...options,
-    experimentalRawTransfer: true,
+    rawTransfer: true,
     experimentalTokens: true,
   });
 
@@ -403,7 +391,7 @@ function testTokens(
 function testLazy(filename: string, sourceText: string, options: ParserOptions | null): void {
   const ret = parseSync(filename, sourceText, {
     ...options,
-    experimentalRawTransfer: false,
+    rawTransfer: false,
     experimentalLazy: true,
   });
   JSON.stringify(ret.program);
@@ -434,9 +422,7 @@ function assertRawAndStandardMatch(
   moveStartAndEndToLast(moduleStandard.staticExports, true);
   moveStartAndEndToLast(moduleStandard.dynamicImports, false);
 
-  const retRaw = parseSync(filename, sourceText, {
-    experimentalRawTransfer: true,
-  });
+  const retRaw = parseSync(filename, sourceText, { rawTransfer: true });
   const {
     program: programRaw,
     comments: commentsRaw,

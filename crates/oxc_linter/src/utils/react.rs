@@ -5,10 +5,11 @@ use rustc_hash::FxHashSet;
 use oxc_ast::{
     AstKind,
     ast::{
-        Argument, ArrowFunctionBody, ArrowFunctionExpression, CallExpression, Class, Expression,
-        Function, FunctionBody, JSXAttributeItem, JSXAttributeName, JSXAttributeValue, JSXChild,
-        JSXElement, JSXElementName, JSXExpression, JSXFragment, JSXMemberExpression,
-        JSXMemberExpressionObject, JSXOpeningElement, Statement, StaticMemberExpression,
+        Argument, ArrowFunctionBody, ArrowFunctionExpression, BindingPattern, CallExpression,
+        Class, Expression, Function, FunctionBody, IdentifierReference, JSXAttributeItem,
+        JSXAttributeName, JSXAttributeValue, JSXChild, JSXElement, JSXElementName, JSXExpression,
+        JSXFragment, JSXMemberExpression, JSXMemberExpressionObject, JSXOpeningElement, Statement,
+        StaticMemberExpression,
     },
     match_expression,
 };
@@ -24,7 +25,10 @@ use oxc_syntax::operator::UnaryOperator;
 use oxc_syntax::scope::ScopeFlags;
 
 use crate::{LintContext, OxlintSettings};
-use crate::{globals::HTML_TAG, utils::is_import_from_module};
+use crate::{
+    globals::HTML_TAG,
+    utils::{is_import_from_module, is_import_symbol},
+};
 
 pub fn is_create_element_call(call_expr: &CallExpression) -> bool {
     match &call_expr.callee {
@@ -832,6 +836,40 @@ pub fn is_react_function_call(call: &CallExpression, expected_call: &str) -> boo
     }
 }
 
+/// Like [`is_react_function_call`], but also follows the callee binding so
+/// aliased named imports from "react" are recognized, e.g.
+/// `import { useState as useStateAlternativeName } from "react"`.
+///
+/// Resolving the reference means locally shadowed names do not match.
+pub fn is_react_function_call_resolved(
+    call: &CallExpression,
+    expected_call: &str,
+    ctx: &LintContext<'_>,
+) -> bool {
+    match call.callee.get_inner_expression() {
+        Expression::Identifier(ident) => {
+            if ctx.scoping().get_reference(ident.reference_id()).symbol_id().is_some() {
+                (!is_react_hook_name(expected_call) || is_react_hook_name(ident.name.as_str()))
+                    && is_import_symbol(ident, "react", expected_call, ctx)
+            } else {
+                ident.name.as_str() == expected_call
+            }
+        }
+        callee => {
+            let Some(member) = callee.as_member_expression() else {
+                return false;
+            };
+            if member.static_property_name().is_none_or(|name| name != expected_call) {
+                return false;
+            }
+            let Some(ident) = member.object().get_identifier_reference() else {
+                return false;
+            };
+            is_react_object_identifier(ident, ctx)
+        }
+    }
+}
+
 /// Checks if a JSX opening element is a React Fragment.
 /// Recognizes both `<Fragment>` and `<React.Fragment>` forms.
 pub fn is_jsx_fragment(elem: &JSXOpeningElement) -> bool {
@@ -847,6 +885,132 @@ pub fn is_jsx_fragment(elem: &JSXOpeningElement) -> bool {
         JSXElementName::NamespacedName(_)
         | JSXElementName::Identifier(_)
         | JSXElementName::ThisExpression(_) => false,
+    }
+}
+
+/// Checks if a JSX opening element is a React Fragment, following the element
+/// name's binding like eslint-plugin-react's `jsx-fragments` rule:
+///
+/// - `import { Fragment as Frag } from "react"`
+/// - `const { Fragment } = React` / `const Fragment = React.Fragment`
+/// - `const { Fragment: Frag } = require("react")`
+pub fn is_react_fragment_element(elem: &JSXOpeningElement, ctx: &LintContext) -> bool {
+    match &elem.name {
+        JSXElementName::IdentifierReference(ident) => {
+            let Some(symbol_id) = ctx.scoping().get_reference(ident.reference_id()).symbol_id()
+            else {
+                return ident.name == "Fragment";
+            };
+
+            if is_import_symbol(ident, "react", "Fragment", ctx) {
+                return true;
+            }
+
+            let AstKind::VariableDeclarator(decl) =
+                ctx.semantic().symbol_declaration(symbol_id).kind()
+            else {
+                return false;
+            };
+            let Some(init) = &decl.init else {
+                return false;
+            };
+
+            match &decl.id {
+                BindingPattern::BindingIdentifier(id) if id.symbol_id() == symbol_id => {
+                    init.get_inner_expression().as_member_expression().is_some_and(|member| {
+                        member.static_property_name().is_some_and(|name| name == "Fragment")
+                            && is_react_object_expr(member.object(), ctx)
+                    })
+                }
+                BindingPattern::ObjectPattern(obj_pat) => {
+                    is_react_object_expr(init, ctx)
+                        && obj_pat.properties.iter().any(|prop| {
+                            prop.key.is_specific_static_name("Fragment")
+                                && binding_pattern_is_symbol(&prop.value, symbol_id)
+                        })
+                }
+                _ => false,
+            }
+        }
+        JSXElementName::MemberExpression(mem_expr) => {
+            mem_expr.property.name == "Fragment"
+                && matches!(
+                    &mem_expr.object,
+                    JSXMemberExpressionObject::IdentifierReference(ident)
+                        if is_react_object_identifier(ident, ctx)
+                )
+        }
+        JSXElementName::NamespacedName(_)
+        | JSXElementName::Identifier(_)
+        | JSXElementName::ThisExpression(_) => false,
+    }
+}
+
+fn is_react_namespace_or_default_import(
+    ident: &IdentifierReference,
+    ctx: &LintContext<'_>,
+) -> bool {
+    let Some(symbol_id) = ctx.scoping().get_reference(ident.reference_id()).symbol_id() else {
+        return false;
+    };
+    if !ctx.scoping().symbol_flags(symbol_id).is_import() {
+        return false;
+    }
+    let declaration_id = ctx.scoping().symbol_declaration(symbol_id);
+    let AstKind::ImportDeclaration(import_decl) = ctx.nodes().parent_kind(declaration_id) else {
+        return false;
+    };
+    if import_decl.source.value != "react" {
+        return false;
+    }
+    matches!(
+        ctx.nodes().kind(declaration_id),
+        AstKind::ImportDefaultSpecifier(_) | AstKind::ImportNamespaceSpecifier(_)
+    )
+}
+
+fn is_react_require_call(expr: &Expression<'_>) -> bool {
+    let Expression::CallExpression(call) = expr.get_inner_expression() else {
+        return false;
+    };
+    call.is_require_call()
+        && matches!(
+            call.arguments.first(),
+            Some(Argument::StringLiteral(source)) if source.value == "react"
+        )
+}
+
+fn is_react_object_identifier(ident: &IdentifierReference, ctx: &LintContext<'_>) -> bool {
+    let Some(symbol_id) = ctx.scoping().get_reference(ident.reference_id()).symbol_id() else {
+        return ident.name == PRAGMA;
+    };
+    if is_react_namespace_or_default_import(ident, ctx) {
+        return true;
+    }
+    if let AstKind::VariableDeclarator(decl) = ctx.semantic().symbol_declaration(symbol_id).kind()
+        && matches!(&decl.id, BindingPattern::BindingIdentifier(id) if id.symbol_id() == symbol_id)
+        && let Some(init) = &decl.init
+    {
+        return is_react_require_call(init);
+    }
+    false
+}
+
+fn is_react_object_expr(expr: &Expression<'_>, ctx: &LintContext<'_>) -> bool {
+    let expr = expr.get_inner_expression();
+    match expr {
+        Expression::Identifier(ident) => is_react_object_identifier(ident, ctx),
+        _ => is_react_require_call(expr),
+    }
+}
+
+fn binding_pattern_is_symbol(pattern: &BindingPattern<'_>, symbol_id: SymbolId) -> bool {
+    match pattern {
+        BindingPattern::BindingIdentifier(id) => id.symbol_id() == symbol_id,
+        BindingPattern::AssignmentPattern(assign) => {
+            matches!(&assign.left, BindingPattern::BindingIdentifier(id) if id.symbol_id() == symbol_id)
+        }
+        _ => false,
     }
 }
 

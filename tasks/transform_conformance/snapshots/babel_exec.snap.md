@@ -1,8 +1,8 @@
-commit: ab263aa5
+commit: 017fbdf9
 
 node: v26.12.1
 
-Passed: 363 of 629 (57.71%)
+Passed: 364 of 637 (57.14%)
 
 Failures:
 
@@ -261,7 +261,7 @@ SyntaxError: Invalid or unexpected token
 
 ./fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-classes--to-es2015-replacement-static-this-exec.test.js
 ./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-classes--to-es2015-replacement-static-this-exec.test.js:4
-@((() => Bar)) class Foo {
+@(() => Bar) class Foo {
 ^
 
 SyntaxError: Invalid or unexpected token
@@ -581,7 +581,7 @@ SyntaxError: Invalid or unexpected token
 
 ./fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-methods--to-es2015-private-async-and-generator-exec.test.js
 ./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-methods--to-es2015-private-async-and-generator-exec.test.js:4
-  @((function(fn) {
+  @(function(fn) {
   ^
 
 SyntaxError: Invalid or unexpected token
@@ -671,7 +671,7 @@ SyntaxError: Invalid or unexpected token
 
 ./fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-methods-private-async-and-generator-exec.test.js
 ./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-methods-private-async-and-generator-exec.test.js:4
-  @((function(fn) {
+  @(function(fn) {
   ^
 
 SyntaxError: Invalid or unexpected token
@@ -1139,7 +1139,7 @@ SyntaxError: Invalid or unexpected token
 
 ./fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-ordering--to-es2015-field-initializers-after-methods-exec.test.js
 ./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-ordering--to-es2015-field-initializers-after-methods-exec.test.js:3
-@(((x) => x)) class A {
+@((x) => x) class A {
 ^
 
 SyntaxError: Invalid or unexpected token
@@ -1184,7 +1184,7 @@ SyntaxError: Invalid or unexpected token
 
 ./fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-ordering--to-es2015-static-field-initializers-after-methods-exec.test.js
 ./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-ordering--to-es2015-static-field-initializers-after-methods-exec.test.js:3
-@(((x) => x)) class A {
+@((x) => x) class A {
 ^
 
 SyntaxError: Invalid or unexpected token
@@ -1265,7 +1265,7 @@ SyntaxError: Invalid or unexpected token
 
 ./fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-ordering-field-initializers-after-methods-exec.test.js
 ./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-ordering-field-initializers-after-methods-exec.test.js:3
-@(((x) => x)) class A {
+@((x) => x) class A {
 ^
 
 SyntaxError: Invalid or unexpected token
@@ -1274,7 +1274,7 @@ SyntaxError: Invalid or unexpected token
 
 ./fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-ordering-field-initializers-after-methods-private-exec.test.js
 ./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-ordering-field-initializers-after-methods-private-exec.test.js:4
-  @(((_, { addInitializer }) => {
+  @((_, { addInitializer }) => {
   ^
 
 SyntaxError: Invalid or unexpected token
@@ -1319,7 +1319,7 @@ SyntaxError: Invalid or unexpected token
 
 ./fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-ordering-static-field-initializers-after-methods-exec.test.js
 ./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-ordering-static-field-initializers-after-methods-exec.test.js:3
-@(((x) => x)) class A {
+@((x) => x) class A {
 ^
 
 SyntaxError: Invalid or unexpected token
@@ -1625,6 +1625,16 @@ TypeError: Cannot read properties of undefined (reading 'bind')
     at ./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-class-properties-test-fixtures-private-loose-parenthesized-optional-member-call-with-transform-exec.test.js:76:11
     at ./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-class-properties-test-fixtures-private-loose-parenthesized-optional-member-call-with-transform-exec.test.js:19:7
 
+./fixtures/babel/babel-plugin-transform-class-properties-test-fixtures-private-nested-in-loop-body-exec.test.js
+TypeError: Private element is not present on this object
+    at _assertClassBrand (./npm/runtime/src/helpers/esm/assertClassBrand.js:3:9)
+    at _classPrivateFieldGet2 (./npm/runtime/src/helpers/esm/classPrivateFieldGet2.js:3:16)
+    at Function.get (./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-class-properties-test-fixtures-private-nested-in-loop-body-exec.test.js:8:9)
+    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-class-properties-test-fixtures-private-nested-in-loop-body-exec.test.js:77:32
+    at Array.map (<anonymous>)
+    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-class-properties-test-fixtures-private-nested-in-loop-body-exec.test.js:77:14
+    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-class-properties-test-fixtures-private-nested-in-loop-body-exec.test.js:19:7
+
 ./fixtures/babel/babel-plugin-transform-class-properties-test-fixtures-private-optional-chain-delete-property-with-transform-exec.test.js
 AssertionError: expected function to throw an error, but it didn't
     at Foo.test (./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-class-properties-test-fixtures-private-optional-chain-delete-property-with-transform-exec.test.js:67:8)
@@ -1636,6 +1646,14 @@ AssertionError: expected { Object: [Function Object], …(144), …(6) } to be [
     at Foo.test (./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-class-properties-test-fixtures-private-parenthesized-optional-member-tagged-template-exec.test.js:7:64)
     at ./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-class-properties-test-fixtures-private-parenthesized-optional-member-tagged-template-exec.test.js:15:11
     at ./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-class-properties-test-fixtures-private-parenthesized-optional-member-tagged-template-exec.test.js:15:7
+
+./fixtures/babel/babel-plugin-transform-class-properties-test-fixtures-private-reevaluated-in-loop-exec.test.js
+TypeError: Private element is not present on this object
+    at _assertClassBrand (./npm/runtime/src/helpers/esm/assertClassBrand.js:3:9)
+    at _classPrivateFieldGet2 (./npm/runtime/src/helpers/esm/classPrivateFieldGet2.js:3:16)
+    at Foo.instance (./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-class-properties-test-fixtures-private-reevaluated-in-loop-exec.test.js:8:9)
+    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-class-properties-test-fixtures-private-reevaluated-in-loop-exec.test.js:28:11
+    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-class-properties-test-fixtures-private-reevaluated-in-loop-exec.test.js:17:7
 
 ./fixtures/babel/babel-plugin-transform-class-properties-test-fixtures-public-computed-toPrimitive-exec.test.js
 AssertionError: expected [Function] to throw error including '@@toPrimitive must return a primitive…' but got 'Cannot convert object to primitive va…'
@@ -1652,6 +1670,20 @@ AssertionError: expected function to throw an error, but it didn't
 AssertionError: expected [Function Foo] to be undefined
     at ./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-class-properties-test-fixtures-public-instance-new-target-exec.test.js:12:15
     at ./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-class-properties-test-fixtures-public-instance-new-target-exec.test.js:15:7
+
+./fixtures/babel/babel-plugin-transform-class-properties-test-fixtures-transparent-expr-wrappers-parenthesized-exec-exec.test.js
+AssertionError: expected undefined to be C{} // Object.is equality
+    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-class-properties-test-fixtures-transparent-expr-wrappers-parenthesized-exec-exec.test.js:46:23
+    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-class-properties-test-fixtures-transparent-expr-wrappers-parenthesized-exec-exec.test.js:21:7
+
+./fixtures/babel/babel-plugin-transform-class-properties-test-fixtures-transparent-expr-wrappers-ts-exec-exec.test.js
+./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-class-properties-test-fixtures-transparent-expr-wrappers-ts-exec-exec.test.js:17
+      this.#x++,
+          ^
+
+SyntaxError: Private field '#x' must be declared in an enclosing class
+    at new Script (node:vm:118:7)
+    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-class-properties-test-fixtures-transparent-expr-wrappers-ts-exec-exec.test.js:18:15
 
 ./fixtures/babel/babel-plugin-transform-class-static-block-test-fixtures-integration-assumption-privateFieldsAsProperties-setPublicClassFields-constantSuper-private-methods-access-exec.test.js
 TypeError: attempted to use private field on non-instance
@@ -1861,6 +1893,13 @@ ReferenceError: _Sub_brand is not defined
     at new Sub (./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-private-methods-test-fixtures-private-method-assumption-privateFieldsAsProperties-setPublicClassFields-constantSuper-super-exec.test.js:8:33)
     at ./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-private-methods-test-fixtures-private-method-assumption-privateFieldsAsProperties-setPublicClassFields-constantSuper-super-exec.test.js:27:8
     at ./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-private-methods-test-fixtures-private-method-assumption-privateFieldsAsProperties-setPublicClassFields-constantSuper-super-exec.test.js:19:7
+
+./fixtures/babel/babel-plugin-transform-private-methods-test-fixtures-private-method-loop-exec.test.js
+TypeError: Private element is not present on this object
+    at _assertClassBrand (./npm/runtime/src/helpers/esm/assertClassBrand.js:3:9)
+    at C.get (./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-private-methods-test-fixtures-private-method-loop-exec.test.js:9:2)
+    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-private-methods-test-fixtures-private-method-loop-exec.test.js:35:19
+    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-private-methods-test-fixtures-private-method-loop-exec.test.js:17:7
 
 ./fixtures/babel/babel-plugin-transform-private-methods-test-fixtures-private-method-parenthesized-optional-tagged-template-exec.test.js
 AssertionError: expected { Object: [Function Object], …(144), …(6) } to be Foo{} // Object.is equality
@@ -2106,11 +2145,25 @@ TypeError: "#privateStaticFieldValue" is write-only
     at ./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-private-methods-test-fixtures-static-accessors-privateFieldsAsSymbols-get-only-setter-exec.test.js:8:7
     at ./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-private-methods-test-fixtures-static-accessors-privateFieldsAsSymbols-get-only-setter-exec.test.js:15:7
 
+./fixtures/babel/babel-plugin-transform-private-methods-test-fixtures-transparent-expr-wrappers-ts-accessor-exec-exec.test.js
+./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-private-methods-test-fixtures-transparent-expr-wrappers-ts-accessor-exec-exec.test.js:13
+    const results = [this.#x++, ++this.#x];
+                         ^
+
+SyntaxError: Private field '#x' must be declared in an enclosing class
+    at new Script (node:vm:118:7)
+    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-private-methods-test-fixtures-transparent-expr-wrappers-ts-accessor-exec-exec.test.js:18:15
+
 ./fixtures/babel/babel-plugin-transform-private-property-in-object-test-fixtures-assumption-privateFieldsAsProperties-method-exec.test.js
 ReferenceError: _Foo_brand is not defined
     at new Foo (./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-private-property-in-object-test-fixtures-assumption-privateFieldsAsProperties-method-exec.test.js:6:39)
     at ./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-private-property-in-object-test-fixtures-assumption-privateFieldsAsProperties-method-exec.test.js:12:12
     at ./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-private-property-in-object-test-fixtures-assumption-privateFieldsAsProperties-method-exec.test.js:17:7
+
+./fixtures/babel/babel-plugin-transform-private-property-in-object-test-fixtures-private-static-field-redeclared-in-loop-exec.test.js
+AssertionError: expected [ false, true, true, true ] to deeply equal [ false, true, false, true ]
+    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-private-property-in-object-test-fixtures-private-static-field-redeclared-in-loop-exec.test.js:8:17
+    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-private-property-in-object-test-fixtures-private-static-field-redeclared-in-loop-exec.test.js:17:7
 
 ./fixtures/babel/babel-preset-env-test-fixtures-sanity-check-es2015-constants-exec.test.js
 TypeError: Assignment to constant variable.

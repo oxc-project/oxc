@@ -884,7 +884,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
     fn parse_ts_implement_name(&mut self) -> TSClassImplements<'a> {
         let start = self.cur_start();
         let type_name = self.parse_ts_type_name();
-        let type_parameters = self.parse_type_arguments_of_type_reference();
+        let type_parameters = self.try_parse_type_arguments();
         TSClassImplements::new(self.end_span(start), type_name, type_parameters, self)
     }
 
@@ -1806,7 +1806,13 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         &mut self,
         start: u32,
         kind: TSMethodSignatureKind,
+        modifiers: &Modifiers,
     ) -> TSSignature<'a> {
+        // TypeScript does not start a type member at modifiers followed by `get x`,
+        // so any modifier on a getter or setter signature is a syntax error.
+        if let Some(first) = modifiers.iter().min_by_key(|modifier| modifier.start) {
+            self.error(diagnostics::ts_property_or_signature_expected(first.span()));
+        }
         let key = self.parse_property_name();
         let (this_param, params) =
             self.parse_formal_parameters(FunctionKind::Declaration, FormalParameterKind::Signature);

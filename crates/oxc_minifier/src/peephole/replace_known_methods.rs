@@ -4,7 +4,7 @@ use oxc_allocator::{ArenaBox, ArenaVec, GetAllocator, StringBuilder, TakeIn};
 use oxc_ast::{ast::*, builder::AstBuilder};
 use oxc_compat::ESFeature;
 use oxc_ecmascript::{
-    ArrayJoin, ToBigInt, ToIntegerIndex, ToJsString,
+    ArrayJoin, GlobalContext, ToBigInt, ToIntegerIndex, ToJsString,
     constant_evaluation::{ConstantEvaluation, ConstantValue, DetermineValueType, ValueType},
     side_effects::{MayHaveSideEffects, is_regexp_syntax_supported},
 };
@@ -57,7 +57,7 @@ impl<'a> PeepholeOptimizations {
             "concat" => Self::try_fold_concat(*span, arguments, callee, ctx),
             "join" => Self::try_fold_array_join(*span, arguments, object, ctx),
             "pow" => Self::try_fold_pow(*span, arguments, object, ctx),
-            "of" => Self::try_fold_array_of(*span, arguments, name, object, ctx),
+            "of" => Self::try_fold_array_of(*span, arguments, object, ctx),
             _ => None,
         };
         if let Some(replacement) = replacement {
@@ -99,9 +99,7 @@ impl<'a> PeepholeOptimizations {
         if !ctx.supports_feature(ESFeature::ES2016ExponentiationOperator) {
             return None;
         }
-        if !Self::validate_global_reference(object, "Math", ctx)
-            || !Self::validate_arguments(arguments, 2)
-        {
+        if !ctx.is_global_expr("Math", object) || !Self::validate_arguments(arguments, 2) {
             return None;
         }
 
@@ -129,14 +127,10 @@ impl<'a> PeepholeOptimizations {
     fn try_fold_array_of(
         span: Span,
         arguments: &mut Arguments<'a>,
-        name: &str,
         object: &Expression<'a>,
         ctx: &TraverseCtx<'a>,
     ) -> Option<Expression<'a>> {
-        if !Self::validate_global_reference(object, "Array", ctx) {
-            return None;
-        }
-        if name != "of" {
+        if !ctx.is_global_expr("Array", object) {
             return None;
         }
         Some(Expression::new_array_expression(
@@ -876,15 +870,6 @@ impl<'a> PeepholeOptimizations {
             }
             _ => None,
         }
-    }
-
-    fn validate_global_reference(
-        expr: &Expression<'a>,
-        target: &str,
-        ctx: &TraverseCtx<'a>,
-    ) -> bool {
-        let Expression::Identifier(ident) = expr else { return false };
-        ctx.is_global_reference(ident) && ident.name == target
     }
 
     fn validate_arguments(args: &Arguments, expected_len: usize) -> bool {

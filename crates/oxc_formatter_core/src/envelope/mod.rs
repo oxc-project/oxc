@@ -45,7 +45,7 @@ pub fn write_front_matter<'a, C: FormatContext>(
         }
         // An indented delimiter on the first line (` ---`) never closes the block,
         // but trimmed and formatted it starts a line and closes it early on the next parse.
-        // Keep the block verbatim, see DIVERGENCES.md#front-matter-indented-delimiter.
+        // Keep the block verbatim, see apps/oxfmt/DIVERGENCES.md#front-matter-indented-delimiter.
         //
         // The body is a Fragment:
         // front matter inside front matter must never acquire envelope semantics

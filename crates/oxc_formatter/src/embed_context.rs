@@ -80,6 +80,9 @@ pub enum JsRoot {
     },
     /// Type parameters without their angle brackets (Vue `<script generic>`), on their own lines when they break.
     TypeParameters,
+    /// What is between a JSX expression container's braces when it holds no expression, only comments (Astro's `{/* c */}`),
+    /// laid out as JSX lays out an empty container's.
+    EmptyJsxContainer,
 }
 
 /// How a program's top-level statements end.
@@ -145,6 +148,14 @@ pub enum ExpressionLayout {
     /// An object or an array (a string or a template literal too, with `literals`) hugs the delimiters, in a group;
     /// another expression goes on its own indented lines when it breaks.
     Hug { literals: bool },
+    /// As a JSX expression container's content between its braces (Astro's `{a}` and `a={b}`):
+    /// an expression the container inlines (a call, an arrow, an object, a template literal, ...;
+    /// a conditional or a binary too, in a `child`'s) hugs them, in a group, unless a comment leads or trails it;
+    /// another goes on its own indented lines when it breaks.
+    JsxContainer { child: bool },
+    /// As a JSX spread attribute's argument, after its `...` (Astro's `{...a}`): in a group, in parens where JSX's is
+    /// (a conditional, a binary, `as`: `{...(a ? b : c)}`).
+    JsxSpread,
 }
 
 /// What an embedded JS/TS part is embedded in: what its host does with the code.
@@ -169,4 +180,28 @@ pub struct JsEmbeddedIn {
     /// (`~`, which the host's code never holds, tells it from a `|` the code holds as written):
     /// it prints as the host writes it, the left side in no parens of its precedence (`a && b | p`), see `print/embedded/host_pipe.rs`.
     pub pipes: bool,
+    /// The host lays out the markup around the code as HTML, not as JSX (Astro's `html` / `none`, as `prettier-plugin-astro` prints them):
+    /// a hole of its markup (`format_to_ir`'s `preformatted`) hugs the code around it, in no parens when it breaks (`=> <li>…</li>`, `&& <b>…</b>`), as HTML has none.
+    pub markup_as_html: bool,
+    /// The JSX elements in the code are the host's markup (Astro's `jsx`), which it reads so.
+    pub jsx_markup: Option<JsxMarkup>,
+    /// An attribute whose value holds Tailwind classes in the host's language when it is an expression, besides `class`, `className` and the listed ones,
+    /// by name as written (Astro's `class:list={…}`; a namespaced name matches by its whole, as a listed one does).
+    pub tailwind_bound_attribute: Option<&'static str>,
+}
+
+/// How a host reads its markup written as the code's JSX ([`JsEmbeddedIn::jsx_markup`]).
+#[derive(Debug, Clone, Copy)]
+pub struct JsxMarkup {
+    /// The name of an element that is the host's markup children (Astro's template, an expression's roots):
+    /// laid out as an element's children, it prints no tags of its own.
+    pub children: &'static str,
+    /// The elements whose direct text the host reads as written, by name (Astro's components, whose slot text its compiler compacts not:
+    /// withastro/compiler-rs#216): their children keep the line break or none between a text and another child, as `<fbt>`'s do,
+    /// and their edges as written.
+    pub reads_raw_text: fn(&str) -> bool,
+    /// The elements whose attribute strings the host reads as JS strings (their escapes, no character reference), by name
+    /// (Astro's components, whose props its compiler puts in an object): such a value prints as written, in the JSX quote it holds none of,
+    /// and its Tailwind classes sort only where it holds no `\`, an escape the sort could move.
+    pub js_string_attributes: fn(&str) -> bool,
 }

@@ -1,9 +1,163 @@
 use oxc_span::SourceType;
 
 use crate::{
-    CompressOptions, CompressOptionsUnused, test_options, test_options_source_type,
-    test_same_options, test_same_options_source_type, test_smallest,
+    CompressOptions, CompressOptionsUnused, TreeShakeOptions, test_options,
+    test_options_source_type, test_same_options, test_same_options_source_type, test_smallest,
 };
+
+#[test]
+fn inline_parameter_alias() {
+    test_smallest(
+        "export function foo(arg0) { const arg1 = arg0; console.log(arg1); return arg1; }",
+        "export function foo(arg0) { return console.log(arg0), arg0; }",
+    );
+    test_smallest(
+        "export function foo(arg0) { let arg1 = arg0; let arg2 = arg1; let arg3 = arg2; console.log(arg3); return arg3; }",
+        "export function foo(arg0) { return console.log(arg0), arg0; }",
+    );
+    test_smallest(
+        "export function foo(arg0) { { let arg1 = arg0; console.log(arg1); return arg1; } }",
+        "export function foo(arg0) { return console.log(arg0), arg0; }",
+    );
+    test_smallest(
+        "export function foo(arg0) { let arg1 = arg0; effect(); if (ok) { const arg2 = arg1; let arg3 = arg2; console.log(arg3); return arg3; } }",
+        "export function foo(arg0) { if (effect(), ok) return console.log(arg0), arg0; }",
+    );
+    test_smallest(
+        "export const foo = (first, value) => { let copy = value; return [copy, { copy }]; };",
+        "export const foo = (first, value) => [value, { copy: value }];",
+    );
+    test_smallest(
+        "export function foo(value) { const copy = value; copy.x = 1; return copy; }",
+        "export function foo(value) { return value.x = 1, value; }",
+    );
+    test_smallest(
+        "export function foo(value) { var copy = value; if (ok) { use(copy); } return copy; }",
+        "export function foo(value) { return ok && use(value), value; }",
+    );
+}
+
+#[test]
+fn inline_alias_after_folding_iife_parameter_assignment() {
+    test_smallest(
+        "export function check(type) {
+            var unique = fill(type);
+            return reduce(unique) !== unique;
+        }
+        function fill(type) {
+            return type.flags & 262143 ? type : type.cache || (type.cache = instantiate(type, mapper));
+        }",
+        "export function check(type) {
+            var unique = type.flags & 262143 ? type : type.cache ||= instantiate(type, mapper);
+            return reduce(unique) !== unique;
+        }",
+    );
+}
+
+#[test]
+fn inline_local_alias() {
+    test_smallest(
+        "export function f() { let value = read(), first = value, second = first; return [second, second]; }",
+        "export function f() { let value = read(); return [value, value]; }",
+    );
+    test_smallest(
+        "export function f() { var value = read(); if (ok) { let copy = value; return [copy, copy]; } }",
+        "export function f() { var value = read(); if (ok) return [value, value]; }",
+    );
+    test_smallest(
+        "export function f() { if (ok) { const value = read(); { let copy = value; return [copy, { copy }]; } } }",
+        "export function f() { if (ok) { let value = read(); return [value, { copy: value }]; } }",
+    );
+    test_smallest(
+        "const value = read(), copy = value; use(copy, copy);",
+        "const value = read(); use(value, value);",
+    );
+    test_smallest(
+        "export function f() { class C {} let copy = C; return [copy, copy]; }",
+        "export function f() { class C {} return [C, C]; }",
+    );
+}
+
+#[test]
+fn inline_inherits_aliases() {
+    test_smallest(
+        "function _inherits(subClass, superClass) {
+            if (!superClass) throw Error();
+            subClass.prototype = Object.create(superClass.prototype, { constructor: { value: subClass } });
+            subClass.__proto__ = superClass;
+        }
+        export function create(Base) {
+            _inherits(Child, Base);
+            function Child() {}
+            return Child;
+        }",
+        "export function create(Base) {
+            if (!Base) throw Error();
+            Child.prototype = Object.create(Base.prototype, { constructor: { value: Child } }), Child.__proto__ = Base;
+            function Child() {}
+            return Child;
+        }",
+    );
+}
+
+#[test]
+fn inline_local_alias_preserves_prototype_write_hazard() {
+    test_smallest(
+        "export function f(proto) { let obj = {}, copy = obj; copy.__proto__ = proto; copy.x = 1; copy; }",
+        "export function f(proto) { let obj = {}; obj.__proto__ = proto, obj.x = 1; }",
+    );
+}
+
+#[test]
+fn preserve_local_alias() {
+    let options = CompressOptions::smallest();
+    for source in [
+        "export function f() { let value = read(), copy = value; return [copy, value++, copy]; }",
+        "export function f() { let value = read(), copy = value; return [copy, () => value++, copy]; }",
+        "export function f() { let value = read(), copy = value; return [copy, copy++, value]; }",
+        "export function f() { let value = read(), copy = value; for (let value of list) use(value, copy); return [copy, value]; }",
+        "export function f() { let copy = value, value = read(); return [copy, copy, value]; }",
+        "export function f() { var copy = value, value = read(); return [copy, copy, value]; }",
+        "export function f() { if (ok) var value = read(); let copy = value; return [copy, copy, value]; }",
+        "export function f() { let value = read(), copy = value; return [copy, eval('value++'), copy]; }",
+        "import { value } from 'mod'; const copy = value; use(copy, run(), copy);",
+        "const value = read(); export function f() { let copy = value; return [copy, copy, value]; }",
+    ] {
+        test_same_options(source, &options);
+    }
+}
+
+#[test]
+fn preserve_parameter_alias() {
+    let options = CompressOptions::smallest();
+    for source in [
+        "export function foo(value) { let copy = value; return [copy, value++, copy]; }",
+        "export function foo(value) { let copy = value; return [copy, copy++, copy]; }",
+        "export function foo(value) { let copy = value; return [copy, () => value++, copy]; }",
+        "export function foo(value) { let copy = value; return [copy, value => copy]; }",
+        "export function foo(value) { let copy = value; for (let value of list) use(copy, value); return copy; }",
+        "export function foo(value) { if (ok) { let copy = value; for (let value of list) use(copy, value); return copy; } }",
+        "export function foo(value) { let copy = value; return [copy, eval('value++'), copy]; }",
+        "export function foo(value) { use(copy); var copy = value; return [copy, copy]; }",
+        "export function foo(value) { let copy = value; var value = next(); return [copy, copy, value]; }",
+        "export function foo() { let copy = value; var value = next(); return [copy, copy, value]; }",
+    ] {
+        test_same_options(source, &options);
+    }
+    test_smallest(
+        "export function foo(value) { if (ok) { var copy = value; } return [copy, copy]; }",
+        "export function foo(value) { if (ok) var copy = value; return [copy, copy]; }",
+    );
+    test_smallest(
+        "export function foo(value) { let first = value; effect(); if (ok) { let copy = first; return [copy, value++, copy]; } }",
+        "export function foo(value) { let first = value; if (effect(), ok) return [first, value++, first]; }",
+    );
+    test_same_options_source_type(
+        "function foo(value) { let copy = value; return [copy, arguments[0] = 1, copy]; }",
+        SourceType::script(),
+        &options,
+    );
+}
 
 #[test]
 fn inline_constant_iife_arguments() {
@@ -18,28 +172,51 @@ fn inline_constant_iife_arguments() {
     test_smallest("(x => x + 1n)(1n);", "");
 
     // Parameter facts also reach nested closures, respecting shadowing.
-    test_smallest("use((x => () => x + 1)(1));", "use((x => () => 2)(1));");
-    test_smallest("use((x => x + (x => x + 1)(2))(1));", "use((x => x + (x => 3)(2))(1));");
-    // Recording the argument must not duplicate it at a bare parameter read.
+    test_smallest("use((x => () => x + 1)(1));", "use(() => 2);");
+    test_smallest("use((x => x + (x => x + 1)(2))(1));", "use(4);");
     test_smallest(
         "(x => effect(x))('a long string with many characters');",
-        "(x => effect(x))('a long string with many characters');",
+        "effect('a long string with many characters');",
     );
 }
 
 #[test]
-fn inline_iife_arguments_preserves_side_effects() {
-    test_smallest("(x => effect(x + 1))(1);", "(x => effect(2))(1);");
+fn inline_omitted_iife_arguments() {
+    test_smallest("use((x => x === void 0)());", "use(!0);");
+    test_smallest("use(((x, y) => y === void 0 ? x : y)(42));", "use(42);");
+    test_smallest("use(((x, y, z) => () => x + (y === z))(1));", "use(() => 2);");
     test_smallest(
-        "(x => effect(x + 1))((sideEffect(), 1));",
-        "(x => effect(2))((sideEffect(), 1));",
+        "(function (x, y) { effect(x === void 0, y === void 0) })(read());",
+        "(function (x, y) { effect(x === void 0, !0) })(read());",
     );
-    test_smallest("(x => x + 1)(1, sideEffect());", "(x => 2)(1, sideEffect());");
+    test_smallest("((x, y) => effect(y === void 0))(sideEffect());", "sideEffect(), effect(!0);");
+    test_smallest(
+        "(function (x) { effect(arguments.length, x === void 0) })();",
+        "(function (x) { effect(arguments.length, !0) })();",
+    );
+
+    let options = CompressOptions::smallest();
+    for source in [
+        "((x, y) => effect(y === void 0))(...values);",
+        "((x = init()) => effect(x === void 0))();",
+        "(x => (eval('x = 2'), effect(x === void 0)))();",
+        "use((x => [() => x++, () => x === void 0])());",
+    ] {
+        test_same_options(source, &options);
+    }
+}
+
+#[test]
+fn inline_iife_arguments_preserves_side_effects() {
+    test_smallest("(x => effect(x + 1))(1);", "effect(2);");
+    test_smallest("(x => effect(x + 1))((sideEffect(), 1));", "sideEffect(), effect(2);");
+    test_smallest("(x => x + 1)(1, sideEffect());", "sideEffect();");
 
     // The type of a nonconstant argument is unknown; a mixed BigInt addition throws.
-    test_smallest("(x => x + 1)(value);", "(x => x + 1)(value);");
-    test_smallest("(x => x + 1)(1n);", "(x => x + 1)(1n);");
-    test_smallest("(x => x + 1)(Symbol());", "(x => x + 1)(Symbol());");
+    test_smallest("(x => x + 1)(value);", "value + 1;");
+    test_smallest("(function (x) { return x + 1 })(value);", "value + 1;");
+    test_smallest("(x => x + 1)(1n);", "1n + 1;");
+    test_smallest("(x => x + 1)(Symbol());", "Symbol() + 1;");
 
     let options = CompressOptions::smallest();
     for source in [
@@ -58,27 +235,25 @@ fn inline_iife_arguments_preserves_side_effects() {
     // Redeclarations may replace the parameter before an earlier closure reads it.
     test_smallest(
         "(x => { function read() { effect(x) } function x() { sideEffect() } read() })(1);",
-        "(x => { function read() { effect(x) } function x() { sideEffect() } read() })(1);",
+        "(x => { function x() { sideEffect() } effect(x) })(1);",
     );
 }
 
 #[test]
 fn inline_constant_function_iife_arguments() {
     test_smallest("(function (x) { return x + 1 })(1);", "");
+    test_smallest("(function (x) { return x + 1 })(1n);", "1n + 1;");
     test_smallest("const f = function (x) { return x + 1 }; f(1);", "");
     test_smallest("(function unused(x, y) { return x + y })(1, 2);", "");
-    test_smallest("(function (x) { effect(x + 1) })(1);", "(function (x) { effect(2) })(1);");
+    test_smallest("(function (x) { effect(x + 1) })(1);", "effect(2);");
     test_smallest(
         "(function (x) { effect(x + 1) })((sideEffect(), 1));",
-        "(function (x) { effect(2) })((sideEffect(), 1));",
+        "sideEffect(), effect(2);",
     );
-    test_smallest(
-        "use((function (x) { return () => x + 1 })(1));",
-        "use((function (x) { return () => 2 })(1));",
-    );
+    test_smallest("use((function (x) { return () => x + 1 })(1));", "use(() => 2);");
     test_smallest(
         "(function (x) { effect(x) })('a long string with many characters');",
-        "(function (x) { effect(x) })('a long string with many characters');",
+        "effect('a long string with many characters');",
     );
 
     // Explicit strict mode also makes regular script IIFEs eligible.
@@ -148,15 +323,30 @@ fn parameter_writes_preserve_mapped_arguments_when_keeping_unused() {
     // Single-use substitution still runs when unused declarations are kept.
     let options =
         CompressOptions { unused: CompressOptionsUnused::Keep, ..CompressOptions::smallest() };
-    for source_type in [SourceType::script(), SourceType::cjs()] {
-        for source in [
-            "function f(a) { var a = function() {}; return [arguments, a]; } use(f);",
-            "function s3(a) { var a = arguments; return a; } use(s3);",
-            "(function (a) { var a = 'foo'; console.log(arguments[0]) })('bar');",
-        ] {
-            test_same_options_source_type(source, source_type, &options);
-        }
+    for source in [
+        "function f(a) { var a = function() {}; return [arguments, a]; } use(f);",
+        "function s3(a) { var a = arguments; return a; } use(s3);",
+        "(function (a) { var a = 'foo'; console.log(arguments[0]) })('bar');",
+    ] {
+        test_same_options_source_type(source, SourceType::script(), &options);
     }
+    test_options_source_type(
+        "function f(a) { var a = function() {}; return [arguments, a]; } use(f);",
+        "use(function(a) { var a = function() {}; return [arguments, a]; });",
+        SourceType::cjs(),
+        &options,
+    );
+    test_options_source_type(
+        "function s3(a) { var a = arguments; return a; } use(s3);",
+        "use(function(a) { var a = arguments; return a; });",
+        SourceType::cjs(),
+        &options,
+    );
+    test_same_options_source_type(
+        "(function (a) { var a = 'foo'; console.log(arguments[0]) })('bar');",
+        SourceType::cjs(),
+        &options,
+    );
 }
 
 #[test]
@@ -176,7 +366,7 @@ fn unmapped_parameters_allow_unused_writes() {
     );
     test_options_source_type(
         "(function (outer) { (a => { var a; console.log(a = 'foo', arguments[0]) })('bar') })('outer');",
-        "(function (outer) { (a => { console.log('foo', arguments[0]) })('bar') })('outer');",
+        "(function (outer) { console.log('foo', arguments[0]) })('outer');",
         SourceType::cjs(),
         &options,
     );
@@ -189,15 +379,16 @@ fn unmapped_parameters_allow_unused_writes() {
 #[test]
 fn inline_function_iife_arguments_preserves_reentry_and_writes() {
     let options = CompressOptions::smallest();
+    test_smallest(
+        "(function (x) { use(() => x++), effect(x + 1) })(1);",
+        "{ let x = 1; use(() => x++), effect(x + 1) }",
+    );
     // The function's own name may be used to call it with different arguments.
     for source in [
         "(function f(x) { x && f(0), effect(x + 1) })(1);",
         "use((function f(x) { return () => (use(f), x + 1) })(1));",
-        "(function (x) { use(() => x++), effect(x + 1) })(1);",
         "(function (x) { eval('x = 2'), effect(x + 1) })(1);",
         "(function (x) { function x() {} effect(x + 1) })(1);",
-        "(function (x) { return x + 1 })(1n);",
-        "(function (x) { return x + 1 })(value);",
     ] {
         test_same_options(source, &options);
     }
@@ -213,13 +404,13 @@ fn conditional_var_declarator_not_inlined() {
     let options = CompressOptions::smallest();
     test_options(
         "function t() { if (window.x) { var callback = true } return () => callback ? 'ng' : 'ok'; } NOOP(t());",
-        "function t() { if (window.x) var callback = !0; return () => callback ? 'ng' : 'ok'; } NOOP(t());",
+        "NOOP(function() { if (window.x) var callback = !0; return () => callback ? 'ng' : 'ok'; }());",
         &options,
     );
     // The already-flattened form.
     test_options(
         "function t() { if (window.x) var callback = true; return () => callback ? 'ng' : 'ok'; } NOOP(t());",
-        "function t() { if (window.x) var callback = !0; return () => callback ? 'ng' : 'ok'; } NOOP(t());",
+        "NOOP(function() { if (window.x) var callback = !0; return () => callback ? 'ng' : 'ok'; }());",
         &options,
     );
 }
@@ -229,8 +420,8 @@ fn conditional_var_alternate_after_declarative_consequent_not_inlined() {
     // The alternate is still conditional when the consequent is itself
     // declarative and therefore has not ended the body's prelude.
     test_smallest(
-        "function t(c) { if (c) var a = 1; else var flag = true; return () => flag ? 'ng' : 'ok'; } NOOP(t());",
-        "function t(c) { if (c) var a = 1; else var flag = !0; return () => flag ? 'ng' : 'ok'; } NOOP(t());",
+        "function t(c) { if (c) var a = 1; else var flag = true; return () => flag ? 'ng' : 'ok'; } NOOP(t(value));",
+        "NOOP(function(c) { if (c) var a = 1; else var flag = !0; return () => flag ? 'ng' : 'ok'; }(value));",
     );
 }
 
@@ -275,7 +466,11 @@ fn redeclared_falsy_var_is_not_assumed_falsy() {
     // traversal reaches the later declaration.
     test_smallest(
         "export function outer() { sideEffect(); var x = false; function read() { return x ? 'T' : 'F'; } var x = true; return read(); }",
-        "export function outer() { sideEffect(); var x = !1; function read() { return x ? 'T' : 'F'; } var x = !0; return read(); }",
+        "export function outer() { return sideEffect(), 'T'; }",
+    );
+    test_smallest(
+        "export function outer() { sideEffect(); var x = false; function read() { return x ? 'T' : 'F'; } var x = true; return [read, read()]; }",
+        "export function outer() { sideEffect(); var x = !1; function read() { return x ? 'T' : 'F'; } var x = !0; return [read, read()]; }",
     );
     // A conditional `var` that redeclares a parameter may leave the argument
     // value untouched, so the falsy initializer is not the only runtime value.
@@ -292,7 +487,11 @@ fn redeclared_var_facts_are_disabled_before_first_use() {
     // immediately; invalidating the slot on the second visit is too late.
     test_smallest(
         "export function outer() { var x = false; function read() { return x ? 'ok' : 'fail'; } var x = true; return read(); }",
-        "export function outer() { var x = !1; function read() { return x ? 'ok' : 'fail'; } var x = !0; return read(); }",
+        "export function outer() { return 'ok'; }",
+    );
+    test_smallest(
+        "export function outer() { var x = false; function read() { return x ? 'ok' : 'fail'; } var x = true; return [read, read()]; }",
+        "export function outer() { var x = !1; function read() { return x ? 'ok' : 'fail'; } var x = !0; return [read, read()]; }",
     );
 }
 
@@ -319,7 +518,7 @@ fn redeclared_vars_are_not_assumed_fresh() {
     // even though traversal sees it while the first declaration's fact is set.
     test_smallest(
         "export function outer(o) { var x = {}; function write() { x.p = 1; } var x = o; write(); }",
-        "export function outer(o) { var x = {}; function write() { x.p = 1; } var x = o; write(); }",
+        "export function outer(o) { var x = {}, x = o; x.p = 1; }",
     );
 }
 
@@ -328,8 +527,8 @@ fn conditional_labeled_var_declarator_not_inlined() {
     // A label introduces no scope, so the ancestry check must reject this
     // conditional body explicitly.
     test_smallest(
-        "function t(c) { if (c) L: var flag = true; return () => flag ? 'ng' : 'ok'; } NOOP(t());",
-        "function t(c) { if (c) var flag = !0; return () => flag ? 'ng' : 'ok'; } NOOP(t());",
+        "function t(c) { if (c) L: var flag = true; return () => flag ? 'ng' : 'ok'; } NOOP(t(value));",
+        "NOOP(function(c) { if (c) var flag = !0; return () => flag ? 'ng' : 'ok'; }(value));",
     );
 }
 
@@ -339,7 +538,7 @@ fn unconditional_var_declarator_positions_still_inline() {
     // Unconditional declarators at the body top keep inlining.
     test_options(
         "function t() { var flag = false; return () => flag ? 'a' : 'b'; } NOOP(t());",
-        "function t() { return () => 'b'; } NOOP(t());",
+        "NOOP(() => 'b');",
         &options,
     );
     // Direct declarations terminate at the module's ProgramBody ancestor.
@@ -365,14 +564,98 @@ fn readonly_var() {
     // statement before the `var` can run code that reads it.
     test_smallest(
         "var used = false; function test() { if (used) return 123; return 321; } log(test());",
-        "function test() { return 321; } log(test());",
+        "log(321);",
     );
 
     // Multiple readonly vars in a row — every preceding statement is itself a
     // safe `var = literal` so each one is inlineable in turn.
+    test_smallest("var a = 1; var b = 2; function f() { return a + b; } log(f());", "log(3);");
+}
+
+#[test]
+fn readonly_var_same_body() {
+    test_smallest("var a = 1, b = 2, mask = a | b; log(a, b, mask);", "log(1, 2, 3);");
     test_smallest(
-        "var a = 1; var b = 2; function f() { return a + b; } log(f());",
-        "function f() { return 3; } log(f());",
+        "export function setup() { init(); var mapping = 300; if (ok) use(mapping); return mapping; }",
+        "export function setup() { return init(), ok && use(300), 300; }",
+    );
+    test_smallest(
+        "var flag = 1; export function read() { return flag; } log(flag);",
+        "export function read() { return 1; } log(1);",
+    );
+    test_smallest("var version = '17.0.2'; effect(); log(version);", "effect(), log('17.0.2');");
+    test_smallest("var __proto__ = 1; log({__proto__}, __proto__);", "log({['__proto__']: 1}, 1);");
+    test_smallest("var large = 1001; log(large, large);", "log(1001, 1001);");
+    let options = CompressOptions::smallest();
+    test_same_options("var large = 1234567891; log(large, large);", &options);
+    test_same_options("var label = 'long string'; log(label, label + '!');", &options);
+    test_same_options("log(flag); var flag = 1; log(flag, flag);", &options);
+    test_same_options(
+        "setup(read); var flag = 1; function read() { return flag; } log(flag, read);",
+        &options,
+    );
+    test_same_options(
+        "var flag = (read(), 1); function read() { log(flag); } log(flag), read();",
+        &options,
+    );
+    test_same_options_source_type(
+        "function setup(obj) { var flag = 1; with (obj) use(flag); return flag; }",
+        SourceType::cjs().with_script(true),
+        &options,
+    );
+}
+
+#[test]
+fn readonly_var_only_reachable_after_initialization() {
+    test_smallest(
+        "export function setup() {
+            dispatch();
+            var CREATED = 0;
+            function schedule() { return { state: CREATED }; }
+            function init(state) { return state > CREATED; }
+            return [schedule, init, schedule, init];
+        }",
+        "export function setup() {
+            dispatch();
+            function schedule() { return { state: 0 }; }
+            function init(state) { return state > 0; }
+            return [schedule, init, schedule, init];
+        }",
+    );
+    test_smallest(
+        "setup(); var state = 1; function read() { return state; } function call() { return read() + read(); } use(call, call, state);",
+        "function read() { return 1; } function call() { return read() + read(); } setup(), use(call, call, 1);",
+    );
+    test_smallest(
+        "setup(); var state = 1; function read(n) { return n ? read(n - 1) : state; } use(read);",
+        "function read(n) { return n ? read(n - 1) : 1; } setup(), use(read);",
+    );
+    let options = CompressOptions::smallest();
+    test_same_options(
+        "setup(call); var state = 1; function read() { return state; } function call() { return read() + read(); } use(call, state);",
+        &options,
+    );
+    test_same_options(
+        "import './dep.js'; var state = 1; function read() { return state; } export function call() { return read() + read(); }",
+        &options,
+    );
+    test_same_options(
+        "setup(); var state = 1; export default function() { return state; }",
+        &options,
+    );
+}
+
+#[test]
+fn readonly_var_in_class_static_block() {
+    test_smallest(
+        "export class A { static { var x = 2; use(x, x); } }",
+        "export class A { static { use(2, 2); } }",
+    );
+    let options = CompressOptions::smallest();
+    test_same_options("export class A { static { use(x); var x = 2; use(x, x); } }", &options);
+    test_same_options(
+        "export class A { static { setup(read); var x = 2; function read() { return x; } use(x, read); } }",
+        &options,
     );
 }
 
@@ -383,7 +666,7 @@ fn readonly_var_unsafe_preceding_call() {
     // `foo` to `true` would change observable behavior — `foo` must stay.
     test_smallest(
         "output(); var foo = true; function output() { if (!foo) log('foo'); }",
-        "output(); var foo = !0; function output() { foo || log('foo'); }",
+        "foo || log('foo'); var foo = !0;",
     );
 }
 
@@ -395,9 +678,7 @@ fn readonly_var_unsafe_preceding_read() {
 
     // Canonical hoisting trap: the name is used directly before its own `var`
     // declaration, so the read sees the hoisted `undefined`. `console.log(a)`
-    // must print `undefined`, never `0`. Doubly guarded — the read is in the
-    // same call frame (does not cross a function boundary) and the preceding
-    // call ends the declarative prelude.
+    // must print `undefined`, never `0`.
     test_smallest("console.log(a); var a = 0;", "console.log(a); var a = 0;");
 }
 
@@ -408,30 +689,79 @@ fn readonly_var_reassigned() {
     test_smallest("var foo = 1; foo = 2; log(foo);", "var foo = 1; foo = 2, log(foo);");
 }
 
+// https://github.com/oxc-project/oxc/issues/31308
+#[test]
+fn readonly_var_property_write_prelude() {
+    let options = CompressOptions {
+        treeshake: TreeShakeOptions {
+            property_write_side_effects: false,
+            ..TreeShakeOptions::default()
+        },
+        ..CompressOptions::smallest()
+    };
+    let source = "export function Badge() { return 'ok'; } Badge.displayName = 'Badge'; var MAX = 3; export function f(v) { return v < MAX; }";
+    let inlined = "export function Badge() { return 'ok'; } Badge.displayName = 'Badge'; export function f(v) { return v < 3; }";
+
+    // By default a setter can call `f` before `MAX` is initialized.
+    test_smallest(source, source);
+    test_options(source, inlined, &options);
+
+    // Folding the key to a static property also makes the write eligible.
+    test_options(
+        "export function Badge() {} Badge['display' + 'Name'] = 'Badge'; var MAX = 3; export function f(v) { return v < MAX; }",
+        "export function Badge() {} Badge.displayName = 'Badge'; export function f(v) { return v < 3; }",
+        &options,
+    );
+
+    // Pure calls and key coercion can observe the hoisted value of `MAX`.
+    test_same_options(
+        "export function Badge() {} Badge.x = /* @__PURE__ */ read(); var MAX = 3; export function read() { return MAX; }",
+        &options,
+    );
+    test_same_options(
+        "export function Badge() {} Badge[{ toString: read }] = 1; var MAX = 3; export function read() { return MAX; }",
+        &options,
+    );
+    test_same_options(
+        "export function A() {} export function B() {} /* @__PURE__ */ get().x = 1; var MAX = 3; export function get() { return MAX ? A : B; }",
+        &options,
+    );
+
+    test_same_options(
+        "export function Badge() {} Badge.x = init(); var MAX = 3; export function f(v) { return v < MAX; }",
+        &options,
+    );
+    test_same_options(
+        "export function Badge() {} Badge.x += 1; var MAX = 3; export function f(v) { return v < MAX; }",
+        &options,
+    );
+    test_same_options("init(); var MAX = 3; export function f(v) { return v < MAX; }", &options);
+}
+
 #[test]
 fn readonly_var_reassigned_cross_function_read() {
     // The read crosses a function boundary (the gap this path targets), but
-    // `foo` is also reassigned. The predicate's read-loop ignores writes, so it
-    // relies on the downstream cached write-reference guard in
-    // `inline_identifier_reference` to block inlining — substituting `1` would be
-    // wrong once `foo = 2` runs before `f()` is called.
+    // `foo` is also reassigned. Substituting `1` would be wrong once `foo = 2`
+    // runs before `f()` is called.
     test_smallest(
         "var foo = 1; foo = 2; function f() { return foo; } log(f());",
-        "var foo = 1; foo = 2; function f() { return foo; } log(f());",
+        "var foo = 1; foo = 2, log(foo);",
+    );
+    test_smallest(
+        "var foo = 1; foo = 2; function f() { return foo; } log(f(), f());",
+        "var foo = 1; function f() { return foo; } foo = 2, log(f(), f());",
     );
 }
 
 #[test]
 fn readonly_var_reader_declared_before_var() {
-    // Known limitation: when the reading function is declared *before* the var,
-    // the symbol's constant isn't recorded until `exit_variable_declarator` —
-    // after `f`'s body (and its `foo` reference) was already visited in source
-    // order. The in-pass design can't reach back, so this otherwise-safe case is
-    // conservatively left un-inlined. Asserted to make any future improvement a
-    // conscious change rather than a silent one.
+    // Single-use `f` is inlined after `var foo = true`, letting the next pass
+    // fold `foo` to `!0`. When `f` is multi-use and stays declared before
+    // `var foo`, the constant isn't recorded until `exit_variable_declarator`.
+    test_smallest("function f() { return foo; } var foo = true; log(f());", "log(!0);");
     test_smallest(
-        "function f() { return foo; } var foo = true; log(f());",
-        "function f() { return foo; } var foo = !0; log(f());",
+        "function f() { return foo; } var foo = true; log(f(), f());",
+        "function f() { return foo; } var foo = !0; log(f(), f());",
     );
 }
 
@@ -439,7 +769,7 @@ fn readonly_var_reader_declared_before_var() {
 fn readonly_var_with_imports_present() {
     // A circular importer can observe ANY module-private var our exported
     // functions/classes close over, regardless of export status. As long as the
-    // module has any static import, skip program-scope inlining outright.
+    // module has any static import, skip inlining into closures.
     // Non-exported var captured by an exported function — the cyclic-closure
     // hazard Codex flagged. Must NOT inline.
     test_smallest(
@@ -486,11 +816,11 @@ fn readonly_var_through_declarative_exports() {
     // and a later var stays inlineable.
     test_smallest(
         "export function helper() {} export var A = 1; var b = 2; function f() { return b; } log(f());",
-        "export function helper() {} export var A = 1; function f() { return 2; } log(f());",
+        "export function helper() {} export var A = 1; log(2);",
     );
     test_smallest(
         "export default function helper() {} var b = 2; function f() { return b; } log(f());",
-        "export default function helper() {} function f() { return 2; } log(f());",
+        "export default function helper() {} log(2);",
     );
 }
 
@@ -500,7 +830,11 @@ fn readonly_var_export_default_expression_breaks_prelude() {
     // can call user code. A later var must not inline.
     test_smallest(
         "export default sideEffect(); var b = 2; function f() { return b; } log(f());",
-        "export default sideEffect(); var b = 2; function f() { return b; } log(f());",
+        "export default sideEffect(); log(2);",
+    );
+    test_smallest(
+        "export default sideEffect(); var b = 2; export function f() { return b; }",
+        "export default sideEffect(); var b = 2; export function f() { return b; }",
     );
 }
 
@@ -511,7 +845,7 @@ fn readonly_var_unsafe_destructuring_default_prelude() {
     // would observe `true` instead of the required hoisted `undefined`.
     test_smallest(
         "var [x = inner()] = ''; var flag = true; function inner() { return flag; } log(x);",
-        "var [x = inner()] = '', flag = !0; function inner() { return flag; } log(x);",
+        "var [x = flag] = '', flag = !0; log(x);",
     );
 }
 
@@ -522,7 +856,7 @@ fn readonly_var_in_function_body() {
     // which substitute_single_use_symbol can't reach.
     test_smallest(
         "function outer() { var flag = false; function inner() { return flag ? 1 : 2; } return inner(); } log(outer());",
-        "function outer() { function inner() { return 2; } return inner(); } log(outer());",
+        "log(2);",
     );
 }
 
@@ -533,7 +867,11 @@ fn readonly_var_in_function_body_unsafe_preceding_call() {
     // reads `flag` as `undefined`. Skip.
     test_smallest(
         "function outer() { sideEffect(); var flag = true; function inner() { return flag; } return inner(); } log(outer());",
-        "function outer() { sideEffect(); var flag = !0; function inner() { return flag; } return inner(); } log(outer());",
+        "log((sideEffect(), !0));",
+    );
+    test_smallest(
+        "function outer() { sideEffect(inner); var flag = true; function inner() { return flag; } return inner(); } log(outer());",
+        "log(function() { sideEffect(inner); var flag = !0; function inner() { return flag; } return inner(); }());",
     );
 }
 
@@ -557,7 +895,7 @@ fn readonly_var_after_type_declaration() {
     // stays inlineable.
     test_options_source_type(
         "type T = number; interface I {} var b = 2; function f() { return b; } log(f());",
-        "type T = number; interface I {} function f() { return 2; } log(f());",
+        "type T = number; interface I {} log(2);",
         SourceType::ts().with_module(true),
         &CompressOptions::smallest(),
     );
@@ -576,13 +914,16 @@ fn fold_writeonce_falsy_var_in_boolean_context() {
     // the hoisting gate withholds value-context folding; boolean context is sound.
     test_smallest("g(); var h = false; function f() { if (h) a() } f()", "g();");
 
+    test_smallest("g(); var h = false; function f() { sink(h) } f()", "g(), sink(!1);");
+
     // Value context must NOT fold (a pre-init read would observe `undefined`).
     test_smallest(
-        "g(); var h = false; function f() { sink(h) } f()",
-        "g(); var h = !1; function f() { sink(h); } f();",
+        "g(f); var h = false; function f() { sink(h) }",
+        "g(function() { sink(h); }); var h = !1;",
     );
     // Reassigned => not write-once => not folded.
-    test_smallest("var h = false; h = 1; if (h) a()", "var h = !1; h = 1, h && a();");
+    test_smallest("var h = false; h = 1; g(); if (h) a()", "var h = !1; h = 1, g(), h && a();");
+    test_smallest("var h = false; h = 1; if (h) a()", "a()");
 
     // Script mode: a top-level `var` is a global another script can reassign, so
     // an in-module write count of 0 doesn't prove write-once — not folded.
@@ -606,12 +947,12 @@ fn r#const() {
     // A constant with a statically unknown type can still be a string.
     test_options(
         "function f() { const y = (true ? '5' : true) + 1; return [y, y]; } log(f());",
-        "function f() { return ['51', '51']; } log(f());",
+        "log(['51', '51']);",
         &options,
     );
     test_options(
         "function f() { const y = (true ? '5' : true) + null; return [y, y]; } log(f());",
-        "function f() { let y = '5null'; return [y, y]; } log(f());",
+        "log(function() { let y = '5null'; return [y, y]; }());",
         &options,
     );
 }
@@ -642,11 +983,15 @@ fn dead_code_depending_on_const() {
         "",
     );
 
+    test_smallest(
+        "let MODE = 'production'; MODE = 'dev'; if (MODE !== 'production') { longFunction() }",
+        "longFunction();",
+    );
     // Negative case: a reassigned binding is not a constant, so the guard must
     // be preserved (no flow-sensitive last-write analysis here).
     test_smallest(
-        "let MODE = 'production'; MODE = 'dev'; if (MODE !== 'production') { longFunction() }",
-        "let MODE = 'production'; MODE = 'dev', MODE !== 'production' && longFunction();",
+        "let MODE = 'production'; MODE = 'dev'; g(); if (MODE !== 'production') { longFunction() }",
+        "let MODE = 'production'; MODE = 'dev', g(), MODE !== 'production' && longFunction();",
     );
 
     // Negative case: a non-constant initializer leaves the guard intact (the
@@ -700,10 +1045,27 @@ fn keep_value_context_read_of_uninitialized_binding() {
 #[test]
 fn small_value() {
     let options = CompressOptions::smallest();
-    test_options("const foo = 999; log(foo), log(foo)", "log(999), log(999)", &options);
-    test_options("const foo = -99; log(foo), log(foo)", "log(-99), log(-99)", &options);
-    test_same_options("const foo = 1000; log(foo), log(foo)", &options);
-    test_same_options("const foo = -100; log(foo), log(foo)", &options);
+    test_options("const foo = 100000; log(foo), log(foo)", "log(100000), log(100000)", &options);
+    test_options("const foo = -100000; log(foo), log(foo)", "log(-100000), log(-100000)", &options);
+    test_options("const foo = 1234.5; log(foo), log(foo)", "log(1234.5), log(1234.5)", &options);
+    test_options("const foo = 0.5; log(foo, foo)", "log(0.5, 0.5)", &options);
+    test_options("const foo = 1e12; log(foo, foo, foo)", "log(1e12, 1e12, 1e12)", &options);
+    test_options("const foo = 123456789; log(foo, foo)", "log(123456789, 123456789)", &options);
+    test_same_options("const foo = -123456789; log(foo, foo)", &options);
+    test_same_options("const foo = 0.13793103448275862; log(foo, foo)", &options);
+    test_options("const foo = 12345; log(foo, foo, foo)", "log(12345, 12345, 12345)", &options);
+    test_same_options("const foo = 12345; log(foo, foo, foo, foo)", &options);
+    test_options(
+        "const n = 999; log(n, n, n, n, n, n)",
+        "log(999, 999, 999, 999, 999, 999)",
+        &options,
+    );
+    test_options(
+        "const n = 1e5; log(n, n, n, n, n, n)",
+        "log(1e5, 1e5, 1e5, 1e5, 1e5, 1e5)",
+        &options,
+    );
+    test_same_options("const n = -1e5; log(n, n, n, n)", &options);
 
     test_same_options("const foo = 0n; log(foo), log(foo)", &options);
 

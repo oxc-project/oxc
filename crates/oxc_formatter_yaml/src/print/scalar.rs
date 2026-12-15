@@ -58,7 +58,7 @@ pub fn write_quoted(
     } else if raw.contains('\'') {
         ("\"", kind == FlowScalarKind::QuoteSingle)
     } else {
-        (f.options().single_quote.as_str(), false)
+        (f.options().quote_style.as_str(), false)
     };
     // Same quote, so nothing is re-encoded: printed as written, the scalar is one slice of the source
     if quote == source_quote && content_prints_as_written(multiline, f) {

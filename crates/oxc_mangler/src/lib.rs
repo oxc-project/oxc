@@ -17,7 +17,7 @@ use oxc_ast::{
 };
 use oxc_data_structures::inline_string::InlineString;
 use oxc_ecmascript::BoundNames;
-use oxc_semantic::{AstNodes, Reference, Scoping, Semantic, SemanticBuilder, Stats, SymbolId};
+use oxc_semantic::{AstNodes, ScopeId, Scoping, Semantic, SemanticBuilder, Stats, SymbolId};
 use oxc_span::SourceType;
 use oxc_str::{ArenaIdentHashSet, CompactStr, Ident};
 
@@ -391,7 +391,7 @@ impl<'t> Mangler<'t> {
     /// - **generate names**: `e, t, n, r, …` (base54), skipping any that collide with a keyword,
     ///   a global like `log`, an export, a kept name, or an eval-visible name.
     /// - **apply names**: shortest-*length* names to the hottest slots; within one length, in
-    ///   source order. Here the live slots are 1 char, assigned in declaration order:
+    ///   slot order. Here the live slots are 1 char, assigned in declaration order:
     /// ```js
     /// function C(e) {
     ///   for (var t = 0; t < e; t++) log(t);
@@ -417,8 +417,14 @@ impl<'t> Mangler<'t> {
         // ── Phase 3: rank slots by reference frequency (hottest first). ──
         let ranking = SlotRanking::tally(allocator, scoping, &slots);
         // ── Phase 4: generate that many short, collision-free names. ──
-        let names =
-            NameTable::generate(allocator, scoping, &constraints, &ranking, &slots, &generate_name);
+        let names = NameTable::generate(allocator, scoping, &constraints, &ranking, &slots, |n| {
+            let index = if self.options.debug {
+                n
+            } else {
+                base54::binding_index(n, ranking.frequencies.len())
+            };
+            generate_name(index)
+        });
         // ── Phase 5: give each slot its name and rewrite every reference. ──
         names.apply(allocator, scoping, &ranking);
         // ── Phase 6: name labels by nesting depth. ──
@@ -638,10 +644,10 @@ impl<'a> SlotAssignment<'a> {
             iter::repeat_n(SLOT_UNASSIGNED, scoping.symbols_len()),
             &allocator,
         );
-        // Stores the lived scope ids for each slot. Keyed by slot number. Symbol count is the
-        // upper bound on slots.
+        // Defer allocation until a binding is used outside its own scope.
+        // None represents an empty set of descendant scopes.
         let mut slot_liveness =
-            ArenaVec::<BitSet>::with_capacity_in(scoping.symbols_len(), &allocator);
+            ArenaVec::<Option<BitSet>>::with_capacity_in(scoping.symbols_len(), &allocator);
         let mut tmp_bindings = ArenaVec::with_capacity_in(100, &allocator);
         let mut reusable_slots = ArenaVec::new_in(&allocator);
         // Pre-computed BitSet for ancestor membership tests - reused across iterations
@@ -675,7 +681,10 @@ impl<'a> SlotAssignment<'a> {
             }
             tmp_bindings.sort_unstable();
 
-            let mut slot = slot_liveness.len();
+            let slot = slot_liveness.len();
+            if slot < base54::FIRST_BASE && tmp_bindings.len() > base54::FIRST_BASE {
+                Self::prefer_locals_for_early_slots(&mut tmp_bindings, scope_id, scoping);
+            }
 
             reusable_slots.clear();
             reusable_slots.extend(
@@ -683,7 +692,9 @@ impl<'a> SlotAssignment<'a> {
                 slot_liveness
                     .iter()
                     .enumerate()
-                    .filter(|(_, slot_liveness)| !slot_liveness.has_bit(scope_id.index()))
+                    .filter(|(_, live)| {
+                        live.as_ref().is_none_or(|bits| !bits.has_bit(scope_id.index()))
+                    })
                     .map(
                         // `slot_liveness` is an arena `Vec`, so its indexes cannot exceed `u32::MAX`
                         #[expect(clippy::cast_possible_truncation)]
@@ -699,13 +710,7 @@ impl<'a> SlotAssignment<'a> {
             #[expect(clippy::cast_possible_truncation)]
             reusable_slots.extend((slot as Slot)..(slot + remaining_count) as Slot);
 
-            slot += remaining_count;
-            if slot_liveness.len() < slot {
-                slot_liveness.extend(
-                    iter::repeat_with(|| BitSet::new_in(scoping.scopes_len(), allocator))
-                        .take(remaining_count),
-                );
-            }
+            slot_liveness.extend(repeat_with(|| None).take(remaining_count));
 
             // Pre-compute the set of ancestors from root to scope_id (exclusive) for O(1) tests.
             ancestor_set.clear();
@@ -734,21 +739,16 @@ impl<'a> SlotAssignment<'a> {
                 // (for cases like `function foo() { { var x; let y; } }`).
                 let declared_scope_id =
                     ast_nodes.get_node(scoping.symbol_declaration(symbol_id)).scope_id();
-                let redeclared_scope_ids = scoping
-                    .symbol_redeclarations(symbol_id)
-                    .iter()
-                    .map(|r| ast_nodes.get_node(r.declaration).scope_id());
-                let referenced_scope_ids =
-                    scoping.get_resolved_references(symbol_id).map(Reference::scope_id);
 
-                // The scopes this symbol is alive in: for each use, walk up to (but not including)
-                // `scope_id`, marking the descendant scopes it passes through.
-                let slot_liveness_bitset = &mut slot_liveness[assigned_slot as usize];
-                for used_scope_id in referenced_scope_ids
-                    .chain(redeclared_scope_ids)
-                    .chain([declared_scope_id])
-                    .chain(catch_body_scope_id)
-                {
+                // Only nonlocal uses need a liveness walk. Allocate once per slot, outside
+                // the ancestor loop, and keep its bits when a sibling reuses the slot.
+                let live = &mut slot_liveness[assigned_slot as usize];
+                let mut mark_live = |used_scope_id| {
+                    if used_scope_id == scope_id {
+                        return;
+                    }
+                    let slot_liveness_bitset =
+                        live.get_or_insert_with(|| BitSet::new_in(scoping.scopes_len(), allocator));
                     for ancestor_id in scoping.scope_ancestors(used_scope_id) {
                         let ancestor_index = ancestor_id.index();
                         // Stop when we reach scope_id or any of its ancestors
@@ -770,6 +770,17 @@ impl<'a> SlotAssignment<'a> {
                         }
                         slot_liveness_bitset.set_bit(ancestor_index);
                     }
+                };
+
+                for reference in scoping.get_resolved_references(symbol_id) {
+                    mark_live(reference.scope_id());
+                }
+                for redeclaration in scoping.symbol_redeclarations(symbol_id) {
+                    mark_live(ast_nodes.get_node(redeclaration.declaration).scope_id());
+                }
+                mark_live(declared_scope_id);
+                if let Some(body_scope_id) = catch_body_scope_id {
+                    mark_live(body_scope_id);
                 }
             }
 
@@ -795,6 +806,27 @@ impl<'a> SlotAssignment<'a> {
 
         let total_slots = slot_liveness.len();
         Self { slots, total_slots, eval_reserved_names }
+    }
+
+    fn prefer_locals_for_early_slots(
+        bindings: &mut [SymbolId],
+        scope_id: ScopeId,
+        scoping: &Scoping,
+    ) {
+        const REUSABLE_PREFIX: usize = 4;
+        let mut local_count = 0;
+        for index in 0..bindings.len() {
+            if scoping
+                .get_resolved_references(bindings[index])
+                .all(|reference| reference.scope_id() == scope_id)
+            {
+                bindings.swap(local_count, index);
+                local_count += 1;
+                if local_count == REUSABLE_PREFIX {
+                    break;
+                }
+            }
+        }
     }
 }
 
@@ -869,8 +901,8 @@ impl<'a, const CAPACITY: usize> NameTable<'a, CAPACITY> {
 
     /// Phase 5: give each slot its name and rewrite every reference to it.
     ///
-    /// Names are bucketed by length and, within a bucket, handed out in source order (slot number
-    /// == declaration order). Symbols declared near each other thus get near-identical names,
+    /// Names are bucketed by length and, within a bucket, handed out in slot order (usually
+    /// declaration order). Symbols declared near each other thus get near-identical names,
     /// which gzip compresses better — the trick is from Closure Compiler's `RenameVars`:
     /// <https://github.com/google/closure-compiler/blob/c383a3a1d2fce33b6c778ef76b5a626e07abca41/src/com/google/javascript/jscomp/RenameVars.java#L475-L483>
     fn apply(self, allocator: &'a Allocator, scoping: &mut Scoping, ranking: &SlotRanking) {
@@ -890,7 +922,7 @@ impl<'a, const CAPACITY: usize> NameTable<'a, CAPACITY> {
 
             debug_assert_eq!(symbols_renamed_in_this_batch.len(), slice_of_same_len_strings.len());
 
-            // ...but hand the names out in source order, so neighbours get similar names.
+            // ...but hand the names out in slot order, so neighbours get similar names.
             sort_batch_by_slot(&mut symbols_renamed_in_this_batch);
 
             for (symbol_to_rename, new_name) in
@@ -904,7 +936,7 @@ impl<'a, const CAPACITY: usize> NameTable<'a, CAPACITY> {
     }
 }
 
-/// Sort a batch of renamed symbols into source order (by slot).
+/// Sort a batch of renamed symbols into slot order.
 ///
 /// Non-generic free fn, so the sort implementation is compiled once, rather than once per
 /// `NameTable` `CAPACITY` instantiation (the `apply` caller is generic over `CAPACITY`).

@@ -1,13 +1,16 @@
 use std::ptr;
 
-use napi::bindgen_prelude::Uint8Array;
+use napi::{Env, Unknown};
 use napi_derive::napi;
 
-use oxc_allocator::fixed_size::RawTransferMetadata;
+use oxc_allocator::{Allocator, fixed_size::RawTransferMetadata};
 use oxc_ast::ast::{Comment, CommentContent, CommentKind};
 use oxc_ast_visit::utf8_to_utf16::Utf8ToUtf16;
 use oxc_estree_tokens::update_tokens_as_js;
-use oxc_napi::{get_source_type, raw_transfer};
+use oxc_napi::{
+    get_source_type,
+    raw_transfer::{self, RawTransferBuffer},
+};
 use oxc_parser::{ParseOptions, ParserReturn, Source, config::RuntimeParserConfig};
 use oxc_semantic::SemanticBuilder;
 
@@ -33,17 +36,40 @@ pub struct ParserOptions {
     pub ignore_non_fatal_errors: Option<bool>,
 }
 
-/// Get offset within a `Uint8Array` which is aligned on `BLOCK_ALIGN`.
+/// Create a buffer for raw transfer, and return it as an `ArrayBuffer`.
 ///
-/// Does not check that the offset is within bounds of `buffer`.
-/// To ensure it always is, provide a `Uint8Array` of at least `BLOCK_SIZE + BLOCK_ALIGN` bytes.
-#[napi]
-#[allow(clippy::needless_pass_by_value, clippy::allow_attributes)]
-pub fn get_buffer_offset(buffer: Uint8Array) -> u32 {
-    raw_transfer::get_buffer_offset(&buffer)
+/// See [`raw_transfer::create_buffer`].
+///
+/// # Errors
+///
+/// Returns an error if allocating the buffer fails, or the JS runtime does not support
+/// external `ArrayBuffer`s.
+#[napi(ts_return_type = "ArrayBuffer")]
+pub fn create_buffer(env: &Env) -> napi::Result<Unknown<'_>> {
+    raw_transfer::create_buffer(env)
 }
 
-/// Parse AST into provided `Uint8Array` buffer, synchronously.
+/// Commit memory in a raw transfer buffer, so JS can write to the buffer from `offset` to the end.
+///
+/// See [`raw_transfer::commit_buffer`].
+///
+/// # SAFETY
+///
+/// Caller must ensure the buffer was created by `createBuffer`.
+///
+/// # Panics
+///
+/// Panics if `offset` is after `ACTIVE_SIZE`, or if committing memory fails.
+#[napi]
+pub unsafe fn commit_buffer(
+    #[napi(ts_arg_type = "ArrayBuffer")] buffer: RawTransferBuffer,
+    offset: u32,
+) {
+    // SAFETY: Caller guarantees the buffer was created by `createBuffer`
+    unsafe { raw_transfer::commit_buffer(buffer, offset) };
+}
+
+/// Parse AST into provided `ArrayBuffer`, synchronously.
 ///
 /// Source text must be written into somewhere towards end of the buffer.
 /// - `source_start` is position of first byte of source text in buffer
@@ -58,8 +84,12 @@ pub fn get_buffer_offset(buffer: Uint8Array) -> u32 {
 /// # SAFETY
 ///
 /// Caller must ensure:
+/// * The buffer was created by `createBuffer`.
+/// * The buffer's committed region starts at or before `source_start`.
+///   On Linux and Windows, that may require calling `commitBuffer` first.
 /// * Source text is written into the buffer.
 /// * Start of source text is at `source_start` bytes from the start of the buffer.
+/// * `source_start` is a multiple of `SOURCE_ALIGNMENT`.
 /// * Source text's UTF-8 byte length is `source_len`.
 /// * This section of bytes in the buffer comprises a valid UTF-8 string.
 /// * The `SOURCE_PADDING` bytes after the source text are within the active region of the buffer
@@ -70,22 +100,29 @@ pub fn get_buffer_offset(buffer: Uint8Array) -> u32 {
 ///
 /// # Panics
 ///
-/// Panics if source text is too long, or AST takes more memory than is available in the buffer.
+/// Panics if source text is too long, `source_start` is not a multiple of `SOURCE_ALIGNMENT`,
+/// or AST takes more memory than is available in the buffer.
 #[napi]
 #[allow(clippy::needless_pass_by_value, clippy::allow_attributes)]
 pub unsafe fn parse_raw_sync(
     filename: String,
-    mut buffer: Uint8Array,
+    #[napi(ts_arg_type = "ArrayBuffer")] buffer: RawTransferBuffer,
     source_start: u32,
     source_len: u32,
     options: Option<ParserOptions>,
 ) {
-    // SAFETY: This function is called synchronously, so buffer cannot be mutated outside this function
-    // during the time this `&mut [u8]` exists
-    let buffer = unsafe { buffer.as_mut() };
+    // Create `Allocator` which uses the buffer's block.
+    // `buffer`'s ownership of the block is transferred to the `Allocator`,
+    // which releases it when it's dropped at the end of this function.
+    //
+    // SAFETY: No references to data in the block exist - the block contains only the source text
+    // which JS has written into it, and no reference to it has been taken yet.
+    let allocator = unsafe { buffer.into_allocator() };
 
-    // SAFETY: `parse_raw_impl` has same safety requirements as this function
-    unsafe { parse_raw_impl(&filename, buffer, source_start, source_len, options) };
+    // SAFETY: Caller guarantees the other safety requirements of `parse_raw_impl`.
+    // This function is called synchronously, so JS cannot access the buffer during this call,
+    // and the buffer is kept alive by being an argument of this call.
+    unsafe { parse_raw_impl(&filename, &allocator, source_start, source_len, options) };
 }
 
 /// Parse AST into buffer.
@@ -93,8 +130,16 @@ pub unsafe fn parse_raw_sync(
 /// # SAFETY
 ///
 /// Caller must ensure:
+/// * `allocator` was created with `RawTransferBuffer::into_allocator`,
+///   from a buffer created by `createBuffer`.
+/// * The buffer's committed region starts at or before `source_start`.
+///   On Linux and Windows, that may require calling `commitBuffer` first.
+/// * The buffer is not freed, and is not accessed by anything other than this function,
+///   until this function returns.
+/// * No references to data in the buffer exist.
 /// * Source text is written into the buffer.
 /// * Start of source text is at `source_start` bytes from the start of the buffer.
+/// * `source_start` is a multiple of `SOURCE_ALIGNMENT`.
 /// * End of source text is not after `ACTIVE_SIZE` bytes from the start of the buffer.
 /// * Source text's UTF-8 byte length is `source_len`.
 /// * This section of bytes in the buffer comprises a valid UTF-8 string.
@@ -105,7 +150,7 @@ pub unsafe fn parse_raw_sync(
 /// `Buffer.from(str)` or `new TextEncoder().encode(str)`, this guarantees it's valid UTF-8.
 unsafe fn parse_raw_impl(
     filename: &str,
-    buffer: &mut [u8],
+    allocator: &Allocator,
     source_start: u32,
     source_len: u32,
     options: Option<ParserOptions>,
@@ -119,9 +164,13 @@ unsafe fn parse_raw_impl(
     // SAFETY: Caller guarantees the same requirements as `parse_into_buffer` has.
     // `parse` only accesses the buffer via the `Source` it's passed.
     unsafe {
-        raw_transfer::parse_into_buffer(buffer, source_start, source_len, source_type, |source| {
-            parse_source(source, &options)
-        });
+        raw_transfer::parse_into_buffer(
+            allocator,
+            source_start,
+            source_len,
+            source_type,
+            |source| parse_source(source, &options),
+        );
     }
 }
 
@@ -160,9 +209,16 @@ fn parse_source(source: Source<'_>, options: &ParserOptions) -> RawTransferMetad
         parsing_failed = !semantic_ret.diagnostics.is_empty();
     }
 
-    let (program_offset, has_bom, tokens_offset, tokens_len) = if parsing_failed {
+    let (
+        program_offset,
+        has_bom,
+        tokens_offset,
+        tokens_len,
+        first_non_ascii_offset,
+        last_non_ascii_char_end_offset,
+    ) = if parsing_failed {
         // Use sentinel value for program offset to indicate that parsing failed
-        (PARSE_FAIL_SENTINEL, false, 0, 0)
+        (PARSE_FAIL_SENTINEL, false, 0, 0, 0, 0)
     } else {
         // If has BOM, remove it
         const BOM: &str = "\u{feff}";
@@ -193,6 +249,9 @@ fn parse_source(source: Source<'_>, options: &ParserOptions) -> RawTransferMetad
             Utf8ToUtf16::new(source_text)
         };
 
+        let (first_non_ascii_offset, last_non_ascii_char_end_offset) =
+            span_converter.non_ascii_offsets();
+
         // Convert token spans to UTF-16 and update token kinds
         update_tokens_as_js(&mut tokens, program, &span_converter);
 
@@ -220,7 +279,14 @@ fn parse_source(source: Source<'_>, options: &ParserOptions) -> RawTransferMetad
         // Return offset of `Program` within buffer (bottom 32 bits of pointer)
         let program_offset = ptr::from_ref(program) as u32;
 
-        (program_offset, has_bom, tokens_offset, tokens_len)
+        (
+            program_offset,
+            has_bom,
+            tokens_offset,
+            tokens_len,
+            first_non_ascii_offset,
+            last_non_ascii_char_end_offset,
+        )
     };
 
     // Return metadata, to be written into end of buffer
@@ -228,6 +294,8 @@ fn parse_source(source: Source<'_>, options: &ParserOptions) -> RawTransferMetad
         data_offset: program_offset,
         tokens_offset,
         tokens_len,
+        first_non_ascii_offset,
+        last_non_ascii_char_end_offset,
         is_ts: source_type.is_typescript(),
         is_jsx: source_type.is_jsx(),
         has_bom,

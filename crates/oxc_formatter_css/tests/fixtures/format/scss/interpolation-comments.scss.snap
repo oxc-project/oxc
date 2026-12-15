@@ -1,0 +1,207 @@
+---
+source: crates/oxc_formatter_css/tests/fixtures/mod.rs
+---
+==================== Input ====================
+// A comment inside `#{}` prints once, inside the braces
+@font-palette-values --palette-#{/* expression */$name}{font-family:"Bixa"}
+@property #{ /* inside */ $name } // before block
+{syntax:"*";inherits:false}
+@keyframes k-#{/* c */$x}{from{top:0}}
+@layer l-#{/* c */$x}{a{top:0}}
+@import url("theme.css") layer(#{/* c */$layer});
+@namespace #{/* c */$p} url(x);
+@custom-media #{/* c */ $name} (width > 1px);
+@media #{/* c */$q}{a{top:0}}
+@media #{/* c */a} and not (b){a{top:0}}
+@media screen and (#{/* c */$f}: 1px){a{top:0}}
+@supports #{/* c */"(display: grid)"}{a{top:0}}
+@supports #{$x /* c */}{a{top:0}}
+@use "#{/* c */$path}";
+@warn "careful with #{/* c */$x}";
+a {
+  #{/* c */$p}-x: 1;
+  --x-#{/* c */$p}: 1;
+  b: "foo #{/* c */$bar}";
+  c: url("#{/* c */$host}/a");
+  d: url(fudge#{/* c */$x}.css);
+  e: url("a.png" foo#{/* c */1 + 1}(bar));
+  f: foo#{/* c */1 + 1}(arg);
+  g: list.length(#{/* c */"columns"} (1fr, 2fr));
+  h: #{$x /* c */};
+  i: #{"c" /* c */}#{/* d */"d"};
+  j: #{// c
+    $x};
+  // The lead of a verbatim slice is its caller's, never taken with the slice
+  k: -/* c */foo(1);
+  l: not /* c */ url(a#{$x});
+  m: - /* c */ "x#{$a}";
+  n: url("a" /* c */ foo(1));
+  o: url(/* c */ a#{/* d */ $x}b /* e */);
+}
+[data-x="#{/* c */$x}"] {top:0}
+@supports selector([attr= /* c */ "#{$x}"]) {a{top:0}}
+
+==================== Output ====================
+------------------
+{ printWidth: 80 }
+------------------
+// A comment inside `#{}` prints once, inside the braces
+@font-palette-values --palette-#{/* expression */$name} {
+  font-family: "Bixa";
+}
+@property #{ /* inside */ $name } // before block
+{
+  syntax: "*";
+  inherits: false;
+}
+@keyframes k-#{/* c */$x} {
+  from {
+    top: 0;
+  }
+}
+@layer l-#{/* c */$x} {
+  a {
+    top: 0;
+  }
+}
+@import url("theme.css") layer(#{/* c */$layer});
+@namespace #{/* c */$p} url(x);
+@custom-media #{/* c */ $name} (width > 1px);
+@media #{/* c */$q} {
+  a {
+    top: 0;
+  }
+}
+@media #{/* c */a} and not (b) {
+  a {
+    top: 0;
+  }
+}
+@media screen and (#{/* c */$f}: 1px) {
+  a {
+    top: 0;
+  }
+}
+@supports #{/* c */ "(display: grid)"} {
+  a {
+    top: 0;
+  }
+}
+@supports #{$x /* c */} {
+  a {
+    top: 0;
+  }
+}
+@use "#{/* c */$path}";
+@warn "careful with #{/* c */$x}";
+a {
+  #{/* c */$p}-x: 1;
+  --x-#{/* c */$p}: 1;
+  b: "foo #{/* c */$bar}";
+  c: url("#{/* c */$host}/a");
+  d: url(fudge#{/* c */$x}.css);
+  e: url("a.png" foo#{/* c */1 + 1}(bar));
+  f: foo#{/* c */1 + 1}(arg);
+  g: list.length(#{/* c */ "columns"} (1fr, 2fr));
+  h: #{$x /* c */};
+  i: #{"c" /* c */}#{/* d */ "d"};
+  j: #{// c
+    $x};
+  // The lead of a verbatim slice is its caller's, never taken with the slice
+  k: -/* c */ foo(1);
+  l: not /* c */ url(a#{$x});
+  m: -/* c */ "x#{$a}";
+  n: url("a" /* c */ foo(1));
+  o: url(/* c */ a#{/* d */ $x}b /* e */);
+}
+[data-x="#{/* c */$x}"] {
+  top: 0;
+}
+@supports selector([attr=/* c */ "#{$x}"]) {
+  a {
+    top: 0;
+  }
+}
+
+-------------------
+{ printWidth: 100 }
+-------------------
+// A comment inside `#{}` prints once, inside the braces
+@font-palette-values --palette-#{/* expression */$name} {
+  font-family: "Bixa";
+}
+@property #{ /* inside */ $name } // before block
+{
+  syntax: "*";
+  inherits: false;
+}
+@keyframes k-#{/* c */$x} {
+  from {
+    top: 0;
+  }
+}
+@layer l-#{/* c */$x} {
+  a {
+    top: 0;
+  }
+}
+@import url("theme.css") layer(#{/* c */$layer});
+@namespace #{/* c */$p} url(x);
+@custom-media #{/* c */ $name} (width > 1px);
+@media #{/* c */$q} {
+  a {
+    top: 0;
+  }
+}
+@media #{/* c */a} and not (b) {
+  a {
+    top: 0;
+  }
+}
+@media screen and (#{/* c */$f}: 1px) {
+  a {
+    top: 0;
+  }
+}
+@supports #{/* c */ "(display: grid)"} {
+  a {
+    top: 0;
+  }
+}
+@supports #{$x /* c */} {
+  a {
+    top: 0;
+  }
+}
+@use "#{/* c */$path}";
+@warn "careful with #{/* c */$x}";
+a {
+  #{/* c */$p}-x: 1;
+  --x-#{/* c */$p}: 1;
+  b: "foo #{/* c */$bar}";
+  c: url("#{/* c */$host}/a");
+  d: url(fudge#{/* c */$x}.css);
+  e: url("a.png" foo#{/* c */1 + 1}(bar));
+  f: foo#{/* c */1 + 1}(arg);
+  g: list.length(#{/* c */ "columns"} (1fr, 2fr));
+  h: #{$x /* c */};
+  i: #{"c" /* c */}#{/* d */ "d"};
+  j: #{// c
+    $x};
+  // The lead of a verbatim slice is its caller's, never taken with the slice
+  k: -/* c */ foo(1);
+  l: not /* c */ url(a#{$x});
+  m: -/* c */ "x#{$a}";
+  n: url("a" /* c */ foo(1));
+  o: url(/* c */ a#{/* d */ $x}b /* e */);
+}
+[data-x="#{/* c */$x}"] {
+  top: 0;
+}
+@supports selector([attr=/* c */ "#{$x}"]) {
+  a {
+    top: 0;
+  }
+}
+
+===================== End =====================

@@ -201,11 +201,13 @@ impl Eq for JsxChild<'_, '_> {}
 #[derive(Debug, Clone, Eq, PartialEq)]
 pub struct JsxWord<'a> {
     text: &'a str,
+    /// Where it is in the source.
+    span: Span,
 }
 
 impl<'a> JsxWord<'a> {
-    fn new(text: &'a str) -> Self {
-        Self { text }
+    fn new(text: &'a str, span: Span) -> Self {
+        Self { text, span }
     }
 
     pub(crate) fn is_single_character(&self) -> bool {
@@ -220,7 +222,14 @@ impl<'a> JsxWord<'a> {
 
 impl<'a> Format<'a, JsFormatContext<'a>> for JsxWord<'a> {
     fn fmt(&self, f: &mut JsFormatter<'_, 'a>) {
-        write!(f, [text_without_whitespace(self.text)]);
+        // As the host wrote it where it masks its syntax: its comment one word, its spaces in it
+        if let Some(pieces) = crate::print::host_markup::printed_pieces(self.span, f) {
+            for piece in pieces {
+                write!(f, [text(piece)]);
+            }
+        } else {
+            write!(f, [text_without_whitespace(self.text)]);
+        }
     }
 }
 
@@ -340,7 +349,18 @@ pub fn jsx_split_children<'a, 'b>(
                         }
 
                         JsxTextChunk::Word(word) => {
-                            builder.entry(JsxChild::Word(JsxWord::new(word)));
+                            // Its offset in the value, which is its source (`JSXText` has no escapes)
+                            #[expect(
+                                clippy::cast_possible_truncation,
+                                reason = "the source's offsets are `u32`"
+                            )]
+                            let span = Span::sized(
+                                text.span.start
+                                    + (word.as_ptr() as usize - text_value.as_ptr() as usize)
+                                        as u32,
+                                word.len() as u32,
+                            );
+                            builder.entry(JsxChild::Word(JsxWord::new(word, span)));
                         }
                     }
                 }

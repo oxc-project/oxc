@@ -663,14 +663,6 @@ impl<'a> OptionalChaining<'a> {
         ctx: &mut TraverseCtx<'a>,
     ) -> Expression<'a> {
         if is_call {
-            // We cannot reuse the temp binding for calls because we need to
-            // store both the method and the receiver.
-            // And because we will create a new temp binding for the callee and the original temp binding
-            // will become the call context, we take the current temp binding and set it
-            // as the call context.
-            if let Some(temp_binding) = self.temp_binding.take() {
-                self.set_binding_context(temp_binding.to_maybe_bound_identifier());
-            }
             self.set_chain_call_context(expr, ctx);
         }
 
@@ -705,28 +697,32 @@ impl<'a> OptionalChaining<'a> {
     }
 
     fn set_chain_call_context(&mut self, expr: &mut Expression<'a>, ctx: &mut TraverseCtx<'a>) {
-        if let Some(member) = expr.as_member_expression_mut() {
-            let object = member.object_mut();
-            // If the [`MemberExpression::object`] is a global reference, we need to assign it to a temp binding.
-            // i.e `foo` -> `(_foo = foo)`
-            if matches!(object, Expression::Super(_) | Expression::ThisExpression(_)) {
-                self.set_this_context();
-            } else {
-                let binding = object
-                    .get_identifier_reference()
-                    .and_then(|ident| self.get_existing_binding_for_identifier(ident, ctx))
-                    .unwrap_or_else(|| {
-                        let binding =
-                            VarDeclarationsStore::create_uid_var_based_on_node(object, ctx);
-                        // `(_foo = foo)`
-                        let write_target = binding.create_write_target(ctx);
-                        object.replace_with(|object| {
-                            Self::create_assignment_expression(write_target, object, ctx)
-                        });
-                        binding.to_maybe_bound_identifier()
-                    });
-                self.set_binding_context(binding);
+        let chain_temp = self.temp_binding.take();
+        let Some(member) = expr.as_member_expression_mut() else {
+            if let Some(temp) = chain_temp {
+                self.set_binding_context(temp.to_maybe_bound_identifier());
             }
+            return;
+        };
+
+        let object = member.object_mut();
+        if matches!(object, Expression::Super(_) | Expression::ThisExpression(_)) {
+            self.set_this_context();
+        } else if let Some(ident) = object.get_identifier_reference()
+            && let Some(binding) = self.get_existing_binding_for_identifier(ident, ctx)
+            && binding.symbol_id.is_none_or(|symbol_id| {
+                chain_temp.is_some_and(|temp| temp.symbol_id == symbol_id)
+                    || !ctx.scoping().symbol_is_mutated(symbol_id)
+            })
+        {
+            self.set_binding_context(binding);
+        } else {
+            let binding = VarDeclarationsStore::create_uid_var_based_on_node(object, ctx);
+            let write_target = binding.create_write_target(ctx);
+            object.replace_with(|object| {
+                Self::create_assignment_expression(write_target, object, ctx)
+            });
+            self.set_binding_context(binding.to_maybe_bound_identifier());
         }
     }
 }

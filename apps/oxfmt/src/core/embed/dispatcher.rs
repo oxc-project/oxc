@@ -10,7 +10,7 @@ use tracing::{debug, debug_span};
 
 use oxc_formatter::{
     CssInJsTemplate, ExpressionLayout, ExpressionRoot, HtmlInJsTemplate, JsEmbeddedIn,
-    JsFormatOptions, JsRoot, MarkdownInJsTemplate, ProgramLayout, ProgramSemicolons,
+    JsFormatOptions, JsRoot, JsxMarkup, MarkdownInJsTemplate, ProgramLayout, ProgramSemicolons,
 };
 use oxc_formatter_core::{
     DispatchRequest, DispatchResponse, EmbeddedError, EmbeddedIr, FormatDispatcher, FormatSession,
@@ -19,8 +19,9 @@ use oxc_formatter_core::{FormatOptions, PrinterOptions};
 use oxc_formatter_css::{CssEmbeddedIn, CssFormatOptions, CssVariant};
 use oxc_formatter_graphql::GraphqlFormatOptions;
 use oxc_formatter_htmlish::{
-    CssInHtmlStyleAttribute, HtmlishEmbeddedIn, HtmlishFormatOptions, HtmlishVariant,
-    JsInAngularTemplate, JsInHtmlEventHandler, JsInVueTemplate,
+    AstroExpressionPosition, CssInHtmlStyleAttribute, HtmlishEmbeddedIn, HtmlishFormatOptions,
+    HtmlishVariant, JsInAngularTemplate, JsInAstroExpression, JsInHtmlEventHandler,
+    JsInVueTemplate,
 };
 use oxc_formatter_json::{JsonFormatOptions, JsonVariant};
 use oxc_formatter_markdown::{MarkdownFormatOptions, XxxInMarkdownCodeBlock};
@@ -222,7 +223,7 @@ impl ResolvedDispatchConfig {
     }
 
     /// [`Self::prettier_options`] for one `language`: its parser, plus the payload of the plugin it needs.
-    /// `None` when that plugin is not enabled (svelte / astro without the config key): the part stays as-is.
+    /// `None` when that plugin is not enabled (svelte without the config key): the part stays as-is.
     pub fn prettier_options_for(&self, language: PrettierLanguage) -> Option<serde_json::Value> {
         if language.missing_plugin(&self.config).is_some() {
             return None;
@@ -289,6 +290,7 @@ pub fn build_dispatcher(
                             options,
                             root,
                             embedded_in,
+                            request.preformatted,
                         )
                     }
                     NativeLanguage::Graphql => oxc_formatter_graphql::format_to_ir(
@@ -503,8 +505,44 @@ fn js_root_of(request: &DispatchRequest<'_, '_>) -> (JsRoot, JsEmbeddedIn) {
             template_expressions_only: true,
             // Its pipes, which the template's printer writes as JS reads them
             pipes: true,
+            ..JsEmbeddedIn::default()
         };
         return (JsRoot::Expression(root), embedded_in);
+    }
+    if let Some(&part) = request.parent_context_as::<JsInAstroExpression>() {
+        // Astro: `{expr}` in text, an attribute's `a={expr}` and a spread's `{...expr}`, its markup at holes (the request's `preformatted`),
+        // laid out as JSX's (one of no code as an empty container's); Astro puts the code in its output as written
+        let JsInAstroExpression { position, markup_as_html, tailwind_classes } = part;
+        let embedded_in = JsEmbeddedIn {
+            inlines_code: true,
+            markup_as_html,
+            jsx_markup: Some(JsxMarkup {
+                children: JsInAstroExpression::MARKUP_CHILDREN,
+                reads_raw_text: JsInAstroExpression::READS_RAW_TEXT,
+                js_string_attributes: JsInAstroExpression::JS_STRING_ATTRIBUTES,
+            }),
+            tailwind_bound_attribute: Some(JsInAstroExpression::TAILWIND_BOUND_ATTRIBUTE),
+            ..JsEmbeddedIn::default()
+        };
+        let layout = match position {
+            AstroExpressionPosition::Child => ExpressionLayout::JsxContainer { child: true },
+            AstroExpressionPosition::Attribute | AstroExpressionPosition::Prop => {
+                ExpressionLayout::JsxContainer { child: false }
+            }
+            AstroExpressionPosition::Spread => ExpressionLayout::JsxSpread,
+            AstroExpressionPosition::Markup => ExpressionLayout::Bare,
+            AstroExpressionPosition::Empty => return (JsRoot::EmptyJsxContainer, embedded_in),
+        };
+        // A sequence prints in parens where the host reads the code as one value
+        let in_parens = position.reads_as_one_value();
+        return (
+            JsRoot::Expression(ExpressionRoot {
+                in_parens,
+                tailwind_classes,
+                ..expression(layout)
+            }),
+            embedded_in,
+        );
     }
     if request.parent_context_as::<JsInHtmlEventHandler>().is_some() {
         // An HTML `on*` attribute's statements
@@ -544,10 +582,10 @@ mod tests {
 
     use oxc_allocator::Allocator;
     use oxc_formatter_core::{
-        CoreFormatOptions, DispatchRequest, DispatchResponse, FormatSession, InputKind,
-        SessionServices,
+        CoreFormatOptions, DispatchRequest, DispatchResponse, FormatElement, FormatSession,
+        InputKind, Preformatted, PrinterOptions, SessionServices, SourceRun,
     };
-    use oxc_formatter_htmlish::JsInVueTemplate;
+    use oxc_formatter_htmlish::{AstroExpressionPosition, JsInAstroExpression, JsInVueTemplate};
 
     use super::{ResolvedDispatchConfig, build_dispatcher};
     use crate::core::{options::ValidatedOptions, oxfmtrc::FormatConfig};
@@ -604,6 +642,7 @@ mod tests {
             "vue",
             "angular-html",
             "angular",
+            "astro",
         ] {
             let text = match language {
                 "graphql" | "gql" => "{ a }",
@@ -614,6 +653,7 @@ mod tests {
                 "html" => "<p>  a  </p>",
                 "vue" => "<template><p>{{ a }}</p></template>",
                 "angular-html" | "angular" => "<p>{{ a }}</p>",
+                "astro" => "---\nconst  a=1\n---\n<p>{a}</p>",
                 _ => "a  =  1",
             };
             let response = session.dispatch(DispatchRequest {
@@ -621,6 +661,7 @@ mod tests {
                 text,
                 input_kind: InputKind::Fragment,
                 parent_context: None,
+                preformatted: None,
                 host_language: false,
             });
             assert!(
@@ -650,6 +691,7 @@ mod tests {
                 input_kind: InputKind::Fragment,
                 // Inlined: a top-level sequence does not format
                 parent_context: Some(&JsInVueTemplate::Interpolation),
+                preformatted: None,
                 host_language: false,
             })
         };
@@ -659,6 +701,115 @@ mod tests {
         };
         let labels = &err.labels;
         assert!(!labels.is_empty() && labels.iter().all(|l| l.span().end <= 3), "{labels:?}");
+    }
+
+    /// JS writes the markup its host formatted first at the element of its offset (Astro's `{a && <b>x</b>}`),
+    /// prints the code as written from the host's source where both ends map into it, and fails where one does not,
+    /// or a part's markup would be lost.
+    #[test]
+    fn js_writes_preformatted_markup_at_its_holes() {
+        // `ignored`'s code a run of the source, the hole between two points
+        static RUNS: [SourceRun; 3] = [
+            SourceRun { at: 0, src: 1, len: 26 },
+            SourceRun { at: 26, src: 27, len: 0 },
+            SourceRun { at: 30, src: 36, len: 0 },
+        ];
+        let allocator = Allocator::default();
+        let session = FormatSession::with_services(
+            &allocator,
+            InputKind::PhysicalFile,
+            SessionServices {
+                dispatcher: Some(build_dispatcher(dispatch_config(), None)),
+                ..SessionServices::default()
+            },
+        );
+        let markup: &[FormatElement<'_>] = &[FormatElement::token("<b>x</b>")];
+        let format = |text: &'static str, at: u32, runs: &'static [SourceRun]| {
+            let parts = &*allocator.alloc_slice_copy(&[(at, markup)]);
+            let source = "{// prettier-ignore\na  &&  <b   y />}";
+            let request = DispatchRequest {
+                language: "tsx",
+                text,
+                input_kind: InputKind::Fragment,
+                parent_context: None,
+                preformatted: Some(Preformatted { source, runs, masked: &[], parts }),
+                host_language: false,
+            };
+            session.dispatch_to_string(request, PrinterOptions::default()).unwrap()
+        };
+        assert_eq!(format("a&&<x/>", 3, &[]).as_deref(), Some("a && <b>x</b>;"));
+        let ignored = "// prettier-ignore\na  &&  <x/>";
+        assert_eq!(
+            format(ignored, 26, &RUNS).as_deref(),
+            Some("// prettier-ignore\na  &&  <b   y />;")
+        );
+        // An end mapping nowhere
+        assert_eq!(format(ignored, 26, &RUNS[..2]), None);
+        assert_eq!(format("a&&<x/>", 4, &[]), None);
+    }
+
+    /// An Astro expression's JS gets its markup from the dispatcher.
+    #[test]
+    fn astro_expression_hands_js_its_markup_holes() {
+        let allocator = Allocator::default();
+        let session = FormatSession::with_services(
+            &allocator,
+            InputKind::PhysicalFile,
+            SessionServices {
+                dispatcher: Some(build_dispatcher(dispatch_config(), None)),
+                ..SessionServices::default()
+            },
+        );
+        let markup: &[FormatElement<'_>] = &[FormatElement::token("<b>x</b>")];
+        let parts = [(3, markup)];
+        let request = DispatchRequest {
+            language: "tsx",
+            text: "a&&<x/>",
+            input_kind: InputKind::Fragment,
+            parent_context: Some(&JsInAstroExpression {
+                position: AstroExpressionPosition::Child,
+                markup_as_html: false,
+                tailwind_classes: false,
+            }),
+            preformatted: Some(Preformatted { source: "", runs: &[], masked: &[], parts: &parts }),
+            host_language: true,
+        };
+        let printed = session.dispatch_to_string(request, PrinterOptions::default()).unwrap();
+        assert_eq!(printed.as_deref(), Some("a && <b>x</b>"));
+    }
+
+    /// A sequence reads as one value in a child and a prop, so it prints in parens there (`${(a, b)}`),
+    /// but as more than one in an attribute's and a spread's call arguments, so it stays as written there.
+    #[test]
+    fn astro_sequence_formats_where_it_reads_as_one_value() {
+        let allocator = Allocator::default();
+        let session = FormatSession::with_services(
+            &allocator,
+            InputKind::PhysicalFile,
+            SessionServices {
+                dispatcher: Some(build_dispatcher(dispatch_config(), None)),
+                ..SessionServices::default()
+            },
+        );
+        let format = |position| {
+            let part =
+                JsInAstroExpression { position, markup_as_html: false, tailwind_classes: false };
+            let request = DispatchRequest {
+                language: "tsx",
+                text: "a,b",
+                input_kind: InputKind::Fragment,
+                parent_context: Some(&part),
+                preformatted: None,
+                host_language: true,
+            };
+            // Its layout is the host's group's, which this prints without
+            let printed = session.dispatch_to_string(request, PrinterOptions::default()).unwrap();
+            printed.map(|printed| printed.trim().to_string())
+        };
+        assert_eq!(format(AstroExpressionPosition::Child).as_deref(), Some("(a, b)"));
+        assert_eq!(format(AstroExpressionPosition::Prop).as_deref(), Some("(a, b)"));
+        assert_eq!(format(AstroExpressionPosition::Attribute), None);
+        assert_eq!(format(AstroExpressionPosition::Spread), None);
     }
 
     /// Pure-build criterion: the native registry dispatches YAML with no fallback installed.
@@ -679,6 +830,7 @@ mod tests {
             text: "a:   1",
             input_kind: InputKind::Fragment,
             parent_context: None,
+            preformatted: None,
             host_language: false,
         });
         assert!(matches!(response, Ok(DispatchResponse::Formatted(_))));
@@ -704,6 +856,7 @@ mod tests {
                 text,
                 input_kind: InputKind::Fragment,
                 parent_context: None,
+                preformatted: None,
                 host_language: false,
             });
             assert!(

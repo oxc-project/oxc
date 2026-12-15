@@ -145,14 +145,11 @@ fn convert_line<'a>(
     let literal = obj.get("literal").and_then(Value::as_bool).unwrap_or(false);
 
     if hard && literal {
-        // NOTE: inherits the core printer's known divergence — a hard line directly
-        // after a COLUMN-0 literal line is absorbed (Prettier prints both newlines).
-        // This mechanical conversion cannot apply the `empty_line()` workaround;
-        // see `hard_line_after_column_zero_literal_line_is_absorbed` in `oxc_formatter_core`.
-        // Known gap: a bare `{line, hard, literal}` (Prettier's `literallineWithoutBreakParent`)
-        // also lands here and over-propagates.
-        // `Literal` expands enclosing groups and no non-propagating literal mode exists
-        // (the paired `literalline` form is unaffected, its propagation rides the following `break-parent`).
+        // Prints with the printer's divergences from Prettier's literal line (`literal_line_break`):
+        // an empty line takes no indention, and a hard line right after one at column 0 prints no newline
+        // (this conversion cannot write the `empty_line()` that keeps it).
+        // Known gap: a bare `{line, hard, literal}` (`literallineWithoutBreakParent`) expands its groups too,
+        // as every `Literal` does (a `literalline` expands them anyway, by its `break-parent`).
         out.push(FormatElement::Line(LineMode::Literal));
     } else if hard {
         // `{line, hard}` alone is Prettier's `hardlineWithoutBreakParent`;
