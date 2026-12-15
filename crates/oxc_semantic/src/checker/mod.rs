@@ -96,9 +96,6 @@ pub fn check<'a>(kind: AstKind<'a>, ctx: &SemanticBuilder<'a>) {
         AstKind::VariableDeclaration(decl) => {
             js::check_variable_declaration(decl, ctx);
         }
-        AstKind::VariableDeclarator(decl) if !ctx.source_type.is_typescript() => {
-            js::check_variable_declarator_redeclaration(decl, ctx);
-        }
         AstKind::JSDocNullableType(ty) => ts::check_jsdoc_nullable_type(ty, ctx),
         AstKind::JSDocNonNullableType(ty) => ts::check_jsdoc_non_nullable_type(ty, ctx),
         AstKind::JSDocUnknownType(ty) => ts::check_jsdoc_unknown_type(ty, ctx),
