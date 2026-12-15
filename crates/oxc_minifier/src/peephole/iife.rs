@@ -510,11 +510,6 @@ impl<'a> PeepholeOptimizations {
         is_pure: bool,
         ctx: &mut TraverseCtx<'a>,
     ) -> bool {
-        enum Plan<'a> {
-            Literals(ArenaVec<'a, (ReferenceId, usize)>),
-            FirstRead { reference_id: ReferenceId, index: usize },
-        }
-
         let scoping = ctx.scoping();
         if let Expression::AssignmentExpression(assign) = body
             && assign.operator.is_assign()
@@ -531,14 +526,13 @@ impl<'a> PeepholeOptimizations {
             return true;
         }
 
-        let mut plan = Plan::Literals(ArenaVec::new_in(ctx));
-        for (index, param) in params.items.iter().enumerate() {
+        let mut reads = ArenaVec::new_in(ctx);
+        let mut live_params = params.items.iter().enumerate().filter_map(|(index, param)| {
             let BindingPattern::BindingIdentifier(id) = &param.pattern else { unreachable!() };
             let symbol_id = id.symbol_id();
-            if ctx.symbol_has_no_live_references(symbol_id) {
-                continue;
-            }
-            let Plan::Literals(reads) = &mut plan else { return false };
+            (!ctx.symbol_has_no_live_references(symbol_id)).then_some((index, symbol_id))
+        });
+        while let Some((index, symbol_id)) = live_params.next() {
             let Some(argument) = arguments.get(index) else { return false };
             if !flags.is_arrow() && !flags.is_strict_mode() {
                 return false;
@@ -560,46 +554,37 @@ impl<'a> PeepholeOptimizations {
             }
             if Self::is_reorderable_iife_argument(argument) {
                 reads.push((reference_id, index));
-            } else if !is_pure
-                && reads.is_empty()
-                && arguments[index + 1..].iter().all(Self::is_reorderable_iife_argument)
+                continue;
+            }
+
+            // A non-literal must be the only live argument and evaluated first
+            // in the body, before any effects could reorder its evaluation.
+            if is_pure
+                || !reads.is_empty()
+                || live_params.next().is_some()
+                || !arguments[index + 1..].iter().all(Self::is_reorderable_iife_argument)
             {
-                plan = Plan::FirstRead { reference_id, index };
-            } else {
                 return false;
             }
+            let Some(slot) = Self::first_iife_read_mut(body, reference_id, ctx) else {
+                return false;
+            };
+            ctx.replace_expression(slot, arguments[index].to_expression_mut().take_in(ctx));
+            return true;
         }
 
-        match plan {
-            Plan::FirstRead { reference_id, index } => {
-                let Some(slot) = Self::first_iife_read_mut(body, reference_id, ctx) else {
-                    return false;
-                };
-                let argument = arguments[index].to_expression_mut().take_in(ctx);
-                ctx.replace_expression(slot, argument);
-                true
-            }
-            Plan::Literals(mut reads) => {
-                if reads.is_empty() {
-                    return true;
-                }
-                reads.sort_unstable_by_key(|&(reference_id, _)| reference_id);
-                let mut visit_reads = |arguments: Option<&mut [Argument<'a>]>| {
-                    let mut inliner = IifeArgumentInliner {
-                        reads: &reads,
-                        remaining: reads.len(),
-                        arguments,
-                        ctx,
-                    };
-                    inliner.visit_expression(body);
-                    inliner.remaining == 0
-                };
-                if reads.len() > 1 && !visit_reads(None) {
-                    return false;
-                }
-                visit_reads(Some(arguments))
-            }
+        if reads.is_empty() {
+            return true;
         }
+        reads.sort_unstable_by_key(|&(reference_id, _)| reference_id);
+        let mut visit_reads = |arguments: Option<&mut [Argument<'a>]>| {
+            let mut inliner =
+                IifeArgumentInliner { reads: &reads, remaining: reads.len(), arguments, ctx };
+            inliner.visit_expression(body);
+            inliner.remaining == 0
+        };
+        // Check all slots before changing any of them.
+        (reads.len() == 1 || visit_reads(None)) && visit_reads(Some(arguments))
     }
 
     fn first_iife_read_mut<'b>(
