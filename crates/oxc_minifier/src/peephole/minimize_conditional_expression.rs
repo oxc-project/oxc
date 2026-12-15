@@ -240,80 +240,49 @@ impl<'a> PeepholeOptimizations {
         // `a ? b(c, d) : b(e, d)` -> `b(a ? c : e, d)`
         if let (Expression::CallExpression(consequent), Expression::CallExpression(alternate)) =
             (&mut expr.consequent, &mut expr.alternate)
-        {
             // `a ? b() : b()` is handled later
-            if !consequent.arguments.is_empty() &&
-                consequent.arguments.len() == alternate.arguments.len()
-                // we can improve compression by allowing side effects on one side if the other side is
-                // an identifier that is not modified after it is declared.
-                // but for now, we only perform compression if neither side has side effects.
-                && !expr.test.may_have_side_effects(ctx)
-                && !consequent.callee.may_have_side_effects(ctx)
-                && ctx.expr_eq(&consequent.callee, &alternate.callee)
-                && consequent
-                    .arguments
-                    .iter()
-                    .zip(&alternate.arguments)
-                    .skip(1)
-                    .all(|(a, b)| a.content_eq(b))
-            {
-                // `a ? b(...c) : b(...e)` -> `b(...a ? c : e)``
-                if matches!(consequent.arguments[0], Argument::SpreadElement(_))
-                    && matches!(alternate.arguments[0], Argument::SpreadElement(_))
-                {
-                    let callee = consequent.callee.take_in(ctx);
-                    let consequent_first_arg = {
-                        let Argument::SpreadElement(el) = &mut consequent.arguments[0] else {
-                            unreachable!()
-                        };
-                        el.argument.take_in(ctx)
-                    };
-                    let alternate_first_arg = {
-                        let Argument::SpreadElement(el) = &mut alternate.arguments[0] else {
-                            unreachable!()
-                        };
-                        el.argument.take_in(ctx)
-                    };
-                    let mut args = consequent.arguments.take_in(ctx);
-                    args[0] = Argument::new_spread_element(
-                        expr.span,
-                        Expression::new_conditional_expression(
-                            expr.test.span(),
-                            expr.test.take_in(ctx),
-                            consequent_first_arg,
-                            alternate_first_arg,
-                            ctx,
-                        ),
+            && !consequent.arguments.is_empty()
+            && consequent.arguments.len() == alternate.arguments.len()
+            && !expr.test.may_have_side_effects(ctx)
+            && !consequent.callee.may_have_side_effects(ctx)
+            && ctx.expr_eq(&consequent.callee, &alternate.callee)
+            && let [first, rest @ ..] = consequent.arguments.as_mut_slice()
+            && let [other, tail @ ..] = alternate.arguments.as_mut_slice()
+            && first.is_spread() == other.is_spread()
+            && rest.iter().zip(tail).all(|(left, right)| left.content_eq(right))
+        {
+            let test = expr.test.take_in(ctx);
+            let replacement = match (first, other) {
+                // `a ? b(...c) : b(...e)` -> `b(...a ? c : e)`
+                (Argument::SpreadElement(left), Argument::SpreadElement(right)) => {
+                    let conditional = Expression::new_conditional_expression(
+                        test.span(),
+                        test,
+                        left.argument.take_in(ctx),
+                        right.argument.take_in(ctx),
                         ctx,
                     );
-                    return Some(Expression::new_call_expression(
-                        expr.span, callee, None, args, false, ctx,
-                    ));
+                    Argument::new_spread_element(expr.span, conditional, ctx)
                 }
-                // `a ? b(c) : b(e)` -> `b(a ? c : e)`
-                if !matches!(consequent.arguments[0], Argument::SpreadElement(_))
-                    && !matches!(alternate.arguments[0], Argument::SpreadElement(_))
-                {
-                    let callee = consequent.callee.take_in(ctx);
-
-                    let consequent_first_arg =
-                        consequent.arguments[0].to_expression_mut().take_in(ctx);
-                    let alternate_first_arg =
-                        alternate.arguments[0].to_expression_mut().take_in(ctx);
-                    let mut args = consequent.arguments.take_in(ctx);
-                    let cond_expr = Self::minimize_conditional(
-                        expr.test.span(),
-                        expr.test.take_in(ctx),
-                        consequent_first_arg,
-                        alternate_first_arg,
-                        ctx,
-                    );
-                    args[0] = Argument::from(cond_expr);
-                    return Some(Expression::new_call_expression(
-                        expr.span, callee, None, args, false, ctx,
-                    ));
-                }
-            }
+                (left, right) => Self::minimize_conditional(
+                    test.span(),
+                    test,
+                    left.to_expression_mut().take_in(ctx),
+                    right.to_expression_mut().take_in(ctx),
+                    ctx,
+                )
+                .into(),
+            };
+            let mut args = consequent.arguments.take_in(ctx);
+            args[0] = replacement;
+            return Some(Expression::new_call_expression(
+                expr.span,
+                consequent.callee.take_in(ctx),
+                None,
+                args,
+                false,
+                ctx,
+            ));
         }
 
         // Not part of esbuild
