@@ -657,7 +657,7 @@ impl<'a> PeepholeOptimizations {
         Some(match name {
             "POSITIVE_INFINITY" => num(span, f64::INFINITY),
             "NEGATIVE_INFINITY" => num(span, f64::NEG_INFINITY),
-            "NaN" => num(span, f64::NAN),
+            "NaN" => ctx.value_to_expr(span, ConstantValue::Number(f64::NAN)),
             "MAX_SAFE_INTEGER" | "MIN_SAFE_INTEGER" => {
                 let negative = name == "MIN_SAFE_INTEGER";
                 if !ctx.supports_feature(ESFeature::ES2016ExponentiationOperator) {

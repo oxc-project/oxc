@@ -404,7 +404,7 @@ impl<'a> Normalize {
         if Self::is_unary_delete_ancestor(ctx.ancestors()) {
             return None;
         }
-        Some(Expression::new_nan(e.object.span(), ctx))
+        Some(ctx.value_to_expr(e.object.span(), ConstantValue::Number(f64::NAN)))
     }
 
     pub(crate) fn set_no_side_effects_to_call_expr(
