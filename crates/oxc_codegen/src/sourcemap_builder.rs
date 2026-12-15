@@ -131,7 +131,19 @@ impl<'a> SourcemapBuilder<'a> {
         })
     }
 
+    #[inline(never)]
     pub fn add_source_mapping_for_name(&mut self, output: &[u8], span: Span, name: &str) {
+        // Fast path: when the identifier was not renamed or copied out of `original_source`,
+        // `name` points directly to the slice `span` covers. Comparing pointer and length skips
+        // UTF-8 boundary checks and `memcmp`.
+        if let Some(orig) =
+            self.original_source.as_bytes().get(span.start as usize..span.end as usize)
+            && !orig.is_empty()
+            && std::ptr::eq(orig, name.as_bytes())
+        {
+            self.add_source_mapping(output, span.start, None);
+            return;
+        }
         let original_name = self.original_name(span, name);
         // The token name should be original name.
         // If it hasn't changed, name should be `None` to reduce `SourceMap` size.
