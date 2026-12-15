@@ -361,6 +361,15 @@ impl<'a> Traverse<'a> for PeepholeOptimizations {
 
     fn enter_function_body(&mut self, body: &mut FunctionBody<'a>, ctx: &mut TraverseCtx<'a>) {
         let mut frame = BodyFrame::new(ctx.current_scope_id());
+        if !ctx.current_scope_flags().is_strict_mode() {
+            for stmt in &body.statements {
+                inline_function::collect_nested_annex_b_functions(
+                    stmt,
+                    false,
+                    &mut frame.annex_b_functions,
+                );
+            }
+        }
         if Self::derived_constructor_this_scope(ctx).is_some() {
             frame.this_initialized_at = body.statements.iter().find_map(|stmt| match stmt {
                 Statement::ExpressionStatement(stmt) => {

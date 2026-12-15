@@ -1,3 +1,5 @@
+use rustc_hash::FxHashSet;
+
 use oxc_allocator::{Allocator, ArenaBox, ArenaVec, BitSet};
 use oxc_ast::ast::VariableDeclaration;
 use oxc_data_structures::stack::NonEmptyStack;
@@ -5,7 +7,6 @@ use oxc_semantic::Scoping;
 use oxc_span::{SourceType, Span};
 use oxc_str::{Ident, IdentHashSet};
 use oxc_syntax::{scope::ScopeId, symbol::SymbolId};
-use rustc_hash::FxHashSet;
 
 use crate::{CompressOptions, peephole::PlacementBindings, symbol_state::SymbolState};
 
@@ -106,6 +107,7 @@ pub struct BodyFrame<'a> {
     /// `this` accesses.
     pub this_initialized_at: Option<u32>,
 
+    pub annex_b_functions: IdentHashSet<'a>,
     pub iife_vars: Option<ArenaBox<'a, VariableDeclaration<'a>>>,
 }
 
@@ -115,6 +117,7 @@ impl BodyFrame<'_> {
             scope_id,
             hoisted_var_inlining_unsafe: false,
             this_initialized_at: None,
+            annex_b_functions: IdentHashSet::default(),
             iife_vars: None,
         }
     }
