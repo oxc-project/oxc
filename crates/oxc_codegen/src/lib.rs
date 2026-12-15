@@ -319,10 +319,7 @@ impl<'a> Codegen<'a> {
         let legal_comments = self.handle_eof_linked_or_external_comments(program);
         let code = self.code.into_string();
         #[cfg(feature = "sourcemap")]
-        let map = self.sourcemap_builder.map(|mut builder| {
-            builder.finalize(code.as_bytes());
-            builder.into_sourcemap()
-        });
+        let map = self.sourcemap_builder.map(|builder| builder.into_sourcemap(&code));
         CodegenReturn {
             code,
             #[cfg(feature = "sourcemap")]
@@ -1165,7 +1162,7 @@ impl<'a> Codegen<'a> {
     #[cfg(feature = "sourcemap")]
     fn add_unmapped_source_mapping(&mut self) {
         if let Some(builder) = self.sourcemap_builder.as_mut() {
-            builder.add_unmapped_source_mapping(self.code.as_bytes());
+            builder.add_unmapped_source_mapping(self.code.len());
         }
     }
 
@@ -1179,7 +1176,7 @@ impl<'a> Codegen<'a> {
         if let Some(sourcemap_builder) = self.sourcemap_builder.as_mut()
             && !span.is_empty()
         {
-            sourcemap_builder.add_source_mapping(self.code.as_bytes(), span.start, None);
+            sourcemap_builder.add_source_mapping(self.code.len(), span.start, None);
         }
     }
 
@@ -1213,7 +1210,7 @@ impl<'a> Codegen<'a> {
                     return;
                 }
             }
-            sourcemap_builder.add_source_mapping(self.code.as_bytes(), end, None);
+            sourcemap_builder.add_source_mapping(self.code.len(), end, None);
         }
     }
 
@@ -1244,7 +1241,7 @@ impl<'a> Codegen<'a> {
                 && matches!(output.last(), Some(b')' | b']'))
                 && source_text.is_none_or(|src| (span.end as usize) < src.len())
             {
-                sourcemap_builder.add_source_mapping(output, span.end, None);
+                sourcemap_builder.add_source_mapping(output.len(), span.end, None);
             }
         }
 
@@ -1265,7 +1262,7 @@ impl<'a> Codegen<'a> {
         if let Some(sourcemap_builder) = self.sourcemap_builder.as_mut()
             && !span.is_empty()
         {
-            sourcemap_builder.add_source_mapping_for_name(self.code.as_bytes(), span, name);
+            sourcemap_builder.add_source_mapping_for_name(self.code.len(), span, name);
         }
     }
 
@@ -1280,7 +1277,7 @@ impl<'a> Codegen<'a> {
         if let Some(sourcemap_builder) = self.sourcemap_builder.as_mut()
             && !span.is_empty()
         {
-            sourcemap_builder.add_source_mapping_for_private_name(self.code.as_bytes(), span, name);
+            sourcemap_builder.add_source_mapping_for_private_name(self.code.len(), span, name);
         }
     }
 
