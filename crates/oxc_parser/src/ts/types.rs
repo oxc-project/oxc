@@ -900,6 +900,14 @@ impl<'a, C: Config> ParserImpl<'a, C> {
 
     fn parse_ts_implement_name(&mut self) -> TSClassImplements<'a> {
         let start = self.cur_start();
+        let kind = self.cur_kind();
+        if !kind.is_identifier_reference(false, false) {
+            if matches!(kind, Kind::This | Kind::True | Kind::False | Kind::Null) {
+                self.error(diagnostics::class_implements(self.cur_token().span()));
+            } else {
+                return self.unexpected();
+            }
+        }
         let type_name = self.parse_ts_type_name();
         let type_parameters = self.try_parse_type_arguments();
         TSClassImplements::new(self.end_span(start), type_name, type_parameters, self)
@@ -2022,8 +2030,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
 
     fn parse_ts_index_signature_name(&mut self) -> TSIndexSignatureName<'a> {
         let start = self.cur_start();
-        self.check_identifier(self.cur_kind(), self.ctx);
-        let name = self.parse_identifier_name().name;
+        let name = self.parse_binding_identifier().name;
         if self.at(Kind::Question) {
             self.error(diagnostics::index_signature_question_mark(self.cur_token().span()));
             self.bump_any();
