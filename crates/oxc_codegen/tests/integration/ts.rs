@@ -880,3 +880,19 @@ fn export_assignment_sequence_expression() {
         CodegenOptions::minify(),
     );
 }
+
+#[test]
+fn keyword_identifier_before_as_satisfies_at_statement_start() {
+    test_ts("(type) as never;", "(type) as never;\n");
+    test_ts("(type) satisfies never;", "(type) satisfies never;\n");
+    test_ts("(interface) as never;", "(interface) as never;\n");
+    test_ts("(namespace) as any;", "(namespace) as any;\n");
+    test_ts("(module) satisfies any;", "(module) satisfies any;\n");
+    test_ts("((type) as any) as never;", "(type as any) as never;\n");
+    test_ts("x = (type) as never;", "x = type as never;\n");
+    test_ts(
+        "switch (a) { default: (type) satisfies never; }",
+        "switch (a) {\n\tdefault: (type) satisfies never;\n}\n",
+    );
+    test_idempotency("(type) satisfies never;");
+}
