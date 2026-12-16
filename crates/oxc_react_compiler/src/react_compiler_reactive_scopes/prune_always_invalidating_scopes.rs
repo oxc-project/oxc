@@ -69,6 +69,8 @@ impl<'a, 'e> ReactiveFunctionTransform<'a> for Transform<'a, 'e> {
             ReactiveValue::Instruction(
                 InstructionValue::ArrayExpression { .. }
                 | InstructionValue::ObjectExpression { .. }
+                // Unlike the TS implementation, include closures, which always have a fresh identity.
+                | InstructionValue::FunctionExpression { .. }
                 | InstructionValue::JsxExpression { .. }
                 | InstructionValue::JsxFragment { .. }
                 | InstructionValue::NewExpression { .. },
