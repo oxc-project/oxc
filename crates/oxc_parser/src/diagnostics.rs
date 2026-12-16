@@ -1128,8 +1128,8 @@ parser_diagnostics! {
         .with_label(span)
     };
 
-    abstract_with_private_identifier(span: Span) => {
-        ts_error("18019", "'abstract' modifier cannot be used with a private identifier.")
+    modifier_with_private_identifier(modifier: ModifierKind, span: Span) => {
+        ts_error("18019", format!("'{modifier}' modifier cannot be used with a private identifier."))
             .with_label(span)
     };
 
