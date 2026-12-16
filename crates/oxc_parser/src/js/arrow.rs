@@ -17,7 +17,8 @@ use super::{
     operator::kind_to_precedence,
 };
 use crate::{
-    Context, ParserConfig as Config, ParserImpl, cursor::ParserCheckpoint, diagnostics, lexer::Kind,
+    Context, ParserConfig as Config, ParserImpl, config::LexerConfig, cursor::ParserCheckpoint,
+    diagnostics, lexer::Kind,
 };
 
 struct ArrowFunctionHead<'a> {
@@ -348,6 +349,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         let may_parse_again = !self.ctx.has_await();
         let had_module_syntax = self.module_record_builder.has_module_syntax();
         let deferred_script_errors_len = self.deferred_script_errors.len();
+        let parenthesized_targets_len = self.state.parenthesized_targets.len();
         let lparen = self.cur_start();
         self.bump_any(); // `(`
         let mut cover = Cover::new(
@@ -364,6 +366,13 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         let mentions_await = self.state.mentions_await;
         self.state.mentions_await |= outer_mentions_await;
 
+        // The list may have to be parsed again as the parameters of an async arrow function,
+        // in which `await` is a keyword. The arrow function is parsed speculatively, from
+        // the `async` checkpoint. If that fails, the first parse is put back, so that it is
+        // refined to the arguments of a call to `async` below. Starting over from `async`
+        // would parse the whole list a second time, which made the time and memory of
+        // parsing grow exponentially with the nesting depth of `async (…)`.
+        let mut arrow_rejected = false;
         if may_parse_again
             && mentions_await
             && (matches!(list, CoverList::Parameters(_))
@@ -371,8 +380,58 @@ impl<'a, C: Config> ParserImpl<'a, C> {
                 || self.at(Kind::Arrow)
                 || (self.is_ts && self.at(Kind::Colon)))
         {
+            // Move the output of the first parse out, which `rewind` cannot restore, so that
+            // it can be put back if the arrow function parse fails.
+            let after_list = self.checkpoint();
+            let fatal_error = self.fatal_error.clone();
+            let cover_elements = self.state.cover_elements.drain(base..).collect::<Vec<_>>();
+            let mentions_await = self.state.mentions_await;
+            let errors = self.errors.split_off(checkpoint.errors_len());
+            let lexer_errors = self.lexer.errors.split_off(checkpoint.lexer().errors_len());
+            let tokens = if self.lexer.config.tokens() {
+                Some(
+                    self.lexer
+                        .tokens_mut()
+                        .drain(checkpoint.lexer().tokens_len()..)
+                        .collect::<Vec<_>>(),
+                )
+            } else {
+                None
+            };
+            let comments =
+                self.lexer.trivia_builder.comments.split_off(checkpoint.lexer().comments_len());
+            let irregular_whitespaces = self
+                .lexer
+                .trivia_builder
+                .irregular_whitespaces
+                .split_off(checkpoint.lexer().irregular_whitespaces_len());
+            let cover_parenthesized =
+                self.state.cover_parenthesized.split_off(cover.parenthesized_base);
+            let parenthesized_targets =
+                self.state.parenthesized_targets.split_off(parenthesized_targets_len);
+            let deferred_script_errors =
+                self.deferred_script_errors.split_off(deferred_script_errors_len);
+            let cover_initialized_names = self
+                .state
+                .cover_initialized_name
+                .extract_if(|&start, _| start >= lparen)
+                .collect::<Vec<_>>();
+            let trailing_commas = self
+                .state
+                .trailing_commas
+                .extract_if(|&start, _| start >= lparen)
+                .collect::<Vec<_>>();
+            let (mut all_dynamic_imports, mut all_import_metas) =
+                self.module_record_builder.take_expression_records();
+            let dynamic_imports = all_dynamic_imports.split_off(checkpoint.dynamic_imports_len());
+            let import_metas = all_import_metas.split_off(checkpoint.import_metas_len());
+            for dynamic_import in all_dynamic_imports {
+                self.module_record_builder.add_dynamic_import(dynamic_import);
+            }
+            for import_meta in all_import_metas {
+                self.module_record_builder.add_import_meta(import_meta);
+            }
             // Discard what `rewind` does not restore, and parse the list as parameters.
-            self.state.cover_elements.truncate(base);
             self.state.cover_initialized_name.retain(|&start, _| start < lparen);
             self.state.trailing_commas.retain(|&start, _| start < lparen);
             self.deferred_script_errors.truncate(deferred_script_errors_len);
@@ -380,11 +439,61 @@ impl<'a, C: Config> ParserImpl<'a, C> {
                 self.module_record_builder.unset_module_syntax();
             }
             self.rewind(checkpoint);
-            return self
-                .parse_possible_parenthesized_arrow_function_expression(
-                    allow_return_type_in_arrow_function,
-                )
-                .map(|arrow| (arrow, true));
+            let arrow = self.parse_possible_parenthesized_arrow_function_expression(
+                allow_return_type_in_arrow_function,
+            );
+            match arrow {
+                Some(arrow) => {
+                    // The list is the parameters of an async arrow function.
+                    return Some((arrow, true));
+                }
+                // The list was refined to parameters, which cannot be put back as call
+                // arguments. `async` is an identifier, and the caller parses the call.
+                None if matches!(list, CoverList::Parameters(_)) => return None,
+                None => {
+                    // Put the first parse back, and refine it to call arguments below.
+                    self.rewind(after_list);
+                    self.fatal_error = fatal_error;
+                    self.errors.truncate(checkpoint.errors_len());
+                    self.errors.extend(errors);
+                    self.lexer.errors.truncate(checkpoint.lexer().errors_len());
+                    self.lexer.errors.extend(lexer_errors);
+                    if let Some(tokens) = tokens {
+                        self.lexer.tokens_mut().truncate(checkpoint.lexer().tokens_len());
+                        self.lexer.tokens_mut().extend(tokens);
+                    }
+                    self.lexer.trivia_builder.comments.split_off(checkpoint.lexer().comments_len());
+                    for comment in comments {
+                        self.lexer.trivia_builder.comments.push(comment);
+                    }
+                    self.lexer
+                        .trivia_builder
+                        .irregular_whitespaces
+                        .truncate(checkpoint.lexer().irregular_whitespaces_len());
+                    self.lexer.trivia_builder.irregular_whitespaces.extend(irregular_whitespaces);
+                    self.state.cover_elements.truncate(base);
+                    self.state.cover_elements.extend(cover_elements);
+                    self.state.cover_parenthesized.truncate(cover.parenthesized_base);
+                    self.state.cover_parenthesized.extend(cover_parenthesized);
+                    self.state.parenthesized_targets.truncate(parenthesized_targets_len);
+                    self.state.parenthesized_targets.extend(parenthesized_targets);
+                    self.state.mentions_await = mentions_await;
+                    self.deferred_script_errors.extend(deferred_script_errors);
+                    self.state.cover_initialized_name.extend(cover_initialized_names);
+                    self.state.trailing_commas.extend(trailing_commas);
+                    self.module_record_builder.truncate_expression_records(
+                        checkpoint.dynamic_imports_len(),
+                        checkpoint.import_metas_len(),
+                    );
+                    for dynamic_import in dynamic_imports {
+                        self.module_record_builder.add_dynamic_import(dynamic_import);
+                    }
+                    for import_meta in import_metas {
+                        self.module_record_builder.add_import_meta(import_meta);
+                    }
+                    arrow_rejected = true;
+                }
+            }
         }
 
         match list {
@@ -405,8 +514,9 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         if self.fatal_error.is_some() {
             return Some((self.abandon_cover(cover), false));
         }
-        if let Some(arrow) =
-            self.try_parse_cover_arrow_function(cover, allow_return_type_in_arrow_function)
+        if !arrow_rejected
+            && let Some(arrow) =
+                self.try_parse_cover_arrow_function(cover, allow_return_type_in_arrow_function)
         {
             if is_escaped {
                 self.error(diagnostics::escaped_keyword(async_span));
