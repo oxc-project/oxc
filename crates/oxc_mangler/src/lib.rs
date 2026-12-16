@@ -660,7 +660,7 @@ impl<'a> SlotLiveness<'a, '_> {
         let declared_scope_id =
             ast_nodes.get_node(scoping.symbol_declaration(symbol_id)).scope_id();
 
-        let mut mark_live = |mut used_scope_id: ScopeId| {
+        let mut mark_live = move |mut used_scope_id: ScopeId| {
             if used_scope_id == scope_id || is_ancestor(used_scope_id) {
                 return;
             }
@@ -821,6 +821,7 @@ impl<'a> SlotAssignment<'a> {
                 None
             };
 
+            let ancestors = ancestor_of.as_slice();
             let mut next_slot = 0;
             for &symbol_id in &tmp_bindings {
                 debug_assert_eq!(scoping.symbol_scope_id(symbol_id), scope_id);
@@ -845,8 +846,8 @@ impl<'a> SlotAssignment<'a> {
                 let assigned_slot = next_slot as Slot;
                 slots[symbol_id.index()] = assigned_slot;
                 if mark_descendants {
-                    liveness.mark(symbol_id, live, scope_id, catch_body_scope_id, |used| {
-                        ancestor_of[used.index()] == Some(scope_id)
+                    liveness.mark(symbol_id, live, scope_id, catch_body_scope_id, move |used| {
+                        ancestors[used.index()] == Some(scope_id)
                     });
                 }
                 next_slot += 1;
