@@ -1528,6 +1528,25 @@ fn jsx_sequence_expression() {
 }
 
 #[test]
+fn jsx_element_as_member_object_or_callee() {
+    for (source, expected) in [
+        ("(<div />).x", "(<div />).x;\n"),
+        ("(<div />)[0]", "(<div />)[0];\n"),
+        ("(<div />)?.x", "(<div />)?.x;\n"),
+        ("(<div />)()", "(<div />)();\n"),
+        ("(<div />)`a`", "(<div />)`a`;\n"),
+        ("new (<div />)()", "new (<div />)();\n"),
+        ("(<div />)!", "(<div />)!;\n"),
+        ("(<></>).x", "(<></>).x;\n"),
+        ("(<div />).toString()", "(<div />).toString();\n"),
+        ("x = <div />", "x = <div />;\n"),
+        ("f(<div />)", "f(<div />);\n"),
+    ] {
+        test(source, expected);
+    }
+}
+
+#[test]
 fn jsx_attribute_with_lone_surrogate_value() {
     use oxc_span::SourceType;
     use oxc_str::{JSStr, JSStrBuilder};
