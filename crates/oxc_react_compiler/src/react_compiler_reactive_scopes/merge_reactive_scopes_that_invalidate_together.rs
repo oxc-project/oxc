@@ -498,6 +498,7 @@ fn can_merge_scopes<'a>(
             reactive: true,
             path: ArenaVec::new_in(&env.allocator),
             span: None,
+            dropped_conditional_continuation: false,
         })
         .collect();
 
@@ -617,6 +618,7 @@ fn inherit_dependencies<'a>(
                                 reactive: operand.reactive,
                                 path: ArenaVec::new_in(&env.allocator),
                                 span: operand.span,
+                                dropped_conditional_continuation: false,
                             },
                             env,
                         );

@@ -2852,14 +2852,31 @@ fn ox_codegen_dependency<'a>(
     let span = dep.span.unwrap_or_default();
     let mut object =
         oxc_ast::ast::Expression::new_identifier(span, ox_str(&cx.ast, &name), &cx.ast);
-    if !dep.path.is_empty() {
-        let has_optional = dep.path.iter().any(|p| p.optional);
+    // A dependency whose conditionally evaluated non-optional continuation was
+    // dropped keeps the full path for validation and merging, but the cache
+    // guard reads only up to (excluding) its last optional entry. Unlike the TS
+    // implementation, keying the cache on the optional guard's result cannot
+    // distinguish a short circuit from a missing property and would reuse a
+    // value computed without evaluating the dropped continuation, hiding a
+    // later throwing access; keying on the guard's input invalidates the cache
+    // whenever the short-circuit status can change.
+    let path: &[crate::react_compiler_hir::DependencyPathEntry<'_>] =
+        if dep.dropped_conditional_continuation {
+            match dep.path.iter().rposition(|p| p.optional) {
+                Some(index) => &dep.path[..index],
+                None => &dep.path,
+            }
+        } else {
+            &dep.path
+        };
+    if !path.is_empty() {
+        let has_optional = path.iter().any(|p| p.optional);
         // Build every member as a plain member expression carrying its own optional
         // flag. In oxc, an optional chain like `a.b?.c.d?.e` is a single
         // `ChainExpression` wrapping the outermost member, with inner members being
         // plain members whose `optional` flags are preserved. Wrapping each step in
         // its own `ChainExpression` would force spurious parens such as `(((a.b)?.c).d)?.e`.
-        for path_entry in &dep.path {
+        for path_entry in path {
             let member = ox_property_member(
                 cx,
                 object,
