@@ -519,8 +519,10 @@ impl<'a> Normalize {
                 {
                     return;
                 }
-                new_expr.pure =
-                    is_pure_global_constructor(ident.name.as_str(), &new_expr.arguments, ctx);
+                if is_pure_global_constructor(ident.name.as_str(), &new_expr.arguments, ctx) {
+                    new_expr.pure = true;
+                    ctx.notice_change();
+                }
                 return;
             }
             // Typed arrays allocate a zeroed buffer and run no user code when the
