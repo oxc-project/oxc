@@ -84,7 +84,7 @@ pub fn try_fold_known_global_methods<'a>(
         }
         "substring" | "slice" => try_fold_string_substring_or_slice(arguments, object, ctx),
         "indexOf" | "lastIndexOf" => try_fold_string_index_of(arguments, name, object, ctx),
-        "charAt" => try_fold_string_char_at(arguments, object, ctx),
+        "at" | "charAt" => try_fold_string_char_at(arguments, name, object, ctx),
         "charCodeAt" | "codePointAt" => try_fold_string_char_code(arguments, name, object, ctx),
         "startsWith" => try_fold_starts_with(arguments, object, ctx),
         "replace" | "replaceAll" => try_fold_string_replace(arguments, name, object, ctx),
@@ -275,30 +275,31 @@ mod substring_tests {
 
 fn try_fold_string_char_at<'a>(
     args: &ArenaVec<'a, Argument<'a>>,
+    name: &str,
     object: &Expression<'a>,
     ctx: &impl ConstantEvaluationCtx<'a>,
 ) -> Option<ConstantValue<'a>> {
     if args.len() > 1 {
         return None;
     }
-    let Expression::StringLiteral(s) = object else { return None };
-    let char_at_index = match args.first() {
-        Some(Argument::SpreadElement(_)) => return None,
-        Some(arg @ match_expression!(Argument)) => {
-            Some(arg.to_expression().get_side_free_number_value(ctx)?)
-        }
-        None => None,
+    let Expression::StringLiteral(string) = object else { return None };
+    let mut index = match args.first() {
+        Some(arg) => arg.as_expression()?.get_side_free_number_value(ctx)?.to_integer_or_infinity(),
+        None => 0.0,
     };
+    if name == "at" && index < 0.0 {
+        index += string.value.len_utf16() as f64;
+    }
 
     // The result is the single code unit at the position, which may be one half
     // of a surrogate pair.
-    // A position out of range gives the empty string.
-    let result = match s.value.char_code_at(char_at_index) {
+    let result = match string.value.char_code_at(Some(index)) {
         Some(unit) => {
             let mut result = JSStrBuilder::with_capacity_in(3, ctx);
             result.push_code_unit(unit as u16);
             result.into_js_str()
         }
+        None if name == "at" => return Some(ConstantValue::Undefined),
         None => JSStr::empty(),
     };
     Some(ConstantValue::String(result))
