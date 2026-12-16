@@ -1105,6 +1105,25 @@ fn test_fold_string_from_char_code() {
 }
 
 #[test]
+fn test_fold_string_from_code_point() {
+    test("x = String.fromCodePoint()", "x = ''");
+    test("x = String.fromCodePoint(97)", "x = 'a'");
+    test("x = String.fromCodePoint('97', 0x1F9C0, 0x10FFFF)", "x = 'a\u{1F9C0}\u{10FFFF}'");
+    test("x = String.fromCodePoint(-0)", "x = '\\0'");
+    test("x = String.fromCodePoint(0xD800)", "x = '\\ud800'");
+    test("x = String.fromCodePoint(0xD83E, 0xDDC0)", "x = '\u{1F9C0}'");
+
+    test_same("x = String.fromCodePoint(97, -1)");
+    test_same("x = String.fromCodePoint(1.5)");
+    test_same("x = String.fromCodePoint(0x110000)");
+    test_same("x = String.fromCodePoint(NaN)");
+    test_same("x = String.fromCodePoint(97n)");
+    test_same("x = String.fromCodePoint(...args)");
+    test_same("x = String.fromCodePoint((foo(), 97))");
+    test_same("function f(String) { return String.fromCodePoint(97) }");
+}
+
+#[test]
 fn string_concat_preserves_coercion_order() {
     test_same(r#"x = "\uD800".concat(a, b())"#);
     test_same(r#"x = "\uD800".concat(a, b()).concat("tail")"#);
