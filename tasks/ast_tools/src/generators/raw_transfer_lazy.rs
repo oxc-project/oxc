@@ -1037,9 +1037,9 @@ fn generate_primitive(primitive_def: &PrimitiveDef, state: &mut State, schema: &
         "JSStr" => {
             js_str_body = format!(
                 "
-                const {{ buffer }} = ast;
-                if (buffer[pos + 12] === 0) return constructStr(pos, ast);
-                const {{ int32 }} = buffer;
+                const uint8 = ast.buffer;
+                if (uint8[pos + 12] === 0) return constructStr(pos, ast);
+                const {{ int32 }} = uint8;
                 {WTF8_DESERIALIZER_BODY}
             "
             );

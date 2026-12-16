@@ -1105,7 +1105,6 @@ fn generate_primitive(primitive_def: &PrimitiveDef, code: &mut String, schema: &
             write_it!(code, "
                 const deserializeJSStrSlow = (pos, strPos, strLen) => {{
                     if (uint8[pos + 12] === 0) return deserializeStrSlow(strPos, strLen);
-                    const buffer = uint8;
                     {WTF8_DESERIALIZER_BODY}
                 }};
             ");
@@ -1254,7 +1253,7 @@ static STR_SLOW_DESERIALIZER_BODY: &str = "
 ";
 
 /// Decode canonical WTF-8 into a JavaScript string, including lone surrogates.
-/// The caller provides `buffer`, `int32`, and the address of a `JSStr` in `pos`.
+/// The caller provides `uint8`, `int32`, and the address of a `JSStr` in `pos`.
 /// UTF-8 values use the existing string decoder before reaching this slow path.
 pub(super) static WTF8_DESERIALIZER_BODY: &str = "
     const pos32 = pos >> 2,
@@ -1263,18 +1262,18 @@ pub(super) static WTF8_DESERIALIZER_BODY: &str = "
     const end = pos + len;
     let out = '';
     while (pos < end) {
-        const first = buffer[pos++];
+        const first = uint8[pos++];
         let codePoint;
         if (first < 0x80) {
             codePoint = first;
         } else if (first < 0xE0) {
-            codePoint = ((first & 0x1F) << 6) | (buffer[pos++] & 0x3F);
+            codePoint = ((first & 0x1F) << 6) | (uint8[pos++] & 0x3F);
         } else if (first < 0xF0) {
             codePoint = ((first & 0x0F) << 12)
-                | ((buffer[pos++] & 0x3F) << 6) | (buffer[pos++] & 0x3F);
+                | ((uint8[pos++] & 0x3F) << 6) | (uint8[pos++] & 0x3F);
         } else {
-            codePoint = ((first & 7) << 18) | ((buffer[pos++] & 0x3F) << 12)
-                | ((buffer[pos++] & 0x3F) << 6) | (buffer[pos++] & 0x3F);
+            codePoint = ((first & 7) << 18) | ((uint8[pos++] & 0x3F) << 12)
+                | ((uint8[pos++] & 0x3F) << 6) | (uint8[pos++] & 0x3F);
         }
         // Unlike UTF-8 decoders, `fromCodePoint` preserves surrogate code points
         out += String.fromCodePoint(codePoint);

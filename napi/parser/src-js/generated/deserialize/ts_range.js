@@ -5706,26 +5706,25 @@ const deserializeWith = (
     int32[pos >> 2] === 0 ? null : deserializeTSTypeParameterInstantiation(int32[pos >> 2]),
   deserializeJSStrSlow = (pos, strPos, strLen) => {
     if (uint8[pos + 12] === 0) return deserializeStrSlow(strPos, strLen);
-    let buffer = uint8,
-      pos32 = pos >> 2,
+    let pos32 = pos >> 2,
       len = int32[pos32 + 2];
     pos = int32[pos32];
     let end = pos + len,
       out = "";
     for (; pos < end;) {
-      let first = buffer[pos++],
+      let first = uint8[pos++],
         codePoint;
       codePoint =
         first < 128
           ? first
           : first < 224
-            ? ((first & 31) << 6) | (buffer[pos++] & 63)
+            ? ((first & 31) << 6) | (uint8[pos++] & 63)
             : first < 240
-              ? ((first & 15) << 12) | ((buffer[pos++] & 63) << 6) | (buffer[pos++] & 63)
+              ? ((first & 15) << 12) | ((uint8[pos++] & 63) << 6) | (uint8[pos++] & 63)
               : ((first & 7) << 18)
-                | ((buffer[pos++] & 63) << 12)
-                | ((buffer[pos++] & 63) << 6)
-                | (buffer[pos++] & 63);
+                | ((uint8[pos++] & 63) << 12)
+                | ((uint8[pos++] & 63) << 6)
+                | (uint8[pos++] & 63);
       // Unlike UTF-8 decoders, `fromCodePoint` preserves surrogate code points
       out += String.fromCodePoint(codePoint);
     }

@@ -13372,9 +13372,9 @@ function constructOptionBoxTSTypeParameterInstantiation(pos, ast) {
 }
 
 function constructJSStr(pos, ast) {
-  const { buffer } = ast;
-  if (buffer[pos + 12] === 0) return constructStr(pos, ast);
-  const { int32 } = buffer;
+  const uint8 = ast.buffer;
+  if (uint8[pos + 12] === 0) return constructStr(pos, ast);
+  const { int32 } = uint8;
 
   const pos32 = pos >> 2,
     len = int32[pos32 + 2];
@@ -13382,20 +13382,20 @@ function constructJSStr(pos, ast) {
   const end = pos + len;
   let out = "";
   while (pos < end) {
-    const first = buffer[pos++];
+    const first = uint8[pos++];
     let codePoint;
     if (first < 0x80) {
       codePoint = first;
     } else if (first < 0xe0) {
-      codePoint = ((first & 0x1f) << 6) | (buffer[pos++] & 0x3f);
+      codePoint = ((first & 0x1f) << 6) | (uint8[pos++] & 0x3f);
     } else if (first < 0xf0) {
-      codePoint = ((first & 0x0f) << 12) | ((buffer[pos++] & 0x3f) << 6) | (buffer[pos++] & 0x3f);
+      codePoint = ((first & 0x0f) << 12) | ((uint8[pos++] & 0x3f) << 6) | (uint8[pos++] & 0x3f);
     } else {
       codePoint =
         ((first & 7) << 18)
-        | ((buffer[pos++] & 0x3f) << 12)
-        | ((buffer[pos++] & 0x3f) << 6)
-        | (buffer[pos++] & 0x3f);
+        | ((uint8[pos++] & 0x3f) << 12)
+        | ((uint8[pos++] & 0x3f) << 6)
+        | (uint8[pos++] & 0x3f);
     }
     // Unlike UTF-8 decoders, `fromCodePoint` preserves surrogate code points
     out += String.fromCodePoint(codePoint);
