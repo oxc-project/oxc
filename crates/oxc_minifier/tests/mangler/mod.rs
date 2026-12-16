@@ -548,6 +548,11 @@ fn reused_slot_becomes_live_in_a_nested_scope() {
          function c(slot_0) { return slot_0 }",
         &MangleOptions { debug: true, ..MangleOptions::default() },
     );
+    test(
+        "function outer(captured) { return () => () => inner => () => captured + inner }",
+        "function outer(slot_0) { return () => () => slot_1 => () => slot_0 + slot_1 }",
+        &MangleOptions { debug: true, ..MangleOptions::default() },
+    );
 }
 
 #[test]
