@@ -988,6 +988,11 @@ parser_diagnostics! {
         ts_error("1015", "A parameter cannot have a question mark and an initializer.").with_label(span)
     };
 
+    parameter_initializer_in_signature(span: Span) => {
+        ts_error("2371", "A parameter initializer is only allowed in a function or constructor implementation.")
+            .with_label(span)
+    };
+
     can_only_appear_on_a_type_parameter_of_a_class_interface_or_type_alias(modifier: ModifierKind, span: Span) => {
         ts_error("1274", format!("'{modifier}' modifier can only appear on a type parameter of a class, interface or type alias."))
             .with_label(span)
