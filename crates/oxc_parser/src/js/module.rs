@@ -424,7 +424,8 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         start: u32,
     ) -> ArenaBox<'a, TSNamespaceExportDeclaration<'a>> {
         self.expect(Kind::Namespace);
-        let id = self.parse_identifier_name();
+        let binding = self.parse_binding_identifier();
+        let id = IdentifierName::new(binding.span, binding.name, self);
         self.asi();
         if self.ctx.has_top_level() {
             self.module_record_builder.set_module_syntax();

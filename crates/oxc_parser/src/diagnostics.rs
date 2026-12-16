@@ -1260,6 +1260,14 @@ parser_diagnostics! {
         .with_label(span)
     };
 
+    class_implements(span: Span) => {
+        ts_error(
+            "2500",
+            "A class can only implement an identifier/qualified-name with optional type arguments.",
+        )
+        .with_label(span)
+    };
+
     empty_extends_clause(span: Span) => {
         ts_error("1097", "'extends' list cannot be empty.").with_label(span)
     };

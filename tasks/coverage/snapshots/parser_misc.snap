@@ -1,7 +1,7 @@
 parser_misc Summary:
-AST Parsed     : 214/214 (100.00%)
-Positive Passed: 214/214 (100.00%)
-Negative Passed: 369/369 (100.00%)
+AST Parsed     : 215/215 (100.00%)
+Positive Passed: 215/215 (100.00%)
+Negative Passed: 373/373 (100.00%)
 
   × TS(1029): 'declare' modifier must precede 'abstract' modifier.
    ╭─[misc/fail/abstract-declare-property-order.ts:2:14]
@@ -1717,6 +1717,30 @@ Negative Passed: 369/369 (100.00%)
    ·   ╰── `,` or `]` expected
    ╰────
 
+  × TS(2500): A class can only implement an identifier/qualified-name with optional type arguments.
+   ╭─[misc/fail/implements-expression.ts:1:20]
+ 1 │ class C implements this.Base, true, null {}
+   ·                    ────
+   ╰────
+
+  × TS(2500): A class can only implement an identifier/qualified-name with optional type arguments.
+   ╭─[misc/fail/implements-expression.ts:1:31]
+ 1 │ class C implements this.Base, true, null {}
+   ·                               ────
+   ╰────
+
+  × TS(2500): A class can only implement an identifier/qualified-name with optional type arguments.
+   ╭─[misc/fail/implements-expression.ts:1:37]
+ 1 │ class C implements this.Base, true, null {}
+   ·                                     ────
+   ╰────
+
+  × Unexpected token
+   ╭─[misc/fail/implements-reserved.ts:1:20]
+ 1 │ class C implements return {}
+   ·                    ──────
+   ╰────
+
   × Expected `from` but found `string`
    ╭─[misc/fail/import-defer-without-from.js:1:14]
  1 │ import defer 'module';
@@ -1929,6 +1953,12 @@ Negative Passed: 369/369 (100.00%)
  1 │ import unknown 'module';
    ·                ────┬───
    ·                    ╰── `from` expected
+   ╰────
+
+  × Identifier expected. 'const' is a reserved word that cannot be used here.
+   ╭─[misc/fail/index-signature-reserved.ts:1:23]
+ 1 │ export interface I { [const: string]: string }
+   ·                       ─────
    ╰────
 
   × TS(2368): Type parameter name cannot be 'string'
@@ -2220,6 +2250,12 @@ Negative Passed: 369/369 (100.00%)
  1 │ const foo = 1 ? 2
    ·               ┬
    ·               ╰── Conditional starts here
+   ╰────
+
+  × Identifier expected. 'default' is a reserved word that cannot be used here.
+   ╭─[misc/fail/namespace-export-reserved.d.ts:1:32]
+ 1 │ export {}; export as namespace default;
+   ·                                ───────
    ╰────
 
   × Invalid characters after number
