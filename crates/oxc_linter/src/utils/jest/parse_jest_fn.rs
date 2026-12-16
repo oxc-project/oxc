@@ -181,7 +181,7 @@ fn parse_jest_expect_fn_call<'a>(
     is_type_of: bool,
 ) -> Option<ParsedJestFnCall<'a>> {
     let ExpectFnCallOptions { call_expr, members, name, local, head, node, ctx } = options;
-    let (modifiers, matcher, mut expect_error) = match find_modifiers_and_matcher(&members) {
+    let (modifiers, matcher, mut expect_error) = match find_modifiers_and_matcher(&members, &head) {
         Ok((modifier, matcher)) => (modifier, matcher, None),
         Err(e) => (vec![], None, Some(e)),
     };
@@ -257,6 +257,7 @@ impl ModifierName {
 
 fn find_modifiers_and_matcher(
     members: &[KnownMemberExpressionProperty],
+    head: &KnownMemberExpressionProperty,
 ) -> Result<ModifiersAndMatcherIndex, ExpectError> {
     let mut modifiers: Vec<usize> = vec![];
 
@@ -266,6 +267,19 @@ fn find_modifiers_and_matcher(
         if matches!(member.parent_kind, Some(KnownMemberExpressionParentKind::Member))
             && matches!(member.grandparent_kind, Some(KnownMemberExpressionParentKind::Call))
         {
+            // The called first member of a static `expect.x` access can be a
+            // Vitest expect API method (`expect.poll`, `expect.element`,
+            // `expect.soft`), which wraps the expected value and keeps the
+            // chain going to the actual matcher, e.g.
+            // `expect.poll(fn).toEqual(x)` has `toEqual` as its matcher.
+            if index == 0
+                && matches!(head.parent_kind, Some(KnownMemberExpressionParentKind::Member))
+                && member
+                    .name()
+                    .is_some_and(|name| matches!(name.as_ref(), "poll" | "element" | "soft"))
+            {
+                continue;
+            }
             let matcher = Some(index);
             return Ok((modifiers, matcher));
         }
