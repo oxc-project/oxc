@@ -1,6 +1,18 @@
 use oxc_semantic::SymbolFlags;
+use oxc_span::SourceType;
 
 use crate::util::SemanticTester;
+
+#[test]
+fn test_namespace_export_module_detection() {
+    let source_type = SourceType::d_ts().with_unambiguous(true);
+    let tester = SemanticTester::new("export as namespace UMD;", source_type);
+    let result = tester.build_with_errors();
+    assert!(result.semantic.source_type().is_script());
+    assert_eq!(result.diagnostics[0].code.to_string(), "TS(1314)");
+
+    SemanticTester::new("export as namespace UMD; export {};", source_type).build();
+}
 
 #[test]
 fn test_nested_ambient_module_declaration() {

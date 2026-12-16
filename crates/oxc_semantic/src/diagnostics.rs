@@ -363,6 +363,16 @@ pub fn nested_ambient_module_declaration(span: Span) -> OxcDiagnostic {
 }
 
 #[cold]
+pub fn global_export_in_script(span: Span) -> OxcDiagnostic {
+    ts_error("1314", "Global module exports may only appear in module files.").with_label(span)
+}
+
+#[cold]
+pub fn global_export_in_implementation(span: Span) -> OxcDiagnostic {
+    ts_error("1315", "Global module exports may only appear in declaration files.").with_label(span)
+}
+
+#[cold]
 pub fn global_scope_augmentation_should_have_declare_modifier(span: Span) -> OxcDiagnostic {
     ts_error(
         "2670",

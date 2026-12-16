@@ -2,8 +2,8 @@ commit: 017fbdf9
 
 parser_babel Summary:
 AST Parsed     : 2381/2384 (99.87%)
-Positive Passed: 2358/2384 (98.91%)
-Negative Passed: 1940/1957 (99.13%)
+Positive Passed: 2357/2384 (98.87%)
+Negative Passed: 1941/1957 (99.18%)
 Expect Syntax Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/class/invalid-declare-name-eval-arguments/input.ts
 
 Expect Syntax Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/conditional/arrow-return-type-unambiguous/input.ts
@@ -15,8 +15,6 @@ Expect Syntax Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/ty
 Expect Syntax Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/decorators/type-arguments-invalid/input.ts
 
 Expect Syntax Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/export/equals-in-script/input.ts
-
-Expect Syntax Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/export/invalid-as-namespace-duplicate-identifier/input.ts
 
 Expect Syntax Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/import/equals-in-script/input.ts
 
@@ -376,6 +374,14 @@ Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/typesc
  5 │     private static f();
    ·                    ─
  6 │ }
+   ╰────
+
+Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/export/as-namespace/input.ts
+
+  × TS(1315): Global module exports may only appear in declaration files.
+   ╭─[babel/packages/babel-parser/test/fixtures/typescript/export/as-namespace/input.ts:1:1]
+ 1 │ export as namespace A;
+   · ──────────────────────
    ╰────
 
 Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/function/declare-pattern-parameters/input.ts
@@ -16421,6 +16427,13 @@ Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/typesc
    ·               ───
    ╰────
   help: Did you mean `export { "b" as c } from 'some-module'`?
+
+  × TS(1315): Global module exports may only appear in declaration files.
+   ╭─[babel/packages/babel-parser/test/fixtures/typescript/export/invalid-as-namespace-duplicate-identifier/input.ts:1:1]
+ 1 │ export as namespace foo;
+   · ────────────────────────
+ 2 │ 
+   ╰────
 
   × Expected `from` but found `{`
    ╭─[babel/packages/babel-parser/test/fixtures/typescript/export/invalid-export-type-star-as-and-named/input.ts:1:21]

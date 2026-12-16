@@ -172,6 +172,17 @@ pub fn check_ts_namespace_declaration<'a>(
     check_ts_export_assignment_in_namespace_decl(decl, ctx);
 }
 
+pub fn check_namespace_export(decl: &TSNamespaceExportDeclaration<'_>, ctx: &SemanticBuilder<'_>) {
+    if !matches!(ctx.ancestry().parent_kind(), AstKind::Program(_)) {
+        return;
+    }
+    if !ctx.source_type.is_module() {
+        ctx.error(diagnostics::global_export_in_script(decl.span));
+    } else if !ctx.source_type.is_typescript_definition() {
+        ctx.error(diagnostics::global_export_in_implementation(decl.span));
+    }
+}
+
 pub fn check_ts_global_declaration<'a>(decl: &TSGlobalDeclaration<'a>, ctx: &SemanticBuilder<'a>) {
     check_ts_module_or_global_declaration(decl.span, ctx);
 
