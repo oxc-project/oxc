@@ -350,6 +350,30 @@ fn test_fold_string_char_code_at() {
 }
 
 #[test]
+fn test_fold_string_code_point_at() {
+    test_value("'abc'.codePointAt()", "97");
+    test_value("'abc'.codePointAt('1.9')", "98");
+    test_value("'abc'.codePointAt(-0.5)", "97");
+    test_value("'abc'.codePointAt(NaN)", "97");
+    test_value("'abc'.codePointAt(1, 2)", "98");
+    test_value("''.codePointAt(0)", "void 0");
+    test_value("'abc'.codePointAt(-1)", "void 0");
+    test_value("'abc'.codePointAt(Infinity)", "void 0");
+    test_value("'é'.codePointAt(1)", "void 0");
+    test_value("'😀'.codePointAt(0)", "128512");
+    test_value("'😀'.codePointAt(1)", "56832");
+    test_value("'😀x'.codePointAt(2)", "120");
+    test_value("'\\uD800x'.codePointAt(0)", "55296");
+    test_value("'\\uDC00'.codePointAt(0)", "56320");
+    test_same_value("str.codePointAt(0)");
+    test_same_value("'abc'.codePointAt(y)");
+    test_same_value("'abc'.codePointAt(1n)");
+    test_same_value("'abc'.codePointAt(...args)");
+    test_same_value("'abc'.codePointAt(void f())");
+    test_same_value("'abc'.codePointAt(0, f())");
+}
+
+#[test]
 fn test_fold_string_split_index() {
     test(r#"export const y = "11.14.0".split(".")[0]"#, r#"export const y = "11""#);
     test_value("'11.14.0'.split('.')[1]", "'14'");
