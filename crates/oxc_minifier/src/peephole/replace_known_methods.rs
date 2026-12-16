@@ -514,10 +514,11 @@ impl<'a> PeepholeOptimizations {
     }
 
     /// Escape a string value as template literal raw text.
-    /// Raw text is source, so a lone surrogate is written as a `\u` escape.
+    /// Raw text is source, so a lone surrogate is written as a `\u` escape
+    /// and a NUL as `\0`, or `\x00` before a digit.
     pub fn escape_string_for_template_literal(value: JSStr<'a>) -> Cow<'a, str> {
         if let Some(s) = value.as_str()
-            && !s.contains(['\\', '`', '\r'])
+            && !s.contains(['\\', '`', '\r', '\0'])
             && !s.contains("${")
         {
             return Cow::Borrowed(s);
@@ -561,6 +562,20 @@ impl<'a> PeepholeOptimizations {
                 Some('\\') => Some("\\\\"),
                 Some('`') => Some("\\`"),
                 Some('\r') => Some("\\r"),
+                // A raw NUL byte can truncate the output for consumers that treat source
+                // text as a C string, so escape it. A digit after `\0` would form a legacy
+                // octal escape, which is a syntax error in a template literal.
+                Some('\0') => {
+                    // `\x00` keeps a following digit separate.
+                    if chars
+                        .peek()
+                        .is_some_and(|&next| next.to_char().is_some_and(|c| c.is_ascii_digit()))
+                    {
+                        Some("\\x00")
+                    } else {
+                        Some("\\0")
+                    }
+                }
                 Some('$') if chars.peek().is_some_and(|&next| next == '{') => Some("\\$"),
                 _ => None,
             };
