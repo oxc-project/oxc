@@ -159,9 +159,6 @@ pub static NOT_SUPPORTED_ERROR_CODES: phf::Set<&'static str> = phf::phf_set![
     "1323", // Dynamic imports are only supported when the '--module' flag is set to 'es2020', 'es2022', 'esnext', 'commonjs', 'amd', 'system', 'umd', 'node16', 'node18', 'node20', or 'nodenext'.
     "1324", // Dynamic imports only support a second argument when the '--module' option is set to 'esnext', 'node16', 'node18', 'node20', 'nodenext', or 'preserve'.
     "1329", // 'dec' accepts too few arguments to be used as a decorator here. Did you mean to call it first and write '@dec()'?
-    "1330", // A property of an interface or type literal whose type is a 'unique symbol' type must be 'readonly'.
-    "1331", // A property of a class whose type is a 'unique symbol' type must be both 'static' and 'readonly'.
-    "1332", // A variable whose type is a 'unique symbol' type must be 'const'.
     "1333", // 'unique symbol' types may not be used on a variable declaration with a binding name.
     "1335", // 'unique symbol' types are not allowed here.
     "1337", // An index signature parameter type cannot be a literal type or generic type. Consider using a mapped object type instead.

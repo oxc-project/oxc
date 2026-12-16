@@ -1,9 +1,9 @@
 commit: 9cb19ed1
 
 parser_typescript Summary:
-AST Parsed     : 10149/10155 (99.94%)
-Positive Passed: 10137/10155 (99.82%)
-Negative Passed: 1754/2835 (61.87%)
+AST Parsed     : 10148/10154 (99.94%)
+Positive Passed: 10136/10154 (99.82%)
+Negative Passed: 1755/2836 (61.88%)
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/FunctionDeclaration3.ts
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/FunctionDeclaration4.ts
@@ -2160,7 +2160,7 @@ Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conforma
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/types/union/unionTypeWithIndexSignature.ts
 
-Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/types/uniqueSymbol/uniqueSymbolsErrors.ts
+Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/types/uniqueSymbol/uniqueSymbolsDeclarationsInJsErrors.ts
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/types/uniqueSymbol/uniqueSymbolsPropertyNames.ts
 
@@ -34120,3 +34120,59 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
    ·            ──
  2 │ type T2<out out> = T2 // Error: circularly references 
    ╰────
+
+  × TS(1332): A variable whose type is a 'unique symbol' type must be 'const'.
+   ╭─[typescript/tsc/testdata/tests/cases/conformance/types/uniqueSymbol/uniqueSymbolsErrors.ts:4:13]
+ 3 │ declare const {}: unique symbol;
+ 4 │ declare let invalidLetType: unique symbol;
+   ·             ──────────────
+ 5 │ declare var invalidVarType: unique symbol;
+   ╰────
+
+  × TS(1332): A variable whose type is a 'unique symbol' type must be 'const'.
+   ╭─[typescript/tsc/testdata/tests/cases/conformance/types/uniqueSymbol/uniqueSymbolsErrors.ts:5:13]
+ 4 │ declare let invalidLetType: unique symbol;
+ 5 │ declare var invalidVarType: unique symbol;
+   ·             ──────────────
+ 6 │ 
+   ╰────
+
+  × TS(1331): A property of a class whose type is a 'unique symbol' type must be both 'static' and 'readonly'.
+    ╭─[typescript/tsc/testdata/tests/cases/conformance/types/uniqueSymbol/uniqueSymbolsErrors.ts:20:14]
+ 19 │ 
+ 20 │     readonly invalidReadonlyPropertyType: unique symbol;
+    ·              ───────────────────────────
+ 21 │     invalidPropertyType: unique symbol;
+    ╰────
+
+  × TS(1331): A property of a class whose type is a 'unique symbol' type must be both 'static' and 'readonly'.
+    ╭─[typescript/tsc/testdata/tests/cases/conformance/types/uniqueSymbol/uniqueSymbolsErrors.ts:21:5]
+ 20 │     readonly invalidReadonlyPropertyType: unique symbol;
+ 21 │     invalidPropertyType: unique symbol;
+    ·     ───────────────────
+ 22 │     invalidArgType(arg: unique symbol): void { return; }
+    ╰────
+
+  × TS(1331): A property of a class whose type is a 'unique symbol' type must be both 'static' and 'readonly'.
+    ╭─[typescript/tsc/testdata/tests/cases/conformance/types/uniqueSymbol/uniqueSymbolsErrors.ts:32:12]
+ 31 │ 
+ 32 │     static invalidStaticPropertyType: unique symbol;
+    ·            ─────────────────────────
+ 33 │     static invalidStaticArgType(arg: unique symbol): void { return; }
+    ╰────
+
+  × TS(1330): A property of an interface or type literal whose type is a 'unique symbol' type must be 'readonly'.
+    ╭─[typescript/tsc/testdata/tests/cases/conformance/types/uniqueSymbol/uniqueSymbolsErrors.ts:46:5]
+ 45 │ interface InvalidInterface {
+ 46 │     invalidPropertyType: unique symbol;
+    ·     ───────────────────
+ 47 │     invalidArgType(arg: unique symbol): void;
+    ╰────
+
+  × TS(1330): A property of an interface or type literal whose type is a 'unique symbol' type must be 'readonly'.
+    ╭─[typescript/tsc/testdata/tests/cases/conformance/types/uniqueSymbol/uniqueSymbolsErrors.ts:58:5]
+ 57 │ type InvalidTypeLiteral = {
+ 58 │     invalidPropertyType: unique symbol;
+    ·     ───────────────────
+ 59 │     invalidArgType(arg: unique symbol): void;
+    ╰────

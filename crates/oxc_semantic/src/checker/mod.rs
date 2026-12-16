@@ -104,6 +104,7 @@ pub fn check<'a>(kind: AstKind<'a>, ctx: &SemanticBuilder<'a>) {
         AstKind::JSDocUnknownType(ty) => ts::check_jsdoc_unknown_type(ty, ctx),
         AstKind::TSTypePredicate(predicate) => ts::check_ts_type_predicate(predicate, ctx),
         AstKind::TSTypeParameterDeclaration(params) => ts::check_type_parameters(params, ctx),
+        AstKind::TSTypeOperator(operator) => ts::check_unique_symbol_declaration(operator, ctx),
         AstKind::TSExternalModuleDeclaration(decl) => {
             ts::check_ts_external_module_declaration(decl, ctx);
         }

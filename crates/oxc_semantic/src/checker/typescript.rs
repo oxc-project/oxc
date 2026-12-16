@@ -140,6 +140,37 @@ pub fn check_ts_infer_type<'a>(infer_type: &TSInferType<'a>, ctx: &SemanticBuild
     }
 }
 
+pub fn check_unique_symbol_declaration(operator: &TSTypeOperator<'_>, ctx: &SemanticBuilder<'_>) {
+    if operator.operator != TSTypeOperatorOperator::Unique
+        || !matches!(operator.type_annotation, TSType::TSSymbolKeyword(_))
+    {
+        return;
+    }
+    let mut ancestors = ctx
+        .ancestry()
+        .ancestor_kinds()
+        .skip_while(|kind| matches!(kind, AstKind::TSParenthesizedType(_)));
+    if !matches!(ancestors.next(), Some(AstKind::TSTypeAnnotation(_))) {
+        return;
+    }
+    match ancestors.next() {
+        Some(AstKind::VariableDeclarator(decl)) => {
+            if let Some(AstKind::VariableDeclaration(var)) = ancestors.next()
+                && !var.kind.is_const()
+            {
+                ctx.error(diagnostics::unique_symbol_variable(decl.id.span()));
+            }
+        }
+        Some(AstKind::TSPropertySignature(prop)) if !prop.readonly => {
+            ctx.error(diagnostics::unique_symbol_property(prop.key.span()));
+        }
+        Some(AstKind::PropertyDefinition(prop)) if !prop.r#static || !prop.readonly => {
+            ctx.error(diagnostics::unique_symbol_class_property(prop.key.span()));
+        }
+        _ => {}
+    }
+}
+
 pub fn check_formal_parameters(params: &FormalParameters, ctx: &SemanticBuilder<'_>) {
     if params.kind == FormalParameterKind::Signature && params.items.len() > 1 {
         check_duplicate_bound_names(params, ctx);

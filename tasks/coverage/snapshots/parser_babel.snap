@@ -2,7 +2,7 @@ commit: 017fbdf9
 
 parser_babel Summary:
 AST Parsed     : 2381/2384 (99.87%)
-Positive Passed: 2358/2384 (98.91%)
+Positive Passed: 2357/2384 (98.87%)
 Negative Passed: 1940/1957 (99.13%)
 Expect Syntax Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/class/invalid-declare-name-eval-arguments/input.ts
 
@@ -486,6 +486,16 @@ Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/typesc
    ╭─[babel/packages/babel-parser/test/fixtures/typescript/types/literal-string-4/input.ts:1:15]
  1 │ let x: `foo-${infer bar}`;
    ·               ─────────
+   ╰────
+
+Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/types/type-operator/input.ts
+
+  × TS(1332): A variable whose type is a 'unique symbol' type must be 'const'.
+   ╭─[babel/packages/babel-parser/test/fixtures/typescript/types/type-operator/input.ts:2:5]
+ 1 │ let x: keyof T;
+ 2 │ let y: unique symbol;
+   ·     ─
+ 3 │ let z: readonly number[];
    ╰────
 
 

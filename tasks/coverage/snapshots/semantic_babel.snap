@@ -2,7 +2,7 @@ commit: 017fbdf9
 
 semantic_babel Summary:
 AST Parsed     : 2384/2384 (100.00%)
-Positive Passed: 2284/2384 (95.81%)
+Positive Passed: 2283/2384 (95.76%)
 semantic Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/annex-b/enabled/1.1-html-comments-open-export-default-from/input.js
 Cannot use export statement outside a module
 
@@ -649,4 +649,7 @@ Identifier `method` has already been declared
 
 semantic Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/types/literal-string-4/input.ts
 'infer' declarations are only permitted in the 'extends' clause of a conditional type.
+
+semantic Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/types/type-operator/input.ts
+A variable whose type is a 'unique symbol' type must be 'const'.
 

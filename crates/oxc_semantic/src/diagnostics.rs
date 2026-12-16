@@ -342,6 +342,22 @@ pub fn jsdoc_type(span: Span) -> OxcDiagnostic {
 }
 
 #[cold]
+pub fn unique_symbol_property(span: Span) -> OxcDiagnostic {
+    ts_error("1330", "A property of an interface or type literal whose type is a 'unique symbol' type must be 'readonly'.").with_label(span)
+}
+
+#[cold]
+pub fn unique_symbol_class_property(span: Span) -> OxcDiagnostic {
+    ts_error("1331", "A property of a class whose type is a 'unique symbol' type must be both 'static' and 'readonly'.").with_label(span)
+}
+
+#[cold]
+pub fn unique_symbol_variable(span: Span) -> OxcDiagnostic {
+    ts_error("1332", "A variable whose type is a 'unique symbol' type must be 'const'.")
+        .with_label(span)
+}
+
+#[cold]
 pub fn invalid_type_parameter_default(span: Span) -> OxcDiagnostic {
     ts_error(
         "2744",
