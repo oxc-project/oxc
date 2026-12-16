@@ -3,7 +3,7 @@ commit: 9cb19ed1
 parser_typescript Summary:
 AST Parsed     : 10151/10155 (99.96%)
 Positive Passed: 10139/10155 (99.84%)
-Negative Passed: 1760/2835 (62.08%)
+Negative Passed: 1762/2835 (62.15%)
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/FunctionDeclaration3.ts
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/FunctionDeclaration4.ts
@@ -2111,10 +2111,6 @@ Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conforma
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/types/thisType/thisTypeErrors.ts
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/types/thisType/thisTypeErrors2.ts
-
-Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/types/thisType/thisTypeInAccessors.ts
-
-Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/types/thisType/thisTypeInAccessorsNegative.ts
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/types/thisType/thisTypeInFunctions.ts
 
@@ -33745,6 +33741,86 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
  5 │ 
    ╰────
   help: Add an initializer (e.g. ` = undefined`) here
+
+  × TS(2784): 'get' and 'set' accessors cannot declare 'this' parameters.
+   ╭─[typescript/tsc/testdata/tests/cases/conformance/types/thisType/thisTypeInAccessors.ts:8:11]
+ 7 │     n: 12,
+ 8 │     get x(this: Foo): number { return this.n; },
+   ·           ─────────
+ 9 │     set x(this: Foo, n: number) { this.n = n; }
+   ╰────
+
+  × TS(2784): 'get' and 'set' accessors cannot declare 'this' parameters.
+    ╭─[typescript/tsc/testdata/tests/cases/conformance/types/thisType/thisTypeInAccessors.ts:9:11]
+  8 │     get x(this: Foo): number { return this.n; },
+  9 │     set x(this: Foo, n: number) { this.n = n; }
+    ·           ─────────
+ 10 │ }
+    ╰────
+
+  × TS(2784): 'get' and 'set' accessors cannot declare 'this' parameters.
+    ╭─[typescript/tsc/testdata/tests/cases/conformance/types/thisType/thisTypeInAccessors.ts:13:11]
+ 12 │     n: 14,
+ 13 │     get x(this: Foo): number { return this.n; },
+    ·           ─────────
+ 14 │     set x(n) { this.n = n; }
+    ╰────
+
+  × TS(2784): 'get' and 'set' accessors cannot declare 'this' parameters.
+    ╭─[typescript/tsc/testdata/tests/cases/conformance/types/thisType/thisTypeInAccessors.ts:19:11]
+ 18 │     get x() { return this.n },
+ 19 │     set x(this: Foo, n: number) { this.n = n; }
+    ·           ─────────
+ 20 │ }
+    ╰────
+
+  × TS(2784): 'get' and 'set' accessors cannot declare 'this' parameters.
+    ╭─[typescript/tsc/testdata/tests/cases/conformance/types/thisType/thisTypeInAccessors.ts:23:11]
+ 22 │     n: 16,
+ 23 │     get x(this: Foo) { return this.n },
+    ·           ─────────
+ 24 │     set x(this, n) { this.n = n; }
+    ╰────
+
+  × TS(2784): 'get' and 'set' accessors cannot declare 'this' parameters.
+    ╭─[typescript/tsc/testdata/tests/cases/conformance/types/thisType/thisTypeInAccessors.ts:24:11]
+ 23 │     get x(this: Foo) { return this.n },
+ 24 │     set x(this, n) { this.n = n; }
+    ·           ────
+ 25 │ }
+    ╰────
+
+  × TS(2784): 'get' and 'set' accessors cannot declare 'this' parameters.
+    ╭─[typescript/tsc/testdata/tests/cases/conformance/types/thisType/thisTypeInAccessors.ts:29:11]
+ 28 │     n = 17;
+ 29 │     get x(this: Foo): number { return this.n; }
+    ·           ─────────
+ 30 │     set x(this: Foo, n: number) { this.n = n; }
+    ╰────
+
+  × TS(2784): 'get' and 'set' accessors cannot declare 'this' parameters.
+    ╭─[typescript/tsc/testdata/tests/cases/conformance/types/thisType/thisTypeInAccessors.ts:30:11]
+ 29 │     get x(this: Foo): number { return this.n; }
+ 30 │     set x(this: Foo, n: number) { this.n = n; }
+    ·           ─────────
+ 31 │ }
+    ╰────
+
+  × TS(2784): 'get' and 'set' accessors cannot declare 'this' parameters.
+    ╭─[typescript/tsc/testdata/tests/cases/conformance/types/thisType/thisTypeInAccessorsNegative.ts:10:11]
+  9 │     n: 13,
+ 10 │     get x(this: Foo) { return this.n; },
+    ·           ─────────
+ 11 │     set x(this: Bar, n) { this.wrong = "method"; }
+    ╰────
+
+  × TS(2784): 'get' and 'set' accessors cannot declare 'this' parameters.
+    ╭─[typescript/tsc/testdata/tests/cases/conformance/types/thisType/thisTypeInAccessorsNegative.ts:11:11]
+ 10 │     get x(this: Foo) { return this.n; },
+ 11 │     set x(this: Bar, n) { this.wrong = "method"; }
+    ·           ─────────
+ 12 │ }
+    ╰────
 
   × TS(2681): A constructor cannot have a `this` parameter.
      ╭─[typescript/tsc/testdata/tests/cases/conformance/types/thisType/thisTypeInFunctionsNegative.ts:158:17]

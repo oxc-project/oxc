@@ -1,6 +1,6 @@
 commit: 017fbdf9
 
-Passed: 756/1256
+Passed: 755/1256
 
 # All Passed:
 * babel-plugin-transform-optional-catch-binding
@@ -1387,7 +1387,7 @@ x Output mismatch
 x Output mismatch
 
 
-# babel-plugin-transform-typescript (114/175)
+# babel-plugin-transform-typescript (113/175)
 * class/accessor-abstract-after-accessor-wrong-order/input.ts
 x Expected transform error, but transformation succeeded: TypeScript 'abstract' accessors must first be removed by @babel/plugin-transform-typescript.
 If you have already enabled that plugin (or '@babel/preset-typescript'), make sure that it runs before any plugin related to additional class features:
@@ -1656,6 +1656,26 @@ rebuilt        : SymbolId(0): Span { start: 29, end: 30 }
 Symbol redeclarations mismatch for "f":
 after transform: SymbolId(0): [Span { start: 9, end: 10 }, Span { start: 29, end: 30 }]
 rebuilt        : SymbolId(0): []
+
+* function/this-parameter/input.ts
+
+  x TS(2784): 'get' and 'set' accessors cannot declare 'this' parameters.
+    ,-[tasks/coverage/babel/packages/babel-plugin-transform-typescript/test/fixtures/function/this-parameter/input.ts:9:11]
+  8 | const g = {
+  9 |     get m(this: {}) {}
+    :           ^^^^^^^^
+ 10 | };
+    `----
+
+
+  x TS(2784): 'get' and 'set' accessors cannot declare 'this' parameters.
+    ,-[tasks/coverage/babel/packages/babel-plugin-transform-typescript/test/fixtures/function/this-parameter/input.ts:12:11]
+ 11 | const s = {
+ 12 |     set m(this: {}, value: {}) {}
+    :           ^^^^^^^^
+ 13 | };
+    `----
+
 
 * imports/elide-ambient-declarations/input.ts
 x Output mismatch

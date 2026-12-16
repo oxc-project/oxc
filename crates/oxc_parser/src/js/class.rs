@@ -884,6 +884,8 @@ impl<'a, C: Config> ParserImpl<'a, C> {
     pub(crate) fn check_getter(&mut self, function: &Function<'a>) {
         if let Some(type_parameters) = &function.type_parameters {
             self.error(diagnostics::accessor_cannot_have_type_parameters(type_parameters.span));
+        } else if let Some(this_param) = &function.this_param {
+            self.error(diagnostics::accessor_cannot_have_this_parameter(this_param.span));
         } else if function.params.parameters_count() != 0 {
             self.error(diagnostics::getter_parameters(function.params.span));
         }
@@ -893,6 +895,8 @@ impl<'a, C: Config> ParserImpl<'a, C> {
     pub(crate) fn check_setter(&mut self, function: &Function<'a>) {
         if let Some(type_parameters) = &function.type_parameters {
             self.error(diagnostics::accessor_cannot_have_type_parameters(type_parameters.span));
+        } else if let Some(this_param) = &function.this_param {
+            self.error(diagnostics::accessor_cannot_have_this_parameter(this_param.span));
         } else if function.params.parameters_count() != 1 {
             self.error(diagnostics::setter_with_parameters(
                 function.params.span,
