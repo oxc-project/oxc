@@ -17,6 +17,17 @@ source: crates/oxc_formatter_htmlish/tests/fixtures/mod.rs
   <!-- prettier-ignore -->
   <a   href="https://www.comfy.org/privacy" target="_blank" class="cursor-pointer">{{ privacyLink }}</a>.
 </p>
+<p>
+  <!-- prettier-ignore -->
+  <b   a>x</b  >y
+</p>
+<div>
+  <p>
+    <!-- prettier-ignore -->
+    <b   a>x</b
+      >y
+  </p>
+</div>
 
 ==================== Output ====================
 ------------------
@@ -39,6 +50,17 @@ source: crates/oxc_formatter_htmlish/tests/fixtures/mod.rs
   <!-- prettier-ignore -->
   <a   href="https://www.comfy.org/privacy" target="_blank" class="cursor-pointer">{{ privacyLink }}</a>.
 </p>
+<p>
+  <!-- prettier-ignore -->
+  <b   a>x</b  >y
+</p>
+<div>
+  <p>
+    <!-- prettier-ignore -->
+    <b   a>x</b
+      >y
+  </p>
+</div>
 
 -------------------
 { printWidth: 100 }
@@ -60,5 +82,16 @@ source: crates/oxc_formatter_htmlish/tests/fixtures/mod.rs
   <!-- prettier-ignore -->
   <a   href="https://www.comfy.org/privacy" target="_blank" class="cursor-pointer">{{ privacyLink }}</a>.
 </p>
+<p>
+  <!-- prettier-ignore -->
+  <b   a>x</b  >y
+</p>
+<div>
+  <p>
+    <!-- prettier-ignore -->
+    <b   a>x</b
+      >y
+  </p>
+</div>
 
 ===================== End =====================

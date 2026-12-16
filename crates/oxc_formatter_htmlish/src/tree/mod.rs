@@ -229,11 +229,11 @@ impl<'a> Tree<'a> {
 
     /// Node `id`'s markers lend nothing, no line break going between their characters:
     /// an Angular block's, which are no tags, an Astro fragment's `<>` / `</>`, which have no name to break after,
-    /// and an Astro expression's markup chunk, which has none.
+    /// and an Astro expression's markup chunk or an Angular `@let`, which have none.
     pub fn lends_no_marker(&self, id: NodeId) -> bool {
         self.is_block(id)
             || self.element(id).is_some_and(|el| el.key.is_empty())
-            || matches!(self.kind(id), NodeKind::AstroChunk)
+            || matches!(self.kind(id), NodeKind::AstroChunk | NodeKind::AngularLetDeclaration(_))
     }
 
     /// An Angular ICU expression: printed as written (DIVERGENCES.md#angular-i18n-content-as-written),
