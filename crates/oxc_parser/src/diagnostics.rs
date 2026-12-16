@@ -430,6 +430,14 @@ parser_diagnostics! {
     };
 
     // A required element cannot follow an optional element. ts(1257)
+    rest_element_after_rest(span: Span) => {
+        ts_error("1265", "A rest element cannot follow another rest element.").with_label(span)
+    };
+
+    optional_element_after_rest(span: Span) => {
+        ts_error("1266", "An optional element cannot follow a rest element.").with_label(span)
+    };
+
     required_element_cannot_follow_optional_element(span: Span, optional_span: Span) => {
         ts_error("1257", "A required element cannot follow an optional element.").with_labels([
             span.label("Required element here"),
@@ -1021,6 +1029,10 @@ parser_diagnostics! {
         )
         .with_label(modifier.span())
         .with_allowed_modifier_help(allowed.map(|a| a.without(ModifierKind::Accessor)))
+    };
+
+    unique_requires_symbol(span: Span) => {
+        ts_error("1005", "'symbol' expected.").with_label(span)
     };
 
     readonly_in_array_or_tuple_type(span: Span) => {

@@ -363,6 +363,10 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             && !matches!(ty, TSType::TSTupleType(_))
         {
             self.error(diagnostics::readonly_in_array_or_tuple_type(operator_span));
+        } else if operator == TSTypeOperatorOperator::Unique
+            && !matches!(ty, TSType::TSSymbolKeyword(_))
+        {
+            self.error(diagnostics::unique_requires_symbol(ty.span()));
         }
         TSType::new_ts_type_operator_type(self.end_span(operator_span.start), operator, ty, self)
     }
@@ -1298,27 +1302,33 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         self.advance(Kind::LBrack);
 
         let mut seen_optional_span: Option<Span> = None;
+        let mut seen_array_rest = false;
         let (elements, _) =
             self.parse_delimited_list(Kind::RBrack, Kind::Comma, opening_span, |me| {
                 let tuple = me.parse_tuple_element();
-                if !match &tuple {
-                    TSTupleElement::TSOptionalType(_) | TSTupleElement::TSRestType(_) => true,
-                    TSTupleElement::TSNamedTupleMember(named) => named.optional,
-                    _ => false,
-                } && let Some(seen_optional_span) = seen_optional_span
-                {
+                let optional = matches!(&tuple, TSTupleElement::TSOptionalType(_))
+                    || matches!(&tuple, TSTupleElement::TSNamedTupleMember(named) if named.optional);
+                if let TSTupleElement::TSRestType(rest) = &tuple {
+                    let ty = match &rest.type_annotation {
+                        TSType::TSNamedTupleMember(named) => named.element_type.as_ts_type(),
+                        ty => Some(ty),
+                    };
+                    if ty.is_some_and(|ty| matches!(ty.without_parenthesized(), TSType::TSArrayType(_))) {
+                        if seen_array_rest {
+                            me.error(diagnostics::rest_element_after_rest(tuple.span()));
+                        }
+                        seen_array_rest = true;
+                    }
+                } else if optional {
+                    if seen_array_rest {
+                        me.error(diagnostics::optional_element_after_rest(tuple.span()));
+                    }
+                    seen_optional_span = Some(tuple.span());
+                } else if let Some(seen_optional_span) = seen_optional_span {
                     me.error(diagnostics::required_element_cannot_follow_optional_element(
                         tuple.span(),
                         seen_optional_span,
                     ));
-                }
-
-                if match &tuple {
-                    TSTupleElement::TSOptionalType(_) => true,
-                    TSTupleElement::TSNamedTupleMember(named) => named.optional,
-                    _ => false,
-                } {
-                    seen_optional_span = Some(tuple.span());
                 }
 
                 tuple
@@ -1977,15 +1987,11 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         }
         self.expect(Kind::RBrack);
         if parameter_count == 1 {
-            match &parameter.type_annotation.type_annotation {
+            match parameter.type_annotation.type_annotation.without_parenthesized() {
                 TSType::TSLiteralType(ty) => {
                     self.error(diagnostics::index_signature_parameter_literal_type(ty.span));
                 }
-                TSType::TSStringKeyword(_)
-                | TSType::TSNumberKeyword(_)
-                | TSType::TSSymbolKeyword(_)
-                | TSType::TSAnyKeyword(_) => {}
-                ty if ty.is_keyword() => {
+                ty if is_invalid_index_key(ty) => {
                     self.error(diagnostics::index_signature_parameter_type(parameter.span));
                 }
                 _ => {}
@@ -2102,6 +2108,19 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             }
             kind => kind.is_identifier_reference(self.ctx.has_yield(), self.ctx.has_await()),
         }
+    }
+}
+
+fn is_invalid_index_key(ty: &TSType<'_>) -> bool {
+    match ty.without_parenthesized() {
+        TSType::TSStringKeyword(_) | TSType::TSNumberKeyword(_) | TSType::TSSymbolKeyword(_) => {
+            false
+        }
+        TSType::TSUnionType(union) => union.types.iter().any(|member| {
+            !matches!(member.without_parenthesized(), TSType::TSNeverKeyword(_))
+                && is_invalid_index_key(member)
+        }),
+        ty => ty.is_keyword(),
     }
 }
 

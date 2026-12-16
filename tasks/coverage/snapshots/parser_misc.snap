@@ -1,7 +1,7 @@
 parser_misc Summary:
 AST Parsed     : 215/215 (100.00%)
 Positive Passed: 215/215 (100.00%)
-Negative Passed: 374/374 (100.00%)
+Negative Passed: 376/376 (100.00%)
 
   × TS(1029): 'declare' modifier must precede 'abstract' modifier.
    ╭─[misc/fail/abstract-declare-property-order.ts:2:14]
@@ -1955,6 +1955,36 @@ Negative Passed: 374/374 (100.00%)
    ·                    ╰── `from` expected
    ╰────
 
+  × TS(1268): An index signature parameter type must be 'string', 'number', 'symbol', or a template literal type.
+   ╭─[misc/fail/index-signature-key-types.ts:1:16]
+ 1 │ interface A { [key: any]: string }
+   ·                ────────
+ 2 │ interface B { [key: (boolean)]: string }
+   ╰────
+
+  × TS(1268): An index signature parameter type must be 'string', 'number', 'symbol', or a template literal type.
+   ╭─[misc/fail/index-signature-key-types.ts:2:16]
+ 1 │ interface A { [key: any]: string }
+ 2 │ interface B { [key: (boolean)]: string }
+   ·                ──────────────
+ 3 │ interface C { [key: ("x")]: string }
+   ╰────
+
+  × TS(1337): An index signature parameter type cannot be a literal type or generic type. Consider using a mapped object type instead.
+   ╭─[misc/fail/index-signature-key-types.ts:3:22]
+ 2 │ interface B { [key: (boolean)]: string }
+ 3 │ interface C { [key: ("x")]: string }
+   ·                      ───
+ 4 │ interface D { [key: string | boolean]: string }
+   ╰────
+
+  × TS(1268): An index signature parameter type must be 'string', 'number', 'symbol', or a template literal type.
+   ╭─[misc/fail/index-signature-key-types.ts:4:16]
+ 3 │ interface C { [key: ("x")]: string }
+ 4 │ interface D { [key: string | boolean]: string }
+   ·                ─────────────────────
+   ╰────
+
   × Identifier expected. 'const' is a reserved word that cannot be used here.
    ╭─[misc/fail/index-signature-reserved.ts:1:23]
  1 │ export interface I { [const: string]: string }
@@ -2250,6 +2280,20 @@ Negative Passed: 374/374 (100.00%)
  1 │ const foo = 1 ? 2
    ·               ┬
    ·               ╰── Conditional starts here
+   ╰────
+
+  × TS(1266): An optional element cannot follow a rest element.
+   ╭─[misc/fail/named-tuple-array-rest.ts:1:31]
+ 1 │ type A = [...first: string[], last?: number];
+   ·                               ─────────────
+ 2 │ type B = [...first: string[], ...last: number[]];
+   ╰────
+
+  × TS(1265): A rest element cannot follow another rest element.
+   ╭─[misc/fail/named-tuple-array-rest.ts:2:31]
+ 1 │ type A = [...first: string[], last?: number];
+ 2 │ type B = [...first: string[], ...last: number[]];
+   ·                               ─────────────────
    ╰────
 
   × Identifier expected. 'default' is a reserved word that cannot be used here.
