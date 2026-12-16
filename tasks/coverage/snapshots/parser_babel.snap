@@ -1,8 +1,8 @@
 commit: 017fbdf9
 
 parser_babel Summary:
-AST Parsed     : 2380/2384 (99.83%)
-Positive Passed: 2358/2384 (98.91%)
+AST Parsed     : 2381/2384 (99.87%)
+Positive Passed: 2359/2384 (98.95%)
 Negative Passed: 1938/1957 (99.03%)
 Expect Syntax Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/cast/unparenthesized-assert-and-assign/input.ts
 
@@ -69,16 +69,6 @@ Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/annex-
    ·                   ┬          ┬
    ·                   │          ╰── It can not be redeclared here
    ·                   ╰── `g` has already been declared here
-   ╰────
-
-Fatal error: tasks/coverage/babel/packages/babel-parser/test/fixtures/annex-b/enabled/3.5-for-in-initializer-yield-before-in/input.js
-
-  × Unexpected token
-   ╭─[babel/packages/babel-parser/test/fixtures/annex-b/enabled/3.5-for-in-initializer-yield-before-in/input.js:2:22]
- 1 │ function* g() {
- 2 │   for (var x = yield in z);
-   ·                      ──
- 3 │   for (var y = yield yield in z);
    ╰────
 
 Fatal error: tasks/coverage/babel/packages/babel-parser/test/fixtures/core/sourcetype-unambiguous/module-await-after-async-do/input.js
@@ -649,19 +639,19 @@ Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/typesc
    ·                 ╰── `f` has already been declared here
    ╰────
 
-  × Unexpected token
-   ╭─[babel/packages/babel-parser/test/fixtures/annex-b/enabled/3.5-for-in-initializer-yield-before-in-let/input.js:2:22]
+  × for-in loop variable declaration may not have an initializer
+   ╭─[babel/packages/babel-parser/test/fixtures/annex-b/enabled/3.5-for-in-initializer-yield-before-in-let/input.js:2:8]
  1 │ function* g() {
  2 │   for (let x = yield in z);
-   ·                      ──
+   ·        ─────────────
  3 │ }
    ╰────
 
-  × Unexpected token
-   ╭─[babel/packages/babel-parser/test/fixtures/annex-b/enabled/3.5-for-in-initializer-yield-before-in-strict/input.js:3:22]
+  × for-in loop variable declaration may not have an initializer
+   ╭─[babel/packages/babel-parser/test/fixtures/annex-b/enabled/3.5-for-in-initializer-yield-before-in-strict/input.js:3:8]
  2 │ function* g() {
  3 │   for (var x = yield in z);
-   ·                      ──
+   ·        ─────────────
  4 │ }
    ╰────
 

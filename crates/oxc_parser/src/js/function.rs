@@ -594,7 +594,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
                     | Kind::RBrack
                     | Kind::Colon
                     | Kind::Comma
-            );
+            ) || (self.at(Kind::In) && !self.ctx.has_in());
             if !not_assignment_expr || delegate {
                 self.ctx = self.ctx.and_yield(true);
                 argument = Some(self.parse_assignment_expression_or_higher());
