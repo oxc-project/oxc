@@ -4,6 +4,7 @@ use itertools::Itertools;
 use rustc_hash::FxHashMap;
 
 use oxc_ast::{AstKind, ast::*};
+use oxc_ast_visit::{Visit, walk};
 use oxc_ecmascript::BoundNames;
 use oxc_span::{GetSpan, Span};
 use oxc_str::{JSStr, Str};
@@ -142,6 +143,40 @@ pub fn check_ts_infer_type<'a>(infer_type: &TSInferType<'a>, ctx: &SemanticBuild
 pub fn check_formal_parameters(params: &FormalParameters, ctx: &SemanticBuilder<'_>) {
     if params.kind == FormalParameterKind::Signature && params.items.len() > 1 {
         check_duplicate_bound_names(params, ctx);
+    }
+}
+
+pub fn check_type_parameters<'a>(
+    params: &TSTypeParameterDeclaration<'a>,
+    ctx: &SemanticBuilder<'a>,
+) {
+    for param in &params.params {
+        if let Some(default) = &param.default {
+            TypeParameterDefault { ctx, restricted: Span::new(param.span.start, params.span.end) }
+                .visit_ts_type(default);
+        }
+    }
+}
+
+struct TypeParameterDefault<'a, 'b> {
+    ctx: &'b SemanticBuilder<'a>,
+    restricted: Span,
+}
+
+impl<'a> Visit<'a> for TypeParameterDefault<'a, '_> {
+    fn visit_ts_type_reference(&mut self, ty: &TSTypeReference<'a>) {
+        if let TSTypeName::IdentifierReference(ident) = &ty.type_name {
+            let scoping = &self.ctx.scoping;
+            let reference = scoping.get_reference(ident.reference_id());
+            if let Some(symbol) = scoping.find_binding(reference.scope_id(), ident.name)
+                && scoping.symbol_scope_id(symbol) == self.ctx.current_scope_id
+                && self.restricted.contains_inclusive(scoping.symbol_span(symbol))
+                && scoping.symbol_flags(symbol).is_type_parameter()
+            {
+                self.ctx.error(diagnostics::invalid_type_parameter_default(ident.span));
+            }
+        }
+        walk::walk_ts_type_reference(self, ty);
     }
 }
 

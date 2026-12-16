@@ -420,7 +420,6 @@ pub static NOT_SUPPORTED_ERROR_CODES: phf::Set<&'static str> = phf::phf_set![
     "2741", // Property '2' is missing in type 'StrNum' but required in type '[number, number, number]'.
     "2742", // The inferred type of 'x' cannot be named without a reference to 'foo/node_modules/nested'. This is likely not portable. A type annotation is necessary.
     "2743", // No overload expects 2 type arguments, but overloads do exist that expect either 1 or 3 type arguments.
-    "2744", // Type parameter defaults can only reference previously declared type parameters.
     "2745", // This JSX tag's 'children' prop expects type '((x: number) => string)[]' which requires multiple children, but only a single child was provided.
     "2746", // This JSX tag's 'children' prop expects a single child of type 'Element', but multiple children were provided.
     "2747", // 'Comp' components don't accept text as child elements. Text in JSX has the type 'string', but the expected type of 'children' is 'Element | Element[]'.
