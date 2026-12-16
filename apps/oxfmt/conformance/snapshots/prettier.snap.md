@@ -4,7 +4,7 @@
 | :--- | ---: | ---: | :---: | :---: | :---: | :---: | :---: | :---: |
 | javascript | 915/999 | 91.59% | 1 | 7 | 12 | 1 |  | 63 |
 | jsx | 44/44 | 100.00% |  |  |  |  |  |  |
-| typescript | 559/608 | 91.94% |  | 1 | 9 |  | 1 | 38 |
+| typescript | 556/608 | 91.45% |  | 1 | 9 |  | 1 | 41 |
 | tsx | 19/19 | 100.00% |  |  |  |  |  |  |
 | json | 169/169 | 100.00% |  |  |  |  |  |  |
 | json5 | 172/172 | 100.00% |  |  |  |  |  |  |
@@ -321,6 +321,15 @@
 - externals/prettier/typescript/prettier-ignore/issue-14238.ts
 - externals/prettier/typescript/prettier-ignore/mapped-types.ts
 - externals/prettier/typescript/property-signature/consistent-with-flow/comments.ts
+
+### Error
+
+- externals/prettier/typescript/assignment/issue-5370.ts: Trailing comma not allowed.
+  - ❓unclassified
+- externals/prettier/typescript/interface2/break/break.ts: Trailing comma not allowed.
+  - ❓unclassified
+- externals/prettier/typescript/trailing-comma/type-parameters-vs-arguments.ts: Trailing comma not allowed.
+  - ❓unclassified
 
 ## css
 
