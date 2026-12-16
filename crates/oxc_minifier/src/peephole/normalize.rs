@@ -411,7 +411,7 @@ impl<'a> Normalize {
         call_expr: &mut CallExpression<'a>,
         ctx: &mut TraverseCtx<'a>,
     ) {
-        if call_expr.pure {
+        if call_expr.pure || ctx.scoping().no_side_effects().is_empty() {
             return;
         }
         let Some(ident) = call_expr.callee.get_identifier_reference() else {

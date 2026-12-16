@@ -144,6 +144,54 @@ fn iteration_counts() {
 }
 
 #[test]
+fn settled_bodies_preserve_outer_uses() {
+    test_options_with_iterations(
+        "export function before() { return flag }
+        var flag = 1; use(flag);
+        export function init() { var ab = new ArrayBuffer(1); var dv = new DataView(ab); use(dv) }",
+        "export function before() { return flag }
+        var flag = 1; use(flag);
+        export function init() { var dv = /* @__PURE__ */ new DataView(/* @__PURE__ */ new ArrayBuffer(1)); use(dv) }",
+        2,
+        &CompressOptions::smallest(),
+    );
+    test_options_with_iterations(
+        "export class Counter {
+            #value;
+            #tag;
+            read() { return this.#value }
+            check(obj) { return #tag in obj }
+        }
+        export function init() { var ab = new ArrayBuffer(1); var dv = new DataView(ab); use(dv) }",
+        "export class Counter {
+            #value;
+            #tag;
+            read() { return this.#value }
+            check(obj) { return #tag in obj }
+        }
+        export function init() { var dv = /* @__PURE__ */ new DataView(/* @__PURE__ */ new ArrayBuffer(1)); use(dv) }",
+        2,
+        &CompressOptions::smallest(),
+    );
+}
+
+#[test]
+fn changed_callee_revisits_unchanged_callers() {
+    test_options_with_iterations(
+        "function second() { return third() }
+        export function first() { return second() }
+        function third() {}
+        use(second, third, second, third, true)",
+        "function second() {}
+        export function first() {}
+        function third() {}
+        use(second, third, second, third, !0)",
+        3,
+        &CompressOptions::smallest(),
+    );
+}
+
+#[test]
 fn inline_nested_call_in_forward_declaration_in_same_pass() {
     test_options_with_iterations(
         "export function create() {

@@ -171,6 +171,32 @@ clears `Function` and `Arrow` on the former wrapper's scope. Moved references
 keep their scope IDs and usage counts, but later checks in the same pass no
 longer see a function boundary that is absent from the AST.
 
+### Revisiting function bodies
+
+The first two peephole passes, when needed, run normally. Later passes use
+`src/revisit.rs` to revisit a changed body, its descendants (which can capture
+its bindings), and the path from the root to that body. Sibling bodies can be
+skipped. Changes to a symbol's uses, call summary, or member-write effects
+invalidate the function that owns the binding. New call summaries also disable
+skipping for the rest of the current pass: later calls can use them immediately.
+A root invalidation, a dropped direct `eval`, a removed redeclaration, or newly
+dead functions force a full pass. Tree shaking always traverses the whole tree.
+
+Joining a preceding expression into a sequence can request a local revisit:
+the order of the expressions and their references is unchanged, and the join
+introduces no bindings. Moving an expression past a function declaration is a
+separate, nonlocal change. Use normal invalidation when a join could change
+the declarative prelude or the point where `super()` initializes `this`.
+
+During a skip, the mutable traversal sees an empty statement list until the
+matching body exit restores it. The scope remains marked for the rest of the
+pass. Before treating a binding as not yet referenced, `has_seen_reference`
+also checks for references owned by already skipped scopes. This relies on the
+same reference-ownership invariant as function liveness. Private names have no
+symbol IDs, so in programs with private uses we still visit bodies inside a
+class to collect those uses. Any new cross-function fact needs equivalent
+invalidation or bookkeeping.
+
 ### Facts may only over-approximate within a pass
 
 Removals are applied only when a pass completes (`flush_pass_changes` in

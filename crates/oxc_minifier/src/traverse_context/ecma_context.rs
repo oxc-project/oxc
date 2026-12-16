@@ -736,6 +736,24 @@ impl<'a> TraverseCtx<'a, MinifierState<'a>> {
         self.state.record_ast_change();
     }
 
+    pub(crate) fn replace_expression_with_sequence(
+        &mut self,
+        target: &mut Expression<'a>,
+        span: Span,
+        first: Expression<'a>,
+    ) {
+        target.replace_with(|next| {
+            crate::peephole::PeepholeOptimizations::join_sequence(span, first, next, self)
+        });
+        if self.property_write_side_effects()
+            && self.state.body_frames.last().this_initialized_at.is_none()
+        {
+            self.state.record_statement_join();
+        } else {
+            self.notice_change();
+        }
+    }
+
     /// Replace a statement slot. Marks the pass as having mutated the AST.
     ///
     /// Prefer this over a direct `*slot = new;` and [`Self::notice_change`] pair —

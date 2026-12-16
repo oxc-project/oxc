@@ -80,6 +80,21 @@ impl<'a> PeepholeOptimizations {
     /// ## MinimizeExitPoints:
     /// <https://github.com/google/closure-compiler/blob/v20240609/src/com/google/javascript/jscomp/MinimizeExitPoints.java>
     pub fn minimize_statements(stmts: &mut ArenaVec<'a, Statement<'a>>, ctx: &mut TraverseCtx<'a>) {
+        if stmts.is_empty() {
+            return;
+        }
+        if let [stmt] = stmts.as_slice() {
+            let expression = match stmt {
+                Statement::ExpressionStatement(stmt) => Some(&stmt.expression),
+                Statement::ReturnStatement(stmt) => {
+                    stmt.argument.as_ref().filter(|arg| arg.value_type(ctx) != ValueType::Undefined)
+                }
+                _ => None,
+            };
+            if expression.is_some_and(|expr| !Self::starts_with_plain_assignment(expr)) {
+                return;
+            }
+        }
         // Record symbols freed while this list is minimized: a declarator the
         // loop already passed is retried by `drain_dirty_declarators`.
         let dirty_since = ctx.state.pass_changes.dirty_symbols.len();
@@ -506,7 +521,7 @@ impl<'a> PeepholeOptimizations {
         if !ctx.is_tree_shake_only() && Self::collapse_trailing_assignment(&mut a, target, ctx) {
             return;
         }
-        ctx.replace_expression_with(target, |b, ctx| Self::join_sequence(span, a, b, ctx));
+        ctx.replace_expression_with_sequence(target, span, a);
     }
 
     /// For variable declarations:
@@ -640,6 +655,7 @@ impl<'a> PeepholeOptimizations {
                 && !Self::is_single_use_function_call(&prev.expression, ctx)
             {
                 result[end - 1..].rotate_left(1);
+                ctx.notice_change();
             }
         }
 
