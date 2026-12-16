@@ -360,6 +360,9 @@ impl<'a> Traverse<'a> for PeepholeOptimizations {
     }
 
     fn enter_function_body(&mut self, body: &mut FunctionBody<'a>, ctx: &mut TraverseCtx<'a>) {
+        if crate::revisit::skip_settled_body(body, ctx) {
+            return;
+        }
         let mut frame = BodyFrame::new(ctx.current_scope_id());
         if !ctx.current_scope_flags().is_strict_mode() {
             frame.annex_b_functions =
@@ -376,7 +379,11 @@ impl<'a> Traverse<'a> for PeepholeOptimizations {
         ctx.state.body_frames.push(frame);
     }
 
-    fn exit_function_body(&mut self, _body: &mut FunctionBody<'a>, ctx: &mut TraverseCtx<'a>) {
+    fn exit_function_body(&mut self, body: &mut FunctionBody<'a>, ctx: &mut TraverseCtx<'a>) {
+        if let Some(statements) = ctx.state.revisit.skipped.take() {
+            body.statements = statements;
+            return;
+        }
         ctx.state.body_frames.pop();
     }
 
@@ -435,6 +442,9 @@ impl<'a> Traverse<'a> for PeepholeOptimizations {
         stmts: &mut ArenaVec<'a, Statement<'a>>,
         ctx: &mut TraverseCtx<'a>,
     ) {
+        if ctx.state.revisit.skipped.is_some() {
+            return;
+        }
         if ctx.parent().is_function_body()
             && let Some(vars) = ctx.state.body_frames.last_mut().iife_vars.take()
         {
@@ -611,7 +621,10 @@ impl<'a> Traverse<'a> for PeepholeOptimizations {
     }
 
     fn enter_expression(&mut self, expr: &mut Expression<'a>, ctx: &mut TraverseCtx<'a>) {
-        Self::unwrap_iife_with_local(expr, ctx);
+        if matches!(expr, Expression::CallExpression(call) if matches!(call.callee, Expression::FunctionExpression(_)))
+        {
+            Self::unwrap_iife_with_local(expr, ctx);
+        }
     }
 
     fn exit_expression(&mut self, expr: &mut Expression<'a>, ctx: &mut TraverseCtx<'a>) {
@@ -694,8 +707,14 @@ impl<'a> Traverse<'a> for PeepholeOptimizations {
                 }
                 Expression::StaticMemberExpression(_) => {
                     Self::visit_object_member(expr, ctx);
-                    Self::fold_static_member_expr(expr, ctx);
-                    Self::replace_known_property_access(expr, ctx);
+                    let Expression::StaticMemberExpression(member) = expr else { return };
+                    if member.property.name == "length" {
+                        Self::fold_static_member_expr(expr, ctx);
+                    } else if matches!(&member.object, Expression::Identifier(id) if id.name == "Number")
+                        || matches!(member.object, Expression::RegExpLiteral(_))
+                    {
+                        Self::replace_known_property_access(expr, ctx);
+                    }
                 }
                 Expression::ComputedMemberExpression(_) => {
                     Self::visit_object_member(expr, ctx);
@@ -714,11 +733,29 @@ impl<'a> Traverse<'a> for PeepholeOptimizations {
                     Self::fold_chain_expr(expr, ctx);
                     Self::substitute_chain_expression(expr, ctx);
                 }
-                Expression::CallExpression(_) => {
-                    Self::fold_call_expression(expr, ctx);
-                    Self::substitute_iife_call(expr, ctx);
-                    Self::remove_dead_code_call_expression(expr, ctx);
-                    Self::replace_concat_chain(expr, ctx);
+                Expression::CallExpression(call) => {
+                    match &call.callee {
+                        Expression::Identifier(id) if ctx.is_global_reference(id) => {
+                            Self::fold_call_expression(expr, ctx);
+                        }
+                        Expression::Identifier(_) => {
+                            Self::remove_dead_code_call_expression(expr, ctx);
+                            return;
+                        }
+                        Expression::FunctionExpression(_)
+                        | Expression::ArrowFunctionExpression(_) => {
+                            Self::substitute_iife_call(expr, ctx);
+                            Self::remove_dead_code_call_expression(expr, ctx);
+                            Self::replace_concat_chain(expr, ctx);
+                        }
+                        Expression::StaticMemberExpression(member) => {
+                            if member.property.name == "concat" {
+                                Self::replace_concat_chain(expr, ctx);
+                            }
+                        }
+                        Expression::ComputedMemberExpression(_) => {}
+                        _ => return,
+                    }
                     Self::replace_known_global_methods(expr, ctx);
                     Self::substitute_simple_function_call(expr, ctx);
                     Self::substitute_object_or_array_constructor(expr, ctx);
@@ -761,7 +798,11 @@ impl<'a> Traverse<'a> for PeepholeOptimizations {
     }
 
     fn enter_call_expression(&mut self, e: &mut CallExpression<'a>, ctx: &mut TraverseCtx<'a>) {
-        if !ctx.is_tree_shake_only() {
+        if matches!(
+            e.callee,
+            Expression::FunctionExpression(_) | Expression::ArrowFunctionExpression(_)
+        ) && !ctx.is_tree_shake_only()
+        {
             Self::init_iife_parameter_values(e, ctx);
         }
     }

@@ -91,7 +91,7 @@ impl<'a> PeepholeOptimizations {
         // declarations the whole statement list has already been traversed.
         if declaration_kind == VariableDeclarationKind::Let
             && decl.init.as_ref().is_none_or(|init| ctx.is_expression_undefined(init))
-            && !ctx.state.symbols.seen_references.has_bit(symbol_id.index())
+            && !crate::revisit::has_seen_reference(ctx, symbol_id)
         {
             return ValueOrigin::BareLet;
         }
@@ -167,7 +167,7 @@ impl<'a> PeepholeOptimizations {
         let references = symbols.usage(alias);
         if references.has_writes()
             || references.has_only_member_write_target_reads()
-            || symbols.seen_references.has_bit(alias.index())
+            || crate::revisit::has_seen_reference(ctx, alias)
             || symbols.is_implicitly_observable(alias)
             || ctx.is_tree_shake_only()
             || !Self::can_remove_unused_declarators(ctx)
@@ -287,7 +287,7 @@ impl<'a> PeepholeOptimizations {
         if !ctx.current_scope_flags().is_strict_mode() && frame.annex_b_functions.contains(&name) {
             return None;
         }
-        let allow_local = !ctx.state.symbols.seen_references.has_bit(symbol_id.index())
+        let allow_local = !crate::revisit::has_seen_reference(ctx, symbol_id)
             && !ctx.state.symbols.is_implicitly_observable(symbol_id)
             && Self::can_remove_unused_declarators(ctx);
         let allow_closure = !frame.hoisted_var_inlining_unsafe && !init.may_have_side_effects(ctx);
@@ -346,7 +346,7 @@ impl<'a> PeepholeOptimizations {
                 caller_references += scoping.get_resolved_reference_ids(owner).len();
                 if caller_references > MAX_CALLER_REFERENCES
                     || len == pending.len()
-                    || symbols.seen_references.has_bit(owner.index())
+                    || crate::revisit::has_seen_reference(ctx, owner)
                     || symbols.is_implicitly_observable(owner)
                     || scoping.symbol_scope_id(owner) != body
                     || !scoping.symbol_redeclarations(owner).is_empty()

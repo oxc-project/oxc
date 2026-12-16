@@ -526,7 +526,7 @@ impl<'a> PeepholeOptimizations {
         if !ctx.is_tree_shake_only() && Self::collapse_trailing_assignment(&mut a, target, ctx) {
             return;
         }
-        ctx.replace_expression_with(target, |b, ctx| Self::join_sequence(span, a, b, ctx));
+        ctx.replace_expression_with_sequence(target, span, a);
     }
 
     /// For variable declarations:
@@ -670,6 +670,7 @@ impl<'a> PeepholeOptimizations {
                 && !Self::is_single_use_function_call(&prev.expression, ctx)
             {
                 result[end - 1..].rotate_left(1);
+                ctx.notice_change();
             }
         }
 

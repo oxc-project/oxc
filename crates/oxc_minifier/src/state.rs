@@ -133,6 +133,7 @@ pub struct MinifierState<'a> {
     /// Dense per-pass values, persistent metadata, and optional
     /// reachability data indexed by semantic symbols.
     pub(crate) symbols: SymbolState<'a>,
+    pub(crate) revisit: crate::revisit::Revisit<'a>,
 
     /// Private-name usage scoped by nested classes. This tracks `#name`
     /// strings, not semantic `SymbolId`s, so it deliberately stays outside
@@ -181,6 +182,7 @@ impl<'a> MinifierState<'a> {
             config: CompressionConfig { source_type, options, mode },
             comment_moves: (!program.comments.is_empty()).then(Vec::new),
             symbols,
+            revisit: crate::revisit::Revisit::new(scoping, allocator),
             private_member_usage: PrivateMemberUsageStack::new(),
             body_frames: NonEmptyStack::new(BodyFrame::new(scoping.root_scope_id())),
             reprocessing_statements: false,
@@ -255,6 +257,7 @@ impl<'a> MinifierState<'a> {
     /// transforms without changing the AST, resolved references, or direct-eval
     /// scope flags.
     pub(crate) fn request_revisit(&mut self) {
+        self.revisit.mark(self.body_frames.last().scope_id);
         self.pass_changes.revisit_requested = true;
     }
 
@@ -262,6 +265,11 @@ impl<'a> MinifierState<'a> {
     /// Typed mutation helpers use this as their AST-change entry point.
     pub(crate) fn record_ast_change(&mut self) {
         self.request_revisit();
+    }
+
+    pub(crate) fn record_statement_join(&mut self) {
+        self.revisit.mark_local(self.body_frames.last().scope_id);
+        self.pass_changes.revisit_requested = true;
     }
 
     /// Return whether the completed pass requested another traversal, then
@@ -283,11 +291,12 @@ impl<'a> MinifierState<'a> {
 /// Private member names used in each currently enclosing class.
 pub struct PrivateMemberUsageStack<'a> {
     stack: NonEmptyStack<IdentHashSet<'a>>,
+    pub(crate) has_private_uses: bool,
 }
 
 impl<'a> PrivateMemberUsageStack<'a> {
     pub fn new() -> Self {
-        Self { stack: NonEmptyStack::new(IdentHashSet::default()) }
+        Self { stack: NonEmptyStack::new(IdentHashSet::default()), has_private_uses: false }
     }
 
     /// Whether all class scopes have been exited.
@@ -309,6 +318,7 @@ impl<'a> PrivateMemberUsageStack<'a> {
     }
 
     pub fn record_use(&mut self, name: Ident<'a>) {
+        self.has_private_uses = true;
         self.stack.last_mut().insert(name);
     }
 

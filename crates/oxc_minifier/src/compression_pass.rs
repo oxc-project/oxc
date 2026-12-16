@@ -169,6 +169,7 @@ pub fn run_peephole_pass<'a>(
     #[cfg(debug_assertions)]
     ctx.state_mut().oracle_journal.next_peephole_pass();
     ctx.state_mut().symbols.reset_values();
+    ctx.state_mut().revisit.begin();
     traverse_mut_with_ctx(&mut PeepholeOptimizations, program, ctx);
 
     let ctx = ctx.get_mut();
@@ -182,7 +183,16 @@ pub fn run_peephole_pass<'a>(
         ctx.debug_assert_reference_counts_current(symbol_id);
     }
     let revisit_requested = ctx.state.take_revisit_requested();
+    let global_change = ctx.state.pass_changes.direct_eval_dropped
+        || !ctx.state.pass_changes.removed_declarations.is_empty();
     let newly_dead = finish_pass(program, ctx, /* force_liveness_analysis */ false);
+    if revisit_requested || newly_dead {
+        ctx.state.revisit.finish(
+            ctx.scoping.scoping(),
+            &ctx.state.symbols.changed_symbols,
+            global_change || newly_dead,
+        );
+    }
     debug_assert!(
         !newly_dead || revisit_requested,
         "ordinary liveness progress must follow a recorded pass change"
