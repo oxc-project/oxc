@@ -3,11 +3,7 @@ commit: 017fbdf9
 parser_babel Summary:
 AST Parsed     : 2381/2384 (99.87%)
 Positive Passed: 2359/2384 (98.95%)
-Negative Passed: 1938/1957 (99.03%)
-Expect Syntax Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/cast/unparenthesized-assert-and-assign/input.ts
-
-Expect Syntax Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/cast/unparenthesized-type-assertion-and-assign/input.ts
-
+Negative Passed: 1940/1957 (99.13%)
 Expect Syntax Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/class/invalid-declare-name-eval-arguments/input.ts
 
 Expect Syntax Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/conditional/arrow-return-type-unambiguous/input.ts
@@ -14590,6 +14586,26 @@ Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/typesc
  4 │ ([((a as T))] = 1) => {};
    ╰────
   help: Expected an identifier or a destructuring pattern.
+
+  × Cannot assign to this expression
+   ╭─[babel/packages/babel-parser/test/fixtures/typescript/cast/unparenthesized-assert-and-assign/input.ts:1:1]
+ 1 │ foo as any = 10;
+   · ──────────
+ 2 │ ({ a: b as any = 2000 } = x);
+   ╰────
+
+  × Cannot assign to this expression
+   ╭─[babel/packages/babel-parser/test/fixtures/typescript/cast/unparenthesized-assert-and-assign/input.ts:2:7]
+ 1 │ foo as any = 10;
+ 2 │ ({ a: b as any = 2000 } = x);
+   ·       ────────
+   ╰────
+
+  × Cannot assign to this expression
+   ╭─[babel/packages/babel-parser/test/fixtures/typescript/cast/unparenthesized-type-assertion-and-assign/input.ts:1:1]
+ 1 │ <string>foo = '100';
+   · ───────────
+   ╰────
 
   × TS(1244): Abstract methods can only appear within an abstract class.
    ╭─[babel/packages/babel-parser/test/fixtures/typescript/class/abstract-method-in-non-abstract-class-1/input.ts:2:12]
