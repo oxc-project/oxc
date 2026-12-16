@@ -4,7 +4,7 @@ use oxc_allocator::{ArenaBox, ArenaVec, GetAllocator, StringBuilder, TakeIn};
 use oxc_ast::{ast::*, builder::AstBuilder};
 use oxc_compat::ESFeature;
 use oxc_ecmascript::{
-    ArrayJoin, GlobalContext, ToBigInt, ToIntegerIndex, ToJsString,
+    ArrayJoin, GlobalContext, ToBigInt, ToIntegerIndex, ToJsString, ToUint32,
     constant_evaluation::{ConstantEvaluation, ConstantValue, DetermineValueType, ValueType},
     side_effects::{MayHaveSideEffects, is_regexp_syntax_supported},
 };
@@ -691,31 +691,23 @@ impl<'a> PeepholeOptimizations {
         span: Span,
         ctx: &TraverseCtx<'a>,
     ) -> Option<Expression<'a>> {
-        if object.may_have_side_effects(ctx) {
-            return None;
-        }
-
+        let index = property as usize;
         match object {
             Expression::StringLiteral(s) => {
-                let index = property as usize;
-                // std's UTF-8 decoder is faster for ordinary strings.
-                let unit = match s.value.as_str() {
-                    Some(value) => value.encode_utf16().nth(index),
-                    None => s.value.encode_utf16().nth(index),
-                };
                 // An index past the end reads `String.prototype`, which has no index properties.
-                let Some(unit) = unit else {
+                let Some(value) = Self::string_code_unit_at(s.value, index, ctx) else {
                     return Some(Expression::new_void_0(span, ctx));
                 };
-                let mut builder = JSStrBuilder::new_in(ctx);
-                builder.push_code_unit(unit);
                 s.span = span;
-                s.value = builder.into_js_str();
+                s.value = value;
                 s.raw = None;
                 Some(object.take_in(ctx))
             }
-            Expression::ArrayExpression(array_expr) => {
-                let index = property as usize;
+            Expression::CallExpression(call) => {
+                let value = Self::try_fold_string_split_index(call, property, ctx)?;
+                Some(Expression::new_string_literal(span, value, None, ctx))
+            }
+            Expression::ArrayExpression(array_expr) if !array_expr.may_have_side_effects(ctx) => {
                 let prefix = array_expr.elements.get(..=index)?;
                 if prefix.iter().any(ArrayExpressionElement::is_spread) {
                     return None;
@@ -727,6 +719,48 @@ impl<'a> PeepholeOptimizations {
             }
             _ => None,
         }
+    }
+
+    fn try_fold_string_split_index(
+        call: &CallExpression<'a>,
+        property: u32,
+        ctx: &TraverseCtx<'a>,
+    ) -> Option<JSStr<'a>> {
+        let member = call.callee.as_member_expression()?;
+        if call.optional || member.optional() || member.static_property_name()? != "split" {
+            return None;
+        }
+        let Expression::StringLiteral(string) = member.object() else { return None };
+        let separator = match call.arguments.as_slice() {
+            [] if property == 0 => return Some(string.value),
+            [Argument::StringLiteral(separator)] => separator.value,
+            [Argument::StringLiteral(separator), Argument::NumericLiteral(limit)]
+                if property < limit.value.to_uint_32() =>
+            {
+                separator.value
+            }
+            _ => return None,
+        };
+        let index = property as usize;
+        if separator.is_empty() {
+            return Self::string_code_unit_at(string.value, index, ctx);
+        }
+        string.value.as_str()?.split(separator.as_str()?).nth(index).map(JSStr::from)
+    }
+
+    fn string_code_unit_at(
+        value: JSStr<'a>,
+        index: usize,
+        ctx: &TraverseCtx<'a>,
+    ) -> Option<JSStr<'a>> {
+        // std's UTF-8 decoder is faster for ordinary strings.
+        let unit = match value.as_str() {
+            Some(value) => value.encode_utf16().nth(index),
+            None => value.encode_utf16().nth(index),
+        }?;
+        let mut builder = JSStrBuilder::with_capacity_in(3, ctx);
+        builder.push_code_unit(unit);
+        Some(builder.into_js_str())
     }
 
     fn validate_arguments(args: &Arguments, expected_len: usize) -> bool {

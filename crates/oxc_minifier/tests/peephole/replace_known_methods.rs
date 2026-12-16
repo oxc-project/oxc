@@ -350,6 +350,28 @@ fn test_fold_string_char_code_at() {
 }
 
 #[test]
+fn test_fold_string_split_index() {
+    test(r#"export const y = "11.14.0".split(".")[0]"#, r#"export const y = "11""#);
+    test_value("'11.14.0'.split('.')[1]", "'14'");
+    test_value("'a::b::'.split('::')[2]", "''");
+    test_value("'abc'.split('.')[0]", "'abc'");
+    test_value("'abc'.split()[0]", "'abc'");
+    test_value("'a.b.c'.split('.', 2)[1]", "'b'");
+    test_value("'😀'.split('')[1]", "'\\uDE00'");
+
+    test_same_value("'a.b'.split('.')[2]");
+    test_same_value("'a.b'.split('.', 1)[1]");
+    test_same_value("''.split('')[0]");
+    test_same_value("'a.b'.split(/\\./)[0]");
+    test_same_value("'a.b'.split(sep())[0]");
+    test_same_value("'a.b'.split('.', limit())[0]");
+    test_same_value("'a.b'.split('.', 1, sideEffect())[0]");
+    test_same_value("'a.b'.split('.')[i]");
+    test_same_value("value.split('.')[0]");
+    test_same_value("delete 'a.b'.split('.')[0]");
+}
+
+#[test]
 #[ignore = "TODO: String.split optimization not yet implemented"]
 fn test_fold_string_split() {
     // late = false;
