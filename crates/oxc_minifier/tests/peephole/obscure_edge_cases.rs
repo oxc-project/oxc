@@ -200,9 +200,8 @@ fn test_regex_literal_edge_cases() {
 
 #[test]
 fn test_array_method_edge_cases() {
-    // Test array methods on literals - these are NOT currently optimized by oxc
-    test_same("return [1, 2, 3].indexOf(2)");
-    test_same("return [1, 2, 3].indexOf(5)");
+    test("return [1, 2, 3].indexOf(2)", "return 1");
+    test("return [1, 2, 3].indexOf(5)", "return -1");
     test_same("return ['a', 'b', 'c'].includes('b')");
     test_same("return ['a', 'b', 'c'].includes('d')");
     test_same("return [1, 2, 3].slice(1)");

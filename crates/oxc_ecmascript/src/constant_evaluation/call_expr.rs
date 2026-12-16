@@ -20,7 +20,7 @@ use oxc_syntax::{
 
 use crate::{
     StringCharCodeAt, StringIndexOf, StringLastIndexOf, ToInt32, ToJsString as ToJsStringTrait,
-    ToUint32,
+    ToNumber, ToUint32,
     constant_evaluation::url_encoding::{
         decode_uri_chars, encode_uri_chars, is_uri_always_unescaped,
     },
@@ -83,7 +83,12 @@ pub fn try_fold_known_global_methods<'a>(
             try_fold_string_casing(arguments, name, object, ctx)
         }
         "substring" | "slice" => try_fold_string_substring_or_slice(arguments, object, ctx),
-        "indexOf" | "lastIndexOf" => try_fold_string_index_of(arguments, name, object, ctx),
+        "indexOf" | "lastIndexOf" => match object {
+            Expression::ArrayExpression(array) => {
+                try_fold_array_index_of(arguments, name, array, ctx)
+            }
+            _ => try_fold_string_index_of(arguments, name, object, ctx),
+        },
         "at" | "charAt" => try_fold_string_char_at(arguments, name, object, ctx),
         "charCodeAt" | "codePointAt" => try_fold_string_char_code(arguments, name, object, ctx),
         "startsWith" => try_fold_starts_with(arguments, object, ctx),
@@ -136,6 +141,47 @@ fn try_fold_string_casing<'a>(
         _ => return None,
     };
     Some(ConstantValue::String(result.into()))
+}
+
+fn try_fold_array_index_of<'a>(
+    args: &ArenaVec<'a, Argument<'a>>,
+    name: &str,
+    array: &ArrayExpression<'a>,
+    ctx: &impl ConstantEvaluationCtx<'a>,
+) -> Option<ConstantValue<'a>> {
+    if args.len() > 2 {
+        return None;
+    }
+    let side_free_value = |expr: &Expression<'a>| {
+        let value = expr.evaluate_value(ctx)?;
+        (!expr.may_have_side_effects(ctx)).then_some(value)
+    };
+    let search = match args.first() {
+        Some(arg) => side_free_value(arg.as_expression()?)?,
+        None => ConstantValue::Undefined,
+    };
+    let last = name == "lastIndexOf";
+    let mut from = match args.get(1) {
+        Some(arg) => {
+            side_free_value(arg.as_expression()?)?.to_number(ctx)?.to_integer_or_infinity()
+        }
+        None if last => f64::INFINITY,
+        None => 0.0,
+    };
+    if from < 0.0 {
+        from += array.elements.len() as f64;
+    }
+
+    let mut result = -1.0;
+    for (index, element) in array.elements.iter().enumerate() {
+        let value = side_free_value(element.as_expression()?)?;
+        let index = index as f64;
+        let eligible = if last { index <= from } else { index >= from && result < 0.0 };
+        if eligible && value == search {
+            result = index;
+        }
+    }
+    Some(ConstantValue::Number(result))
 }
 
 fn try_fold_string_index_of<'a>(

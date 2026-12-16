@@ -10,6 +10,43 @@ fn test_same_value(code: &str) {
     test_same(format!("x = {code}").as_str());
 }
 
+#[test]
+fn test_array_index_of() {
+    test_value("[].indexOf(1)", "-1");
+    test_value("[].lastIndexOf()", "-1");
+    test_value("['a', 'b', 'a'].indexOf('a')", "0");
+    test_value("['a', 'b', 'a'].lastIndexOf('a')", "2");
+    test_value("['1', true, 1n, 1].indexOf(1)", "3");
+    test_value("[1, 1n, '1'].lastIndexOf(1n)", "1");
+    test_value("[NaN].indexOf(NaN)", "-1");
+    test_value("[-0].lastIndexOf(0)", "0");
+    test_value("[null, undefined].indexOf()", "1");
+    test_value("[undefined, null, undefined].lastIndexOf()", "2");
+    test_value("[1, 2, 1].indexOf(1, -2)", "2");
+    test_value("[1, 2, 1].lastIndexOf(1, -2)", "0");
+    test_value("[1, 2, 1].indexOf(1, '1.9')", "2");
+    test_value("[1, 2, 1].lastIndexOf(1, -1.9)", "2");
+    test_value("[1, 2, 1].lastIndexOf(1, undefined)", "0");
+    test_value("[1, 2, 1].lastIndexOf(1, NaN)", "0");
+    test_value("[1].indexOf(1, Infinity)", "-1");
+    test_value("[1].indexOf(1, -Infinity)", "0");
+    test_value("[1].lastIndexOf(1, Infinity)", "0");
+    test_value("[1].lastIndexOf(1, -2)", "-1");
+    test_same_value("[1, , 3].indexOf(2)");
+    test_same_value("[...items].lastIndexOf(1)");
+    test_same_value("[1].indexOf(...args)");
+    test_same_value("[1].lastIndexOf(1, ...args)");
+    test_same_value("[1].indexOf(1, 0n)");
+    test_same_value("[1].indexOf(1, [{toString() { return f() }}, 2])");
+    test_same_value("[1].lastIndexOf(value)");
+    test_same_value("[1].indexOf(1, start)");
+    test_same_value("[1, void f()].indexOf(1)");
+    test_same_value("[void f(), 1].lastIndexOf(1)");
+    test_same_value("[1].indexOf(void f())");
+    test_same_value("[1].lastIndexOf(1, void f())");
+    test_same_value("[1].indexOf(1, 0, f())");
+}
+
 #[expect(clippy::literal_string_with_formatting_args)]
 #[test]
 fn test_string_index_of() {
