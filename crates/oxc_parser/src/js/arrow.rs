@@ -915,8 +915,13 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         allow_return_type_in_arrow_function: bool,
     ) -> Expression<'a> {
         self.expect_arrow();
+        let allow_return_type_in_body = allow_return_type_in_arrow_function
+            || params.items.first().is_none_or(|first| {
+                first.pattern.is_binding_identifier()
+                    && (first.optional || first.type_annotation.is_some())
+            });
         let head = ArrowFunctionHead { type_parameters: None, params, return_type, r#async, start };
-        self.parse_arrow_function_expression_body(head, allow_return_type_in_arrow_function)
+        self.parse_arrow_function_expression_body(head, allow_return_type_in_body)
     }
 
     fn parse_arrow_function_expression_body(
