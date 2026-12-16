@@ -1357,9 +1357,11 @@ export type TSTypeName = IdentifierReference | TSQualifiedName | ThisExpression;
 export interface TSQualifiedName extends Span {
   type: "TSQualifiedName";
   left: TSTypeName;
-  right: IdentifierName;
+  right: TSQualifiedNameRight;
   parent: Node;
 }
+
+export type TSQualifiedNameRight = IdentifierName | PrivateIdentifier;
 
 export interface TSTypeParameterInstantiation extends Span {
   type: "TSTypeParameterInstantiation";

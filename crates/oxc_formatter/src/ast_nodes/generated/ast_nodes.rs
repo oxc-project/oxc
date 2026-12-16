@@ -8343,7 +8343,7 @@ impl<'parent, 'a> AstNode<'parent, 'a, TSQualifiedName<'a>> {
     }
 
     #[inline]
-    pub fn right(&self) -> AstNode<'_, 'a, IdentifierName<'a>> {
+    pub fn right(&self) -> AstNode<'_, 'a, TSQualifiedNameRight<'a>> {
         let following_span_start = self.following_span_start;
         AstNode {
             inner: &self.inner.right,
@@ -8359,6 +8359,23 @@ impl<'parent, 'a> AstNode<'parent, 'a, TSQualifiedName<'a>> {
     pub fn format_trailing_comments(&self, f: &mut JsFormatter<'_, 'a>) {
         format_trailing_comments(self.parent.span(), self.inner.span(), self.following_span_start)
             .fmt(f);
+    }
+}
+
+impl<'parent, 'a> AstNode<'parent, 'a, TSQualifiedNameRight<'a>> {
+    /// Resolves this node to its variant, which has the same parent.
+    #[inline]
+    pub fn as_kind(&self) -> AstNodeKind<'parent, 'a> {
+        let parent = self.parent;
+        let following_span_start = self.following_span_start;
+        match self.inner {
+            TSQualifiedNameRight::IdentifierName(s) => {
+                AstNodeKind::IdentifierName(AstNode { inner: s, parent, following_span_start })
+            }
+            TSQualifiedNameRight::PrivateIdentifier(s) => {
+                AstNodeKind::PrivateIdentifier(AstNode { inner: s, parent, following_span_start })
+            }
+        }
     }
 }
 

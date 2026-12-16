@@ -3729,6 +3729,15 @@ impl Gen for TSQualifiedName<'_> {
     }
 }
 
+impl Gen for TSQualifiedNameRight<'_> {
+    fn r#gen(&self, p: &mut Codegen, ctx: Context) {
+        match self {
+            Self::IdentifierName(ident) => ident.print(p, ctx),
+            Self::PrivateIdentifier(ident) => ident.print(p, ctx),
+        }
+    }
+}
+
 impl Gen for TSTypeOperator<'_> {
     fn r#gen(&self, p: &mut Codegen, ctx: Context) {
         p.print_str(self.operator.to_str());

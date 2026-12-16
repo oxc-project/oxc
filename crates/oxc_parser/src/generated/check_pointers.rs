@@ -1853,6 +1853,15 @@ impl CheckPointers for TSQualifiedName<'_> {
     }
 }
 
+impl CheckPointers for TSQualifiedNameRight<'_> {
+    fn check_pointers(&self, checker: &PointerChecker) {
+        match self {
+            Self::IdentifierName(it) => it.check_pointers(checker),
+            Self::PrivateIdentifier(it) => it.check_pointers(checker),
+        }
+    }
+}
+
 impl CheckPointers for TSTypeParameterInstantiation<'_> {
     fn check_pointers(&self, checker: &PointerChecker) {
         self.params.check_pointers(checker);

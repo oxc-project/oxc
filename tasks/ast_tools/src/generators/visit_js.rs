@@ -72,6 +72,7 @@ const VISITED_TS_NODES: &[&str] = &[
     "TSExternalModuleReference",
     "TSTypeName",
     "TSQualifiedName",
+    "TSQualifiedNameRight",
     // Enums — member `initializer: Option<Expression>` + computed member names
     "TSEnumDeclaration",
     "TSEnumBody",

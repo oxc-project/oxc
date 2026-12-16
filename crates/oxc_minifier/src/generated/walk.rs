@@ -4690,13 +4690,31 @@ unsafe fn walk_ts_qualified_name<'a, Tr: Traverse<'a>>(
         ctx,
     );
     ctx.retag_stack(AncestorType::TSQualifiedNameRight);
-    walk_identifier_name(
+    walk_ts_qualified_name_right(
         traverser,
-        (node as *mut u8).add(ancestor::OFFSET_TS_QUALIFIED_NAME_RIGHT) as *mut IdentifierName,
+        (node as *mut u8).add(ancestor::OFFSET_TS_QUALIFIED_NAME_RIGHT)
+            as *mut TSQualifiedNameRight,
         ctx,
     );
     ctx.pop_stack(pop_token);
     traverser.exit_ts_qualified_name(&mut *node, ctx);
+}
+
+unsafe fn walk_ts_qualified_name_right<'a, Tr: Traverse<'a>>(
+    traverser: &mut Tr,
+    node: *mut TSQualifiedNameRight<'a>,
+    ctx: &mut TraverseCtx<'a>,
+) {
+    traverser.enter_ts_qualified_name_right(&mut *node, ctx);
+    match &mut *node {
+        TSQualifiedNameRight::IdentifierName(node) => {
+            walk_identifier_name(traverser, node as *mut _, ctx)
+        }
+        TSQualifiedNameRight::PrivateIdentifier(node) => {
+            walk_private_identifier(traverser, node as *mut _, ctx)
+        }
+    }
+    traverser.exit_ts_qualified_name_right(&mut *node, ctx);
 }
 
 unsafe fn walk_ts_type_parameter_instantiation<'a, Tr: Traverse<'a>>(

@@ -141,14 +141,7 @@ impl<'a> TypeScriptModule {
             TSModuleReference::QualifiedName(qualified_name) => {
                 flags.insert(SymbolFlags::FunctionScopedVariable);
 
-                let init = MemberExpression::new_static_member_expression(
-                    SPAN,
-                    self.transform_ts_type_name(&mut qualified_name.left, ctx),
-                    qualified_name.right.clone(),
-                    false,
-                    ctx,
-                )
-                .into();
+                let init = Self::transform_ts_qualified_name(qualified_name, ctx);
                 (VariableDeclarationKind::Var, init)
             }
             TSModuleReference::ExternalModuleReference(reference) => {
@@ -176,9 +169,22 @@ impl<'a> TypeScriptModule {
         Some(Declaration::new_variable_declaration(SPAN, kind, [decl], false, ctx))
     }
 
-    #[expect(clippy::self_only_used_in_recursion)]
+    fn transform_ts_qualified_name(
+        name: &mut TSQualifiedName<'a>,
+        ctx: &mut TraverseCtx<'a>,
+    ) -> Expression<'a> {
+        let object = Self::transform_ts_type_name(&mut name.left, ctx);
+        match &name.right {
+            TSQualifiedNameRight::IdentifierName(ident) => {
+                Expression::new_static_member_expression(SPAN, object, ident.clone(), false, ctx)
+            }
+            TSQualifiedNameRight::PrivateIdentifier(ident) => {
+                Expression::new_private_field_expression(SPAN, object, ident.clone(), false, ctx)
+            }
+        }
+    }
+
     fn transform_ts_type_name(
-        &self,
         type_name: &mut TSTypeName<'a>,
         ctx: &mut TraverseCtx<'a>,
     ) -> Expression<'a> {
@@ -194,13 +200,9 @@ impl<'a> TypeScriptModule {
                     ctx,
                 )
             }
-            TSTypeName::QualifiedName(qualified_name) => Expression::new_static_member_expression(
-                SPAN,
-                self.transform_ts_type_name(&mut qualified_name.left, ctx),
-                qualified_name.right.clone(),
-                false,
-                ctx,
-            ),
+            TSTypeName::QualifiedName(qualified_name) => {
+                Self::transform_ts_qualified_name(qualified_name, ctx)
+            }
             TSTypeName::ThisExpression(e) => Expression::new_this_expression(e.span, ctx),
         }
     }

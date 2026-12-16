@@ -1907,6 +1907,11 @@ impl<'a> Visit<'a> for ChildScopeCollector {
         // Struct does not contain a scope. Halt traversal.
     }
 
+    #[inline(always)]
+    fn visit_ts_qualified_name_right(&mut self, it: &TSQualifiedNameRight<'a>) {
+        // Enum does not contain a scope. Halt traversal.
+    }
+
     #[inline]
     fn visit_ts_type_parameter_instantiation(&mut self, it: &TSTypeParameterInstantiation<'a>) {
         self.visit_ts_types(&it.params);

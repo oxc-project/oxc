@@ -6807,6 +6807,31 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, TSQualifiedName<'a>
     }
 }
 
+impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, TSQualifiedNameRight<'a>> {
+    #[inline]
+    fn fmt(&self, f: &mut JsFormatter<'_, 'a>) {
+        let parent = self.parent;
+        match self.inner {
+            TSQualifiedNameRight::IdentifierName(inner) => {
+                AstNode::<IdentifierName> {
+                    inner,
+                    parent,
+                    following_span_start: self.following_span_start,
+                }
+                .fmt(f);
+            }
+            TSQualifiedNameRight::PrivateIdentifier(inner) => {
+                AstNode::<PrivateIdentifier> {
+                    inner,
+                    parent,
+                    following_span_start: self.following_span_start,
+                }
+                .fmt(f);
+            }
+        }
+    }
+}
+
 impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, TSTypeParameterInstantiation<'a>> {
     fn fmt(&self, f: &mut JsFormatter<'_, 'a>) {
         if f.comments().is_quiet(

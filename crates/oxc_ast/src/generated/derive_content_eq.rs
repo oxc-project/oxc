@@ -2230,6 +2230,16 @@ impl ContentEq for TSQualifiedName<'_> {
     }
 }
 
+impl ContentEq for TSQualifiedNameRight<'_> {
+    fn content_eq(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Self::IdentifierName(a), Self::IdentifierName(b)) => a.content_eq(b),
+            (Self::PrivateIdentifier(a), Self::PrivateIdentifier(b)) => a.content_eq(b),
+            _ => false,
+        }
+    }
+}
+
 impl ContentEq for TSTypeParameterInstantiation<'_> {
     fn content_eq(&self, other: &Self) -> bool {
         ContentEq::content_eq(&self.params, &other.params)

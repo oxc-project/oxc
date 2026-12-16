@@ -556,7 +556,7 @@ impl<'a> LegacyDecoratorMetadata<'a> {
                     return Some((ident, properties));
                 }
                 TSTypeName::QualifiedName(q) => {
-                    properties.push(q.right.name.as_str());
+                    properties.push(q.right.as_identifier_name()?.name.as_str());
                     current = &q.left;
                 }
                 TSTypeName::ThisExpression(_) => return None,

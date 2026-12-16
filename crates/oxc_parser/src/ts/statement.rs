@@ -393,7 +393,11 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             let (span, name) = self.parse_identifier_kind(Kind::Ident);
             TSTypeName::new_identifier_reference(span, name, self)
         };
-        if self.at(Kind::Dot) { self.parse_ts_qualified_type_name(start, left) } else { left }
+        if self.at(Kind::Dot) {
+            self.parse_ts_qualified_type_name::<false>(start, left)
+        } else {
+            left
+        }
     }
 
     fn parse_invalid_ts_interface_heritage_type_name(&mut self) -> TSTypeName<'a> {
@@ -987,7 +991,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         };
         while self.eat(Kind::Dot) {
             self.check_ts_module_reference_name();
-            let right = self.parse_identifier_name();
+            let right = TSQualifiedNameRight::IdentifierName(self.parse_identifier_name());
             type_name =
                 TSTypeName::new_qualified_name(self.end_span(start), type_name, right, self);
         }

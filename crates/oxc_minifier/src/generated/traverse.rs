@@ -1979,6 +1979,21 @@ pub trait Traverse<'a> {
     }
 
     #[inline]
+    fn enter_ts_qualified_name_right(
+        &mut self,
+        node: &mut TSQualifiedNameRight<'a>,
+        ctx: &mut TraverseCtx<'a>,
+    ) {
+    }
+    #[inline]
+    fn exit_ts_qualified_name_right(
+        &mut self,
+        node: &mut TSQualifiedNameRight<'a>,
+        ctx: &mut TraverseCtx<'a>,
+    ) {
+    }
+
+    #[inline]
     fn enter_ts_type_parameter_instantiation(
         &mut self,
         node: &mut TSTypeParameterInstantiation<'a>,

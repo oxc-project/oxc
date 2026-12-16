@@ -4739,9 +4739,19 @@ const deserializeWith = (
         (node$0.parent = parent),
         node$0));
     node.left = deserializeTSTypeName(pos + 16);
-    node.right = deserializeIdentifierName(pos + 32);
+    node.right = deserializeTSQualifiedNameRight(pos + 32);
     parent = previousParent;
     return node;
+  },
+  deserializeTSQualifiedNameRight = (pos) => {
+    switch (uint8[pos]) {
+      case 0:
+        return deserializeIdentifierName(pos + 8);
+      case 1:
+        return deserializePrivateIdentifier(pos + 8);
+      default:
+        return null;
+    }
   },
   deserializeTSTypeParameterInstantiation = (pos) => {
     let node$0,

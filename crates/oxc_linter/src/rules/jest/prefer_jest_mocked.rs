@@ -118,9 +118,10 @@ impl PreferJestMocked {
             return;
         };
 
-        if !&ident.name.eq_ignore_ascii_case("jest")
-            || !MOCK_TYPES.contains(&qualified_name.right.name.as_str())
-        {
+        let Some(right) = qualified_name.right.as_identifier_name() else {
+            return;
+        };
+        if !&ident.name.eq_ignore_ascii_case("jest") || !MOCK_TYPES.contains(&right.name.as_str()) {
             return;
         }
 
