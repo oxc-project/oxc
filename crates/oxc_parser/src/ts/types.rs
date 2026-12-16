@@ -1734,6 +1734,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
                     return self.parse_ts_type_after_postfix(start, ty);
                 }
             }
+            Kind::Typeof => None,
             _ => self.parse_type_predicate_prefix(),
         };
 
