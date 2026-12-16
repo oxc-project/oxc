@@ -23,6 +23,7 @@ const source = `https://github.com/oxc-project/oxc/blob/${ data }/crates/oxc_lin
 
 <RuleHeader />
 
+<!-- prettier-ignore-start -->
 ### What it does
 
 Disallows variable declarations, imports, or type declarations that are
@@ -183,6 +184,7 @@ Examples of **incorrect** code for `/* exported variableName */` operation:
 var global_var = 42;
 ```
 
+<!-- prettier-ignore-end -->
 
 ## Configuration
 
@@ -648,6 +650,7 @@ const source = `https://github.com/oxc-project/oxc/blob/${ data }/crates/oxc_lin
 
 <RuleHeader />
 
+<!-- prettier-ignore-start -->
 ### What it does
 
 Enforces names exist at the time they are dereferenced, when imported as
@@ -698,6 +701,7 @@ const method = "bar";
 foo[method](); // Valid: method refers to an exported function
 ```
 
+<!-- prettier-ignore-end -->
 
 ## Configuration
 
@@ -746,6 +750,7 @@ const source = `https://github.com/oxc-project/oxc/blob/${ data }/crates/oxc_lin
 
 <RuleHeader />
 
+<!-- prettier-ignore-start -->
 ### What it does
 
 This rule triggers when there is no call made to `expect` in a test, ensure that there is at least one `expect` call made in a test.
@@ -764,6 +769,7 @@ it('should be a test', () => {
 test('should assert something', () => {});
 ```
 
+<!-- prettier-ignore-end -->
 
 ## Configuration
 
@@ -824,6 +830,7 @@ const source = `https://github.com/oxc-project/oxc/blob/${ data }/crates/oxc_lin
 
 <RuleHeader />
 
+<!-- prettier-ignore-start -->
 ### What it does
 
 Prevent duplicate usage of `<Head>` in `pages/_document.js`.
@@ -877,6 +884,7 @@ class MyDocument extends Document {
 export default MyDocument
 ```
 
+<!-- prettier-ignore-end -->
 
 ## How to use
 <RuleHowToUse />
@@ -909,6 +917,7 @@ const source = `https://github.com/oxc-project/oxc/blob/${ data }/crates/oxc_lin
 
 <RuleHeader />
 
+<!-- prettier-ignore-start -->
 ### What it does
 
 Disallows calling a callback function (`cb()`) inside a `Promise.prototype.then()`
@@ -942,6 +951,7 @@ Promise.resolve()
   .catch((err) => { console.error(err) })
 ```
 
+<!-- prettier-ignore-end -->
 
 ## Configuration
 
@@ -999,6 +1009,7 @@ const source = `https://github.com/oxc-project/oxc/blob/${ data }/crates/oxc_lin
 
 <RuleHeader />
 
+<!-- prettier-ignore-start -->
 ### What it does
 
 Disallows using `setState` in the `componentWillUpdate` lifecycle method.
@@ -1036,6 +1047,7 @@ var Hello = createReactClass({
 });
 ```
 
+<!-- prettier-ignore-end -->
 
 ## Configuration
 
@@ -1077,6 +1089,7 @@ const tsgolintSource = `https://github.com/oxc-project/tsgolint/blob/main/intern
 
 <RuleHeader />
 
+<!-- prettier-ignore-start -->
 ### What it does
 
 This rule disallows "floating" Promises in TypeScript code, which is a Promise that is created without any code to handle its resolution or rejection.
@@ -1142,6 +1155,7 @@ await Promise.reject('value').finally(() => {});
 await Promise.all([1, 2, 3].map(async x => x + 1));
 ```
 
+<!-- prettier-ignore-end -->
 
 ## Configuration
 
@@ -1364,6 +1378,7 @@ const source = `https://github.com/oxc-project/oxc/blob/${ data }/crates/oxc_lin
 
 <RuleHeader />
 
+<!-- prettier-ignore-start -->
 ### What it does
 
 Disallow asynchronously registered lifecycle hooks.
@@ -1402,6 +1417,7 @@ export default {
 </script>
 ```
 
+<!-- prettier-ignore-end -->
 
 ## How to use
 <RuleHowToUse />
@@ -1434,6 +1450,7 @@ const source = `https://github.com/oxc-project/oxc/blob/${ data }/crates/oxc_lin
 
 <RuleHeader />
 
+<!-- prettier-ignore-start -->
 ### What it does
 
 Encourages using `Array.prototype.find` and `Array.prototype.findLast` instead of
@@ -1465,6 +1482,7 @@ const match = users.find(fn);
 const match = users.findLast(fn);
 ```
 
+<!-- prettier-ignore-end -->
 
 ## How to use
 <RuleHowToUse />
@@ -1496,6 +1514,7 @@ const source = `https://github.com/oxc-project/oxc/blob/${ data }/crates/oxc_lin
 
 <RuleHeader />
 
+<!-- prettier-ignore-start -->
 ### What it does
 
 Disallow the use of barrel files where the file contains `export *` statements,
@@ -1531,6 +1550,7 @@ Valid:
 export { foo } from 'foo';
 ```
 
+<!-- prettier-ignore-end -->
 
 ## Configuration
 
@@ -1580,6 +1600,7 @@ const source = `https://github.com/oxc-project/oxc/blob/${ data }/crates/oxc_lin
 
 <RuleHeader />
 
+<!-- prettier-ignore-start -->
 ### What it does
 
 This rule prevents passing of props to elements. This rule only applies to DOM Nodes (e.g. `<div />`) and not Components (e.g. `<Component />`). The list of forbidden props can be customized with the forbid option.
@@ -1608,6 +1629,7 @@ Examples of **correct** code for this rule:
 <Hello id={{color: 'red'}} />
 ```
 
+<!-- prettier-ignore-end -->
 
 ## Configuration
 
@@ -1711,6 +1733,7 @@ const source = `https://github.com/oxc-project/oxc/blob/${ data }/crates/oxc_lin
 
 <RuleHeader />
 
+<!-- prettier-ignore-start -->
 ### What it does
 
 Disallows explicit use of the `any` type.
@@ -1753,6 +1776,7 @@ function greet(param: Array<string>): string {}
 function greet(param: Array<string>): Array<string> {}
 ```
 
+<!-- prettier-ignore-end -->
 
 ## Configuration
 
@@ -1810,6 +1834,7 @@ const source = `https://github.com/oxc-project/oxc/blob/${ data }/crates/oxc_lin
 
 <RuleHeader />
 
+<!-- prettier-ignore-start -->
 ### What it does
 
 Validates that effect dependency arrays are exhaustive and contain no
@@ -1824,6 +1849,7 @@ with the other React Compiler rules. Port of
 Missing effect dependencies capture stale values from a previous
 render; extraneous dependencies re-fire the effect needlessly.
 
+<!-- prettier-ignore-end -->
 
 ## How to use
 <RuleHowToUse />
@@ -1856,6 +1882,7 @@ const source = `https://github.com/oxc-project/oxc/blob/${ data }/crates/oxc_lin
 
 <RuleHeader />
 
+<!-- prettier-ignore-start -->
 ### What it does
 
 Requires that return statements are documented.
@@ -1885,6 +1912,7 @@ Examples of **correct** code for this rule:
 function quux () { return foo; }
 ```
 
+<!-- prettier-ignore-end -->
 
 ## Configuration
 
@@ -1969,6 +1997,7 @@ const source = `https://github.com/oxc-project/oxc/blob/${ data }/crates/oxc_lin
 
 <RuleHeader />
 
+<!-- prettier-ignore-start -->
 ### What it does
 
 Enforces the Rules of Hooks, ensuring that React Hooks are only called
@@ -2027,6 +2056,7 @@ function useCustomHook() {
 ```
 
 
+<!-- prettier-ignore-end -->
 
 ## How to use
 <RuleHowToUse />
@@ -2059,6 +2089,7 @@ const source = `https://github.com/oxc-project/oxc/blob/${ data }/crates/oxc_lin
 
 <RuleHeader />
 
+<!-- prettier-ignore-start -->
 ### What it does
 
 Requires test cases and hooks to be inside a top-level `describe` block.
@@ -2110,6 +2141,7 @@ describe('test suite', () => {
 });
 ```
 
+<!-- prettier-ignore-end -->
 
 ## Configuration
 
@@ -2158,6 +2190,7 @@ const source = `https://github.com/oxc-project/oxc/blob/${ data }/crates/oxc_lin
 
 <RuleHeader />
 
+<!-- prettier-ignore-start -->
 ### What it does
 
 Enforces a consistent style for exposing literal values on classes.
@@ -2185,6 +2218,7 @@ class C {
 }
 ```
 
+<!-- prettier-ignore-end -->
 
 ## Configuration
 
@@ -2244,6 +2278,64 @@ return "oxc";
 
 ## Version
 This rule was added in v1.47.0.
+
+## References
+<RuleReferences />
+
+
+--- unicorn/no-nested-ternary.md ---
+---
+title: "unicorn/no-nested-ternary | Oxlint"
+rule: "unicorn/no-nested-ternary"
+category: "Style"
+version: "0.0.18"
+default: false
+type_aware: false
+fix: "conditional_fix"
+upstream: "https://github.com/sindresorhus/eslint-plugin-unicorn/blob/main/docs/rules/no-nested-ternary.md"
+---
+
+<!-- This file is auto-generated by tasks/website_linter/src/rules/doc_page.rs. Do not edit it manually. -->
+
+<script setup>
+import { data } from '../version.data.js';
+const source = `https://github.com/oxc-project/oxc/blob/${ data }/crates/oxc_linter/src/rules/unicorn/no_nested_ternary.rs`;
+</script>
+
+<RuleHeader />
+
+<!-- prettier-ignore-start -->
+### What it does
+
+Disallow deeply nested ternary expressions.
+
+Nested ternary expressions that are only one level deep and wrapped in parentheses are allowed by this rule.
+
+### Why is this bad?
+
+Nesting ternary expressions can make code more difficult to understand.
+
+### Examples
+
+Examples of **incorrect** code for this rule:
+```javascript
+const foo = i > 5 ? i < 100 ? true : false : true;
+const foo = i > 5 ? true : (i < 100 ? true : (i < 1000 ? true : false));
+```
+
+Examples of **correct** code for this rule:
+```javascript
+const foo = i > 5 ? (i < 100 ? true : false) : true;
+const foo = i > 5 ? (i < 100 ? true : false) : (i < 100 ? true : false);
+```
+
+<!-- prettier-ignore-end -->
+
+## How to use
+<RuleHowToUse />
+
+## Version
+This rule was added in v0.0.18.
 
 ## References
 <RuleReferences />

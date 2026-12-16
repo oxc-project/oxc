@@ -99,8 +99,18 @@ const source = `{}`;{}
         writeln!(self.page, "\n<RuleHeader />")?;
 
         // rule documentation
+        // The examples in the rule documentation are intentionally not
+        // formatting-stable (they demonstrate code that a formatter would
+        // rewrite, e.g. an unparenthesized nested ternary). Freeze this
+        // section with `prettier-ignore` markers so formatting the docs
+        // repository (embedded language formatting) cannot rewrite the
+        // examples and turn "incorrect" examples into "correct" ones.
         if let Some(docs) = documentation {
-            writeln!(self.page, "\n{}", *docs)?;
+            writeln!(
+                self.page,
+                "\n<!-- prettier-ignore-start -->\n{}\n<!-- prettier-ignore-end -->",
+                *docs
+            )?;
         }
 
         // rule configuration

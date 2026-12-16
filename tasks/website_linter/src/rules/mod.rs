@@ -156,6 +156,7 @@ mod tests {
                 | "typescript/class-literal-property-style"
                 | "typescript/no-floating-promises"
                 | "typescript/no-explicit-any"
+                | "unicorn/no-nested-ternary"
                 | "unicorn/prefer-array-find"
                 | "vue/no-lifecycle-after-await" => true,
                 _ => false,
