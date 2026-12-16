@@ -56,9 +56,7 @@ pub fn write_element<'a>(t: &'a Tree<'a>, id: NodeId, f: &mut HtmlishFormatter<'
         return;
     }
 
-    let hug = item.only_child().is_some_and(|only| {
-        t.is_interpolation(only) && t[only].glued_before() && t[only].glued_after()
-    });
+    let hug = t.hugged_child(id).is_some();
     // No attributes: the opening tag cannot break, so it needs a group only for `hug` to read its id
     let attr_group = hug || t.element(id).is_some_and(|el| !el.attributes.is_empty());
     let attr_group_id = f.state().group_id("htmlAttributes");
@@ -154,6 +152,8 @@ pub fn write_element<'a>(t: &'a Tree<'a>, id: NodeId, f: &mut HtmlishFormatter<'
             } else if t[last].has_trailing_spaces && t[last].trailing_sensitive {
                 write!(f, space());
             }
+        } else if item.borrows.last_child_closing_end && t[last].suppressed {
+            // A suppressed last child prints as written, its end tag whole (`</mark></time>`)
         } else if item.pre_like && t[last].borrows.parent_closing_start {
             // `<pre>` whose last text prints `</pre`: a line break would be content
         } else if hug {
@@ -187,6 +187,9 @@ pub fn write_element<'a>(t: &'a Tree<'a>, id: NodeId, f: &mut HtmlishFormatter<'
             }
             if hug {
                 write!(f, indent_if_group_breaks(&children, attr_group_id));
+            } else if t[first].has_leading_spaces && item.pre_like {
+                // Its leading line break kept as written (`line_before`), its content lays out from the root, as that line starts there
+                write!(f, dedent_to_root(&children));
             } else if item.script_like
                 && t.is_sfc_block(id)
                 && !f.options().vue_indent_script_and_style
@@ -244,9 +247,11 @@ fn should_preserve_content(t: &Tree<'_>, id: NodeId) -> bool {
                 // `<!--[if lt IE 9]><html><![endif]-->`: an unclosed element inside
                 || item.last_child.is_some_and(|last| t.is_unclosed(last))
         }
-        // `<pre>` with markup inside, a Vue block that is no markup, Astro's `is:raw`
+        // `<pre>` with markup inside (an Astro `{}`'s too, its content as well), a Vue block that is no markup, Astro's `is:raw`
         _ => {
-            (item.pre_like && t.children(id).any(|child| !t.is_text_content(child)))
+            (item.pre_like
+                && t.children(id)
+                    .any(|child| !t.is_text_content(child) || t.chunks(child).next().is_some()))
                 || item.raw
                 || t.is_non_html_sfc_block(id)
         }

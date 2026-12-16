@@ -1,0 +1,64 @@
+---
+source: crates/oxc_formatter_htmlish/tests/fixtures/mod.rs
+---
+==================== Input ====================
+<p>
+  Text
+  <!-- prettier-ignore -->
+  <a   href="https://www.comfy.org/privacy" target="_blank" class="cursor-pointer">privacy link text</a>.
+</p>
+<p>
+  Text
+  <!-- prettier-ignore -->
+  <a   href="https://www.comfy.org/privacy" target="_blank" class="cursor-pointer">privacy link text</a><b>bold</b>
+</p>
+<p>
+  Text
+  <!-- prettier-ignore -->
+  <a   href="https://www.comfy.org/privacy" target="_blank" class="cursor-pointer">{{ privacyLink }}</a>.
+</p>
+
+==================== Output ====================
+------------------
+{ printWidth: 80 }
+------------------
+<p>
+  Text
+  <!-- prettier-ignore -->
+  <a   href="https://www.comfy.org/privacy" target="_blank" class="cursor-pointer">privacy link text</a>.
+</p>
+<p>
+  Text
+  <!-- prettier-ignore -->
+  <a   href="https://www.comfy.org/privacy" target="_blank" class="cursor-pointer">privacy link text</a><b
+    >bold</b
+  >
+</p>
+<p>
+  Text
+  <!-- prettier-ignore -->
+  <a   href="https://www.comfy.org/privacy" target="_blank" class="cursor-pointer">{{ privacyLink }}</a>.
+</p>
+
+-------------------
+{ printWidth: 100 }
+-------------------
+<p>
+  Text
+  <!-- prettier-ignore -->
+  <a   href="https://www.comfy.org/privacy" target="_blank" class="cursor-pointer">privacy link text</a>.
+</p>
+<p>
+  Text
+  <!-- prettier-ignore -->
+  <a   href="https://www.comfy.org/privacy" target="_blank" class="cursor-pointer">privacy link text</a><b
+    >bold</b
+  >
+</p>
+<p>
+  Text
+  <!-- prettier-ignore -->
+  <a   href="https://www.comfy.org/privacy" target="_blank" class="cursor-pointer">{{ privacyLink }}</a>.
+</p>
+
+===================== End =====================

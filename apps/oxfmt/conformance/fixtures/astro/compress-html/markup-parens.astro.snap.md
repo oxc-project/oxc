@@ -24,15 +24,8 @@
 {cond && <>
   <span>a</span><b>long long long long long long long long long long</b>
 </>}
-<span class="class">{[
-  "long",
-  "long",
-  "long",
-  "long",
-  "long",
-  "long",
-  "long",
-  "long",
-].join("")}</span>
+<span class="class">{
+  ["long", "long", "long", "long", "long", "long", "long", "long"].join("")
+}</span>
 
 `````

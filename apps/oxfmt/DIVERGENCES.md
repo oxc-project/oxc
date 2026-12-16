@@ -2144,11 +2144,10 @@ A prop prints as written in every mode (`<Card style="color:red" />`, crates/oxc
 
 ## astro-expression-code-as-js
 
-- Why: uniform-rule (a `{}`'s code lays out as JS wherever it is, in every mode, its braces glued to the tags where whitespace renders)
-- Pin: `conformance/fixtures/astro/jsx/pre-expression.astro`, `conformance/fixtures/astro/compress-html/markup-parens.astro`
+- Why: uniform-rule (a `{}`'s code lays out as JS wherever it is, in every mode)
+- Pin: `conformance/fixtures/astro/jsx/pre-expression.astro`
 - Conformance:
   - `externals/astro-examples/framework-alpine/src/components/Counter.astro`
-  - `externals/plugin-astro/other/expression-in-inline-tag/input.astro`
 
 ```astro
 <!-- input -->
@@ -2161,36 +2160,74 @@ A prop prints as written in every mode (`<Card style="color:red" />`, crates/oxc
 <pre x-text="count">{ initialCount }</pre>
 ```
 
+A `{}`'s code is JS, which JS lays out in every mode (`oxc_formatter_htmlish`'s AGENTS.md "What Astro reads"),
+in `pre`-like content (`pre`, `textarea`) too, whose text, not code, it keeps (Astro's compiler outputs `${initialCount}` either way):
+by JSX's container rule, its braces hugging the code, but in a hug (DIVERGENCES.md#astro-hug-breaks-at-braces).
+`prettier-plugin-astro` prints the code in `pre`-like content as written.
+
+## astro-jsx-space-expression
+
+- Why: invariant
+- Pin: `conformance/fixtures/astro/jsx/space-expression.astro`
+
 ```astro
-<!-- input, `astro.compressHTML: "html"` -->
-<span class="class">{["long", "long", "long", "long", "long", "long", "long", "long"].join("")}</span>
+<!-- input -->
+<div>{" "}</div>
+<p>a{" "}b</p>
+<span>{" "}</span>
+<Comp>{" "}</Comp>
 
 <!-- ours -->
-<span class="class">{[
-  "long",
-  "long",
-  "long",
-  "long",
-  "long",
-  "long",
-  "long",
-  "long",
-].join("")}</span>
+<div></div>
+<p>a b</p>
+<span> </span>
+<Comp>
+  {" "}
+</Comp>
+
+<!-- prettier -->
+<div> </div>
+<p>a b</p>
+<span> </span>
+<Comp> </Comp>
+```
+
+Under `astro.compressHTML: "jsx"`, `{" "}` is JSX's spelling of a space, which an HTML element renders as it renders a space (`<p>a{" "}b</p>` prints `<p>a b</p>`):
+it prints as that space, which a block's edge drops as any (crates/oxc_formatter_htmlish/DIVERGENCES.md#astro-empty-slot-whitespace).
+Prettier's output is not a fixpoint: `<div> </div>` prints `<div></div>` on the next pass, and `<Comp> </Comp>` `<Comp />`.
+A component's slot keeps it as written, where the compiler passes `{" "}` (`{ default: () => " " }`) and drops a whitespace text (no slot), which the plugin's first pass already loses.
+Only a one-space string is JSX's whitespace: `{"  "}` and `` {` `} `` stay as written.
+
+## astro-hug-breaks-at-braces
+
+- Why: uniform-rule (a hug breaks at its delimiters)
+- Pin: `conformance/fixtures/astro/compress-html/hugged-expression.astro`, `conformance/fixtures/astro/compress-html/markup-parens.astro`, `conformance/fixtures/astro/jsx/pre-expression.astro`
+- Conformance:
+  - `externals/plugin-astro/other/expression-in-inline-tag/input.astro`
+
+```astro
+<!-- input, `astro.compressHTML: "html"` -->
+<span class="class">{someVeryLongIdentifierName + anotherVeryLongIdentifierName + third}</span>
+
+<!-- ours -->
+<span class="class">{
+  someVeryLongIdentifierName + anotherVeryLongIdentifierName + third
+}</span>
 
 <!-- prettier -->
 <span class="class"
-  >{["long", "long", "long", "long", "long", "long", "long", "long"].join(
-    "",
-  )}</span
+  >{someVeryLongIdentifierName + anotherVeryLongIdentifierName + third}</span
 >
 ```
 
-A `{}`'s code is JS, which JS lays out by JSX's container rule in every mode (`oxc_formatter_htmlish`'s AGENTS.md "What Astro reads"), its braces hugging the code:
-in `pre`-like content (`pre`, `textarea`) too, whose text, not code, it keeps (Astro's compiler outputs `${initialCount}` either way),
-and in an inline element, where the whitespace around it renders, glued to the tags.
-Prettier prints Vue's `{{ }}` alike, formatted in `pre` and `textarea`, its delimiters glued to the tags of a `<span>` (`<span>{{⏎  code⏎}}</span>`).
-`prettier-plugin-astro` prints the code in `pre`-like content as written, and under `"html"` / `"none"` reads a `{}` in an inline element as text, borrowing the tag's `>`;
-under `"jsx"` it lays such code out by JSX's container rule too.
+A hug, an element whose only child is a `{}` of code or of leading markup glued to both its tags (`oxc_formatter_htmlish`'s AGENTS.md "Interpolations"), breaks at its delimiters before its code breaks,
+the code on lines of its own, as Vue's and Angular's hug does as Prettier prints it (`<span>{{⏎  code⏎}}</span>`), in `pre` and `textarea` too, under `"jsx"` as well.
+So a hug's code lays out as in a Vue hug, not as in a JSX container: a binary chain's continuation is not indented, a template literal's first line moves with it (`{⏎  `a⏎b`⏎}`).
+A text a hug's markup ends in runs to the `}`, which Astro reads as that text's: no line break goes before that `}` (`{⏎  <a …>link</a⏎  >text}`).
+A JSX container's rule there would break the code first, its shape by its kind (`{a +⏎  b}`, `{t(⏎  "x",⏎)}`, `{⏎  a.b⏎}`);
+a `{}` glued to a sibling (`x{code}`) is no hug and keeps it (DIVERGENCES.md#astro-expression-code-as-js).
+`prettier-plugin-astro` under `"html"` / `"none"` places a `{}` in an inline element as an inline word, borrowing the tag's `>`
+(as `prettier-plugin-svelte` does under `htmlWhitespaceSensitivity: "strict"`); under `"jsx"` it lays such code out by JSX's container rule.
 
 ## front-matter-indented-delimiter
 

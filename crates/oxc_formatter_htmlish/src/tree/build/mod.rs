@@ -1,3 +1,4 @@
+use cow_utils::CowUtils;
 use oxc_allocator::{Allocator, ArenaVec};
 use oxc_formatter_core::spec::is_suppression_marker;
 use oxc_htmlish_parser::{
@@ -111,7 +112,13 @@ impl Builder<'_> {
         let (first, second) = (first_two.next(), first_two.next());
         let only_whitespace = (!whitespace_sensitive || self.tree[parent].script_like)
             && second.is_none()
-            && first.is_some_and(|(_, node)| is_whitespace_text(node));
+            && first.is_some_and(|(_, node)| {
+                is_whitespace_text(node)
+                    // Where the compiler keeps a whitespace text, `{" "}` renders as one; a component's slot is not
+                    || (self.tree.rules.jsx_template
+                        && !self.tree.drops_lone_whitespace(parent)
+                        && is_jsx_space(node, self.tree.source()))
+            });
         if first.is_none() || only_whitespace {
             let dropped = first.is_some() && self.tree.drops_lone_whitespace(parent);
             let facts = self.facts(parent);
@@ -395,6 +402,31 @@ impl Builder<'_> {
 
 fn is_whitespace_text(node: &Node<'_>) -> bool {
     matches!(&node.kind, NodeKind::Text(text) if text.is_whitespace_only())
+}
+
+/// `{" "}`: an Astro expression of a string whose value is one space, with no comment, which JSX reads, and JS prints, as whitespace (Astro's `jsx`).
+/// The same test as JS's (`oxc_formatter`'s `utils::jsx::is_whitespace_jsx_expression`), on the source, as this crate parses no JS:
+/// the two must agree, or a space JS prints is read otherwise on the next pass.
+fn is_jsx_space(node: &Node<'_>, source: &str) -> bool {
+    let NodeKind::AstroExpression(expression) = &node.kind else { return false };
+    let code = expression.code.slice(source).trim_ascii();
+    let Some(body) = code
+        .strip_prefix('"')
+        .and_then(|rest| rest.strip_suffix('"'))
+        .or_else(|| code.strip_prefix('\'').and_then(|rest| rest.strip_suffix('\'')))
+    else {
+        return false;
+    };
+    // A line continuation is no character; a space is ` ` or one of its escapes
+    let body = body.cow_replace("\\\r\n", "");
+    let body = body.cow_replace("\\\n", "");
+    let body = body.cow_replace("\\\r", "");
+    matches!(body.as_ref(), " " | "\\ " | "\\x20" | "\\u0020" | "\\40" | "\\040")
+        || body.strip_prefix("\\u{").and_then(|hex| hex.strip_suffix('}')).is_some_and(|hex| {
+            !hex.is_empty()
+                && hex.bytes().all(|b| b.is_ascii_hexdigit())
+                && u32::from_str_radix(hex, 16) == Ok(0x20)
+        })
 }
 
 /// An HTML element whose default style is `white-space: pre*`.

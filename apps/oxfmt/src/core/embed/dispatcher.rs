@@ -512,7 +512,7 @@ fn js_root_of(request: &DispatchRequest<'_, '_>) -> (JsRoot, JsEmbeddedIn) {
     if let Some(&part) = request.parent_context_as::<JsInAstroExpression>() {
         // Astro: `{expr}` in text, an attribute's `a={expr}` and a spread's `{...expr}`, its markup at holes (the request's `preformatted`),
         // laid out as JSX's (one of no code as an empty container's); Astro puts the code in its output as written
-        let JsInAstroExpression { position, markup_as_html, tailwind_classes } = part;
+        let JsInAstroExpression { position, markup_as_html, tailwind_classes, hugs_tags } = part;
         let embedded_in = JsEmbeddedIn {
             inlines_code: true,
             markup_as_html,
@@ -525,6 +525,8 @@ fn js_root_of(request: &DispatchRequest<'_, '_>) -> (JsRoot, JsEmbeddedIn) {
             ..JsEmbeddedIn::default()
         };
         let layout = match position {
+            // The host breaks one hugging the tags at its braces, as Vue's `{{ }}`
+            _ if hugs_tags => ExpressionLayout::Bare,
             AstroExpressionPosition::Child => ExpressionLayout::JsxContainer { child: true },
             AstroExpressionPosition::Attribute | AstroExpressionPosition::Prop => {
                 ExpressionLayout::JsxContainer { child: false }
@@ -770,6 +772,7 @@ mod tests {
                 position: AstroExpressionPosition::Child,
                 markup_as_html: false,
                 tailwind_classes: false,
+                hugs_tags: false,
             }),
             preformatted: Some(Preformatted { source: "", runs: &[], masked: &[], parts: &parts }),
             host_language: true,
@@ -792,8 +795,12 @@ mod tests {
             },
         );
         let format = |position| {
-            let part =
-                JsInAstroExpression { position, markup_as_html: false, tailwind_classes: false };
+            let part = JsInAstroExpression {
+                position,
+                markup_as_html: false,
+                tailwind_classes: false,
+                hugs_tags: false,
+            };
             let request = DispatchRequest {
                 language: "tsx",
                 text: "a,b",
