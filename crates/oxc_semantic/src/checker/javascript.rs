@@ -169,7 +169,13 @@ pub fn check_duplicate_class_elements(ctx: &SemanticBuilder<'_>) {
 pub fn check_identifier(name: &str, span: Span, ctx: &SemanticBuilder<'_>) {
     match name {
         "await" => {
-            if ctx.in_ambient_context() {
+            if ctx.in_ambient_context()
+                || (ctx.source_type.is_typescript()
+                    && ctx
+                        .ancestry()
+                        .ancestor_kinds()
+                        .any(|kind| matches!(kind, AstKind::TSInterfaceBody(_))))
+            {
                 return;
             }
 
@@ -203,6 +209,24 @@ pub fn check_identifier(name: &str, span: Span, ctx: &SemanticBuilder<'_>) {
             ctx.error(diagnostics::reserved_keyword(name, span, context));
         }
         _ => {}
+    }
+}
+
+pub fn check_index_signature_name(ident: &TSIndexSignatureName<'_>, ctx: &SemanticBuilder<'_>) {
+    if !ctx.strict_mode() || ctx.in_ambient_context() || ctx.source_type.is_typescript_definition()
+    {
+        return;
+    }
+    let name = ident.name.as_str();
+    let span = Span::new(ident.span.start, ident.type_annotation.span.start);
+    if matches!(name, "eval" | "arguments") {
+        ctx.error(diagnostics::unexpected_identifier_assign(
+            name,
+            span,
+            unexpected_identifier_assign_context(ctx),
+        ));
+    } else if name != "await" {
+        check_identifier(name, span, ctx);
     }
 }
 
