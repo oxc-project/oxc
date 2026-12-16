@@ -3,8 +3,11 @@ use oxc_allocator::{ArenaVec, ReplaceWith};
 use oxc_ast::ast::*;
 use oxc_ecmascript::{
     GlobalContext,
-    constant_evaluation::{ConstantValue, DetermineValueType, ValueType},
-    side_effects::{MayHaveSideEffects, is_pure_global_constructor, is_typed_array_constructor},
+    constant_evaluation::{ConstantValue, DetermineValueType},
+    side_effects::{
+        MayHaveSideEffects, is_error_constructor, is_pure_global_constructor,
+        is_typed_array_constructor,
+    },
 };
 use oxc_semantic::IsGlobalReference;
 use oxc_span::GetSpan;
@@ -184,7 +187,7 @@ impl<'a> Traverse<'a> for Normalize {
     }
 
     fn exit_call_expression(&mut self, e: &mut CallExpression<'a>, ctx: &mut TraverseCtx<'a>) {
-        Self::set_no_side_effects_to_call_expr(e, ctx);
+        Self::mark_pure(&e.callee, None, &mut e.pure, ctx);
     }
 
     // The three hooks below seed persistent metadata with a program-wide,
@@ -246,7 +249,7 @@ impl<'a> Traverse<'a> for Normalize {
     }
 
     fn exit_new_expression(&mut self, e: &mut NewExpression<'a>, ctx: &mut TraverseCtx<'a>) {
-        Self::set_pure_or_no_side_effects_to_new_expr(e, ctx);
+        Self::mark_pure(&e.callee, Some(&e.arguments), &mut e.pure, ctx);
     }
 
     fn exit_function_body(&mut self, body: &mut FunctionBody<'a>, ctx: &mut TraverseCtx<'a>) {
@@ -407,124 +410,52 @@ impl<'a> Normalize {
         Some(ctx.value_to_expr(e.object.span(), ConstantValue::Number(f64::NAN)))
     }
 
-    pub(crate) fn set_no_side_effects_to_call_expr(
-        call_expr: &mut CallExpression<'a>,
+    pub(super) fn mark_pure(
+        callee: &Expression<'a>,
+        constructor_args: Option<&[Argument<'a>]>,
+        pure: &mut bool,
         ctx: &mut TraverseCtx<'a>,
     ) {
-        if call_expr.pure {
+        if *pure {
             return;
         }
-        let Some(ident) = call_expr.callee.get_identifier_reference() else {
-            return;
-        };
-        if let Some(symbol_id) = ctx.scoping().get_reference(ident.reference_id()).symbol_id() {
-            // Apply `/* #__NO_SIDE_EFFECTS__ */`
+        let Some(ident) = callee.get_identifier_reference() else { return };
+        let scoping = ctx.scoping();
+        if let Some(symbol_id) = scoping.get_reference(ident.reference_id()).symbol_id() {
             // The annotation only describes the function value at declaration, so a call
             // cannot be treated as pure when the binding is reassigned to another value.
-            if ctx.scoping().no_side_effects().contains(&symbol_id)
-                && !ctx.scoping().symbol_is_mutated(symbol_id)
+            if !scoping.no_side_effects().contains(&symbol_id)
+                || scoping.symbol_is_mutated(symbol_id)
             {
-                call_expr.pure = true;
-                ctx.notice_change();
-            }
-        }
-    }
-
-    /// Set `pure` on side effect free `new Expr()`s.
-    /// `PC` or `PC_WITH_ARRAY` in <https://github.com/rollup/rollup/blob/v4.42.0/src/ast/nodes/shared/knownGlobals.ts>
-    pub(crate) fn set_pure_or_no_side_effects_to_new_expr(
-        new_expr: &mut NewExpression<'a>,
-        ctx: &mut TraverseCtx<'a>,
-    ) {
-        if new_expr.pure {
-            return;
-        }
-        let Some(ident) = new_expr.callee.get_identifier_reference() else {
-            return;
-        };
-        if let Some(symbol_id) = ctx.scoping().get_reference(ident.reference_id()).symbol_id() {
-            // Apply `/* #__NO_SIDE_EFFECTS__ */`
-            // Same as calls: the annotation is invalid once the binding is reassigned.
-            if ctx.scoping().no_side_effects().contains(&symbol_id)
-                && !ctx.scoping().symbol_is_mutated(symbol_id)
-            {
-                new_expr.pure = true;
-                ctx.notice_change();
-            }
-            return;
-        }
-        // callee is a global reference.
-        let len = new_expr.arguments.len();
-
-        let (zero_arg_throws_error, one_arg_array_throws_error, one_arg_throws_error): (
-            bool,
-            bool,
-            &'static [ValueType],
-        ) = match ident.name.as_str() {
-            "AggregateError" => (
-                true,
-                false,
-                &[
-                    ValueType::Undefined,
-                    ValueType::Null,
-                    ValueType::Number,
-                    ValueType::BigInt,
-                    ValueType::Boolean,
-                    ValueType::Object,
-                ],
-            ),
-            "DataView" => (
-                true,
-                true,
-                &[
-                    ValueType::Undefined,
-                    ValueType::Null,
-                    ValueType::Number,
-                    ValueType::Boolean,
-                    ValueType::BigInt,
-                    ValueType::String,
-                    ValueType::Object,
-                ],
-            ),
-            // `Set` accepts any iterable of values, so a string argument is pure.
-            "Set" => (
-                false,
-                false,
-                &[ValueType::Number, ValueType::Boolean, ValueType::BigInt, ValueType::Object],
-            ),
-            // `Map`/`WeakSet`/`WeakMap` need `[k, v]` entries / object keys, so a string
-            // argument throws (`new Map("ab")` — `"a"` is not an entry; `new WeakSet("a")`
-            // — `"a"` is not an object). Only `null`/`undefined` (empty) and the
-            // array-literal forms handled above are pure for these.
-            "Map" | "WeakSet" | "WeakMap" => (
-                false,
-                false,
-                &[
-                    ValueType::Number,
-                    ValueType::Boolean,
-                    ValueType::BigInt,
-                    ValueType::String,
-                    ValueType::Object,
-                ],
-            ),
-            "Date" => (false, false, &[ValueType::BigInt]),
-            "Boolean" | "Error" | "EvalError" | "RangeError" | "ReferenceError" | "SyntaxError"
-            | "TypeError" | "URIError" | "Number" | "Object" | "String" => (false, false, &[]),
-            "ArrayBuffer" | "RegExp" => {
-                if !Self::can_set_pure(ident, ctx) {
-                    return;
-                }
-                // Preserve ArrayBuffer's conservative flagging: unlike RegExp,
-                // it previously required argument evaluation to be effect-free too.
-                if ident.name == "ArrayBuffer"
-                    && new_expr.arguments.iter().any(|arg| arg.may_have_side_effects(ctx))
-                {
-                    return;
-                }
-                new_expr.pure =
-                    is_pure_global_constructor(ident.name.as_str(), &new_expr.arguments, ctx);
                 return;
             }
+        } else {
+            let Some(args) = constructor_args else { return };
+            if matches!(ctx.parent(), Ancestor::ThrowStatementArgument(_)) {
+                return;
+            }
+            let name = ident.name.as_str();
+            if matches!(name, "ArrayBuffer" | "RegExp") {
+                // Preserve ArrayBuffer's conservative flagging: unlike RegExp,
+                // it previously required argument evaluation to be effect-free too.
+                *pure = (name != "ArrayBuffer"
+                    || !args.iter().any(|arg| arg.may_have_side_effects(ctx)))
+                    && is_pure_global_constructor(name, args, ctx);
+                return;
+            }
+            if !Self::is_pure_constructor(name, args, ctx) {
+                return;
+            }
+        }
+        *pure = true;
+        ctx.notice_change();
+    }
+
+    fn is_pure_constructor(name: &str, args: &[Argument<'a>], ctx: &TraverseCtx<'a>) -> bool {
+        match name {
+            "AggregateError" | "DataView" | "Set" | "Map" | "WeakSet" | "WeakMap" | "Date"
+            | "Boolean" | "Number" | "Object" | "String" => {}
+            name if is_error_constructor(name) => {}
             // Typed arrays allocate a zeroed buffer and run no user code when the
             // length argument is a non-negative numeric literal: it is either a valid
             // length (pure) or too large, which throws a maximum-length `RangeError`
@@ -538,92 +469,50 @@ impl<'a> Normalize {
             // `substitute_typed_array_constructor`) are both covered, so the result is
             // idempotent regardless of fold order.
             name if is_typed_array_constructor(name) => {
-                let safe_length = new_expr.arguments.is_empty()
-                    || (new_expr.arguments.len() == 1
-                        && matches!(
-                            new_expr.arguments[0].as_expression(),
-                            Some(Expression::NumericLiteral(lit)) if lit.value >= 0.0
-                        ));
-                if safe_length && Self::can_set_pure(ident, ctx) {
-                    new_expr.pure = true;
-                    ctx.notice_change();
-                }
-                return;
+                return args.is_empty()
+                    || matches!(args, [Argument::NumericLiteral(lit)] if lit.value >= 0.0);
             }
-            _ => return,
+            _ => return false,
+        }
+
+        let arg = match args {
+            [] => return !matches!(name, "AggregateError" | "DataView"),
+            [arg] => arg,
+            _ => return false,
         };
-
-        if !Self::can_set_pure(ident, ctx) {
-            return;
-        }
-
-        if match len {
-            0 if !zero_arg_throws_error => true,
-            1 => match new_expr.arguments[0].as_expression() {
-                Some(Expression::ArrayExpression(array_expr)) => {
-                    if one_arg_array_throws_error {
-                        false
-                    } else if array_expr.elements.is_empty() {
-                        true
-                    } else {
-                        // A non-empty array literal is iterated via the built-in
-                        // array iterator (side-effect-free; element side effects are
-                        // preserved when the call is dropped). Only `Set`/`Map` accept
-                        // arbitrary entries: `Set` takes any values; `Map` requires
-                        // every entry to be an array literal (`new Map([1])` throws —
-                        // `1` is not iterable). `WeakSet`/`WeakMap` are excluded —
-                        // their keys must be objects, so `new WeakSet([1])` /
-                        // `new WeakMap([[1, 2]])` throw.
-                        match ident.name.as_str() {
-                            "Set" => true,
-                            "Map" => array_expr
-                                .elements
-                                .iter()
-                                .all(|el| matches!(el, ArrayExpressionElement::ArrayExpression(_))),
-                            _ => false,
-                        }
-                    }
-                }
-                Some(Expression::StringLiteral(str_lit)) => {
-                    // A string is an iterable of its characters. For constructors that
-                    // don't list `String` as throwing (e.g. `Set`, `AggregateError`,
-                    // `Number`) it is pure. `Map`/`WeakSet`/`WeakMap` list `String`
-                    // because their entries must be `[k, v]` pairs / object keys, so a
-                    // non-empty string throws -- but an empty string yields no entries
-                    // and is still pure. (`DataView` also lists `String` and throws even
-                    // on the empty string, as it needs an `ArrayBuffer`.)
-                    if one_arg_throws_error.contains(&ValueType::String) {
-                        str_lit.value.is_empty()
-                            && matches!(ident.name.as_str(), "Map" | "WeakSet" | "WeakMap")
-                    } else {
-                        true
-                    }
-                }
-                Some(e) => {
-                    if let Expression::NewExpression(new_expr) = e {
-                        new_expr.pure
-                    } else {
-                        let value_type = e.value_type(&ctx);
-                        if value_type.is_undetermined() {
-                            false
-                        } else {
-                            !one_arg_throws_error.contains(&value_type)
-                        }
-                    }
-                }
-                _ => false,
+        match arg {
+            Argument::SpreadElement(_) => false,
+            Argument::NewExpression(inner) => inner.pure,
+            // Only `Set`/`Map` accept arbitrary entries: `Set` takes any values; `Map` requires
+            // every entry to be an array literal (`new Map([1])` throws — `1` is not iterable).
+            // `WeakSet`/`WeakMap` are excluded — their keys must be objects.
+            Argument::ArrayExpression(array) => match name {
+                "DataView" => false,
+                "Set" => true,
+                "Map" => array
+                    .elements
+                    .iter()
+                    .all(|item| matches!(item, ArrayExpressionElement::ArrayExpression(_))),
+                _ => array.elements.is_empty(),
             },
-            _ => false,
-        } {
-            new_expr.pure = true;
-            ctx.notice_change();
+            Argument::StringLiteral(literal) => match name {
+                "DataView" => false,
+                // An empty string yields no entries and is still pure.
+                "Map" | "WeakSet" | "WeakMap" => literal.value.is_empty(),
+                _ => true,
+            },
+            match_expression!(Argument) => {
+                let ty = arg.to_expression().value_type(ctx);
+                match name {
+                    "DataView" => false,
+                    "AggregateError" => ty.is_string(),
+                    "Set" => ty.is_null_or_undefined() || ty.is_string(),
+                    "Map" | "WeakSet" | "WeakMap" => ty.is_null_or_undefined(),
+                    "Date" => !ty.is_undetermined() && !ty.is_bigint(),
+                    _ => !ty.is_undetermined(),
+                }
+            }
         }
-    }
-
-    fn can_set_pure(ident: &IdentifierReference<'a>, ctx: &TraverseCtx<'a>) -> bool {
-        ctx.is_global_reference(ident)
-            // Throw is never pure.
-            && !matches!(ctx.parent(), Ancestor::ThrowStatementArgument(_))
     }
 
     /// Extract the member-write parts of a (simple) assignment target and
