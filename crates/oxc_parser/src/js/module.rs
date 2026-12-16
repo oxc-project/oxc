@@ -875,7 +875,6 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         let mut check_identifier_token = self.cur_token();
 
         let mut kind = ImportOrExportKind::Value;
-        let mut can_parse_as_keyword = true;
         let mut property_name: Option<ModuleExportName<'a>> = None;
         let mut name = self.parse_module_export_name();
 
@@ -889,13 +888,16 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             // import { type as as as } from "mod"; - isTypeOnly: true,    name: as,    propertyName: as
             if self.at(Kind::As) {
                 // { type as ...? }
+                let mut as_keyword = self.cur_token();
                 let first_as = self.parse_known_identifier_name();
                 if self.at(Kind::As) {
                     // { type as as ...? }
+                    let second_as_token = self.cur_token();
                     let second_as = self.parse_known_identifier_name();
                     if self.can_parse_module_export_name() {
                         // { type as as something }
                         // { type as as "something" }
+                        as_keyword = second_as_token;
                         kind = ImportOrExportKind::Type;
                         property_name = Some(ModuleExportName::new_identifier_name(
                             first_as.span,
@@ -904,7 +906,6 @@ impl<'a, C: Config> ParserImpl<'a, C> {
                         ));
                         check_identifier_token = self.cur_token();
                         name = self.parse_module_export_name();
-                        can_parse_as_keyword = false;
                     } else {
                         // { type as as }
                         property_name = Some(name);
@@ -913,13 +914,11 @@ impl<'a, C: Config> ParserImpl<'a, C> {
                             second_as.name,
                             self,
                         );
-                        can_parse_as_keyword = false;
                     }
                 } else if self.can_parse_module_export_name() {
                     // { type as something }
                     // { type as "something" }
                     property_name = Some(name);
-                    can_parse_as_keyword = false;
                     check_identifier_token = self.cur_token();
                     name = self.parse_module_export_name();
                 } else {
@@ -927,6 +926,9 @@ impl<'a, C: Config> ParserImpl<'a, C> {
                     kind = ImportOrExportKind::Type;
                     name =
                         ModuleExportName::new_identifier_name(first_as.span, first_as.name, self);
+                }
+                if property_name.is_some() && as_keyword.escaped() {
+                    self.error(diagnostics::escaped_keyword(as_keyword.span()));
                 }
             } else if self.can_parse_module_export_name() {
                 // { type something ...? }
@@ -937,7 +939,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             }
         }
 
-        if can_parse_as_keyword && self.eat(Kind::As) {
+        if property_name.is_none() && self.eat(Kind::As) {
             property_name = Some(name);
             check_identifier_token = self.cur_token();
             name = self.parse_module_export_name();
