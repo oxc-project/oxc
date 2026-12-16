@@ -9,19 +9,10 @@ use quote::quote;
 use rustc_hash::FxHashSet;
 
 use oxc_allocator::{Allocator, ArenaBox, ArenaVec, GetAllocator, ReplaceWith};
-use oxc_ast::{
-    ast::{
-        Argument, ArrowFunctionBody, ArrowFunctionExpression, AssignmentOperator, AssignmentTarget,
-        BindingIdentifier, BindingPattern, Expression, Function, IdentifierName, LogicalExpression,
-        LogicalOperator, ObjectExpression, ObjectMethodKind, ObjectMethodProperty, ObjectProperty,
-        ObjectPropertyKind, Program, PropertyKey, Statement, VariableDeclarationKind,
-        VariableDeclarator,
-    },
-    builder::DummyAstBuilder,
-};
+use oxc_ast::{ast::*, builder::DummyAstBuilder};
 use oxc_ast_visit::{VisitMut, walk_mut};
 use oxc_span::SPAN;
-use oxc_str::{Ident, format_ident, static_ident};
+use oxc_str::{Ident, IdentHashSet, format_ident, static_ident};
 use oxc_syntax::scope::ScopeFlags;
 
 use crate::{
@@ -430,6 +421,15 @@ fn generate_deserializers(
                 // `loc` enabled
                 LocFieldAdder::new(allocator).visit_program(program);
             }
+        }
+
+        fn post_process_variant<'a>(
+            &self,
+            program: &mut Program<'a>,
+            _flags: [bool; 6],
+            allocator: &'a Allocator,
+        ) {
+            PostProcess::transform(program, allocator);
         }
     }
 
@@ -2636,4 +2636,305 @@ impl<'a> VisitMut<'a> for LocFieldAdder<'a> {
     fn visit_binding_identifier(&mut self, ident: &mut BindingIdentifier<'a>) {
         assert!(!ident.name.starts_with("node$"), "`{}` clashes with temp vars", ident.name);
     }
+}
+
+/// Name of object which holds state of the file being deserialized
+const STATE: Ident<'static> = static_ident!("STATE");
+
+/// Visitor which moves reads of `STATE` properties into local vars, in functions which read
+/// the same property more than once.
+///
+/// ```js
+/// // Before
+/// const deserializeFoo = (pos) => ({
+///   start: STATE.int32[pos >> 2],
+///   end: STATE.int32[(pos >> 2) + 1],
+/// });
+/// // After
+/// const deserializeFoo = (pos) => {
+///   let { int32 } = STATE;
+///   return { start: int32[pos >> 2], end: int32[(pos >> 2) + 1] };
+/// };
+/// ```
+///
+/// If the function body starts with a `let` declaration, the locals are added to the start of it
+/// (`let { int32 } = STATE, node = ...`), as the minifier would have done if they'd been there
+/// before minification.
+///
+/// This reduces size of bytecode, which V8 uses to decide what to inline. And V8 only needs to
+/// check the type of a local once, whereas it has to load and check `STATE.int32` again after
+/// any call.
+///
+/// `STATE`'s properties are only written by `deserializeWith` and `resetBuffer`, before and after
+/// deserialization, so they're constant while any other function runs. Functions which write to
+/// `STATE`, or contain a nested function which does, are left unchanged.
+///
+/// Each function is processed independently. A nested function gets its own locals, and does not
+/// use locals of the enclosing function, as that would force V8 to allocate a context for
+/// the enclosing function on every call.
+///
+/// Reads in parameters' default values are not moved, as they're evaluated before function body.
+///
+/// Works on AST post-minification, so only reads which remain in each variant are counted.
+struct PostProcess<'a> {
+    ast: DummyAstBuilder<'a>,
+    /// Reads of `STATE` in the function currently being visited
+    counter: StateReadCounter<'a>,
+}
+
+impl<'a> PostProcess<'a> {
+    fn transform(program: &mut Program<'a>, allocator: &'a Allocator) {
+        let mut post_process =
+            Self { ast: DummyAstBuilder::new(allocator), counter: StateReadCounter::default() };
+        post_process.visit_program(program);
+    }
+}
+
+impl<'a> VisitMut<'a> for PostProcess<'a> {
+    fn visit_function(&mut self, func: &mut Function<'a>, flags: ScopeFlags) {
+        let parent_counter = mem::take(&mut self.counter);
+        walk_mut::walk_function(self, func, flags);
+        let counter = mem::replace(&mut self.counter, parent_counter);
+
+        let props = counter.props_to_localize();
+        if !props.is_empty() {
+            let body = func.body.as_mut().unwrap();
+            StateReadReplacer { ast: &self.ast, props: &props }.visit_function_body(body);
+            self.insert_declaration(&mut body.statements, &props);
+        }
+
+        self.counter.merge_nested(counter);
+    }
+
+    fn visit_arrow_function_expression(&mut self, func: &mut ArrowFunctionExpression<'a>) {
+        let parent_counter = mem::take(&mut self.counter);
+        walk_mut::walk_arrow_function_expression(self, func);
+        let counter = mem::replace(&mut self.counter, parent_counter);
+
+        let props = counter.props_to_localize();
+        if !props.is_empty() {
+            StateReadReplacer { ast: &self.ast, props: &props }
+                .visit_arrow_function_body(&mut func.body);
+            if let ArrowFunctionBody::FunctionBody(body) = &mut func.body {
+                self.insert_declaration(&mut body.statements, &props);
+            } else {
+                // Convert expression body to block body, to make room for declaration.
+                // `() => expr` -> `() => { let { int32 } = STATE; return expr; }`.
+                let decl = self.create_declaration(&props);
+                func.body.replace_with(|body| {
+                    let ret = Statement::new_return_statement(
+                        SPAN,
+                        Some(body.into_expression()),
+                        &self.ast,
+                    );
+                    ArrowFunctionBody::new_function_body(
+                        SPAN,
+                        [],
+                        ArenaVec::from_array_in([decl, ret], &self.ast),
+                        &self.ast,
+                    )
+                });
+            }
+        }
+
+        self.counter.merge_nested(counter);
+    }
+
+    fn visit_class(&mut self, class: &mut Class<'a>) {
+        // Class field initializers and static blocks are evaluated in their own function scopes.
+        // Don't count reads in them, and don't move them into locals.
+        let parent_counter = mem::take(&mut self.counter);
+        walk_mut::walk_class(self, class);
+        let counter = mem::replace(&mut self.counter, parent_counter);
+        self.counter.merge_nested(counter);
+    }
+
+    fn visit_formal_parameters(&mut self, params: &mut FormalParameters<'a>) {
+        self.counter.in_params = true;
+        walk_mut::walk_formal_parameters(self, params);
+        self.counter.in_params = false;
+    }
+
+    fn visit_expression(&mut self, expr: &mut Expression<'a>) {
+        if let Some(prop) = state_prop_read(expr) {
+            self.counter.add_read(prop);
+        } else {
+            walk_mut::walk_expression(self, expr);
+        }
+    }
+
+    fn visit_simple_assignment_target(&mut self, target: &mut SimpleAssignmentTarget<'a>) {
+        let object = match target {
+            SimpleAssignmentTarget::StaticMemberExpression(member) => Some(&member.object),
+            SimpleAssignmentTarget::ComputedMemberExpression(member) => Some(&member.object),
+            SimpleAssignmentTarget::PrivateFieldExpression(member) => Some(&member.object),
+            _ => None,
+        };
+        if object.is_some_and(is_state) {
+            self.counter.has_write = true;
+        }
+
+        walk_mut::walk_simple_assignment_target(self, target);
+    }
+
+    fn visit_identifier_reference(&mut self, ident: &mut IdentifierReference<'a>) {
+        self.counter.names.insert(ident.name);
+    }
+
+    fn visit_binding_identifier(&mut self, ident: &mut BindingIdentifier<'a>) {
+        self.counter.names.insert(ident.name);
+    }
+}
+
+impl<'a> PostProcess<'a> {
+    /// Insert declaration of locals for `props` at start of a function body's statements.
+    ///
+    /// If first statement is a `let` declaration, add to start of it
+    /// (`let { int32 } = STATE, node = ...`).
+    /// Otherwise, insert a `let` declaration (`let { int32 } = STATE;`).
+    fn insert_declaration(
+        &self,
+        statements: &mut ArenaVec<'a, Statement<'a>>,
+        props: &[Ident<'a>],
+    ) {
+        if let Some(Statement::VariableDeclaration(decl)) = statements.first_mut()
+            && decl.kind == VariableDeclarationKind::Let
+        {
+            decl.declarations.insert(0, self.create_declarator(props));
+        } else {
+            statements.insert(0, self.create_declaration(props));
+        }
+    }
+
+    /// Create `let` declaration of locals for `props` (`let { int32, uint8 } = STATE;`).
+    ///
+    /// V8 generates identical bytecode and machine code for `const` and `let`, and `let` is shorter.
+    fn create_declaration(&self, props: &[Ident<'a>]) -> Statement<'a> {
+        Statement::new_variable_declaration(
+            SPAN,
+            VariableDeclarationKind::Let,
+            ArenaVec::from_array_in([self.create_declarator(props)], &self.ast),
+            false,
+            &self.ast,
+        )
+    }
+
+    /// Create declarator of locals for `props` (`{ int32, uint8 } = STATE`).
+    fn create_declarator(&self, props: &[Ident<'a>]) -> VariableDeclarator<'a> {
+        let properties = ArenaVec::from_iter_in(
+            props.iter().map(|&prop| {
+                BindingProperty::new(
+                    SPAN,
+                    PropertyKey::new_static_identifier(SPAN, prop, &self.ast),
+                    BindingPattern::new_binding_identifier(SPAN, prop, &self.ast),
+                    true,
+                    &self.ast,
+                )
+            }),
+            &self.ast,
+        );
+        VariableDeclarator::new(
+            SPAN,
+            BindingPattern::new_object_pattern(SPAN, properties, None, &self.ast),
+            None,
+            Some(Expression::new_identifier(SPAN, STATE, &self.ast)),
+            false,
+            &self.ast,
+        )
+    }
+}
+
+/// Reads of `STATE` properties in a function, for [`PostProcess`].
+#[derive(Default)]
+struct StateReadCounter<'a> {
+    /// `STATE` properties read in the function body, with number of reads, in order of first read.
+    /// Does not include reads in nested functions or in params.
+    reads: Vec<(Ident<'a>, u32)>,
+    /// `true` if function, or a nested function, writes to `STATE`
+    has_write: bool,
+    /// Names of all bindings and references in the function, including in nested functions
+    names: IdentHashSet<'a>,
+    /// `true` while visiting the function's params
+    in_params: bool,
+}
+
+impl<'a> StateReadCounter<'a> {
+    /// Record a read of `STATE` property `prop`.
+    fn add_read(&mut self, prop: Ident<'a>) {
+        if self.in_params {
+            return;
+        }
+        if let Some(entry) = self.reads.iter_mut().find(|(p, _)| *p == prop) {
+            entry.1 += 1;
+        } else {
+            self.reads.push((prop, 1));
+        }
+    }
+
+    /// Get `STATE` properties which should be moved into locals: those read more than once,
+    /// and whose names don't clash with an existing binding or reference.
+    /// Returns an empty `Vec` if function writes to `STATE`.
+    fn props_to_localize(&self) -> Vec<Ident<'a>> {
+        if self.has_write {
+            return vec![];
+        }
+        self.reads
+            .iter()
+            .filter(|&&(prop, count)| count > 1 && !self.names.contains(&prop))
+            .map(|&(prop, _)| prop)
+            .collect()
+    }
+
+    /// Add info from a nested function or class, which is relevant to the enclosing function.
+    ///
+    /// Reads are not added, as nested function's reads don't use enclosing function's locals.
+    fn merge_nested(&mut self, nested: Self) {
+        self.has_write |= nested.has_write;
+        self.names.extend(nested.names);
+    }
+}
+
+/// Visitor which replaces reads of `STATE` properties with references to locals,
+/// for [`PostProcess`].
+///
+/// Does not enter nested functions or classes.
+struct StateReadReplacer<'a, 'r> {
+    ast: &'r DummyAstBuilder<'a>,
+    /// Properties to replace
+    props: &'r [Ident<'a>],
+}
+
+impl<'a> VisitMut<'a> for StateReadReplacer<'a, '_> {
+    fn visit_expression(&mut self, expr: &mut Expression<'a>) {
+        if let Some(prop) = state_prop_read(expr)
+            && self.props.contains(&prop)
+        {
+            *expr = Expression::new_identifier(SPAN, prop, self.ast);
+            return;
+        }
+        walk_mut::walk_expression(self, expr);
+    }
+
+    fn visit_function(&mut self, _func: &mut Function<'a>, _flags: ScopeFlags) {}
+
+    fn visit_arrow_function_expression(&mut self, _func: &mut ArrowFunctionExpression<'a>) {}
+
+    fn visit_class(&mut self, _class: &mut Class<'a>) {}
+}
+
+/// If `expr` is a read of a `STATE` property (`STATE.int32`), get name of the property.
+fn state_prop_read<'a>(expr: &Expression<'a>) -> Option<Ident<'a>> {
+    if let Expression::StaticMemberExpression(member) = expr
+        && !member.optional
+        && is_state(&member.object)
+    {
+        Some(member.property.name)
+    } else {
+        None
+    }
+}
+
+/// Check if `expr` is a reference to `STATE`.
+fn is_state(expr: &Expression<'_>) -> bool {
+    matches!(expr, Expression::Identifier(ident) if ident.name == STATE)
 }
