@@ -845,13 +845,29 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         )
     }
 
-    fn parse_asserts_type_predicate(&mut self, asserts_start: u32) -> TSType<'a> {
-        let parameter_name = if self.at(Kind::This) {
+    fn type_predicate_identifier(
+        &mut self,
+        kind: Kind,
+        ident: IdentifierName<'a>,
+    ) -> TSTypePredicateName<'a> {
+        if !kind.is_binding_identifier() {
+            self.error(diagnostics::identifier_reserved_word(ident.span, kind.to_str()));
+        }
+        TSTypePredicateName::Identifier(self.alloc(ident))
+    }
+
+    fn parse_type_predicate_name(&mut self) -> TSTypePredicateName<'a> {
+        let kind = self.cur_kind();
+        if kind == Kind::This {
             TSTypePredicateName::This(self.parse_this_type_node())
         } else {
-            let ident_name = self.parse_known_identifier_name();
-            TSTypePredicateName::Identifier(self.alloc(ident_name))
-        };
+            let ident = self.parse_known_identifier_name();
+            self.type_predicate_identifier(kind, ident)
+        }
+    }
+
+    fn parse_asserts_type_predicate(&mut self, asserts_start: u32) -> TSType<'a> {
+        let parameter_name = self.parse_type_predicate_name();
         let mut type_annotation = None;
         if self.eat(Kind::Is) {
             let type_start = self.cur_start();
@@ -1710,7 +1726,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
                     } else {
                         let name = self.ident(self.token_source(&token));
                         let ident = IdentifierName::new(span, name, self);
-                        TSTypePredicateName::Identifier(self.alloc(ident))
+                        self.type_predicate_identifier(token.kind(), ident)
                     };
                     self.bump_any(); // bump `is`
                     Some(parameter_name)
@@ -1763,12 +1779,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         if next.kind() != Kind::Is || next.is_on_new_line() {
             return None;
         }
-        let parameter_name = if self.at(Kind::This) {
-            TSTypePredicateName::This(self.parse_this_type_node())
-        } else {
-            let ident_name = self.parse_known_identifier_name();
-            TSTypePredicateName::Identifier(self.alloc(ident_name))
-        };
+        let parameter_name = self.parse_type_predicate_name();
         self.bump_any(); // bump `is`
         Some(parameter_name)
     }
