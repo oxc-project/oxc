@@ -183,7 +183,7 @@ export function getSourceType(): ModuleKind {
 export function fileIsJsx(): boolean {
   debugAssertIsNonNull(buffer);
   // Flag is `bool` in Rust, so 0 = false, 1 = true
-  return buffer[IS_JSX_FLAG_POS] === 1;
+  return buffer[IS_JSX_FLAG_POS] !== 0;
 }
 
 /**
@@ -193,7 +193,7 @@ export function fileIsJsx(): boolean {
 export function fileIsTs(): boolean {
   debugAssertIsNonNull(buffer);
   // Flag is `bool` in Rust, so 0 = false, 1 = true
-  return buffer[IS_TS_FLAG_POS] === 1;
+  return buffer[IS_TS_FLAG_POS] !== 0;
 }
 
 // `SourceCode` object.

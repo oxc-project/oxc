@@ -203,7 +203,7 @@ export function lintFileImpl(
   //
   // But... source text and AST can be accessed in body of `create` method, or `before` hook, via `context.sourceCode`.
   // So we pass the buffer to source code module here, so it can decode source text / deserialize AST on demand.
-  const hasBOM = buffer[HAS_BOM_FLAG_POS] === 1;
+  const hasBOM = buffer[HAS_BOM_FLAG_POS] !== 0;
   setupSourceForFile(buffer, hasBOM);
 
   // Pass settings and globals JSON to modules that handle them

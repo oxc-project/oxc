@@ -443,7 +443,7 @@ function deserializeTokenIfNeeded(index: number): Token | null {
 
   if (kind <= PRIVATE_IDENTIFIER_KIND) {
     // Unescape if `escaped` flag is set
-    if (tokensUint8[pos + IS_ESCAPED_FIELD_OFFSET] === 1) {
+    if (tokensUint8[pos + IS_ESCAPED_FIELD_OFFSET] !== 0) {
       value = unescapeIdentifier(value);
     }
   } else if (kind === REGEXP_KIND) {
