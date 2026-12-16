@@ -740,7 +740,7 @@ fn test_module_like_declarations() {
         .contains_flags(SymbolFlags::NamespaceModule)
         .test();
 
-    let test = SemanticTester::ts("declare global { interface Window { x: number; } }");
+    let test = SemanticTester::ts("export {}; declare global { interface Window { x: number; } }");
     let semantic = test.build();
     let global = semantic.scoping().symbol_names().find(|name| *name == "global");
     assert!(

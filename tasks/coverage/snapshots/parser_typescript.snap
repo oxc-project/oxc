@@ -3,7 +3,7 @@ commit: 9cb19ed1
 parser_typescript Summary:
 AST Parsed     : 10149/10155 (99.94%)
 Positive Passed: 10137/10155 (99.82%)
-Negative Passed: 1754/2835 (61.87%)
+Negative Passed: 1760/2835 (62.08%)
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/FunctionDeclaration3.ts
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/FunctionDeclaration4.ts
@@ -298,8 +298,6 @@ Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/duplicateObjectLiteralProperty_computedName3.ts
 
-Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/duplicatePackage_globalMerge.ts
-
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/duplicatePackage_withErrors.ts
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/duplicatePropertiesInStrictMode.ts
@@ -546,8 +544,6 @@ Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/intersectionsOfLargeUnions2.ts
 
-Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/invalidGlobalAugmentation.ts
-
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/invalidJsdocType.ts
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/invalidStaticField.ts
@@ -701,12 +697,6 @@ Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/moduleAugmentationDisallowedExtensions.ts
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/moduleAugmentationEnumClassMergeOfReexportIsError.ts
-
-Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/moduleAugmentationGlobal6.ts
-
-Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/moduleAugmentationGlobal7.ts
-
-Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/moduleAugmentationGlobal8.ts
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/moduleAugmentationImportsAndExports2.ts
 
@@ -1191,8 +1181,6 @@ Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conforma
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/es2019/globalThisBlockscopedProperties.ts
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/es2019/globalThisCollision.ts
-
-Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/es2019/globalThisGlobalExportAsGlobal.ts
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/es2019/globalThisPropertyAssignment.ts
 
@@ -7131,6 +7119,12 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
  4 │   while (true) {
    ╰────
 
+  × TS(2669): Augmentations for the global scope can only be directly nested in external modules or ambient module declarations.
+   ╭─[typescript/tsc/testdata/tests/cases/compiler/duplicatePackage_globalMerge.ts:1:9]
+ 1 │ declare global { }
+   ·         ──────
+   ╰────
+
   × Identifier `y` has already been declared
    ╭─[typescript/tsc/testdata/tests/cases/compiler/duplicatePropertyAndAccessor.ts:4:3]
  3 │ class C {
@@ -9683,6 +9677,13 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
    ╰────
   help: A `continue` statement can only be used within an enclosing `for`, `while` or `do while`
 
+  × TS(2669): Augmentations for the global scope can only be directly nested in external modules or ambient module declarations.
+   ╭─[typescript/tsc/testdata/tests/cases/compiler/invalidGlobalAugmentation.ts:1:9]
+ 1 │ declare global {
+   ·         ──────
+ 2 │   const __FOO__: any;
+   ╰────
+
   × Expected `;` but found `[`
    ╭─[typescript/tsc/testdata/tests/cases/compiler/invalidLetInForOfAndForIn_ES5.ts:5:13]
  4 │ var let = 10;
@@ -10969,11 +10970,33 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
    ╰────
   help: Only 'readonly' modifier is allowed here.
 
+  × TS(2669): Augmentations for the global scope can only be directly nested in external modules or ambient module declarations.
+   ╭─[typescript/tsc/testdata/tests/cases/compiler/moduleAugmentationGlobal6.ts:1:9]
+ 1 │ declare global {
+   ·         ──────
+ 2 │     interface Array<T> { x }
+   ╰────
+
   × TS(2670): Augmentations for the global scope should have 'declare' modifier unless they appear in already ambient context.
    ╭─[typescript/tsc/testdata/tests/cases/compiler/moduleAugmentationGlobal6_1.ts:1:1]
  1 │ global {
    · ──────
  2 │     interface Array<T> { x }
+   ╰────
+
+  × TS(2669): Augmentations for the global scope can only be directly nested in external modules or ambient module declarations.
+   ╭─[typescript/tsc/testdata/tests/cases/compiler/moduleAugmentationGlobal6_1.ts:1:1]
+ 1 │ global {
+   · ──────
+ 2 │     interface Array<T> { x }
+   ╰────
+
+  × TS(2669): Augmentations for the global scope can only be directly nested in external modules or ambient module declarations.
+   ╭─[typescript/tsc/testdata/tests/cases/compiler/moduleAugmentationGlobal7.ts:2:13]
+ 1 │ namespace A {
+ 2 │     declare global {
+   ·             ──────
+ 3 │         interface Array<T> { x }
    ╰────
 
   × TS(2670): Augmentations for the global scope should have 'declare' modifier unless they appear in already ambient context.
@@ -10984,7 +11007,31 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
  3 │         interface Array<T> { x }
    ╰────
 
+  × TS(2669): Augmentations for the global scope can only be directly nested in external modules or ambient module declarations.
+   ╭─[typescript/tsc/testdata/tests/cases/compiler/moduleAugmentationGlobal7_1.ts:2:5]
+ 1 │ namespace A {
+ 2 │     global {
+   ·     ──────
+ 3 │         interface Array<T> { x }
+   ╰────
+
+  × TS(2669): Augmentations for the global scope can only be directly nested in external modules or ambient module declarations.
+   ╭─[typescript/tsc/testdata/tests/cases/compiler/moduleAugmentationGlobal8.ts:2:13]
+ 1 │ namespace A {
+ 2 │     declare global {
+   ·             ──────
+ 3 │         interface Array<T> { x }
+   ╰────
+
   × TS(2670): Augmentations for the global scope should have 'declare' modifier unless they appear in already ambient context.
+   ╭─[typescript/tsc/testdata/tests/cases/compiler/moduleAugmentationGlobal8_1.ts:2:5]
+ 1 │ namespace A {
+ 2 │     global {
+   ·     ──────
+ 3 │         interface Array<T> { x }
+   ╰────
+
+  × TS(2669): Augmentations for the global scope can only be directly nested in external modules or ambient module declarations.
    ╭─[typescript/tsc/testdata/tests/cases/compiler/moduleAugmentationGlobal8_1.ts:2:5]
  1 │ namespace A {
  2 │     global {
@@ -21056,6 +21103,14 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
  9 │ const z = tag`\u{hello} \xtraordinary wonderful \uworld` // should work with Tagged NoSubstitutionTemplate
    ╰────
 
+  × TS(2669): Augmentations for the global scope can only be directly nested in external modules or ambient module declarations.
+   ╭─[typescript/tsc/testdata/tests/cases/conformance/es2019/globalThisGlobalExportAsGlobal.ts:2:9]
+ 1 │ // https://github.com/microsoft/TypeScript/issues/33754
+ 2 │ declare global {
+   ·         ──────
+ 3 │     export { globalThis as global }
+   ╰────
+
   × The only valid property accesses on import are `import.meta`, `import.source()`, and `import.defer()`
    ╭─[typescript/tsc/testdata/tests/cases/conformance/es2019/importMeta/importMeta.ts:2:16]
  1 │ export let x = import.meta;
@@ -26082,12 +26137,11 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
    ·        ╰── Opened here
    ╰────
 
-  × Unexpected token
-   ╭─[typescript/tsc/testdata/tests/cases/conformance/externalModules/umd-errors.ts:3:15]
- 2 │ export var p;
- 3 │ static export as namespace oo1;
-   ·               ──
- 4 │ declare export as namespace oo2;
+  × TS(1314): Global module exports may only appear in module files.
+   ╭─[typescript/tsc/testdata/tests/cases/conformance/externalModules/umd-errors.ts:2:1]
+ 1 │ // Illegal, can't be in script file
+ 2 │ export as namespace Foo;
+   · ────────────────────────
    ╰────
 
   × Identifier `fn2` has already been declared

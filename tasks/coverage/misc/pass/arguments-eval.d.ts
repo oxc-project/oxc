@@ -27,6 +27,8 @@ declare namespace foo2 {
   interface eval {}
 }
 
+export {};
+
 declare global {
 	function arguments(...arguments: any[]): typeof arguments;
 	function eval(...eval: any[]): typeof eval;

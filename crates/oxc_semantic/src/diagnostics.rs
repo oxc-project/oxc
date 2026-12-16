@@ -372,6 +372,21 @@ pub fn nested_ambient_module_declaration(span: Span) -> OxcDiagnostic {
 }
 
 #[cold]
+pub fn global_export_in_script(span: Span) -> OxcDiagnostic {
+    ts_error("1314", "Global module exports may only appear in module files.").with_label(span)
+}
+
+#[cold]
+pub fn global_export_in_implementation(span: Span) -> OxcDiagnostic {
+    ts_error("1315", "Global module exports may only appear in declaration files.").with_label(span)
+}
+
+#[cold]
+pub fn global_augmentation_outside_module(span: Span) -> OxcDiagnostic {
+    ts_error("2669", "Augmentations for the global scope can only be directly nested in external modules or ambient module declarations.").with_label(span)
+}
+
+#[cold]
 pub fn global_scope_augmentation_should_have_declare_modifier(span: Span) -> OxcDiagnostic {
     ts_error(
         "2670",

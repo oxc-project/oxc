@@ -207,6 +207,17 @@ pub fn check_ts_namespace_declaration<'a>(
     check_ts_export_assignment_in_namespace_decl(decl, ctx);
 }
 
+pub fn check_namespace_export(decl: &TSNamespaceExportDeclaration<'_>, ctx: &SemanticBuilder<'_>) {
+    if !matches!(ctx.ancestry().parent_kind(), AstKind::Program(_)) {
+        return;
+    }
+    if !ctx.source_type.is_module() {
+        ctx.error(diagnostics::global_export_in_script(decl.span));
+    } else if !ctx.source_type.is_typescript_definition() {
+        ctx.error(diagnostics::global_export_in_implementation(decl.span));
+    }
+}
+
 pub fn check_ts_global_declaration<'a>(decl: &TSGlobalDeclaration<'a>, ctx: &SemanticBuilder<'a>) {
     check_ts_module_or_global_declaration(decl.span, ctx);
 
@@ -214,6 +225,17 @@ pub fn check_ts_global_declaration<'a>(decl: &TSGlobalDeclaration<'a>, ctx: &Sem
         ctx.error(diagnostics::global_scope_augmentation_should_have_declare_modifier(
             decl.global_span,
         ));
+    }
+    let mut ancestors = ctx.ancestry().ancestor_kinds();
+    let allowed = match ancestors.next() {
+        Some(AstKind::Program(_)) => ctx.source_type.is_module(),
+        Some(AstKind::TSModuleBlock(_)) => {
+            matches!(ancestors.next(), Some(AstKind::TSExternalModuleDeclaration(_)))
+        }
+        _ => false,
+    };
+    if !allowed {
+        ctx.error(diagnostics::global_augmentation_outside_module(decl.global_span));
     }
 }
 

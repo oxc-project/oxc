@@ -427,10 +427,11 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         let binding = self.parse_binding_identifier();
         let id = IdentifierName::new(binding.span, binding.name, self);
         self.asi();
-        if self.ctx.has_top_level() {
-            self.module_record_builder.set_module_syntax();
+        let span = self.end_span(start);
+        if !self.ctx.has_top_level() {
+            self.error(diagnostics::global_export_in_namespace(span));
         }
-        TSNamespaceExportDeclaration::boxed(self.end_span(start), id, self)
+        TSNamespaceExportDeclaration::boxed(span, id, self)
     }
 
     /// Check the parse goal and placement of the `import` / `export` declaration at the current token.
