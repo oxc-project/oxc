@@ -13335,7 +13335,7 @@ function constructBoxObjectMethodProperty(pos, ast) {
 }
 
 function constructBool(pos, ast) {
-  return ast.buffer[pos] === 1;
+  return ast.buffer[pos] !== 0;
 }
 
 function constructBoxIdentifierName(pos, ast) {

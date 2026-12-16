@@ -1008,7 +1008,7 @@ fn generate_primitive(primitive_def: &PrimitiveDef, state: &mut State, schema: &
         "Str" | "Ident" => return,
         // Dummy type
         "PointerAlign" | "NodeIdCounter" => return,
-        "bool" => "return ast.buffer[pos] === 1;",
+        "bool" => "return ast.buffer[pos] !== 0;",
         "u8" => "return ast.buffer[pos];",
         // "u16" => "return uint16[pos >> 1];",
         "u32" => "return ast.buffer.int32[pos >> 2] >>> 0;",

@@ -398,7 +398,7 @@ const deserializeWith = (
         key: null,
         value: null,
         method: false,
-        shorthand: uint8[pos + 12] === 1,
+        shorthand: uint8[pos + 12] !== 0,
         computed: uint8[pos + 16] < 64,
         optional: false,
         start: (start = int32[pos >> 2]),
@@ -579,7 +579,7 @@ const deserializeWith = (
     return node;
   },
   deserializeTemplateElement = (pos) => {
-    let tail = uint8[pos + 12] === 1,
+    let tail = uint8[pos + 12] !== 0,
       start = int32[pos >> 2] - 1,
       end = int32[(pos >> 2) + 1] + 2 - tail;
     return {
@@ -609,7 +609,7 @@ const deserializeWith = (
         type: "MemberExpression",
         object: null,
         property: null,
-        optional: uint8[pos + 12] === 1,
+        optional: uint8[pos + 12] !== 0,
         computed: true,
         start: (start = int32[pos >> 2]),
         end: (end = int32[(pos >> 2) + 1]),
@@ -626,7 +626,7 @@ const deserializeWith = (
         type: "MemberExpression",
         object: null,
         property: null,
-        optional: uint8[pos + 12] === 1,
+        optional: uint8[pos + 12] !== 0,
         computed: false,
         start: (start = int32[pos >> 2]),
         end: (end = int32[(pos >> 2) + 1]),
@@ -643,7 +643,7 @@ const deserializeWith = (
         type: "MemberExpression",
         object: null,
         property: null,
-        optional: uint8[pos + 12] === 1,
+        optional: uint8[pos + 12] !== 0,
         computed: false,
         start: (start = int32[pos >> 2]),
         end: (end = int32[(pos >> 2) + 1]),
@@ -661,7 +661,7 @@ const deserializeWith = (
         callee: null,
         typeArguments: null,
         arguments: null,
-        optional: uint8[pos + 12] === 1,
+        optional: uint8[pos + 12] !== 0,
         start: (start = int32[pos >> 2]),
         end: (end = int32[(pos >> 2) + 1]),
         range: [start, end],
@@ -882,7 +882,7 @@ const deserializeWith = (
       node = {
         type: "UpdateExpression",
         operator: deserializeUpdateOperator(pos + 12),
-        prefix: uint8[pos + 13] === 1,
+        prefix: uint8[pos + 13] !== 0,
         argument: null,
         start: (start = int32[pos >> 2]),
         end: (end = int32[(pos >> 2) + 1]),
@@ -1489,7 +1489,7 @@ const deserializeWith = (
         type: "VariableDeclaration",
         kind: deserializeVariableDeclarationKind(pos + 12),
         declarations: null,
-        declare: uint8[pos + 13] === 1,
+        declare: uint8[pos + 13] !== 0,
         start: (start = int32[pos >> 2]),
         end: (end = int32[(pos >> 2) + 1]),
         range: [start, end],
@@ -1520,7 +1520,7 @@ const deserializeWith = (
         type: "VariableDeclarator",
         id: null,
         init: null,
-        definite: uint8[pos + 12] === 1,
+        definite: uint8[pos + 12] !== 0,
         start: (start = int32[pos >> 2]),
         end: (end = int32[(pos >> 2) + 1]),
         range: [start, end],
@@ -1774,7 +1774,7 @@ const deserializeWith = (
       end,
       node = {
         type: "ForOfStatement",
-        await: uint8[pos + 64] === 1,
+        await: uint8[pos + 64] !== 0,
         left: null,
         right: null,
         body: null,
@@ -2013,7 +2013,7 @@ const deserializeWith = (
         key: null,
         value: null,
         method: false,
-        shorthand: uint8[pos + 12] === 1,
+        shorthand: uint8[pos + 12] !== 0,
         computed: uint8[pos + 16] < 64,
         optional: false,
         start: (start = int32[pos >> 2]),
@@ -2083,9 +2083,9 @@ const deserializeWith = (
       node = {
         type: deserializeFunctionType(pos + 88),
         id: null,
-        generator: uint8[pos + 89] === 1,
-        async: uint8[pos + 90] === 1,
-        declare: uint8[pos + 91] === 1,
+        generator: uint8[pos + 89] !== 0,
+        async: uint8[pos + 90] !== 0,
+        declare: uint8[pos + 91] !== 0,
         typeParameters: null,
         params: null,
         returnType: null,
@@ -2155,10 +2155,10 @@ const deserializeWith = (
       hasInitializer = int32[(pos >> 2) + 16] !== 0;
     {
       let accessibility = deserializeOptionTSAccessibility(pos + 13),
-        readonly = uint8[pos + 14] === 1,
-        override = uint8[pos + 15] === 1;
+        readonly = uint8[pos + 14] !== 0,
+        override = uint8[pos + 15] !== 0;
       if (accessibility === null && !readonly && !override) {
-        let optional = uint8[pos + 12] === 1;
+        let optional = uint8[pos + 12] !== 0;
         if (hasInitializer) {
           let start, end;
           param = {
@@ -2242,7 +2242,7 @@ const deserializeWith = (
         } else {
           param.parameter = deserializeBindingPattern(pos + 40);
           param.parameter.decorators = [];
-          let paramOptional = uint8[pos + 12] === 1;
+          let paramOptional = uint8[pos + 12] !== 0;
           param.parameter.optional = paramOptional;
           let paramTypeAnnotation = deserializeOptionBoxTSTypeAnnotation(pos + 56);
           param.parameter.typeAnnotation = paramTypeAnnotation;
@@ -2378,7 +2378,7 @@ const deserializeWith = (
       node = {
         type: "ArrowFunctionExpression",
         expression: uint8[pos + 40] !== 64,
-        async: uint8[pos + 56] === 1,
+        async: uint8[pos + 56] !== 0,
         typeParameters: null,
         params: null,
         returnType: null,
@@ -2400,7 +2400,7 @@ const deserializeWith = (
       end,
       node = {
         type: "YieldExpression",
-        delegate: uint8[pos + 12] === 1,
+        delegate: uint8[pos + 12] !== 0,
         argument: null,
         start: (start = int32[pos >> 2]),
         end: (end = int32[(pos >> 2) + 1]),
@@ -2421,8 +2421,8 @@ const deserializeWith = (
         superTypeArguments: null,
         implements: null,
         body: null,
-        abstract: uint8[pos + 137] === 1,
-        declare: uint8[pos + 138] === 1,
+        abstract: uint8[pos + 137] !== 0,
+        declare: uint8[pos + 138] !== 0,
         start: (start = int32[pos >> 2]),
         end: (end = int32[(pos >> 2) + 1]),
         range: [start, end],
@@ -2490,9 +2490,9 @@ const deserializeWith = (
         value: null,
         kind: deserializeMethodDefinitionKind(pos + 13),
         computed: uint8[pos + 40] < 64,
-        static: uint8[pos + 14] === 1,
-        override: uint8[pos + 15] === 1,
-        optional: uint8[pos + 64] === 1,
+        static: uint8[pos + 14] !== 0,
+        override: uint8[pos + 15] !== 0,
+        optional: uint8[pos + 64] !== 0,
         accessibility: deserializeOptionTSAccessibility(pos + 65),
         start: (start = int32[pos >> 2]),
         end: (end = int32[(pos >> 2) + 1]),
@@ -2523,12 +2523,12 @@ const deserializeWith = (
         typeAnnotation: null,
         value: null,
         computed: uint8[pos + 40] < 64,
-        static: uint8[pos + 13] === 1,
-        declare: uint8[pos + 14] === 1,
-        override: uint8[pos + 15] === 1,
-        optional: uint8[pos + 80] === 1,
-        definite: uint8[pos + 81] === 1,
-        readonly: uint8[pos + 82] === 1,
+        static: uint8[pos + 13] !== 0,
+        declare: uint8[pos + 14] !== 0,
+        override: uint8[pos + 15] !== 0,
+        optional: uint8[pos + 80] !== 0,
+        definite: uint8[pos + 81] !== 0,
+        readonly: uint8[pos + 82] !== 0,
         accessibility: deserializeOptionTSAccessibility(pos + 83),
         start: (start = int32[pos >> 2]),
         end: (end = int32[(pos >> 2) + 1]),
@@ -2613,9 +2613,9 @@ const deserializeWith = (
         typeAnnotation: null,
         value: null,
         computed: uint8[pos + 40] < 64,
-        static: uint8[pos + 13] === 1,
-        override: uint8[pos + 14] === 1,
-        definite: uint8[pos + 15] === 1,
+        static: uint8[pos + 13] !== 0,
+        override: uint8[pos + 14] !== 0,
+        definite: uint8[pos + 15] !== 0,
         accessibility: deserializeOptionTSAccessibility(pos + 80),
         declare: false,
         optional: false,
@@ -2998,7 +2998,7 @@ const deserializeWith = (
     return node;
   },
   deserializeBooleanLiteral = (pos) => {
-    let value = uint8[pos + 12] === 1,
+    let value = uint8[pos + 12] !== 0,
       start = int32[pos >> 2],
       end = int32[(pos >> 2) + 1],
       node = {
@@ -3555,8 +3555,8 @@ const deserializeWith = (
         type: "TSEnumDeclaration",
         id: null,
         body: null,
-        const: uint8[pos + 12] === 1,
-        declare: uint8[pos + 13] === 1,
+        const: uint8[pos + 12] !== 0,
+        declare: uint8[pos + 13] !== 0,
         start: (start = int32[pos >> 2]),
         end: (end = int32[(pos >> 2) + 1]),
         range: [start, end],
@@ -3868,7 +3868,7 @@ const deserializeWith = (
         type: "TSNamedTupleMember",
         label: null,
         elementType: null,
-        optional: uint8[pos + 12] === 1,
+        optional: uint8[pos + 12] !== 0,
         start: (start = int32[pos >> 2]),
         end: (end = int32[(pos >> 2) + 1]),
         range: [start, end],
@@ -4178,9 +4178,9 @@ const deserializeWith = (
         name: null,
         constraint: null,
         default: null,
-        in: uint8[pos + 12] === 1,
-        out: uint8[pos + 13] === 1,
-        const: uint8[pos + 14] === 1,
+        in: uint8[pos + 12] !== 0,
+        out: uint8[pos + 13] !== 0,
+        const: uint8[pos + 14] !== 0,
         start: (start = int32[pos >> 2]),
         end: (end = int32[(pos >> 2) + 1]),
         range: [start, end],
@@ -4211,7 +4211,7 @@ const deserializeWith = (
         id: null,
         typeParameters: null,
         typeAnnotation: null,
-        declare: uint8[pos + 72] === 1,
+        declare: uint8[pos + 72] !== 0,
         start: (start = int32[pos >> 2]),
         end: (end = int32[(pos >> 2) + 1]),
         range: [start, end],
@@ -4288,7 +4288,7 @@ const deserializeWith = (
         typeParameters: null,
         extends: null,
         body: null,
-        declare: uint8[pos + 88] === 1,
+        declare: uint8[pos + 88] !== 0,
         start: (start = int32[pos >> 2]),
         end: (end = int32[(pos >> 2) + 1]),
         range: [start, end],
@@ -4318,8 +4318,8 @@ const deserializeWith = (
       node = {
         type: "TSPropertySignature",
         computed: uint8[pos + 16] < 64,
-        optional: uint8[pos + 12] === 1,
-        readonly: uint8[pos + 13] === 1,
+        optional: uint8[pos + 12] !== 0,
+        readonly: uint8[pos + 13] !== 0,
         key: null,
         typeAnnotation: null,
         accessibility: null,
@@ -4356,8 +4356,8 @@ const deserializeWith = (
         type: "TSIndexSignature",
         parameters: null,
         typeAnnotation: null,
-        readonly: uint8[pos + 12] === 1,
-        static: uint8[pos + 13] === 1,
+        readonly: uint8[pos + 12] !== 0,
+        static: uint8[pos + 13] !== 0,
         accessibility: null,
         start: (start = int32[pos >> 2]),
         end: (end = int32[(pos >> 2) + 1]),
@@ -4406,7 +4406,7 @@ const deserializeWith = (
         type: "TSMethodSignature",
         key: null,
         computed: uint8[pos + 16] < 64,
-        optional: uint8[pos + 64] === 1,
+        optional: uint8[pos + 64] !== 0,
         kind: deserializeTSMethodSignatureKind(pos + 65),
         typeParameters: null,
         params: null,
@@ -4517,7 +4517,7 @@ const deserializeWith = (
       node = {
         type: "TSTypePredicate",
         parameterName: null,
-        asserts: uint8[pos + 12] === 1,
+        asserts: uint8[pos + 12] !== 0,
         typeAnnotation: null,
         start: (start = int32[pos >> 2]),
         end: (end = int32[(pos >> 2) + 1]),
@@ -4541,7 +4541,7 @@ const deserializeWith = (
   deserializeTSExternalModuleDeclaration = (pos) => {
     let start = int32[pos >> 2],
       end = int32[(pos >> 2) + 1],
-      declare = uint8[pos + 80] === 1,
+      declare = uint8[pos + 80] !== 0,
       withClause = deserializeOptionBoxWithClause(pos + 64),
       body = deserializeOptionBoxTSModuleBlock(pos + 72),
       node = {
@@ -4563,7 +4563,7 @@ const deserializeWith = (
     let kind = deserializeTSNamespaceDeclarationKind(pos + 64),
       start = int32[pos >> 2],
       end = int32[(pos >> 2) + 1],
-      declare = uint8[pos + 65] === 1,
+      declare = uint8[pos + 65] !== 0,
       body = deserializeTSNamespaceDeclarationBody(pos + 48),
       node = {
         type: "TSModuleDeclaration",
@@ -4645,7 +4645,7 @@ const deserializeWith = (
         id: null,
         body: null,
         kind: "global",
-        declare: uint8[pos + 88] === 1,
+        declare: uint8[pos + 88] !== 0,
         global: true,
         start: (start = int32[pos >> 2]),
         end: (end = int32[(pos >> 2) + 1]),
@@ -4808,7 +4808,7 @@ const deserializeWith = (
       end,
       node = {
         type: "TSConstructorType",
-        abstract: uint8[pos + 40] === 1,
+        abstract: uint8[pos + 40] !== 0,
         typeParameters: null,
         params: null,
         returnType: null,
@@ -5042,7 +5042,7 @@ const deserializeWith = (
       node = {
         type: "TSJSDocNullableType",
         typeAnnotation: null,
-        postfix: uint8[pos + 12] === 1,
+        postfix: uint8[pos + 12] !== 0,
         start: (start = int32[pos >> 2]),
         end: (end = int32[(pos >> 2) + 1]),
         range: [start, end],
@@ -5056,7 +5056,7 @@ const deserializeWith = (
       node = {
         type: "TSJSDocNonNullableType",
         typeAnnotation: null,
-        postfix: uint8[pos + 12] === 1,
+        postfix: uint8[pos + 12] !== 0,
         start: (start = int32[pos >> 2]),
         end: (end = int32[(pos >> 2) + 1]),
         range: [start, end],
@@ -5135,7 +5135,7 @@ const deserializeWith = (
   deserializeImportEntry = (pos) => ({
     importName: deserializeImportImportName(pos + 32),
     localName: deserializeNameSpan(pos + 64),
-    isType: uint8[pos + 88] === 1,
+    isType: uint8[pos + 88] !== 0,
   }),
   deserializeImportImportName = (pos) => {
     switch (uint8[pos]) {
@@ -5185,7 +5185,7 @@ const deserializeWith = (
       importName: deserializeExportImportName(pos + 40),
       exportName: deserializeExportExportName(pos + 72),
       localName: deserializeExportLocalName(pos + 104),
-      isType: uint8[pos + 136] === 1,
+      isType: uint8[pos + 136] !== 0,
       start: (start = int32[pos >> 2]),
       end: (end = int32[(pos >> 2) + 1]),
       range: [start, end],
@@ -5494,7 +5494,7 @@ const deserializeWith = (
     };
   },
   deserializeEcmaScriptModule = (pos) => ({
-    hasModuleSyntax: uint8[pos + 96] === 1,
+    hasModuleSyntax: uint8[pos + 96] !== 0,
     staticImports: deserializeVecStaticImport(pos),
     staticExports: deserializeVecStaticExport(pos + 24),
     dynamicImports: deserializeVecDynamicImport(pos + 48),

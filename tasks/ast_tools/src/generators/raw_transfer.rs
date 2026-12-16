@@ -1517,7 +1517,7 @@ fn generate_inline_deser_expr(
     match type_def {
         TypeDef::Primitive(primitive_def) => {
             InlinedPrimitive::from_def(primitive_def, schema).map(|kind| match kind {
-                InlinedPrimitive::Bool => format!("(uint8[{}] === 1)", pos.pos()),
+                InlinedPrimitive::Bool => format!("(uint8[{}] !== 0)", pos.pos()),
                 InlinedPrimitive::U8 => format!("uint8[{}]", pos.pos()),
                 InlinedPrimitive::U32 => format!("(int32[{}] >>> 0)", pos.pos_shifted(2)),
                 InlinedPrimitive::I32 => format!("int32[{}]", pos.pos_shifted(2)),
