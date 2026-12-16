@@ -637,12 +637,20 @@ struct SlotLiveness<'a, 's> {
 }
 
 impl<'a> SlotLiveness<'a, '_> {
+    fn root_slot(&self, symbol_id: SymbolId) -> Option<BitSet<'a>> {
+        let root = self.scoping.root_scope_id();
+        let mut live = None;
+        self.mark(symbol_id, &mut live, root, None, |used| used == root);
+        live
+    }
+
     #[expect(clippy::inline_always, reason = "specialize ancestor checks for root slots")]
     #[inline(always)]
     fn mark(
         &self,
         symbol_id: SymbolId,
         live: &mut Option<BitSet<'a>>,
+        scope_id: ScopeId,
         catch_body_scope_id: Option<ScopeId>,
         is_ancestor: impl Fn(ScopeId) -> bool,
     ) {
@@ -653,7 +661,7 @@ impl<'a> SlotLiveness<'a, '_> {
             ast_nodes.get_node(scoping.symbol_declaration(symbol_id)).scope_id();
 
         let mut mark_live = |mut used_scope_id: ScopeId| {
-            if is_ancestor(used_scope_id) {
+            if used_scope_id == scope_id || is_ancestor(used_scope_id) {
                 return;
             }
             let bits = live.get_or_insert_with(|| BitSet::new_in(scoping.scopes_len(), allocator));
@@ -780,12 +788,17 @@ impl<'a> SlotAssignment<'a> {
                 Self::prefer_locals_for_early_slots(&mut tmp_bindings, scope_id, scoping);
             }
 
-            if is_root && tmp_bindings.len() > slot_capacity {
+            if is_root {
                 for (slot, &symbol_id) in (0..).zip(&tmp_bindings) {
                     slots[symbol_id.index()] = slot;
                 }
-                deferred_root_slots = tmp_bindings;
-                tmp_bindings = ArenaVec::with_capacity_in(max_nested_bindings, &allocator);
+                if tmp_bindings.len() > slot_capacity {
+                    deferred_root_slots = tmp_bindings;
+                    tmp_bindings = ArenaVec::with_capacity_in(max_nested_bindings, &allocator);
+                } else {
+                    slot_liveness
+                        .extend(tmp_bindings.iter().map(|&symbol| liveness.root_slot(symbol)));
+                }
                 continue;
             }
 
@@ -815,11 +828,10 @@ impl<'a> SlotAssignment<'a> {
                     let live = if next_slot < slot_liveness.len() {
                         &mut slot_liveness[next_slot]
                     } else {
-                        let live = slot_liveness.push_mut(None);
-                        if let Some(&root_symbol) = deferred_root_slots.get(next_slot) {
-                            liveness.mark(root_symbol, live, None, |used| used == root);
-                        }
-                        live
+                        let Some(&root_symbol) = deferred_root_slots.get(next_slot) else {
+                            break slot_liveness.push_mut(None);
+                        };
+                        slot_liveness.push_mut(liveness.root_slot(root_symbol))
                     };
                     if live.as_ref().is_none_or(|bits| !bits.has_bit(scope_id.index())) {
                         break live;
@@ -833,8 +845,8 @@ impl<'a> SlotAssignment<'a> {
                 let assigned_slot = next_slot as Slot;
                 slots[symbol_id.index()] = assigned_slot;
                 if mark_descendants {
-                    liveness.mark(symbol_id, live, catch_body_scope_id, |used| {
-                        used == scope_id || ancestor_of[used.index()] == Some(scope_id)
+                    liveness.mark(symbol_id, live, scope_id, catch_body_scope_id, |used| {
+                        ancestor_of[used.index()] == Some(scope_id)
                     });
                 }
                 next_slot += 1;
@@ -853,7 +865,7 @@ impl<'a> SlotAssignment<'a> {
                 && let Some(id) = &func.id
                 && let Some(&shadower) = bindings.get(&id.name)
                 && shadower != id.symbol_id()
-                && constraints.is_mangle_candidate(id.symbol_id(), scoping, is_root)
+                && constraints.is_mangle_candidate(id.symbol_id(), scoping, false)
                 && slots[shadower.index()] != SLOT_UNASSIGNED
             {
                 slots[id.symbol_id().index()] = slots[shadower.index()];
