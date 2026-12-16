@@ -441,6 +441,7 @@ fn js_root_of(request: &DispatchRequest<'_, '_>) -> (JsRoot, JsEmbeddedIn) {
         ends_at_double_brace: false,
         reads_as_statements: false,
         in_parens: false,
+        in_jsx_braces: false,
         host_suffix: 0,
     };
     if let Some(&part) = request.parent_context_as::<JsInVueTemplate>() {
@@ -540,6 +541,7 @@ fn js_root_of(request: &DispatchRequest<'_, '_>) -> (JsRoot, JsEmbeddedIn) {
         return (
             JsRoot::Expression(ExpressionRoot {
                 in_parens,
+                in_jsx_braces: position != AstroExpressionPosition::Markup,
                 tailwind_classes,
                 ..expression(layout)
             }),

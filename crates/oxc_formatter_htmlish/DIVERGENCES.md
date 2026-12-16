@@ -824,6 +824,10 @@ where Prettier prints the parent's `/>` after it too (`<b><!-- prettier-ignore -
   <!-- prettier-ignore -->
   <a   href="https://www.comfy.org/privacy" target="_blank" class="cursor-pointer">{{ privacyLink }}</a>.
 </p>
+<p>
+  <!-- prettier-ignore -->
+  <b   a>x</b  >y
+</p>
 
 <!-- ours -->
 <p>
@@ -842,6 +846,10 @@ where Prettier prints the parent's `/>` after it too (`<b><!-- prettier-ignore -
   Text
   <!-- prettier-ignore -->
   <a   href="https://www.comfy.org/privacy" target="_blank" class="cursor-pointer">{{ privacyLink }}</a>.
+</p>
+<p>
+  <!-- prettier-ignore -->
+  <b   a>x</b  >y
 </p>
 
 <!-- prettier -->
@@ -863,12 +871,17 @@ where Prettier prints the parent's `/>` after it too (`<b><!-- prettier-ignore -
   <a   href="https://www.comfy.org/privacy" target="_blank" class="cursor-pointer">{{ privacyLink }}</a
   >.
 </p>
+<p>
+  <!-- prettier-ignore -->
+  <b   a>x</b>y
+</p>
 ```
 
 A `prettier-ignore`d node prints as written, both its tags whole: no line break goes inside its end tag, whatever is glued after it (`</a>.`, `</mark></time>`),
-as none goes inside its start tag (`123<a` stays glued), as Prettier prints that one.
+and the whitespace in it stays (`</b  >y`), as none goes inside its start tag (`123<a` stays glued) and its whitespace stays, as Prettier prints that one.
 Where the line is long, a glued element after it breaks in its own tags instead (`</a><b` then `>bold</b` then `>`).
 Prettier breaks before that `>` (`</a` then `>.`), but in Vue and Angular after an element holding only `{{ }}` and a space (prettier/prettier#20134), and the parent's in DIVERGENCES.md#ignored-closing-end-once.
+Where the node glued after it prints that `>`, Prettier drops the whitespace before it (`</b>y`), and keeps it where the parent does.
 
 ## line-break-before-borrowed-end
 
@@ -1540,6 +1553,32 @@ so `@if (x) {<icon-x />⏎  }{{ label }}` keeps `}` glued to `{{ label }}`; a te
 An empty block's body is in the run too: whitespace there renders only when the block does,
 so it is kept (`a@if (x) { }b`) unless the run has whitespace outside the block, and none is added (`a@if (x) {}@else {}b`).
 Prettier always breaks around a block, which turns `abc` into `a b c` (and adds spaces inside the `span`).
+
+## angular-let-no-marker
+
+- Why: semantics (Prettier's output fails to re-parse: a tag's `>` moves past the `@let`, `</b@let y = 1;`)
+- Pin: `tests/fixtures/angular/angular-let-no-marker.component.html`
+
+```html
+<!-- input -->
+<p>a <b>x</b>@let y = 1; c</p>
+<p>a@let y = 1;<b>x</b></p>
+<p>{{ x }}@let y = 1;</p>
+
+<!-- ours -->
+<p>a <b>x</b>@let y = 1; c</p>
+<p>a@let y = 1;<b>x</b></p>
+<p>{{ x }}@let y = 1;</p>
+
+<!-- prettier -->
+<p>a <b>x</b@let y = 1; c</p>
+<p>a<undefined@let y = 1;><b>x</b></p>
+<p>{{ x @let y = 1;</p>
+```
+
+A `@let` has no tags, so it lends no marker: what is glued to it stays glued, and a line break goes only in a marker it borrows,
+as text borrows one (`</b⏎  >@let`, `>@let …;</span⏎>`).
+Prettier lends the `@let` a tag's markers, which print around the declaration or as `undefined`.
 
 ## angular-time-parameter-before-paren
 

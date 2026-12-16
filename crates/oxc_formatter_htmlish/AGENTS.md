@@ -217,19 +217,6 @@ JS lays out the JSX it reads and knows of Astro only the host facts `JsInAstroEx
    A hug is the one place JSX's rule cannot apply as JSX does, which puts a container on lines of its own where no whitespace can go: there it breaks at its delimiters as every hug does
 6. Where none of these decides, the plugin's layout of the file's mode; one not matched is `cost`, its entry naming what matching would require
 
-## Known issues
-
-Meant to be fixed, deferred (FORMATTER_POLICY "Fixing").
-
-- Astro `html` / `none` print an assignment in a `{}` without the parens JSX prints (`{(a = b)}`, as `jsx` and `prettier-plugin-astro` do).
-  The cause is `oxc_formatter`'s (an embedded root parens an assignment only where it starts a statement);
-  the fix is a layout reading the code as a JSX container's content while this host breaks at the braces, so a hug's and a container's code paren alike
-- Astro `html` / `none`: a long `<>…</>` among inline siblings puts its children on lines of their own and breaks after `</>`, whitespace the compiler keeps
-- Angular: `@let` glued after an element gains a `>` on every pass (`<a href="x">x</a>@let x = 1;` prints `@let x = 1;>`)
-- Angular: a block glued after a long suppressed node breaks inside its parameters (`</a>@if (` then a line break)
-- A `prettier-ignore` target inside a conditional comment (`<!--[if IE]>…<![endif]-->`) is formatted, as Prettier's is
-- A suppressed node whose end tag's `>` its next sibling prints drops the whitespace before that `>` (`</b  >y` prints `</b>y`), as Prettier's does
-
 ## Verification
 
 ```sh

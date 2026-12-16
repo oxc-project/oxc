@@ -235,8 +235,9 @@ impl Builder<'_> {
                 self.astro_chunks(id);
             }
             let facts = &self.tree[id];
-            // An ICU expression ends in its `}` as written, whatever its last case holds
+            // An ICU expression ends in its `}` as written, whatever its last case holds, a `@let` in its `;`
             let ends_in_text_like = self.tree.is_icu(id)
+                || matches!(self.tree.kind(id), NodeKind::AngularLetDeclaration(_))
                 || facts.last_child.map_or_else(
                     || facts.text_like || self.tree.is_interpolation(id),
                     |last| self.tree[last].ends_in_text_like,

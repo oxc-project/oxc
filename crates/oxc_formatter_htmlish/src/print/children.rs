@@ -89,10 +89,14 @@ fn between(t: &Tree<'_>, prev: NodeId, next: NodeId) -> Between {
     }
 
     // A line break between glued siblings goes in a borrowed marker (`</b\n>x`), and an ICU or Astro expression lends no `}`
-    // (an ICU's `{`, lent to text glued before it, is kept glued above): it stays glued to them.
-    // After a doctype, which lends none either, a line break is free
+    // (an ICU's `{`, lent to text glued before it, is kept glued above), nor a node lending no marker (`</>`, `@let`) any:
+    // it stays glued to them. After a doctype, which lends none either, a line break is free
     if n.glued_before()
-        && (t.lends_no_closing_end(prev) || (t.is_icu(next) && !n.borrows.prev_closing_end))
+        && !n.borrows.prev_closing_end
+        && (t.lends_no_closing_end(prev)
+            || t.lends_no_marker(prev)
+            || t.is_icu(next)
+            || t.lends_no_marker(next))
     {
         return Between::Nothing;
     }
