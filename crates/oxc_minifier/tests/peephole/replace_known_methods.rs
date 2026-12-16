@@ -302,6 +302,32 @@ fn test_fold_string_slice() {
 }
 
 #[test]
+fn test_fold_string_at() {
+    test_value("'abc'.at()", "'a'");
+    test_value("'abc'.at(1)", "'b'");
+    test_value("'abc'.at(-1)", "'c'");
+    test_value("'abc'.at(-3)", "'a'");
+    test_value("'abc'.at('-1.9')", "'c'");
+    test_value("'abc'.at(-0.5)", "'a'");
+    test_value("'abc'.at(NaN)", "'a'");
+    test_value("''.at(0)", "void 0");
+    test_value("'abc'.at(3)", "void 0");
+    test_value("'abc'.at(-4)", "void 0");
+    test_value("'abc'.at(Infinity)", "void 0");
+    test_value("'abc'.at(-Infinity)", "void 0");
+    test_value("'😀'.at(-2)", "'\\uD83D'");
+    test_value("'😀'.at(-1)", "'\\uDE00'");
+    test_value("'😀'.at(2)", "void 0");
+    test_value("'\\uD800x'.at(-2)", "'\\uD800'");
+    test_same_value("str.at(-1)");
+    test_same_value("'abc'.at(index)");
+    test_same_value("'abc'.at(1n)");
+    test_same_value("'abc'.at(...args)");
+    test_same_value("'abc'.at(void f())");
+    test_same_value("'abc'.at(0, f())");
+}
+
+#[test]
 fn test_fold_string_char_at() {
     test("x = 'abcde'.charAt(0)", "x = 'a'");
     test("x = 'abcde'.charAt(1)", "x = 'b'");
