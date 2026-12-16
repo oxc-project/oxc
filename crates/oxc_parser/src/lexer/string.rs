@@ -19,17 +19,17 @@ static SINGLE_QUOTE_STRING_END_TABLE: SafeByteMatchTable =
 
 /// Find the next quote, escape, or line break after an escape sequence.
 #[inline(always)]
-fn find_string_chunk_end<const DELIMITER: u8>(
-    bytes: &[u8],
-    table: &SafeByteMatchTable,
-) -> Option<usize> {
+fn find_string_chunk_end<const DELIMITER: u8>(bytes: &[u8]) -> Option<usize> {
     const PREFIX_LEN: usize = 16;
+
+    let ends_chunk = |byte: u8| byte == DELIMITER || matches!(byte, b'\\' | b'\r' | b'\n');
+
     // Handle short chunks inline before paying for the two bulk searches.
     let Some(prefix) = bytes.get(..PREFIX_LEN) else {
-        return bytes.iter().position(|&byte| table.matches(byte));
+        return bytes.iter().position(|&byte| ends_chunk(byte));
     };
     for (index, &byte) in prefix.iter().enumerate() {
-        if table.matches(byte) {
+        if ends_chunk(byte) {
             return Some(index);
         }
     }
@@ -72,7 +72,10 @@ macro_rules! handle_string_literal {
 ///
 /// Otherwise evaluates to `Err(byte)`, and `handle_string_literal_rest!` handles the rest of the string:
 /// * `byte` is `\`, `\r` or `\n`: position of `lexer.source` is on that byte.
-/// * `byte` is 0: the source ended. Position of `lexer.source` is the end of the source.
+/// * `byte` is 0: position of `lexer.source` is on a NUL character, or is the end of the source.
+///
+/// The search for the end of the string does not check for the end of the source.
+/// The byte it stops on is only tested for 0 after it turns out not to be the closing quote.
 ///
 /// # SAFETY
 /// `$delimiter` must be an ASCII byte.
@@ -92,8 +95,7 @@ macro_rules! handle_plain_string_literal {
             lexer: $lexer,
             table: $table,
             start: after_opening_quote,
-            // `$table` does not match 0, so the search only produces it at EOF
-            handle_eof: 0,
+            stop_at_nul: true,
         };
 
         if next_byte == $delimiter {
@@ -118,7 +120,25 @@ macro_rules! handle_plain_string_literal {
 /// Position of `lexer.source` must be where `handle_plain_string_literal!` left it.
 macro_rules! handle_string_literal_rest {
     ($lexer:ident, $pos:ident, $delimiter:literal, $table:ident, $next_byte:ident) => {{
-        match $next_byte {
+        let mut next_byte = $next_byte;
+        if next_byte == 0 {
+            // A NUL character, which is legal in a string, or the end of the source.
+            // Continue searching. This search skips NUL characters, and only produces 0 at EOF.
+            next_byte = byte_search! {
+                lexer: $lexer,
+                table: $table,
+                handle_eof: 0,
+            };
+        }
+
+        match next_byte {
+            $delimiter => {
+                // Closing quote, after a NUL character.
+                // SAFETY: Macro user guarantees delimiter is ASCII, so consuming it cannot move
+                // `lexer.source` off a UTF-8 character boundary.
+                $lexer.source.next_byte_unchecked();
+                Kind::Str
+            }
             b'\\' => {
                 // SAFETY: Macro user guarantees byte at `$pos` is ASCII, so safe to advance past it.
                 let after_opening_quote = $pos.add(1);
@@ -131,7 +151,7 @@ macro_rules! handle_string_literal_rest {
             }
             _ => {
                 // Line break
-                debug_assert!(matches!($next_byte, b'\r' | b'\n'));
+                debug_assert!(matches!(next_byte, b'\r' | b'\n'));
                 $lexer.consume_char();
                 $lexer.error(diagnostics::unterminated_string($lexer.unterminated_range()));
                 Kind::Undetermined
@@ -161,7 +181,7 @@ macro_rules! handle_string_literal_escape {
 
         let chunk_start = $lexer.source.position();
         let remaining = $lexer.source.remaining().as_bytes();
-        let Some(end) = find_string_chunk_end::<$delimiter>(remaining, &$table) else {
+        let Some(end) = find_string_chunk_end::<$delimiter>(remaining) else {
             $lexer.source.advance_to_end();
             $lexer.error(diagnostics::unterminated_string($lexer.unterminated_range()));
             return Kind::Undetermined;
@@ -242,7 +262,7 @@ macro_rules! handle_string_literal_escape {
             // Consume bytes until reach end of string, line break, or another escape
             let chunk_start = $lexer.source.position();
             let remaining = $lexer.source.remaining().as_bytes();
-            let Some(end) = find_string_chunk_end::<$delimiter>(remaining, &$table) else {
+            let Some(end) = find_string_chunk_end::<$delimiter>(remaining) else {
                 $lexer.source.advance_to_end();
                 $lexer.error(diagnostics::unterminated_string($lexer.unterminated_range()));
                 return Kind::Undetermined;

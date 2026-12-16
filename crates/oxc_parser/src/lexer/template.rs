@@ -1,12 +1,11 @@
 use std::cmp::max;
 
-use oxc_data_structures::branch_hints::cold_path;
 use oxc_str::{JSStr, JSStrBuilder};
 
 use crate::{config::LexerConfig as Config, diagnostics};
 
 use super::{
-    Kind, Lexer, SourcePosition, Token, cold_branch,
+    Kind, Lexer, SourcePosition, Token,
     search::{SafeByteMatchTable, byte_search, safe_byte_match_table},
 };
 
@@ -34,22 +33,17 @@ impl<'a, C: Config> Lexer<'a, C> {
                     b'$' => {
                         // SAFETY: Next byte is `$` which is ASCII, so after it is a UTF-8 char boundary
                         let after_dollar = unsafe { pos.add(1) };
-                        if after_dollar.is_not_end_of(&self.source) {
-                            // If `${`, exit.
-                            // SAFETY: Have checked there's at least 1 further byte to read.
-                            if unsafe { after_dollar.read() } == b'{' {
-                                // Skip `${` and stop searching.
-                                // SAFETY: Consuming `${` leaves `pos` on a UTF-8 char boundary.
-                                pos = unsafe { pos.add(2) };
-                                false
-                            } else {
-                                // Not `${`. Continue searching.
-                                true
-                            }
+                        // If `${`, exit.
+                        // If the `$` is the last byte of the source, this reads the first byte
+                        // of padding, which is 0. So search continues, to `handle_eof`.
+                        // SAFETY: `after_dollar` is in bounds, or at end of source.
+                        if unsafe { after_dollar.read() } == b'{' {
+                            // Skip `${` and stop searching.
+                            // SAFETY: Consuming `${` leaves `pos` on a UTF-8 char boundary.
+                            pos = unsafe { pos.add(2) };
+                            false
                         } else {
-                            // This is last byte in file. Continue to `handle_eof`.
-                            // This is illegal in valid JS, so mark this branch cold.
-                            cold_path();
+                            // Not `${`. Continue searching.
                             true
                         }
                     },
@@ -102,20 +96,14 @@ impl<'a, C: Config> Lexer<'a, C> {
         // SAFETY: Caller guarantees byte at `pos` is `\r`, so `pos + 1` is a UTF-8 char boundary.
         pos = unsafe { pos.add(1) };
 
-        // If at EOF, exit. This illegal in valid JS, so cold branch.
-        if pos.is_end_of(&self.source) {
-            return cold_branch(|| {
-                self.source.advance_to_end();
-                self.error(diagnostics::unterminated_string(self.unterminated_range()));
-                Kind::Undetermined
-            });
-        }
-
         // Start next chunk after `\r`
         let chunk_start = pos;
 
         // Either `\r` alone or `\r\n` needs to be converted to `\n`.
-        // SAFETY: Have checked not at EOF.
+        // If the `\r` is the last byte of the source, this reads the first byte of padding,
+        // which is 0, so it is handled as a lone `\r`. `template_literal_escaped` then finds
+        // the end of the source, and `str` is discarded.
+        // SAFETY: `pos` is in bounds, or at end of source.
         if unsafe { pos.read() } == b'\n' {
             // We have `\r\n`.
             // Start next search after the `\n`.
@@ -214,30 +202,25 @@ impl<'a, C: Config> Lexer<'a, C> {
                 if next_byte == b'$' {
                     // SAFETY: Next byte is `$` which is ASCII, so after it is a UTF-8 char boundary
                     let after_dollar = unsafe {pos.add(1)};
-                    if after_dollar.is_not_end_of(&self.source) {
-                        // If `${`, exit.
-                        // SAFETY: Have checked there's at least 1 further byte to read.
-                        if unsafe {after_dollar.read()} == b'{' {
-                            // Add last chunk to `str`.
-                            // SAFETY: Caller guarantees `chunk_start` is not after `pos` at start of
-                            // this function. `pos` only increases during searching.
-                            // Where `chunk_start` is updated, it's always before or equal to `pos`.
-                            // So `chunk_start` cannot be after `pos`.
-                            let chunk = unsafe {self.source.str_between_positions_unchecked(chunk_start, pos)};
-                            str.push_str(chunk);
+                    // If `${`, exit.
+                    // If the `$` is the last byte of the source, this reads the first byte
+                    // of padding, which is 0. So search continues, to `handle_eof`.
+                    // SAFETY: `after_dollar` is in bounds, or at end of source.
+                    if unsafe {after_dollar.read()} == b'{' {
+                        // Add last chunk to `str`.
+                        // SAFETY: Caller guarantees `chunk_start` is not after `pos` at start of
+                        // this function. `pos` only increases during searching.
+                        // Where `chunk_start` is updated, it's always before or equal to `pos`.
+                        // So `chunk_start` cannot be after `pos`.
+                        let chunk = unsafe {self.source.str_between_positions_unchecked(chunk_start, pos)};
+                        str.push_str(chunk);
 
-                            // Skip `${` and stop searching.
-                            // SAFETY: Consuming `${` leaves `pos` on a UTF-8 char boundary.
-                            pos = unsafe {pos.add(2)};
-                            false
-                        } else {
-                            // Not `${`. Continue searching.
-                            true
-                        }
+                        // Skip `${` and stop searching.
+                        // SAFETY: Consuming `${` leaves `pos` on a UTF-8 char boundary.
+                        pos = unsafe {pos.add(2)};
+                        false
                     } else {
-                        // This is last byte in file. Continue to `handle_eof`.
-                        // This is illegal in valid JS, so mark this branch cold.
-                        cold_path();
+                        // Not `${`. Continue searching.
                         true
                     }
                 } else {
@@ -266,32 +249,29 @@ impl<'a, C: Config> Lexer<'a, C> {
                             // brought up to `chunk_start` again.
                             chunk_start = unsafe {pos.add(1)};
 
-                            if chunk_start.is_not_end_of(&self.source) {
-                                // Either `\r` alone or `\r\n` needs to be converted to `\n`.
-                                // SAFETY: Have checked not at EOF.
-                                if unsafe {chunk_start.read()} == b'\n' {
-                                    // We have `\r\n`.
-                                    // Start next search after the `\n`.
-                                    // `chunk_start` is before the `\n`, so no need to push an `\n`
-                                    // to `str` here. The `\n` is first char of next chunk, so it'll get
-                                    // pushed to `str` later on when that next chunk is pushed.
-                                    // Note: `byte_search!` macro already advances `pos` by 1, so only
-                                    // advance by 1 here, so that in total we skip 2 bytes for `\r\n`.
-                                    pos = chunk_start;
-                                } else {
-                                    // We have a lone `\r`.
-                                    // Convert it to `\n` by pushing an `\n` to `str`.
-                                    // `chunk_start` is *after* the `\r`, so the `\r` is not included in
-                                    // next chunk, so it will not also get included in `str` when that
-                                    // next chunk is pushed.
-                                    // Note: `byte_search!` macro already advances `pos` by 1,
-                                    // which steps past the `\r`, so don't advance `pos` here.
-                                    str.push('\n');
-                                }
+                            // Either `\r` alone or `\r\n` needs to be converted to `\n`.
+                            // If the `\r` is the last byte of the source, this reads the first
+                            // byte of padding, which is 0, so it is handled as a lone `\r`.
+                            // Search then continues to `handle_eof`, and `str` is discarded.
+                            // SAFETY: `chunk_start` is in bounds, or at end of source.
+                            if unsafe {chunk_start.read()} == b'\n' {
+                                // We have `\r\n`.
+                                // Start next search after the `\n`.
+                                // `chunk_start` is before the `\n`, so no need to push an `\n`
+                                // to `str` here. The `\n` is first char of next chunk, so it'll get
+                                // pushed to `str` later on when that next chunk is pushed.
+                                // Note: `byte_search!` macro already advances `pos` by 1, so only
+                                // advance by 1 here, so that in total we skip 2 bytes for `\r\n`.
+                                pos = chunk_start;
                             } else {
-                                // This is last byte in file. Continue to `handle_eof`.
-                                // This is illegal in valid JS, so mark this branch cold.
-                                cold_path();
+                                // We have a lone `\r`.
+                                // Convert it to `\n` by pushing an `\n` to `str`.
+                                // `chunk_start` is *after* the `\r`, so the `\r` is not included in
+                                // next chunk, so it will not also get included in `str` when that
+                                // next chunk is pushed.
+                                // Note: `byte_search!` macro already advances `pos` by 1,
+                                // which steps past the `\r`, so don't advance `pos` here.
+                                str.push('\n');
                             }
 
                             // Continue searching

@@ -119,6 +119,9 @@ pub struct Source<'a> {
 
 impl<'a> Source<'a> {
     /// Number of zero bytes which follow the source bytes.
+    ///
+    /// The lexer reads into the padding instead of checking for the end of the source before
+    /// each read, and uses the first zero byte of it as a sentinel for end of file.
     pub const PADDING: usize = 64;
 
     /// Alignment which readable memory before the source bytes extends back to.
