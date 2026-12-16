@@ -163,8 +163,28 @@ fn generate_deserializers(
         import {{ computeLoc }} from '../plugins/location.js';
         /* END_IF */
 
-        let uint8, int32, float64, sourceText, sourceTextLatin,
-            sourceStartPos = 0, firstNonAsciiPos = 0, lastNonAsciiCharEndPos = 0;
+        // State for the file being deserialized.
+        //
+        // These values are properties of a `const` object, not top-level `let`s, because that's faster.
+        // Every read of a top-level `let` which is reassigned checks that it's initialized, and V8 knows
+        // nothing about its value, so has to check its type too.
+        //
+        // `STATE` is `const`, so V8 embeds it in optimized code as a constant, and knows its shape.
+        //
+        // V8 also tracks what kind of value each property holds:
+        // - Number properties only ever contain SMIs, so reading them requires no checks.
+        // - Other properties never contain SMIs, so reading them skips the SMI check
+        //   (but V8 still checks e.g. that `int32` is an `Int32Array`).
+        const STATE = {{
+            uint8: null,
+            int32: null,
+            float64: null,
+            sourceText: null,
+            sourceTextLatin: null,
+            sourceStartPos: 0,
+            firstNonAsciiPos: 0,
+            lastNonAsciiCharEndPos: 0,
+        }};
 
         let parent = null;
 
@@ -237,16 +257,17 @@ fn generate_deserializers(
 
         export const resetBuffer = () => {{
             // Clear buffer and source text strings to allow them to be garbage collected
-            uint8 = int32 = float64 = sourceText = sourceTextLatin = undefined;
+            STATE.uint8 = STATE.int32 = STATE.float64 = STATE.sourceText = STATE.sourceTextLatin = null;
         }};
 
-        const deserializeWith = (buffer, sourceTextInput, sourceStartPosInput, sourceByteLen, deserialize) => {{
-            uint8 = buffer;
-            int32 = buffer.int32;
-            float64 = buffer.float64;
+        const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, deserialize) => {{
+            const {{ int32 }} = buffer;
+            STATE.uint8 = buffer;
+            STATE.int32 = int32;
+            STATE.float64 = buffer.float64;
 
-            sourceText = sourceTextInput;
-            sourceStartPos = sourceStartPosInput;
+            STATE.sourceText = sourceText;
+            STATE.sourceStartPos = sourceStartPos;
 
             // Get positions of first non-ASCII byte, and end of last non-ASCII character, in source region.
             // Rust side writes their offsets relative to start of source text into `RawTransferMetadata`.
@@ -255,16 +276,14 @@ fn generate_deserializers(
             // `lastNonAsciiCharEndPos` are within source text, and all ASCII.
             // Strings within source text which end at or before `firstNonAsciiPos` are also all ASCII.
             // These strings can be sliced from `sourceTextLatin`.
-            firstNonAsciiPos = sourceStartPos + int32[{first_non_ascii_offset_pos_32}];
-            lastNonAsciiCharEndPos = sourceStartPos + int32[{last_non_ascii_char_end_offset_pos_32}];
+            STATE.firstNonAsciiPos = sourceStartPos + int32[{first_non_ascii_offset_pos_32}];
+            STATE.lastNonAsciiCharEndPos = sourceStartPos + int32[{last_non_ascii_char_end_offset_pos_32}];
 
             // Decode source text as Latin-1 (or reuse `sourceText` if it's all ASCII)
             const sourceIsAscii = sourceText.length === sourceByteLen;
-            if (sourceIsAscii === true) {{
-                sourceTextLatin = sourceText;
-            }} else {{
-                sourceTextLatin = latin1Slice.call(uint8, sourceStartPos, sourceStartPos + sourceByteLen);
-            }}
+            STATE.sourceTextLatin = sourceIsAscii
+                ? sourceText
+                : latin1Slice.call(buffer, sourceStartPos, sourceStartPos + sourceByteLen);
 
             const data = deserialize(int32[{data_pointer_pos_32}]);
             resetBuffer();
@@ -769,7 +788,7 @@ impl<'s> StructDeserializerGenerator<'s> {
                 let second_pos = pos_offset(struct_offset + concat_fields[1].offset_64());
                 let second_fn = second_vec.deser_name(self.schema);
                 self.assignments_preamble.push(format!(
-                    "const {field_name} = int32[{first_len_pos32}] === 0 ? {second_fn}({second_pos}) : {second_fn}({second_pos}, {first_fn}({first_pos}));"
+                    "const {field_name} = STATE.int32[{first_len_pos32}] === 0 ? {second_fn}({second_pos}) : {second_fn}({second_pos}, {first_fn}({first_pos}));"
                 ));
             } else {
                 for (index, &field) in concat_fields[..concat_field_count].iter().enumerate() {
@@ -846,7 +865,7 @@ impl<'s> StructDeserializerGenerator<'s> {
             self.dependent_field_names.insert("start".to_string());
             self.dependent_field_names.insert("end".to_string());
 
-            format!("{prefix}sourceText.slice(start, end)")
+            format!("{prefix}STATE.sourceText.slice(start, end)")
         } else if let Some(converter_name) = &field.estree.via {
             let converter = self.schema.meta_by_name(converter_name);
             let (value, can_inline) =
@@ -899,7 +918,7 @@ impl<'s> StructDeserializerGenerator<'s> {
 
         // `JSStr` has its pointer and length at same offsets as `&str`
         self.inline_preamble.push(format!(
-            "const {str_pos} = int32[{}], {str_len} = int32[{}];",
+            "const {str_pos} = STATE.int32[{}], {str_len} = STATE.int32[{}];",
             pos_offset_shift(field_offset, 2),
             pos_offset_shift(field_offset + STR_LEN_OFFSET, 2),
         ));
@@ -913,8 +932,8 @@ impl<'s> StructDeserializerGenerator<'s> {
         };
 
         Some(format!(
-            "{str_pos} >= lastNonAsciiCharEndPos \
-                ? sourceTextLatin.substr({str_pos} - sourceStartPos, {str_len}) \
+            "{str_pos} >= STATE.lastNonAsciiCharEndPos \
+                ? STATE.sourceTextLatin.substr({str_pos} - STATE.sourceStartPos, {str_len}) \
                 : {slow_deser}"
         ))
     }
@@ -954,7 +973,7 @@ impl<'s> StructDeserializerGenerator<'s> {
             .replace_all(&value, PosOffsetReplacer::new(self, struct_def, struct_offset));
         let value = POS_REGEX.replace_all(&value, PosReplacer::new(struct_offset));
         let value = DESER_REGEX.replace_all(&value, DeserReplacer::new(self.schema));
-        let value = value.cow_replace("SOURCE_TEXT", "sourceText");
+        let value = value.cow_replace("SOURCE_TEXT", "STATE.sourceText");
 
         let value = if let Some((preamble, value)) = value.trim().rsplit_once('\n') {
             if inline {
@@ -1034,7 +1053,7 @@ fn generate_enum(
         let prelude = if all_boxed {
             assert!(payload_offset.is_multiple_of(4));
             let ptr_pos32 = pos_offset_shift(payload_offset, 2);
-            format!("const payloadPos = int32[{ptr_pos32}];")
+            format!("const payloadPos = STATE.int32[{ptr_pos32}];")
         } else {
             String::new()
         };
@@ -1042,7 +1061,7 @@ fn generate_enum(
         format!(
             "
             {prelude}
-            switch(uint8[pos]) {{
+            switch(STATE.uint8[pos]) {{
                 {switch_cases}
                 default: return null;
             }}
@@ -1074,14 +1093,16 @@ fn generate_primitive(primitive_def: &PrimitiveDef, code: &mut String, schema: &
         // Will be approximate if larger than `Number.MAX_SAFE_INTEGER`
         #[rustfmt::skip]
         "u64" => "
-            const pos32 = pos >> 2;
+            const { int32 } = STATE,
+                pos32 = pos >> 2;
             return (int32[pos32] >>> 0)
                 + (int32[pos32 + 1] >>> 0) * /* 2^32 */ 4294967296;
         ",
         // Will be approximate if larger than `Number.MAX_SAFE_INTEGER`
         #[rustfmt::skip]
         "u128" => "
-            const pos32 = pos >> 2;
+            const { int32 } = STATE,
+                pos32 = pos >> 2;
             return (int32[pos32] >>> 0)
                 + (int32[pos32 + 1] >>> 0) * /* 2^32 */ 4294967296
                 + (int32[pos32 + 2] >>> 0) * /* 2^64 */ 18446744073709551616
@@ -1104,7 +1125,9 @@ fn generate_primitive(primitive_def: &PrimitiveDef, code: &mut String, schema: &
             #[rustfmt::skip]
             write_it!(code, "
                 const deserializeJSStrSlow = (pos, strPos, strLen) => {{
+                    const {{ uint8 }} = STATE;
                     if (uint8[pos + 12] === 0) return deserializeStrSlow(strPos, strLen);
+                    const {{ int32 }} = STATE;
                     {WTF8_DESERIALIZER_BODY}
                 }};
             ");
@@ -1130,26 +1153,28 @@ fn generate_primitive(primitive_def: &PrimitiveDef, code: &mut String, schema: &
 ///
 /// Source text is towards the end of the buffer, and all other strings are before it.
 static STR_DESERIALIZER_BODY: &str = "
-    const pos32 = pos >> 2,
+    const { int32 } = STATE,
+        pos32 = pos >> 2,
         len = int32[pos32 + 2];
     pos = int32[pos32];
 
     // String which starts at or after end of last non-ASCII character in source text
     // is within source text, and all ASCII. So slice it from `sourceTextLatin`.
-    if (pos >= lastNonAsciiCharEndPos) return sourceTextLatin.substr(pos - sourceStartPos, len);
+    if (pos >= STATE.lastNonAsciiCharEndPos) return STATE.sourceTextLatin.substr(pos - STATE.sourceStartPos, len);
 
     return deserializeStrSlow(pos, len);
 ";
 
 /// Body of `deserializeJSStr` (fast path). Same fast path as `deserializeStr`.
 static JS_STR_DESERIALIZER_BODY: &str = "
-    const pos32 = pos >> 2,
+    const { int32 } = STATE,
+        pos32 = pos >> 2,
         strPos = int32[pos32],
         len = int32[pos32 + 2];
 
     // String which starts at or after end of last non-ASCII character in source text
     // is within source text, and all ASCII. So slice it from `sourceTextLatin`.
-    if (strPos >= lastNonAsciiCharEndPos) return sourceTextLatin.substr(strPos - sourceStartPos, len);
+    if (strPos >= STATE.lastNonAsciiCharEndPos) return STATE.sourceTextLatin.substr(strPos - STATE.sourceStartPos, len);
 
     return deserializeJSStrSlow(pos, strPos, len);
 ";
@@ -1157,7 +1182,8 @@ static JS_STR_DESERIALIZER_BODY: &str = "
 /// Body of `deserializeStrSlow`, for strings which don't start in the ASCII tail of source text.
 /// `pos` is position of the string's bytes, and `len` is its length.
 static STR_SLOW_DESERIALIZER_BODY: &str = "
-    const end = pos + len;
+    const { sourceStartPos } = STATE,
+        end = pos + len;
 
     // String which is within source text and ends at or before first non-ASCII character in source text
     // is all ASCII. So slice it from `sourceTextLatin`.
@@ -1179,14 +1205,14 @@ static STR_SLOW_DESERIALIZER_BODY: &str = "
     //
     // Both branches are very predictable, so 2 branches wins.
     const isInSourceRegion = pos >= sourceStartPos;
-    if (isInSourceRegion && end <= firstNonAsciiPos) {
-        return sourceTextLatin.substr(pos - sourceStartPos, len);
+    if (isInSourceRegion && end <= STATE.firstNonAsciiPos) {
+        return STATE.sourceTextLatin.substr(pos - sourceStartPos, len);
     }
 
     if (len === 0) return '';
 
     // Use `utf8Slice` for strings longer than 64 bytes
-    if (len > STRING_DECODE_CROSSOVER) return utf8Slice.call(uint8, pos, end);
+    if (len > STRING_DECODE_CROSSOVER) return utf8Slice.call(STATE.uint8, pos, end);
 
     // If string is in source region, use slice of `sourceTextLatin` if all ASCII
     if (isInSourceRegion) {
@@ -1217,17 +1243,18 @@ static STR_SLOW_DESERIALIZER_BODY: &str = "
         // so exiting the loop early would rarely gain anything.
         //
         // `len` is not 0 (checked above), so string covers at least 1 `int32`.
-        const endPos32 = (end + 3) >> 2;
+        const { int32 } = STATE,
+            endPos32 = (end + 3) >> 2;
         let pos32 = pos >> 2,
             bits = 0;
         do {
             bits |= int32[pos32] | int32[pos32 + 1] | int32[pos32 + 2] | int32[pos32 + 3];
         } while ((pos32 += 4) < endPos32);
 
-        if ((bits & 0x80808080) !== 0) return utf8Slice.call(uint8, pos, end);
+        if ((bits & 0x80808080) !== 0) return utf8Slice.call(STATE.uint8, pos, end);
 
         // String is all ASCII, so slice from `sourceTextLatin`
-        return sourceTextLatin.substr(pos - sourceStartPos, len);
+        return STATE.sourceTextLatin.substr(pos - sourceStartPos, len);
     }
 
     // String is not in source region - use `fromCharCode.apply` with a temp array of correct length.
@@ -1238,7 +1265,8 @@ static STR_SLOW_DESERIALIZER_BODY: &str = "
     // or uninitialized bytes before/after them, so false positives are far more likely.
     //
     // `len` is not 0 (checked above), so string has at least 1 byte.
-    const arr = stringDecodeArrays[len];
+    const { uint8 } = STATE,
+        arr = stringDecodeArrays[len];
 
     let i = 0,
         bits = 0;
@@ -1319,9 +1347,11 @@ fn get_option_none_condition_and_offset(
         let niche = inner_layout.niche.clone().unwrap();
         let niche_offset = offset + niche.offset;
         let none_condition = match niche.size {
-            1 => format!("uint8[{}] === {}", pos_offset(niche_offset), niche.value()),
+            1 => format!("STATE.uint8[{}] === {}", pos_offset(niche_offset), niche.value()),
             // 2 => format!("uint16[{}] === {}", pos_offset_shift(offset, 1), niche.value()),
-            4 => format!("int32[{}] === {}", pos_offset_shift(niche_offset, 2), niche.value()),
+            4 => {
+                format!("STATE.int32[{}] === {}", pos_offset_shift(niche_offset, 2), niche.value())
+            }
             8 if niche.is_pointer => {
                 // `None` is a null pointer. Checking the bottom 32 bits of the pointer are 0
                 // is sufficient, because a non-null pointer never has its bottom 32 bits all 0:
@@ -1335,12 +1365,12 @@ fn get_option_none_condition_and_offset(
                 //   and empty `Vec`s. Dangling pointers are small non-zero values
                 //   e.g. `0x1` for `""`, `align_of::<T>()` for an empty `Vec<T>`.
                 assert_eq!(niche.value(), 0);
-                format!("int32[{}] === 0", pos_offset_shift(niche_offset, 2))
+                format!("STATE.int32[{}] === 0", pos_offset_shift(niche_offset, 2))
             }
             8 => {
                 let value = niche.value();
                 format!(
-                    "int32[{}] === {} && int32[{}] === {}",
+                    "STATE.int32[{}] === {} && STATE.int32[{}] === {}",
                     pos_offset_shift(niche_offset, 2),
                     value & u128::from(u32::MAX),
                     pos_offset_shift(niche_offset + 4, 2),
@@ -1351,7 +1381,7 @@ fn get_option_none_condition_and_offset(
         };
         (none_condition, offset)
     } else {
-        (format!("uint8[{}] === 0", pos_offset(offset)), offset + inner_layout.align)
+        (format!("STATE.uint8[{}] === 0", pos_offset(offset)), offset + inner_layout.align)
     }
 }
 
@@ -1382,9 +1412,9 @@ fn generate_vec(
         write_it!(code, "
             const {fn_name} = (pos, arr) => {{
                 const pos32 = pos >> 2;
-                const len = int32[{len_pos32}];
+                const len = STATE.int32[{len_pos32}];
                 if (len === 0) return arr === undefined ? [] : arr;
-                pos = int32[{ptr_pos32}];
+                pos = STATE.int32[{ptr_pos32}];
                 let i = 0;
                 if (arr === undefined || arr.length === 0) {{
                     arr = Array(len);
@@ -1405,9 +1435,9 @@ fn generate_vec(
         write_it!(code, "
             const {fn_name} = (pos) => {{
                 const pos32 = pos >> 2;
-                const len = int32[{len_pos32}];
+                const len = STATE.int32[{len_pos32}];
                 if (len === 0) return [];
-                pos = int32[{ptr_pos32}];
+                pos = STATE.int32[{ptr_pos32}];
                 const arr = Array(len);
                 for (let i = 0; i < len; i++) {{
                     arr[i] = {inner_deser};
@@ -1510,17 +1540,17 @@ fn generate_inline_deser_expr(
     schema: &Schema,
 ) -> Option<String> {
     if let Some(inner_type) = boxed_inner_type(type_def, schema) {
-        let ptr = format!("int32[{}]", pos.pos_shifted(2));
+        let ptr = format!("STATE.int32[{}]", pos.pos_shifted(2));
         return Some(generate_deser_expr(inner_type, PosExpr::Expr(&ptr), schema));
     }
     match type_def {
         TypeDef::Primitive(primitive_def) => {
             InlinedPrimitive::from_def(primitive_def, schema).map(|kind| match kind {
-                InlinedPrimitive::Bool => format!("(uint8[{}] !== 0)", pos.pos()),
-                InlinedPrimitive::U8 => format!("uint8[{}]", pos.pos()),
-                InlinedPrimitive::U32 => format!("(int32[{}] >>> 0)", pos.pos_shifted(2)),
-                InlinedPrimitive::I32 => format!("int32[{}]", pos.pos_shifted(2)),
-                InlinedPrimitive::F64 => format!("float64[{}]", pos.pos_shifted(3)),
+                InlinedPrimitive::Bool => format!("(STATE.uint8[{}] !== 0)", pos.pos()),
+                InlinedPrimitive::U8 => format!("STATE.uint8[{}]", pos.pos()),
+                InlinedPrimitive::U32 => format!("(STATE.int32[{}] >>> 0)", pos.pos_shifted(2)),
+                InlinedPrimitive::I32 => format!("STATE.int32[{}]", pos.pos_shifted(2)),
+                InlinedPrimitive::F64 => format!("STATE.float64[{}]", pos.pos_shifted(3)),
             })
         }
         TypeDef::Cell(cell_def) => {
@@ -1618,7 +1648,7 @@ fn apply_converter_for_enum(converter_name: &str, offset: u32, schema: &Schema) 
     // Resolve `POS` before `DESER` so `DESER_REGEX` sees normalized `pos (+ N)` args
     let value = POS_REGEX.replace_all(raw_deser, PosReplacer::new(offset));
     let value = DESER_REGEX.replace_all(&value, DeserReplacer::new(schema));
-    let value = value.cow_replace("SOURCE_TEXT", "sourceText");
+    let value = value.cow_replace("SOURCE_TEXT", "STATE.sourceText");
     let value = if let Some((preamble, value)) = value.trim().rsplit_once('\n') {
         format!("{preamble} return {value};")
     } else {
