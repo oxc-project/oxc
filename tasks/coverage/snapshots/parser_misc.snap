@@ -1,7 +1,7 @@
 parser_misc Summary:
-AST Parsed     : 215/215 (100.00%)
-Positive Passed: 215/215 (100.00%)
-Negative Passed: 374/374 (100.00%)
+AST Parsed     : 216/216 (100.00%)
+Positive Passed: 216/216 (100.00%)
+Negative Passed: 375/375 (100.00%)
 
   × TS(1029): 'declare' modifier must precede 'abstract' modifier.
    ╭─[misc/fail/abstract-declare-property-order.ts:2:14]
@@ -1183,6 +1183,36 @@ Negative Passed: 374/374 (100.00%)
  2 │ const enum C { A = "a", B }
  3 │ declare const enum D { A = "a", B }
    ·                                 ─
+   ╰────
+
+  × TS(2452): An enum member cannot have a numeric name.
+   ╭─[misc/fail/enum-numeric-string.ts:1:10]
+ 1 │ enum E { "\u0031", ["2"], [`3`], "-1", "1.5" }
+   ·          ────────
+   ╰────
+
+  × TS(2452): An enum member cannot have a numeric name.
+   ╭─[misc/fail/enum-numeric-string.ts:1:21]
+ 1 │ enum E { "\u0031", ["2"], [`3`], "-1", "1.5" }
+   ·                     ───
+   ╰────
+
+  × TS(2452): An enum member cannot have a numeric name.
+   ╭─[misc/fail/enum-numeric-string.ts:1:28]
+ 1 │ enum E { "\u0031", ["2"], [`3`], "-1", "1.5" }
+   ·                            ───
+   ╰────
+
+  × TS(2452): An enum member cannot have a numeric name.
+   ╭─[misc/fail/enum-numeric-string.ts:1:34]
+ 1 │ enum E { "\u0031", ["2"], [`3`], "-1", "1.5" }
+   ·                                  ────
+   ╰────
+
+  × TS(2452): An enum member cannot have a numeric name.
+   ╭─[misc/fail/enum-numeric-string.ts:1:40]
+ 1 │ enum E { "\u0031", ["2"], [`3`], "-1", "1.5" }
+   ·                                        ─────
    ╰────
 
   × '0'-prefixed octal literals and octal escape sequences are deprecated
