@@ -2,6 +2,7 @@
 
 `````astro
 <pre x-text="count">{ initialCount }</pre>
+<pre class="class">{someVeryLongIdentifierName + anotherVeryLongIdentifierName + thirdIdentifier}</pre>
 
 `````
 
@@ -11,5 +12,8 @@
 
 `````astro
 <pre x-text="count">{initialCount}</pre>
+<pre class="class">{
+  someVeryLongIdentifierName + anotherVeryLongIdentifierName + thirdIdentifier
+}</pre>
 
 `````

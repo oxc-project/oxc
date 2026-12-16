@@ -75,6 +75,40 @@ What the dialect's compiler makes of a part decides how it prints, in every dial
    Printed as written, a wrong guess passes once Astro reads a stray `}` as text (withastro/oxc#13): the rest of a misread (`{x.replace(/}/g, '')}` ended at the `/}`) would be laid out as text
 3. A part it accepts that the part's formatter cannot stand behind prints as written (a comment JS has no place for)
 
+## Interpolations
+
+How a Vue / Angular `{{ }}` and an Astro `{}` among children lay out; each rule names its source, a Prettier output, an entry, or a named rule.
+
+- An interpolation is a `{{ }}` or an Astro `{}` among children, of any kind (an Astro `{}` of no code, a spread, one whose code starts with markup too);
+  not a `{{ }}` in an attribute value (its code formats, its place is the value's), nor one under `v-pre` / `ngNonBindable`, which is text,
+  nor an Angular ICU expression, printed as written (DIVERGENCES.md#angular-i18n-content-as-written) and placed as one word, where Prettier formats and hugs it.
+  In Astro `jsx`, `{" "}` where the compiler keeps a whitespace text (not a component's slot) is that whitespace, as JS prints it (apps/oxfmt/DIVERGENCES.md#astro-jsx-space-expression).
+  Its code formats unless printed as written: a Vue / Angular one its language rejects or a trailing line comment ends (apps/oxfmt/DIVERGENCES.md entries),
+  Angular `i18n` content and ICU cases (DIVERGENCES.md#angular-i18n-content-as-written), an Astro `{}` of no code or of leading markup (rule 5 of "What Astro reads"),
+  and one in a `pre` holding markup (in an Astro `{}` too: markup is content there), whose content prints as written (`should_preserve_content`).
+- Each edge of a node is free (whitespace is there, or would render nothing), glued to a sibling, glued to its parent's tag, or glued to an Angular block marker
+  (DIVERGENCES.md#angular-glued-block-markers); whether whitespace renders is the node's `leading_sensitive` / `trailing_sensitive`
+  (the element's display by its name, `htmlWhitespaceSensitivity`, Astro's `compressHTML`).
+- A hug is an element whose only child is an interpolation glued to both its tags (`Tree::hugged_child`), wherever htmlish lays the element out
+  (in Astro `jsx`, only in `pre` / `textarea`: JS lays out the rest of the template, where nothing is glued to a tag).
+  It is a choice, Prettier's for `{{ }}` (`shouldHugContent`), made for every interpolation in every dialect, not a consequence of whitespace:
+  an interpolation glued to a sibling (`x{{ a }}`) cannot break around it either, and is no hug.
+  - A, placement: a hug keeps its delimiters glued to its tags; its opening tag's `>` stays glued to them unless the opening tag breaks
+    (when it does not fit up to the content's first break opportunity), and then its end tag's `>` takes a line of its own, as Prettier prints `{{ }}`,
+    but where it lends that `>` (C) or in a `pre`, which keeps its end tag whole.
+    Any other interpolation is placed as a word of text is (DIVERGENCES.md#interpolation-element-as-text), an Astro `{}` as Vue's `{{ }}` (DIVERGENCES.md#astro-plugin-html-printer),
+    but that a `{{ }}` lends its `}}` to an element glued after it (`{{ a⏎}}<i`), and an Astro `{}` lends nothing.
+  - B, code: a `{{ }}`'s code is laid out bare by its language, on the delimiters' line when it fits, else on lines of its own, in its own group
+    (as Prettier prints it, but apps/oxfmt/DIVERGENCES.md#interpolation-in-broken-parent, #interpolation-own-group, #js-in-angular-root-chain-not-indented).
+    An Astro `{}` of code or of leading markup in a hug does the same with no spaces (apps/oxfmt/DIVERGENCES.md#astro-hug-breaks-at-braces),
+    but before a `}` that a text of its markup runs to, which Astro reads as that text's (`{<a/>text}` keeps `text}` glued);
+    one of no code lays out as JSX's empty container and a spread as its `...` then its code, in a hug too;
+    elsewhere its code lays out as a JSX container's, in every mode (rule 5 of "What Astro reads"), its code breaking before a word glued after it as JSX's does (`{a +⏎  b}W`).
+    After `<pre>`'s line break kept as written (rule 1 of "What Astro reads"), the content lays out from the root, as that line starts there.
+  - C, the `>` a hug lends to what is glued after it: while the hug is flat, any element's separator; once it breaks, a line break goes there only where what follows,
+    with what is glued to it, cannot start on the line (DIVERGENCES.md#hug-lent-closing-end). A hug that is a last child lends it to its parent's end tag, as any last child does.
+- Prettier `main` hugs a `{{ }}` with glued text too (`<span>{{ x }}:</span>`, prettier/prettier#20521): followed once released.
+
 ## What Vue reads
 
 The output compiles as the input does, a template that does not compile included: to the same values and side effects.
@@ -158,6 +192,13 @@ JS lays out the JSX it reads and knows of Astro only the host facts `JsInAstroEx
      what JSX cannot hold is a hole this crate formats first (that module's doc), and a component's direct text reaches it as written (withastro/compiler-rs#216),
      which JS keeps by the element's name (`JsxMarkup::reads_raw_text`). With no dispatcher (this crate's fixtures), the template prints as written: only JS lays it out.
      An element whose name JSX cannot read prints as written: laid out by HTML's printer, its line breaks would drop spaces that render (none is in the corpora, and the plugin fails on one)
+     - Where its compiler reads otherwise than JSX (whose compilers read every element's text alike), so that JS's JSX layout alone would change what renders:
+       - an element whose content is no markup (`pre`, `textarea`, `script`, `style`, `is:raw`) keeps its whitespace as written, as HTML does
+         (`<pre>⏎  a⏎</pre>` renders both line breaks, where JSX drops them): a hole, its text as written
+       - a component's direct text reaches its slot as written, line breaks included (`<Comp>⏎  a⏎</Comp>` passes `⏎  a⏎`, where `<span>⏎  a⏎</span>` renders `a`):
+         `JsxMarkup::reads_raw_text`
+       - a component's lone whitespace text passes no slot, where `{" "}` passes one (`{ default: () => " " }`), JSX's spelling of the same space:
+         `{" "}` is read as whitespace only where the two render alike (apps/oxfmt/DIVERGENCES.md#astro-jsx-space-expression)
    - `html` / `none` read it as HTML does: this crate lays out the template, as a `DialectRules` field lists where the two differ
      (`lone_whitespace`, `empty_slot_counts_as_comment`), markup in `{}` hugging the code around it (`expression_markup_as_html`)
    - Whitespace at a block's edge is free by its CSS display, as in every dialect, though an element whose children render nothing then matches `:empty`
@@ -166,10 +207,28 @@ JS lays out the JSX it reads and knows of Astro only the host facts `JsInAstroEx
    a class list collapsed (as written under `sortTailwindcss.preserveWhitespace`), `style`, `on*`, `srcset` and `allow` formatted (in `jsx` holes), a doctype as in an HTML document (DIVERGENCES.md#doctype-case);
    no text dropped, one before the frontmatter's fence included, which its compiler renders nothing of
 5. A `{}`'s code, Astro's own language, laid out by JS as a JSX expression container's in every mode, in `pre` too:
+   but one of code a hug holds, which breaks at its braces first ("Interpolations");
    one of no code as an empty one (`{/* c */}`), one of markup up to its `}` (`{<a/> && b}`, children to Astro) as that markup;
    a sequence in parens where its compiler reads it as one value (a child's, a prop's: `{(a, b)}`),
-   as written where it puts the code in a call's arguments (an HTML element's value, a spread's: apps/oxfmt/DIVERGENCES.md#astro-sequence-in-call-arguments-as-written)
+   as written where it puts the code in a call's arguments (an HTML element's value, a spread's: apps/oxfmt/DIVERGENCES.md#astro-sequence-in-call-arguments-as-written).
+   Why JSX's and in every mode: a `{}` is the syntax of JSX's `{}` (its delimiters, its code TSX), not of Vue's `{{ }}`, and its compiler reads it alike in every mode,
+   so it lays out alike in every mode (switching `compressHTML` reflows no code), as `prettier-plugin-astro` lays it out; the layouts render alike, so nothing else decides.
+   Vue's and Angular's `{{ }}` keep Prettier's layout, for which JSX is no sibling (FORMATTER_POLICY: a sibling is measured per language).
+   A hug is the one place JSX's rule cannot apply as JSX does, which puts a container on lines of its own where no whitespace can go: there it breaks at its delimiters as every hug does
 6. Where none of these decides, the plugin's layout of the file's mode; one not matched is `cost`, its entry naming what matching would require
+
+## Known issues
+
+Meant to be fixed, deferred (FORMATTER_POLICY "Fixing").
+
+- Astro `html` / `none` print an assignment in a `{}` without the parens JSX prints (`{(a = b)}`, as `jsx` and `prettier-plugin-astro` do).
+  The cause is `oxc_formatter`'s (an embedded root parens an assignment only where it starts a statement);
+  the fix is a layout reading the code as a JSX container's content while this host breaks at the braces, so a hug's and a container's code paren alike
+- Astro `html` / `none`: a long `<>…</>` among inline siblings puts its children on lines of their own and breaks after `</>`, whitespace the compiler keeps
+- Angular: `@let` glued after an element gains a `>` on every pass (`<a href="x">x</a>@let x = 1;` prints `@let x = 1;>`)
+- Angular: a block glued after a long suppressed node breaks inside its parameters (`</a>@if (` then a line break)
+- A `prettier-ignore` target inside a conditional comment (`<!--[if IE]>…<![endif]-->`) is formatted, as Prettier's is
+- A suppressed node whose end tag's `>` its next sibling prints drops the whitespace before that `>` (`</b  >y` prints `</b>y`), as Prettier's does
 
 ## Verification
 

@@ -55,6 +55,7 @@ pub fn write_template<'a>(t: &'a Tree<'a>, skip: usize, f: &mut HtmlishFormatter
         position: AstroExpressionPosition::Markup,
         markup_as_html: false,
         tailwind_classes: false,
+        hugs_tags: false,
     };
     let mut s = JsText::new(source, f.allocator());
     children(&mut s, |s| list(t, None, kids(), from, to, s, f));

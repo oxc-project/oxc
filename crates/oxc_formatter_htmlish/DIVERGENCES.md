@@ -786,8 +786,7 @@ HTML makes it a parse error that browsers ignore in text (or replace with U+FFFD
   ><!-- prettier-ignore -->
   <mark>
 <input />
-</mark
-></time>
+</mark></time>
 
 <!-- prettier: a `>` text after </mark> -->
 <time
@@ -798,10 +797,78 @@ HTML makes it a parse error that browsers ignore in text (or replace with U+FFFD
 ></time>
 ```
 
-A `prettier-ignore`d last child whose closing `>` its parent borrows prints its source without that `>`.
+A `prettier-ignore`d last child whose closing `>` its parent borrows prints its source without that `>`, which the parent prints right after it (DIVERGENCES.md#suppressed-end-tag-whole).
 Prettier strips it only when the next sibling borrows it, so the parent prints it a second time.
 A `prettier-ignore`d self-closing element lends nothing: its source's own end (`<br>`, `<br />`) prints with it, as written,
 where Prettier prints the parent's `/>` after it too (`<b><!-- prettier-ignore --><br /></b>` prints `<br />/></b>`).
+
+## suppressed-end-tag-whole
+
+- Why: uniform-rule (same construct, same output: a suppressed node's start tag, which Prettier never breaks before)
+- Pin: `tests/fixtures/html/suppressed-end-tag-whole.html`
+
+```html
+<!-- input -->
+<p>
+  Text
+  <!-- prettier-ignore -->
+  <a   href="https://www.comfy.org/privacy" target="_blank" class="cursor-pointer">privacy link text</a>.
+</p>
+<p>
+  Text
+  <!-- prettier-ignore -->
+  <a   href="https://www.comfy.org/privacy" target="_blank" class="cursor-pointer">privacy link text</a><b>bold</b>
+</p>
+<p>
+  Text
+  <!-- prettier-ignore -->
+  <a   href="https://www.comfy.org/privacy" target="_blank" class="cursor-pointer">{{ privacyLink }}</a>.
+</p>
+
+<!-- ours -->
+<p>
+  Text
+  <!-- prettier-ignore -->
+  <a   href="https://www.comfy.org/privacy" target="_blank" class="cursor-pointer">privacy link text</a>.
+</p>
+<p>
+  Text
+  <!-- prettier-ignore -->
+  <a   href="https://www.comfy.org/privacy" target="_blank" class="cursor-pointer">privacy link text</a><b
+    >bold</b
+  >
+</p>
+<p>
+  Text
+  <!-- prettier-ignore -->
+  <a   href="https://www.comfy.org/privacy" target="_blank" class="cursor-pointer">{{ privacyLink }}</a>.
+</p>
+
+<!-- prettier -->
+<p>
+  Text
+  <!-- prettier-ignore -->
+  <a   href="https://www.comfy.org/privacy" target="_blank" class="cursor-pointer">privacy link text</a
+  >.
+</p>
+<p>
+  Text
+  <!-- prettier-ignore -->
+  <a   href="https://www.comfy.org/privacy" target="_blank" class="cursor-pointer">privacy link text</a
+  ><b>bold</b>
+</p>
+<p>
+  Text
+  <!-- prettier-ignore -->
+  <a   href="https://www.comfy.org/privacy" target="_blank" class="cursor-pointer">{{ privacyLink }}</a
+  >.
+</p>
+```
+
+A `prettier-ignore`d node prints as written, both its tags whole: no line break goes inside its end tag, whatever is glued after it (`</a>.`, `</mark></time>`),
+as none goes inside its start tag (`123<a` stays glued), as Prettier prints that one.
+Where the line is long, a glued element after it breaks in its own tags instead (`</a><b` then `>bold</b` then `>`).
+Prettier breaks before that `>` (`</a` then `>.`), but in Vue and Angular after an element holding only `{{ }}` and a space (prettier/prettier#20134), and the parent's in DIVERGENCES.md#ignored-closing-end-once.
 
 ## line-break-before-borrowed-end
 
@@ -1219,10 +1286,8 @@ Where the render layer ignores the gap (next to a block), and at text edges, the
   - `externals/angular-devtools/projects/ng-devtools/src/lib/devtools-tabs/profiler/recording-timeline/visualizer-controls/visualizer-controls.component.html`
   - `externals/angular-devtools/projects/ng-devtools/src/lib/devtools-tabs/router-tree/router-details-row/route-details-row.component.html`
   - `externals/angular-devtools/src/app/demo-app/todo/home/todos.component.html`
-  - `externals/bitwarden-license-web/auth/sso/sso-manage.component.html`
   - `externals/bitwarden-license-web/pam/approvals/withdraw-approval-dialog/withdraw-approval-dialog.component.html`
   - `externals/bitwarden-web/billing/organizations/churn-mitigation-offer-dialog.component.html`
-  - `externals/bitwarden-web/billing/organizations/organization-subscription-cloud.component.html`
 
 ```vue
 <!-- input -->
@@ -1295,20 +1360,104 @@ Where the render layer ignores the gap (next to a block), and at text edges, the
 </template>
 ```
 
-An inline element holding only `{{ }}` lays out with what is around it as one holding text (`<a>privacyLinkAAAAA </a>`), its `>` included:
+An inline element holding only `{{ }}` lays out with what is around it as one holding text (`<a>privacyLinkAAAAA </a>`), its closing `>` included
+(but after a hug that broke, DIVERGENCES.md#hug-lent-closing-end):
 where the line fits, its closing `>` stays with the text right after it, and the line breaks in the text.
 An element holding text and `{{ }}` only, whatever its display, puts no element holding it on lines of its own,
 as one holding text does (`<div><p>a</p></div>`), not as nested markup does.
 Counted as markup, it would break an inline parent where only a borrowed `>` can (`<span v-else` then `><code>` on the next line), as Prettier does,
 and a block parent onto lines of its own (`<p>{{ a }}</p>` on its own line), as Prettier does, and not for `<p>a</p>`.
-Inside it, `{{ }}` hugs the tags and breaks within, as Prettier does: a word cannot.
+Inside it, `{{ }}` glued to both tags hugs them and breaks within, as Prettier does: a word cannot.
+Its opening tag follows the hug, as Prettier's: the `>` stays glued to `{{` unless the opening tag breaks (`<a⏎  href="…"⏎  >{{ x }}</a>`).
 Prettier does both for `{{ }}`, not for text.
-Since prettier/prettier#20134 Prettier keeps the `>` with what follows an element holding only `{{ }}` (`</a>.`, `</b><i`), and not one holding text (`</a` then `>.`):
-we break it where an element holding text does.
+Since prettier/prettier#20134 Prettier keeps the `>` with what follows an element holding only `{{ }}` after a space (`</a>.`, `</b><i`), and not one holding text (`</a` then `>.`):
+we break it where an element holding text does, here where `{{ }}` lays out as text (`{{ x }} </a>`);
+after a hug, where the `>` goes is DIVERGENCES.md#hug-lent-closing-end.
 
 What text does that `{{ }}` cannot is kept:
 glued to words on both sides without attributes (`(<b>x</b>)`), an element holding text is one word with them,
 while `{{ }}` is formatted, so it stays an element that breaks at the `>` (or inside the `{{ }}`).
+
+## hug-lent-closing-end
+
+- Why: uniform-rule (once a hug breaks, the line break before the `>` it lends goes only where what follows does not fit, as between a text's words; prettier/prettier#20134, prettier/prettier#20440)
+- Pin: `tests/fixtures/vue/hug-lent-closing-end.vue`
+- Conformance:
+  - `externals/bitwarden-components/src/table/v2/bit-table-toolbar.component.html` (`}}<span …>{{ }}</span>{{ }}`)
+  - `externals/bitwarden-web/admin-console/organizations/policies/policy-edit-definitions/organization-data-ownership.component.html` (`}}<a …>{{ }}</a>.`)
+
+```vue
+<!-- input -->
+<template>
+  <p>
+    By continuing you agree to (<a href="https://www.comfy.org/privacy" target="_blank" class="cursor-pointer">{{ privacyLink }}</a>).
+  </p>
+  <p>some words (<b>{{ a }}</b>).</p>
+  <p>
+    See <a href="https://www.comfy.org/privacy" target="_blank" class="cursor-pointer">{{ privacyLink }}</a><i class="some long class names here">and some text that is long</i> more.
+  </p>
+</template>
+
+<!-- ours -->
+<template>
+  <p>
+    By continuing you agree to (<a
+      href="https://www.comfy.org/privacy"
+      target="_blank"
+      class="cursor-pointer"
+      >{{ privacyLink }}</a>).
+  </p>
+  <p>some words (<b>{{ a }}</b>).</p>
+  <p>
+    See
+    <a
+      href="https://www.comfy.org/privacy"
+      target="_blank"
+      class="cursor-pointer"
+      >{{ privacyLink }}</a
+    ><i class="some long class names here">and some text that is long</i> more.
+  </p>
+</template>
+
+<!-- prettier -->
+<template>
+  <p>
+    By continuing you agree to (<a
+      href="https://www.comfy.org/privacy"
+      target="_blank"
+      class="cursor-pointer"
+      >{{ privacyLink }}</a
+    >).
+  </p>
+  <p>
+    some words (<b>{{ a }}</b
+    >).
+  </p>
+  <p>
+    See
+    <a
+      href="https://www.comfy.org/privacy"
+      target="_blank"
+      class="cursor-pointer"
+      >{{ privacyLink }}</a><i class="some long class names here"
+      >and some text that is long</i
+    >
+    more.
+  </p>
+</template>
+```
+
+A hug (an element whose only child is an interpolation glued to both its tags, AGENTS.md "Interpolations") lends its end tag's `>` to the node glued after it (`}}</a` then `>.`).
+While the hug is flat, the line break before that `>` is the separator after any element, weighed with what follows (`(<b>{{ a }}</b>).` stays on its line).
+Once the hug breaks, its breaking says nothing of that line break, which goes there only where what follows cannot start on the line, with what is glued to it, as the line break between a text's words does:
+an element or an interpolation as a whole, else it would break inside first; a text by its first word, its fill breaking after it; a comment or an ICU expression by its first line, as it never breaks.
+So in a parent breaking each child onto lines of its own (`ul`, `select`, a table), where a flat hug's separator is that parent's line break.
+A suppressed hug is no hug: its end tag stays whole (DIVERGENCES.md#suppressed-end-tag-whole).
+An element holding text whose tag broke keeps Prettier's `</a` then `>.` (DIVERGENCES.md#interpolation-element-as-text): the rule is a hug's, whose content breaks inside it.
+
+Prettier's pin keeps that `>` with whatever follows an element holding only `{{ }}` after a space, flat or broken (prettier/prettier#20134):
+the hug or what follows breaks instead, or the line overflows (`}}</a><i class="…"` then `>…</i` then `>`); after no space it breaks before it, even on a line that fits (`(<b>{{ a }}</b` then `>).`).
+Prettier `main` puts a soft line break before a text in every position, and none before another node after a space (prettier/prettier#20440).
 
 ## vue-block-unicode-whitespace
 

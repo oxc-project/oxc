@@ -336,6 +336,13 @@ impl<'a> Tree<'a> {
         matches!(self.kind(id), NodeKind::Interpolation(_) | NodeKind::AstroExpression(_))
     }
 
+    /// `id`'s only child, a `{{ }}` (Astro's `{}`) glued to both tags: it hugs them and breaks at its delimiters (`<b>{{⏎  x⏎}}</b>`).
+    pub fn hugged_child(&self, id: NodeId) -> Option<NodeId> {
+        self[id].only_child().filter(|&only| {
+            self.is_interpolation(only) && self[only].glued_before() && self[only].glued_after()
+        })
+    }
+
     /// A text or `{{ }}`: what renders as text, no markup.
     pub fn is_text_content(&self, id: NodeId) -> bool {
         self.is_text(id) || self.is_interpolation(id)
