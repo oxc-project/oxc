@@ -2,7 +2,7 @@ commit: 017fbdf9
 
 semantic_babel Summary:
 AST Parsed     : 2384/2384 (100.00%)
-Positive Passed: 2285/2384 (95.85%)
+Positive Passed: 2284/2384 (95.81%)
 semantic Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/annex-b/enabled/1.1-html-comments-open-export-default-from/input.js
 Cannot use export statement outside a module
 
@@ -66,6 +66,9 @@ rebuilt        : ["arguments", "of", "require"]
 
 semantic Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/estree/class-private-method/typescript-invalid-abstract/input.ts
 'abstract' modifier cannot be used with a private identifier.
+
+semantic Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/estree/class-private-property/typescript/input.js
+'declare' modifier cannot be used with a private identifier.
 
 semantic Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/estree/typescript/loc-index-property/input.js
 Bindings mismatch:

@@ -2,7 +2,7 @@ commit: 017fbdf9
 
 parser_babel Summary:
 AST Parsed     : 2381/2384 (99.87%)
-Positive Passed: 2359/2384 (98.95%)
+Positive Passed: 2358/2384 (98.91%)
 Negative Passed: 1940/1957 (99.13%)
 Expect Syntax Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/class/invalid-declare-name-eval-arguments/input.ts
 
@@ -123,6 +123,16 @@ Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/estree
  2 │   abstract #foo(name: string): boolean;
    ·            ────
  3 │ }
+   ╰────
+
+Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/estree/class-private-property/typescript/input.js
+
+  × TS(18019): 'declare' modifier cannot be used with a private identifier.
+   ╭─[babel/packages/babel-parser/test/fixtures/estree/class-private-property/typescript/input.js:4:3]
+ 3 │   static #bar = foo;
+ 4 │   declare #qux: Array<string>;
+   ·   ───────
+ 5 │ }
    ╰────
 
 Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/class/constructor-with-modifier-names/input.ts
@@ -14711,6 +14721,14 @@ Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/typesc
  6 │   abstract accessor #s;
    ╰────
 
+  × TS(18019): 'abstract' modifier cannot be used with a private identifier.
+   ╭─[babel/packages/babel-parser/test/fixtures/typescript/class/accessor-invalid/input.ts:6:3]
+ 5 │   accessor a!;
+ 6 │   abstract accessor #s;
+   ·   ────────
+ 7 │   accessor #d?;
+   ╰────
+
   × TS(1276): An 'accessor' property cannot be declared optional.
    ╭─[babel/packages/babel-parser/test/fixtures/typescript/class/accessor-invalid/input.ts:7:14]
  6 │   abstract accessor #s;
@@ -14720,6 +14738,14 @@ Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/typesc
    ╰────
   help: Remove this `?`
 
+  × TS(1267): Property 'f' cannot have an initializer because it is marked abstract.
+   ╭─[babel/packages/babel-parser/test/fixtures/typescript/class/accessor-invalid/input.ts:8:21]
+ 7 │   accessor #d?;
+ 8 │   abstract accessor f = 1;
+   ·                     ─
+ 9 │   readonly accessor g;
+   ╰────
+
   × TS(1243): 'accessor' modifier cannot be used with 'readonly' modifier.
     ╭─[babel/packages/babel-parser/test/fixtures/typescript/class/accessor-invalid/input.ts:9:3]
   8 │   abstract accessor f = 1;
@@ -14728,6 +14754,14 @@ Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/typesc
  10 │ }
     ╰────
   help: Allowed modifiers are: private, protected, public, static, abstract, override
+
+  × TS(1039): Initializers are not allowed in ambient contexts.
+    ╭─[babel/packages/babel-parser/test/fixtures/typescript/class/accessor-invalid/input.ts:13:16]
+ 12 │ declare class C {
+ 13 │   accessor x = 1;
+    ·                ─
+ 14 │   #y = 1;
+    ╰────
 
   × TS(1039): Initializers are not allowed in ambient contexts.
     ╭─[babel/packages/babel-parser/test/fixtures/typescript/class/accessor-invalid/input.ts:14:8]

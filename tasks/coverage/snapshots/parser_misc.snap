@@ -5563,6 +5563,14 @@ Negative Passed: 369/369 (100.00%)
     ╰────
   help: Allowed modifiers are: private, protected, public, static, abstract, override
 
+  × TS(1039): Initializers are not allowed in ambient contexts.
+    ╭─[misc/fail/oxc-24503.ts:21:37]
+ 20 │     declare accessor untyped!;
+ 21 │     declare accessor initialized! = 1;
+    ·                                     ─
+ 22 │ }
+    ╰────
+
   × for-in loop variable declaration may not have an initializer
    ╭─[misc/fail/oxc-25149-const-initializer.js:1:6]
  1 │ for (const a = 1 in b);
