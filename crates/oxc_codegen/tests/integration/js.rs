@@ -559,6 +559,9 @@ fn comma() {
 
 #[test]
 fn assignment() {
+    test_same("n({ a: 1 }, ([c] = l));\n");
+    test_same("n(({c} = l), c = l);\n");
+    test_minify("n({ a: 1 }, ([c] = l));", "n({a:1},[c]=l);");
     test("(let[0] = 100);", "(let)[0] = 100;\n");
     test("[a, ...rest] = arr;", "[a, ...rest] = arr;\n");
     test("[...rest] = arr;", "[...rest] = arr;\n");
