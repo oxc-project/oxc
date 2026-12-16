@@ -39,12 +39,18 @@ fn test() {
         ("expect(something).toStrictEqual(somethingElse);", None),
         ("a().toEqual('b')", None),
         ("expect(a);", None),
+        ("await expect.poll(() => something).toStrictEqual(somethingElse);", None),
+        ("expect.soft(something).toStrictEqual(somethingElse);", None),
+        ("expect.poll(() => something);", None),
     ];
 
     let fail = vec![
         ("expect(something).toEqual(somethingElse);", None),
         ("expect(something).toEqual(somethingElse,);", None),
         ("expect(something)[\"toEqual\"](somethingElse);", None),
+        ("await expect.poll(() => something).toEqual(somethingElse);", None),
+        ("await expect.poll(() => something).not.toEqual(somethingElse);", None),
+        ("expect.soft(something).toEqual(somethingElse);", None),
     ];
 
     let fix = vec![
@@ -61,6 +67,11 @@ fn test() {
         (
             "expect(something)[\"toEqual\"](somethingElse);",
             "expect(something)[\"toStrictEqual\"](somethingElse);",
+            None,
+        ),
+        (
+            "await expect.poll(() => something).toEqual(somethingElse);",
+            "await expect.poll(() => something).toStrictEqual(somethingElse);",
             None,
         ),
     ];

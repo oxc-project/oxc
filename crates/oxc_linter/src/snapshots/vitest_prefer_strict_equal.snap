@@ -22,3 +22,24 @@ source: crates/oxc_linter/src/tester.rs
    ·                   ─────────
    ╰────
   help: Use `toStrictEqual()` instead
+
+  ⚠ vitest(prefer-strict-equal): Suggest using `toStrictEqual()`.
+   ╭─[prefer_strict_equal.tsx:1:36]
+ 1 │ await expect.poll(() => something).toEqual(somethingElse);
+   ·                                    ───────
+   ╰────
+  help: Use `toStrictEqual()` instead
+
+  ⚠ vitest(prefer-strict-equal): Suggest using `toStrictEqual()`.
+   ╭─[prefer_strict_equal.tsx:1:40]
+ 1 │ await expect.poll(() => something).not.toEqual(somethingElse);
+   ·                                        ───────
+   ╰────
+  help: Use `toStrictEqual()` instead
+
+  ⚠ vitest(prefer-strict-equal): Suggest using `toStrictEqual()`.
+   ╭─[prefer_strict_equal.tsx:1:24]
+ 1 │ expect.soft(something).toEqual(somethingElse);
+   ·                        ───────
+   ╰────
+  help: Use `toStrictEqual()` instead

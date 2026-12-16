@@ -41,7 +41,26 @@ pub fn run<'a>(node: &AstNode<'a>, ctx: &LintContext<'a>) -> Option<()> {
     let call_expr = node.kind().as_call_expression()?;
     let possible_jest_node = PossibleJestNode::from_call_expression(node, call_expr, ctx)?;
     let parse_jest_expect_fn_call = parse_expect_jest_fn_call(call_expr, &possible_jest_node, ctx)?;
-    let matcher = parse_jest_expect_fn_call.matcher()?;
+    let mut matcher = parse_jest_expect_fn_call.matcher()?;
+    // In `expect.poll(fn).toEqual(x)` / `expect.soft(a).toEqual(b)`, `poll` / `soft` is parsed as the
+    // matcher because it is the first called member. The real matcher is the last member of the chain,
+    // optionally preceded by modifiers such as `.not`.
+    if parse_jest_expect_fn_call.matcher_index == Some(0)
+        && (matcher.is_name_equal("poll") || matcher.is_name_equal("soft"))
+    {
+        let members = &parse_jest_expect_fn_call.members;
+        let (last, modifiers) = members.split_last()?;
+        if modifiers.is_empty()
+            || !modifiers[1..].iter().all(|member| {
+                member.is_name_equal("not")
+                    || member.is_name_equal("resolves")
+                    || member.is_name_equal("rejects")
+            })
+        {
+            return None;
+        }
+        matcher = last;
+    }
     let matcher_name = matcher.name()?;
 
     if matcher_name.eq("toEqual") {
