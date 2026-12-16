@@ -926,6 +926,9 @@ impl<'a, C: Config> ParserImpl<'a, C> {
     ) -> Expression<'a> {
         let ArrowFunctionHead { type_parameters, params, return_type, r#async, start } =
             arrow_function_head;
+        if self.is_ts {
+            self.check_implementation_parameters(&params.items);
+        }
         let body = self.parse_arrow_function_body(r#async, allow_return_type_in_arrow_function);
         Expression::new_arrow_function_expression(
             self.end_span(start),

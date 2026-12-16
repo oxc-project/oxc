@@ -103,6 +103,17 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         }
     }
 
+    pub(super) fn check_implementation_parameters(&mut self, params: &[FormalParameter<'a>]) {
+        for param in params {
+            if param.optional
+                && param.initializer.is_none()
+                && !param.pattern.is_binding_identifier()
+            {
+                self.error(diagnostics::optional_binding_pattern(param.pattern.span()));
+            }
+        }
+    }
+
     #[expect(clippy::inline_always)]
     #[inline(always)]
     fn parse_formal_parameters_list(
@@ -398,6 +409,8 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         }
         if body.is_none() {
             self.check_signature_parameters(&params.items);
+        } else if self.is_ts {
+            self.check_implementation_parameters(&params.items);
         }
         let function_type = match func_kind {
             FunctionKind::Declaration | FunctionKind::DefaultExport => {

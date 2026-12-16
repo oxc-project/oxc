@@ -16547,10 +16547,22 @@ Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/typesc
    ·                 ──
    ╰────
 
+  × TS(2463): A binding pattern parameter cannot be optional in an implementation signature.
+   ╭─[babel/packages/babel-parser/test/fixtures/typescript/function/pattern-optional-parameters/input.ts:1:12]
+ 1 │ function f([]?, {}) {}
+   ·            ──
+   ╰────
+
   × TS(1016): A required parameter cannot follow an optional parameter.
    ╭─[babel/packages/babel-parser/test/fixtures/typescript/function/pattern-optional-parameters-arrow/input.ts:1:7]
  1 │ ([]?, {}) => {}
    ·       ──
+   ╰────
+
+  × TS(2463): A binding pattern parameter cannot be optional in an implementation signature.
+   ╭─[babel/packages/babel-parser/test/fixtures/typescript/function/pattern-optional-parameters-arrow/input.ts:1:2]
+ 1 │ ([]?, {}) => {}
+   ·  ──
    ╰────
 
   × TS(1392): An import alias cannot use 'import type'
