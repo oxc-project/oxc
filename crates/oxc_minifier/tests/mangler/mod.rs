@@ -490,6 +490,14 @@ fn prefer_short_import_names_without_reusing_them() {
         },
     );
     test(
+        "import { te as cold } from 'mod'; let warm, cool, hot; use(warm, warm, cool, hot, hot, hot)",
+        "import { te } from 'mod'; let e, ee, t; use(e, e, ee, t, t, t)",
+        &MangleOptions {
+            reserved: (2..54).map(|index| oxc_mangler::base54(index).as_str().into()).collect(),
+            ..MangleOptions::default()
+        },
+    );
+    test(
         "import { t as first, e as second } from 'mod'; use(first, second)",
         "import { t as slot_0, e as slot_1 } from 'mod'; use(slot_0, slot_1)",
         &MangleOptions { debug: true, ..MangleOptions::default() },
