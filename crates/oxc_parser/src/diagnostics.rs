@@ -993,6 +993,11 @@ parser_diagnostics! {
             .with_label(span)
     };
 
+    optional_binding_pattern(span: Span) => {
+        ts_error("2463", "A binding pattern parameter cannot be optional in an implementation signature.")
+            .with_label(span)
+    };
+
     can_only_appear_on_a_type_parameter_of_a_class_interface_or_type_alias(modifier: ModifierKind, span: Span) => {
         ts_error("1274", format!("'{modifier}' modifier can only appear on a type parameter of a class, interface or type alias."))
             .with_label(span)
