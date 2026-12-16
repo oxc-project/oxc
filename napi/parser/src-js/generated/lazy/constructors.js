@@ -11066,13 +11066,91 @@ function constructTSTypeQueryExprName(pos, ast) {
     case 0:
       return constructBoxIdentifierReference(pos + 8, ast);
     case 1:
-      return constructBoxTSQualifiedName(pos + 8, ast);
+      return constructBoxTSTypeQueryQualifiedName(pos + 8, ast);
     case 2:
       return constructBoxThisExpression(pos + 8, ast);
     case 3:
       return constructBoxTSImportType(pos + 8, ast);
     default:
       throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for TSTypeQueryExprName`);
+  }
+}
+
+function constructTSTypeQueryName(pos, ast) {
+  switch (ast.buffer[pos]) {
+    case 0:
+      return constructBoxIdentifierReference(pos + 8, ast);
+    case 1:
+      return constructBoxTSTypeQueryQualifiedName(pos + 8, ast);
+    case 2:
+      return constructBoxThisExpression(pos + 8, ast);
+    default:
+      throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for TSTypeQueryName`);
+  }
+}
+
+export class TSTypeQueryQualifiedName {
+  type = "TSTypeQueryQualifiedName";
+  #internal;
+
+  constructor(pos, ast) {
+    if (ast?.token !== TOKEN) constructorError();
+
+    const { nodes } = ast;
+    const cached = nodes.get(pos);
+    if (cached !== void 0) return cached;
+
+    this.#internal = { pos, ast };
+    nodes.set(pos, this);
+  }
+
+  get start() {
+    const internal = this.#internal;
+    return constructI32(internal.pos, internal.ast);
+  }
+
+  get end() {
+    const internal = this.#internal;
+    return constructI32(internal.pos + 4, internal.ast);
+  }
+
+  get left() {
+    const internal = this.#internal;
+    return constructTSTypeQueryName(internal.pos + 16, internal.ast);
+  }
+
+  get right() {
+    const internal = this.#internal;
+    return constructTSTypeQueryQualifiedNameRight(internal.pos + 32, internal.ast);
+  }
+
+  toJSON() {
+    return {
+      type: "TSTypeQueryQualifiedName",
+      start: this.start,
+      end: this.end,
+      left: this.left,
+      right: this.right,
+    };
+  }
+
+  [inspectSymbol]() {
+    return Object.setPrototypeOf(this.toJSON(), DebugTSTypeQueryQualifiedName.prototype);
+  }
+}
+
+const DebugTSTypeQueryQualifiedName = class TSTypeQueryQualifiedName {};
+
+function constructTSTypeQueryQualifiedNameRight(pos, ast) {
+  switch (ast.buffer[pos]) {
+    case 0:
+      return new IdentifierName(pos + 8, ast);
+    case 1:
+      return new PrivateIdentifier(pos + 8, ast);
+    default:
+      throw new Error(
+        `Unexpected discriminant ${ast.buffer[pos]} for TSTypeQueryQualifiedNameRight`,
+      );
   }
 }
 
@@ -14219,6 +14297,10 @@ function constructOptionBoxTSModuleBlock(pos, ast) {
 
 function constructBoxTSTypeParameter(pos, ast) {
   return new TSTypeParameter(ast.buffer.int32[pos >> 2], ast);
+}
+
+function constructBoxTSTypeQueryQualifiedName(pos, ast) {
+  return new TSTypeQueryQualifiedName(ast.buffer.int32[pos >> 2], ast);
 }
 
 function constructOptionBoxObjectExpression(pos, ast) {

@@ -205,6 +205,19 @@ describe("visit", () => {
     ]);
   });
 
+  it("visits public and private names in type queries as TSQualifiedName", () => {
+    const code = "class C { #data = { value: 1 }; x: typeof this.#data.value; }";
+    const { program } = parseSync("test.ts", code);
+    const visited: string[] = [];
+    const visitor = new Visitor({
+      TSQualifiedName({ right }) {
+        visited.push(right.type === "PrivateIdentifier" ? `#${right.name}` : right.name);
+      },
+    });
+    visitor.visit(program);
+    expect(visited).toStrictEqual(["value", "#data"]);
+  });
+
   it("reuse visitor", () => {
     const visited: string[] = [];
     const visitor = new Visitor({

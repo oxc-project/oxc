@@ -356,6 +356,8 @@ impl UnstableAddress for TSInferType<'_> {}
 
 impl UnstableAddress for TSTypeQuery<'_> {}
 
+impl UnstableAddress for TSTypeQueryQualifiedName<'_> {}
+
 impl UnstableAddress for TSImportType<'_> {}
 
 impl UnstableAddress for TSImportTypeQualifiedName<'_> {}

@@ -7461,9 +7461,89 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, TSTypeQueryExprName
                 }
                 .fmt(f);
             }
-            it @ match_ts_type_name!(TSTypeQueryExprName) => {
-                let inner = it.to_ts_type_name();
-                AstNode::<TSTypeName> {
+            it @ match_ts_type_query_name!(TSTypeQueryExprName) => {
+                let inner = it.to_ts_type_query_name();
+                AstNode::<TSTypeQueryName> {
+                    inner,
+                    parent,
+                    following_span_start: self.following_span_start,
+                }
+                .fmt(f);
+            }
+        }
+    }
+}
+
+impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, TSTypeQueryName<'a>> {
+    #[inline]
+    fn fmt(&self, f: &mut JsFormatter<'_, 'a>) {
+        let parent = self.parent;
+        match self.inner {
+            TSTypeQueryName::IdentifierReference(inner) => {
+                AstNode::<IdentifierReference> {
+                    inner,
+                    parent,
+                    following_span_start: self.following_span_start,
+                }
+                .fmt(f);
+            }
+            TSTypeQueryName::QualifiedName(inner) => {
+                AstNode::<TSTypeQueryQualifiedName> {
+                    inner,
+                    parent,
+                    following_span_start: self.following_span_start,
+                }
+                .fmt(f);
+            }
+            TSTypeQueryName::ThisExpression(inner) => {
+                AstNode::<ThisExpression> {
+                    inner,
+                    parent,
+                    following_span_start: self.following_span_start,
+                }
+                .fmt(f);
+            }
+        }
+    }
+}
+
+impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, TSTypeQueryQualifiedName<'a>> {
+    fn fmt(&self, f: &mut JsFormatter<'_, 'a>) {
+        if f.comments().is_quiet(
+            self.span(),
+            || self.parent.span(),
+            self.following_span_start,
+            false,
+        ) {
+            self.write(f);
+            return;
+        }
+        let is_suppressed = f.comments().is_span_suppressed(self.span());
+        self.format_leading_comments(f);
+        if is_suppressed {
+            FormatSuppressedNode(self.span()).fmt(f);
+        } else {
+            self.write(f);
+        }
+        self.format_trailing_comments(f);
+    }
+}
+
+impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, TSTypeQueryQualifiedNameRight<'a>> {
+    #[inline]
+    fn fmt(&self, f: &mut JsFormatter<'_, 'a>) {
+        let parent = self.parent;
+        match self.inner {
+            TSTypeQueryQualifiedNameRight::IdentifierName(inner) => {
+                AstNode::<IdentifierName> {
+                    inner,
+                    parent,
+                    following_span_start: self.following_span_start,
+                }
+                .fmt(f);
+            }
+            TSTypeQueryQualifiedNameRight::PrivateIdentifier(inner) => {
+                AstNode::<PrivateIdentifier> {
                     inner,
                     parent,
                     following_span_start: self.following_span_start,

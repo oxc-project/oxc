@@ -1116,20 +1116,10 @@ impl<'a> Symbol<'_, 'a> {
     }
 
     fn reference_contains_type_query(&self, reference: &Reference) -> bool {
-        let Some(mut node) = self.get_ref_relevant_node(reference) else {
-            debug_assert!(false);
-            return false;
-        };
-
-        loop {
-            node = match node.kind() {
-                AstKind::TSTypeQuery(_) => return true,
-                AstKind::TSQualifiedName(_) | AstKind::IdentifierReference(_) => {
-                    self.nodes().parent_node(node.id())
-                }
-                _ => return false,
-            };
-        }
+        matches!(
+            self.nodes().parent_kind(reference.node_id()),
+            AstKind::TSTypeQuery(_) | AstKind::TSTypeQueryQualifiedName(_)
+        )
     }
 
     /// Return the **variable scope** for the given `scope_id`.

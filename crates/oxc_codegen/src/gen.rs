@@ -4040,8 +4040,29 @@ impl Gen for TSTypeQuery<'_> {
 impl Gen for TSTypeQueryExprName<'_> {
     fn r#gen(&self, p: &mut Codegen, ctx: Context) {
         match self {
-            match_ts_type_name!(Self) => self.to_ts_type_name().print(p, ctx),
+            match_ts_type_query_name!(Self) => self.to_ts_type_query_name().print(p, ctx),
             Self::TSImportType(decl) => decl.print(p, ctx),
+        }
+    }
+}
+
+impl Gen for TSTypeQueryName<'_> {
+    fn r#gen(&self, p: &mut Codegen, ctx: Context) {
+        match self {
+            Self::IdentifierReference(ident) => ident.print(p, ctx),
+            Self::QualifiedName(name) => name.print(p, ctx),
+            Self::ThisExpression(this) => this.print(p, ctx),
+        }
+    }
+}
+
+impl Gen for TSTypeQueryQualifiedName<'_> {
+    fn r#gen(&self, p: &mut Codegen, ctx: Context) {
+        self.left.print(p, ctx);
+        p.print_ascii_byte(b'.');
+        match &self.right {
+            TSTypeQueryQualifiedNameRight::IdentifierName(ident) => ident.print(p, ctx),
+            TSTypeQueryQualifiedNameRight::PrivateIdentifier(ident) => ident.print(p, ctx),
         }
     }
 }

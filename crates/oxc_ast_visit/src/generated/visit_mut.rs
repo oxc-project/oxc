@@ -1127,6 +1127,24 @@ pub trait VisitMut<'a>: Sized {
     }
 
     #[inline]
+    fn visit_ts_type_query_name(&mut self, it: &mut TSTypeQueryName<'a>) {
+        walk_ts_type_query_name(self, it);
+    }
+
+    #[inline]
+    fn visit_ts_type_query_qualified_name(&mut self, it: &mut TSTypeQueryQualifiedName<'a>) {
+        walk_ts_type_query_qualified_name(self, it);
+    }
+
+    #[inline]
+    fn visit_ts_type_query_qualified_name_right(
+        &mut self,
+        it: &mut TSTypeQueryQualifiedNameRight<'a>,
+    ) {
+        walk_ts_type_query_qualified_name_right(self, it);
+    }
+
+    #[inline]
     fn visit_ts_import_type(&mut self, it: &mut TSImportType<'a>) {
         walk_ts_import_type(self, it);
     }
@@ -4325,8 +4343,48 @@ pub mod walk_mut {
         // No `AstType` for this type
         match it {
             TSTypeQueryExprName::TSImportType(it) => visitor.visit_ts_import_type(it),
-            match_ts_type_name!(TSTypeQueryExprName) => {
-                visitor.visit_ts_type_name(it.to_ts_type_name_mut())
+            match_ts_type_query_name!(TSTypeQueryExprName) => {
+                visitor.visit_ts_type_query_name(it.to_ts_type_query_name_mut())
+            }
+        }
+    }
+
+    #[inline]
+    pub fn walk_ts_type_query_name<'a, V: VisitMut<'a>>(
+        visitor: &mut V,
+        it: &mut TSTypeQueryName<'a>,
+    ) {
+        // No `AstType` for this type
+        match it {
+            TSTypeQueryName::IdentifierReference(it) => visitor.visit_identifier_reference(it),
+            TSTypeQueryName::QualifiedName(it) => visitor.visit_ts_type_query_qualified_name(it),
+            TSTypeQueryName::ThisExpression(it) => visitor.visit_this_expression(it),
+        }
+    }
+
+    #[inline]
+    pub fn walk_ts_type_query_qualified_name<'a, V: VisitMut<'a>>(
+        visitor: &mut V,
+        it: &mut TSTypeQueryQualifiedName<'a>,
+    ) {
+        let kind = AstType::TSTypeQueryQualifiedName;
+        visitor.enter_node(kind);
+        visitor.visit_span(&mut it.span);
+        visitor.visit_ts_type_query_name(&mut it.left);
+        visitor.visit_ts_type_query_qualified_name_right(&mut it.right);
+        visitor.leave_node(kind);
+    }
+
+    #[inline]
+    pub fn walk_ts_type_query_qualified_name_right<'a, V: VisitMut<'a>>(
+        visitor: &mut V,
+        it: &mut TSTypeQueryQualifiedNameRight<'a>,
+    ) {
+        // No `AstType` for this type
+        match it {
+            TSTypeQueryQualifiedNameRight::IdentifierName(it) => visitor.visit_identifier_name(it),
+            TSTypeQueryQualifiedNameRight::PrivateIdentifier(it) => {
+                visitor.visit_private_identifier(it)
             }
         }
     }

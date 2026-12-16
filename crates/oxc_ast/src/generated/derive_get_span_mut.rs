@@ -2154,6 +2154,32 @@ impl GetSpanMut for TSTypeQueryExprName<'_> {
     }
 }
 
+impl GetSpanMut for TSTypeQueryName<'_> {
+    fn span_mut(&mut self) -> &mut Span {
+        match self {
+            Self::IdentifierReference(it) => GetSpanMut::span_mut(&mut **it),
+            Self::QualifiedName(it) => GetSpanMut::span_mut(&mut **it),
+            Self::ThisExpression(it) => GetSpanMut::span_mut(&mut **it),
+        }
+    }
+}
+
+impl GetSpanMut for TSTypeQueryQualifiedName<'_> {
+    #[inline]
+    fn span_mut(&mut self) -> &mut Span {
+        &mut self.span
+    }
+}
+
+impl GetSpanMut for TSTypeQueryQualifiedNameRight<'_> {
+    fn span_mut(&mut self) -> &mut Span {
+        match self {
+            Self::IdentifierName(it) => GetSpanMut::span_mut(it),
+            Self::PrivateIdentifier(it) => GetSpanMut::span_mut(it),
+        }
+    }
+}
+
 impl GetSpanMut for TSImportType<'_> {
     #[inline]
     fn span_mut(&mut self) -> &mut Span {

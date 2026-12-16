@@ -5437,10 +5437,73 @@ unsafe fn walk_ts_type_query_expr_name<'a, State, Tr: Traverse<'a, State>>(
         TSTypeQueryExprName::IdentifierReference(_)
         | TSTypeQueryExprName::QualifiedName(_)
         | TSTypeQueryExprName::ThisExpression(_) => {
-            walk_ts_type_name(traverser, node as *mut _, ctx)
+            walk_ts_type_query_name(traverser, node as *mut _, ctx)
         }
     }
     traverser.exit_ts_type_query_expr_name(&mut *node, ctx);
+}
+
+unsafe fn walk_ts_type_query_name<'a, State, Tr: Traverse<'a, State>>(
+    traverser: &mut Tr,
+    node: *mut TSTypeQueryName<'a>,
+    ctx: &mut TraverseCtx<'a, State>,
+) {
+    traverser.enter_ts_type_query_name(&mut *node, ctx);
+    match &mut *node {
+        TSTypeQueryName::IdentifierReference(node) => {
+            walk_identifier_reference(traverser, (&mut **node) as *mut _, ctx)
+        }
+        TSTypeQueryName::QualifiedName(node) => {
+            walk_ts_type_query_qualified_name(traverser, (&mut **node) as *mut _, ctx)
+        }
+        TSTypeQueryName::ThisExpression(node) => {
+            walk_this_expression(traverser, (&mut **node) as *mut _, ctx)
+        }
+    }
+    traverser.exit_ts_type_query_name(&mut *node, ctx);
+}
+
+unsafe fn walk_ts_type_query_qualified_name<'a, State, Tr: Traverse<'a, State>>(
+    traverser: &mut Tr,
+    node: *mut TSTypeQueryQualifiedName<'a>,
+    ctx: &mut TraverseCtx<'a, State>,
+) {
+    traverser.enter_ts_type_query_qualified_name(&mut *node, ctx);
+    let pop_token = ctx.push_stack(Ancestor::TSTypeQueryQualifiedNameLeft(
+        ancestor::TSTypeQueryQualifiedNameWithoutLeft(node, PhantomData),
+    ));
+    walk_ts_type_query_name(
+        traverser,
+        (node as *mut u8).add(ancestor::OFFSET_TS_TYPE_QUERY_QUALIFIED_NAME_LEFT)
+            as *mut TSTypeQueryName,
+        ctx,
+    );
+    ctx.retag_stack(AncestorType::TSTypeQueryQualifiedNameRight);
+    walk_ts_type_query_qualified_name_right(
+        traverser,
+        (node as *mut u8).add(ancestor::OFFSET_TS_TYPE_QUERY_QUALIFIED_NAME_RIGHT)
+            as *mut TSTypeQueryQualifiedNameRight,
+        ctx,
+    );
+    ctx.pop_stack(pop_token);
+    traverser.exit_ts_type_query_qualified_name(&mut *node, ctx);
+}
+
+unsafe fn walk_ts_type_query_qualified_name_right<'a, State, Tr: Traverse<'a, State>>(
+    traverser: &mut Tr,
+    node: *mut TSTypeQueryQualifiedNameRight<'a>,
+    ctx: &mut TraverseCtx<'a, State>,
+) {
+    traverser.enter_ts_type_query_qualified_name_right(&mut *node, ctx);
+    match &mut *node {
+        TSTypeQueryQualifiedNameRight::IdentifierName(node) => {
+            walk_identifier_name(traverser, node as *mut _, ctx)
+        }
+        TSTypeQueryQualifiedNameRight::PrivateIdentifier(node) => {
+            walk_private_identifier(traverser, node as *mut _, ctx)
+        }
+    }
+    traverser.exit_ts_type_query_qualified_name_right(&mut *node, ctx);
 }
 
 unsafe fn walk_ts_import_type<'a, State, Tr: Traverse<'a, State>>(

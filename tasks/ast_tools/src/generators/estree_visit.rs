@@ -359,6 +359,9 @@ fn generate(codegen: &Codegen) -> Codes {
                 Some(&["AssignmentTargetRest", "BindingRestElement", "FormalParameterRest"])
             }
             "TSModuleDeclaration" => Some(&["TSModuleDeclaration", "TSGlobalDeclaration"]),
+            "TSQualifiedName" => {
+                Some(&["TSQualifiedName", "TSTypeQueryQualifiedName", "TSImportTypeQualifiedName"])
+            }
             _ => None,
         };
         let type_def = if let Some(type_names) = type_names {

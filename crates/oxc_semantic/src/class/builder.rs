@@ -103,8 +103,10 @@ impl<'a> ClassTableBuilder<'a> {
         if !self.enabled {
             return;
         }
-        if (matches!(parent_kind, AstKind::PrivateInExpression(_))
-            || parent_kind.is_member_expression_kind())
+        if (matches!(
+            parent_kind,
+            AstKind::PrivateInExpression(_) | AstKind::TSTypeQueryQualifiedName(_)
+        ) || parent_kind.is_member_expression_kind())
             && let Some(current_class_id) = self.current_class_id
         {
             let class_id = self

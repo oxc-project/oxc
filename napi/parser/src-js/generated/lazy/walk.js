@@ -172,6 +172,7 @@ import {
   TSTypeLiteral,
   TSInferType,
   TSTypeQuery,
+  TSTypeQueryQualifiedName,
   TSImportType,
   TSImportTypeQualifiedName,
   TSFunctionType,
@@ -4763,7 +4764,7 @@ function walkTSTypeQueryExprName(pos, ast, visitors) {
       walkBoxIdentifierReference(pos + 8, ast, visitors);
       return;
     case 1:
-      walkBoxTSQualifiedName(pos + 8, ast, visitors);
+      walkBoxTSTypeQueryQualifiedName(pos + 8, ast, visitors);
       return;
     case 2:
       walkBoxThisExpression(pos + 8, ast, visitors);
@@ -4776,8 +4777,56 @@ function walkTSTypeQueryExprName(pos, ast, visitors) {
   }
 }
 
-function walkTSImportType(pos, ast, visitors) {
+function walkTSTypeQueryName(pos, ast, visitors) {
+  switch (ast.buffer[pos]) {
+    case 0:
+      walkBoxIdentifierReference(pos + 8, ast, visitors);
+      return;
+    case 1:
+      walkBoxTSTypeQueryQualifiedName(pos + 8, ast, visitors);
+      return;
+    case 2:
+      walkBoxThisExpression(pos + 8, ast, visitors);
+      return;
+    default:
+      throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for TSTypeQueryName`);
+  }
+}
+
+function walkTSTypeQueryQualifiedName(pos, ast, visitors) {
   const enterExit = visitors[171];
+  let node,
+    enter,
+    exit = null;
+  if (enterExit !== null) {
+    ({ enter, exit } = enterExit);
+    node = new TSTypeQueryQualifiedName(pos, ast);
+    if (enter !== null) enter(node);
+  }
+
+  walkTSTypeQueryName(pos + 16, ast, visitors);
+  walkTSTypeQueryQualifiedNameRight(pos + 32, ast, visitors);
+
+  if (exit !== null) exit(node);
+}
+
+function walkTSTypeQueryQualifiedNameRight(pos, ast, visitors) {
+  switch (ast.buffer[pos]) {
+    case 0:
+      walkIdentifierName(pos + 8, ast, visitors);
+      return;
+    case 1:
+      walkPrivateIdentifier(pos + 8, ast, visitors);
+      return;
+    default:
+      throw new Error(
+        `Unexpected discriminant ${ast.buffer[pos]} for TSTypeQueryQualifiedNameRight`,
+      );
+  }
+}
+
+function walkTSImportType(pos, ast, visitors) {
+  const enterExit = visitors[172];
   let node,
     enter,
     exit = null;
@@ -4809,7 +4858,7 @@ function walkTSImportTypeQualifier(pos, ast, visitors) {
 }
 
 function walkTSImportTypeQualifiedName(pos, ast, visitors) {
-  const enterExit = visitors[172];
+  const enterExit = visitors[173];
   let node,
     enter,
     exit = null;
@@ -4826,7 +4875,7 @@ function walkTSImportTypeQualifiedName(pos, ast, visitors) {
 }
 
 function walkTSFunctionType(pos, ast, visitors) {
-  const enterExit = visitors[173];
+  const enterExit = visitors[174];
   let node,
     enter,
     exit = null;
@@ -4845,7 +4894,7 @@ function walkTSFunctionType(pos, ast, visitors) {
 }
 
 function walkTSConstructorType(pos, ast, visitors) {
-  const enterExit = visitors[174];
+  const enterExit = visitors[175];
   let node,
     enter,
     exit = null;
@@ -4863,7 +4912,7 @@ function walkTSConstructorType(pos, ast, visitors) {
 }
 
 function walkTSMappedType(pos, ast, visitors) {
-  const enterExit = visitors[175];
+  const enterExit = visitors[176];
   let node,
     enter,
     exit = null;
@@ -4882,7 +4931,7 @@ function walkTSMappedType(pos, ast, visitors) {
 }
 
 function walkTSTemplateLiteralType(pos, ast, visitors) {
-  const enterExit = visitors[176];
+  const enterExit = visitors[177];
   let node,
     enter,
     exit = null;
@@ -4899,7 +4948,7 @@ function walkTSTemplateLiteralType(pos, ast, visitors) {
 }
 
 function walkTSAsExpression(pos, ast, visitors) {
-  const enterExit = visitors[177];
+  const enterExit = visitors[178];
   let node,
     enter,
     exit = null;
@@ -4916,7 +4965,7 @@ function walkTSAsExpression(pos, ast, visitors) {
 }
 
 function walkTSSatisfiesExpression(pos, ast, visitors) {
-  const enterExit = visitors[178];
+  const enterExit = visitors[179];
   let node,
     enter,
     exit = null;
@@ -4933,7 +4982,7 @@ function walkTSSatisfiesExpression(pos, ast, visitors) {
 }
 
 function walkTSTypeAssertion(pos, ast, visitors) {
-  const enterExit = visitors[179];
+  const enterExit = visitors[180];
   let node,
     enter,
     exit = null;
@@ -4950,7 +4999,7 @@ function walkTSTypeAssertion(pos, ast, visitors) {
 }
 
 function walkTSImportEqualsDeclaration(pos, ast, visitors) {
-  const enterExit = visitors[180];
+  const enterExit = visitors[181];
   let node,
     enter,
     exit = null;
@@ -4983,7 +5032,7 @@ function walkTSModuleReference(pos, ast, visitors) {
 }
 
 function walkTSExternalModuleReference(pos, ast, visitors) {
-  const enterExit = visitors[181];
+  const enterExit = visitors[182];
   let node,
     enter,
     exit = null;
@@ -4999,7 +5048,7 @@ function walkTSExternalModuleReference(pos, ast, visitors) {
 }
 
 function walkTSNonNullExpression(pos, ast, visitors) {
-  const enterExit = visitors[182];
+  const enterExit = visitors[183];
   let node,
     enter,
     exit = null;
@@ -5015,7 +5064,7 @@ function walkTSNonNullExpression(pos, ast, visitors) {
 }
 
 function walkDecorator(pos, ast, visitors) {
-  const enterExit = visitors[183];
+  const enterExit = visitors[184];
   let node,
     enter,
     exit = null;
@@ -5031,7 +5080,7 @@ function walkDecorator(pos, ast, visitors) {
 }
 
 function walkTSExportAssignment(pos, ast, visitors) {
-  const enterExit = visitors[184];
+  const enterExit = visitors[185];
   let node,
     enter,
     exit = null;
@@ -5047,7 +5096,7 @@ function walkTSExportAssignment(pos, ast, visitors) {
 }
 
 function walkTSNamespaceExportDeclaration(pos, ast, visitors) {
-  const enterExit = visitors[185];
+  const enterExit = visitors[186];
   let node,
     enter,
     exit = null;
@@ -5063,7 +5112,7 @@ function walkTSNamespaceExportDeclaration(pos, ast, visitors) {
 }
 
 function walkTSInstantiationExpression(pos, ast, visitors) {
-  const enterExit = visitors[186];
+  const enterExit = visitors[187];
   let node,
     enter,
     exit = null;
@@ -5080,7 +5129,7 @@ function walkTSInstantiationExpression(pos, ast, visitors) {
 }
 
 function walkJSDocNullableType(pos, ast, visitors) {
-  const enterExit = visitors[187];
+  const enterExit = visitors[188];
   let node,
     enter,
     exit = null;
@@ -5096,7 +5145,7 @@ function walkJSDocNullableType(pos, ast, visitors) {
 }
 
 function walkJSDocNonNullableType(pos, ast, visitors) {
-  const enterExit = visitors[188];
+  const enterExit = visitors[189];
   let node,
     enter,
     exit = null;
@@ -6214,6 +6263,10 @@ function walkOptionBoxTSModuleBlock(pos, ast, visitors) {
 
 function walkBoxTSTypeParameter(pos, ast, visitors) {
   return walkTSTypeParameter(ast.buffer.int32[pos >> 2], ast, visitors);
+}
+
+function walkBoxTSTypeQueryQualifiedName(pos, ast, visitors) {
+  return walkTSTypeQueryQualifiedName(ast.buffer.int32[pos >> 2], ast, visitors);
 }
 
 function walkOptionBoxObjectExpression(pos, ast, visitors) {

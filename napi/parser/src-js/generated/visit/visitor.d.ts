@@ -352,8 +352,18 @@ export interface VisitorObject {
   "TSParenthesizedType:exit"?: (node: ESTree.TSParenthesizedType) => void;
   TSPropertySignature?: (node: ESTree.TSPropertySignature) => void;
   "TSPropertySignature:exit"?: (node: ESTree.TSPropertySignature) => void;
-  TSQualifiedName?: (node: ESTree.TSQualifiedName) => void;
-  "TSQualifiedName:exit"?: (node: ESTree.TSQualifiedName) => void;
+  TSQualifiedName?: (
+    node:
+      | ESTree.TSQualifiedName
+      | ESTree.TSTypeQueryQualifiedName
+      | ESTree.TSImportTypeQualifiedName,
+  ) => void;
+  "TSQualifiedName:exit"?: (
+    node:
+      | ESTree.TSQualifiedName
+      | ESTree.TSTypeQueryQualifiedName
+      | ESTree.TSImportTypeQualifiedName,
+  ) => void;
   TSRestType?: (node: ESTree.TSRestType) => void;
   "TSRestType:exit"?: (node: ESTree.TSRestType) => void;
   TSSatisfiesExpression?: (node: ESTree.TSSatisfiesExpression) => void;

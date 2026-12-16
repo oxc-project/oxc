@@ -3162,8 +3162,38 @@ impl ESTree for TSTypeQueryExprName<'_> {
         match self {
             Self::TSImportType(it) => it.serialize(serializer),
             Self::IdentifierReference(_) | Self::QualifiedName(_) | Self::ThisExpression(_) => {
-                self.to_ts_type_name().serialize(serializer)
+                self.to_ts_type_query_name().serialize(serializer)
             }
+        }
+    }
+}
+
+impl ESTree for TSTypeQueryName<'_> {
+    fn serialize<S: Serializer>(&self, serializer: S) {
+        match self {
+            Self::IdentifierReference(it) => it.serialize(serializer),
+            Self::QualifiedName(it) => it.serialize(serializer),
+            Self::ThisExpression(it) => it.serialize(serializer),
+        }
+    }
+}
+
+impl ESTree for TSTypeQueryQualifiedName<'_> {
+    fn serialize<S: Serializer>(&self, serializer: S) {
+        let mut state = serializer.serialize_struct();
+        state.serialize_field("type", &JsonSafeString("TSQualifiedName"));
+        state.serialize_field("left", &self.left);
+        state.serialize_field("right", &self.right);
+        state.serialize_span(self.span);
+        state.end();
+    }
+}
+
+impl ESTree for TSTypeQueryQualifiedNameRight<'_> {
+    fn serialize<S: Serializer>(&self, serializer: S) {
+        match self {
+            Self::IdentifierName(it) => it.serialize(serializer),
+            Self::PrivateIdentifier(it) => it.serialize(serializer),
         }
     }
 }

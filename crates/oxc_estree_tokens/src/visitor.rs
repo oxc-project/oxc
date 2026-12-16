@@ -59,6 +59,14 @@ impl<'a, C: Context> Visit<'a> for Visitor<C> {
         }
     }
 
+    fn visit_ts_type_query_name(&mut self, name: &TSTypeQueryName<'a>) {
+        if let TSTypeQueryName::ThisExpression(this) = name {
+            self.ctx.emit_this_identifier_at(this.span.start);
+        } else {
+            walk::walk_ts_type_query_name(self, name);
+        }
+    }
+
     fn visit_ts_import_type(&mut self, import_type: &TSImportType<'a>) {
         // Manual walk.
         // * `source` is a `StringLiteral` — visit to ensure it's emitted with JSON encoding

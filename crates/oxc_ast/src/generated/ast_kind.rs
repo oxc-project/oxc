@@ -8,7 +8,7 @@ use oxc_syntax::node::NodeId;
 use crate::ast::*;
 
 /// The largest integer value that can be mapped to an `AstType`/`AstKind` enum variant.
-pub const AST_TYPE_MAX: u8 = 192;
+pub const AST_TYPE_MAX: u8 = 193;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[repr(u8)]
@@ -187,25 +187,26 @@ pub enum AstType {
     TSTypeLiteral = 171,
     TSInferType = 172,
     TSTypeQuery = 173,
-    TSImportType = 174,
-    TSImportTypeQualifiedName = 175,
-    TSFunctionType = 176,
-    TSConstructorType = 177,
-    TSMappedType = 178,
-    TSTemplateLiteralType = 179,
-    TSAsExpression = 180,
-    TSSatisfiesExpression = 181,
-    TSTypeAssertion = 182,
-    TSImportEqualsDeclaration = 183,
-    TSExternalModuleReference = 184,
-    TSNonNullExpression = 185,
-    Decorator = 186,
-    TSExportAssignment = 187,
-    TSNamespaceExportDeclaration = 188,
-    TSInstantiationExpression = 189,
-    JSDocNullableType = 190,
-    JSDocNonNullableType = 191,
-    JSDocUnknownType = 192,
+    TSTypeQueryQualifiedName = 174,
+    TSImportType = 175,
+    TSImportTypeQualifiedName = 176,
+    TSFunctionType = 177,
+    TSConstructorType = 178,
+    TSMappedType = 179,
+    TSTemplateLiteralType = 180,
+    TSAsExpression = 181,
+    TSSatisfiesExpression = 182,
+    TSTypeAssertion = 183,
+    TSImportEqualsDeclaration = 184,
+    TSExternalModuleReference = 185,
+    TSNonNullExpression = 186,
+    Decorator = 187,
+    TSExportAssignment = 188,
+    TSNamespaceExportDeclaration = 189,
+    TSInstantiationExpression = 190,
+    JSDocNullableType = 191,
+    JSDocNonNullableType = 192,
+    JSDocUnknownType = 193,
 }
 
 /// Untyped AST Node Kind
@@ -400,6 +401,8 @@ pub enum AstKind<'a> {
     TSTypeLiteral(&'a TSTypeLiteral<'a>) = AstType::TSTypeLiteral as u8,
     TSInferType(&'a TSInferType<'a>) = AstType::TSInferType as u8,
     TSTypeQuery(&'a TSTypeQuery<'a>) = AstType::TSTypeQuery as u8,
+    TSTypeQueryQualifiedName(&'a TSTypeQueryQualifiedName<'a>) =
+        AstType::TSTypeQueryQualifiedName as u8,
     TSImportType(&'a TSImportType<'a>) = AstType::TSImportType as u8,
     TSImportTypeQualifiedName(&'a TSImportTypeQualifiedName<'a>) =
         AstType::TSImportTypeQualifiedName as u8,
@@ -606,6 +609,7 @@ impl AstKind<'_> {
             Self::TSTypeLiteral(it) => it.node_id(),
             Self::TSInferType(it) => it.node_id(),
             Self::TSTypeQuery(it) => it.node_id(),
+            Self::TSTypeQueryQualifiedName(it) => it.node_id(),
             Self::TSImportType(it) => it.node_id(),
             Self::TSImportTypeQualifiedName(it) => it.node_id(),
             Self::TSFunctionType(it) => it.node_id(),
@@ -807,6 +811,7 @@ impl AstKind<'_> {
             Self::TSTypeLiteral(it) => it.set_node_id(node_id),
             Self::TSInferType(it) => it.set_node_id(node_id),
             Self::TSTypeQuery(it) => it.set_node_id(node_id),
+            Self::TSTypeQueryQualifiedName(it) => it.set_node_id(node_id),
             Self::TSImportType(it) => it.set_node_id(node_id),
             Self::TSImportTypeQualifiedName(it) => it.set_node_id(node_id),
             Self::TSFunctionType(it) => it.set_node_id(node_id),
@@ -1010,6 +1015,7 @@ impl GetSpan for AstKind<'_> {
             Self::TSTypeLiteral(it) => it.span(),
             Self::TSInferType(it) => it.span(),
             Self::TSTypeQuery(it) => it.span(),
+            Self::TSTypeQueryQualifiedName(it) => it.span(),
             Self::TSImportType(it) => it.span(),
             Self::TSImportTypeQualifiedName(it) => it.span(),
             Self::TSFunctionType(it) => it.span(),
@@ -1214,6 +1220,7 @@ impl GetAddress for AstKind<'_> {
             Self::TSTypeLiteral(it) => it.unstable_address(),
             Self::TSInferType(it) => it.unstable_address(),
             Self::TSTypeQuery(it) => it.unstable_address(),
+            Self::TSTypeQueryQualifiedName(it) => it.unstable_address(),
             Self::TSImportType(it) => it.unstable_address(),
             Self::TSImportTypeQualifiedName(it) => it.unstable_address(),
             Self::TSFunctionType(it) => it.unstable_address(),
@@ -2114,6 +2121,11 @@ impl<'a> AstKind<'a> {
     #[inline]
     pub fn as_ts_type_query(self) -> Option<&'a TSTypeQuery<'a>> {
         if let Self::TSTypeQuery(v) = self { Some(v) } else { None }
+    }
+
+    #[inline]
+    pub fn as_ts_type_query_qualified_name(self) -> Option<&'a TSTypeQueryQualifiedName<'a>> {
+        if let Self::TSTypeQueryQualifiedName(v) = self { Some(v) } else { None }
     }
 
     #[inline]

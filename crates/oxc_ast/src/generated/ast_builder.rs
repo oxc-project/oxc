@@ -26041,7 +26041,7 @@ impl<'a> TSTypeQueryExprName<'a> {
 
     /// Build a [`TSTypeQueryExprName::QualifiedName`].
     ///
-    /// This node contains a [`TSQualifiedName`] that will be stored in the memory arena.
+    /// This node contains a [`TSTypeQueryQualifiedName`] that will be stored in the memory arena.
     ///
     /// ## Parameters
     /// * `span`: The [`Span`] covering this node
@@ -26050,11 +26050,11 @@ impl<'a> TSTypeQueryExprName<'a> {
     #[inline]
     pub fn new_qualified_name(
         span: Span,
-        left: TSTypeName<'a>,
-        right: IdentifierName<'a>,
+        left: TSTypeQueryName<'a>,
+        right: TSTypeQueryQualifiedNameRight<'a>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
-        Self::QualifiedName(TSQualifiedName::boxed(span, left, right, builder.builder()))
+        Self::QualifiedName(TSTypeQueryQualifiedName::boxed(span, left, right, builder.builder()))
     }
 
     /// Build a [`TSTypeQueryExprName::ThisExpression`].
@@ -26066,6 +26066,148 @@ impl<'a> TSTypeQueryExprName<'a> {
     #[inline]
     pub fn new_this_expression(span: Span, builder: &impl GetAstBuilder<'a>) -> Self {
         Self::ThisExpression(ThisExpression::boxed(span, builder.builder()))
+    }
+}
+
+impl<'a> TSTypeQueryName<'a> {
+    /// Build a [`TSTypeQueryName::IdentifierReference`].
+    ///
+    /// This node contains an [`IdentifierReference`] that will be stored in the memory arena.
+    ///
+    /// ## Parameters
+    /// * `span`: The [`Span`] covering this node
+    /// * `name`: The name of the identifier being referenced.
+    #[inline]
+    pub fn new_identifier_reference(
+        span: Span,
+        name: impl Into<Ident<'a>>,
+        builder: &impl GetAstBuilder<'a>,
+    ) -> Self {
+        Self::IdentifierReference(IdentifierReference::boxed(span, name, builder.builder()))
+    }
+
+    /// Build a [`TSTypeQueryName::IdentifierReference`] with `reference_id`.
+    ///
+    /// This node contains an [`IdentifierReference`] that will be stored in the memory arena.
+    ///
+    /// ## Parameters
+    /// * `span`: The [`Span`] covering this node
+    /// * `name`: The name of the identifier being referenced.
+    /// * `reference_id`: Reference ID
+    #[inline]
+    pub fn new_identifier_reference_with_reference_id(
+        span: Span,
+        name: impl Into<Ident<'a>>,
+        reference_id: ReferenceId,
+        builder: &impl GetAstBuilder<'a>,
+    ) -> Self {
+        Self::IdentifierReference(IdentifierReference::boxed_with_reference_id(
+            span,
+            name,
+            reference_id,
+            builder.builder(),
+        ))
+    }
+
+    /// Build a [`TSTypeQueryName::QualifiedName`].
+    ///
+    /// This node contains a [`TSTypeQueryQualifiedName`] that will be stored in the memory arena.
+    ///
+    /// ## Parameters
+    /// * `span`: The [`Span`] covering this node
+    /// * `left`
+    /// * `right`
+    #[inline]
+    pub fn new_qualified_name(
+        span: Span,
+        left: TSTypeQueryName<'a>,
+        right: TSTypeQueryQualifiedNameRight<'a>,
+        builder: &impl GetAstBuilder<'a>,
+    ) -> Self {
+        Self::QualifiedName(TSTypeQueryQualifiedName::boxed(span, left, right, builder.builder()))
+    }
+
+    /// Build a [`TSTypeQueryName::ThisExpression`].
+    ///
+    /// This node contains a [`ThisExpression`] that will be stored in the memory arena.
+    ///
+    /// ## Parameters
+    /// * `span`: The [`Span`] covering this node
+    #[inline]
+    pub fn new_this_expression(span: Span, builder: &impl GetAstBuilder<'a>) -> Self {
+        Self::ThisExpression(ThisExpression::boxed(span, builder.builder()))
+    }
+}
+
+impl<'a> TSTypeQueryQualifiedName<'a> {
+    /// Build a [`TSTypeQueryQualifiedName`].
+    ///
+    /// If you want the built node to be allocated in the memory arena,
+    /// use [`TSTypeQueryQualifiedName::boxed`] instead.
+    ///
+    /// ## Parameters
+    /// * `span`: The [`Span`] covering this node
+    /// * `left`
+    /// * `right`
+    #[inline]
+    pub fn new(
+        span: Span,
+        left: TSTypeQueryName<'a>,
+        right: TSTypeQueryQualifiedNameRight<'a>,
+        builder: &impl GetAstBuilder<'a>,
+    ) -> Self {
+        let builder = builder.builder();
+        TSTypeQueryQualifiedName { node_id: Cell::new(builder.node_id()), span, left, right }
+    }
+
+    /// Build a [`TSTypeQueryQualifiedName`], and store it in the memory arena.
+    ///
+    /// Returns a [`Box`](ArenaBox) containing the newly-allocated node.
+    /// If you want a stack-allocated node, use [`TSTypeQueryQualifiedName::new`] instead.
+    ///
+    /// ## Parameters
+    /// * `span`: The [`Span`] covering this node
+    /// * `left`
+    /// * `right`
+    #[inline]
+    pub fn boxed(
+        span: Span,
+        left: TSTypeQueryName<'a>,
+        right: TSTypeQueryQualifiedNameRight<'a>,
+        builder: &impl GetAstBuilder<'a>,
+    ) -> ArenaBox<'a, Self> {
+        let builder = builder.builder();
+        ArenaBox::new_in(Self::new(span, left, right, builder), &builder.allocator())
+    }
+}
+
+impl<'a> TSTypeQueryQualifiedNameRight<'a> {
+    /// Build a [`TSTypeQueryQualifiedNameRight::IdentifierName`].
+    ///
+    /// ## Parameters
+    /// * `span`: The [`Span`] covering this node
+    /// * `name`
+    #[inline]
+    pub fn new_identifier_name(
+        span: Span,
+        name: impl Into<Ident<'a>>,
+        builder: &impl GetAstBuilder<'a>,
+    ) -> Self {
+        Self::IdentifierName(IdentifierName::new(span, name, builder.builder()))
+    }
+
+    /// Build a [`TSTypeQueryQualifiedNameRight::PrivateIdentifier`].
+    ///
+    /// ## Parameters
+    /// * `span`: The [`Span`] covering this node
+    /// * `name`
+    #[inline]
+    pub fn new_private_identifier(
+        span: Span,
+        name: impl Into<Ident<'a>>,
+        builder: &impl GetAstBuilder<'a>,
+    ) -> Self {
+        Self::PrivateIdentifier(PrivateIdentifier::new(span, name, builder.builder()))
     }
 }
 

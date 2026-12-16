@@ -448,6 +448,12 @@ impl<'a> ReplaceWith<'a> for TSTypeQuery<'a> {}
 
 impl<'a> ReplaceWith<'a> for TSTypeQueryExprName<'a> {}
 
+impl<'a> ReplaceWith<'a> for TSTypeQueryName<'a> {}
+
+impl<'a> ReplaceWith<'a> for TSTypeQueryQualifiedName<'a> {}
+
+impl<'a> ReplaceWith<'a> for TSTypeQueryQualifiedNameRight<'a> {}
+
 impl<'a> ReplaceWith<'a> for TSImportType<'a> {}
 
 impl<'a> ReplaceWith<'a> for TSImportTypeQualifier<'a> {}

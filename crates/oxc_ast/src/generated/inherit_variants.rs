@@ -6301,83 +6301,83 @@ impl<'a> From<TSType<'a>> for TSTupleElement<'a> {
 }
 
 impl<'a> TSTypeQueryExprName<'a> {
-    /// Return if a [`TSTypeQueryExprName`] is a [`TSTypeName`].
+    /// Return if a [`TSTypeQueryExprName`] is a [`TSTypeQueryName`].
     #[inline]
-    pub fn is_ts_type_name(&self) -> bool {
+    pub fn is_ts_type_query_name(&self) -> bool {
         matches!(
             self,
             Self::IdentifierReference(_) | Self::QualifiedName(_) | Self::ThisExpression(_)
         )
     }
 
-    /// Convert a [`TSTypeQueryExprName`] to a [`TSTypeName`].
+    /// Convert a [`TSTypeQueryExprName`] to a [`TSTypeQueryName`].
     ///
     /// # Panics
     /// Panics if not convertible.
     #[inline]
-    pub fn into_ts_type_name(self) -> TSTypeName<'a> {
-        TSTypeName::try_from(self).unwrap()
+    pub fn into_ts_type_query_name(self) -> TSTypeQueryName<'a> {
+        TSTypeQueryName::try_from(self).unwrap()
     }
 
-    /// Convert a [`&TSTypeQueryExprName`] to a [`&TSTypeName`].
+    /// Convert a [`&TSTypeQueryExprName`] to a [`&TSTypeQueryName`].
     ///
     /// [`&TSTypeQueryExprName`]: TSTypeQueryExprName
-    /// [`&TSTypeName`]: TSTypeName
+    /// [`&TSTypeQueryName`]: TSTypeQueryName
     #[inline]
-    pub fn as_ts_type_name(&self) -> Option<&TSTypeName<'a>> {
-        if self.is_ts_type_name() {
+    pub fn as_ts_type_query_name(&self) -> Option<&TSTypeQueryName<'a>> {
+        if self.is_ts_type_query_name() {
             // SAFETY: Transmute is safe because discriminants + types are identical between
             // `parent` and `child` for the shared variants
-            Some(unsafe { NonNull::from_ref(self).cast::<TSTypeName>().as_ref() })
+            Some(unsafe { NonNull::from_ref(self).cast::<TSTypeQueryName>().as_ref() })
         } else {
             None
         }
     }
 
-    /// Convert a [`&mut TSTypeQueryExprName`] to a [`&mut TSTypeName`].
+    /// Convert a [`&mut TSTypeQueryExprName`] to a [`&mut TSTypeQueryName`].
     ///
     /// [`&mut TSTypeQueryExprName`]: TSTypeQueryExprName
-    /// [`&mut TSTypeName`]: TSTypeName
+    /// [`&mut TSTypeQueryName`]: TSTypeQueryName
     #[inline]
-    pub fn as_ts_type_name_mut(&mut self) -> Option<&mut TSTypeName<'a>> {
-        if self.is_ts_type_name() {
+    pub fn as_ts_type_query_name_mut(&mut self) -> Option<&mut TSTypeQueryName<'a>> {
+        if self.is_ts_type_query_name() {
             // SAFETY: Transmute is safe because discriminants + types are identical between
             // `parent` and `child` for the shared variants
-            Some(unsafe { NonNull::from_mut(self).cast::<TSTypeName>().as_mut() })
+            Some(unsafe { NonNull::from_mut(self).cast::<TSTypeQueryName>().as_mut() })
         } else {
             None
         }
     }
 
-    /// Convert a [`&TSTypeQueryExprName`] to a [`&TSTypeName`].
+    /// Convert a [`&TSTypeQueryExprName`] to a [`&TSTypeQueryName`].
     ///
     /// # Panics
     /// Panics if not convertible.
     ///
     /// [`&TSTypeQueryExprName`]: TSTypeQueryExprName
-    /// [`&TSTypeName`]: TSTypeName
+    /// [`&TSTypeQueryName`]: TSTypeQueryName
     #[inline]
-    pub fn to_ts_type_name(&self) -> &TSTypeName<'a> {
-        self.as_ts_type_name().unwrap()
+    pub fn to_ts_type_query_name(&self) -> &TSTypeQueryName<'a> {
+        self.as_ts_type_query_name().unwrap()
     }
 
-    /// Convert a [`&mut TSTypeQueryExprName`] to a [`&mut TSTypeName`].
+    /// Convert a [`&mut TSTypeQueryExprName`] to a [`&mut TSTypeQueryName`].
     ///
     /// # Panics
     /// Panics if not convertible.
     ///
     /// [`&mut TSTypeQueryExprName`]: TSTypeQueryExprName
-    /// [`&mut TSTypeName`]: TSTypeName
+    /// [`&mut TSTypeQueryName`]: TSTypeQueryName
     #[inline]
-    pub fn to_ts_type_name_mut(&mut self) -> &mut TSTypeName<'a> {
-        self.as_ts_type_name_mut().unwrap()
+    pub fn to_ts_type_query_name_mut(&mut self) -> &mut TSTypeQueryName<'a> {
+        self.as_ts_type_query_name_mut().unwrap()
     }
 }
 
-impl<'a> TSTypeName<'a> {
-    /// Convert a [`&TSTypeName`] to a [`&TSTypeQueryExprName`].
+impl<'a> TSTypeQueryName<'a> {
+    /// Convert a [`&TSTypeQueryName`] to a [`&TSTypeQueryExprName`].
     ///
-    /// [`&TSTypeName`]: TSTypeName
+    /// [`&TSTypeQueryName`]: TSTypeQueryName
     /// [`&TSTypeQueryExprName`]: TSTypeQueryExprName
     #[inline]
     pub fn as_ts_type_query_expr_name(&self) -> &TSTypeQueryExprName<'a> {
@@ -6387,10 +6387,10 @@ impl<'a> TSTypeName<'a> {
     }
 }
 
-impl<'a> TryFrom<TSTypeQueryExprName<'a>> for TSTypeName<'a> {
+impl<'a> TryFrom<TSTypeQueryExprName<'a>> for TSTypeQueryName<'a> {
     type Error = ();
 
-    /// Convert a [`TSTypeQueryExprName`] to a [`TSTypeName`].
+    /// Convert a [`TSTypeQueryExprName`] to a [`TSTypeQueryName`].
     ///
     /// # Errors
     /// Returns `Err` if not convertible.
@@ -6399,24 +6399,26 @@ impl<'a> TryFrom<TSTypeQueryExprName<'a>> for TSTypeName<'a> {
         // Compiler should implement this as a check of discriminant and then zero-cost transmute,
         // as discriminants for `parent` and `child` are aligned
         match value {
-            TSTypeQueryExprName::IdentifierReference(o) => Ok(TSTypeName::IdentifierReference(o)),
-            TSTypeQueryExprName::QualifiedName(o) => Ok(TSTypeName::QualifiedName(o)),
-            TSTypeQueryExprName::ThisExpression(o) => Ok(TSTypeName::ThisExpression(o)),
+            TSTypeQueryExprName::IdentifierReference(o) => {
+                Ok(TSTypeQueryName::IdentifierReference(o))
+            }
+            TSTypeQueryExprName::QualifiedName(o) => Ok(TSTypeQueryName::QualifiedName(o)),
+            TSTypeQueryExprName::ThisExpression(o) => Ok(TSTypeQueryName::ThisExpression(o)),
             _ => Err(()),
         }
     }
 }
 
-impl<'a> From<TSTypeName<'a>> for TSTypeQueryExprName<'a> {
-    /// Convert a [`TSTypeName`] to a [`TSTypeQueryExprName`].
+impl<'a> From<TSTypeQueryName<'a>> for TSTypeQueryExprName<'a> {
+    /// Convert a [`TSTypeQueryName`] to a [`TSTypeQueryExprName`].
     #[inline]
-    fn from(value: TSTypeName<'a>) -> Self {
+    fn from(value: TSTypeQueryName<'a>) -> Self {
         // Compiler should implement this as zero-cost transmute as discriminants
         // for `child` and `parent` are aligned
         match value {
-            TSTypeName::IdentifierReference(o) => TSTypeQueryExprName::IdentifierReference(o),
-            TSTypeName::QualifiedName(o) => TSTypeQueryExprName::QualifiedName(o),
-            TSTypeName::ThisExpression(o) => TSTypeQueryExprName::ThisExpression(o),
+            TSTypeQueryName::IdentifierReference(o) => TSTypeQueryExprName::IdentifierReference(o),
+            TSTypeQueryName::QualifiedName(o) => TSTypeQueryExprName::QualifiedName(o),
+            TSTypeQueryName::ThisExpression(o) => TSTypeQueryExprName::ThisExpression(o),
         }
     }
 }
@@ -6645,11 +6647,11 @@ macro_rules! match_ts_type {
 }
 pub use match_ts_type;
 
-/// Macro for matching [`TSTypeName`]'s variants.
+/// Macro for matching [`TSTypeQueryName`]'s variants.
 #[macro_export]
-macro_rules! match_ts_type_name {
+macro_rules! match_ts_type_query_name {
     ($ty:ident) => {
         $ty::IdentifierReference(_) | $ty::QualifiedName(_) | $ty::ThisExpression(_)
     };
 }
-pub use match_ts_type_name;
+pub use match_ts_type_query_name;

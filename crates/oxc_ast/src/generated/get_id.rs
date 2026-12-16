@@ -3216,6 +3216,22 @@ impl TSTypeQuery<'_> {
     }
 }
 
+impl TSTypeQueryQualifiedName<'_> {
+    /// Get [`NodeId`] of [`TSTypeQueryQualifiedName`].
+    ///
+    /// Only use this method on a post-semantic AST where [`NodeId`]s are always defined.
+    #[inline]
+    pub fn node_id(&self) -> NodeId {
+        self.node_id.get()
+    }
+
+    /// Set [`NodeId`] of [`TSTypeQueryQualifiedName`].
+    #[inline]
+    pub fn set_node_id(&self, node_id: NodeId) {
+        self.node_id.set(node_id);
+    }
+}
+
 impl TSImportType<'_> {
     /// Get [`NodeId`] of [`TSImportType`].
     ///
@@ -5545,6 +5561,50 @@ impl TSTypeQueryExprName<'_> {
             Self::IdentifierReference(it) => it.set_node_id(node_id),
             Self::QualifiedName(it) => it.set_node_id(node_id),
             Self::ThisExpression(it) => it.set_node_id(node_id),
+        }
+    }
+}
+
+impl TSTypeQueryName<'_> {
+    /// Get [`NodeId`] of [`TSTypeQueryName`].
+    // `#[inline(always)]` because this should boil down to a single instruction.
+    #[inline(always)]
+    pub fn node_id(&self) -> NodeId {
+        match self {
+            Self::IdentifierReference(it) => it.node_id(),
+            Self::QualifiedName(it) => it.node_id(),
+            Self::ThisExpression(it) => it.node_id(),
+        }
+    }
+    /// Set [`NodeId`] of [`TSTypeQueryName`].
+    // `#[inline(always)]` because this should boil down to a single instruction.
+    #[inline(always)]
+    pub fn set_node_id(&self, node_id: NodeId) {
+        match self {
+            Self::IdentifierReference(it) => it.set_node_id(node_id),
+            Self::QualifiedName(it) => it.set_node_id(node_id),
+            Self::ThisExpression(it) => it.set_node_id(node_id),
+        }
+    }
+}
+
+impl TSTypeQueryQualifiedNameRight<'_> {
+    /// Get [`NodeId`] of [`TSTypeQueryQualifiedNameRight`].
+    // `#[inline(always)]` because this should boil down to a single instruction.
+    #[inline(always)]
+    pub fn node_id(&self) -> NodeId {
+        match self {
+            Self::IdentifierName(it) => it.node_id(),
+            Self::PrivateIdentifier(it) => it.node_id(),
+        }
+    }
+    /// Set [`NodeId`] of [`TSTypeQueryQualifiedNameRight`].
+    // `#[inline(always)]` because this should boil down to a single instruction.
+    #[inline(always)]
+    pub fn set_node_id(&self, node_id: NodeId) {
+        match self {
+            Self::IdentifierName(it) => it.set_node_id(node_id),
+            Self::PrivateIdentifier(it) => it.set_node_id(node_id),
         }
     }
 }

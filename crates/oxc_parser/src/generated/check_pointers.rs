@@ -2053,6 +2053,32 @@ impl CheckPointers for TSTypeQueryExprName<'_> {
     }
 }
 
+impl CheckPointers for TSTypeQueryName<'_> {
+    fn check_pointers(&self, checker: &PointerChecker) {
+        match self {
+            Self::IdentifierReference(it) => it.check_pointers(checker),
+            Self::QualifiedName(it) => it.check_pointers(checker),
+            Self::ThisExpression(it) => it.check_pointers(checker),
+        }
+    }
+}
+
+impl CheckPointers for TSTypeQueryQualifiedName<'_> {
+    fn check_pointers(&self, checker: &PointerChecker) {
+        self.left.check_pointers(checker);
+        self.right.check_pointers(checker);
+    }
+}
+
+impl CheckPointers for TSTypeQueryQualifiedNameRight<'_> {
+    fn check_pointers(&self, checker: &PointerChecker) {
+        match self {
+            Self::IdentifierName(it) => it.check_pointers(checker),
+            Self::PrivateIdentifier(it) => it.check_pointers(checker),
+        }
+    }
+}
+
 impl CheckPointers for TSImportType<'_> {
     fn check_pointers(&self, checker: &PointerChecker) {
         self.source.check_pointers(checker);

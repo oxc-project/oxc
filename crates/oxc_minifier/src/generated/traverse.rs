@@ -2319,6 +2319,51 @@ pub trait Traverse<'a> {
     }
 
     #[inline]
+    fn enter_ts_type_query_name(
+        &mut self,
+        node: &mut TSTypeQueryName<'a>,
+        ctx: &mut TraverseCtx<'a>,
+    ) {
+    }
+    #[inline]
+    fn exit_ts_type_query_name(
+        &mut self,
+        node: &mut TSTypeQueryName<'a>,
+        ctx: &mut TraverseCtx<'a>,
+    ) {
+    }
+
+    #[inline]
+    fn enter_ts_type_query_qualified_name(
+        &mut self,
+        node: &mut TSTypeQueryQualifiedName<'a>,
+        ctx: &mut TraverseCtx<'a>,
+    ) {
+    }
+    #[inline]
+    fn exit_ts_type_query_qualified_name(
+        &mut self,
+        node: &mut TSTypeQueryQualifiedName<'a>,
+        ctx: &mut TraverseCtx<'a>,
+    ) {
+    }
+
+    #[inline]
+    fn enter_ts_type_query_qualified_name_right(
+        &mut self,
+        node: &mut TSTypeQueryQualifiedNameRight<'a>,
+        ctx: &mut TraverseCtx<'a>,
+    ) {
+    }
+    #[inline]
+    fn exit_ts_type_query_qualified_name_right(
+        &mut self,
+        node: &mut TSTypeQueryQualifiedNameRight<'a>,
+        ctx: &mut TraverseCtx<'a>,
+    ) {
+    }
+
+    #[inline]
     fn enter_ts_import_type(&mut self, node: &mut TSImportType<'a>, ctx: &mut TraverseCtx<'a>) {}
     #[inline]
     fn exit_ts_import_type(&mut self, node: &mut TSImportType<'a>, ctx: &mut TraverseCtx<'a>) {}

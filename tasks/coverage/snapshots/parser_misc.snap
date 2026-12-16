@@ -1,7 +1,7 @@
 parser_misc Summary:
-AST Parsed     : 217/217 (100.00%)
-Positive Passed: 217/217 (100.00%)
-Negative Passed: 380/380 (100.00%)
+AST Parsed     : 218/218 (100.00%)
+Positive Passed: 218/218 (100.00%)
+Negative Passed: 382/382 (100.00%)
 
   × TS(1029): 'declare' modifier must precede 'abstract' modifier.
    ╭─[misc/fail/abstract-declare-property-order.ts:2:14]
@@ -6263,6 +6263,18 @@ Negative Passed: 380/380 (100.00%)
    ·    ─
    ╰────
   help: Expected an identifier or a destructuring pattern.
+
+  × Unexpected token
+   ╭─[misc/fail/private-qualified-type.ts:1:24]
+ 1 │ class C { #x = 1; y: C.#x; }
+   ·                        ──
+   ╰────
+
+  × Private field '#missing' must be declared in an enclosing class
+   ╭─[misc/fail/private-query-undeclared.ts:1:26]
+ 1 │ class C { y: typeof this.#missing; }
+   ·                          ────────
+   ╰────
 
   × TS(1024): 'readonly' modifier can only appear on a property declaration or index signature.
    ╭─[misc/fail/readonly-constructor-ambient.ts:1:19]
