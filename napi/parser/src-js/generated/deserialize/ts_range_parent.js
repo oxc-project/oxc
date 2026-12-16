@@ -6040,20 +6040,56 @@ const deserializeWith = (
     if (len > 64) return utf8Slice.call(uint8, pos, end);
     // If string is in source region, use slice of `sourceTextLatin` if all ASCII
     if (isInSourceRegion) {
-      // Check if all bytes are ASCII, use `utf8Slice` if not
-      for (let i = pos; i < end; i++) if (uint8[i] >= 128) return utf8Slice.call(uint8, pos, end);
+      // Check if all bytes are ASCII, use `utf8Slice` if not.
+      //
+      // Check 16 bytes at a time. Read blocks of 4 `int32`s, starting with the aligned `int32`
+      // which contains the first byte of the string. The blocks can include up to 3 bytes before
+      // the string, and up to 15 bytes after it, so a non-ASCII byte just outside the string
+      // produces a false positive. Non-ASCII characters are rare, and a false positive only causes
+      // an unnecessary call to `utf8Slice`, not an incorrect result. So checking 16 bytes at a time
+      // is a net win, despite occasional false positives.
+      //
+      // The reads stay within the source text, and memory just before and after it which has been
+      // written to, so they can't touch uncommitted memory:
+      //
+      // - Start of source text is aligned on 64 (`SOURCE_ALIGNMENT`), or source text is a section
+      //   of a larger source text whose start is (e.g. source text after a BOM, or a `<script>`
+      //   section of a Vue file). So the bytes before the start of the source text, back to
+      //   a multiple of 4, are part of the larger source text.
+      //
+      // - The source text (or the larger source text containing it) is followed by 64 bytes
+      //   of zero padding (`SOURCE_PADDING`). So the 15 bytes after the end of the source text
+      //   are part of the larger source text, or of the padding. Zero padding can't produce
+      //   a false positive.
+      //
+      // Combine the `int32`s with `|`, and check for non-ASCII bytes once at the end.
+      // That's cheaper than checking each block, and non-ASCII strings are rare,
+      // so exiting the loop early would rarely gain anything.
+      //
+      // `len` is not 0 (checked above), so string covers at least 1 `int32`.
+      let endPos32 = (end + 3) >> 2,
+        pos32 = pos >> 2,
+        bits = 0;
+      do bits |= int32[pos32] | int32[pos32 + 1] | int32[pos32 + 2] | int32[pos32 + 3];
+      while ((pos32 += 4) < endPos32);
+      if (bits & 0x80808080) return utf8Slice.call(uint8, pos, end);
       // String is all ASCII, so slice from `sourceTextLatin`
       return sourceTextLatin.substr(pos - sourceStartPos, len);
     }
     // String is not in source region - use `fromCharCode.apply` with a temp array of correct length.
-    // Copy bytes into temp array.
+    // Copy bytes into temp array, and combine them with `|` to check for non-ASCII bytes once at the end.
     // If any byte is non-ASCII, use `utf8Slice`.
-    let arr = stringDecodeArrays[len];
-    for (let i = 0; i < len; i++) {
-      let b = uint8[pos + i];
-      if (b >= 128) return utf8Slice.call(uint8, pos, end);
-      arr[i] = b;
-    }
+    //
+    // This loop is byte-by-byte, because strings outside source text contain arbitrary AST data
+    // or uninitialized bytes before/after them, so false positives are far more likely.
+    //
+    // `len` is not 0 (checked above), so string has at least 1 byte.
+    let arr = stringDecodeArrays[len],
+      i = 0,
+      bits = 0;
+    do bits |= arr[i] = uint8[pos + i];
+    while (++i < len);
+    if (bits >= 128) return utf8Slice.call(uint8, pos, end);
     // Call `fromCharCode` with temp array
     return fromCharCode.apply(null, arr);
   },
