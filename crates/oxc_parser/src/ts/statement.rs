@@ -1,7 +1,10 @@
 use oxc_allocator::{ArenaBox, ArenaVec};
 use oxc_ast::ast::*;
 use oxc_data_structures::buffered_vec::BufferedVec;
+use oxc_ecmascript::StringToNumber;
 use oxc_span::{FileExtension, GetSpan, SPAN, Span};
+use oxc_str::JSStr;
+use oxc_syntax::number::ToJsString;
 
 use crate::{
     Context, ParserConfig as Config, ParserImpl, StatementContext, diagnostics,
@@ -69,6 +72,21 @@ impl<'a, C: Config> ParserImpl<'a, C> {
     pub(crate) fn parse_ts_enum_member(&mut self) -> TSEnumMember<'a> {
         let start = self.cur_start();
         let id = self.parse_ts_enum_member_name();
+        let name = match &id {
+            TSEnumMemberName::Identifier(_) => None,
+            TSEnumMemberName::String(lit) | TSEnumMemberName::ComputedString(lit) => {
+                Some(lit.value)
+            }
+            TSEnumMemberName::ComputedTemplateString(template) => template.single_quasi(),
+        };
+        if let Some(name) = name.and_then(JSStr::as_str)
+            && matches!(name.as_bytes().first(), Some(b'0'..=b'9' | b'-'))
+        {
+            let number = name.string_to_number();
+            if number.is_finite() && number.to_js_compact_str() == name {
+                self.error(diagnostics::enum_member_cannot_have_numeric_name(id.span()));
+            }
+        }
         let initializer = if self.eat(Kind::Eq) {
             Some(self.parse_assignment_expression_or_higher())
         } else {
