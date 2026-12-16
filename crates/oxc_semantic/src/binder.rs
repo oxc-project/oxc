@@ -755,21 +755,24 @@ fn get_module_instance_state_for_alias_target<'a>(
 
 impl<'a> Binder<'a> for TSTypeParameter<'a> {
     fn bind(&self, builder: &mut SemanticBuilder<'a>) {
-        let scope_id = if matches!(builder.ancestry().parent_kind(), AstKind::TSInferType(_)) {
-            builder
-                .scoping
-                .scope_ancestors(builder.current_scope_id)
-                .find(|scope_id| builder.scoping.scope_flags(*scope_id).is_ts_conditional())
-        } else {
-            None
+        let (scope_id, excludes) = match builder.ancestry().parent_kind() {
+            AstKind::TSInferType(_) => {
+                let scope_id = builder
+                    .scoping
+                    .scope_ancestors(builder.current_scope_id)
+                    .find(|scope_id| builder.scoping.scope_flags(*scope_id).is_ts_conditional())
+                    .unwrap_or(builder.current_scope_id);
+                (scope_id, SymbolFlags::TypeParameterExcludes)
+            }
+            _ => (builder.current_scope_id, SymbolFlags::Type),
         };
 
         let symbol_id = builder.declare_symbol_on_scope(
             self.name.span,
             self.name.name,
-            scope_id.unwrap_or(builder.current_scope_id),
+            scope_id,
             SymbolFlags::TypeParameter,
-            SymbolFlags::TypeParameterExcludes,
+            excludes,
         );
         self.name.symbol_id.set(Some(symbol_id));
     }

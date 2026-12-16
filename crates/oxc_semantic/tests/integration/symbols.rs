@@ -454,6 +454,13 @@ fn test_multiple_ts_type_alias_declaration() {
 }
 
 #[test]
+fn test_type_parameter_list_scope() {
+    SemanticTester::ts("function f<T, T>() {}")
+        .has_error("Identifier `T` has already been declared");
+    SemanticTester::ts("type B<T> = T extends [infer U, infer U] ? U : never;").build();
+}
+
+#[test]
 fn test_function_with_type_parameter() {
     let tester = SemanticTester::ts(
         "
