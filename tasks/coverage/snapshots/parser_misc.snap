@@ -1,7 +1,7 @@
 parser_misc Summary:
 AST Parsed     : 213/213 (100.00%)
 Positive Passed: 213/213 (100.00%)
-Negative Passed: 359/359 (100.00%)
+Negative Passed: 364/364 (100.00%)
 
   × TS(1029): 'declare' modifier must precede 'abstract' modifier.
    ╭─[misc/fail/abstract-declare-property-order.ts:2:14]
@@ -6651,6 +6651,36 @@ Negative Passed: 359/359 (100.00%)
    ╭─[misc/fail/type-arguments-in-js.js:1:18]
  1 │ class A extends B<C> {}
    ·                  ───
+   ╰────
+
+  × Identifier expected. 'return' is a reserved word that cannot be used here.
+   ╭─[misc/fail/type-predicate-asserts-return.ts:1:24]
+ 1 │ type E = () => asserts return;
+   ·                        ──────
+   ╰────
+
+  × Identifier expected. 'class' is a reserved word that cannot be used here.
+   ╭─[misc/fail/type-predicate-class.ts:1:16]
+ 1 │ type B = () => class is string;
+   ·                ─────
+   ╰────
+
+  × Identifier expected. 'null' is a reserved word that cannot be used here.
+   ╭─[misc/fail/type-predicate-null.ts:1:16]
+ 1 │ type D = () => null is T;
+   ·                ────
+   ╰────
+
+  × Identifier expected. 'return' is a reserved word that cannot be used here.
+   ╭─[misc/fail/type-predicate-return.ts:1:16]
+ 1 │ type C = () => return is number;
+   ·                ──────
+   ╰────
+
+  × Identifier expected. 'true' is a reserved word that cannot be used here.
+   ╭─[misc/fail/type-predicate-true.ts:1:16]
+ 1 │ type A = () => true is string;
+   ·                ────
    ╰────
 
   × Unexpected token
