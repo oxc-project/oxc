@@ -407,8 +407,12 @@ function printArguments(
 
     // `printExpression` prints a spread too
     const arg = args[i];
-    let inner = arg;
-    while (inner.type === "ParenthesizedExpression") inner = inner.expression;
+    let inner = arg.type === "SpreadElement" ? arg.argument : arg;
+    while (true) {
+      if (inner.type === "ParenthesizedExpression") inner = inner.expression;
+      else if (inner.type === "YieldExpression" && inner.argument) inner = inner.argument;
+      else break;
+    }
     const destructuring =
       inner.type === "AssignmentExpression"
       && (inner.left.type === "ArrayPattern" || inner.left.type === "ObjectPattern");
