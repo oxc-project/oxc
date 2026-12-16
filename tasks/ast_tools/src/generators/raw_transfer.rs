@@ -2641,8 +2641,17 @@ impl<'a> VisitMut<'a> for LocFieldAdder<'a> {
 /// Name of object which holds state of the file being deserialized
 const STATE: Ident<'static> = static_ident!("STATE");
 
+/// Name of deserializer functions' `pos` param
+const POS: Ident<'static> = static_ident!("pos");
+
+/// Name of local var for `pos >> 2`
+const POS32: Ident<'static> = static_ident!("pos32");
+
 /// Visitor which moves reads of `STATE` properties into local vars, in functions which read
 /// the same property more than once.
+///
+/// Also moves `pos >> 2` into a `pos32` local var, in functions which contain it more than once,
+/// and don't write to `pos`.
 ///
 /// ```js
 /// // Before
@@ -2652,14 +2661,14 @@ const STATE: Ident<'static> = static_ident!("STATE");
 /// });
 /// // After
 /// const deserializeFoo = (pos) => {
-///   let { int32 } = STATE;
-///   return { start: int32[pos >> 2], end: int32[(pos >> 2) + 1] };
+///   let { int32 } = STATE, pos32 = pos >> 2;
+///   return { start: int32[pos32], end: int32[pos32 + 1] };
 /// };
 /// ```
 ///
 /// If the function body starts with a `let` declaration, the locals are added to the start of it
-/// (`let { int32 } = STATE, node = ...`), as the minifier would have done if they'd been there
-/// before minification.
+/// (`let { int32 } = STATE, pos32 = pos >> 2, node = ...`), as the minifier would have done
+/// if they'd been there before minification.
 ///
 /// This reduces size of bytecode, which V8 uses to decide what to inline. And V8 only needs to
 /// check the type of a local once, whereas it has to load and check `STATE.int32` again after
@@ -2696,11 +2705,11 @@ impl<'a> VisitMut<'a> for PostProcess<'a> {
         walk_mut::walk_function(self, func, flags);
         let counter = mem::replace(&mut self.counter, parent_counter);
 
-        let props = counter.props_to_localize();
-        if !props.is_empty() {
+        let locals = counter.locals();
+        if !locals.is_empty() {
             let body = func.body.as_mut().unwrap();
-            StateReadReplacer { ast: &self.ast, props: &props }.visit_function_body(body);
-            self.insert_declaration(&mut body.statements, &props);
+            StateReadReplacer { ast: &self.ast, locals: &locals }.visit_function_body(body);
+            self.insert_declaration(&mut body.statements, &locals);
         }
 
         self.counter.merge_nested(counter);
@@ -2711,16 +2720,16 @@ impl<'a> VisitMut<'a> for PostProcess<'a> {
         walk_mut::walk_arrow_function_expression(self, func);
         let counter = mem::replace(&mut self.counter, parent_counter);
 
-        let props = counter.props_to_localize();
-        if !props.is_empty() {
-            StateReadReplacer { ast: &self.ast, props: &props }
+        let locals = counter.locals();
+        if !locals.is_empty() {
+            StateReadReplacer { ast: &self.ast, locals: &locals }
                 .visit_arrow_function_body(&mut func.body);
             if let ArrowFunctionBody::FunctionBody(body) = &mut func.body {
-                self.insert_declaration(&mut body.statements, &props);
+                self.insert_declaration(&mut body.statements, &locals);
             } else {
                 // Convert expression body to block body, to make room for declaration.
                 // `() => expr` -> `() => { let { int32 } = STATE; return expr; }`.
-                let decl = self.create_declaration(&props);
+                let decl = self.create_declaration(&locals);
                 func.body.replace_with(|body| {
                     let ret = Statement::new_return_statement(
                         SPAN,
@@ -2758,6 +2767,8 @@ impl<'a> VisitMut<'a> for PostProcess<'a> {
     fn visit_expression(&mut self, expr: &mut Expression<'a>) {
         if let Some(prop) = state_prop_read(expr) {
             self.counter.add_read(prop);
+        } else if is_pos_shift(expr) {
+            self.counter.add_pos_shift();
         } else {
             walk_mut::walk_expression(self, expr);
         }
@@ -2774,6 +2785,12 @@ impl<'a> VisitMut<'a> for PostProcess<'a> {
             self.counter.has_write = true;
         }
 
+        if let SimpleAssignmentTarget::AssignmentTargetIdentifier(ident) = target
+            && ident.name == POS
+        {
+            self.counter.pos_write = true;
+        }
+
         walk_mut::walk_simple_assignment_target(self, target);
     }
 
@@ -2782,45 +2799,64 @@ impl<'a> VisitMut<'a> for PostProcess<'a> {
     }
 
     fn visit_binding_identifier(&mut self, ident: &mut BindingIdentifier<'a>) {
+        // Declaring a `pos` var in function body shadows the `pos` param, so treat as a write to it
+        if ident.name == POS && !self.counter.in_params {
+            self.counter.pos_write = true;
+        }
         self.counter.names.insert(ident.name);
     }
 }
 
 impl<'a> PostProcess<'a> {
-    /// Insert declaration of locals for `props` at start of a function body's statements.
+    /// Insert declaration of `locals` at start of a function body's statements.
     ///
     /// If first statement is a `let` declaration, add to start of it
-    /// (`let { int32 } = STATE, node = ...`).
-    /// Otherwise, insert a `let` declaration (`let { int32 } = STATE;`).
+    /// (`let { int32 } = STATE, pos32 = pos >> 2, node = ...`).
+    /// Otherwise, insert a `let` declaration (`let { int32 } = STATE, pos32 = pos >> 2;`).
     fn insert_declaration(
         &self,
         statements: &mut ArenaVec<'a, Statement<'a>>,
-        props: &[Ident<'a>],
+        locals: &Locals<'a>,
     ) {
         if let Some(Statement::VariableDeclaration(decl)) = statements.first_mut()
             && decl.kind == VariableDeclarationKind::Let
         {
-            decl.declarations.insert(0, self.create_declarator(props));
+            for (index, declarator) in self.create_declarators(locals).into_iter().enumerate() {
+                decl.declarations.insert(index, declarator);
+            }
         } else {
-            statements.insert(0, self.create_declaration(props));
+            statements.insert(0, self.create_declaration(locals));
         }
     }
 
-    /// Create `let` declaration of locals for `props` (`let { int32, uint8 } = STATE;`).
+    /// Create `let` declaration of `locals`
+    /// (`let { int32, uint8 } = STATE, pos32 = pos >> 2;`).
     ///
     /// V8 generates identical bytecode and machine code for `const` and `let`, and `let` is shorter.
-    fn create_declaration(&self, props: &[Ident<'a>]) -> Statement<'a> {
+    fn create_declaration(&self, locals: &Locals<'a>) -> Statement<'a> {
         Statement::new_variable_declaration(
             SPAN,
             VariableDeclarationKind::Let,
-            ArenaVec::from_array_in([self.create_declarator(props)], &self.ast),
+            self.create_declarators(locals),
             false,
             &self.ast,
         )
     }
 
-    /// Create declarator of locals for `props` (`{ int32, uint8 } = STATE`).
-    fn create_declarator(&self, props: &[Ident<'a>]) -> VariableDeclarator<'a> {
+    /// Create declarators of `locals` (`{ int32, uint8 } = STATE` and `pos32 = pos >> 2`).
+    fn create_declarators(&self, locals: &Locals<'a>) -> ArenaVec<'a, VariableDeclarator<'a>> {
+        let mut declarators = ArenaVec::new_in(&self.ast);
+        if !locals.props.is_empty() {
+            declarators.push(self.create_state_declarator(&locals.props));
+        }
+        if locals.pos32 {
+            declarators.push(self.create_pos32_declarator());
+        }
+        declarators
+    }
+
+    /// Create declarator of locals for `STATE` properties `props` (`{ int32, uint8 } = STATE`).
+    fn create_state_declarator(&self, props: &[Ident<'a>]) -> VariableDeclarator<'a> {
         let properties = ArenaVec::from_iter_in(
             props.iter().map(|&prop| {
                 BindingProperty::new(
@@ -2842,9 +2878,43 @@ impl<'a> PostProcess<'a> {
             &self.ast,
         )
     }
+
+    /// Create declarator of `pos32` local (`pos32 = pos >> 2`).
+    fn create_pos32_declarator(&self) -> VariableDeclarator<'a> {
+        let init = Expression::new_binary_expression(
+            SPAN,
+            Expression::new_identifier(SPAN, POS, &self.ast),
+            BinaryOperator::ShiftRight,
+            Expression::new_numeric_literal(SPAN, 2.0, None, &self.ast),
+            &self.ast,
+        );
+        VariableDeclarator::new(
+            SPAN,
+            BindingPattern::new_binding_identifier(SPAN, POS32, &self.ast),
+            None,
+            Some(init),
+            false,
+            &self.ast,
+        )
+    }
 }
 
-/// Reads of `STATE` properties in a function, for [`PostProcess`].
+/// Locals to add to a function, for [`PostProcess`].
+struct Locals<'a> {
+    /// `STATE` properties to move into locals
+    props: Vec<Ident<'a>>,
+    /// `true` if `pos >> 2` should be moved into a `pos32` local
+    pos32: bool,
+}
+
+impl Locals<'_> {
+    /// Returns `true` if there are no locals to add.
+    fn is_empty(&self) -> bool {
+        self.props.is_empty() && !self.pos32
+    }
+}
+
+/// Reads of `STATE` properties and `pos >> 2` expressions in a function, for [`PostProcess`].
 #[derive(Default)]
 struct StateReadCounter<'a> {
     /// `STATE` properties read in the function body, with number of reads, in order of first read.
@@ -2852,6 +2922,11 @@ struct StateReadCounter<'a> {
     reads: Vec<(Ident<'a>, u32)>,
     /// `true` if function, or a nested function, writes to `STATE`
     has_write: bool,
+    /// Number of `pos >> 2` expressions in the function body.
+    /// Does not include those in nested functions or in params.
+    pos_shift_count: u32,
+    /// `true` if function, or a nested function, writes to `pos` (or declares a `pos` var)
+    pos_write: bool,
     /// Names of all bindings and references in the function, including in nested functions
     names: IdentHashSet<'a>,
     /// `true` while visiting the function's params
@@ -2871,18 +2946,31 @@ impl<'a> StateReadCounter<'a> {
         }
     }
 
-    /// Get `STATE` properties which should be moved into locals: those read more than once,
-    /// and whose names don't clash with an existing binding or reference.
-    /// Returns an empty `Vec` if function writes to `STATE`.
-    fn props_to_localize(&self) -> Vec<Ident<'a>> {
-        if self.has_write {
-            return vec![];
+    /// Record a `pos >> 2` expression.
+    fn add_pos_shift(&mut self) {
+        if !self.in_params {
+            self.pos_shift_count += 1;
         }
-        self.reads
-            .iter()
-            .filter(|&&(prop, count)| count > 1 && !self.names.contains(&prop))
-            .map(|&(prop, _)| prop)
-            .collect()
+    }
+
+    /// Get locals to add to the function.
+    ///
+    /// * `STATE` properties which are read more than once, and whose names don't clash with
+    ///   an existing binding or reference. None if function writes to `STATE`.
+    /// * `pos32`, if `pos >> 2` occurs more than once, function doesn't write to `pos`,
+    ///   and `pos32` doesn't clash with an existing binding or reference.
+    fn locals(&self) -> Locals<'a> {
+        let props = if self.has_write {
+            vec![]
+        } else {
+            self.reads
+                .iter()
+                .filter(|&&(prop, count)| count > 1 && !self.names.contains(&prop))
+                .map(|&(prop, _)| prop)
+                .collect()
+        };
+        let pos32 = self.pos_shift_count > 1 && !self.pos_write && !self.names.contains(&POS32);
+        Locals { props, pos32 }
     }
 
     /// Add info from a nested function or class, which is relevant to the enclosing function.
@@ -2890,28 +2978,34 @@ impl<'a> StateReadCounter<'a> {
     /// Reads are not added, as nested function's reads don't use enclosing function's locals.
     fn merge_nested(&mut self, nested: Self) {
         self.has_write |= nested.has_write;
+        self.pos_write |= nested.pos_write;
         self.names.extend(nested.names);
     }
 }
 
-/// Visitor which replaces reads of `STATE` properties with references to locals,
-/// for [`PostProcess`].
+/// Visitor which replaces reads of `STATE` properties and `pos >> 2` expressions with references
+/// to locals, for [`PostProcess`].
 ///
 /// Does not enter nested functions or classes.
 struct StateReadReplacer<'a, 'r> {
     ast: &'r DummyAstBuilder<'a>,
-    /// Properties to replace
-    props: &'r [Ident<'a>],
+    /// Locals to replace with
+    locals: &'r Locals<'a>,
 }
 
 impl<'a> VisitMut<'a> for StateReadReplacer<'a, '_> {
     fn visit_expression(&mut self, expr: &mut Expression<'a>) {
         if let Some(prop) = state_prop_read(expr)
-            && self.props.contains(&prop)
+            && self.locals.props.contains(&prop)
         {
             *expr = Expression::new_identifier(SPAN, prop, self.ast);
             return;
         }
+        if self.locals.pos32 && is_pos_shift(expr) {
+            *expr = Expression::new_identifier(SPAN, POS32, self.ast);
+            return;
+        }
+
         walk_mut::walk_expression(self, expr);
     }
 
@@ -2937,4 +3031,18 @@ fn state_prop_read<'a>(expr: &Expression<'a>) -> Option<Ident<'a>> {
 /// Check if `expr` is a reference to `STATE`.
 fn is_state(expr: &Expression<'_>) -> bool {
     matches!(expr, Expression::Identifier(ident) if ident.name == STATE)
+}
+
+/// Check if `expr` is `pos >> 2`.
+fn is_pos_shift(expr: &Expression<'_>) -> bool {
+    if let Expression::BinaryExpression(binary) = expr
+        && binary.operator == BinaryOperator::ShiftRight
+        && let Expression::Identifier(left) = &binary.left
+        && left.name == POS
+        && let Expression::NumericLiteral(right) = &binary.right
+    {
+        right.value.to_bits() == 2.0f64.to_bits()
+    } else {
+        false
+    }
 }

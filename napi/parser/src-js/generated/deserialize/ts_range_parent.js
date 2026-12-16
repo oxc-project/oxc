@@ -66,8 +66,9 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
   },
   deserializeProgram = (pos) => {
     let { int32 } = STATE,
-      start = int32[pos >> 2],
-      end = int32[(pos >> 2) + 1],
+      pos32 = pos >> 2,
+      start = int32[pos32],
+      end = int32[pos32 + 1],
       program = (parent = {
         type: "Program",
         body: null,
@@ -181,10 +182,11 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
   },
   deserializeIdentifierName = (pos) => {
     let { int32 } = STATE,
+      pos32 = pos >> 2,
       start,
       end,
-      nameStrPos = int32[(pos >> 2) + 4],
-      nameStrLen = int32[(pos >> 2) + 6];
+      nameStrPos = int32[pos32 + 4],
+      nameStrLen = int32[pos32 + 6];
     return {
       type: "Identifier",
       decorators: [],
@@ -194,18 +196,19 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
           : deserializeStrSlow(nameStrPos, nameStrLen),
       optional: false,
       typeAnnotation: null,
-      start: (start = int32[pos >> 2]),
-      end: (end = int32[(pos >> 2) + 1]),
+      start: (start = int32[pos32]),
+      end: (end = int32[pos32 + 1]),
       range: [start, end],
       parent,
     };
   },
   deserializeIdentifierReference = (pos) => {
     let { int32 } = STATE,
+      pos32 = pos >> 2,
       start,
       end,
-      nameStrPos = int32[(pos >> 2) + 4],
-      nameStrLen = int32[(pos >> 2) + 6];
+      nameStrPos = int32[pos32 + 4],
+      nameStrLen = int32[pos32 + 6];
     return {
       type: "Identifier",
       decorators: [],
@@ -215,18 +218,19 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
           : deserializeStrSlow(nameStrPos, nameStrLen),
       optional: false,
       typeAnnotation: null,
-      start: (start = int32[pos >> 2]),
-      end: (end = int32[(pos >> 2) + 1]),
+      start: (start = int32[pos32]),
+      end: (end = int32[pos32 + 1]),
       range: [start, end],
       parent,
     };
   },
   deserializeBindingIdentifier = (pos) => {
     let { int32 } = STATE,
+      pos32 = pos >> 2,
       start,
       end,
-      nameStrPos = int32[(pos >> 2) + 4],
-      nameStrLen = int32[(pos >> 2) + 6];
+      nameStrPos = int32[pos32 + 4],
+      nameStrLen = int32[pos32 + 6];
     return {
       type: "Identifier",
       decorators: [],
@@ -236,18 +240,19 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
           : deserializeStrSlow(nameStrPos, nameStrLen),
       optional: false,
       typeAnnotation: null,
-      start: (start = int32[pos >> 2]),
-      end: (end = int32[(pos >> 2) + 1]),
+      start: (start = int32[pos32]),
+      end: (end = int32[pos32 + 1]),
       range: [start, end],
       parent,
     };
   },
   deserializeLabelIdentifier = (pos) => {
     let { int32 } = STATE,
+      pos32 = pos >> 2,
       start,
       end,
-      nameStrPos = int32[(pos >> 2) + 4],
-      nameStrLen = int32[(pos >> 2) + 6];
+      nameStrPos = int32[pos32 + 4],
+      nameStrLen = int32[pos32 + 6];
     return {
       type: "Identifier",
       decorators: [],
@@ -257,34 +262,36 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
           : deserializeStrSlow(nameStrPos, nameStrLen),
       optional: false,
       typeAnnotation: null,
-      start: (start = int32[pos >> 2]),
-      end: (end = int32[(pos >> 2) + 1]),
+      start: (start = int32[pos32]),
+      end: (end = int32[pos32 + 1]),
       range: [start, end],
       parent,
     };
   },
   deserializeThisExpression = (pos) => {
     let { int32 } = STATE,
+      pos32 = pos >> 2,
       start,
       end;
     return {
       type: "ThisExpression",
-      start: (start = int32[pos >> 2]),
-      end: (end = int32[(pos >> 2) + 1]),
+      start: (start = int32[pos32]),
+      end: (end = int32[pos32 + 1]),
       range: [start, end],
       parent,
     };
   },
   deserializeArrayExpression = (pos) => {
     let { int32 } = STATE,
+      pos32 = pos >> 2,
       start,
       end,
       previousParent = parent,
       node = (parent = {
         type: "ArrayExpression",
         elements: null,
-        start: (start = int32[pos >> 2]),
-        end: (end = int32[(pos >> 2) + 1]),
+        start: (start = int32[pos32]),
+        end: (end = int32[pos32 + 1]),
         range: [start, end],
         parent,
       });
@@ -394,14 +401,15 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
   deserializeElision = (pos) => null,
   deserializeObjectExpression = (pos) => {
     let { int32 } = STATE,
+      pos32 = pos >> 2,
       start,
       end,
       previousParent = parent,
       node = (parent = {
         type: "ObjectExpression",
         properties: null,
-        start: (start = int32[pos >> 2]),
-        end: (end = int32[(pos >> 2) + 1]),
+        start: (start = int32[pos32]),
+        end: (end = int32[pos32 + 1]),
         range: [start, end],
         parent,
       });
@@ -424,6 +432,7 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
   },
   deserializeObjectProperty = (pos) => {
     let { uint8, int32 } = STATE,
+      pos32 = pos >> 2,
       start,
       end,
       previousParent = parent,
@@ -436,8 +445,8 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         shorthand: uint8[pos + 12] !== 0,
         computed: uint8[pos + 16] < 64,
         optional: false,
-        start: (start = int32[pos >> 2]),
-        end: (end = int32[(pos >> 2) + 1]),
+        start: (start = int32[pos32]),
+        end: (end = int32[pos32 + 1]),
         range: [start, end],
         parent,
       });
@@ -448,6 +457,7 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
   },
   deserializeObjectMethodProperty = (pos) => {
     let { uint8, int32 } = STATE,
+      pos32 = pos >> 2,
       start,
       end,
       previousParent = parent,
@@ -460,13 +470,13 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         shorthand: false,
         computed: uint8[pos + 16] < 64,
         optional: false,
-        start: (start = int32[pos >> 2]),
-        end: (end = int32[(pos >> 2) + 1]),
+        start: (start = int32[pos32]),
+        end: (end = int32[pos32 + 1]),
         range: [start, end],
         parent,
       });
     node.key = deserializePropertyKey(pos + 16);
-    node.value = deserializeFunction(int32[(pos >> 2) + 8]);
+    node.value = deserializeFunction(int32[pos32 + 8]);
     parent = previousParent;
     return node;
   },
@@ -589,6 +599,7 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
   },
   deserializeTemplateLiteral = (pos) => {
     let { int32 } = STATE,
+      pos32 = pos >> 2,
       start,
       end,
       previousParent = parent,
@@ -596,8 +607,8 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         type: "TemplateLiteral",
         quasis: null,
         expressions: null,
-        start: (start = int32[pos >> 2]),
-        end: (end = int32[(pos >> 2) + 1]),
+        start: (start = int32[pos32]),
+        end: (end = int32[pos32 + 1]),
         range: [start, end],
         parent,
       });
@@ -608,6 +619,7 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
   },
   deserializeTaggedTemplateExpression = (pos) => {
     let { int32 } = STATE,
+      pos32 = pos >> 2,
       start,
       end,
       previousParent = parent,
@@ -616,8 +628,8 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         tag: null,
         typeArguments: null,
         quasi: null,
-        start: (start = int32[pos >> 2]),
-        end: (end = int32[(pos >> 2) + 1]),
+        start: (start = int32[pos32]),
+        end: (end = int32[pos32 + 1]),
         range: [start, end],
         parent,
       });
@@ -629,9 +641,10 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
   },
   deserializeTemplateElement = (pos) => {
     let { int32 } = STATE,
+      pos32 = pos >> 2,
       tail = STATE.uint8[pos + 12] !== 0,
-      start = int32[pos >> 2] - 1,
-      end = int32[(pos >> 2) + 1] + 2 - tail;
+      start = int32[pos32] - 1,
+      end = int32[pos32 + 1] + 2 - tail;
     return {
       type: "TemplateElement",
       value: deserializeTemplateElementValue(pos + 16),
@@ -644,8 +657,9 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
   },
   deserializeTemplateElementValue = (pos) => {
     let { int32 } = STATE,
-      rawStrPos = int32[pos >> 2],
-      rawStrLen = int32[(pos >> 2) + 2];
+      pos32 = pos >> 2,
+      rawStrPos = int32[pos32],
+      rawStrLen = int32[pos32 + 2];
     return {
       raw:
         rawStrPos >= STATE.lastNonAsciiCharEndPos
@@ -656,6 +670,7 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
   },
   deserializeComputedMemberExpression = (pos) => {
     let { int32 } = STATE,
+      pos32 = pos >> 2,
       start,
       end,
       previousParent = parent,
@@ -665,8 +680,8 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         property: null,
         optional: STATE.uint8[pos + 12] !== 0,
         computed: true,
-        start: (start = int32[pos >> 2]),
-        end: (end = int32[(pos >> 2) + 1]),
+        start: (start = int32[pos32]),
+        end: (end = int32[pos32 + 1]),
         range: [start, end],
         parent,
       });
@@ -677,6 +692,7 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
   },
   deserializeStaticMemberExpression = (pos) => {
     let { int32 } = STATE,
+      pos32 = pos >> 2,
       start,
       end,
       previousParent = parent,
@@ -686,8 +702,8 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         property: null,
         optional: STATE.uint8[pos + 12] !== 0,
         computed: false,
-        start: (start = int32[pos >> 2]),
-        end: (end = int32[(pos >> 2) + 1]),
+        start: (start = int32[pos32]),
+        end: (end = int32[pos32 + 1]),
         range: [start, end],
         parent,
       });
@@ -698,6 +714,7 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
   },
   deserializePrivateFieldExpression = (pos) => {
     let { int32 } = STATE,
+      pos32 = pos >> 2,
       start,
       end,
       previousParent = parent,
@@ -707,8 +724,8 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         property: null,
         optional: STATE.uint8[pos + 12] !== 0,
         computed: false,
-        start: (start = int32[pos >> 2]),
-        end: (end = int32[(pos >> 2) + 1]),
+        start: (start = int32[pos32]),
+        end: (end = int32[pos32 + 1]),
         range: [start, end],
         parent,
       });
@@ -719,6 +736,7 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
   },
   deserializeCallExpression = (pos) => {
     let { int32 } = STATE,
+      pos32 = pos >> 2,
       start,
       end,
       previousParent = parent,
@@ -728,8 +746,8 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         typeArguments: null,
         arguments: null,
         optional: STATE.uint8[pos + 12] !== 0,
-        start: (start = int32[pos >> 2]),
-        end: (end = int32[(pos >> 2) + 1]),
+        start: (start = int32[pos32]),
+        end: (end = int32[pos32 + 1]),
         range: [start, end],
         parent,
       });
@@ -741,6 +759,7 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
   },
   deserializeNewExpression = (pos) => {
     let { int32 } = STATE,
+      pos32 = pos >> 2,
       start,
       end,
       previousParent = parent,
@@ -749,8 +768,8 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         callee: null,
         typeArguments: null,
         arguments: null,
-        start: (start = int32[pos >> 2]),
-        end: (end = int32[(pos >> 2) + 1]),
+        start: (start = int32[pos32]),
+        end: (end = int32[pos32 + 1]),
         range: [start, end],
         parent,
       });
@@ -762,6 +781,7 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
   },
   deserializeImportMeta = (pos) => {
     let { int32 } = STATE,
+      pos32 = pos >> 2,
       start,
       end,
       previousParent = parent,
@@ -769,13 +789,13 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         type: "MetaProperty",
         meta: null,
         property: null,
-        start: (start = int32[pos >> 2]),
-        end: (end = int32[(pos >> 2) + 1]),
+        start: (start = int32[pos32]),
+        end: (end = int32[pos32 + 1]),
         range: [start, end],
         parent,
       }),
-      importStart = int32[pos >> 2],
-      importEnd = int32[(pos >> 2) + 1] === 0 ? 0 : importStart + 6,
+      importStart = int32[pos32],
+      importEnd = int32[pos32 + 1] === 0 ? 0 : importStart + 6,
       importIdent = {
         type: "Identifier",
         decorators: [],
@@ -787,7 +807,7 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         range: [importStart, importEnd],
         parent,
       },
-      metaEnd = int32[(pos >> 2) + 1],
+      metaEnd = int32[pos32 + 1],
       metaStart = metaEnd === 0 ? 0 : metaEnd - 4,
       metaIdent = {
         type: "Identifier",
@@ -807,6 +827,7 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
   },
   deserializeNewTarget = (pos) => {
     let { int32 } = STATE,
+      pos32 = pos >> 2,
       start,
       end,
       previousParent = parent,
@@ -814,13 +835,13 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         type: "MetaProperty",
         meta: null,
         property: null,
-        start: (start = int32[pos >> 2]),
-        end: (end = int32[(pos >> 2) + 1]),
+        start: (start = int32[pos32]),
+        end: (end = int32[pos32 + 1]),
         range: [start, end],
         parent,
       }),
-      newStart = int32[pos >> 2],
-      newEnd = int32[(pos >> 2) + 1] === 0 ? 0 : newStart + 3,
+      newStart = int32[pos32],
+      newEnd = int32[pos32 + 1] === 0 ? 0 : newStart + 3,
       newIdent = {
         type: "Identifier",
         decorators: [],
@@ -832,7 +853,7 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         range: [newStart, newEnd],
         parent,
       },
-      targetEnd = int32[(pos >> 2) + 1],
+      targetEnd = int32[pos32 + 1],
       targetStart = targetEnd === 0 ? 0 : targetEnd - 6,
       targetIdent = {
         type: "Identifier",
@@ -852,14 +873,15 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
   },
   deserializeSpreadElement = (pos) => {
     let { int32 } = STATE,
+      pos32 = pos >> 2,
       start,
       end,
       previousParent = parent,
       node = (parent = {
         type: "SpreadElement",
         argument: null,
-        start: (start = int32[pos >> 2]),
-        end: (end = int32[(pos >> 2) + 1]),
+        start: (start = int32[pos32]),
+        end: (end = int32[pos32 + 1]),
         range: [start, end],
         parent,
       });
@@ -966,6 +988,7 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
   },
   deserializeUpdateExpression = (pos) => {
     let { int32 } = STATE,
+      pos32 = pos >> 2,
       start,
       end,
       previousParent = parent,
@@ -974,8 +997,8 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         operator: deserializeUpdateOperator(pos + 12),
         prefix: STATE.uint8[pos + 13] !== 0,
         argument: null,
-        start: (start = int32[pos >> 2]),
-        end: (end = int32[(pos >> 2) + 1]),
+        start: (start = int32[pos32]),
+        end: (end = int32[pos32 + 1]),
         range: [start, end],
         parent,
       });
@@ -985,6 +1008,7 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
   },
   deserializeUnaryExpression = (pos) => {
     let { int32 } = STATE,
+      pos32 = pos >> 2,
       start,
       end,
       previousParent = parent,
@@ -993,8 +1017,8 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         operator: deserializeUnaryOperator(pos + 12),
         argument: null,
         prefix: true,
-        start: (start = int32[pos >> 2]),
-        end: (end = int32[(pos >> 2) + 1]),
+        start: (start = int32[pos32]),
+        end: (end = int32[pos32 + 1]),
         range: [start, end],
         parent,
       });
@@ -1004,6 +1028,7 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
   },
   deserializeBinaryExpression = (pos) => {
     let { int32 } = STATE,
+      pos32 = pos >> 2,
       start,
       end,
       previousParent = parent,
@@ -1012,8 +1037,8 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         left: null,
         operator: deserializeBinaryOperator(pos + 12),
         right: null,
-        start: (start = int32[pos >> 2]),
-        end: (end = int32[(pos >> 2) + 1]),
+        start: (start = int32[pos32]),
+        end: (end = int32[pos32 + 1]),
         range: [start, end],
         parent,
       });
@@ -1024,6 +1049,7 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
   },
   deserializePrivateInExpression = (pos) => {
     let { int32 } = STATE,
+      pos32 = pos >> 2,
       start,
       end,
       previousParent = parent,
@@ -1032,8 +1058,8 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         left: null,
         operator: "in",
         right: null,
-        start: (start = int32[pos >> 2]),
-        end: (end = int32[(pos >> 2) + 1]),
+        start: (start = int32[pos32]),
+        end: (end = int32[pos32 + 1]),
         range: [start, end],
         parent,
       });
@@ -1044,6 +1070,7 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
   },
   deserializeLogicalExpression = (pos) => {
     let { int32 } = STATE,
+      pos32 = pos >> 2,
       start,
       end,
       previousParent = parent,
@@ -1052,8 +1079,8 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         left: null,
         operator: deserializeLogicalOperator(pos + 12),
         right: null,
-        start: (start = int32[pos >> 2]),
-        end: (end = int32[(pos >> 2) + 1]),
+        start: (start = int32[pos32]),
+        end: (end = int32[pos32 + 1]),
         range: [start, end],
         parent,
       });
@@ -1064,6 +1091,7 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
   },
   deserializeConditionalExpression = (pos) => {
     let { int32 } = STATE,
+      pos32 = pos >> 2,
       start,
       end,
       previousParent = parent,
@@ -1072,8 +1100,8 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         test: null,
         consequent: null,
         alternate: null,
-        start: (start = int32[pos >> 2]),
-        end: (end = int32[(pos >> 2) + 1]),
+        start: (start = int32[pos32]),
+        end: (end = int32[pos32 + 1]),
         range: [start, end],
         parent,
       });
@@ -1085,6 +1113,7 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
   },
   deserializeAssignmentExpression = (pos) => {
     let { int32 } = STATE,
+      pos32 = pos >> 2,
       start,
       end,
       previousParent = parent,
@@ -1093,8 +1122,8 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         operator: deserializeAssignmentOperator(pos + 12),
         left: null,
         right: null,
-        start: (start = int32[pos >> 2]),
-        end: (end = int32[(pos >> 2) + 1]),
+        start: (start = int32[pos32]),
+        end: (end = int32[pos32 + 1]),
         range: [start, end],
         parent,
       });
@@ -1155,6 +1184,7 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
   },
   deserializeArrayAssignmentTarget = (pos) => {
     let { int32 } = STATE,
+      pos32 = pos >> 2,
       start,
       end,
       previousParent = parent,
@@ -1164,8 +1194,8 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         elements: null,
         optional: false,
         typeAnnotation: null,
-        start: (start = int32[pos >> 2]),
-        end: (end = int32[(pos >> 2) + 1]),
+        start: (start = int32[pos32]),
+        end: (end = int32[pos32 + 1]),
         range: [start, end],
         parent,
       }),
@@ -1178,6 +1208,7 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
   },
   deserializeObjectAssignmentTarget = (pos) => {
     let { int32 } = STATE,
+      pos32 = pos >> 2,
       start,
       end,
       previousParent = parent,
@@ -1187,8 +1218,8 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         properties: null,
         optional: false,
         typeAnnotation: null,
-        start: (start = int32[pos >> 2]),
-        end: (end = int32[(pos >> 2) + 1]),
+        start: (start = int32[pos32]),
+        end: (end = int32[pos32 + 1]),
         range: [start, end],
         parent,
       }),
@@ -1201,6 +1232,7 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
   },
   deserializeAssignmentTargetRest = (pos) => {
     let { int32 } = STATE,
+      pos32 = pos >> 2,
       start,
       end,
       previousParent = parent,
@@ -1211,8 +1243,8 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         optional: false,
         typeAnnotation: null,
         value: null,
-        start: (start = int32[pos >> 2]),
-        end: (end = int32[(pos >> 2) + 1]),
+        start: (start = int32[pos32]),
+        end: (end = int32[pos32 + 1]),
         range: [start, end],
         parent,
       });
@@ -1282,6 +1314,7 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
   },
   deserializeAssignmentTargetWithDefault = (pos) => {
     let { int32 } = STATE,
+      pos32 = pos >> 2,
       start,
       end,
       previousParent = parent,
@@ -1292,8 +1325,8 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         right: null,
         optional: false,
         typeAnnotation: null,
-        start: (start = int32[pos >> 2]),
-        end: (end = int32[(pos >> 2) + 1]),
+        start: (start = int32[pos32]),
+        end: (end = int32[pos32 + 1]),
         range: [start, end],
         parent,
       });
@@ -1315,8 +1348,9 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
   },
   deserializeAssignmentTargetPropertyIdentifier = (pos) => {
     let { int32 } = STATE,
-      start = int32[pos >> 2],
-      end = int32[(pos >> 2) + 1],
+      pos32 = pos >> 2,
+      start = int32[pos32],
+      end = int32[pos32 + 1],
       previousParent = parent,
       node = (parent = {
         type: "Property",
@@ -1372,6 +1406,7 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
   },
   deserializeAssignmentTargetPropertyProperty = (pos) => {
     let { int32 } = STATE,
+      pos32 = pos >> 2,
       start,
       end,
       previousParent = parent,
@@ -1384,8 +1419,8 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         shorthand: false,
         computed: STATE.uint8[pos + 16] < 64,
         optional: false,
-        start: (start = int32[pos >> 2]),
-        end: (end = int32[(pos >> 2) + 1]),
+        start: (start = int32[pos32]),
+        end: (end = int32[pos32 + 1]),
         range: [start, end],
         parent,
       });
@@ -1396,14 +1431,15 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
   },
   deserializeSequenceExpression = (pos) => {
     let { int32 } = STATE,
+      pos32 = pos >> 2,
       start,
       end,
       previousParent = parent,
       node = (parent = {
         type: "SequenceExpression",
         expressions: null,
-        start: (start = int32[pos >> 2]),
-        end: (end = int32[(pos >> 2) + 1]),
+        start: (start = int32[pos32]),
+        end: (end = int32[pos32 + 1]),
         range: [start, end],
         parent,
       });
@@ -1413,26 +1449,28 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
   },
   deserializeSuper = (pos) => {
     let { int32 } = STATE,
+      pos32 = pos >> 2,
       start,
       end;
     return {
       type: "Super",
-      start: (start = int32[pos >> 2]),
-      end: (end = int32[(pos >> 2) + 1]),
+      start: (start = int32[pos32]),
+      end: (end = int32[pos32 + 1]),
       range: [start, end],
       parent,
     };
   },
   deserializeAwaitExpression = (pos) => {
     let { int32 } = STATE,
+      pos32 = pos >> 2,
       start,
       end,
       previousParent = parent,
       node = (parent = {
         type: "AwaitExpression",
         argument: null,
-        start: (start = int32[pos >> 2]),
-        end: (end = int32[(pos >> 2) + 1]),
+        start: (start = int32[pos32]),
+        end: (end = int32[pos32 + 1]),
         range: [start, end],
         parent,
       });
@@ -1442,14 +1480,15 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
   },
   deserializeChainExpression = (pos) => {
     let { int32 } = STATE,
+      pos32 = pos >> 2,
       start,
       end,
       previousParent = parent,
       node = (parent = {
         type: "ChainExpression",
         expression: null,
-        start: (start = int32[pos >> 2]),
-        end: (end = int32[(pos >> 2) + 1]),
+        start: (start = int32[pos32]),
+        end: (end = int32[pos32 + 1]),
         range: [start, end],
         parent,
       });
@@ -1476,6 +1515,7 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
   },
   deserializeParenthesizedExpression = (pos) => {
     let { int32 } = STATE,
+      pos32 = pos >> 2,
       node;
     {
       let start,
@@ -1484,8 +1524,8 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
       node = parent = {
         type: "ParenthesizedExpression",
         expression: null,
-        start: (start = int32[pos >> 2]),
-        end: (end = int32[(pos >> 2) + 1]),
+        start: (start = int32[pos32]),
+        end: (end = int32[pos32 + 1]),
         range: [start, end],
         parent,
       };
@@ -1575,10 +1615,11 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
   },
   deserializeDirective = (pos) => {
     let { int32 } = STATE,
+      pos32 = pos >> 2,
       start,
       end,
-      directiveStrPos = int32[(pos >> 2) + 16],
-      directiveStrLen = int32[(pos >> 2) + 18],
+      directiveStrPos = int32[pos32 + 16],
+      directiveStrLen = int32[pos32 + 18],
       previousParent = parent,
       node = (parent = {
         type: "ExpressionStatement",
@@ -1587,8 +1628,8 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
           directiveStrPos >= STATE.lastNonAsciiCharEndPos
             ? STATE.sourceTextLatin.substr(directiveStrPos - STATE.sourceStartPos, directiveStrLen)
             : deserializeStrSlow(directiveStrPos, directiveStrLen),
-        start: (start = int32[pos >> 2]),
-        end: (end = int32[(pos >> 2) + 1]),
+        start: (start = int32[pos32]),
+        end: (end = int32[pos32 + 1]),
         range: [start, end],
         parent,
       });
@@ -1598,32 +1639,34 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
   },
   deserializeHashbang = (pos) => {
     let { int32 } = STATE,
+      pos32 = pos >> 2,
       start,
       end,
-      valueStrPos = int32[(pos >> 2) + 4],
-      valueStrLen = int32[(pos >> 2) + 6];
+      valueStrPos = int32[pos32 + 4],
+      valueStrLen = int32[pos32 + 6];
     return {
       type: "Hashbang",
       value:
         valueStrPos >= STATE.lastNonAsciiCharEndPos
           ? STATE.sourceTextLatin.substr(valueStrPos - STATE.sourceStartPos, valueStrLen)
           : deserializeStrSlow(valueStrPos, valueStrLen),
-      start: (start = int32[pos >> 2]),
-      end: (end = int32[(pos >> 2) + 1]),
+      start: (start = int32[pos32]),
+      end: (end = int32[pos32 + 1]),
       range: [start, end],
       parent,
     };
   },
   deserializeBlockStatement = (pos) => {
     let { int32 } = STATE,
+      pos32 = pos >> 2,
       start,
       end,
       previousParent = parent,
       node = (parent = {
         type: "BlockStatement",
         body: null,
-        start: (start = int32[pos >> 2]),
-        end: (end = int32[(pos >> 2) + 1]),
+        start: (start = int32[pos32]),
+        end: (end = int32[pos32 + 1]),
         range: [start, end],
         parent,
       });
@@ -1660,6 +1703,7 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
   },
   deserializeVariableDeclaration = (pos) => {
     let { int32 } = STATE,
+      pos32 = pos >> 2,
       start,
       end,
       previousParent = parent,
@@ -1668,8 +1712,8 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         kind: deserializeVariableDeclarationKind(pos + 12),
         declarations: null,
         declare: STATE.uint8[pos + 13] !== 0,
-        start: (start = int32[pos >> 2]),
-        end: (end = int32[(pos >> 2) + 1]),
+        start: (start = int32[pos32]),
+        end: (end = int32[pos32 + 1]),
         range: [start, end],
         parent,
       });
@@ -1695,6 +1739,7 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
   },
   deserializeVariableDeclarator = (pos) => {
     let { int32 } = STATE,
+      pos32 = pos >> 2,
       start,
       end,
       previousParent = parent,
@@ -1703,8 +1748,8 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         id: null,
         init: null,
         definite: STATE.uint8[pos + 12] !== 0,
-        start: (start = int32[pos >> 2]),
-        end: (end = int32[(pos >> 2) + 1]),
+        start: (start = int32[pos32]),
+        end: (end = int32[pos32 + 1]),
         range: [start, end],
         parent,
       }),
@@ -1726,18 +1771,20 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
   },
   deserializeEmptyStatement = (pos) => {
     let { int32 } = STATE,
+      pos32 = pos >> 2,
       start,
       end;
     return {
       type: "EmptyStatement",
-      start: (start = int32[pos >> 2]),
-      end: (end = int32[(pos >> 2) + 1]),
+      start: (start = int32[pos32]),
+      end: (end = int32[pos32 + 1]),
       range: [start, end],
       parent,
     };
   },
   deserializeExpressionStatement = (pos) => {
     let { int32 } = STATE,
+      pos32 = pos >> 2,
       start,
       end,
       previousParent = parent,
@@ -1745,8 +1792,8 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         type: "ExpressionStatement",
         expression: null,
         directive: null,
-        start: (start = int32[pos >> 2]),
-        end: (end = int32[(pos >> 2) + 1]),
+        start: (start = int32[pos32]),
+        end: (end = int32[pos32 + 1]),
         range: [start, end],
         parent,
       });
@@ -1756,6 +1803,7 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
   },
   deserializeIfStatement = (pos) => {
     let { int32 } = STATE,
+      pos32 = pos >> 2,
       start,
       end,
       previousParent = parent,
@@ -1764,8 +1812,8 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         test: null,
         consequent: null,
         alternate: null,
-        start: (start = int32[pos >> 2]),
-        end: (end = int32[(pos >> 2) + 1]),
+        start: (start = int32[pos32]),
+        end: (end = int32[pos32 + 1]),
         range: [start, end],
         parent,
       });
@@ -1777,6 +1825,7 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
   },
   deserializeDoWhileStatement = (pos) => {
     let { int32 } = STATE,
+      pos32 = pos >> 2,
       start,
       end,
       previousParent = parent,
@@ -1784,8 +1833,8 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         type: "DoWhileStatement",
         body: null,
         test: null,
-        start: (start = int32[pos >> 2]),
-        end: (end = int32[(pos >> 2) + 1]),
+        start: (start = int32[pos32]),
+        end: (end = int32[pos32 + 1]),
         range: [start, end],
         parent,
       });
@@ -1796,6 +1845,7 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
   },
   deserializeWhileStatement = (pos) => {
     let { int32 } = STATE,
+      pos32 = pos >> 2,
       start,
       end,
       previousParent = parent,
@@ -1803,8 +1853,8 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         type: "WhileStatement",
         test: null,
         body: null,
-        start: (start = int32[pos >> 2]),
-        end: (end = int32[(pos >> 2) + 1]),
+        start: (start = int32[pos32]),
+        end: (end = int32[pos32 + 1]),
         range: [start, end],
         parent,
       });
@@ -1815,6 +1865,7 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
   },
   deserializeForStatement = (pos) => {
     let { int32 } = STATE,
+      pos32 = pos >> 2,
       start,
       end,
       previousParent = parent,
@@ -1824,8 +1875,8 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         test: null,
         update: null,
         body: null,
-        start: (start = int32[pos >> 2]),
-        end: (end = int32[(pos >> 2) + 1]),
+        start: (start = int32[pos32]),
+        end: (end = int32[pos32 + 1]),
         range: [start, end],
         parent,
       });
@@ -1935,6 +1986,7 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
   },
   deserializeForInStatement = (pos) => {
     let { int32 } = STATE,
+      pos32 = pos >> 2,
       start,
       end,
       previousParent = parent,
@@ -1943,8 +1995,8 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         left: null,
         right: null,
         body: null,
-        start: (start = int32[pos >> 2]),
-        end: (end = int32[(pos >> 2) + 1]),
+        start: (start = int32[pos32]),
+        end: (end = int32[pos32 + 1]),
         range: [start, end],
         parent,
       });
@@ -1985,6 +2037,7 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
   },
   deserializeForOfStatement = (pos) => {
     let { int32 } = STATE,
+      pos32 = pos >> 2,
       start,
       end,
       previousParent = parent,
@@ -1994,8 +2047,8 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         left: null,
         right: null,
         body: null,
-        start: (start = int32[pos >> 2]),
-        end: (end = int32[(pos >> 2) + 1]),
+        start: (start = int32[pos32]),
+        end: (end = int32[pos32 + 1]),
         range: [start, end],
         parent,
       });
@@ -2007,14 +2060,15 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
   },
   deserializeContinueStatement = (pos) => {
     let { int32 } = STATE,
+      pos32 = pos >> 2,
       start,
       end,
       previousParent = parent,
       node = (parent = {
         type: "ContinueStatement",
         label: null,
-        start: (start = int32[pos >> 2]),
-        end: (end = int32[(pos >> 2) + 1]),
+        start: (start = int32[pos32]),
+        end: (end = int32[pos32 + 1]),
         range: [start, end],
         parent,
       });
@@ -2024,14 +2078,15 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
   },
   deserializeBreakStatement = (pos) => {
     let { int32 } = STATE,
+      pos32 = pos >> 2,
       start,
       end,
       previousParent = parent,
       node = (parent = {
         type: "BreakStatement",
         label: null,
-        start: (start = int32[pos >> 2]),
-        end: (end = int32[(pos >> 2) + 1]),
+        start: (start = int32[pos32]),
+        end: (end = int32[pos32 + 1]),
         range: [start, end],
         parent,
       });
@@ -2041,14 +2096,15 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
   },
   deserializeReturnStatement = (pos) => {
     let { int32 } = STATE,
+      pos32 = pos >> 2,
       start,
       end,
       previousParent = parent,
       node = (parent = {
         type: "ReturnStatement",
         argument: null,
-        start: (start = int32[pos >> 2]),
-        end: (end = int32[(pos >> 2) + 1]),
+        start: (start = int32[pos32]),
+        end: (end = int32[pos32 + 1]),
         range: [start, end],
         parent,
       });
@@ -2058,6 +2114,7 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
   },
   deserializeWithStatement = (pos) => {
     let { int32 } = STATE,
+      pos32 = pos >> 2,
       start,
       end,
       previousParent = parent,
@@ -2065,8 +2122,8 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         type: "WithStatement",
         object: null,
         body: null,
-        start: (start = int32[pos >> 2]),
-        end: (end = int32[(pos >> 2) + 1]),
+        start: (start = int32[pos32]),
+        end: (end = int32[pos32 + 1]),
         range: [start, end],
         parent,
       });
@@ -2077,6 +2134,7 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
   },
   deserializeSwitchStatement = (pos) => {
     let { int32 } = STATE,
+      pos32 = pos >> 2,
       start,
       end,
       previousParent = parent,
@@ -2084,8 +2142,8 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         type: "SwitchStatement",
         discriminant: null,
         cases: null,
-        start: (start = int32[pos >> 2]),
-        end: (end = int32[(pos >> 2) + 1]),
+        start: (start = int32[pos32]),
+        end: (end = int32[pos32 + 1]),
         range: [start, end],
         parent,
       });
@@ -2096,6 +2154,7 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
   },
   deserializeSwitchCase = (pos) => {
     let { int32 } = STATE,
+      pos32 = pos >> 2,
       start,
       end,
       previousParent = parent,
@@ -2103,8 +2162,8 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         type: "SwitchCase",
         test: null,
         consequent: null,
-        start: (start = int32[pos >> 2]),
-        end: (end = int32[(pos >> 2) + 1]),
+        start: (start = int32[pos32]),
+        end: (end = int32[pos32 + 1]),
         range: [start, end],
         parent,
       });
@@ -2115,6 +2174,7 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
   },
   deserializeLabeledStatement = (pos) => {
     let { int32 } = STATE,
+      pos32 = pos >> 2,
       start,
       end,
       previousParent = parent,
@@ -2122,8 +2182,8 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         type: "LabeledStatement",
         label: null,
         body: null,
-        start: (start = int32[pos >> 2]),
-        end: (end = int32[(pos >> 2) + 1]),
+        start: (start = int32[pos32]),
+        end: (end = int32[pos32 + 1]),
         range: [start, end],
         parent,
       });
@@ -2134,14 +2194,15 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
   },
   deserializeThrowStatement = (pos) => {
     let { int32 } = STATE,
+      pos32 = pos >> 2,
       start,
       end,
       previousParent = parent,
       node = (parent = {
         type: "ThrowStatement",
         argument: null,
-        start: (start = int32[pos >> 2]),
-        end: (end = int32[(pos >> 2) + 1]),
+        start: (start = int32[pos32]),
+        end: (end = int32[pos32 + 1]),
         range: [start, end],
         parent,
       });
@@ -2151,6 +2212,7 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
   },
   deserializeTryStatement = (pos) => {
     let { int32 } = STATE,
+      pos32 = pos >> 2,
       start,
       end,
       previousParent = parent,
@@ -2159,12 +2221,12 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         block: null,
         handler: null,
         finalizer: null,
-        start: (start = int32[pos >> 2]),
-        end: (end = int32[(pos >> 2) + 1]),
+        start: (start = int32[pos32]),
+        end: (end = int32[pos32 + 1]),
         range: [start, end],
         parent,
       });
-    node.block = deserializeBlockStatement(int32[(pos >> 2) + 4]);
+    node.block = deserializeBlockStatement(int32[pos32 + 4]);
     node.handler = deserializeOptionBoxCatchClause(pos + 24);
     node.finalizer = deserializeOptionBoxBlockStatement(pos + 32);
     parent = previousParent;
@@ -2172,6 +2234,7 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
   },
   deserializeCatchClause = (pos) => {
     let { int32 } = STATE,
+      pos32 = pos >> 2,
       start,
       end,
       previousParent = parent,
@@ -2179,13 +2242,13 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         type: "CatchClause",
         param: null,
         body: null,
-        start: (start = int32[pos >> 2]),
-        end: (end = int32[(pos >> 2) + 1]),
+        start: (start = int32[pos32]),
+        end: (end = int32[pos32 + 1]),
         range: [start, end],
         parent,
       });
     node.param = deserializeOptionCatchParameter(pos + 16);
-    node.body = deserializeBlockStatement(int32[(pos >> 2) + 14]);
+    node.body = deserializeBlockStatement(int32[pos32 + 14]);
     parent = previousParent;
     return node;
   },
@@ -2206,12 +2269,13 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
   },
   deserializeDebuggerStatement = (pos) => {
     let { int32 } = STATE,
+      pos32 = pos >> 2,
       start,
       end;
     return {
       type: "DebuggerStatement",
-      start: (start = int32[pos >> 2]),
-      end: (end = int32[(pos >> 2) + 1]),
+      start: (start = int32[pos32]),
+      end: (end = int32[pos32 + 1]),
       range: [start, end],
       parent,
     };
@@ -2233,6 +2297,7 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
   },
   deserializeAssignmentPattern = (pos) => {
     let { int32 } = STATE,
+      pos32 = pos >> 2,
       start,
       end,
       previousParent = parent,
@@ -2243,8 +2308,8 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         right: null,
         optional: false,
         typeAnnotation: null,
-        start: (start = int32[pos >> 2]),
-        end: (end = int32[(pos >> 2) + 1]),
+        start: (start = int32[pos32]),
+        end: (end = int32[pos32 + 1]),
         range: [start, end],
         parent,
       });
@@ -2255,6 +2320,7 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
   },
   deserializeObjectPattern = (pos) => {
     let { int32 } = STATE,
+      pos32 = pos >> 2,
       start,
       end,
       previousParent = parent,
@@ -2264,8 +2330,8 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         properties: null,
         optional: false,
         typeAnnotation: null,
-        start: (start = int32[pos >> 2]),
-        end: (end = int32[(pos >> 2) + 1]),
+        start: (start = int32[pos32]),
+        end: (end = int32[pos32 + 1]),
         range: [start, end],
         parent,
       }),
@@ -2278,6 +2344,7 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
   },
   deserializeBindingProperty = (pos) => {
     let { uint8, int32 } = STATE,
+      pos32 = pos >> 2,
       start,
       end,
       previousParent = parent,
@@ -2290,8 +2357,8 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         shorthand: uint8[pos + 12] !== 0,
         computed: uint8[pos + 16] < 64,
         optional: false,
-        start: (start = int32[pos >> 2]),
-        end: (end = int32[(pos >> 2) + 1]),
+        start: (start = int32[pos32]),
+        end: (end = int32[pos32 + 1]),
         range: [start, end],
         parent,
       });
@@ -2302,6 +2369,7 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
   },
   deserializeArrayPattern = (pos) => {
     let { int32 } = STATE,
+      pos32 = pos >> 2,
       start,
       end,
       previousParent = parent,
@@ -2311,8 +2379,8 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         elements: null,
         optional: false,
         typeAnnotation: null,
-        start: (start = int32[pos >> 2]),
-        end: (end = int32[(pos >> 2) + 1]),
+        start: (start = int32[pos32]),
+        end: (end = int32[pos32 + 1]),
         range: [start, end],
         parent,
       }),
@@ -2342,6 +2410,7 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
   },
   deserializeBindingRestElement = (pos) => {
     let { int32 } = STATE,
+      pos32 = pos >> 2,
       start,
       end,
       previousParent = parent,
@@ -2352,8 +2421,8 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         optional: false,
         typeAnnotation: null,
         value: null,
-        start: (start = int32[pos >> 2]),
-        end: (end = int32[(pos >> 2) + 1]),
+        start: (start = int32[pos32]),
+        end: (end = int32[pos32 + 1]),
         range: [start, end],
         parent,
       });
@@ -2363,6 +2432,7 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
   },
   deserializeFunction = (pos) => {
     let { uint8, int32 } = STATE,
+      pos32 = pos >> 2,
       start,
       end,
       previousParent = parent,
@@ -2377,12 +2447,12 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         returnType: null,
         body: null,
         expression: false,
-        start: (start = int32[pos >> 2]),
-        end: (end = int32[(pos >> 2) + 1]),
+        start: (start = int32[pos32]),
+        end: (end = int32[pos32 + 1]),
         range: [start, end],
         parent,
       }),
-      params = deserializeFormalParameters(int32[(pos >> 2) + 16]);
+      params = deserializeFormalParameters(int32[pos32 + 16]);
     {
       let thisParam = deserializeOptionBoxTSThisParameter(pos + 56);
       thisParam !== null && params.unshift(thisParam);
@@ -2444,9 +2514,10 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
   },
   deserializeFormalParameter = (pos) => {
     let { int32, uint8 } = STATE,
+      pos32 = pos >> 2,
       param,
       previousParent = parent,
-      hasInitializer = int32[(pos >> 2) + 16] !== 0;
+      hasInitializer = int32[pos32 + 16] !== 0;
     {
       let accessibility = deserializeOptionTSAccessibility(pos + 13),
         readonly = uint8[pos + 14] !== 0,
@@ -2462,8 +2533,8 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
             right: null,
             optional,
             typeAnnotation: null,
-            start: (start = int32[pos >> 2]),
-            end: (end = int32[(pos >> 2) + 1]),
+            start: (start = int32[pos32]),
+            end: (end = int32[pos32 + 1]),
             range: [start, end],
             parent: previousParent,
           };
@@ -2492,8 +2563,8 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
             param.end = typeAnnotation.end;
             param.range[1] = typeAnnotation.end;
           } else if (optional) {
-            param.end = int32[(pos >> 2) + 1];
-            param.range[1] = int32[(pos >> 2) + 1];
+            param.end = int32[pos32 + 1];
+            param.range[1] = int32[pos32 + 1];
           }
           parent = previousParent;
         }
@@ -2507,8 +2578,8 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
           parameter: null,
           readonly,
           static: false,
-          start: (start = int32[pos >> 2]),
-          end: (end = int32[(pos >> 2) + 1]),
+          start: (start = int32[pos32]),
+          end: (end = int32[pos32 + 1]),
           range: [start, end],
           parent: previousParent,
         };
@@ -2557,7 +2628,7 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
             param.parameter.end = paramTypeAnnotation.end;
             param.parameter.range[1] = paramTypeAnnotation.end;
           } else if (paramOptional) {
-            let paramEnd = int32[(pos >> 2) + 1];
+            let paramEnd = int32[pos32 + 1];
             param.parameter.end = paramEnd;
             param.parameter.range[1] = paramEnd;
           }
@@ -2570,19 +2641,20 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
   },
   deserializeFunctionBody = (pos) => {
     let { int32 } = STATE,
+      pos32 = pos >> 2,
       start,
       end,
       previousParent = parent,
       node = (parent = {
         type: "BlockStatement",
         body: null,
-        start: (start = int32[pos >> 2]),
-        end: (end = int32[(pos >> 2) + 1]),
+        start: (start = int32[pos32]),
+        end: (end = int32[pos32 + 1]),
         range: [start, end],
         parent,
       });
     node.body =
-      int32[(pos >> 2) + 6] === 0
+      int32[pos32 + 6] === 0
         ? deserializeVecStatement(pos + 40)
         : deserializeVecStatement(pos + 40, deserializeVecDirective(pos + 16));
     parent = previousParent;
@@ -2687,6 +2759,7 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
   },
   deserializeArrowFunctionExpression = (pos) => {
     let { uint8, int32 } = STATE,
+      pos32 = pos >> 2,
       start,
       end,
       previousParent = parent,
@@ -2700,13 +2773,13 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         body: null,
         id: null,
         generator: false,
-        start: (start = int32[pos >> 2]),
-        end: (end = int32[(pos >> 2) + 1]),
+        start: (start = int32[pos32]),
+        end: (end = int32[pos32 + 1]),
         range: [start, end],
         parent,
       });
     node.typeParameters = deserializeOptionBoxTSTypeParameterDeclaration(pos + 16);
-    node.params = deserializeFormalParameters(int32[(pos >> 2) + 6]);
+    node.params = deserializeFormalParameters(int32[pos32 + 6]);
     node.returnType = deserializeOptionBoxTSTypeAnnotation(pos + 32);
     node.body = deserializeArrowFunctionBody(pos + 40);
     parent = previousParent;
@@ -2714,6 +2787,7 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
   },
   deserializeYieldExpression = (pos) => {
     let { int32 } = STATE,
+      pos32 = pos >> 2,
       start,
       end,
       previousParent = parent,
@@ -2721,8 +2795,8 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         type: "YieldExpression",
         delegate: STATE.uint8[pos + 12] !== 0,
         argument: null,
-        start: (start = int32[pos >> 2]),
-        end: (end = int32[(pos >> 2) + 1]),
+        start: (start = int32[pos32]),
+        end: (end = int32[pos32 + 1]),
         range: [start, end],
         parent,
       });
@@ -2732,6 +2806,7 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
   },
   deserializeClass = (pos) => {
     let { uint8, int32 } = STATE,
+      pos32 = pos >> 2,
       start,
       end,
       previousParent = parent,
@@ -2746,8 +2821,8 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         body: null,
         abstract: uint8[pos + 137] !== 0,
         declare: uint8[pos + 138] !== 0,
-        start: (start = int32[pos >> 2]),
-        end: (end = int32[(pos >> 2) + 1]),
+        start: (start = int32[pos32]),
+        end: (end = int32[pos32 + 1]),
         range: [start, end],
         parent,
       }),
@@ -2761,7 +2836,7 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         ? null
         : deserializeOptionBoxTSTypeParameterInstantiation(pos + 80 + (pos + 16 - pos));
     node.implements = deserializeVecTSClassImplements(pos + 104);
-    node.body = deserializeClassBody(int32[(pos >> 2) + 32]);
+    node.body = deserializeClassBody(int32[pos32 + 32]);
     parent = previousParent;
     return node;
   },
@@ -2777,14 +2852,15 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
   },
   deserializeClassBody = (pos) => {
     let { int32 } = STATE,
+      pos32 = pos >> 2,
       start,
       end,
       previousParent = parent,
       node = (parent = {
         type: "ClassBody",
         body: null,
-        start: (start = int32[pos >> 2]),
-        end: (end = int32[(pos >> 2) + 1]),
+        start: (start = int32[pos32]),
+        end: (end = int32[pos32 + 1]),
         range: [start, end],
         parent,
       });
@@ -2811,6 +2887,7 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
   },
   deserializeMethodDefinition = (pos) => {
     let { uint8, int32 } = STATE,
+      pos32 = pos >> 2,
       start,
       end,
       previousParent = parent,
@@ -2825,14 +2902,14 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         override: uint8[pos + 15] !== 0,
         optional: uint8[pos + 64] !== 0,
         accessibility: deserializeOptionTSAccessibility(pos + 65),
-        start: (start = int32[pos >> 2]),
-        end: (end = int32[(pos >> 2) + 1]),
+        start: (start = int32[pos32]),
+        end: (end = int32[pos32 + 1]),
         range: [start, end],
         parent,
       });
     node.decorators = deserializeVecDecorator(pos + 16);
     node.key = deserializePropertyKey(pos + 40);
-    node.value = deserializeFunction(int32[(pos >> 2) + 14]);
+    node.value = deserializeFunction(int32[pos32 + 14]);
     parent = previousParent;
     return node;
   },
@@ -2848,6 +2925,7 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
   },
   deserializePropertyDefinition = (pos) => {
     let { uint8, int32 } = STATE,
+      pos32 = pos >> 2,
       start,
       end,
       previousParent = parent,
@@ -2865,8 +2943,8 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         definite: uint8[pos + 81] !== 0,
         readonly: uint8[pos + 82] !== 0,
         accessibility: deserializeOptionTSAccessibility(pos + 83),
-        start: (start = int32[pos >> 2]),
-        end: (end = int32[(pos >> 2) + 1]),
+        start: (start = int32[pos32]),
+        end: (end = int32[pos32 + 1]),
         range: [start, end],
         parent,
       });
@@ -2903,32 +2981,34 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
   },
   deserializePrivateIdentifier = (pos) => {
     let { int32 } = STATE,
+      pos32 = pos >> 2,
       start,
       end,
-      nameStrPos = int32[(pos >> 2) + 4],
-      nameStrLen = int32[(pos >> 2) + 6];
+      nameStrPos = int32[pos32 + 4],
+      nameStrLen = int32[pos32 + 6];
     return {
       type: "PrivateIdentifier",
       name:
         nameStrPos >= STATE.lastNonAsciiCharEndPos
           ? STATE.sourceTextLatin.substr(nameStrPos - STATE.sourceStartPos, nameStrLen)
           : deserializeStrSlow(nameStrPos, nameStrLen),
-      start: (start = int32[pos >> 2]),
-      end: (end = int32[(pos >> 2) + 1]),
+      start: (start = int32[pos32]),
+      end: (end = int32[pos32 + 1]),
       range: [start, end],
       parent,
     };
   },
   deserializeStaticBlock = (pos) => {
     let { int32 } = STATE,
+      pos32 = pos >> 2,
       start,
       end,
       previousParent = parent,
       node = (parent = {
         type: "StaticBlock",
         body: null,
-        start: (start = int32[pos >> 2]),
-        end: (end = int32[(pos >> 2) + 1]),
+        start: (start = int32[pos32]),
+        end: (end = int32[pos32 + 1]),
         range: [start, end],
         parent,
       });
@@ -2948,6 +3028,7 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
   },
   deserializeAccessorProperty = (pos) => {
     let { uint8, int32 } = STATE,
+      pos32 = pos >> 2,
       start,
       end,
       previousParent = parent,
@@ -2965,8 +3046,8 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         declare: false,
         optional: false,
         readonly: false,
-        start: (start = int32[pos >> 2]),
-        end: (end = int32[(pos >> 2) + 1]),
+        start: (start = int32[pos32]),
+        end: (end = int32[pos32 + 1]),
         range: [start, end],
         parent,
       });
@@ -2979,6 +3060,7 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
   },
   deserializeImportExpression = (pos) => {
     let { int32 } = STATE,
+      pos32 = pos >> 2,
       start,
       end,
       previousParent = parent,
@@ -2987,8 +3069,8 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         source: null,
         options: null,
         phase: deserializeOptionImportPhase(pos + 12),
-        start: (start = int32[pos >> 2]),
-        end: (end = int32[(pos >> 2) + 1]),
+        start: (start = int32[pos32]),
+        end: (end = int32[pos32 + 1]),
         range: [start, end],
         parent,
       });
@@ -2999,6 +3081,7 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
   },
   deserializeImportDeclaration = (pos) => {
     let { int32 } = STATE,
+      pos32 = pos >> 2,
       start,
       end,
       previousParent = parent,
@@ -3009,8 +3092,8 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         phase: deserializeOptionImportPhase(pos + 12),
         attributes: null,
         importKind: deserializeImportOrExportKind(pos + 13),
-        start: (start = int32[pos >> 2]),
-        end: (end = int32[(pos >> 2) + 1]),
+        start: (start = int32[pos32]),
+        end: (end = int32[pos32 + 1]),
         range: [start, end],
         parent,
       }),
@@ -3048,6 +3131,7 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
   },
   deserializeImportSpecifier = (pos) => {
     let { int32 } = STATE,
+      pos32 = pos >> 2,
       start,
       end,
       previousParent = parent,
@@ -3056,8 +3140,8 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         imported: null,
         local: null,
         importKind: deserializeImportOrExportKind(pos + 12),
-        start: (start = int32[pos >> 2]),
-        end: (end = int32[(pos >> 2) + 1]),
+        start: (start = int32[pos32]),
+        end: (end = int32[pos32 + 1]),
         range: [start, end],
         parent,
       });
@@ -3068,14 +3152,15 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
   },
   deserializeImportDefaultSpecifier = (pos) => {
     let { int32 } = STATE,
+      pos32 = pos >> 2,
       start,
       end,
       previousParent = parent,
       node = (parent = {
         type: "ImportDefaultSpecifier",
         local: null,
-        start: (start = int32[pos >> 2]),
-        end: (end = int32[(pos >> 2) + 1]),
+        start: (start = int32[pos32]),
+        end: (end = int32[pos32 + 1]),
         range: [start, end],
         parent,
       });
@@ -3085,14 +3170,15 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
   },
   deserializeImportNamespaceSpecifier = (pos) => {
     let { int32 } = STATE,
+      pos32 = pos >> 2,
       start,
       end,
       previousParent = parent,
       node = (parent = {
         type: "ImportNamespaceSpecifier",
         local: null,
-        start: (start = int32[pos >> 2]),
-        end: (end = int32[(pos >> 2) + 1]),
+        start: (start = int32[pos32]),
+        end: (end = int32[pos32 + 1]),
         range: [start, end],
         parent,
       });
@@ -3103,6 +3189,7 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
   deserializeWithClause = (pos) => ({ attributes: deserializeVecImportAttribute(pos + 16) }),
   deserializeImportAttribute = (pos) => {
     let { int32 } = STATE,
+      pos32 = pos >> 2,
       start,
       end,
       previousParent = parent,
@@ -3110,8 +3197,8 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         type: "ImportAttribute",
         key: null,
         value: null,
-        start: (start = int32[pos >> 2]),
-        end: (end = int32[(pos >> 2) + 1]),
+        start: (start = int32[pos32]),
+        end: (end = int32[pos32 + 1]),
         range: [start, end],
         parent,
       });
@@ -3132,6 +3219,7 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
   },
   deserializeExportDeclaration = (pos) => {
     let { int32 } = STATE,
+      pos32 = pos >> 2,
       start,
       end,
       previousParent = parent,
@@ -3142,8 +3230,8 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         source: null,
         exportKind: null,
         attributes: [],
-        start: (start = int32[pos >> 2]),
-        end: (end = int32[(pos >> 2) + 1]),
+        start: (start = int32[pos32]),
+        end: (end = int32[pos32 + 1]),
         range: [start, end],
         parent,
       }),
@@ -3160,6 +3248,7 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
   },
   deserializeExportNamedDeclaration = (pos) => {
     let { int32 } = STATE,
+      pos32 = pos >> 2,
       start,
       end,
       previousParent = parent,
@@ -3170,8 +3259,8 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         source: null,
         exportKind: deserializeImportOrExportKind(pos + 12),
         attributes: [],
-        start: (start = int32[pos >> 2]),
-        end: (end = int32[(pos >> 2) + 1]),
+        start: (start = int32[pos32]),
+        end: (end = int32[pos32 + 1]),
         range: [start, end],
         parent,
       });
@@ -3181,6 +3270,7 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
   },
   deserializeExportFromDeclaration = (pos) => {
     let { int32 } = STATE,
+      pos32 = pos >> 2,
       start,
       end,
       previousParent = parent,
@@ -3191,8 +3281,8 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         source: null,
         exportKind: deserializeImportOrExportKind(pos + 12),
         attributes: null,
-        start: (start = int32[pos >> 2]),
-        end: (end = int32[(pos >> 2) + 1]),
+        start: (start = int32[pos32]),
+        end: (end = int32[pos32 + 1]),
         range: [start, end],
         parent,
       }),
@@ -3205,6 +3295,7 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
   },
   deserializeExportDefaultDeclaration = (pos) => {
     let { int32 } = STATE,
+      pos32 = pos >> 2,
       start,
       end,
       previousParent = parent,
@@ -3212,8 +3303,8 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         type: "ExportDefaultDeclaration",
         declaration: null,
         exportKind: "value",
-        start: (start = int32[pos >> 2]),
-        end: (end = int32[(pos >> 2) + 1]),
+        start: (start = int32[pos32]),
+        end: (end = int32[pos32 + 1]),
         range: [start, end],
         parent,
       });
@@ -3223,6 +3314,7 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
   },
   deserializeExportAllDeclaration = (pos) => {
     let { int32 } = STATE,
+      pos32 = pos >> 2,
       start,
       end,
       previousParent = parent,
@@ -3232,8 +3324,8 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         source: null,
         attributes: null,
         exportKind: deserializeImportOrExportKind(pos + 12),
-        start: (start = int32[pos >> 2]),
-        end: (end = int32[(pos >> 2) + 1]),
+        start: (start = int32[pos32]),
+        end: (end = int32[pos32 + 1]),
         range: [start, end],
         parent,
       }),
@@ -3246,6 +3338,7 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
   },
   deserializeExportSpecifier = (pos) => {
     let { int32 } = STATE,
+      pos32 = pos >> 2,
       start,
       end,
       previousParent = parent,
@@ -3254,8 +3347,8 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         local: null,
         exported: null,
         exportKind: deserializeImportOrExportKind(pos + 12),
-        start: (start = int32[pos >> 2]),
-        end: (end = int32[(pos >> 2) + 1]),
+        start: (start = int32[pos32]),
+        end: (end = int32[pos32 + 1]),
         range: [start, end],
         parent,
       });
@@ -3379,6 +3472,7 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
   },
   deserializeV8IntrinsicExpression = (pos) => {
     let { int32 } = STATE,
+      pos32 = pos >> 2,
       start,
       end,
       previousParent = parent,
@@ -3386,8 +3480,8 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         type: "V8IntrinsicExpression",
         name: null,
         arguments: null,
-        start: (start = int32[pos >> 2]),
-        end: (end = int32[(pos >> 2) + 1]),
+        start: (start = int32[pos32]),
+        end: (end = int32[pos32 + 1]),
         range: [start, end],
         parent,
       });
@@ -3398,9 +3492,10 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
   },
   deserializeBooleanLiteral = (pos) => {
     let { int32 } = STATE,
+      pos32 = pos >> 2,
       value = STATE.uint8[pos + 12] !== 0,
-      start = int32[pos >> 2],
-      end = int32[(pos >> 2) + 1],
+      start = int32[pos32],
+      end = int32[pos32 + 1],
       previousParent = parent,
       node = (parent = {
         type: "Literal",
@@ -3417,8 +3512,9 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
   },
   deserializeNullLiteral = (pos) => {
     let { int32 } = STATE,
-      start = int32[pos >> 2],
-      end = int32[(pos >> 2) + 1];
+      pos32 = pos >> 2,
+      start = int32[pos32],
+      end = int32[pos32 + 1];
     return {
       type: "Literal",
       value: null,
@@ -3431,12 +3527,13 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
   },
   deserializeNumericLiteral = (pos) => {
     let { int32 } = STATE,
-      start = int32[pos >> 2],
-      end = int32[(pos >> 2) + 1];
+      pos32 = pos >> 2,
+      start = int32[pos32],
+      end = int32[pos32 + 1];
     return {
       type: "Literal",
       value: STATE.float64[(pos >> 3) + 4],
-      raw: int32[(pos >> 2) + 4] === 0 ? null : STATE.sourceText.slice(start, end),
+      raw: int32[pos32 + 4] === 0 ? null : STATE.sourceText.slice(start, end),
       start,
       end,
       range: [start, end],
@@ -3445,17 +3542,18 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
   },
   deserializeStringLiteral = (pos) => {
     let { int32 } = STATE,
-      start = int32[pos >> 2],
-      end = int32[(pos >> 2) + 1],
-      valueStrPos = int32[(pos >> 2) + 4],
-      valueStrLen = int32[(pos >> 2) + 6];
+      pos32 = pos >> 2,
+      start = int32[pos32],
+      end = int32[pos32 + 1],
+      valueStrPos = int32[pos32 + 4],
+      valueStrLen = int32[pos32 + 6];
     return {
       type: "Literal",
       value:
         valueStrPos >= STATE.lastNonAsciiCharEndPos
           ? STATE.sourceTextLatin.substr(valueStrPos - STATE.sourceStartPos, valueStrLen)
           : deserializeJSStrSlow(pos + 16, valueStrPos, valueStrLen),
-      raw: int32[(pos >> 2) + 8] === 0 ? null : STATE.sourceText.slice(start, end),
+      raw: int32[pos32 + 8] === 0 ? null : STATE.sourceText.slice(start, end),
       start,
       end,
       range: [start, end],
@@ -3464,13 +3562,14 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
   },
   deserializeBigIntLiteral = (pos) => {
     let { int32 } = STATE,
-      start = int32[pos >> 2],
-      end = int32[(pos >> 2) + 1],
+      pos32 = pos >> 2,
+      start = int32[pos32],
+      end = int32[pos32 + 1],
       bigint = deserializeStr(pos + 16);
     return {
       type: "Literal",
       value: BigInt(bigint),
-      raw: int32[(pos >> 2) + 8] === 0 ? null : STATE.sourceText.slice(start, end),
+      raw: int32[pos32 + 8] === 0 ? null : STATE.sourceText.slice(start, end),
       bigint,
       start,
       end,
@@ -3480,13 +3579,14 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
   },
   deserializeRegExpLiteral = (pos) => {
     let { int32 } = STATE,
-      start = int32[pos >> 2],
-      end = int32[(pos >> 2) + 1],
+      pos32 = pos >> 2,
+      start = int32[pos32],
+      end = int32[pos32 + 1],
       previousParent = parent,
       node = (parent = {
         type: "Literal",
         value: null,
-        raw: int32[(pos >> 2) + 12] === 0 ? null : STATE.sourceText.slice(start, end),
+        raw: int32[pos32 + 12] === 0 ? null : STATE.sourceText.slice(start, end),
         regex: null,
         start,
         end,
@@ -3505,8 +3605,9 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
   },
   deserializeRegExp = (pos) => {
     let { int32 } = STATE,
-      patternStrPos = int32[pos >> 2],
-      patternStrLen = int32[(pos >> 2) + 2];
+      pos32 = pos >> 2,
+      patternStrPos = int32[pos32],
+      patternStrLen = int32[pos32 + 2];
     return {
       pattern:
         patternStrPos >= STATE.lastNonAsciiCharEndPos
@@ -3531,6 +3632,7 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
   },
   deserializeJSXElement = (pos) => {
     let { int32 } = STATE,
+      pos32 = pos >> 2,
       start,
       end,
       previousParent = parent,
@@ -3539,13 +3641,13 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         openingElement: null,
         children: null,
         closingElement: null,
-        start: (start = int32[pos >> 2]),
-        end: (end = int32[(pos >> 2) + 1]),
+        start: (start = int32[pos32]),
+        end: (end = int32[pos32 + 1]),
         range: [start, end],
         parent,
       }),
       closingElement = deserializeOptionBoxJSXClosingElement(pos + 48),
-      openingElement = deserializeJSXOpeningElement(int32[(pos >> 2) + 4]);
+      openingElement = deserializeJSXOpeningElement(int32[pos32 + 4]);
     closingElement === null && (openingElement.selfClosing = true);
     node.openingElement = openingElement;
     node.children = deserializeVecJSXChild(pos + 24);
@@ -3555,6 +3657,7 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
   },
   deserializeJSXOpeningElement = (pos) => {
     let { int32 } = STATE,
+      pos32 = pos >> 2,
       start,
       end,
       previousParent = parent,
@@ -3564,8 +3667,8 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         typeArguments: null,
         attributes: null,
         selfClosing: false,
-        start: (start = int32[pos >> 2]),
-        end: (end = int32[(pos >> 2) + 1]),
+        start: (start = int32[pos32]),
+        end: (end = int32[pos32 + 1]),
         range: [start, end],
         parent,
       });
@@ -3577,14 +3680,15 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
   },
   deserializeJSXClosingElement = (pos) => {
     let { int32 } = STATE,
+      pos32 = pos >> 2,
       start,
       end,
       previousParent = parent,
       node = (parent = {
         type: "JSXClosingElement",
         name: null,
-        start: (start = int32[pos >> 2]),
-        end: (end = int32[(pos >> 2) + 1]),
+        start: (start = int32[pos32]),
+        end: (end = int32[pos32 + 1]),
         range: [start, end],
         parent,
       });
@@ -3594,6 +3698,7 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
   },
   deserializeJSXFragment = (pos) => {
     let { int32 } = STATE,
+      pos32 = pos >> 2,
       start,
       end,
       previousParent = parent,
@@ -3602,8 +3707,8 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         openingFragment: null,
         children: null,
         closingFragment: null,
-        start: (start = int32[pos >> 2]),
-        end: (end = int32[(pos >> 2) + 1]),
+        start: (start = int32[pos32]),
+        end: (end = int32[pos32 + 1]),
         range: [start, end],
         parent,
       });
@@ -3615,35 +3720,38 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
   },
   deserializeJSXOpeningFragment = (pos) => {
     let { int32 } = STATE,
+      pos32 = pos >> 2,
       start,
       end;
     return {
       type: "JSXOpeningFragment",
-      start: (start = int32[pos >> 2]),
-      end: (end = int32[(pos >> 2) + 1]),
+      start: (start = int32[pos32]),
+      end: (end = int32[pos32 + 1]),
       range: [start, end],
       parent,
     };
   },
   deserializeJSXClosingFragment = (pos) => {
     let { int32 } = STATE,
+      pos32 = pos >> 2,
       start,
       end;
     return {
       type: "JSXClosingFragment",
-      start: (start = int32[pos >> 2]),
-      end: (end = int32[(pos >> 2) + 1]),
+      start: (start = int32[pos32]),
+      end: (end = int32[pos32 + 1]),
       range: [start, end],
       parent,
     };
   },
   deserializeJSXElementName = (pos) => {
-    let { int32 } = STATE;
+    let { int32 } = STATE,
+      pos32 = pos >> 2;
     switch (STATE.uint8[pos]) {
       case 0:
-        return deserializeJSXIdentifier(int32[(pos >> 2) + 2]);
+        return deserializeJSXIdentifier(int32[pos32 + 2]);
       case 1:
-        let ident = deserializeIdentifierReference(int32[(pos >> 2) + 2]);
+        let ident = deserializeIdentifierReference(int32[pos32 + 2]);
         return {
           type: "JSXIdentifier",
           name: ident.name,
@@ -3653,11 +3761,11 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
           parent,
         };
       case 2:
-        return deserializeJSXNamespacedName(int32[(pos >> 2) + 2]);
+        return deserializeJSXNamespacedName(int32[pos32 + 2]);
       case 3:
-        return deserializeJSXMemberExpression(int32[(pos >> 2) + 2]);
+        return deserializeJSXMemberExpression(int32[pos32 + 2]);
       case 4:
-        let thisExpr = deserializeThisExpression(int32[(pos >> 2) + 2]);
+        let thisExpr = deserializeThisExpression(int32[pos32 + 2]);
         return {
           type: "JSXIdentifier",
           name: "this",
@@ -3672,6 +3780,7 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
   },
   deserializeJSXNamespacedName = (pos) => {
     let { int32 } = STATE,
+      pos32 = pos >> 2,
       start,
       end,
       previousParent = parent,
@@ -3679,8 +3788,8 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         type: "JSXNamespacedName",
         namespace: null,
         name: null,
-        start: (start = int32[pos >> 2]),
-        end: (end = int32[(pos >> 2) + 1]),
+        start: (start = int32[pos32]),
+        end: (end = int32[pos32 + 1]),
         range: [start, end],
         parent,
       });
@@ -3691,6 +3800,7 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
   },
   deserializeJSXMemberExpression = (pos) => {
     let { int32 } = STATE,
+      pos32 = pos >> 2,
       start,
       end,
       previousParent = parent,
@@ -3698,8 +3808,8 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         type: "JSXMemberExpression",
         object: null,
         property: null,
-        start: (start = int32[pos >> 2]),
-        end: (end = int32[(pos >> 2) + 1]),
+        start: (start = int32[pos32]),
+        end: (end = int32[pos32 + 1]),
         range: [start, end],
         parent,
       });
@@ -3709,10 +3819,11 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
     return node;
   },
   deserializeJSXMemberExpressionObject = (pos) => {
-    let { int32 } = STATE;
+    let { int32 } = STATE,
+      pos32 = pos >> 2;
     switch (STATE.uint8[pos]) {
       case 0:
-        let ident = deserializeIdentifierReference(int32[(pos >> 2) + 2]);
+        let ident = deserializeIdentifierReference(int32[pos32 + 2]);
         return {
           type: "JSXIdentifier",
           name: ident.name,
@@ -3722,9 +3833,9 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
           parent,
         };
       case 1:
-        return deserializeJSXMemberExpression(int32[(pos >> 2) + 2]);
+        return deserializeJSXMemberExpression(int32[pos32 + 2]);
       case 2:
-        let thisExpr = deserializeThisExpression(int32[(pos >> 2) + 2]);
+        let thisExpr = deserializeThisExpression(int32[pos32 + 2]);
         return {
           type: "JSXIdentifier",
           name: "this",
@@ -3739,14 +3850,15 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
   },
   deserializeJSXExpressionContainer = (pos) => {
     let { int32 } = STATE,
+      pos32 = pos >> 2,
       start,
       end,
       previousParent = parent,
       node = (parent = {
         type: "JSXExpressionContainer",
         expression: null,
-        start: (start = int32[pos >> 2]),
-        end: (end = int32[(pos >> 2) + 1]),
+        start: (start = int32[pos32]),
+        end: (end = int32[pos32 + 1]),
         range: [start, end],
         parent,
       });
@@ -3853,12 +3965,13 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
   },
   deserializeJSXEmptyExpression = (pos) => {
     let { int32 } = STATE,
+      pos32 = pos >> 2,
       start,
       end;
     return {
       type: "JSXEmptyExpression",
-      start: (start = int32[pos >> 2]),
-      end: (end = int32[(pos >> 2) + 1]),
+      start: (start = int32[pos32]),
+      end: (end = int32[pos32 + 1]),
       range: [start, end],
       parent,
     };
@@ -3876,6 +3989,7 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
   },
   deserializeJSXAttribute = (pos) => {
     let { int32 } = STATE,
+      pos32 = pos >> 2,
       start,
       end,
       previousParent = parent,
@@ -3883,8 +3997,8 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         type: "JSXAttribute",
         name: null,
         value: null,
-        start: (start = int32[pos >> 2]),
-        end: (end = int32[(pos >> 2) + 1]),
+        start: (start = int32[pos32]),
+        end: (end = int32[pos32 + 1]),
         range: [start, end],
         parent,
       });
@@ -3895,14 +4009,15 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
   },
   deserializeJSXSpreadAttribute = (pos) => {
     let { int32 } = STATE,
+      pos32 = pos >> 2,
       start,
       end,
       previousParent = parent,
       node = (parent = {
         type: "JSXSpreadAttribute",
         argument: null,
-        start: (start = int32[pos >> 2]),
-        end: (end = int32[(pos >> 2) + 1]),
+        start: (start = int32[pos32]),
+        end: (end = int32[pos32 + 1]),
         range: [start, end],
         parent,
       });
@@ -3938,18 +4053,19 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
   },
   deserializeJSXIdentifier = (pos) => {
     let { int32 } = STATE,
+      pos32 = pos >> 2,
       start,
       end,
-      nameStrPos = int32[(pos >> 2) + 4],
-      nameStrLen = int32[(pos >> 2) + 6];
+      nameStrPos = int32[pos32 + 4],
+      nameStrLen = int32[pos32 + 6];
     return {
       type: "JSXIdentifier",
       name:
         nameStrPos >= STATE.lastNonAsciiCharEndPos
           ? STATE.sourceTextLatin.substr(nameStrPos - STATE.sourceStartPos, nameStrLen)
           : deserializeStrSlow(nameStrPos, nameStrLen),
-      start: (start = int32[pos >> 2]),
-      end: (end = int32[(pos >> 2) + 1]),
+      start: (start = int32[pos32]),
+      end: (end = int32[pos32 + 1]),
       range: [start, end],
       parent,
     };
@@ -3973,14 +4089,15 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
   },
   deserializeJSXSpreadChild = (pos) => {
     let { int32 } = STATE,
+      pos32 = pos >> 2,
       start,
       end,
       previousParent = parent,
       node = (parent = {
         type: "JSXSpreadChild",
         expression: null,
-        start: (start = int32[pos >> 2]),
-        end: (end = int32[(pos >> 2) + 1]),
+        start: (start = int32[pos32]),
+        end: (end = int32[pos32 + 1]),
         range: [start, end],
         parent,
       });
@@ -3990,17 +4107,18 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
   },
   deserializeJSXText = (pos) => {
     let { int32 } = STATE,
-      start = int32[pos >> 2],
-      end = int32[(pos >> 2) + 1],
-      valueStrPos = int32[(pos >> 2) + 4],
-      valueStrLen = int32[(pos >> 2) + 6];
+      pos32 = pos >> 2,
+      start = int32[pos32],
+      end = int32[pos32 + 1],
+      valueStrPos = int32[pos32 + 4],
+      valueStrLen = int32[pos32 + 6];
     return {
       type: "JSXText",
       value:
         valueStrPos >= STATE.lastNonAsciiCharEndPos
           ? STATE.sourceTextLatin.substr(valueStrPos - STATE.sourceStartPos, valueStrLen)
           : deserializeStrSlow(valueStrPos, valueStrLen),
-      raw: int32[(pos >> 2) + 8] === 0 ? null : STATE.sourceText.slice(start, end),
+      raw: int32[pos32 + 8] === 0 ? null : STATE.sourceText.slice(start, end),
       start,
       end,
       range: [start, end],
@@ -4009,6 +4127,7 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
   },
   deserializeTSThisParameter = (pos) => {
     let { int32 } = STATE,
+      pos32 = pos >> 2,
       start,
       end,
       previousParent = parent,
@@ -4018,8 +4137,8 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         name: "this",
         optional: false,
         typeAnnotation: null,
-        start: (start = int32[pos >> 2]),
-        end: (end = int32[(pos >> 2) + 1]),
+        start: (start = int32[pos32]),
+        end: (end = int32[pos32 + 1]),
         range: [start, end],
         parent,
       });
@@ -4029,6 +4148,7 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
   },
   deserializeTSEnumDeclaration = (pos) => {
     let { uint8, int32 } = STATE,
+      pos32 = pos >> 2,
       start,
       end,
       previousParent = parent,
@@ -4038,8 +4158,8 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         body: null,
         const: uint8[pos + 12] !== 0,
         declare: uint8[pos + 13] !== 0,
-        start: (start = int32[pos >> 2]),
-        end: (end = int32[(pos >> 2) + 1]),
+        start: (start = int32[pos32]),
+        end: (end = int32[pos32 + 1]),
         range: [start, end],
         parent,
       });
@@ -4050,14 +4170,15 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
   },
   deserializeTSEnumBody = (pos) => {
     let { int32 } = STATE,
+      pos32 = pos >> 2,
       start,
       end,
       previousParent = parent,
       node = (parent = {
         type: "TSEnumBody",
         members: null,
-        start: (start = int32[pos >> 2]),
-        end: (end = int32[(pos >> 2) + 1]),
+        start: (start = int32[pos32]),
+        end: (end = int32[pos32 + 1]),
         range: [start, end],
         parent,
       });
@@ -4067,6 +4188,7 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
   },
   deserializeTSEnumMember = (pos) => {
     let { int32 } = STATE,
+      pos32 = pos >> 2,
       start,
       end,
       previousParent = parent,
@@ -4075,8 +4197,8 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         id: null,
         initializer: null,
         computed: STATE.uint8[pos + 16] > 1,
-        start: (start = int32[pos >> 2]),
-        end: (end = int32[(pos >> 2) + 1]),
+        start: (start = int32[pos32]),
+        end: (end = int32[pos32 + 1]),
         range: [start, end],
         parent,
       });
@@ -4101,14 +4223,15 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
   },
   deserializeTSTypeAnnotation = (pos) => {
     let { int32 } = STATE,
+      pos32 = pos >> 2,
       start,
       end,
       previousParent = parent,
       node = (parent = {
         type: "TSTypeAnnotation",
         typeAnnotation: null,
-        start: (start = int32[pos >> 2]),
-        end: (end = int32[(pos >> 2) + 1]),
+        start: (start = int32[pos32]),
+        end: (end = int32[pos32 + 1]),
         range: [start, end],
         parent,
       });
@@ -4118,14 +4241,15 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
   },
   deserializeTSLiteralType = (pos) => {
     let { int32 } = STATE,
+      pos32 = pos >> 2,
       start,
       end,
       previousParent = parent,
       node = (parent = {
         type: "TSLiteralType",
         literal: null,
-        start: (start = int32[pos >> 2]),
-        end: (end = int32[(pos >> 2) + 1]),
+        start: (start = int32[pos32]),
+        end: (end = int32[pos32 + 1]),
         range: [start, end],
         parent,
       });
@@ -4235,6 +4359,7 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
   },
   deserializeTSConditionalType = (pos) => {
     let { int32 } = STATE,
+      pos32 = pos >> 2,
       start,
       end,
       previousParent = parent,
@@ -4244,8 +4369,8 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         extendsType: null,
         trueType: null,
         falseType: null,
-        start: (start = int32[pos >> 2]),
-        end: (end = int32[(pos >> 2) + 1]),
+        start: (start = int32[pos32]),
+        end: (end = int32[pos32 + 1]),
         range: [start, end],
         parent,
       });
@@ -4258,14 +4383,15 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
   },
   deserializeTSUnionType = (pos) => {
     let { int32 } = STATE,
+      pos32 = pos >> 2,
       start,
       end,
       previousParent = parent,
       node = (parent = {
         type: "TSUnionType",
         types: null,
-        start: (start = int32[pos >> 2]),
-        end: (end = int32[(pos >> 2) + 1]),
+        start: (start = int32[pos32]),
+        end: (end = int32[pos32 + 1]),
         range: [start, end],
         parent,
       });
@@ -4275,14 +4401,15 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
   },
   deserializeTSIntersectionType = (pos) => {
     let { int32 } = STATE,
+      pos32 = pos >> 2,
       start,
       end,
       previousParent = parent,
       node = (parent = {
         type: "TSIntersectionType",
         types: null,
-        start: (start = int32[pos >> 2]),
-        end: (end = int32[(pos >> 2) + 1]),
+        start: (start = int32[pos32]),
+        end: (end = int32[pos32 + 1]),
         range: [start, end],
         parent,
       });
@@ -4292,6 +4419,7 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
   },
   deserializeTSParenthesizedType = (pos) => {
     let { int32 } = STATE,
+      pos32 = pos >> 2,
       node;
     {
       let start,
@@ -4300,8 +4428,8 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
       node = parent = {
         type: "TSParenthesizedType",
         typeAnnotation: null,
-        start: (start = int32[pos >> 2]),
-        end: (end = int32[(pos >> 2) + 1]),
+        start: (start = int32[pos32]),
+        end: (end = int32[pos32 + 1]),
         range: [start, end],
         parent,
       };
@@ -4312,6 +4440,7 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
   },
   deserializeTSTypeOperator = (pos) => {
     let { int32 } = STATE,
+      pos32 = pos >> 2,
       start,
       end,
       previousParent = parent,
@@ -4319,8 +4448,8 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         type: "TSTypeOperator",
         operator: deserializeTSTypeOperatorOperator(pos + 12),
         typeAnnotation: null,
-        start: (start = int32[pos >> 2]),
-        end: (end = int32[(pos >> 2) + 1]),
+        start: (start = int32[pos32]),
+        end: (end = int32[pos32 + 1]),
         range: [start, end],
         parent,
       });
@@ -4342,14 +4471,15 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
   },
   deserializeTSArrayType = (pos) => {
     let { int32 } = STATE,
+      pos32 = pos >> 2,
       start,
       end,
       previousParent = parent,
       node = (parent = {
         type: "TSArrayType",
         elementType: null,
-        start: (start = int32[pos >> 2]),
-        end: (end = int32[(pos >> 2) + 1]),
+        start: (start = int32[pos32]),
+        end: (end = int32[pos32 + 1]),
         range: [start, end],
         parent,
       });
@@ -4359,6 +4489,7 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
   },
   deserializeTSIndexedAccessType = (pos) => {
     let { int32 } = STATE,
+      pos32 = pos >> 2,
       start,
       end,
       previousParent = parent,
@@ -4366,8 +4497,8 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         type: "TSIndexedAccessType",
         objectType: null,
         indexType: null,
-        start: (start = int32[pos >> 2]),
-        end: (end = int32[(pos >> 2) + 1]),
+        start: (start = int32[pos32]),
+        end: (end = int32[pos32 + 1]),
         range: [start, end],
         parent,
       });
@@ -4378,14 +4509,15 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
   },
   deserializeTSTupleType = (pos) => {
     let { int32 } = STATE,
+      pos32 = pos >> 2,
       start,
       end,
       previousParent = parent,
       node = (parent = {
         type: "TSTupleType",
         elementTypes: null,
-        start: (start = int32[pos >> 2]),
-        end: (end = int32[(pos >> 2) + 1]),
+        start: (start = int32[pos32]),
+        end: (end = int32[pos32 + 1]),
         range: [start, end],
         parent,
       });
@@ -4395,6 +4527,7 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
   },
   deserializeTSNamedTupleMember = (pos) => {
     let { int32 } = STATE,
+      pos32 = pos >> 2,
       start,
       end,
       previousParent = parent,
@@ -4403,8 +4536,8 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         label: null,
         elementType: null,
         optional: STATE.uint8[pos + 12] !== 0,
-        start: (start = int32[pos >> 2]),
-        end: (end = int32[(pos >> 2) + 1]),
+        start: (start = int32[pos32]),
+        end: (end = int32[pos32 + 1]),
         range: [start, end],
         parent,
       });
@@ -4415,14 +4548,15 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
   },
   deserializeTSOptionalType = (pos) => {
     let { int32 } = STATE,
+      pos32 = pos >> 2,
       start,
       end,
       previousParent = parent,
       node = (parent = {
         type: "TSOptionalType",
         typeAnnotation: null,
-        start: (start = int32[pos >> 2]),
-        end: (end = int32[(pos >> 2) + 1]),
+        start: (start = int32[pos32]),
+        end: (end = int32[pos32 + 1]),
         range: [start, end],
         parent,
       });
@@ -4432,14 +4566,15 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
   },
   deserializeTSRestType = (pos) => {
     let { int32 } = STATE,
+      pos32 = pos >> 2,
       start,
       end,
       previousParent = parent,
       node = (parent = {
         type: "TSRestType",
         typeAnnotation: null,
-        start: (start = int32[pos >> 2]),
-        end: (end = int32[(pos >> 2) + 1]),
+        start: (start = int32[pos32]),
+        end: (end = int32[pos32 + 1]),
         range: [start, end],
         parent,
       });
@@ -4534,174 +4669,189 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
   },
   deserializeTSAnyKeyword = (pos) => {
     let { int32 } = STATE,
+      pos32 = pos >> 2,
       start,
       end;
     return {
       type: "TSAnyKeyword",
-      start: (start = int32[pos >> 2]),
-      end: (end = int32[(pos >> 2) + 1]),
+      start: (start = int32[pos32]),
+      end: (end = int32[pos32 + 1]),
       range: [start, end],
       parent,
     };
   },
   deserializeTSStringKeyword = (pos) => {
     let { int32 } = STATE,
+      pos32 = pos >> 2,
       start,
       end;
     return {
       type: "TSStringKeyword",
-      start: (start = int32[pos >> 2]),
-      end: (end = int32[(pos >> 2) + 1]),
+      start: (start = int32[pos32]),
+      end: (end = int32[pos32 + 1]),
       range: [start, end],
       parent,
     };
   },
   deserializeTSBooleanKeyword = (pos) => {
     let { int32 } = STATE,
+      pos32 = pos >> 2,
       start,
       end;
     return {
       type: "TSBooleanKeyword",
-      start: (start = int32[pos >> 2]),
-      end: (end = int32[(pos >> 2) + 1]),
+      start: (start = int32[pos32]),
+      end: (end = int32[pos32 + 1]),
       range: [start, end],
       parent,
     };
   },
   deserializeTSNumberKeyword = (pos) => {
     let { int32 } = STATE,
+      pos32 = pos >> 2,
       start,
       end;
     return {
       type: "TSNumberKeyword",
-      start: (start = int32[pos >> 2]),
-      end: (end = int32[(pos >> 2) + 1]),
+      start: (start = int32[pos32]),
+      end: (end = int32[pos32 + 1]),
       range: [start, end],
       parent,
     };
   },
   deserializeTSNeverKeyword = (pos) => {
     let { int32 } = STATE,
+      pos32 = pos >> 2,
       start,
       end;
     return {
       type: "TSNeverKeyword",
-      start: (start = int32[pos >> 2]),
-      end: (end = int32[(pos >> 2) + 1]),
+      start: (start = int32[pos32]),
+      end: (end = int32[pos32 + 1]),
       range: [start, end],
       parent,
     };
   },
   deserializeTSIntrinsicKeyword = (pos) => {
     let { int32 } = STATE,
+      pos32 = pos >> 2,
       start,
       end;
     return {
       type: "TSIntrinsicKeyword",
-      start: (start = int32[pos >> 2]),
-      end: (end = int32[(pos >> 2) + 1]),
+      start: (start = int32[pos32]),
+      end: (end = int32[pos32 + 1]),
       range: [start, end],
       parent,
     };
   },
   deserializeTSUnknownKeyword = (pos) => {
     let { int32 } = STATE,
+      pos32 = pos >> 2,
       start,
       end;
     return {
       type: "TSUnknownKeyword",
-      start: (start = int32[pos >> 2]),
-      end: (end = int32[(pos >> 2) + 1]),
+      start: (start = int32[pos32]),
+      end: (end = int32[pos32 + 1]),
       range: [start, end],
       parent,
     };
   },
   deserializeTSNullKeyword = (pos) => {
     let { int32 } = STATE,
+      pos32 = pos >> 2,
       start,
       end;
     return {
       type: "TSNullKeyword",
-      start: (start = int32[pos >> 2]),
-      end: (end = int32[(pos >> 2) + 1]),
+      start: (start = int32[pos32]),
+      end: (end = int32[pos32 + 1]),
       range: [start, end],
       parent,
     };
   },
   deserializeTSUndefinedKeyword = (pos) => {
     let { int32 } = STATE,
+      pos32 = pos >> 2,
       start,
       end;
     return {
       type: "TSUndefinedKeyword",
-      start: (start = int32[pos >> 2]),
-      end: (end = int32[(pos >> 2) + 1]),
+      start: (start = int32[pos32]),
+      end: (end = int32[pos32 + 1]),
       range: [start, end],
       parent,
     };
   },
   deserializeTSVoidKeyword = (pos) => {
     let { int32 } = STATE,
+      pos32 = pos >> 2,
       start,
       end;
     return {
       type: "TSVoidKeyword",
-      start: (start = int32[pos >> 2]),
-      end: (end = int32[(pos >> 2) + 1]),
+      start: (start = int32[pos32]),
+      end: (end = int32[pos32 + 1]),
       range: [start, end],
       parent,
     };
   },
   deserializeTSSymbolKeyword = (pos) => {
     let { int32 } = STATE,
+      pos32 = pos >> 2,
       start,
       end;
     return {
       type: "TSSymbolKeyword",
-      start: (start = int32[pos >> 2]),
-      end: (end = int32[(pos >> 2) + 1]),
+      start: (start = int32[pos32]),
+      end: (end = int32[pos32 + 1]),
       range: [start, end],
       parent,
     };
   },
   deserializeTSThisType = (pos) => {
     let { int32 } = STATE,
+      pos32 = pos >> 2,
       start,
       end;
     return {
       type: "TSThisType",
-      start: (start = int32[pos >> 2]),
-      end: (end = int32[(pos >> 2) + 1]),
+      start: (start = int32[pos32]),
+      end: (end = int32[pos32 + 1]),
       range: [start, end],
       parent,
     };
   },
   deserializeTSObjectKeyword = (pos) => {
     let { int32 } = STATE,
+      pos32 = pos >> 2,
       start,
       end;
     return {
       type: "TSObjectKeyword",
-      start: (start = int32[pos >> 2]),
-      end: (end = int32[(pos >> 2) + 1]),
+      start: (start = int32[pos32]),
+      end: (end = int32[pos32 + 1]),
       range: [start, end],
       parent,
     };
   },
   deserializeTSBigIntKeyword = (pos) => {
     let { int32 } = STATE,
+      pos32 = pos >> 2,
       start,
       end;
     return {
       type: "TSBigIntKeyword",
-      start: (start = int32[pos >> 2]),
-      end: (end = int32[(pos >> 2) + 1]),
+      start: (start = int32[pos32]),
+      end: (end = int32[pos32 + 1]),
       range: [start, end],
       parent,
     };
   },
   deserializeTSTypeReference = (pos) => {
     let { int32 } = STATE,
+      pos32 = pos >> 2,
       start,
       end,
       previousParent = parent,
@@ -4709,8 +4859,8 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         type: "TSTypeReference",
         typeName: null,
         typeArguments: null,
-        start: (start = int32[pos >> 2]),
-        end: (end = int32[(pos >> 2) + 1]),
+        start: (start = int32[pos32]),
+        end: (end = int32[pos32 + 1]),
         range: [start, end],
         parent,
       });
@@ -4734,6 +4884,7 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
   },
   deserializeTSQualifiedName = (pos) => {
     let { int32 } = STATE,
+      pos32 = pos >> 2,
       start,
       end,
       previousParent = parent,
@@ -4741,8 +4892,8 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         type: "TSQualifiedName",
         left: null,
         right: null,
-        start: (start = int32[pos >> 2]),
-        end: (end = int32[(pos >> 2) + 1]),
+        start: (start = int32[pos32]),
+        end: (end = int32[pos32 + 1]),
         range: [start, end],
         parent,
       });
@@ -4753,14 +4904,15 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
   },
   deserializeTSTypeParameterInstantiation = (pos) => {
     let { int32 } = STATE,
+      pos32 = pos >> 2,
       start,
       end,
       previousParent = parent,
       node = (parent = {
         type: "TSTypeParameterInstantiation",
         params: null,
-        start: (start = int32[pos >> 2]),
-        end: (end = int32[(pos >> 2) + 1]),
+        start: (start = int32[pos32]),
+        end: (end = int32[pos32 + 1]),
         range: [start, end],
         parent,
       });
@@ -4770,6 +4922,7 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
   },
   deserializeTSTypeParameter = (pos) => {
     let { uint8, int32 } = STATE,
+      pos32 = pos >> 2,
       start,
       end,
       previousParent = parent,
@@ -4781,8 +4934,8 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         in: uint8[pos + 12] !== 0,
         out: uint8[pos + 13] !== 0,
         const: uint8[pos + 14] !== 0,
-        start: (start = int32[pos >> 2]),
-        end: (end = int32[(pos >> 2) + 1]),
+        start: (start = int32[pos32]),
+        end: (end = int32[pos32 + 1]),
         range: [start, end],
         parent,
       });
@@ -4794,14 +4947,15 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
   },
   deserializeTSTypeParameterDeclaration = (pos) => {
     let { int32 } = STATE,
+      pos32 = pos >> 2,
       start,
       end,
       previousParent = parent,
       node = (parent = {
         type: "TSTypeParameterDeclaration",
         params: null,
-        start: (start = int32[pos >> 2]),
-        end: (end = int32[(pos >> 2) + 1]),
+        start: (start = int32[pos32]),
+        end: (end = int32[pos32 + 1]),
         range: [start, end],
         parent,
       });
@@ -4811,6 +4965,7 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
   },
   deserializeTSTypeAliasDeclaration = (pos) => {
     let { int32 } = STATE,
+      pos32 = pos >> 2,
       start,
       end,
       previousParent = parent,
@@ -4820,8 +4975,8 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         typeParameters: null,
         typeAnnotation: null,
         declare: STATE.uint8[pos + 72] !== 0,
-        start: (start = int32[pos >> 2]),
-        end: (end = int32[(pos >> 2) + 1]),
+        start: (start = int32[pos32]),
+        end: (end = int32[pos32 + 1]),
         range: [start, end],
         parent,
       });
@@ -4845,6 +5000,7 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
   },
   deserializeTSClassImplements = (pos) => {
     let { int32 } = STATE,
+      pos32 = pos >> 2,
       start,
       end,
       previousParent = parent,
@@ -4852,8 +5008,8 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         type: "TSClassImplements",
         expression: null,
         typeArguments: null,
-        start: (start = int32[pos >> 2]),
-        end: (end = int32[(pos >> 2) + 1]),
+        start: (start = int32[pos32]),
+        end: (end = int32[pos32 + 1]),
         range: [start, end],
         parent,
       }),
@@ -4903,6 +5059,7 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
   },
   deserializeTSInterfaceDeclaration = (pos) => {
     let { int32 } = STATE,
+      pos32 = pos >> 2,
       start,
       end,
       previousParent = parent,
@@ -4913,28 +5070,29 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         extends: null,
         body: null,
         declare: STATE.uint8[pos + 88] !== 0,
-        start: (start = int32[pos >> 2]),
-        end: (end = int32[(pos >> 2) + 1]),
+        start: (start = int32[pos32]),
+        end: (end = int32[pos32 + 1]),
         range: [start, end],
         parent,
       });
     node.id = deserializeBindingIdentifier(pos + 16);
     node.typeParameters = deserializeOptionBoxTSTypeParameterDeclaration(pos + 48);
     node.extends = deserializeVecTSInterfaceHeritage(pos + 56);
-    node.body = deserializeTSInterfaceBody(int32[(pos >> 2) + 20]);
+    node.body = deserializeTSInterfaceBody(int32[pos32 + 20]);
     parent = previousParent;
     return node;
   },
   deserializeTSInterfaceBody = (pos) => {
     let { int32 } = STATE,
+      pos32 = pos >> 2,
       start,
       end,
       previousParent = parent,
       node = (parent = {
         type: "TSInterfaceBody",
         body: null,
-        start: (start = int32[pos >> 2]),
-        end: (end = int32[(pos >> 2) + 1]),
+        start: (start = int32[pos32]),
+        end: (end = int32[pos32 + 1]),
         range: [start, end],
         parent,
       });
@@ -4944,6 +5102,7 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
   },
   deserializeTSPropertySignature = (pos) => {
     let { uint8, int32 } = STATE,
+      pos32 = pos >> 2,
       start,
       end,
       previousParent = parent,
@@ -4956,8 +5115,8 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         typeAnnotation: null,
         accessibility: null,
         static: false,
-        start: (start = int32[pos >> 2]),
-        end: (end = int32[(pos >> 2) + 1]),
+        start: (start = int32[pos32]),
+        end: (end = int32[pos32 + 1]),
         range: [start, end],
         parent,
       });
@@ -4985,6 +5144,7 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
   },
   deserializeTSIndexSignature = (pos) => {
     let { uint8, int32 } = STATE,
+      pos32 = pos >> 2,
       start,
       end,
       previousParent = parent,
@@ -4995,18 +5155,19 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         readonly: uint8[pos + 12] !== 0,
         static: uint8[pos + 13] !== 0,
         accessibility: null,
-        start: (start = int32[pos >> 2]),
-        end: (end = int32[(pos >> 2) + 1]),
+        start: (start = int32[pos32]),
+        end: (end = int32[pos32 + 1]),
         range: [start, end],
         parent,
       });
     node.parameters = [deserializeTSIndexSignatureName(pos + 16)];
-    node.typeAnnotation = deserializeTSTypeAnnotation(int32[(pos >> 2) + 14]);
+    node.typeAnnotation = deserializeTSTypeAnnotation(int32[pos32 + 14]);
     parent = previousParent;
     return node;
   },
   deserializeTSCallSignatureDeclaration = (pos) => {
     let { int32 } = STATE,
+      pos32 = pos >> 2,
       start,
       end,
       previousParent = parent,
@@ -5015,12 +5176,12 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         typeParameters: null,
         params: null,
         returnType: null,
-        start: (start = int32[pos >> 2]),
-        end: (end = int32[(pos >> 2) + 1]),
+        start: (start = int32[pos32]),
+        end: (end = int32[pos32 + 1]),
         range: [start, end],
         parent,
       }),
-      params = deserializeFormalParameters(int32[(pos >> 2) + 8]),
+      params = deserializeFormalParameters(int32[pos32 + 8]),
       thisParam = deserializeOptionBoxTSThisParameter(pos + 24);
     thisParam !== null && params.unshift(thisParam);
     node.typeParameters = deserializeOptionBoxTSTypeParameterDeclaration(pos + 16);
@@ -5043,6 +5204,7 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
   },
   deserializeTSMethodSignature = (pos) => {
     let { uint8, int32 } = STATE,
+      pos32 = pos >> 2,
       start,
       end,
       previousParent = parent,
@@ -5058,12 +5220,12 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         accessibility: null,
         readonly: false,
         static: false,
-        start: (start = int32[pos >> 2]),
-        end: (end = int32[(pos >> 2) + 1]),
+        start: (start = int32[pos32]),
+        end: (end = int32[pos32 + 1]),
         range: [start, end],
         parent,
       }),
-      params = deserializeFormalParameters(int32[(pos >> 2) + 12]),
+      params = deserializeFormalParameters(int32[pos32 + 12]),
       thisParam = deserializeOptionBoxTSThisParameter(pos + 40);
     thisParam !== null && params.unshift(thisParam);
     node.key = deserializePropertyKey(pos + 16);
@@ -5075,6 +5237,7 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
   },
   deserializeTSConstructSignatureDeclaration = (pos) => {
     let { int32 } = STATE,
+      pos32 = pos >> 2,
       start,
       end,
       previousParent = parent,
@@ -5083,23 +5246,24 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         typeParameters: null,
         params: null,
         returnType: null,
-        start: (start = int32[pos >> 2]),
-        end: (end = int32[(pos >> 2) + 1]),
+        start: (start = int32[pos32]),
+        end: (end = int32[pos32 + 1]),
         range: [start, end],
         parent,
       });
     node.typeParameters = deserializeOptionBoxTSTypeParameterDeclaration(pos + 16);
-    node.params = deserializeFormalParameters(int32[(pos >> 2) + 6]);
+    node.params = deserializeFormalParameters(int32[pos32 + 6]);
     node.returnType = deserializeOptionBoxTSTypeAnnotation(pos + 32);
     parent = previousParent;
     return node;
   },
   deserializeTSIndexSignatureName = (pos) => {
     let { int32 } = STATE,
+      pos32 = pos >> 2,
       start,
       end,
-      nameStrPos = int32[(pos >> 2) + 4],
-      nameStrLen = int32[(pos >> 2) + 6],
+      nameStrPos = int32[pos32 + 4],
+      nameStrLen = int32[pos32 + 6],
       previousParent = parent,
       node = (parent = {
         type: "Identifier",
@@ -5110,17 +5274,18 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
             : deserializeStrSlow(nameStrPos, nameStrLen),
         optional: false,
         typeAnnotation: null,
-        start: (start = int32[pos >> 2]),
-        end: (end = int32[(pos >> 2) + 1]),
+        start: (start = int32[pos32]),
+        end: (end = int32[pos32 + 1]),
         range: [start, end],
         parent,
       });
-    node.typeAnnotation = deserializeTSTypeAnnotation(int32[(pos >> 2) + 8]);
+    node.typeAnnotation = deserializeTSTypeAnnotation(int32[pos32 + 8]);
     parent = previousParent;
     return node;
   },
   deserializeTSInterfaceHeritage = (pos) => {
     let { int32 } = STATE,
+      pos32 = pos >> 2,
       start,
       end,
       previousParent = parent,
@@ -5128,8 +5293,8 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         type: "TSInterfaceHeritage",
         expression: null,
         typeArguments: null,
-        start: (start = int32[pos >> 2]),
-        end: (end = int32[(pos >> 2) + 1]),
+        start: (start = int32[pos32]),
+        end: (end = int32[pos32 + 1]),
         range: [start, end],
         parent,
       }),
@@ -5179,6 +5344,7 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
   },
   deserializeTSTypePredicate = (pos) => {
     let { int32 } = STATE,
+      pos32 = pos >> 2,
       start,
       end,
       previousParent = parent,
@@ -5187,8 +5353,8 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         parameterName: null,
         asserts: STATE.uint8[pos + 12] !== 0,
         typeAnnotation: null,
-        start: (start = int32[pos >> 2]),
-        end: (end = int32[(pos >> 2) + 1]),
+        start: (start = int32[pos32]),
+        end: (end = int32[pos32 + 1]),
         range: [start, end],
         parent,
       });
@@ -5210,8 +5376,9 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
   },
   deserializeTSExternalModuleDeclaration = (pos) => {
     let { int32 } = STATE,
-      start = int32[pos >> 2],
-      end = int32[(pos >> 2) + 1],
+      pos32 = pos >> 2,
+      start = int32[pos32],
+      end = int32[pos32 + 1],
       declare = STATE.uint8[pos + 80] !== 0,
       previousParent = parent,
       withClause = deserializeOptionBoxWithClause(pos + 64),
@@ -5237,9 +5404,10 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
   },
   deserializeTSNamespaceDeclaration = (pos) => {
     let { int32 } = STATE,
+      pos32 = pos >> 2,
       kind = deserializeTSNamespaceDeclarationKind(pos + 64),
-      start = int32[pos >> 2],
-      end = int32[(pos >> 2) + 1],
+      start = int32[pos32],
+      end = int32[pos32 + 1],
       declare = STATE.uint8[pos + 65] !== 0,
       previousParent = parent,
       body = deserializeTSNamespaceDeclarationBody(pos + 48),
@@ -5333,6 +5501,7 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
   },
   deserializeTSGlobalDeclaration = (pos) => {
     let { int32 } = STATE,
+      pos32 = pos >> 2,
       start,
       end,
       previousParent = parent,
@@ -5343,8 +5512,8 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         kind: "global",
         declare: STATE.uint8[pos + 88] !== 0,
         global: true,
-        start: (start = int32[pos >> 2]),
-        end: (end = int32[(pos >> 2) + 1]),
+        start: (start = int32[pos32]),
+        end: (end = int32[pos32 + 1]),
         range: [start, end],
         parent,
       }),
@@ -5356,8 +5525,8 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
       name: "global",
       optional: false,
       typeAnnotation: null,
-      start: (keywordStart = int32[(pos >> 2) + 4]),
-      end: (keywordEnd = int32[(pos >> 2) + 5]),
+      start: (keywordStart = int32[pos32 + 4]),
+      end: (keywordEnd = int32[pos32 + 5]),
       range: [keywordStart, keywordEnd],
       parent,
     };
@@ -5367,19 +5536,20 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
   },
   deserializeTSModuleBlock = (pos) => {
     let { int32 } = STATE,
+      pos32 = pos >> 2,
       start,
       end,
       previousParent = parent,
       node = (parent = {
         type: "TSModuleBlock",
         body: null,
-        start: (start = int32[pos >> 2]),
-        end: (end = int32[(pos >> 2) + 1]),
+        start: (start = int32[pos32]),
+        end: (end = int32[pos32 + 1]),
         range: [start, end],
         parent,
       });
     node.body =
-      int32[(pos >> 2) + 6] === 0
+      int32[pos32 + 6] === 0
         ? deserializeVecStatement(pos + 40)
         : deserializeVecStatement(pos + 40, deserializeVecDirective(pos + 16));
     parent = previousParent;
@@ -5387,14 +5557,15 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
   },
   deserializeTSTypeLiteral = (pos) => {
     let { int32 } = STATE,
+      pos32 = pos >> 2,
       start,
       end,
       previousParent = parent,
       node = (parent = {
         type: "TSTypeLiteral",
         members: null,
-        start: (start = int32[pos >> 2]),
-        end: (end = int32[(pos >> 2) + 1]),
+        start: (start = int32[pos32]),
+        end: (end = int32[pos32 + 1]),
         range: [start, end],
         parent,
       });
@@ -5404,23 +5575,25 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
   },
   deserializeTSInferType = (pos) => {
     let { int32 } = STATE,
+      pos32 = pos >> 2,
       start,
       end,
       previousParent = parent,
       node = (parent = {
         type: "TSInferType",
         typeParameter: null,
-        start: (start = int32[pos >> 2]),
-        end: (end = int32[(pos >> 2) + 1]),
+        start: (start = int32[pos32]),
+        end: (end = int32[pos32 + 1]),
         range: [start, end],
         parent,
       });
-    node.typeParameter = deserializeTSTypeParameter(int32[(pos >> 2) + 4]);
+    node.typeParameter = deserializeTSTypeParameter(int32[pos32 + 4]);
     parent = previousParent;
     return node;
   },
   deserializeTSTypeQuery = (pos) => {
     let { int32 } = STATE,
+      pos32 = pos >> 2,
       start,
       end,
       previousParent = parent,
@@ -5428,8 +5601,8 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         type: "TSTypeQuery",
         exprName: null,
         typeArguments: null,
-        start: (start = int32[pos >> 2]),
-        end: (end = int32[(pos >> 2) + 1]),
+        start: (start = int32[pos32]),
+        end: (end = int32[pos32 + 1]),
         range: [start, end],
         parent,
       });
@@ -5455,6 +5628,7 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
   },
   deserializeTSImportType = (pos) => {
     let { int32 } = STATE,
+      pos32 = pos >> 2,
       start,
       end,
       previousParent = parent,
@@ -5464,8 +5638,8 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         options: null,
         qualifier: null,
         typeArguments: null,
-        start: (start = int32[pos >> 2]),
-        end: (end = int32[(pos >> 2) + 1]),
+        start: (start = int32[pos32]),
+        end: (end = int32[pos32 + 1]),
         range: [start, end],
         parent,
       });
@@ -5489,6 +5663,7 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
   },
   deserializeTSImportTypeQualifiedName = (pos) => {
     let { int32 } = STATE,
+      pos32 = pos >> 2,
       start,
       end,
       previousParent = parent,
@@ -5496,8 +5671,8 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         type: "TSQualifiedName",
         left: null,
         right: null,
-        start: (start = int32[pos >> 2]),
-        end: (end = int32[(pos >> 2) + 1]),
+        start: (start = int32[pos32]),
+        end: (end = int32[pos32 + 1]),
         range: [start, end],
         parent,
       });
@@ -5508,6 +5683,7 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
   },
   deserializeTSFunctionType = (pos) => {
     let { int32 } = STATE,
+      pos32 = pos >> 2,
       start,
       end,
       previousParent = parent,
@@ -5516,22 +5692,23 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         typeParameters: null,
         params: null,
         returnType: null,
-        start: (start = int32[pos >> 2]),
-        end: (end = int32[(pos >> 2) + 1]),
+        start: (start = int32[pos32]),
+        end: (end = int32[pos32 + 1]),
         range: [start, end],
         parent,
       }),
-      params = deserializeFormalParameters(int32[(pos >> 2) + 8]),
+      params = deserializeFormalParameters(int32[pos32 + 8]),
       thisParam = deserializeOptionBoxTSThisParameter(pos + 24);
     thisParam !== null && params.unshift(thisParam);
     node.typeParameters = deserializeOptionBoxTSTypeParameterDeclaration(pos + 16);
     node.params = params;
-    node.returnType = deserializeTSTypeAnnotation(int32[(pos >> 2) + 10]);
+    node.returnType = deserializeTSTypeAnnotation(int32[pos32 + 10]);
     parent = previousParent;
     return node;
   },
   deserializeTSConstructorType = (pos) => {
     let { int32 } = STATE,
+      pos32 = pos >> 2,
       start,
       end,
       previousParent = parent,
@@ -5541,19 +5718,20 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         typeParameters: null,
         params: null,
         returnType: null,
-        start: (start = int32[pos >> 2]),
-        end: (end = int32[(pos >> 2) + 1]),
+        start: (start = int32[pos32]),
+        end: (end = int32[pos32 + 1]),
         range: [start, end],
         parent,
       });
     node.typeParameters = deserializeOptionBoxTSTypeParameterDeclaration(pos + 16);
-    node.params = deserializeFormalParameters(int32[(pos >> 2) + 6]);
-    node.returnType = deserializeTSTypeAnnotation(int32[(pos >> 2) + 8]);
+    node.params = deserializeFormalParameters(int32[pos32 + 6]);
+    node.returnType = deserializeTSTypeAnnotation(int32[pos32 + 8]);
     parent = previousParent;
     return node;
   },
   deserializeTSMappedType = (pos) => {
     let { int32 } = STATE,
+      pos32 = pos >> 2,
       start,
       end,
       previousParent = parent,
@@ -5565,8 +5743,8 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         typeAnnotation: null,
         optional: null,
         readonly: deserializeOptionTSMappedTypeModifierOperator(pos + 97),
-        start: (start = int32[pos >> 2]),
-        end: (end = int32[(pos >> 2) + 1]),
+        start: (start = int32[pos32]),
+        end: (end = int32[pos32 + 1]),
         range: [start, end],
         parent,
       }),
@@ -5594,6 +5772,7 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
   },
   deserializeTSTemplateLiteralType = (pos) => {
     let { int32 } = STATE,
+      pos32 = pos >> 2,
       start,
       end,
       previousParent = parent,
@@ -5601,8 +5780,8 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         type: "TSTemplateLiteralType",
         quasis: null,
         types: null,
-        start: (start = int32[pos >> 2]),
-        end: (end = int32[(pos >> 2) + 1]),
+        start: (start = int32[pos32]),
+        end: (end = int32[pos32 + 1]),
         range: [start, end],
         parent,
       });
@@ -5613,6 +5792,7 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
   },
   deserializeTSAsExpression = (pos) => {
     let { int32 } = STATE,
+      pos32 = pos >> 2,
       start,
       end,
       previousParent = parent,
@@ -5620,8 +5800,8 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         type: "TSAsExpression",
         expression: null,
         typeAnnotation: null,
-        start: (start = int32[pos >> 2]),
-        end: (end = int32[(pos >> 2) + 1]),
+        start: (start = int32[pos32]),
+        end: (end = int32[pos32 + 1]),
         range: [start, end],
         parent,
       });
@@ -5632,6 +5812,7 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
   },
   deserializeTSSatisfiesExpression = (pos) => {
     let { int32 } = STATE,
+      pos32 = pos >> 2,
       start,
       end,
       previousParent = parent,
@@ -5639,8 +5820,8 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         type: "TSSatisfiesExpression",
         expression: null,
         typeAnnotation: null,
-        start: (start = int32[pos >> 2]),
-        end: (end = int32[(pos >> 2) + 1]),
+        start: (start = int32[pos32]),
+        end: (end = int32[pos32 + 1]),
         range: [start, end],
         parent,
       });
@@ -5651,6 +5832,7 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
   },
   deserializeTSTypeAssertion = (pos) => {
     let { int32 } = STATE,
+      pos32 = pos >> 2,
       start,
       end,
       previousParent = parent,
@@ -5658,8 +5840,8 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         type: "TSTypeAssertion",
         typeAnnotation: null,
         expression: null,
-        start: (start = int32[pos >> 2]),
-        end: (end = int32[(pos >> 2) + 1]),
+        start: (start = int32[pos32]),
+        end: (end = int32[pos32 + 1]),
         range: [start, end],
         parent,
       });
@@ -5670,6 +5852,7 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
   },
   deserializeTSImportEqualsDeclaration = (pos) => {
     let { int32 } = STATE,
+      pos32 = pos >> 2,
       start,
       end,
       previousParent = parent,
@@ -5678,8 +5861,8 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         id: null,
         moduleReference: null,
         importKind: deserializeImportOrExportKind(pos + 12),
-        start: (start = int32[pos >> 2]),
-        end: (end = int32[(pos >> 2) + 1]),
+        start: (start = int32[pos32]),
+        end: (end = int32[pos32 + 1]),
         range: [start, end],
         parent,
       });
@@ -5703,14 +5886,15 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
   },
   deserializeTSExternalModuleReference = (pos) => {
     let { int32 } = STATE,
+      pos32 = pos >> 2,
       start,
       end,
       previousParent = parent,
       node = (parent = {
         type: "TSExternalModuleReference",
         expression: null,
-        start: (start = int32[pos >> 2]),
-        end: (end = int32[(pos >> 2) + 1]),
+        start: (start = int32[pos32]),
+        end: (end = int32[pos32 + 1]),
         range: [start, end],
         parent,
       });
@@ -5720,14 +5904,15 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
   },
   deserializeTSNonNullExpression = (pos) => {
     let { int32 } = STATE,
+      pos32 = pos >> 2,
       start,
       end,
       previousParent = parent,
       node = (parent = {
         type: "TSNonNullExpression",
         expression: null,
-        start: (start = int32[pos >> 2]),
-        end: (end = int32[(pos >> 2) + 1]),
+        start: (start = int32[pos32]),
+        end: (end = int32[pos32 + 1]),
         range: [start, end],
         parent,
       });
@@ -5737,14 +5922,15 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
   },
   deserializeDecorator = (pos) => {
     let { int32 } = STATE,
+      pos32 = pos >> 2,
       start,
       end,
       previousParent = parent,
       node = (parent = {
         type: "Decorator",
         expression: null,
-        start: (start = int32[pos >> 2]),
-        end: (end = int32[(pos >> 2) + 1]),
+        start: (start = int32[pos32]),
+        end: (end = int32[pos32 + 1]),
         range: [start, end],
         parent,
       });
@@ -5754,14 +5940,15 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
   },
   deserializeTSExportAssignment = (pos) => {
     let { int32 } = STATE,
+      pos32 = pos >> 2,
       start,
       end,
       previousParent = parent,
       node = (parent = {
         type: "TSExportAssignment",
         expression: null,
-        start: (start = int32[pos >> 2]),
-        end: (end = int32[(pos >> 2) + 1]),
+        start: (start = int32[pos32]),
+        end: (end = int32[pos32 + 1]),
         range: [start, end],
         parent,
       });
@@ -5771,14 +5958,15 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
   },
   deserializeTSNamespaceExportDeclaration = (pos) => {
     let { int32 } = STATE,
+      pos32 = pos >> 2,
       start,
       end,
       previousParent = parent,
       node = (parent = {
         type: "TSNamespaceExportDeclaration",
         id: null,
-        start: (start = int32[pos >> 2]),
-        end: (end = int32[(pos >> 2) + 1]),
+        start: (start = int32[pos32]),
+        end: (end = int32[pos32 + 1]),
         range: [start, end],
         parent,
       });
@@ -5788,6 +5976,7 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
   },
   deserializeTSInstantiationExpression = (pos) => {
     let { int32 } = STATE,
+      pos32 = pos >> 2,
       start,
       end,
       previousParent = parent,
@@ -5795,13 +5984,13 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         type: "TSInstantiationExpression",
         expression: null,
         typeArguments: null,
-        start: (start = int32[pos >> 2]),
-        end: (end = int32[(pos >> 2) + 1]),
+        start: (start = int32[pos32]),
+        end: (end = int32[pos32 + 1]),
         range: [start, end],
         parent,
       });
     node.expression = deserializeExpression(pos + 16);
-    node.typeArguments = deserializeTSTypeParameterInstantiation(int32[(pos >> 2) + 8]);
+    node.typeArguments = deserializeTSTypeParameterInstantiation(int32[pos32 + 8]);
     parent = previousParent;
     return node;
   },
@@ -5817,6 +6006,7 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
   },
   deserializeJSDocNullableType = (pos) => {
     let { int32 } = STATE,
+      pos32 = pos >> 2,
       start,
       end,
       previousParent = parent,
@@ -5824,8 +6014,8 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         type: "TSJSDocNullableType",
         typeAnnotation: null,
         postfix: STATE.uint8[pos + 12] !== 0,
-        start: (start = int32[pos >> 2]),
-        end: (end = int32[(pos >> 2) + 1]),
+        start: (start = int32[pos32]),
+        end: (end = int32[pos32 + 1]),
         range: [start, end],
         parent,
       });
@@ -5835,6 +6025,7 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
   },
   deserializeJSDocNonNullableType = (pos) => {
     let { int32 } = STATE,
+      pos32 = pos >> 2,
       start,
       end,
       previousParent = parent,
@@ -5842,8 +6033,8 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         type: "TSJSDocNonNullableType",
         typeAnnotation: null,
         postfix: STATE.uint8[pos + 12] !== 0,
-        start: (start = int32[pos >> 2]),
-        end: (end = int32[(pos >> 2) + 1]),
+        start: (start = int32[pos32]),
+        end: (end = int32[pos32 + 1]),
         range: [start, end],
         parent,
       });
@@ -5853,12 +6044,13 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
   },
   deserializeJSDocUnknownType = (pos) => {
     let { int32 } = STATE,
+      pos32 = pos >> 2,
       start,
       end;
     return {
       type: "TSJSDocUnknownType",
-      start: (start = int32[pos >> 2]),
-      end: (end = int32[(pos >> 2) + 1]),
+      start: (start = int32[pos32]),
+      end: (end = int32[pos32 + 1]),
       range: [start, end],
       parent,
     };
@@ -5879,9 +6071,10 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
   },
   deserializeComment = (pos) => {
     let { int32 } = STATE,
+      pos32 = pos >> 2,
       type = deserializeCommentKind(pos + 17),
-      start = int32[pos >> 2],
-      end = int32[(pos >> 2) + 1],
+      start = int32[pos32],
+      end = int32[pos32 + 1],
       // HTML comment discriminants equal their delimiter lengths (3 or 4).
       kind = STATE.uint8[pos + 17];
     return {
@@ -5905,25 +6098,27 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
     }
   },
   deserializeSpan = (pos) => {
-    let { int32 } = STATE;
+    let { int32 } = STATE,
+      pos32 = pos >> 2;
     return {
-      start: int32[pos >> 2],
-      end: int32[(pos >> 2) + 1],
+      start: int32[pos32],
+      end: int32[pos32 + 1],
     };
   },
   deserializeNameSpan = (pos) => {
     let { int32 } = STATE,
+      pos32 = pos >> 2,
       start,
       end,
-      valueStrPos = int32[(pos >> 2) + 2],
-      valueStrLen = int32[(pos >> 2) + 4];
+      valueStrPos = int32[pos32 + 2],
+      valueStrLen = int32[pos32 + 4];
     return {
       value:
         valueStrPos >= STATE.lastNonAsciiCharEndPos
           ? STATE.sourceTextLatin.substr(valueStrPos - STATE.sourceStartPos, valueStrLen)
           : deserializeStrSlow(valueStrPos, valueStrLen),
-      start: (start = int32[pos >> 2]),
-      end: (end = int32[(pos >> 2) + 1]),
+      start: (start = int32[pos32]),
+      end: (end = int32[pos32 + 1]),
       range: [start, end],
     };
   },
@@ -5975,6 +6170,7 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
   },
   deserializeExportEntry = (pos) => {
     let { int32 } = STATE,
+      pos32 = pos >> 2,
       start,
       end;
     return {
@@ -5983,8 +6179,8 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
       exportName: deserializeExportExportName(pos + 72),
       localName: deserializeExportLocalName(pos + 104),
       isType: STATE.uint8[pos + 136] !== 0,
-      start: (start = int32[pos >> 2]),
-      end: (end = int32[(pos >> 2) + 1]),
+      start: (start = int32[pos32]),
+      end: (end = int32[pos32 + 1]),
       range: [start, end],
     };
   },
@@ -6102,12 +6298,13 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
   },
   deserializeDynamicImport = (pos) => {
     let { int32 } = STATE,
+      pos32 = pos >> 2,
       start,
       end;
     return {
       moduleRequest: deserializeSpan(pos + 8),
-      start: (start = int32[pos >> 2]),
-      end: (end = int32[(pos >> 2) + 1]),
+      start: (start = int32[pos32]),
+      end: (end = int32[pos32 + 1]),
       range: [start, end],
     };
   },
@@ -6249,10 +6446,11 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
   }),
   deserializeError = (pos) => {
     let { int32, lastNonAsciiCharEndPos, sourceTextLatin, sourceStartPos } = STATE,
-      messageStrPos = int32[pos >> 2],
-      messageStrLen = int32[(pos >> 2) + 2],
-      codeframeStrPos = int32[(pos >> 2) + 14],
-      codeframeStrLen = int32[(pos >> 2) + 16];
+      pos32 = pos >> 2,
+      messageStrPos = int32[pos32],
+      messageStrLen = int32[pos32 + 2],
+      codeframeStrPos = int32[pos32 + 14],
+      codeframeStrLen = int32[pos32 + 16];
     return {
       severity: deserializeErrorSeverity(pos + 80),
       message:
@@ -6286,12 +6484,13 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
   },
   deserializeErrorLabel = (pos) => {
     let { int32 } = STATE,
+      pos32 = pos >> 2,
       start,
       end;
     return {
       message: deserializeOptionStr(pos + 8),
-      start: (start = int32[pos >> 2]),
-      end: (end = int32[(pos >> 2) + 1]),
+      start: (start = int32[pos32]),
+      end: (end = int32[pos32 + 1]),
       range: [start, end],
     };
   },
@@ -6304,24 +6503,26 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
   }),
   deserializeStaticImport = (pos) => {
     let { int32 } = STATE,
+      pos32 = pos >> 2,
       start,
       end;
     return {
       moduleRequest: deserializeNameSpan(pos + 8),
       entries: deserializeVecImportEntry(pos + 32),
-      start: (start = int32[pos >> 2]),
-      end: (end = int32[(pos >> 2) + 1]),
+      start: (start = int32[pos32]),
+      end: (end = int32[pos32 + 1]),
       range: [start, end],
     };
   },
   deserializeStaticExport = (pos) => {
     let { int32 } = STATE,
+      pos32 = pos >> 2,
       start,
       end;
     return {
       entries: deserializeVecExportEntry(pos + 8),
-      start: (start = int32[pos >> 2]),
-      end: (end = int32[(pos >> 2) + 1]),
+      start: (start = int32[pos32]),
+      end: (end = int32[pos32 + 1]),
       range: [start, end],
     };
   },
@@ -6522,8 +6723,9 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
     return arr;
   },
   deserializeOptionBoxTSTypeParameterInstantiation = (pos) => {
-    let { int32 } = STATE;
-    return int32[pos >> 2] === 0 ? null : deserializeTSTypeParameterInstantiation(int32[pos >> 2]);
+    let { int32 } = STATE,
+      pos32 = pos >> 2;
+    return int32[pos32] === 0 ? null : deserializeTSTypeParameterInstantiation(int32[pos32]);
   },
   deserializeJSStrSlow = (pos, strPos, strLen) => {
     let { uint8 } = STATE;
@@ -6592,8 +6794,9 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
     return arr;
   },
   deserializeOptionBoxAssignmentTargetRest = (pos) => {
-    let { int32 } = STATE;
-    return int32[pos >> 2] === 0 ? null : deserializeAssignmentTargetRest(int32[pos >> 2]);
+    let { int32 } = STATE,
+      pos32 = pos >> 2;
+    return int32[pos32] === 0 ? null : deserializeAssignmentTargetRest(int32[pos32]);
   },
   deserializeVecAssignmentTargetProperty = (pos) => {
     let { int32 } = STATE,
@@ -6624,8 +6827,9 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
     return arr;
   },
   deserializeOptionBoxTSTypeAnnotation = (pos) => {
-    let { int32 } = STATE;
-    return int32[pos >> 2] === 0 ? null : deserializeTSTypeAnnotation(int32[pos >> 2]);
+    let { int32 } = STATE,
+      pos32 = pos >> 2;
+    return int32[pos32] === 0 ? null : deserializeTSTypeAnnotation(int32[pos32]);
   },
   deserializeOptionStatement = (pos) =>
     STATE.uint8[pos] === 255 ? null : deserializeStatement(pos),
@@ -6647,12 +6851,14 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
     return arr;
   },
   deserializeOptionBoxCatchClause = (pos) => {
-    let { int32 } = STATE;
-    return int32[pos >> 2] === 0 ? null : deserializeCatchClause(int32[pos >> 2]);
+    let { int32 } = STATE,
+      pos32 = pos >> 2;
+    return int32[pos32] === 0 ? null : deserializeCatchClause(int32[pos32]);
   },
   deserializeOptionBoxBlockStatement = (pos) => {
-    let { int32 } = STATE;
-    return int32[pos >> 2] === 0 ? null : deserializeBlockStatement(int32[pos >> 2]);
+    let { int32 } = STATE,
+      pos32 = pos >> 2;
+    return int32[pos32] === 0 ? null : deserializeBlockStatement(int32[pos32]);
   },
   deserializeOptionCatchParameter = (pos) =>
     STATE.uint8[pos + 16] === 255 ? null : deserializeCatchParameter(pos),
@@ -6670,8 +6876,9 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
     return arr;
   },
   deserializeOptionBoxBindingRestElement = (pos) => {
-    let { int32 } = STATE;
-    return int32[pos >> 2] === 0 ? null : deserializeBindingRestElement(int32[pos >> 2]);
+    let { int32 } = STATE,
+      pos32 = pos >> 2;
+    return int32[pos32] === 0 ? null : deserializeBindingRestElement(int32[pos32]);
   },
   deserializeVecArrayPatternElement = (pos) => {
     let { int32 } = STATE,
@@ -6689,16 +6896,19 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
   deserializeOptionBindingIdentifier = (pos) =>
     STATE.int32[(pos >> 2) + 4] === 0 ? null : deserializeBindingIdentifier(pos),
   deserializeOptionBoxTSTypeParameterDeclaration = (pos) => {
-    let { int32 } = STATE;
-    return int32[pos >> 2] === 0 ? null : deserializeTSTypeParameterDeclaration(int32[pos >> 2]);
+    let { int32 } = STATE,
+      pos32 = pos >> 2;
+    return int32[pos32] === 0 ? null : deserializeTSTypeParameterDeclaration(int32[pos32]);
   },
   deserializeOptionBoxTSThisParameter = (pos) => {
-    let { int32 } = STATE;
-    return int32[pos >> 2] === 0 ? null : deserializeTSThisParameter(int32[pos >> 2]);
+    let { int32 } = STATE,
+      pos32 = pos >> 2;
+    return int32[pos32] === 0 ? null : deserializeTSThisParameter(int32[pos32]);
   },
   deserializeOptionBoxFunctionBody = (pos) => {
-    let { int32 } = STATE;
-    return int32[pos >> 2] === 0 ? null : deserializeFunctionBody(int32[pos >> 2]);
+    let { int32 } = STATE,
+      pos32 = pos >> 2;
+    return int32[pos32] === 0 ? null : deserializeFunctionBody(int32[pos32]);
   },
   deserializeVecFormalParameter = (pos) => {
     let { int32 } = STATE,
@@ -6727,8 +6937,9 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
     return arr;
   },
   deserializeOptionBoxExpression = (pos) => {
-    let { int32 } = STATE;
-    return int32[pos >> 2] === 0 ? null : deserializeExpression(int32[pos >> 2]);
+    let { int32 } = STATE,
+      pos32 = pos >> 2;
+    return int32[pos32] === 0 ? null : deserializeExpression(int32[pos32]);
   },
   deserializeOptionTSAccessibility = (pos) =>
     STATE.uint8[pos] === 255 ? null : deserializeTSAccessibility(pos),
@@ -6776,8 +6987,9 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
   deserializeOptionVecImportDeclarationSpecifier = (pos) =>
     STATE.int32[pos >> 2] === 0 ? null : deserializeVecImportDeclarationSpecifier(pos),
   deserializeOptionBoxWithClause = (pos) => {
-    let { int32 } = STATE;
-    return int32[pos >> 2] === 0 ? null : deserializeWithClause(int32[pos >> 2]);
+    let { int32 } = STATE,
+      pos32 = pos >> 2;
+    return int32[pos32] === 0 ? null : deserializeWithClause(int32[pos32]);
   },
   deserializeVecImportAttribute = (pos) => {
     let { int32 } = STATE,
@@ -6822,8 +7034,9 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
     return arr;
   },
   deserializeOptionBoxJSXClosingElement = (pos) => {
-    let { int32 } = STATE;
-    return int32[pos >> 2] === 0 ? null : deserializeJSXClosingElement(int32[pos >> 2]);
+    let { int32 } = STATE,
+      pos32 = pos >> 2;
+    return int32[pos32] === 0 ? null : deserializeJSXClosingElement(int32[pos32]);
   },
   deserializeVecJSXAttributeItem = (pos) => {
     let { int32 } = STATE,
@@ -6920,12 +7133,14 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
     return arr;
   },
   deserializeOptionBoxTSModuleBlock = (pos) => {
-    let { int32 } = STATE;
-    return int32[pos >> 2] === 0 ? null : deserializeTSModuleBlock(int32[pos >> 2]);
+    let { int32 } = STATE,
+      pos32 = pos >> 2;
+    return int32[pos32] === 0 ? null : deserializeTSModuleBlock(int32[pos32]);
   },
   deserializeOptionBoxObjectExpression = (pos) => {
-    let { int32 } = STATE;
-    return int32[pos >> 2] === 0 ? null : deserializeObjectExpression(int32[pos >> 2]);
+    let { int32 } = STATE,
+      pos32 = pos >> 2;
+    return int32[pos32] === 0 ? null : deserializeObjectExpression(int32[pos32]);
   },
   deserializeOptionTSImportTypeQualifier = (pos) =>
     STATE.uint8[pos] === 2 ? null : deserializeTSImportTypeQualifier(pos),
@@ -6960,8 +7175,9 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
     return arr;
   },
   deserializeOptionBoxErrorCode = (pos) => {
-    let { int32 } = STATE;
-    return int32[pos >> 2] === 0 ? null : deserializeErrorCode(int32[pos >> 2]);
+    let { int32 } = STATE,
+      pos32 = pos >> 2;
+    return int32[pos32] === 0 ? null : deserializeErrorCode(int32[pos32]);
   },
   deserializeVecStaticImport = (pos) => {
     let { int32 } = STATE,
