@@ -221,6 +221,7 @@ fn get_nullish_test<'e, 'a>(
     if !checks_null_and_undefined
         || left.is_true_when_nullish != right.is_true_when_nullish
         || !is_same_node(left.reference, right.reference, ctx)
+        || !has_same_optional_chaining(left.reference, right.reference, ctx)
     {
         return None;
     }
@@ -228,6 +229,21 @@ fn get_nullish_test<'e, 'a>(
     let expected_operator =
         if left.is_true_when_nullish { LogicalOperator::Or } else { LogicalOperator::And };
     (logical_expr.operator == expected_operator).then_some(left)
+}
+
+/// `is_same_node` treats `foo?.bar` and `foo.bar` as the same reference. That is fine
+/// for the value branch, but not for the two halves of a combined check:
+/// `foo?.bar === null || foo.bar === undefined` throws when `foo` is nullish,
+/// while `foo?.bar ?? fallback` does not.
+fn has_same_optional_chaining(left: &Expression, right: &Expression, ctx: &LintContext) -> bool {
+    let left = left.get_inner_expression();
+    let right = right.get_inner_expression();
+    if !matches!(left, Expression::ChainExpression(_))
+        && !matches!(right, Expression::ChainExpression(_))
+    {
+        return true;
+    }
+    ctx.source_range(left.span()) == ctx.source_range(right.span())
 }
 
 fn get_nullish_binary_check<'e, 'a>(
@@ -354,13 +370,17 @@ fn is_same_node(left: &Expression, right: &Expression, ctx: &LintContext) -> boo
             Expression::LogicalExpression(left_await_expr),
             Expression::LogicalExpression(right_await_expr),
         ) => {
-            return is_same_node(&left_await_expr.left, &right_await_expr.left, ctx)
+            return left_await_expr.operator == right_await_expr.operator
+                && is_same_node(&left_await_expr.left, &right_await_expr.left, ctx)
                 && is_same_node(&left_await_expr.right, &right_await_expr.right, ctx);
         }
         (
             Expression::UnaryExpression(left_await_expr),
             Expression::UnaryExpression(right_await_expr),
-        ) => return is_same_node(&left_await_expr.argument, &right_await_expr.argument, ctx),
+        ) => {
+            return left_await_expr.operator == right_await_expr.operator
+                && is_same_node(&left_await_expr.argument, &right_await_expr.argument, ctx);
+        }
         (Expression::UpdateExpression(_), Expression::UpdateExpression(_)) => return false,
         (Expression::ParenthesizedExpression(left_paren_expr), _) => {
             return is_same_node(&left_paren_expr.expression, right, ctx);
@@ -401,6 +421,11 @@ fn test() {
         "foo == bar ? baz : foo;",
         "const undefined = 0; foo == undefined ? bar : foo;",
         "const undefined = 0; foo === null || foo === undefined ? bar : foo;",
+        "-foo == null ? bar : +foo;",
+        "-foo ? +foo : bar;",
+        "a && b ? a || b : c;",
+        "foo?.bar === null || foo.bar === undefined ? baz : foo?.bar;",
+        "foo.bar === null || foo?.bar === undefined ? baz : foo.bar;",
     ];
 
     let fail = vec![
@@ -451,6 +476,7 @@ fn test() {
         "foo !== null && undefined !== foo ? foo : bar;",
         "null !== foo && undefined !== foo ? foo : bar;",
         "foo.bar == null ? baz : foo.bar;",
+        "foo?.bar === null || foo?.bar === undefined ? baz : foo?.bar;",
         "(foo == null) ? bar : foo;",
         "foo == null ? /* keep */ bar : foo;",
         "foo == null ? a || b : foo;",

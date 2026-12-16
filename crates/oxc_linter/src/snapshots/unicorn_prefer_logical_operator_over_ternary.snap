@@ -321,6 +321,13 @@ source: crates/oxc_linter/src/tester.rs
 
   ⚠ unicorn(prefer-logical-operator-over-ternary): Prefer using a logical operator over a ternary.
    ╭─[prefer_logical_operator_over_ternary.tsx:1:1]
+ 1 │ foo?.bar === null || foo?.bar === undefined ? baz : foo?.bar;
+   · ────────────────────────────────────────────────────────────
+   ╰────
+  help: Switch to "??" operator
+
+  ⚠ unicorn(prefer-logical-operator-over-ternary): Prefer using a logical operator over a ternary.
+   ╭─[prefer_logical_operator_over_ternary.tsx:1:1]
  1 │ (foo == null) ? bar : foo;
    · ─────────────────────────
    ╰────
