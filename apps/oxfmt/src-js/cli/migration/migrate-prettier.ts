@@ -1,6 +1,6 @@
 /* oxlint-disable no-console */
 
-import { basename, extname, join } from "node:path";
+import { basename, dirname, extname, join } from "node:path";
 import { readdir, readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { pathToFileURL } from "node:url";
@@ -58,10 +58,21 @@ export async function runMigratePrettier() {
   // `printWidth` has different default between Prettier and Oxfmt.
   // Oxfmt default is 100, Prettier default is 80.
   if (typeof oxfmtrc.printWidth !== "number") {
-    warnings.push(
-      `"printWidth" is not set in Prettier config, defaulting to 80 (Oxfmt default: 100)`,
-    );
-    oxfmtrc.printWidth = 80;
+    // Prettier falls back to the nearest `.editorconfig`'s `max_line_length`
+    // when the Prettier config does not set `printWidth`, and so does Oxfmt
+    // when `printWidth` is unset. Keep it unset in that case, so that pinning
+    // Prettier's built-in default does not silently override the editorconfig.
+    const editorconfig = await readNearestEditorconfig(cwd);
+    if (editorconfig !== null && specifiesMaxLineLength(editorconfig)) {
+      warnings.push(
+        `"printWidth" is not set in Prettier config, using \`.editorconfig\`'s \`max_line_length\` instead of defaulting to 80 (Oxfmt default: 100)`,
+      );
+    } else {
+      warnings.push(
+        `"printWidth" is not set in Prettier config, defaulting to 80 (Oxfmt default: 100)`,
+      );
+      oxfmtrc.printWidth = 80;
+    }
   }
   // `sortPackageJson` is enabled by default in Oxfmt, but Prettier does not have this.
   // Only enable if `prettier-plugin-packagejson` is used.
@@ -220,6 +231,28 @@ async function loadPrettierConfig(path: string): Promise<Record<string, unknown>
 
 async function importJson(path: string) {
   return (await import(pathToFileURL(path).href, { with: { type: "json" } })).default;
+}
+
+// Read the nearest `.editorconfig` walking up from `cwd`,
+// mirroring `resolve_editorconfig_path()` in `src/core/config/editorconfig.rs`.
+async function readNearestEditorconfig(cwd: string): Promise<string | null> {
+  let dir = cwd;
+  for (;;) {
+    // oxlint-disable-next-line no-await-in-loop -- directories are probed one by one
+    const content = await readFile(join(dir, ".editorconfig"), "utf8").catch(() => null);
+    if (content !== null) return content;
+    const parent = dirname(dir);
+    if (parent === dir) return null;
+    dir = parent;
+  }
+}
+
+// `.editorconfig`'s `max_line_length` maps to `printWidth` in both Prettier
+// (`editorconfig-to-prettier.js`) and Oxfmt (`apply_editorconfig`),
+// so it counts as "specified" even when absent from the Prettier config.
+// Comment lines start with `#` or `;`, which the regex already excludes.
+function specifiesMaxLineLength(editorconfig: string): boolean {
+  return editorconfig.split("\n").some((line) => /^\s*max_line_length\s*=/i.test(line));
 }
 
 async function resolvePrettierIgnore(cwd: string) {

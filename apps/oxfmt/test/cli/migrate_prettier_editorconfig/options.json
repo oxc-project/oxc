@@ -1,0 +1,4 @@
+[
+  { "cwd": "with_editorconfig", "args": ["--migrate", "prettier"] },
+  { "cwd": "without_editorconfig", "args": ["--migrate", "prettier"] }
+]
