@@ -3,21 +3,20 @@ use std::{
     iter::{self, repeat_with},
 };
 
-use itertools::Itertools;
 use keep_names::collect_name_symbols;
 use oxc_index::IndexVec;
 use oxc_syntax::class::ClassId;
 use rustc_hash::{FxBuildHasher, FxHashMap, FxHashSet};
 
 pub use base54::base54;
-use oxc_allocator::{Allocator, ArenaVec, BitSet};
+use oxc_allocator::{Allocator, ArenaHashMap, ArenaVec, BitSet};
 use oxc_ast::{
     AstKind,
-    ast::{Declaration, Program, Statement},
+    ast::{Declaration, ImportDeclarationSpecifier, Program, Statement},
 };
 use oxc_data_structures::inline_string::InlineString;
 use oxc_ecmascript::BoundNames;
-use oxc_semantic::{AstNodes, Reference, Scoping, Semantic, SemanticBuilder, Stats, SymbolId};
+use oxc_semantic::{AstNodes, ScopeId, Scoping, Semantic, SemanticBuilder, Stats, SymbolId};
 use oxc_span::SourceType;
 use oxc_str::{ArenaIdentHashSet, CompactStr, Ident};
 
@@ -364,7 +363,7 @@ impl<'t> Mangler<'t> {
     ///  collect constraints → assign slots → tally frequencies → generate names → apply names
     ///    names we must NOT     group bindings   rank slots by how    make that many    give each slot a
     ///    reuse or shadow       that can share   often referenced     short, legal      name and rewrite
-    ///    (keywords, globals,   one name into    (hottest first)      names             every reference
+    ///    (keywords, globals,   one name into    (in slot order)      names             every reference
     ///    exports, eval, …)     numbered "slots"
     /// ```
     ///
@@ -387,11 +386,11 @@ impl<'t> Mangler<'t> {
     /// ```
     /// - **assign slots**: `C`,`log` untouched (root binding / global); `n`→slot 1; `i`→slot 2;
     ///   `j`→slot 3 (each its own slot — same-scope bindings never share today).
-    /// - **tally**: count references per slot, hottest first.
+    /// - **tally**: count references per slot.
     /// - **generate names**: `e, t, n, r, …` (base54), skipping any that collide with a keyword,
     ///   a global like `log`, an export, a kept name, or an eval-visible name.
     /// - **apply names**: shortest-*length* names to the hottest slots; within one length, in
-    ///   source order. Here the live slots are 1 char, assigned in declaration order:
+    ///   slot order. Here the live slots are 1 char, assigned in declaration order:
     /// ```js
     /// function C(e) {
     ///   for (var t = 0; t < e; t++) log(t);
@@ -414,7 +413,7 @@ impl<'t> Mangler<'t> {
             Constraints::collect(allocator, scoping, ast_nodes, program, &self.options);
         // ── Phase 2: assign slots — give bindings that can share a name the same slot. ──
         let slots = SlotAssignment::compute(allocator, scoping, ast_nodes, &constraints);
-        // ── Phase 3: rank slots by reference frequency (hottest first). ──
+        // ── Phase 3: tally references per slot. ──
         let ranking = SlotRanking::tally(allocator, scoping, &slots);
         // ── Phase 4: generate that many short, collision-free names. ──
         let names = NameTable::generate(allocator, scoping, &constraints, &ranking, &slots, |n| {
@@ -426,7 +425,8 @@ impl<'t> Mangler<'t> {
             generate_name(index)
         });
         // ── Phase 5: give each slot its name and rewrite every reference. ──
-        names.apply(allocator, scoping, &ranking);
+        let match_imports = constraints.has_short_imports && !self.options.debug;
+        names.apply(allocator, scoping, ranking, match_imports.then_some(ast_nodes));
         // ── Phase 6: name labels by nesting depth. ──
         labels::mangle_labels(allocator, scoping, generate_name);
 
@@ -504,6 +504,15 @@ impl<'t> SlotFrequency<'t> {
     fn new(temp_allocator: &'t Allocator) -> Self {
         Self { slot: 0, frequency: 0, symbol_ids: ArenaVec::new_in(&temp_allocator) }
     }
+
+    fn can_swap_for_import(&self, other: &Self, name_len: usize) -> bool {
+        const MAX_SHARED_OCCURRENCES: usize = 24;
+        if self.symbol_ids.len() == 1 && other.symbol_ids.len() == 1 {
+            return true;
+        }
+        let occurrences = |slot: &Self| slot.frequency + slot.symbol_ids.len();
+        name_len == 1 && occurrences(self).max(occurrences(other)) <= MAX_SHARED_OCCURRENCES
+    }
 }
 
 // ─────────────────────────── Pipeline stages ───────────────────────────
@@ -523,6 +532,7 @@ struct Constraints<'a> {
     /// Names of top-level exports — kept when `top_level` so importers still resolve.
     exported_names: ArenaIdentHashSet<'a>,
     exported_symbols: Option<BitSet<'a>>,
+    has_short_imports: bool,
     /// Names preserved by the `keep_names` option (function / class names).
     keep_name_names: ArenaIdentHashSet<'a>,
     keep_name_symbols: Option<BitSet<'a>>,
@@ -541,7 +551,7 @@ struct SlotAssignment<'a> {
     eval_reserved_names: ArenaIdentHashSet<'a>,
 }
 
-/// Phase 3 output — slots ranked by reference count, hottest first.
+/// Phase 3 output — reference counts in slot order.
 struct SlotRanking<'a> {
     frequencies: ArenaVec<'a, SlotFrequency<'a>>,
 }
@@ -561,11 +571,12 @@ impl<'a> Constraints<'a> {
         options: &'a MangleOptions,
     ) -> Self {
         let top_level = options.top_level(program.source_type);
-        let (exported_names, exported_symbols) = if top_level && program.source_type.is_module() {
-            collect_exported_symbols(program, allocator, scoping.symbols_len())
-        } else {
-            (ArenaIdentHashSet::new_in(allocator), None)
-        };
+        let (exported_names, exported_symbols, has_short_imports) =
+            if top_level && program.source_type.is_module() {
+                collect_module_constraints(program, allocator, scoping.symbols_len())
+            } else {
+                (ArenaIdentHashSet::new_in(allocator), None, false)
+            };
         let (keep_name_names, keep_name_symbols) =
             collect_keep_name_symbols(options.keep_names, allocator, scoping, ast_nodes);
         let mut reserved = ArenaIdentHashSet::from_iter_in(
@@ -581,6 +592,7 @@ impl<'a> Constraints<'a> {
             reserved,
             exported_names,
             exported_symbols,
+            has_short_imports,
             keep_name_names,
             keep_name_symbols,
             is_commonjs: program.source_type.is_commonjs(),
@@ -644,10 +656,10 @@ impl<'a> SlotAssignment<'a> {
             iter::repeat_n(SLOT_UNASSIGNED, scoping.symbols_len()),
             &allocator,
         );
-        // Stores the lived scope ids for each slot. Keyed by slot number. Symbol count is the
-        // upper bound on slots.
+        // Defer allocation until a binding is used outside its own scope.
+        // None represents an empty set of descendant scopes.
         let mut slot_liveness =
-            ArenaVec::<BitSet>::with_capacity_in(scoping.symbols_len(), &allocator);
+            ArenaVec::<Option<BitSet>>::with_capacity_in(scoping.symbols_len(), &allocator);
         let mut tmp_bindings = ArenaVec::with_capacity_in(100, &allocator);
         let mut reusable_slots = ArenaVec::new_in(&allocator);
         // Pre-computed BitSet for ancestor membership tests - reused across iterations
@@ -681,7 +693,10 @@ impl<'a> SlotAssignment<'a> {
             }
             tmp_bindings.sort_unstable();
 
-            let mut slot = slot_liveness.len();
+            let slot = slot_liveness.len();
+            if slot < base54::FIRST_BASE && tmp_bindings.len() > base54::FIRST_BASE {
+                Self::prefer_locals_for_early_slots(&mut tmp_bindings, scope_id, scoping);
+            }
 
             reusable_slots.clear();
             reusable_slots.extend(
@@ -689,7 +704,9 @@ impl<'a> SlotAssignment<'a> {
                 slot_liveness
                     .iter()
                     .enumerate()
-                    .filter(|(_, slot_liveness)| !slot_liveness.has_bit(scope_id.index()))
+                    .filter(|(_, live)| {
+                        live.as_ref().is_none_or(|bits| !bits.has_bit(scope_id.index()))
+                    })
                     .map(
                         // `slot_liveness` is an arena `Vec`, so its indexes cannot exceed `u32::MAX`
                         #[expect(clippy::cast_possible_truncation)]
@@ -705,13 +722,7 @@ impl<'a> SlotAssignment<'a> {
             #[expect(clippy::cast_possible_truncation)]
             reusable_slots.extend((slot as Slot)..(slot + remaining_count) as Slot);
 
-            slot += remaining_count;
-            if slot_liveness.len() < slot {
-                slot_liveness.extend(
-                    iter::repeat_with(|| BitSet::new_in(scoping.scopes_len(), allocator))
-                        .take(remaining_count),
-                );
-            }
+            slot_liveness.extend(repeat_with(|| None).take(remaining_count));
 
             // Pre-compute the set of ancestors from root to scope_id (exclusive) for O(1) tests.
             ancestor_set.clear();
@@ -740,21 +751,16 @@ impl<'a> SlotAssignment<'a> {
                 // (for cases like `function foo() { { var x; let y; } }`).
                 let declared_scope_id =
                     ast_nodes.get_node(scoping.symbol_declaration(symbol_id)).scope_id();
-                let redeclared_scope_ids = scoping
-                    .symbol_redeclarations(symbol_id)
-                    .iter()
-                    .map(|r| ast_nodes.get_node(r.declaration).scope_id());
-                let referenced_scope_ids =
-                    scoping.get_resolved_references(symbol_id).map(Reference::scope_id);
 
-                // The scopes this symbol is alive in: for each use, walk up to (but not including)
-                // `scope_id`, marking the descendant scopes it passes through.
-                let slot_liveness_bitset = &mut slot_liveness[assigned_slot as usize];
-                for used_scope_id in referenced_scope_ids
-                    .chain(redeclared_scope_ids)
-                    .chain([declared_scope_id])
-                    .chain(catch_body_scope_id)
-                {
+                // Only nonlocal uses need a liveness walk. Allocate once per slot, outside
+                // the ancestor loop, and keep its bits when a sibling reuses the slot.
+                let live = &mut slot_liveness[assigned_slot as usize];
+                let mut mark_live = |used_scope_id| {
+                    if used_scope_id == scope_id {
+                        return;
+                    }
+                    let slot_liveness_bitset =
+                        live.get_or_insert_with(|| BitSet::new_in(scoping.scopes_len(), allocator));
                     for ancestor_id in scoping.scope_ancestors(used_scope_id) {
                         let ancestor_index = ancestor_id.index();
                         // Stop when we reach scope_id or any of its ancestors
@@ -776,6 +782,17 @@ impl<'a> SlotAssignment<'a> {
                         }
                         slot_liveness_bitset.set_bit(ancestor_index);
                     }
+                };
+
+                for reference in scoping.get_resolved_references(symbol_id) {
+                    mark_live(reference.scope_id());
+                }
+                for redeclaration in scoping.symbol_redeclarations(symbol_id) {
+                    mark_live(ast_nodes.get_node(redeclaration.declaration).scope_id());
+                }
+                mark_live(declared_scope_id);
+                if let Some(body_scope_id) = catch_body_scope_id {
+                    mark_live(body_scope_id);
                 }
             }
 
@@ -802,10 +819,31 @@ impl<'a> SlotAssignment<'a> {
         let total_slots = slot_liveness.len();
         Self { slots, total_slots, eval_reserved_names }
     }
+
+    fn prefer_locals_for_early_slots(
+        bindings: &mut [SymbolId],
+        scope_id: ScopeId,
+        scoping: &Scoping,
+    ) {
+        const REUSABLE_PREFIX: usize = 4;
+        let mut local_count = 0;
+        for index in 0..bindings.len() {
+            if scoping
+                .get_resolved_references(bindings[index])
+                .all(|reference| reference.scope_id() == scope_id)
+            {
+                bindings.swap(local_count, index);
+                local_count += 1;
+                if local_count == REUSABLE_PREFIX {
+                    break;
+                }
+            }
+        }
+    }
 }
 
 impl<'a> SlotRanking<'a> {
-    /// Phase 3: count references per candidate slot and sort hottest-first.
+    /// Phase 3: count references per candidate slot.
     fn tally(allocator: &'a Allocator, scoping: &Scoping, slots: &SlotAssignment) -> Self {
         let mut frequencies = ArenaVec::from_iter_in(
             repeat_with(|| SlotFrequency::new(allocator)).take(slots.total_slots),
@@ -824,7 +862,6 @@ impl<'a> SlotRanking<'a> {
         }
 
         frequencies.retain(|x| !x.symbol_ids.is_empty());
-        frequencies.sort_unstable_by_key(|x| std::cmp::Reverse(x.frequency));
         Self { frequencies }
     }
 }
@@ -875,57 +912,105 @@ impl<'a, const CAPACITY: usize> NameTable<'a, CAPACITY> {
 
     /// Phase 5: give each slot its name and rewrite every reference to it.
     ///
-    /// Names are bucketed by length and, within a bucket, handed out in source order (slot number
-    /// == declaration order). Symbols declared near each other thus get near-identical names,
+    /// Names are bucketed by length and, within a bucket, handed out in slot order (usually
+    /// declaration order). Symbols declared near each other thus get near-identical names,
     /// which gzip compresses better — the trick is from Closure Compiler's `RenameVars`:
     /// <https://github.com/google/closure-compiler/blob/c383a3a1d2fce33b6c778ef76b5a626e07abca41/src/com/google/javascript/jscomp/RenameVars.java#L475-L483>
-    fn apply(self, allocator: &'a Allocator, scoping: &mut Scoping, ranking: &SlotRanking) {
-        // Yields slots hottest-first as we consume each length bucket.
-        let mut freq_iter = ranking.frequencies.iter();
-        // Scratch buffers in the temp arena (reused/reset across files via `new_with_temp_allocator`).
-        let mut symbols_renamed_in_this_batch = ArenaVec::with_capacity_in(100, &allocator);
-        let mut slice_of_same_len_strings = ArenaVec::with_capacity_in(100, &allocator);
-        // Names are generated shortest-first, so each `chunk_by(len)` group is one name length.
-        for (_, group) in &self.names.into_iter().chunk_by(InlineString::len) {
+    fn apply(
+        mut self,
+        allocator: &'a Allocator,
+        scoping: &mut Scoping,
+        mut ranking: SlotRanking,
+        import_nodes: Option<&AstNodes>,
+    ) {
+        let Some(first) = self.names.first() else { return };
+        let multiple_lengths = first.len() != self.names.last().unwrap().len();
+        let mut remaining = ranking.frequencies.as_mut_slice();
+        if multiple_lengths {
+            remaining.sort_unstable_by_key(|slot| std::cmp::Reverse(slot.frequency));
+        }
+        for names in self.names.chunk_by_mut(|left, right| left.len() == right.len()) {
             // Take the N hottest remaining slots to receive the N names of this length...
-            slice_of_same_len_strings.clear();
-            slice_of_same_len_strings.extend(group);
-            symbols_renamed_in_this_batch.clear();
-            symbols_renamed_in_this_batch
-                .extend(freq_iter.by_ref().take(slice_of_same_len_strings.len()));
+            let (slots, rest) = remaining.split_at_mut(names.len());
+            remaining = rest;
+            // ...but hand the names out in slot order, so neighbours get similar names.
+            if multiple_lengths {
+                slots.sort_unstable_by_key(|slot| slot.slot);
+            }
 
-            debug_assert_eq!(symbols_renamed_in_this_batch.len(), slice_of_same_len_strings.len());
-
-            // ...but hand the names out in source order, so neighbours get similar names.
-            sort_batch_by_slot(&mut symbols_renamed_in_this_batch);
-
-            for (symbol_to_rename, new_name) in
-                symbols_renamed_in_this_batch.iter().zip(slice_of_same_len_strings.iter())
+            if let Some(nodes) = import_nodes
+                && names[0].len() <= 2
             {
+                Self::prefer_import_names(allocator, scoping, nodes, slots, names);
+            }
+
+            for (slot, name) in slots.iter().zip(names.iter()) {
                 // A slot can be shared by several symbols (cross-scope reuse); rename them all.
-                scoping
-                    .set_symbol_names(&symbol_to_rename.symbol_ids, Ident::from(new_name.as_str()));
+                scoping.set_symbol_names(&slot.symbol_ids, Ident::from(name.as_str()));
+            }
+        }
+    }
+
+    fn prefer_import_names(
+        allocator: &Allocator,
+        scoping: &Scoping,
+        nodes: &AstNodes,
+        slots: &[SlotFrequency<'_>],
+        names: &mut [InlineString<CAPACITY, u8>],
+    ) {
+        let key = |name: &str| [name.as_bytes()[0], name.as_bytes().get(1).copied().unwrap_or(0)];
+        let mut available = None;
+        for (index, slot) in slots.iter().enumerate() {
+            let Some(&symbol) =
+                slot.symbol_ids.iter().find(|&&id| scoping.symbol_flags(id).is_import())
+            else {
+                continue;
+            };
+            let AstKind::ImportSpecifier(specifier) =
+                nodes.kind(scoping.symbol_declaration(symbol))
+            else {
+                continue;
+            };
+            let imported = specifier.imported.name().as_str();
+            if imported.len() != names[index].len_usize() {
+                continue;
+            }
+            let positions = available.get_or_insert_with(|| {
+                ArenaHashMap::<[u8; 2], usize>::from_iter_in(
+                    names.iter().map(|name| key(name.as_str())).zip(0..),
+                    allocator,
+                )
+            });
+            let Some(&target) = positions.get(&key(imported)) else { continue };
+            if !slot.can_swap_for_import(&slots[target], imported.len()) {
+                continue;
+            }
+            positions.remove(&key(imported));
+            if target != index {
+                positions.insert(key(names[index].as_str()), target);
+                names.swap(index, target);
             }
         }
     }
 }
 
-/// Sort a batch of renamed symbols into source order (by slot).
-///
-/// Non-generic free fn, so the sort implementation is compiled once, rather than once per
-/// `NameTable` `CAPACITY` instantiation (the `apply` caller is generic over `CAPACITY`).
-fn sort_batch_by_slot(symbols: &mut [&SlotFrequency<'_>]) {
-    symbols.sort_unstable_by_key(|a| a.slot);
-}
-
-fn collect_exported_symbols<'a>(
+fn collect_module_constraints<'a>(
     program: &Program<'a>,
     allocator: &'a Allocator,
     symbols_len: usize,
-) -> (ArenaIdentHashSet<'a>, Option<BitSet<'a>>) {
+) -> (ArenaIdentHashSet<'a>, Option<BitSet<'a>>, bool) {
     let mut exported_symbols = BitSet::new_in(symbols_len, allocator);
     let mut exported_names = ArenaIdentHashSet::new_in(allocator);
+    let mut has_short_imports = false;
     for statement in &program.body {
+        if let Statement::ImportDeclaration(import) = statement
+            && !has_short_imports
+            && let Some(specifiers) = &import.specifiers
+        {
+            has_short_imports = specifiers.iter().any(|specifier| {
+                matches!(specifier, ImportDeclarationSpecifier::ImportSpecifier(spec) if spec.imported.name().len() <= 2)
+            });
+        }
         let Statement::ExportDeclaration(v) = statement else { continue };
         let decl = &v.declaration;
         if let Declaration::VariableDeclaration(decl) = decl {
@@ -941,7 +1026,7 @@ fn collect_exported_symbols<'a>(
             exported_symbols.set_bit(id.symbol_id().index());
         }
     }
-    (exported_names, Some(exported_symbols))
+    (exported_names, Some(exported_symbols), has_short_imports)
 }
 
 fn collect_keep_name_symbols<'alloc>(

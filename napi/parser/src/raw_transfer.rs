@@ -46,7 +46,8 @@ pub fn create_buffer(env: &Env) -> napi::Result<Unknown<'_>> {
 ///
 /// # Panics
 ///
-/// Panics if `offset` is after `ACTIVE_SIZE`, or if committing memory fails.
+/// Panics if `offset` is after `ACTIVE_SIZE`, or is in the region at the start of the buffer
+/// which the allocator never uses, or if committing memory fails.
 #[napi(skip_typescript)]
 pub unsafe fn commit_buffer(buffer: RawTransferBuffer, offset: u32) {
     // SAFETY: Caller guarantees the buffer was created by `createBuffer`
@@ -134,6 +135,8 @@ impl Task for ParseRawTask {
 /// * The buffer's committed region starts at or before `source_start`.
 ///   On Linux and Windows, that may require calling `commitBuffer` first.
 /// * Source text is written into buffer starting at offset `source_start`.
+/// * `source_start` is a multiple of `SOURCE_ALIGNMENT`.
+/// * `source_start` is not before `MIN_CHUNK_START_OFFSET`.
 /// * Source text's UTF-8 byte length is `source_len`.
 /// * The bytes comprising the source text form a valid UTF-8 string.
 /// * The `SOURCE_PADDING` bytes after the source text are within the active region of the buffer
@@ -145,7 +148,8 @@ impl Task for ParseRawTask {
 ///
 /// # Panics
 ///
-/// Panics if source text is too long, or AST takes more memory than is available in the buffer.
+/// Panics if source text is too long, `source_start` is not a multiple of `SOURCE_ALIGNMENT`
+/// is before `MIN_CHUNK_START_OFFSET`, or AST takes more memory than is available in the buffer.
 #[napi(skip_typescript)]
 pub fn parse_raw(
     filename: String,
@@ -182,6 +186,8 @@ pub fn parse_raw(
 /// * The buffer's committed region starts at or before `source_start`.
 ///   On Linux and Windows, that may require calling `commitBuffer` first.
 /// * Source text is written into buffer starting at offset `source_start`.
+/// * `source_start` is a multiple of `SOURCE_ALIGNMENT`.
+/// * `source_start` is not before `MIN_CHUNK_START_OFFSET`.
 /// * Source text's UTF-8 byte length is `source_len`.
 /// * The bytes comprising the source text form a valid UTF-8 string.
 /// * The `SOURCE_PADDING` bytes after the source text are within the active region of the buffer
@@ -192,7 +198,8 @@ pub fn parse_raw(
 ///
 /// # Panics
 ///
-/// Panics if source text is too long, or AST takes more memory than is available in the buffer.
+/// Panics if source text is too long, `source_start` is not a multiple of `SOURCE_ALIGNMENT`
+/// is before `MIN_CHUNK_START_OFFSET`, or AST takes more memory than is available in the buffer.
 #[napi(skip_typescript)]
 #[allow(clippy::needless_pass_by_value, clippy::allow_attributes)]
 pub unsafe fn parse_raw_sync(
@@ -228,6 +235,8 @@ pub unsafe fn parse_raw_sync(
 ///   until this function returns.
 /// * No references to data in the buffer exist.
 /// * Source text is written into buffer starting at offset `source_start`.
+/// * `source_start` is a multiple of `SOURCE_ALIGNMENT`.
+/// * `source_start` is not before `MIN_CHUNK_START_OFFSET`.
 /// * Source text's UTF-8 byte length is `source_len`.
 /// * The bytes comprising the source text form a valid UTF-8 string.
 /// * The `SOURCE_PADDING` bytes after the source text are within the active region of the buffer
@@ -304,6 +313,9 @@ fn parse_source(
 
     let span_converter = Utf8ToUtf16::new(source_text);
 
+    let (first_non_ascii_offset, last_non_ascii_char_end_offset) =
+        span_converter.non_ascii_offsets();
+
     // Convert tokens.
     // `experimentalTokens` option is only honored when `tokens` Cargo feature is enabled.
     // Otherwise, parser doesn't collect tokens, and `tokens_offset` / `tokens_len` are 0.
@@ -349,6 +361,8 @@ fn parse_source(
         data_offset,
         tokens_offset,
         tokens_len,
+        first_non_ascii_offset,
+        last_non_ascii_char_end_offset,
         is_ts,
         is_jsx: false,
         has_bom: false,

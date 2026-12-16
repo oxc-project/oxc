@@ -397,6 +397,7 @@ fn test_inline_eval_alias_stays_indirect() {
         "function f(a) { const e = eval; return e?.('typeof a'); }",
         "function f(a) { return eval?.('typeof a'); }",
     );
+    test("function f() { const e = eval; return e``; }", "function f() { return eval``; }");
     test_script(
         "function f(a, eval) { const e = eval; return e('typeof a'); }",
         "function f(a, eval) { return (0, eval)('typeof a'); }",

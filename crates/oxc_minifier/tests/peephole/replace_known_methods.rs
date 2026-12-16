@@ -955,6 +955,10 @@ fn test_fold_concat_chaining() {
     test_same("x = [].map(a => a + 1).concat(1)");
     // Merging would read `arr` after `arr.pop()` runs.
     test_same("function f(arr) { return [].concat(arr).concat(arr.pop()) }");
+    test(
+        "function f(arr) { return [].concat(1).concat(arr).concat(arr.pop()) }",
+        "function f(arr) { return [1].concat(arr).concat(arr.pop()) }",
+    );
     // The innermost call still folds its leading literals into the array it is called on.
     test(
         "function f(arr) { return [1].concat(1, [2], arr).concat(arr.pop()) }",
@@ -1098,6 +1102,25 @@ fn test_fold_string_from_char_code() {
     test("x = String.fromCharCode('0.5')", "x = '\\0'");
 
     test_same("x = Unknown.fromCharCode('0.5')");
+}
+
+#[test]
+fn test_fold_string_from_code_point() {
+    test("x = String.fromCodePoint()", "x = ''");
+    test("x = String.fromCodePoint(97)", "x = 'a'");
+    test("x = String.fromCodePoint('97', 0x1F9C0, 0x10FFFF)", "x = 'a\u{1F9C0}\u{10FFFF}'");
+    test("x = String.fromCodePoint(-0)", "x = '\\0'");
+    test("x = String.fromCodePoint(0xD800)", "x = '\\ud800'");
+    test("x = String.fromCodePoint(0xD83E, 0xDDC0)", "x = '\u{1F9C0}'");
+
+    test_same("x = String.fromCodePoint(97, -1)");
+    test_same("x = String.fromCodePoint(1.5)");
+    test_same("x = String.fromCodePoint(0x110000)");
+    test_same("x = String.fromCodePoint(NaN)");
+    test_same("x = String.fromCodePoint(97n)");
+    test_same("x = String.fromCodePoint(...args)");
+    test_same("x = String.fromCodePoint((foo(), 97))");
+    test_same("function f(String) { return String.fromCodePoint(97) }");
 }
 
 #[test]

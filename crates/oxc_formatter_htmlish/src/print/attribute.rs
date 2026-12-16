@@ -12,7 +12,7 @@ use oxc_formatter_core::{
         expand_parent, hard_line_break, if_group_breaks, if_group_fits_on_line, indent,
         soft_block_indent, soft_line_break, soft_line_break_or_space, space, text,
     },
-    spec::is_suppression_marker,
+    spec::{self, is_suppression_marker},
     write,
 };
 use oxc_htmlish_parser::{
@@ -341,16 +341,17 @@ fn write_quoted_value<'a>(
         write!(f, text(written));
         return;
     }
-    let doubles = raw.bytes().filter(|&b| b == b'"').count();
-    let singles = raw.bytes().filter(|&b| b == b'\'').count();
     // A `char` pattern: a 1-char `&str` would build a substring searcher per call
-    let (quote, pattern, escaped) =
-        if doubles > singles { ("'", '\'', "&apos;") } else { ("\"", '"', "&quot;") };
-    // The chosen quote is the rarer one, so most values have none to escape
-    let printed = if doubles.min(singles) == 0 {
-        raw
+    let (quote, pattern, escaped) = if spec::preferred_quote(raw, b'"') == b'\'' {
+        ("'", '\'', "&apos;")
     } else {
+        ("\"", '"', "&quot;")
+    };
+    // The chosen quote is the rarer one, so most values have none to escape
+    let printed = if raw.contains(pattern) {
         arena_cow_str(&raw.cow_replace(pattern, escaped), f)
+    } else {
+        raw
     };
     write!(f, [text(quote), text(printed), text(quote)]);
 }

@@ -19,7 +19,7 @@ use oxc_formatter_core::{
 };
 use oxc_htmlish_parser::{
     Span,
-    ast::{AstroElement, AstroExpressionKind, Attribute, AttributeKind, NodeId, NodeKind, Quote},
+    ast::{AstroExpressionKind, Attribute, AttributeKind, NodeId, NodeKind, Quote},
 };
 
 use super::{
@@ -55,6 +55,7 @@ pub fn write_template<'a>(t: &'a Tree<'a>, skip: usize, f: &mut HtmlishFormatter
         position: AstroExpressionPosition::Markup,
         markup_as_html: false,
         tailwind_classes: false,
+        hugs_tags: false,
     };
     let mut s = JsText::new(source, f.allocator());
     children(&mut s, |s| list(t, None, kids(), from, to, s, f));
@@ -169,7 +170,7 @@ fn node<'a>(t: &'a Tree<'a>, id: NodeId, s: &mut JsText<'a>, f: &mut HtmlishForm
                             && t.tailwind().is_some()
                             && attribute::sorts_classes(value);
                         let value = if attribute_name == "class"
-                            && t.astro_element(id) != AstroElement::Component
+                            && !t.element_kind(id).renders_component()
                             && !js_sorts
                             && let Some(names) = attribute::class_names(f.allocator(), value)
                         {
@@ -255,13 +256,12 @@ fn attribute_reads_as_jsx(t: &Tree<'_>, element: NodeId, attribute: &Attribute<'
                     t.kind(*expression),
                     NodeKind::AstroExpression(e) if e.kind == AstroExpressionKind::Empty
                 )
-                && (t.astro_element(element) == AstroElement::Component
-                    || !top_level_comma(t, *expression))
+                && (t.element_kind(element).renders_component() || !top_level_comma(t, *expression))
         }),
         AttributeKind::AstroSpread(expression) => !top_level_comma(t, *expression),
         AttributeKind::Plain => {
             let name = attribute.name.slice(source);
-            let component = t.astro_element(element) == AstroElement::Component;
+            let component = t.element_kind(element).renders_component();
             let formatted = !component && attribute::formats_value(t, element, name);
             jsx_name(name)
                 && attribute.value.is_none_or(|value| {
@@ -343,7 +343,7 @@ fn list<'a>(
 ) {
     // A component's direct text reaches it as written (withastro/compiler-rs#216):
     // the whitespace around it, a line break or none included, as written
-    let raw = parent.is_some_and(|parent| t.astro_element(parent) == AstroElement::Component);
+    let raw = parent.is_some_and(|parent| t.element_kind(parent).renders_component());
     let is_text = |id: Option<NodeId>| id.is_some_and(|id| t.is_text(id));
     let mut prev: Option<NodeId> = None;
     for child in kids {

@@ -20,6 +20,50 @@ fn fold_block_with_statements() {
 }
 
 #[test]
+fn fuse_across_hoisted_functions() {
+    test_options_source_type(
+        "function install() { strats.data = data; function mergeHook() {} hooks.forEach(hook => { strats[hook] = mergeHook }) }",
+        "function install() { function mergeHook() {} strats.data = data, hooks.forEach(hook => { strats[hook] = mergeHook }) }",
+        SourceType::script(),
+        &default_options(),
+    );
+    test(
+        "a(); function f() {} function g() {} b(); function h() {} c()",
+        "function f() {} function g() {} function h() {} a(), b(), c()",
+    );
+    test("{ a(); function f() {} b() }", "{ function f() {} a(), b() }");
+}
+
+#[test]
+fn keep_single_use_call_for_block_inlining() {
+    test_smallest(
+        "function init(ctor) { if (!ctor) throw error(); register(ctor) }
+         export function make() { init(Ctor); function Ctor() {} use(Ctor); return Ctor }",
+        "export function make() { if (!Ctor) throw error(); register(Ctor);
+         function Ctor() {} return use(Ctor), Ctor }",
+    );
+}
+
+#[test]
+fn preserve_statement_fusion_barriers() {
+    test_same_options_source_type(
+        "{ before(); function f() {} after() }",
+        SourceType::script(),
+        &default_options(),
+    );
+    test_same_options_source_type(
+        "switch (x) { case 1: before(); function f() {} after(); case 2: other() }",
+        SourceType::script(),
+        &default_options(),
+    );
+    test_same("a(); class C extends base() {} function f() {} b()");
+    test_same("a(); function f() {}");
+    let mut options = default_options();
+    options.sequences = false;
+    test_same_options("a(); function f() {} b()", &options);
+}
+
+#[test]
 fn fold_block_into_if() {
     test("a;b;c;if(x){}", "a,b,c,x");
     test("a;b;c;if(x,y){}else{}", "a, b, c, x, y");
@@ -334,6 +378,40 @@ fn collapse_assignment_into_member_base() {
     test_smallest(
         "export function f(a) { a = g(); return a?.x(a) }",
         "export function f(a) { return (a = g())?.x(a) }",
+    );
+}
+
+#[test]
+fn collapse_assignment_into_computed_write_key() {
+    test_smallest(
+        "export function setProp(res, name, val) { name = camelize(val), res[name] = { type: null }; return name }",
+        "export function setProp(res, name, val) { return res[name = camelize(val)] = { type: null }, name }",
+    );
+    test(
+        "function f(key) { const obj = get(); key = g(); return obj[key] = h(key) }",
+        "function f(key) { let obj = get(); return obj[key = g()] = h(key) }",
+    );
+    test(
+        "function f(obj, key) { return key ??= g(), obj[key] += h() }",
+        "function f(obj, key) { return obj[key ??= g()] += h() }",
+    );
+}
+
+#[test]
+fn keep_assignment_before_computed_write() {
+    test_same("function f(obj) { return obj = g(), obj[obj] = h() }");
+    test_same("function f(key) { return key ||= g(), obj[key] = h() }");
+    test_same("function f(key) { return key = g(), get()[key] = h() }");
+    test_same("function f(obj, key) { return key = g(), obj.data[key] = h() }");
+    test_same("function f(obj, key) { return key = g(obj = other), obj[key] = h() }");
+    test_same("function f(obj, key) { return key = g(() => obj = other), obj[key] = h() }");
+    test_same("function f(obj, key) { return key = g(), obj[h(key)] = i() }");
+    test_same("import { obj } from 'm'; function f(key) { return key = g(), obj[key] = h() }");
+    test_same("async function f(key) { return key = await g(), obj[key] = h() } var obj = get()");
+    test_same_options_source_type(
+        "function f(obj, key) { return key = g(arguments), obj[key] = h() }",
+        SourceType::script(),
+        &default_options(),
     );
 }
 

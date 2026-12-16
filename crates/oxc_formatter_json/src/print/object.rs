@@ -17,7 +17,7 @@ use crate::{
         write_empty_container_comments,
     },
     context::JsonFormatContext,
-    options::{Expand, JsonVariant, QuoteProps},
+    options::{JsonVariant, ObjectWrap, QuoteProperties},
     separated::{TrailingSeparator, write_separated},
 };
 
@@ -92,20 +92,20 @@ impl<'a> Format<'a, JsonFormatContext<'a>> for FmtJsonObject<'a, '_> {
         // `bracketSpacing` (default: true) puts a single space inside braces when
         // the group fits on one line.
         //
-        // `objectWrap` controls the multi-line shape preservation: with `Auto` (preserve),
+        // `objectWrap` controls the multi-line shape preservation: with `Preserve`,
         // an object whose source has a newline right after `{` stays expanded.
-        // With `Never` (collapse), the group decides purely by width.
+        // With `Collapse`, the group decides purely by width.
         // The array side does NOT do this — only objects.
         let options = f.context().options();
-        let expand = match options.expand {
-            Expand::Auto => {
+        let expand = match options.object_wrap {
+            ObjectWrap::Preserve => {
                 // `+ 1` skips the opening `{`.
                 // Scan only within the object so the slice ends at the closing `}` at the latest.
                 let after_brace = self.object.span.start + 1;
                 let rest = f.context().source_text().slice_range(after_brace, self.object.span.end);
                 has_line_terminator_after_skipping_comments(rest)
             }
-            Expand::Never => false,
+            ObjectWrap::Collapse => false,
         };
         write!(
             f,
@@ -184,10 +184,10 @@ fn json5_write_object_key<'a>(
             }
         }
         PropertyKey::StaticStringLiteral(lit) => {
-            let may_unquote = match f.context().options().quote_props {
-                QuoteProps::AsNeeded => true,
-                QuoteProps::Consistent => !force_quote,
-                QuoteProps::Preserve => false,
+            let may_unquote = match f.context().options().quote_properties {
+                QuoteProperties::AsNeeded => true,
+                QuoteProperties::Consistent => !force_quote,
+                QuoteProperties::Preserve => false,
             };
             if may_unquote && let Some(unquoted) = json5_unquoted_key(lit) {
                 write!(f, text(unquoted));
@@ -243,7 +243,7 @@ fn json5_write_quoted_key<'a>(content: &'a str, f: &mut JsonFormatter<'_, 'a>) {
 ///
 /// Caller must already have established the `json5` variant, this only resolves the `quoteProps` mode.
 fn json5_consistent_force_quote(object: &ObjectExpression<'_>, f: &JsonFormatter<'_, '_>) -> bool {
-    if !matches!(f.context().options().quote_props, QuoteProps::Consistent) {
+    if !matches!(f.context().options().quote_properties, QuoteProperties::Consistent) {
         return false;
     }
     object.properties.iter().any(|property| {

@@ -1,4 +1,4 @@
-use oxc_allocator::{Allocator, ArenaBox, ArenaStringBuilder, ArenaVec, GetAllocator};
+use oxc_allocator::{Allocator, ArenaBox, ArenaStringBuilder, ArenaVec, FromIn, GetAllocator};
 use oxc_data_structures::buffered_vec::BufferedVec;
 use oxc_diagnostics::Result;
 use oxc_str::Str;
@@ -23,6 +23,9 @@ pub struct PatternParser<'a> {
     reader: Reader<'a>,
     state: State<'a>,
     span_factory: SpanFactory,
+    /// `"General_Category"` string, allocated in arena.
+    /// `None` until it's first needed. Reused after that.
+    general_category_string: Option<Str<'a>>,
 }
 
 // Range endpoints are stored inline in `CharacterClassRange`. Delay boxing characters
@@ -64,6 +67,7 @@ impl<'a> PatternParser<'a> {
             reader,
             state: State::new(unicode_mode, unicode_sets_mode),
             span_factory: SpanFactory::new(span_offset),
+            general_category_string: None,
         }
     }
 
@@ -1948,7 +1952,12 @@ impl<'a> PatternParser<'a> {
             // [SS:EE] UnicodePropertyValueExpression :: LoneUnicodePropertyNameOrValue
             // It is a Syntax Error if the source text matched by LoneUnicodePropertyNameOrValue is not a Unicode property value or property value alias for the General_Category (gc) property listed in PropertyValueAliases.txt, nor a binary property or binary property alias listed in the “Property name and aliases” column of Table 66, nor a binary property of strings listed in the “Property name” column of Table 67.
             if unicode_property::is_valid_unicode_property("General_Category", &name_or_value) {
-                return Ok(Some(("General_Category".into(), Some(name_or_value), false)));
+                // Copy name into arena. All non-empty strings in AST must be in arena or source text.
+                // Only allocate it once, and reuse it after that.
+                let name = *self
+                    .general_category_string
+                    .get_or_insert_with(|| Str::from_in("General_Category", self.allocator));
+                return Ok(Some((name, Some(name_or_value), false)));
             }
             if unicode_property::is_valid_lone_unicode_property(&name_or_value) {
                 return Ok(Some((name_or_value, None, false)));

@@ -5,7 +5,7 @@ Known divergences live in DIVERGENCES.md.
 
 ## Overview
 
-Prettier compatible GraphQL formatter (`oxfmt`'s Tier 1 backend), using the `oxc_formatter_core` APIs.
+GraphQL formatter (`oxfmt`'s Tier 1 backend), using the `oxc_formatter_core` APIs.
 
 ### Parser
 
@@ -16,21 +16,20 @@ Parse behavior and why it is a fork are that repo's `AGENTS.md`.
 
 The shared policy applies; GraphQL specifics:
 
-- `oxc-graphql-parser` is error-tolerant (returns an AST even for invalid input), but any parse error still bails out
-  - Several printer shortcuts (e.g. `close_delim_start`) are sound only under this guarantee
+- Several printer shortcuts (e.g. `close_delim_start`) are sound only because a parse error bails out, though `oxc-graphql-parser` returns an AST for invalid input
 
 ### Comments
 
 `graphql-js` does not attach comments to the AST;
 Prettier collects them from the token stream and attaches leading/trailing/dangling per node.
 
-This crate instead collects comment spans into a positional cursor, drained in source order by claim points spread through the printers, like the other `oxc_formatter_*` crates.
+This crate instead collects comment spans into a `SpanCursor`, drained by claim points spread through the printers (its module doc).
 
 - Units (the policy's unit rule): a type (`[String!]!`), whose comments `write_type` prints after the whole type
 - The policy's opener rule needs no code: nothing claims a comment right after `{` / `(` / `[`, so `write_sequence`'s leading flush takes it
   - Prettier's attachment differs for some openers, see DIVERGENCES.md
 - Two constraints the code cannot show:
-  - the cursor is monotonic: every claim point must drain everything inside the span it just printed, or a later flush point's gap range inverts and panics (issue #24927)
+  - a claim point leaving a comment inside the span it just printed makes a later flush point's gap range invert and panic (issue #24927)
   - trailing claims are bounded at the literal's SOURCE position, or re-formatting is not idempotent (`g: # c` must not become `g # c` + `:`)
 
 ### Strings

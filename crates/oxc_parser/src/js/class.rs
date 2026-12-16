@@ -152,6 +152,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             match self.cur_kind() {
                 Kind::Extends => {
                     let duplicate_extends = extends.is_some();
+                    let checkpoint = duplicate_extends.then(|| self.comment_checkpoint());
                     if duplicate_extends {
                         self.error(diagnostics::extends_clause_already_seen(
                             self.cur_token().span(),
@@ -163,7 +164,9 @@ impl<'a, C: Config> ParserImpl<'a, C> {
                         ));
                     }
                     let parsed_extends = parse_extends_clause(self);
-                    if !duplicate_extends {
+                    if let Some(checkpoint) = checkpoint {
+                        self.discard_comments(checkpoint);
+                    } else {
                         extends = Some(parsed_extends);
                     }
                 }
@@ -205,6 +208,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         // additional entries for the existing multiple-superclass diagnostics.
         let mut extends = BufferedVec::new(ArenaVec::new_in(self));
         loop {
+            let checkpoint = (!extends.is_empty()).then(|| self.comment_checkpoint());
             let start = self.cur_start();
             let extend = self.parse_lhs_expression_or_higher();
             if self.fatal_error.is_some() {
@@ -212,6 +216,9 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             }
             let (extend, type_argument) = split_unparenthesized_instantiation(extend, start);
             let type_argument = type_argument.or_else(|| self.try_parse_type_arguments());
+            if let Some(checkpoint) = checkpoint {
+                self.discard_comments(checkpoint);
+            }
 
             extends.push((extend, type_argument));
 
@@ -226,16 +233,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
     fn parse_class_body(&mut self) -> ArenaBox<'a, ClassBody<'a>> {
         let start = self.cur_start();
         let class_elements = self.context_remove(Context::Decorator, |p| {
-            p.parse_normal_list_breakable(Kind::LCurly, Kind::RCurly, |p| {
-                // Skip empty class element `;`
-                if p.eat(Kind::Semicolon) {
-                    while p.eat(Kind::Semicolon) {}
-                    if p.at(Kind::RCurly) {
-                        return None;
-                    }
-                }
-                Some(Self::parse_class_element(p))
-            })
+            p.parse_braced_list::<true, _>(Self::parse_class_element)
         });
         ClassBody::boxed(self.end_span(start), class_elements, self)
     }
@@ -481,6 +479,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
                 )
             },
         );
+        self.check_property_modifiers(&key, modifiers, value.as_ref(), type_annotation.is_some());
         if let Some(definite_token_start) = definite
             && !modifiers.contains(ModifierKind::Declare)
         {
@@ -816,22 +815,12 @@ impl<'a, C: Config> ParserImpl<'a, C> {
                 self.error(diagnostics::static_prototype(span));
             }
         }
-        if r#abstract && name.is_private_identifier() {
-            let modifier = modifiers.get(ModifierKind::Abstract).unwrap();
-            self.error(diagnostics::abstract_with_private_identifier(modifier.span()));
-        }
-        if r#abstract && initializer.is_some() {
-            let (name, span) = self.abstract_member_name(&name);
-            self.error(diagnostics::abstract_property_cannot_have_initializer(name, span));
-        }
-        if self.ctx.has_ambient()
-            && let Some(initializer) = &initializer
-            && !(modifiers.contains(ModifierKind::Readonly) && type_annotation.is_none())
-        {
-            self.error(diagnostics::initializers_not_allowed_in_ambient_contexts(
-                initializer.span(),
-            ));
-        }
+        self.check_property_modifiers(
+            &name,
+            modifiers,
+            initializer.as_ref(),
+            type_annotation.is_some(),
+        );
         if let Some(definite_token_start) = definite {
             let definite_span = Span::sized(definite_token_start, 1);
             if initializer.is_some() {
@@ -858,6 +847,37 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             modifiers.accessibility(),
             self,
         )
+    }
+
+    fn check_property_modifiers(
+        &mut self,
+        key: &PropertyKey<'a>,
+        modifiers: &Modifiers,
+        initializer: Option<&Expression<'a>>,
+        has_type_annotation: bool,
+    ) {
+        if key.is_private_identifier()
+            && let Some(modifier) = modifiers
+                .get(ModifierKind::Abstract)
+                .or_else(|| modifiers.get(ModifierKind::Declare))
+        {
+            self.error(diagnostics::modifier_with_private_identifier(
+                modifier.kind,
+                modifier.span(),
+            ));
+        }
+        let Some(initializer) = initializer else { return };
+        if modifiers.contains(ModifierKind::Abstract) {
+            let (name, span) = self.abstract_member_name(key);
+            self.error(diagnostics::abstract_property_cannot_have_initializer(name, span));
+        }
+        if self.ctx.has_ambient()
+            && (has_type_annotation || !modifiers.contains(ModifierKind::Readonly))
+        {
+            self.error(diagnostics::initializers_not_allowed_in_ambient_contexts(
+                initializer.span(),
+            ));
+        }
     }
 
     #[cold]
@@ -907,7 +927,10 @@ impl<'a, C: Config> ParserImpl<'a, C> {
 
     fn check_method_definition(&mut self, method: &MethodDefinition<'a>) {
         if method.r#type.is_abstract() && method.key.is_private_identifier() {
-            self.error(diagnostics::abstract_with_private_identifier(method.key.span()));
+            self.error(diagnostics::modifier_with_private_identifier(
+                ModifierKind::Abstract,
+                method.key.span(),
+            ));
         }
 
         if !method.key.is_computed()

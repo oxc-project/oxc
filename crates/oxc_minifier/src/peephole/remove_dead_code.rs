@@ -649,7 +649,8 @@ impl<'a> PeepholeOptimizations {
         if body_has_side_effects {
             return;
         }
-        let Some(symbol_id) = id.and_then(|id| id.symbol_id.get()) else { return };
+        let Some(id) = id else { return };
+        let symbol_id = id.symbol_id();
         let binding_scope_id = ctx.scoping().symbol_scope_id(symbol_id);
         let binding_scope_flags = ctx.scoping().scope_flags(binding_scope_id);
         // Redeclarations are span-only in semantic and create no references,
@@ -733,27 +734,10 @@ impl<'a> PeepholeOptimizations {
                 true
             }
             Ancestor::CallExpressionCallee(_) | Ancestor::TaggedTemplateExpressionTag(_) => {
-                match access_value {
-                    Expression::Identifier(id) => id.name == "eval" && ctx.is_global_reference(id),
-                    match_member_expression!(Expression) => true,
-                    // Example case: `(0, o?.f)()` (`this` is undefined) -> `(o?.f)()` (`this` is `o`)
-                    Expression::ChainExpression(chain) => {
-                        matches!(&chain.expression, match_member_expression!(ChainElement))
-                    }
-                    _ => false,
-                }
+                access_value.get_member_expr().is_some()
+                    || matches!(access_value, Expression::Identifier(id) if id.name == "eval" && ctx.is_global_reference(id))
             }
-            Ancestor::DecoratorExpression(_) => match access_value {
-                // Example case: `@((0, foo.bar))` (decorator `this` is `undefined`)
-                // -> `@(foo.bar)` (decorator `this` is `foo`)
-                match_member_expression!(Expression) => true,
-                // Example case: `@((0, foo?.bar))` (decorator `this` is `undefined`)
-                // -> `@(foo?.bar)` (decorator `this` is `foo`)
-                Expression::ChainExpression(chain) => {
-                    matches!(&chain.expression, match_member_expression!(ChainElement))
-                }
-                _ => false,
-            },
+            Ancestor::DecoratorExpression(_) => access_value.get_member_expr().is_some(),
             Ancestor::UnaryExpressionArgument(unary) => match unary.operator() {
                 UnaryOperator::Typeof => {
                     // Example case: `typeof (0, foo)` (error) -> `typeof foo` (no error)
@@ -764,20 +748,9 @@ impl<'a> PeepholeOptimizations {
                     }
                 }
                 UnaryOperator::Delete => {
-                    match access_value {
-                        // Example case: `delete (0, foo)` (no error) -> `delete foo` (error)
-                        Expression::Identifier(_)
-                        // Example case: `delete (0, foo.#a)` (no error) -> `delete foo.#a` (error)
-                        | Expression::PrivateFieldExpression(_)
-                        // Example case: `delete (0, foo.bar)` (noop) -> `delete foo.bar` (deletes bar)
-                        | Expression::ComputedMemberExpression(_)
-                        | Expression::StaticMemberExpression(_) => true,
-                        // Example case: `delete (0, foo?.bar)` (noop) -> `delete foo?.bar` (deletes bar)
-                        Expression::ChainExpression(chain) => {
-                            matches!(&chain.expression, match_member_expression!(ChainElement))
-                        }
-                        _ => false,
-                    }
+                    // Example case: `delete (0, foo?.bar)` (noop) -> `delete foo?.bar` (deletes bar)
+                    access_value.is_identifier_reference()
+                        || access_value.get_member_expr().is_some()
                 }
                 _ => false,
             },

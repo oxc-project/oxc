@@ -4,6 +4,19 @@ All notable changes to this package will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0).
 
+## [0.163.0] - 2026-12-14
+
+### 🚀 Features
+
+- c5451a7 napi/parser: Stabilize raw transfer (#31189) (overlookmotel)
+- 6f11f75 napi/parser, linter/plugins: Make raw transfer supported on all NodeJS versions and Bun (#31166) (overlookmotel)
+
+### 🐛 Bug Fixes
+
+- 18acad6 codegen: Avoid double-parenthesizing pife function and arrow decorators (#31100) (Cameron)
+
+Full release notes: [0.163.0](https://github.com/oxc-project/oxc/blob/main/crates/CHANGELOG.md#01630---2026-12-14)
+
 ## [0.162.0] - 2026-12-07
 
 ### 🚀 Features

@@ -70,7 +70,8 @@ export declare function applyFixes(sourceText: string, fixesJson: string): strin
  *
  * # Panics
  *
- * Panics if `offset` is after `ACTIVE_SIZE`, or if committing memory fails.
+ * Panics if `offset` is after `ACTIVE_SIZE`, or is in the region at the start of the buffer
+ * which the allocator never uses, or if committing memory fails.
  */
 export declare function commitBuffer(buffer: ArrayBuffer, offset: number): void
 
@@ -141,6 +142,8 @@ export declare function lint(args: Array<string>, loadPlugin: JsLoadPluginCb, se
  *   On Linux and Windows, that may require calling `commitBuffer` first.
  * * Source text is written into the buffer.
  * * Start of source text is at `source_start` bytes from the start of the buffer.
+ * * `source_start` is a multiple of `SOURCE_ALIGNMENT`.
+ * * `source_start` is not before `MIN_CHUNK_START_OFFSET`.
  * * Source text's UTF-8 byte length is `source_len`.
  * * This section of bytes in the buffer comprises a valid UTF-8 string.
  * * The `SOURCE_PADDING` bytes after the source text are within the active region of the buffer
@@ -151,7 +154,8 @@ export declare function lint(args: Array<string>, loadPlugin: JsLoadPluginCb, se
  *
  * # Panics
  *
- * Panics if source text is too long, or AST takes more memory than is available in the buffer.
+ * Panics if source text is too long, `source_start` is not a multiple of `SOURCE_ALIGNMENT`
+ * is before `MIN_CHUNK_START_OFFSET`, or AST takes more memory than is available in the buffer.
  */
 export declare function parseRawSync(filename: string, buffer: ArrayBuffer, sourceStart: number, sourceLen: number, options?: ParserOptions | undefined | null): void
 

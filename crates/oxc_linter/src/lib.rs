@@ -36,9 +36,9 @@ use oxc_diagnostics::OxcDiagnostic;
 #[cfg(all(target_pointer_width = "64", target_endian = "little"))]
 use oxc_estree_tokens::update_tokens_as_js;
 #[cfg(all(target_pointer_width = "64", target_endian = "little"))]
-use oxc_parser::Token;
+use oxc_parser::{Source, Token};
 #[cfg(all(target_pointer_width = "64", target_endian = "little"))]
-use oxc_span::Span;
+use oxc_span::{SourceType, Span};
 
 #[cfg(all(target_pointer_width = "64", target_endian = "little"))]
 use crate::external_linter::GlobalsAndEnvs;
@@ -668,7 +668,14 @@ impl Linter {
         // Copy source text to the fixed-size allocator.
         // We have to allocate source text first, because the JS deserializer expects source text
         // to be later in the buffer than all other strings in the AST, and the allocator bumps downwards.
-        let new_source_text = js_allocator.alloc_str(original_source_text);
+        //
+        // Copy it via `Source`, which writes `Source::PADDING` zero bytes after it.
+        // `deserializeStr` in JS-side deserializer relies on this.
+        // `into_str` cannot fail, because the `Source` was created from a `&str`.
+        let new_source_text =
+            Source::from_str(original_source_text, SourceType::default(), js_allocator)
+                .into_str()
+                .unwrap();
 
         // If file has a hashbang, add it to comments.
         // It will be converted to a `Shebang` comment on JS side.
@@ -773,6 +780,9 @@ impl Linter {
             Utf8ToUtf16::new(source_text)
         };
 
+        let (first_non_ascii_offset, last_non_ascii_char_end_offset) =
+            span_converter.non_ascii_offsets();
+
         // Convert the end of the (trimmed) source text to the UTF-16 offsets used by JS plugins.
         let mut source_text_utf16_len = source_text_utf8_end;
         if let Some(mut converter) = span_converter.converter() {
@@ -815,6 +825,8 @@ impl Linter {
             data_offset: program_offset,
             tokens_offset,
             tokens_len,
+            first_non_ascii_offset,
+            last_non_ascii_char_end_offset,
             is_ts,
             is_jsx,
             has_bom,

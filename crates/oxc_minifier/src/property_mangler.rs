@@ -933,7 +933,7 @@ fn rewrite<'a>(
         mapping,
         mangle_quoted,
         key_annotated: &key_annotated,
-        ast: AstBuilder::new(allocator),
+        ast: AstBuilder::from_program(allocator, program),
     };
     rewriter.visit_program(program);
 }

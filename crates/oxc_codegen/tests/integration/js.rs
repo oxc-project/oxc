@@ -1,5 +1,5 @@
 use oxc_allocator::Allocator;
-use oxc_ast::{ast::*, builder::AstBuilder};
+use oxc_ast::{ast::*, builder::DummyAstBuilder};
 use oxc_codegen::{Codegen, CodegenOptions, IndentChar};
 use oxc_parser::Source;
 use oxc_semantic::SemanticBuilder;
@@ -559,6 +559,12 @@ fn comma() {
 
 #[test]
 fn assignment() {
+    test_same("n({ a: 1 }, ([c] = l));\n");
+    test_same("n(({c} = l), c = l);\n");
+    test_minify_same("n({a:1},([c]=l));");
+    test_minify_same("function*g(){n({a:1},(yield[c]=l))}");
+    test_minify_same("new N([1],...({c}=l));");
+    test_minify_same("function*g(){n(c=l,yield c=l)}");
     test("(let[0] = 100);", "(let)[0] = 100;\n");
     test("[a, ...rest] = arr;", "[a, ...rest] = arr;\n");
     test("[...rest] = arr;", "[...rest] = arr;\n");
@@ -938,7 +944,7 @@ fn big_int() {
 #[test]
 fn negative_big_int_literal() {
     let allocator = Allocator::default();
-    let ast = AstBuilder::new(&allocator);
+    let ast = DummyAstBuilder::new(&allocator);
 
     let negative_one = || Expression::new_big_int_literal(SPAN, "-1", None, &ast);
     let expr_stmt = |expr| Statement::new_expression_statement(SPAN, expr, &ast);
@@ -1301,7 +1307,7 @@ fn indentation() {
 #[test]
 fn template_literal_escape_when_building_ast() {
     let allocator = Allocator::default();
-    let ast = AstBuilder::new(&allocator);
+    let ast = DummyAstBuilder::new(&allocator);
 
     // Create a template literal with special characters that need escaping:
     // backtick, ${, and backslash

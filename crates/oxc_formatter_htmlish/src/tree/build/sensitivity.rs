@@ -1,7 +1,7 @@
 //! Whitespace sensitivity: which gaps between nodes render, from CSS display and the options,
 //! past hidden elements and Angular blocks.
 
-use oxc_htmlish_parser::ast::{AstroElement, Element, Namespace, NodeId, NodeKind};
+use oxc_htmlish_parser::ast::{Element, ElementKind, Namespace, NodeId, NodeKind};
 
 use super::{Builder, is_pre_like, is_whitespace_text};
 use crate::{
@@ -232,7 +232,7 @@ impl Builder<'_> {
             && t.children(id).all(|child| {
                 (matches!(t.kind(child), NodeKind::Comment(_) | NodeKind::ConditionalComment(_))
                     || (t.rules.empty_slot_counts_as_comment
-                        && t.astro_element(child) == AstroElement::Slot
+                        && t.element_kind(child) == ElementKind::AstroSlot
                         && t.root[child].first_child.is_none()))
                     && !t[child].has_leading_spaces
                     && !t[child].has_trailing_spaces

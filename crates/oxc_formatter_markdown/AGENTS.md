@@ -5,7 +5,7 @@ Known divergences live in DIVERGENCES.md.
 
 ## Overview
 
-Prettier compatible Markdown formatter on `oxc_formatter_core`.
+Markdown formatter on `oxc_formatter_core`.
 Entry points and their contracts are documented in `src/format.rs`.
 
 Parses with [`oxc-markdown-parser`](https://github.com/oxc-project/oxc-markdown-parser).

@@ -88,6 +88,7 @@ pub fn try_fold_known_global_methods<'a>(
         "startsWith" => try_fold_starts_with(arguments, object, ctx),
         "replace" | "replaceAll" => try_fold_string_replace(arguments, name, object, ctx),
         "fromCharCode" => try_fold_string_from_char_code(arguments, object, ctx),
+        "fromCodePoint" => try_fold_string_from_code_point(arguments, object, ctx),
         "toString" => try_fold_to_string(arguments, object, ctx),
         "isFinite" | "isNaN" | "isInteger" | "isSafeInteger" => {
             try_fold_number_methods(arguments, object, name, ctx)
@@ -235,7 +236,7 @@ fn try_fold_string_substring_or_slice<'a>(
 #[cfg(test)]
 mod substring_tests {
     use oxc_allocator::Allocator;
-    use oxc_ast::builder::AstBuilder;
+    use oxc_ast::builder::DummyAstBuilder;
     use oxc_span::SPAN;
 
     use super::super::tests::TestContext;
@@ -252,7 +253,7 @@ mod substring_tests {
             ("é😀", 4.0, None, ""),
         ] {
             let allocator = Allocator::new();
-            let ctx = TestContext(AstBuilder::new(&allocator));
+            let ctx = TestContext(DummyAstBuilder::new(&allocator));
             let object = Expression::new_string_literal(SPAN, JSStr::from(text), None, &ctx);
             let args = ArenaVec::from_iter_in(
                 std::iter::once(start).chain(end).map(|value| {
@@ -443,6 +444,32 @@ fn try_fold_string_from_char_code<'a>(
     // The capacity is in bytes, and a code unit encodes to at most three.
     let mut result = JSStrBuilder::with_capacity_in(units.len() * 3, ctx);
     result.push_utf16(&units);
+    Some(ConstantValue::String(result.into_js_str()))
+}
+
+fn try_fold_string_from_code_point<'a>(
+    args: &ArenaVec<'a, Argument<'a>>,
+    object: &Expression<'a>,
+    ctx: &impl ConstantEvaluationCtx<'a>,
+) -> Option<ConstantValue<'a>> {
+    if !ctx.is_global_expr("String", object) {
+        return None;
+    }
+    let mut points = SmallVec::<[JSChar; 8]>::new();
+    let mut capacity = 0;
+    for arg in args {
+        let value = arg.as_expression()?.get_side_free_number_value(ctx)?;
+        if value < 0.0 || value.fract() != 0.0 {
+            return None;
+        }
+        let point = JSChar::from_u32(value as u32)?;
+        capacity += point.len_bytes();
+        points.push(point);
+    }
+    let mut result = JSStrBuilder::with_capacity_in(capacity, ctx);
+    for point in points {
+        result.push_js_char(point);
+    }
     Some(ConstantValue::String(result.into_js_str()))
 }
 

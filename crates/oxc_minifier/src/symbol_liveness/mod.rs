@@ -170,6 +170,10 @@ impl<'a> SymbolLiveness<'a> {
         self.recursive_functions.as_ref().is_some_and(|graph| graph.is_dead(symbol_id))
     }
 
+    pub fn function_declaration(&self, scope_id: ScopeId) -> Option<SymbolId> {
+        *self.recursive_functions.as_ref()?.function_by_scope.get(scope_id.index())?
+    }
+
     pub fn has_live_direct_eval(&self, s: ScopeId) -> bool {
         let evals = self.recursive_functions.as_ref().map(|g| &g.live_direct_eval_scopes);
         evals.is_none_or(|e| e.as_ref().is_none_or(|l| l.contains(s.index())))
@@ -188,9 +192,7 @@ impl<'a> SymbolLiveness<'a> {
 
     fn mark_bound_names<'b>(&mut self, node: &impl BoundNames<'b>) {
         node.bound_names(&mut |ident| {
-            if let Some(symbol_id) = ident.symbol_id.get() {
-                self.mark_implicitly_observable(symbol_id);
-            }
+            self.mark_implicitly_observable(ident.symbol_id());
         });
     }
 
@@ -201,9 +203,8 @@ impl<'a> SymbolLiveness<'a> {
         scoping: &Scoping,
         allocator: &'a Allocator,
     ) {
-        let Some(symbol_id) = function.id.as_ref().and_then(|id| id.symbol_id.get()) else {
-            return;
-        };
+        let Some(id) = &function.id else { return };
+        let symbol_id = id.symbol_id();
         let Some(scope_id) = function.scope_id.get() else { return };
 
         let binding_scope_id = scoping.symbol_scope_id(symbol_id);
@@ -658,19 +659,15 @@ pub fn register_default_export(
     declaration: &ExportDefaultDeclaration<'_>,
     ctx: &mut TraverseCtx<'_>,
 ) {
-    let symbol_id = match &declaration.declaration {
-        ExportDefaultDeclarationKind::FunctionDeclaration(function) => {
-            function.id.as_ref().and_then(|id| id.symbol_id.get())
-        }
-        ExportDefaultDeclarationKind::ClassDeclaration(class) => {
-            class.id.as_ref().and_then(|id| id.symbol_id.get())
-        }
+    let id = match &declaration.declaration {
+        ExportDefaultDeclarationKind::FunctionDeclaration(function) => function.id.as_ref(),
+        ExportDefaultDeclarationKind::ClassDeclaration(class) => class.id.as_ref(),
         _ => None,
     };
-    if let Some(symbol_id) = symbol_id
+    if let Some(id) = id
         && let Some(liveness) = ctx.state.symbols.liveness_mut()
     {
-        liveness.mark_implicitly_observable(symbol_id);
+        liveness.mark_implicitly_observable(id.symbol_id());
     }
 }
 
@@ -738,8 +735,9 @@ struct DeadFunctionSweep<'s, 'd, 'a> {
 impl<'a> VisitJs<'a> for DeadFunctionSweep<'_, '_, '_> {
     fn visit_function(&mut self, function: &Function<'a>, flags: oxc_syntax::scope::ScopeFlags) {
         if function.is_declaration()
-            && let Some(symbol_id) = function.id.as_ref().and_then(|id| id.symbol_id.get())
+            && let Some(id) = &function.id
         {
+            let symbol_id = id.symbol_id();
             assert!(
                 !self.dead.contains(symbol_id.index()),
                 "dead function `{}` survived the pass after its deadness was published",

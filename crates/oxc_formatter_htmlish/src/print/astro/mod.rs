@@ -7,15 +7,15 @@ use oxc_formatter_core::{
     DispatchRequest, DispatchResponse, EmbeddedIr, FormatElement, InputKind, Preformatted,
     SourceRun,
     builders::{
-        empty_line, group, hard_line_break, host_frame, host_part, line_suffix_boundary, space,
-        text,
+        empty_line, group, hard_line_break, host_frame, host_part, indent, line_suffix_boundary,
+        soft_block_indent, soft_line_break, space, text,
     },
-    write,
+    format_args, write,
 };
 use oxc_htmlish_parser::Span;
 use oxc_htmlish_parser::ast::{
-    AstroElement, AstroExpressionKind, AstroFrontmatter, Attribute, AttributeKind, NodeId,
-    NodeKind, Quote,
+    AstroExpressionKind, AstroFrontmatter, Attribute, AttributeKind, ElementKind, NodeId, NodeKind,
+    Quote,
 };
 
 pub(super) mod jsx;
@@ -38,6 +38,8 @@ pub struct JsInAstroExpression {
     pub markup_as_html: bool,
     /// Its strings are Tailwind classes (`class={…}`, `class:list={…}`; `TailwindAttributes::binds`).
     pub tailwind_classes: bool,
+    /// A child its element hugs (`<b>{a}</b>`; `Tree::hugged_child`): its code laid out by this host, which breaks it at its braces first, as Vue's `{{ }}` there.
+    pub hugs_tags: bool,
 }
 
 /// Where an Astro expression's code is.
@@ -68,11 +70,11 @@ impl AstroExpressionPosition {
 impl JsInAstroExpression {
     /// The elements whose direct text Astro's compiler passes to them as written in `jsx`, by name: components
     /// (withastro/compiler-rs#216), which the host hands JS as `JsxMarkup::reads_raw_text`.
-    pub const READS_RAW_TEXT: fn(&str) -> bool = AstroElement::is_component_name;
+    pub const READS_RAW_TEXT: fn(&str) -> bool = ElementKind::is_astro_component_name;
 
     /// The elements whose attribute strings Astro's compiler reads as JS strings (their escapes, no character reference), by name:
     /// components, whose props it puts in an object, which the host hands JS as `JsxMarkup::js_string_attributes`.
-    pub const JS_STRING_ATTRIBUTES: fn(&str) -> bool = AstroElement::is_component_name;
+    pub const JS_STRING_ATTRIBUTES: fn(&str) -> bool = ElementKind::is_astro_component_name;
 
     /// The element that is the host's markup children in `jsx` (the template, an expression's roots),
     /// which the host hands JS as `JsxMarkup::children`.
@@ -112,7 +114,7 @@ pub fn write_attribute<'a>(
             }
             // Laid out by JS, its markup by this
             (Some(_), ..) => {
-                let position = if t.astro_element(element) == AstroElement::Component {
+                let position = if t.element_kind(element).renders_component() {
                     AstroExpressionPosition::Prop
                 } else {
                     AstroExpressionPosition::Attribute
@@ -128,7 +130,7 @@ pub fn write_attribute<'a>(
         return true;
     }
     // A string its compiler reads as JS's, its escapes but no character reference: the value as written, in the quote HTML's rule picks
-    if t.rules().component_props_as_written && t.astro_element(element) == AstroElement::Component {
+    if t.rules().component_props_as_written && t.element_kind(element).renders_component() {
         let name = attribute.name.slice(source);
         let Some((value, double)) = attribute
             .value
@@ -366,6 +368,12 @@ pub fn write_expression<'a>(
     f: &mut HtmlishFormatter<'_, 'a>,
 ) {
     let NodeKind::AstroExpression(expression) = t.kind(id) else { return };
+    // A hug breaks at its braces around code or markup; not around a spread, whose `...` is this host's text,
+    // nor around no code, which JS lays out as JSX does an empty container (its line comment on lines of its own)
+    let hugs_tags = position == AstroExpressionPosition::Child
+        && !expression.spread
+        && expression.kind != AstroExpressionKind::Empty
+        && t.hugged_child(t.parent(id)) == Some(id);
     // Markup up to the `}` (`{<a/> && b}`), which Astro reads as children, its chunk's;
     // after a comment, laid out by JS as a container's, the chunk a hole (`format_expression`), as a line comment needs its line
     if expression.kind == AstroExpressionKind::Markup
@@ -375,7 +383,23 @@ pub fn write_expression<'a>(
             .trim_ascii()
             .is_empty()
     {
-        write_chunk(t, chunk, f);
+        let markup = format_with(|f| write_chunk(t, chunk, f));
+        if hugs_tags {
+            // A text the markup ends in runs to the `}`, which Astro reads as that text's:
+            // a line break before it would render, so it stays glued to a text ending in no whitespace (`{<a/>text}`)
+            let ends_in_text = t[chunk].last_child.is_some_and(|last| t.is_text(last))
+                && !t.source()[..expression.code.end as usize]
+                    .ends_with(|c: char| c.is_ascii_whitespace());
+            write!(
+                f,
+                group(&format_args!(
+                    indent(&format_args!(soft_line_break(), markup)),
+                    (!ends_in_text).then_some(soft_line_break())
+                ))
+            );
+        } else {
+            write!(f, markup);
+        }
         return;
     }
     let position = if expression.kind == AstroExpressionKind::Empty {
@@ -394,12 +418,19 @@ pub fn write_expression<'a>(
         position,
         markup_as_html: t.rules().expression_markup_as_html,
         tailwind_classes,
+        hugs_tags,
     };
     match format_expression(t, id, code, part, f) {
         // The JS holds this host's markup at its holes (`host_part`);
         // a line comment it defers to the end of its line ends before the `}`, as in a JSX container
         Ok(Some(ir)) => {
-            write!(f, [group(&host_frame(&format_ir(ir))), line_suffix_boundary()]);
+            let ir = format_ir(ir);
+            let framed = host_frame(&ir);
+            if part.hugs_tags {
+                write!(f, [group(&soft_block_indent(&framed)), line_suffix_boundary()]);
+            } else {
+                write!(f, [group(&framed), line_suffix_boundary()]);
+            }
         }
         Ok(None) => write!(f, text(code.slice(t.source()))),
         // Code JS cannot parse fails the format (htmlish's AGENTS.md "Embedded languages", rule 2)

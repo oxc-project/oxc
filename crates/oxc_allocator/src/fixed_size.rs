@@ -40,14 +40,20 @@ use crate::{
 
 pub use fixed_size_constants::{
     ACTIVE_SIZE, BLOCK_ALIGN, BLOCK_SIZE, BUFFER_SIZE, CHUNK_FOOTER_SIZE, CURSOR_MIN_ALIGN,
-    RAW_METADATA_ALIGN, RAW_METADATA_SIZE, SOURCE_PADDING,
+    RAW_METADATA_ALIGN, RAW_METADATA_SIZE, SOURCE_ALIGNMENT, SOURCE_PADDING,
 };
+
+pub use crate::arena::fixed_size::MIN_CHUNK_START_OFFSET;
 
 impl Allocator {
     /// Construct a static-sized [`Allocator`] backed by memory obtained directly from the system.
     ///
     /// The returned [`Allocator`] uses a single block of `BLOCK_SIZE` bytes, aligned on `BLOCK_ALIGN`.
     /// It cannot grow beyond that size.
+    ///
+    /// It never allocates at the very start of the block. The block is aligned on 4 GiB, so the bottom 32 bits
+    /// of a pointer to any allocation in the block are never 0. This also applies to an [`Allocator`] created
+    /// with [`Allocator::from_fixed_size_block`] from the block.
     ///
     /// On Linux and Windows, memory is reserved up front, and committed lazily, as the [`Allocator`] needs it.
     /// On other platforms, memory is allocated via [`System`] allocator.
@@ -228,6 +234,12 @@ pub struct RawTransferMetadata {
     pub tokens_offset: u32,
     /// Number of lexer `Token`s.
     pub tokens_len: u32,
+    /// Offset of first non-ASCII byte in source text, relative to start of source text.
+    /// Length of source text if it's all ASCII.
+    pub first_non_ascii_offset: u32,
+    /// Offset of end of last non-ASCII character in source text, relative to start of source text.
+    /// 0 if source text is all ASCII.
+    pub last_non_ascii_char_end_offset: u32,
     /// `true` if AST is TypeScript.
     pub is_ts: bool,
     /// `true` if AST is JSX. Only used by Oxlint. Always `false` in `napi/parser`.

@@ -1128,8 +1128,8 @@ parser_diagnostics! {
         .with_label(span)
     };
 
-    abstract_with_private_identifier(span: Span) => {
-        ts_error("18019", "'abstract' modifier cannot be used with a private identifier.")
+    modifier_with_private_identifier(modifier: ModifierKind, span: Span) => {
+        ts_error("18019", format!("'{modifier}' modifier cannot be used with a private identifier."))
             .with_label(span)
     };
 
@@ -1256,6 +1256,14 @@ parser_diagnostics! {
         ts_error(
             "2499",
             "An interface can only extend an identifier/qualified-name with optional type arguments.",
+        )
+        .with_label(span)
+    };
+
+    class_implements(span: Span) => {
+        ts_error(
+            "2500",
+            "A class can only implement an identifier/qualified-name with optional type arguments.",
         )
         .with_label(span)
     };

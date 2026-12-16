@@ -38,7 +38,7 @@ use oxc_allocator::{
     Allocator,
     fixed_size::{
         ACTIVE_SIZE, BLOCK_ALIGN, BLOCK_SIZE, BUFFER_SIZE, CHUNK_FOOTER_SIZE, CURSOR_MIN_ALIGN,
-        RawTransferMetadata, SOURCE_PADDING,
+        MIN_CHUNK_START_OFFSET, RawTransferMetadata, SOURCE_ALIGNMENT, SOURCE_PADDING,
     },
 };
 use oxc_parser::Source;
@@ -56,6 +56,12 @@ const RAW_METADATA_OFFSET: usize = ACTIVE_SIZE;
 const _: () = {
     // Padding which JS side leaves after source text must be the size which `Source` requires
     assert!(SOURCE_PADDING == Source::PADDING);
+
+    // Alignment which JS side aligns start of source text on must be what `Source` requires,
+    // for `Source::from_raw_parts` not to require any bytes before the source text to be readable
+    assert!(SOURCE_ALIGNMENT == Source::ALIGNMENT);
+    // Offsets in the buffer which are multiples of `SOURCE_ALIGNMENT` are aligned on it
+    assert!(BLOCK_ALIGN.is_multiple_of(SOURCE_ALIGNMENT));
 
     // `RawTransferMetadata` must end before `ChunkFooter`, which is after `BUFFER_SIZE`
     assert!(RAW_METADATA_OFFSET + size_of::<RawTransferMetadata>() <= BUFFER_SIZE);
@@ -86,8 +92,9 @@ const _: () = {
 /// creates an `ArrayBuffer`.
 ///
 /// The `ArrayBuffer` covers the whole block, the same as `ArrayBuffer`s created by [`create_buffer`].
-/// JS creates views covering only the first [`BUFFER_SIZE`] bytes - the allocatable region,
-/// and [`RawTransferMetadata`] - so it cannot accidentally overwrite the `ChunkFooter` at the end of the block.
+/// JS creates views covering only the first [`BUFFER_SIZE`] bytes - everything before the `ChunkFooter`,
+/// including the allocatable region and [`RawTransferMetadata`] - so it cannot accidentally overwrite
+/// the `ChunkFooter` at the end of the block.
 ///
 /// # Invariants
 ///
@@ -523,7 +530,8 @@ unsafe extern "C" fn finalize_buffer(_env: napi_env, data: *mut c_void, _hint: *
 ///
 /// # Panics
 ///
-/// Panics if `offset` is after `ACTIVE_SIZE`, or if committing memory fails.
+/// Panics if `offset` is after `ACTIVE_SIZE`, or is in the region at the start of the buffer
+/// which the allocator never uses, or if committing memory fails.
 pub unsafe fn commit_buffer(buffer: RawTransferBuffer, offset: u32) {
     let offset = offset as usize;
     assert!(offset <= ACTIVE_SIZE);
@@ -566,6 +574,8 @@ pub unsafe fn commit_buffer(buffer: RawTransferBuffer, offset: u32) {
 /// * The buffer's committed region starts at or before offset `source_start`.
 ///   On Linux and Windows, that may require calling [`commit_buffer`] first (see [`create_buffer`]).
 /// * Source text is written into buffer starting at offset `source_start`.
+/// * `source_start` is a multiple of `SOURCE_ALIGNMENT`.
+/// * `source_start` is not before `MIN_CHUNK_START_OFFSET`.
 /// * Source text's UTF-8 byte length is `source_len`.
 /// * The bytes comprising the source text form a valid UTF-8 string.
 /// * The `SOURCE_PADDING` bytes after the source text are within the active region of the buffer
@@ -579,6 +589,8 @@ pub unsafe fn commit_buffer(buffer: RawTransferBuffer, offset: u32) {
 ///
 /// Panics if:
 /// * Source text and the `SOURCE_PADDING` bytes after it are not within the active region of the buffer.
+/// * `source_start` is not a multiple of `SOURCE_ALIGNMENT`.
+/// * `source_start` is before `MIN_CHUNK_START_OFFSET`.
 /// * The AST takes more memory than is available in the buffer, or committing memory for it fails
 ///   (Linux and Windows only).
 pub unsafe fn parse_into_buffer(
@@ -604,13 +616,27 @@ pub unsafe fn parse_into_buffer(
     let source_end = source_start + source_len;
     assert!(source_end <= ACTIVE_SIZE - SOURCE_PADDING);
 
+    // Check start of source text is aligned on `SOURCE_ALIGNMENT`.
+    // Caller guarantees this, but `Source::from_raw_parts` requires it (see below),
+    // so we add this defensive runtime check too.
+    assert!(source_start.is_multiple_of(SOURCE_ALIGNMENT));
+
+    // Check source text does not start in the region at start of the buffer which `allocator` never uses.
+    // Caller guarantees this, but `set_cursor_ptr` requires it (see below),
+    // so we add this defensive runtime check too.
+    assert!(source_start >= MIN_CHUNK_START_OFFSET);
+
     // Set cursor to before start of source text. AST will be written into the buffer before the source text.
     // Round down the pointer, so it's aligned on `CURSOR_MIN_ALIGN`.
+    //
     // SAFETY: `allocator`'s chunk is the buffer's allocatable region.
     // The assert above ensures `cursor_pos` is before `ACTIVE_SIZE`, so before the `ChunkFooter`.
-    // Caller guarantees the buffer's committed region (which is where the chunk starts) starts at or before
-    // `source_start`. Start of committed region is aligned on at least `CURSOR_MIN_ALIGN`, so rounding down
-    // doesn't take `cursor_pos` before it. So `cursor_ptr` is within the chunk, and writable.
+    // Caller guarantees the buffer's committed region starts at or before `source_start`,
+    // and that `source_start >= MIN_CHUNK_START_OFFSET` (the assert above checks it too).
+    // The chunk starts at start of the committed region, or at `MIN_CHUNK_START_OFFSET`, whichever is later.
+    // So it starts at or before `source_start`.
+    // Start of the chunk is aligned on at least `CURSOR_MIN_ALIGN`, so rounding down doesn't take `cursor_pos`
+    // before it. So `cursor_ptr` is within the chunk, and writable.
     // `cursor_ptr` is aligned on `CURSOR_MIN_ALIGN`, which is `allocator`'s `MIN_ALIGN`.
     // Caller guarantees no references to data in the buffer exist.
     unsafe {
@@ -630,9 +656,8 @@ pub unsafe fn parse_into_buffer(
     // - `source_ptr` points to the `source_len + SOURCE_PADDING` bytes starting at offset
     //   `source_start` in the buffer (the region), and `SOURCE_PADDING == Source::PADDING`.
     //   The assert above ensures the region ends at or before `ACTIVE_SIZE`, which is before
-    //   the `ChunkFooter`. Caller guarantees the buffer's committed region (which is where
-    //   `allocator`'s chunk starts) starts at or before `source_start`. So the region is within
-    //   `allocator`'s arena.
+    //   the `ChunkFooter`. `allocator`'s chunk starts at or before `source_start` (see above).
+    //   So the region is within `allocator`'s arena.
     // - `source_ptr` is derived from `buffer_ptr`, which is derived from the pointer to `allocator`'s block,
     //   so has permission for reads and writes. Caller guarantees the region is committed,
     //   and the buffer is not freed until this function returns. So it's valid for reads and writes
@@ -651,6 +676,11 @@ pub unsafe fn parse_into_buffer(
     //   - After this, the source text is only accessed by `parse`, which caller guarantees
     //     only accesses it via `source`.
     // - Caller guarantees the source text is valid UTF-8.
+    // - `buffer_ptr` is aligned on `BLOCK_ALIGN`, which is a multiple of `SOURCE_ALIGNMENT`
+    //   (checked at top of this file), and the assert above ensures `source_start` is a multiple
+    //   of `SOURCE_ALIGNMENT`.
+    //   So `source_ptr` is aligned on `SOURCE_ALIGNMENT`, which equals `Source::ALIGNMENT`,
+    //   and there are no bytes before it which must be readable.
     let source =
         unsafe { Source::from_raw_parts(source_ptr, source_len, true, source_type, allocator) };
 

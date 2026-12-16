@@ -1,13 +1,9 @@
-commit: ab263aa5
+commit: 017fbdf9
 
 parser_babel Summary:
-AST Parsed     : 2379/2383 (99.83%)
-Positive Passed: 2357/2383 (98.91%)
-Negative Passed: 1934/1953 (99.03%)
-Expect Syntax Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/cast/unparenthesized-assert-and-assign/input.ts
-
-Expect Syntax Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/cast/unparenthesized-type-assertion-and-assign/input.ts
-
+AST Parsed     : 2381/2384 (99.87%)
+Positive Passed: 2358/2384 (98.91%)
+Negative Passed: 1940/1957 (99.13%)
 Expect Syntax Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/class/invalid-declare-name-eval-arguments/input.ts
 
 Expect Syntax Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/conditional/arrow-return-type-unambiguous/input.ts
@@ -71,16 +67,6 @@ Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/annex-
    ·                   ╰── `g` has already been declared here
    ╰────
 
-Fatal error: tasks/coverage/babel/packages/babel-parser/test/fixtures/annex-b/enabled/3.5-for-in-initializer-yield-before-in/input.js
-
-  × Unexpected token
-   ╭─[babel/packages/babel-parser/test/fixtures/annex-b/enabled/3.5-for-in-initializer-yield-before-in/input.js:2:22]
- 1 │ function* g() {
- 2 │   for (var x = yield in z);
-   ·                      ──
- 3 │   for (var y = yield yield in z);
-   ╰────
-
 Fatal error: tasks/coverage/babel/packages/babel-parser/test/fixtures/core/sourcetype-unambiguous/module-await-after-async-do/input.js
 
   × Expected a semicolon or an implicit semicolon after a statement, but found none
@@ -137,6 +123,16 @@ Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/estree
  2 │   abstract #foo(name: string): boolean;
    ·            ────
  3 │ }
+   ╰────
+
+Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/estree/class-private-property/typescript/input.js
+
+  × TS(18019): 'declare' modifier cannot be used with a private identifier.
+   ╭─[babel/packages/babel-parser/test/fixtures/estree/class-private-property/typescript/input.js:4:3]
+ 3 │   static #bar = foo;
+ 4 │   declare #qux: Array<string>;
+   ·   ───────
+ 5 │ }
    ╰────
 
 Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/class/constructor-with-modifier-names/input.ts
@@ -649,19 +645,19 @@ Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/typesc
    ·                 ╰── `f` has already been declared here
    ╰────
 
-  × Unexpected token
-   ╭─[babel/packages/babel-parser/test/fixtures/annex-b/enabled/3.5-for-in-initializer-yield-before-in-let/input.js:2:22]
+  × for-in loop variable declaration may not have an initializer
+   ╭─[babel/packages/babel-parser/test/fixtures/annex-b/enabled/3.5-for-in-initializer-yield-before-in-let/input.js:2:8]
  1 │ function* g() {
  2 │   for (let x = yield in z);
-   ·                      ──
+   ·        ─────────────
  3 │ }
    ╰────
 
-  × Unexpected token
-   ╭─[babel/packages/babel-parser/test/fixtures/annex-b/enabled/3.5-for-in-initializer-yield-before-in-strict/input.js:3:22]
+  × for-in loop variable declaration may not have an initializer
+   ╭─[babel/packages/babel-parser/test/fixtures/annex-b/enabled/3.5-for-in-initializer-yield-before-in-strict/input.js:3:8]
  2 │ function* g() {
  3 │   for (var x = yield in z);
-   ·                      ──
+   ·        ─────────────
  4 │ }
    ╰────
 
@@ -14538,6 +14534,14 @@ Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/typesc
    ╰────
   help: Expected an identifier or a destructuring pattern.
 
+  × Expected `in` but found `as`
+   ╭─[babel/packages/babel-parser/test/fixtures/typescript/cast/invalid-private-name-as-or-satisfies/input.ts:1:6]
+ 1 │ #foo as any;
+   ·      ─┬
+   ·       ╰── `in` expected
+ 2 │ #foo satisfies any;
+   ╰────
+
   × Expected a semicolon or an implicit semicolon after a statement, but found none
    ╭─[babel/packages/babel-parser/test/fixtures/typescript/cast/invalid-type-assertion-async-arrow/input.ts:1:13]
  1 │ <const>async x => 1;
@@ -14592,6 +14596,26 @@ Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/typesc
  4 │ ([((a as T))] = 1) => {};
    ╰────
   help: Expected an identifier or a destructuring pattern.
+
+  × Cannot assign to this expression
+   ╭─[babel/packages/babel-parser/test/fixtures/typescript/cast/unparenthesized-assert-and-assign/input.ts:1:1]
+ 1 │ foo as any = 10;
+   · ──────────
+ 2 │ ({ a: b as any = 2000 } = x);
+   ╰────
+
+  × Cannot assign to this expression
+   ╭─[babel/packages/babel-parser/test/fixtures/typescript/cast/unparenthesized-assert-and-assign/input.ts:2:7]
+ 1 │ foo as any = 10;
+ 2 │ ({ a: b as any = 2000 } = x);
+   ·       ────────
+   ╰────
+
+  × Cannot assign to this expression
+   ╭─[babel/packages/babel-parser/test/fixtures/typescript/cast/unparenthesized-type-assertion-and-assign/input.ts:1:1]
+ 1 │ <string>foo = '100';
+   · ───────────
+   ╰────
 
   × TS(1244): Abstract methods can only appear within an abstract class.
    ╭─[babel/packages/babel-parser/test/fixtures/typescript/class/abstract-method-in-non-abstract-class-1/input.ts:2:12]
@@ -14697,6 +14721,14 @@ Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/typesc
  6 │   abstract accessor #s;
    ╰────
 
+  × TS(18019): 'abstract' modifier cannot be used with a private identifier.
+   ╭─[babel/packages/babel-parser/test/fixtures/typescript/class/accessor-invalid/input.ts:6:3]
+ 5 │   accessor a!;
+ 6 │   abstract accessor #s;
+   ·   ────────
+ 7 │   accessor #d?;
+   ╰────
+
   × TS(1276): An 'accessor' property cannot be declared optional.
    ╭─[babel/packages/babel-parser/test/fixtures/typescript/class/accessor-invalid/input.ts:7:14]
  6 │   abstract accessor #s;
@@ -14706,6 +14738,14 @@ Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/typesc
    ╰────
   help: Remove this `?`
 
+  × TS(1267): Property 'f' cannot have an initializer because it is marked abstract.
+   ╭─[babel/packages/babel-parser/test/fixtures/typescript/class/accessor-invalid/input.ts:8:21]
+ 7 │   accessor #d?;
+ 8 │   abstract accessor f = 1;
+   ·                     ─
+ 9 │   readonly accessor g;
+   ╰────
+
   × TS(1243): 'accessor' modifier cannot be used with 'readonly' modifier.
     ╭─[babel/packages/babel-parser/test/fixtures/typescript/class/accessor-invalid/input.ts:9:3]
   8 │   abstract accessor f = 1;
@@ -14714,6 +14754,14 @@ Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/typesc
  10 │ }
     ╰────
   help: Allowed modifiers are: private, protected, public, static, abstract, override
+
+  × TS(1039): Initializers are not allowed in ambient contexts.
+    ╭─[babel/packages/babel-parser/test/fixtures/typescript/class/accessor-invalid/input.ts:13:16]
+ 12 │ declare class C {
+ 13 │   accessor x = 1;
+    ·                ─
+ 14 │   #y = 1;
+    ╰────
 
   × TS(1039): Initializers are not allowed in ambient contexts.
     ╭─[babel/packages/babel-parser/test/fixtures/typescript/class/accessor-invalid/input.ts:14:8]
@@ -17124,6 +17172,14 @@ Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/typesc
    ·            ────
    ╰────
 
+  × Illegal break statement
+   ╭─[babel/packages/babel-parser/test/fixtures/typescript/scope/function-labels-after-backtracking/input.ts:6:1]
+ 5 │ }
+ 6 │ break;
+   · ──────
+   ╰────
+  help: A `break` statement can only be used within an enclosing iteration or switch statement.
+
   × Identifier `Collator` has already been declared
    ╭─[babel/packages/babel-parser/test/fixtures/typescript/scope/global-augmentation-import-alias-errors/input.ts:4:10]
  3 │ declare global {
@@ -17759,6 +17815,13 @@ Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/typesc
    ·               ────────
    ╰────
 
+  × Identifier expected. 'const' is a reserved word that cannot be used here.
+   ╭─[babel/packages/babel-parser/test/fixtures/typescript/types/const-type-parameter-lookahead-strict-error/input.ts:1:8]
+ 1 │ type X<const
+   ·        ─────
+ 2 │ 01> = T;
+   ╰────
+
   × TS(1277): 'const' modifier can only appear on a type parameter of a function, method or class
    ╭─[babel/packages/babel-parser/test/fixtures/typescript/types/const-type-parameters-invalid/input.ts:1:8]
  1 │ type T<const U> = {};
@@ -17862,6 +17925,12 @@ Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/typesc
    ╭─[babel/packages/babel-parser/test/fixtures/typescript/types/literal-number-invalid-decrement/input.ts:1:10]
  1 │ type T = --0["toString"][];
    ·          ──
+   ╰────
+
+  × Unexpected token
+   ╭─[babel/packages/babel-parser/test/fixtures/typescript/types/literal-number-negative-invalid-escape/input.ts:1:10]
+ 1 │ type T = -\u0030;
+   ·          ─
    ╰────
 
   × '0'-prefixed octal literals and octal escape sequences are deprecated
@@ -18006,6 +18075,14 @@ Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/typesc
  98 │ type T23<out in T> = T;  // Error
     ╰────
   help: Remove the duplicate modifier.
+
+  × TS(1029): 'in' modifier must precede 'out' modifier.
+    ╭─[babel/packages/babel-parser/test/fixtures/typescript/types/variance-annotations/input.ts:98:14]
+ 97 │ type T22<in out out T> = T;  // Error
+ 98 │ type T23<out in T> = T;  // Error
+    ·              ──
+ 99 │ 
+    ╰────
 
   × TS(1274): 'in' modifier can only appear on a type parameter of a class, interface or type alias.
      ╭─[babel/packages/babel-parser/test/fixtures/typescript/types/variance-annotations/input.ts:100:21]

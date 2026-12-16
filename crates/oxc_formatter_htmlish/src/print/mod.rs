@@ -99,13 +99,13 @@ fn write_child<'a>(t: &'a Tree<'a>, id: NodeId, f: &mut HtmlishFormatter<'_, 'a>
     if opening_start_borrowed(t, id) {
         start += opening_start_marker(t, id).len();
     }
-    let mut end = end_with_content(t, id) as usize;
+    let end = end_with_content(t, id) as usize;
     // Whoever borrows the closing `>` prints it,
-    // the parent included (DIVERGENCES.md#ignored-closing-end-once)
-    if closing_end_borrowed(t, id) {
-        end -= closing_end_marker(t, id).len();
-    }
-    let raw = t.source()[start..end].trim_ascii_end();
+    // the parent included (DIVERGENCES.md#ignored-closing-end-once),
+    // right after the rest of the end tag as written (`</b  >`)
+    let lent = if closing_end_borrowed(t, id) { closing_end_marker(t, id).len() } else { 0 };
+    let raw = &t.source()[start..end - lent];
+    let raw = if lent == 0 { raw.trim_ascii_end() } else { raw };
     write!(f, [opening_tag_prefix(t, id), text(raw), closing_tag_suffix(t, id)]);
 }
 
@@ -124,6 +124,9 @@ fn write_node<'a>(t: &'a Tree<'a>, id: NodeId, f: &mut HtmlishFormatter<'_, 'a>)
     let item = &t[id];
     match t.kind(id) {
         NodeKind::Element(_) | NodeKind::ConditionalComment(_) => write_element(t, id, f),
+        NodeKind::SvelteTag(_) | NodeKind::SvelteBlock(_) | NodeKind::SvelteBranch(_) => {
+            unreachable!("no variant reads Svelte")
+        }
         NodeKind::ConditionalStart(_) | NodeKind::ConditionalEnd => {
             write_opening_tag_start(t, id, f);
             write_closing_tag_end(t, id, f);

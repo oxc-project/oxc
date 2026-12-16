@@ -32,7 +32,7 @@ impl<'a> PeepholeOptimizations {
                     .and_then(|reference_id| ctx.scoping().get_reference(reference_id).symbol_id())
                     .is_some_and(|symbol_id| {
                         ctx.state.symbols.value(symbol_id).is_some_and(|value| {
-                            value.initialized_constant.is_some()
+                            value.initialized_constant().is_some()
                                 && !value.can_inline_initialized_constant(
                                     ctx.state.symbols.references(symbol_id),
                                 )

@@ -1,9 +1,9 @@
-commit: 7141cc0b
+commit: 9cb19ed1
 
 parser_typescript Summary:
-AST Parsed     : 10060/10066 (99.94%)
-Positive Passed: 10048/10066 (99.82%)
-Negative Passed: 1727/2835 (60.92%)
+AST Parsed     : 10152/10158 (99.94%)
+Positive Passed: 10140/10158 (99.82%)
+Negative Passed: 1730/2832 (61.09%)
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/FunctionDeclaration3.ts
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/FunctionDeclaration4.ts
@@ -66,6 +66,10 @@ Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/baseExpressionTypeParameters.ts
 
+Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/baseTypeCycleIndexedAccess.ts
+
+Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/baseTypeCycleIndexedAccessConstraint.ts
+
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/binaryArithmatic1.ts
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/binaryArithmatic2.ts
@@ -75,8 +79,6 @@ Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/binaryArithmatic4.ts
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/bindingPatternCannotBeOnlyInferenceSource.ts
-
-Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/boundedRecursiveTypeInferredThroughClosure.ts
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/callOverloads1.ts
 
@@ -184,6 +186,8 @@ Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/constEnumInitializerTypeErasureIsolated.ts
 
+Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/constEnumObjectInSpreadArgument.ts
+
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/constWithNonNull.ts
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/constantEnumAssert.ts
@@ -216,8 +220,6 @@ Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/declarationEmitCircularMergedExportAliases.ts
 
-Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/declarationEmitCommonJsModuleReferencedType.ts
-
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/declarationEmitComputedPropertyNameEnum3.ts
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/declarationEmitDefaultExportArrowFunctionPrivateName.ts
@@ -228,19 +230,9 @@ Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/declarationEmitIndexTypeNotFound.ts
 
-Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/declarationEmitObjectAssignedDefaultExport.ts
-
-Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/declarationEmitReexportedSymlinkReference3.ts
-
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/declarationEmitRelativeModuleError.ts
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/declarationEmitTwoMergedExportAliases.ts
-
-Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/declarationEmitUnreachablePackageExports.ts
-
-Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/declarationEmitUnsafeImportSymbolName.ts
-
-Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/declarationEmitUsingTypeAlias1.ts
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/decoratorRestNoCrash1.ts
 
@@ -422,6 +414,8 @@ Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/exportStarFromEmptyModule.ts
 
+Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/exportTypeStarBarrelReexports.ts
+
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/extBaseClass2.ts
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/extendFromAny.ts
@@ -568,6 +562,8 @@ Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/internalImportUnInstantiatedModuleMergedWithClassNotReferencingInstance.ts
 
+Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/intersectionOfConstructorTypesNewExpression.ts
+
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/intersectionWithConflictingPrivates.ts
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/intersectionsOfLargeUnions2.ts
@@ -635,8 +631,6 @@ Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/jsxNamespacePrefixIntrinsics.tsx
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/keepImportsInDts1.ts
-
-Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/keyofGenericExtendingClassDoubleLayer.ts
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/keyofIsLiteralContexualType.ts
 
@@ -1860,15 +1854,9 @@ Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conforma
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/node/allowJs/nodeModulesAllowJsTopLevelAwait.ts
 
-Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/node/legacyNodeModulesExportsSpecifierGenerationConditions.ts
-
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/node/nodeModulesCJSEmit1.ts
 
-Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/node/nodeModulesExportsBlocksSpecifierResolution.ts
-
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/node/nodeModulesExportsBlocksTypesVersions.ts
-
-Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/node/nodeModulesExportsSourceTs.ts
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/node/nodeModulesGeneratedNameCollisions.ts
 
@@ -6366,6 +6354,19 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
  2 │ export default Foo
    ╰────
 
+  × Identifier `Config` has already been declared
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/declarationFileMemberMerging.ts:9:18]
+  8 │ 
+  9 │ export interface Config { verbose: boolean; level: number }
+    ·                  ───┬──
+    ·                     ╰── `Config` has already been declared here
+ 10 │ export declare const Config: { create(): Config };
+ 11 │ export declare namespace Config { const defaults: Config; }
+    ·                          ───┬──
+    ·                             ╰── It can not be redeclared here
+ 12 │ 
+    ╰────
+
   × TS(2309): An export assignment cannot be used in a module with other exported elements
    ╭─[typescript/tsc/testdata/tests/cases/compiler/declarationFileNoCrashOnExtraExportModifier.ts:1:1]
  1 │ export = exports;
@@ -6430,6 +6431,14 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
  1 │ declare import a = b;
    · ───────
    ╰────
+
+  × Decorators are not valid here.
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/decoratedTypePredicateMethods.ts:32:5]
+ 31 │ class Invalid {
+ 32 │     @keepMethod
+    ·     ───────────
+ 33 │     constructor() {}
+    ╰────
 
   × Expected `,` or `)` but found `:`
    ╭─[typescript/tsc/testdata/tests/cases/compiler/decoratorInJsFile.ts:3:10]
@@ -9811,12 +9820,28 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
  6 │ 
    ╰────
 
+  × TS(1009): Trailing comma not allowed.
+   ╭─[typescript/tsc/testdata/tests/cases/compiler/jsxIntrinsicElementsTypeArgumentErrors.tsx:7:22]
+ 6 │ 
+ 7 │ const b = <div<number,>></div>; // trailing comma type args
+   ·                      ─
+ 8 │ 
+   ╰────
+
   × TS(1099): Type argument list cannot be empty.
     ╭─[typescript/tsc/testdata/tests/cases/compiler/jsxIntrinsicElementsTypeArgumentErrors.tsx:18:15]
  17 │ // self-closing
  18 │ const g = <div<>/>; // empty type args
     ·               ──
  19 │ 
+    ╰────
+
+  × TS(1009): Trailing comma not allowed.
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/jsxIntrinsicElementsTypeArgumentErrors.tsx:20:22]
+ 19 │ 
+ 20 │ const h = <div<number,>/>; // trailing comma type args
+    ·                      ─
+ 21 │ 
     ╰────
 
   × Unexpected token
@@ -9841,6 +9866,14 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
   9 │ var tooManySeparators1 = <a:ele:ment />;
     ·                                ─
  10 │ var tooManySeparators2 = <a:ele:ment></a:ele:ment>;
+    ╰────
+
+  × Decorators are not valid here.
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/legacyDecoratedTypePredicateMethods.ts:28:5]
+ 27 │ class Invalid {
+ 28 │     @decorate
+    ·     ─────────
+ 29 │     constructor() {}
     ╰────
 
   × Identifier `e0` has already been declared
@@ -19124,6 +19157,14 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
  5 │     readonly #qux = 3;       // OK
    ╰────
   help: Private identifiers are enforced at runtime, while accessibility modifiers only affect type checking, so using both is redundant.
+
+  × TS(18019): 'declare' modifier cannot be used with a private identifier.
+   ╭─[typescript/tsc/testdata/tests/cases/conformance/classes/members/privateNames/privateNamesIncompatibleModifiers.ts:6:5]
+ 5 │     readonly #qux = 3;       // OK
+ 6 │     declare #what: number;   // Error
+   ·     ───────
+ 7 │ 
+   ╰────
 
   × TS(18010): An accessibility modifier cannot be used with a private identifier.
    ╭─[typescript/tsc/testdata/tests/cases/conformance/classes/members/privateNames/privateNamesIncompatibleModifiers.ts:8:5]
@@ -33528,6 +33569,14 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
  98 │ type T23<out in T> = T;  // Error
     ╰────
   help: Remove the duplicate modifier.
+
+  × TS(1029): 'in' modifier must precede 'out' modifier.
+    ╭─[typescript/tsc/testdata/tests/cases/conformance/types/typeParameters/typeParameterLists/varianceAnnotations.ts:98:14]
+ 97 │ type T22<in out out T> = T;  // Error
+ 98 │ type T23<out in T> = T;  // Error
+    ·              ──
+ 99 │ 
+    ╰────
 
   × TS(1274): 'in' modifier can only appear on a type parameter of a class, interface or type alias.
      ╭─[typescript/tsc/testdata/tests/cases/conformance/types/typeParameters/typeParameterLists/varianceAnnotations.ts:100:21]

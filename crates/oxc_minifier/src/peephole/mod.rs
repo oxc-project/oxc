@@ -28,6 +28,7 @@ use oxc_syntax::{scope::ScopeId, symbol::SymbolId};
 use oxc_allocator::{ArenaVec, TakeIn};
 use oxc_ast::ast::*;
 use oxc_ecmascript::constant_evaluation::{ConstantEvaluation, IsLiteralValue};
+use oxc_ecmascript::side_effects::MayHaveSideEffectsContext;
 use oxc_span::GetSpan;
 
 use crate::{Traverse, TraverseCtx, state::BodyFrame};
@@ -87,7 +88,7 @@ impl<'a> PeepholeOptimizations {
     /// cycle — handled at program scope by starting the root prelude unsafe when
     /// the module has loaders (see `enter_program`).
     /// Type-only declarations (`type`, `interface`) are erased and never run.
-    fn is_declarative_body_statement(stmt: &Statement<'a>) -> bool {
+    fn is_declarative_body_statement(stmt: &Statement<'a>, ctx: &TraverseCtx<'a>) -> bool {
         match stmt {
             Statement::EmptyStatement(_)
             | Statement::ImportDeclaration(_)
@@ -98,59 +99,69 @@ impl<'a> PeepholeOptimizations {
             // no executable code at the statement itself. The cyclic-eval hazard
             // from a `from` source is gated separately at program scope (see
             // `enter_program`).
-            Statement::ExportDeclaration(e) => Self::is_declarative_declaration(&e.declaration),
+            Statement::ExportDeclaration(e) => {
+                Self::is_declarative_declaration(&e.declaration, ctx)
+            }
             // `export default function() {}` is hoisted; `export default <expr>`
             // or `export default class C extends … {}` runs user code.
             Statement::ExportDefaultDeclaration(e) => {
                 matches!(&e.declaration, ExportDefaultDeclarationKind::FunctionDeclaration(_))
             }
+            // With setter effects disabled, allow `Badge.displayName = "Badge"` (#31308).
+            // Even a pure call or key coercion can read a later hoisted `var` and
+            // affect the write, so require a local identifier, static key and literal.
+            Statement::ExpressionStatement(e) if !ctx.property_write_side_effects() => {
+                let Expression::AssignmentExpression(assign) = &e.expression else { return false };
+                let AssignmentTarget::StaticMemberExpression(member) = &assign.left else {
+                    return false;
+                };
+                assign.operator.is_assign()
+                    && assign.right.is_literal()
+                    && matches!(&member.object, Expression::Identifier(id) if !ctx.is_global_reference(id))
+            }
             // Bare declarations route through the shared classifier; anything else
             // (blocks, expressions, control flow) can run user code.
-            _ => stmt.as_declaration().is_some_and(Self::is_declarative_declaration),
+            _ => stmt
+                .as_declaration()
+                .is_some_and(|decl| Self::is_declarative_declaration(decl, ctx)),
         }
     }
 
     /// A `Declaration` runs no user code at evaluation: function/type/interface
     /// declarations are inert, and a `var`/`let`/`const` is declarative only when
-    /// every declarator is a simple binding with a literal (or no) initializer.
+    /// every declarator is a simple binding with an inert initializer.
     /// Classes, enums, and TS modules run user code, so they are not declarative.
-    fn is_declarative_declaration(decl: &Declaration<'a>) -> bool {
+    fn is_declarative_declaration(decl: &Declaration<'a>, ctx: &TraverseCtx<'a>) -> bool {
         match decl {
             Declaration::FunctionDeclaration(_)
             | Declaration::TSTypeAliasDeclaration(_)
             | Declaration::TSInterfaceDeclaration(_) => true,
             Declaration::VariableDeclaration(decl) => {
-                Self::is_declarative_variable_declaration(decl)
+                !decl.kind.is_using()
+                    && decl
+                        .declarations
+                        .iter()
+                        .all(|decl| Self::is_declarative_variable_declarator(decl, ctx))
             }
             _ => false,
         }
     }
 
-    /// A `VariableDeclaration` is declarative when every declarator is a simple
-    /// `BindingIdentifier` (no destructuring / defaults / computed keys, all of
-    /// which can run user code) with either no initializer or a primitive
-    /// literal initializer.
-    fn is_declarative_variable_declaration(decl: &VariableDeclaration<'a>) -> bool {
-        decl.declarations.iter().all(Self::is_declarative_variable_declarator)
-    }
-
-    /// Note: only AST `Literal`s qualify. Constant-but-non-literal initializers
-    /// (`-1`, `void 0`, `1 + 2`) run no user code either, but conservatively end
-    /// the prelude here — a missed optimization, never a correctness risk.
-    fn is_declarative_variable_declarator(decl: &VariableDeclarator<'a>) -> bool {
-        matches!(decl.id, BindingPattern::BindingIdentifier(_))
-            && decl.init.as_ref().is_none_or(Expression::is_literal)
-    }
-
-    /// Mark the current function/program body as no longer in its declarative
-    /// prelude. No-op if the flag is already set, or if `current_scope_id` is
-    /// some inner scope (a block/for/etc.) — those don't end the prelude.
-    fn mark_current_body_unsafe(ctx: &mut TraverseCtx<'a>) {
-        let current_scope_id = ctx.current_scope_id();
-        let frame = ctx.state.body_frames.last_mut();
-        if !frame.hoisted_var_inlining_unsafe && frame.scope_id == current_scope_id {
-            frame.hoisted_var_inlining_unsafe = true;
+    fn is_declarative_variable_declarator(
+        decl: &VariableDeclarator<'a>,
+        ctx: &TraverseCtx<'a>,
+    ) -> bool {
+        if !matches!(decl.id, BindingPattern::BindingIdentifier(_)) {
+            return false;
         }
+        decl.init.as_ref().is_none_or(|init| {
+            init.is_literal_value(false, ctx) || Self::is_stable_primitive(init, ctx)
+        })
+    }
+
+    fn in_declarative_prelude(ctx: &TraverseCtx<'a>) -> bool {
+        let frame = ctx.state.body_frames.last();
+        !frame.hoisted_var_inlining_unsafe && frame.scope_id == ctx.current_scope_id()
     }
 
     /// End offset of the first unconditional `super()` call in an expression.
@@ -348,6 +359,10 @@ impl<'a> Traverse<'a> for PeepholeOptimizations {
 
     fn enter_function_body(&mut self, body: &mut FunctionBody<'a>, ctx: &mut TraverseCtx<'a>) {
         let mut frame = BodyFrame::new(ctx.current_scope_id());
+        if !ctx.current_scope_flags().is_strict_mode() {
+            frame.annex_b_functions =
+                inline_function::collect_nested_annex_b_functions(&body.statements);
+        }
         if Self::derived_constructor_this_scope(ctx).is_some() {
             frame.this_initialized_at = body.statements.iter().find_map(|stmt| match stmt {
                 Statement::ExpressionStatement(stmt) => {
@@ -360,6 +375,14 @@ impl<'a> Traverse<'a> for PeepholeOptimizations {
     }
 
     fn exit_function_body(&mut self, _body: &mut FunctionBody<'a>, ctx: &mut TraverseCtx<'a>) {
+        ctx.state.body_frames.pop();
+    }
+
+    fn enter_static_block(&mut self, block: &mut StaticBlock<'a>, ctx: &mut TraverseCtx<'a>) {
+        ctx.state.body_frames.push(BodyFrame::new(block.scope_id()));
+    }
+
+    fn exit_static_block(&mut self, _block: &mut StaticBlock<'a>, ctx: &mut TraverseCtx<'a>) {
         ctx.state.body_frames.pop();
     }
 
@@ -417,7 +440,7 @@ impl<'a> Traverse<'a> for PeepholeOptimizations {
         // Statement-list rewrites can revisit a statement after later declarators were
         // traversed, so the in-order initialization proof must stay conservative here.
         let was_reprocessing = std::mem::replace(&mut ctx.state.reprocessing_statements, true);
-        Self::inline_single_use_function_declarations(stmts, ctx);
+        Self::inline_single_use_declarations(stmts, ctx);
         Self::minimize_statements(stmts, ctx);
         ctx.state.reprocessing_statements = was_reprocessing;
     }
@@ -509,16 +532,16 @@ impl<'a> Traverse<'a> for PeepholeOptimizations {
             Self::try_fold_expression_stmt(stmt, ctx);
             if let Statement::ExpressionStatement(expression) = stmt
                 && let Expression::CallExpression(call) = &mut expression.expression
-                && let Some(block) = Self::take_iife_block(call, ctx)
+                && let Some(block) = Self::take_iife_block(call, ctx.current_scope_id(), ctx)
             {
                 ctx.replace_statement(stmt, block);
             }
         }
 
         // Maintain the per-body declarative-prelude flag used by
-        // `is_hoisted_var_inlineable`.
-        if !Self::is_declarative_body_statement(stmt) {
-            Self::mark_current_body_unsafe(ctx);
+        // `hoisted_var_value`.
+        if Self::in_declarative_prelude(ctx) && !Self::is_declarative_body_statement(stmt, ctx) {
+            ctx.state.body_frames.last_mut().hoisted_var_inlining_unsafe = true;
         }
     }
 
@@ -568,8 +591,9 @@ impl<'a> Traverse<'a> for PeepholeOptimizations {
         // join-vars) where an earlier declarator runs user code via a
         // destructuring default or non-literal init — the per-statement check
         // would fire too late for subsequent declarators' `init_symbol_value`.
-        if !Self::is_declarative_variable_declarator(decl) {
-            Self::mark_current_body_unsafe(ctx);
+        if Self::in_declarative_prelude(ctx) && !Self::is_declarative_variable_declarator(decl, ctx)
+        {
+            ctx.state.body_frames.last_mut().hoisted_var_inlining_unsafe = true;
         }
     }
 
