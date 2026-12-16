@@ -1,7 +1,7 @@
 parser_misc Summary:
 AST Parsed     : 215/215 (100.00%)
 Positive Passed: 215/215 (100.00%)
-Negative Passed: 373/373 (100.00%)
+Negative Passed: 374/374 (100.00%)
 
   × TS(1029): 'declare' modifier must precede 'abstract' modifier.
    ╭─[misc/fail/abstract-declare-property-order.ts:2:14]
@@ -6728,6 +6728,28 @@ Negative Passed: 373/373 (100.00%)
    ·                                 ▲
    ╰────
   help: Try inserting a semicolon here
+
+  × TS(1009): Trailing comma not allowed.
+   ╭─[misc/fail/type-argument-trailing-comma.ts:1:22]
+ 1 │ type A = Array<string,>;
+   ·                      ─
+ 2 │ class C implements I<string,> {}
+   ╰────
+
+  × TS(1009): Trailing comma not allowed.
+   ╭─[misc/fail/type-argument-trailing-comma.ts:2:28]
+ 1 │ type A = Array<string,>;
+ 2 │ class C implements I<string,> {}
+   ·                            ─
+ 3 │ function f<T,>(x: T) {}
+   ╰────
+
+  × TS(1009): Trailing comma not allowed.
+   ╭─[misc/fail/type-argument-trailing-comma.ts:4:9]
+ 3 │ function f<T,>(x: T) {}
+ 4 │ f<string,>("ok");
+   ·         ─
+   ╰────
 
   × TS(8011): Type arguments can only be used in TypeScript files.
    ╭─[misc/fail/type-arguments-in-js.js:1:18]

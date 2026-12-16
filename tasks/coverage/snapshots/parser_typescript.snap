@@ -9820,12 +9820,28 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
  6 │ 
    ╰────
 
+  × TS(1009): Trailing comma not allowed.
+   ╭─[typescript/tsc/testdata/tests/cases/compiler/jsxIntrinsicElementsTypeArgumentErrors.tsx:7:22]
+ 6 │ 
+ 7 │ const b = <div<number,>></div>; // trailing comma type args
+   ·                      ─
+ 8 │ 
+   ╰────
+
   × TS(1099): Type argument list cannot be empty.
     ╭─[typescript/tsc/testdata/tests/cases/compiler/jsxIntrinsicElementsTypeArgumentErrors.tsx:18:15]
  17 │ // self-closing
  18 │ const g = <div<>/>; // empty type args
     ·               ──
  19 │ 
+    ╰────
+
+  × TS(1009): Trailing comma not allowed.
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/jsxIntrinsicElementsTypeArgumentErrors.tsx:20:22]
+ 19 │ 
+ 20 │ const h = <div<number,>/>; // trailing comma type args
+    ·                      ─
+ 21 │ 
     ╰────
 
   × Unexpected token

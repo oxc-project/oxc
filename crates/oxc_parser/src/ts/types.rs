@@ -956,28 +956,11 @@ impl<'a, C: Config> ParserImpl<'a, C> {
     fn try_parse_type_arguments_at_l_angle(
         &mut self,
     ) -> Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>> {
-        if self.re_lex_ts_l_angle() {
-            let start = self.cur_start();
-            let opening_span = self.cur_token().span();
-            debug_assert!(self.at(Kind::LAngle));
-            self.advance(Kind::LAngle);
-            let (params, _) = self.parse_delimited_list(
-                Kind::RAngle,
-                Kind::Comma,
-                opening_span,
-                Self::parse_type_argument,
-            );
-            self.expect(Kind::RAngle);
-            let span = self.end_span(start);
-            if params.is_empty() {
-                self.error(diagnostics::ts_empty_type_argument_list(span));
-            }
-            if !self.is_ts {
-                self.error(diagnostics::type_arguments_in_ts(span));
-            }
-            return Some(TSTypeParameterInstantiation::boxed(span, params, self));
+        let arguments = self.parse_type_arguments_of_type_reference_worker()?;
+        if !self.is_ts {
+            self.error(diagnostics::type_arguments_in_ts(arguments.span));
         }
-        None
+        Some(arguments)
     }
 
     #[inline]
@@ -1036,18 +1019,14 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             let opening_span = self.cur_token().span();
             debug_assert!(self.at(Kind::LAngle));
             self.advance(Kind::LAngle);
-            let (params, _) = self.parse_delimited_list(
+            let (params, trailing_comma) = self.parse_delimited_list(
                 Kind::RAngle,
                 Kind::Comma,
                 opening_span,
                 Self::parse_type_argument,
             );
             self.expect(Kind::RAngle);
-            let span = self.end_span(start);
-            if params.is_empty() {
-                self.error(diagnostics::ts_empty_type_argument_list(span));
-            }
-            return Some(TSTypeParameterInstantiation::boxed(span, params, self));
+            return Some(self.finish_type_arguments(start, params, trailing_comma));
         }
         None
     }
@@ -1134,7 +1113,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         let opening_span = self.cur_token().span();
         debug_assert!(self.at(Kind::LAngle));
         self.advance(Kind::LAngle);
-        let (params, _) = self.parse_delimited_list(
+        let (params, trailing_comma) = self.parse_delimited_list(
             Kind::RAngle,
             Kind::Comma,
             opening_span,
@@ -1153,11 +1132,22 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             self.rewind(checkpoint);
             return None;
         }
+        Some(self.finish_type_arguments(start, params, trailing_comma))
+    }
+
+    fn finish_type_arguments(
+        &mut self,
+        start: u32,
+        params: ArenaVec<'a, TSType<'a>>,
+        trailing_comma: Option<u32>,
+    ) -> ArenaBox<'a, TSTypeParameterInstantiation<'a>> {
         let span = self.end_span(start);
         if params.is_empty() {
             self.error(diagnostics::ts_empty_type_argument_list(span));
+        } else if let Some(comma) = trailing_comma {
+            self.error(diagnostics::trailing_comma_not_allowed(Span::sized(comma, 1)));
         }
-        Some(TSTypeParameterInstantiation::boxed(span, params, self))
+        TSTypeParameterInstantiation::boxed(span, params, self)
     }
 
     /// Whether the tokens after the current `<` or `<<` can begin a `TypeArguments` production.
