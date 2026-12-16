@@ -25,6 +25,7 @@ use crate::{
         decode_uri_chars, encode_uri_chars, is_uri_always_unescaped,
     },
     side_effects::MayHaveSideEffects,
+    to_integer_or_infinity::ToIntegerOrInfinity,
 };
 
 use super::{ConstantEvaluation, ConstantEvaluationCtx, ConstantValue};
@@ -84,7 +85,7 @@ pub fn try_fold_known_global_methods<'a>(
         "substring" | "slice" => try_fold_string_substring_or_slice(arguments, object, ctx),
         "indexOf" | "lastIndexOf" => try_fold_string_index_of(arguments, name, object, ctx),
         "charAt" => try_fold_string_char_at(arguments, object, ctx),
-        "charCodeAt" => try_fold_string_char_code_at(arguments, object, ctx),
+        "charCodeAt" | "codePointAt" => try_fold_string_char_code(arguments, name, object, ctx),
         "startsWith" => try_fold_starts_with(arguments, object, ctx),
         "replace" | "replaceAll" => try_fold_string_replace(arguments, name, object, ctx),
         "fromCharCode" => try_fold_string_from_char_code(arguments, object, ctx),
@@ -303,11 +304,13 @@ fn try_fold_string_char_at<'a>(
     Some(ConstantValue::String(result))
 }
 
-fn try_fold_string_char_code_at<'a>(
+fn try_fold_string_char_code<'a>(
     args: &ArenaVec<'a, Argument<'a>>,
+    name: &str,
     object: &Expression<'a>,
     ctx: &impl ConstantEvaluationCtx<'a>,
 ) -> Option<ConstantValue<'a>> {
+    let Expression::StringLiteral(string) = object else { return None };
     if args
         .iter()
         .skip(1)
@@ -315,17 +318,27 @@ fn try_fold_string_char_code_at<'a>(
     {
         return None;
     }
-    let Expression::StringLiteral(s) = object else { return None };
-    let char_at_index = match args.first() {
-        Some(Argument::SpreadElement(_)) => return None,
-        Some(arg @ match_expression!(Argument)) => {
-            Some(arg.to_expression().get_side_free_number_value(ctx)?)
-        }
+    let index = match args.first() {
+        Some(arg) => Some(arg.as_expression()?.get_side_free_number_value(ctx)?),
         None => None,
     };
 
-    let value = s.value.char_code_at(char_at_index).map_or(f64::NAN, |n| n as f64);
-    Some(ConstantValue::Number(value))
+    if name == "charCodeAt" {
+        return Some(ConstantValue::Number(
+            string.value.char_code_at(index).map_or(f64::NAN, f64::from),
+        ));
+    }
+
+    let position = index.unwrap_or(0.0).to_integer_or_infinity();
+    if position < 0.0 || position >= string.value.len() as f64 {
+        return Some(ConstantValue::Undefined);
+    }
+    let units = string.value.encode_utf16().skip(position as usize);
+    Some(match char::decode_utf16(units).next() {
+        Some(Ok(point)) => ConstantValue::Number(point as u32 as f64),
+        Some(Err(error)) => ConstantValue::Number(f64::from(error.unpaired_surrogate())),
+        None => ConstantValue::Undefined,
+    })
 }
 
 fn try_fold_starts_with<'a>(
