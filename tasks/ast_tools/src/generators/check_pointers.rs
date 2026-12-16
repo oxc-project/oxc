@@ -161,6 +161,12 @@ fn generate_struct_body(struct_def: &StructDef, state: &mut State) -> TokenStrea
             field.name(),
         );
 
+        if matches!(struct_def.name(), "BinaryExpression" | "LogicalExpression")
+            && field.name() == "left"
+        {
+            return Some(quote!(checker.check_binary_chain(&self.left);));
+        }
+
         let cfg_attr = state.cfg_attr_for_field(struct_def.id, field.type_id);
         let field_ident = field.ident();
         Some(quote! {
