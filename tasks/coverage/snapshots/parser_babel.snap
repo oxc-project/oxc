@@ -18076,6 +18076,14 @@ Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/typesc
     ╰────
   help: Remove the duplicate modifier.
 
+  × TS(1029): 'in' modifier must precede 'out' modifier.
+    ╭─[babel/packages/babel-parser/test/fixtures/typescript/types/variance-annotations/input.ts:98:14]
+ 97 │ type T22<in out out T> = T;  // Error
+ 98 │ type T23<out in T> = T;  // Error
+    ·              ──
+ 99 │ 
+    ╰────
+
   × TS(1274): 'in' modifier can only appear on a type parameter of a class, interface or type alias.
      ╭─[babel/packages/babel-parser/test/fixtures/typescript/types/variance-annotations/input.ts:100:21]
   99 │ 
