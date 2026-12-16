@@ -3,7 +3,7 @@ commit: 9cb19ed1
 parser_typescript Summary:
 AST Parsed     : 10152/10158 (99.94%)
 Positive Passed: 10140/10158 (99.82%)
-Negative Passed: 1744/2832 (61.58%)
+Negative Passed: 1750/2832 (61.79%)
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/FunctionDeclaration3.ts
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/FunctionDeclaration4.ts
@@ -308,12 +308,6 @@ Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/duplicateSymbolsExportMatching.ts
 
-Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/duplicateTypeParameters1.ts
-
-Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/duplicateTypeParameters2.ts
-
-Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/duplicateTypeParameters3.ts
-
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/duplicateVarAndImport2.ts
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/dynamicImportTrailingComma.ts
@@ -414,8 +408,6 @@ Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/extendGlobalThis2.ts
 
-Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/extendedInterfacesWithDuplicateTypeParameters.ts
-
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/externalModuleImmutableBindings.ts
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/externalModuleRefernceResolutionOrderInImportDeclaration.ts
@@ -475,8 +467,6 @@ Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/genericReduce.ts
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/genericUnboundedTypeParamAssignability.ts
-
-Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/genericsWithDuplicateTypeParameters1.ts
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/getterMissingReturnError.ts
 
@@ -2155,8 +2145,6 @@ Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conforma
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/types/typeParameters/typeParameterLists/propertyAccessOnTypeParameterWithConstraints4.ts
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/types/typeParameters/typeParameterLists/propertyAccessOnTypeParameterWithConstraints5.ts
-
-Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/types/typeParameters/typeParameterLists/typesWithDuplicateTypeParameters.ts
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/types/typeRelationships/assignmentCompatibility/nullAssignedToUndefined.ts
 
@@ -7157,6 +7145,33 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
  6 │ }
    ╰────
 
+  × Identifier `X` has already been declared
+   ╭─[typescript/tsc/testdata/tests/cases/compiler/duplicateTypeParameters1.ts:1:12]
+ 1 │ function A<X, X>() { }
+   ·            ┬  ┬
+   ·            │  ╰── It can not be redeclared here
+   ·            ╰── `X` has already been declared here
+   ╰────
+
+  × Identifier `T` has already been declared
+   ╭─[typescript/tsc/testdata/tests/cases/compiler/duplicateTypeParameters2.ts:4:13]
+ 3 │ 
+ 4 │ interface I<T extends A, T extends B> {}
+   ·             ┬            ┬
+   ·             │            ╰── It can not be redeclared here
+   ·             ╰── `T` has already been declared here
+   ╰────
+
+  × Identifier `A` has already been declared
+   ╭─[typescript/tsc/testdata/tests/cases/compiler/duplicateTypeParameters3.ts:2:11]
+ 1 │ interface X {
+ 2 │ x: () => <A, A>() => void;
+   ·           ┬  ┬
+   ·           │  ╰── It can not be redeclared here
+   ·           ╰── `A` has already been declared here
+ 3 │ }
+   ╰────
+
   × Unexpected token
    ╭─[typescript/tsc/testdata/tests/cases/compiler/emitIncompleteDoStatement.ts:1:3]
  1 │ do
@@ -8500,6 +8515,25 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
  5 │ }
    ╰────
 
+  × Identifier `A` has already been declared
+   ╭─[typescript/tsc/testdata/tests/cases/compiler/extendedInterfacesWithDuplicateTypeParameters.ts:1:39]
+ 1 │ interface InterfaceWithMultipleTypars<A, A> { // should error
+   ·                                       ┬  ┬
+   ·                                       │  ╰── It can not be redeclared here
+   ·                                       ╰── `A` has already been declared here
+ 2 │     bar(): void;
+   ╰────
+
+  × Identifier `C` has already been declared
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/extendedInterfacesWithDuplicateTypeParameters.ts:9:35]
+  8 │ 
+  9 │ interface InterfaceWithSomeTypars<C, C> { // should error
+    ·                                   ┬  ┬
+    ·                                   │  ╰── It can not be redeclared here
+    ·                                   ╰── `C` has already been declared here
+ 10 │     bar2(): void;
+    ╰────
+
   × TS(1172): 'extends' clause already seen
    ╭─[typescript/tsc/testdata/tests/cases/compiler/extendsClauseAlreadySeen.ts:4:19]
  3 │ }
@@ -8902,6 +8936,105 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
  12 │     foo<string>(x: string): string { return null; }
     ·         ──────
  13 │ }
+    ╰────
+
+  × Identifier `x` has already been declared
+   ╭─[typescript/tsc/testdata/tests/cases/compiler/genericsWithDuplicateTypeParameters1.ts:1:12]
+ 1 │ function f<x, x>() { }
+   ·            ┬  ┬
+   ·            │  ╰── It can not be redeclared here
+   ·            ╰── `x` has already been declared here
+ 2 │ function f2<X, X>(a: X, b: X): X { return null; }
+   ╰────
+
+  × Identifier `X` has already been declared
+   ╭─[typescript/tsc/testdata/tests/cases/compiler/genericsWithDuplicateTypeParameters1.ts:2:13]
+ 1 │ function f<x, x>() { }
+ 2 │ function f2<X, X>(a: X, b: X): X { return null; }
+   ·             ┬  ┬
+   ·             │  ╰── It can not be redeclared here
+   ·             ╰── `X` has already been declared here
+ 3 │ class C<X, X> {
+   ╰────
+
+  × Identifier `X` has already been declared
+   ╭─[typescript/tsc/testdata/tests/cases/compiler/genericsWithDuplicateTypeParameters1.ts:3:9]
+ 2 │ function f2<X, X>(a: X, b: X): X { return null; }
+ 3 │ class C<X, X> {
+   ·         ┬  ┬
+   ·         │  ╰── It can not be redeclared here
+   ·         ╰── `X` has already been declared here
+ 4 │     public f<x, x>() {}
+   ╰────
+
+  × Identifier `x` has already been declared
+   ╭─[typescript/tsc/testdata/tests/cases/compiler/genericsWithDuplicateTypeParameters1.ts:4:14]
+ 3 │ class C<X, X> {
+ 4 │     public f<x, x>() {}
+   ·              ┬  ┬
+   ·              │  ╰── It can not be redeclared here
+   ·              ╰── `x` has already been declared here
+ 5 │     public f2<X, X>(a: X, b: X): X { return null; }
+   ╰────
+
+  × Identifier `X` has already been declared
+   ╭─[typescript/tsc/testdata/tests/cases/compiler/genericsWithDuplicateTypeParameters1.ts:5:15]
+ 4 │     public f<x, x>() {}
+ 5 │     public f2<X, X>(a: X, b: X): X { return null; }
+   ·               ┬  ┬
+   ·               │  ╰── It can not be redeclared here
+   ·               ╰── `X` has already been declared here
+ 6 │ }
+   ╰────
+
+  × Identifier `X` has already been declared
+   ╭─[typescript/tsc/testdata/tests/cases/compiler/genericsWithDuplicateTypeParameters1.ts:8:13]
+ 7 │ 
+ 8 │ interface I<X, X> {
+   ·             ┬  ┬
+   ·             │  ╰── It can not be redeclared here
+   ·             ╰── `X` has already been declared here
+ 9 │     f<X, X>();
+   ╰────
+
+  × Identifier `X` has already been declared
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/genericsWithDuplicateTypeParameters1.ts:9:7]
+  8 │ interface I<X, X> {
+  9 │     f<X, X>();
+    ·       ┬  ┬
+    ·       │  ╰── It can not be redeclared here
+    ·       ╰── `X` has already been declared here
+ 10 │     f2<X, X>(a: X, b: X): X;
+    ╰────
+
+  × Identifier `X` has already been declared
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/genericsWithDuplicateTypeParameters1.ts:10:8]
+  9 │     f<X, X>();
+ 10 │     f2<X, X>(a: X, b: X): X;
+    ·        ┬  ┬
+    ·        │  ╰── It can not be redeclared here
+    ·        ╰── `X` has already been declared here
+ 11 │ }
+    ╰────
+
+  × Identifier `X` has already been declared
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/genericsWithDuplicateTypeParameters1.ts:14:19]
+ 13 │ var m = {
+ 14 │     a: function f<X, X>() {},
+    ·                   ┬  ┬
+    ·                   │  ╰── It can not be redeclared here
+    ·                   ╰── `X` has already been declared here
+ 15 │     b: function f2<X, X>(a: X, b: X): X { return null; }
+    ╰────
+
+  × Identifier `X` has already been declared
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/genericsWithDuplicateTypeParameters1.ts:15:20]
+ 14 │     a: function f<X, X>() {},
+ 15 │     b: function f2<X, X>(a: X, b: X): X { return null; }
+    ·                    ┬  ┬
+    ·                    │  ╰── It can not be redeclared here
+    ·                    ╰── `X` has already been declared here
+ 16 │ }
     ╰────
 
   × A 'get' accessor must not have any formal parameters.
@@ -33747,6 +33880,64 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
     ·         ───────
  56 │ 
     ╰────
+
+  × Identifier `T` has already been declared
+   ╭─[typescript/tsc/testdata/tests/cases/conformance/types/typeParameters/typeParameterLists/typesWithDuplicateTypeParameters.ts:1:9]
+ 1 │ class C<T, T> { }
+   ·         ┬  ┬
+   ·         │  ╰── It can not be redeclared here
+   ·         ╰── `T` has already been declared here
+ 2 │ class C2<T, U, T> { }
+   ╰────
+
+  × Identifier `T` has already been declared
+   ╭─[typescript/tsc/testdata/tests/cases/conformance/types/typeParameters/typeParameterLists/typesWithDuplicateTypeParameters.ts:2:10]
+ 1 │ class C<T, T> { }
+ 2 │ class C2<T, U, T> { }
+   ·          ┬     ┬
+   ·          │     ╰── It can not be redeclared here
+   ·          ╰── `T` has already been declared here
+ 3 │ 
+   ╰────
+
+  × Identifier `T` has already been declared
+   ╭─[typescript/tsc/testdata/tests/cases/conformance/types/typeParameters/typeParameterLists/typesWithDuplicateTypeParameters.ts:4:13]
+ 3 │ 
+ 4 │ interface I<T, T> { }
+   ·             ┬  ┬
+   ·             │  ╰── It can not be redeclared here
+   ·             ╰── `T` has already been declared here
+ 5 │ interface I2<T, U, T> { }
+   ╰────
+
+  × Identifier `T` has already been declared
+   ╭─[typescript/tsc/testdata/tests/cases/conformance/types/typeParameters/typeParameterLists/typesWithDuplicateTypeParameters.ts:5:14]
+ 4 │ interface I<T, T> { }
+ 5 │ interface I2<T, U, T> { }
+   ·              ┬     ┬
+   ·              │     ╰── It can not be redeclared here
+   ·              ╰── `T` has already been declared here
+ 6 │ 
+   ╰────
+
+  × Identifier `T` has already been declared
+   ╭─[typescript/tsc/testdata/tests/cases/conformance/types/typeParameters/typeParameterLists/typesWithDuplicateTypeParameters.ts:7:12]
+ 6 │ 
+ 7 │ function f<T, T>() { }
+   ·            ┬  ┬
+   ·            │  ╰── It can not be redeclared here
+   ·            ╰── `T` has already been declared here
+ 8 │ function f2<T, U, T>() { }
+   ╰────
+
+  × Identifier `T` has already been declared
+   ╭─[typescript/tsc/testdata/tests/cases/conformance/types/typeParameters/typeParameterLists/typesWithDuplicateTypeParameters.ts:8:13]
+ 7 │ function f<T, T>() { }
+ 8 │ function f2<T, U, T>() { }
+   ·             ┬     ┬
+   ·             │     ╰── It can not be redeclared here
+   ·             ╰── `T` has already been declared here
+   ╰────
 
   × TS(1273): 'public' modifier cannot be used on a type parameter.
     ╭─[typescript/tsc/testdata/tests/cases/conformance/types/typeParameters/typeParameterLists/varianceAnnotations.ts:95:10]
