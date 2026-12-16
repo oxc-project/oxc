@@ -458,6 +458,13 @@ fn test_type_parameter_list_scope() {
     SemanticTester::ts("function f<T, T>() {}")
         .has_error("Identifier `T` has already been declared");
     SemanticTester::ts("type B<T> = T extends [infer U, infer U] ? U : never;").build();
+    for source in ["type A<T = T> = T;", "type A<T = Array<U>, U = number> = T;"] {
+        let diagnostics = SemanticTester::ts(source).build_with_errors().diagnostics;
+        assert_eq!(diagnostics.len(), 1, "{source}");
+        assert_eq!(diagnostics[0].code.to_string(), "TS(2744)");
+    }
+    SemanticTester::ts("type Outer<T = <T>() => T> = T; type A<T extends F<T>, U = T> = U;")
+        .build();
 }
 
 #[test]

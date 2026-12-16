@@ -342,6 +342,15 @@ pub fn jsdoc_type(span: Span) -> OxcDiagnostic {
 }
 
 #[cold]
+pub fn invalid_type_parameter_default(span: Span) -> OxcDiagnostic {
+    ts_error(
+        "2744",
+        "Type parameter defaults can only reference previously declared type parameters.",
+    )
+    .with_label(span)
+}
+
+#[cold]
 pub fn not_allowed_namespace_declaration(span: Span) -> OxcDiagnostic {
     ts_error(
         "1235",
