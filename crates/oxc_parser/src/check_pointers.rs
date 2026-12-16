@@ -121,6 +121,29 @@ pub struct PointerChecker {
 }
 
 impl PointerChecker {
+    pub(crate) fn check_binary_chain(&self, mut left: &Expression<'_>) {
+        loop {
+            let (next, right) = match left {
+                Expression::BinaryExpression(expr) => {
+                    self.check_box(expr);
+                    (&expr.left, &expr.right)
+                }
+                Expression::LogicalExpression(expr) => {
+                    self.check_box(expr);
+                    (&expr.left, &expr.right)
+                }
+                _ => return left.check_pointers(self),
+            };
+            right.check_pointers(self);
+            left = next;
+        }
+    }
+
+    #[track_caller]
+    fn check_box<T>(&self, value: &ArenaBox<'_, T>) {
+        self.check_ptr(ptr::from_ref(value.as_ref()).cast::<u8>(), "Box");
+    }
+
     /// Check a string is empty, or is in the arena or the source text.
     ///
     /// # Panics
@@ -251,9 +274,8 @@ impl<T: CheckPointers> CheckPointers for Option<T> {
 impl<T: CheckPointers> CheckPointers for ArenaBox<'_, T> {
     #[track_caller]
     fn check_pointers(&self, checker: &PointerChecker) {
-        let value = self.as_ref();
-        checker.check_ptr(ptr::from_ref(value).cast::<u8>(), "Box");
-        value.check_pointers(checker);
+        checker.check_box(self);
+        self.as_ref().check_pointers(checker);
     }
 }
 

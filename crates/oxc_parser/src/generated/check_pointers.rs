@@ -393,7 +393,7 @@ impl CheckPointers for UnaryExpression<'_> {
 
 impl CheckPointers for BinaryExpression<'_> {
     fn check_pointers(&self, checker: &PointerChecker) {
-        self.left.check_pointers(checker);
+        checker.check_binary_chain(&self.left);
         self.right.check_pointers(checker);
     }
 }
@@ -407,7 +407,7 @@ impl CheckPointers for PrivateInExpression<'_> {
 
 impl CheckPointers for LogicalExpression<'_> {
     fn check_pointers(&self, checker: &PointerChecker) {
-        self.left.check_pointers(checker);
+        checker.check_binary_chain(&self.left);
         self.right.check_pointers(checker);
     }
 }
