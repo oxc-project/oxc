@@ -176,27 +176,18 @@ impl<'a, C: Config> ParserImpl<'a, C> {
                 // `import source something ...`
                 let token = self.cur_token();
                 let identifier_after_source = self.parse_known_binding_identifier();
-                if token.kind() == Kind::From {
-                    // `import source from ...`
-                    if self.at(Kind::From) {
-                        // `import source from from ...`
-                        identifier_after_import = Some(identifier_after_source);
-                        phase = Some(ImportPhase::Source);
-                        has_default_specifier = true;
-                    } else if self.at(Kind::Str) {
-                        // `import source from 'source'`
-                        if token.escaped() {
-                            self.error(diagnostics::escaped_keyword(token.span()));
-                        }
-                        has_default_specifier = true;
-                        should_parse_specifiers = false;
+                if token.kind() == Kind::From && !self.at(Kind::From) {
+                    // `import source from 'source'`
+                    if token.escaped() {
+                        self.error(diagnostics::escaped_keyword(token.span()));
                     }
+                    self.expect_without_advance(Kind::Str);
+                    should_parse_specifiers = false;
                 } else {
                     self.expect_without_advance(Kind::From);
                     // `import source something from ...`
                     identifier_after_import = Some(identifier_after_source);
                     phase = Some(ImportPhase::Source);
-                    has_default_specifier = true;
                 }
             } else if self.at(Kind::Star) {
                 // `import source * as ns from 'source'`
