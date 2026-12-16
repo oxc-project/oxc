@@ -8,8 +8,11 @@ use oxc_span::{GetSpan, Span};
 use oxc_syntax::operator::{BinaryOperator, LogicalOperator, UnaryOperator};
 
 use crate::{
-    AstNode, ast_util::could_be_asi_hazard, context::LintContext, rule::Rule,
-    utils::is_same_expression,
+    AstNode,
+    ast_util::could_be_asi_hazard,
+    context::LintContext,
+    rule::Rule,
+    utils::{is_same_expression, pad_fix_with_token_boundary},
 };
 
 fn prefer_logical_operator_over_ternary_diagnostic(span: Span) -> OxcDiagnostic {
@@ -92,10 +95,15 @@ impl Rule for PreferLogicalOperatorOverTernary {
                 &conditional_expression.test,
                 &conditional_expression.consequent,
             );
-            let test_text = wrap_logical_or_operand(test_expr, ctx.source_range(test_expr.span()));
-            let alternate_text = wrap_logical_or_operand(
+            let test_text = wrap_logical_operand(
+                test_expr,
+                ctx.source_range(test_expr.span()),
+                LogicalOperator::Or,
+            );
+            let alternate_text = wrap_logical_operand(
                 &conditional_expression.alternate,
                 ctx.source_range(conditional_expression.alternate.span()),
+                LogicalOperator::Or,
             );
             let span = conditional_expression.span;
 
@@ -116,11 +124,15 @@ impl Rule for PreferLogicalOperatorOverTernary {
                 &conditional_expression.alternate,
                 ctx,
             );
-            let alternate_text =
-                wrap_logical_or_operand(alternate_expr, ctx.source_range(alternate_expr.span()));
-            let consequent_text = wrap_logical_or_operand(
+            let alternate_text = wrap_logical_operand(
+                alternate_expr,
+                ctx.source_range(alternate_expr.span()),
+                LogicalOperator::Or,
+            );
+            let consequent_text = wrap_logical_operand(
                 &conditional_expression.consequent,
                 ctx.source_range(conditional_expression.consequent.span()),
+                LogicalOperator::Or,
             );
             let span = conditional_expression.span;
 
@@ -142,9 +154,9 @@ fn report_nullish_ternary<'a>(
     let span = conditional_expression.span;
     let diagnostic = prefer_nullish_coalescing_over_ternary_diagnostic(span);
 
+    // The suggestion only keeps `reference` and `fallback`, so any other comment would be lost.
     let kept_spans = [reference.span(), fallback.span()];
     let would_remove_comments = ctx
-        .semantic()
         .comments_range(span.start..span.end)
         .any(|comment| !kept_spans.iter().any(|kept| kept.contains_inclusive(comment.span)));
     if would_remove_comments {
@@ -152,14 +164,26 @@ fn report_nullish_ternary<'a>(
         return;
     }
 
-    let reference_text = wrap_coalesce_operand(reference, ctx.source_range(reference.span()));
-    let fallback_text = wrap_coalesce_operand(fallback, ctx.source_range(fallback.span()));
-    let mut text = format!("{reference_text} ?? {fallback_text}");
-    if text.starts_with(['(', '[', '/', '+', '-', '`']) && could_be_asi_hazard(node, ctx) {
-        text.insert(0, ';');
-    }
-
-    ctx.diagnostic_with_suggestion(diagnostic, |fixer| fixer.replace(span, text));
+    ctx.diagnostic_with_suggestion(diagnostic, |fixer| {
+        let reference_text = wrap_logical_operand(
+            reference,
+            ctx.source_range(reference.span()),
+            LogicalOperator::Coalesce,
+        );
+        let fallback_text = wrap_logical_operand(
+            fallback,
+            ctx.source_range(fallback.span()),
+            LogicalOperator::Coalesce,
+        );
+        let mut text = format!("{reference_text} ?? {fallback_text}");
+        if matches!(text.as_bytes().first(), Some(b'(' | b'[' | b'`' | b'+' | b'-' | b'/'))
+            && could_be_asi_hazard(node, ctx)
+        {
+            text.insert(0, ';');
+        }
+        pad_fix_with_token_boundary(ctx.source_text(), span, &mut text);
+        fixer.replace(span, text)
+    });
 }
 
 struct NullishTest<'e, 'a> {
@@ -180,15 +204,15 @@ fn get_nullish_test<'e, 'a>(
     test: &'e Expression<'a>,
     ctx: &LintContext<'a>,
 ) -> Option<NullishTest<'e, 'a>> {
-    if let Some((test, NullishKind::Nullish)) = get_nullish_binary_check(test) {
+    if let Some((test, NullishKind::Nullish)) = get_nullish_binary_check(test, ctx) {
         return Some(test);
     }
 
     let Expression::LogicalExpression(logical_expr) = test.without_parentheses() else {
         return None;
     };
-    let (left, left_kind) = get_nullish_binary_check(&logical_expr.left)?;
-    let (right, right_kind) = get_nullish_binary_check(&logical_expr.right)?;
+    let (left, left_kind) = get_nullish_binary_check(&logical_expr.left, ctx)?;
+    let (right, right_kind) = get_nullish_binary_check(&logical_expr.right, ctx)?;
 
     let checks_null_and_undefined = matches!(
         (left_kind, right_kind),
@@ -208,6 +232,7 @@ fn get_nullish_test<'e, 'a>(
 
 fn get_nullish_binary_check<'e, 'a>(
     expr: &'e Expression<'a>,
+    ctx: &LintContext<'a>,
 ) -> Option<(NullishTest<'e, 'a>, NullishKind)> {
     let Expression::BinaryExpression(binary_expr) = expr.without_parentheses() else {
         return None;
@@ -217,12 +242,14 @@ fn get_nullish_binary_check<'e, 'a>(
         BinaryOperator::Inequality | BinaryOperator::StrictInequality => false,
         _ => return None,
     };
-    let (reference, literal_kind) =
-        match (nullish_literal_kind(&binary_expr.left), nullish_literal_kind(&binary_expr.right)) {
-            (Some(kind), None) => (&binary_expr.right, kind),
-            (None, Some(kind)) => (&binary_expr.left, kind),
-            _ => return None,
-        };
+    let (reference, literal_kind) = match (
+        nullish_literal_kind(&binary_expr.left, ctx),
+        nullish_literal_kind(&binary_expr.right, ctx),
+    ) {
+        (Some(kind), None) => (&binary_expr.right, kind),
+        (None, Some(kind)) => (&binary_expr.left, kind),
+        _ => return None,
+    };
     let kind =
         if matches!(binary_expr.operator, BinaryOperator::Equality | BinaryOperator::Inequality) {
             NullishKind::Nullish
@@ -233,31 +260,17 @@ fn get_nullish_binary_check<'e, 'a>(
     Some((NullishTest { reference, is_true_when_nullish }, kind))
 }
 
-fn nullish_literal_kind(expr: &Expression) -> Option<NullishKind> {
+fn nullish_literal_kind(expr: &Expression, ctx: &LintContext) -> Option<NullishKind> {
     match expr.without_parentheses() {
         Expression::NullLiteral(_) => Some(NullishKind::Null),
-        Expression::Identifier(ident) if ident.name == "undefined" => Some(NullishKind::Undefined),
+        // Skip a local binding named `undefined`, as in `const undefined = 0`.
+        Expression::Identifier(ident)
+            if ident.is_undefined() && ctx.is_reference_to_global_variable(ident) =>
+        {
+            Some(NullishKind::Undefined)
+        }
         _ => None,
     }
-}
-
-fn wrap_coalesce_operand(expr: &Expression, text: &str) -> String {
-    if matches!(expr, Expression::ParenthesizedExpression(_)) {
-        return text.to_string();
-    }
-
-    let needs_parentheses = match expr {
-        Expression::ConditionalExpression(_)
-        | Expression::ArrowFunctionExpression(_)
-        | Expression::AssignmentExpression(_)
-        | Expression::YieldExpression(_)
-        | Expression::SequenceExpression(_) => true,
-        // `??` cannot be mixed with `||` or `&&` without parentheses.
-        Expression::LogicalExpression(logical_expr) => !logical_expr.operator.is_coalesce(),
-        _ => false,
-    };
-
-    if needs_parentheses { format!("({text})") } else { text.to_string() }
 }
 
 fn preferred_test_expr<'a>(
@@ -295,31 +308,34 @@ fn preferred_alternate_expr<'a>(
     &inner_unary.argument
 }
 
-fn wrap_logical_or_operand(expr: &Expression, text: &str) -> String {
+fn wrap_logical_operand(expr: &Expression, text: &str, operator: LogicalOperator) -> String {
     if matches!(expr, Expression::ParenthesizedExpression(_)) {
         return text.to_string();
     }
 
-    if needs_parentheses_as_logical_or_operand(expr) {
+    if needs_parentheses_as_logical_operand(expr, operator) {
         return format!("({text})");
     }
 
     text.to_string()
 }
 
-/// Whether `expr` needs parentheses when used as an operand of `||`.
+/// Whether `expr` needs parentheses when used as an operand of `operator`
+/// (`||` or `??`).
 ///
 /// Conditionals, arrow functions, assignments, `yield`, and sequences bind
-/// looser than `||` (or cannot appear unparenthesized as its operand), and a
-/// coalescing `??` expression cannot mix with `||` without parentheses.
-fn needs_parentheses_as_logical_or_operand(expr: &Expression) -> bool {
+/// looser than `||` and `??` (or cannot appear unparenthesized as their operand),
+/// and `??` cannot mix with `||` or `&&` without parentheses.
+fn needs_parentheses_as_logical_operand(expr: &Expression, operator: LogicalOperator) -> bool {
     match expr.without_parentheses() {
         Expression::ConditionalExpression(_)
         | Expression::ArrowFunctionExpression(_)
         | Expression::AssignmentExpression(_)
         | Expression::YieldExpression(_)
         | Expression::SequenceExpression(_) => true,
-        Expression::LogicalExpression(logical_expr) => logical_expr.operator.is_coalesce(),
+        Expression::LogicalExpression(logical_expr) => {
+            logical_expr.operator.is_coalesce() != operator.is_coalesce()
+        }
         _ => false,
     }
 }
@@ -383,6 +399,8 @@ fn test() {
         "foo === null || foo === null ? bar : foo;",
         "foo == null || foo == undefined ? bar : foo;",
         "foo == bar ? baz : foo;",
+        "const undefined = 0; foo == undefined ? bar : foo;",
+        "const undefined = 0; foo === null || foo === undefined ? bar : foo;",
     ];
 
     let fail = vec![
@@ -439,6 +457,7 @@ fn test() {
         "(a || b) == null ? c : a || b;",
         "foo == null ? bar ? 1 : 2 : foo;",
         "foo == null ? () => bar : foo;",
+        "function f() { return(foo == null) ? bar : foo }",
         "const foo = []
          null == (a, b) ? c : (a, b)",
     ];
@@ -484,6 +503,7 @@ fn test() {
         ("foo == null ? bar ? 1 : 2 : foo;", "foo ?? (bar ? 1 : 2);"),
         ("foo == null ? () => bar : foo;", "foo ?? (() => bar);"),
         ("const foo = []\n null == (a, b) ? c : (a, b)", "const foo = []\n ;(a, b) ?? c"),
+        ("function f() { return(foo == null) ? bar : foo }", "function f() { return foo ?? bar }"),
         // should not get fixed
         ("foo == null ? /* keep */ bar : foo;", "foo == null ? /* keep */ bar : foo;"),
     ];

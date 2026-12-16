@@ -362,6 +362,13 @@ source: crates/oxc_linter/src/tester.rs
   help: Switch to "??" operator
 
   ⚠ unicorn(prefer-logical-operator-over-ternary): Prefer using a logical operator over a ternary.
+   ╭─[prefer_logical_operator_over_ternary.tsx:1:22]
+ 1 │ function f() { return(foo == null) ? bar : foo }
+   ·                      ─────────────────────────
+   ╰────
+  help: Switch to "??" operator
+
+  ⚠ unicorn(prefer-logical-operator-over-ternary): Prefer using a logical operator over a ternary.
    ╭─[prefer_logical_operator_over_ternary.tsx:2:10]
  1 │ const foo = []
  2 │          null == (a, b) ? c : (a, b)
