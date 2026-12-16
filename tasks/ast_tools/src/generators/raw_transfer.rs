@@ -1,6 +1,6 @@
 //! Generator for raw transfer deserializer.
 
-use std::{borrow::Cow, fmt::Debug, mem, str};
+use std::{borrow::Cow, fmt::Debug, mem};
 
 use cow_utils::CowUtils;
 use lazy_regex::{Captures, Lazy, Regex, lazy_regex, regex::Replacer};
@@ -1700,9 +1700,8 @@ impl Replacer for PosReplacer {
     }
 }
 
-static POS_OFFSET_REGEX: Lazy<Regex> = lazy_regex!(
-    r"POS_OFFSET(?:<([A-Za-z]+)>)?\.([a-zA-Z_]+(?:\.[a-zA-Z_]+)*)(?:\s*(\+|>>)\s*(\d+))?"
-);
+static POS_OFFSET_REGEX: Lazy<Regex> =
+    lazy_regex!(r"POS_OFFSET(?:<([A-Za-z]+)>)?\.([a-zA-Z_]+(?:\.[a-zA-Z_]+)*)");
 
 struct PosOffsetReplacer<'s, 'd> {
     schema: &'s Schema,
@@ -1722,7 +1721,7 @@ impl<'s, 'd> PosOffsetReplacer<'s, 'd> {
 
 impl Replacer for PosOffsetReplacer<'_, '_> {
     fn replace_append(&mut self, caps: &Captures, dst: &mut String) {
-        assert_eq!(caps.len(), 5);
+        assert_eq!(caps.len(), 3);
 
         let struct_def = if let Some(struct_name) = caps.get(1) {
             self.schema.type_by_name(struct_name.as_str()).as_struct().unwrap()
@@ -1742,27 +1741,7 @@ impl Replacer for PosOffsetReplacer<'_, '_> {
             type_def = field.type_def(self.schema);
         }
 
-        if let Some(operator) = caps.get(3) {
-            let right = str::parse::<u32>(caps.get(4).unwrap().as_str()).unwrap();
-
-            if operator.as_str() == ">>" {
-                if offset == 0 {
-                    write_it!(dst, "pos >> {right}");
-                } else {
-                    let offset_shifted = offset >> right;
-                    write_it!(dst, "(pos >> {right}) + {offset_shifted}");
-                }
-                return;
-            }
-
-            offset += right;
-        }
-
-        if offset == 0 {
-            write_it!(dst, "pos");
-        } else {
-            write_it!(dst, "pos + {offset}");
-        }
+        dst.push_str(&pos_offset(offset));
     }
 }
 

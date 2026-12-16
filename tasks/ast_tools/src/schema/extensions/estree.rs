@@ -119,7 +119,7 @@ pub struct ESTreeMeta {
     /// `true` if raw deserializer can be included inline in object definition.
     pub raw_deser_inline: bool,
     /// `true` if fields added with this converter are also included in lazy deserializer.
-    /// Its `raw_deser` can only read `uint8[POS_OFFSET.<field>]`.
+    /// Its `raw_deser` can only read `DESER[u8](POS_OFFSET.<field>)`.
     pub raw_deser_lazy: bool,
     /// `true` if meta type is for a struct field which is present only in JS AST.
     pub is_js: bool,

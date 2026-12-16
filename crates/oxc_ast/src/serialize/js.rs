@@ -360,7 +360,7 @@ impl ESTree for CatchParameterConverter<'_, '_> {
     ts_type = "ParamPattern[]",
     raw_deser = "
         const params = DESER[Vec<FormalParameter>](POS_OFFSET.items);
-        pos = int32[POS_OFFSET.rest >> 2];
+        pos = DESER[i32](POS_OFFSET.rest);
         if (pos !== 0) {
             let start, end,
                 previousParent = parent,
@@ -444,7 +444,7 @@ impl ESTree for FormalParameterRest<'_> {
     raw_deser = "
         let param;
         const previousParent = parent;
-        const hasInitializer = int32[POS_OFFSET.initializer >> 2] !== 0;
+        const hasInitializer = DESER[i32](POS_OFFSET.initializer) !== 0;
 
         if (IS_TS) {
             const accessibility = DESER[Option<TSAccessibility>](POS_OFFSET.accessibility),
@@ -859,7 +859,7 @@ impl ESTree for ExportAllDeclarationWithClause<'_, '_> {
 
 /// Serializer for the derived `expression` field of [`ArrowFunctionExpression`].
 #[ast_meta]
-#[estree(ts_type = "boolean", raw_deser = "uint8[POS_OFFSET.body] !== 64", raw_deser_inline)]
+#[estree(ts_type = "boolean", raw_deser = "DESER[u8](POS_OFFSET.body) !== 64", raw_deser_inline)]
 pub struct ArrowFunctionExpressionExpression<'a>(pub &'a ArrowFunctionExpression<'a>);
 
 impl ESTree for ArrowFunctionExpressionExpression<'_> {
@@ -875,7 +875,7 @@ impl ESTree for ArrowFunctionExpressionExpression<'_> {
 #[ast_meta]
 #[estree(
     ts_type = "boolean",
-    raw_deser = "uint8[POS_OFFSET.key] < 64",
+    raw_deser = "DESER[u8](POS_OFFSET.key) < 64",
     raw_deser_inline,
     raw_deser_lazy
 )]
@@ -908,7 +908,7 @@ impl_property_key_computed!(
 #[ast_meta]
 #[estree(
     ts_type = "boolean",
-    raw_deser = "uint8[POS_OFFSET.kind] === 0",
+    raw_deser = "DESER[u8](POS_OFFSET.kind) === 0",
     raw_deser_inline,
     raw_deser_lazy
 )]
@@ -926,7 +926,7 @@ impl ESTree for ObjectMethodPropertyMethod<'_, '_> {
 #[ast_meta]
 #[estree(
     ts_type = "boolean",
-    raw_deser = "uint8[POS_OFFSET.name] < 64",
+    raw_deser = "DESER[u8](POS_OFFSET.name) < 64",
     raw_deser_inline,
     raw_deser_lazy
 )]
