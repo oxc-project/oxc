@@ -9687,7 +9687,7 @@ export class TSQualifiedName {
 
   get right() {
     const internal = this.#internal;
-    return new IdentifierName(internal.pos + 32, internal.ast);
+    return constructTSQualifiedNameRight(internal.pos + 32, internal.ast);
   }
 
   toJSON() {
@@ -9706,6 +9706,17 @@ export class TSQualifiedName {
 }
 
 const DebugTSQualifiedName = class TSQualifiedName {};
+
+function constructTSQualifiedNameRight(pos, ast) {
+  switch (ast.buffer[pos]) {
+    case 0:
+      return new IdentifierName(pos + 8, ast);
+    case 1:
+      return new PrivateIdentifier(pos + 8, ast);
+    default:
+      throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for TSQualifiedNameRight`);
+  }
+}
 
 export class TSTypeParameterInstantiation {
   type = "TSTypeParameterInstantiation";

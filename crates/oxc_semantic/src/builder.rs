@@ -3037,7 +3037,7 @@ impl<'a> Visit<'a> for SemanticBuilder<'a> {
             self.current_reference_flags |= ReferenceFlags::Namespace;
         }
         self.visit_ts_type_name(&name.left);
-        self.visit_identifier_name(&name.right);
+        self.visit_ts_qualified_name_right(&name.right);
         self.leave_node(kind);
     }
 

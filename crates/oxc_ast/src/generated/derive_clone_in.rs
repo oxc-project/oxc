@@ -4753,6 +4753,25 @@ impl<'new_alloc> CloneIn<'new_alloc> for TSQualifiedName<'_> {
     }
 }
 
+impl<'new_alloc> CloneIn<'new_alloc> for TSQualifiedNameRight<'_> {
+    type Cloned = TSQualifiedNameRight<'new_alloc>;
+
+    fn clone_in_impl(
+        &self,
+        with_semantic_ids: CloneInSemanticIds,
+        allocator: &'new_alloc Allocator,
+    ) -> Self::Cloned {
+        match self {
+            Self::IdentifierName(it) => TSQualifiedNameRight::IdentifierName(
+                CloneIn::clone_in_impl(it, with_semantic_ids, allocator),
+            ),
+            Self::PrivateIdentifier(it) => TSQualifiedNameRight::PrivateIdentifier(
+                CloneIn::clone_in_impl(it, with_semantic_ids, allocator),
+            ),
+        }
+    }
+}
+
 impl<'new_alloc> CloneIn<'new_alloc> for TSTypeParameterInstantiation<'_> {
     type Cloned = TSTypeParameterInstantiation<'new_alloc>;
 

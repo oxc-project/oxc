@@ -1960,6 +1960,15 @@ impl GetSpan for TSQualifiedName<'_> {
     }
 }
 
+impl GetSpan for TSQualifiedNameRight<'_> {
+    fn span(&self) -> Span {
+        match self {
+            Self::IdentifierName(it) => GetSpan::span(it),
+            Self::PrivateIdentifier(it) => GetSpan::span(it),
+        }
+    }
+}
+
 impl GetSpan for TSTypeParameterInstantiation<'_> {
     #[inline]
     fn span(&self) -> Span {

@@ -1959,6 +1959,15 @@ impl GetSpanMut for TSQualifiedName<'_> {
     }
 }
 
+impl GetSpanMut for TSQualifiedNameRight<'_> {
+    fn span_mut(&mut self) -> &mut Span {
+        match self {
+            Self::IdentifierName(it) => GetSpanMut::span_mut(it),
+            Self::PrivateIdentifier(it) => GetSpanMut::span_mut(it),
+        }
+    }
+}
+
 impl GetSpanMut for TSTypeParameterInstantiation<'_> {
     #[inline]
     fn span_mut(&mut self) -> &mut Span {

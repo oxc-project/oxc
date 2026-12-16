@@ -396,6 +396,8 @@ impl<'a> ReplaceWith<'a> for TSTypeName<'a> {}
 
 impl<'a> ReplaceWith<'a> for TSQualifiedName<'a> {}
 
+impl<'a> ReplaceWith<'a> for TSQualifiedNameRight<'a> {}
+
 impl<'a> ReplaceWith<'a> for TSTypeParameterInstantiation<'a> {}
 
 impl<'a> ReplaceWith<'a> for TSTypeParameter<'a> {}

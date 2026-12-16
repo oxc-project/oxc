@@ -1,8 +1,8 @@
 commit: 9cb19ed1
 
 parser_typescript Summary:
-AST Parsed     : 10149/10155 (99.94%)
-Positive Passed: 10137/10155 (99.82%)
+AST Parsed     : 10151/10155 (99.96%)
+Positive Passed: 10139/10155 (99.84%)
 Negative Passed: 1760/2835 (62.08%)
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/FunctionDeclaration3.ts
 
@@ -2154,16 +2154,6 @@ Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conforma
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/types/witness/witness.ts
 
-Fatal error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/checkOrderParameterInTypeQuery.ts
-
-  × Unexpected token
-    ╭─[typescript/tsc/testdata/tests/cases/compiler/checkOrderParameterInTypeQuery.ts:9:36]
-  8 │         class C {
-  9 │             test1(a: C2): typeof a.#a {
-    ·                                    ──
- 10 │                 return 1;
-    ╰────
-
 Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/declarationEmitDefaultImportPrivateClass.ts
 
   × TS(2309): An export assignment cannot be used in a module with other exported elements
@@ -2183,16 +2173,6 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/dec
    · ───────────────
    ╰────
   help: If you want to use `export =`, remove other `export`s and put all of them to the right hand value of `export =`. If you want to use `export`s, remove `export =` statement.
-
-Fatal error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/declarationEmitPrivateNameInTypeQuery.ts
-
-  × Unexpected token
-    ╭─[typescript/tsc/testdata/tests/cases/compiler/declarationEmitPrivateNameInTypeQuery.ts:16:20]
- 15 │ 
- 16 │     a: typeof this.#a = 1;
-    ·                    ──
- 17 │ 
-    ╰────
 
 Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/exportAssignmentMerging1.ts
 
@@ -13148,11 +13128,11 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
      ╰────
 
   × Unexpected token
-    ╭─[typescript/tsc/testdata/tests/cases/compiler/privateNameInTypeQuery.ts:16:20]
- 15 │ 
- 16 │     a: typeof this.#a = 1;
-    ·                    ──
- 17 │ 
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/privateNameInTypeQuery.ts:37:18]
+ 36 │ 
+ 37 │     test4(): any.#a {
+    ·                  ──
+ 38 │         return "";
     ╰────
 
   × Unexpected token

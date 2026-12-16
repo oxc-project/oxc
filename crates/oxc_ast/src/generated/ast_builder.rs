@@ -23881,7 +23881,7 @@ impl<'a> TSTypeName<'a> {
     pub fn new_qualified_name(
         span: Span,
         left: TSTypeName<'a>,
-        right: IdentifierName<'a>,
+        right: TSQualifiedNameRight<'a>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         Self::QualifiedName(TSQualifiedName::boxed(span, left, right, builder.builder()))
@@ -23913,7 +23913,7 @@ impl<'a> TSQualifiedName<'a> {
     pub fn new(
         span: Span,
         left: TSTypeName<'a>,
-        right: IdentifierName<'a>,
+        right: TSQualifiedNameRight<'a>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         let builder = builder.builder();
@@ -23933,11 +23933,41 @@ impl<'a> TSQualifiedName<'a> {
     pub fn boxed(
         span: Span,
         left: TSTypeName<'a>,
-        right: IdentifierName<'a>,
+        right: TSQualifiedNameRight<'a>,
         builder: &impl GetAstBuilder<'a>,
     ) -> ArenaBox<'a, Self> {
         let builder = builder.builder();
         ArenaBox::new_in(Self::new(span, left, right, builder), &builder.allocator())
+    }
+}
+
+impl<'a> TSQualifiedNameRight<'a> {
+    /// Build a [`TSQualifiedNameRight::IdentifierName`].
+    ///
+    /// ## Parameters
+    /// * `span`: The [`Span`] covering this node
+    /// * `name`
+    #[inline]
+    pub fn new_identifier_name(
+        span: Span,
+        name: impl Into<Ident<'a>>,
+        builder: &impl GetAstBuilder<'a>,
+    ) -> Self {
+        Self::IdentifierName(IdentifierName::new(span, name, builder.builder()))
+    }
+
+    /// Build a [`TSQualifiedNameRight::PrivateIdentifier`].
+    ///
+    /// ## Parameters
+    /// * `span`: The [`Span`] covering this node
+    /// * `name`
+    #[inline]
+    pub fn new_private_identifier(
+        span: Span,
+        name: impl Into<Ident<'a>>,
+        builder: &impl GetAstBuilder<'a>,
+    ) -> Self {
+        Self::PrivateIdentifier(PrivateIdentifier::new(span, name, builder.builder()))
     }
 }
 
@@ -26051,7 +26081,7 @@ impl<'a> TSTypeQueryExprName<'a> {
     pub fn new_qualified_name(
         span: Span,
         left: TSTypeName<'a>,
-        right: IdentifierName<'a>,
+        right: TSQualifiedNameRight<'a>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         Self::QualifiedName(TSQualifiedName::boxed(span, left, right, builder.builder()))
@@ -26948,7 +26978,7 @@ impl<'a> TSModuleReference<'a> {
     pub fn new_qualified_name(
         span: Span,
         left: TSTypeName<'a>,
-        right: IdentifierName<'a>,
+        right: TSQualifiedNameRight<'a>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         Self::QualifiedName(TSQualifiedName::boxed(span, left, right, builder.builder()))

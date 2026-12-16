@@ -4183,8 +4183,18 @@ const deserializeWith = (
         range: [start, end],
       };
     node.left = deserializeTSTypeName(pos + 16);
-    node.right = deserializeIdentifierName(pos + 32);
+    node.right = deserializeTSQualifiedNameRight(pos + 32);
     return node;
+  },
+  deserializeTSQualifiedNameRight = (pos) => {
+    switch (uint8[pos]) {
+      case 0:
+        return deserializeIdentifierName(pos + 8);
+      case 1:
+        return deserializePrivateIdentifier(pos + 8);
+      default:
+        throw Error(`Unexpected discriminant ${uint8[pos]} for TSQualifiedNameRight`);
+    }
   },
   deserializeTSTypeParameterInstantiation = (pos) => {
     let start,

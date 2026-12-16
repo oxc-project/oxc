@@ -2714,6 +2714,16 @@ impl FullEq for TSQualifiedName<'_> {
     }
 }
 
+impl FullEq for TSQualifiedNameRight<'_> {
+    fn full_eq(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Self::IdentifierName(a), Self::IdentifierName(b)) => FullEq::full_eq(a, b),
+            (Self::PrivateIdentifier(a), Self::PrivateIdentifier(b)) => FullEq::full_eq(a, b),
+            _ => false,
+        }
+    }
+}
+
 impl FullEq for TSTypeParameterInstantiation<'_> {
     fn full_eq(&self, other: &Self) -> bool {
         FullEq::full_eq(&self.node_id, &other.node_id)

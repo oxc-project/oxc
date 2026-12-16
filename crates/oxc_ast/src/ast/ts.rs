@@ -832,7 +832,16 @@ pub struct TSQualifiedName<'a> {
     pub node_id: Cell<NodeId>,
     pub span: Span,
     pub left: TSTypeName<'a>,
-    pub right: IdentifierName<'a>,
+    pub right: TSQualifiedNameRight<'a>,
+}
+
+#[ast(visit)]
+#[derive(Debug, Clone)]
+#[generate_derive(CloneIn, Dummy, ReplaceWith, TakeIn)]
+#[generate_derive(ContentEq, ESTree, GetNodeId, GetSpan, GetSpanMut)]
+pub enum TSQualifiedNameRight<'a> {
+    IdentifierName(IdentifierName<'a>) = 0,
+    PrivateIdentifier(PrivateIdentifier<'a>) = 1,
 }
 
 #[ast(visit)]

@@ -1424,12 +1424,15 @@ const _: () = {
     assert!(align_of::<TSTypeName>() == 8);
 
     // Padding: 4 bytes
-    assert!(size_of::<TSQualifiedName>() == 64);
+    assert!(size_of::<TSQualifiedName>() == 72);
     assert!(align_of::<TSQualifiedName>() == 8);
     assert!(offset_of!(TSQualifiedName, span) == 0);
     assert!(offset_of!(TSQualifiedName, node_id) == 8);
     assert!(offset_of!(TSQualifiedName, left) == 16);
     assert!(offset_of!(TSQualifiedName, right) == 32);
+
+    assert!(size_of::<TSQualifiedNameRight>() == 40);
+    assert!(align_of::<TSQualifiedNameRight>() == 8);
 
     // Padding: 4 bytes
     assert!(size_of::<TSTypeParameterInstantiation>() == 40);
@@ -3275,12 +3278,15 @@ const _: () = if cfg!(target_family = "wasm") || align_of::<u64>() == 8 {
     assert!(align_of::<TSTypeName>() == 4);
 
     // Padding: 0 bytes
-    assert!(size_of::<TSQualifiedName>() == 44);
+    assert!(size_of::<TSQualifiedName>() == 48);
     assert!(align_of::<TSQualifiedName>() == 4);
     assert!(offset_of!(TSQualifiedName, span) == 0);
     assert!(offset_of!(TSQualifiedName, node_id) == 8);
     assert!(offset_of!(TSQualifiedName, left) == 12);
     assert!(offset_of!(TSQualifiedName, right) == 20);
+
+    assert!(size_of::<TSQualifiedNameRight>() == 28);
+    assert!(align_of::<TSQualifiedNameRight>() == 4);
 
     // Padding: 0 bytes
     assert!(size_of::<TSTypeParameterInstantiation>() == 28);

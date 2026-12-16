@@ -2829,6 +2829,15 @@ impl ESTree for TSQualifiedName<'_> {
     }
 }
 
+impl ESTree for TSQualifiedNameRight<'_> {
+    fn serialize<S: Serializer>(&self, serializer: S) {
+        match self {
+            Self::IdentifierName(it) => it.serialize(serializer),
+            Self::PrivateIdentifier(it) => it.serialize(serializer),
+        }
+    }
+}
+
 impl ESTree for TSTypeParameterInstantiation<'_> {
     fn serialize<S: Serializer>(&self, serializer: S) {
         let mut state = serializer.serialize_struct();

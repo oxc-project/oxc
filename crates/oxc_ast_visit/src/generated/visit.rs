@@ -1002,6 +1002,11 @@ pub trait Visit<'a>: Sized {
     }
 
     #[inline]
+    fn visit_ts_qualified_name_right(&mut self, it: &TSQualifiedNameRight<'a>) {
+        walk_ts_qualified_name_right(self, it);
+    }
+
+    #[inline]
     fn visit_ts_type_parameter_instantiation(&mut self, it: &TSTypeParameterInstantiation<'a>) {
         walk_ts_type_parameter_instantiation(self, it);
     }
@@ -3722,8 +3727,20 @@ pub mod walk {
         visitor.enter_node(kind);
         visitor.visit_span(&it.span);
         visitor.visit_ts_type_name(&it.left);
-        visitor.visit_identifier_name(&it.right);
+        visitor.visit_ts_qualified_name_right(&it.right);
         visitor.leave_node(kind);
+    }
+
+    #[inline]
+    pub fn walk_ts_qualified_name_right<'a, V: Visit<'a>>(
+        visitor: &mut V,
+        it: &TSQualifiedNameRight<'a>,
+    ) {
+        // No `AstKind` for this type
+        match it {
+            TSQualifiedNameRight::IdentifierName(it) => visitor.visit_identifier_name(it),
+            TSQualifiedNameRight::PrivateIdentifier(it) => visitor.visit_private_identifier(it),
+        }
     }
 
     #[inline]

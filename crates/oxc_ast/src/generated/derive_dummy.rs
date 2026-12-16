@@ -2601,6 +2601,15 @@ impl<'a> Dummy<'a> for TSQualifiedName<'a> {
     }
 }
 
+impl<'a> Dummy<'a> for TSQualifiedNameRight<'a> {
+    /// Create a dummy [`TSQualifiedNameRight`].
+    ///
+    /// Does not allocate any data into arena.
+    fn dummy(allocator: &'a Allocator) -> Self {
+        Self::IdentifierName(Dummy::dummy(allocator))
+    }
+}
+
 impl<'a> Dummy<'a> for TSTypeParameterInstantiation<'a> {
     /// Create a dummy [`TSTypeParameterInstantiation`].
     ///

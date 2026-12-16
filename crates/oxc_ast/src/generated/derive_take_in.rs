@@ -398,6 +398,8 @@ impl<'a> TakeIn<'a> for TSTypeName<'a> {}
 
 impl<'a> TakeIn<'a> for TSQualifiedName<'a> {}
 
+impl<'a> TakeIn<'a> for TSQualifiedNameRight<'a> {}
+
 impl<'a> TakeIn<'a> for TSTypeParameterInstantiation<'a> {}
 
 impl<'a> TakeIn<'a> for TSTypeParameter<'a> {}

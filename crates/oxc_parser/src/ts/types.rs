@@ -345,7 +345,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             return self.context_remove(Context::DisallowConditionalTypes, |p| {
                 let ident = p.ident(p.token_source(&token));
                 let name = TSTypeName::new_identifier_reference(span, ident, p);
-                let name = p.parse_ts_qualified_type_name(span.start, name);
+                let name = p.parse_ts_qualified_type_name::<false>(span.start, name);
                 let ty = p.parse_type_reference_with_name(span.start, name);
                 p.parse_postfix_type_rest(span.start, ty)
             });
@@ -595,7 +595,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         if self.at(Kind::Dot) {
             let ident = self.ident(self.token_source(&token));
             let name = TSTypeName::new_identifier_reference(span, ident, self);
-            let name = self.parse_ts_qualified_type_name(span.start, name);
+            let name = self.parse_ts_qualified_type_name::<false>(span.start, name);
             return self.parse_type_reference_with_name(span.start, name);
         }
         match token.kind() {
@@ -765,7 +765,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             let entity_name = TSTypeQueryExprName::TSImportType(self.parse_ts_import_type());
             (entity_name, None)
         } else {
-            let entity_name = self.parse_ts_type_name(); // TODO: parseEntityName
+            let entity_name = self.parse_ts_type_name::<true>();
             let entity_name = TSTypeQueryExprName::from(entity_name);
             let type_arguments = if self.cur_token().is_on_new_line() {
                 None
@@ -892,7 +892,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
 
     pub(crate) fn parse_type_reference(&mut self) -> TSType<'a> {
         let start = self.cur_start();
-        let type_name = self.parse_ts_type_name();
+        let type_name = self.parse_ts_type_name::<false>();
         self.parse_type_reference_with_name(start, type_name)
     }
 
@@ -915,12 +915,12 @@ impl<'a, C: Config> ParserImpl<'a, C> {
                 return self.unexpected();
             }
         }
-        let type_name = self.parse_ts_type_name();
+        let type_name = self.parse_ts_type_name::<false>();
         let type_parameters = self.try_parse_type_arguments();
         TSClassImplements::new(self.end_span(start), type_name, type_parameters, self)
     }
 
-    pub(crate) fn parse_ts_type_name(&mut self) -> TSTypeName<'a> {
+    fn parse_ts_type_name<const TYPE_QUERY: bool>(&mut self) -> TSTypeName<'a> {
         let start = self.cur_start();
         let left = if self.at(Kind::This) {
             self.bump_any();
@@ -931,16 +931,24 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         } else {
             return self.unexpected();
         };
-        if self.at(Kind::Dot) { self.parse_ts_qualified_type_name(start, left) } else { left }
+        if self.at(Kind::Dot) {
+            self.parse_ts_qualified_type_name::<TYPE_QUERY>(start, left)
+        } else {
+            left
+        }
     }
 
-    pub(crate) fn parse_ts_qualified_type_name(
+    pub(crate) fn parse_ts_qualified_type_name<const TYPE_QUERY: bool>(
         &mut self,
         start: u32,
         mut left_name: TSTypeName<'a>,
     ) -> TSTypeName<'a> {
         while self.eat(Kind::Dot) {
-            let right = self.parse_identifier_name();
+            let right = if TYPE_QUERY && self.at(Kind::PrivateIdentifier) {
+                TSQualifiedNameRight::PrivateIdentifier(self.parse_private_identifier())
+            } else {
+                TSQualifiedNameRight::IdentifierName(self.parse_identifier_name())
+            };
             left_name =
                 TSTypeName::new_qualified_name(self.end_span(start), left_name, right, self);
         }
@@ -1414,8 +1422,11 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         let start = span.start;
         let ty = self.context_remove(Context::DisallowConditionalTypes, |p| {
             let name = TSTypeName::new_identifier_reference(span, name, p);
-            let name =
-                if p.at(Kind::Dot) { p.parse_ts_qualified_type_name(start, name) } else { name };
+            let name = if p.at(Kind::Dot) {
+                p.parse_ts_qualified_type_name::<false>(start, name)
+            } else {
+                name
+            };
             let ty = p.parse_type_reference_with_name(start, name);
             p.parse_postfix_type_rest(start, ty)
         });
