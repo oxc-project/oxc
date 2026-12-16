@@ -1092,9 +1092,9 @@ fn generate_primitive(primitive_def: &PrimitiveDef, code: &mut String, schema: &
             // so V8 can inline it into callers
             #[rustfmt::skip]
             write_it!(code, "
-                function deserializeStrSlow(pos, len) {{
+                const deserializeStrSlow = (pos, len) => {{
                     {STR_SLOW_DESERIALIZER_BODY}
-                }}
+                }};
             ");
             STR_DESERIALIZER_BODY
         }
@@ -1103,11 +1103,11 @@ fn generate_primitive(primitive_def: &PrimitiveDef, code: &mut String, schema: &
             // If string contains no lone surrogates, it's valid UTF-8, so use `&str`'s slow path.
             #[rustfmt::skip]
             write_it!(code, "
-                function deserializeJSStrSlow(pos, strPos, strLen) {{
+                const deserializeJSStrSlow = (pos, strPos, strLen) => {{
                     if (uint8[pos + 12] === 0) return deserializeStrSlow(strPos, strLen);
                     const buffer = uint8;
                     {WTF8_DESERIALIZER_BODY}
-                }}
+                }};
             ");
             JS_STR_DESERIALIZER_BODY
         }
