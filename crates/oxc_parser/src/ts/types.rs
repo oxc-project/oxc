@@ -210,9 +210,16 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         let start = self.cur_start();
         let opening_span = self.cur_token().span();
         self.advance(Kind::LAngle);
+        let mut seen_default = false;
         let (params, trailing_comma) =
             self.parse_delimited_list(Kind::RAngle, Kind::Comma, opening_span, |p| {
-                p.parse_ts_type_parameter(allow_variance)
+                let param = p.parse_ts_type_parameter(allow_variance);
+                if param.default.is_some() {
+                    seen_default = true;
+                } else if seen_default {
+                    p.error(diagnostics::required_type_parameter_after_optional(param.name.span));
+                }
+                param
             });
         self.expect(Kind::RAngle);
         let span = self.end_span(start);

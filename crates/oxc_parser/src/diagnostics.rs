@@ -670,6 +670,10 @@ parser_diagnostics! {
             .with_help("Arrow function does not bind `this` and inherits `this` from the outer scope")
     };
 
+    required_type_parameter_after_optional(span: Span) => {
+        ts_error("2706", "Required type parameters may not follow optional type parameters.").with_label(span)
+    };
+
     ts_empty_type_parameter_list(span: Span) => {
         ts_error("1098", "Type parameter list cannot be empty.").with_label(span)
     };
