@@ -18,7 +18,7 @@ use oxc_data_structures::inline_string::InlineString;
 use oxc_ecmascript::BoundNames;
 use oxc_semantic::{AstNodes, ScopeId, Scoping, Semantic, SemanticBuilder, Stats, SymbolId};
 use oxc_span::SourceType;
-use oxc_str::{ArenaIdentHashSet, CompactStr, Ident};
+use oxc_str::{ArenaIdentHashSet, CompactStr, Ident, static_ident};
 
 pub(crate) mod base54;
 mod keep_names;
@@ -410,7 +410,7 @@ impl<'t> Mangler<'t> {
 
         // ── Phase 1: collect constraints — names we must not reuse or shadow. ──
         let constraints =
-            Constraints::collect(allocator, scoping, ast_nodes, program, &self.options);
+            Constraints::collect(allocator, scoping, ast_nodes, program, &self.options, CAPACITY);
         // ── Phase 2: assign slots — give bindings that can share a name the same slot. ──
         let slots = SlotAssignment::compute(allocator, scoping, ast_nodes, &constraints);
         // ── Phase 3: tally references per slot. ──
@@ -483,8 +483,8 @@ impl<'t> Mangler<'t> {
     }
 }
 
-fn is_special_name(name: &str) -> bool {
-    matches!(name, "arguments")
+fn is_special_name(name: Ident<'_>) -> bool {
+    name == static_ident!("arguments")
 }
 
 /// Parameters of Node's CommonJS module wrapper. A top-level binding with one of these
@@ -569,6 +569,7 @@ impl<'a> Constraints<'a> {
         ast_nodes: &AstNodes,
         program: &'a Program<'a>,
         options: &'a MangleOptions,
+        name_capacity: usize,
     ) -> Self {
         let top_level = options.top_level(program.source_type);
         let (exported_names, exported_symbols, has_short_imports) =
@@ -577,8 +578,13 @@ impl<'a> Constraints<'a> {
             } else {
                 (ArenaIdentHashSet::new_in(allocator), None, false)
             };
-        let (keep_name_names, keep_name_symbols) =
-            collect_keep_name_symbols(options.keep_names, allocator, scoping, ast_nodes);
+        let (keep_name_names, keep_name_symbols) = collect_keep_name_symbols(
+            options.keep_names,
+            allocator,
+            scoping,
+            ast_nodes,
+            name_capacity,
+        );
         let mut reserved = ArenaIdentHashSet::from_iter_in(
             options.reserved.iter().map(|name| Ident::from(name.as_str())),
             allocator,
@@ -607,8 +613,7 @@ impl<'a> Constraints<'a> {
     #[expect(clippy::inline_always, reason = "hot path")]
     #[inline(always)]
     fn is_kept_name(&self, name: Ident<'_>) -> bool {
-        is_special_name(name.as_str())
-            || (!self.reserved.is_empty() && self.reserved.contains(&name))
+        is_special_name(name) || (!self.reserved.is_empty() && self.reserved.contains(&name))
     }
 
     /// Whether `symbol_id` will receive a mangled name.
@@ -884,14 +889,15 @@ impl<'a, const CAPACITY: usize> NameTable<'a, CAPACITY> {
         let root_unresolved_references = scoping.root_unresolved_references();
         let root_bindings = scoping.get_bindings(scoping.root_scope_id());
         let is_reserved = |name: Ident<'_>| {
+            let contains = |set: &ArenaIdentHashSet<'_>| !set.is_empty() && set.contains(&name);
             oxc_syntax::keyword::is_reserved_keyword(name.as_str())
                 || constraints.is_kept_name(name)
-                || root_unresolved_references.contains_key(&name)
-                || (root_bindings.contains_key(&name)
-                    && (!constraints.top_level || constraints.exported_names.contains(&name)))
+                || (!root_unresolved_references.is_empty() && root_unresolved_references.contains_key(&name))
+                || ((!constraints.top_level || contains(&constraints.exported_names))
+                    && root_bindings.contains_key(&name))
                 // TODO: only skip the names that are kept in the current scope
-                || constraints.keep_name_names.contains(&name)
-                || slots.eval_reserved_names.contains(&name)
+                || contains(&constraints.keep_name_names)
+                || contains(&slots.eval_reserved_names)
         };
 
         let count = ranking.frequencies.len();
@@ -1034,13 +1040,16 @@ fn collect_keep_name_symbols<'alloc>(
     allocator: &'alloc Allocator,
     scoping: &'alloc Scoping,
     nodes: &AstNodes,
+    name_capacity: usize,
 ) -> (ArenaIdentHashSet<'alloc>, Option<BitSet<'alloc>>) {
     if !keep_names.function && !keep_names.class {
         return (ArenaIdentHashSet::new_in(allocator), None);
     }
     let ids = collect_name_symbols(keep_names, allocator, scoping, nodes);
     let names = ArenaIdentHashSet::from_iter_in(
-        ids.ones().map(|id| scoping.symbol_ident(SymbolId::from_usize(id))),
+        ids.ones()
+            .map(|id| scoping.symbol_ident(SymbolId::from_usize(id)))
+            .filter(|name| name.len() <= name_capacity),
         allocator,
     );
     (names, Some(ids))
