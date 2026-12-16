@@ -2547,12 +2547,28 @@ impl GenExpr for NewExpression<'_> {
     }
 }
 
+/// Prints the operand of `as` / `satisfies`.
+///
+/// At the start of a statement, a bare `type`, `interface`, `namespace` or `module` identifier
+/// followed by `as` / `satisfies` would be parsed as a declaration, so it must stay parenthesized.
+fn print_ts_cast_operand(expr: &Expression<'_>, p: &mut Codegen, ctx: Context) {
+    let needs_wrap = p.start_of_stmt == p.code_len()
+        && matches!(
+            expr.without_parentheses(),
+            Expression::Identifier(ident)
+                if matches!(ident.name.as_str(), "type" | "interface" | "namespace" | "module")
+        );
+    p.wrap(needs_wrap, |p| {
+        expr.print_expr(p, Precedence::Exponentiation, ctx);
+    });
+}
+
 impl GenExpr for TSAsExpression<'_> {
     fn gen_expr(&self, p: &mut Codegen, precedence: Precedence, ctx: Context) {
         let wrap = precedence >= Precedence::Compare;
 
         p.wrap(wrap, |p| {
-            self.expression.print_expr(p, Precedence::Exponentiation, ctx);
+            print_ts_cast_operand(&self.expression, p, ctx);
             p.print_soft_space();
             p.print_space_before_identifier();
             p.print_str("as");
@@ -2574,7 +2590,7 @@ impl GenExpr for TSSatisfiesExpression<'_> {
         let wrap = precedence >= Precedence::Compare;
 
         p.wrap(wrap, |p| {
-            self.expression.print_expr(p, Precedence::Exponentiation, ctx);
+            print_ts_cast_operand(&self.expression, p, ctx);
             p.print_soft_space();
             p.print_space_before_identifier();
             p.print_str("satisfies");
