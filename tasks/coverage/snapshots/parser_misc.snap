@@ -1,7 +1,7 @@
 parser_misc Summary:
-AST Parsed     : 213/213 (100.00%)
-Positive Passed: 213/213 (100.00%)
-Negative Passed: 364/364 (100.00%)
+AST Parsed     : 214/214 (100.00%)
+Positive Passed: 214/214 (100.00%)
+Negative Passed: 368/368 (100.00%)
 
   × TS(1029): 'declare' modifier must precede 'abstract' modifier.
    ╭─[misc/fail/abstract-declare-property-order.ts:2:14]
@@ -1191,6 +1191,30 @@ Negative Passed: 364/364 (100.00%)
    ·                         ─────
    ╰────
   help: for octal literals use the '0o' prefix instead
+
+  × Keywords cannot contain escape characters
+   ╭─[misc/fail/escaped-as-after-type-as.ts:1:18]
+ 1 │ import { type as \u0061s T } from "m";
+   ·                  ───────
+   ╰────
+
+  × Keywords cannot contain escape characters
+   ╭─[misc/fail/escaped-as-after-type-export.ts:1:15]
+ 1 │ export { type \u0061s T } from "m";
+   ·               ───────
+   ╰────
+
+  × Keywords cannot contain escape characters
+   ╭─[misc/fail/escaped-as-after-type-import.ts:1:15]
+ 1 │ import { type \u0061s T } from "m";
+   ·               ───────
+   ╰────
+
+  × Keywords cannot contain escape characters
+   ╭─[misc/fail/escaped-as-before-as.ts:1:15]
+ 1 │ import { type \u0061s as } from "m";
+   ·               ───────
+   ╰────
 
   × Keywords cannot contain escape characters
    ╭─[misc/fail/escaped-import-phase.js:1:8]
