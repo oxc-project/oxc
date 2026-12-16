@@ -850,12 +850,13 @@ const _: () = {
     assert!(offset_of!(AccessorProperty, value) == 64);
     assert!(offset_of!(AccessorProperty, accessibility) == 80);
 
-    // Padding: 3 bytes
+    // Padding: 2 bytes
     assert!(size_of::<ImportExpression>() == 48);
     assert!(align_of::<ImportExpression>() == 8);
     assert!(offset_of!(ImportExpression, span) == 0);
     assert!(offset_of!(ImportExpression, node_id) == 8);
     assert!(offset_of!(ImportExpression, phase) == 12);
+    assert!(offset_of!(ImportExpression, sync) == 13);
     assert!(offset_of!(ImportExpression, source) == 16);
     assert!(offset_of!(ImportExpression, options) == 32);
 
@@ -2701,12 +2702,13 @@ const _: () = if cfg!(target_family = "wasm") || align_of::<u64>() == 8 {
     assert!(offset_of!(AccessorProperty, value) == 44);
     assert!(offset_of!(AccessorProperty, accessibility) == 52);
 
-    // Padding: 3 bytes
+    // Padding: 2 bytes
     assert!(size_of::<ImportExpression>() == 32);
     assert!(align_of::<ImportExpression>() == 4);
     assert!(offset_of!(ImportExpression, span) == 0);
     assert!(offset_of!(ImportExpression, node_id) == 8);
     assert!(offset_of!(ImportExpression, phase) == 12);
+    assert!(offset_of!(ImportExpression, sync) == 13);
     assert!(offset_of!(ImportExpression, source) == 16);
     assert!(offset_of!(ImportExpression, options) == 24);
 

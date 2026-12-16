@@ -2392,6 +2392,8 @@ impl GenExpr for ImportExpression<'_> {
             if let Some(phase) = self.phase {
                 p.print_ascii_byte(b'.');
                 p.print_str(phase.as_str());
+            } else if self.sync {
+                p.print_str(".sync");
             }
             p.print_ascii_byte(b'(');
             if has_comment {

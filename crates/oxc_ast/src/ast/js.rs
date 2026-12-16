@@ -2632,7 +2632,15 @@ pub struct ImportExpression<'a> {
     pub span: Span,
     pub source: Expression<'a>,
     pub options: Option<Expression<'a>>,
+    /// `Some` for `import.source(...)` and `import.defer(...)`.
     pub phase: Option<ImportPhase>,
+    /// `true` for `import.sync(...)`. `phase` is always `None` when this is `true`.
+    ///
+    /// <https://github.com/tc39/proposal-import-sync>
+    ///
+    /// Skipped in ESTree output until <https://github.com/estree/estree/pull/335> is released.
+    #[estree(skip)]
+    pub sync: bool,
 }
 
 #[ast(visit)]

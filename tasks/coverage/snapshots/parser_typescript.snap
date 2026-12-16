@@ -20695,7 +20695,7 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
  9 │ const z = tag`\u{hello} \xtraordinary wonderful \uworld` // should work with Tagged NoSubstitutionTemplate
    ╰────
 
-  × The only valid property accesses on import are `import.meta`, `import.source()`, and `import.defer()`
+  × The only valid property accesses on import are `import.meta`, `import.source()`, `import.defer()`, and `import.sync()`
    ╭─[typescript/tsc/testdata/tests/cases/conformance/es2019/importMeta/importMeta.ts:2:16]
  1 │ export let x = import.meta;
  2 │ export let y = import.metal;
@@ -25951,7 +25951,7 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
    ·                   ╰── `from` expected
    ╰────
 
-  × The only valid property accesses on import are `import.meta`, `import.source()`, and `import.defer()`
+  × The only valid property accesses on import are `import.meta`, `import.source()`, `import.defer()`, and `import.sync()`
    ╭─[typescript/tsc/testdata/tests/cases/conformance/importDefer/importMetaPropertyInvalidInCall.ts:1:1]
  1 │ import.foo();
    · ──────────

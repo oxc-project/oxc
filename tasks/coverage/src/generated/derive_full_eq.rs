@@ -1737,6 +1737,7 @@ impl FullEq for ImportExpression<'_> {
             && FullEq::full_eq(&self.source, &other.source)
             && FullEq::full_eq(&self.options, &other.options)
             && FullEq::full_eq(&self.phase, &other.phase)
+            && FullEq::full_eq(&self.sync, &other.sync)
     }
 }
 

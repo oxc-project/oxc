@@ -2859,6 +2859,7 @@ impl<'new_alloc> CloneIn<'new_alloc> for ImportExpression<'_> {
             source: CloneIn::clone_in_impl(&self.source, with_semantic_ids, allocator),
             options: CloneIn::clone_in_impl(&self.options, with_semantic_ids, allocator),
             phase: CloneIn::clone_in_impl(&self.phase, with_semantic_ids, allocator),
+            sync: CloneIn::clone_in_impl(&self.sync, with_semantic_ids, allocator),
         }
     }
 }

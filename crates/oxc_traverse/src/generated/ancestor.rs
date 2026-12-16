@@ -10793,6 +10793,7 @@ pub(crate) const OFFSET_IMPORT_EXPRESSION_SPAN: usize = offset_of!(ImportExpress
 pub(crate) const OFFSET_IMPORT_EXPRESSION_SOURCE: usize = offset_of!(ImportExpression, source);
 pub(crate) const OFFSET_IMPORT_EXPRESSION_OPTIONS: usize = offset_of!(ImportExpression, options);
 pub(crate) const OFFSET_IMPORT_EXPRESSION_PHASE: usize = offset_of!(ImportExpression, phase);
+pub(crate) const OFFSET_IMPORT_EXPRESSION_SYNC: usize = offset_of!(ImportExpression, sync);
 
 #[repr(transparent)]
 #[derive(Clone, Copy, Debug)]
@@ -10828,6 +10829,11 @@ impl<'a, 't> ImportExpressionWithoutSource<'a, 't> {
             &*((self.0 as *const u8).add(OFFSET_IMPORT_EXPRESSION_PHASE)
                 as *const Option<ImportPhase>)
         }
+    }
+
+    #[inline]
+    pub fn sync(self) -> &'t bool {
+        unsafe { &*((self.0 as *const u8).add(OFFSET_IMPORT_EXPRESSION_SYNC) as *const bool) }
     }
 }
 
@@ -10871,6 +10877,11 @@ impl<'a, 't> ImportExpressionWithoutOptions<'a, 't> {
             &*((self.0 as *const u8).add(OFFSET_IMPORT_EXPRESSION_PHASE)
                 as *const Option<ImportPhase>)
         }
+    }
+
+    #[inline]
+    pub fn sync(self) -> &'t bool {
+        unsafe { &*((self.0 as *const u8).add(OFFSET_IMPORT_EXPRESSION_SYNC) as *const bool) }
     }
 }
 

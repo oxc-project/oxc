@@ -84,6 +84,8 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, ImportExpression<'a>> {
         write!(f, ["import"]);
         if let Some(phase) = &self.phase() {
             write!(f, [".", phase.as_str()]);
+        } else if self.sync() {
+            write!(f, [".sync"]);
         }
 
         // Use the same logic as CallExpression arguments formatting

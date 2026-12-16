@@ -886,7 +886,7 @@ pub static STRUCTS: phf::Map<&'static str, StructDetails> = ::phf::Map {
         (
             "ImportExpression",
             StructDetails {
-                field_order: Some(&[1, 0, 3, 4, 2]),
+                field_order: Some(&[1, 0, 4, 5, 2, 3]),
                 is_node: true,
                 is_transparent: false,
             },
