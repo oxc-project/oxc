@@ -1,7 +1,7 @@
 parser_misc Summary:
 AST Parsed     : 214/214 (100.00%)
 Positive Passed: 214/214 (100.00%)
-Negative Passed: 368/368 (100.00%)
+Negative Passed: 369/369 (100.00%)
 
   × TS(1029): 'declare' modifier must precede 'abstract' modifier.
    ╭─[misc/fail/abstract-declare-property-order.ts:2:14]
@@ -6257,6 +6257,20 @@ Negative Passed: 368/368 (100.00%)
  2 │ function* g(...[x = yield 0]) {}
    ·                     ───┬───
    ·                        ╰── yield expression not allowed in formal parameter
+   ╰────
+
+  × Cannot assign to this expression
+   ╭─[misc/fail/satisfies-assignment-target.ts:1:1]
+ 1 │ x satisfies T = y;
+   · ─────────────
+ 2 │ (x) satisfies T += y;
+   ╰────
+
+  × Cannot assign to this expression
+   ╭─[misc/fail/satisfies-assignment-target.ts:2:1]
+ 1 │ x satisfies T = y;
+ 2 │ (x) satisfies T += y;
+   · ───────────────
    ╰────
 
   × 'using' declarations are not allowed at the top level of a script
