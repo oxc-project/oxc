@@ -1,6 +1,7 @@
 use std::{
     collections::hash_map::Entry,
     iter::{self, repeat_with},
+    ops::Range,
 };
 
 use keep_names::collect_name_symbols;
@@ -493,24 +494,20 @@ fn is_commonjs_wrapper_name(name: &str) -> bool {
     matches!(name, "exports" | "require" | "module" | "__filename" | "__dirname")
 }
 
-#[derive(Debug)]
-struct SlotFrequency<'a> {
+#[derive(Debug, Default, Clone)]
+struct SlotFrequency {
     pub slot: Slot,
     pub frequency: usize,
-    pub symbol_ids: ArenaVec<'a, SymbolId>,
+    pub symbols: Range<usize>,
 }
 
-impl<'t> SlotFrequency<'t> {
-    fn new(temp_allocator: &'t Allocator) -> Self {
-        Self { slot: 0, frequency: 0, symbol_ids: ArenaVec::new_in(&temp_allocator) }
-    }
-
+impl SlotFrequency {
     fn can_swap_for_import(&self, other: &Self, name_len: usize) -> bool {
         const MAX_SHARED_OCCURRENCES: usize = 24;
-        if self.symbol_ids.len() == 1 && other.symbol_ids.len() == 1 {
+        if self.symbols.len() == 1 && other.symbols.len() == 1 {
             return true;
         }
-        let occurrences = |slot: &Self| slot.frequency + slot.symbol_ids.len();
+        let occurrences = |slot: &Self| slot.frequency + slot.symbols.len();
         name_len == 1 && occurrences(self).max(occurrences(other)) <= MAX_SHARED_OCCURRENCES
     }
 }
@@ -553,7 +550,8 @@ struct SlotAssignment<'a> {
 
 /// Phase 3 output — reference counts in slot order.
 struct SlotRanking<'a> {
-    frequencies: ArenaVec<'a, SlotFrequency<'a>>,
+    frequencies: ArenaVec<'a, SlotFrequency>,
+    symbol_ids: ArenaVec<'a, SymbolId>,
 }
 
 /// Phase 4 output — the short names to hand out, shortest first.
@@ -851,23 +849,37 @@ impl<'a> SlotRanking<'a> {
     /// Phase 3: count references per candidate slot.
     fn tally(allocator: &'a Allocator, scoping: &Scoping, slots: &SlotAssignment) -> Self {
         let mut frequencies = ArenaVec::from_iter_in(
-            repeat_with(|| SlotFrequency::new(allocator)).take(slots.total_slots),
+            iter::repeat_n(SlotFrequency::default(), slots.total_slots),
             &allocator,
         );
 
-        for (symbol_id, &slot) in slots.slots.iter().enumerate() {
+        for (&slot, references) in slots.slots.iter().zip(scoping.resolved_references()) {
             if slot == SLOT_UNASSIGNED {
                 continue;
             }
-            let symbol_id = SymbolId::from_usize(symbol_id);
-            let index = slot as usize;
-            frequencies[index].slot = slot;
-            frequencies[index].frequency += scoping.get_resolved_reference_ids(symbol_id).len();
-            frequencies[index].symbol_ids.push(symbol_id);
+            let entry = &mut frequencies[slot as usize];
+            entry.slot = slot;
+            entry.frequency += references.len();
+            entry.symbols.end += 1;
         }
 
-        frequencies.retain(|x| !x.symbol_ids.is_empty());
-        Self { frequencies }
+        let mut offset = 0;
+        for entry in &mut frequencies {
+            let count = entry.symbols.end;
+            entry.symbols = offset..offset;
+            offset += count;
+        }
+        let mut symbol_ids =
+            ArenaVec::from_iter_in(iter::repeat_n(SymbolId::from_usize(0), offset), &allocator);
+        for (index, &slot) in slots.slots.iter().enumerate() {
+            if slot != SLOT_UNASSIGNED {
+                let entry = &mut frequencies[slot as usize];
+                symbol_ids[entry.symbols.end] = SymbolId::from_usize(index);
+                entry.symbols.end += 1;
+            }
+        }
+        frequencies.retain(|entry| !entry.symbols.is_empty());
+        Self { frequencies, symbol_ids }
     }
 }
 
@@ -947,12 +959,22 @@ impl<'a, const CAPACITY: usize> NameTable<'a, CAPACITY> {
             if let Some(nodes) = import_nodes
                 && names[0].len() <= 2
             {
-                Self::prefer_import_names(allocator, scoping, nodes, slots, names);
+                Self::prefer_import_names(
+                    allocator,
+                    scoping,
+                    nodes,
+                    slots,
+                    &ranking.symbol_ids,
+                    names,
+                );
             }
 
             for (slot, name) in slots.iter().zip(names.iter()) {
                 // A slot can be shared by several symbols (cross-scope reuse); rename them all.
-                scoping.set_symbol_names(&slot.symbol_ids, Ident::from(name.as_str()));
+                scoping.set_symbol_names(
+                    &ranking.symbol_ids[slot.symbols.clone()],
+                    Ident::from(name.as_str()),
+                );
             }
         }
     }
@@ -961,14 +983,16 @@ impl<'a, const CAPACITY: usize> NameTable<'a, CAPACITY> {
         allocator: &Allocator,
         scoping: &Scoping,
         nodes: &AstNodes,
-        slots: &[SlotFrequency<'_>],
+        slots: &[SlotFrequency],
+        symbol_ids: &[SymbolId],
         names: &mut [InlineString<CAPACITY, u8>],
     ) {
         let key = |name: &str| [name.as_bytes()[0], name.as_bytes().get(1).copied().unwrap_or(0)];
         let mut available = None;
         for (index, slot) in slots.iter().enumerate() {
-            let Some(&symbol) =
-                slot.symbol_ids.iter().find(|&&id| scoping.symbol_flags(id).is_import())
+            let Some(&symbol) = symbol_ids[slot.symbols.clone()]
+                .iter()
+                .find(|&&id| scoping.symbol_flags(id).is_import())
             else {
                 continue;
             };
