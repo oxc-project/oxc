@@ -28,12 +28,8 @@ static NOT_ASCII_ID_CONTINUE_TABLE: SafeByteMatchTable =
 #[inline(always)]
 fn ascii_identifier_end(bytes: &[u8]) -> (usize, u8) {
     let mut rest = bytes;
-    // Without vector instructions, stop at the first mismatch in the scalar loop.
     if cfg!(any(target_feature = "sse2", target_feature = "neon", target_feature = "simd128")) {
-        // The extra byte lets us check the delimiter even if all 16 bytes are letters.
         while let Some(chunk) = rest.first_chunk::<17>() {
-            // A fixed trip count and explicit ASCII case folding let LLVM test all
-            // 16 letters together. Use the table for the next byte.
             let mut mask = 0u16;
             for (i, &byte) in chunk[..16].iter().enumerate() {
                 mask |= u16::from((byte | 0x20).is_ascii_lowercase()) << i;
