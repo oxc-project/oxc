@@ -47,6 +47,28 @@ fn test_array_index_of() {
     test_same_value("[1].indexOf(1, 0, f())");
 }
 
+#[test]
+fn test_array_includes() {
+    test_value("[1, 2, 3].includes(2)", "!0");
+    test_value("[].includes()", "!1");
+    test_value("[null, undefined].includes()", "!0");
+    test_value("['1', true, 1n].includes(1)", "!1");
+    test_value("[NaN].includes(NaN)", "!0");
+    test_value("[NaN, 1].includes(NaN, 1)", "!1");
+    test_value("[-0].includes(0)", "!0");
+    test_value("[1, 2, 3].includes(2, -2)", "!0");
+    test_value("[1, 2, 3].includes(2, -1.9)", "!1");
+    test_value("[1].includes(1, Infinity)", "!1");
+    test_same_value("[, 1].includes()");
+    test_same_value("[...items].includes(1)");
+    test_same_value("[1].includes(value)");
+    test_same_value("[1].includes(1, 0n)");
+    test_same_value("[1, void f()].includes(1)");
+    test_same_value("[1].includes(void f())");
+    test_same_value("[1].includes(1, void f())");
+    test_same_value("'abc'.includes('b')");
+}
+
 #[expect(clippy::literal_string_with_formatting_args)]
 #[test]
 fn test_string_index_of() {

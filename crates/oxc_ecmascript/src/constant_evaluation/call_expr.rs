@@ -83,11 +83,12 @@ pub fn try_fold_known_global_methods<'a>(
             try_fold_string_casing(arguments, name, object, ctx)
         }
         "substring" | "slice" => try_fold_string_substring_or_slice(arguments, object, ctx),
-        "indexOf" | "lastIndexOf" => match object {
+        "indexOf" | "lastIndexOf" | "includes" => match object {
             Expression::ArrayExpression(array) => {
-                try_fold_array_index_of(arguments, name, array, ctx)
+                try_fold_array_search(arguments, name, array, ctx)
             }
-            _ => try_fold_string_index_of(arguments, name, object, ctx),
+            _ if name != "includes" => try_fold_string_index_of(arguments, name, object, ctx),
+            _ => None,
         },
         "at" | "charAt" => try_fold_string_char_at(arguments, name, object, ctx),
         "charCodeAt" | "codePointAt" => try_fold_string_char_code(arguments, name, object, ctx),
@@ -143,7 +144,7 @@ fn try_fold_string_casing<'a>(
     Some(ConstantValue::String(result.into()))
 }
 
-fn try_fold_array_index_of<'a>(
+fn try_fold_array_search<'a>(
     args: &ArenaVec<'a, Argument<'a>>,
     name: &str,
     array: &ArrayExpression<'a>,
@@ -172,16 +173,24 @@ fn try_fold_array_index_of<'a>(
         from += array.elements.len() as f64;
     }
 
+    let includes = name == "includes";
+    let is_nan =
+        |value: &ConstantValue<'_>| matches!(value, ConstantValue::Number(num) if num.is_nan());
+    let match_nan = includes && is_nan(&search);
     let mut result = -1.0;
     for (index, element) in array.elements.iter().enumerate() {
         let value = side_free_value(element.as_expression()?)?;
         let index = index as f64;
         let eligible = if last { index <= from } else { index >= from && result < 0.0 };
-        if eligible && value == search {
+        if eligible && (value == search || (match_nan && is_nan(&value))) {
             result = index;
         }
     }
-    Some(ConstantValue::Number(result))
+    Some(if includes {
+        ConstantValue::Boolean(result >= 0.0)
+    } else {
+        ConstantValue::Number(result)
+    })
 }
 
 fn try_fold_string_index_of<'a>(
