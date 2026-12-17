@@ -439,6 +439,11 @@ struct PlacementCheck<'a, 's> {
     conflict: Option<Ident<'a>>,
     nested: bool,
     check_lexical_bindings: bool,
+    /// Reject a body that creates a function, arrow or class. A closure keeps
+    /// its whole scope chain alive, so moving its creator into a nested scope
+    /// makes it retain every context captured there: Solid's `createRoot`
+    /// disposer, inlined into a callback, kept the old `mapArray` list alive.
+    reject_closures: bool,
     rejected: bool,
 }
 
@@ -459,11 +464,10 @@ impl<'a, 's> PlacementCheck<'a, 's> {
             conflict: None,
             nested,
             check_lexical_bindings: false,
+            reject_closures: true,
             rejected: false,
         };
-        if !names.is_empty() {
-            check.visit_function(func, ScopeFlags::Function);
-        }
+        walk_js::walk_function(&mut check, func, ScopeFlags::Function);
         (!check.rejected).then_some(check)
     }
 }
@@ -491,6 +495,30 @@ impl<'a> VisitJs<'a> for PlacementCheck<'a, '_> {
     fn visit_numeric_literal(&mut self, literal: &NumericLiteral<'a>) {
         if literal.value.is_nan() && self.names.contains("NaN") {
             self.rejected = true;
+        }
+    }
+
+    fn visit_function(&mut self, func: &Function<'a>, flags: ScopeFlags) {
+        if self.reject_closures {
+            self.rejected = true;
+        } else if !self.rejected {
+            walk_js::walk_function(self, func, flags);
+        }
+    }
+
+    fn visit_arrow_function_expression(&mut self, arrow: &ArrowFunctionExpression<'a>) {
+        if self.reject_closures {
+            self.rejected = true;
+        } else if !self.rejected {
+            walk_js::walk_arrow_function_expression(self, arrow);
+        }
+    }
+
+    fn visit_class(&mut self, class: &Class<'a>) {
+        if self.reject_closures {
+            self.rejected = true;
+        } else if !self.rejected {
+            walk_js::walk_class(self, class);
         }
     }
 
@@ -673,6 +701,7 @@ impl<'a> DeclarationInliner<'a, '_> {
                 conflict: None,
                 nested: false,
                 check_lexical_bindings: false,
+                reject_closures: false,
                 rejected: false,
             };
             if let Expression::ArrowFunctionExpression(arrow) = init {
@@ -683,7 +712,8 @@ impl<'a> DeclarationInliner<'a, '_> {
                 if self.destination != original_scope {
                     check.function_scope = Some(arrow.scope_id());
                     check.check_lexical_bindings = self.function_depth != 0;
-                    check.visit_arrow_function_expression(arrow);
+                    check.reject_closures = true;
+                    walk_js::walk_arrow_function_expression(&mut check, arrow);
                     if check.rejected {
                         return false;
                     }
