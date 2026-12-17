@@ -123,14 +123,14 @@ function Component(t0) {
 	}
 	let t13;
 	if ($[25] === Symbol.for("react.memo_cache_sentinel")) {
-		t13 = <button onClick={() => setIsShown(true)} />;
+		t13 = <button onClick={_temp2(setIsShown)} />;
 		$[25] = t13;
 	} else {
 		t13 = $[25];
 	}
 	let t14;
 	if ($[26] !== id) {
-		t14 = <button onClick={() => console.log(id.toString())} />;
+		t14 = <button onClick={_temp3(id)} />;
 		$[26] = id;
 		$[27] = t14;
 	} else {
@@ -138,7 +138,7 @@ function Component(t0) {
 	}
 	let t15;
 	if ($[28] !== isShown) {
-		t15 = isShown && <button onClick={() => setIsShown(false)} />;
+		t15 = isShown && <button onClick={_temp4(setIsShown)} />;
 		$[28] = isShown;
 		$[29] = t15;
 	} else {
@@ -164,6 +164,15 @@ function Component(t0) {
 		t17 = $[36];
 	}
 	return t17;
+}
+function _temp4(setIsShown) {
+	return () => setIsShown(false);
+}
+function _temp3(id) {
+	return () => console.log(id.toString());
+}
+function _temp2(setIsShown) {
+	return () => setIsShown(true);
 }
 function _temp() {
 	console.log("copied");

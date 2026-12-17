@@ -385,8 +385,15 @@ pub fn compile_fn<'a, const EMIT: bool>(
 
     let output = if EMIT {
         Some(
-            codegen_function(ast, &reactive_fn, &mut env, unique_identifiers, fbt_operands)
-                .map_err(Diagnostics::from)?,
+            codegen_function(
+                ast,
+                &reactive_fn,
+                &mut env,
+                unique_identifiers,
+                fbt_operands,
+                &context.opts,
+            )
+            .map_err(Diagnostics::from)?,
         )
     } else {
         None
