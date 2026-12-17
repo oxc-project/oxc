@@ -257,7 +257,15 @@ impl<'a> Printer<'a> {
                 if group_mode.is_flat()
                     && let Some((_, len)) = flat
                 {
-                    self.print_flat(&queue.current()[..len]);
+                    #[cfg(debug_assertions)]
+                    let depth = stack.stack().len();
+                    self.print_flat(&queue.current()[..len], stack);
+                    #[cfg(debug_assertions)]
+                    assert_eq!(
+                        stack.stack().len(),
+                        depth,
+                        "a start tag without its end tag in a group with a flat summary"
+                    );
                     queue.skip(len + 1);
                 } else {
                     stack.push(TagKind::Group, args.with_print_mode(group_mode));
@@ -469,10 +477,32 @@ impl<'a> Printer<'a> {
     /// Prints the content of a group that has a flat summary, flat:
     /// nothing in it depends on the state of the printer and it has no line break,
     /// so what is printed is its texts and spaces.
-    fn print_flat(&mut self, elements: &'a [FormatElement<'a>]) {
+    ///
+    /// `stack`: in debug builds, its tags are paired on the call stack as on the normal path,
+    /// which returns an error for unbalanced tags where this would print them
+    #[cfg_attr(
+        not(debug_assertions),
+        expect(
+            clippy::only_used_in_recursion,
+            reason = "the call stack is checked in debug builds only"
+        )
+    )]
+    fn print_flat(&mut self, elements: &'a [FormatElement<'a>], stack: &mut PrintCallStack) {
         let mut i = 0;
         while let Some(element) = elements.get(i) {
             i += 1;
+            #[cfg(debug_assertions)]
+            if let FormatElement::Tag(tag) = element {
+                // Content left out when flat is skipped below with its end tag
+                let left_out = matches!(tag, Tag::StartConditionalContent(condition) if condition.mode == PrintMode::Expanded);
+                if tag.is_start() {
+                    if !left_out {
+                        stack.push(tag.kind(), stack.top());
+                    }
+                } else if let Err(error) = stack.pop(tag.kind()) {
+                    panic!("{error:?} in a group with a flat summary");
+                }
+            }
             match element {
                 FormatElement::Token { .. }
                 | FormatElement::Text { .. }
@@ -484,9 +514,9 @@ impl<'a> Printer<'a> {
                         self.state.pending_space = true;
                     }
                 }
-                FormatElement::Interned(content) => self.print_flat(content),
+                FormatElement::Interned(content) => self.print_flat(content, stack),
                 FormatElement::BestFitting(best_fitting) => {
-                    self.print_flat(best_fitting.most_flat());
+                    self.print_flat(best_fitting.most_flat(), stack);
                 }
                 FormatElement::Tag(Tag::StartConditionalContent(condition)) => {
                     // One that reads another group's mode leaves the group without a summary
@@ -3704,6 +3734,41 @@ two lines`,
         let printed = format_simple_with_options(&allocator, &content, narrow_options());
 
         assert_eq!(printed.as_code(), "x\n  123456\n  abc123456\n  z");
+    }
+
+    /// Unbalanced tags in a group with a flat summary: the normal path returns an error,
+    /// and a debug build stops `print_flat`, which would print them.
+    #[cfg(debug_assertions)]
+    #[test]
+    #[should_panic(expected = "in a group with a flat summary")]
+    fn flat_group_with_unbalanced_tags_panics_in_debug_builds() {
+        let allocator = Allocator::default();
+        let content = test_format_with(|f| {
+            f.write_element(FormatElement::Tag(Tag::StartGroup(Group::new())));
+            f.write_element(FormatElement::Tag(Tag::StartIndent));
+            f.write_element(FormatElement::token("x"));
+            f.write_element(FormatElement::Tag(Tag::EndAlign));
+            f.write_element(FormatElement::Tag(Tag::EndGroup));
+        });
+
+        format_simple(&allocator, &content);
+    }
+
+    /// A group expanded from outside after the printer analyzed it: a debug build stops it.
+    #[cfg(debug_assertions)]
+    #[test]
+    #[should_panic(expected = "after the printer analyzed the group")]
+    fn propagate_expand_after_printing_panics_in_debug_builds() {
+        let allocator = Allocator::default();
+        let mut state = FormatState::new(SimpleFormatContext::default(), &allocator);
+        let mut buffer = crate::Formatter::new(&mut state);
+        write!(buffer, [group(&format_args!(token("a"), soft_line_break_or_space(), token("b")))]);
+        let elements = buffer.into_vec();
+        Printer::with_capacity(0, narrow_options(), &[]).print(&elements).unwrap();
+
+        if let FormatElement::Tag(Tag::StartGroup(group)) = &elements[0] {
+            group.propagate_expand();
+        }
     }
 
     #[test]
