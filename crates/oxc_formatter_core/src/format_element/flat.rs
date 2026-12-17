@@ -534,7 +534,8 @@ impl<'a> Analyzer<'a> {
                     Tag::StartHostFrame(_)
                     | Tag::StartHostPart(_)
                     | Tag::StartPrefix(_)
-                    | Tag::StartDedent(DedentMode::Level) => {
+                    | Tag::StartDedent(DedentMode::Level)
+                    | Tag::EndDedent(DedentMode::Level) => {
                         flat.0 |= UNKNOWN;
                     }
                     // They act on line breaks only (or end a scope above), so not when flat.
@@ -545,7 +546,7 @@ impl<'a> Analyzer<'a> {
                     | Tag::EndAlign
                     | Tag::EndPrefix
                     | Tag::StartDedent(DedentMode::Root)
-                    | Tag::EndDedent(_)
+                    | Tag::EndDedent(DedentMode::Root)
                     | Tag::StartIndentIfGroupBreaks(_)
                     | Tag::EndIndentIfGroupBreaks(_)
                     | Tag::StartFill
