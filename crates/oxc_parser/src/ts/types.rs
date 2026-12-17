@@ -20,6 +20,12 @@ use super::{
 impl<'a, C: Config> ParserImpl<'a, C> {
     pub(crate) fn parse_ts_type(&mut self) -> TSType<'a> {
         self.context_remove(Context::Await | Context::Yield, |p| {
+            // A plain identifier starts a type reference. Continue from the name just
+            // as for return types and tuple elements, skipping prefix-operator dispatch.
+            if p.at(Kind::Ident) {
+                let (span, name) = p.parse_identifier_kind(Kind::Ident);
+                return p.parse_ts_type_from_identifier(span, name);
+            }
             if p.is_start_of_function_type_or_constructor_type() {
                 return p.parse_function_or_constructor_type();
             }

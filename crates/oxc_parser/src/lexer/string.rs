@@ -6,7 +6,7 @@ use crate::{config::LexerConfig as Config, diagnostics};
 
 use super::{
     FinishTokenMode, Kind, Lexer, SourcePosition, Span, Token, cold_branch,
-    search::{SafeByteMatchTable, byte_search, safe_byte_match_table},
+    search::{SafeByteMatchTable, matches_any, prefix_len, safe_byte_match_table},
 };
 
 const MIN_ESCAPED_STR_LEN: usize = 16;
@@ -52,7 +52,7 @@ fn find_string_chunk_end<const DELIMITER: u8>(
 macro_rules! handle_string_literal {
     ($lexer:ident, $delimiter:literal, $table:ident) => {{
         let pos = $lexer.source.position();
-        match handle_plain_string_literal!($lexer, pos, $delimiter, $table) {
+        match handle_plain_string_literal!($lexer, pos, $delimiter) {
             Ok(_) => Kind::Str,
             // An escape, or an unterminated string, which is invalid JS. Either way, a cold path.
             // Building the diagnostic out-of-line keeps the `OxcDiagnostic` return buffer out of
@@ -77,10 +77,8 @@ macro_rules! handle_string_literal {
 /// # SAFETY
 /// `$delimiter` must be an ASCII byte.
 /// `$pos` must be the position of a `$delimiter` byte.
-/// `$table` must be a `SafeByteMatchTable`.
-/// `$table` must only match `$delimiter`, '\', '\r' or '\n'.
 macro_rules! handle_plain_string_literal {
-    ($lexer:ident, $pos:ident, $delimiter:literal, $table:ident) => {{
+    ($lexer:ident, $pos:ident, $delimiter:literal) => {{
         debug_assert!($delimiter.is_ascii());
 
         // Skip opening quote.
@@ -88,13 +86,11 @@ macro_rules! handle_plain_string_literal {
         let after_opening_quote = $pos.add(1);
 
         // Consume bytes which are part of string
-        let next_byte = byte_search! {
-            lexer: $lexer,
-            table: $table,
-            start: after_opening_quote,
-            // `$table` does not match 0, so the search only produces it at EOF
-            handle_eof: 0,
-        };
+        let bytes = $lexer.source.str_from_pos_to_end(after_opening_quote).as_bytes();
+        let len = prefix_len(bytes, |b| !matches_any(b, [$delimiter, b'\\', b'\n', b'\r']));
+        // SAFETY: A match is ASCII and the end of the slice is also a UTF-8 boundary.
+        $lexer.source.set_position(after_opening_quote.add(len));
+        let next_byte = bytes.get(len).copied().unwrap_or(0);
 
         if next_byte == $delimiter {
             // SAFETY: Macro user guarantees delimiter is ASCII, so consuming it cannot move
@@ -114,7 +110,8 @@ macro_rules! handle_plain_string_literal {
 /// Evaluates to the `Kind` of the token. May also return it from the enclosing function.
 ///
 /// # SAFETY
-/// As for `handle_plain_string_literal!`.
+/// As for `handle_plain_string_literal!`. The table must match only the delimiter,
+/// a backslash, a carriage return or a line feed.
 /// Position of `lexer.source` must be where `handle_plain_string_literal!` left it.
 macro_rules! handle_string_literal_rest {
     ($lexer:ident, $pos:ident, $delimiter:literal, $table:ident, $next_byte:ident) => {{
@@ -359,8 +356,7 @@ impl<'a, C: Config> Lexer<'a, C> {
         pos: SourcePosition<'a>,
     ) -> Result<SourcePosition<'a>, u8> {
         // SAFETY: Caller guarantees byte at `pos` is `"`, which is ASCII.
-        // `DOUBLE_QUOTE_STRING_END_TABLE` is a `SafeByteMatchTable`.
-        unsafe { handle_plain_string_literal!(self, pos, b'"', DOUBLE_QUOTE_STRING_END_TABLE) }
+        unsafe { handle_plain_string_literal!(self, pos, b'"') }
     }
 
     /// Read string literal delimited with `'`, up to its closing quote, or to the first thing in it
@@ -380,8 +376,7 @@ impl<'a, C: Config> Lexer<'a, C> {
         pos: SourcePosition<'a>,
     ) -> Result<SourcePosition<'a>, u8> {
         // SAFETY: Caller guarantees byte at `pos` is `'`, which is ASCII.
-        // `SINGLE_QUOTE_STRING_END_TABLE` is a `SafeByteMatchTable`.
-        unsafe { handle_plain_string_literal!(self, pos, b'\'', SINGLE_QUOTE_STRING_END_TABLE) }
+        unsafe { handle_plain_string_literal!(self, pos, b'\'') }
     }
 
     /// Read the rest of the string literal whose opening `"` is at `pos`, and finish the token,

@@ -8,14 +8,11 @@ use crate::{config::LexerConfig as Config, diagnostics};
 
 use super::{
     Kind, Lexer, Token, cold_branch,
-    search::{SafeByteMatchTable, byte_search, safe_byte_match_table},
+    search::{SafeByteMatchTable, byte_search, matches_any, prefix_len, safe_byte_match_table},
 };
 
 static NOT_ASCII_JSX_ID_CONTINUE_TABLE: SafeByteMatchTable =
     safe_byte_match_table!(|b| !(b.is_ascii_alphanumeric() || matches!(b, b'_' | b'$' | b'-')));
-
-static JSX_CHILD_END_TABLE: SafeByteMatchTable =
-    safe_byte_match_table!(|b| b == b'{' || b == b'}' || b == b'>' || b == b'<');
 
 /// `JSXDoubleStringCharacters` ::
 ///   `JSXDoubleStringCharacter` `JSXDoubleStringCharactersopt`
@@ -77,13 +74,12 @@ impl<C: Config> Lexer<'_, C> {
                 Kind::LCurly
             }
             Some(_) => {
-                let next_byte = byte_search! {
-                    lexer: self,
-                    table: JSX_CHILD_END_TABLE,
-                    handle_eof: {
-                        return Kind::Eof;
-                    },
-                };
+                let start = self.source.position();
+                let bytes = self.source.str_from_pos_to_end(start).as_bytes();
+                let len = prefix_len(bytes, |b| !matches_any(b, *b"{}><"));
+                // SAFETY: The match is ASCII or this is EOF.
+                self.source.set_position(unsafe { start.add(len) });
+                let Some(&next_byte) = bytes.get(len) else { return Kind::Eof };
 
                 if matches!(next_byte, b'<' | b'{') {
                     Kind::JSXText

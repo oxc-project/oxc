@@ -3,14 +3,11 @@ use crate::config::LexerConfig as Config;
 use super::{
     Kind, Lexer, PendingToken, SourcePosition, Token, byte_handlers,
     identifier::is_identifier_start_ascii_byte,
-    search::{SafeByteMatchTable, byte_search, safe_byte_match_table},
+    search::{SafeByteMatchTable, byte_search, matches_any, prefix_len, safe_byte_match_table},
 };
 
 static NOT_REGULAR_WHITESPACE_TABLE: SafeByteMatchTable =
     safe_byte_match_table!(|b| !matches!(b, b' ' | b'\t'));
-
-static NOT_REGULAR_WHITESPACE_OR_LINE_BREAK_TABLE: SafeByteMatchTable =
-    safe_byte_match_table!(|b| !matches!(b, b' ' | b'\t' | b'\r' | b'\n'));
 
 impl<'a, C: Config> Lexer<'a, C> {
     pub(super) fn whitespace_handler(&mut self) -> Kind {
@@ -37,13 +34,19 @@ impl<'a, C: Config> Lexer<'a, C> {
         // Consume it, along with any further line breaks.
         // Irregular line breaks and whitespace are not consumed.
         // They're uncommon, so leave them for the next call to `handle_byte` to take care of.
-        let byte = byte_search! {
-            lexer: self,
-            table: NOT_REGULAR_WHITESPACE_OR_LINE_BREAK_TABLE,
-            handle_eof: return None,
-        };
+        self.skip_line_whitespace(self.source.position())
+    }
 
-        Some(byte)
+    /// Check a whole chunk at once to avoid a separate branch for each space in
+    /// deeply indented code.
+    #[inline]
+    fn skip_line_whitespace(&mut self, start: SourcePosition<'a>) -> Option<u8> {
+        let bytes = self.source.str_from_pos_to_end(start).as_bytes();
+        let n = prefix_len(bytes, |b| matches_any(b, *b" \t\r\n"));
+        // SAFETY: Only ASCII whitespace was skipped, so the end of this prefix is
+        // in bounds and on a UTF-8 character boundary.
+        self.source.set_position(unsafe { start.add(n) });
+        bytes.get(n).copied()
     }
 
     /// Read the next token, where the first trivia seen since the previous token is the line break
@@ -63,13 +66,8 @@ impl<'a, C: Config> Lexer<'a, C> {
         let after_line_break = unsafe { pos.add(1) };
 
         // Consume indentation, along with any further line breaks
-        let byte = byte_search! {
-            lexer: self,
-            table: NOT_REGULAR_WHITESPACE_OR_LINE_BREAK_TABLE,
-            start: after_line_break,
-            // A byte which does not start a token, so that EOF takes the general path below
-            handle_eof: b' ',
-        };
+        // At EOF use a space so that the general path below handles it.
+        let byte = self.skip_line_whitespace(after_line_break).unwrap_or(b' ');
         let pos = self.source.position();
 
         if is_identifier_start_ascii_byte(byte) {
