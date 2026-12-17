@@ -48,9 +48,6 @@ impl<'a> AncestryStack<'a> {
 
     /// [`NodeId`] of the node currently being visited, or [`NodeId::ROOT`] when
     /// the stack is empty.
-    ///
-    /// Used by the builder to restore `current_node_id` on `leave_node` without
-    /// consulting the full node store.
     #[inline]
     pub(crate) fn current_node_id(&self) -> NodeId {
         self.stack.last().map_or(NodeId::ROOT, AstKind::node_id)
