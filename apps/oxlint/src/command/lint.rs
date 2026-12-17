@@ -252,7 +252,7 @@ pub struct FixOptions {
     /// Write a JSON array to PATH. List each file written by a fix once, in any order.
     /// Paths are relative to the working directory. Files outside it keep their
     /// absolute paths. If no fix writes a file, the array is empty.
-    #[bpaf(argument("PATH"), hide_usage)]
+    #[bpaf(argument("PATH"), hide)]
     pub report_fixed_files: Option<PathBuf>,
 }
 
