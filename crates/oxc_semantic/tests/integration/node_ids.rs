@@ -378,13 +378,25 @@ fn full_mode_dense_dummy_nodes_and_shared_comment_owners() {
         ));
     }
 
+    program.next_node_id.set(100_000);
+    let ast = AstBuilder::from_program(&allocator, &program);
+    program.body.push(Statement::new_expression_statement(
+        SPAN,
+        Expression::new_identifier(SPAN, "a", &ast),
+        &ast,
+    ));
+
     let ret = SemanticBuilder::new().with_build_nodes(true).build(&program);
     assert!(ret.diagnostics.is_empty());
 
     let id0 = program.comments[0].node_id.get().expect("first shared comment remapped");
     let id1 = program.comments[1].node_id.get().expect("second shared comment remapped");
     assert_eq!(id0, id1);
-    assert_eq!(ret.semantic.nodes().get_node(id0).kind().span(), program.body[0].span());
+    let owner = ret.semantic.nodes().get_node(id0);
+    assert_eq!(owner.kind().ty(), AstType::VariableDeclaration);
+    assert_eq!(owner.kind().span(), program.body[0].span());
+    let ids = collect_node_ids(&program);
+    assert_eq!(ids, (0..ids.len()).map(NodeId::new).collect::<Vec<_>>());
     assert_eq!(program.next_node_id.get(), ret.semantic.stats().nodes);
 }
 

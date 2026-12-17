@@ -10,38 +10,27 @@ use oxc_syntax::{
 
 use super::{Ancestry, AncestryStack, AstNodes};
 
-/// Sentinel in [`CommentNodeIdRemap::Dense`] marking a comment owner whose new
-/// dense `NodeId` has not been recorded yet. Safe because valid `NodeId` values
-/// use `NonMaxU32` and never equal `u32::MAX`.
-const OWNER_UNMAPPED: u32 = u32::MAX;
-
 /// Mapping from pre-traversal [`NodeId`]s to newly-assigned dense [`NodeId`]s,
 /// used to keep `Program::comments` ownership in sync when [`AstNodeStoreKind::Full`]
 /// renumbers the AST.
 ///
 /// Only non-[`NodeId::ROOT`] comment owners need remapping: `Program` always keeps
 /// [`NodeId::ROOT`], and already-orphaned comments (`None`) remain `None`.
-enum CommentNodeIdRemap {
-    /// No non-root comment owners exist; skip recording and remapping completely.
-    None,
-    /// Flat lookup table indexed by old `NodeId` when the maximum comment owner ID
-    /// is bounded relative to the estimated node count. Each slot holds:
-    /// - `0`: not a comment owner (untouched zero page; skipped during traversal)
-    /// - [`OWNER_UNMAPPED`]: comment owner not yet visited (becomes `None` if removed)
-    /// - `1..u32::MAX`: mapped dense `NodeId` index
-    Dense(Vec<u32>),
+#[derive(Default)]
+struct CommentNodeIdRemap {
+    /// Indexed by old `NodeId`, up to the last owner. An empty table handles both
+    /// the no-owner case and the sparse fallback with the same bounds check.
+    /// Release builds write every in-range ID; only debug builds mark non-owners
+    /// with `DUMMY` so duplicate IDs are diagnosed only for comment owners.
+    dense: Vec<Option<NodeId>>,
     /// Hash map pre-seeded with only the comment owner IDs, avoiding large
     /// allocations when an AST has sparse or very high old `NodeId`s.
-    Sparse(FxHashMap<NodeId, Option<NodeId>>),
+    sparse: FxHashMap<NodeId, Option<NodeId>>,
 }
 
 impl CommentNodeIdRemap {
     #[inline(never)]
     fn new(comments: &[Comment], estimated_nodes: usize) -> Self {
-        if comments.is_empty() {
-            return Self::None;
-        }
-
         let mut max_owner: usize = 0;
         let mut non_root_count: usize = 0;
         for comment in comments {
@@ -54,20 +43,22 @@ impl CommentNodeIdRemap {
         }
 
         if non_root_count == 0 {
-            return Self::None;
+            return Self::default();
         }
 
         let dense_limit = estimated_nodes.saturating_mul(2).max(1024);
         if max_owner < dense_limit {
-            let mut table = vec![0; max_owner + 1];
-            for comment in comments {
-                if let Some(id) = comment.node_id.get()
-                    && id != NodeId::ROOT
-                {
-                    table[id.index()] = OWNER_UNMAPPED;
+            let mut table = vec![cfg!(debug_assertions).then_some(NodeId::DUMMY); max_owner + 1];
+            if cfg!(debug_assertions) {
+                for comment in comments {
+                    if let Some(id) = comment.node_id.get()
+                        && id != NodeId::ROOT
+                    {
+                        table[id.index()] = None;
+                    }
                 }
             }
-            Self::Dense(table)
+            Self { dense: table, ..Self::default() }
         } else {
             let mut map = FxHashMap::with_capacity_and_hasher(non_root_count, FxBuildHasher);
             for comment in comments {
@@ -77,69 +68,45 @@ impl CommentNodeIdRemap {
                     map.insert(id, None);
                 }
             }
-            Self::Sparse(map)
+            Self { sparse: map, ..Self::default() }
         }
     }
 
     #[inline]
-    fn record_kind(&mut self, kind: AstKind<'_>, new_index: u32, new_id: NodeId) {
-        match self {
-            Self::None => {}
-            Self::Dense(table) => {
-                let old_id = kind.node_id();
-                // Non-owners (including slot `0` / `NodeId::DUMMY`) hold `0` and are skipped
-                // without writing, matching `Sparse` and avoiding dirtying zero pages.
-                if let Some(slot) = table.get_mut(old_id.index()) {
-                    let current = *slot;
-                    if current != 0 {
-                        debug_assert_eq!(
-                            current, OWNER_UNMAPPED,
-                            "duplicate non-DUMMY comment owner NodeId {old_id:?} encountered while remapping comments"
-                        );
-                        *slot = new_index;
-                    }
-                }
+    fn record(&mut self, old_id: NodeId, new_id: NodeId) {
+        if let Some(slot) = self.dense.get_mut(old_id.index()) {
+            if cfg!(debug_assertions) && *slot == Some(NodeId::DUMMY) {
+                return;
             }
-            Self::Sparse(map) => {
-                let old_id = kind.node_id();
-                if old_id != NodeId::DUMMY
-                    && let Some(slot) = map.get_mut(&old_id)
-                {
-                    debug_assert!(
-                        slot.is_none(),
-                        "duplicate non-DUMMY comment owner NodeId {old_id:?} encountered while remapping comments"
-                    );
-                    *slot = Some(new_id);
-                }
-            }
+            debug_assert!(
+                slot.is_none(),
+                "duplicate non-DUMMY comment owner NodeId {old_id:?} encountered while remapping comments"
+            );
+            *slot = Some(new_id);
+        } else if !self.sparse.is_empty() {
+            self.record_sparse(old_id, new_id);
+        }
+    }
+
+    #[cold]
+    fn record_sparse(&mut self, old_id: NodeId, new_id: NodeId) {
+        if let Some(slot) = self.sparse.get_mut(&old_id) {
+            debug_assert!(
+                slot.is_none(),
+                "duplicate non-DUMMY comment owner NodeId {old_id:?} encountered while remapping comments"
+            );
+            *slot = Some(new_id);
         }
     }
 
     #[inline(never)]
     fn apply(self, comments: &[Comment]) {
-        match self {
-            Self::None => {}
-            Self::Dense(table) => {
-                for comment in comments {
-                    if let Some(old_id) = comment.node_id.get()
-                        && old_id != NodeId::ROOT
-                    {
-                        let raw = table.get(old_id.index()).copied().unwrap_or(0);
-                        let new_id =
-                            (raw != 0 && raw != OWNER_UNMAPPED).then(|| NodeId::new(raw as usize));
-                        comment.node_id.set(new_id);
-                    }
-                }
-            }
-            Self::Sparse(map) => {
-                for comment in comments {
-                    if let Some(old_id) = comment.node_id.get()
-                        && old_id != NodeId::ROOT
-                    {
-                        let new_id = map.get(&old_id).copied().flatten();
-                        comment.node_id.set(new_id);
-                    }
-                }
+        for comment in comments {
+            if let Some(old_id) = comment.node_id.get()
+                && old_id != NodeId::ROOT
+            {
+                let slot = self.dense.get(old_id.index()).or_else(|| self.sparse.get(&old_id));
+                comment.node_id.set(slot.copied().flatten());
             }
         }
     }
@@ -147,16 +114,11 @@ impl CommentNodeIdRemap {
 
 /// The node-related state the builder keeps while traversing.
 ///
-/// Bundles the three independent pieces of traversal state — the standalone
-/// visited-node counter, the cursor of the node currently being visited, and the
-/// actual node storage — so the [`SemanticBuilder`] doesn't have to track them
-/// as separate fields.
+/// Bundles the cursor of the node currently being visited and the actual node
+/// storage so the [`SemanticBuilder`] doesn't have to track them separately.
 ///
 /// [`SemanticBuilder`]: crate::SemanticBuilder
 pub struct AstNodeStore<'a> {
-    /// Number of visited AST nodes. Used both for stats verification and to assign
-    /// dense `NodeId`s when building the full node store.
-    node_count: u32,
     /// `NodeId` of the node currently being visited.
     pub current_node_id: NodeId,
     /// The actual node storage. See [`AstNodeStoreKind`].
@@ -177,18 +139,18 @@ enum AstNodeStoreKind<'a> {
     /// Ancestry stack only (compiler pipeline). Preserves existing non-`DUMMY`
     /// `NodeId`s and allocates fresh IDs for non-`Program` `DUMMY` nodes from
     /// `Program::next_node_id`.
-    Ancestry { stack: AncestryStack<'a>, next_node_id: Option<NodeIdCounter<'a>> },
+    Ancestry { stack: AncestryStack<'a>, next_node_id: Option<NodeIdCounter<'a>>, node_count: u32 },
 }
 
 impl Default for AstNodeStore<'_> {
     fn default() -> Self {
         Self {
-            node_count: 0,
             current_node_id: NodeId::new(0),
             // Default to the compiler pipeline (ancestry stack, no full store).
             kind: AstNodeStoreKind::Ancestry {
                 stack: AncestryStack::default(),
                 next_node_id: None,
+                node_count: 0,
             },
         }
     }
@@ -201,17 +163,11 @@ impl<'a> AstNodeStore<'a> {
         self.kind = if yes {
             AstNodeStoreKind::Full {
                 nodes: AstNodes::default(),
-                comment_remap: CommentNodeIdRemap::None,
+                comment_remap: CommentNodeIdRemap::default(),
             }
         } else {
-            AstNodeStoreKind::Ancestry { stack: AncestryStack::default(), next_node_id: None }
+            Self::default().kind
         };
-    }
-
-    /// Number of nodes allocated so far. Source of truth, valid in both modes.
-    #[inline]
-    pub fn node_count(&self) -> u32 {
-        self.node_count
     }
 
     /// Record entering the root `Program` node.
@@ -226,8 +182,6 @@ impl<'a> AstNodeStore<'a> {
         #[cfg(feature = "cfg")] cfg_id: BlockNodeId,
         flags: NodeFlags,
     ) {
-        debug_assert_eq!(self.node_count, 0);
-        self.node_count = 1;
         kind.set_node_id(NodeId::ROOT);
         self.current_node_id = NodeId::ROOT;
         match &mut self.kind {
@@ -240,7 +194,9 @@ impl<'a> AstNodeStore<'a> {
                     flags,
                 );
             }
-            AstNodeStoreKind::Ancestry { stack, next_node_id } => {
+            AstNodeStoreKind::Ancestry { stack, next_node_id, node_count } => {
+                debug_assert_eq!(*node_count, 0);
+                *node_count = 1;
                 *next_node_id = Some(program_next_node_id);
                 stack.push(kind);
             }
@@ -262,13 +218,11 @@ impl<'a> AstNodeStore<'a> {
         flags: NodeFlags,
     ) {
         let parent_node_id = self.current_node_id;
-        let node_index = self.node_count;
-        self.node_count += 1;
 
         match &mut self.kind {
             AstNodeStoreKind::Full { nodes, comment_remap } => {
-                let node_id = NodeId::new(node_index as usize);
-                comment_remap.record_kind(kind, node_index, node_id);
+                let node_id = NodeId::new(nodes.len());
+                comment_remap.record(kind.node_id(), node_id);
                 kind.set_node_id(node_id);
                 self.current_node_id = node_id;
                 nodes.add_node(
@@ -281,7 +235,8 @@ impl<'a> AstNodeStore<'a> {
                     flags,
                 );
             }
-            AstNodeStoreKind::Ancestry { stack, next_node_id } => {
+            AstNodeStoreKind::Ancestry { stack, next_node_id, node_count } => {
+                *node_count += 1;
                 let existing = kind.node_id();
                 let node_id = if existing == NodeId::DUMMY {
                     let id = next_node_id
@@ -334,8 +289,7 @@ impl<'a> AstNodeStore<'a> {
         }
     }
 
-    /// Finalize traversal and consume into the full [`AstNodes`] store, or an
-    /// empty store in ancestry mode.
+    /// Return the node store (empty in ancestry mode) and the visited node count.
     ///
     /// In [`AstNodeStoreKind::Full`] mode, remaps `program.comments` to the newly
     /// assigned dense `NodeId`s (orphaning comments whose owners are no longer in
@@ -346,14 +300,15 @@ impl<'a> AstNodeStore<'a> {
     /// invalidates any [`NodeId`]s held outside the visited `Program` (such as
     /// detached subtrees or prior `Scoping`/`AstNodes`).
     #[inline]
-    pub fn finish(self, program: &Program<'a>) -> AstNodes<'a> {
+    pub fn finish(self, program: &Program<'a>) -> (AstNodes<'a>, u32) {
         match self.kind {
             AstNodeStoreKind::Full { nodes, comment_remap } => {
+                let node_count = u32::try_from(nodes.len()).unwrap();
                 comment_remap.apply(&program.comments);
-                program.next_node_id.set(self.node_count);
-                nodes
+                program.next_node_id.set(node_count);
+                (nodes, node_count)
             }
-            AstNodeStoreKind::Ancestry { .. } => AstNodes::default(),
+            AstNodeStoreKind::Ancestry { node_count, .. } => (AstNodes::default(), node_count),
         }
     }
 }
