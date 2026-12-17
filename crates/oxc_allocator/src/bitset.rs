@@ -1,6 +1,7 @@
 use std::{
     alloc::Layout,
     fmt::{self, Debug, Display},
+    iter::FusedIterator,
     ptr::{self, NonNull},
     slice,
 };
@@ -100,8 +101,13 @@ impl<'alloc> BitSet<'alloc> {
     ///
     /// Iterator element is the index of the `1` bit, type `usize`.
     #[inline]
-    pub fn ones(&self) -> Ones<'_, '_> {
-        Ones { bitset: self, idx: 0 }
+    pub fn ones(&self) -> Ones<'_> {
+        Ones {
+            current_word: 0,
+            word_base: 0usize.wrapping_sub(USIZE_BITS),
+            remaining: self.entries.iter(),
+            last_word_mask: usize::MAX >> (self.max_bit_count.wrapping_neg() % USIZE_BITS),
+        }
     }
 }
 
@@ -198,33 +204,46 @@ impl<'new_alloc> CloneIn<'new_alloc> for BitSet<'_> {
 
 /// This struct is created by the [`BitSet::ones`] method.
 #[derive(Clone)]
-pub struct Ones<'a, 'b> {
-    bitset: &'b BitSet<'a>,
-    idx: usize,
+pub struct Ones<'a> {
+    current_word: usize,
+    word_base: usize,
+    remaining: slice::Iter<'a, usize>,
+    last_word_mask: usize,
 }
 
-impl Iterator for Ones<'_, '_> {
+impl Iterator for Ones<'_> {
     type Item = usize;
 
     #[inline]
     fn next(&mut self) -> Option<usize> {
-        while self.idx < self.bitset.max_bit_count {
-            if self.bitset.has_bit(self.idx) {
-                let ret = self.idx;
-                self.idx += 1;
-                return Some(ret);
+        while self.current_word == 0 {
+            let mut word = *self.remaining.next()?;
+            self.word_base = self.word_base.wrapping_add(USIZE_BITS);
+            if self.remaining.as_slice().is_empty() {
+                word &= self.last_word_mask;
             }
-            self.idx += 1;
+            self.current_word = word;
         }
-        None
+        let bit = self.current_word.trailing_zeros() as usize;
+        self.current_word &= self.current_word - 1;
+        Some(self.word_base + bit)
     }
 
     #[inline]
     fn size_hint(&self) -> (usize, Option<usize>) {
-        let remaining = self.bitset.max_bit_count - self.idx;
-        (0, Some(remaining))
+        let current = self.current_word.count_ones() as usize;
+        let upper = match self.remaining.len() {
+            0 => Some(current),
+            remaining_words => (remaining_words - 1)
+                .checked_mul(USIZE_BITS)
+                .and_then(|bits| bits.checked_add(self.last_word_mask.count_ones() as usize))
+                .and_then(|bits| bits.checked_add(current)),
+        };
+        (current, upper)
     }
 }
+
+impl FusedIterator for Ones<'_> {}
 
 #[cfg(test)]
 mod tests {
@@ -356,6 +375,75 @@ mod tests {
         bs.set_bit(0);
         bs.set_bit(2);
         assert_eq!(bs.ones().collect::<Vec<_>>(), [0, 2]);
+
+        let bs_empty = BitSet::new_in(0, &allocator);
+        let mut empty_iter = bs_empty.ones();
+        assert_eq!(empty_iter.size_hint(), (0, Some(0)));
+        assert_eq!(empty_iter.next(), None);
+        assert_eq!(empty_iter.next(), None);
+
+        let bs_zero = BitSet::new_in(USIZE_BITS * 3 + 5, &allocator);
+        assert_eq!(bs_zero.ones().size_hint(), (0, Some(USIZE_BITS * 3 + 5)));
+        assert_eq!(bs_zero.ones().collect::<Vec<_>>(), Vec::<usize>::new());
+
+        for &max_bits in
+            &[1, USIZE_BITS - 1, USIZE_BITS, USIZE_BITS + 1, USIZE_BITS * 2, USIZE_BITS * 3 + 7]
+        {
+            let mut full = BitSet::new_in(max_bits, &allocator);
+            for bit in 0..max_bits {
+                full.set_bit(bit);
+            }
+            assert_eq!(full.ones().collect::<Vec<_>>(), (0..max_bits).collect::<Vec<_>>());
+        }
+
+        // Sparse bits across zero words and word boundaries
+        let sparse_len = USIZE_BITS * 4 + 5;
+        let mut sparse = BitSet::new_in(sparse_len, &allocator);
+        let expected =
+            [0, USIZE_BITS - 1, USIZE_BITS, USIZE_BITS * 3 + 1, USIZE_BITS * 4, USIZE_BITS * 4 + 4];
+        for &bit in &expected {
+            sparse.set_bit(bit);
+        }
+        let mut iter = sparse.ones();
+        for (idx, &expected_bit) in expected.iter().enumerate() {
+            let remaining = expected.len() - idx;
+            let (lo, hi) = iter.size_hint();
+            assert!(lo <= remaining);
+            assert!(hi.unwrap() >= remaining);
+            if idx == 1 {
+                assert_eq!(iter.clone().collect::<Vec<_>>(), expected[idx..]);
+            }
+            assert_eq!(iter.next(), Some(expected_bit));
+        }
+        assert_eq!(iter.size_hint(), (0, Some(0)));
+        assert_eq!(iter.next(), None);
+        assert_eq!(iter.next(), None);
+
+        // Only bits in the last word (all leading words zero)
+        let mut tail_only = BitSet::new_in(USIZE_BITS * 3 + 3, &allocator);
+        tail_only.set_bit(USIZE_BITS * 3 + 2);
+        assert_eq!(tail_only.ones().collect::<Vec<_>>(), [USIZE_BITS * 3 + 2]);
+
+        // Out-of-bounds trailing bits in the final word are masked out
+        let mut small = BitSet::new_in(3, &allocator);
+        small.set_bit(1);
+        small.set_bit(3);
+        small.set_bit(USIZE_BITS - 1);
+        assert_eq!(small.ones().collect::<Vec<_>>(), [1]);
+
+        let mut only_oob = BitSet::new_in(3, &allocator);
+        only_oob.set_bit(3);
+        only_oob.set_bit(USIZE_BITS - 1);
+        assert_eq!(only_oob.ones().collect::<Vec<_>>(), Vec::<usize>::new());
+
+        let mut dst = BitSet::new_in(USIZE_BITS + 2, &allocator);
+        let mut src = BitSet::new_in(USIZE_BITS * 2, &allocator);
+        src.set_bit(0);
+        src.set_bit(USIZE_BITS + 1);
+        src.set_bit(USIZE_BITS + 2);
+        src.set_bit(USIZE_BITS * 2 - 1);
+        dst.union(&src);
+        assert_eq!(dst.ones().collect::<Vec<_>>(), [0, USIZE_BITS + 1]);
     }
 
     #[test]

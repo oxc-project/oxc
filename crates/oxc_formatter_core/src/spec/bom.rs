@@ -18,7 +18,15 @@
 /// so the remainder is BOM-free by construction and a doubled BOM comes back out as one BOM.
 /// (Prettier strips only `charAt(0)` and lets its parsers swallow the rest; the observable output is the same.)
 pub fn split_bom(source: &str) -> (bool, &str) {
-    (source.starts_with('\u{feff}'), source.trim_start_matches('\u{feff}'))
+    // `&str` pattern, not `char` - it compares against immediates instead of spilling the char's UTF-8 to the stack.
+    // Loop of 3-byte compares, not `trim_start_matches`, which decodes every char.
+    let Some(mut rest) = source.strip_prefix("\u{feff}") else {
+        return (false, source);
+    };
+    while let Some(stripped) = rest.strip_prefix("\u{feff}") {
+        rest = stripped;
+    }
+    (true, rest)
 }
 
 #[cfg(test)]

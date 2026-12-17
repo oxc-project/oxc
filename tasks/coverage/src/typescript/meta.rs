@@ -1,6 +1,6 @@
 //! <https://github.com/microsoft/TypeScript/blob/6f06eb1b27a6495b209e8be79036f3b2ea92cd0b/src/harness/harnessIO.ts#L1237>
 
-use std::{fmt::Display, fs, path::Path, sync::Arc};
+use std::{fmt::Display, fs, path::Path};
 
 use itertools::Itertools;
 use lazy_regex::{Lazy, Regex, lazy_regex};
@@ -10,7 +10,7 @@ use oxc::{
     allocator::Allocator,
     codegen::Codegen,
     diagnostics::{Diagnostics, NamedSource},
-    parser::{ParseOptions, Parser},
+    parser::{ParseOptions, Source},
     span::{SourceType, Span},
 };
 
@@ -439,19 +439,18 @@ impl Baseline {
     pub fn print_oxc(&mut self) {
         let allocator = Allocator::default();
         let source_type = SourceType::from_path(Path::new(&self.name)).unwrap_or_default();
-        let ret = Parser::new(&allocator, &self.original, source_type)
-            .with_options(ParseOptions { enable_ident_hashes: false, ..ParseOptions::default() })
-            .parse();
+        let source = Source::from_str(&self.original, source_type, &allocator);
+        let ret = source.parse_with_options(ParseOptions {
+            enable_ident_hashes: false,
+            ..ParseOptions::default()
+        });
         let printed = Codegen::new().build(&ret.program).code;
         self.oxc_printed = printed;
     }
 
     fn get_oxc_diagnostic(&self) -> String {
-        let source = Arc::new(NamedSource::new(&self.name, self.original.clone()));
-        self.oxc_diagnostics
-            .iter()
-            .map(|d| d.clone().render_with_source_code(Arc::clone(&source)))
-            .join("")
+        let source = NamedSource::new(&self.name, self.original.as_str());
+        self.oxc_diagnostics.iter().map(|d| d.clone().render_with_source_code(&source)).join("")
     }
 }
 

@@ -9,7 +9,9 @@ use std::{borrow::Cow, fmt::Write as _};
 
 use cow_utils::CowUtils;
 
-use oxc_htmlish_parser::ast::{Interpolation, Namespace, NodeId, NodeKind, Root};
+use oxc_htmlish_parser::ast::{
+    AstroExpressionKind, Interpolation, Namespace, NodeId, NodeKind, Root,
+};
 
 /// `fold_names`: a `.html` file or a Vue file read as HTML, where known names print lowercase (DIVERGENCES.md#tag-name-case).
 pub fn fingerprint(source: &str, root: &Root<'_>, fold_names: bool) -> String {
@@ -41,6 +43,20 @@ fn walk(
                 write!(out, "<{name}").unwrap();
                 for attribute in &el.attributes {
                     let attribute_name = attribute.name.slice(source);
+                    // Astro's shorthand `{a}` reads as `a={a}` (`astroAllowShorthand` turns one into the other)
+                    if attribute.value.is_none()
+                        && let Some(identifier) = attribute_name
+                            .strip_prefix('{')
+                            .and_then(|name| name.strip_suffix('}'))
+                            .map(str::trim_ascii)
+                            .filter(|name| {
+                                name.bytes()
+                                    .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'$')
+                            })
+                    {
+                        write!(out, " {identifier}={identifier:?}").unwrap();
+                        continue;
+                    }
                     write!(out, " {}", fold(attribute_name, fold_names)).unwrap();
                     let Some(value) = attribute.value else { continue };
                     let value = value.span.slice(source).cow_replace("&quot;", "\"");
@@ -78,6 +94,9 @@ fn walk(
                     Text::AsWritten
                 } else if matches!(el.key, "script" | "style") {
                     Text::Lines
+                } else if el.attributes.iter().any(|a| a.name.slice(source) == "is:raw") {
+                    // Astro's raw text
+                    Text::AsWritten
                 } else {
                     text
                 };
@@ -115,7 +134,7 @@ fn walk(
                 let expression = Interpolation::expression(root[id].span).slice(source);
                 write!(out, "{{{{{}}}}}", words(expression)).unwrap();
             }
-            NodeKind::Block(block) => {
+            NodeKind::AngularBlock(block) => {
                 write!(out, "[@{}", words(block.name.slice(source))).unwrap();
                 for parameter in &block.parameters {
                     write!(out, " ({:?})", parameter.span.slice(source)).unwrap();
@@ -123,6 +142,31 @@ fn walk(
                 out.push('{');
                 walk(source, root, id, text, fold_names, out);
                 out.push_str(if block.close.is_some() { "}]" } else { "]" });
+            }
+            // Its head is formatted, its value prints as written with no dispatcher
+            NodeKind::AngularLetDeclaration(declaration) => {
+                let name = declaration.name.slice(source);
+                write!(out, "[@let {name} = {:?}]", declaration.value.slice(source)).unwrap();
+            }
+            // Astro: no code but comments, which print trimmed
+            NodeKind::AstroExpression(expression)
+                if expression.kind == AstroExpressionKind::Empty =>
+            {
+                write!(out, "{{{}}}", words(expression.code.slice(source))).unwrap();
+            }
+            // Astro: markup up to the `}`, laid out as markup, the code around it (comments) trimmed
+            NodeKind::AstroExpression(expression)
+                if expression.kind == AstroExpressionKind::Markup =>
+            {
+                let mut at = expression.code.start;
+                out.push('{');
+                for (chunk, _) in root.children(id) {
+                    out.push_str(&words(&source[at as usize..root[chunk].span.start as usize]));
+                    walk(source, root, chunk, text, fold_names, out);
+                    at = root[chunk].span.end;
+                }
+                out.push_str(&words(&source[at as usize..expression.code.end as usize]));
+                out.push('}');
             }
             // HTML reads a doctype ASCII case-insensitively
             NodeKind::DocType(_) => {

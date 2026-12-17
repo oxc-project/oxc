@@ -11,12 +11,13 @@ use rustc_hash::FxHashSet;
 use oxc_allocator::{Allocator, ArenaBox, ArenaVec, GetAllocator, ReplaceWith};
 use oxc_ast::{
     ast::{
-        Argument, AssignmentOperator, AssignmentTarget, BindingIdentifier, BindingPattern,
-        Expression, Function, IdentifierName, LogicalExpression, LogicalOperator, ObjectExpression,
-        ObjectProperty, ObjectPropertyKind, Program, PropertyKey, PropertyKind, Statement,
-        VariableDeclarationKind, VariableDeclarator,
+        Argument, ArrowFunctionBody, ArrowFunctionExpression, AssignmentOperator, AssignmentTarget,
+        BindingIdentifier, BindingPattern, Expression, Function, IdentifierName, LogicalExpression,
+        LogicalOperator, ObjectExpression, ObjectMethodKind, ObjectMethodProperty, ObjectProperty,
+        ObjectPropertyKind, Program, PropertyKey, Statement, VariableDeclarationKind,
+        VariableDeclarator,
     },
-    builder::AstBuilder,
+    builder::DummyAstBuilder,
 };
 use oxc_ast_visit::{VisitMut, walk_mut};
 use oxc_span::SPAN;
@@ -54,6 +55,21 @@ const ARENA_CURSOR_MIN_ALIGN: u32 = 1;
 /// Size of `ChunkFooter` struct.
 /// Code in `oxc_allocator` crate checks that this is correct.
 const CHUNK_FOOTER_SIZE: u32 = 48;
+
+/// Offset of `cursor_ptr` field in `ChunkFooter` struct.
+/// For a fixed-size allocator, this field holds pointer to start of the committed region of the buffer.
+/// Code in `oxc_allocator` crate checks that this is correct.
+const CHUNK_FOOTER_CURSOR_PTR_OFFSET: u32 = 32;
+
+/// Number of bytes which must be free after the source text in the buffer.
+/// Must equal `oxc_parser::Source::PADDING`.
+/// Code in `napi/parser` and `apps/oxlint` checks that this is correct.
+const SOURCE_PADDING: u32 = 64;
+
+/// Alignment which start of the source text in the buffer must be aligned on.
+/// Must equal `oxc_parser::Source::ALIGNMENT`.
+/// Code in `oxc_napi` checks that this is correct.
+const SOURCE_ALIGNMENT: u32 = 64;
 
 /// Minimum alignment requirement for end of `Allocator`'s chunk
 const ALLOCATOR_CHUNK_END_ALIGN: u32 = 16;
@@ -103,14 +119,6 @@ impl Generator for RawTransferGenerator {
                 code: constants_js,
             },
             Output::Rust {
-                path: format!("{NAPI_PARSER_PACKAGE_PATH}/src/generated/raw_transfer_constants.rs"),
-                tokens: constants_rust.clone(),
-            },
-            Output::Rust {
-                path: format!("{OXLINT_APP_PATH}/src/generated/raw_transfer_constants.rs"),
-                tokens: constants_rust.clone(),
-            },
-            Output::Rust {
                 path: format!("{ALLOCATOR_CRATE_PATH}/src/generated/fixed_size_constants.rs"),
                 tokens: constants_rust,
             },
@@ -144,17 +152,19 @@ fn generate_deserializers(
     // Prelude to generated deserializer.
     // Defines the main `deserialize` function.
     let data_pointer_pos_32 = consts.data_pointer_pos / 4;
+    let first_non_ascii_offset_pos_32 = consts.first_non_ascii_offset_pos / 4;
+    let last_non_ascii_char_end_offset_pos_32 = consts.last_non_ascii_char_end_offset_pos / 4;
 
     #[rustfmt::skip]
     let mut code = format!("
         /* IF LINTER */
         import {{ tokens, initTokens }} from '../plugins/tokens.js';
         import {{ comments, initComments }} from '../plugins/comments.js';
-        import {{ getNodeLoc }} from '../plugins/location.js';
+        import {{ computeLoc }} from '../plugins/location.js';
         /* END_IF */
 
         let uint8, int32, float64, sourceText, sourceTextLatin,
-            sourceStartPos = 0, firstNonAsciiPos = 0;
+            sourceStartPos = 0, firstNonAsciiPos = 0, lastNonAsciiCharEndPos = 0;
 
         let parent = null;
 
@@ -163,7 +173,7 @@ fn generate_deserializers(
 
         const STRING_DECODE_CROSSOVER = 64;
 
-        // Arrays used by `deserializeStr` for passing to `String.fromCharCode`.
+        // Arrays used by `deserializeStrSlow` for passing to `String.fromCharCode`.
         // These arrays are reused over and over, avoiding allocating a new temporary array for each string.
         const stringDecodeArrays = new Array(STRING_DECODE_CROSSOVER + 1).fill(null);
         for (let i = 0; i <= STRING_DECODE_CROSSOVER; i++) {{
@@ -171,30 +181,66 @@ fn generate_deserializers(
         }}
 
         /* IF LINTER */
-        const NodeProto = Object.create(Object.prototype, {{
-            loc: {{
-                // Note: Not configurable
-                get() {{
-                    return getNodeLoc(this);
-                }},
-                enumerable: true,
+        const AstNode = class {{
+            #loc = null;
+            constructor(type) {{
+                this.type = type;
             }}
-        }});
+            static {{
+                delete this.prototype.constructor;
+                Object.defineProperty(this.prototype, 'loc', {{
+                    // Note: Not configurable
+                    get() {{
+                        let loc = this.#loc;
+                        if (loc === null) this.#loc = loc = computeLoc(this.start, this.end);
+                        return loc;
+                    }},
+                    enumerable: true,
+                }});
+            }}
+        }};
+
+        // V8 initially gives `AstNode` objects space for 10 properties in-object (including `#loc`).
+        // When the 7th `AstNode` is created, V8 shrinks that to the most properties any `AstNode`
+        // has had so far, for all `AstNode`s created afterwards (V8's in-object slack tracking).
+        //
+        // If the first nodes deserialized on a thread were all small, all nodes for the rest of
+        // the thread's life would get less in-object space, and larger nodes would need an extra
+        // allocation for the properties which don't fit. In unlikely event that GC had freed
+        // all the earlier nodes by then, V8 would shrink `AstNode`s to no in-object space at all.
+        //
+        // Prevent this by creating 7 nodes with 10 properties here, so V8 fixes the size at 10
+        // before any real nodes are created. Property names don't matter, only the count.
+        // Keep the nodes alive in an array until all 7 are created, so GC can't free them
+        // before V8 fixes the size.
+        {{
+            const nodes = [];
+            for (let i = 0; i < 7; i++) {{
+                const node = new AstNode('Dummy');
+                node.a = node.b = node.c = node.d = node.e = node.f = node.g = node.h = null;
+                nodes.push(node);
+            }}
+        }}
         /* END_IF */
 
         /* IF !LINTER */
-        export function deserialize(buffer, sourceText, sourceStartPos, sourceByteLen) {{
+        export const deserialize = (buffer, sourceText, sourceStartPos, sourceByteLen) => {{
             return deserializeWith(buffer, sourceText, sourceStartPos, sourceByteLen, deserializeRawTransferData);
-        }}
+        }};
         /* END_IF */
 
         /* IF LINTER */
-        export function deserializeProgramOnly(buffer, sourceText, sourceStartPos, sourceByteLen) {{
+        export const deserializeProgramOnly = (buffer, sourceText, sourceStartPos, sourceByteLen) => {{
             return deserializeWith(buffer, sourceText, sourceStartPos, sourceByteLen, deserializeProgram);
-        }}
+        }};
         /* END_IF */
 
-        function deserializeWith(buffer, sourceTextInput, sourceStartPosInput, sourceByteLen, deserialize) {{
+        export const resetBuffer = () => {{
+            // Clear buffer and source text strings to allow them to be garbage collected
+            uint8 = int32 = float64 = sourceText = sourceTextLatin = undefined;
+        }};
+
+        const deserializeWith = (buffer, sourceTextInput, sourceStartPosInput, sourceByteLen, deserialize) => {{
             uint8 = buffer;
             int32 = buffer.int32;
             float64 = buffer.float64;
@@ -202,33 +248,28 @@ fn generate_deserializers(
             sourceText = sourceTextInput;
             sourceStartPos = sourceStartPosInput;
 
-            const sourceIsAscii = sourceText.length === sourceByteLen;
+            // Get positions of first non-ASCII byte, and end of last non-ASCII character, in source region.
+            // Rust side writes their offsets relative to start of source text into `RawTransferMetadata`.
+            // If source text is all ASCII, they're the end and the start of source text respectively.
+            // Source text is after all other strings in the buffer, so strings which start at or after
+            // `lastNonAsciiCharEndPos` are within source text, and all ASCII.
+            // Strings within source text which end at or before `firstNonAsciiPos` are also all ASCII.
+            // These strings can be sliced from `sourceTextLatin`.
+            firstNonAsciiPos = sourceStartPos + int32[{first_non_ascii_offset_pos_32}];
+            lastNonAsciiCharEndPos = sourceStartPos + int32[{last_non_ascii_char_end_offset_pos_32}];
 
-            // Find first non-ASCII byte in source region.
-            // `sourceText.substr()` can be used for strings which are within source text and ending before
-            // this position, since byte offsets equal char offsets in the all-ASCII prefix.
-            // Also decode source text as Latin-1 (or reuse `sourceText` if it's all ASCII).
+            // Decode source text as Latin-1 (or reuse `sourceText` if it's all ASCII)
+            const sourceIsAscii = sourceText.length === sourceByteLen;
             if (sourceIsAscii === true) {{
-                firstNonAsciiPos = sourceStartPos + sourceByteLen;
                 sourceTextLatin = sourceText;
             }} else {{
-                let i = sourceStartPos;
-                const sourceEndPos = sourceStartPos + sourceByteLen;
-                for (; i < sourceEndPos && uint8[i] < 128; i++);
-                firstNonAsciiPos = i;
-
-                sourceTextLatin = latin1Slice.call(uint8, sourceStartPos, sourceEndPos);
+                sourceTextLatin = latin1Slice.call(uint8, sourceStartPos, sourceStartPos + sourceByteLen);
             }}
 
             const data = deserialize(int32[{data_pointer_pos_32}]);
             resetBuffer();
             return data;
-        }}
-
-        export function resetBuffer() {{
-            // Clear buffer and source text strings to allow them to be garbage collected
-            uint8 = int32 = float64 = sourceText = sourceTextLatin = undefined;
-        }}
+        }};
     ");
 
     // Type definition for deserialize.js (linter variant)
@@ -270,6 +311,23 @@ fn generate_deserializers(
         export declare function resetBuffer(): void;
     ".to_string();
 
+    let mut concat_target_vec_ids = FxHashSet::default();
+    for type_def in &schema.types {
+        if let TypeDef::Struct(struct_def) = type_def {
+            for field in &struct_def.fields {
+                if field.estree.prepend_field_index.is_some() && field.type_def(schema).is_vec() {
+                    concat_target_vec_ids.insert(field.type_id);
+                }
+                if let Some(append_field_index) = field.estree.append_field_index {
+                    let append_field = &struct_def.fields[append_field_index];
+                    if append_field.type_def(schema).is_vec() {
+                        concat_target_vec_ids.insert(append_field.type_id);
+                    }
+                }
+            }
+        }
+    }
+
     for type_def in &schema.types {
         match type_def {
             TypeDef::Struct(struct_def) => {
@@ -284,18 +342,18 @@ fn generate_deserializers(
             TypeDef::Option(option_def) => {
                 generate_option(option_def, &mut code, estree_derive_id, schema);
             }
-            TypeDef::Box(box_def) => {
-                generate_box(box_def, &mut code, estree_derive_id, schema);
-            }
             TypeDef::Vec(vec_def) => {
-                generate_vec(vec_def, &mut code, estree_derive_id, schema);
+                generate_vec(
+                    vec_def,
+                    &mut code,
+                    concat_target_vec_ids.contains(&vec_def.id),
+                    estree_derive_id,
+                    schema,
+                );
             }
-            TypeDef::Cell(_cell_def) => {
-                // No deserializers for `Cell`s - use inner type's deserializer
-            }
-            TypeDef::Pointer(_pointer_def) => {
-                // No deserializers for pointers - use `Box`'s deserializer.
-                // TODO: Need to make sure deserializer for `Box<T>` is generated.
+            TypeDef::Box(_) | TypeDef::Pointer(_) | TypeDef::Cell(_) => {
+                // No standalone deserializers: `Box` and `Pointer` are inlined at call sites,
+                // and `Cell` uses its inner type's deserializer
             }
         }
     }
@@ -541,9 +599,9 @@ fn generate_struct(
 
     #[rustfmt::skip]
     write_it!(code, "
-        function {fn_name}(pos) {{
+        const {fn_name} = (pos) => {{
             {body}
-        }}
+        }};
     ");
 }
 
@@ -698,35 +756,54 @@ impl<'s> StructDeserializerGenerator<'s> {
         let mut inline = false;
         let value = if concat_field_count > 1 {
             // Concatenate fields
-            for (index, &field) in concat_fields[..concat_field_count].iter().enumerate() {
-                let field_pos = pos_offset(struct_offset + field.offset_64());
-                match field.type_def(self.schema) {
-                    TypeDef::Vec(vec_def) => {
-                        let field_fn = vec_def.deser_name(self.schema);
-                        if index == 0 {
-                            self.assignments_preamble
-                                .push(format!("const {field_name} = {field_fn}({field_pos});"));
-                        } else {
-                            self.assignments_preamble
-                                .push(format!("{field_name}.push(...{field_fn}({field_pos}));"));
+            if concat_field_count == 2
+                && let (TypeDef::Vec(first_vec), TypeDef::Vec(second_vec)) =
+                    (concat_fields[0].type_def(self.schema), concat_fields[1].type_def(self.schema))
+            {
+                let first_offset = struct_offset + concat_fields[0].offset_64();
+                let first_pos = pos_offset(first_offset);
+                let first_len_offset = first_offset + VEC_LEN_FIELD_OFFSET;
+                debug_assert!(first_len_offset.is_multiple_of(4));
+                let first_len_pos32 = format!("(pos >> 2) + {}", first_len_offset >> 2);
+                let first_fn = first_vec.deser_name(self.schema);
+                let second_pos = pos_offset(struct_offset + concat_fields[1].offset_64());
+                let second_fn = second_vec.deser_name(self.schema);
+                self.assignments_preamble.push(format!(
+                    "const {field_name} = int32[{first_len_pos32}] === 0 ? {second_fn}({second_pos}) : {second_fn}({second_pos}, {first_fn}({first_pos}));"
+                ));
+            } else {
+                for (index, &field) in concat_fields[..concat_field_count].iter().enumerate() {
+                    let field_pos = pos_offset(struct_offset + field.offset_64());
+                    match field.type_def(self.schema) {
+                        TypeDef::Vec(vec_def) => {
+                            let field_fn = vec_def.deser_name(self.schema);
+                            if index == 0 {
+                                self.assignments_preamble
+                                    .push(format!("let {field_name} = {field_fn}({field_pos});"));
+                            } else {
+                                self.assignments_preamble.push(format!(
+                                    "{field_name} = {field_fn}({field_pos}, {field_name});"
+                                ));
+                            }
                         }
-                    }
-                    TypeDef::Option(option_def) => {
-                        let option_field_name = get_struct_field_name(field).to_string();
-                        let field_fn = option_def.deser_name(self.schema);
-                        self.assignments_preamble
-                            .push(format!("const {option_field_name} = {field_fn}({field_pos});"));
-                        if index == 0 {
+                        TypeDef::Option(option_def) => {
+                            let option_field_name = get_struct_field_name(field).to_string();
+                            let field_fn = option_def.deser_name(self.schema);
                             self.assignments_preamble.push(format!(
-                                "const {field_name} = {option_field_name} === null ? [] : [{option_field_name}];"
+                                "const {option_field_name} = {field_fn}({field_pos});"
                             ));
-                        } else {
-                            self.assignments_preamble.push(format!(
-                                "if ({option_field_name} !== null) {field_name}.push({option_field_name});"
-                            ));
+                            if index == 0 {
+                                self.assignments_preamble.push(format!(
+                                    "let {field_name} = {option_field_name} === null ? [] : [{option_field_name}];"
+                                ));
+                            } else {
+                                self.assignments_preamble.push(format!(
+                                    "if ({option_field_name} !== null) {field_name}.push({option_field_name});"
+                                ));
+                            }
                         }
+                        _ => panic!("Cannot append: `{}::{}`", struct_def.name(), field.name()),
                     }
-                    _ => panic!("Cannot append: `{}::{}`", struct_def.name(), field.name()),
                 }
             }
 
@@ -776,6 +853,10 @@ impl<'s> StructDeserializerGenerator<'s> {
                 self.apply_converter(converter, struct_def, struct_offset).unwrap();
             inline = can_inline;
             value
+        } else if let Some(value) = self.generate_str_field(&field_name, field_type, field_offset) {
+            // Strings are primitives, so can be inlined into object literal
+            inline = true;
+            value
         } else {
             // Primitives and fieldless enums can be inlined into object literal,
             // because they don't have a `parent` field
@@ -785,12 +866,57 @@ impl<'s> StructDeserializerGenerator<'s> {
                 _ => false,
             };
 
-            let value_fn = field_type.deser_name(self.schema);
-            let pos = pos_offset(field_offset);
-            format!("{value_fn}({pos})")
+            generate_deser_expr(field_type, PosExpr::Offset(field_offset), self.schema)
         };
 
         self.fields.insert(field_name, StructFieldValue { value, deser_type, inline });
+    }
+
+    /// Generate deserializer for a string field (`&str`, `Str`, `Ident` or `JSStr`),
+    /// with the fast path of `deserializeStr` / `deserializeJSStr` inlined.
+    ///
+    /// Adds declarations of the string's position and length to the preamble, and returns an expression
+    /// which slices the string from `sourceTextLatin` if it starts at or after the end of the last
+    /// non-ASCII character in source text, and otherwise calls the slow path deserializer.
+    ///
+    /// Returns `None` if field is not a string.
+    fn generate_str_field(
+        &mut self,
+        field_name: &str,
+        field_type: &TypeDef,
+        field_offset: u32,
+    ) -> Option<String> {
+        let primitive_def = field_type.as_primitive()?;
+
+        let is_js_str = match primitive_def.name() {
+            "&str" | "Str" | "Ident" => false,
+            "JSStr" => true,
+            _ => return None,
+        };
+
+        let str_pos = format!("{field_name}StrPos");
+        let str_len = format!("{field_name}StrLen");
+
+        // `JSStr` has its pointer and length at same offsets as `&str`
+        self.inline_preamble.push(format!(
+            "const {str_pos} = int32[{}], {str_len} = int32[{}];",
+            pos_offset_shift(field_offset, 2),
+            pos_offset_shift(field_offset + STR_LEN_OFFSET, 2),
+        ));
+
+        let slow_deser = if is_js_str {
+            // `deserializeJSStrSlow` needs position of the `JSStr`, to read its lone surrogates flag
+            let pos = pos_offset(field_offset);
+            format!("deserializeJSStrSlow({pos}, {str_pos}, {str_len})")
+        } else {
+            format!("deserializeStrSlow({str_pos}, {str_len})")
+        };
+
+        Some(format!(
+            "{str_pos} >= lastNonAsciiCharEndPos \
+                ? sourceTextLatin.substr({str_pos} - sourceStartPos, {str_len}) \
+                : {slow_deser}"
+        ))
     }
 
     fn generate_struct_field_added(
@@ -823,10 +949,11 @@ impl<'s> StructDeserializerGenerator<'s> {
         let inline = converter.estree.raw_deser_inline;
 
         let value = THIS_REGEX.replace_all(raw_deser, ThisReplacer::new(self));
-        let value = DESER_REGEX.replace_all(&value, DeserReplacer::new(self.schema));
+        // Resolve `POS_OFFSET` / `POS` before `DESER` so `DESER_REGEX` sees normalized `pos (+ N)` args
         let value = POS_OFFSET_REGEX
             .replace_all(&value, PosOffsetReplacer::new(self, struct_def, struct_offset));
         let value = POS_REGEX.replace_all(&value, PosReplacer::new(struct_offset));
+        let value = DESER_REGEX.replace_all(&value, DeserReplacer::new(self.schema));
         let value = value.cow_replace("SOURCE_TEXT", "sourceText");
 
         let value = if let Some((preamble, value)) = value.trim().rsplit_once('\n') {
@@ -871,6 +998,16 @@ fn generate_enum(
             .collect::<Vec<_>>();
         variants.sort_by_key(|variant| variant.discriminant);
 
+        // Hoist the single pointer load before the switch when every variant is a `Box` / `Pointer`,
+        // avoiding repeated pointer loads across multiple switch arms.
+        let all_boxed = variants.len() >= 2
+            && variants.iter().all(|variant| {
+                variant.estree.via.is_none()
+                    && variant
+                        .field_type(schema)
+                        .is_some_and(|ty| boxed_inner_type(ty, schema).is_some())
+            });
+
         let mut switch_cases = String::new();
         for variant in variants {
             write_it!(switch_cases, "case {}: ", variant.discriminant);
@@ -879,9 +1016,13 @@ fn generate_enum(
                 let ret = apply_converter_for_enum(converter_name, payload_offset, schema).unwrap();
                 switch_cases.push_str(&ret);
             } else if let Some(variant_type) = variant.field_type(schema) {
-                let variant_fn_name = variant_type.deser_name(schema);
-                let payload_pos = pos_offset(payload_offset);
-                write_it!(switch_cases, "return {variant_fn_name}({payload_pos});");
+                let deser = if all_boxed {
+                    let inner_type = boxed_inner_type(variant_type, schema).unwrap();
+                    generate_deser_expr(inner_type, PosExpr::Offset(0), schema)
+                } else {
+                    generate_deser_expr(variant_type, PosExpr::Offset(payload_offset), schema)
+                };
+                write_it!(switch_cases, "return {deser};");
             } else {
                 write_it!(
                     switch_cases,
@@ -891,11 +1032,20 @@ fn generate_enum(
             }
         }
 
+        let (prelude, tag_expr) = if all_boxed {
+            assert!(payload_offset.is_multiple_of(4));
+            let ptr_pos32 = pos_offset_shift(payload_offset, 2);
+            (format!("const tag = uint8[pos];\npos = int32[{ptr_pos32}];"), "tag")
+        } else {
+            (String::new(), "uint8[pos]")
+        };
+
         format!(
             "
-            switch(uint8[pos]) {{
+            {prelude}
+            switch({tag_expr}) {{
                 {switch_cases}
-                default: throw new Error(`Unexpected discriminant ${{uint8[pos]}} for {type_name}`);
+                default: throw new Error(`Unexpected discriminant ${{{tag_expr}}} for {type_name}`);
             }}
             "
         )
@@ -903,26 +1053,25 @@ fn generate_enum(
 
     #[rustfmt::skip]
     write_it!(code, "
-        function {fn_name}(pos) {{
+        const {fn_name} = (pos) => {{
             {body}
-        }}
+        }};
     ");
 }
 
 /// Generate deserialize function for a primitive.
 fn generate_primitive(primitive_def: &PrimitiveDef, code: &mut String, schema: &Schema) {
-    let js_str_body;
+    // Inlined directly at call sites
+    if InlinedPrimitive::from_def(primitive_def, schema).is_some() {
+        return;
+    }
+
     #[expect(clippy::match_same_arms)]
     let ret = match primitive_def.name() {
         // Reuse deserializer for `&str`
         "Str" | "Ident" => return,
         // Dummy type
-        "PointerAlign" => return,
-        "bool" => "return uint8[pos] === 1;",
-        "u8" => "return uint8[pos];",
-        // "u16" => "return uint16[pos >> 1];",
-        "u32" => "return int32[pos >> 2] >>> 0;",
-        "i32" => "return int32[pos >> 2];",
+        "PointerAlign" | "NodeIdCounter" => return,
         // Will be approximate if larger than `Number.MAX_SAFE_INTEGER`
         #[rustfmt::skip]
         "u64" => "
@@ -939,17 +1088,29 @@ fn generate_primitive(primitive_def: &PrimitiveDef, code: &mut String, schema: &
                 + (int32[pos32 + 2] >>> 0) * /* 2^64 */ 18446744073709551616
                 + (int32[pos32 + 3] >>> 0) * /* 2^96 */ 79228162514264337593543950336;
         ",
-        "f64" => "return float64[pos >> 3];",
-        "&str" => STR_DESERIALIZER_BODY,
+        "&str" => {
+            // Slow path is in a separate function, to keep the fast path small,
+            // so V8 can inline it into callers
+            #[rustfmt::skip]
+            write_it!(code, "
+                function deserializeStrSlow(pos, len) {{
+                    {STR_SLOW_DESERIALIZER_BODY}
+                }}
+            ");
+            STR_DESERIALIZER_BODY
+        }
         "JSStr" => {
-            js_str_body = format!(
-                "
-                if (uint8[pos + 12] === 0) return deserializeStr(pos);
-                const buffer = uint8;
-                {WTF8_DESERIALIZER_BODY}
-            "
-            );
-            &js_str_body
+            // Slow path is in a separate function, as for `&str`.
+            // If string contains no lone surrogates, it's valid UTF-8, so use `&str`'s slow path.
+            #[rustfmt::skip]
+            write_it!(code, "
+                function deserializeJSStrSlow(pos, strPos, strLen) {{
+                    if (uint8[pos + 12] === 0) return deserializeStrSlow(strPos, strLen);
+                    const buffer = uint8;
+                    {WTF8_DESERIALIZER_BODY}
+                }}
+            ");
+            JS_STR_DESERIALIZER_BODY
         }
         // Reuse deserializers for zeroed and atomic types
         type_name if type_name.starts_with("NonZero") => return,
@@ -961,23 +1122,48 @@ fn generate_primitive(primitive_def: &PrimitiveDef, code: &mut String, schema: &
 
     #[rustfmt::skip]
     write_it!(code, "
-        function {fn_name}(pos) {{
+        const {fn_name} = (pos) => {{
             {ret}
-        }}
+        }};
     ");
 }
 
-// Source text is towards the end of the buffer, and all other strings are before it
+/// Body of `deserializeStr` (fast path).
+///
+/// Source text is towards the end of the buffer, and all other strings are before it.
 static STR_DESERIALIZER_BODY: &str = "
     const pos32 = pos >> 2,
         len = int32[pos32 + 2];
-
-    if (len === 0) return '';
-
     pos = int32[pos32];
 
+    // String which starts at or after end of last non-ASCII character in source text
+    // is within source text, and all ASCII. So slice it from `sourceTextLatin`.
+    if (pos >= lastNonAsciiCharEndPos) return sourceTextLatin.substr(pos - sourceStartPos, len);
+
+    return deserializeStrSlow(pos, len);
+";
+
+/// Body of `deserializeJSStr` (fast path). Same fast path as `deserializeStr`.
+static JS_STR_DESERIALIZER_BODY: &str = "
+    const pos32 = pos >> 2,
+        strPos = int32[pos32],
+        len = int32[pos32 + 2];
+
+    // String which starts at or after end of last non-ASCII character in source text
+    // is within source text, and all ASCII. So slice it from `sourceTextLatin`.
+    if (strPos >= lastNonAsciiCharEndPos) return sourceTextLatin.substr(strPos - sourceStartPos, len);
+
+    return deserializeJSStrSlow(pos, strPos, len);
+";
+
+/// Body of `deserializeStrSlow`, for strings which don't start in the ASCII tail of source text.
+/// `pos` is position of the string's bytes, and `len` is its length.
+static STR_SLOW_DESERIALIZER_BODY: &str = "
     const end = pos + len;
 
+    // String which is within source text and ends at or before first non-ASCII character in source text
+    // is all ASCII. So slice it from `sourceTextLatin`.
+    //
     // Note: Tried reducing this check to a single branch by making the comparison the equivalent of this Rust:
     // `end.wrapping_sub(sourceStartPos) <= firstNonAsciiOffset`.
     //
@@ -999,29 +1185,70 @@ static STR_DESERIALIZER_BODY: &str = "
         return sourceTextLatin.substr(pos - sourceStartPos, len);
     }
 
+    if (len === 0) return '';
+
     // Use `utf8Slice` for strings longer than 64 bytes
     if (len > STRING_DECODE_CROSSOVER) return utf8Slice.call(uint8, pos, end);
 
     // If string is in source region, use slice of `sourceTextLatin` if all ASCII
     if (isInSourceRegion) {
-        // Check if all bytes are ASCII, use `utf8Slice` if not
-        for (let i = pos; i < end; i++) {
-            if (uint8[i] >= 128) return utf8Slice.call(uint8, pos, end);
-        }
+        // Check if all bytes are ASCII, use `utf8Slice` if not.
+        //
+        // Check 16 bytes at a time. Read blocks of 4 `int32`s, starting with the aligned `int32`
+        // which contains the first byte of the string. The blocks can include up to 3 bytes before
+        // the string, and up to 15 bytes after it, so a non-ASCII byte just outside the string
+        // produces a false positive. Non-ASCII characters are rare, and a false positive only causes
+        // an unnecessary call to `utf8Slice`, not an incorrect result. So checking 16 bytes at a time
+        // is a net win, despite occasional false positives.
+        //
+        // The reads stay within the source text, and memory just before and after it which has been
+        // written to, so they can't touch uncommitted memory:
+        //
+        // - Start of source text is aligned on 64 (`SOURCE_ALIGNMENT`), or source text is a section
+        //   of a larger source text whose start is (e.g. source text after a BOM, or a `<script>`
+        //   section of a Vue file). So the bytes before the start of the source text, back to
+        //   a multiple of 4, are part of the larger source text.
+        //
+        // - The source text (or the larger source text containing it) is followed by 64 bytes
+        //   of zero padding (`SOURCE_PADDING`). So the 15 bytes after the end of the source text
+        //   are part of the larger source text, or of the padding. Zero padding can't produce
+        //   a false positive.
+        //
+        // Combine the `int32`s with `|`, and check for non-ASCII bytes once at the end.
+        // That's cheaper than checking each block, and non-ASCII strings are rare,
+        // so exiting the loop early would rarely gain anything.
+        //
+        // `len` is not 0 (checked above), so string covers at least 1 `int32`.
+        const endPos32 = (end + 3) >> 2;
+        let pos32 = pos >> 2,
+            bits = 0;
+        do {
+            bits |= int32[pos32] | int32[pos32 + 1] | int32[pos32 + 2] | int32[pos32 + 3];
+        } while ((pos32 += 4) < endPos32);
+
+        if ((bits & 0x80808080) !== 0) return utf8Slice.call(uint8, pos, end);
 
         // String is all ASCII, so slice from `sourceTextLatin`
         return sourceTextLatin.substr(pos - sourceStartPos, len);
     }
 
     // String is not in source region - use `fromCharCode.apply` with a temp array of correct length.
-    // Copy bytes into temp array.
+    // Copy bytes into temp array, and combine them with `|` to check for non-ASCII bytes once at the end.
     // If any byte is non-ASCII, use `utf8Slice`.
+    //
+    // This loop is byte-by-byte, because strings outside source text contain arbitrary AST data
+    // or uninitialized bytes before/after them, so false positives are far more likely.
+    //
+    // `len` is not 0 (checked above), so string has at least 1 byte.
     const arr = stringDecodeArrays[len];
-    for (let i = 0; i < len; i++) {
-        const b = uint8[pos + i];
-        if (b >= 128) return utf8Slice.call(uint8, pos, end);
-        arr[i] = b;
-    }
+
+    let i = 0,
+        bits = 0;
+    do {
+        bits |= arr[i] = uint8[pos + i];
+    } while (++i < len);
+
+    if (bits >= 128) return utf8Slice.call(uint8, pos, end);
 
     // Call `fromCharCode` with temp array
     return fromCharCode.apply(null, arr);
@@ -1069,16 +1296,16 @@ fn generate_option(
     }
 
     let fn_name = option_def.deser_name(schema);
-    let inner_fn_name = inner_type.deser_name(schema);
 
     let (none_condition, payload_offset) =
         get_option_none_condition_and_offset(option_def, inner_type, 0);
+    let inner_deser = generate_deser_expr(inner_type, PosExpr::Offset(payload_offset), schema);
 
     #[rustfmt::skip]
     write_it!(code, "
-        function {fn_name}(pos) {{
-            return ({none_condition}) ? null : {inner_fn_name}({payload_offset});
-        }}
+        const {fn_name} = (pos) => {{
+            return ({none_condition}) ? null : {inner_deser};
+        }};
     ");
 }
 
@@ -1087,7 +1314,7 @@ fn get_option_none_condition_and_offset(
     option_def: &OptionDef,
     inner_type: &TypeDef,
     offset: u32,
-) -> (String, Cow<'static, str>) {
+) -> (String, u32) {
     let inner_layout = inner_type.layout_64();
 
     if option_def.layout_64().size == inner_layout.size {
@@ -1097,9 +1324,22 @@ fn get_option_none_condition_and_offset(
             1 => format!("uint8[{}] === {}", pos_offset(niche_offset), niche.value()),
             // 2 => format!("uint16[{}] === {}", pos_offset_shift(offset, 1), niche.value()),
             4 => format!("int32[{}] === {}", pos_offset_shift(niche_offset, 2), niche.value()),
+            8 if niche.is_pointer => {
+                // `None` is a null pointer. Checking the bottom 32 bits of the pointer are 0
+                // is sufficient, because a non-null pointer never has its bottom 32 bits all 0:
+                //
+                // - Raw transfer buffer is aligned on 4 GiB, so the bottom 32 bits of a pointer
+                //   into the buffer are its offset within the buffer. Fixed-size allocators
+                //   never allocate in the first `MIN_CHUNK_START_OFFSET` bytes of the buffer,
+                //   and source text never starts there either. So the offset is never 0.
+                //
+                // - Pointers outside the buffer can only be dangling pointers in empty strings
+                //   and empty `Vec`s. Dangling pointers are small non-zero values
+                //   e.g. `0x1` for `""`, `align_of::<T>()` for an empty `Vec<T>`.
+                assert_eq!(niche.value(), 0);
+                format!("int32[{}] === 0", pos_offset_shift(niche_offset, 2))
+            }
             8 => {
-                // TODO: Use `float64[pos >> 3] === 0` instead of
-                // `int32[pos >> 2] === 0 && int32[(pos >> 2) + 1] === 0`?
                 let value = niche.value();
                 format!(
                     "int32[{}] === {} && int32[{}] === {}",
@@ -1111,65 +1351,191 @@ fn get_option_none_condition_and_offset(
             }
             size => panic!("Invalid niche size: {size}"),
         };
-        (none_condition, pos_offset(offset))
+        (none_condition, offset)
     } else {
-        (format!("uint8[{}] === 0", pos_offset(offset)), pos_offset(offset + inner_layout.align))
+        (format!("uint8[{}] === 0", pos_offset(offset)), offset + inner_layout.align)
     }
-}
-
-/// Generate deserialize function for a `Box`.
-fn generate_box(box_def: &BoxDef, code: &mut String, estree_derive_id: DeriveId, schema: &Schema) {
-    let inner_type = box_def.inner_type(schema);
-    if should_skip_innermost_type(inner_type, estree_derive_id, schema) {
-        return;
-    }
-
-    let fn_name = box_def.deser_name(schema);
-    let inner_fn_name = inner_type.deser_name(schema);
-
-    #[rustfmt::skip]
-    write_it!(code, "
-        function {fn_name}(pos) {{
-            return {inner_fn_name}(int32[pos >> 2]);
-        }}
-    ");
 }
 
 /// Generate deserialize function for a `Vec`.
-fn generate_vec(vec_def: &VecDef, code: &mut String, estree_derive_id: DeriveId, schema: &Schema) {
+///
+/// Elements are pushed onto `arr` if it is provided, or onto a new array otherwise.
+fn generate_vec(
+    vec_def: &VecDef,
+    code: &mut String,
+    is_concat_target: bool,
+    estree_derive_id: DeriveId,
+    schema: &Schema,
+) {
     let inner_type = vec_def.inner_type(schema);
     if should_skip_innermost_type(inner_type, estree_derive_id, schema) {
         return;
     }
 
     let fn_name = vec_def.deser_name(schema);
-    let inner_fn_name = inner_type.deser_name(schema);
+    let inner_deser = generate_deser_expr(inner_type, PosExpr::Offset(0), schema);
     let inner_type_size = inner_type.layout_64().size;
 
     let ptr_pos32 = pos32_offset(VEC_PTR_FIELD_OFFSET);
     let len_pos32 = pos32_offset(VEC_LEN_FIELD_OFFSET);
 
-    // Use shift if possible (stride is a power of 2)
-    let end_pos_offset = if inner_type_size.is_power_of_two() {
-        format!("(int32[{len_pos32}] << {})", inner_type_size.trailing_zeros())
+    if is_concat_target {
+        #[rustfmt::skip]
+        write_it!(code, "
+            const {fn_name} = (pos, arr) => {{
+                const pos32 = pos >> 2;
+                const len = int32[{len_pos32}];
+                if (len === 0) return arr === undefined ? [] : arr;
+                pos = int32[{ptr_pos32}];
+                let i = 0;
+                if (arr === undefined || arr.length === 0) {{
+                    arr = Array(len);
+                }} else {{
+                    i = arr.length;
+                    arr.length = i + len;
+                }}
+                const end = i + len;
+                for (; i < end; i++) {{
+                    arr[i] = {inner_deser};
+                    pos += {inner_type_size};
+                }}
+                return arr;
+            }};
+        ");
     } else {
-        format!("int32[{len_pos32}] * {inner_type_size}")
-    };
+        #[rustfmt::skip]
+        write_it!(code, "
+            const {fn_name} = (pos) => {{
+                const pos32 = pos >> 2;
+                const len = int32[{len_pos32}];
+                if (len === 0) return [];
+                pos = int32[{ptr_pos32}];
+                const arr = Array(len);
+                for (let i = 0; i < len; i++) {{
+                    arr[i] = {inner_deser};
+                    pos += {inner_type_size};
+                }}
+                return arr;
+            }};
+        ");
+    }
+}
 
-    #[rustfmt::skip]
-    write_it!(code, "
-        function {fn_name}(pos) {{
-            const arr = [],
-                pos32 = pos >> 2;
-            pos = int32[{ptr_pos32}];
-            const endPos = pos + {end_pos_offset};
-            while (pos !== endPos) {{
-                arr.push({inner_fn_name}(pos));
-                pos += {inner_type_size};
-            }}
-            return arr;
-        }}
-    ");
+/// Byte position expression in generated deserializer JS.
+#[derive(Clone, Copy)]
+enum PosExpr<'a> {
+    /// `pos + offset` (or `pos` when `offset == 0`).
+    Offset(u32),
+    /// Arbitrary JS expression evaluating to a byte offset.
+    Expr(&'a str),
+}
+
+impl<'a> PosExpr<'a> {
+    /// Generate byte position expression.
+    fn pos(self) -> Cow<'a, str> {
+        match self {
+            Self::Offset(offset) => pos_offset(offset),
+            Self::Expr(expr) => Cow::Borrowed(expr),
+        }
+    }
+
+    /// Generate right-shifted index expression for a typed-array view.
+    ///
+    /// * `Offset(offset)`: folds aligned constant offsets before shifting (e.g. `(pos >> 2) + 2`).
+    /// * `Expr(expr)`: `({expr}) >> {shift}`.
+    fn pos_shifted(self, shift: u32) -> Cow<'static, str> {
+        match self {
+            Self::Offset(offset) => {
+                assert!(
+                    offset.is_multiple_of(1 << shift),
+                    "Unaligned offset {offset} for shift {shift}",
+                );
+                pos_offset_shift(offset, shift)
+            }
+            Self::Expr(expr) => format_cow!("({expr}) >> {shift}"),
+        }
+    }
+}
+
+/// Primitives whose deserializers are inlined directly at call sites instead of emitting helpers.
+#[derive(Clone, Copy)]
+enum InlinedPrimitive {
+    Bool,
+    U8,
+    U32,
+    I32,
+    F64,
+}
+
+impl InlinedPrimitive {
+    fn from_def(primitive_def: &PrimitiveDef, schema: &Schema) -> Option<Self> {
+        match primitive_def.plain_name(schema).as_ref() {
+            "Bool" => Some(Self::Bool),
+            "U8" => Some(Self::U8),
+            "U32" => Some(Self::U32),
+            "I32" => Some(Self::I32),
+            "F64" => Some(Self::F64),
+            _ => None,
+        }
+    }
+}
+
+/// Return the inner type if `type_def` is a `Box` or `Pointer`.
+fn boxed_inner_type<'s>(type_def: &'s TypeDef, schema: &'s Schema) -> Option<&'s TypeDef> {
+    match type_def {
+        TypeDef::Box(box_def) => Some(box_def.inner_type(schema)),
+        TypeDef::Pointer(ptr_def) => Some(ptr_def.inner_type(schema)),
+        _ => None,
+    }
+}
+
+/// Check whether `type_def` is inlined directly at call sites rather than emitting a helper function.
+fn is_inlined_type(type_def: &TypeDef, schema: &Schema) -> bool {
+    match type_def {
+        TypeDef::Primitive(primitive_def) => {
+            InlinedPrimitive::from_def(primitive_def, schema).is_some()
+        }
+        TypeDef::Box(_) | TypeDef::Pointer(_) => true,
+        TypeDef::Cell(cell_def) => is_inlined_type(cell_def.inner_type(schema), schema),
+        _ => false,
+    }
+}
+
+/// Generate an inlined deserializer expression for trivial types (`bool`, `u8`, `u32`, `i32`,
+/// `f64`, `Box`, `Pointer`, and `Cell` wrappers around them), or `None` if the type uses a
+/// dedicated deserializer function.
+///
+/// Returned expressions are parenthesized when needed so they are safe in any expression context.
+fn generate_inline_deser_expr(
+    type_def: &TypeDef,
+    pos: PosExpr<'_>,
+    schema: &Schema,
+) -> Option<String> {
+    if let Some(inner_type) = boxed_inner_type(type_def, schema) {
+        let ptr = format!("int32[{}]", pos.pos_shifted(2));
+        return Some(generate_deser_expr(inner_type, PosExpr::Expr(&ptr), schema));
+    }
+    match type_def {
+        TypeDef::Primitive(primitive_def) => {
+            InlinedPrimitive::from_def(primitive_def, schema).map(|kind| match kind {
+                InlinedPrimitive::Bool => format!("(uint8[{}] === 1)", pos.pos()),
+                InlinedPrimitive::U8 => format!("uint8[{}]", pos.pos()),
+                InlinedPrimitive::U32 => format!("(int32[{}] >>> 0)", pos.pos_shifted(2)),
+                InlinedPrimitive::I32 => format!("int32[{}]", pos.pos_shifted(2)),
+                InlinedPrimitive::F64 => format!("float64[{}]", pos.pos_shifted(3)),
+            })
+        }
+        TypeDef::Cell(cell_def) => {
+            generate_inline_deser_expr(cell_def.inner_type(schema), pos, schema)
+        }
+        _ => None,
+    }
+}
+
+/// Generate a JS expression to deserialize `type_def` at `pos`.
+fn generate_deser_expr(type_def: &TypeDef, pos: PosExpr<'_>, schema: &Schema) -> String {
+    generate_inline_deser_expr(type_def, pos, schema)
+        .unwrap_or_else(|| format!("{}({})", type_def.deser_name(schema), pos.pos()))
 }
 
 /// Check if innermost type does not require a deserializer.
@@ -1251,6 +1617,7 @@ fn apply_converter_for_enum(converter_name: &str, offset: u32, schema: &Schema) 
     let converter = schema.meta_by_name(converter_name);
     let raw_deser = converter.estree.raw_deser.as_deref()?;
 
+    // Resolve `POS` before `DESER` so `DESER_REGEX` sees normalized `pos (+ N)` args
     let value = POS_REGEX.replace_all(raw_deser, PosReplacer::new(offset));
     let value = DESER_REGEX.replace_all(&value, DeserReplacer::new(schema));
     let value = value.cow_replace("SOURCE_TEXT", "sourceText");
@@ -1284,7 +1651,8 @@ impl Replacer for ThisReplacer<'_> {
     }
 }
 
-static DESER_REGEX: Lazy<Regex> = lazy_regex!(r"DESER\[([A-Za-z0-9<>_]+)\]");
+static DESER_REGEX: Lazy<Regex> =
+    lazy_regex!(r"DESER\[([A-Za-z0-9<>_]+)\](?:\(\s*(pos(?:\s*\+\s*(\d+))?)\s*\))?");
 
 struct DeserReplacer<'s> {
     schema: &'s Schema,
@@ -1298,11 +1666,19 @@ impl<'s> DeserReplacer<'s> {
 
 impl Replacer for DeserReplacer<'_> {
     fn replace_append(&mut self, caps: &Captures, dst: &mut String) {
-        assert_eq!(caps.len(), 2);
+        assert_eq!(caps.len(), 4);
         let type_name = caps.get(1).unwrap().as_str();
         let type_def = self.schema.type_by_name(type_name);
-        let fn_name = type_def.deser_name(self.schema);
-        dst.push_str(&fn_name);
+        if caps.get(2).is_some() {
+            let offset = caps.get(3).map_or(0, |m| m.as_str().parse::<u32>().unwrap());
+            dst.push_str(&generate_deser_expr(type_def, PosExpr::Offset(offset), self.schema));
+        } else {
+            assert!(
+                !is_inlined_type(type_def, self.schema),
+                "Inlined deserializer `DESER[{type_name}]` must be called with a single `POS` or `POS_OFFSET` argument",
+            );
+            dst.push_str(&type_def.deser_name(self.schema));
+        }
     }
 }
 
@@ -1439,6 +1815,7 @@ macro_rules! impl_deser_name_concat {
 }
 
 impl_deser_name_concat!(OptionDef, "Option");
+// Used in composite wrapper names such as `deserializeOptionBox*` and `deserializeVecBox*`
 impl_deser_name_concat!(BoxDef, "Box");
 impl_deser_name_concat!(VecDef, "Vec");
 
@@ -1469,7 +1846,7 @@ impl DeserializeFunctionName for CellDef {
 
 impl DeserializeFunctionName for PointerDef {
     fn plain_name<'s>(&'s self, schema: &'s Schema) -> Cow<'s, str> {
-        // Pointers use same deserializer as `Box`, as layout is identical
+        // Pointers share `Box` naming in composite wrappers (e.g. `deserializeOptionBox*`), as layout is identical
         format_cow!("Box{}", self.inner_type(schema).plain_name(schema))
     }
 }
@@ -1493,6 +1870,10 @@ struct Constants {
     tokens_offset_pos: u32,
     /// Offset within buffer of `u32` containing number of lexer `Token`s
     tokens_len_pos: u32,
+    /// Offset within buffer of `u32` containing offset of first non-ASCII byte in source text
+    first_non_ascii_offset_pos: u32,
+    /// Offset within buffer of `u32` containing offset of end of last non-ASCII character in source text
+    last_non_ascii_char_end_offset_pos: u32,
     /// Offset of `Program` in buffer, relative to position of `RawTransferData`
     program_offset: u32,
     /// Offset of `u32` source text start pos, relative to position of `Program`
@@ -1540,11 +1921,16 @@ fn generate_constants(consts: Constants) -> (String, TokenStream) {
         comment_line_kind,
         raw_metadata_size,
         raw_metadata_align,
+        ..
     } = consts;
 
     let data_pointer_pos_32 = data_pointer_pos / 4;
     let tokens_offset_pos_32 = tokens_offset_pos / 4;
     let tokens_len_pos_32 = tokens_len_pos / 4;
+
+    // `ChunkFooter` is in the last `CHUNK_FOOTER_SIZE` bytes of the block
+    let committed_start_pointer_pos =
+        BLOCK_SIZE - CHUNK_FOOTER_SIZE + CHUNK_FOOTER_CURSOR_PTR_OFFSET;
 
     #[rustfmt::skip]
     let js_output = format!("
@@ -1552,18 +1938,8 @@ fn generate_constants(consts: Constants) -> (String, TokenStream) {
         // how the constituent parts of the arena fit together.
 
         /**
-         * Total size of the allocator block (including metadata and allocator `ChunkFooter`).
-         */
-        export const BLOCK_SIZE = {BLOCK_SIZE};
-
-        /**
-         * Required alignment of the allocator block (4 GiB).
-         */
-        export const BLOCK_ALIGN = {BLOCK_ALIGN};
-
-        /**
          * Total size of the transfer buffer used on JS side, in bytes
-         * (`BLOCK_SIZE` minus `FixedSizeAllocatorMetadata` and `ChunkFooter`).
+         * (`BLOCK_SIZE` minus `ChunkFooter`).
          */
         export const BUFFER_SIZE = {buffer_size};
 
@@ -1572,6 +1948,32 @@ fn generate_constants(consts: Constants) -> (String, TokenStream) {
          * (`BUFFER_SIZE` minus `RawTransferMetadata`).
          */
         export const ACTIVE_SIZE = {active_size};
+
+        /**
+         * Number of bytes which must be free after the source text in the buffer.
+         * Must equal `oxc_parser::Source::PADDING`.
+         */
+        export const SOURCE_PADDING = {SOURCE_PADDING};
+
+        /**
+         * Alignment which start of the source text in the buffer must be aligned on.
+         * Must equal `oxc_parser::Source::ALIGNMENT`.
+         */
+        export const SOURCE_ALIGNMENT = {SOURCE_ALIGNMENT};
+
+        /**
+         * Byte offset within the buffer of the pointer to start of the buffer's committed region
+         * (`cursor_ptr` field of `ChunkFooter`).
+         *
+         * Read the bottom 32 bits of the pointer as an `int32`. That's the offset within the buffer
+         * of the start of the committed region. Memory before that offset must not be read or written.
+         *
+         * On Linux and Windows, memory is committed lazily, and the committed region grows downwards
+         * from end of the buffer.
+         * On other platforms, the OS commits memory on demand, so the offset is fixed,
+         * close to start of the buffer.
+         */
+        export const COMMITTED_START_POINTER_POS = {committed_start_pointer_pos};
 
         /**
          * Byte offset of the data pointer within the buffer, divided by 4 (for `Int32Array` indexing).
@@ -1656,9 +2058,12 @@ fn generate_constants(consts: Constants) -> (String, TokenStream) {
     let block_align = number_lit(BLOCK_ALIGN);
     let buffer_size = number_lit(buffer_size);
     let active_size = number_lit(active_size);
+    let source_padding = number_lit(SOURCE_PADDING);
+    let source_alignment = number_lit(SOURCE_ALIGNMENT);
     let raw_metadata_size = number_lit(raw_metadata_size);
     let raw_metadata_align = number_lit(raw_metadata_align);
     let chunk_footer_size = number_lit(CHUNK_FOOTER_SIZE);
+    let chunk_footer_cursor_ptr_offset = number_lit(CHUNK_FOOTER_CURSOR_PTR_OFFSET);
     let arena_cursor_min_align = number_lit(ARENA_CURSOR_MIN_ALIGN);
 
     let rust_output = quote! {
@@ -1684,13 +2089,23 @@ fn generate_constants(consts: Constants) -> (String, TokenStream) {
 
         ///@@line_break
         /// Total size of the transfer buffer used on JS side, in bytes
-        /// (`BLOCK_SIZE` minus `FixedSizeAllocatorMetadata` and `ChunkFooter`).
+        /// (`BLOCK_SIZE` minus `ChunkFooter`).
         pub const BUFFER_SIZE: usize = #buffer_size;
 
         ///@@line_break
         /// Size of the active data region in bytes - the region where source text and AST live
         /// (`BUFFER_SIZE` minus `RawTransferMetadata`).
         pub const ACTIVE_SIZE: usize = #active_size;
+
+        ///@@line_break
+        /// Number of bytes which must be free after the source text in the buffer.
+        /// Must equal `oxc_parser::Source::PADDING`.
+        pub const SOURCE_PADDING: usize = #source_padding;
+
+        ///@@line_break
+        /// Alignment which start of the source text in the buffer must be aligned on.
+        /// Must equal `oxc_parser::Source::ALIGNMENT`.
+        pub const SOURCE_ALIGNMENT: usize = #source_alignment;
 
         ///@@line_break
         /// Size of `RawTransferMetadata` in bytes.
@@ -1705,6 +2120,10 @@ fn generate_constants(consts: Constants) -> (String, TokenStream) {
         pub const CHUNK_FOOTER_SIZE: usize = #chunk_footer_size;
 
         ///@@line_break
+        /// Offset of `cursor_ptr` field in `ChunkFooter` struct.
+        pub const CHUNK_FOOTER_CURSOR_PTR_OFFSET: usize = #chunk_footer_cursor_ptr_offset;
+
+        ///@@line_break
         /// Minimum alignment requirement for `Arena`'s cursor pointer (`ARENA::MIN_ALIGN`).
         pub const CURSOR_MIN_ALIGN: usize = #arena_cursor_min_align;
     };
@@ -1715,63 +2134,30 @@ fn generate_constants(consts: Constants) -> (String, TokenStream) {
 /// Calculate constants.
 fn get_constants(schema: &Schema) -> Constants {
     let raw_metadata_struct = schema.type_by_name("RawTransferMetadata").as_struct().unwrap();
-    let raw_metadata2_struct = schema.type_by_name("RawTransferMetadata2").as_struct().unwrap();
-
-    // Check layout and fields of `RawTransferMetadata` and `RawTransferMetadata2` are identical
-    assert_eq!(raw_metadata_struct.layout, raw_metadata2_struct.layout);
-    assert_eq!(raw_metadata_struct.fields.len(), raw_metadata2_struct.fields.len());
-
-    let mut data_offset_field = None;
-    let mut is_ts_field = None;
-    let mut is_jsx_field = None;
-    let mut has_bom_field = None;
-    let mut tokens_offset_field = None;
-    let mut tokens_len_field = None;
-    for (field1, field2) in raw_metadata_struct.fields.iter().zip(&raw_metadata2_struct.fields) {
-        assert_eq!(field1.name(), field2.name());
-        assert_eq!(field1.type_id, field2.type_id);
-        assert_eq!(field1.offset_64(), field2.offset_64());
-        match field1.name() {
-            "data_offset" => data_offset_field = Some(field1),
-            "is_ts" => is_ts_field = Some(field1),
-            "is_jsx" => is_jsx_field = Some(field1),
-            "has_bom" => has_bom_field = Some(field1),
-            "tokens_offset" => tokens_offset_field = Some(field1),
-            "tokens_len" => tokens_len_field = Some(field1),
-            _ => {}
-        }
-    }
-    let data_offset_field = data_offset_field.unwrap();
-    let is_ts_field = is_ts_field.unwrap();
-    let is_jsx_field = is_jsx_field.unwrap();
-    let has_bom_field = has_bom_field.unwrap();
-    let tokens_offset_field = tokens_offset_field.unwrap();
-    let tokens_len_field = tokens_len_field.unwrap();
-
     let raw_metadata_size = raw_metadata_struct.layout_64().size;
     let raw_metadata_align = raw_metadata_struct.layout_64().align;
 
-    let fixed_metadata_struct =
-        schema.type_by_name("FixedSizeAllocatorMetadata").as_struct().unwrap();
-    let fixed_metadata_size = fixed_metadata_struct.layout_64().size;
-
-    // Buffer on JS side excludes `FixedSizeAllocatorMetadata` and `ChunkFooter`, but includes `RawTransferMetadata`.
-    // In the linter, `FixedSizeAllocatorMetadata` sits between `RawTransferMetadata` and `ChunkFooter`
-    // (`fixed_metadata_size` bytes). In `napi/parser`, there is no `FixedSizeAllocatorMetadata`, but the same slot
-    // is reserved (left unused) so layout is the same in both cases, with `RawTransferMetadata` in the same position.
-    let buffer_size = BLOCK_SIZE - fixed_metadata_size - CHUNK_FOOTER_SIZE;
+    // Buffer on JS side excludes `ChunkFooter`, but includes `RawTransferMetadata`.
+    let buffer_size = BLOCK_SIZE - CHUNK_FOOTER_SIZE;
     let active_size = buffer_size - raw_metadata_size;
 
     // Get offsets of data within buffer.
-    // `RawTransferMetadata` sits immediately before `FixedSizeAllocatorMetadata`, which sits immediately before
-    // `ChunkFooter` (which lives in the last `CHUNK_FOOTER_SIZE` bytes of the buffer).
+    // `RawTransferMetadata` sits immediately before `ChunkFooter`
+    // (which lives in the last `CHUNK_FOOTER_SIZE` bytes of the block).
     let raw_metadata_pos = active_size;
-    let data_pointer_pos = raw_metadata_pos + data_offset_field.offset_64();
-    let is_ts_pos = raw_metadata_pos + is_ts_field.offset_64();
-    let is_jsx_pos = raw_metadata_pos + is_jsx_field.offset_64();
-    let has_bom_pos = raw_metadata_pos + has_bom_field.offset_64();
-    let tokens_offset_pos = raw_metadata_pos + tokens_offset_field.offset_64();
-    let tokens_len_pos = raw_metadata_pos + tokens_len_field.offset_64();
+    let data_pointer_pos =
+        raw_metadata_pos + raw_metadata_struct.field_by_name("data_offset").offset_64();
+    let is_ts_pos = raw_metadata_pos + raw_metadata_struct.field_by_name("is_ts").offset_64();
+    let is_jsx_pos = raw_metadata_pos + raw_metadata_struct.field_by_name("is_jsx").offset_64();
+    let has_bom_pos = raw_metadata_pos + raw_metadata_struct.field_by_name("has_bom").offset_64();
+    let tokens_offset_pos =
+        raw_metadata_pos + raw_metadata_struct.field_by_name("tokens_offset").offset_64();
+    let tokens_len_pos =
+        raw_metadata_pos + raw_metadata_struct.field_by_name("tokens_len").offset_64();
+    let first_non_ascii_offset_pos =
+        raw_metadata_pos + raw_metadata_struct.field_by_name("first_non_ascii_offset").offset_64();
+    let last_non_ascii_char_end_offset_pos = raw_metadata_pos
+        + raw_metadata_struct.field_by_name("last_non_ascii_char_end_offset").offset_64();
 
     let program_offset = schema
         .type_by_name("RawTransferData")
@@ -1807,6 +2193,8 @@ fn get_constants(schema: &Schema) -> Constants {
         has_bom_pos,
         tokens_offset_pos,
         tokens_len_pos,
+        first_non_ascii_offset_pos,
+        last_non_ascii_char_end_offset_pos,
         program_offset,
         source_start_offset,
         source_len_offset,
@@ -1821,24 +2209,26 @@ fn get_constants(schema: &Schema) -> Constants {
     }
 }
 
-/// Visitor to make all objects with `range` field in all deserialize functions have `NodeProto` as prototype,
-/// to give access to `loc`.
+/// Visitor that instantiates AST node objects with `new AstNode(type)`.
+/// `AstNode` caches `loc` in a private `#loc` field without post-creation V8 Map transitions
+/// or 4-slot `Object.create` overflow.
 ///
-/// Each object literal is replaced with a sequence expression which creates the object with
-/// `Object.create(NodeProto)` and assigns its properties, using a temp var:
+/// AST node objects are object literals with `type` as first property and a `range` field.
+/// Other objects (e.g. `NameSpan`) are left as plain object literals.
+///
+/// Each object literal is replaced with a sequence expression which instantiates `AstNode`
+/// and assigns its remaining properties in order, using a temp var:
 ///
 /// ```js
 /// // Object literal
 /// { type: 'X', foo, ...(RANGE && { range: [start, end] }) }
 /// // Replaced with
-/// (node$0 = Object.create(NodeProto), node$0.type = 'X', node$0.foo = foo,
+/// (node$0 = new AstNode('X'), node$0.foo = foo,
 ///   RANGE && (node$0.range = [start, end]), node$0)
 /// ```
 ///
-/// V8 creates objects this way much faster than with object literals containing `__proto__`.
-/// The sequence expression creates the object and then evaluates property values in the same order
-/// as the object literal does, and produces an identical object: same prototype, same own properties
-/// in same order with same attributes.
+/// The sequence expression evaluates property values in the same order as the object literal does,
+/// and produces an object with the same own properties in the same order with the same attributes.
 ///
 /// Getters are defined with `Object.defineProperty`, with the same attributes as a getter in an object literal
 /// (enumerable, configurable).
@@ -1848,7 +2238,7 @@ fn get_constants(schema: &Schema) -> Constants {
 ///
 /// Works on AST pre-minification.
 struct LocFieldAdder<'a> {
-    ast: AstBuilder<'a>,
+    ast: DummyAstBuilder<'a>,
     /// Nesting depth of object literals being converted
     depth: usize,
     /// Number of temp vars required in current function. `None` if not in a function.
@@ -1857,7 +2247,51 @@ struct LocFieldAdder<'a> {
 
 impl<'a> LocFieldAdder<'a> {
     fn new(allocator: &'a Allocator) -> Self {
-        Self { ast: AstBuilder::new(allocator), depth: 0, temp_count: None }
+        Self { ast: DummyAstBuilder::new(allocator), depth: 0, temp_count: None }
+    }
+
+    /// Start visiting a function.
+    ///
+    /// Returns state of the enclosing function, to pass to [`exit_function`].
+    ///
+    /// [`exit_function`]: Self::exit_function
+    fn enter_function(&mut self) -> (usize, Option<usize>) {
+        let depth = mem::take(&mut self.depth);
+        let temp_count = self.temp_count.replace(0);
+        (depth, temp_count)
+    }
+
+    /// Finish visiting a function, and restore state of the enclosing function.
+    ///
+    /// Returns declaration of the temp vars which the function needs (`let node$0, node$1;`),
+    /// to insert at start of the function's body, or `None` if it doesn't need any.
+    fn exit_function(&mut self, outer: (usize, Option<usize>)) -> Option<Statement<'a>> {
+        let count = self.temp_count.unwrap();
+        (self.depth, self.temp_count) = outer;
+        if count == 0 {
+            return None;
+        }
+
+        let declarations = ArenaVec::from_iter_in(
+            (0..count).map(|index| {
+                VariableDeclarator::new(
+                    SPAN,
+                    BindingPattern::new_binding_identifier(SPAN, self.temp_name(index), &self.ast),
+                    None,
+                    None,
+                    false,
+                    &self.ast,
+                )
+            }),
+            &self.ast,
+        );
+        Some(Statement::new_variable_declaration(
+            SPAN,
+            VariableDeclarationKind::Let,
+            declarations,
+            false,
+            &self.ast,
+        ))
     }
 
     /// Get name of temp var for object literals at nesting depth `index`.
@@ -1871,40 +2305,38 @@ impl<'a> LocFieldAdder<'a> {
         }
     }
 
-    /// Create sequence expression which creates object with `NodeProto` as prototype,
-    /// and assigns properties of `obj_expr` to it, using temp var `temp`.
+    /// Create sequence expression which instantiates `new AstNode(type)`
+    /// and assigns remaining properties of `obj_expr` to it, using temp var `temp`.
+    ///
+    /// `obj_expr` must be an AST node object (see [`Self::is_ast_node`]).
     fn create_node(&self, obj_expr: ObjectExpression<'a>, temp: Ident<'a>) -> Expression<'a> {
         let mut exprs = ArenaVec::new_in(&self.ast);
 
-        // `node$0 = Object.create(NodeProto)`
-        let callee = Expression::new_static_member_expression(
+        // `new AstNode(type)`
+        let mut props = obj_expr.properties.into_iter();
+        let Some(ObjectPropertyKind::ObjectProperty(type_prop)) = props.next() else {
+            unreachable!()
+        };
+        let type_arg = Argument::from(type_prop.unbox().value);
+        let init_node = Expression::new_new_expression(
             SPAN,
-            Expression::new_identifier(SPAN, "Object", &self.ast),
-            IdentifierName::new(SPAN, "create", &self.ast),
-            false,
-            &self.ast,
-        );
-        let proto = Argument::from(Expression::new_identifier(SPAN, "NodeProto", &self.ast));
-        let object_create = Expression::new_call_expression(
-            SPAN,
-            callee,
+            Expression::new_identifier(SPAN, "AstNode", &self.ast),
             None,
-            ArenaVec::from_iter_in([proto], &self.ast),
-            false,
+            ArenaVec::from_iter_in([type_arg], &self.ast),
             &self.ast,
         );
+
         let target = AssignmentTarget::new_assignment_target_identifier(SPAN, temp, &self.ast);
         exprs.push(Expression::new_assignment_expression(
             SPAN,
             AssignmentOperator::Assign,
             target,
-            object_create,
+            init_node,
             &self.ast,
         ));
 
-        for prop in obj_expr.properties {
+        for prop in props {
             match prop {
-                ObjectPropertyKind::ObjectProperty(prop) => exprs.push(self.define(prop, temp)),
                 ObjectPropertyKind::SpreadProperty(spread) => {
                     // `...(cond && { a, b })` -> `cond && (node$0.a = a, node$0.b = b)`
                     let Expression::LogicalExpression(logical_expr) =
@@ -1924,9 +2356,7 @@ impl<'a> LocFieldAdder<'a> {
 
                     let mut assignments = ArenaVec::new_in(&self.ast);
                     for prop in obj_expr.unbox().properties {
-                        let ObjectPropertyKind::ObjectProperty(prop) = prop else {
-                            panic!("Unsupported spread in object literal");
-                        };
+                        assert!(!prop.is_spread(), "Unsupported spread in object literal");
                         assignments.push(self.define(prop, temp));
                     }
                     let right = if assignments.len() == 1 {
@@ -1942,6 +2372,7 @@ impl<'a> LocFieldAdder<'a> {
                         &self.ast,
                     ));
                 }
+                prop => exprs.push(self.define(prop, temp)),
             }
         }
 
@@ -1949,24 +2380,46 @@ impl<'a> LocFieldAdder<'a> {
         Expression::new_sequence_expression(SPAN, exprs, &self.ast)
     }
 
+    /// Check if object literal is an AST node object.
+    ///
+    /// AST node objects have `type` as first property, and a `range` field
+    /// (`...(RANGE && { range: [start, end] })`).
+    fn is_ast_node(obj_expr: &ObjectExpression<'a>) -> bool {
+        // Check first field is `type`
+        if !matches!(
+            obj_expr.properties.first(),
+            Some(ObjectPropertyKind::ObjectProperty(prop))
+                if matches!(&prop.key, PropertyKey::StaticIdentifier(id) if id.name == "type")
+        ) {
+            return false;
+        }
+
+        // Check has range field
+        obj_expr.properties[1..].iter().any(|prop| {
+            if let ObjectPropertyKind::SpreadProperty(spread) = prop
+                && let Expression::ParenthesizedExpression(paren_expr) = &spread.argument
+                && let Expression::LogicalExpression(logical_expr) = &paren_expr.expression
+                && logical_expr.operator == LogicalOperator::And
+                && let Expression::Identifier(ident) = &logical_expr.left
+                && ident.name == "RANGE"
+            {
+                true
+            } else {
+                false
+            }
+        })
+    }
+
     /// Create expression which defines property `prop` on temp var `temp`.
     ///
     /// * `foo: value` -> `node$0.foo = value`
     /// * `get foo() {}` ->
     ///   `Object.defineProperty(node$0, 'foo', { get() {}, enumerable: true, configurable: true })`
-    fn define(&self, prop: ArenaBox<'a, ObjectProperty<'a>>, temp: Ident<'a>) -> Expression<'a> {
-        assert!(!prop.computed && !prop.method, "Unsupported property in object literal");
-        let PropertyKey::StaticIdentifier(key) = &prop.key else {
-            panic!("Unsupported property in object literal");
-        };
-        let key_name = key.name.as_str();
-        // Assigning these would hit a getter / setter on prototype chain, instead of defining a property
-        assert!(!matches!(key_name, "loc" | "__proto__"), "Unsupported property `{key_name}`");
-
-        match prop.kind {
-            PropertyKind::Init => {
+    fn define(&self, prop: ObjectPropertyKind<'a>, temp: Ident<'a>) -> Expression<'a> {
+        match prop {
+            ObjectPropertyKind::ObjectProperty(prop) => {
                 let ObjectProperty { key, value, .. } = prop.unbox();
-                let PropertyKey::StaticIdentifier(key) = key else { unreachable!() };
+                let key = Self::define_key(key);
                 let target = AssignmentTarget::new_static_member_expression(
                     SPAN,
                     Expression::new_identifier(SPAN, temp, &self.ast),
@@ -1982,16 +2435,21 @@ impl<'a> LocFieldAdder<'a> {
                     &self.ast,
                 )
             }
-            PropertyKind::Get => {
+            ObjectPropertyKind::MethodProperty(prop) => {
+                let ObjectMethodProperty { kind, key, value, .. } = prop.unbox();
+                match kind {
+                    ObjectMethodKind::Get => {}
+                    ObjectMethodKind::Method => panic!("Unsupported property in object literal"),
+                    ObjectMethodKind::Set => panic!("Unsupported setter in object literal"),
+                }
+                let key_name = Self::define_key(key).name.as_str();
+
                 // Same attributes as a getter in an object literal
-                let descriptor_prop = |name, value, method| {
+                let descriptor_prop = |name, value| {
                     ObjectPropertyKind::new_object_property(
                         SPAN,
-                        PropertyKind::Init,
                         PropertyKey::new_static_identifier(SPAN, name, &self.ast),
                         value,
-                        method,
-                        false,
                         false,
                         &self.ast,
                     )
@@ -2000,16 +2458,20 @@ impl<'a> LocFieldAdder<'a> {
                     SPAN,
                     ArenaVec::from_iter_in(
                         [
-                            descriptor_prop("get", prop.unbox().value, true),
+                            ObjectPropertyKind::new_method_property(
+                                SPAN,
+                                ObjectMethodKind::Method,
+                                PropertyKey::new_static_identifier(SPAN, "get", &self.ast),
+                                value,
+                                &self.ast,
+                            ),
                             descriptor_prop(
                                 "enumerable",
                                 Expression::new_boolean_literal(SPAN, true, &self.ast),
-                                false,
                             ),
                             descriptor_prop(
                                 "configurable",
                                 Expression::new_boolean_literal(SPAN, true, &self.ast),
-                                false,
                             ),
                         ],
                         &self.ast,
@@ -2037,72 +2499,64 @@ impl<'a> LocFieldAdder<'a> {
                     &self.ast,
                 )
             }
-            PropertyKind::Set => panic!("Unsupported setter in object literal"),
+            ObjectPropertyKind::SpreadProperty(_) => {
+                panic!("Unsupported spread in object literal")
+            }
         }
+    }
+
+    fn define_key(key: PropertyKey<'a>) -> ArenaBox<'a, IdentifierName<'a>> {
+        let PropertyKey::StaticIdentifier(key) = key else {
+            panic!("Unsupported property in object literal");
+        };
+        let key_name = key.name.as_str();
+        // Assigning these would hit a getter / setter on prototype chain, instead of defining a property
+        assert!(!matches!(key_name, "loc" | "__proto__"), "Unsupported property `{key_name}`");
+        key
     }
 }
 
 impl<'a> VisitMut<'a> for LocFieldAdder<'a> {
     fn visit_function(&mut self, func: &mut Function<'a>, flags: ScopeFlags) {
-        let depth = mem::take(&mut self.depth);
-        let temp_count = self.temp_count.replace(0);
-
+        let outer = self.enter_function();
         walk_mut::walk_function(self, func, flags);
-
-        // Declare temp vars at start of function (`let node$0, node$1;`)
-        let count = self.temp_count.unwrap();
-        if count > 0 {
-            let declarations = ArenaVec::from_iter_in(
-                (0..count).map(|index| {
-                    VariableDeclarator::new(
-                        SPAN,
-                        BindingPattern::new_binding_identifier(
-                            SPAN,
-                            self.temp_name(index),
-                            &self.ast,
-                        ),
-                        None,
-                        None,
-                        false,
-                        &self.ast,
-                    )
-                }),
-                &self.ast,
-            );
-            let decl = Statement::new_variable_declaration(
-                SPAN,
-                VariableDeclarationKind::Let,
-                declarations,
-                false,
-                &self.ast,
-            );
+        if let Some(decl) = self.exit_function(outer) {
             func.body.as_mut().unwrap().statements.insert(0, decl);
         }
+    }
 
-        self.depth = depth;
-        self.temp_count = temp_count;
+    fn visit_arrow_function_expression(&mut self, func: &mut ArrowFunctionExpression<'a>) {
+        let outer = self.enter_function();
+        walk_mut::walk_arrow_function_expression(self, func);
+        if let Some(decl) = self.exit_function(outer) {
+            if let ArrowFunctionBody::FunctionBody(body) = &mut func.body {
+                body.statements.insert(0, decl);
+            } else {
+                // Convert expression body to block body, to make room for temp vars declaration.
+                // `() => expr` -> `() => { let node$0; return expr; }`.
+                func.body.replace_with(|body| {
+                    let ret = Statement::new_return_statement(
+                        SPAN,
+                        Some(body.into_expression()),
+                        &self.ast,
+                    );
+                    ArrowFunctionBody::new_function_body(
+                        SPAN,
+                        [],
+                        ArenaVec::from_array_in([decl, ret], &self.ast),
+                        &self.ast,
+                    )
+                });
+            }
+        }
     }
 
     fn visit_expression(&mut self, expr: &mut Expression<'a>) {
-        // Check if expression is object with `range` field (`...(RANGE && { range: [start, end] })`)
         let Expression::ObjectExpression(obj_expr) = expr else {
             walk_mut::walk_expression(self, expr);
             return;
         };
-        let has_range_field = obj_expr.properties.iter().any(|prop| {
-            if let ObjectPropertyKind::SpreadProperty(spread) = prop
-                && let Expression::ParenthesizedExpression(paren_expr) = &spread.argument
-                && let Expression::LogicalExpression(logical_expr) = &paren_expr.expression
-                && logical_expr.operator == LogicalOperator::And
-                && let Expression::Identifier(ident) = &logical_expr.left
-                && ident.name == "RANGE"
-            {
-                true
-            } else {
-                false
-            }
-        });
-        if !has_range_field {
+        if !Self::is_ast_node(obj_expr) {
             walk_mut::walk_expression(self, expr);
             return;
         }

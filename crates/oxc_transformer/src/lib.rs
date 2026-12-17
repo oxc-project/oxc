@@ -40,7 +40,7 @@ mod typescript;
 mod decorator;
 mod plugins;
 
-use common::Common;
+use common::{Common, class_transform::ClassTransform};
 use context::TraverseCtx;
 use decorator::Decorator;
 use es2015::ES2015;
@@ -135,8 +135,9 @@ impl<'a> Transformer<'a> {
         program: &mut Program<'a>,
     ) -> TransformerReturn {
         let allocator = self.allocator;
+        let decorator_mode = self.decorator.mode();
 
-        let ast_builder = AstBuilder::new(allocator);
+        let ast_builder = AstBuilder::from_program(allocator, program);
 
         self.state.source_type = program.source_type;
         self.state.source_text = program.source_text;
@@ -158,12 +159,12 @@ impl<'a> Transformer<'a> {
 
         let mut transformer = TransformerImpl {
             common: Common::new(&self.env),
-            decorator: Decorator::new(self.decorator),
+            decorator: Decorator::new(self.decorator, decorator_mode),
             plugins: Plugins::new(self.plugins),
             x0_typescript: program
                 .source_type
                 .is_typescript()
-                .then(|| TypeScript::new(&self.typescript, &self.state)),
+                .then(|| TypeScript::new(&self.typescript, decorator_mode, &self.state)),
             x1_jsx: Jsx::new(
                 self.jsx,
                 self.env.es2018.object_rest_spread,
@@ -176,6 +177,7 @@ impl<'a> Transformer<'a> {
                 self.state.class_transform,
                 !self.typescript.allow_declare_fields
                     || self.typescript.remove_class_fields_without_initializer,
+                decorator_mode.is_legacy(),
             ),
             x2_es2021: ES2021::new(self.env.es2021),
             x2_es2020: ES2020::new(self.env.es2020),
@@ -337,6 +339,12 @@ impl<'a> Traverse<'a, TransformState<'a>> for TransformerImpl<'a> {
     }
 
     fn enter_class(&mut self, class: &mut Class<'a>, ctx: &mut TraverseCtx<'a>) {
+        // Record ownership before decorators or TypeScript rewrite the class.
+        if self.x0_typescript.is_some()
+            || matches!(ctx.state.class_transform, ClassTransform::ClassProperties { .. })
+        {
+            ctx.state.record_class_lowering(class);
+        }
         self.decorator.enter_class(class, ctx);
         if let Some(typescript) = self.x0_typescript.as_mut() {
             typescript.enter_class(class, ctx);
@@ -345,6 +353,8 @@ impl<'a> Traverse<'a, TransformState<'a>> for TransformerImpl<'a> {
 
     fn exit_class(&mut self, class: &mut Class<'a>, ctx: &mut TraverseCtx<'a>) {
         self.decorator.exit_class(class, ctx);
+        // Legacy decorators have taken the decorators off the fields they lowered, so TypeScript
+        // can now remove those fields if they have no initializer.
         if let Some(typescript) = self.x0_typescript.as_mut() {
             typescript.exit_class(class, ctx);
         }

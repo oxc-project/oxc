@@ -367,6 +367,32 @@ pub fn does_pattern_contain_spread_element(pattern: &Pattern) -> bool {
     false
 }
 
+/// Checks live instructions in this function and its nested functions and object methods.
+/// Stops at the first match or error.
+pub fn has_matching_instruction<'a, E>(
+    func: &HirFunction<'a>,
+    env: &Environment<'a>,
+    mut predicate: impl FnMut(&Instruction<'a>) -> Result<bool, E>,
+) -> Result<bool, E> {
+    let mut worklist: SmallVec<[_; 1]> = smallvec::smallvec![func];
+    while let Some(func) = worklist.pop() {
+        for block in func.body.blocks.values() {
+            for &id in &block.instructions {
+                let instr = &func.instructions[id.index()];
+                if predicate(instr)? {
+                    return Ok(true);
+                }
+                if let InstructionValue::FunctionExpression { lowered_func, .. }
+                | InstructionValue::ObjectMethod { lowered_func, .. } = &instr.value
+                {
+                    worklist.push(&env.functions[lowered_func.func]);
+                }
+            }
+        }
+    }
+    Ok(false)
+}
+
 /// Yields successor block IDs (NOT fallthroughs, this is intentional).
 /// Equivalent to TS `eachTerminalSuccessor`.
 pub fn each_terminal_successor(terminal: &Terminal) -> TerminalBlockList {

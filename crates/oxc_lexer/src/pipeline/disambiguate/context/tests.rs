@@ -87,11 +87,12 @@ fn params_take_their_functions_kind(cpu: DynCpu) {
 }
 
 #[test_cpus]
-fn module_goal_keeps_yield_and_await_reserved(cpu: DynCpu) {
-    let ks = kinds_of("var r = await /re/.test(x);", ModuleJS, cpu);
-    assert!(ks.contains(&TokenKind::RegExp), "module keeps await reserved: {ks:?}");
-    let ks = kinds_of("var r = yield /re/;", ModuleJS, cpu);
-    assert!(ks.contains(&TokenKind::RegExp), "module keeps yield reserved: {ks:?}");
+fn module_goal_scopes_yield_and_await(cpu: DynCpu) {
+    regex("var r = await /re/.test(x);", ModuleJS, cpu);
+    regex("function* g() { yield /re/; }", ModuleJS, cpu);
+    division("var r = yield /2/g;", ModuleJS, cpu);
+    division("function f() { return await /2/g; }", ModuleJS, cpu);
+    division("namespace N { let x = await / 2 / 1; }", ModuleTS, cpu);
 }
 
 #[test_cpus]
@@ -243,6 +244,37 @@ fn mult_star_is_not_a_modifier(cpu: DynCpu) {
 }
 
 #[test_cpus]
+fn bodiless_member_signatures_end_the_member(cpu: DynCpu) {
+    regex("class A { m(): void; async n() { await /re/; } }", ScriptTS, cpu);
+    regex("class A { m(); *g() { yield /re/; } }", ScriptTS, cpu);
+    regex("class A { m(): void\n async n() { await /re/; } }", ScriptTS, cpu);
+}
+
+#[test_cpus]
+fn where_class_fields_end(cpu: DynCpu) {
+    regex("class A { x\n*g() { yield /re/; } }", ScriptJS, cpu);
+    regex("class A { x = () => {}\nasync m() { await /re/; } }", ScriptJS, cpu);
+    regex("class A { x?\n*g() { yield /re/; } }", ScriptTS, cpu);
+    regex("class A { x = c ? () => {} : async () => { await /re/; }; }", ScriptJS, cpu);
+}
+
+#[test_cpus]
+fn decorators_keep_member_modifiers(cpu: DynCpu) {
+    regex("class A { @dec async m() { await /re/; } }", ScriptJS, cpu);
+    regex("class A { @a.b() async m() { await /re/; } }", ScriptJS, cpu);
+    regex("class A { @dec *g() { yield /re/; } }", ScriptJS, cpu);
+    division("class A { @dec x; y = function () {} / 2; }", ScriptJS, cpu);
+}
+
+#[test_cpus]
+fn generic_async_arrows(cpu: DynCpu) {
+    regex("const f = async <T>(x: T) => { await /re/; };", ScriptTS, cpu);
+    regex("const f = async <T,>(x: T) => { await /re/; };", ScriptTSX, cpu);
+    regex("async function f() { x = async < b\nawait /re/; }", ScriptTS, cpu);
+    division("var x = async < b > /2/g;", ScriptTS, cpu);
+}
+
+#[test_cpus]
 fn bigint_and_escaped_method_names(cpu: DynCpu) {
     regex("var o = { *1n() { yield /re/ } };", ScriptJS, cpu);
     regex("var o = { *\\u0066oo() { yield /re/ } };", ScriptJS, cpu);
@@ -289,4 +321,109 @@ fn walk_crosses_return_types_and_type_parameters(cpu: DynCpu) {
     regex("switch (async function f(): typeof import('m') { await /}/; }) {}", ScriptTS, cpu);
     division("x = function (): T { var await = 1; return await /2/g; };", ScriptTS, cpu);
     division("x = (): T => { var await = 1; return await /2/g; };", ScriptTS, cpu);
+}
+
+#[test_cpus]
+fn for_head_declarations_are_not_anchors(cpu: DynCpu) {
+    regex("for (\nconst x\nof /re/g.exec(s)) {}", ScriptJS, cpu);
+    division("for (\nvar x in {} / 2 /g) {}", ScriptJS, cpu);
+    division("for (;function f(){} / 2 /g;) break;", ScriptJS, cpu);
+    division("for (x;\nclass C {} / 2 /g;) break;", ScriptJS, cpu);
+    division("for (;;async function f(){} / 2 /g) break;", ScriptJS, cpu);
+}
+
+#[test_cpus]
+fn class_members_named_by_keywords_are_not_anchors(cpu: DynCpu) {
+    division("class A { x = 1;function\n y = {} / 2 /g }", ScriptJS, cpu);
+    division("class A { m() {}class\n y = {} / 2 /g }", ScriptJS, cpu);
+    division("class A { x;import\n y = {} / 2 /g }", ScriptJS, cpu);
+    division("class A { x;export\n *g() {} y = {} / 2 /g }", ScriptJS, cpu);
+}
+
+#[test_cpus]
+fn jsx_expression_containers_are_not_anchors(cpu: DynCpu) {
+    division("x = <div>{function f(){} / 2 /g}</div>", ScriptTSX, cpu);
+    division("x = <div a={class C {} / 2 /g} />", ScriptTSX, cpu);
+    division("x = <div>text{async function f(){} / 2 /g}</div>", ScriptTSX, cpu);
+    division("x = <X export function a={function(){} / 2 /g} />", ScriptTSX, cpu);
+}
+
+#[test_cpus]
+fn template_heads_and_yield_star_end_the_previous_keyword(cpu: DynCpu) {
+    division("function f(){ return `${\n{} / 2 /g}` }", ScriptJS, cpu);
+    division("function f(){ throw `${a}${\n{} / 2 /g}` }", ScriptJS, cpu);
+    division("function* g(){ yield*\n{} / 2 /g }", ScriptJS, cpu);
+    division("function* g(){ yield*\nclass {} / 2 /g }", ScriptJS, cpu);
+    division("x = () => `${ {} / 2 /g }`", ScriptJS, cpu);
+}
+
+#[test_cpus]
+fn bare_yield_before_a_line_break_ends_only_itself(cpu: DynCpu) {
+    division("function* g(){ x = a ? yield\n : {} / 2 /g }", ScriptJS, cpu);
+    regex("function* g(){ var a = yield\n, b\n/re/g.test(s) }", ScriptJS, cpu);
+}
+
+#[test_cpus]
+fn export_clause_without_from_ends_its_declaration(cpu: DynCpu) {
+    regex("var x;\nexport { x }\nlet y\n/re/g.test(s);", ModuleJS, cpu);
+    regex("var x;\nexport { x }\nfunction f(){} /re/g.test(s);", ModuleJS, cpu);
+    division("var x;\nexport { x }\n+ function(){} / 2 /g", ModuleJS, cpu);
+    regex("export type { T }\nlet y\n/re/g.test(s);", ModuleTS, cpu);
+}
+
+#[test_cpus]
+fn module_declarations_go_on_across_line_breaks(cpu: DynCpu) {
+    regex("import x from 'm'\nwith { type: 'json' }\n/re/g.test(s);", ModuleJS, cpu);
+    regex("export * from 'm'\nwith { type: 'json' }\n/re/g.test(s);", ModuleJS, cpu);
+    regex("import x\nfrom 'm'\n/re/g.test(s);", ModuleJS, cpu);
+    regex("export * as ns\nfrom 'm'\n/re/g.test(s);", ModuleJS, cpu);
+    regex("import * as\nx from 'm'\n/re/g.test(s);", ModuleJS, cpu);
+    regex("import type\n{ x } from 'm'\n/re/g.test(s);", ModuleTS, cpu);
+}
+
+#[test_cpus]
+fn words_in_module_clauses_are_names(cpu: DynCpu) {
+    regex("export * as default from 'm'\n/re/g.test(s);", ModuleJS, cpu);
+    regex("export * as break from 'm'\n/re/g.test(s);", ModuleJS, cpu);
+    division("export * as function from 'm'\nx = {} / 2 /g", ModuleJS, cpu);
+}
+
+#[test_cpus]
+fn let_before_a_reserved_word_is_a_name(cpu: DynCpu) {
+    division("let\nthis\n/re/g.test(s);", ScriptJS, cpu);
+    division("let\nnew X\n/re/g.test(s);", ScriptJS, cpu);
+    division("let\nin x\n/re/g.test(s);", ScriptJS, cpu);
+}
+
+#[test_cpus]
+fn let_in_a_single_statement_body_is_a_name(cpu: DynCpu) {
+    division("if (a) let\nx\n/re/g.test(s);", ScriptJS, cpu);
+    division("if (a) b; else let\nx\n/re/g.test(s);", ScriptJS, cpu);
+    division("for (;;) let\nx\n/re/g.test(s);", ScriptJS, cpu);
+    division("a: let\nx\n/re/g.test(s);", ScriptJS, cpu);
+    regex("do {} while (a)\nlet\nx\n/re/g.test(s);", ScriptJS, cpu);
+    regex("if (a) let\nx\n/re/g.test(s);", ScriptTS, cpu);
+}
+
+#[test_cpus]
+fn export_default_reaches_only_the_next_token(cpu: DynCpu) {
+    division("export default a ? function(){} / 2 /g : b;", ModuleJS, cpu);
+    division("export default (function(){} / 2 /g);", ModuleJS, cpu);
+    division("export default new class {} / 2 /g;", ModuleJS, cpu);
+    regex("export default async function f(){} /re/g.test(s)", ModuleJS, cpu);
+}
+
+#[test_cpus]
+fn decorators_decide_only_the_class_they_decorate(cpu: DynCpu) {
+    division("class A { @dec x = function(){} / 2 /g }", ScriptTS, cpu);
+    division("@(class {} / 2 /g) class C {}", ScriptTS, cpu);
+    division("@a(function(){} / 2 /g) class C {}", ScriptTS, cpu);
+    division("x = @dec\nclass {} / 2 /g", ScriptTS, cpu);
+    division("x = @a(class {}) class {} / 2 /g", ScriptTS, cpu);
+}
+
+#[test_cpus]
+fn using_declares_in_javascript(cpu: DynCpu) {
+    regex("async function f() { for (await using of of /re/) {} }", ScriptJS, cpu);
+    regex("for (await using of of /re/) {}", ModuleJS, cpu);
 }

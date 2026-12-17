@@ -3,8 +3,8 @@
 //! The methods defined here are the ones which every CPU type has.
 //! Each method chooses its implementation depending on the CPU type, using [`cpu_select!`].
 //!
-//! [`avx2`] and [`neon`] modules add further methods which are exclusive to specific
-//! CPU feature sets, e.g. [`movemask`] on x86_64.
+//! [`avx2`], [`neon`] and [`simd128`] modules add further methods which are exclusive
+//! to specific CPU feature sets, e.g. [`movemask`] on x86_64 and wasm32.
 //!
 //! On x86_64, these are 128-bit operations, so the intrinsics are from SSE2 to SSE4.1,
 //! which every CPU with AVX2 supports.
@@ -13,6 +13,7 @@
 //!
 //! [`avx2`]: super::avx2
 //! [`neon`]: super::neon
+//! [`simd128`]: super::simd128
 //! [`movemask`]: Vec128::movemask
 
 // These methods must be inlined to get the `target_feature`s of the functions calling them,
@@ -21,10 +22,12 @@
 
 use std::ops::{BitAnd, BitAndAssign, BitOr, BitOrAssign, BitXor, BitXorAssign, Not};
 
+#[cfg(target_arch = "wasm32")]
+use std::arch::wasm32::*;
 #[cfg(target_arch = "aarch64")]
-use std::arch::aarch64::*;
+use std::arch::{aarch64::*, asm};
 #[cfg(target_arch = "x86_64")]
-use std::arch::x86_64::*;
+use std::arch::{asm, x86_64::*};
 
 use super::{
     CpuSimd, VecData128,
@@ -37,7 +40,10 @@ use super::{
 ///
 /// Holds a `C: CpuSimd`, so a vector can only exist if the CPU supports that feature set.
 /// `C` is zero-sized, so [`Vec128`] is the same size as the type it wraps.
-#[cfg_attr(not(any(target_arch = "x86_64", target_arch = "aarch64")), expect(dead_code))]
+#[cfg_attr(
+    not(any(target_arch = "x86_64", target_arch = "aarch64", target_arch = "wasm32")),
+    expect(dead_code)
+)]
 #[derive(Clone, Copy)]
 #[must_use]
 pub struct Vec128<C: CpuSimd> {
@@ -47,7 +53,7 @@ pub struct Vec128<C: CpuSimd> {
 
 /// The platform's SIMD type, which [`Vec128`] methods work with.
 ///
-/// [`__m128i`] on x86_64, and [`uint8x16_t`] on aarch64.
+/// [`__m128i`] on x86_64, [`uint8x16_t`] on aarch64, and [`v128`] on wasm32.
 ///
 /// It doesn't depend on the CPU type, because only one CPU type's vectors can exist
 /// on each platform. See [`CpuSimd`].
@@ -55,16 +61,18 @@ pub struct Vec128<C: CpuSimd> {
 /// On other platforms, a [`Vec128`] can never be created, and this type is a [`VecData128`],
 /// which has the same size and alignment.
 ///
-/// Both [`__m128i`] and [`uint8x16_t`] are 16 bytes, aligned on 16, so a [`Vec128`]
+/// [`__m128i`], [`uint8x16_t`] and [`v128`] are all 16 bytes, aligned on 16, so a [`Vec128`]
 /// can store this type directly, and its layout is the same on every platform.
 /// [`Vec256`]'s separate storage type is not required here.
 ///
 /// [`__m128i`]: https://doc.rust-lang.org/std/arch/x86_64/struct.__m128i.html
 /// [`uint8x16_t`]: https://doc.rust-lang.org/std/arch/aarch64/struct.uint8x16_t.html
+/// [`v128`]: https://doc.rust-lang.org/std/arch/wasm32/struct.v128.html
 /// [`Vec256`]: super::Vec256
 type Vec128Inner = cfg_select! {
     target_arch = "x86_64" => __m128i,
     target_arch = "aarch64" => uint8x16_t,
+    target_arch = "wasm32" => v128,
     _ => VecData128,
 };
 
@@ -76,8 +84,12 @@ impl<C: CpuSimd> Vec128<C> {
     /// Create a [`Vec128`] wrapping `inner`.
     ///
     /// Internal method only.
-    /// `pub(super)` so that `Vec256` methods and the `avx2` and `neon` modules can use it.
-    #[cfg_attr(not(any(target_arch = "x86_64", target_arch = "aarch64")), expect(dead_code))]
+    /// `pub(super)` so that `Vec256` methods and the `avx2`, `neon` and `simd128` modules
+    /// can use it.
+    #[cfg_attr(
+        not(any(target_arch = "x86_64", target_arch = "aarch64", target_arch = "wasm32")),
+        expect(dead_code)
+    )]
     #[inline(always)]
     pub(super) fn new(inner: Vec128Inner, cpu: C) -> Self {
         Self { inner, cpu }
@@ -86,8 +98,12 @@ impl<C: CpuSimd> Vec128<C> {
     /// Get the platform's SIMD type which this [`Vec128`] wraps.
     ///
     /// Internal method only.
-    /// `pub(super)` so that `Vec256` methods and the `avx2` and `neon` modules can use it.
-    #[cfg_attr(not(any(target_arch = "x86_64", target_arch = "aarch64")), expect(dead_code))]
+    /// `pub(super)` so that `Vec256` methods and the `avx2`, `neon` and `simd128` modules
+    /// can use it.
+    #[cfg_attr(
+        not(any(target_arch = "x86_64", target_arch = "aarch64", target_arch = "wasm32")),
+        expect(dead_code)
+    )]
     #[inline(always)]
     pub(super) fn inner(self) -> Vec128Inner {
         self.inner
@@ -124,6 +140,9 @@ impl<C: CpuSimd> Vec128<C> {
                 // SAFETY: `Neon` arm only runs if `cpu` is a `Neon`, so CPU supports Neon
                 Self::new(unsafe { vdupq_n_u8(n) }, cpu)
             }
+            Simd128 => {
+                Self::new(u8x16_splat(n), cpu)
+            }
             _ => unused!(n, cpu)
         })
     }
@@ -140,6 +159,9 @@ impl<C: CpuSimd> Vec128<C> {
             Neon => {
                 // SAFETY: `Neon` arm only runs if `cpu` is a `Neon`, so CPU supports Neon
                 Self::new(unsafe { vreinterpretq_u8_u32(vdupq_n_u32(n)) }, cpu)
+            }
+            Simd128 => {
+                Self::new(u32x4_splat(n), cpu)
             }
             _ => unused!(n, cpu)
         })
@@ -167,7 +189,7 @@ impl<C: CpuSimd> Vec128<C> {
                 Self::new(unsafe { _mm_load_si128(ptr) }, cpu)
             }
             _ => {
-                // Neon has no separate aligned load instruction,
+                // Neon and SIMD128 have no separate aligned load instruction,
                 // so this is the same as `load_unaligned`.
                 // SAFETY: Caller guarantees `ptr` is valid for reading 16 bytes.
                 unsafe { Self::load_unaligned(ptr, cpu) }
@@ -197,6 +219,15 @@ impl<C: CpuSimd> Vec128<C> {
                 // `Neon` arm only runs if `cpu` is a `Neon`, so CPU supports Neon.
                 Self::new(unsafe { vld1q_u8(ptr) }, cpu)
             }
+            Simd128 => {
+                #[expect(clippy::cast_ptr_alignment, reason = "intrinsic doesn't need alignment")]
+                let ptr = ptr.cast::<v128>();
+
+                // SAFETY: Caller guarantees `ptr` is valid for reading 16 bytes.
+                // `v128_load` has no alignment requirement.
+                // `Simd128` arm only runs if `cpu` is a `Simd128`, so CPU supports SIMD128.
+                Self::new(unsafe { v128_load(ptr) }, cpu)
+            }
             _ => unused!(ptr, cpu)
         })
     }
@@ -223,6 +254,15 @@ impl<C: CpuSimd> Vec128<C> {
                 // SAFETY: Caller guarantees `ptr` is valid for reading 8 bytes.
                 // `Neon` arm only runs if `cpu` is a `Neon`, so CPU supports Neon.
                 Self::new(unsafe { vcombine_u8(vld1_u8(ptr), vdup_n_u8(0)) }, cpu)
+            }
+            Simd128 => {
+                #[expect(clippy::cast_ptr_alignment, reason = "intrinsic doesn't need alignment")]
+                let ptr = ptr.cast::<u64>();
+
+                // SAFETY: Caller guarantees `ptr` is valid for reading 8 bytes.
+                // `v128_load64_zero` has no alignment requirement.
+                // `Simd128` arm only runs if `cpu` is a `Simd128`, so CPU supports SIMD128.
+                Self::new(unsafe { v128_load64_zero(ptr) }, cpu)
             }
             _ => unused!(ptr, cpu)
         })
@@ -277,7 +317,7 @@ impl<C: CpuSimd> Vec128<C> {
                 unsafe { _mm_store_si128(ptr, self.inner()) }
             }
             _ => {
-                // Neon has no separate aligned store instruction,
+                // Neon and SIMD128 have no separate aligned store instruction,
                 // so this is the same as `store_unaligned`.
                 // SAFETY: Caller guarantees `ptr` is valid for writing 16 bytes.
                 unsafe { self.store_unaligned(ptr) }
@@ -308,6 +348,16 @@ impl<C: CpuSimd> Vec128<C> {
                 // SAFETY: Caller guarantees `ptr` is valid for writing 16 bytes.
                 unsafe { ptr.cast::<uint8x16_t>().write_unaligned(self.inner()) }
             }
+            Simd128 => {
+                #[expect(clippy::cast_ptr_alignment, reason = "intrinsic doesn't need alignment")]
+                let ptr = ptr.cast::<v128>();
+
+                // SAFETY: Caller guarantees `ptr` is valid for writing 16 bytes.
+                // `v128_store` has no alignment requirement.
+                // `Simd128` arm only runs if `self` is a `Vec128<Simd128>`,
+                // so CPU supports SIMD128.
+                unsafe { v128_store(ptr, self.inner()) }
+            }
             _ => unused!(self, ptr)
         });
     }
@@ -334,6 +384,16 @@ impl<C: CpuSimd> Vec128<C> {
                 // `Neon` arm only runs if `self` is a `Vec128<Neon>`, so CPU supports Neon.
                 unsafe { vst1_u8(ptr, vget_low_u8(self.inner())) }
             }
+            Simd128 => {
+                #[expect(clippy::cast_ptr_alignment, reason = "intrinsic doesn't need alignment")]
+                let ptr = ptr.cast::<u64>();
+
+                // SAFETY: Caller guarantees `ptr` is valid for writing 8 bytes.
+                // `v128_store64_lane` has no alignment requirement.
+                // `Simd128` arm only runs if `self` is a `Vec128<Simd128>`,
+                // so CPU supports SIMD128.
+                unsafe { v128_store64_lane::<0>(self.inner(), ptr) }
+            }
             _ => unused!(self, ptr)
         });
     }
@@ -346,10 +406,10 @@ impl<C: CpuSimd> Vec128<C> {
         unsafe { self.store(dst.as_mut_ptr()) };
     }
 
-    /// Write a Vec128 to 16 bytes, with no alignment requirement.
+    /// Write a [`Vec128`] to 16 bytes, with no alignment requirement.
     #[inline(always)]
     pub fn write_unaligned(self, dst: &mut [u8; 16]) {
-        // SAFETY: dst is valid for writing 16 bytes.
+        // SAFETY: `dst` is valid for writing 16 bytes
         unsafe { self.store_unaligned(dst.as_mut_ptr()) };
     }
 }
@@ -364,6 +424,9 @@ impl<C: CpuSimd> Vec128<C> {
                 // SAFETY: `Avx2` arm only runs if `self` is a `Vec128<Avx2>`, so CPU supports AVX2,
                 // which includes SSE4.1
                 unsafe { _mm_testz_si128(self.inner(), self.inner()) != 0 }
+            }
+            Simd128 => {
+                !v128_any_true(self.inner())
             }
             _ => {
                 // Neon has no equivalent of x86's `ptest`, so combine the 2 halves,
@@ -395,6 +458,10 @@ impl<C: CpuSimd> Vec128<C> {
                 // SAFETY: `Neon` arm only runs if `self` is a `Vec128<Neon>`, so CPU supports Neon
                 Self::new(unsafe { vandq_u8(self.inner(), other.inner()) }, self.cpu())
             }
+            Simd128 => {
+                let other = other.into_vec128(self.cpu());
+                Self::new(v128_and(self.inner(), other.inner()), self.cpu())
+            }
             _ => unused!(self, other)
         })
     }
@@ -413,6 +480,10 @@ impl<C: CpuSimd> Vec128<C> {
                 let other = other.into_vec128(self.cpu());
                 // SAFETY: `Neon` arm only runs if `self` is a `Vec128<Neon>`, so CPU supports Neon
                 Self::new(unsafe { vorrq_u8(self.inner(), other.inner()) }, self.cpu())
+            }
+            Simd128 => {
+                let other = other.into_vec128(self.cpu());
+                Self::new(v128_or(self.inner(), other.inner()), self.cpu())
             }
             _ => unused!(self, other)
         })
@@ -433,6 +504,10 @@ impl<C: CpuSimd> Vec128<C> {
                 // SAFETY: `Neon` arm only runs if `self` is a `Vec128<Neon>`, so CPU supports Neon
                 Self::new(unsafe { veorq_u8(self.inner(), other.inner()) }, self.cpu())
             }
+            Simd128 => {
+                let other = other.into_vec128(self.cpu());
+                Self::new(v128_xor(self.inner(), other.inner()), self.cpu())
+            }
             _ => unused!(self, other)
         })
     }
@@ -442,6 +517,13 @@ impl<C: CpuSimd> Vec128<C> {
     /// `BITS` must be between 1 and 15 (inclusive).
     #[inline(always)]
     pub fn shl_u16<const BITS: i32>(self) -> Self {
+        // Shift counts each CPU allows:
+        // - AVX2: 0 to 255. 16 or more gives 0.
+        // - Neon: 0 to 15.
+        // - SIMD128: Any, but it's taken modulo 16.
+        // 0 is pointless (no-op), and 16 or more differs between CPUs, so only allow 1 to 15.
+        const { assert!(BITS >= 1 && BITS <= 15, "`BITS` must be 1 to 15") };
+
         cpu_select!(self.cpu(), {
             Avx2 => {
                 // SAFETY: `Avx2` arm only runs if `self` is a `Vec128<Avx2>`, so CPU supports AVX2,
@@ -456,6 +538,9 @@ impl<C: CpuSimd> Vec128<C> {
                 };
                 Self::new(inner, self.cpu())
             }
+            Simd128 => {
+                Self::new(u16x8_shl(self.inner(), BITS.cast_unsigned()), self.cpu())
+            }
             _ => unused!(self)
         })
     }
@@ -465,6 +550,13 @@ impl<C: CpuSimd> Vec128<C> {
     /// `BITS` must be between 1 and 15 (inclusive).
     #[inline(always)]
     pub fn shr_u16<const BITS: i32>(self) -> Self {
+        // Shift counts each CPU allows:
+        // - AVX2: 0 to 255. 16 or more gives 0.
+        // - Neon: 1 to 16. 16 gives 0.
+        // - SIMD128: Any, but it's taken modulo 16.
+        // 0 is pointless (no-op), and 16 or more differs between CPUs, so only allow 1 to 15.
+        const { assert!(BITS >= 1 && BITS <= 15, "`BITS` must be 1 to 15") };
+
         cpu_select!(self.cpu(), {
             Avx2 => {
                 // SAFETY: `Avx2` arm only runs if `self` is a `Vec128<Avx2>`, so CPU supports AVX2,
@@ -478,6 +570,9 @@ impl<C: CpuSimd> Vec128<C> {
                     vreinterpretq_u8_u16(shifted)
                 };
                 Self::new(inner, self.cpu())
+            }
+            Simd128 => {
+                Self::new(u16x8_shr(self.inner(), BITS.cast_unsigned()), self.cpu())
             }
             _ => unused!(self)
         })
@@ -502,6 +597,10 @@ impl<C: CpuSimd> Vec128<C> {
                 // SAFETY: `Neon` arm only runs if `self` is a `Vec128<Neon>`, so CPU supports Neon
                 Self::new(unsafe { vaddq_u8(self.inner(), other.inner()) }, self.cpu())
             }
+            Simd128 => {
+                let other = other.into_vec128(self.cpu());
+                Self::new(u8x16_add(self.inner(), other.inner()), self.cpu())
+            }
             _ => unused!(self, other)
         })
     }
@@ -521,6 +620,10 @@ impl<C: CpuSimd> Vec128<C> {
                 let other = other.into_vec128(self.cpu());
                 // SAFETY: `Neon` arm only runs if `self` is a `Vec128<Neon>`, so CPU supports Neon
                 Self::new(unsafe { vqaddq_u8(self.inner(), other.inner()) }, self.cpu())
+            }
+            Simd128 => {
+                let other = other.into_vec128(self.cpu());
+                Self::new(u8x16_add_sat(self.inner(), other.inner()), self.cpu())
             }
             _ => unused!(self, other)
         })
@@ -542,6 +645,10 @@ impl<C: CpuSimd> Vec128<C> {
                 // SAFETY: `Neon` arm only runs if `self` is a `Vec128<Neon>`, so CPU supports Neon
                 Self::new(unsafe { vsubq_u8(self.inner(), other.inner()) }, self.cpu())
             }
+            Simd128 => {
+                let other = other.into_vec128(self.cpu());
+                Self::new(u8x16_sub(self.inner(), other.inner()), self.cpu())
+            }
             _ => unused!(self, other)
         })
     }
@@ -561,6 +668,10 @@ impl<C: CpuSimd> Vec128<C> {
                 let other = other.into_vec128(self.cpu());
                 // SAFETY: `Neon` arm only runs if `self` is a `Vec128<Neon>`, so CPU supports Neon
                 Self::new(unsafe { vqsubq_u8(self.inner(), other.inner()) }, self.cpu())
+            }
+            Simd128 => {
+                let other = other.into_vec128(self.cpu());
+                Self::new(u8x16_sub_sat(self.inner(), other.inner()), self.cpu())
             }
             _ => unused!(self, other)
         })
@@ -589,6 +700,10 @@ impl<C: CpuSimd> Vec128<C> {
                 };
                 Self::new(inner, self.cpu())
             }
+            Simd128 => {
+                let other = other.into_vec128(self.cpu());
+                Self::new(u32x4_add(self.inner(), other.inner()), self.cpu())
+            }
             _ => unused!(self, other)
         })
     }
@@ -612,6 +727,10 @@ impl<C: CpuSimd> Vec128<C> {
                 let other = other.into_vec128(self.cpu());
                 // SAFETY: `Neon` arm only runs if `self` is a `Vec128<Neon>`, so CPU supports Neon
                 Self::new(unsafe { vceqq_u8(self.inner(), other.inner()) }, self.cpu())
+            }
+            Simd128 => {
+                let other = other.into_vec128(self.cpu());
+                Self::new(u8x16_eq(self.inner(), other.inner()), self.cpu())
             }
             _ => unused!(self, other)
         })
@@ -644,6 +763,10 @@ impl<C: CpuSimd> Vec128<C> {
                 };
                 Self::new(result, self.cpu())
             }
+            Simd128 => {
+                let other = other.into_vec128(self.cpu());
+                Self::new(i8x16_gt(self.inner(), other.inner()), self.cpu())
+            }
             _ => unused!(self, other)
         })
     }
@@ -662,9 +785,16 @@ impl<C: CpuSimd> Vec128<C> {
 impl<C: CpuSimd> Vec128<C> {
     /// Shift the whole of this [`Vec128`] right by `BYTES` bytes, filling with zeros.
     ///
-    /// Byte `N` moves to byte 0.
+    /// Byte `N` moves to byte 0. `BYTES` must be between 1 and 15 (inclusive).
     #[inline(always)]
     pub fn shr_bytes<const BYTES: i32>(self) -> Self {
+        // Shift counts each CPU allows:
+        // - AVX2: 0 to 255. 16 or more gives 0.
+        // - Neon: 0 to 15.
+        // - SIMD128: 0 to 240. 16 or more gives 0.
+        // 0 is pointless (no-op), and 16 or more differs between CPUs, so only allow 1 to 15.
+        const { assert!(BYTES >= 1 && BYTES <= 15, "`BYTES` must be 1 to 15") };
+
         cpu_select!(self.cpu(), {
             Avx2 => {
                 // SAFETY: `Avx2` arm only runs if `self` is a `Vec128<Avx2>`, so CPU supports AVX2,
@@ -675,6 +805,16 @@ impl<C: CpuSimd> Vec128<C> {
                 let zero = Self::zero(self.cpu());
                 // SAFETY: `Neon` arm only runs if `self` is a `Vec128<Neon>`, so CPU supports Neon
                 Self::new(unsafe { vextq_u8::<BYTES>(self.inner(), zero.inner()) }, self.cpu())
+            }
+            Simd128 => {
+                // `i8x16_shuffle` takes its indices as const generics, which can't be computed
+                // from `BYTES` on stable Rust. Index `BYTES + i` is past the end for the top
+                // `BYTES` bytes, and `u8x16_swizzle` gives 0 for those, so this fills with zeros.
+                #[expect(clippy::cast_possible_truncation, reason = "checked to be 1 to 15 above")]
+                let bytes = BYTES.cast_unsigned() as u8;
+                let iota = u8x16(0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15);
+                let inner = u8x16_swizzle(self.inner(), u8x16_add(iota, u8x16_splat(bytes)));
+                Self::new(inner, self.cpu())
             }
             _ => unused!(self)
         })
@@ -687,7 +827,7 @@ impl<C: CpuSimd> Vec128<C> {
     /// - If `control[i]` is less than 16, `result[i]` is `self[control[i]]`.
     /// - If the top bit of `control[i]` is set, `result[i]` is 0.
     /// - Otherwise, `result[i]` depends on the CPU.
-    ///   It's `self[control[i] & 0x0F]` on AVX2, and 0 on Neon.
+    ///   It's `self[control[i] & 0x0F]` on AVX2, and 0 on Neon and SIMD128.
     ///
     /// Often used as a 16-entry lookup table, with `self` as the table.
     #[inline(always)]
@@ -702,6 +842,9 @@ impl<C: CpuSimd> Vec128<C> {
                 // SAFETY: `Neon` arm only runs if `self` is a `Vec128<Neon>`, so CPU supports Neon
                 Self::new(unsafe { vqtbl1q_u8(self.inner(), control.inner()) }, self.cpu())
             }
+            Simd128 => {
+                Self::new(u8x16_swizzle(self.inner(), control.inner()), self.cpu())
+            }
             _ => unused!(self, control)
         })
     }
@@ -714,7 +857,8 @@ impl<C: CpuSimd> Vec128<C> {
     ///
     /// - AVX2: Each byte comes from `other` if the top bit of the same byte of `mask` is set,
     ///   otherwise from `self`. Other bits of `mask` are ignored.
-    /// - Neon: Each bit comes from `other` if the same bit of `mask` is set, otherwise from `self`.
+    /// - Neon and SIMD128: Each bit comes from `other` if the same bit of `mask` is set,
+    ///   otherwise from `self`.
     #[inline(always)]
     pub fn blend(self, other: impl Operand128<u8, C>, mask: Self) -> Self {
         cpu_select!(self.cpu(), {
@@ -734,6 +878,10 @@ impl<C: CpuSimd> Vec128<C> {
                     unsafe { vbslq_u8(mask.inner(), other.inner(), self.inner()) },
                     self.cpu(),
                 )
+            }
+            Simd128 => {
+                let other = other.into_vec128(self.cpu());
+                Self::new(v128_bitselect(other.inner(), self.inner(), mask.inner()), self.cpu())
             }
             _ => unused!(self, other, mask)
         })
@@ -765,6 +913,10 @@ impl<C: CpuSimd> Vec128<C> {
                 };
                 Self::new(inner, self.cpu())
             }
+            Simd128 => {
+                let inner = u32x4_shuffle::<0, 4, 1, 5>(self.inner(), other.inner());
+                Self::new(inner, self.cpu())
+            }
             _ => unused!(self, other)
         })
     }
@@ -792,6 +944,10 @@ impl<C: CpuSimd> Vec128<C> {
                 };
                 Self::new(inner, self.cpu())
             }
+            Simd128 => {
+                let inner = u32x4_shuffle::<2, 6, 3, 7>(self.inner(), other.inner());
+                Self::new(inner, self.cpu())
+            }
             _ => unused!(self, other)
         })
     }
@@ -804,6 +960,8 @@ impl<C: CpuSimd> Vec128<C> {
     /// `INDEX` is 0 for the low 8 bytes, or 1 for the high 8 bytes.
     #[inline(always)]
     pub fn get_u64<const INDEX: i32>(self) -> u64 {
+        const { assert!(INDEX == 0 || INDEX == 1, "`INDEX` must be 0 or 1") };
+
         cpu_select!(self.cpu(), {
             Avx2 => {
                 // SAFETY: `Avx2` arm only runs if `self` is a `Vec128<Avx2>`, so CPU supports AVX2,
@@ -813,6 +971,95 @@ impl<C: CpuSimd> Vec128<C> {
             Neon => {
                 // SAFETY: `Neon` arm only runs if `self` is a `Vec128<Neon>`, so CPU supports Neon
                 unsafe { vgetq_lane_u64::<INDEX>(vreinterpretq_u64_u8(self.inner())) }
+            }
+            Simd128 => {
+                // `u64x2_extract_lane` takes its index as a `usize` const generic,
+                // which can't be computed from `INDEX` on stable Rust
+                match INDEX {
+                    0 => u64x2_extract_lane::<0>(self.inner()),
+                    1 => u64x2_extract_lane::<1>(self.inner()),
+                    _ => unreachable!(),
+                }
+            }
+            _ => unused!(self)
+        })
+    }
+}
+
+/// Optimizer control.
+impl<C: CpuSimd> Vec128<C> {
+    /// Hide the value of this [`Vec128`] from the compiler. Compiles to no instructions.
+    ///
+    /// LLVM can't see through the result, so it can't rewrite the operations which use it
+    /// based on what it knows about the value.
+    ///
+    /// Useful where LLVM "optimizes" code in a way that's actually a pessimization.
+    ///
+    /// On wasm32, it does nothing, because `asm!` isn't stable there.
+    #[inline(always)]
+    pub fn opaque(self) -> Self {
+        // Miri does not support `asm!`. `opaque` only affects optimization, so skip it.
+        if cfg!(miri) {
+            return self;
+        }
+
+        cpu_select!(self.cpu(), {
+            Avx2 => {
+                /// Pass `v` through an empty `asm!` block.
+                ///
+                /// A separate function, because an `xmm_reg` operand needs SSE enabled
+                /// in the function containing the `asm!`.
+                #[target_feature(enable = "sse")]
+                #[inline]
+                fn opaque_inner(mut v: __m128i) -> __m128i {
+                    // SAFETY: The `asm!` block is empty, so it doesn't access memory
+                    // or change any state
+                    unsafe {
+                        // The template is only a comment, so it emits no instructions.
+                        // It contains `{0}` in a comment because `asm!` requires every operand
+                        // to appear somewhere in the template.
+                        asm!(
+                            "/* {0} */",
+                            inout(xmm_reg) v,
+                            options(pure, nomem, nostack, preserves_flags),
+                        );
+                    }
+                    v
+                }
+
+                // SAFETY: `Avx2` arm only runs if `self` is a `Vec128<Avx2>`, so CPU supports AVX2,
+                // which includes SSE
+                Self::new(unsafe { opaque_inner(self.inner()) }, self.cpu())
+            }
+            Neon => {
+                /// Pass `v` through an empty `asm!` block.
+                ///
+                /// A separate function, because a `vreg` operand needs Neon enabled
+                /// in the function containing the `asm!`.
+                #[target_feature(enable = "neon")]
+                #[inline]
+                fn opaque_inner(mut v: uint8x16_t) -> uint8x16_t {
+                    // SAFETY: The `asm!` block is empty, so it doesn't access memory
+                    // or change any state
+                    unsafe {
+                        // The template is only a comment, so it emits no instructions.
+                        // It contains `{0:v}` in a comment because `asm!` requires every operand
+                        // to appear somewhere in the template.
+                        asm!(
+                            "/* {0:v} */",
+                            inout(vreg) v,
+                            options(pure, nomem, nostack, preserves_flags),
+                        );
+                    }
+                    v
+                }
+
+                // SAFETY: `Neon` arm only runs if `self` is a `Vec128<Neon>`, so CPU supports Neon
+                Self::new(unsafe { opaque_inner(self.inner()) }, self.cpu())
+            }
+            Simd128 => {
+                // `asm!` isn't stable on wasm32, so the value can't be hidden there
+                self
             }
             _ => unused!(self)
         })

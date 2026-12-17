@@ -22,7 +22,7 @@ init:
 
 # Clone or update submodules
 submodules:
-  node .github/scripts/clone-parallel.mjs
+  node .github/scripts/clone-parallel.mts
   just update-transformer-fixtures
 
 # Install git pre-commit hook to format files
@@ -103,7 +103,7 @@ benchmark:
 
 # Build parser, transform, or minify with profile-guided optimization (or use `all`)
 pgo *args:
-  pnpm node tasks/pgo/pgo.mjs {{args}}
+  pnpm node tasks/pgo/pgo.ts {{args}}
 
 # Run benchmarks for a single component
 benchmark-one *args:

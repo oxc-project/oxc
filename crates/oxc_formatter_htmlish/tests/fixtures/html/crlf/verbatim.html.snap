@@ -48,13 +48,13 @@ second">x</p>
   comment
 -->
   <script>
-    const   a = 1
+  const   a = 1
 
-    foo( a )
-  </script>
+  foo( a )
+</script>
   <style>
-    a { color : red }
-  </style>
+  a { color : red }
+</style>
   <p
     title="first
 second"
@@ -83,13 +83,13 @@ second"
   comment
 -->
   <script>
-    const   a = 1
+  const   a = 1
 
-    foo( a )
-  </script>
+  foo( a )
+</script>
   <style>
-    a { color : red }
-  </style>
+  a { color : red }
+</style>
   <p
     title="first
 second"
@@ -118,13 +118,13 @@ second"
   comment
 -->
   <script>
-    const   a = 1
+  const   a = 1
 
-    foo( a )
-  </script>
+  foo( a )
+</script>
   <style>
-    a { color : red }
-  </style>
+  a { color : red }
+</style>
   <p
     title="first
 second"
@@ -153,13 +153,13 @@ second"
   comment
 -->
   <script>
-    const   a = 1
+  const   a = 1
 
-    foo( a )
-  </script>
+  foo( a )
+</script>
   <style>
-    a { color : red }
-  </style>
+  a { color : red }
+</style>
   <p
     title="first
 second"

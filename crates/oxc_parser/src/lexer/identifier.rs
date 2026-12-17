@@ -344,17 +344,11 @@ impl<'a, C: Config> Lexer<'a, C> {
         // as fast as possible.
         if !next_byte.is_ascii() {
             cold_path();
-            // SAFETY: `after_first` is position after consuming 1 byte, so subtracting 1
-            // makes `start_pos` `source`'s position as it was at start of this function
-            let start_pos = unsafe { after_first.sub(1) };
             self.identifier_tail_unicode(start_pos);
             return Kind::PrivateIdentifier;
         }
         if next_byte == b'\\' {
             cold_path();
-            // SAFETY: `after_first` is position after consuming 1 byte, so subtracting 1
-            // makes `start_pos` `source`'s position as it was at start of this function
-            let start_pos = unsafe { after_first.sub(1) };
             self.identifier_backslash(start_pos, false);
             return Kind::PrivateIdentifier;
         }

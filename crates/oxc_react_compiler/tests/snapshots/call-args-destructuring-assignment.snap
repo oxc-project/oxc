@@ -8,7 +8,7 @@ function Component(props) {
 	let x;
 	if ($[0] === Symbol.for("react.memo_cache_sentinel")) {
 		x = makeObject();
-		x.foo([x] = makeObject());
+		x.foo(([x] = makeObject()));
 		$[0] = x;
 	} else {
 		x = $[0];

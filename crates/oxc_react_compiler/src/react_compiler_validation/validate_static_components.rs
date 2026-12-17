@@ -13,73 +13,129 @@ use rustc_hash::FxHashMap;
 
 use oxc_diagnostics::Diagnostics;
 use oxc_index::IndexSlice;
+use smallvec::SmallVec;
 
 use crate::diagnostics;
-use crate::react_compiler_hir::{FunctionId, HirFunction, IdentifierId, InstructionValue, JsxTag};
+use crate::react_compiler_hir::{
+    FunctionId, HirFunction, IdentifierId, Instruction, InstructionValue, JsxTag, Phi, Terminal,
+};
 use oxc_span::Span;
 
+enum Step<'hir, 'a> {
+    Phi(&'hir Phi<'a>),
+    Instruction(&'hir Instruction<'a>),
+    Return(IdentifierId),
+}
+
+fn steps<'hir, 'a>(func: &'hir HirFunction<'a>) -> impl Iterator<Item = Step<'hir, 'a>> {
+    func.body.blocks.values().flat_map(|block| {
+        let phis = block.phis.iter().map(Step::Phi);
+        let instructions =
+            block.instructions.iter().map(|id| Step::Instruction(&func.instructions[id.index()]));
+        let ret = match &block.terminal {
+            Terminal::Return { value, .. } => Some(Step::Return(value.identifier)),
+            _ => None,
+        };
+        phis.chain(instructions).chain(ret)
+    })
+}
+
 /// Validates that components used in JSX are not dynamically created during render.
-///
 /// Returns the diagnostics found (may be empty).
 /// Called via `env.logErrors()` pattern in Pipeline.ts.
-pub fn validate_static_components(
-    func: &HirFunction,
-    functions: &IndexSlice<FunctionId, [HirFunction]>,
+pub fn validate_static_components<'a>(
+    func: &HirFunction<'a>,
+    functions: &IndexSlice<FunctionId, [HirFunction<'a>]>,
 ) -> Diagnostics {
     let mut error = Diagnostics::new();
     let mut known_dynamic_components: FxHashMap<IdentifierId, Option<Span>> = FxHashMap::default();
+    let mut memo_callbacks = FxHashMap::default();
+    let mut worklist: SmallVec<[_; 1]> = smallvec::smallvec![(steps(func), None)];
 
-    for (_block_id, block) in &func.body.blocks {
-        // Process phis: propagate dynamic component knowledge through phi nodes
-        'phis: for phi in &block.phis {
-            for (_pred, operand) in &phi.operands {
-                if let Some(span) = known_dynamic_components.get(&operand.identifier) {
-                    known_dynamic_components.insert(phi.place.identifier, *span);
-                    continue 'phis;
+    while let Some((steps_iter, call_result)) = worklist.last_mut() {
+        let Some(step) = steps_iter.next() else {
+            worklist.pop();
+            continue;
+        };
+        let instr = match step {
+            Step::Phi(phi) => {
+                for operand in phi.operands.values() {
+                    if let Some(span) = known_dynamic_components.get(&operand.identifier) {
+                        known_dynamic_components.insert(phi.place.identifier, *span);
+                        break;
+                    }
+                }
+                continue;
+            }
+            Step::Return(returned) => {
+                if let Some(result) = *call_result
+                    && let Some(span) = known_dynamic_components.get(&returned).copied()
+                {
+                    known_dynamic_components.entry(result).or_insert(span);
+                }
+                continue;
+            }
+            Step::Instruction(instr) => instr,
+        };
+        let lvalue_id = instr.lvalue.identifier;
+
+        match &instr.value {
+            InstructionValue::FunctionExpression { lowered_func, span, .. } => {
+                let callback = &functions[lowered_func.func];
+                let location = callback.diagnostic_span().or(*span);
+                known_dynamic_components.insert(lvalue_id, location);
+                if callback.is_memo_callback {
+                    memo_callbacks.insert(lvalue_id, callback);
                 }
             }
-        }
-
-        // Process instructions
-        for &instr_id in &block.instructions {
-            let instr = &func.instructions[instr_id.index()];
-            let lvalue_id = instr.lvalue.identifier;
-            let value = &instr.value;
-
-            match value {
-                InstructionValue::FunctionExpression { lowered_func, span, .. } => {
-                    let location = functions[lowered_func.func].diagnostic_span().or(*span);
-                    known_dynamic_components.insert(lvalue_id, location);
-                }
-                InstructionValue::NewExpression { callee, span, .. }
-                | InstructionValue::CallExpression { callee, span, .. } => {
+            InstructionValue::CallExpression { callee, span, .. } => {
+                if let Some(callback) = memo_callbacks.remove(&callee.identifier) {
+                    // Unlike the TS implementation, some inline useMemo callbacks retain their
+                    // scope. Analyze their direct call before continuing the enclosing function
+                    // so the call result inherits the identity of the returned value.
+                    let result = if callback.preserve_memo_callback_scope
+                        && callback.params.is_empty()
+                        && !callback.is_async
+                        && !callback.generator
+                    {
+                        Some(lvalue_id)
+                    } else {
+                        known_dynamic_components.insert(lvalue_id, callee.span.or(*span));
+                        None
+                    };
+                    worklist.push((steps(callback), result));
+                } else {
                     known_dynamic_components.insert(lvalue_id, callee.span.or(*span));
                 }
-                InstructionValue::MethodCall { property, span, .. } => {
-                    known_dynamic_components.insert(lvalue_id, property.span.or(*span));
-                }
-                InstructionValue::LoadLocal { place, .. } => {
-                    if let Some(span) = known_dynamic_components.get(&place.identifier) {
-                        known_dynamic_components.insert(lvalue_id, *span);
-                    }
-                }
-                InstructionValue::StoreLocal { lvalue, value: val, .. } => {
-                    if let Some(span) = known_dynamic_components.get(&val.identifier) {
-                        let span = *span;
-                        known_dynamic_components.insert(lvalue_id, span);
-                        known_dynamic_components.insert(lvalue.place.identifier, span);
-                    }
-                }
-                InstructionValue::JsxExpression { tag: JsxTag::Place(tag_place), .. } => {
-                    if let Some(location) = known_dynamic_components.get(&tag_place.identifier) {
-                        let location = *location;
-                        let diagnostic =
-                            diagnostics::static_component_during_render(tag_place.span, location);
-                        error.push(diagnostic);
-                    }
-                }
-                _ => {}
             }
+            InstructionValue::NewExpression { callee, span, .. } => {
+                known_dynamic_components.insert(lvalue_id, callee.span.or(*span));
+            }
+            InstructionValue::MethodCall { property, span, .. } => {
+                known_dynamic_components.insert(lvalue_id, property.span.or(*span));
+            }
+            InstructionValue::LoadLocal { place, .. }
+            | InstructionValue::LoadContext { place, .. } => {
+                if let Some(span) = known_dynamic_components.get(&place.identifier) {
+                    known_dynamic_components.insert(lvalue_id, *span);
+                }
+            }
+            InstructionValue::StoreLocal { lvalue, value: val, .. }
+            | InstructionValue::StoreContext { lvalue, value: val, .. } => {
+                if let Some(span) = known_dynamic_components.get(&val.identifier) {
+                    let span = *span;
+                    known_dynamic_components.insert(lvalue_id, span);
+                    known_dynamic_components.insert(lvalue.place.identifier, span);
+                }
+            }
+            InstructionValue::JsxExpression { tag: JsxTag::Place(tag_place), .. } => {
+                if let Some(location) = known_dynamic_components.get(&tag_place.identifier) {
+                    let diagnostic =
+                        diagnostics::static_component_during_render(tag_place.span, *location);
+                    error.push(diagnostic);
+                }
+            }
+            _ => {}
         }
     }
 

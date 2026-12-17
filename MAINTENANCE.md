@@ -27,9 +27,3 @@ In no specific order:
 
 Note: [crates.io trusted publishing](https://crates.io/docs/trusted-publishing) is configured,
 a short lived token is used instead of a long-live token stored in github secrets.
-
-## Update `VSCE_PERSONAL_ACCESS_TOKEN`
-
-- Visit https://dev.azure.com/boshenc/_usersSettings/tokens
-- Change to "Access scope: All accessible organizations"
-- Edit Token

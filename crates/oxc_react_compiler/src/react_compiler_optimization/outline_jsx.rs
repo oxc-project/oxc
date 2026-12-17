@@ -10,8 +10,8 @@
 
 use crate::react_compiler_utils::OrderedMap;
 use crate::react_compiler_utils::ordered_map::ArenaOrderedSet;
+use oxc_allocator::ArenaVec;
 use oxc_allocator::CloneIn;
-use oxc_allocator::Vec as ArenaVec;
 use oxc_index::IndexVec;
 use oxc_span::Span;
 use oxc_str::{Ident, IdentHashSet, format_ident};
@@ -471,6 +471,8 @@ fn emit_outlined_fn<'a>(
         instructions: instr_table,
         generator: false,
         is_async: false,
+        is_memo_callback: false,
+        preserve_memo_callback_scope: false,
         directives: ArenaVec::new_in(&env.allocator),
         aliasing_effects: Some(ArenaVec::new_in(&env.allocator)),
         span: None,

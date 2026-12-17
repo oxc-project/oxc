@@ -11,6 +11,7 @@ use crate::{
         prelude::*,
         trivia::{FormatLeadingComments, FormatTrailingComments},
     },
+    print::host_pipe,
     utils::format_node_without_trailing_comments::FormatNodeWithoutTrailingComments,
     write,
 };
@@ -134,8 +135,17 @@ fn format_trailing_comments<'a>(
             //   |        |        |
             //   |        |        |
             //  these are the gaps between comments
-            // If this comment is in a new line, we stop here and return the comments before this comment
-            if source_text.contains_newline_between(start, comment.span.start) {
+            // If this comment is in a new line, we stop here and return the comments before this comment.
+            // A comment starting before `start` is in the preceding node's dropped parens,
+            // an own-line one its trailing pass deferred, so keep deferring it:
+            // ```js
+            // a ? (b ? c : (d
+            // // comment
+            // )) : e;
+            // ```
+            if comment.span.start < start
+                || source_text.contains_newline_between(start, comment.span.start)
+            {
                 return &comments[..index];
             }
             // If this comment is a line comment or an end of line comment, so we stop here and return the comments with this comment
@@ -544,9 +554,11 @@ impl<'a> Format<'a, JsFormatContext<'a>> for FormatConditionalLike<'a, '_> {
             //      : b // <- enforce line break here if the conditional breaks
             // ).more // or `)[more]`
             // ```
+            // A pipe's left side, too (`(a⏎  ? b⏎  : c⏎) | p`, prettier#5389)
             if !should_extra_indent
                 && !is_jsx_chain
-                && self.parent().is_member_object_span(self.span())
+                && (self.parent().is_member_object_span(self.span())
+                    || host_pipe::is_left_of_pipe(self.span(), self.parent(), f))
             {
                 write!(f, [soft_line_break()]);
             }

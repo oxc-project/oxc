@@ -197,7 +197,7 @@ pub fn find_initialized_binding<'a, 'b>(
                 }
                 BindingPattern::ArrayPattern(arr) => {
                     for el in &arr.elements {
-                        let Some(el) = el else {
+                        let Some(el) = el.as_binding_pattern() else {
                             continue;
                         };
                         let maybe_initialized_binding = find_initialized_binding(el, symbol_id);
@@ -223,7 +223,7 @@ pub fn find_initialized_binding<'a, 'b>(
         }
         BindingPattern::ArrayPattern(arr) => {
             for el in &arr.elements {
-                let Some(el) = el else {
+                let Some(el) = el.as_binding_pattern() else {
                     continue;
                 };
                 let maybe_initialized_binding = find_initialized_binding(el, symbol_id);

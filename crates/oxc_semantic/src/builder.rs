@@ -19,8 +19,10 @@ use oxc_diagnostics::{Diagnostics, OxcDiagnostic};
 use oxc_ecmascript::IsSimpleParameterList;
 use oxc_span::{SourceType, Span};
 use oxc_str::Ident;
+#[cfg(feature = "cfg")]
+use oxc_syntax::node::NodeId;
 use oxc_syntax::{
-    node::{NodeFlags, NodeId},
+    node::NodeFlags,
     reference::{Reference, ReferenceFlags, ReferenceId},
     scope::{ScopeFlags, ScopeId},
     symbol::{SymbolFlags, SymbolId},
@@ -33,7 +35,7 @@ use crate::{
     class::ClassTableBuilder,
     diagnostics::redeclaration,
     label::UnusedLabels,
-    node::{Ancestry, AstNodeStore, AstNodeStoreKind},
+    node::{Ancestry, AstNodeStore},
     scoping::Scoping,
     stats::Stats,
     unresolved_stack::{UnresolvedReference, UnresolvedReferences},
@@ -233,9 +235,11 @@ impl<'a> SemanticBuilder<'a> {
     /// Enable or disable building the full [`AstNodes`](crate::AstNodes) store.
     ///
     /// Disabled by default: [`Semantic::nodes`] is empty and only the ancestry
-    /// stack and node-id counter are maintained while traversing — cheaper for
-    /// the compiler pipeline, which does not need random access to nodes. Enable
-    /// it for the linter and mangler, which read [`Semantic::nodes`].
+    /// stack is maintained while traversing — cheaper for the compiler pipeline,
+    /// which does not need random access to nodes. Existing non-[`NodeId::DUMMY`]
+    /// node IDs are preserved, and any non-`Program` [`NodeId::DUMMY`] nodes
+    /// receive fresh IDs from `Program::next_node_id`. Enable it for the linter
+    /// and mangler, which read [`Semantic::nodes`].
     #[must_use]
     pub fn with_build_nodes(mut self, yes: bool) -> Self {
         self.node_store.set_build_nodes(yes);
@@ -388,7 +392,7 @@ impl<'a> SemanticBuilder<'a> {
             source_type: self.source_type,
             comments: &program.comments,
             irregular_whitespaces: [].into(),
-            nodes: self.node_store.into_nodes(),
+            nodes: self.node_store.finish(program),
             node_count,
             scoping: self.scoping,
             classes: self.class_table_builder.build(),
@@ -455,46 +459,22 @@ impl<'a> SemanticBuilder<'a> {
             flags |= NodeFlags::JSDoc;
         }
 
-        // 1. Standalone node-id increment.
-        let node_id = self.node_store.alloc_node_id();
-        kind.set_node_id(node_id);
-        let parent_node_id = self.node_store.current_node_id;
-        self.node_store.current_node_id = node_id;
-
-        // 2 & 3. Either the full node store or the ancestry stack — never both.
         #[cfg(feature = "cfg")]
         let cfg_id = control_flow!(self, |cfg| cfg.current_node_ix);
         let scope_id = self.current_scope_id;
-        match &mut self.node_store.kind {
-            AstNodeStoreKind::Full(nodes) => {
-                nodes.add_node(
-                    node_id,
-                    kind,
-                    scope_id,
-                    parent_node_id,
-                    #[cfg(feature = "cfg")]
-                    cfg_id,
-                    flags,
-                );
-            }
-            AstNodeStoreKind::Ancestry(stack) => stack.push(kind),
-        }
+        self.node_store.enter_node(
+            kind,
+            scope_id,
+            #[cfg(feature = "cfg")]
+            cfg_id,
+            flags,
+        );
         self.record_ast_node();
     }
 
     #[inline]
     fn pop_ast_node(&mut self) {
-        // Restore `current_node_id` to the parent from whichever ancestry source
-        // is in use.
-        match &mut self.node_store.kind {
-            AstNodeStoreKind::Full(nodes) => {
-                self.node_store.current_node_id = nodes.parent_id(self.node_store.current_node_id);
-            }
-            AstNodeStoreKind::Ancestry(stack) => {
-                stack.pop();
-                self.node_store.current_node_id = stack.current_node_id();
-            }
-        }
+        self.node_store.leave_node();
     }
 
     #[inline]
@@ -1040,28 +1020,18 @@ impl<'a> Visit<'a> for SemanticBuilder<'a> {
         // This avoids `Nodes::add_node` having to handle the special case.
         // We can also skip calling `self.enter_kind`, `self.record_ast_node`
         // and `self.jsdoc.retrieve_attached_jsdoc`, as they are all no-ops for `Program`.
-        // 1. Standalone node-id increment: `Program` is always `NodeId::ROOT`.
-        let node_id = self.node_store.alloc_node_id();
-        debug_assert_eq!(node_id, NodeId::ROOT);
-        kind.set_node_id(node_id);
-        self.node_store.current_node_id = node_id;
-        // 2 & 3. Either the full node store or the ancestry stack — never both.
         #[cfg(feature = "cfg")]
         let cfg_id = control_flow!(self, |cfg| cfg.current_node_ix);
         let scope_id = self.current_scope_id;
         let flags = NodeFlags::empty();
-        match &mut self.node_store.kind {
-            AstNodeStoreKind::Full(nodes) => {
-                nodes.add_program_node(
-                    kind,
-                    scope_id,
-                    #[cfg(feature = "cfg")]
-                    cfg_id,
-                    flags,
-                );
-            }
-            AstNodeStoreKind::Ancestry(stack) => stack.push(kind),
-        }
+        self.node_store.enter_program(
+            kind,
+            program.next_node_id,
+            scope_id,
+            #[cfg(feature = "cfg")]
+            cfg_id,
+            flags,
+        );
 
         let is_ambient = self.source_type.is_typescript_definition();
         self.enter_ambient_context(is_ambient);
@@ -2601,7 +2571,7 @@ impl<'a> Visit<'a> for SemanticBuilder<'a> {
     fn visit_ts_property_signature(&mut self, sig: &TSPropertySignature<'a>) {
         let kind = AstKind::TSPropertySignature(self.alloc(sig));
         self.enter_node(kind);
-        if sig.key.is_expression() {
+        if sig.key.is_computed() {
             // interface A { [prop]: string }
             //               ^^^^^ The property can reference value or [`SymbolFlags::TypeImport`] symbol
             self.current_reference_flags = ReferenceFlags::ValueAsType;
@@ -2619,7 +2589,7 @@ impl<'a> Visit<'a> for SemanticBuilder<'a> {
         let kind = AstKind::TSMethodSignature(self.alloc(sig));
         self.enter_node(kind);
         self.visit_span(&sig.span);
-        if sig.computed {
+        if sig.key.is_computed() {
             // interface A { [prop](): string }
             //                ^^^^ The property can reference value or [`SymbolFlags::TypeImport`] symbol
             self.current_reference_flags = ReferenceFlags::ValueAsType;
@@ -2646,7 +2616,7 @@ impl<'a> Visit<'a> for SemanticBuilder<'a> {
         self.enter_node(kind);
         self.visit_span(&method.span);
         self.visit_decorators(&method.decorators);
-        if method.computed && (method.r#type.is_abstract() || self.in_ambient_context()) {
+        if method.key.is_computed() && (method.r#type.is_abstract() || self.in_ambient_context()) {
             // declare class A { [prop](): string }
             //                    ^^^^  The property can reference value or [`SymbolFlags::TypeImport`] symbol
             self.current_reference_flags = ReferenceFlags::ValueAsType;
@@ -2663,7 +2633,7 @@ impl<'a> Visit<'a> for SemanticBuilder<'a> {
         self.visit_span(&prop.span);
         self.visit_decorators(&prop.decorators);
         self.enter_ambient_context(prop.declare);
-        if prop.computed && (prop.r#type.is_abstract() || self.in_ambient_context()) {
+        if prop.key.is_computed() && (prop.r#type.is_abstract() || self.in_ambient_context()) {
             // class A { declare [prop]: string }
             //                   ^^^^^ The property can reference value or [`SymbolFlags::TypeImport`] symbol
             self.current_reference_flags = ReferenceFlags::ValueAsType;
@@ -2822,6 +2792,9 @@ impl<'a> Visit<'a> for SemanticBuilder<'a> {
         self.enter_ambient_context(decl.declare);
         self.visit_span(&decl.span);
         self.visit_string_literal(&decl.id);
+        if let Some(attributes) = &decl.attributes {
+            self.visit_with_clause(attributes);
+        }
         self.enter_scope(
             {
                 let mut flags = ScopeFlags::TsModuleBlock;
@@ -2921,7 +2894,8 @@ impl<'a> Visit<'a> for SemanticBuilder<'a> {
         self.visit_ts_enum_body(&decl.body);
         // Evaluate enum member values after all members are bound
         if self.enum_eval {
-            crate::ts_enum::eval::evaluate_enum_members(decl, &mut self.scoping);
+            let is_ambient = self.in_ambient_context();
+            crate::ts_enum::eval::evaluate_enum_members(decl, is_ambient, &mut self.scoping);
         }
         self.leave_node(kind);
         self.leave_ambient_context(decl.declare);

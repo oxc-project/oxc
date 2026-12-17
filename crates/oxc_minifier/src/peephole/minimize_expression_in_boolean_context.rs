@@ -41,24 +41,15 @@ impl<'a> PeepholeOptimizations {
                 });
             }
             // "if (!!a && !!b)" => "if (a && b)"
-            Expression::LogicalExpression(e) if e.operator.is_and() => {
+            // "if (!!a || !!b)" => "if (a || b)"
+            Expression::LogicalExpression(e)
+                if matches!(e.operator, LogicalOperator::And | LogicalOperator::Or) =>
+            {
                 Self::minimize_expression_in_boolean_context(&mut e.left, ctx);
                 Self::minimize_expression_in_boolean_context(&mut e.right, ctx);
                 // "if (anything && truthyNoSideEffects)" => "if (anything)"
-                if e.right.get_side_free_boolean_value(ctx) == Some(true) {
-                    ctx.drop_expression(&e.right);
-                    ctx.replace_expression_with(expr, |e, _ctx| {
-                        let Expression::LogicalExpression(e) = e else { unreachable!() };
-                        e.unbox().left
-                    });
-                }
-            }
-            // "if (!!a ||!!b)" => "if (a || b)"
-            Expression::LogicalExpression(e) if e.operator.is_or() => {
-                Self::minimize_expression_in_boolean_context(&mut e.left, ctx);
-                Self::minimize_expression_in_boolean_context(&mut e.right, ctx);
                 // "if (anything || falsyNoSideEffects)" => "if (anything)"
-                if e.right.get_side_free_boolean_value(ctx) == Some(false) {
+                if e.right.get_side_free_boolean_value(ctx) == Some(e.operator.is_and()) {
                     ctx.drop_expression(&e.right);
                     ctx.replace_expression_with(expr, |e, _ctx| {
                         let Expression::LogicalExpression(e) = e else { unreachable!() };

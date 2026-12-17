@@ -1,4 +1,4 @@
-use oxc_formatter_core::{FormatContext, SourceText};
+use oxc_formatter_core::{FormatContext, Placeholder, SourceText};
 
 use crate::{
     comments::{Comments, CssComment},
@@ -39,9 +39,12 @@ impl<'a> CssFormatContext<'a> {
         }
     }
 
-    /// Whether the source may contain css-in-js `${}` placeholder markers.
-    pub fn template_placeholders(&self) -> bool {
-        self.embedded_in == Some(CssEmbeddedIn::CssInJsTemplate)
+    /// The host's marker for each css-in-js `${}`, when the source may contain them.
+    pub fn template_placeholder(&self) -> Option<Placeholder<'static>> {
+        match self.embedded_in {
+            Some(CssEmbeddedIn::CssInJsTemplate(placeholder)) => Some(placeholder),
+            _ => None,
+        }
     }
 
     /// The source is an HTML `style` attribute's value.

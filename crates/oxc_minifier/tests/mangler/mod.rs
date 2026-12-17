@@ -3,7 +3,7 @@ use std::fmt::Write;
 use oxc_allocator::Allocator;
 use oxc_codegen::Codegen;
 use oxc_mangler::{MangleOptions, MangleOptionsKeepNames, Mangler};
-use oxc_parser::Parser;
+use oxc_parser::Source;
 use oxc_semantic::SemanticBuilder;
 use oxc_span::SourceType;
 
@@ -15,7 +15,7 @@ fn mangle_with_source_type(
     source_type: SourceType,
 ) -> String {
     let allocator = Allocator::default();
-    let ret = Parser::new(&allocator, source_text, source_type).parse();
+    let ret = Source::from_str(source_text, source_type, &allocator).parse();
     assert!(ret.diagnostics.is_empty(), "Parser errors: {:?}", ret.diagnostics);
     let program = ret.program;
     let mangler_return = Mangler::new().with_options(options.clone()).build(&program);
@@ -39,7 +39,7 @@ fn test(source_text: &str, expected: &str, options: &MangleOptions) {
     let expected = {
         let allocator = Allocator::default();
         let source_type = SourceType::mjs().with_unambiguous(true);
-        let ret = Parser::new(&allocator, expected, source_type).parse();
+        let ret = Source::from_str(expected, source_type, &allocator).parse();
         assert!(ret.diagnostics.is_empty(), "Parser errors: {:?}", ret.diagnostics);
         Codegen::new().build(&ret.program).code
     };
@@ -165,6 +165,13 @@ fn mangler() {
         "function _() { class Foo { foo() { var x } } }",
         "function _() { var Foo = class { foo() { var x } } }",
         "function _() { var foo; try {} catch (foo) { var foo = function() {} } }",
+        // A redeclaration, not the first declaration, sets the name.
+        "function _() { var foo; var foo = function() { var x } }",
+        "function _() { var foo = 1; var foo = () => { var x } }",
+        "function _() { var Foo; var Foo = class { foo() { var x } } }",
+        "function _(foo) { var foo = function() { var x } }",
+        "function _() { var foo; function foo() { var x } }",
+        "function _(foo) { function foo() { var x } }",
     ];
 
     let mut snapshot = String::new();
@@ -230,6 +237,15 @@ fn private_member_mangling() {
     insta::with_settings!({ prepend_module_to_snapshot => false, omit_expression => true }, {
         insta::assert_snapshot!("private_member_mangling", snapshot);
     });
+}
+
+#[test]
+fn private_member_mangling_debug() {
+    test(
+        "class C { #field = 1; get() { return this.#field; } }",
+        "class C { #slot_0 = 1; get() { return this.#slot_0; } }",
+        &MangleOptions { debug: true, ..MangleOptions::default() },
+    );
 }
 
 /// A named function expression whose name is shadowed by a same-named declaration in its
@@ -323,6 +339,17 @@ fn destructured_exports_keep_names() {
     );
 }
 
+#[test]
+fn two_character_names_skip_reserved_and_global_bindings() {
+    // Skip the single letters and the first group of 12 pairs. The first
+    // candidate with the next suffix, `et`, is already used by a global.
+    let options = MangleOptions {
+        reserved: (0..66).map(|n| oxc_mangler::base54(n).as_str().into()).collect(),
+        ..MangleOptions::default()
+    };
+    test("function f(value) { return et(value); }", "function f(tt) { return et(tt); }", &options);
+}
+
 /// With `reserved: ["exports", "module"]`, those bindings keep their names. Node's
 /// cjs-module-lexer detects a CommonJS module's named exports by lexically scanning
 /// for `exports.<name> =` / `module.exports` token patterns — it does no scope
@@ -385,6 +412,146 @@ fn reserved_names() {
              e.queue = t;
          });",
         &MangleOptions::default(),
+    );
+}
+
+/// A top-level `var exports` / `var require` in a CommonJS file redeclares the
+/// module wrapper's parameter, so renaming it breaks the module.
+#[test]
+fn commonjs_wrapper_names() {
+    let mangle_cjs = |source_text: &str| {
+        mangle_with_source_type(source_text, &MangleOptions::default(), SourceType::cjs())
+    };
+
+    let code =
+        mangle_cjs("var exports = exports || {}; exports.a = 1; console.log(module.exports);");
+    assert!(code.contains("var exports = exports || {}"), "{code}");
+    assert!(code.contains("exports.a = 1"), "{code}");
+
+    let code = mangle_cjs("var require; console.log(typeof require);");
+    assert!(code.contains("var require;"), "{code}");
+
+    let code = mangle_cjs(
+        "var module, __filename, __dirname, other; use(module, __filename, __dirname, other);",
+    );
+    assert!(code.contains("var module, __filename, __dirname, e;"), "{code}");
+
+    // Nested bindings with these names are not the wrapper's and are still mangled.
+    let code = mangle_cjs("function f() { var exports = 1; return exports; } use(f);");
+    assert!(!code.contains("exports"), "{code}");
+
+    // ES modules are unaffected.
+    test(
+        "var exports = 1; use(exports); export {};",
+        "var e = 1; use(e); export {};",
+        &MangleOptions::default(),
+    );
+}
+
+#[test]
+fn prefer_short_import_names_without_reusing_them() {
+    let options = MangleOptions::default();
+    test(
+        "import { t as first, n as second, e as third } from 'mod'; use(first, second, third)",
+        "import { t, n, e } from 'mod'; use(t, n, e)",
+        &options,
+    );
+    test(
+        "import { t as first } from 'one'; import { t as second } from 'two'; use(first, second)",
+        "import { t } from 'one'; import { t as e } from 'two'; use(t, e)",
+        &options,
+    );
+    test(
+        "import { t as first } from 'mod'; let second = first; use(t, second)",
+        "import { t as e } from 'mod'; let n = e; use(t, n)",
+        &options,
+    );
+    test(
+        "import { t as first } from 'mod'; function second(param) { return param } use(first, second)",
+        "import { t } from 'mod'; function e(t) { return t } use(t, e)",
+        &options,
+    );
+    test(
+        "function first(param) { return first(param) } import { e as second } from 'mod'; use(first, second)",
+        "function t(e) { return t(e) } import { e } from 'mod'; use(t, e)",
+        &options,
+    );
+    test(
+        "import { t as first } from 'mod'; function second(param) { return first + param } use(second)",
+        "import { t } from 'mod'; function e(e) { return t + e } use(e)",
+        &options,
+    );
+    test(
+        "import { te as first } from 'mod'; let second = first; use(first, second)",
+        "import { te } from 'mod'; let ee = te; use(te, ee)",
+        &MangleOptions {
+            reserved: (0..54).map(|index| oxc_mangler::base54(index).as_str().into()).collect(),
+            ..MangleOptions::default()
+        },
+    );
+    test(
+        "import { te as cold } from 'mod'; let warm, cool, hot; use(warm, warm, cool, hot, hot, hot)",
+        "import { te } from 'mod'; let e, ee, t; use(e, e, ee, t, t, t)",
+        &MangleOptions {
+            reserved: (2..54).map(|index| oxc_mangler::base54(index).as_str().into()).collect(),
+            ..MangleOptions::default()
+        },
+    );
+    test(
+        "import { t as first, e as second } from 'mod'; use(first, second)",
+        "import { t as slot_0, e as slot_1 } from 'mod'; use(slot_0, slot_1)",
+        &MangleOptions { debug: true, ..MangleOptions::default() },
+    );
+}
+
+#[test]
+fn preserve_hot_shared_slots_when_matching_imports() {
+    let options = MangleOptions::default();
+    for (count, import, first, second) in [(21, "t", "t", "e"), (22, "t as e", "e", "t")] {
+        let uses = vec!["param"; count].join(",");
+        let source = format!(
+            "import {{ t as first }} from 'mod'; function second(param) {{ use({uses}) }} use(first, second)"
+        );
+        let uses = vec![first; count].join(",");
+        test(
+            &source,
+            &format!(
+                "import {{ {import} }} from 'mod'; function {second}({first}) {{ use({uses}) }} use({first}, {second})"
+            ),
+            &options,
+        );
+    }
+}
+
+#[test]
+fn wide_scope_leaves_the_first_slot_free_for_sibling_parameters() {
+    let locals = (0..54).map(|index| format!("local{index}")).collect::<Vec<_>>().join(",");
+    let source = format!(
+        "function outer(captured) {{ var {locals}; return [left => left + captured, right => right]; }}"
+    );
+    let options = MangleOptions::default();
+    let mangled = mangle_script(&source, &options);
+    assert!(mangled.contains("[(e) => e + i, (e) => e]"), "{mangled}");
+    assert_eq!(mangle_script(&mangled, &options), mangled);
+}
+
+#[test]
+fn reused_slot_becomes_live_in_a_nested_scope() {
+    // A sibling can reuse the local's slot. Its captured parameter then needs
+    // that slot in the arrow, but the next sibling is free to reuse it again.
+    test(
+        "function a(local) { return local }
+         function b(captured) { return inner => captured + inner }
+         function c(other) { return other }",
+        "function a(slot_0) { return slot_0 }
+         function b(slot_0) { return slot_1 => slot_0 + slot_1 }
+         function c(slot_0) { return slot_0 }",
+        &MangleOptions { debug: true, ..MangleOptions::default() },
+    );
+    test(
+        "function outer(captured) { return () => () => inner => () => captured + inner }",
+        "function outer(slot_0) { return () => () => slot_1 => () => slot_0 + slot_1 }",
+        &MangleOptions { debug: true, ..MangleOptions::default() },
     );
 }
 
@@ -477,7 +644,7 @@ fn catch_parameter_scope() {
 
 fn assert_valid_labels(source_text: &str, source_type: SourceType) {
     let allocator = Allocator::default();
-    let ret = Parser::new(&allocator, source_text, source_type).parse();
+    let ret = Source::from_str(source_text, source_type, &allocator).parse();
     assert!(ret.diagnostics.is_empty(), "Parser errors: {:?}", ret.diagnostics);
     let ret = SemanticBuilder::new().with_check_syntax_error(true).build(&ret.program);
     assert!(ret.diagnostics.is_empty(), "Semantic errors: {:?}\n{source_text}", ret.diagnostics);
@@ -542,4 +709,26 @@ fn labels() {
         let pass2 = mangle(&pass1, &options);
         assert_eq!(pass1, pass2);
     }
+}
+
+/// With `keep_names`, a binding whose value is an anonymous function or class gets its `name`
+/// from the binding (NamedEvaluation), also when it is a parameter or a catch clause binding
+/// with a default value: `((foo = () => {}) => foo.name)()` is `"foo"`.
+#[test]
+fn keep_names_in_parameters_and_catch_clauses() {
+    let options = MangleOptions {
+        keep_names: MangleOptionsKeepNames::all_true(),
+        ..MangleOptions::default()
+    };
+
+    test(
+        "function _(foo = function() {}, bar) { foo(bar) }",
+        "function _(foo = function() {}, e) { foo(e) }",
+        &options,
+    );
+    test(
+        "function _() { try {} catch ({ foo = () => {}, bar }) { foo(bar) } }",
+        "function _() { try {} catch ({ foo = () => {}, bar: e }) { foo(e) } }",
+        &options,
+    );
 }

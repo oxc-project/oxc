@@ -10,7 +10,7 @@ use crate::{
         prelude::{format_with, group, soft_block_indent_with_maybe_space},
         trivia::format_dangling_comments,
     },
-    options::Expand,
+    options::ObjectWrap,
     print::parameters::{get_this_param, should_hug_function_parameters},
     write,
 };
@@ -18,6 +18,9 @@ use crate::{
 #[derive(Clone, Copy)]
 pub enum ObjectLike<'a, 'b> {
     ObjectExpression(&'b AstNode<'b, 'a, ObjectExpression<'a>>),
+    /// An import's, export's or ambient module's `{ ... }` after `with`
+    /// (except a sole `type`, which never breaks: `WithClause`'s `write`)
+    WithClause(&'b AstNode<'b, 'a, WithClause<'a>>),
     TSTypeLiteral(&'b AstNode<'b, 'a, TSTypeLiteral<'a>>),
 }
 
@@ -25,6 +28,7 @@ impl<'a> ObjectLike<'a, '_> {
     fn span(&self) -> Span {
         match self {
             ObjectLike::ObjectExpression(o) => o.span,
+            ObjectLike::WithClause(o) => o.span,
             ObjectLike::TSTypeLiteral(o) => o.span,
         }
     }
@@ -61,6 +65,9 @@ impl<'a> ObjectLike<'a, '_> {
             Self::ObjectExpression(o) => o.as_ref().properties.first().is_some_and(|p| {
                 f.source_text().contains_newline_between(o.span.start, p.span().start)
             }),
+            Self::WithClause(o) => o.as_ref().with_entries.first().is_some_and(|attribute| {
+                f.source_text().contains_newline_between(o.span.start, attribute.span.start)
+            }),
             Self::TSTypeLiteral(o) => o.as_ref().members.first().is_some_and(|p| {
                 f.source_text().contains_newline_between(o.span().start, p.span().start)
             }),
@@ -70,6 +77,7 @@ impl<'a> ObjectLike<'a, '_> {
     fn members_are_empty(&self) -> bool {
         match self {
             Self::ObjectExpression(o) => o.properties().is_empty(),
+            Self::WithClause(o) => o.with_entries().is_empty(),
             Self::TSTypeLiteral(o) => o.members().is_empty(),
         }
     }
@@ -77,6 +85,7 @@ impl<'a> ObjectLike<'a, '_> {
     fn write_members(&self, f: &mut JsFormatter<'_, 'a>) {
         match self {
             Self::ObjectExpression(o) => o.properties().fmt(f),
+            Self::WithClause(o) => o.with_entries().fmt(f),
             Self::TSTypeLiteral(o) => o.members().fmt(f),
         }
     }
@@ -95,8 +104,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for ObjectLike<'a, '_> {
             write!(f, format_dangling_comments(self.span()).with_soft_block_indent());
         } else {
             let should_insert_space_around_brackets = f.options().bracket_spacing.value();
-            let should_expand =
-                f.options().expand == Expand::Auto && self.members_have_leading_newline(f);
+            let should_expand = f.options().object_wrap == ObjectWrap::Preserve
+                && self.members_have_leading_newline(f);
 
             // If the object type is the type annotation of the only parameter in a function,
             // try to hug the parameter; we don't create a group and inline the contents here.

@@ -2,6 +2,8 @@
 
 use std::{borrow::Cow, fmt::Debug, str};
 
+use lazy_regex::{Captures, Lazy, Regex, lazy_regex};
+
 use oxc_index::{IndexVec, index_vec};
 
 use crate::{
@@ -13,8 +15,8 @@ use crate::{
     },
     output::Output,
     schema::{
-        BoxDef, CellDef, Def, EnumDef, FieldDef, OptionDef, PointerDef, PrimitiveDef, Schema,
-        StructDef, TypeDef, TypeId, VecDef,
+        BoxDef, CellDef, Def, EnumDef, FieldDef, MetaType, OptionDef, PointerDef, PrimitiveDef,
+        Schema, StructDef, TypeDef, TypeId, VecDef,
         extensions::layout::{GetLayout, GetOffset},
     },
     utils::{format_cow, upper_case_first, write_it},
@@ -660,8 +662,12 @@ fn generate_struct(
     let mut to_json = String::new();
     let mut extra_props = String::new();
 
+    // `oxc_ast_tools` sees a `bitflags!` type as a tuple struct e.g. `struct RegExpFlags(u8)`.
+    // That field isn't in ESTree AST, so don't generate a getter for it.
+    let fields: &[FieldDef] = if struct_def.is_bitflags { &[] } else { &struct_def.fields };
+
     let mut has_type_field = false;
-    for field in &struct_def.fields {
+    for field in fields {
         if should_skip_field(field, schema) {
             continue;
         }
@@ -735,6 +741,25 @@ fn generate_struct(
                 }}
             ");
         }
+
+        write_it!(to_json, "{field_name}: this.{field_name},\n");
+    }
+
+    for (field_name, converter_name) in &struct_def.estree.add_fields {
+        let converter = schema.meta_by_name(converter_name);
+        if !converter.estree.raw_deser_lazy {
+            continue;
+        }
+
+        let value = generate_added_field_value(converter, struct_def);
+
+        #[rustfmt::skip]
+        write_it!(getters, "
+            get {field_name}() {{
+                const internal = this.#internal;
+                return {value};
+            }}
+        ");
 
         write_it!(to_json, "{field_name}: this.{field_name},\n");
     }
@@ -855,6 +880,33 @@ fn generate_struct(
     write_it!(state.walked_constructor_names, "{struct_name}, ");
 }
 
+static UINT8_POS_OFFSET_REGEX: Lazy<Regex> = lazy_regex!(r"uint8\[POS_OFFSET\.([a-zA-Z_]+)\]");
+
+/// Generate getter value for a field added by `#[estree(add_fields(...))]`.
+fn generate_added_field_value(converter: &MetaType, struct_def: &StructDef) -> String {
+    let raw_deser = converter.estree.raw_deser.as_deref().unwrap_or_else(|| {
+        panic!("`raw_deser_lazy` converter `{}` must have `raw_deser`", converter.name())
+    });
+
+    let unsupported = UINT8_POS_OFFSET_REGEX.replace_all(raw_deser, "");
+    assert!(
+        !unsupported.contains('\n')
+            && !["POS", "DESER", "THIS", "SOURCE_TEXT", "int", "float"]
+                .iter()
+                .any(|token| unsupported.contains(token)),
+        "`raw_deser_lazy` converter `{}` can only read `uint8[POS_OFFSET.<field>]`",
+        converter.name()
+    );
+
+    UINT8_POS_OFFSET_REGEX
+        .replace_all(raw_deser, |captures: &Captures| {
+            let field = struct_def.field_by_name(&captures[1]);
+            let pos = internal_pos_offset(field.offset_64());
+            format!("internal.ast.buffer[{pos}]")
+        })
+        .into_owned()
+}
+
 /// Generate construct and walk functions for an enum.
 fn generate_enum(
     enum_def: &EnumDef,
@@ -955,7 +1007,7 @@ fn generate_primitive(primitive_def: &PrimitiveDef, state: &mut State, schema: &
         // Reuse constructor for `&str`
         "Str" | "Ident" => return,
         // Dummy type
-        "PointerAlign" => return,
+        "PointerAlign" | "NodeIdCounter" => return,
         "bool" => "return ast.buffer[pos] === 1;",
         "u8" => "return ast.buffer[pos];",
         // "u16" => "return uint16[pos >> 1];",
@@ -1070,9 +1122,14 @@ fn generate_option(
                 pos_offset_shift(niche.offset, 2),
                 niche.value()
             ),
+            8 if niche.is_pointer => {
+                // `None` is a null pointer. Checking the bottom 32 bits of the pointer are 0
+                // is sufficient, because a non-null pointer never has its bottom 32 bits all 0.
+                // See comment in `get_option_none_condition_and_offset` in `raw_transfer.rs`.
+                assert_eq!(niche.value(), 0);
+                format!("ast.buffer.int32[{}] === 0", pos_offset_shift(niche.offset, 2))
+            }
             8 => {
-                // TODO: Use `float64[pos >> 3] === 0` instead of
-                // `int32[pos >> 2] === 0 && int32[(pos + 4) >> 2] === 0`?
                 let value = niche.value();
                 format!(
                     "ast.buffer.int32[{}] === {} && ast.buffer.int32[{}] === {}",
