@@ -513,11 +513,19 @@ impl<'a> PeepholeOptimizations {
         Str::from(raw.into_str())
     }
 
+    /// Characters other than `$` that [`Self::template_literal_raw_pieces`] escapes.
+    const TEMPLATE_LITERAL_ESCAPED_CHARS: [char; 12] = [
+        '\\', '`', '\r', '\0', '\x07', '\x08', '\x0B', '\x0C', '\x1B', '\u{A0}', '\u{2028}',
+        '\u{2029}',
+    ];
+
     /// Escape a string value as template literal raw text.
-    /// Raw text is source, so a lone surrogate is written as a `\u` escape.
+    /// Raw text is source, so it is escaped as `oxc_codegen` escapes a string literal:
+    /// a lone surrogate is written as a `\u` escape, and control and line separator
+    /// characters are escaped rather than written raw.
     pub fn escape_string_for_template_literal(value: JSStr<'a>) -> Cow<'a, str> {
         if let Some(s) = value.as_str()
-            && !s.contains(['\\', '`', '\r'])
+            && !s.contains(Self::TEMPLATE_LITERAL_ESCAPED_CHARS)
             && !s.contains("${")
         {
             return Cow::Borrowed(s);
@@ -561,6 +569,27 @@ impl<'a> PeepholeOptimizations {
                 Some('\\') => Some("\\\\"),
                 Some('`') => Some("\\`"),
                 Some('\r') => Some("\\r"),
+                // A raw NUL truncates the output for consumers that read it as a C string.
+                // A digit after `\0` would form a legacy octal escape, which is a syntax error
+                // in a template literal, so `\x00` keeps the digit separate.
+                Some('\0') => {
+                    if chars
+                        .peek()
+                        .is_some_and(|next| next.to_char().is_some_and(|c| c.is_ascii_digit()))
+                    {
+                        Some("\\x00")
+                    } else {
+                        Some("\\0")
+                    }
+                }
+                Some('\x07') => Some("\\x07"),
+                Some('\x08') => Some("\\b"),
+                Some('\x0B') => Some("\\v"),
+                Some('\x0C') => Some("\\f"),
+                Some('\x1B') => Some("\\x1B"),
+                Some('\u{A0}') => Some("\\xA0"),
+                Some('\u{2028}') => Some("\\u2028"),
+                Some('\u{2029}') => Some("\\u2029"),
                 Some('$') if chars.peek().is_some_and(|&next| next == '{') => Some("\\$"),
                 _ => None,
             };
