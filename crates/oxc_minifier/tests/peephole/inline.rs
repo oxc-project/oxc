@@ -6,6 +6,81 @@ use crate::{
 };
 
 #[test]
+fn inline_object_properties() {
+    test_smallest(
+        "const styles = {
+            root: 'Card_root_a1b2c3', header: 'Card_header_d4e5f6', body: 'Card_body_g7h8i9',
+            unusedFooter: 'Card_footer_j0k1l2', unusedBadge: 'Card_badge_m3n4o5'
+        };
+        export function Card(props) {
+            return { root: styles.root, primary: styles.header, secondary: styles.header,
+                content: props.active ? styles.body : null };
+        }",
+        "export function Card(props) {
+            return { root: 'Card_root_a1b2c3', primary: 'Card_header_d4e5f6',
+                secondary: 'Card_header_d4e5f6', content: props.active ? 'Card_body_g7h8i9' : null };
+        }",
+    );
+    test_smallest(
+        "const config = {context: void 0}; export function isHydrating() { return !!config.context; }",
+        "export function isHydrating() { return !1; }",
+    );
+    test_smallest(
+        "var table = {one: 1, 'two-keys': 2, 3: 3, one: 4}; use(table.one, table['two-keys'], table[3]);",
+        "use(4, 2, 3);",
+    );
+    test_smallest(
+        "export function read() { let obj = {flag: true, missing: null}; return [obj?.flag, obj?.['missing']]; }",
+        "export function read() { return [!0, null]; }",
+    );
+    test_smallest(
+        "const obj = {a: 'too long to duplicate', b: 2, c: 3}; use(obj.a, obj.a, obj.b);",
+        "const obj = {a: 'too long to duplicate'}; use(obj.a, obj.a, 2);",
+    );
+    test_smallest(
+        "const obj = {x: 1}; export function read(obj) { return obj.x; } use(obj.x);",
+        "export function read(obj) { return obj.x; } use(1);",
+    );
+    test_smallest(
+        "const obj = {x: 1, y: 2}, alias = obj, key = 'y'; use(alias.x, alias[key]);",
+        "use(1, 2);",
+    );
+    test_smallest(
+        "const obj = {x: 1, y: 2}; if (false) escape(obj); use(obj.x, obj.y);",
+        "use(1, 2);",
+    );
+    test_smallest(
+        "const red = 'red', styles = {red, green: 'green', blue: 'blue'}; use(styles.red, styles.green);",
+        "use('red', 'green');",
+    );
+    test_smallest(
+        "const codes = {a: 65, b: 66};
+        const sep = {s: String.fromCharCode(codes.a), p: String.fromCharCode(codes.b)};
+        use(sep.s, sep.s, sep.p, sep.p);",
+        "use('A', 'A', 'B', 'B');",
+    );
+    test_smallest(
+        "const codes = {a: 65, b: 66}, alias = codes;
+        const sep = {s: String.fromCharCode(alias.a), p: String.fromCharCode(alias.b)};
+        use(sep.s, sep.p);",
+        "use('A', 'B');",
+    );
+    test_smallest(
+        "var metadata = {name: 'pkg'}, version = '1.2.3';
+        var pkg = {metadata, version}; const alias = pkg; use(alias.version, alias.version);",
+        "use('1.2.3', '1.2.3');",
+    );
+    test_smallest(
+        "const base = {x: 1, y: 2}; const obj = {...base, z: 3}; use(obj.x, obj.y);",
+        "use(1, 2);",
+    );
+    test_smallest(
+        "function make() { return {x: 1, y: 2, z: 3}; } const obj = make(); use(obj.x, obj.y);",
+        "use(1, 2);",
+    );
+}
+
+#[test]
 fn remove_unused_object_properties() {
     test_smallest(
         "const obj = {a: 'too long to duplicate', unused: 2}; use(obj.a, obj.a);",

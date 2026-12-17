@@ -2,9 +2,10 @@ use rustc_hash::FxHashMap;
 
 use oxc_ast::{StaticPropertyName, ast::*};
 use oxc_ecmascript::{
-    constant_evaluation::{ConstantEvaluation, IsLiteralValue},
+    constant_evaluation::{ConstantEvaluation, ConstantValue, IsLiteralValue},
     side_effects::MayHaveSideEffects,
 };
+use oxc_span::GetSpan;
 use oxc_syntax::number::ToJsString;
 
 use super::PeepholeOptimizations;
@@ -14,7 +15,7 @@ use crate::{TraverseCtx, generated::ancestor::Ancestor, symbol_value::FreshValue
 pub struct ObjectReads<'a> {
     state: ReadState,
     references: usize,
-    properties: FxHashMap<StaticPropertyName<'a>, bool>,
+    properties: FxHashMap<StaticPropertyName<'a>, Property<'a>>,
 }
 
 #[derive(Default)]
@@ -25,6 +26,20 @@ enum ReadState {
     Ready,
     #[default]
     Finished,
+}
+
+#[derive(Default)]
+struct Property<'a> {
+    reads: usize,
+    state: PropertyState<'a>,
+}
+
+#[derive(Default)]
+enum PropertyState<'a> {
+    #[default]
+    Unresolved,
+    Constant(ConstantValue<'a>),
+    Retained,
 }
 
 impl<'a> ObjectReads<'a> {
@@ -93,7 +108,7 @@ impl<'a> ObjectReads<'a> {
     fn record_reference(&mut self, keys: impl IntoIterator<Item = StaticPropertyName<'a>>) {
         self.references += 1;
         for key in keys {
-            self.properties.entry(key).or_insert(false);
+            self.properties.entry(key).or_default().reads += 1;
         }
     }
 
@@ -135,25 +150,73 @@ impl<'a> ObjectReads<'a> {
             if name == "__proto__" || property.value.may_have_side_effects(ctx) {
                 return None;
             }
-            if let Some(defined) = self.properties.get_mut(&name) {
-                property.value.evaluate_value(ctx)?;
-                *defined = true;
+            if let Some(entry) = self.properties.get_mut(&name) {
+                entry.state = PropertyState::Constant(property.value.evaluate_value(ctx)?);
             }
         }
-        self.properties.values().all(|defined| *defined).then_some(())
+        self.properties
+            .values()
+            .all(|entry| matches!(entry.state, PropertyState::Constant(_)))
+            .then_some(())
+    }
+
+    fn plan_rewrites(&mut self) -> bool {
+        let mut retain_object = false;
+        for (name, property) in &mut self.properties {
+            if !property.should_inline(name.as_js_str().len()) {
+                property.state = PropertyState::Retained;
+                retain_object = true;
+            }
+        }
+        retain_object
+    }
+
+    fn replacement(&self, key: &StaticPropertyName<'a>) -> Option<ConstantValue<'a>> {
+        match &self.properties.get(key)?.state {
+            PropertyState::Constant(value) => Some(value.clone()),
+            PropertyState::Unresolved | PropertyState::Retained => None,
+        }
     }
 
     fn prune_properties(&self, object: &mut ObjectExpression<'a>, ctx: &mut TraverseCtx<'a>) {
         object.properties.retain(|property| {
             let ObjectPropertyKind::ObjectProperty(property) = property else { unreachable!() };
             let name = property.key.literal_name().unwrap();
-            if self.properties.contains_key(&name) {
+            if self
+                .properties
+                .get(&name)
+                .is_some_and(|entry| matches!(entry.state, PropertyState::Retained))
+            {
                 return true;
             }
             ctx.drop_expression(&property.value);
             ctx.notice_change();
             false
         });
+    }
+}
+
+impl Property<'_> {
+    fn should_inline(&self, key_len: usize) -> bool {
+        let PropertyState::Constant(value) = &self.state else { return false };
+        if self.reads == 1 {
+            return true;
+        }
+        let access_size = key_len + 2;
+        let budget = access_size + 2 * access_size / (self.reads - 1);
+        match value {
+            ConstantValue::String(value) => {
+                PeepholeOptimizations::is_escaped_template_literal_shorter(*value, budget - 1)
+            }
+            ConstantValue::Number(value) => {
+                PeepholeOptimizations::number_literal_source_len(*value)
+                    .is_some_and(|len| len <= budget)
+            }
+            ConstantValue::BigInt(_) => false,
+            ConstantValue::Null => budget >= 4,
+            ConstantValue::Undefined => budget >= 6,
+            ConstantValue::Boolean(_) => true,
+        }
     }
 }
 
@@ -169,7 +232,7 @@ impl<'a> PeepholeOptimizations {
         }
     }
 
-    pub(super) fn visit_object_member(expr: &Expression<'a>, ctx: &mut TraverseCtx<'a>) {
+    pub(super) fn visit_object_member(expr: &mut Expression<'a>, ctx: &mut TraverseCtx<'a>) {
         if ctx.state.symbols.object_reads.is_empty() {
             return;
         }
@@ -180,10 +243,16 @@ impl<'a> PeepholeOptimizations {
         let Some(member) = member else { return };
         let Expression::Identifier(ident) = member.object() else { return };
         let Some(object) = ObjectReads::for_reference(ident, ctx) else { return };
-        if matches!(object.state, ReadState::Collecting { .. })
-            && let Some(name) = Self::object_member_key(member)
-        {
-            object.record_reference([name]);
+        let Some(name) = Self::object_member_key(member) else { return };
+        match object.state {
+            ReadState::Finished => {}
+            ReadState::Collecting { .. } => object.record_reference([name]),
+            ReadState::Ready => {
+                if let Some(value) = object.replacement(&name) {
+                    let replacement = ctx.value_to_expr(expr.span(), value);
+                    ctx.replace_expression(expr, replacement);
+                }
+            }
         }
     }
 
@@ -218,6 +287,10 @@ impl<'a> PeepholeOptimizations {
             return;
         }
 
-        reads.prune_properties(object, ctx);
+        let retain_object = reads.plan_rewrites();
+        if retain_object {
+            reads.prune_properties(object, ctx);
+        }
+        ctx.state.symbols.object_reads.insert(symbol_id, reads);
     }
 }
