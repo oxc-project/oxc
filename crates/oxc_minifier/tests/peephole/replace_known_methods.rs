@@ -66,7 +66,31 @@ fn test_array_includes() {
     test_same_value("[1, void f()].includes(1)");
     test_same_value("[1].includes(void f())");
     test_same_value("[1].includes(1, void f())");
-    test_same_value("'abc'.includes('b')");
+}
+
+#[test]
+fn test_string_includes() {
+    test_value("'abc'.includes('b')", "!0");
+    test_value("'abc'.includes('B')", "!1");
+    test_value("'abc'.includes('b', 2)", "!1");
+    test_value("'abc'.includes('bc', '1.9')", "!0");
+    test_value("'abc'.includes('a', -1)", "!0");
+    test_value("'abc'.includes('', Infinity)", "!0");
+    test_value("'undefined'.includes()", "!0");
+    test_value("'123'.includes(2)", "!0");
+    test_value("'😀x'.includes('x', 2)", "!0");
+    test_value(r"'😀'.includes('\uDE00', 1)", "!0");
+    test_value(r"'😀'.includes('\uD83D', 1)", "!1");
+    test_same_value("'abc'.includes(/b/)");
+    test_same_value("'abc'.includes({ [Symbol.match]: !0 })");
+    test_same_value("'abc'.includes('a', 0n)");
+    test_same_value("'abc'.includes('a', { valueOf() { return f() } })");
+    test_same_value("'abc'.includes(needle)");
+    test_same_value("'abc'.includes('b', start)");
+    test_same_value("'abc'.includes(...args)");
+    test_same_value("'abc'.includes(void f())");
+    test_same_value("'abc'.includes('a', void f())");
+    test_same_value("'abc'.includes('a', 0, f())");
 }
 
 #[expect(clippy::literal_string_with_formatting_args)]
