@@ -78,8 +78,9 @@ impl<'a, C: Config> Lexer<'a, C> {
 
         let kind = if CHECK_KEYWORD {
             // SAFETY: The scanner only moves forwards from the saved identifier start.
-            let id = unsafe { self.source.str_from_pos_to_current_unchecked(start_pos) };
-            keyword::match_keyword(id.as_bytes())
+            let len = unsafe { self.source.position().offset_from(start_pos) };
+            let source = self.source.str_from_pos_to_end(start_pos);
+            keyword::match_source_keyword(source.as_bytes(), len)
         } else {
             Kind::Ident
         };
@@ -128,8 +129,9 @@ impl<'a, C: Config> Lexer<'a, C> {
         let end = self.source.position();
         let kind = if CHECK_KEYWORD {
             // SAFETY: The scanner only moves forwards from the saved identifier start.
-            let id = unsafe { self.source.str_from_pos_to_current_unchecked(start_pos) };
-            keyword::match_keyword(id.as_bytes())
+            let len = unsafe { self.source.position().offset_from(start_pos) };
+            let source = self.source.str_from_pos_to_end(start_pos);
+            keyword::match_source_keyword(source.as_bytes(), len)
         } else {
             Kind::Ident
         };

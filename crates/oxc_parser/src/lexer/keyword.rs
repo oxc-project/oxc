@@ -4,11 +4,13 @@
 //! reducing the number of indirect-call targets in byte dispatch. It accepts either a source
 //! slice or the decoded spelling of an escaped identifier; scanning and decoding happen elsewhere.
 //!
-//! Keywords are 2 to 11 bytes long. For those lengths, overlapping, in-bounds loads pack the
-//! complete spelling into an eight-byte prefix and a three-byte suffix, with the length stored
-//! alongside the suffix. A multiply-and-shift hash selects one entry in a 512-entry (8 KiB)
-//! static table. Comparing the full spelling and length rejects non-keywords that hash to the
-//! same slot. Lookup needs no allocation, padded input, or collision probing.
+//! Keywords are 2 to 11 bytes long. For those lengths, in-bounds loads pack the complete
+//! spelling into an eight-byte prefix and a three-byte suffix, with the length stored
+//! alongside the suffix. A multiply-and-shift hash of the prefix selects one entry in a
+//! 256-entry (4 KiB) static table. Each keyword has a unique prefix, so the table lookup
+//! can proceed independently of assembling the suffix. Comparing the complete spelling and
+//! length rejects non-keywords that hash to the same slot. Lookup needs no allocation,
+//! padded input, or collision probing.
 //!
 //! The table is built at compile time from [`Kind::VARIANTS`], using [`Kind::is_any_keyword`]
 //! and [`Kind::to_str`] as the source of keyword spellings. The hash gives each current keyword
@@ -28,17 +30,17 @@ struct Entry {
 // Collision-free for the current keywords. Table construction rejects collisions
 // when keywords change; choose a new multiplier if needed. Update the byte-handler
 // table if a new keyword starts with a letter currently routed to IDT.
-const HASH_SEED: u64 = 17_825_894_737_173_976_417;
+const HASH_SEED: u64 = 11_038_023_778_300_389_573;
 
-// Only nine hash bits are retained, so the result fits usize on every target.
-const fn slot(prefix: u64, suffix_and_len: u32) -> usize {
-    ((prefix ^ ((suffix_and_len as u64) << 21)).wrapping_mul(HASH_SEED) >> 55) as usize
+// Only eight hash bits are retained, so the result fits usize on every target.
+const fn slot(prefix: u64) -> usize {
+    (prefix.wrapping_mul(HASH_SEED) >> 56) as usize
 }
 
 // Each 16-byte entry stores the complete keyword and its length. Hash matches alone
 // do not establish equality; non-keywords which share a slot are rejected below.
-static TABLE: [Entry; 512] = {
-    let mut table = [Entry { prefix: 0, suffix_and_len: 0, kind: Kind::Ident }; 512];
+static TABLE: [Entry; 256] = {
+    let mut table = [Entry { prefix: 0, suffix_and_len: 0, kind: Kind::Ident }; 256];
     let mut index = 0;
     while index < Kind::VARIANTS.len() {
         let kind = Kind::VARIANTS[index];
@@ -65,46 +67,66 @@ static TABLE: [Entry; 512] = {
         }
         let prefix = u64::from_le_bytes(prefix);
         let suffix_and_len = u32::from_le_bytes(suffix_and_len);
-        let slot = slot(prefix, suffix_and_len);
+        let slot = slot(prefix);
         assert!(matches!(table[slot].kind, Kind::Ident), "keyword hash collision");
         table[slot] = Entry { prefix, suffix_and_len, kind };
     }
     table
 };
 
-#[expect(clippy::inline_always)]
-#[inline(always)]
+/// Escaped spellings and identifiers close to EOF may not have twelve readable bytes.
+#[cold]
 pub(super) fn match_keyword(bytes: &[u8]) -> Kind {
-    let len = bytes.len();
+    if !(2..12).contains(&bytes.len()) {
+        return Kind::Ident;
+    }
+    let mut buf = [0; 12];
+    buf[..bytes.len()].copy_from_slice(bytes);
+    match_bytes(&buf, bytes.len())
+}
+
+/// Scan an identifier of length `len` at the beginning of `source`. With enough
+/// source bytes available, use the same two loads for all supported lengths.
+/// Mask out any bytes following the identifier before hashing and comparing.
+#[inline]
+pub(super) fn match_source_keyword(source: &[u8], len: usize) -> Kind {
     if !(2..12).contains(&len) {
         return Kind::Ident;
     }
 
-    // Overlapping loads assemble the identifier without padding or reading beyond
-    // its slice. Decoded escaped identifiers need not have any trailing source bytes.
-    // SAFETY: The length check proves 2 <= len <= 11. Each branch reads the first
-    // 2/4/8 bytes and the last 2/4 bytes, all within the slice. Unaligned loads do not
-    // require the identifier to start at an aligned address.
-    let (prefix, suffix) = unsafe {
-        let ptr = bytes.as_ptr();
-        if len <= 4 {
-            let first = u64::from(u16::from_le(ptr.cast::<u16>().read_unaligned()));
-            let last = u64::from(u16::from_le(ptr.add(len - 2).cast::<u16>().read_unaligned()));
-            (first | (last << ((len - 2) * 8)), 0)
-        } else if len <= 8 {
-            let first = u64::from(u32::from_le(ptr.cast::<u32>().read_unaligned()));
-            let last = u64::from(u32::from_le(ptr.add(len - 4).cast::<u32>().read_unaligned()));
-            (first | (last << ((len - 4) * 8)), 0)
-        } else {
-            let first = u64::from_le(ptr.cast::<u64>().read_unaligned());
-            let last = u32::from_le(ptr.add(len - 4).cast::<u32>().read_unaligned());
-            (first, last >> ((12 - len) * 8))
-        }
+    let Some(bytes) = source.first_chunk::<12>() else {
+        oxc_data_structures::branch_hints::cold_path();
+        return match_keyword(&source[..len]);
     };
-    // The length check above proves len fits in u32.
-    #[expect(clippy::cast_possible_truncation)]
-    let suffix_and_len = suffix | ((len as u32) << 24);
-    let entry = TABLE[slot(prefix, suffix_and_len)];
+    match_bytes(bytes, len)
+}
+
+#[inline]
+fn match_bytes(bytes: &[u8; 12], len: usize) -> Kind {
+    let (prefix_mask, suffix_mask, len_bits) = MASKS[len];
+    let prefix = u64::from_le_bytes(bytes[..8].try_into().unwrap()) & prefix_mask;
+    let suffix = u32::from_le_bytes(bytes[8..].try_into().unwrap()) & suffix_mask;
+    lookup(prefix, suffix | len_bits)
+}
+
+static MASKS: [(u64, u32, u32); 12] = {
+    let mut masks = [(0, 0, 0); 12];
+    let mut len = 2;
+    while len < 12 {
+        let mask = (1_u128 << (len * 8)) - 1;
+        // Split the low `len` bytes across the prefix and suffix. The top byte
+        // of the suffix is reserved for the length (at most 11).
+        #[expect(clippy::cast_possible_truncation)]
+        let parts = (mask as u64, (mask >> 64) as u32, (len as u32) << 24);
+        masks[len] = parts;
+        len += 1;
+    }
+    masks
+};
+
+#[inline]
+fn lookup(prefix: u64, suffix_and_len: u32) -> Kind {
+    let entry = TABLE[slot(prefix)];
     if entry.prefix == prefix && entry.suffix_and_len == suffix_and_len {
         entry.kind
     } else {
