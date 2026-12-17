@@ -391,6 +391,13 @@ impl Receiver {
             }
         }
     }
+
+    /// Whether the receiver is the class constructor (static) rather than an instance.
+    fn is_static(self) -> bool {
+        match self {
+            Self::ClassNode { is_static, .. } | Self::ClassSymbol { is_static, .. } => is_static,
+        }
+    }
 }
 
 /// Resolves the lexical `this` at `node_id` to the class that owns it and whether it is the class
@@ -467,8 +474,60 @@ fn resolve_receiver<'a>(
                 _ => None,
             }
         }
+        Expression::StaticMemberExpression(member) => {
+            member_receiver(ctx, &member.object, member.property.name.as_str(), node_id)
+        }
+        Expression::ComputedMemberExpression(member) => {
+            let Expression::StringLiteral(lit) = member.expression.without_parentheses() else {
+                return None;
+            };
+            let name = lit.value.as_str()?;
+            member_receiver(ctx, &member.object, name, node_id)
+        }
         _ => None,
     }
+}
+
+/// Resolves `object.name` where `object` itself resolves to a class: looks up the class
+/// member `name` and returns the receiver described by its declared type, falling back to
+/// its `new` initializer. This lets reads through receivers such as `this.parent?.m()` or
+/// `o.next.m()` (where the linked member is typed as the declaring class) count as uses.
+fn member_receiver<'a>(
+    ctx: &LintContext<'a>,
+    object: &Expression<'a>,
+    name: &str,
+    node_id: NodeId,
+) -> Option<Receiver> {
+    let receiver = resolve_receiver(ctx, object, node_id)?;
+    let class_node_id = match receiver {
+        Receiver::ClassNode { class_node_id, .. } => class_node_id,
+        Receiver::ClassSymbol { symbol_id, .. } => {
+            let decl_id = ctx.scoping().symbol_declaration(symbol_id);
+            match ctx.nodes().kind(decl_id) {
+                AstKind::Class(_) => decl_id,
+                _ => ctx.nodes().parent_node(decl_id).id(),
+            }
+        }
+    };
+    let AstKind::Class(class) = ctx.nodes().kind(class_node_id) else { return None };
+    let is_static = receiver.is_static();
+    for element in &class.body.body {
+        let ClassElement::PropertyDefinition(def) = element else { continue };
+        if def.r#static != is_static || static_key_name(&def.key) != Some(name) {
+            continue;
+        }
+        if let Some(ty) = &def.type_annotation {
+            return type_receiver(ctx, &ty.type_annotation);
+        }
+        if let Some(Expression::NewExpression(new_expr)) =
+            def.value.as_ref().map(Expression::get_inner_expression)
+        {
+            let symbol_id = new_class_symbol(ctx, new_expr)?;
+            return Some(Receiver::ClassSymbol { symbol_id, is_static: false });
+        }
+        return None;
+    }
+    None
 }
 
 /// Resolves `new C(...)` to `C`'s class symbol.
@@ -1114,6 +1173,50 @@ fn test() {
 
               method(thing: Foo) {
                 return thing.prop;
+              }
+            }
+                ",
+        // Issue #31547: private members read through a member-expression receiver
+        // whose type is the declaring class must count as uses.
+        "
+            class Foo {
+              next?: Foo;
+              private m(): void {}
+
+              method() {
+                this.next?.m();
+              }
+            }
+                ",
+        "
+            class Foo {
+              next?: Foo;
+              private m(): void {}
+
+              method(o: Foo) {
+                o.next?.m();
+              }
+            }
+                ",
+        "
+            class Foo {
+              parent?: Foo;
+              private m(): void {}
+
+              method() {
+                if (this.parent) {
+                  this.parent.m();
+                }
+              }
+            }
+                ",
+        "
+            class Foo {
+              static next?: Foo;
+              private m(): void {}
+
+              static method() {
+                Foo.next?.m();
               }
             }
                 ",
@@ -1964,6 +2067,21 @@ fn test() {
               }
             }
                   ",
+        // Issue #31547: a member-expression receiver typed as a different class
+        // is not a use of this class's private member.
+        "
+            class Other {
+              m(): void {}
+            }
+            class Foo {
+              next?: Other;
+              private m(): void {}
+
+              method() {
+                this.next?.m();
+              }
+            }
+                ",
         "
             const foo = 'bar';
             class Foo {
