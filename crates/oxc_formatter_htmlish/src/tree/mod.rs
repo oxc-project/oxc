@@ -266,7 +266,7 @@ impl<'a> Tree<'a> {
             && matches!(self.kind(next), NodeKind::AngularBlock(next) if next.connected)
     }
 
-    /// The block's name as Angular reads it ([`AngularBlockKind::name`]);
+    /// The block's name as Angular reads it ([`oxc_htmlish_parser::ast::AngularBlockKind::name`]);
     /// one it reports as written, whitespace collapsed unless it spans lines
     /// (`else\n if` is no `else if`, DIVERGENCES.md#angular-block-name-with-line-break).
     pub fn block_name(&self, block: &AngularBlock<'_>) -> &'a str {
