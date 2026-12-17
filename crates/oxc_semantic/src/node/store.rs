@@ -235,14 +235,18 @@ impl<'a> AstNodeStore<'a> {
             AstNodeStoreKind::Ancestry { stack, next_node_id, node_count } => {
                 *node_count += 1;
                 if kind.node_id() == NodeId::DUMMY {
-                    let id = next_node_id
-                        .expect("enter_program must be called before enter_node")
-                        .next_id();
-                    kind.set_node_id(id);
+                    Self::assign_missing_id(kind, *next_node_id);
                 }
                 stack.push(kind);
             }
         }
+    }
+
+    #[cold]
+    #[inline(never)]
+    fn assign_missing_id(kind: AstKind<'a>, next_node_id: Option<NodeIdCounter<'a>>) {
+        let counter = next_node_id.expect("enter_program must be called before enter_node");
+        kind.set_node_id(counter.next_id());
     }
 
     #[inline]
