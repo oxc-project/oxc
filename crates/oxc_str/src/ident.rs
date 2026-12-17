@@ -522,6 +522,13 @@ impl<'alloc> FromIn<'alloc, Cow<'_, str>> for Ident<'alloc> {
     }
 }
 
+impl oxc_allocator::hash_map::Equivalent<Ident<'_>> for &Ident<'_> {
+    #[inline]
+    fn equivalent(&self, key: &Ident<'_>) -> bool {
+        *self == key
+    }
+}
+
 /// Allows looking up an `Ident`-keyed hashbrown map with a `&str` key,
 /// without requiring `Ident: Borrow<str>`.
 impl oxc_allocator::hash_map::Equivalent<Ident<'_>> for str {
@@ -722,11 +729,15 @@ mod test {
 
     #[test]
     fn ident_hashmap_ident_lookup() {
-        let mut map = IdentHashMap::default();
+        let mut map: IdentHashMap<'static, _> = IdentHashMap::default();
         map.insert(Ident::from("key1"), 1);
 
         let key = Ident::from("key1");
         assert_eq!(map.get(&key), Some(&1));
+
+        let name = String::from("key1");
+        let key = Ident::from(name.as_str());
+        assert_eq!(map.get_mut(&&key).copied(), Some(1));
     }
 
     #[test]
