@@ -3,7 +3,7 @@ use std::{collections::hash_map::Entry, fmt, mem};
 use rustc_hash::{FxHashMap, FxHashSet};
 use self_cell::self_cell;
 
-use oxc_allocator::{Allocator, ArenaVec, BitSet, CloneIn};
+use oxc_allocator::{Allocator, ArenaVec, BitSet, CloneIn, hash_map::EntryRef};
 use oxc_ast_macros::ast;
 use oxc_index::IndexVec;
 use oxc_span::Span;
@@ -1014,11 +1014,13 @@ impl Scoping {
     /// Add an unresolved reference to the root scope map.
     pub fn add_root_unresolved_reference(&mut self, name: Ident<'_>, reference_id: ReferenceId) {
         self.cell.with_dependent_mut(|allocator, cell| {
-            let name = name.clone_in(allocator);
-            cell.root_unresolved_references
-                .entry(name)
-                .or_insert_with(|| ArenaVec::new_in(&allocator))
-                .push(reference_id);
+            let references = match cell.root_unresolved_references.entry_ref(&&name) {
+                EntryRef::Occupied(entry) => entry.into_mut(),
+                EntryRef::Vacant(entry) => {
+                    entry.insert_with_key(name.clone_in(allocator), ArenaVec::new_in(&allocator))
+                }
+            };
+            references.push(reference_id);
         });
     }
 
