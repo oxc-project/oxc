@@ -20,11 +20,11 @@ use oxc_formatter_core::{
 use oxc_htmlish_parser::{
     Span,
     ast::{AstroExpressionKind, Attribute, AttributeKind, NodeId, NodeKind, Quote},
+    js,
 };
 
 use super::{
-    AstroExpressionPosition, JsInAstroExpression, JsText, becomes_shorthand, is_ascii_identifier,
-    markup_ir, spread_head,
+    AstroExpressionPosition, JsInAstroExpression, JsText, becomes_shorthand, markup_ir, spread_head,
 };
 use crate::print::{HtmlishFormatter, attribute, end_with_content, format_ir, write_child};
 use crate::tree::Tree;
@@ -115,7 +115,7 @@ fn node<'a>(t: &'a Tree<'a>, id: NodeId, s: &mut JsText<'a>, f: &mut HtmlishForm
             // the host's children element's name too, which JS would print without its tags.
             // Not laid out then (the plugin formats it): JS telling the children element by its offset would lay it out
             if name != el.key
-                || !jsx_element_name(name)
+                || !js::is_astro_jsx_element_name(name)
                 || name == JsInAstroExpression::MARKUP_CHILDREN
             {
                 as_written(t, id, s, f);
@@ -251,7 +251,7 @@ fn attribute_reads_as_jsx(t: &Tree<'_>, element: NodeId, attribute: &Attribute<'
         // nor a sequence in an HTML element's call arguments (`$$addAttribute(a, b, "x")`), which parens would make one
         AttributeKind::AstroExpression(expression) => attribute.value.is_some_and(|value| {
             value.quote == Quote::Brace
-                && jsx_name(attribute.name.slice(source))
+                && js::is_astro_jsx_attribute_name(attribute.name.slice(source))
                 && !matches!(
                     t.kind(*expression),
                     NodeKind::AstroExpression(e) if e.kind == AstroExpressionKind::Empty
@@ -263,7 +263,7 @@ fn attribute_reads_as_jsx(t: &Tree<'_>, element: NodeId, attribute: &Attribute<'
             let name = attribute.name.slice(source);
             let component = t.element_kind(element).renders_component();
             let formatted = !component && attribute::formats_value(t, element, name);
-            jsx_name(name)
+            js::is_astro_jsx_attribute_name(name)
                 && attribute.value.is_none_or(|value| {
                     let value = value.span.slice(source);
                     let both_quotes = value.contains('"') && value.contains('\'');
@@ -272,22 +272,6 @@ fn attribute_reads_as_jsx(t: &Tree<'_>, element: NodeId, attribute: &Attribute<'
         }
         _ => false,
     }
-}
-
-/// An element's name JSX reads: `a`, `a-b`, `a:b`, `a.b.c` (of identifiers), a fragment's (empty).
-fn jsx_element_name(name: &str) -> bool {
-    if name.contains('.') {
-        name.split('.').all(|part| is_ascii_identifier(part, false))
-    } else {
-        name.is_empty() || jsx_name(name)
-    }
-}
-
-/// An attribute's name JSX reads: `a`, `a-b`, `a:b`.
-fn jsx_name(name: &str) -> bool {
-    let mut parts = name.split(':');
-    let ok = |part: &str| is_ascii_identifier(part, true);
-    parts.next().is_some_and(ok) && parts.next().is_none_or(ok) && parts.next().is_none()
 }
 
 /// The code of Astro expression `id`, its markup chunks written as JSX;

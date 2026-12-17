@@ -17,8 +17,8 @@ use oxc_allocator::{Allocator, ArenaVec, StringBuilder};
 use oxc_htmlish_parser::{
     Span,
     ast::{
-        AngularAttribute, AngularBlock, AngularBlockKind, Attribute, AttributeKind, Element,
-        ElementKind, Namespace, NodeId, NodeKind, Root,
+        AngularAttribute, AngularBlock, Attribute, AttributeKind, Element, ElementKind, Namespace,
+        NodeId, NodeKind, Root,
     },
 };
 
@@ -259,35 +259,14 @@ impl<'a> Tree<'a> {
         matches!(self.kind(id), NodeKind::AngularIcu(_) | NodeKind::AstroExpression(_))
     }
 
-    /// `next` is a block that continues `prev` (`@if` … `@else`), printed after its `}`.
+    /// `next` is a block that continues `prev` (`@if` … `@else`), printed after its `}`: one Angular connects to the primary block
+    /// `prev` is or is connected to (`AngularBlock::connected`).
     pub fn continues_block(&self, prev: NodeId, next: NodeId) -> bool {
-        let (NodeKind::AngularBlock(prev), NodeKind::AngularBlock(next)) =
-            (self.kind(prev), self.kind(next))
-        else {
-            return false;
-        };
-        match prev.kind {
-            AngularBlockKind::If | AngularBlockKind::ElseIf => {
-                matches!(next.kind, AngularBlockKind::ElseIf | AngularBlockKind::Else)
-            }
-            AngularBlockKind::For => next.kind == AngularBlockKind::Empty,
-            AngularBlockKind::Defer
-            | AngularBlockKind::Placeholder
-            | AngularBlockKind::Loading
-            | AngularBlockKind::Error => {
-                matches!(
-                    next.kind,
-                    AngularBlockKind::Placeholder
-                        | AngularBlockKind::Loading
-                        | AngularBlockKind::Error
-                )
-            }
-            AngularBlockKind::Boundary => next.kind == AngularBlockKind::Error,
-            _ => false,
-        }
+        matches!(self.kind(prev), NodeKind::AngularBlock(_))
+            && matches!(self.kind(next), NodeKind::AngularBlock(next) if next.connected)
     }
 
-    /// The block's name as Angular reads it ([`AngularBlockKind::name`]);
+    /// The block's name as Angular reads it ([`oxc_htmlish_parser::ast::AngularBlockKind::name`]);
     /// one it reports as written, whitespace collapsed unless it spans lines
     /// (`else\n if` is no `else if`, DIVERGENCES.md#angular-block-name-with-line-break).
     pub fn block_name(&self, block: &AngularBlock<'_>) -> &'a str {

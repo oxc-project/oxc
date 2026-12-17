@@ -12,11 +12,11 @@ use oxc_formatter_core::{
     },
     format_args, write,
 };
-use oxc_htmlish_parser::Span;
 use oxc_htmlish_parser::ast::{
     AstroExpressionKind, AstroFrontmatter, Attribute, AttributeKind, ElementKind, NodeId, NodeKind,
     Quote,
 };
+use oxc_htmlish_parser::{Span, js};
 
 pub(super) mod jsx;
 
@@ -457,15 +457,7 @@ pub(super) fn becomes_shorthand(t: &Tree<'_>, attribute: &Attribute<'_>) -> bool
 fn identifier<'a>(t: &Tree<'a>, id: NodeId) -> Option<&'a str> {
     let NodeKind::AstroExpression(expression) = t.kind(id) else { return None };
     let code = expression.code.slice(t.source()).trim_ascii();
-    is_ascii_identifier(code, false).then_some(code)
-}
-
-/// `name` is an ASCII JS identifier (`a`, `_a`, `$a1`), or a JSX one where `dash` (`a-b`).
-pub(super) fn is_ascii_identifier(name: &str, dash: bool) -> bool {
-    name.bytes().next().is_some_and(|b| b.is_ascii_alphabetic() || b == b'_' || b == b'$')
-        && name
-            .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'$' || (dash && b == b'-'))
+    js::is_ascii_identifier(code).then_some(code)
 }
 
 /// The JS of Astro expression `id` (`code` of it), its markup chunks formatted first and given to JS at their holes:

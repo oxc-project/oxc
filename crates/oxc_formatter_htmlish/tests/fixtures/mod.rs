@@ -91,7 +91,7 @@ impl FixtureFormatter for HtmlishHarness {
         let parsed = parse_for_format(&allocator, source, &options).expect("source should parse");
         // As `DialectRules::lowercase_known_names`, for a file of its own
         let fold_names = options.variant == HtmlishVariant::Html
-            || (options.variant == HtmlishVariant::Vue && !parsed.root.sfc);
+            || (options.variant == HtmlishVariant::Vue && !parsed.root.vue.sfc);
         fingerprint::fingerprint(parsed.source, parsed.root, fold_names)
     }
 }
