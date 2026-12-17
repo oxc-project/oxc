@@ -10,7 +10,7 @@
 use rustc_hash::FxHashSet;
 
 use super::{
-    FormatElement, LineMode, PrintMode,
+    FormatElement, Interned, LineMode, PrintMode,
     tag::{Group, Tag},
 };
 
@@ -334,8 +334,7 @@ impl<'a> Analyzer<'a> {
     /// (`Document::propagate_expand`, for consumers of the finalized IR).
     /// This loop enters each `Interned` once; the analysis of a group still walks its content at every reference.
     pub fn analyze_all(&mut self, elements: &'a [FormatElement<'a>]) {
-        let mut seen = FxHashSet::default();
-        self.analyze_slice(elements, &mut Vec::new(), &mut seen);
+        self.analyze_slice(elements, &mut Vec::new(), &mut FxHashSet::default());
     }
 
     /// `parents`: the rest of each slice `slice` is nested in, outermost first.
@@ -343,7 +342,7 @@ impl<'a> Analyzer<'a> {
         &mut self,
         slice: &'a [FormatElement<'a>],
         parents: &mut Vec<&'a [FormatElement<'a>]>,
-        seen: &mut FxHashSet<*const FormatElement<'a>>,
+        seen: &mut FxHashSet<&'a Interned<'a>>,
     ) {
         for (i, element) in slice.iter().enumerate() {
             match element {
@@ -354,7 +353,7 @@ impl<'a> Analyzer<'a> {
                     }
                 }
                 FormatElement::Interned(content) => {
-                    if seen.insert(content.as_ptr()) {
+                    if seen.insert(content) {
                         parents.push(&slice[i + 1..]);
                         self.analyze_slice(content, parents, seen);
                         parents.pop();

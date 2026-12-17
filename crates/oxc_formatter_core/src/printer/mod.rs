@@ -1936,6 +1936,16 @@ mod tests {
         )
     }
 
+    /// A print width of 8, for the tests that need a narrow line.
+    fn narrow_options() -> PrinterOptions {
+        PrinterOptions {
+            print_width: PrintWidth::new(8),
+            indent_style: IndentStyle::Space,
+            indent_width: 2.try_into().unwrap(),
+            line_ending: LineEnding::Lf,
+        }
+    }
+
     fn format_simple_with_options<'a, F>(
         allocator: &'a Allocator,
         root: &F,
@@ -3408,67 +3418,43 @@ two lines`,
     /// A conditional content left out when flat that ends in an interned slice:
     /// the group around it has no flat summary, whose skip of that content scans one slice
     /// (it would miss the group `g` after it, and the condition on `g` after the group).
+    /// The same nested in a conditional content left out when flat, which drops what it holds.
     #[test]
     fn conditional_content_ending_in_interned_content_has_no_flat_summary() {
-        let allocator = Allocator::default();
-        let content = test_format_with(|f| {
-            let id = f.state().group_id("g");
-            let tail = Interned::new(ArenaVec::from_iter_in(
-                [FormatElement::token("X"), FormatElement::Tag(Tag::EndConditionalContent)],
-                &f.allocator(),
-            ));
-            f.write_element(FormatElement::Tag(Tag::StartGroup(Group::new())));
-            f.write_element(FormatElement::token("a"));
-            f.write_element(FormatElement::Tag(Tag::StartConditionalContent(Condition::new(
-                PrintMode::Expanded,
-            ))));
-            f.write_element(FormatElement::Interned(tail));
-            write!(f, [group(&token("b")).with_group_id(Some(id))]);
-            f.write_element(FormatElement::Tag(Tag::EndGroup));
-            write!(f, [if_group_fits_on_line(&token("12345678")).with_group_id(Some(id))]);
-        });
-        let options = PrinterOptions {
-            print_width: PrintWidth::new(8),
-            line_ending: LineEnding::Lf,
-            ..PrinterOptions::default()
+        let print = |nested: bool| {
+            let allocator = Allocator::default();
+            let content = test_format_with(|f| {
+                let id = f.state().group_id("g");
+                let expanded = || {
+                    FormatElement::Tag(Tag::StartConditionalContent(Condition::new(
+                        PrintMode::Expanded,
+                    )))
+                };
+                let end = || FormatElement::Tag(Tag::EndConditionalContent);
+                let tail = Interned::new(ArenaVec::from_iter_in(
+                    [FormatElement::token("X"), end()],
+                    &f.allocator(),
+                ));
+                f.write_element(FormatElement::Tag(Tag::StartGroup(Group::new())));
+                f.write_element(FormatElement::token("a"));
+                if nested {
+                    f.write_element(expanded());
+                }
+                f.write_element(expanded());
+                f.write_element(FormatElement::Interned(tail));
+                if nested {
+                    f.write_element(FormatElement::token("Y"));
+                    f.write_element(end());
+                }
+                write!(f, [group(&token("b")).with_group_id(Some(id))]);
+                f.write_element(FormatElement::Tag(Tag::EndGroup));
+                write!(f, [if_group_fits_on_line(&token("12345678")).with_group_id(Some(id))]);
+            });
+            format_simple_with_options(&allocator, &content, narrow_options()).into_code()
         };
 
-        let printed = format_simple_with_options(&allocator, &content, options);
-
-        assert_eq!(printed.as_code(), "aXb");
-    }
-
-    /// The same, nested in a conditional content left out when flat, which drops what it holds.
-    #[test]
-    fn conditional_content_ending_in_interned_content_in_left_out_content_has_no_flat_summary() {
-        let allocator = Allocator::default();
-        let content = test_format_with(|f| {
-            let id = f.state().group_id("g");
-            let tail = Interned::new(ArenaVec::from_iter_in(
-                [FormatElement::token("X"), FormatElement::Tag(Tag::EndConditionalContent)],
-                &f.allocator(),
-            ));
-            let expanded = Condition::new(PrintMode::Expanded);
-            f.write_element(FormatElement::Tag(Tag::StartGroup(Group::new())));
-            f.write_element(FormatElement::token("a"));
-            f.write_element(FormatElement::Tag(Tag::StartConditionalContent(expanded.clone())));
-            f.write_element(FormatElement::Tag(Tag::StartConditionalContent(expanded)));
-            f.write_element(FormatElement::Interned(tail));
-            f.write_element(FormatElement::token("Y"));
-            f.write_element(FormatElement::Tag(Tag::EndConditionalContent));
-            write!(f, [group(&token("b")).with_group_id(Some(id))]);
-            f.write_element(FormatElement::Tag(Tag::EndGroup));
-            write!(f, [if_group_fits_on_line(&token("12345678")).with_group_id(Some(id))]);
-        });
-        let options = PrinterOptions {
-            print_width: PrintWidth::new(8),
-            line_ending: LineEnding::Lf,
-            ..PrinterOptions::default()
-        };
-
-        let printed = format_simple_with_options(&allocator, &content, options);
-
-        assert_eq!(printed.as_code(), "aXYb");
+        assert_eq!(print(false), "aXb");
+        assert_eq!(print(true), "aXYb");
     }
 
     /// A printed group cloned into rewritten IR (as `map_text_in_ir` does) leaves the printer's notes behind:
@@ -3480,11 +3466,7 @@ two lines`,
         let mut buffer = crate::Formatter::new(&mut state);
         write!(buffer, [group(&format_args!(token("a"), soft_line_break_or_space(), token("b")))]);
         let elements = buffer.into_vec();
-        let options = PrinterOptions {
-            print_width: PrintWidth::new(8),
-            line_ending: LineEnding::Lf,
-            ..PrinterOptions::default()
-        };
+        let options = narrow_options();
         let printed = Printer::with_capacity(0, options.clone(), &[]).print(&elements).unwrap();
         assert_eq!(printed.as_code(), "a b");
 
