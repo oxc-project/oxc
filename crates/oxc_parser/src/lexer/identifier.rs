@@ -11,7 +11,7 @@ use crate::{config::LexerConfig as Config, diagnostics};
 
 use super::{
     FinishTokenMode, Kind, Lexer, PendingToken, SourcePosition, Token, cold_branch, keyword,
-    search::{SafeByteMatchTable, byte_search, prefix_len, safe_byte_match_table},
+    search::{SafeByteMatchTable, byte_search, safe_byte_match_table},
 };
 
 const MIN_ESCAPED_STR_LEN: usize = 16;
@@ -20,11 +20,35 @@ static ASCII_ID_START_TABLE: SafeByteMatchTable =
     safe_byte_match_table!(|b| b.is_ascii_alphabetic() || b == b'_' || b == b'$');
 
 static NOT_ASCII_ID_CONTINUE_TABLE: SafeByteMatchTable =
-    safe_byte_match_table!(|b| !is_ascii_id_continue(b));
+    safe_byte_match_table!(|b| !(b.is_ascii_alphanumeric() || b == b'_' || b == b'$'));
 
-#[inline]
-const fn is_ascii_id_continue(b: u8) -> bool {
-    matches!(b, b'a'..=b'z' | b'A'..=b'Z' | b'0'..=b'9' | b'_' | b'$')
+/// Return the length of the ASCII identifier continuation and the byte that ends it.
+/// At EOF, use a space so the caller can take the common path.
+#[expect(clippy::inline_always)]
+#[inline(always)]
+fn ascii_identifier_end(bytes: &[u8]) -> (usize, u8) {
+    let mut rest = bytes;
+    // Without vector instructions, stop at the first mismatch in the scalar loop.
+    if cfg!(any(target_feature = "sse2", target_feature = "neon", target_feature = "simd128")) {
+        // The extra byte lets us check the delimiter even if all 16 bytes are letters.
+        while let Some(chunk) = rest.first_chunk::<17>() {
+            // A fixed trip count and explicit ASCII case folding let LLVM test all
+            // 16 letters together. Use the table for the next byte.
+            let mut mask = 0u16;
+            for (i, &byte) in chunk[..16].iter().enumerate() {
+                mask |= u16::from((byte | 0x20).is_ascii_lowercase()) << i;
+            }
+            let i = mask.trailing_ones() as usize;
+            let byte = chunk[i];
+            if NOT_ASCII_ID_CONTINUE_TABLE.matches(byte) {
+                return (bytes.len() - rest.len() + i, byte);
+            }
+            rest = &rest[i + 1..];
+        }
+        cold_path();
+    }
+    let len = rest.iter().take_while(|&&byte| !NOT_ASCII_ID_CONTINUE_TABLE.matches(byte)).count();
+    (bytes.len() - rest.len() + len, rest.get(len).copied().unwrap_or(b' '))
 }
 
 #[inline]
@@ -116,11 +140,10 @@ impl<'a, C: Config> Lexer<'a, C> {
         let after_first = unsafe { start_pos.add(1) };
 
         let bytes = self.source.str_from_pos_to_end(after_first).as_bytes();
-        let len = prefix_len(bytes, is_ascii_id_continue);
+        let (len, next_byte) = ascii_identifier_end(bytes);
         // SAFETY: Only ASCII identifier bytes were skipped, so this is in bounds
         // and on a UTF-8 character boundary.
         self.source.set_position(unsafe { after_first.add(len) });
-        let next_byte = bytes.get(len).copied().unwrap_or(b' ');
 
         // Unicode characters and escapes are uncommon. Handle both in one cold call.
         if !next_byte.is_ascii() || next_byte == b'\\' {
