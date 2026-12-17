@@ -371,7 +371,7 @@ impl<'a> SemanticBuilder<'a> {
         // Visit AST to generate scopes tree etc
         self.visit_program(program);
 
-        let node_count = self.node_store.node_count();
+        let (nodes, node_count) = self.node_store.finish(program);
 
         // Check that estimated counts accurately (unless in release mode)
         #[cfg(debug_assertions)]
@@ -387,8 +387,6 @@ impl<'a> SemanticBuilder<'a> {
             );
             stats.assert_accurate(actual_stats);
         }
-
-        let nodes = self.node_store.finish(program);
 
         // Root unresolved references are already populated by `resolve_all_references()`
         // which is called at the end of `visit_program()`.
@@ -464,6 +462,7 @@ impl<'a> SemanticBuilder<'a> {
         }
     }
 
+    #[inline]
     fn create_ast_node(&mut self, kind: AstKind<'a>) {
         #[cfg(not(feature = "jsdoc"))]
         let flags = NodeFlags::empty();
@@ -1000,6 +999,7 @@ impl<'a> Visit<'a> for SemanticBuilder<'a> {
     }
 
     // NB: Not called for `Program`.
+    #[inline]
     fn enter_node(&mut self, kind: AstKind<'a>) {
         self.create_ast_node(kind);
     }

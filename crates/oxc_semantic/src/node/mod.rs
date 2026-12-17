@@ -9,7 +9,10 @@ pub use store::AstNodeStore;
 use oxc_allocator::{Address, GetAddress};
 use oxc_ast::AstKind;
 use oxc_span::{GetSpan, Span};
-use oxc_syntax::{node::NodeId, scope::ScopeId};
+use oxc_syntax::{
+    node::{NodeFlags, NodeId},
+    scope::ScopeId,
+};
 
 /// Semantic node contains all the semantic information about an ast node.
 #[derive(Debug, Clone, Copy)]
@@ -19,11 +22,13 @@ pub struct AstNode<'a> {
 
     /// Associated Scope (initialized by binding)
     scope_id: ScopeId,
+
+    flags: NodeFlags,
 }
 
 impl<'a> AstNode<'a> {
-    pub(crate) fn new(kind: AstKind<'a>, scope_id: ScopeId) -> Self {
-        Self { kind, scope_id }
+    pub(crate) fn new(kind: AstKind<'a>, scope_id: ScopeId, flags: NodeFlags) -> Self {
+        Self { kind, scope_id, flags }
     }
 
     /// Access the underlying struct from [`oxc_ast`].
