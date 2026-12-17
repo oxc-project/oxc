@@ -74,58 +74,38 @@ static TABLE: [Entry; 256] = {
     table
 };
 
-/// Escaped spellings and identifiers close to EOF may not have twelve readable bytes.
-#[cold]
+#[expect(clippy::inline_always)]
+#[inline(always)]
 pub(super) fn match_keyword(bytes: &[u8]) -> Kind {
-    if !(2..12).contains(&bytes.len()) {
-        return Kind::Ident;
-    }
-    let mut buf = [0; 12];
-    buf[..bytes.len()].copy_from_slice(bytes);
-    match_bytes(&buf, bytes.len())
-}
-
-/// Scan an identifier of length `len` at the beginning of `source`. With enough
-/// source bytes available, use the same two loads for all supported lengths.
-/// Mask out any bytes following the identifier before hashing and comparing.
-#[inline]
-pub(super) fn match_source_keyword(source: &[u8], len: usize) -> Kind {
+    let len = bytes.len();
     if !(2..12).contains(&len) {
         return Kind::Ident;
     }
 
-    let Some(bytes) = source.first_chunk::<12>() else {
-        oxc_data_structures::branch_hints::cold_path();
-        return match_keyword(&source[..len]);
+    // Overlapping loads assemble the identifier without padding or reading beyond
+    // its slice. Decoded escaped identifiers need not have any trailing source bytes.
+    // SAFETY: The length check proves 2 <= len <= 11. Each branch reads the first
+    // 2/4/8 bytes and the last 2/4 bytes, all within the slice. Unaligned loads do not
+    // require the identifier to start at an aligned address.
+    let (prefix, suffix) = unsafe {
+        let ptr = bytes.as_ptr();
+        if len <= 4 {
+            let first = u64::from(u16::from_le(ptr.cast::<u16>().read_unaligned()));
+            let last = u64::from(u16::from_le(ptr.add(len - 2).cast::<u16>().read_unaligned()));
+            (first | (last << ((len - 2) * 8)), 0)
+        } else if len <= 8 {
+            let first = u64::from(u32::from_le(ptr.cast::<u32>().read_unaligned()));
+            let last = u64::from(u32::from_le(ptr.add(len - 4).cast::<u32>().read_unaligned()));
+            (first | (last << ((len - 4) * 8)), 0)
+        } else {
+            let first = u64::from_le(ptr.cast::<u64>().read_unaligned());
+            let last = u32::from_le(ptr.add(len - 4).cast::<u32>().read_unaligned());
+            (first, last >> ((12 - len) * 8))
+        }
     };
-    match_bytes(bytes, len)
-}
-
-#[inline]
-fn match_bytes(bytes: &[u8; 12], len: usize) -> Kind {
-    let (prefix_mask, suffix_mask, len_bits) = MASKS[len];
-    let prefix = u64::from_le_bytes(bytes[..8].try_into().unwrap()) & prefix_mask;
-    let suffix = u32::from_le_bytes(bytes[8..].try_into().unwrap()) & suffix_mask;
-    lookup(prefix, suffix | len_bits)
-}
-
-static MASKS: [(u64, u32, u32); 12] = {
-    let mut masks = [(0, 0, 0); 12];
-    let mut len = 2;
-    while len < 12 {
-        let mask = (1_u128 << (len * 8)) - 1;
-        // Split the low `len` bytes across the prefix and suffix. The top byte
-        // of the suffix is reserved for the length (at most 11).
-        #[expect(clippy::cast_possible_truncation)]
-        let parts = (mask as u64, (mask >> 64) as u32, (len as u32) << 24);
-        masks[len] = parts;
-        len += 1;
-    }
-    masks
-};
-
-#[inline]
-fn lookup(prefix: u64, suffix_and_len: u32) -> Kind {
+    // The length check above proves len fits in u32.
+    #[expect(clippy::cast_possible_truncation)]
+    let suffix_and_len = suffix | ((len as u32) << 24);
     let entry = TABLE[slot(prefix)];
     if entry.prefix == prefix && entry.suffix_and_len == suffix_and_len {
         entry.kind
