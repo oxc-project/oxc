@@ -703,6 +703,13 @@ impl Tool for ServerLinter {
         Ok(vec![(document.uri.clone(), self.run_file(document.uri, document.text.as_deref())?)])
     }
 
+    /// With `run: "onSave"`, diagnostics must not be recomputed on every pull request:
+    /// pull diagnostics clients request diagnostics after every edit. The backend lints
+    /// on save and answers pull requests from that cache instead.
+    fn diagnostics_on_save_only(&self) -> bool {
+        self.run == Run::OnSave
+    }
+
     /// Lint a file with the current linter
     /// - If the file is not lintable or ignored, an empty vector is returned
     /// - If the linter is not set to `OnType`, an empty vector is returned
@@ -1165,6 +1172,19 @@ mod test {
         context: CodeActionContext,
     ) -> CodeActionParams {
         CodeActionParams { uri: uri.clone(), range, context, document_version: None }
+    }
+
+    /// `run: "onSave"` must also apply to pull diagnostics clients: the backend then
+    /// serves cached diagnostics instead of linting on every pull request.
+    /// See <https://github.com/oxc-project/oxc/issues/31566>
+    #[test]
+    fn test_diagnostics_on_save_only() {
+        let linter =
+            Tester::new("fixtures/lsp/code_action", json!({ "run": "onSave" })).create_linter();
+        assert!(linter.diagnostics_on_save_only());
+
+        let linter = Tester::new("fixtures/lsp/code_action", json!({})).create_linter();
+        assert!(!linter.diagnostics_on_save_only());
     }
 
     #[test]

@@ -39,8 +39,8 @@ These options can be passed with [initialize](#initialize), [workspace/didChange
 | `rulesCustomization`      | `Map<string, RulesCustomization>` | `<empty>`                | Rules customization, overriding severity or autofix with `source.fixAll.oxc`. The map key is the rule name, example: `typescript/no-unused-vars`                                             |
 | `fmt.configPath`          | `<string>` \| `null`              | `null`                   | Path to a oxfmt configuration file, passing a string will disable nested configuration. When `null` or an empty string is passed, the server will use `.oxfmtrc.json` and the workspace root |
 | `fmt.disableNestedConfig` | `false` \| `true`                 | `false`                  | Disabled nested configuration and searches only for `fmt.configPath`. Always disabled in Vite+ mode.                                                                                         |
-| Diagnostic Push Mode      |                                   |                          |                                                                                                                                                                                              |
-| `run`                     | `"onSave" \| "onType"`            | `"onType"`               | Should the server lint the files when the user is typing or saving. Only applies to push mode clients; pull mode clients request diagnostics themselves.                                     |
+| Diagnostics               |                                   |                          |                                                                                                                                                                                              |
+| `run`                     | `"onSave" \| "onType"`            | `"onType"`               | Should the server lint the files when the user is typing or saving. Pull mode clients get the diagnostics of the last save: the server lints on save and answers pull requests from a cache. |
 | Deprecated                |                                   |                          |                                                                                                                                                                                              |
 | `fmt.experimental`        | `true` \| `false`                 | `false`                  | (deprecated) Enables experimental formatting with `oxc_formatter`                                                                                                                            |
 | `flags`                   | `Map<string, string>`             | `<empty>`                | (deprecated) Custom flags passed to the language server.                                                                                                                                     |
@@ -186,6 +186,10 @@ When the server is using [Push Mode](#diagnostics-modes), the server will valida
 When the server is using [Push Mode](#diagnostics-modes) and configuration `run` is set to `onSave`,
 the server will validate the text document and send a [textDocument/publishDiagnostics](#textdocumentpublishdiagnostics) request to the client.
 
+When the server is using [Pull Mode](#diagnostics-modes) and configuration `run` is set to `onSave`,
+the server will validate the text document, cache the diagnostics, and ask the client to revalidate all diagnostics with [`workspace/diagnostic/refresh`](#workspacediagnosticrefresh).
+Subsequent [textDocument/diagnostic](#textdocumentdiagnostic) requests are answered from that cache, so edits without a save do not trigger a lint.
+
 #### [textDocument/didChange](https://microsoft.github.io/language-server-protocol/specification#textDocument_didChange)
 
 The server will cache the internal content of the text document.
@@ -204,6 +208,9 @@ Returns a list of [CodeAction](https://microsoft.github.io/language-server-proto
 
 Should only be used when the server is using the [Pull Mode](#diagnostics-modes) for diagnostics.
 The server will lint the file and report the diagnostics back to the client.
+
+When configuration `run` is set to `onSave`, the server answers with the diagnostics of the last save
+(see [textDocument/didSave](#textdocumentdidsave)) instead of linting the current document content.
 
 #### [textDocument/formatting](https://microsoft.github.io/language-server-protocol/specifications/lsp/3.17/specification/#textDocument_formatting)
 
