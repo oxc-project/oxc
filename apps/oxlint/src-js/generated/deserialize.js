@@ -738,11 +738,11 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
       start,
       end,
       value = deserializeTemplateElementValue(pos + 16),
-      tail = STATE.uint8[pos + 12] !== 0;
+      tail = STATE.uint8[pos + 12];
     return (
       (node$0 = new AstNode("TemplateElement")),
       (node$0.value = value),
-      (node$0.tail = tail),
+      (node$0.tail = tail !== 0),
       (node$0.start = start = int32[pos32] - 1),
       (node$0.end = end = int32[pos32 + 1] + 2 - tail),
       (node$0.range = [start, end]),

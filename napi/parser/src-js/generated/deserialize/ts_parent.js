@@ -619,11 +619,11 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
     let { int32 } = STATE,
       pos32 = pos >> 2,
       value = deserializeTemplateElementValue(pos + 16),
-      tail = STATE.uint8[pos + 12] !== 0;
+      tail = STATE.uint8[pos + 12];
     return {
       type: "TemplateElement",
       value,
-      tail,
+      tail: tail !== 0,
       start: int32[pos32] - 1,
       end: int32[pos32 + 1] + 2 - tail,
       parent,

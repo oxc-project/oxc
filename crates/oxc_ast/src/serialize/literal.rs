@@ -171,14 +171,15 @@ impl ESTree for RegExpFlagsConverter<'_> {
 #[ast_meta]
 #[estree(raw_deser = r#"
     let start, end;
-    const value = DESER[TemplateElementValue](POS_OFFSET.value),
-        tail = DESER[bool](POS_OFFSET.tail);
+    const value = DESER[TemplateElementValue](POS_OFFSET.value);
     // Use barrier to prevent call to `TemplateElementValue`'s deserializer being inlined into `node`
     INLINING_BARRIER();
+    // Subtract `tail` from `end` as an integer, not a boolean
+    const tail = DESER[u8](POS_OFFSET.tail);
     const node = {
         type: 'TemplateElement',
         value,
-        tail,
+        tail: tail !== 0,
         start: start = IS_TS ? DESER[i32](POS_OFFSET.span.start) - 1 : DESER[i32](POS_OFFSET.span.start),
         end: end = IS_TS ? DESER[i32](POS_OFFSET.span.end) + 2 - tail : DESER[i32](POS_OFFSET.span.end),
         ...(RANGE && { range: [start, end] }),

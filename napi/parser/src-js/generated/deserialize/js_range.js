@@ -610,12 +610,11 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
       pos32 = pos >> 2,
       start,
       end,
-      value = deserializeTemplateElementValue(pos + 16),
-      tail = STATE.uint8[pos + 12] !== 0;
+      value = deserializeTemplateElementValue(pos + 16);
     return {
       type: "TemplateElement",
       value,
-      tail,
+      tail: STATE.uint8[pos + 12] !== 0,
       start: (start = int32[pos32]),
       end: (end = int32[pos32 + 1]),
       range: [start, end],
