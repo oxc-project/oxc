@@ -27,18 +27,12 @@ struct Entry {
     kind: Kind,
 }
 
-// Collision-free for the current keywords. Table construction rejects collisions
-// when keywords change; choose a new multiplier if needed. Update the byte-handler
-// table if a new keyword starts with a letter currently routed to IDT.
 const HASH_SEED: u64 = 11_038_023_778_300_389_573;
 
-// Only eight hash bits are retained, so the result fits usize on every target.
 const fn slot(prefix: u64) -> usize {
     (prefix.wrapping_mul(HASH_SEED) >> 56) as usize
 }
 
-// Each 16-byte entry stores the complete keyword and its length. Hash matches alone
-// do not establish equality; non-keywords which share a slot are rejected below.
 static TABLE: [Entry; 256] = {
     let mut table = [Entry { prefix: 0, suffix_and_len: 0, kind: Kind::Ident }; 256];
     let mut index = 0;
