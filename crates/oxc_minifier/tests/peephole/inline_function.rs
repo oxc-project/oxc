@@ -894,3 +894,46 @@ fn many_candidates_map_lookup_and_partial_placement() {
          export default f8;",
     );
 }
+
+#[test]
+fn inline_single_use_arrow_declarator() {
+    test_smallest(
+        "const totalAmount = (records) => records.reduce((sum, r) => sum + r.amount, 0);
+        const formatDate = (value) => value.slice(5).replace(\"-\", \"/\");
+        export function render(records, date) {
+            return totalAmount(records) + \" on \" + formatDate(date);
+        }",
+        "export function render(records, date) {
+            return records.reduce((sum, r) => sum + r.amount, 0) + ' on ' + date.slice(5).replace('-', '/');
+        }",
+    );
+    test_smallest(
+        "let f = (x) => x + 1; export function g(y) { return f(y) }",
+        "export function g(y) {
+            return y + 1;
+        }",
+    );
+}
+
+#[test]
+fn keep_single_use_arrow_declarators() {
+    // Arrows capture `this`/`super`/`arguments` lexically, so relocating them
+    // into the sole-use function would retarget those bindings.
+    test_same_smallest("const f = () => this; export function g() { return f() }");
+    test_same_smallest("const f = () => arguments[0]; export function g() { return f() }");
+    // A direct eval in the arrow would gain the destination's bindings.
+    test_same_smallest("const f = (x) => eval('x'); export function g(y) { return f(y) }");
+    // Async arrows and non-simple parameter lists are not relocated.
+    test_same_smallest("const f = async (x) => x; export function g(x) { return f(x) }");
+    test_same_smallest("const f = (x = 1) => x; export function g() { return f() }");
+    // The sole read before the declaration is a TDZ shape and stays put.
+    test_same_smallest("export function g() { return f() } const f = () => 1;");
+    // `keep_names.function` preserves the binding-inferred name.
+    test_same_options(
+        "const f = () => 1; export function g() { return f() }",
+        &CompressOptions {
+            keep_names: CompressOptionsKeepNames::all_true(),
+            ..CompressOptions::smallest()
+        },
+    );
+}

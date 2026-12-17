@@ -532,6 +532,36 @@ fn unwrap_iife_with_body_locals() {
 }
 
 #[test]
+fn unwrap_iife_with_conditional_result() {
+    let options = CompressOptions {
+        sequences: false,
+        keep_names: CompressOptionsKeepNames::all_true(),
+        ..CompressOptions::smallest()
+    };
+    // Locals promoted before a conditional result expression.
+    test_options(
+        "function trend(pos) {
+            const before = read(pos), after = read(pos + 1);
+            return before ? after - before : 0;
+        }
+        export function run(pos) { const change = trend(pos); return change > 0 ? change : 0 }",
+        "export function run(pos) {
+            var _0 = read(pos), _1 = read(pos + 1);
+            let change = _0 ? _1 - _0 : 0;
+            return change > 0 ? change : 0;
+        }",
+        &options,
+    );
+    // A local with a single read still promotes ahead of the conditional
+    // result, and later passes substitute the promoted binding entirely.
+    test_options(
+        "export function f(pos) { return (function(p) { const item = get(p); return item ? p + p : 0 })(pos) }",
+        "export function f(pos) { return get(pos) ? pos + pos : 0; }",
+        &options,
+    );
+}
+
+#[test]
 fn preserve_iife_body_local_scope() {
     for source in [
         "function f(x) { return (function(p) { let item = read(p, item); return [p, item, item] })(x) }",

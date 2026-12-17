@@ -17,6 +17,7 @@ enum CandidateKind {
     FunctionDeclaration,
     FunctionInitializer(u32),
     PrimitiveInitializer(u32),
+    ArrowInitializer(u32),
 }
 
 struct Candidate {
@@ -178,6 +179,51 @@ impl Candidate {
                         if scopes.record_path(scope, decl_scope_id, func, scoping) {
                             candidates.push(Self { stmt_idx, kind, symbol_id, placed: false });
                         }
+                    }
+                }
+                continue;
+            }
+            if allow_initializers
+                && let Statement::VariableDeclaration(decl) = stmt
+                && matches!(
+                    decl.kind,
+                    VariableDeclarationKind::Let | VariableDeclarationKind::Const
+                )
+            {
+                for (declarator_idx, declarator) in decl.declarations.iter().enumerate() {
+                    let Some(Expression::ArrowFunctionExpression(arrow)) = &declarator.init else {
+                        continue;
+                    };
+                    let BindingPattern::BindingIdentifier(id) = &declarator.id else { continue };
+                    let Ok(declarator_idx) = u32::try_from(declarator_idx) else { continue };
+                    let symbol_id = id.symbol_id();
+                    let Some(scope) = sole_use_scope(symbol_id) else { continue };
+                    // The sole use must live in a nested scope, so inlining moves the
+                    // arrow's (side-effect-free) creation there, like a function
+                    // declaration placement. A read before initialization is a TDZ
+                    // violation, excluded by the minifier's assumptions.
+                    if scope == decl_scope_id
+                        || scoping.symbol_scope_id(symbol_id) != decl_scope_id
+                        || keep_function_names
+                        || arrow.r#async
+                        || !arrow.params.is_simple_parameter_list()
+                        // A direct eval inside the arrow gains the destination's
+                        // bindings in its lexical chain, which the eval code can read.
+                        || scoping.scope_flags(arrow.scope_id()).contains_direct_eval()
+                        // Arrows bind `this`/`new.target`/`super`/`arguments` lexically,
+                        // so relocating across a function boundary retargets them.
+                        || (ArrowRelocationCheck { unsafe_to_move: false })
+                            .check(arrow)
+                    {
+                        continue;
+                    }
+                    if scopes.record_path(scope, decl_scope_id, None, scoping) {
+                        candidates.push(Self {
+                            stmt_idx,
+                            kind: CandidateKind::ArrowInitializer(declarator_idx),
+                            symbol_id,
+                            placed: false,
+                        });
                     }
                 }
                 continue;
@@ -364,6 +410,42 @@ impl<'a> VisitJs<'a> for NestedAnnexB<'a> {
     fn visit_expression(&mut self, _: &Expression<'a>) {}
 }
 
+/// Rejects arrow bodies that capture `this`, `new.target`, `super`, or
+/// `arguments` lexically: moving such an arrow across a function boundary
+/// into its sole-use scope retargets those bindings. Nested non-arrow
+/// functions own their `this`/`arguments`, so only nested arrows are
+/// sensitive to the relocation.
+struct ArrowRelocationCheck {
+    unsafe_to_move: bool,
+}
+
+impl ArrowRelocationCheck {
+    fn check(mut self, arrow: &ArrowFunctionExpression<'_>) -> bool {
+        self.visit_arrow_function_expression(arrow);
+        self.unsafe_to_move
+    }
+}
+
+impl<'a> VisitJs<'a> for ArrowRelocationCheck {
+    fn visit_this_expression(&mut self, _: &ThisExpression) {
+        self.unsafe_to_move = true;
+    }
+
+    fn visit_new_target(&mut self, _: &NewTarget) {
+        self.unsafe_to_move = true;
+    }
+
+    fn visit_super(&mut self, _: &Super) {
+        self.unsafe_to_move = true;
+    }
+
+    fn visit_identifier_reference(&mut self, ident: &IdentifierReference<'a>) {
+        self.unsafe_to_move |= ident.name == "arguments";
+    }
+
+    fn visit_function(&mut self, _: &Function<'a>, _: ScopeFlags) {}
+}
+
 pub struct PlacementBindings<'a> {
     names: ArenaIdentHashSet<'a>,
     stack: ArenaVec<'a, Ident<'a>>,
@@ -445,6 +527,25 @@ impl<'a, 's> PlacementCheck<'a, 's> {
         };
         if !names.is_empty() {
             check.visit_function(func, ScopeFlags::Function);
+        }
+        (!check.rejected).then_some(check)
+    }
+
+    fn check_arrow(
+        arrow: &ArrowFunctionExpression<'a>,
+        names: &'s ArenaIdentHashSet<'a>,
+        scoping: &'s Scoping,
+    ) -> Option<Self> {
+        let mut check = Self {
+            names,
+            scoping,
+            function_scope: arrow.scope_id.get(),
+            conflict: None,
+            nested: false,
+            rejected: false,
+        };
+        if !names.is_empty() {
+            check.visit_arrow_function_expression(arrow);
         }
         (!check.rejected).then_some(check)
     }
@@ -609,6 +710,49 @@ impl<'a> DeclarationInliner<'a, '_> {
         Some(func)
     }
 
+    /// Take a single-use `let`/`const` arrow initializer for placement at its
+    /// sole call's callee. Unlike a `var` declarator, the binding must keep a
+    /// syntactically valid initializer until the unused-declarator pass drops
+    /// the now-dead binding, so a `const` declarator is refilled with `void 0`.
+    fn try_take_arrow(
+        &mut self,
+        index: usize,
+    ) -> Option<ArenaBox<'a, ArrowFunctionExpression<'a>>> {
+        let candidate = &self.candidates[index];
+        let CandidateKind::ArrowInitializer(declarator_idx) = candidate.kind else {
+            return None;
+        };
+        let candidate_stmt_idx = candidate.stmt_idx;
+        if self.function_depth == 0 {
+            return None;
+        }
+        let Statement::VariableDeclaration(decl) = self.before.get_mut(candidate_stmt_idx)? else {
+            return None;
+        };
+        let is_const = matches!(decl.kind, VariableDeclarationKind::Const);
+        let declarator = &mut decl.declarations[declarator_idx as usize];
+        let Some(Expression::ArrowFunctionExpression(arrow)) = &declarator.init else {
+            return None;
+        };
+        PlacementCheck::check_arrow(arrow, &self.bindings.names, self.ctx.scoping())?;
+        self.ctx.reparent_scope(arrow.scope_id(), self.destination);
+        let Some(Expression::ArrowFunctionExpression(arrow)) = declarator.init.take() else {
+            unreachable!();
+        };
+        if is_const {
+            declarator.init = Some(Expression::new_void_0(arrow.span, self.ctx));
+        }
+        Some(arrow)
+    }
+
+    fn try_place_arrow(&mut self, expr: &mut Expression<'a>, index: usize) -> bool {
+        let Some(arrow) = self.try_take_arrow(index) else { return false };
+        self.candidates[index].placed = true;
+        self.remaining -= 1;
+        self.ctx.replace_expression(expr, Expression::ArrowFunctionExpression(arrow));
+        true
+    }
+
     fn lookup_candidate(&self, expr: &Expression<'a>) -> Option<usize> {
         let Expression::Identifier(ident) = expr else { return None };
         let reference_id = ident.reference_id.get()?;
@@ -657,6 +801,9 @@ impl<'a> DeclarationInliner<'a, '_> {
             candidate.placed = true;
             self.remaining -= 1;
             return true;
+        }
+        if let CandidateKind::ArrowInitializer(_) = self.candidates[index].kind {
+            return self.try_place_arrow(expr, index);
         }
         let Some(mut func) = self.try_take_function(index, result) else { return false };
         let candidate = &mut self.candidates[index];

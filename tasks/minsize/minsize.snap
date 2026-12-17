@@ -12,7 +12,7 @@ Original    | Minified    | Gzip        | Brotli      | Iterations  | File
 
 555.77 kB   | 260,198 B   | 86,409 B    | 73,050 B    |           3 | d3.js
 
-1.01 MB     | 435,237 B   | 121,463 B   | 105,360 B   |           2 | bundle.min.js
+1.01 MB     | 435,225 B   | 121,453 B   | 105,297 B   |           2 | bundle.min.js
 
 1.25 MB     | 631,959 B   | 156,667 B   | 127,674 B   |           3 | three.js
 

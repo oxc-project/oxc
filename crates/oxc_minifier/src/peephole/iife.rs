@@ -250,6 +250,7 @@ impl<'a> PeepholeOptimizations {
             Expression::ObjectExpression(_)
                 | Expression::ArrayExpression(_)
                 | Expression::Identifier(_)
+                | Expression::ConditionalExpression(_)
         ) || !matches!(decl.kind, VariableDeclarationKind::Let | VariableDeclarationKind::Const)
             || decl.declarations.len() > MAX_LOCALS
         {
@@ -277,7 +278,7 @@ impl<'a> PeepholeOptimizations {
             let symbol_id = id.symbol_id();
             if scoping.symbol_scope_id(symbol_id) != scope_id
                 || !scoping.symbol_redeclarations(symbol_id).is_empty()
-                || scoping.get_resolved_reference_ids(symbol_id).len() < 2
+                || scoping.get_resolved_reference_ids(symbol_id).is_empty()
                 || (decl.kind.is_const() && ctx.state.symbols.references(symbol_id).has_writes())
                 || scoping.get_resolved_references(symbol_id).any(|reference| {
                     Self::read_crosses_function_boundary(reference.scope_id(), scope_id, ctx)
