@@ -29,11 +29,14 @@ use crate::react_compiler_hir::visitors::{
     each_pattern_operand, each_terminal_operand,
 };
 use crate::react_compiler_hir::{
-    DeclarationId, FunctionExpressionType, FunctionId, HirFunction, IdentifierId, InstructionKind,
-    InstructionValue, NonLocalBinding, ObjectPropertyKey, ObjectPropertyOrSpread,
-    ObjectPropertyType, ParamPattern, Pattern, Place, ReactiveBlock, ReactiveFunction,
-    ReactiveInstruction, ReactiveStatement, ReactiveTerminal, ReactiveValue, ScopeId, Terminal,
-    contains_hook_or_use,
+    DeclarationId, EvaluationOrder, FunctionExpressionType, FunctionId, HirFunction, IdentifierId,
+    InstructionKind, InstructionValue, NonLocalBinding, ObjectPropertyKey, ObjectPropertyOrSpread,
+    ObjectPropertyType, ParamPattern, Pattern, Place, PrunedReactiveScopeBlock, ReactiveBlock,
+    ReactiveFunction, ReactiveInstruction, ReactiveScopeBlock, ReactiveStatement, ReactiveTerminal,
+    ReactiveTerminalStatement, ReactiveValue, ScopeId, Terminal, contains_hook_or_use,
+};
+use crate::react_compiler_reactive_scopes::visitors::{
+    ReactiveFunctionVisitor, visit_reactive_function,
 };
 
 /// Planned factory parameters for each closure (`FunctionExpression` or
@@ -54,13 +57,12 @@ pub fn plan_captured_closure_outlining<'a>(
 ) -> Result<ClosureOutlinePlan, OxcDiagnostic> {
     // Cheap early exit: a retention hazard requires at least one closure inside
     // a surviving reactive scope.
-    if !has_memoized_closure(&func.body) {
+    if !has_memoized_closure(func, env) {
         return Ok(ClosureOutlinePlan::default());
     }
 
-    let facts = collect_function_facts(func, env);
-    let mut candidates = Vec::new();
-    collect_closure_candidates(func, env, fbt_operands, opts, &facts, &mut candidates)?;
+    let facts = collect_function_facts(func, env)?;
+    let candidates = collect_closure_candidates(func, env, fbt_operands, opts, &facts);
 
     // Compute the union of enclosing captures across all direct closures in `func`
     // and the enclosing captures covered by each reactive scope that holds a closure.
@@ -246,114 +248,70 @@ fn all_closures_invalidate_together(
 // Fast pre-check
 // =============================================================================
 
-fn has_memoized_closure(block: &ReactiveBlock<'_>) -> bool {
-    let mut stack: Vec<(&ReactiveBlock<'_>, bool)> = vec![(block, false)];
-    while let Some((cur_block, in_scope)) = stack.pop() {
-        for stmt in cur_block {
-            match stmt {
-                ReactiveStatement::Instruction(instr) => {
-                    if in_scope && value_contains_closure(&instr.value) {
-                        return true;
-                    }
-                }
-                ReactiveStatement::Scope(scope) => {
-                    stack.push((&scope.instructions, true));
-                }
-                ReactiveStatement::PrunedScope(scope) => {
-                    stack.push((&scope.instructions, in_scope));
-                }
-                ReactiveStatement::Terminal(term) => match &term.terminal {
-                    ReactiveTerminal::If { consequent, alternate, .. } => {
-                        stack.push((consequent, in_scope));
-                        if let Some(alt) = alternate {
-                            stack.push((alt, in_scope));
-                        }
-                    }
-                    ReactiveTerminal::Switch { cases, .. } => {
-                        for case in cases {
-                            if let Some(case_block) = &case.block {
-                                stack.push((case_block, in_scope));
-                            }
-                        }
-                    }
-                    ReactiveTerminal::DoWhile { loop_block, test, .. }
-                    | ReactiveTerminal::While { test, loop_block, .. } => {
-                        if in_scope && value_contains_closure(test) {
-                            return true;
-                        }
-                        stack.push((loop_block, in_scope));
-                    }
-                    ReactiveTerminal::For { init, test, update, loop_block, .. } => {
-                        if in_scope
-                            && (value_contains_closure(init)
-                                || value_contains_closure(test)
-                                || update.as_ref().is_some_and(value_contains_closure))
-                        {
-                            return true;
-                        }
-                        stack.push((loop_block, in_scope));
-                    }
-                    ReactiveTerminal::ForOf { init, test, loop_block, .. } => {
-                        if in_scope
-                            && (value_contains_closure(init) || value_contains_closure(test))
-                        {
-                            return true;
-                        }
-                        stack.push((loop_block, in_scope));
-                    }
-                    ReactiveTerminal::ForIn { init, loop_block, .. } => {
-                        if in_scope && value_contains_closure(init) {
-                            return true;
-                        }
-                        stack.push((loop_block, in_scope));
-                    }
-                    ReactiveTerminal::Label { block: inner, .. } => {
-                        stack.push((inner, in_scope));
-                    }
-                    ReactiveTerminal::Try { block: try_block, handler, .. } => {
-                        stack.push((try_block, in_scope));
-                        stack.push((handler, in_scope));
-                    }
-                    ReactiveTerminal::Break { .. }
-                    | ReactiveTerminal::Continue { .. }
-                    | ReactiveTerminal::Return { .. }
-                    | ReactiveTerminal::Throw { .. } => {}
-                },
-            }
-        }
-    }
-    false
+struct HasMemoizedClosureState {
+    in_scope: bool,
+    found: bool,
 }
 
-fn value_contains_closure(value: &ReactiveValue<'_>) -> bool {
-    let mut stack = vec![value];
-    while let Some(cur) = stack.pop() {
-        match cur {
-            ReactiveValue::Instruction(
-                InstructionValue::FunctionExpression { .. } | InstructionValue::ObjectMethod { .. },
-            ) => return true,
-            ReactiveValue::Instruction(_) => {}
-            ReactiveValue::LogicalExpression { left, right, .. } => {
-                stack.push(left);
-                stack.push(right);
-            }
-            ReactiveValue::ConditionalExpression { test, consequent, alternate } => {
-                stack.push(test);
-                stack.push(consequent);
-                stack.push(alternate);
-            }
-            ReactiveValue::SequenceExpression { instructions, value: inner, .. } => {
-                for instr in instructions {
-                    stack.push(&instr.value);
-                }
-                stack.push(inner);
-            }
-            ReactiveValue::OptionalExpression { value: inner, .. } => {
-                stack.push(inner);
-            }
+struct HasMemoizedClosureVisitor<'a, 'e> {
+    env: &'e Environment<'a>,
+}
+
+impl<'a> ReactiveFunctionVisitor<'a> for HasMemoizedClosureVisitor<'a, '_> {
+    type State = HasMemoizedClosureState;
+
+    fn env(&self) -> &Environment<'a> {
+        self.env
+    }
+
+    fn visit_block(&self, block: &ReactiveBlock<'a>, state: &mut Self::State) {
+        if !state.found {
+            self.traverse_block(block, state);
         }
     }
-    false
+
+    fn visit_scope(&self, scope: &ReactiveScopeBlock<'a>, state: &mut Self::State) {
+        if state.found {
+            return;
+        }
+        let prev = state.in_scope;
+        state.in_scope = true;
+        self.traverse_scope(scope, state);
+        state.in_scope = prev;
+    }
+
+    fn visit_instruction(&self, instruction: &ReactiveInstruction<'a>, state: &mut Self::State) {
+        if !state.found && state.in_scope {
+            self.visit_value(instruction.id, &instruction.value, state);
+        }
+    }
+
+    fn visit_terminal(&self, stmt: &ReactiveTerminalStatement<'a>, state: &mut Self::State) {
+        if !state.found {
+            self.traverse_terminal(stmt, state);
+        }
+    }
+
+    fn visit_value(&self, id: EvaluationOrder, value: &ReactiveValue<'a>, state: &mut Self::State) {
+        if state.found || !state.in_scope {
+            return;
+        }
+        match value {
+            ReactiveValue::Instruction(
+                InstructionValue::FunctionExpression { .. } | InstructionValue::ObjectMethod { .. },
+            ) => {
+                state.found = true;
+            }
+            ReactiveValue::Instruction(_) => {}
+            _ => self.traverse_value(id, value, state),
+        }
+    }
+}
+
+fn has_memoized_closure(func: &ReactiveFunction<'_>, env: &Environment<'_>) -> bool {
+    let mut state = HasMemoizedClosureState { in_scope: false, found: false };
+    visit_reactive_function(func, &HasMemoizedClosureVisitor { env }, &mut state);
+    state.found
 }
 
 // =============================================================================
@@ -389,9 +347,169 @@ struct FunctionFacts {
 struct InnerClosureInfo {
     free_captures: Vec<(DeclarationId, IdentifierId)>,
     has_forbidden_syntax: bool,
+    has_hook_or_use: bool,
 }
 
-fn collect_function_facts(func: &ReactiveFunction<'_>, env: &Environment<'_>) -> FunctionFacts {
+struct ScopeDeclState {
+    active_scopes: Vec<ScopeId>,
+    facts: FunctionFacts,
+}
+
+struct ScopeDeclVisitor<'a, 'e> {
+    env: &'e Environment<'a>,
+}
+
+impl<'a> ReactiveFunctionVisitor<'a> for ScopeDeclVisitor<'a, '_> {
+    type State = ScopeDeclState;
+
+    fn env(&self) -> &Environment<'a> {
+        self.env
+    }
+
+    fn visit_instruction(&self, _instruction: &ReactiveInstruction<'a>, _state: &mut Self::State) {}
+
+    fn visit_value(
+        &self,
+        _id: EvaluationOrder,
+        _value: &ReactiveValue<'a>,
+        _state: &mut Self::State,
+    ) {
+    }
+
+    fn visit_scope(&self, scope: &ReactiveScopeBlock<'a>, state: &mut Self::State) {
+        let parent_scope = state.active_scopes.last().copied();
+        let scope_data = &self.env.scopes[scope.scope];
+        for (_, decl) in &scope_data.declarations {
+            let decl_id = self.env.identifiers[decl.identifier].declaration_id;
+            state.facts.outer_declared.insert(decl_id);
+            state.facts.decl_owner_scope.entry(decl_id).or_insert(parent_scope);
+            state.facts.scope_decl_of.entry(decl_id).or_insert(scope.scope);
+        }
+        for &reassigned_id in &scope_data.reassignments {
+            let decl_id = self.env.identifiers[reassigned_id].declaration_id;
+            state.facts.updated_decls.insert(decl_id);
+        }
+        state.active_scopes.push(scope.scope);
+        self.traverse_scope(scope, state);
+        state.active_scopes.pop();
+    }
+}
+
+struct FunctionFactsState {
+    active_scopes: Vec<ScopeId>,
+    facts: FunctionFacts,
+    direct_closures: Vec<(FunctionId, bool)>,
+}
+
+struct FunctionFactsVisitor<'a, 'e> {
+    env: &'e Environment<'a>,
+}
+
+impl<'a> ReactiveFunctionVisitor<'a> for FunctionFactsVisitor<'a, '_> {
+    type State = FunctionFactsState;
+
+    fn env(&self) -> &Environment<'a> {
+        self.env
+    }
+
+    fn visit_scope(&self, scope: &ReactiveScopeBlock<'a>, state: &mut Self::State) {
+        state.active_scopes.push(scope.scope);
+        self.traverse_scope(scope, state);
+        state.active_scopes.pop();
+    }
+
+    fn visit_terminal(&self, stmt: &ReactiveTerminalStatement<'a>, state: &mut Self::State) {
+        if let ReactiveTerminal::Try { handler_binding: Some(binding), .. } = &stmt.terminal {
+            let decl_id = self.env.identifiers[binding.identifier].declaration_id;
+            record_write(decl_id, &state.active_scopes, &mut state.facts);
+        }
+        self.traverse_terminal(stmt, state);
+    }
+
+    fn visit_instruction(&self, instruction: &ReactiveInstruction<'a>, state: &mut Self::State) {
+        self.visit_value(instruction.id, &instruction.value, state);
+        if let Some(lvalue) = &instruction.lvalue {
+            let ident = &self.env.identifiers[lvalue.identifier];
+            let decl_id = ident.declaration_id;
+            state.facts.outer_declared.insert(decl_id);
+            state
+                .facts
+                .decl_owner_scope
+                .entry(decl_id)
+                .or_insert_with(|| state.active_scopes.last().copied());
+            if ident.name.is_some() {
+                record_write(decl_id, &state.active_scopes, &mut state.facts);
+            }
+        }
+    }
+
+    fn visit_value(&self, id: EvaluationOrder, value: &ReactiveValue<'a>, state: &mut Self::State) {
+        match value {
+            ReactiveValue::Instruction(iv) => match iv {
+                InstructionValue::DeclareLocal { lvalue, .. }
+                | InstructionValue::DeclareContext { lvalue, .. } => {
+                    let decl_id = self.env.identifiers[lvalue.place.identifier].declaration_id;
+                    state.facts.outer_declared.insert(decl_id);
+                    state
+                        .facts
+                        .decl_owner_scope
+                        .entry(decl_id)
+                        .or_insert_with(|| state.active_scopes.last().copied());
+                }
+                InstructionValue::StoreLocal { lvalue, value: val, .. }
+                | InstructionValue::StoreContext { lvalue, value: val, .. } => {
+                    let decl_id = self.env.identifiers[lvalue.place.identifier].declaration_id;
+                    record_write(decl_id, &state.active_scopes, &mut state.facts);
+                    if lvalue.kind == InstructionKind::Function {
+                        let val_decl = self.env.identifiers[val.identifier].declaration_id;
+                        state.facts.function_decl_value_decls.insert(val_decl);
+                    }
+                }
+                InstructionValue::Destructure { lvalue, .. } => {
+                    for place in each_pattern_operand(&lvalue.pattern) {
+                        let decl_id = self.env.identifiers[place.identifier].declaration_id;
+                        record_write(decl_id, &state.active_scopes, &mut state.facts);
+                    }
+                }
+                InstructionValue::PostfixUpdateLocal { lvalue, .. }
+                | InstructionValue::PostfixUpdateContext { lvalue, .. }
+                | InstructionValue::PrefixUpdateLocal { lvalue, .. }
+                | InstructionValue::PrefixUpdateContext { lvalue, .. } => {
+                    let decl_id = self.env.identifiers[lvalue.identifier].declaration_id;
+                    state.facts.updated_decls.insert(decl_id);
+                    record_write(decl_id, &state.active_scopes, &mut state.facts);
+                }
+                InstructionValue::FunctionExpression { lowered_func, expr_type, .. } => {
+                    let is_arrow =
+                        matches!(expr_type, FunctionExpressionType::ArrowFunctionExpression);
+                    state.direct_closures.push((lowered_func.func, is_arrow));
+                }
+                InstructionValue::ObjectMethod { lowered_func, .. } => {
+                    state.direct_closures.push((lowered_func.func, false));
+                }
+                InstructionValue::ObjectExpression { properties, .. } => {
+                    for prop in properties {
+                        if let ObjectPropertyOrSpread::Property(obj_prop) = prop
+                            && obj_prop.property_type == ObjectPropertyType::Method
+                            && !is_static_outlineable_method_key(&obj_prop.key)
+                        {
+                            let decl_id =
+                                self.env.identifiers[obj_prop.place.identifier].declaration_id;
+                            state.facts.unoutlineable_object_method_decls.insert(decl_id);
+                        }
+                    }
+                }
+                _ => {}
+            },
+            _ => self.traverse_value(id, value, state),
+        }
+    }
+}
+
+fn collect_function_facts(
+    func: &ReactiveFunction<'_>,
+    env: &Environment<'_>,
+) -> Result<FunctionFacts, OxcDiagnostic> {
     let mut facts = FunctionFacts {
         outer_declared: FxHashSet::default(),
         decl_owner_scope: FxHashMap::default(),
@@ -425,13 +543,18 @@ fn collect_function_facts(func: &ReactiveFunction<'_>, env: &Environment<'_>) ->
 
     // First collect all scope declarations so `scope_decl_of` is complete before
     // checking whether any write happens outside the declaring scope.
-    let mut active_scopes = Vec::new();
-    collect_scope_declarations(&func.body, env, &mut active_scopes, &mut facts);
+    let mut scope_decl_state = ScopeDeclState { active_scopes: Vec::new(), facts };
+    visit_reactive_function(func, &ScopeDeclVisitor { env }, &mut scope_decl_state);
 
     // Collect all declarations, writes, and direct closure sites across `func.body`.
-    let mut direct_closures: Vec<(FunctionId, bool)> = Vec::new();
-    active_scopes.clear();
-    collect_block_facts(&func.body, env, &mut active_scopes, &mut facts, &mut direct_closures);
+    let mut facts_state = FunctionFactsState {
+        active_scopes: Vec::new(),
+        facts: scope_decl_state.facts,
+        direct_closures: Vec::new(),
+    };
+    visit_reactive_function(func, &FunctionFactsVisitor { env }, &mut facts_state);
+    let mut facts = facts_state.facts;
+    let direct_closures = facts_state.direct_closures;
 
     // Analyze each direct closure (and all nested functions inside it) using an
     // explicit worklist so analysis depth never depends on AST nesting depth.
@@ -442,77 +565,11 @@ fn collect_function_facts(func: &ReactiveFunction<'_>, env: &Environment<'_>) ->
             env,
             &facts.outer_declared,
             &mut facts.mutated_in_closure,
-        );
+        )?;
         facts.closure_infos.insert(func_id, info);
     }
 
-    facts
-}
-
-fn collect_scope_declarations(
-    block: &ReactiveBlock<'_>,
-    env: &Environment<'_>,
-    active_scopes: &mut Vec<ScopeId>,
-    facts: &mut FunctionFacts,
-) {
-    for stmt in block {
-        match stmt {
-            ReactiveStatement::Instruction(_) => {}
-            ReactiveStatement::Scope(scope_block) => {
-                let parent_scope = active_scopes.last().copied();
-                let scope_data = &env.scopes[scope_block.scope];
-                for (_, decl) in &scope_data.declarations {
-                    let decl_id = env.identifiers[decl.identifier].declaration_id;
-                    facts.outer_declared.insert(decl_id);
-                    facts.decl_owner_scope.entry(decl_id).or_insert(parent_scope);
-                    facts.scope_decl_of.entry(decl_id).or_insert(scope_block.scope);
-                }
-                for &reassigned_id in &scope_data.reassignments {
-                    let decl_id = env.identifiers[reassigned_id].declaration_id;
-                    facts.updated_decls.insert(decl_id);
-                }
-                active_scopes.push(scope_block.scope);
-                collect_scope_declarations(&scope_block.instructions, env, active_scopes, facts);
-                active_scopes.pop();
-            }
-            ReactiveStatement::PrunedScope(scope_block) => {
-                collect_scope_declarations(&scope_block.instructions, env, active_scopes, facts);
-            }
-            ReactiveStatement::Terminal(term) => match &term.terminal {
-                ReactiveTerminal::If { consequent, alternate, .. } => {
-                    collect_scope_declarations(consequent, env, active_scopes, facts);
-                    if let Some(alt) = alternate {
-                        collect_scope_declarations(alt, env, active_scopes, facts);
-                    }
-                }
-                ReactiveTerminal::Switch { cases, .. } => {
-                    for case in cases {
-                        if let Some(case_block) = &case.block {
-                            collect_scope_declarations(case_block, env, active_scopes, facts);
-                        }
-                    }
-                }
-                ReactiveTerminal::DoWhile { loop_block, .. }
-                | ReactiveTerminal::While { loop_block, .. }
-                | ReactiveTerminal::For { loop_block, .. }
-                | ReactiveTerminal::ForOf { loop_block, .. }
-                | ReactiveTerminal::ForIn { loop_block, .. } => {
-                    collect_scope_declarations(loop_block, env, active_scopes, facts);
-                }
-                ReactiveTerminal::Label { block: inner, .. } => {
-                    collect_scope_declarations(inner, env, active_scopes, facts);
-                }
-                ReactiveTerminal::Try { block: try_block, handler, .. } => {
-                    collect_scope_declarations(try_block, env, active_scopes, facts);
-                    collect_scope_declarations(handler, env, active_scopes, facts);
-                }
-                ReactiveTerminal::Break { .. }
-                | ReactiveTerminal::Continue { .. }
-                | ReactiveTerminal::Return { .. }
-                | ReactiveTerminal::Throw { .. } => {}
-            },
-        }
-    }
+    Ok(facts)
 }
 
 fn record_write(decl_id: DeclarationId, active_scopes: &[ScopeId], facts: &mut FunctionFacts) {
@@ -523,202 +580,6 @@ fn record_write(decl_id: DeclarationId, active_scopes: &[ScopeId], facts: &mut F
         && !active_scopes.contains(&declaring_scope)
     {
         facts.written_outside_declaring_scope.insert(decl_id);
-    }
-}
-
-fn collect_block_facts(
-    block: &ReactiveBlock<'_>,
-    env: &Environment<'_>,
-    active_scopes: &mut Vec<ScopeId>,
-    facts: &mut FunctionFacts,
-    direct_closures: &mut Vec<(FunctionId, bool)>,
-) {
-    for stmt in block {
-        match stmt {
-            ReactiveStatement::Instruction(instr) => {
-                collect_instruction_facts(instr, env, active_scopes, facts, direct_closures);
-            }
-            ReactiveStatement::Scope(scope_block) => {
-                active_scopes.push(scope_block.scope);
-                collect_block_facts(
-                    &scope_block.instructions,
-                    env,
-                    active_scopes,
-                    facts,
-                    direct_closures,
-                );
-                active_scopes.pop();
-            }
-            ReactiveStatement::PrunedScope(scope_block) => {
-                collect_block_facts(
-                    &scope_block.instructions,
-                    env,
-                    active_scopes,
-                    facts,
-                    direct_closures,
-                );
-            }
-            ReactiveStatement::Terminal(term) => match &term.terminal {
-                ReactiveTerminal::If { consequent, alternate, .. } => {
-                    collect_block_facts(consequent, env, active_scopes, facts, direct_closures);
-                    if let Some(alt) = alternate {
-                        collect_block_facts(alt, env, active_scopes, facts, direct_closures);
-                    }
-                }
-                ReactiveTerminal::Switch { cases, .. } => {
-                    for case in cases {
-                        if let Some(case_block) = &case.block {
-                            collect_block_facts(
-                                case_block,
-                                env,
-                                active_scopes,
-                                facts,
-                                direct_closures,
-                            );
-                        }
-                    }
-                }
-                ReactiveTerminal::DoWhile { loop_block, test, .. }
-                | ReactiveTerminal::While { test, loop_block, .. } => {
-                    collect_value_facts(test, env, active_scopes, facts, direct_closures);
-                    collect_block_facts(loop_block, env, active_scopes, facts, direct_closures);
-                }
-                ReactiveTerminal::For { init, test, update, loop_block, .. } => {
-                    collect_value_facts(init, env, active_scopes, facts, direct_closures);
-                    collect_value_facts(test, env, active_scopes, facts, direct_closures);
-                    if let Some(upd) = update {
-                        collect_value_facts(upd, env, active_scopes, facts, direct_closures);
-                    }
-                    collect_block_facts(loop_block, env, active_scopes, facts, direct_closures);
-                }
-                ReactiveTerminal::ForOf { init, test, loop_block, .. } => {
-                    collect_value_facts(init, env, active_scopes, facts, direct_closures);
-                    collect_value_facts(test, env, active_scopes, facts, direct_closures);
-                    collect_block_facts(loop_block, env, active_scopes, facts, direct_closures);
-                }
-                ReactiveTerminal::ForIn { init, loop_block, .. } => {
-                    collect_value_facts(init, env, active_scopes, facts, direct_closures);
-                    collect_block_facts(loop_block, env, active_scopes, facts, direct_closures);
-                }
-                ReactiveTerminal::Label { block: inner, .. } => {
-                    collect_block_facts(inner, env, active_scopes, facts, direct_closures);
-                }
-                ReactiveTerminal::Try { block: try_block, handler_binding, handler, .. } => {
-                    collect_block_facts(try_block, env, active_scopes, facts, direct_closures);
-                    if let Some(binding) = handler_binding {
-                        let decl_id = env.identifiers[binding.identifier].declaration_id;
-                        record_write(decl_id, active_scopes, facts);
-                    }
-                    collect_block_facts(handler, env, active_scopes, facts, direct_closures);
-                }
-                ReactiveTerminal::Break { .. }
-                | ReactiveTerminal::Continue { .. }
-                | ReactiveTerminal::Return { .. }
-                | ReactiveTerminal::Throw { .. } => {}
-            },
-        }
-    }
-}
-
-fn collect_instruction_facts(
-    instr: &ReactiveInstruction<'_>,
-    env: &Environment<'_>,
-    active_scopes: &[ScopeId],
-    facts: &mut FunctionFacts,
-    direct_closures: &mut Vec<(FunctionId, bool)>,
-) {
-    collect_value_facts(&instr.value, env, active_scopes, facts, direct_closures);
-
-    if let Some(lvalue) = &instr.lvalue {
-        let ident = &env.identifiers[lvalue.identifier];
-        let decl_id = ident.declaration_id;
-        facts.outer_declared.insert(decl_id);
-        facts.decl_owner_scope.entry(decl_id).or_insert_with(|| active_scopes.last().copied());
-        if ident.name.is_some() {
-            record_write(decl_id, active_scopes, facts);
-        }
-    }
-}
-
-fn collect_value_facts(
-    value: &ReactiveValue<'_>,
-    env: &Environment<'_>,
-    active_scopes: &[ScopeId],
-    facts: &mut FunctionFacts,
-    direct_closures: &mut Vec<(FunctionId, bool)>,
-) {
-    match value {
-        ReactiveValue::Instruction(iv) => match iv {
-            InstructionValue::DeclareLocal { lvalue, .. }
-            | InstructionValue::DeclareContext { lvalue, .. } => {
-                let decl_id = env.identifiers[lvalue.place.identifier].declaration_id;
-                facts.outer_declared.insert(decl_id);
-                facts
-                    .decl_owner_scope
-                    .entry(decl_id)
-                    .or_insert_with(|| active_scopes.last().copied());
-            }
-            InstructionValue::StoreLocal { lvalue, value: val, .. }
-            | InstructionValue::StoreContext { lvalue, value: val, .. } => {
-                let decl_id = env.identifiers[lvalue.place.identifier].declaration_id;
-                record_write(decl_id, active_scopes, facts);
-                if lvalue.kind == InstructionKind::Function {
-                    let val_decl = env.identifiers[val.identifier].declaration_id;
-                    facts.function_decl_value_decls.insert(val_decl);
-                }
-            }
-            InstructionValue::Destructure { lvalue, .. } => {
-                for place in each_pattern_operand(&lvalue.pattern) {
-                    let decl_id = env.identifiers[place.identifier].declaration_id;
-                    record_write(decl_id, active_scopes, facts);
-                }
-            }
-            InstructionValue::PostfixUpdateLocal { lvalue, .. }
-            | InstructionValue::PostfixUpdateContext { lvalue, .. }
-            | InstructionValue::PrefixUpdateLocal { lvalue, .. }
-            | InstructionValue::PrefixUpdateContext { lvalue, .. } => {
-                let decl_id = env.identifiers[lvalue.identifier].declaration_id;
-                facts.updated_decls.insert(decl_id);
-                record_write(decl_id, active_scopes, facts);
-            }
-            InstructionValue::FunctionExpression { lowered_func, expr_type, .. } => {
-                let is_arrow = matches!(expr_type, FunctionExpressionType::ArrowFunctionExpression);
-                direct_closures.push((lowered_func.func, is_arrow));
-            }
-            InstructionValue::ObjectMethod { lowered_func, .. } => {
-                direct_closures.push((lowered_func.func, false));
-            }
-            InstructionValue::ObjectExpression { properties, .. } => {
-                for prop in properties {
-                    if let ObjectPropertyOrSpread::Property(obj_prop) = prop
-                        && obj_prop.property_type == ObjectPropertyType::Method
-                        && !is_static_outlineable_method_key(&obj_prop.key)
-                    {
-                        let decl_id = env.identifiers[obj_prop.place.identifier].declaration_id;
-                        facts.unoutlineable_object_method_decls.insert(decl_id);
-                    }
-                }
-            }
-            _ => {}
-        },
-        ReactiveValue::LogicalExpression { left, right, .. } => {
-            collect_value_facts(left, env, active_scopes, facts, direct_closures);
-            collect_value_facts(right, env, active_scopes, facts, direct_closures);
-        }
-        ReactiveValue::ConditionalExpression { test, consequent, alternate } => {
-            collect_value_facts(test, env, active_scopes, facts, direct_closures);
-            collect_value_facts(consequent, env, active_scopes, facts, direct_closures);
-            collect_value_facts(alternate, env, active_scopes, facts, direct_closures);
-        }
-        ReactiveValue::SequenceExpression { instructions, value: inner, .. } => {
-            for instr in instructions {
-                collect_instruction_facts(instr, env, active_scopes, facts, direct_closures);
-            }
-            collect_value_facts(inner, env, active_scopes, facts, direct_closures);
-        }
-        ReactiveValue::OptionalExpression { value: inner, .. } => {
-            collect_value_facts(inner, env, active_scopes, facts, direct_closures);
-        }
     }
 }
 
@@ -737,7 +598,7 @@ fn analyze_inner_closure(
     env: &Environment<'_>,
     outer_declared: &FxHashSet<DeclarationId>,
     mutated_in_closure: &mut FxHashSet<DeclarationId>,
-) -> InnerClosureInfo {
+) -> Result<InnerClosureInfo, OxcDiagnostic> {
     let mut free_captures: Vec<(DeclarationId, IdentifierId)> = Vec::new();
     let mut seen_free: FxHashSet<DeclarationId> = FxHashSet::default();
     let mut has_forbidden_syntax = false;
@@ -874,7 +735,8 @@ fn analyze_inner_closure(
         }
     }
 
-    InnerClosureInfo { free_captures, has_forbidden_syntax }
+    let has_hook_or_use = contains_hook_or_use(&env.functions[root_func_id], env)?;
+    Ok(InnerClosureInfo { free_captures, has_forbidden_syntax, has_hook_or_use })
 }
 
 fn collect_pattern_computed_keys(pattern: &Pattern<'_>, record: &mut impl FnMut(&Place)) {
@@ -907,14 +769,253 @@ fn is_single_write_immutable(decl_id: DeclarationId, facts: &FunctionFacts) -> b
         && !facts.updated_decls.contains(&decl_id)
 }
 
+struct ClosureCandidateState {
+    active_scopes: Vec<ScopeId>,
+    loop_depth: usize,
+    ready_decls: FxHashSet<DeclarationId>,
+    current_instr_lvalue: Option<Place>,
+    candidates: Vec<ClosureCandidate>,
+}
+
+struct ClosureCandidateVisitor<'a, 'e> {
+    env: &'e Environment<'a>,
+    fbt_operands: &'e FxHashSet<IdentifierId>,
+    opts: &'e PluginOptions,
+    facts: &'e FunctionFacts,
+}
+
+impl<'a> ReactiveFunctionVisitor<'a> for ClosureCandidateVisitor<'a, '_> {
+    type State = ClosureCandidateState;
+
+    fn env(&self) -> &Environment<'a> {
+        self.env
+    }
+
+    fn visit_block(&self, block: &ReactiveBlock<'a>, state: &mut Self::State) {
+        let ready_before = state.ready_decls.clone();
+        self.traverse_block(block, state);
+        state.ready_decls = ready_before;
+    }
+
+    fn visit_pruned_scope(&self, scope: &PrunedReactiveScopeBlock<'a>, state: &mut Self::State) {
+        // Pruned scopes emit inline without a block boundary.
+        self.traverse_block(&scope.instructions, state);
+    }
+
+    fn visit_scope(&self, scope: &ReactiveScopeBlock<'a>, state: &mut Self::State) {
+        state.active_scopes.push(scope.scope);
+        self.traverse_scope(scope, state);
+        state.active_scopes.pop();
+
+        // After a reactive scope completes (and outside any loop), every
+        // binding declared by that scope that is never written outside the
+        // scope or mutated is initialized and immutable for all subsequent
+        // statements.
+        if state.loop_depth == 0 {
+            for (_, decl) in &self.env.scopes[scope.scope].declarations {
+                let decl_id = self.env.identifiers[decl.identifier].declaration_id;
+                if !self.facts.mutated_in_closure.contains(&decl_id)
+                    && !self.facts.updated_decls.contains(&decl_id)
+                    && !self.facts.written_outside_declaring_scope.contains(&decl_id)
+                {
+                    state.ready_decls.insert(decl_id);
+                }
+            }
+        }
+    }
+
+    fn visit_terminal(&self, stmt: &ReactiveTerminalStatement<'a>, state: &mut Self::State) {
+        match &stmt.terminal {
+            ReactiveTerminal::While { .. }
+            | ReactiveTerminal::DoWhile { .. }
+            | ReactiveTerminal::For { .. }
+            | ReactiveTerminal::ForIn { .. } => {
+                let ready_before = state.ready_decls.clone();
+                state.loop_depth += 1;
+                self.traverse_terminal(stmt, state);
+                state.loop_depth -= 1;
+                state.ready_decls = ready_before;
+            }
+            ReactiveTerminal::ForOf { init, test, loop_block, id, .. } => {
+                // Evaluate the iterable (`test`) before the loop binding (`init`)
+                // so a closure inside `test` cannot treat the loop variable as ready.
+                let ready_before = state.ready_decls.clone();
+                state.loop_depth += 1;
+                self.visit_value(*id, test, state);
+                self.visit_value(*id, init, state);
+                self.visit_block(loop_block, state);
+                state.loop_depth -= 1;
+                state.ready_decls = ready_before;
+            }
+            ReactiveTerminal::Try { block, handler_binding, handler, .. } => {
+                self.visit_block(block, state);
+                let ready_before = state.ready_decls.clone();
+                if let Some(binding) = handler_binding {
+                    let decl_id = self.env.identifiers[binding.identifier].declaration_id;
+                    if is_single_write_immutable(decl_id, self.facts) {
+                        state.ready_decls.insert(decl_id);
+                    }
+                }
+                self.visit_block(handler, state);
+                state.ready_decls = ready_before;
+            }
+            _ => self.traverse_terminal(stmt, state),
+        }
+    }
+
+    fn visit_instruction(&self, instruction: &ReactiveInstruction<'a>, state: &mut Self::State) {
+        // Evaluate the RHS value *before* marking any LHS target ready (prevents TDZ
+        // on self-referencing `const f = () => f()`).
+        let prev_lvalue = state.current_instr_lvalue;
+        state.current_instr_lvalue = instruction.lvalue;
+        self.visit_value(instruction.id, &instruction.value, state);
+        state.current_instr_lvalue = prev_lvalue;
+
+        // Mark bindings initialized by this instruction as ready if they have a single
+        // write and are never mutated. Inside loops, only fresh `Const`/`Let`
+        // declarations (which have a fresh per-iteration binding) may become ready;
+        // `Reassign` to an outer binding can be overwritten on later iterations.
+        let loop_depth = state.loop_depth;
+        let facts = self.facts;
+        let mark_if_ready =
+            |decl_id: DeclarationId,
+             is_fresh_decl: bool,
+             ready_decls: &mut FxHashSet<DeclarationId>| {
+                if (loop_depth == 0 || is_fresh_decl) && is_single_write_immutable(decl_id, facts) {
+                    ready_decls.insert(decl_id);
+                }
+            };
+
+        if let ReactiveValue::Instruction(iv) = &instruction.value {
+            match iv {
+                InstructionValue::StoreLocal { lvalue, .. }
+                | InstructionValue::StoreContext { lvalue, .. } => {
+                    let decl_id = self.env.identifiers[lvalue.place.identifier].declaration_id;
+                    let is_fresh =
+                        matches!(lvalue.kind, InstructionKind::Const | InstructionKind::Let);
+                    mark_if_ready(decl_id, is_fresh, &mut state.ready_decls);
+                }
+                InstructionValue::Destructure { lvalue, .. } => {
+                    let is_fresh =
+                        matches!(lvalue.kind, InstructionKind::Const | InstructionKind::Let);
+                    for place in each_pattern_operand(&lvalue.pattern) {
+                        let decl_id = self.env.identifiers[place.identifier].declaration_id;
+                        mark_if_ready(decl_id, is_fresh, &mut state.ready_decls);
+                    }
+                }
+                _ => {}
+            }
+        }
+
+        if let Some(lvalue) = &instruction.lvalue {
+            let ident = &self.env.identifiers[lvalue.identifier];
+            if ident.name.is_some() {
+                // A named instruction lvalue is a fresh `const` unless already declared
+                // by an enclosing reactive scope (in which case it's handled when that
+                // scope finishes, or is a non-loop single write).
+                let decl_id = ident.declaration_id;
+                let is_fresh = !self.facts.scope_decl_of.contains_key(&decl_id);
+                mark_if_ready(decl_id, is_fresh, &mut state.ready_decls);
+            }
+        }
+    }
+
+    fn visit_value(&self, id: EvaluationOrder, value: &ReactiveValue<'a>, state: &mut Self::State) {
+        match value {
+            ReactiveValue::Instruction(
+                InstructionValue::FunctionExpression { lowered_func, .. }
+                | InstructionValue::ObjectMethod { lowered_func, .. },
+            ) => {
+                let func_id = lowered_func.func;
+                let owner_scope = state.active_scopes.last().copied();
+                let info = &self.facts.closure_infos[&func_id];
+                let inner_func = &self.env.functions[func_id];
+
+                let enclosing_captures: FxHashSet<DeclarationId> = info
+                    .free_captures
+                    .iter()
+                    .filter_map(|&(decl_id, _)| {
+                        let decl_scope =
+                            self.facts.decl_owner_scope.get(&decl_id).copied().flatten();
+                        (decl_scope != owner_scope).then_some(decl_id)
+                    })
+                    .collect();
+
+                let instr_lvalue = state.current_instr_lvalue;
+                let lvalue_decl =
+                    instr_lvalue.map(|p| self.env.identifiers[p.identifier].declaration_id);
+                let has_opt_out = !self.opts.ignore_use_no_forget
+                    && find_directive_disabling_memoization(
+                        inner_func.directives.iter().filter_map(|d| d.value.as_str()),
+                        self.opts.custom_opt_out_directives.as_deref(),
+                    )
+                    .is_some();
+
+                let is_fbt =
+                    instr_lvalue.is_some_and(|p| self.fbt_operands.contains(&p.identifier));
+                let is_fn_decl_value =
+                    lvalue_decl.is_some_and(|d| self.facts.function_decl_value_decls.contains(&d));
+                let is_unoutlineable_method = lvalue_decl
+                    .is_some_and(|d| self.facts.unoutlineable_object_method_decls.contains(&d));
+
+                let captures_ready = info.free_captures.iter().all(|&(decl_id, ident_id)| {
+                    state.ready_decls.contains(&decl_id)
+                        && self.env.identifiers[ident_id].name.is_some()
+                });
+
+                let eligible = (!inner_func.has_outer_lexical_reference
+                    || self.env.allow_outer_lexical_outlining)
+                    && !has_opt_out
+                    && !is_fbt
+                    && !is_fn_decl_value
+                    && !is_unoutlineable_method
+                    && !info.has_forbidden_syntax
+                    && !info.has_hook_or_use
+                    && captures_ready;
+
+                state.candidates.push(ClosureCandidate {
+                    func_id,
+                    owner_scope,
+                    free_captures: info.free_captures.clone(),
+                    enclosing_captures,
+                    eligible,
+                });
+            }
+            ReactiveValue::Instruction(_) => {}
+            ReactiveValue::LogicalExpression { left, right, .. } => {
+                let prev_lvalue = state.current_instr_lvalue.take();
+                self.visit_value(id, left, state);
+                let ready_before = state.ready_decls.clone();
+                self.visit_value(id, right, state);
+                state.ready_decls = ready_before;
+                state.current_instr_lvalue = prev_lvalue;
+            }
+            ReactiveValue::ConditionalExpression { test, consequent, alternate } => {
+                let prev_lvalue = state.current_instr_lvalue.take();
+                self.visit_value(id, test, state);
+                let ready_before = state.ready_decls.clone();
+                self.visit_value(id, consequent, state);
+                state.ready_decls = ready_before.clone();
+                self.visit_value(id, alternate, state);
+                state.ready_decls = ready_before;
+                state.current_instr_lvalue = prev_lvalue;
+            }
+            ReactiveValue::SequenceExpression { .. } | ReactiveValue::OptionalExpression { .. } => {
+                let prev_lvalue = state.current_instr_lvalue.take();
+                self.traverse_value(id, value, state);
+                state.current_instr_lvalue = prev_lvalue;
+            }
+        }
+    }
+}
+
 fn collect_closure_candidates<'a>(
     func: &ReactiveFunction<'a>,
     env: &Environment<'a>,
     fbt_operands: &FxHashSet<IdentifierId>,
     opts: &PluginOptions,
     facts: &FunctionFacts,
-    candidates: &mut Vec<ClosureCandidate>,
-) -> Result<(), OxcDiagnostic> {
+) -> Vec<ClosureCandidate> {
     let mut ready_decls: FxHashSet<DeclarationId> = FxHashSet::default();
 
     if let Some(place) = &func.self_binding {
@@ -935,618 +1036,14 @@ fn collect_closure_candidates<'a>(
         }
     }
 
-    let mut active_scopes = Vec::new();
-    walk_block_candidates(
-        &func.body,
-        env,
-        fbt_operands,
-        opts,
-        facts,
-        &mut active_scopes,
-        0,
-        &mut ready_decls,
-        candidates,
-    )
-}
-
-#[allow(clippy::too_many_arguments)]
-fn walk_block_candidates<'a>(
-    block: &ReactiveBlock<'a>,
-    env: &Environment<'a>,
-    fbt_operands: &FxHashSet<IdentifierId>,
-    opts: &PluginOptions,
-    facts: &FunctionFacts,
-    active_scopes: &mut Vec<ScopeId>,
-    loop_depth: usize,
-    ready_decls: &mut FxHashSet<DeclarationId>,
-    candidates: &mut Vec<ClosureCandidate>,
-) -> Result<(), OxcDiagnostic> {
-    for stmt in block {
-        match stmt {
-            ReactiveStatement::Instruction(instr) => {
-                walk_instruction_candidates(
-                    instr,
-                    env,
-                    fbt_operands,
-                    opts,
-                    facts,
-                    active_scopes,
-                    loop_depth,
-                    ready_decls,
-                    candidates,
-                )?;
-            }
-            ReactiveStatement::Scope(scope_block) => {
-                let ready_before = ready_decls.clone();
-                active_scopes.push(scope_block.scope);
-                walk_block_candidates(
-                    &scope_block.instructions,
-                    env,
-                    fbt_operands,
-                    opts,
-                    facts,
-                    active_scopes,
-                    loop_depth,
-                    ready_decls,
-                    candidates,
-                )?;
-                active_scopes.pop();
-                *ready_decls = ready_before;
-
-                // After a reactive scope completes (and outside any loop), every
-                // binding declared by that scope that is never written outside the
-                // scope or mutated is initialized and immutable for all subsequent
-                // statements.
-                if loop_depth == 0 {
-                    for (_, decl) in &env.scopes[scope_block.scope].declarations {
-                        let decl_id = env.identifiers[decl.identifier].declaration_id;
-                        if !facts.mutated_in_closure.contains(&decl_id)
-                            && !facts.updated_decls.contains(&decl_id)
-                            && !facts.written_outside_declaring_scope.contains(&decl_id)
-                        {
-                            ready_decls.insert(decl_id);
-                        }
-                    }
-                }
-            }
-            ReactiveStatement::PrunedScope(scope_block) => {
-                // Pruned scopes emit inline without a block boundary.
-                walk_block_candidates(
-                    &scope_block.instructions,
-                    env,
-                    fbt_operands,
-                    opts,
-                    facts,
-                    active_scopes,
-                    loop_depth,
-                    ready_decls,
-                    candidates,
-                )?;
-            }
-            ReactiveStatement::Terminal(term) => match &term.terminal {
-                ReactiveTerminal::If { consequent, alternate, .. } => {
-                    let mut cons_ready = ready_decls.clone();
-                    walk_block_candidates(
-                        consequent,
-                        env,
-                        fbt_operands,
-                        opts,
-                        facts,
-                        active_scopes,
-                        loop_depth,
-                        &mut cons_ready,
-                        candidates,
-                    )?;
-                    if let Some(alt) = alternate {
-                        let mut alt_ready = ready_decls.clone();
-                        walk_block_candidates(
-                            alt,
-                            env,
-                            fbt_operands,
-                            opts,
-                            facts,
-                            active_scopes,
-                            loop_depth,
-                            &mut alt_ready,
-                            candidates,
-                        )?;
-                    }
-                }
-                ReactiveTerminal::Switch { cases, .. } => {
-                    for case in cases {
-                        if let Some(case_block) = &case.block {
-                            let mut case_ready = ready_decls.clone();
-                            walk_block_candidates(
-                                case_block,
-                                env,
-                                fbt_operands,
-                                opts,
-                                facts,
-                                active_scopes,
-                                loop_depth,
-                                &mut case_ready,
-                                candidates,
-                            )?;
-                        }
-                    }
-                }
-                ReactiveTerminal::While { test, loop_block, .. } => {
-                    let mut loop_ready = ready_decls.clone();
-                    walk_value_candidates(
-                        test,
-                        None,
-                        env,
-                        fbt_operands,
-                        opts,
-                        facts,
-                        active_scopes,
-                        loop_depth + 1,
-                        &mut loop_ready,
-                        candidates,
-                    )?;
-                    walk_block_candidates(
-                        loop_block,
-                        env,
-                        fbt_operands,
-                        opts,
-                        facts,
-                        active_scopes,
-                        loop_depth + 1,
-                        &mut loop_ready,
-                        candidates,
-                    )?;
-                }
-                ReactiveTerminal::DoWhile { loop_block, test, .. } => {
-                    let mut body_ready = ready_decls.clone();
-                    walk_block_candidates(
-                        loop_block,
-                        env,
-                        fbt_operands,
-                        opts,
-                        facts,
-                        active_scopes,
-                        loop_depth + 1,
-                        &mut body_ready,
-                        candidates,
-                    )?;
-                    let mut test_ready = ready_decls.clone();
-                    walk_value_candidates(
-                        test,
-                        None,
-                        env,
-                        fbt_operands,
-                        opts,
-                        facts,
-                        active_scopes,
-                        loop_depth + 1,
-                        &mut test_ready,
-                        candidates,
-                    )?;
-                }
-                ReactiveTerminal::For { init, test, update, loop_block, .. } => {
-                    let mut loop_ready = ready_decls.clone();
-                    walk_value_candidates(
-                        init,
-                        None,
-                        env,
-                        fbt_operands,
-                        opts,
-                        facts,
-                        active_scopes,
-                        loop_depth + 1,
-                        &mut loop_ready,
-                        candidates,
-                    )?;
-                    walk_value_candidates(
-                        test,
-                        None,
-                        env,
-                        fbt_operands,
-                        opts,
-                        facts,
-                        active_scopes,
-                        loop_depth + 1,
-                        &mut loop_ready,
-                        candidates,
-                    )?;
-                    let mut body_ready = loop_ready.clone();
-                    walk_block_candidates(
-                        loop_block,
-                        env,
-                        fbt_operands,
-                        opts,
-                        facts,
-                        active_scopes,
-                        loop_depth + 1,
-                        &mut body_ready,
-                        candidates,
-                    )?;
-                    if let Some(upd) = update {
-                        walk_value_candidates(
-                            upd,
-                            None,
-                            env,
-                            fbt_operands,
-                            opts,
-                            facts,
-                            active_scopes,
-                            loop_depth + 1,
-                            &mut loop_ready,
-                            candidates,
-                        )?;
-                    }
-                }
-                ReactiveTerminal::ForOf { init, test, loop_block, .. } => {
-                    let mut loop_ready = ready_decls.clone();
-                    walk_value_candidates(
-                        test,
-                        None,
-                        env,
-                        fbt_operands,
-                        opts,
-                        facts,
-                        active_scopes,
-                        loop_depth + 1,
-                        &mut loop_ready,
-                        candidates,
-                    )?;
-                    walk_value_candidates(
-                        init,
-                        None,
-                        env,
-                        fbt_operands,
-                        opts,
-                        facts,
-                        active_scopes,
-                        loop_depth + 1,
-                        &mut loop_ready,
-                        candidates,
-                    )?;
-                    walk_block_candidates(
-                        loop_block,
-                        env,
-                        fbt_operands,
-                        opts,
-                        facts,
-                        active_scopes,
-                        loop_depth + 1,
-                        &mut loop_ready,
-                        candidates,
-                    )?;
-                }
-                ReactiveTerminal::ForIn { init, loop_block, .. } => {
-                    let mut loop_ready = ready_decls.clone();
-                    walk_value_candidates(
-                        init,
-                        None,
-                        env,
-                        fbt_operands,
-                        opts,
-                        facts,
-                        active_scopes,
-                        loop_depth + 1,
-                        &mut loop_ready,
-                        candidates,
-                    )?;
-                    walk_block_candidates(
-                        loop_block,
-                        env,
-                        fbt_operands,
-                        opts,
-                        facts,
-                        active_scopes,
-                        loop_depth + 1,
-                        &mut loop_ready,
-                        candidates,
-                    )?;
-                }
-                ReactiveTerminal::Label { block: inner, .. } => {
-                    let mut label_ready = ready_decls.clone();
-                    walk_block_candidates(
-                        inner,
-                        env,
-                        fbt_operands,
-                        opts,
-                        facts,
-                        active_scopes,
-                        loop_depth,
-                        &mut label_ready,
-                        candidates,
-                    )?;
-                }
-                ReactiveTerminal::Try { block: try_block, handler_binding, handler, .. } => {
-                    let mut try_ready = ready_decls.clone();
-                    walk_block_candidates(
-                        try_block,
-                        env,
-                        fbt_operands,
-                        opts,
-                        facts,
-                        active_scopes,
-                        loop_depth,
-                        &mut try_ready,
-                        candidates,
-                    )?;
-                    let mut catch_ready = ready_decls.clone();
-                    if let Some(binding) = handler_binding {
-                        let decl_id = env.identifiers[binding.identifier].declaration_id;
-                        if is_single_write_immutable(decl_id, facts) {
-                            catch_ready.insert(decl_id);
-                        }
-                    }
-                    walk_block_candidates(
-                        handler,
-                        env,
-                        fbt_operands,
-                        opts,
-                        facts,
-                        active_scopes,
-                        loop_depth,
-                        &mut catch_ready,
-                        candidates,
-                    )?;
-                }
-                ReactiveTerminal::Break { .. }
-                | ReactiveTerminal::Continue { .. }
-                | ReactiveTerminal::Return { .. }
-                | ReactiveTerminal::Throw { .. } => {}
-            },
-        }
-    }
-    Ok(())
-}
-
-#[allow(clippy::too_many_arguments)]
-fn walk_instruction_candidates<'a>(
-    instr: &ReactiveInstruction<'a>,
-    env: &Environment<'a>,
-    fbt_operands: &FxHashSet<IdentifierId>,
-    opts: &PluginOptions,
-    facts: &FunctionFacts,
-    active_scopes: &[ScopeId],
-    loop_depth: usize,
-    ready_decls: &mut FxHashSet<DeclarationId>,
-    candidates: &mut Vec<ClosureCandidate>,
-) -> Result<(), OxcDiagnostic> {
-    // Evaluate the RHS value *before* marking any LHS target ready (prevents TDZ
-    // on self-referencing `const f = () => f()`).
-    walk_value_candidates(
-        &instr.value,
-        instr.lvalue.as_ref(),
-        env,
-        fbt_operands,
-        opts,
-        facts,
-        active_scopes,
-        loop_depth,
+    let mut state = ClosureCandidateState {
+        active_scopes: Vec::new(),
+        loop_depth: 0,
         ready_decls,
-        candidates,
-    )?;
-
-    // Mark bindings initialized by this instruction as ready if they have a single
-    // write and are never mutated. Inside loops, only fresh `Const`/`Let`
-    // declarations (which have a fresh per-iteration binding) may become ready;
-    // `Reassign` to an outer binding can be overwritten on later iterations.
-    let mark_if_ready = |decl_id: DeclarationId,
-                         is_fresh_decl: bool,
-                         ready_decls: &mut FxHashSet<DeclarationId>| {
-        if (loop_depth == 0 || is_fresh_decl) && is_single_write_immutable(decl_id, facts) {
-            ready_decls.insert(decl_id);
-        }
+        current_instr_lvalue: None,
+        candidates: Vec::new(),
     };
-
-    if let ReactiveValue::Instruction(iv) = &instr.value {
-        match iv {
-            InstructionValue::StoreLocal { lvalue, .. }
-            | InstructionValue::StoreContext { lvalue, .. } => {
-                let decl_id = env.identifiers[lvalue.place.identifier].declaration_id;
-                let is_fresh = matches!(lvalue.kind, InstructionKind::Const | InstructionKind::Let);
-                mark_if_ready(decl_id, is_fresh, ready_decls);
-            }
-            InstructionValue::Destructure { lvalue, .. } => {
-                let is_fresh = matches!(lvalue.kind, InstructionKind::Const | InstructionKind::Let);
-                for place in each_pattern_operand(&lvalue.pattern) {
-                    let decl_id = env.identifiers[place.identifier].declaration_id;
-                    mark_if_ready(decl_id, is_fresh, ready_decls);
-                }
-            }
-            _ => {}
-        }
-    }
-
-    if let Some(lvalue) = &instr.lvalue {
-        let ident = &env.identifiers[lvalue.identifier];
-        if ident.name.is_some() {
-            // A named instruction lvalue is a fresh `const` unless already declared
-            // by an enclosing reactive scope (in which case it's handled when that
-            // scope finishes, or is a non-loop single write).
-            let decl_id = ident.declaration_id;
-            let is_fresh = !facts.scope_decl_of.contains_key(&decl_id);
-            mark_if_ready(decl_id, is_fresh, ready_decls);
-        }
-    }
-
-    Ok(())
-}
-
-#[allow(clippy::too_many_arguments)]
-fn walk_value_candidates<'a>(
-    value: &ReactiveValue<'a>,
-    instr_lvalue: Option<&Place>,
-    env: &Environment<'a>,
-    fbt_operands: &FxHashSet<IdentifierId>,
-    opts: &PluginOptions,
-    facts: &FunctionFacts,
-    active_scopes: &[ScopeId],
-    loop_depth: usize,
-    ready_decls: &mut FxHashSet<DeclarationId>,
-    candidates: &mut Vec<ClosureCandidate>,
-) -> Result<(), OxcDiagnostic> {
-    match value {
-        ReactiveValue::Instruction(iv) => match iv {
-            InstructionValue::FunctionExpression { lowered_func, .. }
-            | InstructionValue::ObjectMethod { lowered_func, .. } => {
-                let func_id = lowered_func.func;
-                let owner_scope = active_scopes.last().copied();
-                let info = &facts.closure_infos[&func_id];
-                let inner_func = &env.functions[func_id];
-
-                let enclosing_captures: FxHashSet<DeclarationId> = info
-                    .free_captures
-                    .iter()
-                    .filter_map(|&(decl_id, _)| {
-                        let decl_scope = facts.decl_owner_scope.get(&decl_id).copied().flatten();
-                        (decl_scope != owner_scope).then_some(decl_id)
-                    })
-                    .collect();
-
-                let lvalue_decl =
-                    instr_lvalue.map(|p| env.identifiers[p.identifier].declaration_id);
-                let has_opt_out = !opts.ignore_use_no_forget
-                    && find_directive_disabling_memoization(
-                        inner_func.directives.iter().filter_map(|d| d.value.as_str()),
-                        opts.custom_opt_out_directives.as_deref(),
-                    )
-                    .is_some();
-
-                let is_fbt = instr_lvalue.is_some_and(|p| fbt_operands.contains(&p.identifier));
-                let is_fn_decl_value =
-                    lvalue_decl.is_some_and(|d| facts.function_decl_value_decls.contains(&d));
-                let is_unoutlineable_method = lvalue_decl
-                    .is_some_and(|d| facts.unoutlineable_object_method_decls.contains(&d));
-
-                let captures_ready = info.free_captures.iter().all(|&(decl_id, ident_id)| {
-                    ready_decls.contains(&decl_id) && env.identifiers[ident_id].name.is_some()
-                });
-
-                let eligible = (!inner_func.has_outer_lexical_reference
-                    || env.allow_outer_lexical_outlining)
-                    && !has_opt_out
-                    && !is_fbt
-                    && !is_fn_decl_value
-                    && !is_unoutlineable_method
-                    && !info.has_forbidden_syntax
-                    && captures_ready
-                    && !contains_hook_or_use(inner_func, env)?;
-
-                candidates.push(ClosureCandidate {
-                    func_id,
-                    owner_scope,
-                    free_captures: info.free_captures.clone(),
-                    enclosing_captures,
-                    eligible,
-                });
-            }
-            _ => {}
-        },
-        ReactiveValue::LogicalExpression { left, right, .. } => {
-            walk_value_candidates(
-                left,
-                None,
-                env,
-                fbt_operands,
-                opts,
-                facts,
-                active_scopes,
-                loop_depth,
-                ready_decls,
-                candidates,
-            )?;
-            let mut right_ready = ready_decls.clone();
-            walk_value_candidates(
-                right,
-                None,
-                env,
-                fbt_operands,
-                opts,
-                facts,
-                active_scopes,
-                loop_depth,
-                &mut right_ready,
-                candidates,
-            )?;
-        }
-        ReactiveValue::ConditionalExpression { test, consequent, alternate } => {
-            walk_value_candidates(
-                test,
-                None,
-                env,
-                fbt_operands,
-                opts,
-                facts,
-                active_scopes,
-                loop_depth,
-                ready_decls,
-                candidates,
-            )?;
-            let mut cons_ready = ready_decls.clone();
-            walk_value_candidates(
-                consequent,
-                None,
-                env,
-                fbt_operands,
-                opts,
-                facts,
-                active_scopes,
-                loop_depth,
-                &mut cons_ready,
-                candidates,
-            )?;
-            let mut alt_ready = ready_decls.clone();
-            walk_value_candidates(
-                alternate,
-                None,
-                env,
-                fbt_operands,
-                opts,
-                facts,
-                active_scopes,
-                loop_depth,
-                &mut alt_ready,
-                candidates,
-            )?;
-        }
-        ReactiveValue::SequenceExpression { instructions, value: inner, .. } => {
-            for seq_instr in instructions {
-                walk_instruction_candidates(
-                    seq_instr,
-                    env,
-                    fbt_operands,
-                    opts,
-                    facts,
-                    active_scopes,
-                    loop_depth,
-                    ready_decls,
-                    candidates,
-                )?;
-            }
-            walk_value_candidates(
-                inner,
-                None,
-                env,
-                fbt_operands,
-                opts,
-                facts,
-                active_scopes,
-                loop_depth,
-                ready_decls,
-                candidates,
-            )?;
-        }
-        ReactiveValue::OptionalExpression { value: inner, .. } => {
-            walk_value_candidates(
-                inner,
-                None,
-                env,
-                fbt_operands,
-                opts,
-                facts,
-                active_scopes,
-                loop_depth,
-                ready_decls,
-                candidates,
-            )?;
-        }
-    }
-    Ok(())
+    let visitor = ClosureCandidateVisitor { env, fbt_operands, opts, facts };
+    visit_reactive_function(func, &visitor, &mut state);
+    state.candidates
 }
