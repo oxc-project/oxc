@@ -603,17 +603,29 @@ fn generate_struct(
             }
         }
 
-        format!(
-            "
-            {inline_preamble_str}
-            const node = {parent_assignment_str} {{
-                {fields_str}
-            }};
-            {assignments_preamble_str}
-            {assignments_str}
-            return node;
-        "
-        )
+        if assignments_preamble_str.is_empty() && assignments_str.is_empty() {
+            // Nothing to do after creating the object, so return it directly, without a `node` var
+            format!(
+                "
+                {inline_preamble_str}
+                return {{
+                    {fields_str}
+                }};
+                "
+            )
+        } else {
+            format!(
+                "
+                {inline_preamble_str}
+                const node = {parent_assignment_str} {{
+                    {fields_str}
+                }};
+                {assignments_preamble_str}
+                {assignments_str}
+                return node;
+                "
+            )
+        }
     });
 
     #[rustfmt::skip]
