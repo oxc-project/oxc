@@ -57,6 +57,7 @@ impl ESTree for ClassSuperTypeArguments<'_, '_> {
     raw_deser = "
         const importStart = DESER[i32](POS_OFFSET.span.start);
         const importEnd = DESER[i32](POS_OFFSET.span.end) === 0 ? 0 : importStart + 6;
+        INLINING_BARRIER();
         const importIdent = {
             type: 'Identifier',
             ...(IS_TS && { decorators: [] }),
@@ -93,6 +94,7 @@ impl ESTree for ImportMetaMeta<'_> {
     raw_deser = "
         const metaEnd = DESER[i32](POS_OFFSET.span.end);
         const metaStart = metaEnd === 0 ? 0 : metaEnd - 4;
+        INLINING_BARRIER();
         const metaIdent = {
             type: 'Identifier',
             ...(IS_TS && { decorators: [] }),
@@ -129,6 +131,7 @@ impl ESTree for ImportMetaProperty<'_> {
     raw_deser = "
         const newStart = DESER[i32](POS_OFFSET.span.start);
         const newEnd = DESER[i32](POS_OFFSET.span.end) === 0 ? 0 : newStart + 3;
+        INLINING_BARRIER();
         const newIdent = {
             type: 'Identifier',
             ...(IS_TS && { decorators: [] }),
@@ -165,6 +168,7 @@ impl ESTree for NewTargetMeta<'_> {
     raw_deser = "
         const targetEnd = DESER[i32](POS_OFFSET.span.end);
         const targetStart = targetEnd === 0 ? 0 : targetEnd - 6;
+        INLINING_BARRIER();
         const targetIdent = {
             type: 'Identifier',
             ...(IS_TS && { decorators: [] }),

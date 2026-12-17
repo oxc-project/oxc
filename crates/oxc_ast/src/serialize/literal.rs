@@ -12,7 +12,12 @@ use super::Null;
 #[ast_meta]
 #[estree(
     ts_type = "string | null",
-    raw_deser = "(THIS.start === 0 && THIS.end === 0) ? null : THIS.value + ''"
+    raw_deser = "
+        const raw = (THIS.start === 0 && THIS.end === 0) ? null : THIS.value + '';
+        INLINING_BARRIER();
+        raw
+    ",
+    raw_deser_inline
 )]
 pub struct BooleanLiteralRaw<'b>(pub &'b BooleanLiteral);
 
@@ -36,7 +41,11 @@ impl ESTree for BooleanLiteralRaw<'_> {
 #[ast_meta]
 #[estree(
     ts_type = "'null' | null",
-    raw_deser = "(THIS.start === 0 && THIS.end === 0) ? null : 'null'",
+    raw_deser = "
+        const raw = (THIS.start === 0 && THIS.end === 0) ? null : 'null';
+        INLINING_BARRIER();
+        raw
+    ",
     raw_deser_inline
 )]
 pub struct NullLiteralRaw<'b>(pub &'b NullLiteral);
@@ -63,7 +72,9 @@ impl ESTree for NullLiteralRaw<'_> {
     ts_type = "bigint",
     raw_deser = "
         const bigint = DESER[Str](POS_OFFSET.value);
-        BigInt(bigint)
+        const value = BigInt(bigint);
+        INLINING_BARRIER();
+        value
     ",
     raw_deser_inline
 )]
@@ -104,7 +115,8 @@ impl ESTree for BigIntLiteralBigint<'_, '_> {
             value = new RegExp(THIS.regex.pattern, THIS.regex.flags);
         } catch (e) {}
         value
-    "
+    ",
+    raw_deser_inline
 )]
 pub struct RegExpLiteralValue<'a, 'b>(#[expect(dead_code)] pub &'b RegExpLiteral<'a>);
 
@@ -135,7 +147,8 @@ impl ESTree for RegExpLiteralValue<'_, '_> {
         if (flagBits & 128) flags += 'v';
         if (flagBits & 32) flags += 'y';
         flags
-    "
+    ",
+    raw_deser_inline
 )]
 pub struct RegExpFlagsConverter<'b>(pub &'b RegExpFlags);
 
@@ -157,11 +170,21 @@ impl ESTree for RegExpFlagsConverter<'_> {
 // TODO: Raise an issue on TS-ESLint and see if they'll change span to match Acorn.
 #[ast_meta]
 #[estree(raw_deser = r#"
-    const tail = DESER[bool](POS_OFFSET.tail),
-        start = IS_TS ? DESER[i32](POS_OFFSET.span.start) - 1 : DESER[i32](POS_OFFSET.span.start),
-        end = IS_TS ? DESER[i32](POS_OFFSET.span.end) + 2 - tail : DESER[i32](POS_OFFSET.span.end),
-        value = DESER[TemplateElementValue](POS_OFFSET.value);
-    { type: 'TemplateElement', value, tail, start, end, ...(RANGE && { range: [start, end] }), ...(PARENT && { parent }) }
+    let start, end;
+    const value = DESER[TemplateElementValue](POS_OFFSET.value),
+        tail = DESER[bool](POS_OFFSET.tail);
+    // Use barrier to prevent call to `TemplateElementValue`'s deserializer being inlined into `node`
+    INLINING_BARRIER();
+    const node = {
+        type: 'TemplateElement',
+        value,
+        tail,
+        start: start = IS_TS ? DESER[i32](POS_OFFSET.span.start) - 1 : DESER[i32](POS_OFFSET.span.start),
+        end: end = IS_TS ? DESER[i32](POS_OFFSET.span.end) + 2 - tail : DESER[i32](POS_OFFSET.span.end),
+        ...(RANGE && { range: [start, end] }),
+        ...(PARENT && { parent })
+    };
+    node
 "#)]
 pub struct TemplateElementConverter<'a, 'b>(pub &'b TemplateElement<'a>);
 

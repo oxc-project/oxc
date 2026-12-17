@@ -523,27 +523,49 @@ fn generate_struct(
             generator.fields.contains_key("type") && !struct_def.estree.no_parent;
 
         let mut all_fields_inline = true;
-        for (field_name, StructFieldValue { value, deser_type, inline }) in generator.fields {
+        let mut needs_inlining_barrier = false;
+
+        for (field_name, field) in generator.fields {
+            let StructFieldValue { value, deser_type, mut position } = field;
+
+            // If node has no `parent` field, values containing nodes don't need to wait for
+            // the node to be created. They contain function calls, so calculate them before.
+            if position == StructFieldPosition::After && !needs_parent_field {
+                position = StructFieldPosition::Before;
+            }
+
             if let Some(value) = value.strip_prefix("...") {
-                assert!(inline, "Spread fields must be inlined");
+                assert!(position == StructFieldPosition::Inline, "Spread fields must be inlined");
                 match deser_type {
                     DeserializerType::Both => write_it!(fields_str, "...{value},"),
                     DeserializerType::JsOnly => write_it!(fields_str, "...(!IS_TS && {value}),"),
                     DeserializerType::TsOnly => write_it!(fields_str, "...(IS_TS && {value}),"),
                 }
-            } else if inline || !needs_parent_field {
-                let value: Cow<str> =
-                    if generator.inline_assignment_field_names.contains(&field_name) {
-                        // Use inline assignment pattern: `let x; return { x: x = value };`
-                        // This allows minifiers to eliminate the variable when RANGE is false.
-                        write_it!(inline_preamble_str, "let {field_name};\n");
-                        Cow::Owned(format!("{field_name} = {value}"))
-                    } else if generator.dependent_field_names.contains(&field_name) {
-                        write_it!(inline_preamble_str, "const {field_name} = {value};\n");
-                        Cow::Borrowed(field_name.as_str())
-                    } else {
-                        Cow::Borrowed(value.as_str())
+            } else if position != StructFieldPosition::After {
+                let value = if generator.inline_assignment_field_names.contains(&field_name) {
+                    // Use inline assignment pattern: `let x; return { x: x = value };`
+                    // This allows minifiers to eliminate the variable when RANGE is false.
+                    write_it!(inline_preamble_str, "let {field_name};\n");
+                    Cow::Owned(format!("{field_name} = {value}"))
+                } else if generator.dependent_field_names.contains(&field_name) {
+                    write_it!(inline_preamble_str, "const {field_name} = {value};\n");
+                    Cow::Borrowed(field_name.as_str())
+                } else if position == StructFieldPosition::Before {
+                    // Calculate value before creating the object (see below).
+                    // If field is only in JS or TS deserializer, only calculate it in that one.
+                    // Add to end of `inline_preamble`, which goes after all other declarations,
+                    // which value may depend on.
+                    let init: Cow<str> = match deser_type {
+                        DeserializerType::Both => Cow::Borrowed(value.as_str()),
+                        DeserializerType::JsOnly => Cow::Owned(format!("!IS_TS ? {value} : null")),
+                        DeserializerType::TsOnly => Cow::Owned(format!("IS_TS ? {value} : null")),
                     };
+                    generator.inline_preamble.push(format!("const {field_name} = {init};"));
+                    needs_inlining_barrier = true;
+                    Cow::Borrowed(field_name.as_str())
+                } else {
+                    Cow::Borrowed(value.as_str())
+                };
 
                 if deser_type == DeserializerType::Both {
                     write_it!(fields_str, "{field_name}: {value},");
@@ -603,6 +625,15 @@ fn generate_struct(
             }
         }
 
+        // Values of fields which contain a function call or a branch are calculated before creating
+        // the object. So V8 doesn't need to keep the object alive across function calls, and can write
+        // all fields when it allocates the object, instead of writing placeholders and overwriting them.
+        // `INLINING_BARRIER();` stops the minifier moving them back into the object literal.
+        // See [`PostProcess`].
+        if needs_inlining_barrier {
+            write_it!(inline_preamble_str, "{INLINING_BARRIER}();\n");
+        }
+
         if assignments_preamble_str.is_empty() && assignments_str.is_empty() {
             // Nothing to do after creating the object, so return it directly, without a `node` var
             format!(
@@ -659,8 +690,32 @@ struct StructFieldValue {
     value: String,
     /// Which deserializer(s) should include this field
     deser_type: DeserializerType,
-    /// `true` if value can be inlined in object definition
-    inline: bool,
+    /// Where value is calculated, relative to creating the object
+    position: StructFieldPosition,
+}
+
+/// Where a struct field's value is calculated, relative to creating the object for the struct.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum StructFieldPosition {
+    /// Calculated before creating the object, and stored in a variable.
+    ///
+    /// For values which can't contain a node, but contain a function call or a branch.
+    /// Calculating them before the object literal means V8 doesn't need to keep the object alive
+    /// across function calls, and can write all fields when it allocates the object.
+    Before,
+    /// Calculated within the object literal.
+    ///
+    /// For values which contain no function calls or branches (constants, reads from the buffer).
+    ///
+    /// Also for strings, even though they contain a function call and a branch.
+    /// Measured to be slower if strings are calculated before creating the object, with V8 on
+    /// Apple M-series CPUs. The cause is unknown, but appears to be related to V8 copying
+    /// short strings (`substr` and `slice` copy strings shorter than 13 characters).
+    Inline,
+    /// Assigned to the object after creating it.
+    ///
+    /// For values which can contain a node, which needs the object to exist to set its `parent`.
+    After,
 }
 
 impl<'s> StructDeserializerGenerator<'s> {
@@ -709,7 +764,7 @@ impl<'s> StructDeserializerGenerator<'s> {
                 StructFieldValue {
                     value: format!("'{struct_name}'"),
                     deser_type: DeserializerType::Both,
-                    inline: true,
+                    position: StructFieldPosition::Inline,
                 },
             );
         }
@@ -754,7 +809,7 @@ impl<'s> StructDeserializerGenerator<'s> {
                     StructFieldValue {
                         value: "...(RANGE && { range: [start, end] })".to_string(),
                         deser_type,
-                        inline: true,
+                        position: StructFieldPosition::Inline,
                     },
                 );
 
@@ -784,8 +839,7 @@ impl<'s> StructDeserializerGenerator<'s> {
             concat_field_count += 1;
         }
 
-        let mut inline = false;
-        let value = if concat_field_count > 1 {
+        let (value, position) = if concat_field_count > 1 {
             // Concatenate fields
             if concat_field_count == 2
                 && let (TypeDef::Vec(first_vec), TypeDef::Vec(second_vec)) =
@@ -838,7 +892,7 @@ impl<'s> StructDeserializerGenerator<'s> {
                 }
             }
 
-            field_name.clone()
+            (field_name.clone(), StructFieldPosition::After)
         } else if field.estree.from_span {
             // Derive value from `sourceText.slice(start, end)` instead of deserializing.
             // Field must be `Str`, `Ident`, `&str`, or `Option` containing one of those types.
@@ -873,34 +927,36 @@ impl<'s> StructDeserializerGenerator<'s> {
                 field.name(),
             );
 
-            inline = true;
             self.dependent_field_names.insert("start".to_string());
             self.dependent_field_names.insert("end".to_string());
 
-            format!("{prefix}STATE.sourceText.slice(start, end)")
+            // String, so calculate within object literal (see `StructFieldPosition::Inline`)
+            let value = format!("{prefix}STATE.sourceText.slice(start, end)");
+            (value, StructFieldPosition::Inline)
         } else if let Some(converter_name) = &field.estree.via {
             let converter = self.schema.meta_by_name(converter_name);
-            let (value, can_inline) =
-                self.apply_converter(converter, struct_def, struct_offset).unwrap();
-            inline = can_inline;
-            value
+            self.apply_converter(converter, struct_def, struct_offset).unwrap()
         } else if let Some(value) = self.generate_str_field(&field_name, field_type, field_offset) {
-            // Strings are primitives, so can be inlined into object literal
-            inline = true;
-            value
+            // String, so calculate within object literal (see `StructFieldPosition::Inline`)
+            (value, StructFieldPosition::Inline)
         } else {
-            // Primitives and fieldless enums can be inlined into object literal,
-            // because they don't have a `parent` field
-            inline = match field_type.innermost_type(self.schema) {
-                TypeDef::Primitive(_) => true,
-                TypeDef::Enum(enum_def) => enum_def.is_fieldless(),
-                _ => false,
+            let (value, contains_call) =
+                generate_deser_expr(field_type, PosExpr::Offset(field_offset), self.schema);
+            // Values read directly from the buffer, and strings (e.g. `Option<Str>`), go in object
+            // literal (see `StructFieldPosition::Inline`).
+            // Other values which can't contain a node can be calculated before creating the object,
+            // because they don't have a `parent` field.
+            let position = if !contains_call {
+                StructFieldPosition::Inline
+            } else if is_parent_free(field_type, self.schema) {
+                StructFieldPosition::Before
+            } else {
+                StructFieldPosition::After
             };
-
-            generate_deser_expr(field_type, PosExpr::Offset(field_offset), self.schema)
+            (value, position)
         };
 
-        self.fields.insert(field_name, StructFieldValue { value, deser_type, inline });
+        self.fields.insert(field_name, StructFieldValue { value, deser_type, position });
     }
 
     /// Generate deserializer for a string field (`&str`, `Str`, `Ident` or `JSStr`),
@@ -966,8 +1022,9 @@ impl<'s> StructDeserializerGenerator<'s> {
             deser_type = DeserializerType::TsOnly;
         }
 
-        let (value, inline) = self.apply_converter(converter, struct_def, struct_offset).unwrap();
-        self.fields.insert(field_name.to_string(), StructFieldValue { value, deser_type, inline });
+        let (value, position) = self.apply_converter(converter, struct_def, struct_offset).unwrap();
+        self.fields
+            .insert(field_name.to_string(), StructFieldValue { value, deser_type, position });
     }
 
     fn apply_converter(
@@ -975,9 +1032,14 @@ impl<'s> StructDeserializerGenerator<'s> {
         converter: &MetaType,
         struct_def: &StructDef,
         struct_offset: u32,
-    ) -> Option<(String, bool)> {
+    ) -> Option<(String, StructFieldPosition)> {
         let raw_deser = converter.estree.raw_deser.as_deref()?;
-        let inline = converter.estree.raw_deser_inline;
+        // If value contains a function call or a branch, converter calculates it in its preamble
+        let position = if converter.estree.raw_deser_inline {
+            StructFieldPosition::Inline
+        } else {
+            StructFieldPosition::After
+        };
 
         let value = THIS_REGEX.replace_all(raw_deser, ThisReplacer::new(self));
         // Resolve `POS_OFFSET` / `POS` before `DESER` so `DESER_REGEX` sees normalized `pos (+ N)` args
@@ -988,7 +1050,7 @@ impl<'s> StructDeserializerGenerator<'s> {
         let value = value.cow_replace("SOURCE_TEXT", "STATE.sourceText");
 
         let value = if let Some((preamble, value)) = value.trim().rsplit_once('\n') {
-            if inline {
+            if position == StructFieldPosition::Inline {
                 self.inline_preamble.push(preamble.to_string());
             } else {
                 self.assignments_preamble.push(preamble.to_string());
@@ -997,7 +1059,46 @@ impl<'s> StructDeserializerGenerator<'s> {
         } else {
             value.trim().to_string()
         };
-        Some((value, inline))
+        Some((value, position))
+    }
+}
+
+/// Returns `true` if a value of type `type_def` can never contain a node.
+///
+/// Such a value has no `parent` field to set, so it can be deserialized before the node which
+/// contains it is created, and inlined into that node's object literal.
+///
+/// Primitives, fieldless enums, and structs which have no `type` field and contain only such values,
+/// or are serialized by converters which are marked `raw_deser_inline`.
+fn is_parent_free(type_def: &TypeDef, schema: &Schema) -> bool {
+    let is_inline_converter =
+        |converter_name: &str| schema.meta_by_name(converter_name).estree.raw_deser_inline;
+
+    match type_def.innermost_type(schema) {
+        TypeDef::Primitive(_) => true,
+        TypeDef::Enum(enum_def) => enum_def.is_fieldless(),
+        TypeDef::Struct(struct_def) => {
+            if !struct_def.estree.no_type {
+                return false;
+            }
+            if let Some(converter_name) = &struct_def.estree.via {
+                return is_inline_converter(converter_name);
+            }
+            struct_def.fields.iter().filter(|field| !should_skip_field(field, schema)).all(
+                |field| {
+                    if get_struct_field_name(field) == "type" {
+                        false
+                    } else if let Some(converter_name) = &field.estree.via {
+                        is_inline_converter(converter_name)
+                    } else {
+                        field.estree.from_span || is_parent_free(field.type_def(schema), schema)
+                    }
+                },
+            ) && struct_def.estree.add_fields.iter().all(|(field_name, converter_name)| {
+                field_name != "type" && is_inline_converter(converter_name)
+            })
+        }
+        _ => false,
     }
 }
 
@@ -1046,7 +1147,7 @@ fn generate_enum(
                 let ret = apply_converter_for_enum(converter_name, payload_offset, schema).unwrap();
                 switch_cases.push_str(&ret);
             } else if let Some(variant_type) = variant.field_type(schema) {
-                let deser = if all_boxed {
+                let (deser, _) = if all_boxed {
                     let inner_type = boxed_inner_type(variant_type, schema).unwrap();
                     generate_deser_expr(inner_type, PosExpr::Expr("payloadPos"), schema)
                 } else {
@@ -1337,7 +1438,7 @@ fn generate_option(
 
     let (none_condition, payload_offset) =
         get_option_none_condition_and_offset(option_def, inner_type, 0);
-    let inner_deser = generate_deser_expr(inner_type, PosExpr::Offset(payload_offset), schema);
+    let (inner_deser, _) = generate_deser_expr(inner_type, PosExpr::Offset(payload_offset), schema);
 
     #[rustfmt::skip]
     write_it!(code, "
@@ -1413,7 +1514,7 @@ fn generate_vec(
     }
 
     let fn_name = vec_def.deser_name(schema);
-    let inner_deser = generate_deser_expr(inner_type, PosExpr::Offset(0), schema);
+    let (inner_deser, _) = generate_deser_expr(inner_type, PosExpr::Offset(0), schema);
     let inner_type_size = inner_type.layout_64().size;
 
     let ptr_pos32 = pos32_offset(VEC_PTR_FIELD_OFFSET);
@@ -1545,25 +1646,29 @@ fn is_inlined_type(type_def: &TypeDef, schema: &Schema) -> bool {
 /// `f64`, `Box`, `Pointer`, and `Cell` wrappers around them), or `None` if the type uses a
 /// dedicated deserializer function.
 ///
+/// Also returns `true` if the expression contains a function call
+/// (`Box` or `Pointer` whose inner type uses a dedicated deserializer function).
+///
 /// Returned expressions are parenthesized when needed so they are safe in any expression context.
 fn generate_inline_deser_expr(
     type_def: &TypeDef,
     pos: PosExpr<'_>,
     schema: &Schema,
-) -> Option<String> {
+) -> Option<(String, bool)> {
     if let Some(inner_type) = boxed_inner_type(type_def, schema) {
         let ptr = format!("STATE.int32[{}]", pos.pos_shifted(2));
         return Some(generate_deser_expr(inner_type, PosExpr::Expr(&ptr), schema));
     }
     match type_def {
         TypeDef::Primitive(primitive_def) => {
-            InlinedPrimitive::from_def(primitive_def, schema).map(|kind| match kind {
+            let expr = match InlinedPrimitive::from_def(primitive_def, schema)? {
                 InlinedPrimitive::Bool => format!("(STATE.uint8[{}] !== 0)", pos.pos()),
                 InlinedPrimitive::U8 => format!("STATE.uint8[{}]", pos.pos()),
                 InlinedPrimitive::U32 => format!("(STATE.int32[{}] >>> 0)", pos.pos_shifted(2)),
                 InlinedPrimitive::I32 => format!("STATE.int32[{}]", pos.pos_shifted(2)),
                 InlinedPrimitive::F64 => format!("STATE.float64[{}]", pos.pos_shifted(3)),
-            })
+            };
+            Some((expr, false))
         }
         TypeDef::Cell(cell_def) => {
             generate_inline_deser_expr(cell_def.inner_type(schema), pos, schema)
@@ -1573,9 +1678,23 @@ fn generate_inline_deser_expr(
 }
 
 /// Generate a JS expression to deserialize `type_def` at `pos`.
-fn generate_deser_expr(type_def: &TypeDef, pos: PosExpr<'_>, schema: &Schema) -> String {
-    generate_inline_deser_expr(type_def, pos, schema)
-        .unwrap_or_else(|| format!("{}({})", type_def.deser_name(schema), pos.pos()))
+///
+/// Also returns `true` if the expression contains a function call.
+/// Only `bool`, `u8`, `u32`, `i32` and `f64` (and `Box`, `Pointer` and `Cell` wrappers around them)
+/// are read directly from the buffer, without a call.
+///
+/// Strings (and types containing them e.g. `Option<Str>`) count as not containing a call,
+/// so they're calculated within object literals (see [`StructFieldPosition::Inline`]).
+fn generate_deser_expr(type_def: &TypeDef, pos: PosExpr<'_>, schema: &Schema) -> (String, bool) {
+    generate_inline_deser_expr(type_def, pos, schema).unwrap_or_else(|| {
+        let expr = format!("{}({})", type_def.deser_name(schema), pos.pos());
+        let is_string = matches!(
+            type_def.innermost_type(schema),
+            TypeDef::Primitive(primitive_def)
+                if matches!(primitive_def.name(), "&str" | "Str" | "Ident" | "JSStr")
+        );
+        (expr, !is_string)
+    })
 }
 
 /// Check if innermost type does not require a deserializer.
@@ -1711,7 +1830,8 @@ impl Replacer for DeserReplacer<'_> {
         let type_def = self.schema.type_by_name(type_name);
         if caps.get(2).is_some() {
             let offset = caps.get(3).map_or(0, |m| m.as_str().parse::<u32>().unwrap());
-            dst.push_str(&generate_deser_expr(type_def, PosExpr::Offset(offset), self.schema));
+            let (deser, _) = generate_deser_expr(type_def, PosExpr::Offset(offset), self.schema);
+            dst.push_str(&deser);
         } else {
             assert!(
                 !is_inlined_type(type_def, self.schema),
@@ -2650,6 +2770,9 @@ impl<'a> VisitMut<'a> for LocFieldAdder<'a> {
     }
 }
 
+/// Name of function called by `INLINING_BARRIER();` statements
+const INLINING_BARRIER: Ident<'static> = static_ident!("INLINING_BARRIER");
+
 /// Name of object which holds state of the file being deserialized
 const STATE: Ident<'static> = static_ident!("STATE");
 
@@ -2659,7 +2782,40 @@ const POS: Ident<'static> = static_ident!("pos");
 /// Name of local var for `pos >> 2`
 const POS32: Ident<'static> = static_ident!("pos32");
 
-/// Visitor which moves reads of `STATE` properties into local vars, in functions which read
+/// Visitor which post-processes code after minification. It:
+///
+/// 1. Removes `INLINING_BARRIER();` statements.
+/// 2. Moves reads of `STATE` properties into local vars.
+///
+/// ## `INLINING_BARRIER();`
+///
+/// `INLINING_BARRIER()` calls an unknown global function, so the minifier assumes it has
+/// side effects, and doesn't move code across it. In particular, it doesn't move the initializer
+/// of a variable declared before an `INLINING_BARRIER();` statement into the statement after it.
+///
+/// Code (generated, or in a converter's `raw_deser`) can use this to call a function before
+/// creating an object, and stop the minifier moving the call into the object literal:
+///
+/// ```js
+/// // Before minification
+/// const value = deserializeFoo(pos + 8);
+/// INLINING_BARRIER();
+/// return { type: "Bar", value, end: int32[pos32 + 1] };
+/// // After minification, without `INLINING_BARRIER();`
+/// return { type: "Bar", value: deserializeFoo(pos + 8), end: int32[pos32 + 1] };
+/// ```
+///
+/// Calling the function before the object is allocated means V8 doesn't need to keep the object
+/// alive across the call (spilling it to the stack). And as no GC can happen between allocating
+/// the object and initializing its fields, writing the value into the object needs no
+/// write barrier.
+///
+/// Panics if `INLINING_BARRIER` is referenced anywhere other than in an `INLINING_BARRIER();`
+/// statement.
+///
+/// ## `STATE` reads
+///
+/// Moves reads of `STATE` properties into local vars, in functions which read
 /// the same property more than once.
 ///
 /// Also moves `pos >> 2` into a `pos32` local var, in functions which contain it more than once,
@@ -2712,6 +2868,41 @@ impl<'a> PostProcess<'a> {
 }
 
 impl<'a> VisitMut<'a> for PostProcess<'a> {
+    fn visit_statements(&mut self, stmts: &mut ArenaVec<'a, Statement<'a>>) {
+        // Remove `INLINING_BARRIER();` statements, and visit all other statements.
+        // If the statements either side of a barrier are both `let` declarations, merge them
+        // into one, as the minifier would have done if the barrier wasn't there.
+        let mut index = 0;
+        while index < stmts.len() {
+            let stmt = &mut stmts[index];
+            if !Self::is_inlining_barrier(stmt) {
+                self.visit_statement(stmt);
+                index += 1;
+                continue;
+            }
+
+            // Barriers are rare, so just shuffle up the statements after it
+            stmts.remove(index);
+
+            if index > 0
+                && let Some(
+                    [
+                        Statement::VariableDeclaration(prev_decl),
+                        Statement::VariableDeclaration(next_decl),
+                    ],
+                ) = stmts.get_mut(index - 1..=index)
+                && prev_decl.kind == VariableDeclarationKind::Let
+                && next_decl.kind == VariableDeclarationKind::Let
+            {
+                // Visit the declaration after the barrier before merging it into the one before
+                // the barrier, which has already been visited
+                self.visit_variable_declaration(next_decl);
+                prev_decl.declarations.append(&mut next_decl.declarations);
+                stmts.remove(index);
+            }
+        }
+    }
+
     fn visit_function(&mut self, func: &mut Function<'a>, flags: ScopeFlags) {
         let parent_counter = mem::take(&mut self.counter);
         walk_mut::walk_function(self, func, flags);
@@ -2807,6 +2998,10 @@ impl<'a> VisitMut<'a> for PostProcess<'a> {
     }
 
     fn visit_identifier_reference(&mut self, ident: &mut IdentifierReference<'a>) {
+        assert!(
+            ident.name != INLINING_BARRIER,
+            "`INLINING_BARRIER` must only be used in `INLINING_BARRIER();` statements"
+        );
         self.counter.names.insert(ident.name);
     }
 
@@ -2820,6 +3015,20 @@ impl<'a> VisitMut<'a> for PostProcess<'a> {
 }
 
 impl<'a> PostProcess<'a> {
+    /// Check if `stmt` is `INLINING_BARRIER();`.
+    fn is_inlining_barrier(stmt: &Statement<'_>) -> bool {
+        if let Statement::ExpressionStatement(expr_stmt) = stmt
+            && let Expression::CallExpression(call) = &expr_stmt.expression
+            && let Expression::Identifier(callee) = &call.callee
+            && callee.name == INLINING_BARRIER
+        {
+            assert!(call.arguments.is_empty(), "`INLINING_BARRIER()` takes no arguments");
+            true
+        } else {
+            false
+        }
+    }
+
     /// Insert declaration of `locals` at start of a function body's statements.
     ///
     /// If first statement is a `let` declaration, add to start of it

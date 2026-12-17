@@ -114,10 +114,11 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
       node$0,
       start = int32[pos32],
       end = int32[pos32 + 1],
+      sourceType = deserializeModuleKind(pos + 145),
       program = (parent = (
         (node$0 = new AstNode("Program")),
         (node$0.body = null),
-        (node$0.sourceType = deserializeModuleKind(pos + 145)),
+        (node$0.sourceType = sourceType),
         Object.defineProperty(node$0, "comments", {
           get() {
             comments === null && initComments();
@@ -537,10 +538,11 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
       node$0,
       start,
       end,
+      kind = deserializeObjectMethodKind(pos + 12),
       previousParent = parent,
       node = (parent = (
         (node$0 = new AstNode("Property")),
-        (node$0.kind = deserializeObjectMethodKind(pos + 12)),
+        (node$0.kind = kind),
         (node$0.key = null),
         (node$0.value = null),
         (node$0.method = uint8[pos + 12] === 0),
@@ -725,16 +727,16 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
     let { int32 } = STATE,
       pos32 = pos >> 2,
       node$0,
-      tail = STATE.uint8[pos + 12] !== 0,
-      start = int32[pos32] - 1,
-      end = int32[pos32 + 1] + 2 - tail,
-      value = deserializeTemplateElementValue(pos + 16);
+      start,
+      end,
+      value = deserializeTemplateElementValue(pos + 16),
+      tail = STATE.uint8[pos + 12] !== 0;
     return (
       (node$0 = new AstNode("TemplateElement")),
       (node$0.value = value),
       (node$0.tail = tail),
-      (node$0.start = start),
-      (node$0.end = end),
+      (node$0.start = start = int32[pos32] - 1),
+      (node$0.end = end = int32[pos32 + 1] + 2 - tail),
       (node$0.range = [start, end]),
       (node$0.parent = parent),
       node$0
@@ -1097,10 +1099,11 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
       node$0,
       start,
       end,
+      operator = deserializeUpdateOperator(pos + 12),
       previousParent = parent,
       node = (parent = (
         (node$0 = new AstNode("UpdateExpression")),
-        (node$0.operator = deserializeUpdateOperator(pos + 12)),
+        (node$0.operator = operator),
         (node$0.prefix = STATE.uint8[pos + 13] !== 0),
         (node$0.argument = null),
         (node$0.start = start = int32[pos32]),
@@ -1119,10 +1122,11 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
       node$0,
       start,
       end,
+      operator = deserializeUnaryOperator(pos + 12),
       previousParent = parent,
       node = (parent = (
         (node$0 = new AstNode("UnaryExpression")),
-        (node$0.operator = deserializeUnaryOperator(pos + 12)),
+        (node$0.operator = operator),
         (node$0.argument = null),
         (node$0.prefix = true),
         (node$0.start = start = int32[pos32]),
@@ -1141,11 +1145,12 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
       node$0,
       start,
       end,
+      operator = deserializeBinaryOperator(pos + 12),
       previousParent = parent,
       node = (parent = (
         (node$0 = new AstNode("BinaryExpression")),
         (node$0.left = null),
-        (node$0.operator = deserializeBinaryOperator(pos + 12)),
+        (node$0.operator = operator),
         (node$0.right = null),
         (node$0.start = start = int32[pos32]),
         (node$0.end = end = int32[pos32 + 1]),
@@ -1187,11 +1192,12 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
       node$0,
       start,
       end,
+      operator = deserializeLogicalOperator(pos + 12),
       previousParent = parent,
       node = (parent = (
         (node$0 = new AstNode("LogicalExpression")),
         (node$0.left = null),
-        (node$0.operator = deserializeLogicalOperator(pos + 12)),
+        (node$0.operator = operator),
         (node$0.right = null),
         (node$0.start = start = int32[pos32]),
         (node$0.end = end = int32[pos32 + 1]),
@@ -1234,10 +1240,11 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
       node$0,
       start,
       end,
+      operator = deserializeAssignmentOperator(pos + 12),
       previousParent = parent,
       node = (parent = (
         (node$0 = new AstNode("AssignmentExpression")),
-        (node$0.operator = deserializeAssignmentOperator(pos + 12)),
+        (node$0.operator = operator),
         (node$0.left = null),
         (node$0.right = null),
         (node$0.start = start = int32[pos32]),
@@ -1817,10 +1824,11 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
       node$0,
       start,
       end,
+      kind = deserializeVariableDeclarationKind(pos + 12),
       previousParent = parent,
       node = (parent = (
         (node$0 = new AstNode("VariableDeclaration")),
-        (node$0.kind = deserializeVariableDeclarationKind(pos + 12)),
+        (node$0.kind = kind),
         (node$0.declarations = null),
         (node$0.declare = STATE.uint8[pos + 13] !== 0),
         (node$0.start = start = int32[pos32]),
@@ -2598,9 +2606,10 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
       node$0,
       start,
       end,
+      type = deserializeFunctionType(pos + 88),
       previousParent = parent,
       node = (parent = (
-        (node$0 = new AstNode(deserializeFunctionType(pos + 88))),
+        (node$0 = new AstNode(type)),
         (node$0.id = null),
         (node$0.generator = uint8[pos + 89] !== 0),
         (node$0.async = uint8[pos + 90] !== 0),
@@ -2986,9 +2995,10 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
       node$0,
       start,
       end,
+      type = deserializeClassType(pos + 136),
       previousParent = parent,
       node = (parent = (
-        (node$0 = new AstNode(deserializeClassType(pos + 136))),
+        (node$0 = new AstNode(type)),
         (node$0.decorators = null),
         (node$0.id = null),
         (node$0.typeParameters = null),
@@ -3071,18 +3081,21 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
       node$0,
       start,
       end,
+      type = deserializeMethodDefinitionType(pos + 12),
+      kind = deserializeMethodDefinitionKind(pos + 13),
+      accessibility = deserializeOptionTSAccessibility(pos + 65),
       previousParent = parent,
       node = (parent = (
-        (node$0 = new AstNode(deserializeMethodDefinitionType(pos + 12))),
+        (node$0 = new AstNode(type)),
         (node$0.decorators = null),
         (node$0.key = null),
         (node$0.value = null),
-        (node$0.kind = deserializeMethodDefinitionKind(pos + 13)),
+        (node$0.kind = kind),
         (node$0.computed = uint8[pos + 40] < 64),
         (node$0.static = uint8[pos + 14] !== 0),
         (node$0.override = uint8[pos + 15] !== 0),
         (node$0.optional = uint8[pos + 64] !== 0),
-        (node$0.accessibility = deserializeOptionTSAccessibility(pos + 65)),
+        (node$0.accessibility = accessibility),
         (node$0.start = start = int32[pos32]),
         (node$0.end = end = int32[pos32 + 1]),
         (node$0.range = [start, end]),
@@ -3111,9 +3124,11 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
       node$0,
       start,
       end,
+      type = deserializePropertyDefinitionType(pos + 12),
+      accessibility = deserializeOptionTSAccessibility(pos + 83),
       previousParent = parent,
       node = (parent = (
-        (node$0 = new AstNode(deserializePropertyDefinitionType(pos + 12))),
+        (node$0 = new AstNode(type)),
         (node$0.decorators = null),
         (node$0.key = null),
         (node$0.typeAnnotation = null),
@@ -3125,7 +3140,7 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         (node$0.optional = uint8[pos + 80] !== 0),
         (node$0.definite = uint8[pos + 81] !== 0),
         (node$0.readonly = uint8[pos + 82] !== 0),
-        (node$0.accessibility = deserializeOptionTSAccessibility(pos + 83)),
+        (node$0.accessibility = accessibility),
         (node$0.start = start = int32[pos32]),
         (node$0.end = end = int32[pos32 + 1]),
         (node$0.range = [start, end]),
@@ -3220,9 +3235,11 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
       node$0,
       start,
       end,
+      type = deserializeAccessorPropertyType(pos + 12),
+      accessibility = deserializeOptionTSAccessibility(pos + 80),
       previousParent = parent,
       node = (parent = (
-        (node$0 = new AstNode(deserializeAccessorPropertyType(pos + 12))),
+        (node$0 = new AstNode(type)),
         (node$0.decorators = null),
         (node$0.key = null),
         (node$0.typeAnnotation = null),
@@ -3231,7 +3248,7 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         (node$0.static = uint8[pos + 13] !== 0),
         (node$0.override = uint8[pos + 14] !== 0),
         (node$0.definite = uint8[pos + 15] !== 0),
-        (node$0.accessibility = deserializeOptionTSAccessibility(pos + 80)),
+        (node$0.accessibility = accessibility),
         (node$0.declare = false),
         (node$0.optional = false),
         (node$0.readonly = false),
@@ -3254,12 +3271,13 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
       node$0,
       start,
       end,
+      phase = deserializeOptionImportPhase(pos + 12),
       previousParent = parent,
       node = (parent = (
         (node$0 = new AstNode("ImportExpression")),
         (node$0.source = null),
         (node$0.options = null),
-        (node$0.phase = deserializeOptionImportPhase(pos + 12)),
+        (node$0.phase = phase),
         (node$0.start = start = int32[pos32]),
         (node$0.end = end = int32[pos32 + 1]),
         (node$0.range = [start, end]),
@@ -3277,14 +3295,16 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
       node$0,
       start,
       end,
+      phase = deserializeOptionImportPhase(pos + 12),
+      importKind = deserializeImportOrExportKind(pos + 13),
       previousParent = parent,
       node = (parent = (
         (node$0 = new AstNode("ImportDeclaration")),
         (node$0.specifiers = null),
         (node$0.source = null),
-        (node$0.phase = deserializeOptionImportPhase(pos + 12)),
+        (node$0.phase = phase),
         (node$0.attributes = null),
-        (node$0.importKind = deserializeImportOrExportKind(pos + 13)),
+        (node$0.importKind = importKind),
         (node$0.start = start = int32[pos32]),
         (node$0.end = end = int32[pos32 + 1]),
         (node$0.range = [start, end]),
@@ -3329,12 +3349,13 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
       node$0,
       start,
       end,
+      importKind = deserializeImportOrExportKind(pos + 12),
       previousParent = parent,
       node = (parent = (
         (node$0 = new AstNode("ImportSpecifier")),
         (node$0.imported = null),
         (node$0.local = null),
-        (node$0.importKind = deserializeImportOrExportKind(pos + 12)),
+        (node$0.importKind = importKind),
         (node$0.start = start = int32[pos32]),
         (node$0.end = end = int32[pos32 + 1]),
         (node$0.range = [start, end]),
@@ -3386,7 +3407,10 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
     parent = previousParent;
     return node;
   },
-  deserializeWithClause = (pos) => ({ attributes: deserializeVecImportAttribute(pos + 16) }),
+  deserializeWithClause = (pos) => {
+    let attributes = deserializeVecImportAttribute(pos + 16);
+    return { attributes };
+  },
   deserializeImportAttribute = (pos) => {
     let { int32 } = STATE,
       pos32 = pos >> 2,
@@ -3456,13 +3480,14 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
       node$0,
       start,
       end,
+      exportKind = deserializeImportOrExportKind(pos + 12),
       previousParent = parent,
       node = (parent = (
         (node$0 = new AstNode("ExportNamedDeclaration")),
         (node$0.declaration = null),
         (node$0.specifiers = null),
         (node$0.source = null),
-        (node$0.exportKind = deserializeImportOrExportKind(pos + 12)),
+        (node$0.exportKind = exportKind),
         (node$0.attributes = []),
         (node$0.start = start = int32[pos32]),
         (node$0.end = end = int32[pos32 + 1]),
@@ -3480,13 +3505,14 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
       node$0,
       start,
       end,
+      exportKind = deserializeImportOrExportKind(pos + 12),
       previousParent = parent,
       node = (parent = (
         (node$0 = new AstNode("ExportNamedDeclaration")),
         (node$0.declaration = null),
         (node$0.specifiers = null),
         (node$0.source = null),
-        (node$0.exportKind = deserializeImportOrExportKind(pos + 12)),
+        (node$0.exportKind = exportKind),
         (node$0.attributes = null),
         (node$0.start = start = int32[pos32]),
         (node$0.end = end = int32[pos32 + 1]),
@@ -3528,13 +3554,14 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
       node$0,
       start,
       end,
+      exportKind = deserializeImportOrExportKind(pos + 12),
       previousParent = parent,
       node = (parent = (
         (node$0 = new AstNode("ExportAllDeclaration")),
         (node$0.exported = null),
         (node$0.source = null),
         (node$0.attributes = null),
-        (node$0.exportKind = deserializeImportOrExportKind(pos + 12)),
+        (node$0.exportKind = exportKind),
         (node$0.start = start = int32[pos32]),
         (node$0.end = end = int32[pos32 + 1]),
         (node$0.range = [start, end]),
@@ -3554,12 +3581,13 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
       node$0,
       start,
       end,
+      exportKind = deserializeImportOrExportKind(pos + 12),
       previousParent = parent,
       node = (parent = (
         (node$0 = new AstNode("ExportSpecifier")),
         (node$0.local = null),
         (node$0.exported = null),
-        (node$0.exportKind = deserializeImportOrExportKind(pos + 12)),
+        (node$0.exportKind = exportKind),
         (node$0.start = start = int32[pos32]),
         (node$0.end = end = int32[pos32 + 1]),
         (node$0.range = [start, end]),
@@ -3713,31 +3741,29 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
       value = STATE.uint8[pos + 12] !== 0,
       start = int32[pos32],
       end = int32[pos32 + 1],
-      previousParent = parent,
-      node = (parent = (
-        (node$0 = new AstNode("Literal")),
-        (node$0.value = value),
-        (node$0.raw = null),
-        (node$0.start = start),
-        (node$0.end = end),
-        (node$0.range = [start, end]),
-        (node$0.parent = parent),
-        node$0
-      ));
-    node.raw = start === 0 && end === 0 ? null : value + "";
-    parent = previousParent;
-    return node;
+      raw = start === 0 && end === 0 ? null : value + "";
+    return (
+      (node$0 = new AstNode("Literal")),
+      (node$0.value = value),
+      (node$0.raw = raw),
+      (node$0.start = start),
+      (node$0.end = end),
+      (node$0.range = [start, end]),
+      (node$0.parent = parent),
+      node$0
+    );
   },
   deserializeNullLiteral = (pos) => {
     let { int32 } = STATE,
       pos32 = pos >> 2,
       node$0,
       start = int32[pos32],
-      end = int32[pos32 + 1];
+      end = int32[pos32 + 1],
+      raw = start === 0 && end === 0 ? null : "null";
     return (
       (node$0 = new AstNode("Literal")),
       (node$0.value = null),
-      (node$0.raw = start === 0 && end === 0 ? null : "null"),
+      (node$0.raw = raw),
       (node$0.start = start),
       (node$0.end = end),
       (node$0.range = [start, end]),
@@ -3790,10 +3816,11 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
       node$0,
       start = int32[pos32],
       end = int32[pos32 + 1],
-      bigint = deserializeStr(pos + 16);
+      bigint = deserializeStr(pos + 16),
+      value = BigInt(bigint);
     return (
       (node$0 = new AstNode("Literal")),
-      (node$0.value = BigInt(bigint)),
+      (node$0.value = value),
       (node$0.raw = int32[pos32 + 8] === 0 ? null : STATE.sourceText.slice(start, end)),
       (node$0.bigint = bigint),
       (node$0.start = start),
@@ -3807,41 +3834,37 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
     let { int32 } = STATE,
       pos32 = pos >> 2,
       node$0,
+      regex = deserializeRegExp(pos + 16),
       start = int32[pos32],
       end = int32[pos32 + 1],
-      previousParent = parent,
-      node = (parent = (
-        (node$0 = new AstNode("Literal")),
-        (node$0.value = null),
-        (node$0.raw = int32[pos32 + 12] === 0 ? null : STATE.sourceText.slice(start, end)),
-        (node$0.regex = null),
-        (node$0.start = start),
-        (node$0.end = end),
-        (node$0.range = [start, end]),
-        (node$0.parent = parent),
-        node$0
-      )),
-      regex = deserializeRegExp(pos + 16),
       value = null;
     try {
       value = new RegExp(regex.pattern, regex.flags);
     } catch {}
-    node.value = value;
-    node.regex = regex;
-    parent = previousParent;
-    return node;
+    return (
+      (node$0 = new AstNode("Literal")),
+      (node$0.value = value),
+      (node$0.raw = int32[pos32 + 12] === 0 ? null : STATE.sourceText.slice(start, end)),
+      (node$0.regex = regex),
+      (node$0.start = start),
+      (node$0.end = end),
+      (node$0.range = [start, end]),
+      (node$0.parent = parent),
+      node$0
+    );
   },
   deserializeRegExp = (pos) => {
     let { int32 } = STATE,
       pos32 = pos >> 2,
       patternStrPos = int32[pos32],
-      patternStrLen = int32[pos32 + 2];
+      patternStrLen = int32[pos32 + 2],
+      flags = deserializeRegExpFlags(pos + 24);
     return {
       pattern:
         patternStrPos >= STATE.lastNonAsciiCharEndPos
           ? STATE.sourceTextLatin.substr(patternStrPos - STATE.sourceStartPos, patternStrLen)
           : deserializeStrSlow(patternStrPos, patternStrLen),
-      flags: deserializeRegExpFlags(pos + 24),
+      flags,
     };
   },
   deserializeRegExpFlags = (pos) => {
@@ -4710,10 +4733,11 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
       node$0,
       start,
       end,
+      operator = deserializeTSTypeOperatorOperator(pos + 12),
       previousParent = parent,
       node = (parent = (
         (node$0 = new AstNode("TSTypeOperator")),
-        (node$0.operator = deserializeTSTypeOperatorOperator(pos + 12)),
+        (node$0.operator = operator),
         (node$0.typeAnnotation = null),
         (node$0.start = start = int32[pos32]),
         (node$0.end = end = int32[pos32 + 1]),
@@ -5542,13 +5566,14 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
       node$0,
       start,
       end,
+      kind = deserializeTSMethodSignatureKind(pos + 65),
       previousParent = parent,
       node = (parent = (
         (node$0 = new AstNode("TSMethodSignature")),
         (node$0.key = null),
         (node$0.computed = uint8[pos + 16] < 64),
         (node$0.optional = uint8[pos + 64] !== 0),
-        (node$0.kind = deserializeTSMethodSignatureKind(pos + 65)),
+        (node$0.kind = kind),
         (node$0.typeParameters = null),
         (node$0.params = null),
         (node$0.returnType = null),
@@ -6106,6 +6131,7 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
       node$0,
       start,
       end,
+      readonly = deserializeOptionTSMappedTypeModifierOperator(pos + 97),
       previousParent = parent,
       node = (parent = (
         (node$0 = new AstNode("TSMappedType")),
@@ -6114,7 +6140,7 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         (node$0.nameType = null),
         (node$0.typeAnnotation = null),
         (node$0.optional = null),
-        (node$0.readonly = deserializeOptionTSMappedTypeModifierOperator(pos + 97)),
+        (node$0.readonly = readonly),
         (node$0.start = start = int32[pos32]),
         (node$0.end = end = int32[pos32 + 1]),
         (node$0.range = [start, end]),
@@ -6237,12 +6263,13 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
       node$0,
       start,
       end,
+      importKind = deserializeImportOrExportKind(pos + 12),
       previousParent = parent,
       node = (parent = (
         (node$0 = new AstNode("TSImportEqualsDeclaration")),
         (node$0.id = null),
         (node$0.moduleReference = null),
-        (node$0.importKind = deserializeImportOrExportKind(pos + 12)),
+        (node$0.importKind = importKind),
         (node$0.start = start = int32[pos32]),
         (node$0.end = end = int32[pos32 + 1]),
         (node$0.range = [start, end]),
