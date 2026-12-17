@@ -276,6 +276,15 @@ fn collapse_assignment_during_fusion() {
 #[test]
 fn collapse_assignment_in_sequence() {
     test("function f(a) { return a = g(), a }", "function f(a) { return a = g() }");
+    test("function f(a) { return (g(), a += h()), a }", "function f(a) { return g(), a += h() }");
+    test(
+        "function f(a) { return (g(), (h(), a = i())), a > 0 }",
+        "function f(a) { return g(), h(), (a = i()) > 0 }",
+    );
+    test_smallest(
+        "export function f(a, flag) { g(); append(); return a; function append() { if (flag) a += 1; a += h() } }",
+        "export function f(a, flag) { return g(), flag && (a += 1), a += h() }",
+    );
     test("function f(a) { return a = g(), !a }", "function f(a) { return !(a = g()) }");
     test("function f(a) { return a = g(), a && h() }", "function f(a) { return (a = g()) && h() }");
     test(
