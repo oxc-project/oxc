@@ -87,8 +87,7 @@ pub fn try_fold_known_global_methods<'a>(
             Expression::ArrayExpression(array) => {
                 try_fold_array_search(arguments, name, array, ctx)
             }
-            _ if name != "includes" => try_fold_string_index_of(arguments, name, object, ctx),
-            _ => None,
+            _ => try_fold_string_search(arguments, name, object, ctx),
         },
         "at" | "charAt" => try_fold_string_char_at(arguments, name, object, ctx),
         "charCodeAt" | "codePointAt" => try_fold_string_char_code(arguments, name, object, ctx),
@@ -144,6 +143,14 @@ fn try_fold_string_casing<'a>(
     Some(ConstantValue::String(result.into()))
 }
 
+fn side_free_primitive<'a>(
+    expr: &Expression<'a>,
+    ctx: &impl ConstantEvaluationCtx<'a>,
+) -> Option<ConstantValue<'a>> {
+    let value = expr.evaluate_value(ctx)?;
+    (!expr.may_have_side_effects(ctx)).then_some(value)
+}
+
 fn try_fold_array_search<'a>(
     args: &ArenaVec<'a, Argument<'a>>,
     name: &str,
@@ -153,18 +160,14 @@ fn try_fold_array_search<'a>(
     if args.len() > 2 {
         return None;
     }
-    let side_free_value = |expr: &Expression<'a>| {
-        let value = expr.evaluate_value(ctx)?;
-        (!expr.may_have_side_effects(ctx)).then_some(value)
-    };
     let search = match args.first() {
-        Some(arg) => side_free_value(arg.as_expression()?)?,
+        Some(arg) => side_free_primitive(arg.as_expression()?, ctx)?,
         None => ConstantValue::Undefined,
     };
     let last = name == "lastIndexOf";
     let mut from = match args.get(1) {
         Some(arg) => {
-            side_free_value(arg.as_expression()?)?.to_number(ctx)?.to_integer_or_infinity()
+            side_free_primitive(arg.as_expression()?, ctx)?.to_number(ctx)?.to_integer_or_infinity()
         }
         None if last => f64::INFINITY,
         None => 0.0,
@@ -179,7 +182,7 @@ fn try_fold_array_search<'a>(
     let match_nan = includes && is_nan(&search);
     let mut result = -1.0;
     for (index, element) in array.elements.iter().enumerate() {
-        let value = side_free_value(element.as_expression()?)?;
+        let value = side_free_primitive(element.as_expression()?, ctx)?;
         let index = index as f64;
         let eligible = if last { index <= from } else { index >= from && result < 0.0 };
         if eligible && (value == search || (match_nan && is_nan(&value))) {
@@ -193,7 +196,7 @@ fn try_fold_array_search<'a>(
     })
 }
 
-fn try_fold_string_index_of<'a>(
+fn try_fold_string_search<'a>(
     args: &ArenaVec<'a, Argument<'a>>,
     name: &str,
     object: &Expression<'a>,
@@ -203,27 +206,32 @@ fn try_fold_string_index_of<'a>(
         return None;
     }
     let Expression::StringLiteral(s) = object else { return None };
+    let includes = name == "includes";
     let search_value = match args.first() {
-        Some(Argument::SpreadElement(_)) => return None,
-        Some(arg @ match_expression!(Argument)) => {
-            Some(arg.to_expression().get_side_free_string_value(ctx)?)
+        Some(arg) if includes => {
+            Some(side_free_primitive(arg.as_expression()?, ctx)?.into_js_str(ctx)?)
         }
+        Some(arg) => Some(arg.as_expression()?.get_side_free_string_value(ctx)?),
         None => None,
     };
     let search_start_index = match args.get(1) {
-        Some(Argument::SpreadElement(_)) => return None,
-        Some(arg @ match_expression!(Argument)) => {
-            Some(arg.to_expression().get_side_free_number_value(ctx)?)
+        Some(arg) if includes => {
+            Some(side_free_primitive(arg.as_expression()?, ctx)?.to_number(ctx)?)
         }
+        Some(arg) => Some(arg.as_expression()?.get_side_free_number_value(ctx)?),
         None => None,
     };
 
     let result = match name {
-        "indexOf" => s.value.index_of(search_value, search_start_index),
+        "indexOf" | "includes" => s.value.index_of(search_value, search_start_index),
         "lastIndexOf" => s.value.last_index_of(search_value, search_start_index),
         _ => unreachable!(),
     };
-    Some(ConstantValue::Number(result as f64))
+    Some(if includes {
+        ConstantValue::Boolean(result >= 0)
+    } else {
+        ConstantValue::Number(result as f64)
+    })
 }
 
 fn try_fold_string_substring_or_slice<'a>(
