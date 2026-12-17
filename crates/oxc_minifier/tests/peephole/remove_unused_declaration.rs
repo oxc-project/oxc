@@ -547,11 +547,11 @@ fn remove_self_recursive_for_init_declarator() {
 // the currently unsupported shapes.
 #[test]
 fn keep_recursive_declarator_and_class_cycles() {
-    // const arrow cycle.
-    test_smallest(
-        "const a = () => b(); const b = () => a();",
-        "const a = () => b(), b = () => a();",
-    );
+    // A mutual single-use const arrow cycle now inlines into itself: each arrow
+    // moves to its sole read inside the other, the cycle becomes self-recursive,
+    // and the dead declarator is removed
+    // (as in `remove_recursive_multi_declarator_cycle_after_inlining`).
+    test_smallest("const a = () => b(); const b = () => a();", "");
     // Class cycle with side-effect-free evaluation.
     test_same_smallest(
         "class A {\n\tm() {\n\t\tnew B();\n\t}\n}\nclass B {\n\tm() {\n\t\tnew A();\n\t}\n}",

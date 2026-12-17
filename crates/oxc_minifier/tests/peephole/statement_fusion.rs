@@ -714,9 +714,12 @@ fn chain_equal_local_reads() {
         "export function f(a,b) { const x = load(); return a = x, b = x, [a,b] }",
         "export function f(a,b) { return b = a = load(), [a,b] }",
     );
+    // The chained single read of a function-valued const now inlines the arrow
+    // at the read, matching the call-initializer case above. The arrow's
+    // inferred name is not preserved without `keep_names`.
     test_smallest(
         "export function f(a,b) { const value = () => 7; return a = value, b = value, [a.name,b.name] }",
-        "export function f(a,b) { let value = () => 7; return b = a = value, [a.name,b.name] }",
+        "export function f(a,b) { return b = a = () => 7, [a.name,b.name] }",
     );
     test_smallest(
         "export function f(a,b) { const value = class { static val = this.name }; return a = value, b = value, [a.val,b.val] }",

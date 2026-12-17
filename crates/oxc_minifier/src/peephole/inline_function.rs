@@ -8,7 +8,7 @@ use oxc_str::{ArenaIdentHashSet, Ident, IdentHashSet};
 use oxc_syntax::{operator::UnaryOperator, scope::ScopeId, symbol::SymbolId};
 
 use super::PeepholeOptimizations;
-use crate::{TraverseCtx, symbol_value::SymbolValue};
+use crate::{TraverseCtx, symbol_value::SymbolValue, traverse_context::as_direct_eval_call};
 
 const MAX_FUNCTION_DEPTH: usize = 4;
 
@@ -17,6 +17,15 @@ enum CandidateKind {
     FunctionDeclaration,
     FunctionInitializer(u32),
     PrimitiveInitializer(u32),
+    /// A single-use `const`/`let` declarator initialized with an arrow function,
+    /// placed at the declarator's sole read.
+    ///
+    /// Unlike a `var` initializer, a block-scoped binding cannot be read before
+    /// its initializer runs without violating the temporal dead zone, which is
+    /// outside the minifier's documented assumptions. The arrow creation is
+    /// therefore freely movable to the read, in any enclosing statement, without
+    /// the evaluation-order restrictions of `FunctionInitializer`.
+    ArrowInitializer(u32),
 }
 
 struct Candidate {
@@ -29,6 +38,12 @@ struct Candidate {
 struct PlacementScopes<'a> {
     blocks: bool,
     functions: ArenaVec<'a, ScopeId>,
+}
+
+/// A function candidate taken out of its declaration slot for placement.
+enum TakenFunction<'a> {
+    Function(ArenaBox<'a, Function<'a>>),
+    Arrow(ArenaBox<'a, ArrowFunctionExpression<'a>>),
 }
 
 impl<'a> PeepholeOptimizations {
@@ -143,10 +158,10 @@ impl Candidate {
             && PeepholeOptimizations::can_remove_unused_declarators(ctx);
 
         for (stmt_idx, stmt) in stmts.iter().enumerate() {
-            if allow_initializers
-                && let Statement::VariableDeclaration(decl) = stmt
-                && decl.kind.is_var()
-            {
+            if allow_initializers && let Statement::VariableDeclaration(decl) = stmt {
+                let is_var = decl.kind.is_var();
+                let is_block_scoped =
+                    decl.kind.is_const() || decl.kind == VariableDeclarationKind::Let;
                 for (declarator_idx, declarator) in decl.declarations.iter().enumerate() {
                     if let Some(init) = &declarator.init
                         && let BindingPattern::BindingIdentifier(id) = &declarator.id
@@ -155,7 +170,8 @@ impl Candidate {
                         && scoping.symbol_scope_id(id.symbol_id()) == decl_scope_id
                     {
                         let symbol_id = id.symbol_id();
-                        let (kind, func) = if let Expression::FunctionExpression(func) = init
+                        let (kind, func) = if is_var
+                            && let Expression::FunctionExpression(func) = init
                             && scope != decl_scope_id
                             && !keep_function_names
                             && ctx.current_scope_flags().is_strict_mode()
@@ -163,15 +179,33 @@ impl Candidate {
                             && let Some(body) = &func.body
                             && matches!(body.statements.as_slice(), [Statement::ReturnStatement(_)])
                         {
-                            (CandidateKind::FunctionInitializer(declarator_idx), Some(&**func))
-                        } else if ctx
-                            .state
-                            .symbols
-                            .value(symbol_id)
-                            .and_then(SymbolValue::stable_primitive_type)
-                            .is_some()
+                            (
+                                CandidateKind::FunctionInitializer(declarator_idx),
+                                Some((func.scope_id(), can_repeat_creation(func))),
+                            )
+                        } else if is_var
+                            && ctx
+                                .state
+                                .symbols
+                                .value(symbol_id)
+                                .and_then(SymbolValue::stable_primitive_type)
+                                .is_some()
                         {
                             (CandidateKind::PrimitiveInitializer(declarator_idx), None)
+                        } else if is_block_scoped
+                            && let Expression::ArrowFunctionExpression(arrow) = init
+                            && !arrow.r#async
+                            && arrow.scope_id.get().is_some()
+                            && arrow.params.is_simple_parameter_list()
+                            && !keep_function_names
+                            && ctx.current_scope_flags().is_strict_mode()
+                            && arrow_body_inlinable(&arrow.body)
+                            && arrow_is_movable(arrow)
+                        {
+                            (
+                                CandidateKind::ArrowInitializer(declarator_idx),
+                                Some((arrow.scope_id.get().unwrap(), true)),
+                            )
                         } else {
                             continue;
                         };
@@ -229,7 +263,13 @@ impl Candidate {
                 continue;
             }
 
-            if scope != decl_scope_id && !scopes.record_path(scope, decl_scope_id, Some(f), scoping)
+            if scope != decl_scope_id
+                && !scopes.record_path(
+                    scope,
+                    decl_scope_id,
+                    Some((f.scope_id(), can_repeat_creation(f))),
+                    scoping,
+                )
             {
                 continue;
             }
@@ -276,11 +316,13 @@ impl PlacementScopes<'_> {
         }
     }
 
+    /// `func` is the moved function's own scope and whether re-creating it per
+    /// call is safe (`can_repeat_creation`); `None` for primitive initializers.
     fn record_path(
         &mut self,
         from: ScopeId,
         to: ScopeId,
-        func: Option<&Function<'_>>,
+        func: Option<(ScopeId, bool)>,
         scoping: &Scoping,
     ) -> bool {
         let mut path = [from; MAX_FUNCTION_DEPTH];
@@ -295,7 +337,7 @@ impl PlacementScopes<'_> {
                 return true;
             }
             let flags = scoping.scope_flags(scope_id);
-            if func.is_some_and(|func| scope_id == func.scope_id())
+            if func.is_some_and(|(func_scope_id, _)| scope_id == func_scope_id)
                 || flags.is_catch_clause()
                 || flags.is_with()
             {
@@ -306,8 +348,8 @@ impl PlacementScopes<'_> {
                     return false;
                 }
                 if depth == 0
-                    && let Some(func) = func
-                    && (!scoping.scope_flags(to).is_strict_mode() || !can_repeat_creation(func))
+                    && let Some((_, repeatable)) = func
+                    && (!scoping.scope_flags(to).is_strict_mode() || !repeatable)
                 {
                     return false;
                 }
@@ -323,6 +365,65 @@ impl PlacementScopes<'_> {
 
 fn can_repeat_creation(func: &Function<'_>) -> bool {
     !func.r#async && !func.generator && func.params.is_simple_parameter_list()
+}
+
+/// An arrow body the IIFE pass can fold after placement: an expression body,
+/// or exactly one `return` statement (mirrors `FunctionInitializer`).
+fn arrow_body_inlinable(body: &ArrowFunctionBody<'_>) -> bool {
+    match body {
+        ArrowFunctionBody::FunctionBody(body) => {
+            matches!(body.statements.as_slice(), [Statement::ReturnStatement(_)])
+        }
+        // Expression bodies are inlined by `substitute_iife_call`.
+        _ => true,
+    }
+}
+
+/// Whether the arrow can move to its sole read without changing behavior.
+///
+/// An arrow inherits `this`, `arguments`, `new.target` and `super` from its
+/// declaration site; moving it across a function boundary rebinds all of them.
+/// A direct `eval` inside the arrow can look up bindings by name through the
+/// scope chain below the arrow, which changes when the arrow moves. (A direct
+/// `eval` at the declaration or destination scope already blocks this pass: the
+/// `DirectEval` scope flag propagates to every ancestor, including the scope
+/// owning the statement list.)
+fn arrow_is_movable(arrow: &ArrowFunctionExpression<'_>) -> bool {
+    let mut check = ArrowMobility::default();
+    check.visit_arrow_function_expression(arrow);
+    !check.immobile
+}
+
+#[derive(Default)]
+struct ArrowMobility {
+    immobile: bool,
+}
+
+impl<'a> VisitJs<'a> for ArrowMobility {
+    fn visit_this_expression(&mut self, _it: &ThisExpression) {
+        self.immobile = true;
+    }
+
+    fn visit_super(&mut self, _it: &Super) {
+        self.immobile = true;
+    }
+
+    fn visit_new_target(&mut self, _it: &NewTarget) {
+        self.immobile = true;
+    }
+
+    fn visit_identifier_reference(&mut self, it: &IdentifierReference<'a>) {
+        // `arguments` belongs to the enclosing non-arrow function, or is a
+        // global read; either meaning changes when the arrow moves.
+        self.immobile |= it.name == "arguments";
+    }
+
+    fn visit_call_expression(&mut self, it: &CallExpression<'a>) {
+        self.immobile |= as_direct_eval_call(it).is_some();
+        if !self.immobile {
+            walk_js::walk_call_expression(self, it);
+        }
+    }
 }
 
 fn without_labels<'a, 's>(mut stmt: &'s Statement<'a>) -> &'s Statement<'a> {
@@ -448,6 +549,35 @@ impl<'a, 's> PlacementCheck<'a, 's> {
         }
         (!check.rejected).then_some(check)
     }
+
+    /// Same conflict check as `check`, over an arrow's parameters and body.
+    fn check_arrow(
+        arrow: &ArrowFunctionExpression<'a>,
+        names: &'s ArenaIdentHashSet<'a>,
+        scoping: &'s Scoping,
+        nested: bool,
+    ) -> Option<Self> {
+        if nested && (arrow.r#async || !arrow.params.is_simple_parameter_list()) {
+            return None;
+        }
+        let mut check = Self {
+            names,
+            scoping,
+            function_scope: Some(arrow.scope_id()),
+            conflict: None,
+            nested,
+            rejected: false,
+        };
+        if !names.is_empty() {
+            check.visit_formal_parameters(&arrow.params);
+            if let Some(expr) = arrow.body.as_expression() {
+                check.visit_expression(expr);
+            } else if let ArrowFunctionBody::FunctionBody(body) = &arrow.body {
+                check.visit_statements(&body.statements);
+            }
+        }
+        (!check.rejected).then_some(check)
+    }
 }
 
 impl<'a> VisitJs<'a> for PlacementCheck<'a, '_> {
@@ -552,12 +682,13 @@ impl<'a> CallResultBinding<'a, '_> {
 }
 
 impl<'a> DeclarationInliner<'a, '_> {
-    /// Take a `var` initializer or replace a function declaration with an `EmptyStatement`.
+    /// Take a `var` initializer, a block-scoped arrow initializer, or replace a
+    /// function declaration with an `EmptyStatement`.
     fn try_take_function(
         &mut self,
         index: usize,
         result: Option<CallResultBinding<'a, '_>>,
-    ) -> Option<ArenaBox<'a, Function<'a>>> {
+    ) -> Option<TakenFunction<'a>> {
         let candidate = &self.candidates[index];
         let candidate_stmt_idx = candidate.stmt_idx;
         if let CandidateKind::FunctionInitializer(declarator_idx) = candidate.kind {
@@ -578,7 +709,52 @@ impl<'a> DeclarationInliner<'a, '_> {
             }
             self.ctx.reparent_scope(func.scope_id(), self.destination);
             let Some(Expression::FunctionExpression(func)) = init.take() else { unreachable!() };
-            return Some(func);
+            return Some(TakenFunction::Function(func));
+        }
+        if let CandidateKind::ArrowInitializer(declarator_idx) = candidate.kind {
+            // `before` also rejects reads in the declaration's own statement, so
+            // the read is always in a later statement of the same list.
+            let Statement::VariableDeclaration(decl) = self.before.get_mut(candidate_stmt_idx)?
+            else {
+                return None;
+            };
+            let Some(declarator) = decl.declarations.get_mut(declarator_idx as usize) else {
+                return None;
+            };
+            let Some(Expression::ArrowFunctionExpression(arrow)) = &declarator.init else {
+                return None;
+            };
+            let arrow_scope_id = arrow.scope_id.get();
+            if self.destination != self.ctx.current_scope_id() {
+                if arrow_scope_id.is_none()
+                    || PlacementCheck::check_arrow(
+                        arrow,
+                        &self.bindings.names,
+                        self.ctx.scoping(),
+                        self.function_depth != 0,
+                    )?
+                    .conflict
+                    .is_some()
+                {
+                    return None;
+                }
+                self.ctx.reparent_scope(arrow_scope_id.unwrap(), self.destination);
+            }
+            let Some(Expression::ArrowFunctionExpression(arrow)) = declarator.init.take() else {
+                unreachable!()
+            };
+            // The declarator is removed with its initializer: a bare `const` or
+            // `let` declarator is a SyntaxError, unlike the init-less `var`
+            // declarators `FunctionInitializer` leaves behind for a later pass.
+            self.ctx.drop_variable_declarator(declarator);
+            decl.declarations.remove(declarator_idx as usize);
+            let declarations_empty = decl.declarations.is_empty();
+            self.shift_candidate_indices(candidate_stmt_idx, declarator_idx as usize);
+            if declarations_empty {
+                let empty = Statement::new_empty_statement(SPAN, self.ctx);
+                *self.before.get_mut(candidate_stmt_idx)? = empty;
+            }
+            return Some(TakenFunction::Arrow(arrow));
         }
         if candidate_stmt_idx == self.stmt_idx {
             return None;
@@ -606,7 +782,27 @@ impl<'a> DeclarationInliner<'a, '_> {
         let Statement::FunctionDeclaration(func) = std::mem::replace(slot, empty) else {
             unreachable!();
         };
-        Some(func)
+        Some(TakenFunction::Function(func))
+    }
+
+    /// Keep other candidates' declarator indices valid after a declarator was
+    /// removed from the statement they point into.
+    fn shift_candidate_indices(&mut self, stmt_idx: usize, removed_idx: usize) {
+        for candidate in self.candidates.iter_mut() {
+            if candidate.stmt_idx != stmt_idx {
+                continue;
+            }
+            match &mut candidate.kind {
+                CandidateKind::FunctionInitializer(index)
+                | CandidateKind::PrimitiveInitializer(index)
+                | CandidateKind::ArrowInitializer(index) => {
+                    if *index as usize > removed_idx {
+                        *index -= 1;
+                    }
+                }
+                CandidateKind::FunctionDeclaration => {}
+            }
+        }
     }
 
     fn lookup_candidate(&self, expr: &Expression<'a>) -> Option<usize> {
@@ -658,30 +854,41 @@ impl<'a> DeclarationInliner<'a, '_> {
             self.remaining -= 1;
             return true;
         }
-        let Some(mut func) = self.try_take_function(index, result) else { return false };
+        let Some(taken) = self.try_take_function(index, result) else { return false };
         let candidate = &mut self.candidates[index];
         candidate.placed = true;
-        if let Some(pure) = pure {
-            *pure |= std::mem::take(&mut func.pure);
-        }
-
-        if func.is_function_declaration() {
-            if let Some(liveness) = self.ctx.state.symbols.liveness_mut() {
-                liveness.unregister_function_declaration(func.scope_id(), candidate.symbol_id);
-            }
-            func.r#type = FunctionType::FunctionExpression;
-            if !self.ctx.options().keep_names.function {
-                func.id = None;
-            }
-        }
-        // When `keep_names.function` is enabled, the retained name keeps its original
-        // outer `SymbolId` with no live uses; mangling rebuilds the function-expression
-        // binding from the transformed AST.
         self.remaining -= 1;
-        if candidate.stmt_idx > self.stmt_idx {
-            self.visit_function(&mut func, ScopeFlags::Function);
+        match taken {
+            TakenFunction::Arrow(mut arrow) => {
+                if let Some(pure) = pure {
+                    *pure |= std::mem::take(&mut arrow.pure);
+                }
+                self.ctx.replace_expression(expr, Expression::ArrowFunctionExpression(arrow));
+            }
+            TakenFunction::Function(mut func) => {
+                if let Some(pure) = pure {
+                    *pure |= std::mem::take(&mut func.pure);
+                }
+
+                if func.is_function_declaration() {
+                    if let Some(liveness) = self.ctx.state.symbols.liveness_mut() {
+                        liveness
+                            .unregister_function_declaration(func.scope_id(), candidate.symbol_id);
+                    }
+                    func.r#type = FunctionType::FunctionExpression;
+                    if !self.ctx.options().keep_names.function {
+                        func.id = None;
+                    }
+                }
+                // When `keep_names.function` is enabled, the retained name keeps its original
+                // outer `SymbolId` with no live uses; mangling rebuilds the function-expression
+                // binding from the transformed AST.
+                if candidate.stmt_idx > self.stmt_idx {
+                    self.visit_function(&mut func, ScopeFlags::Function);
+                }
+                self.ctx.replace_expression(expr, Expression::FunctionExpression(func));
+            }
         }
-        self.ctx.replace_expression(expr, Expression::FunctionExpression(func));
         true
     }
 

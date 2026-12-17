@@ -894,3 +894,116 @@ fn many_candidates_map_lookup_and_partial_placement() {
          export default f8;",
     );
 }
+
+#[test]
+fn single_use_const_arrow_initializers() {
+    // https://github.com/oxc-project/oxc/issues/31545: single-use `const`
+    // bindings initialized with arrows were never inlined.
+    test_smallest(
+        "const totalAmount = (records) => records.reduce((sum, r) => sum + r.amount, 0);
+         const formatDate = (value) => value.slice(5).replace(\"-\",\"\");
+         export function render(records, date) {
+            return totalAmount(records) + \" on \" + formatDate(date);
+         }",
+        "export function render(records, date) {
+            return records.reduce((sum, r) => sum + r.amount, 0) + \" on \" + date.slice(5).replace(\"-\",\"\");
+         }",
+    );
+    // A single `return` body folds like a function-expression initializer.
+    test_smallest(
+        "const helper = (x) => { return x.trim(); }; export function run(x) { return helper(x); }",
+        "export function run(x) { return x.trim(); }",
+    );
+    // The call folds only when the param is read before any other effect;
+    // otherwise the placed IIFE stays, still smaller than the binding.
+    test_smallest(
+        "const helper = (x) => g(x); export function run(x) { return helper(x); }",
+        "export function run(x) { return ((x) => g(x))(x); }",
+    );
+    // A single read in the same scope, in any expression position.
+    test_smallest("const helper = (x) => g(x); use(helper);", "use((x) => g(x));");
+    // The read may sit in a nested block of a later statement.
+    test_smallest(
+        "const helper = (x) => x.trim(); if (cond) { let y = get(); use(helper(y)); }",
+        "if (cond) { let y = get(); use(y.trim()); }",
+    );
+    // `let` without writes qualifies like `const`.
+    test_smallest(
+        "let helper = (x) => x.trim(); export function run(x) { return helper(x); }",
+        "export function run(x) { return x.trim(); }",
+    );
+    // The sole read may be in a class method.
+    test_smallest(
+        "const helper = (x) => x.trim(); export class A { m(x) { return helper(x); } }",
+        "export class A { m(x) { return x.trim(); } }",
+    );
+}
+
+#[test]
+fn single_use_const_arrow_initializer_boundaries() {
+    // `var` initializers keep their evaluation-order restrictions: a hoisted
+    // caller can run before the initializer statement.
+    test_same_smallest("var helper = () => value; export function run() { return helper(); }");
+    test_same_smallest("var helper = () => value; run = () => helper()");
+    // Multiple uses stay declared.
+    test_same_smallest(
+        "const helper = (x) => g(x); export function run(x) { return helper(x) + helper(x); }",
+    );
+    // Writes disqualify the binding.
+    test_same_smallest(
+        "let helper = (x) => g(x); helper = h; export function run(x) { return helper(x); }",
+    );
+    // Exported bindings are externally observable.
+    test_same_smallest(
+        "export const helper = (x) => g(x); export function run(x) { return helper(x); }",
+    );
+    // `this` and `arguments` are rebound when the arrow moves.
+    test_same_smallest("const helper = () => this; export function run() { return helper(); }");
+    test_same_smallest(
+        "const helper = () => arguments; export function run() { return helper(); }",
+    );
+    // `new.target` is read from the enclosing function, so the arrow cannot
+    // move across the closure boundary.
+    test_smallest(
+        "export function F() { const helper = () => new.target; return function() { return helper(); }; }",
+        "export function F() { let helper = () => new.target; return function() { return helper(); }; }",
+    );
+    // Direct eval inside the arrow reaches bindings by name through the scope
+    // chain below the arrow.
+    test_same_smallest(
+        "const helper = (x) => eval(x); export function run(x) { return helper(x); }",
+    );
+    // A free name shadowed at the destination would capture the wrong binding.
+    test_smallest(
+        "const records = []; const helper = () => records; export function run(records) { return helper(); }",
+        "const records = [], helper = () => records; export function run(records) { return helper(); }",
+    );
+    // Async arrows and non-simple parameter lists do not fold.
+    test_same_smallest(
+        "const helper = async (x) => g(x); export function run(x) { return helper(x); }",
+    );
+    test_same_smallest(
+        "const helper = (x = 1) => g(x); export function run() { return helper(); }",
+    );
+    test_same_smallest("const helper = (...x) => g(x); export function run() { return helper(); }");
+    // Multi-statement bodies stay declared.
+    test_smallest(
+        "const helper = (x) => { g(x); g(x); }; export function run(x) { helper(x); }",
+        "const helper = (x) => { g(x), g(x); }; export function run(x) { helper(x); }",
+    );
+    // A read in an earlier statement than the declaration stays put: it can
+    // only execute before the initializer by violating the temporal dead zone.
+    test_same_smallest("export function run(x) { return helper(x); } const helper = (x) => g(x);");
+    // Self-recursive initializers stay declared.
+    test_same_smallest("const helper = () => helper(); export function run() { return helper(); }");
+
+    // `keep_names.function` preserves the inferred binding name.
+    let keep_fn = CompressOptions {
+        keep_names: CompressOptionsKeepNames::function_only(),
+        ..CompressOptions::smallest()
+    };
+    test_same_options(
+        "const helper = (x) => g(x); export function run(x) { return helper(x); }",
+        &keep_fn,
+    );
+}
