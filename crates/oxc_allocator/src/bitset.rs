@@ -6,7 +6,7 @@ use std::{
     slice,
 };
 
-use crate::{Allocator, Box, CloneIn, CloneInSemanticIds};
+use crate::{Allocator, Box, CloneIn, CloneInOptions, clone_in_alloc_size};
 
 const USIZE_BITS: usize = usize::BITS as usize;
 
@@ -182,7 +182,7 @@ impl<'new_alloc> CloneIn<'new_alloc> for BitSet<'_> {
 
     fn clone_in_impl(
         &self,
-        _with_semantic_ids: CloneInSemanticIds,
+        _options: &CloneInOptions<'new_alloc, '_>,
         allocator: &'new_alloc Allocator,
     ) -> BitSet<'new_alloc> {
         let slice = self.entries.as_ref();
@@ -199,6 +199,11 @@ impl<'new_alloc> CloneIn<'new_alloc> for BitSet<'_> {
         let entries = unsafe { Box::from_non_null(NonNull::from(new_slice)) };
 
         BitSet { entries, max_bit_count: self.max_bit_count }
+    }
+
+    fn clone_in_size(&self, _options: &CloneInOptions<'_, '_>) -> usize {
+        // `clone_in_impl` makes one allocation, for a copy of `entries`
+        clone_in_alloc_size(Layout::for_value(self.entries.as_ref()))
     }
 }
 
@@ -303,6 +308,26 @@ mod tests {
         let mut bs2 = bs.clone_in(&allocator);
         bs2.set_bit(15);
         assert_eq!(bs2.to_string(), "10000001_10000011");
+    }
+
+    #[test]
+    fn clone_in_size() {
+        let allocator = Allocator::default();
+        let options = CloneInOptions::new(crate::CloneInSemanticIds::Without);
+        // Bits which take 0, 1 and 3 `usize`s
+        for (max_bit_count, len) in [(0, 0), (1, 1), (USIZE_BITS * 2 + 1, 3)] {
+            let mut bs = BitSet::new_in(max_bit_count, &allocator);
+            if max_bit_count > 0 {
+                bs.set_bit(max_bit_count - 1);
+            }
+            let size = bs.clone_in_size(&options);
+            assert_eq!(size, len * size_of::<usize>());
+
+            let new_allocator = Allocator::with_capacity(size);
+            let cloned = bs.clone_in_with_options(&options, &new_allocator);
+            assert_eq!(cloned.entries.as_ref(), bs.entries.as_ref());
+            assert!(new_allocator.used_bytes() <= size);
+        }
     }
 
     #[test]

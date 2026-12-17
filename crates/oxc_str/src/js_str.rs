@@ -1,4 +1,5 @@
 use std::{
+    alloc::Layout,
     borrow::Cow,
     fmt::{self, Debug, Display, Write},
     hash::{Hash, Hasher},
@@ -8,7 +9,7 @@ use std::{
     slice, str,
 };
 
-use oxc_allocator::{Allocator, CloneIn, CloneInSemanticIds, Dummy, GetAllocator};
+use oxc_allocator::{Allocator, CloneIn, CloneInOptions, Dummy, GetAllocator, clone_in_alloc_size};
 use oxc_span::ContentEq;
 
 #[cfg(feature = "serialize")]
@@ -586,16 +587,28 @@ impl<'new_alloc> CloneIn<'new_alloc> for JSStr<'_> {
     #[inline]
     fn clone_in_impl(
         &self,
-        _with_semantic_ids: CloneInSemanticIds,
+        options: &CloneInOptions<'new_alloc, '_>,
         allocator: &'new_alloc Allocator,
     ) -> JSStr<'new_alloc> {
-        let bytes = allocator.alloc_slice_copy(self.as_bytes());
+        let bytes: &[u8] = match options.shared_bytes(self.as_bytes()) {
+            Some(bytes) => bytes,
+            None => allocator.alloc_slice_copy(self.as_bytes()),
+        };
         // `bytes` is in the `'new_alloc` arena, so lives for `'new_alloc`.
         // Copying the bytes doesn't alter length or flags, only the pointer.
         JSStr {
             ptr: NonNull::from_ref(bytes).cast(),
             len_and_flags: self.len_and_flags,
             _marker: PhantomData,
+        }
+    }
+
+    #[inline]
+    fn clone_in_size(&self, options: &CloneInOptions<'_, '_>) -> usize {
+        if options.shared_bytes(self.as_bytes()).is_some() {
+            0
+        } else {
+            clone_in_alloc_size(Layout::for_value(self.as_bytes()))
         }
     }
 }

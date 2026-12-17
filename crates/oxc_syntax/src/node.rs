@@ -1,10 +1,12 @@
 //! AST Node ID and flags.
 
-use std::{cell::Cell, fmt};
+use std::{alloc::Layout, cell::Cell, fmt};
 
 use bitflags::bitflags;
 
-use oxc_allocator::{Allocator, CloneIn, CloneInSemanticIds, Dummy};
+use oxc_allocator::{
+    Allocator, CloneIn, CloneInOptions, CloneInSemanticIds, Dummy, clone_in_alloc_size,
+};
 use oxc_ast_macros::ast;
 use oxc_index::define_nonmax_u32_index_type;
 
@@ -48,8 +50,13 @@ impl<'alloc> CloneIn<'alloc> for NodeId {
 
     #[expect(clippy::inline_always)]
     #[inline(always)] // Because this method only delegates
-    fn clone_in_impl(&self, with_semantic_ids: CloneInSemanticIds, _: &'alloc Allocator) -> Self {
-        self.clone_id(with_semantic_ids)
+    fn clone_in_impl(&self, options: &CloneInOptions<'alloc, '_>, _: &'alloc Allocator) -> Self {
+        self.clone_id(options.semantic_ids)
+    }
+
+    #[inline]
+    fn clone_in_size(&self, _options: &CloneInOptions<'_, '_>) -> usize {
+        0
     }
 }
 
@@ -137,14 +144,20 @@ impl<'new_alloc> CloneIn<'new_alloc> for NodeIdCounter<'_> {
     #[inline]
     fn clone_in_impl(
         &self,
-        with_semantic_ids: CloneInSemanticIds,
+        options: &CloneInOptions<'new_alloc, '_>,
         allocator: &'new_alloc Allocator,
     ) -> Self::Cloned {
-        let start = match with_semantic_ids {
+        let start = match options.semantic_ids {
             CloneInSemanticIds::With => self.0.get(),
             CloneInSemanticIds::Without => 1,
         };
         NodeIdCounter::with_start_in(start, allocator)
+    }
+
+    /// The `Cell<u32>` which [`NodeIdCounter::with_start_in`] allocates.
+    #[inline]
+    fn clone_in_size(&self, _options: &CloneInOptions<'_, '_>) -> usize {
+        clone_in_alloc_size(Layout::new::<Cell<u32>>())
     }
 }
 
