@@ -1,0 +1,29 @@
+---
+source: crates/oxc_formatter/tests/fixtures/mod.rs
+---
+==================== Input ====================
+items.reduce(((sum, item) => { return sum + item; }), 0);
+setTimeout((function () { run(); }), 500);
+
+==================== Output ====================
+------------------
+{ printWidth: 80 }
+------------------
+items.reduce((sum, item) => {
+  return sum + item;
+}, 0);
+setTimeout(function () {
+  run();
+}, 500);
+
+-------------------
+{ printWidth: 100 }
+-------------------
+items.reduce((sum, item) => {
+  return sum + item;
+}, 0);
+setTimeout(function () {
+  run();
+}, 500);
+
+===================== End =====================

@@ -366,17 +366,17 @@ fn should_group_first_argument(
     }
 
     let first_span = first.span();
+    let between = f.comments().comments_in_range(first_span.end, second.span().start);
 
     // Don't group if there are comments around the first argument:
     // - Before the first argument
-    // - After the first argument (next non-whitespace is not a comma)
+    // - After the first argument
     // - End-of-line comments between the first and second argument
     if f.comments().has_comment_before(first_span.start)
-        || !f.source_text().next_non_whitespace_byte_is(first_span.end, b',')
-        || f.comments()
-            .comments_in_range(first_span.end, second.span().start)
-            .iter()
-            .any(Comment::followed_by_newline)
+        || between.first().is_some_and(|comment| {
+            !f.source_text().bytes_contain(first_span.end, comment.span.start, b',')
+        })
+        || between.iter().any(Comment::followed_by_newline)
     {
         return false;
     }
