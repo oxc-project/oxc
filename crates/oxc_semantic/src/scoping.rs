@@ -596,6 +596,29 @@ impl Scoping {
         self.symbol_table.push(span, flags, scope_id, node_id)
     }
 
+    pub(crate) fn try_create_binding(
+        &mut self,
+        span: Span,
+        name: Ident<'_>,
+        flags: SymbolFlags,
+        scope_id: ScopeId,
+        node_id: NodeId,
+    ) -> Result<SymbolId, SymbolId> {
+        self.cell.with_dependent_mut(|allocator, cell| {
+            match cell.bindings[scope_id].entry_ref(&&name) {
+                EntryRef::Occupied(entry) => Err(*entry.get()),
+                EntryRef::Vacant(entry) => {
+                    let name = name.clone_in(allocator);
+                    let symbol_id = self.symbol_table.push(span, flags, scope_id, node_id);
+                    cell.symbol_names.push(name);
+                    cell.resolved_references.push(ArenaVec::new_in(&allocator));
+                    entry.insert_with_key(name, symbol_id);
+                    Ok(symbol_id)
+                }
+            }
+        })
+    }
+
     /// Create a new symbol, append symbol metadata to the symbol table, and bind it to a scope.
     pub(crate) fn create_symbol_with_binding(
         &mut self,

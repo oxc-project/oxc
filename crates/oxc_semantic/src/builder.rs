@@ -554,8 +554,24 @@ impl<'a> SemanticBuilder<'a> {
         excludes: SymbolFlags,
     ) -> SymbolId {
         let is_catch_body = self.catch_body_scope_id == Some(scope_id);
+        let hoisted_id = self.hoisting_variables.get(&(scope_id, name)).copied();
+        let binding_id = if !is_catch_body && hoisted_id.is_none() {
+            match self.scoping.try_create_binding(
+                span,
+                name,
+                includes,
+                scope_id,
+                self.node_store.current_node_id,
+            ) {
+                Ok(symbol_id) => return symbol_id,
+                Err(symbol_id) => Some(symbol_id),
+            }
+        } else {
+            self.scoping.get_binding(scope_id, name)
+        };
         let errors_before = if is_catch_body { self.errors.borrow().len() } else { 0 };
-        let redeclared_symbol_id = self.check_redeclaration(scope_id, span, name, excludes);
+        let redeclared_symbol_id =
+            self.check_redeclaration(binding_id, hoisted_id, span, name, excludes);
         // Report one error per declaration: skip the catch parameter check when this declaration
         // already clashed with something else, e.g. a `var` hoisted through the catch body
         // (`catch (e) { var e; let e }`).
@@ -566,8 +582,7 @@ impl<'a> SemanticBuilder<'a> {
         // A `var` hoisted through this scope is bound in an outer scope. Interfaces and type aliases
         // live in a separate declaration space, so they get their own symbol in this scope.
         if let Some(symbol_id) = redeclared_symbol_id
-            && (includes.intersects(SymbolFlags::Value)
-                || self.scoping.scope_has_binding(scope_id, name))
+            && (includes.intersects(SymbolFlags::Value) || binding_id.is_some())
         {
             self.add_redeclare_variable(symbol_id, includes, span);
             self.scoping.union_symbol_flag(symbol_id, includes);
@@ -631,24 +646,11 @@ impl<'a> SemanticBuilder<'a> {
         self.declare_symbol_on_scope(span, name, self.current_scope_id, includes, excludes)
     }
 
-    /// Check if a symbol with the same name has already been declared in the
-    /// current scope. Returns the symbol ID if it exists and is not excluded by `excludes`.
+    /// Check a local binding that has already been looked up, including conflicts with hoisted vars.
     pub(crate) fn check_redeclaration(
         &self,
-        scope_id: ScopeId,
-        span: Span,
-        name: Ident<'a>,
-        excludes: SymbolFlags,
-    ) -> Option<SymbolId> {
-        let binding_id = self.scoping.get_binding(scope_id, name);
-        self.check_redeclaration_with_binding(scope_id, binding_id, span, name, excludes)
-    }
-
-    /// Check a local binding that has already been looked up, including conflicts with hoisted vars.
-    pub(crate) fn check_redeclaration_with_binding(
-        &self,
-        scope_id: ScopeId,
         binding_id: Option<SymbolId>,
+        hoisted_id: Option<SymbolId>,
         span: Span,
         name: Ident<'a>,
         excludes: SymbolFlags,
@@ -673,7 +675,6 @@ impl<'a> SemanticBuilder<'a> {
         // `{ var x; interface x {} let x; }`
         // Only the value meaning conflicts. A type sharing the symbol belongs to the outer scope:
         // `type x = 0; { var x; interface x {} }`
-        let hoisted_id = self.hoisting_variables.get(&(scope_id, name)).copied();
         if let Some(symbol_id) = hoisted_id
             && self.scoping.symbol_flags(symbol_id).intersects(excludes & SymbolFlags::Value)
         {

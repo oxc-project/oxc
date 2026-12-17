@@ -78,9 +78,9 @@ impl<'a> Binder<'a> for VariableDeclarator<'a> {
                     // Type-only bindings (type aliases, interfaces) live in a separate
                     // declaration space, so a hoisted `var` must not merge into them.
                     if let Some(symbol_id) = builder.scoping.get_binding(scope_id, name)
-                        && let Some(symbol_id) = builder.check_redeclaration_with_binding(
-                            scope_id,
+                        && let Some(symbol_id) = builder.check_redeclaration(
                             Some(symbol_id),
+                            builder.hoisting_variables.get(&(scope_id, name)).copied(),
                             span,
                             name,
                             excludes,
