@@ -15,8 +15,6 @@
 //! A change to what gives a summary comes with a printer test of the IR shape it concerns,
 //! written by hand when the builders cannot write it (content that crosses an `Interned`).
 
-use crate::GroupId;
-
 use super::{
     FormatElement, LineMode, PrintMode,
     tag::DedentMode,
@@ -326,8 +324,6 @@ enum Walk {
 pub struct Analyzer<'a> {
     frames: Vec<Frame<'a>>,
     visits: u32,
-    /// The groups of the open `indent_if_group_breaks`
-    indent_if_breaks: Vec<GroupId>,
 }
 
 impl<'a> Analyzer<'a> {
@@ -345,7 +341,6 @@ impl<'a> Analyzer<'a> {
     ) {
         self.frames.clear();
         self.visits = 0;
-        self.indent_if_breaks.clear();
         self.frames.push(Frame {
             kind: FrameKind::Group(group),
             saved: Flat::EMPTY,
@@ -469,18 +464,8 @@ impl<'a> Analyzer<'a> {
                         if bits & MODE_MASK != 0 {
                             return Walk::Expands;
                         }
-                        let in_indent_if_breaks = !self.indent_if_breaks.is_empty();
-                        if in_indent_if_breaks
-                            && group.id().is_some_and(|id| self.indent_if_breaks.contains(&id))
-                        {
-                            // The group of an open `indent_if_group_breaks`, printed between its tags:
-                            // its mode can change in between, and the end tag then leaves an indent behind
-                            // that only the normal path tracks. No open group gets a summary
-                            self.unknown_up_to_the_root(&mut flat);
-                        }
                         if let Some(len) = group.computed_len()
                             && ends_group_at(slice, i, len)
-                            && (!in_indent_if_breaks || bits & NESTED_IDS == 0)
                         {
                             i += len + 1;
                             flat.then_group(group, Flat::unpack(group));
@@ -536,17 +521,14 @@ impl<'a> Analyzer<'a> {
                             // what skips content left out when flat scans one slice (`end_of_left_out`),
                             // so no open group gets a summary, through a left-out content that drops this one's too
                             if frame.visit != visit {
-                                self.unknown_up_to_the_root(&mut flat);
+                                flat.0 |= UNKNOWN;
+                                for frame in &mut self.frames {
+                                    frame.saved.0 |= UNKNOWN;
+                                }
                             }
                         } else if matches!(tag, Tag::EndLineSuffix) {
                             // It ends a line suffix outside: not printed as written when flat
                             flat.0 |= UNKNOWN;
-                        }
-                    }
-                    Tag::StartIndentIfGroupBreaks(id) => self.indent_if_breaks.push(*id),
-                    Tag::EndIndentIfGroupBreaks(id) => {
-                        if self.indent_if_breaks.last() == Some(id) {
-                            self.indent_if_breaks.pop();
                         }
                     }
                     // What these do when no line breaks is not looked into: no summary.
@@ -568,6 +550,8 @@ impl<'a> Analyzer<'a> {
                     | Tag::EndPrefix
                     | Tag::StartDedent(DedentMode::Root)
                     | Tag::EndDedent(DedentMode::Root)
+                    | Tag::StartIndentIfGroupBreaks(_)
+                    | Tag::EndIndentIfGroupBreaks(_)
                     | Tag::StartFill
                     | Tag::EndFill
                     | Tag::StartEntry
@@ -582,15 +566,6 @@ impl<'a> Analyzer<'a> {
             }
         }
         Walk::End(flat)
-    }
-
-    /// Marks `flat` and every open frame's content as unknown, so that no open group gets a summary,
-    /// not even through a conditional content left out when flat, which drops what it holds.
-    fn unknown_up_to_the_root(&mut self, flat: &mut Flat) {
-        flat.0 |= UNKNOWN;
-        for frame in &mut self.frames {
-            frame.saved.0 |= UNKNOWN;
-        }
     }
 
     /// Ends `frame`, whose content's summary is `inner`: returns the enclosing content's summary.

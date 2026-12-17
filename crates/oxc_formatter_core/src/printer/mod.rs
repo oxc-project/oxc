@@ -368,12 +368,14 @@ impl<'a> Printer<'a> {
             }
 
             FormatElement::Tag(StartIndentIfGroupBreaks(group_id)) => {
-                let group_mode = self.state.group_modes.unwrap_print_mode(*group_id, element);
+                let indents = self.state.group_modes.unwrap_print_mode(*group_id, element)
+                    == PrintMode::Expanded;
 
-                if group_mode == PrintMode::Expanded {
+                if indents {
                     indent_stack.indent(self.options.indent_style);
                 }
 
+                self.state.indent_if_breaks.push(indents);
                 stack.push(TagKind::IndentIfGroupBreaks, args);
             }
 
@@ -389,10 +391,8 @@ impl<'a> Printer<'a> {
             ) => {
                 stack.pop(tag.kind())?;
             }
-            FormatElement::Tag(tag @ EndIndentIfGroupBreaks(group_id)) => {
-                if self.state.group_modes.unwrap_print_mode(*group_id, element)
-                    == PrintMode::Expanded
-                {
+            FormatElement::Tag(tag @ EndIndentIfGroupBreaks(_)) => {
+                if self.state.indent_if_breaks.pop() == Some(true) {
                     indent_stack.pop();
                 }
                 stack.pop(tag.kind())?;
@@ -501,12 +501,9 @@ impl<'a> Printer<'a> {
                         self.state.group_modes.insert_print_mode(id, PrintMode::Flat);
                     }
                 }
-                // No line break in the group, and its group is not printed between its tags (`Analyzer::walk`),
-                // so the indent its start tag would push its end tag pops.
-                // The mode is read as on the normal path, which panics on an unknown group
-                FormatElement::Tag(
-                    Tag::StartIndentIfGroupBreaks(id) | Tag::EndIndentIfGroupBreaks(id),
-                ) => {
+                // It indents only the lines inside it, and a flat group has none.
+                // Its group's mode is read as on the normal path, which panics on an unknown group
+                FormatElement::Tag(Tag::StartIndentIfGroupBreaks(id)) => {
                     self.state.group_modes.unwrap_print_mode(*id, element);
                 }
                 // Nothing to print when flat: they act on line breaks only, or end a scope.
@@ -521,6 +518,7 @@ impl<'a> Printer<'a> {
                     | Tag::EndPrefix
                     | Tag::StartDedent(DedentMode::Root)
                     | Tag::EndDedent(DedentMode::Root)
+                    | Tag::EndIndentIfGroupBreaks(_)
                     | Tag::StartFill
                     | Tag::EndFill
                     | Tag::StartEntry
@@ -1222,6 +1220,9 @@ struct PrinterState<'a> {
     has_empty_line: bool,
     line_suffixes: LineSuffixes<'a>,
     group_modes: GroupModes,
+    /// Whether each open `indent_if_group_breaks` indents, decided at its start tag as Prettier's `indentIfBreak` does:
+    /// its group printed again inside it can change mode before the end tag
+    indent_if_breaks: Vec<bool>,
     analyzer: Analyzer<'a>,
     // Re-used queue to measure if a group fits. Optimisation to avoid re-allocating a new
     // vec everytime a group gets measured
@@ -3652,12 +3653,12 @@ two lines`,
         assert_eq!(printed.as_code(), "a\n  bc\n  d");
     }
 
-    /// The same group with an id printed twice, the second time inside an `indent_if_group_breaks` on it
-    /// in an align, in a flat group: the indent the start tag pushed for the first mode stays
-    /// when the end tag reads the second, and the align's end pops it instead of its own.
-    /// The flat group has no summary, and prints element by element.
+    /// The same group with an id printed twice, the second time inside an `indent_if_group_breaks` on it:
+    /// the `indent_if_group_breaks` decides at its start tag, as Prettier's `indentIfBreak`,
+    /// so the mode its group gets inside it changes nothing after it.
+    /// Expanded, then flat: the indent it pushed is popped, not left for the align's end to pop instead of its own.
     #[test]
-    fn indent_if_group_breaks_around_its_own_group_has_no_flat_summary() {
+    fn indent_if_group_breaks_pops_the_indent_it_pushed() {
         let allocator = Allocator::default();
         let content = test_format_with(|f| {
             let id = f.state().group_id("g");
@@ -3680,7 +3681,34 @@ two lines`,
 
         let printed = format_simple_with_options(&allocator, &content, narrow_options());
 
-        assert_eq!(printed.as_code(), "x\n123456789123456789\n   z");
+        assert_eq!(printed.as_code(), "x\n123456789123456789\nz");
+    }
+
+    /// Flat, then expanded: it pops nothing, as it pushed nothing (the enclosing indent stays).
+    #[test]
+    fn indent_if_group_breaks_pops_nothing_when_it_pushed_nothing() {
+        let allocator = Allocator::default();
+        let content = test_format_with(|f| {
+            let id = f.state().group_id("g");
+            let reused = f.intern(&group(&token("123456")).with_group_id(Some(id))).unwrap();
+            let reused = test_format_with(|f| f.write_element(reused.clone()));
+            write!(
+                f,
+                [indent(&format_args!(
+                    token("x"),
+                    hard_line_break(),
+                    reused,
+                    hard_line_break(),
+                    indent_if_group_breaks(&format_args!(token("abc"), reused), id),
+                    hard_line_break(),
+                    token("z")
+                ))]
+            );
+        });
+
+        let printed = format_simple_with_options(&allocator, &content, narrow_options());
+
+        assert_eq!(printed.as_code(), "x\n  123456\n  abc123456\n  z");
     }
 
     #[test]
