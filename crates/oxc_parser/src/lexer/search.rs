@@ -1,5 +1,6 @@
 //! Structs and macros for searching source for combinations of byte values.
 //!
+//! * `prefix_len` counts consecutive matching bytes, checking a chunk at a time.
 //! * `SafeByteMatchTable` is a lookup table type for byte values.
 //! * The `safe_byte_match_table!` macro creates those tables at compile time.
 //! * The `byte_search!` macro searches source text for the first byte matching a
@@ -7,6 +8,32 @@
 
 /// Batch size for searching
 pub const SEARCH_BATCH_SIZE: usize = 16;
+
+/// Count consecutive bytes at the start of a slice that satisfy a predicate.
+// Keep the ASCII scan in the hot identifier token handlers.
+#[expect(clippy::inline_always)]
+#[inline(always)]
+pub(super) fn prefix_len(bytes: &[u8], matches: impl Fn(u8) -> bool) -> usize {
+    let mut rest = bytes;
+    // Without vector instructions (e.g. baseline Wasm), stop at the first mismatch.
+    if cfg!(any(target_feature = "sse2", target_feature = "neon", target_feature = "simd128")) {
+        while let Some((chunk, tail)) = rest.split_first_chunk::<16>() {
+            // A fixed trip count and no early exit let LLVM vectorize the comparisons.
+            // The low bit represents the first byte.
+            let mut mask = 0u16;
+            for (i, &byte) in chunk.iter().enumerate() {
+                mask |= u16::from(matches(byte)) << i;
+            }
+            if mask != u16::MAX {
+                return bytes.len() - rest.len() + mask.trailing_ones() as usize;
+            }
+            rest = tail;
+        }
+        // Only scans within the last 15 bytes of the source need the scalar tail.
+        oxc_data_structures::branch_hints::cold_path();
+    }
+    bytes.len() - rest.len() + rest.iter().take_while(|&&b| matches(b)).count()
+}
 
 /// Safe byte matcher lookup table.
 ///
