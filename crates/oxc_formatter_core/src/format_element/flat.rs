@@ -7,6 +7,8 @@
 //! no line that breaks when flat, no multiline text, no line suffix (boundary), no Tailwind class,
 //! no conditional content reading another group's mode, no host/prefix tags, no first text without width.
 
+use rustc_hash::FxHashSet;
+
 use super::{
     FormatElement, LineMode, PrintMode,
     tag::{Group, Tag},
@@ -323,6 +325,47 @@ impl<'a> Analyzer<'a> {
         }
     }
 
+    /// Analyzes every group in `elements` up front, in every best fitting variant too
+    /// (`Document::propagate_expand`, for consumers of the finalized IR).
+    /// Each `Interned` is walked once.
+    pub fn analyze_all(&mut self, elements: &'a [FormatElement<'a>]) {
+        let mut seen = FxHashSet::default();
+        self.analyze_slice(elements, &mut Vec::new(), &mut seen);
+    }
+
+    /// `parents`: the rest of each slice `slice` is nested in, outermost first.
+    fn analyze_slice(
+        &mut self,
+        slice: &'a [FormatElement<'a>],
+        parents: &mut Vec<&'a [FormatElement<'a>]>,
+        seen: &mut FxHashSet<*const FormatElement<'a>>,
+    ) {
+        for (i, element) in slice.iter().enumerate() {
+            match element {
+                // Walked into even when analyzed: the analysis looks into the most flat variant only
+                FormatElement::Tag(Tag::StartGroup(group)) => {
+                    if !group.is_computed() {
+                        self.analyze_group(group, &slice[i + 1..], parents.iter().rev().copied());
+                    }
+                }
+                FormatElement::Interned(content) => {
+                    if seen.insert(content.as_ptr()) {
+                        parents.push(&slice[i + 1..]);
+                        self.analyze_slice(content, parents, seen);
+                        parents.pop();
+                    }
+                }
+                FormatElement::BestFitting(best_fitting) => {
+                    // A variant is an expand boundary: a group in it ends in it
+                    for variant in best_fitting.variants() {
+                        self.analyze_slice(variant, &mut Vec::new(), seen);
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+
     /// Expands the groups open from `from` on, and closes them.
     #[cold]
     #[inline(never)]
@@ -380,6 +423,10 @@ impl<'a> Analyzer<'a> {
                     flat.0 |= UNKNOWN;
                 }
                 FormatElement::Interned(content) => {
+                    // Walked at every reference, not cached per `Interned`:
+                    // content shared through n levels of `Interned` with two references each is walked 2^n times
+                    // when no group in it caches its summary (none known; deep member chains time as before).
+                    // Upgrade path: cache whether an `Interned` expands, and its summary, by its pointer
                     let visit = self.visits;
                     self.visits += 1;
                     match self.walk(content, flat, visit, until) {
