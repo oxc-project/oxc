@@ -729,17 +729,16 @@ impl<'a> SemanticBuilder<'a> {
     /// Walk-up is faster because it only does hashmap lookups (no drain+insert),
     /// and reference creation is a simple Vec push instead of a hashmap insert.
     fn resolve_all_references(&mut self) {
-        let root_scope_id = self.scoping.root_scope_id();
         let refs = self.unresolved_references.take();
         for unresolved in refs {
-            if !self.resolve_reference(unresolved, root_scope_id) {
+            if !self.resolve_reference(unresolved, None) {
                 self.scoping
                     .add_root_unresolved_reference(unresolved.name, unresolved.reference_id);
             }
         }
     }
 
-    /// Resolve a reference by walking up the scope chain through `last_scope_id`.
+    /// Resolve through `last_scope_id` if supplied, otherwise walk the entire scope chain.
     ///
     /// Returns `true` when lookup is finished: the reference is resolved, or it belongs to an
     /// implicit arguments object.
@@ -748,7 +747,7 @@ impl<'a> SemanticBuilder<'a> {
     fn resolve_reference(
         &mut self,
         unresolved: UnresolvedReference<'a>,
-        last_scope_id: ScopeId,
+        last_scope_id: Option<ScopeId>,
     ) -> bool {
         if unresolved.name == "arguments" {
             return self.resolve_arguments_reference(unresolved, last_scope_id);
@@ -762,7 +761,7 @@ impl<'a> SemanticBuilder<'a> {
     fn walk_up_resolve_reference(
         &mut self,
         unresolved: UnresolvedReference<'a>,
-        last_scope_id: ScopeId,
+        last_scope_id: Option<ScopeId>,
     ) -> bool {
         let mut current_scope_id = Some(unresolved.lookup_scope_id);
         while let Some(scope_id) = current_scope_id {
@@ -771,7 +770,7 @@ impl<'a> SemanticBuilder<'a> {
             {
                 return true;
             }
-            if scope_id == last_scope_id {
+            if Some(scope_id) == last_scope_id {
                 return false;
             }
             current_scope_id = self.scoping.scope_parent_id(scope_id);
@@ -792,7 +791,7 @@ impl<'a> SemanticBuilder<'a> {
     fn resolve_arguments_reference(
         &mut self,
         unresolved: UnresolvedReference<'a>,
-        last_scope_id: ScopeId,
+        last_scope_id: Option<ScopeId>,
     ) -> bool {
         // A type named `arguments` is an ordinary type binding.
         let flags = self.scoping.get_reference(unresolved.reference_id).flags();
@@ -815,7 +814,7 @@ impl<'a> SemanticBuilder<'a> {
                     .add_root_unresolved_reference(unresolved.name, unresolved.reference_id);
                 return true;
             }
-            if scope_id == last_scope_id {
+            if Some(scope_id) == last_scope_id {
                 return false;
             }
             current_scope_id = self.scoping.scope_parent_id(scope_id);
@@ -911,7 +910,7 @@ impl<'a> SemanticBuilder<'a> {
             {
                 return true;
             }
-            if self.resolve_reference(*unresolved, current_scope_id) {
+            if self.resolve_reference(*unresolved, Some(current_scope_id)) {
                 return false;
             }
             // Skip this function body during final resolution. An enclosing parameter resolution
