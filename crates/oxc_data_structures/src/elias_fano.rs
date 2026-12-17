@@ -212,6 +212,99 @@ impl EliasFano {
         self.upper_bits
             .select_one_from(index % SKIP_QUANTUM, self.forward_pointers[index / SKIP_QUANTUM])
     }
+
+    /// Iterate over all values, in ascending order.
+    pub fn iter(&self) -> EliasFanoIterator<'_> {
+        EliasFanoIterator { elias_fano: self, cursor: self.cursor_from(0) }
+    }
+
+    /// Iterate over values starting at `index`. Empty if `index >= self.len()`.
+    pub fn iter_from(&self, index: usize) -> EliasFanoIterator<'_> {
+        EliasFanoIterator { elias_fano: self, cursor: self.cursor_from(index) }
+    }
+}
+
+impl<'a> IntoIterator for &'a EliasFano {
+    type Item = u32;
+    type IntoIter = EliasFanoIterator<'a>;
+
+    fn into_iter(self) -> EliasFanoIterator<'a> {
+        self.iter()
+    }
+}
+
+/// Iteration helper for [`EliasFano`].
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Cursor {
+    /// Index of next value to return
+    index: usize,
+    /// Index of `word` in `upper_bits`
+    word_index: usize,
+    /// Remaining set bits of current word in `upper_bits`
+    word: u64,
+}
+
+impl Cursor {
+    /// Count of values before cursor position (i.e. the index of the next returned value).
+    #[inline]
+    pub fn index(&self) -> usize {
+        self.index
+    }
+}
+
+impl EliasFano {
+    /// Create a [`Cursor`] at `index`. If `index >= self.len()`, the cursor is at the end.
+    pub fn cursor_from(&self, index: usize) -> Cursor {
+        if index >= self.len {
+            return Cursor { index: self.len, word_index: 0, word: 0 };
+        }
+        let position = self.select_one(index);
+        let word_index = position / WORD_BITS;
+        let word = self.upper_bits.word(word_index) & (u64::MAX << (position % WORD_BITS));
+        Cursor { index, word_index, word }
+    }
+
+    /// Get the value at the current index of `cursor`, then increment its pointer by one. Returns
+    /// `None` if cursor is at the end. `cursor` must have been created from
+    /// [`EliasFano::cursor_from`].
+    #[inline]
+    #[expect(clippy::cast_possible_truncation)]
+    pub fn next_at(&self, cursor: &mut Cursor) -> Option<u32> {
+        if cursor.index >= self.len {
+            return None;
+        }
+
+        // Since there are at least `len - index` set bits, a bit will be found
+        while cursor.word == 0 {
+            cursor.word_index += 1;
+            cursor.word = self.upper_bits.word(cursor.word_index);
+        }
+        let bit = cursor.word.trailing_zeros() as usize;
+        cursor.word &= cursor.word - 1; // Clear lowest set bit
+
+        let position = cursor.word_index * WORD_BITS + bit;
+        // Truncation is not possible (see `EliasFano::select`).
+        let upper_bits = (position - cursor.index) as u32;
+        let value = (upper_bits << self.lower_bit_count) | self.lower(cursor.index) as u32;
+        cursor.index += 1;
+        Some(value)
+    }
+}
+
+/// Iterator over the values of a [`EliasFano`], in ascending order. Created in [`EliasFano::iter`].
+#[derive(Debug, Clone)]
+pub struct EliasFanoIterator<'a> {
+    elias_fano: &'a EliasFano,
+    cursor: Cursor,
+}
+
+impl Iterator for EliasFanoIterator<'_> {
+    type Item = u32;
+
+    #[inline]
+    fn next(&mut self) -> Option<u32> {
+        self.elias_fano.next_at(&mut self.cursor)
+    }
 }
 
 #[cfg(test)]
@@ -267,5 +360,16 @@ mod tests {
                 assert_eq!(elias_fano.rank(val), case.partition_point(|&v| v <= val));
             }
         }
+    }
+
+    #[test]
+    fn iter_from_matches_select() {
+        let values: Vec<u32> = (0..1000u32).map(|i| i * 7 + (i % 5)).collect();
+        let elias_fano = EliasFano::from_sorted(&values);
+        for start in [0, 1, 63, 64, 255, 256, 257, 999, 1000, 1001] {
+            let expected: Vec<u32> = values.iter().skip(start).copied().collect();
+            assert_eq!(elias_fano.iter_from(start).collect::<Vec<_>>(), expected, "start {start}");
+        }
+        assert_eq!(EliasFano::default().iter_from(0).count(), 0);
     }
 }
