@@ -1951,15 +1951,18 @@ mod tests {
 
         let elements = buffer.into_vec();
         let document = Document::new(elements, Vec::default());
+        let printed = Printer::with_capacity(0, options.clone(), &[])
+            .print(&document)
+            .expect("Document to be valid");
         // Every test checks the fast path of a group with a flat summary (the fits skip):
-        // printed element by element, the output is the same
-        let walked = without_summaries(|| {
-            Printer::with_capacity(0, options.clone(), &[]).print(&document).map(Printed::into_code)
-        });
-        let printed = document.print(0, options).expect("Document to be valid");
-        if let Ok(walked) = walked {
-            assert_eq!(printed.as_code(), walked, "printed differently by the flat summaries");
-        }
+        // printed again element by element, the output is the same
+        let walked = without_summaries(|| Printer::with_capacity(0, options, &[]).print(&document))
+            .expect("Document to be valid without flat summaries");
+        assert_eq!(
+            printed.as_code(),
+            walked.as_code(),
+            "printed differently by the flat summaries"
+        );
         printed
     }
 
@@ -3433,6 +3436,39 @@ two lines`,
         let printed = format_simple_with_options(&allocator, &content, options);
 
         assert_eq!(printed.as_code(), "aXb");
+    }
+
+    /// The same, nested in a conditional content left out when flat, which drops what it holds.
+    #[test]
+    fn conditional_content_ending_in_interned_content_in_left_out_content_has_no_flat_summary() {
+        let allocator = Allocator::default();
+        let content = test_format_with(|f| {
+            let id = f.state().group_id("g");
+            let tail = Interned::new(ArenaVec::from_iter_in(
+                [FormatElement::token("X"), FormatElement::Tag(Tag::EndConditionalContent)],
+                &f.allocator(),
+            ));
+            let expanded = Condition::new(PrintMode::Expanded);
+            f.write_element(FormatElement::Tag(Tag::StartGroup(Group::new())));
+            f.write_element(FormatElement::token("a"));
+            f.write_element(FormatElement::Tag(Tag::StartConditionalContent(expanded.clone())));
+            f.write_element(FormatElement::Tag(Tag::StartConditionalContent(expanded)));
+            f.write_element(FormatElement::Interned(tail));
+            f.write_element(FormatElement::token("Y"));
+            f.write_element(FormatElement::Tag(Tag::EndConditionalContent));
+            write!(f, [group(&token("b")).with_group_id(Some(id))]);
+            f.write_element(FormatElement::Tag(Tag::EndGroup));
+            write!(f, [if_group_fits_on_line(&token("12345678")).with_group_id(Some(id))]);
+        });
+        let options = PrinterOptions {
+            print_width: PrintWidth::new(8),
+            line_ending: LineEnding::Lf,
+            ..PrinterOptions::default()
+        };
+
+        let printed = format_simple_with_options(&allocator, &content, options);
+
+        assert_eq!(printed.as_code(), "aXYb");
     }
 
     /// A printed group cloned into rewritten IR (as `map_text_in_ir` does) leaves the printer's notes behind:

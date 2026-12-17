@@ -200,8 +200,9 @@ pub struct Group {
     bits: Cell<u32>,
 }
 
-/// Without the printer's notes: they describe the content after this start tag,
+/// Keeps the mode only, not the rest of the printer's notes: they describe the content after this start tag,
 /// which a clone written into rewritten IR does not share.
+/// (A mode the analysis propagated stays, as it did when a pre-print walk propagated it.)
 impl Clone for Group {
     fn clone(&self) -> Self {
         Self { id: self.id, bits: Cell::new(self.bits.get() & MODE_MASK) }

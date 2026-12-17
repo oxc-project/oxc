@@ -231,10 +231,15 @@ thread_local! {
 /// for tests comparing that with the fast paths.
 #[cfg(test)]
 pub fn without_summaries<R>(f: impl FnOnce() -> R) -> R {
+    struct Reset;
+    impl Drop for Reset {
+        fn drop(&mut self) {
+            SUMMARIES_OFF.set(false);
+        }
+    }
     SUMMARIES_OFF.set(true);
-    let result = f();
-    SUMMARIES_OFF.set(false);
-    result
+    let _reset = Reset;
+    f()
 }
 
 /// The length field of a group's bits: `None` when not known.
@@ -327,7 +332,7 @@ impl<'a> Analyzer<'a> {
 
     /// Analyzes every group in `elements` up front, in every best fitting variant too
     /// (`Document::propagate_expand`, for consumers of the finalized IR).
-    /// Each `Interned` is walked once.
+    /// This loop enters each `Interned` once; the analysis of a group still walks its content at every reference.
     pub fn analyze_all(&mut self, elements: &'a [FormatElement<'a>]) {
         let mut seen = FxHashSet::default();
         self.analyze_slice(elements, &mut Vec::new(), &mut seen);
@@ -342,7 +347,7 @@ impl<'a> Analyzer<'a> {
     ) {
         for (i, element) in slice.iter().enumerate() {
             match element {
-                // Walked into even when analyzed: the analysis looks into the most flat variant only
+                // Its content is not skipped when analyzed: the analysis looked into the most flat variants only
                 FormatElement::Tag(Tag::StartGroup(group)) => {
                     if !group.is_computed() {
                         self.analyze_group(group, &slice[i + 1..], parents.iter().rev().copied());
@@ -521,9 +526,13 @@ impl<'a> Analyzer<'a> {
                             self.frames.pop();
                             flat = Self::end(frame, flat, None);
                             // Ends in another slice than it starts:
-                            // what skips it in a summarized group scans one slice (`end_of_left_out`)
+                            // what skips content left out when flat scans one slice (`end_of_left_out`),
+                            // so no open group gets a summary, through a left-out content that drops this one's too
                             if frame.visit != visit {
                                 flat.0 |= UNKNOWN;
+                                for frame in &mut self.frames {
+                                    frame.saved.0 |= UNKNOWN;
+                                }
                             }
                         }
                     }

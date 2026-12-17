@@ -74,7 +74,7 @@ impl Document<'_> {
     /// the printer's group analysis (`format_element/flat.rs`) run on every group up front.
     /// Printing does not run it, the printer analyzes each group when it first reaches it.
     ///
-    /// NOTE: How this walk left the print path
+    /// NOTE: How the whole-document walk left the print path
     /// Folding it into the IR builder, by tracking groups while elements are written, did not pay off:
     /// - #22851 tracked open groups in the buffer's `write_element` and precomputed `Interned::will_break`:
     ///   CodSpeed regressed by about 5% on `types.ts` and `RadixUIAdoptionSection.jsx`.
@@ -90,7 +90,7 @@ impl Document<'_> {
     /// - A group that does not expand is noted with a flat summary (its width and edges),
     ///   which lets a fits measurement skip it in O(1): that is where the time comes back, not in the walk itself
     ///   (moving the walk alone, without the skip, cost about 3% instructions on JS).
-    /// - Analyzing every group up front instead (every best fitting variant, each `Interned` once), with the same summaries,
+    /// - Analyzing every group up front instead (every best fitting variant), with the same summaries,
     ///   cost about 7% more time on JS and on YAML with `proseWrap: always` than analyzing each group when the printer reaches it:
     ///   the difference is the content that is never printed (the variants not chosen, the content left out).
     /// - A measurement notes the mode of every group with an id it walks into, and a conditional content before its group
