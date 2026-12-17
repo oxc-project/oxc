@@ -275,6 +275,10 @@ fn keep_names_and_annotations() {
     };
     test_same_options("var helper = function() { return value }; run = () => helper()", &keep_fn);
     test_same_options(
+        "const helper = () => value; export function run() { return helper() }",
+        &keep_fn,
+    );
+    test_same_options(
         "export function outer(value) {
             function get() { return value(); }
             return () => { var value = get(); return value ||= function() {}; };
@@ -534,6 +538,58 @@ fn nested_calls_to_function_initializers() {
         "var helper = function() { return value }; run = value => helper()",
         "var helper = function() { return value }; run = () => helper",
         "var helper = function() { return value }; run = () => helper() + helper()",
+    ] {
+        test_same_smallest(source);
+    }
+}
+
+#[test]
+fn single_use_arrow_initializers() {
+    test_smallest(
+        r#"const totalAmount = records => records.reduce((sum, r) => sum + r.amount, 0);
+           const formatDate = value => value.slice(5).replace("-", "/");
+           export function render(records, date) {
+               return totalAmount(records) + " on " + formatDate(date);
+           }"#,
+        r#"export function render(records, date) {
+               return records.reduce((sum, r) => sum + r.amount, 0) + " on " + date.slice(5).replace("-", "/");
+           }"#,
+    );
+    test_smallest(
+        "const first = () => a(), keep = b(), last = () => c();
+         export function run() { return last() + keep + first(); }",
+        "const keep = b(); export function run() { return c() + keep + a(); }",
+    );
+    test_smallest(
+        "let read = x => { return x.value }; export const run = y => read(y)",
+        "export const run = y => y.value",
+    );
+    test_smallest("var read = () => value; run = () => read()", "run = () => value");
+    test_smallest("const read = () => value; setup(); use(read())", "setup(), use(value)");
+    test_smallest(
+        "const twice = x => x + x; export function run() { return twice(next()); }",
+        "export function run() { return (x => x + x)(next()); }",
+    );
+}
+
+#[test]
+fn single_use_arrow_boundaries() {
+    for source in [
+        "var read = () => value; export function run() { return read(); }",
+        "run(); var read = () => value; export function run() { return read(); }",
+        "run = () => read(); var read = () => value",
+        "let read = () => value; export function run() { return read = other, read(); }",
+        "const read = () => value; export function run(value) { return read(); }",
+        "const read = () => value; export function run() { return read() + read(); }",
+        "const read = () => value; export function run() { return read; }",
+        "export const read = () => value; export function run() { return read(); }",
+        "export function outer() { let read = () => this.x; return function() { return read(); }; }",
+        "export function outer() { let read = () => arguments[0]; return function() { return read(); }; }",
+        "export function outer() { let read = () => new.target; return function() { return read(); }; }",
+        "export class C extends B { m() { let read = () => super.x; return function() { return read(); }; } }",
+        "const read = () => eval('value'); export function run() { return read(); }",
+        "const read = async () => value; export function run() { return read(); }",
+        "const read = (x = next()) => x; export function run() { return read(); }",
     ] {
         test_same_smallest(source);
     }
