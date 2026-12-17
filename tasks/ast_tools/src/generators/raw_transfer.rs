@@ -522,7 +522,7 @@ fn generate_struct(
         let needs_parent_field =
             generator.fields.contains_key("type") && !struct_def.estree.no_parent;
 
-        let mut all_fields_inline = true;
+        let mut sets_parent = false;
         let mut needs_inlining_barrier = false;
 
         for (field_name, field) in generator.fields {
@@ -530,7 +530,7 @@ fn generate_struct(
 
             // If node has no `parent` field, values containing nodes don't need to wait for
             // the node to be created. They contain function calls, so calculate them before.
-            if position == StructFieldPosition::After && !needs_parent_field {
+            if position == StructFieldPosition::AfterAsParent && !needs_parent_field {
                 position = StructFieldPosition::Before;
             }
 
@@ -541,7 +541,8 @@ fn generate_struct(
                     DeserializerType::JsOnly => write_it!(fields_str, "...(!IS_TS && {value}),"),
                     DeserializerType::TsOnly => write_it!(fields_str, "...(IS_TS && {value}),"),
                 }
-            } else if position != StructFieldPosition::After {
+            } else if matches!(position, StructFieldPosition::Before | StructFieldPosition::Inline)
+            {
                 let value = if generator.inline_assignment_field_names.contains(&field_name) {
                     // Use inline assignment pattern: `let x; return { x: x = value };`
                     // This allows minifiers to eliminate the variable when RANGE is false.
@@ -578,7 +579,9 @@ fn generate_struct(
                     write_it!(fields_str, "...({condition} && {{ {field_name}: {value} }}),");
                 }
             } else {
-                all_fields_inline = false;
+                if position == StructFieldPosition::AfterAsParent {
+                    sets_parent = true;
+                }
 
                 let value = if generator.dependent_field_names.contains(&field_name) {
                     write_it!(assignments_preamble_str, "const {field_name} = {value};\n");
@@ -618,7 +621,7 @@ fn generate_struct(
         if needs_parent_field {
             fields_str.push_str("...(PARENT && { parent }),\n");
 
-            if !all_fields_inline {
+            if sets_parent {
                 inline_preamble_str.push_str("const previousParent = parent;\n");
                 parent_assignment_str = "parent = ";
                 assignments_str.push_str("if (PARENT) parent = previousParent;\n");
@@ -706,16 +709,20 @@ enum StructFieldPosition {
     /// Calculated within the object literal.
     ///
     /// For values which contain no function calls or branches (constants, reads from the buffer).
-    ///
-    /// Also for strings, even though they contain a function call and a branch.
-    /// Measured to be slower if strings are calculated before creating the object, with V8 on
-    /// Apple M-series CPUs. The cause is unknown, but appears to be related to V8 copying
-    /// short strings (`substr` and `slice` copy strings shorter than 13 characters).
     Inline,
     /// Assigned to the object after creating it.
     ///
-    /// For values which can contain a node, which needs the object to exist to set its `parent`.
+    /// For strings, even though they can't contain a node. Measured to be faster than calculating
+    /// them before creating the object, or within the object literal, with V8 on Apple M-series
+    /// CPUs. The cause is unknown, but appears to be related to V8 copying short strings
+    /// (`substr` and `slice` copy strings shorter than 13 characters).
     After,
+    /// Assigned to the object after creating it, with `parent` set to the object while
+    /// calculating the value.
+    ///
+    /// For values which can contain a node, which needs the object to exist to set its `parent`.
+    /// If struct has no `parent` field, calculated `Before` creating the object instead.
+    AfterAsParent,
 }
 
 impl<'s> StructDeserializerGenerator<'s> {
@@ -892,7 +899,7 @@ impl<'s> StructDeserializerGenerator<'s> {
                 }
             }
 
-            (field_name.clone(), StructFieldPosition::After)
+            (field_name.clone(), StructFieldPosition::AfterAsParent)
         } else if field.estree.from_span {
             // Derive value from `sourceText.slice(start, end)` instead of deserializing.
             // Field must be `Str`, `Ident`, `&str`, or `Option` containing one of those types.
@@ -930,30 +937,17 @@ impl<'s> StructDeserializerGenerator<'s> {
             self.dependent_field_names.insert("start".to_string());
             self.dependent_field_names.insert("end".to_string());
 
-            // String, so calculate within object literal (see `StructFieldPosition::Inline`)
+            // String, so assign after creating object (see `StructFieldPosition::After`)
             let value = format!("{prefix}STATE.sourceText.slice(start, end)");
-            (value, StructFieldPosition::Inline)
+            (value, StructFieldPosition::After)
         } else if let Some(converter_name) = &field.estree.via {
             let converter = self.schema.meta_by_name(converter_name);
             self.apply_converter(converter, struct_def, struct_offset).unwrap()
         } else if let Some(value) = self.generate_str_field(&field_name, field_type, field_offset) {
-            // String, so calculate within object literal (see `StructFieldPosition::Inline`)
-            (value, StructFieldPosition::Inline)
+            // String, so assign after creating object (see `StructFieldPosition::After`)
+            (value, StructFieldPosition::After)
         } else {
-            let (value, contains_call) =
-                generate_deser_expr(field_type, PosExpr::Offset(field_offset), self.schema);
-            // Values read directly from the buffer, and strings (e.g. `Option<Str>`), go in object
-            // literal (see `StructFieldPosition::Inline`).
-            // Other values which can't contain a node can be calculated before creating the object,
-            // because they don't have a `parent` field.
-            let position = if !contains_call {
-                StructFieldPosition::Inline
-            } else if is_parent_free(field_type, self.schema) {
-                StructFieldPosition::Before
-            } else {
-                StructFieldPosition::After
-            };
-            (value, position)
+            generate_deser_expr(field_type, PosExpr::Offset(field_offset), self.schema)
         };
 
         self.fields.insert(field_name, StructFieldValue { value, deser_type, position });
@@ -962,9 +956,11 @@ impl<'s> StructDeserializerGenerator<'s> {
     /// Generate deserializer for a string field (`&str`, `Str`, `Ident` or `JSStr`),
     /// with the fast path of `deserializeStr` / `deserializeJSStr` inlined.
     ///
-    /// Adds declarations of the string's position and length to the preamble, and returns an expression
-    /// which slices the string from `sourceTextLatin` if it starts at or after the end of the last
-    /// non-ASCII character in source text, and otherwise calls the slow path deserializer.
+    /// Adds declarations of the string's position and length to the assignments preamble
+    /// (string fields are assigned after creating the object - see `StructFieldPosition::After`).
+    /// Returns an expression which slices the string from `sourceTextLatin` if it starts at or
+    /// after the end of the last non-ASCII character in source text, and otherwise calls the slow
+    /// path deserializer.
     ///
     /// Returns `None` if field is not a string.
     fn generate_str_field(
@@ -985,7 +981,7 @@ impl<'s> StructDeserializerGenerator<'s> {
         let str_len = format!("{field_name}StrLen");
 
         // `JSStr` has its pointer and length at same offsets as `&str`
-        self.inline_preamble.push(format!(
+        self.assignments_preamble.push(format!(
             "const {str_pos} = STATE.int32[{}], {str_len} = STATE.int32[{}];",
             pos_offset_shift(field_offset, 2),
             pos_offset_shift(field_offset + STR_LEN_OFFSET, 2),
@@ -1038,7 +1034,7 @@ impl<'s> StructDeserializerGenerator<'s> {
         let position = if converter.estree.raw_deser_inline {
             StructFieldPosition::Inline
         } else {
-            StructFieldPosition::After
+            StructFieldPosition::AfterAsParent
         };
 
         let value = THIS_REGEX.replace_all(raw_deser, ThisReplacer::new(self));
@@ -1642,59 +1638,62 @@ fn is_inlined_type(type_def: &TypeDef, schema: &Schema) -> bool {
     }
 }
 
-/// Generate an inlined deserializer expression for trivial types (`bool`, `u8`, `u32`, `i32`,
-/// `f64`, `Box`, `Pointer`, and `Cell` wrappers around them), or `None` if the type uses a
-/// dedicated deserializer function.
+/// Generate a JS expression to deserialize `type_def` at `pos`.
 ///
-/// Also returns `true` if the expression contains a function call
-/// (`Box` or `Pointer` whose inner type uses a dedicated deserializer function).
+/// Trivial types (`bool`, `u8`, `u32`, `i32`, `f64`, `Box`, `Pointer`, and `Cell` wrappers
+/// around them) are deserialized inline. Other types call a dedicated deserializer function.
+///
+/// Also returns where the value should be calculated if it's a struct field:
+///
+/// - `Inline`: Values read directly from the buffer, without a function call. Only `bool`, `u8`,
+///   `u32`, `i32` and `f64` (and `Box`, `Pointer` and `Cell` wrappers around them).
+/// - `After`: Strings, and types containing them (e.g. `Option<Str>`).
+/// - `Before`: Other values which can't contain a node.
+/// - `AfterAsParent`: Values which can contain a node.
+///
+/// See [`StructFieldPosition`].
 ///
 /// Returned expressions are parenthesized when needed so they are safe in any expression context.
-fn generate_inline_deser_expr(
+fn generate_deser_expr(
     type_def: &TypeDef,
     pos: PosExpr<'_>,
     schema: &Schema,
-) -> Option<(String, bool)> {
+) -> (String, StructFieldPosition) {
     if let Some(inner_type) = boxed_inner_type(type_def, schema) {
         let ptr = format!("STATE.int32[{}]", pos.pos_shifted(2));
-        return Some(generate_deser_expr(inner_type, PosExpr::Expr(&ptr), schema));
+        return generate_deser_expr(inner_type, PosExpr::Expr(&ptr), schema);
     }
+
     match type_def {
-        TypeDef::Primitive(primitive_def) => {
-            let expr = match InlinedPrimitive::from_def(primitive_def, schema)? {
+        TypeDef::Primitive(primitive_def)
+            if let Some(kind) = InlinedPrimitive::from_def(primitive_def, schema) =>
+        {
+            let expr = match kind {
                 InlinedPrimitive::Bool => format!("(STATE.uint8[{}] !== 0)", pos.pos()),
                 InlinedPrimitive::U8 => format!("STATE.uint8[{}]", pos.pos()),
                 InlinedPrimitive::U32 => format!("(STATE.int32[{}] >>> 0)", pos.pos_shifted(2)),
                 InlinedPrimitive::I32 => format!("STATE.int32[{}]", pos.pos_shifted(2)),
                 InlinedPrimitive::F64 => format!("STATE.float64[{}]", pos.pos_shifted(3)),
             };
-            Some((expr, false))
+            (expr, StructFieldPosition::Inline)
         }
-        TypeDef::Cell(cell_def) => {
-            generate_inline_deser_expr(cell_def.inner_type(schema), pos, schema)
+        TypeDef::Cell(cell_def) if is_inlined_type(type_def, schema) => {
+            generate_deser_expr(cell_def.inner_type(schema), pos, schema)
         }
-        _ => None,
+        _ => {
+            let expr = format!("{}({})", type_def.deser_name(schema), pos.pos());
+            let position = match type_def.innermost_type(schema) {
+                TypeDef::Primitive(primitive_def)
+                    if matches!(primitive_def.name(), "&str" | "Str" | "Ident" | "JSStr") =>
+                {
+                    StructFieldPosition::After
+                }
+                _ if is_parent_free(type_def, schema) => StructFieldPosition::Before,
+                _ => StructFieldPosition::AfterAsParent,
+            };
+            (expr, position)
+        }
     }
-}
-
-/// Generate a JS expression to deserialize `type_def` at `pos`.
-///
-/// Also returns `true` if the expression contains a function call.
-/// Only `bool`, `u8`, `u32`, `i32` and `f64` (and `Box`, `Pointer` and `Cell` wrappers around them)
-/// are read directly from the buffer, without a call.
-///
-/// Strings (and types containing them e.g. `Option<Str>`) count as not containing a call,
-/// so they're calculated within object literals (see [`StructFieldPosition::Inline`]).
-fn generate_deser_expr(type_def: &TypeDef, pos: PosExpr<'_>, schema: &Schema) -> (String, bool) {
-    generate_inline_deser_expr(type_def, pos, schema).unwrap_or_else(|| {
-        let expr = format!("{}({})", type_def.deser_name(schema), pos.pos());
-        let is_string = matches!(
-            type_def.innermost_type(schema),
-            TypeDef::Primitive(primitive_def)
-                if matches!(primitive_def.name(), "&str" | "Str" | "Ident" | "JSStr")
-        );
-        (expr, !is_string)
-    })
 }
 
 /// Check if innermost type does not require a deserializer.

@@ -247,23 +247,25 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
       node$0,
       start,
       end,
+      node = (
+        (node$0 = new AstNode("Identifier")),
+        (node$0.decorators = []),
+        (node$0.name = null),
+        (node$0.optional = false),
+        (node$0.typeAnnotation = null),
+        (node$0.start = start = int32[pos32]),
+        (node$0.end = end = int32[pos32 + 1]),
+        (node$0.range = [start, end]),
+        (node$0.parent = parent),
+        node$0
+      ),
       nameStrPos = int32[pos32 + 4],
       nameStrLen = int32[pos32 + 6];
-    return (
-      (node$0 = new AstNode("Identifier")),
-      (node$0.decorators = []),
-      (node$0.name =
-        nameStrPos >= STATE.lastNonAsciiCharEndPos
-          ? STATE.sourceTextLatin.substr(nameStrPos - STATE.sourceStartPos, nameStrLen)
-          : deserializeStrSlow(nameStrPos, nameStrLen)),
-      (node$0.optional = false),
-      (node$0.typeAnnotation = null),
-      (node$0.start = start = int32[pos32]),
-      (node$0.end = end = int32[pos32 + 1]),
-      (node$0.range = [start, end]),
-      (node$0.parent = parent),
-      node$0
-    );
+    node.name =
+      nameStrPos >= STATE.lastNonAsciiCharEndPos
+        ? STATE.sourceTextLatin.substr(nameStrPos - STATE.sourceStartPos, nameStrLen)
+        : deserializeStrSlow(nameStrPos, nameStrLen);
+    return node;
   },
   deserializeIdentifierReference = (pos) => {
     let { int32 } = STATE,
@@ -271,23 +273,25 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
       node$0,
       start,
       end,
+      node = (
+        (node$0 = new AstNode("Identifier")),
+        (node$0.decorators = []),
+        (node$0.name = null),
+        (node$0.optional = false),
+        (node$0.typeAnnotation = null),
+        (node$0.start = start = int32[pos32]),
+        (node$0.end = end = int32[pos32 + 1]),
+        (node$0.range = [start, end]),
+        (node$0.parent = parent),
+        node$0
+      ),
       nameStrPos = int32[pos32 + 4],
       nameStrLen = int32[pos32 + 6];
-    return (
-      (node$0 = new AstNode("Identifier")),
-      (node$0.decorators = []),
-      (node$0.name =
-        nameStrPos >= STATE.lastNonAsciiCharEndPos
-          ? STATE.sourceTextLatin.substr(nameStrPos - STATE.sourceStartPos, nameStrLen)
-          : deserializeStrSlow(nameStrPos, nameStrLen)),
-      (node$0.optional = false),
-      (node$0.typeAnnotation = null),
-      (node$0.start = start = int32[pos32]),
-      (node$0.end = end = int32[pos32 + 1]),
-      (node$0.range = [start, end]),
-      (node$0.parent = parent),
-      node$0
-    );
+    node.name =
+      nameStrPos >= STATE.lastNonAsciiCharEndPos
+        ? STATE.sourceTextLatin.substr(nameStrPos - STATE.sourceStartPos, nameStrLen)
+        : deserializeStrSlow(nameStrPos, nameStrLen);
+    return node;
   },
   deserializeBindingIdentifier = (pos) => {
     let { int32 } = STATE,
@@ -295,23 +299,25 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
       node$0,
       start,
       end,
+      node = (
+        (node$0 = new AstNode("Identifier")),
+        (node$0.decorators = []),
+        (node$0.name = null),
+        (node$0.optional = false),
+        (node$0.typeAnnotation = null),
+        (node$0.start = start = int32[pos32]),
+        (node$0.end = end = int32[pos32 + 1]),
+        (node$0.range = [start, end]),
+        (node$0.parent = parent),
+        node$0
+      ),
       nameStrPos = int32[pos32 + 4],
       nameStrLen = int32[pos32 + 6];
-    return (
-      (node$0 = new AstNode("Identifier")),
-      (node$0.decorators = []),
-      (node$0.name =
-        nameStrPos >= STATE.lastNonAsciiCharEndPos
-          ? STATE.sourceTextLatin.substr(nameStrPos - STATE.sourceStartPos, nameStrLen)
-          : deserializeStrSlow(nameStrPos, nameStrLen)),
-      (node$0.optional = false),
-      (node$0.typeAnnotation = null),
-      (node$0.start = start = int32[pos32]),
-      (node$0.end = end = int32[pos32 + 1]),
-      (node$0.range = [start, end]),
-      (node$0.parent = parent),
-      node$0
-    );
+    node.name =
+      nameStrPos >= STATE.lastNonAsciiCharEndPos
+        ? STATE.sourceTextLatin.substr(nameStrPos - STATE.sourceStartPos, nameStrLen)
+        : deserializeStrSlow(nameStrPos, nameStrLen);
+    return node;
   },
   deserializeLabelIdentifier = (pos) => {
     let { int32 } = STATE,
@@ -319,23 +325,25 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
       node$0,
       start,
       end,
+      node = (
+        (node$0 = new AstNode("Identifier")),
+        (node$0.decorators = []),
+        (node$0.name = null),
+        (node$0.optional = false),
+        (node$0.typeAnnotation = null),
+        (node$0.start = start = int32[pos32]),
+        (node$0.end = end = int32[pos32 + 1]),
+        (node$0.range = [start, end]),
+        (node$0.parent = parent),
+        node$0
+      ),
       nameStrPos = int32[pos32 + 4],
       nameStrLen = int32[pos32 + 6];
-    return (
-      (node$0 = new AstNode("Identifier")),
-      (node$0.decorators = []),
-      (node$0.name =
-        nameStrPos >= STATE.lastNonAsciiCharEndPos
-          ? STATE.sourceTextLatin.substr(nameStrPos - STATE.sourceStartPos, nameStrLen)
-          : deserializeStrSlow(nameStrPos, nameStrLen)),
-      (node$0.optional = false),
-      (node$0.typeAnnotation = null),
-      (node$0.start = start = int32[pos32]),
-      (node$0.end = end = int32[pos32 + 1]),
-      (node$0.range = [start, end]),
-      (node$0.parent = parent),
-      node$0
-    );
+    node.name =
+      nameStrPos >= STATE.lastNonAsciiCharEndPos
+        ? STATE.sourceTextLatin.substr(nameStrPos - STATE.sourceStartPos, nameStrLen)
+        : deserializeStrSlow(nameStrPos, nameStrLen);
+    return node;
   },
   deserializeThisExpression = (pos) => {
     let { int32 } = STATE,
@@ -745,15 +753,18 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
   deserializeTemplateElementValue = (pos) => {
     let { int32 } = STATE,
       pos32 = pos >> 2,
+      node = {
+        raw: null,
+        cooked: null,
+      },
       rawStrPos = int32[pos32],
       rawStrLen = int32[pos32 + 2];
-    return {
-      raw:
-        rawStrPos >= STATE.lastNonAsciiCharEndPos
-          ? STATE.sourceTextLatin.substr(rawStrPos - STATE.sourceStartPos, rawStrLen)
-          : deserializeStrSlow(rawStrPos, rawStrLen),
-      cooked: deserializeOptionJSStr(pos + 16),
-    };
+    node.raw =
+      rawStrPos >= STATE.lastNonAsciiCharEndPos
+        ? STATE.sourceTextLatin.substr(rawStrPos - STATE.sourceStartPos, rawStrLen)
+        : deserializeStrSlow(rawStrPos, rawStrLen);
+    node.cooked = deserializeOptionJSStr(pos + 16);
+    return node;
   },
   deserializeComputedMemberExpression = (pos) => {
     let { int32 } = STATE,
@@ -1751,23 +1762,24 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
       node$0,
       start,
       end,
-      directiveStrPos = int32[pos32 + 16],
-      directiveStrLen = int32[pos32 + 18],
       previousParent = parent,
       node = (parent = (
         (node$0 = new AstNode("ExpressionStatement")),
         (node$0.expression = null),
-        (node$0.directive =
-          directiveStrPos >= STATE.lastNonAsciiCharEndPos
-            ? STATE.sourceTextLatin.substr(directiveStrPos - STATE.sourceStartPos, directiveStrLen)
-            : deserializeStrSlow(directiveStrPos, directiveStrLen)),
+        (node$0.directive = null),
         (node$0.start = start = int32[pos32]),
         (node$0.end = end = int32[pos32 + 1]),
         (node$0.range = [start, end]),
         (node$0.parent = parent),
         node$0
-      ));
+      )),
+      directiveStrPos = int32[pos32 + 16],
+      directiveStrLen = int32[pos32 + 18];
     node.expression = deserializeStringLiteral(pos + 16);
+    node.directive =
+      directiveStrPos >= STATE.lastNonAsciiCharEndPos
+        ? STATE.sourceTextLatin.substr(directiveStrPos - STATE.sourceStartPos, directiveStrLen)
+        : deserializeStrSlow(directiveStrPos, directiveStrLen);
     parent = previousParent;
     return node;
   },
@@ -3184,20 +3196,22 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
       node$0,
       start,
       end,
+      node = (
+        (node$0 = new AstNode("PrivateIdentifier")),
+        (node$0.name = null),
+        (node$0.start = start = int32[pos32]),
+        (node$0.end = end = int32[pos32 + 1]),
+        (node$0.range = [start, end]),
+        (node$0.parent = parent),
+        node$0
+      ),
       nameStrPos = int32[pos32 + 4],
       nameStrLen = int32[pos32 + 6];
-    return (
-      (node$0 = new AstNode("PrivateIdentifier")),
-      (node$0.name =
-        nameStrPos >= STATE.lastNonAsciiCharEndPos
-          ? STATE.sourceTextLatin.substr(nameStrPos - STATE.sourceStartPos, nameStrLen)
-          : deserializeStrSlow(nameStrPos, nameStrLen)),
-      (node$0.start = start = int32[pos32]),
-      (node$0.end = end = int32[pos32 + 1]),
-      (node$0.range = [start, end]),
-      (node$0.parent = parent),
-      node$0
-    );
+    node.name =
+      nameStrPos >= STATE.lastNonAsciiCharEndPos
+        ? STATE.sourceTextLatin.substr(nameStrPos - STATE.sourceStartPos, nameStrLen)
+        : deserializeStrSlow(nameStrPos, nameStrLen);
+    return node;
   },
   deserializeStaticBlock = (pos) => {
     let { int32 } = STATE,
@@ -3776,17 +3790,19 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
       pos32 = pos >> 2,
       node$0,
       start = int32[pos32],
-      end = int32[pos32 + 1];
-    return (
-      (node$0 = new AstNode("Literal")),
-      (node$0.value = STATE.float64[(pos >> 3) + 4]),
-      (node$0.raw = int32[pos32 + 4] === 0 ? null : STATE.sourceText.slice(start, end)),
-      (node$0.start = start),
-      (node$0.end = end),
-      (node$0.range = [start, end]),
-      (node$0.parent = parent),
-      node$0
-    );
+      end = int32[pos32 + 1],
+      node = (
+        (node$0 = new AstNode("Literal")),
+        (node$0.value = STATE.float64[(pos >> 3) + 4]),
+        (node$0.raw = null),
+        (node$0.start = start),
+        (node$0.end = end),
+        (node$0.range = [start, end]),
+        (node$0.parent = parent),
+        node$0
+      );
+    node.raw = int32[pos32 + 4] === 0 ? null : STATE.sourceText.slice(start, end);
+    return node;
   },
   deserializeStringLiteral = (pos) => {
     let { int32 } = STATE,
@@ -3794,21 +3810,24 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
       node$0,
       start = int32[pos32],
       end = int32[pos32 + 1],
+      node = (
+        (node$0 = new AstNode("Literal")),
+        (node$0.value = null),
+        (node$0.raw = null),
+        (node$0.start = start),
+        (node$0.end = end),
+        (node$0.range = [start, end]),
+        (node$0.parent = parent),
+        node$0
+      ),
       valueStrPos = int32[pos32 + 4],
       valueStrLen = int32[pos32 + 6];
-    return (
-      (node$0 = new AstNode("Literal")),
-      (node$0.value =
-        valueStrPos >= STATE.lastNonAsciiCharEndPos
-          ? STATE.sourceTextLatin.substr(valueStrPos - STATE.sourceStartPos, valueStrLen)
-          : deserializeJSStrSlow(pos + 16, valueStrPos, valueStrLen)),
-      (node$0.raw = int32[pos32 + 8] === 0 ? null : STATE.sourceText.slice(start, end)),
-      (node$0.start = start),
-      (node$0.end = end),
-      (node$0.range = [start, end]),
-      (node$0.parent = parent),
-      node$0
-    );
+    node.value =
+      valueStrPos >= STATE.lastNonAsciiCharEndPos
+        ? STATE.sourceTextLatin.substr(valueStrPos - STATE.sourceStartPos, valueStrLen)
+        : deserializeJSStrSlow(pos + 16, valueStrPos, valueStrLen);
+    node.raw = int32[pos32 + 8] === 0 ? null : STATE.sourceText.slice(start, end);
+    return node;
   },
   deserializeBigIntLiteral = (pos) => {
     let { int32 } = STATE,
@@ -3817,18 +3836,20 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
       start = int32[pos32],
       end = int32[pos32 + 1],
       bigint = deserializeStr(pos + 16),
-      value = BigInt(bigint);
-    return (
-      (node$0 = new AstNode("Literal")),
-      (node$0.value = value),
-      (node$0.raw = int32[pos32 + 8] === 0 ? null : STATE.sourceText.slice(start, end)),
-      (node$0.bigint = bigint),
-      (node$0.start = start),
-      (node$0.end = end),
-      (node$0.range = [start, end]),
-      (node$0.parent = parent),
-      node$0
-    );
+      value = BigInt(bigint),
+      node = (
+        (node$0 = new AstNode("Literal")),
+        (node$0.value = value),
+        (node$0.raw = null),
+        (node$0.bigint = bigint),
+        (node$0.start = start),
+        (node$0.end = end),
+        (node$0.range = [start, end]),
+        (node$0.parent = parent),
+        node$0
+      );
+    node.raw = int32[pos32 + 8] === 0 ? null : STATE.sourceText.slice(start, end);
+    return node;
   },
   deserializeRegExpLiteral = (pos) => {
     let { int32 } = STATE,
@@ -3841,10 +3862,10 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
     try {
       value = new RegExp(regex.pattern, regex.flags);
     } catch {}
-    return (
+    let node = (
       (node$0 = new AstNode("Literal")),
       (node$0.value = value),
-      (node$0.raw = int32[pos32 + 12] === 0 ? null : STATE.sourceText.slice(start, end)),
+      (node$0.raw = null),
       (node$0.regex = regex),
       (node$0.start = start),
       (node$0.end = end),
@@ -3852,20 +3873,24 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
       (node$0.parent = parent),
       node$0
     );
+    node.raw = int32[pos32 + 12] === 0 ? null : STATE.sourceText.slice(start, end);
+    return node;
   },
   deserializeRegExp = (pos) => {
     let { int32 } = STATE,
       pos32 = pos >> 2,
+      flags = deserializeRegExpFlags(pos + 24),
+      node = {
+        pattern: null,
+        flags,
+      },
       patternStrPos = int32[pos32],
-      patternStrLen = int32[pos32 + 2],
-      flags = deserializeRegExpFlags(pos + 24);
-    return {
-      pattern:
-        patternStrPos >= STATE.lastNonAsciiCharEndPos
-          ? STATE.sourceTextLatin.substr(patternStrPos - STATE.sourceStartPos, patternStrLen)
-          : deserializeStrSlow(patternStrPos, patternStrLen),
-      flags,
-    };
+      patternStrLen = int32[pos32 + 2];
+    node.pattern =
+      patternStrPos >= STATE.lastNonAsciiCharEndPos
+        ? STATE.sourceTextLatin.substr(patternStrPos - STATE.sourceStartPos, patternStrLen)
+        : deserializeStrSlow(patternStrPos, patternStrLen);
+    return node;
   },
   deserializeRegExpFlags = (pos) => {
     let flagBits = STATE.uint8[pos],
@@ -4338,20 +4363,22 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
       node$0,
       start,
       end,
+      node = (
+        (node$0 = new AstNode("JSXIdentifier")),
+        (node$0.name = null),
+        (node$0.start = start = int32[pos32]),
+        (node$0.end = end = int32[pos32 + 1]),
+        (node$0.range = [start, end]),
+        (node$0.parent = parent),
+        node$0
+      ),
       nameStrPos = int32[pos32 + 4],
       nameStrLen = int32[pos32 + 6];
-    return (
-      (node$0 = new AstNode("JSXIdentifier")),
-      (node$0.name =
-        nameStrPos >= STATE.lastNonAsciiCharEndPos
-          ? STATE.sourceTextLatin.substr(nameStrPos - STATE.sourceStartPos, nameStrLen)
-          : deserializeStrSlow(nameStrPos, nameStrLen)),
-      (node$0.start = start = int32[pos32]),
-      (node$0.end = end = int32[pos32 + 1]),
-      (node$0.range = [start, end]),
-      (node$0.parent = parent),
-      node$0
-    );
+    node.name =
+      nameStrPos >= STATE.lastNonAsciiCharEndPos
+        ? STATE.sourceTextLatin.substr(nameStrPos - STATE.sourceStartPos, nameStrLen)
+        : deserializeStrSlow(nameStrPos, nameStrLen);
+    return node;
   },
   deserializeJSXChild = (pos) => {
     let payloadPos = STATE.int32[(pos >> 2) + 2];
@@ -4396,21 +4423,24 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
       node$0,
       start = int32[pos32],
       end = int32[pos32 + 1],
+      node = (
+        (node$0 = new AstNode("JSXText")),
+        (node$0.value = null),
+        (node$0.raw = null),
+        (node$0.start = start),
+        (node$0.end = end),
+        (node$0.range = [start, end]),
+        (node$0.parent = parent),
+        node$0
+      ),
       valueStrPos = int32[pos32 + 4],
       valueStrLen = int32[pos32 + 6];
-    return (
-      (node$0 = new AstNode("JSXText")),
-      (node$0.value =
-        valueStrPos >= STATE.lastNonAsciiCharEndPos
-          ? STATE.sourceTextLatin.substr(valueStrPos - STATE.sourceStartPos, valueStrLen)
-          : deserializeStrSlow(valueStrPos, valueStrLen)),
-      (node$0.raw = int32[pos32 + 8] === 0 ? null : STATE.sourceText.slice(start, end)),
-      (node$0.start = start),
-      (node$0.end = end),
-      (node$0.range = [start, end]),
-      (node$0.parent = parent),
-      node$0
-    );
+    node.value =
+      valueStrPos >= STATE.lastNonAsciiCharEndPos
+        ? STATE.sourceTextLatin.substr(valueStrPos - STATE.sourceStartPos, valueStrLen)
+        : deserializeStrSlow(valueStrPos, valueStrLen);
+    node.raw = int32[pos32 + 8] === 0 ? null : STATE.sourceText.slice(start, end);
+    return node;
   },
   deserializeTSThisParameter = (pos) => {
     let { int32 } = STATE,
@@ -5626,16 +5656,11 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
       node$0,
       start,
       end,
-      nameStrPos = int32[pos32 + 4],
-      nameStrLen = int32[pos32 + 6],
       previousParent = parent,
       node = (parent = (
         (node$0 = new AstNode("Identifier")),
         (node$0.decorators = []),
-        (node$0.name =
-          nameStrPos >= STATE.lastNonAsciiCharEndPos
-            ? STATE.sourceTextLatin.substr(nameStrPos - STATE.sourceStartPos, nameStrLen)
-            : deserializeStrSlow(nameStrPos, nameStrLen)),
+        (node$0.name = null),
         (node$0.optional = false),
         (node$0.typeAnnotation = null),
         (node$0.start = start = int32[pos32]),
@@ -5643,7 +5668,13 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         (node$0.range = [start, end]),
         (node$0.parent = parent),
         node$0
-      ));
+      )),
+      nameStrPos = int32[pos32 + 4],
+      nameStrLen = int32[pos32 + 6];
+    node.name =
+      nameStrPos >= STATE.lastNonAsciiCharEndPos
+        ? STATE.sourceTextLatin.substr(nameStrPos - STATE.sourceStartPos, nameStrLen)
+        : deserializeStrSlow(nameStrPos, nameStrLen);
     node.typeAnnotation = deserializeTSTypeAnnotation(int32[pos32 + 8]);
     parent = previousParent;
     return node;
