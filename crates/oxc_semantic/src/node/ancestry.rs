@@ -5,10 +5,8 @@ use oxc_syntax::node::NodeId;
 
 /// Stack of ancestors of the node currently being visited.
 ///
-/// This is one of the three independent pieces of state the builder maintains
-/// while traversing (the other two being the standalone `NodeId` counter and
-/// the optional full [`AstNodes`] store). It does **not** depend on the full
-/// node store, so it is available even when that store is not retained.
+/// Used alongside a visited-node counter when the builder does not retain
+/// the full [`AstNodes`] store.
 ///
 /// It is the *only* ancestry information the syntax checker reads, and exposes
 /// an **upward-walk-only** API: you can look at the current node and walk up
