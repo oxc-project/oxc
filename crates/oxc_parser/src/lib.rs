@@ -781,7 +781,14 @@ impl<'a> Source<'a> {
 
 /// Implementation of parser.
 /// `Parser` is just a public wrapper, the guts of the implementation is in this type.
+#[repr(C)]
 struct ParserImpl<'a, C: ParserConfig> {
+    /// The current parsing token
+    token: Token,
+
+    /// The end range of the previous token
+    prev_token_end: u32,
+
     /// Options
     options: ParseOptions,
 
@@ -807,12 +814,6 @@ struct ParserImpl<'a, C: ParserConfig> {
     deferred_script_errors: Vec<ParserDiagnostic<'a>>,
 
     fatal_error: Option<FatalError<'a>>,
-
-    /// The current parsing token
-    token: Token,
-
-    /// The end range of the previous token
-    prev_token_end: u32,
 
     comment_attacher: CommentAttacher,
 

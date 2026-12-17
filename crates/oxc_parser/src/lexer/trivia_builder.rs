@@ -101,7 +101,14 @@ impl DerefMut for Comments<'_> {
 }
 
 #[derive(Debug)]
+#[repr(C)]
 pub struct TriviaBuilder<'a> {
+    /// Previous token, used to attach trailing comments to its end.
+    previous_token: Token,
+
+    /// Annotation ranges preceding the current token, also saved by lexer checkpoints.
+    annotation_comments: AnnotationComments,
+
     /// Comments in source order.
     pub(crate) comments: Comments<'a>,
 
@@ -117,12 +124,6 @@ pub struct TriviaBuilder<'a> {
 
     /// Number of comments not yet assigned to an AST node.
     pub(crate) unassigned_comments: u32,
-
-    /// Previous token, used to attach trailing comments to its end.
-    previous_token: Token,
-
-    /// Annotation ranges preceding the current token, also saved by lexer checkpoints.
-    annotation_comments: AnnotationComments,
 }
 
 /// Trivia state saved by lexer checkpoints.
