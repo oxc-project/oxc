@@ -532,11 +532,34 @@ fn unwrap_iife_with_body_locals() {
 }
 
 #[test]
+fn unwrap_iife_with_locals_returning_expressions() {
+    test_smallest(
+        "function trend(records) {
+            const before = previous(records);
+            const after = current(records);
+            return before ? (after - before) / before : 0;
+        }
+        export function metric(records) { return trend(records) }",
+        "export function metric(records) {
+            var _0 = previous(records), _1 = current(records);
+            return _0 ? (_1 - _0) / _0 : 0;
+        }",
+    );
+    test(
+        "function f(x) { return (function(p) { let item = read(p); return item[p] })(x)() }",
+        "function f(x) { var _0; return (_0 = read(x), _0[x])() }",
+    );
+}
+
+#[test]
 fn preserve_iife_body_local_scope() {
     for source in [
         "function f(x) { return (function(p) { let item = read(p, item); return [p, item, item] })(x) }",
         "function f(x) { return (function(p) { let item = read(p, later), later = get(p); return [item, item, later, later] })(x) }",
         "function f(x) { return (function(p) { let item = read(p); return [p, item, () => item] })(x) }",
+        "function f(x) { return (function(p) { let item = read(p); return p ? item : () => item })(x) }",
+        "function f(x) { return (function(p) { let item = read(p); return p ? item : this })(x) }",
+        "function f(x) { return (function(p) { let item; return p ? item = read(p) : 0 })(x) }",
         "function f(x) { return (function(p) { let item = read(this, p); return [p, item, item] })(x) }",
         "function f(x) { return (function(p) { let item = read(p); return [p, {item} = obj, item] })(x) }",
         "function f(x) { return (function(p) { const item = read(p); return [p, item = get(), item] })(x) }",

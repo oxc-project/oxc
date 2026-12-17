@@ -241,16 +241,7 @@ impl<'a> PeepholeOptimizations {
             }
             _ => return None,
         };
-        let returned = match &*result {
-            Expression::SequenceExpression(seq) => Self::last_expression_in_sequence(seq)?,
-            expr => expr,
-        };
-        if !matches!(
-            returned,
-            Expression::ObjectExpression(_)
-                | Expression::ArrayExpression(_)
-                | Expression::Identifier(_)
-        ) || !matches!(decl.kind, VariableDeclarationKind::Let | VariableDeclarationKind::Const)
+        if !matches!(decl.kind, VariableDeclarationKind::Let | VariableDeclarationKind::Const)
             || decl.declarations.len() > MAX_LOCALS
         {
             return None;
@@ -275,10 +266,11 @@ impl<'a> PeepholeOptimizations {
         for (index, local) in decl.declarations.iter().enumerate() {
             let BindingPattern::BindingIdentifier(id) = &local.id else { return None };
             let symbol_id = id.symbol_id();
+            let references = ctx.state.symbols.references(symbol_id);
             if scoping.symbol_scope_id(symbol_id) != scope_id
                 || !scoping.symbol_redeclarations(symbol_id).is_empty()
-                || scoping.get_resolved_reference_ids(symbol_id).len() < 2
-                || (decl.kind.is_const() && ctx.state.symbols.references(symbol_id).has_writes())
+                || !references.has_reads()
+                || (decl.kind.is_const() && references.has_writes())
                 || scoping.get_resolved_references(symbol_id).any(|reference| {
                     Self::read_crosses_function_boundary(reference.scope_id(), scope_id, ctx)
                 })
