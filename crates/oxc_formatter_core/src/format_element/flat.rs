@@ -188,6 +188,10 @@ impl Group {
     /// The flat summary and the number of elements up to the end tag.
     #[inline]
     pub(crate) fn flat(&self) -> Option<(Flat, usize)> {
+        #[cfg(test)]
+        if SUMMARIES_OFF.get() {
+            return None;
+        }
         let bits = self.bits();
         if bits & KNOWN == 0 {
             return None;
@@ -214,6 +218,21 @@ impl Group {
         }
         len_of(bits)
     }
+}
+
+#[cfg(test)]
+thread_local! {
+    static SUMMARIES_OFF: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Runs `f` with every flat summary ignored: a group is measured and printed element by element,
+/// for tests comparing that with the fast paths.
+#[cfg(test)]
+pub fn without_summaries<R>(f: impl FnOnce() -> R) -> R {
+    SUMMARIES_OFF.set(true);
+    let result = f();
+    SUMMARIES_OFF.set(false);
+    result
 }
 
 /// The length field of a group's bits: `None` when not known.
@@ -454,6 +473,11 @@ impl<'a> Analyzer<'a> {
                         {
                             self.frames.pop();
                             flat = Self::end(frame, flat, None);
+                            // Ends in another slice than it starts:
+                            // what skips it in a summarized group scans one slice (`end_of_left_out`)
+                            if frame.visit != visit {
+                                flat.0 |= UNKNOWN;
+                            }
                         }
                     }
                     // What these do when no line breaks is not looked into: no summary

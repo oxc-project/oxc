@@ -194,7 +194,7 @@ impl<'a> Printer<'a> {
             }
 
             FormatElement::ExpandParent => {
-                // Handled in `Document::propagate_expands()
+                // Handled by the group analysis (`format_element/flat.rs`)
             }
 
             FormatElement::LineSuffixBoundary => {
@@ -1066,7 +1066,8 @@ fn note_flat_group_ids(group_modes: &mut GroupModes, elements: &[FormatElement])
             FormatElement::BestFitting(best_fitting) => {
                 note_flat_group_ids(group_modes, best_fitting.most_flat());
             }
-            // Listed, not `_`: a new element that holds content has to be walked here
+            // Elements listed, not `_`: a new element that holds content has to be walked here.
+            // A new tag is decided in `Analyzer::walk`, which lists every tag
             FormatElement::Space
             | FormatElement::Line(_)
             | FormatElement::ExpandParent
@@ -1895,11 +1896,11 @@ enum Text<'a> {
 
 #[cfg(test)]
 mod tests {
-    use oxc_allocator::Allocator;
+    use oxc_allocator::{Allocator, ArenaVec};
 
     use crate::{
-        Document, Format, FormatElement, FormatState, IndentStyle, LineEnding, Printed, Printer,
-        PrinterOptions, SimpleFormatContext, Tag, best_fitting,
+        Document, Format, FormatElement, FormatState, IndentStyle, LineEnding, PrintMode, Printed,
+        Printer, PrinterOptions, SimpleFormatContext, Tag, best_fitting,
         builders::{
             align, block_indent, dedent_to_root, embedded_root, empty_line, exact_line_breaks,
             group, hard_line_break, host_frame, host_part, if_group_breaks, if_group_fits_on_line,
@@ -1907,6 +1908,11 @@ mod tests {
             soft_line_break, soft_line_break_or_space, space, space_align, text, token,
         },
         format_args,
+        format_element::{
+            Interned,
+            flat::without_summaries,
+            tag::{Condition, Group},
+        },
         printer::PrintWidth,
         write,
     };
@@ -1944,7 +1950,17 @@ mod tests {
         root.fmt(&mut buffer);
 
         let elements = buffer.into_vec();
-        Document::new(elements, Vec::default()).print(0, options).expect("Document to be valid")
+        let document = Document::new(elements, Vec::default());
+        // Every test checks the fast path of a group with a flat summary (the fits skip):
+        // printed element by element, the output is the same
+        let walked = without_summaries(|| {
+            Printer::with_capacity(0, options.clone(), &[]).print(&document).map(Printed::into_code)
+        });
+        let printed = document.print(0, options).expect("Document to be valid");
+        if let Ok(walked) = walked {
+            assert_eq!(printed.as_code(), walked, "printed differently by the flat summaries");
+        }
+        printed
     }
 
     #[test]
@@ -3378,25 +3394,73 @@ two lines`,
                 ))]
             );
         });
-        let context = SimpleFormatContext::default();
-        let mut state = FormatState::new(context, &allocator);
-        let mut buffer = crate::Formatter::new(&mut state);
-        content.fmt(&mut buffer);
-        let document = Document::new(buffer.into_vec(), Vec::default());
-        // `Document::print` asserts there is none: print with the printer itself
-        assert!(document.has_forward_group_ref());
-        let options = PrinterOptions {
-            indent_style: IndentStyle::Space,
-            indent_width: 2.try_into().unwrap(),
-            line_ending: LineEnding::Lf,
-            ..PrinterOptions::default()
-        };
-        let printed = Printer::with_capacity(0, options, &[]).print(&document).unwrap();
+        let printed = format_simple(&allocator, &content);
 
         assert_eq!(
             printed.as_code(),
             "fits abc this text does not fit on the rest of the line, so the outer group breaks, .........."
         );
+    }
+
+    /// A conditional content left out when flat that ends in an interned slice:
+    /// the group around it has no flat summary, whose skip of that content scans one slice
+    /// (it would miss the group `g` after it, and the condition on `g` after the group).
+    #[test]
+    fn conditional_content_ending_in_interned_content_has_no_flat_summary() {
+        let allocator = Allocator::default();
+        let content = test_format_with(|f| {
+            let id = f.state().group_id("g");
+            let tail = Interned::new(ArenaVec::from_iter_in(
+                [FormatElement::token("X"), FormatElement::Tag(Tag::EndConditionalContent)],
+                &f.allocator(),
+            ));
+            f.write_element(FormatElement::Tag(Tag::StartGroup(Group::new())));
+            f.write_element(FormatElement::token("a"));
+            f.write_element(FormatElement::Tag(Tag::StartConditionalContent(Condition::new(
+                PrintMode::Expanded,
+            ))));
+            f.write_element(FormatElement::Interned(tail));
+            write!(f, [group(&token("b")).with_group_id(Some(id))]);
+            f.write_element(FormatElement::Tag(Tag::EndGroup));
+            write!(f, [if_group_fits_on_line(&token("12345678")).with_group_id(Some(id))]);
+        });
+        let options = PrinterOptions {
+            print_width: PrintWidth::new(8),
+            line_ending: LineEnding::Lf,
+            ..PrinterOptions::default()
+        };
+
+        let printed = format_simple_with_options(&allocator, &content, options);
+
+        assert_eq!(printed.as_code(), "aXb");
+    }
+
+    /// A printed group cloned into rewritten IR (as `map_text_in_ir` does) leaves the printer's notes behind:
+    /// they describe the content it was printed with.
+    #[test]
+    fn cloned_group_is_analyzed_again() {
+        let allocator = Allocator::default();
+        let mut state = FormatState::new(SimpleFormatContext::default(), &allocator);
+        let mut buffer = crate::Formatter::new(&mut state);
+        write!(buffer, [group(&format_args!(token("a"), soft_line_break_or_space(), token("b")))]);
+        let elements = buffer.into_vec();
+        let options = PrinterOptions {
+            print_width: PrintWidth::new(8),
+            line_ending: LineEnding::Lf,
+            ..PrinterOptions::default()
+        };
+        let printed = Printer::with_capacity(0, options.clone(), &[]).print(&elements).unwrap();
+        assert_eq!(printed.as_code(), "a b");
+
+        let rewritten = ArenaVec::from_iter_in(
+            elements.iter().enumerate().map(|(index, element)| {
+                if index == 1 { FormatElement::token("12345678") } else { element.clone() }
+            }),
+            &&allocator,
+        );
+        let printed = Printer::with_capacity(0, options, &[]).print(&rewritten).unwrap();
+
+        assert_eq!(printed.as_code(), "12345678\nb");
     }
 
     #[test]

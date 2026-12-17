@@ -193,11 +193,19 @@ impl GroupMode {
 /// The bits of a [`Group`] that hold its [`GroupMode`].
 pub(super) const MODE_MASK: u32 = 0b11;
 
-#[derive(Clone, Default)]
+#[derive(Default)]
 pub struct Group {
     id: Option<GroupId>,
     /// The mode (the low 2 bits) and what the printer notes about the group (`format_element/flat.rs`).
     bits: Cell<u32>,
+}
+
+/// Without the printer's notes: they describe the content after this start tag,
+/// which a clone written into rewritten IR does not share.
+impl Clone for Group {
+    fn clone(&self) -> Self {
+        Self { id: self.id, bits: Cell::new(self.bits.get() & MODE_MASK) }
+    }
 }
 
 /// By id and mode: the printer's notes are a cache.
