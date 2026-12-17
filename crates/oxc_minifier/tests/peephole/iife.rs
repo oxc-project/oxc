@@ -548,6 +548,58 @@ fn preserve_iife_body_local_scope() {
 }
 
 #[test]
+fn unwrap_iife_with_locals_returning_conditional() {
+    // Single-read locals and a conditional result both used to keep the
+    // wrapper: the result was restricted to object, array, and identifier
+    // expressions, and each local needed two reads.
+    test(
+        "function f(p) {
+            let change = (function(r) {
+                let before = r.reduce((s, x) => s + x.previous, 0);
+                let after = r.reduce((s, x) => s + x.amount, 0);
+                return before ? Math.round((after - before) / before * 100) : 0;
+            })(p);
+            return change;
+        }",
+        "function f(p) {
+            var _0 = p.reduce((s, x) => s + x.previous, 0), _1 = p.reduce((s, x) => s + x.amount, 0);
+            return _0 ? Math.round((_1 - _0) / _0 * 100) : 0;
+        }",
+    );
+    test(
+        "function child(pos) { let start = read(pos) + pos; return ok ? start : start + 1 }
+        export function run(pos) { return pos ? child(pos + 1) : null }",
+        "export function run(pos) {
+            var _0, _1;
+            return pos ? (_0 = pos + 1, _1 = read(_0) + _0, ok ? _1 : _1 + 1) : null;
+        }",
+    );
+    test(
+        "function f(x) { return (function(p) { let a = read(p) + p; return ok ? a : 0 })(x) }",
+        "function f(x) { var _0 = read(x) + x; return ok ? _0 : 0 }",
+    );
+}
+
+#[test]
+fn preserve_iife_with_locals_returning_conditional() {
+    for source in [
+        // A closure captures the local through the returned conditional.
+        "function f(x) { return (function(p) { let item = read(p); return ok ? [item, () => item] : item })(x) }",
+        // Reading a later local in an earlier initializer keeps the wrapper.
+        "function f(x) { return (function(p) { let item = read(later), later = get(p); return item ? later : 0 })(x) }",
+        // Writing a `const` local in the returned conditional.
+        "function f(x) { return (function(p) { const item = read(p); return item ? item = 2 : other })(x) }",
+        // `this` and `arguments` in the returned conditional.
+        "function f() { return (function(p) { let item = read(p); return ok ? [this, item, item] : item })(x) }",
+        "function f() { return (function(p) { let item = read(p); return ok ? [arguments, item, item] : item })(x) }",
+        // The `var`-free loop guard still applies to unread locals.
+        "function f(x) { for (;;) use((function(p) { let item; return item ? item = p : other })(x)) }",
+    ] {
+        test_same(source);
+    }
+}
+
+#[test]
 fn iife_temporary_names_are_unique_across_functions() {
     test(
         "export function first() { return (function(x) { return use(x, x) })(read()) }
