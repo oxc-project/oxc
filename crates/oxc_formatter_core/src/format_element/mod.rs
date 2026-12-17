@@ -135,8 +135,7 @@ impl LineMode {
         )
     }
 
-    /// The line forces enclosing groups to expand at build time.
-    /// See `Document::propagate_expand`:
+    /// The line forces enclosing groups to expand (the printer's group analysis, `format_element/flat.rs`):
     /// every always-breaking mode except the `without_expand_parent` ones.
     pub const fn propagates_expand(self) -> bool {
         self.will_break()
@@ -414,7 +413,7 @@ impl TextWidth {
 
     /// Bit mask for the "multiline but does not expand enclosing groups" flag.
     /// Equivalent to Prettier's `literallineWithoutBreakParent`: the newlines still
-    /// print literally, but `Document::propagate_expand` / `will_break` ignore them.
+    /// print literally, but the printer's group analysis and `will_break` ignore them.
     const NO_EXPAND_MASK: u8 = 1 << 1;
 
     /// The maximum width value, larger widths saturate to it

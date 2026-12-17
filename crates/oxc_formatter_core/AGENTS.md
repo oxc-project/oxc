@@ -212,3 +212,11 @@ Quote-style options, comment rules, and the like are likewise consumer-owned.
 
 This crate has basic tests only of its own, it is exercised through its consumers' fixture tests and oxfmt's conformance.
 The fixture-test infrastructure those consumers use lives in `crates/oxc_formatter_tests`.
+
+The printer's fast paths for a group with a flat summary (`format_element/flat.rs`) are checked by its own tests:
+
+- Every printer test prints its document with the summaries, then again without them, and requires the same output
+- A summary is only sound if printing the group flat leaves the printer as the normal path does:
+  a tag whose effect outlives the group (a level `dedent`, an indent left on the stack) gives no summary
+- A change to what gives a summary, or to how the normal path prints flat, comes with a printer test of the IR shape it concerns,
+  written by hand when the builders cannot write it (content that crosses an `Interned`)

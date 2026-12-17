@@ -3284,7 +3284,7 @@ two lines`,
 
     #[test]
     fn conditional_content_is_transparent_to_expand_propagation() {
-        // A hard line inside a conditional body expands the enclosing group at build time
+        // A hard line inside a conditional body expands the enclosing group
         // even when the body never prints (see the `if_group_breaks` docs): conditional tags are not expansion boundaries.
         let allocator = Allocator::default();
         let content = test_format_with(|f| {
@@ -3334,7 +3334,7 @@ two lines`,
     #[test]
     fn best_fitting_is_an_expansion_boundary() {
         // A hard line inside a `best_fitting` variant does not expand enclosing groups
-        // (see `Document::propagate_expand`): the group around it still measures flat
+        // (see `format_element/flat.rs`): the group around it still measures flat
         // and the most-flat variant is chosen.
         let allocator = Allocator::default();
         let content = test_format_with(|f| {
