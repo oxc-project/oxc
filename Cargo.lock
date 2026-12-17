@@ -429,9 +429,9 @@ dependencies = [
 
 [[package]]
 name = "criterion2"
-version = "3.1.0"
+version = "3.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9b8b91083f964ae6db0d938eece7f3d8afef2a9e6b2c74fd6561b52bf1674766"
+checksum = "efd95562f1e60d568eba4ac77e3a38677e69af64002f5d99a0ab1b9b97a0b01f"
 dependencies = [
  "bpaf",
  "cast",
