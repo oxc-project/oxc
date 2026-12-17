@@ -9,9 +9,7 @@ function Component(props) {
 	useFreeze(dispatch);
 	let t0;
 	if ($[0] !== dispatch) {
-		t0 = () => {
-			dispatch({ kind: "update" });
-		};
+		t0 = _temp(dispatch);
 		$[0] = dispatch;
 		$[1] = t0;
 	} else {
@@ -21,9 +19,7 @@ function Component(props) {
 	let t1;
 	let t2;
 	if ($[2] !== onUpdate) {
-		t1 = () => {
-			onUpdate();
-		};
+		t1 = _temp2(onUpdate);
 		t2 = [onUpdate];
 		$[2] = onUpdate;
 		$[3] = t1;
@@ -41,4 +37,14 @@ function Component(props) {
 		t3 = $[5];
 	}
 	return t3;
+}
+function _temp2(onUpdate) {
+	return () => {
+		onUpdate();
+	};
+}
+function _temp(dispatch) {
+	return () => {
+		dispatch({ kind: "update" });
+	};
 }
