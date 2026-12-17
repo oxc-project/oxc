@@ -14,7 +14,7 @@ use crate::{CompressOptions, peephole::PlacementBindings, symbol_state::SymbolSt
 #[derive(Clone, Copy)]
 pub enum CompressionMode {
     /// Remove dead code and apply size-reducing transformations.
-    Full,
+    Full { mangle: bool },
     /// Remove dead and unused code without otherwise shrinking the output.
     /// This still runs the constant folds needed to expose removable branches,
     /// but skips transforms whose only purpose is smaller syntax. Rolldown uses
@@ -213,6 +213,10 @@ impl<'a> MinifierState<'a> {
 
     pub(crate) fn is_tree_shake_only(&self) -> bool {
         matches!(self.config.mode, CompressionMode::TreeShakeOnly)
+    }
+
+    pub(crate) fn mangles_names(&self) -> bool {
+        matches!(self.config.mode, CompressionMode::Full { mangle: true })
     }
 
     /// Request another peephole traversal after the current pass completes.

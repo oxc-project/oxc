@@ -136,7 +136,8 @@ impl<'a> Minifier {
     }
 
     pub fn minify(self, allocator: &'a Allocator, program: &mut Program<'a>) -> MinifierReturn {
-        self.build(CompressionMode::Full, allocator, program)
+        let mangle = self.options.mangle.as_ref().is_some_and(|options| !options.debug);
+        self.build(CompressionMode::Full { mangle }, allocator, program)
     }
 
     pub fn dce(self, allocator: &'a Allocator, program: &mut Program<'a>) -> MinifierReturn {
@@ -167,16 +168,16 @@ impl<'a> Minifier {
             let stats = semantic.stats();
             let scoping = semantic.into_scoping();
             let compressor = Compressor::new(allocator);
-            let iterations = if matches!(mode, CompressionMode::TreeShakeOnly) {
-                let options = CompressOptions {
+            let options = if matches!(mode, CompressionMode::TreeShakeOnly) {
+                CompressOptions {
                     target: options.target,
                     treeshake: options.treeshake,
                     ..CompressOptions::dce()
-                };
-                compressor.dead_code_elimination_with_scoping(program, scoping, options)
+                }
             } else {
-                compressor.build_with_scoping(program, scoping, options)
+                options
             };
+            let iterations = compressor.build_with_mode(program, scoping, options, mode);
             (Some(stats), iterations)
         });
         let (scoping, class_private_mappings) = mangle

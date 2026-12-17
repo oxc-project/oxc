@@ -61,10 +61,10 @@ fn test_array_includes() {
     test_value("[1].includes(1, Infinity)", "!1");
     test_same_value("[, 1].includes()");
     test_same_value("[...items].includes(1)");
-    test_same_value("[1].includes(value)");
+    test_value("[1].includes(value)", "value === 1");
     test_same_value("[1].includes(1, 0n)");
     test_same_value("[1, void f()].includes(1)");
-    test_same_value("[1].includes(void f())");
+    test_value("[1].includes(void f())", "void f() === 1");
     test_same_value("[1].includes(1, void f())");
     test_same_value("'abc'.includes('b')");
 }
@@ -119,6 +119,45 @@ fn test_string_index_of() {
     test("x = 'abc'.indexOf('a', 4294967296)", "x = -1");
     test("x = 'éb'.lastIndexOf('b')", "x = 1");
     test("x = 'abab'.lastIndexOf('b', NaN)", "x = 3");
+}
+
+#[test]
+fn test_short_array_includes() {
+    test_value("['GET'].includes(next())", "next() === 'GET'");
+    test_value("[1].includes(obj.value)", "obj.value === 1");
+    test_value("[null].includes(value)", "value === null");
+    test_value("[-1].includes(value)", "value === -1");
+    test_value("[1n].includes(value)", "value === 1n");
+    test_value(
+        "verb => ['GET', 'HEAD'].includes(verb)",
+        "verb => verb === 'GET' || verb === 'HEAD'",
+    );
+    test_value("key => [1, '1'].includes(key)", "key => key === 1 || key === '1'");
+    test_value("key => ![1, 2].includes(key)", "key => key !== 1 && key !== 2");
+    test_same_value("[NaN].includes(value)");
+    test_same_value("key => [1, NaN].includes(key)");
+    test_same_value("[f()].includes(value)");
+    test_same_value("key => [1, f()].includes(key)");
+    test_same_value("[,].includes(value)");
+    test_same_value("[...items].includes(value)");
+    test_same_value("[1].includes(...args)");
+    test_same_value("[1].includes(value, 1)");
+    test_same_value("[1, 2].includes(next())");
+    test_same_value("[1, 2].includes(obj.value)");
+    test_same_value("[1, 2].includes(key)");
+    test_same_value("longName => [1, 2].includes(longName)");
+    test_same_value("value => valid && [1, 2].includes(value)");
+    test_same_value("key => [1, 2, 3].includes(key)");
+    crate::test_same_options_source_type(
+        "var key; out = [1, 2].includes(key)",
+        oxc_span::SourceType::script(),
+        &crate::default_options(),
+    );
+    crate::test_same_options_source_type(
+        "function check(key) { with (obj) return [1, 2].includes(key) }",
+        oxc_span::SourceType::script(),
+        &crate::default_options(),
+    );
 }
 
 #[test]

@@ -44,16 +44,16 @@ impl<'a> PeepholeOptimizations {
         }
 
         // Handle special cases not suitable for constant evaluation
-        let CallExpression { span, callee, arguments, .. } = ce.as_mut();
-        let (name, object) = match &callee {
+        let CallExpression { span, callee, arguments, optional, .. } = ce.as_mut();
+        let (name, object) = match &mut *callee {
             Expression::StaticMemberExpression(member) if !member.optional => {
-                (member.property.name.as_str(), &member.object)
+                (member.property.name.as_str(), &mut member.object)
             }
             Expression::ComputedMemberExpression(member) if !member.optional => {
                 match &member.expression {
                     Expression::StringLiteral(s) => {
                         let Some(name) = s.value.as_str() else { return };
-                        (name, &member.object)
+                        (name, &mut member.object)
                     }
                     _ => return,
                 }
@@ -62,6 +62,9 @@ impl<'a> PeepholeOptimizations {
         };
         let replacement = match name {
             "concat" => Self::try_fold_concat(*span, arguments, callee, ctx),
+            "includes" if !*optional => {
+                Self::try_fold_short_array_includes(*span, arguments, object, ctx)
+            }
             "join" => Self::try_fold_array_join(*span, arguments, object, ctx),
             "pow" => Self::try_fold_pow(*span, arguments, object, ctx),
             "of" => Self::try_fold_array_of(*span, arguments, object, ctx),
@@ -145,6 +148,82 @@ impl<'a> PeepholeOptimizations {
             ArenaVec::from_iter_in(arguments.drain(..).map(ArrayExpressionElement::from), ctx),
             ctx,
         ))
+    }
+
+    fn try_fold_short_array_includes(
+        span: Span,
+        arguments: &mut Arguments<'a>,
+        object: &mut Expression<'a>,
+        ctx: &mut TraverseCtx<'a>,
+    ) -> Option<Expression<'a>> {
+        fn can_compare_strictly(expr: &Expression<'_>) -> bool {
+            if !PeepholeOptimizations::is_pure_primitive_literal(expr) {
+                return expr.is_no_substitution_template();
+            }
+            let literal = match expr {
+                Expression::UnaryExpression(unary) => &unary.argument,
+                _ => expr,
+            };
+            !matches!(literal, Expression::NumericLiteral(num) if num.value.is_nan())
+        }
+
+        let Expression::ArrayExpression(array) = object else { return None };
+        let [arg] = arguments.as_mut_slice() else { return None };
+        let search = arg.as_expression_mut()?;
+        let elements = &mut array.elements;
+        if !matches!(elements.len(), 1 | 2)
+            || !elements
+                .iter()
+                .all(|element| element.as_expression().is_some_and(can_compare_strictly))
+        {
+            return None;
+        }
+
+        let second_read = if elements.len() == 2 {
+            let Expression::Identifier(ident) = search else { return None };
+            let scoping = ctx.scoping();
+            let symbol = scoping.get_reference(ident.reference_id()).symbol_id()?;
+            if (ctx.source_type().is_script()
+                && scoping.symbol_scope_id(symbol) == scoping.root_scope_id())
+                || ctx.ancestor_scopes().any(|scope| scoping.scope_flags(scope).is_with())
+            {
+                return None;
+            }
+            if !ctx.state.mangles_names() || ctx.state.symbols.is_implicitly_observable(symbol) {
+                let overhead = match ctx.parent() {
+                    Ancestor::ReturnStatementArgument(_)
+                    | Ancestor::ArrowFunctionExpressionBody(_)
+                    | Ancestor::VariableDeclaratorInit(_)
+                    | Ancestor::AssignmentExpressionRight(_)
+                    | Ancestor::IfStatementTest(_)
+                    | Ancestor::ConditionalExpressionTest(_)
+                    | Ancestor::CallExpressionArguments(_) => "===||===".len(),
+                    _ => "(===||===)".len(),
+                };
+                if ident.name.len() + overhead >= "[,].includes()".len() {
+                    return None;
+                }
+            }
+            Some(ctx.new_read_identifier(ident.span, ident.name, Some(symbol)))
+        } else {
+            None
+        };
+        let first = Expression::new_binary_expression(
+            span,
+            search.take_in(ctx),
+            BinaryOperator::StrictEquality,
+            elements.swap_remove(0).into_expression(),
+            ctx,
+        );
+        let Some(second_read) = second_read else { return Some(first) };
+        let second = Expression::new_binary_expression(
+            SPAN,
+            second_read,
+            BinaryOperator::StrictEquality,
+            elements.pop().unwrap().into_expression(),
+            ctx,
+        );
+        Some(Expression::new_logical_expression(span, first, LogicalOperator::Or, second, ctx))
     }
 
     /// `[].concat(a).concat(b)` -> `[].concat(a, b)`

@@ -47,22 +47,7 @@ impl<'a> Compressor<'a> {
         scoping: Scoping,
         options: CompressOptions,
     ) -> u8 {
-        let max_iterations = options.max_iterations;
-        let state = MinifierState::new(
-            program.source_type,
-            options,
-            CompressionMode::Full,
-            &scoping,
-            self.allocator,
-        );
-        let mut ctx = ReusableTraverseCtx::new(state, scoping, self.allocator);
-        let normalize_options = NormalizeOptions {
-            convert_while_to_fors: true,
-            convert_const_to_let: true,
-            remove_unnecessary_use_strict: true,
-        };
-        Normalize::new(normalize_options).build(program, &mut ctx);
-        Self::run_in_loop(max_iterations, program, &mut ctx)
+        self.build_with_mode(program, scoping, options, CompressionMode::Full { mangle: false })
     }
 
     /// Tree-shaking only: removes dead and unused code, but does not otherwise
@@ -84,19 +69,25 @@ impl<'a> Compressor<'a> {
         scoping: Scoping,
         options: CompressOptions,
     ) -> u8 {
+        self.build_with_mode(program, scoping, options, CompressionMode::TreeShakeOnly)
+    }
+
+    pub(crate) fn build_with_mode(
+        self,
+        program: &mut Program<'a>,
+        scoping: Scoping,
+        options: CompressOptions,
+        mode: CompressionMode,
+    ) -> u8 {
         let max_iterations = options.max_iterations;
-        let state = MinifierState::new(
-            program.source_type,
-            options,
-            CompressionMode::TreeShakeOnly,
-            &scoping,
-            self.allocator,
-        );
+        let full = matches!(mode, CompressionMode::Full { .. });
+        let state =
+            MinifierState::new(program.source_type, options, mode, &scoping, self.allocator);
         let mut ctx = ReusableTraverseCtx::new(state, scoping, self.allocator);
         let normalize_options = NormalizeOptions {
-            convert_while_to_fors: false,
-            convert_const_to_let: false,
-            remove_unnecessary_use_strict: false,
+            convert_while_to_fors: full,
+            convert_const_to_let: full,
+            remove_unnecessary_use_strict: full,
         };
         Normalize::new(normalize_options).build(program, &mut ctx);
         Self::run_in_loop(max_iterations, program, &mut ctx)

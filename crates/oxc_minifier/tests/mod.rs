@@ -226,7 +226,7 @@ fn run_with_parse_options(
 }
 
 #[test]
-fn minified_template_dollar_escapes() {
+fn minified_output_is_stable() {
     fn minify(source: &str) -> String {
         let allocator = Allocator::default();
         let ret = Source::from_str(source, SourceType::mjs(), &allocator).parse();
@@ -242,6 +242,10 @@ fn minified_template_dollar_escapes() {
     }
 
     for (source, expected) in [
+        (
+            "export const check = longName => [1, 2].includes(longName)",
+            "export const check=e=>e===1||e===2;",
+        ),
         (r"use(`^${pattern}\$`)", r"use(`^${pattern}$`);"),
         (r"use(`\$${pattern}\$`)", r"use(`$${pattern}$`);"),
         (r"use(`\${pattern}${suffix}`)", r"use(`\${pattern}${suffix}`);"),

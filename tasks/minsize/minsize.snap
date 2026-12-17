@@ -20,7 +20,7 @@ Original    | Minified    | Gzip        | Brotli      | Iterations  | File
 
 3.20 MB     | 953,038 B   | 313,982 B   | 255,135 B   |           3 | echarts.js
 
-6.69 MB     | 2,116,894 B | 451,251 B   | 354,288 B   |           3 | antd.js
+6.69 MB     | 2,116,874 B | 451,231 B   | 354,315 B   |           3 | antd.js
 
 10.95 MB    | 3,282,567 B | 837,523 B   | 627,387 B   |           4 | typescript.js
 
