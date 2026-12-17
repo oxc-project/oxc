@@ -368,15 +368,14 @@ impl<'a> Printer<'a> {
             }
 
             FormatElement::Tag(StartIndentIfGroupBreaks(group_id)) => {
-                let indents = self.state.group_modes.unwrap_print_mode(*group_id, element)
+                let indented = self.state.group_modes.unwrap_print_mode(*group_id, element)
                     == PrintMode::Expanded;
 
-                if indents {
+                if indented {
                     indent_stack.indent(self.options.indent_style);
                 }
 
-                self.state.indent_if_breaks.push(indents);
-                stack.push(TagKind::IndentIfGroupBreaks, args);
+                stack.push(TagKind::IndentIfGroupBreaks, args.with_indented(indented));
             }
 
             FormatElement::Tag(StartLineSuffix) => {
@@ -392,10 +391,10 @@ impl<'a> Printer<'a> {
                 stack.pop(tag.kind())?;
             }
             FormatElement::Tag(tag @ EndIndentIfGroupBreaks(_)) => {
-                if self.state.indent_if_breaks.pop() == Some(true) {
+                // Undoes what the start tag did: the group's mode now may differ
+                if stack.pop(tag.kind())?.indented() {
                     indent_stack.pop();
                 }
-                stack.pop(tag.kind())?;
             }
             FormatElement::Tag(tag @ (EndIndent | EndAlign | EndPrefix | EndLineSuffix)) => {
                 stack.pop(tag.kind())?;
@@ -1220,9 +1219,6 @@ struct PrinterState<'a> {
     has_empty_line: bool,
     line_suffixes: LineSuffixes<'a>,
     group_modes: GroupModes,
-    /// Whether each open `indent_if_group_breaks` indents, decided at its start tag as Prettier's `indentIfBreak` does:
-    /// its group printed again inside it can change mode before the end tag
-    indent_if_breaks: Vec<bool>,
     analyzer: Analyzer<'a>,
     // Re-used queue to measure if a group fits. Optimisation to avoid re-allocating a new
     // vec everytime a group gets measured
@@ -3654,8 +3650,7 @@ two lines`,
     }
 
     /// The same group with an id printed twice, the second time inside an `indent_if_group_breaks` on it:
-    /// the `indent_if_group_breaks` decides at its start tag, as Prettier's `indentIfBreak`,
-    /// so the mode its group gets inside it changes nothing after it.
+    /// its end tag undoes what its start tag did, whatever mode its group gets in between.
     /// Expanded, then flat: the indent it pushed is popped, not left for the align's end to pop instead of its own.
     #[test]
     fn indent_if_group_breaks_pops_the_indent_it_pushed() {
