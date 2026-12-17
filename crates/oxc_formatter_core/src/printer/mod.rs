@@ -257,7 +257,7 @@ impl<'a> Printer<'a> {
                 if group_mode.is_flat()
                     && let Some((_, len)) = flat
                 {
-                    self.print_flat(&queue.current()[..len], indent_stack);
+                    self.print_flat(&queue.current()[..len]);
                     queue.skip(len + 1);
                 } else {
                     stack.push(TagKind::Group, args.with_print_mode(group_mode));
@@ -368,7 +368,12 @@ impl<'a> Printer<'a> {
             }
 
             FormatElement::Tag(StartIndentIfGroupBreaks(group_id)) => {
-                self.start_indent_if_group_breaks(*group_id, element, indent_stack);
+                let group_mode = self.state.group_modes.unwrap_print_mode(*group_id, element);
+
+                if group_mode == PrintMode::Expanded {
+                    indent_stack.indent(self.options.indent_style);
+                }
+
                 stack.push(TagKind::IndentIfGroupBreaks, args);
             }
 
@@ -385,7 +390,11 @@ impl<'a> Printer<'a> {
                 stack.pop(tag.kind())?;
             }
             FormatElement::Tag(tag @ EndIndentIfGroupBreaks(group_id)) => {
-                self.end_indent_if_group_breaks(*group_id, element, indent_stack);
+                if self.state.group_modes.unwrap_print_mode(*group_id, element)
+                    == PrintMode::Expanded
+                {
+                    indent_stack.pop();
+                }
                 stack.pop(tag.kind())?;
             }
             FormatElement::Tag(tag @ (EndIndent | EndAlign | EndPrefix | EndLineSuffix)) => {
@@ -459,13 +468,9 @@ impl<'a> Printer<'a> {
     }
 
     /// Prints the content of a group that has a flat summary, flat:
-    /// it has no line break and nothing in it reads another group's mode but an `indent_if_group_breaks`,
-    /// so what is printed is its texts and spaces, and the indention its `indent_if_group_breaks` leave.
-    fn print_flat(
-        &mut self,
-        elements: &'a [FormatElement<'a>],
-        indent_stack: &mut PrintIndentStack,
-    ) {
+    /// nothing in it depends on the state of the printer and it has no line break,
+    /// so what is printed is its texts and spaces.
+    fn print_flat(&mut self, elements: &'a [FormatElement<'a>]) {
         let mut i = 0;
         while let Some(element) = elements.get(i) {
             i += 1;
@@ -480,9 +485,9 @@ impl<'a> Printer<'a> {
                         self.state.pending_space = true;
                     }
                 }
-                FormatElement::Interned(content) => self.print_flat(content, indent_stack),
+                FormatElement::Interned(content) => self.print_flat(content),
                 FormatElement::BestFitting(best_fitting) => {
-                    self.print_flat(best_fitting.most_flat(), indent_stack);
+                    self.print_flat(best_fitting.most_flat());
                 }
                 FormatElement::Tag(Tag::StartConditionalContent(condition)) => {
                     // One that reads another group's mode leaves the group without a summary
@@ -496,13 +501,13 @@ impl<'a> Printer<'a> {
                         self.state.group_modes.insert_print_mode(id, PrintMode::Flat);
                     }
                 }
-                // No line break follows in the group, but the mode of the group may change before the end tag
-                // (the group printed in between): what it leaves on the indent stack after the group
-                FormatElement::Tag(Tag::StartIndentIfGroupBreaks(id)) => {
-                    self.start_indent_if_group_breaks(*id, element, indent_stack);
-                }
-                FormatElement::Tag(Tag::EndIndentIfGroupBreaks(id)) => {
-                    self.end_indent_if_group_breaks(*id, element, indent_stack);
+                // No line break in the group, and its group is not printed between its tags (`Analyzer::walk`),
+                // so the indent its start tag would push its end tag pops.
+                // The mode is read as on the normal path, which panics on an unknown group
+                FormatElement::Tag(
+                    Tag::StartIndentIfGroupBreaks(id) | Tag::EndIndentIfGroupBreaks(id),
+                ) => {
+                    self.state.group_modes.unwrap_print_mode(*id, element);
                 }
                 // Nothing to print when flat: they act on line breaks only, or end a scope.
                 // Listed, not `_`, as in `Analyzer::walk`: a new element has to be decided in both
@@ -550,30 +555,6 @@ impl<'a> Printer<'a> {
                     | Tag::StartHostPart(_),
                 ) => debug_assert!(false, "{element:?} in a group with a flat summary"),
             }
-        }
-    }
-
-    /// Indents if the group `id` is printed expanded.
-    fn start_indent_if_group_breaks(
-        &self,
-        id: GroupId,
-        element: &'a FormatElement,
-        indent_stack: &mut PrintIndentStack,
-    ) {
-        if self.state.group_modes.unwrap_print_mode(id, element) == PrintMode::Expanded {
-            indent_stack.indent(self.options.indent_style);
-        }
-    }
-
-    /// Ends the indent of [`Self::start_indent_if_group_breaks`], by the mode of the group `id` now.
-    fn end_indent_if_group_breaks(
-        &self,
-        id: GroupId,
-        element: &'a FormatElement,
-        indent_stack: &mut PrintIndentStack,
-    ) {
-        if self.state.group_modes.unwrap_print_mode(id, element) == PrintMode::Expanded {
-            indent_stack.pop();
         }
     }
 
@@ -2030,7 +2011,7 @@ mod tests {
         format_element::{
             Interned,
             flat::without_summaries,
-            tag::{Condition, Group},
+            tag::{Align, Condition, Group},
         },
         printer::PrintWidth,
         write,
@@ -3671,11 +3652,12 @@ two lines`,
         assert_eq!(printed.as_code(), "a\n  bc\n  d");
     }
 
-    /// The same group with an id printed twice, the second time inside a flat group with a summary
-    /// whose `indent_if_group_breaks` reads it: the indent the start tag pushed for the first mode stays
-    /// when the end tag reads the second, as on the normal path.
+    /// The same group with an id printed twice, the second time inside an `indent_if_group_breaks` on it
+    /// in an align, in a flat group: the indent the start tag pushed for the first mode stays
+    /// when the end tag reads the second, and the align's end pops it instead of its own.
+    /// The flat group has no summary, and prints element by element.
     #[test]
-    fn flat_group_keeps_the_indention_its_indent_if_group_breaks_leaves() {
+    fn indent_if_group_breaks_around_its_own_group_has_no_flat_summary() {
         let allocator = Allocator::default();
         let content = test_format_with(|f| {
             let id = f.state().group_id("g");
@@ -3692,9 +3674,11 @@ two lines`,
             f.write_element(FormatElement::Line(LineMode::HardWithoutExpand));
             f.write_element(reused.clone());
             f.write_element(FormatElement::Tag(Tag::StartGroup(Group::new())));
+            f.write_element(FormatElement::Tag(Tag::StartAlign(Align::new(3.try_into().unwrap()))));
             f.write_element(FormatElement::Tag(Tag::StartIndentIfGroupBreaks(id)));
             f.write_element(reused);
             f.write_element(FormatElement::Tag(Tag::EndIndentIfGroupBreaks(id)));
+            f.write_element(FormatElement::Tag(Tag::EndAlign));
             f.write_element(FormatElement::Tag(Tag::EndGroup));
             f.write_element(FormatElement::Tag(Tag::EndGroup));
             write!(f, [hard_line_break(), token("z")]);
@@ -3708,7 +3692,7 @@ two lines`,
 
         let printed = format_simple_with_options(&allocator, &content, options);
 
-        assert_eq!(printed.as_code(), "x\n123456789123456789\n  z");
+        assert_eq!(printed.as_code(), "x\n123456789123456789\n   z");
     }
 
     #[test]
