@@ -13404,7 +13404,7 @@ function constructJSStr(pos, ast) {
 }
 
 function constructOptionJSStr(pos, ast) {
-  if (ast.buffer[pos + 12] === 2) return null;
+  if (ast.buffer.int32[pos >> 2] === 0) return null;
   return constructJSStr(pos, ast);
 }
 
