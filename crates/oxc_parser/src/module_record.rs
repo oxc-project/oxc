@@ -436,6 +436,7 @@ impl<'a> ModuleRecordBuilder<'a> {
             local_name,
             is_type: match &decl.declaration {
                 ExportDefaultDeclarationKind::ClassDeclaration(class) => class.declare,
+                ExportDefaultDeclarationKind::FunctionDeclaration(func) => func.declare,
                 _ => decl.is_typescript_syntax(),
             },
         };
@@ -1073,6 +1074,35 @@ mod module_record_tests {
         let entry = &module_record.local_export_entries[0];
         assert_eq!(entry.local_name.name().unwrap().as_str(), "Foo");
         assert!(entry.export_name.is_default());
+        assert!(!entry.is_type);
+    }
+
+    #[test]
+    fn export_default_function_overload_signature() {
+        let allocator = Allocator::default();
+        for (source, expected) in [
+            // overload signature: a value, like the named form `export function f(): void;`
+            ("export default function h(a: string): void;", false),
+            // implementation
+            ("export default function h(a: unknown) {}", false),
+        ] {
+            let module_record = build(&allocator, source);
+            assert_eq!(module_record.local_export_entries.len(), 1, "{source}");
+            let entry = &module_record.local_export_entries[0];
+            assert!(entry.export_name.is_default());
+            assert_eq!(entry.is_type, expected, "{source}");
+        }
+    }
+
+    #[test]
+    fn export_default_bodyless_function_in_definition_file() {
+        let allocator = Allocator::default();
+        let source = "export default function g(): void;";
+        let ret = Source::from_str(source, SourceType::d_ts(), &allocator).parse();
+        let entry = &ret.module_record.local_export_entries[0];
+        assert_eq!(entry.local_name.name().unwrap().as_str(), "g");
+        assert!(entry.export_name.is_default());
+        // TypeScript gives a bodyless declaration a value meaning, like the named form.
         assert!(!entry.is_type);
     }
 }
