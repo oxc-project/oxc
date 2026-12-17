@@ -469,7 +469,8 @@ impl<'a> Analyzer<'a> {
                         if bits & MODE_MASK != 0 {
                             return Walk::Expands;
                         }
-                        if !self.indent_if_breaks.is_empty()
+                        let in_indent_if_breaks = !self.indent_if_breaks.is_empty();
+                        if in_indent_if_breaks
                             && group.id().is_some_and(|id| self.indent_if_breaks.contains(&id))
                         {
                             // The group of an open `indent_if_group_breaks`, printed between its tags:
@@ -479,7 +480,7 @@ impl<'a> Analyzer<'a> {
                         }
                         if let Some(len) = group.computed_len()
                             && ends_group_at(slice, i, len)
-                            && (self.indent_if_breaks.is_empty() || bits & NESTED_IDS == 0)
+                            && (!in_indent_if_breaks || bits & NESTED_IDS == 0)
                         {
                             i += len + 1;
                             flat.then_group(group, Flat::unpack(group));

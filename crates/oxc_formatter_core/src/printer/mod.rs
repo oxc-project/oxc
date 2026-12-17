@@ -1998,20 +1998,20 @@ mod tests {
     use oxc_allocator::{Allocator, ArenaVec};
 
     use crate::{
-        Document, Format, FormatElement, FormatState, IndentStyle, LineEnding, LineMode, PrintMode,
-        Printed, Printer, PrinterOptions, SimpleFormatContext, Tag, best_fitting,
+        Document, Format, FormatElement, FormatState, IndentStyle, LineEnding, PrintMode, Printed,
+        Printer, PrinterOptions, SimpleFormatContext, Tag, best_fitting,
         builders::{
             align, block_indent, dedent, dedent_to_root, embedded_root, empty_line,
             exact_line_breaks, group, hard_line_break, host_frame, host_part, if_group_breaks,
-            if_group_fits_on_line, indent, line_suffix, literal_line_break, mark_as_root,
-            prefix_align, soft_block_indent, soft_line_break, soft_line_break_or_space, space,
-            space_align, text, token,
+            if_group_fits_on_line, indent, indent_if_group_breaks, line_suffix, literal_line_break,
+            mark_as_root, prefix_align, soft_block_indent, soft_line_break,
+            soft_line_break_or_space, space, space_align, text, token,
         },
         format_args,
         format_element::{
             Interned,
             flat::without_summaries,
-            tag::{Align, Condition, Group},
+            tag::{Condition, Group},
         },
         printer::PrintWidth,
         write,
@@ -3661,36 +3661,24 @@ two lines`,
         let allocator = Allocator::default();
         let content = test_format_with(|f| {
             let id = f.state().group_id("g");
-            let reused = FormatElement::Interned(Interned::new(ArenaVec::from_iter_in(
+            let reused = f.intern(&group(&token("123456789")).with_group_id(Some(id))).unwrap();
+            let reused = test_format_with(|f| f.write_element(reused.clone()));
+            write!(
+                f,
                 [
-                    FormatElement::Tag(Tag::StartGroup(Group::new().with_id(Some(id)))),
-                    FormatElement::token("123456789"),
-                    FormatElement::Tag(Tag::EndGroup),
-                ],
-                &f.allocator(),
-            )));
-            f.write_element(FormatElement::Tag(Tag::StartGroup(Group::new())));
-            f.write_element(FormatElement::token("x"));
-            f.write_element(FormatElement::Line(LineMode::HardWithoutExpand));
-            f.write_element(reused.clone());
-            f.write_element(FormatElement::Tag(Tag::StartGroup(Group::new())));
-            f.write_element(FormatElement::Tag(Tag::StartAlign(Align::new(3.try_into().unwrap()))));
-            f.write_element(FormatElement::Tag(Tag::StartIndentIfGroupBreaks(id)));
-            f.write_element(reused);
-            f.write_element(FormatElement::Tag(Tag::EndIndentIfGroupBreaks(id)));
-            f.write_element(FormatElement::Tag(Tag::EndAlign));
-            f.write_element(FormatElement::Tag(Tag::EndGroup));
-            f.write_element(FormatElement::Tag(Tag::EndGroup));
-            write!(f, [hard_line_break(), token("z")]);
+                    group(&format_args!(
+                        token("x"),
+                        hard_line_break().without_expand_parent(),
+                        reused,
+                        group(&align(3, &indent_if_group_breaks(&reused, id))),
+                    )),
+                    hard_line_break(),
+                    token("z")
+                ]
+            );
         });
-        let options = PrinterOptions {
-            print_width: PrintWidth::new(8),
-            indent_style: IndentStyle::Space,
-            indent_width: 2.try_into().unwrap(),
-            line_ending: LineEnding::Lf,
-        };
 
-        let printed = format_simple_with_options(&allocator, &content, options);
+        let printed = format_simple_with_options(&allocator, &content, narrow_options());
 
         assert_eq!(printed.as_code(), "x\n123456789123456789\n   z");
     }
