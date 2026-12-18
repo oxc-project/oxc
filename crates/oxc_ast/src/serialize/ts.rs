@@ -54,12 +54,15 @@ impl ESTree for ExpressionStatementDirective<'_, '_> {
         declare = DESER[bool](POS_OFFSET.declare);
 
     var previousParent = parent;
-    var withClause = DESER[Option<Box<WithClause>>](POS_OFFSET.attributes);
+    var withClausePos = DESER[i32](POS_OFFSET.attributes);
+    var attributes = withClausePos === 0
+        ? null
+        : DESER[Vec<ImportAttribute>](withClausePos + OFFSET<WithClause>.with_entries);
     var body = DESER[Option<Box<TSModuleBlock>>](POS_OFFSET.body);
     var node = parent = {
         type: 'TSModuleDeclaration',
         id: null,
-        ...(withClause !== null && { attributes: withClause.attributes }),
+        ...(attributes !== null && { attributes }),
         ...(body !== null && { body }),
         kind: 'module',
         declare,
@@ -71,9 +74,9 @@ impl ESTree for ExpressionStatementDirective<'_, '_> {
     };
 
     node.id = DESER[StringLiteral](POS_OFFSET.id);
-    if (withClause !== null) {
+    if (attributes !== null) {
         if (PARENT) {
-            for (var attribute of withClause.attributes) attribute.parent = node;
+            for (var attribute of attributes) attribute.parent = node;
         }
     }
     if (body !== null) {

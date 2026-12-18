@@ -24,8 +24,15 @@ macro_rules! dummy_estree_impl {
 #[estree(
     ts_type = "Dummy",
     raw_deser = "
-        var nameSpan = DESER[NameSpan](POS);
-        { kind: 'Name', name: nameSpan.value, start: nameSpan.start, end: nameSpan.end, ...(RANGE && { range: nameSpan.range }) }
+        var start, end, value = {
+            kind: 'Name',
+            name: null,
+            start: start = DESER[i32](POS_OFFSET<NameSpan>.span.start),
+            end: end = DESER[i32](POS_OFFSET<NameSpan>.span.end),
+            ...(RANGE && { range: [start, end] }),
+        };
+        value.name = DESER[Str](POS_OFFSET<NameSpan>.name);
+        value
     "
 )]
 pub struct ImportOrExportNameName<'a, 'b>(#[expect(dead_code)] pub &'b NameSpan<'a>);
@@ -37,8 +44,15 @@ dummy_estree_impl!(ImportOrExportNameName<'_, '_>);
 #[estree(
     ts_type = "Dummy",
     raw_deser = "
-        var nameSpan = DESER[NameSpan](POS);
-        { kind: 'Default', name: nameSpan.value, start: nameSpan.start, end: nameSpan.end, ...(RANGE && { range: nameSpan.range }) }
+        var start, end, value = {
+            kind: 'Default',
+            name: null,
+            start: start = DESER[i32](POS_OFFSET<NameSpan>.span.start),
+            end: end = DESER[i32](POS_OFFSET<NameSpan>.span.end),
+            ...(RANGE && { range: [start, end] }),
+        };
+        value.name = DESER[Str](POS_OFFSET<NameSpan>.name);
+        value
     "
 )]
 pub struct ExportLocalNameDefault<'a, 'b>(#[expect(dead_code)] pub &'b NameSpan<'a>);
@@ -60,8 +74,8 @@ dummy_estree_impl!(ExportNameNull);
 #[estree(
     ts_type = "Dummy",
     raw_deser = "
-        var { start, end } = DESER[Span](POS);
-        { kind: 'Default', name: null, start, end, ...(RANGE && { range: [start, end] }) }
+        var start, end;
+        { kind: 'Default', name: null, start: start = DESER[i32](POS_OFFSET<Span>.start), end: end = DESER[i32](POS_OFFSET<Span>.end), ...(RANGE && { range: [start, end] }) }
     "
 )]
 pub struct ImportOrExportNameDefault<'b>(#[expect(dead_code)] pub &'b Span);
@@ -73,8 +87,8 @@ dummy_estree_impl!(ImportOrExportNameDefault<'_>);
 #[estree(
     ts_type = "Dummy",
     raw_deser = "
-        var { start, end } = DESER[Span](POS);
-        { kind: 'Source', name: null, start, end, ...(RANGE && { range: [start, end] }) }
+        var start, end;
+        { kind: 'Source', name: null, start: start = DESER[i32](POS_OFFSET<Span>.start), end: end = DESER[i32](POS_OFFSET<Span>.end), ...(RANGE && { range: [start, end] }) }
     "
 )]
 pub struct ImportOrExportNameSource<'b>(#[expect(dead_code)] pub &'b Span);

@@ -54,12 +54,22 @@ impl ESTree for JSXOpeningElementSelfClosing<'_, '_> {
 /// Serializer for `IdentifierReference` variant of `JSXElementName` and `JSXMemberExpressionObject`.
 ///
 /// Convert to `JSXIdentifier`.
+///
+/// All variants of those enums are boxed, so `POS` is position of the `IdentifierReference`.
 #[ast_meta]
 #[estree(
     ts_type = "JSXIdentifier",
     raw_deser = "
-        var ident = DESER[Box<IdentifierReference>](POS);
-        { type: 'JSXIdentifier', name: ident.name, start: ident.start, end: ident.end, ...(RANGE && { range: ident.range }), ...(PARENT && { parent }) }
+        var start, end, ident = {
+            type: 'JSXIdentifier',
+            name: null,
+            start: start = DESER[i32](POS_OFFSET<IdentifierReference>.span.start),
+            end: end = DESER[i32](POS_OFFSET<IdentifierReference>.span.end),
+            ...(RANGE && { range: [start, end] }),
+            ...(PARENT && { parent }),
+        };
+        ident.name = DESER[Ident](POS_OFFSET<IdentifierReference>.name);
+        ident
     "
 )]
 pub struct JSXElementIdentifierReference<'a, 'b>(pub &'b IdentifierReference<'a>);
@@ -78,12 +88,14 @@ impl ESTree for JSXElementIdentifierReference<'_, '_> {
 /// Serializer for `ThisExpression` variant of `JSXElementName` and `JSXMemberExpressionObject`.
 ///
 /// Convert to `JSXIdentifier`.
+///
+/// All variants of those enums are boxed, so `POS` is position of the `ThisExpression`.
 #[ast_meta]
 #[estree(
     ts_type = "JSXIdentifier",
     raw_deser = "
-        var thisExpr = DESER[Box<ThisExpression>](POS);
-        { type: 'JSXIdentifier', name: 'this', start: thisExpr.start, end: thisExpr.end, ...(RANGE && { range: thisExpr.range }), ...(PARENT && { parent }) }
+        var start, end;
+        { type: 'JSXIdentifier', name: 'this', start: start = DESER[i32](POS_OFFSET<ThisExpression>.span.start), end: end = DESER[i32](POS_OFFSET<ThisExpression>.span.end), ...(RANGE && { range: [start, end] }), ...(PARENT && { parent }) }
     "
 )]
 pub struct JSXElementThisExpression<'b>(pub &'b ThisExpression);

@@ -785,8 +785,8 @@ impl ESTree for ImportDeclarationSpecifiers<'_, '_> {
 #[estree(
     ts_type = "Array<ImportAttribute>",
     raw_deser = "
-        var withClause = DESER[Option<Box<WithClause>>](POS_OFFSET.with_clause);
-        withClause === null ? [] : withClause.attributes
+        var withClausePos = DESER[i32](POS_OFFSET.with_clause);
+        withClausePos === 0 ? [] : DESER[Vec<ImportAttribute>](withClausePos + OFFSET<WithClause>.with_entries)
     "
 )]
 pub struct ImportDeclarationWithClause<'a, 'b>(pub &'b ImportDeclaration<'a>);
@@ -805,8 +805,8 @@ impl ESTree for ImportDeclarationWithClause<'_, '_> {
 #[estree(
     ts_type = "Array<ImportAttribute>",
     raw_deser = "
-        var withClause = DESER[Option<Box<WithClause>>](POS_OFFSET.with_clause);
-        withClause === null ? [] : withClause.attributes
+        var withClausePos = DESER[i32](POS_OFFSET.with_clause);
+        withClausePos === 0 ? [] : DESER[Vec<ImportAttribute>](withClausePos + OFFSET<WithClause>.with_entries)
     "
 )]
 pub struct ExportFromDeclarationWithClause<'a, 'b>(pub &'b ExportFromDeclaration<'a>);
@@ -840,8 +840,8 @@ impl ESTree for ExportDeclarationExportKind<'_, '_> {
 #[estree(
     ts_type = "Array<ImportAttribute>",
     raw_deser = "
-        var withClause = DESER[Option<Box<WithClause>>](POS_OFFSET.with_clause);
-        withClause === null ? [] : withClause.attributes
+        var withClausePos = DESER[i32](POS_OFFSET.with_clause);
+        withClausePos === 0 ? [] : DESER[Vec<ImportAttribute>](withClausePos + OFFSET<WithClause>.with_entries)
     "
 )]
 pub struct ExportAllDeclarationWithClause<'a, 'b>(pub &'b ExportAllDeclaration<'a>);

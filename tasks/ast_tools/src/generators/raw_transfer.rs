@@ -1195,13 +1195,11 @@ fn generate_enum(
         // Hoist the single pointer load before the switch when every variant is a `Box` / `Pointer`,
         // avoiding repeated pointer loads across multiple switch arms.
         // The function's param is then `enumPos`, and the pointer is loaded into `pos`, so in all
-        // switch arms `pos` is the position of the boxed value.
+        // switch arms (including `POS` in converters for the variants) `pos` is the position of
+        // the boxed value.
         let all_boxed = variants.len() >= 2
             && variants.iter().all(|variant| {
-                variant.estree.via.is_none()
-                    && variant
-                        .field_type(schema)
-                        .is_some_and(|ty| boxed_inner_type(ty, schema).is_some())
+                variant.field_type(schema).is_some_and(|ty| boxed_inner_type(ty, schema).is_some())
             });
 
         let mut switch_cases = String::new();
@@ -1209,9 +1207,9 @@ fn generate_enum(
             write_it!(switch_cases, "case {}: ", variant.discriminant);
 
             if let Some(converter_name) = &variant.estree.via {
-                let ret =
-                    apply_converter_for_enum(converter_name, payload_offset, enum_payloads, schema)
-                        .unwrap();
+                let offset = if all_boxed { 0 } else { payload_offset };
+                let ret = apply_converter_for_enum(converter_name, offset, enum_payloads, schema)
+                    .unwrap();
                 switch_cases.push_str(&ret);
             } else if let Some(variant_type) = variant.field_type(schema) {
                 let (deser, _) = if all_boxed {

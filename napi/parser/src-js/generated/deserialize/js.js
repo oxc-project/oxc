@@ -2382,10 +2382,10 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
       },
       specifiers = deserializeOptionVecImportDeclarationSpecifier(pos + 16);
     specifiers === null && (specifiers = []);
-    var withClause = deserializeOptionBoxWithClause(pos + 88);
+    var withClausePos = int32[pos32 + 22];
     node.specifiers = specifiers;
     node.source = deserializeStringLiteral(pos + 40);
-    node.attributes = withClause === null ? [] : withClause.attributes;
+    node.attributes = withClausePos === 0 ? [] : deserializeVecImportAttribute(withClausePos + 16);
     return node;
   },
   deserializeImportDeclarationSpecifier = (enumPos) => {
@@ -2438,10 +2438,6 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
       };
     node.local = deserializeBindingIdentifier(pos + 16);
     return node;
-  },
-  deserializeWithClause = (pos) => {
-    var attributes = deserializeVecImportAttribute(pos + 16);
-    return { attributes };
   },
   deserializeImportAttribute = (pos) => {
     var { int32 } = STATE,
@@ -2509,10 +2505,10 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         start: int32[pos32],
         end: int32[pos32 + 1],
       },
-      withClause = deserializeOptionBoxWithClause(pos + 88);
+      withClausePos = int32[pos32 + 22];
     node.specifiers = deserializeVecExportSpecifier(pos + 16);
     node.source = deserializeStringLiteral(pos + 40);
-    node.attributes = withClause === null ? [] : withClause.attributes;
+    node.attributes = withClausePos === 0 ? [] : deserializeVecImportAttribute(withClausePos + 16);
     return node;
   },
   deserializeExportDefaultDeclaration = (pos) => {
@@ -2538,10 +2534,10 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         start: int32[pos32],
         end: int32[pos32 + 1],
       },
-      withClause = deserializeOptionBoxWithClause(pos + 120);
+      withClausePos = int32[pos32 + 30];
     node.exported = deserializeOptionModuleExportName(pos + 16);
     node.source = deserializeStringLiteral(pos + 72);
-    node.attributes = withClause === null ? [] : withClause.attributes;
+    node.attributes = withClausePos === 0 ? [] : deserializeVecImportAttribute(withClausePos + 16);
     return node;
   },
   deserializeExportSpecifier = (pos) => {
@@ -2899,31 +2895,31 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
       end: int32[pos32 + 1],
     };
   },
-  deserializeJSXElementName = (pos) => {
+  deserializeJSXElementName = (enumPos) => {
     var { int32 } = STATE,
-      pos32 = pos >> 2;
-    switch (STATE.uint8[pos]) {
+      pos = int32[(enumPos >> 2) + 2];
+    switch (STATE.uint8[enumPos]) {
       case 0:
-        return deserializeJSXIdentifier(int32[pos32 + 2]);
+        return deserializeJSXIdentifier(pos);
       case 1:
-        var ident = deserializeIdentifierReference(int32[pos32 + 2]);
-        return {
+        var ident = {
           type: "JSXIdentifier",
-          name: ident.name,
-          start: ident.start,
-          end: ident.end,
+          name: null,
+          start: int32[pos >> 2],
+          end: int32[(pos >> 2) + 1],
         };
+        ident.name = deserializeStr(pos + 16);
+        return ident;
       case 2:
-        return deserializeJSXNamespacedName(int32[pos32 + 2]);
+        return deserializeJSXNamespacedName(pos);
       case 3:
-        return deserializeJSXMemberExpression(int32[pos32 + 2]);
+        return deserializeJSXMemberExpression(pos);
       case 4:
-        var thisExpr = deserializeThisExpression(int32[pos32 + 2]);
         return {
           type: "JSXIdentifier",
           name: "this",
-          start: thisExpr.start,
-          end: thisExpr.end,
+          start: int32[pos >> 2],
+          end: int32[(pos >> 2) + 1],
         };
       default:
         return null;
@@ -2957,27 +2953,27 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
     node.property = deserializeJSXIdentifier(pos + 32);
     return node;
   },
-  deserializeJSXMemberExpressionObject = (pos) => {
+  deserializeJSXMemberExpressionObject = (enumPos) => {
     var { int32 } = STATE,
-      pos32 = pos >> 2;
-    switch (STATE.uint8[pos]) {
+      pos = int32[(enumPos >> 2) + 2];
+    switch (STATE.uint8[enumPos]) {
       case 0:
-        var ident = deserializeIdentifierReference(int32[pos32 + 2]);
-        return {
+        var ident = {
           type: "JSXIdentifier",
-          name: ident.name,
-          start: ident.start,
-          end: ident.end,
+          name: null,
+          start: int32[pos >> 2],
+          end: int32[(pos >> 2) + 1],
         };
+        ident.name = deserializeStr(pos + 16);
+        return ident;
       case 1:
-        return deserializeJSXMemberExpression(int32[pos32 + 2]);
+        return deserializeJSXMemberExpression(pos);
       case 2:
-        var thisExpr = deserializeThisExpression(int32[pos32 + 2]);
         return {
           type: "JSXIdentifier",
           name: "this",
-          start: thisExpr.start,
-          end: thisExpr.end,
+          start: int32[pos >> 2],
+          end: int32[(pos >> 2) + 1],
         };
       default:
         return null;
@@ -4122,12 +4118,13 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
       start = int32[pos32],
       end = int32[pos32 + 1],
       declare = STATE.uint8[pos + 80] !== 0,
-      withClause = deserializeOptionBoxWithClause(pos + 64),
+      withClausePos = int32[pos32 + 16],
+      attributes = withClausePos === 0 ? null : deserializeVecImportAttribute(withClausePos + 16),
       body = deserializeOptionBoxTSModuleBlock(pos + 72),
       node = {
         type: "TSModuleDeclaration",
         id: null,
-        ...(withClause !== null && { attributes: withClause.attributes }),
+        ...(attributes !== null && { attributes }),
         ...(body !== null && { body }),
         kind: "module",
         declare,
@@ -4637,15 +4634,18 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
     };
   },
   deserializeImportImportName = (pos) => {
+    var { int32 } = STATE,
+      pos32 = pos >> 2;
     switch (STATE.uint8[pos]) {
       case 0:
-        var nameSpan = deserializeNameSpan(pos + 8);
-        return {
+        var value = {
           kind: "Name",
-          name: nameSpan.value,
-          start: nameSpan.start,
-          end: nameSpan.end,
+          name: null,
+          start: int32[pos32 + 2],
+          end: int32[pos32 + 3],
         };
+        value.name = deserializeStr(pos + 16);
+        return value;
       case 1:
         return {
           kind: "NamespaceObject",
@@ -4654,20 +4654,18 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
           end: null,
         };
       case 2:
-        var { start, end } = deserializeSpan(pos + 8);
         return {
           kind: "Default",
           name: null,
-          start,
-          end,
+          start: int32[pos32 + 2],
+          end: int32[pos32 + 3],
         };
       case 3:
-        var { start, end } = deserializeSpan(pos + 8);
         return {
           kind: "Source",
           name: null,
-          start,
-          end,
+          start: int32[pos32 + 2],
+          end: int32[pos32 + 3],
         };
       default:
         return null;
@@ -4691,15 +4689,18 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
     };
   },
   deserializeExportImportName = (pos) => {
+    var { int32 } = STATE,
+      pos32 = pos >> 2;
     switch (STATE.uint8[pos]) {
       case 0:
-        var nameSpan = deserializeNameSpan(pos + 8);
-        return {
+        var value = {
           kind: "Name",
-          name: nameSpan.value,
-          start: nameSpan.start,
-          end: nameSpan.end,
+          name: null,
+          start: int32[pos32 + 2],
+          end: int32[pos32 + 3],
         };
+        value.name = deserializeStr(pos + 16);
+        return value;
       case 1:
         return {
           kind: "All",
@@ -4722,34 +4723,35 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
           end: null,
         };
       case 4:
-        var { start, end } = deserializeSpan(pos + 8);
         return {
           kind: "Source",
           name: null,
-          start,
-          end,
+          start: int32[pos32 + 2],
+          end: int32[pos32 + 3],
         };
       default:
         return null;
     }
   },
   deserializeExportExportName = (pos) => {
+    var { int32 } = STATE,
+      pos32 = pos >> 2;
     switch (STATE.uint8[pos]) {
       case 0:
-        var nameSpan = deserializeNameSpan(pos + 8);
-        return {
+        var value = {
           kind: "Name",
-          name: nameSpan.value,
-          start: nameSpan.start,
-          end: nameSpan.end,
+          name: null,
+          start: int32[pos32 + 2],
+          end: int32[pos32 + 3],
         };
+        value.name = deserializeStr(pos + 16);
+        return value;
       case 1:
-        var { start, end } = deserializeSpan(pos + 8);
         return {
           kind: "Default",
           name: null,
-          start,
-          end,
+          start: int32[pos32 + 2],
+          end: int32[pos32 + 3],
         };
       case 2:
         return {
@@ -4763,23 +4765,27 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
     }
   },
   deserializeExportLocalName = (pos) => {
+    var { int32 } = STATE,
+      pos32 = pos >> 2;
     switch (STATE.uint8[pos]) {
       case 0:
-        var nameSpan = deserializeNameSpan(pos + 8);
-        return {
+        var value = {
           kind: "Name",
-          name: nameSpan.value,
-          start: nameSpan.start,
-          end: nameSpan.end,
+          name: null,
+          start: int32[pos32 + 2],
+          end: int32[pos32 + 3],
         };
+        value.name = deserializeStr(pos + 16);
+        return value;
       case 1:
-        var nameSpan = deserializeNameSpan(pos + 8);
-        return {
+        var value = {
           kind: "Default",
-          name: nameSpan.value,
-          start: nameSpan.start,
-          end: nameSpan.end,
+          name: null,
+          start: int32[pos32 + 2],
+          end: int32[pos32 + 3],
         };
+        value.name = deserializeStr(pos + 16);
+        return value;
       case 2:
         return {
           kind: "None",
@@ -5294,11 +5300,6 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
   },
   deserializeOptionVecImportDeclarationSpecifier = (pos) =>
     STATE.int32[pos >> 2] === 0 ? null : deserializeVecImportDeclarationSpecifier(pos),
-  deserializeOptionBoxWithClause = (pos) => {
-    var { int32 } = STATE,
-      pos32 = pos >> 2;
-    return int32[pos32] === 0 ? null : deserializeWithClause(int32[pos32]);
-  },
   deserializeVecImportAttribute = (pos) => {
     var { int32 } = STATE,
       pos32 = pos >> 2,
