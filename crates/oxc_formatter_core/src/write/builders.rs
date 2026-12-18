@@ -284,11 +284,15 @@ pub fn text(text: &str) -> Text<'_> {
     Text { text, width: None, expand_parent: true }
 }
 
-/// Creates a text from a dynamic string that contains no whitespace characters
+/// Creates a text from a dynamic string that contains no tab or line break.
+///
+/// Those are the characters the width measure handles apart (`TextWidth::from_text`),
+/// so its width is the plain display width.
+/// Other ASCII whitespace may be in it: a JSX word holds a form feed, which JSX does not split at.
 pub fn text_without_whitespace(text: &str) -> Text<'_> {
     debug_assert!(
-        text.as_bytes().iter().all(|&b| !b.is_ascii_whitespace()),
-        "The content '{text}' contains whitespace characters but text must not contain any whitespace characters."
+        text.as_bytes().iter().all(|&b| !matches!(b, b'\t' | b'\n' | b'\r')),
+        "The content '{text}' contains a tab or a line break, which text without whitespace must not contain."
     );
     Text { text, width: Some(TextWidth::from_non_whitespace_str(text)), expand_parent: true }
 }
@@ -1020,7 +1024,7 @@ impl<C> Format<'_, C> for ExpandParent {
 ///
 /// NOTE: A conditional tag is NOT an expansion boundary.
 /// An expanding element inside the content (a hard line break above all) expands
-/// the enclosing groups at build time (see `Document::propagate_expand`) even when the branch is never printed.
+/// the enclosing groups (the printer's group analysis, `format_element/flat.rs`) even when the branch is never printed.
 ///
 /// Prettier's `ifBreak` bodies don't have this problem only because they typically sit inside a `conditionalGroup`,
 /// whose boundary swallows the propagation;

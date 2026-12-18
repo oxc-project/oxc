@@ -16,21 +16,17 @@ impl<'a, C> Formatted<'a, C> {
         &self.document
     }
 
-    /// Consumes `self` and returns the finalized document:
-    /// group expansion is propagated across the whole IR, including any embedded IR merged into it.
+    /// Consumes `self` and returns the document, for consumers that use the IR directly, such as Prettier Doc conversion.
     ///
-    /// [`Self::print`] finalizes the document. Consumers that use the IR directly,
-    /// such as Prettier Doc conversion, should call this after merging embedded IR.
+    /// Group expansion is left to the consumer, as [`Self::print`] leaves it to the printer, which decides it per group.
+    /// A Prettier Doc gets a `break-parent` for each element that expands its group, which Prettier propagates itself.
     pub fn into_final_document(self) -> Document<'a> {
-        self.document.propagate_expand();
         self.document
     }
 }
 
 impl<C: FormatContext> Formatted<'_, C> {
     /// Prints the formatted document to a string.
-    ///
-    /// Finalizes the document first (see [`Self::into_final_document`]).
     ///
     /// # Errors
     /// Returns `PrintError` if the document contains invalid structure.

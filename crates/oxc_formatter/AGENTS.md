@@ -173,7 +173,7 @@ An own-line comment defers to the next leading pass and crosses only already-pri
 
 The only comment that stays before the `;` sits inside source parens that survive in the output;
 which parens survive is the keeps table in `print/semicolon.rs` (`keeps_trailing_comment_inside_parens`, prettier#19263), a measured compat table.
-The content bound for the move is the chain-leaf walk there (`assignment_chain_leaf_end`).
+The content bound for the move is the right edge walk there (`right_edge_leaf_end`).
 
 Site specifics: return/throw's same-line-prefix dangling split (`ReturnAndThrowStatement`),
 and the single-statement-body escape for deferred own-line comments in `Comments::get_trailing_comments` (`if (1) foo\n// c\n;`).
@@ -272,6 +272,9 @@ The second line of each item is the drift symptom.
 - keeps table: `keeps_trailing_comment_inside_parens` (statement side) ⇄ `write_trailing_comments_inside_parens` (expression side),
   plus its arrow-body slice `arrow_body_keeps_trailing_comment_inside_parens`
   - a comment silently lands elsewhere
+- right edge walk: `right_edge_leaf_end` (the content end above, `container_inlines`) ⇄ the printers leaving their right edge child's comments to the outermost trailing pass
+  (`write_right_edge` on a conditional's alternate, a binary's right operand and an arrow's expression body)
+  - a line comment in dropped parens breaks a group on the first pass only (not a fixpoint)
 - terminator set: `Comments::has_semicolon_or_closing_paren_in_range` (does the run move) ⇄ `lines_after_skipping_terminators` (deferred break measurement)
   - a deferred comment's blank lines miscounted
 - suppressed content end: `suppressed_statement_content_end` ⇄ the reprint's `;` sites (`FormatContentWithSemicolon` / `OptionalSemicolon`);
@@ -314,6 +317,17 @@ Meant to be fixed, deferred (FORMATTER_POLICY "Fixing").
 - An own-line block comment before a conditional's `?` (`cond` + break + `/* c */` + break + `? a : b`) prints after the `?` with the consequent on the next line, then joins on a second pass: not a fixpoint (Prettier too)
 - A trailing comment in a short JSX arrow body's parens (`x = (a) => (<div /> /* c */)`) or a `;`-less return argument whose parenthesized binary fits flat
   settles only on the second pass, not a fixpoint (shared with upstream): whether the parens survive is a group-fit decision, unknown when the content end is chosen (DIVERGENCES.md#paren-comment-fixpoint)
+- A line comment moved behind the `;` from dropped parens joins a line comment already there, merging two comments into one (Prettier too):
+  `x = (b // inner` + break + `); // outer` -> `x = b; // inner // outer`, a `return` argument too.
+  The fix keeps a break between them (the moved one, or the one already there, goes own-line)
+- A line comment in an arrow's assignment body parens (`x = () => (a = b // c` + break + `);`) prints outside the kept parens and breaks after `=>` on the first pass only, not a fixpoint (Prettier is stable there):
+  the right edge walk stops at that body per the keeps table (`arrow_body_keeps_trailing_comment_inside_parens`), which holds for block comments only
+- The right edge walk (`right_edge_leaf_end`) does not go into a TS `as` / `satisfies` type, and nothing handles the left edge,
+  so a line comment there settles only on the second pass, not a fixpoint (Prettier too):
+  `y = a + (b as (T // c` + break + `));` breaks after `y =`, `{(` + break + `// c` + break + `a) + b}` glues `a + b` after the comment in the container
+- A comment in dropped parens inside parens a node prints of its own stays inside them (`write_right_edge`), then moves past them on the second pass (Prettier too):
+  `(a + (b /* c */)).c` -> `(a + b /* c */).c` -> `(a + b) /* c */.c`.
+  Moving it on the first pass is right only where nothing outside moves it again: a `return`'s parens or a `;` do (`return !!(a & (b /* c */))` would not settle)
 
 ### Layout
 

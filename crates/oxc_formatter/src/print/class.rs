@@ -22,8 +22,7 @@ use crate::{
             function_content_end, function_signature_end, should_group_function_parameters,
         },
         semicolon::{
-            OptionalSemicolon, assignment_chain_leaf_end,
-            trailing_comments_to_move_behind_semicolon,
+            OptionalSemicolon, right_edge_leaf_end, trailing_comments_to_move_behind_semicolon,
         },
     },
     utils::{
@@ -648,7 +647,7 @@ impl FormatClassElementWithSemicolon<'_, '_> {
         Some(
             value
                 .as_ref()
-                .map(|value| assignment_chain_leaf_end(value, f))
+                .map(|value| right_edge_leaf_end(value, f))
                 .or_else(|| type_annotation.as_ref().map(|ta| ta.span.end))
                 .unwrap_or_else(|| key.span().end),
         )
