@@ -800,12 +800,11 @@ fn pure_comment_before_parentheses() {
         let source = format!("function a() {{ console.log('a'); return {{ b: 1 }} }} {source}");
         test_options_with_and_without_parens(&source, "", &options);
     }
-    // Otherwise the annotation is ignored, and codegen no longer prints it.
     for (source, expected) in [
-        ("/*#__PURE__*/ (a().b);", "a().b;"),
-        ("/*#__PURE__*/ (a().b).c;", "a().b.c;"),
-        ("/*#__PURE__*/ ((a().b));", "a().b;"),
-        ("/*#__PURE__*/ (a?.().b);", "a?.().b;"),
+        ("/*#__PURE__*/ (a().b);", "a().b;\n/*#__PURE__*/"),
+        ("/*#__PURE__*/ (a().b).c;", "a().b.c;\n/*#__PURE__*/"),
+        ("/*#__PURE__*/ ((a().b));", "a().b;\n/*#__PURE__*/"),
+        ("/*#__PURE__*/ (a?.().b);", "a?.().b;\n/*#__PURE__*/"),
     ] {
         test_options_with_and_without_parens(source, expected, &options);
     }

@@ -3,6 +3,80 @@ use crate::{
     tester::{test, test_same},
 };
 
+#[test]
+fn test_comments_preserved_once_and_idempotent() {
+    use oxc_allocator::Allocator;
+    use oxc_codegen::Codegen;
+    use oxc_parser::Source;
+    use oxc_span::SourceType;
+
+    fn print_and_collect_comments(source: &str, minify: bool) -> (String, Vec<&str>) {
+        let allocator = Allocator::default();
+        let ret = Source::from_str(source, SourceType::tsx(), &allocator).parse();
+        assert!(ret.diagnostics.is_empty(), "Invalid source: {source}");
+        let mut comments: Vec<_> =
+            ret.program.comments.iter().map(|comment| comment.span.source_text(source)).collect();
+        comments.sort_unstable();
+        let mut options = crate::default_options();
+        options.minify = minify;
+        let code = Codegen::new().with_options(options).build(&ret.program).code;
+        (code, comments)
+    }
+
+    for source in [
+        "export /* keep */ default /* value */ 1; // trailing",
+        "'use strict'; var _defer; /* istanbul ignore file */\nif (next) run();",
+        "foo(); // v8 ignore file\nbar();",
+        "switch (x) { case 1: a(); b(); // fall through\ndefault: c(); // last\n}",
+        "/*0*/async /*1*/ function /*2*/ * /*3*/foo(/*4*/ a /*5*/, /*6*/) /*7*/ { /*8*/ }",
+        "/* same */ /* same */",
+        "const a = [,, /* hole */, /* last */];",
+        "a / /* @__PURE__ */ fn();",
+        "async (//line\nx) => x;",
+        "function f(){return /* before */ (() => 1);}",
+        "function f(){return (// #__NO_SIDE_EFFECTS__\n() => {});}",
+        "function f(){return (// #__NO_SIDE_EFFECTS__\nfunction() {})();}",
+        "function f(){return (// #__KEY__\n\"x\") + 1;}",
+        "function f(){return (// #__KEY__\n\"x\");}",
+        "function* f(){yield (// line\nx); throw (// #__PURE__\n/* inner */ foo());}",
+        "a = (b + c /* inner */) /* outer */ * d;",
+        "const x = (/* inner */ a /* left */ + // right\nb) /* outer */;",
+        "obj /* receiver */ ?.method(/* empty */); // trailing",
+        "type T = Box</* arg */ A | /* union */ B /* end */>;",
+        "const x = value /* before */ as /* type */ T satisfies /* constraint */ U;",
+        "const el = <Box /* attr */ id={/* value */ x}>{/* child */}</Box>;",
+    ] {
+        for minify in [false, true] {
+            let (first, original) = print_and_collect_comments(source, minify);
+            let (second, printed) = print_and_collect_comments(&first, minify);
+            assert_eq!(printed, original, "for source: {source}\noutput: {first}");
+            assert_eq!(first, second, "for source: {source}");
+        }
+    }
+    test("function f(){return (// c\nx);}", "function f() {\n\treturn (\n\t// c\n\tx);\n}\n");
+    test("export /* keep */ default 1; // trailing", "/* keep */ export default 1;\n// trailing\n");
+}
+
+#[test]
+fn only_drop_comments_on_removed_nodes() {
+    use oxc_allocator::Allocator;
+    use oxc_codegen::Codegen;
+    use oxc_parser::Source;
+    use oxc_semantic::SemanticBuilder;
+    use oxc_span::SourceType;
+
+    let allocator = Allocator::default();
+    let source = "// gone\nconst dead = /* #__PURE__ */ f(); enum F { A /* live */ = 1 }";
+    let mut program = Source::from_str(source, SourceType::ts(), &allocator).parse().program;
+    program.body.remove(0);
+    let code = Codegen::new().build(&program).code;
+    assert!(!code.contains("gone"));
+    assert!(!code.contains("PURE"));
+    assert_eq!(code.matches("/* live */").count(), 1);
+    SemanticBuilder::new().with_build_nodes(true).build(&program);
+    assert_eq!(Codegen::new().build(&program).code, code);
+}
+
 // A leading comment inside a `pife` arrow alternate of a `?:` must stay
 // inside the paren wrap on every codegen pass; otherwise the parser re-
 // anchors the shifted comment and the next pass drops it.
@@ -36,8 +110,6 @@ fn test_line_comment_after_conditional_colon() {
     test_idempotency("x = (_a = a) === null || _a === void 0 ? void 0 : // c1\n// c2\n_a.b();");
 }
 
-// A comment at the end of a line after code is a trailing comment on reparse, and dropped.
-// So a comment group that would break the line after such a comment starts on a new line.
 #[test]
 fn test_comments_not_stranded_at_line_end() {
     // A break before a legal comment.
@@ -61,7 +133,6 @@ fn test_comments_on_nested_parenthesized_operand() {
         "x = a ? undefined : /** @type {A} */ (\n\t/** @type {B} */ (expression).range\n);";
     test(source, "x = a ? undefined : \n/** @type {A} */\n/** @type {B} */ expression.range;\n");
     test_idempotency(source);
-    // The conditional consequent prints only annotation comments, via a separate paren walk.
     test_idempotency(
         "x = a ? /* istanbul ignore next */ (\n\t/* istanbul ignore next */ (expression).range\n) : b;",
     );
@@ -99,7 +170,7 @@ fn test_comments_before_expression_operands() {
     );
     test(
         "condition ?\n  /* v8 ignore next */ uncovered() :\n  coveredAlternate();",
-        "condition ? \n/* v8 ignore next */ uncovered() : coveredAlternate();\n",
+        "condition ?\n/* v8 ignore next */ uncovered() : coveredAlternate();\n",
     );
     test(
         "const value = { aFunction: /* istanbul ignore next */ () => {} };",
@@ -238,16 +309,13 @@ fn test_minify_comment_glue_idempotency() {
     );
 }
 
-// Normal-comment groups must NOT be printed before a logical RHS: the minifier
-// merges statements into logical right-hand sides (`if(a)x;if(b)x;` ->
-// `if(a||(b,..))x`), which can anchor a removed statement's banner comments at
-// the RHS span start; printing them mid-expression breaks minify idempotency
-// (minifier_test262 `language/asi/S7.9_A5.8_T1.js`). Only annotation-bearing
-// groups (coverage directives etc.) are printed.
 #[test]
-fn test_normal_comment_before_logical_rhs_not_printed() {
-    test("const value = a ?? /* plain comment */ [];", "const value = a ?? [];\n");
-    test("const value = a || //\n////////\n(b, c);", "const value = a || (b, c);\n");
+fn test_normal_comment_before_logical_rhs() {
+    test_same("const value = a ?? /* plain comment */ [];\n");
+    test(
+        "const value = a || //\n////////\n(b, c);",
+        "const value = a || \n//\n////////\n(b, c);\n",
+    );
 }
 
 #[test]
@@ -272,7 +340,7 @@ fn test_comment_before_template_literal_interpolation() {
 #[test]
 fn test_comment_at_top_of_file() {
     use oxc_allocator::Allocator;
-    use oxc_ast::CommentPosition;
+    use oxc_ast::CommentPlacement;
     use oxc_codegen::Codegen;
     use oxc_parser::Source;
     use oxc_span::SourceType;
@@ -280,8 +348,8 @@ fn test_comment_at_top_of_file() {
     let allocator = Allocator::default();
     let mut ret = Source::from_str("export{} /** comment */", source_type, &allocator).parse();
     // Move comment to top of the file.
-    ret.program.comments[0].attached_to = 0;
-    ret.program.comments[0].position = CommentPosition::Leading;
+    ret.program.comments[0].node_id.set(Some(ret.program.node_id()));
+    ret.program.comments[0].placement = CommentPlacement::Leading;
     let code = Codegen::new().build(&ret.program).code;
     assert_eq!(code, "/** comment */ export {};\n");
 }
@@ -555,7 +623,7 @@ pub mod coverage {
     }
 
     #[test]
-    fn do_not_preserve_non_file_coverage_comment_when_anchor_is_removed() {
+    fn do_not_apply_coverage_comment_to_next_statement_when_anchor_is_removed() {
         for comment in [
             "/* v8 ignore next */",
             "/* v8 ignore filename */",
@@ -603,9 +671,6 @@ catch (err) /* v8 ignore next */ { console.error(err); }",
             "try { something(); }
 catch (err) /* c8 ignore next */ /* istanbul ignore next */ { handle(err); }",
             // Line comment between catch param and body.
-            // NOTE: Line comments after `)` are classified as trailing comments by the parser,
-            // so they are not preserved. Use block comments instead.
-            // See: https://github.com/oxc-project/oxc/pull/16167#discussion_r2567604139
             "try { something(); }
 catch (err) // v8 ignore next
 { handle(err); }",
@@ -982,22 +1047,26 @@ delete /* @__PURE__ */ (() => {})();",
         snapshot("pure_comments", &cases);
     }
 
-    /// Annotations the parser did not apply are dropped: printed without the parentheses that
-    /// blocked them, they could apply to a different node on the next parse.
     /// <https://github.com/oxc-project/oxc/issues/20334>
     #[test]
-    fn drop_not_applied_annotations() {
+    fn preserve_unapplied_annotations_without_applying_them() {
         let cases = [
-            ("/*#__PURE__*/ (a(), b())", "a(), b();\n"),
-            ("x = /*#__PURE__*/ 1", "x = 1;\n"),
-            ("/*#__PURE__*/ function f(){}", "function f() {}\n"),
-            ("/*#__PURE__*/ x; /*#__PURE__*/ a()", "x;\n/*#__PURE__*/ a();\n"),
+            ("/*#__PURE__*/ (a(), b())", "a(), b();\n/*#__PURE__*/\n"),
+            ("x = /*#__PURE__*/ 1", "x = 1;\n/*#__PURE__*/\n"),
+            ("/*#__PURE__*/ function f(){}", "function f() {}\n/*#__PURE__*/\n"),
+            ("/*#__PURE__*/ x; /*#__PURE__*/ a()", "x;\n/*#__PURE__*/ a();\n/*#__PURE__*/\n"),
             ("/*#__PURE__*/ a()", "/*#__PURE__*/ a();\n"),
             ("(/*#__PURE__*/ a()).b", "(/*#__PURE__*/ a()).b;\n"),
-            ("/*#__NO_SIDE_EFFECTS__*/ (a(), b())", "a(), b();\n"),
-            ("/*#__NO_SIDE_EFFECTS__*/ let f = () => {}", "let f = () => {};\n"),
+            ("/*#__NO_SIDE_EFFECTS__*/ (a(), b())", "a(), b();\n/*#__NO_SIDE_EFFECTS__*/\n"),
+            (
+                "/*#__NO_SIDE_EFFECTS__*/ let f = () => {}",
+                "let f = () => {};\n/*#__NO_SIDE_EFFECTS__*/\n",
+            ),
             // Without its `as`, the function expression would take the annotation.
-            ("/*#__NO_SIDE_EFFECTS__*/ (function f() {} as any)", "(function f() {}) as any;\n"),
+            (
+                "/*#__NO_SIDE_EFFECTS__*/ (function f() {} as any)",
+                "(function f() {}) as any;\n/*#__NO_SIDE_EFFECTS__*/\n",
+            ),
             (
                 "/*#__NO_SIDE_EFFECTS__*/ function f() {}",
                 "/*#__NO_SIDE_EFFECTS__*/\nfunction f() {}\n",
@@ -1005,6 +1074,7 @@ delete /* @__PURE__ */ (() => {})();",
         ];
         for (source, expected) in cases {
             test(source, expected);
+            crate::test_idempotency(source);
             // Parse → print → parse applies no annotation the source did not.
             assert_eq!(
                 applied_annotations(source),
@@ -1097,14 +1167,6 @@ fn test_pure_comment_on_object_idempotency() {
     test_idempotency("export const X = /* @__PURE__ */ { a: 1 };");
 }
 
-// Regression for monitor-oxc codegen idempotency:
-// inline `/*!*/` between expression operands (parsed as a legal block comment
-// because it starts with `!`) used to round-trip non-idempotently — pass 1
-// emitted `\t/*!*/ }` (orphan flushed before `}`, trailing-edge converted
-// the closing-brace indent into a single space) and pass 2 emitted
-// `\t/*!*/}` (the comment now attaches to `}` so `FunctionBody`'s
-// `clear_pending_indent_space()` runs). The fix forces orphan flushes to
-// land on their own line, matching the pass-2 behaviour on pass 1.
 #[test]
 fn test_inline_legal_comment_in_function_body_is_idempotent() {
     test_idempotency(
@@ -1218,4 +1280,36 @@ fn test_no_inline_annotations() {
             ..options
         },
     );
+}
+
+#[test]
+fn test_reordered_and_duplicate_span_statement_comment_ownership() {
+    use oxc_allocator::{Allocator, CloneIn};
+    use oxc_codegen::Codegen;
+    use oxc_parser::Source;
+    use oxc_span::SourceType;
+
+    let allocator = Allocator::default();
+    let ret = Source::from_str("// first\na();\n// second\nb();\n", SourceType::tsx(), &allocator)
+        .parse();
+    assert!(ret.diagnostics.is_empty(), "Parse errors: {:?}", ret.diagnostics);
+
+    let mut program = ret.program;
+    program.body.swap(0, 1);
+    let duplicate = program.body[0].clone_in(&allocator);
+    program.body.insert(0, duplicate);
+
+    let code = Codegen::new().with_options(crate::default_options()).build(&program).code;
+    assert_eq!(code, "b();\n// second\nb();\n// first\na();\n");
+}
+
+#[test]
+fn test_applied_repeated_annotations() {
+    test_same("/*#__PURE__*/ /*@__PURE__*/ a();\n");
+    test_idempotency("/*#__PURE__*/ /*@__PURE__*/ a()");
+    test(
+        "/*#__NO_SIDE_EFFECTS__*/ /*@__NO_SIDE_EFFECTS__*/ function f() {}",
+        "/*#__NO_SIDE_EFFECTS__*/\n/*@__NO_SIDE_EFFECTS__*/\nfunction f() {}\n",
+    );
+    test_idempotency("/*#__NO_SIDE_EFFECTS__*/ /*@__NO_SIDE_EFFECTS__*/ function f() {}");
 }
