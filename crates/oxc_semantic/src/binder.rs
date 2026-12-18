@@ -447,7 +447,7 @@ impl<'a> Binder<'a> for TSNamespaceDeclaration<'a> {
     fn bind(&self, builder: &mut SemanticBuilder<'a>) {
         let id = &self.id;
         let instantiated =
-            get_module_instance_state(builder, self, builder.node_store.current_node_id)
+            get_module_instance_state(builder, self, builder.node_store.current_node_id())
                 .is_instantiated();
         let (mut includes, excludes) = if instantiated {
             (SymbolFlags::ValueModule, SymbolFlags::ValueModuleExcludes)
