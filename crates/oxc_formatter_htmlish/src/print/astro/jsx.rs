@@ -235,23 +235,28 @@ fn node<'a>(t: &'a Tree<'a>, id: NodeId, s: &mut JsText<'a>, f: &mut HtmlishForm
     }
 }
 
-/// Comment `id` is on one line with a text next to it on that line (`a <!-- c --> b`).
+/// Comment `id` is on one line with a text next to it on that line (`a <!-- c --> b`),
+/// and no line break to a text or a comment on either side: Astro renders none there, which a word's text would read as a space
+/// (`a⏎<!-- c -->b` renders `a<!-- c -->b`), a hole's JSX as none.
 fn in_text(t: &Tree<'_>, id: NodeId) -> bool {
     let span = t[id].span;
-    let text_on_line = |neighbor: Option<NodeId>, before: bool| {
-        neighbor.is_some_and(|other| {
-            t.is_text(other) && {
+    // The line breaks to a text or a comment next to it, which a word would join in its text (`None`: no such neighbor)
+    let breaks_to = |neighbor: Option<NodeId>, before: bool| {
+        neighbor
+            .filter(|&other| t.is_text(other) || matches!(t.kind(other), NodeKind::Comment(_)))
+            .map(|other| {
                 let (from, to) = if before {
                     (t[other].span.end, span.start)
                 } else {
                     (span.end, t[other].span.start)
                 };
-                from <= to && t.line_breaks(from, to) == 0
-            }
-        })
+                (t.is_text(other), if from <= to { t.line_breaks(from, to) } else { 0 })
+            })
     };
+    let sides = [breaks_to(t[id].prev, true), breaks_to(t[id].next, false)];
     t.line_breaks(span.start, span.end) == 0
-        && (text_on_line(t[id].prev, true) || text_on_line(t[id].next, false))
+        && sides.contains(&Some((true, 0)))
+        && !sides.iter().flatten().any(|&(_, breaks)| breaks > 0)
 }
 
 /// An attribute of element `element` JSX reads as Astro does: a name JSX reads (`a`, `a-b`, `a:b`), and a string JSX can quote,
