@@ -18,9 +18,11 @@ use oxc_formatter_core::{
 use oxc_htmlish_parser::{Span, ast::NodeId};
 
 use super::{
-    HtmlishFormatter,
-    attribute::{escape_quote, quote_str},
-    format_ir, format_once,
+    HtmlishFormatter, format_ir, format_once,
+    quote::{
+        escape_quote_in_ir, holds_character_reference, prefers_single_quote, quote_str,
+        write_quoted_in,
+    },
     tag::closing_end_borrowed,
     text::dedent_string,
 };
@@ -144,7 +146,7 @@ pub fn is_event_handler(name: &str) -> bool {
 /// Writes an attribute's (unescaped) `value` formatted in `language`, quoted, the quote in it escaped (`&quot;`, `&apos;`);
 /// `false` when the dispatcher leaves it as written.
 /// The child lays the value out, as `parent_context` asks: this only quotes it,
-/// in the quote [`laid_out_quote`] picks by what the child printed (formatting may add a quote, a template's `\x27`, or drop one, `{'a':1}`).
+/// in the quote [`laid_out_quote`](super::quote::laid_out_quote) picks by what the child printed (formatting may add a quote, a template's `\x27`, or drop one, `{'a':1}`).
 pub fn write_attribute_value<'a>(
     language: &str,
     parent_context: &dyn Any,
@@ -184,42 +186,6 @@ pub fn write_attribute_value<'a>(
     true
 }
 
-/// Writes a value its child laid out, quoted, in a group.
-pub fn write_quoted<'a>(
-    content: &impl Format<'a, HtmlishFormatContext<'a>>,
-    f: &mut HtmlishFormatter<'_, 'a>,
-) {
-    write_quoted_in("\"", content, f);
-}
-
-/// Writes a value laid out, in `quote`, in a group.
-pub fn write_quoted_in<'a>(
-    quote: &'static str,
-    content: &impl Format<'a, HtmlishFormatContext<'a>>,
-    f: &mut HtmlishFormatter<'_, 'a>,
-) {
-    write!(f, [text(quote), group(content), text(quote)]);
-}
-
-/// The quote a plain value prints in, the one in it escaped (`attribute::escape_quote`):
-/// the preferred one ([`prefers_single_quote`], else `"`) unless it holds more of it than of the other, as Prettier picks.
-pub fn plain_quote(value: &str, f: &HtmlishFormatter<'_, '_>) -> u8 {
-    spec::preferred_quote(value, if prefers_single_quote(f) { b'\'' } else { b'"' })
-}
-
-/// The quote a value this crate lays out prints in (a class list, `srcset`, a formatted `style` / `on*`):
-/// a plain value's ([`plain_quote`]) under [`prefers_single_quote`], one rule for every value;
-/// `"` elsewhere, as Prettier prints a value it formats (`style="font-family: &quot;Foo&quot;"`).
-pub fn laid_out_quote(value: &str, f: &HtmlishFormatter<'_, '_>) -> u8 {
-    if prefers_single_quote(f) { plain_quote(value, f) } else { b'"' }
-}
-
-/// An attribute value this crate writes prefers `'` in an Astro template JS lays out under `jsxSingleQuote` (`compressHTML: jsx`),
-/// as JS writes the rest of the template's; `"`, HTML's, elsewhere (apps/oxfmt/DIVERGENCES.md#astro-html-mode-jsx-single-quote).
-pub fn prefers_single_quote(f: &HtmlishFormatter<'_, '_>) -> bool {
-    f.options().jsx_single_quote && f.context().tree().rules().jsx_template
-}
-
 /// An attribute's (unescaped) `value` formatted in `language`, for `"` quotes: every `"` as `&quot;`;
 /// `None` when the dispatcher leaves it as written,
 /// or it holds a character reference (apps/oxfmt/DIVERGENCES.md#character-reference-in-code-as-written).
@@ -243,32 +209,6 @@ fn dispatch_value<'a>(
         return None;
     }
     dispatch_fragment_ir(f, language, value, Some(parent_context))
-}
-
-/// `ir` with every `quote` in its texts escaped, for a value printed in it.
-fn escape_quote_in_ir<'a>(
-    ir: ArenaVec<'a, FormatElement<'a>>,
-    quote: u8,
-    f: &HtmlishFormatter<'_, 'a>,
-) -> ArenaVec<'a, FormatElement<'a>> {
-    let indent_width = f.options().indent_width();
-    map_text_in_ir(ir, f.allocator(), &mut |text, _, out| {
-        if !text.contains(char::from(quote)) {
-            return false;
-        }
-        out.push(FormatElement::text(escape_quote(text, quote, f), indent_width));
-        true
-    })
-}
-
-/// `value` holds a character reference (`&amp;`, `&#38;`), which HTML decodes before the code is read:
-/// formatted as code, `&amp;` would print `& amp;`.
-/// A legacy name without its `;` (`a&&copy`) is missed: only HTML's table of names tells one apart.
-fn holds_character_reference(value: &str) -> bool {
-    value.split('&').skip(1).any(|rest| {
-        let name = rest.bytes().take_while(u8::is_ascii_alphanumeric).count();
-        rest.starts_with('#') || (name > 0 && rest.as_bytes().get(name) == Some(&b';'))
-    })
 }
 
 /// The body of `<script>` / `<style>` element `id` formatted in its language, written once;

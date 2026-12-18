@@ -14,9 +14,9 @@ use oxc_htmlish_parser::{
 
 use super::{
     HtmlishFormatter,
-    attribute::unescaped,
-    embed::{self, dispatch_attribute_value, write_quoted},
+    embed::{self, dispatch_attribute_value},
     format_ir,
+    quote::{unescaped, write_quoted},
 };
 use crate::{rules::TemplateExpressions, tree::Tree};
 

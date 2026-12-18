@@ -25,9 +25,8 @@ use oxc_htmlish_parser::{
 };
 
 use super::{
-    HtmlishFormatter,
-    attribute::{quoted_piece, unescaped},
-    embed, format_ir, format_once, format_with,
+    HtmlishFormatter, embed, format_ir, format_once, format_with,
+    quote::{self, quoted_piece, unescaped},
 };
 use crate::{context::HtmlishFormatContext, tree::Tree};
 
@@ -196,9 +195,9 @@ fn write_binding<'a>(
     let Some(parts) = Parts::dispatch(expression, part, f) else { return false };
     // Pipes (in parens all of the code too: `(a | p)`) or a comment lay out around the code
     if expression.pipes.is_empty() && parts.comment.is_none() {
-        embed::write_quoted(&parts.format(), f);
+        quote::write_quoted(&parts.format(), f);
     } else {
-        embed::write_quoted(&soft_block_indent(&parts.format()), f);
+        quote::write_quoted(&soft_block_indent(&parts.format()), f);
     }
     true
 }
@@ -228,7 +227,7 @@ fn write_action(action: Option<&AngularAction<'_>>, f: &mut HtmlishFormatter<'_,
         write!(f, group(&chain));
         write_comment(comment, f);
     });
-    embed::write_quoted(&soft_block_indent(&statements), f);
+    quote::write_quoted(&soft_block_indent(&statements), f);
     true
 }
 
@@ -317,7 +316,7 @@ fn write_template_bindings<'a>(
             let part =
                 JsInAngularTemplate::Binding { tailwind_classes: false, alias: Some(*alias) };
             if let Some(parts) = Parts::dispatch(angular, part, f) {
-                embed::write_quoted(&parts.format(), f);
+                quote::write_quoted(&parts.format(), f);
                 return true;
             }
         }
@@ -391,7 +390,7 @@ fn write_template_bindings<'a>(
         }
     });
     // The items break with the value's group, every one on a line of its own (as Prettier prints them)
-    embed::write_quoted(&soft_block_indent(&bindings), f);
+    quote::write_quoted(&soft_block_indent(&bindings), f);
     true
 }
 
