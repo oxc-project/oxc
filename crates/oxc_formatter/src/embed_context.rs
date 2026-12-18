@@ -73,16 +73,25 @@ pub enum JsRoot {
     Program { semicolons: ProgramSemicolons, layout: ProgramLayout },
     /// An expression (Vue `{{ a }}`, `:a="b"`).
     Expression(ExpressionRoot),
-    /// Function params in a binding position (Vue `v-slot`, `v-for` left), in a group.
-    FunctionParams {
-        /// More than one, or a rest element, print in parens (Vue `v-for` left: `(item, index)`).
-        parens_when_many: bool,
-    },
+    /// Function params in a binding position (Vue `v-slot`, `v-for` left, Svelte's `{#snippet f(…)}`), in a group.
+    FunctionParams { parens: ParamsParens },
     /// Type parameters without their angle brackets (Vue `<script generic>`), on their own lines when they break.
     TypeParameters,
     /// What is between a JSX expression container's braces when it holds no expression, only comments (Astro's `{/* c */}`),
     /// laid out as JSX lays out an empty container's.
     EmptyJsxContainer,
+}
+
+/// Where [`JsRoot::FunctionParams`] print parens.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ParamsParens {
+    /// None, the host's delimiters around them (Vue `v-slot`: `#default="{ item }"`).
+    Never,
+    /// Around more than one, or a rest element (Vue `v-for` left: `(item, index)`).
+    WhenMany,
+    /// The code's own, laid out as a function's: a lone pattern hugged, comments in empty parens, a trailing comma by `trailingComma`
+    /// (Svelte's `{#snippet f(…)}`, its code from `(` to `)`).
+    Function,
 }
 
 /// How a program's top-level statements end.

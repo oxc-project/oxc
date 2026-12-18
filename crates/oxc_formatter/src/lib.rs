@@ -27,7 +27,8 @@ use oxc_parser::{ParseOptions, ParserReturn};
 pub(crate) use crate::ast_nodes::{AstNode, AstNodes};
 pub use crate::embed_context::{
     CssInJsTemplate, ExpressionLayout, ExpressionRoot, HostSequence, HtmlInJsTemplate,
-    JsEmbeddedIn, JsRoot, JsxMarkup, MarkdownInJsTemplate, ProgramLayout, ProgramSemicolons,
+    JsEmbeddedIn, JsRoot, JsxMarkup, MarkdownInJsTemplate, ParamsParens, ProgramLayout,
+    ProgramSemicolons,
 };
 // `JsFormatContext` is public solely as the type parameter of the returned `Formatted`;
 // its methods are not part of the public contract.

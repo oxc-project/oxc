@@ -10,8 +10,8 @@ use tracing::{debug, debug_span};
 
 use oxc_formatter::{
     CssInJsTemplate, ExpressionLayout, ExpressionRoot, HostSequence, HtmlInJsTemplate,
-    JsEmbeddedIn, JsFormatOptions, JsRoot, JsxMarkup, MarkdownInJsTemplate, ProgramLayout,
-    ProgramSemicolons,
+    JsEmbeddedIn, JsFormatOptions, JsRoot, JsxMarkup, MarkdownInJsTemplate, ParamsParens,
+    ProgramLayout, ProgramSemicolons,
 };
 use oxc_formatter_core::{
     DispatchRequest, DispatchResponse, EmbeddedError, EmbeddedIr, FormatDispatcher, FormatSession,
@@ -470,8 +470,8 @@ fn js_root_of(request: &DispatchRequest<'_, '_>) -> (JsRoot, JsEmbeddedIn) {
             }),
             JsInVueTemplate::ForSource => JsRoot::Expression(expression(ExpressionLayout::Group)),
             JsInVueTemplate::Handler => in_attribute(ProgramSemicolons::MarksStatements),
-            JsInVueTemplate::ForAlias => JsRoot::FunctionParams { parens_when_many: true },
-            JsInVueTemplate::SlotProps => JsRoot::FunctionParams { parens_when_many: false },
+            JsInVueTemplate::ForAlias => JsRoot::FunctionParams { parens: ParamsParens::WhenMany },
+            JsInVueTemplate::SlotProps => JsRoot::FunctionParams { parens: ParamsParens::Never },
             JsInVueTemplate::ScriptGeneric => JsRoot::TypeParameters,
         };
         // Every one but an interpolation is a `"`-quoted attribute value
@@ -589,13 +589,14 @@ fn js_root_of(request: &DispatchRequest<'_, '_>) -> (JsRoot, JsEmbeddedIn) {
                 semicolons: ProgramSemicolons::LoneDeclarationOmitted,
                 layout: ProgramLayout::Bare,
             },
-            JsInSvelte::Pattern | JsInSvelte::Parameters => {
-                JsRoot::FunctionParams { parens_when_many: false }
-            }
-            JsInSvelte::TypeParameters => JsRoot::TypeParameters,
+            JsInSvelte::Pattern => JsRoot::FunctionParams { parens: ParamsParens::Never },
+            // `{#snippet f(…)}`'s, with their parens
+            JsInSvelte::Parameters => JsRoot::FunctionParams { parens: ParamsParens::Function },
+            JsInSvelte::TypeParameters | JsInSvelte::ScriptGenerics => JsRoot::TypeParameters,
         };
-        // In a `"`-quoted value with text, its strings take `'`
-        let in_html_attribute = matches!(part, JsInSvelte::Attribute { quoted: true });
+        // In a `"`-quoted value, its strings take `'`
+        let in_html_attribute =
+            matches!(part, JsInSvelte::Attribute { quoted: true } | JsInSvelte::ScriptGenerics);
         return (
             root,
             JsEmbeddedIn { in_html_attribute, inlines_code: false, ..JsEmbeddedIn::default() },
