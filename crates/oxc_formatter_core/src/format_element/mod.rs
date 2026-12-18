@@ -491,8 +491,8 @@ impl TextWidth {
         (width, false)
     }
 
-    /// Creates width from a string known to not contain whitespace.
-    /// More efficient than `from_text` when whitespace is guaranteed absent.
+    /// Creates width from a string known to contain no tab or line break.
+    /// More efficient than `from_text` when those are guaranteed absent.
     #[expect(clippy::cast_possible_truncation)]
     pub(crate) fn from_non_whitespace_str(name: &str) -> TextWidth {
         if is_all_printable_ascii(name) {
