@@ -556,7 +556,7 @@ fn js_root_of(request: &DispatchRequest<'_, '_>) -> (JsRoot, JsEmbeddedIn) {
         // Svelte: a tag's expression as a JSX child container's, an attribute's as a JSX attribute container's, a hug's and a block's head bare,
         // a declaration tag's statement without its `;`, a pattern, a snippet's parameters;
         // its compiler reads a sequence in braces as one value, and its own AST of the code, inlining none of it
-        // Each in braces: an assignment prints in parens (`{(a = b)}`), as `prettier-plugin-svelte`
+        // Each in braces: an assignment prints in parens (`{(a = b)}`), as JSX's does
         let expression = |layout| ExpressionRoot { in_jsx_braces: true, ..expression(layout) };
         let root = match part {
             JsInSvelte::Child { after_brace } => JsRoot::Expression(ExpressionRoot {

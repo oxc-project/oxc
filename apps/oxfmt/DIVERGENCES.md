@@ -2670,25 +2670,22 @@ After a comment (`{/* c */ /a/.source}`), a marker (`{@html /a/.source}`), in a 
 {#each arr as {  a,b =''}}
   {a}
 {/each}
+{#snippet row({  d =''})}
+  {d}
+{/snippet}
 
 <!-- ours -->
 {#each arr as { a, b = "" }}
   {a}
 {/each}
+{#snippet row({ d = "" })}
+  {d}
+{/snippet}
 
 <!-- prettier -->
 {#each arr as { a, b = '' }}
   {a}
 {/each}
-```
-
-```svelte
-<!-- input -->
-{#snippet row({  d =''})}
-  {d}
-{/snippet}
-
-<!-- ours, and prettier -->
 {#snippet row({ d = "" })}
   {d}
 {/snippet}
