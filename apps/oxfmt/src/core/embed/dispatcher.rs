@@ -223,17 +223,12 @@ impl ResolvedDispatchConfig {
     }
 
     /// [`Self::prettier_options`] for one `language`: its parser, plus the payload of the plugin it needs.
-    /// `None` when that plugin is not enabled (svelte without the config key): the part stays as-is.
-    pub fn prettier_options_for(&self, language: PrettierLanguage) -> Option<serde_json::Value> {
-        if language.missing_plugin(&self.config).is_some() {
-            return None;
-        }
-
+    pub fn prettier_options_for(&self, language: PrettierLanguage) -> serde_json::Value {
         let mut options = self.prettier_options().clone();
         crate::core::options::inject_parser(&mut options, language.parser());
-        // e.g. svelte-in-md (a ```svelte code block), svelte-in-mdx-in-md
+        // e.g. svelte-in-mdx-in-md
         crate::core::options::inject_opt_in_plugin_payloads(&mut options, language, &self.config);
-        Some(options)
+        options
     }
 
     /// The options JSON handed to Prettier

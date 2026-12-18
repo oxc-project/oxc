@@ -7,7 +7,7 @@ use oxc_napi::{NapiSource, OxcError};
 use serde_json::Value;
 
 use crate::{
-    api::{format_api, text_to_doc_api},
+    api::format_api,
     cli::{MigrateSource, Mode, StdinRunner, WalkRunner, format_command, init_rayon},
     core::{
         ExternalServices, JsFormatEmbeddedDocCb, JsFormatFileCb, JsInitExternalServicesCb,
@@ -103,9 +103,8 @@ pub async fn run_cli(
         Mode::Cli(_) => {
             init_rayon(command.runtime_options.threads);
 
-            // `run()` blocks until all files are formatted, so release this Tokio worker's core.
-            // Prettier workers spawn `jsTextToDoc()` onto this runtime,
-            // with a single worker (e.g. 1 vCPU) it would never run.
+            // `run()` blocks until all files are formatted, so release this Tokio worker's core:
+            // with a single worker (e.g. 1 vCPU), nothing else spawned onto this runtime would run.
             let result = tokio::task::block_in_place(|| {
                 WalkRunner::new(command)
                     .with_external_services(Some(external_services.clone()))
@@ -163,40 +162,4 @@ pub async fn format(
     );
 
     FormatResult { code, errors }
-}
-
-// ---
-
-/// NAPI based `textToDoc` API entry point for `prettier-plugin-oxfmt`.
-///
-/// This API is specialized for JS/TS snippets embedded in non-JS files.
-/// Unlike `format()`, it is called only for js-in-xxx `textToDoc()` flow.
-#[expect(clippy::allow_attributes)]
-#[allow(clippy::trailing_empty_array, clippy::unused_async)] // https://github.com/napi-rs/napi-rs/issues/2758
-#[napi]
-pub async fn js_text_to_doc(
-    source_ext: String,
-    #[napi(ts_arg_type = "string")] source_text: NapiSource,
-    oxfmt_plugin_options_json: String,
-    #[napi(
-        ts_arg_type = "(options: Record<string, any>, code: string) => Promise<{ ok: true; code: string; } | { ok: false; error: string }>"
-    )]
-    format_file_cb: JsFormatFileCb,
-    #[napi(ts_arg_type = "(options: Record<string, any>, code: string) => Promise<string | null>")]
-    format_embedded_doc_cb: JsFormatEmbeddedDocCb,
-    #[napi(
-        ts_arg_type = "(options: Record<string, any>, classes: string[]) => Promise<string[] | null>"
-    )]
-    sort_tailwind_classes_cb: JsSortTailwindClassesCb,
-) -> Option<String> {
-    utils::init_tracing();
-
-    text_to_doc_api::run(
-        &source_ext,
-        source_text,
-        &oxfmt_plugin_options_json,
-        format_file_cb,
-        format_embedded_doc_cb,
-        sort_tailwind_classes_cb,
-    )
 }

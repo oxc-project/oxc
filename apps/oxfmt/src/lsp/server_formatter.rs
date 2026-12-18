@@ -20,7 +20,7 @@ use oxc_language_server::{
 
 use crate::core::{
     ConfigScopes, ExternalServices, FormatPlan, FormatResult, JsConfigLoaderCb, Language,
-    ResolveOutcome, SourceFormatter, build_global_ignore_matchers, config_discovery, is_ignored,
+    SourceFormatter, build_global_ignore_matchers, config_discovery, is_ignored,
     resolve_ignore_paths,
 };
 use crate::lsp::create_fake_file_path;
@@ -414,13 +414,7 @@ impl ServerFormatter {
             return Ok(None);
         };
         let plan = match resolver.resolve(path, strategy) {
-            Ok(ResolveOutcome::Format(plan)) => plan,
-            Ok(ResolveOutcome::MissingPlugin(plugin)) => {
-                return Err(format!(
-                    "`{plugin}` plugin is not enabled in resolved config: {}",
-                    path.display()
-                ));
-            }
+            Ok(plan) => plan,
             Err(err) => {
                 return Err(format!("Config resolve error for {}: {err}", path.display()));
             }

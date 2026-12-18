@@ -716,9 +716,8 @@ if (!nativeBinding) {
   throw new Error(`Failed to load native binding`)
 }
 
-const { Severity, format, jsTextToDoc, runCli } = nativeBinding
+const { Severity, format, runCli } = nativeBinding
 export { Severity }
 export { format }
-export { jsTextToDoc }
 export { runCli }
 export const __napiBindingTarget = __napiLoadedBindingTarget
