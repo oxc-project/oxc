@@ -20,6 +20,10 @@ pub struct DialectRules {
     pub keeps_element_gap_kind: bool,
     /// Astro's `jsx` (its default `compressHTML`) reads whitespace as JSX does, so JS lays out the template as JSX (`print/astro/jsx.rs`):
     /// whitespace with a line break between two nodes and at an element's edge renders nothing, a same-line one is content.
+    /// What follows from it, each read where it applies:
+    /// a tag lends no marker but in an element this crate writes whole (`Builder::borrows`),
+    /// `{" "}` is whitespace (`Builder::children`), a tag of one one-line string attribute does not break, as JSX's (`print/attribute.rs`),
+    /// and the values this crate writes take `jsxSingleQuote`'s quote (`embed::prefers_single_quote`).
     pub jsx_template: bool,
     /// Which elements' only child, a whitespace-only text, the dialect's compiler drops, which prints as none.
     pub lone_whitespace: LoneWhitespace,
