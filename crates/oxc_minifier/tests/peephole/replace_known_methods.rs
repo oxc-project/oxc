@@ -174,6 +174,22 @@ fn test_string_index_of() {
 }
 
 #[test]
+fn test_try_fold_array_reverse() {
+    test_value("[].reverse()", "[]");
+    test_value("[1].reverse()", "[1]");
+    test_value("[1, 2, 3].reverse()", "[3, 2, 1]");
+    test_value("['a', -1, null, 2n].reverse()", "[2n, null, -1, 'a']");
+    test_value("[[1, 2], [3, 4]].reverse()", "[[3, 4], [1, 2]]");
+    test_value("[1, 2]['reverse']()", "[2, 1]");
+    test_value("[1, 2, 3].reverse().join('')", "'321'");
+    test_same_value("items.reverse()");
+    test_same_value("[, 1].reverse()");
+    test_same_value("[1, ...items].reverse()");
+    test_same_value("[first(), second()].reverse()");
+    test_same_value("[1, 2].reverse(f())");
+}
+
+#[test]
 fn test_try_fold_array_join() {
     test_value("[].join()", "''");
     test_value("[].join(',')", "''");
