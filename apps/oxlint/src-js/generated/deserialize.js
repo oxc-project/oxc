@@ -2500,7 +2500,6 @@ const deserializeWith = (
             node$0);
           param.decorators = deserializeVecDecorator(pos + 16);
           param.left = deserializeBindingPattern(pos + 40);
-          // Exclude decorators from range, to match TS-ESLint
           param.start = start = param.left.start;
           param.range[0] = start;
           param.left.decorators = [];

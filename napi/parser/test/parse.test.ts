@@ -595,7 +595,6 @@ describe("parse", () => {
     });
   });
 
-  // Ranges match TS-ESLint: only a rest param's range includes its decorators
   it.each([
     ["@dec e", "e"],
     ["@dec e = 1", "e = 1"],
@@ -607,8 +606,11 @@ describe("parse", () => {
     for (const rawTransfer of [false, true]) {
       const ret = parseSync("test.ts", code, { range: true, rawTransfer });
       expect(ret.errors.length).toBe(0);
-      // @ts-expect-error - ignore
-      const [param] = ret.program.body[0].body.body[0].value.params;
+      const [declaration] = ret.program.body;
+      if (declaration.type !== "ClassDeclaration") throw new Error("Expected a class");
+      const [method] = declaration.body.body;
+      if (method.type !== "MethodDefinition") throw new Error("Expected a constructor");
+      const [param] = method.value.params;
       expect(code.slice(param.start, param.end)).toBe(expected);
       expect(param.range).toEqual([param.start, param.end]);
     }
