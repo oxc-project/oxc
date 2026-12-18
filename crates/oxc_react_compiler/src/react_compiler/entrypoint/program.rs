@@ -2593,7 +2593,7 @@ impl<'a> OxcVisitor<'a, '_> {
             },
             _ => None,
         };
-        if let Some((name, export_span)) = replacement {
+        let gated = if let Some((name, export_span)) = replacement {
             let (name, name_span) =
                 name.map_or(("anonymous", SPAN), |(name, span)| (name.as_str(), span));
             let const_decl =
@@ -2603,42 +2603,41 @@ impl<'a> OxcVisitor<'a, '_> {
                     Statement::VariableDeclaration(d) => Declaration::VariableDeclaration(d),
                     _ => unreachable!(),
                 };
-                *stmt = Statement::new_export_declaration(export_span, decl, ast);
+                Statement::new_export_declaration(export_span, decl, ast)
             } else {
-                *stmt = const_decl;
+                const_decl
             }
-            *done = true;
-            return true;
-        }
-        // ExportDefaultDeclaration with FunctionDeclaration
-        if let Statement::ExportDefaultDeclaration(e) = &*stmt
+        } else if let Statement::ExportDefaultDeclaration(e) = &*stmt
             && let ExportDefaultDeclarationKind::FunctionDeclaration(f) = &e.declaration
             && f.scope_id.get() == Some(scope_id)
         {
             let export_span = e.span;
             let id = f.id.as_ref().map(|id| (id.name, id.span));
             if let Some((name, name_span)) = id {
-                *stmt = ox_build_gated_const_decl(
+                *export_default_name = Some(name);
+                ox_build_gated_const_decl(
                     ast,
                     gating_expression,
                     name.as_str(),
                     name_span,
                     export_span,
-                );
-                *export_default_name = Some(name);
+                )
             } else {
-                *stmt = Statement::new_export_default_declaration(
+                Statement::new_export_default_declaration(
                     export_span,
                     ExportDefaultDeclarationKind::from(
                         gating_expression.clone_in_with_semantic_ids(ast.allocator()),
                     ),
                     ast,
-                );
+                )
             }
-            *done = true;
-            return true;
-        }
-        false
+        } else {
+            return false;
+        };
+        gated.set_node_id(stmt.node_id());
+        *stmt = gated;
+        *done = true;
+        true
     }
 }
 
