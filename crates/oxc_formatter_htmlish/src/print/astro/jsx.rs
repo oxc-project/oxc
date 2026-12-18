@@ -1,7 +1,7 @@
 //! Astro's `jsx` (its default `compressHTML`): the template laid out by JS as JSX, as `prettier-plugin-astro` prints it (Prettier's JSX printer).
 //!
 //! The template is written as one TSX element of the host's children (`JsInAstroExpression::MARKUP_CHILDREN`) and dispatched once,
-//! its expressions' code in it as written; what JSX cannot hold is a markup hole this formats first ([`JsText::hole`]):
+//! its expressions' code and its start-tag comments in it as written; what JSX cannot hold is a markup hole this formats first ([`JsText::hole`]):
 //! - a suppressed node, as in every mode
 //! - an element: one whose content is no markup (`<script>`, `<style>`, `<pre>`, `<textarea>`, `is:raw`),
 //!   one whose name JSX cannot read (as written), a doctype, a comment of its own line
@@ -19,9 +19,7 @@ use oxc_formatter_core::{
 };
 use oxc_htmlish_parser::{
     Span,
-    ast::{
-        AstroExpressionKind, Attribute, AttributeKind, NodeId, NodeKind, Quote, StartTagComment,
-    },
+    ast::{AstroExpressionKind, Attribute, AttributeKind, NodeId, NodeKind, Quote},
     js,
 };
 
@@ -133,9 +131,9 @@ fn node<'a>(t: &'a Tree<'a>, id: NodeId, s: &mut JsText<'a>, f: &mut HtmlishForm
                 s.push(" ");
                 // A start-tag comment is JS's (`//`, `/* */`), which JS places as it places any comment in a tag;
                 // a line comment's line break, which its span ends before, ends it there too
-                if let AttributeKind::StartTagComment(kind) = attribute.kind {
+                if matches!(attribute.kind, AttributeKind::StartTagComment(_)) {
                     s.copy(attribute.span());
-                    if kind == StartTagComment::Line {
+                    if attribute::is_line_comment(attribute) {
                         s.push("\n");
                     }
                     continue;
@@ -175,18 +173,17 @@ fn node<'a>(t: &'a Tree<'a>, id: NodeId, s: &mut JsText<'a>, f: &mut HtmlishForm
                     (_, None) => s.push(attribute_name),
                     (_, Some(value)) => {
                         let value = value.span.slice(source);
-                        // A class list as HTML's, but a component's prop, as written (an Astro custom element's is an element's),
+                        // A class list as HTML's, a prop as `attribute::prop_value` prints it,
                         // and one JS's Tailwind sorter collapses (but under `preserveWhitespace`)
                         let js_sorts = attribute_name == "class"
                             && t.tailwind().is_some()
                             && attribute::sorts_classes(value);
-                        let value = if attribute_name == "class"
-                            && (!t.element_kind(id).renders_component()
-                                || attribute::custom_element_class(t, id, attribute_name))
-                            && !js_sorts
-                            && let Some(names) = attribute::class_names(f.allocator(), value)
-                        {
-                            names
+                        let value = if js_sorts {
+                            value
+                        } else if t.element_kind(id).renders_component() {
+                            attribute::prop_value(t, id, attribute_name, value, f.allocator())
+                        } else if attribute_name == "class" {
+                            attribute::class_names(f.allocator(), value).unwrap_or(value)
                         } else {
                             value
                         };

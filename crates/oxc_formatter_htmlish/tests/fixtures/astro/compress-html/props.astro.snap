@@ -7,6 +7,9 @@ source: crates/oxc_formatter_htmlish/tests/fixtures/mod.rs
   c  " style="color:red" />
 <my-el class=" a  b"></my-el>
 <slot style="color:red" class=" a  b " />
+<my-el class='x " y' data-a="a &apos; b"></my-el>
+<my-el class="a\
+b  c"></my-el>
 
 ==================== Output ====================
 ---------------------------------------------
@@ -20,6 +23,11 @@ source: crates/oxc_formatter_htmlish/tests/fixtures/mod.rs
 />
 <my-el class="a b"></my-el>
 <slot style="color:red" class="a b" />
+<my-el class='x " y' data-a="a &apos; b"></my-el>
+<my-el
+  class="a\
+b  c"
+></my-el>
 
 ----------------------------------------------
 { astroCompressHTML: "html", printWidth: 100 }
@@ -32,6 +40,11 @@ source: crates/oxc_formatter_htmlish/tests/fixtures/mod.rs
 />
 <my-el class="a b"></my-el>
 <slot style="color:red" class="a b" />
+<my-el class='x " y' data-a="a &apos; b"></my-el>
+<my-el
+  class="a\
+b  c"
+></my-el>
 
 ---------------------------------------------
 { astroCompressHTML: "none", printWidth: 80 }
@@ -44,6 +57,11 @@ source: crates/oxc_formatter_htmlish/tests/fixtures/mod.rs
 />
 <my-el class="a b"></my-el>
 <slot style="color:red" class="a b" />
+<my-el class='x " y' data-a="a &apos; b"></my-el>
+<my-el
+  class="a\
+b  c"
+></my-el>
 
 ----------------------------------------------
 { astroCompressHTML: "none", printWidth: 100 }
@@ -56,5 +74,10 @@ source: crates/oxc_formatter_htmlish/tests/fixtures/mod.rs
 />
 <my-el class="a b"></my-el>
 <slot style="color:red" class="a b" />
+<my-el class='x " y' data-a="a &apos; b"></my-el>
+<my-el
+  class="a\
+b  c"
+></my-el>
 
 ===================== End =====================

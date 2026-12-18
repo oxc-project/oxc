@@ -323,9 +323,10 @@ A component's or a custom element's attribute is a prop, whose string Astro's co
 (`{ "class": "  a   b\n  c  " }`, `a="&quot;"` passes `&quot;`), unlike an HTML value (and a Vue prop), whose references are its encoding.
 Its value prints as written in every mode, only its quote the mode's (HTML's rule in `html` / `none`, JSX's in `jsx`), which the value holds none of, as written where it holds both.
 `prettier-plugin-astro` changes the value: it collapses a prop's class list as an HTML element's, and reads `&quot;` and `&apos;` as quotes.
-A custom element's `class` is an element's, collapsed (DIVERGENCES.md#class-ascii-whitespace): Astro's runtime writes a custom element's props as its attributes,
-and a renderer passes `class` to its host's, so the value reaches the DOM's `class`.
 Under `sortTailwindcss`, its Tailwind classes sort as JSX's do, the classes kept, their order and whitespace the sorter's (`preserveWhitespace`), except in one holding a `\`, an escape the sort could move.
+A custom element's `class` collapses as an element's (DIVERGENCES.md#class-ascii-whitespace), but where it holds a `\` (`a\⏎b` continues the string):
+Astro's runtime writes a custom element's props as its attributes, and a renderer passes `class` to its host's, so its class names reach the DOM's `class`.
+Only `class`: its whitespace separates names wherever it goes, where a `style` or `on*` value, a JS string to the element, is no CSS or JS to format.
 
 ## astro-text-before-frontmatter
 
@@ -1993,8 +1994,7 @@ as Angular's holding a `{{ }}` and a template literal in Vue's `:class` or Astro
 `prettier-plugin-svelte` keeps the whitespace before the first name, and collapses some of a value holding a `{}` (`"  a b {c}  d"`).
 `prettier-plugin-svelte` keeps a `class`'s line breaks, and all of a `<svelte:element>`'s whitespace, which ours collapses as an element's.
 A component's (`<svelte:component>` and `<svelte:self>` too) is a prop, which prints as written;
-a custom element's (`<my-el>`) is an element's, which its compiler writes into the markup (its `class` collapsed too),
-as Astro's `class`, which its runtime writes onto the element (DIVERGENCES.md#astro-component-prop-as-written).
+a custom element's (`<my-el>`) is an element's, which its compiler writes into the markup (its `class` collapsed too, as Astro's: DIVERGENCES.md#astro-component-prop-as-written).
 
 ## svelte-attribute-quotes
 

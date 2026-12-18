@@ -201,7 +201,7 @@ JS lays out the JSX it reads and knows of Astro only the host facts `JsInAstroEx
 1. Semantics: the output compiles to the input's static HTML, under the file's `compressHTML`, and renders the same.
    The oracle is `@astrojs/compiler-rs`'s `transform` (`compact`: `"jsx"`, `true` for `html`, `false` for `none`);
    a plugin output that compiles otherwise is not followed (`semantics`), however the plugin prints it:
-   no `<>` around several roots (a `Fragment` to Astro), a prop as written (a component's, a custom element's: its compiler passes the string on; but a custom element's `class`, which reaches the DOM's `class`),
+   no `<>` around several roots (a `Fragment` to Astro), a prop as written (a component's, a custom element's but its `class`: its compiler passes the string on),
    `is:raw` content as written, the line break HTML drops after `<pre>` before a `{}` as written (its compiler puts it in the HTML); in `jsx`, a component's text edges as written
 2. The invariants (FORMATTER_POLICY.md "Known divergences" (2)), whatever the plugin prints
 3. The whitespace between nodes, and so the markup's layout, by how `compressHTML` reads it, the one part that differs by mode:
