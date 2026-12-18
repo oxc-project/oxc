@@ -68,10 +68,13 @@ the dialect's own syntax formats, a part of it another formatter lays out includ
 | Vue     | HTML's, and the blocks that are no markup, `{{ }}` and directive values    |
 | Angular | HTML's, and `{{ }}`, bindings, block parameters and `@let` values          |
 | Astro   | `<script>` / `<style>` bodies, `style` / `on*` values                      |
+| Svelte  | `<script>` / `<style>` bodies                                              |
 
 A host asks the session (`FormatSession::formats_embedded_languages`), not whether a dispatcher is installed, which it is under `off` too.
 Astro's frontmatter, `{}` and its `jsx` template are its own language, whose code is JS: they format under `off`, and only `astroSkipFrontmatter` leaves the frontmatter as written.
-The host marks such a request (`DispatchRequest::host_language`, `print/astro/mod.rs`'s `dispatch_js`); JS failing to parse one fails the format, but the frontmatter, which prints as written (rule 2 below).
+Svelte's code (a `{}`'s, a block's head, a pattern, a snippet's parameters, `{@const}`, a declaration tag) is its own syntax too, whose code is JS: it formats under `off`
+(its `style` / `on*` values print as written in every mode, Svelte's to read: `DialectRules::formats_style_and_handler_values`).
+The host marks such a request (`DispatchRequest::host_language`, `print/embed.rs`'s `dispatch_js`); JS failing to parse one fails the format, but the frontmatter, which prints as written (rule 2 below).
 
 What the dialect's compiler makes of a part decides how it prints, in every dialect:
 
