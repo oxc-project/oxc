@@ -17,7 +17,10 @@ use oxc_formatter_core::{
 };
 use oxc_htmlish_parser::{
     Span,
-    ast::{AngularAttribute, Attribute, AttributeKind, NodeId, NodeKind, Quote, StartTagComment},
+    ast::{
+        AngularAttribute, Attribute, AttributeKind, ElementKind, NodeId, NodeKind, Quote,
+        StartTagComment,
+    },
 };
 
 use super::{
@@ -183,8 +186,9 @@ pub(super) fn write_attribute<'a>(
         return;
     }
     // A component's prop (Astro's and Svelte's, an Astro custom element's), a string its compiler passes on as written
-    // (Astro's reads its escapes, no character reference), in the quote HTML's rule picks; its Tailwind classes sorted as an element's
-    if t.element_kind(element).renders_component() {
+    // (Astro's reads its escapes, no character reference), in the quote HTML's rule picks; its Tailwind classes sorted as an element's.
+    // Not an Astro custom element's `class`, an element's (`custom_element_class`)
+    if t.element_kind(element).renders_component() && !custom_element_class(t, element, name) {
         let Some((value, double)) = attribute
             .value
             .map(|value| value.span.slice(source))
@@ -325,6 +329,12 @@ pub(super) fn write_attribute<'a>(
     } else {
         write_quoted_value(raw, written(raw), f);
     }
+}
+
+/// An Astro custom element's `class`, which reaches the DOM's `class` as an element's does:
+/// Astro's runtime writes a custom element's props as its attributes, and a renderer passes `class` to its host's.
+pub(super) fn custom_element_class(t: &Tree<'_>, element: NodeId, name: &str) -> bool {
+    name == "class" && t.element_kind(element) == ElementKind::AstroCustomElement
 }
 
 /// Component prop `name`'s value sorts its Tailwind classes: not one holding a `\\`, an escape the sort could move
