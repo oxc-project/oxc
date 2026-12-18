@@ -1,0 +1,31 @@
+---
+source: crates/oxc_formatter_htmlish/tests/fixtures/mod.rs
+---
+==================== Input ====================
+<svelte:head><title>{title} | Site</title><meta name="description" content={description} /><link rel="canonical" href="https://example.com/very/long/path" /></svelte:head>
+<svelte:window onkeydown={h} /><p>x</p>
+
+==================== Output ====================
+------------------
+{ printWidth: 80 }
+------------------
+<svelte:head>
+  <title>{title} | Site</title>
+  <meta name="description" content={description} />
+  <link rel="canonical" href="https://example.com/very/long/path" />
+</svelte:head>
+<svelte:window onkeydown={h} />
+<p>x</p>
+
+-------------------
+{ printWidth: 100 }
+-------------------
+<svelte:head>
+  <title>{title} | Site</title>
+  <meta name="description" content={description} />
+  <link rel="canonical" href="https://example.com/very/long/path" />
+</svelte:head>
+<svelte:window onkeydown={h} />
+<p>x</p>
+
+===================== End =====================

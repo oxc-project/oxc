@@ -16,11 +16,11 @@ pub use crate::{
         parse_for_format,
     },
     options::{
-        AstroCompressHtml, HtmlishFormatOptions, HtmlishVariant, SortTailwindcss,
-        WhitespaceSensitivity,
+        AstroCompressHtml, HtmlishFormatOptions, HtmlishVariant, SortTailwindcss, SvelteSection,
+        SvelteSortOrder, WhitespaceSensitivity,
     },
     print::{
         AstroExpressionPosition, CssInHtmlStyleAttribute, JsInAngularTemplate, JsInAstroExpression,
-        JsInHtmlEventHandler, JsInVueTemplate,
+        JsInHtmlEventHandler, JsInSvelte, JsInVueTemplate,
     },
 };

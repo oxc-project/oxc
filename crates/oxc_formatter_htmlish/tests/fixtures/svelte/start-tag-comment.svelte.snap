@@ -1,0 +1,67 @@
+---
+source: crates/oxc_formatter_htmlish/tests/fixtures/mod.rs
+---
+==================== Input ====================
+<p a // c
+ /* d > e */ b>x</p>
+<div class="a" // trailing
+  id="b">x</div>
+<div // after the name
+  class="a">x</div>
+<div a // c
+></div>
+
+==================== Output ====================
+------------------
+{ printWidth: 80 }
+------------------
+<p
+  a // c
+  /* d > e */
+  b
+>
+  x
+</p>
+<div
+  class="a" // trailing
+  id="b"
+>
+  x
+</div>
+<div
+  // after the name
+  class="a"
+>
+  x
+</div>
+<div
+  a // c
+></div>
+
+-------------------
+{ printWidth: 100 }
+-------------------
+<p
+  a // c
+  /* d > e */
+  b
+>
+  x
+</p>
+<div
+  class="a" // trailing
+  id="b"
+>
+  x
+</div>
+<div
+  // after the name
+  class="a"
+>
+  x
+</div>
+<div
+  a // c
+></div>
+
+===================== End =====================

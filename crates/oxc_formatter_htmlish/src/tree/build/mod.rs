@@ -11,13 +11,14 @@ use oxc_htmlish_parser::{
 
 use super::{Borrows, Facts, TailwindAttributes, Tree, display::display_comment};
 use crate::{
-    AstroCompressHtml, HtmlishVariant,
+    AstroCompressHtml, HtmlishVariant, SvelteSortOrder,
     options::WhitespaceSensitivity,
     rules::{DialectRules, TemplateExpressions},
 };
 
 mod merge;
 mod sensitivity;
+mod svelte;
 
 impl<'a> Tree<'a> {
     pub fn build(
@@ -28,6 +29,7 @@ impl<'a> Tree<'a> {
         variant: HtmlishVariant,
         standalone: bool,
         compress_html: AstroCompressHtml,
+        svelte_sort_order: SvelteSortOrder,
         tailwind: Option<&[String]>,
     ) -> Self {
         let facts = ArenaVec::from_iter_in(
@@ -37,7 +39,14 @@ impl<'a> Tree<'a> {
         let mut builder = Builder {
             tree: Self {
                 allocator,
-                rules: DialectRules::new(variant, root.vue.sfc, standalone, compress_html),
+                rules: DialectRules::new(
+                    variant,
+                    root.vue.sfc,
+                    standalone,
+                    compress_html,
+                    svelte_sort_order,
+                    sensitivity == WhitespaceSensitivity::Strict || root.svelte.preserve_whitespace,
+                ),
                 root,
                 source,
                 facts,
@@ -45,6 +54,8 @@ impl<'a> Tree<'a> {
                 vue_script_language: "js",
                 tailwind: tailwind
                     .map(|listed| TailwindAttributes::new(allocator, listed, variant)),
+                svelte_parts: ArenaVec::new_in(&allocator),
+                holes: &[],
             },
             sensitivity,
         };
@@ -52,6 +63,9 @@ impl<'a> Tree<'a> {
             builder.tree.vue_script_language = builder.vue_script_language();
         }
         builder.facts(NodeId::DOCUMENT).display = builder.display(NodeId::DOCUMENT);
+        if let Some(order) = builder.tree.rules.svelte_sort_order {
+            builder.take_svelte_parts(order);
+        }
         builder.children(NodeId::DOCUMENT);
         builder.facts(NodeId::DOCUMENT).borrows = builder.borrows(NodeId::DOCUMENT);
         // Merges push in post-order (children first)
@@ -100,10 +114,20 @@ impl Builder<'_> {
         let whitespace_sensitive = self.tree[self.flow_parent(parent)].whitespace_sensitive();
         // The end comment a conditional start tag absorbed
         let absorbed_end = self.tree[parent].condition.and(root[parent].first_child);
+        // The root's Svelte parts, no part of its flow (`take_svelte_parts`):
+        // what a hole spans, but whitespace, which is the gap there
+        let holes = if parent == NodeId::DOCUMENT { self.tree.holes } else { &[] };
         let nodes = || {
             std::iter::successors(root[parent].first_child, move |&id| next_child(root, parent, id))
-                .filter(move |&id| Some(id) != absorbed_end)
                 .map(|id| (id, &root[id]))
+                .filter(|&(id, node)| {
+                    Some(id) != absorbed_end
+                        && (is_whitespace_text(node)
+                            || !holes.iter().any(|hole| {
+                                hole.taken.start <= node.span.start
+                                    && node.span.end <= hole.taken.end
+                            }))
+                })
         };
 
         // Prettier drops a lone whitespace-only text even where whitespace is content;
@@ -179,28 +203,7 @@ impl Builder<'_> {
             facts.has_leading_spaces = leading || pending_space;
             facts.has_trailing_spaces = trailing;
             if let Some(prev) = prev {
-                match &root[prev].kind {
-                    // Astro's JSX form of the comment, a `{}` of it only (`{/* prettier-ignore */}`)
-                    NodeKind::AstroExpression(expression)
-                        if expression.kind == AstroExpressionKind::Empty =>
-                    {
-                        // Its code a JS comment only, `/* … */` or `// …`
-                        self.facts(id).suppressed =
-                            js::lone_comment(expression.code.slice(self.tree.source))
-                                .is_some_and(is_suppression_marker);
-                    }
-                    NodeKind::Comment(comment) if !comment.bogus => {
-                        let content = comment.content.slice(self.tree.source);
-                        self.facts(id).suppressed = is_suppression_marker(content);
-                        // Every block of a Vue file is a block
-                        if let Some(display) = display_comment(content)
-                            && !self.tree.is_sfc_block(id)
-                        {
-                            self.facts(id).display = display;
-                        }
-                    }
-                    _ => {}
-                }
+                self.after_marker(id, prev);
                 self.facts(prev).next = Some(id);
             } else {
                 self.facts(parent).first_child = Some(id);
@@ -248,11 +251,40 @@ impl Builder<'_> {
         }
 
         self.merge_simple_elements(parent);
+        if parent == NodeId::DOCUMENT && !self.tree.holes.is_empty() {
+            self.join_texts_across_holes();
+        }
 
         let mut next = self.tree[parent].first_child;
         while let Some(id) = next {
             self.facts(id).borrows = self.borrows(id);
             next = self.tree[id].next;
+        }
+    }
+
+    /// What the comment `prev` before node `id` tells of it: a suppression, a display.
+    fn after_marker(&mut self, id: NodeId, prev: NodeId) {
+        match &self.tree.root[prev].kind {
+            // Astro's JSX form of the comment, a `{}` of it only (`{/* prettier-ignore */}`)
+            NodeKind::AstroExpression(expression)
+                if expression.kind == AstroExpressionKind::Empty =>
+            {
+                // Its code a JS comment only, `/* … */` or `// …`
+                self.facts(id).suppressed =
+                    js::lone_comment(expression.code.slice(self.tree.source))
+                        .is_some_and(is_suppression_marker);
+            }
+            NodeKind::Comment(comment) if !comment.bogus => {
+                let content = comment.content.slice(self.tree.source);
+                self.facts(id).suppressed = is_suppression_marker(content);
+                // Every block of a Vue file is a block
+                if let Some(display) = display_comment(content)
+                    && !self.tree.is_sfc_block(id)
+                {
+                    self.facts(id).display = display;
+                }
+            }
+            _ => {}
         }
     }
 
@@ -357,9 +389,12 @@ impl Builder<'_> {
             NodeKind::Interpolation(_)
             | NodeKind::ConditionalComment(_)
             | NodeKind::AngularBlock(_)
-            | NodeKind::AstroExpression(_) => {
+            | NodeKind::AstroExpression(_)
+            | NodeKind::SvelteBlock(_)
+            | NodeKind::SvelteBranch(_) => {
                 self_closing = false;
             }
+            NodeKind::SvelteTag(_) => self_closing = self.tree.is_svelte_hidden_tag(id),
             NodeKind::Element(el) => {
                 self_closing = closes_at_start_tag(node);
                 pre_like = is_pre_like(el) || self.preserves_svg_text(id, el);
@@ -373,7 +408,11 @@ impl Builder<'_> {
             NodeKind::Text(_) | NodeKind::Comment(_) | NodeKind::Cdata | NodeKind::EndTag(_)
         );
         let display = self.display(id);
+        let keeps_fragment_edges =
+            node.parent.is_some_and(|parent| self.tree[parent].keeps_fragment_edges)
+                || self.tree.element(id).is_some_and(|el| matches!(el.key, "pre" | "textarea"));
         let facts = self.facts(id);
+        facts.keeps_fragment_edges = keeps_fragment_edges;
         facts.self_closing = self_closing;
         facts.pre_like = pre_like;
         facts.script_like = script_like;

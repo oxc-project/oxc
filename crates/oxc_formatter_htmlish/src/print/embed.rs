@@ -5,15 +5,17 @@
 use std::any::Any;
 
 use oxc_allocator::{ArenaVec, StringBuilder};
+use oxc_diagnostics::OxcDiagnostic;
 use oxc_formatter_core::{
-    Format, FormatElement, FormatOptions,
+    DispatchRequest, DispatchResponse, EmbeddedIr, Format, FormatElement, FormatOptions, InputKind,
+    Preformatted, SourceRun,
     builders::{
         embedded_root, exact_line_breaks, expand_parent, group, soft_line_indent_or_space,
         soft_space_or_block_indent, space, text,
     },
     dispatch_fragment_ir, map_text_in_ir, write,
 };
-use oxc_htmlish_parser::ast::NodeId;
+use oxc_htmlish_parser::{Span, ast::NodeId};
 
 use super::{
     HtmlishFormatter, attribute::quoted_piece, format_ir, format_once, tag::closing_end_borrowed,
@@ -286,6 +288,14 @@ pub fn content_language<'a>(t: &'a Tree<'a>, id: NodeId) -> Option<&'a str> {
         _ if t.is_non_html_sfc_block(id) => false,
         _ => return None,
     };
+    // Svelte's compiler reads every root script in the component's one language, the first `lang` found deciding (`SvelteRoot::typescript`):
+    // a `<script module>` without one beside a `<script lang="ts">` is TS too
+    if script
+        && t.is_svelte_root_block(id)
+        && matches!(t.lang(id), None | Some("ts" | "js" | "typescript" | "javascript"))
+    {
+        return Some(t.svelte_script_language());
+    }
     let src = t.attribute_value(id, "src").is_some();
     let language = match (t.lang(id), t.attribute_value(id, "type")) {
         (Some(lang), _) => Some(lang),
@@ -360,5 +370,45 @@ pub fn write_interpolation<'a>(
     write!(f, exact_line_breaks(lf - content.len() + 1));
     if borrowed {
         write!(f, expand_parent());
+    }
+}
+
+/// Dispatches `text` in `language`, Astro's or Svelte's JS (the host's own language: formatted under `embeddedLanguageFormatting: off` too),
+/// its markup in `preformatted` ([`JsText`](super::astro::JsText)); `Ok(None)` with no dispatcher.
+/// `Err` where JS cannot parse it, its labels mapped to the file through `runs` (htmlish's AGENTS.md "Embedded languages", rule 2).
+pub(super) fn dispatch_js<'a>(
+    language: &'static str,
+    text: &'a str,
+    part: Option<&dyn std::any::Any>,
+    preformatted: Option<Preformatted<'a>>,
+    runs: &[SourceRun],
+    f: &HtmlishFormatter<'_, 'a>,
+) -> Result<Option<ArenaVec<'a, FormatElement<'a>>>, OxcDiagnostic> {
+    let request = DispatchRequest {
+        language,
+        text,
+        input_kind: InputKind::Fragment,
+        parent_context: part,
+        preformatted,
+        host_language: true,
+    };
+    match f.session().dispatch(request) {
+        Ok(DispatchResponse::Formatted(EmbeddedIr { ir })) => Ok(Some(ir)),
+        Ok(DispatchResponse::SyntaxError(mut err)) => {
+            for label in &mut err.labels {
+                label.set_span_offset(SourceRun::nearest_source(runs, label.offset()));
+            }
+            Err(err)
+        }
+        Ok(DispatchResponse::PreserveOriginal) | Err(_) => Ok(None),
+    }
+}
+
+/// `span` of the source at `at` in a text dispatched to JS: a run copied from it, or a point where a node starts or ends in both (empty).
+pub(super) fn source_run(at: usize, span: Span) -> SourceRun {
+    SourceRun {
+        at: u32::try_from(at).unwrap_or(u32::MAX),
+        src: span.start,
+        len: span.end - span.start,
     }
 }

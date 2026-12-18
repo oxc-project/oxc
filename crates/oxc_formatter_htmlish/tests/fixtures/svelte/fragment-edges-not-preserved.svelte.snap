@@ -1,0 +1,27 @@
+---
+source: crates/oxc_formatter_htmlish/tests/fixtures/mod.rs
+---
+==================== Input ====================
+<svelte:options preserveWhitespace={false} />
+<Tooltip.Content class="bg-black text-white" arrowClasses="bg-black">Copy code to the clipboard</Tooltip.Content>
+
+==================== Output ====================
+------------------
+{ printWidth: 80 }
+------------------
+<svelte:options preserveWhitespace={false} />
+
+<Tooltip.Content class="bg-black text-white" arrowClasses="bg-black">
+  Copy code to the clipboard
+</Tooltip.Content>
+
+-------------------
+{ printWidth: 100 }
+-------------------
+<svelte:options preserveWhitespace={false} />
+
+<Tooltip.Content class="bg-black text-white" arrowClasses="bg-black">
+  Copy code to the clipboard
+</Tooltip.Content>
+
+===================== End =====================
