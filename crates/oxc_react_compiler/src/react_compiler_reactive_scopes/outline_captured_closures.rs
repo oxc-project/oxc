@@ -30,7 +30,7 @@ use crate::react_compiler_hir::visitors::{
 };
 use crate::react_compiler_hir::{
     DeclarationId, EvaluationOrder, FunctionExpressionType, FunctionId, HirFunction, IdentifierId,
-    InstructionKind, InstructionValue, NonLocalBinding, ObjectPropertyKey, ObjectPropertyOrSpread,
+    InstructionKind, InstructionValue, ObjectPropertyKey, ObjectPropertyOrSpread,
     ObjectPropertyType, ParamPattern, Pattern, Place, PrunedReactiveScopeBlock, ReactiveBlock,
     ReactiveFunction, ReactiveInstruction, ReactiveScopeBlock, ReactiveStatement, ReactiveTerminal,
     ReactiveTerminalStatement, ReactiveValue, ScopeId, Terminal, contains_hook_or_use,
@@ -61,8 +61,7 @@ pub fn plan_captured_closure_outlining<'a>(
         return Ok(ClosureOutlinePlan::default());
     }
 
-    let facts = collect_function_facts(func, env)?;
-    let candidates = collect_closure_candidates(func, env, fbt_operands, opts, &facts);
+    let (facts, candidates) = analyze_function(func, env, fbt_operands, opts)?;
 
     // Compute the union of enclosing captures across all direct closures in `func`
     // and the enclosing captures covered by each reactive scope that holds a closure.
@@ -167,7 +166,7 @@ pub fn plan_captured_closure_outlining<'a>(
 /// Returns `true` when every closure in `func` belongs to an unconditional
 /// top-level reactive scope with no intervening control-flow exits or early
 /// returns between them, and all of those scopes depend on the exact same set
-/// of immutable single-write root bindings (so they always invalidate together).
+/// of immutable root bindings (so they always invalidate together).
 fn all_closures_invalidate_together(
     func: &ReactiveFunction<'_>,
     env: &Environment<'_>,
@@ -197,7 +196,7 @@ fn all_closures_invalidate_together(
                 return false;
             }
             let decl_id = env.identifiers[dep.identifier].declaration_id;
-            if !is_single_write_immutable(decl_id, facts) {
+            if facts.reassigned_decls.contains(&decl_id) {
                 return false;
             }
             deps.push(decl_id);
@@ -315,33 +314,61 @@ fn has_memoized_closure(func: &ReactiveFunction<'_>, env: &Environment<'_>) -> b
 }
 
 // =============================================================================
-// Pass 1: Function-wide declaration, write, and nested-closure analysis
+// Single-walk context/immutability analysis and closure candidate collection
 // =============================================================================
 
+/// Facts collected in a single forward walk of `ReactiveFunction`, leveraging
+/// the lowering + SSA invariant that any captured binding that is reassigned or
+/// forward-referenced is lowered as a `Context` variable (`*Context`
+/// instructions), while non-context locals are already initialized before
+/// closure creation in normal control flow.
+#[derive(Default)]
 struct FunctionFacts {
-    /// Every `DeclarationId` declared in the compiled function (outside inner closures).
-    outer_declared: FxHashSet<DeclarationId>,
-    /// The innermost `ReactiveStatement::Scope` that owns each binding's lexical
-    /// declaration. Note: `scope.declarations` are emitted *before* the scope's
-    /// `if` block, so their owning scope is the parent of that reactive scope.
+    /// Every `DeclarationId` declared in `func` (outside inner closures), mapped
+    /// to the innermost `ReactiveStatement::Scope` that owns its lexical
+    /// declaration. `scope.declarations` are emitted *before* the scope's `if`
+    /// block, so their owning scope is the parent of that reactive scope.
     decl_owner_scope: FxHashMap<DeclarationId, Option<ScopeId>>,
     /// For bindings in `S.declarations`, records `S`.
     scope_decl_of: FxHashMap<DeclarationId, ScopeId>,
-    /// Total number of write sites in `func` for each `DeclarationId`.
-    write_counts: FxHashMap<DeclarationId, usize>,
-    /// Bindings mutated by `++`/`--` or listed in `scope.reassignments`.
-    updated_decls: FxHashSet<DeclarationId>,
-    /// Bindings in `S.declarations` that are also written outside `S`.
+    /// Bindings lowered as HIR context variables (reassigned-and-captured locals
+    /// or hoisted `const`/`let`/`function` declarations).
+    context_decls: FxHashSet<DeclarationId>,
+    /// Context variables, `FunctionDeclaration` locals, and scope-declared
+    /// `Reassign` targets that have already seen one write; a second write marks
+    /// the binding reassigned.
+    written_once: FxHashSet<DeclarationId>,
+    /// Bindings that are reassigned, updated, uninitialized, redeclared, or
+    /// mutated inside a nested closure.
+    reassigned_decls: FxHashSet<DeclarationId>,
+    /// Bindings written outside their declaring reactive scope (or inside any
+    /// nested closure), preventing them from being treated as frozen after that
+    /// scope completes.
     written_outside_declaring_scope: FxHashSet<DeclarationId>,
-    /// Outer bindings written inside any nested function expression / object method.
-    mutated_in_closure: FxHashSet<DeclarationId>,
-    /// Value `DeclarationId`s consumed by `StoreLocal`/`StoreContext` with
-    /// `InstructionKind::Function` (emitted as hoisted `FunctionDeclaration`s).
-    function_decl_value_decls: FxHashSet<DeclarationId>,
-    /// `ObjectMethod` lvalue `DeclarationId`s attached to computed or `"__proto__"` keys.
-    unoutlineable_object_method_decls: FxHashSet<DeclarationId>,
-    /// Per direct closure analysis results.
-    closure_infos: FxHashMap<FunctionId, InnerClosureInfo>,
+    /// Closure value `DeclarationId`s that codegen cannot replace with a factory
+    /// call (hoisted `FunctionDeclaration`s and computed/`"__proto__"` object methods).
+    pinned_closure_decls: FxHashSet<DeclarationId>,
+}
+
+struct DirectClosure {
+    func_id: FunctionId,
+    is_arrow: bool,
+    owner_scope: Option<ScopeId>,
+    instr_lvalue: Option<Place>,
+    /// Hoisted context variables whose `StoreContext` already executed in a
+    /// dominating position before this closure. Empty for most closures.
+    ready_context_decls: Vec<DeclarationId>,
+    /// Non-loop reactive scopes that already completed in a dominating position
+    /// before this closure.
+    completed_scopes: Vec<ScopeId>,
+}
+
+struct ClosureCandidate {
+    func_id: FunctionId,
+    owner_scope: Option<ScopeId>,
+    free_captures: Vec<(DeclarationId, IdentifierId)>,
+    enclosing_captures: FxHashSet<DeclarationId>,
+    eligible: bool,
 }
 
 struct InnerClosureInfo {
@@ -350,30 +377,111 @@ struct InnerClosureInfo {
     has_hook_or_use: bool,
 }
 
-struct ScopeDeclState {
+#[derive(Default)]
+struct AnalysisState {
     active_scopes: Vec<ScopeId>,
+    loop_depth: usize,
+    current_instr_lvalue: Option<Place>,
+    ready_context_decls: Vec<DeclarationId>,
+    completed_scopes: Vec<ScopeId>,
     facts: FunctionFacts,
+    direct_closures: Vec<DirectClosure>,
 }
 
-struct ScopeDeclVisitor<'a, 'e> {
+impl AnalysisState {
+    fn record_decl(&mut self, decl_id: DeclarationId) {
+        self.facts
+            .decl_owner_scope
+            .entry(decl_id)
+            .or_insert_with(|| self.active_scopes.last().copied());
+    }
+
+    fn record_write(&mut self, decl_id: DeclarationId) {
+        self.record_decl(decl_id);
+        if let Some(&declaring_scope) = self.facts.scope_decl_of.get(&decl_id)
+            && !self.active_scopes.contains(&declaring_scope)
+        {
+            self.facts.written_outside_declaring_scope.insert(decl_id);
+        }
+    }
+
+    fn is_single_scope_init(&mut self, decl_id: DeclarationId) -> bool {
+        // `extract_scope_declarations_from_destructuring` and `prune_hoisted_contexts`
+        // turn a `const` destructure or hoisted `const` of a `scope.declarations`
+        // binding into a single `Reassign` store inside that scope. Any other
+        // `Reassign` (params, `for (x of ...)`, loops, writes outside the declaring
+        // scope, or repeat writes) is a real reassignment.
+        self.loop_depth == 0
+            && self
+                .facts
+                .scope_decl_of
+                .get(&decl_id)
+                .is_some_and(|s| self.active_scopes.contains(s))
+            && self.facts.written_once.insert(decl_id)
+    }
+
+    fn push_ready_context(&mut self, decl_id: DeclarationId) {
+        if !self.ready_context_decls.contains(&decl_id) {
+            self.ready_context_decls.push(decl_id);
+        }
+    }
+
+    fn record_local_store(&mut self, decl_id: DeclarationId, kind: InstructionKind) {
+        self.record_write(decl_id);
+        match kind {
+            InstructionKind::Reassign if !self.is_single_scope_init(decl_id) => {
+                self.facts.reassigned_decls.insert(decl_id);
+            }
+            InstructionKind::Let | InstructionKind::Function
+                if !self.facts.written_once.insert(decl_id) =>
+            {
+                self.facts.reassigned_decls.insert(decl_id);
+            }
+            _ => {}
+        }
+    }
+
+    fn record_closure(&mut self, func_id: FunctionId, is_arrow: bool) {
+        self.direct_closures.push(DirectClosure {
+            func_id,
+            is_arrow,
+            owner_scope: self.active_scopes.last().copied(),
+            instr_lvalue: self.current_instr_lvalue,
+            ready_context_decls: self.ready_context_decls.clone(),
+            completed_scopes: self.completed_scopes.clone(),
+        });
+    }
+
+    fn save_progress(&self) -> (usize, usize) {
+        (self.ready_context_decls.len(), self.completed_scopes.len())
+    }
+
+    fn restore_progress(&mut self, (ready_len, scopes_len): (usize, usize)) {
+        self.ready_context_decls.truncate(ready_len);
+        self.completed_scopes.truncate(scopes_len);
+    }
+}
+
+struct AnalysisVisitor<'a, 'e> {
     env: &'e Environment<'a>,
 }
 
-impl<'a> ReactiveFunctionVisitor<'a> for ScopeDeclVisitor<'a, '_> {
-    type State = ScopeDeclState;
+impl<'a> ReactiveFunctionVisitor<'a> for AnalysisVisitor<'a, '_> {
+    type State = AnalysisState;
 
     fn env(&self) -> &Environment<'a> {
         self.env
     }
 
-    fn visit_instruction(&self, _instruction: &ReactiveInstruction<'a>, _state: &mut Self::State) {}
+    fn visit_block(&self, block: &ReactiveBlock<'a>, state: &mut Self::State) {
+        let saved = state.save_progress();
+        self.traverse_block(block, state);
+        state.restore_progress(saved);
+    }
 
-    fn visit_value(
-        &self,
-        _id: EvaluationOrder,
-        _value: &ReactiveValue<'a>,
-        _state: &mut Self::State,
-    ) {
+    fn visit_pruned_scope(&self, scope: &PrunedReactiveScopeBlock<'a>, state: &mut Self::State) {
+        // Pruned scopes emit inline without a block boundary.
+        self.traverse_block(&scope.instructions, state);
     }
 
     fn visit_scope(&self, scope: &ReactiveScopeBlock<'a>, state: &mut Self::State) {
@@ -381,64 +489,63 @@ impl<'a> ReactiveFunctionVisitor<'a> for ScopeDeclVisitor<'a, '_> {
         let scope_data = &self.env.scopes[scope.scope];
         for (_, decl) in &scope_data.declarations {
             let decl_id = self.env.identifiers[decl.identifier].declaration_id;
-            state.facts.outer_declared.insert(decl_id);
             state.facts.decl_owner_scope.entry(decl_id).or_insert(parent_scope);
             state.facts.scope_decl_of.entry(decl_id).or_insert(scope.scope);
         }
         for &reassigned_id in &scope_data.reassignments {
             let decl_id = self.env.identifiers[reassigned_id].declaration_id;
-            state.facts.updated_decls.insert(decl_id);
+            state.facts.reassigned_decls.insert(decl_id);
+            state.facts.written_outside_declaring_scope.insert(decl_id);
         }
+
         state.active_scopes.push(scope.scope);
         self.traverse_scope(scope, state);
         state.active_scopes.pop();
-    }
-}
 
-struct FunctionFactsState {
-    active_scopes: Vec<ScopeId>,
-    facts: FunctionFacts,
-    direct_closures: Vec<(FunctionId, bool)>,
-}
-
-struct FunctionFactsVisitor<'a, 'e> {
-    env: &'e Environment<'a>,
-}
-
-impl<'a> ReactiveFunctionVisitor<'a> for FunctionFactsVisitor<'a, '_> {
-    type State = FunctionFactsState;
-
-    fn env(&self) -> &Environment<'a> {
-        self.env
-    }
-
-    fn visit_scope(&self, scope: &ReactiveScopeBlock<'a>, state: &mut Self::State) {
-        state.active_scopes.push(scope.scope);
-        self.traverse_scope(scope, state);
-        state.active_scopes.pop();
+        // After a reactive scope completes outside a loop, its `declarations`
+        // (unless mutated in a closure or written outside the scope) are
+        // initialized and immutable for all subsequent statements.
+        if state.loop_depth == 0 {
+            state.completed_scopes.push(scope.scope);
+        }
     }
 
     fn visit_terminal(&self, stmt: &ReactiveTerminalStatement<'a>, state: &mut Self::State) {
-        if let ReactiveTerminal::Try { handler_binding: Some(binding), .. } = &stmt.terminal {
-            let decl_id = self.env.identifiers[binding.identifier].declaration_id;
-            record_write(decl_id, &state.active_scopes, &mut state.facts);
+        match &stmt.terminal {
+            ReactiveTerminal::While { .. }
+            | ReactiveTerminal::DoWhile { .. }
+            | ReactiveTerminal::For { .. }
+            | ReactiveTerminal::ForIn { .. }
+            | ReactiveTerminal::ForOf { .. } => {
+                let saved = state.save_progress();
+                state.loop_depth += 1;
+                self.traverse_terminal(stmt, state);
+                state.loop_depth -= 1;
+                state.restore_progress(saved);
+            }
+            ReactiveTerminal::Try { handler_binding, .. } => {
+                if let Some(binding) = handler_binding {
+                    let decl_id = self.env.identifiers[binding.identifier].declaration_id;
+                    state.record_write(decl_id);
+                }
+                self.traverse_terminal(stmt, state);
+            }
+            _ => self.traverse_terminal(stmt, state),
         }
-        self.traverse_terminal(stmt, state);
     }
 
     fn visit_instruction(&self, instruction: &ReactiveInstruction<'a>, state: &mut Self::State) {
+        let prev_lvalue = state.current_instr_lvalue;
+        state.current_instr_lvalue = instruction.lvalue;
         self.visit_value(instruction.id, &instruction.value, state);
+        state.current_instr_lvalue = prev_lvalue;
+
         if let Some(lvalue) = &instruction.lvalue {
             let ident = &self.env.identifiers[lvalue.identifier];
-            let decl_id = ident.declaration_id;
-            state.facts.outer_declared.insert(decl_id);
-            state
-                .facts
-                .decl_owner_scope
-                .entry(decl_id)
-                .or_insert_with(|| state.active_scopes.last().copied());
             if ident.name.is_some() {
-                record_write(decl_id, &state.active_scopes, &mut state.facts);
+                state.record_write(ident.declaration_id);
+            } else {
+                state.record_decl(ident.declaration_id);
             }
         }
     }
@@ -446,46 +553,91 @@ impl<'a> ReactiveFunctionVisitor<'a> for FunctionFactsVisitor<'a, '_> {
     fn visit_value(&self, id: EvaluationOrder, value: &ReactiveValue<'a>, state: &mut Self::State) {
         match value {
             ReactiveValue::Instruction(iv) => match iv {
-                InstructionValue::DeclareLocal { lvalue, .. }
-                | InstructionValue::DeclareContext { lvalue, .. } => {
+                InstructionValue::DeclareLocal { lvalue, .. } => {
                     let decl_id = self.env.identifiers[lvalue.place.identifier].declaration_id;
-                    state.facts.outer_declared.insert(decl_id);
-                    state
-                        .facts
-                        .decl_owner_scope
-                        .entry(decl_id)
-                        .or_insert_with(|| state.active_scopes.last().copied());
+                    state.record_decl(decl_id);
+                    if lvalue.kind != InstructionKind::Catch {
+                        state.facts.reassigned_decls.insert(decl_id);
+                    }
                 }
-                InstructionValue::StoreLocal { lvalue, value: val, .. }
-                | InstructionValue::StoreContext { lvalue, value: val, .. } => {
+                InstructionValue::DeclareContext { lvalue, .. } => {
                     let decl_id = self.env.identifiers[lvalue.place.identifier].declaration_id;
-                    record_write(decl_id, &state.active_scopes, &mut state.facts);
+                    state.record_decl(decl_id);
+                    state.facts.context_decls.insert(decl_id);
+                    // `prune_hoisted_contexts` already removed `Hoisted*` declarations,
+                    // so any remaining `DeclareContext` is an uninitialized `let`.
+                    state.facts.reassigned_decls.insert(decl_id);
+                }
+                InstructionValue::LoadContext { place, .. } => {
+                    let decl_id = self.env.identifiers[place.identifier].declaration_id;
+                    state.facts.context_decls.insert(decl_id);
+                }
+                InstructionValue::StoreLocal { lvalue, value: val, .. } => {
+                    let decl_id = self.env.identifiers[lvalue.place.identifier].declaration_id;
                     if lvalue.kind == InstructionKind::Function {
                         let val_decl = self.env.identifiers[val.identifier].declaration_id;
-                        state.facts.function_decl_value_decls.insert(val_decl);
+                        state.facts.pinned_closure_decls.insert(val_decl);
+                    }
+                    state.record_local_store(decl_id, lvalue.kind);
+                }
+                InstructionValue::StoreContext { lvalue, value: val, .. } => {
+                    let decl_id = self.env.identifiers[lvalue.place.identifier].declaration_id;
+                    state.record_write(decl_id);
+                    state.facts.context_decls.insert(decl_id);
+                    if lvalue.kind == InstructionKind::Function {
+                        let val_decl = self.env.identifiers[val.identifier].declaration_id;
+                        state.facts.pinned_closure_decls.insert(val_decl);
+                    }
+                    match lvalue.kind {
+                        InstructionKind::Reassign => {
+                            if state.is_single_scope_init(decl_id) {
+                                state.push_ready_context(decl_id);
+                            } else {
+                                state.facts.reassigned_decls.insert(decl_id);
+                            }
+                        }
+                        InstructionKind::Const | InstructionKind::Let => {
+                            if state.facts.written_once.insert(decl_id) {
+                                state.push_ready_context(decl_id);
+                            } else {
+                                state.facts.reassigned_decls.insert(decl_id);
+                            }
+                        }
+                        _ => {
+                            if !state.facts.written_once.insert(decl_id) {
+                                state.facts.reassigned_decls.insert(decl_id);
+                            } else if state.loop_depth == 0 {
+                                state.push_ready_context(decl_id);
+                            }
+                        }
                     }
                 }
                 InstructionValue::Destructure { lvalue, .. } => {
                     for place in each_pattern_operand(&lvalue.pattern) {
                         let decl_id = self.env.identifiers[place.identifier].declaration_id;
-                        record_write(decl_id, &state.active_scopes, &mut state.facts);
+                        state.record_local_store(decl_id, lvalue.kind);
                     }
                 }
                 InstructionValue::PostfixUpdateLocal { lvalue, .. }
-                | InstructionValue::PostfixUpdateContext { lvalue, .. }
-                | InstructionValue::PrefixUpdateLocal { lvalue, .. }
+                | InstructionValue::PrefixUpdateLocal { lvalue, .. } => {
+                    let decl_id = self.env.identifiers[lvalue.identifier].declaration_id;
+                    state.record_write(decl_id);
+                    state.facts.reassigned_decls.insert(decl_id);
+                }
+                InstructionValue::PostfixUpdateContext { lvalue, .. }
                 | InstructionValue::PrefixUpdateContext { lvalue, .. } => {
                     let decl_id = self.env.identifiers[lvalue.identifier].declaration_id;
-                    state.facts.updated_decls.insert(decl_id);
-                    record_write(decl_id, &state.active_scopes, &mut state.facts);
+                    state.record_write(decl_id);
+                    state.facts.context_decls.insert(decl_id);
+                    state.facts.reassigned_decls.insert(decl_id);
                 }
                 InstructionValue::FunctionExpression { lowered_func, expr_type, .. } => {
                     let is_arrow =
                         matches!(expr_type, FunctionExpressionType::ArrowFunctionExpression);
-                    state.direct_closures.push((lowered_func.func, is_arrow));
+                    state.record_closure(lowered_func.func, is_arrow);
                 }
                 InstructionValue::ObjectMethod { lowered_func, .. } => {
-                    state.direct_closures.push((lowered_func.func, false));
+                    state.record_closure(lowered_func.func, false);
                 }
                 InstructionValue::ObjectExpression { properties, .. } => {
                     for prop in properties {
@@ -495,92 +647,141 @@ impl<'a> ReactiveFunctionVisitor<'a> for FunctionFactsVisitor<'a, '_> {
                         {
                             let decl_id =
                                 self.env.identifiers[obj_prop.place.identifier].declaration_id;
-                            state.facts.unoutlineable_object_method_decls.insert(decl_id);
+                            state.facts.pinned_closure_decls.insert(decl_id);
                         }
                     }
                 }
                 _ => {}
             },
-            _ => self.traverse_value(id, value, state),
+            ReactiveValue::LogicalExpression { left, right, .. } => {
+                let prev_lvalue = state.current_instr_lvalue.take();
+                self.visit_value(id, left, state);
+                let saved = state.save_progress();
+                self.visit_value(id, right, state);
+                state.restore_progress(saved);
+                state.current_instr_lvalue = prev_lvalue;
+            }
+            ReactiveValue::ConditionalExpression { test, consequent, alternate } => {
+                let prev_lvalue = state.current_instr_lvalue.take();
+                self.visit_value(id, test, state);
+                let saved = state.save_progress();
+                self.visit_value(id, consequent, state);
+                state.restore_progress(saved);
+                self.visit_value(id, alternate, state);
+                state.restore_progress(saved);
+                state.current_instr_lvalue = prev_lvalue;
+            }
+            ReactiveValue::SequenceExpression { .. } | ReactiveValue::OptionalExpression { .. } => {
+                let prev_lvalue = state.current_instr_lvalue.take();
+                self.traverse_value(id, value, state);
+                state.current_instr_lvalue = prev_lvalue;
+            }
         }
     }
 }
 
-fn collect_function_facts(
-    func: &ReactiveFunction<'_>,
-    env: &Environment<'_>,
-) -> Result<FunctionFacts, OxcDiagnostic> {
-    let mut facts = FunctionFacts {
-        outer_declared: FxHashSet::default(),
-        decl_owner_scope: FxHashMap::default(),
-        scope_decl_of: FxHashMap::default(),
-        write_counts: FxHashMap::default(),
-        updated_decls: FxHashSet::default(),
-        written_outside_declaring_scope: FxHashSet::default(),
-        mutated_in_closure: FxHashSet::default(),
-        function_decl_value_decls: FxHashSet::default(),
-        unoutlineable_object_method_decls: FxHashSet::default(),
-        closure_infos: FxHashMap::default(),
-    };
+fn analyze_function<'a>(
+    func: &ReactiveFunction<'a>,
+    env: &Environment<'a>,
+    fbt_operands: &FxHashSet<IdentifierId>,
+    opts: &PluginOptions,
+) -> Result<(FunctionFacts, Vec<ClosureCandidate>), OxcDiagnostic> {
+    let mut state = AnalysisState::default();
 
-    if let Some(place) = &func.self_binding {
+    let mut record_entry_binding = |place: &Place| {
         let decl_id = env.identifiers[place.identifier].declaration_id;
-        facts.outer_declared.insert(decl_id);
-        facts.decl_owner_scope.entry(decl_id).or_insert(None);
-        *facts.write_counts.entry(decl_id).or_insert(0) += 1;
+        state.facts.decl_owner_scope.entry(decl_id).or_insert(None);
+        state.facts.written_once.insert(decl_id);
+    };
+    if let Some(place) = &func.self_binding {
+        record_entry_binding(place);
     }
-
     for param in &func.params {
         let place = match param {
             ParamPattern::Place(p) => p,
             ParamPattern::Spread(s) => &s.place,
         };
-        let decl_id = env.identifiers[place.identifier].declaration_id;
-        facts.outer_declared.insert(decl_id);
-        facts.decl_owner_scope.entry(decl_id).or_insert(None);
-        *facts.write_counts.entry(decl_id).or_insert(0) += 1;
+        record_entry_binding(place);
     }
 
-    // First collect all scope declarations so `scope_decl_of` is complete before
-    // checking whether any write happens outside the declaring scope.
-    let mut scope_decl_state = ScopeDeclState { active_scopes: Vec::new(), facts };
-    visit_reactive_function(func, &ScopeDeclVisitor { env }, &mut scope_decl_state);
-
-    // Collect all declarations, writes, and direct closure sites across `func.body`.
-    let mut facts_state = FunctionFactsState {
-        active_scopes: Vec::new(),
-        facts: scope_decl_state.facts,
-        direct_closures: Vec::new(),
-    };
-    visit_reactive_function(func, &FunctionFactsVisitor { env }, &mut facts_state);
-    let mut facts = facts_state.facts;
-    let direct_closures = facts_state.direct_closures;
+    visit_reactive_function(func, &AnalysisVisitor { env }, &mut state);
+    let mut facts = state.facts;
+    let direct_closures = state.direct_closures;
 
     // Analyze each direct closure (and all nested functions inside it) using an
     // explicit worklist so analysis depth never depends on AST nesting depth.
-    for (func_id, is_arrow) in direct_closures {
+    let mut closure_infos = Vec::with_capacity(direct_closures.len());
+    for closure in &direct_closures {
         let info = analyze_inner_closure(
-            func_id,
-            is_arrow,
+            closure.func_id,
+            closure.is_arrow,
             env,
-            &facts.outer_declared,
-            &mut facts.mutated_in_closure,
+            &facts.decl_owner_scope,
+            &mut facts.context_decls,
+            &mut facts.reassigned_decls,
+            &mut facts.written_outside_declaring_scope,
         )?;
-        facts.closure_infos.insert(func_id, info);
+        closure_infos.push(info);
     }
 
-    Ok(facts)
-}
+    let mut candidates = Vec::with_capacity(direct_closures.len());
+    for (closure, info) in direct_closures.into_iter().zip(closure_infos) {
+        let inner_func = &env.functions[closure.func_id];
 
-fn record_write(decl_id: DeclarationId, active_scopes: &[ScopeId], facts: &mut FunctionFacts) {
-    facts.outer_declared.insert(decl_id);
-    facts.decl_owner_scope.entry(decl_id).or_insert_with(|| active_scopes.last().copied());
-    *facts.write_counts.entry(decl_id).or_insert(0) += 1;
-    if let Some(&declaring_scope) = facts.scope_decl_of.get(&decl_id)
-        && !active_scopes.contains(&declaring_scope)
-    {
-        facts.written_outside_declaring_scope.insert(decl_id);
+        let enclosing_captures: FxHashSet<DeclarationId> = info
+            .free_captures
+            .iter()
+            .filter_map(|&(decl_id, _)| {
+                let decl_scope = facts.decl_owner_scope.get(&decl_id).copied().flatten();
+                (decl_scope != closure.owner_scope).then_some(decl_id)
+            })
+            .collect();
+
+        let lvalue_decl =
+            closure.instr_lvalue.map(|p| env.identifiers[p.identifier].declaration_id);
+        let has_opt_out = !opts.ignore_use_no_forget
+            && find_directive_disabling_memoization(
+                inner_func.directives.iter().filter_map(|d| d.value.as_str()),
+                opts.custom_opt_out_directives.as_deref(),
+            )
+            .is_some();
+
+        let is_fbt = closure.instr_lvalue.is_some_and(|p| fbt_operands.contains(&p.identifier));
+        let is_pinned = lvalue_decl.is_some_and(|d| facts.pinned_closure_decls.contains(&d));
+
+        let captures_safe = info.free_captures.iter().all(|&(decl_id, ident_id)| {
+            if env.identifiers[ident_id].name.is_none() {
+                return false;
+            }
+            let is_completed_scope_output = facts.scope_decl_of.get(&decl_id).is_some_and(|s| {
+                closure.completed_scopes.contains(s)
+                    && !facts.written_outside_declaring_scope.contains(&decl_id)
+            });
+            is_completed_scope_output
+                || (!facts.reassigned_decls.contains(&decl_id)
+                    && (!facts.context_decls.contains(&decl_id)
+                        || closure.ready_context_decls.contains(&decl_id)))
+        });
+
+        let eligible = (!inner_func.has_outer_lexical_reference
+            || env.allow_outer_lexical_outlining)
+            && !has_opt_out
+            && !is_fbt
+            && !is_pinned
+            && !info.has_forbidden_syntax
+            && !info.has_hook_or_use
+            && captures_safe;
+
+        candidates.push(ClosureCandidate {
+            func_id: closure.func_id,
+            owner_scope: closure.owner_scope,
+            free_captures: info.free_captures,
+            enclosing_captures,
+            eligible,
+        });
     }
+
+    Ok((facts, candidates))
 }
 
 pub fn is_static_outlineable_method_key(key: &ObjectPropertyKey<'_>) -> bool {
@@ -596,8 +797,10 @@ fn analyze_inner_closure(
     root_func_id: FunctionId,
     root_is_arrow: bool,
     env: &Environment<'_>,
-    outer_declared: &FxHashSet<DeclarationId>,
-    mutated_in_closure: &mut FxHashSet<DeclarationId>,
+    decl_owner_scope: &FxHashMap<DeclarationId, Option<ScopeId>>,
+    context_decls: &mut FxHashSet<DeclarationId>,
+    reassigned_decls: &mut FxHashSet<DeclarationId>,
+    written_outside_declaring_scope: &mut FxHashSet<DeclarationId>,
 ) -> Result<InnerClosureInfo, OxcDiagnostic> {
     let mut free_captures: Vec<(DeclarationId, IdentifierId)> = Vec::new();
     let mut seen_free: FxHashSet<DeclarationId> = FxHashSet::default();
@@ -606,7 +809,7 @@ fn analyze_inner_closure(
 
     let mut record_free = |place: &Place| {
         let decl_id = env.identifiers[place.identifier].declaration_id;
-        if outer_declared.contains(&decl_id) && seen_free.insert(decl_id) {
+        if decl_owner_scope.contains_key(&decl_id) && seen_free.insert(decl_id) {
             free_captures.push((decl_id, place.identifier));
         }
     };
@@ -650,22 +853,21 @@ fn analyze_inner_closure(
                     has_type_cast = true;
                 }
 
+                if let InstructionValue::LoadContext { place, .. } = &instr.value {
+                    let decl_id = env.identifiers[place.identifier].declaration_id;
+                    if decl_owner_scope.contains_key(&decl_id) {
+                        context_decls.insert(decl_id);
+                    }
+                }
+
                 // `<this.Foo />` lowers `this` as a `LoadGlobal("this")`. Inside an
                 // arrow function chain, moving it into a sibling factory would bind
                 // `this` to the factory instead of the enclosing component.
                 if inherits_enclosing_this
                     && let InstructionValue::LoadGlobal { binding, .. } = &instr.value
+                    && matches!(binding.name().as_str(), "this" | "arguments" | "super")
                 {
-                    let name = match binding {
-                        NonLocalBinding::Global { name }
-                        | NonLocalBinding::ModuleLocal { name } => name.as_str(),
-                        NonLocalBinding::ImportDefault { name, .. }
-                        | NonLocalBinding::ImportNamespace { name, .. }
-                        | NonLocalBinding::ImportSpecifier { name, .. } => name.as_str(),
-                    };
-                    if matches!(name, "this" | "arguments" | "super") {
-                        has_forbidden_syntax = true;
-                    }
+                    has_forbidden_syntax = true;
                 }
 
                 // Record any writes to outer bindings as closure mutations.
@@ -675,13 +877,15 @@ fn analyze_inner_closure(
                 ) {
                     for lv in each_instruction_value_lvalue(&instr.value) {
                         let decl_id = env.identifiers[lv.identifier].declaration_id;
-                        if outer_declared.contains(&decl_id) {
-                            mutated_in_closure.insert(decl_id);
+                        if decl_owner_scope.contains_key(&decl_id) {
+                            reassigned_decls.insert(decl_id);
+                            written_outside_declaring_scope.insert(decl_id);
                         }
                     }
                     let lv_decl = env.identifiers[instr.lvalue.identifier].declaration_id;
-                    if outer_declared.contains(&lv_decl) {
-                        mutated_in_closure.insert(lv_decl);
+                    if decl_owner_scope.contains_key(&lv_decl) {
+                        reassigned_decls.insert(lv_decl);
+                        written_outside_declaring_scope.insert(lv_decl);
                     }
                 }
 
@@ -719,8 +923,9 @@ fn analyze_inner_closure(
             }
             if let Terminal::Try { handler_binding: Some(binding), .. } = &block.terminal {
                 let decl_id = env.identifiers[binding.identifier].declaration_id;
-                if outer_declared.contains(&decl_id) {
-                    mutated_in_closure.insert(decl_id);
+                if decl_owner_scope.contains_key(&decl_id) {
+                    reassigned_decls.insert(decl_id);
+                    written_outside_declaring_scope.insert(decl_id);
                 }
             }
         }
@@ -749,301 +954,4 @@ fn collect_pattern_computed_keys(pattern: &Pattern<'_>, record: &mut impl FnMut(
             }
         }
     }
-}
-
-// =============================================================================
-// Pass 2: Forward execution-order definite-init & immutability walk
-// =============================================================================
-
-struct ClosureCandidate {
-    func_id: FunctionId,
-    owner_scope: Option<ScopeId>,
-    free_captures: Vec<(DeclarationId, IdentifierId)>,
-    enclosing_captures: FxHashSet<DeclarationId>,
-    eligible: bool,
-}
-
-fn is_single_write_immutable(decl_id: DeclarationId, facts: &FunctionFacts) -> bool {
-    facts.write_counts.get(&decl_id).copied().unwrap_or(0) == 1
-        && !facts.mutated_in_closure.contains(&decl_id)
-        && !facts.updated_decls.contains(&decl_id)
-}
-
-struct ClosureCandidateState {
-    active_scopes: Vec<ScopeId>,
-    loop_depth: usize,
-    ready_decls: FxHashSet<DeclarationId>,
-    current_instr_lvalue: Option<Place>,
-    candidates: Vec<ClosureCandidate>,
-}
-
-struct ClosureCandidateVisitor<'a, 'e> {
-    env: &'e Environment<'a>,
-    fbt_operands: &'e FxHashSet<IdentifierId>,
-    opts: &'e PluginOptions,
-    facts: &'e FunctionFacts,
-}
-
-impl<'a> ReactiveFunctionVisitor<'a> for ClosureCandidateVisitor<'a, '_> {
-    type State = ClosureCandidateState;
-
-    fn env(&self) -> &Environment<'a> {
-        self.env
-    }
-
-    fn visit_block(&self, block: &ReactiveBlock<'a>, state: &mut Self::State) {
-        let ready_before = state.ready_decls.clone();
-        self.traverse_block(block, state);
-        state.ready_decls = ready_before;
-    }
-
-    fn visit_pruned_scope(&self, scope: &PrunedReactiveScopeBlock<'a>, state: &mut Self::State) {
-        // Pruned scopes emit inline without a block boundary.
-        self.traverse_block(&scope.instructions, state);
-    }
-
-    fn visit_scope(&self, scope: &ReactiveScopeBlock<'a>, state: &mut Self::State) {
-        state.active_scopes.push(scope.scope);
-        self.traverse_scope(scope, state);
-        state.active_scopes.pop();
-
-        // After a reactive scope completes (and outside any loop), every
-        // binding declared by that scope that is never written outside the
-        // scope or mutated is initialized and immutable for all subsequent
-        // statements.
-        if state.loop_depth == 0 {
-            for (_, decl) in &self.env.scopes[scope.scope].declarations {
-                let decl_id = self.env.identifiers[decl.identifier].declaration_id;
-                if !self.facts.mutated_in_closure.contains(&decl_id)
-                    && !self.facts.updated_decls.contains(&decl_id)
-                    && !self.facts.written_outside_declaring_scope.contains(&decl_id)
-                {
-                    state.ready_decls.insert(decl_id);
-                }
-            }
-        }
-    }
-
-    fn visit_terminal(&self, stmt: &ReactiveTerminalStatement<'a>, state: &mut Self::State) {
-        match &stmt.terminal {
-            ReactiveTerminal::While { .. }
-            | ReactiveTerminal::DoWhile { .. }
-            | ReactiveTerminal::For { .. }
-            | ReactiveTerminal::ForIn { .. } => {
-                let ready_before = state.ready_decls.clone();
-                state.loop_depth += 1;
-                self.traverse_terminal(stmt, state);
-                state.loop_depth -= 1;
-                state.ready_decls = ready_before;
-            }
-            ReactiveTerminal::ForOf { init, test, loop_block, id, .. } => {
-                // Evaluate the iterable (`test`) before the loop binding (`init`)
-                // so a closure inside `test` cannot treat the loop variable as ready.
-                let ready_before = state.ready_decls.clone();
-                state.loop_depth += 1;
-                self.visit_value(*id, test, state);
-                self.visit_value(*id, init, state);
-                self.visit_block(loop_block, state);
-                state.loop_depth -= 1;
-                state.ready_decls = ready_before;
-            }
-            ReactiveTerminal::Try { block, handler_binding, handler, .. } => {
-                self.visit_block(block, state);
-                let ready_before = state.ready_decls.clone();
-                if let Some(binding) = handler_binding {
-                    let decl_id = self.env.identifiers[binding.identifier].declaration_id;
-                    if is_single_write_immutable(decl_id, self.facts) {
-                        state.ready_decls.insert(decl_id);
-                    }
-                }
-                self.visit_block(handler, state);
-                state.ready_decls = ready_before;
-            }
-            _ => self.traverse_terminal(stmt, state),
-        }
-    }
-
-    fn visit_instruction(&self, instruction: &ReactiveInstruction<'a>, state: &mut Self::State) {
-        // Evaluate the RHS value *before* marking any LHS target ready (prevents TDZ
-        // on self-referencing `const f = () => f()`).
-        let prev_lvalue = state.current_instr_lvalue;
-        state.current_instr_lvalue = instruction.lvalue;
-        self.visit_value(instruction.id, &instruction.value, state);
-        state.current_instr_lvalue = prev_lvalue;
-
-        // Mark bindings initialized by this instruction as ready if they have a single
-        // write and are never mutated. Inside loops, only fresh `Const`/`Let`
-        // declarations (which have a fresh per-iteration binding) may become ready;
-        // `Reassign` to an outer binding can be overwritten on later iterations.
-        let loop_depth = state.loop_depth;
-        let facts = self.facts;
-        let mark_if_ready =
-            |decl_id: DeclarationId,
-             is_fresh_decl: bool,
-             ready_decls: &mut FxHashSet<DeclarationId>| {
-                if (loop_depth == 0 || is_fresh_decl) && is_single_write_immutable(decl_id, facts) {
-                    ready_decls.insert(decl_id);
-                }
-            };
-
-        if let ReactiveValue::Instruction(iv) = &instruction.value {
-            match iv {
-                InstructionValue::StoreLocal { lvalue, .. }
-                | InstructionValue::StoreContext { lvalue, .. } => {
-                    let decl_id = self.env.identifiers[lvalue.place.identifier].declaration_id;
-                    let is_fresh =
-                        matches!(lvalue.kind, InstructionKind::Const | InstructionKind::Let);
-                    mark_if_ready(decl_id, is_fresh, &mut state.ready_decls);
-                }
-                InstructionValue::Destructure { lvalue, .. } => {
-                    let is_fresh =
-                        matches!(lvalue.kind, InstructionKind::Const | InstructionKind::Let);
-                    for place in each_pattern_operand(&lvalue.pattern) {
-                        let decl_id = self.env.identifiers[place.identifier].declaration_id;
-                        mark_if_ready(decl_id, is_fresh, &mut state.ready_decls);
-                    }
-                }
-                _ => {}
-            }
-        }
-
-        if let Some(lvalue) = &instruction.lvalue {
-            let ident = &self.env.identifiers[lvalue.identifier];
-            if ident.name.is_some() {
-                // A named instruction lvalue is a fresh `const` unless already declared
-                // by an enclosing reactive scope (in which case it's handled when that
-                // scope finishes, or is a non-loop single write).
-                let decl_id = ident.declaration_id;
-                let is_fresh = !self.facts.scope_decl_of.contains_key(&decl_id);
-                mark_if_ready(decl_id, is_fresh, &mut state.ready_decls);
-            }
-        }
-    }
-
-    fn visit_value(&self, id: EvaluationOrder, value: &ReactiveValue<'a>, state: &mut Self::State) {
-        match value {
-            ReactiveValue::Instruction(
-                InstructionValue::FunctionExpression { lowered_func, .. }
-                | InstructionValue::ObjectMethod { lowered_func, .. },
-            ) => {
-                let func_id = lowered_func.func;
-                let owner_scope = state.active_scopes.last().copied();
-                let info = &self.facts.closure_infos[&func_id];
-                let inner_func = &self.env.functions[func_id];
-
-                let enclosing_captures: FxHashSet<DeclarationId> = info
-                    .free_captures
-                    .iter()
-                    .filter_map(|&(decl_id, _)| {
-                        let decl_scope =
-                            self.facts.decl_owner_scope.get(&decl_id).copied().flatten();
-                        (decl_scope != owner_scope).then_some(decl_id)
-                    })
-                    .collect();
-
-                let instr_lvalue = state.current_instr_lvalue;
-                let lvalue_decl =
-                    instr_lvalue.map(|p| self.env.identifiers[p.identifier].declaration_id);
-                let has_opt_out = !self.opts.ignore_use_no_forget
-                    && find_directive_disabling_memoization(
-                        inner_func.directives.iter().filter_map(|d| d.value.as_str()),
-                        self.opts.custom_opt_out_directives.as_deref(),
-                    )
-                    .is_some();
-
-                let is_fbt =
-                    instr_lvalue.is_some_and(|p| self.fbt_operands.contains(&p.identifier));
-                let is_fn_decl_value =
-                    lvalue_decl.is_some_and(|d| self.facts.function_decl_value_decls.contains(&d));
-                let is_unoutlineable_method = lvalue_decl
-                    .is_some_and(|d| self.facts.unoutlineable_object_method_decls.contains(&d));
-
-                let captures_ready = info.free_captures.iter().all(|&(decl_id, ident_id)| {
-                    state.ready_decls.contains(&decl_id)
-                        && self.env.identifiers[ident_id].name.is_some()
-                });
-
-                let eligible = (!inner_func.has_outer_lexical_reference
-                    || self.env.allow_outer_lexical_outlining)
-                    && !has_opt_out
-                    && !is_fbt
-                    && !is_fn_decl_value
-                    && !is_unoutlineable_method
-                    && !info.has_forbidden_syntax
-                    && !info.has_hook_or_use
-                    && captures_ready;
-
-                state.candidates.push(ClosureCandidate {
-                    func_id,
-                    owner_scope,
-                    free_captures: info.free_captures.clone(),
-                    enclosing_captures,
-                    eligible,
-                });
-            }
-            ReactiveValue::Instruction(_) => {}
-            ReactiveValue::LogicalExpression { left, right, .. } => {
-                let prev_lvalue = state.current_instr_lvalue.take();
-                self.visit_value(id, left, state);
-                let ready_before = state.ready_decls.clone();
-                self.visit_value(id, right, state);
-                state.ready_decls = ready_before;
-                state.current_instr_lvalue = prev_lvalue;
-            }
-            ReactiveValue::ConditionalExpression { test, consequent, alternate } => {
-                let prev_lvalue = state.current_instr_lvalue.take();
-                self.visit_value(id, test, state);
-                let ready_before = state.ready_decls.clone();
-                self.visit_value(id, consequent, state);
-                state.ready_decls = ready_before.clone();
-                self.visit_value(id, alternate, state);
-                state.ready_decls = ready_before;
-                state.current_instr_lvalue = prev_lvalue;
-            }
-            ReactiveValue::SequenceExpression { .. } | ReactiveValue::OptionalExpression { .. } => {
-                let prev_lvalue = state.current_instr_lvalue.take();
-                self.traverse_value(id, value, state);
-                state.current_instr_lvalue = prev_lvalue;
-            }
-        }
-    }
-}
-
-fn collect_closure_candidates<'a>(
-    func: &ReactiveFunction<'a>,
-    env: &Environment<'a>,
-    fbt_operands: &FxHashSet<IdentifierId>,
-    opts: &PluginOptions,
-    facts: &FunctionFacts,
-) -> Vec<ClosureCandidate> {
-    let mut ready_decls: FxHashSet<DeclarationId> = FxHashSet::default();
-
-    if let Some(place) = &func.self_binding {
-        let decl_id = env.identifiers[place.identifier].declaration_id;
-        if is_single_write_immutable(decl_id, facts) {
-            ready_decls.insert(decl_id);
-        }
-    }
-
-    for param in &func.params {
-        let place = match param {
-            ParamPattern::Place(p) => p,
-            ParamPattern::Spread(s) => &s.place,
-        };
-        let decl_id = env.identifiers[place.identifier].declaration_id;
-        if is_single_write_immutable(decl_id, facts) {
-            ready_decls.insert(decl_id);
-        }
-    }
-
-    let mut state = ClosureCandidateState {
-        active_scopes: Vec::new(),
-        loop_depth: 0,
-        ready_decls,
-        current_instr_lvalue: None,
-        candidates: Vec::new(),
-    };
-    let visitor = ClosureCandidateVisitor { env, fbt_operands, opts, facts };
-    visit_reactive_function(func, &visitor, &mut state);
-    state.candidates
 }
