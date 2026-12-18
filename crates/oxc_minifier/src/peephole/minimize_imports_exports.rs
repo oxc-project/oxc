@@ -276,6 +276,8 @@ impl<'a> PeepholeOptimizations {
                     ctx,
                 )
             };
+            replacement.set_node_id(import.node_id());
+            ctx.state.move_comments(export.node_id(), replacement.node_id());
             ctx.replace_statement(&mut before[index], replacement);
             true
         });
