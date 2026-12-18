@@ -3672,7 +3672,7 @@ two lines`,
     #[cfg(debug_assertions)]
     #[test]
     #[should_panic(expected = "after the printer analyzed the group")]
-    fn propagate_expand_after_printing_panics_in_debug_builds() {
+    fn expand_after_printing_panics_in_debug_builds() {
         let allocator = Allocator::default();
         let mut state = FormatState::new(SimpleFormatContext::default(), &allocator);
         let mut buffer = crate::Formatter::new(&mut state);
@@ -3681,7 +3681,7 @@ two lines`,
         Printer::with_capacity(0, narrow_options(), &[]).print(&elements).unwrap();
 
         if let FormatElement::Tag(Tag::StartGroup(group)) = &elements[0] {
-            group.propagate_expand();
+            group.expand();
         }
     }
 

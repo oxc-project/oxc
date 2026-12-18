@@ -188,7 +188,7 @@ impl<'a> AstNode<'_, 'a, ArenaVec<'a, Argument<'a>>> {
                 &f.elements()[start..]
                 && content.will_break()
             {
-                group.propagate_expand();
+                group.expand();
             }
         }
     }
