@@ -73,6 +73,9 @@ pub struct DialectRules {
     /// Svelte: a block in an inline run (`a {#if b}b{/if} c`) separates from its neighbors by a line that may stay a space,
     /// where Angular's always goes on lines of its own.
     pub inline_blocks: bool,
+    /// Svelte: a `<template lang="pug">` (`type="text/pug"`) is Pug a preprocessor turns into markup before the compiler reads it,
+    /// its content as written (`Tree::is_pug_template`).
+    pub pug_templates: bool,
     /// Svelte: the order the root's sections print in (`svelteSortOrder`), `None` for the order written.
     pub svelte_sort_order: Option<[SvelteSection; 4]>,
     /// Angular: the content of an element with `i18n`, and an attribute's value marked by `i18n-x`, print as written (`Tree::keeps_angular_content`, `Tree::keeps_angular_value`).
@@ -128,6 +131,7 @@ impl DialectRules {
             block_edges_are_fragment_edges: variant == HtmlishVariant::Svelte,
             root_is_fragment: variant == HtmlishVariant::Svelte,
             fragment_edges_trimmed: variant == HtmlishVariant::Svelte && !keeps_svelte_edges,
+            pug_templates: variant == HtmlishVariant::Svelte,
             inline_blocks: variant == HtmlishVariant::Svelte,
             svelte_sort_order: match svelte_sort_order {
                 SvelteSortOrder::Sections(order) if variant == HtmlishVariant::Svelte => {

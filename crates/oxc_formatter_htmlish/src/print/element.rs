@@ -255,13 +255,15 @@ fn should_preserve_content(t: &Tree<'_>, id: NodeId) -> bool {
                 // `<!--[if lt IE 9]><html><![endif]-->`: an unclosed element inside
                 || item.last_child.is_some_and(|last| t.is_unclosed(last))
         }
-        // `<pre>` with markup inside (an Astro `{}`'s too, its content as well), a Vue block that is no markup, Astro's `is:raw`
+        // `<pre>` with markup inside (an Astro `{}`'s too, its content as well), a Vue block that is no markup, Astro's `is:raw`,
+        // a `<template lang="pug">`
         _ => {
             (item.pre_like
                 && t.children(id)
                     .any(|child| !t.is_text_content(child) || t.chunks(child).next().is_some()))
                 || item.raw
                 || t.is_non_html_sfc_block(id)
+                || t.is_pug_template(id)
         }
     }
 }

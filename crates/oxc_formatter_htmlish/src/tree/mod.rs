@@ -286,6 +286,16 @@ impl<'a> Tree<'a> {
             && self.element_kind(id) == ElementKind::RootBlock
     }
 
+    /// A `<template lang="pug">` (`type="text/pug"`) where a preprocessor reads it (`DialectRules::pug_templates`):
+    /// its content prints as written, as `prettier-plugin-svelte` prints it with no Pug plugin.
+    /// Pug only: a `lang` is HTML's language of the content too (`lang="en"`).
+    pub fn is_pug_template(&self, id: NodeId) -> bool {
+        self.rules.pug_templates
+            && self.tag(id) == "template"
+            && (self.lang(id) == Some("pug")
+                || self.attribute_value(id, "type") == Some("text/pug"))
+    }
+
     /// A Svelte component's root sections printed apart from the markup (`DialectRules::svelte_sort_order`),
     /// the `module` script first, each kind in the order written; the markup left is the document's children.
     pub fn svelte_parts(&self) -> &[SveltePart<'a>] {
