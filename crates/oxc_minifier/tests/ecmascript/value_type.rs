@@ -239,6 +239,7 @@ fn string_method_call_tests() {
     test("''.replace(a, b)", ValueType::String);
     test("''.indexOf(a)", ValueType::Number);
     test("''.startsWith(a)", ValueType::Boolean);
+    test("''.endsWith(a)", ValueType::Boolean);
 }
 
 #[test]

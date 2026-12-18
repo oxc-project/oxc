@@ -93,6 +93,34 @@ fn test_string_includes() {
     test_same_value("'abc'.includes('a', 0, f())");
 }
 
+#[test]
+fn test_string_ends_with() {
+    test_value("'abc'.endsWith('c')", "!0");
+    test_value("'abc'.endsWith('C')", "!1");
+    test_value("'abc'.endsWith('b')", "!1");
+    test_value("'abc'.endsWith('ab', '2.9')", "!0");
+    test_value("'abc'.endsWith('ab', 1)", "!1");
+    test_value("'abc'.endsWith('c', undefined)", "!0");
+    test_value("'abc'.endsWith('c', NaN)", "!1");
+    test_value("'abc'.endsWith('c', Infinity)", "!0");
+    test_value("'abc'.endsWith('', -1)", "!0");
+    test_value("'undefined'.endsWith()", "!0");
+    test_value("'123'.endsWith(3)", "!0");
+    test_value("'😀x'.endsWith('😀', 2)", "!0");
+    test_value(r"'😀'.endsWith('\uDE00')", "!0");
+    test_value(r"'😀'.endsWith('\uD83D', 1)", "!0");
+    test_same_value("'abc'.endsWith(/c/)");
+    test_same_value("'abc'.endsWith({ [Symbol.match]: !0 })");
+    test_same_value("'abc'.endsWith('', 0n)");
+    test_same_value("'abc'.endsWith('c', { valueOf() { return f() } })");
+    test_same_value("'abc'.endsWith(needle)");
+    test_same_value("'abc'.endsWith('c', end)");
+    test_same_value("'abc'.endsWith(...args)");
+    test_same_value("'abc'.endsWith(void f())");
+    test_same_value("'abc'.endsWith('c', void f())");
+    test_same_value("'abc'.endsWith('c', 3, f())");
+}
+
 #[expect(clippy::literal_string_with_formatting_args)]
 #[test]
 fn test_string_index_of() {
