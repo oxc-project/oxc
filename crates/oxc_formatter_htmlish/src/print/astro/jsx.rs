@@ -175,13 +175,14 @@ fn node<'a>(t: &'a Tree<'a>, id: NodeId, s: &mut JsText<'a>, f: &mut HtmlishForm
                     (_, None) => s.push(attribute_name),
                     (_, Some(value)) => {
                         let value = value.span.slice(source);
-                        // A class list as HTML's, but a component's prop, as written,
+                        // A class list as HTML's, but a component's prop, as written (an Astro custom element's is an element's),
                         // and one JS's Tailwind sorter collapses (but under `preserveWhitespace`)
                         let js_sorts = attribute_name == "class"
                             && t.tailwind().is_some()
                             && attribute::sorts_classes(value);
                         let value = if attribute_name == "class"
-                            && !t.element_kind(id).renders_component()
+                            && (!t.element_kind(id).renders_component()
+                                || attribute::custom_element_class(t, id, attribute_name))
                             && !js_sorts
                             && let Some(names) = attribute::class_names(f.allocator(), value)
                         {
