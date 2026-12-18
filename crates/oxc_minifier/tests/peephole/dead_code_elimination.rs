@@ -700,6 +700,10 @@ fn preserve_legal_comments_when_inlining_module_wrapper() {
         "//!#endregion\n// main.js\nconst a = (/* @__PURE__ */ __commonJSMin(init))();\nconsole.log(a);",
     );
     test(
+        "//!#endregion\nvar require_lib = /* @__PURE__ */ __commonJSMin(init);\n/*! @license MIT */\nvar unused = require_lib();\nrun();",
+        "//!#endregion\n/*! @license MIT */\n(/* @__PURE__ */ __commonJSMin(init))();\nrun();",
+    );
+    test(
         "function f() { run();\n/*! @license Example Library | MIT */\nconst unused = 0; }\nf();",
         "function f() { run();\n/*! @license Example Library | MIT */\n}\nf();",
     );
