@@ -1861,9 +1861,7 @@ JS lays them out as the children of an element printing no tags (`JsxMarkup::chi
 <Button>
   Code
 </Button>
-<Comp>
-  a <b>x</b>
-</Comp>
+<Comp> a <b>x</b></Comp>
 <AnchorHeading level="2" id="a">A heading</AnchorHeading>
 
 <!-- prettier -->
@@ -1880,8 +1878,8 @@ JS lays them out as the children of an element printing no tags (`JsxMarkup::chi
 In `astro.compressHTML: "jsx"`, Astro's compiler passes a component's direct text to its slot as written, whitespace with a line break included,
 where JSX drops it: `<Button>` gets `⏎  Code⏎`, not `Code`, and a component reading its slot as a string sees the difference.
 Prettier's JSX printer breaks the children of an element of two attributes or more onto lines of their own, which gives `<AnchorHeading>` edges it had none of (`⏎  A heading⏎`).
-JS keeps a text's edges as written by the element's name (`JsxMarkup::reads_raw_text`): none stays none, whitespace stays whitespace, a line break where it breaks.
-It keeps whether an edge has whitespace, not its kind: a space may print as a line break where the text breaks, as between its words.
+JS keeps a text's edges as written by the element's name (`JsxMarkup::reads_raw_text`): none stays none, a line break stays one, a space stays one where the children fit on one line.
+It keeps whether an edge has whitespace, not always its kind: a space may print as a line break where the children break, as between its words.
 That is the rule for a text in every dialect and mode: whether whitespace is there renders, its kind does not under CSS's default `white-space`,
 so a text wraps between its words but in an element known by its name to keep it (`pre`, `textarea`).
 Astro's compiler passes a text as written in an element too under `"html"` and `"none"`, and so does HTML (Angular under `preserveWhitespaces`);
