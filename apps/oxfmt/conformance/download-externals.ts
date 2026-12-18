@@ -38,8 +38,14 @@ export const sources = [
     repo: "sveltejs/prettier-plugin-svelte/test/formatting/samples",
     version: `prettier-plugin-svelte@${pkg.dependencies["prettier-plugin-svelte"]}`,
   },
+  {
+    name: "plugin-svelte-printer",
+    repo: "sveltejs/prettier-plugin-svelte/test/printer/samples",
+    version: `prettier-plugin-svelte@${pkg.dependencies["prettier-plugin-svelte"]}`,
+  },
   // At rsvelte's corpus commits (baseballyama/rsvelte `corpus/_registry/sources.json`), whose formatter matches the plugin on them:
-  // a Svelte 5 component library (snippets, `bind:`, spreads, Tailwind), and an app's components (`on:`, `style:`, `<style>`, `{#await}`, `<svelte:*>`)
+  // a Svelte 5 component library (snippets, `bind:`, spreads, Tailwind), an app's components (`on:`, `style:`, `<style>`, `{#await}`, `<svelte:*>`),
+  // and a headless one (`{@render}`, spreads of machine props, `<svelte:element>`)
   {
     name: "shadcn-svelte",
     repo: "huntabyte/shadcn-svelte/docs/src/lib/registry/ui",
@@ -49,6 +55,11 @@ export const sources = [
     name: "appwrite-console",
     repo: "appwrite/console/src/lib/components",
     version: "95d2265c7802723a4908e004a1e4d209c163d7b6",
+  },
+  {
+    name: "skeleton-svelte",
+    repo: "skeletonlabs/skeleton/packages/skeleton-svelte/src/components",
+    version: "d910f5096c4e96b5901eda84d5a5b46e582806f1",
   },
   // astro
   {
