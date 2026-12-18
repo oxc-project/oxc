@@ -31,6 +31,10 @@ use super::{
 };
 use crate::context::HtmlishFormatContext;
 
+mod block;
+
+pub use block::write_block;
+
 /// Parent→child context for a JS fragment of an Angular template, dispatched as TS: what it is.
 ///
 /// The host translates it into JS's `JsRoot` and `JsEmbeddedIn`.

@@ -17,7 +17,6 @@ use crate::{context::HtmlishFormatContext, rules::TemplateExpressions, tree::Tre
 mod angular;
 mod astro;
 mod attribute;
-mod block;
 mod children;
 mod element;
 mod embed;
@@ -32,7 +31,6 @@ pub use embed::{CssInHtmlStyleAttribute, JsInHtmlEventHandler};
 pub use svelte::JsInSvelte;
 pub use vue::JsInVueTemplate;
 
-use block::write_block;
 use children::write_siblings;
 use element::write_element;
 use tag::{
@@ -204,7 +202,7 @@ fn write_node<'a>(t: &'a Tree<'a>, id: NodeId, f: &mut HtmlishFormatter<'_, 'a>)
             }
             write!(f, [opening_tag_prefix(t, id), text(written), closing_tag_suffix(t, id)]);
         }
-        NodeKind::AngularBlock(block) => write_block(t, id, block, f),
+        NodeKind::AngularBlock(block) => angular::write_block(t, id, block, f),
         NodeKind::AstroFrontmatter(frontmatter) => {
             write!(f, opening_tag_prefix(t, id));
             astro::write_frontmatter(t, id, *frontmatter, f);
