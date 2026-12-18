@@ -409,6 +409,11 @@ impl<'a> Tree<'a> {
         })
     }
 
+    /// `id` is its parent's [`Self::hugged_child`].
+    pub fn is_hugged(&self, id: NodeId) -> bool {
+        self.hugged_child(self.parent(id)) == Some(id)
+    }
+
     /// A text or `{{ }}`: what renders as text, no markup.
     pub fn is_text_content(&self, id: NodeId) -> bool {
         self.is_text(id) || self.is_interpolation(id)

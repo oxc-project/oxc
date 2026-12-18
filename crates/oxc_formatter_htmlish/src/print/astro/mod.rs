@@ -312,7 +312,7 @@ pub fn write_expression<'a>(
     let hugs_tags = position == AstroExpressionPosition::Child
         && !expression.spread
         && expression.kind != AstroExpressionKind::Empty
-        && t.hugged_child(t.parent(id)) == Some(id);
+        && t.is_hugged(id);
     // Markup up to the `}` (`{<a/> && b}`), which Astro reads as children, its chunk's;
     // after a comment, laid out by JS as a container's, the chunk a hole (`format_expression`), as a line comment needs its line
     if expression.kind == AstroExpressionKind::Markup

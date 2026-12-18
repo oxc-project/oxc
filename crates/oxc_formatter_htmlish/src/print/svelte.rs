@@ -147,7 +147,7 @@ pub fn write_tag<'a>(
     match tag.kind {
         SvelteTagKind::Expression | SvelteTagKind::Html | SvelteTagKind::Render => {
             let after_brace = tag.kind == SvelteTagKind::Expression;
-            if t.hugged_child(t.parent(id)) == Some(id) {
+            if t.is_hugged(id) {
                 // A hug breaks at its delimiters first, as every dialect's (`{⏎  a⏎}`, `{@html⏎  a⏎}`, the marker's space the line break);
                 // its marker is its own, as it has no sibling before it to borrow it
                 let body = format_with(|f| {
@@ -157,10 +157,7 @@ pub fn write_tag<'a>(
                 if after_brace {
                     write!(f, group(&soft_block_indent(&body)));
                 } else {
-                    write!(
-                        f,
-                        group(&format_args!(soft_line_indent_or_space(&body), soft_line_break()))
-                    );
+                    write_past_marker(&body, f);
                 }
                 write!(f, line_suffix_boundary());
             } else {
@@ -441,15 +438,17 @@ fn write_head<'a>(
     open: &'static str,
     content: &dyn Format<'a, HtmlishFormatContext<'a>>,
 ) {
-    write!(
-        f,
-        [
-            text(open),
-            group(&format_args!(soft_line_indent_or_space(&content), soft_line_break())),
-            line_suffix_boundary(),
-            "}"
-        ]
-    );
+    write!(f, text(open));
+    write_past_marker(content, f);
+    write!(f, [line_suffix_boundary(), "}"]);
+}
+
+/// Writes code after a marker whose space it breaks first (`{#if⏎  a⏎}`, `{@html⏎  a⏎}`), the line break before the `}` too.
+fn write_past_marker<'a>(
+    content: &dyn Format<'a, HtmlishFormatContext<'a>>,
+    f: &mut HtmlishFormatter<'_, 'a>,
+) {
+    write!(f, group(&format_args!(soft_line_indent_or_space(&content), soft_line_break())));
 }
 
 /// `a={a}` has a shorthand (`{a}`, `bind:a`, `class:a`, `let:a`): its code is the identifier its name is;
