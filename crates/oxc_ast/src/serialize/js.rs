@@ -467,6 +467,9 @@ impl ESTree for FormalParameterRest<'_> {
                     };
                     param.decorators = DESER[Vec<Decorator>](POS_OFFSET.decorators);
                     param.left = DESER[BindingPattern](POS_OFFSET.pattern);
+                    // Exclude decorators from range, to match TS-ESLint
+                    param.start = start = param.left.start;
+                    if (RANGE) param.range[0] = start;
                     param.left.decorators = [];
                     param.left.optional = false;
                     if (PARENT) parent = param.left;
@@ -657,7 +660,8 @@ impl ESTree for FormalParameterConverter<'_, '_> {
                 state.serialize_field("right", init);
                 state.serialize_field("optional", &param.optional);
                 state.serialize_field("typeAnnotation", &Null(()));
-                state.serialize_span(param.span);
+                // Exclude decorators from span, to match TS-ESLint
+                state.serialize_span(Span::new(param.pattern.span().start, param.span.end));
                 state.end();
             } else {
                 BindingPatternKindAndTsFields {

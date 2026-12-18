@@ -1964,6 +1964,8 @@ const deserializeWith = (
           };
           param.decorators = deserializeVecDecorator(pos + 16);
           param.left = deserializeBindingPattern(pos + 40);
+          // Exclude decorators from range, to match TS-ESLint
+          param.start = param.left.start;
           param.left.decorators = [];
           param.left.optional = false;
           let leftTypeAnnotation = deserializeOptionBoxTSTypeAnnotation(pos + 56);

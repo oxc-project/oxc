@@ -595,6 +595,25 @@ describe("parse", () => {
     });
   });
 
+  // Ranges match TS-ESLint: only a rest param's range includes its decorators
+  it.each([
+    ["@dec e", "e"],
+    ["@dec e = 1", "e = 1"],
+    ["@dec e: number = 1", "e: number = 1"],
+    ["@dec private e = 1", "@dec private e = 1"],
+    ["@dec ...e", "@dec ...e"],
+  ])("decorated param range: `%s`", (paramSource, expected) => {
+    const code = `class C { constructor(${paramSource}) {} }`;
+    for (const rawTransfer of [false, true]) {
+      const ret = parseSync("test.ts", code, { range: true, rawTransfer });
+      expect(ret.errors.length).toBe(0);
+      // @ts-expect-error - ignore
+      const [param] = ret.program.body[0].body.body[0].value.params;
+      expect(code.slice(param.start, param.end)).toBe(expected);
+      expect(param.range).toEqual([param.start, param.end]);
+    }
+  });
+
   describe("`ImportExpression`", () => {
     describe("import.defer()", () => {
       it("ESTree", () => {
