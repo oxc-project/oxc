@@ -161,10 +161,6 @@ export const c0 = /* #__NO_SIDE_EFFECTS__ */ function() {}, c1 = function() {};
 export var v2 = () => {}, v3 = () => {};
 export let l2 = () => {}, l3 = () => {};
 export const c2 = /* #__NO_SIDE_EFFECTS__ */ () => {}, c3 = () => {};
-/* #__NO_SIDE_EFFECTS__ */
-/* #__NO_SIDE_EFFECTS__ */
-/* #__NO_SIDE_EFFECTS__ */
-/* #__NO_SIDE_EFFECTS__ */
 
 ########## 8
 
@@ -182,10 +178,6 @@ const c0 = /* #__NO_SIDE_EFFECTS__ */ function() {}, c1 = function() {};
 var v2 = () => {}, v3 = () => {};
 let l2 = () => {}, l3 = () => {};
 const c2 = /* #__NO_SIDE_EFFECTS__ */ () => {}, c3 = () => {};
-/* #__NO_SIDE_EFFECTS__ */
-/* #__NO_SIDE_EFFECTS__ */
-/* #__NO_SIDE_EFFECTS__ */
-/* #__NO_SIDE_EFFECTS__ */
 
 ########## 9
 
@@ -292,8 +284,6 @@ const defineSSRCustomElement = () => {
 const defineSSRCustomElement = () => {
 	return /* @__PURE__ */ defineCustomElement(options, extraOptions, hydrate);
 };
-/* @__NO_SIDE_EFFECTS__ */
-/* #__NO_SIDE_EFFECTS__ */
 
 ########## 20
 
@@ -431,8 +421,6 @@ let parens_no = foo(bar);
 let new_parens_no = new foo(bar);
 let exp_no = /* @__PURE__ */ foo() ** foo();
 let new_exp_no = /* @__PURE__ */ new foo() ** foo();
-/* @__PURE__ */
-/* @__PURE__ */
 
 ########## 22
 { /* @__PURE__ */ (function() {})(); }

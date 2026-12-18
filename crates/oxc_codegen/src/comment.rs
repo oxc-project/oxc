@@ -151,7 +151,7 @@ impl Codegen<'_> {
             } else if let Some(owner) = comment.node_id.get() {
                 let slot = match comment.content {
                     CommentContent::PureNotApplied | CommentContent::NoSideEffectsNotApplied => {
-                        Slot::End
+                        continue;
                     }
                     CommentContent::Pure | CommentContent::NoSideEffects => Slot::Annotation,
                     _ => match comment.placement {
@@ -296,6 +296,9 @@ impl Codegen<'_> {
     }
 
     pub(crate) fn print_remaining_comments(&mut self, program: &Program<'_>) {
+        if !self.comments.is_empty() && self.has_slot(Slot::Annotation) {
+            self.comments.retain(|&(_, slot), _| slot != Slot::Annotation);
+        }
         if self.comments.is_empty() {
             return;
         }
@@ -315,16 +318,7 @@ impl Codegen<'_> {
             }
         }
         let mut remaining: Vec<_> = self.comments.drain().flat_map(|(_, group)| group).collect();
-        remaining.sort_unstable_by_key(|comment| {
-            let annotation = matches!(
-                comment.content,
-                CommentContent::Pure
-                    | CommentContent::NoSideEffects
-                    | CommentContent::PureNotApplied
-                    | CommentContent::NoSideEffectsNotApplied
-            );
-            (annotation, comment.span.start)
-        });
+        remaining.sort_unstable_by_key(|comment| comment.span.start);
         self.print_standalone_comments(&remaining);
     }
 
