@@ -6,6 +6,7 @@ source: crates/oxc_formatter_htmlish/tests/fixtures/mod.rs
 <Tooltip.Content class="bg-black text-white" arrowClasses="bg-black">Copy code to the clipboard</Tooltip.Content>
 <span>{#if a}x{/if}</span>
 <span> </span>
+<b>xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</b>{#if a}{/if}
 
 ==================== Output ====================
 ------------------
@@ -18,6 +19,9 @@ source: crates/oxc_formatter_htmlish/tests/fixtures/mod.rs
 >
 <span>{#if a}x{/if}</span>
 <span> </span>
+<b
+  >xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</b
+>{#if a}{/if}
 
 -------------------
 { printWidth: 100 }
@@ -29,5 +33,8 @@ source: crates/oxc_formatter_htmlish/tests/fixtures/mod.rs
 >
 <span>{#if a}x{/if}</span>
 <span> </span>
+<b
+  >xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</b
+>{#if a}{/if}
 
 ===================== End =====================

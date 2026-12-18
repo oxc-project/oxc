@@ -217,13 +217,17 @@ impl Builder<'_> {
             true
         } else if let Some(neighbor) = neighbor {
             self.display_of(neighbor).sides_sensitive()
-        } else if self.trims_edge(id, flow_item, parent_id, leading) {
+        } else if (parent_id == NodeId::DOCUMENT
+            // The file's own edge; a Svelte component's root renders past an empty block or a hidden element as any fragment
+            && (!t.rules.root_is_fragment
+                || if leading { t[flow_item].prev } else { t[flow_item].next }.is_none()))
+            || self.trims_edge(id, flow_item, parent_id, leading)
+        {
             false
         } else {
             // An HTML `pre`'s own edges, not those of all pre-like content.
             // An Astro expression's markup chunk renders where the expression is, inline: its edges are an inline element's
-            !(parent_id == NodeId::DOCUMENT
-                || t.element(id).is_some_and(is_pre_like)
+            !(t.element(id).is_some_and(is_pre_like)
                 || parent.script_like
                 || !(parent.display.edges_sensitive()
                     // Unless whitespace is ignored (comments are blocks then)
@@ -242,7 +246,7 @@ impl Builder<'_> {
 
     /// Svelte's compiler trims the whitespace on that side of `id`, a child of `parent_id` (`DialectRules::fragment_edges_trimmed`):
     /// it is at its fragment's edge, nothing but what the compiler takes out of the fragment between
-    /// (a comment, `{@const}`, `<svelte:head>`, a snippet; not a hidden element or an empty block, which stay in it).
+    /// (a comment, `{@const}`, `<svelte:head>`, a snippet, a root `<script>` / `<style>`; not a hidden element or an empty block, which stay in it).
     /// Not where the run passes `id` to `flow_item` past it (an empty block, a hidden element): part of it is between them,
     /// unless the compiler takes `id` out of the fragment too (`{@const}` at the edge).
     fn trims_edge(&self, id: NodeId, flow_item: NodeId, parent_id: NodeId, leading: bool) -> bool {
@@ -251,8 +255,10 @@ impl Builder<'_> {
             NodeKind::Comment(_) => true,
             NodeKind::SvelteTag(_) => t.is_svelte_hidden_tag(n),
             NodeKind::SvelteBlock(block) => block.kind == SvelteBlockKind::Snippet,
-            // The special elements rendering nothing where they are written (`svelte:head`, `svelte:window`, …)
-            NodeKind::Element(_) => t.element_kind(n) == ElementKind::SvelteRootMeta,
+            // What renders nothing where it is written (`svelte:head`, `svelte:window`, …, a root `<script>` / `<style>`)
+            NodeKind::Element(_) => {
+                matches!(t.element_kind(n), ElementKind::SvelteRootMeta | ElementKind::RootBlock)
+            }
             _ => false,
         };
         if !t.rules.fragment_edges_trimmed
