@@ -380,17 +380,41 @@ impl<'a> Traverse<'a, TransformState<'a>> for TransformerImpl<'a> {
 
     #[inline]
     fn enter_expression(&mut self, expr: &mut Expression<'a>, ctx: &mut TraverseCtx<'a>) {
+        if matches!(
+            expr,
+            Expression::Identifier(_)
+                | Expression::BooleanLiteral(_)
+                | Expression::NullLiteral(_)
+                | Expression::NumericLiteral(_)
+                | Expression::BigIntLiteral(_)
+                | Expression::StringLiteral(_)
+        ) {
+            return;
+        }
         self.common.enter_expression(expr, ctx);
         if let Some(typescript) = self.x0_typescript.as_mut() {
             typescript.enter_expression(expr, ctx);
         }
-        self.plugins.enter_expression(expr, ctx);
+        if matches!(expr, Expression::TaggedTemplateExpression(_)) {
+            self.plugins.enter_expression(expr, ctx);
+        }
         self.x2_es2022.enter_expression(expr, ctx);
-        self.x2_es2021.enter_expression(expr, ctx);
-        self.x2_es2020.enter_expression(expr, ctx);
-        self.x2_es2018.enter_expression(expr, ctx);
-        self.x2_es2016.enter_expression(expr, ctx);
-        self.x4_regexp.enter_expression(expr, ctx);
+        if matches!(
+            expr,
+            Expression::AssignmentExpression(_)
+                | Expression::BinaryExpression(_)
+                | Expression::ChainExpression(_)
+                | Expression::LogicalExpression(_)
+                | Expression::ObjectExpression(_)
+                | Expression::RegExpLiteral(_)
+                | Expression::UnaryExpression(_)
+        ) {
+            self.x2_es2021.enter_expression(expr, ctx);
+            self.x2_es2020.enter_expression(expr, ctx);
+            self.x2_es2018.enter_expression(expr, ctx);
+            self.x2_es2016.enter_expression(expr, ctx);
+            self.x4_regexp.enter_expression(expr, ctx);
+        }
     }
 
     #[inline]
