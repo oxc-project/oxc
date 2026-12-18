@@ -1,4 +1,4 @@
-use rustc_hash::FxHashSet;
+use rustc_hash::{FxHashMap, FxHashSet};
 
 use oxc_allocator::{Allocator, ArenaBox, ArenaVec, BitSet};
 use oxc_ast::ast::VariableDeclaration;
@@ -6,7 +6,7 @@ use oxc_data_structures::stack::NonEmptyStack;
 use oxc_semantic::Scoping;
 use oxc_span::{SourceType, Span};
 use oxc_str::{Ident, IdentHashSet};
-use oxc_syntax::{scope::ScopeId, symbol::SymbolId};
+use oxc_syntax::{node::NodeId, scope::ScopeId, symbol::SymbolId};
 
 use crate::{CompressOptions, peephole::PlacementBindings, symbol_state::SymbolState};
 
@@ -128,6 +128,8 @@ pub struct MinifierState<'a> {
     /// the lifetime of this run.
     config: CompressionConfig,
 
+    pub(crate) comment_owners: FxHashMap<NodeId, NodeId>,
+
     /// Dense per-pass values, sparse persistent metadata, and optional
     /// reachability data indexed by semantic symbols.
     pub(crate) symbols: SymbolState<'a>,
@@ -176,6 +178,7 @@ impl<'a> MinifierState<'a> {
         let symbols = SymbolState::new(source_type, &options, scoping, allocator);
         Self {
             config: CompressionConfig { source_type, options, mode },
+            comment_owners: FxHashMap::default(),
             symbols,
             private_member_usage: PrivateMemberUsageStack::new(),
             body_frames: NonEmptyStack::new(BodyFrame::new(scoping.root_scope_id())),
@@ -205,6 +208,15 @@ impl<'a> MinifierState<'a> {
 
     pub(crate) fn options(&self) -> &CompressOptions {
         &self.config.options
+    }
+
+    pub(crate) fn move_comments(&mut self, from: NodeId, to: NodeId) {
+        if !self.comment_owners.is_empty()
+            && to != NodeId::DUMMY
+            && let Some(owner) = self.comment_owners.get_mut(&from)
+        {
+            *owner = to;
+        }
     }
 
     pub(crate) fn source_type(&self) -> SourceType {

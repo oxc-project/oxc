@@ -1,6 +1,7 @@
 use oxc_allocator::Allocator;
 use oxc_ast::ast::*;
 use oxc_semantic::{Scoping, SemanticBuilder};
+use oxc_syntax::node::NodeId;
 
 use crate::{
     CompressOptions, ReusableTraverseCtx, compression_pass,
@@ -61,8 +62,7 @@ impl<'a> Compressor<'a> {
             convert_const_to_let: true,
             remove_unnecessary_use_strict: true,
         };
-        Normalize::new(normalize_options).build(program, &mut ctx);
-        Self::run_in_loop(max_iterations, program, &mut ctx)
+        Self::run_in_loop(max_iterations, normalize_options, program, &mut ctx)
     }
 
     /// Tree-shaking only: removes dead and unused code, but does not otherwise
@@ -98,17 +98,27 @@ impl<'a> Compressor<'a> {
             convert_const_to_let: false,
             remove_unnecessary_use_strict: false,
         };
-        Normalize::new(normalize_options).build(program, &mut ctx);
-        Self::run_in_loop(max_iterations, program, &mut ctx)
+        Self::run_in_loop(max_iterations, normalize_options, program, &mut ctx)
     }
 
     /// Fixed-point iteration loop for peephole optimizations.
     fn run_in_loop(
         max_iterations: Option<u8>,
+        normalize_options: NormalizeOptions,
         program: &mut Program<'a>,
         ctx: &mut ReusableTraverseCtx<'a>,
     ) -> u8 {
         let mut iteration = 0u8;
+        let owners = &mut ctx.get_mut().state.comment_owners;
+        for comment in &program.comments {
+            if !comment.is_annotation()
+                && let Some(id) = comment.node_id.get()
+                && id != NodeId::ROOT
+            {
+                owners.insert(id, id);
+            }
+        }
+        Normalize::new(normalize_options).build(program, ctx);
         // Consume the drops Normalize recorded (`void x` -> `void 0`,
         // drop_console), so pass 1 already observes the pruned reference
         // counts and Normalize's drops cost no extra peephole pass. Normalize
@@ -131,6 +141,17 @@ impl<'a> Compressor<'a> {
                 break;
             }
             iteration += 1;
+        }
+        let owners = &ctx.get_mut().state.comment_owners;
+        if !owners.is_empty() {
+            for comment in &program.comments {
+                if !comment.is_annotation()
+                    && let Some(id) = comment.node_id.get()
+                    && let Some(&owner) = owners.get(&id)
+                {
+                    comment.node_id.set(Some(owner));
+                }
+            }
         }
         iteration
     }

@@ -4,12 +4,13 @@ use oxc_ast_visit::VisitJs;
 use oxc_ecmascript::BoundNames;
 use oxc_span::{SPAN, Span};
 use oxc_str::Ident;
-use oxc_syntax::{scope::ScopeId, symbol::SymbolId};
+use oxc_syntax::{node::NodeId, scope::ScopeId, symbol::SymbolId};
 
 use crate::traverse_context::redeclared_symbols;
 
 pub struct KeepVar<'a> {
     vars: Vec<(Ident<'a>, Span, SymbolId)>,
+    single_declaration_id: Option<NodeId>,
 }
 
 impl<'a> VisitJs<'a> for KeepVar<'a> {
@@ -34,6 +35,7 @@ impl<'a> VisitJs<'a> for KeepVar<'a> {
 
     fn visit_variable_declaration(&mut self, it: &VariableDeclaration<'a>) {
         if it.kind.is_var() {
+            self.single_declaration_id = self.vars.is_empty().then(|| it.node_id());
             it.bound_names(&mut |ident| {
                 self.vars.push((ident.name, ident.span, ident.symbol_id()));
             });
@@ -43,7 +45,7 @@ impl<'a> VisitJs<'a> for KeepVar<'a> {
 
 impl<'a> KeepVar<'a> {
     pub fn new() -> Self {
-        Self { vars: std::vec![] }
+        Self { vars: std::vec![], single_declaration_id: None }
     }
 
     /// Declare the collected `var`s in the current scope.
@@ -94,7 +96,11 @@ impl<'a> KeepVar<'a> {
             builder,
         );
 
-        Some(VariableDeclaration::boxed(SPAN, kind, decls, false, builder))
+        let declaration = VariableDeclaration::boxed(SPAN, kind, decls, false, builder);
+        if let Some(id) = self.single_declaration_id {
+            declaration.set_node_id(id);
+        }
+        Some(declaration)
     }
 
     /// The symbol for a regenerated `var` identifier placed in `scope_id`: the binding semantic
