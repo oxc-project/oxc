@@ -2100,8 +2100,15 @@ impl Replacer for PosReplacer {
     }
 }
 
+/// Matches `POS_OFFSET<Type>.field` and `OFFSET<Type>.field`.
+/// `field` can be a path of nested fields (e.g. `span.start`).
+///
+/// * `POS_OFFSET<Type>.field` is the position of the field in a `Type` which is at `POS`.
+/// * `OFFSET<Type>.field` is the offset of the field within `Type`.
+///
+/// `<Type>` can be omitted, and defaults to the struct which the converter is for.
 static POS_OFFSET_REGEX: Lazy<Regex> =
-    lazy_regex!(r"POS_OFFSET(?:<([A-Za-z]+)>)?\.([a-zA-Z_]+(?:\.[a-zA-Z_]+)*)");
+    lazy_regex!(r"\b(POS_)?OFFSET(?:<([A-Za-z]+)>)?\.([a-zA-Z_]+(?:\.[a-zA-Z_]+)*)");
 
 struct PosOffsetReplacer<'s, 'd> {
     schema: &'s Schema,
@@ -2121,18 +2128,18 @@ impl<'s, 'd> PosOffsetReplacer<'s, 'd> {
 
 impl Replacer for PosOffsetReplacer<'_, '_> {
     fn replace_append(&mut self, caps: &Captures, dst: &mut String) {
-        assert_eq!(caps.len(), 3);
+        assert_eq!(caps.len(), 4);
 
-        let struct_def = if let Some(struct_name) = caps.get(1) {
+        let struct_def = if let Some(struct_name) = caps.get(2) {
             self.schema.type_by_name(struct_name.as_str()).as_struct().unwrap()
         } else {
             self.struct_def
         };
 
-        let mut field_names = caps.get(2).unwrap().as_str().split('.');
+        let mut field_names = caps.get(3).unwrap().as_str().split('.');
         let field_name = field_names.next().unwrap();
         let field = struct_def.field_by_name(field_name);
-        let mut offset = self.struct_offset + field.offset_64();
+        let mut offset = field.offset_64();
         let mut type_def = field.type_def(self.schema);
         for field_name in field_names {
             let struct_def = type_def.as_struct().unwrap();
@@ -2141,7 +2148,11 @@ impl Replacer for PosOffsetReplacer<'_, '_> {
             type_def = field.type_def(self.schema);
         }
 
-        dst.push_str(&pos_offset(offset));
+        if caps.get(1).is_some() {
+            dst.push_str(&pos_offset(self.struct_offset + offset));
+        } else {
+            write_it!(dst, "{offset}");
+        }
     }
 }
 

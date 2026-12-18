@@ -2686,9 +2686,7 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
     node.typeParameters = deserializeOptionBoxTSTypeParameterDeclaration(pos + 72);
     node.superClass = superClass;
     node.superTypeArguments =
-      superClass === null
-        ? null
-        : deserializeOptionBoxTSTypeParameterInstantiation(pos + 80 + (pos + 16 - pos));
+      superClass === null ? null : deserializeOptionBoxTSTypeParameterInstantiation(pos + 96);
     node.implements = deserializeVecTSClassImplements(pos + 104);
     node.body = deserializeClassBody(int32[pos32 + 32]);
     return node;

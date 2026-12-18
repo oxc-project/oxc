@@ -32,7 +32,7 @@ impl ESTree for ClassSuperClass<'_, '_> {
 #[ast_meta]
 #[estree(
     ts_type = "TSTypeParameterInstantiation | null",
-    raw_deser = "THIS.superClass === null ? null : DESER[Option<Box<TSTypeParameterInstantiation>>](POS_OFFSET.heritage + (POS_OFFSET<ClassHeritage>.type_arguments - pos))"
+    raw_deser = "THIS.superClass === null ? null : DESER[Option<Box<TSTypeParameterInstantiation>>](POS + (OFFSET.heritage + OFFSET<ClassHeritage>.type_arguments))"
 )]
 #[ts]
 pub struct ClassSuperTypeArguments<'a, 'b>(pub &'b Class<'a>);
