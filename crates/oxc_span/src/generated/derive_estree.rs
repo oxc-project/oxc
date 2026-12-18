@@ -5,6 +5,7 @@
 
 use oxc_estree::{
     Concat2, Concat3, ESTree, FlatStructSerializer, JsonSafeString, Serializer, StructSerializer,
+    serialize_ts_type_in_js_ast,
 };
 
 use crate::source_type::*;
