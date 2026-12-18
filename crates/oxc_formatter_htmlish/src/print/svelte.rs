@@ -74,14 +74,7 @@ pub enum JsInSvelte {
 fn write_code<'a>(t: &'a Tree<'a>, span: Span, part: JsInSvelte, f: &mut HtmlishFormatter<'_, 'a>) {
     let source = t.source();
     let code = span.slice(source);
-    match dispatch_js(
-        t.svelte_script_language(),
-        code,
-        Some(&part),
-        None,
-        &[source_run(0, span)],
-        f,
-    ) {
+    match dispatch_js(t.code_language(), code, Some(&part), None, &[source_run(0, span)], f) {
         // Laid out in the caller's group, which breaks at the delimiters, its line comment ending after it
         // (`write_tag`, `write_head`, a snippet's type parameters, which break with their brackets)
         Ok(Some(ir))
@@ -125,7 +118,7 @@ pub fn write_value<'a>(
     (name == "generics" && t.is_svelte_root_block(element) && t.tag(element) == "script").then(
         || {
             super::embed::write_attribute_value(
-                t.svelte_script_language(),
+                t.code_language(),
                 &JsInSvelte::ScriptGenerics,
                 raw,
                 f,

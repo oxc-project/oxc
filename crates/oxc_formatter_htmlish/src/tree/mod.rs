@@ -151,8 +151,8 @@ pub struct Tree<'a> {
     /// Texts whose merged value differs from their source
     /// (an element merged in had whitespace in a tag), sorted by `NodeId`.
     merged_texts: ArenaVec<'a, (NodeId, &'a str)>,
-    /// See [`Self::vue_script_language`].
-    vue_script_language: &'static str,
+    /// See [`Self::code_language`].
+    code_language: &'static str,
     /// See [`Self::tailwind`].
     tailwind: Option<TailwindAttributes<'a>>,
     /// See [`Self::svelte_parts`].
@@ -248,10 +248,11 @@ impl<'a> Tree<'a> {
         Some(attribute.value.map_or("", |value| value.span.slice(self.source)))
     }
 
-    /// The language a Vue file's template expressions are in: TS when one of its `<script>` blocks is,
-    /// TSX for `lang="tsx"` (`apps/oxfmt/DIVERGENCES.md#tsx-in-vue-template-expressions`).
-    pub fn vue_script_language(&self) -> &'static str {
-        self.vue_script_language
+    /// The language the dialect's template code is in, a name the dispatcher resolves:
+    /// Vue's, TS when one of its `<script>` blocks is, TSX for `lang="tsx"` (`apps/oxfmt/DIVERGENCES.md#tsx-in-vue-template-expressions`);
+    /// Svelte's, every root script's (`SvelteRoot::typescript`); Astro's TSX, Angular's TS.
+    pub fn code_language(&self) -> &'static str {
+        self.code_language
     }
 
     /// A control flow block, Angular's, or a Svelte block or one of its branches: transparent, its markers print no box
@@ -315,11 +316,6 @@ impl<'a> Tree<'a> {
             [part] => markup.first_child.is_some() || part.nodes.len() > 1,
             _ => true,
         }
-    }
-
-    /// The language a Svelte component's code is in, every root script's (`SvelteRoot::typescript`).
-    pub fn svelte_script_language(&self) -> &'static str {
-        if self.root.svelte.typescript { "ts" } else { "js" }
     }
 
     /// An Angular ICU expression: printed as written (DIVERGENCES.md#angular-i18n-content-as-written),

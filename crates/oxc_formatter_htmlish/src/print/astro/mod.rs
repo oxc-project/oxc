@@ -172,7 +172,7 @@ pub fn write_frontmatter<'a>(
         }
         // As written where JS cannot parse it: its fences bound it
         if let Ok(Some(ir)) =
-            dispatch_js("tsx", code, None, None, &[source_run(0, frontmatter.code)], f)
+            dispatch_js(t.code_language(), code, None, None, &[source_run(0, frontmatter.code)], f)
         {
             write!(f, ["---", hard_line_break(), format_ir(ir), hard_line_break(), "---"]);
             return;
@@ -292,7 +292,8 @@ impl<'a> JsText<'a> {
             masked: masked.into_arena_slice(),
             parts: parts.into_arena_slice(),
         };
-        dispatch_js("tsx", code.into_str(), Some(&part), Some(preformatted), runs, f)
+        let language = f.context().tree().code_language();
+        dispatch_js(language, code.into_str(), Some(&part), Some(preformatted), runs, f)
     }
 }
 
@@ -413,7 +414,7 @@ fn format_expression<'a>(
     // No markup: the code as written, no copy
     if chunks.peek().is_none() {
         return dispatch_js(
-            "tsx",
+            t.code_language(),
             code.slice(source),
             Some(&part),
             None,

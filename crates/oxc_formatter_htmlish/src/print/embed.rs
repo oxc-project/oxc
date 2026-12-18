@@ -373,7 +373,7 @@ pub fn content_language<'a>(t: &'a Tree<'a>, id: NodeId) -> Option<&'a str> {
         && t.is_svelte_root_block(id)
         && matches!(t.lang(id), None | Some("ts" | "js" | "typescript" | "javascript"))
     {
-        return Some(t.svelte_script_language());
+        return Some(t.code_language());
     }
     let src = t.attribute_value(id, "src").is_some();
     let language = match (t.lang(id), t.attribute_value(id, "type")) {
