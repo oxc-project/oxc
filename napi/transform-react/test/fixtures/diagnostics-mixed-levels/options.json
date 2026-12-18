@@ -1,0 +1,17 @@
+{
+  "reactCompiler": {
+    "outputMode": "lint",
+    "panicThreshold": "critical_errors",
+    "diagnostics": {
+      "EffectExhaustiveDependencies": "ignore",
+      "MemoDependencies": "ignore",
+      "PreserveManualMemo": "warn",
+      "Refs": "warn",
+      "RenderSetState": "warn"
+    },
+    "environment": {
+      "validateExhaustiveEffectDependencies": "all",
+      "validateHooksUsage": false
+    }
+  }
+}

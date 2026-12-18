@@ -44,10 +44,14 @@ impl FromStr for CompilationMode {
 
 /// Action for a diagnostic category, ordered by strictness.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-pub(crate) enum DiagnosticPolicy {
+pub enum DiagnosticPolicy {
+    /// Skip the check and omit its findings.
     Ignore,
+    /// Report a warning and allow optimization.
     Warn,
+    /// Report an error and allow optimization unless the file abort threshold is met.
     Error,
+    /// Report an error and skip the affected optimization.
     Bailout,
 }
 
@@ -59,6 +63,20 @@ impl fmt::Display for DiagnosticPolicy {
             Self::Bailout => "bailout",
             Self::Error => "error",
         })
+    }
+}
+
+impl FromStr for DiagnosticPolicy {
+    type Err = ();
+
+    fn from_str(value: &str) -> Result<Self, Self::Err> {
+        match value {
+            "ignore" => Ok(Self::Ignore),
+            "warn" => Ok(Self::Warn),
+            "bailout" => Ok(Self::Bailout),
+            "error" => Ok(Self::Error),
+            _ => Err(()),
+        }
     }
 }
 
@@ -132,6 +150,10 @@ pub struct PluginOptions {
     /// Which resolved diagnostic levels fail the file. See [`PanicThreshold`].
     pub panic_threshold: PanicThreshold,
 
+    /// Select category policies instead of legacy validation switches.
+    /// Omitted categories retain the default check enablement and bailout behavior.
+    pub diagnostics: Option<crate::FxIndexMap<ErrorCategory, DiagnosticPolicy>>,
+
     /// React version (or Meta-internal runtime) the output targets. Selects which
     /// `react/compiler-runtime` module the memo-cache `c` helper is imported from.
     pub target: CompilerTarget,
@@ -191,6 +213,7 @@ impl Default for PluginOptions {
         PluginOptions {
             compilation_mode: CompilationMode::default(),
             panic_threshold: PanicThreshold::default(),
+            diagnostics: None,
             target: CompilerTarget::default(),
             gating: None,
             dynamic_gating: None,
@@ -335,7 +358,19 @@ impl PluginOptions {
         let output_mode = CompilerOutputMode::from_opts(&self);
         let env = self.environment;
         let mut diagnostic_levels = DiagnosticPolicies::default();
-        diagnostic_levels.apply_legacy_validation_flags(&env);
+        if let Some(overrides) = self.diagnostics {
+            for (category, policy) in overrides {
+                if category == Category::Config {
+                    return Err(crate::diagnostics::diagnostic(
+                        Category::Config,
+                        "Invalid configuration always aborts compilation. Remove Config from diagnostics.",
+                    ));
+                }
+                diagnostic_levels.set_level(category, policy);
+            }
+        } else {
+            diagnostic_levels.apply_legacy_validation_flags(&env);
+        }
 
         for &category in Category::ALL {
             let level = diagnostic_levels.level(category);

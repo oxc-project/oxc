@@ -61,13 +61,20 @@ pub struct ReactCompilerOptions {
     #[napi(ts_type = "'infer' | 'syntax' | 'annotation' | 'all'")]
     pub compilation_mode: Option<String>,
 
-    /// `critical_errors` promotes bailouts to file errors. `all_errors` also
-    /// promotes warnings. Neither enables ignored checks.
-    /// `none` keeps the resolved diagnostic levels.
+    /// `critical_errors` aborts the file on bailouts. `all_errors` aborts on
+    /// errors and bailouts. Warnings never abort the file.
+    /// `none` disables escalation. Invalid configuration always aborts the file.
     ///
     /// @default 'none'
     #[napi(ts_type = "'none' | 'critical_errors' | 'all_errors'")]
     pub panic_threshold: Option<String>,
+
+    /// Select diagnostic policies instead of legacy validation switches.
+    /// Omitted categories keep the default checks and bailouts. Non-ignored findings are reported.
+    #[napi(
+        ts_type = "Partial<Record<'Purity' | 'CapitalizedCalls' | 'EffectSetState' | 'EffectDerivationsOfState' | 'EffectExhaustiveDependencies' | 'ErrorBoundaries' | 'StaticComponents' | 'VoidUseMemo' | 'PreserveManualMemo' | 'MemoDependencies' | 'Refs' | 'RenderSetState', 'ignore' | 'warn' | 'error' | 'bailout'> & Record<'Hooks' | 'UseMemo' | 'IncompatibleLibrary' | 'Immutability' | 'Globals' | 'Invariant' | 'Todo' | 'Syntax' | 'UnsupportedSyntax' | 'Gating' | 'Suppression', 'bailout'>>"
+    )]
+    pub diagnostics: Option<std::collections::BTreeMap<String, String>>,
 
     /// Include recoverable React Compiler diagnostics in `errors`.
     ///
@@ -75,6 +82,7 @@ pub struct ReactCompilerOptions {
     /// lint findings) while code is still produced. Fatal diagnostics are reported
     /// regardless of this option.
     ///
+    /// @deprecated Prefer `diagnostics`, which reports all non-ignored findings.
     /// @default false
     pub report_diagnostics: Option<bool>,
 
@@ -95,15 +103,14 @@ pub struct ReactCompilerOptions {
     /// Enable `"use memo if(...)"` directive-driven gating.
     pub dynamic_gating: Option<ReactCompilerDynamicGating>,
 
-    /// Analyze without applying compiler output. Pair with `reportDiagnostics`
+    /// Analyze without applying compiler output. Pair with `diagnostics`
     /// to receive the findings.
     ///
     /// @deprecated Prefer `outputMode: "lint"`.
     /// @default false
     pub no_emit: Option<bool>,
 
-    /// Select client, SSR, or lint output. Lint findings are recoverable
-    /// diagnostics, so pair lint output with `reportDiagnostics`.
+    /// Select client, SSR, or lint output. Use `diagnostics` to configure lint findings.
     #[napi(ts_type = "'client' | 'ssr' | 'lint'")]
     pub output_mode: Option<String>,
 
@@ -274,27 +281,37 @@ pub struct ReactCompilerEnvironmentOptions {
     pub custom_macros: Option<Vec<String>>,
     pub enable_reset_cache_on_source_file_changes: Option<bool>,
     pub enable_preserve_existing_memoization_guarantees: Option<bool>,
+    /// @deprecated Prefer `diagnostics.PreserveManualMemo`.
     pub validate_preserve_existing_memoization_guarantees: Option<bool>,
     /// Enable exhaustive manual memo dependency validation.
     ///
     /// @default true
+    /// @deprecated Prefer `diagnostics.MemoDependencies`.
     pub validate_exhaustive_memoization_dependencies: Option<bool>,
     #[napi(ts_type = "'off' | 'all' | 'missing-only' | 'extra-only'")]
     pub validate_exhaustive_effect_dependencies: Option<String>,
     pub enable_optional_dependencies: Option<bool>,
     pub enable_name_anonymous_functions: Option<bool>,
+    /// @deprecated Prefer `diagnostics.Hooks`.
     pub validate_hooks_usage: Option<bool>,
+    /// @deprecated Prefer `diagnostics.Refs`.
     pub validate_ref_access_during_render: Option<bool>,
+    /// @deprecated Prefer `diagnostics.RenderSetState`.
     pub validate_no_set_state_in_render: Option<bool>,
     pub enable_use_keyed_state: Option<bool>,
+    /// @deprecated Prefer `diagnostics.EffectSetState`.
     pub validate_no_set_state_in_effects: Option<bool>,
+    /// @deprecated Prefer `diagnostics.EffectDerivationsOfState`.
     pub validate_no_derived_computations_in_effects: Option<bool>,
     pub validate_no_derived_computations_in_effects_exp: Option<bool>,
+    /// @deprecated Prefer `diagnostics.ErrorBoundaries`.
     pub validate_no_jsx_in_try_statements: Option<bool>,
+    /// @deprecated Prefer `diagnostics.StaticComponents`.
     pub validate_static_components: Option<bool>,
     pub validate_no_capitalized_calls: Option<Vec<String>>,
     pub validate_blocklisted_imports: Option<Vec<String>>,
     pub validate_source_locations: Option<bool>,
+    /// @deprecated Prefer `diagnostics.Purity`.
     pub validate_no_impure_functions_in_render: Option<bool>,
     pub validate_no_freezing_known_mutable_functions: Option<bool>,
     pub enable_assume_hooks_follow_rules_of_react: Option<bool>,
@@ -308,6 +325,7 @@ pub struct ReactCompilerEnvironmentOptions {
     /// Validate that `useMemo` callbacks return a value.
     ///
     /// @default false
+    /// @deprecated Prefer `diagnostics.VoidUseMemo`.
     pub validate_no_void_use_memo: Option<bool>,
     pub enable_allow_set_state_from_refs_in_effects: Option<bool>,
     pub enable_verbose_no_set_state_in_effect: Option<bool>,
@@ -315,12 +333,11 @@ pub struct ReactCompilerEnvironmentOptions {
 }
 
 impl TransformOptions {
-    /// Whether recoverable React Compiler diagnostics are forwarded to `errors`
-    /// (`reactCompiler.reportDiagnostics`).
+    /// Whether recoverable React Compiler diagnostics are forwarded to `errors`.
     pub(crate) fn report_react_compiler_diagnostics(&self) -> bool {
         matches!(
             &self.react_compiler,
-            Some(Either::B(options)) if options.report_diagnostics == Some(true)
+            Some(Either::B(options)) if options.diagnostics.is_some() || options.report_diagnostics == Some(true)
         )
     }
 
@@ -379,6 +396,14 @@ impl ReactCompilerOptions {
 
         if let Some(value) = self.compilation_mode {
             options.compilation_mode = parse(&value, "compilationMode")?;
+        }
+        if let Some(policies) = self.diagnostics {
+            let mut diagnostics = oxc_react_compiler::FxIndexMap::default();
+            for (name, policy) in policies {
+                let category = parse(&name, "diagnostics")?;
+                diagnostics.insert(category, parse(&policy, &format!("diagnostics.{name}"))?);
+            }
+            options.diagnostics = Some(diagnostics);
         }
         if let Some(value) = self.panic_threshold {
             options.panic_threshold = parse(&value, "panicThreshold")?;

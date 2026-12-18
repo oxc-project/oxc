@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 
-import { transformSync } from "../index";
+import { transformSync, type ReactCompilerOptions } from "../index";
 
 const source = `import { useEffect, useState } from "react";
 
@@ -11,6 +11,7 @@ export function DerivedState() {
   useEffect(() => {
     setFullName(firstName + " " + lastName);
   }, [firstName, lastName]);
+  useEffect(() => console.log(firstName), [lastName]);
   return <div>{fullName}</div>;
 }
 
@@ -29,6 +30,10 @@ export function WithNestedComponent() {
   return <Nested />;
 }
 `;
+
+function compile(reactCompiler: ReactCompilerOptions, input = source) {
+  return transformSync("input.tsx", input, { reactCompiler });
+}
 
 it.each([
   ["StaticComponents", "validateStaticComponents"],
@@ -58,17 +63,19 @@ it.each([
   }
 });
 
-const failsAfterCapitalizedCall = `
+const tableWithEarlierFindings = `
+  import { useMemo } from "react";
   import { useReactTable } from "@tanstack/react-table";
   function Component({ value }) {
     Child(value);
+    useMemo(() => value + 1, [value]);
     const table = useReactTable({});
     return <div>{table}</div>;
   }
 `;
 
 it("retains both diagnostics when a later pass stops", () => {
-  const result = transformSync("input.tsx", failsAfterCapitalizedCall, {
+  const result = transformSync("input.tsx", tableWithEarlierFindings, {
     reactCompiler: {
       environment: { validateNoCapitalizedCalls: [] },
       panicThreshold: "critical_errors",
@@ -81,13 +88,22 @@ it("retains both diagnostics when a later pass stops", () => {
   ]);
 });
 
-it("rejects disabling hook validation with legacy options", () => {
-  const result = transformSync("empty.js", "", {
-    reactCompiler: { environment: { validateHooksUsage: false } },
-  });
+it.each([
+  [{ environment: { validateHooksUsage: false } }, "bailout"],
+  [{ diagnostics: { Hooks: "warn" } }, "bailout"],
+  [{ diagnostics: { Hooks: "error" } }, "bailout"],
+] as const)("rejects %j below the minimum level", (options, minimum) => {
+  const result = compile(options as never, "");
   expect(result.fatal).toBe(true);
-  expect(result.errors[0].message).toContain("requires at least `bailout`");
+  expect(result.errors[0].message).toContain(`requires at least \`${minimum}\``);
   expect(result.errors[0].codeframe).toContain("aborted compilation of this file");
+});
+
+it("rejects an override for Config", () => {
+  // @ts-expect-error Config is not a configurable category.
+  const result = compile({ diagnostics: { Config: "error" } });
+  expect(result.fatal).toBe(true);
+  expect(result.errors[0].message).toContain("Remove Config from diagnostics");
 });
 
 it("limits the purity exemption to the async component and its callbacks", () => {
@@ -168,3 +184,77 @@ it.each([
     expect(result.errors[0].codeframe).toContain(note);
   },
 );
+
+it.each([
+  ["ignore", [], []],
+  ["warn", ["Warning"], []],
+  ["error", ["Error"], ["all_errors"]],
+  ["bailout", ["Error"], ["all_errors", "critical_errors"]],
+] as const)("EffectSetState: %s", (policy, severities, fatalThresholds) => {
+  for (const panicThreshold of ["none", "critical_errors", "all_errors"] as const) {
+    const result = compile({
+      diagnostics: { EffectSetState: policy },
+      environment: { validateNoSetStateInEffects: false, validateNoJsxInTryStatements: true },
+      panicThreshold,
+      reportDiagnostics: false,
+      reportCompilationOutcomes: true,
+    });
+    const fatal = fatalThresholds.some((threshold) => threshold === panicThreshold);
+    expect(result.fatal, panicThreshold).toBe(fatal);
+    expect(result.code === "").toBe(fatal);
+    expect(result.errors).toMatchObject(
+      severities.map((severity) => ({ code: { name: "EffectSetState" }, severity })),
+    );
+    const first = policy === "bailout" ? "bailout" : "compiled";
+    expect(result.compilationOutcomes?.map((o) => o.kind)).toEqual(
+      fatal ? ["bailout"] : [first, "compiled", "compiled"],
+    );
+    if (policy !== "ignore") {
+      const frame = result.errors[0].codeframe;
+      expect(frame?.includes("aborted compilation")).toBe(fatal);
+      expect(frame?.includes("skipped optimizing")).toBe(!fatal && policy === "bailout");
+    }
+  }
+});
+
+it("keeps optional checks off with an empty policy map", () => {
+  const input = "function Clock() { return <div>{Format(Date.now())}</div>; }";
+  const environment = { validateNoImpureFunctionsInRender: true, validateNoCapitalizedCalls: [] };
+  const legacy = compile({ environment, reportDiagnostics: true }, input);
+  expect(legacy.errors.map((d) => d.code?.name)).toEqual(["CapitalizedCalls", "Purity"]);
+  expect(compile({ environment, diagnostics: {} }, input).errors).toEqual([]);
+});
+
+it.each(["none", "all_errors"] as const)("first bailout under %s", (threshold) => {
+  const result = compile(
+    {
+      diagnostics: { VoidUseMemo: "error", CapitalizedCalls: "error" },
+      environment: { validateNoCapitalizedCalls: ["Child"] },
+      reportCompilationOutcomes: true,
+      panicThreshold: threshold,
+    },
+    tableWithEarlierFindings,
+  );
+  expect(result.errors.map((d) => d.code?.name)).toEqual(["VoidUseMemo", "IncompatibleLibrary"]);
+  const escalated = threshold === "all_errors";
+  const [memo, library] = result.errors;
+  expect(result.fatal).toBe(escalated);
+  expect(result.compilationOutcomes?.[0].reason).toBe(escalated ? memo.message : library.message);
+});
+
+it.each([
+  [undefined, "off", "Values derived from props and state", "missing/extra"],
+  [true, "missing-only", "You might not need an effect", "missing"],
+] as const)("effect checks (experimental: %s, %s)", (experimental, filter, derived, deps) => {
+  const result = compile({
+    diagnostics: { EffectDerivationsOfState: "warn", EffectExhaustiveDependencies: "warn" },
+    environment: {
+      validateNoDerivedComputationsInEffectsExp: experimental,
+      validateExhaustiveEffectDependencies: filter,
+    },
+  });
+  expect(result.errors.map((d) => d.message)).toEqual([
+    expect.stringContaining(derived),
+    `Found ${deps} effect dependencies`,
+  ]);
+});

@@ -54,7 +54,7 @@ pub struct TransformResult {
     /// Parse, semantic, downstream transform, and fatal React Compiler diagnostics.
     ///
     /// Recoverable React Compiler diagnostics are included when
-    /// `reactCompiler.reportDiagnostics` is `true`.
+    /// `reactCompiler.diagnostics` is supplied or `reportDiagnostics` is true.
     pub errors: Vec<OxcError>,
 
     /// Per-function outcomes when `reactCompiler.reportCompilationOutcomes` is enabled

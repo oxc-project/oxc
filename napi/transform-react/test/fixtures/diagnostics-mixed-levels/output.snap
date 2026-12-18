@@ -1,0 +1,13 @@
+## Code
+
+
+## Errors
+
+Warning: Cannot access refs during render
+Warning: Cannot call setState during render
+Warning: Existing memoization could not be preserved
+Error: Hooks must always be called in a consistent order and may not be called conditionally
+
+## Fatal
+
+true

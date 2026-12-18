@@ -42,8 +42,8 @@ pub use crate::{
 // Re-exported so integrations needn't depend on the upstream `react_compiler` crates.
 pub use crate::{
     options::{
-        CompilationMode, CompilerOutputMode, CompilerTarget, DynamicGatingConfig, GatingConfig,
-        PanicThreshold, PluginOptions,
+        CompilationMode, CompilerOutputMode, CompilerTarget, DiagnosticPolicy, DynamicGatingConfig,
+        GatingConfig, PanicThreshold, PluginOptions,
     },
     react_compiler_hir::{
         Effect,

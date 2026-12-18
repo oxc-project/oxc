@@ -201,28 +201,38 @@ export interface ReactCompilerEnvironmentOptions {
   customMacros?: Array<string>
   enableResetCacheOnSourceFileChanges?: boolean
   enablePreserveExistingMemoizationGuarantees?: boolean
+  /** @deprecated Prefer `diagnostics.PreserveManualMemo`. */
   validatePreserveExistingMemoizationGuarantees?: boolean
   /**
    * Enable exhaustive manual memo dependency validation.
    *
    * @default true
+   * @deprecated Prefer `diagnostics.MemoDependencies`.
    */
   validateExhaustiveMemoizationDependencies?: boolean
   validateExhaustiveEffectDependencies?: 'off' | 'all' | 'missing-only' | 'extra-only'
   enableOptionalDependencies?: boolean
   enableNameAnonymousFunctions?: boolean
+  /** @deprecated Prefer `diagnostics.Hooks`. */
   validateHooksUsage?: boolean
+  /** @deprecated Prefer `diagnostics.Refs`. */
   validateRefAccessDuringRender?: boolean
+  /** @deprecated Prefer `diagnostics.RenderSetState`. */
   validateNoSetStateInRender?: boolean
   enableUseKeyedState?: boolean
+  /** @deprecated Prefer `diagnostics.EffectSetState`. */
   validateNoSetStateInEffects?: boolean
+  /** @deprecated Prefer `diagnostics.EffectDerivationsOfState`. */
   validateNoDerivedComputationsInEffects?: boolean
   validateNoDerivedComputationsInEffectsExp?: boolean
+  /** @deprecated Prefer `diagnostics.ErrorBoundaries`. */
   validateNoJsxInTryStatements?: boolean
+  /** @deprecated Prefer `diagnostics.StaticComponents`. */
   validateStaticComponents?: boolean
   validateNoCapitalizedCalls?: Array<string>
   validateBlocklistedImports?: Array<string>
   validateSourceLocations?: boolean
+  /** @deprecated Prefer `diagnostics.Purity`. */
   validateNoImpureFunctionsInRender?: boolean
   validateNoFreezingKnownMutableFunctions?: boolean
   enableAssumeHooksFollowRulesOfReact?: boolean
@@ -237,6 +247,7 @@ export interface ReactCompilerEnvironmentOptions {
    * Validate that `useMemo` callbacks return a value.
    *
    * @default false
+   * @deprecated Prefer `diagnostics.VoidUseMemo`.
    */
   validateNoVoidUseMemo?: boolean
   enableAllowSetStateFromRefsInEffects?: boolean
@@ -269,13 +280,18 @@ export interface ReactCompilerOptions {
    */
   compilationMode?: 'infer' | 'syntax' | 'annotation' | 'all'
   /**
-   * `critical_errors` promotes bailouts to file errors. `all_errors` also
-   * promotes warnings. Neither enables ignored checks.
-   * `none` keeps the resolved diagnostic levels.
+   * `critical_errors` aborts the file on bailouts. `all_errors` aborts on
+   * errors and bailouts. Warnings never abort the file.
+   * `none` disables escalation. Invalid configuration always aborts the file.
    *
    * @default 'none'
    */
   panicThreshold?: 'none' | 'critical_errors' | 'all_errors'
+  /**
+   * Select diagnostic policies instead of legacy validation switches.
+   * Omitted categories keep the default checks and bailouts. Non-ignored findings are reported.
+   */
+  diagnostics?: Partial<Record<'Purity' | 'CapitalizedCalls' | 'EffectSetState' | 'EffectDerivationsOfState' | 'EffectExhaustiveDependencies' | 'ErrorBoundaries' | 'StaticComponents' | 'VoidUseMemo' | 'PreserveManualMemo' | 'MemoDependencies' | 'Refs' | 'RenderSetState', 'ignore' | 'warn' | 'error' | 'bailout'> & Record<'Hooks' | 'UseMemo' | 'IncompatibleLibrary' | 'Immutability' | 'Globals' | 'Invariant' | 'Todo' | 'Syntax' | 'UnsupportedSyntax' | 'Gating' | 'Suppression', 'bailout'>>
   /**
    * Include recoverable React Compiler diagnostics in `errors`.
    *
@@ -283,6 +299,7 @@ export interface ReactCompilerOptions {
    * lint findings) while code is still produced. Fatal diagnostics are reported
    * regardless of this option.
    *
+   * @deprecated Prefer `diagnostics`, which reports all non-ignored findings.
    * @default false
    */
   reportDiagnostics?: boolean
@@ -303,17 +320,14 @@ export interface ReactCompilerOptions {
   /** Enable `"use memo if(...)"` directive-driven gating. */
   dynamicGating?: ReactCompilerDynamicGating
   /**
-   * Analyze without applying compiler output. Pair with `reportDiagnostics`
+   * Analyze without applying compiler output. Pair with `diagnostics`
    * to receive the findings.
    *
    * @deprecated Prefer `outputMode: "lint"`.
    * @default false
    */
   noEmit?: boolean
-  /**
-   * Select client, SSR, or lint output. Lint findings are recoverable
-   * diagnostics, so pair lint output with `reportDiagnostics`.
-   */
+  /** Select client, SSR, or lint output. Use `diagnostics` to configure lint findings. */
   outputMode?: 'client' | 'ssr' | 'lint'
   /**
    * ESLint rule names whose suppressions opt a function out of compilation.
@@ -440,7 +454,7 @@ export interface TransformResult {
    * Parse, semantic, downstream transform, and fatal React Compiler diagnostics.
    *
    * Recoverable React Compiler diagnostics are included when
-   * `reactCompiler.reportDiagnostics` is `true`.
+   * `reactCompiler.diagnostics` is supplied or `reportDiagnostics` is true.
    */
   errors: Array<OxcError>
   /**
