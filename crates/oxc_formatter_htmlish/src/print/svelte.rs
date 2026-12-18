@@ -105,7 +105,11 @@ fn write_code<'a>(t: &'a Tree<'a>, span: Span, part: JsInSvelte, f: &mut Htmlish
                 write!(f, hard_line_break());
             }
         }
-        Err(err) => f.context_mut().set_syntax_error(err),
+        // The format fails; the code as written keeps the IR around it whole (a block head's indent holds something)
+        Err(err) => {
+            f.context_mut().set_syntax_error(err);
+            write!(f, text(code));
+        }
     }
 }
 
