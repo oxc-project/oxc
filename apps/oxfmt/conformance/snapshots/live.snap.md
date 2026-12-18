@@ -227,7 +227,7 @@
 
 ## svelte
 
-### Option 1: 519/608 (85.36%)
+### Option 1: 1023/1138 (89.89%)
 
 ```json
 {"printWidth":80,"svelte":{}}
@@ -387,6 +387,61 @@
   - apps/oxfmt/DIVERGENCES.md#svelte-expression-code-as-js
 - [externals/appwrite-console/variables/variableEditorModal.svelte](diffs/svelte/externals__appwrite-console__variables__variableEditorModal.svelte.md)
   - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-author-line-breaks
+- [externals/plugin-svelte-printer/attribute-comment.svelte](diffs/svelte/externals__plugin-svelte-printer__attribute-comment.svelte.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-start-tag-comment-placement
+- [externals/plugin-svelte-printer/await-inline.svelte](diffs/svelte/externals__plugin-svelte-printer__await-inline.svelte.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-block-content-as-children
+- [externals/plugin-svelte-printer/each-block-destructured-default-value.svelte](diffs/svelte/externals__plugin-svelte-printer__each-block-destructured-default-value.svelte.md)
+  - apps/oxfmt/DIVERGENCES.md#svelte-block-head-breaks
+- [externals/plugin-svelte-printer/each-block-else-with-nested-if-inline-elseif-else.svelte](diffs/svelte/externals__plugin-svelte-printer__each-block-else-with-nested-if-inline-elseif-else.svelte.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-block-content-as-children
+- [externals/plugin-svelte-printer/empty-elements-no-newline.svelte](diffs/svelte/externals__plugin-svelte-printer__empty-elements-no-newline.svelte.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-author-line-breaks
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-html-tag-layout
+- [externals/plugin-svelte-printer/empty-elements.svelte](diffs/svelte/externals__plugin-svelte-printer__empty-elements.svelte.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-author-line-breaks
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-html-tag-layout
+- [externals/plugin-svelte-printer/event-handler-comments.svelte](diffs/svelte/externals__plugin-svelte-printer__event-handler-comments.svelte.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-html-tag-layout
+  - apps/oxfmt/DIVERGENCES.md#svelte-expression-code-as-js
+- [externals/plugin-svelte-printer/hug-content-edge-cases.svelte](diffs/svelte/externals__plugin-svelte-printer__hug-content-edge-cases.svelte.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-author-line-breaks
+- [externals/plugin-svelte-printer/inline-element-single-text.svelte](diffs/svelte/externals__plugin-svelte-printer__inline-element-single-text.svelte.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-author-line-breaks
+- [externals/plugin-svelte-printer/long-control-blocks-dont-break.svelte](diffs/svelte/externals__plugin-svelte-printer__long-control-blocks-dont-break.svelte.md)
+  - apps/oxfmt/DIVERGENCES.md#svelte-block-head-breaks
+- [externals/plugin-svelte-printer/nested-destructuring.svelte](diffs/svelte/externals__plugin-svelte-printer__nested-destructuring.svelte.md)
+  - apps/oxfmt/DIVERGENCES.md#svelte-block-head-breaks
+- [externals/plugin-svelte-printer/pre-element-inside-other-element.svelte](diffs/svelte/externals__plugin-svelte-printer__pre-element-inside-other-element.svelte.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-html-tag-layout
+- [externals/plugin-svelte-printer/pre-element.svelte](diffs/svelte/externals__plugin-svelte-printer__pre-element.svelte.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-html-tag-layout
+- [externals/plugin-svelte-printer/prettier-ignore-range.svelte](diffs/svelte/externals__plugin-svelte-printer__prettier-ignore-range.svelte.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-range-ignore-as-comments
+- [externals/plugin-svelte-printer/prettier-ignore-style.svelte](diffs/svelte/externals__plugin-svelte-printer__prettier-ignore-style.svelte.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-html-tag-layout
+- [externals/plugin-svelte-printer/region-markers.svelte](diffs/svelte/externals__plugin-svelte-printer__region-markers.svelte.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-region-markers-as-comments
+- [externals/plugin-svelte-printer/s-after-style-tag.svelte](diffs/svelte/externals__plugin-svelte-printer__s-after-style-tag.svelte.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-html-tag-layout
+- [externals/plugin-svelte-printer/script-lang-typescript.svelte](diffs/svelte/externals__plugin-svelte-printer__script-lang-typescript.svelte.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#verbatim-embedded-body
+- [externals/plugin-svelte-printer/script-type-typescript.svelte](diffs/svelte/externals__plugin-svelte-printer__script-type-typescript.svelte.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#verbatim-embedded-body
+- [externals/plugin-svelte-printer/single-attribute-per-line-bracket-no-new-line.svelte](diffs/svelte/externals__plugin-svelte-printer__single-attribute-per-line-bracket-no-new-line.svelte.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-author-line-breaks
+- [externals/plugin-svelte-printer/single-attribute-per-line.svelte](diffs/svelte/externals__plugin-svelte-printer__single-attribute-per-line.svelte.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-author-line-breaks
+- [externals/plugin-svelte-printer/snippet-ts.svelte](diffs/svelte/externals__plugin-svelte-printer__snippet-ts.svelte.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-html-tag-layout
+- [externals/plugin-svelte-printer/toplevel-blocks.svelte](diffs/svelte/externals__plugin-svelte-printer__toplevel-blocks.svelte.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-html-tag-layout
+- [externals/plugin-svelte-printer/toplevel-blocks2.svelte](diffs/svelte/externals__plugin-svelte-printer__toplevel-blocks2.svelte.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-html-tag-layout
+- [externals/plugin-svelte-printer/typescript-call-generic-function.svelte](diffs/svelte/externals__plugin-svelte-printer__typescript-call-generic-function.svelte.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#verbatim-embedded-body
+- [externals/plugin-svelte-printer/typescript-without-lang-attr.svelte](diffs/svelte/externals__plugin-svelte-printer__typescript-without-lang-attr.svelte.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#verbatim-embedded-body
 - [externals/plugin-svelte/attribute-with-linebreaks.svelte](diffs/svelte/externals__plugin-svelte__attribute-with-linebreaks.svelte.md)
   - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-class-whitespace
   - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-html-tag-layout
@@ -448,7 +503,7 @@
 - [externals/shadcn-svelte/textarea/textarea.svelte](diffs/svelte/externals__shadcn-svelte__textarea__textarea.svelte.md)
   - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-html-tag-layout
 
-### Option 2: 519/608 (85.36%)
+### Option 2: 1026/1138 (90.16%)
 
 ```json
 {"printWidth":120,"singleQuote":true,"htmlWhitespaceSensitivity":"ignore","bracketSameLine":true,"svelteIndentScriptAndStyle":true,"svelteSortOrder":"options-scripts-styles-markup","svelte":{"indentScriptAndStyle":true,"sortOrder":"options-scripts-styles-markup"}}
@@ -608,6 +663,56 @@
   - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-whitespace-ignore-as-html
 - [externals/appwrite-console/variables/variableEditorModal.svelte](diffs/svelte/externals__appwrite-console__variables__variableEditorModal.svelte.md)
   - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-author-line-breaks
+- [externals/plugin-svelte-printer/attribute-comment-without-attributes.svelte](diffs/svelte/externals__plugin-svelte-printer__attribute-comment-without-attributes.svelte.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-start-tag-line-comment-end
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-html-tag-layout
+- [externals/plugin-svelte-printer/attribute-comment.svelte](diffs/svelte/externals__plugin-svelte-printer__attribute-comment.svelte.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-start-tag-comment-placement
+- [externals/plugin-svelte-printer/attributes-long-text-with-mustache.svelte](diffs/svelte/externals__plugin-svelte-printer__attributes-long-text-with-mustache.svelte.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-html-tag-layout
+- [externals/plugin-svelte-printer/await-inline.svelte](diffs/svelte/externals__plugin-svelte-printer__await-inline.svelte.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-block-content-as-children
+- [externals/plugin-svelte-printer/each-block-else-with-nested-if-inline-elseif-else.svelte](diffs/svelte/externals__plugin-svelte-printer__each-block-else-with-nested-if-inline-elseif-else.svelte.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-block-content-as-children
+- [externals/plugin-svelte-printer/element-with-text-and-inline-element.svelte](diffs/svelte/externals__plugin-svelte-printer__element-with-text-and-inline-element.svelte.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-whitespace-ignore-as-html
+- [externals/plugin-svelte-printer/empty-elements-no-newline.svelte](diffs/svelte/externals__plugin-svelte-printer__empty-elements-no-newline.svelte.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-author-line-breaks
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-html-tag-layout
+- [externals/plugin-svelte-printer/empty-elements.svelte](diffs/svelte/externals__plugin-svelte-printer__empty-elements.svelte.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-author-line-breaks
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-html-tag-layout
+- [externals/plugin-svelte-printer/event-handler-comments.svelte](diffs/svelte/externals__plugin-svelte-printer__event-handler-comments.svelte.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-html-tag-layout
+  - apps/oxfmt/DIVERGENCES.md#svelte-expression-code-as-js
+- [externals/plugin-svelte-printer/nested-destructuring.svelte](diffs/svelte/externals__plugin-svelte-printer__nested-destructuring.svelte.md)
+  - apps/oxfmt/DIVERGENCES.md#svelte-block-head-breaks
+- [externals/plugin-svelte-printer/pre-element-inside-other-element.svelte](diffs/svelte/externals__plugin-svelte-printer__pre-element-inside-other-element.svelte.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-html-tag-layout
+- [externals/plugin-svelte-printer/pre-element.svelte](diffs/svelte/externals__plugin-svelte-printer__pre-element.svelte.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-html-tag-layout
+- [externals/plugin-svelte-printer/prettier-ignore-range.svelte](diffs/svelte/externals__plugin-svelte-printer__prettier-ignore-range.svelte.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-range-ignore-as-comments
+- [externals/plugin-svelte-printer/prettier-ignore-style.svelte](diffs/svelte/externals__plugin-svelte-printer__prettier-ignore-style.svelte.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-html-tag-layout
+- [externals/plugin-svelte-printer/region-markers.svelte](diffs/svelte/externals__plugin-svelte-printer__region-markers.svelte.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-region-markers-as-comments
+- [externals/plugin-svelte-printer/s-after-style-tag.svelte](diffs/svelte/externals__plugin-svelte-printer__s-after-style-tag.svelte.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-html-tag-layout
+- [externals/plugin-svelte-printer/script-lang-typescript.svelte](diffs/svelte/externals__plugin-svelte-printer__script-lang-typescript.svelte.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#verbatim-embedded-body
+- [externals/plugin-svelte-printer/script-type-typescript.svelte](diffs/svelte/externals__plugin-svelte-printer__script-type-typescript.svelte.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#verbatim-embedded-body
+- [externals/plugin-svelte-printer/snippet-ts.svelte](diffs/svelte/externals__plugin-svelte-printer__snippet-ts.svelte.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-html-tag-layout
+- [externals/plugin-svelte-printer/toplevel-blocks.svelte](diffs/svelte/externals__plugin-svelte-printer__toplevel-blocks.svelte.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-html-tag-layout
+- [externals/plugin-svelte-printer/toplevel-blocks2.svelte](diffs/svelte/externals__plugin-svelte-printer__toplevel-blocks2.svelte.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-html-tag-layout
+- [externals/plugin-svelte-printer/typescript-call-generic-function.svelte](diffs/svelte/externals__plugin-svelte-printer__typescript-call-generic-function.svelte.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#verbatim-embedded-body
+- [externals/plugin-svelte-printer/typescript-without-lang-attr.svelte](diffs/svelte/externals__plugin-svelte-printer__typescript-without-lang-attr.svelte.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#verbatim-embedded-body
 - [externals/plugin-svelte/attribute-with-linebreaks.svelte](diffs/svelte/externals__plugin-svelte__attribute-with-linebreaks.svelte.md)
   - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-class-whitespace
   - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-html-tag-layout

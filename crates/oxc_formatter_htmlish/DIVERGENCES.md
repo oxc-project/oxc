@@ -567,6 +567,10 @@ Prettier prints `class` and `srcset` in its embed step, which `off` skips togeth
   - `externals/prettier/vue/multiparser/unknown/unknown.vue`
   - `externals/prettier/vue/vue/interpolations.vue`
   - `externals/plugin-astro/styles/format-nested-style-tag-content/input.astro`
+  - `externals/plugin-svelte-printer/script-lang-typescript.svelte`
+  - `externals/plugin-svelte-printer/script-type-typescript.svelte`
+  - `externals/plugin-svelte-printer/typescript-call-generic-function.svelte`
+  - `externals/plugin-svelte-printer/typescript-without-lang-attr.svelte`
 
 ```html
 <!-- input (a body that does not format: `embeddedLanguageFormatting: off`, an unknown type, a parse failure) -->
@@ -597,6 +601,8 @@ b`
 A `<script>` / `<style>` body that does not format prints as written with its element, its lines and the whitespace at its edges included:
 the formatter cannot tell a line inside a string or a template literal from one between statements.
 Prettier dedents the body and indents it as the element's children, which writes spaces into the value of `` `a⏎b` ``.
+A Svelte root `<script>` reads in the component's language, TS only under `lang="ts"` as its compiler reads it (`content_language`):
+TS under no `lang`, `lang="typescript"` or `type="text/typescript"` does not parse, where `prettier-plugin-svelte` formats it as TS.
 
 ## script-display-none
 
@@ -1921,6 +1927,12 @@ which Prettier formats as a binding (`[x]` is `a+b`, `a + b` after Prettier). Th
   - `externals/plugin-svelte/inline-element-break-long.svelte`
   - `externals/plugin-svelte/inline-element-content-on-own-lines.svelte`
   - `externals/plugin-svelte/inline-element-with-hardline.svelte`
+  - `externals/plugin-svelte-printer/empty-elements.svelte`
+  - `externals/plugin-svelte-printer/empty-elements-no-newline.svelte`
+  - `externals/plugin-svelte-printer/hug-content-edge-cases.svelte`
+  - `externals/plugin-svelte-printer/inline-element-single-text.svelte`
+  - `externals/plugin-svelte-printer/single-attribute-per-line.svelte`
+  - `externals/plugin-svelte-printer/single-attribute-per-line-bracket-no-new-line.svelte`
 
 ```svelte
 <!-- input -->
@@ -2011,6 +2023,7 @@ the code, which Svelte reads unescaped, cannot hold an entity, and its strings t
   - `externals/plugin-svelte/prettier-ignore-range-1.svelte`
   - `externals/plugin-svelte/prettier-ignore-range-2.svelte`
   - `externals/plugin-svelte/prettier-ignore-ranges-and-lines.svelte`
+  - `externals/plugin-svelte-printer/prettier-ignore-range.svelte`
 
 ```svelte
 <!-- input -->
@@ -2040,6 +2053,7 @@ Prettier itself takes a range in Markdown only, as ours does (`oxc_formatter_mar
 - Pin: `tests/fixtures/svelte/sort-order/region-markers.svelte`
 - Conformance:
   - `externals/plugin-svelte/region-markers.svelte`
+  - `externals/plugin-svelte-printer/region-markers.svelte`
 
 ```svelte
 <!-- input, `svelte.sortOrder: "options-scripts-markup-styles"` -->
@@ -2073,6 +2087,8 @@ whatever their text: a `<!-- #endregion -->` after a section is the markup's, wh
 
 - Why: uniform-rule (comment position kept)
 - Pin: `tests/fixtures/svelte/start-tag-comment.svelte`
+- Conformance:
+  - `externals/plugin-svelte-printer/attribute-comment.svelte`
 
 ```svelte
 <!-- input -->
@@ -2115,7 +2131,35 @@ whatever their text: a `<!-- #endregion -->` after a section is the markup's, wh
 
 A `//` start-tag comment on the line of the attribute before it stays on that line, one on a line of its own stays so,
 and a broken start tag puts each attribute and comment on a line of its own, as in Angular (DIVERGENCES.md#angular-start-tag-line-comment-placement) and Astro's `html`.
-`prettier-plugin-svelte` moves a same-line `//` comment to a line of its own but before the `>` (`a // c⏎>`), and glues a block comment to the attribute after it.
+A start tag holding block comments only stays on one line where it fits (`<div class="a" /* c */>x</div>`).
+`prettier-plugin-svelte` moves a same-line `//` comment to a line of its own but before the `>` (`a // c⏎>`), glues a block comment to the attribute after it,
+and breaks a start tag holding any comment.
+
+## svelte-start-tag-line-comment-end
+
+- Why: semantics (Svelte reads a `//` start-tag comment up to the line break, a `>` in it)
+- Pin: `tests/fixtures/svelte/html-layout/start-tag-line-comment.svelte`
+- Conformance:
+  - `externals/plugin-svelte-printer/attribute-comment-without-attributes.svelte`
+
+```svelte
+<!-- input, bracketSameLine: true -->
+<div class="a" // c
+></div>
+
+<!-- ours -->
+<div
+  class="a" // c
+></div>
+
+<!-- prettier -->
+<div
+  class="a"> // c
+</div>
+```
+
+A line break always follows a `//` comment in a start tag, `bracketSameLine` or not, as in Angular (DIVERGENCES.md#angular-start-tag-line-comment-end).
+`prettier-plugin-svelte` puts the `>` before the comment under `bracketSameLine`, where the comment is the element's text, which renders.
 
 ## svelte-sort-order-fixpoint
 
@@ -2270,6 +2314,7 @@ a printer keeping a `pre`'s markup as written but its interpolations would do so
   - `externals/plugin-svelte/inline-element-content-on-own-lines.svelte`
   - `externals/plugin-svelte/inline-element-with-children-no-ws.svelte`
   - `externals/plugin-svelte/inline-element-with-children-ws.svelte`
+  - `externals/plugin-svelte-printer/element-with-text-and-inline-element.svelte`
 
 ```svelte
 <!-- input, `htmlWhitespaceSensitivity: "ignore"` -->
@@ -2324,6 +2369,8 @@ every element lays out as a block, a component too, as under it in HTML, Vue and
   - `externals/plugin-svelte/svelte-each-block-break.svelte`
   - `externals/plugin-svelte/svelte-if-block-break.svelte`
   - `externals/plugin-svelte/svelte-key-block-break.svelte`
+  - `externals/plugin-svelte-printer/await-inline.svelte`
+  - `externals/plugin-svelte-printer/each-block-else-with-nested-if-inline-elseif-else.svelte`
 
 ```svelte
 <!-- input -->
@@ -2386,6 +2433,18 @@ always so where a content holds nested markup, as an element's content does, or 
   - `externals/shadcn-svelte/sidebar/sidebar.svelte`
   - `externals/shadcn-svelte/textarea/textarea.svelte`
   - `externals/shadcn-svelte/tooltip/tooltip-content.svelte`
+  - `externals/plugin-svelte-printer/attribute-comment-without-attributes.svelte`
+  - `externals/plugin-svelte-printer/attributes-long-text-with-mustache.svelte`
+  - `externals/plugin-svelte-printer/empty-elements.svelte`
+  - `externals/plugin-svelte-printer/empty-elements-no-newline.svelte`
+  - `externals/plugin-svelte-printer/event-handler-comments.svelte`
+  - `externals/plugin-svelte-printer/pre-element.svelte`
+  - `externals/plugin-svelte-printer/pre-element-inside-other-element.svelte`
+  - `externals/plugin-svelte-printer/prettier-ignore-style.svelte`
+  - `externals/plugin-svelte-printer/s-after-style-tag.svelte`
+  - `externals/plugin-svelte-printer/snippet-ts.svelte`
+  - `externals/plugin-svelte-printer/toplevel-blocks.svelte`
+  - `externals/plugin-svelte-printer/toplevel-blocks2.svelte`
 
 ```svelte
 <!-- input -->

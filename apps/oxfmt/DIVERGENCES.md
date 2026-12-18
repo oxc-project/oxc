@@ -2608,6 +2608,7 @@ an end tag named by one closes the innermost element named by one, and such an e
   - `externals/shadcn-svelte/calendar/calendar-year-select.svelte`
   - `externals/shadcn-svelte/range-calendar/range-calendar-month-select.svelte`
   - `externals/shadcn-svelte/range-calendar/range-calendar-year-select.svelte`
+  - `externals/plugin-svelte-printer/event-handler-comments.svelte`
 
 ```svelte
 <!-- input -->
@@ -2785,6 +2786,9 @@ where it collapses a Vue component's by default.
   - `externals/appwrite-console/mfaChallengeFormList.svelte`
   - `externals/appwrite-console/navbar.svelte`
   - `externals/appwrite-console/progressBarBig.svelte`
+  - `externals/plugin-svelte-printer/each-block-destructured-default-value.svelte`
+  - `externals/plugin-svelte-printer/long-control-blocks-dont-break.svelte`
+  - `externals/plugin-svelte-printer/nested-destructuring.svelte`
 
 ```svelte
 <!-- input -->

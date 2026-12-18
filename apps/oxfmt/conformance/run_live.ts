@@ -121,11 +121,18 @@ const categories: Category[] = [
         excludes: ["syntax-error"],
         resolveFilePath: (name) => name.replace("/input.html", ".svelte"),
       },
+      // Each its own expected output
+      {
+        dir: join(EXTERNALS_DIR, "plugin-svelte-printer"),
+        ext: ".html",
+        resolveFilePath: (name) => name.replace(/\.html$/, ".svelte"),
+      },
     ],
-    // A component library dense with Tailwind classes, and an app's components
+    // A component library dense with Tailwind classes, an app's components, and a headless library
     projects: [
       { dir: join(EXTERNALS_DIR, "shadcn-svelte"), ext: ".svelte" },
       { dir: join(EXTERNALS_DIR, "appwrite-console"), ext: ".svelte" },
+      { dir: join(EXTERNALS_DIR, "skeleton-svelte"), ext: ".svelte" },
     ],
     optionSets: [
       { printWidth: 80, svelte: {} },
