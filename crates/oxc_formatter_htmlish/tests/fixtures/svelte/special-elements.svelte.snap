@@ -16,6 +16,9 @@ source: crates/oxc_formatter_htmlish/tests/fixtures/mod.rs
 {:else}
 <p>none</p>
 {/each}
+{#snippet loooongFunction(a, lot, _of, parameters, that, make, the, lines, _break)}
+<p>baz</p>
+{/snippet}
 
 ==================== Output ====================
 ------------------
@@ -35,6 +38,9 @@ source: crates/oxc_formatter_htmlish/tests/fixtures/mod.rs
 {:else}
   <p>none</p>
 {/each}
+{#snippet loooongFunction(a, lot, _of, parameters, that, make, the, lines, _break)}
+  <p>baz</p>
+{/snippet}
 
 -------------------
 { printWidth: 100 }
@@ -53,5 +59,8 @@ source: crates/oxc_formatter_htmlish/tests/fixtures/mod.rs
 {:else}
   <p>none</p>
 {/each}
+{#snippet loooongFunction(a, lot, _of, parameters, that, make, the, lines, _break)}
+  <p>baz</p>
+{/snippet}
 
 ===================== End =====================
