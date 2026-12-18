@@ -2695,6 +2695,31 @@ A block's pattern is JS, its strings in the quote `singleQuote` picks, as in a `
 `prettier-plugin-svelte` keeps the quote written in an `{#each}`'s and an `{:then}` / `{:catch}`'s pattern,
 where a snippet's parameters, `{@const}` and a `<script>` take `singleQuote`'s.
 
+## svelte-script-generics-formatted
+
+- Why: uniform-rule (same construct, same output: Vue's `<script generic>`)
+- Pin: `conformance/fixtures/svelte/script-generics.svelte`
+
+```svelte
+<!-- input -->
+<script lang="ts" generics="T extends   Record<string, 'a'>,K extends keyof T">
+  let a = 1;
+</script>
+
+<!-- ours -->
+<script lang="ts" generics="T extends Record<string, 'a'>, K extends keyof T">
+  let a = 1;
+</script>
+
+<!-- prettier -->
+<script lang="ts" generics="T extends   Record<string, 'a'>,K extends keyof T">
+  let a = 1;
+</script>
+```
+
+A root `<script generics>`'s value is TS type parameters, formatted as Vue's `<script generic>` is: its strings in `'`, as written under `embeddedLanguageFormatting: "off"`.
+`prettier-plugin-svelte` prints it as written.
+
 ## svelte-attribute-code-quotes
 
 - Why: uniform-rule (same construct, same output: Vue's and Angular's code in an attribute value)
