@@ -6,7 +6,7 @@ use std::{
     slice,
 };
 
-use crate::{Allocator, Box, CloneIn, CloneInOptions, clone_in_alloc_size};
+use crate::{Allocator, Box, CloneIn, CloneInOptions, clone_in::clone_in_alloc_size};
 
 const USIZE_BITS: usize = usize::BITS as usize;
 

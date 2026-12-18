@@ -5,7 +5,7 @@ use std::{alloc::Layout, cell::Cell, fmt};
 use bitflags::bitflags;
 
 use oxc_allocator::{
-    Allocator, CloneIn, CloneInOptions, CloneInSemanticIds, Dummy, clone_in_alloc_size,
+    Allocator, CloneIn, CloneInOptions, CloneInSemanticIds, Dummy, clone_in::clone_in_alloc_size,
 };
 use oxc_ast_macros::ast;
 use oxc_index::define_nonmax_u32_index_type;

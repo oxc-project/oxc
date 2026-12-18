@@ -17,7 +17,7 @@ use std::fmt;
 use std::hash::Hash;
 
 use oxc_allocator::{
-    Allocator, ArenaHashMap, ArenaVec, CloneIn, CloneInOptions, clone_in_alloc_size,
+    Allocator, ArenaHashMap, ArenaVec, CloneIn, CloneInOptions, clone_in::clone_in_alloc_size,
 };
 use rustc_hash::FxHashMap;
 

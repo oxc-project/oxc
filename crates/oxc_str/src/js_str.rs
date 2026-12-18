@@ -9,7 +9,9 @@ use std::{
     slice, str,
 };
 
-use oxc_allocator::{Allocator, CloneIn, CloneInOptions, Dummy, GetAllocator, clone_in_alloc_size};
+use oxc_allocator::{
+    Allocator, CloneIn, CloneInOptions, Dummy, GetAllocator, clone_in::clone_in_alloc_size,
+};
 use oxc_span::ContentEq;
 
 #[cfg(feature = "serialize")]
