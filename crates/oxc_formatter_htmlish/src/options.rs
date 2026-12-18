@@ -68,6 +68,9 @@ pub struct HtmlishFormatOptions {
     pub svelte_sort_order: SvelteSortOrder,
     /// Astro: the frontmatter prints as written. Mirrors `prettier-plugin-astro`'s `astroSkipFrontmatter`.
     pub astro_skip_frontmatter: bool,
+    /// Astro under `compressHTML: jsx`: an attribute this crate writes (a `<pre>`'s, an attribute JSX cannot read) prefers `'`,
+    /// as JS writes the rest of the template's. Mirrors Prettier's `jsxSingleQuote`.
+    pub jsx_single_quote: bool,
     /// Sort Tailwind CSS classes (by the session's sorter, as prettier-plugin-tailwindcss does); `None` leaves them as they are.
     pub sort_tailwindcss: Option<SortTailwindcss>,
 }

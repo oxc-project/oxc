@@ -15,3 +15,11 @@
 <Card b="y" />
 
 `````
+
+## `{"printWidth":80,"jsxSingleQuote":true,"astro":{"compressHTML":"none"}}`
+
+`````astro
+<div a="x">t</div>
+<Card b="y" />
+
+`````

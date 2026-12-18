@@ -8,7 +8,7 @@ use oxc_allocator::{ArenaVec, StringBuilder};
 use oxc_diagnostics::OxcDiagnostic;
 use oxc_formatter_core::{
     DispatchRequest, DispatchResponse, EmbeddedIr, Format, FormatElement, FormatOptions, InputKind,
-    Preformatted, SourceRun,
+    Preformatted, SourceRun, any_text_in_ir,
     builders::{
         embedded_root, exact_line_breaks, expand_parent, group, soft_line_indent_or_space,
         soft_space_or_block_indent, space, text,
@@ -147,7 +147,11 @@ pub fn write_attribute_value<'a>(
     let Some(ir) = dispatch_attribute_value(language, parent_context, value, f) else {
         return false;
     };
-    write_quoted(&format_ir(ir), f);
+    // Laid out for `"` (`&quot;`), `'` only where it prints no quote: the child may add one (a template's `\x27`) or drop one (`{'a':1}`)
+    let single = prefers_single_quote(f)
+        && !any_text_in_ir(&ir, &mut |text| text.contains('\'') || text.contains("&quot;"));
+    let quote = if single { "'" } else { "\"" };
+    write_quoted_in(quote, &format_ir(ir), f);
     true
 }
 
@@ -156,7 +160,33 @@ pub fn write_quoted<'a>(
     content: &impl Format<'a, HtmlishFormatContext<'a>>,
     f: &mut HtmlishFormatter<'_, 'a>,
 ) {
-    write!(f, ["\"", group(content), "\""]);
+    write_quoted_in("\"", content, f);
+}
+
+/// Writes a value laid out, in `quote`, in a group.
+pub fn write_quoted_in<'a>(
+    quote: &'static str,
+    content: &impl Format<'a, HtmlishFormatContext<'a>>,
+    f: &mut HtmlishFormatter<'_, 'a>,
+) {
+    write!(f, [text(quote), group(content), text(quote)]);
+}
+
+/// The quote a value holding no quote prints in, the template's preferred one (`prefers_single_quote`);
+/// `"`, HTML's, for one holding a quote, which its writer lays out for `"` (`&quot;`).
+pub fn quote_for(value: &str, f: &HtmlishFormatter<'_, '_>) -> &'static str {
+    if prefers_single_quote(f) && !value.contains(['"', '\'']) { "'" } else { "\"" }
+}
+
+/// An attribute value this crate writes prefers `'` in an Astro template JS lays out under `jsxSingleQuote` (`compressHTML: jsx`),
+/// as JS writes the rest of the template's; `"`, HTML's, elsewhere (apps/oxfmt/DIVERGENCES.md#astro-html-mode-jsx-single-quote).
+pub fn prefers_single_quote(f: &HtmlishFormatter<'_, '_>) -> bool {
+    f.options().jsx_single_quote && f.context().tree().rules().jsx_template
+}
+
+/// The quote byte a value holding either quote prefers, for `spec::preferred_quote` (`prefers_single_quote`).
+pub fn preferred_quote_byte(f: &HtmlishFormatter<'_, '_>) -> u8 {
+    if prefers_single_quote(f) { b'\'' } else { b'"' }
 }
 
 /// An attribute's (unescaped) `value` formatted in `language`, for `"` quotes: every `"` as `&quot;`;
