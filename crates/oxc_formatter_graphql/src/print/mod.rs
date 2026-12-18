@@ -153,7 +153,7 @@ where
 /// Top-level document: definitions joined by hard lines (blank lines preserved),
 /// then any comments trailing the last definition.
 pub fn write_document<'a>(document: &'a Document<'a>, f: &mut GraphqlFormatter<'_, 'a>) {
-    let defs = document.definitions.as_slice();
+    let defs = document.definitions;
     if defs.is_empty() {
         // Defensive: oxc-graphql-parser errors on empty/comments-only documents,
         // so this branch is unreachable on the normal path.
