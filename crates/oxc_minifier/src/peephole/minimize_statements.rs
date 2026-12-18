@@ -574,7 +574,13 @@ impl<'a> PeepholeOptimizations {
                     if Self::remove_unused_expression(&mut init, ctx) {
                         ctx.drop_expression(&init);
                     } else {
+                        let index = result.len();
                         Self::push_new_expression_stmt_to_result(init, result, ctx);
+                        if let Some(id) = original_id
+                            && let Some(effect) = result.get(index)
+                        {
+                            ctx.state.preserved_comments.record_effect(id, effect);
+                        }
                     }
                 }
                 // Walk the rest of the dropped declarator (binding pattern +
