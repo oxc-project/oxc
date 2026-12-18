@@ -801,10 +801,15 @@ macro_rules! impl_clone_in_for_tuple {
             #[inline]
             fn clone_in_impl(
                 &self,
-                with_semantic_ids: CloneInSemanticIds,
+                options: &CloneInOptions<'new_alloc, '_>,
                 allocator: &'new_alloc Allocator,
             ) -> Self::Cloned {
-                ($(self.$index.clone_in_impl(with_semantic_ids, allocator),)+)
+                ($(self.$index.clone_in_impl(options, allocator),)+)
+            }
+
+            #[inline]
+            fn clone_in_size(&self, options: &CloneInOptions<'_, '_>) -> usize {
+                0 $(+ self.$index.clone_in_size(options))+
             }
         }
     };
@@ -826,7 +831,7 @@ impl_clone_in_for_tuple!(A 0, B 1, C 2, D 3, E 4, F 5, G 6, H 7, I 8, J 9, K 10,
 
 #[cfg(test)]
 mod test {
-    use std::{any::type_name, hash::Hash};
+    use std::{alloc::Layout, any::type_name, hash::Hash};
 
     use super::{
         Allocator, CloneIn, CloneInOptions, CloneInSemanticIds, HashMap, HashSet, Vec,
@@ -981,6 +986,23 @@ mod test {
         // Different type for each element checks each type param is paired with the right index
         let original = (0u8, 1u16, 2u32, 3u64, 4u128, 5usize, 6i8, 7i16, 8i32, 9i64, 10i128, 'x');
         assert_eq!(original.clone_in(allocator), original);
+    }
+
+    /// Tuple's `clone_in_size` counts what each of its elements allocates.
+    #[test]
+    fn clone_in_size_tuple() {
+        let allocator = Allocator::default();
+        let original = (1u32, "x", Vec::from_iter_in([1u32, 2, 3], &&allocator));
+
+        // The `Vec`'s items, and a copy of the string
+        let options = CloneInOptions::new(CloneInSemanticIds::Without);
+        let size = original.clone_in_size(&options);
+        let str_data_size = align_of::<usize>(); // Because the string is 1 byte
+        assert_eq!(size, clone_in_alloc_size(Layout::new::<[u32; 3]>()) + str_data_size);
+
+        let new_allocator = Allocator::with_capacity(size);
+        original.clone_in_with_options(&options, &new_allocator);
+        assert!(new_allocator.used_bytes() <= size);
     }
 
     /// Numbers of items to check the size of `hashbrown` tables for.
