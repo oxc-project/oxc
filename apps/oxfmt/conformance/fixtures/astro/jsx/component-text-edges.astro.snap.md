@@ -11,6 +11,7 @@
 </Comp>
 <Comp> a </Comp>
 <AnchorHeading level="2" id="a">A heading</AnchorHeading>
+<Comp>a<i>x</i>b</Comp>
 
 `````
 
@@ -33,5 +34,6 @@
   a
 </Comp>
 <AnchorHeading level="2" id="a">A heading</AnchorHeading>
+<Comp>a<i>x</i>b</Comp>
 
 `````
