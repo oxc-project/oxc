@@ -981,7 +981,6 @@ fn generate_enum(
         return;
     }
 
-    let type_name = enum_def.name();
     let fn_name = enum_def.deser_name(schema);
     let payload_offset = enum_def.layout_64().align;
 
@@ -1018,7 +1017,7 @@ fn generate_enum(
             } else if let Some(variant_type) = variant.field_type(schema) {
                 let deser = if all_boxed {
                     let inner_type = boxed_inner_type(variant_type, schema).unwrap();
-                    generate_deser_expr(inner_type, PosExpr::Offset(0), schema)
+                    generate_deser_expr(inner_type, PosExpr::Expr("payloadPos"), schema)
                 } else {
                     generate_deser_expr(variant_type, PosExpr::Offset(payload_offset), schema)
                 };
@@ -1032,20 +1031,20 @@ fn generate_enum(
             }
         }
 
-        let (prelude, tag_expr) = if all_boxed {
+        let prelude = if all_boxed {
             assert!(payload_offset.is_multiple_of(4));
             let ptr_pos32 = pos_offset_shift(payload_offset, 2);
-            (format!("const tag = uint8[pos];\npos = int32[{ptr_pos32}];"), "tag")
+            format!("const payloadPos = int32[{ptr_pos32}];")
         } else {
-            (String::new(), "uint8[pos]")
+            String::new()
         };
 
         format!(
             "
             {prelude}
-            switch({tag_expr}) {{
+            switch(uint8[pos]) {{
                 {switch_cases}
-                default: throw new Error(`Unexpected discriminant ${{{tag_expr}}} for {type_name}`);
+                default: return null;
             }}
             "
         )
