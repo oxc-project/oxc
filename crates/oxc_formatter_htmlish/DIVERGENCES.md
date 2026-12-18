@@ -29,6 +29,9 @@ which changes what `pre` renders and what `textarea` submits.
 
 - Why: semantics (an element of comments only and no whitespace matches `:empty`)
 - Pin: `tests/fixtures/html/comment-only-element-edges.html`
+- Conformance:
+  - `externals/plugin-astro/other/slot-empty-container-html/input.astro`
+  - `externals/plugin-astro/other/slot-empty-container/input.astro`
 
 ```html
 <!-- input -->
@@ -46,10 +49,313 @@ which changes what `pre` renders and what `textarea` submits.
 ```
 
 An element holding only comments and no whitespace gets no line breaks at its edges, as under `htmlWhitespaceSensitivity: strict` (`ignore` aside).
+Nor does it break its children where Prettier puts its items on lines of their own (`ul`, `select`, `table`, `body`): it has no items, and the breaks would go into its tags (`<ul⏎  ><!-- c --></ul⏎>`).
 `:empty` skips comments but not whitespace: Prettier's line breaks stop it matching (`#app:empty::before` showing a loading state).
 An element with whitespace in it formats as in Prettier, even where dropping that whitespace makes it match `:empty` (`<div> <!-- c --> </div>`, `<div> </div>`):
 the rule keeps an empty element as written, not whitespace. A `template` always matches `:empty` (its content is no child of it), so the rule skips it.
 It applies in every dialect, one template one layout, though Vue's and (by default) Angular's and Svelte's compilers drop that whitespace themselves.
+In Astro's `compressHTML: "html"` and `"none"`, an empty `<slot />` counts as a comment, rendering nothing when no content fills it (`<div class="footer"><slot name="footer" /></div>`);
+in `"jsx"`, JS lays out the template, and its compiler drops the line breaks printed there.
+
+## astro-dropped-whitespace-only-child
+
+- Why: uniform-rule (whitespace the compiler drops prints as none, as an HTML element's lone whitespace under `astro.compressHTML: "html"`, which `prettier-plugin-astro` drops too)
+- Pin: `tests/fixtures/astro/compress-html/whitespace.astro`
+- Conformance:
+  - `externals/plugin-astro/basic/html-custom-elements/input.astro`
+  - `externals/plugin-astro/options/option-astro-compress-html-html/input.astro`
+  - `externals/plugin-astro/options/option-astro-compress-html-none/input.astro`
+  - `externals/plugin-astro/other/slot-empty-container-html/input.astro`
+  - `externals/plugin-astro/other/slot-empty-container/input.astro`
+  - `externals/plugin-astro/other/slots/input.astro`
+
+```astro
+<!-- input, `astro.compressHTML: "html"` -->
+<p>a<slot> </slot><my-el> </my-el><Comp> </Comp></p>
+
+<!-- ours -->
+<p>a<slot></slot><my-el></my-el><Comp></Comp></p>
+
+<!-- prettier -->
+<p>a<slot> </slot><my-el> </my-el><Comp /></p>
+```
+
+The mode decides which whitespace Astro's compiler keeps; what it drops renders nothing, and prints as none:
+an element's only child, a whitespace-only text, under `"html"` (a slot's fallback, a custom element's children too),
+and a component's in every mode (`<Card> </Card>` passes it no slot), but a custom element's (`<my-el>`), which keeps it as an HTML element does under `"jsx"` and `"none"`;
+under `"jsx"`, whitespace with a line break renders nothing either (`<slot>⏎</slot>` prints `<slot></slot>`, which the plugin prints `<slot> </slot>`, a space its fallback).
+`prettier-plugin-astro` drops it in an HTML element only. The tag keeps its form (DIVERGENCES.md#astro-tag-form-as-written).
+
+## astro-empty-slot-whitespace
+
+- Why: uniform-rule (whitespace at a block's edge is free by its CSS display, in every mode and dialect)
+- Pin: `tests/fixtures/astro/compress-html/whitespace.astro`
+- Conformance:
+  - `externals/plugin-astro/other/slot-empty-container-html/input.astro`
+  - `externals/plugin-astro/other/slot-empty-container-jsx/input.astro`
+  - `externals/plugin-astro/other/slot-empty-container/input.astro`
+
+```astro
+<!-- input, `astro.compressHTML: "html"` -->
+<div class="footer"> <slot name="footer" /> </div>
+
+<!-- ours -->
+<div class="footer"><slot name="footer" /></div>
+
+<!-- prettier -->
+<div class="footer"> <slot name="footer" /> </div>
+```
+
+Whitespace at a block's edge is free by its CSS display, in every Astro mode as in every dialect: the mode decides which whitespace the compiler keeps, the display whether it renders.
+Prettier drops it around a comment or a `<slot>` in a `.html` file too (`<div> <!-- c --> </div>` prints `<div><!-- c --></div>`).
+Dropping it may make an element match `:empty` once its slot is empty, as Prettier's `.html` output does; DIVERGENCES.md#comment-only-element-edges keeps no whitespace, only an empty element.
+`prettier-plugin-astro` keeps it around an empty slot and a comment, which render nothing (its `canRenderEmpty`),
+but not around an expression or a component, which may render nothing too (`<div> {x} </div>` prints `<div>{x}</div>`):
+the element matches `:empty` then, in both outputs alike, and keeping the whitespace around every child that may render nothing would leave no block edge free.
+`"jsx"` is alike, where the plugin writes the spaces as `{" "}` on lines of their own.
+
+## astro-tag-form-as-written
+
+- Why: uniform-rule (a tag prints in the form written, in every mode and dialect)
+- Pin: `tests/fixtures/astro/compress-html/tag-form.astro`
+- Conformance:
+  - `externals/plugin-astro/other/directive/input.astro`
+  - `externals/plugin-astro/other/preserve-tag-case/input.astro`
+
+```astro
+<!-- input, `astro.compressHTML: "html"` -->
+<Comp></Comp>
+<slot></slot>
+<h1 set:html={c}></h1>
+<Astro.self></Astro.self>
+
+<!-- ours -->
+<Comp></Comp>
+<slot></slot>
+<h1 set:html={c}></h1>
+<Astro.self></Astro.self>
+
+<!-- prettier -->
+<Comp />
+<slot />
+<h1 set:html={c} />
+<Astro.self></Astro.self>
+```
+
+A tag prints in the form written, in every mode as in every dialect, a void element's `/>` the one normalization (`<br>` prints `<br />`).
+`prettier-plugin-astro` self-closes an element of no content where its compiler renders the same (a component, a slot, one with `set:html` / `set:text`), in every mode,
+but not a component whose name holds `.` (`<Astro.self></Astro.self>`, `<Card.Header></Card.Header>`), which renders alike either way too.
+Prettier's JSX and HTML printers keep the form as written, the layouts of `"jsx"` and of `"html"` / `"none"` (an empty element of a `.vue` or `.html` file too). A file the plugin formatted keeps its form.
+
+## astro-class-on-one-line
+
+- Why: uniform-rule (an attribute value formats by the language it holds, in every mode and dialect)
+- Pin: `tests/fixtures/astro/compress-html/class.astro`
+- Conformance:
+  - `externals/plugin-astro/basic/html-class-attribute-with-line-breaks/input.astro`
+
+```astro
+<!-- input, `astro.compressHTML: "html"` -->
+<div class="  a   b
+		c  "></div>
+
+<!-- ours -->
+<div class="a b c"></div>
+
+<!-- prettier -->
+<div
+  class="a b
+		c"
+></div>
+```
+
+A class list prints its names one space apart, in every mode as in every dialect and as Prettier prints a `.html` or `.vue` file's (DIVERGENCES.md#class-ascii-whitespace, apps/oxfmt/DIVERGENCES.md#astro-jsx-attribute-values-formatted).
+`prettier-plugin-astro` joins each line's names and keeps the line breaks, in every mode. HTML reads both lists alike.
+Under `sortTailwindcss.preserveWhitespace` the list keeps its whitespace as written (apps/oxfmt/DIVERGENCES.md#tailwind-preserve-whitespace-class).
+
+## astro-expression-comment-prettier-ignore
+
+- Why: invariant (withastro/prettier-plugin-astro#507)
+- Pin: `tests/fixtures/astro/prettier-ignore-expression.astro`
+
+```astro
+<!-- input, `astro.compressHTML: "html"` -->
+<p>
+  text before
+  {/* prettier-ignore */}
+  <a   href="/x"  >link</a>. text after
+</p>
+
+<!-- ours -->
+<p>
+  text before
+  {/* prettier-ignore */}
+  <a   href="/x"  >link</a>. text after
+</p>
+
+<!-- prettier -->
+<p>
+  text before
+  {/* prettier-ignore */}
+  <a   href="/x"  >link</a>>. text after
+</p>
+```
+
+A `{}` of a `prettier-ignore` comment only, Astro's JSX form of `<!-- prettier-ignore -->`, suppresses the next node as that does, in every mode.
+Under `"html"` and `"none"`, `prettier-plugin-astro`'s output is not a fixpoint: the ignored element's `>` prints again after it on every run.
+
+## astro-caption-expression-spaces
+
+- Why: semantics (Astro's compiler keeps the spaces between a caption's text and its expressions; withastro/prettier-plugin-astro#505)
+- Pin: `tests/fixtures/astro/compress-html/caption.astro`
+
+```astro
+<!-- input, `astro.compressHTML: "html"` -->
+<table>
+  <caption>Compare {a} or {b} today</caption>
+</table>
+
+<!-- ours -->
+<table>
+  <caption>
+    Compare
+    {a}
+    or
+    {b}
+    today
+  </caption>
+</table>
+
+<!-- prettier -->
+<table>
+  <caption>
+    Compare{a}or{b}today
+  </caption>
+</table>
+```
+
+A `<caption>` lays out as Prettier's HTML printer lays it out in a `.html` file, its children one per line, the spaces between them line breaks (DIVERGENCES.md#astro-plugin-html-printer).
+`prettier-plugin-astro` drops the spaces around an expression there, in every mode: the caption reads "CompareAorBtoday".
+
+## astro-plugin-html-printer
+
+- Why: uniform-rule (markup lays out in its mode's language: HTML's under `astro.compressHTML: "html"` / `"none"`, as Prettier prints a `.html` file; a `{}` as Vue's `{{ }}`)
+- Pin: `tests/fixtures/astro/compress-html/html-printer.astro`
+- Conformance:
+  - `externals/astro-starlight/src/components/AnchorHeading.astro`
+  - `externals/astrowind/pages/homes/mobile-app.astro`
+  - `externals/astrowind/pages/homes/personal.astro`
+  - `externals/astrowind/pages/homes/saas.astro`
+  - `externals/astrowind/pages/index.astro`
+  - `externals/fulldev-ui/components/ui/textarea/textarea.astro`
+  - `externals/plugin-astro/basic/inline-whitespace/input.astro`
+  - `externals/plugin-astro/options/option-astro-allow-shorthand-false/input.astro`
+  - `externals/plugin-astro/options/option-html-whitespace-sensitivity-css/input.astro`
+  - `externals/plugin-astro/options/option-html-whitespace-sensitivity-ignore/input.astro`
+  - `externals/plugin-astro/options/option-html-whitespace-sensitivity-strict/input.astro`
+  - `externals/plugin-astro/other/binary-expression/input.astro`
+  - `externals/plugin-astro/other/clean-self-closing/input.astro`
+  - `externals/plugin-astro/other/format-with-cursor-position/input.astro`
+
+```astro
+<!-- input, `astro.compressHTML: "html"` -->
+<p>a: <br /> b</p>
+<h1>
+{x}</h1>
+<textarea>
+</textarea>
+
+<!-- ours -->
+<p>
+  a: <br />
+  b
+</p>
+<h1>
+  {x}
+</h1>
+<textarea></textarea>
+
+<!-- prettier -->
+<p>a: <br /> b</p>
+<h1>{x}</h1>
+<textarea>
+</textarea>
+```
+
+In `astro.compressHTML: "html"` and `"none"`, the markup lays out as HTML (apps/oxfmt/DIVERGENCES.md#astro-expression-markup-by-mode), which this crate prints as for a `.html` file.
+`prettier-plugin-astro` lays it out by a printer of its own, older than Prettier's HTML printer:
+a line break after a `<br />` that whitespace follows, one before a lone child after a line break (an element, or a `{}` as Vue's `{{ }}`), line breaks kept between inline siblings,
+an end tag's `>` borrowed onto the next line after an inline child glued to its end (`c.</span⏎>`), an element of comments only glued to them (DIVERGENCES.md#comment-only-element-edges),
+a self-closing element's attributes kept on one line past the width, its `/>` moved to the next line (`<svg … ⏎/>`, where ours breaks the attributes),
+the content of `title`, `iframe`, `noembed`, `noframes` and `math` as written (the plugin's raw text elements, which Prettier's HTML printer and ours lay out, in every mode),
+and no line break after `<textarea>`, which HTML drops (in every mode: in `jsx` a `<textarea>` is a hole this crate prints).
+The plugin's printer also lends an inline element's `>` to a glued text in one place and not in another of the same form.
+A `{}` right after `<pre>`'s dropped line break keeps it as written, which its compiler puts in the HTML (htmlish's AGENTS.md "What Astro reads", rule 1).
+
+## astro-component-prop-as-written
+
+- Why: semantics
+- Pin: `tests/fixtures/astro/compress-html/props.astro`, `tests/fixtures/astro/prop-quotes.astro`
+
+```astro
+<!-- input -->
+<Card class="  a   b
+  c  " a="&quot;x&quot;" style="color:red" />
+
+<!-- ours -->
+<Card
+  class="  a   b
+  c  "
+  a="&quot;x&quot;"
+  style="color:red"
+/>
+
+<!-- prettier -->
+<Card
+  class="a b
+  c"
+  a='"x"'
+  style="color:red"
+/>
+```
+
+A component's or a custom element's attribute is a prop, whose string Astro's compiler reads as JS's: its escapes, but no character reference
+(`{ "class": "  a   b\n  c  " }`, `a="&quot;"` passes `&quot;`), unlike an HTML value (and a Vue prop), whose references are its encoding.
+Its value prints as written in every mode, only its quote the mode's (HTML's rule in `html` / `none`, JSX's in `jsx`), which the value holds none of, as written where it holds both.
+`prettier-plugin-astro` changes the value: it collapses a prop's class list as an HTML element's, and reads `&quot;` and `&apos;` as quotes.
+Under `sortTailwindcss`, its Tailwind classes sort as JSX's do, the classes kept, their order and whitespace the sorter's (`preserveWhitespace`), except in one holding a `\`, an escape the sort could move.
+
+## astro-text-before-frontmatter
+
+- Why: uniform-rule (same construct, same output: text after `</html>` in a `.html` file, which Prettier keeps)
+- Pin: `tests/fixtures/astro/basic.astro`
+
+```astro
+<!-- input -->
+before the fence
+---
+const a = 1
+---
+<p>{a}</p>
+
+<!-- ours -->
+before the fence
+---
+const a = 1;
+---
+
+<p>{a}</p>
+
+<!-- prettier -->
+---
+const a = 1;
+---
+
+<p>{a}</p>
+```
+
+A text before the frontmatter's fence prints before it: Astro's compiler renders nothing of it, but a formatter drops no text, in every dialect.
+`prettier-plugin-astro` drops it.
 
 ## cj-whitespace
 
@@ -87,12 +393,14 @@ In a text, whitespace between two Chinese / Japanese characters (letters or CJK 
 a line break stays one, and a space never becomes one.
 Firefox 159 drops such a line break and Chrome 138 renders a space (CSS Text 3 leaves it to the browser), so either change renders differently in one of them.
 Next to one only (Latin, Korean, an element's edge), every browser renders a line break as a space, and the text wraps as usual.
-Markdown keeps it the same way (`oxc_formatter_markdown`'s DIVERGENCES.md#cj-line-break).
+Markdown keeps it the same way (crates/oxc_formatter_markdown/DIVERGENCES.md#cj-line-break).
 
 ## doctype-case
 
 - Why: uniform-rule (same construct, same output: the doctype of a `.html` file, which Prettier lowercases)
 - Pin: `tests/fixtures/html/doctype-case.hta`, `tests/fixtures/vue/doctype-in-vue.vue`
+- Conformance:
+  - `externals/plugin-astro/other/doctype-with-extra-attributes/input.astro`
 
 ```html
 <!-- input (an .hta file) -->
@@ -117,7 +425,8 @@ Markdown keeps it the same way (`oxc_formatter_markdown`'s DIVERGENCES.md#cj-lin
 ```
 
 `<!DOCTYPE html>` prints `<!doctype html>` in a standalone HTML document, whose reader is an HTML parser
-(`.hta` / `.inc` files in oxfmt too, and a Vue file read as HTML, as its names: DIVERGENCES.md#tag-name-case), and an Angular template (a `.html` file to Prettier).
+(`.hta` / `.inc` files in oxfmt too, and a Vue file read as HTML, as its names: DIVERGENCES.md#tag-name-case), an Angular template (a `.html` file to Prettier), and an Astro file, which compiles to HTML.
+A doctype with an identifier (`<!DOCTYPE html PUBLIC …>`) keeps its `DOCTYPE` as written, as in a `.html` file to Prettier, though `prettier-plugin-astro` lowercases it.
 Prettier lowercases it in a file named `.html` / `.htm` only, as it decides by file name.
 Elsewhere (XHTML, a Vue single-file component, an embedded part) it prints as written, as in Prettier (but apps/oxfmt/DIVERGENCES.md#doctype-case-in-script).
 The `html` in any doctype prints lowercase (`<!DOCTYPE html PUBLIC …>`), as in Prettier.
@@ -242,6 +551,52 @@ Prettier's srcset parser treats a zero density as absent and drops it.
 `class` and `srcset` values are HTML's own syntax, so they format under `embeddedLanguageFormatting: off` too.
 Only embedded languages stay as written: `<script>` / `<style>` bodies, `style` / `on*` attributes and a front matter body.
 Prettier prints `class` and `srcset` in its embed step, which `off` skips together with the embedded languages.
+
+## verbatim-embedded-body
+
+- Why: semantics (a body's lines are its code's: indenting them changes a multi-line string's value)
+- Pin: `tests/fixtures/html/verbatim-embedded-body.html`
+- Conformance:
+  - `externals/prettier/html/js/something-else.html`
+  - `externals/prettier/html/multiparser/unknown/unknown-lang.html`
+  - `externals/prettier/html/script/script.html`
+  - `externals/prettier/html/svg/embeded/svg.html`
+  - `externals/prettier/html/svg/embeded/svg.svg`
+  - `externals/prettier/html/whitespace/snippet: *` (`U+2005` should indent like `U+005F`, its body indented with a U+2005)
+  - `externals/prettier/misc/embedded-language-formatting/in-html/test.html`
+  - `externals/prettier/vue/multiparser/unknown/unknown.vue`
+  - `externals/prettier/vue/vue/interpolations.vue`
+  - `externals/plugin-astro/styles/format-nested-style-tag-content/input.astro`
+
+```html
+<!-- input (a body that does not format: `embeddedLanguageFormatting: off`, an unknown type, a parse failure) -->
+<div>
+  <script type="text/x-unknown">
+    const s = `a
+b`
+  </script>
+</div>
+
+<!-- ours -->
+<div>
+  <script type="text/x-unknown">
+    const s = `a
+b`
+  </script>
+</div>
+
+<!-- prettier -->
+<div>
+  <script type="text/x-unknown">
+    const s = `a
+    b`
+  </script>
+</div>
+```
+
+A `<script>` / `<style>` body that does not format prints as written with its element, its lines and the whitespace at its edges included:
+the formatter cannot tell a line inside a string or a template literal from one between statements.
+Prettier dedents the body and indents it as the element's children, which writes spaces into the value of `` `a⏎b` ``.
 
 ## script-display-none
 
@@ -431,8 +786,7 @@ HTML makes it a parse error that browsers ignore in text (or replace with U+FFFD
   ><!-- prettier-ignore -->
   <mark>
 <input />
-</mark
-></time>
+</mark></time>
 
 <!-- prettier: a `>` text after </mark> -->
 <time
@@ -443,13 +797,98 @@ HTML makes it a parse error that browsers ignore in text (or replace with U+FFFD
 ></time>
 ```
 
-A `prettier-ignore`d last child whose closing `>` its parent borrows prints its source without that `>`.
+A `prettier-ignore`d last child whose closing `>` its parent borrows prints its source without that `>`, which the parent prints right after it (DIVERGENCES.md#suppressed-end-tag-whole).
 Prettier strips it only when the next sibling borrows it, so the parent prints it a second time.
+A `prettier-ignore`d self-closing element lends nothing: its source's own end (`<br>`, `<br />`) prints with it, as written,
+where Prettier prints the parent's `/>` after it too (`<b><!-- prettier-ignore --><br /></b>` prints `<br />/></b>`).
+
+## suppressed-end-tag-whole
+
+- Why: uniform-rule (same construct, same output: a suppressed node's start tag, which Prettier never breaks before)
+- Pin: `tests/fixtures/html/suppressed-end-tag-whole.html`
+
+```html
+<!-- input -->
+<p>
+  Text
+  <!-- prettier-ignore -->
+  <a   href="https://www.comfy.org/privacy" target="_blank" class="cursor-pointer">privacy link text</a>.
+</p>
+<p>
+  Text
+  <!-- prettier-ignore -->
+  <a   href="https://www.comfy.org/privacy" target="_blank" class="cursor-pointer">privacy link text</a><b>bold</b>
+</p>
+<p>
+  Text
+  <!-- prettier-ignore -->
+  <a   href="https://www.comfy.org/privacy" target="_blank" class="cursor-pointer">{{ privacyLink }}</a>.
+</p>
+<p>
+  <!-- prettier-ignore -->
+  <b   a>x</b  >y
+</p>
+
+<!-- ours -->
+<p>
+  Text
+  <!-- prettier-ignore -->
+  <a   href="https://www.comfy.org/privacy" target="_blank" class="cursor-pointer">privacy link text</a>.
+</p>
+<p>
+  Text
+  <!-- prettier-ignore -->
+  <a   href="https://www.comfy.org/privacy" target="_blank" class="cursor-pointer">privacy link text</a><b
+    >bold</b
+  >
+</p>
+<p>
+  Text
+  <!-- prettier-ignore -->
+  <a   href="https://www.comfy.org/privacy" target="_blank" class="cursor-pointer">{{ privacyLink }}</a>.
+</p>
+<p>
+  <!-- prettier-ignore -->
+  <b   a>x</b  >y
+</p>
+
+<!-- prettier -->
+<p>
+  Text
+  <!-- prettier-ignore -->
+  <a   href="https://www.comfy.org/privacy" target="_blank" class="cursor-pointer">privacy link text</a
+  >.
+</p>
+<p>
+  Text
+  <!-- prettier-ignore -->
+  <a   href="https://www.comfy.org/privacy" target="_blank" class="cursor-pointer">privacy link text</a
+  ><b>bold</b>
+</p>
+<p>
+  Text
+  <!-- prettier-ignore -->
+  <a   href="https://www.comfy.org/privacy" target="_blank" class="cursor-pointer">{{ privacyLink }}</a
+  >.
+</p>
+<p>
+  <!-- prettier-ignore -->
+  <b   a>x</b>y
+</p>
+```
+
+A `prettier-ignore`d node prints as written, both its tags whole: no line break goes inside its end tag, whatever is glued after it (`</a>.`, `</mark></time>`),
+and the whitespace in it stays (`</b  >y`), as none goes inside its start tag (`123<a` stays glued) and its whitespace stays, as Prettier prints that one.
+Where the line is long, a glued element after it breaks in its own tags instead (`</a><b` then `>bold</b` then `>`).
+Prettier breaks before that `>` (`</a` then `>.`), but in Vue and Angular after an element holding only `{{ }}` and a space (prettier/prettier#20134), and the parent's in DIVERGENCES.md#ignored-closing-end-once.
+Where the node glued after it prints that `>`, Prettier drops the whitespace before it (`</b>y`), and keeps it where the parent does.
 
 ## line-break-before-borrowed-end
 
 - Why: invariant
 - Pin: `tests/fixtures/html/line-break-before-borrowed-end.html`, `tests/fixtures/html/strict/line-break-before-borrowed-end.html`
+- Conformance:
+  - `externals/astro-examples/basics/src/components/Welcome.astro`
 
 ```html
 <!-- input -->
@@ -529,6 +968,7 @@ A tab counts as `tabWidth`, where Prettier counts it as 0, so an attribute value
 - Conformance:
   - `externals/prettier/html/basics/broken-html.html`
   - `externals/prettier/html/prettier_ignore/unclosed2.html`
+  - `externals/prettier/misc/embedded-language-formatting/in-javascript/test.js`
 
 ```html
 <!-- input (header.html, closed by footer.html) -->
@@ -562,6 +1002,9 @@ Prettier closes it where the fragment ends, which changes the page it is joined 
 
 - Why: uniform-rule (a normalization is applied only where it is known safe for every reader: `oxc_formatter_css`'s AGENTS.md "Case")
 - Pin: `tests/fixtures/html/omitted-end-tag.html`
+- Conformance:
+  - `externals/prettier/angular/angular/real-world.component.html`
+  - `externals/prettier/html/prettier_ignore/unclosed2.html`
 
 ```html
 <!-- input -->
@@ -590,6 +1033,10 @@ To a browser reading the page the end tag changes nothing, but in a template the
 {% if x %}<p>a{% else %}<p>b{% endif %}<div>
 <!-- an end tag added before the second <p> lands in the else branch: a stray </p>, which makes an empty p -->
 ```
+
+A blank line before the next sibling is the source's, counted from where the element's content ends.
+Prettier counts from its start tag, so `<p>⏎  a⏎<div>` gets one (with the `</p>` it adds);
+without the end tag, that would not be a fixpoint: a `<p>` whose content breaks onto lines of its own would get one on the next pass.
 
 ## pre-content-without-end-tag
 
@@ -658,6 +1105,30 @@ Prettier lowercases them in embedded HTML and XHTML too, by the language alone:
 A Vue single-file component and Angular keep every name as written, as Prettier does.
 A Vue file read as HTML (a root `<html>` or `<!doctype html>`) prints them as a `.html` file does, as Prettier does:
 Vue's SFC compiler compiles none of it (`@vue/compiler-sfc` 3.5.45: `At least one <template> or <script> is required`), its reader is an HTML parser.
+
+## angular-upper-case-html-after-doctype
+
+- Why: uniform-rule (same construct, same output: `<!doctype html><html>`)
+- Pin: `tests/fixtures/angular/angular-upper-case-html-after-doctype.component.html`
+- Conformance:
+  - `externals/prettier/angular/upper-case/upper-case-html-tag.html`
+
+```html
+<!-- input -->
+<!doctype html><HTML></HTML>
+
+<!-- ours -->
+<!doctype html>
+<HTML></HTML>
+
+<!-- prettier -->
+<!doctype html><HTML></HTML>
+```
+
+An Angular template's `<HTML>` is the `html` element, and prints as `<html>` does: on a line of its own after the doctype.
+Its name keeps its case (DIVERGENCES.md#tag-name-case).
+Angular's compiler looks a tag up case-insensitively too (`getHtmlTagDefinition`),
+where `angular-html-parser` 10.13.0 changed the lookup to case-sensitive, so Prettier lays `<HTML>` out as an unknown inline element.
 
 ## prefixed-script-style
 
@@ -820,10 +1291,16 @@ Where the render layer ignores the gap (next to a block), and at text edges, the
 
 ## interpolation-element-as-text
 
-- Why: uniform-rule (same construct, same output: an inline element holding text; prettier/prettier#20134, prettier/prettier#9913, prettier/prettier#14315)
+- Why: uniform-rule (same construct, same output: an inline element holding text; prettier/prettier#20134, prettier/prettier#20440, prettier/prettier#9913, prettier/prettier#14315)
 - Pin: `tests/fixtures/vue/interpolation-element-as-text.vue`
 - Conformance:
   - `externals/prettier/vue/interpolation/ng-non-bindable.vue` (`<template><span>{{ }}</span></template>`)
+  - `externals/prettier/angular/control-flow/for.html`
+  - `externals/angular-devtools/projects/ng-devtools/src/lib/devtools-tabs/profiler/recording-timeline/visualizer-controls/visualizer-controls.component.html`
+  - `externals/angular-devtools/projects/ng-devtools/src/lib/devtools-tabs/router-tree/router-details-row/route-details-row.component.html`
+  - `externals/angular-devtools/src/app/demo-app/todo/home/todos.component.html`
+  - `externals/bitwarden-license-web/pam/approvals/withdraw-approval-dialog/withdraw-approval-dialog.component.html`
+  - `externals/bitwarden-web/billing/organizations/churn-mitigation-offer-dialog.component.html`
 
 ```vue
 <!-- input -->
@@ -896,20 +1373,104 @@ Where the render layer ignores the gap (next to a block), and at text edges, the
 </template>
 ```
 
-An inline element holding only `{{ }}` lays out with what is around it as one holding text (`<a>privacyLinkAAAAA </a>`), its `>` included:
+An inline element holding only `{{ }}` lays out with what is around it as one holding text (`<a>privacyLinkAAAAA </a>`), its closing `>` included
+(but after a hug that broke, DIVERGENCES.md#hug-lent-closing-end):
 where the line fits, its closing `>` stays with the text right after it, and the line breaks in the text.
 An element holding text and `{{ }}` only, whatever its display, puts no element holding it on lines of its own,
 as one holding text does (`<div><p>a</p></div>`), not as nested markup does.
 Counted as markup, it would break an inline parent where only a borrowed `>` can (`<span v-else` then `><code>` on the next line), as Prettier does,
 and a block parent onto lines of its own (`<p>{{ a }}</p>` on its own line), as Prettier does, and not for `<p>a</p>`.
-Inside it, `{{ }}` hugs the tags and breaks within, as Prettier does: a word cannot.
+Inside it, `{{ }}` glued to both tags hugs them and breaks within, as Prettier does: a word cannot.
+Its opening tag follows the hug, as Prettier's: the `>` stays glued to `{{` unless the opening tag breaks (`<a⏎  href="…"⏎  >{{ x }}</a>`).
 Prettier does both for `{{ }}`, not for text.
-Since prettier/prettier#20134 Prettier keeps the `>` with what follows an element holding only `{{ }}` (`</a>.`, `</b><i`), and not one holding text (`</a` then `>.`):
-we break it where an element holding text does.
+Since prettier/prettier#20134 Prettier keeps the `>` with what follows an element holding only `{{ }}` after a space (`</a>.`, `</b><i`), and not one holding text (`</a` then `>.`):
+we break it where an element holding text does, here where `{{ }}` lays out as text (`{{ x }} </a>`);
+after a hug, where the `>` goes is DIVERGENCES.md#hug-lent-closing-end.
 
 What text does that `{{ }}` cannot is kept:
 glued to words on both sides without attributes (`(<b>x</b>)`), an element holding text is one word with them,
 while `{{ }}` is formatted, so it stays an element that breaks at the `>` (or inside the `{{ }}`).
+
+## hug-lent-closing-end
+
+- Why: uniform-rule (once a hug breaks, the line break before the `>` it lends goes only where what follows does not fit, as between a text's words; prettier/prettier#20134, prettier/prettier#20440)
+- Pin: `tests/fixtures/vue/hug-lent-closing-end.vue`
+- Conformance:
+  - `externals/bitwarden-components/src/table/v2/bit-table-toolbar.component.html` (`}}<span …>{{ }}</span>{{ }}`)
+  - `externals/bitwarden-web/admin-console/organizations/policies/policy-edit-definitions/organization-data-ownership.component.html` (`}}<a …>{{ }}</a>.`)
+
+```vue
+<!-- input -->
+<template>
+  <p>
+    By continuing you agree to (<a href="https://www.comfy.org/privacy" target="_blank" class="cursor-pointer">{{ privacyLink }}</a>).
+  </p>
+  <p>some words (<b>{{ a }}</b>).</p>
+  <p>
+    See <a href="https://www.comfy.org/privacy" target="_blank" class="cursor-pointer">{{ privacyLink }}</a><i class="some long class names here">and some text that is long</i> more.
+  </p>
+</template>
+
+<!-- ours -->
+<template>
+  <p>
+    By continuing you agree to (<a
+      href="https://www.comfy.org/privacy"
+      target="_blank"
+      class="cursor-pointer"
+      >{{ privacyLink }}</a>).
+  </p>
+  <p>some words (<b>{{ a }}</b>).</p>
+  <p>
+    See
+    <a
+      href="https://www.comfy.org/privacy"
+      target="_blank"
+      class="cursor-pointer"
+      >{{ privacyLink }}</a
+    ><i class="some long class names here">and some text that is long</i> more.
+  </p>
+</template>
+
+<!-- prettier -->
+<template>
+  <p>
+    By continuing you agree to (<a
+      href="https://www.comfy.org/privacy"
+      target="_blank"
+      class="cursor-pointer"
+      >{{ privacyLink }}</a
+    >).
+  </p>
+  <p>
+    some words (<b>{{ a }}</b
+    >).
+  </p>
+  <p>
+    See
+    <a
+      href="https://www.comfy.org/privacy"
+      target="_blank"
+      class="cursor-pointer"
+      >{{ privacyLink }}</a><i class="some long class names here"
+      >and some text that is long</i
+    >
+    more.
+  </p>
+</template>
+```
+
+A hug (an element whose only child is an interpolation glued to both its tags, AGENTS.md "Interpolations") lends its end tag's `>` to the node glued after it (`}}</a` then `>.`).
+While the hug is flat, the line break before that `>` is the separator after any element, weighed with what follows (`(<b>{{ a }}</b>).` stays on its line).
+Once the hug breaks, its breaking says nothing of that line break, which goes there only where what follows cannot start on the line, with what is glued to it, as the line break between a text's words does:
+an element or an interpolation as a whole, else it would break inside first; a text by its first word, its fill breaking after it; a comment or an ICU expression by its first line, as it never breaks.
+So in a parent breaking each child onto lines of its own (`ul`, `select`, a table), where a flat hug's separator is that parent's line break.
+A suppressed hug is no hug: its end tag stays whole (DIVERGENCES.md#suppressed-end-tag-whole).
+An element holding text whose tag broke keeps Prettier's `</a` then `>.` (DIVERGENCES.md#interpolation-element-as-text): the rule is a hug's, whose content breaks inside it.
+
+Prettier's pin keeps that `>` with whatever follows an element holding only `{{ }}` after a space, flat or broken (prettier/prettier#20134):
+the hug or what follows breaks instead, or the line overflows (`}}</a><i class="…"` then `>…</i` then `>`); after no space it breaks before it, even on a line that fits (`(<b>{{ a }}</b` then `>).`).
+Prettier `main` puts a soft line break before a text in every position, and none before another node after a space (prettier/prettier#20440).
 
 ## vue-block-unicode-whitespace
 
@@ -941,15 +1502,25 @@ Prettier empties it when it holds only JS whitespace (`/^\s*$/`), and drops a ch
 
 - Why: semantics (whitespace added around a block marker renders between the content it joins; prettier/prettier#16577, prettier/prettier#19020)
 - Pin: `tests/fixtures/angular/angular-glued-block-markers.component.html`
+- Conformance:
+  - `externals/prettier/angular/control-flow/after-close-tag.html` (`</app-tweet-item>@if`)
+  - `externals/prettier/angular/control-flow/chid.html`
+  - `externals/prettier/angular/let-declaration/valid-from-tokenizer-test.html` (`@defer {@let foo = 123 + 456;}`)
 
 ```html
 <!-- input -->
 <p>a@if (x) {b}c</p>
 <span>@if (test) {text}</span>
+<span>
+  @if (test) {text}
+</span>
 
 <!-- ours -->
 <p>a@if (x) {b}c</p>
 <span>@if (test) {text}</span>
+<span>
+  @if (test) {text}
+</span>
 
 <!-- prettier -->
 <p>
@@ -964,13 +1535,146 @@ Prettier empties it when it holds only JS whitespace (`/^\s*$/`), and drops a ch
     text
   }
 </span>
+<span>
+  @if (test) {
+    text
+  }
+</span>
 ```
 
 An Angular control flow block makes no box: its markers (`@if (x) {`, `}`) render nothing,
 so the whitespace on both sides of a marker is one run between the content around it.
 Where that run is significant and empty, the markers stay glued to their neighbors;
 otherwise a block is laid out on its own lines, as Prettier does.
+The whitespace outside a marker is in the run only in a text next to the block: Angular drops a whitespace-only text (`preserveWhitespaces: false`),
+so `<span>⏎  @if (test) {text}` renders `text` with no space, and its body stays glued; under `preserveWhitespaces: true` (invisible to the formatter) it renders the same.
+A body's edge is outside a marker the same way: Angular drops a whitespace-only text there too,
+so `@if (x) {<icon-x />⏎  }{{ label }}` keeps `}` glued to `{{ label }}`; a text's own edge whitespace is not dropped, so `a@if (x) {b }c` stays on its own lines.
+An empty block's body is in the run too: whitespace there renders only when the block does,
+so it is kept (`a@if (x) { }b`) unless the run has whitespace outside the block, and none is added (`a@if (x) {}@else {}b`).
 Prettier always breaks around a block, which turns `abc` into `a b c` (and adds spaces inside the `span`).
+
+## angular-let-no-marker
+
+- Why: semantics (Prettier's output fails to re-parse: a tag's `>` moves past the `@let`, `</b@let y = 1;`)
+- Pin: `tests/fixtures/angular/angular-let-no-marker.component.html`
+
+```html
+<!-- input -->
+<p>a <b>x</b>@let y = 1; c</p>
+<p>a@let y = 1;<b>x</b></p>
+<p>{{ x }}@let y = 1;</p>
+
+<!-- ours -->
+<p>a <b>x</b>@let y = 1; c</p>
+<p>a@let y = 1;<b>x</b></p>
+<p>{{ x }}@let y = 1;</p>
+
+<!-- prettier -->
+<p>a <b>x</b@let y = 1; c</p>
+<p>a<undefined@let y = 1;><b>x</b></p>
+<p>{{ x @let y = 1;</p>
+```
+
+A `@let` has no tags, so it lends no marker: what is glued to it stays glued, and a line break goes only in a marker it borrows,
+as text borrows one (`</b⏎  >@let`, `>@let …;</span⏎>`).
+Prettier lends the `@let` a tag's markers, which print around the declaration or as `undefined`.
+
+## angular-time-parameter-before-paren
+
+- Why: semantics (Angular reads the whitespace before the `)` as part of the last parameter, and reports a time with it: `Could not parse time value`)
+- Pin: `tests/fixtures/angular/angular-time-parameter-before-paren.component.html`
+- Drop when: `@angular/compiler`'s `parseDeferredTime` trims its value
+
+```html
+<!-- input (printWidth: 80) -->
+@defer (on viewport) {
+  <p>x</p>
+} @loading (after 100000000000000000000000000000ms; minimum 1000000000000000000000000000000000ms) {
+  <p>loading</p>
+}
+
+<!-- ours -->
+@defer (on viewport) {
+  <p>x</p>
+} @loading (
+  after 100000000000000000000000000000ms;
+  minimum 1000000000000000000000000000000000ms) {
+  <p>loading</p>
+}
+
+<!-- prettier -->
+@defer (on viewport) {
+  <p>x</p>
+} @loading (
+  after 100000000000000000000000000000ms;
+  minimum 1000000000000000000000000000000000ms
+) {
+  <p>loading</p>
+}
+```
+
+The parameters of `@placeholder` and `@loading` break as other blocks' do, but the `)` stays right after the last one.
+Angular's lexer ends the last parameter at the `)`, the whitespace before it included,
+and these two blocks read their times with an anchored pattern (`@angular/compiler` 22.2.5's `parseDeferredTime`), so Prettier's output does not compile.
+Other blocks read their parameters through a lexer that skips the whitespace, and keep the `)` on a line of its own.
+
+## angular-multiline-as-written-width
+
+- Why: cost
+- Pin: `tests/fixtures/angular/angular-multiline-as-written-width.component.html`
+- Drop when: the core printer can measure a multi-line `Text` as a whole, the way Prettier measures a string
+
+```html
+<!-- input (printWidth: 80) -->
+<div>
+  @defer (on viewport({
+      trigger: triggerXXXXXXXX,
+    }); prefetch on idle) {
+    <p>x</p>
+  }
+</div>
+
+<!-- ours: as is -->
+
+<!-- prettier -->
+<div>
+  @defer (
+    on viewport({
+      trigger: triggerXXXXXXXX,
+    });
+    prefetch on idle
+  ) {
+    <p>x</p>
+  }
+</div>
+```
+
+```html
+<!-- input (printWidth: 80) -->
+@let x = foo(
+  aaaaaaaaaaaaaaaaaaaaaaaaa,
+  bbbbbbbbbbbbbbbbbbbbbbbbb,
+  ccccccccccccccccccccccccc
+);
+
+<!-- ours: as is -->
+
+<!-- prettier (embeddedLanguageFormatting: off) -->
+@let x =
+  foo(
+  aaaaaaaaaaaaaaaaaaaaaaaaa,
+  bbbbbbbbbbbbbbbbbbbbbbbbb,
+  ccccccccccccccccccccccccc
+);
+```
+
+A block's parameters printed as written (`@placeholder`'s, `@loading`'s, any block's whose code does not format, with no dispatcher too) break where they do not fit on one line.
+Prettier measures a parameter holding a line break by its lines' widths summed, the core printer up to its first line break (`oxc_formatter_core`'s FORMATTER_POLICY.md "Text width").
+Ours sums them from column 0, the block's column being unknown when building the IR:
+a top-level block matches, a nested one pushed over only by its column stays on one line.
+A `@let` value printed as written (with no dispatcher, or a comment in it) breaks after the `=` by its first line only, where Prettier sums its lines.
+Layout-only, and only for a parameter holding a line break or such a value printed as written: the Angular externals hold neither.
 
 ## angular-block-name-with-line-break
 
@@ -1011,6 +1715,8 @@ Whitespace without a line break (`@else   if`) is collapsed, as Angular reads it
 
 - Why: invariant
 - Pin: `tests/fixtures/angular/angular-ignored-block-chain.component.html`
+- Conformance:
+  - `externals/prettier/angular/control-flow/ignore.html`
 
 ```html
 <!-- input -->
@@ -1035,3 +1741,130 @@ A `prettier-ignore` before a block covers the blocks that continue it (`@else if
 Angular's compiler reads them as one block with branches, as an `if` statement with its `else` is in JS.
 Prettier ignores the first block only, so the comment loses the rest of its target.
 A comment between two of them ends the chain there, and what follows is formatted.
+
+## angular-start-tag-line-comment-end
+
+- Why: semantics (Angular reads a `//` start-tag comment up to the line break, the tag's `>` in it)
+- Pin: `tests/fixtures/angular/angular-start-tag-line-comment-end/angular-start-tag-line-comment-end.component.html`
+
+```html
+<!-- input, bracketSameLine: true -->
+<div a // c
+></div>
+<img // c
+/>
+
+<!-- ours -->
+<div
+  a // c
+></div>
+<img
+  // c
+/>
+
+<!-- prettier -->
+<div
+  a
+  // c></div>
+<img
+  // c />
+```
+
+A line break always follows a `//` comment in a start tag, `bracketSameLine` or not.
+Prettier puts the `>` on the comment's line, where it is part of the comment: the tag is no longer closed, a parse error.
+
+## angular-start-tag-line-comment-placement
+
+- Why: uniform-rule (comment position kept)
+- Pin: `tests/fixtures/angular/angular-start-tag-line-comment-placement.component.html`
+
+```html
+<!-- input -->
+<div a="1" // c
+  b="2"></div>
+
+<!-- ours -->
+<div
+  a="1" // c
+  b="2"
+></div>
+
+<!-- prettier -->
+<div
+  a="1"
+  // c
+  b="2"
+></div>
+```
+
+A `//` start-tag comment on the line of the attribute before it stays on that line; one on a line of its own stays so.
+Prettier puts every start-tag comment on a line of its own, so a same-line one changes line.
+One right after the tag name (`<div // c`) moves to its own line, as after any opening delimiter.
+
+## angular-i18n-content-as-written
+
+- Why: semantics (Angular's message ID hashes a message as written: an `i18n` element's content, an `i18n-x` value, an ICU expression; angular/angular#13114, prettier/prettier#8338, oxc-project/oxc#29059)
+- Pin: `tests/fixtures/angular/angular-i18n-content-as-written.component.html`
+- Conformance:
+  - `externals/prettier/angular/angular/attributes.component.html`
+  - `externals/prettier/angular/icu-expression/*`
+  - `externals/angular-adev/content/examples/i18n/src/app/app.component.html`
+
+```html
+<!-- input -->
+<p i18n>  Hello   <b>world</b>
+  {count, plural, =0 {none} other {many}}  </p>
+<p i18n-title title="  a   {{ b }}  " i18n="A description longer than the line, which Prettier fills over lines of its own">x</p>
+
+<!-- ours -->
+<p i18n>  Hello   <b>world</b>
+  {count, plural, =0 {none} other {many}}  </p>
+<p
+  i18n-title
+  title="  a   {{ b }}  "
+  i18n="A description longer than the line, which Prettier fills over lines of its own"
+>x</p>
+
+<!-- prettier -->
+<p i18n>Hello <b>world</b> {count, plural, =0 {none} other {many}}</p>
+<p
+  i18n-title
+  title="  a   {{ b }}  "
+  i18n="
+    A description longer than the line, which Prettier fills over lines of its
+    own
+  "
+>
+  x
+</p>
+```
+
+The content of an element with `i18n` prints as written, a custom ID (`i18n="@@id"`) or not; its start tag is formatted.
+The message's ID is a hash of its text, whitespace included (`@angular/compiler` 22.2.5's `parseTemplate`):
+`<p i18n>Hello <b>world</b></p>` and `<p i18n>⏎  Hello <b>world</b>⏎</p>` are two messages,
+so reformatting the content silently drops its existing translations.
+So does an attribute's value marked by `i18n-x` (`i18n-title` for `title`), its `{{ }}` too,
+and an ICU expression (`{count, plural, …}`), which is a message of its own outside an `i18n` element.
+The `i18n` value itself prints as written: its meaning (`meaning|`) is hashed into the ID too;
+its description is not, but is the text the extraction gives translators, in the same value.
+
+## angular-non-bindable-attributes-as-written
+
+- Why: semantics (Angular reads every attribute under `ngNonBindable` as a plain one, the DOM value as written)
+- Pin: `tests/fixtures/angular/angular-non-bindable-attributes-as-written.component.html`
+
+```html
+<!-- input -->
+<div ngNonBindable><span [x]="a+b" title="{{a+b}}">@if(foo){bar}</span></div>
+
+<!-- ours -->
+<div ngNonBindable><span [x]="a+b" title="{{a+b}}">@if(foo){bar}</span></div>
+
+<!-- prettier -->
+<div ngNonBindable><span [x]="a + b" title="{{ a + b }}">@if(foo){bar}</span></div>
+```
+
+Under an element with `ngNonBindable`, Angular binds nothing (`@angular/compiler` 22.2.5's `NonBindableVisitor`):
+its blocks, `@let` and `{{ }}` are text (as for Prettier, prettier/prettier#20066), and an attribute is a DOM attribute,
+which Prettier formats as a binding (`[x]` is `a+b`, `a + b` after Prettier). The element's own attributes are bound, and format.
+

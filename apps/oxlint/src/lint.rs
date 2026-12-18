@@ -1,10 +1,8 @@
 use std::{
     env,
-    ffi::OsStr,
     fmt::Debug,
     io::{ErrorKind, Write},
     path::{Path, PathBuf, absolute},
-    sync::Arc,
     time::Instant,
 };
 
@@ -37,7 +35,7 @@ pub struct CliRunner {
     options: LintCommand,
     cwd: PathBuf,
     external_linter: Option<ExternalLinter>,
-    /// Callback for loading JavaScript/TypeScript config files (experimental).
+    /// Callback for loading JavaScript/TypeScript config files.
     /// This is only available when running via Node.js with NAPI.
     #[cfg(feature = "napi")]
     js_config_loader: Option<JsConfigLoaderCb>,
@@ -72,7 +70,7 @@ impl CliRunner {
     }
 
     /// # Panics
-    pub fn run(self, stdout: &mut dyn Write) -> CliRunResult {
+    pub fn run(self, stdout: &mut dyn Write, stderr: &mut dyn Write) -> CliRunResult {
         let format_str = self.options.output_options.format;
         let debug_files = self.options.output_options.debug.contains(DebugOption::Files);
         let debug_timings = self.options.output_options.debug.contains(DebugOption::Timings);
@@ -94,7 +92,7 @@ impl CliRunner {
         } = self.options;
 
         if basic_options.init {
-            return crate::mode::run_init(&self.cwd, stdout);
+            return crate::mode::run_init(&self.cwd, stdout, stderr);
         }
 
         let external_linter = self.external_linter.as_ref();
@@ -127,7 +125,7 @@ impl CliRunner {
 
         let mut override_builder = None;
 
-        if !ignore_options.no_ignore {
+        if !ignore_options.no_ignore.cli {
             let mut builder = OverrideBuilder::new(&self.cwd);
 
             if !ignore_options.ignore_pattern.is_empty() {
@@ -190,12 +188,13 @@ impl CliRunner {
         let paths = if self.options.list_rules && !misc_options.print_config {
             vec![]
         } else {
-            // The walker never filters gitignored walk roots (including roots inside a gitignored directory).
-            // NOTE: Applied regardless of `--no-ignore`.
-            // Currently it only disables Oxlint's own ignore sources (`.eslintignore`, `--ignore-path`, `--ignore-pattern`),
-            // not git's. (Aligns with during walk filtering behavior)
-            let mut gitignore_checker = GitignoreChecker::new();
-            paths.retain(|p| !gitignore_checker.is_gitignored_walk_root(p, &self.cwd));
+            // The walker never filters gitignored walk roots (including roots inside a gitignored directory),
+            // so filter them here, unless the `vcs` ignore source is disabled.
+            // (Aligns with during walk filtering behavior)
+            if !ignore_options.no_ignore.vcs {
+                let mut gitignore_checker = GitignoreChecker::new();
+                paths.retain(|p| !gitignore_checker.is_gitignored_walk_root(p, &self.cwd));
+            }
 
             // If explicit paths were provided but all have been filtered,
             // or the default cwd target is gitignored, return early.
@@ -317,7 +316,7 @@ impl CliRunner {
                                 }
                                 ConfigLoadError::JsConfigFileFoundButJsRuntimeNotAvailable => {
                                     "Error: JavaScript/TypeScript config files found but JS runtime not available.\n\
-                                     This is an experimental feature that requires running oxlint via Node.js.\n\
+                                     JavaScript/TypeScript config files require running Oxlint via Node.js.\n\
                                      Please use JSON config files (.oxlintrc.json or .oxlintrc.jsonc) instead, or run oxlint via the npm package.\n".to_string()
                                 }
                                 ConfigLoadError::Diagnostic(error) => {
@@ -353,18 +352,17 @@ impl CliRunner {
             return crate::mode::run_rules(&lint_config, &output_formatter, stdout);
         }
 
-        let ignore_matcher = LintIgnoreMatcher::new(
-            &root_config.ignore_patterns,
-            // Without a config file there are no patterns and the root is never consulted,
-            // so the CWD fallback is an arbitrary placeholder.
-            root_config.dir().unwrap_or(&self.cwd),
-            nested_ignore_patterns,
-        );
-
-        let files_to_lint = paths
-            .into_iter()
-            .filter(|path| !ignore_matcher.should_ignore(Path::new(path)))
-            .collect::<Vec<Arc<OsStr>>>();
+        let mut files_to_lint = paths;
+        if !ignore_options.no_ignore.config {
+            let ignore_matcher = LintIgnoreMatcher::new(
+                &root_config.ignore_patterns,
+                // Without a config file there are no patterns and the root is never consulted,
+                // so the CWD fallback is an arbitrary placeholder.
+                root_config.dir().unwrap_or(&self.cwd),
+                nested_ignore_patterns,
+            );
+            files_to_lint.retain(|path| !ignore_matcher.should_ignore(Path::new(path)));
+        }
 
         if debug_files && !misc_options.print_config {
             return crate::mode::run_debug_files(
@@ -571,7 +569,7 @@ impl CliRunner {
                 return CliRunResult::TsGoLintError;
             }
         };
-        write_and_flush_stdout(stdout, &rendered);
+        write_and_flush(stdout, &rendered);
 
         let suppress_all_succeeded = suppression_options.suppress_all && result.is_ok();
 
@@ -728,12 +726,16 @@ impl CliRunner {
 }
 
 pub fn print_and_flush_stdout(stdout: &mut dyn Write, message: &str) {
-    write_and_flush_stdout(stdout, message.as_bytes());
+    write_and_flush(stdout, message.as_bytes());
 }
 
-fn write_and_flush_stdout(stdout: &mut dyn Write, bytes: &[u8]) {
-    stdout.write_all(bytes).or_else(check_for_writer_error).unwrap();
-    stdout.flush().or_else(check_for_writer_error).unwrap();
+pub fn print_and_flush_stderr(stderr: &mut dyn Write, message: &str) {
+    write_and_flush(stderr, message.as_bytes());
+}
+
+fn write_and_flush(out: &mut dyn Write, bytes: &[u8]) {
+    out.write_all(bytes).or_else(check_for_writer_error).unwrap();
+    out.flush().or_else(check_for_writer_error).unwrap();
 }
 
 fn check_for_writer_error(error: std::io::Error) -> Result<(), std::io::Error> {
@@ -880,8 +882,10 @@ mod test {
         fs::write(repo_path.join("sub").join(".gitignore"), "generated\n").unwrap();
         fs::write(pkg_path.join("index.ts"), "debugger;\n").unwrap();
 
+        let run = |args: &[&str]| Tester::new().with_cwd(pkg_path.clone()).test_output(args);
+
         // Running from inside the ignored tree finds nothing.
-        let (_, result) = Tester::new().with_cwd(pkg_path.clone()).test_output(&[]);
+        let (_, result) = run(&[]);
         assert!(matches!(result, CliRunResult::LintNoFilesFound), "{result:?}");
 
         // Explicitly passed gitignored directories are skipped too.
@@ -890,10 +894,43 @@ mod test {
 
         // But an explicitly named file is linted even when gitignored;
         // `.gitignore` only scopes discovery.
-        let (stdout, result) =
-            Tester::new().with_cwd(pkg_path).test_output(&["-D", "no-debugger", "index.ts"]);
+        let (stdout, result) = run(&["-D", "no-debugger", "index.ts"]);
         assert!(matches!(result, CliRunResult::LintFoundErrors), "{result:?}\n{stdout}");
         assert!(stdout.contains("on 1 file"), "{stdout}");
+
+        // `--no-ignore=cli` (the historical bare behavior) keeps git's sources active for the walk.
+        let (_, result) = run(&["--no-ignore=cli"]);
+        assert!(matches!(result, CliRunResult::LintNoFilesFound), "{result:?}");
+
+        // `--no-ignore=vcs` disables the gitignore layer for the walk as well;
+        // bare `--no-ignore` now disables every ignore source.
+        // https://github.com/oxc-project/oxc/issues/25259
+        let (stdout, result) = run(&["-D", "no-debugger", "--no-ignore=vcs"]);
+        assert!(matches!(result, CliRunResult::LintFoundErrors), "{result:?}\n{stdout}");
+        let (stdout, result) = run(&["-D", "no-debugger", "--no-ignore"]);
+        assert!(matches!(result, CliRunResult::LintFoundErrors), "{result:?}\n{stdout}");
+        let (stdout, result) = run(&["-D", "no-debugger", "--no-ignore=all"]);
+        assert!(matches!(result, CliRunResult::LintFoundErrors), "{result:?}\n{stdout}");
+    }
+
+    #[test]
+    fn no_ignore_config_disables_config_ignore_patterns() {
+        use crate::cli::CliRunResult;
+
+        let temp_dir = tempfile::tempdir().unwrap();
+        let root = temp_dir.path();
+        fs::write(root.join(".oxlintrc.json"), r#"{ "ignorePatterns": ["ignored"] }"#).unwrap();
+        fs::create_dir(root.join("ignored")).unwrap();
+        fs::write(root.join("ignored").join("index.js"), "debugger;\n").unwrap();
+
+        let run = |args: &[&str]| Tester::new().with_cwd(root.to_path_buf()).test_output(args);
+
+        let (_, result) = run(&["-D", "no-debugger", "ignored/index.js"]);
+        assert!(!matches!(result, CliRunResult::LintFoundErrors), "{result:?}");
+
+        let (stdout, result) =
+            run(&["-D", "no-debugger", "--no-ignore=config", "ignored/index.js"]);
+        assert!(matches!(result, CliRunResult::LintFoundErrors), "{result:?}\n{stdout}");
     }
 
     #[cfg(unix)]
@@ -1274,6 +1311,17 @@ mod test {
     }
 
     #[test]
+    fn test_vitest_typecheck_test_d_files() {
+        let args = &[
+            "-c",
+            "fixtures/cli/vitest_typecheck_files/.oxlintrc.json",
+            "fixtures/cli/vitest_typecheck_files/types.test-d.ts",
+            "fixtures/cli/vitest_typecheck_files/types.spec-d.ts",
+        ];
+        Tester::new().test_and_snapshot(args);
+    }
+
+    #[test]
     fn test_import_plugin_enabled_in_config() {
         let args_1 = &["-c", ".oxlintrc.json", "test.js"];
         // support import-x namespace see #8779
@@ -1284,18 +1332,19 @@ mod test {
     }
 
     #[test]
-    fn test_fix() {
+    fn test_fix_no_new_wrappers() {
         let tester = Tester::new().with_cwd("fixtures/cli/fix_argument".into());
-        tester.test_fix(
-            "fix.js",
-            "var x = new String('Hello world');\n",
-            "var x = 'Hello world';\n",
-        );
-        tester.test_fix(
-            "fix.vue",
-            "<script>var x = new String('Hello world');</script>\n<script>var y = new String('Hello world');</script>\n",
-            "<script>var x = 'Hello world';</script>\n<script>var y = 'Hello world';</script>\n",
-        );
+        for (file, before, after) in [
+            ("fix.js", "var x = new String('Hello world');\n", "var x = 'Hello world';\n"),
+            (
+                "fix.vue",
+                "<script>var x = new String('Hello world');</script>\n<script>var y = new String('Hello world');</script>\n",
+                "<script>var x = 'Hello world';</script>\n<script>var y = 'Hello world';</script>\n",
+            ),
+        ] {
+            tester.test_fix(file, before, before);
+            tester.test_fix_with_args(file, before, after, &["--fix-suggestions"]);
+        }
     }
 
     #[test]
@@ -1594,8 +1643,9 @@ mod test {
         assert!(!fs::exists(&config_path).unwrap());
 
         let tester = Tester::new().with_cwd(temp_dir.path().to_path_buf());
-        let (output, result) = tester.test_output(&["--init"]);
+        let (output, stderr, result) = tester.test_output_with_stderr(&["--init"]);
         assert_eq!(output, "Configuration file created\n");
+        assert_eq!(stderr, "");
         assert!(matches!(result, CliRunResult::ConfigFileInitSucceeded));
         assert_eq!(result.report(), std::process::ExitCode::SUCCESS);
 
@@ -1610,8 +1660,9 @@ mod test {
     }
 
     fn assert_init_config_already_exists(tester: &Tester) {
-        let (output, result) = tester.test_output(&["--init"]);
-        assert_eq!(output, "Oxlint config file already exists.\nRemove it and re-run.\n");
+        let (stdout, stderr, result) = tester.test_output_with_stderr(&["--init"]);
+        assert_eq!(stdout, "");
+        assert_eq!(stderr, "Oxlint config file already exists.\nRemove it and re-run.\n");
         assert!(matches!(result, CliRunResult::ConfigFileInitFailed));
         assert_eq!(result.report(), std::process::ExitCode::FAILURE);
     }
@@ -1715,9 +1766,11 @@ mod test {
         let child_dir = temp_dir.path().join("child");
         fs::create_dir(&child_dir).unwrap();
 
-        let (output, result) = Tester::new().with_cwd(child_dir.clone()).test_output(&["--init"]);
+        let (output, stderr, result) =
+            Tester::new().with_cwd(child_dir.clone()).test_output_with_stderr(&["--init"]);
 
         assert_eq!(output, "Configuration file created\n");
+        assert_eq!(stderr, "");
         assert!(matches!(result, CliRunResult::ConfigFileInitSucceeded));
         assert!(child_dir.join(DEFAULT_OXLINTRC_NAME).is_file());
         assert_eq!(fs::read_to_string(parent_config_path).unwrap(), content);
@@ -1728,9 +1781,11 @@ mod test {
         let temp_dir = tempfile::tempdir().unwrap();
         let cwd = temp_dir.path().join("missing");
 
-        let (output, result) = Tester::new().with_cwd(cwd.clone()).test_output(&["--init"]);
+        let (stdout, stderr, result) =
+            Tester::new().with_cwd(cwd.clone()).test_output_with_stderr(&["--init"]);
 
-        assert_eq!(output, "Failed to create configuration file\n");
+        assert_eq!(stdout, "");
+        assert_eq!(stderr, "Failed to create configuration file\n");
         assert!(matches!(result, CliRunResult::ConfigFileInitFailed));
         assert_eq!(result.report(), std::process::ExitCode::FAILURE);
         assert!(!cwd.exists());
@@ -2019,6 +2074,17 @@ mod test {
     }
 
     #[test]
+    fn test_no_cycle_script_sections() {
+        // Each `<script>` of `card.svelte` is its own module record, and imports of the file resolve
+        // to its last section. The module script is in a cycle through `registry.ts` only because
+        // the walks match the file by path. `registry.ts` itself is not reported: its import lands
+        // on the instance script, which never leads back to it.
+        Tester::new()
+            .with_cwd("fixtures/cli/no_cycle_script_sections".into())
+            .test_and_snapshot(&[]);
+    }
+
+    #[test]
     fn test_import_plugin_detects_cycles_with_auto_discovered_tsconfig_paths() {
         let args = &["--import-plugin", "-D", "import/no-cycle", "deep/src/dep-a.ts"];
         Tester::new().with_cwd("fixtures/lsp/ts_path_alias".into()).test_and_snapshot(args);
@@ -2076,6 +2142,10 @@ mod test {
             assert!(rule_obj.contains_key("fix"), "Rule should contain 'fix' field");
             assert!(rule_obj.contains_key("default"), "Rule should contain 'default' field");
             assert!(rule_obj.contains_key("docs_url"), "Rule should contain 'docs_url' field");
+            assert!(
+                rule_obj.contains_key("recommended"),
+                "Rule should contain 'recommended' field"
+            );
         }
 
         // Verify that the rules list is sorted by scope and value.

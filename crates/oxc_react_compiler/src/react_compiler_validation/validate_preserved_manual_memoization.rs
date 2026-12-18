@@ -9,7 +9,7 @@
 //! accurately preserved, and that no originally memoized values became
 //! unmemoized in the output.
 
-use oxc_allocator::{CloneIn, Vec as ArenaVec};
+use oxc_allocator::{ArenaVec, CloneIn};
 use rustc_hash::{FxHashMap, FxHashSet};
 
 use crate::diagnostics;

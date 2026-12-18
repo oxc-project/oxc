@@ -348,8 +348,8 @@ fn js_parser_test() {
     test("a = '' + 0b0n", "a = '0';");
     test("a = '' + 0o0n", "a = '0';");
     test("a = '' + 0x0n", "a = '0';");
-    test("a = '' + /a\\b/ig", "a = '/a\\\\b/ig';");
-    test("a = /a\\b/ig + ''", "a = '/a\\\\b/ig';");
+    test("a = '' + /a\\b/ig", "a = '/a\\\\b/gi';");
+    test("a = /a\\b/ig + ''", "a = '/a\\\\b/gi';");
     // test("a = '' + ''.constructor", "a = 'function String() { [native code] }';");
     // test("a = ''.constructor + ''", "a = 'function String() { [native code] }';");
     // test("a = '' + /./.constructor", "a = 'function RegExp() { [native code] }';");
@@ -489,7 +489,7 @@ fn js_parser_test() {
     test("a = NaN.toString()", "a = 'NaN';");
     test("a = Infinity.toString()", "a = 'Infinity';");
     test("a = (-Infinity).toString()", "a = '-Infinity';");
-    test("a = /a\\b/ig.toString()", "a = '/a\\\\b/ig';");
+    test("a = /a\\b/ig.toString()", "a = '/a\\\\b/gi';");
     test("a = 100 .toString(0)", "a = 100 .toString(0);");
     test("a = 100 .toString(1)", "a = 100 .toString(1);");
     test("a = 100 .toString(2)", "a = '1100100';");
@@ -734,7 +734,7 @@ fn js_parser_test() {
     );
     test(
         "x: while (x) y: while (y) { if (a) continue y; if (b) continue y; }",
-        "for (; x; ) for (; y; ) if (a || b) continue;",
+        "for (; x; ) for (; y; ) a || b;",
     );
     test("if (x ? y : 0) foo()", "x && y && foo();");
     test("if (x ? y : 1) foo()", "(!x || y) && foo();");
@@ -933,7 +933,7 @@ fn constant_evaluation_test() {
     test("x = 3 + 6", "x = 9;");
     test("x = 3 - 6", "x = -3;");
     test("x = 3 * 6", "x = 18;");
-    test("x = 3 / 6", "x = 3 / 6;");
+    test("x = 3 / 6", "x = .5;");
     test("x = 3 % 6", "x = 3;");
     test("x = 3 ** 6", "x = 729;");
     test("x = 0 / 0", "x = NaN;");
@@ -1170,10 +1170,7 @@ fn test_minimize_exit_statements() {
         "function foo(x) { if (!x.y) return undefined; return x }",
         "function foo(x) { if (x.y) return x;}",
     );
-    test(
-        "function x() { if (y) return; function y() {} }",
-        "function x() { if (y) return; function y() { }}",
-    );
+    test("function x() { if (y) return; function y() {} }", "function x() {}");
     test("function x() { if (y) return; let y }", "function x() { if (y) return; let y;}");
     test("function x() { if (y) return; var y }", "function x() { if (!y) var y;}");
     test(
@@ -1301,7 +1298,7 @@ fn test_flatten_values() {
     test("(function() {})()", "");
     test("(function*() {})()", "");
     test("(async function() {})()", "");
-    test("(function() { a() })()", "(function() { a();})();");
+    test("(function() { a() })()", "a();");
     test("(function*() { a() })()", "(function* () { a();})();");
     test("(async function() { a() })()", "(async function() { a();})();");
     test("(() => x)()", "x;");
@@ -1655,7 +1652,7 @@ fn test_inline_single_use_variable() {
     );
     test(
         "var foo; function wrapper(arg0, arg1) { let x = foo; if (true) x++; return x}",
-        "var foo; function wrapper(arg0, arg1) { let x = foo; return x++, x;}",
+        "var foo; function wrapper(arg0, arg1) { let x = foo; return ++x;}",
     );
     test(
         "function wrapper(foo, arg0, arg1) { let x = foo; return x + x}",
@@ -2287,9 +2284,9 @@ fn test_remove_dead_expr_other() {
     test("b: { if (x) a(); else { break b } }", "b: if (x) a(); else break b;");
     test("b: { if (1) a(); else { break b } }", "a();");
     test("b: { if (0) a(); else { break b } }", "");
-    test("b: while (1) if (x) a(); else { continue b }", "for (;;) if (x) a(); else continue;");
+    test("b: while (1) if (x) a(); else { continue b }", "for (;;) x && a();");
     test("b: while (1) if (1) a(); else { continue b }", "for (;;) a();");
-    test("b: while (1) if (0) a(); else { continue b }", "for (;;) continue;");
+    test("b: while (1) if (0) a(); else { continue b }", "for (;;);");
     test("if (1) a(); else { class b {} }", "a();");
     test("if (1) a(); else { debugger }", "a();");
     test("if (1) a(); else { switch (1) { case 1: b() } }", "a();");
@@ -2390,15 +2387,12 @@ fn test_remove_dead_expr_other() {
 #[test]
 fn prune_empty_case_before_default() {
     // Basic case: empty case with literal before default
-    test(
-        "switch (x) { case 0: foo(); break; case 1: default: bar() }",
-        "switch (x) { case 0: foo(); break; default: bar();}",
-    );
+    test("switch (x) { case 0: foo(); break; case 1: default: bar() }", "x === 0 ? foo() : bar();");
 
     // Multiple empty cases with literals before default
     test(
         "switch (x) { case 0: foo(); break; case 1: case 2: case 3: default: bar() }",
-        "switch (x) { case 0: foo(); break; default: bar();}",
+        "x === 0 ? foo() : bar();",
     );
 
     // Empty case with non-literal (identifier) should NOT be removed

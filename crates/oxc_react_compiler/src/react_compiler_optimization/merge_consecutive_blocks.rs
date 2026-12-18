@@ -15,7 +15,7 @@
 
 use std::mem::replace;
 
-use oxc_allocator::{Allocator, CloneIn, Vec as ArenaVec};
+use oxc_allocator::{Allocator, ArenaVec, CloneIn};
 use oxc_diagnostics::OxcDiagnostic;
 use oxc_index::IndexSlice;
 use rustc_hash::{FxHashMap, FxHashSet};

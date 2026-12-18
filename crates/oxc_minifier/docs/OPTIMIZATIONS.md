@@ -9,7 +9,7 @@ Many optimizations rely on [`oxc_ecmascript`](../../oxc_ecmascript) for ECMAScri
 
 ### Constant Folding
 
-**Module**: `fold_constants.rs`
+**Module**: `fold_constants/`
 **Size Impact**: High
 **Description**: Evaluates expressions at compile time using `oxc_ecmascript::constant_evaluation`
 
@@ -116,7 +116,7 @@ obj.property;
 
 ### Template Literal Optimization
 
-**Module**: `fold_constants.rs`, `substitute_alternate_syntax.rs`
+**Module**: `fold_constants/template.rs`, `substitute_alternate_syntax.rs`
 **Size Impact**: Medium
 **Description**: Simplifies template literals
 
@@ -245,7 +245,7 @@ if (x) {
 
 ### Variable Inlining
 
-**Module**: `inline.rs`, `minimize_statements.rs`
+**Module**: `inline.rs`, `inline_function.rs`, `minimize_statements.rs`
 **Size Impact**: Medium
 **Description**: Propagates known constants and inlines eligible single-use variables
 
@@ -257,6 +257,13 @@ console.log(x);
 // After
 console.log(5);
 ```
+
+`inline_function.rs` can move a single-use arrow to its call site, where
+[IIFE simplification](#iife-simplification) can fold the call. For `const` and
+`let`, the [no TDZ violation](./ASSUMPTIONS.md#no-tdz-violation) assumption
+allows a call inside a later function declaration. A hoisted function can
+observe a `var` binding as `undefined` before its initializer runs, so `var`
+arrows keep the same ordering restrictions as `var` function expressions.
 
 ### Switch Statement Optimization
 
@@ -271,9 +278,33 @@ folding is dispatched from `peephole/mod.rs`.
 
 ### IIFE Simplification
 
-**Module**: `substitute_alternate_syntax.rs`
+**Module**: `iife.rs`
 **Description**: Simplifies eligible immediately invoked function expressions,
-including empty bodies and parameterless single-expression arrow functions.
+including empty bodies and arrows and ordinary functions with a single
+expression or return. For example, `(function () { log() })()` becomes
+`log()` as a statement and `(log(), void 0)` when its result is used.
+For nonempty bodies, parameters must be plain identifiers. Unused arguments
+still run left to right before the body: `(x => log())(first(), second())`
+becomes `first(), second(), log()`. A directly returned parameter can forward
+the last argument (`(x => x)(read())` becomes `read()`) or `void 0` if omitted.
+Single-use primitive literals can also move into the body: `(x => log(x))(1)`
+becomes `log(1)`. When only one parameter is used, its argument can move to
+the first operation in the body if all later arguments are primitive literals.
+For example, `(x => x.run())(read())` becomes `read().run()`, but
+`(x => log(x))(read())` stays wrapped because `read()` must run before the
+lookup of `log`.
+Spread arguments are supported only for empty bodies.
+Ordinary functions keep their wrapper when the expression depends on the
+function's name, `this`, `arguments`, `new.target`, or direct `eval`. Nested
+arrows inherit those bindings; nested ordinary functions have their own.
+
+When a parameterless IIFE is called without arguments as a standalone
+statement, a straight-line body can become a block. For example,
+`(() => { let x = read(); return log(x, x) })()` becomes
+`{ let x = read(); log(x, x) }`. The block retains the original lexical
+scope, including for closures that outlive the call. Only expressions and
+`let` or `const` declarations may precede a final `return` or `throw`.
+The wrapper stays for `var`, early returns, directives and direct `eval`.
 
 ## Ideas for Further Optimization
 

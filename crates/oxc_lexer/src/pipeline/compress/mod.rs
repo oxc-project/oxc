@@ -1,12 +1,11 @@
 use std::{mem::MaybeUninit, slice};
 
-use oxc_simd::{Cpu, DynCpu, cpu_multiversion, cpu_version};
+use oxc_simd::{Cpu, DynCpu, cpu_multiversion};
 use oxc_span::Span;
 
-use crate::{
-    PAD,
-    token::{SPAN_SENTINELS, TokenKind, debug_assert_kind_bytes, tk},
-};
+#[cfg(not(target_arch = "wasm32"))]
+use crate::PAD;
+use crate::token::{SPAN_SENTINELS, TokenKind, debug_assert_kind_bytes, tk};
 
 use crate::pipeline::{bitmap::Bitmap, kinds::Kinds, lanes::Lanes, lex::Lex};
 
@@ -15,6 +14,7 @@ mod common;
 mod generic;
 mod neon;
 mod pair_luts;
+mod simd128;
 
 #[cfg(test)]
 mod tests;
@@ -22,6 +22,7 @@ mod tests;
 use avx2::{build_spans_avx2, compress_blocks_avx2, lanes_post_avx2};
 use generic::{build_spans_generic, compress_blocks_generic, lanes_post_generic};
 use neon::{build_spans_neon, compress_blocks_neon, lanes_post_neon};
+use simd128::{build_spans_simd128, compress_blocks_simd128, lanes_post_simd128};
 
 const STAGE_BLOCKS: usize = 32;
 pub const STAGE_CAP: usize = STAGE_BLOCKS * 64 + 128;
@@ -38,18 +39,48 @@ pub fn compress(
     cpu: impl Cpu,
 ) -> usize {
     let Lex { src, bitmaps, kinds, .. } = lex;
-    // Can't wrap: n + PAD fits in the source slice, and SPAN_SENTINELS is small.
-    let capacity = src.len() + PAD + SPAN_SENTINELS;
-    out_kinds.clear();
-    out_kinds.reserve(capacity);
-    out_spans.clear();
-    out_spans.reserve(capacity);
+    let block_count = src.block_count();
+
+    // On wasm32, linear memory never shrinks once grown. Count the exact staged
+    // token upper bound from `token_start` instead of reserving `9 * src.len()`
+    // bytes with geometric doubling.
+    #[cfg(target_arch = "wasm32")]
+    {
+        let mut staged = 0usize;
+        for blk in 0..block_count {
+            staged += bitmaps.token_start.block(blk, cpu).count_ones() as usize;
+        }
+        let capacity = staged + SPAN_SENTINELS;
+        out_kinds.clear();
+        out_spans.clear();
+        if out_kinds.capacity() < capacity {
+            *out_kinds = Vec::new();
+        }
+        if out_spans.capacity() < capacity {
+            *out_spans = Vec::new();
+        }
+        if out_kinds.capacity() < capacity {
+            out_kinds.reserve_exact(capacity);
+        }
+        if out_spans.capacity() < capacity {
+            out_spans.reserve_exact(capacity);
+        }
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        // Can't wrap: n + PAD fits in the source slice, and SPAN_SENTINELS is small.
+        let capacity = src.len() + PAD + SPAN_SENTINELS;
+        out_kinds.clear();
+        out_kinds.reserve(capacity);
+        out_spans.clear();
+        out_spans.reserve(capacity);
+    }
+
     let spans = out_spans.spare_capacity_mut();
     let sig_kinds = kind_slots(out_kinds.spare_capacity_mut());
     let mut c = 0usize;
     let mut w = 0usize;
     let mut b = 0usize;
-    let block_count = src.block_count();
     while b < block_count {
         let b1 = (b + STAGE_BLOCKS).min(block_count);
         let (pos, kind) = (&mut stage_pos[c..], &mut stage_kind[c..]);
@@ -89,16 +120,6 @@ fn kind_slots(slots: &mut [MaybeUninit<TokenKind>]) -> &mut [MaybeUninit<u8>] {
     unsafe { slice::from_raw_parts_mut(slots.as_mut_ptr().cast(), slots.len()) }
 }
 
-/// Initialize the global `PairLuts` instance.
-///
-/// `PairLuts` is only used by the SIMD implementations, so this function is a no-op on other CPUs.
-#[cpu_version(Generic)]
-pub(super) fn init_pair_luts(cpu: DynCpu) {
-    if matches!(cpu, DynCpu::Avx2(_) | DynCpu::Neon(_)) {
-        pair_luts::init_pair_luts();
-    }
-}
-
 /// Stage the token starts and kinds of blocks b0..b1, at most 64 a block; returns the count.
 #[cpu_multiversion]
 #[inline(always)]
@@ -117,6 +138,9 @@ fn compress_blocks(
         }
         DynCpu::Neon(cpu) => {
             compress_blocks_neon(token_start, kinds, b0, b1, starts, stage_kinds, cpu)
+        }
+        DynCpu::Simd128(cpu) => {
+            compress_blocks_simd128(token_start, kinds, b0, b1, starts, stage_kinds, cpu)
         }
         DynCpu::Generic(_) => {
             compress_blocks_generic(token_start, kinds, b0, b1, starts, stage_kinds)
@@ -137,6 +161,7 @@ fn build_spans(
     match DynCpu::from(cpu) {
         DynCpu::Avx2(cpu) => build_spans_avx2(stage_kind, stage_pos, spans, sig_kinds, cpu),
         DynCpu::Neon(cpu) => build_spans_neon(stage_kind, stage_pos, spans, sig_kinds, cpu),
+        DynCpu::Simd128(cpu) => build_spans_simd128(stage_kind, stage_pos, spans, sig_kinds, cpu),
         DynCpu::Generic(_) => build_spans_generic(stage_kind, stage_pos, spans, sig_kinds),
     }
 }
@@ -155,6 +180,7 @@ pub fn lanes_post(
     match DynCpu::from(cpu) {
         DynCpu::Avx2(cpu) => lanes_post_avx2(src, kinds, spans, src_len, lanes, cpu),
         DynCpu::Neon(cpu) => lanes_post_neon(src, kinds, spans, src_len, lanes, cpu),
+        DynCpu::Simd128(cpu) => lanes_post_simd128(src, kinds, spans, src_len, lanes, cpu),
         DynCpu::Generic(_) => lanes_post_generic(src, kinds, spans, src_len, lanes),
     };
 }

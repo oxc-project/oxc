@@ -11,14 +11,20 @@
 mod build;
 mod display;
 mod names;
+mod tailwind;
 
 use oxc_allocator::{Allocator, ArenaVec, StringBuilder};
 use oxc_htmlish_parser::{
     Span,
-    ast::{Block, Element, Namespace, NodeId, NodeKind, Root},
+    ast::{
+        AngularAttribute, AngularBlock, Attribute, AttributeKind, Element, ElementKind, Namespace,
+        NodeId, NodeKind, Root,
+    },
 };
 
-use crate::rules::DialectRules;
+pub use tailwind::{ASTRO_CLASS_LIST, TailwindAttributes};
+
+use crate::rules::{DialectRules, LoneWhitespace};
 
 pub use display::Display;
 
@@ -44,6 +50,9 @@ pub struct Facts {
     pub pre_like: bool,
     /// `script` / `style`: children keep their whitespace.
     pub script_like: bool,
+    /// Another element whose content the parser reads as no markup (Astro's `is:raw`, a Vue block that is no markup):
+    /// it prints as written.
+    pub raw: bool,
     /// The deepest last descendant is text-like, or the node itself is
     /// (an interpolation ends in its text).
     pub ends_in_text_like: bool,
@@ -56,6 +65,9 @@ pub struct Facts {
     pub foreign: bool,
     /// The tag name prints lowercase, written otherwise in the start or end tag (`Tree::printed_name`).
     pub lowercase_name: bool,
+    /// An element of comments only and no whitespace, whose display leaves its edges free:
+    /// they stay glued to keep it matching `:empty` (DIVERGENCES.md#comment-only-element-edges).
+    pub glued_comments: bool,
     pub has_leading_spaces: bool,
     pub has_trailing_spaces: bool,
     pub leading_sensitive: bool,
@@ -89,7 +101,7 @@ pub struct Borrows {
 impl Facts {
     /// Children keep their whitespace.
     pub fn whitespace_sensitive(&self) -> bool {
-        self.pre_like || self.script_like
+        self.pre_like || self.script_like || self.raw
     }
 
     /// Whitespace before the node is significant and there is none.
@@ -119,6 +131,8 @@ pub struct Tree<'a> {
     merged_texts: ArenaVec<'a, (NodeId, &'a str)>,
     /// See [`Self::vue_script_language`].
     vue_script_language: &'static str,
+    /// See [`Self::tailwind`].
+    tailwind: Option<TailwindAttributes<'a>>,
 }
 
 impl std::ops::Index<NodeId> for Tree<'_> {
@@ -134,12 +148,39 @@ impl<'a> Tree<'a> {
         self.source
     }
 
+    /// The attributes whose Tailwind classes sort; `None` when none do.
+    pub fn tailwind(&self) -> Option<&TailwindAttributes<'a>> {
+        self.tailwind.as_ref()
+    }
+
     pub fn kind(&self, id: NodeId) -> &'a NodeKind<'a> {
         &self.root[id].kind
     }
 
     pub fn rules(&self) -> DialectRules {
         self.rules
+    }
+
+    /// The dialect's compiler drops `parent`'s only child, a whitespace-only text ([`DialectRules::lone_whitespace`]).
+    pub fn drops_lone_whitespace(&self, parent: NodeId) -> bool {
+        match self.rules.lone_whitespace {
+            LoneWhitespace::Kept => false,
+            LoneWhitespace::Dropped => true,
+            LoneWhitespace::DroppedInComponents => {
+                self.element_kind(parent) == ElementKind::Component
+            }
+        }
+    }
+
+    /// What the dialect's compiler renders `id` as; [`ElementKind::Html`] for a node that is no element.
+    pub fn element_kind(&self, id: NodeId) -> ElementKind {
+        self.element(id).map_or(ElementKind::Html, |el| el.kind)
+    }
+
+    /// The document, or an Astro expression's markup chunk: what no tag contains, its edges no element's
+    /// (whitespace there renders as at an inline element's edges in a chunk, `tree/build/sensitivity.rs`).
+    pub fn is_flow_root(&self, id: NodeId) -> bool {
+        id == NodeId::DOCUMENT || matches!(self.kind(id), NodeKind::AstroChunk)
     }
 
     /// A Vue single-file component block: an element of the root but `html`.
@@ -150,6 +191,7 @@ impl<'a> Tree<'a> {
     }
 
     /// A Vue block whose content is no markup: a custom block (`<i18n>`), or a `<template lang="pug">`.
+    /// By its name, not the parser's reading: a file read as HTML has its blocks too (`DialectRules::vue_sfc`), which the parser reads as markup.
     pub fn is_non_html_sfc_block(&self, id: NodeId) -> bool {
         self.is_sfc_block(id)
             && match self.tag(id) {
@@ -182,29 +224,55 @@ impl<'a> Tree<'a> {
 
     /// An Angular control flow block: transparent, its markers print no box (`@if (a) {` … `}`).
     pub fn is_block(&self, id: NodeId) -> bool {
-        self.rules.has_blocks && matches!(self.kind(id), NodeKind::Block(_))
+        self.rules.has_blocks && matches!(self.kind(id), NodeKind::AngularBlock(_))
     }
 
-    /// `next` is a block that continues `prev` (`@if` … `@else`), printed after its `}`.
+    /// Node `id`'s markers lend nothing, no line break going between their characters:
+    /// an Angular block's, which are no tags, an Astro fragment's `<>` / `</>`, which have no name to break after,
+    /// and an Astro expression's markup chunk or an Angular `@let`, which have none.
+    pub fn lends_no_marker(&self, id: NodeId) -> bool {
+        self.is_block(id)
+            || self.element(id).is_some_and(|el| el.key.is_empty())
+            || matches!(self.kind(id), NodeKind::AstroChunk | NodeKind::AngularLetDeclaration(_))
+    }
+
+    /// An Angular ICU expression: printed as written (DIVERGENCES.md#angular-i18n-content-as-written),
+    /// nothing breaks in it, and it lends only its `{` (to text glued before it).
+    pub fn is_icu(&self, id: NodeId) -> bool {
+        matches!(self.kind(id), NodeKind::AngularIcu(_))
+    }
+
+    /// Text `id` ends a markup chunk of an Astro expression in whitespace that renders (`{<b/> hello }world`):
+    /// an Astro expression's code, which a chunk's edge is, renders it as the chunk's text.
+    pub fn renders_trailing_space(&self, id: NodeId) -> bool {
+        let item = &self[id];
+        self.is_text(id)
+            && item.next.is_none()
+            && item.has_trailing_spaces
+            && item.trailing_sensitive
+            && matches!(self.kind(self.parent(id)), NodeKind::AstroChunk)
+    }
+
+    /// A node whose closing marker no neighbor prints, so nothing breaks before it:
+    /// an ICU expression's `}` ([`Self::is_icu`]), and an Astro expression's, which hugs its code as JSX's container does (`)}.`).
+    pub fn lends_no_closing_end(&self, id: NodeId) -> bool {
+        matches!(self.kind(id), NodeKind::AngularIcu(_) | NodeKind::AstroExpression(_))
+    }
+
+    /// `next` is a block that continues `prev` (`@if` … `@else`), printed after its `}`: one Angular connects to the primary block
+    /// `prev` is or is connected to (`AngularBlock::connected`).
     pub fn continues_block(&self, prev: NodeId, next: NodeId) -> bool {
-        let (NodeKind::Block(prev), NodeKind::Block(next)) = (self.kind(prev), self.kind(next))
-        else {
-            return false;
-        };
-        let next = self.block_name(next);
-        match self.block_name(prev) {
-            "if" | "else if" => matches!(next, "else if" | "else"),
-            "for" => next == "empty",
-            "defer" | "placeholder" | "loading" | "error" => {
-                matches!(next, "placeholder" | "loading" | "error")
-            }
-            "boundary" => next == "error",
-            _ => false,
-        }
+        matches!(self.kind(prev), NodeKind::AngularBlock(_))
+            && matches!(self.kind(next), NodeKind::AngularBlock(next) if next.connected)
     }
 
-    /// The block's name, whitespace collapsed unless it spans lines (`else\n if` is no `else if`, DIVERGENCES.md#angular-block-name-with-line-break).
-    pub fn block_name(&self, block: &Block<'_>) -> &'a str {
+    /// The block's name as Angular reads it ([`oxc_htmlish_parser::ast::AngularBlockKind::name`]);
+    /// one it reports as written, whitespace collapsed unless it spans lines
+    /// (`else\n if` is no `else if`, DIVERGENCES.md#angular-block-name-with-line-break).
+    pub fn block_name(&self, block: &AngularBlock<'_>) -> &'a str {
+        if let Some(name) = block.kind.name() {
+            return name;
+        }
         let name = block.name.slice(self.source);
         if name.contains('\n') { name } else { self.collapsed(block.name) }
     }
@@ -218,8 +286,40 @@ impl<'a> Tree<'a> {
             && self[self.parent(id)].display != Display::None
     }
 
+    /// An Angular element whose content prints as written: marked for translation (`i18n`),
+    /// as its message ID hashes the content's source, whitespace included (DIVERGENCES.md#angular-i18n-content-as-written).
+    pub fn keeps_angular_content(&self, id: NodeId) -> bool {
+        self.marked_for_translation(id, "")
+    }
+
+    /// An attribute of an Angular element whose value prints as written:
+    /// marked for translation by an `i18n-x` (`i18n-title` for `title`), its message ID hashing the value as written
+    /// (DIVERGENCES.md#angular-i18n-content-as-written).
+    pub fn keeps_angular_value(&self, id: NodeId, attribute: &Attribute<'_>) -> bool {
+        self.marked_for_translation(id, attribute.name.slice(self.source))
+    }
+
+    /// Whether an Angular element has an `i18n` marker for `target`: `""` its content's, a name an attribute's (`i18n-x`).
+    fn marked_for_translation(&self, id: NodeId, target: &str) -> bool {
+        self.rules.keeps_angular_content
+            && self.element(id).is_some_and(|el| {
+                el.attributes.iter().any(|marker| {
+                    matches!(&marker.kind, AttributeKind::Angular(i18n @ AngularAttribute::I18n)
+                        if i18n.target(marker.name).slice(self.source) == target)
+                })
+            })
+    }
+
+    /// `{{ }}`, or Astro's `{expr}`: text that holds its expression as an element holds its children.
     pub fn is_interpolation(&self, id: NodeId) -> bool {
-        matches!(self.kind(id), NodeKind::Interpolation(_))
+        matches!(self.kind(id), NodeKind::Interpolation(_) | NodeKind::AstroExpression(_))
+    }
+
+    /// `id`'s only child, a `{{ }}` (Astro's `{}`) glued to both tags: it hugs them and breaks at its delimiters (`<b>{{⏎  x⏎}}</b>`).
+    pub fn hugged_child(&self, id: NodeId) -> Option<NodeId> {
+        self[id].only_child().filter(|&only| {
+            self.is_interpolation(only) && self[only].glued_before() && self[only].glued_after()
+        })
     }
 
     /// A text or `{{ }}`: what renders as text, no markup.
@@ -229,6 +329,11 @@ impl<'a> Tree<'a> {
 
     pub fn is_text(&self, id: NodeId) -> bool {
         matches!(self.kind(id), NodeKind::Text(_))
+    }
+
+    /// The markup chunks of Astro expression `id`, in order.
+    pub fn chunks(&self, id: NodeId) -> impl Iterator<Item = NodeId> + 'a {
+        self.root.children(id).map(|(chunk, _)| chunk)
     }
 
     pub fn element(&self, id: NodeId) -> Option<&'a Element<'a>> {
@@ -244,11 +349,17 @@ impl<'a> Tree<'a> {
         self.element(id).map_or("", |el| self.printed_name(id, el, el.name.slice(self.source)))
     }
 
-    /// A start or end tag's name `written`, or the element's lowercase name where it prints so (DIVERGENCES.md#tag-name-case);
-    /// htm's `<//>` closes as written.
+    /// A start or end tag's name `written`, or the element's lowercase name where it prints so (DIVERGENCES.md#tag-name-case).
     #[inline]
     pub fn printed_name(&self, id: NodeId, el: &Element<'a>, written: &'a str) -> &'a str {
-        if self[id].lowercase_name && written != "/" { el.key } else { written }
+        if self.name_prints_as_written(id, written) { written } else { el.key }
+    }
+
+    /// Whether a start or end tag's name `written` prints as written, not lowercase;
+    /// htm's `<//>` closes as written.
+    #[inline]
+    pub fn name_prints_as_written(&self, id: NodeId, written: &str) -> bool {
+        !self[id].lowercase_name || written == "/"
     }
 
     /// An attribute's name written `written` to print: as written, or Prettier's known name in lowercase
@@ -321,7 +432,7 @@ impl<'a> Tree<'a> {
         match &self.root[id].kind {
             NodeKind::Element(el) => el.start_tag.end,
             NodeKind::ConditionalComment(comment) => comment.content.start,
-            NodeKind::Block(block) => block.open.end,
+            NodeKind::AngularBlock(block) => block.open.end,
             _ => self[id].span.start,
         }
     }
@@ -331,7 +442,7 @@ impl<'a> Tree<'a> {
         match &self.root[id].kind {
             NodeKind::Element(el) => el.end_tag.map(|tag| tag.span.start),
             NodeKind::ConditionalComment(comment) => Some(comment.content.end),
-            NodeKind::Block(block) => block.close.map(|close| close.start),
+            NodeKind::AngularBlock(block) => block.close.map(|close| close.start),
             _ => None,
         }
     }

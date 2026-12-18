@@ -5,7 +5,13 @@ import { CAT_CLOSE_BRACKET, CAT_OTHER } from "./categories.ts";
 import { write } from "./write.ts";
 import { printPrivateInExpression, printExpression } from "./expression.ts";
 import { BIN_PRECEDENCE, CTX_FORBID_IN, PADDED_BIN_OPERATORS } from "./operators.ts";
-import { PREC_CALL, PREC_EXPONENTIATION, PREC_LOWEST, PREC_PREFIX } from "./precedence.ts";
+import {
+  PREC_CALL,
+  PREC_COMPARE,
+  PREC_EXPONENTIATION,
+  PREC_LOWEST,
+  PREC_PREFIX,
+} from "./precedence.ts";
 
 import type { State } from "../state.ts";
 import type { Literal, LiteralExtras } from "./types.ts";
@@ -90,7 +96,7 @@ export function printBinaryish(
 
       if (leftType === "PrivateIdentifier") {
         // Private-in expression as the left operand
-        printPrivateInExpression(left as PrivateInExpression, state, v.leftPrecedence);
+        printPrivateInExpression(left as PrivateInExpression, state, v.leftPrecedence, v.ctx);
         binVisitRightAndFinish(v, state);
         break;
       }
@@ -209,6 +215,12 @@ function binCheckAndPrepare(
     ) {
       v.leftPrecedence = PREC_CALL;
     }
+  } else if (
+    TS
+    && (eOperator === "|" || eOperator === "&")
+    && (leftType === "TSAsExpression" || leftType === "TSSatisfiesExpression")
+  ) {
+    v.leftPrecedence = PREC_COMPARE;
   }
 }
 

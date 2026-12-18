@@ -419,14 +419,6 @@ impl ConfigStore {
         Some(builtin_rules.len() + external_rules.len())
     }
 
-    pub fn rules(&self) -> &Arc<[(RuleEnum, RuleConfig)]> {
-        &self.base.base.rules
-    }
-
-    pub fn plugins(&self) -> LintPlugins {
-        self.base.base.config.plugins
-    }
-
     /// Whether type-aware linting is enabled in the root config.
     pub fn type_aware_enabled(&self) -> bool {
         self.base.base.config.options.type_aware.unwrap_or(false)

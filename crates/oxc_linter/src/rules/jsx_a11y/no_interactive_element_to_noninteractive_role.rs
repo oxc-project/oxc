@@ -421,6 +421,9 @@ fn test() {
 
     let fail = vec![
         (r#"<a href="http://x.y.z" role="img" />"#, None, None),
+        (r#"<a href="http://x.y.z" role="separator" />"#, None, None),
+        (r#"<button role="separator" />"#, None, None),
+        (r#"<input role="separator" />"#, None, None),
         (r#"<a href="http://x.y.z" tabIndex="0" role="img" />"#, None, None),
         (r#"<input role="img" />"#, None, None),
         (r#"<input type="img" role="img" />"#, None, None),

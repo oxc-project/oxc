@@ -1,25 +1,20 @@
 use std::iter::repeat_with;
 
 use crate::generated::ancestor::Ancestor;
-use oxc_allocator::{ArenaVec, CloneIn, GetAllocator, TakeIn};
+use oxc_allocator::{ArenaVec, CloneIn, GetAllocator, ReplaceWith, TakeIn};
 use oxc_ast::ast::*;
 use oxc_compat::ESFeature;
 use oxc_ecmascript::{
-    BoundNames, ToNumber,
+    BoundNames, GlobalContext, ToIntegerIndex, ToNumber,
     constant_evaluation::{
         ConstantEvaluation, ConstantValue, DetermineValueType, evaluate_to_js_string,
     },
-    side_effects::{
-        MayHaveSideEffects, MayHaveSideEffectsContext, is_error_constructor,
-        is_typed_array_constructor,
-    },
+    side_effects::{MayHaveSideEffects, is_error_constructor, is_typed_array_constructor},
 };
-use oxc_semantic::ReferenceFlags;
 use oxc_span::{GetSpan, SPAN};
 use oxc_str::static_ident;
 use oxc_syntax::{
     identifier::is_identifier_name_patched,
-    number::NumberBase,
     operator::{BinaryOperator, UnaryOperator},
     precedence::GetPrecedence,
 };
@@ -35,9 +30,7 @@ use super::PeepholeOptimizations;
 impl<'a> PeepholeOptimizations {
     pub fn substitute_object_property(prop: &mut ObjectProperty<'a>, ctx: &mut TraverseCtx<'a>) {
         // <https://tc39.es/ecma262/2024/multipage/ecmascript-language-expressions.html#sec-runtime-semantics-propertydefinitionevaluation>
-        if !prop.method
-            && let PropertyKey::StringLiteral(str) = &prop.key
-        {
+        if let PropertyKey::StringLiteral(str) | PropertyKey::StaticStringLiteral(str) = &prop.key {
             // "{ __proto__ }" sets prototype, while "{ ['__proto__'] }" does not
             if str.value == "__proto__" {
                 return;
@@ -47,8 +40,15 @@ impl<'a> PeepholeOptimizations {
         // Normalise the key before checking shorthand: `try_compress_property_key`
         // can turn `{ "x": x }` into `{ x: x }`, which then becomes a candidate
         // for shorthand normalisation in the same visit.
-        Self::try_compress_property_key(&mut prop.key, &mut prop.computed, ctx);
-        Self::normalize_object_property_shorthand(prop);
+        Self::try_compress_property_key(&mut prop.key, ctx);
+        Self::normalize_object_property_shorthand(prop, ctx);
+    }
+
+    pub fn substitute_object_method_property(
+        prop: &mut ObjectMethodProperty<'a>,
+        ctx: &mut TraverseCtx<'a>,
+    ) {
+        Self::try_compress_property_key(&mut prop.key, ctx);
     }
 
     /// `{ x: x }` is observationally equivalent to `{ x }`, and codegen always
@@ -57,14 +57,17 @@ impl<'a> PeepholeOptimizations {
     /// adjacent `if` statements with identical jump bodies) treat the two
     /// forms as different on the first pass and only converge on the second.
     ///
-    /// Output text is unchanged, so we deliberately do not record a
-    /// mutation.
-    fn normalize_object_property_shorthand(prop: &mut ObjectProperty<'a>) {
+    /// Output text is unchanged, but the AST is not, so record a change like
+    /// any other in-place rewrite.
+    fn normalize_object_property_shorthand(
+        prop: &mut ObjectProperty<'a>,
+        ctx: &mut TraverseCtx<'a>,
+    ) {
         if prop.shorthand {
             return;
         }
         let Expression::Identifier(value) = &prop.value else { return };
-        if prop.computed || prop.method || prop.kind != PropertyKind::Init {
+        if prop.key.is_computed() {
             return;
         }
         let PropertyKey::StaticIdentifier(key) = &prop.key else { return };
@@ -75,6 +78,7 @@ impl<'a> PeepholeOptimizations {
         // Converting would change observable behaviour, so bail out.
         if key.name == value.name && key.name != "__proto__" {
             prop.shorthand = true;
+            ctx.notice_change();
         }
     }
 
@@ -82,7 +86,7 @@ impl<'a> PeepholeOptimizations {
         prop: &mut AssignmentTargetPropertyProperty<'a>,
         ctx: &mut TraverseCtx<'a>,
     ) {
-        Self::try_compress_property_key(&mut prop.name, &mut prop.computed, ctx);
+        Self::try_compress_property_key(&mut prop.name, ctx);
     }
 
     pub fn substitute_assignment_target_property(
@@ -122,61 +126,56 @@ impl<'a> PeepholeOptimizations {
     }
 
     pub fn substitute_binding_property(prop: &mut BindingProperty<'a>, ctx: &mut TraverseCtx<'a>) {
-        Self::try_compress_property_key(&mut prop.key, &mut prop.computed, ctx);
+        Self::try_compress_property_key(&mut prop.key, ctx);
     }
 
     pub fn substitute_method_definition(
         prop: &mut MethodDefinition<'a>,
         ctx: &mut TraverseCtx<'a>,
     ) {
-        let property_key_parent: ClassPropertyKeyParent = prop.into();
-        // Only check for computed property restrictions if this is actually a computed property
-        if prop.computed
-            && let PropertyKey::StringLiteral(str) = &prop.key
-            && str
-                .value
-                .as_str()
-                .is_some_and(|value| property_key_parent.should_keep_as_computed_property(value))
-        {
-            return;
-        }
-        Self::try_compress_property_key(&mut prop.key, &mut prop.computed, ctx);
+        Self::substitute_class_property_key(&mut prop.key, prop.r#static, true, ctx);
     }
 
     pub fn substitute_property_definition(
         prop: &mut PropertyDefinition<'a>,
         ctx: &mut TraverseCtx<'a>,
     ) {
-        let property_key_parent: ClassPropertyKeyParent = prop.into();
-        // Only check for computed property restrictions if this is actually a computed property
-        if prop.computed
-            && let PropertyKey::StringLiteral(str) = &prop.key
-            && str
-                .value
-                .as_str()
-                .is_some_and(|value| property_key_parent.should_keep_as_computed_property(value))
-        {
-            return;
-        }
-        Self::try_compress_property_key(&mut prop.key, &mut prop.computed, ctx);
+        Self::substitute_class_property_key(&mut prop.key, prop.r#static, false, ctx);
     }
 
     pub fn substitute_accessor_property(
         prop: &mut AccessorProperty<'a>,
         ctx: &mut TraverseCtx<'a>,
     ) {
-        let property_key_parent: ClassPropertyKeyParent = prop.into();
-        // Only check for computed property restrictions if this is actually a computed property
-        if prop.computed
-            && let PropertyKey::StringLiteral(str) = &prop.key
-            && str
-                .value
-                .as_str()
-                .is_some_and(|value| property_key_parent.should_keep_as_computed_property(value))
+        Self::substitute_class_property_key(&mut prop.key, prop.r#static, false, ctx);
+    }
+
+    /// Compress a class element's property key, preserving computed string keys that would
+    /// trigger early errors if made non-computed.
+    ///
+    /// <https://tc39.es/ecma262/2024/multipage/ecmascript-language-functions-and-classes.html#sec-static-semantics-classelementkind>
+    /// <https://tc39.es/ecma262/2024/multipage/ecmascript-language-functions-and-classes.html#sec-class-definitions-static-semantics-early-errors>
+    /// <https://arai-a.github.io/ecma262-compare/?pr=2417&id=sec-class-definitions-static-semantics-early-errors>
+    fn substitute_class_property_key(
+        key: &mut PropertyKey<'a>,
+        is_static: bool,
+        is_method: bool,
+        ctx: &mut TraverseCtx<'a>,
+    ) {
+        if let PropertyKey::StringLiteral(str) = &*key
+            && let Some(value) = str.value.as_str()
         {
-            return;
+            let keep_computed = match value {
+                "prototype" => is_static,
+                "constructor" => !is_method || !is_static,
+                "#constructor" => true,
+                _ => false,
+            };
+            if keep_computed {
+                return;
+            }
         }
-        Self::try_compress_property_key(&mut prop.key, &mut prop.computed, ctx);
+        Self::try_compress_property_key(key, ctx);
     }
 
     pub fn substitute_for_statement(stmt: &mut ForStatement<'a>, ctx: &mut TraverseCtx<'a>) {
@@ -187,8 +186,17 @@ impl<'a> PeepholeOptimizations {
         decl: &mut VariableDeclaration<'a>,
         ctx: &mut TraverseCtx<'a>,
     ) {
+        if decl.kind != VariableDeclarationKind::Let {
+            return;
+        }
         for declarator in &mut decl.declarations {
-            Self::compress_variable_declarator(declarator, decl.kind, ctx);
+            // Destructuring Pattern has error throwing side effect.
+            if !declarator.id.is_destructuring_pattern()
+                && declarator.init.as_ref().is_some_and(|init| ctx.is_expression_undefined(init))
+                && let Some(old) = declarator.init.take()
+            {
+                ctx.drop_expression(&old);
+            }
         }
     }
 
@@ -207,17 +215,24 @@ impl<'a> PeepholeOptimizations {
         Self::substitute_chain_call_expression(e, ctx);
     }
 
-    pub fn substitute_swap_binary_expressions(e: &mut BinaryExpression<'a>) {
+    pub fn substitute_swap_binary_expressions(
+        e: &mut BinaryExpression<'a>,
+        ctx: &mut TraverseCtx<'a>,
+    ) {
         if e.operator.is_equality()
             && (e.left.is_literal() || e.left.is_no_substitution_template() || e.left.is_void_0())
             && !e.right.is_literal()
         {
             std::mem::swap(&mut e.left, &mut e.right);
+            ctx.notice_change();
         }
     }
 
     /// `() => { return foo })` -> `() => foo`
-    pub fn substitute_arrow_expression(arrow_expr: &mut ArrowFunctionExpression<'a>) {
+    pub fn substitute_arrow_expression(
+        arrow_expr: &mut ArrowFunctionExpression<'a>,
+        ctx: &mut TraverseCtx<'a>,
+    ) {
         if let Some(body) = arrow_expr.get_function_body_mut()
             && body.directives.is_empty()
             && body.statements.len() == 1
@@ -225,6 +240,7 @@ impl<'a> PeepholeOptimizations {
             && let Some(expr) = return_statement.argument.take()
         {
             arrow_expr.body = ArrowFunctionBody::from(expr);
+            ctx.notice_change();
         }
     }
 
@@ -387,6 +403,7 @@ impl<'a> PeepholeOptimizations {
 
     /// Rotate associative binary operators:
     /// - `a | (b | c)` -> `(a | b) | c`
+    /// - `typeof a + ('in ' + b)` -> `typeof a + 'in ' + b`
     ///
     /// Rotate commutative operators to reduce parentheses:
     /// - `a * (b % c)` -> `b % c * a`
@@ -397,15 +414,18 @@ impl<'a> PeepholeOptimizations {
     ) {
         let Expression::BinaryExpression(e) = expr else { return };
 
-        // Handle associative rotation
-        let is_associative = matches!(
-            e.operator,
-            BinaryOperator::BitwiseOR | BinaryOperator::BitwiseAnd | BinaryOperator::BitwiseXOR
-        );
-        if is_associative
-            && let Expression::BinaryExpression(right) = &e.right
+        if let Expression::BinaryExpression(right) = &e.right
             && right.operator == e.operator
-            && !right.right.may_have_side_effects(ctx)
+            && match e.operator {
+                BinaryOperator::BitwiseOR
+                | BinaryOperator::BitwiseAnd
+                | BinaryOperator::BitwiseXOR => !right.right.may_have_side_effects(ctx),
+                BinaryOperator::Addition => {
+                    // Rotation coerces the left operand before the last operand is evaluated.
+                    right.left.value_type(ctx).is_string() && e.left.value_type(ctx).is_string()
+                }
+                _ => false,
+            }
         {
             let Expression::BinaryExpression(right) = e.right.take_in(ctx) else {
                 return;
@@ -579,7 +599,8 @@ impl<'a> PeepholeOptimizations {
         // The replacement must not alias `ReferenceId`s from the dropped subtree:
         // `replace_expression` walks the old tree and marks its references dead,
         // so a reused id would be pruned from scoping while still live in the
-        // program. Mint fresh references (same name, same resolution) instead.
+        // program. Mint fresh references (same name, same resolution) instead,
+        // counted so the bindings' per-pass read counts still match the AST.
         let typeof_symbol_id =
             ctx.scoping().get_reference(typeof_id_ref.reference_id()).symbol_id();
         let is_null_symbol_id =
@@ -594,7 +615,7 @@ impl<'a> PeepholeOptimizations {
             new_left_expr_binary.operator =
                 if inversed { BinaryOperator::Inequality } else { BinaryOperator::Equality };
             let fresh_reference_id =
-                ctx.create_reference(typeof_id_ref.name, typeof_symbol_id, ReferenceFlags::Read);
+                ctx.create_read_reference(typeof_id_ref.name, typeof_symbol_id);
             let BinaryExpression { left, right, .. } = &mut **new_left_expr_binary;
             for operand in [left, right] {
                 if let Expression::UnaryExpression(unary) = operand
@@ -608,12 +629,8 @@ impl<'a> PeepholeOptimizations {
             unreachable!();
         }
 
-        let is_null_id_ref = ctx.create_ident_expr(
-            is_null_id_ref.span,
-            is_null_id_ref.name,
-            is_null_symbol_id,
-            ReferenceFlags::Read,
-        );
+        let is_null_id_ref =
+            ctx.new_read_identifier(is_null_id_ref.span, is_null_id_ref.name, is_null_symbol_id);
 
         let new_right_expr = if inversed {
             Expression::new_unary_expression(SPAN, UnaryOperator::LogicalNot, is_null_id_ref, ctx)
@@ -681,198 +698,80 @@ impl<'a> PeepholeOptimizations {
     ///     r[a - 1] = arguments[a];
     /// ```
     fn try_rewrite_arguments_copy_loop(for_stmt: &mut ForStatement<'a>, ctx: &mut TraverseCtx<'a>) {
-        #[derive(PartialEq, Eq)]
-        enum VerifyArrayArgResult {
-            WithOffset,
-            WithoutOffset,
-            Invalid,
-        }
-
-        /// Verify whether `arg_expr` is `e > offset ? e - offset : 0` or `e`
-        fn verify_array_arg<'a>(
-            arg_expr: &Expression<'a>,
-            name_e: Ident<'a>,
-            offset: f64,
-        ) -> VerifyArrayArgResult {
-            match arg_expr {
-                Expression::Identifier(id) => {
-                    if offset == 0.0 && id.name == name_e {
-                        VerifyArrayArgResult::WithoutOffset
-                    } else {
-                        VerifyArrayArgResult::Invalid
-                    }
-                }
-                Expression::ConditionalExpression(cond_expr) => {
-                    let Expression::BinaryExpression(test_expr) = &cond_expr.test else {
-                        return VerifyArrayArgResult::Invalid;
-                    };
-                    let Expression::BinaryExpression(cons_expr) = &cond_expr.consequent else {
-                        return VerifyArrayArgResult::Invalid;
-                    };
-                    if test_expr.operator == BinaryOperator::GreaterThan
-                        && test_expr.left.is_specific_id(name_e)
-                        && matches!(&test_expr.right, Expression::NumericLiteral(n) if n.value == offset)
-                        && cons_expr.operator == BinaryOperator::Subtraction
-                        && matches!(&cons_expr.right, Expression::NumericLiteral(n) if n.value == offset)
-                        && cons_expr.left.is_specific_id(name_e)
-                        && cond_expr.alternate.is_number_0()
-                    {
-                        VerifyArrayArgResult::WithOffset
-                    } else {
-                        VerifyArrayArgResult::Invalid
-                    }
-                }
-                _ => VerifyArrayArgResult::Invalid,
-            }
-        }
-
         // In non-strict mode, a different value may be reassigned to the `arguments` variable
         if !ctx.current_scope_flags().is_strict_mode() {
             return;
         }
 
         // Parse statement: `r[a - offset] = arguments[a];`
-        let body_assign_expr = {
-            let assign = match &mut for_stmt.body {
-                Statement::ExpressionStatement(expr_stmt) => expr_stmt,
-                Statement::BlockStatement(block) if block.body.len() == 1 => {
-                    match &mut block.body[0] {
-                        Statement::ExpressionStatement(expr_stmt) => expr_stmt,
-                        _ => return,
-                    }
-                }
-                _ => return,
-            };
-            let Expression::AssignmentExpression(assign_expr) = &mut assign.expression else {
-                return;
-            };
-            if !assign_expr.operator.is_assign() {
-                return;
-            }
-            assign_expr
+        let body = match &mut for_stmt.body {
+            Statement::BlockStatement(block) if block.body.len() == 1 => &mut block.body[0],
+            body => body,
         };
-
-        // reference counts in the for-loop
-        let mut a_ref_count = 0;
-        let mut e_ref_count = 0;
-
-        let (r_id_name, a_id_name, offset) = {
-            let AssignmentTarget::ComputedMemberExpression(lhs_member_expr) =
-                &body_assign_expr.left
-            else {
-                return;
-            };
-            let Expression::Identifier(lhs_member_expr_obj) = &lhs_member_expr.object else {
-                return;
-            };
-            let (base_name, offset) = match &lhs_member_expr.expression {
-                Expression::Identifier(id) => (id.name, 0.0),
-                Expression::BinaryExpression(b) => {
-                    if b.operator != BinaryOperator::Subtraction {
-                        return;
-                    }
-                    let Expression::Identifier(id) = &b.left else { return };
-                    let Expression::NumericLiteral(n) = &b.right else { return };
-                    if n.value.fract() != 0.0 || n.value < 0.0 {
-                        return;
-                    }
-                    (id.name, n.value)
-                }
-                _ => return,
-            };
-            (lhs_member_expr_obj.name, base_name, offset)
-        };
-
-        let arguments_id = {
-            let Expression::ComputedMemberExpression(rhs_member_expr) = &mut body_assign_expr.right
-            else {
-                return;
-            };
-            let ComputedMemberExpression { object, expression, .. } = rhs_member_expr.as_mut();
-            let Expression::Identifier(rhs_member_expr_obj) = object else {
-                return;
-            };
-            if rhs_member_expr_obj.name != "arguments"
-                || !ctx.is_global_reference(rhs_member_expr_obj)
+        let Statement::ExpressionStatement(stmt) = body else { return };
+        let Expression::AssignmentExpression(assign) = &mut stmt.expression else { return };
+        let AssignmentExpression { left, operator, right, .. } = assign.as_mut();
+        let AssignmentTarget::ComputedMemberExpression(target) = left else { return };
+        let Expression::Identifier(array) = &target.object else { return };
+        let Expression::ComputedMemberExpression(source) = right else { return };
+        let ComputedMemberExpression { object, expression, .. } = source.as_mut();
+        let Expression::Identifier(arguments_id) = object else { return };
+        let Expression::Identifier(index) = expression else { return };
+        if !operator.is_assign()
+            || arguments_id.name != "arguments"
+            || !ctx.is_global_reference(arguments_id)
+        {
+            return;
+        }
+        let is_index = |expr: &Expression<'a>| matches!(expr, Expression::Identifier(id) if id.name == index.name);
+        let offset = match &target.expression {
+            expr if is_index(expr) => 0.0,
+            Expression::BinaryExpression(binary)
+                if binary.operator == BinaryOperator::Subtraction && is_index(&binary.left) =>
             {
-                return;
+                let Expression::NumericLiteral(number) = &binary.right else { return };
+                if number.value.fract() != 0.0 || number.value < 0.0 {
+                    return;
+                }
+                number.value
             }
-            let Expression::Identifier(rhs_member_expr_expr_id) = expression else {
-                return;
-            };
-            if rhs_member_expr_expr_id.name != a_id_name {
-                return;
-            }
-            rhs_member_expr_obj
+            _ => return,
         };
-        a_ref_count += 2;
 
         // Parse update: `a++`
-        {
-            let Some(Expression::UpdateExpression(u)) = &for_stmt.update else {
-                return;
-            };
-            let SimpleAssignmentTarget::AssignmentTargetIdentifier(id) = &u.argument else {
-                return;
-            };
-            if a_id_name != id.name {
-                return;
-            }
-            a_ref_count += 1;
+        let Some(Expression::UpdateExpression(update)) = &for_stmt.update else { return };
+        let SimpleAssignmentTarget::AssignmentTargetIdentifier(updated) = &update.argument else {
+            return;
         };
+        if updated.name != index.name {
+            return;
+        }
 
         // Parse test: `a < e` or `a < arguments.length`
-        let e_id_info = {
-            let Some(Expression::BinaryExpression(b)) = &for_stmt.test else {
-                return;
-            };
-            if b.operator != BinaryOperator::LessThan {
-                return;
-            }
-            let Expression::Identifier(left) = &b.left else { return };
-            if left.name != a_id_name {
-                return;
-            }
-            match &b.right {
-                Expression::Identifier(right) => Some((
-                    right.name,
-                    ctx.scoping().get_reference(right.reference_id()).symbol_id(),
-                )),
-                Expression::StaticMemberExpression(sm) => {
-                    let Expression::Identifier(id) = &sm.object else {
-                        return;
-                    };
-                    if id.name != "arguments"
-                        || !ctx.is_global_reference(id)
-                        || sm.property.name != "length"
-                    {
-                        return;
-                    }
-                    None
-                }
-                _ => return,
-            }
-        };
-        if e_id_info.is_some() {
-            e_ref_count += 1;
+        let Some(Expression::BinaryExpression(test)) = &for_stmt.test else { return };
+        if test.operator != BinaryOperator::LessThan || !is_index(&test.left) {
+            return;
         }
-        a_ref_count += 1;
+        let is_arguments_length = |expr: &Expression<'a>| {
+            let Expression::StaticMemberExpression(member) = expr else { return false };
+            member.property.name == "length" && ctx.is_global_expr("arguments", &member.object)
+        };
+        let length = match &test.right {
+            Expression::Identifier(id) => Some(id),
+            expr if is_arguments_length(expr) => None,
+            _ => return,
+        };
 
-        let init_decl_len = if e_id_info.is_some() { 3 } else { 2 };
-
-        let Some(init) = &mut for_stmt.init else { return };
-        let ForStatementInit::VariableDeclaration(var_init) = init else { return };
+        let Some(ForStatementInit::VariableDeclaration(var_init)) = &mut for_stmt.init else {
+            return;
+        };
         let leading_var_count = if var_init.kind.is_var() {
-            let Some(var_position) =
-                var_init.declarations.iter().position(|decl| decl.init.is_some())
-            else {
-                return;
-            };
-            var_position
+            var_init.declarations.iter().take_while(|decl| decl.init.is_none()).count()
         } else {
             0
         };
-        let pattern_end = leading_var_count + init_decl_len;
+        let array_index = leading_var_count + usize::from(length.is_some());
+        let pattern_end = array_index + 2;
         let Some(siblings) = var_init.declarations.get(pattern_end..) else { return };
         // Sibling declarators may be in the source loop or folded into it by `sequences`.
         // Keep uninitialized `var` siblings, but don't move an initializer across the spread.
@@ -884,118 +783,81 @@ impl<'a> PeepholeOptimizations {
 
         // make sure `arguments` points to the arguments object
         // this is checked after the structure checks above because this check is slower than the structure checks
-        if ctx.ancestor_scopes().all(|s| {
-            let scope_flags = ctx.scoping().scope_flags(s);
-            !scope_flags.is_function() || scope_flags.is_arrow()
+        if ctx.ancestor_scopes().all(|scope| {
+            let flags = ctx.scoping().scope_flags(scope);
+            !flags.is_function() || flags.is_arrow()
         }) {
             return;
         }
 
-        let mut idx = leading_var_count;
-
         // Check `e = arguments.length`
-        if let Some((e_id_name, _)) = e_id_info {
-            let de = var_init
-                .declarations
-                .get(idx)
-                .expect("var_init.declarations.len() check above ensures this");
-            let BindingPattern::BindingIdentifier(de_id) = &de.id else { return };
-            if de_id.name != e_id_name {
-                return;
-            }
-            let Some(Expression::StaticMemberExpression(sm)) = &de.init else { return };
-            let Expression::Identifier(id) = &sm.object else { return };
-            if id.name != "arguments"
-                || !ctx.is_global_reference(id)
-                || sm.property.name != "length"
+        if let Some(length) = length {
+            let decl = &var_init.declarations[leading_var_count];
+            if !matches!(&decl.id, BindingPattern::BindingIdentifier(id) if id.name == length.name)
+                || !decl.init.as_ref().is_some_and(is_arguments_length)
             {
                 return;
             }
-
-            idx += 1;
         }
 
         // Check `a = 0` or `a = k`
-        let a_id_symbol_id = {
-            let de_a = var_init
-                .declarations
-                .get(idx + 1)
-                .expect("var_init.declarations.len() check above ensures this");
-            let BindingPattern::BindingIdentifier(de_id) = &de_a.id else { return };
-            if de_id.name != a_id_name {
-                return;
-            }
-            if !matches!(&de_a.init, Some(Expression::NumericLiteral(n)) if n.value == offset) {
-                return;
-            }
-            de_id.symbol_id()
+        let reference_count = |symbol| ctx.scoping().get_resolved_reference_ids(symbol).len();
+        let matches_offset = |expr: &Expression<'a>| {
+            let Expression::NumericLiteral(number) = expr else { return false };
+            number.value == offset
         };
+        let index_decl = &var_init.declarations[array_index + 1];
+        let BindingPattern::BindingIdentifier(index_id) = &index_decl.id else { return };
+        if index_id.name != index.name
+            || reference_count(index_id.symbol_id()) != 4
+            || !index_decl.init.as_ref().is_some_and(matches_offset)
+        {
+            return;
+        }
 
         // Check `r = Array(e > 1 ? e - 1 : 0)`, or `r = []`
-        let r_id_pat_with_info = {
-            let de_r = var_init
-                .declarations
-                .get_mut(idx)
-                .expect("var_init.declarations.len() check above ensures this");
-            match &de_r.init {
-                // Array(e > 1 ? e - 1 : 0) or Array(e)
-                Some(Expression::CallExpression(call)) => {
-                    let Expression::Identifier(id) = &call.callee else { return };
-                    if id.name != "Array" || !ctx.is_global_reference(id) {
-                        return;
+        let array_decl = &mut var_init.declarations[array_index];
+        let BindingPattern::BindingIdentifier(array_id) = &array_decl.id else { return };
+        if array_id.name != array.name {
+            return;
+        }
+        let Some(array_init) = &mut array_decl.init else { return };
+        let length_reads = match &*array_init {
+            Expression::ArrayExpression(literal) if literal.elements.is_empty() => 0,
+            Expression::CallExpression(call) if ctx.is_global_expr("Array", &call.callee) => {
+                let Some(length) = length else { return };
+                let matches_length = |expr: &Expression<'a>, operator| {
+                    let Expression::BinaryExpression(binary) = expr else { return false };
+                    binary.operator == operator
+                        && binary.left.is_specific_id(length.name)
+                        && matches_offset(&binary.right)
+                };
+                match call.arguments.as_slice() {
+                    [Argument::Identifier(id)] if offset == 0.0 && id.name == length.name => 1,
+                    [Argument::ConditionalExpression(cond)]
+                        if matches_length(&cond.test, BinaryOperator::GreaterThan)
+                            && matches_length(&cond.consequent, BinaryOperator::Subtraction)
+                            && cond.alternate.is_number_0() =>
+                    {
+                        2
                     }
-                    if call.arguments.len() != 1 {
-                        return;
-                    }
-                    let Some((e_id_name, _)) = e_id_info else { return };
-                    let Some(arg_expr) = call.arguments[0].as_expression() else { return };
-                    let result = verify_array_arg(arg_expr, e_id_name, offset);
-                    if result == VerifyArrayArgResult::Invalid {
-                        return;
-                    }
-                    e_ref_count += if result == VerifyArrayArgResult::WithOffset { 2 } else { 1 };
+                    _ => return,
                 }
-                Some(Expression::ArrayExpression(arr)) => {
-                    if !arr.elements.is_empty() {
-                        return;
-                    }
-                }
-                _ => return,
             }
-            let BindingPattern::BindingIdentifier(de_id) = &de_r.id else { return };
-            if de_id.name != r_id_name {
-                return;
-            }
-            let de_id_symbol_id = de_id.symbol_id();
-            (&mut de_r.id, de_id_symbol_id)
+            _ => return,
         };
-
-        // bail out if `e` or `a` is used outside the for-loop
+        if let Some(length) = length
+            && ctx.scoping().get_reference(length.reference_id()).symbol_id().map(reference_count)
+                != Some(1 + length_reads)
         {
-            if let Some((_, e_id_symbol_id)) = e_id_info
-                && e_id_symbol_id.is_none_or(|id| {
-                    ctx.scoping().get_resolved_references(id).count() != e_ref_count
-                })
-            {
-                return;
-            }
-            if ctx.scoping().get_resolved_references(a_id_symbol_id).count() != a_ref_count {
-                return;
-            }
+            return;
         }
 
         // Build `var r = [...arguments]` (with optional `.slice(offset)`) and drop test/update/body.
 
-        let r_id_pat = {
-            let (r_id, de_id_symbol_id) = r_id_pat_with_info;
-            // `var r = [...arguments]` / `var r = [...arguments].slice(n)` is not needed
-            // if r is not used by other places because `[...arguments]` does not have a sideeffect
-            // `r` is used once in the for-loop (assignment for each index)
-            (ctx.scoping().get_resolved_references(de_id_symbol_id).count() > 1)
-                .then(|| r_id.take_in(ctx))
-        };
-
-        if let Some(r_id_pat) = r_id_pat {
+        // `r` is used once in the for-loop (assignment for each index)
+        let keep_array = reference_count(array_id.symbol_id()) > 1;
+        if keep_array {
             let base_arr = Expression::new_array_expression(
                 SPAN,
                 [ArrayExpressionElement::new_spread_element(
@@ -1007,10 +869,9 @@ impl<'a> PeepholeOptimizations {
             );
             // wrap with `.slice(offset)`
             let arr = if offset > 0.0 {
-                let obj = base_arr;
                 let callee = Expression::new_static_member_expression(
                     SPAN,
-                    obj,
+                    base_arr,
                     IdentifierName::new(SPAN, "slice", ctx),
                     false,
                     ctx,
@@ -1019,7 +880,7 @@ impl<'a> PeepholeOptimizations {
                     SPAN,
                     callee,
                     None,
-                    [Argument::new_numeric_literal(SPAN, offset, None, NumberBase::Decimal, ctx)],
+                    [Argument::new_numeric_literal(SPAN, offset, None, ctx)],
                     false,
                     ctx,
                 )
@@ -1027,22 +888,17 @@ impl<'a> PeepholeOptimizations {
                 base_arr
             };
 
-            let new_decl = VariableDeclarator::new(SPAN, r_id_pat, None, Some(arr), false, ctx);
-            // Drop only the copy-loop declarators. Siblings remain in the `var` statement.
-            // Walk removed declarators so refs inside them reach `PassChanges`.
-            for decl in var_init.declarations.drain(leading_var_count..pattern_end) {
-                ctx.drop_variable_declarator(&decl);
-            }
-            var_init.declarations.insert(leading_var_count, new_decl);
-        } else {
-            // The copied array is unused, but sibling declarations still need to survive.
-            for decl in var_init.declarations.drain(leading_var_count..pattern_end) {
-                ctx.drop_variable_declarator(&decl);
-            }
-            // Avoid invalid `for (var; 0;)` when no siblings remain.
-            if var_init.declarations.is_empty() {
-                for_stmt.init = None;
-            }
+            ctx.replace_expression(array_init, arr);
+            var_init.declarations.swap(leading_var_count, array_index);
+        }
+        // Drop only the copy-loop declarators. Siblings remain in the `var` statement.
+        let drop_start = leading_var_count + usize::from(keep_array);
+        for decl in var_init.declarations.drain(drop_start..pattern_end) {
+            ctx.drop_variable_declarator(&decl);
+        }
+        // Avoid invalid `for (var; 0;)` when no siblings remain.
+        if var_init.declarations.is_empty() {
+            for_stmt.init = None;
         }
         if let Some(old) = for_stmt.test.take() {
             ctx.drop_expression(&old);
@@ -1080,30 +936,10 @@ impl<'a> PeepholeOptimizations {
 
     /// Remove `void 0` from a non-delegating `yield`.
     /// `yield void 0` -> `yield`
-    pub fn substitute_yield_expression(expr: &mut YieldExpression<'a>) {
-        if !expr.delegate && expr.argument.as_ref().is_some_and(Expression::is_void_0) {
-            expr.argument = None;
-        }
-    }
-
-    fn compress_variable_declarator(
-        decl: &mut VariableDeclarator<'a>,
-        kind: VariableDeclarationKind,
-        ctx: &mut TraverseCtx<'a>,
-    ) {
-        // Destructuring Pattern has error throwing side effect.
-        if matches!(
-            kind,
-            VariableDeclarationKind::Const
-                | VariableDeclarationKind::Using
-                | VariableDeclarationKind::AwaitUsing
-        ) || decl.id.is_destructuring_pattern()
-        {
-            return;
-        }
-        if !kind.is_var()
-            && decl.init.as_ref().is_some_and(|init| ctx.is_expression_undefined(init))
-            && let Some(old) = decl.init.take()
+    pub fn substitute_yield_expression(expr: &mut YieldExpression<'a>, ctx: &mut TraverseCtx<'a>) {
+        if !expr.delegate
+            && expr.argument.as_ref().is_some_and(Expression::is_void_0)
+            && let Some(old) = expr.argument.take()
         {
             ctx.drop_expression(&old);
         }
@@ -1128,90 +964,45 @@ impl<'a> PeepholeOptimizations {
             return;
         }
         let span = e.span;
-        let args = &mut e.arguments;
-        let arg = match args.get_mut(0) {
-            None => None,
-            Some(arg) => match arg.as_expression_mut() {
-                Some(arg) => Some(arg),
-                None => return,
-            },
+        let arg = match e.arguments.as_mut_slice() {
+            [] => None,
+            [arg] if !arg.is_spread() => Some(arg.to_expression_mut()),
+            _ => return,
         };
-        let changed = match name {
+        let replacement = match (name, arg) {
             // `Boolean(a)` -> `!!(a)`
             // http://www.ecma-international.org/ecma-262/6.0/index.html#sec-boolean-constructor-boolean-value
             // and
             // http://www.ecma-international.org/ecma-262/6.0/index.html#sec-logical-not-operator-runtime-semantics-evaluation
-            "Boolean" => match arg {
-                None => Some(Expression::new_boolean_literal(span, false, ctx)),
-                Some(arg) => {
-                    let mut arg = arg.take_in(ctx);
-                    Self::minimize_expression_in_boolean_context(&mut arg, ctx);
-                    let arg =
-                        Expression::new_unary_expression(span, UnaryOperator::LogicalNot, arg, ctx);
-                    Some(Self::minimize_not(span, arg, ctx, false))
-                }
-            },
-            "String" => {
-                match arg {
-                    // `String()` -> `''`
-                    None => Some(Expression::new_string_literal(span, "", None, ctx)),
-                    Some(arg) => arg
-                        .evaluate_value_to_string(ctx)
-                        .filter(|_| !arg.may_have_side_effects(ctx))
-                        .map(|s| ctx.value_to_expr(e.span, ConstantValue::String(s))),
-                }
+            ("Boolean", None) => Expression::new_boolean_literal(span, false, ctx),
+            ("Boolean", Some(arg)) => {
+                let mut arg = arg.take_in(ctx);
+                Self::minimize_expression_in_boolean_context(&mut arg, ctx);
+                let arg =
+                    Expression::new_unary_expression(span, UnaryOperator::LogicalNot, arg, ctx);
+                Self::minimize_not(span, arg, ctx, false)
             }
-            "Number" => Some(Expression::new_numeric_literal(
-                span,
-                match arg {
-                    None => 0.0,
-                    Some(arg) => {
-                        match arg.to_number(ctx).filter(|_| !arg.may_have_side_effects(ctx)) {
-                            Some(n) => n,
-                            None => return,
-                        }
-                    }
-                },
-                None,
-                NumberBase::Decimal,
-                ctx,
-            )),
-            // `BigInt(1n)` -> `1n`
-            "BigInt" => match arg {
-                None => None,
-                Some(arg) => arg.is_big_int_literal().then(|| arg.take_in(ctx)),
-            },
-            _ => None,
+            ("String", None) => Expression::new_string_literal(span, "", None, ctx),
+            ("String", Some(arg)) => {
+                let Some(value) =
+                    arg.evaluate_value_to_string(ctx).filter(|_| !arg.may_have_side_effects(ctx))
+                else {
+                    return;
+                };
+                ctx.value_to_expr(span, ConstantValue::String(value))
+            }
+            ("Number", None) => Expression::new_number_0(span, ctx),
+            ("Number", Some(arg)) => {
+                let Some(value) = arg.to_number(ctx).filter(|_| !arg.may_have_side_effects(ctx))
+                else {
+                    return;
+                };
+                Expression::new_numeric_literal(span, value, None, ctx)
+            }
+            ("BigInt", Some(arg)) if arg.is_big_int_literal() => arg.take_in(ctx),
+            _ => return,
         };
-        if let Some(changed) = changed {
-            ctx.replace_expression(expr, changed);
-        }
-    }
-
-    /// Fold `Object` or `Array` constructor
-    fn get_fold_constructor_name(
-        callee: &Expression<'a>,
-        ctx: &TraverseCtx<'a>,
-    ) -> Option<&'a str> {
-        match callee {
-            Expression::StaticMemberExpression(e) => {
-                if !e.object.is_specific_id("window") {
-                    return None;
-                }
-                Some(e.property.name.as_str())
-            }
-            Expression::Identifier(ident) => {
-                let name = ident.name.as_str();
-                if !matches!(name, "Object" | "Array") {
-                    return None;
-                }
-                if !ctx.is_global_reference(ident) {
-                    return None;
-                }
-                Some(name)
-            }
-            _ => None,
-        }
+        ctx.replace_expression(expr, replacement);
     }
 
     /// `window.Object()`, `new Object()`, `Object()`  -> `{}`
@@ -1220,118 +1011,80 @@ impl<'a> PeepholeOptimizations {
         expr: &mut Expression<'a>,
         ctx: &mut TraverseCtx<'a>,
     ) {
-        let callee = match expr {
-            Expression::NewExpression(e) => &e.callee,
-            Expression::CallExpression(e) => &e.callee,
-            _ => return,
-        };
-        let Some(name) = Self::get_fold_constructor_name(callee, ctx) else { return };
-        let (span, args, is_new_expr) = match expr {
-            Expression::NewExpression(e) => {
-                let NewExpression { span, arguments, .. } = e.as_mut();
-                (span, arguments, true)
+        let (span, callee, args, is_new) = match expr {
+            Expression::NewExpression(new) => {
+                let new = new.as_mut();
+                (new.span, &new.callee, &mut new.arguments, true)
             }
-            Expression::CallExpression(e) => {
-                let CallExpression { span, arguments, .. } = e.as_mut();
-                (span, arguments, false)
+            Expression::CallExpression(call) => {
+                let call = call.as_mut();
+                (call.span, &call.callee, &mut call.arguments, false)
             }
             _ => return,
         };
-        match name {
-            "Object" if args.is_empty() => {
-                let new_value = Expression::new_object_expression(*span, [], ctx);
-                ctx.replace_expression(expr, new_value);
+        let name = match callee {
+            Expression::StaticMemberExpression(member)
+                if ctx.is_global_expr("window", &member.object) =>
+            {
+                member.property.name.as_str()
             }
-            "Array" => {
-                // `new Array` -> `[]`
-                if args.is_empty() {
-                    let new_value = Expression::new_array_expression(*span, [], ctx);
-                    ctx.replace_expression(expr, new_value);
-                } else if args.len() == 1 {
-                    let Some(arg) = args[0].as_expression_mut() else { return };
-                    // `new Array(0)` -> `[]`
-                    if arg.is_number_0() {
-                        let new_value = Expression::new_array_expression(*span, [], ctx);
-                        ctx.replace_expression(expr, new_value);
-                    }
-                    // `new Array(8)` -> `Array(8)`
-                    else if let Expression::NumericLiteral(n) = arg {
-                        // new Array(2) -> `[,,]`
-                        // this does not work with IE8 and below
-                        // learned from https://github.com/babel/minify/pull/45
-                        #[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-                        if n.value.fract() == 0.0 {
-                            let n_int = n.value as usize;
-                            if (1..=6).contains(&n_int) {
-                                let elisions = repeat_with(|| {
-                                    ArrayExpressionElement::new_elision(n.span, ctx)
-                                })
-                                .take(n_int);
-                                let new_value = Expression::new_array_expression(
-                                    *span,
-                                    ArenaVec::from_iter_in(elisions, ctx),
-                                    ctx,
-                                );
-                                ctx.replace_expression(expr, new_value);
-                                return;
-                            }
-                        }
-                        if is_new_expr {
-                            ctx.replace_expression_with(
-                                expr,
-                                Self::transform_new_expr_to_call_expr,
-                            );
-                        }
-                    }
-                    // `new Array(literal)` -> `[literal]`
-                    else if arg.is_literal() || matches!(arg, Expression::ArrayExpression(_)) {
-                        let new_value = Expression::new_array_expression(
-                            *span,
-                            [ArrayExpressionElement::from(arg.take_in(ctx))],
-                            ctx,
-                        );
-                        ctx.replace_expression(expr, new_value);
-                    }
-                    // `new Array(x)` -> `Array(x)`
-                    else if is_new_expr {
+            Expression::Identifier(id)
+                if matches!(id.name.as_str(), "Array" | "Object")
+                    && ctx.is_global_reference(id) =>
+            {
+                id.name.as_str()
+            }
+            _ => return,
+        };
+        let replacement = match (name, args.as_mut_slice()) {
+            ("Object", []) => Expression::new_object_expression(span, [], ctx),
+            ("Array", []) => Expression::new_array_expression(span, [], ctx),
+            ("Array", [arg]) => {
+                let Some(arg) = arg.as_expression_mut() else { return };
+                // new Array(2) -> `[,,]`
+                // this does not work with IE8 and below
+                // learned from https://github.com/babel/minify/pull/45
+                if let Expression::NumericLiteral(number) = arg
+                    && let Some(length @ 0..=6) = number.value.to_integer_index()
+                {
+                    let holes =
+                        repeat_with(|| ArrayExpressionElement::new_elision(number.span, ctx))
+                            .take(length as usize);
+                    Expression::new_array_expression(span, ArenaVec::from_iter_in(holes, ctx), ctx)
+                } else if !arg.is_number()
+                    && (arg.is_literal() || matches!(arg, Expression::ArrayExpression(_)))
+                {
+                    Expression::new_array_expression(
+                        span,
+                        [ArrayExpressionElement::from(arg.take_in(ctx))],
+                        ctx,
+                    )
+                } else {
+                    if is_new {
                         ctx.replace_expression_with(expr, Self::transform_new_expr_to_call_expr);
                     }
-                } else {
-                    // `Array` has special length-constructor behavior only when it receives
-                    // exactly one argument. See
-                    // <https://tc39.es/ecma262/#sec-array-constructor-array>. If a call contains
-                    // spread arguments, we can still fold it to an array literal once we have two
-                    // non-spread arguments, because the final argument count is guaranteed to be
-                    // at least 2 regardless of how many values the spreads produce. With fewer
-                    // than two non-spread arguments, a spread may produce 0 values and expose the
-                    // single-argument special case, e.g. `Array(foo, ...[])`.
-                    let mut has_spread = false;
-                    let mut non_spread_count = 0;
-                    for arg in args.iter() {
-                        if arg.is_spread() {
-                            has_spread = true;
-                        } else {
-                            non_spread_count += 1;
-                        }
-                        if has_spread && non_spread_count >= 2 {
-                            break;
-                        }
-                    }
-                    if has_spread && non_spread_count < 2 {
-                        return;
-                    }
-
-                    // `new Array(1, 2, ...xs)` -> `[1, 2, ...xs]`
-                    let elements = ArenaVec::from_iter_in(
-                        args.iter_mut().map(|arg| ArrayExpressionElement::from(arg.take_in(ctx))),
-                        ctx,
-                    );
-                    let new_value = Expression::new_array_expression(*span, elements, ctx);
-                    ctx.replace_expression(expr, new_value);
+                    return;
                 }
             }
-            _ => {}
-        }
+            ("Array", args) => {
+                // `Array` has special length-constructor behavior only when it receives
+                // exactly one argument. See
+                // <https://tc39.es/ecma262/#sec-array-constructor-array>. If a call contains
+                // spread arguments, we can still fold it to an array literal once we have two
+                // non-spread arguments, because the final argument count is guaranteed to be
+                // at least 2 regardless of how many values the spreads produce. With fewer
+                // than two non-spread arguments, a spread may produce 0 values and expose the
+                // single-argument special case, e.g. `Array(foo, ...[])`.
+                if args.iter().filter(|arg| !arg.is_spread()).nth(1).is_none() {
+                    return;
+                }
+                let elements =
+                    args.iter_mut().map(|arg| ArrayExpressionElement::from(arg.take_in(ctx)));
+                Expression::new_array_expression(span, ArenaVec::from_iter_in(elements, ctx), ctx)
+            }
+            _ => return,
+        };
+        ctx.replace_expression(expr, replacement);
     }
 
     /// `new Error()` -> `Error()` (also for NativeErrors)
@@ -1372,26 +1125,38 @@ impl<'a> PeepholeOptimizations {
         if let ChainElement::CallExpression(call_expr) = &mut expr.expression {
             // `window.Object?.()` -> `Object?.()`
             if call_expr.arguments.is_empty()
-                && call_expr
-                    .callee
-                    .as_member_expression()
-                    .is_some_and(|mem_expr| mem_expr.is_specific_member_access("window", "Object"))
+                && let Some(member) = call_expr.callee.as_member_expression()
+                && member.static_property_name().is_some_and(|name| name == "Object")
+                && ctx.is_global_expr("window", member.object())
+                && ctx
+                    .scoping()
+                    .find_binding(ctx.current_scope_id(), static_ident!("Object"))
+                    .is_none()
             {
                 let object = static_ident!("Object");
-                let reference_id = ctx.create_unbound_reference(object, ReferenceFlags::Read);
-                let new_callee = Expression::new_identifier_with_reference_id(
-                    call_expr.callee.span(),
-                    object,
-                    reference_id,
-                    ctx,
-                );
+                let new_callee = ctx.new_read_identifier(call_expr.callee.span(), object, None);
                 ctx.replace_expression(&mut call_expr.callee, new_callee);
             }
         }
     }
 
     pub fn substitute_template_literal(expr: &mut Expression<'a>, ctx: &mut TraverseCtx<'a>) {
-        let Expression::TemplateLiteral(t) = &*expr else { return };
+        let Expression::TemplateLiteral(t) = expr else { return };
+        // Tagged templates have observable raw text and do not reach this expression pass.
+        if !t.expressions.is_empty() {
+            for quasi in &mut t.quasis {
+                if !quasi.value.raw.contains('\\') {
+                    continue;
+                }
+                let Some(cooked) = quasi.value.cooked else { continue };
+                if !Self::is_escaped_template_literal_shorter(cooked, quasi.value.raw.len()) {
+                    continue;
+                }
+                let raw = Self::escape_string_for_template_literal(cooked);
+                quasi.value.raw = Str::from_cow_in(&raw, ctx);
+                ctx.notice_change();
+            }
+        }
         if t.may_have_side_effects(ctx) {
             return;
         }
@@ -1404,40 +1169,39 @@ impl<'a> PeepholeOptimizations {
     }
 
     // <https://github.com/swc-project/swc/blob/4e2dae558f60a9f5c6d2eac860743e6c0b2ec562/crates/swc_ecma_minifier/src/compress/pure/properties.rs>
-    fn try_compress_property_key(
-        key: &mut PropertyKey<'a>,
-        computed: &mut bool,
-        ctx: &mut TraverseCtx<'a>,
-    ) {
+    fn try_compress_property_key(key: &mut PropertyKey<'a>, ctx: &mut TraverseCtx<'a>) {
         match key {
             // `-2`, `-0`, `Infinity` and `NaN` are not valid literal keys, so they keep their brackets.
-            PropertyKey::NumericLiteral(n)
-                if *computed && n.value.is_finite() && n.value.is_sign_positive() =>
-            {
-                // Bool field flip on an existing AST node, not a slot replacement.
-                *computed = false;
+            PropertyKey::NumericLiteral(n) if n.value.is_finite() && n.value.is_sign_positive() => {
+                key.replace_with(|key| {
+                    let PropertyKey::NumericLiteral(n) = key else { unreachable!() };
+                    PropertyKey::StaticNumericLiteral(n)
+                });
+                ctx.notice_change();
             }
-            PropertyKey::StringLiteral(s) => {
-                // Bool field flip on an existing AST node, not a slot replacement.
-                *computed = false;
+            PropertyKey::StringLiteral(s) | PropertyKey::StaticStringLiteral(s) => {
                 // A key with a lone surrogate is neither an identifier name nor a number.
-                let Some(value) = s.value.as_str() else { return };
-                if is_identifier_name_patched(value) {
-                    let new_key = PropertyKey::new_static_identifier(s.span, value, ctx);
-                    ctx.replace_property_key(key, new_key);
-                    return;
+                if let Some(value) = s.value.as_str() {
+                    if is_identifier_name_patched(value) {
+                        let new_key = PropertyKey::new_static_identifier(s.span, value, ctx);
+                        ctx.replace_property_key(key, new_key);
+                        return;
+                    }
+                    if let Some(value) = TraverseCtx::string_to_equivalent_number_value(value)
+                        && value >= 0.0
+                    {
+                        let new_key =
+                            PropertyKey::new_static_numeric_literal(s.span, value, None, ctx);
+                        ctx.replace_property_key(key, new_key);
+                        return;
+                    }
                 }
-                if let Some(value) = TraverseCtx::string_to_equivalent_number_value(value)
-                    && value >= 0.0
-                {
-                    let new_key = PropertyKey::new_numeric_literal(
-                        s.span,
-                        value,
-                        None,
-                        NumberBase::Decimal,
-                        ctx,
-                    );
-                    ctx.replace_property_key(key, new_key);
+                if key.is_computed() {
+                    key.replace_with(|key| {
+                        let PropertyKey::StringLiteral(s) = key else { unreachable!() };
+                        PropertyKey::StaticStringLiteral(s)
+                    });
+                    ctx.notice_change();
                 }
             }
             _ => {}
@@ -1447,51 +1211,47 @@ impl<'a> PeepholeOptimizations {
     // `foo(...[1,2,3])` -> `foo(1,2,3)`
     // `new Foo(...[1,2,3])` -> `new Foo(1,2,3)`
     fn try_flatten_arguments(args: &mut ArenaVec<'a, Argument<'a>>, ctx: &mut TraverseCtx<'a>) {
-        let (new_size, should_fold) =
-            args.iter().fold((0, false), |(mut new_size, mut should_fold), arg| {
-                new_size += if let Argument::SpreadElement(spread_el) = arg {
-                    if let Expression::ArrayExpression(array_expr) = &spread_el.argument {
-                        should_fold = true;
-                        array_expr.elements.len()
-                    } else {
-                        1
-                    }
-                } else {
-                    1
-                };
+        Self::flatten_spreads(args, ctx, |arg| {
+            let Argument::SpreadElement(spread) = arg else { return None };
+            let Expression::ArrayExpression(array) = &mut spread.argument else { return None };
+            Some(&mut array.elements)
+        });
+    }
 
-                (new_size, should_fold)
-            });
-        if !should_fold {
+    fn flatten_spreads<Item: From<Argument<'a>>>(
+        items: &mut ArenaVec<'a, Item>,
+        ctx: &mut TraverseCtx<'a>,
+        spread_elements: impl Fn(&mut Item) -> Option<&mut ArenaVec<'a, ArrayExpressionElement<'a>>>,
+    ) {
+        let mut size = items.len();
+        let mut changed = false;
+        for item in &mut *items {
+            if let Some(elements) = spread_elements(item) {
+                size = size - 1 + elements.len();
+                changed = true;
+            }
+        }
+        if !changed {
             return;
         }
 
-        let old_args = std::mem::replace(args, ArenaVec::with_capacity_in(new_size, ctx));
-        let new_args = args;
-
-        for arg in old_args {
-            if let Argument::SpreadElement(spread_el) = arg {
-                let SpreadElement { span, argument, .. } = spread_el.unbox();
-                if let Expression::ArrayExpression(array_expr) = argument {
-                    for el in array_expr.unbox().elements {
-                        match el {
-                            ArrayExpressionElement::SpreadElement(spread_el) => {
-                                let SpreadElement { span, argument, .. } = spread_el.unbox();
-                                new_args.push(Argument::new_spread_element(span, argument, ctx));
-                            }
-                            ArrayExpressionElement::Elision(elision) => {
-                                new_args.push(Expression::new_void_0(elision.span, ctx).into());
-                            }
-                            match_expression!(ArrayExpressionElement) => {
-                                new_args.push(el.into_expression().into());
-                            }
-                        }
+        let old_items = std::mem::replace(items, ArenaVec::with_capacity_in(size, ctx));
+        for mut item in old_items {
+            let Some(elements) = spread_elements(&mut item) else {
+                items.push(item);
+                continue;
+            };
+            for element in elements.drain(..) {
+                let arg = match element {
+                    ArrayExpressionElement::SpreadElement(spread) => {
+                        Argument::SpreadElement(spread)
                     }
-                } else {
-                    new_args.push(Argument::new_spread_element(span, argument, ctx));
-                }
-            } else {
-                new_args.push(arg);
+                    ArrayExpressionElement::Elision(hole) => {
+                        Expression::new_void_0(hole.span, ctx).into()
+                    }
+                    match_expression!(ArrayExpressionElement) => element.into_expression().into(),
+                };
+                items.push(arg.into());
             }
         }
         ctx.notice_change();
@@ -1541,10 +1301,7 @@ impl<'a> PeepholeOptimizations {
         if inner_call.optional || inner_call.arguments.len() != 1 {
             return;
         }
-        let Expression::Identifier(callee) = &inner_call.callee else {
-            return;
-        };
-        if callee.name != "Object" || !ctx.is_global_reference(callee) {
+        if !ctx.is_global_expr("Object", &inner_call.callee) {
             return;
         }
 
@@ -1593,7 +1350,10 @@ impl<'a> PeepholeOptimizations {
     }
 
     /// `new Int8Array(0)` -> `new Int8Array()` (also for other TypedArrays)
-    pub fn substitute_typed_array_constructor(e: &mut NewExpression<'a>, ctx: &TraverseCtx<'a>) {
+    pub fn substitute_typed_array_constructor(
+        e: &mut NewExpression<'a>,
+        ctx: &mut TraverseCtx<'a>,
+    ) {
         let Expression::Identifier(ident) = &e.callee else { return };
         let name = ident.name.as_str();
         if !is_typed_array_constructor(name) || !ctx.is_global_reference(ident) {
@@ -1603,19 +1363,15 @@ impl<'a> PeepholeOptimizations {
             && e.arguments[0].as_expression().is_some_and(Expression::is_number_0)
         {
             e.arguments.clear();
+            ctx.notice_change();
         }
     }
 
     /// Transforms boolean expression `true` => `!0` `false` => `!1`.
     pub fn substitute_boolean(expr: &mut Expression<'a>, ctx: &mut TraverseCtx<'a>) {
         let Expression::BooleanLiteral(lit) = expr else { return };
-        let num = Expression::new_numeric_literal(
-            lit.span,
-            if lit.value { 0.0 } else { 1.0 },
-            None,
-            NumberBase::Decimal,
-            ctx,
-        );
+        let num =
+            Expression::new_numeric_literal(lit.span, if lit.value { 0.0 } else { 1.0 }, None, ctx);
         let new_value =
             Expression::new_unary_expression(lit.span, UnaryOperator::LogicalNot, num, ctx);
         ctx.replace_expression(expr, new_value);
@@ -1637,57 +1393,14 @@ impl<'a> PeepholeOptimizations {
             return;
         };
 
-        let (new_size, should_fold) =
-            array.elements.iter().fold((0, false), |(mut new_size, mut should_fold), arg| {
-                new_size += if let ArrayExpressionElement::SpreadElement(spread_el) = arg {
-                    if let Expression::ArrayExpression(array_expr) = &spread_el.argument
-                        && array_expr
-                            .elements
-                            .iter()
-                            .filter(|inner_el| inner_el.is_elision())
-                            .count()
-                            < 2
-                    {
-                        should_fold = true;
-                        array_expr.elements.len()
-                    } else {
-                        1
-                    }
-                } else {
-                    1
-                };
-
-                (new_size, should_fold)
-            });
-        if !should_fold {
-            return;
-        }
-
-        let old_elements =
-            std::mem::replace(&mut array.elements, ArenaVec::with_capacity_in(new_size, ctx));
-        let new_elements = &mut array.elements;
-
-        for elem in old_elements {
-            if let ArrayExpressionElement::SpreadElement(mut spread_el) = elem {
-                if let Expression::ArrayExpression(array_expr) = &mut spread_el.argument
-                    && array_expr.elements.iter().filter(|inner_el| inner_el.is_elision()).count()
-                        < 2
-                {
-                    for inner_el in array_expr.elements.drain(..) {
-                        if let ArrayExpressionElement::Elision(elision) = inner_el {
-                            new_elements.push(Expression::new_void_0(elision.span, ctx).into());
-                        } else {
-                            new_elements.push(inner_el);
-                        }
-                    }
-                } else {
-                    new_elements.push(ArrayExpressionElement::SpreadElement(spread_el));
-                }
-            } else {
-                new_elements.push(elem);
+        Self::flatten_spreads(&mut array.elements, ctx, |element| {
+            let ArrayExpressionElement::SpreadElement(spread) = element else { return None };
+            let Expression::ArrayExpression(inner) = &mut spread.argument else { return None };
+            if inner.elements.iter().filter(|item| item.is_elision()).nth(1).is_some() {
+                return None;
             }
-        }
-        ctx.notice_change();
+            Some(&mut inner.elements)
+        });
     }
 
     /// Transforms long array expression with string literals to `"str1,str2".split(',')`
@@ -1767,7 +1480,7 @@ impl<'a> PeepholeOptimizations {
         DELIMITERS.into_iter().find(|&delimiter| strings.clone().all(|s| !s.contains(delimiter)))
     }
 
-    pub fn substitute_catch_clause(catch: &mut CatchClause<'a>, ctx: &TraverseCtx<'a>) {
+    pub fn substitute_catch_clause(catch: &mut CatchClause<'a>, ctx: &mut TraverseCtx<'a>) {
         if ctx.supports_feature(ESFeature::ES2019OptionalCatchBinding)
             && let Some(param) = &catch.param
             && let BindingPattern::BindingIdentifier(ident) = &param.pattern
@@ -1781,6 +1494,7 @@ impl<'a> PeepholeOptimizations {
             && !Self::catch_body_has_same_name_var(&catch.body, ident.name)
         {
             catch.param = None;
+            ctx.notice_change();
         }
     }
 
@@ -1839,224 +1553,6 @@ impl<'a> PeepholeOptimizations {
         })
     }
 
-    /// Whether the expression's result will be discarded — bare expression
-    /// statement, or the init of a `var`/`let`/`const` whose binding is unused
-    /// by count. Used by the IIFE inliner to short-circuit
-    /// pure-annotated IIFEs to `void 0` so they drop regardless of body shape,
-    /// and to allow `(async () => {})()` / `(function* () {})()` (whose return
-    /// value isn't a meaningful result) to collapse in those positions too.
-    /// Fixes <https://github.com/oxc-project/oxc/issues/17480>.
-    fn is_expression_result_unused(ctx: &TraverseCtx<'a>) -> bool {
-        match ctx.parent() {
-            Ancestor::ExpressionStatementExpression(_) => true,
-            Ancestor::VariableDeclaratorInit(decl) => {
-                if !Self::can_remove_unused_declarators(ctx) {
-                    return false;
-                }
-                // `using` runs `[Symbol.dispose]` at scope exit.
-                let Ancestor::VariableDeclarationDeclarations(declaration) = ctx.ancestor(1) else {
-                    unreachable!();
-                };
-                if declaration.kind().is_using() {
-                    return false;
-                }
-                let BindingPattern::BindingIdentifier(ident) = decl.id() else {
-                    return false;
-                };
-                Self::symbol_is_unused_by_count(ident.symbol_id(), ctx)
-            }
-            _ => false,
-        }
-    }
-
-    /// Optimizes the usage of Immediately Invoked Function Expressions (IIFEs)
-    /// within the given expression and context by performing various substitutions
-    /// to clean up and simplify the code.
-    ///
-    /// - Replaces empty IIFEs (e.g., `(() => {})()` or `(function() {})()`) with the value `undefined`.
-    /// - Simplifies single-expression non-async arrow function IIFEs (e.g., `(() => foo())()` to `foo()`).
-    /// - Converts arrow function IIFEs that return void or execute one expression
-    ///   (e.g., `(() => { foo() })()` or `(() => { return foo() })()`) into simpler expressions.
-    pub fn substitute_iife_call(e: &mut Expression<'a>, ctx: &mut TraverseCtx<'a>) {
-        let Expression::CallExpression(call_expr) = e else { return };
-
-        if !call_expr.callee.is_function() {
-            return;
-        }
-
-        if !call_expr.arguments.is_empty() {
-            Self::substitute_empty_body_iife_call_with_args(e, ctx);
-            return;
-        }
-
-        let is_empty_iife = match &call_expr.callee {
-            Expression::FunctionExpression(f) => {
-                f.params.is_empty()
-                    && f.params
-                        .rest
-                        .as_ref()
-                        .is_none_or(|rest| rest.rest.argument.is_binding_identifier())
-                    && f.body.as_ref().is_some_and(|body| body.is_empty())
-                    // ignore async/generator if a return value is not used
-                    && ((!f.r#async && !f.generator) || Self::is_expression_result_unused(ctx))
-            }
-            Expression::ArrowFunctionExpression(f) => {
-                f.params.is_empty()
-                    && f.params
-                        .rest
-                        .as_ref()
-                        .is_none_or(|rest| rest.rest.argument.is_binding_identifier())
-                    && f.body.is_empty()
-                    // ignore async if a return value is not used
-                    && (!f.r#async || Self::is_expression_result_unused(ctx))
-            }
-            _ => false,
-        };
-
-        if is_empty_iife {
-            // Replace "(() => {})()" with "undefined"
-            // Replace "(function () => { return })()" with "undefined"
-            let new_value = Expression::new_void_0(call_expr.span, ctx);
-            ctx.replace_expression(e, new_value);
-            return;
-        }
-
-        // The callee here is always a function/arrow literal, so
-        // `manual_pure_functions` (which matches named paths like `styled`)
-        // can never apply — only an explicit `/* @__PURE__ */` annotation can.
-        let is_pure = call_expr.pure && ctx.annotations();
-
-        if let Expression::ArrowFunctionExpression(f) = &mut call_expr.callee
-            && !f.r#async
-            && !f.params.has_parameter()
-        {
-            if let Some(expr) = f.get_expression_mut() {
-                // Replace "(() => foo())()" with "foo()"
-                let new_value = if is_pure && Self::is_expression_result_unused(ctx) {
-                    Expression::new_void_0(call_expr.span, ctx)
-                } else if let Some(taken) = Self::try_take_iife_body(expr, is_pure, ctx) {
-                    // Replace "(() => o.f)()()" with "(0, o.f)()"
-                    Self::preserve_indirect_access_if_needed(call_expr.span, taken, ctx)
-                } else {
-                    return;
-                };
-                ctx.replace_expression(e, new_value);
-                return;
-            }
-            let Some(body) = f.get_function_body_mut() else { return };
-            if body.statements.len() != 1 || !body.directives.is_empty() {
-                return;
-            }
-            match &mut body.statements[0] {
-                Statement::ExpressionStatement(expr_stmt) => {
-                    // Replace "(() => { foo() })()" with "(foo(), undefined)"
-                    let new_value = if is_pure && Self::is_expression_result_unused(ctx) {
-                        Expression::new_void_0(call_expr.span, ctx)
-                    } else if let Some(taken) =
-                        Self::try_take_iife_body(&mut expr_stmt.expression, is_pure, ctx)
-                    {
-                        Self::join_sequence(
-                            expr_stmt.span,
-                            taken,
-                            Expression::new_void_0(call_expr.span, ctx),
-                            ctx,
-                        )
-                    } else {
-                        return;
-                    };
-
-                    ctx.replace_expression(e, new_value);
-                }
-                Statement::ReturnStatement(ret_stmt) => {
-                    if let Some(argument) = &mut ret_stmt.argument {
-                        // Replace "(() => { return foo() })()" with "foo()"
-                        let new_value = if is_pure && Self::is_expression_result_unused(ctx) {
-                            Expression::new_void_0(call_expr.span, ctx)
-                        } else if let Some(taken) = Self::try_take_iife_body(argument, is_pure, ctx)
-                        {
-                            // Replace "(() => { return o.f })()()" with "(0, o.f)()"
-                            Self::preserve_indirect_access_if_needed(call_expr.span, taken, ctx)
-                        } else {
-                            return;
-                        };
-                        ctx.replace_expression(e, new_value);
-                    }
-                }
-                _ => {}
-            }
-        }
-    }
-
-    /// `(() => {})(a, b)` → `(a, b, void 0)` — drop the wrapper when the body
-    /// is empty and every param is a bare identifier; spread args become
-    /// `[...a]` to keep the iterator-protocol invocation.
-    fn substitute_empty_body_iife_call_with_args(
-        e: &mut Expression<'a>,
-        ctx: &mut TraverseCtx<'a>,
-    ) {
-        let Expression::CallExpression(call_expr) = e else { return };
-
-        // Looser than the spec's `IsSimpleParameterList` (which forbids rest):
-        // a rest binding to an identifier is safe here — the empty body never
-        // observes the collected array.
-        let params_simple = |p: &FormalParameters<'a>| {
-            p.items
-                .iter()
-                .all(|item| item.pattern.is_binding_identifier() && item.initializer.is_none())
-                && p.rest.as_ref().is_none_or(|r| r.rest.argument.is_binding_identifier())
-        };
-
-        let is_drop_candidate = match &call_expr.callee {
-            Expression::FunctionExpression(f) => {
-                !f.r#async
-                    && !f.generator
-                    && f.body.as_ref().is_some_and(|b| b.is_empty())
-                    && params_simple(&f.params)
-            }
-            Expression::ArrowFunctionExpression(f) => {
-                !f.r#async && f.body.is_empty() && params_simple(&f.params)
-            }
-            _ => false,
-        };
-
-        if !is_drop_candidate {
-            return;
-        }
-
-        let span = call_expr.span;
-        let mut exprs = Self::fold_arguments_into_needed_expressions(&mut call_expr.arguments, ctx);
-        let new_value = if exprs.is_empty() {
-            Expression::new_void_0(span, ctx)
-        } else {
-            exprs.push(Expression::new_void_0(span, ctx));
-            Expression::new_sequence_expression(span, exprs, ctx)
-        };
-        ctx.replace_expression(e, new_value);
-    }
-
-    /// Take the IIFE body out for inlining and propagate `pure` onto a
-    /// call/new body. Bails in tree-shake-only mode — see the
-    /// `preserve_iife_in_dce_mode` test.
-    /// Returns `None` to signal the caller should leave the IIFE intact.
-    fn try_take_iife_body(
-        body: &mut Expression<'a>,
-        is_pure: bool,
-        ctx: &TraverseCtx<'a>,
-    ) -> Option<Expression<'a>> {
-        if ctx.is_tree_shake_only() {
-            return None;
-        }
-        let mut taken = body.take_in(ctx);
-        if is_pure {
-            match &mut taken {
-                Expression::CallExpression(c) => c.pure = true,
-                Expression::NewExpression(n) => n.pure = true,
-                _ => {}
-            }
-        }
-        Some(taken)
-    }
-
     fn transform_new_expr_to_call_expr(
         expr: Expression<'a>,
         ctx: &mut TraverseCtx<'a>,
@@ -2072,67 +1568,5 @@ impl<'a> PeepholeOptimizations {
             e.pure,
             ctx,
         )
-    }
-}
-
-struct ClassPropertyKeyParent {
-    pub ty: ClassPropertyKeyParentType,
-    /// Whether the property is static.
-    pub r#static: bool,
-}
-
-impl ClassPropertyKeyParent {
-    /// Whether the key should be kept as a computed property to avoid early errors.
-    ///
-    /// <https://tc39.es/ecma262/2024/multipage/ecmascript-language-functions-and-classes.html#sec-static-semantics-classelementkind>
-    /// <https://tc39.es/ecma262/2024/multipage/ecmascript-language-functions-and-classes.html#sec-class-definitions-static-semantics-early-errors>
-    /// <https://arai-a.github.io/ecma262-compare/?pr=2417&id=sec-class-definitions-static-semantics-early-errors>
-    fn should_keep_as_computed_property(&self, key: &str) -> bool {
-        match key {
-            "prototype" => self.r#static,
-            "constructor" => match self.ty {
-                // Uncaught SyntaxError: Class constructor may not be an accessor
-                ClassPropertyKeyParentType::MethodDefinition => !self.r#static,
-                // Uncaught SyntaxError: Classes may not have a field named 'constructor'
-                // Uncaught SyntaxError: Class constructor may not be a private method
-                ClassPropertyKeyParentType::AccessorProperty
-                | ClassPropertyKeyParentType::PropertyDefinition => true,
-            },
-            "#constructor" => true,
-            _ => false,
-        }
-    }
-}
-
-enum ClassPropertyKeyParentType {
-    PropertyDefinition,
-    AccessorProperty,
-    MethodDefinition,
-}
-
-impl From<&PropertyDefinition<'_>> for ClassPropertyKeyParent {
-    fn from(prop: &PropertyDefinition<'_>) -> Self {
-        Self { ty: ClassPropertyKeyParentType::PropertyDefinition, r#static: prop.r#static }
-    }
-}
-
-impl From<&AccessorProperty<'_>> for ClassPropertyKeyParent {
-    fn from(accessor: &AccessorProperty<'_>) -> Self {
-        Self { ty: ClassPropertyKeyParentType::AccessorProperty, r#static: accessor.r#static }
-    }
-}
-
-impl From<&MethodDefinition<'_>> for ClassPropertyKeyParent {
-    fn from(method: &MethodDefinition<'_>) -> Self {
-        Self { ty: ClassPropertyKeyParentType::MethodDefinition, r#static: method.r#static }
-    }
-}
-
-impl<T> From<&mut T> for ClassPropertyKeyParent
-where
-    ClassPropertyKeyParent: for<'a> std::convert::From<&'a T>,
-{
-    fn from(prop: &mut T) -> Self {
-        (&*prop).into()
     }
 }

@@ -4,6 +4,72 @@ All notable changes to this package will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0).
 
+## [0.83.0] - 2026-12-14
+
+### 🚀 Features
+
+- c80ac13 formatter: Write a host's markup in embedded JS, and print what the host masks as it wrote it (#30913) (Yuji Sugiura)
+
+### 🐛 Bug Fixes
+
+- e635b3b formatter_markdown: Restart line width after a hard break (#31158) (Yuji Sugiura)
+- 8fd6fc2 formatter_core,formatter_htmlish,formatter_markdown,oxfmt: Take no indention on an empty line after a literal line, and resume a markdown `<script>` body's text at its column (#30941) (Yuji Sugiura)
+
+### ⚡ Performance
+
+- dc52081 formatter_markdown: Skip per-paragraph scans and pairing checks that cannot apply (#31049) (Yuji Sugiura)
+
+### 📚 Documentation
+
+- 29ef71b formatter: Put oxc's rules before Prettier and slim down FORMATTER_POLICY (#31313) (Yuji Sugiura)
+- 0423d00 formatter: Trim restated code and stale facts from AGENTS.md files (#31161) (Yuji Sugiura)
+
+## [0.82.0] - 2026-12-07
+
+### 🚀 Features
+
+- 09412d3 formatter_core,formatter,oxfmt: Format a part in the host's own language under `embeddedLanguageFormatting: off`, its syntax error reported (#30800) (Yuji Sugiura)
+
+### 🐛 Bug Fixes
+
+- 340cf93 formatter_htmlish/angular: Break as-written block parameters by their lines' summed width (#30609) (Yuji Sugiura)
+
+### ⚡ Performance
+
+- b995f05 formatter: Optimize `normalize_newlines` (#30807) (overlookmotel)
+- 3a19e81 formatter: Do not copy source text into the arena in non-JS formatters (#30492) (overlookmotel)
+- b23adae formatter_markdown: Push a text whose whitespace runs are single spaces whole (#30668) (Yuji Sugiura)
+
+## [0.81.0] - 2026-11-30
+
+### 🐛 Bug Fixes
+
+- 04c1fcc formatter_core: Keep non-expanding multi-line text flat in embedded code blocks (#29939) (Yuji Sugiura)
+
+### ⚡ Performance
+
+- c3a141a formatter_markdown: Join adjacent words and spaces into one source slice (#28459) (Yuji Sugiura)
+
+### 📚 Documentation
+
+- 0f02da6 formatter_markdown: Document the width check of a multi-line definition title (#30230) (Yuji Sugiura)
+
+## [0.80.0] - 2026-11-23
+
+### 🐛 Bug Fixes
+
+- 7053128 formatter_markdown: Handle empty footnote (#29735) (leaysgur)
+
+## [0.79.0] - 2026-11-16
+
+### 🚀 Features
+
+- 292f216 oxfmt: Bump prettier to 3.10.1 (#29333) (leaysgur)
+
+### 🐛 Bug Fixes
+
+- 1905d2b formatter_markdown: Keep whitespace as written only between two CJ characters (#29170) (leaysgur)
+
 ## [0.76.0] - 2026-11-02
 
 ### ⚡ Performance

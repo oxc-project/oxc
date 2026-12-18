@@ -1,4 +1,7 @@
 use memchr::memmem;
+use schemars::JsonSchema;
+use serde::Deserialize;
+
 use oxc_ast::{AstKind, ast::RegExpFlags};
 use oxc_diagnostics::OxcDiagnostic;
 use oxc_macros::declare_oxc_lint;
@@ -8,8 +11,6 @@ use oxc_regular_expression::{
 };
 use oxc_semantic::NodeId;
 use oxc_span::Span;
-use schemars::JsonSchema;
-use serde::Deserialize;
 
 use crate::{
     AstNode,
@@ -92,7 +93,7 @@ declare_oxc_lint!(
     eslint,
     correctness,
     recommended,
-    fix,
+    dangerous_suggestion,
     config = NoUselessEscapeConfig,
     version = "0.0.5",
     short_description = "Disallow unnecessary escape characters.",
@@ -120,9 +121,10 @@ impl Rule for NoUselessEscape {
                             continue;
                         }
 
-                        ctx.diagnostic_with_fix(no_useless_escape_diagnostic(c, span), |fixer| {
-                            fixer.replace(span, c.to_string())
-                        });
+                        ctx.diagnostic_with_suggestion(
+                            no_useless_escape_diagnostic(c, span),
+                            |fixer| fixer.replace(span, c.to_string()),
+                        );
                     }
                 }
             }
@@ -166,9 +168,17 @@ fn check(ctx: &LintContext<'_>, node_id: NodeId, start: u32, offsets: &[usize]) 
 
         if !is_within_jsx_attribute(node_id, ctx) {
             let span = Span::new(offset - 1, offset + len);
-            ctx.diagnostic_with_fix(no_useless_escape_diagnostic(c, span), |fixer| {
-                fixer.replace(span, c.to_string())
-            });
+            let fix_kind = match ctx.nodes().parent_kind(node_id) {
+                AstKind::Directive(directive) if directive.expression.value == "use strict" => {
+                    FixKind::DangerousSuggestion
+                }
+                _ => FixKind::Suggestion,
+            };
+            ctx.diagnostic_with_fix_of_kind(
+                no_useless_escape_diagnostic(c, span),
+                fix_kind,
+                |fixer| fixer.replace(span, c.to_string()),
+            );
         }
     }
 }
@@ -266,23 +276,24 @@ fn check_string(string: &str) -> Vec<usize> {
     let bytes = &string.as_bytes()[1..string.len() - 1];
 
     let mut offsets = vec![];
-    let mut prev_offset = None; // for checking double escape `\\`
+    let mut escaped_backslash_offset = None;
     for offset in memmem::find_iter(bytes, "\\") {
+        if escaped_backslash_offset == Some(offset) {
+            continue;
+        }
+        escaped_backslash_offset = Some(offset + 1);
+
         // Safety:
         // The offset comes from a utf8 checked string
 
         let s = unsafe { std::str::from_utf8_unchecked(&bytes[offset..]) };
         if let Some(c) = s.chars().nth(1)
-            && !(c == quote_char
-                || (offset > 0 && prev_offset == Some(offset - 1))
-                || c.is_ascii_digit()
-                || VALID_STRING_ESCAPES.contains(c))
+            && !(c == quote_char || c.is_ascii_digit() || VALID_STRING_ESCAPES.contains(c))
         {
             // +1 for skipping the first string quote `"`
             // +1 for skipping the escape char `\\`
             offsets.push(offset + 2);
         }
-        prev_offset.replace(offset);
     }
 
     offsets
@@ -365,10 +376,14 @@ impl<'a> Visit<'a> for UselessEscapeFinder<'a> {
 
 #[test]
 fn test() {
-    use crate::tester::Tester;
+    use crate::{
+        FixKind,
+        tester::{ExpectFixTestCase, Tester},
+    };
 
     let pass = vec![
         ("var foo = /\\./", None),
+        (r"const s = '\\\\a';", None),
         ("var foo = /\\//g", None),
         (r#"var foo = /""/"#, None),
         ("var foo = /''/", None),
@@ -585,6 +600,8 @@ fn test() {
         (r#"var foo = "\#/";"#, None),
         (r#"var foo = "\a""#, None),
         (r#"var foo = "\B";"#, None),
+        (r"const s = '\\\a';", None),
+        (r"const s = '\\\\\a';", None),
         (r#"var foo = "\@";"#, None),
         (r#"var foo = "foo \a bar";"#, None),
         (r#"var foo = '\"';"#, None),
@@ -691,7 +708,7 @@ fn test() {
         (r"/[\@\@]/v", Some(serde_json::json!([{ "allowRegexCharacters": ["#"] }]))), // { "ecmaVersion": 2024 }
     ];
 
-    let fix = vec![
+    let mut fix: Vec<ExpectFixTestCase> = vec![
         ("var foo = /\\#/;", "var foo = /#/;", None),
         ("var foo = /\\;/;", "var foo = /;/;", None),
         ("var foo = \"\\'\";", "var foo = \"'\";", None),
@@ -758,7 +775,43 @@ fn test() {
             r"const regex = /(https?:\/\/github\.com\/(([^\s]+)\/([^\s]+))\/([^\s]+\/)?(issues|pull)\/([0-9]+))|(([^\s]+)\/([^\s]+))?#([1-9][0-9]*)($|[\s:\;\-(\=])/;",
             None,
         ),
-    ];
+    ]
+    .into_iter()
+    .map(Into::into)
+    .collect();
+
+    // Removing a useless escape can create a Use Strict Directive or change
+    // `RegExp.prototype.source`, so it must not be applied as a safe fix.
+    // Regression for https://github.com/oxc-project/oxc/issues/29467
+    fix.extend(
+        [
+            (r#""use\ strict";"#, r#""use\ strict";"#, None, FixKind::SafeFix),
+            (r"const re = /\!/;", r"const re = /\!/;", None, FixKind::SafeFix),
+            (r#""use\ strict";"#, r#""use strict";"#, None, FixKind::DangerousSuggestion),
+            (
+                r#"function f(a = 0) { "use\ strict"; }"#,
+                r#"function f(a = 0) { "use\ strict"; }"#,
+                None,
+                FixKind::Suggestion,
+            ),
+            (
+                r#"function f() { "use\ strict"; }"#,
+                r#"function f() { "use strict"; }"#,
+                None,
+                FixKind::DangerousSuggestion,
+            ),
+            (
+                r#"const s = "use\ strict";"#,
+                r#"const s = "use strict";"#,
+                None,
+                FixKind::Suggestion,
+            ),
+            (r#""some\ directive";"#, r#""some directive";"#, None, FixKind::Suggestion),
+            (r"const re = /\!/;", r"const re = /!/;", None, FixKind::Suggestion),
+        ]
+        .into_iter()
+        .map(Into::into),
+    );
 
     Tester::new(NoUselessEscape::NAME, NoUselessEscape::PLUGIN, pass, fail)
         .expect_fix(fix)

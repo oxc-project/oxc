@@ -8,7 +8,7 @@ use std::{
 use serde::{Serialize, Serializer as SerdeSerializer, ser::SerializeMap};
 
 use crate::LabeledSpan;
-use oxc_allocator::{Allocator, CloneIn, CloneInSemanticIds, Dummy};
+use oxc_allocator::{Allocator, CloneIn, CloneInOptions, Dummy};
 use oxc_ast_macros::ast;
 use oxc_estree::ESTree;
 
@@ -104,9 +104,8 @@ impl Span {
     /// Create a new [`Span`] from a start and end position.
     ///
     /// # Invariants
-    /// The `start` position must be less than or equal to `end`. Note that this
-    /// invariant is only checked in debug builds to avoid a performance
-    /// penalty.
+    /// The `start` position must be less than or equal to `end`.
+    /// This invariant is not checked at construction.
     ///
     #[inline]
     pub const fn new(start: u32, end: u32) -> Self {
@@ -629,8 +628,13 @@ impl<'a> CloneIn<'a> for Span {
     type Cloned = Self;
 
     #[inline]
-    fn clone_in_impl(&self, _with_semantic_ids: CloneInSemanticIds, _: &'a Allocator) -> Self {
+    fn clone_in_impl(&self, _options: &CloneInOptions<'a, '_>, _: &'a Allocator) -> Self {
         *self
+    }
+
+    #[inline]
+    fn clone_in_size(&self, _options: &CloneInOptions<'_, '_>) -> usize {
+        0
     }
 }
 

@@ -78,9 +78,9 @@ impl<'a> Binder<'a> for VariableDeclarator<'a> {
                     // Type-only bindings (type aliases, interfaces) live in a separate
                     // declaration space, so a hoisted `var` must not merge into them.
                     if let Some(symbol_id) = builder.scoping.get_binding(scope_id, name)
-                        && let Some(symbol_id) = builder.check_redeclaration_with_binding(
-                            scope_id,
+                        && let Some(symbol_id) = builder.check_redeclaration(
                             Some(symbol_id),
+                            builder.hoisting_variables.get(&(scope_id, name)).copied(),
                             span,
                             name,
                             excludes,
@@ -238,7 +238,9 @@ impl<'a> Binder<'a> for Function<'a> {
         }
 
         // Bind scope flags: GetAccessor | SetAccessor
-        if !is_declaration && let AstKind::ObjectProperty(prop) = builder.ancestry().parent_kind() {
+        if !is_declaration
+            && let AstKind::ObjectMethodProperty(prop) = builder.ancestry().parent_kind()
+        {
             // Do not bind scope flags when function is inside of the object property key:
             //
             // { set [function() {}](val) {} }
@@ -248,9 +250,9 @@ impl<'a> Binder<'a> for Function<'a> {
             }
             let flags = builder.scoping.scope_flags_mut(builder.current_scope_id);
             match prop.kind {
-                PropertyKind::Get => *flags |= ScopeFlags::GetAccessor,
-                PropertyKind::Set => *flags |= ScopeFlags::SetAccessor,
-                PropertyKind::Init => {}
+                ObjectMethodKind::Get => *flags |= ScopeFlags::GetAccessor,
+                ObjectMethodKind::Set => *flags |= ScopeFlags::SetAccessor,
+                ObjectMethodKind::Method => {}
             }
         }
     }
@@ -445,7 +447,7 @@ impl<'a> Binder<'a> for TSNamespaceDeclaration<'a> {
     fn bind(&self, builder: &mut SemanticBuilder<'a>) {
         let id = &self.id;
         let instantiated =
-            get_module_instance_state(builder, self, builder.node_store.current_node_id)
+            get_module_instance_state(builder, self, builder.node_store.current_node_id())
                 .is_instantiated();
         let (mut includes, excludes) = if instantiated {
             (SymbolFlags::ValueModule, SymbolFlags::ValueModuleExcludes)

@@ -15,7 +15,7 @@ use crate::pipeline::{
     carve::carve,
     classify::{Planes, classify},
     coalesce::{BATCH_SLOTS, coalesce},
-    compress::{STAGE_CAP, compress, init_pair_luts, lanes_post},
+    compress::{STAGE_CAP, compress, lanes_post},
     kinds::Kinds,
     lex::{Lex, LexState},
     misc::{misc_post, misc_pre, retain_code_whitespace},
@@ -65,8 +65,6 @@ impl Lexer {
     #[cpu_version(Generic)]
     #[inline]
     pub(crate) fn new_with_cpu(cpu: DynCpu) -> Lexer {
-        init_pair_luts(cpu);
-
         Lexer {
             token_start: Vec::new(),
             word: Vec::new(),
@@ -102,24 +100,13 @@ impl Lexer {
         let src = Source::new(src, n);
         // Lend the caller's lane buffers to the stages, so they fill them in place.
         self.state.begin(mem::take(&mut tokens.lanes), src.len(), &options, self.cpu);
-        let count = self.lex_raw(src, &mut tokens.kinds, &mut tokens.spans, options);
+        let count = self.lex_raw(src, &mut tokens.kinds, &mut tokens.spans, options, self.cpu);
         tokens.lanes =
             self.state.finish(src.bytes(), &tokens.kinds[..count], &tokens.spans[..count]);
     }
 
-    #[cpu_version(Generic)]
-    fn lex_raw(
-        &mut self,
-        src: Source,
-        out_kinds: &mut Vec<TokenKind>,
-        out_spans: &mut Vec<Span>,
-        options: LexOptions,
-    ) -> usize {
-        self.lex_raw_impl(src, out_kinds, out_spans, options, self.cpu)
-    }
-
     #[cpu_multiversion]
-    fn lex_raw_impl(
+    fn lex_raw(
         &mut self,
         src: Source,
         out_kinds: &mut Vec<TokenKind>,
@@ -184,21 +171,65 @@ impl Lexer {
         // One spare block past the source, which the bit scans may read.
         let blocks = src.block_count() + 1;
         if self.block_capacity < blocks {
-            self.token_start.resize(blocks, 0);
-            self.word.resize(blocks, 0);
-            self.keyword_initial.resize(blocks, 0);
-            self.op_char.resize(blocks, 0);
-            self.digit.resize(blocks, 0);
-            self.dot.resize(blocks, 0);
-            self.misc.resize(blocks, 0);
-            self.kinds.resize(blocks * 64, 0);
+            #[cfg(target_arch = "wasm32")]
+            {
+                // Reset capacity before freeing so an unwinding allocation failure leaves the
+                // lexer ready to re-enter this branch on the next call.
+                self.block_capacity = 0;
+                // Free all old scratch buffers before reallocating so dlmalloc can coalesce
+                // instead of holding old + new allocations simultaneously in wasm linear memory.
+                self.token_start = Vec::new();
+                self.word = Vec::new();
+                self.keyword_initial = Vec::new();
+                self.op_char = Vec::new();
+                self.digit = Vec::new();
+                self.dot = Vec::new();
+                self.misc = Vec::new();
+                self.kinds = Vec::new();
+                resize_exact_zero(&mut self.token_start, blocks);
+                resize_exact_zero(&mut self.word, blocks);
+                resize_exact_zero(&mut self.keyword_initial, blocks);
+                resize_exact_zero(&mut self.op_char, blocks);
+                resize_exact_zero(&mut self.digit, blocks);
+                resize_exact_zero(&mut self.dot, blocks);
+                resize_exact_zero(&mut self.misc, blocks);
+                resize_exact_zero(&mut self.kinds, blocks * 64);
+            }
+            #[cfg(not(target_arch = "wasm32"))]
+            {
+                self.token_start.resize(blocks, 0);
+                self.word.resize(blocks, 0);
+                self.keyword_initial.resize(blocks, 0);
+                self.op_char.resize(blocks, 0);
+                self.digit.resize(blocks, 0);
+                self.dot.resize(blocks, 0);
+                self.misc.resize(blocks, 0);
+                self.kinds.resize(blocks * 64, 0);
+            }
             self.block_capacity = blocks;
         }
         if self.kw_candidates.is_empty() {
-            self.kw_candidates.resize(BATCH_SLOTS, 0);
-            self.events.resize(BATCH_SLOTS, 0);
+            #[cfg(target_arch = "wasm32")]
+            {
+                resize_exact_zero(&mut self.kw_candidates, BATCH_SLOTS);
+                resize_exact_zero(&mut self.events, BATCH_SLOTS);
+            }
+            #[cfg(not(target_arch = "wasm32"))]
+            {
+                self.kw_candidates.resize(BATCH_SLOTS, 0);
+                self.events.resize(BATCH_SLOTS, 0);
+            }
         }
     }
+}
+
+#[cfg(target_arch = "wasm32")]
+#[inline]
+fn resize_exact_zero<T: Copy + Default>(v: &mut Vec<T>, new_len: usize) {
+    if new_len > v.len() {
+        v.reserve_exact(new_len - v.len());
+    }
+    v.resize(new_len, T::default());
 }
 
 impl Default for Lexer {

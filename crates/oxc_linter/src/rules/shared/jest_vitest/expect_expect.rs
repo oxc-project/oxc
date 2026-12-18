@@ -6,8 +6,9 @@ use serde::de::Error;
 use oxc_ast::{
     AstKind,
     ast::{
-        BindingPattern, BlockStatement, CallExpression, Expression, ExpressionStatement,
-        FormalParameter, FormalParameters, Function, IdentifierReference, IfStatement, Statement,
+        ArrowFunctionExpression, BindingPattern, BlockStatement, CallExpression, Expression,
+        ExpressionStatement, FormalParameter, FormalParameters, Function, IdentifierReference,
+        IfStatement, Statement,
     },
 };
 use oxc_ast_visit::{VisitJs, walk_js};
@@ -242,7 +243,7 @@ fn run<'a>(
                             })
                         })
                     {
-                        visitor.bench_fixture = match expr {
+                        visitor.bench_fixture = match expr.get_inner_expression() {
                             Expression::ArrowFunctionExpression(function) => {
                                 BenchFixture::from_params(&function.params)
                             }
@@ -250,13 +251,8 @@ fn run<'a>(
                                 BenchFixture::from_params(&function.params)
                             }
                             Expression::Identifier(identifier) => {
-                                get_declaration_of_variable(identifier, ctx).and_then(|node| {
-                                    if let AstKind::Function(function) = node.kind() {
-                                        BenchFixture::from_params(&function.params)
-                                    } else {
-                                        None
-                                    }
-                                })
+                                resolve_declared_function(identifier, ctx)
+                                    .and_then(|func| BenchFixture::from_params(func.params()))
                             }
                             _ => None,
                         };
@@ -272,6 +268,45 @@ fn run<'a>(
                 ctx.diagnostic(expect_expect_diagnostic(call_expr.callee.span()));
             }
         }
+    }
+}
+
+#[derive(Clone, Copy)]
+enum ResolvedFunction<'a, 'b> {
+    Function(&'b Function<'a>),
+    Arrow(&'b ArrowFunctionExpression<'a>),
+}
+
+impl<'a, 'b> ResolvedFunction<'a, 'b> {
+    fn params(self) -> &'b FormalParameters<'a> {
+        match self {
+            Self::Function(function) => &function.params,
+            Self::Arrow(arrow_expr) => &arrow_expr.params,
+        }
+    }
+}
+
+fn resolve_declared_function<'a, 'b>(
+    ident: &IdentifierReference<'a>,
+    ctx: &'b LintContext<'a>,
+) -> Option<ResolvedFunction<'a, 'b>> {
+    let node = get_declaration_of_variable(ident, ctx)?;
+    match node.kind() {
+        AstKind::Function(function) => Some(ResolvedFunction::Function(function)),
+        AstKind::VariableDeclarator(declarator)
+            if matches!(declarator.id, BindingPattern::BindingIdentifier(_)) =>
+        {
+            match declarator.init.as_ref().map(Expression::get_inner_expression) {
+                Some(Expression::ArrowFunctionExpression(arrow_expr)) => {
+                    Some(ResolvedFunction::Arrow(arrow_expr))
+                }
+                Some(Expression::FunctionExpression(fn_expr)) => {
+                    Some(ResolvedFunction::Function(fn_expr))
+                }
+                _ => None,
+            }
+        }
+        _ => None,
     }
 }
 
@@ -353,6 +388,7 @@ impl<'a, 'b> AssertionVisitor<'a, 'b> {
     }
 
     fn check_expression(&mut self, expr: &Expression<'a>) {
+        let expr = expr.get_inner_expression();
         // Avoid infinite loops by tracking visited expressions
         if !self.visited.insert(expr.span()) {
             return;
@@ -391,14 +427,22 @@ impl<'a, 'b> AssertionVisitor<'a, 'b> {
     }
 
     fn check_identifier(&mut self, ident: &IdentifierReference<'a>) {
-        let Some(node) = get_declaration_of_variable(ident, self.ctx) else {
+        let Some(func) = resolve_declared_function(ident, self.ctx) else {
             return;
         };
-        let AstKind::Function(function) = node.kind() else {
-            return;
-        };
-        if let Some(body) = &function.body {
-            self.visit_function_body(body);
+        match func {
+            ResolvedFunction::Function(function) => {
+                if self.visited.insert(function.span)
+                    && let Some(body) = &function.body
+                {
+                    self.visit_function_body(body);
+                }
+            }
+            ResolvedFunction::Arrow(arrow_expr) => {
+                if self.visited.insert(arrow_expr.span) {
+                    self.visit_arrow_function_body(&arrow_expr.body);
+                }
+            }
         }
     }
 }

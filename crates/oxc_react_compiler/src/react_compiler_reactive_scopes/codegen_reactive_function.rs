@@ -15,11 +15,13 @@ use rustc_hash::FxHashMap;
 use rustc_hash::FxHashSet;
 
 use crate::diagnostics;
+use crate::options::PluginOptions;
 use crate::react_compiler_hir::ArrayElement;
 use crate::react_compiler_hir::ArrayPattern;
 use crate::react_compiler_hir::BlockId;
 use crate::react_compiler_hir::DeclarationId;
 use crate::react_compiler_hir::FunctionExpressionType;
+use crate::react_compiler_hir::FunctionId;
 use crate::react_compiler_hir::IdentifierId;
 use crate::react_compiler_hir::InstructionKind;
 use crate::react_compiler_hir::InstructionValue;
@@ -51,6 +53,9 @@ use oxc_diagnostics::OxcDiagnostic;
 use oxc_span::{GetSpan, GetSpanMut, Span};
 
 use crate::react_compiler_reactive_scopes::build_reactive_function::build_reactive_function;
+use crate::react_compiler_reactive_scopes::outline_captured_closures::{
+    ClosureOutlinePlan, is_static_outlineable_method_key, plan_captured_closure_outlining,
+};
 use crate::react_compiler_reactive_scopes::prune_hoisted_contexts::prune_hoisted_contexts;
 use crate::react_compiler_reactive_scopes::prune_unused_labels::prune_unused_labels;
 use crate::react_compiler_reactive_scopes::prune_unused_lvalues::prune_unused_lvalues;
@@ -75,18 +80,28 @@ pub fn codegen_function<'a>(
     env: &mut Environment<'a>,
     unique_identifiers: IdentHashSet<'a>,
     fbt_operands: FxHashSet<IdentifierId>,
+    opts: &PluginOptions,
 ) -> Result<crate::react_compiler::entrypoint::compile_result::CodegenFunction<'a>, OxcDiagnostic> {
     use crate::react_compiler::entrypoint::compile_result::CodegenFunction as OxcCodegenFunction;
     use oxc_span::SPAN;
+
+    // Unlike the TS implementation, plan outlining for closures whose V8
+    // shared function `Context` would retain bindings from other reactive scopes.
+    let closure_outline_plan = if env.has_errors() {
+        ClosureOutlinePlan::default()
+    } else {
+        plan_captured_closure_outlining(func, env, &fbt_operands, opts)?
+    };
 
     // Outlined functions reuse the same `fbtOperands` set as the main function
     // (see TS `codegenFunction`), so keep a copy before it is moved into the context.
     let fbt_operands_for_outlined = fbt_operands.clone();
     let mut cx = OxcContext::new(
-        oxc_ast::builder::AstBuilder::new(ast.allocator()),
+        oxc_ast::builder::AstBuilder::from_counter(ast.allocator(), ast.counter()),
         env,
         unique_identifiers,
         fbt_operands,
+        closure_outline_plan,
     );
 
     let mut compiled = ox_codegen_reactive_function(&mut cx, func)?;
@@ -160,9 +175,11 @@ pub fn codegen_function<'a>(
 
     // Release the borrow of `env` held by `cx` so the outlined functions can be
     // compiled with fresh contexts (mirrors TS `codegenFunction`).
+    let outlined_closures = std::mem::take(&mut cx.outlined_closures);
     drop(cx);
 
-    let outlined = ox_codegen_outlined(ast, env, fbt_operands_for_outlined)?;
+    let mut outlined = ox_codegen_outlined(ast, env, fbt_operands_for_outlined, opts)?;
+    outlined.extend(outlined_closures);
 
     Ok(OxcCodegenFunction {
         span: func.span,
@@ -184,6 +201,7 @@ fn ox_codegen_outlined<'a>(
     ast: &oxc_ast::builder::AstBuilder<'a>,
     env: &mut Environment<'a>,
     fbt_operands: FxHashSet<IdentifierId>,
+    opts: &PluginOptions,
 ) -> Result<
     Vec<crate::react_compiler::entrypoint::compile_result::OutlinedFunction<'a>>,
     OxcDiagnostic,
@@ -200,8 +218,14 @@ fn ox_codegen_outlined<'a>(
 
         let identifiers = rename_variables(&mut reactive_function, env);
 
-        let func =
-            codegen_function(ast, &reactive_function, env, identifiers, fbt_operands.clone())?;
+        let func = codegen_function(
+            ast,
+            &reactive_function,
+            env,
+            identifiers,
+            fbt_operands.clone(),
+            opts,
+        )?;
         outlined.push(OxcOutlinedFunction { func, fn_type: entry.fn_type });
     }
     Ok(outlined)
@@ -263,11 +287,21 @@ struct OxcContext<'a, 'env> {
     env: &'env mut Environment<'a>,
     next_cache_index: u32,
     declarations: FxHashSet<DeclarationId>,
+    /// Bindings hoisted out of value blocks for a function-top `let` declaration.
+    hoisted: Vec<Ident<'a>>,
+    /// Remaps hoisted value-block `DeclarationId`s to their fresh function-scoped names.
+    hoisted_names: FxHashMap<DeclarationId, Ident<'a>>,
+    /// Next candidate suffix for `fresh_temp_name(false)` (`tN`).
+    next_temp_index: u32,
+    /// Next candidate suffix for `fresh_temp_name(true)` (`TN`).
+    next_jsx_temp_index: u32,
     temp: OxcTemporaries<'a>,
     object_methods: FxHashMap<IdentifierId, (InstructionValue<'a>, Option<Span>)>,
     unique_identifiers: IdentHashSet<'a>,
     fbt_operands: FxHashSet<IdentifierId>,
     synthesized_names: IdentHashMap<'a, Ident<'a>>,
+    closure_outline_plan: ClosureOutlinePlan,
+    outlined_closures: Vec<crate::react_compiler::entrypoint::compile_result::OutlinedFunction<'a>>,
 }
 
 impl<'a, 'env> OxcContext<'a, 'env> {
@@ -276,17 +310,24 @@ impl<'a, 'env> OxcContext<'a, 'env> {
         env: &'env mut Environment<'a>,
         unique_identifiers: IdentHashSet<'a>,
         fbt_operands: FxHashSet<IdentifierId>,
+        closure_outline_plan: ClosureOutlinePlan,
     ) -> Self {
         OxcContext {
             ast,
             env,
             next_cache_index: 0,
             declarations: FxHashSet::default(),
+            hoisted: Vec::default(),
+            hoisted_names: FxHashMap::default(),
+            next_temp_index: 0,
+            next_jsx_temp_index: 0,
             temp: FxHashMap::default(),
             object_methods: FxHashMap::default(),
             unique_identifiers,
             fbt_operands,
             synthesized_names: IdentHashMap::default(),
+            closure_outline_plan,
+            outlined_closures: Vec::new(),
         }
     }
 
@@ -322,17 +363,22 @@ impl<'a, 'env> OxcContext<'a, 'env> {
         validated
     }
 
-    /// A new name that is not used anywhere in the function, unlike
-    /// `synthesize_name`, which returns the same name for the same input.
-    fn fresh_name(&mut self, name: &str) -> Ident<'a> {
+    /// A new `tN` (or `TN` for JSX tags) name not used anywhere in the function,
+    /// unlike `synthesize_name`, which returns the same name for the same input.
+    fn fresh_temp_name(&mut self, is_jsx_tag: bool) -> Ident<'a> {
+        let (prefix, counter) = if is_jsx_tag {
+            ('T', &mut self.next_jsx_temp_index)
+        } else {
+            ('t', &mut self.next_temp_index)
+        };
         let allocator = self.env.allocator;
-        let mut index = 0u32;
         loop {
-            let candidate = format_ident!(allocator, "{name}{index}");
+            let index = *counter;
+            *counter += 1;
+            let candidate = format_ident!(allocator, "{prefix}{index}");
             if self.unique_identifiers.insert(candidate) {
                 return candidate;
             }
-            index += 1;
         }
     }
 
@@ -382,7 +428,7 @@ fn ox_number<'a>(
     value: f64,
     span: Span,
 ) -> oxc::Expression<'a> {
-    oxc_ast::ast::Expression::new_numeric_literal(span, value, None, oxc::NumberBase::Decimal, ast)
+    oxc_ast::ast::Expression::new_numeric_literal(span, value, None, ast)
 }
 
 /// Allocate a `&'a str` in the arena (satisfies the builders' `IntoIn` slots for
@@ -492,6 +538,30 @@ fn ox_codegen_reactive_function<'a>(
     let params = ox_convert_parameters(cx, &func.params)?;
     let mut statements = ox_codegen_block(cx, &func.body)?;
 
+    let hoisted = std::mem::take(&mut cx.hoisted);
+    if !hoisted.is_empty() {
+        let mut declarators: oxc_allocator::Vec<'a, oxc_ast::ast::VariableDeclarator<'a>> =
+            oxc_allocator::ArenaVec::with_capacity_in(hoisted.len(), &cx.ast);
+        for &name in &hoisted {
+            declarators.push(oxc_ast::ast::VariableDeclarator::new(
+                SPAN,
+                oxc_ast::ast::BindingPattern::new_binding_identifier(SPAN, name, &cx.ast),
+                None,
+                None,
+                false,
+                &cx.ast,
+            ));
+        }
+        let declaration = oxc_ast::ast::VariableDeclaration::boxed(
+            SPAN,
+            oxc::VariableDeclarationKind::Let,
+            declarators,
+            false,
+            &cx.ast,
+        );
+        statements.insert(0, oxc::Statement::VariableDeclaration(declaration));
+    }
+
     // Directives
     let directives = oxc_allocator::ArenaVec::from_iter_in(
         func.directives.iter().map(|d| {
@@ -596,15 +666,20 @@ fn ox_binding_for_identifier_at_span<'a>(
     identifier_id: IdentifierId,
     span: Span,
 ) -> Result<oxc::BindingPattern<'a>, OxcDiagnostic> {
-    let name = ox_identifier_name(cx.env, identifier_id)?;
+    let name = ox_identifier_name(cx, identifier_id)?;
     Ok(oxc_ast::ast::BindingPattern::new_binding_identifier(span, name, &cx.ast))
 }
 
 fn ox_identifier_name<'a>(
-    env: &Environment<'a>,
+    cx: &OxcContext<'a, '_>,
     identifier_id: IdentifierId,
 ) -> Result<Ident<'a>, OxcDiagnostic> {
-    let ident = &env.identifiers[identifier_id];
+    let ident = &cx.env.identifiers[identifier_id];
+    if !cx.hoisted_names.is_empty()
+        && let Some(&name) = cx.hoisted_names.get(&ident.declaration_id)
+    {
+        return Ok(name);
+    }
     match ident.name {
         Some(crate::react_compiler_hir::IdentifierName::Named(n))
         | Some(crate::react_compiler_hir::IdentifierName::Promoted(n)) => Ok(n),
@@ -749,7 +824,7 @@ fn ox_codegen_reactive_scope<'a>(
         // The scope reassigns the dependency, so read it once before the scope runs:
         // storing it afterwards would key the cache on the scope's output instead.
         if reassigned_declarations.contains(&cx.env.identifiers[dep.identifier].declaration_id) {
-            let name = cx.fresh_name("t");
+            let name = cx.fresh_temp_name(false);
             let binding = oxc_ast::ast::BindingPattern::new_binding_identifier(
                 SPAN,
                 ox_str(&cx.ast, &name),
@@ -811,7 +886,7 @@ fn ox_codegen_reactive_scope<'a>(
         if first_output_index.is_none() {
             first_output_index = Some(index);
         }
-        let name = ox_identifier_name(cx.env, decl.identifier)?;
+        let name = ox_identifier_name(cx, decl.identifier)?;
         if !cx.has_declared(decl.identifier) {
             let binding = ox_binding_for_identifier(cx, decl.identifier, None)?;
             let declarator =
@@ -835,7 +910,7 @@ fn ox_codegen_reactive_scope<'a>(
         if first_output_index.is_none() {
             first_output_index = Some(index);
         }
-        let name = ox_identifier_name(cx.env, reassignment_id)?;
+        let name = ox_identifier_name(cx, reassignment_id)?;
         cache_loads.push((name, index));
     }
 
@@ -1352,6 +1427,20 @@ fn ox_extract_for_in_of_lval<'a>(
     Ok((lval, var_decl_kind))
 }
 
+fn ox_prepend_expressions<'a>(
+    ast: &oxc_ast::builder::AstBuilder<'a>,
+    pending: &mut oxc_allocator::Vec<'a, oxc::Expression<'a>>,
+    last: oxc::Expression<'a>,
+) -> oxc::Expression<'a> {
+    if pending.is_empty() {
+        return last;
+    }
+    let mut exprs = std::mem::replace(pending, oxc_allocator::ArenaVec::new_in(ast));
+    exprs.push(last);
+    let span = exprs.first().unwrap().span().merge(exprs.last().unwrap().span());
+    oxc_ast::ast::Expression::new_sequence_expression(span, exprs, ast)
+}
+
 fn ox_codegen_for_init<'a>(
     cx: &mut OxcContext<'a, '_>,
     init: &ReactiveValue<'a>,
@@ -1371,6 +1460,10 @@ fn ox_codegen_for_init<'a>(
             return Ok(None);
         }
 
+        // Unlike the TS implementation, hoist compiler-promoted temporaries out of
+        // `for`-init sequences; upstream never emits these temporaries, whereas
+        // oxc's ToNumeric member-update and reused-operand lowerings do.
+        ox_hoist_sequence_declarations(cx, instructions, true);
         let block_items = oxc_allocator::Vec::from_iter_in(
             instructions
                 .iter()
@@ -1380,49 +1473,120 @@ fn ox_codegen_for_init<'a>(
         let body = ox_codegen_block(cx, &block_items)?;
         let mut declarators: oxc_allocator::Vec<'a, oxc::VariableDeclarator<'a>> =
             oxc_allocator::ArenaVec::new_in(&cx.ast);
+        let mut pending_exprs: oxc_allocator::Vec<'a, oxc::Expression<'a>> =
+            oxc_allocator::ArenaVec::new_in(&cx.ast);
         let mut kind = oxc::VariableDeclarationKind::Const;
-        for stmt in body {
-            // Fold `name = init` assignment into the last declarator when possible.
-            if let oxc::Statement::ExpressionStatement(ref expr_stmt) = stmt
-                && let oxc::Expression::AssignmentExpression(ref assign) = expr_stmt.expression
-                && matches!(assign.operator, oxc::AssignmentOperator::Assign)
-                && let oxc::AssignmentTarget::AssignmentTargetIdentifier(ref left_ident) =
-                    assign.left
-                && let Some(top) = declarators.last_mut()
-                && let oxc::BindingPattern::BindingIdentifier(ref top_ident) = top.id
-                && top_ident.name == left_ident.name
-                && top.init.is_none()
-            {
-                // Move the assignment's right-hand side into the declarator.
-                if let oxc::Statement::ExpressionStatement(expr_stmt) = stmt
-                    && let oxc::Expression::AssignmentExpression(assign) =
-                        expr_stmt.unbox().expression
-                {
-                    top.init = Some(assign.unbox().right);
-                }
-                continue;
-            }
-
-            if let oxc::Statement::VariableDeclaration(var_decl) = stmt {
-                let var_decl = var_decl.unbox();
-                match var_decl.kind {
-                    oxc::VariableDeclarationKind::Let | oxc::VariableDeclarationKind::Const => {}
-                    _ => {
-                        return Err(
-                            diagnostics::invariant_expected_let_or_const_variable_declaration(None),
-                        );
+        let mut body_iter = body.into_iter().peekable();
+        while let Some(stmt) = body_iter.next() {
+            match stmt {
+                oxc::Statement::ExpressionStatement(expr_stmt) => {
+                    let expr = expr_stmt.unbox().expression;
+                    // Fold `name = init` assignment into the last declarator when possible.
+                    if let oxc::Expression::AssignmentExpression(ref assign) = expr
+                        && matches!(assign.operator, oxc::AssignmentOperator::Assign)
+                        && let oxc::AssignmentTarget::AssignmentTargetIdentifier(ref left_ident) =
+                            assign.left
+                        && let Some(top) = declarators.last_mut()
+                        && let oxc::BindingPattern::BindingIdentifier(ref top_ident) = top.id
+                        && top_ident.name == left_ident.name
+                        && top.init.is_none()
+                    {
+                        if let oxc::Expression::AssignmentExpression(assign) = expr {
+                            let rhs = assign.unbox().right;
+                            top.init =
+                                Some(ox_prepend_expressions(&cx.ast, &mut pending_exprs, rhs));
+                        }
+                        continue;
                     }
+                    pending_exprs.push(expr);
                 }
-                if matches!(var_decl.kind, oxc::VariableDeclarationKind::Let) {
-                    kind = oxc::VariableDeclarationKind::Let;
+                oxc::Statement::VariableDeclaration(var_decl) => {
+                    let mut var_decl = var_decl.unbox();
+                    match var_decl.kind {
+                        oxc::VariableDeclarationKind::Let | oxc::VariableDeclarationKind::Const => {
+                        }
+                        _ => {
+                            return Err(
+                                diagnostics::invariant_expected_let_or_const_variable_declaration(
+                                    None,
+                                ),
+                            );
+                        }
+                    }
+                    if matches!(var_decl.kind, oxc::VariableDeclarationKind::Let) {
+                        kind = oxc::VariableDeclarationKind::Let;
+                    }
+                    if !pending_exprs.is_empty() {
+                        let is_single_decl = var_decl.declarations.len() == 1;
+                        let Some(first_decl) = var_decl.declarations.first_mut() else {
+                            return Err(diagnostics::invariant_expected_variable_declaration(None));
+                        };
+                        if let Some(init_expr) = first_decl.init.take() {
+                            first_decl.init = Some(ox_prepend_expressions(
+                                &cx.ast,
+                                &mut pending_exprs,
+                                init_expr,
+                            ));
+                        } else if matches!(var_decl.kind, oxc::VariableDeclarationKind::Let) {
+                            let folds_next_assign = is_single_decl
+                                && matches!(
+                                    (&first_decl.id, body_iter.peek()),
+                                    (
+                                        oxc::BindingPattern::BindingIdentifier(decl_ident),
+                                        Some(oxc::Statement::ExpressionStatement(next_stmt)),
+                                    ) if matches!(
+                                        &next_stmt.expression,
+                                        oxc::Expression::AssignmentExpression(assign)
+                                            if matches!(assign.operator, oxc::AssignmentOperator::Assign)
+                                                && matches!(
+                                                    &assign.left,
+                                                    oxc::AssignmentTarget::AssignmentTargetIdentifier(left_ident)
+                                                        if left_ident.name == decl_ident.name
+                                                )
+                                    )
+                                );
+                            if !folds_next_assign {
+                                let void_zero = oxc_ast::ast::Expression::new_unary_expression(
+                                    SPAN,
+                                    oxc::UnaryOperator::Void,
+                                    ox_number(&cx.ast, 0.0, SPAN),
+                                    &cx.ast,
+                                );
+                                first_decl.init = Some(ox_prepend_expressions(
+                                    &cx.ast,
+                                    &mut pending_exprs,
+                                    void_zero,
+                                ));
+                            }
+                        } else {
+                            return Err(diagnostics::invariant_expected_variable_declaration(None));
+                        }
+                    }
+                    declarators.extend(var_decl.declarations);
                 }
-                declarators.extend(var_decl.declarations);
-            } else {
-                return Err(diagnostics::invariant_expected_variable_declaration(None));
+                _ => {
+                    return Err(diagnostics::invariant_expected_variable_declaration(None));
+                }
             }
         }
         if declarators.is_empty() {
-            return Err(diagnostics::invariant_expected_variable_declaration_init(None));
+            if pending_exprs.is_empty() {
+                return Err(diagnostics::invariant_expected_variable_declaration_init(None));
+            }
+            let expr = if pending_exprs.len() == 1 {
+                pending_exprs.pop().unwrap()
+            } else {
+                let span = pending_exprs
+                    .first()
+                    .unwrap()
+                    .span()
+                    .merge(pending_exprs.last().unwrap().span());
+                oxc_ast::ast::Expression::new_sequence_expression(span, pending_exprs, &cx.ast)
+            };
+            return Ok(Some(oxc::ForStatementInit::from(expr)));
+        }
+        if !pending_exprs.is_empty() {
+            return Err(diagnostics::invariant_expected_variable_declaration(None));
         }
         let span = declarators.first().unwrap().span.merge(declarators.last().unwrap().span);
         let decl =
@@ -1717,7 +1881,7 @@ fn ox_codegen_instruction<'a>(
         return Ok(oxc_ast::ast::Statement::new_empty_statement(SPAN, &cx.ast));
     }
     let expr_value = ox_convert_value_to_expression(&cx.ast, value);
-    let name = ox_identifier_name(cx.env, lvalue.identifier)?;
+    let name = ox_identifier_name(cx, lvalue.identifier)?;
     if cx.has_declared(lvalue.identifier) {
         let target = oxc::AssignmentTarget::AssignmentTargetIdentifier(
             oxc_ast::ast::IdentifierReference::boxed(span, ox_str(&cx.ast, &name), &cx.ast),
@@ -1758,6 +1922,61 @@ fn ox_codegen_instruction_value_to_expression<'a>(
     Ok(ox_convert_value_to_expression(&cx.ast, value))
 }
 
+/// Hoist declaration-producing instructions in a sequence (value block or `for`
+/// initializer) to function scope
+/// so codegen emits assignment expressions instead of `VariableDeclaration`s.
+/// `Destructure`, `DeclareLocal`, and `DeclareContext` are intentionally left
+/// unhoisted so they continue to hit the value-block Todo diagnostic.
+fn ox_hoist_sequence_declarations<'a>(
+    cx: &mut OxcContext<'a, '_>,
+    instructions: &[ReactiveInstruction<'a>],
+    only_promoted: bool,
+) {
+    for instr in instructions {
+        let place = match &instr.value {
+            ReactiveValue::Instruction(InstructionValue::StoreLocal { lvalue, .. })
+                if matches!(lvalue.kind, InstructionKind::Let | InstructionKind::Const)
+                    && instr.lvalue.is_none() =>
+            {
+                Some(lvalue.place)
+            }
+            ReactiveValue::Instruction(InstructionValue::StoreContext { lvalue, .. })
+                if matches!(lvalue.kind, InstructionKind::Reassign) =>
+            {
+                instr.lvalue
+            }
+            ReactiveValue::Instruction(
+                InstructionValue::StoreLocal { .. }
+                | InstructionValue::StoreContext { .. }
+                | InstructionValue::Destructure { .. }
+                | InstructionValue::DeclareLocal { .. }
+                | InstructionValue::DeclareContext { .. }
+                | InstructionValue::StartMemoize { .. }
+                | InstructionValue::FinishMemoize { .. }
+                | InstructionValue::Debugger { .. }
+                | InstructionValue::TSEnumDeclaration { .. }
+                | InstructionValue::ObjectMethod { .. },
+            ) => None,
+            _ => instr.lvalue,
+        };
+        let Some(place) = place else { continue };
+        let ident = &cx.env.identifiers[place.identifier];
+        let Some(orig_name) = ident.name else { continue };
+        if cx.has_declared(place.identifier) {
+            continue;
+        }
+        let decl_id = ident.declaration_id;
+        if only_promoted && !cx.env.is_promoted_declaration(decl_id) {
+            continue;
+        }
+        let is_jsx_tag = !orig_name.value().as_bytes().first().is_some_and(u8::is_ascii_lowercase);
+        let name = cx.fresh_temp_name(is_jsx_tag);
+        cx.hoisted_names.insert(decl_id, name);
+        cx.hoisted.push(name);
+        cx.declare(place.identifier);
+    }
+}
+
 fn ox_codegen_instruction_value<'a>(
     cx: &mut OxcContext<'a, '_>,
     instr_value: &ReactiveValue<'a>,
@@ -1782,6 +2001,11 @@ fn ox_codegen_instruction_value<'a>(
             )))
         }
         ReactiveValue::SequenceExpression { instructions, value, .. } => {
+            // Unlike the TS implementation, hoist compiler-generated value-block
+            // declarations to function scope instead of bailing out with a Todo;
+            // upstream never emits these temporaries, whereas oxc's ToNumeric
+            // member-update and reused-operand lowerings do.
+            ox_hoist_sequence_declarations(cx, instructions, false);
             let block_items = oxc_allocator::Vec::from_iter_in(
                 instructions
                     .iter()
@@ -2462,7 +2686,7 @@ fn ox_codegen_place<'a>(
     } else if ident.name.is_none() {
         return Err(diagnostics::missing_codegen_temporary(place.identifier.index(), place.span));
     }
-    let name = ox_identifier_name(cx.env, place.identifier)?;
+    let name = ox_identifier_name(cx, place.identifier)?;
     Ok(OxValue::Expression(oxc_ast::ast::Expression::new_identifier(
         place.span.unwrap_or_default(),
         ox_str(&cx.ast, &name),
@@ -2524,14 +2748,14 @@ fn ox_codegen_array_pattern<'a>(
     pattern: &ArrayPattern,
     context: OxLvalueContext,
 ) -> Result<oxc::BindingPattern<'a>, OxcDiagnostic> {
-    let mut elements: oxc_allocator::Vec<'a, Option<oxc::BindingPattern<'a>>> =
+    let mut elements: oxc_allocator::Vec<'a, oxc::ArrayPatternElement<'a>> =
         oxc_allocator::ArenaVec::new_in(&cx.ast);
     let mut rest: Option<oxc_allocator::Box<'a, oxc::BindingRestElement<'a>>> = None;
     for item in &pattern.items {
         match item {
             crate::react_compiler_hir::ArrayPatternElement::Place(place) => {
                 let span = ox_lvalue_identifier_span(cx, place, pattern.span, context);
-                elements.push(Some(ox_binding_for_identifier_at_span(
+                elements.push(oxc::ArrayPatternElement::from(ox_binding_for_identifier_at_span(
                     cx,
                     place.identifier,
                     span.unwrap_or_default(),
@@ -2551,7 +2775,7 @@ fn ox_codegen_array_pattern<'a>(
                 ));
             }
             crate::react_compiler_hir::ArrayPatternElement::Hole => {
-                elements.push(None);
+                elements.push(oxc::ArrayPatternElement::new_elision(Span::default(), &cx.ast));
             }
         }
     }
@@ -2580,28 +2804,25 @@ fn ox_codegen_object_pattern<'a>(
                     .or(obj_prop.place.span)
                     .or(pattern.span)
                     .unwrap_or_default();
-                let (key, computed) =
-                    ox_codegen_object_property_key(cx, &obj_prop.key, property_span)?;
+                let key = ox_codegen_object_property_key(cx, &obj_prop.key, property_span)?;
                 let span = ox_lvalue_identifier_span(cx, &obj_prop.place, pattern.span, context);
                 let value = ox_binding_for_identifier_at_span(
                     cx,
                     obj_prop.place.identifier,
                     span.unwrap_or_default(),
                 )?;
-                let shorthand = !computed
-                    && matches!(
-                        (&key, &value),
-                        (
-                            oxc::PropertyKey::StaticIdentifier(k),
-                            oxc::BindingPattern::BindingIdentifier(v),
-                        ) if k.name == v.name
-                    );
+                let shorthand = matches!(
+                    (&key, &value),
+                    (
+                        oxc::PropertyKey::StaticIdentifier(k),
+                        oxc::BindingPattern::BindingIdentifier(v),
+                    ) if k.name == v.name
+                );
                 properties.push(oxc_ast::ast::BindingProperty::new(
                     obj_prop.place.span.unwrap_or_default(),
                     key,
                     value,
                     shorthand,
-                    computed,
                     &cx.ast,
                 ));
             }
@@ -2628,30 +2849,26 @@ fn ox_codegen_object_pattern<'a>(
     ))
 }
 
-/// Build an object pattern key, returning `(key, computed)`.
+/// Build an object pattern key.
 fn ox_codegen_object_property_key<'a>(
     cx: &mut OxcContext<'a, '_>,
     key: &ObjectPropertyKey,
     span: Span,
-) -> Result<(oxc::PropertyKey<'a>, bool), OxcDiagnostic> {
+) -> Result<oxc::PropertyKey<'a>, OxcDiagnostic> {
     let span = key.span().unwrap_or(span);
     match key {
-        ObjectPropertyKey::String { name, .. } => Ok((
-            oxc::PropertyKey::from(oxc_ast::ast::Expression::new_string_literal(
-                span,
-                ox_str(&cx.ast, name),
-                None,
-                &cx.ast,
-            )),
-            false,
+        ObjectPropertyKey::String { name, .. } => Ok(oxc::PropertyKey::new_static_string_literal(
+            span,
+            ox_str(&cx.ast, name),
+            None,
+            &cx.ast,
         )),
-        ObjectPropertyKey::Identifier { name, .. } => Ok((
+        ObjectPropertyKey::Identifier { name, .. } => Ok(
             oxc_ast::ast::PropertyKey::new_static_identifier(span, ox_str(&cx.ast, name), &cx.ast),
-            false,
-        )),
+        ),
         ObjectPropertyKey::Computed { name, .. } => {
             let expr = ox_codegen_place_to_expression(cx, name)?;
-            Ok((oxc::PropertyKey::from(expr), true))
+            Ok(oxc::PropertyKey::from(expr))
         }
     }
 }
@@ -2660,7 +2877,7 @@ fn ox_codegen_dependency<'a>(
     cx: &mut OxcContext<'a, '_>,
     dep: &crate::react_compiler_hir::ReactiveScopeDependency,
 ) -> Result<oxc::Expression<'a>, OxcDiagnostic> {
-    let name = ox_identifier_name(cx.env, dep.identifier)?;
+    let name = ox_identifier_name(cx, dep.identifier)?;
     let span = dep.span.unwrap_or_default();
     let mut object =
         oxc_ast::ast::Expression::new_identifier(span, ox_str(&cx.ast, &name), &cx.ast);
@@ -2751,15 +2968,17 @@ fn ox_binding_pattern_to_assignment_target<'a>(
         oxc::BindingPattern::ArrayPattern(arr) => {
             let arr = arr.unbox();
             let span = arr.span;
-            let mut elements: oxc_allocator::Vec<
-                'a,
-                Option<oxc::AssignmentTargetMaybeDefault<'a>>,
-            > = oxc_allocator::ArenaVec::new_in(&cx.ast);
+            let mut elements: oxc_allocator::Vec<'a, oxc::ArrayAssignmentTargetElement<'a>> =
+                oxc_allocator::ArenaVec::new_in(&cx.ast);
             for element in arr.elements {
-                match element {
-                    Some(bp) => elements.push(Some(ox_binding_pattern_to_maybe_default(cx, bp)?)),
-                    None => elements.push(None),
-                }
+                elements.push(match element {
+                    oxc::ArrayPatternElement::Elision(elision) => {
+                        oxc::ArrayAssignmentTargetElement::Elision(elision)
+                    }
+                    bp => oxc::ArrayAssignmentTargetElement::from(
+                        ox_binding_pattern_to_maybe_default(cx, bp.into_binding_pattern())?,
+                    ),
+                });
             }
             let rest = ox_binding_rest_to_assignment_rest(cx, arr.rest)?;
             Ok(oxc::AssignmentTarget::new_array_assignment_target(span, elements, rest, &cx.ast))
@@ -2843,11 +3062,7 @@ fn ox_binding_property_to_assignment_property<'a>(
     }
     let binding = ox_binding_pattern_to_maybe_default(cx, prop.value)?;
     Ok(oxc::AssignmentTargetProperty::new_assignment_target_property_property(
-        span,
-        prop.key,
-        binding,
-        prop.computed,
-        &cx.ast,
+        span, prop.key, binding, &cx.ast,
     ))
 }
 
@@ -2946,7 +3161,7 @@ fn ox_codegen_function_expression<'a>(
             let renamed_name = reactive_fn
                 .self_binding
                 .as_ref()
-                .map(|place| ox_identifier_name(cx.env, place.identifier))
+                .map(|place| ox_identifier_name(cx, place.identifier))
                 .transpose()?;
             let id = renamed_name.as_ref().or(name.as_ref()).map(|n| {
                 oxc_ast::ast::BindingIdentifier::new(
@@ -2974,41 +3189,155 @@ fn ox_codegen_function_expression<'a>(
     };
 
     // enableNameAnonymousFunctions: `({ "<hint>": <fn> })["<hint>"]`
-    if cx.env.config.enable_name_anonymous_functions && name.is_none() && name_hint.is_some() {
-        let hint = *name_hint.as_ref().unwrap();
-        let key = oxc::PropertyKey::from(oxc_ast::ast::Expression::new_string_literal(
-            SPAN,
-            ox_str(&cx.ast, &hint),
-            None,
-            &cx.ast,
-        ));
-        let prop = oxc_ast::ast::ObjectPropertyKind::new_object_property(
-            SPAN,
-            oxc::PropertyKind::Init,
-            key,
-            value,
-            false,
-            false,
-            false,
-            &cx.ast,
-        );
-        let object = oxc_ast::ast::Expression::new_object_expression(SPAN, [prop], &cx.ast);
-        let member = oxc_ast::ast::MemberExpression::new_computed_member_expression(
-            SPAN,
-            object,
-            oxc_ast::ast::Expression::new_string_literal(
+    let value =
+        if cx.env.config.enable_name_anonymous_functions && name.is_none() && name_hint.is_some() {
+            let hint = *name_hint.as_ref().unwrap();
+            let key = oxc::PropertyKey::new_static_string_literal(
                 SPAN,
                 ox_str(&cx.ast, &hint),
                 None,
                 &cx.ast,
-            ),
-            false,
-            &cx.ast,
-        );
-        return Ok(OxValue::Expression(oxc::Expression::from(member)));
+            );
+            let prop = oxc_ast::ast::ObjectPropertyKind::new_object_property(
+                SPAN, key, value, false, &cx.ast,
+            );
+            let object = oxc_ast::ast::Expression::new_object_expression(SPAN, [prop], &cx.ast);
+            let member = oxc_ast::ast::MemberExpression::new_computed_member_expression(
+                SPAN,
+                object,
+                oxc_ast::ast::Expression::new_string_literal(
+                    SPAN,
+                    ox_str(&cx.ast, &hint),
+                    None,
+                    &cx.ast,
+                ),
+                false,
+                &cx.ast,
+            );
+            oxc::Expression::from(member)
+        } else {
+            value
+        };
+
+    let value = ox_maybe_outline_closure_expr(cx, lowered_func.func, value, span);
+    Ok(OxValue::Expression(value))
+}
+
+/// Resolve the captured parameter names for a planned closure outline, returning
+/// `None` if codegen-level invariants (inlined temporaries, hoisted value-block
+/// renames, or duplicate names) make outlining unsafe.
+fn ox_resolve_outline_captures<'a>(
+    cx: &OxcContext<'a, '_>,
+    func_id: FunctionId,
+) -> Option<Vec<Ident<'a>>> {
+    let capture_ids = cx.closure_outline_plan.get(&func_id)?;
+    let mut param_names = Vec::with_capacity(capture_ids.len());
+    let mut seen = IdentHashSet::default();
+    for &ident_id in capture_ids {
+        let decl_id = cx.env.identifiers[ident_id].declaration_id;
+        if matches!(cx.temp.get(&decl_id), Some(Some(_))) || cx.hoisted_names.contains_key(&decl_id)
+        {
+            return None;
+        }
+        let name = ox_identifier_name(cx, ident_id).ok()?;
+        if !seen.insert(name) {
+            return None;
+        }
+        param_names.push(name);
+    }
+    Some(param_names)
+}
+
+/// Allocate a globally unique factory name that does not collide with any
+/// program-wide UID or any identifier used inside the current function.
+fn ox_alloc_outlined_closure_name<'a>(
+    cx: &mut OxcContext<'a, '_>,
+    hint: Option<&str>,
+) -> Ident<'a> {
+    loop {
+        let candidate = cx.env.generate_globally_unique_identifier_name(hint);
+        if cx.unique_identifiers.insert(candidate) {
+            return candidate;
+        }
+    }
+}
+
+/// Emit `function <uid>(<params>) { return <closure_expr>; }` into
+/// `cx.outlined_closures` and return the call expression `<uid>(<params>)`.
+fn ox_emit_outlined_closure_factory<'a>(
+    cx: &mut OxcContext<'a, '_>,
+    func_id: FunctionId,
+    param_names: &[Ident<'a>],
+    closure_expr: oxc::Expression<'a>,
+    call_span: Span,
+) -> oxc::Expression<'a> {
+    use crate::react_compiler::entrypoint::compile_result::{
+        CodegenFunction as OxcCodegenFunction, OutlinedFunction as OxcOutlinedFunction,
+    };
+
+    let hint = {
+        let inner = &cx.env.functions[func_id];
+        inner.id.or(inner.name_hint)
+    };
+    let factory_name = ox_alloc_outlined_closure_name(cx, hint.as_deref());
+
+    let mut formal_items: Vec<oxc::FormalParameter<'a>> = Vec::with_capacity(param_names.len());
+    let mut call_args: Vec<oxc::Argument<'a>> = Vec::with_capacity(param_names.len());
+    for &param_name in param_names {
+        let name_str = ox_str(&cx.ast, &param_name);
+        let binding = oxc_ast::ast::BindingPattern::new_binding_identifier(SPAN, name_str, &cx.ast);
+        formal_items.push(oxc_ast::ast::FormalParameter::new_plain(SPAN, binding, &cx.ast));
+        call_args.push(oxc::Argument::from(oxc_ast::ast::Expression::new_identifier(
+            SPAN, name_str, &cx.ast,
+        )));
     }
 
-    Ok(OxValue::Expression(value))
+    let params = oxc_ast::ast::FormalParameters::boxed(
+        SPAN,
+        oxc::FormalParameterKind::FormalParameter,
+        oxc_allocator::ArenaVec::from_iter_in(formal_items, &cx.ast),
+        None,
+        &cx.ast,
+    );
+    let ret_stmt = oxc_ast::ast::Statement::new_return_statement(SPAN, Some(closure_expr), &cx.ast);
+    let body = oxc_ast::ast::FunctionBody::boxed(
+        SPAN,
+        oxc_allocator::ArenaVec::new_in(&cx.ast),
+        oxc_allocator::ArenaVec::from_value_in(ret_stmt, &cx.ast),
+        &cx.ast,
+    );
+    let factory_fn = OxcCodegenFunction {
+        span: None,
+        id: Some(oxc_ast::ast::BindingIdentifier::new(SPAN, factory_name, &cx.ast)),
+        params,
+        body,
+        generator: false,
+        is_async: false,
+        memo_slots_used: 0,
+        outlined: Vec::new(),
+    };
+    cx.outlined_closures.push(OxcOutlinedFunction { func: factory_fn, fn_type: None });
+
+    oxc_ast::ast::Expression::new_call_expression(
+        call_span,
+        oxc_ast::ast::Expression::new_identifier(SPAN, ox_str(&cx.ast, &factory_name), &cx.ast),
+        None,
+        oxc_allocator::ArenaVec::from_iter_in(call_args, &cx.ast),
+        false,
+        &cx.ast,
+    )
+}
+
+fn ox_maybe_outline_closure_expr<'a>(
+    cx: &mut OxcContext<'a, '_>,
+    func_id: FunctionId,
+    closure_expr: oxc::Expression<'a>,
+    call_span: Span,
+) -> oxc::Expression<'a> {
+    let Some(param_names) = ox_resolve_outline_captures(cx, func_id) else {
+        return closure_expr;
+    };
+    ox_emit_outlined_closure_factory(cx, func_id, &param_names, closure_expr, call_span)
 }
 
 fn ox_build_arrow<'a>(
@@ -3029,14 +3358,22 @@ fn ox_codegen_inner_function<'a>(
     cx: &mut OxcContext<'a, '_>,
     reactive_fn: &ReactiveFunction<'a>,
 ) -> Result<OxcCompiledFunction<'a>, OxcDiagnostic> {
+    let unique_identifiers = std::mem::take(&mut cx.unique_identifiers);
     let mut inner_cx = OxcContext::new(
-        oxc_ast::builder::AstBuilder::new(cx.ast.allocator()),
+        oxc_ast::builder::AstBuilder::from_counter(cx.ast.allocator(), cx.ast.counter()),
         cx.env,
-        cx.unique_identifiers.clone(),
+        unique_identifiers,
         cx.fbt_operands.clone(),
+        ClosureOutlinePlan::default(),
     );
     inner_cx.temp = cx.temp.clone();
-    ox_codegen_reactive_function(&mut inner_cx, reactive_fn)
+    inner_cx.next_temp_index = cx.next_temp_index;
+    inner_cx.next_jsx_temp_index = cx.next_jsx_temp_index;
+    let result = ox_codegen_reactive_function(&mut inner_cx, reactive_fn);
+    cx.unique_identifiers = inner_cx.unique_identifiers;
+    cx.next_temp_index = inner_cx.next_temp_index;
+    cx.next_jsx_temp_index = inner_cx.next_jsx_temp_index;
+    result
 }
 
 fn ox_codegen_object_expression<'a>(
@@ -3050,27 +3387,20 @@ fn ox_codegen_object_expression<'a>(
         match prop {
             ObjectPropertyOrSpread::Property(obj_prop) => {
                 let property_span = obj_prop.key.span().or(obj_prop.place.span).unwrap_or(span);
-                let (key, key_computed) =
-                    ox_codegen_object_property_key(cx, &obj_prop.key, property_span)?;
+                let key = ox_codegen_object_property_key(cx, &obj_prop.key, property_span)?;
                 match obj_prop.property_type {
                     ObjectPropertyType::Property => {
                         let value = ox_codegen_place_to_expression(cx, &obj_prop.place)?;
-                        let shorthand = !key_computed
-                            && matches!(
-                                (&key, &value),
-                                (
-                                    oxc::PropertyKey::StaticIdentifier(k),
-                                    oxc::Expression::Identifier(v),
-                                ) if k.name == v.name
-                            );
+                        let shorthand = matches!(
+                            (&key, &value),
+                            (oxc::PropertyKey::StaticIdentifier(k), oxc::Expression::Identifier(v))
+                                if k.name == v.name
+                        );
                         let p = oxc_ast::ast::ObjectProperty::new(
                             obj_prop.place.span.unwrap_or_default(),
-                            oxc::PropertyKind::Init,
                             key,
                             value,
-                            false,
                             shorthand,
-                            key_computed,
                             &cx.ast,
                         );
                         props.push(oxc::ObjectPropertyKind::ObjectProperty(
@@ -3096,7 +3426,7 @@ fn ox_codegen_object_expression<'a>(
                         prune_unused_lvalues(&mut reactive_fn, cx.env);
 
                         let fn_result = ox_codegen_inner_function(cx, &reactive_fn)?;
-                        let method = oxc_ast::ast::Function::new(
+                        let method = oxc_ast::ast::Function::boxed(
                             property_span,
                             oxc::FunctionType::FunctionExpression,
                             None,
@@ -3110,22 +3440,80 @@ fn ox_codegen_object_expression<'a>(
                             Some(fn_result.body),
                             &cx.ast,
                         );
-                        let func_expr = oxc::Expression::FunctionExpression(
-                            oxc_allocator::ArenaBox::new_in(method, &cx.ast),
-                        );
-                        let p = oxc_ast::ast::ObjectProperty::new(
-                            obj_prop.place.span.unwrap_or_default(),
-                            oxc::PropertyKind::Init,
-                            key,
-                            func_expr,
-                            true,
-                            false,
-                            key_computed,
-                            &cx.ast,
-                        );
-                        props.push(oxc::ObjectPropertyKind::ObjectProperty(
-                            oxc_allocator::ArenaBox::new_in(p, &cx.ast),
-                        ));
+                        if is_static_outlineable_method_key(&obj_prop.key)
+                            && let Some(param_names) =
+                                ox_resolve_outline_captures(cx, lowered_func.func)
+                        {
+                            // Preserve exact method semantics (non-constructible,
+                            // `.prototype === undefined`, matching `.name`) by returning
+                            // `{ <key>(...) { ... } }.<key>` from the factory.
+                            let factory_key =
+                                ox_codegen_object_property_key(cx, &obj_prop.key, SPAN)?;
+                            let method_prop = oxc_ast::ast::ObjectPropertyKind::new_method_property(
+                                SPAN,
+                                oxc::ObjectMethodKind::Method,
+                                factory_key,
+                                method,
+                                &cx.ast,
+                            );
+                            let wrapper_obj = oxc_ast::ast::Expression::new_object_expression(
+                                SPAN,
+                                [method_prop],
+                                &cx.ast,
+                            );
+                            let method_expr = match &obj_prop.key {
+                                ObjectPropertyKey::Identifier { name, .. } => oxc::Expression::from(
+                                    oxc_ast::ast::MemberExpression::new_static_member_expression(
+                                        SPAN,
+                                        wrapper_obj,
+                                        oxc_ast::ast::IdentifierName::new(
+                                            SPAN,
+                                            ox_str(&cx.ast, name),
+                                            &cx.ast,
+                                        ),
+                                        false,
+                                        &cx.ast,
+                                    ),
+                                ),
+                                ObjectPropertyKey::String { name, .. } => oxc::Expression::from(
+                                    oxc_ast::ast::MemberExpression::new_computed_member_expression(
+                                        SPAN,
+                                        wrapper_obj,
+                                        oxc_ast::ast::Expression::new_string_literal(
+                                            SPAN,
+                                            ox_str(&cx.ast, name),
+                                            None,
+                                            &cx.ast,
+                                        ),
+                                        false,
+                                        &cx.ast,
+                                    ),
+                                ),
+                                ObjectPropertyKey::Computed { .. } => unreachable!(),
+                            };
+                            let call_expr = ox_emit_outlined_closure_factory(
+                                cx,
+                                lowered_func.func,
+                                &param_names,
+                                method_expr,
+                                property_span,
+                            );
+                            props.push(oxc_ast::ast::ObjectPropertyKind::new_object_property(
+                                obj_prop.place.span.unwrap_or_default(),
+                                key,
+                                call_expr,
+                                false,
+                                &cx.ast,
+                            ));
+                        } else {
+                            props.push(oxc::ObjectPropertyKind::new_method_property(
+                                obj_prop.place.span.unwrap_or_default(),
+                                oxc::ObjectMethodKind::Method,
+                                key,
+                                method,
+                                &cx.ast,
+                            ));
+                        }
                     }
                 }
             }
@@ -3670,15 +4058,12 @@ fn ox_codegen_primitive_value<'a>(
             None,
             ast,
         ),
-        PrimitiveValue::BigInt { value, raw, base } => {
-            oxc_ast::ast::Expression::new_big_int_literal(
-                span,
-                ox_str(ast, value.as_str()),
-                raw.as_ref().map(|r| oxc_str::Str::from(ox_str(ast, r.as_str()))),
-                *base,
-                ast,
-            )
-        }
+        PrimitiveValue::BigInt { value, raw } => oxc_ast::ast::Expression::new_big_int_literal(
+            span,
+            ox_str(ast, value.as_str()),
+            raw.as_ref().map(|r| oxc_str::Str::from(ox_str(ast, r.as_str()))),
+            ast,
+        ),
         PrimitiveValue::Null => oxc_ast::ast::Expression::new_null_literal(span, ast),
         PrimitiveValue::Undefined => {
             oxc_ast::ast::Expression::new_identifier(span, "undefined", ast)

@@ -7,8 +7,8 @@ Usage: [-c=<./.oxlintrc.json>] [PATH]...
 Basic Configuration
     -c, --config=<./.oxlintrc.json>  Oxlint configuration file
                               * `.json` and `.jsonc` config files are supported in all runtimes
-                              * JavaScript/TypeScript config files are experimental and require
-                              running via Node.js
+                              * JavaScript/TypeScript config files require running Oxlint via
+                              Node.js
                               * you can use comments in configuration files.
                               * tries to be compatible with ESLint v8's format
         --tsconfig=<./tsconfig.json>  Override the TypeScript config used for import resolution.
@@ -61,8 +61,14 @@ Ignore Files
         --ignore-path=PATH    Specify the file to use as your `.eslintignore`
         --ignore-pattern=PAT  Specify patterns of files to ignore (in addition to those in
                               `.eslintignore`)
-        --no-ignore           Disable excluding files from `.eslintignore` files, --ignore-path
-                              flags and --ignore-pattern flags
+        --no-ignore           Disable ignore sources; without a value, disables `all`. Takes an
+                              optional comma-separated list of kinds attached with `=`, e.g.
+                              `--no-ignore=vcs,config`:
+                               * `vcs` - `.gitignore` files and `.git/info/exclude`
+                               * `cli` - `.eslintignore` files, `--ignore-path` and
+                              `--ignore-pattern` flags (those flags are ignored even when passed)
+                               * `config` - `ignorePatterns` in config files
+                               * `all` - all of the above
 
 Handle Warnings
         --quiet               Disable reporting on warnings, only errors are reported

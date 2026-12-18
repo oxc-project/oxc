@@ -2,7 +2,8 @@ use std::path::Path;
 
 use oxc_allocator::Allocator;
 use oxc_formatter_htmlish::{
-    HtmlishFormatOptions, HtmlishVariant, WhitespaceSensitivity, format, parse_for_format,
+    AstroCompressHtml, HtmlishFormatOptions, HtmlishVariant, WhitespaceSensitivity, format,
+    parse_for_format,
 };
 use oxc_formatter_tests::{FixtureFormatter, OptionValue, build_fixture_snapshot};
 
@@ -12,6 +13,7 @@ mod fingerprint;
 fn variant_of(path: &Path) -> HtmlishVariant {
     match path.extension().and_then(|ext| ext.to_str()) {
         Some("vue") => HtmlishVariant::Vue,
+        Some("astro") => HtmlishVariant::Astro,
         Some("xhtml" | "xht") => HtmlishVariant::Xhtml,
         _ if path.to_string_lossy().ends_with(".component.html") => HtmlishVariant::Angular,
         _ => HtmlishVariant::Html,
@@ -34,6 +36,34 @@ impl FixtureFormatter for HtmlishHarness {
                         _ => WhitespaceSensitivity::Css,
                     };
                 }
+            }
+            "bracketSameLine" => {
+                if let Some(b) = value.as_bool() {
+                    options.bracket_same_line = b;
+                }
+            }
+            "astroAllowShorthand" => {
+                if let Some(b) = value.as_bool() {
+                    options.astro_allow_shorthand = Some(b);
+                }
+            }
+            "astroSkipFrontmatter" => {
+                if let Some(b) = value.as_bool() {
+                    options.astro_skip_frontmatter = b;
+                }
+            }
+            "astroCompressHTML" => {
+                options.astro_compress_html = match value.as_str() {
+                    Some("html") => AstroCompressHtml::Html,
+                    Some("none") => AstroCompressHtml::None,
+                    // `jsx` lays out the template through JS, which this harness has no dispatcher for:
+                    // it prints as written (`astro/jsx/without-dispatcher.astro`, by the default),
+                    // and its layouts are tested in `apps/oxfmt/conformance/fixtures/astro`
+                    _ => panic!(
+                        "astroCompressHTML: expected \"html\" or \"none\", got {value} \
+                         (jsx needs oxfmt's JS dispatcher: test it in apps/oxfmt)"
+                    ),
+                };
             }
             "vueIndentScriptAndStyle" => {
                 if let Some(b) = value.as_bool() {
@@ -61,7 +91,7 @@ impl FixtureFormatter for HtmlishHarness {
         let parsed = parse_for_format(&allocator, source, &options).expect("source should parse");
         // As `DialectRules::lowercase_known_names`, for a file of its own
         let fold_names = options.variant == HtmlishVariant::Html
-            || (options.variant == HtmlishVariant::Vue && !parsed.root.sfc);
+            || (options.variant == HtmlishVariant::Vue && !parsed.root.vue.sfc);
         fingerprint::fingerprint(parsed.source, parsed.root, fold_names)
     }
 }

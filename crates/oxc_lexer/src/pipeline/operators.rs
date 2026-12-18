@@ -28,7 +28,7 @@
 //! that they produce no collisions. If a change to the operator list breaks that,
 //! the test's failure message gives a replacement.
 
-use oxc_simd::{BASELINE, Cpu, cpu_multiversion};
+use oxc_simd::{Const, Cpu, cpu_multiversion};
 
 use crate::token::TokenKind;
 
@@ -136,8 +136,10 @@ pub(super) const fn is_op_char(c: u8, _cpu: impl Cpu) -> bool {
 /// The single static containing both tables means code which loads from both tables
 /// can calculate the address of the single `static` once with `rip + OP_TABLES_DATA`,
 /// and load data from both tables relative to that one address.
-static OP_TABLES_DATA: OpTablesData =
-    OpTablesData { op2: OpTableData::new(2, OP2_MUL), op3: OpTableData::new(3, OP3_MUL) };
+static OP_TABLES_DATA: OpTablesData = OpTablesData {
+    op2: OpTableData::new(2, OP2_MUL, Const),
+    op3: OpTableData::new(3, OP3_MUL, Const),
+};
 
 /// Hash tables for 2-byte and 3-byte operators.
 #[repr(C, align(128))]
@@ -153,11 +155,13 @@ struct OpTablesData {
     op3: OpTableData<OP3_HASH_TABLE_SIZE>,
 }
 
-static OP2_TABLE: OpTable<OP2_HASH_TABLE_SIZE> = OpTable::new(&OP_TABLES_DATA.op2, 2, OP2_MUL);
-static OP3_TABLE: OpTable<OP3_HASH_TABLE_SIZE> = OpTable::new(&OP_TABLES_DATA.op3, 3, OP3_MUL);
+pub(super) static OP2_TABLE: OpTable<OP2_HASH_TABLE_SIZE> =
+    OpTable::new(&OP_TABLES_DATA.op2, 2, OP2_MUL);
+pub(super) static OP3_TABLE: OpTable<OP3_HASH_TABLE_SIZE> =
+    OpTable::new(&OP_TABLES_DATA.op3, 3, OP3_MUL);
 
 /// Operator hash table.
-struct OpTable<const TABLE_SIZE: usize> {
+pub(super) struct OpTable<const TABLE_SIZE: usize> {
     /// Lookup table data.
     data: &'static OpTableData<TABLE_SIZE>,
     /// Each slot's kind byte as a TokenKind, converted when the table is built.
@@ -177,7 +181,7 @@ impl<const TABLE_SIZE: usize> OpTable<TABLE_SIZE> {
         let mut kinds = [TokenKind::Eof; TABLE_SIZE];
         let mut slot = 0;
         while slot < TABLE_SIZE {
-            let kind = TokenKind::from_u8((data.values[slot] >> 24) as u8, BASELINE);
+            let kind = TokenKind::from_u8((data.values[slot] >> 24) as u8, Const);
             kinds[slot] = kind.expect("an operator kind byte is not a TokenKind");
             slot += 1;
         }
@@ -204,7 +208,7 @@ impl<const TABLE_SIZE: usize> OpTable<TABLE_SIZE> {
     /// - `(pack & 0xFF_FFFF) == key` for 3-byte operators.
     #[cpu_multiversion]
     #[inline(always)]
-    fn pack(&self, key: u32, cpu: impl Cpu) -> (u32, TokenKind) {
+    pub(super) fn pack(&self, key: u32, cpu: impl Cpu) -> (u32, TokenKind) {
         let slot = self.data.slot(key, self.mul, cpu);
         (self.data.values[slot], self.kinds[slot])
     }
@@ -247,9 +251,8 @@ impl<const TABLE_SIZE: usize> OpTableData<TABLE_SIZE> {
     /// using multiplier `mul`.
     ///
     /// Called at compile time and in tests only.
-    const fn new(len: u32, mul: u32) -> Self {
-        let cpu = BASELINE;
-
+    #[cpu_multiversion]
+    const fn new(len: u32, mul: u32, cpu: impl Cpu) -> Self {
         assert!(TABLE_SIZE.is_power_of_two());
 
         let mut table = Self { values: [0; TABLE_SIZE] };
@@ -277,49 +280,6 @@ impl<const TABLE_SIZE: usize> OpTableData<TABLE_SIZE> {
     const fn slot(&self, key: u32, mul: u32, _cpu: impl Cpu) -> usize {
         (key.wrapping_mul(mul) >> (32 - Self::BITS)) as usize
     }
-}
-
-/// Hash `key` and get the packed value for a 2-byte operator from the hash table.
-/// Also returns the slot's kind as a TokenKind, which is Eof for an empty slot.
-///
-/// `key` must contain:
-/// - Bytes 0-1: 2 bytes of source
-/// - Bytes 2-3: 0
-///
-/// Returned value contains:
-/// - Bytes 0-1: 2 bytes of operator
-/// - Byte  2  : 0
-/// - Byte  3  : [`TokenKind`] of the operator as a `u8`
-///
-/// If no match, returns 0 (i.e. operator bytes `\0\0`, `TokenKind` byte 0).
-///
-/// Hashmap collisions are possible, so caller must additionally check that
-/// `(pack & 0xFFFF) == key` to confirm a match.
-#[cpu_multiversion]
-#[inline(always)]
-pub(super) fn opmap_pack2(key: u32, cpu: impl Cpu) -> (u32, TokenKind) {
-    OP2_TABLE.pack(key, cpu)
-}
-
-/// Hash `key` and get the packed value for a 3-byte operator from the hash table.
-/// Also returns the slot's kind as a TokenKind, which is Eof for an empty slot.
-///
-/// `key` must contain:
-/// - Bytes 0-2: 3 bytes of source
-/// - Byte  3  : 0
-///
-/// Returned value contains:
-/// - Bytes 0-2: 3 bytes of operator
-/// - Byte  3  : [`TokenKind`] of the operator as a `u8`
-///
-/// If no match, returns 0 (i.e. operator bytes `\0\0\0`, `TokenKind` byte 0).
-///
-/// Hashmap collisions are possible, so caller must additionally check that
-/// `(pack & 0xFF_FFFF) == key` to confirm a match.
-#[cpu_multiversion]
-#[inline(always)]
-pub(super) fn opmap_pack3(key: u32, cpu: impl Cpu) -> (u32, TokenKind) {
-    OP3_TABLE.pack(key, cpu)
 }
 
 /// Check if up to 4 bytes of source contains a 2-byte, 3-byte, or 4-byte operator.
@@ -498,7 +458,7 @@ mod tests {
         // There was a collision - find a new multiplier which has no collisions
         let mut mul = (1u32 << 24) | 1;
         while mul < (1u32 << 28) {
-            let table_data = OpTableData::<TABLE_SIZE>::new(len, mul);
+            let table_data = OpTableData::<TABLE_SIZE>::new(len, mul, cpu);
             if is_collision_free(&table_data, mul, operator_count, cpu) {
                 panic!(
                     "Current value for `OP{len}_MUL` produces collisions. Set it to 0x{:04X}_{:04X}.",

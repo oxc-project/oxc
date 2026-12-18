@@ -115,65 +115,6 @@ fieldless_enum! {
         True,
         False,
         Null,
-        // 12.8 punctuators
-        Amp, // &
-        Amp2,
-        Amp2Eq,
-        AmpEq,
-        Bang, // !
-        Caret,
-        CaretEq,
-        Colon,
-        Comma,
-        Dot,
-        Dot3, // ...
-        Eq,
-        Eq2,
-        Eq3,
-        GtEq, // >=
-        LAngle,
-        LBrack,
-        LCurly,
-        LParen,
-        LtEq, // <=
-        Minus,
-        Minus2,
-        MinusEq,
-        Neq,
-        Neq2,
-        Percent,
-        PercentEq,
-        Pipe,
-        Pipe2,
-        Pipe2Eq,
-        PipeEq,
-        Plus,
-        Plus2,
-        PlusEq,
-        Question,
-        Question2,
-        Question2Eq,
-        QuestionDot,
-        RAngle,
-        RBrack,
-        RCurly,
-        RParen,
-        Semicolon,
-        ShiftLeft,     // <<
-        ShiftLeftEq,   // <<=
-        ShiftRight,    // >>
-        ShiftRight3,   // >>>
-        ShiftRight3Eq, // >>>=
-        ShiftRightEq,  // >>=
-        Slash,
-        SlashEq,
-        Star,
-        Star2,
-        Star2Eq,
-        StarEq,
-        Tilde,
-        // arrow function
-        Arrow,
         // 12.9.3 Numeric Literals
         Decimal,
         Float,
@@ -194,6 +135,68 @@ fieldless_enum! {
         Str,
         // 12.9.5 Regular Expression Literals
         RegExp,
+        // 12.8 punctuators
+        Colon,
+        Comma,
+        RBrack,
+        RCurly,
+        RParen,
+        Semicolon,
+
+        Eq,
+        PlusEq,
+        MinusEq,
+        StarEq,
+        SlashEq,
+        PercentEq,
+        ShiftLeftEq,   // <<=
+        ShiftRightEq,  // >>=
+        ShiftRight3Eq, // >>>=
+        Pipe2Eq,
+        Amp2Eq,
+        PipeEq,
+        CaretEq,
+        AmpEq,
+        Question2Eq,
+        Star2Eq,
+
+        Amp, // &
+        Amp2,
+        Caret,
+        Dot3, // ...
+        Eq2,
+        Eq3,
+        GtEq, // >=
+        LCurly,
+        LtEq, // <=
+        Minus,
+        Neq,
+        Neq2,
+        Percent,
+        Pipe,
+        Pipe2,
+        Plus,
+        Question,
+        Question2,
+        RAngle,
+        ShiftRight,  // >>
+        ShiftRight3, // >>>
+        Slash,
+        Star,
+        Star2,
+        Tilde,
+        // arrow function
+        Arrow,
+
+        Minus2,
+        Plus2,
+        Bang, // !
+        LAngle,
+        ShiftLeft, // <<
+        Dot,
+        LBrack,
+        LParen,
+        QuestionDot,
         // 12.9.6 Template Literal
         NoSubstitutionTemplate,
         TemplateHead,
@@ -270,16 +273,6 @@ impl Kind {
     #[inline]
     pub const fn is_identifier(self) -> bool {
         self.is_identifier_name() && !self.is_reserved_keyword()
-    }
-
-    /// TypeScript Identifier
-    ///
-    /// <https://github.com/microsoft/TypeScript/blob/15392346d05045742e653eab5c87538ff2a3c863/src/compiler/parser.ts#L2316-L2335>
-    #[inline]
-    pub const fn is_ts_identifier(self, is_yield_context: bool, is_await_context: bool) -> bool {
-        self.is_identifier_reference(is_yield_context, is_await_context)
-            && !self.is_strict_mode_contextual_keyword()
-            && !self.is_contextual_keyword()
     }
 
     /// `IdentifierName`
@@ -440,116 +433,9 @@ impl Kind {
         matches!(self, LCurly | LBrack | PrivateIdentifier) || self.is_binding_identifier()
     }
 
-    #[cold]
+    #[inline]
     pub fn match_keyword(s: &str) -> Self {
-        let len = s.len();
-        // SAFETY: Already checked `len <= 1`.
-        if len <= 1 || len >= 12 || !unsafe { s.as_bytes().get_unchecked(0) }.is_ascii_lowercase() {
-            return Ident;
-        }
-        Self::match_keyword_impl(s)
-    }
-
-    fn match_keyword_impl(s: &str) -> Self {
-        match s {
-            "as" => As,
-            "do" => Do,
-            "if" => If,
-            "in" => In,
-            "is" => Is,
-            "of" => Of,
-
-            "any" => Any,
-            "for" => For,
-            "get" => Get,
-            "let" => Let,
-            "new" => New,
-            "out" => Out,
-            "set" => Set,
-            "try" => Try,
-            "var" => Var,
-
-            "case" => Case,
-            "else" => Else,
-            "enum" => Enum,
-            "from" => From,
-            "meta" => Meta,
-            "null" => Null,
-            "this" => This,
-            "true" => True,
-            "type" => Type,
-            "void" => Void,
-            "with" => With,
-
-            "async" => Async,
-            "await" => Await,
-            "break" => Break,
-            "catch" => Catch,
-            "class" => Class,
-            "const" => Const,
-            "false" => False,
-            "infer" => Infer,
-            "keyof" => KeyOf,
-            "never" => Never,
-            "super" => Super,
-            "throw" => Throw,
-            "using" => Using,
-            "while" => While,
-            "yield" => Yield,
-            "defer" => Defer,
-
-            "assert" => Assert,
-            "bigint" => BigInt,
-            "delete" => Delete,
-            "export" => Export,
-            "global" => Global,
-            "import" => Import,
-            "module" => Module,
-            "number" => Number,
-            "object" => Object,
-            "public" => Public,
-            "return" => Return,
-            "static" => Static,
-            "string" => String,
-            "switch" => Switch,
-            "symbol" => Symbol,
-            "target" => Target,
-            "typeof" => Typeof,
-            "unique" => Unique,
-            "source" => Source,
-
-            "asserts" => Asserts,
-            "boolean" => Boolean,
-            "declare" => Declare,
-            "default" => Default,
-            "extends" => Extends,
-            "finally" => Finally,
-            "package" => Package,
-            "private" => Private,
-            "require" => Require,
-            "unknown" => Unknown,
-
-            "abstract" => Abstract,
-            "accessor" => Accessor,
-            "continue" => Continue,
-            "debugger" => Debugger,
-            "function" => Function,
-            "override" => Override,
-            "readonly" => Readonly,
-
-            "interface" => Interface,
-            "intrinsic" => Intrinsic,
-            "namespace" => Namespace,
-            "protected" => Protected,
-            "satisfies" => Satisfies,
-            "undefined" => Undefined,
-
-            "implements" => Implements,
-            "instanceof" => Instanceof,
-
-            "constructor" => Constructor,
-            _ => Ident,
-        }
+        super::keyword::match_keyword(s.as_bytes())
     }
 
     pub const fn to_str(self) -> &'static str {

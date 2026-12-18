@@ -1,9 +1,12 @@
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+
 use oxc_ast::{
     AstKind,
     ast::{
-        ArrayAssignmentTarget, AssignmentTarget, AssignmentTargetMaybeDefault,
-        AssignmentTargetProperty, ObjectAssignmentTarget, VariableDeclaration,
-        VariableDeclarationKind,
+        ArrayAssignmentTarget, ArrayAssignmentTargetElement, AssignmentTarget,
+        AssignmentTargetMaybeDefault, AssignmentTargetProperty, ObjectAssignmentTarget,
+        VariableDeclaration, VariableDeclarationKind,
     },
 };
 use oxc_diagnostics::OxcDiagnostic;
@@ -11,8 +14,6 @@ use oxc_ecmascript::BoundNames;
 use oxc_macros::declare_oxc_lint;
 use oxc_semantic::SymbolId;
 use oxc_span::{GetSpan, Span};
-use schemars::JsonSchema;
-use serde::{Deserialize, Serialize};
 
 use crate::{
     AstNode,
@@ -260,7 +261,8 @@ impl PreferConst {
                 array
                     .elements
                     .iter()
-                    .any(|elem| elem.as_ref().is_some_and(Self::has_member_expression_target))
+                    .filter_map(ArrayAssignmentTargetElement::as_assignment_target_maybe_default)
+                    .any(Self::has_member_expression_target)
                     || array.rest.as_ref().is_some_and(|rest| {
                         Self::has_member_expression_in_assignment_target(&rest.target)
                     })
@@ -289,7 +291,8 @@ impl PreferConst {
                 array
                     .elements
                     .iter()
-                    .any(|elem| elem.as_ref().is_some_and(Self::has_member_expression_target))
+                    .filter_map(ArrayAssignmentTargetElement::as_assignment_target_maybe_default)
+                    .any(Self::has_member_expression_target)
                     || array.rest.as_ref().is_some_and(|rest| {
                         Self::has_member_expression_in_assignment_target(&rest.target)
                     })
@@ -358,7 +361,11 @@ impl PreferConst {
         symbol_table: &oxc_semantic::Scoping,
         ctx: &LintContext<'_>,
     ) -> bool {
-        for target in array_target.elements.iter().flatten() {
+        for target in array_target
+            .elements
+            .iter()
+            .filter_map(ArrayAssignmentTargetElement::as_assignment_target_maybe_default)
+        {
             if !self.can_assignment_target_maybe_default_be_const(target, symbol_table, ctx) {
                 return false;
             }

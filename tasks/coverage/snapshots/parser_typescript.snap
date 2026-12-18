@@ -1,9 +1,9 @@
-commit: f7973164
+commit: 9cb19ed1
 
 parser_typescript Summary:
-AST Parsed     : 9901/9914 (99.87%)
-Positive Passed: 9889/9914 (99.75%)
-Negative Passed: 1720/2823 (60.93%)
+AST Parsed     : 10152/10158 (99.94%)
+Positive Passed: 10140/10158 (99.82%)
+Negative Passed: 1741/2832 (61.48%)
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/FunctionDeclaration3.ts
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/FunctionDeclaration4.ts
@@ -36,6 +36,8 @@ Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/assignmentToAnyArrayRestParameters.ts
 
+Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/asyncGeneratorInvalidThenable.ts
+
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/augmentExportEquals1_1.ts
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/augmentExportEquals2_1.ts
@@ -63,6 +65,10 @@ Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/baseCheck.ts
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/baseExpressionTypeParameters.ts
+
+Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/baseTypeCycleIndexedAccess.ts
+
+Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/baseTypeCycleIndexedAccessConstraint.ts
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/binaryArithmatic1.ts
 
@@ -112,6 +118,8 @@ Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/circularDestructuring.ts
 
+Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/circularIndexedPropertyInstantiation.ts
+
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/classExpressionWithDecorator1.ts
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/classExtendingQualifiedName.ts
@@ -139,6 +147,8 @@ Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/cloduleWithDuplicateMember2.ts
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/cloduleWithPriorInstantiatedModule.ts
+
+Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/closureNarrowingAssignmentInClassExtends.ts
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/collisionExportsRequireAndAlias.ts
 
@@ -176,6 +186,8 @@ Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/constEnumInitializerTypeErasureIsolated.ts
 
+Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/constEnumObjectInSpreadArgument.ts
+
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/constWithNonNull.ts
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/constantEnumAssert.ts
@@ -208,8 +220,6 @@ Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/declarationEmitCircularMergedExportAliases.ts
 
-Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/declarationEmitCommonJsModuleReferencedType.ts
-
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/declarationEmitComputedPropertyNameEnum3.ts
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/declarationEmitDefaultExportArrowFunctionPrivateName.ts
@@ -220,37 +230,19 @@ Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/declarationEmitIndexTypeNotFound.ts
 
-Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/declarationEmitObjectAssignedDefaultExport.ts
-
-Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/declarationEmitReexportedSymlinkReference3.ts
-
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/declarationEmitRelativeModuleError.ts
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/declarationEmitTwoMergedExportAliases.ts
 
-Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/declarationEmitUnreachablePackageExports.ts
-
-Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/declarationEmitUnsafeImportSymbolName.ts
-
-Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/declarationEmitUsingTypeAlias1.ts
-
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/decoratorRestNoCrash1.ts
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/decoratorsOnComputedProperties.ts
-
-Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/defaultArgsInOverloads.ts
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/defaultBestCommonTypesHaveDecls.ts
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/defaultRootDirExternalFiles.ts
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/defaultRootDirInheritedInclude.ts
-
-Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/defaultValueInConstructorOverload1.ts
-
-Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/defaultValueInFunctionOverload1.ts
-
-Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/defaultValueInFunctionTypes.ts
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/deleteExpressionMustBeOptional.ts
 
@@ -414,7 +406,7 @@ Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/exportStarFromEmptyModule.ts
 
-Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/expressionWithJSDocTypeArguments.ts
+Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/exportTypeStarBarrelReexports.ts
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/extBaseClass2.ts
 
@@ -540,6 +532,8 @@ Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/interfaceDeclaration1.ts
 
+Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/interfaceExtendsConstrainedTypeParameter.ts
+
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/interfaceMemberValidation.ts
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/interfaceWithMultipleDeclarations.ts
@@ -559,6 +553,8 @@ Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/internalImportInstantiatedModuleNotReferencingInstance.ts
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/internalImportUnInstantiatedModuleMergedWithClassNotReferencingInstance.ts
+
+Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/intersectionOfConstructorTypesNewExpression.ts
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/intersectionWithConflictingPrivates.ts
 
@@ -627,8 +623,6 @@ Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/jsxNamespacePrefixIntrinsics.tsx
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/keepImportsInDts1.ts
-
-Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/keyofGenericExtendingClassDoubleLayer.ts
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/keyofIsLiteralContexualType.ts
 
@@ -776,6 +770,8 @@ Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/narrowByClauseExpressionInSwitchTrue6.ts
 
+Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/narrowedNeverAfterLoopWithAndCondition.ts
+
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/networkPathReferences.ts
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/noFlakyDiagnosticsBindingPatternInFunctionType2.ts
@@ -809,6 +805,8 @@ Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/nonexistentPropertyUnavailableOnPromisedType.ts
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/nullKeyword.ts
+
+Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/objectBindingPatternDefaultMissingElements.ts
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/objectLiteralFunctionArgContextualTyping.ts
 
@@ -925,6 +923,8 @@ Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/scopeCheckInsideStaticMethod1.ts
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/selfReferencesInFunctionParameters.ts
+
+Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/selfReferencingObjectLiteralErrorSharedChecker.ts
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/setterWithReturn.ts
 
@@ -1100,8 +1100,6 @@ Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conforma
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/classes/constructorDeclarations/constructorParameters/constructorDefaultValuesReferencingThis.ts
 
-Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/classes/constructorDeclarations/constructorParameters/constructorOverloadsWithDefaultValues.ts
-
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/classes/constructorDeclarations/constructorParameters/constructorParameterProperties.ts
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/classes/constructorDeclarations/constructorParameters/constructorParameterProperties2.ts
@@ -1191,8 +1189,6 @@ Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conforma
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/controlFlow/exhaustiveSwitchStatements1.ts
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/decorators/class/accessor/decoratorOnClassAccessor7.ts
-
-Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/decorators/class/constructor/decoratorOnClassConstructor1.ts
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/decorators/class/method/decoratorOnClassMethod11.ts
 
@@ -1548,8 +1544,6 @@ Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conforma
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/externalModules/rewriteRelativeImportExtensions/emit.ts
 
-Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/externalModules/topLevelAwaitErrors.11.ts
-
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/externalModules/topLevelAwaitNonModule.ts
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/externalModules/topLevelModuleDeclarationAndFile.ts
@@ -1577,8 +1571,6 @@ Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conforma
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/functions/functionImplementationErrors.ts
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/functions/functionOverloadCompatibilityWithVoid01.ts
-
-Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/functions/functionOverloadErrors.ts
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/functions/parameterInitializersForwardReferencing.2.ts
 
@@ -1850,15 +1842,9 @@ Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conforma
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/node/allowJs/nodeModulesAllowJsTopLevelAwait.ts
 
-Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/node/legacyNodeModulesExportsSpecifierGenerationConditions.ts
-
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/node/nodeModulesCJSEmit1.ts
 
-Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/node/nodeModulesExportsBlocksSpecifierResolution.ts
-
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/node/nodeModulesExportsBlocksTypesVersions.ts
-
-Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/node/nodeModulesExportsSourceTs.ts
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/node/nodeModulesGeneratedNameCollisions.ts
 
@@ -1915,14 +1901,6 @@ Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conforma
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/parser/ecmascript5/ModuleDeclarations/parserModuleDeclaration10.ts
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/parser/ecmascript5/ModuleDeclarations/parserModuleDeclaration2.d.ts
-
-Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/parser/ecmascript5/ParameterLists/parserParameterList14.ts
-
-Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/parser/ecmascript5/ParameterLists/parserParameterList15.ts
-
-Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/parser/ecmascript5/ParameterLists/parserParameterList16.ts
-
-Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/parser/ecmascript5/ParameterLists/parserParameterList17.ts
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/parser/ecmascript5/Statements/parserES5ForOfStatement20.ts
 
@@ -2122,8 +2100,6 @@ Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conforma
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/types/nonPrimitive/nonPrimitiveStrictNull.ts
 
-Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/types/objectTypeLiteral/callSignatures/callSignaturesWithParameterInitializers.ts
-
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/types/objectTypeLiteral/callSignatures/specializedSignatureIsNotSubtypeOfNonSpecializedSignature.ts
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/types/objectTypeLiteral/callSignatures/stringLiteralTypesInImplementationSignatures2.ts
@@ -2210,6 +2186,16 @@ Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conforma
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/types/witness/witness.ts
 
+Fatal error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/checkOrderParameterInTypeQuery.ts
+
+  × Unexpected token
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/checkOrderParameterInTypeQuery.ts:9:36]
+  8 │         class C {
+  9 │             test1(a: C2): typeof a.#a {
+    ·                                    ──
+ 10 │                 return 1;
+    ╰────
+
 Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/declarationEmitDefaultImportPrivateClass.ts
 
   × TS(2309): An export assignment cannot be used in a module with other exported elements
@@ -2229,16 +2215,6 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/dec
    · ───────────────
    ╰────
   help: If you want to use `export =`, remove other `export`s and put all of them to the right hand value of `export =`. If you want to use `export`s, remove `export =` statement.
-
-Fatal error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/declarationEmitPatternAmbientModuleImportAttributes.ts
-
-  × Expected a semicolon or an implicit semicolon after a statement, but found none
-   ╭─[typescript/tsc/testdata/tests/cases/compiler/declarationEmitPatternAmbientModuleImportAttributes.ts:1:25]
- 1 │ declare module "*.style" with { type: "css" } {
-   ·                         ▲
- 2 │     export interface Style {
-   ╰────
-  help: Try inserting a semicolon here
 
 Fatal error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/declarationEmitPrivateNameInTypeQuery.ts
 
@@ -2281,56 +2257,15 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/exp
    ╰────
   help: If you want to use `export =`, remove other `export`s and put all of them to the right hand value of `export =`. If you want to use `export`s, remove `export =` statement.
 
-Fatal error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/importAttributeDuplicatePatternMergedResolution.ts
+Fatal error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/importAttributeValueCheckOrder.ts
 
-  × Expected a semicolon or an implicit semicolon after a statement, but found none
-   ╭─[typescript/tsc/testdata/tests/cases/compiler/importAttributeDuplicatePatternMergedResolution.ts:1:25]
- 1 │ declare module "*.asset" with { type: "css", format: "module" } {
-   ·                         ▲
- 2 │     export const fromA: "a";
-   ╰────
-  help: Try inserting a semicolon here
-
-Fatal error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/importAttributeDynamicImports.ts
-
-  × Expected a semicolon or an implicit semicolon after a statement, but found none
-   ╭─[typescript/tsc/testdata/tests/cases/compiler/importAttributeDynamicImports.ts:5:34]
+  × Only string literals are allowed as module attribute values.
+   ╭─[typescript/tsc/testdata/tests/cases/compiler/importAttributeValueCheckOrder.ts:5:29]
  4 │ 
- 5 │ declare module "typed/*.resource" with { type: "text" } {
-   ·                                  ▲
- 6 │     export const kind: "text";
+ 5 │ import x from "x" with { a: 0 };
+   ·                             ─
    ╰────
-  help: Try inserting a semicolon here
-
-Fatal error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/importAttributeMostSpecificType.ts
-
-  × Expected a semicolon or an implicit semicolon after a statement, but found none
-   ╭─[typescript/tsc/testdata/tests/cases/compiler/importAttributeMostSpecificType.ts:1:36]
- 1 │ declare module "databases/*.sqlite" with { type: "sqlite" } {
-   ·                                    ▲
- 2 │     const database: {
-   ╰────
-  help: Try inserting a semicolon here
-
-Fatal error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/importAttributeType2.ts
-
-  × Expected a semicolon or an implicit semicolon after a statement, but found none
-   ╭─[typescript/tsc/testdata/tests/cases/compiler/importAttributeType2.ts:1:36]
- 1 │ declare module "databases/*.sqlite" with { type: "sqlite", embed: "false" } {
-   ·                                    ▲
- 2 │     const database: {
-   ╰────
-  help: Try inserting a semicolon here
-
-Fatal error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/importAttributesDeclarationEmit.ts
-
-  × Expected a semicolon or an implicit semicolon after a statement, but found none
-   ╭─[typescript/tsc/testdata/tests/cases/compiler/importAttributesDeclarationEmit.ts:1:25]
- 1 │ declare module "*.style" with { type: "css" } {
-   ·                         ▲
- 2 │     export interface Style {
-   ╰────
-  help: Try inserting a semicolon here
+  help: Wrap this with quotes
 
 Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/importDeclWithExportModifierAndExportAssignmentInAmbientContext.ts
 
@@ -2404,39 +2339,6 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/noF
  36 │     export { v as a } from "ia";
     ╰────
   help: If you want to use `export =`, remove other `export`s and put all of them to the right hand value of `export =`. If you want to use `export`s, remove `export =` statement.
-
-Fatal error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/patternAmbientModuleResolvedEmptyModule.ts
-
-  × Expected a semicolon or an implicit semicolon after a statement, but found none
-   ╭─[typescript/tsc/testdata/tests/cases/compiler/patternAmbientModuleResolvedEmptyModule.ts:5:26]
- 4 │ }
- 5 │ declare module "*.svelte" with { type: "text" } {
-   ·                          ▲
- 6 │     const value: string;
-   ╰────
-  help: Try inserting a semicolon here
-
-Fatal error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/patternAmbientModuleResolvedScript.ts
-
-  × Expected a semicolon or an implicit semicolon after a statement, but found none
-   ╭─[typescript/tsc/testdata/tests/cases/compiler/patternAmbientModuleResolvedScript.ts:5:26]
- 4 │ }
- 5 │ declare module "*.svelte" with { type: "text" } {
-   ·                          ▲
- 6 │     const value: string;
-   ╰────
-  help: Try inserting a semicolon here
-
-Fatal error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/patternAmbientModuleResolvedScriptWithoutPaths.ts
-
-  × Expected a semicolon or an implicit semicolon after a statement, but found none
-   ╭─[typescript/tsc/testdata/tests/cases/compiler/patternAmbientModuleResolvedScriptWithoutPaths.ts:5:26]
- 4 │ }
- 5 │ declare module "*.svelte" with { type: "text" } {
-   ·                          ▲
- 6 │     const value: string;
-   ╰────
-  help: Try inserting a semicolon here
 
 Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/regexInvalidUtf8WithUnicodeFlag.ts
 
@@ -4028,69 +3930,6 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
    ╰────
   help: Classes can only be declared at top level or inside a block
 
-  × Invalid class declaration
-   ╭─[typescript/tsc/testdata/tests/cases/compiler/classDeclarationInStatementPosition.ts:6:19]
- 5 │ if (cond) class C1 {}
- 6 │ if (cond) {} else class C2 {}
-   ·                   ─────────
- 7 │ while (cond) class C3 {}
-   ╰────
-  help: Classes can only be declared at top level or inside a block
-
-  × Invalid class declaration
-   ╭─[typescript/tsc/testdata/tests/cases/compiler/classDeclarationInStatementPosition.ts:7:14]
- 6 │ if (cond) {} else class C2 {}
- 7 │ while (cond) class C3 {}
-   ·              ─────────
- 8 │ do class C4 {} while (cond);
-   ╰────
-  help: Classes can only be declared at top level or inside a block
-
-  × Invalid class declaration
-   ╭─[typescript/tsc/testdata/tests/cases/compiler/classDeclarationInStatementPosition.ts:8:4]
- 7 │ while (cond) class C3 {}
- 8 │ do class C4 {} while (cond);
-   ·    ─────────
- 9 │ for (;;) class C5 {}
-   ╰────
-  help: Classes can only be declared at top level or inside a block
-
-  × Invalid class declaration
-    ╭─[typescript/tsc/testdata/tests/cases/compiler/classDeclarationInStatementPosition.ts:9:10]
-  8 │ do class C4 {} while (cond);
-  9 │ for (;;) class C5 {}
-    ·          ─────────
- 10 │ for (const k in {}) class C6 {}
-    ╰────
-  help: Classes can only be declared at top level or inside a block
-
-  × Invalid class declaration
-    ╭─[typescript/tsc/testdata/tests/cases/compiler/classDeclarationInStatementPosition.ts:10:21]
-  9 │ for (;;) class C5 {}
- 10 │ for (const k in {}) class C6 {}
-    ·                     ─────────
- 11 │ for (const v of []) class C7 {}
-    ╰────
-  help: Classes can only be declared at top level or inside a block
-
-  × Invalid class declaration
-    ╭─[typescript/tsc/testdata/tests/cases/compiler/classDeclarationInStatementPosition.ts:11:21]
- 10 │ for (const k in {}) class C6 {}
- 11 │ for (const v of []) class C7 {}
-    ·                     ─────────
- 12 │ if (cond) label: class C8 {}
-    ╰────
-  help: Classes can only be declared at top level or inside a block
-
-  × Invalid class declaration
-    ╭─[typescript/tsc/testdata/tests/cases/compiler/classDeclarationInStatementPosition.ts:12:18]
- 11 │ for (const v of []) class C7 {}
- 12 │ if (cond) label: class C8 {}
-    ·                  ─────────
- 13 │ 
-    ╰────
-  help: Classes can only be declared at top level or inside a block
-
   × TS(1039): Initializers are not allowed in ambient contexts.
    ╭─[typescript/tsc/testdata/tests/cases/compiler/classExpressionPropertyModifiers.ts:2:36]
  1 │ const a = class Cat {
@@ -5242,6 +5081,14 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
    ╰────
   help: Try inserting a semicolon here
 
+  × Invalid rest element target in destructuring pattern
+   ╭─[typescript/tsc/testdata/tests/cases/compiler/commonjsExportNestedRestBinding.ts:2:18]
+ 1 │ declare const source: any;
+ 2 │ export const {...{object}} = source;
+   ·                  ────────
+   ╰────
+  help: Expected an identifier, like `...rest`.
+
   × A 'get' accessor must not have any formal parameters.
     ╭─[typescript/tsc/testdata/tests/cases/compiler/complicatedPrivacy.ts:11:26]
  10 │         export class C2 implements m3.i3 {
@@ -6350,6 +6197,14 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
  15 │     }
     ╰────
 
+  × Declaration cannot appear in a single-statement context
+   ╭─[typescript/tsc/testdata/tests/cases/compiler/declarationEmitInaccessibleHeritageType.ts:1:8]
+ 1 │ label: interface I {}
+   ·        ──────────────
+ 2 │ export interface J extends I {}
+   ╰────
+  help: Wrap this declaration in a block statement
+
   × TS(2499): An interface can only extend an identifier/qualified-name with optional type arguments.
    ╭─[typescript/tsc/testdata/tests/cases/compiler/declarationEmitInterfaceWithNonEntityNameExpressionHeritage.ts:2:25]
  1 │ class A { }
@@ -6477,6 +6332,19 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
  2 │ export default Foo
    ╰────
 
+  × Identifier `Config` has already been declared
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/declarationFileMemberMerging.ts:9:18]
+  8 │ 
+  9 │ export interface Config { verbose: boolean; level: number }
+    ·                  ───┬──
+    ·                     ╰── `Config` has already been declared here
+ 10 │ export declare const Config: { create(): Config };
+ 11 │ export declare namespace Config { const defaults: Config; }
+    ·                          ───┬──
+    ·                             ╰── It can not be redeclared here
+ 12 │ 
+    ╰────
+
   × TS(2309): An export assignment cannot be used in a module with other exported elements
    ╭─[typescript/tsc/testdata/tests/cases/compiler/declarationFileNoCrashOnExtraExportModifier.ts:1:1]
  1 │ export = exports;
@@ -6542,6 +6410,14 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
    · ───────
    ╰────
 
+  × Decorators are not valid here.
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/decoratedTypePredicateMethods.ts:32:5]
+ 31 │ class Invalid {
+ 32 │     @keepMethod
+    ·     ───────────
+ 33 │     constructor() {}
+    ╰────
+
   × Expected `,` or `)` but found `:`
    ╭─[typescript/tsc/testdata/tests/cases/compiler/decoratorInJsFile.ts:3:10]
  2 │ class SomeClass {
@@ -6586,6 +6462,14 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
  15 │         };
     ╰────
 
+  × Unexpected token
+   ╭─[typescript/tsc/testdata/tests/cases/compiler/decoratorMissingClassExpression.ts:2:10]
+ 1 │ let x;
+ 2 │ x = @dec 1;
+   ·          ─
+ 3 │ x = @@a 1;
+   ╰────
+
   × Cannot assign to this expression
    ╭─[typescript/tsc/testdata/tests/cases/compiler/decrementAndIncrementOperators.ts:4:1]
  3 │ // errors
@@ -6593,6 +6477,45 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
    · ─
  5 │ 
    ╰────
+
+  × TS(2371): A parameter initializer is only allowed in a function or constructor implementation.
+   ╭─[typescript/tsc/testdata/tests/cases/compiler/defaultArgsInOverloads.ts:2:14]
+ 1 │ function fun(a: string);
+ 2 │ function fun(a = 3);
+   ·              ─────
+ 3 │ function fun(a = null) { }
+   ╰────
+
+  × TS(2371): A parameter initializer is only allowed in a function or constructor implementation.
+   ╭─[typescript/tsc/testdata/tests/cases/compiler/defaultArgsInOverloads.ts:7:6]
+ 6 │     fun(a: string);
+ 7 │     fun(a = 3);
+   ·         ─────
+ 8 │     fun(a = null) { }
+   ╰────
+
+  × TS(2371): A parameter initializer is only allowed in a function or constructor implementation.
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/defaultArgsInOverloads.ts:10:13]
+  9 │     static fun(a: string);
+ 10 │     static fun(a = 3);
+    ·                ─────
+ 11 │     static fun(a = null) { }
+    ╰────
+
+  × TS(2371): A parameter initializer is only allowed in a function or constructor implementation.
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/defaultArgsInOverloads.ts:16:9]
+ 15 │     fun(a: string);
+ 16 │     fun(a = 3);
+    ·         ─────
+ 17 │ }
+    ╰────
+
+  × TS(2371): A parameter initializer is only allowed in a function or constructor implementation.
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/defaultArgsInOverloads.ts:19:9]
+ 18 │ 
+ 19 │ var f: (a = 3) => number;
+    ·         ─────
+    ╰────
 
   × 'default' modifier cannot be used here.
    ╭─[typescript/tsc/testdata/tests/cases/compiler/defaultKeywordWithoutExport1.ts:4:1]
@@ -6615,6 +6538,36 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
  1 │ default function () {
    · ───────
  2 │ 
+   ╰────
+
+  × TS(2371): A parameter initializer is only allowed in a function or constructor implementation.
+   ╭─[typescript/tsc/testdata/tests/cases/compiler/defaultValueInConstructorOverload1.ts:2:17]
+ 1 │ class C {
+ 2 │     constructor(x = '');
+   ·                 ──────
+ 3 │     constructor(x = '') {
+   ╰────
+
+  × TS(2371): A parameter initializer is only allowed in a function or constructor implementation.
+   ╭─[typescript/tsc/testdata/tests/cases/compiler/defaultValueInFunctionOverload1.ts:1:14]
+ 1 │ function foo(x: string = '');
+   ·              ──────────────
+ 2 │ function foo(x = '') { }
+   ╰────
+
+  × TS(2371): A parameter initializer is only allowed in a function or constructor implementation.
+   ╭─[typescript/tsc/testdata/tests/cases/compiler/defaultValueInFunctionTypes.ts:3:9]
+ 2 │ 
+ 3 │ var x: (a: number = 1) => number;
+   ·         ─────────────
+ 4 │ var y = <(a : string = "") => any>(undefined)
+   ╰────
+
+  × TS(2371): A parameter initializer is only allowed in a function or constructor implementation.
+   ╭─[typescript/tsc/testdata/tests/cases/compiler/defaultValueInFunctionTypes.ts:4:11]
+ 3 │ var x: (a: number = 1) => number;
+ 4 │ var y = <(a : string = "") => any>(undefined)
+   ·           ───────────────
    ╰────
 
   × TS(1264): Declarations with definite assignment assertions must also have type annotations.
@@ -8347,6 +8300,180 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
    ╰────
   help: Try inserting a semicolon here
 
+  × TS(8020): JSDoc types can only be used inside documentation comments.
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/expressionWithJSDocTypeArguments.ts:9:21]
+  8 │ 
+  9 │ const WhatFoo = foo<?>;
+    ·                     ─
+ 10 │ const HuhFoo = foo<string?>;
+    ╰────
+
+  × TS(17019): '?' at the end of a type is not valid TypeScript syntax.
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/expressionWithJSDocTypeArguments.ts:10:20]
+  9 │ const WhatFoo = foo<?>;
+ 10 │ const HuhFoo = foo<string?>;
+    ·                    ───────
+ 11 │ const NopeFoo = foo<?string>;
+    ╰────
+  help: Did you mean to write 'string | undefined'?
+
+  × TS(17020): '?' at the start of a type is not valid TypeScript syntax.
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/expressionWithJSDocTypeArguments.ts:11:21]
+ 10 │ const HuhFoo = foo<string?>;
+ 11 │ const NopeFoo = foo<?string>;
+    ·                     ───────
+ 12 │ const ComeOnFoo = foo<?string?>;
+    ╰────
+  help: Did you mean to write 'string | null | undefined'?
+
+  × TS(17019): '?' at the end of a type is not valid TypeScript syntax.
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/expressionWithJSDocTypeArguments.ts:12:24]
+ 11 │ const NopeFoo = foo<?string>;
+ 12 │ const ComeOnFoo = foo<?string?>;
+    ·                        ───────
+ 13 │ 
+    ╰────
+  help: Did you mean to write 'string | undefined'?
+
+  × TS(17020): '?' at the start of a type is not valid TypeScript syntax.
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/expressionWithJSDocTypeArguments.ts:12:23]
+ 11 │ const NopeFoo = foo<?string>;
+ 12 │ const ComeOnFoo = foo<?string?>;
+    ·                       ────────
+ 13 │ 
+    ╰────
+  help: Did you mean to write 'string | null | undefined'?
+
+  × TS(8020): JSDoc types can only be used inside documentation comments.
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/expressionWithJSDocTypeArguments.ts:14:28]
+ 13 │ 
+ 14 │ type TWhatFoo = typeof foo<?>;
+    ·                            ─
+ 15 │ type THuhFoo = typeof foo<string?>;
+    ╰────
+
+  × TS(17019): '?' at the end of a type is not valid TypeScript syntax.
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/expressionWithJSDocTypeArguments.ts:15:27]
+ 14 │ type TWhatFoo = typeof foo<?>;
+ 15 │ type THuhFoo = typeof foo<string?>;
+    ·                           ───────
+ 16 │ type TNopeFoo = typeof foo<?string>;
+    ╰────
+  help: Did you mean to write 'string | undefined'?
+
+  × TS(17020): '?' at the start of a type is not valid TypeScript syntax.
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/expressionWithJSDocTypeArguments.ts:16:28]
+ 15 │ type THuhFoo = typeof foo<string?>;
+ 16 │ type TNopeFoo = typeof foo<?string>;
+    ·                            ───────
+ 17 │ type TComeOnFoo = typeof foo<?string?>;
+    ╰────
+  help: Did you mean to write 'string | null | undefined'?
+
+  × TS(17019): '?' at the end of a type is not valid TypeScript syntax.
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/expressionWithJSDocTypeArguments.ts:17:31]
+ 16 │ type TNopeFoo = typeof foo<?string>;
+ 17 │ type TComeOnFoo = typeof foo<?string?>;
+    ·                               ───────
+ 18 │ 
+    ╰────
+  help: Did you mean to write 'string | undefined'?
+
+  × TS(17020): '?' at the start of a type is not valid TypeScript syntax.
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/expressionWithJSDocTypeArguments.ts:17:30]
+ 16 │ type TNopeFoo = typeof foo<?string>;
+ 17 │ type TComeOnFoo = typeof foo<?string?>;
+    ·                              ────────
+ 18 │ 
+    ╰────
+  help: Did you mean to write 'string | null | undefined'?
+
+  × TS(8020): JSDoc types can only be used inside documentation comments.
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/expressionWithJSDocTypeArguments.ts:19:21]
+ 18 │ 
+ 19 │ const WhatBar = Bar<?>;
+    ·                     ─
+ 20 │ const HuhBar = Bar<string?>;
+    ╰────
+
+  × TS(17019): '?' at the end of a type is not valid TypeScript syntax.
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/expressionWithJSDocTypeArguments.ts:20:20]
+ 19 │ const WhatBar = Bar<?>;
+ 20 │ const HuhBar = Bar<string?>;
+    ·                    ───────
+ 21 │ const NopeBar = Bar<?string>;
+    ╰────
+  help: Did you mean to write 'string | undefined'?
+
+  × TS(17020): '?' at the start of a type is not valid TypeScript syntax.
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/expressionWithJSDocTypeArguments.ts:21:21]
+ 20 │ const HuhBar = Bar<string?>;
+ 21 │ const NopeBar = Bar<?string>;
+    ·                     ───────
+ 22 │ const ComeOnBar = Bar<?string?>;
+    ╰────
+  help: Did you mean to write 'string | null | undefined'?
+
+  × TS(17019): '?' at the end of a type is not valid TypeScript syntax.
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/expressionWithJSDocTypeArguments.ts:22:24]
+ 21 │ const NopeBar = Bar<?string>;
+ 22 │ const ComeOnBar = Bar<?string?>;
+    ·                        ───────
+ 23 │ 
+    ╰────
+  help: Did you mean to write 'string | undefined'?
+
+  × TS(17020): '?' at the start of a type is not valid TypeScript syntax.
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/expressionWithJSDocTypeArguments.ts:22:23]
+ 21 │ const NopeBar = Bar<?string>;
+ 22 │ const ComeOnBar = Bar<?string?>;
+    ·                       ────────
+ 23 │ 
+    ╰────
+  help: Did you mean to write 'string | null | undefined'?
+
+  × TS(8020): JSDoc types can only be used inside documentation comments.
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/expressionWithJSDocTypeArguments.ts:24:28]
+ 23 │ 
+ 24 │ type TWhatBar = typeof Bar<?>;
+    ·                            ─
+ 25 │ type THuhBar = typeof Bar<string?>;
+    ╰────
+
+  × TS(17019): '?' at the end of a type is not valid TypeScript syntax.
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/expressionWithJSDocTypeArguments.ts:25:27]
+ 24 │ type TWhatBar = typeof Bar<?>;
+ 25 │ type THuhBar = typeof Bar<string?>;
+    ·                           ───────
+ 26 │ type TNopeBar = typeof Bar<?string>;
+    ╰────
+  help: Did you mean to write 'string | undefined'?
+
+  × TS(17020): '?' at the start of a type is not valid TypeScript syntax.
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/expressionWithJSDocTypeArguments.ts:26:28]
+ 25 │ type THuhBar = typeof Bar<string?>;
+ 26 │ type TNopeBar = typeof Bar<?string>;
+    ·                            ───────
+ 27 │ type TComeOnBar = typeof Bar<?string?>;
+    ╰────
+  help: Did you mean to write 'string | null | undefined'?
+
+  × TS(17019): '?' at the end of a type is not valid TypeScript syntax.
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/expressionWithJSDocTypeArguments.ts:27:31]
+ 26 │ type TNopeBar = typeof Bar<?string>;
+ 27 │ type TComeOnBar = typeof Bar<?string?>;
+    ·                               ───────
+    ╰────
+  help: Did you mean to write 'string | undefined'?
+
+  × TS(17020): '?' at the start of a type is not valid TypeScript syntax.
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/expressionWithJSDocTypeArguments.ts:27:30]
+ 26 │ type TNopeBar = typeof Bar<?string>;
+ 27 │ type TComeOnBar = typeof Bar<?string?>;
+    ·                              ────────
+    ╰────
+  help: Did you mean to write 'string | null | undefined'?
+
   × await expression not allowed in formal parameter
    ╭─[typescript/tsc/testdata/tests/cases/compiler/expressionsForbiddenInParameterInitializers.ts:1:35]
  1 │ export async function foo({ foo = await import("./bar") }) {
@@ -8418,15 +8545,14 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
  9 │     }
    ╰────
 
-  × Expected `,` or `)` but found `=>`
-   ╭─[typescript/tsc/testdata/tests/cases/compiler/fatarrowfunctionsErrors.ts:2:8]
+  × Invalid arrow function parameter
+   ╭─[typescript/tsc/testdata/tests/cases/compiler/fatarrowfunctionsErrors.ts:2:6]
  1 │ foo((...Far:any[])=>{return 0;})
  2 │ foo((1)=>{return 0;}); 
-   ·    ┬   ─┬
-   ·    │    ╰── `,` or `)` expected
-   ·    ╰── Opened here
+   ·      ─
  3 │ foo((x?)=>{return x;})
    ╰────
+  help: Expected an identifier or a destructuring pattern.
 
   × TS(1015): A parameter cannot have a question mark and an initializer.
     ╭─[typescript/tsc/testdata/tests/cases/compiler/fatarrowfunctionsOptionalArgs.ts:60:10]
@@ -8487,18 +8613,18 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
  5 │ 
    ╰────
 
-  × Expected a semicolon or an implicit semicolon after a statement, but found none
-   ╭─[typescript/tsc/testdata/tests/cases/compiler/fatarrowfunctionsOptionalArgsErrors2.ts:1:22]
+  × Invalid arrow function parameter
+   ╭─[typescript/tsc/testdata/tests/cases/compiler/fatarrowfunctionsOptionalArgsErrors2.ts:1:15]
  1 │ var tt1 = (a, (b, c)) => a+b+c;
-   ·                      ▲
+   ·               ──────
  2 │ var tt2 = ((a), b, c) => a+b+c;
    ╰────
-  help: Try inserting a semicolon here
+  help: Expected an identifier or a destructuring pattern.
 
   × Unexpected token
-   ╭─[typescript/tsc/testdata/tests/cases/compiler/fatarrowfunctionsOptionalArgsErrors3.ts:1:2]
+   ╭─[typescript/tsc/testdata/tests/cases/compiler/fatarrowfunctionsOptionalArgsErrors3.ts:1:5]
  1 │ (...) => 105;
-   ·  ───
+   ·     ─
    ╰────
 
   × TS(1015): A parameter cannot have a question mark and an initializer.
@@ -8568,11 +8694,18 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
  4 │ }
    ╰────
 
-  × TS(1108): A 'return' statement can only be used within a function body.
-   ╭─[typescript/tsc/testdata/tests/cases/compiler/fileWithNextLine3.ts:3:1]
- 2 │ // 0.  It should be counted as a space and should not trigger ASI
+  × Invalid Character ``
+   ╭─[typescript/tsc/testdata/tests/cases/compiler/fileWithNextLine2.ts:3:8]
+ 2 │ // NEL is not ECMAScript whitespace, so it should be reported as an invalid character
+ 3 │ var v =0;
+   ·        ─
+   ╰────
+
+  × Invalid Character ``
+   ╭─[typescript/tsc/testdata/tests/cases/compiler/fileWithNextLine3.ts:3:7]
+ 2 │ // 0.  NEL is not ECMAScript whitespace, so it should be reported as an invalid character
  3 │ return0; 
-   · ──────
+   ·       ─
    ╰────
 
   × Expected `{` but found `<`
@@ -8886,70 +9019,52 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
   help: Wrap this with quotes
 
   × Expected a semicolon or an implicit semicolon after a statement, but found none
-   ╭─[typescript/tsc/testdata/tests/cases/compiler/importAttributeArbitraryExtension.ts:1:23]
- 1 │ declare module "*.ext" with { type: "custom" } {
-   ·                       ▲
- 2 │     export const ambient: "ambient";
-   ╰────
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/importAttributeType1.ts:11:44]
+ 10 │ 
+ 11 │ declare module "*.data" with { type: "json" | "json5" } {
+    ·                                            ▲
+ 12 │   const data: { version: number };
+    ╰────
   help: Try inserting a semicolon here
 
-  × Expected a semicolon or an implicit semicolon after a statement, but found none
-   ╭─[typescript/tsc/testdata/tests/cases/compiler/importAttributeModuleAugmentations.ts:5:36]
- 4 │ 
- 5 │ declare module "attributed/*.asset" with { type: "css" } {
-   ·                                    ▲
- 6 │     export const attributed: "attributed";
+  × TS(1557): 'resolution-mode' is not a valid key for an import attributes type.
+   ╭─[typescript/tsc/testdata/tests/cases/compiler/importAttributeTypeOnlyImports.ts:7:54]
+ 6 │ 
+ 7 │ declare module "require/*.style" with { type: "css", "resolution-mode": "require" } {
+   ·                                                      ─────────────────
+ 8 │     export interface RequireStyle {
    ╰────
-  help: Try inserting a semicolon here
 
-  × Expected a semicolon or an implicit semicolon after a statement, but found none
-   ╭─[typescript/tsc/testdata/tests/cases/compiler/importAttributePlainStringAmbientModule.ts:1:29]
- 1 │ declare module "plainstring" with { type: "css" } {
-   ·                             ▲
- 2 │     export const value: "plain";
-   ╰────
-  help: Try inserting a semicolon here
-
-  × Expected a semicolon or an implicit semicolon after a statement, but found none
-   ╭─[typescript/tsc/testdata/tests/cases/compiler/importAttributeType1.ts:1:25]
- 1 │ declare module "*.asset" with { type: "css" } {
-   ·                         ▲
- 2 │   const stylesheet: CSSStyleSheet;
-   ╰────
-  help: Try inserting a semicolon here
-
-  × Expected a semicolon or an implicit semicolon after a statement, but found none
-   ╭─[typescript/tsc/testdata/tests/cases/compiler/importAttributeTypeOnlyImports.ts:1:25]
- 1 │ declare module "*.style" with { type: "css" } {
-   ·                         ▲
- 2 │     export interface Style {
-   ╰────
-  help: Try inserting a semicolon here
-
-  × Expected a semicolon or an implicit semicolon after a statement, but found none
-   ╭─[typescript/tsc/testdata/tests/cases/compiler/importAttributeTypeReadonly.ts:1:23]
+  × TS(1558): An import attributes property cannot have a 'readonly' modifier.
+   ╭─[typescript/tsc/testdata/tests/cases/compiler/importAttributeTypeReadonly.ts:1:31]
  1 │ declare module "*.css" with { readonly type: "css" } {
-   ·                       ▲
+   ·                               ────────
  2 │     const stylesheet: CSSStyleSheet;
    ╰────
-  help: Try inserting a semicolon here
 
-  × Expected a semicolon or an implicit semicolon after a statement, but found none
-   ╭─[typescript/tsc/testdata/tests/cases/compiler/importAttributeTypeScope.ts:3:25]
+  × TS(1558): An import attributes property cannot have a 'readonly' modifier.
+   ╭─[typescript/tsc/testdata/tests/cases/compiler/importAttributeTypeReadonly.ts:6:32]
+ 5 │ 
+ 6 │ declare module "*.json" with { readonly type: "json", readonly kind: "data" } {
+   ·                                ────────
+ 7 │     const data: any;
+   ╰────
+
+  × TS(1558): An import attributes property cannot have a 'readonly' modifier.
+   ╭─[typescript/tsc/testdata/tests/cases/compiler/importAttributeTypeReadonly.ts:6:55]
+ 5 │ 
+ 6 │ declare module "*.json" with { readonly type: "json", readonly kind: "data" } {
+   ·                                                       ────────
+ 7 │     const data: any;
+   ╰────
+
+  × TS(1555): An import attributes property must have a string literal type annotation.
+   ╭─[typescript/tsc/testdata/tests/cases/compiler/importAttributeTypeScope.ts:3:39]
  2 │ 
  3 │ declare module "*.asset" with { type: AttributeValue } {
-   ·                         ▲
+   ·                                       ──────────────
  4 │     export type AttributeValue = "text";
    ╰────
-  help: Try inserting a semicolon here
-
-  × Expected a semicolon or an implicit semicolon after a statement, but found none
-   ╭─[typescript/tsc/testdata/tests/cases/compiler/importAttributeTypesJsImports.ts:1:25]
- 1 │ declare module "*.asset" with { type: "css" } {
-   ·                         ▲
- 2 │     export const shared: "css";
-   ╰────
-  help: Try inserting a semicolon here
 
   × 'public' modifier cannot be used here.
    ╭─[typescript/tsc/testdata/tests/cases/compiler/importDeclWithClassModifiers.ts:5:8]
@@ -9537,6 +9652,12 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
    ╰────
   help: TypeScript transforms 'import ... =' to 'const ... ='
 
+  × Cannot use import statement outside a module
+   ╭─[typescript/tsc/testdata/tests/cases/compiler/jsFileCompilationImportEqualsSyntax.ts:1:1]
+ 1 │ import a = b;
+   · ──────
+   ╰────
+
   × Expected a semicolon or an implicit semicolon after a statement, but found none
    ╭─[typescript/tsc/testdata/tests/cases/compiler/jsFileCompilationInterfaceSyntax.ts:1:10]
  1 │ interface I { }
@@ -9746,6 +9867,14 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
  6 │ 
    ╰────
 
+  × TS(1009): Trailing comma not allowed.
+   ╭─[typescript/tsc/testdata/tests/cases/compiler/jsxIntrinsicElementsTypeArgumentErrors.tsx:7:22]
+ 6 │ 
+ 7 │ const b = <div<number,>></div>; // trailing comma type args
+   ·                      ─
+ 8 │ 
+   ╰────
+
   × TS(1099): Type argument list cannot be empty.
     ╭─[typescript/tsc/testdata/tests/cases/compiler/jsxIntrinsicElementsTypeArgumentErrors.tsx:18:15]
  17 │ // self-closing
@@ -9753,6 +9882,22 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
     ·               ──
  19 │ 
     ╰────
+
+  × TS(1009): Trailing comma not allowed.
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/jsxIntrinsicElementsTypeArgumentErrors.tsx:20:22]
+ 19 │ 
+ 20 │ const h = <div<number,>/>; // trailing comma type args
+    ·                      ─
+ 21 │ 
+    ╰────
+
+  × Unexpected token
+   ╭─[typescript/tsc/testdata/tests/cases/compiler/jsxNamesStartingWithHash.tsx:8:12]
+ 7 │ 
+ 8 │ const a = <#a></#a>;
+   ·            ──
+ 9 │ const b = <div #b />;
+   ╰────
 
   × Unexpected token
    ╭─[typescript/tsc/testdata/tests/cases/compiler/jsxNamespacePrefixInName.tsx:7:32]
@@ -9768,6 +9913,14 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
   9 │ var tooManySeparators1 = <a:ele:ment />;
     ·                                ─
  10 │ var tooManySeparators2 = <a:ele:ment></a:ele:ment>;
+    ╰────
+
+  × Decorators are not valid here.
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/legacyDecoratedTypePredicateMethods.ts:28:5]
+ 27 │ class Invalid {
+ 28 │     @decorate
+    ·     ─────────
+ 29 │     constructor() {}
     ╰────
 
   × Identifier `e0` has already been declared
@@ -11011,7 +11164,6 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
    ·     ───
  2 │ 
    ╰────
-  help: Add an initializer (e.g. ` = undefined`) here
 
   × Missing initializer in destructuring declaration
    ╭─[typescript/tsc/testdata/tests/cases/compiler/noImplicitAnyDestructuringVarDeclaration.ts:1:10]
@@ -11019,7 +11171,6 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
    ·          ───
  2 │ 
    ╰────
-  help: Add an initializer (e.g. ` = undefined`) here
 
   × Missing initializer in destructuring declaration
    ╭─[typescript/tsc/testdata/tests/cases/compiler/noImplicitAnyDestructuringVarDeclaration.ts:3:5]
@@ -11028,7 +11179,6 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
    ·     ────────────────
  4 │ 
    ╰────
-  help: Add an initializer (e.g. ` = undefined`) here
 
   × Missing initializer in destructuring declaration
    ╭─[typescript/tsc/testdata/tests/cases/compiler/noImplicitAnyDestructuringVarDeclaration.ts:3:23]
@@ -11037,7 +11187,6 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
    ·                       ───────────
  4 │ 
    ╰────
-  help: Add an initializer (e.g. ` = undefined`) here
 
   × Missing initializer in destructuring declaration
    ╭─[typescript/tsc/testdata/tests/cases/compiler/noImplicitAnyDestructuringVarDeclaration.ts:5:5]
@@ -11046,7 +11195,6 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
    ·     ────
  6 │ 
    ╰────
-  help: Add an initializer (e.g. ` = undefined`) here
 
   × Missing initializer in destructuring declaration
    ╭─[typescript/tsc/testdata/tests/cases/compiler/noImplicitAnyDestructuringVarDeclaration.ts:5:18]
@@ -11055,7 +11203,6 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
    ·                  ────
  6 │ 
    ╰────
-  help: Add an initializer (e.g. ` = undefined`) here
 
   × Missing initializer in destructuring declaration
    ╭─[typescript/tsc/testdata/tests/cases/compiler/noImplicitAnyDestructuringVarDeclaration.ts:7:5]
@@ -11064,7 +11211,6 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
    ·     ────
  8 │ 
    ╰────
-  help: Add an initializer (e.g. ` = undefined`) here
 
   × Identifier `m1` has already been declared
    ╭─[typescript/tsc/testdata/tests/cases/compiler/nonMergedDeclarationsAndOverloads.ts:2:5]
@@ -11105,6 +11251,13 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
    ·                 ┬
    ·                 ╰── It can not be redeclared here
  5 │ }
+   ╰────
+
+  × Invalid Character ``
+   ╭─[typescript/tsc/testdata/tests/cases/compiler/nonWhitespaceUnicodeSeparators.ts:1:4]
+ 1 │ varnel;
+   ·    ─
+ 2 │ var​zwsp;
    ╰────
 
   × Expected a semicolon or an implicit semicolon after a statement, but found none
@@ -11253,6 +11406,16 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
    ·         ┬          ┬
    ·         │          ╰── `,` or `}` expected
    ·         ╰── Opened here
+   ╰────
+
+  × Expected `,` or `}` but found `?`
+   ╭─[typescript/tsc/testdata/tests/cases/compiler/objectShorthandGrammar.ts:3:25]
+ 2 │ const valid = { value, other: value };
+ 3 │ const optional = { value? };
+   ·                  ┬      ┬
+   ·                  │      ╰── `,` or `}` expected
+   ·                  ╰── Opened here
+ 4 │ const definite = { value! };
    ╰────
 
   × Expected `,` or `}` but found `?`
@@ -11916,6 +12079,15 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
   help: Did you mean to write 'string'?
 
   × TS(17019): '!' at the end of a type is not valid TypeScript syntax.
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/parseInvalidNonNullableTypes.ts:18:16]
+ 17 │ 
+ 18 │ const a = 1 as any!;
+    ·                ────
+ 19 │ const b: number! = 1;
+    ╰────
+  help: Did you mean to write 'any'?
+
+  × TS(17019): '!' at the end of a type is not valid TypeScript syntax.
     ╭─[typescript/tsc/testdata/tests/cases/compiler/parseInvalidNonNullableTypes.ts:19:10]
  18 │ const a = 1 as any!;
  19 │ const b: number! = 1;
@@ -11923,6 +12095,15 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
  20 │ 
     ╰────
   help: Did you mean to write 'number'?
+
+  × TS(17020): '!' at the start of a type is not valid TypeScript syntax.
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/parseInvalidNonNullableTypes.ts:21:16]
+ 20 │ 
+ 21 │ const c = 1 as !any;
+    ·                ────
+ 22 │ const d: !number = 1;
+    ╰────
+  help: Did you mean to write 'any'?
 
   × TS(17020): '!' at the start of a type is not valid TypeScript syntax.
     ╭─[typescript/tsc/testdata/tests/cases/compiler/parseInvalidNonNullableTypes.ts:22:10]
@@ -11947,7 +12128,7 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
    ·                ───────
  6 │ function f3(a: number?) {}
    ╰────
-  help: Did you mean to write 'string | null | undefined'?
+  help: Did you mean to write 'string | undefined'?
 
   × TS(17019): '?' at the end of a type is not valid TypeScript syntax.
    ╭─[typescript/tsc/testdata/tests/cases/compiler/parseInvalidNullableTypes.ts:6:16]
@@ -11956,7 +12137,7 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
    ·                ───────
  7 │ 
    ╰────
-  help: Did you mean to write 'number | null | undefined'?
+  help: Did you mean to write 'number | undefined'?
 
   × TS(17020): '?' at the start of a type is not valid TypeScript syntax.
    ╭─[typescript/tsc/testdata/tests/cases/compiler/parseInvalidNullableTypes.ts:8:16]
@@ -11986,13 +12167,31 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
   help: Did you mean to write 'string | null | undefined'?
 
   × TS(17019): '?' at the end of a type is not valid TypeScript syntax.
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/parseInvalidNullableTypes.ts:15:16]
+ 14 │ 
+ 15 │ const a = 1 as any?;
+    ·                ────
+ 16 │ const b: number? = 1;
+    ╰────
+  help: Did you mean to write 'any'?
+
+  × TS(17019): '?' at the end of a type is not valid TypeScript syntax.
     ╭─[typescript/tsc/testdata/tests/cases/compiler/parseInvalidNullableTypes.ts:16:10]
  15 │ const a = 1 as any?;
  16 │ const b: number? = 1;
     ·          ───────
  17 │ 
     ╰────
-  help: Did you mean to write 'number | null | undefined'?
+  help: Did you mean to write 'number | undefined'?
+
+  × TS(17020): '?' at the start of a type is not valid TypeScript syntax.
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/parseInvalidNullableTypes.ts:18:16]
+ 17 │ 
+ 18 │ const c = 1 as ?any;
+    ·                ────
+ 19 │ const d: ?number = 1;
+    ╰────
+  help: Did you mean to write 'any'?
 
   × TS(17020): '?' at the start of a type is not valid TypeScript syntax.
     ╭─[typescript/tsc/testdata/tests/cases/compiler/parseInvalidNullableTypes.ts:19:10]
@@ -12010,7 +12209,7 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
     ·        ────────
  22 │ let f: never?;
     ╰────
-  help: Did you mean to write 'unknown | null | undefined'?
+  help: Did you mean to write 'unknown'?
 
   × TS(17019): '?' at the end of a type is not valid TypeScript syntax.
     ╭─[typescript/tsc/testdata/tests/cases/compiler/parseInvalidNullableTypes.ts:22:8]
@@ -12019,7 +12218,7 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
     ·        ──────
  23 │ let g: void?;
     ╰────
-  help: Did you mean to write 'never | null | undefined'?
+  help: Did you mean to write 'never'?
 
   × TS(17019): '?' at the end of a type is not valid TypeScript syntax.
     ╭─[typescript/tsc/testdata/tests/cases/compiler/parseInvalidNullableTypes.ts:23:8]
@@ -12028,7 +12227,7 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
     ·        ─────
  24 │ let h: undefined?;
     ╰────
-  help: Did you mean to write 'void | null | undefined'?
+  help: Did you mean to write 'void'?
 
   × TS(17019): '?' at the end of a type is not valid TypeScript syntax.
     ╭─[typescript/tsc/testdata/tests/cases/compiler/parseInvalidNullableTypes.ts:24:8]
@@ -12036,7 +12235,7 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
  24 │ let h: undefined?;
     ·        ──────────
     ╰────
-  help: Did you mean to write 'undefined | null | undefined'?
+  help: Did you mean to write 'undefined'?
 
   × Unexpected JSX expression
    ╭─[typescript/tsc/testdata/tests/cases/compiler/parseJsxElementInUnaryExpressionNoCrash1.ts:1:2]
@@ -12264,14 +12463,6 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
  1 │ export = } x = ( y = z ==== 'function') {
    ·          ─
    ╰────
-
-  × Expected a semicolon or an implicit semicolon after a statement, but found none
-   ╭─[typescript/tsc/testdata/tests/cases/compiler/patternAmbientModuleAugmentationMergedSymbol.ts:1:25]
- 1 │ declare module "*.asset" with {} {
-   ·                         ▲
- 2 │     export const fromAttributed: "attributed";
-   ╰────
-  help: Try inserting a semicolon here
 
   × Expected `}` but found `EOF`
    ╭─[typescript/tsc/testdata/tests/cases/compiler/prettyContextNotDebugAssertion.ts:1:12]
@@ -13452,21 +13643,36 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
    ╰────
   help: Check the property name spelling or use a valid Unicode property
 
-  × Invalid regular expression: Unknown modifiers
-   ╭─[typescript/tsc/testdata/tests/cases/compiler/regularExpressionWithNonBMPFlags.ts:7:33]
- 6 │ // See https://en.wikipedia.org/wiki/Mathematical_Alphanumeric_Symbols
- 7 │ const 𝘳𝘦𝘨𝘦𝘹 = /(?𝘴𝘪-𝘮:^𝘧𝘰𝘰.)/𝘨𝘮𝘶;
-   ·                  ▲
-   ╰────
-  help: Valid modifiers are: i, m, s
-
-  × Expected a semicolon or an implicit semicolon after a statement, but found none
+  × Unexpected flag 𝘨 in regular expression literal
    ╭─[typescript/tsc/testdata/tests/cases/compiler/regularExpressionWithNonBMPFlags.ts:7:63]
  6 │ // See https://en.wikipedia.org/wiki/Mathematical_Alphanumeric_Symbols
  7 │ const 𝘳𝘦𝘨𝘦𝘹 = /(?𝘴𝘪-𝘮:^𝘧𝘰𝘰.)/𝘨𝘮𝘶;
-   ·                              ▲
+   ·                              ─
    ╰────
-  help: Try inserting a semicolon here
+  help: The allowed flags are `gimsuydv`
+
+  × Unexpected flag 𝘮 in regular expression literal
+   ╭─[typescript/tsc/testdata/tests/cases/compiler/regularExpressionWithNonBMPFlags.ts:7:67]
+ 6 │ // See https://en.wikipedia.org/wiki/Mathematical_Alphanumeric_Symbols
+ 7 │ const 𝘳𝘦𝘨𝘦𝘹 = /(?𝘴𝘪-𝘮:^𝘧𝘰𝘰.)/𝘨𝘮𝘶;
+   ·                               ─
+   ╰────
+  help: The allowed flags are `gimsuydv`
+
+  × Unexpected flag 𝘶 in regular expression literal
+   ╭─[typescript/tsc/testdata/tests/cases/compiler/regularExpressionWithNonBMPFlags.ts:7:71]
+ 6 │ // See https://en.wikipedia.org/wiki/Mathematical_Alphanumeric_Symbols
+ 7 │ const 𝘳𝘦𝘨𝘦𝘹 = /(?𝘴𝘪-𝘮:^𝘧𝘰𝘰.)/𝘨𝘮𝘶;
+   ·                                ─
+   ╰────
+  help: The allowed flags are `gimsuydv`
+
+  × Unexpected token
+   ╭─[typescript/tsc/testdata/tests/cases/compiler/regularExpressionWithNonBMPFlags.ts:7:30]
+ 6 │ // See https://en.wikipedia.org/wiki/Mathematical_Alphanumeric_Symbols
+ 7 │ const 𝘳𝘦𝘨𝘦𝘹 = /(?𝘴𝘪-𝘮:^𝘧𝘰𝘰.)/𝘨𝘮𝘶;
+   ·               ──────────────────
+   ╰────
 
   × Expected `from` but found `while`
    ╭─[typescript/tsc/testdata/tests/cases/compiler/reservedWords2.ts:1:8]
@@ -13754,6 +13960,13 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
    · ─────────
    ╰────
 
+  × Invalid Character ``
+   ╭─[typescript/tsc/testdata/tests/cases/compiler/sourceMap-LineBreaks.ts:1:101]
+ 1 │ var endsWithlineSeparator = 10;  var endsWithParagraphSeparator = 10;  var endsWithNextLine = 1;var endsWithLineFeed = 1;
+   ·                                                                                                 ─
+ 2 │ var endsWithCarriageReturnLineFeed = 1;
+   ╰────
+
   × Expected `}` but found `EOF`
    ╭─[typescript/tsc/testdata/tests/cases/compiler/sourceMapUnclosedBlock.ts:1:2]
  1 │ {
@@ -13781,6 +13994,14 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
     ·     ────
  44 │         i = 2;
     ╰────
+
+  × Expected `from` but found `string`
+   ╭─[typescript/tsc/testdata/tests/cases/compiler/sourcePhaseImports.ts:1:15]
+ 1 │ import source "./mod";
+   ·               ───┬───
+   ·                  ╰── `from` expected
+ 2 │ import source * as namespaceImport from "./mod";
+   ╰────
 
   × Expected `,` or `}` but found `?`
    ╭─[typescript/tsc/testdata/tests/cases/compiler/spaceBeforeQuestionMarkInPropertyAssignment.ts:1:12]
@@ -14468,7 +14689,7 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
  2 │ import public = require("1");
    ·        ──────
    ╰────
-  note: This identifier is reserved in strict mode code
+  note: Modules are always strict mode code
 
   × The keyword 'public' is reserved
    ╭─[typescript/tsc/testdata/tests/cases/compiler/strictModeReservedWordInModuleDeclaration.ts:2:11]
@@ -14549,13 +14770,7 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
  192 │ declare let u2: U2
  193 │ u1.email = e // error, but only because boolean isn't in email's type
  194 │ u2.email = e // error, and suggest adding undefined
- 195 │ u2 = {
- 196 │     name: 'hi',
- 197 │     email: undefined
- 198 │ }
- 199 │ 
- 200 │ // Repro from #44437
- 201 │ 
+ ... · 
  202 │ declare var a: {[x: string]: number | string }
  203 │ declare var b: {a: number, b: string}
  204 │ declare var c: {a: number, b?: string}
@@ -15747,6 +15962,14 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
  9 │ 
    ╰────
 
+  × TS(2371): A parameter initializer is only allowed in a function or constructor implementation.
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/varBlock.ts:11:22]
+ 10 │     class C {
+ 11 │         constructor (public c = 10);
+    ·                      ─────────────
+ 12 │     }
+    ╰────
+
   × TS(1039): Initializers are not allowed in ambient contexts.
     ╭─[typescript/tsc/testdata/tests/cases/compiler/varBlock.ts:15:17]
  14 │ 
@@ -15987,6 +16210,14 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
  3 │ 
    ╰────
 
+  × TS(2371): A parameter initializer is only allowed in a function or constructor implementation.
+    ╭─[typescript/tsc/testdata/tests/cases/conformance/ambient/ambientErrors.ts:17:22]
+ 16 │ // Ambient function with default parameter values
+ 17 │ declare function fn3(x = 3);
+    ·                      ─────
+ 18 │ 
+    ╰────
+
   × TS(1183): An implementation cannot be declared in ambient contexts.
     ╭─[typescript/tsc/testdata/tests/cases/conformance/ambient/ambientErrors.ts:20:24]
  19 │ // Ambient function with function body
@@ -16076,20 +16307,37 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
  3 │ }
    ╰────
 
-  × Identifier expected. 'debugger' is a reserved word that cannot be used here.
-   ╭─[typescript/tsc/testdata/tests/cases/conformance/ambient/ambientModuleDeclarationWithReservedIdentifierInDottedPath.ts:3:26]
- 2 │ 
+  × TS(1038): A 'declare' modifier cannot be used in an already ambient context.
+   ╭─[typescript/tsc/testdata/tests/cases/conformance/ambient/ambientModuleDeclarationWithReservedIdentifierInDottedPath.ts:4:5]
  3 │ declare namespace chrome.debugger {
-   ·                          ────────
  4 │     declare var tabId: number;
+   ·     ───────
+ 5 │ }
    ╰────
 
-  × Identifier expected. 'debugger' is a reserved word that cannot be used here.
-   ╭─[typescript/tsc/testdata/tests/cases/conformance/ambient/ambientModuleDeclarationWithReservedIdentifierInDottedPath2.ts:1:26]
+  × Expected a semicolon or an implicit semicolon after a statement, but found none
+    ╭─[typescript/tsc/testdata/tests/cases/conformance/ambient/ambientModuleDeclarationWithReservedIdentifierInDottedPath.ts:11:8]
+ 10 │ 
+ 11 │ declare namespace debugger {} // still an error
+    ·        ▲
+    ╰────
+  help: Try inserting a semicolon here
+
+  × TS(1038): A 'declare' modifier cannot be used in an already ambient context.
+   ╭─[typescript/tsc/testdata/tests/cases/conformance/ambient/ambientModuleDeclarationWithReservedIdentifierInDottedPath2.ts:2:5]
  1 │ declare namespace chrome.debugger {
-   ·                          ────────
  2 │     declare var tabId: number;
+   ·     ───────
+ 3 │ }
    ╰────
+
+  × Expected a semicolon or an implicit semicolon after a statement, but found none
+   ╭─[typescript/tsc/testdata/tests/cases/conformance/ambient/ambientModuleDeclarationWithReservedIdentifierInDottedPath2.ts:9:8]
+ 8 │ 
+ 9 │ declare namespace debugger {} // still an error
+   ·        ▲
+   ╰────
+  help: Try inserting a semicolon here
 
   × Cannot use `await` as an identifier in an async context
    ╭─[typescript/tsc/testdata/tests/cases/conformance/async/es2017/asyncArrowFunction/asyncArrowFunction5_es2017.ts:1:18]
@@ -16106,11 +16354,11 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
    ╰────
   help: Try inserting a semicolon here
 
-  × Unexpected token
-   ╭─[typescript/tsc/testdata/tests/cases/conformance/async/es2017/asyncArrowFunction/asyncArrowFunction7_es2017.ts:3:29]
+  × Cannot use `await` as an identifier in an async context
+   ╭─[typescript/tsc/testdata/tests/cases/conformance/async/es2017/asyncArrowFunction/asyncArrowFunction7_es2017.ts:3:24]
  2 │   // 'await' here is an identifier, and not an await expression.
  3 │   var foo = async (a = await): Promise<void> => {
-   ·                             ─
+   ·                        ─────
  4 │   }
    ╰────
 
@@ -16196,11 +16444,11 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
    ╰────
   help: Try inserting a semicolon here
 
-  × Unexpected token
-   ╭─[typescript/tsc/testdata/tests/cases/conformance/async/es5/asyncArrowFunction/asyncArrowFunction7_es5.ts:3:29]
+  × Cannot use `await` as an identifier in an async context
+   ╭─[typescript/tsc/testdata/tests/cases/conformance/async/es5/asyncArrowFunction/asyncArrowFunction7_es5.ts:3:24]
  2 │   // 'await' here is an identifier, and not an await expression.
  3 │   var foo = async (a = await): Promise<void> => {
-   ·                             ─
+   ·                        ─────
  4 │   }
    ╰────
 
@@ -16334,11 +16582,11 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
    ╰────
   help: Try inserting a semicolon here
 
-  × Unexpected token
-   ╭─[typescript/tsc/testdata/tests/cases/conformance/async/es6/asyncArrowFunction/asyncArrowFunction7_es6.ts:3:29]
+  × Cannot use `await` as an identifier in an async context
+   ╭─[typescript/tsc/testdata/tests/cases/conformance/async/es6/asyncArrowFunction/asyncArrowFunction7_es6.ts:3:24]
  2 │   // 'await' here is an identifier, and not an await expression.
  3 │   var foo = async (a = await): Promise<void> => {
-   ·                             ─
+   ·                        ─────
  4 │   }
    ╰────
 
@@ -17269,6 +17517,22 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
    ·          ╰── it cannot be redeclared here
  9 │ }
    ╰────
+
+  × TS(2371): A parameter initializer is only allowed in a function or constructor implementation.
+   ╭─[typescript/tsc/testdata/tests/cases/conformance/classes/constructorDeclarations/constructorParameters/constructorOverloadsWithDefaultValues.ts:3:17]
+ 2 │     foo: string;
+ 3 │     constructor(x = 1); // error
+   ·                 ─────
+ 4 │     constructor() {
+   ╰────
+
+  × TS(2371): A parameter initializer is only allowed in a function or constructor implementation.
+    ╭─[typescript/tsc/testdata/tests/cases/conformance/classes/constructorDeclarations/constructorParameters/constructorOverloadsWithDefaultValues.ts:10:17]
+  9 │     foo: string;
+ 10 │     constructor(x = 1); // error
+    ·                 ─────
+ 11 │     constructor() {
+    ╰────
 
   × TS(1090): 'readonly' modifier cannot appear on a parameter.
    ╭─[typescript/tsc/testdata/tests/cases/conformance/classes/constructorDeclarations/constructorParameters/readonlyInAmbientClass.ts:3:9]
@@ -18973,6 +19237,14 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
    ╰────
   help: Private identifiers are enforced at runtime, while accessibility modifiers only affect type checking, so using both is redundant.
 
+  × TS(18019): 'declare' modifier cannot be used with a private identifier.
+   ╭─[typescript/tsc/testdata/tests/cases/conformance/classes/members/privateNames/privateNamesIncompatibleModifiers.ts:6:5]
+ 5 │     readonly #qux = 3;       // OK
+ 6 │     declare #what: number;   // Error
+   ·     ───────
+ 7 │ 
+   ╰────
+
   × TS(18010): An accessibility modifier cannot be used with a private identifier.
    ╭─[typescript/tsc/testdata/tests/cases/conformance/classes/members/privateNames/privateNamesIncompatibleModifiers.ts:8:5]
  7 │ 
@@ -19071,6 +19343,22 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
  23 │     readonly get #quxProp() { return  3; }       // Error
     ╰────
   help: Private identifiers are enforced at runtime, while accessibility modifiers only affect type checking, so using both is redundant.
+
+  × TS(1024): 'readonly' modifier can only appear on a property declaration or index signature.
+    ╭─[typescript/tsc/testdata/tests/cases/conformance/classes/members/privateNames/privateNamesIncompatibleModifiers.ts:23:5]
+ 22 │     protected set #bazProp(value: number) {  }   // Error
+ 23 │     readonly get #quxProp() { return  3; }       // Error
+    ·     ────────
+ 24 │     readonly set #quxProp(value: number) {  }    // Error
+    ╰────
+
+  × TS(1024): 'readonly' modifier can only appear on a property declaration or index signature.
+    ╭─[typescript/tsc/testdata/tests/cases/conformance/classes/members/privateNames/privateNamesIncompatibleModifiers.ts:24:5]
+ 23 │     readonly get #quxProp() { return  3; }       // Error
+ 24 │     readonly set #quxProp(value: number) {  }    // Error
+    ·     ────────
+ 25 │     declare get #whatProp()                      // Error
+    ╰────
 
   × 'declare' modifier cannot be used here.
     ╭─[typescript/tsc/testdata/tests/cases/conformance/classes/members/privateNames/privateNamesIncompatibleModifiers.ts:25:5]
@@ -20142,6 +20430,13 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
    ╰────
   help: Function name is required in function declaration or named export
 
+  × TS(2371): A parameter initializer is only allowed in a function or constructor implementation.
+   ╭─[typescript/tsc/testdata/tests/cases/conformance/controlFlow/dependentDestructuredVariablesNoCrash2.ts:3:11]
+ 2 │ 
+ 3 │ function ([undefined, unknown]: string | undefined = undefined)
+   ·           ────────────────────────────────────────────────────
+   ╰────
+
   × Unexpected token
    ╭─[typescript/tsc/testdata/tests/cases/conformance/controlFlow/dependentDestructuredVariablesNoCrash3.ts:3:95]
  2 │ 
@@ -20184,6 +20479,14 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
  4 │     public @dec set accessor(value: number) { }
    ·            ┬
    ·            ╰── `;` expected
+ 5 │ }
+   ╰────
+
+  × Decorators are not valid here.
+   ╭─[typescript/tsc/testdata/tests/cases/conformance/decorators/class/constructor/decoratorOnClassConstructor1.ts:4:5]
+ 3 │ class C {
+ 4 │     @dec constructor() {}
+   ·     ────
  5 │ }
    ╰────
 
@@ -20421,6 +20724,15 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
  4 │         baz = yield 1,
    ╰────
   help: Either remove this `await` or add the `async` keyword to the enclosing function
+
+  × A 'yield' expression is only allowed in a generator body.
+   ╭─[typescript/tsc/testdata/tests/cases/conformance/enums/awaitAndYield.ts:4:15]
+ 3 │         foo = await x,
+ 4 │         baz = yield 1,
+   ·               ─────
+ 5 │     }
+   ╰────
+  help: Either remove this `yield` or change the enclosing function to a generator function (`function*`)
 
   × TS(2431): Enum name cannot be 'any'
    ╭─[typescript/tsc/testdata/tests/cases/conformance/enums/enumErrors.ts:2:6]
@@ -21201,7 +21513,6 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
    ·     ──────
  2 │ var {c, d};          // Error, no initializer
    ╰────
-  help: Add an initializer (e.g. ` = undefined`) here
 
   × Missing initializer in destructuring declaration
    ╭─[typescript/tsc/testdata/tests/cases/conformance/es6/destructuring/declarationWithNoInitializer.ts:2:5]
@@ -21209,7 +21520,6 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
  2 │ var {c, d};          // Error, no initializer
    ·     ──────
    ╰────
-  help: Add an initializer (e.g. ` = undefined`) here
 
   × Expected `,` or `}` but found `?`
    ╭─[typescript/tsc/testdata/tests/cases/conformance/es6/destructuring/destructuringObjectBindingPatternAndAssignment3.ts:2:7]
@@ -21427,7 +21737,6 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
    ·         ──
  3 │     let {};
    ╰────
-  help: Add an initializer (e.g. ` = undefined`) here
 
   × Missing initializer in destructuring declaration
    ╭─[typescript/tsc/testdata/tests/cases/conformance/es6/destructuring/emptyVariableDeclarationBindingPatterns02_ES5.ts:3:9]
@@ -21436,7 +21745,6 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
    ·         ──
  4 │     const {};
    ╰────
-  help: Add an initializer (e.g. ` = undefined`) here
 
   × Missing initializer in destructuring declaration
    ╭─[typescript/tsc/testdata/tests/cases/conformance/es6/destructuring/emptyVariableDeclarationBindingPatterns02_ES5.ts:4:11]
@@ -21445,7 +21753,6 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
    ·           ──
  5 │ 
    ╰────
-  help: Add an initializer (e.g. ` = undefined`) here
 
   × Missing initializer in destructuring declaration
    ╭─[typescript/tsc/testdata/tests/cases/conformance/es6/destructuring/emptyVariableDeclarationBindingPatterns02_ES5.ts:6:9]
@@ -21454,7 +21761,6 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
    ·         ──
  7 │     let [];
    ╰────
-  help: Add an initializer (e.g. ` = undefined`) here
 
   × Missing initializer in destructuring declaration
    ╭─[typescript/tsc/testdata/tests/cases/conformance/es6/destructuring/emptyVariableDeclarationBindingPatterns02_ES5.ts:7:9]
@@ -21463,7 +21769,6 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
    ·         ──
  8 │     const [];
    ╰────
-  help: Add an initializer (e.g. ` = undefined`) here
 
   × Missing initializer in destructuring declaration
    ╭─[typescript/tsc/testdata/tests/cases/conformance/es6/destructuring/emptyVariableDeclarationBindingPatterns02_ES5.ts:8:11]
@@ -21472,7 +21777,6 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
    ·           ──
  9 │ })();
    ╰────
-  help: Add an initializer (e.g. ` = undefined`) here
 
   × Missing initializer in destructuring declaration
    ╭─[typescript/tsc/testdata/tests/cases/conformance/es6/destructuring/emptyVariableDeclarationBindingPatterns02_ES5iterable.ts:2:9]
@@ -21481,7 +21785,6 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
    ·         ──
  3 │     let {};
    ╰────
-  help: Add an initializer (e.g. ` = undefined`) here
 
   × Missing initializer in destructuring declaration
    ╭─[typescript/tsc/testdata/tests/cases/conformance/es6/destructuring/emptyVariableDeclarationBindingPatterns02_ES5iterable.ts:3:9]
@@ -21490,7 +21793,6 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
    ·         ──
  4 │     const {};
    ╰────
-  help: Add an initializer (e.g. ` = undefined`) here
 
   × Missing initializer in destructuring declaration
    ╭─[typescript/tsc/testdata/tests/cases/conformance/es6/destructuring/emptyVariableDeclarationBindingPatterns02_ES5iterable.ts:4:11]
@@ -21499,7 +21801,6 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
    ·           ──
  5 │ 
    ╰────
-  help: Add an initializer (e.g. ` = undefined`) here
 
   × Missing initializer in destructuring declaration
    ╭─[typescript/tsc/testdata/tests/cases/conformance/es6/destructuring/emptyVariableDeclarationBindingPatterns02_ES5iterable.ts:6:9]
@@ -21508,7 +21809,6 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
    ·         ──
  7 │     let [];
    ╰────
-  help: Add an initializer (e.g. ` = undefined`) here
 
   × Missing initializer in destructuring declaration
    ╭─[typescript/tsc/testdata/tests/cases/conformance/es6/destructuring/emptyVariableDeclarationBindingPatterns02_ES5iterable.ts:7:9]
@@ -21517,7 +21817,6 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
    ·         ──
  8 │     const [];
    ╰────
-  help: Add an initializer (e.g. ` = undefined`) here
 
   × Missing initializer in destructuring declaration
    ╭─[typescript/tsc/testdata/tests/cases/conformance/es6/destructuring/emptyVariableDeclarationBindingPatterns02_ES5iterable.ts:8:11]
@@ -21526,7 +21825,6 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
    ·           ──
  9 │ })();
    ╰────
-  help: Add an initializer (e.g. ` = undefined`) here
 
   × Missing initializer in destructuring declaration
    ╭─[typescript/tsc/testdata/tests/cases/conformance/es6/destructuring/emptyVariableDeclarationBindingPatterns02_ES6.ts:2:9]
@@ -21535,7 +21833,6 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
    ·         ──
  3 │     let {};
    ╰────
-  help: Add an initializer (e.g. ` = undefined`) here
 
   × Missing initializer in destructuring declaration
    ╭─[typescript/tsc/testdata/tests/cases/conformance/es6/destructuring/emptyVariableDeclarationBindingPatterns02_ES6.ts:3:9]
@@ -21544,7 +21841,6 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
    ·         ──
  4 │     const {};
    ╰────
-  help: Add an initializer (e.g. ` = undefined`) here
 
   × Missing initializer in destructuring declaration
    ╭─[typescript/tsc/testdata/tests/cases/conformance/es6/destructuring/emptyVariableDeclarationBindingPatterns02_ES6.ts:4:11]
@@ -21553,7 +21849,6 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
    ·           ──
  5 │ 
    ╰────
-  help: Add an initializer (e.g. ` = undefined`) here
 
   × Missing initializer in destructuring declaration
    ╭─[typescript/tsc/testdata/tests/cases/conformance/es6/destructuring/emptyVariableDeclarationBindingPatterns02_ES6.ts:6:9]
@@ -21562,7 +21857,6 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
    ·         ──
  7 │     let [];
    ╰────
-  help: Add an initializer (e.g. ` = undefined`) here
 
   × Missing initializer in destructuring declaration
    ╭─[typescript/tsc/testdata/tests/cases/conformance/es6/destructuring/emptyVariableDeclarationBindingPatterns02_ES6.ts:7:9]
@@ -21571,7 +21865,6 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
    ·         ──
  8 │     const [];
    ╰────
-  help: Add an initializer (e.g. ` = undefined`) here
 
   × Missing initializer in destructuring declaration
    ╭─[typescript/tsc/testdata/tests/cases/conformance/es6/destructuring/emptyVariableDeclarationBindingPatterns02_ES6.ts:8:11]
@@ -21580,7 +21873,6 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
    ·           ──
  9 │ })();
    ╰────
-  help: Add an initializer (e.g. ` = undefined`) here
 
   × Expected `:` but found `}`
    ╭─[typescript/tsc/testdata/tests/cases/conformance/es6/destructuring/objectBindingPatternKeywordIdentifiers01.ts:1:13]
@@ -21999,7 +22291,25 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
  35 │     constructor() {
  36 │         super<number, string, T> `hello world`;
     ·         ─────
- 37 │     }
+ 37 │         super<T> `x`.foo;
+    ╰────
+  help: Replace with `super()` or `super.prop` or `super[prop]`
+
+  × 'super' can only be used with function calls or in property accesses
+    ╭─[typescript/tsc/testdata/tests/cases/conformance/es6/templates/taggedTemplatesWithTypeArguments2.ts:37:9]
+ 36 │         super<number, string, T> `hello world`;
+ 37 │         super<T> `x`.foo;
+    ·         ─────
+ 38 │         super<T> `a``b`;
+    ╰────
+  help: Replace with `super()` or `super.prop` or `super[prop]`
+
+  × 'super' can only be used with function calls or in property accesses
+    ╭─[typescript/tsc/testdata/tests/cases/conformance/es6/templates/taggedTemplatesWithTypeArguments2.ts:38:9]
+ 37 │         super<T> `x`.foo;
+ 38 │         super<T> `a``b`;
+    ·         ─────
+ 39 │     }
     ╰────
   help: Replace with `super()` or `super.prop` or `super[prop]`
 
@@ -24248,7 +24558,7 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
  2 │ export @dec default class C3 {}
    ·             ───────
    ╰────
-  help: Allowed modifiers are: declare, abstract
+  help: No modifiers are allowed here.
 
   × TS(1039): Initializers are not allowed in ambient contexts.
    ╭─[typescript/tsc/testdata/tests/cases/conformance/esDecorators/classDeclaration/fields/esDecorators-classDeclaration-fields-staticAmbient.ts:6:37]
@@ -24673,33 +24983,7 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
   6 │ │   
   7 │ │       //super call in class member function with no base type
   8 │ │       fn() {
-  9 │ │           super();
- 10 │ │       }
- 11 │ │   
- 12 │ │       //super call in class accessor (get and set) with no base type
- 13 │ │       get foo() {
- 14 │ │           super();
- 15 │ │           return null;
- 16 │ │       }
- 17 │ │       set foo(v) {
- 18 │ │           super();
- 19 │ │       }
- 20 │ │   
- 21 │ │       //super call in class member initializer with no base type
- 22 │ │       p = super();
- 23 │ │   
- 24 │ │       //super call in static class member function with no base type
- 25 │ │       static fn() {
- 26 │ │           super();
- 27 │ │       }
- 28 │ │   
- 29 │ │       //super call in static class member initializer with no base type
- 30 │ │       static k = super();
- 31 │ │   
- 32 │ │       //super call in static class accessor (get and set) with no base type
- 33 │ │       static get q() {
- 34 │ │           super();
- 35 │ │           return null;
+... · │   
  36 │ │       }
  37 │ │       static set q(n) {
  38 │ │           super();
@@ -25326,6 +25610,21 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
   note: The identifier `await` is reserved in module code
 
   × Cannot use `await` as an identifier in an async context
+   ╭─[typescript/tsc/testdata/tests/cases/conformance/externalModules/topLevelAwaitErrors.11.ts:3:8]
+ 2 │ declare var require: any;
+ 3 │ import await = require("./other");
+   ·        ─────
+   ╰────
+
+  × The keyword 'await' is reserved
+   ╭─[typescript/tsc/testdata/tests/cases/conformance/externalModules/topLevelAwaitErrors.11.ts:3:8]
+ 2 │ declare var require: any;
+ 3 │ import await = require("./other");
+   ·        ─────
+   ╰────
+  note: The identifier `await` is reserved in module code
+
+  × Cannot use `await` as an identifier in an async context
    ╭─[typescript/tsc/testdata/tests/cases/conformance/externalModules/topLevelAwaitErrors.12.ts:5:8]
  4 │ // await disallowed in import=namespace when in a module
  5 │ import await = foo.await;
@@ -25418,6 +25717,13 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
  3 │ }
    ╰────
   note: The identifier `await` is reserved in module code
+
+  × Cannot use `await` as an identifier in an async context
+   ╭─[typescript/tsc/testdata/tests/cases/conformance/externalModules/topLevelAwaitErrors.7.ts:2:13]
+ 1 │ // await disallowed in namespace import
+ 2 │ import * as await from "./other";
+   ·             ─────
+   ╰────
 
   × The keyword 'await' is reserved
    ╭─[typescript/tsc/testdata/tests/cases/conformance/externalModules/topLevelAwaitErrors.7.ts:2:13]
@@ -25426,6 +25732,13 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
    ·             ─────
    ╰────
   note: The identifier `await` is reserved in module code
+
+  × Cannot use `await` as an identifier in an async context
+   ╭─[typescript/tsc/testdata/tests/cases/conformance/externalModules/topLevelAwaitErrors.8.ts:2:8]
+ 1 │ // await disallowed in default import
+ 2 │ import await from "./other";
+   ·        ─────
+   ╰────
 
   × The keyword 'await' is reserved
    ╭─[typescript/tsc/testdata/tests/cases/conformance/externalModules/topLevelAwaitErrors.8.ts:2:8]
@@ -25535,6 +25848,22 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
     ·               ╰── It can not be redeclared here
  18 │ 
     ╰────
+
+  × TS(2371): A parameter initializer is only allowed in a function or constructor implementation.
+   ╭─[typescript/tsc/testdata/tests/cases/conformance/functions/functionOverloadErrors.ts:2:14]
+ 1 │ //Function overload signature with initializer
+ 2 │ function fn1(x = 3);
+   ·              ─────
+ 3 │ function fn1() { }
+   ╰────
+
+  × TS(2371): A parameter initializer is only allowed in a function or constructor implementation.
+     ╭─[typescript/tsc/testdata/tests/cases/conformance/functions/functionOverloadErrors.ts:116:19]
+ 115 │ //Function overloads which use initializer expressions
+ 116 │ function initExpr(n = 13);
+     ·                   ──────
+ 117 │ function initExpr() { }
+     ╰────
 
   × TS(1016): A required parameter cannot follow an optional parameter.
    ╭─[typescript/tsc/testdata/tests/cases/conformance/functions/functionOverloadErrorsSyntax.ts:2:27]
@@ -26445,6 +26774,14 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
  29 │ 
     ╰────
 
+  × TS(17021): Unicode escape sequence cannot appear here.
+    ╭─[typescript/tsc/testdata/tests/cases/conformance/jsx/unicodeEscapesInJsxtags.tsx:18:4]
+ 17 │ // tag name:
+ 18 │ ; <\u0061></a>
+    ·    ──────
+ 19 │ ; <\u0061-b></a-b>
+    ╰────
+
   × Expected corresponding JSX closing tag for '\u0061'.
     ╭─[typescript/tsc/testdata/tests/cases/conformance/jsx/unicodeEscapesInJsxtags.tsx:18:13]
  17 │ // tag name:
@@ -26453,6 +26790,14 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
     ·       │     ╰── Expected `</\u0061>`
     ·       ╰── Opened here
  19 │ ; <\u0061-b></a-b>
+    ╰────
+
+  × TS(17021): Unicode escape sequence cannot appear here.
+    ╭─[typescript/tsc/testdata/tests/cases/conformance/jsx/unicodeEscapesInJsxtags.tsx:19:4]
+ 18 │ ; <\u0061></a>
+ 19 │ ; <\u0061-b></a-b>
+    ·    ────────
+ 20 │ ; <a-\u0063></a-c>
     ╰────
 
   × Expected corresponding JSX closing tag for '\u0061-b'.
@@ -26465,6 +26810,14 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
  20 │ ; <a-\u0063></a-c>
     ╰────
 
+  × TS(17021): Unicode escape sequence cannot appear here.
+    ╭─[typescript/tsc/testdata/tests/cases/conformance/jsx/unicodeEscapesInJsxtags.tsx:20:6]
+ 19 │ ; <\u0061-b></a-b>
+ 20 │ ; <a-\u0063></a-c>
+    ·      ──────
+ 21 │ ; <Comp\u0061 x={12} />
+    ╰────
+
   × Expected corresponding JSX closing tag for 'a-'.
     ╭─[typescript/tsc/testdata/tests/cases/conformance/jsx/unicodeEscapesInJsxtags.tsx:20:15]
  19 │ ; <\u0061-b></a-b>
@@ -26473,6 +26826,30 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
     ·     │          ╰── Expected `</a->`
     ·     ╰── Opened here
  21 │ ; <Comp\u0061 x={12} />
+    ╰────
+
+  × TS(17021): Unicode escape sequence cannot appear here.
+    ╭─[typescript/tsc/testdata/tests/cases/conformance/jsx/unicodeEscapesInJsxtags.tsx:21:4]
+ 20 │ ; <a-\u0063></a-c>
+ 21 │ ; <Comp\u0061 x={12} />
+    ·    ──────────
+ 22 │ ; <x.\u0076ideo />
+    ╰────
+
+  × TS(17021): Unicode escape sequence cannot appear here.
+    ╭─[typescript/tsc/testdata/tests/cases/conformance/jsx/unicodeEscapesInJsxtags.tsx:22:6]
+ 21 │ ; <Comp\u0061 x={12} />
+ 22 │ ; <x.\u0076ideo />
+    ·      ──────────
+ 23 │ ; <\u{0061}></a>
+    ╰────
+
+  × TS(17021): Unicode escape sequence cannot appear here.
+    ╭─[typescript/tsc/testdata/tests/cases/conformance/jsx/unicodeEscapesInJsxtags.tsx:23:4]
+ 22 │ ; <x.\u0076ideo />
+ 23 │ ; <\u{0061}></a>
+    ·    ────────
+ 24 │ ; <\u{0061}-b></a-b>
     ╰────
 
   × Expected corresponding JSX closing tag for '\u{0061}'.
@@ -26485,6 +26862,14 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
  24 │ ; <\u{0061}-b></a-b>
     ╰────
 
+  × TS(17021): Unicode escape sequence cannot appear here.
+    ╭─[typescript/tsc/testdata/tests/cases/conformance/jsx/unicodeEscapesInJsxtags.tsx:24:4]
+ 23 │ ; <\u{0061}></a>
+ 24 │ ; <\u{0061}-b></a-b>
+    ·    ──────────
+ 25 │ ; <a-\u{0063}></a-c>
+    ╰────
+
   × Expected corresponding JSX closing tag for '\u{0061}-b'.
     ╭─[typescript/tsc/testdata/tests/cases/conformance/jsx/unicodeEscapesInJsxtags.tsx:24:17]
  23 │ ; <\u{0061}></a>
@@ -26493,6 +26878,14 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
     ·         │        ╰── Expected `</\u{0061}-b>`
     ·         ╰── Opened here
  25 │ ; <a-\u{0063}></a-c>
+    ╰────
+
+  × TS(17021): Unicode escape sequence cannot appear here.
+    ╭─[typescript/tsc/testdata/tests/cases/conformance/jsx/unicodeEscapesInJsxtags.tsx:25:6]
+ 24 │ ; <\u{0061}-b></a-b>
+ 25 │ ; <a-\u{0063}></a-c>
+    ·      ────────
+ 26 │ ; <Comp\u{0061} x={12} />
     ╰────
 
   × Expected corresponding JSX closing tag for 'a-'.
@@ -26505,6 +26898,30 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
  26 │ ; <Comp\u{0061} x={12} />
     ╰────
 
+  × TS(17021): Unicode escape sequence cannot appear here.
+    ╭─[typescript/tsc/testdata/tests/cases/conformance/jsx/unicodeEscapesInJsxtags.tsx:26:4]
+ 25 │ ; <a-\u{0063}></a-c>
+ 26 │ ; <Comp\u{0061} x={12} />
+    ·    ────────────
+ 27 │ ; <a\u0062c\u0064e:a\u{62}c\u{64}e x={12}></abcde:abcde>
+    ╰────
+
+  × TS(17021): Unicode escape sequence cannot appear here.
+    ╭─[typescript/tsc/testdata/tests/cases/conformance/jsx/unicodeEscapesInJsxtags.tsx:27:4]
+ 26 │ ; <Comp\u{0061} x={12} />
+ 27 │ ; <a\u0062c\u0064e:a\u{62}c\u{64}e x={12}></abcde:abcde>
+    ·    ───────────────
+ 28 │ ; <n\u0061me\u{73}pa\u0063e-\u{6e}a\u006de:\u{74}a\u0067n\u{61}me-\u0074\u{61}\u0067 x={12}></namespace-name:tagname-tag>
+    ╰────
+
+  × TS(17021): Unicode escape sequence cannot appear here.
+    ╭─[typescript/tsc/testdata/tests/cases/conformance/jsx/unicodeEscapesInJsxtags.tsx:27:20]
+ 26 │ ; <Comp\u{0061} x={12} />
+ 27 │ ; <a\u0062c\u0064e:a\u{62}c\u{64}e x={12}></abcde:abcde>
+    ·                    ───────────────
+ 28 │ ; <n\u0061me\u{73}pa\u0063e-\u{6e}a\u006de:\u{74}a\u0067n\u{61}me-\u0074\u{61}\u0067 x={12}></namespace-name:tagname-tag>
+    ╰────
+
   × Expected corresponding JSX closing tag for 'a\u0062c\u0064e:a\u{62}c\u{64}e'.
     ╭─[typescript/tsc/testdata/tests/cases/conformance/jsx/unicodeEscapesInJsxtags.tsx:27:45]
  26 │ ; <Comp\u{0061} x={12} />
@@ -26515,6 +26932,38 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
  28 │ ; <n\u0061me\u{73}pa\u0063e-\u{6e}a\u006de:\u{74}a\u0067n\u{61}me-\u0074\u{61}\u0067 x={12}></namespace-name:tagname-tag>
     ╰────
 
+  × TS(17021): Unicode escape sequence cannot appear here.
+    ╭─[typescript/tsc/testdata/tests/cases/conformance/jsx/unicodeEscapesInJsxtags.tsx:28:4]
+ 27 │ ; <a\u0062c\u0064e:a\u{62}c\u{64}e x={12}></abcde:abcde>
+ 28 │ ; <n\u0061me\u{73}pa\u0063e-\u{6e}a\u006de:\u{74}a\u0067n\u{61}me-\u0074\u{61}\u0067 x={12}></namespace-name:tagname-tag>
+    ·    ─────────────────────────
+ 29 │ 
+    ╰────
+
+  × TS(17021): Unicode escape sequence cannot appear here.
+    ╭─[typescript/tsc/testdata/tests/cases/conformance/jsx/unicodeEscapesInJsxtags.tsx:28:29]
+ 27 │ ; <a\u0062c\u0064e:a\u{62}c\u{64}e x={12}></abcde:abcde>
+ 28 │ ; <n\u0061me\u{73}pa\u0063e-\u{6e}a\u006de:\u{74}a\u0067n\u{61}me-\u0074\u{61}\u0067 x={12}></namespace-name:tagname-tag>
+    ·                             ──────────────
+ 29 │ 
+    ╰────
+
+  × TS(17021): Unicode escape sequence cannot appear here.
+    ╭─[typescript/tsc/testdata/tests/cases/conformance/jsx/unicodeEscapesInJsxtags.tsx:28:44]
+ 27 │ ; <a\u0062c\u0064e:a\u{62}c\u{64}e x={12}></abcde:abcde>
+ 28 │ ; <n\u0061me\u{73}pa\u0063e-\u{6e}a\u006de:\u{74}a\u0067n\u{61}me-\u0074\u{61}\u0067 x={12}></namespace-name:tagname-tag>
+    ·                                            ───────────────────────
+ 29 │ 
+    ╰────
+
+  × TS(17021): Unicode escape sequence cannot appear here.
+    ╭─[typescript/tsc/testdata/tests/cases/conformance/jsx/unicodeEscapesInJsxtags.tsx:28:67]
+ 27 │ ; <a\u0062c\u0064e:a\u{62}c\u{64}e x={12}></abcde:abcde>
+ 28 │ ; <n\u0061me\u{73}pa\u0063e-\u{6e}a\u006de:\u{74}a\u0067n\u{61}me-\u0074\u{61}\u0067 x={12}></namespace-name:tagname-tag>
+    ·                                                                   ──────────────────
+ 29 │ 
+    ╰────
+
   × Expected corresponding JSX closing tag for 'n\u0061me\u{73}pa\u0063e-'.
     ╭─[typescript/tsc/testdata/tests/cases/conformance/jsx/unicodeEscapesInJsxtags.tsx:28:95]
  27 │ ; <a\u0062c\u0064e:a\u{62}c\u{64}e x={12}></abcde:abcde>
@@ -26523,6 +26972,37 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
     ·                │                                                                                           ╰── Expected `</n\u0061me\u{73}pa\u0063e->`
     ·                ╰── Opened here
  29 │ 
+    ╰────
+
+  × TS(17021): Unicode escape sequence cannot appear here.
+    ╭─[typescript/tsc/testdata/tests/cases/conformance/jsx/unicodeEscapesInJsxtags.tsx:31:14]
+ 30 │ // attribute name
+ 31 │ ;<video data-\u0076ideo />
+    ·              ──────────
+ 32 │ ;<video \u0073rc="" />
+    ╰────
+
+  × TS(17021): Unicode escape sequence cannot appear here.
+    ╭─[typescript/tsc/testdata/tests/cases/conformance/jsx/unicodeEscapesInJsxtags.tsx:32:9]
+ 31 │ ;<video data-\u0076ideo />
+ 32 │ ;<video \u0073rc="" />
+    ·         ────────
+ 33 │ ;<video m\u0075t\u0065d />
+    ╰────
+
+  × TS(17021): Unicode escape sequence cannot appear here.
+    ╭─[typescript/tsc/testdata/tests/cases/conformance/jsx/unicodeEscapesInJsxtags.tsx:33:9]
+ 32 │ ;<video \u0073rc="" />
+ 33 │ ;<video m\u0075t\u0065d />
+    ·         ───────────────
+ 34 │ ;<video m\u{75}t\u{65}d />
+    ╰────
+
+  × TS(17021): Unicode escape sequence cannot appear here.
+    ╭─[typescript/tsc/testdata/tests/cases/conformance/jsx/unicodeEscapesInJsxtags.tsx:34:9]
+ 33 │ ;<video m\u0075t\u0065d />
+ 34 │ ;<video m\u{75}t\u{65}d />
+    ·         ───────────────
     ╰────
 
   × TS(8002): 'import ... =' can only be used in TypeScript files.
@@ -26982,13 +27462,13 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
  4 │     }
    ╰────
 
-  × `for await` loops are only allowed within async functions and at the top levels of modules
-   ╭─[typescript/tsc/testdata/tests/cases/conformance/parser/ecmascript2018/forAwait/parser.forAwait.es2018.ts:1:5]
- 1 │ for await (const x of y) {
-   ·     ─────
+  × await can only be used in conjunction with `for...of` statements
+   ╭─[typescript/tsc/testdata/tests/cases/conformance/parser/ecmascript2018/forAwait/parser.forAwait.es2018.ts:1:1]
+ 1 │ for await (const x in y) {
+   · ────────────────────────
  2 │ }
    ╰────
-  help: Either remove this `await` or add the `async` keyword to the enclosing function
+  help: Did you mean to use a for...of statement?
 
   × Numeric separators must appear between digits
    ╭─[typescript/tsc/testdata/tests/cases/conformance/parser/ecmascript2021/numericSeparators/parser.numericSeparators.binaryNegative.ts:1:5]
@@ -28873,6 +29353,37 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
    ╰────
   help: No modifiers are allowed here.
 
+  × TS(2371): A parameter initializer is only allowed in a function or constructor implementation.
+   ╭─[typescript/tsc/testdata/tests/cases/conformance/parser/ecmascript5/ParameterLists/parserParameterList14.ts:2:7]
+ 1 │ declare class C {
+ 2 │   foo(a = 1): void;
+   ·       ─────
+ 3 │ }
+   ╰────
+
+  × TS(2371): A parameter initializer is only allowed in a function or constructor implementation.
+   ╭─[typescript/tsc/testdata/tests/cases/conformance/parser/ecmascript5/ParameterLists/parserParameterList15.ts:1:14]
+ 1 │ function foo(a = 4);
+   ·              ─────
+ 2 │ function foo(a, b) {}
+   ╰────
+
+  × TS(2371): A parameter initializer is only allowed in a function or constructor implementation.
+   ╭─[typescript/tsc/testdata/tests/cases/conformance/parser/ecmascript5/ParameterLists/parserParameterList16.ts:2:8]
+ 1 │ class C {
+ 2 │    foo(a = 4);
+   ·        ─────
+ 3 │    foo(a, b) { }
+   ╰────
+
+  × TS(2371): A parameter initializer is only allowed in a function or constructor implementation.
+   ╭─[typescript/tsc/testdata/tests/cases/conformance/parser/ecmascript5/ParameterLists/parserParameterList17.ts:2:16]
+ 1 │ class C {
+ 2 │    constructor(a = 4);
+   ·                ─────
+ 3 │    constructor(a, b) { }
+   ╰────
+
   × TS(1015): A parameter cannot have a question mark and an initializer.
    ╭─[typescript/tsc/testdata/tests/cases/conformance/parser/ecmascript5/ParameterLists/parserParameterList2.ts:2:5]
  1 │ class C {
@@ -29071,12 +29582,12 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
  2 │ 
    ╰────
 
-  × Expected a semicolon or an implicit semicolon after a statement, but found none
-   ╭─[typescript/tsc/testdata/tests/cases/conformance/parser/ecmascript5/RegressionTests/parser512325.ts:1:21]
+  × Invalid arrow function parameter
+   ╭─[typescript/tsc/testdata/tests/cases/conformance/parser/ecmascript5/RegressionTests/parser512325.ts:1:14]
  1 │ var tt = (a, (b, c)) => a+b+c;
-   ·                     ▲
+   ·              ──────
    ╰────
-  help: Try inserting a semicolon here
+  help: Expected an identifier or a destructuring pattern.
 
   × Expected a semicolon or an implicit semicolon after a statement, but found none
    ╭─[typescript/tsc/testdata/tests/cases/conformance/parser/ecmascript5/RegressionTests/parser519458.ts:1:21]
@@ -30665,6 +31176,13 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
    · ────────
    ╰────
 
+  × Cannot use `await` as an identifier in an async context
+   ╭─[typescript/tsc/testdata/tests/cases/conformance/scanner/ecmascript5/scannerUnicodeEscapeInKeyword2.ts:1:5]
+ 1 │ var \u0061wait = 12; // ok
+   ·     ──────────
+ 2 │ async function main() {
+   ╰────
+
   × Keywords cannot contain escape characters
    ╭─[typescript/tsc/testdata/tests/cases/conformance/scanner/ecmascript5/scannerUnicodeEscapeInKeyword2.ts:3:5]
  2 │ async function main() {
@@ -30758,10 +31276,10 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
   help: Either remove this `await` or add the `async` keyword to the enclosing function
 
   × TS(1546): 'await using' declarations are not allowed in ambient contexts.
-   ╭─[typescript/tsc/testdata/tests/cases/conformance/statements/VariableStatements/usingDeclarations/awaitUsingDeclarations.16.ts:2:17]
+   ╭─[typescript/tsc/testdata/tests/cases/conformance/statements/VariableStatements/usingDeclarations/awaitUsingDeclarations.16.ts:2:5]
  1 │ declare namespace N {
  2 │     await using x: { [Symbol.asyncDispose](): Promise<void> };
-   ·                 ─
+   ·     ─────────────────────────────────────────────────────────
  3 │     await using y: null;
    ╰────
 
@@ -30775,10 +31293,10 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
   help: Either remove this `await` or add the `async` keyword to the enclosing function
 
   × TS(1546): 'await using' declarations are not allowed in ambient contexts.
-   ╭─[typescript/tsc/testdata/tests/cases/conformance/statements/VariableStatements/usingDeclarations/awaitUsingDeclarations.16.ts:3:17]
+   ╭─[typescript/tsc/testdata/tests/cases/conformance/statements/VariableStatements/usingDeclarations/awaitUsingDeclarations.16.ts:3:5]
  2 │     await using x: { [Symbol.asyncDispose](): Promise<void> };
  3 │     await using y: null;
-   ·                 ─
+   ·     ───────────────────
  4 │ }
    ╰────
 
@@ -30792,10 +31310,10 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
   help: Either remove this `await` or add the `async` keyword to the enclosing function
 
   × TS(1546): 'await using' declarations are not allowed in ambient contexts.
-   ╭─[typescript/tsc/testdata/tests/cases/conformance/statements/VariableStatements/usingDeclarations/awaitUsingDeclarations.16.ts:6:17]
+   ╭─[typescript/tsc/testdata/tests/cases/conformance/statements/VariableStatements/usingDeclarations/awaitUsingDeclarations.16.ts:6:5]
  5 │ declare module 'M' {
  6 │     await using x: { [Symbol.asyncDispose](): Promise<void> };
-   ·                 ─
+   ·     ─────────────────────────────────────────────────────────
  7 │     await using y: null;
    ╰────
 
@@ -30809,10 +31327,10 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
   help: Either remove this `await` or add the `async` keyword to the enclosing function
 
   × TS(1546): 'await using' declarations are not allowed in ambient contexts.
-   ╭─[typescript/tsc/testdata/tests/cases/conformance/statements/VariableStatements/usingDeclarations/awaitUsingDeclarations.16.ts:7:17]
+   ╭─[typescript/tsc/testdata/tests/cases/conformance/statements/VariableStatements/usingDeclarations/awaitUsingDeclarations.16.ts:7:5]
  6 │     await using x: { [Symbol.asyncDispose](): Promise<void> };
  7 │     await using y: null;
-   ·                 ─
+   ·     ───────────────────
  8 │ }
    ╰────
 
@@ -30962,34 +31480,34 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
   help: Remove the `export` here and add `export { x }` as a separate statement to export the declaration
 
   × TS(1545): 'using' declarations are not allowed in ambient contexts.
-   ╭─[typescript/tsc/testdata/tests/cases/conformance/statements/VariableStatements/usingDeclarations/usingDeclarations.16.ts:2:11]
+   ╭─[typescript/tsc/testdata/tests/cases/conformance/statements/VariableStatements/usingDeclarations/usingDeclarations.16.ts:2:5]
  1 │ declare namespace N {
  2 │     using x: { [Symbol.dispose](): void };
-   ·           ─
+   ·     ─────────────────────────────────────
  3 │     using y: null;
    ╰────
 
   × TS(1545): 'using' declarations are not allowed in ambient contexts.
-   ╭─[typescript/tsc/testdata/tests/cases/conformance/statements/VariableStatements/usingDeclarations/usingDeclarations.16.ts:3:11]
+   ╭─[typescript/tsc/testdata/tests/cases/conformance/statements/VariableStatements/usingDeclarations/usingDeclarations.16.ts:3:5]
  2 │     using x: { [Symbol.dispose](): void };
  3 │     using y: null;
-   ·           ─
+   ·     ─────────────
  4 │ }
    ╰────
 
   × TS(1545): 'using' declarations are not allowed in ambient contexts.
-   ╭─[typescript/tsc/testdata/tests/cases/conformance/statements/VariableStatements/usingDeclarations/usingDeclarations.16.ts:6:11]
+   ╭─[typescript/tsc/testdata/tests/cases/conformance/statements/VariableStatements/usingDeclarations/usingDeclarations.16.ts:6:5]
  5 │ declare module 'M' {
  6 │     using x: { [Symbol.dispose](): void };
-   ·           ─
+   ·     ─────────────────────────────────────
  7 │     using y: null;
    ╰────
 
   × TS(1545): 'using' declarations are not allowed in ambient contexts.
-   ╭─[typescript/tsc/testdata/tests/cases/conformance/statements/VariableStatements/usingDeclarations/usingDeclarations.16.ts:7:11]
+   ╭─[typescript/tsc/testdata/tests/cases/conformance/statements/VariableStatements/usingDeclarations/usingDeclarations.16.ts:7:5]
  6 │     using x: { [Symbol.dispose](): void };
  7 │     using y: null;
-   ·           ─
+   ·     ─────────────
  8 │ }
    ╰────
 
@@ -31629,15 +32147,6 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
    ╰────
   help: Classes can only be declared at top level or inside a block
 
-  × Expected a semicolon or an implicit semicolon after a statement, but found none
-   ╭─[typescript/tsc/testdata/tests/cases/conformance/statements/labeledStatements/labeledStatementWithLabel.ts:8:11]
- 7 │ label: var a = 1;
- 8 │ label: let b = 1;
-   ·           ▲
- 9 │ label: const c = 1;
-   ╰────
-  help: Try inserting a semicolon here
-
   × Generators can only be declared at the top level or inside a block
    ╭─[typescript/tsc/testdata/tests/cases/conformance/statements/labeledStatements/labeledStatementWithLabel_es2015.ts:2:8]
  1 │ label: function fn() { }
@@ -31681,15 +32190,6 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
    ╰────
   help: Classes can only be declared at top level or inside a block
 
-  × Expected a semicolon or an implicit semicolon after a statement, but found none
-   ╭─[typescript/tsc/testdata/tests/cases/conformance/statements/labeledStatements/labeledStatementWithLabel_es2015.ts:8:11]
- 7 │ label: var a = 1;
- 8 │ label: let b = 1;
-   ·           ▲
- 9 │ label: const c = 1;
-   ╰────
-  help: Try inserting a semicolon here
-
   × Generators can only be declared at the top level or inside a block
    ╭─[typescript/tsc/testdata/tests/cases/conformance/statements/labeledStatements/labeledStatementWithLabel_strict.ts:3:8]
  2 │ label: function fn() { }
@@ -31732,15 +32232,6 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
  8 │ label: var a = 1;
    ╰────
   help: Classes can only be declared at top level or inside a block
-
-  × Expected a semicolon or an implicit semicolon after a statement, but found none
-    ╭─[typescript/tsc/testdata/tests/cases/conformance/statements/labeledStatements/labeledStatementWithLabel_strict.ts:9:11]
-  8 │ label: var a = 1;
-  9 │ label: let b = 1;
-    ·           ▲
- 10 │ label: const c = 1;
-    ╰────
-  help: Try inserting a semicolon here
 
   × Unexpected token
    ╭─[typescript/tsc/testdata/tests/cases/conformance/statements/throwStatements/invalidThrowStatement.ts:1:6]
@@ -32574,6 +33065,54 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
  38 │ }
     ╰────
 
+  × TS(2371): A parameter initializer is only allowed in a function or constructor implementation.
+    ╭─[typescript/tsc/testdata/tests/cases/conformance/types/objectTypeLiteral/callSignatures/callSignaturesWithParameterInitializers.ts:24:6]
+ 23 │ interface I {
+ 24 │     (x = 1);
+    ·      ─────
+ 25 │     foo(x: number, y = 1);
+    ╰────
+
+  × TS(2371): A parameter initializer is only allowed in a function or constructor implementation.
+    ╭─[typescript/tsc/testdata/tests/cases/conformance/types/objectTypeLiteral/callSignatures/callSignaturesWithParameterInitializers.ts:25:20]
+ 24 │     (x = 1);
+ 25 │     foo(x: number, y = 1);
+    ·                    ─────
+ 26 │ }
+    ╰────
+
+  × TS(2371): A parameter initializer is only allowed in a function or constructor implementation.
+    ╭─[typescript/tsc/testdata/tests/cases/conformance/types/objectTypeLiteral/callSignatures/callSignaturesWithParameterInitializers.ts:36:6]
+ 35 │ declare var a: {
+ 36 │     (x = 1);
+    ·      ─────
+ 37 │     foo(x = 1);
+    ╰────
+
+  × TS(2371): A parameter initializer is only allowed in a function or constructor implementation.
+    ╭─[typescript/tsc/testdata/tests/cases/conformance/types/objectTypeLiteral/callSignatures/callSignaturesWithParameterInitializers.ts:37:9]
+ 36 │     (x = 1);
+ 37 │     foo(x = 1);
+    ·         ─────
+ 38 │ }
+    ╰────
+
+  × TS(2371): A parameter initializer is only allowed in a function or constructor implementation.
+   ╭─[typescript/tsc/testdata/tests/cases/conformance/types/objectTypeLiteral/callSignatures/callSignaturesWithParameterInitializers2.ts:4:14]
+ 3 │ 
+ 4 │ function foo(x = 2);
+   ·              ─────
+ 5 │ function foo(x = 1) { }
+   ╰────
+
+  × TS(2371): A parameter initializer is only allowed in a function or constructor implementation.
+    ╭─[typescript/tsc/testdata/tests/cases/conformance/types/objectTypeLiteral/callSignatures/callSignaturesWithParameterInitializers2.ts:11:9]
+ 10 │ class C {
+ 11 │     foo(x = 2);
+    ·         ─────
+ 12 │     foo(x = 1) { }
+    ╰────
+
   × Expected function body
     ╭─[typescript/tsc/testdata/tests/cases/conformance/types/objectTypeLiteral/callSignatures/callSignaturesWithParameterInitializers2.ts:20:8]
  19 │ var b = {
@@ -33032,6 +33571,15 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
  4 │ type T03 = [...string[]];
    ╰────
 
+  × TS(17019): '?' at the end of a type is not valid TypeScript syntax.
+    ╭─[typescript/tsc/testdata/tests/cases/conformance/types/tuple/restTupleElements1.ts:10:16]
+  9 │ type T08 = [...string];  // Error
+ 10 │ type T09 = [...string?];  // Error
+    ·                ───────
+ 11 │ type T10 = [string, ...[...string[]]];
+    ╰────
+  help: Did you mean to write 'string | undefined'?
+
   × TS(1257): A required element cannot follow an optional element.
     ╭─[typescript/tsc/testdata/tests/cases/conformance/types/tuple/variadicTuples2.ts:9:21]
   8 │ type V11 = [number, ...string[], boolean?];  // Error
@@ -33202,6 +33750,14 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
  98 │ type T23<out in T> = T;  // Error
     ╰────
   help: Remove the duplicate modifier.
+
+  × TS(1029): 'in' modifier must precede 'out' modifier.
+    ╭─[typescript/tsc/testdata/tests/cases/conformance/types/typeParameters/typeParameterLists/varianceAnnotations.ts:98:14]
+ 97 │ type T22<in out out T> = T;  // Error
+ 98 │ type T23<out in T> = T;  // Error
+    ·              ──
+ 99 │ 
+    ╰────
 
   × TS(1274): 'in' modifier can only appear on a type parameter of a class, interface or type alias.
      ╭─[typescript/tsc/testdata/tests/cases/conformance/types/typeParameters/typeParameterLists/varianceAnnotations.ts:100:21]

@@ -68,7 +68,7 @@ pub const NEXT_POLYFILLED_FEATURES: phf::Set<&'static str> = phf::phf_set![
 ];
 
 pub fn is_in_app_dir(file_path: &str) -> bool {
-    file_path.contains("app/") || file_path.contains("app\\")
+    file_path.split(['/', '\\']).any(|segment| segment == "app")
 }
 
 pub fn is_document_page(file_path: &str) -> bool {

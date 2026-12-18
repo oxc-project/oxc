@@ -40,7 +40,7 @@ mod typescript;
 mod decorator;
 mod plugins;
 
-use common::Common;
+use common::{Common, class_transform::ClassTransform};
 use context::TraverseCtx;
 use decorator::Decorator;
 use es2015::ES2015;
@@ -135,8 +135,9 @@ impl<'a> Transformer<'a> {
         program: &mut Program<'a>,
     ) -> TransformerReturn {
         let allocator = self.allocator;
+        let decorator_mode = self.decorator.mode();
 
-        let ast_builder = AstBuilder::new(allocator);
+        let ast_builder = AstBuilder::from_program(allocator, program);
 
         self.state.source_type = program.source_type;
         self.state.source_text = program.source_text;
@@ -158,12 +159,12 @@ impl<'a> Transformer<'a> {
 
         let mut transformer = TransformerImpl {
             common: Common::new(&self.env),
-            decorator: Decorator::new(self.decorator),
+            decorator: Decorator::new(self.decorator, decorator_mode),
             plugins: Plugins::new(self.plugins),
             x0_typescript: program
                 .source_type
                 .is_typescript()
-                .then(|| TypeScript::new(&self.typescript, &self.state)),
+                .then(|| TypeScript::new(&self.typescript, decorator_mode, &self.state)),
             x1_jsx: Jsx::new(
                 self.jsx,
                 self.env.es2018.object_rest_spread,
@@ -176,6 +177,7 @@ impl<'a> Transformer<'a> {
                 self.state.class_transform,
                 !self.typescript.allow_declare_fields
                     || self.typescript.remove_class_fields_without_initializer,
+                decorator_mode.is_legacy(),
             ),
             x2_es2021: ES2021::new(self.env.es2021),
             x2_es2020: ES2020::new(self.env.es2020),
@@ -337,6 +339,12 @@ impl<'a> Traverse<'a, TransformState<'a>> for TransformerImpl<'a> {
     }
 
     fn enter_class(&mut self, class: &mut Class<'a>, ctx: &mut TraverseCtx<'a>) {
+        // Record ownership before decorators or TypeScript rewrite the class.
+        if self.x0_typescript.is_some()
+            || matches!(ctx.state.class_transform, ClassTransform::ClassProperties { .. })
+        {
+            ctx.state.record_class_lowering(class);
+        }
         self.decorator.enter_class(class, ctx);
         if let Some(typescript) = self.x0_typescript.as_mut() {
             typescript.enter_class(class, ctx);
@@ -345,6 +353,8 @@ impl<'a> Traverse<'a, TransformState<'a>> for TransformerImpl<'a> {
 
     fn exit_class(&mut self, class: &mut Class<'a>, ctx: &mut TraverseCtx<'a>) {
         self.decorator.exit_class(class, ctx);
+        // Legacy decorators have taken the decorators off the fields they lowered, so TypeScript
+        // can now remove those fields if they have no initializer.
         if let Some(typescript) = self.x0_typescript.as_mut() {
             typescript.exit_class(class, ctx);
         }
@@ -597,6 +607,7 @@ impl<'a> Traverse<'a, TransformState<'a>> for TransformerImpl<'a> {
         if let Some(typescript) = self.x0_typescript.as_mut() {
             typescript.enter_statements(stmts, ctx);
         }
+        self.decorator.enter_statements(stmts, ctx);
     }
 
     fn exit_arrow_function_expression(
@@ -618,13 +629,19 @@ impl<'a> Traverse<'a, TransformState<'a>> for TransformerImpl<'a> {
         self.common.exit_statements(stmts, ctx);
     }
 
+    #[expect(clippy::inline_always)]
+    #[inline(always)]
     fn exit_statement(&mut self, stmt: &mut Statement<'a>, ctx: &mut TraverseCtx<'a>) {
-        if let Some(typescript) = self.x0_typescript.as_mut() {
-            typescript.exit_statement(stmt, ctx);
+        if matches!(
+            stmt,
+            Statement::ClassDeclaration(_)
+                | Statement::ExportDeclaration(_)
+                | Statement::ExportDefaultDeclaration(_)
+                | Statement::ExpressionStatement(_)
+                | Statement::FunctionDeclaration(_)
+        ) {
+            self.exit_statement_impl(stmt, ctx);
         }
-        self.decorator.exit_statement(stmt, ctx);
-        self.x2_es2018.exit_statement(stmt, ctx);
-        self.x2_es2017.exit_statement(stmt, ctx);
     }
 
     fn enter_tagged_template_expression(
@@ -637,14 +654,24 @@ impl<'a> Traverse<'a, TransformState<'a>> for TransformerImpl<'a> {
         }
     }
 
+    #[expect(clippy::inline_always)]
+    #[inline(always)]
     fn enter_statement(&mut self, stmt: &mut Statement<'a>, ctx: &mut TraverseCtx<'a>) {
-        self.decorator.enter_statement(stmt, ctx);
-        if let Some(typescript) = self.x0_typescript.as_mut() {
-            typescript.enter_statement(stmt, ctx);
+        if matches!(
+            stmt,
+            Statement::BlockStatement(_)
+                | Statement::ClassDeclaration(_)
+                | Statement::ExportDeclaration(_)
+                | Statement::ExportDefaultDeclaration(_)
+                | Statement::ForOfStatement(_)
+                | Statement::ForStatement(_)
+                | Statement::LabeledStatement(_)
+                | Statement::SwitchStatement(_)
+                | Statement::TSEnumDeclaration(_)
+                | Statement::TSExportAssignment(_)
+        ) {
+            self.enter_statement_impl(stmt, ctx);
         }
-        self.x2_es2018.enter_statement(stmt, ctx);
-        self.x2_es2026.enter_statement(stmt, ctx);
-        self.x2_es2022.enter_statement(stmt, ctx);
     }
 
     fn enter_declaration(&mut self, decl: &mut Declaration<'a>, ctx: &mut TraverseCtx<'a>) {
@@ -792,6 +819,26 @@ impl<'a> Traverse<'a, TransformState<'a>> for TransformerImpl<'a> {
 }
 
 impl<'a> TransformerImpl<'a> {
+    #[inline(never)]
+    fn enter_statement_impl(&mut self, stmt: &mut Statement<'a>, ctx: &mut TraverseCtx<'a>) {
+        if let Some(typescript) = self.x0_typescript.as_mut() {
+            typescript.enter_statement(stmt, ctx);
+        }
+        self.x2_es2018.enter_statement(stmt, ctx);
+        self.x2_es2026.enter_statement(stmt, ctx);
+        self.x2_es2022.enter_statement(stmt, ctx);
+    }
+
+    #[inline(never)]
+    fn exit_statement_impl(&mut self, stmt: &mut Statement<'a>, ctx: &mut TraverseCtx<'a>) {
+        if let Some(typescript) = self.x0_typescript.as_mut() {
+            typescript.exit_statement(stmt, ctx);
+        }
+        self.decorator.exit_statement(stmt, ctx);
+        self.x2_es2018.exit_statement(stmt, ctx);
+        self.x2_es2017.exit_statement(stmt, ctx);
+    }
+
     #[inline(never)]
     fn exit_expression_impl(&mut self, expr: &mut Expression<'a>, ctx: &mut TraverseCtx<'a>) {
         self.common.exit_expression(expr, ctx);

@@ -29,7 +29,9 @@ use crate::{
 };
 
 #[cfg(not(test))]
-use crate::frameworks::{has_jest_imports, has_vitest_imports, is_jestlike_file};
+use crate::frameworks::{
+    has_jest_imports, has_vitest_imports, is_jestlike_file, is_vitestlike_file,
+};
 
 use super::LintContext;
 
@@ -91,17 +93,6 @@ impl<'a> ContextSubHost<'a> {
     #[inline]
     pub fn semantic(&self) -> &Semantic<'a> {
         &self.semantic
-    }
-
-    /// Shared reference to the [`ModuleRecord`]
-    #[inline]
-    pub fn module_record(&self) -> &ModuleRecord {
-        &self.module_record
-    }
-
-    /// Shared reference to the [`DisableDirectives`]
-    pub fn disable_directives(&self) -> &DisableDirectives {
-        &self.disable_directives
     }
 
     /// Shared reference to the [`FrameworkOptions`]
@@ -504,7 +495,8 @@ impl<'a> ContextHost<'a> {
     #[cfg(not(test))]
     fn sniff_for_frameworks(mut self) -> Self {
         if self.plugins().has_test() {
-            let vitest_like = has_vitest_imports(self.module_record());
+            let vitest_like =
+                is_vitestlike_file(&self.file_path) || has_vitest_imports(self.module_record());
             let jest_like =
                 is_jestlike_file(&self.file_path) || has_jest_imports(self.module_record());
 

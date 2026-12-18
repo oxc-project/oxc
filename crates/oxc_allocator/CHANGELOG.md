@@ -4,6 +4,88 @@ All notable changes to this package will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0).
 
+## [0.163.0] - 2026-12-14
+
+### 💥 BREAKING CHANGES
+
+- 147b401 allocator: [**BREAKING**] Release fixed-size blocks in `Arena`'s drop (#31074) (overlookmotel)
+- c42ebcc allocator: [**BREAKING**] Remove `Allocator::from_raw_parts` and `from_raw_parts` Cargo feature (#30949) (overlookmotel)
+- 4b44d21 allocator: [**BREAKING**] Move `Allocator::set_cursor_ptr` behind `fixed_size` Cargo feature (#30947) (overlookmotel)
+
+### 🚀 Features
+
+- 6f8e8f6 allocator: Implement `CloneIn` for `ArenaHashSet` (#31251) (overlookmotel)
+- b963584 allocator, napi/parser, oxlint/plugins: Fixed-size allocators use `mmap` on Linux (#31150) (overlookmotel)
+- 6905d3e allocator: Add `Allocator::from_fixed_size_block` method (#30890) (overlookmotel)
+
+### 🐛 Bug Fixes
+
+- d5d6a69 linter/plugins: Create buffers for JS plugins without NAPI-RS `Uint8Array` (#31168) (overlookmotel)
+- 3f65628 allocator: Fix clippy warnings on 32-bit and big-endian systems (#31155) (overlookmotel)
+- 3648ea7 napi/parser, linter/plugins: Create raw transfer buffers on Rust side (#30892) (overlookmotel)
+
+### ⚡ Performance
+
+- b72bec4 napi/parser, linter/plugins: Fast path for deserializing strings in ASCII head and tail of source text (#31301) (overlookmotel)
+- 2b98053 napi/parser, linter/plugins: Avoid searching source for first non-ASCII byte on JS side (#31300) (overlookmotel)
+
+### 📚 Documentation
+
+- 629d289 allocator: Clarify wording around freeing memory in fixed-size allocator comments (#31145) (overlookmotel)
+- 69d7524 allocator: Document methods of `VirtualMemory` implementation for Miri (#31144) (overlookmotel)
+- f260e1b allocator: Clarify comments in fixed-size allocators implementation (#31143) (overlookmotel)
+- 29ae7d5 allocator: Fix outdated comments (#30898) (overlookmotel)
+
+Full release notes: [0.163.0](https://github.com/oxc-project/oxc/blob/main/crates/CHANGELOG.md#01630---2026-12-14)
+
+## [0.162.0] - 2026-12-07
+
+### 🚀 Features
+
+- 91573cb data_structures: Use `MaybeUninit` and borrowed backing in `BufferedVec` (#30679) (Cameron)
+
+### ⚡ Performance
+
+- 372cc02 allocator: Hoist locals in `Vec::extend_desugared` and specialize `extend_from_slice` / `Extend<&T>` (#30827) (Cameron)
+- 38dd119 allocator/bitset: Iterate `BitSet::ones` word-at-a-time (#30825) (Cameron)
+- 6c55fb8 napi/parser, linter/plugins: Raw transfer create `Source` from source text in buffer without copying (#30706) (overlookmotel)
+
+### 📚 Documentation
+
+- dd3ecaf allocator: Update docs for `Source` instead of `Parser` (#29960) (overlookmotel)
+
+Full release notes: [0.162.0](https://github.com/oxc-project/oxc/blob/main/crates/CHANGELOG.md#01620---2026-12-07)
+
+## [0.161.0] - 2026-11-30
+
+### 🚀 Features
+
+- 45c9e9a allocator: Allow arena chunks to come from a parent allocator (#29903) (YT)
+
+### 🐛 Bug Fixes
+
+- 875da63 parser: Discard dynamic imports and `import.meta`s recorded by a rewound parse (#30507) (Cameron)
+
+### 📚 Documentation
+
+- e6e00d6 allocator: Clarify comments about parent allocators (#30360) (overlookmotel)
+
+Full release notes: [0.161.0](https://github.com/oxc-project/oxc/blob/main/crates/CHANGELOG.md#01610---2026-11-30)
+
+## [0.160.0] - 2026-11-23
+
+### 🐛 Bug Fixes
+
+- 4fb4887 allocator: Require Sync allocator for Drain Send (#26152) (Cameron)
+
+Full release notes: [0.160.0](https://github.com/oxc-project/oxc/blob/main/crates/CHANGELOG.md#01600---2026-11-23)
+
+## [0.159.0] - 2026-11-16
+
+### 🚀 Features
+
+- bfe9a81 data_structures: Add buffered vector batch reservations (#29365) (Boshen)
+
 ## [0.158.0] - 2026-11-09
 
 ### 📚 Documentation

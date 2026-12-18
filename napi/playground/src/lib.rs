@@ -1,6 +1,5 @@
 use std::{
     borrow::Cow,
-    cell::Cell,
     path::{Path, PathBuf},
     sync::Arc,
 };
@@ -9,44 +8,42 @@ use rustc_hash::FxHashMap;
 
 use napi::Either;
 use napi_derive::napi;
-use serde::Serialize;
 
 use oxc::{
     allocator::Allocator,
     ast::ast::Program,
-    ast_visit::Visit,
     codegen::{Codegen, CodegenOptions, CommentOptions, LegalComment},
     diagnostics::OxcDiagnostic,
     isolated_declarations::{IsolatedDeclarations, IsolatedDeclarationsOptions},
     mangler::{MangleOptions, MangleOptionsKeepNames},
     minifier::{CompressOptions, Minifier, MinifierOptions, MinifierReturn},
-    parser::{ParseOptions, Parser, ParserReturn},
+    parser::{ParseOptions, ParserReturn, Source},
     semantic::{
-        ReferenceId, ScopeFlags, ScopeId, Scoping, SemanticBuilder, SymbolFlags, SymbolId,
+        Scoping, SemanticBuilder,
         dot::{DebugDot, DebugDotContext},
     },
-    span::{SourceType, Span},
-    syntax::reference::ReferenceFlags,
+    span::SourceType,
     transformer::{TransformOptions, Transformer},
 };
 use oxc_formatter::{
-    ArrowParentheses, AttributePosition, BracketSameLine, BracketSpacing, CustomGroupDefinition,
-    Expand, GroupEntry, ImportModifier, ImportSelector, JsFormatOptions, OperatorPosition,
-    QuoteProperties, QuoteStyle, Semicolons, SortImportsOptions, SortOrder, TrailingCommas,
-    default_groups, default_internal_patterns,
+    ArrowParentheses, BracketSpacing, CustomGroupDefinition, GroupEntry, ImportModifier,
+    ImportSelector, JsFormatOptions, ObjectWrap, OperatorPosition, QuoteProperties, QuoteStyle,
+    Semicolons, SortImportsOptions, SortOrder, TrailingCommas, default_groups,
+    default_internal_patterns,
 };
 use oxc_formatter_core::{IndentStyle, IndentWidth, LineEnding, LineWidth};
 use oxc_linter::{
     ConfigStore, ConfigStoreBuilder, ContextSubHost, ContextSubHostOptions, ExternalPluginStore,
     LintOptions, Linter, ModuleRecord, Oxlintrc,
 };
-use oxc_napi::{Comment, OxcError, convert_utf8_to_utf16};
+use oxc_napi::{Comment, OxcError, convert_utf8_to_utf16, get_source_type};
 use oxc_transformer_plugins::{
     InjectGlobalVariables, InjectGlobalVariablesConfig, InjectImport, ReplaceGlobalDefines,
     ReplaceGlobalDefinesConfig,
 };
 
 mod options;
+mod scoping;
 pub use options::*;
 
 #[derive(Default)]
@@ -57,8 +54,8 @@ pub struct Oxc {
     pub ast_json: String,
     pub ir: String,
     pub control_flow_graph: String,
-    pub symbols_json: String,
-    pub scope_text: String,
+    /// Versioned original-source semantic snapshot; spans are UTF-8 bytes.
+    pub scoping_json: String,
     pub codegen_text: String,
     pub codegen_sourcemap_text: Option<String>,
     pub formatted_text: String,
@@ -94,8 +91,7 @@ impl Oxc {
         // Initialize state
         self.source_text.clone_from(&source_text);
         self.diagnostics = vec![];
-        self.scope_text = String::new();
-        self.symbols_json = String::new();
+        self.scoping_json = String::new();
 
         // Extract options
         let OxcOptions {
@@ -123,9 +119,8 @@ impl Oxc {
 
         // Setup path and source type
         let filename = format!("test.{}", parser_options.extension);
+        let source_type = get_source_type(&filename, None, parser_options.source_type.as_deref());
         let path = PathBuf::from(filename);
-        let source_type =
-            SourceType::from_path(&path).map_err(|e| napi::Error::from_reason(e.to_string()))?;
 
         // Phase 1: Parse source
         let (mut program, mut module_record) =
@@ -148,17 +143,10 @@ impl Oxc {
 
         self.run_formatter(run_options, &source_text, source_type, &formatter_options);
 
-        let mut scoping = semantic.into_scoping();
-
-        // Extract scope and symbol information if needed
-        if !source_type.is_typescript_definition() {
-            if run_options.scope {
-                self.scope_text = Self::get_scope_text(&program, &scoping);
-            }
-            if run_options.symbol {
-                self.symbols_json = Self::get_symbols_text(&scoping)?;
-            }
+        if run_options.scope || run_options.symbol {
+            self.scoping_json = scoping::serialize(&semantic)?;
         }
+        let mut scoping = semantic.into_scoping();
 
         // Phase 5: Handle isolated declarations (early return path)
         if run_options.isolated_declarations {
@@ -214,7 +202,7 @@ impl Oxc {
     fn parse_source<'a>(
         &mut self,
         allocator: &'a Allocator,
-        source_text: &'a str,
+        source_text: &str,
         source_type: SourceType,
         parser_options: &OxcParserOptions,
     ) -> (Program<'a>, oxc::syntax::module_record::ModuleRecord<'a>) {
@@ -225,8 +213,9 @@ impl Oxc {
             allow_v8_intrinsics: parser_options.allow_v8_intrinsics,
             ..ParseOptions::default()
         };
+        let source = Source::from_str(source_text, source_type, allocator);
         let ParserReturn { program, diagnostics, module_record, .. } =
-            Parser::new(allocator, source_text, source_type).with_options(parser_options).parse();
+            source.parse_with_options(parser_options);
         self.diagnostics.extend(diagnostics);
         (program, module_record)
     }
@@ -331,8 +320,12 @@ impl Oxc {
             return None;
         }
         let compress = if options.run.compress {
-            options.compress.map(|_| {
-                let mut compress_options = CompressOptions::smallest();
+            options.compress.as_ref().and_then(|compress| {
+                let mut compress_options = CompressOptions::try_from(compress)
+                    .map_err(|error| {
+                        self.diagnostics.push(OxcDiagnostic::error(error));
+                    })
+                    .ok()?;
                 if let Some(transform_options) = &options.transformer
                     && let Some(target) = &transform_options.target
                     && let Ok(targets) =
@@ -342,7 +335,7 @@ impl Oxc {
                 {
                     compress_options.target = targets;
                 }
-                compress_options
+                Some(compress_options)
             })
         } else {
             None
@@ -469,11 +462,12 @@ impl Oxc {
             format_options.indent_width = width;
         }
 
-        if let Some(ref end_of_line) = options.end_of_line
-            && let Ok(ending) = end_of_line.parse::<LineEnding>()
-        {
-            format_options.line_ending = ending;
-        }
+        format_options.line_ending = match options.end_of_line.as_deref() {
+            Some("lf") => LineEnding::Lf,
+            Some("crlf") => LineEnding::Crlf,
+            Some("cr") => LineEnding::Cr,
+            _ => format_options.line_ending,
+        };
 
         if let Some(print_width) = options.print_width
             && let Ok(width) = LineWidth::try_from(print_width)
@@ -491,70 +485,60 @@ impl Oxc {
                 if jsx_single_quote { QuoteStyle::Single } else { QuoteStyle::Double };
         }
 
-        if let Some(ref quote_props) = options.quote_props
-            && let Ok(props) = quote_props.parse::<QuoteProperties>()
-        {
-            format_options.quote_properties = props;
-        }
+        format_options.quote_properties = match options.quote_props.as_deref() {
+            Some("as-needed") => QuoteProperties::AsNeeded,
+            Some("consistent") => QuoteProperties::Consistent,
+            Some("preserve") => QuoteProperties::Preserve,
+            _ => format_options.quote_properties,
+        };
 
-        if let Some(ref trailing_comma) = options.trailing_comma
-            && let Ok(commas) = trailing_comma.parse::<TrailingCommas>()
-        {
-            format_options.trailing_commas = commas;
-        }
+        format_options.trailing_commas = match options.trailing_comma.as_deref() {
+            Some("all") => TrailingCommas::All,
+            Some("es5") => TrailingCommas::Es5,
+            Some("none") => TrailingCommas::None,
+            _ => format_options.trailing_commas,
+        };
 
         if let Some(semi) = options.semi {
             format_options.semicolons =
                 if semi { Semicolons::Always } else { Semicolons::AsNeeded };
         }
 
-        if let Some(ref arrow_parens) = options.arrow_parens {
-            let normalized =
-                if arrow_parens == "avoid" { "as-needed" } else { arrow_parens.as_str() };
-            if let Ok(parens) = normalized.parse::<ArrowParentheses>() {
-                format_options.arrow_parentheses = parens;
-            }
-        }
+        format_options.arrow_parentheses = match options.arrow_parens.as_deref() {
+            Some("always") => ArrowParentheses::Always,
+            Some("avoid") => ArrowParentheses::AsNeeded,
+            _ => format_options.arrow_parentheses,
+        };
 
         if let Some(bracket_spacing) = options.bracket_spacing {
             format_options.bracket_spacing = BracketSpacing::from(bracket_spacing);
         }
 
         if let Some(bracket_same_line) = options.bracket_same_line {
-            format_options.bracket_same_line = BracketSameLine::from(bracket_same_line);
+            format_options.bracket_same_line = bracket_same_line;
         }
 
         if let Some(single_attribute_per_line) = options.single_attribute_per_line {
-            format_options.attribute_position = if single_attribute_per_line {
-                AttributePosition::Multiline
-            } else {
-                AttributePosition::Auto
-            };
+            format_options.single_attribute_per_line = single_attribute_per_line;
         }
 
-        if let Some(ref object_wrap) = options.object_wrap {
-            let normalized = match object_wrap.as_str() {
-                "preserve" => "auto",
-                "collapse" => "never",
-                _ => object_wrap.as_str(),
-            };
-            if let Ok(expand) = normalized.parse::<Expand>() {
-                format_options.expand = expand;
-            }
-        }
+        format_options.object_wrap = match options.object_wrap.as_deref() {
+            Some("preserve") => ObjectWrap::Preserve,
+            Some("collapse") => ObjectWrap::Collapse,
+            _ => format_options.object_wrap,
+        };
 
-        if let Some(ref operator_position) = options.experimental_operator_position
-            && let Ok(position) = operator_position.parse::<OperatorPosition>()
-        {
-            format_options.operator_position = position;
-        }
+        format_options.operator_position = match options.experimental_operator_position.as_deref() {
+            Some("start") => OperatorPosition::Start,
+            Some("end") => OperatorPosition::End,
+            _ => format_options.operator_position,
+        };
 
         if let Some(ref sort_imports_config) = options.sort_imports {
-            let order = sort_imports_config
-                .order
-                .as_ref()
-                .and_then(|o| o.parse::<SortOrder>().ok())
-                .unwrap_or_default();
+            let order = match sort_imports_config.order.as_deref() {
+                Some("desc") => SortOrder::Desc,
+                _ => SortOrder::Asc,
+            };
 
             let custom_groups = sort_imports_config.custom_groups.as_ref().map_or_default(|cgs| {
                 cgs.iter()
@@ -646,23 +630,22 @@ impl Oxc {
             // `format()` is called twice: once to dump the IR, once for the printed code.
             // `print()` consumes the `Formatted`, so the IR pass needs its own.
             // Playground already re-parses for the formatter, so the extra parse is acceptable here.
-            self.formatter_ir_text = match oxc_formatter::format(
-                &allocator,
-                source_text,
-                source_type,
-                format_options.clone(),
-            ) {
+            let source = Source::from_str(source_text, source_type, &allocator);
+            let ret = oxc_formatter::format(source, format_options.clone()).result;
+            self.formatter_ir_text = match ret {
                 Ok(formatted) => formatted.document().display(source_text).to_string(),
                 Err(err) => err.to_string(),
             };
-            self.formatter_formatted_text =
-                match oxc_formatter::format(&allocator, source_text, source_type, format_options) {
-                    Ok(formatted) => match formatted.print() {
-                        Ok(printer) => printer.into_code(),
-                        Err(err) => err.to_string(),
-                    },
+
+            let source = Source::from_str(source_text, source_type, &allocator);
+            let ret = oxc_formatter::format(source, format_options).result;
+            self.formatter_formatted_text = match ret {
+                Ok(formatted) => match formatted.print() {
+                    Ok(printer) => printer.into_code(),
                     Err(err) => err.to_string(),
-                };
+                },
+                Err(err) => err.to_string(),
+            };
         }
     }
 
@@ -698,66 +681,6 @@ impl Oxc {
             .build(program);
         self.codegen_text = codegen_result.code;
         self.codegen_sourcemap_text = codegen_result.map.map(|map| map.to_json_string());
-    }
-
-    fn get_scope_text(program: &Program<'_>, scoping: &Scoping) -> String {
-        struct ScopesTextWriter<'s> {
-            scoping: &'s Scoping,
-            scope_text: String,
-            indent: usize,
-            space: String,
-        }
-
-        impl<'s> ScopesTextWriter<'s> {
-            fn new(scoping: &'s Scoping) -> Self {
-                Self { scoping, scope_text: String::new(), indent: 0, space: String::new() }
-            }
-
-            fn write_line<S: AsRef<str>>(&mut self, line: S) {
-                self.scope_text.push_str(&self.space[0..self.indent]);
-                self.scope_text.push_str(line.as_ref());
-                self.scope_text.push('\n');
-            }
-
-            fn indent_in(&mut self) {
-                self.indent += 2;
-                if self.space.len() < self.indent {
-                    self.space.push_str("  ");
-                }
-            }
-
-            fn indent_out(&mut self) {
-                self.indent -= 2;
-            }
-        }
-
-        impl Visit<'_> for ScopesTextWriter<'_> {
-            fn enter_scope(&mut self, _: ScopeFlags, scope_id: &Cell<Option<ScopeId>>) {
-                let scope_id = scope_id.get().unwrap();
-                let flags = self.scoping.scope_flags(scope_id);
-                self.write_line(format!("Scope {} ({flags:?}) {{", scope_id.index()));
-                self.indent_in();
-
-                let bindings = self.scoping.get_bindings(scope_id);
-                if !bindings.is_empty() {
-                    self.write_line("Bindings: {");
-                    for (name, &symbol_id) in bindings {
-                        let symbol_flags = self.scoping.symbol_flags(symbol_id);
-                        self.write_line(format!("  {name} ({symbol_id:?} {symbol_flags:?})"));
-                    }
-                    self.write_line("}");
-                }
-            }
-
-            fn leave_scope(&mut self) {
-                self.indent_out();
-                self.write_line("}");
-            }
-        }
-
-        let mut writer = ScopesTextWriter::new(scoping);
-        writer.visit_program(program);
-        writer.scope_text
     }
 
     fn build_inject_config(
@@ -801,47 +724,5 @@ impl Oxc {
                 error_messages.join(", ")
             ))
         })
-    }
-
-    fn get_symbols_text(scoping: &Scoping) -> napi::Result<String> {
-        #[derive(Serialize)]
-        struct Data {
-            symbol_id: SymbolId,
-            span: Span,
-            name: String,
-            flags: SymbolFlags,
-            scope_id: ScopeId,
-            references: Vec<ReferenceData>,
-        }
-        #[derive(Serialize)]
-        struct ReferenceData {
-            reference_id: ReferenceId,
-            symbol_id: Option<SymbolId>,
-            flags: ReferenceFlags,
-        }
-        let data = scoping
-            .symbol_ids()
-            .map(|symbol_id| Data {
-                symbol_id,
-                span: scoping.symbol_span(symbol_id),
-                name: scoping.symbol_name(symbol_id).into(),
-                flags: scoping.symbol_flags(symbol_id),
-                scope_id: scoping.symbol_scope_id(symbol_id),
-                references: scoping
-                    .get_resolved_reference_ids(symbol_id)
-                    .iter()
-                    .map(|&reference_id| {
-                        let reference = scoping.get_reference(reference_id);
-                        ReferenceData {
-                            reference_id,
-                            symbol_id: reference.symbol_id(),
-                            flags: reference.flags(),
-                        }
-                    })
-                    .collect::<Vec<_>>(),
-            })
-            .collect::<Vec<_>>();
-
-        serde_json::to_string_pretty(&data).map_err(|e| napi::Error::from_reason(e.to_string()))
     }
 }

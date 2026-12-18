@@ -23,6 +23,9 @@ fn vec128_shift_u8(cpu: Neon) {
 
     assert_eq!(to_bytes128(v.shl_u8::<3>()), bytes.map(|x| x << 3));
     assert_eq!(to_bytes128(v.shr_u8::<3>()), bytes.map(|x| x >> 3));
+    // The ends of the allowed range
+    assert_eq!(to_bytes128(v.shl_u8::<1>()), bytes.map(|x| x << 1));
+    assert_eq!(to_bytes128(v.shr_u8::<7>()), bytes.map(|x| x >> 7));
 }
 
 #[test_cpus]
@@ -63,6 +66,30 @@ fn vec128_test_u8(cpu: Neon) {
 
     let test = to_bytes128(va.test_u8(0x88));
     assert_eq!(test, a.map(|x| if x & 0x88 != 0 { 0xFF } else { 0 }));
+}
+
+#[test_cpus]
+fn vec128_compare_u8(cpu: Neon) {
+    let (a, mut b): ([u8; 16], [u8; 16]) = (pattern(37, 11), pattern(101, 200));
+    b[3] = a[3];
+    let (va, vb) = (Vec128::read_unaligned(&a, cpu), Vec128::read_unaligned(&b, cpu));
+
+    let gt = to_bytes128(va.gt_u8(vb));
+    assert_eq!(gt, map2(a, b, |x, y| if x > y { 0xFF } else { 0 }));
+    let lt = to_bytes128(va.lt_u8(vb));
+    assert_eq!(lt, map2(a, b, |x, y| if x < y { 0xFF } else { 0 }));
+    assert_eq!((gt[3], lt[3]), (0, 0));
+
+    // Include values either side of the thresholds.
+    // Compares are unsigned, so 0x80 and above are greater than 0x7F.
+    let c: [u8; 16] = array::from_fn(|i| [0, 1, 0x1F, 0x20, 0x7F, 0x80, 0x81, 0xFF][i % 8]);
+    let vc = Vec128::read_unaligned(&c, cpu);
+    for n in [0, 0x20, 0x7F, 0x80, 0xFF] {
+        let gt = to_bytes128(vc.gt_u8(n));
+        assert_eq!(gt, c.map(|x| if x > n { 0xFF } else { 0 }));
+        let lt = to_bytes128(vc.lt_u8(n));
+        assert_eq!(lt, c.map(|x| if x < n { 0xFF } else { 0 }));
+    }
 }
 
 #[test_cpus]

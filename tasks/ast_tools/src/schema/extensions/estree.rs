@@ -33,6 +33,8 @@ pub struct ESTreeStruct {
     pub add_ts_def: Option<String>,
     /// If `true`
     pub no_parent: bool,
+    /// `true` if struct is a TypeScript-only type (`#[ts]` attr on struct).
+    pub is_ts: bool,
 }
 
 /// Configuration for ESTree generator on an enum.
@@ -57,6 +59,8 @@ pub struct ESTreeEnum {
     /// Additional custom TS type definition to add along with the generated one.
     /// Does not include `export`.
     pub add_ts_def: Option<String>,
+    /// `true` if enum is a TypeScript-only type (`#[ts]` attr on enum).
+    pub is_ts: bool,
 }
 
 /// Configuration for ESTree generator on a struct field.
@@ -88,6 +92,7 @@ pub struct ESTreeStructField {
     /// `true` if field is only included in JS ESTree AST (not TS-ESTree AST).
     pub is_js: bool,
     /// `true` if field is only included in TS-ESTree AST (not JS ESTree AST).
+    /// Field is also TS-only if the type of the field is marked `#[ts]` (see `is_ts_field`).
     pub is_ts: bool,
 }
 
@@ -113,6 +118,9 @@ pub struct ESTreeMeta {
     pub raw_deser: Option<String>,
     /// `true` if raw deserializer can be included inline in object definition.
     pub raw_deser_inline: bool,
+    /// `true` if fields added with this converter are also included in lazy deserializer.
+    /// Its `raw_deser` can only read `uint8[POS_OFFSET.<field>]`.
+    pub raw_deser_lazy: bool,
     /// `true` if meta type is for a struct field which is present only in JS AST.
     pub is_js: bool,
     /// `true` if meta type is for a struct field which is present only in TS AST.

@@ -102,18 +102,56 @@ if (!items) return Astro.redirect("/404");
 
 ## `{}`
 
-### Errors
+`````astro
+---
+import b from "b";
+import a from "a";
+const items = [1, 2, 3];
+if (!items) return Astro.redirect("/404");
+---
 
-`````
-Cannot format `.astro`: `astro` plugin is not enabled in resolved config: fixtures/astro/each-option/basic.astro
+<div class="p-4 flex bg-red-500">
+  <Foo title={"x"} />
+  {items.map((i) => (
+    <p>{i}</p>
+  ))}
+</div>
+<script>
+  const x = 1;
+</script>
+<style>
+  div {
+    color: red;
+  }
+</style>
+
 `````
 
 ## `{"astro":false}`
 
-### Errors
+`````astro
+---
+import b from "b";
+import a from "a";
+const items = [1, 2, 3];
+if (!items) return Astro.redirect("/404");
+---
 
-`````
-Cannot format `.astro`: `astro` plugin is not enabled in resolved config: fixtures/astro/each-option/basic.astro
+<div class="p-4 flex bg-red-500">
+  <Foo title={"x"} />
+  {items.map((i) => (
+    <p>{i}</p>
+  ))}
+</div>
+<script>
+  const x = 1;
+</script>
+<style>
+  div {
+    color: red;
+  }
+</style>
+
 `````
 
 ## `{"astro":{},"sortImports":{}}`

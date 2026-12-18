@@ -10,7 +10,7 @@ use oxc_syntax::identifier::{
 use crate::{config::LexerConfig as Config, diagnostics};
 
 use super::{
-    Kind, Lexer, SourcePosition, cold_branch, keyword,
+    FinishTokenMode, Kind, Lexer, PendingToken, SourcePosition, Token, cold_branch, keyword,
     search::{SafeByteMatchTable, byte_search, safe_byte_match_table},
 };
 
@@ -22,8 +22,33 @@ static ASCII_ID_START_TABLE: SafeByteMatchTable =
 static NOT_ASCII_ID_CONTINUE_TABLE: SafeByteMatchTable =
     safe_byte_match_table!(|b| !(b.is_ascii_alphanumeric() || b == b'_' || b == b'$'));
 
+/// Return the length of the ASCII identifier continuation and the byte that ends it.
+/// At EOF, use a space so the caller can take the common path.
+#[expect(clippy::inline_always)]
+#[inline(always)]
+fn ascii_identifier_end(bytes: &[u8]) -> (usize, u8) {
+    let mut rest = bytes;
+    if cfg!(any(target_feature = "sse2", target_feature = "neon", target_feature = "simd128")) {
+        while let Some(chunk) = rest.first_chunk::<17>() {
+            let mut mask = 0u16;
+            for (i, &byte) in chunk[..16].iter().enumerate() {
+                mask |= u16::from((byte | 0x20).is_ascii_lowercase()) << i;
+            }
+            let i = mask.trailing_ones() as usize;
+            let byte = chunk[i];
+            if NOT_ASCII_ID_CONTINUE_TABLE.matches(byte) {
+                return (bytes.len() - rest.len() + i, byte);
+            }
+            rest = &rest[i + 1..];
+        }
+        cold_path();
+    }
+    let len = rest.iter().take_while(|&&byte| !NOT_ASCII_ID_CONTINUE_TABLE.matches(byte)).count();
+    (bytes.len() - rest.len() + len, rest.get(len).copied().unwrap_or(b' '))
+}
+
 #[inline]
-fn is_identifier_start_ascii_byte(byte: u8) -> bool {
+pub(super) fn is_identifier_start_ascii_byte(byte: u8) -> bool {
     ASCII_ID_START_TABLE.matches(byte)
 }
 
@@ -84,6 +109,82 @@ impl<'a, C: Config> Lexer<'a, C> {
             Kind::Ident
         };
         (kind, self.source.position())
+    }
+
+    /// Token handler for an identifier starting with an ASCII byte.
+    /// `CHECK_KEYWORD` may be false only for starting bytes that cannot begin a keyword.
+    ///
+    /// Does the same as `identifier_name_handler`, then finishes the token.
+    /// An identifier has no flags unless it contains an escape, so the common case skips
+    /// the work which `finish_next_inner` does for flags and trivia.
+    ///
+    /// # SAFETY
+    /// * `start_pos` must be the position of a byte which is not at the end of the source.
+    /// * That byte must be ASCII.
+    /// * If `ON_NEW_LINE` is `false`, no trivia must have been seen since the previous token,
+    ///   other than one space.
+    /// * If `ON_NEW_LINE` is `true`, line breaks and regular whitespace must be the only trivia
+    ///   seen since the previous token, and `pending` must not have been altered.
+    #[expect(clippy::inline_always)]
+    #[inline(always)]
+    pub(super) unsafe fn identifier_token<const CHECK_KEYWORD: bool, const ON_NEW_LINE: bool>(
+        &mut self,
+        start_pos: SourcePosition<'a>,
+    ) -> Token {
+        // Advance past 1st byte.
+        // SAFETY: Caller guarantees not at EOF, and next byte is ASCII.
+        let after_first = unsafe { start_pos.add(1) };
+
+        let bytes = self.source.str_from_pos_to_end(after_first).as_bytes();
+        let (len, next_byte) = ascii_identifier_end(bytes);
+        // SAFETY: Only ASCII identifier bytes were skipped, so this is in bounds
+        // and on a UTF-8 character boundary.
+        self.source.set_position(unsafe { after_first.add(len) });
+
+        // Unicode characters and escapes are uncommon. Handle both in one cold call.
+        if !next_byte.is_ascii() || next_byte == b'\\' {
+            cold_path();
+            return self.identifier_token_uncommon(start_pos, next_byte == b'\\', ON_NEW_LINE);
+        }
+
+        let end = self.source.position();
+        let kind = if CHECK_KEYWORD {
+            // SAFETY: The scanner only moves forwards from the saved identifier start.
+            let id = unsafe { self.source.str_from_pos_to_current_unchecked(start_pos) };
+            keyword::match_keyword(id.as_bytes())
+        } else {
+            Kind::Ident
+        };
+        if ON_NEW_LINE {
+            self.finish_fresh_token_on_new_line(kind, start_pos, end)
+        } else {
+            self.finish_fresh_token(kind, start_pos, end)
+        }
+    }
+
+    /// Finish an identifier which contains a Unicode character or an escape.
+    /// Position of source must be on that character or escape.
+    #[cold]
+    #[inline(never)]
+    fn identifier_token_uncommon(
+        &mut self,
+        start_pos: SourcePosition<'a>,
+        is_escape: bool,
+        is_on_new_line: bool,
+    ) -> Token {
+        if is_on_new_line {
+            // No trivia was seen before the line break, so this is all that needs to be recorded
+            debug_assert_eq!(self.pending, PendingToken::NONE);
+            self.pending = PendingToken::AFTER_LINE_BREAK;
+        }
+        // `identifier_backslash` records the unescaped identifier against `token_start`
+        self.token_start = self.source.offset_of(start_pos);
+        let (kind, end) = if is_escape {
+            self.identifier_name_uncommon::<true>(start_pos)
+        } else {
+            self.identifier_name_uncommon::<false>(start_pos)
+        };
+        self.finish_next_inner(kind, end, FinishTokenMode::Push)
     }
 
     #[cold]
@@ -265,17 +366,11 @@ impl<'a, C: Config> Lexer<'a, C> {
         // as fast as possible.
         if !next_byte.is_ascii() {
             cold_path();
-            // SAFETY: `after_first` is position after consuming 1 byte, so subtracting 1
-            // makes `start_pos` `source`'s position as it was at start of this function
-            let start_pos = unsafe { after_first.sub(1) };
             self.identifier_tail_unicode(start_pos);
             return Kind::PrivateIdentifier;
         }
         if next_byte == b'\\' {
             cold_path();
-            // SAFETY: `after_first` is position after consuming 1 byte, so subtracting 1
-            // makes `start_pos` `source`'s position as it was at start of this function
-            let start_pos = unsafe { after_first.sub(1) };
             self.identifier_backslash(start_pos, false);
             return Kind::PrivateIdentifier;
         }

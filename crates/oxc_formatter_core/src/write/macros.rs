@@ -257,7 +257,7 @@ macro_rules! write {
 ///
 /// [crate::builders::BestFitting] acts as an expansion boundary:
 /// an expanding element inside a variant never expands the groups enclosing the [crate::builders::BestFitting]
-/// (see `Document::propagate_expand`), it is the ONLY boundary;
+/// (see the printer's group analysis, `format_element/flat.rs`), it is the ONLY boundary;
 /// conditional content tags are transparent to propagation.
 ///
 /// [`Flat`]: crate::format_element::PrintMode::Flat

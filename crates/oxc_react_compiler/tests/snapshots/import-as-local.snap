@@ -27,12 +27,7 @@ export function useCustomHook(src) {
 	const getItem = _temp;
 	let t1;
 	if ($[1] !== src) {
-		t1 = () => {
-			if (destroyed.current) {
-				return;
-			}
-			getItem(src, uidRef.current);
-		};
+		t1 = _temp2(destroyed, getItem, src, uidRef);
 		$[1] = src;
 		$[2] = t1;
 	} else {
@@ -41,10 +36,7 @@ export function useCustomHook(src) {
 	const getItemEvent = useEffectEvent(t1);
 	let t2;
 	if ($[3] !== getItemEvent) {
-		t2 = () => {
-			destroyed.current = false;
-			getItemEvent();
-		};
+		t2 = _temp3(destroyed, getItemEvent);
 		$[3] = getItemEvent;
 		$[4] = t2;
 	} else {
@@ -58,6 +50,20 @@ export function useCustomHook(src) {
 		t3 = $[5];
 	}
 	useEffect(t2, t3);
+}
+function _temp3(destroyed, getItemEvent) {
+	return () => {
+		destroyed.current = false;
+		getItemEvent();
+	};
+}
+function _temp2(destroyed, getItem, src, uidRef) {
+	return () => {
+		if (destroyed.current) {
+			return;
+		}
+		getItem(src, uidRef.current);
+	};
 }
 function _temp(srcName, uid) {
 	return {

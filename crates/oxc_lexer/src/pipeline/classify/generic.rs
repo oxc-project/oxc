@@ -1,4 +1,4 @@
-use oxc_simd::{BASELINE, cpu_version};
+use oxc_simd::{Const, cpu_version};
 
 use crate::token::tk;
 
@@ -8,7 +8,7 @@ use crate::pipeline::{
     operators::is_op_char,
 };
 
-use super::{Planes, punct::PUNCT_CHARS};
+use super::{Planes, mask_tail, punct::PUNCT_CHARS};
 
 const FL_WORD: u32 = 0;
 const FL_WS: u32 = 1;
@@ -23,8 +23,6 @@ static CLS_TS: [u16; 256] = cls_table(true);
 
 /// Only called at compile time.
 const fn cls_table(ts: bool) -> [u16; 256] {
-    let cpu = BASELINE;
-
     let mut punct_kinds = [tk!(Invalid); 256];
     let mut i = 0;
     while i < PUNCT_CHARS.len() {
@@ -36,19 +34,19 @@ const fn cls_table(ts: bool) -> [u16; 256] {
     while c < 256 {
         let b = c as u8;
         let mut f = 0u16;
-        if is_word(b, cpu) {
+        if is_word(b, Const) {
             f |= 1 << FL_WORD;
         }
-        if is_ws(b, cpu) {
+        if is_ws(b, Const) {
             f |= 1 << FL_WS;
         }
-        if is_digit(b, cpu) {
+        if is_digit(b, Const) {
             f |= 1 << FL_DIGIT;
         }
         if b == b'.' {
             f |= 1 << FL_DOT;
         }
-        if is_op_char(b, cpu) {
+        if is_op_char(b, Const) {
             f |= 1 << FL_OPCH;
         }
         if (ts && is_kw_init_ts(b)) || (!ts && is_kw_init(b)) {
@@ -57,10 +55,10 @@ const fn cls_table(ts: bool) -> [u16; 256] {
         if b == b'#' || b == b'\\' || b >= 0x80 || b == 0x0b || b == 0x0c {
             f |= 1 << FL_MISC;
         }
-        let kd = if is_ws(b, cpu) {
+        let kd = if is_ws(b, Const) {
             tk!(Whitespace)
-        } else if is_word(b, cpu) {
-            if is_digit(b, cpu) { tk!(Number) } else { tk!(Ident) }
+        } else if is_word(b, Const) {
+            if is_digit(b, Const) { tk!(Number) } else { tk!(Ident) }
         } else {
             punct_kinds[c]
         };
@@ -88,8 +86,7 @@ pub(super) fn classify_generic(ts: bool, src: &[[u8; 64]], n: usize, out: Planes
     } = out;
     let mut cw: u64 = 0;
     let mut cs: u64 = 0;
-    let nbf = n / 64;
-    for b in 0..nbf {
+    for b in 0..nb_ceil {
         let (mut mw, mut ms, mut mdg, mut mdt, mut mop, mut mkw, mut mmi) =
             (0u64, 0u64, 0u64, 0u64, 0u64, 0u64, 0u64);
         let mut g = 0usize;
@@ -128,43 +125,8 @@ pub(super) fn classify_generic(ts: bool, src: &[[u8; 64]], n: usize, out: Planes
         dot[b] = mdt;
         misc[b] = mmi;
     }
-    let i = nbf * 64;
-    if i < n {
-        let b = nbf;
-        let tail = n - i;
-        let (mut w, mut stw, mut kwi, mut opw, mut dgw, mut dtw, mut msw) =
-            (0u64, 0u64, 0u64, 0u64, 0u64, 0u64, 0u64);
-        let mut prev_word = cw & 1;
-        let mut prev_ws = cs & 1;
-        for kk in 0..tail {
-            let v = t16[src[b][kk] as usize];
-            let f = (v >> 8) as u64;
-            w |= ((f >> FL_WORD) & 1) << kk;
-            kwi |= ((f >> FL_KWINIT) & 1) << kk;
-            opw |= ((f >> FL_OPCH) & 1) << kk;
-            dgw |= ((f >> FL_DIGIT) & 1) << kk;
-            dtw |= ((f >> FL_DOT) & 1) << kk;
-            msw |= ((f >> FL_MISC) & 1) << kk;
-            let isw = (f >> FL_WORD) & 1;
-            let isws = (f >> FL_WS) & 1;
-            let start = (isws != 0 && prev_ws == 0)
-                || (isw != 0 && prev_word == 0)
-                || (isws == 0 && isw == 0);
-            if start {
-                stw |= 1u64 << kk;
-            }
-            kind[b][kk] = (v & 0xff) as u8;
-            prev_word = isw;
-            prev_ws = isws;
-        }
-        word[b] = w;
-        st[b] = stw;
-        kwinit[b] = kwi;
-        opch[b] = opw;
-        digit[b] = dgw;
-        dot[b] = dtw;
-        misc[b] = msw;
-    }
+    // The last block is classified whole, padding included, like the vector kernels do.
+    mask_tail([st, word, kwinit, opch, digit, dot, misc], n);
 }
 
 #[cpu_version(Generic)]

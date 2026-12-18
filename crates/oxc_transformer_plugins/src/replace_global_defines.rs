@@ -33,12 +33,12 @@ use oxc_allocator::{Address, Allocator, ArenaBox, GetAddress, ReplaceWith, Unsta
 use oxc_ast::ast::*;
 use oxc_ast_visit::{VisitJsMut, walk_js_mut};
 use oxc_diagnostics::{Diagnostics, OxcDiagnostic};
-use oxc_parser::{ParseOptions, Parser};
+use oxc_parser::{ParseOptions, Source};
 use oxc_semantic::{ReferenceFlags, ScopeFlags, Scoping};
 use oxc_span::{SPAN, SourceType};
 use oxc_str::CompactStr;
 use oxc_syntax::identifier::is_identifier_name;
-use oxc_syntax::node::NodeId;
+use oxc_syntax::node::NodeIdCounter;
 use oxc_syntax::reference::Reference;
 
 /// Configuration for [ReplaceGlobalDefines].
@@ -169,7 +169,7 @@ impl ReplaceGlobalDefinesConfig {
             let key = key.as_ref();
 
             let value = value.as_ref();
-            Self::check_value(&allocator, value)?;
+            Self::check_value(&allocator, key, value)?;
 
             match Self::check_key(key)? {
                 IdentifierType::Identifier => {
@@ -286,11 +286,30 @@ impl ReplaceGlobalDefinesConfig {
         Ok(parts.iter().map(|part| CompactStr::new(part)).collect())
     }
 
-    fn check_value(allocator: &Allocator, source_text: &str) -> Result<(), Diagnostics> {
-        // This expression is only validated, then discarded.
-        Parser::new(allocator, source_text, SourceType::default())
-            .with_options(ParseOptions { enable_ident_hashes: false, ..ParseOptions::default() })
-            .parse_expression()?;
+    fn check_value(allocator: &Allocator, key: &str, value: &str) -> Result<(), Diagnostics> {
+        // This expression is only validated, then discarded
+        let source = Source::from_str(value, SourceType::default(), allocator);
+        let result = source.parse_expression_with_options(ParseOptions {
+            enable_ident_hashes: false,
+            ..ParseOptions::default()
+        });
+
+        if let Err(errors) = result {
+            // Add which define the errors are in
+            let errors = errors
+                .into_iter()
+                .map(|mut error| {
+                    error.message = format!(
+                        "The define value `{value}` for key `{key}` is not a valid expression: {}",
+                        error.message
+                    )
+                    .into();
+                    error
+                })
+                .collect();
+            return Err(errors);
+        }
+
         Ok(())
     }
 }
@@ -321,6 +340,7 @@ pub struct ReplaceGlobalDefines<'a> {
     changed: bool,
     /// Scoping data, stored during `build()`.
     scoping: Option<Scoping>,
+    next_node_id: Option<NodeIdCounter<'a>>,
     /// Depth of non-arrow functions we're inside of. Used to compute scope flags for `this`
     /// replacement.
     non_arrow_function_depth: u32,
@@ -443,6 +463,7 @@ impl<'a> ReplaceGlobalDefines<'a> {
             ast_node_lock: None,
             changed: false,
             scoping: None,
+            next_node_id: None,
             non_arrow_function_depth: 0,
             class_this_depth: 0,
             destructuring_keys: None,
@@ -467,24 +488,38 @@ impl<'a> ReplaceGlobalDefines<'a> {
         program: &mut Program<'a>,
     ) -> ReplaceGlobalDefinesReturn {
         self.scoping = Some(scoping);
+        self.next_node_id = Some(program.next_node_id);
         self.visit_program(program);
+        self.next_node_id = None;
         let scoping = self.scoping.take().unwrap();
         ReplaceGlobalDefinesReturn { scoping, changed: self.changed }
     }
 
     // Construct a new expression because we don't have ast clone right now.
     fn parse_value(&mut self, source_text: &str) -> Expression<'a> {
-        // Allocate the string lazily because replacement happens rarely.
-        let source_text = self.allocator.alloc_str(source_text);
-        // Unwrapping here, it should already be checked by [ReplaceGlobalDefinesConfig::new].
-        let mut expr = Parser::new(self.allocator, source_text, SourceType::default())
-            .parse_expression()
-            .unwrap();
+        let mut expr = self.parse_expression(source_text);
 
         let scoping = self.scoping.as_mut().unwrap();
         UpdateReplacedExpression { scoping }.visit_expression(&mut expr);
 
         expr
+    }
+
+    /// Parse a replacement for the left side of an assignment. A value that is not a valid
+    /// assignment target returns `None` before its references are added to the scoping.
+    fn parse_assignment_target(&mut self, source_text: &str) -> Option<AssignmentTarget<'a>> {
+        let mut target = assignment_target_from_expr(self.parse_expression(source_text))?;
+
+        let scoping = self.scoping.as_mut().unwrap();
+        UpdateReplacedExpression { scoping }.visit_assignment_target(&mut target);
+
+        Some(target)
+    }
+
+    fn parse_expression(&self, source_text: &str) -> Expression<'a> {
+        let source = Source::from_str(source_text, SourceType::default(), self.allocator);
+        // Unwrapping here, it should already be checked by [ReplaceGlobalDefinesConfig::new].
+        source.parse_expression_with_node_ids(self.next_node_id.unwrap()).unwrap()
     }
 
     // ===== Matchers =====
@@ -494,8 +529,8 @@ impl<'a> ReplaceGlobalDefines<'a> {
     fn replace_identifier_defines(&mut self, expr: &mut Expression<'a>) -> bool {
         match expr {
             Expression::Identifier(ident) => {
-                if let Some(new_expr) = self.replace_identifier_define_impl(ident) {
-                    *expr = new_expr;
+                if let Some(value) = self.find_identifier_define_value(ident) {
+                    *expr = self.parse_value(&value);
                     return true;
                 }
             }
@@ -590,36 +625,30 @@ impl<'a> ReplaceGlobalDefines<'a> {
         Self::is_dot_define_parts(scoping, scope_flags, &define.parts, member)
     }
 
-    fn replace_identifier_define_impl(
-        &mut self,
+    fn find_identifier_define_value(
+        &self,
         ident: &ArenaBox<'_, IdentifierReference<'_>>,
-    ) -> Option<Expression<'a>> {
+    ) -> Option<CompactStr> {
         if !Self::is_global_or_ambient_reference(self.scoping(), ident) {
             return None;
         }
-        let value = self.config.0.identifier.identifier_defines.get(ident.name.as_str())?.clone();
-        let value = self.parse_value(&value);
-        Some(value)
+        self.config.0.identifier.identifier_defines.get(ident.name.as_str()).cloned()
     }
 
     fn replace_define_with_assignment_expr(&mut self, node: &mut AssignmentExpression<'a>) -> bool {
-        let new_left = node
-            .left
-            .as_simple_assignment_target_mut()
-            .and_then(|item| match item {
-                SimpleAssignmentTarget::ComputedMemberExpression(computed_member_expr) => {
-                    self.replace_dot_computed_member_expr(computed_member_expr)
-                }
-                SimpleAssignmentTarget::StaticMemberExpression(member) => {
-                    self.replace_dot_static_member_expr_no_optimize(member)
-                }
-                SimpleAssignmentTarget::AssignmentTargetIdentifier(ident) => {
-                    self.replace_identifier_define_impl(ident)
-                }
-                _ => None,
-            })
-            .and_then(assignment_target_from_expr);
-        if let Some(new_left) = new_left {
+        let value = node.left.as_simple_assignment_target().and_then(|item| match item {
+            SimpleAssignmentTarget::ComputedMemberExpression(computed_member_expr) => {
+                self.find_dot_computed_define_value(computed_member_expr)
+            }
+            SimpleAssignmentTarget::StaticMemberExpression(member) => {
+                self.find_dot_static_define_value(member)
+            }
+            SimpleAssignmentTarget::AssignmentTargetIdentifier(ident) => {
+                self.find_identifier_define_value(ident)
+            }
+            _ => None,
+        });
+        if let Some(new_left) = value.and_then(|value| self.parse_assignment_target(&value)) {
             node.left = new_left;
             return true;
         }
@@ -673,45 +702,42 @@ impl<'a> ReplaceGlobalDefines<'a> {
         &mut self,
         member: &ComputedMemberExpression<'a>,
     ) -> Option<Expression<'a>> {
+        let value = self.find_dot_computed_define_value(member)?;
+        Some(self.parse_value(&value))
+    }
+
+    fn find_dot_computed_define_value(
+        &self,
+        member: &ComputedMemberExpression<'a>,
+    ) -> Option<CompactStr> {
         // Only a static computed key (e.g. `a["b"]`) can match a define; a dynamic key never does,
         // and its outermost property name is what selects the candidate defines.
         let leaf = static_property_name_of_computed_expr(member)?;
         // TODO: meta_property_define
-        let value = self.find_dot_define_value(
+        self.find_dot_define_value(
             leaf.as_str(),
             DotDefineMemberExpression::ComputedMemberExpression(member),
-        )?;
-        Some(self.parse_value(&value))
+        )
     }
 
     fn replace_dot_static_member_expr(
         &mut self,
         member: &StaticMemberExpression<'a>,
     ) -> Option<Expression<'a>> {
-        let value = self.replace_dot_static_member_expr_impl(member)?;
+        let value = self.find_dot_static_define_value(member)?;
+        let value = self.parse_value(&value);
         Some(self.destructing_dot_define_optimizer(value))
     }
 
-    /// Like `replace_dot_static_member_expr` but without the destructuring optimization.
-    /// Used for assignment targets where we don't have a parent destructuring pattern.
-    fn replace_dot_static_member_expr_no_optimize(
-        &mut self,
-        member: &StaticMemberExpression<'a>,
-    ) -> Option<Expression<'a>> {
-        self.replace_dot_static_member_expr_impl(member)
-    }
-
     /// Shared lookup for a static member expression: a `dot` define, then a `meta_property`
-    /// define. Returns the parsed replacement expression, or `None` if nothing matches.
-    fn replace_dot_static_member_expr_impl(
-        &mut self,
+    /// define. Returns the value of the define, or `None` if nothing matches.
+    fn find_dot_static_define_value(
+        &self,
         member: &StaticMemberExpression<'a>,
-    ) -> Option<Expression<'a>> {
+    ) -> Option<CompactStr> {
         let leaf = member.property.name.as_str();
-        let value = self
-            .find_dot_define_value(leaf, DotDefineMemberExpression::StaticMemberExpression(member))
-            .or_else(|| self.find_meta_property_value(leaf, member))?;
-        Some(self.parse_value(&value))
+        self.find_dot_define_value(leaf, DotDefineMemberExpression::StaticMemberExpression(member))
+            .or_else(|| self.find_meta_property_value(leaf, member))
     }
 
     /// Find the value of a `dot` define matching `member`, whose outermost property name is `leaf`.
@@ -1024,17 +1050,13 @@ impl<'a> ReplaceGlobalDefines<'a> {
         // cpu is faster than memory allocation
         let mut should_preserved_keys = Vec::with_capacity(obj.properties.len());
         for prop in &obj.properties {
-            let v = match prop {
-                ObjectPropertyKind::ObjectProperty(prop) => {
+            let v = match prop.key() {
+                Some(key) => {
                     // not static key just preserve it
-                    if let Some(name) = prop.key.name() {
-                        needed_keys.contains(&name)
-                    } else {
-                        true
-                    }
+                    if let Some(name) = key.name() { needed_keys.contains(&name) } else { true }
                 }
-                // not static key
-                ObjectPropertyKind::SpreadProperty(_) => true,
+                // spread property
+                None => true,
             };
             should_preserved_keys.push(v);
         }
@@ -1137,7 +1159,7 @@ struct UpdateReplacedExpression<'a> {
 impl VisitJsMut<'_> for UpdateReplacedExpression<'_> {
     fn visit_identifier_reference(&mut self, ident: &mut IdentifierReference<'_>) {
         let reference =
-            Reference::new(NodeId::DUMMY, self.scoping.root_scope_id(), ReferenceFlags::Read);
+            Reference::new(ident.node_id.get(), self.scoping.root_scope_id(), ReferenceFlags::Read);
         let reference_id = self.scoping.create_reference(reference);
         self.scoping.add_root_unresolved_reference(ident.name, reference_id);
         ident.set_reference_id(reference_id);

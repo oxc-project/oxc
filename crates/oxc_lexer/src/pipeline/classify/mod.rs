@@ -7,10 +7,15 @@ mod generic;
 mod luts;
 mod neon;
 mod punct;
+mod simd128;
+
+#[cfg(test)]
+mod tests;
 
 use avx2::classify_avx2;
 use generic::classify_generic;
 use neon::classify_neon;
+use simd128::classify_simd128;
 
 /// The bitmaps and kinds classify fills in, before the later stages share them.
 pub(super) struct Planes<'a> {
@@ -58,6 +63,18 @@ impl Planes<'_> {
     }
 }
 
+/// Clear the bits at and past n in the last block, which a kernel fills from the padding.
+#[inline(always)]
+fn mask_tail(planes: [&mut [u64]; 7], n: usize) {
+    let rem = n & 63;
+    if rem != 0 {
+        let keep = (1u64 << rem) - 1;
+        for plane in planes {
+            plane[n >> 6] &= keep;
+        }
+    }
+}
+
 #[cpu_multiversion]
 #[inline(always)]
 pub(super) fn classify(src: Source, ts: bool, mut planes: Planes, cpu: impl Cpu) {
@@ -66,6 +83,7 @@ pub(super) fn classify(src: Source, ts: bool, mut planes: Planes, cpu: impl Cpu)
     match DynCpu::from(cpu) {
         DynCpu::Avx2(cpu) => classify_avx2(ts, blocks, src.len(), planes, cpu),
         DynCpu::Neon(cpu) => classify_neon(ts, blocks, src.len(), planes, cpu),
+        DynCpu::Simd128(cpu) => classify_simd128(ts, blocks, src.len(), planes, cpu),
         DynCpu::Generic(_) => classify_generic(ts, blocks, src.len(), planes),
     }
 }

@@ -1,7 +1,9 @@
 use std::{
-    alloc::Layout,
+    alloc::{GlobalAlloc, Layout},
+    ops::Range,
     ptr::{self, NonNull},
     slice, str,
+    vec::Vec as StdVec,
 };
 
 use crate::arena::Arena;
@@ -31,8 +33,9 @@ use oxc_data_structures::assert_unchecked;
 /// Each chunk is at least double the size of the last one, so growth in capacity is exponential.
 ///
 /// [`Allocator::reset`] keeps only the last chunk (the biggest one), and discards any other chunks,
-/// returning their memory to the global allocator. The last chunk has its cursor rewound back to
-/// the start, so it's empty, ready to be re-used for allocating more data.
+/// returning their memory to the parent allocator (the global allocator by default).
+/// The last chunk has its cursor rewound back to the start, so it's empty,
+/// ready to be re-used for allocating more data.
 ///
 /// # Recycling allocators
 ///
@@ -80,8 +83,9 @@ use oxc_data_structures::assert_unchecked;
 ///
 /// #### 1. Avoid expensive system calls
 ///
-/// Creating an [`Allocator`] is a fairly expensive operation as it involves a call into global allocator,
-/// which in turn will likely make a system call. Ditto when the [`Allocator`] is dropped.
+/// Creating an [`Allocator`] is a fairly expensive operation as it involves a call into the parent allocator
+/// (the global allocator by default), which in turn will likely make a system call.
+/// Ditto when the [`Allocator`] is dropped.
 /// Re-using an existing [`Allocator`] avoids these costs.
 ///
 /// #### 2. CPU cache
@@ -201,10 +205,10 @@ use oxc_data_structures::assert_unchecked;
 /// [`Allocator`] references to other tools.
 ///
 /// ```ignore
-/// use oxc::{allocator::Allocator, parser::Parser, span::SourceType};
+/// use oxc::{allocator::Allocator, parser::Source, span::SourceType};
 ///
 /// let allocator = Allocator::default();
-/// let parsed = Parser::new(&allocator, "let x = 1;", SourceType::default());
+/// let parsed = Source::from_str("let x = 1;", SourceType::default(), &allocator).parse();
 /// assert!(parsed.diagnostics.is_empty());
 /// ```
 ///
@@ -255,6 +259,72 @@ impl Allocator {
     #[inline(always)]
     pub fn with_capacity(capacity: usize) -> Self {
         Self { arena: Arena::with_capacity(capacity) }
+    }
+
+    /// Create a new [`Allocator`] with no initial capacity, which allocates its chunks from a parent allocator.
+    ///
+    /// An [`Allocator`] gets large blocks of memory ("chunks") from a parent allocator,
+    /// and then allocates objects inside these chunks. By default, the parent allocator is the global allocator.
+    /// [`Allocator`]s created with this method get their chunks from `parent` instead.
+    ///
+    /// [`reset`] keeps the last chunk for reuse, and returns all other chunks to `parent`.
+    /// Dropping the [`Allocator`] returns all its chunks to `parent`.
+    ///
+    /// Allocations into the [`Allocator`] (for example [`Allocator::alloc`]) do not call `parent`,
+    /// except when the [`Allocator`] needs a new chunk.
+    ///
+    /// Use this method, for example, to put the memory of some [`Allocator`]s in a separate heap.
+    ///
+    /// The parent allocator cannot be changed after the [`Allocator`] is created.
+    ///
+    /// Like [`new`], this method does not reserve any memory. The first chunk is allocated
+    /// from `parent` when the [`Allocator`] first needs memory for an allocation.
+    ///
+    /// `parent` must be [`Sync`], because an [`Allocator`] can be sent to another thread,
+    /// and dropped there.
+    ///
+    /// # Examples
+    /// ```
+    /// use std::alloc::System;
+    ///
+    /// use oxc_allocator::Allocator;
+    ///
+    /// static SYSTEM: System = System;
+    ///
+    /// let allocator = Allocator::new_in_parent(&SYSTEM);
+    /// let x = allocator.alloc([1u8; 20]);
+    /// assert_eq!(x, &[1u8; 20]);
+    /// ```
+    ///
+    /// [`new`]: Allocator::new
+    /// [`reset`]: Allocator::reset
+    //
+    // `#[inline(always)]` because just delegates to `Arena` method
+    #[expect(clippy::inline_always)]
+    #[inline(always)]
+    pub fn new_in_parent(parent: &'static (dyn GlobalAlloc + Sync)) -> Self {
+        Self { arena: Arena::new_in_parent(parent) }
+    }
+
+    /// Create a new [`Allocator`] with specified capacity, which allocates its chunks from a parent allocator.
+    ///
+    /// If `capacity` is 0, no memory is reserved until the first allocation, the same as [`new_in_parent`].
+    ///
+    /// See [`new_in_parent`] for more information about `parent`.
+    ///
+    /// # Panics
+    /// Panics if allocating the initial capacity fails.
+    ///
+    /// [`new_in_parent`]: Allocator::new_in_parent
+    //
+    // `#[inline(always)]` because just delegates to `Arena` method
+    #[expect(clippy::inline_always)]
+    #[inline(always)]
+    pub fn with_capacity_in_parent(
+        capacity: usize,
+        parent: &'static (dyn GlobalAlloc + Sync),
+    ) -> Self {
+        Self { arena: Arena::with_capacity_in_parent(capacity, parent) }
     }
 
     /// Allocate an object in this [`Allocator`] and return an exclusive reference to it.
@@ -451,7 +521,7 @@ impl Allocator {
     /// Does not run any `Drop` implementations on deallocated objects.
     ///
     /// If this arena has allocated multiple chunks to bump allocate into, then the excess chunks
-    /// are returned to the global allocator.
+    /// are returned to the parent allocator (the global allocator by default).
     ///
     /// # Examples
     /// ```
@@ -530,11 +600,10 @@ impl Allocator {
     /// In practice, this almost always means that the result returned from this function will be an
     /// over-estimate vs the amount of "live" data in the arena.
     ///
-    /// However, if you are using the result of this method to create a new `Allocator` to clone
-    /// an AST into, it is theoretically possible (though very unlikely) that it may be a slight
-    /// under-estimate of the capacity required in new allocator to clone the AST into, depending
-    /// on the order that `&str`s were allocated into arena in parser vs the order they get allocated
-    /// during cloning. The order allocations are made in affects the amount of padding bytes required.
+    /// It is not the capacity a clone of an AST needs. The parser keeps most strings as slices of
+    /// the source text, but a clone copies each of them separately, unless the options share the
+    /// source text, e.g. with [`CloneInOptions::share_source_cloned`]. Use [`CloneIn::clone_in_size`]
+    /// for that capacity.
     ///
     /// # Examples
     /// ```
@@ -570,12 +639,46 @@ impl Allocator {
     /// [`Vec`]: crate::Vec
     /// [`StringBuilder`]: crate::StringBuilder
     /// [`HashMap`]: crate::HashMap
+    /// [`CloneIn::clone_in_size`]: crate::CloneIn::clone_in_size
+    /// [`CloneInOptions::share_source_cloned`]: crate::CloneInOptions::share_source_cloned
     //
     // `#[inline(always)]` because just delegates to `Arena` method
     #[expect(clippy::inline_always)]
     #[inline(always)]
     pub fn used_bytes(&self) -> usize {
         self.arena.used_bytes()
+    }
+
+    /// Get address ranges of the memory which has been used in this [`Allocator`].
+    ///
+    /// Returns one range for each chunk of memory which the [`Allocator`] owns,
+    /// covering the part of the chunk which has been used so far.
+    /// Everything which has been allocated in this [`Allocator`] is within one of these ranges.
+    ///
+    /// Ranges are not in any particular order.
+    ///
+    /// The ranges are a snapshot. They become out of date when another allocation is made,
+    /// or the [`Allocator`] is reset.
+    ///
+    /// # Example
+    /// ```
+    /// use oxc_allocator::Allocator;
+    ///
+    /// let allocator = Allocator::default();
+    /// let num = allocator.alloc(123u64);
+    /// let ptr = std::ptr::from_ref(num).cast::<u8>();
+    /// assert!(allocator.used_ranges().iter().any(|range| range.contains(&ptr)));
+    /// ```
+    pub fn used_ranges(&self) -> StdVec<Range<*const u8>> {
+        // SAFETY: Nothing is allocated in the arena while the iterator is alive.
+        // The chunks' memory is not read, only their addresses.
+        let chunks = unsafe { self.arena.iter_allocated_chunks_raw() };
+        chunks
+            .map(|(start_ptr, len)| {
+                let start_ptr = start_ptr.as_ptr().cast_const();
+                start_ptr..start_ptr.wrapping_add(len)
+            })
+            .collect()
     }
 
     /// Get inner [`Arena`].
@@ -592,10 +695,10 @@ impl Allocator {
 
     /// Create [`Allocator`] from an [`Arena`].
     ///
-    /// This method is not public. Only used by [`Allocator::from_raw_parts`].
+    /// This method is not public. Only used to create fixed-size allocators.
     //
     // `#[inline(always)]` because it's a no-op
-    #[cfg(feature = "from_raw_parts")]
+    #[cfg(all(feature = "fixed_size", target_pointer_width = "64", target_endian = "little"))]
     #[expect(clippy::inline_always)]
     #[inline(always)]
     pub(crate) fn from_arena(arena: Arena) -> Self {

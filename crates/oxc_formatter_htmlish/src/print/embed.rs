@@ -1,17 +1,24 @@
 //! Content written in another language, formatted by the session's dispatcher:
-//! `<script>` and `<style>` bodies, `style` and event handler attribute values.
+//! `<script>` and `<style>` bodies, `style` and event handler attribute values, and `{{ }}`.
 //! A part the dispatcher does not format prints as written.
 
 use std::any::Any;
 
 use oxc_allocator::{ArenaVec, StringBuilder};
 use oxc_formatter_core::{
-    Format, FormatElement, FormatOptions, builders::group, dispatch_fragment_ir, map_text_in_ir,
-    write,
+    Format, FormatElement, FormatOptions,
+    builders::{
+        embedded_root, exact_line_breaks, expand_parent, group, soft_line_indent_or_space,
+        soft_space_or_block_indent, space, text,
+    },
+    dispatch_fragment_ir, map_text_in_ir, write,
 };
 use oxc_htmlish_parser::ast::NodeId;
 
-use super::{HtmlishFormatter, attribute::quoted_piece, format_ir, text::dedent_string};
+use super::{
+    HtmlishFormatter, attribute::quoted_piece, format_ir, format_once, tag::closing_end_borrowed,
+    text::dedent_string,
+};
 use crate::{context::HtmlishFormatContext, tree::Tree};
 
 /// Parent→child context for CSS dispatched from a `style` attribute's value (css-in-html),
@@ -156,7 +163,7 @@ pub fn write_quoted<'a>(
 pub fn dispatch_attribute_value<'a>(
     language: &str,
     parent_context: &dyn Any,
-    value: &str,
+    value: &'a str,
     f: &HtmlishFormatter<'_, 'a>,
 ) -> Option<ArenaVec<'a, FormatElement<'a>>> {
     if holds_character_reference(value) {
@@ -164,7 +171,7 @@ pub fn dispatch_attribute_value<'a>(
     }
     let ir = dispatch_fragment_ir(f, language, value, Some(parent_context))?;
     let indent_width = f.options().indent_width();
-    Some(map_text_in_ir(ir, f.allocator(), &mut |text, out| {
+    Some(map_text_in_ir(ir, f.allocator(), &mut |text, _, out| {
         if !text.contains('"') {
             return false;
         }
@@ -183,17 +190,20 @@ fn holds_character_reference(value: &str) -> bool {
     })
 }
 
-/// Writes the body of `<script>` / `<style>` element `id` formatted in its language;
-/// `false` when it has none or the dispatcher leaves it as written.
-pub fn write_embedded_content<'a>(
+/// The body of `<script>` / `<style>` element `id` formatted in its language, written once;
+/// `None` when it has none or the dispatcher leaves it as written.
+pub fn embedded_content<'a>(
     t: &'a Tree<'a>,
     id: NodeId,
     value: &'a str,
-    f: &mut HtmlishFormatter<'_, 'a>,
-) -> bool {
-    let Some(language) = content_language(t, id) else { return false };
-    // A Markdown body starts at the line after the tag, dedented
-    let value = if language == "markdown" {
+    f: &HtmlishFormatter<'_, 'a>,
+) -> Option<impl Format<'a, HtmlishFormatContext<'a>> + use<'a>> {
+    let language = content_language(t, id)?;
+    // A Markdown body starts at the line after the tag, dedented: Markdown reads indentation as structure
+    // (an indented line is a code block), so its text goes from its column 0, as Prettier passes it.
+    // That column is where the body prints, which `embedded_root` below tells the printer
+    let dedented = language == "markdown";
+    let value = if dedented {
         let value = value
             .find('\n')
             .filter(|&lf| value[..lf].trim_ascii().is_empty())
@@ -202,10 +212,21 @@ pub fn write_embedded_content<'a>(
     } else {
         value
     };
-    let Some(ir) = dispatch_fragment_ir(f, language, value, None) else { return false };
-    let ir = if t.tag(id) == "script" { escape_script_end(ir, value, f) } else { ir };
-    f.write_elements(ir);
-    true
+    // An HTML body reads the parent's placeholders as this part does (html-in-js's `${}` in a `<script type="text/html">`);
+    // a Markdown body's HTML fences do not: a known limit, three embeddings deep
+    let embedded_in =
+        f.context().embedded_in().filter(|e| language == "html" && e.placeholder.is_some());
+    let context = embedded_in.as_ref().map(|e| e as &dyn Any);
+    let ir = dispatch_fragment_ir(f, language, value, context)?;
+    let ir = format_ir(if t.tag(id) == "script" { escape_script_end(ir, value, f) } else { ir });
+    // The body is dedented above, so the newlines in its texts resume where it prints (a `prettier-ignore`d table)
+    Some(format_once(move |f| {
+        if dedented {
+            write!(f, embedded_root(&ir));
+        } else {
+            write!(f, ir);
+        }
+    }))
 }
 
 /// The first `</script` ends a `<script>` body, so the source `body` holds none:
@@ -232,7 +253,7 @@ fn escape_script_end<'a>(
 
     let allocator = f.allocator();
     let indent_width = f.options().indent_width();
-    map_text_in_ir(ir, allocator, &mut |text, out| {
+    map_text_in_ir(ir, allocator, &mut |text, _, out| {
         let bytes = text.as_bytes();
         let is_script_end = |i: usize| {
             bytes.get(i + 1..i + 8).is_some_and(|tag| tag.eq_ignore_ascii_case(b"/script"))
@@ -257,7 +278,7 @@ fn escape_script_end<'a>(
 }
 
 /// The language of the body of `<script>` / `<style>` element `id`, or of a Vue block that is no markup,
-/// a name the dispatcher resolves; `None` for none (`<script src>`, a template type, `<docs>`).
+/// a name the dispatcher resolves; `None` for none (`<script src>` but where `DialectRules::reads_script_src_body`, a template type, `<docs>`).
 pub fn content_language<'a>(t: &'a Tree<'a>, id: NodeId) -> Option<&'a str> {
     let script = match t.tag(id) {
         "style" => return Some(t.lang(id).unwrap_or("css")),
@@ -265,14 +286,16 @@ pub fn content_language<'a>(t: &'a Tree<'a>, id: NodeId) -> Option<&'a str> {
         _ if t.is_non_html_sfc_block(id) => false,
         _ => return None,
     };
-    if t.attribute_value(id, "src").is_some() {
-        return None;
-    }
-    match (t.lang(id), t.attribute_value(id, "type")) {
+    let src = t.attribute_value(id, "src").is_some();
+    let language = match (t.lang(id), t.attribute_value(id, "type")) {
         (Some(lang), _) => Some(lang),
         (None, Some(kind)) => script_type_language(kind),
         (None, None) => script.then_some("js"),
+    };
+    if script && language == Some("js") {
+        return (!src || t.rules().reads_script_src_body).then_some(t.rules().js_script_language);
     }
+    if src { None } else { language }
 }
 
 /// The language a `<script type>` names.
@@ -292,4 +315,50 @@ fn script_type_language(kind: &str) -> Option<&str> {
         }
         _ => return None,
     })
+}
+
+/// Writes `{{ }}`'s expression between its markers: `formatted` by its language, or as written (as Prettier does).
+pub fn write_interpolation<'a>(
+    t: &Tree<'_>,
+    id: NodeId,
+    expression: &'a str,
+    formatted: Option<&dyn Format<'a, HtmlishFormatContext<'a>>>,
+    f: &mut HtmlishFormatter<'_, 'a>,
+) {
+    // The next sibling prints the `}}` right after this
+    let borrowed = closing_end_borrowed(t, id);
+    if let Some(formatted) = formatted {
+        if borrowed {
+            write!(f, [soft_line_indent_or_space(&formatted), space()]);
+        } else {
+            // A group of its own: the separator after it breaking does not break it (apps/oxfmt/DIVERGENCES.md#interpolation-own-group)
+            write!(f, group(&soft_space_or_block_indent(&formatted)));
+        }
+        return;
+    }
+    // Whitespace only prints nothing (`{{}}`)
+    if expression.trim_ascii().is_empty() {
+        return;
+    }
+    // A trailing line break prints at the indentation: the next line's `}}` lines up with the `{{`
+    let Some(lf) =
+        expression.rfind('\n').filter(|&lf| expression[lf + 1..].trim_ascii().is_empty())
+    else {
+        // One trailing space before a borrowed `}}` prints as a separator's, which the line break before it drops.
+        // More stay text, the printer's space being one: as written, at the line's end when a line break follows
+        match expression.strip_suffix(' ') {
+            Some(content) if borrowed && !content.ends_with(' ') => {
+                write!(f, [text(content), space()]);
+            }
+            _ => write!(f, text(expression)),
+        }
+        return;
+    };
+    let content = expression[..lf].trim_end_matches('\n');
+    write!(f, text(content));
+    // A borrowed `}}`'s line break, the one between the siblings, prints nothing after these
+    write!(f, exact_line_breaks(lf - content.len() + 1));
+    if borrowed {
+        write!(f, expand_parent());
+    }
 }

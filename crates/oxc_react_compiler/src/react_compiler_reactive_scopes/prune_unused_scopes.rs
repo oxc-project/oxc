@@ -9,7 +9,7 @@
 
 use std::mem::replace;
 
-use oxc_allocator::Vec as ArenaVec;
+use oxc_allocator::ArenaVec;
 use oxc_diagnostics::OxcDiagnostic;
 
 use crate::react_compiler_hir::{
