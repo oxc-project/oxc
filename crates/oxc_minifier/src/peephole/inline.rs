@@ -4,7 +4,6 @@ use oxc_ecmascript::{
     constant_evaluation::{ConstantEvaluation, ConstantValue, DetermineValueType},
     side_effects::MayHaveSideEffects,
 };
-use oxc_span::GetSpan;
 use oxc_syntax::{
     keyword::is_reserved_keyword,
     symbol::{SymbolFlags, SymbolId},
@@ -472,7 +471,8 @@ impl<'a> PeepholeOptimizations {
                 if symbol_value
                     .can_inline_initialized_constant(ctx.state.symbols.references(symbol_id)) =>
             {
-                let new_expr = ctx.value_to_expr(expr.span(), constant.clone());
+                let new_expr = ctx.value_to_expr(ident.span, constant.clone());
+                new_expr.set_node_id(ident.node_id());
                 ctx.replace_expression(expr, new_expr);
             }
             _ => {}

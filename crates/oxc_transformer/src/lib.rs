@@ -629,13 +629,19 @@ impl<'a> Traverse<'a, TransformState<'a>> for TransformerImpl<'a> {
         self.common.exit_statements(stmts, ctx);
     }
 
+    #[expect(clippy::inline_always)]
+    #[inline(always)]
     fn exit_statement(&mut self, stmt: &mut Statement<'a>, ctx: &mut TraverseCtx<'a>) {
-        if let Some(typescript) = self.x0_typescript.as_mut() {
-            typescript.exit_statement(stmt, ctx);
+        if matches!(
+            stmt,
+            Statement::ClassDeclaration(_)
+                | Statement::ExportDeclaration(_)
+                | Statement::ExportDefaultDeclaration(_)
+                | Statement::ExpressionStatement(_)
+                | Statement::FunctionDeclaration(_)
+        ) {
+            self.exit_statement_impl(stmt, ctx);
         }
-        self.decorator.exit_statement(stmt, ctx);
-        self.x2_es2018.exit_statement(stmt, ctx);
-        self.x2_es2017.exit_statement(stmt, ctx);
     }
 
     fn enter_tagged_template_expression(
@@ -648,13 +654,24 @@ impl<'a> Traverse<'a, TransformState<'a>> for TransformerImpl<'a> {
         }
     }
 
+    #[expect(clippy::inline_always)]
+    #[inline(always)]
     fn enter_statement(&mut self, stmt: &mut Statement<'a>, ctx: &mut TraverseCtx<'a>) {
-        if let Some(typescript) = self.x0_typescript.as_mut() {
-            typescript.enter_statement(stmt, ctx);
+        if matches!(
+            stmt,
+            Statement::BlockStatement(_)
+                | Statement::ClassDeclaration(_)
+                | Statement::ExportDeclaration(_)
+                | Statement::ExportDefaultDeclaration(_)
+                | Statement::ForOfStatement(_)
+                | Statement::ForStatement(_)
+                | Statement::LabeledStatement(_)
+                | Statement::SwitchStatement(_)
+                | Statement::TSEnumDeclaration(_)
+                | Statement::TSExportAssignment(_)
+        ) {
+            self.enter_statement_impl(stmt, ctx);
         }
-        self.x2_es2018.enter_statement(stmt, ctx);
-        self.x2_es2026.enter_statement(stmt, ctx);
-        self.x2_es2022.enter_statement(stmt, ctx);
     }
 
     fn enter_declaration(&mut self, decl: &mut Declaration<'a>, ctx: &mut TraverseCtx<'a>) {
@@ -802,6 +819,26 @@ impl<'a> Traverse<'a, TransformState<'a>> for TransformerImpl<'a> {
 }
 
 impl<'a> TransformerImpl<'a> {
+    #[inline(never)]
+    fn enter_statement_impl(&mut self, stmt: &mut Statement<'a>, ctx: &mut TraverseCtx<'a>) {
+        if let Some(typescript) = self.x0_typescript.as_mut() {
+            typescript.enter_statement(stmt, ctx);
+        }
+        self.x2_es2018.enter_statement(stmt, ctx);
+        self.x2_es2026.enter_statement(stmt, ctx);
+        self.x2_es2022.enter_statement(stmt, ctx);
+    }
+
+    #[inline(never)]
+    fn exit_statement_impl(&mut self, stmt: &mut Statement<'a>, ctx: &mut TraverseCtx<'a>) {
+        if let Some(typescript) = self.x0_typescript.as_mut() {
+            typescript.exit_statement(stmt, ctx);
+        }
+        self.decorator.exit_statement(stmt, ctx);
+        self.x2_es2018.exit_statement(stmt, ctx);
+        self.x2_es2017.exit_statement(stmt, ctx);
+    }
+
     #[inline(never)]
     fn exit_expression_impl(&mut self, expr: &mut Expression<'a>, ctx: &mut TraverseCtx<'a>) {
         self.common.exit_expression(expr, ctx);

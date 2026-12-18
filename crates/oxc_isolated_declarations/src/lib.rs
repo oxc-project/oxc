@@ -17,7 +17,7 @@ use oxc_ast::{
 use oxc_ast_visit::Visit;
 use oxc_diagnostics::{Diagnostics, OxcDiagnostic};
 use oxc_span::{GetSpan, SPAN, SourceType, Span};
-use oxc_str::{IdentHashSet, Str};
+use oxc_str::{Ident, IdentHashMap, Str};
 
 use crate::{diagnostics::function_with_assigning_properties, scope::ScopeTree};
 
@@ -567,131 +567,121 @@ impl<'a> IsolatedDeclarations<'a> {
         }
     }
 
+    fn expando_assignment<'b>(
+        stmt: &'b ExpressionStatement<'a>,
+    ) -> Option<(Ident<'a>, &'b StaticMemberExpression<'a>)> {
+        if let Expression::AssignmentExpression(assignment) = &stmt.expression
+            && let AssignmentTarget::StaticMemberExpression(member) = &assignment.left
+            && let Expression::Identifier(ident) = &member.object
+        {
+            Some((ident.name, member))
+        } else {
+            None
+        }
+    }
+
     fn report_error_for_expando_function(
         &self,
         stmts: &ArenaVec<'a, Statement<'a>>,
         include_unexported: bool,
     ) {
+        #[derive(Default)]
+        struct Candidate {
+            has_overload: bool,
+            can_expando: bool,
+            exported: bool,
+            namespace_mergeable: bool,
+        }
+
+        let mut candidates = IdentHashMap::<Candidate>::default();
+        let mut end = 0;
+        for (index, stmt) in stmts.iter().enumerate() {
+            if let Statement::ExpressionStatement(stmt) = stmt
+                && let Some((name, _)) = Self::expando_assignment(stmt)
+            {
+                candidates.entry(name).or_default();
+                end = index + 1;
+            }
+        }
+
         let mut assignable_properties_for_namespace =
             FxHashMap::<(&str, bool), FxHashSet<Str>>::default();
-        let mut can_expando_function_names = IdentHashSet::default();
-        let mut exported_expando_function_names = IdentHashSet::default();
-        let mut namespace_mergeable_function_names = IdentHashSet::default();
-        let mut emitted_function_overload_names = IdentHashSet::default();
-        for stmt in stmts {
-            let is_internal = self.has_internal_annotation(stmt.span());
-            match stmt {
-                Statement::ExportDeclaration(decl) => match &decl.declaration {
-                    Declaration::FunctionDeclaration(func) => {
-                        if let Some(name) = func.name() {
-                            if func.body.is_none() {
-                                if !is_internal {
-                                    emitted_function_overload_names.insert(name);
-                                }
-                            } else if !is_internal
-                                || emitted_function_overload_names.contains(&name)
-                            {
-                                can_expando_function_names.insert(name);
-                                exported_expando_function_names.insert(name);
-                                namespace_mergeable_function_names.insert(name);
-                            }
-                        }
-                    }
-                    Declaration::VariableDeclaration(decl) => {
-                        if !is_internal {
-                            for declarator in &decl.declarations {
-                                if declarator.type_annotation.is_none()
-                                    && declarator.init.as_ref().is_some_and(Expression::is_function)
-                                    && let Some(name) = declarator.id.get_identifier_name()
-                                {
-                                    can_expando_function_names.insert(name);
-                                    exported_expando_function_names.insert(name);
-                                }
-                            }
-                        }
-                    }
-                    Declaration::TSNamespaceDeclaration(decl) => {
-                        Self::collect_namespace_properties(
-                            decl,
-                            true,
-                            &mut assignable_properties_for_namespace,
-                        );
-                    }
-                    _ => (),
-                },
+        for stmt in &stmts[..end] {
+            let mut record_function = |func: &Function<'a>, exported: bool| {
+                let Some(name) = func.name() else { return };
+                let Some(candidate) = candidates.get_mut(&name) else { return };
+                let is_internal = self.has_internal_annotation(stmt.span());
+                if func.body.is_none() {
+                    candidate.has_overload |= !is_internal;
+                } else if (!is_internal || candidate.has_overload)
+                    && (exported || include_unexported || self.scope.has_value_reference(name))
+                {
+                    candidate.can_expando = true;
+                    candidate.exported |= exported;
+                    candidate.namespace_mergeable = true;
+                }
+            };
+
+            let (decl, exported) = match stmt {
+                Statement::ExportDeclaration(decl) => (&decl.declaration, true),
                 Statement::ExportDefaultDeclaration(decl) => {
                     if let ExportDefaultDeclarationKind::FunctionDeclaration(func) =
                         &decl.declaration
-                        && let Some(name) = func.name()
                     {
-                        if func.body.is_none() {
-                            if !is_internal {
-                                emitted_function_overload_names.insert(name);
-                            }
-                        } else if !is_internal || emitted_function_overload_names.contains(&name) {
-                            can_expando_function_names.insert(name);
-                            exported_expando_function_names.insert(name);
-                            namespace_mergeable_function_names.insert(name);
-                        }
+                        record_function(func, true);
                     }
-                }
-                Statement::FunctionDeclaration(func) => {
-                    if let Some(name) = func.name() {
-                        if func.body.is_none() {
-                            if !is_internal {
-                                emitted_function_overload_names.insert(name);
-                            }
-                        } else if (!is_internal || emitted_function_overload_names.contains(&name))
-                            && (include_unexported || self.scope.has_value_reference(name))
-                        {
-                            can_expando_function_names.insert(name);
-                            namespace_mergeable_function_names.insert(name);
-                        }
-                    }
-                }
-                Statement::VariableDeclaration(decl) => {
-                    if !is_internal {
-                        for declarator in &decl.declarations {
-                            if declarator.type_annotation.is_none()
-                                && declarator.init.as_ref().is_some_and(Expression::is_function)
-                                && let Some(name) = declarator.id.get_identifier_name()
-                                && (include_unexported || self.scope.has_value_reference(name))
-                            {
-                                can_expando_function_names.insert(name);
-                            }
-                        }
-                    }
-                }
-                Statement::TSNamespaceDeclaration(decl) => {
-                    Self::collect_namespace_properties(
-                        decl,
-                        false,
-                        &mut assignable_properties_for_namespace,
-                    );
+                    continue;
                 }
                 Statement::ExpressionStatement(stmt) => {
-                    if let Expression::AssignmentExpression(assignment) = &stmt.expression
-                        && let AssignmentTarget::StaticMemberExpression(static_member_expr) =
-                            &assignment.left
-                        && let Expression::Identifier(ident) = &static_member_expr.object
-                        && can_expando_function_names.contains(ident.name.as_str())
+                    if let Some((name, member)) = Self::expando_assignment(stmt)
+                        && let Some(candidate) = candidates.get(&name)
+                        && candidate.can_expando
                         && ![true, false].into_iter().any(|namespace_is_exported| {
                             (namespace_is_exported
-                                || (!exported_expando_function_names.contains(ident.name.as_str())
-                                    && namespace_mergeable_function_names
-                                        .contains(ident.name.as_str())))
+                                || (!candidate.exported && candidate.namespace_mergeable))
                                 && assignable_properties_for_namespace
-                                    .get(&(ident.name.as_str(), namespace_is_exported))
+                                    .get(&(name.as_str(), namespace_is_exported))
                                     .is_some_and(|properties| {
-                                        properties
-                                            .contains(static_member_expr.property.name.as_str())
+                                        properties.contains(member.property.name.as_str())
                                     })
                         })
                     {
-                        self.error(function_with_assigning_properties(static_member_expr.span));
+                        self.error(function_with_assigning_properties(member.span));
+                    }
+                    continue;
+                }
+                _ => {
+                    let Some(decl) = stmt.as_declaration() else { continue };
+                    (decl, false)
+                }
+            };
+            match decl {
+                Declaration::FunctionDeclaration(func) => record_function(func, exported),
+                Declaration::VariableDeclaration(decl) => {
+                    for declarator in &decl.declarations {
+                        if declarator.type_annotation.is_none()
+                            && declarator.init.as_ref().is_some_and(Expression::is_function)
+                            && let Some(name) = declarator.id.get_identifier_name()
+                            && let Some(candidate) = candidates.get_mut(&name)
+                            && (exported
+                                || include_unexported
+                                || self.scope.has_value_reference(name))
+                            && !self.has_internal_annotation(stmt.span())
+                        {
+                            candidate.can_expando = true;
+                            candidate.exported |= exported;
+                        }
                     }
                 }
-
+                Declaration::TSNamespaceDeclaration(decl)
+                    if candidates.contains_key(&decl.id.name) =>
+                {
+                    Self::collect_namespace_properties(
+                        decl,
+                        exported,
+                        &mut assignable_properties_for_namespace,
+                    );
+                }
                 _ => {}
             }
         }
