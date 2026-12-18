@@ -165,6 +165,8 @@ pub fn try_print_exports_assignment_target(
                 && !member.property.name.is_ascii()
                 && is_exports_or_module_exports(p, &member.object) =>
         {
+            p.mark_comment_owner(member.node_id());
+            p.mark_comment_owner(member.property.node_id());
             member.object.print_expr(
                 p,
                 Precedence::Postfix,

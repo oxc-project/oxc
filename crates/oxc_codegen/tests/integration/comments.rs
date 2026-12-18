@@ -66,15 +66,23 @@ fn only_drop_comments_on_removed_nodes() {
     use oxc_span::SourceType;
 
     let allocator = Allocator::default();
-    let source = "// gone\nconst dead = /* #__PURE__ */ f(); enum F { A /* live */ = 1 }";
-    let mut program = Source::from_str(source, SourceType::ts(), &allocator).parse().program;
-    program.body.remove(0);
-    let code = Codegen::new().build(&program).code;
-    assert!(!code.contains("gone"));
-    assert!(!code.contains("PURE"));
-    assert_eq!(code.matches("/* live */").count(), 1);
-    SemanticBuilder::new().with_build_nodes(true).build(&program);
-    assert_eq!(Codegen::new().build(&program).code, code);
+    for (source_type, survivor) in [
+        (SourceType::ts(), "enum F { A /* live */ = 1 }"),
+        (SourceType::mjs(), "import { a /* live */ as b } from 'mod';"),
+        (SourceType::mjs(), "if (x) {} /* live */\nelse {}"),
+        (SourceType::mjs(), "const x = a + (b /* live */ * c);"),
+        (SourceType::mjs(), "const { x /* live */ } = obj;"),
+    ] {
+        let source = format!("// gone\nconst dead = /* #__PURE__ */ f(); {survivor}");
+        let mut program = Source::from_str(&source, source_type, &allocator).parse().program;
+        program.body.remove(0);
+        let code = Codegen::new().build(&program).code;
+        assert!(!code.contains("gone"));
+        assert!(!code.contains("PURE"));
+        assert_eq!(code.matches("/* live */").count(), 1, "{survivor}");
+        SemanticBuilder::new().with_build_nodes(true).build(&program);
+        assert_eq!(Codegen::new().build(&program).code, code);
+    }
 }
 
 // A leading comment inside a `pife` arrow alternate of a `?:` must stay
