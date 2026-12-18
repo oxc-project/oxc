@@ -112,7 +112,7 @@ How a Vue / Angular `{{ }}`, an Astro `{}` and a Svelte `{}` among children lay 
   - A, placement: a hug keeps its delimiters glued to its tags; its opening tag's `>` stays glued to them unless the opening tag breaks
     (when it does not fit up to the content's first break opportunity), and then its end tag's `>` takes a line of its own, as Prettier prints `{{ }}`,
     but where it lends that `>` (C) or in a `pre`, which keeps its end tag whole.
-    Any other interpolation is placed as a word of text is (DIVERGENCES.md#interpolation-element-as-text), an Astro `{}` as Vue's `{{ }}` (DIVERGENCES.md#astro-plugin-html-printer),
+    Any other interpolation is placed as a word of text is (DIVERGENCES.md#interpolation-element-as-text), an Astro `{}` as any other (DIVERGENCES.md#astro-plugin-html-printer),
     but that a `{{ }}` lends its `}}` to an element glued after it (`{{ a⏎}}<i`), and an Astro or Svelte `{}` lends nothing.
   - B, code: a `{{ }}`'s code is laid out bare by its language, on the delimiters' line when it fits, else on lines of its own, in its own group
     (as Prettier prints it, but apps/oxfmt/DIVERGENCES.md#interpolation-in-broken-parent, #interpolation-own-group, #js-in-angular-root-chain-not-indented).
