@@ -15,6 +15,8 @@
 //! A change to what gives a summary comes with a printer test of the IR shape it concerns,
 //! written by hand when the builders cannot write it (content that crosses an `Interned`).
 
+use crate::GroupId;
+
 use super::{
     FormatElement, LineMode, PrintMode,
     tag::DedentMode,
@@ -245,6 +247,70 @@ fn len_of(bits: u32) -> Option<usize> {
     (bits >> LEN_SHIFT).checked_sub(1).map(|len| len as usize)
 }
 
+/// What a tag does in a group printed flat. The one place that decides it, for every tag:
+/// the analysis gives a group holding an `Unsupported` one no summary, and `Printer::print_flat` skips the `Neutral` ones.
+#[derive(Debug, Clone, Copy)]
+pub enum FlatTag<'a> {
+    StartGroup(&'a Group),
+    EndGroup,
+    /// Conditional content on the enclosing group's mode: printed when flat, or left out
+    StartConditional(PrintMode),
+    EndConditional,
+    /// Conditional content on another group's mode, or a line suffix: what it prints only the printer knows
+    StartOpaque,
+    EndLineSuffix,
+    /// The start of an `indent_if_group_breaks`: it indents only the lines inside it, but reads its group's mode
+    IndentIfGroupBreaks(GroupId),
+    /// Acts on line breaks only, or ends a scope above: nothing when flat
+    Neutral,
+    /// What it does when no line breaks is not looked into, or outlasts the group
+    Unsupported,
+}
+
+impl Tag {
+    #[inline(always)]
+    pub fn flat(&self) -> FlatTag<'_> {
+        match self {
+            Tag::StartGroup(group) => FlatTag::StartGroup(group),
+            Tag::EndGroup => FlatTag::EndGroup,
+            Tag::StartConditionalContent(condition) => match condition.group_id {
+                None => FlatTag::StartConditional(condition.mode),
+                Some(_) => FlatTag::StartOpaque,
+            },
+            Tag::EndConditionalContent => FlatTag::EndConditional,
+            Tag::StartLineSuffix => FlatTag::StartOpaque,
+            Tag::EndLineSuffix => FlatTag::EndLineSuffix,
+            Tag::StartIndentIfGroupBreaks(id) => FlatTag::IndentIfGroupBreaks(*id),
+            // Host and prefix tags: not looked into.
+            // A level `dedent` with no indention to drop still restores the one an enclosing `dedent` dropped
+            // (`end_dedent`), for the lines after the group
+            Tag::StartHostFrame(_)
+            | Tag::StartHostPart(_)
+            | Tag::StartPrefix(_)
+            | Tag::StartDedent(DedentMode::Level)
+            | Tag::EndDedent(DedentMode::Level) => FlatTag::Unsupported,
+            Tag::StartIndent
+            | Tag::EndIndent
+            | Tag::StartAlign(_)
+            | Tag::EndAlign
+            | Tag::EndPrefix
+            | Tag::StartDedent(DedentMode::Root)
+            | Tag::EndDedent(DedentMode::Root)
+            | Tag::EndIndentIfGroupBreaks(_)
+            | Tag::StartFill
+            | Tag::EndFill
+            | Tag::StartEntry
+            | Tag::EndEntry
+            | Tag::StartLabelled(_)
+            | Tag::EndLabelled
+            | Tag::StartMarkAsRoot(_)
+            | Tag::EndMarkAsRoot
+            | Tag::EndHostFrame
+            | Tag::EndHostPart => FlatTag::Neutral,
+        }
+    }
+}
+
 /// Whether the content of a group of `len` elements, from `start` in `elements`, ends there.
 #[inline]
 pub fn ends_group_at(elements: &[FormatElement<'_>], start: usize, len: usize) -> bool {
@@ -448,8 +514,8 @@ impl<'a> Analyzer<'a> {
                         flat.0 |= UNKNOWN;
                     }
                 }
-                FormatElement::Tag(tag) => match tag {
-                    Tag::StartGroup(group) => {
+                FormatElement::Tag(tag) => match tag.flat() {
+                    FlatTag::StartGroup(group) => {
                         let bits = group.bits();
                         if bits & MODE_MASK != 0 {
                             return Walk::Expands;
@@ -469,7 +535,7 @@ impl<'a> Analyzer<'a> {
                         });
                         flat = Flat::EMPTY;
                     }
-                    Tag::EndGroup => {
+                    FlatTag::EndGroup => {
                         if let Some(&frame @ Frame { kind: FrameKind::Group(_), .. }) =
                             self.frames.last()
                         {
@@ -481,24 +547,16 @@ impl<'a> Analyzer<'a> {
                             }
                         }
                     }
-                    Tag::StartConditionalContent(_) | Tag::StartLineSuffix => {
-                        let kind = match tag {
-                            Tag::StartConditionalContent(condition)
-                                if condition.group_id.is_none() =>
-                            {
-                                if condition.mode == PrintMode::Flat {
-                                    FrameKind::IfFlat
-                                } else {
-                                    FrameKind::IfExpanded
-                                }
-                            }
-                            // A line suffix, or a condition on another group's mode
+                    start @ (FlatTag::StartConditional(_) | FlatTag::StartOpaque) => {
+                        let kind = match start {
+                            FlatTag::StartConditional(PrintMode::Flat) => FrameKind::IfFlat,
+                            FlatTag::StartConditional(PrintMode::Expanded) => FrameKind::IfExpanded,
                             _ => FrameKind::Opaque,
                         };
                         self.frames.push(Frame { kind, saved: flat, visit, start: 0 });
                         flat = Flat::EMPTY;
                     }
-                    Tag::EndConditionalContent | Tag::EndLineSuffix => {
+                    end @ (FlatTag::EndConditional | FlatTag::EndLineSuffix) => {
                         if let Some(&frame) = self.frames.last()
                             && matches!(
                                 frame.kind,
@@ -516,42 +574,13 @@ impl<'a> Analyzer<'a> {
                                     frame.saved.0 |= UNKNOWN;
                                 }
                             }
-                        } else if matches!(tag, Tag::EndLineSuffix) {
+                        } else if matches!(end, FlatTag::EndLineSuffix) {
                             // It ends a line suffix outside: not printed as written when flat
                             flat.0 |= UNKNOWN;
                         }
                     }
-                    // What these do when no line breaks is not looked into: no summary.
-                    // A level `dedent` is not neutral either: with no indention to drop it still restores
-                    // the one an enclosing `dedent` dropped (`end_dedent`), for the lines after it
-                    Tag::StartHostFrame(_)
-                    | Tag::StartHostPart(_)
-                    | Tag::StartPrefix(_)
-                    | Tag::StartDedent(DedentMode::Level)
-                    | Tag::EndDedent(DedentMode::Level) => {
-                        flat.0 |= UNKNOWN;
-                    }
-                    // They act on line breaks only (or end a scope above), so not when flat.
-                    // Listed, not `_`: a new tag has to be decided here and in `Printer::print_flat`
-                    Tag::StartIndent
-                    | Tag::EndIndent
-                    | Tag::StartAlign(_)
-                    | Tag::EndAlign
-                    | Tag::EndPrefix
-                    | Tag::StartDedent(DedentMode::Root)
-                    | Tag::EndDedent(DedentMode::Root)
-                    | Tag::StartIndentIfGroupBreaks(_)
-                    | Tag::EndIndentIfGroupBreaks(_)
-                    | Tag::StartFill
-                    | Tag::EndFill
-                    | Tag::StartEntry
-                    | Tag::EndEntry
-                    | Tag::StartLabelled(_)
-                    | Tag::EndLabelled
-                    | Tag::StartMarkAsRoot(_)
-                    | Tag::EndMarkAsRoot
-                    | Tag::EndHostFrame
-                    | Tag::EndHostPart => {}
+                    FlatTag::Unsupported => flat.0 |= UNKNOWN,
+                    FlatTag::Neutral | FlatTag::IndentIfGroupBreaks(_) => {}
                 },
             }
         }

@@ -16,7 +16,7 @@ use crate::{
     IndentWidth, InvalidDocumentError, LineMode, PrintError, PrintMode, Tag, TagKind,
     format_element::{
         TextWidth,
-        flat::{Analyzer, Flat, ends_group_at},
+        flat::{Analyzer, Flat, FlatTag, ends_group_at},
         tag::{Group, Prefix},
         text_width,
     },
@@ -518,47 +518,29 @@ impl<'a> Printer<'a> {
                 FormatElement::BestFitting(best_fitting) => {
                     self.print_flat(best_fitting.most_flat(), stack);
                 }
-                FormatElement::Tag(Tag::StartConditionalContent(condition)) => {
-                    // One that reads another group's mode leaves the group without a summary
-                    debug_assert!(condition.group_id.is_none());
-                    if condition.mode == PrintMode::Expanded {
+                FormatElement::Tag(tag) => match tag.flat() {
+                    FlatTag::StartConditional(PrintMode::Expanded) => {
                         i = end_of_left_out(elements, i);
                     }
-                }
-                FormatElement::Tag(Tag::StartGroup(group)) => {
-                    if let Some(id) = group.id() {
-                        self.state.group_modes.insert_print_mode(id, PrintMode::Flat);
+                    FlatTag::StartGroup(group) => {
+                        if let Some(id) = group.id() {
+                            self.state.group_modes.insert_print_mode(id, PrintMode::Flat);
+                        }
                     }
-                }
-                // It indents only the lines inside it, and a flat group has none.
-                // Its group's mode is read as on the normal path, which panics on an unknown group
-                FormatElement::Tag(Tag::StartIndentIfGroupBreaks(id)) => {
-                    self.state.group_modes.unwrap_print_mode(*id, element);
-                }
-                // Nothing to print when flat: they act on line breaks only, or end a scope.
-                // Listed, not `_`, as in `Analyzer::walk`: a new element has to be decided in both
-                FormatElement::Tag(
-                    Tag::EndGroup
-                    | Tag::EndConditionalContent
-                    | Tag::StartIndent
-                    | Tag::EndIndent
-                    | Tag::StartAlign(_)
-                    | Tag::EndAlign
-                    | Tag::EndPrefix
-                    | Tag::StartDedent(DedentMode::Root)
-                    | Tag::EndDedent(DedentMode::Root)
-                    | Tag::EndIndentIfGroupBreaks(_)
-                    | Tag::StartFill
-                    | Tag::EndFill
-                    | Tag::StartEntry
-                    | Tag::EndEntry
-                    | Tag::StartLabelled(_)
-                    | Tag::EndLabelled
-                    | Tag::StartMarkAsRoot(_)
-                    | Tag::EndMarkAsRoot
-                    | Tag::EndHostFrame
-                    | Tag::EndHostPart,
-                ) => {}
+                    // It indents only the lines inside it, and a flat group has none.
+                    // Its group's mode is read as on the normal path, which panics on an unknown group
+                    FlatTag::IndentIfGroupBreaks(id) => {
+                        self.state.group_modes.unwrap_print_mode(id, element);
+                    }
+                    FlatTag::StartConditional(PrintMode::Flat)
+                    | FlatTag::EndConditional
+                    | FlatTag::EndGroup
+                    | FlatTag::Neutral => {}
+                    // A group that holds one has no summary (`Analyzer::walk`)
+                    FlatTag::StartOpaque | FlatTag::EndLineSuffix | FlatTag::Unsupported => {
+                        debug_assert!(false, "{element:?} in a group with a flat summary");
+                    }
+                },
                 // A group that holds one of these has no summary (`Analyzer::walk`)
                 FormatElement::Line(
                     LineMode::Hard
@@ -571,16 +553,9 @@ impl<'a> Printer<'a> {
                 | FormatElement::ExpandParent
                 | FormatElement::LineSuffixBoundary
                 | FormatElement::TailwindClass(_)
-                | FormatElement::EmbedPlaceholder(_)
-                | FormatElement::Tag(
-                    Tag::StartLineSuffix
-                    | Tag::EndLineSuffix
-                    | Tag::StartDedent(DedentMode::Level)
-                    | Tag::EndDedent(DedentMode::Level)
-                    | Tag::StartPrefix(_)
-                    | Tag::StartHostFrame(_)
-                    | Tag::StartHostPart(_),
-                ) => debug_assert!(false, "{element:?} in a group with a flat summary"),
+                | FormatElement::EmbedPlaceholder(_) => {
+                    debug_assert!(false, "{element:?} in a group with a flat summary");
+                }
             }
         }
     }
@@ -1963,8 +1938,8 @@ mod tests {
     use oxc_allocator::{Allocator, ArenaVec};
 
     use crate::{
-        Document, Format, FormatElement, FormatState, IndentStyle, LineEnding, PrintMode, Printed,
-        Printer, PrinterOptions, SimpleFormatContext, Tag, best_fitting,
+        Document, Format, FormatElement, FormatState, IndentStyle, LineEnding, LineMode, PrintMode,
+        Printed, Printer, PrinterOptions, SimpleFormatContext, Tag, TagKind, best_fitting,
         builders::{
             align, block_indent, dedent, dedent_to_root, embedded_root, empty_line,
             exact_line_breaks, group, hard_line_break, host_frame, host_part, if_group_breaks,
@@ -1975,8 +1950,9 @@ mod tests {
         format_args,
         format_element::{
             Interned,
+            flat::FlatTag,
             flat::without_summaries,
-            tag::{Condition, Group},
+            tag::{Align, Condition, DedentMode, Group, LabelId, Prefix},
         },
         printer::PrintWidth,
         write,
@@ -3706,6 +3682,180 @@ two lines`,
 
         if let FormatElement::Tag(Tag::StartGroup(group)) = &elements[0] {
             group.propagate_expand();
+        }
+    }
+
+    /// Each tag kind in a group, in a place where an effect that outlives the group shows
+    /// (an indent and a level dedent around it, a hard line after it):
+    /// a group holding a tag that `Tag::flat` lets into a summary gets one, and prints as it does without,
+    /// and a group holding one it keeps out gets none.
+    #[test]
+    fn every_tag_prints_with_a_flat_summary_as_without_or_keeps_the_group_from_one() {
+        struct TestLabel;
+        impl crate::format_element::tag::Label for TestLabel {
+            fn id(&self) -> u32 {
+                1
+            }
+            fn debug_name(&self) -> &'static str {
+                "test"
+            }
+        }
+        static PREFIX: &str = "> ";
+
+        let allocator = Allocator::default();
+        let state = FormatState::new(SimpleFormatContext::default(), &allocator);
+        let id = state.group_id("g");
+        let expanded = || Condition::new(PrintMode::Expanded);
+        // A start tag, the content it needs, and its end tag, for every tag kind
+        let samples = |kind: TagKind| -> Vec<(Tag, Vec<FormatElement<'static>>, Tag)> {
+            let entry = || FormatElement::Tag(Tag::StartEntry);
+            let end_entry = || FormatElement::Tag(Tag::EndEntry);
+            match kind {
+                TagKind::Indent => vec![(Tag::StartIndent, vec![], Tag::EndIndent)],
+                TagKind::Align => {
+                    vec![(
+                        Tag::StartAlign(Align::new(2.try_into().unwrap())),
+                        vec![],
+                        Tag::EndAlign,
+                    )]
+                }
+                TagKind::Prefix => {
+                    vec![(Tag::StartPrefix(Prefix::new(&PREFIX)), vec![], Tag::EndPrefix)]
+                }
+                // A level dedent nested in another drops nothing, and restores what the outer one dropped
+                TagKind::Dedent => vec![
+                    (
+                        Tag::StartDedent(DedentMode::Level),
+                        vec![
+                            FormatElement::Tag(Tag::StartDedent(DedentMode::Level)),
+                            FormatElement::token("x"),
+                            FormatElement::Tag(Tag::EndDedent(DedentMode::Level)),
+                        ],
+                        Tag::EndDedent(DedentMode::Level),
+                    ),
+                    (Tag::StartDedent(DedentMode::Root), vec![], Tag::EndDedent(DedentMode::Root)),
+                ],
+                TagKind::Group => vec![(Tag::StartGroup(Group::new()), vec![], Tag::EndGroup)],
+                TagKind::ConditionalContent => vec![
+                    (
+                        Tag::StartConditionalContent(Condition::new(PrintMode::Flat)),
+                        vec![FormatElement::token("x")],
+                        Tag::EndConditionalContent,
+                    ),
+                    (
+                        Tag::StartConditionalContent(expanded()),
+                        vec![FormatElement::token("x")],
+                        Tag::EndConditionalContent,
+                    ),
+                    (
+                        Tag::StartConditionalContent(expanded().with_group_id(Some(id))),
+                        vec![FormatElement::token("x")],
+                        Tag::EndConditionalContent,
+                    ),
+                ],
+                TagKind::IndentIfGroupBreaks => vec![(
+                    Tag::StartIndentIfGroupBreaks(id),
+                    vec![],
+                    Tag::EndIndentIfGroupBreaks(id),
+                )],
+                TagKind::Fill => vec![(
+                    Tag::StartFill,
+                    vec![entry(), FormatElement::token("x"), end_entry()],
+                    Tag::EndFill,
+                )],
+                TagKind::Entry => vec![(Tag::StartEntry, vec![], Tag::EndEntry)],
+                TagKind::LineSuffix => {
+                    vec![(
+                        Tag::StartLineSuffix,
+                        vec![FormatElement::token("//")],
+                        Tag::EndLineSuffix,
+                    )]
+                }
+                TagKind::Labelled => {
+                    vec![(Tag::StartLabelled(LabelId::of(TestLabel)), vec![], Tag::EndLabelled)]
+                }
+                TagKind::MarkAsRoot => vec![
+                    (Tag::StartMarkAsRoot(false), vec![], Tag::EndMarkAsRoot),
+                    (Tag::StartMarkAsRoot(true), vec![], Tag::EndMarkAsRoot),
+                ],
+                TagKind::HostFrame => vec![(Tag::StartHostFrame(0), vec![], Tag::EndHostFrame)],
+                TagKind::HostPart => vec![(Tag::StartHostPart(0), vec![], Tag::EndHostPart)],
+                // An element, not a tag
+                TagKind::TailwindClass => vec![],
+            }
+        };
+        let kinds = [
+            TagKind::Indent,
+            TagKind::Align,
+            TagKind::Prefix,
+            TagKind::Dedent,
+            TagKind::Group,
+            TagKind::ConditionalContent,
+            TagKind::IndentIfGroupBreaks,
+            TagKind::Fill,
+            TagKind::Entry,
+            TagKind::LineSuffix,
+            TagKind::Labelled,
+            TagKind::TailwindClass,
+            TagKind::MarkAsRoot,
+            TagKind::HostFrame,
+            TagKind::HostPart,
+        ];
+        let tag = FormatElement::Tag;
+        for (start, content, end) in kinds.into_iter().flat_map(samples) {
+            let summarized = |tag: &Tag| {
+                !matches!(
+                    tag.flat(),
+                    FlatTag::StartOpaque | FlatTag::EndLineSuffix | FlatTag::Unsupported
+                )
+            };
+            let expect_summary = summarized(&start) && summarized(&end);
+            let label = format!("{start:?} .. {end:?}");
+
+            let mut elements = vec![
+                tag(Tag::StartGroup(Group::new().with_id(Some(id)))),
+                FormatElement::token("g"),
+                tag(Tag::EndGroup),
+                FormatElement::Line(LineMode::Hard),
+                tag(Tag::StartIndent),
+                FormatElement::token("w"),
+                FormatElement::Line(LineMode::Hard),
+                tag(Tag::StartDedent(DedentMode::Level)),
+            ];
+            let index = elements.len();
+            elements.extend([
+                tag(Tag::StartGroup(Group::new())),
+                FormatElement::token("a"),
+                tag(start),
+                FormatElement::token("b"),
+                FormatElement::Line(LineMode::SoftOrSpace),
+            ]);
+            elements.extend(content);
+            elements.extend([
+                FormatElement::token("c"),
+                tag(end),
+                FormatElement::token("d"),
+                tag(Tag::EndGroup),
+                FormatElement::Line(LineMode::Hard),
+                FormatElement::token("z"),
+                tag(Tag::EndDedent(DedentMode::Level)),
+                tag(Tag::EndIndent),
+            ]);
+            let elements = ArenaVec::from_iter_in(elements, &&allocator);
+
+            let printed = Printer::with_capacity(0, narrow_options(), &[]).print(&elements);
+            let walked = without_summaries(|| {
+                Printer::with_capacity(0, narrow_options(), &[]).print(&elements)
+            });
+            assert_eq!(
+                printed.unwrap().as_code(),
+                walked.unwrap().as_code(),
+                "{label}: printed differently by the flat summary"
+            );
+            let FormatElement::Tag(Tag::StartGroup(group)) = &elements[index] else {
+                unreachable!()
+            };
+            assert_eq!(group.flat().is_some(), expect_summary, "{label}: the group's summary");
         }
     }
 
