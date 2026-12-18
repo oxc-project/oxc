@@ -25,7 +25,7 @@ use crate::{
     output::{Output, javascript::VariantGenerator},
     schema::{
         BoxDef, CellDef, Def, EnumDef, FieldDef, MetaType, OptionDef, PointerDef, PrimitiveDef,
-        Schema, StructDef, TypeDef, TypeId, VecDef,
+        Schema, StructDef, TypeDef, TypeId, VariantDef, VecDef,
         extensions::layout::{GetLayout, GetOffset},
     },
     utils::{FxIndexMap, format_cow, number_lit, upper_case_first, write_it},
@@ -367,13 +367,16 @@ fn generate_deserializers(
         }
     }
 
+    let prelude_len = code.len();
+    let mut enum_payloads = vec![];
+
     for type_def in &schema.types {
         match type_def {
             TypeDef::Struct(struct_def) => {
                 generate_struct(struct_def, &mut code, span_type_id, estree_derive_id, schema);
             }
             TypeDef::Enum(enum_def) => {
-                generate_enum(enum_def, &mut code, estree_derive_id, schema);
+                generate_enum(enum_def, &mut code, &mut enum_payloads, estree_derive_id, schema);
             }
             TypeDef::Primitive(primitive_def) => {
                 generate_primitive(primitive_def, &mut code, schema);
@@ -396,6 +399,17 @@ fn generate_deserializers(
             }
         }
     }
+
+    // Insert `ENUM_PAYLOADS` after prelude, before deserializer functions.
+    // Its contents are only known once all enums' deserializers have been generated.
+    let enum_payloads = enum_payloads.join(", ");
+    #[rustfmt::skip]
+    let enum_payloads_decl = format!("
+        // Values of fieldless enums' variants, used by those enums' deserializers.
+        // Each enum has a contiguous range in the array, indexed by discriminant.
+        const ENUM_PAYLOADS = [{enum_payloads}];
+    ");
+    code.insert_str(prelude_len, &enum_payloads_decl);
 
     // Create deserializers with various settings, by setting `IS_TS`, `RANGE`, `LOC`, `PARENT`,
     // and `PRESERVE_PARENS` consts, and running through minifier to shake out
@@ -1128,9 +1142,13 @@ fn is_parent_free(type_def: &TypeDef, schema: &Schema) -> bool {
 }
 
 /// Generate deserialize function for an enum.
+///
+/// Values of fieldless enums' variants are appended to `enum_payloads`.
+/// See [`generate_fieldless_enum_body`].
 fn generate_enum(
     enum_def: &EnumDef,
     code: &mut String,
+    enum_payloads: &mut Vec<String>,
     estree_derive_id: DeriveId,
     schema: &Schema,
 ) {
@@ -1153,6 +1171,13 @@ fn generate_enum(
             .filter(|variant| !should_skip_enum_variant(variant))
             .collect::<Vec<_>>();
         variants.sort_by_key(|variant| variant.discriminant);
+
+        if enum_def.is_fieldless()
+            && let Some(body) =
+                generate_fieldless_enum_body(enum_def, &variants, enum_payloads, schema)
+        {
+            return body;
+        }
 
         // Hoist the single pointer load before the switch when every variant is a `Box` / `Pointer`,
         // avoiding repeated pointer loads across multiple switch arms.
@@ -1213,6 +1238,74 @@ fn generate_enum(
             {body}
         }};
     ");
+}
+
+/// Matches JS expressions which are constant primitive values:
+/// - Literals `true`, `false`, `null`, decimal numbers, and single- or double-quoted strings.
+/// - Read-only globals `undefined`, `NaN`, and `Infinity`.
+///
+/// Values in `ENUM_PAYLOADS` are evaluated once, when the module is loaded, and shared between
+/// all calls to a deserializer. So they can't be objects, can't depend on `pos`, and can't refer
+/// to other variables, which may not be initialized yet, or may change between calls.
+static PRIMITIVE_LITERAL_REGEX: Lazy<Regex> = lazy_regex!(
+    r#"(?x)^(?:
+        true | false | null | undefined | NaN | Infinity
+        | -?[0-9]+(?:\.[0-9]+)?
+        | '(?:[^'\\\n]|\\.)*'
+        | "(?:[^"\\\n]|\\.)*"
+    )$"#
+);
+
+/// Generate body of deserialize function for a fieldless enum.
+///
+/// Values of fieldless enums' variants are stored in a single `ENUM_PAYLOADS` array.
+/// Each enum has a contiguous range in the array, indexed by discriminant.
+/// The deserializer looks up the value at `offset + discriminant`, where `offset` is
+/// where the enum's range starts, e.g. `return ENUM_PAYLOADS[STATE.uint8[pos] + 22];`.
+///
+/// Appends the enum's values to `enum_payloads`.
+/// Discriminants which have no variant (or whose variant is skipped) get `null`.
+///
+/// Returns `None`, and does not alter `enum_payloads`, if any variant has a converter
+/// whose `raw_deser` is not a primitive literal (see [`PRIMITIVE_LITERAL_REGEX`]).
+fn generate_fieldless_enum_body(
+    enum_def: &EnumDef,
+    variants: &[&VariantDef],
+    enum_payloads: &mut Vec<String>,
+    schema: &Schema,
+) -> Option<String> {
+    // `variants` is sorted by discriminant
+    let max_discriminant = variants.last()?.discriminant;
+
+    let values = variants
+        .iter()
+        .map(|variant| {
+            let value = if let Some(converter_name) = &variant.estree.via {
+                let raw_deser = schema.meta_by_name(converter_name).estree.raw_deser.as_deref()?;
+                let raw_deser = raw_deser.trim();
+                if !PRIMITIVE_LITERAL_REGEX.is_match(raw_deser) {
+                    return None;
+                }
+                raw_deser.to_string()
+            } else {
+                format!("'{}'", get_fieldless_variant_value(enum_def, variant))
+            };
+            Some((variant.discriminant, value))
+        })
+        .collect::<Option<Vec<_>>>()?;
+
+    let offset = enum_payloads.len();
+    enum_payloads.resize(offset + max_discriminant as usize + 1, "null".to_string());
+    for (discriminant, value) in values {
+        enum_payloads[offset + discriminant as usize] = value;
+    }
+
+    let body = if offset == 0 {
+        "return ENUM_PAYLOADS[STATE.uint8[pos]];".to_string()
+    } else {
+        format!("return ENUM_PAYLOADS[STATE.uint8[pos] + {offset}];")
+    };
+    Some(body)
 }
 
 /// Generate deserialize function for a primitive.
