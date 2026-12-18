@@ -6,7 +6,6 @@ use crate::{PrintResult, Printed, Printer, PrinterOptions};
 
 use super::{
     FormatElement, FormatElements,
-    flat::Analyzer,
     tag::{LabelId, Tag, TagKind},
 };
 
@@ -55,49 +54,6 @@ impl<'a> Document<'a> {
     pub fn print(self, source_size_hint: usize, options: PrinterOptions) -> PrintResult<Printed> {
         let (elements, sorted_tailwind_classes) = self.into_elements_and_tailwind_classes();
         Printer::with_capacity(source_size_hint, options, &sorted_tailwind_classes).print(elements)
-    }
-}
-
-impl Document<'_> {
-    /// Sets a group's [`mode`](crate::tag::Group::mode) to [`crate::GroupMode::Propagated`] if the group contains any of:
-    /// * a group whose [`mode`](crate::tag::Group::mode) is [`crate::GroupMode::Propagated`] or [`crate::GroupMode::Expand`].
-    /// * a non-soft [line break](FormatElement::Line) whose [`LineMode::will_break()`](super::LineMode::will_break) is true.
-    /// * a multiline [FormatElement::Text] whose `TextWidth` is not marked `without_expand_parent`.
-    /// * a [FormatElement::ExpandParent]
-    ///
-    /// [`BestFitting`] elements act as expand boundaries,
-    /// meaning that the fact that a [`BestFitting`]'s content expands is not propagated past the [`BestFitting`] element.
-    ///
-    /// [`BestFitting`]: FormatElement::BestFitting
-    ///
-    /// Only for consumers of the finalized IR ([`crate::Formatted::into_final_document`]):
-    /// the printer's group analysis (`format_element/flat.rs`) run on every group up front.
-    /// Printing does not run it, the printer analyzes each group when it first reaches it.
-    ///
-    /// NOTE: How the whole-document walk left the print path
-    /// Folding it into the IR builder, by tracking groups while elements are written, did not pay off:
-    /// - #22851 tracked open groups in the buffer's `write_element` and precomputed `Interned::will_break`:
-    ///   CodSpeed regressed by about 5% on `types.ts` and `RadixUIAdoptionSection.jsx`.
-    /// - #27556 found recording per-group data while writing slower for every language than doing it in this walk.
-    /// - Precomputing `will_break` alone at intern time costs about 4-5% instructions on the same files,
-    ///   because most interned content is never queried.
-    /// - Every builder writes through `Formatter::write_element`, so any per-element check there lands on the hottest path,
-    ///   and some paths bypass it (`intern_exact`, `take_tail`, `Formatter::replace_end`, `clean_interned`, embedded and raw IR).
-    ///
-    /// What paid off instead works on the final IR, in the printer:
-    /// - The analysis of a group stops at the first element that expands it, and the groups after that point
-    ///   are analyzed when the printer gets to them, so an expanded group costs about what it did here.
-    /// - A group that does not expand is noted with a flat summary (its width and edges),
-    ///   which lets a fits measurement skip it in O(1): that is where the time comes back, not in the walk itself
-    ///   (moving the walk alone, without the skip, cost about 3% instructions on JS).
-    /// - Analyzing every group up front instead (every best fitting variant), with the same summaries,
-    ///   cost about 7% more time on JS and on YAML with `proseWrap: always` than analyzing each group when the printer reaches it:
-    ///   the difference is the content that is never printed (the variants not chosen, the content left out).
-    /// - A measurement notes the mode of every group with an id it walks into, and a conditional content before its group
-    ///   only printed because of such a note; a skip leaves the same notes as a walk (`FitsMeasurer::skip_flat_group`).
-    /// - Compare instruction counts (as CodSpeed does), not wall time.
-    pub(crate) fn propagate_expand(&self) {
-        Analyzer::default().analyze_all(self.elements);
     }
 }
 

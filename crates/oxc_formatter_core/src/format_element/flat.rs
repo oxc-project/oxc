@@ -5,12 +5,18 @@
 //!
 //! A group has a summary only if its effect is the same wherever it is measured:
 //! no line that breaks when flat, no multiline text, no line suffix (boundary), no Tailwind class,
-//! no conditional content reading another group's mode, no host/prefix tags, no first text without width.
-
-use rustc_hash::FxHashSet;
+//! no conditional content reading another group's mode or ending in another slice than it starts,
+//! no host/prefix tags, no first text without width.
+//! A tag whose effect outlives the group gives no summary either:
+//! using the summary must leave the printer as walking the group would.
+//!
+//! The printer tests check this: each prints its document with the summaries, then again without them
+//! (`without_summaries`), and requires the same output.
+//! A change to what gives a summary comes with a printer test of the IR shape it concerns,
+//! written by hand when the builders cannot write it (content that crosses an `Interned`).
 
 use super::{
-    FormatElement, Interned, LineMode, PrintMode,
+    FormatElement, LineMode, PrintMode,
     tag::{Group, Tag},
 };
 
@@ -287,6 +293,32 @@ enum Walk {
     Expands,
 }
 
+/// Analyzes a group when the printer first reaches it: whether it expands, and if not, its flat summary.
+///
+/// NOTE: How expansion left a walk over the whole document before printing
+/// Folding it into the IR builder, by tracking groups while elements are written, did not pay off:
+/// - #22851 tracked open groups in the buffer's `write_element` and precomputed `Interned::will_break`:
+///   CodSpeed regressed by about 5% on `types.ts` and `RadixUIAdoptionSection.jsx`.
+/// - #27556 found recording per-group data while writing slower for every language than doing it in that walk.
+/// - Precomputing `will_break` alone at intern time costs about 4-5% instructions on the same files,
+///   because most interned content is never queried.
+/// - Every builder writes through `Formatter::write_element`, so any per-element check there lands on the hottest path,
+///   and some paths bypass it (`intern_exact`, `take_tail`, `Formatter::replace_end`, `clean_interned`, embedded and raw IR).
+///
+/// What paid off instead works on the final IR, in the printer:
+/// - The analysis of a group stops at the first element that expands it, and the groups after that point
+///   are analyzed when the printer gets to them, so an expanded group costs about what it did in that walk.
+/// - A group that does not expand is noted with a flat summary (its width and edges),
+///   which lets a fits measurement skip it in O(1): that is where the time comes back, not in the walk itself
+///   (moving the walk alone, without the skip, cost about 3% instructions on JS).
+/// - Analyzing every group up front instead (every best fitting variant), with the same summaries,
+///   cost about 7% more time on JS and on YAML with `proseWrap: always` than analyzing each group when the printer reaches it:
+///   the difference is the content that is never printed (the variants not chosen, the content left out).
+/// - A measurement notes the mode of every group with an id it walks into, and a conditional content before its group
+///   only printed because of such a note; a skip leaves the same notes as a walk (`FitsMeasurer::skip_flat_group`).
+/// - The IR converted to a Prettier Doc (`Formatted::into_final_document`) needs no walk either:
+///   each element that expands a group converts to a `break-parent`, which Prettier propagates itself.
+/// - Compare instruction counts (as CodSpeed does), not wall time.
 #[derive(Debug, Default)]
 pub struct Analyzer<'a> {
     frames: Vec<Frame<'a>>,
@@ -327,46 +359,6 @@ impl<'a> Analyzer<'a> {
         // Unclosed
         while let Some(frame) = self.frames.pop() {
             flat = Self::end(frame, flat, None);
-        }
-    }
-
-    /// Analyzes every group in `elements` up front, in every best fitting variant too
-    /// (`Document::propagate_expand`, for consumers of the finalized IR).
-    /// This loop enters each `Interned` once; the analysis of a group still walks its content at every reference.
-    pub fn analyze_all(&mut self, elements: &'a [FormatElement<'a>]) {
-        self.analyze_slice(elements, &mut Vec::new(), &mut FxHashSet::default());
-    }
-
-    /// `parents`: the rest of each slice `slice` is nested in, outermost first.
-    fn analyze_slice(
-        &mut self,
-        slice: &'a [FormatElement<'a>],
-        parents: &mut Vec<&'a [FormatElement<'a>]>,
-        seen: &mut FxHashSet<&'a Interned<'a>>,
-    ) {
-        for (i, element) in slice.iter().enumerate() {
-            match element {
-                // Its content is not skipped when analyzed: the analysis looked into the most flat variants only
-                FormatElement::Tag(Tag::StartGroup(group)) => {
-                    if !group.is_computed() {
-                        self.analyze_group(group, &slice[i + 1..], parents.iter().rev().copied());
-                    }
-                }
-                FormatElement::Interned(content) => {
-                    if seen.insert(content) {
-                        parents.push(&slice[i + 1..]);
-                        self.analyze_slice(content, parents, seen);
-                        parents.pop();
-                    }
-                }
-                FormatElement::BestFitting(best_fitting) => {
-                    // A variant is an expand boundary: a group in it ends in it
-                    for variant in best_fitting.variants() {
-                        self.analyze_slice(variant, &mut Vec::new(), seen);
-                    }
-                }
-                _ => {}
-            }
         }
     }
 
