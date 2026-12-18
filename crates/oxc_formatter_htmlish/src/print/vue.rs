@@ -18,7 +18,7 @@ use super::{
     embed::{self, dispatch_attribute_value, write_quoted},
     format_ir,
 };
-use crate::tree::Tree;
+use crate::{rules::TemplateExpressions, tree::Tree};
 
 /// Parent→child context for a JS fragment of a Vue template,
 /// dispatched in the file's script language (`Tree::vue_script_language`).
@@ -52,7 +52,7 @@ pub enum JsInVueTemplate {
 
 /// How a Vue attribute's value is read, by its name.
 #[derive(Clone, Copy)]
-pub enum Value {
+enum Value {
     Fragment(JsInVueTemplate),
     /// `v-for`'s `aliases in source`; `None` for a value Vue does not read so.
     For(Option<VueFor>),
@@ -61,7 +61,7 @@ pub enum Value {
 }
 
 /// `None` for an attribute whose value is no JS.
-pub fn value_kind(t: &Tree<'_>, element: NodeId, attribute: &Attribute<'_>) -> Option<Value> {
+fn value_kind(t: &Tree<'_>, element: NodeId, attribute: &Attribute<'_>) -> Option<Value> {
     let source = t.source();
     let name = attribute.name.slice(source);
     let AttributeKind::Vue(directive) = &attribute.kind else {
@@ -98,10 +98,26 @@ pub fn value_kind(t: &Tree<'_>, element: NodeId, attribute: &Attribute<'_>) -> O
     })
 }
 
+/// A Vue attribute's value of JS (`vue::value_kind`), written formatted (`Some(true)`) or for the caller to print as written (`Some(false)`);
+/// `None` for no such value.
+pub fn write_value<'a>(
+    t: &'a Tree<'a>,
+    element: NodeId,
+    attribute: &Attribute<'_>,
+    raw: &'a str,
+    f: &mut HtmlishFormatter<'_, 'a>,
+) -> Option<bool> {
+    if t.rules().template_expressions != TemplateExpressions::Vue {
+        return None;
+    }
+    let kind = value_kind(t, element, attribute)?;
+    Some(write_attribute_value(t, kind, raw, f))
+}
+
 /// Writes a Vue attribute's (unescaped) `value` of `kind` formatted as JS, quoted, a `"` in it as `&quot;`;
 /// `false` when the dispatcher leaves it as written,
 /// as one ending in a line comment no line break closes (`apps/oxfmt/DIVERGENCES.md#js-in-vue-trailing-line-comment`).
-pub fn write_attribute_value<'a>(
+fn write_attribute_value<'a>(
     t: &'a Tree<'a>,
     kind: Value,
     value: &'a str,
