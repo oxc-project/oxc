@@ -19,7 +19,9 @@ use oxc_formatter_core::{
 };
 use oxc_htmlish_parser::{
     Span,
-    ast::{AstroExpressionKind, Attribute, AttributeKind, NodeId, NodeKind, Quote},
+    ast::{
+        AstroExpressionKind, Attribute, AttributeKind, NodeId, NodeKind, Quote, StartTagComment,
+    },
     js,
 };
 
@@ -129,7 +131,16 @@ fn node<'a>(t: &'a Tree<'a>, id: NodeId, s: &mut JsText<'a>, f: &mut HtmlishForm
             let shorthand = f.options().astro_allow_shorthand == Some(true);
             for attribute in &el.attributes {
                 s.push(" ");
-                // One JSX cannot read is a hole this writes (`@click="a"`, `{a}`, `` a=`b` ``, a comment),
+                // A start-tag comment is JS's (`//`, `/* */`), which JS places as it places any comment in a tag;
+                // a line comment's line break, which its span ends before, ends it there too
+                if let AttributeKind::StartTagComment(kind) = attribute.kind {
+                    s.copy(attribute.span());
+                    if kind == StartTagComment::Line {
+                        s.push("\n");
+                    }
+                    continue;
+                }
+                // One JSX cannot read is a hole this writes (`@click="a"`, `{a}`, `` a=`b` ``),
                 // and so is one this decides as in every mode: as written (`prettier-ignore-attribute`),
                 // a shorthand (`astro.allowShorthand`)
                 let ignored = is_ignored(attribute.name.slice(source));
