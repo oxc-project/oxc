@@ -199,3 +199,29 @@ type T {
 A type is a unit (AGENTS.md "Comments"): a comment after a list type's `[` prints after the whole type, as one before a closer does,
 keeping its line relation to the `[`.
 Prettier's attachment makes it the name's leading comment, glued to the `[`, with the name and closers on the next line.
+
+## string-escapes-kept
+
+- Why: uniform-rule (escapes kept as written; prettier/prettier#20801)
+- Pin: `tests/fixtures/graphql/string-escapes.graphql`
+- Conformance:
+  - `externals/prettier/graphql/string/carriage-return.graphql`
+
+```graphql
+# input
+{ f(a: "\u{1F600} \uD83D\uDE00 \u000D \u{2028} \b") }
+
+# ours
+{
+  f(a: "\u{1F600} \uD83D\uDE00 \u000D \u{2028} \b")
+}
+
+# prettier
+{
+  f(a: "😀 😀 \r <U+2028> <U+0008>")
+}
+```
+
+`oxc_formatter` (JS) and `oxc_formatter_css` keep every escape as written but the quote escapes their re-quoting touches (`'it\'s'` → `"it's"`), as Prettier's rationale states ("Prettier maintains the way your string is escaped").
+GraphQL has one quote kind, so a regular string prints as its source text.
+Prettier at the pin re-encodes the cooked value instead, printing invisible characters raw (shown as `<U+...>` above); Prettier `main` follows the rule since prettier/prettier#20801.

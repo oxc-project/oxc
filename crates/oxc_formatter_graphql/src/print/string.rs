@@ -1,11 +1,10 @@
-//! `StringValue` printing: block-string dedent (GraphQL spec `BlockStringValue`) and Prettier's re-encoding,
+//! `StringValue` printing: regular strings verbatim, block strings dedented (GraphQL spec `BlockStringValue`),
 //! see `AGENTS.md` "Strings".
 
 use std::borrow::Cow;
 
 use cow_utils::CowUtils;
 
-use oxc_allocator::StringBuilder;
 use oxc_formatter_core::{
     arena_cow_str,
     builders::{exact_line_breaks, hard_line_break, text},
@@ -18,18 +17,15 @@ use super::GraphqlFormatter;
 pub(super) fn write_string_value<'a>(sv: &StringValue<'a>, f: &mut GraphqlFormatter<'_, 'a>) {
     if sv.block {
         write_block_string(sv.value, f);
-    } else if is_verbatim(sv) {
-        // No escapes: the body cannot contain `"` or raw line terminators either,
-        // so the string round-trips verbatim, quotes included (one slice).
-        write!(f, text(sv.raw));
     } else {
-        write_escaped_string(sv.value, f);
+        // Escapes are kept as written, quotes included (one slice).
+        write!(f, text(sv.raw));
     }
 }
 
 /// Whether [write_string_value] prints `sv` as its raw source text.
 pub(super) fn is_verbatim(sv: &StringValue<'_>) -> bool {
-    !sv.block && !sv.raw.contains('\\')
+    !sv.block
 }
 
 /// Block string: cook per the GraphQL `BlockStringValue` algorithm, re-escape `"""`,
@@ -132,29 +128,4 @@ fn split_lines(value: &str) -> Vec<&str> {
 
 fn leading_whitespace_len(line: &str) -> usize {
     line.bytes().take_while(|&b| b == b' ' || b == b'\t').count()
-}
-
-/// Regular string with escapes: the cooked value re-encoded the Prettier way
-/// (`"` and `\` escaped, newline as `\n`, everything else verbatim).
-fn write_escaped_string<'a>(value: &'a str, f: &mut GraphqlFormatter<'_, 'a>) {
-    write!(f, "\"");
-    if !value.bytes().any(|b| matches!(b, b'"' | b'\\' | b'\n' | b'\r')) {
-        if !value.is_empty() {
-            write!(f, text(value));
-        }
-        write!(f, "\"");
-        return;
-    }
-
-    let mut out = StringBuilder::with_capacity_in(value.len() + 2, f.allocator());
-    for c in value.chars() {
-        match c {
-            '"' => out.push_str("\\\""),
-            '\\' => out.push_str("\\\\"),
-            '\n' => out.push_str("\\n"),
-            '\r' => out.push_str("\\r"),
-            _ => out.push(c),
-        }
-    }
-    write!(f, [text(out.into_str()), "\""]);
 }

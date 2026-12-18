@@ -12,7 +12,7 @@
 | css | 133/157 | 84.71% | 1 |  | 22 | 1 |  |  |
 | scss | 76/104 | 73.08% | 6 | 1 | 21 |  |  |  |
 | less | 223/252 | 88.49% | 2 | 3 | 24 |  |  |  |
-| graphql | 116/116 | 100.00% |  |  |  |  |  |  |
+| graphql | 115/116 | 99.14% |  |  | 1 |  |  |  |
 | yaml | 1007/1022 | 98.53% |  |  | 15 |  |  |  |
 | markdown | 1341/1352 | 99.19% | 2 |  | 9 |  |  |  |
 | html | 154/166 | 92.77% | 11 |  | 1 |  |  |  |
@@ -535,6 +535,13 @@
   - crates/oxc_formatter_css/DIVERGENCES.md#grammar-owner-rejected
 - externals/prettier/less/parens/parens.less: Syntax error: expect token `;`, but found `{`
   - crates/oxc_formatter_css/DIVERGENCES.md#grammar-owner-rejected
+
+## graphql
+
+### Differs from Prettier
+
+- externals/prettier/graphql/string/carriage-return.graphql (💥, 82.35%)
+  - crates/oxc_formatter_graphql/DIVERGENCES.md#string-escapes-kept
 
 ## yaml
 
