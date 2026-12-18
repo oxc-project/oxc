@@ -72,7 +72,7 @@ the dialect's own syntax formats, a part of it another formatter lays out includ
 | Vue     | HTML's, and the blocks that are no markup, `{{ }}` and directive values    |
 | Angular | HTML's, and `{{ }}`, bindings, block parameters and `@let` values          |
 | Astro   | `<script>` / `<style>` bodies, `style` / `on*` values                      |
-| Svelte  | `<script>` / `<style>` bodies                                              |
+| Svelte  | `<script>` / `<style>` bodies, `<script generics>` values                  |
 
 A host asks the session (`FormatSession::formats_embedded_languages`), not whether a dispatcher is installed, which it is under `off` too.
 Astro's frontmatter, `{}` and its `jsx` template are its own language, whose code is JS: they format under `off`, and only `astroSkipFrontmatter` leaves the frontmatter as written.

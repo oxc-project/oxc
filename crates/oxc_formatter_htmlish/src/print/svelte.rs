@@ -65,6 +65,8 @@ pub enum JsInSvelte {
     Parameters,
     /// A snippet's type parameters, inside the angle brackets the host prints.
     TypeParameters,
+    /// A root `<script generics="…">`'s value, type parameters as Vue's `<script generic>` (`vue::Value`), in a `"`-quoted value.
+    ScriptGenerics,
 }
 
 /// Writes `span`'s code, laid out by JS as `part`, as written with no dispatcher.
@@ -99,6 +101,11 @@ fn write_code<'a>(t: &'a Tree<'a>, span: Span, part: JsInSvelte, f: &mut Htmlish
         }
         Err(err) => f.context_mut().set_syntax_error(err),
     }
+}
+
+/// A root `<script generics>`, whose value is type parameters, formatted as Vue's `<script generic>` (`JsInSvelte::ScriptGenerics`).
+pub fn is_script_generics(t: &Tree<'_>, element: NodeId, name: &str) -> bool {
+    name == "generics" && t.is_svelte_root_block(element) && t.tag(element) == "script"
 }
 
 /// The opening marker of a tag that renders where it is, which text glued before it may print (`tag.rs`).
