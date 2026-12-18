@@ -8,7 +8,7 @@ use oxc_allocator::{ArenaVec, StringBuilder};
 use oxc_diagnostics::OxcDiagnostic;
 use oxc_formatter_core::{
     DispatchRequest, DispatchResponse, EmbeddedIr, Format, FormatElement, FormatOptions, InputKind,
-    Preformatted, SourceRun,
+    Preformatted, SourceRun, any_text_in_ir,
     builders::{
         embedded_root, exact_line_breaks, expand_parent, group, soft_line_indent_or_space,
         soft_space_or_block_indent, space, text,
@@ -154,11 +154,17 @@ pub fn write_attribute_value<'a>(
     let Some(ir) = dispatch_value(language, parent_context, value, f) else {
         return false;
     };
-    // `laid_out_quote`'s rule (`spec::preferred_quote`) on what the child printed
+    // `laid_out_quote`'s rule (`spec::preferred_quote`) on the quotes the child printed.
+    // Ceiling: `any_text_in_ir` visits every `BestFitting` variant, so a quote in one counts once per variant
+    // and may tip the choice to the quote needing more entities (valid HTML still);
+    // counting only what the printer prints (a variant once) would take a walk of its own in `oxc_formatter_core`
     let (ir, quote) = if prefers_single_quote(f) {
-        let (mut single, mut double) = (0, 0);
-        count_quotes(&ir, &mut single, &mut double);
-        if single > double {
+        let mut quotes = String::new();
+        any_text_in_ir(&ir, &mut |text| {
+            quotes.extend(text.chars().filter(|c| matches!(c, '\'' | '"')));
+            false
+        });
+        if spec::preferred_quote(&quotes, b'\'') == b'"' {
             // A JS child laid its strings out for `'` (`JsInHtmlEventHandler`): again for `"`, rare
             let again = parent_context
                 .downcast_ref::<JsInHtmlEventHandler>()
@@ -237,31 +243,6 @@ fn dispatch_value<'a>(
         return None;
     }
     dispatch_fragment_ir(f, language, value, Some(parent_context))
-}
-
-/// Counts the quotes the printer prints of `ir` into `single` and `double`:
-/// a `BestFitting` by its first variant, its variants laying out the same content.
-fn count_quotes(ir: &[FormatElement<'_>], single: &mut usize, double: &mut usize) {
-    for element in ir {
-        match element {
-            FormatElement::Text { text, .. } | FormatElement::Token { text } => {
-                for byte in text.as_str().bytes() {
-                    match byte {
-                        b'\'' => *single += 1,
-                        b'"' => *double += 1,
-                        _ => {}
-                    }
-                }
-            }
-            FormatElement::BestFitting(best_fitting) => {
-                if let Some(first) = best_fitting.variants().first() {
-                    count_quotes(first, single, double);
-                }
-            }
-            FormatElement::Interned(interned) => count_quotes(interned, single, double),
-            _ => {}
-        }
-    }
 }
 
 /// `ir` with every `quote` in its texts escaped, for a value printed in it.
