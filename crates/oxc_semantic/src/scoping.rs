@@ -611,7 +611,7 @@ impl Scoping {
                     let name = name.clone_in(allocator);
                     let symbol_id = self.symbol_table.push(span, flags, scope_id, node_id);
                     cell.symbol_names.push(name);
-                    cell.resolved_references.push(ArenaVec::new_in(&allocator));
+                    cell.resolved_references.push(ArenaVec::with_capacity_in(2, &allocator));
                     entry.insert_with_key(name, symbol_id);
                     Ok(symbol_id)
                 }
