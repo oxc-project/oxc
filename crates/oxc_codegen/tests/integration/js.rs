@@ -773,14 +773,11 @@ fn pure_comment() {
     test_same(
         "/* #__PURE__ -- @preserve */ pureOperation();\n", // rolldown#9408
     );
-    test(
-        "const foo /* #__PURE__ */ = pureOperation();",
-        "const foo = pureOperation();\n/* #__PURE__ */\n",
-    );
+    test("const foo /* #__PURE__ */ = pureOperation();", "const foo = pureOperation();\n"); // INVALID: "=" not allowed after annotation
 
     test("/* @__PURE__ */ (foo());", "/* @__PURE__ */ foo();\n");
     test("/* @__PURE__ */ (new Foo());\n", "/* @__PURE__ */ new Foo();\n");
-    test("/*#__PURE__*/ (foo(), bar());", "foo(), bar();\n/*#__PURE__*/\n");
+    test("/*#__PURE__*/ (foo(), bar());", "foo(), bar();\n"); // INVALID, there is a comma expression in the parentheses
 
     test_same("/* @__PURE__ */ a.b().c.d();\n");
     // PURE applies to the innermost call; codegen wraps to keep the annotation on the call.
@@ -800,11 +797,16 @@ fn pure_comment() {
 
 #[test]
 fn unapplied_annotation_comments() {
-    test("/* #__PURE__ */ function foo() {}\n", "function foo() {}\n/* #__PURE__ */\n");
-    test("/* #__NO_SIDE_EFFECTS__ */ value;\n", "value;\n/* #__NO_SIDE_EFFECTS__ */\n");
+    // Unapplied annotations are dropped, as Rollup does: reprinted, they could apply to
+    // another node once the parentheses that blocked them are gone.
+    test("/* #__PURE__ */ function foo() {}\n", "function foo() {}\n");
+    test("/* #__NO_SIDE_EFFECTS__ */ value;\n", "value;\n");
+
+    // A misplaced `@__NO_SIDE_EFFECTS__` comment sharing the call site's `attached_to`
+    // is dropped without replacing the valid pure-call annotation.
     test(
         "/* @__PURE__ */ /* @__NO_SIDE_EFFECTS__ */ pureOperation();\n",
-        "/* @__PURE__ */ pureOperation();\n/* @__NO_SIDE_EFFECTS__ */\n",
+        "/* @__PURE__ */ pureOperation();\n",
     );
 }
 

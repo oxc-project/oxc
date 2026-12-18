@@ -1049,24 +1049,18 @@ delete /* @__PURE__ */ (() => {})();",
 
     /// <https://github.com/oxc-project/oxc/issues/20334>
     #[test]
-    fn preserve_unapplied_annotations_without_applying_them() {
+    fn drop_not_applied_annotations() {
         let cases = [
-            ("/*#__PURE__*/ (a(), b())", "a(), b();\n/*#__PURE__*/\n"),
-            ("x = /*#__PURE__*/ 1", "x = 1;\n/*#__PURE__*/\n"),
-            ("/*#__PURE__*/ function f(){}", "function f() {}\n/*#__PURE__*/\n"),
-            ("/*#__PURE__*/ x; /*#__PURE__*/ a()", "x;\n/*#__PURE__*/ a();\n/*#__PURE__*/\n"),
+            ("/*#__PURE__*/ (a(), b())", "a(), b();\n"),
+            ("x = /*#__PURE__*/ 1", "x = 1;\n"),
+            ("/*#__PURE__*/ function f(){}", "function f() {}\n"),
+            ("/*#__PURE__*/ x; /*#__PURE__*/ a()", "x;\n/*#__PURE__*/ a();\n"),
             ("/*#__PURE__*/ a()", "/*#__PURE__*/ a();\n"),
             ("(/*#__PURE__*/ a()).b", "(/*#__PURE__*/ a()).b;\n"),
-            ("/*#__NO_SIDE_EFFECTS__*/ (a(), b())", "a(), b();\n/*#__NO_SIDE_EFFECTS__*/\n"),
-            (
-                "/*#__NO_SIDE_EFFECTS__*/ let f = () => {}",
-                "let f = () => {};\n/*#__NO_SIDE_EFFECTS__*/\n",
-            ),
+            ("/*#__NO_SIDE_EFFECTS__*/ (a(), b())", "a(), b();\n"),
+            ("/*#__NO_SIDE_EFFECTS__*/ let f = () => {}", "let f = () => {};\n"),
             // Without its `as`, the function expression would take the annotation.
-            (
-                "/*#__NO_SIDE_EFFECTS__*/ (function f() {} as any)",
-                "(function f() {}) as any;\n/*#__NO_SIDE_EFFECTS__*/\n",
-            ),
+            ("/*#__NO_SIDE_EFFECTS__*/ (function f() {} as any)", "(function f() {}) as any;\n"),
             (
                 "/*#__NO_SIDE_EFFECTS__*/ function f() {}",
                 "/*#__NO_SIDE_EFFECTS__*/\nfunction f() {}\n",
@@ -1081,6 +1075,52 @@ delete /* @__PURE__ */ (() => {})();",
                 applied_annotations(&codegen(source)),
                 "for source: {source}"
             );
+        }
+    }
+
+    #[test]
+    fn unapplied_annotations_do_not_affect_the_next_module() {
+        for (source, entry) in [
+            ("/*#__PURE__*/ globalThis.foo;", "console.log('must stay');"),
+            (
+                "/* #__NO_SIDE_EFFECTS__ */ globalThis.foo;",
+                "function run(){ console.log('must stay') } run();",
+            ),
+        ] {
+            let dependency = codegen(source);
+            assert_eq!(applied_annotations(&format!("{dependency}\n{entry}")), 0, "{dependency}");
+        }
+    }
+
+    #[test]
+    fn cleared_annotations_do_not_affect_the_next_module() {
+        use oxc_ast::ast::{Expression, Statement};
+        use oxc_codegen::Codegen;
+
+        let allocator = Allocator::default();
+        let source = "/* @__NO_SIDE_EFFECTS__ */ function local(){return 1} eval('local = () => console.log(123)'); /* #__PURE__ */ local();";
+        let mut program = Source::from_str(source, SourceType::mjs(), &allocator).parse().program;
+        let Statement::FunctionDeclaration(function) = &mut program.body[0] else { unreachable!() };
+        assert!(function.pure);
+        function.pure = false;
+        let Statement::ExpressionStatement(stmt) = &mut program.body[2] else { unreachable!() };
+        let Expression::CallExpression(call) = &mut stmt.expression else { unreachable!() };
+        assert!(call.pure);
+        call.pure = false;
+
+        for minify in [false, true] {
+            let mut options = crate::default_options();
+            options.minify = minify;
+            let dependency = Codegen::new().with_options(options).build(&program).code;
+            for entry in
+                ["console.log('must stay');", "function run(){ console.log('entry') } run();"]
+            {
+                assert_eq!(
+                    applied_annotations(&format!("{dependency}\n{entry}")),
+                    0,
+                    "{dependency}"
+                );
+            }
         }
     }
 
