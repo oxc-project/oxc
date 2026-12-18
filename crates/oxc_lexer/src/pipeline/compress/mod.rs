@@ -3,10 +3,9 @@ use std::{mem::MaybeUninit, slice};
 use oxc_simd::{Cpu, DynCpu, cpu_multiversion};
 use oxc_span::Span;
 
-use crate::{
-    PAD,
-    token::{SPAN_SENTINELS, TokenKind, debug_assert_kind_bytes, tk},
-};
+#[cfg(not(target_arch = "wasm32"))]
+use crate::PAD;
+use crate::token::{SPAN_SENTINELS, TokenKind, debug_assert_kind_bytes, tk};
 
 use crate::pipeline::{bitmap::Bitmap, kinds::Kinds, lanes::Lanes, lex::Lex};
 
@@ -40,18 +39,48 @@ pub fn compress(
     cpu: impl Cpu,
 ) -> usize {
     let Lex { src, bitmaps, kinds, .. } = lex;
-    // Can't wrap: n + PAD fits in the source slice, and SPAN_SENTINELS is small.
-    let capacity = src.len() + PAD + SPAN_SENTINELS;
-    out_kinds.clear();
-    out_kinds.reserve(capacity);
-    out_spans.clear();
-    out_spans.reserve(capacity);
+    let block_count = src.block_count();
+
+    // On wasm32, linear memory never shrinks once grown. Count the exact staged
+    // token upper bound from `token_start` instead of reserving `9 * src.len()`
+    // bytes with geometric doubling.
+    #[cfg(target_arch = "wasm32")]
+    {
+        let mut staged = 0usize;
+        for blk in 0..block_count {
+            staged += bitmaps.token_start.block(blk, cpu).count_ones() as usize;
+        }
+        let capacity = staged + SPAN_SENTINELS;
+        out_kinds.clear();
+        out_spans.clear();
+        if out_kinds.capacity() < capacity {
+            *out_kinds = Vec::new();
+        }
+        if out_spans.capacity() < capacity {
+            *out_spans = Vec::new();
+        }
+        if out_kinds.capacity() < capacity {
+            out_kinds.reserve_exact(capacity);
+        }
+        if out_spans.capacity() < capacity {
+            out_spans.reserve_exact(capacity);
+        }
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        // Can't wrap: n + PAD fits in the source slice, and SPAN_SENTINELS is small.
+        let capacity = src.len() + PAD + SPAN_SENTINELS;
+        out_kinds.clear();
+        out_kinds.reserve(capacity);
+        out_spans.clear();
+        out_spans.reserve(capacity);
+    }
+
     let spans = out_spans.spare_capacity_mut();
     let sig_kinds = kind_slots(out_kinds.spare_capacity_mut());
     let mut c = 0usize;
     let mut w = 0usize;
     let mut b = 0usize;
-    let block_count = src.block_count();
     while b < block_count {
         let b1 = (b + STAGE_BLOCKS).min(block_count);
         let (pos, kind) = (&mut stage_pos[c..], &mut stage_kind[c..]);
