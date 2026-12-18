@@ -27,6 +27,8 @@ pub struct DialectRules {
     /// so an element of those and no whitespace keeps its edges glued (DIVERGENCES.md#comment-only-element-edges);
     /// `jsx` drops the line breaks printed there.
     pub empty_slot_counts_as_comment: bool,
+    /// What the compiler leaves out of the markup where it is written.
+    pub left_out: LeftOut,
 
     // Names: how they match and print
     /// Known attribute names match case-insensitively (Prettier's HTML parser lowercases them;
@@ -96,6 +98,19 @@ pub enum LoneWhitespace {
     Dropped,
 }
 
+/// What a dialect's compiler leaves out of the markup where it is written ([`DialectRules::left_out`]):
+/// a whitespace with only that up to one edge of its parent, one at least, renders nothing
+/// (`is_edge_whitespace` in `@astrojs/compiler-rs`: `<b><i>x</i> <style>…</style></b>` renders `<b><i>x</i></b>`).
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum LeftOut {
+    /// None (all but Astro).
+    Nothing,
+    /// An extracted `<style>` (Astro's `none`).
+    Styles,
+    /// An extracted `<style>`, a hoisted `<script>`, a comment (Astro's `jsx` and `html`).
+    StylesScriptsComments,
+}
+
 impl DialectRules {
     /// `sfc`: a Vue file read as a single-file component, not as HTML.
     /// `standalone`: a file of its own, not a part embedded in another language.
@@ -122,6 +137,11 @@ impl DialectRules {
                 || (variant == HtmlishVariant::Vue && !sfc),
             empty_slot_counts_as_comment: variant == HtmlishVariant::Astro
                 && compress_html != AstroCompressHtml::Jsx,
+            left_out: match (variant, compress_html) {
+                (HtmlishVariant::Astro, AstroCompressHtml::None) => LeftOut::Styles,
+                (HtmlishVariant::Astro, _) => LeftOut::StylesScriptsComments,
+                _ => LeftOut::Nothing,
+            },
             expression_markup_as_html: variant == HtmlishVariant::Astro
                 && compress_html != AstroCompressHtml::Jsx,
             js_script_language: if variant == HtmlishVariant::Astro { "tsx" } else { "js" },
