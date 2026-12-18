@@ -1104,7 +1104,7 @@ impl<'a, C: ParserConfig> ParserImpl<'a, C> {
         let hashbang = self.parse_hashbang();
         self.ctx |= Context::TopLevel;
         let (directives, statements) =
-            self.parse_directives_and_statements(/* in_ts_namespace_body */ false);
+            self.parse_directives_and_statements(StatementContext::Program);
 
         let span = Span::new(0, self.source_text.len() as u32);
         Program::new(

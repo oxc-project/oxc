@@ -537,7 +537,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             self.eat(Kind::With).then(|| self.parse_ts_module_declaration_attributes());
         let body = if self.at(Kind::LCurly) {
             // External module body (`declare module "x" {}`); `import`/`export` are allowed here.
-            let block = self.parse_ts_module_block(/* in_ts_namespace_body */ false);
+            let block = self.parse_ts_module_block(StatementContext::TSModule);
             Some(self.alloc(block))
         } else {
             self.asi();
@@ -611,9 +611,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
 
     /// Validate a statement that appears directly in an *internal* namespace body
     /// (`namespace N {}` / `module N {}`). Module-referencing `import`/`export` forms are not
-    /// permitted there. Called inline from `parse_statement_list_item` while `Context::TsNamespace`
-    /// is set, so the body is never iterated a second time. External modules
-    /// (`declare module "x" {}`) never set the flag, so they remain unrestricted.
+    /// permitted there. External modules (`declare module "x" {}`) remain unrestricted.
     pub(crate) fn check_namespace_body_statement(&mut self, stmt: &Statement<'a>) {
         match stmt {
             Statement::ExportDefaultDeclaration(decl) => {
@@ -660,13 +658,12 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         }
     }
 
-    fn parse_ts_module_block(&mut self, in_ts_namespace_body: bool) -> TSModuleBlock<'a> {
+    fn parse_ts_module_block(&mut self, stmt_ctx: StatementContext) -> TSModuleBlock<'a> {
         let start = self.cur_start();
         self.expect(Kind::LCurly);
         // Remove TopLevel context for module block
-        let (directives, statements) = self.context_remove(Context::TopLevel, |p| {
-            p.parse_directives_and_statements(in_ts_namespace_body)
-        });
+        let (directives, statements) =
+            self.context_remove(Context::TopLevel, |p| p.parse_directives_and_statements(stmt_ctx));
         self.expect(Kind::RCurly);
         TSModuleBlock::new(self.end_span(start), directives, statements, self)
     }
@@ -692,7 +689,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         } else {
             // Internal namespace body — validate each statement inline as it is parsed
             // (see `check_namespace_body_statement`), avoiding a second pass over the body.
-            let block = self.parse_ts_module_block(/* in_ts_namespace_body */ true);
+            let block = self.parse_ts_module_block(StatementContext::TSNamespace);
             TSNamespaceDeclarationBody::TSModuleBlock(self.alloc(block))
         };
         self.verify_modifiers(
@@ -720,7 +717,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         self.expect(Kind::Global);
         let keyword_span = self.end_span(keyword_start);
 
-        let body = self.parse_ts_module_block(/* in_ts_namespace_body */ false);
+        let body = self.parse_ts_module_block(StatementContext::TSModule);
 
         self.verify_modifiers(
             modifiers,
