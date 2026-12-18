@@ -113,9 +113,25 @@ fn write_code<'a>(t: &'a Tree<'a>, span: Span, part: JsInSvelte, f: &mut Htmlish
     }
 }
 
-/// A root `<script generics>`, whose value is type parameters, formatted as Vue's `<script generic>` (`JsInSvelte::ScriptGenerics`).
-pub fn is_script_generics(t: &Tree<'_>, element: NodeId, name: &str) -> bool {
-    name == "generics" && t.is_svelte_root_block(element) && t.tag(element) == "script"
+/// A root `<script generics>`'s value, type parameters formatted as Vue's `<script generic>` (`JsInSvelte::ScriptGenerics`),
+/// written formatted (`Some(true)`) or for the caller to print as written (`Some(false)`); `None` for any other value.
+pub fn write_value<'a>(
+    t: &'a Tree<'a>,
+    element: NodeId,
+    name: &str,
+    raw: &'a str,
+    f: &mut HtmlishFormatter<'_, 'a>,
+) -> Option<bool> {
+    (name == "generics" && t.is_svelte_root_block(element) && t.tag(element) == "script").then(
+        || {
+            super::embed::write_attribute_value(
+                t.svelte_script_language(),
+                &JsInSvelte::ScriptGenerics,
+                raw,
+                f,
+            )
+        },
+    )
 }
 
 /// The opening marker of a tag that renders where it is, which text glued before it may print (`tag.rs`).

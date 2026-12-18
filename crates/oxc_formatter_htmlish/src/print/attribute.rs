@@ -17,10 +17,7 @@ use oxc_formatter_core::{
 };
 use oxc_htmlish_parser::{
     Span,
-    ast::{
-        AngularAttribute, Attribute, AttributeKind, ElementKind, NodeId, NodeKind, Quote,
-        StartTagComment,
-    },
+    ast::{Attribute, AttributeKind, ElementKind, NodeId, NodeKind, Quote, StartTagComment},
 };
 
 use super::{
@@ -29,15 +26,11 @@ use super::{
         CssInHtmlStyleAttribute, JsInHtmlEventHandler, is_event_handler, laid_out_quote,
         plain_quote, prefers_single_quote, write_attribute_value, write_quoted_in,
     },
-    format_with,
-    svelte::{self, JsInSvelte},
+    format_with, svelte,
     tag::opening_end_borrowed,
     vue,
 };
-use crate::{
-    rules::TemplateExpressions,
-    tree::{Tree, collapse_whitespace},
-};
+use crate::tree::{Tree, collapse_whitespace};
 
 /// `<!-- prettier-ignore-attribute -->` right before the element: the attribute names it lists (all when none),
 /// which print as written.
@@ -154,14 +147,35 @@ pub(super) fn is_line_comment(attribute: &Attribute<'_>) -> bool {
     matches!(attribute.kind, AttributeKind::StartTagComment(StartTagComment::Line))
 }
 
-/// An attribute of `element`, named `name`, whose value [`write_attribute`] formats in its language or by a rule of its own
-/// (not `class`, whose names it only collapses: [`class_names`]); the same list as its branches, kept in step.
-pub(super) fn formats_value(t: &Tree<'_>, element: NodeId, name: &str) -> bool {
+/// How [`write_attribute`] formats a value: in its language or by a rule of its own
+/// (not `class`, whose names it only collapses: [`class_names`]).
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum ValueRule {
+    Style,
+    Handler,
+    Srcset,
+    Allow,
+}
+
+/// The rule for attribute `name` of `element`, `None` for a value printed as written.
+fn value_rule(t: &Tree<'_>, element: NodeId, name: &str) -> Option<ValueRule> {
     let is = |known| t.attribute_is(name, known);
-    is("style")
-        || is_event_handler(name)
-        || (is("srcset") && matches!(t.tag(element), "img" | "source"))
-        || (is("allow") && t.tag(element) == "iframe")
+    if is("style") {
+        Some(ValueRule::Style)
+    } else if is_event_handler(name) {
+        Some(ValueRule::Handler)
+    } else if is("srcset") && matches!(t.tag(element), "img" | "source") {
+        Some(ValueRule::Srcset)
+    } else if is("allow") && t.tag(element) == "iframe" {
+        Some(ValueRule::Allow)
+    } else {
+        None
+    }
+}
+
+/// An attribute of `element`, named `name`, whose value [`write_attribute`] formats ([`ValueRule`]).
+pub(super) fn formats_value(t: &Tree<'_>, element: NodeId, name: &str) -> bool {
+    value_rule(t, element, name).is_some()
 }
 
 /// A class list's names one space apart, split at ASCII whitespace only (DIVERGENCES.md#class-ascii-whitespace);
@@ -230,52 +244,10 @@ pub(super) fn write_attribute<'a>(
         return;
     }
     let raw = unescaped(value, f);
-    // A Vue attribute whose value is JS prints as written where it does not format (as Prettier does)
-    if t.rules().template_expressions == TemplateExpressions::Vue
-        && let Some(kind) = vue::value_kind(t, element, attribute)
-    {
-        if !vue::write_attribute_value(t, kind, raw, f) {
-            write_quoted_value(raw, written(raw), f);
-        }
-        return;
-    }
-    if svelte::is_script_generics(t, element, name) {
-        if !write_attribute_value(t.svelte_script_language(), &JsInSvelte::ScriptGenerics, raw, f) {
-            write_quoted_value(raw, written(raw), f);
-        }
-        return;
-    }
-    // An Angular binding's or action's value prints as written where it does not format (as Prettier does)
-    let formatted = match &attribute.kind {
-        // No code, which a binding reads alike however much whitespace (an action reports it)
-        AttributeKind::Angular(AngularAttribute::Property(..) | AngularAttribute::TwoWay(..))
-            if raw.trim_ascii().is_empty() =>
-        {
-            write!(f, "\"\"");
-            Some(true)
-        }
-        AttributeKind::Angular(kind @ AngularAttribute::Property(expression, _)) => {
-            let tailwind = t
-                .tailwind()
-                .is_some_and(|tailwind| tailwind.binds(kind.target(attribute.name).slice(source)));
-            Some(angular::write_binding(expression.as_deref(), raw, tailwind, f))
-        }
-        // A two-way binding's value reads as a property binding's
-        AttributeKind::Angular(AngularAttribute::TwoWay(expression, _)) => {
-            Some(angular::write_binding(expression.as_deref(), raw, false, f))
-        }
-        AttributeKind::Angular(AngularAttribute::Event(action, _)) => {
-            Some(angular::write_action(action.as_deref(), f))
-        }
-        AttributeKind::Angular(AngularAttribute::Template(bindings)) => Some(
-            angular::write_template_bindings(bindings.as_deref().map(|b| b.as_slice()), raw, f),
-        ),
-        AttributeKind::Angular(AngularAttribute::Interpolation(interpolations)) => Some(
-            !t.keeps_angular_value(element, attribute)
-                && angular::write_value_interpolations(attribute, interpolations, f),
-        ),
-        _ => None,
-    };
+    // A dialect's value of code prints as written where it does not format (as Prettier prints Vue's and Angular's)
+    let formatted = vue::write_value(t, element, attribute, raw, f)
+        .or_else(|| svelte::write_value(t, element, name, raw, f))
+        .or_else(|| angular::write_value(t, element, attribute, raw, f));
     if let Some(formatted) = formatted {
         if !formatted {
             write_quoted_value(raw, written(raw), f);
@@ -294,21 +266,18 @@ pub(super) fn write_attribute<'a>(
     let reformat = embedded_in.is_none() && !value.contains("{{");
     // Out here to outlive the `&dyn Any` below
     let handler = JsInHtmlEventHandler { single_quoted: prefers_single_quote(f) };
-    let embedded = if !reformat || !t.rules().formats_style_and_handler_values {
-        None
-    } else if is("style") {
-        Some(("css", &CssInHtmlStyleAttribute as &dyn Any))
-    } else if is_event_handler(name) {
-        Some(("js", &handler as &dyn Any))
-    } else {
-        None
+    let rule = value_rule(t, element, name);
+    let embedded = match rule {
+        _ if !reformat || !t.rules().formats_style_and_handler_values => None,
+        Some(ValueRule::Style) => Some(("css", &CssInHtmlStyleAttribute as &dyn Any)),
+        Some(ValueRule::Handler) => Some(("js", &handler as &dyn Any)),
+        _ => None,
     };
     if let Some((language, parent_context)) = embedded
         && write_attribute_value(language, parent_context, raw, f)
     {
         return;
     }
-    let tag = t.tag(element);
     // A class list that collapses to nothing prints as written;
     // the names are split at ASCII whitespace only (DIVERGENCES.md#class-ascii-whitespace).
     if class
@@ -322,12 +291,11 @@ pub(super) fn write_attribute<'a>(
             let quoted = quote_str(quote);
             write!(f, [text(quoted), text(escape_quote(names, quote, f)), text(quoted)]);
         }
-    } else if is("srcset")
-        && matches!(tag, "img" | "source")
+    } else if rule == Some(ValueRule::Srcset)
         && let Some(candidates) = parse_srcset(raw, f.allocator())
     {
         write_srcset(&candidates, laid_out_quote(raw, f), f);
-    } else if is("allow") && tag == "iframe" && reformat {
+    } else if rule == Some(ValueRule::Allow) && reformat {
         write_permissions_policy(raw, f);
     } else {
         write_quoted_value(raw, written(raw), f);

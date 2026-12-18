@@ -18,9 +18,9 @@ use oxc_formatter_core::{
 use oxc_htmlish_parser::{
     Span,
     ast::{
-        AngularAction, AngularBlock, AngularBlockKind, AngularBlockParameterKind, AngularCode,
-        AngularExpression, AngularLetDeclaration, AngularNestedPipe, AngularTemplateBinding,
-        AngularValueInterpolation, Attribute,
+        AngularAction, AngularAttribute, AngularBlock, AngularBlockKind, AngularBlockParameterKind,
+        AngularCode, AngularExpression, AngularLetDeclaration, AngularNestedPipe,
+        AngularTemplateBinding, AngularValueInterpolation, Attribute, AttributeKind, NodeId,
     },
 };
 
@@ -29,7 +29,7 @@ use super::{
     attribute::{quoted_piece, unescaped},
     embed, format_ir, format_once, format_with,
 };
-use crate::context::HtmlishFormatContext;
+use crate::{context::HtmlishFormatContext, tree::Tree};
 
 mod block;
 
@@ -130,9 +130,50 @@ pub fn format_interpolation<'a>(
     Some(Parts::dispatch(expression?, part, f)?.format())
 }
 
+/// An Angular binding's, action's or interpolated value, written formatted (`Some(true)`)
+/// or for the caller to print as written (`Some(false)`), as Prettier prints one that does not format; `None` for no such value.
+pub fn write_value<'a>(
+    t: &'a Tree<'a>,
+    element: NodeId,
+    attribute: &'a Attribute<'a>,
+    raw: &'a str,
+    f: &mut HtmlishFormatter<'_, 'a>,
+) -> Option<bool> {
+    let AttributeKind::Angular(kind) = &attribute.kind else { return None };
+    Some(match kind {
+        // No code, which a binding reads alike however much whitespace (an action reports it)
+        AngularAttribute::Property(..) | AngularAttribute::TwoWay(..)
+            if raw.trim_ascii().is_empty() =>
+        {
+            write!(f, "\"\"");
+            true
+        }
+        AngularAttribute::Property(expression, _) => {
+            let tailwind = t.tailwind().is_some_and(|tailwind| {
+                tailwind.binds(kind.target(attribute.name).slice(t.source()))
+            });
+            write_binding(expression.as_deref(), raw, tailwind, f)
+        }
+        // A two-way binding's value reads as a property binding's
+        AngularAttribute::TwoWay(expression, _) => {
+            write_binding(expression.as_deref(), raw, false, f)
+        }
+        AngularAttribute::Event(action, _) => write_action(action.as_deref(), f),
+        AngularAttribute::Template(bindings) => {
+            write_template_bindings(bindings.as_deref().map(|b| b.as_slice()), raw, f)
+        }
+        AngularAttribute::Interpolation(interpolations) => {
+            !t.keeps_angular_value(element, attribute)
+                && write_value_interpolations(attribute, interpolations, f)
+        }
+        // `i18n` / `i18n-x`, a translation marker whose value is HTML's
+        AngularAttribute::I18n => return None,
+    })
+}
+
 /// Writes a binding's (unescaped) `value` formatted, quoted; `false` to print it as written.
 /// `tailwind_classes`: its strings are Tailwind classes.
-pub fn write_binding<'a>(
+fn write_binding<'a>(
     expression: Option<&AngularExpression<'_>>,
     value: &'a str,
     tailwind_classes: bool,
@@ -160,7 +201,7 @@ pub fn write_binding<'a>(
 /// Writes an action's (`(a)`'s) statements formatted, quoted, `; ` between them (none after the last, which Angular reads alike),
 /// each on a line of its own when they break; `false` to print it as written.
 /// An object or an array does not hug the quotes (as Prettier prints it).
-pub fn write_action(action: Option<&AngularAction<'_>>, f: &mut HtmlishFormatter<'_, '_>) -> bool {
+fn write_action(action: Option<&AngularAction<'_>>, f: &mut HtmlishFormatter<'_, '_>) -> bool {
     let Some(action) = action else { return false };
     let source = f.context().tree().source();
     let Some(statements) = action
@@ -188,7 +229,7 @@ pub fn write_action(action: Option<&AngularAction<'_>>, f: &mut HtmlishFormatter
 
 /// Writes another attribute's value (`title="Hi {{ name }}"`) quoted: its text as written, each `{{ }}` formatted,
 /// on lines of its own when it breaks (as Prettier prints it); `false` to print it as written, where none formats.
-pub fn write_value_interpolations<'a>(
+fn write_value_interpolations<'a>(
     attribute: &Attribute<'_>,
     interpolations: &[AngularValueInterpolation<'_>],
     f: &mut HtmlishFormatter<'_, 'a>,
@@ -234,7 +275,7 @@ pub fn write_value_interpolations<'a>(
 /// each key as written (apps/oxfmt/DIVERGENCES.md#js-in-angular-microsyntax-keys-as-written);
 /// the directive's own expression alone as a binding's value (`value`, its quote entities read back);
 /// `false` to print it as written.
-pub fn write_template_bindings<'a>(
+fn write_template_bindings<'a>(
     bindings: Option<&'a [AngularTemplateBinding<'a>]>,
     value: &'a str,
     f: &mut HtmlishFormatter<'_, 'a>,
