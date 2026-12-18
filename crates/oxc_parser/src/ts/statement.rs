@@ -665,7 +665,10 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         self.expect(Kind::LCurly);
         // Remove TopLevel context for module block
         let (directives, statements) = self.context_remove(Context::TopLevel, |p| {
-            p.parse_directives_and_statements(in_ts_namespace_body)
+            p.parse_directives_and_statements(
+                in_ts_namespace_body,
+                /* in_ts_module_block */ true,
+            )
         });
         self.expect(Kind::RCurly);
         TSModuleBlock::new(self.end_span(start), directives, statements, self)

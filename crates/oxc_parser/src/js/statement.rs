@@ -36,12 +36,18 @@ impl<'a, C: Config> ParserImpl<'a, C> {
     pub(crate) fn parse_directives_and_statements(
         &mut self,
         in_ts_namespace_body: bool,
+        in_ts_module_block: bool,
     ) -> (ArenaVec<'a, Directive<'a>>, ArenaVec<'a, Statement<'a>>) {
         let mut directives = ArenaVec::new_in(self);
 
         let is_top_level = self.ctx.has_top_level();
-        let stmt_ctx =
-            if is_top_level { StatementContext::Program } else { StatementContext::StatementList };
+        let stmt_ctx = if is_top_level {
+            StatementContext::Program
+        } else if in_ts_module_block {
+            StatementContext::TsModuleBlock
+        } else {
+            StatementContext::StatementList
+        };
         let is_ambient_block = (is_top_level || in_ts_namespace_body) && self.ctx.has_ambient();
         let mut reported_ambient_statement = false;
 

@@ -180,6 +180,11 @@ pub enum StatementContext {
     /// Unlike `Context::TopLevel`, this excludes blocks and other nested statements.
     Program,
     StatementList,
+    /// Direct member of a TypeScript namespace, module, or global augmentation body
+    /// (`namespace N {}`, `module M {}`, `declare module "m" {}`, `declare global {}`).
+    /// TypeScript permits `import`/`export` declarations directly in these bodies,
+    /// unlike other nested statement lists.
+    TsModuleBlock,
     If,
     Label,
     Do,
@@ -190,7 +195,7 @@ pub enum StatementContext {
 
 impl StatementContext {
     pub(crate) fn is_single_statement(self) -> bool {
-        !matches!(self, Self::Program | Self::StatementList)
+        !matches!(self, Self::Program | Self::StatementList | Self::TsModuleBlock)
     }
 }
 

@@ -1,7 +1,7 @@
 parser_misc Summary:
 AST Parsed     : 216/216 (100.00%)
 Positive Passed: 216/216 (100.00%)
-Negative Passed: 375/375 (100.00%)
+Negative Passed: 376/376 (100.00%)
 
   × TS(1029): 'declare' modifier must precede 'abstract' modifier.
    ╭─[misc/fail/abstract-declare-property-order.ts:2:14]
@@ -5966,6 +5966,22 @@ Negative Passed: 375/375 (100.00%)
  8 │   readonly get z(): number;
    ·   ────────
  9 │ };
+   ╰────
+
+  × 'export statement' declaration can only be used at the top level of a module
+   ╭─[misc/fail/oxc-31611.ts:4:3]
+ 3 │ // same as JavaScript: tsc reports TS1233/TS1232 for these.
+ 4 │ { export {} }
+   ·   ──────
+ 5 │ 
+   ╰────
+
+  × 'import statement' declaration can only be used at the top level of a module
+   ╭─[misc/fail/oxc-31611.ts:7:3]
+ 6 │ function f() {
+ 7 │   import x from 'y';
+   ·   ──────
+ 8 │ }
    ╰────
 
   × Expected `:` but found `[`
