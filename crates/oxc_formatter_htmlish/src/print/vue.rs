@@ -8,8 +8,8 @@ use oxc_formatter_core::{
     dispatch_fragment_ir, format_args,
 };
 use oxc_htmlish_parser::{
-    Span,
-    ast::{Attribute, AttributeKind, NodeId, VueFor},
+    Dialect, Span,
+    ast::{Attribute, AttributeKind, Interpolation, NodeId, VueFor},
 };
 
 use super::{
@@ -152,12 +152,17 @@ fn write_attribute_value<'a>(
     }
 }
 
-/// `{{ }}`'s expression formatted; `None` to print it as written.
+/// `{{ }}`'s expression formatted; `None` to print it as written:
+/// Vue decodes a character reference before it reads the code, and one to a quote, in a string it re-quotes, reads otherwise
+/// (apps/oxfmt/DIVERGENCES.md#character-reference-in-code-as-written).
 pub fn dispatch_interpolation<'a>(
     t: &Tree<'_>,
     expression: &'a str,
     f: &HtmlishFormatter<'_, 'a>,
 ) -> Option<ArenaVec<'a, FormatElement<'a>>> {
+    if Interpolation::decodes_quote(expression, Dialect::Vue) {
+        return None;
+    }
     // The code Vue compiles, trimmed
     let code = expression.trim_ascii();
     dispatch_fragment_ir(f, t.code_language(), code, Some(&JsInVueTemplate::Interpolation))
