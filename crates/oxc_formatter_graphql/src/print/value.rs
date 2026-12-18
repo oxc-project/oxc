@@ -1,6 +1,6 @@
 //! Value printers (scalars, variables, lists, objects).
 //!
-//! `StringValue` cooking and re-encoding lives in the sibling [`super::string`] module.
+//! `StringValue` printing lives in the sibling [`super::string`] module.
 
 use oxc_formatter_core::{
     FormatContext,

@@ -34,12 +34,11 @@ This crate instead collects comment spans into a `SpanCursor`, drained by claim 
 
 ### Strings
 
-Prettier prints `StringValue` from `graphql-js`'s _cooked_ value and re-encodes it.
-`oxc-graphql-parser`'s `StringValue.value` is that for a regular string,
-but a block string's only has its line endings normalized, so `src/print/string.rs` adds:
+A regular string prints as its source text, escapes kept as written (prettier/prettier#20801).
 
-- the GraphQL spec `BlockStringValue` algorithm (dedent + blank-line trimming)
-- Prettier's re-encoding (`"`/`\` escaped, newline as `\n`, `"""` as `\"""`)
+A block string prints from its value, with `"""` re-escaped as `\"""`.
+`oxc-graphql-parser`'s block `StringValue.value` only has its line endings normalized,
+so `src/print/string.rs` adds the GraphQL spec `BlockStringValue` algorithm (dedent + blank-line trimming).
 
 Dedenting in the parser would copy every indented block string into the arena: the formatter borrows its lines instead (measured +7.7% instructions on a description-heavy schema).
 
