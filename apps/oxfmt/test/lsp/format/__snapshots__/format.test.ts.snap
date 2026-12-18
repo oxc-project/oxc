@@ -50,8 +50,13 @@ file://<fixture>/format/test.svelte
 <script>let   count=$state(0);</script>
 <button onclick={()=>count++}>{count}</button>
 
---- ERROR ----------
-\`svelte\` plugin is not enabled in resolved config: <cwd>/test/lsp/format/fixtures/format/test.svelte
+--- AFTER ----------
+<script>
+  let count = $state(0);
+</script>
+
+<button onclick={() => count++}>{count}</button>
+
 --------------------"
 `;
 

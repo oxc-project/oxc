@@ -210,7 +210,7 @@ pub struct FormatConfig {
     /// With `"off"`, these parts are kept as-is.
     ///
     /// NOTE: Some languages behave differently.
-    /// For Svelte, formatting fails with `"off"`, a limitation of `prettier-plugin-svelte`.
+    /// For Svelte, `{}` expressions and block heads are Svelte's own syntax and are still formatted; `<script>` and `<style>` are kept as-is.
     /// For Astro, the frontmatter and `{}` expressions are Astro's own language and are still formatted
     /// (use `astro.skipFrontmatter` to keep the frontmatter as-is); `<script>` and `<style>` are kept as-is.
     ///
@@ -306,16 +306,17 @@ pub struct FormatConfig {
     #[serde(skip_serializing_if = "Option::is_none", default)]
     pub jsdoc: Option<JsdocUserConfig>,
 
-    /// Options for `prettier-plugin-svelte`.
-    ///
-    /// Pass `true` or an object to enable `.svelte` file formatting, `false` to disable (handy in overrides).
+    /// Options for Svelte files, which are always formatted.
     /// Setting `true` resets to defaults, dropping options inherited from a parent scope.
     ///
-    /// NOTE: `prettier-plugin-svelte` requires the `svelte` package (`svelte/compiler`) at runtime.
+    /// `true` or an object also enables ` ```svelte ` code blocks in MDX, which Oxfmt formats through `prettier-plugin-svelte`;
+    /// `false` disables them.
+    ///
+    /// NOTE: For MDX, `prettier-plugin-svelte` requires the `svelte` package (`svelte/compiler`) at runtime.
     /// Oxfmt does NOT bundle it, so install it in your project, otherwise formatting fails.
     ///
-    /// - Languages: Svelte
-    /// - Default: Disabled
+    /// - Languages: Svelte, MDX
+    /// - Default: Svelte files formatted with the defaults below, MDX code blocks disabled
     #[serde(skip_serializing_if = "Option::is_none")]
     pub svelte: Option<SvelteUserConfig>,
 
@@ -341,14 +342,6 @@ impl FormatConfig {
     /// which owns the never-diverge invariant.
     pub fn is_embedded_formatting_enabled(&self) -> bool {
         !matches!(self.embedded_language_formatting, Some(EmbeddedLanguageFormattingConfig::Off))
-    }
-
-    /// Whether `prettier-plugin-svelte` is enabled by this config.
-    ///
-    /// Enabled when `svelte` is set to `true` or an object;
-    /// disabled when unset or `false`.
-    pub fn is_svelte_enabled(&self) -> bool {
-        matches!(self.svelte, Some(SvelteUserConfig::Bool(true) | SvelteUserConfig::Object(_)))
     }
 
     /// The `sortTailwindcss` settings, `None` when sorting is off.
