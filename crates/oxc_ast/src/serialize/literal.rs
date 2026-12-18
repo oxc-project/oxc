@@ -13,7 +13,7 @@ use super::Null;
 #[estree(
     ts_type = "string | null",
     raw_deser = "
-        const raw = (THIS.start === 0 && THIS.end === 0) ? null : THIS.value + '';
+        var raw = (THIS.start === 0 && THIS.end === 0) ? null : THIS.value + '';
         INLINING_BARRIER();
         raw
     ",
@@ -42,7 +42,7 @@ impl ESTree for BooleanLiteralRaw<'_> {
 #[estree(
     ts_type = "'null' | null",
     raw_deser = "
-        const raw = (THIS.start === 0 && THIS.end === 0) ? null : 'null';
+        var raw = (THIS.start === 0 && THIS.end === 0) ? null : 'null';
         INLINING_BARRIER();
         raw
     ",
@@ -71,8 +71,8 @@ impl ESTree for NullLiteralRaw<'_> {
 #[estree(
     ts_type = "bigint",
     raw_deser = "
-        const bigint = DESER[Str](POS_OFFSET.value);
-        const value = BigInt(bigint);
+        var bigint = DESER[Str](POS_OFFSET.value);
+        var value = BigInt(bigint);
         INLINING_BARRIER();
         value
     ",
@@ -110,7 +110,7 @@ impl ESTree for BigIntLiteralBigint<'_, '_> {
 #[estree(
     ts_type = "RegExp | null",
     raw_deser = "
-        let value = null;
+        var value = null;
         try {
             value = new RegExp(THIS.regex.pattern, THIS.regex.flags);
         } catch (e) {}
@@ -135,8 +135,8 @@ impl ESTree for RegExpLiteralValue<'_, '_> {
 #[estree(
     ts_type = "string",
     raw_deser = "
-        const flagBits = DESER[u8](POS);
-        let flags = '';
+        var flagBits = DESER[u8](POS);
+        var flags = '';
         // Alphabetical order
         if (flagBits & 64) flags += 'd';
         if (flagBits & 1) flags += 'g';
@@ -170,13 +170,13 @@ impl ESTree for RegExpFlagsConverter<'_> {
 // TODO: Raise an issue on TS-ESLint and see if they'll change span to match Acorn.
 #[ast_meta]
 #[estree(raw_deser = r#"
-    let start, end;
-    const value = DESER[TemplateElementValue](POS_OFFSET.value);
+    var start, end;
+    var value = DESER[TemplateElementValue](POS_OFFSET.value);
     // Use barrier to prevent call to `TemplateElementValue`'s deserializer being inlined into `node`
     INLINING_BARRIER();
     // Subtract `tail` from `end` as an integer, not a boolean
-    const tail = DESER[u8](POS_OFFSET.tail);
-    const node = {
+    var tail = DESER[u8](POS_OFFSET.tail);
+    var node = {
         type: 'TemplateElement',
         value,
         tail: tail !== 0,

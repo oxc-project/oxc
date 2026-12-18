@@ -131,6 +131,27 @@ impl Generator for RawTransferGenerator {
 ///
 /// When printing the JS and TS deserializers, the value of `IS_TS` is set to `true` or `false`,
 /// and minifier then shakes out the dead code for each.
+///
+/// Variables in functions are declared with `var`, not `let` or `const`, for 2 reasons:
+/// 1. V8 explicitly initializes a `let` declared without an initializer to `undefined`.
+///    That results in 2 extra bytes of bytecode, which are executed on every call until
+///    the function is optimized. `var` doesn't have that cost.
+///    Bytecode size is what V8 uses to make decisions on whether to inline functions.
+/// 2. With `var`, the minifier can remove blocks which only exist to scope variables.
+///
+/// Note that V8 doesn't generate TDZ (temporal dead zone) checks for a function's own `let`
+/// bindings where their declaration precedes every use, not even in bytecode.
+/// Avoiding TDZ checks is *not* what motivates using `var` over `let`.
+///
+/// `var`s are function-scoped, so `var`s declared in blocks must not clash with others in the same
+/// function. That includes `var`s in custom deserializers (`raw_deser`) for struct fields,
+/// which are inserted into the struct's deserializer function.
+///
+/// Top-level variables are `const`, so V8 knows they're never reassigned. TurboFan and Maglev
+/// both fold them to constants (e.g. `STATE`, and deserializer functions which are called),
+/// so reading them requires no load or type check, and calls to them can be inlined.
+/// Reading a top-level `const` from within a function incurs a TDZ check in bytecode,
+/// but TurboFan and Maglev remove it.
 #[expect(clippy::items_after_statements)]
 fn generate_deserializers(
     consts: Constants,
@@ -156,11 +177,19 @@ fn generate_deserializers(
 
         // State for the file being deserialized.
         //
-        // These values are properties of a `const` object, not top-level `let`s, because that's faster.
-        // Every read of a top-level `let` which is reassigned checks that it's initialized, and V8 knows
-        // nothing about its value, so has to check its type too.
+        // These values are properties of a `const` object, not top-level `var`s or `let`s,
+        // because that's faster.
         //
-        // `STATE` is `const`, so V8 embeds it in optimized code as a constant, and knows its shape.
+        // The values change for each file, so top-level variables holding them would be reassigned.
+        // V8 knows nothing about the value of a top-level `var` or `let` which is reassigned,
+        // so even in optimized code, a function which reads it has to load it and check its type.
+        // Reading or writing a top-level `let` from within a function also requires a check that
+        // it's initialized (TDZ check), which TurboFan-optimized code keeps if the `let`
+        // is reassigned.
+        //
+        // `STATE` is `const`, so Maglev and TurboFan embed it in optimized code as a constant,
+        // and know its shape. Reading a top-level `const` from within a function requires
+        // a TDZ check in bytecode, but Maglev and TurboFan remove it.
         //
         // V8 also tracks what kind of value each property holds:
         // - Number properties only ever contain SMIs, so reading them requires no checks.
@@ -177,7 +206,7 @@ fn generate_deserializers(
             lastNonAsciiCharEndPos: 0,
         }};
 
-        let parent = null;
+        var parent = null;
 
         const {{ fromCharCode }} = String,
             {{ utf8Slice, latin1Slice }} = Buffer.prototype;
@@ -202,7 +231,7 @@ fn generate_deserializers(
                 Object.defineProperty(this.prototype, 'loc', {{
                     // Note: Not configurable
                     get() {{
-                        let loc = this.#loc;
+                        var loc = this.#loc;
                         if (loc === null) this.#loc = loc = computeLoc(this.start, this.end);
                         return loc;
                     }},
@@ -252,7 +281,7 @@ fn generate_deserializers(
         }};
 
         const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, deserialize) => {{
-            const {{ int32 }} = buffer;
+            var {{ int32 }} = buffer;
             STATE.uint8 = buffer;
             STATE.int32 = int32;
             STATE.float64 = buffer.float64;
@@ -271,12 +300,12 @@ fn generate_deserializers(
             STATE.lastNonAsciiCharEndPos = sourceStartPos + int32[{last_non_ascii_char_end_offset_pos_32}];
 
             // Decode source text as Latin-1 (or reuse `sourceText` if it's all ASCII)
-            const sourceIsAscii = sourceText.length === sourceByteLen;
+            var sourceIsAscii = sourceText.length === sourceByteLen;
             STATE.sourceTextLatin = sourceIsAscii
                 ? sourceText
                 : latin1Slice.call(buffer, sourceStartPos, sourceStartPos + sourceByteLen);
 
-            const data = deserialize(int32[{data_pointer_pos_32}]);
+            var data = deserialize(int32[{data_pointer_pos_32}]);
             resetBuffer();
             return data;
         }};
@@ -544,12 +573,12 @@ fn generate_struct(
             } else if matches!(position, StructFieldPosition::Before | StructFieldPosition::Inline)
             {
                 let value = if generator.inline_assignment_field_names.contains(&field_name) {
-                    // Use inline assignment pattern: `let x; return { x: x = value };`
+                    // Use inline assignment pattern: `var x; return { x: x = value };`
                     // This allows minifiers to eliminate the variable when RANGE is false.
-                    write_it!(inline_preamble_str, "let {field_name};\n");
+                    write_it!(inline_preamble_str, "var {field_name};\n");
                     Cow::Owned(format!("{field_name} = {value}"))
                 } else if generator.dependent_field_names.contains(&field_name) {
-                    write_it!(inline_preamble_str, "const {field_name} = {value};\n");
+                    write_it!(inline_preamble_str, "var {field_name} = {value};\n");
                     Cow::Borrowed(field_name.as_str())
                 } else if position == StructFieldPosition::Before {
                     // Calculate value before creating the object (see below).
@@ -561,7 +590,7 @@ fn generate_struct(
                         DeserializerType::JsOnly => Cow::Owned(format!("!IS_TS ? {value} : null")),
                         DeserializerType::TsOnly => Cow::Owned(format!("IS_TS ? {value} : null")),
                     };
-                    generator.inline_preamble.push(format!("const {field_name} = {init};"));
+                    generator.inline_preamble.push(format!("var {field_name} = {init};"));
                     needs_inlining_barrier = true;
                     Cow::Borrowed(field_name.as_str())
                 } else {
@@ -584,7 +613,7 @@ fn generate_struct(
                 }
 
                 let value = if generator.dependent_field_names.contains(&field_name) {
-                    write_it!(assignments_preamble_str, "const {field_name} = {value};\n");
+                    write_it!(assignments_preamble_str, "var {field_name} = {value};\n");
                     &field_name
                 } else {
                     &value
@@ -622,7 +651,7 @@ fn generate_struct(
             fields_str.push_str("...(PARENT && { parent }),\n");
 
             if sets_parent {
-                inline_preamble_str.push_str("const previousParent = parent;\n");
+                inline_preamble_str.push_str("var previousParent = parent;\n");
                 parent_assignment_str = "parent = ";
                 assignments_str.push_str("if (PARENT) parent = previousParent;\n");
             }
@@ -651,7 +680,7 @@ fn generate_struct(
             format!(
                 "
                 {inline_preamble_str}
-                const node = {parent_assignment_str} {{
+                var node = {parent_assignment_str} {{
                     {fields_str}
                 }};
                 {assignments_preamble_str}
@@ -673,7 +702,7 @@ fn generate_struct(
 struct StructDeserializerGenerator<'s> {
     /// Dependencies - fields that must be computed before they're used
     dependent_field_names: FxHashSet<String>,
-    /// Fields that should use inline assignment pattern: `let x; return { x: x = value };`
+    /// Fields that should use inline assignment pattern: `var x; return { x: x = value };`
     /// This allows minifiers to eliminate unused variables when RANGE is false.
     inline_assignment_field_names: FxHashSet<String>,
     /// Preamble before object definition
@@ -821,7 +850,7 @@ impl<'s> StructDeserializerGenerator<'s> {
                 );
 
                 // Use inline assignment for `start` and `end` so minifiers can eliminate
-                // them when RANGE is false. Pattern: `let start, end; { start: start = v1, end: end = v2 }`
+                // them when RANGE is false. Pattern: `var start, end; { start: start = v1, end: end = v2 }`
                 // But only if no other field depends on them (e.g., `Comment.value` uses `THIS.start`).
                 for name in ["start", "end"] {
                     if !self.dependent_field_names.contains(name) {
@@ -861,7 +890,7 @@ impl<'s> StructDeserializerGenerator<'s> {
                 let second_pos = pos_offset(struct_offset + concat_fields[1].offset_64());
                 let second_fn = second_vec.deser_name(self.schema);
                 self.assignments_preamble.push(format!(
-                    "const {field_name} = STATE.int32[{first_len_pos32}] === 0 ? {second_fn}({second_pos}) : {second_fn}({second_pos}, {first_fn}({first_pos}));"
+                    "var {field_name} = STATE.int32[{first_len_pos32}] === 0 ? {second_fn}({second_pos}) : {second_fn}({second_pos}, {first_fn}({first_pos}));"
                 ));
             } else {
                 for (index, &field) in concat_fields[..concat_field_count].iter().enumerate() {
@@ -871,7 +900,7 @@ impl<'s> StructDeserializerGenerator<'s> {
                             let field_fn = vec_def.deser_name(self.schema);
                             if index == 0 {
                                 self.assignments_preamble
-                                    .push(format!("let {field_name} = {field_fn}({field_pos});"));
+                                    .push(format!("var {field_name} = {field_fn}({field_pos});"));
                             } else {
                                 self.assignments_preamble.push(format!(
                                     "{field_name} = {field_fn}({field_pos}, {field_name});"
@@ -882,11 +911,11 @@ impl<'s> StructDeserializerGenerator<'s> {
                             let option_field_name = get_struct_field_name(field).to_string();
                             let field_fn = option_def.deser_name(self.schema);
                             self.assignments_preamble.push(format!(
-                                "const {option_field_name} = {field_fn}({field_pos});"
+                                "var {option_field_name} = {field_fn}({field_pos});"
                             ));
                             if index == 0 {
                                 self.assignments_preamble.push(format!(
-                                    "let {field_name} = {option_field_name} === null ? [] : [{option_field_name}];"
+                                    "var {field_name} = {option_field_name} === null ? [] : [{option_field_name}];"
                                 ));
                             } else {
                                 self.assignments_preamble.push(format!(
@@ -982,7 +1011,7 @@ impl<'s> StructDeserializerGenerator<'s> {
 
         // `JSStr` has its pointer and length at same offsets as `&str`
         self.assignments_preamble.push(format!(
-            "const {str_pos} = STATE.int32[{}], {str_len} = STATE.int32[{}];",
+            "var {str_pos} = STATE.int32[{}], {str_len} = STATE.int32[{}];",
             pos_offset_shift(field_offset, 2),
             pos_offset_shift(field_offset + STR_LEN_OFFSET, 2),
         ));
@@ -1162,7 +1191,7 @@ fn generate_enum(
         let prelude = if all_boxed {
             assert!(payload_offset.is_multiple_of(4));
             let ptr_pos32 = pos_offset_shift(payload_offset, 2);
-            format!("const payloadPos = STATE.int32[{ptr_pos32}];")
+            format!("var payloadPos = STATE.int32[{ptr_pos32}];")
         } else {
             String::new()
         };
@@ -1202,7 +1231,7 @@ fn generate_primitive(primitive_def: &PrimitiveDef, code: &mut String, schema: &
         // Will be approximate if larger than `Number.MAX_SAFE_INTEGER`
         #[rustfmt::skip]
         "u64" => "
-            const { int32 } = STATE,
+            var { int32 } = STATE,
                 pos32 = pos >> 2;
             return (int32[pos32] >>> 0)
                 + (int32[pos32 + 1] >>> 0) * /* 2^32 */ 4294967296;
@@ -1210,7 +1239,7 @@ fn generate_primitive(primitive_def: &PrimitiveDef, code: &mut String, schema: &
         // Will be approximate if larger than `Number.MAX_SAFE_INTEGER`
         #[rustfmt::skip]
         "u128" => "
-            const { int32 } = STATE,
+            var { int32 } = STATE,
                 pos32 = pos >> 2;
             return (int32[pos32] >>> 0)
                 + (int32[pos32 + 1] >>> 0) * /* 2^32 */ 4294967296
@@ -1234,9 +1263,9 @@ fn generate_primitive(primitive_def: &PrimitiveDef, code: &mut String, schema: &
             #[rustfmt::skip]
             write_it!(code, "
                 const deserializeJSStrSlow = (pos, strPos, strLen) => {{
-                    const {{ uint8 }} = STATE;
+                    var {{ uint8 }} = STATE;
                     if (uint8[pos + 12] === 0) return deserializeStrSlow(strPos, strLen);
-                    const {{ int32 }} = STATE;
+                    var {{ int32 }} = STATE;
                     {WTF8_DESERIALIZER_BODY}
                 }};
             ");
@@ -1262,7 +1291,7 @@ fn generate_primitive(primitive_def: &PrimitiveDef, code: &mut String, schema: &
 ///
 /// Source text is towards the end of the buffer, and all other strings are before it.
 static STR_DESERIALIZER_BODY: &str = "
-    const { int32 } = STATE,
+    var { int32 } = STATE,
         pos32 = pos >> 2,
         len = int32[pos32 + 2];
     pos = int32[pos32];
@@ -1276,7 +1305,7 @@ static STR_DESERIALIZER_BODY: &str = "
 
 /// Body of `deserializeJSStr` (fast path). Same fast path as `deserializeStr`.
 static JS_STR_DESERIALIZER_BODY: &str = "
-    const { int32 } = STATE,
+    var { int32 } = STATE,
         pos32 = pos >> 2,
         strPos = int32[pos32],
         len = int32[pos32 + 2];
@@ -1291,7 +1320,7 @@ static JS_STR_DESERIALIZER_BODY: &str = "
 /// Body of `deserializeStrSlow`, for strings which don't start in the ASCII tail of source text.
 /// `pos` is position of the string's bytes, and `len` is its length.
 static STR_SLOW_DESERIALIZER_BODY: &str = "
-    const { sourceStartPos } = STATE,
+    var { sourceStartPos } = STATE,
         end = pos + len;
 
     // String which is within source text and ends at or before first non-ASCII character in source text
@@ -1313,7 +1342,7 @@ static STR_SLOW_DESERIALIZER_BODY: &str = "
     // branch comparisons.
     //
     // Both branches are very predictable, so 2 branches wins.
-    const isInSourceRegion = pos >= sourceStartPos;
+    var isInSourceRegion = pos >= sourceStartPos;
     if (isInSourceRegion && end <= STATE.firstNonAsciiPos) {
         return STATE.sourceTextLatin.substr(pos - sourceStartPos, len);
     }
@@ -1324,6 +1353,8 @@ static STR_SLOW_DESERIALIZER_BODY: &str = "
     if (len > STRING_DECODE_CROSSOVER) return utf8Slice.call(STATE.uint8, pos, end);
 
     // If string is in source region, use slice of `sourceTextLatin` if all ASCII
+    var bits = 0;
+
     if (isInSourceRegion) {
         // Check if all bytes are ASCII, use `utf8Slice` if not.
         //
@@ -1352,10 +1383,9 @@ static STR_SLOW_DESERIALIZER_BODY: &str = "
         // so exiting the loop early would rarely gain anything.
         //
         // `len` is not 0 (checked above), so string covers at least 1 `int32`.
-        const { int32 } = STATE,
-            endPos32 = (end + 3) >> 2;
-        let pos32 = pos >> 2,
-            bits = 0;
+        var { int32 } = STATE,
+            endPos32 = (end + 3) >> 2,
+            pos32 = pos >> 2;
         do {
             bits |= int32[pos32] | int32[pos32 + 1] | int32[pos32 + 2] | int32[pos32 + 3];
         } while ((pos32 += 4) < endPos32);
@@ -1374,11 +1404,9 @@ static STR_SLOW_DESERIALIZER_BODY: &str = "
     // or uninitialized bytes before/after them, so false positives are far more likely.
     //
     // `len` is not 0 (checked above), so string has at least 1 byte.
-    const { uint8 } = STATE,
-        arr = stringDecodeArrays[len];
-
-    let i = 0,
-        bits = 0;
+    var { uint8 } = STATE,
+        arr = stringDecodeArrays[len],
+        i = 0;
     do {
         bits |= arr[i] = uint8[pos + i];
     } while (++i < len);
@@ -1393,14 +1421,14 @@ static STR_SLOW_DESERIALIZER_BODY: &str = "
 /// The caller provides `uint8`, `int32`, and the address of a `JSStr` in `pos`.
 /// UTF-8 values use the existing string decoder before reaching this slow path.
 pub(super) static WTF8_DESERIALIZER_BODY: &str = "
-    const pos32 = pos >> 2,
+    var pos32 = pos >> 2,
         len = int32[pos32 + 2];
     pos = int32[pos32];
-    const end = pos + len;
-    let out = '';
+    var end = pos + len,
+        out = '';
     while (pos < end) {
-        const first = uint8[pos++];
-        let codePoint;
+        var first = uint8[pos++],
+            codePoint;
         if (first < 0x80) {
             codePoint = first;
         } else if (first < 0xE0) {
@@ -1520,18 +1548,18 @@ fn generate_vec(
         #[rustfmt::skip]
         write_it!(code, "
             const {fn_name} = (pos, arr) => {{
-                const pos32 = pos >> 2;
-                const len = STATE.int32[{len_pos32}];
+                var pos32 = pos >> 2,
+                    len = STATE.int32[{len_pos32}];
                 if (len === 0) return arr === undefined ? [] : arr;
                 pos = STATE.int32[{ptr_pos32}];
-                let i = 0;
+                var i = 0;
                 if (arr === undefined || arr.length === 0) {{
                     arr = Array(len);
                 }} else {{
                     i = arr.length;
                     arr.length = i + len;
                 }}
-                const end = i + len;
+                var end = i + len;
                 for (; i < end; i++) {{
                     arr[i] = {inner_deser};
                     pos += {inner_type_size};
@@ -1543,12 +1571,12 @@ fn generate_vec(
         #[rustfmt::skip]
         write_it!(code, "
             const {fn_name} = (pos) => {{
-                const pos32 = pos >> 2;
-                const len = STATE.int32[{len_pos32}];
+                var pos32 = pos >> 2,
+                    len = STATE.int32[{len_pos32}];
                 if (len === 0) return [];
                 pos = STATE.int32[{ptr_pos32}];
-                const arr = Array(len);
-                for (let i = 0; i < len; i++) {{
+                var arr = Array(len);
+                for (var i = 0; i < len; i++) {{
                     arr[i] = {inner_deser};
                     pos += {inner_type_size};
                 }}
@@ -2450,7 +2478,7 @@ impl<'a> LocFieldAdder<'a> {
 
     /// Finish visiting a function, and restore state of the enclosing function.
     ///
-    /// Returns declaration of the temp vars which the function needs (`let node$0, node$1;`),
+    /// Returns declaration of the temp vars which the function needs (`var node$0, node$1;`),
     /// to insert at start of the function's body, or `None` if it doesn't need any.
     fn exit_function(&mut self, outer: (usize, Option<usize>)) -> Option<Statement<'a>> {
         let count = self.temp_count.unwrap();
@@ -2474,7 +2502,7 @@ impl<'a> LocFieldAdder<'a> {
         );
         Some(Statement::new_variable_declaration(
             SPAN,
-            VariableDeclarationKind::Let,
+            VariableDeclarationKind::Var,
             declarations,
             false,
             &self.ast,
@@ -2720,7 +2748,7 @@ impl<'a> VisitMut<'a> for LocFieldAdder<'a> {
                 body.statements.insert(0, decl);
             } else {
                 // Convert expression body to block body, to make room for temp vars declaration.
-                // `() => expr` -> `() => { let node$0; return expr; }`.
+                // `() => expr` -> `() => { var node$0; return expr; }`.
                 func.body.replace_with(|body| {
                     let ret = Statement::new_return_statement(
                         SPAN,
@@ -2797,7 +2825,7 @@ const POS32: Ident<'static> = static_ident!("pos32");
 ///
 /// ```js
 /// // Before minification
-/// const value = deserializeFoo(pos + 8);
+/// var value = deserializeFoo(pos + 8);
 /// INLINING_BARRIER();
 /// return { type: "Bar", value, end: int32[pos32 + 1] };
 /// // After minification, without `INLINING_BARRIER();`
@@ -2828,13 +2856,13 @@ const POS32: Ident<'static> = static_ident!("pos32");
 /// });
 /// // After
 /// const deserializeFoo = (pos) => {
-///   let { int32 } = STATE, pos32 = pos >> 2;
+///   var { int32 } = STATE, pos32 = pos >> 2;
 ///   return { start: int32[pos32], end: int32[pos32 + 1] };
 /// };
 /// ```
 ///
-/// If the function body starts with a `let` declaration, the locals are added to the start of it
-/// (`let { int32 } = STATE, pos32 = pos >> 2, node = ...`), as the minifier would have done
+/// If the function body starts with a `var` declaration, the locals are added to the start of it
+/// (`var { int32 } = STATE, pos32 = pos >> 2, node = ...`), as the minifier would have done
 /// if they'd been there before minification.
 ///
 /// This reduces size of bytecode, which V8 uses to decide what to inline. And V8 only needs to
@@ -2869,7 +2897,7 @@ impl<'a> PostProcess<'a> {
 impl<'a> VisitMut<'a> for PostProcess<'a> {
     fn visit_statements(&mut self, stmts: &mut ArenaVec<'a, Statement<'a>>) {
         // Remove `INLINING_BARRIER();` statements, and visit all other statements.
-        // If the statements either side of a barrier are both `let` declarations, merge them
+        // If the statements either side of a barrier are both `var` declarations, merge them
         // into one, as the minifier would have done if the barrier wasn't there.
         let mut index = 0;
         while index < stmts.len() {
@@ -2890,8 +2918,8 @@ impl<'a> VisitMut<'a> for PostProcess<'a> {
                         Statement::VariableDeclaration(next_decl),
                     ],
                 ) = stmts.get_mut(index - 1..=index)
-                && prev_decl.kind == VariableDeclarationKind::Let
-                && next_decl.kind == VariableDeclarationKind::Let
+                && prev_decl.kind == VariableDeclarationKind::Var
+                && next_decl.kind == VariableDeclarationKind::Var
             {
                 // Visit the declaration after the barrier before merging it into the one before
                 // the barrier, which has already been visited
@@ -2930,7 +2958,7 @@ impl<'a> VisitMut<'a> for PostProcess<'a> {
                 self.insert_declaration(&mut body.statements, &locals);
             } else {
                 // Convert expression body to block body, to make room for declaration.
-                // `() => expr` -> `() => { let { int32 } = STATE; return expr; }`.
+                // `() => expr` -> `() => { var { int32 } = STATE; return expr; }`.
                 let decl = self.create_declaration(&locals);
                 func.body.replace_with(|body| {
                     let ret = Statement::new_return_statement(
@@ -3030,16 +3058,16 @@ impl<'a> PostProcess<'a> {
 
     /// Insert declaration of `locals` at start of a function body's statements.
     ///
-    /// If first statement is a `let` declaration, add to start of it
-    /// (`let { int32 } = STATE, pos32 = pos >> 2, node = ...`).
-    /// Otherwise, insert a `let` declaration (`let { int32 } = STATE, pos32 = pos >> 2;`).
+    /// If first statement is a `var` declaration, add to start of it
+    /// (`var { int32 } = STATE, pos32 = pos >> 2, node = ...`).
+    /// Otherwise, insert a `var` declaration (`var { int32 } = STATE, pos32 = pos >> 2;`).
     fn insert_declaration(
         &self,
         statements: &mut ArenaVec<'a, Statement<'a>>,
         locals: &Locals<'a>,
     ) {
         if let Some(Statement::VariableDeclaration(decl)) = statements.first_mut()
-            && decl.kind == VariableDeclarationKind::Let
+            && decl.kind == VariableDeclarationKind::Var
         {
             for (index, declarator) in self.create_declarators(locals).into_iter().enumerate() {
                 decl.declarations.insert(index, declarator);
@@ -3049,14 +3077,14 @@ impl<'a> PostProcess<'a> {
         }
     }
 
-    /// Create `let` declaration of `locals`
-    /// (`let { int32, uint8 } = STATE, pos32 = pos >> 2;`).
+    /// Create `var` declaration of `locals`
+    /// (`var { int32, uint8 } = STATE, pos32 = pos >> 2;`).
     ///
-    /// V8 generates identical bytecode and machine code for `const` and `let`, and `let` is shorter.
+    /// `var`, not `let`, like all variables in functions. See [`generate_deserializers`].
     fn create_declaration(&self, locals: &Locals<'a>) -> Statement<'a> {
         Statement::new_variable_declaration(
             SPAN,
-            VariableDeclarationKind::Let,
+            VariableDeclarationKind::Var,
             self.create_declarators(locals),
             false,
             &self.ast,

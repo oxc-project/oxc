@@ -49,14 +49,14 @@ impl ESTree for ExpressionStatementDirective<'_, '_> {
 /// Converter for [`TSExternalModuleDeclaration`].
 #[ast_meta]
 #[estree(raw_deser = "
-    const start = DESER[i32](POS_OFFSET.span.start),
+    var start = DESER[i32](POS_OFFSET.span.start),
         end = DESER[i32](POS_OFFSET.span.end),
         declare = DESER[bool](POS_OFFSET.declare);
 
-    const previousParent = parent;
-    const withClause = DESER[Option<Box<WithClause>>](POS_OFFSET.attributes);
-    const body = DESER[Option<Box<TSModuleBlock>>](POS_OFFSET.body);
-    const node = parent = {
+    var previousParent = parent;
+    var withClause = DESER[Option<Box<WithClause>>](POS_OFFSET.attributes);
+    var body = DESER[Option<Box<TSModuleBlock>>](POS_OFFSET.body);
+    var node = parent = {
         type: 'TSModuleDeclaration',
         id: null,
         ...(withClause !== null && { attributes: withClause.attributes }),
@@ -73,7 +73,7 @@ impl ESTree for ExpressionStatementDirective<'_, '_> {
     node.id = DESER[StringLiteral](POS_OFFSET.id);
     if (withClause !== null) {
         if (PARENT) {
-            for (const attribute of withClause.attributes) attribute.parent = node;
+            for (var attribute of withClause.attributes) attribute.parent = node;
         }
     }
     if (body !== null) {
@@ -114,14 +114,14 @@ impl ESTree for TSExternalModuleDeclarationConverter<'_, '_> {
 /// `TSQualifiedName`s as `id`.
 #[ast_meta]
 #[estree(raw_deser = "
-    const kind = DESER[TSNamespaceDeclarationKind](POS_OFFSET.kind),
+    var kind = DESER[TSNamespaceDeclarationKind](POS_OFFSET.kind),
         start = DESER[i32](POS_OFFSET.span.start),
         end = DESER[i32](POS_OFFSET.span.end),
         declare = DESER[bool](POS_OFFSET.declare);
 
-    const previousParent = parent;
-    let body = DESER[TSNamespaceDeclarationBody](POS_OFFSET.body);
-    const node = parent = {
+    var previousParent = parent;
+    var body = DESER[TSNamespaceDeclarationBody](POS_OFFSET.body);
+    var node = parent = {
         type: 'TSModuleDeclaration',
         id: null,
         body,
@@ -134,20 +134,20 @@ impl ESTree for TSExternalModuleDeclarationConverter<'_, '_> {
         ...(PARENT && { parent }),
     };
 
-    const id = DESER[BindingIdentifier](POS_OFFSET.id);
+    var id = DESER[BindingIdentifier](POS_OFFSET.id);
     if (body.type === 'TSModuleBlock') {
         node.id = id;
         if (PARENT) body.parent = node;
     } else {
-        let innerId = body.id;
+        var innerId = body.id;
         if (innerId.type === 'Identifier') {
-            let start, end;
-            const outerId = node.id = parent = {
+            var outerId = node.id = parent = {
                 type: 'TSQualifiedName',
                 left: id,
                 right: innerId,
-                start: start = id.start,
-                end: end = innerId.end,
+                // Only store `start` and `end` if they're needed for `range`
+                start: RANGE ? start = id.start : id.start,
+                end: RANGE ? end = innerId.end : innerId.end,
                 ...(RANGE && { range: [start, end] }),
                 ...(PARENT && { parent: node }),
             };
@@ -158,7 +158,7 @@ impl ESTree for TSExternalModuleDeclarationConverter<'_, '_> {
             node.id = innerId;
             if (PARENT) innerId.parent = node;
 
-            const { start } = id;
+            start = id.start;
             while (true) {
                 if (RANGE) {
                     innerId.start = innerId.range[0] = start;
@@ -169,14 +169,14 @@ impl ESTree for TSExternalModuleDeclarationConverter<'_, '_> {
                 innerId = innerId.left;
             }
 
-            let end;
-            const right = innerId.left;
-            const left = innerId.left = {
+            var right = innerId.left;
+            var left = innerId.left = {
                 type: 'TSQualifiedName',
                 left: id,
                 right,
                 start,
-                end: end = right.end,
+                // Only store `end` if it's needed for `range`
+                end: RANGE ? end = right.end : right.end,
                 ...(RANGE && { range: [start, end] }),
                 ...(PARENT && { parent: innerId }),
             };
@@ -274,8 +274,8 @@ impl ESTree for TSModuleDeclarationIdParts<'_, '_> {
 #[estree(
     ts_type = "IdentifierName",
     raw_deser = "
-        let keywordStart, keywordEnd;
-        const ident = {
+        var keywordStart, keywordEnd;
+        var ident = {
             type: 'Identifier',
             ...(IS_TS && { decorators: [] }),
             name: 'global',
@@ -311,7 +311,7 @@ impl ESTree for TSGlobalDeclarationId<'_, '_> {
 #[estree(
     ts_type = "TSMappedTypeModifierOperator | false",
     raw_deser = "
-        let optional = DESER[Option<TSMappedTypeModifierOperator>](POS_OFFSET.optional);
+        var optional = DESER[Option<TSMappedTypeModifierOperator>](POS_OFFSET.optional);
         if (optional === null) optional = false;
         optional
     "
@@ -339,22 +339,25 @@ impl ESTree for TSMappedTypeOptional<'_, '_> {
 #[estree(
     ts_type = "IdentifierReference | ThisExpression | MemberExpression",
     raw_deser = "
-        let expression = DESER[TSTypeName](POS_OFFSET.expression);
+        var expression = DESER[TSTypeName](POS_OFFSET.expression);
         if (expression.type === 'TSQualifiedName') {
-            let object = expression.left;
-            const { right } = expression;
-            let start, end;
-            let previous = expression = {
+            var object = expression.left;
+            var { right } = expression;
+            // Not called `start` and `end`, as the struct's deserializer has vars of those names
+            var memberStart, memberEnd;
+            var previous = expression = {
                 type: 'MemberExpression',
                 object,
                 property: right,
                 optional: false,
                 computed: false,
-                start: start = expression.start,
-                end: end = expression.end,
-                ...(RANGE && { range: [start, end] }),
+                start: memberStart = expression.start,
+                end: memberEnd = expression.end,
+                ...(RANGE && { range: [memberStart, memberEnd] }),
                 ...(PARENT && { parent }),
             };
+
+            var left;
 
             if (PARENT) right.parent = previous;
 
@@ -364,16 +367,17 @@ impl ESTree for TSMappedTypeOptional<'_, '_> {
                     break;
                 }
 
-                const { left, right } = object;
+                left = object.left;
+                right = object.right;
                 previous = previous.object = {
                     type: 'MemberExpression',
                     object: left,
                     property: right,
                     optional: false,
                     computed: false,
-                    start: start = object.start,
-                    end: end = object.end,
-                    ...(RANGE && { range: [start, end] }),
+                    start: memberStart = object.start,
+                    end: memberEnd = object.end,
+                    ...(RANGE && { range: [memberStart, memberEnd] }),
                     ...(PARENT && { parent: previous }),
                 };
 
@@ -405,22 +409,25 @@ impl ESTree for TSClassImplementsExpression<'_, '_> {
 #[estree(
     ts_type = "Expression",
     raw_deser = "
-        let expression = DESER[TSTypeName](POS_OFFSET.type_name);
+        var expression = DESER[TSTypeName](POS_OFFSET.type_name);
         if (expression.type === 'TSQualifiedName') {
-            let object = expression.left;
-            const { right } = expression;
-            let start, end;
-            let previous = expression = {
+            var object = expression.left;
+            var { right } = expression;
+            // Not called `start` and `end`, as the struct's deserializer has vars of those names
+            var memberStart, memberEnd;
+            var previous = expression = {
                 type: 'MemberExpression',
                 object,
                 property: right,
                 optional: false,
                 computed: false,
-                start: start = expression.start,
-                end: end = expression.end,
-                ...(RANGE && { range: [start, end] }),
+                start: memberStart = expression.start,
+                end: memberEnd = expression.end,
+                ...(RANGE && { range: [memberStart, memberEnd] }),
                 ...(PARENT && { parent }),
             };
+
+            var left;
 
             if (PARENT) right.parent = previous;
 
@@ -430,16 +437,17 @@ impl ESTree for TSClassImplementsExpression<'_, '_> {
                     break;
                 }
 
-                const { left, right } = object;
+                left = object.left;
+                right = object.right;
                 previous = previous.object = {
                     type: 'MemberExpression',
                     object: left,
                     property: right,
                     optional: false,
                     computed: false,
-                    start: start = object.start,
-                    end: end = object.end,
-                    ...(RANGE && { range: [start, end] }),
+                    start: memberStart = object.start,
+                    end: memberEnd = object.end,
+                    ...(RANGE && { range: [memberStart, memberEnd] }),
                     ...(PARENT && { parent: previous }),
                 };
 
@@ -513,8 +521,8 @@ impl ESTree for TSIndexSignatureParameters<'_, '_> {
 #[estree(
     ts_type = "ParamPattern[]",
     raw_deser = "
-        const params = DESER[Box<FormalParameters>](POS_OFFSET.params);
-        const thisParam = DESER[Option<Box<TSThisParameter>>](POS_OFFSET.this_param);
+        var params = DESER[Box<FormalParameters>](POS_OFFSET.params);
+        var thisParam = DESER[Option<Box<TSThisParameter>>](POS_OFFSET.this_param);
         if (thisParam !== null) params.unshift(thisParam);
         params
     "
@@ -535,8 +543,8 @@ impl ESTree for TSCallSignatureDeclarationParams<'_, '_> {
 #[estree(
     ts_type = "ParamPattern[]",
     raw_deser = "
-        const params = DESER[Box<FormalParameters>](POS_OFFSET.params);
-        const thisParam = DESER[Option<Box<TSThisParameter>>](POS_OFFSET.this_param);
+        var params = DESER[Box<FormalParameters>](POS_OFFSET.params);
+        var thisParam = DESER[Option<Box<TSThisParameter>>](POS_OFFSET.this_param);
         if (thisParam !== null) params.unshift(thisParam);
         params
     "
@@ -557,8 +565,8 @@ impl ESTree for TSMethodSignatureParams<'_, '_> {
 #[estree(
     ts_type = "ParamPattern[]",
     raw_deser = "
-        const params = DESER[Box<FormalParameters>](POS_OFFSET.params);
-        const thisParam = DESER[Option<Box<TSThisParameter>>](POS_OFFSET.this_param);
+        var params = DESER[Box<FormalParameters>](POS_OFFSET.params);
+        var thisParam = DESER[Option<Box<TSThisParameter>>](POS_OFFSET.this_param);
         if (thisParam !== null) params.unshift(thisParam);
         params
     "
@@ -583,10 +591,9 @@ impl ESTree for TSFunctionTypeParams<'_, '_> {
 /// ESTree implementation is unchanged from the auto-generated version.
 #[ast_meta]
 #[estree(raw_deser = "
-    let node;
+    var start, end, previousParent, node;
     if (PRESERVE_PARENS) {
-        let start, end;
-        const previousParent = parent;
+        previousParent = parent;
         node = parent = {
             type: 'TSParenthesizedType',
             typeAnnotation: null,

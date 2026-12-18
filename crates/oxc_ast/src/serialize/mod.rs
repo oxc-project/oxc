@@ -82,12 +82,12 @@ impl Program<'_> {
 /// The span covers the entire source text, including leading and trailing comments and whitespace.
 #[ast_meta]
 #[estree(raw_deser = "
-    const start = DESER[i32](POS_OFFSET.span.start),
+    var start = DESER[i32](POS_OFFSET.span.start),
         end = DESER[i32](POS_OFFSET.span.end),
         sourceType = DESER[ModuleKind](POS_OFFSET.source_type.module_kind);
     INLINING_BARRIER();
 
-    const program = parent = {
+    var program = parent = {
         type: 'Program',
         body: null,
         sourceType,
@@ -112,7 +112,7 @@ impl Program<'_> {
 
     if (!LINTER) program.hashbang = DESER[Option<Hashbang>](POS_OFFSET.hashbang);
 
-    const body = DESER[Vec<Directive>](POS_OFFSET.directives);
+    var body = DESER[Vec<Directive>](POS_OFFSET.directives);
     program.body = DESER[Vec<Statement>](POS_OFFSET.body, body);
 
     if (PARENT) parent = null;
@@ -148,7 +148,7 @@ impl ESTree for ProgramConverter<'_, '_> {
     ts_type = "string",
     raw_deser = "
         // HTML comment discriminants equal their delimiter lengths (3 or 4).
-        const kind = DESER[u8](POS_OFFSET.kind);
+        var kind = DESER[u8](POS_OFFSET.kind);
         SOURCE_TEXT.slice(THIS.start + (kind < 3 ? 2 : kind), THIS.end - (THIS.type === 'Line' ? 0 : 2))
     ",
     raw_deser_inline

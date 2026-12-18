@@ -115,6 +115,12 @@ pub struct ESTreeMeta {
     /// TS type of the value produced by this converter/serializer.
     pub ts_type: Option<String>,
     /// JS code for raw transfer deserializer.
+    ///
+    /// Declare variables with `var`, not `let` or `const`. Code for a struct field is inserted into
+    /// the struct's deserializer function, so its variables must not clash with others in that
+    /// function. Declare variables used only in TS AST (or only in JS AST) outside the `if (IS_TS)`
+    /// blocks which use them, so the minifier can remove them.
+    /// See `generate_deserializers` in `generators/raw_transfer.rs`.
     pub raw_deser: Option<String>,
     /// `true` if raw deserializer can be included inline in object definition.
     pub raw_deser_inline: bool,

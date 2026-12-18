@@ -13376,14 +13376,14 @@ function constructJSStr(pos, ast) {
   if (uint8[pos + 12] === 0) return constructStr(pos, ast);
   const { int32 } = uint8;
 
-  const pos32 = pos >> 2,
+  var pos32 = pos >> 2,
     len = int32[pos32 + 2];
   pos = int32[pos32];
-  const end = pos + len;
-  let out = "";
+  var end = pos + len,
+    out = "";
   while (pos < end) {
-    const first = uint8[pos++];
-    let codePoint;
+    var first = uint8[pos++],
+      codePoint;
     if (first < 0x80) {
       codePoint = first;
     } else if (first < 0xe0) {

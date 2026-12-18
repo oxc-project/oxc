@@ -55,10 +55,10 @@ impl ESTree for ClassSuperTypeArguments<'_, '_> {
 #[estree(
     ts_type = "IdentifierName",
     raw_deser = "
-        const importStart = DESER[i32](POS_OFFSET.span.start);
-        const importEnd = DESER[i32](POS_OFFSET.span.end) === 0 ? 0 : importStart + 6;
+        var importStart = DESER[i32](POS_OFFSET.span.start);
+        var importEnd = DESER[i32](POS_OFFSET.span.end) === 0 ? 0 : importStart + 6;
         INLINING_BARRIER();
-        const importIdent = {
+        var importIdent = {
             type: 'Identifier',
             ...(IS_TS && { decorators: [] }),
             name: 'import',
@@ -92,10 +92,10 @@ impl ESTree for ImportMetaMeta<'_> {
 #[estree(
     ts_type = "IdentifierName",
     raw_deser = "
-        const metaEnd = DESER[i32](POS_OFFSET.span.end);
-        const metaStart = metaEnd === 0 ? 0 : metaEnd - 4;
+        var metaEnd = DESER[i32](POS_OFFSET.span.end);
+        var metaStart = metaEnd === 0 ? 0 : metaEnd - 4;
         INLINING_BARRIER();
-        const metaIdent = {
+        var metaIdent = {
             type: 'Identifier',
             ...(IS_TS && { decorators: [] }),
             name: 'meta',
@@ -129,10 +129,10 @@ impl ESTree for ImportMetaProperty<'_> {
 #[estree(
     ts_type = "IdentifierName",
     raw_deser = "
-        const newStart = DESER[i32](POS_OFFSET.span.start);
-        const newEnd = DESER[i32](POS_OFFSET.span.end) === 0 ? 0 : newStart + 3;
+        var newStart = DESER[i32](POS_OFFSET.span.start);
+        var newEnd = DESER[i32](POS_OFFSET.span.end) === 0 ? 0 : newStart + 3;
         INLINING_BARRIER();
-        const newIdent = {
+        var newIdent = {
             type: 'Identifier',
             ...(IS_TS && { decorators: [] }),
             name: 'new',
@@ -166,10 +166,10 @@ impl ESTree for NewTargetMeta<'_> {
 #[estree(
     ts_type = "IdentifierName",
     raw_deser = "
-        const targetEnd = DESER[i32](POS_OFFSET.span.end);
-        const targetStart = targetEnd === 0 ? 0 : targetEnd - 6;
+        var targetEnd = DESER[i32](POS_OFFSET.span.end);
+        var targetStart = targetEnd === 0 ? 0 : targetEnd - 6;
         INLINING_BARRIER();
-        const targetIdent = {
+        var targetIdent = {
             type: 'Identifier',
             ...(IS_TS && { decorators: [] }),
             name: 'target',
@@ -285,12 +285,12 @@ impl ESTree for BindingPatternKindAndTsFields<'_, '_> {
 #[estree(
     ts_type = "BindingPattern",
     raw_deser = "
-        const pattern = DESER[BindingPattern](POS_OFFSET.id);
+        // Not called `previousParent`, as `VariableDeclarator`'s deserializer has a var of that name
+        var pattern = DESER[BindingPattern](POS_OFFSET.id), outerParent, typeAnnotation;
         if (IS_TS) {
-            let start, end;
-            const previousParent = parent;
+            outerParent = parent;
             if (PARENT) parent = pattern;
-            const typeAnnotation = DESER[Option<Box<TSTypeAnnotation>>](POS_OFFSET.type_annotation);
+            typeAnnotation = DESER[Option<Box<TSTypeAnnotation>>](POS_OFFSET.type_annotation);
             if (typeAnnotation !== null) {
                 pattern.typeAnnotation = typeAnnotation;
                 if (RANGE) {
@@ -299,7 +299,7 @@ impl ESTree for BindingPatternKindAndTsFields<'_, '_> {
                     pattern.end = typeAnnotation.end;
                 }
             }
-            if (PARENT) parent = previousParent;
+            if (PARENT) parent = outerParent;
         }
         pattern
     "
@@ -326,11 +326,11 @@ impl ESTree for VariableDeclaratorId<'_, '_> {
 #[estree(
     ts_type = "BindingPattern",
     raw_deser = "
-        const previousParent = parent;
-        const pattern = DESER[BindingPattern](POS_OFFSET.pattern);
+        var previousParent = parent;
+        var pattern = DESER[BindingPattern](POS_OFFSET.pattern), typeAnnotation;
         if (IS_TS) {
             if (PARENT) parent = pattern;
-            const typeAnnotation = DESER[Option<Box<TSTypeAnnotation>>](POS_OFFSET.type_annotation);
+            typeAnnotation = DESER[Option<Box<TSTypeAnnotation>>](POS_OFFSET.type_annotation);
             pattern.typeAnnotation = typeAnnotation;
             if (typeAnnotation !== null) {
                 pattern.end = typeAnnotation.end;
@@ -363,10 +363,10 @@ impl ESTree for CatchParameterConverter<'_, '_> {
 #[estree(
     ts_type = "ParamPattern[]",
     raw_deser = "
-        const params = DESER[Vec<FormalParameter>](POS_OFFSET.items);
+        var params = DESER[Vec<FormalParameter>](POS_OFFSET.items);
         pos = DESER[i32](POS_OFFSET.rest);
         if (pos !== 0) {
-            let start, end,
+            var start, end,
                 previousParent = parent,
                 rest = parent = {
                 type: 'RestElement',
@@ -446,19 +446,22 @@ impl ESTree for FormalParameterRest<'_> {
 #[estree(
     ts_type = "FormalParameter | TSParameterProperty",
     raw_deser = "
-        let param;
-        const previousParent = parent;
-        const hasInitializer = DESER[i32](POS_OFFSET.initializer) !== 0;
+        // Variables used only in TS or only in JS AST are declared here, not in the blocks
+        // which use them, so the minifier can remove them when it removes those blocks
+        var param, start, end, accessibility, readonly, override, optional, leftTypeAnnotation,
+            typeAnnotation, pattern, initializer, assignStart, assignEnd, assignParam,
+            patternTypeAnnotation, paramOptional, paramTypeAnnotation, paramEnd;
+        var previousParent = parent;
+        var hasInitializer = DESER[i32](POS_OFFSET.initializer) !== 0;
 
         if (IS_TS) {
-            const accessibility = DESER[Option<TSAccessibility>](POS_OFFSET.accessibility),
-                readonly = DESER[bool](POS_OFFSET.readonly),
-                override = DESER[bool](POS_OFFSET.override);
+            accessibility = DESER[Option<TSAccessibility>](POS_OFFSET.accessibility);
+            readonly = DESER[bool](POS_OFFSET.readonly);
+            override = DESER[bool](POS_OFFSET.override);
             if (accessibility === null && !readonly && !override) {
-                const optional = DESER[bool](POS_OFFSET.optional);
+                optional = DESER[bool](POS_OFFSET.optional);
 
                 if (hasInitializer) {
-                    let start, end;
                     param = parent = {
                         type: 'AssignmentPattern',
                         decorators: null,
@@ -476,7 +479,7 @@ impl ESTree for FormalParameterRest<'_> {
                     param.left.decorators = [];
                     param.left.optional = false;
                     if (PARENT) parent = param.left;
-                    const leftTypeAnnotation = DESER[Option<Box<TSTypeAnnotation>>](POS_OFFSET.type_annotation);
+                    leftTypeAnnotation = DESER[Option<Box<TSTypeAnnotation>>](POS_OFFSET.type_annotation);
                     param.left.typeAnnotation = leftTypeAnnotation;
                     if (leftTypeAnnotation !== null) {
                         param.left.end = leftTypeAnnotation.end;
@@ -492,7 +495,7 @@ impl ESTree for FormalParameterRest<'_> {
                     }
                     param.decorators = DESER[Vec<Decorator>](POS_OFFSET.decorators);
                     param.optional = optional;
-                    const typeAnnotation = DESER[Option<Box<TSTypeAnnotation>>](POS_OFFSET.type_annotation);
+                    typeAnnotation = DESER[Option<Box<TSTypeAnnotation>>](POS_OFFSET.type_annotation);
                     param.typeAnnotation = typeAnnotation;
                     if (typeAnnotation !== null) {
                         param.end = typeAnnotation.end;
@@ -504,7 +507,6 @@ impl ESTree for FormalParameterRest<'_> {
                     if (PARENT) parent = previousParent;
                 }
             } else {
-                let start, end;
                 param = parent = {
                     type: 'TSParameterProperty',
                     accessibility,
@@ -520,10 +522,9 @@ impl ESTree for FormalParameterRest<'_> {
                 };
                 param.decorators = DESER[Vec<Decorator>](POS_OFFSET.decorators);
                 if (hasInitializer) {
-                    const pattern = DESER[BindingPattern](POS_OFFSET.pattern);
-                    const initializer = DESER[Option<Box<Expression>>](POS_OFFSET.initializer);
-                    let assignStart, assignEnd;
-                    const assignParam = parent = {
+                    pattern = DESER[BindingPattern](POS_OFFSET.pattern);
+                    initializer = DESER[Option<Box<Expression>>](POS_OFFSET.initializer);
+                    assignParam = parent = {
                         type: 'AssignmentPattern',
                         decorators: [],
                         left: null,
@@ -540,7 +541,7 @@ impl ESTree for FormalParameterRest<'_> {
                     pattern.decorators = [];
                     pattern.optional = false;
                     if (PARENT) parent = pattern;
-                    const patternTypeAnnotation = DESER[Option<Box<TSTypeAnnotation>>](POS_OFFSET.type_annotation);
+                    patternTypeAnnotation = DESER[Option<Box<TSTypeAnnotation>>](POS_OFFSET.type_annotation);
                     pattern.typeAnnotation = patternTypeAnnotation;
                     if (patternTypeAnnotation !== null) {
                         pattern.end = patternTypeAnnotation.end;
@@ -553,17 +554,16 @@ impl ESTree for FormalParameterRest<'_> {
                 } else {
                     param.parameter = DESER[BindingPattern](POS_OFFSET.pattern);
                     param.parameter.decorators = [];
-                    const paramOptional = DESER[bool](POS_OFFSET.optional);
+                    paramOptional = DESER[bool](POS_OFFSET.optional);
                     param.parameter.optional = paramOptional;
                     if (PARENT) parent = param.parameter;
-                    const paramTypeAnnotation = DESER[Option<Box<TSTypeAnnotation>>](POS_OFFSET.type_annotation);
+                    paramTypeAnnotation = DESER[Option<Box<TSTypeAnnotation>>](POS_OFFSET.type_annotation);
                     param.parameter.typeAnnotation = paramTypeAnnotation;
                     if (paramTypeAnnotation !== null) {
                         param.parameter.end = paramTypeAnnotation.end;
                         if (RANGE) param.parameter.range[1] = paramTypeAnnotation.end;
                     } else if (paramOptional) {
-                        const paramEnd = DESER[i32]( POS_OFFSET.span.end );
-                        const pattern = param.parameter;
+                        paramEnd = DESER[i32]( POS_OFFSET.span.end );
                         param.parameter.end = paramEnd;
                         if (RANGE) param.parameter.range[1] = paramEnd;
                     }
@@ -572,7 +572,6 @@ impl ESTree for FormalParameterRest<'_> {
             }
         } else {
             if (hasInitializer) {
-                let start, end;
                 param = parent = {
                     type: 'AssignmentPattern',
                     left: null,
@@ -725,9 +724,9 @@ impl ESTree for TSParameterPropertyAssignmentPattern<'_, '_> {
 #[estree(
     ts_type = "ParamPattern[]",
     raw_deser = "
-        const params = DESER[Box<FormalParameters>](POS_OFFSET.params);
+        var params = DESER[Box<FormalParameters>](POS_OFFSET.params), thisParam;
         if (IS_TS) {
-            const thisParam = DESER[Option<Box<TSThisParameter>>](POS_OFFSET.this_param);
+            thisParam = DESER[Option<Box<TSThisParameter>>](POS_OFFSET.this_param);
             if (thisParam !== null) params.unshift(thisParam);
         }
         params
@@ -757,7 +756,7 @@ impl ESTree for FunctionParams<'_, '_> {
 #[estree(
     ts_type = "Array<ImportDeclarationSpecifier>",
     raw_deser = "
-        let specifiers = DESER[Option<Vec<ImportDeclarationSpecifier>>](POS_OFFSET.specifiers);
+        var specifiers = DESER[Option<Vec<ImportDeclarationSpecifier>>](POS_OFFSET.specifiers);
         if (specifiers === null) specifiers = [];
         specifiers
     "
@@ -786,7 +785,7 @@ impl ESTree for ImportDeclarationSpecifiers<'_, '_> {
 #[estree(
     ts_type = "Array<ImportAttribute>",
     raw_deser = "
-        const withClause = DESER[Option<Box<WithClause>>](POS_OFFSET.with_clause);
+        var withClause = DESER[Option<Box<WithClause>>](POS_OFFSET.with_clause);
         withClause === null ? [] : withClause.attributes
     "
 )]
@@ -806,7 +805,7 @@ impl ESTree for ImportDeclarationWithClause<'_, '_> {
 #[estree(
     ts_type = "Array<ImportAttribute>",
     raw_deser = "
-        const withClause = DESER[Option<Box<WithClause>>](POS_OFFSET.with_clause);
+        var withClause = DESER[Option<Box<WithClause>>](POS_OFFSET.with_clause);
         withClause === null ? [] : withClause.attributes
     "
 )]
@@ -841,7 +840,7 @@ impl ESTree for ExportDeclarationExportKind<'_, '_> {
 #[estree(
     ts_type = "Array<ImportAttribute>",
     raw_deser = "
-        const withClause = DESER[Option<Box<WithClause>>](POS_OFFSET.with_clause);
+        var withClause = DESER[Option<Box<WithClause>>](POS_OFFSET.with_clause);
         withClause === null ? [] : withClause.attributes
     "
 )]
@@ -951,8 +950,8 @@ impl ESTree for AssignmentTargetPropertyPropertyComputed<'_, '_> {
     ts_type = "IdentifierReference | AssignmentTargetWithDefault",
     raw_deser = "
         // Clone `key`
-        let keyStart, keyEnd;
-        let value = {
+        var keyStart, keyEnd;
+        var value = {
             type: 'Identifier',
             ...(IS_TS && { decorators: [] }),
             name: THIS.key.name,
@@ -965,9 +964,9 @@ impl ESTree for AssignmentTargetPropertyPropertyComputed<'_, '_> {
             ...(RANGE && { range: [keyStart, keyEnd] }),
             ...(PARENT && { parent }),
         };
-        const init = DESER[Option<Expression>](POS_OFFSET.init);
+        var init = DESER[Option<Expression>](POS_OFFSET.init);
         if (init !== null) {
-            const left = value;
+            var left = value;
             value = {
                 type: 'AssignmentPattern',
                 ...(IS_TS && { decorators: [] }),
@@ -1023,10 +1022,9 @@ impl ESTree for AssignmentTargetPropertyIdentifierInit<'_> {
 /// ESTree implementation is unchanged from the auto-generated version.
 #[ast_meta]
 #[estree(raw_deser = "
-    let node;
+    var start, end, previousParent, node;
     if (PRESERVE_PARENS) {
-        let start, end;
-        const previousParent = parent;
+        previousParent = parent;
         node = parent = {
             type: 'ParenthesizedExpression',
             expression: null,
