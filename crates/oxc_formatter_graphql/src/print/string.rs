@@ -8,23 +8,26 @@ use cow_utils::CowUtils;
 use oxc_formatter_core::{
     arena_cow_str,
     builders::{exact_line_breaks, hard_line_break, text},
-    write,
+    normalize_newlines_in, write,
 };
 use oxc_graphql_parser::ast::StringValue;
 
-use super::GraphqlFormatter;
+use super::{GraphqlFormatter, span::to_span, verbatim};
 
-pub(super) fn write_string_value<'a>(sv: &StringValue<'a>, f: &mut GraphqlFormatter<'_, 'a>) {
+pub(super) fn write_string_value(sv: &StringValue, f: &mut GraphqlFormatter<'_, '_>) {
     if sv.block {
-        write_block_string(sv.value, f);
+        let raw = f.context().source_text().text_for(&to_span(sv.span));
+        // Both `"""` are there: the lexer makes no token of an unterminated string
+        let body = normalize_newlines_in(&raw[3..raw.len() - 3], f.allocator());
+        write_block_string(body, f);
     } else {
         // Escapes are kept as written, quotes included (one slice).
-        write!(f, text(sv.raw));
+        verbatim::write_slice(to_span(sv.span), f);
     }
 }
 
 /// Whether [write_string_value] prints `sv` as its raw source text.
-pub(super) fn is_verbatim(sv: &StringValue<'_>) -> bool {
+pub(super) fn is_verbatim(sv: &StringValue) -> bool {
     !sv.block
 }
 

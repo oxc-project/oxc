@@ -27,17 +27,17 @@ use super::{
     write_sequence,
 };
 
-pub(super) fn write_name<'a>(name: &Name<'a>, f: &mut GraphqlFormatter<'_, 'a>) {
+pub(super) fn write_name(name: Name, f: &mut GraphqlFormatter<'_, '_>) {
     flush_leading_comments(to_span(name.span).start, f);
-    write!(f, text(name.value));
+    verbatim::write_slice(to_span(name.span), f);
 }
 
 /// Description followed by a hard line break (the default placement).
 /// A comment on the description's own line stays there (`"desc" # c`),
 /// deferred past the break via `line_suffix`.
-pub(super) fn write_description<'a>(
-    description: Option<&StringValue<'a>>,
-    f: &mut GraphqlFormatter<'_, 'a>,
+pub(super) fn write_description(
+    description: Option<&StringValue>,
+    f: &mut GraphqlFormatter<'_, '_>,
 ) {
     let Some(sv) = description else { return };
     string::write_string_value(sv, f);
@@ -57,9 +57,9 @@ pub(super) fn write_description<'a>(
 /// block descriptions by a hard line break.
 /// No bounded flush after the break (unlike [`write_description`]):
 /// the next token is always the name, whose own leading flush claims at the same position.
-fn write_description_input_value<'a>(
-    description: Option<&StringValue<'a>>,
-    f: &mut GraphqlFormatter<'_, 'a>,
+fn write_description_input_value(
+    description: Option<&StringValue>,
+    f: &mut GraphqlFormatter<'_, '_>,
 ) {
     let Some(sv) = description else { return };
     let is_block = sv.block;
@@ -118,7 +118,7 @@ pub(super) fn write_directives<'a>(
 }
 
 fn write_directive<'a>(directive: &'a Directive<'a>, f: &mut GraphqlFormatter<'_, 'a>) {
-    verbatim::write_sigil_name(directive.span, "@", &directive.name, f);
+    verbatim::write_sigil_name(directive.span, "@", directive.name, f);
     write_arguments(directive.arguments.as_ref(), f);
 }
 
@@ -186,9 +186,9 @@ pub(super) fn write_arguments<'a>(
     f: &mut GraphqlFormatter<'_, 'a>,
 ) {
     let Some(arguments) = arguments else { return };
-    let items = arguments.items.as_slice();
+    let items = arguments.items;
     write_paren_list(f, items, arguments.span, true, |i, f| {
-        verbatim::write_colon_pair(&items[i].name, items[i].value.as_ref(), f);
+        verbatim::write_colon_pair(items[i].name, items[i].value.as_ref(), f);
     });
 }
 
@@ -199,7 +199,7 @@ pub(super) fn write_variable_definitions<'a>(
     f: &mut GraphqlFormatter<'_, 'a>,
 ) {
     let Some(variable_definitions) = variable_definitions else { return };
-    let items = variable_definitions.items.as_slice();
+    let items = variable_definitions.items;
     write_paren_list(f, items, variable_definitions.span, false, |i, f| {
         write_variable_definition(&items[i], f);
     });
@@ -212,11 +212,11 @@ fn write_variable_definition<'a>(
     write_description(variable_definition.description.as_deref(), f);
     verbatim::write_colon_pair(&variable_definition.variable, variable_definition.ty.as_ref(), f);
     write_default_value(variable_definition.default_value.as_ref(), f);
-    write_directives(&variable_definition.directives, DirectivesStyle::Attached, f);
+    write_directives(variable_definition.directives, DirectivesStyle::Attached, f);
 }
 
-pub(super) fn write_variable<'a>(variable: &Variable<'a>, f: &mut GraphqlFormatter<'_, 'a>) {
-    verbatim::write_sigil_name(variable.span, "$", &variable.name, f);
+pub(super) fn write_variable(variable: &Variable, f: &mut GraphqlFormatter<'_, '_>) {
+    verbatim::write_sigil_name(variable.span, "$", variable.name, f);
 }
 
 fn write_default_value<'a>(
@@ -261,7 +261,7 @@ pub(super) fn write_type<'a>(ty: &Type<'a>, f: &mut GraphqlFormatter<'_, 'a>) {
 /// Writes the type's tokens without claiming a comment.
 fn write_type_tokens<'a>(ty: &Type<'a>, f: &mut GraphqlFormatter<'_, 'a>) {
     match ty {
-        Type::Named(named) => write!(f, text(named.name.value)),
+        Type::Named(named) => verbatim::write_slice(to_span(named.name.span), f),
         Type::List(list) => {
             write!(f, "[");
             write_type_tokens(&list.ty, f);
@@ -275,8 +275,8 @@ fn write_type_tokens<'a>(ty: &Type<'a>, f: &mut GraphqlFormatter<'_, 'a>) {
     }
 }
 
-pub(super) fn write_named_type<'a>(named: &NamedType<'a>, f: &mut GraphqlFormatter<'_, 'a>) {
-    write_name(&named.name, f);
+pub(super) fn write_named_type(named: NamedType, f: &mut GraphqlFormatter<'_, '_>) {
+    write_name(named.name, f);
 }
 
 /// `name: Type = default @dir` (+ leading description) inside
@@ -286,9 +286,9 @@ pub(super) fn write_input_value_definition<'a>(
     f: &mut GraphqlFormatter<'_, 'a>,
 ) {
     write_description_input_value(input_value.description.as_deref(), f);
-    verbatim::write_colon_pair(&input_value.name, input_value.ty.as_ref(), f);
+    verbatim::write_colon_pair(input_value.name, input_value.ty.as_ref(), f);
     write_default_value(input_value.default_value.as_ref(), f);
-    write_directives(&input_value.directives, DirectivesStyle::Attached, f);
+    write_directives(input_value.directives, DirectivesStyle::Attached, f);
 }
 
 /// ` implements A & B`, mirroring Prettier's  `printInterfaces`:
@@ -301,17 +301,17 @@ pub(super) fn write_implements_interfaces<'a>(
     f: &mut GraphqlFormatter<'_, 'a>,
 ) {
     let Some(implements) = implements else { return };
-    let interfaces = implements.interfaces.as_slice();
+    let interfaces = implements.interfaces;
     write_spaced_keyword(to_span(implements.span).start, "implements ", f);
     // A single name with no comment to claim in front leaves the group nothing to break
-    if let [named] = interfaces
+    if let &[named] = interfaces
         && f.context().comments().iter_before(to_span(named.name.span).start).next().is_none()
     {
         write_named_type(named, f);
         return;
     }
     let joined = format_with(move |f: &mut GraphqlFormatter<'_, 'a>| {
-        for (i, named) in interfaces.iter().enumerate() {
+        for (i, &named) in interfaces.iter().enumerate() {
             if i > 0 {
                 write!(f, [" &", soft_line_break_or_space()]);
             }

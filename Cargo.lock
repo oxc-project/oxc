@@ -1713,9 +1713,9 @@ dependencies = [
 
 [[package]]
 name = "oxc-graphql-parser"
-version = "0.0.10"
+version = "0.0.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b3fc1511951d1795365d2a61104de6a5d9876613559134b4265051baa1555060"
+checksum = "b9b42f64f3b615c2b73509d77ba8df5a17358356cf9621670761e26da65d41be"
 dependencies = [
  "memchr",
  "oxc_allocator",

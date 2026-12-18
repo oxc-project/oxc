@@ -36,9 +36,9 @@ This crate instead collects comment spans into a `SpanCursor`, drained by claim 
 
 A regular string prints as its source text, escapes kept as written (prettier/prettier#20801).
 
-A block string prints from its value, with `"""` re-escaped as `\"""`.
-`oxc-graphql-parser`'s block `StringValue.value` only has its line endings normalized,
-so `src/print/string.rs` adds the GraphQL spec `BlockStringValue` algorithm (dedent + blank-line trimming).
+A block string prints its cooked body, with `"""` re-escaped as `\"""`.
+`oxc-graphql-parser` keeps no string text (only spans, like every node),
+so `src/print/string.rs` slices it, normalizes its line endings and applies the GraphQL spec `BlockStringValue` algorithm (dedent + blank-line trimming).
 
 Dedenting in the parser would copy every indented block string into the arena: the formatter borrows its lines instead (measured +7.7% instructions on a description-heavy schema).
 
