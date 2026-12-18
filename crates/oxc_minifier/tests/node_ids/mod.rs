@@ -1,7 +1,10 @@
 use rustc_hash::FxHashMap;
 
 use oxc_allocator::Allocator;
-use oxc_ast::{AstKind, AstType, ast::Program};
+use oxc_ast::{
+    AstKind, AstType,
+    ast::{CommentPlacement, Program, Statement},
+};
 use oxc_ast_visit::Visit;
 use oxc_minifier::{
     CompressOptions, MangleOptions, ManglePropertiesOptions, Minifier, MinifierOptions,
@@ -58,6 +61,58 @@ fn assert_dense_sequential(program: &Program<'_>) -> FxHashMap<NodeId, (AstType,
 
 fn comment_text<'a>(source: &'a str, comment: &oxc_ast::Comment) -> &'a str {
     comment.content_span().source_text(source).trim()
+}
+
+#[test]
+fn dce_preserves_only_file_comments_on_removed_statements() {
+    let allocator = Allocator::default();
+    let source = r#"
+//!#endregion
+// test.json
+var require_test = /* @__PURE__ */ __commonJSMin((exports, module) => { module.exports = { "a": 1 }; });
+// main.js
+const a = require_test();
+console.log(a);
+/*! @license Example Library v1.0 | MIT */
+const unused = 1;
+/* istanbul ignore file */
+/** not a license */
+const gone = 2;
+run();
+"#;
+    let mut program = Source::from_str(source, SourceType::mjs(), &allocator).parse().program;
+    let owners: Vec<_> = program.comments.iter().map(|comment| comment.node_id.get()).collect();
+    Minifier::new(MinifierOptions {
+        compress: Some(CompressOptions::dce()),
+        mangle: None,
+        mangle_properties: None,
+    })
+    .dce(&allocator, &mut program);
+    let comments = &program.comments;
+    assert_eq!(program.body.len(), 3);
+    assert_eq!(comments[0].node_id.get(), Some(program.body[0].node_id()));
+    assert_eq!(comments[1].node_id.get(), owners[1]);
+    assert_eq!(comments[2].node_id.get(), owners[2]);
+    assert_eq!(comments[3].node_id.get(), Some(program.body[0].node_id()));
+    assert_eq!(comments[4].node_id.get(), Some(program.body[2].node_id()));
+    assert_eq!(comments[5].node_id.get(), Some(program.body[2].node_id()));
+    assert_eq!(comments[6].node_id.get(), owners[6]);
+}
+
+#[test]
+fn dce_keeps_last_license_inside_its_statement_list() {
+    let allocator = Allocator::default();
+    let source = "function f() { run();\n/*! @license MIT */\nconst unused = 0; }\nf();";
+    let mut program = Source::from_str(source, SourceType::mjs(), &allocator).parse().program;
+    Minifier::new(MinifierOptions {
+        compress: Some(CompressOptions::dce()),
+        mangle: None,
+        mangle_properties: None,
+    })
+    .dce(&allocator, &mut program);
+    let Statement::FunctionDeclaration(function) = &program.body[0] else { unreachable!() };
+    assert_eq!(program.comments[0].node_id.get(), Some(function.body.as_ref().unwrap().node_id()));
+    assert_eq!(program.comments[0].placement, CommentPlacement::Dangling);
 }
 
 #[test]

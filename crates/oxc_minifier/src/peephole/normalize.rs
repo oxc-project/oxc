@@ -54,6 +54,7 @@ impl<'a> Normalize {
         #[cfg(debug_assertions)]
         crate::semantic_oracle::record_reference_spans(program, ctx.get_mut());
         traverse_mut_with_ctx(self, program, ctx);
+        ctx.get_mut().state.preserved_comments.sort_lists();
     }
 }
 
@@ -102,6 +103,14 @@ impl<'a> Traverse<'a> for Normalize {
         ctx: &mut TraverseCtx<'a>,
     ) {
         symbol_liveness::register_default_export(node, ctx);
+    }
+
+    fn enter_statements(
+        &mut self,
+        stmts: &mut ArenaVec<'a, Statement<'a>>,
+        ctx: &mut TraverseCtx<'a>,
+    ) {
+        ctx.state.preserved_comments.record_list(ctx.ancestry.parent(), stmts);
     }
 
     fn exit_statements(
