@@ -347,7 +347,8 @@ impl<'new_alloc> CloneIn<'new_alloc> for &str {
     }
 }
 
-macro_rules! impl_clone_in {
+/// Implement [`CloneIn`] for primitive types which are `Copy`.
+macro_rules! impl_clone_in_for_primitives {
     ($($t:ty)*) => {
         $(
             impl<'alloc> CloneIn<'alloc> for $t {
@@ -361,12 +362,50 @@ macro_rules! impl_clone_in {
     }
 }
 
-impl_clone_in! {
-    usize u8 u16 u32 u64 u128
+impl_clone_in_for_primitives! {
+    () usize u8 u16 u32 u64 u128
     isize i8 i16 i32 i64 i128
     f32 f64
     bool char
 }
+
+/// Implement [`CloneIn`] for a tuple.
+///
+/// Takes the tuple's type params, each followed by its index in the tuple.
+/// e.g. `impl_clone_in_for_tuple!(A 0, B 1)` implements `CloneIn` for `(A, B)`.
+macro_rules! impl_clone_in_for_tuple {
+    ($($T:ident $index:tt),+) => {
+        impl<'new_alloc, $($T),+> CloneIn<'new_alloc> for ($($T,)+)
+        where
+            $($T: CloneIn<'new_alloc>,)+
+        {
+            type Cloned = ($($T::Cloned,)+);
+
+            #[inline]
+            fn clone_in_impl(
+                &self,
+                with_semantic_ids: CloneInSemanticIds,
+                allocator: &'new_alloc Allocator,
+            ) -> Self::Cloned {
+                ($(self.$index.clone_in_impl(with_semantic_ids, allocator),)+)
+            }
+        }
+    };
+}
+
+// Up to 12 elements, same as std's impls of `Clone`, `PartialEq`, `Debug` etc for tuples
+impl_clone_in_for_tuple!(A 0);
+impl_clone_in_for_tuple!(A 0, B 1);
+impl_clone_in_for_tuple!(A 0, B 1, C 2);
+impl_clone_in_for_tuple!(A 0, B 1, C 2, D 3);
+impl_clone_in_for_tuple!(A 0, B 1, C 2, D 3, E 4);
+impl_clone_in_for_tuple!(A 0, B 1, C 2, D 3, E 4, F 5);
+impl_clone_in_for_tuple!(A 0, B 1, C 2, D 3, E 4, F 5, G 6);
+impl_clone_in_for_tuple!(A 0, B 1, C 2, D 3, E 4, F 5, G 6, H 7);
+impl_clone_in_for_tuple!(A 0, B 1, C 2, D 3, E 4, F 5, G 6, H 7, I 8);
+impl_clone_in_for_tuple!(A 0, B 1, C 2, D 3, E 4, F 5, G 6, H 7, I 8, J 9);
+impl_clone_in_for_tuple!(A 0, B 1, C 2, D 3, E 4, F 5, G 6, H 7, I 8, J 9, K 10);
+impl_clone_in_for_tuple!(A 0, B 1, C 2, D 3, E 4, F 5, G 6, H 7, I 8, J 9, K 10, L 11);
 
 #[cfg(test)]
 mod test {
@@ -490,5 +529,35 @@ mod test {
         let mut cloned2_as_vec = cloned2.iter().collect::<std::vec::Vec<_>>();
         cloned2_as_vec.sort_unstable();
         assert_eq!(cloned2_as_vec, &[&"x", &"y", &"z"]);
+    }
+
+    #[test]
+    fn clone_in_tuple() {
+        let allocator = Allocator::default();
+        let allocator = &allocator;
+
+        let mut original = (1u32, "x", Vec::from_iter_in([1, 2, 3], &allocator));
+
+        let cloned = original.clone_in(allocator);
+        let cloned2 = original.clone_in_with_semantic_ids(allocator);
+        original.2[1] = 4;
+
+        assert_eq!((original.0, original.1, original.2.as_slice()), (1, "x", &[1, 4, 3][..]));
+        assert_eq!((cloned.0, cloned.1, cloned.2.as_slice()), (1, "x", &[1, 2, 3][..]));
+        assert_eq!((cloned2.0, cloned2.1, cloned2.2.as_slice()), (1, "x", &[1, 2, 3][..]));
+    }
+
+    #[test]
+    fn clone_in_tuple_lengths() {
+        let allocator = Allocator::default();
+        let allocator = &allocator;
+
+        let () = ().clone_in(allocator);
+
+        assert_eq!((1u8,).clone_in(allocator), (1,));
+
+        // Different type for each element checks each type param is paired with the right index
+        let original = (0u8, 1u16, 2u32, 3u64, 4u128, 5usize, 6i8, 7i16, 8i32, 9i64, 10i128, 'x');
+        assert_eq!(original.clone_in(allocator), original);
     }
 }
