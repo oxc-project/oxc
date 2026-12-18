@@ -149,8 +149,8 @@ pub fn write_attributes<'a>(t: &'a Tree<'a>, id: NodeId, f: &mut HtmlishFormatte
     }
 }
 
-/// A start-tag comment `//` (Angular), which runs to the line's end.
-fn is_line_comment(attribute: &Attribute<'_>) -> bool {
+/// A start-tag comment `//` (Angular's, Astro's, Svelte's), which runs to the line's end.
+pub(super) fn is_line_comment(attribute: &Attribute<'_>) -> bool {
     matches!(attribute.kind, AttributeKind::StartTagComment(StartTagComment::Line))
 }
 
@@ -185,13 +185,12 @@ pub(super) fn write_attribute<'a>(
     {
         return;
     }
-    // A component's prop (Astro's and Svelte's, an Astro custom element's), a string its compiler passes on as written
-    // (Astro's reads its escapes, no character reference), in the quote HTML's rule picks; its Tailwind classes sorted as an element's.
-    // Not an Astro custom element's `class`, an element's (`custom_element_class`)
-    if t.element_kind(element).renders_component() && !custom_element_class(t, element, name) {
+    // A component's prop (Astro's and Svelte's, an Astro custom element's), a string its compiler passes on (`prop_value`)
+    // (Astro's reads its escapes, no character reference), in the quote HTML's rule picks; its Tailwind classes sorted as an element's
+    if t.element_kind(element).renders_component() {
         let Some((value, double)) = attribute
             .value
-            .map(|value| value.span.slice(source))
+            .map(|value| prop_value(t, element, name, value.span.slice(source), f.allocator()))
             .map(|value| (value, value.contains('"')))
             .filter(|&(value, double)| !(double && value.contains('\'')))
         else {
@@ -331,10 +330,23 @@ pub(super) fn write_attribute<'a>(
     }
 }
 
-/// An Astro custom element's `class`, which reaches the DOM's `class` as an element's does:
-/// Astro's runtime writes a custom element's props as its attributes, and a renderer passes `class` to its host's.
-pub(super) fn custom_element_class(t: &Tree<'_>, element: NodeId, name: &str) -> bool {
-    name == "class" && t.element_kind(element) == ElementKind::AstroCustomElement
+/// Prop `name`'s value `value` as it prints: as written, but an Astro custom element's `class` collapsed as an element's
+/// (DIVERGENCES.md#astro-component-prop-as-written); not one holding a `\\`, a JS escape the collapse could break (`a\\⏎b`).
+pub(super) fn prop_value<'a>(
+    t: &Tree<'_>,
+    element: NodeId,
+    name: &str,
+    value: &'a str,
+    allocator: &'a Allocator,
+) -> &'a str {
+    if name == "class"
+        && t.element_kind(element) == ElementKind::AstroCustomElement
+        && !value.contains('\\')
+    {
+        class_names(allocator, value).unwrap_or(value)
+    } else {
+        value
+    }
 }
 
 /// Component prop `name`'s value sorts its Tailwind classes: not one holding a `\\`, an escape the sort could move
