@@ -152,18 +152,6 @@ impl ErrorCategory {
         }
     }
 
-    pub(crate) const fn default_note(self) -> &'static str {
-        match self {
-            Self::Invariant => {
-                "This is an internal React Compiler error; the component or hook was not optimized"
-            }
-            Self::Config | Self::Gating => {
-                "React Compiler could not continue with this configuration"
-            }
-            _ => "React Compiler skipped optimizing this component or hook",
-        }
-    }
-
     /// Whether a diagnostic was built for this category.
     pub fn matches(self, diagnostic: &OxcDiagnostic) -> bool {
         diagnostic.code.scope.as_deref() == Some(Self::CODE_SCOPE)
@@ -1058,7 +1046,7 @@ pub fn todo_build_hir_lower_statement_handle_try_statement_without_catch_clause(
         "`try`/`finally` without `catch` is not supported by React Compiler",
     )
     .with_help(
-        "React Compiler cannot analyze this control flow. Refactor the cleanup to avoid `finally`, or suppress this warning if this function should remain uncompiled",
+        "React Compiler cannot analyze this control flow. Refactor the cleanup to avoid `finally`",
     )
     .with_labels(try_span.map(|span| span.primary_label("Unsupported `try` starts here")));
     diagnostic.labels.extend(
@@ -1539,7 +1527,7 @@ pub fn todo_logical_assignment_to_const(name: &str, span: Span) -> Diagnostic {
     .with_help(format!(
         "Declare `{name}` with `let` if it may be assigned, or write a nullish/logical expression instead of a logical assignment"
     ))
-    .with_label(span.primary_label(format!("Cannot compile logical assignment to const `{name}`")))
+    .with_label(span.primary_label(format!("Logical assignment to const `{name}`")))
 }
 
 #[cold]
@@ -1883,7 +1871,7 @@ pub fn unvisited_dominator_predecessor(block: impl Debug) -> Diagnostic {
 
 #[cold]
 pub fn suppression(reason: &str, description: String, span: Span) -> Diagnostic {
-    diagnostic(ErrorCategory::Suppression, "React rule suppression prevents optimization")
+    diagnostic(ErrorCategory::Suppression, "Suppressed React rule")
         .with_help("Remove the suppression and address the reported React rule violation")
         .with_note(format!("{reason}. {description}"))
         .with_label(span.primary_label("Found React rule suppression"))
@@ -1896,7 +1884,7 @@ pub fn capitalized_call(name: &str, span: Option<Span>) -> Diagnostic {
             "Render `{name}` with JSX if it is a component; otherwise rename it to start with a lowercase letter or allowlist it in the compiler configuration"
         ))
         .with_note(format!(
-            "`{name}` is treated as a component because it begins with an uppercase letter; React Compiler skipped optimizing this component or hook"
+            "`{name}` is treated as a component because it begins with an uppercase letter"
         ))
         .with_labels(span.map(|span| span.primary_label(format!("`{name}` may be a component"))))
 }
@@ -2342,8 +2330,7 @@ pub fn set_state_in_effect(
 pub fn preserve_memo_mutated_dependency(span: Option<Span>) -> Diagnostic {
     diagnostic(ErrorCategory::PreserveManualMemo, "Existing memoization could not be preserved")
         .with_help(
-            "React Compiler has skipped optimizing this component because the existing manual memoization could not be preserved. \
-             This dependency may be mutated later, which could cause the value to change unexpectedly",
+            "This dependency may be mutated later, which could cause the value to change unexpectedly",
         )
         .with_labels(span.map(|span| span.primary_label("This dependency may be modified later")))
 }
@@ -2558,10 +2545,7 @@ pub fn immutable_value(
 pub fn incompatible_library(reason: impl AsRef<str>, span: Option<Span>) -> Diagnostic {
     diagnostic(ErrorCategory::IncompatibleLibrary, "Use of incompatible library")
         .with_help(
-            "This API returns functions which cannot be memoized without leading to stale UI. \
-             To prevent this, by default React Compiler will skip memoizing this component/hook. \
-             However, you may see issues if values from this API are passed to other components/hooks that are \
-             memoized",
+            "Memoizing functions returned by this API or passing them to memoized components or hooks can lead to stale UI",
         )
         .with_labels(span.map(|span| span.primary_label(reason.as_ref().to_string())))
 }
@@ -2622,7 +2606,6 @@ pub fn pipeline_error(span: Option<Span>) -> Diagnostic {
         .with_help(
             "Please report this internal React Compiler error to Oxc with a minimal reproduction",
         )
-        .with_note("The compiler pipeline stopped before this component or hook could be optimized")
         .with_labels(span.map(|span| span.primary_label("The compiler pipeline failed here")))
 }
 
@@ -2667,6 +2650,21 @@ impl DiagnosticAction {
     }
 }
 
+pub(crate) const FILE_ABORT_NOTE: &str = "React Compiler aborted compilation of this file";
+
+pub(crate) fn append_impact(
+    note: &mut Option<std::borrow::Cow<'static, str>>,
+    impact: &'static str,
+) {
+    if let Some(text) = note {
+        let text = text.to_mut();
+        text.push_str("; ");
+        text.push_str(impact);
+    } else {
+        *note = Some(impact.into());
+    }
+}
+
 /// Forward each reportable diagnostic and return the strongest compilation action.
 pub(crate) fn process_diagnostics(
     diagnostics: Diagnostics,
@@ -2674,6 +2672,7 @@ pub(crate) fn process_diagnostics(
     options: &ResolvedPluginOptions,
     fn_span: Option<Span>,
     opted_out: bool,
+    bailout_note: &'static str,
 ) -> Option<DiagnosticAction> {
     let mut strongest = None;
     for mut diagnostic in diagnostics {
@@ -2683,10 +2682,15 @@ pub(crate) fn process_diagnostics(
         };
         if action < DiagnosticAction::Bailout {
             ensure_primary(&mut diagnostic.labels);
-        } else if is_unexpected_error(&diagnostic) {
-            diagnostic = pipeline_error(fn_span);
         } else {
-            add_fallback_label(&mut diagnostic, fn_span);
+            if is_unexpected_error(&diagnostic) {
+                diagnostic = pipeline_error(fn_span);
+            } else {
+                add_fallback_label(&mut diagnostic, fn_span);
+            }
+            let impact =
+                if action == DiagnosticAction::AbortFile { FILE_ABORT_NOTE } else { bailout_note };
+            append_impact(&mut diagnostic.note, impact);
         }
         file_diagnostics.push(FileDiagnostic::React(diagnostic, action));
         strongest = strongest.max(Some(action));
@@ -2752,7 +2756,7 @@ mod tests {
             assert_eq!(diagnostic.message, "Example diagnostic");
             assert!(category.matches(&diagnostic));
             assert!(diagnostic.help.is_some());
-            assert!(diagnostic.note.is_some());
+            assert!(diagnostic.note.is_none());
             assert!(diagnostic.url.is_some());
         }
     }

@@ -721,8 +721,7 @@ fn validate_inferred_dep<'h>(
     };
 
     let description = format!(
-        "React Compiler has skipped optimizing this component because the existing manual memoization could not be preserved. \
-         The inferred dependencies did not match the manually specified dependencies, which could cause the value to change more or less frequently than expected. {}",
+        "The inferred dependencies did not match the manually specified dependencies, which could cause the value to change more or less frequently than expected. {}",
         extra.as_deref().unwrap_or_default()
     );
 

@@ -132,7 +132,10 @@ fn run_compiler<'a, const EMIT: bool>(
 ) -> ProgramResult<'a> {
     let options = match options.resolve() {
         Ok(options) => options,
-        Err(error) => return Err(vec![FileDiagnostic::React(error, DiagnosticAction::AbortFile)]),
+        Err(mut error) => {
+            diagnostics::append_impact(&mut error.note, diagnostics::FILE_ABORT_NOTE);
+            return Err(vec![FileDiagnostic::React(error, DiagnosticAction::AbortFile)]);
+        }
     };
 
     // Check for existing runtime imports (file already compiled).
@@ -152,6 +155,7 @@ fn run_compiler<'a, const EMIT: bool>(
             &options,
             None,
             false,
+            "React Compiler skipped optimizing this file",
         );
         return if action == Some(DiagnosticAction::AbortFile) {
             Err(file_diagnostics)

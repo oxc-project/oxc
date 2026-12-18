@@ -50,6 +50,7 @@ it.each([
     const lint = run("lint");
     expect(lint.fatal).toBe(false);
     expect(lint.errors).toMatchObject([{ code: { name: category }, severity: "Warning" }]);
+    expect(lint.errors[0].codeframe).not.toContain("skipped optimizing");
     const build = run("client");
     expect(build.errors).toEqual(lint.errors);
     expect(build.fatal).toBe(false);
@@ -86,6 +87,7 @@ it("rejects disabling hook validation with legacy options", () => {
   });
   expect(result.fatal).toBe(true);
   expect(result.errors[0].message).toContain("requires at least `bailout`");
+  expect(result.errors[0].codeframe).toContain("aborted compilation of this file");
 });
 
 it("limits the purity exemption to the async component and its callbacks", () => {
@@ -138,9 +140,31 @@ it.each([
     expect(result.compilationOutcomes?.map((outcome) => outcome.kind)).toEqual(
       fatal ? ["bailout"] : ["optedOut", "compiled", "compiled"],
     );
+    expect(
+      result.errors.find((d) => d.code?.name === "EffectDerivationsOfState")?.codeframe,
+    ).toContain(fatal ? "aborted compilation of this file" : "skipped optimizing this component");
     expect(result.errors).toHaveLength(2);
     expect(result.errors.map((d) => d.code?.name)).toEqual(
       expect.arrayContaining(["EffectDerivationsOfState", "EffectSetState"]),
     );
+  },
+);
+
+it.each([
+  ["none", false, "skipped optimizing this file"],
+  ["critical_errors", true, "aborted compilation of this file"],
+] as const)(
+  "explains the file impact of a blocklisted import at %s",
+  (panicThreshold, fatal, note) => {
+    const result = transformSync("input.tsx", source, {
+      reactCompiler: {
+        environment: { validateBlocklistedImports: ["react"] },
+        reportDiagnostics: true,
+        panicThreshold,
+      },
+    });
+    expect(result.fatal).toBe(fatal);
+    expect(result.errors[0].message).toBe("Import from a blocklisted module");
+    expect(result.errors[0].codeframe).toContain(note);
   },
 );

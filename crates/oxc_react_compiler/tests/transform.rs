@@ -750,10 +750,7 @@ fn unicode_whitespace_before_eslint_suppression_bails_out() {
         let (_program, result) = transform_source(source, SourceType::tsx(), &allocator, opts);
         assert!(!result.changed, "suppressed component must bail out:\n{source}");
         assert!(
-            result
-                .diagnostics
-                .iter()
-                .any(|d| d.message.contains("React rule suppression prevents optimization")),
+            result.diagnostics.iter().any(|d| d.message.contains("Suppressed React rule")),
             "expected suppression bailout diagnostic for:\n{source}\ngot: {:?}",
             result.diagnostics,
         );

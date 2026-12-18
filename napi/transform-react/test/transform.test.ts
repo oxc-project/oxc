@@ -500,7 +500,7 @@ export function Component({ value }: { value: string }) {
     expect(reported.errors).toHaveLength(1);
     expect(reported.errors[0]).toMatchObject({
       severity: "Error",
-      message: "React rule suppression prevents optimization",
+      message: "Suppressed React rule",
     });
     expect(reported.errors[0].codeframe).toContain("react-compiler(Suppression)");
     const [label] = reported.errors[0].labels;
@@ -536,7 +536,7 @@ export function Component({ value }: { value: string }) {
     expect(result.code).toContain("_c(");
     expect(result.errors.map((error) => [error.severity, error.message])).toEqual([
       ["Error", "Use of incompatible library"],
-      ["Error", "React rule suppression prevents optimization"],
+      ["Error", "Suppressed React rule"],
     ]);
   });
 
@@ -561,7 +561,7 @@ export function Component({ value }: { value: string }) {
     expect(result.code).not.toContain("_c(");
     expect(result.code).not.toContain(": number");
     expect(result.errors).toHaveLength(1);
-    expect(result.errors[0].message).toBe("React rule suppression prevents optimization");
+    expect(result.errors[0].message).toBe("Suppressed React rule");
     expect(result.errors[0].code).toMatchObject({
       scope: "react-compiler",
       name: expect.any(String),
@@ -590,7 +590,7 @@ export function Component({ value }: { value: string }) {
       expect(result.code).toBe("");
       expect(result.errors).toHaveLength(1);
       expect(result.errors[0].severity).toBe("Error");
-      expect(result.errors[0].message).toBe("React rule suppression prevents optimization");
+      expect(result.errors[0].message).toBe("Suppressed React rule");
     },
   );
 

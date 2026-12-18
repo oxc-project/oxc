@@ -11,7 +11,7 @@
  5 |     bar(a);
    `----
   help: Please report this internal React Compiler error to Oxc with a minimal reproduction
-  note: This is an internal React Compiler error; the component or hook was not optimized. Additional guidance: https://github.com/oxc-project/oxc/issues/new/choose
+  note: React Compiler skipped optimizing this component or hook. Additional guidance: https://github.com/oxc-project/oxc/issues/new/choose
 
   x react(invariant): (BuildHIR::lowerAssignment) Could not find binding for declaration.
    ,-[files/using-nested-catch.tsx:6:16]
@@ -21,7 +21,7 @@
  7 |       bar(a);
    `----
   help: Please report this internal React Compiler error to Oxc with a minimal reproduction
-  note: This is an internal React Compiler error; the component or hook was not optimized. Additional guidance: https://github.com/oxc-project/oxc/issues/new/choose
+  note: React Compiler skipped optimizing this component or hook. Additional guidance: https://github.com/oxc-project/oxc/issues/new/choose
 
 Found 0 warnings and 2 errors.
 Finished in Xms on 2 files with 1 rules using X threads.

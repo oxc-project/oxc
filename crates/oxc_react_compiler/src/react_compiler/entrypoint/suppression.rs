@@ -208,12 +208,8 @@ pub fn suppressions_to_diagnostics(
 
     for suppression in suppressions {
         let reason = match suppression.source {
-            SuppressionSource::Eslint => {
-                "React Compiler has skipped optimizing this component because one or more React ESLint rules were disabled"
-            }
-            SuppressionSource::Flow => {
-                "React Compiler has skipped optimizing this component because one or more React rule violations were reported by Flow"
-            }
+            SuppressionSource::Eslint => "One or more React ESLint rules were disabled",
+            SuppressionSource::Flow => "Flow reported one or more React rule violations",
         };
 
         let description = format!(

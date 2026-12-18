@@ -1015,6 +1015,8 @@ pub fn react_wrapper_callee_name<'ast>(callee: &Expression<'ast>) -> Option<&'as
 // Error handling
 // -----------------------------------------------------------------------
 
+const FUNCTION_BAILOUT_NOTE: &str = "React Compiler skipped optimizing this component or hook";
+
 fn handle_error(
     function_diagnostics: Diagnostics,
     fn_span: Option<Span>,
@@ -1027,6 +1029,7 @@ fn handle_error(
         options,
         fn_span,
         false,
+        FUNCTION_BAILOUT_NOTE,
     );
     (action == Some(DiagnosticAction::AbortFile)).then(|| std::mem::take(file_diagnostics))
 }
@@ -1170,6 +1173,10 @@ fn compile_outlined_functions<'a, 'b, 'p, 's, const EMIT: bool>(
                 if fatal {
                     diagnostic.severity = oxc_diagnostics::Severity::Error;
                 }
+                diagnostics::append_impact(
+                    &mut diagnostic.note,
+                    if fatal { diagnostics::FILE_ABORT_NOTE } else { FUNCTION_BAILOUT_NOTE },
+                );
 
                 context.diagnostics.push(FileDiagnostic::Semantic(diagnostic));
             }
@@ -1321,6 +1328,7 @@ fn process_fn<'a, const EMIT: bool>(
         &context.opts,
         diagnostic_span,
         opt_out.is_some(),
+        FUNCTION_BAILOUT_NOTE,
     );
     if action >= Some(DiagnosticAction::Bailout) {
         candidate = None;

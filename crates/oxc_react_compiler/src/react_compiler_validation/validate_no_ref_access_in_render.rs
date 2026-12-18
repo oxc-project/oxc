@@ -503,7 +503,7 @@ struct DiagnosticKey<'a> {
     message: &'a str,
     labels: SmallVec<[DiagnosticLabelKey<'a>; 2]>,
     help: &'a str,
-    note: &'a str,
+    note: Option<&'a str>,
     category: ErrorCategory,
 }
 
@@ -521,7 +521,7 @@ impl<'a> From<&'a CompilerDiagnostic> for DiagnosticKey<'a> {
                 })
                 .collect(),
             help: diagnostic.help(),
-            note: diagnostic.note(),
+            note: diagnostic.note.as_deref(),
             category: diagnostic.category,
         }
     }

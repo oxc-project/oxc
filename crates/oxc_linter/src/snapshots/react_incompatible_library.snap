@@ -10,5 +10,5 @@ source: crates/oxc_linter/src/tester.rs
    ·                       ╰── TanStack Table's `useReactTable()` API returns functions that cannot be memoized safely
  5 │   return <div>{table.getRowModel().rows.length}</div>;
    ╰────
-  help: This API returns functions which cannot be memoized without leading to stale UI. To prevent this, by default React Compiler will skip memoizing this component/hook. However, you may see issues if values from this API are passed to other components/hooks that are memoized
+  help: Memoizing functions returned by this API or passing them to memoized components or hooks can lead to stale UI
   note: React Compiler skipped optimizing this component or hook. Additional guidance: https://react.dev/reference/eslint-plugin-react-hooks/lints/incompatible-library

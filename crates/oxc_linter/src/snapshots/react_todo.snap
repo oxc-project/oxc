@@ -25,5 +25,5 @@ source: crates/oxc_linter/src/tester.rs
    ·                          ╰── This `finally` clause requires unsupported control flow
  7 │                         cleanup();
    ╰────
-  help: React Compiler cannot analyze this control flow. Refactor the cleanup to avoid `finally`, or suppress this warning if this function should remain uncompiled
+  help: React Compiler cannot analyze this control flow. Refactor the cleanup to avoid `finally`
   note: React Compiler skipped optimizing this component or hook. Additional guidance: https://react.dev/reference/eslint-plugin-react-hooks/lints/unsupported-syntax

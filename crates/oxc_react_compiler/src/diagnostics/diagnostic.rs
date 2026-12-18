@@ -11,7 +11,7 @@ pub(crate) struct CompilerDiagnostic {
     pub message: Cow<'static, str>,
     pub labels: Labels,
     pub help_override: Option<Cow<'static, str>>,
-    pub note_override: Option<Cow<'static, str>>,
+    pub note: Option<Cow<'static, str>>,
 }
 
 /// Keep pass results small even when a diagnostic has multiple labels.
@@ -34,7 +34,7 @@ pub(crate) fn diagnostic(
         message: reason.into(),
         labels: Labels::new(),
         help_override: None,
-        note_override: None,
+        note: None,
     })
 }
 
@@ -45,7 +45,7 @@ impl CompilerDiagnostic {
     }
 
     pub fn with_note(mut self: Box<Self>, note: impl Into<Cow<'static, str>>) -> Box<Self> {
-        self.note_override = Some(note.into());
+        self.note = Some(note.into());
         self
     }
 
@@ -73,10 +73,6 @@ impl CompilerDiagnostic {
         self.help_override.as_deref().unwrap_or_else(|| self.category.default_help())
     }
 
-    pub fn note(&self) -> &str {
-        self.note_override.as_deref().unwrap_or_else(|| self.category.default_note())
-    }
-
     #[cold]
     pub(super) fn into_oxc(self, action: DiagnosticAction) -> OxcDiagnostic {
         let category = self.category;
@@ -90,7 +86,7 @@ impl CompilerDiagnostic {
             .with_error_code(ErrorCategory::CODE_SCOPE, category.as_str())
             .with_help(self.help_override.unwrap_or_else(|| category.default_help().into()))
             .with_url(category.documentation_url());
-        diagnostic.note = self.note_override.or_else(|| Some(category.default_note().into()));
+        diagnostic.note = self.note;
         diagnostic.labels = self.labels;
         diagnostic
     }

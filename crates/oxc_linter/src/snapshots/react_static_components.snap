@@ -14,4 +14,4 @@ source: crates/oxc_linter/src/tester.rs
  5 │ }
    ╰────
   help: Components created during render will reset their state each time they are created. Declare components outside of render
-  note: React Compiler skipped optimizing this component or hook. Additional guidance: https://react.dev/reference/eslint-plugin-react-hooks/lints/static-components
+  note: Additional guidance: https://react.dev/reference/eslint-plugin-react-hooks/lints/static-components
