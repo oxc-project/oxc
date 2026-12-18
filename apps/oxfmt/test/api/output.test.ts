@@ -5,11 +5,14 @@ import { describe, expect, it } from "vitest";
 import { format } from "../../dist/index.js";
 
 describe("format results", () => {
-  it.each([["broken.css", "} a { color: red }"]])("should leave %s as-is on an error", async (filename, source) => {
-    const result = await format(filename, source);
-    expect(result.errors).toHaveLength(1);
-    expect(result.code).toBe(source);
-  });
+  it.each([["broken.css", "} a { color: red }"]])(
+    "should leave %s as-is on an error",
+    async (filename, source) => {
+      const result = await format(filename, source);
+      expect(result.errors).toHaveLength(1);
+      expect(result.code).toBe(source);
+    },
+  );
 
   it.each([["App.svelte", "svelte", "<script>let   count=$state(0);</script>\n<p>{count}</p>\n"]])(
     "should format %s with `%s: true` as with `{}`",
