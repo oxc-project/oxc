@@ -46,15 +46,49 @@ use crate::{context::TraverseCtx, state::TransformState};
 const SOURCE: &str = "__source";
 const FILE_NAME_VAR: &str = "jsxFileName";
 
+#[derive(Clone, Copy, Default)]
+struct LinePosition {
+    line: u32,
+    start: usize,
+}
+
+impl LinePosition {
+    #[expect(clippy::cast_possible_truncation)]
+    fn advance(mut self, bytes: &[u8], from: usize, to: usize) -> Self {
+        let range = &bytes[from..to];
+        self.line += memchr::memchr_iter(b'\n', range).count() as u32;
+        if let Some(index) = memchr::memrchr(b'\n', range) {
+            self.start = from + index + 1;
+        }
+        for relative in memchr::memchr2_iter(b'\r', LS_OR_PS_FIRST_BYTE, range) {
+            let index = from + relative;
+            let next = match bytes[index] {
+                b'\r' if bytes.get(index + 1) == Some(&b'\n') => continue,
+                b'\r' => index + 1,
+                _ if matches!(
+                    [bytes[index + 1], bytes[index + 2]],
+                    LS_LAST_2_BYTES | PS_LAST_2_BYTES
+                ) =>
+                {
+                    index + 3
+                }
+                _ => continue,
+            };
+            self.start = self.start.max(next);
+            self.line += 1;
+        }
+        self
+    }
+}
+
 pub struct JsxSource<'a> {
     filename_var: Option<BoundIdentifier<'a>>,
-    line_starts: Vec<u32>,
-    scanned: u32,
+    checkpoints: Vec<LinePosition>,
 }
 
 impl JsxSource<'_> {
     pub fn new() -> Self {
-        Self { filename_var: None, line_starts: Vec::new(), scanned: 0 }
+        Self { filename_var: None, checkpoints: Vec::new() }
     }
 }
 
@@ -83,35 +117,26 @@ impl<'a> JsxSource<'a> {
     /// This matches Babel's output.
     #[expect(clippy::cast_possible_truncation)]
     pub fn get_line_column(&mut self, offset: u32, ctx: &TraverseCtx<'a>) -> (u32, u32) {
+        const STRIDE: usize = 1024;
         let source_text = ctx.state.source_text;
-        let line = if offset > self.scanned {
-            let bytes = source_text.as_bytes();
-            let range = &bytes[self.scanned as usize..offset as usize];
-            for relative in memchr::memchr3_iter(b'\n', b'\r', LS_OR_PS_FIRST_BYTE, range) {
-                let index = relative + self.scanned as usize;
-                let start = match bytes[index] {
-                    b'\r' if bytes.get(index + 1) == Some(&b'\n') => continue,
-                    LS_OR_PS_FIRST_BYTE => {
-                        let suffix = [bytes[index + 1], bytes[index + 2]];
-                        if !matches!(suffix, LS_LAST_2_BYTES | PS_LAST_2_BYTES) {
-                            continue;
-                        }
-                        index + 3
-                    }
-                    _ => index + 1,
-                };
-                if start < bytes.len() {
-                    self.line_starts.push(start as u32);
-                }
-            }
-            self.scanned = offset;
-            self.line_starts.len()
+        let offset = offset as usize;
+        let bytes = source_text.as_bytes();
+        let end = if offset == bytes.len() {
+            source_text.floor_char_boundary(offset.saturating_sub(1))
         } else {
-            self.line_starts.partition_point(|&start| start <= offset)
+            offset
         };
-        let line_start = if line == 0 { 0 } else { self.line_starts[line - 1] as usize };
-        let column = source_text[line_start..offset as usize].encode_utf16().count();
-        (line as u32 + 1, column as u32 + 1)
+        let block = end / STRIDE;
+        while self.checkpoints.len() < block {
+            let from = self.checkpoints.len() * STRIDE;
+            let last = self.checkpoints.last().copied().unwrap_or_default();
+            self.checkpoints.push(last.advance(bytes, from, from + STRIDE));
+        }
+        let checkpoint =
+            if block == 0 { LinePosition::default() } else { self.checkpoints[block - 1] };
+        let position = checkpoint.advance(bytes, block * STRIDE, end);
+        let column = source_text[position.start..offset].encode_utf16().count();
+        (position.line + 1, column as u32 + 1)
     }
 
     pub fn get_object_property_kind_for_jsx_plugin(
