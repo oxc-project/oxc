@@ -13,22 +13,24 @@ pub fn is_reserved_keyword_or_global_object(s: &str) -> bool {
     is_reserved_keyword(s) || is_global_object(s)
 }
 
-macro_rules! reserved_keywords {
-    ($($keyword:literal),+ $(,)?) => {
-        /// All reserved keywords, including keywords that are contextually disallowed as identifiers.
-        ///
-        /// Reference: <https://tc39.es/ecma262/#prod-ReservedWord>
-        pub const RESERVED_KEYWORDS: &[&str] = &[$($keyword),+];
+macro_rules! keyword_set {
+    ($(#[$meta:meta])* $name:ident, $check:ident, $($keyword:literal),+ $(,)?) => {
+        $(#[$meta])*
+        pub const $name: &[&str] = &[$($keyword),+];
 
-        /// Checks if the given string is a reserved keyword.
+        #[doc = concat!("Checks if the given string is in [`", stringify!($name), "`].")]
         #[inline]
-        pub fn is_reserved_keyword(s: &str) -> bool {
-            matches!(s, $($keyword)|+)
+        pub fn $check(value: &str) -> bool {
+            matches!(value, $($keyword)|+)
         }
     };
 }
 
-reserved_keywords! {
+keyword_set! {
+    /// All reserved keywords, including keywords that are contextually disallowed as identifiers.
+    ///
+    /// Reference: <https://tc39.es/ecma262/#prod-ReservedWord>
+    RESERVED_KEYWORDS, is_reserved_keyword,
     // contextually disallowed as identifiers
     "let",
     "static",
@@ -80,8 +82,13 @@ reserved_keywords! {
     "yield",
 }
 
-/// Checks `Infinity`, `NaN`, `globalThis` and `undefined`
-#[inline]
-pub fn is_global_object(s: &str) -> bool {
-    matches!(s, "Infinity" | "NaN" | "globalThis" | "undefined")
+keyword_set! {
+    /// Value properties of the global object.
+    ///
+    /// Reference: <https://tc39.es/ecma262/multipage/global-object.html#sec-value-properties-of-the-global-object>
+    GLOBAL_OBJECTS, is_global_object,
+    "Infinity",
+    "NaN",
+    "globalThis",
+    "undefined",
 }
