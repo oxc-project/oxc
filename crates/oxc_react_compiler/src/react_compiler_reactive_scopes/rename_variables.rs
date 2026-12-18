@@ -9,8 +9,9 @@
 //! Corresponds to `src/ReactiveScopes/RenameVariables.ts`.
 
 use rustc_hash::FxHashMap;
+use smallvec::SmallVec;
 
-use oxc_str::{Ident, IdentHashMap, IdentHashSet, format_ident};
+use oxc_str::{Ident, IdentHashMap, IdentHashSet};
 
 use crate::react_compiler_hir::DeclarationId;
 use crate::react_compiler_hir::EvaluationOrder;
@@ -37,28 +38,93 @@ use crate::react_compiler_reactive_scopes::visitors::ReactiveFunctionVisitor;
 // Scopes
 // =============================================================================
 
+#[inline]
+fn format_prefixed_u32(buf: &mut [u8; 16], prefix: u8, mut n: u32) -> &str {
+    let mut pos = buf.len();
+    if n == 0 {
+        pos -= 1;
+        buf[pos] = b'0';
+    } else {
+        while n > 0 {
+            pos -= 1;
+            buf[pos] = b'0' + (n % 10) as u8;
+            n /= 10;
+        }
+    }
+    pos -= 1;
+    buf[pos] = prefix;
+    std::str::from_utf8(&buf[pos..]).unwrap()
+}
+
+#[inline]
+fn format_suffixed_u32<'b>(buf: &'b mut [u8; 64], base: &str, mut n: u32) -> Option<&'b str> {
+    let mut digits = [0u8; 10];
+    let mut dpos = digits.len();
+    if n == 0 {
+        dpos -= 1;
+        digits[dpos] = b'0';
+    } else {
+        while n > 0 {
+            dpos -= 1;
+            digits[dpos] = b'0' + (n % 10) as u8;
+            n /= 10;
+        }
+    }
+    let digit_slice = &digits[dpos..];
+    let total_len = base.len() + 1 + digit_slice.len();
+    if total_len > buf.len() {
+        return None;
+    }
+    buf[..base.len()].copy_from_slice(base.as_bytes());
+    buf[base.len()] = b'$';
+    buf[base.len() + 1..total_len].copy_from_slice(digit_slice);
+    std::str::from_utf8(&buf[..total_len]).ok()
+}
+
+#[derive(Clone, Copy, Default)]
+struct ScopeFrame {
+    entries_start: usize,
+    suffix_undo_start: usize,
+    next_t: u32,
+    next_jsx: u32,
+}
+
 struct Scopes<'a> {
     seen: FxHashMap<DeclarationId, IdentifierName<'a>>,
-    stack: Vec<IdentHashMap<'a, DeclarationId>>,
+    active_names: IdentHashSet<'a>,
+    scope_entries: Vec<Ident<'a>>,
+    scope_frames: SmallVec<[ScopeFrame; 8]>,
+    suffix_counters: IdentHashMap<'a, u32>,
+    suffix_undo: Vec<(Ident<'a>, Option<u32>)>,
     globals: IdentHashSet<'a>,
     names: IdentHashSet<'a>,
 }
 
 impl<'a> Scopes<'a> {
     fn new(globals: IdentHashSet<'a>) -> Self {
+        let mut scope_frames = SmallVec::new();
+        scope_frames.push(ScopeFrame::default());
         Self {
             seen: FxHashMap::default(),
-            stack: vec![IdentHashMap::default()],
+            active_names: IdentHashSet::default(),
+            scope_entries: Vec::new(),
+            scope_frames,
+            suffix_counters: IdentHashMap::default(),
+            suffix_undo: Vec::new(),
             globals,
             names: IdentHashSet::default(),
         }
     }
 
+    #[inline]
+    fn is_taken(&self, name: &str) -> bool {
+        self.active_names.contains(name) || self.globals.contains(name)
+    }
+
     fn visit_identifier(&mut self, identifier_id: IdentifierId, env: &Environment<'a>) {
         let identifier = &env.identifiers[identifier_id];
-        let original_name = match &identifier.name {
-            Some(name) => *name,
-            None => return,
+        let Some(original_name) = identifier.name else {
+            return;
         };
         let declaration_id = identifier.declaration_id;
 
@@ -66,57 +132,93 @@ impl<'a> Scopes<'a> {
             return;
         }
 
-        let original_value = original_name.value();
+        let original_ident = match original_name {
+            IdentifierName::Named(v) | IdentifierName::Promoted(v) => v,
+        };
+        let original_value = original_ident.as_str();
         let is_promoted = matches!(original_name, IdentifierName::Promoted(_));
         let is_promoted_temp = is_promoted && original_value.starts_with("#t");
         let is_promoted_jsx = is_promoted && original_value.starts_with("#T");
 
-        let mut name: Ident<'a>;
-        let mut id: u32 = 0;
-        if is_promoted_temp {
-            name = format_ident!(env.allocator, "t{}", id);
-            id += 1;
-        } else if is_promoted_jsx {
-            name = format_ident!(env.allocator, "T{}", id);
-            id += 1;
-        } else {
-            name = Ident::from(original_value);
-        }
-
-        while self.lookup(&name).is_some() || self.globals.contains(&name) {
-            if is_promoted_temp {
-                name = format_ident!(env.allocator, "t{}", id);
+        let name: Ident<'a> = if is_promoted_temp {
+            let mut id = self.scope_frames.last().unwrap().next_t;
+            let mut buf = [0u8; 16];
+            loop {
+                let cand = format_prefixed_u32(&mut buf, b't', id);
                 id += 1;
-            } else if is_promoted_jsx {
-                name = format_ident!(env.allocator, "T{}", id);
-                id += 1;
-            } else {
-                name = format_ident!(env.allocator, "{}${}", original_value, id);
-                id += 1;
+                if !self.is_taken(cand) {
+                    self.scope_frames.last_mut().unwrap().next_t = id;
+                    break Ident::from_str_in(cand, &env.allocator);
+                }
             }
-        }
+        } else if is_promoted_jsx {
+            let mut id = self.scope_frames.last().unwrap().next_jsx;
+            let mut buf = [0u8; 16];
+            loop {
+                let cand = format_prefixed_u32(&mut buf, b'T', id);
+                id += 1;
+                if !self.is_taken(cand) {
+                    self.scope_frames.last_mut().unwrap().next_jsx = id;
+                    break Ident::from_str_in(cand, &env.allocator);
+                }
+            }
+        } else if !self.is_taken(original_value) {
+            original_ident
+        } else {
+            let prev = self.suffix_counters.get(original_value).copied();
+            let mut id = prev.unwrap_or(0);
+            let mut buf = [0u8; 64];
+            let chosen = loop {
+                if let Some(cand) = format_suffixed_u32(&mut buf, original_value, id) {
+                    id += 1;
+                    if !self.is_taken(cand) {
+                        break Ident::from_str_in(cand, &env.allocator);
+                    }
+                } else {
+                    let cand = format!("{original_value}${id}");
+                    id += 1;
+                    if !self.is_taken(&cand) {
+                        break Ident::from_str_in(&cand, &env.allocator);
+                    }
+                }
+            };
+            self.suffix_undo.push((original_ident, prev));
+            self.suffix_counters.insert(original_ident, id);
+            chosen
+        };
 
         let identifier_name = IdentifierName::Named(name);
         self.seen.insert(declaration_id, identifier_name);
-        self.stack.last_mut().unwrap().insert(name, declaration_id);
+        self.active_names.insert(name);
+        self.scope_entries.push(name);
         self.names.insert(name);
     }
 
-    fn lookup(&self, name: &str) -> Option<DeclarationId> {
-        for scope in self.stack.iter().rev() {
-            if let Some(id) = scope.get(name) {
-                return Some(*id);
-            }
-        }
-        None
-    }
-
     fn enter(&mut self) {
-        self.stack.push(IdentHashMap::default());
+        let top = *self.scope_frames.last().unwrap();
+        self.scope_frames.push(ScopeFrame {
+            entries_start: self.scope_entries.len(),
+            suffix_undo_start: self.suffix_undo.len(),
+            next_t: top.next_t,
+            next_jsx: top.next_jsx,
+        });
     }
 
     fn leave(&mut self) {
-        self.stack.pop();
+        let frame = self.scope_frames.pop().unwrap();
+        for name in self.scope_entries.drain(frame.entries_start..) {
+            self.active_names.remove(&name);
+        }
+        for (key, prev) in self.suffix_undo.drain(frame.suffix_undo_start..).rev() {
+            match prev {
+                Some(v) => {
+                    self.suffix_counters.insert(key, v);
+                }
+                None => {
+                    self.suffix_counters.remove(&key);
+                }
+            }
+        }
     }
 }
 
@@ -167,10 +269,8 @@ impl<'a, 'e> ReactiveFunctionVisitor<'a> for Visitor<'a, 'e> {
     /// TS: `visitScope(scope, state) { for (const [_, decl] of scope.scope.declarations) state.visit(decl.identifier); this.traverseScope(scope, state) }`
     fn visit_scope(&self, scope: &ReactiveScopeBlock<'a>, state: &mut Scopes<'a>) {
         let scope_data = &self.env.scopes[scope.scope];
-        let decl_ids: Vec<IdentifierId> =
-            scope_data.declarations.iter().map(|(_, d)| d.identifier).collect();
-        for id in decl_ids {
-            state.visit_identifier(id, self.env);
+        for (_, decl) in &scope_data.declarations {
+            state.visit_identifier(decl.identifier, self.env);
         }
         self.traverse_scope(scope, state);
     }
@@ -203,23 +303,25 @@ pub fn rename_variables<'a>(
 
     // Phase 1: Use ReactiveFunctionVisitor to compute the rename mapping.
     // This collects DeclarationId -> IdentifierName without mutating env.
-    let mut scopes = Scopes::new(globals.clone());
+    let mut scopes = Scopes::new(globals);
     rename_variables_impl(func, &Visitor { env }, &mut scopes);
 
     // Phase 2: Apply the computed renames to all identifiers in env.
-    for identifier in env.identifiers.iter_mut() {
-        if let Some(mapped_name) = scopes.seen.get(&identifier.declaration_id)
-            && let Some(prev_name) = identifier.name
-        {
-            if matches!(prev_name, IdentifierName::Promoted(_)) {
-                env.promoted_declarations.insert(identifier.declaration_id);
+    if !scopes.seen.is_empty() {
+        for identifier in env.identifiers.iter_mut() {
+            if let Some(mapped_name) = scopes.seen.get(&identifier.declaration_id)
+                && let Some(prev_name) = identifier.name
+            {
+                if matches!(prev_name, IdentifierName::Promoted(_)) {
+                    env.promoted_declarations.insert(identifier.declaration_id);
+                }
+                identifier.name = Some(*mapped_name);
             }
-            identifier.name = Some(*mapped_name);
         }
     }
 
     let mut result: IdentHashSet<'a> = scopes.names;
-    result.extend(globals);
+    result.extend(scopes.globals);
     result
 }
 
@@ -326,11 +428,8 @@ fn collect_globals_hir_function<'a>(
     env: &Environment<'a>,
 ) {
     let inner_func = &env.functions[func_id];
-    let block_ids: Vec<_> = inner_func.body.blocks.keys().copied().collect();
-    for block_id in block_ids {
-        let inner_func = &env.functions[func_id];
-        let block = &inner_func.body.blocks[&block_id];
-        for instr_id in &block.instructions {
+    for block in inner_func.body.blocks.values() {
+        for &instr_id in &block.instructions {
             let instr = &inner_func.instructions[instr_id.index()];
             if let InstructionValue::LoadGlobal { binding, .. } = &instr.value {
                 globals.insert(binding.name());

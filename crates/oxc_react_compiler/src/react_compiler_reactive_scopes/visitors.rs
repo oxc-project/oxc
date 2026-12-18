@@ -7,7 +7,6 @@
 //!
 //! Corresponds to `src/ReactiveScopes/visitors.ts` in the TypeScript compiler.
 
-use oxc_allocator::CloneIn;
 use oxc_diagnostics::OxcDiagnostic;
 
 use crate::react_compiler_hir::visitors::{
@@ -49,7 +48,8 @@ pub trait ReactiveFunctionVisitor<'a> {
     /// value-lvalues, operands, and nested functions), and terminal operands.
     /// TS: `visitHirFunction`
     fn visit_hir_function(&self, func_id: FunctionId, state: &mut Self::State) {
-        let inner_func = &self.env().functions[func_id];
+        let env = self.env();
+        let inner_func = &env.functions[func_id];
         for param in &inner_func.params {
             let place = match param {
                 ParamPattern::Place(p) => p,
@@ -57,26 +57,20 @@ pub trait ReactiveFunctionVisitor<'a> {
             };
             self.visit_param(place, state);
         }
-        let block_ids: Vec<_> = inner_func.body.blocks.keys().copied().collect();
-        for block_id in block_ids {
-            let inner_func = &self.env().functions[func_id];
-            let block = &inner_func.body.blocks[&block_id];
-            let instr_ids: Vec<_> = block.instructions.iter().copied().collect();
-            let terminal_operands = each_terminal_operand(&block.terminal);
-            let terminal_id = block.terminal.evaluation_order();
-
-            for instr_id in &instr_ids {
-                let inner_func = &self.env().functions[func_id];
+        for block in inner_func.body.blocks.values() {
+            for &instr_id in &block.instructions {
                 let instr = &inner_func.instructions[instr_id.index()];
-                // Build a temporary ReactiveInstruction for the visitor
-                let reactive_instr = ReactiveInstruction {
-                    id: instr.id,
-                    lvalue: Some(instr.lvalue),
-                    value: ReactiveValue::Instruction(instr.value.clone_in(self.env().allocator)),
-                    span: instr.span,
-                };
-                self.visit_instruction(&reactive_instr, state);
-                // Recurse into nested functions
+                self.visit_id(instr.id, state);
+                self.visit_lvalue(instr.id, &instr.lvalue, state);
+                for place in each_instruction_value_lvalue(&instr.value) {
+                    self.visit_lvalue(instr.id, &place, state);
+                }
+                for place in each_instruction_value_operand(&instr.value, env) {
+                    self.visit_place(instr.id, &place, state);
+                }
+                // Recurse into nested functions once directly without building a cloned
+                // `ReactiveInstruction` or re-entering `visit_value` (which would cause
+                // O(2^N) double recursion for visitors that override `visit_value`).
                 match &instr.value {
                     InstructionValue::FunctionExpression { lowered_func, .. }
                     | InstructionValue::ObjectMethod { lowered_func, .. } => {
@@ -85,8 +79,9 @@ pub trait ReactiveFunctionVisitor<'a> {
                     _ => {}
                 }
             }
-            for operand in &terminal_operands {
-                self.visit_place(terminal_id, operand, state);
+            let terminal_id = block.terminal.evaluation_order();
+            for operand in each_terminal_operand(&block.terminal) {
+                self.visit_place(terminal_id, &operand, state);
             }
         }
     }
