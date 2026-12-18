@@ -599,9 +599,12 @@ describe("parse", () => {
     ["@dec e", "e"],
     ["@dec e = 1", "e = 1"],
     ["@dec e: number = 1", "e: number = 1"],
-    ["@dec private e = 1", "@dec private e = 1"],
+    ["@dec e?", "e?"],
+    ["@dec e?: number", "e?: number"],
+    ["@dec private e = 1", "@dec private e = 1", "e = 1"],
+    ["@dec private e: number = 1", "@dec private e: number = 1", "e: number = 1"],
     ["@dec ...e", "@dec ...e"],
-  ])("decorated param range: `%s`", (paramSource, expected) => {
+  ])("decorated param range: `%s`", (paramSource, expected, expectedInner?: string) => {
     const code = `class C { constructor(${paramSource}) {} }`;
     for (const rawTransfer of [false, true]) {
       const ret = parseSync("test.ts", code, { range: true, rawTransfer });
@@ -613,6 +616,13 @@ describe("parse", () => {
       const [param] = method.value.params;
       expect(code.slice(param.start, param.end)).toBe(expected);
       expect(param.range).toEqual([param.start, param.end]);
+      if (expectedInner !== undefined) {
+        if (param.type !== "TSParameterProperty") throw new Error("Expected a parameter property");
+        const { parameter } = param;
+        expect(parameter.type).toBe("AssignmentPattern");
+        expect(code.slice(parameter.start, parameter.end)).toBe(expectedInner);
+        expect(parameter.range).toEqual([parameter.start, parameter.end]);
+      }
     }
   });
 

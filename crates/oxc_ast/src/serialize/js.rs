@@ -667,7 +667,11 @@ impl ESTree for FormalParameterConverter<'_, '_> {
                     decorators: Some(&param.decorators),
                     optional: param.optional,
                     type_annotation: param.type_annotation.as_deref(),
-                    override_span: if param.optional { Some(param.span) } else { None },
+                    override_span: if param.optional {
+                        Some(Span::new(param.pattern.span().start, param.span.end))
+                    } else {
+                        None
+                    },
                 }
                 .serialize(serializer);
             }
