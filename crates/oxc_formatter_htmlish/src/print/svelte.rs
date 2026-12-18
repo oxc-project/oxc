@@ -61,7 +61,7 @@ pub enum JsInSvelte {
     Declaration,
     /// A pattern, its type annotation too: `{#each xs as x}`'s, `{:then v}`'s.
     Pattern,
-    /// A snippet's parameters, inside the parentheses the host prints.
+    /// A snippet's parameters with their parentheses, as a function's.
     Parameters,
     /// A snippet's type parameters, inside the angle brackets the host prints.
     TypeParameters,
@@ -82,8 +82,14 @@ fn write_code<'a>(t: &'a Tree<'a>, span: Span, part: JsInSvelte, f: &mut Htmlish
         &[source_run(0, span)],
         f,
     ) {
-        // Laid out in the caller's group, which breaks at the delimiters, its line comment ending after it (`write_tag`, `write_head`)
-        Ok(Some(ir)) if matches!(part, JsInSvelte::HuggedChild { .. } | JsInSvelte::Head) => {
+        // Laid out in the caller's group, which breaks at the delimiters, its line comment ending after it
+        // (`write_tag`, `write_head`, a snippet's type parameters, which break with their brackets)
+        Ok(Some(ir))
+            if matches!(
+                part,
+                JsInSvelte::HuggedChild { .. } | JsInSvelte::Head | JsInSvelte::TypeParameters
+            ) =>
+        {
             write!(f, format_ir(ir));
         }
         // A line comment it defers to the end of its line ends before the `}`
@@ -380,16 +386,23 @@ pub fn write_branch<'a>(
         SvelteBranchKind::Snippet { name, type_parameters, parameters } => {
             write!(f, ["{#snippet ", text(name.slice(source))]);
             if let Some(type_parameters) = type_parameters {
-                write!(f, "<");
-                write_code(t, type_parameters, JsInSvelte::TypeParameters, f);
-                write!(f, ">");
+                // They break inside the brackets with them, JS indenting them (`JsRoot::TypeParameters`)
+                let code =
+                    format_with(|f| write_code(t, type_parameters, JsInSvelte::TypeParameters, f));
+                write!(f, group(&format_args!("<", code, line_suffix_boundary(), ">")));
             }
-            write!(f, "(");
-            // `()` holds none
-            if !parameters.is_empty() {
-                write_code(t, parameters, JsInSvelte::Parameters, f);
-            }
-            write!(f, ")}");
+            // With their parens, which JS prints as a function's; the parser read both, whitespace at most between them and the code
+            #[expect(clippy::cast_possible_truncation, reason = "the source's offsets are `u32`")]
+            let parens = Span::new(
+                source[..parameters.start as usize]
+                    .rfind('(')
+                    .map_or(parameters.start, |i| i as u32),
+                source[parameters.end as usize..]
+                    .find(')')
+                    .map_or(parameters.end, |i| parameters.end + i as u32 + 1),
+            );
+            write_code(t, parens, JsInSvelte::Parameters, f);
+            write!(f, "}");
         }
     }
     let item = &t[id];

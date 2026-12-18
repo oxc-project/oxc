@@ -12,3 +12,6 @@
 {:else}
 <p>none</p>
 {/each}
+{#snippet loooongFunction(a, lot, _of, parameters, that, make, the, lines, _break)}
+<p>baz</p>
+{/snippet}
