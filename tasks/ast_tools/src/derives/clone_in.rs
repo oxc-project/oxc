@@ -224,26 +224,24 @@ fn derive_enum_body(
     type_ident: &Ident,
     schema: &Schema,
 ) -> (TokenStream, TokenStream) {
-    let own_arms = enum_def.variants.iter().map(|variant| {
-        let ident = variant.ident();
-        if variant.is_fieldless() {
-            quote!( Self::#ident => #type_ident::#ident )
-        } else {
-            quote!( Self::#ident(it) => #type_ident::#ident(CloneIn::clone_in_impl(it, options, allocator)) )
-        }
-    });
+    let mut arms = Vec::with_capacity(enum_def.variants.len());
+    let mut size_arms = Vec::with_capacity(enum_def.variants.len());
 
-    let own_size_arms = enum_def.variants.iter().map(|variant| {
+    for variant in &enum_def.variants {
         let ident = variant.ident();
-        if variant.is_fieldless() {
-            quote!( Self::#ident => 0 )
+        let (arm, size_arm) = if variant.is_fieldless() {
+            let arm = quote!( Self::#ident => #type_ident::#ident );
+            let size_arm = quote!( Self::#ident => 0 );
+            (arm, size_arm)
         } else {
-            quote!( Self::#ident(it) => CloneIn::clone_in_size(it, options) )
-        }
-    });
+            let arm = quote!( Self::#ident(it) => #type_ident::#ident(CloneIn::clone_in_impl(it, options, allocator)) );
+            let size_arm = quote!( Self::#ident(it) => CloneIn::clone_in_size(it, options) );
+            (arm, size_arm)
+        };
+        arms.push(arm);
+        size_arms.push(size_arm);
+    }
 
-    let mut inherited_arms = vec![];
-    let mut inherited_size_arms = vec![];
     for &inherits_id in &enum_def.inherits {
         let inherited = schema.enum_def(inherits_id);
 
@@ -260,28 +258,27 @@ fn derive_enum_body(
             .collect::<Vec<_>>();
 
         let to_inherited = create_ident(&format!("to_{}", inherited.snake_name()));
-        inherited_arms.push(quote! {
+        arms.push(quote! {
             #(#patterns)|* => {
                 #type_ident::from(CloneIn::clone_in_impl(self.#to_inherited(), options, allocator))
             }
         });
-        inherited_size_arms.push(quote! {
+        size_arms.push(quote! {
             #(#patterns)|* => CloneIn::clone_in_size(self.#to_inherited(), options)
         });
     }
 
     let body = quote! {
         match self {
-            #(#own_arms,)*
-            #(#inherited_arms,)*
+            #(#arms,)*
         }
     };
     let size_body = quote! {
         match self {
-            #(#own_size_arms,)*
-            #(#inherited_size_arms,)*
+            #(#size_arms,)*
         }
     };
+
     (body, size_body)
 }
 
