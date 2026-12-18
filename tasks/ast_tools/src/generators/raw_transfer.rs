@@ -6,7 +6,7 @@ use cow_utils::CowUtils;
 use lazy_regex::{Captures, Lazy, Regex, lazy_regex, regex::Replacer};
 use proc_macro2::TokenStream;
 use quote::quote;
-use rustc_hash::FxHashSet;
+use rustc_hash::{FxHashMap, FxHashSet};
 
 use oxc_allocator::{Allocator, ArenaBox, ArenaVec, GetAllocator, ReplaceWith};
 use oxc_ast::{ast::*, builder::DummyAstBuilder};
@@ -25,7 +25,7 @@ use crate::{
     output::{Output, javascript::VariantGenerator},
     schema::{
         BoxDef, CellDef, Def, EnumDef, FieldDef, MetaType, OptionDef, PointerDef, PrimitiveDef,
-        Schema, StructDef, TypeDef, TypeId, VariantDef, VecDef,
+        Schema, StructDef, TypeDef, TypeId, VecDef,
         extensions::layout::{GetLayout, GetOffset},
     },
     utils::{FxIndexMap, format_cow, number_lit, upper_case_first, write_it},
@@ -367,28 +367,44 @@ fn generate_deserializers(
         }
     }
 
-    let prelude_len = code.len();
-    let mut enum_payloads = vec![];
+    // Collect values of fieldless enums before generating any deserializers,
+    // as deserializers which contain those enums need their offsets in `ENUM_PAYLOADS`
+    let enum_payloads = FieldlessEnums::new(estree_derive_id, schema);
+    let enum_payloads_values = enum_payloads.values.join(", ");
+    #[rustfmt::skip]
+    write_it!(code, "
+        // Values of fieldless enums' variants. Each enum has a contiguous range in the array,
+        // indexed by discriminant. Lookups in the array are inlined at call sites.
+        const ENUM_PAYLOADS = [{enum_payloads_values}];
+    ");
 
     for type_def in &schema.types {
         match type_def {
             TypeDef::Struct(struct_def) => {
-                generate_struct(struct_def, &mut code, span_type_id, estree_derive_id, schema);
+                generate_struct(
+                    struct_def,
+                    &mut code,
+                    &enum_payloads,
+                    span_type_id,
+                    estree_derive_id,
+                    schema,
+                );
             }
             TypeDef::Enum(enum_def) => {
-                generate_enum(enum_def, &mut code, &mut enum_payloads, estree_derive_id, schema);
+                generate_enum(enum_def, &mut code, &enum_payloads, estree_derive_id, schema);
             }
             TypeDef::Primitive(primitive_def) => {
                 generate_primitive(primitive_def, &mut code, schema);
             }
             TypeDef::Option(option_def) => {
-                generate_option(option_def, &mut code, estree_derive_id, schema);
+                generate_option(option_def, &mut code, &enum_payloads, estree_derive_id, schema);
             }
             TypeDef::Vec(vec_def) => {
                 generate_vec(
                     vec_def,
                     &mut code,
                     concat_target_vec_ids.contains(&vec_def.id),
+                    &enum_payloads,
                     estree_derive_id,
                     schema,
                 );
@@ -399,17 +415,6 @@ fn generate_deserializers(
             }
         }
     }
-
-    // Insert `ENUM_PAYLOADS` after prelude, before deserializer functions.
-    // Its contents are only known once all enums' deserializers have been generated.
-    let enum_payloads = enum_payloads.join(", ");
-    #[rustfmt::skip]
-    let enum_payloads_decl = format!("
-        // Values of fieldless enums' variants, used by those enums' deserializers.
-        // Each enum has a contiguous range in the array, indexed by discriminant.
-        const ENUM_PAYLOADS = [{enum_payloads}];
-    ");
-    code.insert_str(prelude_len, &enum_payloads_decl);
 
     // Create deserializers with various settings, by setting `IS_TS`, `RANGE`, `LOC`, `PARENT`,
     // and `PRESERVE_PARENS` consts, and running through minifier to shake out
@@ -520,6 +525,7 @@ enum DeserializerType {
 fn generate_struct(
     struct_def: &StructDef,
     code: &mut String,
+    enum_payloads: &FieldlessEnums,
     span_type_id: TypeId,
     estree_derive_id: DeriveId,
     schema: &Schema,
@@ -529,7 +535,7 @@ fn generate_struct(
     }
 
     let fn_name = struct_def.deser_name(schema);
-    let mut generator = StructDeserializerGenerator::new(span_type_id, schema);
+    let mut generator = StructDeserializerGenerator::new(enum_payloads, span_type_id, schema);
 
     let body = struct_def.estree.via.as_deref().and_then(|converter_name| {
         let converter = schema.meta_by_name(converter_name);
@@ -725,6 +731,8 @@ struct StructDeserializerGenerator<'s> {
     assignments_preamble: Vec<String>,
     /// Fields, keyed by fields name (field name in ESTree AST)
     fields: FxIndexMap<String, StructFieldValue>,
+    /// Values of fieldless enums
+    enum_payloads: &'s FieldlessEnums,
     /// `TypeId` for `Span`
     span_type_id: TypeId,
     /// Schema
@@ -769,13 +777,14 @@ enum StructFieldPosition {
 }
 
 impl<'s> StructDeserializerGenerator<'s> {
-    fn new(span_type_id: TypeId, schema: &'s Schema) -> Self {
+    fn new(enum_payloads: &'s FieldlessEnums, span_type_id: TypeId, schema: &'s Schema) -> Self {
         Self {
             dependent_field_names: FxHashSet::default(),
             inline_assignment_field_names: FxHashSet::default(),
             inline_preamble: vec![],
             assignments_preamble: vec![],
             fields: FxIndexMap::default(),
+            enum_payloads,
             span_type_id,
             schema,
         }
@@ -990,7 +999,12 @@ impl<'s> StructDeserializerGenerator<'s> {
             // String, so assign after creating object (see `StructFieldPosition::After`)
             (value, StructFieldPosition::After)
         } else {
-            generate_deser_expr(field_type, PosExpr::Offset(field_offset), self.schema)
+            generate_deser_expr(
+                field_type,
+                PosExpr::Offset(field_offset),
+                self.enum_payloads,
+                self.schema,
+            )
         };
 
         self.fields.insert(field_name, StructFieldValue { value, deser_type, position });
@@ -1085,7 +1099,8 @@ impl<'s> StructDeserializerGenerator<'s> {
         let value = POS_OFFSET_REGEX
             .replace_all(&value, PosOffsetReplacer::new(self, struct_def, struct_offset));
         let value = POS_REGEX.replace_all(&value, PosReplacer::new(struct_offset));
-        let value = DESER_REGEX.replace_all(&value, DeserReplacer::new(self.schema));
+        let value =
+            DESER_REGEX.replace_all(&value, DeserReplacer::new(self.enum_payloads, self.schema));
         let value = value.cow_replace("SOURCE_TEXT", "STATE.sourceText");
 
         let value = if let Some((preamble, value)) = value.trim().rsplit_once('\n') {
@@ -1142,13 +1157,10 @@ fn is_parent_free(type_def: &TypeDef, schema: &Schema) -> bool {
 }
 
 /// Generate deserialize function for an enum.
-///
-/// Values of fieldless enums' variants are appended to `enum_payloads`.
-/// See [`generate_fieldless_enum_body`].
 fn generate_enum(
     enum_def: &EnumDef,
     code: &mut String,
-    enum_payloads: &mut Vec<String>,
+    enum_payloads: &FieldlessEnums,
     estree_derive_id: DeriveId,
     schema: &Schema,
 ) {
@@ -1156,11 +1168,16 @@ fn generate_enum(
         return;
     }
 
+    // Inlined at call sites as a lookup in `ENUM_PAYLOADS`
+    if enum_payloads.offset(enum_def).is_some() {
+        return;
+    }
+
     let fn_name = enum_def.deser_name(schema);
     let payload_offset = enum_def.layout_64().align;
 
     let body = if let Some(converter_name) = &enum_def.estree.via {
-        apply_converter_for_enum(converter_name, 0, schema)
+        apply_converter_for_enum(converter_name, 0, enum_payloads, schema)
     } else {
         None
     };
@@ -1171,13 +1188,6 @@ fn generate_enum(
             .filter(|variant| !should_skip_enum_variant(variant))
             .collect::<Vec<_>>();
         variants.sort_by_key(|variant| variant.discriminant);
-
-        if enum_def.is_fieldless()
-            && let Some(body) =
-                generate_fieldless_enum_body(enum_def, &variants, enum_payloads, schema)
-        {
-            return body;
-        }
 
         // Hoist the single pointer load before the switch when every variant is a `Box` / `Pointer`,
         // avoiding repeated pointer loads across multiple switch arms.
@@ -1194,14 +1204,26 @@ fn generate_enum(
             write_it!(switch_cases, "case {}: ", variant.discriminant);
 
             if let Some(converter_name) = &variant.estree.via {
-                let ret = apply_converter_for_enum(converter_name, payload_offset, schema).unwrap();
+                let ret =
+                    apply_converter_for_enum(converter_name, payload_offset, enum_payloads, schema)
+                        .unwrap();
                 switch_cases.push_str(&ret);
             } else if let Some(variant_type) = variant.field_type(schema) {
                 let (deser, _) = if all_boxed {
                     let inner_type = boxed_inner_type(variant_type, schema).unwrap();
-                    generate_deser_expr(inner_type, PosExpr::Expr("payloadPos"), schema)
+                    generate_deser_expr(
+                        inner_type,
+                        PosExpr::Expr("payloadPos"),
+                        enum_payloads,
+                        schema,
+                    )
                 } else {
-                    generate_deser_expr(variant_type, PosExpr::Offset(payload_offset), schema)
+                    generate_deser_expr(
+                        variant_type,
+                        PosExpr::Offset(payload_offset),
+                        enum_payloads,
+                        schema,
+                    )
                 };
                 write_it!(switch_cases, "return {deser};");
             } else {
@@ -1244,9 +1266,9 @@ fn generate_enum(
 /// - Literals `true`, `false`, `null`, decimal numbers, and single- or double-quoted strings.
 /// - Read-only globals `undefined`, `NaN`, and `Infinity`.
 ///
-/// Values in `ENUM_PAYLOADS` are evaluated once, when the module is loaded, and shared between
-/// all calls to a deserializer. So they can't be objects, can't depend on `pos`, and can't refer
-/// to other variables, which may not be initialized yet, or may change between calls.
+/// Values in `ENUM_PAYLOADS` are evaluated once, when the module is loaded, and shared by
+/// every lookup. So they can't be objects, can't depend on `pos`, and can't refer
+/// to other variables, which may not be initialized yet, or may change between lookups.
 static PRIMITIVE_LITERAL_REGEX: Lazy<Regex> = lazy_regex!(
     r#"(?x)^(?:
         true | false | null | undefined | NaN | Infinity
@@ -1256,29 +1278,75 @@ static PRIMITIVE_LITERAL_REGEX: Lazy<Regex> = lazy_regex!(
     )$"#
 );
 
-/// Generate body of deserialize function for a fieldless enum.
+/// Values of fieldless enums' variants, which form the `ENUM_PAYLOADS` array in generated code.
 ///
-/// Values of fieldless enums' variants are stored in a single `ENUM_PAYLOADS` array.
 /// Each enum has a contiguous range in the array, indexed by discriminant.
-/// The deserializer looks up the value at `offset + discriminant`, where `offset` is
-/// where the enum's range starts, e.g. `return ENUM_PAYLOADS[STATE.uint8[pos] + 22];`.
+/// Deserializing one of these enums is a lookup in the array at `offset + discriminant`,
+/// where `offset` is where the enum's range starts.
+/// e.g. `ENUM_PAYLOADS[STATE.uint8[pos + 12] + 22]`.
+/// The lookup is inlined at call sites, so these enums have no deserializer functions.
 ///
-/// Appends the enum's values to `enum_payloads`.
 /// Discriminants which have no variant (or whose variant is skipped) get `null`.
 ///
-/// Returns `None`, and does not alter `enum_payloads`, if any variant has a converter
-/// whose `raw_deser` is not a primitive literal (see [`PRIMITIVE_LITERAL_REGEX`]).
-fn generate_fieldless_enum_body(
-    enum_def: &EnumDef,
-    variants: &[&VariantDef],
-    enum_payloads: &mut Vec<String>,
-    schema: &Schema,
-) -> Option<String> {
-    // `variants` is sorted by discriminant
-    let max_discriminant = variants.last()?.discriminant;
+/// Fieldless enums which have a converter, or a variant with a converter whose `raw_deser`
+/// is not a primitive literal (see [`PRIMITIVE_LITERAL_REGEX`]), are not included.
+/// They get a deserializer function containing a `switch`, like enums with fields.
+struct FieldlessEnums {
+    /// Contents of `ENUM_PAYLOADS` array (JS expressions)
+    values: Vec<String>,
+    /// Offset of each enum's range in `ENUM_PAYLOADS`, keyed by the enum's `TypeId`
+    offsets: FxHashMap<TypeId, usize>,
+}
 
-    let values = variants
-        .iter()
+impl FieldlessEnums {
+    /// Collect values of fieldless enums' variants.
+    fn new(estree_derive_id: DeriveId, schema: &Schema) -> Self {
+        let mut values = vec![];
+        let mut offsets = FxHashMap::default();
+
+        for enum_def in schema.enums() {
+            if !enum_def.is_fieldless()
+                || !enum_def.generates_derive(estree_derive_id)
+                || enum_def.estree.skip
+                || enum_def.estree.via.is_some()
+            {
+                continue;
+            }
+
+            let Some(enum_values) = get_fieldless_enum_values(enum_def, schema) else { continue };
+            let Some(max_discriminant) =
+                enum_values.iter().map(|&(discriminant, _)| discriminant).max()
+            else {
+                continue;
+            };
+
+            let offset = values.len();
+            values.resize(offset + max_discriminant + 1, "null".to_string());
+            for (discriminant, value) in enum_values {
+                values[offset + discriminant] = value;
+            }
+            offsets.insert(enum_def.id, offset);
+        }
+
+        Self { values, offsets }
+    }
+
+    /// Get offset of enum's range in `ENUM_PAYLOADS`.
+    ///
+    /// Returns `None` if enum is not in `ENUM_PAYLOADS`.
+    fn offset(&self, enum_def: &EnumDef) -> Option<usize> {
+        self.offsets.get(&enum_def.id).copied()
+    }
+}
+
+/// Get values of a fieldless enum's variants as JS expressions, paired with their discriminants.
+///
+/// Returns `None` if any variant has a converter whose `raw_deser` is not a primitive literal
+/// (see [`PRIMITIVE_LITERAL_REGEX`]).
+fn get_fieldless_enum_values(enum_def: &EnumDef, schema: &Schema) -> Option<Vec<(usize, String)>> {
+    enum_def
+        .all_variants(schema)
+        .filter(|variant| !should_skip_enum_variant(variant))
         .map(|variant| {
             let value = if let Some(converter_name) = &variant.estree.via {
                 let raw_deser = schema.meta_by_name(converter_name).estree.raw_deser.as_deref()?;
@@ -1290,22 +1358,9 @@ fn generate_fieldless_enum_body(
             } else {
                 format!("'{}'", get_fieldless_variant_value(enum_def, variant))
             };
-            Some((variant.discriminant, value))
+            Some((usize::from(variant.discriminant), value))
         })
-        .collect::<Option<Vec<_>>>()?;
-
-    let offset = enum_payloads.len();
-    enum_payloads.resize(offset + max_discriminant as usize + 1, "null".to_string());
-    for (discriminant, value) in values {
-        enum_payloads[offset + discriminant as usize] = value;
-    }
-
-    let body = if offset == 0 {
-        "return ENUM_PAYLOADS[STATE.uint8[pos]];".to_string()
-    } else {
-        format!("return ENUM_PAYLOADS[STATE.uint8[pos] + {offset}];")
-    };
-    Some(body)
+        .collect()
 }
 
 /// Generate deserialize function for a primitive.
@@ -1543,6 +1598,7 @@ pub(super) static WTF8_DESERIALIZER_BODY: &str = "
 fn generate_option(
     option_def: &OptionDef,
     code: &mut String,
+    enum_payloads: &FieldlessEnums,
     estree_derive_id: DeriveId,
     schema: &Schema,
 ) {
@@ -1555,7 +1611,8 @@ fn generate_option(
 
     let (none_condition, payload_offset) =
         get_option_none_condition_and_offset(option_def, inner_type, 0);
-    let (inner_deser, _) = generate_deser_expr(inner_type, PosExpr::Offset(payload_offset), schema);
+    let (inner_deser, _) =
+        generate_deser_expr(inner_type, PosExpr::Offset(payload_offset), enum_payloads, schema);
 
     #[rustfmt::skip]
     write_it!(code, "
@@ -1622,6 +1679,7 @@ fn generate_vec(
     vec_def: &VecDef,
     code: &mut String,
     is_concat_target: bool,
+    enum_payloads: &FieldlessEnums,
     estree_derive_id: DeriveId,
     schema: &Schema,
 ) {
@@ -1631,7 +1689,8 @@ fn generate_vec(
     }
 
     let fn_name = vec_def.deser_name(schema);
-    let (inner_deser, _) = generate_deser_expr(inner_type, PosExpr::Offset(0), schema);
+    let (inner_deser, _) =
+        generate_deser_expr(inner_type, PosExpr::Offset(0), enum_payloads, schema);
     let inner_type_size = inner_type.layout_64().size;
 
     let ptr_pos32 = pos32_offset(VEC_PTR_FIELD_OFFSET);
@@ -1748,41 +1807,47 @@ fn boxed_inner_type<'s>(type_def: &'s TypeDef, schema: &'s Schema) -> Option<&'s
 }
 
 /// Check whether `type_def` is inlined directly at call sites rather than emitting a helper function.
-fn is_inlined_type(type_def: &TypeDef, schema: &Schema) -> bool {
+fn is_inlined_type(type_def: &TypeDef, enum_payloads: &FieldlessEnums, schema: &Schema) -> bool {
     match type_def {
         TypeDef::Primitive(primitive_def) => {
             InlinedPrimitive::from_def(primitive_def, schema).is_some()
         }
+        TypeDef::Enum(enum_def) => enum_payloads.offset(enum_def).is_some(),
         TypeDef::Box(_) | TypeDef::Pointer(_) => true,
-        TypeDef::Cell(cell_def) => is_inlined_type(cell_def.inner_type(schema), schema),
+        TypeDef::Cell(cell_def) => {
+            is_inlined_type(cell_def.inner_type(schema), enum_payloads, schema)
+        }
         _ => false,
     }
 }
 
 /// Generate a JS expression to deserialize `type_def` at `pos`.
 ///
-/// Trivial types (`bool`, `u8`, `u32`, `i32`, `f64`, `Box`, `Pointer`, and `Cell` wrappers
-/// around them) are deserialized inline. Other types call a dedicated deserializer function.
+/// Trivial types (`bool`, `u8`, `u32`, `i32`, `f64`, fieldless enums in `ENUM_PAYLOADS`,
+/// `Box`, `Pointer`, and `Cell` wrappers around them) are deserialized inline.
+/// Other types call a dedicated deserializer function.
 ///
 /// Also returns where the value should be calculated if it's a struct field:
 ///
 /// - `Inline`: Values read directly from the buffer, without a function call. Only `bool`, `u8`,
-///   `u32`, `i32` and `f64` (and `Box`, `Pointer` and `Cell` wrappers around them).
+///   `u32`, `i32`, `f64`, and fieldless enums in `ENUM_PAYLOADS`
+///   (and `Box`, `Pointer` and `Cell` wrappers around them).
 /// - `After`: Strings, and types containing them (e.g. `Option<Str>`).
 /// - `Before`: Other values which can't contain a node.
 /// - `AfterAsParent`: Values which can contain a node.
 ///
-/// See [`StructFieldPosition`].
+/// See [`StructFieldPosition`] and [`FieldlessEnums`].
 ///
 /// Returned expressions are parenthesized when needed so they are safe in any expression context.
 fn generate_deser_expr(
     type_def: &TypeDef,
     pos: PosExpr<'_>,
+    enum_payloads: &FieldlessEnums,
     schema: &Schema,
 ) -> (String, StructFieldPosition) {
     if let Some(inner_type) = boxed_inner_type(type_def, schema) {
         let ptr = format!("STATE.int32[{}]", pos.pos_shifted(2));
-        return generate_deser_expr(inner_type, PosExpr::Expr(&ptr), schema);
+        return generate_deser_expr(inner_type, PosExpr::Expr(&ptr), enum_payloads, schema);
     }
 
     match type_def {
@@ -1798,8 +1863,17 @@ fn generate_deser_expr(
             };
             (expr, StructFieldPosition::Inline)
         }
-        TypeDef::Cell(cell_def) if is_inlined_type(type_def, schema) => {
-            generate_deser_expr(cell_def.inner_type(schema), pos, schema)
+        TypeDef::Enum(enum_def) if let Some(offset) = enum_payloads.offset(enum_def) => {
+            let discriminant = format!("STATE.uint8[{}]", pos.pos());
+            let expr = if offset == 0 {
+                format!("ENUM_PAYLOADS[{discriminant}]")
+            } else {
+                format!("ENUM_PAYLOADS[{discriminant} + {offset}]")
+            };
+            (expr, StructFieldPosition::Inline)
+        }
+        TypeDef::Cell(cell_def) if is_inlined_type(type_def, enum_payloads, schema) => {
+            generate_deser_expr(cell_def.inner_type(schema), pos, enum_payloads, schema)
         }
         _ => {
             let expr = format!("{}({})", type_def.deser_name(schema), pos.pos());
@@ -1892,13 +1966,18 @@ where
 /// Get `raw_deser` for converter and replace `POS`, `DESER` and `SOURCE_TEXT` within it.
 ///
 /// Returns `None` if converter is not annotated `#[estree(raw_deser = "...")]`.
-fn apply_converter_for_enum(converter_name: &str, offset: u32, schema: &Schema) -> Option<String> {
+fn apply_converter_for_enum(
+    converter_name: &str,
+    offset: u32,
+    enum_payloads: &FieldlessEnums,
+    schema: &Schema,
+) -> Option<String> {
     let converter = schema.meta_by_name(converter_name);
     let raw_deser = converter.estree.raw_deser.as_deref()?;
 
     // Resolve `POS` before `DESER` so `DESER_REGEX` sees normalized `pos (+ N)` args
     let value = POS_REGEX.replace_all(raw_deser, PosReplacer::new(offset));
-    let value = DESER_REGEX.replace_all(&value, DeserReplacer::new(schema));
+    let value = DESER_REGEX.replace_all(&value, DeserReplacer::new(enum_payloads, schema));
     let value = value.cow_replace("SOURCE_TEXT", "STATE.sourceText");
     let value = if let Some((preamble, value)) = value.trim().rsplit_once('\n') {
         format!("{preamble} return {value};")
@@ -1934,12 +2013,13 @@ static DESER_REGEX: Lazy<Regex> =
     lazy_regex!(r"DESER\[([A-Za-z0-9<>_]+)\](?:\(\s*(pos(?:\s*\+\s*(\d+))?)\s*\))?");
 
 struct DeserReplacer<'s> {
+    enum_payloads: &'s FieldlessEnums,
     schema: &'s Schema,
 }
 
 impl<'s> DeserReplacer<'s> {
-    fn new(schema: &'s Schema) -> Self {
-        Self { schema }
+    fn new(enum_payloads: &'s FieldlessEnums, schema: &'s Schema) -> Self {
+        Self { enum_payloads, schema }
     }
 }
 
@@ -1950,11 +2030,16 @@ impl Replacer for DeserReplacer<'_> {
         let type_def = self.schema.type_by_name(type_name);
         if caps.get(2).is_some() {
             let offset = caps.get(3).map_or(0, |m| m.as_str().parse::<u32>().unwrap());
-            let (deser, _) = generate_deser_expr(type_def, PosExpr::Offset(offset), self.schema);
+            let (deser, _) = generate_deser_expr(
+                type_def,
+                PosExpr::Offset(offset),
+                self.enum_payloads,
+                self.schema,
+            );
             dst.push_str(&deser);
         } else {
             assert!(
-                !is_inlined_type(type_def, self.schema),
+                !is_inlined_type(type_def, self.enum_payloads, self.schema),
                 "Inlined deserializer `DESER[{type_name}]` must be called with a single `POS` or `POS_OFFSET` argument",
             );
             dst.push_str(&type_def.deser_name(self.schema));

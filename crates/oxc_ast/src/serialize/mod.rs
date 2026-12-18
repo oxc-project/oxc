@@ -83,14 +83,12 @@ impl Program<'_> {
 #[ast_meta]
 #[estree(raw_deser = "
     var start = DESER[i32](POS_OFFSET.span.start),
-        end = DESER[i32](POS_OFFSET.span.end),
-        sourceType = DESER[ModuleKind](POS_OFFSET.source_type.module_kind);
-    INLINING_BARRIER();
+        end = DESER[i32](POS_OFFSET.span.end);
 
     var program = parent = {
         type: 'Program',
         body: null,
-        sourceType,
+        sourceType: DESER[ModuleKind](POS_OFFSET.source_type.module_kind),
         /* IF !LINTER */
         hashbang: null,
         /* END_IF */

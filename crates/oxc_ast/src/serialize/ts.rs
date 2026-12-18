@@ -114,8 +114,7 @@ impl ESTree for TSExternalModuleDeclarationConverter<'_, '_> {
 /// `TSQualifiedName`s as `id`.
 #[ast_meta]
 #[estree(raw_deser = "
-    var kind = DESER[TSNamespaceDeclarationKind](POS_OFFSET.kind),
-        start = DESER[i32](POS_OFFSET.span.start),
+    var start = DESER[i32](POS_OFFSET.span.start),
         end = DESER[i32](POS_OFFSET.span.end),
         declare = DESER[bool](POS_OFFSET.declare);
 
@@ -125,7 +124,7 @@ impl ESTree for TSExternalModuleDeclarationConverter<'_, '_> {
         type: 'TSModuleDeclaration',
         id: null,
         body,
-        kind,
+        kind: DESER[TSNamespaceDeclarationKind](POS_OFFSET.kind),
         declare,
         global: false,
         start,
