@@ -119,8 +119,9 @@ fn derive_struct(struct_def: &StructDef, schema: &Schema) -> TokenStream {
                 quote!( #field_ident: CloneIn::clone_in_impl(&self.#field_ident, options, allocator) )
             }
         });
+
         // Defaults and semantic IDs allocate nothing
-        let sizes = struct_def
+        let mut sizes = struct_def
             .fields
             .iter()
             .filter(|field| {
@@ -130,9 +131,9 @@ fn derive_struct(struct_def: &StructDef, schema: &Schema) -> TokenStream {
             .map(|field| {
                 let field_ident = field.ident();
                 quote!( CloneIn::clone_in_size(&self.#field_ident, options) )
-            })
-            .collect::<Vec<_>>();
-        let size_body = if sizes.is_empty() { None } else { Some(quote!( #(#sizes)+* )) };
+            });
+        let size_body = sizes.next().map(|first| quote!( #first #(+ #sizes)* ));
+
         (quote!( #type_ident { #(#fields),* } ), true, size_body)
     };
 
