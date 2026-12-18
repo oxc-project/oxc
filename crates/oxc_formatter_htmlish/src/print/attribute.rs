@@ -26,7 +26,8 @@ use super::{
         CssInHtmlStyleAttribute, JsInHtmlEventHandler, is_event_handler, write_attribute_value,
         write_quoted,
     },
-    format_with, svelte,
+    format_with,
+    svelte::{self, JsInSvelte},
     tag::opening_end_borrowed,
     vue,
 };
@@ -231,6 +232,12 @@ pub(super) fn write_attribute<'a>(
         && let Some(kind) = vue::value_kind(t, element, attribute)
     {
         if !vue::write_attribute_value(t, kind, raw, f) {
+            write_quoted_value(raw, written(raw), f);
+        }
+        return;
+    }
+    if svelte::is_script_generics(t, element, name) {
+        if !write_attribute_value(t.svelte_script_language(), &JsInSvelte::ScriptGenerics, raw, f) {
             write_quoted_value(raw, written(raw), f);
         }
         return;
