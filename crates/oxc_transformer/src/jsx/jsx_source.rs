@@ -35,7 +35,10 @@
 
 use oxc_ast::ast::*;
 use oxc_span::SPAN;
-use oxc_syntax::{line_terminator::LineTerminatorSplitter, symbol::SymbolFlags};
+use oxc_syntax::{
+    line_terminator::{LS_LAST_2_BYTES, LS_OR_PS_FIRST_BYTE, PS_LAST_2_BYTES},
+    symbol::SymbolFlags,
+};
 use oxc_traverse::{BoundIdentifier, Traverse};
 
 use crate::{context::TraverseCtx, state::TransformState};
@@ -46,11 +49,12 @@ const FILE_NAME_VAR: &str = "jsxFileName";
 pub struct JsxSource<'a> {
     filename_var: Option<BoundIdentifier<'a>>,
     line_starts: Vec<u32>,
+    scanned: u32,
 }
 
 impl JsxSource<'_> {
     pub fn new() -> Self {
-        Self { filename_var: None, line_starts: Vec::new() }
+        Self { filename_var: None, line_starts: Vec::new(), scanned: 0 }
     }
 }
 
@@ -80,18 +84,34 @@ impl<'a> JsxSource<'a> {
     #[expect(clippy::cast_possible_truncation)]
     pub fn get_line_column(&mut self, offset: u32, ctx: &TraverseCtx<'a>) -> (u32, u32) {
         let source_text = ctx.state.source_text;
-        if self.line_starts.is_empty() {
-            self.line_starts.push(0);
-            self.line_starts.extend(
-                LineTerminatorSplitter::new(source_text)
-                    .skip(1)
-                    .map(|line| source_text.substr_range(line).unwrap().start as u32),
-            );
-        }
-        let line = self.line_starts.partition_point(|&start| start <= offset);
-        let line_start = self.line_starts[line - 1] as usize;
+        let line = if offset > self.scanned {
+            let bytes = source_text.as_bytes();
+            let range = &bytes[self.scanned as usize..offset as usize];
+            for relative in memchr::memchr3_iter(b'\n', b'\r', LS_OR_PS_FIRST_BYTE, range) {
+                let index = relative + self.scanned as usize;
+                let start = match bytes[index] {
+                    b'\r' if bytes.get(index + 1) == Some(&b'\n') => continue,
+                    LS_OR_PS_FIRST_BYTE => {
+                        let suffix = [bytes[index + 1], bytes[index + 2]];
+                        if !matches!(suffix, LS_LAST_2_BYTES | PS_LAST_2_BYTES) {
+                            continue;
+                        }
+                        index + 3
+                    }
+                    _ => index + 1,
+                };
+                if start < bytes.len() {
+                    self.line_starts.push(start as u32);
+                }
+            }
+            self.scanned = offset;
+            self.line_starts.len()
+        } else {
+            self.line_starts.partition_point(|&start| start <= offset)
+        };
+        let line_start = if line == 0 { 0 } else { self.line_starts[line - 1] as usize };
         let column = source_text[line_start..offset as usize].encode_utf16().count();
-        (line as u32, column as u32 + 1)
+        (line as u32 + 1, column as u32 + 1)
     }
 
     pub fn get_object_property_kind_for_jsx_plugin(
