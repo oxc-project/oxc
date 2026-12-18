@@ -257,13 +257,14 @@ impl Group {
         }
     }
 
-    /// Expands the group while its IR is built.
+    /// Expands the group while its IR is built, when what was written into it turns out to break
+    /// (its mode becomes [`GroupMode::Propagated`], as if a line in it expanded it).
     ///
     /// Not after the printer analyzed it: what it noted for the groups around it would go stale.
-    pub fn propagate_expand(&self) {
+    pub fn expand(&self) {
         debug_assert!(
             self.bits.get() & !MODE_MASK == 0,
-            "`Group::propagate_expand` after the printer analyzed the group"
+            "`Group::expand` after the printer analyzed the group"
         );
         if self.mode() == GroupMode::Flat {
             self.bits.set(self.bits.get() | GroupMode::Propagated as u32);
