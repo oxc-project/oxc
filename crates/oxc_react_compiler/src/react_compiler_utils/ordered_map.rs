@@ -435,17 +435,18 @@ where
     V: CloneIn<'a, Cloned = V>,
 {
     type Cloned = ArenaOrderedMap<'a, K, V>;
-    fn clone_in_impl(&self, sem: &CloneInOptions<'a, '_>, alloc: &'a Allocator) -> Self {
-        let entries = ArenaVec::from_iter_in(
-            self.entries.iter().map(|(k, v)| (*k, v.clone_in_impl(sem, alloc))),
-            &alloc,
-        );
-        // Rebuild the index from the cloned entries (keys are `Copy`, so they're
-        // copied rather than cloned).
+
+    fn clone_in_impl(&self, options: &CloneInOptions<'a, '_>, alloc: &'a Allocator) -> Self {
+        let entries = self.entries.clone_in_impl(options, alloc);
+
+        // Build the index from `entries`, rather than cloning `self.index`.
+        // Iterating a `Vec` is cheaper than iterating a hash table, and `entries` was just cloned.
         let mut index = ArenaHashMap::with_capacity_in(entries.len(), alloc);
         for (i, (k, _)) in entries.iter().enumerate() {
+            // `entries` holds the cloned keys, so copy them, rather than cloning them again
             index.insert(*k, i);
         }
+
         ArenaOrderedMap { entries, index }
     }
 
@@ -551,12 +552,18 @@ where
     K: Copy + Eq + Hash + CloneIn<'a, Cloned = K> + 'a,
 {
     type Cloned = ArenaOrderedSet<'a, K>;
-    fn clone_in_impl(&self, _sem: &CloneInOptions<'a, '_>, alloc: &'a Allocator) -> Self {
-        let entries = ArenaVec::from_iter_in(self.entries.iter().copied(), &alloc);
+
+    fn clone_in_impl(&self, options: &CloneInOptions<'a, '_>, alloc: &'a Allocator) -> Self {
+        let entries = self.entries.clone_in_impl(options, alloc);
+
+        // Build the index from `entries`, rather than cloning `self.index`.
+        // Iterating a `Vec` is cheaper than iterating a hash table, and `entries` was just cloned.
         let mut index = ArenaHashMap::with_capacity_in(entries.len(), alloc);
         for (i, k) in entries.iter().enumerate() {
+            // `entries` holds the cloned keys, so copy them, rather than cloning them again
             index.insert(*k, i);
         }
+
         ArenaOrderedSet { entries, index }
     }
 
