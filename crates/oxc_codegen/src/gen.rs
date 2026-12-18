@@ -61,6 +61,7 @@ impl Gen for Program<'_> {
 
 impl Gen for Hashbang<'_> {
     fn r#gen(&self, p: &mut Codegen, _ctx: Context) {
+        p.mark_comment_owner(self.node_id());
         p.print_str("#!");
         p.print_str(self.value.as_str());
         p.print_hard_newline();
@@ -69,6 +70,7 @@ impl Gen for Hashbang<'_> {
 
 impl Gen for Directive<'_> {
     fn r#gen(&self, p: &mut Codegen, _ctx: Context) {
+        p.mark_comment_owner(self.expression.node_id());
         p.print_leading_comments(self.node_id());
         p.print_indent();
         p.add_source_mapping(self.span);
@@ -106,16 +108,7 @@ impl Gen for Directive<'_> {
 impl Gen for Statement<'_> {
     fn r#gen(&self, p: &mut Codegen, ctx: Context) {
         if !p.comments.is_empty() {
-            let id = self.node_id();
-            let mut leading = p.take_comments(id, Slot::Leading);
-            if !matches!(self, Self::BlockStatement(_))
-                && let Some(dangling) = p.take_comments(id, Slot::Dangling)
-            {
-                leading.get_or_insert_default().extend(dangling);
-            }
-            if let Some(comments) = leading {
-                p.print_comments(&comments);
-            }
+            p.print_statement_comments(self);
         }
         match self {
             // Most common statements first (based on parser order and frequency)
@@ -296,6 +289,7 @@ fn print_if(if_stmt: &IfStatement<'_>, p: &mut Codegen, ctx: Context) {
                 p.print_soft_newline();
             }
             Statement::IfStatement(if_stmt) => {
+                p.mark_comment_owner(if_stmt.node_id());
                 p.print_hard_space();
                 print_if(if_stmt, p, ctx);
             }
@@ -452,6 +446,7 @@ impl Gen for ForOfStatement<'_> {
 
 impl Gen for ForStatementInit<'_> {
     fn r#gen(&self, p: &mut Codegen, ctx: Context) {
+        p.mark_comment_owner(self.node_id());
         match self {
             Self::VariableDeclaration(var) => var.print(p, ctx),
             _ => self.to_expression().print_expr(p, Precedence::Lowest, ctx),
@@ -461,6 +456,7 @@ impl Gen for ForStatementInit<'_> {
 
 impl Gen for ForStatementLeft<'_> {
     fn r#gen(&self, p: &mut Codegen, ctx: Context) {
+        p.mark_comment_owner(self.node_id());
         match self {
             ForStatementLeft::VariableDeclaration(var) => var.print(p, ctx),
             match_assignment_target!(ForStatementLeft) => {
@@ -669,6 +665,7 @@ impl Gen for CatchClause<'_> {
         p.print_leading_comments_anchored_to_self(self.node_id());
         p.print_str("catch");
         if let Some(param) = &self.param {
+            p.mark_comment_owner(param.node_id());
             p.print_soft_space();
             p.print_ascii_byte(b'(');
             param.pattern.print(p, ctx);
@@ -899,11 +896,13 @@ impl Gen for FormalParameter<'_> {
 
 impl Gen for FormalParameterRest<'_> {
     fn r#gen(&self, p: &mut Codegen, ctx: Context) {
+        p.mark_comment_owner(self.node_id());
         p.add_source_mapping(self.span);
         p.print_decorators(&self.decorators, ctx);
         p.add_source_mapping(self.span);
         p.print_ellipsis();
         self.rest.argument.print(p, ctx);
+        p.mark_comment_owner(self.rest.node_id());
         if let Some(type_annotation) = &self.type_annotation {
             p.print_colon();
             p.print_soft_space();
@@ -914,6 +913,7 @@ impl Gen for FormalParameterRest<'_> {
 
 impl Gen for FormalParameters<'_> {
     fn r#gen(&self, p: &mut Codegen, ctx: Context) {
+        p.mark_comment_owner(self.node_id());
         p.print_list(&self.items, ctx);
         if let Some(rest) = &self.rest {
             if !self.items.is_empty() {
@@ -1323,6 +1323,9 @@ impl Gen for ExportDefaultDeclarationKind<'_> {
 
 impl GenExpr for Expression<'_> {
     fn gen_expr(&self, p: &mut Codegen, precedence: Precedence, ctx: Context) {
+        if !p.comments.is_empty() {
+            p.mark_comment_owner(self.node_id());
+        }
         match self {
             // Most common expressions first (identifiers, member access, calls)
             Self::Identifier(ident) => ident.print(p, ctx),
@@ -1428,6 +1431,7 @@ impl Gen for IdentifierReference<'_> {
 
 impl Gen for IdentifierName<'_> {
     fn r#gen(&self, p: &mut Codegen, _ctx: Context) {
+        p.mark_comment_owner(self.node_id());
         p.print_space_before_identifier();
         p.add_source_mapping_for_name(self.span, &self.name);
         p.print_name(self.name.as_str());
@@ -1436,6 +1440,7 @@ impl Gen for IdentifierName<'_> {
 
 impl Gen for BindingIdentifier<'_> {
     fn r#gen(&self, p: &mut Codegen, _ctx: Context) {
+        p.mark_comment_owner(self.node_id());
         let name = p.get_binding_identifier_name(self);
         p.print_space_before_identifier();
         p.add_source_mapping_for_name(self.span, name);
@@ -1445,6 +1450,7 @@ impl Gen for BindingIdentifier<'_> {
 
 impl Gen for LabelIdentifier<'_> {
     fn r#gen(&self, p: &mut Codegen, _ctx: Context) {
+        p.mark_comment_owner(self.node_id());
         let name = p.get_label_name(self);
         p.print_space_before_identifier();
         p.add_source_mapping_for_name(self.span, name);
@@ -1687,6 +1693,7 @@ impl GenExpr for CallExpression<'_> {
 impl Gen for Argument<'_> {
     fn r#gen(&self, p: &mut Codegen, _ctx: Context) {
         let expr = if let Self::SpreadElement(elem) = self {
+            p.mark_comment_owner(elem.node_id());
             p.add_source_mapping(elem.span);
             p.print_ellipsis();
             &elem.argument
@@ -1736,6 +1743,7 @@ impl Gen for ArrayExpressionElement<'_> {
 
 impl Gen for SpreadElement<'_> {
     fn r#gen(&self, p: &mut Codegen, _ctx: Context) {
+        p.mark_comment_owner(self.node_id());
         p.add_source_mapping(self.span);
         p.print_ellipsis();
         self.argument.print_expr(p, Precedence::Comma, Context::empty());
@@ -1857,6 +1865,7 @@ impl GenExpr for ObjectExpression<'_> {
 
 impl Gen for ObjectPropertyKind<'_> {
     fn r#gen(&self, p: &mut Codegen, ctx: Context) {
+        p.mark_comment_owner(self.node_id());
         match self {
             Self::ObjectProperty(prop) => prop.print(p, ctx),
             Self::MethodProperty(prop) => prop.print(p, ctx),
@@ -1874,6 +1883,7 @@ impl Gen for ObjectProperty<'_> {
         let mut shorthand = false;
         let mut computed_proto_key = false;
         if let PropertyKey::StaticIdentifier(key) = &self.key {
+            p.mark_comment_owner(key.node_id());
             let value_matches_key = matches!(
                 self.value.without_parentheses(),
                 Expression::Identifier(ident) if key.name == p.get_identifier_reference_name(ident)
@@ -1908,6 +1918,7 @@ impl Gen for ObjectProperty<'_> {
 impl Gen for ObjectMethodProperty<'_> {
     fn r#gen(&self, p: &mut Codegen, ctx: Context) {
         let func = &self.value;
+        p.mark_comment_owner(func.node_id());
         p.add_source_mapping(self.span);
         match self.kind {
             ObjectMethodKind::Method => {}
@@ -1956,6 +1967,7 @@ impl Gen for ObjectMethodProperty<'_> {
 
 impl Gen for PropertyKey<'_> {
     fn r#gen(&self, p: &mut Codegen, ctx: Context) {
+        p.mark_comment_owner(self.node_id());
         match self {
             Self::StaticIdentifier(ident) => ident.print(p, ctx),
             Self::PrivateIdentifier(ident) => ident.print(p, ctx),
@@ -2242,6 +2254,7 @@ impl Gen for AssignmentTarget<'_> {
 
 impl GenExpr for SimpleAssignmentTarget<'_> {
     fn gen_expr(&self, p: &mut Codegen, precedence: Precedence, ctx: Context) {
+        p.mark_comment_owner(self.node_id());
         match self {
             Self::AssignmentTargetIdentifier(ident) => ident.print(p, ctx),
             Self::ComputedMemberExpression(expr) => expr.print_expr(p, precedence, ctx),
@@ -2257,6 +2270,7 @@ impl GenExpr for SimpleAssignmentTarget<'_> {
 
 impl Gen for AssignmentTargetPattern<'_> {
     fn r#gen(&self, p: &mut Codegen, ctx: Context) {
+        p.mark_comment_owner(self.node_id());
         match self {
             Self::ArrayAssignmentTarget(target) => target.print(p, ctx),
             Self::ObjectAssignmentTarget(target) => target.print(p, ctx),
@@ -2266,6 +2280,7 @@ impl Gen for AssignmentTargetPattern<'_> {
 
 impl Gen for ArrayAssignmentTargetElement<'_> {
     fn r#gen(&self, p: &mut Codegen, ctx: Context) {
+        p.mark_comment_owner(self.node_id());
         match self {
             Self::Elision(_) => {}
             _ => self.to_assignment_target_maybe_default().print(p, ctx),
@@ -2333,6 +2348,7 @@ impl Gen for AssignmentTargetMaybeDefault<'_> {
 
 impl Gen for AssignmentTargetWithDefault<'_> {
     fn r#gen(&self, p: &mut Codegen, ctx: Context) {
+        p.mark_comment_owner(self.node_id());
         self.binding.print(p, ctx);
         p.print_soft_space();
         p.print_equal();
@@ -2343,6 +2359,7 @@ impl Gen for AssignmentTargetWithDefault<'_> {
 
 impl Gen for AssignmentTargetProperty<'_> {
     fn r#gen(&self, p: &mut Codegen, ctx: Context) {
+        p.mark_comment_owner(self.node_id());
         match self {
             Self::AssignmentTargetPropertyIdentifier(ident) => ident.print(p, ctx),
             Self::AssignmentTargetPropertyProperty(prop) => prop.print(p, ctx),
@@ -2352,6 +2369,7 @@ impl Gen for AssignmentTargetProperty<'_> {
 
 impl Gen for AssignmentTargetPropertyIdentifier<'_> {
     fn r#gen(&self, p: &mut Codegen, ctx: Context) {
+        p.mark_comment_owner(self.binding.node_id());
         let ident_name = p.get_identifier_reference_name(&self.binding);
         if ident_name == self.binding.name.as_str() {
             self.binding.print(p, ctx);
@@ -2398,6 +2416,7 @@ impl Gen for AssignmentTargetPropertyProperty<'_> {
 
 impl Gen for AssignmentTargetRest<'_> {
     fn r#gen(&self, p: &mut Codegen, ctx: Context) {
+        p.mark_comment_owner(self.node_id());
         p.add_source_mapping(self.span);
         p.print_ellipsis();
         self.target.print(p, ctx);
@@ -2469,6 +2488,7 @@ impl GenExpr for ImportExpression<'_> {
 
 impl Gen for TemplateLiteral<'_> {
     fn r#gen(&self, p: &mut Codegen, ctx: Context) {
+        p.mark_comment_owner(self.node_id());
         if self.is_no_substitution_template() {
             p.print_property_key_annotation(self.node_id());
         }
@@ -2476,9 +2496,11 @@ impl Gen for TemplateLiteral<'_> {
         p.print_ascii_byte(b'`');
         debug_assert_eq!(self.quasis.len(), self.expressions.len() + 1);
         let (first_quasi, remaining_quasis) = self.quasis.split_first().unwrap();
+        p.mark_comment_owner(first_quasi.node_id());
         let tagged = ctx.contains(Context::TAGGED_TEMPLATE);
         p.print_template_quasi_raw(first_quasi.value.raw.as_str(), tagged);
         for (expr, quasi) in self.expressions.iter().zip(remaining_quasis) {
+            p.mark_comment_owner(quasi.node_id());
             p.print_str("${");
             p.print_leading_comments_before_expression(expr);
             // Nested expressions start with an empty context, so they do not inherit the tag.
@@ -2525,6 +2547,7 @@ impl GenExpr for AwaitExpression<'_> {
 
 impl GenExpr for ChainExpression<'_> {
     fn gen_expr(&self, p: &mut Codegen, precedence: Precedence, ctx: Context) {
+        p.mark_comment_owner(self.expression.node_id());
         let wrap = precedence >= Precedence::Postfix || ctx.intersects(Context::FORBID_CALL);
         // Once wrapped, the inner element is in a fresh grouping; don't wrap again.
         let (precedence, ctx) =
@@ -2729,6 +2752,7 @@ impl Gen for Class<'_> {
 
 impl Gen for ClassBody<'_> {
     fn r#gen(&self, p: &mut Codegen, ctx: Context) {
+        p.mark_comment_owner(self.node_id());
         p.print_curly_braces(self.span, self.body.is_empty(), |p| {
             for item in &self.body {
                 p.print_semicolon_if_needed();
@@ -3037,6 +3061,7 @@ impl Gen for StaticBlock<'_> {
 
 impl Gen for MethodDefinition<'_> {
     fn r#gen(&self, p: &mut Codegen, ctx: Context) {
+        p.mark_comment_owner(self.value.node_id());
         p.add_source_mapping(self.span);
         p.print_decorators(&self.decorators, ctx);
         if let Some(accessibility) = &self.accessibility {
@@ -3217,6 +3242,7 @@ impl Gen for AccessorProperty<'_> {
 
 impl Gen for PrivateIdentifier<'_> {
     fn r#gen(&self, p: &mut Codegen, _ctx: Context) {
+        p.mark_comment_owner(self.node_id());
         let mangled = p.private_member_mappings.as_ref().and_then(|mappings| {
             p.current_class_ids()
                 .find_map(|class_id| mappings.get(class_id).and_then(|m| m.get(self.name.as_str())))
@@ -3234,6 +3260,7 @@ impl Gen for PrivateIdentifier<'_> {
 
 impl Gen for BindingPattern<'_> {
     fn r#gen(&self, p: &mut Codegen, ctx: Context) {
+        p.mark_comment_owner(self.node_id());
         match self {
             BindingPattern::BindingIdentifier(ident) => ident.print(p, ctx),
             BindingPattern::ObjectPattern(pattern) => pattern.print(p, ctx),
@@ -3267,8 +3294,10 @@ impl Gen for ObjectPattern<'_> {
 
 impl Gen for BindingProperty<'_> {
     fn r#gen(&self, p: &mut Codegen, ctx: Context) {
+        p.mark_comment_owner(self.node_id());
         let mut shorthand = false;
         if let PropertyKey::StaticIdentifier(key) = &self.key {
+            p.mark_comment_owner(key.node_id());
             match &self.value {
                 BindingPattern::BindingIdentifier(ident)
                     if key.name == p.get_binding_identifier_name(ident) =>
@@ -3298,6 +3327,7 @@ impl Gen for BindingProperty<'_> {
 
 impl Gen for BindingRestElement<'_> {
     fn r#gen(&self, p: &mut Codegen, ctx: Context) {
+        p.mark_comment_owner(self.node_id());
         p.add_source_mapping(self.span);
         p.print_ellipsis();
         self.argument.print(p, ctx);
@@ -3306,6 +3336,7 @@ impl Gen for BindingRestElement<'_> {
 
 impl Gen for ArrayPatternElement<'_> {
     fn r#gen(&self, p: &mut Codegen, ctx: Context) {
+        p.mark_comment_owner(self.node_id());
         match self {
             Self::Elision(_) => {}
             _ => self.to_binding_pattern().print(p, ctx),
@@ -3358,6 +3389,7 @@ impl Gen for AssignmentPattern<'_> {
 
 impl Gen for Decorator<'_> {
     fn r#gen(&self, p: &mut Codegen, _ctx: Context) {
+        p.mark_comment_owner(self.node_id());
         p.add_source_mapping(self.span);
         p.print_ascii_byte(b'@');
         let wrap = match &self.expression {

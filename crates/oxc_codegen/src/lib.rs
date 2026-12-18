@@ -299,8 +299,9 @@ impl<'a> Codegen<'a> {
         self.quote = if self.options.single_quote { Quote::Single } else { Quote::Double };
         self.source_text = Some(program.source_text);
         self.indent = self.options.initial_indent;
-        self.code.reserve(program.source_text.len());
         self.build_comments(program);
+        let comment_spacing = self.comments.len() * 2;
+        self.code.reserve(program.source_text.len() + comment_spacing);
         #[cfg(feature = "sourcemap")]
         if let Some(path) = &self.options.source_map_path {
             self.sourcemap_builder = Some(SourcemapBuilder::new(path, program.source_text));
@@ -893,7 +894,8 @@ impl<'a> Codegen<'a> {
                 self.print_block_statement(stmt, ctx);
                 self.print_soft_newline();
             }
-            Statement::EmptyStatement(_) => {
+            Statement::EmptyStatement(empty) => {
+                self.mark_comment_owner(empty.node_id());
                 self.print_semicolon();
                 self.print_soft_newline();
             }
@@ -963,6 +965,7 @@ impl<'a> Codegen<'a> {
             && let Expression::StringLiteral(string) = expr
         {
             // Mirror `ExpressionStatement`'s printer, which this path stands in for
+            self.mark_expression_owners(&stmt.expression);
             self.print_leading_comments(stmt.node_id());
             if self.indent > 0 || self.print_next_indent_as_space {
                 self.print_indent();

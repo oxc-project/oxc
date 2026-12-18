@@ -5,7 +5,7 @@ use smallvec::SmallVec;
 
 use oxc_ast::{
     AstKind, Comment, CommentContent, CommentKind, CommentPlacement,
-    ast::{Expression, Program},
+    ast::{Expression, Program, Statement},
 };
 use oxc_ast_visit::{Visit, walk};
 use oxc_syntax::line_terminator::LineTerminatorSplitter;
@@ -258,6 +258,7 @@ impl Codegen<'_> {
 
     #[inline]
     pub(crate) fn print_leading_comments(&mut self, id: NodeId) {
+        self.mark_comment_owner(id);
         if let Some(comments) = self.take_comments(id, Slot::Leading) {
             self.print_comments(&comments);
         }
@@ -275,6 +276,51 @@ impl Codegen<'_> {
         }
     }
 
+    #[inline]
+    pub(crate) fn mark_comment_owner(&mut self, id: NodeId) {
+        LiveOwners(&mut self.comment_slots).mark(id);
+    }
+
+    pub(crate) fn mark_expression_owners(&mut self, mut expression: &Expression<'_>) {
+        while let Expression::ParenthesizedExpression(paren) = expression {
+            self.mark_comment_owner(paren.node_id());
+            expression = &paren.expression;
+        }
+        self.mark_comment_owner(expression.node_id());
+    }
+
+    #[inline]
+    pub(crate) fn print_statement_comments(&mut self, stmt: &Statement<'_>) {
+        if matches!(
+            stmt,
+            Statement::ImportDeclaration(_)
+                | Statement::ExportNamedDeclaration(_)
+                | Statement::ExportFromDeclaration(_)
+                | Statement::ExportAllDeclaration(_)
+        ) {
+            LiveOwners(&mut self.comment_slots).visit_statement(stmt);
+        }
+        let id = stmt.node_id();
+        if let Some(bits) = self.comment_slots.get_mut(id.index()) {
+            *bits |= LiveOwners::LIVE;
+            if *bits & (Slot::Leading.mask() | Slot::Dangling.mask()) == 0 {
+                return;
+            }
+        }
+        self.print_statement_comment_groups(id, matches!(stmt, Statement::BlockStatement(_)));
+    }
+
+    #[cold]
+    fn print_statement_comment_groups(&mut self, id: NodeId, block: bool) {
+        let mut leading = self.take_comments(id, Slot::Leading);
+        if !block && let Some(dangling) = self.take_comments(id, Slot::Dangling) {
+            leading.get_or_insert_default().extend(dangling);
+        }
+        if let Some(comments) = leading {
+            self.print_comments(&comments);
+        }
+    }
+
     pub(crate) fn print_remaining_comments(&mut self, program: &Program<'_>) {
         if !self.comments.is_empty() && self.has_slot(Slot::Annotation) {
             self.comments.retain(|&(_, slot), _| slot != Slot::Annotation);
@@ -286,7 +332,27 @@ impl Codegen<'_> {
             owner != NodeId::ROOT && group.iter().any(|comment| !comment.is_legal())
         }) {
             let mut live = LiveOwners(&mut self.comment_slots);
-            live.visit_program(program);
+            if program.source_type.is_typescript()
+                || program.source_type.is_jsx()
+                || self.options.minify
+            {
+                live.visit_program(program);
+            } else {
+                live.mark(program.node_id());
+                #[cfg(debug_assertions)]
+                {
+                    let mut visited = vec![0; live.0.len()];
+                    let mut checked = LiveOwners(&mut visited);
+                    checked.visit_program(program);
+                    for &(owner, _) in self.comments.keys() {
+                        debug_assert_eq!(
+                            live.contains(owner),
+                            checked.contains(owner),
+                            "{owner:?}"
+                        );
+                    }
+                }
+            }
             self.comments.retain(|(owner, _), group| {
                 if !live.contains(*owner) {
                     group.retain(|comment| comment.is_legal());
@@ -338,6 +404,7 @@ impl Codegen<'_> {
 
     #[inline]
     pub(crate) fn print_leading_comments_anchored_to_self(&mut self, id: NodeId) {
+        self.mark_comment_owner(id);
         if let Some(comments) = self.take_comments(id, Slot::Leading) {
             self.print_comments_anchored_to_self(&comments);
         }
