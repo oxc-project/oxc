@@ -12,7 +12,7 @@ use oxc_formatter_core::{
         expand_parent, hard_line_break, if_group_breaks, if_group_fits_on_line, indent,
         soft_block_indent, soft_line_break, soft_line_break_or_space, space, text,
     },
-    spec::{self, is_suppression_marker},
+    spec::is_suppression_marker,
     write,
 };
 use oxc_htmlish_parser::{
@@ -26,8 +26,8 @@ use oxc_htmlish_parser::{
 use super::{
     HtmlishFormatter, angular, astro,
     embed::{
-        CssInHtmlStyleAttribute, JsInHtmlEventHandler, is_event_handler, preferred_quote_byte,
-        prefers_single_quote, quote_for, write_attribute_value, write_quoted_in,
+        CssInHtmlStyleAttribute, JsInHtmlEventHandler, is_event_handler, laid_out_quote,
+        plain_quote, prefers_single_quote, write_attribute_value, write_quoted_in,
     },
     format_with,
     svelte::{self, JsInSvelte},
@@ -197,8 +197,7 @@ pub(super) fn write_attribute<'a>(
             write!(f, text(attribute.span().slice(source)));
             return;
         };
-        let quote =
-            if spec::preferred_quote(value, preferred_quote_byte(f)) == b'\'' { "'" } else { "\"" };
+        let quote = quote_str(plain_quote(value, f));
         write!(f, [text(name), "="]);
         if !(prop_sorts_classes(t, name, value) && write_tailwind_classes(value, quote, f)) {
             write!(f, [text(quote), text(value), text(quote)]);
@@ -287,18 +286,20 @@ pub(super) fn write_attribute<'a>(
     // A placeholder would hide in the sorted class list, out of the parent's reach
     let tailwind = t.tailwind().is_some_and(|tailwind| class || tailwind.holds(name))
         && !embedded_in.is_some_and(|e| e.has_placeholder(value));
-    if tailwind && write_tailwind_classes(raw, quote_for(raw, f), f) {
+    if tailwind && write_tailwind_classes(raw, quote_str(laid_out_quote(raw, f)), f) {
         return;
     }
     // `{{` may be a template's interpolation: those values print as written.
     // Prettier formats the values below only in a document of its own.
     let reformat = embedded_in.is_none() && !value.contains("{{");
+    // Out here to outlive the `&dyn Any` below
+    let handler = JsInHtmlEventHandler { single_quoted: prefers_single_quote(f) };
     let embedded = if !reformat || !t.rules().formats_style_and_handler_values {
         None
     } else if is("style") {
         Some(("css", &CssInHtmlStyleAttribute as &dyn Any))
     } else if is_event_handler(name) {
-        Some(("js", &JsInHtmlEventHandler as &dyn Any))
+        Some(("js", &handler as &dyn Any))
     } else {
         None
     };
@@ -314,17 +315,18 @@ pub(super) fn write_attribute<'a>(
         && reformat
         && let Some(names) = class_names(f.allocator(), raw)
     {
-        let quote = quote_for(names, f);
-        if let Some(written) = written(names).filter(|_| quote == "\"") {
+        let quote = laid_out_quote(names, f);
+        if let Some(written) = written(names).filter(|_| quote == b'"') {
             write!(f, text(written));
         } else {
-            write!(f, [text(quote), text(quoted_piece(names, f)), text(quote)]);
+            let quoted = quote_str(quote);
+            write!(f, [text(quoted), text(escape_quote(names, quote, f)), text(quoted)]);
         }
     } else if is("srcset")
         && matches!(tag, "img" | "source")
         && let Some(candidates) = parse_srcset(raw, f.allocator())
     {
-        write_srcset(&candidates, quote_for(raw, f), f);
+        write_srcset(&candidates, laid_out_quote(raw, f), f);
     } else if is("allow") && tag == "iframe" && reformat {
         write_permissions_policy(raw, f);
     } else {
@@ -401,17 +403,9 @@ pub(super) fn write_quoted_value<'a>(
         write!(f, text(written));
         return;
     }
-    let single = spec::preferred_quote(raw, preferred_quote_byte(f)) == b'\'';
-    // A `char` pattern: a 1-char `&str` would build a substring searcher per call
-    let (quote, pattern, escaped) =
-        if single { ("'", '\'', "&apos;") } else { ("\"", '"', "&quot;") };
-    // The chosen quote is the rarer one, so most values have none to escape
-    let printed = if raw.contains(pattern) {
-        arena_cow_str(&raw.cow_replace(pattern, escaped), f)
-    } else {
-        raw
-    };
-    write!(f, [text(quote), text(printed), text(quote)]);
+    let quote = plain_quote(raw, f);
+    let quoted = quote_str(quote);
+    write!(f, [text(quoted), text(escape_quote(raw, quote, f)), text(quoted)]);
 }
 
 /// `&apos;` and `&quot;` read back.
@@ -428,7 +422,21 @@ pub(super) fn unescaped<'a>(value: &'a str, f: &HtmlishFormatter<'_, 'a>) -> &'a
 
 /// `"` re-escaped for a value printed in `"`.
 pub(super) fn quoted_piece<'a>(piece: &'a str, f: &HtmlishFormatter<'_, 'a>) -> &'a str {
-    arena_cow_str(&piece.cow_replace('"', "&quot;"), f)
+    escape_quote(piece, b'"', f)
+}
+
+/// The quote `quote` (a byte) as a text.
+pub(super) fn quote_str(quote: u8) -> &'static str {
+    if quote == b'\'' { "'" } else { "\"" }
+}
+
+/// `quote` (`"` or `'`) re-escaped for a value printed in it (a `char` pattern: a 1-char `&str` would build a substring searcher per call).
+pub(super) fn escape_quote<'a>(piece: &'a str, quote: u8, f: &HtmlishFormatter<'_, 'a>) -> &'a str {
+    if quote == b'\'' {
+        arena_cow_str(&piece.cow_replace('\'', "&apos;"), f)
+    } else {
+        arena_cow_str(&piece.cow_replace('"', "&quot;"), f)
+    }
 }
 
 struct Candidate<'a> {
@@ -438,11 +446,7 @@ struct Candidate<'a> {
 }
 
 /// One candidate per line when long, descriptors aligned on their decimal point.
-fn write_srcset<'a>(
-    candidates: &[Candidate<'a>],
-    quote: &'static str,
-    f: &mut HtmlishFormatter<'_, 'a>,
-) {
+fn write_srcset<'a>(candidates: &[Candidate<'a>], quote: u8, f: &mut HtmlishFormatter<'_, 'a>) {
     let max_url = candidates.iter().map(|c| c.url.len()).max().unwrap_or(0);
     let left = |number: &str| number.find('.').unwrap_or(number.len());
     let max_left = candidates.iter().filter_map(|c| c.descriptor.map(|d| left(d.0))).max();
@@ -451,13 +455,13 @@ fn write_srcset<'a>(
     padding.push_ascii_byte_repeat(b' ', max_url + 1 + max_left);
     let padding = padding.into_str();
     write_quoted_in(
-        quote,
+        quote_str(quote),
         &soft_block_indent(&format_with(|f| {
             for (i, c) in candidates.iter().enumerate() {
                 if i > 0 {
                     write!(f, [",", soft_line_break_or_space()]);
                 }
-                let url = quoted_piece(c.url, f);
+                let url = escape_quote(c.url, quote, f);
                 write!(f, text(url));
                 if let Some((number, unit)) = c.descriptor {
                     let padding = &padding[..max_url - c.url.len() + 1 + max_left - left(number)];
@@ -559,13 +563,14 @@ fn is_floating_point(value: &str) -> bool {
 
 /// `allow` (permissions policy): one directive per line when long, `;` between them.
 fn write_permissions_policy<'a>(value: &'a str, f: &mut HtmlishFormatter<'_, 'a>) {
+    let quote = laid_out_quote(value, f);
     let directives: Vec<&'a str> = value
         .split(';')
         .map(|token| collapse_whitespace(f.allocator(), token))
         .filter(|directive| !directive.is_empty())
-        .map(|directive| quoted_piece(directive, f))
+        .map(|directive| escape_quote(directive, quote, f))
         .collect();
-    let quote = quote_for(value, f);
+    let quote = quote_str(quote);
     if directives.is_empty() {
         write!(f, [text(quote), text(quote)]);
         return;

@@ -10,6 +10,8 @@
 <iframe allow="fullscreen; autoplay"></iframe>
 <button onclick="f({'a':1})">Go</button>
 <button onclick="html`<b>It\x27s</b>`">Go</button>
+<pre class='content-["x"]' style='font-family: "Foo Bar"'>x</pre>
+<div onclick="f('a')" style="content: 'it&quot;s'"></div>
 
 `````
 
@@ -27,6 +29,8 @@
 <iframe allow='fullscreen; autoplay'></iframe>
 <button onclick='f({ a: 1 })'>Go</button>
 <button onclick="html`<b>It's</b>`">Go</button>
+<pre class='content-["x"]' style='font-family: "Foo Bar"'>x</pre>
+<div onclick='f("a")' style="content: 'it&quot;s'"></div>
 
 `````
 
@@ -42,5 +46,8 @@
 <iframe allow="fullscreen; autoplay"></iframe>
 <button onclick="f({ a: 1 })">Go</button>
 <button onclick="html`<b>It's</b>`">Go</button>
+<pre class="content-[&quot;x&quot;]" style="font-family: &quot;Foo Bar&quot;">
+x</pre>
+<div onclick="f('a')" style="content: 'it&quot;s'"></div>
 
 `````

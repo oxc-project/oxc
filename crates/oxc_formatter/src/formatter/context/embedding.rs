@@ -3,7 +3,7 @@
 use oxc_formatter_core::{FormatElement, Preformatted, SourceRun};
 use oxc_span::Span;
 
-use crate::{ExpressionLayout, ExpressionRoot, JsEmbeddedIn, ast_nodes::AstNodes};
+use crate::{ExpressionLayout, ExpressionRoot, JsEmbeddedIn, QuoteStyle, ast_nodes::AstNodes};
 
 use super::JsFormatContext;
 
@@ -153,10 +153,10 @@ impl<'ast> JsFormatContext<'ast> {
         taken
     }
 
-    /// The part is a `"`-quoted HTML attribute's value ([`crate::JsEmbeddedIn::in_html_attribute`]):
-    /// strings print in `'`, whatever they hold.
-    pub(crate) fn in_html_attribute(&self) -> bool {
-        self.embedding.embedded_in.in_html_attribute
+    /// The quote of the HTML attribute the part is the value of ([`crate::JsEmbeddedIn::html_attribute_quote`]):
+    /// strings print in the other, whatever they hold.
+    pub(crate) fn html_attribute_quote(&self) -> Option<QuoteStyle> {
+        self.embedding.embedded_in.html_attribute_quote
     }
 
     /// The host reads a pipe the code holds as `(a) | new (~"name")((x))` ([`crate::JsEmbeddedIn::pipes`]). A file has none.
