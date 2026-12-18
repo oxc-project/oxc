@@ -1097,8 +1097,10 @@ impl<'s> StructDeserializerGenerator<'s> {
 
         let value = THIS_REGEX.replace_all(raw_deser, ThisReplacer::new(self));
         // Resolve `POS_OFFSET` / `POS` before `DESER` so `DESER_REGEX` sees normalized `pos (+ N)` args
-        let value = POS_OFFSET_REGEX
-            .replace_all(&value, PosOffsetReplacer::new(self, struct_def, struct_offset));
+        let value = POS_OFFSET_REGEX.replace_all(
+            &value,
+            PosOffsetReplacer::new(self.schema, Some(struct_def), struct_offset),
+        );
         let value = POS_REGEX.replace_all(&value, PosReplacer::new(struct_offset));
         let value =
             DESER_REGEX.replace_all(&value, DeserReplacer::new(self.enum_payloads, self.schema));
@@ -1997,7 +1999,8 @@ where
 
 // `raw_deser` replacements
 
-/// Get `raw_deser` for converter and replace `POS`, `DESER` and `SOURCE_TEXT` within it.
+/// Get `raw_deser` for converter and replace `POS`, `POS_OFFSET`, `DESER` and `SOURCE_TEXT`
+/// within it.
 ///
 /// Returns `None` if converter is not annotated `#[estree(raw_deser = "...")]`.
 fn apply_converter_for_enum(
@@ -2009,8 +2012,10 @@ fn apply_converter_for_enum(
     let converter = schema.meta_by_name(converter_name);
     let raw_deser = converter.estree.raw_deser.as_deref()?;
 
-    // Resolve `POS` before `DESER` so `DESER_REGEX` sees normalized `pos (+ N)` args
-    let value = POS_REGEX.replace_all(raw_deser, PosReplacer::new(offset));
+    // Resolve `POS_OFFSET` / `POS` before `DESER` so `DESER_REGEX` sees normalized `pos (+ N)` args
+    let value =
+        POS_OFFSET_REGEX.replace_all(raw_deser, PosOffsetReplacer::new(schema, None, offset));
+    let value = POS_REGEX.replace_all(&value, PosReplacer::new(offset));
     let value = DESER_REGEX.replace_all(&value, DeserReplacer::new(enum_payloads, schema));
     let value = value.cow_replace("SOURCE_TEXT", "STATE.sourceText");
     let value = if let Some((preamble, value)) = value.trim().rsplit_once('\n') {
@@ -2106,23 +2111,22 @@ impl Replacer for PosReplacer {
 /// * `POS_OFFSET<Type>.field` is the position of the field in a `Type` which is at `POS`.
 /// * `OFFSET<Type>.field` is the offset of the field within `Type`.
 ///
-/// `<Type>` can be omitted, and defaults to the struct which the converter is for.
+/// In converters for structs, `<Type>` can be omitted, and defaults to that struct.
 static POS_OFFSET_REGEX: Lazy<Regex> =
     lazy_regex!(r"\b(POS_)?OFFSET(?:<([A-Za-z]+)>)?\.([a-zA-Z_]+(?:\.[a-zA-Z_]+)*)");
 
 struct PosOffsetReplacer<'s, 'd> {
     schema: &'s Schema,
-    struct_def: &'d StructDef,
-    struct_offset: u32,
+    /// Struct which converter is for. `None` if converter is for an enum.
+    struct_def: Option<&'d StructDef>,
+    /// Offset of `POS` from `pos`
+    offset: u32,
 }
 
 impl<'s, 'd> PosOffsetReplacer<'s, 'd> {
-    fn new(
-        generator: &StructDeserializerGenerator<'s>,
-        struct_def: &'d StructDef,
-        struct_offset: u32,
-    ) -> Self {
-        Self { schema: generator.schema, struct_def, struct_offset }
+    /// Create [`PosOffsetReplacer`].
+    fn new(schema: &'s Schema, struct_def: Option<&'d StructDef>, offset: u32) -> Self {
+        Self { schema, struct_def, offset }
     }
 }
 
@@ -2134,6 +2138,7 @@ impl Replacer for PosOffsetReplacer<'_, '_> {
             self.schema.type_by_name(struct_name.as_str()).as_struct().unwrap()
         } else {
             self.struct_def
+                .expect("`POS_OFFSET` / `OFFSET` in converter for an enum must specify the type")
         };
 
         let mut field_names = caps.get(3).unwrap().as_str().split('.');
@@ -2149,7 +2154,7 @@ impl Replacer for PosOffsetReplacer<'_, '_> {
         }
 
         if caps.get(1).is_some() {
-            dst.push_str(&pos_offset(self.struct_offset + offset));
+            dst.push_str(&pos_offset(self.offset + offset));
         } else {
             write_it!(dst, "{offset}");
         }
