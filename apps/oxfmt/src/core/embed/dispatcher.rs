@@ -11,7 +11,7 @@ use tracing::{debug, debug_span};
 use oxc_formatter::{
     CssInJsTemplate, ExpressionLayout, ExpressionRoot, HostSequence, HtmlInJsTemplate,
     JsEmbeddedIn, JsFormatOptions, JsRoot, JsxMarkup, MarkdownInJsTemplate, ParamsParens,
-    ProgramLayout, ProgramSemicolons,
+    ProgramLayout, ProgramSemicolons, QuoteStyle,
 };
 use oxc_formatter_core::{
     DispatchRequest, DispatchResponse, EmbeddedError, EmbeddedIr, FormatDispatcher, FormatSession,
@@ -475,10 +475,11 @@ fn js_root_of(request: &DispatchRequest<'_, '_>) -> (JsRoot, JsEmbeddedIn) {
             JsInVueTemplate::ScriptGeneric => JsRoot::TypeParameters,
         };
         // Every one but an interpolation is a `"`-quoted attribute value
-        let in_html_attribute = part != JsInVueTemplate::Interpolation;
+        let html_attribute_quote =
+            (part != JsInVueTemplate::Interpolation).then_some(QuoteStyle::Double);
         return (
             root,
-            JsEmbeddedIn { in_html_attribute, inlines_code: true, ..JsEmbeddedIn::default() },
+            JsEmbeddedIn { html_attribute_quote, inlines_code: true, ..JsEmbeddedIn::default() },
         );
     }
     if let Some(&part) = request.parent_context_as::<JsInAngularTemplate>() {
@@ -499,7 +500,7 @@ fn js_root_of(request: &DispatchRequest<'_, '_>) -> (JsRoot, JsEmbeddedIn) {
         };
         let embedded_in = JsEmbeddedIn {
             // Every one but an interpolation's and a block's is a `"`-quoted attribute value
-            in_html_attribute: part.in_html_attribute(),
+            html_attribute_quote: part.in_html_attribute().then_some(QuoteStyle::Double),
             // Angular compiles its own reading of the code: nothing is inlined
             inlines_code: false,
             // Its expression grammar, no trailing comma in calls and params included
@@ -595,17 +596,28 @@ fn js_root_of(request: &DispatchRequest<'_, '_>) -> (JsRoot, JsEmbeddedIn) {
             JsInSvelte::TypeParameters | JsInSvelte::ScriptGenerics => JsRoot::TypeParameters,
         };
         // In a `"`-quoted value, its strings take `'`
-        let in_html_attribute =
-            matches!(part, JsInSvelte::Attribute { quoted: true } | JsInSvelte::ScriptGenerics);
+        let html_attribute_quote =
+            matches!(part, JsInSvelte::Attribute { quoted: true } | JsInSvelte::ScriptGenerics)
+                .then_some(QuoteStyle::Double);
         return (
             root,
-            JsEmbeddedIn { in_html_attribute, inlines_code: false, ..JsEmbeddedIn::default() },
+            JsEmbeddedIn { html_attribute_quote, inlines_code: false, ..JsEmbeddedIn::default() },
         );
     }
-    if request.parent_context_as::<JsInHtmlEventHandler>().is_some() {
+    if let Some(handler) = request.parent_context_as::<JsInHtmlEventHandler>() {
         // An HTML `on*` attribute's statements
         let root = in_attribute(ProgramSemicolons::LoneExpressionOmitted);
-        return (root, JsEmbeddedIn { in_html_attribute: true, ..JsEmbeddedIn::default() });
+        return (
+            root,
+            JsEmbeddedIn {
+                html_attribute_quote: Some(if handler.single_quoted {
+                    QuoteStyle::Single
+                } else {
+                    QuoteStyle::Double
+                }),
+                ..JsEmbeddedIn::default()
+            },
+        );
     }
     // A program: a `<script>` body, a Markdown code block (which shows a lone JSX snippet), a JSDoc code block
     let semicolons = if request.parent_context_as::<XxxInMarkdownCodeBlock>().is_some() {

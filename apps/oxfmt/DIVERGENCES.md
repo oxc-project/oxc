@@ -2011,7 +2011,8 @@ as `<!-- prettier-ignore -->` keeps a node in every mode in both outputs. What J
 
 Under `"html"` and `"none"` an attribute's quote is HTML's rule's, `"` unless the value holds more of it, a component's prop's too (crates/oxc_formatter_htmlish/DIVERGENCES.md#astro-component-prop-as-written);
 `jsxSingleQuote` applies under `"jsx"`, where the template lays out as JSX (DIVERGENCES.md#astro-expression-markup-by-mode),
-to the attributes htmlish writes there too (a `<pre>`'s, a `<textarea>`'s, an `is:raw` element's, a `style` value), `'` unless the value holds one.
+to the attributes htmlish writes there too (a `<pre>`'s, a `<textarea>`'s, an `is:raw` element's, a `style` value), by one rule:
+`'` unless the value as printed holds more `'` than `"`, the chosen quote escaped, and the strings of an `on*` value in `"` (`onclick='f("a")'`).
 `prettier-plugin-astro` follows `jsxSingleQuote` in every mode.
 
 ## astro-expression-markup-by-mode
