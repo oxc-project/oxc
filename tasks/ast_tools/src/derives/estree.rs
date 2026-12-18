@@ -37,7 +37,8 @@ impl Derive for DeriveESTree {
     /// Register that accept `#[estree]` attr on structs, enums, struct fields, enum variants,
     /// or meta types.
     /// Allow attr on structs and enums which don't derive this trait.
-    /// Also accept `#[ts]` and `#[js_only]` attrs on struct fields and meta types.
+    /// Also accept `#[ts]` attr on structs, enums, struct fields and meta types,
+    /// and `#[js_only]` attr on struct fields and meta types.
     fn attrs(&self) -> &[(&'static str, AttrPositions)] {
         &[
             (
@@ -46,7 +47,7 @@ impl Derive for DeriveESTree {
                     StructMaybeDerived | EnumMaybeDerived | StructField | EnumVariant | Meta
                 ),
             ),
-            ("ts", attr_positions!(StructField | Meta)),
+            ("ts", attr_positions!(Struct | Enum | StructField | Meta)),
             ("js_only", attr_positions!(StructField | Meta)),
         ]
     }
@@ -214,14 +215,16 @@ fn parse_estree_attr(location: AttrLocation, part: AttrPart) -> Result<()> {
     Ok(())
 }
 
-/// Parse `#[ts]` attr on struct field or meta type.
+/// Parse `#[ts]` attr on struct, enum, struct field, or meta type.
 fn parse_ts_attr(location: AttrLocation, part: &AttrPart) -> Result<()> {
     if !matches!(part, AttrPart::None) {
         return Err(());
     }
 
-    // Location can only be `StructField` or `Meta`
+    // Location can only be `Struct`, `Enum`, `StructField` or `Meta`
     match location {
+        AttrLocation::Struct(struct_def) => struct_def.estree.is_ts = true,
+        AttrLocation::Enum(enum_def) => enum_def.estree.is_ts = true,
         AttrLocation::StructField(struct_def, field_index) => {
             struct_def.fields[field_index].estree.is_ts = true;
         }
@@ -534,7 +537,7 @@ impl<'s> StructSerializerGenerator<'s> {
 
         let serialize_method_ident = create_safe_ident(if field.estree.is_js {
             "serialize_js_field"
-        } else if field.estree.is_ts {
+        } else if is_ts_field(field, struct_def, self.schema) {
             "serialize_ts_field"
         } else {
             "serialize_field"
@@ -670,6 +673,40 @@ pub fn should_skip_field(field: &FieldDef, schema: &Schema) -> bool {
             TypeDef::Enum(enum_def) => enum_def.estree.skip,
             _ => false,
         }
+    }
+}
+
+/// Get if a struct field is only included in TS-ESTree AST (not JS ESTree AST).
+///
+/// Returns `true` if either the field has a `#[ts]` attr on it,
+/// or the type that the field contains has a `#[ts]` attr.
+/// e.g. `type_annotation: Option<Box<'a, TSTypeAnnotation<'a>>>` is TS-only,
+/// because `TSTypeAnnotation` is marked `#[ts]`. So the field doesn't need a `#[ts]` attr itself.
+///
+/// Fields of TS-only structs are only TS-only if they have a `#[ts]` attr on them.
+/// A TS-only struct can appear in a JS AST (e.g. `TSAsExpression` in a JS file with a recoverable
+/// syntax error, or a TS file parsed with `astType: 'js'`),
+/// and then all its fields must be included.
+///
+/// This function also used by Typescript and raw transfer generators.
+pub fn is_ts_field(field: &FieldDef, struct_def: &StructDef, schema: &Schema) -> bool {
+    if field.estree.is_ts {
+        true
+    } else if struct_def.estree.is_ts {
+        false
+    } else {
+        is_ts_type(field.type_def(schema), schema)
+    }
+}
+
+/// Get if a type is a TS-only type (marked `#[ts]`).
+///
+/// Looks through `Option`, `Box`, `Vec` etc. to the innermost type.
+fn is_ts_type(type_def: &TypeDef, schema: &Schema) -> bool {
+    match type_def.innermost_type(schema) {
+        TypeDef::Struct(struct_def) => struct_def.estree.is_ts,
+        TypeDef::Enum(enum_def) => enum_def.estree.is_ts,
+        _ => false,
     }
 }
 

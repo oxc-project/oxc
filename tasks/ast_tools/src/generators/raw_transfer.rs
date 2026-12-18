@@ -28,7 +28,7 @@ use crate::{
     ALLOCATOR_CRATE_PATH, Generator, NAPI_PARSER_PACKAGE_PATH, OXLINT_APP_PATH,
     codegen::{Codegen, DeriveId},
     derives::estree::{
-        get_fieldless_variant_value, get_struct_field_name, should_flatten_field,
+        get_fieldless_variant_value, get_struct_field_name, is_ts_field, should_flatten_field,
         should_skip_enum_variant, should_skip_field,
     },
     output::{Output, javascript::VariantGenerator},
@@ -697,7 +697,7 @@ impl<'s> StructDeserializerGenerator<'s> {
 
         if field.estree.is_js {
             deser_type = DeserializerType::JsOnly;
-        } else if field.estree.is_ts {
+        } else if is_ts_field(field, struct_def, self.schema) {
             deser_type = DeserializerType::TsOnly;
         }
 
