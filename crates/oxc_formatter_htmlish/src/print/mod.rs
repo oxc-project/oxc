@@ -20,9 +20,11 @@ mod attribute;
 mod children;
 mod element;
 mod embed;
+mod quote;
 mod svelte;
 mod tag;
 mod text;
+mod value_lists;
 mod vue;
 
 pub use angular::JsInAngularTemplate;

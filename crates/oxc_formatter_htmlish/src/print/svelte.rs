@@ -24,7 +24,6 @@ use oxc_htmlish_parser::{
 
 use super::{
     HtmlishFormatter,
-    attribute::{quoted_piece, unescaped, write_quoted_value},
     children::{
         Between, force_next_empty_line, has_leading_line_break, has_trailing_line_break,
         write_between, write_children,
@@ -32,8 +31,9 @@ use super::{
     closing_tag_suffix,
     element::content_holds_markup,
     embed::{dispatch_js, source_run},
-    format_ir, format_with, opening_tag_prefix, write_child, write_closing_tag_end,
-    write_opening_tag_start,
+    format_ir, format_with, opening_tag_prefix,
+    quote::{quoted_piece, unescaped, write_quoted_value},
+    write_child, write_closing_tag_end, write_opening_tag_start,
 };
 use crate::{context::HtmlishFormatContext, options::SvelteSection, tree::Tree};
 
