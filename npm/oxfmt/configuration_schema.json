@@ -1019,11 +1019,47 @@
           "markdownDescription": "Whether to indent code inside `<script>` and `<style>` tags.\n\n- Default: `true`"
         },
         "sortOrder": {
-          "description": "The order in which Svelte component sections are printed.\nJoin `options`, `scripts`, `markup`, `styles` with `-` in the desired order,\nor use `none` to keep the original order.\n\n- Default: `\"options-scripts-markup-styles\"`",
-          "type": "string",
-          "markdownDescription": "The order in which Svelte component sections are printed.\nJoin `options`, `scripts`, `markup`, `styles` with `-` in the desired order,\nor use `none` to keep the original order.\n\n- Default: `\"options-scripts-markup-styles\"`"
+          "description": "The order in which Svelte component sections are printed:\n`options`, `scripts`, `markup` and `styles` joined with `-` in the desired order,\nor `none` to keep the original order.\n\n- Default: `\"options-scripts-markup-styles\"`",
+          "allOf": [
+            {
+              "$ref": "#/definitions/SvelteSortOrderConfig"
+            }
+          ],
+          "markdownDescription": "The order in which Svelte component sections are printed:\n`options`, `scripts`, `markup` and `styles` joined with `-` in the desired order,\nor `none` to keep the original order.\n\n- Default: `\"options-scripts-markup-styles\"`"
         }
       }
+    },
+    "SvelteSortOrderConfig": {
+      "description": "`svelte.sortOrder`: `prettier-plugin-svelte`'s `svelteSortOrder` choices,\nthe four sections in an order, or `none` to keep the order written.",
+      "type": "string",
+      "enum": [
+        "options-scripts-markup-styles",
+        "options-scripts-styles-markup",
+        "options-markup-styles-scripts",
+        "options-markup-scripts-styles",
+        "options-styles-markup-scripts",
+        "options-styles-scripts-markup",
+        "scripts-options-markup-styles",
+        "scripts-options-styles-markup",
+        "markup-options-styles-scripts",
+        "markup-options-scripts-styles",
+        "styles-options-markup-scripts",
+        "styles-options-scripts-markup",
+        "scripts-markup-options-styles",
+        "scripts-styles-options-markup",
+        "markup-styles-options-scripts",
+        "markup-scripts-options-styles",
+        "styles-markup-options-scripts",
+        "styles-scripts-options-markup",
+        "scripts-markup-styles-options",
+        "scripts-styles-markup-options",
+        "markup-styles-scripts-options",
+        "markup-scripts-styles-options",
+        "styles-markup-scripts-options",
+        "styles-scripts-markup-options",
+        "none"
+      ],
+      "markdownDescription": "`svelte.sortOrder`: `prettier-plugin-svelte`'s `svelteSortOrder` choices,\nthe four sections in an order, or `none` to keep the order written."
     },
     "SvelteUserConfig": {
       "anyOf": [

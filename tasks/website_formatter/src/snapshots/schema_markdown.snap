@@ -930,12 +930,12 @@ Whether to indent code inside `<script>` and `<style>` tags.
 
 ### svelte.sortOrder
 
-type: `string`
+type: `"options-scripts-markup-styles" | "options-scripts-styles-markup" | "options-markup-styles-scripts" | "options-markup-scripts-styles" | "options-styles-markup-scripts" | "options-styles-scripts-markup" | "scripts-options-markup-styles" | "scripts-options-styles-markup" | "markup-options-styles-scripts" | "markup-options-scripts-styles" | "styles-options-markup-scripts" | "styles-options-scripts-markup" | "scripts-markup-options-styles" | "scripts-styles-options-markup" | "markup-styles-options-scripts" | "markup-scripts-options-styles" | "styles-markup-options-scripts" | "styles-scripts-options-markup" | "scripts-markup-styles-options" | "scripts-styles-markup-options" | "markup-styles-scripts-options" | "markup-scripts-styles-options" | "styles-markup-scripts-options" | "styles-scripts-markup-options" | "none"`
 
 
-The order in which Svelte component sections are printed.
-Join `options`, `scripts`, `markup`, `styles` with `-` in the desired order,
-or use `none` to keep the original order.
+The order in which Svelte component sections are printed:
+`options`, `scripts`, `markup` and `styles` joined with `-` in the desired order,
+or `none` to keep the original order.
 
 - Default: `"options-scripts-markup-styles"`
 

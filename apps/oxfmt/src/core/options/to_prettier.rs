@@ -258,7 +258,10 @@ fn inject_svelte_plugin_payload(opts: &mut Value, config: &FormatConfig) {
     let map = as_object_mut(opts);
 
     if let Some(v) = sort_order {
-        map.insert("svelteSortOrder".to_string(), Value::from(v));
+        map.insert(
+            "svelteSortOrder".to_string(),
+            serde_json::to_value(v).expect("a choice serializes"),
+        );
     }
     if let Some(v) = allow_shorthand {
         map.insert("svelteAllowShorthand".to_string(), Value::from(v));

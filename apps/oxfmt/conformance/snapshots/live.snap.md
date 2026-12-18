@@ -227,17 +227,449 @@
 
 ## svelte
 
-### Option 1: 87/87 (100.00%)
+### Option 1: 519/608 (85.36%)
 
 ```json
 {"printWidth":80,"svelte":{}}
 ```
 
-### Option 2: 87/87 (100.00%)
+- [externals/appwrite-console/account/sendVerificationEmailModal.svelte](diffs/svelte/externals__appwrite-console__account__sendVerificationEmailModal.svelte.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-author-line-breaks
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-whitespace-ignore-as-html
+- [externals/appwrite-console/avatarGroup.svelte](diffs/svelte/externals__appwrite-console__avatarGroup.svelte.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-author-line-breaks
+- [externals/appwrite-console/backupDatabaseAlert.svelte](diffs/svelte/externals__appwrite-console__backupDatabaseAlert.svelte.md)
+  - apps/oxfmt/DIVERGENCES.md#svelte-expression-code-as-js
+  - apps/oxfmt/DIVERGENCES.md#svelte-block-head-breaks
+- [externals/appwrite-console/billing/alerts/limitReached.svelte](diffs/svelte/externals__appwrite-console__billing__alerts__limitReached.svelte.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-whitespace-ignore-as-html
+  - apps/oxfmt/DIVERGENCES.md#svelte-block-head-breaks
+- [externals/appwrite-console/billing/alerts/markedForDeletion.svelte](diffs/svelte/externals__appwrite-console__billing__alerts__markedForDeletion.svelte.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-author-line-breaks
+  - apps/oxfmt/DIVERGENCES.md#svelte-block-head-breaks
+- [externals/appwrite-console/billing/alerts/missingPaymentMethod.svelte](diffs/svelte/externals__appwrite-console__billing__alerts__missingPaymentMethod.svelte.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-author-line-breaks
+- [externals/appwrite-console/billing/alerts/newDevUpgradePro.svelte](diffs/svelte/externals__appwrite-console__billing__alerts__newDevUpgradePro.svelte.md)
+  - apps/oxfmt/DIVERGENCES.md#svelte-block-head-breaks
+- [externals/appwrite-console/billing/alerts/paymentAuthRequired.svelte](diffs/svelte/externals__appwrite-console__billing__alerts__paymentAuthRequired.svelte.md)
+  - apps/oxfmt/DIVERGENCES.md#svelte-block-head-breaks
+- [externals/appwrite-console/billing/alerts/paymentFailed.svelte](diffs/svelte/externals__appwrite-console__billing__alerts__paymentFailed.svelte.md)
+  - apps/oxfmt/DIVERGENCES.md#svelte-block-head-breaks
+- [externals/appwrite-console/billing/alerts/paymentProcessing.svelte](diffs/svelte/externals__appwrite-console__billing__alerts__paymentProcessing.svelte.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-author-line-breaks
+  - apps/oxfmt/DIVERGENCES.md#svelte-block-head-breaks
+- [externals/appwrite-console/billing/alerts/projectsAtRisk.svelte](diffs/svelte/externals__appwrite-console__billing__alerts__projectsAtRisk.svelte.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-author-line-breaks
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-whitespace-ignore-as-html
+- [externals/appwrite-console/billing/couponInput.svelte](diffs/svelte/externals__appwrite-console__billing__couponInput.svelte.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-author-line-breaks
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-html-tag-layout
+- [externals/appwrite-console/billing/estimatedTotalBox.svelte](diffs/svelte/externals__appwrite-console__billing__estimatedTotalBox.svelte.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-author-line-breaks
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-whitespace-ignore-as-html
+- [externals/appwrite-console/billing/planComparisonBox.svelte](diffs/svelte/externals__appwrite-console__billing__planComparisonBox.svelte.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-author-line-breaks
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-whitespace-ignore-as-html
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-html-tag-layout
+  - apps/oxfmt/DIVERGENCES.md#svelte-expression-code-as-js
+- [externals/appwrite-console/billing/selectPaymentMethod.svelte](diffs/svelte/externals__appwrite-console__billing__selectPaymentMethod.svelte.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-author-line-breaks
+- [externals/appwrite-console/billing/usageRates.svelte](diffs/svelte/externals__appwrite-console__billing__usageRates.svelte.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-author-line-breaks
+  - apps/oxfmt/DIVERGENCES.md#svelte-expression-code-as-js
+- [externals/appwrite-console/bottomModalAlert.svelte](diffs/svelte/externals__appwrite-console__bottomModalAlert.svelte.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-html-tag-layout
+  - apps/oxfmt/DIVERGENCES.md#svelte-expression-code-as-js
+- [externals/appwrite-console/breadcrumbs.svelte](diffs/svelte/externals__appwrite-console__breadcrumbs.svelte.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-whitespace-ignore-as-html
+- [externals/appwrite-console/cardGrid.svelte](diffs/svelte/externals__appwrite-console__cardGrid.svelte.md)
+  - crates/oxc_formatter/DIVERGENCES.md#union-annotation-flat-retry
+- [externals/appwrite-console/columnSelector.svelte](diffs/svelte/externals__appwrite-console__columnSelector.svelte.md)
+  - apps/oxfmt/DIVERGENCES.md#svelte-expression-code-as-js
+- [externals/appwrite-console/csvExportBox.svelte](diffs/svelte/externals__appwrite-console__csvExportBox.svelte.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-author-line-breaks
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-html-tag-layout
+  - apps/oxfmt/DIVERGENCES.md#svelte-block-head-breaks
+- [externals/appwrite-console/domains/cnameTable.svelte](diffs/svelte/externals__appwrite-console__domains__cnameTable.svelte.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-author-line-breaks
+- [externals/appwrite-console/domains/recordTable.svelte](diffs/svelte/externals__appwrite-console__domains__recordTable.svelte.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-author-line-breaks
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-whitespace-ignore-as-html
+- [externals/appwrite-console/drop.svelte](diffs/svelte/externals__appwrite-console__drop.svelte.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-html-tag-layout
+  - crates/oxc_formatter/DIVERGENCES.md#union-annotation-flat-retry
+- [externals/appwrite-console/dualTimeView.svelte](diffs/svelte/externals__appwrite-console__dualTimeView.svelte.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-whitespace-ignore-as-html
+- [externals/appwrite-console/estimatedCard.svelte](diffs/svelte/externals__appwrite-console__estimatedCard.svelte.md)
+  - crates/oxc_formatter/DIVERGENCES.md#union-annotation-flat-retry
+- [externals/appwrite-console/filePicker.svelte](diffs/svelte/externals__appwrite-console__filePicker.svelte.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-author-line-breaks
+  - apps/oxfmt/DIVERGENCES.md#svelte-expression-code-as-js
+- [externals/appwrite-console/filters/content.svelte](diffs/svelte/externals__appwrite-console__filters__content.svelte.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-html-tag-layout
+  - apps/oxfmt/DIVERGENCES.md#svelte-block-head-breaks
+- [externals/appwrite-console/filters/filters.svelte](diffs/svelte/externals__appwrite-console__filters__filters.svelte.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-author-line-breaks
+- [externals/appwrite-console/filters/filtersModal.svelte](diffs/svelte/externals__appwrite-console__filters__filtersModal.svelte.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-html-tag-layout
+- [externals/appwrite-console/filters/parsedTagList.svelte](diffs/svelte/externals__appwrite-console__filters__parsedTagList.svelte.md)
+  - apps/oxfmt/DIVERGENCES.md#svelte-block-head-breaks
+- [externals/appwrite-console/filters/quickFilters.svelte](diffs/svelte/externals__appwrite-console__filters__quickFilters.svelte.md)
+  - apps/oxfmt/DIVERGENCES.md#svelte-block-head-breaks
+- [externals/appwrite-console/filters/quickfiltersSubMenu.svelte](diffs/svelte/externals__appwrite-console__filters__quickfiltersSubMenu.svelte.md)
+  - apps/oxfmt/DIVERGENCES.md#svelte-block-head-breaks
+- [externals/appwrite-console/git/connectBehaviour.svelte](diffs/svelte/externals__appwrite-console__git__connectBehaviour.svelte.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-author-line-breaks
+- [externals/appwrite-console/git/connectRepoModal.svelte](diffs/svelte/externals__appwrite-console__git__connectRepoModal.svelte.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-author-line-breaks
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-whitespace-ignore-as-html
+- [externals/appwrite-console/git/deploymentDomains.svelte](diffs/svelte/externals__appwrite-console__git__deploymentDomains.svelte.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-author-line-breaks
+- [externals/appwrite-console/git/deploymentSource.svelte](diffs/svelte/externals__appwrite-console__git__deploymentSource.svelte.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-author-line-breaks
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-whitespace-ignore-as-html
+  - apps/oxfmt/DIVERGENCES.md#svelte-expression-code-as-js
+  - apps/oxfmt/DIVERGENCES.md#svelte-block-head-breaks
+- [externals/appwrite-console/git/DirectoryItem.svelte](diffs/svelte/externals__appwrite-console__git__DirectoryItem.svelte.md)
+  - apps/oxfmt/DIVERGENCES.md#svelte-expression-code-as-js
+  - apps/oxfmt/DIVERGENCES.md#svelte-block-head-breaks
+- [externals/appwrite-console/git/repositories.svelte](diffs/svelte/externals__appwrite-console__git__repositories.svelte.md)
+  - apps/oxfmt/DIVERGENCES.md#svelte-block-head-breaks
+- [externals/appwrite-console/impersonation/picker.svelte](diffs/svelte/externals__appwrite-console__impersonation__picker.svelte.md)
+  - apps/oxfmt/DIVERGENCES.md#svelte-block-head-breaks
+- [externals/appwrite-console/listItem.svelte](diffs/svelte/externals__appwrite-console__listItem.svelte.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-html-tag-layout
+- [externals/appwrite-console/logs/logsRequest.svelte](diffs/svelte/externals__appwrite-console__logs__logsRequest.svelte.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-author-line-breaks
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-whitespace-ignore-as-html
+- [externals/appwrite-console/logs/logsResponse.svelte](diffs/svelte/externals__appwrite-console__logs__logsResponse.svelte.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-author-line-breaks
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-whitespace-ignore-as-html
+- [externals/appwrite-console/mfaChallengeFormList.svelte](diffs/svelte/externals__appwrite-console__mfaChallengeFormList.svelte.md)
+  - apps/oxfmt/DIVERGENCES.md#svelte-block-head-breaks
+- [externals/appwrite-console/modalSideCol.svelte](diffs/svelte/externals__appwrite-console__modalSideCol.svelte.md)
+  - apps/oxfmt/DIVERGENCES.md#svelte-expression-code-as-js
+- [externals/appwrite-console/navbar.svelte](diffs/svelte/externals__appwrite-console__navbar.svelte.md)
+  - apps/oxfmt/DIVERGENCES.md#svelte-block-head-breaks
+- [externals/appwrite-console/organizationUsageLimits.svelte](diffs/svelte/externals__appwrite-console__organizationUsageLimits.svelte.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-author-line-breaks
+  - apps/oxfmt/DIVERGENCES.md#svelte-expression-code-as-js
+- [externals/appwrite-console/permissions/roles.svelte](diffs/svelte/externals__appwrite-console__permissions__roles.svelte.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-author-line-breaks
+- [externals/appwrite-console/permissions/row.svelte](diffs/svelte/externals__appwrite-console__permissions__row.svelte.md)
+  - apps/oxfmt/DIVERGENCES.md#svelte-expression-code-as-js
+- [externals/appwrite-console/permissions/team.svelte](diffs/svelte/externals__appwrite-console__permissions__team.svelte.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-author-line-breaks
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-whitespace-ignore-as-html
+- [externals/appwrite-console/permissions/user.svelte](diffs/svelte/externals__appwrite-console__permissions__user.svelte.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-author-line-breaks
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-whitespace-ignore-as-html
+- [externals/appwrite-console/progressBarBig.svelte](diffs/svelte/externals__appwrite-console__progressBarBig.svelte.md)
+  - apps/oxfmt/DIVERGENCES.md#svelte-block-head-breaks
+- [externals/appwrite-console/regionEndpoint.svelte](diffs/svelte/externals__appwrite-console__regionEndpoint.svelte.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-author-line-breaks
+- [externals/appwrite-console/roles/default.svelte](diffs/svelte/externals__appwrite-console__roles__default.svelte.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-author-line-breaks
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-whitespace-ignore-as-html
+- [externals/appwrite-console/roles/roles.svelte](diffs/svelte/externals__appwrite-console__roles__roles.svelte.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-author-line-breaks
+- [externals/appwrite-console/sidebar.svelte](diffs/svelte/externals__appwrite-console__sidebar.svelte.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-author-line-breaks
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-html-tag-layout
+  - apps/oxfmt/DIVERGENCES.md#svelte-expression-code-as-js
+- [externals/appwrite-console/sortButton.svelte](diffs/svelte/externals__appwrite-console__sortButton.svelte.md)
+  - apps/oxfmt/DIVERGENCES.md#svelte-expression-code-as-js
+- [externals/appwrite-console/support.svelte](diffs/svelte/externals__appwrite-console__support.svelte.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-html-tag-layout
+- [externals/appwrite-console/variables/createVariableModal.svelte](diffs/svelte/externals__appwrite-console__variables__createVariableModal.svelte.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-author-line-breaks
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-whitespace-ignore-as-html
+  - apps/oxfmt/DIVERGENCES.md#svelte-expression-code-as-js
+- [externals/appwrite-console/variables/variableEditorModal.svelte](diffs/svelte/externals__appwrite-console__variables__variableEditorModal.svelte.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-author-line-breaks
+- [externals/plugin-svelte/attribute-with-linebreaks.svelte](diffs/svelte/externals__plugin-svelte__attribute-with-linebreaks.svelte.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-class-whitespace
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-html-tag-layout
+- [externals/plugin-svelte/attributes-class.svelte](diffs/svelte/externals__plugin-svelte__attributes-class.svelte.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-class-whitespace
+- [externals/plugin-svelte/each-await-block-destructuring.svelte](diffs/svelte/externals__plugin-svelte__each-await-block-destructuring.svelte.md)
+  - apps/oxfmt/DIVERGENCES.md#svelte-pattern-quotes
+- [externals/plugin-svelte/head-title-keep-hugging.svelte](diffs/svelte/externals__plugin-svelte__head-title-keep-hugging.svelte.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-head-as-head
+- [externals/plugin-svelte/inline-element-break-long-nonewline.svelte](diffs/svelte/externals__plugin-svelte__inline-element-break-long-nonewline.svelte.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-author-line-breaks
+- [externals/plugin-svelte/inline-element-break-long.svelte](diffs/svelte/externals__plugin-svelte__inline-element-break-long.svelte.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-author-line-breaks
+- [externals/plugin-svelte/inline-element-content-on-own-lines.svelte](diffs/svelte/externals__plugin-svelte__inline-element-content-on-own-lines.svelte.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-author-line-breaks
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-whitespace-ignore-as-html
+- [externals/plugin-svelte/inline-element-with-hardline.svelte](diffs/svelte/externals__plugin-svelte__inline-element-with-hardline.svelte.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-author-line-breaks
+- [externals/plugin-svelte/long-attribute-value.svelte](diffs/svelte/externals__plugin-svelte__long-attribute-value.svelte.md)
+  - apps/oxfmt/DIVERGENCES.md#svelte-expression-code-as-js
+- [externals/plugin-svelte/long-mustache-value.svelte](diffs/svelte/externals__plugin-svelte__long-mustache-value.svelte.md)
+  - apps/oxfmt/DIVERGENCES.md#svelte-expression-code-as-js
+- [externals/plugin-svelte/pre-and-textarea-keep-hugging.svelte](diffs/svelte/externals__plugin-svelte__pre-and-textarea-keep-hugging.svelte.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-html-tag-layout
+- [externals/plugin-svelte/pre-mustache.svelte](diffs/svelte/externals__plugin-svelte__pre-mustache.svelte.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-pre-with-markup-as-written
+- [externals/plugin-svelte/preserve-whitespace-keep-hugging.svelte](diffs/svelte/externals__plugin-svelte__preserve-whitespace-keep-hugging.svelte.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-html-tag-layout
+- [externals/plugin-svelte/prettier-ignore-range-1.svelte](diffs/svelte/externals__plugin-svelte__prettier-ignore-range-1.svelte.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-range-ignore-as-comments
+- [externals/plugin-svelte/prettier-ignore-range-2.svelte](diffs/svelte/externals__plugin-svelte__prettier-ignore-range-2.svelte.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-range-ignore-as-comments
+- [externals/plugin-svelte/prettier-ignore-ranges-and-lines.svelte](diffs/svelte/externals__plugin-svelte__prettier-ignore-ranges-and-lines.svelte.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-range-ignore-as-comments
+- [externals/plugin-svelte/region-markers.svelte](diffs/svelte/externals__plugin-svelte__region-markers.svelte.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-region-markers-as-comments
+- [externals/plugin-svelte/scripts-styles-empty-handling.svelte](diffs/svelte/externals__plugin-svelte__scripts-styles-empty-handling.svelte.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-html-tag-layout
+- [externals/plugin-svelte/scripts-styles-text-handling.svelte](diffs/svelte/externals__plugin-svelte__scripts-styles-text-handling.svelte.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-html-tag-layout
+- [externals/plugin-svelte/svelte-await-block-break.svelte](diffs/svelte/externals__plugin-svelte__svelte-await-block-break.svelte.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-block-content-as-children
+- [externals/plugin-svelte/svelte-each-block-break.svelte](diffs/svelte/externals__plugin-svelte__svelte-each-block-break.svelte.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-block-content-as-children
+- [externals/plugin-svelte/svelte-if-block-break.svelte](diffs/svelte/externals__plugin-svelte__svelte-if-block-break.svelte.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-block-content-as-children
+- [externals/plugin-svelte/svelte-key-block-break.svelte](diffs/svelte/externals__plugin-svelte__svelte-key-block-break.svelte.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-block-content-as-children
+- [externals/plugin-svelte/top-level-comments.svelte](diffs/svelte/externals__plugin-svelte__top-level-comments.svelte.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-html-tag-layout
+- [externals/shadcn-svelte/calendar/calendar-month-select.svelte](diffs/svelte/externals__shadcn-svelte__calendar__calendar-month-select.svelte.md)
+  - apps/oxfmt/DIVERGENCES.md#svelte-expression-code-as-js
+- [externals/shadcn-svelte/calendar/calendar-year-select.svelte](diffs/svelte/externals__shadcn-svelte__calendar__calendar-year-select.svelte.md)
+  - apps/oxfmt/DIVERGENCES.md#svelte-expression-code-as-js
+- [externals/shadcn-svelte/range-calendar/range-calendar-month-select.svelte](diffs/svelte/externals__shadcn-svelte__range-calendar__range-calendar-month-select.svelte.md)
+  - apps/oxfmt/DIVERGENCES.md#svelte-expression-code-as-js
+- [externals/shadcn-svelte/range-calendar/range-calendar-year-select.svelte](diffs/svelte/externals__shadcn-svelte__range-calendar__range-calendar-year-select.svelte.md)
+  - apps/oxfmt/DIVERGENCES.md#svelte-expression-code-as-js
+- [externals/shadcn-svelte/textarea/textarea.svelte](diffs/svelte/externals__shadcn-svelte__textarea__textarea.svelte.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-html-tag-layout
+
+### Option 2: 519/608 (85.36%)
 
 ```json
 {"printWidth":120,"singleQuote":true,"htmlWhitespaceSensitivity":"ignore","bracketSameLine":true,"svelteIndentScriptAndStyle":true,"svelteSortOrder":"options-scripts-styles-markup","svelte":{"indentScriptAndStyle":true,"sortOrder":"options-scripts-styles-markup"}}
 ```
+
+- [externals/appwrite-console/account/sendVerificationEmailModal.svelte](diffs/svelte/externals__appwrite-console__account__sendVerificationEmailModal.svelte.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-author-line-breaks
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-whitespace-ignore-as-html
+- [externals/appwrite-console/alert.svelte](diffs/svelte/externals__appwrite-console__alert.svelte.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-whitespace-ignore-as-html
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-html-tag-layout
+- [externals/appwrite-console/avatarGroup.svelte](diffs/svelte/externals__appwrite-console__avatarGroup.svelte.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-author-line-breaks
+- [externals/appwrite-console/backupRestoreBox.svelte](diffs/svelte/externals__appwrite-console__backupRestoreBox.svelte.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-author-line-breaks
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-html-tag-layout
+- [externals/appwrite-console/billing/alerts/limitReached.svelte](diffs/svelte/externals__appwrite-console__billing__alerts__limitReached.svelte.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-whitespace-ignore-as-html
+  - apps/oxfmt/DIVERGENCES.md#svelte-block-head-breaks
+- [externals/appwrite-console/billing/alerts/markedForDeletion.svelte](diffs/svelte/externals__appwrite-console__billing__alerts__markedForDeletion.svelte.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-author-line-breaks
+  - apps/oxfmt/DIVERGENCES.md#svelte-block-head-breaks
+- [externals/appwrite-console/billing/alerts/newDevUpgradePro.svelte](diffs/svelte/externals__appwrite-console__billing__alerts__newDevUpgradePro.svelte.md)
+  - apps/oxfmt/DIVERGENCES.md#svelte-block-head-breaks
+- [externals/appwrite-console/billing/alerts/paymentAuthRequired.svelte](diffs/svelte/externals__appwrite-console__billing__alerts__paymentAuthRequired.svelte.md)
+  - apps/oxfmt/DIVERGENCES.md#svelte-block-head-breaks
+- [externals/appwrite-console/billing/alerts/paymentProcessing.svelte](diffs/svelte/externals__appwrite-console__billing__alerts__paymentProcessing.svelte.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-author-line-breaks
+  - apps/oxfmt/DIVERGENCES.md#svelte-block-head-breaks
+- [externals/appwrite-console/billing/alerts/projectsAtRisk.svelte](diffs/svelte/externals__appwrite-console__billing__alerts__projectsAtRisk.svelte.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-author-line-breaks
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-whitespace-ignore-as-html
+- [externals/appwrite-console/billing/couponInput.svelte](diffs/svelte/externals__appwrite-console__billing__couponInput.svelte.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-author-line-breaks
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-html-tag-layout
+- [externals/appwrite-console/billing/emptyCardCloud.svelte](diffs/svelte/externals__appwrite-console__billing__emptyCardCloud.svelte.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-author-line-breaks
+- [externals/appwrite-console/billing/estimatedTotalBox.svelte](diffs/svelte/externals__appwrite-console__billing__estimatedTotalBox.svelte.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-author-line-breaks
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-whitespace-ignore-as-html
+- [externals/appwrite-console/billing/planComparisonBox.svelte](diffs/svelte/externals__appwrite-console__billing__planComparisonBox.svelte.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-author-line-breaks
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-whitespace-ignore-as-html
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-html-tag-layout
+  - apps/oxfmt/DIVERGENCES.md#svelte-expression-code-as-js
+- [externals/appwrite-console/billing/selectPaymentMethod.svelte](diffs/svelte/externals__appwrite-console__billing__selectPaymentMethod.svelte.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-author-line-breaks
+- [externals/appwrite-console/billing/usageRates.svelte](diffs/svelte/externals__appwrite-console__billing__usageRates.svelte.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-author-line-breaks
+  - apps/oxfmt/DIVERGENCES.md#svelte-expression-code-as-js
+- [externals/appwrite-console/bottomModalAlert.svelte](diffs/svelte/externals__appwrite-console__bottomModalAlert.svelte.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-html-tag-layout
+  - apps/oxfmt/DIVERGENCES.md#svelte-expression-code-as-js
+- [externals/appwrite-console/breadcrumbs.svelte](diffs/svelte/externals__appwrite-console__breadcrumbs.svelte.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-whitespace-ignore-as-html
+- [externals/appwrite-console/collapsibleItem.svelte](diffs/svelte/externals__appwrite-console__collapsibleItem.svelte.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-html-tag-layout
+- [externals/appwrite-console/columnSelector.svelte](diffs/svelte/externals__appwrite-console__columnSelector.svelte.md)
+  - apps/oxfmt/DIVERGENCES.md#svelte-expression-code-as-js
+- [externals/appwrite-console/creditCardInfo.svelte](diffs/svelte/externals__appwrite-console__creditCardInfo.svelte.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-author-line-breaks
+- [externals/appwrite-console/csvExportBox.svelte](diffs/svelte/externals__appwrite-console__csvExportBox.svelte.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-author-line-breaks
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-html-tag-layout
+  - apps/oxfmt/DIVERGENCES.md#svelte-block-head-breaks
+- [externals/appwrite-console/csvImportBox.svelte](diffs/svelte/externals__appwrite-console__csvImportBox.svelte.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-author-line-breaks
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-html-tag-layout
+- [externals/appwrite-console/customId.svelte](diffs/svelte/externals__appwrite-console__customId.svelte.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-author-line-breaks
+- [externals/appwrite-console/domains/cnameTable.svelte](diffs/svelte/externals__appwrite-console__domains__cnameTable.svelte.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-author-line-breaks
+- [externals/appwrite-console/domains/recordTable.svelte](diffs/svelte/externals__appwrite-console__domains__recordTable.svelte.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-author-line-breaks
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-whitespace-ignore-as-html
+- [externals/appwrite-console/drop.svelte](diffs/svelte/externals__appwrite-console__drop.svelte.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-html-tag-layout
+  - crates/oxc_formatter/DIVERGENCES.md#union-annotation-flat-retry
+- [externals/appwrite-console/dualTimeView.svelte](diffs/svelte/externals__appwrite-console__dualTimeView.svelte.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-whitespace-ignore-as-html
+- [externals/appwrite-console/filePicker.svelte](diffs/svelte/externals__appwrite-console__filePicker.svelte.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-author-line-breaks
+  - apps/oxfmt/DIVERGENCES.md#svelte-expression-code-as-js
+- [externals/appwrite-console/filters/content.svelte](diffs/svelte/externals__appwrite-console__filters__content.svelte.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-html-tag-layout
+  - apps/oxfmt/DIVERGENCES.md#svelte-block-head-breaks
+- [externals/appwrite-console/filters/filtersModal.svelte](diffs/svelte/externals__appwrite-console__filters__filtersModal.svelte.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-html-tag-layout
+- [externals/appwrite-console/git/connectRepoModal.svelte](diffs/svelte/externals__appwrite-console__git__connectRepoModal.svelte.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-author-line-breaks
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-whitespace-ignore-as-html
+- [externals/appwrite-console/git/deploymentDomains.svelte](diffs/svelte/externals__appwrite-console__git__deploymentDomains.svelte.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-author-line-breaks
+- [externals/appwrite-console/git/deploymentSource.svelte](diffs/svelte/externals__appwrite-console__git__deploymentSource.svelte.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-author-line-breaks
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-whitespace-ignore-as-html
+  - apps/oxfmt/DIVERGENCES.md#svelte-expression-code-as-js
+  - apps/oxfmt/DIVERGENCES.md#svelte-block-head-breaks
+- [externals/appwrite-console/git/DirectoryItem.svelte](diffs/svelte/externals__appwrite-console__git__DirectoryItem.svelte.md)
+  - apps/oxfmt/DIVERGENCES.md#svelte-expression-code-as-js
+  - apps/oxfmt/DIVERGENCES.md#svelte-block-head-breaks
+- [externals/appwrite-console/git/repositoryCard.svelte](diffs/svelte/externals__appwrite-console__git__repositoryCard.svelte.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-author-line-breaks
+- [externals/appwrite-console/impersonation/banner.svelte](diffs/svelte/externals__appwrite-console__impersonation__banner.svelte.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-whitespace-ignore-as-html
+- [externals/appwrite-console/limit.svelte](diffs/svelte/externals__appwrite-console__limit.svelte.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-author-line-breaks
+- [externals/appwrite-console/logs/loggingAlert.svelte](diffs/svelte/externals__appwrite-console__logs__loggingAlert.svelte.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-author-line-breaks
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-whitespace-ignore-as-html
+- [externals/appwrite-console/logs/logsRequest.svelte](diffs/svelte/externals__appwrite-console__logs__logsRequest.svelte.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-author-line-breaks
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-whitespace-ignore-as-html
+- [externals/appwrite-console/logs/logsResponse.svelte](diffs/svelte/externals__appwrite-console__logs__logsResponse.svelte.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-author-line-breaks
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-whitespace-ignore-as-html
+- [externals/appwrite-console/migrationBox.svelte](diffs/svelte/externals__appwrite-console__migrationBox.svelte.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-html-tag-layout
+- [externals/appwrite-console/modalSideCol.svelte](diffs/svelte/externals__appwrite-console__modalSideCol.svelte.md)
+  - apps/oxfmt/DIVERGENCES.md#svelte-expression-code-as-js
+- [externals/appwrite-console/multiSelectTable.svelte](diffs/svelte/externals__appwrite-console__multiSelectTable.svelte.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-whitespace-ignore-as-html
+- [externals/appwrite-console/organizationUsageLimits.svelte](diffs/svelte/externals__appwrite-console__organizationUsageLimits.svelte.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-author-line-breaks
+  - apps/oxfmt/DIVERGENCES.md#svelte-expression-code-as-js
+- [externals/appwrite-console/paginator.svelte](diffs/svelte/externals__appwrite-console__paginator.svelte.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-author-line-breaks
+- [externals/appwrite-console/permissions/row.svelte](diffs/svelte/externals__appwrite-console__permissions__row.svelte.md)
+  - apps/oxfmt/DIVERGENCES.md#svelte-expression-code-as-js
+- [externals/appwrite-console/permissions/team.svelte](diffs/svelte/externals__appwrite-console__permissions__team.svelte.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-author-line-breaks
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-whitespace-ignore-as-html
+- [externals/appwrite-console/permissions/user.svelte](diffs/svelte/externals__appwrite-console__permissions__user.svelte.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-author-line-breaks
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-whitespace-ignore-as-html
+- [externals/appwrite-console/progressbar/ProgressBar.svelte](diffs/svelte/externals__appwrite-console__progressbar__ProgressBar.svelte.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-html-tag-layout
+- [externals/appwrite-console/progressBarDeprecated.svelte](diffs/svelte/externals__appwrite-console__progressBarDeprecated.svelte.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-html-tag-layout
+- [externals/appwrite-console/roles/default.svelte](diffs/svelte/externals__appwrite-console__roles__default.svelte.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-author-line-breaks
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-whitespace-ignore-as-html
+- [externals/appwrite-console/sortButton.svelte](diffs/svelte/externals__appwrite-console__sortButton.svelte.md)
+  - apps/oxfmt/DIVERGENCES.md#svelte-expression-code-as-js
+- [externals/appwrite-console/support.svelte](diffs/svelte/externals__appwrite-console__support.svelte.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-html-tag-layout
+- [externals/appwrite-console/uploadBox.svelte](diffs/svelte/externals__appwrite-console__uploadBox.svelte.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-author-line-breaks
+- [externals/appwrite-console/variables/createVariableModal.svelte](diffs/svelte/externals__appwrite-console__variables__createVariableModal.svelte.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-author-line-breaks
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-whitespace-ignore-as-html
+  - apps/oxfmt/DIVERGENCES.md#svelte-expression-code-as-js
+- [externals/appwrite-console/variables/environmentVariables.svelte](diffs/svelte/externals__appwrite-console__variables__environmentVariables.svelte.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-whitespace-ignore-as-html
+- [externals/appwrite-console/variables/updateVariableModal.svelte](diffs/svelte/externals__appwrite-console__variables__updateVariableModal.svelte.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-author-line-breaks
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-whitespace-ignore-as-html
+- [externals/appwrite-console/variables/variableEditorModal.svelte](diffs/svelte/externals__appwrite-console__variables__variableEditorModal.svelte.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-author-line-breaks
+- [externals/plugin-svelte/attribute-with-linebreaks.svelte](diffs/svelte/externals__plugin-svelte__attribute-with-linebreaks.svelte.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-class-whitespace
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-html-tag-layout
+- [externals/plugin-svelte/attributes-class.svelte](diffs/svelte/externals__plugin-svelte__attributes-class.svelte.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-class-whitespace
+- [externals/plugin-svelte/block-element-with-children-no-ws.svelte](diffs/svelte/externals__plugin-svelte__block-element-with-children-no-ws.svelte.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-whitespace-ignore-as-html
+- [externals/plugin-svelte/block-element-with-children-ws.svelte](diffs/svelte/externals__plugin-svelte__block-element-with-children-ws.svelte.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-whitespace-ignore-as-html
+- [externals/plugin-svelte/component-ignore-whitespace.svelte](diffs/svelte/externals__plugin-svelte__component-ignore-whitespace.svelte.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-whitespace-ignore-as-html
+- [externals/plugin-svelte/component-treated-as-inline-element.svelte](diffs/svelte/externals__plugin-svelte__component-treated-as-inline-element.svelte.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-whitespace-ignore-as-html
+- [externals/plugin-svelte/head-title-keep-hugging.svelte](diffs/svelte/externals__plugin-svelte__head-title-keep-hugging.svelte.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-head-as-head
+- [externals/plugin-svelte/inline-element-content-on-own-lines.svelte](diffs/svelte/externals__plugin-svelte__inline-element-content-on-own-lines.svelte.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-author-line-breaks
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-whitespace-ignore-as-html
+- [externals/plugin-svelte/inline-element-with-children-no-ws.svelte](diffs/svelte/externals__plugin-svelte__inline-element-with-children-no-ws.svelte.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-whitespace-ignore-as-html
+- [externals/plugin-svelte/inline-element-with-children-ws.svelte](diffs/svelte/externals__plugin-svelte__inline-element-with-children-ws.svelte.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-whitespace-ignore-as-html
+- [externals/plugin-svelte/long-mustache-value.svelte](diffs/svelte/externals__plugin-svelte__long-mustache-value.svelte.md)
+  - apps/oxfmt/DIVERGENCES.md#svelte-expression-code-as-js
+- [externals/plugin-svelte/pre-and-textarea-keep-hugging.svelte](diffs/svelte/externals__plugin-svelte__pre-and-textarea-keep-hugging.svelte.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-html-tag-layout
+- [externals/plugin-svelte/pre-mustache.svelte](diffs/svelte/externals__plugin-svelte__pre-mustache.svelte.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-pre-with-markup-as-written
+- [externals/plugin-svelte/prettier-ignore-range-1.svelte](diffs/svelte/externals__plugin-svelte__prettier-ignore-range-1.svelte.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-range-ignore-as-comments
+- [externals/plugin-svelte/prettier-ignore-range-2.svelte](diffs/svelte/externals__plugin-svelte__prettier-ignore-range-2.svelte.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-range-ignore-as-comments
+- [externals/plugin-svelte/prettier-ignore-ranges-and-lines.svelte](diffs/svelte/externals__plugin-svelte__prettier-ignore-ranges-and-lines.svelte.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-range-ignore-as-comments
+- [externals/plugin-svelte/region-markers.svelte](diffs/svelte/externals__plugin-svelte__region-markers.svelte.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-region-markers-as-comments
+- [externals/plugin-svelte/scripts-styles-empty-handling.svelte](diffs/svelte/externals__plugin-svelte__scripts-styles-empty-handling.svelte.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-html-tag-layout
+- [externals/plugin-svelte/scripts-styles-text-handling.svelte](diffs/svelte/externals__plugin-svelte__scripts-styles-text-handling.svelte.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-html-tag-layout
+- [externals/plugin-svelte/svelte-await-block-break.svelte](diffs/svelte/externals__plugin-svelte__svelte-await-block-break.svelte.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-block-content-as-children
+- [externals/plugin-svelte/svelte-each-block-break.svelte](diffs/svelte/externals__plugin-svelte__svelte-each-block-break.svelte.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-block-content-as-children
+- [externals/plugin-svelte/svelte-if-block-break.svelte](diffs/svelte/externals__plugin-svelte__svelte-if-block-break.svelte.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-block-content-as-children
+- [externals/plugin-svelte/svelte-key-block-break.svelte](diffs/svelte/externals__plugin-svelte__svelte-key-block-break.svelte.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-block-content-as-children
+- [externals/plugin-svelte/top-level-comments.svelte](diffs/svelte/externals__plugin-svelte__top-level-comments.svelte.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-html-tag-layout
+- [externals/shadcn-svelte/chart/chart-tooltip.svelte](diffs/svelte/externals__shadcn-svelte__chart__chart-tooltip.svelte.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-html-tag-layout
+- [externals/shadcn-svelte/drawer/drawer-content.svelte](diffs/svelte/externals__shadcn-svelte__drawer__drawer-content.svelte.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-html-tag-layout
+- [externals/shadcn-svelte/progress/progress.svelte](diffs/svelte/externals__shadcn-svelte__progress__progress.svelte.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-html-tag-layout
+- [externals/shadcn-svelte/sidebar/sidebar.svelte](diffs/svelte/externals__shadcn-svelte__sidebar__sidebar.svelte.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-html-tag-layout
+- [externals/shadcn-svelte/textarea/textarea.svelte](diffs/svelte/externals__shadcn-svelte__textarea__textarea.svelte.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-html-tag-layout
+- [externals/shadcn-svelte/tooltip/tooltip-content.svelte](diffs/svelte/externals__shadcn-svelte__tooltip__tooltip-content.svelte.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-html-tag-layout
 
 ## astro
 
