@@ -449,12 +449,20 @@ where
         ArenaOrderedMap { entries, index }
     }
 
-    fn clone_in_size(&self, sem: &CloneInOptions<'_, '_>) -> usize {
-        // A copy of `entries` with each value cloned, and a new index.
-        // `self.index` has a key for each entry, so its size is the new index's.
+    fn clone_in_size(&self, options: &CloneInOptions<'_, '_>) -> usize {
+        // The clone of an empty map allocates nothing.
+        // `clone_in_alloc_size` of an empty `entries` isn't 0 if has higher alignment than `usize`,
+        // so it would be incorrect.
+        if self.is_empty() {
+            return 0;
+        }
+
+        // `clone_in_impl` clones the keys into `entries`, and copies them into the new index.
+        // `self.index.clone_in_size` counts the new index and the keys, so count only
+        // the allocation and the values for `entries`.
         clone_in_alloc_size(Layout::for_value(self.entries.as_slice()))
-            + self.entries.iter().map(|(_, v)| v.clone_in_size(sem)).sum::<usize>()
-            + self.index.clone_in_size(sem)
+            + self.entries.iter().map(|(_, v)| v.clone_in_size(options)).sum::<usize>()
+            + self.index.clone_in_size(options)
     }
 }
 
@@ -552,10 +560,19 @@ where
         ArenaOrderedSet { entries, index }
     }
 
-    fn clone_in_size(&self, sem: &CloneInOptions<'_, '_>) -> usize {
-        // A copy of `entries`, and a new index.
-        // `self.index` has a key for each entry, so its size is the new index's.
-        self.entries.clone_in_size(sem) + self.index.clone_in_size(sem)
+    fn clone_in_size(&self, options: &CloneInOptions<'_, '_>) -> usize {
+        // The clone of an empty set allocates nothing.
+        // `clone_in_alloc_size` of an empty `entries` isn't 0 if has higher alignment than `usize`,
+        // so it would be incorrect.
+        if self.is_empty() {
+            return 0;
+        }
+
+        // `clone_in_impl` clones the keys into `entries`, and copies them into the new index.
+        // `self.index.clone_in_size` counts the new index and the keys, so count only
+        // the allocation for `entries`.
+        clone_in_alloc_size(Layout::for_value(self.entries.as_slice()))
+            + self.index.clone_in_size(options)
     }
 }
 
