@@ -379,19 +379,21 @@ fn preserve_legal_comment_above_removed_use_strict() {
     // Both `//!` and `/*! ... */` forms.
     test(
         "//! license\n'use strict';\nexport function foo(){}",
-        "export function foo() {}\n//! license",
+        "//! license\nexport function foo() {}",
     );
     test(
         "/*! banner */\n'use strict';\nexport function foo(){}",
-        "export function foo() {}\n/*! banner */",
+        "/*! banner */\nexport function foo() {}",
     );
 }
 
 #[test]
 fn preserve_legal_comment_above_removed_inner_function_use_strict() {
+    // Redundant inner `"use strict"` is dropped under a strict outer scope;
+    // the comment must stay inside the function body, not escape outward.
     test(
         "//! outer\n'use strict';\nexport function f() {\n  //! inner\n  'use strict';\n  bar();\n}",
-        "export function f() {\n\tbar();\n}\n//! outer\n//! inner",
+        "//! outer\nexport function f() {\n\t//! inner\n\tbar();\n}",
     );
 }
 
