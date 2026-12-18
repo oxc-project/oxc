@@ -208,16 +208,6 @@ impl Group {
         Some((Flat::unpack(self), len_of(bits)?))
     }
 
-    /// The number of elements up to the end tag, if there is no group with an id in it.
-    #[inline]
-    pub(crate) fn len_without_nested_ids(&self) -> Option<usize> {
-        let bits = self.bits();
-        if bits & (COMPUTED | NESTED_IDS) != COMPUTED {
-            return None;
-        }
-        len_of(bits)
-    }
-
     /// The number of elements up to the end tag, if computed and known.
     #[inline]
     fn computed_len(&self) -> Option<usize> {
@@ -315,8 +305,8 @@ enum Walk {
 /// - Analyzing every group up front instead (every best fitting variant), with the same summaries,
 ///   cost about 7% more time on JS and on YAML with `proseWrap: always` than analyzing each group when the printer reaches it:
 ///   the difference is the content that is never printed (the variants not chosen, the content left out).
-/// - A measurement notes the mode of every group with an id it walks into, and a conditional content before its group
-///   only printed because of such a note; a skip leaves the same notes as a walk (`FitsMeasurer::skip_flat_group`).
+/// - A measurement notes the mode of every group with an id it walks into, for the conditional content that reads it:
+///   a group with one in it is measured element by element, not skipped (`FitsMeasurer::skip_flat_group`).
 /// - The IR converted to a Prettier Doc (`Formatted::into_final_document`) needs no walk either:
 ///   each element that expands a group converts to a `break-parent`, which Prettier propagates itself.
 /// - Compare instruction counts (as CodSpeed does), not wall time.

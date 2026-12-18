@@ -1165,48 +1165,6 @@ fn flat_in_place(group: &Group, current: &[FormatElement]) -> Option<(Flat, usiz
     group.flat().filter(|&(_, len)| ends_group_at(current, 0, len))
 }
 
-/// Notes the groups with an id in `elements` as flat, as a measurement in flat mode does when it walks them:
-/// `elements` is the content of a group with a flat summary.
-fn note_flat_group_ids(group_modes: &mut GroupModes, elements: &[FormatElement]) {
-    let mut i = 0;
-    while let Some(element) = elements.get(i) {
-        i += 1;
-        match element {
-            FormatElement::Tag(Tag::StartGroup(group)) => {
-                if let Some(id) = group.id() {
-                    group_modes.insert_print_mode(id, PrintMode::Flat);
-                }
-                if let Some(len) = group.len_without_nested_ids()
-                    && ends_group_at(elements, i, len)
-                {
-                    i += len + 1;
-                }
-            }
-            // Left out when flat
-            FormatElement::Tag(Tag::StartConditionalContent(condition))
-                if condition.mode == PrintMode::Expanded =>
-            {
-                i = end_of_left_out(elements, i);
-            }
-            FormatElement::Interned(content) => note_flat_group_ids(group_modes, content),
-            FormatElement::BestFitting(best_fitting) => {
-                note_flat_group_ids(group_modes, best_fitting.most_flat());
-            }
-            // Elements listed, not `_`: a new element that holds content has to be walked here.
-            // A new tag is decided in `Analyzer::walk`, which lists every tag
-            FormatElement::Space
-            | FormatElement::Line(_)
-            | FormatElement::ExpandParent
-            | FormatElement::Token { .. }
-            | FormatElement::Text { .. }
-            | FormatElement::LineSuffixBoundary
-            | FormatElement::TailwindClass(_)
-            | FormatElement::EmbedPlaceholder(_)
-            | FormatElement::Tag(_) => {}
-        }
-    }
-}
-
 /// The index after the end of the conditional content whose start tag is right before `start`.
 /// A conditional content in a group with a flat summary ends in its slice, as builders write it.
 fn end_of_left_out(elements: &[FormatElement], start: usize) -> usize {
@@ -1852,19 +1810,12 @@ impl<'a, 'print> FitsMeasurer<'a, 'print> {
 
     /// Measures the content of a group printed flat, which the queue starts with, by its flat summary,
     /// and skips it up to and including its end tag.
-    ///
-    /// A measurement notes the mode of every group with an id it walks into, for the conditional content
-    /// that refers to it. Skipping leaves the same notes as walking:
-    /// - a group that fits was walked to its end: all the groups in it are noted as flat
-    /// - a group that does not fit was walked up to the text that overflows:
-    ///   `None`, nothing is skipped and the caller measures it element by element
+    /// `None` for a group holding a group with an id: nothing is skipped, and the caller measures it element by element.
     fn skip_flat_group(&mut self, flat: Flat, len: usize) -> Option<Fits> {
-        let saved = (
-            self.state.pending_indent,
-            self.state.pending_space,
-            self.state.pending_line_space,
-            self.state.line_width,
-        );
+        // Walked, the measurement notes the mode of each group with an id in it (for the conditional content after it)
+        if flat.nested_ids() {
+            return None;
+        }
 
         if flat.lead_space() && self.state.line_width > 0 {
             self.state.pending_space = true;
@@ -1880,19 +1831,6 @@ impl<'a, 'print> FitsMeasurer<'a, 'print> {
                 self.state.pending_space = flat.trail_space();
                 self.state.pending_line_space = flat.trail_line();
             }
-        }
-
-        if flat.nested_ids() {
-            if fits == Fits::No {
-                (
-                    self.state.pending_indent,
-                    self.state.pending_space,
-                    self.state.pending_line_space,
-                    self.state.line_width,
-                ) = saved;
-                return None;
-            }
-            note_flat_group_ids(&mut self.printer.state.group_modes, &self.queue.current()[..len]);
         }
         self.queue.skip(len + 1);
         Some(fits)
