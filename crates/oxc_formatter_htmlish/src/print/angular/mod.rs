@@ -16,11 +16,12 @@ use oxc_formatter_core::{
     dispatch_fragment_ir, format_args, write,
 };
 use oxc_htmlish_parser::{
-    Span,
+    Dialect, Span,
     ast::{
         AngularAction, AngularAttribute, AngularBlock, AngularBlockKind, AngularBlockParameterKind,
         AngularCode, AngularExpression, AngularLetDeclaration, AngularNestedPipe,
-        AngularTemplateBinding, AngularValueInterpolation, Attribute, AttributeKind, NodeId,
+        AngularTemplateBinding, AngularValueInterpolation, Attribute, AttributeKind, Interpolation,
+        NodeId,
     },
 };
 
@@ -125,11 +126,16 @@ fn code_language(f: &HtmlishFormatter<'_, '_>) -> &'static str {
 
 type Ir<'a> = ArenaVec<'a, FormatElement<'a>>;
 
-/// `{{ }}`'s expression formatted; `None` to print it as written.
+/// `{{ }}`'s expression (`source`, parsed as `expression`) formatted; `None` to print it as written:
+/// Angular decodes a character reference before it reads the code, as Vue does (`vue::dispatch_interpolation`).
 pub fn format_interpolation<'a>(
+    source: &str,
     expression: Option<&AngularExpression<'_>>,
     f: &HtmlishFormatter<'_, 'a>,
 ) -> Option<impl Format<'a, HtmlishFormatContext<'a>> + use<'a>> {
+    if Interpolation::decodes_quote(source, Dialect::Angular) {
+        return None;
+    }
     let part = JsInAngularTemplate::Interpolation;
     Some(Parts::dispatch(expression?, part, f)?.format())
 }
