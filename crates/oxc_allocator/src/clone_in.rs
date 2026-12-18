@@ -333,6 +333,10 @@ const TYPICAL_ALIGNMENT: usize = align_of::<usize>();
 /// allocation starts at most its count below the previous start rounded down to a multiple of
 /// `W`. The sum can exceed the space used by up to `W - 1` bytes per allocation, plus the extra
 /// alignment counted.
+///
+/// If a type doesn't allocate when empty, don't call this method with an zero-size `Layout`.
+/// If the `Layout`'s alignment is higher than `align_of::<usize>()`, this method returns
+/// a non-zero value, which would be inaccurate.
 //
 // `#[inline(always)]` so it's const-folded. `layout.align()` is a constant for `T` or `[T]`,
 // and `layout.size()` is a constant for `T`.
