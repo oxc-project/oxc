@@ -5,7 +5,9 @@ use oxc_ast::{ast::*, builder::AstBuilder};
 use oxc_compat::ESFeature;
 use oxc_ecmascript::{
     ArrayJoin, GlobalContext, ToBigInt, ToIntegerIndex, ToJsString, ToUint32,
-    constant_evaluation::{ConstantEvaluation, ConstantValue, DetermineValueType, ValueType},
+    constant_evaluation::{
+        ConstantEvaluation, ConstantValue, DetermineValueType, IsLiteralValue, ValueType,
+    },
     side_effects::{MayHaveSideEffects, is_regexp_syntax_supported},
 };
 use oxc_span::{GetSpan, SPAN};
@@ -45,15 +47,15 @@ impl<'a> PeepholeOptimizations {
 
         // Handle special cases not suitable for constant evaluation
         let CallExpression { span, callee, arguments, .. } = ce.as_mut();
-        let (name, object) = match &callee {
+        let (name, object) = match &mut *callee {
             Expression::StaticMemberExpression(member) if !member.optional => {
-                (member.property.name.as_str(), &member.object)
+                (member.property.name.as_str(), &mut member.object)
             }
             Expression::ComputedMemberExpression(member) if !member.optional => {
                 match &member.expression {
                     Expression::StringLiteral(s) => {
                         let Some(name) = s.value.as_str() else { return };
-                        (name, &member.object)
+                        (name, &mut member.object)
                     }
                     _ => return,
                 }
@@ -63,6 +65,7 @@ impl<'a> PeepholeOptimizations {
         let replacement = match name {
             "concat" => Self::try_fold_concat(*span, arguments, callee, ctx),
             "join" => Self::try_fold_array_join(*span, arguments, object, ctx),
+            "reverse" if arguments.is_empty() => Self::try_fold_array_reverse(object, ctx),
             "pow" => Self::try_fold_pow(*span, arguments, object, ctx),
             "of" => Self::try_fold_array_of(*span, arguments, object, ctx),
             _ => None,
@@ -412,6 +415,20 @@ impl<'a> PeepholeOptimizations {
             });
         }
         true
+    }
+
+    fn try_fold_array_reverse(
+        object: &mut Expression<'a>,
+        ctx: &TraverseCtx<'a>,
+    ) -> Option<Expression<'a>> {
+        let Expression::ArrayExpression(array) = object else { return None };
+        for element in &array.elements {
+            if !element.as_expression()?.is_literal_value(false, ctx) {
+                return None;
+            }
+        }
+        array.elements.reverse();
+        Some(object.take_in(ctx))
     }
 
     /// `['a','b'].join()` -> `'a,b'`
