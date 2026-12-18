@@ -1,0 +1,42 @@
+---
+source: crates/oxc_formatter_htmlish/tests/fixtures/mod.rs
+---
+==================== Input ====================
+<script context="module">
+export const prerender = true;
+</script>
+
+<Comp let:item={item}>
+<svelte:fragment slot="header">{item.title}</svelte:fragment>
+<slot name="footer" {item}>fallback</slot>
+</Comp>
+<slot />
+
+==================== Output ====================
+------------------
+{ printWidth: 80 }
+------------------
+<script context="module">
+export const prerender = true;
+</script>
+
+<Comp let:item>
+  <svelte:fragment slot="header">{item.title}</svelte:fragment>
+  <slot name="footer" {item}>fallback</slot>
+</Comp>
+<slot />
+
+-------------------
+{ printWidth: 100 }
+-------------------
+<script context="module">
+export const prerender = true;
+</script>
+
+<Comp let:item>
+  <svelte:fragment slot="header">{item.title}</svelte:fragment>
+  <slot name="footer" {item}>fallback</slot>
+</Comp>
+<slot />
+
+===================== End =====================
