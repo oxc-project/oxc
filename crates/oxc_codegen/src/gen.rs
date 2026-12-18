@@ -1684,11 +1684,28 @@ impl GenExpr for CallExpression<'_> {
 }
 
 impl Gen for Argument<'_> {
-    fn r#gen(&self, p: &mut Codegen, ctx: Context) {
-        match self {
-            Self::SpreadElement(elem) => elem.print(p, ctx),
-            _ => self.to_expression().print_expr(p, Precedence::Comma, Context::empty()),
+    fn r#gen(&self, p: &mut Codegen, _ctx: Context) {
+        let expr = if let Self::SpreadElement(elem) = self {
+            p.add_source_mapping(elem.span);
+            p.print_ellipsis();
+            &elem.argument
+        } else {
+            self.to_expression()
+        };
+        let mut inner = expr.without_parentheses();
+        while let Expression::YieldExpression(yield_expr) = inner
+            && let Some(argument) = &yield_expr.argument
+        {
+            inner = argument.without_parentheses();
         }
+        let precedence = if let Expression::AssignmentExpression(assign) = inner
+            && assign.left.is_assignment_target_pattern()
+        {
+            Precedence::Assign
+        } else {
+            Precedence::Comma
+        };
+        expr.print_expr(p, precedence, Context::empty());
     }
 }
 

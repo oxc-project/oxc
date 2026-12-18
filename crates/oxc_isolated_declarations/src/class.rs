@@ -1,7 +1,7 @@
 use oxc_allocator::{Allocator, ArenaBox, ArenaVec, CloneIn, GetAllocator};
 use oxc_ast::{StaticPropertyName, ast::*};
 use oxc_span::{ContentEq, GetSpan, SPAN};
-use oxc_syntax::number::ToJsString;
+use oxc_syntax::{node::NodeId, number::ToJsString};
 
 use crate::{
     IsolatedDeclarations,
@@ -14,22 +14,24 @@ use crate::{
 
 struct AccessorAnnotation<'a> {
     setter: Option<ArenaBox<'a, TSTypeAnnotation<'a>>>,
-    getter: Option<ArenaBox<'a, TSTypeAnnotation<'a>>>,
+    getter: Option<(NodeId, ArenaBox<'a, TSTypeAnnotation<'a>>)>,
 }
 
 impl<'a> AccessorAnnotation<'a> {
-    fn get_setter_annotation(
+    fn infer_annotation(
         &self,
+        method: &MethodDefinition<'a>,
         allocator: &'a Allocator,
     ) -> Option<ArenaBox<'a, TSTypeAnnotation<'a>>> {
-        self.setter.as_ref().or(self.getter.as_ref()).map(|t| t.clone_in(allocator))
-    }
-
-    fn get_getter_annotation(
-        &self,
-        allocator: &'a Allocator,
-    ) -> Option<ArenaBox<'a, TSTypeAnnotation<'a>>> {
-        self.getter.as_ref().or(self.setter.as_ref()).map(|t| t.clone_in(allocator))
+        if let Some(setter) = &self.setter {
+            return Some(setter.clone_in(allocator));
+        }
+        let (owner, getter) = self.getter.as_ref()?;
+        Some(if *owner == method.node_id() {
+            getter.clone_in_with_semantic_ids(allocator)
+        } else {
+            getter.clone_in(allocator)
+        })
     }
 }
 
@@ -139,7 +141,8 @@ impl<'a> IsolatedDeclarations<'a> {
 
         if property.accessibility.is_none_or(|a| !a.is_private()) {
             if property.type_annotation.is_some() {
-                type_annotation = property.type_annotation.clone_in(self.allocator());
+                type_annotation =
+                    property.type_annotation.clone_in_with_semantic_ids(self.allocator());
             } else if let Some(expr) = property.value.as_ref() {
                 let ts_type = if property.readonly {
                     // Keep literal initializers without const assertions to match TS d.ts emit.
@@ -166,11 +169,11 @@ impl<'a> IsolatedDeclarations<'a> {
             }
         }
 
-        ClassElement::new_property_definition(
+        let element = ClassElement::new_property_definition(
             property.span,
             property.r#type,
             [],
-            property.key.clone_in(self.allocator()),
+            property.key.clone_in_with_semantic_ids(self.allocator()),
             type_annotation,
             value,
             property.r#static,
@@ -181,7 +184,9 @@ impl<'a> IsolatedDeclarations<'a> {
             property.readonly,
             Self::transform_accessibility(property.accessibility),
             self,
-        )
+        );
+        element.set_node_id(property.node_id());
+        element
     }
 
     fn is_non_const_array_literal(expr: &Expression<'a>) -> bool {
@@ -205,23 +210,24 @@ impl<'a> IsolatedDeclarations<'a> {
         let value = Function::boxed(
             function.span,
             FunctionType::TSEmptyBodyFunctionExpression,
-            function.id.clone_in(self.allocator()),
+            function.id.clone_in_with_semantic_ids(self.allocator()),
             false,
             false,
             false,
-            function.type_parameters.clone_in(self.allocator()),
-            function.this_param.clone_in(self.allocator()),
+            function.type_parameters.clone_in_with_semantic_ids(self.allocator()),
+            function.this_param.clone_in_with_semantic_ids(self.allocator()),
             params,
             return_type,
             None,
             self,
         );
+        value.set_node_id(function.node_id());
 
-        ClassElement::new_method_definition(
+        let element = ClassElement::new_method_definition(
             definition.span,
             definition.r#type,
             [],
-            definition.key.clone_in(self.allocator()),
+            definition.key.clone_in_with_semantic_ids(self.allocator()),
             value,
             definition.kind,
             definition.r#static,
@@ -229,34 +235,9 @@ impl<'a> IsolatedDeclarations<'a> {
             definition.optional,
             Self::transform_accessibility(definition.accessibility),
             self,
-        )
-    }
-
-    fn create_class_property(
-        &self,
-        r#type: PropertyDefinitionType,
-        span: Span,
-        key: PropertyKey<'a>,
-        r#static: bool,
-        r#override: bool,
-        accessibility: Option<TSAccessibility>,
-    ) -> ClassElement<'a> {
-        ClassElement::new_property_definition(
-            span,
-            r#type,
-            [],
-            key,
-            None,
-            None,
-            r#static,
-            false,
-            r#override,
-            false,
-            false,
-            false,
-            accessibility,
-            self,
-        )
+        );
+        element.set_node_id(definition.node_id());
+        element
     }
 
     fn transform_formal_parameter_to_class_property(
@@ -298,14 +279,24 @@ impl<'a> IsolatedDeclarations<'a> {
                         PropertyDefinitionType::TSAbstractPropertyDefinition
                     }
                 };
-                self.create_class_property(
-                    r#type,
+                let property = ClassElement::new_property_definition(
                     method.span,
-                    method.key.clone_in(self.allocator()),
+                    r#type,
+                    [],
+                    method.key.clone_in_with_semantic_ids(self.allocator()),
+                    None,
+                    None,
                     method.r#static,
+                    false,
                     method.r#override,
+                    false,
+                    false,
+                    false,
                     Self::transform_accessibility(method.accessibility),
-                )
+                    self,
+                );
+                property.set_node_id(method.node_id());
+                property
             }
             MethodDefinitionKind::Get | MethodDefinitionKind::Constructor => {
                 let params =
@@ -336,8 +327,8 @@ impl<'a> IsolatedDeclarations<'a> {
                 && param.type_annotation.is_none()
                 && let Some(ts_type) = self.infer_type_from_formal_parameter(param)
             {
-                let inferred_params =
-                    inferred_params.get_or_insert_with(|| params.clone_in(self.allocator()));
+                let inferred_params = inferred_params
+                    .get_or_insert_with(|| params.clone_in_with_semantic_ids(self.allocator()));
                 inferred_params.items[index].type_annotation =
                     Some(TSTypeAnnotation::boxed(SPAN, ts_type, self));
             }
@@ -359,6 +350,7 @@ impl<'a> IsolatedDeclarations<'a> {
         &self,
         params: &FormalParameters<'a>,
         typed_params: &FormalParameters<'a>,
+        emit_params: bool,
     ) -> ArenaVec<'a, ClassElement<'a>> {
         ArenaVec::from_iter_in(
             params
@@ -377,11 +369,18 @@ impl<'a> IsolatedDeclarations<'a> {
                         if param.accessibility.is_some_and(TSAccessibility::is_private) {
                             None
                         } else if param.initializer.is_some() {
-                            param.type_annotation.clone_in(self.allocator())
+                            param.type_annotation.as_ref()
                         } else {
                             // transformed params will definitely have type annotation
-                            typed_params.items[index].type_annotation.clone_in(self.allocator())
+                            typed_params.items[index].type_annotation.as_ref()
                         };
+                    let type_annotation = type_annotation.map(|annotation| {
+                        if emit_params {
+                            annotation.clone_in(self.allocator())
+                        } else {
+                            annotation.clone_in_with_semantic_ids(self.allocator())
+                        }
+                    });
                     self.transform_formal_parameter_to_class_property(param, type_annotation)
                 }),
             self,
@@ -452,18 +451,19 @@ impl<'a> IsolatedDeclarations<'a> {
                                 self.infer_function_return_type(function)
                             };
                         if let Some(annotation) = annotation {
+                            let getter = Some((method.node_id(), annotation));
                             if let Some(entry) =
                                 method_annotations.iter_mut().find(|(key, is_static, _)| {
                                     method.r#static == *is_static
                                         && Self::accessor_keys_match(&method.key, key)
                                 })
                             {
-                                entry.2.getter = Some(annotation);
+                                entry.2.getter = getter;
                             } else {
                                 method_annotations.push((
                                     method.key.clone_in(self.allocator()),
                                     method.r#static,
-                                    AccessorAnnotation { setter: None, getter: Some(annotation) },
+                                    AccessorAnnotation { setter: None, getter },
                                 ));
                             }
                         }
@@ -553,22 +553,23 @@ impl<'a> IsolatedDeclarations<'a> {
                                     BindingPattern::new_binding_identifier(SPAN, "value", self),
                                 )
                             } else {
-                                let mut params = params.clone_in(self.allocator());
-                                let annotation = accessor_annotations.iter().find_map(
-                                    |(key, is_static, annotation)| {
-                                        if method.r#static == *is_static
-                                            && Self::accessor_keys_match(&method.key, key)
-                                        {
-                                            Some(annotation.get_setter_annotation(self.allocator()))
-                                        } else {
-                                            None
-                                        }
-                                    },
-                                );
-                                if let Some(param) = params.items.first_mut() {
-                                    if let Some(annotation) = annotation {
-                                        param.type_annotation = annotation;
-                                    } else if param.type_annotation.is_none()
+                                let mut params =
+                                    params.clone_in_with_semantic_ids(self.allocator());
+                                let param = &mut params.items[0];
+                                if param.type_annotation.is_none() {
+                                    param.type_annotation = accessor_annotations.iter().find_map(
+                                        |(key, is_static, annotation)| {
+                                            if method.r#static == *is_static
+                                                && Self::accessor_keys_match(&method.key, key)
+                                            {
+                                                annotation
+                                                    .infer_annotation(method, self.allocator())
+                                            } else {
+                                                None
+                                            }
+                                        },
+                                    );
+                                    if param.type_annotation.is_none()
                                         && !Self::has_matching_getter(decl, method)
                                     {
                                         self.error(accessor_must_have_explicit_return_type(
@@ -589,15 +590,18 @@ impl<'a> IsolatedDeclarations<'a> {
                                 inferred_params.as_ref().unwrap_or(&function.params);
                             let params =
                                 self.transform_formal_parameters(function_params, is_private);
+                            let is_implementation =
+                                is_function_overloads && function.body.is_some();
                             elements.splice(
                                 0..0,
                                 self.transform_constructor_parameter_properties(
                                     function_params,
                                     &params,
+                                    !is_private && !is_implementation,
                                 ),
                             );
 
-                            if is_function_overloads && function.body.is_some() {
+                            if is_implementation {
                                 is_function_overloads = false;
                                 continue;
                             }
@@ -630,6 +634,9 @@ impl<'a> IsolatedDeclarations<'a> {
                             }
                             rt
                         }
+                        MethodDefinitionKind::Get if function.return_type.is_some() => {
+                            function.return_type.clone_in_with_semantic_ids(self.allocator())
+                        }
                         MethodDefinitionKind::Get => {
                             let rt = accessor_annotations.iter().find_map(
                                 |(key, is_static, annotation)| {
@@ -638,11 +645,7 @@ impl<'a> IsolatedDeclarations<'a> {
                                     {
                                         // No explicit return type for getter, should infer it from the first parameter of setter, if not exists,
                                         // use the inferred return type of getter.
-                                        if method.value.return_type.is_none() {
-                                            annotation.get_setter_annotation(self.allocator())
-                                        } else {
-                                            annotation.get_getter_annotation(self.allocator())
-                                        }
+                                        annotation.infer_annotation(method, self.allocator())
                                     } else {
                                         None
                                     }
@@ -694,8 +697,10 @@ impl<'a> IsolatedDeclarations<'a> {
                         if property.accessibility.is_some_and(TSAccessibility::is_private) {
                             None
                         } else {
-                            let annotation =
-                                property.type_annotation.clone_in(self.allocator()).or_else(|| {
+                            let annotation = property
+                                .type_annotation
+                                .clone_in_with_semantic_ids(self.allocator())
+                                .or_else(|| {
                                     property.value.as_ref().and_then(|value| {
                                         self.infer_type_from_expression(value)
                                             .map(|ty| TSTypeAnnotation::boxed(SPAN, ty, self))
@@ -712,7 +717,7 @@ impl<'a> IsolatedDeclarations<'a> {
                         property.span,
                         property.r#type,
                         [],
-                        property.key.clone_in(self.allocator()),
+                        property.key.clone_in_with_semantic_ids(self.allocator()),
                         type_annotation,
                         None,
                         property.r#static,
@@ -721,6 +726,7 @@ impl<'a> IsolatedDeclarations<'a> {
                         Self::transform_accessibility(property.accessibility),
                         self,
                     );
+                    new_element.set_node_id(property.node_id());
                     elements.push(new_element);
                 }
                 ClassElement::TSIndexSignature(signature) => elements.push({
@@ -728,7 +734,7 @@ impl<'a> IsolatedDeclarations<'a> {
                         continue;
                     }
 
-                    element.clone_in(self.allocator())
+                    element.clone_in_with_semantic_ids(self.allocator())
                 }),
             }
         }
@@ -760,20 +766,23 @@ impl<'a> IsolatedDeclarations<'a> {
         }
 
         let body = ClassBody::boxed(decl.body.span, elements, self);
+        body.set_node_id(decl.body.node_id());
 
-        Class::boxed(
+        let class = Class::boxed(
             decl.span,
             decl.r#type,
             [],
-            decl.id.clone_in(self.allocator()),
-            decl.type_parameters.clone_in(self.allocator()),
-            decl.heritage.clone_in(self.allocator()),
-            decl.implements.clone_in(self.allocator()),
+            decl.id.clone_in_with_semantic_ids(self.allocator()),
+            decl.type_parameters.clone_in_with_semantic_ids(self.allocator()),
+            decl.heritage.clone_in_with_semantic_ids(self.allocator()),
+            decl.implements.clone_in_with_semantic_ids(self.allocator()),
             body,
             decl.r#abstract,
             declare.unwrap_or_else(|| self.is_declare()),
             self,
-        )
+        );
+        class.set_node_id(decl.node_id());
+        class
     }
 
     pub(crate) fn create_formal_parameters(

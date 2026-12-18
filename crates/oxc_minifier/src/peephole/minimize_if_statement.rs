@@ -12,6 +12,12 @@ impl<'a> PeepholeOptimizations {
     /// `MangleIf`: <https://github.com/evanw/esbuild/blob/v0.24.2/internal/js_parser/js_parser.go#L9860>
     pub fn try_minimize_if(stmt: &mut Statement<'a>, ctx: &mut TraverseCtx<'a>) {
         let Statement::IfStatement(if_stmt) = stmt else { return };
+        let id = if_stmt.node_id();
+        let expression_statement = |span, expr, ctx: &TraverseCtx<'a>| {
+            let replacement = Statement::new_expression_statement(span, expr, ctx);
+            replacement.set_node_id(id);
+            replacement
+        };
 
         // Flip empty consequent so the rest of the function can assume consequent is non-empty.
         if Self::is_statement_empty(&if_stmt.consequent) {
@@ -35,7 +41,7 @@ impl<'a> PeepholeOptimizations {
                     };
                     let b = expr_stmt.unbox().expression;
                     let expr = Self::join_with_left_associative_op(span, op, a, b, ctx);
-                    Statement::new_expression_statement(span, expr, ctx)
+                    expression_statement(span, expr, ctx)
                 });
                 return;
             }
@@ -64,7 +70,7 @@ impl<'a> PeepholeOptimizations {
                         let a = a.unbox().expression;
                         let b = b.unbox().expression;
                         let expr = Self::minimize_conditional(span, test, a, b, ctx);
-                        Statement::new_expression_statement(span, expr, ctx)
+                        expression_statement(span, expr, ctx)
                     });
                     return;
                 }
@@ -96,7 +102,7 @@ impl<'a> PeepholeOptimizations {
                 };
                 let b = b.unbox().expression;
                 let expr = Self::join_with_left_associative_op(span, op, a, b, ctx);
-                Statement::new_expression_statement(span, expr, ctx)
+                expression_statement(span, expr, ctx)
             });
             return;
         } else if let Statement::IfStatement(if2_stmt) = &mut if_stmt.consequent

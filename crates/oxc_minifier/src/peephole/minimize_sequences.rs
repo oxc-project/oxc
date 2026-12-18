@@ -194,6 +194,7 @@ impl<'a> PeepholeOptimizations {
         }
         debug_assert!(seq.expressions[write..].iter().all(|expr| {
             matches!(expr, Expression::Identifier(_))
+                || matches!(expr, Expression::SequenceExpression(seq) if seq.expressions.is_empty())
                 || AssignmentValue::from_expression(expr, ctx).is_some()
         }));
         seq.expressions.truncate(write);
@@ -241,6 +242,9 @@ impl<'a> PeepholeOptimizations {
         ctx: &mut TraverseCtx<'a>,
     ) -> bool {
         let target = match prev {
+            Expression::SequenceExpression(_) => {
+                return Self::collapse_trailing_assignment(prev, next, ctx);
+            }
             Expression::UpdateExpression(update) => &update.argument,
             Expression::AssignmentExpression(assign) => {
                 let Some(target) = assign.left.as_simple_assignment_target() else { return false };

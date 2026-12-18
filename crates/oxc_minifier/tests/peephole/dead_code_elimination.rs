@@ -1302,3 +1302,14 @@ fn dce_keeps_redundant_trailing_return() {
         "export function f(x) { if (x) try { return a(); } catch { return null; } return null; }",
     );
 }
+
+#[test]
+fn regexp_marked_pure_requests_another_pass() {
+    // Pass one inlines `f`, pass two marks `new RegExp('x')` pure, and pass
+    // three finds nothing.
+    test_with_iterations(
+        "export function create() { var f = 'x'; var r = new RegExp(f); function run(node) { if (r.test(node)) y(); } return run; }",
+        "export function create() { var r = /* @__PURE__ */ new RegExp('x'); function run(node) { if (r.test(node)) y(); } return run; }",
+        2,
+    );
+}

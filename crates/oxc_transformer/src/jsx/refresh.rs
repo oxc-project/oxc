@@ -942,9 +942,31 @@ struct UsedInJSXBindingsCollector<'a, 'b> {
 
 impl<'a, 'b> UsedInJSXBindingsCollector<'a, 'b> {
     fn collect(program: &Program<'a>, ctx: &'b TraverseCtx<'a>) -> FxHashSet<SymbolId> {
+        if !program.body.iter().any(Self::needs_jsx_bindings) {
+            return FxHashSet::default();
+        }
         let mut visitor = Self { ctx, bindings: FxHashSet::default() };
         visitor.visit_program(program);
         visitor.bindings
+    }
+
+    fn needs_jsx_bindings(statement: &Statement<'_>) -> bool {
+        let variable = match statement {
+            Statement::VariableDeclaration(variable) => variable,
+            Statement::ExportDeclaration(export) => {
+                let Declaration::VariableDeclaration(variable) = &export.declaration else {
+                    return false;
+                };
+                variable
+            }
+            _ => return false,
+        };
+        let [declarator] = variable.declarations.as_slice() else { return false };
+        declarator.id.get_binding_identifier().is_some_and(|id| is_componentish_name(&id.name))
+            && matches!(
+                declarator.init.as_ref().map(Expression::without_parentheses),
+                Some(Expression::CallExpression(_) | Expression::TaggedTemplateExpression(_))
+            )
     }
 
     fn is_jsx_like_call(name: &str) -> bool {

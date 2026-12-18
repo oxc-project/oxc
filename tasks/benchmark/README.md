@@ -15,10 +15,11 @@ critcmp # via `cargo binstall critcmp`
 ## Instruction counts
 
 CI also counts the instructions each benchmark executes with [Seabed](https://github.com/oxc-project/seabed).
-Each benchmark runs once in its own process (`--test --exact <name>`) under `seabed-inscount`, so the counts are
+Each benchmark runs in its own process (`--test --exact <name>`) under `seabed-inscount`, so the counts are
 deterministic. The benchmarks are built with criterion2's `callgrind` feature, which marks each benchmark's routine,
-so a count covers one iteration of the routine without its setup. Seabed compares each PR with its base, comments on
-the PR, and keeps the history at
+so a count covers one iteration of the routine without its setup. Test mode runs the routine once unmarked first, so
+one-time work such as CPU feature detection stays out of the count, and counts match across CPUs. Seabed compares
+each PR with its base, comments on the PR, and keeps the history at
 <https://oxc-seabed.void.app/repos/oxc-project/oxc>. In a native GitHub stack, every PR is counted and compared
 with the PR below it, so each PR's comment shows only its own changes.
 

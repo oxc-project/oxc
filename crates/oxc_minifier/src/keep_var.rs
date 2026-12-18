@@ -5,6 +5,7 @@ use oxc_ecmascript::BoundNames;
 use oxc_span::{SPAN, Span};
 use oxc_str::Ident;
 use oxc_syntax::{
+    node::NodeId,
     scope::ScopeId,
     symbol::{SymbolFlags, SymbolId},
 };
@@ -13,6 +14,7 @@ use crate::traverse_context::redeclared_symbols;
 
 pub struct KeepVar<'a> {
     vars: Vec<(Ident<'a>, Span, SymbolId)>,
+    single_declaration_id: Option<NodeId>,
     /// Plain function declarations visited in the removed subtree, along with the
     /// innermost lexical scope entered while walking to them.
     ///
@@ -100,6 +102,7 @@ impl<'a> VisitJs<'a> for KeepVar<'a> {
 
     fn visit_variable_declaration(&mut self, it: &VariableDeclaration<'a>) {
         if it.kind.is_var() {
+            self.single_declaration_id = self.vars.is_empty().then(|| it.node_id());
             it.bound_names(&mut |ident| {
                 self.vars.push((ident.name, ident.span, ident.symbol_id()));
             });
@@ -109,7 +112,12 @@ impl<'a> VisitJs<'a> for KeepVar<'a> {
 
 impl<'a> KeepVar<'a> {
     pub fn new() -> Self {
-        Self { vars: std::vec![], functions: std::vec![], current_scope_id: None }
+        Self {
+            vars: std::vec![],
+            single_declaration_id: None,
+            functions: std::vec![],
+            current_scope_id: None,
+        }
     }
 
     fn collect_function_declaration(&mut self, it: &Function<'a>) {
@@ -174,6 +182,7 @@ impl<'a> KeepVar<'a> {
                 let resolved_symbol_id = var_scope_id
                     .and_then(|var_scope| scoping.get_binding(var_scope, name))
                     .unwrap_or(symbol_id);
+                self.single_declaration_id = None;
                 self.vars.push((name, span, resolved_symbol_id));
             }
         }
@@ -211,7 +220,11 @@ impl<'a> KeepVar<'a> {
             builder,
         );
 
-        Some(VariableDeclaration::boxed(SPAN, kind, decls, false, builder))
+        let declaration = VariableDeclaration::boxed(SPAN, kind, decls, false, builder);
+        if let Some(id) = self.single_declaration_id {
+            declaration.set_node_id(id);
+        }
+        Some(declaration)
     }
 
     /// The symbol for a regenerated `var` identifier placed in `scope_id`: the binding semantic

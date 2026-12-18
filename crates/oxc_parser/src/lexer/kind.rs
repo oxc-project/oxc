@@ -115,65 +115,6 @@ fieldless_enum! {
         True,
         False,
         Null,
-        // 12.8 punctuators
-        Amp, // &
-        Amp2,
-        Amp2Eq,
-        AmpEq,
-        Bang, // !
-        Caret,
-        CaretEq,
-        Colon,
-        Comma,
-        Dot,
-        Dot3, // ...
-        Eq,
-        Eq2,
-        Eq3,
-        GtEq, // >=
-        LAngle,
-        LBrack,
-        LCurly,
-        LParen,
-        LtEq, // <=
-        Minus,
-        Minus2,
-        MinusEq,
-        Neq,
-        Neq2,
-        Percent,
-        PercentEq,
-        Pipe,
-        Pipe2,
-        Pipe2Eq,
-        PipeEq,
-        Plus,
-        Plus2,
-        PlusEq,
-        Question,
-        Question2,
-        Question2Eq,
-        QuestionDot,
-        RAngle,
-        RBrack,
-        RCurly,
-        RParen,
-        Semicolon,
-        ShiftLeft,     // <<
-        ShiftLeftEq,   // <<=
-        ShiftRight,    // >>
-        ShiftRight3,   // >>>
-        ShiftRight3Eq, // >>>=
-        ShiftRightEq,  // >>=
-        Slash,
-        SlashEq,
-        Star,
-        Star2,
-        Star2Eq,
-        StarEq,
-        Tilde,
-        // arrow function
-        Arrow,
         // 12.9.3 Numeric Literals
         Decimal,
         Float,
@@ -194,6 +135,68 @@ fieldless_enum! {
         Str,
         // 12.9.5 Regular Expression Literals
         RegExp,
+        // 12.8 punctuators
+        Colon,
+        Comma,
+        RBrack,
+        RCurly,
+        RParen,
+        Semicolon,
+
+        Eq,
+        PlusEq,
+        MinusEq,
+        StarEq,
+        SlashEq,
+        PercentEq,
+        ShiftLeftEq,   // <<=
+        ShiftRightEq,  // >>=
+        ShiftRight3Eq, // >>>=
+        Pipe2Eq,
+        Amp2Eq,
+        PipeEq,
+        CaretEq,
+        AmpEq,
+        Question2Eq,
+        Star2Eq,
+
+        Amp, // &
+        Amp2,
+        Caret,
+        Dot3, // ...
+        Eq2,
+        Eq3,
+        GtEq, // >=
+        LCurly,
+        LtEq, // <=
+        Minus,
+        Neq,
+        Neq2,
+        Percent,
+        Pipe,
+        Pipe2,
+        Plus,
+        Question,
+        Question2,
+        RAngle,
+        ShiftRight,  // >>
+        ShiftRight3, // >>>
+        Slash,
+        Star,
+        Star2,
+        Tilde,
+        // arrow function
+        Arrow,
+
+        Minus2,
+        Plus2,
+        Bang, // !
+        LAngle,
+        ShiftLeft, // <<
+        Dot,
+        LBrack,
+        LParen,
+        QuestionDot,
         // 12.9.6 Template Literal
         NoSubstitutionTemplate,
         TemplateHead,

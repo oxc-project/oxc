@@ -427,8 +427,14 @@ impl<'a> PeepholeOptimizations {
         let mut body = body_expr.take_in(ctx);
         if is_pure {
             match &mut body {
-                Expression::CallExpression(call) => call.pure = true,
-                Expression::NewExpression(new) => new.pure = true,
+                Expression::CallExpression(inner) if !inner.pure => {
+                    inner.pure = true;
+                    inner.set_node_id(call.node_id());
+                }
+                Expression::NewExpression(new) if !new.pure => {
+                    new.pure = true;
+                    new.set_node_id(call.node_id());
+                }
                 _ => {}
             }
         }

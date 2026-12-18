@@ -13,9 +13,7 @@ function useFoo() {
 	const setState = t0;
 	let t1;
 	if ($[0] !== setState) {
-		t1 = () => {
-			setState(DISABLED_FORM);
-		};
+		t1 = _temp(setState);
 		$[0] = setState;
 		$[1] = t1;
 	} else {
@@ -25,7 +23,7 @@ function useFoo() {
 	const handleLogout = t1;
 	let t2;
 	if ($[2] !== handleLogout) {
-		const getComponent = () => <ColumnItem onPress={() => handleLogout()} />;
+		const getComponent = _temp2(handleLogout);
 		t2 = getComponent();
 		$[2] = handleLogout;
 		$[3] = t2;
@@ -42,4 +40,12 @@ function useFoo() {
 		t3 = $[6];
 	}
 	return t3;
+}
+function _temp2(handleLogout) {
+	return () => <ColumnItem onPress={() => handleLogout()} />;
+}
+function _temp(setState) {
+	return () => {
+		setState(DISABLED_FORM);
+	};
 }

@@ -245,7 +245,7 @@ if (x) {
 
 ### Variable Inlining
 
-**Module**: `inline.rs`, `minimize_statements.rs`
+**Module**: `inline.rs`, `inline_function.rs`, `minimize_statements.rs`
 **Size Impact**: Medium
 **Description**: Propagates known constants and inlines eligible single-use variables
 
@@ -257,6 +257,13 @@ console.log(x);
 // After
 console.log(5);
 ```
+
+`inline_function.rs` can move a single-use arrow to its call site, where
+[IIFE simplification](#iife-simplification) can fold the call. For `const` and
+`let`, the [no TDZ violation](./ASSUMPTIONS.md#no-tdz-violation) assumption
+allows a call inside a later function declaration. A hoisted function can
+observe a `var` binding as `undefined` before its initializer runs, so `var`
+arrows keep the same ordering restrictions as `var` function expressions.
 
 ### Switch Statement Optimization
 

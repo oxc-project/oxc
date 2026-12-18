@@ -15,11 +15,13 @@ use rustc_hash::FxHashMap;
 use rustc_hash::FxHashSet;
 
 use crate::diagnostics;
+use crate::options::PluginOptions;
 use crate::react_compiler_hir::ArrayElement;
 use crate::react_compiler_hir::ArrayPattern;
 use crate::react_compiler_hir::BlockId;
 use crate::react_compiler_hir::DeclarationId;
 use crate::react_compiler_hir::FunctionExpressionType;
+use crate::react_compiler_hir::FunctionId;
 use crate::react_compiler_hir::IdentifierId;
 use crate::react_compiler_hir::InstructionKind;
 use crate::react_compiler_hir::InstructionValue;
@@ -51,6 +53,9 @@ use oxc_diagnostics::OxcDiagnostic;
 use oxc_span::{GetSpan, GetSpanMut, Span};
 
 use crate::react_compiler_reactive_scopes::build_reactive_function::build_reactive_function;
+use crate::react_compiler_reactive_scopes::outline_captured_closures::{
+    ClosureOutlinePlan, is_static_outlineable_method_key, plan_captured_closure_outlining,
+};
 use crate::react_compiler_reactive_scopes::prune_hoisted_contexts::prune_hoisted_contexts;
 use crate::react_compiler_reactive_scopes::prune_unused_labels::prune_unused_labels;
 use crate::react_compiler_reactive_scopes::prune_unused_lvalues::prune_unused_lvalues;
@@ -75,9 +80,18 @@ pub fn codegen_function<'a>(
     env: &mut Environment<'a>,
     unique_identifiers: IdentHashSet<'a>,
     fbt_operands: FxHashSet<IdentifierId>,
+    opts: &PluginOptions,
 ) -> Result<crate::react_compiler::entrypoint::compile_result::CodegenFunction<'a>, OxcDiagnostic> {
     use crate::react_compiler::entrypoint::compile_result::CodegenFunction as OxcCodegenFunction;
     use oxc_span::SPAN;
+
+    // Unlike the TS implementation, plan outlining for closures whose V8
+    // shared function `Context` would retain bindings from other reactive scopes.
+    let closure_outline_plan = if env.has_errors() {
+        ClosureOutlinePlan::default()
+    } else {
+        plan_captured_closure_outlining(func, env, &fbt_operands, opts)?
+    };
 
     // Outlined functions reuse the same `fbtOperands` set as the main function
     // (see TS `codegenFunction`), so keep a copy before it is moved into the context.
@@ -87,6 +101,7 @@ pub fn codegen_function<'a>(
         env,
         unique_identifiers,
         fbt_operands,
+        closure_outline_plan,
     );
 
     let mut compiled = ox_codegen_reactive_function(&mut cx, func)?;
@@ -160,9 +175,11 @@ pub fn codegen_function<'a>(
 
     // Release the borrow of `env` held by `cx` so the outlined functions can be
     // compiled with fresh contexts (mirrors TS `codegenFunction`).
+    let outlined_closures = std::mem::take(&mut cx.outlined_closures);
     drop(cx);
 
-    let outlined = ox_codegen_outlined(ast, env, fbt_operands_for_outlined)?;
+    let mut outlined = ox_codegen_outlined(ast, env, fbt_operands_for_outlined, opts)?;
+    outlined.extend(outlined_closures);
 
     Ok(OxcCodegenFunction {
         span: func.span,
@@ -184,6 +201,7 @@ fn ox_codegen_outlined<'a>(
     ast: &oxc_ast::builder::AstBuilder<'a>,
     env: &mut Environment<'a>,
     fbt_operands: FxHashSet<IdentifierId>,
+    opts: &PluginOptions,
 ) -> Result<
     Vec<crate::react_compiler::entrypoint::compile_result::OutlinedFunction<'a>>,
     OxcDiagnostic,
@@ -200,8 +218,14 @@ fn ox_codegen_outlined<'a>(
 
         let identifiers = rename_variables(&mut reactive_function, env);
 
-        let func =
-            codegen_function(ast, &reactive_function, env, identifiers, fbt_operands.clone())?;
+        let func = codegen_function(
+            ast,
+            &reactive_function,
+            env,
+            identifiers,
+            fbt_operands.clone(),
+            opts,
+        )?;
         outlined.push(OxcOutlinedFunction { func, fn_type: entry.fn_type });
     }
     Ok(outlined)
@@ -276,6 +300,8 @@ struct OxcContext<'a, 'env> {
     unique_identifiers: IdentHashSet<'a>,
     fbt_operands: FxHashSet<IdentifierId>,
     synthesized_names: IdentHashMap<'a, Ident<'a>>,
+    closure_outline_plan: ClosureOutlinePlan,
+    outlined_closures: Vec<crate::react_compiler::entrypoint::compile_result::OutlinedFunction<'a>>,
 }
 
 impl<'a, 'env> OxcContext<'a, 'env> {
@@ -284,6 +310,7 @@ impl<'a, 'env> OxcContext<'a, 'env> {
         env: &'env mut Environment<'a>,
         unique_identifiers: IdentHashSet<'a>,
         fbt_operands: FxHashSet<IdentifierId>,
+        closure_outline_plan: ClosureOutlinePlan,
     ) -> Self {
         OxcContext {
             ast,
@@ -299,6 +326,8 @@ impl<'a, 'env> OxcContext<'a, 'env> {
             unique_identifiers,
             fbt_operands,
             synthesized_names: IdentHashMap::default(),
+            closure_outline_plan,
+            outlined_closures: Vec::new(),
         }
     }
 
@@ -3160,33 +3189,155 @@ fn ox_codegen_function_expression<'a>(
     };
 
     // enableNameAnonymousFunctions: `({ "<hint>": <fn> })["<hint>"]`
-    if cx.env.config.enable_name_anonymous_functions && name.is_none() && name_hint.is_some() {
-        let hint = *name_hint.as_ref().unwrap();
-        let key = oxc::PropertyKey::new_static_string_literal(
-            SPAN,
-            ox_str(&cx.ast, &hint),
-            None,
-            &cx.ast,
-        );
-        let prop =
-            oxc_ast::ast::ObjectPropertyKind::new_object_property(SPAN, key, value, false, &cx.ast);
-        let object = oxc_ast::ast::Expression::new_object_expression(SPAN, [prop], &cx.ast);
-        let member = oxc_ast::ast::MemberExpression::new_computed_member_expression(
-            SPAN,
-            object,
-            oxc_ast::ast::Expression::new_string_literal(
+    let value =
+        if cx.env.config.enable_name_anonymous_functions && name.is_none() && name_hint.is_some() {
+            let hint = *name_hint.as_ref().unwrap();
+            let key = oxc::PropertyKey::new_static_string_literal(
                 SPAN,
                 ox_str(&cx.ast, &hint),
                 None,
                 &cx.ast,
-            ),
-            false,
-            &cx.ast,
-        );
-        return Ok(OxValue::Expression(oxc::Expression::from(member)));
+            );
+            let prop = oxc_ast::ast::ObjectPropertyKind::new_object_property(
+                SPAN, key, value, false, &cx.ast,
+            );
+            let object = oxc_ast::ast::Expression::new_object_expression(SPAN, [prop], &cx.ast);
+            let member = oxc_ast::ast::MemberExpression::new_computed_member_expression(
+                SPAN,
+                object,
+                oxc_ast::ast::Expression::new_string_literal(
+                    SPAN,
+                    ox_str(&cx.ast, &hint),
+                    None,
+                    &cx.ast,
+                ),
+                false,
+                &cx.ast,
+            );
+            oxc::Expression::from(member)
+        } else {
+            value
+        };
+
+    let value = ox_maybe_outline_closure_expr(cx, lowered_func.func, value, span);
+    Ok(OxValue::Expression(value))
+}
+
+/// Resolve the captured parameter names for a planned closure outline, returning
+/// `None` if codegen-level invariants (inlined temporaries, hoisted value-block
+/// renames, or duplicate names) make outlining unsafe.
+fn ox_resolve_outline_captures<'a>(
+    cx: &OxcContext<'a, '_>,
+    func_id: FunctionId,
+) -> Option<Vec<Ident<'a>>> {
+    let capture_ids = cx.closure_outline_plan.get(&func_id)?;
+    let mut param_names = Vec::with_capacity(capture_ids.len());
+    let mut seen = IdentHashSet::default();
+    for &ident_id in capture_ids {
+        let decl_id = cx.env.identifiers[ident_id].declaration_id;
+        if matches!(cx.temp.get(&decl_id), Some(Some(_))) || cx.hoisted_names.contains_key(&decl_id)
+        {
+            return None;
+        }
+        let name = ox_identifier_name(cx, ident_id).ok()?;
+        if !seen.insert(name) {
+            return None;
+        }
+        param_names.push(name);
+    }
+    Some(param_names)
+}
+
+/// Allocate a globally unique factory name that does not collide with any
+/// program-wide UID or any identifier used inside the current function.
+fn ox_alloc_outlined_closure_name<'a>(
+    cx: &mut OxcContext<'a, '_>,
+    hint: Option<&str>,
+) -> Ident<'a> {
+    loop {
+        let candidate = cx.env.generate_globally_unique_identifier_name(hint);
+        if cx.unique_identifiers.insert(candidate) {
+            return candidate;
+        }
+    }
+}
+
+/// Emit `function <uid>(<params>) { return <closure_expr>; }` into
+/// `cx.outlined_closures` and return the call expression `<uid>(<params>)`.
+fn ox_emit_outlined_closure_factory<'a>(
+    cx: &mut OxcContext<'a, '_>,
+    func_id: FunctionId,
+    param_names: &[Ident<'a>],
+    closure_expr: oxc::Expression<'a>,
+    call_span: Span,
+) -> oxc::Expression<'a> {
+    use crate::react_compiler::entrypoint::compile_result::{
+        CodegenFunction as OxcCodegenFunction, OutlinedFunction as OxcOutlinedFunction,
+    };
+
+    let hint = {
+        let inner = &cx.env.functions[func_id];
+        inner.id.or(inner.name_hint)
+    };
+    let factory_name = ox_alloc_outlined_closure_name(cx, hint.as_deref());
+
+    let mut formal_items: Vec<oxc::FormalParameter<'a>> = Vec::with_capacity(param_names.len());
+    let mut call_args: Vec<oxc::Argument<'a>> = Vec::with_capacity(param_names.len());
+    for &param_name in param_names {
+        let name_str = ox_str(&cx.ast, &param_name);
+        let binding = oxc_ast::ast::BindingPattern::new_binding_identifier(SPAN, name_str, &cx.ast);
+        formal_items.push(oxc_ast::ast::FormalParameter::new_plain(SPAN, binding, &cx.ast));
+        call_args.push(oxc::Argument::from(oxc_ast::ast::Expression::new_identifier(
+            SPAN, name_str, &cx.ast,
+        )));
     }
 
-    Ok(OxValue::Expression(value))
+    let params = oxc_ast::ast::FormalParameters::boxed(
+        SPAN,
+        oxc::FormalParameterKind::FormalParameter,
+        oxc_allocator::ArenaVec::from_iter_in(formal_items, &cx.ast),
+        None,
+        &cx.ast,
+    );
+    let ret_stmt = oxc_ast::ast::Statement::new_return_statement(SPAN, Some(closure_expr), &cx.ast);
+    let body = oxc_ast::ast::FunctionBody::boxed(
+        SPAN,
+        oxc_allocator::ArenaVec::new_in(&cx.ast),
+        oxc_allocator::ArenaVec::from_value_in(ret_stmt, &cx.ast),
+        &cx.ast,
+    );
+    let factory_fn = OxcCodegenFunction {
+        span: None,
+        id: Some(oxc_ast::ast::BindingIdentifier::new(SPAN, factory_name, &cx.ast)),
+        params,
+        body,
+        generator: false,
+        is_async: false,
+        memo_slots_used: 0,
+        outlined: Vec::new(),
+    };
+    cx.outlined_closures.push(OxcOutlinedFunction { func: factory_fn, fn_type: None });
+
+    oxc_ast::ast::Expression::new_call_expression(
+        call_span,
+        oxc_ast::ast::Expression::new_identifier(SPAN, ox_str(&cx.ast, &factory_name), &cx.ast),
+        None,
+        oxc_allocator::ArenaVec::from_iter_in(call_args, &cx.ast),
+        false,
+        &cx.ast,
+    )
+}
+
+fn ox_maybe_outline_closure_expr<'a>(
+    cx: &mut OxcContext<'a, '_>,
+    func_id: FunctionId,
+    closure_expr: oxc::Expression<'a>,
+    call_span: Span,
+) -> oxc::Expression<'a> {
+    let Some(param_names) = ox_resolve_outline_captures(cx, func_id) else {
+        return closure_expr;
+    };
+    ox_emit_outlined_closure_factory(cx, func_id, &param_names, closure_expr, call_span)
 }
 
 fn ox_build_arrow<'a>(
@@ -3213,6 +3364,7 @@ fn ox_codegen_inner_function<'a>(
         cx.env,
         unique_identifiers,
         cx.fbt_operands.clone(),
+        ClosureOutlinePlan::default(),
     );
     inner_cx.temp = cx.temp.clone();
     inner_cx.next_temp_index = cx.next_temp_index;
@@ -3288,13 +3440,80 @@ fn ox_codegen_object_expression<'a>(
                             Some(fn_result.body),
                             &cx.ast,
                         );
-                        props.push(oxc::ObjectPropertyKind::new_method_property(
-                            obj_prop.place.span.unwrap_or_default(),
-                            oxc::ObjectMethodKind::Method,
-                            key,
-                            method,
-                            &cx.ast,
-                        ));
+                        if is_static_outlineable_method_key(&obj_prop.key)
+                            && let Some(param_names) =
+                                ox_resolve_outline_captures(cx, lowered_func.func)
+                        {
+                            // Preserve exact method semantics (non-constructible,
+                            // `.prototype === undefined`, matching `.name`) by returning
+                            // `{ <key>(...) { ... } }.<key>` from the factory.
+                            let factory_key =
+                                ox_codegen_object_property_key(cx, &obj_prop.key, SPAN)?;
+                            let method_prop = oxc_ast::ast::ObjectPropertyKind::new_method_property(
+                                SPAN,
+                                oxc::ObjectMethodKind::Method,
+                                factory_key,
+                                method,
+                                &cx.ast,
+                            );
+                            let wrapper_obj = oxc_ast::ast::Expression::new_object_expression(
+                                SPAN,
+                                [method_prop],
+                                &cx.ast,
+                            );
+                            let method_expr = match &obj_prop.key {
+                                ObjectPropertyKey::Identifier { name, .. } => oxc::Expression::from(
+                                    oxc_ast::ast::MemberExpression::new_static_member_expression(
+                                        SPAN,
+                                        wrapper_obj,
+                                        oxc_ast::ast::IdentifierName::new(
+                                            SPAN,
+                                            ox_str(&cx.ast, name),
+                                            &cx.ast,
+                                        ),
+                                        false,
+                                        &cx.ast,
+                                    ),
+                                ),
+                                ObjectPropertyKey::String { name, .. } => oxc::Expression::from(
+                                    oxc_ast::ast::MemberExpression::new_computed_member_expression(
+                                        SPAN,
+                                        wrapper_obj,
+                                        oxc_ast::ast::Expression::new_string_literal(
+                                            SPAN,
+                                            ox_str(&cx.ast, name),
+                                            None,
+                                            &cx.ast,
+                                        ),
+                                        false,
+                                        &cx.ast,
+                                    ),
+                                ),
+                                ObjectPropertyKey::Computed { .. } => unreachable!(),
+                            };
+                            let call_expr = ox_emit_outlined_closure_factory(
+                                cx,
+                                lowered_func.func,
+                                &param_names,
+                                method_expr,
+                                property_span,
+                            );
+                            props.push(oxc_ast::ast::ObjectPropertyKind::new_object_property(
+                                obj_prop.place.span.unwrap_or_default(),
+                                key,
+                                call_expr,
+                                false,
+                                &cx.ast,
+                            ));
+                        } else {
+                            props.push(oxc::ObjectPropertyKind::new_method_property(
+                                obj_prop.place.span.unwrap_or_default(),
+                                oxc::ObjectMethodKind::Method,
+                                key,
+                                method,
+                                &cx.ast,
+                            ));
+                        }
                     }
                 }
             }

@@ -1,7 +1,4 @@
-use std::{
-    collections::hash_map::Entry,
-    iter::{self, repeat_with},
-};
+use std::{collections::hash_map::Entry, iter, ops::Range};
 
 use keep_names::collect_name_symbols;
 use oxc_index::IndexVec;
@@ -18,7 +15,7 @@ use oxc_data_structures::inline_string::InlineString;
 use oxc_ecmascript::BoundNames;
 use oxc_semantic::{AstNodes, ScopeId, Scoping, Semantic, SemanticBuilder, Stats, SymbolId};
 use oxc_span::SourceType;
-use oxc_str::{ArenaIdentHashSet, CompactStr, Ident};
+use oxc_str::{ArenaIdentHashSet, CompactStr, Ident, static_ident};
 
 pub(crate) mod base54;
 mod keep_names;
@@ -410,7 +407,7 @@ impl<'t> Mangler<'t> {
 
         // ── Phase 1: collect constraints — names we must not reuse or shadow. ──
         let constraints =
-            Constraints::collect(allocator, scoping, ast_nodes, program, &self.options);
+            Constraints::collect(allocator, scoping, ast_nodes, program, &self.options, CAPACITY);
         // ── Phase 2: assign slots — give bindings that can share a name the same slot. ──
         let slots = SlotAssignment::compute(allocator, scoping, ast_nodes, &constraints);
         // ── Phase 3: tally references per slot. ──
@@ -483,8 +480,8 @@ impl<'t> Mangler<'t> {
     }
 }
 
-fn is_special_name(name: &str) -> bool {
-    matches!(name, "arguments")
+fn is_special_name(name: Ident<'_>) -> bool {
+    name == static_ident!("arguments")
 }
 
 /// Parameters of Node's CommonJS module wrapper. A top-level binding with one of these
@@ -493,24 +490,20 @@ fn is_commonjs_wrapper_name(name: &str) -> bool {
     matches!(name, "exports" | "require" | "module" | "__filename" | "__dirname")
 }
 
-#[derive(Debug)]
-struct SlotFrequency<'a> {
+#[derive(Debug, Default, Clone)]
+struct SlotFrequency {
     pub slot: Slot,
     pub frequency: usize,
-    pub symbol_ids: ArenaVec<'a, SymbolId>,
+    pub symbols: Range<usize>,
 }
 
-impl<'t> SlotFrequency<'t> {
-    fn new(temp_allocator: &'t Allocator) -> Self {
-        Self { slot: 0, frequency: 0, symbol_ids: ArenaVec::new_in(&temp_allocator) }
-    }
-
+impl SlotFrequency {
     fn can_swap_for_import(&self, other: &Self, name_len: usize) -> bool {
         const MAX_SHARED_OCCURRENCES: usize = 24;
-        if self.symbol_ids.len() == 1 && other.symbol_ids.len() == 1 {
+        if self.symbols.len() == 1 && other.symbols.len() == 1 {
             return true;
         }
-        let occurrences = |slot: &Self| slot.frequency + slot.symbol_ids.len();
+        let occurrences = |slot: &Self| slot.frequency + slot.symbols.len();
         name_len == 1 && occurrences(self).max(occurrences(other)) <= MAX_SHARED_OCCURRENCES
     }
 }
@@ -553,7 +546,8 @@ struct SlotAssignment<'a> {
 
 /// Phase 3 output — reference counts in slot order.
 struct SlotRanking<'a> {
-    frequencies: ArenaVec<'a, SlotFrequency<'a>>,
+    frequencies: ArenaVec<'a, SlotFrequency>,
+    symbol_ids: ArenaVec<'a, SymbolId>,
 }
 
 /// Phase 4 output — the short names to hand out, shortest first.
@@ -569,6 +563,7 @@ impl<'a> Constraints<'a> {
         ast_nodes: &AstNodes,
         program: &'a Program<'a>,
         options: &'a MangleOptions,
+        name_capacity: usize,
     ) -> Self {
         let top_level = options.top_level(program.source_type);
         let (exported_names, exported_symbols, has_short_imports) =
@@ -577,8 +572,13 @@ impl<'a> Constraints<'a> {
             } else {
                 (ArenaIdentHashSet::new_in(allocator), None, false)
             };
-        let (keep_name_names, keep_name_symbols) =
-            collect_keep_name_symbols(options.keep_names, allocator, scoping, ast_nodes);
+        let (keep_name_names, keep_name_symbols) = collect_keep_name_symbols(
+            options.keep_names,
+            allocator,
+            scoping,
+            ast_nodes,
+            name_capacity,
+        );
         let mut reserved = ArenaIdentHashSet::from_iter_in(
             options.reserved.iter().map(|name| Ident::from(name.as_str())),
             allocator,
@@ -607,8 +607,7 @@ impl<'a> Constraints<'a> {
     #[expect(clippy::inline_always, reason = "hot path")]
     #[inline(always)]
     fn is_kept_name(&self, name: Ident<'_>) -> bool {
-        is_special_name(name.as_str())
-            || (!self.reserved.is_empty() && self.reserved.contains(&name))
+        is_special_name(name) || (!self.reserved.is_empty() && self.reserved.contains(&name))
     }
 
     /// Whether `symbol_id` will receive a mangled name.
@@ -617,17 +616,15 @@ impl<'a> Constraints<'a> {
     /// rename set.
     #[expect(clippy::inline_always, reason = "per-symbol slot assignment hot path")]
     #[inline(always)]
-    fn is_mangle_candidate(&self, symbol_id: SymbolId, scoping: &Scoping) -> bool {
-        let scope_id = scoping.symbol_scope_id(symbol_id);
-
-        !(scope_id == scoping.root_scope_id()
-            && (!self.top_level
-                || self.exported_symbols.as_ref().is_some_and(|e| e.has_bit(symbol_id.index())))
-            || scoping.scope_flags(scope_id).contains_direct_eval()
-            || self.is_kept_name(scoping.symbol_ident(symbol_id))
-            || (self.is_commonjs
-                && scope_id == scoping.root_scope_id()
-                && is_commonjs_wrapper_name(scoping.symbol_ident(symbol_id).as_str()))
+    fn is_mangle_candidate(&self, symbol_id: SymbolId, scoping: &Scoping, is_root: bool) -> bool {
+        let name = scoping.symbol_ident(symbol_id);
+        !(self.is_kept_name(name)
+            || (is_root
+                && self
+                    .exported_symbols
+                    .as_ref()
+                    .is_some_and(|exports| exports.has_bit(symbol_id.index())))
+            || (is_root && self.is_commonjs && is_commonjs_wrapper_name(name.as_str()))
             || self.keep_name_symbols.as_ref().is_some_and(|keep| keep.has_bit(symbol_id.index())))
     }
 }
@@ -656,24 +653,39 @@ impl<'a> SlotAssignment<'a> {
             iter::repeat_n(SLOT_UNASSIGNED, scoping.symbols_len()),
             &allocator,
         );
-        // Defer allocation until a binding is used outside its own scope.
-        // None represents an empty set of descendant scopes.
+        let has_redeclarations = scoping.redeclared_symbols().next().is_some();
+        let mut max_bindings = 0;
+        let mut ancestor_of =
+            ArenaVec::from_iter_in(iter::repeat_n(None, scoping.scopes_len()), &allocator);
+        for (scope_id, bindings) in scoping.iter_bindings() {
+            if bindings.is_empty()
+                || (scope_id == scoping.root_scope_id() && !constraints.top_level)
+            {
+                continue;
+            }
+            max_bindings = max_bindings.max(bindings.len());
+            for ancestor in scoping.scope_ancestors(scope_id).skip(1) {
+                if ancestor_of[ancestor.index()].is_some() {
+                    break;
+                }
+                ancestor_of[ancestor.index()] = Some(ancestor);
+            }
+        }
+        let mut tmp_bindings = ArenaVec::with_capacity_in(max_bindings, &allocator);
         let mut slot_liveness =
-            ArenaVec::<Option<BitSet>>::with_capacity_in(scoping.symbols_len(), &allocator);
-        let mut tmp_bindings = ArenaVec::with_capacity_in(100, &allocator);
-        let mut reusable_slots = ArenaVec::new_in(&allocator);
-        // Pre-computed BitSet for ancestor membership tests - reused across iterations
-        let mut ancestor_set = BitSet::new_in(scoping.scopes_len(), allocator);
+            ArenaVec::<Option<BitSet>>::with_capacity_in(max_bindings, &allocator);
 
         // Walk down the scope tree and assign a slot number for each symbol. Doing it as a scope
         // walk (rather than a flat symbol loop) generates better code.
         for (scope_id, bindings) in scoping.iter_bindings() {
-            if bindings.is_empty() {
+            let is_root = scope_id == scoping.root_scope_id();
+            if bindings.is_empty() || (is_root && !constraints.top_level) {
                 continue;
             }
             // Scopes with direct eval: collect binding names as reserved (they can be
             // accessed by eval at runtime) and skip slot assignment (keep original names).
-            if scoping.scope_flags(scope_id).contains_direct_eval() {
+            let flags = scoping.scope_flags(scope_id);
+            if flags.contains_direct_eval() {
                 for (name, _) in bindings {
                     eval_reserved_names.insert(*name);
                 }
@@ -686,55 +698,29 @@ impl<'a> SlotAssignment<'a> {
                 bindings
                     .values()
                     .copied()
-                    .filter(|&binding| constraints.is_mangle_candidate(binding, scoping)),
+                    .filter(|&binding| constraints.is_mangle_candidate(binding, scoping, is_root)),
             );
             if tmp_bindings.is_empty() {
                 continue;
             }
             tmp_bindings.sort_unstable();
 
-            let slot = slot_liveness.len();
-            if slot < base54::FIRST_BASE && tmp_bindings.len() > base54::FIRST_BASE {
+            if slot_liveness.len() < base54::FIRST_BASE && tmp_bindings.len() > base54::FIRST_BASE {
                 Self::prefer_locals_for_early_slots(&mut tmp_bindings, scope_id, scoping);
             }
 
-            reusable_slots.clear();
-            reusable_slots.extend(
-                // Slots already assigned to other symbols, but not live in the current scope.
-                slot_liveness
-                    .iter()
-                    .enumerate()
-                    .filter(|(_, live)| {
-                        live.as_ref().is_none_or(|bits| !bits.has_bit(scope_id.index()))
-                    })
-                    .map(
-                        // `slot_liveness` is an arena `Vec`, so its indexes cannot exceed `u32::MAX`
-                        #[expect(clippy::cast_possible_truncation)]
-                        |(slot, _)| slot as Slot,
-                    )
-                    .take(tmp_bindings.len()),
-            );
-
-            // The number of new slots that needs to be allocated.
-            let remaining_count = tmp_bindings.len() - reusable_slots.len();
-            // There cannot be more slots than there are symbols, and `SymbolId` is a `u32`,
-            // so truncation is not possible here
-            #[expect(clippy::cast_possible_truncation)]
-            reusable_slots.extend((slot as Slot)..(slot + remaining_count) as Slot);
-
-            slot_liveness.extend(repeat_with(|| None).take(remaining_count));
-
-            // Pre-compute the set of ancestors from root to scope_id (exclusive) for O(1) tests.
-            ancestor_set.clear();
-            for ancestor_id in scoping.scope_ancestors(scope_id).skip(1) {
-                ancestor_set.set_bit(ancestor_id.index());
+            let mark_descendants = ancestor_of[scope_id.index()].is_some();
+            if mark_descendants {
+                for ancestor_id in scoping.scope_ancestors(scope_id) {
+                    ancestor_of[ancestor_id.index()] = Some(scope_id);
+                }
             }
 
             // Catch parameters are bound in the catch clause scope, but a lexical declaration
             // directly in the catch body must not take a parameter's name
             // (`catch (e) { let e }` is a SyntaxError), even when the parameter is never
             // referenced in the body. Treat every parameter as live in the body scope.
-            let catch_body_scope_id = if scoping.scope_flags(scope_id).is_catch_clause()
+            let catch_body_scope_id = if flags.is_catch_clause()
                 && let AstKind::CatchClause(clause) = ast_nodes.kind(scoping.get_node_id(scope_id))
             {
                 Some(clause.body.scope_id())
@@ -742,53 +728,68 @@ impl<'a> SlotAssignment<'a> {
                 None
             };
 
-            let scope_id_index = scope_id.index();
-            for (&symbol_id, &assigned_slot) in tmp_bindings.iter().zip(&reusable_slots) {
-                debug_assert!(constraints.is_mangle_candidate(symbol_id, scoping));
+            let mut next_slot = 0;
+            for &symbol_id in &tmp_bindings {
+                debug_assert_eq!(scoping.symbol_scope_id(symbol_id), scope_id);
+                while slot_liveness
+                    .get(next_slot)
+                    .and_then(Option::as_ref)
+                    .is_some_and(|bits| bits.has_bit(scope_id.index()))
+                {
+                    next_slot += 1;
+                }
+                if next_slot == slot_liveness.len() {
+                    slot_liveness.push(None);
+                }
+                #[expect(
+                    clippy::cast_possible_truncation,
+                    reason = "at most one slot per SymbolId"
+                )]
+                let assigned_slot = next_slot as Slot;
                 slots[symbol_id.index()] = assigned_slot;
+                next_slot += 1;
+                if !mark_descendants {
+                    continue;
+                }
 
                 // `var` is hoisted, so include the scope where it is declared
                 // (for cases like `function foo() { { var x; let y; } }`).
                 let declared_scope_id =
                     ast_nodes.get_node(scoping.symbol_declaration(symbol_id)).scope_id();
 
-                // Only nonlocal uses need a liveness walk. Allocate once per slot, outside
-                // the ancestor loop, and keep its bits when a sibling reuses the slot.
                 let live = &mut slot_liveness[assigned_slot as usize];
-                let mut mark_live = |used_scope_id| {
-                    if used_scope_id == scope_id {
+                let mut mark_live = |mut used_scope_id: ScopeId| {
+                    if used_scope_id == scope_id
+                        || ancestor_of[used_scope_id.index()] == Some(scope_id)
+                    {
                         return;
                     }
-                    let slot_liveness_bitset =
+                    let bits =
                         live.get_or_insert_with(|| BitSet::new_in(scoping.scopes_len(), allocator));
-                    for ancestor_id in scoping.scope_ancestors(used_scope_id) {
-                        let ancestor_index = ancestor_id.index();
-                        // Stop when we reach scope_id or any of its ancestors
-                        if ancestor_index == scope_id_index || ancestor_set.has_bit(ancestor_index)
-                        {
+                    while !bits.has_bit(used_scope_id.index()) {
+                        bits.set_bit(used_scope_id.index());
+                        let Some(parent) = scoping.scope_parent_id(used_scope_id) else { break };
+                        if ancestor_of[parent.index()] == Some(scope_id) {
                             break;
                         }
-                        if slot_liveness_bitset.has_bit(ancestor_index) {
-                            debug_assert!(
-                                scoping.scope_ancestors(ancestor_id).skip(1).all(|a| {
-                                    let idx = a.index();
-                                    slot_liveness_bitset.has_bit(idx)
-                                        || idx == scope_id_index
-                                        || ancestor_set.has_bit(idx)
-                                }),
-                                "Invariant violated: ancestor chain should be fully marked live"
-                            );
-                            break;
-                        }
-                        slot_liveness_bitset.set_bit(ancestor_index);
+                        used_scope_id = parent;
                     }
+                    debug_assert!(
+                        scoping.scope_ancestors(used_scope_id).skip(1).all(|ancestor| {
+                            bits.has_bit(ancestor.index())
+                                || ancestor_of[ancestor.index()] == Some(scope_id)
+                        }),
+                        "Invariant violated: ancestor chain should be fully marked live"
+                    );
                 };
 
                 for reference in scoping.get_resolved_references(symbol_id) {
                     mark_live(reference.scope_id());
                 }
-                for redeclaration in scoping.symbol_redeclarations(symbol_id) {
-                    mark_live(ast_nodes.get_node(redeclaration.declaration).scope_id());
+                if has_redeclarations {
+                    for redeclaration in scoping.symbol_redeclarations(symbol_id).iter().skip(1) {
+                        mark_live(ast_nodes.get_node(redeclaration.declaration).scope_id());
+                    }
                 }
                 mark_live(declared_scope_id);
                 if let Some(body_scope_id) = catch_body_scope_id {
@@ -803,21 +804,20 @@ impl<'a> SlotAssignment<'a> {
             // the same mangled name — safe because every body reference resolves to the
             // shadower, not the orphan. Only function expressions can host this orphaning;
             // a function declaration's name lives in the parent scope and is unaffected.
-            if scoping.scope_flags(scope_id).is_function()
+            if flags.is_function()
                 && let Some(func) = ast_nodes.kind(scoping.get_node_id(scope_id)).as_function()
                 && func.is_expression()
                 && let Some(id) = &func.id
                 && let Some(&shadower) = bindings.get(&id.name)
                 && shadower != id.symbol_id()
-                && constraints.is_mangle_candidate(id.symbol_id(), scoping)
+                && constraints.is_mangle_candidate(id.symbol_id(), scoping, is_root)
                 && slots[shadower.index()] != SLOT_UNASSIGNED
             {
                 slots[id.symbol_id().index()] = slots[shadower.index()];
             }
         }
 
-        let total_slots = slot_liveness.len();
-        Self { slots, total_slots, eval_reserved_names }
+        Self { slots, total_slots: slot_liveness.len(), eval_reserved_names }
     }
 
     fn prefer_locals_for_early_slots(
@@ -846,23 +846,37 @@ impl<'a> SlotRanking<'a> {
     /// Phase 3: count references per candidate slot.
     fn tally(allocator: &'a Allocator, scoping: &Scoping, slots: &SlotAssignment) -> Self {
         let mut frequencies = ArenaVec::from_iter_in(
-            repeat_with(|| SlotFrequency::new(allocator)).take(slots.total_slots),
+            iter::repeat_n(SlotFrequency::default(), slots.total_slots),
             &allocator,
         );
 
-        for (symbol_id, &slot) in slots.slots.iter().enumerate() {
+        for (&slot, references) in slots.slots.iter().zip(scoping.resolved_references()) {
             if slot == SLOT_UNASSIGNED {
                 continue;
             }
-            let symbol_id = SymbolId::from_usize(symbol_id);
-            let index = slot as usize;
-            frequencies[index].slot = slot;
-            frequencies[index].frequency += scoping.get_resolved_reference_ids(symbol_id).len();
-            frequencies[index].symbol_ids.push(symbol_id);
+            let entry = &mut frequencies[slot as usize];
+            entry.slot = slot;
+            entry.frequency += references.len();
+            entry.symbols.end += 1;
         }
 
-        frequencies.retain(|x| !x.symbol_ids.is_empty());
-        Self { frequencies }
+        let mut offset = 0;
+        for entry in &mut frequencies {
+            let count = entry.symbols.end;
+            entry.symbols = offset..offset;
+            offset += count;
+        }
+        let mut symbol_ids =
+            ArenaVec::from_iter_in(iter::repeat_n(SymbolId::from_usize(0), offset), &allocator);
+        for (index, &slot) in slots.slots.iter().enumerate() {
+            if slot != SLOT_UNASSIGNED {
+                let entry = &mut frequencies[slot as usize];
+                symbol_ids[entry.symbols.end] = SymbolId::from_usize(index);
+                entry.symbols.end += 1;
+            }
+        }
+        frequencies.retain(|entry| !entry.symbols.is_empty());
+        Self { frequencies, symbol_ids }
     }
 }
 
@@ -884,14 +898,15 @@ impl<'a, const CAPACITY: usize> NameTable<'a, CAPACITY> {
         let root_unresolved_references = scoping.root_unresolved_references();
         let root_bindings = scoping.get_bindings(scoping.root_scope_id());
         let is_reserved = |name: Ident<'_>| {
+            let contains = |set: &ArenaIdentHashSet<'_>| !set.is_empty() && set.contains(&name);
             oxc_syntax::keyword::is_reserved_keyword(name.as_str())
                 || constraints.is_kept_name(name)
-                || root_unresolved_references.contains_key(&name)
-                || (root_bindings.contains_key(&name)
-                    && (!constraints.top_level || constraints.exported_names.contains(&name)))
+                || (!root_unresolved_references.is_empty() && root_unresolved_references.contains_key(&name))
+                || ((!constraints.top_level || contains(&constraints.exported_names))
+                    && root_bindings.contains_key(&name))
                 // TODO: only skip the names that are kept in the current scope
-                || constraints.keep_name_names.contains(&name)
-                || slots.eval_reserved_names.contains(&name)
+                || contains(&constraints.keep_name_names)
+                || contains(&slots.eval_reserved_names)
         };
 
         let count = ranking.frequencies.len();
@@ -941,12 +956,22 @@ impl<'a, const CAPACITY: usize> NameTable<'a, CAPACITY> {
             if let Some(nodes) = import_nodes
                 && names[0].len() <= 2
             {
-                Self::prefer_import_names(allocator, scoping, nodes, slots, names);
+                Self::prefer_import_names(
+                    allocator,
+                    scoping,
+                    nodes,
+                    slots,
+                    &ranking.symbol_ids,
+                    names,
+                );
             }
 
             for (slot, name) in slots.iter().zip(names.iter()) {
                 // A slot can be shared by several symbols (cross-scope reuse); rename them all.
-                scoping.set_symbol_names(&slot.symbol_ids, Ident::from(name.as_str()));
+                scoping.set_symbol_names(
+                    &ranking.symbol_ids[slot.symbols.clone()],
+                    Ident::from(name.as_str()),
+                );
             }
         }
     }
@@ -955,14 +980,16 @@ impl<'a, const CAPACITY: usize> NameTable<'a, CAPACITY> {
         allocator: &Allocator,
         scoping: &Scoping,
         nodes: &AstNodes,
-        slots: &[SlotFrequency<'_>],
+        slots: &[SlotFrequency],
+        symbol_ids: &[SymbolId],
         names: &mut [InlineString<CAPACITY, u8>],
     ) {
         let key = |name: &str| [name.as_bytes()[0], name.as_bytes().get(1).copied().unwrap_or(0)];
         let mut available = None;
         for (index, slot) in slots.iter().enumerate() {
-            let Some(&symbol) =
-                slot.symbol_ids.iter().find(|&&id| scoping.symbol_flags(id).is_import())
+            let Some(&symbol) = symbol_ids[slot.symbols.clone()]
+                .iter()
+                .find(|&&id| scoping.symbol_flags(id).is_import())
             else {
                 continue;
             };
@@ -1034,13 +1061,16 @@ fn collect_keep_name_symbols<'alloc>(
     allocator: &'alloc Allocator,
     scoping: &'alloc Scoping,
     nodes: &AstNodes,
+    name_capacity: usize,
 ) -> (ArenaIdentHashSet<'alloc>, Option<BitSet<'alloc>>) {
     if !keep_names.function && !keep_names.class {
         return (ArenaIdentHashSet::new_in(allocator), None);
     }
     let ids = collect_name_symbols(keep_names, allocator, scoping, nodes);
     let names = ArenaIdentHashSet::from_iter_in(
-        ids.ones().map(|id| scoping.symbol_ident(SymbolId::from_usize(id))),
+        ids.ones()
+            .map(|id| scoping.symbol_ident(SymbolId::from_usize(id)))
+            .filter(|name| name.len() <= name_capacity),
         allocator,
     );
     (names, Some(ids))

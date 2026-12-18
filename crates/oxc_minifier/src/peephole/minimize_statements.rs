@@ -193,6 +193,9 @@ impl<'a> PeepholeOptimizations {
             if let Some((previous_index, previous)) = &mut target
                 && decl.declarations.iter().all(|d| Self::can_move_bare_let(d, ctx))
             {
+                if let Some(first) = decl.declarations.first() {
+                    ctx.state.move_comments(decl.node_id(), first.node_id());
+                }
                 previous.declarations.append(&mut decl.declarations);
                 retry_from.get_or_insert(*previous_index + 1);
             } else {
@@ -542,6 +545,9 @@ impl<'a> PeepholeOptimizations {
                 && let Some(Statement::VariableDeclaration(prev_var_decl)) = result.last_mut()
                 && kind == prev_var_decl.kind
             {
+                if let Some(first) = var_decl.declarations.first() {
+                    ctx.state.move_comments(var_decl.node_id(), first.node_id());
+                }
                 prev_var_decl.declarations.append(&mut var_decl.declarations);
                 ctx.notice_change();
             } else {
@@ -556,6 +562,7 @@ impl<'a> PeepholeOptimizations {
         {
             ctx.notice_change();
         }
+        let mut original_id = Some(var_decl.node_id());
         let VariableDeclaration { span, declarations, declare, .. } = var_decl.unbox();
         for mut decl in declarations {
             if Self::should_remove_unused_declarator(&decl, kind, ctx) {
@@ -578,11 +585,17 @@ impl<'a> PeepholeOptimizations {
                 if let Some(Statement::VariableDeclaration(prev_var_decl)) = result.last_mut()
                     && kind == prev_var_decl.kind
                 {
+                    if let Some(id) = original_id.take() {
+                        ctx.state.move_comments(id, decl.node_id());
+                    }
                     prev_var_decl.declarations.push(decl);
                     continue;
                 }
                 let new_decl =
                     Statement::new_variable_declaration(span, kind, [decl], declare, ctx);
+                if let Some(id) = original_id.take() {
+                    new_decl.set_node_id(id);
+                }
                 result.push(new_decl);
             }
         }
@@ -764,6 +777,9 @@ impl<'a> PeepholeOptimizations {
                     sequence_expr.expressions.iter_mut().take(limit).position(|expr| match expr {
                         Expression::AssignmentExpression(assign_expr) => {
                             !Self::merge_assignment_to_declaration(assign_expr, result, ctx)
+                        }
+                        Expression::SequenceExpression(_) => {
+                            !Self::try_merge_leading_assignments(expr, true, result, ctx)
                         }
                         _ => true,
                     });
@@ -1786,14 +1802,11 @@ impl<'a, 'b> SingleUseSubstituter<'a, 'b> {
         match target_expr {
             Expression::Identifier(id) => {
                 if id.name == self.search_for {
-                    // Preserve the span of the target identifier so that comments
-                    // attached to it (via `attached_to`) remain correctly associated
-                    // with the replacement expression.
-                    // https://github.com/rolldown/rolldown/issues/8248
-                    let target_span = target_expr.span();
                     let mut new_expr = self.replacement.take_in(self.ctx);
-                    // Span fix-up on the still-owned new node before the slot replacement, not the slot replacement itself.
-                    *new_expr.span_mut() = target_span;
+                    *new_expr.span_mut() = id.span;
+                    if new_expr.is_literal() {
+                        new_expr.set_node_id(id.node_id());
+                    }
                     self.ctx.replace_expression(target_expr, new_expr);
                     return ControlFlow::Break(true);
                 }

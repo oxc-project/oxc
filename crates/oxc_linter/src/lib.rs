@@ -670,8 +670,7 @@ impl Linter {
         // to be later in the buffer than all other strings in the AST, and the allocator bumps downwards.
         //
         // Copy it via `Source`, which writes `Source::PADDING` zero bytes after it.
-        // Nothing relies on that padding here at present, but source text parsed directly
-        // in a fixed-size allocator is always followed by padding, so make this path match.
+        // `deserializeStr` in JS-side deserializer relies on this.
         // `into_str` cannot fail, because the `Source` was created from a `&str`.
         let new_source_text =
             Source::from_str(original_source_text, SourceType::default(), js_allocator)

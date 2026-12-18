@@ -68,10 +68,7 @@ const _: () = {
 /// (where X is aligned to `CHUNK_ALIGN`), then we expect that after adding a footer, `malloc` overhead,
 /// and alignment, the chunk of memory the allocator actually sets aside for us is `X + OVERHEAD`,
 /// rounded up to the nearest suitable size boundary.
-pub const OVERHEAD: usize = match round_up_to(MALLOC_OVERHEAD + CHUNK_FOOTER_SIZE, CHUNK_ALIGN) {
-    Some(x) => x,
-    None => panic!(),
-};
+pub const OVERHEAD: usize = round_up_to(MALLOC_OVERHEAD + CHUNK_FOOTER_SIZE, CHUNK_ALIGN).unwrap();
 
 const _: () = {
     assert!(OVERHEAD > CHUNK_FOOTER_SIZE);

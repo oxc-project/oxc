@@ -9,7 +9,7 @@ use crate::{
         prelude::*,
         trivia::{DanglingIndentMode, FormatDanglingComments},
     },
-    print::semicolon::{OptionalSemicolon, assignment_chain_leaf_end},
+    print::semicolon::{OptionalSemicolon, right_edge_leaf_end},
     utils::{
         expression::LeftSide,
         format_node_without_trailing_comments::format_content_without_comments_after,
@@ -78,16 +78,19 @@ impl<'a> Format<'a, JsFormatContext<'a>> for ReturnAndThrowStatement<'a, '_> {
 
         if let Some(argument) = self.argument() {
             write!(f, space());
-            let argument_leaf_end = assignment_chain_leaf_end(argument.as_ref(), f);
+            let argument_leaf_end = right_edge_leaf_end(argument.as_ref(), f);
             if f.comments().has_comment_in_range(argument_leaf_end, self.span().end) {
                 // Comments inside the argument's source parentheses belong to the argument
                 // and stay in place (`return (\n  a && b // c\n);` keeps the comment inside, like Prettier);
                 // only comments after the closing paren are dangling comments.
                 // Unlike `FormatContentWithSemicolon` they move even without a source `;` (ASI),
                 // matching Prettier's dangling-comment handling for return/throw.
-                // ... except when the chain-leaf walk descended into the argument:
-                // the chain's inner parens are dropped, so comments inside them move too
-                let argument_end = if argument_leaf_end < argument.span().end {
+                // ... except when the right edge walk descended into the argument
+                // and no comment follows it inside those parens:
+                // the parens around its leaf are dropped, so comments inside them move too
+                let argument_end = if argument_leaf_end < argument.span().end
+                    && !f.comments().has_comment_in_range(argument.span().end, self.span().end)
+                {
                     argument_leaf_end
                 } else {
                     f.comments().end_including_source_parens(argument.span().end, self.span().end)

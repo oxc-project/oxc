@@ -3,7 +3,7 @@ commit: 9cb19ed1
 parser_typescript Summary:
 AST Parsed     : 10152/10158 (99.94%)
 Positive Passed: 10140/10158 (99.82%)
-Negative Passed: 1730/2832 (61.09%)
+Negative Passed: 1741/2832 (61.48%)
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/FunctionDeclaration3.ts
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/FunctionDeclaration4.ts
@@ -238,19 +238,11 @@ Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/decoratorsOnComputedProperties.ts
 
-Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/defaultArgsInOverloads.ts
-
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/defaultBestCommonTypesHaveDecls.ts
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/defaultRootDirExternalFiles.ts
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/defaultRootDirInheritedInclude.ts
-
-Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/defaultValueInConstructorOverload1.ts
-
-Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/defaultValueInFunctionOverload1.ts
-
-Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/defaultValueInFunctionTypes.ts
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/deleteExpressionMustBeOptional.ts
 
@@ -1108,8 +1100,6 @@ Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conforma
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/classes/constructorDeclarations/constructorParameters/constructorDefaultValuesReferencingThis.ts
 
-Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/classes/constructorDeclarations/constructorParameters/constructorOverloadsWithDefaultValues.ts
-
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/classes/constructorDeclarations/constructorParameters/constructorParameterProperties.ts
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/classes/constructorDeclarations/constructorParameters/constructorParameterProperties2.ts
@@ -1582,8 +1572,6 @@ Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conforma
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/functions/functionOverloadCompatibilityWithVoid01.ts
 
-Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/functions/functionOverloadErrors.ts
-
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/functions/parameterInitializersForwardReferencing.2.ts
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/functions/parameterInitializersForwardReferencing.ts
@@ -1914,14 +1902,6 @@ Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conforma
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/parser/ecmascript5/ModuleDeclarations/parserModuleDeclaration2.d.ts
 
-Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/parser/ecmascript5/ParameterLists/parserParameterList14.ts
-
-Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/parser/ecmascript5/ParameterLists/parserParameterList15.ts
-
-Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/parser/ecmascript5/ParameterLists/parserParameterList16.ts
-
-Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/parser/ecmascript5/ParameterLists/parserParameterList17.ts
-
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/parser/ecmascript5/Statements/parserES5ForOfStatement20.ts
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/parser/ecmascript5/Statements/parserForInStatement4.ts
@@ -2119,8 +2099,6 @@ Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conforma
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/types/nonPrimitive/nonPrimitiveNarrow.ts
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/types/nonPrimitive/nonPrimitiveStrictNull.ts
-
-Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/types/objectTypeLiteral/callSignatures/callSignaturesWithParameterInitializers.ts
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/types/objectTypeLiteral/callSignatures/specializedSignatureIsNotSubtypeOfNonSpecializedSignature.ts
 
@@ -6500,6 +6478,45 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
  5 │ 
    ╰────
 
+  × TS(2371): A parameter initializer is only allowed in a function or constructor implementation.
+   ╭─[typescript/tsc/testdata/tests/cases/compiler/defaultArgsInOverloads.ts:2:14]
+ 1 │ function fun(a: string);
+ 2 │ function fun(a = 3);
+   ·              ─────
+ 3 │ function fun(a = null) { }
+   ╰────
+
+  × TS(2371): A parameter initializer is only allowed in a function or constructor implementation.
+   ╭─[typescript/tsc/testdata/tests/cases/compiler/defaultArgsInOverloads.ts:7:6]
+ 6 │     fun(a: string);
+ 7 │     fun(a = 3);
+   ·         ─────
+ 8 │     fun(a = null) { }
+   ╰────
+
+  × TS(2371): A parameter initializer is only allowed in a function or constructor implementation.
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/defaultArgsInOverloads.ts:10:13]
+  9 │     static fun(a: string);
+ 10 │     static fun(a = 3);
+    ·                ─────
+ 11 │     static fun(a = null) { }
+    ╰────
+
+  × TS(2371): A parameter initializer is only allowed in a function or constructor implementation.
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/defaultArgsInOverloads.ts:16:9]
+ 15 │     fun(a: string);
+ 16 │     fun(a = 3);
+    ·         ─────
+ 17 │ }
+    ╰────
+
+  × TS(2371): A parameter initializer is only allowed in a function or constructor implementation.
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/defaultArgsInOverloads.ts:19:9]
+ 18 │ 
+ 19 │ var f: (a = 3) => number;
+    ·         ─────
+    ╰────
+
   × 'default' modifier cannot be used here.
    ╭─[typescript/tsc/testdata/tests/cases/compiler/defaultKeywordWithoutExport1.ts:4:1]
  3 │ @decorator
@@ -6521,6 +6538,36 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
  1 │ default function () {
    · ───────
  2 │ 
+   ╰────
+
+  × TS(2371): A parameter initializer is only allowed in a function or constructor implementation.
+   ╭─[typescript/tsc/testdata/tests/cases/compiler/defaultValueInConstructorOverload1.ts:2:17]
+ 1 │ class C {
+ 2 │     constructor(x = '');
+   ·                 ──────
+ 3 │     constructor(x = '') {
+   ╰────
+
+  × TS(2371): A parameter initializer is only allowed in a function or constructor implementation.
+   ╭─[typescript/tsc/testdata/tests/cases/compiler/defaultValueInFunctionOverload1.ts:1:14]
+ 1 │ function foo(x: string = '');
+   ·              ──────────────
+ 2 │ function foo(x = '') { }
+   ╰────
+
+  × TS(2371): A parameter initializer is only allowed in a function or constructor implementation.
+   ╭─[typescript/tsc/testdata/tests/cases/compiler/defaultValueInFunctionTypes.ts:3:9]
+ 2 │ 
+ 3 │ var x: (a: number = 1) => number;
+   ·         ─────────────
+ 4 │ var y = <(a : string = "") => any>(undefined)
+   ╰────
+
+  × TS(2371): A parameter initializer is only allowed in a function or constructor implementation.
+   ╭─[typescript/tsc/testdata/tests/cases/compiler/defaultValueInFunctionTypes.ts:4:11]
+ 3 │ var x: (a: number = 1) => number;
+ 4 │ var y = <(a : string = "") => any>(undefined)
+   ·           ───────────────
    ╰────
 
   × TS(1264): Declarations with definite assignment assertions must also have type annotations.
@@ -9820,12 +9867,28 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
  6 │ 
    ╰────
 
+  × TS(1009): Trailing comma not allowed.
+   ╭─[typescript/tsc/testdata/tests/cases/compiler/jsxIntrinsicElementsTypeArgumentErrors.tsx:7:22]
+ 6 │ 
+ 7 │ const b = <div<number,>></div>; // trailing comma type args
+   ·                      ─
+ 8 │ 
+   ╰────
+
   × TS(1099): Type argument list cannot be empty.
     ╭─[typescript/tsc/testdata/tests/cases/compiler/jsxIntrinsicElementsTypeArgumentErrors.tsx:18:15]
  17 │ // self-closing
  18 │ const g = <div<>/>; // empty type args
     ·               ──
  19 │ 
+    ╰────
+
+  × TS(1009): Trailing comma not allowed.
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/jsxIntrinsicElementsTypeArgumentErrors.tsx:20:22]
+ 19 │ 
+ 20 │ const h = <div<number,>/>; // trailing comma type args
+    ·                      ─
+ 21 │ 
     ╰────
 
   × Unexpected token
@@ -15899,6 +15962,14 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
  9 │ 
    ╰────
 
+  × TS(2371): A parameter initializer is only allowed in a function or constructor implementation.
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/varBlock.ts:11:22]
+ 10 │     class C {
+ 11 │         constructor (public c = 10);
+    ·                      ─────────────
+ 12 │     }
+    ╰────
+
   × TS(1039): Initializers are not allowed in ambient contexts.
     ╭─[typescript/tsc/testdata/tests/cases/compiler/varBlock.ts:15:17]
  14 │ 
@@ -16138,6 +16209,14 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
    ·                 ─
  3 │ 
    ╰────
+
+  × TS(2371): A parameter initializer is only allowed in a function or constructor implementation.
+    ╭─[typescript/tsc/testdata/tests/cases/conformance/ambient/ambientErrors.ts:17:22]
+ 16 │ // Ambient function with default parameter values
+ 17 │ declare function fn3(x = 3);
+    ·                      ─────
+ 18 │ 
+    ╰────
 
   × TS(1183): An implementation cannot be declared in ambient contexts.
     ╭─[typescript/tsc/testdata/tests/cases/conformance/ambient/ambientErrors.ts:20:24]
@@ -17438,6 +17517,22 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
    ·          ╰── it cannot be redeclared here
  9 │ }
    ╰────
+
+  × TS(2371): A parameter initializer is only allowed in a function or constructor implementation.
+   ╭─[typescript/tsc/testdata/tests/cases/conformance/classes/constructorDeclarations/constructorParameters/constructorOverloadsWithDefaultValues.ts:3:17]
+ 2 │     foo: string;
+ 3 │     constructor(x = 1); // error
+   ·                 ─────
+ 4 │     constructor() {
+   ╰────
+
+  × TS(2371): A parameter initializer is only allowed in a function or constructor implementation.
+    ╭─[typescript/tsc/testdata/tests/cases/conformance/classes/constructorDeclarations/constructorParameters/constructorOverloadsWithDefaultValues.ts:10:17]
+  9 │     foo: string;
+ 10 │     constructor(x = 1); // error
+    ·                 ─────
+ 11 │     constructor() {
+    ╰────
 
   × TS(1090): 'readonly' modifier cannot appear on a parameter.
    ╭─[typescript/tsc/testdata/tests/cases/conformance/classes/constructorDeclarations/constructorParameters/readonlyInAmbientClass.ts:3:9]
@@ -19142,6 +19237,14 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
    ╰────
   help: Private identifiers are enforced at runtime, while accessibility modifiers only affect type checking, so using both is redundant.
 
+  × TS(18019): 'declare' modifier cannot be used with a private identifier.
+   ╭─[typescript/tsc/testdata/tests/cases/conformance/classes/members/privateNames/privateNamesIncompatibleModifiers.ts:6:5]
+ 5 │     readonly #qux = 3;       // OK
+ 6 │     declare #what: number;   // Error
+   ·     ───────
+ 7 │ 
+   ╰────
+
   × TS(18010): An accessibility modifier cannot be used with a private identifier.
    ╭─[typescript/tsc/testdata/tests/cases/conformance/classes/members/privateNames/privateNamesIncompatibleModifiers.ts:8:5]
  7 │ 
@@ -20326,6 +20429,13 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
    ·          ─
    ╰────
   help: Function name is required in function declaration or named export
+
+  × TS(2371): A parameter initializer is only allowed in a function or constructor implementation.
+   ╭─[typescript/tsc/testdata/tests/cases/conformance/controlFlow/dependentDestructuredVariablesNoCrash2.ts:3:11]
+ 2 │ 
+ 3 │ function ([undefined, unknown]: string | undefined = undefined)
+   ·           ────────────────────────────────────────────────────
+   ╰────
 
   × Unexpected token
    ╭─[typescript/tsc/testdata/tests/cases/conformance/controlFlow/dependentDestructuredVariablesNoCrash3.ts:3:95]
@@ -25739,6 +25849,22 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
  18 │ 
     ╰────
 
+  × TS(2371): A parameter initializer is only allowed in a function or constructor implementation.
+   ╭─[typescript/tsc/testdata/tests/cases/conformance/functions/functionOverloadErrors.ts:2:14]
+ 1 │ //Function overload signature with initializer
+ 2 │ function fn1(x = 3);
+   ·              ─────
+ 3 │ function fn1() { }
+   ╰────
+
+  × TS(2371): A parameter initializer is only allowed in a function or constructor implementation.
+     ╭─[typescript/tsc/testdata/tests/cases/conformance/functions/functionOverloadErrors.ts:116:19]
+ 115 │ //Function overloads which use initializer expressions
+ 116 │ function initExpr(n = 13);
+     ·                   ──────
+ 117 │ function initExpr() { }
+     ╰────
+
   × TS(1016): A required parameter cannot follow an optional parameter.
    ╭─[typescript/tsc/testdata/tests/cases/conformance/functions/functionOverloadErrorsSyntax.ts:2:27]
  1 │ //Function overload signature with optional parameter followed by non-optional parameter
@@ -29226,6 +29352,37 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
  3 │ }
    ╰────
   help: No modifiers are allowed here.
+
+  × TS(2371): A parameter initializer is only allowed in a function or constructor implementation.
+   ╭─[typescript/tsc/testdata/tests/cases/conformance/parser/ecmascript5/ParameterLists/parserParameterList14.ts:2:7]
+ 1 │ declare class C {
+ 2 │   foo(a = 1): void;
+   ·       ─────
+ 3 │ }
+   ╰────
+
+  × TS(2371): A parameter initializer is only allowed in a function or constructor implementation.
+   ╭─[typescript/tsc/testdata/tests/cases/conformance/parser/ecmascript5/ParameterLists/parserParameterList15.ts:1:14]
+ 1 │ function foo(a = 4);
+   ·              ─────
+ 2 │ function foo(a, b) {}
+   ╰────
+
+  × TS(2371): A parameter initializer is only allowed in a function or constructor implementation.
+   ╭─[typescript/tsc/testdata/tests/cases/conformance/parser/ecmascript5/ParameterLists/parserParameterList16.ts:2:8]
+ 1 │ class C {
+ 2 │    foo(a = 4);
+   ·        ─────
+ 3 │    foo(a, b) { }
+   ╰────
+
+  × TS(2371): A parameter initializer is only allowed in a function or constructor implementation.
+   ╭─[typescript/tsc/testdata/tests/cases/conformance/parser/ecmascript5/ParameterLists/parserParameterList17.ts:2:16]
+ 1 │ class C {
+ 2 │    constructor(a = 4);
+   ·                ─────
+ 3 │    constructor(a, b) { }
+   ╰────
 
   × TS(1015): A parameter cannot have a question mark and an initializer.
    ╭─[typescript/tsc/testdata/tests/cases/conformance/parser/ecmascript5/ParameterLists/parserParameterList2.ts:2:5]
@@ -32908,6 +33065,54 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
  38 │ }
     ╰────
 
+  × TS(2371): A parameter initializer is only allowed in a function or constructor implementation.
+    ╭─[typescript/tsc/testdata/tests/cases/conformance/types/objectTypeLiteral/callSignatures/callSignaturesWithParameterInitializers.ts:24:6]
+ 23 │ interface I {
+ 24 │     (x = 1);
+    ·      ─────
+ 25 │     foo(x: number, y = 1);
+    ╰────
+
+  × TS(2371): A parameter initializer is only allowed in a function or constructor implementation.
+    ╭─[typescript/tsc/testdata/tests/cases/conformance/types/objectTypeLiteral/callSignatures/callSignaturesWithParameterInitializers.ts:25:20]
+ 24 │     (x = 1);
+ 25 │     foo(x: number, y = 1);
+    ·                    ─────
+ 26 │ }
+    ╰────
+
+  × TS(2371): A parameter initializer is only allowed in a function or constructor implementation.
+    ╭─[typescript/tsc/testdata/tests/cases/conformance/types/objectTypeLiteral/callSignatures/callSignaturesWithParameterInitializers.ts:36:6]
+ 35 │ declare var a: {
+ 36 │     (x = 1);
+    ·      ─────
+ 37 │     foo(x = 1);
+    ╰────
+
+  × TS(2371): A parameter initializer is only allowed in a function or constructor implementation.
+    ╭─[typescript/tsc/testdata/tests/cases/conformance/types/objectTypeLiteral/callSignatures/callSignaturesWithParameterInitializers.ts:37:9]
+ 36 │     (x = 1);
+ 37 │     foo(x = 1);
+    ·         ─────
+ 38 │ }
+    ╰────
+
+  × TS(2371): A parameter initializer is only allowed in a function or constructor implementation.
+   ╭─[typescript/tsc/testdata/tests/cases/conformance/types/objectTypeLiteral/callSignatures/callSignaturesWithParameterInitializers2.ts:4:14]
+ 3 │ 
+ 4 │ function foo(x = 2);
+   ·              ─────
+ 5 │ function foo(x = 1) { }
+   ╰────
+
+  × TS(2371): A parameter initializer is only allowed in a function or constructor implementation.
+    ╭─[typescript/tsc/testdata/tests/cases/conformance/types/objectTypeLiteral/callSignatures/callSignaturesWithParameterInitializers2.ts:11:9]
+ 10 │ class C {
+ 11 │     foo(x = 2);
+    ·         ─────
+ 12 │     foo(x = 1) { }
+    ╰────
+
   × Expected function body
     ╭─[typescript/tsc/testdata/tests/cases/conformance/types/objectTypeLiteral/callSignatures/callSignaturesWithParameterInitializers2.ts:20:8]
  19 │ var b = {
@@ -33545,6 +33750,14 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
  98 │ type T23<out in T> = T;  // Error
     ╰────
   help: Remove the duplicate modifier.
+
+  × TS(1029): 'in' modifier must precede 'out' modifier.
+    ╭─[typescript/tsc/testdata/tests/cases/conformance/types/typeParameters/typeParameterLists/varianceAnnotations.ts:98:14]
+ 97 │ type T22<in out out T> = T;  // Error
+ 98 │ type T23<out in T> = T;  // Error
+    ·              ──
+ 99 │ 
+    ╰────
 
   × TS(1274): 'in' modifier can only appear on a type parameter of a class, interface or type alias.
      ╭─[typescript/tsc/testdata/tests/cases/conformance/types/typeParameters/typeParameterLists/varianceAnnotations.ts:100:21]

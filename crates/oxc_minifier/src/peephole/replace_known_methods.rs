@@ -4,8 +4,10 @@ use oxc_allocator::{ArenaBox, ArenaVec, GetAllocator, StringBuilder, TakeIn};
 use oxc_ast::{ast::*, builder::AstBuilder};
 use oxc_compat::ESFeature;
 use oxc_ecmascript::{
-    ArrayJoin, GlobalContext, ToBigInt, ToIntegerIndex, ToJsString,
-    constant_evaluation::{ConstantEvaluation, ConstantValue, DetermineValueType, ValueType},
+    ArrayJoin, GlobalContext, ToBigInt, ToIntegerIndex, ToJsString, ToUint32,
+    constant_evaluation::{
+        ConstantEvaluation, ConstantValue, DetermineValueType, IsLiteralValue, ValueType,
+    },
     side_effects::{MayHaveSideEffects, is_regexp_syntax_supported},
 };
 use oxc_span::{GetSpan, SPAN};
@@ -45,15 +47,15 @@ impl<'a> PeepholeOptimizations {
 
         // Handle special cases not suitable for constant evaluation
         let CallExpression { span, callee, arguments, .. } = ce.as_mut();
-        let (name, object) = match &callee {
+        let (name, object) = match &mut *callee {
             Expression::StaticMemberExpression(member) if !member.optional => {
-                (member.property.name.as_str(), &member.object)
+                (member.property.name.as_str(), &mut member.object)
             }
             Expression::ComputedMemberExpression(member) if !member.optional => {
                 match &member.expression {
                     Expression::StringLiteral(s) => {
                         let Some(name) = s.value.as_str() else { return };
-                        (name, &member.object)
+                        (name, &mut member.object)
                     }
                     _ => return,
                 }
@@ -63,6 +65,7 @@ impl<'a> PeepholeOptimizations {
         let replacement = match name {
             "concat" => Self::try_fold_concat(*span, arguments, callee, ctx),
             "join" => Self::try_fold_array_join(*span, arguments, object, ctx),
+            "reverse" if arguments.is_empty() => Self::try_fold_array_reverse(object, ctx),
             "pow" => Self::try_fold_pow(*span, arguments, object, ctx),
             "of" => Self::try_fold_array_of(*span, arguments, object, ctx),
             _ => None,
@@ -414,6 +417,20 @@ impl<'a> PeepholeOptimizations {
         true
     }
 
+    fn try_fold_array_reverse(
+        object: &mut Expression<'a>,
+        ctx: &TraverseCtx<'a>,
+    ) -> Option<Expression<'a>> {
+        let Expression::ArrayExpression(array) = object else { return None };
+        for element in &array.elements {
+            if !element.as_expression()?.is_literal_value(false, ctx) {
+                return None;
+            }
+        }
+        array.elements.reverse();
+        Some(object.take_in(ctx))
+    }
+
     /// `['a','b'].join()` -> `'a,b'`
     fn try_fold_array_join(
         span: Span,
@@ -513,11 +530,19 @@ impl<'a> PeepholeOptimizations {
         Str::from(raw.into_str())
     }
 
+    /// Characters other than `$` that [`Self::template_literal_raw_pieces`] escapes.
+    const TEMPLATE_LITERAL_ESCAPED_CHARS: [char; 12] = [
+        '\\', '`', '\r', '\0', '\x07', '\x08', '\x0B', '\x0C', '\x1B', '\u{A0}', '\u{2028}',
+        '\u{2029}',
+    ];
+
     /// Escape a string value as template literal raw text.
-    /// Raw text is source, so a lone surrogate is written as a `\u` escape.
+    /// Raw text is source, so it is escaped as `oxc_codegen` escapes a string literal:
+    /// a lone surrogate is written as a `\u` escape, and control and line separator
+    /// characters are escaped rather than written raw.
     pub fn escape_string_for_template_literal(value: JSStr<'a>) -> Cow<'a, str> {
         if let Some(s) = value.as_str()
-            && !s.contains(['\\', '`', '\r'])
+            && !s.contains(Self::TEMPLATE_LITERAL_ESCAPED_CHARS)
             && !s.contains("${")
         {
             return Cow::Borrowed(s);
@@ -561,6 +586,27 @@ impl<'a> PeepholeOptimizations {
                 Some('\\') => Some("\\\\"),
                 Some('`') => Some("\\`"),
                 Some('\r') => Some("\\r"),
+                // A raw NUL truncates the output for consumers that read it as a C string.
+                // A digit after `\0` would form a legacy octal escape, which is a syntax error
+                // in a template literal, so `\x00` keeps the digit separate.
+                Some('\0') => {
+                    if chars
+                        .peek()
+                        .is_some_and(|next| next.to_char().is_some_and(|c| c.is_ascii_digit()))
+                    {
+                        Some("\\x00")
+                    } else {
+                        Some("\\0")
+                    }
+                }
+                Some('\x07') => Some("\\x07"),
+                Some('\x08') => Some("\\b"),
+                Some('\x0B') => Some("\\v"),
+                Some('\x0C') => Some("\\f"),
+                Some('\x1B') => Some("\\x1B"),
+                Some('\u{A0}') => Some("\\xA0"),
+                Some('\u{2028}') => Some("\\u2028"),
+                Some('\u{2029}') => Some("\\u2029"),
                 Some('$') if chars.peek().is_some_and(|&next| next == '{') => Some("\\$"),
                 _ => None,
             };
@@ -691,31 +737,23 @@ impl<'a> PeepholeOptimizations {
         span: Span,
         ctx: &TraverseCtx<'a>,
     ) -> Option<Expression<'a>> {
-        if object.may_have_side_effects(ctx) {
-            return None;
-        }
-
+        let index = property as usize;
         match object {
             Expression::StringLiteral(s) => {
-                let index = property as usize;
-                // std's UTF-8 decoder is faster for ordinary strings.
-                let unit = match s.value.as_str() {
-                    Some(value) => value.encode_utf16().nth(index),
-                    None => s.value.encode_utf16().nth(index),
-                };
                 // An index past the end reads `String.prototype`, which has no index properties.
-                let Some(unit) = unit else {
+                let Some(value) = Self::string_code_unit_at(s.value, index, ctx) else {
                     return Some(Expression::new_void_0(span, ctx));
                 };
-                let mut builder = JSStrBuilder::new_in(ctx);
-                builder.push_code_unit(unit);
                 s.span = span;
-                s.value = builder.into_js_str();
+                s.value = value;
                 s.raw = None;
                 Some(object.take_in(ctx))
             }
-            Expression::ArrayExpression(array_expr) => {
-                let index = property as usize;
+            Expression::CallExpression(call) => {
+                let value = Self::try_fold_string_split_index(call, property, ctx)?;
+                Some(Expression::new_string_literal(span, value, None, ctx))
+            }
+            Expression::ArrayExpression(array_expr) if !array_expr.may_have_side_effects(ctx) => {
                 let prefix = array_expr.elements.get(..=index)?;
                 if prefix.iter().any(ArrayExpressionElement::is_spread) {
                     return None;
@@ -727,6 +765,48 @@ impl<'a> PeepholeOptimizations {
             }
             _ => None,
         }
+    }
+
+    fn try_fold_string_split_index(
+        call: &CallExpression<'a>,
+        property: u32,
+        ctx: &TraverseCtx<'a>,
+    ) -> Option<JSStr<'a>> {
+        let member = call.callee.as_member_expression()?;
+        if call.optional || member.optional() || member.static_property_name()? != "split" {
+            return None;
+        }
+        let Expression::StringLiteral(string) = member.object() else { return None };
+        let separator = match call.arguments.as_slice() {
+            [] if property == 0 => return Some(string.value),
+            [Argument::StringLiteral(separator)] => separator.value,
+            [Argument::StringLiteral(separator), Argument::NumericLiteral(limit)]
+                if property < limit.value.to_uint_32() =>
+            {
+                separator.value
+            }
+            _ => return None,
+        };
+        let index = property as usize;
+        if separator.is_empty() {
+            return Self::string_code_unit_at(string.value, index, ctx);
+        }
+        string.value.as_str()?.split(separator.as_str()?).nth(index).map(JSStr::from)
+    }
+
+    fn string_code_unit_at(
+        value: JSStr<'a>,
+        index: usize,
+        ctx: &TraverseCtx<'a>,
+    ) -> Option<JSStr<'a>> {
+        // std's UTF-8 decoder is faster for ordinary strings.
+        let unit = match value.as_str() {
+            Some(value) => value.encode_utf16().nth(index),
+            None => value.encode_utf16().nth(index),
+        }?;
+        let mut builder = JSStrBuilder::with_capacity_in(3, ctx);
+        builder.push_code_unit(unit);
+        Some(builder.into_js_str())
     }
 
     fn validate_arguments(args: &Arguments, expected_len: usize) -> bool {
