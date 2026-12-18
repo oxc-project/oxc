@@ -220,6 +220,23 @@ impl<'a> JsText<'a> {
         self.push(span.slice(self.source));
     }
 
+    /// Writes the code `code` of Astro expression `id` but its markup chunks, which `chunk` writes in their places.
+    pub fn copy_code(
+        &mut self,
+        t: &Tree<'a>,
+        id: NodeId,
+        code: Span,
+        mut chunk: impl FnMut(&mut Self, NodeId),
+    ) {
+        let mut at = code.start;
+        for id in t.chunks(id) {
+            self.copy(Span::new(at, t[id].span.start));
+            chunk(self, id);
+            at = t[id].span.end;
+        }
+        self.copy(Span::new(at, code.end));
+    }
+
     /// Marks where source offset `at` is in the code: a node this writes otherwise starts or ends there.
     pub fn anchor(&mut self, at: u32) {
         self.runs.push(source_run(self.code.len(), Span::empty(at)));
@@ -410,9 +427,8 @@ fn format_expression<'a>(
     f: &mut HtmlishFormatter<'_, 'a>,
 ) -> Result<Option<ArenaVec<'a, FormatElement<'a>>>, OxcDiagnostic> {
     let source = t.source();
-    let mut chunks = t.chunks(id).peekable();
     // No markup: the code as written, no copy
-    if chunks.peek().is_none() {
+    if t.chunks(id).next().is_none() {
         return dispatch_js(
             t.code_language(),
             code.slice(source),
@@ -423,14 +439,10 @@ fn format_expression<'a>(
         );
     }
     let mut js = JsText::new(source, f.allocator());
-    let mut at = code.start;
-    for chunk in chunks {
-        js.copy(Span::new(at, t[chunk].span.start));
+    js.copy_code(t, id, code, |js, chunk| {
         let ir = markup_ir(f, |f| write_chunk(t, chunk, f));
         js.hole(ir, t[chunk].span, false);
-        at = t[chunk].span.end;
-    }
-    js.copy(Span::new(at, code.end));
+    });
     js.dispatch(part, f)
 }
 
