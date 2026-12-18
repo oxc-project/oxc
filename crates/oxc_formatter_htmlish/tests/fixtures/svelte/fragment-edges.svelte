@@ -11,3 +11,6 @@
 {/if}
 <div>{#if loading}<Spinner />{:else}<p><b>nested</b></p>{/if}</div>
 <span> </span>
+<b>x</b>{#if a}{/if}
+<Comp />{#each xs as x}
+{/each}

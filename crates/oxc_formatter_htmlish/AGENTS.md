@@ -236,8 +236,9 @@ Svelte 5's compiler, the version formatted (Svelte 4, whose compiler keeps the w
 
 1. No whitespace at a fragment's edges renders: an element's content, a component's, a block's (`clean_nodes`)
    (`DialectRules::fragment_edges_trimmed`, `Facts::keeps_fragment_edges`).
-   An edge is one where only what the compiler takes out of the fragment lies past it (a comment, `{@const}`, `<svelte:head>`, a snippet);
+   An edge is one where only what the compiler takes out of the fragment lies past it (a comment, `{@const}`, `<svelte:head>`, a snippet, a root `<script>` / `<style>`);
    a hidden element or an empty block stays in the fragment, and the whitespace next to it renders as one space.
+   The root is a fragment too, in every mode: it renders wherever the component goes, so its edges trim no more than another fragment's (`DialectRules::root_is_fragment`).
 2. Inside `pre` / `textarea` it renders, and in a file under `<svelte:options preserveWhitespace />` (not `={false}`) or `htmlWhitespaceSensitivity: "strict"`,
    which keep every edge as HTML reads an inline element's.
    The build's `compilerOptions.preserveWhitespace` is not in the file: a project setting it formats with `htmlWhitespaceSensitivity: "strict"`.

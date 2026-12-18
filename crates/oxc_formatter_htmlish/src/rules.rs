@@ -63,6 +63,9 @@ pub struct DialectRules {
     /// Svelte: a block's content edge is its fragment's, read as an element's content edge (`fragment_edges_trimmed`),
     /// where Angular drops a whitespace-only text there, so that whitespace there is in the run only in a text next to it (DIVERGENCES.md#angular-glued-block-markers).
     pub block_edges_are_fragment_edges: bool,
+    /// Svelte: the document is a component's root fragment, which renders wherever the component goes,
+    /// so its edges are a fragment's (`fragment_edges_trimmed`), not a document's, whose whitespace renders nothing.
+    pub root_is_fragment: bool,
     /// Svelte: no whitespace at a fragment's edges renders (an element's content, a component's, a block's), as its compiler trims it
     /// (`clean_nodes`), but inside `pre` / `textarea` (`Facts::keeps_fragment_edges`), under `<svelte:options preserveWhitespace />`,
     /// and under `htmlWhitespaceSensitivity: "strict"`.
@@ -123,6 +126,7 @@ impl DialectRules {
             formats_style_and_handler_values: variant != HtmlishVariant::Svelte,
             has_blocks: matches!(variant, HtmlishVariant::Angular | HtmlishVariant::Svelte),
             block_edges_are_fragment_edges: variant == HtmlishVariant::Svelte,
+            root_is_fragment: variant == HtmlishVariant::Svelte,
             fragment_edges_trimmed: variant == HtmlishVariant::Svelte && !keeps_svelte_edges,
             inline_blocks: variant == HtmlishVariant::Svelte,
             svelte_sort_order: match svelte_sort_order {
