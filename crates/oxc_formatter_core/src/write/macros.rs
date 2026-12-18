@@ -136,7 +136,7 @@ macro_rules! write {
 ///     ]
 /// )?;
 ///
-/// let document = formatted.into_final_document();
+/// let document = formatted.document().clone();
 ///
 /// // Takes the first variant if everything fits on a single line
 /// assert_eq!(
@@ -216,7 +216,7 @@ macro_rules! write {
 ///     ]
 /// )?;
 ///
-/// let document = formatted.into_final_document();
+/// let document = formatted.document().clone();
 ///
 /// assert_eq!(
 ///     "expect(a).toMatch([\n\t1,\n\t2,\n\t3\n])",
