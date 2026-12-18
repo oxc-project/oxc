@@ -1879,24 +1879,16 @@ which Prettier formats as a binding (`[x]` is `a+b`, `a + b` after Prettier). Th
 <div class="rounded-lg bg-muted">
   Item {item}
 </div>
+<button class="bg-transparent"> Copy to clipboard </button>
 
 <!-- ours -->
 <div class="rounded-lg bg-muted">Item {item}</div>
+<button class="bg-transparent">Copy to clipboard</button>
 
 <!-- prettier -->
 <div class="rounded-lg bg-muted">
   Item {item}
 </div>
-```
-
-```svelte
-<!-- input -->
-<button class="bg-transparent"> Copy to clipboard </button>
-
-<!-- ours -->
-<button class="bg-transparent">Copy to clipboard</button>
-
-<!-- prettier -->
 <button class="bg-transparent"> Copy to clipboard </button>
 ```
 
@@ -2240,6 +2232,7 @@ every element lays out as a block, a component too, as under it in HTML, Vue and
 ```svelte
 <!-- input -->
 {#if bla}<p>loooooooooooooooooooooooooooooong</p>{:else if blubb}<p>loooooooooooooooooooooooooooooong</p>{/if}
+{#if a}<p><b>x</b></p>{/if}
 
 <!-- ours -->
 {#if bla}
@@ -2247,23 +2240,14 @@ every element lays out as a block, a component too, as under it in HTML, Vue and
 {:else if blubb}
   <p>loooooooooooooooooooooooooooooong</p>
 {/if}
-
-<!-- prettier -->
-{#if bla}<p>loooooooooooooooooooooooooooooong</p>{:else if blubb}<p>
-    loooooooooooooooooooooooooooooong
-  </p>{/if}
-```
-
-```svelte
-<!-- input -->
-{#if a}<p><b>x</b></p>{/if}
-
-<!-- ours -->
 {#if a}
   <p><b>x</b></p>
 {/if}
 
 <!-- prettier -->
+{#if bla}<p>loooooooooooooooooooooooooooooong</p>{:else if blubb}<p>
+    loooooooooooooooooooooooooooooong
+  </p>{/if}
 {#if a}<p><b>x</b></p>{/if}
 ```
 
@@ -2281,6 +2265,7 @@ always so where a content holds nested markup, as an element's content does, or 
 <!-- input -->
 <script> </script>
 <textarea class="w-full rounded-md border px-3 py-2 text-sm" placeholder="Write something long here">Initial text</textarea>
+<span class="icon-arrow-down u-color-text-danger u-bold" aria-hidden="true"></span>
 
 <!-- ours -->
 <script></script>
@@ -2289,6 +2274,10 @@ always so where a content holds nested markup, as an element's content does, or 
   placeholder="Write something long here"
 >
 Initial text</textarea>
+<span
+  class="icon-arrow-down u-color-text-danger u-bold"
+  aria-hidden="true"
+></span>
 
 <!-- prettier -->
 <script>
@@ -2297,19 +2286,6 @@ Initial text</textarea>
   class="w-full rounded-md border px-3 py-2 text-sm"
   placeholder="Write something long here">Initial text</textarea
 >
-```
-
-```svelte
-<!-- input -->
-<span class="icon-arrow-down u-color-text-danger u-bold" aria-hidden="true"></span>
-
-<!-- ours -->
-<span
-  class="icon-arrow-down u-color-text-danger u-bold"
-  aria-hidden="true"
-></span>
-
-<!-- prettier -->
 <span class="icon-arrow-down u-color-text-danger u-bold" aria-hidden="true"
 ></span>
 ```

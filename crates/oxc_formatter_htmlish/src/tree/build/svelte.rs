@@ -1,5 +1,5 @@
 //! A Svelte component's root sections printed apart from the markup (`svelteSortOrder`):
-//! taken out of the root's flow before it is read, as `prettier-plugin-svelte` takes them out of the fragment,
+//! taken out of the root's flow before it is read, as the compiler reads them apart,
 //! so the markup left reads as one flow, its texts around a part joined.
 
 use oxc_allocator::{ArenaVec, StringBuilder};
@@ -122,7 +122,7 @@ impl Builder<'_> {
         }
     }
 
-    /// Joins the root's texts that parts separated into one, as the plugin does:
+    /// Joins the root's texts that parts separated into one:
     /// two texts would read as one on the next pass.
     /// Not a suppressed text, which prints its source, with the parts in it: the next pass reads it whole as printed.
     pub(super) fn join_texts_across_holes(&mut self) {
@@ -160,8 +160,7 @@ impl Builder<'_> {
 }
 
 /// The hole a run of parts (`run`, the root's nodes in it) leaves, the whitespace around and between them one gap:
-/// the last whitespace there, as the plugin trims a text before a part and joins the next to it,
-/// but the one before where none follows, which the plugin drops, gluing what renders apart (`a <style /> b`).
+/// the last whitespace there, but the one before where none follows (`a <style /> b`, DIVERGENCES.md#svelte-sort-order-gap-kept).
 fn hole(source: &str, root: &Root<'_>, run: &[NodeId]) -> Hole {
     let span = |id: NodeId| root[id].span;
     let (start, end) = (span(run[0]).start, span(run[run.len() - 1]).end);

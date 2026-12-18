@@ -136,7 +136,7 @@ pub struct SveltePart<'a> {
 }
 
 /// Where Svelte parts are taken out of the markup (`taken`, from the first's start to the last's end),
-/// and the whitespace around them the markup reads as the gap there (`kept`), as `prettier-plugin-svelte` joins the texts around them.
+/// and the whitespace around them the markup reads as the gap there (`kept`).
 struct Hole {
     taken: Span,
     kept: Span,
@@ -332,7 +332,7 @@ impl<'a> Tree<'a> {
     /// A node whose closing marker no neighbor prints, by its kind or its content's facts, so nothing breaks before it:
     /// an ICU expression's `}` ([`Self::is_icu`]), and an Astro expression's, which hugs its code as JSX's container does (`)}.`);
     /// and a Svelte element whose content's end is free ([`DialectRules::fragment_edges_trimmed`]):
-    /// a line break goes there, before its end tag, which prints whole (`here⏎</a>.`), as `prettier-plugin-svelte` prints it.
+    /// a line break goes there, before its end tag, which prints whole (`here⏎</a>.`).
     pub fn lends_no_closing_end(&self, id: NodeId) -> bool {
         matches!(
             self.kind(id),
