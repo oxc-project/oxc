@@ -16,7 +16,7 @@ use crate::{
     IndentWidth, InvalidDocumentError, LineMode, PrintError, PrintMode, Tag, TagKind,
     format_element::{
         TextWidth,
-        flat::{Analyzer, Flat, ends_group_at},
+        flat::{Analyzer, Flat, FlatTag, ends_group_at},
         tag::{Group, Prefix},
         text_width,
     },
@@ -249,10 +249,26 @@ impl<'a> Printer<'a> {
                     PrintMode::Expanded
                 };
 
-                stack.push(TagKind::Group, args.with_print_mode(group_mode));
-
                 if let Some(id) = group.id() {
                     self.state.group_modes.insert_print_mode(id, group_mode);
+                }
+
+                // Nothing in a group with a summary is left to decide once it prints flat
+                if group_mode.is_flat()
+                    && let Some((_, len)) = flat
+                {
+                    #[cfg(debug_assertions)]
+                    let depth = stack.stack().len();
+                    self.print_flat(&queue.current()[..len], stack);
+                    #[cfg(debug_assertions)]
+                    assert_eq!(
+                        stack.stack().len(),
+                        depth,
+                        "a start tag without its end tag in a group with a flat summary"
+                    );
+                    queue.skip(len + 1);
+                } else {
+                    stack.push(TagKind::Group, args.with_print_mode(group_mode));
                 }
             }
 
@@ -360,13 +376,14 @@ impl<'a> Printer<'a> {
             }
 
             FormatElement::Tag(StartIndentIfGroupBreaks(group_id)) => {
-                let group_mode = self.state.group_modes.unwrap_print_mode(*group_id, element);
+                let indented = self.state.group_modes.unwrap_print_mode(*group_id, element)
+                    == PrintMode::Expanded;
 
-                if group_mode == PrintMode::Expanded {
+                if indented {
                     indent_stack.indent(self.options.indent_style);
                 }
 
-                stack.push(TagKind::IndentIfGroupBreaks, args);
+                stack.push(TagKind::IndentIfGroupBreaks, args.with_indented(indented));
             }
 
             FormatElement::Tag(StartLineSuffix) => {
@@ -381,13 +398,11 @@ impl<'a> Printer<'a> {
             ) => {
                 stack.pop(tag.kind())?;
             }
-            FormatElement::Tag(tag @ EndIndentIfGroupBreaks(group_id)) => {
-                if self.state.group_modes.unwrap_print_mode(*group_id, element)
-                    == PrintMode::Expanded
-                {
+            FormatElement::Tag(tag @ EndIndentIfGroupBreaks(_)) => {
+                // Undoes what the start tag did: the group's mode now may differ
+                if stack.pop(tag.kind())?.indented() {
                     indent_stack.pop();
                 }
-                stack.pop(tag.kind())?;
             }
             FormatElement::Tag(tag @ (EndIndent | EndAlign | EndPrefix | EndLineSuffix)) => {
                 stack.pop(tag.kind())?;
@@ -457,6 +472,92 @@ impl<'a> Printer<'a> {
         };
         measure.finish();
         result
+    }
+
+    /// Prints the content of a group that has a flat summary, flat:
+    /// nothing in it depends on the state of the printer and it has no line break,
+    /// so what is printed is its texts and spaces.
+    ///
+    /// `stack`: in debug builds, its tags are paired on the call stack as on the normal path,
+    /// which returns an error for unbalanced tags where this would print them
+    #[cfg_attr(
+        not(debug_assertions),
+        expect(
+            clippy::only_used_in_recursion,
+            reason = "the call stack is checked in debug builds only"
+        )
+    )]
+    fn print_flat(&mut self, elements: &'a [FormatElement<'a>], stack: &mut PrintCallStack) {
+        let mut i = 0;
+        while let Some(element) = elements.get(i) {
+            i += 1;
+            #[cfg(debug_assertions)]
+            if let FormatElement::Tag(tag) = element {
+                // Content left out when flat is skipped below with its end tag
+                let left_out = matches!(tag, Tag::StartConditionalContent(condition) if condition.mode == PrintMode::Expanded);
+                if tag.is_start() {
+                    if !left_out {
+                        stack.push(tag.kind(), stack.top());
+                    }
+                } else if let Err(error) = stack.pop(tag.kind()) {
+                    panic!("{error:?} in a group with a flat summary");
+                }
+            }
+            match element {
+                FormatElement::Token { .. }
+                | FormatElement::Text { .. }
+                | FormatElement::Line(LineMode::SoftOrSpace | LineMode::Soft) => {
+                    self.print_leaf(element, PrintMode::Flat);
+                }
+                FormatElement::Space => {
+                    if self.state.line_width > 0 {
+                        self.state.pending_space = true;
+                    }
+                }
+                FormatElement::Interned(content) => self.print_flat(content, stack),
+                FormatElement::BestFitting(best_fitting) => {
+                    self.print_flat(best_fitting.most_flat(), stack);
+                }
+                FormatElement::Tag(tag) => match tag.flat() {
+                    FlatTag::StartConditional(PrintMode::Expanded) => {
+                        i = end_of_left_out(elements, i);
+                    }
+                    FlatTag::StartGroup(group) => {
+                        if let Some(id) = group.id() {
+                            self.state.group_modes.insert_print_mode(id, PrintMode::Flat);
+                        }
+                    }
+                    // It indents only the lines inside it, and a flat group has none.
+                    // Its group's mode is read as on the normal path, which panics on an unknown group
+                    FlatTag::IndentIfGroupBreaks(id) => {
+                        self.state.group_modes.unwrap_print_mode(id, element);
+                    }
+                    FlatTag::StartConditional(PrintMode::Flat)
+                    | FlatTag::EndConditional
+                    | FlatTag::EndGroup
+                    | FlatTag::Neutral => {}
+                    // A group that holds one has no summary (`Analyzer::walk`)
+                    FlatTag::StartOpaque | FlatTag::EndLineSuffix | FlatTag::Unsupported => {
+                        debug_assert!(false, "{element:?} in a group with a flat summary");
+                    }
+                },
+                // A group that holds one of these has no summary (`Analyzer::walk`)
+                FormatElement::Line(
+                    LineMode::Hard
+                    | LineMode::HardWithoutExpand
+                    | LineMode::Empty
+                    | LineMode::EmptyWithoutExpand
+                    | LineMode::ExactLineBreaks(_)
+                    | LineMode::Literal,
+                )
+                | FormatElement::ExpandParent
+                | FormatElement::LineSuffixBoundary
+                | FormatElement::TailwindClass(_)
+                | FormatElement::EmbedPlaceholder(_) => {
+                    debug_assert!(false, "{element:?} in a group with a flat summary");
+                }
+            }
+        }
     }
 
     fn flush_line_suffixes(
@@ -1037,48 +1138,6 @@ enum FillPairLayout {
 #[inline]
 fn flat_in_place(group: &Group, current: &[FormatElement]) -> Option<(Flat, usize)> {
     group.flat().filter(|&(_, len)| ends_group_at(current, 0, len))
-}
-
-/// Notes the groups with an id in `elements` as flat, as a measurement in flat mode does when it walks them:
-/// `elements` is the content of a group with a flat summary.
-fn note_flat_group_ids(group_modes: &mut GroupModes, elements: &[FormatElement]) {
-    let mut i = 0;
-    while let Some(element) = elements.get(i) {
-        i += 1;
-        match element {
-            FormatElement::Tag(Tag::StartGroup(group)) => {
-                if let Some(id) = group.id() {
-                    group_modes.insert_print_mode(id, PrintMode::Flat);
-                }
-                if let Some(len) = group.len_without_nested_ids()
-                    && ends_group_at(elements, i, len)
-                {
-                    i += len + 1;
-                }
-            }
-            // Left out when flat
-            FormatElement::Tag(Tag::StartConditionalContent(condition))
-                if condition.mode == PrintMode::Expanded =>
-            {
-                i = end_of_left_out(elements, i);
-            }
-            FormatElement::Interned(content) => note_flat_group_ids(group_modes, content),
-            FormatElement::BestFitting(best_fitting) => {
-                note_flat_group_ids(group_modes, best_fitting.most_flat());
-            }
-            // Elements listed, not `_`: a new element that holds content has to be walked here.
-            // A new tag is decided in `Analyzer::walk`, which lists every tag
-            FormatElement::Space
-            | FormatElement::Line(_)
-            | FormatElement::ExpandParent
-            | FormatElement::Token { .. }
-            | FormatElement::Text { .. }
-            | FormatElement::LineSuffixBoundary
-            | FormatElement::TailwindClass(_)
-            | FormatElement::EmbedPlaceholder(_)
-            | FormatElement::Tag(_) => {}
-        }
-    }
 }
 
 /// The index after the end of the conditional content whose start tag is right before `start`.
@@ -1726,19 +1785,12 @@ impl<'a, 'print> FitsMeasurer<'a, 'print> {
 
     /// Measures the content of a group printed flat, which the queue starts with, by its flat summary,
     /// and skips it up to and including its end tag.
-    ///
-    /// A measurement notes the mode of every group with an id it walks into, for the conditional content
-    /// that refers to it. Skipping leaves the same notes as walking:
-    /// - a group that fits was walked to its end: all the groups in it are noted as flat
-    /// - a group that does not fit was walked up to the text that overflows:
-    ///   `None`, nothing is skipped and the caller measures it element by element
+    /// `None` for a group holding a group with an id: nothing is skipped, and the caller measures it element by element.
     fn skip_flat_group(&mut self, flat: Flat, len: usize) -> Option<Fits> {
-        let saved = (
-            self.state.pending_indent,
-            self.state.pending_space,
-            self.state.pending_line_space,
-            self.state.line_width,
-        );
+        // Walked, the measurement notes the mode of each group with an id in it (for the conditional content after it)
+        if flat.nested_ids() {
+            return None;
+        }
 
         if flat.lead_space() && self.state.line_width > 0 {
             self.state.pending_space = true;
@@ -1754,19 +1806,6 @@ impl<'a, 'print> FitsMeasurer<'a, 'print> {
                 self.state.pending_space = flat.trail_space();
                 self.state.pending_line_space = flat.trail_line();
             }
-        }
-
-        if flat.nested_ids() {
-            if fits == Fits::No {
-                (
-                    self.state.pending_indent,
-                    self.state.pending_space,
-                    self.state.pending_line_space,
-                    self.state.line_width,
-                ) = saved;
-                return None;
-            }
-            note_flat_group_ids(&mut self.printer.state.group_modes, &self.queue.current()[..len]);
         }
         self.queue.skip(len + 1);
         Some(fits)
@@ -1899,19 +1938,21 @@ mod tests {
     use oxc_allocator::{Allocator, ArenaVec};
 
     use crate::{
-        Document, Format, FormatElement, FormatState, IndentStyle, LineEnding, PrintMode, Printed,
-        Printer, PrinterOptions, SimpleFormatContext, Tag, best_fitting,
+        Document, Format, FormatElement, FormatState, IndentStyle, LineEnding, LineMode, PrintMode,
+        Printed, Printer, PrinterOptions, SimpleFormatContext, Tag, TagKind, best_fitting,
         builders::{
-            align, block_indent, dedent_to_root, embedded_root, empty_line, exact_line_breaks,
-            group, hard_line_break, host_frame, host_part, if_group_breaks, if_group_fits_on_line,
-            indent, line_suffix, literal_line_break, mark_as_root, prefix_align, soft_block_indent,
-            soft_line_break, soft_line_break_or_space, space, space_align, text, token,
+            align, block_indent, dedent, dedent_to_root, embedded_root, empty_line,
+            exact_line_breaks, group, hard_line_break, host_frame, host_part, if_group_breaks,
+            if_group_fits_on_line, indent, indent_if_group_breaks, line_suffix, literal_line_break,
+            mark_as_root, prefix_align, soft_block_indent, soft_line_break,
+            soft_line_break_or_space, space, space_align, text, token,
         },
         format_args,
         format_element::{
             Interned,
+            flat::FlatTag,
             flat::without_summaries,
-            tag::{Condition, Group},
+            tag::{Align, Condition, DedentMode, Group, LabelId, Prefix},
         },
         printer::PrintWidth,
         write,
@@ -1964,7 +2005,7 @@ mod tests {
         let printed = Printer::with_capacity(0, options.clone(), &[])
             .print(&document)
             .expect("Document to be valid");
-        // Every test checks the fast path of a group with a flat summary (the fits skip):
+        // Every test checks the fast paths of a group with a flat summary (the fits skip, `print_flat`):
         // printed again element by element, the output is the same
         let walked = without_summaries(|| Printer::with_capacity(0, options, &[]).print(&document))
             .expect("Document to be valid without flat summaries");
@@ -3479,6 +3520,343 @@ two lines`,
         let printed = Printer::with_capacity(0, options, &[]).print(&rewritten).unwrap();
 
         assert_eq!(printed.as_code(), "12345678\nb");
+    }
+
+    /// A flat group with a summary prints in one loop (`Printer::print_flat`):
+    /// the content left out when flat stays out, and the content printed when flat is printed.
+    #[test]
+    fn flat_group_prints_only_the_flat_conditional_content() {
+        let allocator = Allocator::default();
+        let content = test_format_with(|f| {
+            write!(
+                f,
+                [group(&format_args!(
+                    token("a"),
+                    if_group_breaks(&token("X")),
+                    if_group_fits_on_line(&token("Y")),
+                    soft_line_break_or_space(),
+                    token("b")
+                ))]
+            );
+        });
+
+        let printed = format_simple(&allocator, &content);
+
+        assert_eq!(printed.as_code(), "aY b");
+    }
+
+    /// A flat group with a summary notes its nested groups with an id as flat,
+    /// for the conditional content after it that refers to them.
+    #[test]
+    fn flat_group_notes_its_nested_group_ids() {
+        let allocator = Allocator::default();
+        let content = test_format_with(|f| {
+            let id = f.state().group_id("nested");
+            write!(
+                f,
+                [
+                    group(&format_args!(token("a"), group(&token("b")).with_group_id(Some(id)))),
+                    if_group_breaks(&token(" breaks")).with_group_id(Some(id)),
+                    if_group_fits_on_line(&token(" fits")).with_group_id(Some(id)),
+                ]
+            );
+        });
+
+        let printed = format_simple(&allocator, &content);
+
+        assert_eq!(printed.as_code(), "ab fits");
+    }
+
+    /// A `dedent` with no indention to drop still restores the one an enclosing `dedent` dropped (`end_dedent`),
+    /// so a group that holds one changes the indention of the lines after it: it has no flat summary
+    /// and prints element by element, as before.
+    #[test]
+    fn flat_group_with_a_nested_dedent_keeps_its_effect_on_the_indention() {
+        let allocator = Allocator::default();
+        let content = test_format_with(|f| {
+            write!(
+                f,
+                [indent(&format_args!(
+                    token("a"),
+                    hard_line_break(),
+                    dedent(&format_args!(
+                        group(&format_args!(token("b"), dedent(&dedent(&token("c"))))),
+                        hard_line_break(),
+                        token("d")
+                    ))
+                ))]
+            );
+        });
+
+        let printed = format_simple(&allocator, &content);
+
+        assert_eq!(printed.as_code(), "a\n  bc\n  d");
+    }
+
+    /// The same group with an id printed twice, the second time inside an `indent_if_group_breaks` on it:
+    /// its end tag undoes what its start tag did, whatever mode its group gets in between.
+    /// Expanded, then flat: the indent it pushed is popped, not left for the align's end to pop instead of its own.
+    #[test]
+    fn indent_if_group_breaks_pops_the_indent_it_pushed() {
+        let allocator = Allocator::default();
+        let content = test_format_with(|f| {
+            let id = f.state().group_id("g");
+            let reused = f.intern(&group(&token("123456789")).with_group_id(Some(id))).unwrap();
+            let reused = test_format_with(|f| f.write_element(reused.clone()));
+            write!(
+                f,
+                [
+                    group(&format_args!(
+                        token("x"),
+                        hard_line_break().without_expand_parent(),
+                        reused,
+                        group(&align(3, &indent_if_group_breaks(&reused, id))),
+                    )),
+                    hard_line_break(),
+                    token("z")
+                ]
+            );
+        });
+
+        let printed = format_simple_with_options(&allocator, &content, narrow_options());
+
+        assert_eq!(printed.as_code(), "x\n123456789123456789\nz");
+    }
+
+    /// Flat, then expanded: it pops nothing, as it pushed nothing (the enclosing indent stays).
+    #[test]
+    fn indent_if_group_breaks_pops_nothing_when_it_pushed_nothing() {
+        let allocator = Allocator::default();
+        let content = test_format_with(|f| {
+            let id = f.state().group_id("g");
+            let reused = f.intern(&group(&token("123456")).with_group_id(Some(id))).unwrap();
+            let reused = test_format_with(|f| f.write_element(reused.clone()));
+            write!(
+                f,
+                [indent(&format_args!(
+                    token("x"),
+                    hard_line_break(),
+                    reused,
+                    hard_line_break(),
+                    indent_if_group_breaks(&format_args!(token("abc"), reused), id),
+                    hard_line_break(),
+                    token("z")
+                ))]
+            );
+        });
+
+        let printed = format_simple_with_options(&allocator, &content, narrow_options());
+
+        assert_eq!(printed.as_code(), "x\n  123456\n  abc123456\n  z");
+    }
+
+    /// Unbalanced tags in a group with a flat summary: the normal path returns an error,
+    /// and a debug build stops `print_flat`, which would print them.
+    #[cfg(debug_assertions)]
+    #[test]
+    #[should_panic(expected = "in a group with a flat summary")]
+    fn flat_group_with_unbalanced_tags_panics_in_debug_builds() {
+        let allocator = Allocator::default();
+        let content = test_format_with(|f| {
+            f.write_element(FormatElement::Tag(Tag::StartGroup(Group::new())));
+            f.write_element(FormatElement::Tag(Tag::StartIndent));
+            f.write_element(FormatElement::token("x"));
+            f.write_element(FormatElement::Tag(Tag::EndAlign));
+            f.write_element(FormatElement::Tag(Tag::EndGroup));
+        });
+
+        format_simple(&allocator, &content);
+    }
+
+    /// A group expanded from outside after the printer analyzed it: a debug build stops it.
+    #[cfg(debug_assertions)]
+    #[test]
+    #[should_panic(expected = "after the printer analyzed the group")]
+    fn propagate_expand_after_printing_panics_in_debug_builds() {
+        let allocator = Allocator::default();
+        let mut state = FormatState::new(SimpleFormatContext::default(), &allocator);
+        let mut buffer = crate::Formatter::new(&mut state);
+        write!(buffer, [group(&format_args!(token("a"), soft_line_break_or_space(), token("b")))]);
+        let elements = buffer.into_vec();
+        Printer::with_capacity(0, narrow_options(), &[]).print(&elements).unwrap();
+
+        if let FormatElement::Tag(Tag::StartGroup(group)) = &elements[0] {
+            group.propagate_expand();
+        }
+    }
+
+    /// Each tag kind in a group, in a place where an effect that outlives the group shows
+    /// (an indent and a level dedent around it, a hard line after it):
+    /// a group holding a tag that `Tag::flat` lets into a summary gets one, and prints as it does without,
+    /// and a group holding one it keeps out gets none.
+    #[test]
+    fn every_tag_prints_with_a_flat_summary_as_without_or_keeps_the_group_from_one() {
+        struct TestLabel;
+        impl crate::format_element::tag::Label for TestLabel {
+            fn id(&self) -> u32 {
+                1
+            }
+            fn debug_name(&self) -> &'static str {
+                "test"
+            }
+        }
+        static PREFIX: &str = "> ";
+
+        let allocator = Allocator::default();
+        let state = FormatState::new(SimpleFormatContext::default(), &allocator);
+        let id = state.group_id("g");
+        let expanded = || Condition::new(PrintMode::Expanded);
+        // A start tag, the content it needs, and its end tag, for every tag kind
+        let samples = |kind: TagKind| -> Vec<(Tag, Vec<FormatElement<'static>>, Tag)> {
+            let entry = || FormatElement::Tag(Tag::StartEntry);
+            let end_entry = || FormatElement::Tag(Tag::EndEntry);
+            match kind {
+                TagKind::Indent => vec![(Tag::StartIndent, vec![], Tag::EndIndent)],
+                TagKind::Align => {
+                    vec![(
+                        Tag::StartAlign(Align::new(2.try_into().unwrap())),
+                        vec![],
+                        Tag::EndAlign,
+                    )]
+                }
+                TagKind::Prefix => {
+                    vec![(Tag::StartPrefix(Prefix::new(&PREFIX)), vec![], Tag::EndPrefix)]
+                }
+                // A level dedent nested in another drops nothing, and restores what the outer one dropped
+                TagKind::Dedent => vec![
+                    (
+                        Tag::StartDedent(DedentMode::Level),
+                        vec![
+                            FormatElement::Tag(Tag::StartDedent(DedentMode::Level)),
+                            FormatElement::token("x"),
+                            FormatElement::Tag(Tag::EndDedent(DedentMode::Level)),
+                        ],
+                        Tag::EndDedent(DedentMode::Level),
+                    ),
+                    (Tag::StartDedent(DedentMode::Root), vec![], Tag::EndDedent(DedentMode::Root)),
+                ],
+                TagKind::Group => vec![(Tag::StartGroup(Group::new()), vec![], Tag::EndGroup)],
+                TagKind::ConditionalContent => vec![
+                    (
+                        Tag::StartConditionalContent(Condition::new(PrintMode::Flat)),
+                        vec![FormatElement::token("x")],
+                        Tag::EndConditionalContent,
+                    ),
+                    (
+                        Tag::StartConditionalContent(expanded()),
+                        vec![FormatElement::token("x")],
+                        Tag::EndConditionalContent,
+                    ),
+                    (
+                        Tag::StartConditionalContent(expanded().with_group_id(Some(id))),
+                        vec![FormatElement::token("x")],
+                        Tag::EndConditionalContent,
+                    ),
+                ],
+                TagKind::IndentIfGroupBreaks => vec![(
+                    Tag::StartIndentIfGroupBreaks(id),
+                    vec![],
+                    Tag::EndIndentIfGroupBreaks(id),
+                )],
+                TagKind::Fill => vec![(
+                    Tag::StartFill,
+                    vec![entry(), FormatElement::token("x"), end_entry()],
+                    Tag::EndFill,
+                )],
+                TagKind::Entry => vec![(Tag::StartEntry, vec![], Tag::EndEntry)],
+                TagKind::LineSuffix => {
+                    vec![(
+                        Tag::StartLineSuffix,
+                        vec![FormatElement::token("//")],
+                        Tag::EndLineSuffix,
+                    )]
+                }
+                TagKind::Labelled => {
+                    vec![(Tag::StartLabelled(LabelId::of(TestLabel)), vec![], Tag::EndLabelled)]
+                }
+                TagKind::MarkAsRoot => vec![
+                    (Tag::StartMarkAsRoot(false), vec![], Tag::EndMarkAsRoot),
+                    (Tag::StartMarkAsRoot(true), vec![], Tag::EndMarkAsRoot),
+                ],
+                TagKind::HostFrame => vec![(Tag::StartHostFrame(0), vec![], Tag::EndHostFrame)],
+                TagKind::HostPart => vec![(Tag::StartHostPart(0), vec![], Tag::EndHostPart)],
+                // An element, not a tag
+                TagKind::TailwindClass => vec![],
+            }
+        };
+        let kinds = [
+            TagKind::Indent,
+            TagKind::Align,
+            TagKind::Prefix,
+            TagKind::Dedent,
+            TagKind::Group,
+            TagKind::ConditionalContent,
+            TagKind::IndentIfGroupBreaks,
+            TagKind::Fill,
+            TagKind::Entry,
+            TagKind::LineSuffix,
+            TagKind::Labelled,
+            TagKind::TailwindClass,
+            TagKind::MarkAsRoot,
+            TagKind::HostFrame,
+            TagKind::HostPart,
+        ];
+        let tag = FormatElement::Tag;
+        for (start, content, end) in kinds.into_iter().flat_map(samples) {
+            let summarized = |tag: &Tag| {
+                !matches!(
+                    tag.flat(),
+                    FlatTag::StartOpaque | FlatTag::EndLineSuffix | FlatTag::Unsupported
+                )
+            };
+            let expect_summary = summarized(&start) && summarized(&end);
+            let label = format!("{start:?} .. {end:?}");
+
+            let mut elements = vec![
+                tag(Tag::StartGroup(Group::new().with_id(Some(id)))),
+                FormatElement::token("g"),
+                tag(Tag::EndGroup),
+                FormatElement::Line(LineMode::Hard),
+                tag(Tag::StartIndent),
+                FormatElement::token("w"),
+                FormatElement::Line(LineMode::Hard),
+                tag(Tag::StartDedent(DedentMode::Level)),
+            ];
+            let index = elements.len();
+            elements.extend([
+                tag(Tag::StartGroup(Group::new())),
+                FormatElement::token("a"),
+                tag(start),
+                FormatElement::token("b"),
+                FormatElement::Line(LineMode::SoftOrSpace),
+            ]);
+            elements.extend(content);
+            elements.extend([
+                FormatElement::token("c"),
+                tag(end),
+                FormatElement::token("d"),
+                tag(Tag::EndGroup),
+                FormatElement::Line(LineMode::Hard),
+                FormatElement::token("z"),
+                tag(Tag::EndDedent(DedentMode::Level)),
+                tag(Tag::EndIndent),
+            ]);
+            let elements = ArenaVec::from_iter_in(elements, &&allocator);
+
+            let printed = Printer::with_capacity(0, narrow_options(), &[]).print(&elements);
+            let walked = without_summaries(|| {
+                Printer::with_capacity(0, narrow_options(), &[]).print(&elements)
+            });
+            assert_eq!(
+                printed.unwrap().as_code(),
+                walked.unwrap().as_code(),
+                "{label}: printed differently by the flat summary"
+            );
+            let FormatElement::Tag(Tag::StartGroup(group)) = &elements[index] else {
+                unreachable!()
+            };
+            assert_eq!(group.flat().is_some(), expect_summary, "{label}: the group's summary");
+        }
     }
 
     #[test]
