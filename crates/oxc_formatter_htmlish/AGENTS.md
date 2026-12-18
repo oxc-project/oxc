@@ -25,6 +25,10 @@ The dialects share rules of behavior, not output shapes:
    a hug breaks at its delimiters ("Interpolations"), a part no formatter stands behind prints as written, the print width decides where a line can break
 3. An output shape is shared with another dialect (`uniform-rule (same construct, same output: HTML's …)`) only where both compilers read the construct alike
    (FORMATTER_POLICY.md (3)); where they read it otherwise, the dialect's own reading decides, then its Prettier plugin's output
+4. The compiler is its latest stable release (the oracle, oxc-htmlish-parser's AGENTS.md), and the output reads as the input does
+   in every older release the dialect still formats for, not in the oracle's only: no two tokens are glued into one that one of them reads otherwise.
+   Angular's are its active and LTS releases ("What Angular reads"); Svelte formats for Svelte 5 only ("What Svelte reads"), Astro for Astro 7 only (`@astrojs/compiler-rs`);
+   Vue names none, so its oracle alone decides
 
 ### Preprocess
 
@@ -156,9 +160,8 @@ A Vue release reading more of the text adds a row here, and its rule.
 The output parses to the input's template AST, its expressions and i18n messages included.
 The oracle is the latest stable `@angular/compiler`'s `parseTemplate`, spans aside:
 oxc-htmlish-parser's `tasks/differential` pins it (`probe.ts angular <source>`; its AGENTS.md "The one rule" names the version).
-The output reads as the input does in every release Angular still supports (active and LTS), not in the oracle's only:
-no two tokens are glued into one that another release reads otherwise,
-so `- -a` prints `-(-a)`, never `--a`, which 22.2 reads as two negations and 22.3 as a decrement
+Its older releases ("Dialects" (4)) are the ones Angular still supports (active and LTS):
+`- -a` prints `-(-a)`, never `--a`, which 22.2 reads as two negations and 22.3 as a decrement
 (apps/oxfmt's `conformance/fixtures/js-in-angular/update-formatted.component.html`).
 The formatter cannot see `preserveWhitespaces` (a component's, the app's, or `ngPreserveWhitespaces`), so a whitespace change must render the same under both:
 
