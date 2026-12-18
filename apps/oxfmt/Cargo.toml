@@ -80,7 +80,11 @@ mimalloc-safe = { workspace = true, optional = true, features = [
   "local_dynamic_tls",
 ] }
 
-[target.'cfg(all(target_os = "linux", target_arch = "aarch64"))'.dependencies]
+# `no_opt_arch` prevents mimalloc from building with `-march=armv8.1-a` (fast LSE atomics),
+# which crashes with SIGILL on ARMv8.0-A CPUs (e.g. Cortex-A53/A73).
+# Android must be covered alongside Linux: `@oxfmt/binding-android-arm64` ships to
+# ARMv8.0-A-only devices (e.g. Exynos 9610).
+[target.'cfg(all(target_arch = "aarch64", any(target_os = "linux", target_os = "android")))'.dependencies]
 mimalloc-safe = { workspace = true, optional = true, features = [
   "skip_collect_on_exit",
   "local_dynamic_tls",
