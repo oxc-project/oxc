@@ -62,7 +62,7 @@ pub fn write_template<'a>(t: &'a Tree<'a>, skip: usize, f: &mut HtmlishFormatter
     match s.dispatch(part, f) {
         // The JS holds this host's markup at its holes (`host_part`)
         Ok(Some(ir)) => write!(f, group(&host_frame(&format_ir(ir)))),
-        Ok(None) => write!(f, text(Span::new(start(t, first), end(t, last)).slice(source))),
+        Ok(None) => write!(f, text(Span::new(t[first].span.start, t[last].span.end).slice(source))),
         Err(err) => f.context_mut().set_syntax_error(err),
     }
 }
@@ -217,9 +217,9 @@ fn node<'a>(t: &'a Tree<'a>, id: NodeId, s: &mut JsText<'a>, f: &mut HtmlishForm
         }
         // `{`, `}`, `<`, `>`, which JSX reads as syntax, masked
         NodeKind::Text(_) => {
-            s.anchor(start(t, id));
+            s.anchor(t[id].span.start);
             s.mask(t.text(id).trim_ascii(), &['{', '}', '<', '>']);
-            s.anchor(end(t, id));
+            s.anchor(t[id].span.end);
         }
         // A comment of one line reads as a word in a text, as JSX's printer lays out one in `prettier-plugin-astro`
         NodeKind::Comment(_) if in_text(t, id) => s.mask_all(t[id].span),
@@ -241,8 +241,11 @@ fn in_text(t: &Tree<'_>, id: NodeId) -> bool {
     let text_on_line = |neighbor: Option<NodeId>, before: bool| {
         neighbor.is_some_and(|other| {
             t.is_text(other) && {
-                let (from, to) =
-                    if before { (end(t, other), span.start) } else { (span.end, start(t, other)) };
+                let (from, to) = if before {
+                    (t[other].span.end, span.start)
+                } else {
+                    (span.end, t[other].span.start)
+                };
                 from <= to && t.line_breaks(from, to) == 0
             }
         })
@@ -340,17 +343,17 @@ fn list<'a>(
     let is_text = |id: Option<NodeId>| id.is_some_and(|id| t.is_text(id));
     let mut prev: Option<NodeId> = None;
     for child in kids {
-        let at = prev.map_or(from, |prev| end(t, prev));
+        let at = prev.map_or(from, |prev| t[prev].span.end);
         if raw && (is_text(prev) || is_text(Some(child))) {
-            raw_gap(t, at, start(t, child), s);
+            raw_gap(t, at, t[child].span.start, s);
         } else {
-            gap(t, at, start(t, child), t[child].leading_sensitive, s);
+            gap(t, at, t[child].span.start, t[child].leading_sensitive, s);
         }
         node(t, child, s, f);
         prev = Some(child);
     }
     if let Some(last) = prev {
-        let at = end(t, last);
+        let at = t[last].span.end;
         if raw && is_text(Some(last)) {
             raw_gap(t, at, to, s);
         } else if t.renders_trailing_space(last) && t.line_breaks(at, to) == 0 {
@@ -380,18 +383,4 @@ fn gap(t: &Tree<'_>, from: u32, to: u32, sensitive: bool, s: &mut JsText<'_>) {
         0 | 1 => "\n",
         _ => "\n\n",
     });
-}
-
-fn start(t: &Tree<'_>, id: NodeId) -> u32 {
-    match t.kind(id) {
-        NodeKind::Text(text) => text.content.start,
-        _ => t[id].span.start,
-    }
-}
-
-fn end(t: &Tree<'_>, id: NodeId) -> u32 {
-    match t.kind(id) {
-        NodeKind::Text(text) => text.content.end,
-        _ => t[id].span.end,
-    }
 }
