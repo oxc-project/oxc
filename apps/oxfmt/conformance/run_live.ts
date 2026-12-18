@@ -122,6 +122,11 @@ const categories: Category[] = [
         resolveFilePath: (name) => name.replace("/input.html", ".svelte"),
       },
     ],
+    // A component library dense with Tailwind classes, and an app's components
+    projects: [
+      { dir: join(EXTERNALS_DIR, "shadcn-svelte"), ext: ".svelte" },
+      { dir: join(EXTERNALS_DIR, "appwrite-console"), ext: ".svelte" },
+    ],
     optionSets: [
       { printWidth: 80, svelte: {} },
       {

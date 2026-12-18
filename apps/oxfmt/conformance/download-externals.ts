@@ -38,6 +38,18 @@ export const sources = [
     repo: "sveltejs/prettier-plugin-svelte/test/formatting/samples",
     version: `prettier-plugin-svelte@${pkg.dependencies["prettier-plugin-svelte"]}`,
   },
+  // At rsvelte's corpus commits (baseballyama/rsvelte `corpus/_registry/sources.json`), whose formatter matches the plugin on them:
+  // a Svelte 5 component library (snippets, `bind:`, spreads, Tailwind), and an app's components (`on:`, `style:`, `<style>`, `{#await}`, `<svelte:*>`)
+  {
+    name: "shadcn-svelte",
+    repo: "huntabyte/shadcn-svelte/docs/src/lib/registry/ui",
+    version: "dabbd4c00fbca1feef29a2a155b2eecf6bb4ea7a",
+  },
+  {
+    name: "appwrite-console",
+    repo: "appwrite/console/src/lib/components",
+    version: "95d2265c7802723a4908e004a1e4d209c163d7b6",
+  },
   // astro
   {
     name: "plugin-astro",

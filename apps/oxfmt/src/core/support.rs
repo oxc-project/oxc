@@ -381,6 +381,7 @@ fn html_variant(file_name: &str, ext: &str) -> Option<HtmlishVariant> {
         "xhtml" | "xht" => Some(HtmlishVariant::Xhtml),
         "vue" => Some(HtmlishVariant::Vue),
         "astro" => Some(HtmlishVariant::Astro),
+        "svelte" => Some(HtmlishVariant::Svelte),
         _ => None,
     }
 }

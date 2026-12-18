@@ -69,6 +69,36 @@ export type SortOrderConfig = "asc" | "desc";
 export type SortPackageJsonUserConfig = boolean | SortPackageJsonConfig;
 export type SortTailwindcssUserConfig = boolean | SortTailwindcssConfig;
 export type SvelteUserConfig = boolean | SvelteConfig;
+/**
+ * `svelte.sortOrder`: `prettier-plugin-svelte`'s `svelteSortOrder` choices,
+ * the four sections in an order, or `none` to keep the order written.
+ */
+export type SvelteSortOrderConfig =
+  | "options-scripts-markup-styles"
+  | "options-scripts-styles-markup"
+  | "options-markup-styles-scripts"
+  | "options-markup-scripts-styles"
+  | "options-styles-markup-scripts"
+  | "options-styles-scripts-markup"
+  | "scripts-options-markup-styles"
+  | "scripts-options-styles-markup"
+  | "markup-options-styles-scripts"
+  | "markup-options-scripts-styles"
+  | "styles-options-markup-scripts"
+  | "styles-options-scripts-markup"
+  | "scripts-markup-options-styles"
+  | "scripts-styles-options-markup"
+  | "markup-styles-options-scripts"
+  | "markup-scripts-options-styles"
+  | "styles-markup-options-scripts"
+  | "styles-scripts-options-markup"
+  | "scripts-markup-styles-options"
+  | "scripts-styles-markup-options"
+  | "markup-styles-scripts-options"
+  | "markup-scripts-styles-options"
+  | "styles-markup-scripts-options"
+  | "styles-scripts-markup-options"
+  | "none";
 export type TrailingCommaConfig = "all" | "es5" | "none";
 
 /**
@@ -980,12 +1010,12 @@ export interface SvelteConfig {
    */
   indentScriptAndStyle?: boolean;
   /**
-   * The order in which Svelte component sections are printed.
-   * Join `options`, `scripts`, `markup`, `styles` with `-` in the desired order,
-   * or use `none` to keep the original order.
+   * The order in which Svelte component sections are printed:
+   * `options`, `scripts`, `markup` and `styles` joined with `-` in the desired order,
+   * or `none` to keep the original order.
    *
    * - Default: `"options-scripts-markup-styles"`
    */
-  sortOrder?: string;
+  sortOrder?: SvelteSortOrderConfig;
   [k: string]: unknown;
 }

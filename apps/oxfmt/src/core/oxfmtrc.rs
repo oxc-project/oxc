@@ -970,16 +970,48 @@ impl SvelteUserConfig {
     }
 }
 
+/// `svelte.sortOrder`: `prettier-plugin-svelte`'s `svelteSortOrder` choices,
+/// the four sections in an order, or `none` to keep the order written.
+#[derive(Debug, Clone, Copy, Deserialize, Serialize, JsonSchema)]
+#[serde(rename_all = "kebab-case")]
+pub enum SvelteSortOrderConfig {
+    OptionsScriptsMarkupStyles,
+    OptionsScriptsStylesMarkup,
+    OptionsMarkupStylesScripts,
+    OptionsMarkupScriptsStyles,
+    OptionsStylesMarkupScripts,
+    OptionsStylesScriptsMarkup,
+    ScriptsOptionsMarkupStyles,
+    ScriptsOptionsStylesMarkup,
+    MarkupOptionsStylesScripts,
+    MarkupOptionsScriptsStyles,
+    StylesOptionsMarkupScripts,
+    StylesOptionsScriptsMarkup,
+    ScriptsMarkupOptionsStyles,
+    ScriptsStylesOptionsMarkup,
+    MarkupStylesOptionsScripts,
+    MarkupScriptsOptionsStyles,
+    StylesMarkupOptionsScripts,
+    StylesScriptsOptionsMarkup,
+    ScriptsMarkupStylesOptions,
+    ScriptsStylesMarkupOptions,
+    MarkupStylesScriptsOptions,
+    MarkupScriptsStylesOptions,
+    StylesMarkupScriptsOptions,
+    StylesScriptsMarkupOptions,
+    None,
+}
+
 #[derive(Debug, Clone, Default, Deserialize, Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase", default)]
 pub struct SvelteConfig {
-    /// The order in which Svelte component sections are printed.
-    /// Join `options`, `scripts`, `markup`, `styles` with `-` in the desired order,
-    /// or use `none` to keep the original order.
+    /// The order in which Svelte component sections are printed:
+    /// `options`, `scripts`, `markup` and `styles` joined with `-` in the desired order,
+    /// or `none` to keep the original order.
     ///
     /// - Default: `"options-scripts-markup-styles"`
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub sort_order: Option<String>,
+    pub sort_order: Option<SvelteSortOrderConfig>,
     /// Whether to allow attribute shorthand if attribute name and expression are the same.
     ///
     /// - Default: `true`
