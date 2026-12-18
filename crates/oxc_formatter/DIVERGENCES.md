@@ -421,7 +421,7 @@ Prettier attaches the comment as the next statement's leading and measures its b
 ## paren-comment-fixpoint
 
 - Why: invariant (prettier/prettier#19893, prettier/prettier#19894, prettier/prettier#19930, prettier/prettier#19956)
-- Pin: `tests/fixtures/ts/semicolons/trailing-comments-parens.ts`, `tests/fixtures/ts/semicolons/trailing-comments-class-members.ts`, `tests/fixtures/js/sequence-expression/leading-comment-in-first-element-parens.js`, `tests/fixtures/js/conditional/alternate-paren-comment.js`, `tests/fixtures/ts/conditional-type/alternate-paren-comment.ts`
+- Pin: `tests/fixtures/ts/semicolons/trailing-comments-parens.ts`, `tests/fixtures/ts/semicolons/trailing-comments-class-members.ts`, `tests/fixtures/js/sequence-expression/leading-comment-in-first-element-parens.js`, `tests/fixtures/js/conditional/alternate-paren-comment.js`, `tests/fixtures/ts/conditional-type/alternate-paren-comment.ts`, `tests/fixtures/js/comments/right-edge-paren-comment.js`, `tests/fixtures/js/jsx/container-right-edge-paren-comment.jsx`, `tests/fixtures/js/comments/logical.js`
 
 Comment placements printing Prettier's second-pass fixpoint directly, where the pin's output is not a fixpoint:
 
@@ -430,23 +430,51 @@ Comment placements printing Prettier's second-pass fixpoint directly, where the 
 parenthesized = (someValue /* c1 */);
 asiLeaf = (someValue /* c2 */)
 const arrowPlainBody = (a) => (b /* c3 */);
+sum = a + (
+  b // c4
+);
+<p>
+  {ok ? b : (
+    c // c5
+  )}
+</p>;
 
 // ours
 parenthesized = someValue; /* c1 */
 asiLeaf = someValue; /* c2 */
 const arrowPlainBody = (a) => b; /* c3 */
+sum = a + b; // c4
+<p>
+  {
+    ok ? b : c // c5
+  }
+</p>;
 
 // prettier (first pass; its second pass produces ours)
 parenthesized = someValue /* c1 */;
 asiLeaf = someValue /* c2 */;
 const arrowPlainBody = (a) => b /* c3 */;
+sum =
+  a +
+  b; // c4
+<p>
+  {ok
+    ? b
+    : c // c5
+  }
+</p>;
 ```
 
 - A trailing comment inside a statement's dropped parentheses moves behind the `;`, including the chain-leaf shapes prettier/prettier#19893 left out
 - The chain passes through arrow expression bodies, and a dropped `)` counts as the terminator even without a source `;`
   - Prettier moves it on the first pass for an assignment chain, a sequence and a block-bodied arrow (prettier/prettier#19893, #19930, #19956), not for a plain leaf or an expression body; ours is one uniform rule
-- The walk stops where the comment stays inside re-added parens (sequence, assignment, JSX); conditional bodies move
+- The walk goes down the right edge: assignment right-hand sides, arrow expression bodies, conditional alternates, binary and logical right operands
+  - It stops where the comment stays inside re-added parens (an arrow's sequence, assignment or JSX body, a JSX right operand, a conditional printed as a JSX chain, a JSDoc cast)
+  - Outside a statement, a node printing parens of its own keeps the comment inside them (`!!(a & (b /* c */))`)
   - Prettier keeps a conditional body's comment inside its parens since 3.10 (`(a) => (a ? b : c /* c */)`, a fixpoint there); ours keeps the one rule
+- Outside a statement too (a call argument, a JSX container, an embedded expression's root laid out as one), such a comment prints after the whole expression on the first pass
+  - Prettier prints a line comment there inside the groups on the edge, which break on the first pass only (`sum` and `c5` above, and `foo(a + (b // c` + break + `), 1)`, `{() => (x // c` + break + `)}`)
+  - A JSX container breaks around the expression, as for a comment after it
 - Applied at every semicolon-terminated site: expression statements, export defaults, variable declarations, class property values, return arguments
 - A class member's same-line comment moves even when an own-line comment sits between it and the `;` (the pinned Prettier cancels the move on its first pass, then moves on its second — the `dmixed` pin); the own-line one defers to the next element, like statements
   - Prettier 3.10 pulls that own-line comment onto the next member's line (`/* own line */ e = 5;`), changing its line
