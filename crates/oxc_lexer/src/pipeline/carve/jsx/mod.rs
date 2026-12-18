@@ -15,6 +15,7 @@ use crate::pipeline::{
 };
 
 use super::{
+    Front,
     comments::{
         html_close_comment_at, html_open_comment_at, lex_comment_at, lex_html_close_comment,
         lex_html_open_comment,
@@ -24,6 +25,7 @@ use super::{
         lex_jsx_attribute_string, lex_slash, lex_string, lex_template_segment, mark_token,
         skip_unicode_brace_escape,
     },
+    with_ready,
 };
 
 mod angle_brackets;
@@ -78,7 +80,12 @@ enum JsxFrameKind {
 
 /// JSX-aware carve: JS, tag and text modes over one stack of open frames.
 #[cpu_multiversion]
-pub(super) fn carve_jsx(lex: Lex, state: &mut LexState, cpu: impl Cpu) {
+pub(in crate::pipeline) fn carve_jsx<F: Front>(
+    lex: Lex,
+    state: &mut LexState,
+    front: &mut F,
+    cpu: impl Cpu,
+) {
     let LexState { lanes, disambiguate, jsx_stack, diag_suppress, .. } = state;
     jsx_stack.clear();
     let mut carve = JsxCarve {
@@ -89,11 +96,12 @@ pub(super) fn carve_jsx(lex: Lex, state: &mut LexState, cpu: impl Cpu) {
         disambiguate,
         diag_suppress,
         stack: jsx_stack,
+        front,
         mode: JsxMode::Js,
         text_start: 0,
         html_close: false,
     };
-    let mut i = lex_hashbang(lex.src, lex.bitmaps.token_start, lex.kinds, cpu);
+    let mut i = lex_hashbang(lex.src, lex.bitmaps.token_start, lex.kinds, carve.front, cpu);
     while let Some(next) = carve.step(i, cpu) {
         i = next;
     }
@@ -101,7 +109,7 @@ pub(super) fn carve_jsx(lex: Lex, state: &mut LexState, cpu: impl Cpu) {
 }
 
 /// The JSX carve between stops: what it writes, the frames open around it and its mode.
-struct JsxCarve<'a> {
+struct JsxCarve<'a, F: Front> {
     lex: Lex<'a>,
     /// Copies of the bitmaps and options in lex, so each stop doesn't load them again.
     bitmaps: Bitmaps<'a>,
@@ -110,6 +118,7 @@ struct JsxCarve<'a> {
     disambiguate: &'a mut DisambiguateState,
     diag_suppress: &'a mut Vec<(u32, u32)>,
     stack: &'a mut Vec<JsxFrame>,
+    front: &'a mut F,
     mode: JsxMode,
     /// Where the text run being lexed in text mode starts.
     text_start: usize,
@@ -117,7 +126,7 @@ struct JsxCarve<'a> {
     html_close: bool,
 }
 
-impl JsxCarve<'_> {
+impl<F: Front> JsxCarve<'_, F> {
     /// Carve from i to the next stop of the current mode; None once the source is done.
     #[cpu_multiversion]
     #[inline(always)]
@@ -142,15 +151,18 @@ impl JsxCarve<'_> {
         let s = match (in_brace, self.html_close) {
             (true, false) => find(src, i, OPENER_JSX7_BYTES, cpu),
             (true, true) => find(src, i, OPENER8_BYTES, cpu),
-            (false, false) => find(src, i, OPENER_JSX5_BYTES, cpu),
+            (false, false) => {
+                self.front.next_stop(i).unwrap_or_else(|| find(src, i, OPENER_JSX5_BYTES, cpu))
+            }
             (false, true) => find(src, i, OPENER_BYTES, cpu),
         };
         if s >= src.len() {
             return None;
         }
+        self.front.ready(s + 1);
         let c = src[s];
         Some(match c {
-            b'"' | b'\'' => lex_string(src, token_start, kinds, s, c, self.lanes, cpu),
+            b'"' | b'\'' => lex_string(src, token_start, kinds, s, c, self.lanes, self.front, cpu),
             b'`' => self.template(s, TokenKind::TemplateHead, TokenKind::TemplateNoSub, cpu),
             b'{' if is_unicode_escape_brace(src, s, cpu) => skip_unicode_brace_escape(src, s, cpu),
             b'{' => {
@@ -160,11 +172,11 @@ impl JsxCarve<'_> {
                 s + 1
             }
             b'}' => self.close_brace(s, cpu),
-            b'/' => lex_slash(self.lex, s, self.lanes, self.disambiguate, cpu),
+            b'/' => lex_slash(self.lex, s, self.lanes, self.disambiguate, self.front, cpu),
             b'<' => self.js_less_than(s, cpu),
             // Only a script's finder stops here: Annex B B.1.3 HTML close comments.
             b'>' if html_close_comment_at(src, s, module, cpu) => {
-                lex_html_close_comment(src, token_start, kinds, op_char, s, self.lanes)
+                lex_html_close_comment(src, token_start, kinds, op_char, s, self.lanes, self.front)
             }
             _ => s + 1,
         })
@@ -181,7 +193,16 @@ impl JsxCarve<'_> {
         if c1 == b'!' && html_open_comment_at(src, s, module, cpu) {
             // Annex B B.1.1: the goal, not the JSX setting, decides.
             self.html_close = !module;
-            return lex_html_open_comment(src, token_start, kinds, op_char, s, module, self.lanes);
+            return lex_html_open_comment(
+                src,
+                token_start,
+                kinds,
+                op_char,
+                s,
+                module,
+                self.lanes,
+                self.front,
+            );
         }
         if c1 == b'<' {
             // A shift: skip both, or the second < would read the first as an operand preceder.
@@ -191,7 +212,8 @@ impl JsxCarve<'_> {
             // Comparisons like a<=b and a<5 are left for coalesce.
             return s + 1;
         }
-        if !self.disambiguate.not_operator_position(self.lex, s, cpu) {
+        let (lex, disambiguate) = (self.lex, &mut *self.disambiguate);
+        if !with_ready(self.front, |ready| disambiguate.not_operator_position(lex, s, ready, cpu)) {
             // In operator position: a less-than.
             return s + 1;
         }
@@ -201,7 +223,7 @@ impl JsxCarve<'_> {
         // A fragment or element, unless tsx reads a type-parameter list, which stays a less-than.
         if name_byte == b'>'
             || (is_id_start(name_byte, cpu)
-                && jsx_over_type_params(self.lex, s, name_pos, self.disambiguate, cpu))
+                && jsx_over_type_params(self.lex, s, name_pos, self.disambiguate, self.front, cpu))
         {
             self.open_tag(s, name_pos, cpu);
         }
@@ -232,8 +254,17 @@ impl JsxCarve<'_> {
     fn template(&mut self, s: usize, head: TokenKind, flat: TokenKind, cpu: impl Cpu) -> usize {
         let Lex { src, kinds, .. } = self.lex;
         let token_start = self.bitmaps.token_start;
-        let (end, opened) =
-            lex_template_segment(src, token_start, kinds, s, head, flat, self.lanes, cpu);
+        let (end, opened) = lex_template_segment(
+            src,
+            token_start,
+            kinds,
+            s,
+            head,
+            flat,
+            self.lanes,
+            self.front,
+            cpu,
+        );
         if opened {
             self.open(JsxFrameKind::TemplateSub, s, 0);
         }
@@ -249,6 +280,7 @@ impl JsxCarve<'_> {
         if s >= src.len() {
             return None;
         }
+        self.front.ready(s + 1);
         // Tag and attribute names that spell keywords stay identifiers.
         if s > i {
             keyword_initial.clear_range(i, s - 1, cpu);
@@ -264,14 +296,14 @@ impl JsxCarve<'_> {
         }
         // A tsx type-argument list on the element name ends in a > that keeps the tag open.
         if self.options.ts && c == b'<' {
-            let p = lex_type_arguments(self.lex, s, self.lanes, cpu);
+            let p = lex_type_arguments(self.lex, s, self.lanes, self.front, cpu);
             // Later passes can still report from inside the run, so its diagnostics are dropped.
             self.diag_suppress.push((s as u32, p as u32));
             return Some(p);
         }
         Some(match c {
             b'"' | b'\'' => {
-                lex_jsx_attribute_string(src, token_start, kinds, s, c, self.lanes, cpu)
+                lex_jsx_attribute_string(src, token_start, kinds, s, c, self.lanes, self.front, cpu)
             }
             b'{' => {
                 self.open(JsxFrameKind::Container, s, 0);
@@ -300,7 +332,7 @@ impl JsxCarve<'_> {
         let Bitmaps { token_start, op_char, .. } = self.bitmaps;
         let d = if s + 1 < src.len() { src[s + 1] } else { 0 };
         if d == b'*' || d == b'/' {
-            return lex_comment_at(src, token_start, kinds, s, self.lanes, cpu);
+            return lex_comment_at(src, token_start, kinds, s, self.lanes, self.front, cpu);
         }
         let gt = if d == b'>' {
             s + 1
@@ -312,6 +344,7 @@ impl JsxCarve<'_> {
             }
             w
         };
+        self.front.ready(gt + 1);
         // Carve the comments between the / and the >, since the carve resumes past the >.
         self.lex_comments(s + 1, gt, cpu);
         jsx_punct(kinds, op_char, gt, TokenKind::JsxTagEnd, cpu);
@@ -328,20 +361,22 @@ impl JsxCarve<'_> {
         let start = self.text_start;
         if run_end > start {
             // One text token for the run, its start byte cleared of everything coalesce reads.
+            self.front.ready(start + 1);
             token_start.set(start, cpu);
             op_char.clear(start, cpu);
             digit.clear(start, cpu);
             dot.clear(start, cpu);
             keyword_initial.clear(start, cpu);
-            mark_token(token_start, kinds, start, run_end, TokenKind::JsxText, cpu);
+            mark_token(token_start, kinds, start, run_end, TokenKind::JsxText, self.front, cpu);
         }
         if s >= src.len() {
             return None;
         }
+        self.front.ready(s + 1);
         Some(match src[s] {
             b'{' => {
                 if is_unicode_escape_brace(src, s, cpu) {
-                    restore_escaped_container(src, token_start, word, kinds, s);
+                    restore_escaped_container(src, token_start, word, kinds, s, self.front);
                 }
                 self.open(JsxFrameKind::Container, s, 0);
                 s + 1
@@ -394,10 +429,11 @@ impl JsxCarve<'_> {
         let mut gt = slash + 1;
         loop {
             gt = find(src, gt, [b'>', b'/'], cpu);
+            self.front.ready(gt + 1);
             if gt >= src.len() || src[gt] == b'>' {
                 break;
             }
-            gt = lex_comment_at(src, token_start, kinds, gt, self.lanes, cpu);
+            gt = lex_comment_at(src, token_start, kinds, gt, self.lanes, self.front, cpu);
         }
         if gt > slash + 1 {
             keyword_initial.clear_range(slash + 1, gt - 1, cpu);
@@ -433,7 +469,15 @@ impl JsxCarve<'_> {
         let Lex { src, kinds, .. } = self.lex;
         let mut q = from;
         while q < to {
-            q = lex_comment_at(src, self.bitmaps.token_start, kinds, q, self.lanes, cpu);
+            q = lex_comment_at(
+                src,
+                self.bitmaps.token_start,
+                kinds,
+                q,
+                self.lanes,
+                self.front,
+                cpu,
+            );
         }
     }
 
@@ -499,18 +543,20 @@ fn restore_escaped_container(
     word: Bitmap,
     kinds: Kinds,
     s: usize,
+    front: &mut impl Front,
 ) {
     let cpu = BASELINE;
     token_start.set(s, cpu);
     let mut i = s + 1;
     if word.get(i, cpu) {
         token_start.set(i, cpu);
-        i = word.next0(i, src.len(), cpu);
+        i = word.next0_ready(i, src.len(), |x| front.ready(x), cpu);
     }
     if src[i] == b'\\' && src[i + 1] == b'u' {
         token_start.set(i, cpu);
         kinds.set(i, TokenKind::IdentEscaped);
         i = scan_ident_esc(src, i, cpu);
+        front.ready(i);
     }
     if src[i] == b'}' {
         token_start.set(i, cpu);

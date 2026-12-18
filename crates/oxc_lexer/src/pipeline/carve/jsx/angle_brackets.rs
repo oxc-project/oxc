@@ -14,8 +14,10 @@ use crate::pipeline::{
 
 use super::{
     super::{
+        Front,
         comments::lex_comment_at,
         common::{OPENER_BYTES, OPENER8_BYTES, Substitutions, lex_string},
+        with_ready,
     },
     jsx_punct,
     names::jsx_skip_trivia_fast,
@@ -35,15 +37,18 @@ pub(super) fn jsx_over_type_params(
     lt: usize,
     name_pos: usize,
     disambiguate: &mut DisambiguateState,
+    front: &mut impl Front,
     cpu: impl Cpu,
 ) -> bool {
     if !lex.options.ts {
         return true;
     }
-    match ts_angle_verdict(lex.src, name_pos, lex.bitmaps.word, cpu) {
+    match ts_angle_verdict(lex.src, name_pos, lex.bitmaps.word, front, cpu) {
         AngleVerdict::TypeParams => false,
         AngleVerdict::Jsx => true,
-        AngleVerdict::Ambiguous => disambiguate.jsx_over_generic(lex, lt, cpu),
+        AngleVerdict::Ambiguous => {
+            with_ready(front, |ready| disambiguate.jsx_over_generic(lex, lt, ready, cpu))
+        }
     }
 }
 
@@ -51,7 +56,13 @@ pub(super) fn jsx_over_type_params(
 #[cpu_multiversion]
 #[cold]
 #[inline(never)]
-pub(super) fn lex_type_arguments(lex: Lex, s: usize, lanes: &mut Lanes, cpu: impl Cpu) -> usize {
+pub(super) fn lex_type_arguments(
+    lex: Lex,
+    s: usize,
+    lanes: &mut Lanes,
+    front: &mut impl Front,
+    cpu: impl Cpu,
+) -> usize {
     let Lex { src, bitmaps, kinds, .. } = lex;
     let Bitmaps { token_start, op_char, .. } = *bitmaps;
     jsx_punct(kinds, op_char, s, TokenKind::Lt, cpu);
@@ -68,6 +79,7 @@ pub(super) fn lex_type_arguments(lex: Lex, s: usize, lanes: &mut Lanes, cpu: imp
         if q >= src.len() {
             return src.len();
         }
+        front.ready(q + 1);
         p = match src[q] {
             b'<' => {
                 depth += 1;
@@ -82,15 +94,17 @@ pub(super) fn lex_type_arguments(lex: Lex, s: usize, lanes: &mut Lanes, cpu: imp
                 }
                 q + 1
             }
-            b'"' | b'\'' => lex_string(src, token_start, kinds, q, src[q], lanes, cpu),
-            b'`' => subs.lex_template(src, token_start, kinds, q, lanes, cpu),
+            b'"' | b'\'' => lex_string(src, token_start, kinds, q, src[q], lanes, front, cpu),
+            b'`' => subs.lex_template(src, token_start, kinds, q, lanes, front, cpu),
             b'{' if !subs.is_empty() => {
                 subs.open_brace();
                 q + 1
             }
-            b'}' if !subs.is_empty() => subs.close_brace(src, token_start, kinds, q, lanes, cpu),
+            b'}' if !subs.is_empty() => {
+                subs.close_brace(src, token_start, kinds, q, lanes, front, cpu)
+            }
             // A comment is trivia, and a lone slash cannot start a type.
-            b'/' => lex_comment_at(src, token_start, kinds, q, lanes, cpu),
+            b'/' => lex_comment_at(src, token_start, kinds, q, lanes, front, cpu),
             _ => q + 1,
         };
     }
@@ -106,12 +120,18 @@ pub(super) fn lex_type_arguments(lex: Lex, s: usize, lanes: &mut Lanes, cpu: imp
 /// Identifier runs come off the `word` bitmap, not `is_word` on the raw
 /// byte. `is_word` accepts every byte >= 0x80, so non-ASCII whitespace in
 /// the head glued into the first identifier and hid the signal; `misc_pre`
-/// has already cleared `word` across Unicode whitespace by the time
-/// `carve_jsx` runs, so the corrected run is free to read and no byte has to
+/// has already cleared `word` across Unicode whitespace wherever `carve_jsx`
+/// reads it, so the corrected run is free to read and no byte has to
 /// be re-scanned for a leading 0x80.
 #[cpu_multiversion]
 #[inline]
-fn ts_angle_verdict(src: Source, t: usize, word: Bitmap, cpu: impl Cpu) -> AngleVerdict {
+fn ts_angle_verdict(
+    src: Source,
+    t: usize,
+    word: Bitmap,
+    front: &mut impl Front,
+    cpu: impl Cpu,
+) -> AngleVerdict {
     let mut p = t;
     // optional `const` type-parameter modifier: `<const T,>`. Like any modifier it must stay
     // on the line of its parameter; a comment between them is fine.
@@ -126,8 +146,9 @@ fn ts_angle_verdict(src: Source, t: usize, word: Bitmap, cpu: impl Cpu) -> Angle
             p = qq; // `const` was a modifier; advance to the real param
         }
     }
-    while p < src.len() && word.get(p, cpu) {
-        p += 1; // first type-parameter identifier
+    if p < src.len() {
+        // Past the first type-parameter identifier.
+        p = word.next0_ready(p, src.len(), |x| front.ready(x), cpu);
     }
     // The signal may sit behind whitespace (Unicode too) or a comment: `<T /*c*/ extends U>`.
     p = jsx_skip_trivia_fast(src, p, cpu);
@@ -149,7 +170,10 @@ fn ts_angle_verdict(src: Source, t: usize, word: Bitmap, cpu: impl Cpu) -> Angle
     }
     // `extends` is also a legal JSX attribute name; it signals a generic only
     // as a full word not followed by `=` (attr value) or `>` (boolean attr).
-    if src.len() - p >= 7 && &src[p..p + 7] == b"extends" && !word.get(p + 7, cpu) {
+    if src.len() - p >= 7
+        && &src[p..p + 7] == b"extends"
+        && word.next0_ready(p + 7, src.len(), |x| front.ready(x), cpu) == p + 7
+    {
         let qq = jsx_skip_trivia_fast(src, p + 7, cpu);
         let d = if qq < src.len() { src[qq] } else { 0 };
         if d == b'/' && !matches!(if qq + 1 < src.len() { src[qq + 1] } else { 0 }, b'*' | b'/') {

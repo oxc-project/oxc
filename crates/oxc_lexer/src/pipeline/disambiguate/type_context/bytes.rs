@@ -176,8 +176,11 @@ fn past_raw(tokens: &TokensView, lim: usize, i: usize, cpu: impl Cpu) -> Option<
     // raw text (its substitution `}` a punctuator): cross the literal whole.
     if tokens.base_kind(i, cpu) == tk!(TemplateHead) {
         let (close, end) = raw_template_end(src, lim, i, cpu);
-        if close < lim && tokens.base_kind(close, cpu) >= OP_KIND_BASE {
-            return (end <= lim).then_some(end);
+        if close < lim {
+            tokens.ready(close);
+            if tokens.base_kind(close, cpu) >= OP_KIND_BASE {
+                return (end <= lim).then_some(end);
+            }
         }
     }
     Some(i)
@@ -194,7 +197,11 @@ fn resolve_lists(tokens: &TokensView, start: usize, cpu: impl Cpu) -> Option<usi
     stack.push(Open { pos: start as u32, parens: 0, brackets: 0, braces: 0, dead: 0 });
     let (mut parens, mut brackets, mut braces) = (0i32, 0i32, 0i32);
     let mut i = start + 1;
+    let mut ready = 0;
     while i < n {
+        if i >= ready {
+            ready = tokens.ready(i);
+        }
         if token_start.get(i, cpu) {
             match past_raw(tokens, n, i, cpu) {
                 Some(j) if j != i => {
@@ -314,7 +321,11 @@ fn resolve_groups(tokens: &TokensView, start: usize, cpu: impl Cpu) -> Option<us
     open.clear();
     open.push(start as u32);
     let mut i = start + 1;
+    let mut ready = 0;
     while i < n {
+        if i >= ready {
+            ready = tokens.ready(i);
+        }
         if token_start.get(i, cpu) {
             match past_raw(tokens, n, i, cpu) {
                 Some(j) if j != i => {

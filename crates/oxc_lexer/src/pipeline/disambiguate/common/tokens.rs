@@ -41,6 +41,8 @@ pub struct TokensView<'a> {
     pub brackets: &'a Brackets,
     /// Closers the forward scans resolved past their byte cap, kept for the rest of the lex.
     pub closers: &'a Closers,
+    /// With a lazy classify, makes the planes final through x and returns how far they are final.
+    pub ready: Option<&'a dyn Fn(usize) -> usize>,
 }
 
 /// The significant token before a position.
@@ -91,7 +93,14 @@ impl<'a> TokensView<'a> {
             kw_final,
             brackets: &shared.brackets,
             closers: &shared.closers,
+            ready: None,
         }
+    }
+
+    /// How far the bitmaps and kinds are final, at least past x.
+    #[inline(always)]
+    pub fn ready(&self, x: usize) -> usize {
+        self.ready.map_or(usize::MAX, |ready| ready(x))
     }
 
     /// Base kind: keywords back to `tk!(Ident)`, escaped names to their plain kind.

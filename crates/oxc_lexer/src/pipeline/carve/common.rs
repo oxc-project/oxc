@@ -14,16 +14,20 @@ use crate::pipeline::{
     source::Source,
 };
 
-use super::comments::{lex_block_comment, lex_line_comment};
+use super::{
+    Front,
+    comments::{lex_block_comment, lex_line_comment},
+    with_ready,
+};
 
 /// Ordered for speed, pairing `'` with `/` and `<` with `>` (see `any_of` in `find/avx2.rs`).
-pub(super) const OPENER_BYTES: [u8; 6] = [b'"', b'`', b'\'', b'/', b'<', b'>'];
+pub(in crate::pipeline) const OPENER_BYTES: [u8; 6] = [b'"', b'`', b'\'', b'/', b'<', b'>'];
 
 /// Ordered for speed, pairing `'` with `/` and `<` with `>` (see `any_of` in `find/avx2.rs`).
 pub(super) const OPENER8_BYTES: [u8; 8] = [b'"', b'`', b'\'', b'/', b'{', b'}', b'<', b'>'];
 
 /// [`OPENER_BYTES`] without the closing angle bracket, which only scripts need.
-pub(super) const OPENER_MODULE_BYTES: [u8; 5] = [b'"', b'`', b'\'', b'/', b'<'];
+pub(in crate::pipeline) const OPENER_MODULE_BYTES: [u8; 5] = [b'"', b'`', b'\'', b'/', b'<'];
 
 /// [`OPENER8_BYTES`] without the closing angle bracket, which only scripts need.
 pub(super) const OPENER8_MODULE_BYTES: [u8; 7] = [b'"', b'`', b'\'', b'/', b'{', b'}', b'<'];
@@ -37,8 +41,10 @@ pub(super) fn mark_token(
     s: usize,
     end: usize,
     kind: TokenKind,
+    front: &mut impl Front,
     cpu: impl Cpu,
 ) {
+    front.cover(s, end);
     kinds.set(s, kind);
     if end > s + 1 {
         token_start.clear_range(s + 1, end - 1, cpu);
@@ -56,6 +62,7 @@ pub(super) fn lex_string(
     s: usize,
     c: u8,
     lanes: &mut Lanes,
+    front: &mut impl Front,
     cpu: impl Cpu,
 ) -> usize {
     let mut saw_nl = false;
@@ -67,7 +74,7 @@ pub(super) fn lex_string(
     } else if e >= src.len() {
         lanes.push_diag(s as u32, (src.len() - s) as u32, DiagCode::UnterminatedString);
     }
-    let (end, be) = mark_string(src, token_start, kinds, s, c, e, cpu);
+    let (end, be) = mark_string(src, token_start, kinds, s, c, e, front, cpu);
     lanes.push_string(src.padded(), s + 1, be, cpu);
     end
 }
@@ -82,13 +89,14 @@ pub(super) fn lex_jsx_attribute_string(
     s: usize,
     c: u8,
     lanes: &mut Lanes,
+    front: &mut impl Front,
     cpu: impl Cpu,
 ) -> usize {
     let e = find(src, s + 1, [c], cpu);
     if e >= src.len() {
         lanes.push_diag(s as u32, (src.len() - s) as u32, DiagCode::UnterminatedString);
     }
-    let (end, be) = mark_string(src, token_start, kinds, s, c, e, cpu);
+    let (end, be) = mark_string(src, token_start, kinds, s, c, e, front, cpu);
     lanes.push_string_raw(src.padded(), s + 1, be, cpu);
     end
 }
@@ -103,10 +111,11 @@ fn mark_string(
     s: usize,
     c: u8,
     e: usize,
+    front: &mut impl Front,
     cpu: impl Cpu,
 ) -> (usize, usize) {
     let end = if e < src.len() { e + 1 } else { src.len() };
-    mark_token(token_start, kinds, s, end, TokenKind::String, cpu);
+    mark_token(token_start, kinds, s, end, TokenKind::String, front, cpu);
     let be = if e < src.len() {
         e
     } else if src.len() > s + 1 && src[src.len() - 1] == c {
@@ -131,6 +140,7 @@ pub(super) fn lex_template_segment(
     head_kind: TokenKind,
     flat_kind: TokenKind,
     lanes: &mut Lanes,
+    front: &mut impl Front,
     cpu: impl Cpu,
 ) -> (usize, bool) {
     let (end, ended_by) = scan_tmpl_text(src, s + 1, cpu);
@@ -139,7 +149,7 @@ pub(super) fn lex_template_segment(
     }
     let opens_substitution = ended_by == TemplateEnd::Substitution;
     let kind = if opens_substitution { head_kind } else { flat_kind };
-    mark_token(token_start, kinds, s, end, kind, cpu);
+    mark_token(token_start, kinds, s, end, kind, front, cpu);
     lanes.push_template(src.padded(), s + 1, end - ended_by.delimiter_len(), cpu);
     (end, opens_substitution)
 }
@@ -167,11 +177,12 @@ impl Substitutions {
         kinds: Kinds,
         s: usize,
         lanes: &mut Lanes,
+        front: &mut impl Front,
         cpu: impl Cpu,
     ) -> usize {
         let (head, flat) = (TokenKind::TemplateHead, TokenKind::TemplateNoSub);
         let (end, opened) =
-            lex_template_segment(src, token_start, kinds, s, head, flat, lanes, cpu);
+            lex_template_segment(src, token_start, kinds, s, head, flat, lanes, front, cpu);
         if opened {
             self.0.push(0);
         }
@@ -193,6 +204,7 @@ impl Substitutions {
         kinds: Kinds,
         s: usize,
         lanes: &mut Lanes,
+        front: &mut impl Front,
         cpu: impl Cpu,
     ) -> usize {
         let top = self.0.len() - 1;
@@ -203,7 +215,7 @@ impl Substitutions {
         self.0.pop();
         let (middle, tail) = (TokenKind::TemplateMiddle, TokenKind::TemplateTail);
         let (end, opened) =
-            lex_template_segment(src, token_start, kinds, s, middle, tail, lanes, cpu);
+            lex_template_segment(src, token_start, kinds, s, middle, tail, lanes, front, cpu);
         if opened {
             self.0.push(0);
         }
@@ -214,13 +226,18 @@ impl Substitutions {
 /// Lex a hashbang line at the start of the source; returns where carving resumes, 0 without one.
 #[cpu_multiversion]
 #[inline(always)]
-pub(super) fn lex_hashbang(src: Source, token_start: Bitmap, kinds: Kinds, cpu: impl Cpu) -> usize {
+pub(super) fn lex_hashbang(
+    src: Source,
+    token_start: Bitmap,
+    kinds: Kinds,
+    front: &mut impl Front,
+    cpu: impl Cpu,
+) -> usize {
     if !(src.len() >= 2 && src[0] == b'#' && src[1] == b'!') {
         return 0;
     }
     let end = find_line_terminator(src, 2, cpu);
-    kinds.set(0, TokenKind::Hashbang);
-    token_start.clear_range(1, end - 1, cpu);
+    mark_token(token_start, kinds, 0, end, TokenKind::Hashbang, front, cpu);
     if end < src.len() {
         token_start.set(end, cpu);
     }
@@ -243,17 +260,18 @@ pub(super) fn lex_slash(
     s: usize,
     lanes: &mut Lanes,
     disambiguate: &mut DisambiguateState,
+    front: &mut impl Front,
     cpu: impl Cpu,
 ) -> usize {
     let Lex { src, bitmaps, kinds, .. } = lex;
     let Bitmaps { token_start, word, op_char, .. } = *bitmaps;
     let d = if s + 1 < src.len() { src[s + 1] } else { 0 };
     if d == b'/' {
-        lex_line_comment(src, token_start, kinds, s, lanes, cpu)
+        lex_line_comment(src, token_start, kinds, s, lanes, front, cpu)
     } else if d == b'*' {
-        lex_block_comment(src, token_start, kinds, s, lanes, cpu)
-    } else if disambiguate.not_operator_position(lex, s, cpu) {
-        lex_regex(src, token_start, kinds, word, s, lanes, cpu)
+        lex_block_comment(src, token_start, kinds, s, lanes, front, cpu)
+    } else if with_ready(front, |ready| disambiguate.not_operator_position(lex, s, ready, cpu)) {
+        lex_regex(src, token_start, kinds, word, s, lanes, front, cpu)
     } else if s + 1 < src.len() && src[s + 1] == b'=' {
         // `/=`: absorb the `=`.
         kinds.set(s, TokenKind::SlashEq);
@@ -276,10 +294,13 @@ fn lex_regex(
     word: Bitmap,
     s: usize,
     lanes: &mut Lanes,
+    front: &mut impl Front,
     cpu: impl Cpu,
 ) -> usize {
     let (e, nl_at) = scan_regex(src, s + 1, cpu);
     let fs = if e < src.len() { e + 1 } else { src.len() };
+    // The flags are read from the word plane, so only the body can be left unclassified.
+    front.cover(s, fs);
     if let Some(nl_at) = nl_at {
         // oxc_parser reports a line terminator in the body as "unterminated"
         // with a span ending just past the first one, even when a later `/`
@@ -288,11 +309,12 @@ fn lex_regex(
     } else if e >= src.len() {
         lanes.push_diag(s as u32, (src.len() - s) as u32, DiagCode::UnterminatedRegexp);
     }
-    let mut end = fs;
-    if end < src.len() && word.get(end, cpu) {
-        end = word.next0(end, src.len(), cpu);
-    }
-    mark_token(token_start, kinds, s, end, TokenKind::RegExp, cpu);
+    let end = if fs < src.len() && word.get(fs, cpu) {
+        word.next0_ready(fs, src.len(), |x| front.ready(x), cpu)
+    } else {
+        fs
+    };
+    mark_token(token_start, kinds, s, end, TokenKind::RegExp, front, cpu);
     lanes.push_regex_flags(src.padded(), fs, end, cpu);
     end
 }
