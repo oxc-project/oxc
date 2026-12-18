@@ -231,7 +231,7 @@ JS lays out the JSX it reads and knows of Astro only the host facts `JsInAstroEx
 
 Svelte 5's compiler, the version formatted (Svelte 4, whose compiler keeps the whitespace at an element's edges, is not):
 
-1. No whitespace at a fragment's edges renders: an element's content, a component's, a block's (`clean_nodes`), as `prettier-plugin-svelte` reads it
+1. No whitespace at a fragment's edges renders: an element's content, a component's, a block's (`clean_nodes`)
    (`DialectRules::fragment_edges_trimmed`, `Facts::keeps_fragment_edges`).
    An edge is one where only what the compiler takes out of the fragment lies past it (a comment, `{@const}`, `<svelte:head>`, a snippet);
    a hidden element or an empty block stays in the fragment, and the whitespace next to it renders as one space.
@@ -239,10 +239,10 @@ Svelte 5's compiler, the version formatted (Svelte 4, whose compiler keeps the w
    which keep every edge as HTML reads an inline element's.
    The build's `compilerOptions.preserveWhitespace` is not in the file: a project setting it formats with `htmlWhitespaceSensitivity: "strict"`.
    That option tells how CSS shows the whitespace the compiler leaves (any display's, as in HTML), not which the compiler leaves;
-   `"strict"` keeping the edges as well stands in for that build setting, as `prettier-plugin-svelte` reads it.
+   `"strict"` keeping the edges as well stands in for that build setting.
 3. The root's `<svelte:options>`, `<script>`s and `<style>` are no part of the markup's flow, as the compiler reads them apart:
-   under `svelteSortOrder`, they are taken out before the root's flow is built (`tree/build/svelte.rs`), and the markup left reads as one flow,
-   as `prettier-plugin-svelte` reads it: its texts around a part join, the whitespace around the parts one gap (DIVERGENCES.md#svelte-sort-order-gap-kept).
+   under `svelteSortOrder`, they are taken out before the root's flow is built (`tree/build/svelte.rs`), and the markup left reads as one flow:
+   its texts around a part join, the whitespace around the parts one gap (DIVERGENCES.md#svelte-sort-order-gap-kept).
 4. What renders is checked against the compiler's server output (`compile(source, { generate: "server" })`) for the input and the output,
    which shows a whitespace that renders where the markup's text does.
 

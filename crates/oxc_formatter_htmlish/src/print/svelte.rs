@@ -143,8 +143,7 @@ pub fn write_tag<'a>(
             }
             write_closing_tag_end(t, id, f);
         }
-        // Rendering nothing, each prints whole
-        // A declaration, its `;` dropped as `prettier-plugin-svelte` prints it;
+        // Rendering nothing, each prints whole: a declaration without its `;`,
         // `{@const}`'s `const pattern = value` after the `@`, the declaration Svelte reads, laid out as one
         SvelteTagKind::Const { .. } | SvelteTagKind::Declaration => {
             let open = if tag.kind == SvelteTagKind::Declaration { "{" } else { "{@" };
@@ -253,7 +252,7 @@ pub fn write_attribute<'a>(
                 write!(f, [text(name), "="]);
                 write_quoted_value(unescaped(value.span.slice(source), f), None, f);
             }
-            // Text and `{}` together, in `"` as Prettier prints Angular's text and `{{ }}` (DIVERGENCES.md#svelte-attribute-quotes):
+            // Text and `{}` together, in `"` (DIVERGENCES.md#svelte-attribute-quotes):
             // the text as written but a `"` in it as `&quot;`, which Svelte reads back,
             // each `{}`'s code formatted, which Svelte reads unescaped, its strings taking `'` (`"a&quot;b {c ? 'x' : 'y'}"`)
             (Some(value), expressions) => {
@@ -298,7 +297,7 @@ pub fn write_block<'a>(
 }
 
 /// The line at a branch's content edge, before its first node `id` (`leading`) or after its last:
-/// none where it is glued, a line break where the whitespace there renders or one is written there (as `prettier-plugin-svelte` keeps it),
+/// none where it is glued, a line break where the whitespace there renders or one is written there,
 /// else one that stays flat where the block fits.
 fn write_edge(t: &Tree<'_>, id: NodeId, leading: bool, f: &mut HtmlishFormatter<'_, '_>) {
     let item = &t[id];
@@ -446,7 +445,7 @@ fn is_identifier(name: &str) -> bool {
     js::is_ascii_identifier(name) && !js::is_reserved_word(name)
 }
 
-/// Writes a Svelte component's root sections in `order`, a blank line between them, as `prettier-plugin-svelte` sorts them:
+/// Writes a Svelte component's root sections in `order`, a blank line between them:
 /// each part (`Tree::svelte_parts`) with the comments it moves with, each keeping a blank line after it
 /// (but before `<svelte:options>`), and one after those the markup ended in;
 /// the markup left as one flow, read as such (`tree/build/svelte.rs`).

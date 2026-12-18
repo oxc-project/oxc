@@ -46,7 +46,7 @@ pub struct DialectRules {
     /// The language of `{{ }}` and the attribute values that are code.
     pub template_expressions: TemplateExpressions,
     /// HTML's `style` and `on*` values format as CSS and JS; not Svelte's, which reads them its own way
-    /// (`style:` and `on:` beside them), as `prettier-plugin-svelte` leaves them.
+    /// (`style:` and `on:` beside them).
     pub formats_style_and_handler_values: bool,
     /// The language a JS `<script>` body is read in: TSX in Astro (`is:inline` too), as its compiler reads it.
     pub js_script_language: &'static str,
@@ -65,7 +65,7 @@ pub struct DialectRules {
     pub block_edges_are_fragment_edges: bool,
     /// Svelte: no whitespace at a fragment's edges renders (an element's content, a component's, a block's), as its compiler trims it
     /// (`clean_nodes`), but inside `pre` / `textarea` (`Facts::keeps_fragment_edges`), under `<svelte:options preserveWhitespace />`,
-    /// and under `htmlWhitespaceSensitivity: "strict"`, as `prettier-plugin-svelte` reads them.
+    /// and under `htmlWhitespaceSensitivity: "strict"`.
     pub fragment_edges_trimmed: bool,
     /// Svelte: a block in an inline run (`a {#if b}b{/if} c`) separates from its neighbors by a line that may stay a space,
     /// where Angular's always goes on lines of its own.
@@ -94,7 +94,7 @@ impl DialectRules {
     /// `sfc`: a Vue file read as a single-file component, not as HTML.
     /// `standalone`: a file of its own, not a part embedded in another language.
     /// `keeps_svelte_edges`: a Svelte file keeps the whitespace at its fragments' edges, where it says so (`SvelteRoot::preserve_whitespace`)
-    /// or every whitespace reads as rendering (`"strict"`), as `prettier-plugin-svelte` reads them.
+    /// or every whitespace reads as rendering (`"strict"`).
     pub fn new(
         variant: HtmlishVariant,
         sfc: bool,
