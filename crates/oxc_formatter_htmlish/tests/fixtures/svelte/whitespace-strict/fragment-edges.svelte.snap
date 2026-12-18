@@ -1,0 +1,25 @@
+---
+source: crates/oxc_formatter_htmlish/tests/fixtures/mod.rs
+---
+==================== Input ====================
+<Tooltip.Content class="bg-black text-white" arrowClasses="bg-black">Copy code to the clipboard</Tooltip.Content>
+<span>{#if a}x{/if}</span>
+
+==================== Output ====================
+-------------------------------------------------------
+{ htmlWhitespaceSensitivity: "strict", printWidth: 80 }
+-------------------------------------------------------
+<Tooltip.Content class="bg-black text-white" arrowClasses="bg-black"
+  >Copy code to the clipboard</Tooltip.Content
+>
+<span>{#if a}x{/if}</span>
+
+--------------------------------------------------------
+{ htmlWhitespaceSensitivity: "strict", printWidth: 100 }
+--------------------------------------------------------
+<Tooltip.Content class="bg-black text-white" arrowClasses="bg-black"
+  >Copy code to the clipboard</Tooltip.Content
+>
+<span>{#if a}x{/if}</span>
+
+===================== End =====================

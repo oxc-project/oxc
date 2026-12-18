@@ -1,4 +1,4 @@
-use crate::{AstroCompressHtml, HtmlishVariant};
+use crate::{AstroCompressHtml, HtmlishVariant, SvelteSortOrder, options::SvelteSection};
 
 /// Which language `{{ }}` and code in attribute values are in (Vue's prints by `print/vue.rs`).
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -8,6 +8,8 @@ pub enum TemplateExpressions {
     Angular,
     /// `{expr}` in text and in attributes, read by the parser (`NodeKind::AstroExpression`).
     Astro,
+    /// Svelte's tags and blocks (`NodeKind::SvelteTag`, `NodeKind::SvelteBlock` and its `NodeKind::SvelteBranch`es) and the `{}` in its attributes.
+    Svelte,
 }
 
 /// What the variant changes in the shared rules, resolved once per document.
@@ -43,6 +45,9 @@ pub struct DialectRules {
     // Code: the parts in another language, and the values the compiler reads as code
     /// The language of `{{ }}` and the attribute values that are code.
     pub template_expressions: TemplateExpressions,
+    /// HTML's `style` and `on*` values format as CSS and JS; not Svelte's, which reads them its own way
+    /// (`style:` and `on:` beside them), as `prettier-plugin-svelte` leaves them.
+    pub formats_style_and_handler_values: bool,
     /// The language a JS `<script>` body is read in: TSX in Astro (`is:inline` too), as its compiler reads it.
     pub js_script_language: &'static str,
     /// Astro: a JS `<script src>` body is code, which its compiler reads as TSX (a syntax error fails the build), though nothing runs it;
@@ -51,12 +56,22 @@ pub struct DialectRules {
     /// Astro's `html` and `none`: markup in an expression prints as HTML, as `prettier-plugin-astro` prints it there,
     /// hugging the code around it in no parens when it breaks (`=> <li>…</li>`); `jsx` prints it as JSX's, in parens (`=> (⏎  <li>…</li>⏎)`).
     pub expression_markup_as_html: bool,
-    /// Astro: a component's prop value prints as written, a string its compiler reads as JS's (its escapes, no character reference).
-    pub component_props_as_written: bool,
 
     // Structure: the dialect's own constructs
-    /// Angular: control flow blocks can occur (checked before looking at a node's kind).
+    /// Angular's and Svelte's control flow blocks can occur (checked before looking at a node's kind).
     pub has_blocks: bool,
+    /// Svelte: a block's content edge is its fragment's, read as an element's content edge (`fragment_edges_trimmed`),
+    /// where Angular drops a whitespace-only text there, so that whitespace there is in the run only in a text next to it (DIVERGENCES.md#angular-glued-block-markers).
+    pub block_edges_are_fragment_edges: bool,
+    /// Svelte: no whitespace at a fragment's edges renders (an element's content, a component's, a block's), as its compiler trims it
+    /// (`clean_nodes`), but inside `pre` / `textarea` (`Facts::keeps_fragment_edges`), under `<svelte:options preserveWhitespace />`,
+    /// and under `htmlWhitespaceSensitivity: "strict"`, as `prettier-plugin-svelte` reads them.
+    pub fragment_edges_trimmed: bool,
+    /// Svelte: a block in an inline run (`a {#if b}b{/if} c`) separates from its neighbors by a line that may stay a space,
+    /// where Angular's always goes on lines of its own.
+    pub inline_blocks: bool,
+    /// Svelte: the order the root's sections print in (`svelteSortOrder`), `None` for the order written.
+    pub svelte_sort_order: Option<[SvelteSection; 4]>,
     /// Angular: the content of an element with `i18n`, and an attribute's value marked by `i18n-x`, print as written (`Tree::keeps_angular_content`, `Tree::keeps_angular_value`).
     pub keeps_angular_content: bool,
     /// Vue: the root's elements but `html` are single-file component blocks (`<template>`, `<script>`, `<i18n>`),
@@ -78,11 +93,15 @@ pub enum LoneWhitespace {
 impl DialectRules {
     /// `sfc`: a Vue file read as a single-file component, not as HTML.
     /// `standalone`: a file of its own, not a part embedded in another language.
+    /// `keeps_svelte_edges`: a Svelte file keeps the whitespace at its fragments' edges, where it says so (`SvelteRoot::preserve_whitespace`)
+    /// or every whitespace reads as rendering (`"strict"`), as `prettier-plugin-svelte` reads them.
     pub fn new(
         variant: HtmlishVariant,
         sfc: bool,
         standalone: bool,
         compress_html: AstroCompressHtml,
+        svelte_sort_order: SvelteSortOrder,
+        keeps_svelte_edges: bool,
     ) -> Self {
         Self {
             keeps_element_gap_kind: variant == HtmlishVariant::Vue,
@@ -99,10 +118,19 @@ impl DialectRules {
                 && compress_html != AstroCompressHtml::Jsx,
             expression_markup_as_html: variant == HtmlishVariant::Astro
                 && compress_html != AstroCompressHtml::Jsx,
-            component_props_as_written: variant == HtmlishVariant::Astro,
             js_script_language: if variant == HtmlishVariant::Astro { "tsx" } else { "js" },
             reads_script_src_body: variant == HtmlishVariant::Astro,
-            has_blocks: variant == HtmlishVariant::Angular,
+            formats_style_and_handler_values: variant != HtmlishVariant::Svelte,
+            has_blocks: matches!(variant, HtmlishVariant::Angular | HtmlishVariant::Svelte),
+            block_edges_are_fragment_edges: variant == HtmlishVariant::Svelte,
+            fragment_edges_trimmed: variant == HtmlishVariant::Svelte && !keeps_svelte_edges,
+            inline_blocks: variant == HtmlishVariant::Svelte,
+            svelte_sort_order: match svelte_sort_order {
+                SvelteSortOrder::Sections(order) if variant == HtmlishVariant::Svelte => {
+                    Some(order)
+                }
+                _ => None,
+            },
             keeps_angular_content: variant == HtmlishVariant::Angular,
             vue_sfc: variant == HtmlishVariant::Vue,
             template_expressions: match variant {
@@ -110,6 +138,7 @@ impl DialectRules {
                 HtmlishVariant::Vue => TemplateExpressions::Vue,
                 HtmlishVariant::Angular => TemplateExpressions::Angular,
                 HtmlishVariant::Astro => TemplateExpressions::Astro,
+                HtmlishVariant::Svelte => TemplateExpressions::Svelte,
             },
             lowercase_doctype: standalone
                 && (matches!(

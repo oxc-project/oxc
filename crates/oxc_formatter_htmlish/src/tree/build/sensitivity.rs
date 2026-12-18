@@ -1,7 +1,7 @@
 //! Whitespace sensitivity: which gaps between nodes render, from CSS display and the options,
 //! past hidden elements and Angular blocks.
 
-use oxc_htmlish_parser::ast::{Element, ElementKind, Namespace, NodeId, NodeKind};
+use oxc_htmlish_parser::ast::{Element, ElementKind, Namespace, NodeId, NodeKind, SvelteBlockKind};
 
 use super::{Builder, is_pre_like, is_whitespace_text};
 use crate::{
@@ -13,6 +13,10 @@ impl Builder<'_> {
     /// The display from the element's table and the option;
     /// a `<!-- display: -->` comment overrides it in `children`.
     pub(super) fn display(&self, id: NodeId) -> Display {
+        // A Svelte tag that renders nothing where it is
+        if self.tree.is_svelte_hidden_tag(id) {
+            return Display::None;
+        }
         let Some(el) = self.tree.element(id) else {
             // An omitted element's end tag (`</body>`): no whitespace around it renders
             if matches!(self.tree.kind(id), NodeKind::EndTag(_)) {
@@ -45,7 +49,7 @@ impl Builder<'_> {
         match self.sensitivity {
             WhitespaceSensitivity::Strict => Display::Inline,
             WhitespaceSensitivity::Ignore => Display::Block,
-            WhitespaceSensitivity::Css => ua_display(el.key),
+            WhitespaceSensitivity::Css => ua_display(self.tree.ua_tag(id)),
         }
     }
 
@@ -174,6 +178,17 @@ impl Builder<'_> {
         };
         // At the content's edge, the run is the one the block's own side faces, decided outside it
         if neighbor.is_none() && t.is_block(parent_id) {
+            // Svelte reads a block's content edge as its fragment's, wherever the block is, as an element's content edge:
+            // none of its whitespace renders in a hidden box (`<svelte:head>`'s), all of it in a pre-like one,
+            // none where the compiler trims it, else as at an inline element's edges (`{#if a}x{/if}` at the root too)
+            if t.rules().block_edges_are_fragment_edges {
+                let flow_parent = self.flow_parent(parent_id);
+                let parent = &t[flow_parent];
+                return parent.display != Display::None
+                    && (parent.pre_like
+                        || (!self.trims_edge(id, flow_item, flow_parent, leading)
+                            && self.display_of(flow_item).sides_sensitive()));
+            }
             let block = &t[parent_id];
             return if leading { block.leading_sensitive } else { block.trailing_sensitive };
         }
@@ -202,6 +217,8 @@ impl Builder<'_> {
             true
         } else if let Some(neighbor) = neighbor {
             self.display_of(neighbor).sides_sensitive()
+        } else if self.trims_edge(id, flow_item, parent_id, leading) {
+            false
         } else {
             // An HTML `pre`'s own edges, not those of all pre-like content.
             // An Astro expression's markup chunk renders where the expression is, inline: its edges are an inline element's
@@ -221,6 +238,33 @@ impl Builder<'_> {
             return t.is_interpolation(id);
         }
         sensitive
+    }
+
+    /// Svelte's compiler trims the whitespace on that side of `id`, a child of `parent_id` (`DialectRules::fragment_edges_trimmed`):
+    /// it is at its fragment's edge, nothing but what the compiler takes out of the fragment between
+    /// (a comment, `{@const}`, `<svelte:head>`, a snippet; not a hidden element or an empty block, which stay in it).
+    /// Not where the run passes `id` to `flow_item` past it (an empty block, a hidden element): part of it is between them.
+    fn trims_edge(&self, id: NodeId, flow_item: NodeId, parent_id: NodeId, leading: bool) -> bool {
+        let t = &self.tree;
+        if !t.rules.fragment_edges_trimmed
+            || t[parent_id].keeps_fragment_edges
+            // `flow_item` is `id` or in it (a block's content), below the parent
+            || !std::iter::successors(Some(flow_item), |&n| t.root[n].parent)
+                .take_while(|&n| n != parent_id)
+                .any(|n| n == id)
+        {
+            return false;
+        }
+        let step = |n: NodeId| if leading { t[n].prev } else { t[n].next };
+        let hoisted = |n: NodeId| match t.kind(n) {
+            NodeKind::Comment(_) => true,
+            NodeKind::SvelteTag(_) => t.is_svelte_hidden_tag(n),
+            NodeKind::SvelteBlock(block) => block.kind == SvelteBlockKind::Snippet,
+            // The special elements rendering nothing where they are written (`svelte:head`, `svelte:window`, …)
+            NodeKind::Element(_) => t.element_kind(n) == ElementKind::SvelteRootMeta,
+            _ => false,
+        };
+        std::iter::successors(step(id), |&n| step(n)).all(hoisted)
     }
 
     /// An element of comments only and no whitespace, which matches `:empty` until a line break goes in
@@ -270,7 +314,8 @@ impl Builder<'_> {
     /// Not `Tree::is_transparent`: a block's children are read before they are built.
     #[inline]
     pub(super) fn is_hidden(&self, id: NodeId) -> bool {
-        self.display_of(id) == Display::None && self.tree.element(id).is_some()
+        self.display_of(id) == Display::None
+            && (self.tree.element(id).is_some() || self.tree.is_svelte_hidden_tag(id))
     }
 
     /// Where hidden siblings join gaps into one run, whitespace in one gap lets every gap of the run take it:

@@ -26,7 +26,7 @@ use super::{
         CssInHtmlStyleAttribute, JsInHtmlEventHandler, is_event_handler, write_attribute_value,
         write_quoted,
     },
-    format_with,
+    format_with, svelte,
     tag::opening_end_borrowed,
     vue,
 };
@@ -176,7 +176,28 @@ pub(super) fn write_attribute<'a>(
     let name = attribute.name.slice(source);
     let is = |known| t.attribute_is(name, known);
     let printed_name = t.attribute_name(element, name);
-    if astro::write_attribute(t, element, attribute, f) {
+    if astro::write_attribute(t, element, attribute, f)
+        || svelte::write_attribute(t, element, attribute, f)
+    {
+        return;
+    }
+    // A component's prop (Astro's and Svelte's, an Astro custom element's), a string its compiler passes on as written
+    // (Astro's reads its escapes, no character reference), in the quote HTML's rule picks; its Tailwind classes sorted as an element's
+    if t.element_kind(element).renders_component() {
+        let Some((value, double)) = attribute
+            .value
+            .map(|value| value.span.slice(source))
+            .map(|value| (value, value.contains('"')))
+            .filter(|&(value, double)| !(double && value.contains('\'')))
+        else {
+            write!(f, text(attribute.span().slice(source)));
+            return;
+        };
+        let quote = if double { "'" } else { "\"" };
+        write!(f, [text(name), "="]);
+        if !(prop_sorts_classes(t, name, value) && write_tailwind_classes(value, quote, f)) {
+            write!(f, [text(quote), text(value), text(quote)]);
+        }
         return;
     }
     let Some(value) = attribute.value else {
@@ -261,7 +282,7 @@ pub(super) fn write_attribute<'a>(
     // `{{` may be a template's interpolation: those values print as written.
     // Prettier formats the values below only in a document of its own.
     let reformat = embedded_in.is_none() && !value.contains("{{");
-    let embedded = if !reformat {
+    let embedded = if !reformat || !t.rules().formats_style_and_handler_values {
         None
     } else if is("style") {
         Some(("css", &CssInHtmlStyleAttribute as &dyn Any))
@@ -299,11 +320,17 @@ pub(super) fn write_attribute<'a>(
     }
 }
 
+/// Component prop `name`'s value sorts its Tailwind classes: not one holding a `\\`, an escape the sort could move
+/// (as JS does for the props it prints in Astro's `jsx`, `JsxMarkup::js_string_attributes`).
+fn prop_sorts_classes(t: &Tree<'_>, name: &str, value: &str) -> bool {
+    t.tailwind().is_some_and(|tailwind| tailwind.holds(name)) && !value.contains('\\')
+}
+
 /// A class list for the session's Tailwind sorter, in `quote`, which collapses its whitespace but under `preserveWhitespace`
 /// (apps/oxfmt/DIVERGENCES.md#tailwind-preserve-whitespace-class).
 /// Writes nothing and returns `false` for a value the sorter leaves alone (`{{`, whitespace only),
 /// or one holding `quote`.
-pub(super) fn write_tailwind_classes<'a>(
+fn write_tailwind_classes<'a>(
     value: &'a str,
     quote: &'static str,
     f: &mut HtmlishFormatter<'_, 'a>,
@@ -332,7 +359,7 @@ pub(super) fn sorts_classes(value: &str) -> bool {
 /// A quoted attribute value, its quote entities read back (`raw`), so the choice does not depend on how the source quoted:
 /// `"` unless the value holds more `"` than `'`, the chosen quote escaped;
 /// `written`, the value with its quotes as written, when it prints so.
-fn write_quoted_value<'a>(
+pub(super) fn write_quoted_value<'a>(
     raw: &'a str,
     written: Option<&'a str>,
     f: &mut HtmlishFormatter<'_, 'a>,

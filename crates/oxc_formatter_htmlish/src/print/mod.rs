@@ -21,6 +21,7 @@ mod block;
 mod children;
 mod element;
 mod embed;
+mod svelte;
 mod tag;
 mod text;
 mod vue;
@@ -28,6 +29,7 @@ mod vue;
 pub use angular::JsInAngularTemplate;
 pub use astro::{AstroExpressionPosition, JsInAstroExpression};
 pub use embed::{CssInHtmlStyleAttribute, JsInHtmlEventHandler};
+pub use svelte::JsInSvelte;
 pub use vue::JsInVueTemplate;
 
 use block::write_block;
@@ -82,6 +84,10 @@ pub fn write_root(f: &mut HtmlishFormatter<'_, '_>) {
         astro::jsx::write_template(t, skip, f);
         return;
     }
+    if let Some(order) = t.rules().svelte_sort_order {
+        write!(f, group(&format_with(|f| svelte::write_root_sorted(t, order, f))));
+        return;
+    }
     write!(
         f,
         group(&format_with(|f| {
@@ -124,9 +130,6 @@ fn write_node<'a>(t: &'a Tree<'a>, id: NodeId, f: &mut HtmlishFormatter<'_, 'a>)
     let item = &t[id];
     match t.kind(id) {
         NodeKind::Element(_) | NodeKind::ConditionalComment(_) => write_element(t, id, f),
-        NodeKind::SvelteTag(_) | NodeKind::SvelteBlock(_) | NodeKind::SvelteBranch(_) => {
-            unreachable!("no variant reads Svelte")
-        }
         NodeKind::ConditionalStart(_) | NodeKind::ConditionalEnd => {
             write_opening_tag_start(t, id, f);
             write_closing_tag_end(t, id, f);
@@ -213,6 +216,9 @@ fn write_node<'a>(t: &'a Tree<'a>, id: NodeId, f: &mut HtmlishFormatter<'_, 'a>)
             write_closing_tag_end(t, id, f);
         }
         NodeKind::AstroChunk => unreachable!("a chunk is written by its expression"),
+        NodeKind::SvelteTag(tag) => svelte::write_tag(t, id, tag, f),
+        NodeKind::SvelteBlock(block) => svelte::write_block(t, id, *block, f),
+        NodeKind::SvelteBranch(branch) => svelte::write_branch(t, id, branch, f),
         NodeKind::Document => unreachable!("the root is written by `write_root`"),
     }
 }

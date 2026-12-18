@@ -18,13 +18,16 @@ use oxc_htmlish_parser::{
     Span,
     ast::{
         AngularAttribute, AngularBlock, Attribute, AttributeKind, Element, ElementKind, Namespace,
-        NodeId, NodeKind, Root,
+        NodeId, NodeKind, Root, SvelteTagKind,
     },
 };
 
 pub use tailwind::{ASTRO_CLASS_LIST, TailwindAttributes};
 
-use crate::rules::{DialectRules, LoneWhitespace};
+use crate::{
+    options::SvelteSection,
+    rules::{DialectRules, LoneWhitespace},
+};
 
 pub use display::Display;
 
@@ -50,6 +53,9 @@ pub struct Facts {
     pub pre_like: bool,
     /// `script` / `style`: children keep their whitespace.
     pub script_like: bool,
+    /// A `pre` / `textarea` or a node inside one, whose fragments' edges Svelte keeps the whitespace of
+    /// ([`DialectRules::fragment_edges_trimmed`]).
+    pub keeps_fragment_edges: bool,
     /// Another element whose content the parser reads as no markup (Astro's `is:raw`, a Vue block that is no markup):
     /// it prints as written.
     pub raw: bool,
@@ -120,6 +126,22 @@ impl Facts {
     }
 }
 
+/// A Svelte component's root section taken out of the markup, printed in `svelteSortOrder` (`Tree::svelte_parts`):
+/// the comments it moves with, then the `<svelte:options>`, root `<script>` or `<style>`.
+pub struct SveltePart<'a> {
+    pub section: SvelteSection,
+    /// The comments it takes from the end of the markup, first in `nodes` (DIVERGENCES.md#svelte-sort-order-fixpoint).
+    pub moved: usize,
+    pub nodes: &'a [NodeId],
+}
+
+/// Where Svelte parts are taken out of the markup (`taken`, from the first's start to the last's end),
+/// and the whitespace around them the markup reads as the gap there (`kept`), as `prettier-plugin-svelte` joins the texts around them.
+struct Hole {
+    taken: Span,
+    kept: Span,
+}
+
 pub struct Tree<'a> {
     allocator: &'a Allocator,
     rules: DialectRules,
@@ -133,6 +155,10 @@ pub struct Tree<'a> {
     vue_script_language: &'static str,
     /// See [`Self::tailwind`].
     tailwind: Option<TailwindAttributes<'a>>,
+    /// See [`Self::svelte_parts`].
+    svelte_parts: ArenaVec<'a, SveltePart<'a>>,
+    /// In source order.
+    holes: &'a [Hole],
 }
 
 impl std::ops::Index<NodeId> for Tree<'_> {
@@ -161,8 +187,12 @@ impl<'a> Tree<'a> {
         self.rules
     }
 
-    /// The dialect's compiler drops `parent`'s only child, a whitespace-only text ([`DialectRules::lone_whitespace`]).
+    /// The dialect's compiler drops `parent`'s only child, a whitespace-only text ([`DialectRules::lone_whitespace`]),
+    /// as Svelte drops one at a fragment's edges ([`DialectRules::fragment_edges_trimmed`]).
     pub fn drops_lone_whitespace(&self, parent: NodeId) -> bool {
+        if self.rules.fragment_edges_trimmed && !self[parent].keeps_fragment_edges {
+            return true;
+        }
         match self.rules.lone_whitespace {
             LoneWhitespace::Kept => false,
             LoneWhitespace::Dropped => true,
@@ -183,7 +213,9 @@ impl<'a> Tree<'a> {
         id == NodeId::DOCUMENT || matches!(self.kind(id), NodeKind::AstroChunk)
     }
 
-    /// A Vue single-file component block: an element of the root but `html`.
+    /// A Vue single-file component block: an element of the root but `html`,
+    /// in a file read as HTML too, as Prettier reads it (`DialectRules::vue_sfc`):
+    /// the parser's `ElementKind::RootBlock`, which it marks in a file read as an SFC only, and the root's elements of one read as HTML.
     pub fn is_sfc_block(&self, id: NodeId) -> bool {
         self.rules.vue_sfc
             && self.root[id].parent == Some(NodeId::DOCUMENT)
@@ -222,9 +254,21 @@ impl<'a> Tree<'a> {
         self.vue_script_language
     }
 
-    /// An Angular control flow block: transparent, its markers print no box (`@if (a) {` … `}`).
+    /// A control flow block, Angular's, or a Svelte block or one of its branches: transparent, its markers print no box
+    /// (`@if (a) {` … `}`, `{#if a}` … `{/if}`).
     pub fn is_block(&self, id: NodeId) -> bool {
-        self.rules.has_blocks && matches!(self.kind(id), NodeKind::AngularBlock(_))
+        self.rules.has_blocks
+            && matches!(
+                self.kind(id),
+                NodeKind::AngularBlock(_) | NodeKind::SvelteBlock(_) | NodeKind::SvelteBranch(_)
+            )
+    }
+
+    /// A Svelte tag that renders nothing where it is (`{@const}`, `{@debug}`, a declaration):
+    /// the whitespace on both its sides is one run, as around a hidden element.
+    pub fn is_svelte_hidden_tag(&self, id: NodeId) -> bool {
+        matches!(self.kind(id), NodeKind::SvelteTag(tag)
+            if matches!(tag.kind, SvelteTagKind::Const { .. } | SvelteTagKind::Debug | SvelteTagKind::Declaration))
     }
 
     /// Node `id`'s markers lend nothing, no line break going between their characters:
@@ -234,6 +278,38 @@ impl<'a> Tree<'a> {
         self.is_block(id)
             || self.element(id).is_some_and(|el| el.key.is_empty())
             || matches!(self.kind(id), NodeKind::AstroChunk | NodeKind::AngularLetDeclaration(_))
+    }
+
+    /// A root `<script>` or `<style>` of a Svelte component, which its compiler reads apart from the markup.
+    pub fn is_svelte_root_block(&self, id: NodeId) -> bool {
+        self.rules.template_expressions == crate::rules::TemplateExpressions::Svelte
+            && self.element_kind(id) == ElementKind::RootBlock
+    }
+
+    /// A Svelte component's root sections printed apart from the markup (`DialectRules::svelte_sort_order`),
+    /// the `module` script first, each kind in the order written; the markup left is the document's children.
+    pub fn svelte_parts(&self) -> &[SveltePart<'a>] {
+        &self.svelte_parts
+    }
+
+    /// Whether the document prints a node.
+    pub fn has_body(&self) -> bool {
+        self[NodeId::DOCUMENT].first_child.is_some() || !self.svelte_parts.is_empty()
+    }
+
+    /// Whether more than one node prints at the document's root.
+    pub fn has_many_roots(&self) -> bool {
+        let markup = &self[NodeId::DOCUMENT];
+        match self.svelte_parts.as_slice() {
+            [] => markup.only_child().is_none(),
+            [part] => markup.first_child.is_some() || part.nodes.len() > 1,
+            _ => true,
+        }
+    }
+
+    /// The language a Svelte component's code is in, every root script's (`SvelteRoot::typescript`).
+    pub fn svelte_script_language(&self) -> &'static str {
+        if self.root.svelte.typescript { "ts" } else { "js" }
     }
 
     /// An Angular ICU expression: printed as written (DIVERGENCES.md#angular-i18n-content-as-written),
@@ -253,10 +329,17 @@ impl<'a> Tree<'a> {
             && matches!(self.kind(self.parent(id)), NodeKind::AstroChunk)
     }
 
-    /// A node whose closing marker no neighbor prints, so nothing breaks before it:
-    /// an ICU expression's `}` ([`Self::is_icu`]), and an Astro expression's, which hugs its code as JSX's container does (`)}.`).
+    /// A node whose closing marker no neighbor prints, by its kind or its content's facts, so nothing breaks before it:
+    /// an ICU expression's `}` ([`Self::is_icu`]), and an Astro expression's, which hugs its code as JSX's container does (`)}.`);
+    /// and a Svelte element whose content's end is free ([`DialectRules::fragment_edges_trimmed`]):
+    /// a line break goes there, before its end tag, which prints whole (`here⏎</a>.`), as `prettier-plugin-svelte` prints it.
     pub fn lends_no_closing_end(&self, id: NodeId) -> bool {
-        matches!(self.kind(id), NodeKind::AngularIcu(_) | NodeKind::AstroExpression(_))
+        matches!(
+            self.kind(id),
+            NodeKind::AngularIcu(_) | NodeKind::AstroExpression(_) | NodeKind::SvelteTag(_)
+        ) || (self.rules.fragment_edges_trimmed
+            && self.element(id).is_some()
+            && self[id].last_child.is_some_and(|last| !self[last].trailing_sensitive))
     }
 
     /// `next` is a block that continues `prev` (`@if` … `@else`), printed after its `}`: one Angular connects to the primary block
@@ -282,7 +365,7 @@ impl<'a> Tree<'a> {
     #[inline]
     pub fn is_transparent(&self, id: NodeId) -> bool {
         self[id].display == Display::None
-            && self.element(id).is_some()
+            && (self.element(id).is_some() || self.is_svelte_hidden_tag(id))
             && self[self.parent(id)].display != Display::None
     }
 
@@ -310,13 +393,22 @@ impl<'a> Tree<'a> {
             })
     }
 
-    /// `{{ }}`, or Astro's `{expr}`: text that holds its expression as an element holds its children.
+    /// `{{ }}`, Astro's `{expr}`, or a Svelte tag that renders where it is (`{a}`, `{@html a}`, `{@render a()}`):
+    /// text that holds its expression as an element holds its children.
     pub fn is_interpolation(&self, id: NodeId) -> bool {
-        matches!(self.kind(id), NodeKind::Interpolation(_) | NodeKind::AstroExpression(_))
+        match self.kind(id) {
+            NodeKind::Interpolation(_) | NodeKind::AstroExpression(_) => true,
+            NodeKind::SvelteTag(_) => !self.is_svelte_hidden_tag(id),
+            _ => false,
+        }
     }
 
-    /// `id`'s only child, a `{{ }}` (Astro's `{}`) glued to both tags: it hugs them and breaks at its delimiters (`<b>{{⏎  x⏎}}</b>`).
+    /// `id`'s only child, an interpolation ([`Self::is_interpolation`]: a `{{ }}`, an Astro or Svelte `{}`) glued to both tags: it hugs them and breaks at its delimiters (`<b>{{⏎  x⏎}}</b>`).
+    /// None for a block, whose children indent under its tag.
     pub fn hugged_child(&self, id: NodeId) -> Option<NodeId> {
+        if self.is_block(id) {
+            return None;
+        }
         self[id].only_child().filter(|&only| {
             self.is_interpolation(only) && self[only].glued_before() && self[only].glued_after()
         })
@@ -413,6 +505,12 @@ impl<'a> Tree<'a> {
         self.element(id).map_or("", |el| el.key)
     }
 
+    /// The HTML element a node lays out as: its tag, but `head` for a Svelte element rendering nothing where it is written
+    /// (`ElementKind::SvelteRootMeta`: `<svelte:head>`'s content renders in the document's head, the others render nothing).
+    pub fn ua_tag(&self, id: NodeId) -> &'a str {
+        if self.element_kind(id) == ElementKind::SvelteRootMeta { "head" } else { self.tag(id) }
+    }
+
     pub fn parent(&self, id: NodeId) -> NodeId {
         self[id].parent.expect("only the document has no parent")
     }
@@ -433,6 +531,7 @@ impl<'a> Tree<'a> {
             NodeKind::Element(el) => el.start_tag.end,
             NodeKind::ConditionalComment(comment) => comment.content.start,
             NodeKind::AngularBlock(block) => block.open.end,
+            NodeKind::SvelteBranch(branch) => branch.open.end,
             _ => self[id].span.start,
         }
     }
@@ -443,6 +542,9 @@ impl<'a> Tree<'a> {
             NodeKind::Element(el) => el.end_tag.map(|tag| tag.span.start),
             NodeKind::ConditionalComment(comment) => Some(comment.content.end),
             NodeKind::AngularBlock(block) => block.close.map(|close| close.start),
+            NodeKind::SvelteBlock(block) => Some(block.close.start),
+            // A branch's content ends at the next branch's marker or the block's closing tag
+            NodeKind::SvelteBranch(_) => Some(self.root[id].span.end),
             _ => None,
         }
     }
@@ -460,6 +562,20 @@ impl<'a> Tree<'a> {
             NodeKind::Element(el) if el.end_tag.is_none() => el.start_tag.end,
             _ => self[id].span.end,
         }
+    }
+
+    /// Line breaks in the gap `[from, to)` between two siblings, as [`Self::line_breaks`]:
+    /// across Svelte parts taken out of the markup, those of the whitespace kept there ([`Hole`]).
+    pub fn gap_line_breaks(&self, from: u32, to: u32) -> usize {
+        match self.hole_between(from, to) {
+            Some(hole) => self.line_breaks(hole.kept.start, hole.kept.end),
+            None => self.line_breaks(from, to),
+        }
+    }
+
+    /// The [`Hole`] in the gap `[from, to)` between two siblings: one at most, as one run of parts leaves one.
+    fn hole_between(&self, from: u32, to: u32) -> Option<&Hole> {
+        self.holes.iter().find(|hole| from <= hole.taken.start && hole.taken.end <= to)
     }
 
     /// Line breaks in `[from, to)`, counted up to 2:
