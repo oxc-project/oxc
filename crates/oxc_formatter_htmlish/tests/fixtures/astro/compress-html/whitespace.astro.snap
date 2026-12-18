@@ -16,6 +16,9 @@ source: crates/oxc_formatter_htmlish/tests/fixtures/mod.rs
 <a href="/">
   acme
 </a>
+<b><i>x</i> <style is:global>p{color:red}</style></b><i>!</i>
+<p>a<span><!-- c --> </span>b</p>
+<b><i>x</i> <script></script></b>!
 
 ==================== Output ====================
 ---------------------------------------------
@@ -36,6 +39,14 @@ source: crates/oxc_formatter_htmlish/tests/fixtures/mod.rs
   ><!-- c --><slot name="footer"
 /></div>
 <a href="/"> acme </a>
+<b><i>x</i> <style is:global>p{color:red}</style></b><i>!</i>
+<p>
+  a<span><!-- c --></span>b
+</p>
+<b
+  ><i>x</i>
+  <script></script></b
+>!
 
 ----------------------------------------------
 { astroCompressHTML: "html", printWidth: 100 }
@@ -51,6 +62,14 @@ source: crates/oxc_formatter_htmlish/tests/fixtures/mod.rs
 <div class="footer footer-wide footer-dark footer-sticky"><!-- c --><slot is:inline /></div>
 <div class="footer footer-wide footer-dark footer-sticky"><!-- c --><slot name="footer" /></div>
 <a href="/"> acme </a>
+<b><i>x</i> <style is:global>p{color:red}</style></b><i>!</i>
+<p>
+  a<span><!-- c --></span>b
+</p>
+<b
+  ><i>x</i>
+  <script></script></b
+>!
 
 ---------------------------------------------
 { astroCompressHTML: "none", printWidth: 80 }
@@ -70,6 +89,14 @@ source: crates/oxc_formatter_htmlish/tests/fixtures/mod.rs
   ><!-- c --><slot name="footer"
 /></div>
 <a href="/"> acme </a>
+<b><i>x</i> <style is:global>p{color:red}</style></b><i>!</i>
+<p>
+  a<span><!-- c --> </span>b
+</p>
+<b
+  ><i>x</i>
+  <script></script> </b
+>!
 
 ----------------------------------------------
 { astroCompressHTML: "none", printWidth: 100 }
@@ -85,5 +112,13 @@ source: crates/oxc_formatter_htmlish/tests/fixtures/mod.rs
 <div class="footer footer-wide footer-dark footer-sticky"><!-- c --><slot is:inline /></div>
 <div class="footer footer-wide footer-dark footer-sticky"><!-- c --><slot name="footer" /></div>
 <a href="/"> acme </a>
+<b><i>x</i> <style is:global>p{color:red}</style></b><i>!</i>
+<p>
+  a<span><!-- c --> </span>b
+</p>
+<b
+  ><i>x</i>
+  <script></script> </b
+>!
 
 ===================== End =====================

@@ -1783,6 +1783,10 @@ Astro's compiler extracts a `<style>` and joins the whitespace around it (`<span
 under `astro.compressHTML: "jsx"`, where a line break's whitespace renders nothing, a same-line space around it stays, written `{" "}` where the line breaks.
 `prettier-plugin-astro` lays a `<style>` out as a block, dropping that whitespace (`<span>a</span><span>b</span>`).
 
+Whitespace with only what the compiler leaves out up to its parent's edge renders nothing (`DialectRules::left_out`):
+an extracted `<style>`, and a hoisted `<script>` and a comment but under `"none"`.
+`<b><i>x</i> <style>…</style></b>` renders `<b><i>x</i></b>`, so no space goes before `</b>`, as in `prettier-plugin-astro`'s output.
+
 ## astro-jsx-whitespace-sensitivity-ignore
 
 - Why: semantics (Astro's compiler keeps a same-line space under `astro.compressHTML: "jsx"`; withastro/prettier-plugin-astro#500)
