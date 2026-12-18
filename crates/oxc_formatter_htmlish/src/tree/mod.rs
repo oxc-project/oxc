@@ -17,8 +17,8 @@ use oxc_allocator::{Allocator, ArenaVec, StringBuilder};
 use oxc_htmlish_parser::{
     Span,
     ast::{
-        AngularAttribute, AngularBlock, Attribute, AttributeKind, Element, ElementKind, Namespace,
-        NodeId, NodeKind, Root, SvelteTagKind,
+        AngularAttribute, Attribute, AttributeKind, Element, ElementKind, Namespace, NodeId,
+        NodeKind, Root, SvelteTagKind,
     },
 };
 
@@ -357,17 +357,6 @@ impl<'a> Tree<'a> {
     pub fn continues_block(&self, prev: NodeId, next: NodeId) -> bool {
         matches!(self.kind(prev), NodeKind::AngularBlock(_))
             && matches!(self.kind(next), NodeKind::AngularBlock(next) if next.connected)
-    }
-
-    /// The block's name as Angular reads it ([`oxc_htmlish_parser::ast::AngularBlockKind::name`]);
-    /// one it reports as written, whitespace collapsed unless it spans lines
-    /// (`else\n if` is no `else if`, DIVERGENCES.md#angular-block-name-with-line-break).
-    pub fn block_name(&self, block: &AngularBlock<'_>) -> &'a str {
-        if let Some(name) = block.kind.name() {
-            return name;
-        }
-        let name = block.name.slice(self.source);
-        if name.contains('\n') { name } else { self.collapsed(block.name) }
     }
 
     /// A `display: none` element in a parent that renders: the whitespace on both its sides is one run

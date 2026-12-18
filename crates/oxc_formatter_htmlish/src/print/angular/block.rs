@@ -7,41 +7,10 @@ use oxc_formatter_core::{
 };
 use oxc_htmlish_parser::ast::{AngularBlock, AngularBlockKind, NodeId};
 
-use super::{
-    HtmlishFormatter,
-    children::{Between, prefer_hard_line_as_leading, write_children},
-    format_with,
+use crate::{
+    print::{HtmlishFormatter, children::write_children, format_with},
+    tree::Tree,
 };
-
-use crate::tree::Tree;
-
-/// Next to a block marker: glued where the run is significant and empty (DIVERGENCES.md#angular-glued-block-markers),
-/// a space before a block that continues the previous one (`} @else {`), a line break otherwise.
-pub fn between_block(t: &Tree<'_>, prev: NodeId, next: NodeId) -> Between {
-    let (p, n) = (&t[prev], &t[next]);
-    // The run continues into a block's content past its marker, in a text next to it only (DIVERGENCES.md#angular-glued-block-markers)
-    let spaces = p.has_trailing_spaces
-        || n.has_leading_spaces
-        || (t.is_block(prev)
-            && p.last_child
-                .is_some_and(|last| t[last].has_trailing_spaces && t.is_text_content(last)))
-        || (t.is_block(next)
-            && n.first_child
-                .is_some_and(|first| t[first].has_leading_spaces && t.is_text_content(first)));
-    if n.leading_sensitive && !spaces {
-        Between::Nothing
-    } else if t.continues_block(prev, next) {
-        Between::Space
-    } else if t.rules().inline_blocks
-        && n.leading_sensitive
-        // On lines of their own, as an inline element is (`children.rs`)
-        && !prefer_hard_line_as_leading(t, next)
-    {
-        Between::Line
-    } else {
-        Between::Hard
-    }
-}
 
 pub fn write_block<'a>(
     t: &'a Tree<'a>,
@@ -50,10 +19,10 @@ pub fn write_block<'a>(
     f: &mut HtmlishFormatter<'_, 'a>,
 ) {
     let item = &t[id];
-    let name = t.block_name(block);
+    let name = block_name(t, block);
     let default_never = block.kind == AngularBlockKind::DefaultNever;
     write!(f, ["@", text(name)]);
-    if let Some(parameters) = super::angular::format_block_parameters(block, f) {
+    if let Some(parameters) = super::format_block_parameters(block, f) {
         write!(f, [space(), parameters]);
     } else if !block.parameters.is_empty() {
         // Each as written: a block whose parameters are no expressions (`@placeholder`'s), or one that does not format
@@ -61,7 +30,7 @@ pub fn write_block<'a>(
         // They break as formatted ones do; a line break in one does not break them, as in Prettier
         let source = t.source();
         let parameters = format_with(|f| {
-            f.join_with(super::angular::SEPARATOR).entries(
+            f.join_with(super::SEPARATOR).entries(
                 block.parameters.iter().map(|p| text(p.span.slice(source)).without_expand_parent()),
             );
         });
@@ -146,4 +115,15 @@ pub fn write_block<'a>(
         write!(f, hard_line_break());
     }
     write!(f, "}");
+}
+
+/// The block's name as Angular reads it ([`AngularBlockKind::name`]);
+/// one it reports as written, whitespace collapsed unless it spans lines
+/// (`else\n if` is no `else if`, DIVERGENCES.md#angular-block-name-with-line-break).
+fn block_name<'a>(t: &Tree<'a>, block: &AngularBlock<'_>) -> &'a str {
+    if let Some(name) = block.kind.name() {
+        return name;
+    }
+    let name = block.name.slice(t.source());
+    if name.contains('\n') { name } else { t.collapsed(block.name) }
 }

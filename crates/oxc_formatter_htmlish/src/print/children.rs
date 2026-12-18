@@ -11,8 +11,8 @@ use oxc_formatter_core::{
 use oxc_htmlish_parser::ast::{NodeId, NodeKind};
 
 use super::{
-    HtmlishFormatter, block::between_block, format_with, tag::closing_end_borrowed,
-    tag::closing_start_borrowed, write_child,
+    HtmlishFormatter, format_with, tag::closing_end_borrowed, tag::closing_start_borrowed,
+    write_child,
 };
 use crate::{context::HtmlishFormatContext, tree::Tree};
 
@@ -423,4 +423,32 @@ pub fn has_trailing_line_break(t: &Tree<'_>, id: NodeId) -> bool {
         // (DIVERGENCES.md#line-break-before-borrowed-end).
         || (!closing_end_borrowed(t, parent)
             && t.end_tag_start(parent).is_some_and(|end| t.line_breaks(t.source_end(id), end) > 0))
+}
+
+/// Next to a block marker: glued where the run is significant and empty (DIVERGENCES.md#angular-glued-block-markers),
+/// a space before a block that continues the previous one (`} @else {`), a line break otherwise.
+pub fn between_block(t: &Tree<'_>, prev: NodeId, next: NodeId) -> Between {
+    let (p, n) = (&t[prev], &t[next]);
+    // The run continues into a block's content past its marker, in a text next to it only (DIVERGENCES.md#angular-glued-block-markers)
+    let spaces = p.has_trailing_spaces
+        || n.has_leading_spaces
+        || (t.is_block(prev)
+            && p.last_child
+                .is_some_and(|last| t[last].has_trailing_spaces && t.is_text_content(last)))
+        || (t.is_block(next)
+            && n.first_child
+                .is_some_and(|first| t[first].has_leading_spaces && t.is_text_content(first)));
+    if n.leading_sensitive && !spaces {
+        Between::Nothing
+    } else if t.continues_block(prev, next) {
+        Between::Space
+    } else if t.rules().inline_blocks
+        && n.leading_sensitive
+        // On lines of their own, as an inline element is (`children.rs`)
+        && !prefer_hard_line_as_leading(t, next)
+    {
+        Between::Line
+    } else {
+        Between::Hard
+    }
 }
