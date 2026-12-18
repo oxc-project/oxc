@@ -1806,8 +1806,9 @@ an extracted `<style>`, and a hoisted `<script>` and a comment but under `"none"
 <p>Hi{name}, welcome</p>
 ```
 
-Under `"jsx"` the template lays out as JSX (DIVERGENCES.md#astro-expression-markup-by-mode), where `htmlWhitespaceSensitivity` does not apply: a same-line space is content its compiler keeps.
+Under `"jsx"` a same-line space next to an expression is content its compiler keeps, which `"ignore"` does not drop there.
 `prettier-plugin-astro` drops one around an expression under `"ignore"`, which renders "Get2500credits".
+Next to an element `"ignore"` still applies under `"jsx"`, as in `prettier-plugin-astro` (`<p>a <i>x</i> b</p>` prints `a<i>x</i>b`).
 
 ## astro-jsx-multiple-roots
 
@@ -2096,7 +2097,8 @@ Under `"html"` and `"none"` an attribute's quote is HTML's rule's, `"` unless th
 
 The template lays out in the language its mode reads it in, HTML under `"html"` / `"none"` and JSX under `"jsx"`, and so does the markup in a `{}`, every element alike:
 under `"html"` / `"none"` it hugs the code around it, in no parens, as HTML has none (`JsEmbeddedIn::markup_as_html`; its `<` stays on the line of the code before it, `return <div`),
-but where a comment ending its line leads it, which goes in parens so that the comment keeps its line and its next node (a `// prettier-ignore` the markup);
+but where a comment ending its line leads it, which goes in parens so that the comment keeps its line and its next node (a `// prettier-ignore` the markup),
+and in a conditional's branch, which goes in parens when it breaks, as the conditional lays out its branches in JSX's way (`cond ? (⏎  <li>…</li>⏎) : (⏎  …⏎)`, as `prettier-plugin-astro` prints it too);
 under `"jsx"` it goes in parens when it breaks, as JSX's does.
 `prettier-plugin-astro` picks a printer by node instead: under `"html"` / `"none"`, an element with children by Prettier's HTML printer, in no parens,
 an element of no children or a fragment `<>` by its JSX printer, in parens when it breaks, and in parens in an arrow's body even where it fits (`(t) => (⏎<Tag {...t} />⏎)`);
@@ -2164,7 +2166,7 @@ A prop prints as written in every mode (`<Card style="color:red" />`, crates/oxc
 
 A `{}`'s code is JS, which JS lays out in every mode (`oxc_formatter_htmlish`'s AGENTS.md "What Astro reads"),
 in `pre`-like content (`pre`, `textarea`) too, whose text, not code, it keeps (Astro's compiler outputs `${initialCount}` either way):
-by JSX's container rule, its braces hugging the code, but in a hug (DIVERGENCES.md#astro-hug-breaks-at-braces).
+by JSX's container rule, its braces hugging the code, but in a hug (DIVERGENCES.md#astro-hug-breaks-at-braces), as a Svelte `{}`'s code does (DIVERGENCES.md#svelte-expression-code-as-js).
 `prettier-plugin-astro` prints the code in `pre`-like content as written.
 
 ## astro-jsx-space-expression
@@ -2223,8 +2225,8 @@ Only a one-space string is JSX's whitespace: `{"  "}` and `` {` `} `` stay as wr
 ```
 
 A hug, an element whose only child is a `{}` of code or of leading markup glued to both its tags (`oxc_formatter_htmlish`'s AGENTS.md "Interpolations"), breaks at its delimiters before its code breaks,
-the code on lines of its own, as Vue's and Angular's hug does as Prettier prints it (`<span>{{⏎  code⏎}}</span>`), in `pre` and `textarea` too, under `"jsx"` as well.
-So a hug's code lays out as in a Vue hug, not as in a JSX container: a binary chain's continuation is not indented, a template literal's first line moves with it (`{⏎  `a⏎b`⏎}`).
+the code on lines of its own, as every dialect's hug does (Vue's and Angular's as Prettier prints them, `<span>{{⏎  code⏎}}</span>`, and Svelte's), in `pre` and `textarea` too, under `"jsx"` as well.
+So a hug's code lays out as in any dialect's hug, not as in a JSX container: a binary chain's continuation is not indented, a template literal's first line moves with it (`{⏎  `a⏎b`⏎}`).
 A text a hug's markup ends in runs to the `}`, which Astro reads as that text's: no line break goes before that `}` (`{⏎  <a …>link</a⏎  >text}`).
 A JSX container's rule there would break the code first, its shape by its kind (`{a +⏎  b}`, `{t(⏎  "x",⏎)}`, `{⏎  a.b⏎}`);
 a `{}` glued to a sibling (`x{code}`) is no hug and keeps it (DIVERGENCES.md#astro-expression-code-as-js).
