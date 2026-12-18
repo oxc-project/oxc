@@ -20,11 +20,12 @@ use oxc_syntax::{
 
 use crate::{
     StringCharCodeAt, StringIndexOf, StringLastIndexOf, ToInt32, ToJsString as ToJsStringTrait,
-    ToUint32,
+    ToNumber, ToUint32,
     constant_evaluation::url_encoding::{
         decode_uri_chars, encode_uri_chars, is_uri_always_unescaped,
     },
     side_effects::MayHaveSideEffects,
+    to_integer_or_infinity::ToIntegerOrInfinity,
 };
 
 use super::{ConstantEvaluation, ConstantEvaluationCtx, ConstantValue};
@@ -82,12 +83,19 @@ pub fn try_fold_known_global_methods<'a>(
             try_fold_string_casing(arguments, name, object, ctx)
         }
         "substring" | "slice" => try_fold_string_substring_or_slice(arguments, object, ctx),
-        "indexOf" | "lastIndexOf" => try_fold_string_index_of(arguments, name, object, ctx),
-        "charAt" => try_fold_string_char_at(arguments, object, ctx),
-        "charCodeAt" => try_fold_string_char_code_at(arguments, object, ctx),
+        "indexOf" | "lastIndexOf" | "includes" => match object {
+            Expression::ArrayExpression(array) => {
+                try_fold_array_search(arguments, name, array, ctx)
+            }
+            _ => try_fold_string_search(arguments, name, object, ctx),
+        },
+        "at" | "charAt" => try_fold_string_char_at(arguments, name, object, ctx),
+        "charCodeAt" | "codePointAt" => try_fold_string_char_code(arguments, name, object, ctx),
         "startsWith" => try_fold_starts_with(arguments, object, ctx),
+        "endsWith" => try_fold_ends_with(arguments, object, ctx),
         "replace" | "replaceAll" => try_fold_string_replace(arguments, name, object, ctx),
         "fromCharCode" => try_fold_string_from_char_code(arguments, object, ctx),
+        "fromCodePoint" => try_fold_string_from_code_point(arguments, object, ctx),
         "toString" => try_fold_to_string(arguments, object, ctx),
         "isFinite" | "isNaN" | "isInteger" | "isSafeInteger" => {
             try_fold_number_methods(arguments, object, name, ctx)
@@ -136,7 +144,60 @@ fn try_fold_string_casing<'a>(
     Some(ConstantValue::String(result.into()))
 }
 
-fn try_fold_string_index_of<'a>(
+fn side_free_primitive<'a>(
+    expr: &Expression<'a>,
+    ctx: &impl ConstantEvaluationCtx<'a>,
+) -> Option<ConstantValue<'a>> {
+    let value = expr.evaluate_value(ctx)?;
+    (!expr.may_have_side_effects(ctx)).then_some(value)
+}
+
+fn try_fold_array_search<'a>(
+    args: &ArenaVec<'a, Argument<'a>>,
+    name: &str,
+    array: &ArrayExpression<'a>,
+    ctx: &impl ConstantEvaluationCtx<'a>,
+) -> Option<ConstantValue<'a>> {
+    if args.len() > 2 {
+        return None;
+    }
+    let search = match args.first() {
+        Some(arg) => side_free_primitive(arg.as_expression()?, ctx)?,
+        None => ConstantValue::Undefined,
+    };
+    let last = name == "lastIndexOf";
+    let mut from = match args.get(1) {
+        Some(arg) => {
+            side_free_primitive(arg.as_expression()?, ctx)?.to_number(ctx)?.to_integer_or_infinity()
+        }
+        None if last => f64::INFINITY,
+        None => 0.0,
+    };
+    if from < 0.0 {
+        from += array.elements.len() as f64;
+    }
+
+    let includes = name == "includes";
+    let is_nan =
+        |value: &ConstantValue<'_>| matches!(value, ConstantValue::Number(num) if num.is_nan());
+    let match_nan = includes && is_nan(&search);
+    let mut result = -1.0;
+    for (index, element) in array.elements.iter().enumerate() {
+        let value = side_free_primitive(element.as_expression()?, ctx)?;
+        let index = index as f64;
+        let eligible = if last { index <= from } else { index >= from && result < 0.0 };
+        if eligible && (value == search || (match_nan && is_nan(&value))) {
+            result = index;
+        }
+    }
+    Some(if includes {
+        ConstantValue::Boolean(result >= 0.0)
+    } else {
+        ConstantValue::Number(result)
+    })
+}
+
+fn try_fold_string_search<'a>(
     args: &ArenaVec<'a, Argument<'a>>,
     name: &str,
     object: &Expression<'a>,
@@ -146,27 +207,32 @@ fn try_fold_string_index_of<'a>(
         return None;
     }
     let Expression::StringLiteral(s) = object else { return None };
+    let includes = name == "includes";
     let search_value = match args.first() {
-        Some(Argument::SpreadElement(_)) => return None,
-        Some(arg @ match_expression!(Argument)) => {
-            Some(arg.to_expression().get_side_free_string_value(ctx)?)
+        Some(arg) if includes => {
+            Some(side_free_primitive(arg.as_expression()?, ctx)?.into_js_str(ctx)?)
         }
+        Some(arg) => Some(arg.as_expression()?.get_side_free_string_value(ctx)?),
         None => None,
     };
     let search_start_index = match args.get(1) {
-        Some(Argument::SpreadElement(_)) => return None,
-        Some(arg @ match_expression!(Argument)) => {
-            Some(arg.to_expression().get_side_free_number_value(ctx)?)
+        Some(arg) if includes => {
+            Some(side_free_primitive(arg.as_expression()?, ctx)?.to_number(ctx)?)
         }
+        Some(arg) => Some(arg.as_expression()?.get_side_free_number_value(ctx)?),
         None => None,
     };
 
     let result = match name {
-        "indexOf" => s.value.index_of(search_value, search_start_index),
+        "indexOf" | "includes" => s.value.index_of(search_value, search_start_index),
         "lastIndexOf" => s.value.last_index_of(search_value, search_start_index),
         _ => unreachable!(),
     };
-    Some(ConstantValue::Number(result as f64))
+    Some(if includes {
+        ConstantValue::Boolean(result >= 0)
+    } else {
+        ConstantValue::Number(result as f64)
+    })
 }
 
 fn try_fold_string_substring_or_slice<'a>(
@@ -273,40 +339,43 @@ mod substring_tests {
 
 fn try_fold_string_char_at<'a>(
     args: &ArenaVec<'a, Argument<'a>>,
+    name: &str,
     object: &Expression<'a>,
     ctx: &impl ConstantEvaluationCtx<'a>,
 ) -> Option<ConstantValue<'a>> {
     if args.len() > 1 {
         return None;
     }
-    let Expression::StringLiteral(s) = object else { return None };
-    let char_at_index = match args.first() {
-        Some(Argument::SpreadElement(_)) => return None,
-        Some(arg @ match_expression!(Argument)) => {
-            Some(arg.to_expression().get_side_free_number_value(ctx)?)
-        }
-        None => None,
+    let Expression::StringLiteral(string) = object else { return None };
+    let mut index = match args.first() {
+        Some(arg) => arg.as_expression()?.get_side_free_number_value(ctx)?.to_integer_or_infinity(),
+        None => 0.0,
     };
+    if name == "at" && index < 0.0 {
+        index += string.value.len_utf16() as f64;
+    }
 
     // The result is the single code unit at the position, which may be one half
     // of a surrogate pair.
-    // A position out of range gives the empty string.
-    let result = match s.value.char_code_at(char_at_index) {
+    let result = match string.value.char_code_at(Some(index)) {
         Some(unit) => {
             let mut result = JSStrBuilder::with_capacity_in(3, ctx);
             result.push_code_unit(unit as u16);
             result.into_js_str()
         }
+        None if name == "at" => return Some(ConstantValue::Undefined),
         None => JSStr::empty(),
     };
     Some(ConstantValue::String(result))
 }
 
-fn try_fold_string_char_code_at<'a>(
+fn try_fold_string_char_code<'a>(
     args: &ArenaVec<'a, Argument<'a>>,
+    name: &str,
     object: &Expression<'a>,
     ctx: &impl ConstantEvaluationCtx<'a>,
 ) -> Option<ConstantValue<'a>> {
+    let Expression::StringLiteral(string) = object else { return None };
     if args
         .iter()
         .skip(1)
@@ -314,17 +383,27 @@ fn try_fold_string_char_code_at<'a>(
     {
         return None;
     }
-    let Expression::StringLiteral(s) = object else { return None };
-    let char_at_index = match args.first() {
-        Some(Argument::SpreadElement(_)) => return None,
-        Some(arg @ match_expression!(Argument)) => {
-            Some(arg.to_expression().get_side_free_number_value(ctx)?)
-        }
+    let index = match args.first() {
+        Some(arg) => Some(arg.as_expression()?.get_side_free_number_value(ctx)?),
         None => None,
     };
 
-    let value = s.value.char_code_at(char_at_index).map_or(f64::NAN, |n| n as f64);
-    Some(ConstantValue::Number(value))
+    if name == "charCodeAt" {
+        return Some(ConstantValue::Number(
+            string.value.char_code_at(index).map_or(f64::NAN, f64::from),
+        ));
+    }
+
+    let position = index.unwrap_or(0.0).to_integer_or_infinity();
+    if position < 0.0 || position >= string.value.len() as f64 {
+        return Some(ConstantValue::Undefined);
+    }
+    let units = string.value.encode_utf16().skip(position as usize);
+    Some(match char::decode_utf16(units).next() {
+        Some(Ok(point)) => ConstantValue::Number(point as u32 as f64),
+        Some(Err(error)) => ConstantValue::Number(f64::from(error.unpaired_surrogate())),
+        None => ConstantValue::Undefined,
+    })
 }
 
 fn try_fold_starts_with<'a>(
@@ -342,6 +421,40 @@ fn try_fold_starts_with<'a>(
     // A search value with a lone surrogate could still match the same half of a formed pair,
     // which the byte comparison misses, so it stays unfolded.
     Some(ConstantValue::Boolean(s.value.starts_with(arg.value.as_str()?)))
+}
+
+fn try_fold_ends_with<'a>(
+    args: &ArenaVec<'a, Argument<'a>>,
+    object: &Expression<'a>,
+    ctx: &impl ConstantEvaluationCtx<'a>,
+) -> Option<ConstantValue<'a>> {
+    if args.len() > 2 {
+        return None;
+    }
+    let Expression::StringLiteral(string) = object else { return None };
+    let argument = |index: usize| match args.get(index) {
+        Some(arg) => side_free_primitive(arg.as_expression()?, ctx),
+        None => Some(ConstantValue::Undefined),
+    };
+    let search = argument(0)?.into_js_str(ctx)?;
+    let position = argument(1)?;
+    let value = string.value;
+    if matches!(position, ConstantValue::Undefined)
+        && let Some(suffix) = search.as_str()
+    {
+        return Some(ConstantValue::Boolean(value.ends_with(suffix)));
+    }
+
+    let length = value.len_utf16();
+    let end = match position {
+        ConstantValue::Undefined => length,
+        position => (position.to_number(ctx)?.to_integer_or_infinity() as usize).min(length),
+    };
+    let search_length = search.len_utf16();
+    let matches = end.checked_sub(search_length).is_some_and(|start| {
+        value.encode_utf16().skip(start).take(search_length).eq(search.encode_utf16())
+    });
+    Some(ConstantValue::Boolean(matches))
 }
 
 fn try_fold_string_replace<'a>(
@@ -443,6 +556,32 @@ fn try_fold_string_from_char_code<'a>(
     // The capacity is in bytes, and a code unit encodes to at most three.
     let mut result = JSStrBuilder::with_capacity_in(units.len() * 3, ctx);
     result.push_utf16(&units);
+    Some(ConstantValue::String(result.into_js_str()))
+}
+
+fn try_fold_string_from_code_point<'a>(
+    args: &ArenaVec<'a, Argument<'a>>,
+    object: &Expression<'a>,
+    ctx: &impl ConstantEvaluationCtx<'a>,
+) -> Option<ConstantValue<'a>> {
+    if !ctx.is_global_expr("String", object) {
+        return None;
+    }
+    let mut points = SmallVec::<[JSChar; 8]>::new();
+    let mut capacity = 0;
+    for arg in args {
+        let value = arg.as_expression()?.get_side_free_number_value(ctx)?;
+        if value < 0.0 || value.fract() != 0.0 {
+            return None;
+        }
+        let point = JSChar::from_u32(value as u32)?;
+        capacity += point.len_bytes();
+        points.push(point);
+    }
+    let mut result = JSStrBuilder::with_capacity_in(capacity, ctx);
+    for point in points {
+        result.push_js_char(point);
+    }
     Some(ConstantValue::String(result.into_js_str()))
 }
 

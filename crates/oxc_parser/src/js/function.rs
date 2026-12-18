@@ -86,10 +86,21 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         };
         let (list, rest) = self.parse_formal_parameters_list(func_kind, opening_span);
         self.expect(Kind::RParen);
+        if params_kind == FormalParameterKind::Signature {
+            self.check_signature_parameters(&list);
+        }
 
         let formal_parameters =
             FormalParameters::boxed(self.end_span(start), params_kind, list, rest, self);
         (this_param, formal_parameters)
+    }
+
+    fn check_signature_parameters(&mut self, params: &[FormalParameter<'a>]) {
+        for param in params {
+            if param.initializer.is_some() && !param.optional {
+                self.error(diagnostics::parameter_initializer_in_signature(param.span));
+            }
+        }
     }
 
     #[expect(clippy::inline_always)]
@@ -385,6 +396,9 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         if (!self.is_ts || matches!(func_kind, FunctionKind::ObjectMethod)) && body.is_none() {
             return self.fatal_error(diagnostics::expect_function_body(self.end_span(start)));
         }
+        if body.is_none() {
+            self.check_signature_parameters(&params.items);
+        }
         let function_type = match func_kind {
             FunctionKind::Declaration | FunctionKind::DefaultExport => {
                 if body.is_none() {
@@ -594,7 +608,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
                     | Kind::RBrack
                     | Kind::Colon
                     | Kind::Comma
-            );
+            ) || (self.at(Kind::In) && !self.ctx.has_in());
             if !not_assignment_expr || delegate {
                 self.ctx = self.ctx.and_yield(true);
                 argument = Some(self.parse_assignment_expression_or_higher());

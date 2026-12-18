@@ -4,7 +4,7 @@
 | :--- | ---: | ---: | :---: | :---: | :---: | :---: | :---: | :---: |
 | javascript | 915/999 | 91.59% | 1 | 7 | 12 | 1 |  | 63 |
 | jsx | 44/44 | 100.00% |  |  |  |  |  |  |
-| typescript | 559/608 | 91.94% |  | 1 | 9 |  | 1 | 38 |
+| typescript | 555/608 | 91.28% |  | 1 | 9 |  | 1 | 42 |
 | tsx | 19/19 | 100.00% |  |  |  |  |  |  |
 | json | 169/169 | 100.00% |  |  |  |  |  |  |
 | json5 | 172/172 | 100.00% |  |  |  |  |  |  |
@@ -12,7 +12,7 @@
 | css | 133/157 | 84.71% | 1 |  | 22 | 1 |  |  |
 | scss | 76/104 | 73.08% | 6 | 1 | 21 |  |  |  |
 | less | 223/252 | 88.49% | 2 | 3 | 24 |  |  |  |
-| graphql | 116/116 | 100.00% |  |  |  |  |  |  |
+| graphql | 115/116 | 99.14% |  |  | 1 |  |  |  |
 | yaml | 1007/1022 | 98.53% |  |  | 15 |  |  |  |
 | markdown | 1341/1352 | 99.19% | 2 |  | 9 |  |  |  |
 | html | 154/166 | 92.77% | 11 |  | 1 |  |  |  |
@@ -322,6 +322,17 @@
 - externals/prettier/typescript/prettier-ignore/mapped-types.ts
 - externals/prettier/typescript/property-signature/consistent-with-flow/comments.ts
 
+### Error
+
+- externals/prettier/typescript/assignment/issue-5370.ts: Trailing comma not allowed.
+  - ❓unclassified
+- externals/prettier/typescript/conformance/classes/constructorDeclarations/constructorParameters/constructorOverloadsWithDefaultValues.ts: A parameter initializer is only allowed in a function or constructor implementation.
+  - ❓unclassified
+- externals/prettier/typescript/interface2/break/break.ts: Trailing comma not allowed.
+  - ❓unclassified
+- externals/prettier/typescript/trailing-comma/type-parameters-vs-arguments.ts: Trailing comma not allowed.
+  - ❓unclassified
+
 ## css
 
 ### Differs from Prettier
@@ -524,6 +535,13 @@
   - crates/oxc_formatter_css/DIVERGENCES.md#grammar-owner-rejected
 - externals/prettier/less/parens/parens.less: Syntax error: expect token `;`, but found `{`
   - crates/oxc_formatter_css/DIVERGENCES.md#grammar-owner-rejected
+
+## graphql
+
+### Differs from Prettier
+
+- externals/prettier/graphql/string/carriage-return.graphql (💥, 82.35%)
+  - crates/oxc_formatter_graphql/DIVERGENCES.md#string-escapes-kept
 
 ## yaml
 

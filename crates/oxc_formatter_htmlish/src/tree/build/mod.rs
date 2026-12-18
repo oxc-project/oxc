@@ -6,6 +6,7 @@ use oxc_htmlish_parser::{
         AstroExpressionKind, AttributeKind, Content, Element, Namespace, Node, NodeId, NodeKind,
         Root, Whitespace,
     },
+    js,
 };
 
 use super::{Borrows, Facts, TailwindAttributes, Tree, display::display_comment};
@@ -36,7 +37,7 @@ impl<'a> Tree<'a> {
         let mut builder = Builder {
             tree: Self {
                 allocator,
-                rules: DialectRules::new(variant, root.sfc, standalone, compress_html),
+                rules: DialectRules::new(variant, root.vue.sfc, standalone, compress_html),
                 root,
                 source,
                 facts,
@@ -111,7 +112,13 @@ impl Builder<'_> {
         let (first, second) = (first_two.next(), first_two.next());
         let only_whitespace = (!whitespace_sensitive || self.tree[parent].script_like)
             && second.is_none()
-            && first.is_some_and(|(_, node)| is_whitespace_text(node));
+            && first.is_some_and(|(_, node)| {
+                is_whitespace_text(node)
+                    // Where the compiler keeps a whitespace text, `{" "}` renders as one; a component's slot is not
+                    || (self.tree.rules.jsx_template
+                        && !self.tree.drops_lone_whitespace(parent)
+                        && is_jsx_space(node, self.tree.source()))
+            });
         if first.is_none() || only_whitespace {
             let dropped = first.is_some() && self.tree.drops_lone_whitespace(parent);
             let facts = self.facts(parent);
@@ -178,12 +185,9 @@ impl Builder<'_> {
                         if expression.kind == AstroExpressionKind::Empty =>
                     {
                         // Its code a JS comment only, `/* … */` or `// …`
-                        let code = expression.code.slice(self.tree.source).trim();
-                        let body = code
-                            .strip_circumfix("/*", "*/")
-                            .or_else(|| code.strip_prefix("//"))
-                            .unwrap_or(code);
-                        self.facts(id).suppressed = is_suppression_marker(body);
+                        self.facts(id).suppressed =
+                            js::lone_comment(expression.code.slice(self.tree.source))
+                                .is_some_and(is_suppression_marker);
                     }
                     NodeKind::Comment(comment) if !comment.bogus => {
                         let content = comment.content.slice(self.tree.source);
@@ -228,8 +232,9 @@ impl Builder<'_> {
                 self.astro_chunks(id);
             }
             let facts = &self.tree[id];
-            // An ICU expression ends in its `}` as written, whatever its last case holds
+            // An ICU expression ends in its `}` as written, whatever its last case holds, a `@let` in its `;`
             let ends_in_text_like = self.tree.is_icu(id)
+                || matches!(self.tree.kind(id), NodeKind::AngularLetDeclaration(_))
                 || facts.last_child.map_or_else(
                     || facts.text_like || self.tree.is_interpolation(id),
                     |last| self.tree[last].ends_in_text_like,
@@ -395,6 +400,12 @@ impl Builder<'_> {
 
 fn is_whitespace_text(node: &Node<'_>) -> bool {
     matches!(&node.kind, NodeKind::Text(text) if text.is_whitespace_only())
+}
+
+/// `{" "}`: an Astro expression of a string whose value is one space (`js::is_space_string`), which JSX reads, and JS prints, as whitespace (Astro's `jsx`).
+/// It must agree with JS's test (`oxc_formatter`'s `utils::jsx::is_whitespace_jsx_expression`), or a space JS prints is read otherwise on the next pass.
+fn is_jsx_space(node: &Node<'_>, source: &str) -> bool {
+    matches!(&node.kind, NodeKind::AstroExpression(expression) if js::is_space_string(expression.code.slice(source)))
 }
 
 /// An HTML element whose default style is `white-space: pre*`.

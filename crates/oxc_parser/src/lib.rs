@@ -68,6 +68,8 @@
 use std::any::Any;
 
 mod ast_builder;
+#[cfg(debug_assertions)]
+mod check_pointers;
 mod comment_attachment;
 pub mod config;
 mod context;
@@ -85,6 +87,11 @@ mod jsx;
 mod ts;
 
 mod diagnostics;
+
+#[cfg(debug_assertions)]
+mod generated {
+    mod check_pointers;
+}
 
 // Expose lexer only in benchmarks
 #[cfg(not(feature = "benchmarking"))]
@@ -774,7 +781,14 @@ impl<'a> Source<'a> {
 
 /// Implementation of parser.
 /// `Parser` is just a public wrapper, the guts of the implementation is in this type.
+#[repr(C)]
 struct ParserImpl<'a, C: ParserConfig> {
+    /// The current parsing token
+    token: Token,
+
+    /// The end range of the previous token
+    prev_token_end: u32,
+
     /// Options
     options: ParseOptions,
 
@@ -800,12 +814,6 @@ struct ParserImpl<'a, C: ParserConfig> {
     deferred_script_errors: Vec<ParserDiagnostic<'a>>,
 
     fatal_error: Option<FatalError<'a>>,
-
-    /// The current parsing token
-    token: Token,
-
-    /// The end range of the previous token
-    prev_token_end: u32,
 
     comment_attacher: CommentAttacher,
 
@@ -867,19 +875,28 @@ impl<'a, C: ParserConfig> ParserImpl<'a, C> {
     /// Returns an empty `Program` on unrecoverable error,
     /// Recoverable errors are stored inside `errors`.
     fn parse(source: ValidSource<'a>, options: ParseOptions, config: C) -> ParserReturn<'a> {
+        #[cfg(debug_assertions)]
+        let source_region = check_pointers::SourceRegion::new(&source);
+
         // The `ParserImpl` is created inside the closure, with the closure's lifetime `'brand`.
         // The closure must accept any `'brand`, so code in it can't treat `'brand` as the same
         // as any other lifetime. That makes `'brand` a brand (see `oxc_data_structures::brands`).
         //
         // `parse_impl` creates the `ParserImpl` and consumes it, all within this one closure.
         // Passing it by value into a 2nd closure would copy the whole `ParserImpl`, which is large.
-        BrandOrigin::scope_within(|brand_origin, brand_scope: BrandScope<'_, 'a>| {
+        let ret = BrandOrigin::scope_within(|brand_origin, brand_scope: BrandScope<'_, 'a>| {
             // `source` is shortened from `'a` to `'brand` here
             let ret = ParserImpl::parse_impl(source, options, config, brand_origin);
 
             // Change lifetime of the output from `'brand` back to `'a`
             brand_scope.extend_lifetime::<ParserReturn>(ret)
-        })
+        });
+
+        // Check every pointer in the output points into the arena or the source text
+        #[cfg(debug_assertions)]
+        source_region.check_parser_return(&ret);
+
+        ret
     }
 
     /// Parse `source` as a program.
@@ -1009,8 +1026,11 @@ impl<'a, C: ParserConfig> ParserImpl<'a, C> {
             type WithLifetime<'a> = ExpressionParserReturn<'a>;
         }
 
+        #[cfg(debug_assertions)]
+        let source_region = check_pointers::SourceRegion::new(&source);
+
         // See comments in `parse`
-        BrandOrigin::scope_within(|brand_origin, brand_scope: BrandScope<'_, 'a>| {
+        let ret = BrandOrigin::scope_within(|brand_origin, brand_scope: BrandScope<'_, 'a>| {
             let ret = ParserImpl::parse_expression_impl(
                 source,
                 options,
@@ -1021,7 +1041,15 @@ impl<'a, C: ParserConfig> ParserImpl<'a, C> {
 
             // Change lifetime of the output from `'brand` back to `'a`
             brand_scope.extend_lifetime::<ExpressionParserReturn>(ExpressionParserReturn(ret)).0
-        })
+        });
+
+        // Check every pointer in the output points into the arena or the source text
+        #[cfg(debug_assertions)]
+        if let Ok(expression) = &ret {
+            source_region.check_expression(expression);
+        }
+
+        ret
     }
 
     /// Parse `source` as a single expression.

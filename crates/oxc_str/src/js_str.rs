@@ -1,4 +1,5 @@
 use std::{
+    alloc::Layout,
     borrow::Cow,
     fmt::{self, Debug, Display, Write},
     hash::{Hash, Hasher},
@@ -8,7 +9,9 @@ use std::{
     slice, str,
 };
 
-use oxc_allocator::{Allocator, CloneIn, CloneInSemanticIds, Dummy, GetAllocator};
+use oxc_allocator::{
+    Allocator, CloneIn, CloneInOptions, Dummy, GetAllocator, clone_in::clone_in_alloc_size,
+};
 use oxc_span::ContentEq;
 
 #[cfg(feature = "serialize")]
@@ -20,6 +23,69 @@ use crate::{Ident, JSChar, JSStrBuilder, Str, wtf8::*};
 mod pattern;
 
 pub use pattern::JSStrPattern;
+
+/// A packed representation of `len` and `flags` for `JSStr` - 64-bit platforms version.
+///
+/// Stored as a single `u64`, with `len` in lower 32 bits, `flags` in upper 32 bits.
+///
+/// `flags` is always either 0 (no lone surrogates) or 1 (has lone surrogates).
+#[cfg(target_pointer_width = "64")]
+#[derive(Clone, Copy, PartialEq, Eq)]
+#[repr(transparent)]
+struct LenAndFlags(u64);
+
+#[cfg(target_pointer_width = "64")]
+#[expect(clippy::inline_always)] // All methods are trivial
+impl LenAndFlags {
+    #[inline(always)]
+    const fn new(len: u32, flags: u32) -> Self {
+        Self((len as u64) | ((flags as u64) << 32))
+    }
+
+    #[expect(clippy::cast_possible_truncation)]
+    #[inline(always)]
+    const fn len(self) -> u32 {
+        self.0 as u32
+    }
+
+    #[inline(always)]
+    const fn flags(self) -> u32 {
+        (self.0 >> 32) as u32
+    }
+}
+
+/// A packed representation of `len` and `flags` for `JSStr` - 32-bit platforms version.
+///
+/// Stored as 2 separate `u32`s for `len` and `flags`.
+/// This is preferable on 32-bit platforms, because it has alignment 4, so `JSStr` is 12 bytes, not 16.
+///
+/// `flags` is always either 0 (no lone surrogates) or 1 (has lone surrogates).
+#[cfg(not(target_pointer_width = "64"))]
+#[derive(Clone, Copy, PartialEq, Eq)]
+#[repr(C)]
+struct LenAndFlags {
+    len: u32,
+    flags: u32,
+}
+
+#[cfg(not(target_pointer_width = "64"))]
+#[expect(clippy::inline_always)] // All methods are trivial
+impl LenAndFlags {
+    #[inline(always)]
+    const fn new(len: u32, flags: u32) -> Self {
+        Self { len, flags }
+    }
+
+    #[inline(always)]
+    const fn len(self) -> u32 {
+        self.len
+    }
+
+    #[inline(always)]
+    const fn flags(self) -> u32 {
+        self.flags
+    }
+}
 
 /// An immutable JavaScript string borrowed from source text or arena memory.
 ///
@@ -101,8 +167,7 @@ pub use pattern::JSStrPattern;
 #[repr(C)]
 pub struct JSStr<'a> {
     ptr: NonNull<u8>,
-    len: u32,
-    has_lone_surrogate: bool,
+    len_and_flags: LenAndFlags,
     _marker: PhantomData<&'a [u8]>,
 }
 
@@ -203,13 +268,13 @@ impl<'a> JSStr<'a> {
     /// [`len_utf16`]: Self::len_utf16
     #[inline]
     pub const fn len(self) -> usize {
-        self.len as usize
+        self.len_and_flags.len() as usize
     }
 
     /// Return whether the string is empty.
     #[inline]
     pub const fn is_empty(self) -> bool {
-        self.len == 0
+        self.len_and_flags.len() == 0
     }
 
     /// Return whether the string contains a lone surrogate.
@@ -217,7 +282,7 @@ impl<'a> JSStr<'a> {
     /// This checks the cached flag in O(1). It does not scan the bytes.
     #[inline]
     pub const fn has_lone_surrogate(self) -> bool {
-        self.has_lone_surrogate
+        self.len_and_flags.flags() & 1 != 0
     }
 
     /// Count UTF-16 code units, including lone surrogates.
@@ -352,12 +417,14 @@ impl<'a> JSStr<'a> {
     ///
     /// [`as_bytes`]: Self::as_bytes
     #[inline]
-    #[expect(clippy::cast_possible_truncation, reason = "the caller guarantees the length fits")]
     pub const unsafe fn from_bytes_unchecked(bytes: &'a [u8], has_lone_surrogate: bool) -> Self {
+        #[expect(clippy::cast_possible_truncation, reason = "caller guarantees length fits")]
+        let len = bytes.len() as u32;
+        let flags = if has_lone_surrogate { 1 } else { 0 };
+
         Self {
             ptr: NonNull::from_ref(bytes).cast(),
-            len: bytes.len() as u32,
-            has_lone_surrogate,
+            len_and_flags: LenAndFlags::new(len, flags),
             _marker: PhantomData,
         }
     }
@@ -522,13 +589,29 @@ impl<'new_alloc> CloneIn<'new_alloc> for JSStr<'_> {
     #[inline]
     fn clone_in_impl(
         &self,
-        _with_semantic_ids: CloneInSemanticIds,
+        options: &CloneInOptions<'new_alloc, '_>,
         allocator: &'new_alloc Allocator,
-    ) -> Self::Cloned {
-        let bytes = allocator.alloc_slice_copy(self.as_bytes());
-        // SAFETY: Copying identical bytes preserves canonical WTF-8, the
-        // surrogate flag, and the u32 length bound. Storage belongs to the new arena.
-        unsafe { JSStr::from_bytes_unchecked(bytes, self.has_lone_surrogate()) }
+    ) -> JSStr<'new_alloc> {
+        let bytes: &[u8] = match options.shared_bytes(self.as_bytes()) {
+            Some(bytes) => bytes,
+            None => allocator.alloc_slice_copy(self.as_bytes()),
+        };
+        // `bytes` is in the `'new_alloc` arena, so lives for `'new_alloc`.
+        // Copying the bytes doesn't alter length or flags, only the pointer.
+        JSStr {
+            ptr: NonNull::from_ref(bytes).cast(),
+            len_and_flags: self.len_and_flags,
+            _marker: PhantomData,
+        }
+    }
+
+    #[inline]
+    fn clone_in_size(&self, options: &CloneInOptions<'_, '_>) -> usize {
+        if options.shared_bytes(self.as_bytes()).is_some() {
+            0
+        } else {
+            clone_in_alloc_size(Layout::for_value(self.as_bytes()))
+        }
     }
 }
 

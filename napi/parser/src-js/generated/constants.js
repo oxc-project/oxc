@@ -37,7 +37,8 @@ export const SOURCE_ALIGNMENT = 64;
  *
  * On Linux and Windows, memory is committed lazily, and the committed region grows downwards
  * from end of the buffer.
- * On other platforms, the OS commits memory on demand, so the offset is always 0.
+ * On other platforms, the OS commits memory on demand, so the offset is fixed,
+ * close to start of the buffer.
  */
 export const COMMITTED_START_POINTER_POS = 2147483616;
 

@@ -16,7 +16,7 @@ use oxc_ast::{
 };
 use oxc_ast_visit::Visit;
 use oxc_diagnostics::{Diagnostics, OxcDiagnostic};
-use oxc_span::{GetSpan, SPAN, SourceType};
+use oxc_span::{GetSpan, SPAN, SourceType, Span};
 use oxc_str::{IdentHashSet, Str};
 
 use crate::{diagnostics::function_with_assigning_properties, scope::ScopeTree};
@@ -96,24 +96,14 @@ impl<'a> IsolatedDeclarations<'a> {
             FxHashSet::default()
         };
         let source_type = SourceType::d_ts();
+        self.ast.counter().set(program.next_node_id.get());
         let stmts = self.transform_program(program);
-        let program = Program::new(
-            SPAN,
-            source_type,
-            program.source_text,
-            ArenaVec::from_iter_in(
-                program
-                    .comments
-                    .iter()
-                    .filter(|c| c.is_jsdoc())
-                    .map(|comment| comment.clone_in(self.allocator())),
-                &self,
-            ),
-            None,
-            [],
-            stmts,
+        let comments = ArenaVec::from_iter_in(
+            program.comments.iter().filter(|comment| comment.is_jsdoc()).cloned(),
             &self,
         );
+        let program =
+            Program::new(SPAN, source_type, program.source_text, comments, None, [], stmts, &self);
         IsolatedDeclarationsReturn { program, diagnostics: self.take_errors() }
     }
 
@@ -181,7 +171,7 @@ impl<'a> IsolatedDeclarations<'a> {
                 if let Some(new_decl) = self.transform_declaration(stmt.to_declaration(), false) {
                     Statement::from(new_decl)
                 } else {
-                    stmt.clone_in(allocator)
+                    stmt.clone_in_with_semantic_ids(allocator)
                 }
             }),
             &allocator,
@@ -225,7 +215,7 @@ impl<'a> IsolatedDeclarations<'a> {
                     if let Statement::TSExternalModuleDeclaration(decl) = stmt {
                         // `declare module "foo" { ... }`
                         // We need to emit it anyway
-                        let mut decl = decl.clone_in(self.allocator());
+                        let mut decl = decl.clone_in_with_semantic_ids(self.allocator());
                         // Remove export keyword from all statements in `declare module "xxx" { ... }`
                         if let Some(body) = &mut decl.body {
                             Self::strip_export_keyword(&mut body.body);
@@ -239,7 +229,7 @@ impl<'a> IsolatedDeclarations<'a> {
                     } else if let Statement::TSGlobalDeclaration(decl) = stmt {
                         // `declare global { ... }`
                         // We need to emit it anyway
-                        let decl = decl.clone_in(self.allocator());
+                        let decl = decl.clone_in_with_semantic_ids(self.allocator());
                         // We need to visit the module declaration to collect all references
                         self.scope.visit_ts_global_declaration(decl.as_ref());
 
@@ -262,7 +252,8 @@ impl<'a> IsolatedDeclarations<'a> {
                                 transformed_stmts[idx] = Some(new_decl);
                             } else {
                                 self.scope.visit_ts_export_assignment(decl);
-                                transformed_stmts[idx] = Some(stmt.clone_in(self.allocator()));
+                                transformed_stmts[idx] =
+                                    Some(stmt.clone_in_with_semantic_ids(self.allocator()));
                             }
                             transformed_count += 1;
                             need_empty_export_marker = false;
@@ -280,7 +271,8 @@ impl<'a> IsolatedDeclarations<'a> {
                                 transformed_stmts[idx] = Some(new_decl);
                             } else {
                                 self.scope.visit_export_default_declaration(decl);
-                                transformed_stmts[idx] = Some(stmt.clone_in(self.allocator()));
+                                transformed_stmts[idx] =
+                                    Some(stmt.clone_in_with_semantic_ids(self.allocator()));
                             }
                             transformed_count += 1;
                             need_empty_export_marker = false;
@@ -301,14 +293,16 @@ impl<'a> IsolatedDeclarations<'a> {
                                     Some(Statement::ExportDeclaration(new_decl));
                             } else {
                                 self.scope.visit_export_declaration(decl);
-                                transformed_stmts[idx] = Some(stmt.clone_in(self.allocator()));
+                                transformed_stmts[idx] =
+                                    Some(stmt.clone_in_with_semantic_ids(self.allocator()));
                             }
                             transformed_count += 1;
                         }
                         ModuleDeclaration::ExportNamedDeclaration(decl) => {
                             need_empty_export_marker = false;
                             self.scope.visit_export_named_declaration(decl);
-                            transformed_stmts[idx] = Some(stmt.clone_in(self.allocator()));
+                            transformed_stmts[idx] =
+                                Some(stmt.clone_in_with_semantic_ids(self.allocator()));
                             transformed_count += 1;
                         }
                         ModuleDeclaration::ExportFromDeclaration(decl) => {
@@ -324,7 +318,8 @@ impl<'a> IsolatedDeclarations<'a> {
                         }
                         module_declaration @ ModuleDeclaration::TSNamespaceExportDeclaration(_) => {
                             self.scope.visit_module_declaration(module_declaration);
-                            transformed_stmts[idx] = Some(stmt.clone_in(self.allocator()));
+                            transformed_stmts[idx] =
+                                Some(stmt.clone_in_with_semantic_ids(self.allocator()));
                             transformed_count += 1;
                         }
                     }
@@ -368,12 +363,9 @@ impl<'a> IsolatedDeclarations<'a> {
                             }),
                             self,
                         );
-                        let decl = VariableDeclaration::boxed(
-                            declaration.span,
-                            declaration.kind,
+                        let decl = self.transform_variable_declaration_with_new_declarations(
+                            declaration,
                             declarations,
-                            self.is_declare(),
-                            self,
                         );
                         transformed_stmts[idx] = Some(Statement::VariableDeclaration(decl));
                         transformed_count += 1;
@@ -415,7 +407,7 @@ impl<'a> IsolatedDeclarations<'a> {
                 Statement::ImportDeclaration(decl) => {
                     // We must transform this in the end, because we need to know all references
                     if decl.specifiers.is_none() {
-                        new_stmts.push(stmt.clone_in(self.allocator()));
+                        new_stmts.push(stmt.clone_in_with_semantic_ids(self.allocator()));
                     } else if let Some(new_decl) = self.transform_import_declaration(decl) {
                         new_stmts.push(Statement::ImportDeclaration(new_decl));
                     }
@@ -431,13 +423,9 @@ impl<'a> IsolatedDeclarations<'a> {
                     if declarations.is_empty() {
                         continue;
                     }
-                    new_stmts.push(Statement::new_variable_declaration(
-                        decl.span,
-                        decl.kind,
-                        declarations,
-                        self.is_declare(),
-                        self,
-                    ));
+                    let decl = self
+                        .transform_variable_declaration_with_new_declarations(decl, declarations);
+                    new_stmts.push(Statement::VariableDeclaration(decl));
                 }
                 _ => {}
             }

@@ -765,6 +765,9 @@ impl<'a> PeepholeOptimizations {
                         Expression::AssignmentExpression(assign_expr) => {
                             !Self::merge_assignment_to_declaration(assign_expr, result, ctx)
                         }
+                        Expression::SequenceExpression(_) => {
+                            !Self::try_merge_leading_assignments(expr, true, result, ctx)
+                        }
                         _ => true,
                     });
                 // `None` means every candidate merged, so the whole prefix is taken.

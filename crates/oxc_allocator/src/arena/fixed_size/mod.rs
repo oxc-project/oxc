@@ -9,6 +9,9 @@
 //! [`Arena::fixed_size_id`] accesses metadata stored in the block's `ChunkFooter`.
 //! They are the same on all platforms.
 //!
+//! On all platforms, a fixed-size [`Arena`] never allocates at the very start of its block
+//! (see `MIN_CHUNK_START_OFFSET`).
+//!
 //! Allocating directly from the system bypasses any registered alternative global allocator
 //! (e.g. Mimalloc in linter). Mimalloc complains that it cannot serve allocations with high alignment,
 //! and presumably it's pointless to try to obtain such large allocations from a thread-local heap,
@@ -89,13 +92,32 @@ mod system;
 #[cfg(not(any(target_os = "linux", target_os = "windows", target_os = "android")))]
 use system::dealloc_fixed_size_arena_chunk;
 
+/// Offset within a fixed-size block of the lowest address that the `Arena`'s chunk can start at.
+///
+/// The `Arena` never allocates in the first `MIN_CHUNK_START_OFFSET` bytes of its block.
+/// So no allocation is at the very start of the block. The block is aligned on `BLOCK_ALIGN` (4 GiB),
+/// so the bottom 32 bits of a pointer to any allocation in the block are never 0.
+///
+/// `CHUNK_ALIGN` is the smallest offset which keeps the start of the chunk aligned on `CHUNK_ALIGN`.
+///
+/// On Linux and Windows, the chunk grows downwards as more memory is committed. Once the whole block is committed,
+/// the chunk starts `MIN_CHUNK_START_OFFSET` bytes into the block (see `vm.rs`).
+pub const MIN_CHUNK_START_OFFSET: usize = CHUNK_ALIGN;
+
 // `ChunkFooter` lives in the last `CHUNK_FOOTER_SIZE` bytes of the block and must be aligned on `CHUNK_ALIGN` (16).
 // `BLOCK_SIZE` and `CHUNK_FOOTER_SIZE` are both multiples of `CHUNK_ALIGN`.
+//
+// Chunk starts at least `MIN_CHUNK_START_OFFSET` bytes into the block. `MIN_CHUNK_START_OFFSET`
+// must be a multiple of `CHUNK_ALIGN`, so start of the chunk is aligned on `CHUNK_ALIGN`,
+// and must leave room for the `ChunkFooter`.
 const _: () = {
     assert!(BLOCK_SIZE > 0);
     assert!(BLOCK_SIZE.is_multiple_of(CHUNK_ALIGN));
     assert!(BLOCK_SIZE >= CHUNK_FOOTER_SIZE);
     assert!(CHUNK_FOOTER_SIZE.is_multiple_of(CHUNK_ALIGN));
+    assert!(MIN_CHUNK_START_OFFSET > 0);
+    assert!(MIN_CHUNK_START_OFFSET.is_multiple_of(CHUNK_ALIGN));
+    assert!(BLOCK_SIZE - CHUNK_FOOTER_SIZE >= MIN_CHUNK_START_OFFSET);
 };
 
 impl<const MIN_ALIGN: usize> Arena<MIN_ALIGN> {

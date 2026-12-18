@@ -1,0 +1,2 @@
+# Stop Prettier from merging ancestor `.editorconfig` files during `--migrate prettier`
+root = true

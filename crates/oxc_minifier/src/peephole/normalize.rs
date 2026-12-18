@@ -411,22 +411,20 @@ impl<'a> Normalize {
         call_expr: &mut CallExpression<'a>,
         ctx: &mut TraverseCtx<'a>,
     ) {
-        if call_expr.pure {
-            return;
-        }
-        let Some(ident) = call_expr.callee.get_identifier_reference() else {
-            return;
-        };
-        if let Some(symbol_id) = ctx.scoping().get_reference(ident.reference_id()).symbol_id() {
-            // Apply `/* #__NO_SIDE_EFFECTS__ */`
-            // The annotation only describes the function value at declaration, so a call
-            // cannot be treated as pure when the binding is reassigned to another value.
-            if ctx.scoping().no_side_effects().contains(&symbol_id)
-                && !ctx.scoping().symbol_is_mutated(symbol_id)
-            {
-                call_expr.pure = true;
-                ctx.notice_change();
-            }
+        let scoping = ctx.scoping();
+        let no_side_effects = scoping.no_side_effects();
+        // Apply `/* #__NO_SIDE_EFFECTS__ */`
+        // The annotation only describes the function value at declaration, so a call
+        // cannot be treated as pure when the binding is reassigned to another value.
+        if !call_expr.pure
+            && !no_side_effects.is_empty()
+            && let Some(ident) = call_expr.callee.get_identifier_reference()
+            && let Some(symbol_id) = scoping.get_reference(ident.reference_id()).symbol_id()
+            && no_side_effects.contains(&symbol_id)
+            && !scoping.symbol_is_mutated(symbol_id)
+        {
+            call_expr.pure = true;
+            ctx.notice_change();
         }
     }
 
@@ -521,8 +519,10 @@ impl<'a> Normalize {
                 {
                     return;
                 }
-                new_expr.pure =
-                    is_pure_global_constructor(ident.name.as_str(), &new_expr.arguments, ctx);
+                if is_pure_global_constructor(ident.name.as_str(), &new_expr.arguments, ctx) {
+                    new_expr.pure = true;
+                    ctx.notice_change();
+                }
                 return;
             }
             // Typed arrays allocate a zeroed buffer and run no user code when the

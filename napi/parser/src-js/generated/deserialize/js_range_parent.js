@@ -169,10 +169,16 @@ const deserializeWith = (
     }
   },
   deserializeIdentifierName = (pos) => {
-    let start, end;
+    let start,
+      end,
+      nameStrPos = int32[(pos >> 2) + 4],
+      nameStrLen = int32[(pos >> 2) + 6];
     return {
       type: "Identifier",
-      name: deserializeStr(pos + 16),
+      name:
+        nameStrPos >= lastNonAsciiCharEndPos
+          ? sourceTextLatin.substr(nameStrPos - sourceStartPos, nameStrLen)
+          : deserializeStrSlow(nameStrPos, nameStrLen),
       start: (start = int32[pos >> 2]),
       end: (end = int32[(pos >> 2) + 1]),
       range: [start, end],
@@ -180,10 +186,16 @@ const deserializeWith = (
     };
   },
   deserializeIdentifierReference = (pos) => {
-    let start, end;
+    let start,
+      end,
+      nameStrPos = int32[(pos >> 2) + 4],
+      nameStrLen = int32[(pos >> 2) + 6];
     return {
       type: "Identifier",
-      name: deserializeStr(pos + 16),
+      name:
+        nameStrPos >= lastNonAsciiCharEndPos
+          ? sourceTextLatin.substr(nameStrPos - sourceStartPos, nameStrLen)
+          : deserializeStrSlow(nameStrPos, nameStrLen),
       start: (start = int32[pos >> 2]),
       end: (end = int32[(pos >> 2) + 1]),
       range: [start, end],
@@ -191,10 +203,16 @@ const deserializeWith = (
     };
   },
   deserializeBindingIdentifier = (pos) => {
-    let start, end;
+    let start,
+      end,
+      nameStrPos = int32[(pos >> 2) + 4],
+      nameStrLen = int32[(pos >> 2) + 6];
     return {
       type: "Identifier",
-      name: deserializeStr(pos + 16),
+      name:
+        nameStrPos >= lastNonAsciiCharEndPos
+          ? sourceTextLatin.substr(nameStrPos - sourceStartPos, nameStrLen)
+          : deserializeStrSlow(nameStrPos, nameStrLen),
       start: (start = int32[pos >> 2]),
       end: (end = int32[(pos >> 2) + 1]),
       range: [start, end],
@@ -202,10 +220,16 @@ const deserializeWith = (
     };
   },
   deserializeLabelIdentifier = (pos) => {
-    let start, end;
+    let start,
+      end,
+      nameStrPos = int32[(pos >> 2) + 4],
+      nameStrLen = int32[(pos >> 2) + 6];
     return {
       type: "Identifier",
-      name: deserializeStr(pos + 16),
+      name:
+        nameStrPos >= lastNonAsciiCharEndPos
+          ? sourceTextLatin.substr(nameStrPos - sourceStartPos, nameStrLen)
+          : deserializeStrSlow(nameStrPos, nameStrLen),
       start: (start = int32[pos >> 2]),
       end: (end = int32[(pos >> 2) + 1]),
       range: [start, end],
@@ -581,10 +605,17 @@ const deserializeWith = (
       parent,
     };
   },
-  deserializeTemplateElementValue = (pos) => ({
-    raw: deserializeStr(pos),
-    cooked: deserializeOptionJSStr(pos + 16),
-  }),
+  deserializeTemplateElementValue = (pos) => {
+    let rawStrPos = int32[pos >> 2],
+      rawStrLen = int32[(pos >> 2) + 2];
+    return {
+      raw:
+        rawStrPos >= lastNonAsciiCharEndPos
+          ? sourceTextLatin.substr(rawStrPos - sourceStartPos, rawStrLen)
+          : deserializeStrSlow(rawStrPos, rawStrLen),
+      cooked: deserializeOptionJSStr(pos + 16),
+    };
+  },
   deserializeComputedMemberExpression = (pos) => {
     let start,
       end,
@@ -1450,11 +1481,16 @@ const deserializeWith = (
   deserializeDirective = (pos) => {
     let start,
       end,
+      directiveStrPos = int32[(pos >> 2) + 16],
+      directiveStrLen = int32[(pos >> 2) + 18],
       previousParent = parent,
       node = (parent = {
         type: "ExpressionStatement",
         expression: null,
-        directive: deserializeStr(pos + 64),
+        directive:
+          directiveStrPos >= lastNonAsciiCharEndPos
+            ? sourceTextLatin.substr(directiveStrPos - sourceStartPos, directiveStrLen)
+            : deserializeStrSlow(directiveStrPos, directiveStrLen),
         start: (start = int32[pos >> 2]),
         end: (end = int32[(pos >> 2) + 1]),
         range: [start, end],
@@ -1465,10 +1501,16 @@ const deserializeWith = (
     return node;
   },
   deserializeHashbang = (pos) => {
-    let start, end;
+    let start,
+      end,
+      valueStrPos = int32[(pos >> 2) + 4],
+      valueStrLen = int32[(pos >> 2) + 6];
     return {
       type: "Hashbang",
-      value: deserializeStr(pos + 16),
+      value:
+        valueStrPos >= lastNonAsciiCharEndPos
+          ? sourceTextLatin.substr(valueStrPos - sourceStartPos, valueStrLen)
+          : deserializeStrSlow(valueStrPos, valueStrLen),
       start: (start = int32[pos >> 2]),
       end: (end = int32[(pos >> 2) + 1]),
       range: [start, end],
@@ -2195,10 +2237,9 @@ const deserializeWith = (
     }
   },
   deserializeFormalParameters = (pos) => {
-    let params = deserializeVecFormalParameter(pos + 16),
-      restFieldPos32 = (pos >> 2) + 10;
-    if (int32[restFieldPos32] !== 0 && int32[restFieldPos32 + 1] !== 0) {
-      pos = int32[restFieldPos32];
+    let params = deserializeVecFormalParameter(pos + 16);
+    pos = int32[(pos >> 2) + 10];
+    if (pos !== 0) {
       let start,
         end,
         previousParent = parent,
@@ -2218,9 +2259,8 @@ const deserializeWith = (
   },
   deserializeFormalParameter = (pos) => {
     let param,
-      previousParent = parent,
-      initializerFieldPos32 = (pos >> 2) + 16;
-    if (int32[initializerFieldPos32] !== 0 && int32[initializerFieldPos32 + 1] !== 0) {
+      previousParent = parent;
+    if (int32[(pos >> 2) + 16] !== 0) {
       let start, end;
       param = parent = {
         type: "AssignmentPattern",
@@ -2540,10 +2580,16 @@ const deserializeWith = (
     }
   },
   deserializePrivateIdentifier = (pos) => {
-    let start, end;
+    let start,
+      end,
+      nameStrPos = int32[(pos >> 2) + 4],
+      nameStrLen = int32[(pos >> 2) + 6];
     return {
       type: "PrivateIdentifier",
-      name: deserializeStr(pos + 16),
+      name:
+        nameStrPos >= lastNonAsciiCharEndPos
+          ? sourceTextLatin.substr(nameStrPos - sourceStartPos, nameStrLen)
+          : deserializeStrSlow(nameStrPos, nameStrLen),
       start: (start = int32[pos >> 2]),
       end: (end = int32[(pos >> 2) + 1]),
       range: [start, end],
@@ -3028,10 +3074,7 @@ const deserializeWith = (
     return {
       type: "Literal",
       value: float64[(pos >> 3) + 4],
-      raw:
-        int32[(pos >> 2) + 4] === 0 && int32[(pos >> 2) + 5] === 0
-          ? null
-          : sourceText.slice(start, end),
+      raw: int32[(pos >> 2) + 4] === 0 ? null : sourceText.slice(start, end),
       start,
       end,
       range: [start, end],
@@ -3040,14 +3083,16 @@ const deserializeWith = (
   },
   deserializeStringLiteral = (pos) => {
     let start = int32[pos >> 2],
-      end = int32[(pos >> 2) + 1];
+      end = int32[(pos >> 2) + 1],
+      valueStrPos = int32[(pos >> 2) + 4],
+      valueStrLen = int32[(pos >> 2) + 6];
     return {
       type: "Literal",
-      value: deserializeJSStr(pos + 16),
-      raw:
-        int32[(pos >> 2) + 8] === 0 && int32[(pos >> 2) + 9] === 0
-          ? null
-          : sourceText.slice(start, end),
+      value:
+        valueStrPos >= lastNonAsciiCharEndPos
+          ? sourceTextLatin.substr(valueStrPos - sourceStartPos, valueStrLen)
+          : deserializeJSStrSlow(pos + 16, valueStrPos, valueStrLen),
+      raw: int32[(pos >> 2) + 8] === 0 ? null : sourceText.slice(start, end),
       start,
       end,
       range: [start, end],
@@ -3061,10 +3106,7 @@ const deserializeWith = (
     return {
       type: "Literal",
       value: BigInt(bigint),
-      raw:
-        int32[(pos >> 2) + 8] === 0 && int32[(pos >> 2) + 9] === 0
-          ? null
-          : sourceText.slice(start, end),
+      raw: int32[(pos >> 2) + 8] === 0 ? null : sourceText.slice(start, end),
       bigint,
       start,
       end,
@@ -3079,10 +3121,7 @@ const deserializeWith = (
       node = (parent = {
         type: "Literal",
         value: null,
-        raw:
-          int32[(pos >> 2) + 12] === 0 && int32[(pos >> 2) + 13] === 0
-            ? null
-            : sourceText.slice(start, end),
+        raw: int32[(pos >> 2) + 12] === 0 ? null : sourceText.slice(start, end),
         regex: null,
         start,
         end,
@@ -3099,10 +3138,17 @@ const deserializeWith = (
     parent = previousParent;
     return node;
   },
-  deserializeRegExp = (pos) => ({
-    pattern: deserializeStr(pos),
-    flags: deserializeRegExpFlags(pos + 24),
-  }),
+  deserializeRegExp = (pos) => {
+    let patternStrPos = int32[pos >> 2],
+      patternStrLen = int32[(pos >> 2) + 2];
+    return {
+      pattern:
+        patternStrPos >= lastNonAsciiCharEndPos
+          ? sourceTextLatin.substr(patternStrPos - sourceStartPos, patternStrLen)
+          : deserializeStrSlow(patternStrPos, patternStrLen),
+      flags: deserializeRegExpFlags(pos + 24),
+    };
+  },
   deserializeRegExpFlags = (pos) => {
     let flagBits = uint8[pos],
       flags = "";
@@ -3512,10 +3558,16 @@ const deserializeWith = (
     }
   },
   deserializeJSXIdentifier = (pos) => {
-    let start, end;
+    let start,
+      end,
+      nameStrPos = int32[(pos >> 2) + 4],
+      nameStrLen = int32[(pos >> 2) + 6];
     return {
       type: "JSXIdentifier",
-      name: deserializeStr(pos + 16),
+      name:
+        nameStrPos >= lastNonAsciiCharEndPos
+          ? sourceTextLatin.substr(nameStrPos - sourceStartPos, nameStrLen)
+          : deserializeStrSlow(nameStrPos, nameStrLen),
       start: (start = int32[pos >> 2]),
       end: (end = int32[(pos >> 2) + 1]),
       range: [start, end],
@@ -3558,14 +3610,16 @@ const deserializeWith = (
   },
   deserializeJSXText = (pos) => {
     let start = int32[pos >> 2],
-      end = int32[(pos >> 2) + 1];
+      end = int32[(pos >> 2) + 1],
+      valueStrPos = int32[(pos >> 2) + 4],
+      valueStrLen = int32[(pos >> 2) + 6];
     return {
       type: "JSXText",
-      value: deserializeStr(pos + 16),
-      raw:
-        int32[(pos >> 2) + 8] === 0 && int32[(pos >> 2) + 9] === 0
-          ? null
-          : sourceText.slice(start, end),
+      value:
+        valueStrPos >= lastNonAsciiCharEndPos
+          ? sourceTextLatin.substr(valueStrPos - sourceStartPos, valueStrLen)
+          : deserializeStrSlow(valueStrPos, valueStrLen),
+      raw: int32[(pos >> 2) + 8] === 0 ? null : sourceText.slice(start, end),
       start,
       end,
       range: [start, end],
@@ -4540,11 +4594,16 @@ const deserializeWith = (
   deserializeTSIndexSignatureName = (pos) => {
     let start,
       end,
+      nameStrPos = int32[(pos >> 2) + 4],
+      nameStrLen = int32[(pos >> 2) + 6],
       previousParent = parent,
       node = (parent = {
         type: "Identifier",
         decorators: [],
-        name: deserializeStr(pos + 16),
+        name:
+          nameStrPos >= lastNonAsciiCharEndPos
+            ? sourceTextLatin.substr(nameStrPos - sourceStartPos, nameStrLen)
+            : deserializeStrSlow(nameStrPos, nameStrLen),
         optional: false,
         typeAnnotation: null,
         start: (start = int32[pos >> 2]),
@@ -5317,9 +5376,15 @@ const deserializeWith = (
     end: int32[(pos >> 2) + 1],
   }),
   deserializeNameSpan = (pos) => {
-    let start, end;
+    let start,
+      end,
+      valueStrPos = int32[(pos >> 2) + 2],
+      valueStrLen = int32[(pos >> 2) + 4];
     return {
-      value: deserializeStr(pos + 8),
+      value:
+        valueStrPos >= lastNonAsciiCharEndPos
+          ? sourceTextLatin.substr(valueStrPos - sourceStartPos, valueStrLen)
+          : deserializeStrSlow(valueStrPos, valueStrLen),
       start: (start = int32[pos >> 2]),
       end: (end = int32[(pos >> 2) + 1]),
       range: [start, end],
@@ -5641,14 +5706,26 @@ const deserializeWith = (
     module: deserializeEcmaScriptModule(pos + 176),
     errors: deserializeVecError(pos + 280),
   }),
-  deserializeError = (pos) => ({
-    severity: deserializeErrorSeverity(pos + 80),
-    message: deserializeStr(pos),
-    labels: deserializeVecErrorLabel(pos + 16),
-    helpMessage: deserializeOptionStr(pos + 40),
-    codeframe: deserializeStr(pos + 56),
-    code: deserializeOptionBoxErrorCode(pos + 72),
-  }),
+  deserializeError = (pos) => {
+    let messageStrPos = int32[pos >> 2],
+      messageStrLen = int32[(pos >> 2) + 2],
+      codeframeStrPos = int32[(pos >> 2) + 14],
+      codeframeStrLen = int32[(pos >> 2) + 16];
+    return {
+      severity: deserializeErrorSeverity(pos + 80),
+      message:
+        messageStrPos >= lastNonAsciiCharEndPos
+          ? sourceTextLatin.substr(messageStrPos - sourceStartPos, messageStrLen)
+          : deserializeStrSlow(messageStrPos, messageStrLen),
+      labels: deserializeVecErrorLabel(pos + 16),
+      helpMessage: deserializeOptionStr(pos + 40),
+      codeframe:
+        codeframeStrPos >= lastNonAsciiCharEndPos
+          ? sourceTextLatin.substr(codeframeStrPos - sourceStartPos, codeframeStrLen)
+          : deserializeStrSlow(codeframeStrPos, codeframeStrLen),
+      code: deserializeOptionBoxErrorCode(pos + 72),
+    };
+  },
   deserializeErrorCode = (pos) => ({
     scope: deserializeOptionStr(pos),
     name: deserializeOptionStr(pos + 16),
@@ -5699,39 +5776,80 @@ const deserializeWith = (
       end: (end = int32[(pos >> 2) + 1]),
       range: [start, end],
     };
-  },
-  deserializeStr = (pos) => {
+  };
+
+function deserializeStrSlow(pos, len) {
+  let end = pos + len,
+    isInSourceRegion = pos >= sourceStartPos;
+  if (isInSourceRegion && end <= firstNonAsciiPos)
+    return sourceTextLatin.substr(pos - sourceStartPos, len);
+  if (len === 0) return "";
+  // Use `utf8Slice` for strings longer than 64 bytes
+  if (len > 64) return utf8Slice.call(uint8, pos, end);
+  // If string is in source region, use slice of `sourceTextLatin` if all ASCII
+  if (isInSourceRegion) {
+    // Check if all bytes are ASCII, use `utf8Slice` if not.
+    //
+    // Check 16 bytes at a time. Read blocks of 4 `int32`s, starting with the aligned `int32`
+    // which contains the first byte of the string. The blocks can include up to 3 bytes before
+    // the string, and up to 15 bytes after it, so a non-ASCII byte just outside the string
+    // produces a false positive. Non-ASCII characters are rare, and a false positive only causes
+    // an unnecessary call to `utf8Slice`, not an incorrect result. So checking 16 bytes at a time
+    // is a net win, despite occasional false positives.
+    //
+    // The reads stay within the source text, and memory just before and after it which has been
+    // written to, so they can't touch uncommitted memory:
+    //
+    // - Start of source text is aligned on 64 (`SOURCE_ALIGNMENT`), or source text is a section
+    //   of a larger source text whose start is (e.g. source text after a BOM, or a `<script>`
+    //   section of a Vue file). So the bytes before the start of the source text, back to
+    //   a multiple of 4, are part of the larger source text.
+    //
+    // - The source text (or the larger source text containing it) is followed by 64 bytes
+    //   of zero padding (`SOURCE_PADDING`). So the 15 bytes after the end of the source text
+    //   are part of the larger source text, or of the padding. Zero padding can't produce
+    //   a false positive.
+    //
+    // Combine the `int32`s with `|`, and check for non-ASCII bytes once at the end.
+    // That's cheaper than checking each block, and non-ASCII strings are rare,
+    // so exiting the loop early would rarely gain anything.
+    //
+    // `len` is not 0 (checked above), so string covers at least 1 `int32`.
+    let endPos32 = (end + 3) >> 2,
+      pos32 = pos >> 2,
+      bits = 0;
+    do bits |= int32[pos32] | int32[pos32 + 1] | int32[pos32 + 2] | int32[pos32 + 3];
+    while ((pos32 += 4) < endPos32);
+    if (bits & 0x80808080) return utf8Slice.call(uint8, pos, end);
+    // String is all ASCII, so slice from `sourceTextLatin`
+    return sourceTextLatin.substr(pos - sourceStartPos, len);
+  }
+  // String is not in source region - use `fromCharCode.apply` with a temp array of correct length.
+  // Copy bytes into temp array, and combine them with `|` to check for non-ASCII bytes once at the end.
+  // If any byte is non-ASCII, use `utf8Slice`.
+  //
+  // This loop is byte-by-byte, because strings outside source text contain arbitrary AST data
+  // or uninitialized bytes before/after them, so false positives are far more likely.
+  //
+  // `len` is not 0 (checked above), so string has at least 1 byte.
+  let arr = stringDecodeArrays[len],
+    i = 0,
+    bits = 0;
+  do bits |= arr[i] = uint8[pos + i];
+  while (++i < len);
+  if (bits >= 128) return utf8Slice.call(uint8, pos, end);
+  // Call `fromCharCode` with temp array
+  return fromCharCode.apply(null, arr);
+}
+
+const deserializeStr = (pos) => {
     let pos32 = pos >> 2,
       len = int32[pos32 + 2];
     pos = int32[pos32];
     // String which starts at or after end of last non-ASCII character in source text
     // is within source text, and all ASCII. So slice it from `sourceTextLatin`.
     if (pos >= lastNonAsciiCharEndPos) return sourceTextLatin.substr(pos - sourceStartPos, len);
-    let end = pos + len,
-      isInSourceRegion = pos >= sourceStartPos;
-    if (isInSourceRegion && end <= firstNonAsciiPos)
-      return sourceTextLatin.substr(pos - sourceStartPos, len);
-    if (len === 0) return "";
-    // Use `utf8Slice` for strings longer than 64 bytes
-    if (len > 64) return utf8Slice.call(uint8, pos, end);
-    // If string is in source region, use slice of `sourceTextLatin` if all ASCII
-    if (isInSourceRegion) {
-      // Check if all bytes are ASCII, use `utf8Slice` if not
-      for (let i = pos; i < end; i++) if (uint8[i] >= 128) return utf8Slice.call(uint8, pos, end);
-      // String is all ASCII, so slice from `sourceTextLatin`
-      return sourceTextLatin.substr(pos - sourceStartPos, len);
-    }
-    // String is not in source region - use `fromCharCode.apply` with a temp array of correct length.
-    // Copy bytes into temp array.
-    // If any byte is non-ASCII, use `utf8Slice`.
-    let arr = stringDecodeArrays[len];
-    for (let i = 0; i < len; i++) {
-      let b = uint8[pos + i];
-      if (b >= 128) return utf8Slice.call(uint8, pos, end);
-      arr[i] = b;
-    }
-    // Call `fromCharCode` with temp array
-    return fromCharCode.apply(null, arr);
+    return deserializeStrSlow(pos, len);
   },
   deserializeVecComment = (pos) => {
     let pos32 = pos >> 2,
@@ -5746,7 +5864,7 @@ const deserializeWith = (
     return arr;
   },
   deserializeOptionHashbang = (pos) =>
-    int32[(pos >> 2) + 4] === 0 && int32[(pos >> 2) + 5] === 0 ? null : deserializeHashbang(pos),
+    int32[(pos >> 2) + 4] === 0 ? null : deserializeHashbang(pos),
   deserializeVecDirective = (pos) => {
     let pos32 = pos >> 2,
       len = int32[pos32 + 2];
@@ -5826,37 +5944,47 @@ const deserializeWith = (
     return arr;
   },
   deserializeOptionBoxTSTypeParameterInstantiation = (pos) =>
-    int32[pos >> 2] === 0 && int32[(pos >> 2) + 1] === 0
-      ? null
-      : deserializeTSTypeParameterInstantiation(int32[pos >> 2]),
-  deserializeJSStr = (pos) => {
-    if (uint8[pos + 12] === 0) return deserializeStr(pos);
-    let buffer = uint8,
-      pos32 = pos >> 2,
+    int32[pos >> 2] === 0 ? null : deserializeTSTypeParameterInstantiation(int32[pos >> 2]);
+
+function deserializeJSStrSlow(pos, strPos, strLen) {
+  if (uint8[pos + 12] === 0) return deserializeStrSlow(strPos, strLen);
+  let buffer = uint8,
+    pos32 = pos >> 2,
+    len = int32[pos32 + 2];
+  pos = int32[pos32];
+  let end = pos + len,
+    out = "";
+  for (; pos < end;) {
+    let first = buffer[pos++],
+      codePoint;
+    codePoint =
+      first < 128
+        ? first
+        : first < 224
+          ? ((first & 31) << 6) | (buffer[pos++] & 63)
+          : first < 240
+            ? ((first & 15) << 12) | ((buffer[pos++] & 63) << 6) | (buffer[pos++] & 63)
+            : ((first & 7) << 18)
+              | ((buffer[pos++] & 63) << 12)
+              | ((buffer[pos++] & 63) << 6)
+              | (buffer[pos++] & 63);
+    // Unlike UTF-8 decoders, `fromCodePoint` preserves surrogate code points
+    out += String.fromCodePoint(codePoint);
+  }
+  return out;
+}
+
+const deserializeJSStr = (pos) => {
+    let pos32 = pos >> 2,
+      strPos = int32[pos32],
       len = int32[pos32 + 2];
-    pos = int32[pos32];
-    let end = pos + len,
-      out = "";
-    for (; pos < end;) {
-      let first = buffer[pos++],
-        codePoint;
-      codePoint =
-        first < 128
-          ? first
-          : first < 224
-            ? ((first & 31) << 6) | (buffer[pos++] & 63)
-            : first < 240
-              ? ((first & 15) << 12) | ((buffer[pos++] & 63) << 6) | (buffer[pos++] & 63)
-              : ((first & 7) << 18)
-                | ((buffer[pos++] & 63) << 12)
-                | ((buffer[pos++] & 63) << 6)
-                | (buffer[pos++] & 63);
-      // Unlike UTF-8 decoders, `fromCodePoint` preserves surrogate code points
-      out += String.fromCodePoint(codePoint);
-    }
-    return out;
+    // String which starts at or after end of last non-ASCII character in source text
+    // is within source text, and all ASCII. So slice it from `sourceTextLatin`.
+    if (strPos >= lastNonAsciiCharEndPos)
+      return sourceTextLatin.substr(strPos - sourceStartPos, len);
+    return deserializeJSStrSlow(pos, strPos, len);
   },
-  deserializeOptionJSStr = (pos) => (uint8[pos + 12] === 2 ? null : deserializeJSStr(pos)),
+  deserializeOptionJSStr = (pos) => (int32[pos >> 2] === 0 ? null : deserializeJSStr(pos)),
   deserializeVecArgument = (pos) => {
     let pos32 = pos >> 2,
       len = int32[pos32 + 2];
@@ -5882,9 +6010,7 @@ const deserializeWith = (
     return arr;
   },
   deserializeOptionBoxAssignmentTargetRest = (pos) =>
-    int32[pos >> 2] === 0 && int32[(pos >> 2) + 1] === 0
-      ? null
-      : deserializeAssignmentTargetRest(int32[pos >> 2]),
+    int32[pos >> 2] === 0 ? null : deserializeAssignmentTargetRest(int32[pos >> 2]),
   deserializeVecAssignmentTargetProperty = (pos) => {
     let pos32 = pos >> 2,
       len = int32[pos32 + 2];
@@ -5911,16 +6037,12 @@ const deserializeWith = (
     return arr;
   },
   deserializeOptionBoxTSTypeAnnotation = (pos) =>
-    int32[pos >> 2] === 0 && int32[(pos >> 2) + 1] === 0
-      ? null
-      : deserializeTSTypeAnnotation(int32[pos >> 2]),
+    int32[pos >> 2] === 0 ? null : deserializeTSTypeAnnotation(int32[pos >> 2]),
   deserializeOptionStatement = (pos) => (uint8[pos] === 255 ? null : deserializeStatement(pos)),
   deserializeOptionForStatementInit = (pos) =>
     uint8[pos] === 255 ? null : deserializeForStatementInit(pos),
   deserializeOptionLabelIdentifier = (pos) =>
-    int32[(pos >> 2) + 4] === 0 && int32[(pos >> 2) + 5] === 0
-      ? null
-      : deserializeLabelIdentifier(pos),
+    int32[(pos >> 2) + 4] === 0 ? null : deserializeLabelIdentifier(pos),
   deserializeVecSwitchCase = (pos) => {
     let pos32 = pos >> 2,
       len = int32[pos32 + 2];
@@ -5934,13 +6056,9 @@ const deserializeWith = (
     return arr;
   },
   deserializeOptionBoxCatchClause = (pos) =>
-    int32[pos >> 2] === 0 && int32[(pos >> 2) + 1] === 0
-      ? null
-      : deserializeCatchClause(int32[pos >> 2]),
+    int32[pos >> 2] === 0 ? null : deserializeCatchClause(int32[pos >> 2]),
   deserializeOptionBoxBlockStatement = (pos) =>
-    int32[pos >> 2] === 0 && int32[(pos >> 2) + 1] === 0
-      ? null
-      : deserializeBlockStatement(int32[pos >> 2]),
+    int32[pos >> 2] === 0 ? null : deserializeBlockStatement(int32[pos >> 2]),
   deserializeOptionCatchParameter = (pos) =>
     uint8[pos + 16] === 255 ? null : deserializeCatchParameter(pos),
   deserializeVecBindingProperty = (pos) => {
@@ -5956,9 +6074,7 @@ const deserializeWith = (
     return arr;
   },
   deserializeOptionBoxBindingRestElement = (pos) =>
-    int32[pos >> 2] === 0 && int32[(pos >> 2) + 1] === 0
-      ? null
-      : deserializeBindingRestElement(int32[pos >> 2]),
+    int32[pos >> 2] === 0 ? null : deserializeBindingRestElement(int32[pos >> 2]),
   deserializeVecArrayPatternElement = (pos) => {
     let pos32 = pos >> 2,
       len = int32[pos32 + 2];
@@ -5972,21 +6088,13 @@ const deserializeWith = (
     return arr;
   },
   deserializeOptionBindingIdentifier = (pos) =>
-    int32[(pos >> 2) + 4] === 0 && int32[(pos >> 2) + 5] === 0
-      ? null
-      : deserializeBindingIdentifier(pos),
+    int32[(pos >> 2) + 4] === 0 ? null : deserializeBindingIdentifier(pos),
   deserializeOptionBoxTSTypeParameterDeclaration = (pos) =>
-    int32[pos >> 2] === 0 && int32[(pos >> 2) + 1] === 0
-      ? null
-      : deserializeTSTypeParameterDeclaration(int32[pos >> 2]),
+    int32[pos >> 2] === 0 ? null : deserializeTSTypeParameterDeclaration(int32[pos >> 2]),
   deserializeOptionBoxTSThisParameter = (pos) =>
-    int32[pos >> 2] === 0 && int32[(pos >> 2) + 1] === 0
-      ? null
-      : deserializeTSThisParameter(int32[pos >> 2]),
+    int32[pos >> 2] === 0 ? null : deserializeTSThisParameter(int32[pos >> 2]),
   deserializeOptionBoxFunctionBody = (pos) =>
-    int32[pos >> 2] === 0 && int32[(pos >> 2) + 1] === 0
-      ? null
-      : deserializeFunctionBody(int32[pos >> 2]),
+    int32[pos >> 2] === 0 ? null : deserializeFunctionBody(int32[pos >> 2]),
   deserializeVecFormalParameter = (pos) => {
     let pos32 = pos >> 2,
       len = int32[pos32 + 2];
@@ -6012,9 +6120,7 @@ const deserializeWith = (
     return arr;
   },
   deserializeOptionBoxExpression = (pos) =>
-    int32[pos >> 2] === 0 && int32[(pos >> 2) + 1] === 0
-      ? null
-      : deserializeExpression(int32[pos >> 2]),
+    int32[pos >> 2] === 0 ? null : deserializeExpression(int32[pos >> 2]),
   deserializeVecClassElement = (pos) => {
     let pos32 = pos >> 2,
       len = int32[pos32 + 2];
@@ -6041,13 +6147,9 @@ const deserializeWith = (
     return arr;
   },
   deserializeOptionVecImportDeclarationSpecifier = (pos) =>
-    int32[pos >> 2] === 0 && int32[(pos >> 2) + 1] === 0
-      ? null
-      : deserializeVecImportDeclarationSpecifier(pos),
+    int32[pos >> 2] === 0 ? null : deserializeVecImportDeclarationSpecifier(pos),
   deserializeOptionBoxWithClause = (pos) =>
-    int32[pos >> 2] === 0 && int32[(pos >> 2) + 1] === 0
-      ? null
-      : deserializeWithClause(int32[pos >> 2]),
+    int32[pos >> 2] === 0 ? null : deserializeWithClause(int32[pos >> 2]),
   deserializeVecImportAttribute = (pos) => {
     let pos32 = pos >> 2,
       len = int32[pos32 + 2];
@@ -6074,8 +6176,7 @@ const deserializeWith = (
   },
   deserializeOptionModuleExportName = (pos) =>
     uint8[pos] === 255 ? null : deserializeModuleExportName(pos),
-  deserializeOptionStr = (pos) =>
-    int32[pos >> 2] === 0 && int32[(pos >> 2) + 1] === 0 ? null : deserializeStr(pos),
+  deserializeOptionStr = (pos) => (int32[pos >> 2] === 0 ? null : deserializeStr(pos)),
   deserializeVecJSXChild = (pos) => {
     let pos32 = pos >> 2,
       len = int32[pos32 + 2];
@@ -6089,9 +6190,7 @@ const deserializeWith = (
     return arr;
   },
   deserializeOptionBoxJSXClosingElement = (pos) =>
-    int32[pos >> 2] === 0 && int32[(pos >> 2) + 1] === 0
-      ? null
-      : deserializeJSXClosingElement(int32[pos >> 2]),
+    int32[pos >> 2] === 0 ? null : deserializeJSXClosingElement(int32[pos >> 2]),
   deserializeVecJSXAttributeItem = (pos) => {
     let pos32 = pos >> 2,
       len = int32[pos32 + 2];
@@ -6180,19 +6279,15 @@ const deserializeWith = (
     return arr;
   },
   deserializeOptionBoxTSModuleBlock = (pos) =>
-    int32[pos >> 2] === 0 && int32[(pos >> 2) + 1] === 0
-      ? null
-      : deserializeTSModuleBlock(int32[pos >> 2]),
+    int32[pos >> 2] === 0 ? null : deserializeTSModuleBlock(int32[pos >> 2]),
   deserializeOptionBoxObjectExpression = (pos) =>
-    int32[pos >> 2] === 0 && int32[(pos >> 2) + 1] === 0
-      ? null
-      : deserializeObjectExpression(int32[pos >> 2]),
+    int32[pos >> 2] === 0 ? null : deserializeObjectExpression(int32[pos >> 2]),
   deserializeOptionTSImportTypeQualifier = (pos) =>
     uint8[pos] === 2 ? null : deserializeTSImportTypeQualifier(pos),
   deserializeOptionTSMappedTypeModifierOperator = (pos) =>
     uint8[pos] === 255 ? null : deserializeTSMappedTypeModifierOperator(pos),
   deserializeOptionNameSpan = (pos) =>
-    int32[(pos >> 2) + 2] === 0 && int32[(pos >> 2) + 3] === 0 ? null : deserializeNameSpan(pos),
+    int32[(pos >> 2) + 2] === 0 ? null : deserializeNameSpan(pos),
   deserializeVecError = (pos) => {
     let pos32 = pos >> 2,
       len = int32[pos32 + 2];
@@ -6218,9 +6313,7 @@ const deserializeWith = (
     return arr;
   },
   deserializeOptionBoxErrorCode = (pos) =>
-    int32[pos >> 2] === 0 && int32[(pos >> 2) + 1] === 0
-      ? null
-      : deserializeErrorCode(int32[pos >> 2]),
+    int32[pos >> 2] === 0 ? null : deserializeErrorCode(int32[pos >> 2]),
   deserializeVecStaticImport = (pos) => {
     let pos32 = pos >> 2,
       len = int32[pos32 + 2];

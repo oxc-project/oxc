@@ -1,7 +1,7 @@
 parser_misc Summary:
-AST Parsed     : 212/212 (100.00%)
-Positive Passed: 212/212 (100.00%)
-Negative Passed: 357/357 (100.00%)
+AST Parsed     : 216/216 (100.00%)
+Positive Passed: 216/216 (100.00%)
+Negative Passed: 375/375 (100.00%)
 
   × TS(1029): 'declare' modifier must precede 'abstract' modifier.
    ╭─[misc/fail/abstract-declare-property-order.ts:2:14]
@@ -1185,12 +1185,66 @@ Negative Passed: 357/357 (100.00%)
    ·                                 ─
    ╰────
 
+  × TS(2452): An enum member cannot have a numeric name.
+   ╭─[misc/fail/enum-numeric-string.ts:1:10]
+ 1 │ enum E { "\u0031", ["2"], [`3`], "-1", "1.5" }
+   ·          ────────
+   ╰────
+
+  × TS(2452): An enum member cannot have a numeric name.
+   ╭─[misc/fail/enum-numeric-string.ts:1:21]
+ 1 │ enum E { "\u0031", ["2"], [`3`], "-1", "1.5" }
+   ·                     ───
+   ╰────
+
+  × TS(2452): An enum member cannot have a numeric name.
+   ╭─[misc/fail/enum-numeric-string.ts:1:28]
+ 1 │ enum E { "\u0031", ["2"], [`3`], "-1", "1.5" }
+   ·                            ───
+   ╰────
+
+  × TS(2452): An enum member cannot have a numeric name.
+   ╭─[misc/fail/enum-numeric-string.ts:1:34]
+ 1 │ enum E { "\u0031", ["2"], [`3`], "-1", "1.5" }
+   ·                                  ────
+   ╰────
+
+  × TS(2452): An enum member cannot have a numeric name.
+   ╭─[misc/fail/enum-numeric-string.ts:1:40]
+ 1 │ enum E { "\u0031", ["2"], [`3`], "-1", "1.5" }
+   ·                                        ─────
+   ╰────
+
   × '0'-prefixed octal literals and octal escape sequences are deprecated
    ╭─[misc/fail/escape-00.js:1:25]
  1 │ export const escape00 = "\00";
    ·                         ─────
    ╰────
   help: for octal literals use the '0o' prefix instead
+
+  × Keywords cannot contain escape characters
+   ╭─[misc/fail/escaped-as-after-type-as.ts:1:18]
+ 1 │ import { type as \u0061s T } from "m";
+   ·                  ───────
+   ╰────
+
+  × Keywords cannot contain escape characters
+   ╭─[misc/fail/escaped-as-after-type-export.ts:1:15]
+ 1 │ export { type \u0061s T } from "m";
+   ·               ───────
+   ╰────
+
+  × Keywords cannot contain escape characters
+   ╭─[misc/fail/escaped-as-after-type-import.ts:1:15]
+ 1 │ import { type \u0061s T } from "m";
+   ·               ───────
+   ╰────
+
+  × Keywords cannot contain escape characters
+   ╭─[misc/fail/escaped-as-before-as.ts:1:15]
+ 1 │ import { type \u0061s as } from "m";
+   ·               ───────
+   ╰────
 
   × Keywords cannot contain escape characters
    ╭─[misc/fail/escaped-import-phase.js:1:8]
@@ -1693,6 +1747,30 @@ Negative Passed: 357/357 (100.00%)
    ·   ╰── `,` or `]` expected
    ╰────
 
+  × TS(2500): A class can only implement an identifier/qualified-name with optional type arguments.
+   ╭─[misc/fail/implements-expression.ts:1:20]
+ 1 │ class C implements this.Base, true, null {}
+   ·                    ────
+   ╰────
+
+  × TS(2500): A class can only implement an identifier/qualified-name with optional type arguments.
+   ╭─[misc/fail/implements-expression.ts:1:31]
+ 1 │ class C implements this.Base, true, null {}
+   ·                               ────
+   ╰────
+
+  × TS(2500): A class can only implement an identifier/qualified-name with optional type arguments.
+   ╭─[misc/fail/implements-expression.ts:1:37]
+ 1 │ class C implements this.Base, true, null {}
+   ·                                     ────
+   ╰────
+
+  × Unexpected token
+   ╭─[misc/fail/implements-reserved.ts:1:20]
+ 1 │ class C implements return {}
+   ·                    ──────
+   ╰────
+
   × Expected `from` but found `string`
    ╭─[misc/fail/import-defer-without-from.js:1:14]
  1 │ import defer 'module';
@@ -1814,6 +1892,20 @@ Negative Passed: 357/357 (100.00%)
    ·          ────────
    ╰────
 
+  × Expected `string` but found `,`
+   ╭─[misc/fail/import-source-from-named.js:1:19]
+ 1 │ import source from, { a } from "m";
+   ·                   ┬
+   ·                   ╰── `string` expected
+   ╰────
+
+  × Expected `string` but found `,`
+   ╭─[misc/fail/import-source-from-namespace.js:1:19]
+ 1 │ import source from, * as ns from "m";
+   ·                   ┬
+   ·                   ╰── `string` expected
+   ╰────
+
   × Expected `from` but found `Identifier`
    ╭─[misc/fail/import-source-non-from.js:1:19]
  1 │ import source foo bar from 'module';
@@ -1891,6 +1983,12 @@ Negative Passed: 357/357 (100.00%)
  1 │ import unknown 'module';
    ·                ────┬───
    ·                    ╰── `from` expected
+   ╰────
+
+  × Identifier expected. 'const' is a reserved word that cannot be used here.
+   ╭─[misc/fail/index-signature-reserved.ts:1:23]
+ 1 │ export interface I { [const: string]: string }
+   ·                       ─────
    ╰────
 
   × TS(2368): Type parameter name cannot be 'string'
@@ -2182,6 +2280,12 @@ Negative Passed: 357/357 (100.00%)
  1 │ const foo = 1 ? 2
    ·               ┬
    ·               ╰── Conditional starts here
+   ╰────
+
+  × Identifier expected. 'default' is a reserved word that cannot be used here.
+   ╭─[misc/fail/namespace-export-reserved.d.ts:1:32]
+ 1 │ export {}; export as namespace default;
+   ·                                ───────
    ╰────
 
   × Invalid characters after number
@@ -5525,6 +5629,14 @@ Negative Passed: 357/357 (100.00%)
     ╰────
   help: Allowed modifiers are: private, protected, public, static, abstract, override
 
+  × TS(1039): Initializers are not allowed in ambient contexts.
+    ╭─[misc/fail/oxc-24503.ts:21:37]
+ 20 │     declare accessor untyped!;
+ 21 │     declare accessor initialized! = 1;
+    ·                                     ─
+ 22 │ }
+    ╰────
+
   × for-in loop variable declaration may not have an initializer
    ╭─[misc/fail/oxc-25149-const-initializer.js:1:6]
  1 │ for (const a = 1 in b);
@@ -6221,6 +6333,20 @@ Negative Passed: 357/357 (100.00%)
    ·                        ╰── yield expression not allowed in formal parameter
    ╰────
 
+  × Cannot assign to this expression
+   ╭─[misc/fail/satisfies-assignment-target.ts:1:1]
+ 1 │ x satisfies T = y;
+   · ─────────────
+ 2 │ (x) satisfies T += y;
+   ╰────
+
+  × Cannot assign to this expression
+   ╭─[misc/fail/satisfies-assignment-target.ts:2:1]
+ 1 │ x satisfies T = y;
+ 2 │ (x) satisfies T += y;
+   · ───────────────
+   ╰────
+
   × 'using' declarations are not allowed at the top level of a script
    ╭─[misc/fail/script-top-level-using.js:2:1]
  1 │ // 'using' is not allowed at top level in scripts
@@ -6633,10 +6759,62 @@ Negative Passed: 357/357 (100.00%)
    ╰────
   help: Try inserting a semicolon here
 
+  × TS(1009): Trailing comma not allowed.
+   ╭─[misc/fail/type-argument-trailing-comma.ts:1:22]
+ 1 │ type A = Array<string,>;
+   ·                      ─
+ 2 │ class C implements I<string,> {}
+   ╰────
+
+  × TS(1009): Trailing comma not allowed.
+   ╭─[misc/fail/type-argument-trailing-comma.ts:2:28]
+ 1 │ type A = Array<string,>;
+ 2 │ class C implements I<string,> {}
+   ·                            ─
+ 3 │ function f<T,>(x: T) {}
+   ╰────
+
+  × TS(1009): Trailing comma not allowed.
+   ╭─[misc/fail/type-argument-trailing-comma.ts:4:9]
+ 3 │ function f<T,>(x: T) {}
+ 4 │ f<string,>("ok");
+   ·         ─
+   ╰────
+
   × TS(8011): Type arguments can only be used in TypeScript files.
    ╭─[misc/fail/type-arguments-in-js.js:1:18]
  1 │ class A extends B<C> {}
    ·                  ───
+   ╰────
+
+  × Identifier expected. 'return' is a reserved word that cannot be used here.
+   ╭─[misc/fail/type-predicate-asserts-return.ts:1:24]
+ 1 │ type E = () => asserts return;
+   ·                        ──────
+   ╰────
+
+  × Identifier expected. 'class' is a reserved word that cannot be used here.
+   ╭─[misc/fail/type-predicate-class.ts:1:16]
+ 1 │ type B = () => class is string;
+   ·                ─────
+   ╰────
+
+  × Identifier expected. 'null' is a reserved word that cannot be used here.
+   ╭─[misc/fail/type-predicate-null.ts:1:16]
+ 1 │ type D = () => null is T;
+   ·                ────
+   ╰────
+
+  × Identifier expected. 'return' is a reserved word that cannot be used here.
+   ╭─[misc/fail/type-predicate-return.ts:1:16]
+ 1 │ type C = () => return is number;
+   ·                ──────
+   ╰────
+
+  × Identifier expected. 'true' is a reserved word that cannot be used here.
+   ╭─[misc/fail/type-predicate-true.ts:1:16]
+ 1 │ type A = () => true is string;
+   ·                ────
    ╰────
 
   × Unexpected token

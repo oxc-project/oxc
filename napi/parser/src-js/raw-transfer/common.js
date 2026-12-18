@@ -229,7 +229,8 @@ export function prepareRaw(sourceText) {
   // On Linux and Windows, memory in the buffer is committed lazily, and the committed region grows
   // downwards from end of the buffer. Memory before the start of the committed region must not be written to.
   // If the source text would start before the committed region, commit more memory.
-  // On other platforms, start of the committed region is always 0, so this branch is never taken.
+  // On other platforms, start of the committed region is fixed, close to start of the buffer,
+  // so this branch is never taken.
   const committedStartPos = buffer.committedStartView[0];
   if (sourceStartPos < committedStartPos) commitBuffer(buffer.buffer, sourceStartPos);
 

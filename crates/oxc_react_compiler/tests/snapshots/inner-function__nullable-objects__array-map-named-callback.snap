@@ -14,7 +14,7 @@ function useFoo(t0) {
 	const { arr1, arr2 } = t0;
 	let t1;
 	if ($[0] !== arr1[0]) {
-		t1 = (e) => arr1[0].value + e.value;
+		t1 = _temp(arr1);
 		$[0] = arr1[0];
 		$[1] = t1;
 	} else {
@@ -33,7 +33,7 @@ function useFoo(t0) {
 	const x = t2;
 	let t3;
 	if ($[5] !== arr2) {
-		t3 = (e_0) => arr2[0].value + e_0.value;
+		t3 = _temp2(arr2);
 		$[5] = arr2;
 		$[6] = t3;
 	} else {
@@ -60,6 +60,12 @@ function useFoo(t0) {
 		t5 = $[12];
 	}
 	return t5;
+}
+function _temp2(arr2) {
+	return (e_0) => arr2[0].value + e_0.value;
+}
+function _temp(arr1) {
+	return (e) => arr1[0].value + e.value;
 }
 export const FIXTURE_ENTRYPOINT = {
 	fn: useFoo,

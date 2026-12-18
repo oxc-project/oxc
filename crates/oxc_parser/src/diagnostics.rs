@@ -988,6 +988,11 @@ parser_diagnostics! {
         ts_error("1015", "A parameter cannot have a question mark and an initializer.").with_label(span)
     };
 
+    parameter_initializer_in_signature(span: Span) => {
+        ts_error("2371", "A parameter initializer is only allowed in a function or constructor implementation.")
+            .with_label(span)
+    };
+
     can_only_appear_on_a_type_parameter_of_a_class_interface_or_type_alias(modifier: ModifierKind, span: Span) => {
         ts_error("1274", format!("'{modifier}' modifier can only appear on a type parameter of a class, interface or type alias."))
             .with_label(span)
@@ -1128,8 +1133,8 @@ parser_diagnostics! {
         .with_label(span)
     };
 
-    abstract_with_private_identifier(span: Span) => {
-        ts_error("18019", "'abstract' modifier cannot be used with a private identifier.")
+    modifier_with_private_identifier(modifier: ModifierKind, span: Span) => {
+        ts_error("18019", format!("'{modifier}' modifier cannot be used with a private identifier."))
             .with_label(span)
     };
 
@@ -1256,6 +1261,14 @@ parser_diagnostics! {
         ts_error(
             "2499",
             "An interface can only extend an identifier/qualified-name with optional type arguments.",
+        )
+        .with_label(span)
+    };
+
+    class_implements(span: Span) => {
+        ts_error(
+            "2500",
+            "A class can only implement an identifier/qualified-name with optional type arguments.",
         )
         .with_label(span)
     };

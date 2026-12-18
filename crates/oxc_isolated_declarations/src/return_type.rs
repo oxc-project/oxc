@@ -162,6 +162,6 @@ impl<'a> Visit<'a> for FunctionReturnType<'a> {
             }
         }
 
-        self.return_expression = Some(stmt.argument.clone_in(self.allocator));
+        self.return_expression = Some(stmt.argument.clone_in_with_semantic_ids(self.allocator));
     }
 }

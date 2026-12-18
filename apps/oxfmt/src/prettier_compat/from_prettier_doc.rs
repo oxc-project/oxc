@@ -239,7 +239,7 @@ fn convert_variant<'a>(
     // and can incorrectly expand an intermediate state that Prettier prints flat.
     //
     // (No core Prettier printer passes an id to `conditionalGroup`; this branch is defensive.
-    // Note the same remeasure hazard reappears here via `propagate_expand` if a variant contains a top-level hard line,
+    // Note the same remeasure hazard reappears here via the printer's expansion of groups if a variant contains a top-level hard line,
     // so revisit before relying on it for real inputs.)
     if gid.is_some() {
         variant

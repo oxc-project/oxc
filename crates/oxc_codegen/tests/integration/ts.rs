@@ -507,6 +507,8 @@ fn minify_heritage_and_mapped_space() {
 
 #[test]
 fn ts_as_expression_in_binary_expr() {
+    test_same("const result = (value as T) | mask;\n");
+    test_same("const result = (value as T) & mask;\n");
     test_idempotency("key in (that as object)");
     test_idempotency("'foo' in (x as Record<string, unknown>)");
     test_idempotency("(x as object) instanceof Map");

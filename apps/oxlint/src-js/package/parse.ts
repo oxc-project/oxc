@@ -74,7 +74,8 @@ export function parse(path: string, sourceText: string, options?: ParseOptions) 
   // grows downwards from end of the buffer. Memory before the start of the committed region
   // must not be written to.
   // If the source text would start before the committed region, commit more memory.
-  // On other platforms, start of the committed region is always 0, so this branch is never taken.
+  // On other platforms, start of the committed region is fixed, close to start of the buffer,
+  // so this branch is never taken.
   const committedStartPos = committedStartView[0];
   if (sourceStartPos < committedStartPos) commitBuffer(buffer.buffer, sourceStartPos);
 

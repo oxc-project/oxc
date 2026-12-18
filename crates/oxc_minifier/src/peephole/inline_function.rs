@@ -16,6 +16,7 @@ const MAX_FUNCTION_DEPTH: usize = 4;
 enum CandidateKind {
     FunctionDeclaration,
     FunctionInitializer(u32),
+    ArrowInitializer(u32),
     PrimitiveInitializer(u32),
 }
 
@@ -145,17 +146,32 @@ impl Candidate {
         for (stmt_idx, stmt) in stmts.iter().enumerate() {
             if allow_initializers
                 && let Statement::VariableDeclaration(decl) = stmt
-                && decl.kind.is_var()
+                && !decl.kind.is_using()
             {
                 for (declarator_idx, declarator) in decl.declarations.iter().enumerate() {
                     if let Some(init) = &declarator.init
+                        && (decl.kind.is_var()
+                            || matches!(init, Expression::ArrowFunctionExpression(_)))
                         && let BindingPattern::BindingIdentifier(id) = &declarator.id
                         && let Ok(declarator_idx) = u32::try_from(declarator_idx)
                         && let Some(scope) = sole_use_scope(id.symbol_id())
                         && scoping.symbol_scope_id(id.symbol_id()) == decl_scope_id
                     {
                         let symbol_id = id.symbol_id();
-                        let (kind, func) = if let Expression::FunctionExpression(func) = init
+                        let (kind, func) = if let Expression::ArrowFunctionExpression(arrow) = init
+                            && !keep_function_names
+                            && ctx.current_scope_flags().is_strict_mode()
+                            && !arrow.r#async
+                            && arrow.params.is_simple_parameter_list()
+                            && !scoping.scope_flags(arrow.scope_id()).contains_direct_eval()
+                            && arrow.body.as_function_body().is_none_or(|body| {
+                                matches!(
+                                    body.statements.as_slice(),
+                                    [Statement::ReturnStatement(_)]
+                                )
+                            }) {
+                            (CandidateKind::ArrowInitializer(declarator_idx), None)
+                        } else if let Expression::FunctionExpression(func) = init
                             && scope != decl_scope_id
                             && !keep_function_names
                             && ctx.current_scope_flags().is_strict_mode()
@@ -422,6 +438,7 @@ struct PlacementCheck<'a, 's> {
     function_scope: Option<ScopeId>,
     conflict: Option<Ident<'a>>,
     nested: bool,
+    check_lexical_bindings: bool,
     rejected: bool,
 }
 
@@ -441,6 +458,7 @@ impl<'a, 's> PlacementCheck<'a, 's> {
             function_scope: Some(func.scope_id()),
             conflict: None,
             nested,
+            check_lexical_bindings: false,
             rejected: false,
         };
         if !names.is_empty() {
@@ -458,7 +476,14 @@ impl<'a> VisitJs<'a> for PlacementCheck<'a, '_> {
     }
 
     fn visit_expression(&mut self, expr: &Expression<'a>) {
-        if !self.rejected {
+        if self.check_lexical_bindings
+            && matches!(
+                expr,
+                Expression::ThisExpression(_) | Expression::Super(_) | Expression::NewTarget(_)
+            )
+        {
+            self.rejected = true;
+        } else if !self.rejected {
             walk_js::walk_expression(self, expr);
         }
     }
@@ -470,6 +495,10 @@ impl<'a> VisitJs<'a> for PlacementCheck<'a, '_> {
     }
 
     fn visit_identifier_reference(&mut self, ident: &IdentifierReference<'a>) {
+        if self.check_lexical_bindings && ident.name == "arguments" {
+            self.rejected = true;
+            return;
+        }
         if self.rejected || !self.names.contains(&ident.name) {
             return;
         }
@@ -625,30 +654,49 @@ impl<'a> DeclarationInliner<'a, '_> {
         result: Option<CallResultBinding<'a, '_>>,
     ) -> bool {
         let candidate = &mut self.candidates[index];
-        if let CandidateKind::PrimitiveInitializer(declarator_idx) = candidate.kind {
+        if let CandidateKind::PrimitiveInitializer(declarator_idx)
+        | CandidateKind::ArrowInitializer(declarator_idx) = candidate.kind
+        {
             let Some(Statement::VariableDeclaration(decl)) =
                 self.before.get_mut(candidate.stmt_idx)
             else {
                 return false;
             };
+            let is_var = decl.kind.is_var();
             let slot = &mut decl.declarations[declarator_idx as usize].init;
             let Some(init) = slot else { return false };
-            if !self.bindings.names.is_empty() {
-                let mut check = PlacementCheck {
-                    names: &self.bindings.names,
-                    scoping: self.ctx.scoping(),
-                    function_scope: None,
-                    conflict: None,
-                    nested: false,
-                    rejected: false,
-                };
-                check.visit_expression(init);
-                if check.rejected {
+            let original_scope = self.ctx.current_scope_id();
+            let mut check = PlacementCheck {
+                names: &self.bindings.names,
+                scoping: self.ctx.scoping(),
+                function_scope: None,
+                conflict: None,
+                nested: false,
+                check_lexical_bindings: false,
+                rejected: false,
+            };
+            if let Expression::ArrowFunctionExpression(arrow) = init {
+                let Some(pure) = pure else { return false };
+                if is_var && !self.can_place_initializer {
                     return false;
                 }
-            }
-            let original_scope = self.ctx.current_scope_id();
-            if self.destination != original_scope {
+                if self.destination != original_scope {
+                    check.function_scope = Some(arrow.scope_id());
+                    check.check_lexical_bindings = self.function_depth != 0;
+                    check.visit_arrow_function_expression(arrow);
+                    if check.rejected {
+                        return false;
+                    }
+                    self.ctx.reparent_scope(arrow.scope_id(), self.destination);
+                }
+                *pure |= std::mem::take(&mut arrow.pure);
+            } else if self.destination != original_scope {
+                if !self.bindings.names.is_empty() {
+                    check.visit_expression(init);
+                    if check.rejected {
+                        return false;
+                    }
+                }
                 self.ctx.set_current_scope_id(self.destination);
                 RecreatePrimitiveReads(self.ctx).visit_expression(init);
                 self.ctx.set_current_scope_id(original_scope);

@@ -548,10 +548,7 @@ fn remove_self_recursive_for_init_declarator() {
 #[test]
 fn keep_recursive_declarator_and_class_cycles() {
     // const arrow cycle.
-    test_smallest(
-        "const a = () => b(); const b = () => a();",
-        "const a = () => b(), b = () => a();",
-    );
+    test_same_smallest("const a = () => b(), b = () => a();");
     // Class cycle with side-effect-free evaluation.
     test_same_smallest(
         "class A {\n\tm() {\n\t\tnew B();\n\t}\n}\nclass B {\n\tm() {\n\t\tnew A();\n\t}\n}",
@@ -565,6 +562,7 @@ fn keep_recursive_declarator_and_class_cycles() {
 
 #[test]
 fn remove_recursive_multi_declarator_cycle_after_inlining() {
+    test_smallest("const a = () => b(); const b = () => a();", "");
     // Inlining b turns a into a self-recursive declarator.
     test_smallest(
         "const a = () => b(), keep = 1; function b() { a() } console.log(keep);",
@@ -588,7 +586,7 @@ fn keep_declarator_cycle_in_bare_statement_slot() {
 #[test]
 #[ignore = "TODO: extend recursive reachability to mutual variable declarators"]
 fn remove_recursive_unused_mutual_declarator_cycles() {
-    test_smallest("const a = () => b(); const b = () => a();", "");
+    test_smallest("const a = () => b(), b = () => a();", "");
 }
 
 // Future extension: class evaluation needs a stable removability proof before

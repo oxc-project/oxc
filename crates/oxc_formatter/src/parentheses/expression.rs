@@ -628,10 +628,12 @@ impl NeedsParentheses<'_> for AstNode<'_, '_, AssignmentExpression<'_>> {
             AstNodes::ExpressionStatement(_) => {
                 matches!(self.left, AssignmentTarget::ObjectAssignmentTarget(_))
             }
-            // An embedded expression's root too, where it starts one (`starts_statement`)
+            // An embedded expression's root too, where it starts one (`starts_statement`),
+            // and always in JSX's braces (`ExpressionRoot::in_jsx_braces`), as a JSX container's falls to the default
             parent if f.context().is_embedded_root(parent) => {
-                starts_statement(parent, f)
-                    && matches!(self.left, AssignmentTarget::ObjectAssignmentTarget(_))
+                f.context().expression_root().is_some_and(|root| root.in_jsx_braces)
+                    || (starts_statement(parent, f)
+                        && matches!(self.left, AssignmentTarget::ObjectAssignmentTarget(_)))
             }
             // Concise arrow bodies always need parens,
             // otherwise the `{` of an object pattern would parse as a block body
