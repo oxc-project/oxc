@@ -130,6 +130,29 @@ run();
 }
 
 #[test]
+fn dce_reexports_keep_both_declarations_comments() {
+    for import in ["import { t as a } from './dep.js';", "import * as a from './dep.js';"] {
+        let allocator = Allocator::default();
+        let source = format!("/*! license */\n{import}\n/*! export */\nexport {{ a }};");
+        let mut program = Source::from_str(&source, SourceType::mjs(), &allocator).parse().program;
+        let import_id = program.body[0].node_id();
+        Minifier::new(MinifierOptions {
+            compress: Some(CompressOptions::dce()),
+            mangle: None,
+            mangle_properties: None,
+        })
+        .dce(&allocator, &mut program);
+        assert_eq!(program.body.len(), 1);
+        assert_eq!(program.body[0].node_id(), import_id);
+        assert_eq!(program.comments.len(), 2);
+        for comment in &program.comments {
+            assert_eq!(comment.node_id.get(), Some(import_id));
+            assert_eq!(comment.placement, CommentPlacement::Leading);
+        }
+    }
+}
+
+#[test]
 fn dce_keeps_last_license_inside_its_statement_list() {
     let allocator = Allocator::default();
     let source = "function f() { run();\n/*! @license MIT */\nconst unused = 0; }\nf();";
