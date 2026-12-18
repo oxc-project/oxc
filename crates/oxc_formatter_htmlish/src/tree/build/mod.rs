@@ -48,7 +48,7 @@ impl<'a> Tree<'a> {
                 source,
                 facts,
                 merged_texts: ArenaVec::new_in(&allocator),
-                vue_script_language: "js",
+                code_language: "js",
                 tailwind: tailwind
                     .map(|listed| TailwindAttributes::new(allocator, listed, variant)),
                 svelte_parts: ArenaVec::new_in(&allocator),
@@ -56,9 +56,13 @@ impl<'a> Tree<'a> {
             },
             sensitivity,
         };
-        if builder.tree.rules.vue_sfc {
-            builder.tree.vue_script_language = builder.vue_script_language();
-        }
+        builder.tree.code_language = match variant {
+            HtmlishVariant::Vue => builder.vue_script_language(),
+            HtmlishVariant::Svelte if root.svelte.typescript => "ts",
+            HtmlishVariant::Astro => "tsx",
+            HtmlishVariant::Angular => "ts",
+            _ => "js",
+        };
         builder.facts(NodeId::DOCUMENT).display = builder.display(NodeId::DOCUMENT);
         if let Some(order) = builder.tree.rules.svelte_sort_order {
             builder.take_svelte_parts(order);
@@ -77,7 +81,7 @@ struct Builder<'a> {
 }
 
 impl Builder<'_> {
-    /// See [`Tree::vue_script_language`].
+    /// A Vue file's [`Tree::code_language`].
     fn vue_script_language(&self) -> &'static str {
         let t = &self.tree;
         let languages = t.root.children(NodeId::DOCUMENT).filter_map(|(id, _)| {

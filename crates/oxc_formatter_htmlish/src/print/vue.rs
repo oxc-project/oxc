@@ -21,7 +21,7 @@ use super::{
 use crate::{rules::TemplateExpressions, tree::Tree};
 
 /// Parent→child context for a JS fragment of a Vue template,
-/// dispatched in the file's script language (`Tree::vue_script_language`).
+/// dispatched in the file's script language (`Tree::code_language`).
 ///
 /// The host translates it into JS's `JsRoot` and `JsEmbeddedIn`.
 /// Every one but an interpolation is a `"`-quoted attribute value, whose strings print in `'`.
@@ -123,7 +123,7 @@ fn write_attribute_value<'a>(
     value: &'a str,
     f: &mut HtmlishFormatter<'_, 'a>,
 ) -> bool {
-    let language = t.vue_script_language();
+    let language = t.code_language();
     match kind {
         Value::Fragment(fragment) => embed::write_attribute_value(language, &fragment, value, f),
         Value::Handler => {
@@ -160,7 +160,7 @@ pub fn dispatch_interpolation<'a>(
 ) -> Option<ArenaVec<'a, FormatElement<'a>>> {
     // The code Vue compiles, trimmed
     let code = expression.trim_ascii();
-    dispatch_fragment_ir(f, t.vue_script_language(), code, Some(&JsInVueTemplate::Interpolation))
+    dispatch_fragment_ir(f, t.code_language(), code, Some(&JsInVueTemplate::Interpolation))
 }
 
 /// Whether `v-for`'s parts format: not when formatting would make Vue read them otherwise, which prints as written.

@@ -107,16 +107,21 @@ impl JsInAngularTemplate {
     /// `piece` formatted as TS, an attribute value's quote entities read back.
     fn dispatch<'a>(self, piece: &'a str, f: &HtmlishFormatter<'_, 'a>) -> Option<Ir<'a>> {
         if self.in_html_attribute() {
-            embed::dispatch_attribute_value("ts", &self, unescaped(piece, f), f)
+            embed::dispatch_attribute_value(code_language(f), &self, unescaped(piece, f), f)
         } else {
-            dispatch_fragment_ir(f, "ts", piece, Some(&self))
+            dispatch_fragment_ir(f, code_language(f), piece, Some(&self))
         }
     }
 
     /// Writes an attribute's whole `value` formatted as TS, quoted; `false` to print it as written.
     fn write_attribute_value<'a>(self, value: &'a str, f: &mut HtmlishFormatter<'_, 'a>) -> bool {
-        embed::write_attribute_value("ts", &self, value, f)
+        embed::write_attribute_value(code_language(f), &self, value, f)
     }
+}
+
+/// TS ([`Tree::code_language`]).
+fn code_language(f: &HtmlishFormatter<'_, '_>) -> &'static str {
+    f.context().tree().code_language()
 }
 
 type Ir<'a> = ArenaVec<'a, FormatElement<'a>>;
