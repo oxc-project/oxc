@@ -2785,7 +2785,8 @@ where it collapses a Vue component's by default.
 
 A block's head is JS laid out by the print width. It breaks at its delimiters first, as a hug does (`oxc_formatter_htmlish`'s AGENTS.md "Interpolations"),
 the whole head on lines of its own, an `{#each}`'s pattern and key and a `{:then}`'s pattern too (`{#each⏎  xs as { a, b } (a)⏎}`);
-its code breaks there only if it still does not fit, or where it must (a line comment, a block body, an object written expanded).
+its code breaks there only if it still does not fit, or where it must (a line comment, a block body, an object written expanded,
+a pattern JS breaks as a parameter's: `{#each xs as {a: {b = 2, c}}}`, as `function f({a: {b = 2, c}}) {}`).
 So its `}` parts the head from the branch's content, as Prettier's `) {` does for Angular's block parameters (`@if (⏎  a &&⏎  b⏎) {`).
 `prettier-plugin-svelte` keeps a block's head on one line, however long: sveltejs/prettier-plugin-svelte#175 kept blocks out of breaking code,
 after #170's thread found a head broken in its code (`{#await Promise.resolve(⏎  "asd"⏎) then b}`) and a destructuring broken up in it clunky.
