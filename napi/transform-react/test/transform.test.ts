@@ -509,7 +509,7 @@ export function Component({ value }: { value: string }) {
     );
   });
 
-  it("reports every recoverable diagnostic with its own severity", () => {
+  it("reports bailout errors while compiling a clean sibling", () => {
     const result = transformSync(
       "Components.tsx",
       `import { useReactTable } from "@tanstack/react-table";
@@ -535,7 +535,7 @@ export function Component({ value }: { value: string }) {
     expect(result.fatal).toBe(false);
     expect(result.code).toContain("_c(");
     expect(result.errors.map((error) => [error.severity, error.message])).toEqual([
-      ["Warning", "Use of incompatible library"],
+      ["Error", "Use of incompatible library"],
       ["Error", "React rule suppression prevents optimization"],
     ]);
   });
@@ -594,25 +594,28 @@ export function Component({ value }: { value: string }) {
     },
   );
 
-  it("makes warning bailouts fatal at panicThreshold all_errors", () => {
-    const result = transformSync(
-      "Table.tsx",
-      `import { useReactTable } from "@tanstack/react-table";
+  it.each(["critical_errors", "all_errors"] as const)(
+    "makes incompatible library bailouts fatal at panicThreshold %s",
+    (panicThreshold) => {
+      const result = transformSync(
+        "Table.tsx",
+        `import { useReactTable } from "@tanstack/react-table";
       function Table() {
         const table = useReactTable({});
         return <div>{table}</div>;
       }`,
-      { reactCompiler: { panicThreshold: "all_errors" } },
-    );
+        { reactCompiler: { panicThreshold } },
+      );
 
-    expect(result.fatal).toBe(true);
-    expect(result.code).toBe("");
-    expect(result.errors).toHaveLength(1);
-    expect(result.errors[0]).toMatchObject({
-      severity: "Warning",
-      message: "Use of incompatible library",
-    });
-  });
+      expect(result.fatal).toBe(true);
+      expect(result.code).toBe("");
+      expect(result.errors).toHaveLength(1);
+      expect(result.errors[0]).toMatchObject({
+        severity: "Error",
+        message: "Use of incompatible library",
+      });
+    },
+  );
 
   it("can disable and explicitly enable React Compiler", () => {
     const disabled = transformSync("Component.tsx", fixture, {

@@ -113,7 +113,7 @@ export function Component({ value }) {
         transform_source(source, SourceType::tsx(), &allocator, PluginOptions::default());
 
     assert!(result.changed, "component should compile: {:?}", result.diagnostics);
-    assert!(!result.diagnostics.has_errors(), "unexpected errors: {:?}", result.diagnostics);
+    assert!(result.diagnostics.is_empty(), "unexpected diagnostics: {:?}", result.diagnostics);
 
     let output = Codegen::new().build(&program).code;
     assert!(
@@ -229,7 +229,7 @@ fn empty_eslint_suppression_rules_disable_bailouts() {
 
     assert!(result.changed, "an empty suppression rule list must allow compilation");
     assert!(!result.fatal);
-    assert!(!result.diagnostics.has_errors());
+    assert!(result.diagnostics.is_empty());
 }
 
 #[test]
@@ -304,7 +304,7 @@ function Component({ value }) {
     };
     let (_program, result) = transform_source(source, SourceType::tsx(), &allocator, options);
     assert!(result.changed, "custom suppression must be ignored with both validations enabled");
-    assert!(!result.diagnostics.has_errors());
+    assert!(result.diagnostics.is_empty());
 }
 
 #[test]
@@ -654,31 +654,23 @@ fn memo_wrapped_component_compiles() {
     assert!(output.contains("_c("), "expected memo cache reads:\n{output}");
 }
 
-/// Diagnostics are surfaced at the compiler's own severity, not flattened.
 #[test]
-fn diagnostics_preserve_compiler_severity() {
-    // A Rules of Hooks violation is an `Error`-severity diagnostic.
+fn bailouts_are_reported_as_errors() {
     let source = "function Component(props) {\n  if (props.cond) {\n    useState(0);\n  }\n  return <div>{props.text}</div>;\n}\n";
     let allocator = Allocator::default();
     let (_program, result) = transform_source(source, SourceType::tsx(), &allocator, options());
-    assert!(
-        result.diagnostics.has_errors(),
-        "Rules of Hooks violation should be reported as an error: {:?}",
-        result.diagnostics
-    );
+    assert_eq!(result.diagnostics.len(), 1);
+    assert_eq!(result.diagnostics[0].severity, Severity::Error);
 
-    // A Todo bail-out is advice.
     let source = "function Component() {\n  const fbt = \"span\";\n  return <fbt desc=\"label\">Hello</fbt>;\n}\n";
     let allocator = Allocator::default();
     let (_program, result) = transform_source(source, SourceType::tsx(), &allocator, options());
     assert_eq!(result.diagnostics.len(), 1);
-    assert_eq!(result.diagnostics[0].severity, Severity::Advice);
+    assert_eq!(result.diagnostics[0].severity, Severity::Error);
 }
 
-/// A warning-level function bail-out must not be promoted to a fatal error:
-/// sibling functions should still compile and downstream transforms should run.
 #[test]
-fn incompatible_library_bailout_remains_a_warning() {
+fn incompatible_library_bailout_is_nonfatal() {
     let source = "\
 import { useReactTable } from '@tanstack/react-table';\n\
 function Table() {\n\
@@ -693,16 +685,8 @@ export function Component(props: { text: string }) {\n\
     let (program, result) = transform_source(source, SourceType::tsx(), &allocator, options());
 
     assert!(result.changed, "the unaffected component should compile");
-    assert!(
-        result.diagnostics.has_warnings(),
-        "the incompatible library should report a warning: {:?}",
-        result.diagnostics
-    );
-    assert!(
-        !result.diagnostics.has_errors(),
-        "a warning-level function bail-out must not become fatal: {:?}",
-        result.diagnostics
-    );
+    assert!(!result.fatal, "the bailout must allow compilation to continue");
+    assert!(result.diagnostics.has_errors());
     assert_eq!(result.diagnostics.len(), 1);
     assert!(
         ErrorCategory::IncompatibleLibrary.matches(&result.diagnostics[0]),

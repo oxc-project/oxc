@@ -274,7 +274,9 @@ export interface ReactCompilerOptions {
    */
   compilationMode?: 'infer' | 'syntax' | 'annotation' | 'all'
   /**
-   * When compiler diagnostics escalate into a hard failure.
+   * `critical_errors` promotes bailouts to file errors. `all_errors` also
+   * promotes warnings. Neither enables ignored checks.
+   * `none` keeps the resolved diagnostic levels.
    *
    * @default 'none'
    */

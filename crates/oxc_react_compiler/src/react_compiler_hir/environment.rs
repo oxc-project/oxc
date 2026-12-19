@@ -11,7 +11,7 @@ use oxc_syntax::{reference::ReferenceId, symbol::SymbolId};
 
 use crate::{
     diagnostics::{self, CompilerDiagnostic, Diagnostic, Diagnostics, ErrorCategory},
-    options::DiagnosticPolicies,
+    options::{DiagnosticPolicies, DiagnosticPolicy},
     react_compiler::entrypoint::imports::UidTable,
     react_compiler_hir::{
         environment_config::EnvironmentConfig,
@@ -206,8 +206,8 @@ pub struct Environment<'a> {
     pub scopes: IndexVec<ScopeId, ReactiveScope<'a>>,
     pub functions: IndexVec<FunctionId, HirFunction<'a>>,
 
-    // Error accumulation
-    pub errors: Diagnostics,
+    // Diagnostics recorded during this function's compilation.
+    pub diagnostics: Diagnostics,
 
     // Interned diagnostics for aliasing-effect errors (MutateFrozen/MutateGlobal/
     // Impure). Analysis identity is deduplicated separately from source-specific
@@ -417,7 +417,7 @@ impl<'a> Environment<'a> {
                 take(&mut buffers.functions),
                 MAX_RETAINED_FN_CAP,
             )),
-            errors: Diagnostics::new(),
+            diagnostics: Diagnostics::new(),
             aliasing_diagnostic_dedup: RefCell::new(take(&mut buffers.aliasing_diagnostic_dedup)),
             aliasing_diagnostic_instances: RefCell::new(take(
                 &mut buffers.aliasing_diagnostic_instances,
@@ -584,15 +584,15 @@ impl<'a> Environment<'a> {
 
     pub fn record_error(&mut self, diagnostic: Diagnostic) -> Result<(), Diagnostic> {
         if diagnostic.category == ErrorCategory::Invariant {
-            self.errors.push(diagnostic.clone());
+            self.diagnostics.push(diagnostic.clone());
             return Err(diagnostic);
         }
-        self.errors.push(diagnostic);
+        self.diagnostics.push(diagnostic);
         Ok(())
     }
 
     pub fn record_diagnostic(&mut self, diagnostic: Diagnostic) {
-        self.errors.push(diagnostic);
+        self.diagnostics.push(diagnostic);
     }
 
     /// Intern an aliasing-effect diagnostic into the environment-owned side tables.
@@ -644,30 +644,27 @@ impl<'a> Environment<'a> {
         self.aliasing_diagnostic_instances.borrow()[diagnostic.instance()].clone()
     }
 
-    pub fn has_errors(&self) -> bool {
-        !self.errors.is_empty()
-    }
-
     /// Check if any recorded errors have Invariant category.
     /// In TS, Invariant errors throw immediately from recordError(),
     /// which aborts the current operation.
     pub fn has_invariant_errors(&self) -> bool {
-        self.errors.iter().any(|d| d.category == ErrorCategory::Invariant)
+        self.diagnostics.iter().any(|d| d.category == ErrorCategory::Invariant)
     }
 
-    /// Take the accumulated errors, to be returned at the end of the pipeline.
-    pub fn take_errors(&mut self) -> Diagnostics {
-        take(&mut self.errors)
+    pub fn has_bailouts(&self) -> bool {
+        self.diagnostics
+            .iter()
+            .any(|diagnostic| self.policies.level(diagnostic.category) >= DiagnosticPolicy::Bailout)
     }
 
     /// Take only the Invariant errors, leaving non-Invariant errors in place.
     /// In TS, Invariant errors throw as a separate error, so only the
     /// Invariant error is surfaced.
     pub fn take_invariant_errors(&mut self) -> Diagnostics {
-        let (invariant, remaining): (Vec<_>, Vec<_>) = take(&mut self.errors)
+        let (invariant, remaining): (Vec<_>, Vec<_>) = take(&mut self.diagnostics)
             .into_iter()
             .partition(|d| d.category == ErrorCategory::Invariant);
-        self.errors = remaining;
+        self.diagnostics = remaining;
         invariant
     }
 

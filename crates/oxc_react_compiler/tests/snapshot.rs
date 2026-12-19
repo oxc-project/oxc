@@ -7,7 +7,7 @@
 //!
 //! Per-fixture options come from the first-line `// @directive` pragmas, mirroring
 //! the upstream `snap` runner: the base config is `compilationMode: all` /
-//! `panicThreshold: all_errors`, then each recognised directive overrides a
+//! `panicThreshold: critical_errors`, then each recognised directive overrides a
 //! `PluginOptions` or `EnvironmentConfig` field. Unmodelled directives are ignored,
 //! as upstream ignores unknown keys.
 //!

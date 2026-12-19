@@ -147,7 +147,7 @@ where
 
     // rewriteInstructionKindsBasedOnReassignment
     if let Err(err) = rewrite_instruction_kinds_based_on_reassignment(func, env) {
-        env.errors.push(err);
+        env.diagnostics.push(err);
         return Ok(());
     }
 

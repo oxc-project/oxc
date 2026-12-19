@@ -44,12 +44,12 @@ pub fn validate_context_variable_lvalues(
         func,
         &env.functions,
         &env.identifiers,
-        &mut env.errors,
+        &mut env.diagnostics,
     )
 }
 
 /// Like [`validate_context_variable_lvalues`], but writes diagnostics into the
-/// provided `errors` instead of `env.errors`. Useful when the caller wants to
+/// provided `errors` instead of `env.diagnostics`. Useful when the caller wants to
 /// discard the diagnostics (e.g. when lowering is incomplete).
 fn validate_context_variable_lvalues_with_errors(
     func: &HirFunction,

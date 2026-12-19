@@ -91,7 +91,7 @@ pub fn compile_fn<'a, const EMIT: bool>(
     template: &CompiledEnvironmentTemplate<'_>,
     context: &mut ProgramContext<'a>,
     workspace: &mut CompilerWorkspace,
-) -> Result<FunctionCompile<'a>, Diagnostics> {
+) -> (Option<FunctionCompile<'a>>, Diagnostics) {
     let guard = ScratchResetGuard(workspace);
     let (scratch, env_buffers) = guard.0.split_parts();
     compile_fn_in_scratch::<EMIT>(
@@ -118,7 +118,7 @@ fn compile_fn_in_scratch<'a: 'ir, 'tpl: 'ir, 'ir, const EMIT: bool>(
     context: &mut ProgramContext<'a>,
     scratch: &'ir Allocator,
     env_buffers: &mut EnvironmentBuffers,
-) -> Result<FunctionCompile<'a>, Diagnostics> {
+) -> (Option<FunctionCompile<'a>>, Diagnostics) {
     let mut env = Environment::from_template_and_buffers(
         scratch,
         template,
@@ -143,18 +143,22 @@ fn compile_fn_in_scratch<'a: 'ir, 'tpl: 'ir, 'ir, const EMIT: bool>(
     if EMIT && let Some(table) = env.take_uid_table() {
         context.put_uid_table(table);
     }
-    let result = result.map_err(|errors| {
-        // Some passes both record and return the same diagnostic.
-        if let [error] = errors.as_slice()
-            && env.errors.last() == Some(error)
-        {
-            env.errors.pop();
+    let output = match result {
+        Ok(output) => Some(output),
+        Err(errors) => {
+            // Some passes both record and return the same diagnostic.
+            if let [error] = errors.as_slice()
+                && env.diagnostics.last() == Some(error)
+            {
+                env.diagnostics.pop();
+            }
+            env.diagnostics.extend(errors);
+            None
         }
-        env.errors.extend(errors);
-        env.take_errors()
-    });
+    };
+    let diagnostics = std::mem::take(&mut env.diagnostics);
     env.recycle_buffers(env_buffers);
-    result
+    (output, diagnostics)
 }
 
 fn run_compile_fn<'a: 'ir, 'ir, const EMIT: bool>(
@@ -180,6 +184,7 @@ fn run_compile_fn<'a: 'ir, 'ir, const EMIT: bool>(
     if let Some(reason) = env.skip_compilation_reason
         && env.output_mode != OutputMode::Lint
     {
+        env.diagnostics.clear();
         return Ok(FunctionCompile::Skipped(reason));
     }
 
@@ -188,7 +193,7 @@ fn run_compile_fn<'a: 'ir, 'ir, const EMIT: bool>(
     validate_context_variable_lvalues(&hir, env)?;
 
     let void_memo_errors = validate_use_memo(&hir, env);
-    log_errors_as_events(&void_memo_errors, context);
+    env.diagnostics.extend(void_memo_errors);
 
     drop_manual_memoization(&mut hir, env)?;
 
@@ -262,7 +267,7 @@ fn run_compile_fn<'a: 'ir, 'ir, const EMIT: bool>(
         if env.policies.enabled(ErrorCategory::EffectDerivationsOfState) {
             if env.config.validate_no_derived_computations_in_effects_exp {
                 let errors = validate_no_derived_computations_in_effects_exp(&hir, env)?;
-                log_errors_as_events(&errors, context);
+                env.diagnostics.extend(errors);
             } else {
                 validate_no_derived_computations_in_effects(&hir, env)?;
             }
@@ -270,12 +275,12 @@ fn run_compile_fn<'a: 'ir, 'ir, const EMIT: bool>(
 
         if env.policies.enabled(ErrorCategory::EffectSetState) {
             let errors = validate_no_set_state_in_effects(&hir, env)?;
-            log_errors_as_events(&errors, context);
+            env.diagnostics.extend(errors);
         }
 
         if env.policies.enabled(ErrorCategory::ErrorBoundaries) {
             let errors = validate_no_jsx_in_try_statement(&hir, &env.functions);
-            log_errors_as_events(&errors, context);
+            env.diagnostics.extend(errors);
         }
 
         validate_no_freezing_known_mutable_functions(&hir, env);
@@ -294,7 +299,7 @@ fn run_compile_fn<'a: 'ir, 'ir, const EMIT: bool>(
         if env.enable_validations() {
             if env.policies.enabled(ErrorCategory::StaticComponents) {
                 let errors = validate_static_components(&hir, &env.functions);
-                log_errors_as_events(&errors, context);
+                env.diagnostics.extend(errors);
             }
             if env.policies.enabled(ErrorCategory::EffectExhaustiveDependencies) {
                 validate_exhaustive_effect_dependencies_for_lint(&mut hir, env)?;
@@ -316,7 +321,7 @@ fn run_compile_fn<'a: 'ir, 'ir, const EMIT: bool>(
 
     if env.enable_validations() && env.policies.enabled(ErrorCategory::StaticComponents) {
         let errors = validate_static_components(&hir, &env.functions);
-        log_errors_as_events(&errors, context);
+        env.diagnostics.extend(errors);
     }
 
     if env.enable_memoization() {
@@ -467,20 +472,10 @@ fn run_compile_fn<'a: 'ir, 'ir, const EMIT: bool>(
         return Err(Diagnostics::from(diagnostics::invariant_unexpected_error()));
     }
 
-    if env.has_errors() {
-        return Err(env.take_errors());
-    }
-
     if let Some(reason) = env.skip_compilation_reason {
         return Ok(FunctionCompile::Skipped(reason));
     }
     Ok(output.map_or(FunctionCompile::Analyzed, FunctionCompile::Compiled))
-}
-
-/// Push a pass's diagnostics (validation / lint / telemetry path),
-/// matching TS `env.logErrors()`. No enclosing-function fallback label.
-fn log_errors_as_events(errors: &Diagnostics, context: &mut ProgramContext) {
-    context.diagnostics.extend(errors.iter().cloned().map(diagnostics::FileDiagnostic::React));
 }
 
 fn has_start_memoize(hir: &HirFunction<'_>) -> bool {
@@ -492,9 +487,6 @@ fn has_start_memoize(hir: &HirFunction<'_>) -> bool {
 fn finish_lint_fn<'a>(env: &mut Environment<'_>) -> Result<FunctionCompile<'a>, Diagnostics> {
     if env.config.throw_unknown_exception_testonly {
         return Err(Diagnostics::from(diagnostics::invariant_unexpected_error()));
-    }
-    if env.has_errors() {
-        return Err(env.take_errors());
     }
     Ok(env.skip_compilation_reason.map_or(FunctionCompile::Analyzed, FunctionCompile::Skipped))
 }

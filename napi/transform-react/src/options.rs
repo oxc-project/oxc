@@ -61,7 +61,9 @@ pub struct ReactCompilerOptions {
     #[napi(ts_type = "'infer' | 'syntax' | 'annotation' | 'all'")]
     pub compilation_mode: Option<String>,
 
-    /// When compiler diagnostics escalate into a hard failure.
+    /// `critical_errors` promotes bailouts to file errors. `all_errors` also
+    /// promotes warnings. Neither enables ignored checks.
+    /// `none` keeps the resolved diagnostic levels.
     ///
     /// @default 'none'
     #[napi(ts_type = "'none' | 'critical_errors' | 'all_errors'")]

@@ -46,8 +46,7 @@ pub struct ProgramContext<'a> {
     pub react_runtime_module: Cow<'static, str>,
     pub suppressions: Vec<SuppressionRange>,
     pub has_module_scope_opt_out: bool,
-    /// Diagnostics (errors/warnings) accumulated during compilation. Fatality is
-    /// decided separately by `panicThreshold`.
+    /// Diagnostics (errors/warnings) accumulated during compilation.
     pub diagnostics: FileDiagnostics,
     // Pre-resolved import local names for codegen
     pub instrument_fn_name: Option<Ident<'a>>,

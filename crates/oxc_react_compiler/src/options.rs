@@ -62,17 +62,15 @@ impl fmt::Display for DiagnosticPolicy {
     }
 }
 
-/// When a compiler error should escalate into a hard failure.
-///
-/// Mirrors the upstream `panicThreshold` option.
+/// Which findings abort the file transform.
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
 pub enum PanicThreshold {
-    /// Never fail; skip the offending function (default).
+    /// Do not escalate findings (default).
     #[default]
     None,
-    /// Fail on critical errors only.
+    /// Abort on bailouts.
     CriticalErrors,
-    /// Fail on any error.
+    /// Abort on errors and bailouts.
     AllErrors,
 }
 
@@ -131,8 +129,7 @@ pub struct PluginOptions {
     /// Which functions the compiler attempts to compile. See [`CompilationMode`].
     pub compilation_mode: CompilationMode,
 
-    /// When a compilation error aborts with a hard failure instead of leaving the
-    /// offending function untouched. See [`PanicThreshold`].
+    /// Which resolved diagnostic levels fail the file. See [`PanicThreshold`].
     pub panic_threshold: PanicThreshold,
 
     /// React version (or Meta-internal runtime) the output targets. Selects which
@@ -310,8 +307,8 @@ impl DiagnosticPolicies {
 
 #[derive(Debug, Clone)]
 pub(crate) struct ResolvedPluginOptions {
-    pub panic_threshold: PanicThreshold,
     pub diagnostic_levels: DiagnosticPolicies,
+    pub file_abort_threshold: Option<DiagnosticPolicy>,
     output_mode: CompilerOutputMode,
     pub environment: EnvironmentConfig,
     pub compilation_mode: CompilationMode,
@@ -355,8 +352,12 @@ impl PluginOptions {
         }
 
         Ok(ResolvedPluginOptions {
-            panic_threshold: self.panic_threshold,
             diagnostic_levels,
+            file_abort_threshold: match self.panic_threshold {
+                PanicThreshold::None => None,
+                PanicThreshold::CriticalErrors => Some(DiagnosticPolicy::Bailout),
+                PanicThreshold::AllErrors => Some(DiagnosticPolicy::Error),
+            },
             output_mode,
             environment: env,
             compilation_mode: self.compilation_mode,

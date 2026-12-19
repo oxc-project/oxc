@@ -30,8 +30,7 @@ pub enum CompileResult<'a> {
         /// Errors and warnings accumulated during compilation.
         diagnostics: Diagnostics,
     },
-    /// Compilation was aborted because `panicThreshold` dictates that the
-    /// diagnostics should be surfaced as a fatal error.
+    /// Compilation was aborted. No rewrites are applied to the file.
     Fatal { diagnostics: Diagnostics },
 }
 

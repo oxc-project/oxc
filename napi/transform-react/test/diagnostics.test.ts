@@ -36,7 +36,7 @@ it.each([
   ["ErrorBoundaries", "validateNoJsxInTryStatements"],
   ["EffectDerivationsOfState", "validateNoDerivedComputationsInEffectsExp"],
 ] as const)("%s agrees across lint and client builds with its legacy flag", (category, flag) => {
-  for (const panicThreshold of ["none", "all_errors"] as const) {
+  for (const panicThreshold of ["none", "critical_errors", "all_errors"] as const) {
     const run = (outputMode: "lint" | "client") =>
       transformSync("input.tsx", source, {
         reactCompiler: {
@@ -49,11 +49,11 @@ it.each([
 
     const lint = run("lint");
     expect(lint.fatal).toBe(false);
-    expect(lint.errors).toMatchObject([{ code: { name: category } }]);
+    expect(lint.errors).toMatchObject([{ code: { name: category }, severity: "Warning" }]);
     const build = run("client");
     expect(build.errors).toEqual(lint.errors);
     expect(build.fatal).toBe(false);
-    expect(build.code).toContain("react/compiler-runtime");
+    expect(build.code).not.toBe("");
   }
 });
 
@@ -109,3 +109,38 @@ it("limits the purity exemption to the async component and its callbacks", () =>
   ]);
   expect(result.errors.map((d) => d.code?.name)).toEqual(["Purity", "Purity"]);
 });
+
+it.each([
+  { directive: "", ignoreUseNoForget: false, fatal: true },
+  { directive: '"use no memo";', ignoreUseNoForget: false, fatal: false },
+  { directive: '"use no memo";', ignoreUseNoForget: true, fatal: true },
+])(
+  "only an honored function opt-out prevents escalation (%j)",
+  ({ directive, ignoreUseNoForget, fatal }) => {
+    const result = transformSync(
+      "input.tsx",
+      source.replace("DerivedState() {", `DerivedState() { ${directive}`),
+      {
+        reactCompiler: {
+          environment: {
+            validateNoSetStateInEffects: true,
+            validateNoDerivedComputationsInEffects: true,
+          },
+          panicThreshold: "all_errors",
+          reportDiagnostics: true,
+          ignoreUseNoForget,
+          reportCompilationOutcomes: true,
+        },
+      },
+    );
+    expect(result.fatal).toBe(fatal);
+    expect(result.code === "").toBe(fatal);
+    expect(result.compilationOutcomes?.map((outcome) => outcome.kind)).toEqual(
+      fatal ? ["bailout"] : ["optedOut", "compiled", "compiled"],
+    );
+    expect(result.errors).toHaveLength(2);
+    expect(result.errors.map((d) => d.code?.name)).toEqual(
+      expect.arrayContaining(["EffectDerivationsOfState", "EffectSetState"]),
+    );
+  },
+);

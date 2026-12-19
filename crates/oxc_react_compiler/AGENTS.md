@@ -33,7 +33,7 @@ Add fixtures only; do not add Rust unit tests or inline linter `Tester` cases.
 | `transform-react` options                      | `napi/transform-react/test/fixtures/<name>/`                                     |
 
 - Put pragmas on the first line as `// @key:value`, with JSON-quoted strings such as `@compilationMode:"annotation"`, so upstream's `parseConfigPragmaForTests` reads them too
-  - The snapshot harness defaults to `compilationMode: all` and `panicThreshold: all_errors`
+  - The snapshot harness defaults to `compilationMode: all` and `panicThreshold: critical_errors`
   - Put explanatory comments after the pragma line
 - Keep upstream fixture names and paths
   - Prefix fixtures that are expected to fail with `error.invalid-`, `error.todo-`, or `error.bug-`
