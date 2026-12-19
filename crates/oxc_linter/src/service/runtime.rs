@@ -1411,7 +1411,7 @@ impl Runtime {
             [Result<ResolvedModuleRecord, Vec<OxcDiagnostic>>; 1],
         >::with_capacity(section_sources.len());
 
-        // Only linted files need their semantics.
+        // Only linted files need their semantics and tokens.
         let is_linted = out_sections.is_some();
 
         // Sections must be parsed in the order they appear in the file, and must not overlap.
@@ -1474,7 +1474,8 @@ impl Runtime {
         is_linted: bool,
     ) -> Result<(ResolvedModuleRecord, Semantic<'a>, ArenaBox<'a, [Token]>), Vec<OxcDiagnostic>>
     {
-        let collect_tokens = self.linter.has_external_linter();
+        // Only JS plugins read tokens, and they only run on linted files
+        let collect_tokens = is_linted && self.linter.has_external_linter();
         let ret = source.parse_section_with_config(
             section_source.source_type,
             section_source.start as usize,
