@@ -382,10 +382,12 @@ impl CliRunner {
             );
             return CliRunResult::InvalidOptionTypeCheckWithoutTypeAware;
         }
-        if type_check_only && fix_options.is_enabled() {
+        if type_check_only
+            && (fix_options.is_enabled() || fix_options.fix_unused_disable_directives)
+        {
             print_and_flush_stdout(
                 stdout,
-                "The `--type-check-only` option cannot be used with fix flags.\nRemove `--fix`, `--fix-suggestions`, and `--fix-dangerously`.\n",
+                "The `--type-check-only` option cannot be used with fix flags.\nRemove `--fix`, `--fix-suggestions`, `--fix-dangerously`, and `--fix-unused-disable-directives`.\n",
             );
             return CliRunResult::InvalidOptionTypeCheckOnlyWithFix;
         }
@@ -422,10 +424,12 @@ impl CliRunner {
         let deny_warnings = config_store.deny_warnings();
         let max_warnings = config_store.max_warnings();
 
-        // Only propagate Warn/Deny; treat Allow (off) as disabling reports.
+        // Only propagate Warn/Deny; treat Allow (off) as disabling reports,
+        // unless unused directives should be fixed.
         let report_unused_directives = config_store
             .report_unused_disable_directives()
-            .filter(|severity| severity.is_warn_deny());
+            .filter(|severity| severity.is_warn_deny())
+            .or(fix_options.fix_unused_disable_directives.then_some(AllowWarnDeny::Warn));
         let (mut diagnostic_service, tx_error) = Self::get_diagnostic_service(
             &output_formatter,
             &warning_options,
@@ -451,6 +455,7 @@ impl CliRunner {
 
         let linter = Linter::new(LintOptions::default(), config_store, external_linter)
             .with_fix(fix_options.fix_kind())
+            .with_fix_unused_disable_directives(fix_options.fix_unused_disable_directives)
             .with_report_unused_directives(report_unused_directives);
 
         let number_of_files = files_to_lint.len();
@@ -1413,6 +1418,34 @@ mod test {
             "// oxlint-disable-next-line no-debugger\nvar x = new String('Hello world');\n",
             "// oxlint-disable-next-line no-debugger\nvar x = 'Hello world';\n",
             fix_suggestions,
+        );
+    }
+
+    #[test]
+    fn test_fix_unused_disable_directives_only() {
+        let tester = Tester::new().with_cwd("fixtures/cli/fix_argument".into());
+        let fix_unused_disable_directives = &["--fix-unused-disable-directives"];
+
+        // Removes both `oxlint-disable` and `eslint-disable` directives without applying other fixes.
+        tester.test_fix_with_exact_args(
+            "unused_disable_directives_only.js",
+            "// oxlint-disable-next-line no-debugger\nconst a = 1;\n// eslint-disable-next-line no-debugger, no-new-wrappers\nvar x = new String('Hello world');\n",
+            "const a = 1;\n// eslint-disable-next-line no-new-wrappers\nvar x = new String('Hello world');\n",
+            fix_unused_disable_directives,
+        );
+        // Fixing unused directives takes precedence over disabling their reports.
+        tester.test_fix_with_exact_args(
+            "unused_disable_directives_only.js",
+            "// oxlint-disable-next-line no-debugger\nconst a = 1;\n// eslint-disable-next-line no-debugger, no-new-wrappers\nvar x = new String('Hello world');\n",
+            "const a = 1;\n// eslint-disable-next-line no-new-wrappers\nvar x = new String('Hello world');\n",
+            &["--report-unused-disable-directives-severity=off", "--fix-unused-disable-directives"],
+        );
+
+        tester.test_fix_with_exact_args(
+            "unused_disable_directives_only.vue",
+            "<script>\n// oxlint-disable-next-line no-debugger\nconst a = 1;\n// eslint-disable-next-line no-debugger\nvar x = new String('Hello world');\n</script>\n",
+            "<script>\nconst a = 1;\nvar x = new String('Hello world');\n</script>\n",
+            fix_unused_disable_directives,
         );
     }
 
@@ -2464,6 +2497,7 @@ mod test {
             &[
                 &["--type-check-only", "--fix-suggestions"],
                 &["--type-check-only", "--fix-dangerously"],
+                &["--type-check-only", "--fix-unused-disable-directives"],
             ],
         );
     }

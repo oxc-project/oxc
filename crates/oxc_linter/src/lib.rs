@@ -301,6 +301,13 @@ impl Linter {
         self
     }
 
+    /// Remove unused disable directives, even if no other fixes are applied.
+    #[must_use]
+    pub fn with_fix_unused_disable_directives(mut self, yes: bool) -> Self {
+        self.options.fix_unused_disable_directives = yes;
+        self
+    }
+
     #[must_use]
     pub fn with_report_unused_directives(mut self, report_config: Option<AllowWarnDeny>) -> Self {
         self.options.report_unused_directive = report_config;
@@ -502,6 +509,12 @@ impl Linter {
             }
         }
 
+        // When only unused directives should be fixed, drop fixes that rules or plugins attached
+        // anyway (e.g. JS plugin fixes), so only the directive removals below are applied.
+        if self.options.fix.is_none() && self.options.fix_unused_disable_directives {
+            ctx_host.clear_fixes();
+        }
+
         // Pass 3: Report unused enable/disable directives for every sub host.
         // Reporting unused directives is handled differently with type-aware linting,
         // so this only applies to partial loader files (Vue/Astro/Svelte).
@@ -511,7 +524,8 @@ impl Linter {
         {
             ctx_host.rewind_sub_hosts();
             loop {
-                ctx_host.report_unused_directives(severity);
+                ctx_host
+                    .report_unused_directives(severity, self.options.unused_directives_fix_kind());
 
                 if !ctx_host.next_sub_host() {
                     break;

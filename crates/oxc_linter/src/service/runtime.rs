@@ -982,13 +982,13 @@ impl Runtime {
 
                         // Store the disable directives for this file
                         if let Some(mut disable_directives) = disable_directives {
-                            if me.linter.options().fix.is_some() {
+                            if me.linter.options().unused_directives_fix_kind().is_some() {
                                 disable_directives.record_source(dep.source_text);
                             }
                             me.directives_store.insert(path.to_path_buf(), disable_directives);
                         }
 
-                        if me.linter.options().fix.is_some() {
+                        if me.linter.options().unused_directives_fix_kind().is_some() {
                             let fix_result = Fixer::new(
                                 dep.source_text,
                                 messages,

@@ -20,7 +20,7 @@ use crate::{
     disable_directives::{
         DisableDirectives, DisableDirectivesBuilder, create_unused_directives_messages,
     },
-    fixer::{FixKind, Message},
+    fixer::{FixKind, Message, PossibleFixes},
     frameworks::FrameworkOptions,
     module_record::ModuleRecord,
     options::LintOptions,
@@ -385,12 +385,19 @@ impl<'a> ContextHost<'a> {
     }
 
     /// report unused enable/disable directives, add these as Messages to diagnostics
-    pub fn report_unused_directives(&self, severity: AllowWarnDeny) {
+    pub fn report_unused_directives(&self, severity: AllowWarnDeny, fix_kind: FixKind) {
         self.append_diagnostics(create_unused_directives_messages(
             self.disable_directives(),
             severity,
-            Some((self.fix, self.source_text())),
+            Some((fix_kind, self.source_text())),
         ));
+    }
+
+    /// Remove all fixes from the diagnostics collected so far.
+    pub fn clear_fixes(&self) {
+        for message in self.diagnostics.borrow_mut().iter_mut() {
+            message.fixes = PossibleFixes::None;
+        }
     }
 
     /// Take ownership of all diagnostics collected during linting.

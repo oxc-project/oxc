@@ -1,0 +1,9 @@
+{
+  "jsPlugins": ["./plugin.ts"],
+  "categories": {
+    "correctness": "off"
+  },
+  "rules": {
+    "fix-unused-disable-directives-plugin/no-debugger": "error"
+  }
+}
