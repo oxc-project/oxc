@@ -1,0 +1,29 @@
+---
+source: apps/oxlint/src/tester.rs
+---
+########## 
+arguments: -A all -D unknown/rules fixtures/cli/linter/debugger.js
+working directory: 
+----------
+Failed to deny filter unknown/rules: Rule not found. Run `oxlint --rules` to list the available rules.
+----------
+CLI result: InvalidOptionSeverityUnknownRule
+----------
+
+########## 
+arguments: -D eslint/no-debuger fixtures/cli/linter/debugger.js
+working directory: 
+----------
+Failed to deny filter eslint/no-debuger: Rule not found. Run `oxlint --rules` to list the available rules.
+----------
+CLI result: InvalidOptionSeverityUnknownRule
+----------
+
+########## 
+arguments: -A no-debuger -W eqeqeq fixtures/cli/linter/debugger.js
+working directory: 
+----------
+Failed to allow filter no-debuger: Rule not found. Run `oxlint --rules` to list the available rules.
+----------
+CLI result: InvalidOptionSeverityUnknownRule
+----------

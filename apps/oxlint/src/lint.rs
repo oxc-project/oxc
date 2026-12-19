@@ -1,6 +1,6 @@
 use std::{
     env,
-    fmt::Debug,
+    fmt::{Debug, Write as _},
     io::{ErrorKind, Write},
     path::{Path, PathBuf, absolute},
     time::Instant,
@@ -14,9 +14,10 @@ use oxc_diagnostics::{
     DiagnosticSender, DiagnosticService, GraphicalReportHandler, GraphicalTheme, OxcDiagnostic,
 };
 use oxc_linter::{
-    AllowWarnDeny, ConfigBuilderError, ConfigStore, ExternalLinter, ExternalPluginStore,
-    InvalidFilterKind, LintFilter, LintOptions, LintRunner, LintServiceOptions, Linter,
-    OxlintSuppressionFileAction, RuleTimingStore, SuppressionManager,
+    AllowWarnDeny, ConfigBuilderError, ConfigStore, ConfigStoreBuilder, ExternalLinter,
+    ExternalPluginStore, InvalidFilterKind, LintFilter, LintFilterKind, LintOptions, LintPlugins,
+    LintRunner, LintServiceOptions, Linter, OxlintSuppressionFileAction, RuleTimingStore,
+    SuppressionManager, rules::RuleEnum,
 };
 
 #[cfg(feature = "napi")]
@@ -342,6 +343,11 @@ impl CliRunner {
                 }
             };
 
+        if let Err(message) = Self::check_filter_rules(&filters, &external_plugin_store) {
+            print_and_flush_stdout(stdout, &message);
+            return CliRunResult::InvalidOptionSeverityUnknownRule;
+        }
+
         if self.options.list_rules && !misc_options.print_config {
             return crate::mode::run_rules(&lint_config, &output_formatter, stdout);
         }
@@ -401,6 +407,10 @@ impl CliRunner {
 
         if misc_options.print_config {
             return crate::mode::run_print_config(&config_store, stdout);
+        }
+
+        if !type_aware {
+            Self::warn_type_aware_filters(&filters, stderr);
         }
 
         // If no external rules, discard `ExternalLinter`
@@ -717,6 +727,76 @@ impl CliRunner {
 
         Ok(filters)
     }
+
+    /// Rejects filters that name a rule which does not exist, as a config file does.
+    fn check_filter_rules(
+        filters: &[LintFilter],
+        external_plugin_store: &ExternalPluginStore,
+    ) -> Result<(), String> {
+        let mut message = String::new();
+        for filter in filters {
+            let name = match filter.kind() {
+                // A plugin that is not built in may come from `jsPlugins`.
+                LintFilterKind::Rule(plugin, _)
+                    if LintPlugins::try_from(plugin.as_ref()).is_err()
+                        && !external_plugin_store.is_empty() =>
+                {
+                    continue;
+                }
+                LintFilterKind::Rule(plugin, rule) => format!("{plugin}/{rule}"),
+                LintFilterKind::Generic(name) => name.to_string(),
+                LintFilterKind::Category(_) | LintFilterKind::All => continue,
+            };
+            if ConfigStoreBuilder::rules_named_by(filter.kind()).is_some_and(|r| r.is_empty()) {
+                let _ = writeln!(
+                    message,
+                    "Failed to {} filter {name}: Rule not found. Run `oxlint --rules` to list the available rules.",
+                    filter.severity()
+                );
+            }
+        }
+        if message.is_empty() { Ok(()) } else { Err(message) }
+    }
+
+    /// Warns about rules that filters turn on but that only run with type-aware linting.
+    fn warn_type_aware_filters(filters: &[LintFilter], stderr: &mut dyn Write) {
+        // Replay the filters in order, so a rule that a later filter turns off does not warn
+        // and a rule named twice warns once.
+        let mut rules: Vec<&RuleEnum> = Vec::new();
+        for filter in filters {
+            let on = filter.severity().is_warn_deny();
+            match filter.kind() {
+                LintFilterKind::All if !on => rules.clear(),
+                LintFilterKind::Category(category) if !on => {
+                    rules.retain(|rule| rule.category() != *category);
+                }
+                kind => {
+                    for rule in ConfigStoreBuilder::rules_named_by(kind).into_iter().flatten() {
+                        if rule.is_tsgolint_rule() {
+                            rules.retain(|r| *r != rule);
+                            if on {
+                                rules.push(rule);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        if rules.is_empty() {
+            return;
+        }
+        let mut message = String::new();
+        for rule in rules {
+            let _ = writeln!(
+                message,
+                "Rule `{}/{}` requires type-aware linting and will not run.",
+                rule.plugin_name(),
+                rule.name()
+            );
+        }
+        message.push_str("Use `--type-aware` or enable `options.typeAware` in your config.\n");
+        print_and_flush_stderr(stderr, &message);
+    }
 }
 
 pub fn print_and_flush_stdout(stdout: &mut dyn Write, message: &str) {
@@ -959,7 +1039,7 @@ mod test {
     #[test]
     // https://github.com/oxc-project/oxc/issues/7406
     fn ignore_flow_import_plugin_directory() {
-        let args = &["--import-plugin", "-A all", "-D no-cycle", "fixtures/cli/flow/"];
+        let args = &["--import-plugin", "-A", "all", "-D", "no-cycle", "fixtures/cli/flow/"];
         Tester::new().test_and_snapshot(args);
     }
 
@@ -1057,6 +1137,67 @@ mod test {
     fn filter_error() {
         let args = &["-D", "correctness", "fixtures/cli/linter/debugger.js"];
         Tester::new().test_and_snapshot(args);
+    }
+
+    #[test]
+    fn filter_unknown_rule() {
+        let args1 = &["-A", "all", "-D", "unknown/rules", "fixtures/cli/linter/debugger.js"];
+        let args2 = &["-D", "eslint/no-debuger", "fixtures/cli/linter/debugger.js"];
+        let args3 = &["-A", "no-debuger", "-W", "eqeqeq", "fixtures/cli/linter/debugger.js"];
+        Tester::new().test_and_snapshot_multiple(&[args1, args2, args3]);
+    }
+
+    #[test]
+    fn filter_rule_names_resolve_like_config() {
+        let args = &[
+            "-A",
+            "all",
+            "-D",
+            "@typescript-eslint/no-explicit-any",
+            "-D",
+            "typescript/no-unused-vars",
+            "--print-config",
+        ];
+        Tester::new().test_and_snapshot(args);
+    }
+
+    #[test]
+    fn filter_type_aware_rule_without_type_aware() {
+        let args = &["-A", "all", "-D", "typescript/no-floating-promises", "fixtures/cli/linter"];
+        let (_, stderr, result) = Tester::new().test_output_with_stderr(args);
+        assert!(matches!(result, CliRunResult::LintSucceeded), "{result:?}");
+        assert_eq!(
+            stderr,
+            "Rule `typescript/no-floating-promises` requires type-aware linting and will not run.\nUse `--type-aware` or enable `options.typeAware` in your config.\n"
+        );
+    }
+
+    #[test]
+    fn filter_type_aware_rule_follows_filter_order() {
+        // A later filter turns the rule off again.
+        let args = &[
+            "-D",
+            "typescript/no-floating-promises",
+            "-A",
+            "typescript/no-floating-promises",
+            "fixtures/cli/linter",
+        ];
+        let (_, stderr, _) = Tester::new().test_output_with_stderr(args);
+        assert_eq!(stderr, "");
+
+        // Both names reach the same rule, which is reported once.
+        let args = &[
+            "-D",
+            "no-floating-promises",
+            "-D",
+            "typescript/no-floating-promises",
+            "fixtures/cli/linter",
+        ];
+        let (_, stderr, _) = Tester::new().test_output_with_stderr(args);
+        assert_eq!(
+            stderr,
+            "Rule `typescript/no-floating-promises` requires type-aware linting and will not run.\nUse `--type-aware` or enable `options.typeAware` in your config.\n"
+        );
     }
 
     #[test]

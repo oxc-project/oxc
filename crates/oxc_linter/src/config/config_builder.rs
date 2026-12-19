@@ -386,7 +386,7 @@ impl ConfigStoreBuilder {
                     self.upsert_where(severity, |r| r.category() == *category);
                 }
                 LintFilterKind::Rule(plugin, rule) => {
-                    let (plugin, rule) = super::rules::unalias_plugin_name(plugin, rule);
+                    let (plugin, rule) = super::rules::resolve_filter_rule_name(plugin, rule);
                     self.upsert_where(severity, |r| r.plugin_name() == plugin && r.name() == rule);
                 }
                 LintFilterKind::Generic(name) => self.upsert_where(severity, |r| r.name() == name),
@@ -399,7 +399,7 @@ impl ConfigStoreBuilder {
                     self.rules.retain(|rule, _| rule.category() != *category);
                 }
                 LintFilterKind::Rule(plugin, rule) => {
-                    let (plugin, rule) = super::rules::unalias_plugin_name(plugin, rule);
+                    let (plugin, rule) = super::rules::resolve_filter_rule_name(plugin, rule);
                     self.rules.retain(|r, _| r.plugin_name() != plugin || r.name() != rule);
                 }
                 LintFilterKind::Generic(name) => self.rules.retain(|rule, _| rule.name() != name),
@@ -408,6 +408,27 @@ impl ConfigStoreBuilder {
         }
 
         self
+    }
+
+    /// Returns the built-in rules that a filter names, whether or not their plugins are enabled.
+    ///
+    /// Categories and `all` do not name rules and return `None`.
+    pub fn rules_named_by(filter: &LintFilterKind) -> Option<Vec<&'static RuleEnum>> {
+        match filter {
+            LintFilterKind::Rule(plugin, rule) => {
+                let (plugin, rule) = super::rules::resolve_filter_rule_name(plugin, rule);
+                Some(
+                    RULES
+                        .iter()
+                        .filter(|r| r.plugin_name() == plugin && r.name() == rule)
+                        .collect(),
+                )
+            }
+            LintFilterKind::Generic(name) => {
+                Some(RULES.iter().filter(|r| r.name() == name).collect())
+            }
+            LintFilterKind::Category(_) | LintFilterKind::All => None,
+        }
     }
 
     /// Warn/Deny a let of rules based on some predicate. Rules already in `self.rules` get

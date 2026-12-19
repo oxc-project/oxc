@@ -715,6 +715,14 @@ fn parse_rule_key(name: &str) -> (String, String) {
     unalias_plugin_name(plugin_name, rule_name)
 }
 
+/// Resolves a `<plugin>/<rule>` filter to the plugin and rule names of a built-in rule, the same
+/// way as a rule key in a config file.
+pub(super) fn resolve_filter_rule_name(plugin_name: &str, rule_name: &str) -> (String, String) {
+    let (plugin_name, rule_name) = parse_rule_key(&format!("{plugin_name}/{rule_name}"));
+    let (rule_name, plugin_name) = transform_rule_and_plugin_name(&rule_name, &plugin_name);
+    (plugin_name.to_string(), rule_name.to_string())
+}
+
 /// Normalize a rule name to the canonical name used by diagnostics.
 ///
 /// This removes the plugin prefix from ESLint rules and resolves plugin aliases such as
