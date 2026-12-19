@@ -624,6 +624,24 @@ impl DisableDirectivesBuilder {
 
             match directive_kind {
                 DirectiveKind::Disable => {
+                    // Like ESLint, a block disable with a rule list applies from the
+                    // start of its own comment (delimiters included), so rules
+                    // reporting inside the comment (e.g.
+                    // `eslint-comments/no-restricted-disable` at the disabled rule
+                    // name) are suppressed and mark the directive as used. ESLint
+                    // anchors `disable` directives at
+                    // `sourceCode.getLoc(comment).start` in
+                    // `createDisableDirectives` (`lib/linter/linter.js`).
+                    //
+                    // A bare `eslint-disable` (no rule list) deliberately keeps the
+                    // anchor at the end of the comment instead: rules that report
+                    // bare disable comments (unicorn's `no-abusive-eslint-disable`,
+                    // `eslint-comments/no-restricted-disable`) report them at
+                    // `column: -1` precisely because ESLint would otherwise ignore
+                    // the report ("Can't set it at the given location as the
+                    // warning will be ignored due to the disable comment"), so
+                    // keeping the anchor after the comment preserves those
+                    // reports for rules ported to oxlint.
                     if rule_names.is_empty() {
                         if self.disable_all_start.is_none() {
                             self.disable_all_start = Some((
@@ -645,7 +663,7 @@ impl DisableDirectivesBuilder {
                         for (rule_name, name_span) in rule_names {
                             let name_span = name_span.move_right(rule_list_start);
                             self.disable_start_map.entry(rule_name.to_string()).or_insert((
-                                comment_span.end,
+                                outer_span.start,
                                 directive_prefix,
                                 name_span,
                                 outer_span,
@@ -785,6 +803,10 @@ impl DisableDirectivesBuilder {
                     }
                 }
                 DirectiveKind::Enable => {
+                    // Stop the disabled interval at the start of the enable
+                    // comment (delimiters included), matching ESLint's anchor
+                    // for `enable` directives, so a rule reporting on the
+                    // enable comment itself is not suppressed.
                     if rule_names.is_empty() {
                         if let Some((
                             start,
@@ -795,7 +817,7 @@ impl DisableDirectivesBuilder {
                         {
                             self.add_interval(
                                 start,
-                                comment_span.start,
+                                outer_span.start,
                                 DisabledRule::All {
                                     directive_prefix: disable_prefix,
                                     comment_span: disable_comment_span,
@@ -821,7 +843,7 @@ impl DisableDirectivesBuilder {
                             {
                                 self.add_interval(
                                     start,
-                                    comment_span.start,
+                                    outer_span.start,
                                     DisabledRule::Single {
                                         directive_prefix: disable_prefix,
                                         rule_name: rule_name.to_string(),
@@ -1859,6 +1881,108 @@ mod tests {
         test_directive_span("// eslint-disable-next-line max-params    \r\n ABC", 42, 48);
         test_directive_span("// eslint-disable-next-line max-params    \n ABC \n", 42, 48);
         test_directive_span("// eslint-disable-next-line max-params    \r\n ABC \r\n", 42, 49);
+    }
+
+    /// A block disable applies from the start of its own comment (delimiters
+    /// included), like ESLint, so a rule reporting inside the comment
+    /// (e.g. `eslint-comments/no-restricted-disable` at the rule name) is
+    /// suppressed and the directive is not reported as unused.
+    /// <https://github.com/oxc-project/oxc/issues/31572>
+    #[expect(clippy::cast_possible_truncation)] // for `as u32`
+    #[test]
+    fn disable_applies_from_the_start_of_its_own_comment() {
+        test_directives(
+            |prefix| {
+                format!(
+                    "{prefix}(); /* {prefix}-disable no-console, no-debugger -- justification */\nconsole.log();"
+                )
+            },
+            |source_text, comments, directives| {
+                let interval = &directives.intervals.intervals[0];
+                assert_eq!(interval.start, comments[0].span.start);
+                assert_eq!(interval.stop, source_text.len() as u32);
+
+                for rule_name in ["no-console", "no-debugger"] {
+                    // The rule name span inside the comment is covered.
+                    let name_span = Span::sized(
+                        source_text.find(rule_name).unwrap() as u32,
+                        rule_name.len() as u32,
+                    );
+                    assert!(directives.contains(rule_name, name_span));
+
+                    // The whole comment span is covered.
+                    assert!(directives.contains(rule_name, comments[0].span));
+                }
+
+                // Code after the comment is still covered, code before it is not.
+                let before = Span::sized(0, comments[0].span.start);
+                assert!(!directives.contains("no-console", before));
+                let after = Span::sized(source_text.find("console.log").unwrap() as u32, 11);
+                assert!(directives.contains("no-console", after));
+
+                // Suppressing the report inside the comment marks the directive as used.
+                assert_eq!(directives.collect_unused_disable_comments(), []);
+            },
+        );
+    }
+
+    /// A bare `eslint-disable` keeps its anchor at the end of the comment:
+    /// rules that report bare disable comments (upstream
+    /// `unicorn/no-abusive-eslint-disable` and `eslint-comments` rules report
+    /// them at `column: -1` because ESLint would otherwise ignore the report)
+    /// must keep being reported when ported to oxlint.
+    #[expect(clippy::cast_possible_truncation)] // for `as u32`
+    #[test]
+    fn bare_disable_keeps_anchor_after_the_comment() {
+        test_directives(
+            |prefix| format!("{prefix}(); /* {prefix}-disable */\nconsole.log();"),
+            |source_text, comments, directives| {
+                let interval = &directives.intervals.intervals[0];
+                assert_eq!(interval.start, comments[0].content_span().end);
+                assert_eq!(interval.stop, source_text.len() as u32);
+
+                // A diagnostic inside the bare disable comment is not suppressed,
+                // so rules like `unicorn/no-abusive-eslint-disable` keep working.
+                assert!(!directives.contains("no-console", comments[0].content_span()));
+
+                // Code after the comment is covered, code before it is not.
+                let before = Span::sized(0, comments[0].span.start);
+                assert!(!directives.contains("no-console", before));
+                let after = Span::sized(source_text.find("console.log").unwrap() as u32, 11);
+                assert!(directives.contains("no-console", after));
+
+                assert_eq!(directives.collect_unused_disable_comments(), []);
+            },
+        );
+    }
+
+    #[expect(clippy::cast_possible_truncation)] // for `as u32`
+    #[test]
+    fn disable_with_enable_covers_the_disable_comment() {
+        test_directives(
+            |prefix| {
+                format!(
+                    "/* {prefix}-disable no-console */\nconsole.log();\n/* {prefix}-enable no-console */\nconsole.log();"
+                )
+            },
+            |source_text, comments, directives| {
+                // Interval spans from the start of the disable comment to the
+                // start of the enable comment.
+                let interval = &directives.intervals.intervals[0];
+                assert_eq!(interval.start, comments[0].span.start);
+                assert_eq!(interval.stop, comments[1].span.start);
+
+                assert!(directives.contains("no-console", comments[0].span));
+                assert!(directives.contains(
+                    "no-console",
+                    Span::sized(source_text.find("console.log").unwrap() as u32, 11)
+                ));
+                // Neither the enable comment nor code after it is covered.
+                assert!(!directives.contains("no-console", comments[1].span));
+                let after_enable = source_text.rfind("console.log").unwrap() as u32;
+                assert!(!directives.contains("no-console", Span::sized(after_enable, 11)));
+            },
+        );
     }
 
     #[test]
