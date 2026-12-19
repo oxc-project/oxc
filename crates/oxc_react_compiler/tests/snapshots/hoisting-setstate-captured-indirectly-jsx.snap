@@ -5,7 +5,7 @@ input_file: crates/oxc_react_compiler/fixtures/hoisting-setstate-captured-indire
 import { c as _c } from "react/compiler-runtime";
 // @validatePreserveExistingMemoizationGuarantees
 function useFoo() {
-	const $ = _c(7);
+	const $ = _c(4);
 	const onClick = (response) => {
 		setState(DISABLED_FORM);
 	};
@@ -30,16 +30,7 @@ function useFoo() {
 	} else {
 		t2 = $[3];
 	}
-	let t3;
-	if ($[4] !== onClick || $[5] !== t2) {
-		t3 = [t2, onClick];
-		$[4] = onClick;
-		$[5] = t2;
-		$[6] = t3;
-	} else {
-		t3 = $[6];
-	}
-	return t3;
+	return [t2, onClick];
 }
 function _temp2(handleLogout) {
 	return () => <ColumnItem onPress={() => handleLogout()} />;
