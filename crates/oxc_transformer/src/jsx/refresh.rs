@@ -128,6 +128,11 @@ pub struct ReactRefresh<'a> {
 }
 
 impl<'a> ReactRefresh<'a> {
+    #[inline]
+    pub(super) fn has_pending_signature(&self) -> bool {
+        self.last_signature.is_some()
+    }
+
     pub fn new(options: Option<&ReactRefreshOptions>, ast: &AstBuilder<'a>) -> Self {
         let refresh_reg = options.map_or(DEFAULT_REFRESH_REG, |options| &options.refresh_reg);
         let refresh_sig = options.map_or(DEFAULT_REFRESH_SIG, |options| &options.refresh_sig);
