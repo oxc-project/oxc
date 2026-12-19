@@ -7,19 +7,17 @@
 //!
 //! Corresponds to `src/HIR/AssertTerminalBlocksExist.ts`.
 
-use oxc_diagnostics::OxcDiagnostic;
-
 use super::{
     HIR, HirFunction,
     visitors::{each_terminal_all_successors, each_terminal_successor},
 };
-use crate::diagnostics;
+use crate::diagnostics::{self, Diagnostic};
 
-pub fn assert_terminal_successors_exist(func: &HirFunction<'_>) -> Result<(), OxcDiagnostic> {
+pub fn assert_terminal_successors_exist(func: &HirFunction<'_>) -> Result<(), Diagnostic> {
     assert_terminal_successors_exist_in_body(&func.body)
 }
 
-fn assert_terminal_successors_exist_in_body(body: &HIR<'_>) -> Result<(), OxcDiagnostic> {
+fn assert_terminal_successors_exist_in_body(body: &HIR<'_>) -> Result<(), Diagnostic> {
     for block in body.blocks.values() {
         for successor in each_terminal_all_successors(&block.terminal) {
             if !body.blocks.contains_key(&successor) {
@@ -34,7 +32,7 @@ fn assert_terminal_successors_exist_in_body(body: &HIR<'_>) -> Result<(), OxcDia
     Ok(())
 }
 
-pub fn assert_terminal_preds_exist(func: &HirFunction<'_>) -> Result<(), OxcDiagnostic> {
+pub fn assert_terminal_preds_exist(func: &HirFunction<'_>) -> Result<(), Diagnostic> {
     for block in func.body.blocks.values() {
         for predecessor in block.preds.iter().copied() {
             let Some(predecessor_block) = func.body.blocks.get(&predecessor) else {

@@ -7,12 +7,11 @@
 
 use rustc_hash::{FxHashMap, FxHashSet};
 
-use oxc_diagnostics::OxcDiagnostic;
 use oxc_index::IndexSlice;
 use oxc_span::Span;
 
 use crate::{
-    diagnostics,
+    diagnostics::{self, Diagnostic},
     react_compiler_hir::{
         AliasingEffect, Effect, FunctionId, HirFunction, Identifier, IdentifierId, IdentifierName,
         InstructionValue, Place, Type, TypeId,
@@ -55,13 +54,13 @@ fn check_no_freezing_known_mutable_functions(
     types: &IndexSlice<TypeId, [Type]>,
     functions: &IndexSlice<FunctionId, [HirFunction]>,
     env: &Environment,
-) -> Vec<OxcDiagnostic> {
+) -> Vec<Diagnostic> {
     // Maps an identifier to the mutation effect that makes it "known mutable"
     let mut context_mutation_effects: FxHashMap<IdentifierId, MutationInfo> = FxHashMap::default();
     // Compact source locations for function values, propagated through local
     // loads/stores alongside the mutation information.
     let mut function_spans: FxHashMap<IdentifierId, Span> = FxHashMap::default();
-    let mut diagnostics: Vec<OxcDiagnostic> = Vec::new();
+    let mut diagnostics: Vec<Diagnostic> = Vec::new();
 
     for (_block_id, block) in &func.body.blocks {
         for &instruction_id in &block.instructions {
@@ -189,7 +188,7 @@ fn check_operand_for_freeze_violation(
     context_mutation_effects: &FxHashMap<IdentifierId, MutationInfo>,
     function_spans: &FxHashMap<IdentifierId, Span>,
     identifiers: &IndexSlice<IdentifierId, [Identifier]>,
-    diagnostics: &mut Vec<OxcDiagnostic>,
+    diagnostics: &mut Vec<Diagnostic>,
 ) {
     if operand.effect == Effect::Freeze
         && let Some(mutation_info) = context_mutation_effects.get(&operand.identifier)

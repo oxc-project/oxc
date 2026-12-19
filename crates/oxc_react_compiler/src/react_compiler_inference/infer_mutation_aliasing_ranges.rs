@@ -18,11 +18,10 @@ use rustc_hash::{FxHashMap, FxHashSet};
 use smallvec::SmallVec;
 
 use oxc_allocator::CloneIn;
-use oxc_diagnostics::OxcDiagnostic;
 use oxc_span::Span;
 
 use crate::{
-    diagnostics,
+    diagnostics::{self, Diagnostic},
     react_compiler_hir::{
         AliasingEffect, BlockId, DeclarationId, Effect, EvaluationOrder, FunctionId, HirFunction,
         IdentifierId, InstructionValue, MutationReason, ParamPattern, Place, Terminal, Type,
@@ -701,7 +700,7 @@ pub fn infer_mutation_aliasing_ranges<'a>(
     func: &mut HirFunction<'a>,
     env: &mut Environment<'a>,
     is_function_expression: bool,
-) -> Result<Vec<AliasingEffect<'a>>, OxcDiagnostic> {
+) -> Result<Vec<AliasingEffect<'a>>, Diagnostic> {
     let mut function_effects: Vec<AliasingEffect<'a>> = Vec::new();
 
     // =========================================================================

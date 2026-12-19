@@ -10,13 +10,12 @@
 use std::mem::discriminant;
 
 use oxc_allocator::{ArenaBox, ArenaVec, CloneIn};
-use oxc_diagnostics::OxcDiagnostic;
 use oxc_span::Span;
 use rustc_hash::FxHashSet;
 use smallvec::SmallVec;
 
 use crate::{
-    diagnostics,
+    diagnostics::{self, Diagnostic},
     react_compiler_hir::{
         BasicBlock, BlockId, EvaluationOrder, GotoVariant, HirFunction, InstructionId,
         InstructionValue, Place, PrimitiveValue, PrunedReactiveScopeBlock, ReactiveBlock,
@@ -30,7 +29,7 @@ use crate::{
 pub fn build_reactive_function<'a>(
     hir: &HirFunction<'a>,
     env: &Environment<'a>,
-) -> Result<ReactiveFunction<'a>, OxcDiagnostic> {
+) -> Result<ReactiveFunction<'a>, Diagnostic> {
     let alloc = env.allocator;
     let mut ctx = Context::new(hir);
     let mut driver = Driver { cx: &mut ctx, hir, env };
@@ -145,7 +144,7 @@ impl<'a, 'h> Context<'a, 'h> {
         !matches!(block.terminal, Terminal::Unreachable { .. })
     }
 
-    fn schedule(&mut self, block: BlockId, target_type: &str) -> Result<u32, OxcDiagnostic> {
+    fn schedule(&mut self, block: BlockId, target_type: &str) -> Result<u32, Diagnostic> {
         let id = self.next_schedule_id;
         self.next_schedule_id += 1;
         if self.scheduled.contains(&block) {
@@ -169,7 +168,7 @@ impl<'a, 'h> Context<'a, 'h> {
         fallthrough_block: BlockId,
         continue_block: BlockId,
         loop_block: Option<BlockId>,
-    ) -> Result<u32, OxcDiagnostic> {
+    ) -> Result<u32, Diagnostic> {
         let id = self.next_schedule_id;
         self.next_schedule_id += 1;
         self.scheduled.insert(fallthrough_block);
@@ -193,7 +192,7 @@ impl<'a, 'h> Context<'a, 'h> {
         Ok(id)
     }
 
-    fn unschedule(&mut self, schedule_id: u32) -> Result<(), OxcDiagnostic> {
+    fn unschedule(&mut self, schedule_id: u32) -> Result<(), Diagnostic> {
         let last = self.control_flow_stack.pop().expect("Can only unschedule the last target");
         if last.id() != schedule_id {
             return Err(diagnostics::invariant_can_only_unschedule_last_target());
@@ -215,7 +214,7 @@ impl<'a, 'h> Context<'a, 'h> {
         Ok(())
     }
 
-    fn unschedule_all(&mut self, schedule_ids: &[u32]) -> Result<(), OxcDiagnostic> {
+    fn unschedule_all(&mut self, schedule_ids: &[u32]) -> Result<(), Diagnostic> {
         for &id in schedule_ids.iter().rev() {
             self.unschedule(id)?;
         }
@@ -229,7 +228,7 @@ impl<'a, 'h> Context<'a, 'h> {
     fn get_break_target(
         &self,
         block: BlockId,
-    ) -> Result<(BlockId, ReactiveTerminalTargetKind), OxcDiagnostic> {
+    ) -> Result<(BlockId, ReactiveTerminalTargetKind), Diagnostic> {
         let mut has_preceding_loop = false;
         for i in (0..self.control_flow_stack.len()).rev() {
             let target = &self.control_flow_stack[i];
@@ -291,7 +290,7 @@ impl<'a, 'b, 'h> Driver<'a, 'b, 'h> {
         ArenaBox::new_in(value, &self.env.allocator)
     }
 
-    fn traverse_block(&mut self, block_id: BlockId) -> Result<ReactiveBlock<'a>, OxcDiagnostic> {
+    fn traverse_block(&mut self, block_id: BlockId) -> Result<ReactiveBlock<'a>, Diagnostic> {
         let mut block_value = ArenaVec::new_in(&self.env.allocator);
         self.visit_block(block_id, &mut block_value)?;
         Ok(block_value)
@@ -301,7 +300,7 @@ impl<'a, 'b, 'h> Driver<'a, 'b, 'h> {
         &mut self,
         mut block_id: BlockId,
         block_value: &mut ReactiveBlock<'a>,
-    ) -> Result<(), OxcDiagnostic> {
+    ) -> Result<(), Diagnostic> {
         // Use a loop to avoid deep recursion for fallthrough chains.
         // Each terminal that would tail-call visit_block(fallthrough, block_value)
         // instead sets next_block and continues the loop.
@@ -978,7 +977,7 @@ impl<'a, 'b, 'h> Driver<'a, 'b, 'h> {
         block_id: BlockId,
         span: Option<Span>,
         fallthrough: Option<BlockId>,
-    ) -> Result<ValueBlockResult<'a>, OxcDiagnostic> {
+    ) -> Result<ValueBlockResult<'a>, Diagnostic> {
         let block = &self.hir.body.blocks[&block_id];
         let block_id_val = block.id;
         let terminal = block.terminal.clone_in(self.env.allocator);
@@ -1084,7 +1083,7 @@ impl<'a, 'b, 'h> Driver<'a, 'b, 'h> {
         test_block_id: BlockId,
         span: Option<Span>,
         terminal_kind: &str,
-    ) -> Result<TestBlockResult<'a>, OxcDiagnostic> {
+    ) -> Result<TestBlockResult<'a>, Diagnostic> {
         let test = self.visit_value_block(test_block_id, span, None)?;
         let test_block = &self.hir.body.blocks[&test.block];
         match &test_block.terminal {
@@ -1103,7 +1102,7 @@ impl<'a, 'b, 'h> Driver<'a, 'b, 'h> {
     fn visit_value_block_terminal(
         &mut self,
         terminal: &Terminal,
-    ) -> Result<ValueTerminalResult<'a>, OxcDiagnostic> {
+    ) -> Result<ValueTerminalResult<'a>, Diagnostic> {
         match terminal {
             Terminal::Sequence { block, fallthrough, id, span } => {
                 let block_result = self.visit_value_block(*block, *span, Some(*fallthrough))?;
@@ -1355,7 +1354,7 @@ impl<'a, 'b, 'h> Driver<'a, 'b, 'h> {
         block: BlockId,
         id: EvaluationOrder,
         span: Span,
-    ) -> Result<Option<ReactiveStatement<'a>>, OxcDiagnostic> {
+    ) -> Result<Option<ReactiveStatement<'a>>, Diagnostic> {
         let (target_block, target_kind) = self.cx.get_break_target(block)?;
         if self.cx.scope_fallthroughs.contains(&target_block) {
             if target_kind != ReactiveTerminalTargetKind::Implicit {
@@ -1377,7 +1376,7 @@ impl<'a, 'b, 'h> Driver<'a, 'b, 'h> {
         block: BlockId,
         id: EvaluationOrder,
         span: Span,
-    ) -> Result<ReactiveStatement<'a>, OxcDiagnostic> {
+    ) -> Result<ReactiveStatement<'a>, Diagnostic> {
         let (target_block, target_kind) = match self.cx.get_continue_target(block) {
             Some(result) => result,
             None => {

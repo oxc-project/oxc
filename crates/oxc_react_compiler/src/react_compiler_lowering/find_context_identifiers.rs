@@ -17,10 +17,10 @@ use oxc_ast::{
     match_assignment_target,
 };
 use oxc_ast_visit::Visit;
-use oxc_diagnostics::OxcDiagnostic;
 use oxc_syntax::scope::ScopeFlags;
 
 use crate::{
+    diagnostics::Diagnostic,
     react_compiler_lowering::{
         FunctionNode,
         identifier_loc_index::{IdentifierLocEntry, IdentifierLocIndex},
@@ -651,7 +651,7 @@ fn is_in_pure_scopes(
 pub fn build_lowering_indices(
     func: &FunctionNode<'_, '_>,
     scope: &ScopeResolver<'_>,
-) -> Result<LoweringIndices, OxcDiagnostic> {
+) -> Result<LoweringIndices, Diagnostic> {
     let program_scope = scope.program_scope();
     let func_scope = func.scope_id().unwrap_or(program_scope);
 

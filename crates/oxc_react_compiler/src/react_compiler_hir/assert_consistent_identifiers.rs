@@ -9,16 +9,15 @@
 
 use rustc_hash::FxHashSet;
 
-use oxc_diagnostics::OxcDiagnostic;
 use oxc_index::IndexSlice;
 
 use super::{HirFunction, Identifier, IdentifierId, Place};
-use crate::diagnostics;
+use crate::diagnostics::{self, Diagnostic};
 
 pub fn assert_consistent_identifiers<'a>(
     func: &HirFunction<'a>,
     identifiers: &IndexSlice<IdentifierId, [Identifier<'a>]>,
-) -> Result<(), OxcDiagnostic> {
+) -> Result<(), Diagnostic> {
     let mut assignments = FxHashSet::default();
 
     /*

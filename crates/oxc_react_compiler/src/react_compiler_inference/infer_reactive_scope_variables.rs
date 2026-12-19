@@ -18,11 +18,10 @@
 use rustc_hash::FxHashMap;
 use smallvec::SmallVec;
 
-use oxc_diagnostics::OxcDiagnostic;
 use oxc_span::Span;
 
 use crate::{
-    diagnostics,
+    diagnostics::{self, Diagnostic},
     react_compiler_hir::{
         DeclarationId, EvaluationOrder, HirFunction, IdentifierId, InstructionValue, ScopeId,
         environment::Environment, is_primitive_type, visitors,
@@ -43,7 +42,7 @@ use crate::{
 pub fn infer_reactive_scope_variables(
     func: &mut HirFunction,
     env: &mut Environment,
-) -> Result<(), OxcDiagnostic> {
+) -> Result<(), Diagnostic> {
     // Phase 1: find disjoint sets of co-mutating identifiers
     let mut scope_identifiers = find_disjoint_mutable_values(func, env);
 

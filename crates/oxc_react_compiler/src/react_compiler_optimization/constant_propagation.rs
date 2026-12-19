@@ -30,7 +30,6 @@ use rustc_hash::FxHashMap;
 
 use oxc_allocator::Allocator;
 use oxc_ast::ast::{BinaryOperator, UpdateOperator};
-use oxc_diagnostics::OxcDiagnostic;
 use oxc_ecmascript::{StringToNumber, ToInt32, ToUint32};
 use oxc_span::Span;
 use oxc_str::{Ident, Str};
@@ -39,6 +38,7 @@ use oxc_syntax::{
 };
 
 use crate::{
+    diagnostics::Diagnostic,
     react_compiler_hir::{
         BlockKind, FloatValue, FunctionId, GotoVariant, HirFunction, IdentifierId, InstructionId,
         InstructionValue, ManualMemoDependencyRoot, NonLocalBinding, Phi, Place, PrimitiveValue,
@@ -87,7 +87,7 @@ type Constants<'a> = FxHashMap<IdentifierId, Constant<'a>>;
 pub fn constant_propagation<'a>(
     func: &mut HirFunction<'a>,
     env: &mut Environment<'a>,
-) -> Result<(), OxcDiagnostic> {
+) -> Result<(), Diagnostic> {
     let mut constants: Constants<'a> = FxHashMap::default();
     constant_propagation_impl(func, env, &mut constants)
 }
@@ -96,7 +96,7 @@ fn constant_propagation_impl<'a>(
     func: &mut HirFunction<'a>,
     env: &mut Environment<'a>,
     constants: &mut Constants<'a>,
-) -> Result<(), OxcDiagnostic> {
+) -> Result<(), Diagnostic> {
     loop {
         let have_terminals_changed = apply_constant_propagation(func, env, constants)?;
         if !have_terminals_changed {
@@ -143,7 +143,7 @@ fn apply_constant_propagation<'a>(
     func: &mut HirFunction<'a>,
     env: &mut Environment<'a>,
     constants: &mut Constants<'a>,
-) -> Result<bool, OxcDiagnostic> {
+) -> Result<bool, Diagnostic> {
     let mut has_changes = false;
 
     let block_ids: Vec<_> = func.body.blocks.keys().copied().collect();
@@ -661,7 +661,7 @@ fn process_inner_function<'a>(
     func_id: FunctionId,
     env: &mut Environment<'a>,
     constants: &mut Constants<'a>,
-) -> Result<(), OxcDiagnostic> {
+) -> Result<(), Diagnostic> {
     let mut inner = replace(&mut env.functions[func_id], placeholder_function(env.allocator));
     let result = constant_propagation_impl(&mut inner, env, constants);
     env.functions[func_id] = inner;

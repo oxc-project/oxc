@@ -14,13 +14,12 @@ use rustc_hash::FxHashMap;
 
 use oxc_allocator::Allocator;
 use oxc_ast::ast::BinaryOperator;
-use oxc_diagnostics::OxcDiagnostic;
 use oxc_index::{IndexSlice, IndexVec};
 use oxc_span::Span;
 use oxc_str::{Ident, format_ident};
 
 use crate::{
-    diagnostics,
+    diagnostics::{self, Diagnostic},
     react_compiler_hir::{
         ArrayElement, ArrayPatternElement, FunctionId, HirFunction, Identifier, IdentifierId,
         IdentifierName, Instruction, InstructionId, InstructionKind, InstructionValue,
@@ -45,7 +44,7 @@ use crate::{
 pub fn infer_types<'a>(
     func: &mut HirFunction<'a>,
     env: &mut Environment<'a>,
-) -> Result<(), OxcDiagnostic> {
+) -> Result<(), Diagnostic> {
     let enable_treat_ref_like_identifiers_as_refs =
         env.config.enable_treat_ref_like_identifiers_as_refs;
     let enable_treat_set_identifiers_as_state_setters =
@@ -307,7 +306,7 @@ fn generate<'a>(
     func: &HirFunction<'a>,
     env: &mut Environment<'a>,
     unifier: &mut Unifier<'a>,
-) -> Result<(), OxcDiagnostic> {
+) -> Result<(), Diagnostic> {
     // Component params
     if func.fn_type == ReactFunctionType::Component {
         if let Some(ParamPattern::Place(place)) = func.params.first() {
@@ -404,7 +403,7 @@ fn generate_for_function_id<'a>(
     shapes: &ShapeRegistry<'a>,
     unifier: &mut Unifier<'a>,
     allocator: &'a Allocator,
-) -> Result<(), OxcDiagnostic> {
+) -> Result<(), Diagnostic> {
     // Take the function out temporarily to avoid borrow conflicts
     let inner = replace(&mut functions[func_id], placeholder_function(allocator));
 
@@ -480,7 +479,7 @@ fn generate_instruction_types<'a>(
     shapes: &ShapeRegistry<'a>,
     unifier: &mut Unifier<'a>,
     allocator: &'a Allocator,
-) -> Result<(), OxcDiagnostic> {
+) -> Result<(), Diagnostic> {
     let left = get_type(instr.lvalue.identifier, identifiers);
 
     match &instr.value {
@@ -1357,7 +1356,7 @@ impl<'a> Unifier<'a> {
         t_a: Type<'a>,
         t_b: Type<'a>,
         shapes: &ShapeRegistry<'a>,
-    ) -> Result<(), OxcDiagnostic> {
+    ) -> Result<(), Diagnostic> {
         // Handle Property in the RHS position
         if let Type::Property { ref object_type, ref object_name, ref property_name } = t_b {
             // Check enableTreatRefLikeIdentifiersAsRefs
@@ -1417,7 +1416,7 @@ impl<'a> Unifier<'a> {
         v: Type<'a>,
         ty: Type<'a>,
         shapes: &ShapeRegistry<'a>,
-    ) -> Result<(), OxcDiagnostic> {
+    ) -> Result<(), Diagnostic> {
         let v_id = match &v {
             Type::Var { id } => *id,
             _ => return Ok(()),

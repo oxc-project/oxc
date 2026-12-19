@@ -9,11 +9,10 @@
 //! Currently runs BuildHIR (lowering) and PruneMaybeThrows.
 
 use oxc_allocator::Allocator;
-use oxc_diagnostics::Diagnostics;
 
 use super::{compile_result::FunctionCompile, imports::ProgramContext};
 use crate::{
-    diagnostics,
+    diagnostics::{self, Diagnostics},
     options::CompilerOutputMode,
     react_compiler_hir::{
         HirFunction, InstructionValue, ReactFunctionType, assert_consistent_identifiers,
@@ -479,7 +478,7 @@ fn run_compile_fn<'a: 'ir, 'ir, const EMIT: bool>(
 /// Push a pass's diagnostics (validation / lint / telemetry path),
 /// matching TS `env.logErrors()`. No enclosing-function fallback label.
 fn log_errors_as_events(errors: &Diagnostics, context: &mut ProgramContext) {
-    context.diagnostics.extend(errors.iter().cloned());
+    context.diagnostics.extend(errors.iter().cloned().map(diagnostics::FileDiagnostic::React));
 }
 
 fn has_start_memoize(hir: &HirFunction<'_>) -> bool {

@@ -17,10 +17,9 @@ use std::mem::replace;
 use rustc_hash::FxHashSet;
 
 use oxc_allocator::{ArenaVec, CloneIn};
-use oxc_diagnostics::OxcDiagnostic;
 
 use crate::{
-    diagnostics,
+    diagnostics::{self, Diagnostic},
     react_compiler_hir::{
         AliasingEffect, Effect, EvaluationOrder, FunctionId, HirFunction, IdentifierId,
         InstructionValue, environment::Environment,
@@ -52,7 +51,7 @@ pub fn analyse_functions<F>(
     func: &mut HirFunction,
     env: &mut Environment,
     debug_logger: &mut F,
-) -> Result<(), OxcDiagnostic>
+) -> Result<(), Diagnostic>
 where
     F: FnMut(&HirFunction, &Environment),
 {
@@ -113,7 +112,7 @@ fn lower_with_mutation_aliasing<'a, F>(
     func: &mut HirFunction<'a>,
     env: &mut Environment<'a>,
     debug_logger: &mut F,
-) -> Result<(), OxcDiagnostic>
+) -> Result<(), Diagnostic>
 where
     F: FnMut(&HirFunction, &Environment),
 {

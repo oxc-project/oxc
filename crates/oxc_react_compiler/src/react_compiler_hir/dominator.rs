@@ -12,10 +12,8 @@
 use rustc_hash::{FxHashMap, FxHashSet};
 use smallvec::SmallVec;
 
-use oxc_diagnostics::OxcDiagnostic;
-
 use crate::{
-    diagnostics,
+    diagnostics::{self, Diagnostic},
     react_compiler_hir::{
         BasicBlock, BlockId, HirFunction, Terminal,
         visitors::{TerminalBlockList, each_terminal_successor},
@@ -369,7 +367,7 @@ pub fn compute_post_dominator_tree(
     func: &HirFunction,
     next_block_id_counter: u32,
     include_throws_as_exit_node: bool,
-) -> Result<PostDominator, OxcDiagnostic> {
+) -> Result<PostDominator, Diagnostic> {
     post_dominator_tree(func, next_block_id_counter, include_throws_as_exit_node, true)
 }
 
@@ -379,7 +377,7 @@ fn post_dominator_tree(
     next_block_id_counter: u32,
     include_throws_as_exit_node: bool,
     include_exception_edges: bool,
-) -> Result<PostDominator, OxcDiagnostic> {
+) -> Result<PostDominator, Diagnostic> {
     let exit_id = BlockId::from_usize(next_block_id_counter as usize);
     let num_blocks = func.body.blocks.len();
 
@@ -578,7 +576,7 @@ pub fn compute_post_dominator_frontiers(
     func: &HirFunction,
     next_block_id_counter: u32,
     include_throws_as_exit_node: bool,
-) -> Result<PostDominatorFrontiers, OxcDiagnostic> {
+) -> Result<PostDominatorFrontiers, Diagnostic> {
     post_dominator_frontiers(func, next_block_id_counter, include_throws_as_exit_node, true)
 }
 
@@ -593,7 +591,7 @@ pub fn compute_normal_flow_post_dominator_frontiers(
     func: &HirFunction,
     next_block_id_counter: u32,
     include_throws_as_exit_node: bool,
-) -> Result<PostDominatorFrontiers, OxcDiagnostic> {
+) -> Result<PostDominatorFrontiers, Diagnostic> {
     post_dominator_frontiers(func, next_block_id_counter, include_throws_as_exit_node, false)
 }
 
@@ -602,7 +600,7 @@ fn post_dominator_frontiers(
     next_block_id_counter: u32,
     include_throws_as_exit_node: bool,
     include_exception_edges: bool,
-) -> Result<PostDominatorFrontiers, OxcDiagnostic> {
+) -> Result<PostDominatorFrontiers, Diagnostic> {
     let num_blocks = func.body.blocks.len();
     if num_blocks == 0 {
         return Ok(PostDominatorFrontiers { storage: FrontierStorage::Empty });
@@ -679,7 +677,7 @@ fn post_dominator_frontiers(
 pub fn compute_unconditional_blocks(
     func: &HirFunction,
     next_block_id_counter: u32,
-) -> Result<FxHashSet<BlockId>, OxcDiagnostic> {
+) -> Result<FxHashSet<BlockId>, Diagnostic> {
     if func.body.blocks.len() == 1 && func.body.blocks.contains_key(&func.body.entry) {
         let mut unconditional = FxHashSet::default();
         unconditional.insert(func.body.entry);

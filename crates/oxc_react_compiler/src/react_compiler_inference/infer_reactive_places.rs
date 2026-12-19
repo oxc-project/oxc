@@ -17,11 +17,10 @@
 
 use rustc_hash::{FxHashMap, FxHashSet};
 
-use oxc_diagnostics::OxcDiagnostic;
 use oxc_index::IndexVec;
 
 use crate::{
-    diagnostics,
+    diagnostics::{self, Diagnostic},
     react_compiler_hir::{
         BlockId, Effect, FunctionId, HirFunction, IdentifierId, Instruction, InstructionId,
         InstructionValue, ParamPattern, Terminal, Type,
@@ -48,7 +47,7 @@ use crate::{
 pub fn infer_reactive_places(
     func: &mut HirFunction,
     env: &mut Environment,
-) -> Result<(), OxcDiagnostic> {
+) -> Result<(), Diagnostic> {
     let mut aliased_identifiers = find_disjoint_mutable_values(func, env);
     let identifier_count = env.identifiers.len();
     let mut reactive_map = ReactivityMap::new(&mut aliased_identifiers, identifier_count);
@@ -501,7 +500,7 @@ impl ThrowingBlocks {
 // Type helpers (ported from HIR.ts)
 // =============================================================================
 
-fn is_reactive_source(value: &InstructionValue, env: &Environment) -> Result<bool, OxcDiagnostic> {
+fn is_reactive_source(value: &InstructionValue, env: &Environment) -> Result<bool, Diagnostic> {
     // A tag may produce a new result even when its explicit operands are stable.
     if matches!(value, InstructionValue::TaggedTemplateExpression { .. }) {
         return Ok(true);
@@ -512,7 +511,7 @@ fn is_reactive_source(value: &InstructionValue, env: &Environment) -> Result<boo
 fn get_hook_kind_for_type<'a>(
     env: &'a Environment,
     ty: &Type,
-) -> Result<Option<&'a HookKind>, OxcDiagnostic> {
+) -> Result<Option<&'a HookKind>, Diagnostic> {
     env.get_hook_kind_for_type(ty)
 }
 

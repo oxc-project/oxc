@@ -12,13 +12,12 @@
 
 use rustc_hash::{FxHashMap, FxHashSet};
 
-use oxc_diagnostics::{Diagnostics, OxcDiagnostic};
 use oxc_index::IndexSlice;
 use oxc_span::Span;
 use oxc_str::{Ident, IdentBuildHasher, IdentHashSet};
 
 use crate::{
-    diagnostics,
+    diagnostics::{self, Diagnostic, Diagnostics},
     react_compiler_hir::{
         ArrayElement, BasicBlock, BlockId, Effect, EvaluationOrder, FunctionId, HirFunction,
         Identifier, IdentifierId, IdentifierName, Instruction, InstructionValue, ParamPattern,
@@ -276,7 +275,7 @@ fn is_mutable_at(
 pub fn validate_no_derived_computations_in_effects_exp(
     func: &HirFunction<'_>,
     env: &Environment<'_>,
-) -> Result<Diagnostics, OxcDiagnostic> {
+) -> Result<Diagnostics, Diagnostic> {
     let identifiers = &env.identifiers;
 
     let mut context = ValidationContext {
@@ -396,7 +395,7 @@ fn record_instruction_derivations<'a>(
     instr: &Instruction,
     context: &mut ValidationContext<'a>,
     env: &Environment<'a>,
-) -> Result<(), OxcDiagnostic> {
+) -> Result<(), Diagnostic> {
     let identifiers = &env.identifiers;
     let types = &env.types;
     let functions = &env.functions;
@@ -967,7 +966,7 @@ fn validate_effect<'a>(
 pub fn validate_no_derived_computations_in_effects(
     func: &HirFunction,
     env: &mut Environment,
-) -> Result<(), OxcDiagnostic> {
+) -> Result<(), Diagnostic> {
     // Phase 1: Collect effect call sites (func_id + resolved deps).
     // Done with only immutable borrows of env fields.
     let effects_to_validate: Vec<(FunctionId, Vec<DepElement>)> = {
@@ -1080,7 +1079,7 @@ fn validate_effect_non_exp(
     effect_deps: &[DepElement],
     ids: &IndexSlice<IdentifierId, [Identifier]>,
     tys: &IndexSlice<TypeId, [Type]>,
-) -> Vec<OxcDiagnostic> {
+) -> Vec<Diagnostic> {
     // Check that the effect function only captures effect deps and setState
     for ctx in &effect_func.context {
         let ctx_ty = &tys[ids[ctx.identifier].type_];

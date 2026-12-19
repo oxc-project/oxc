@@ -2,12 +2,11 @@ use rustc_hash::FxHashSet;
 use smallvec::SmallVec;
 
 use oxc_allocator::{Allocator, ArenaVec};
-use oxc_diagnostics::OxcDiagnostic;
 use oxc_span::Span;
 use oxc_str::{Ident, IdentHashMap, format_ident};
 
 use crate::{
-    diagnostics,
+    diagnostics::{self, Diagnostic},
     react_compiler_hir::{
         environment::Environment,
         visitors::{each_terminal_successor, terminal_fallthrough},
@@ -18,7 +17,7 @@ use crate::{
     scope::{DeclKind, ImportBindingKind, ScopeId, ScopeResolver, SymbolId},
 };
 
-type BuildResult<'a> = Result<(HIR<'a>, Vec<Instruction<'a>>), OxcDiagnostic>;
+type BuildResult<'a> = Result<(HIR<'a>, Vec<Instruction<'a>>), Diagnostic>;
 
 /// State shared mutably across the outer compiled function and all nested
 /// closures lowered within it, eliminating O(closures * bindings) map clones
@@ -382,12 +381,12 @@ impl<'a, 'b> HirBuilder<'a, 'b> {
         new_block(id, kind)
     }
 
-    /// Like `enter_reserved`, but the closure returns a `Result<Terminal, OxcDiagnostic>`.
+    /// Like `enter_reserved`, but the closure returns a `Result<Terminal, Diagnostic>`.
     pub fn try_enter_reserved(
         &mut self,
         wip: WipBlock,
-        f: impl FnOnce(&mut Self) -> Result<Terminal<'a>, OxcDiagnostic>,
-    ) -> Result<(), OxcDiagnostic> {
+        f: impl FnOnce(&mut Self) -> Result<Terminal<'a>, Diagnostic>,
+    ) -> Result<(), Diagnostic> {
         let prev = std::mem::replace(&mut self.current, wip);
         let terminal = f(self)?;
         let completed_wip = std::mem::replace(&mut self.current, prev);
@@ -395,12 +394,12 @@ impl<'a, 'b> HirBuilder<'a, 'b> {
         Ok(())
     }
 
-    /// Like `enter`, but the closure returns a `Result<Terminal, OxcDiagnostic>`.
+    /// Like `enter`, but the closure returns a `Result<Terminal, Diagnostic>`.
     pub fn try_enter(
         &mut self,
         kind: BlockKind,
-        f: impl FnOnce(&mut Self, BlockId) -> Result<Terminal<'a>, OxcDiagnostic>,
-    ) -> Result<BlockId, OxcDiagnostic> {
+        f: impl FnOnce(&mut Self, BlockId) -> Result<Terminal<'a>, Diagnostic>,
+    ) -> Result<BlockId, Diagnostic> {
         let wip = self.reserve(kind);
         let wip_id = wip.id;
         self.try_enter_reserved(wip, |this| f(this, wip_id))?;
@@ -411,8 +410,8 @@ impl<'a, 'b> HirBuilder<'a, 'b> {
     pub fn try_enter_try_catch(
         &mut self,
         handler: BlockId,
-        f: impl FnOnce(&mut Self) -> Result<(), OxcDiagnostic>,
-    ) -> Result<(), OxcDiagnostic> {
+        f: impl FnOnce(&mut Self) -> Result<(), Diagnostic>,
+    ) -> Result<(), Diagnostic> {
         self.exception_handler_stack.push(handler);
         let result = f(self);
         self.exception_handler_stack.pop();
@@ -430,8 +429,8 @@ impl<'a, 'b> HirBuilder<'a, 'b> {
         label: Option<Ident<'a>>,
         continue_block: BlockId,
         break_block: BlockId,
-        f: impl FnOnce(&mut Self) -> Result<T, OxcDiagnostic>,
-    ) -> Result<T, OxcDiagnostic> {
+        f: impl FnOnce(&mut Self) -> Result<T, Diagnostic>,
+    ) -> Result<T, Diagnostic> {
         self.scopes.push(Scope::Loop { label, continue_block, break_block });
         let value = f(self)?;
         let last = self.scopes.pop().expect("Mismatched loop scope: stack empty");
@@ -454,8 +453,8 @@ impl<'a, 'b> HirBuilder<'a, 'b> {
         &mut self,
         label: Ident<'a>,
         break_block: BlockId,
-        f: impl FnOnce(&mut Self) -> Result<T, OxcDiagnostic>,
-    ) -> Result<T, OxcDiagnostic> {
+        f: impl FnOnce(&mut Self) -> Result<T, Diagnostic>,
+    ) -> Result<T, Diagnostic> {
         self.scopes.push(Scope::Label { label, break_block });
         let value = f(self)?;
         let last = self.scopes.pop().expect("Mismatched label scope: stack empty");
@@ -477,8 +476,8 @@ impl<'a, 'b> HirBuilder<'a, 'b> {
         &mut self,
         label: Option<Ident<'a>>,
         break_block: BlockId,
-        f: impl FnOnce(&mut Self) -> Result<T, OxcDiagnostic>,
-    ) -> Result<T, OxcDiagnostic> {
+        f: impl FnOnce(&mut Self) -> Result<T, Diagnostic>,
+    ) -> Result<T, Diagnostic> {
         self.scopes.push(Scope::Switch { label, break_block });
         let value = f(self)?;
         let last = self.scopes.pop().expect("Mismatched switch scope: stack empty");
@@ -497,7 +496,7 @@ impl<'a, 'b> HirBuilder<'a, 'b> {
 
     /// Look up the break target for the given label (or the innermost
     /// loop/switch if label is None).
-    pub fn lookup_break(&self, label: Option<&str>) -> Result<BlockId, OxcDiagnostic> {
+    pub fn lookup_break(&self, label: Option<&str>) -> Result<BlockId, Diagnostic> {
         for scope in self.scopes.iter().rev() {
             match scope {
                 Scope::Loop { .. } | Scope::Switch { .. } if label.is_none() => {
@@ -514,7 +513,7 @@ impl<'a, 'b> HirBuilder<'a, 'b> {
 
     /// Look up the continue target for the given label (or the innermost
     /// loop if label is None). Only loops support continue.
-    pub fn lookup_continue(&self, label: Option<&str>) -> Result<BlockId, OxcDiagnostic> {
+    pub fn lookup_continue(&self, label: Option<&str>) -> Result<BlockId, Diagnostic> {
         for scope in self.scopes.iter().rev() {
             match scope {
                 Scope::Loop { label: scope_label, continue_block, .. } => {
@@ -542,12 +541,12 @@ impl<'a, 'b> HirBuilder<'a, 'b> {
 
     /// Record an error on the environment.
     /// Returns `Err` for Invariant errors (matching TS throw behavior).
-    pub fn record_error(&mut self, error: OxcDiagnostic) -> Result<(), OxcDiagnostic> {
+    pub fn record_error(&mut self, error: Diagnostic) -> Result<(), Diagnostic> {
         self.env.record_error(error)
     }
 
     /// Record a diagnostic on the environment.
-    pub fn record_diagnostic(&mut self, diagnostic: OxcDiagnostic) {
+    pub fn record_diagnostic(&mut self, diagnostic: Diagnostic) {
         self.env.record_diagnostic(diagnostic);
     }
 
@@ -556,7 +555,7 @@ impl<'a, 'b> HirBuilder<'a, 'b> {
         &mut self,
         name: &str,
         span: Option<Span>,
-    ) -> Result<Option<IdentifierId>, OxcDiagnostic> {
+    ) -> Result<Option<IdentifierId>, Diagnostic> {
         let symbol_id = span.map_or_else(
             || self.scope.find_binding(self.function_scope, name),
             |span| self.scope.find_binding_at_position(name, self.component_scope, span.start),
@@ -687,7 +686,7 @@ impl<'a, 'b> HirBuilder<'a, 'b> {
         &mut self,
         name: Ident<'a>,
         symbol_id: SymbolId,
-    ) -> Result<IdentifierId, OxcDiagnostic> {
+    ) -> Result<IdentifierId, Diagnostic> {
         self.resolve_binding_with_span(name, symbol_id, None)
     }
 
@@ -697,7 +696,7 @@ impl<'a, 'b> HirBuilder<'a, 'b> {
         name: Ident<'a>,
         symbol_id: SymbolId,
         span: Option<Span>,
-    ) -> Result<IdentifierId, OxcDiagnostic> {
+    ) -> Result<IdentifierId, Diagnostic> {
         // If we've already resolved this binding, return the cached IdentifierId
         if let Some(&identifier_id) = self.shared.bindings.get(&symbol_id) {
             return Ok(identifier_id);
@@ -767,7 +766,7 @@ impl<'a, 'b> HirBuilder<'a, 'b> {
         name: Ident<'a>,
         symbol_id: SymbolId,
         span: Option<Span>,
-    ) -> Option<OxcDiagnostic> {
+    ) -> Option<Diagnostic> {
         if name != "fbt" {
             return None;
         }
@@ -799,7 +798,7 @@ impl<'a, 'b> HirBuilder<'a, 'b> {
         name: Ident<'a>,
         span: Span,
         symbol: Option<SymbolId>,
-    ) -> Result<VariableBinding<'a>, OxcDiagnostic> {
+    ) -> Result<VariableBinding<'a>, Diagnostic> {
         let Some(symbol_id) = symbol else {
             // No binding found: this is a global
             return Ok(VariableBinding::Global { name });

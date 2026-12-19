@@ -14,9 +14,9 @@
 use rustc_hash::FxHashMap;
 
 use oxc_allocator::{Allocator, ArenaVec, CloneIn};
-use oxc_diagnostics::OxcDiagnostic;
 
 use crate::{
+    diagnostics::Diagnostic,
     react_compiler_hir::{
         BasicBlock, BlockId, EvaluationOrder, GotoVariant, HirFunction, MutableRange, ScopeId,
         Terminal, environment::Environment, get_scopes, recursively_traverse_items,
@@ -61,7 +61,7 @@ impl TerminalRewriteInfo {
 fn collect_scope_rewrites(
     func: &HirFunction,
     env: &mut Environment,
-) -> Result<Vec<TerminalRewriteInfo>, OxcDiagnostic> {
+) -> Result<Vec<TerminalRewriteInfo>, Diagnostic> {
     let scope_ids = get_scopes(func, env);
     let mut context =
         ScopeTraversalContext { fallthroughs: FxHashMap::default(), rewrites: Vec::new(), env };
@@ -186,7 +186,7 @@ fn handle_rewrite<'a>(
 pub fn build_reactive_scope_terminals_hir<'a>(
     func: &mut HirFunction<'a>,
     env: &mut Environment<'a>,
-) -> Result<(), OxcDiagnostic> {
+) -> Result<(), Diagnostic> {
     // Step 1: Collect rewrites
     let mut queued_rewrites = collect_scope_rewrites(func, env)?;
     if queued_rewrites.is_empty() {

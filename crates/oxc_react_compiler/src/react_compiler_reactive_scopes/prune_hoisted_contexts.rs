@@ -10,10 +10,8 @@
 
 use rustc_hash::{FxHashMap, FxHashSet};
 
-use oxc_diagnostics::OxcDiagnostic;
-
 use crate::{
-    diagnostics,
+    diagnostics::{self, Diagnostic},
     react_compiler_hir::{
         EvaluationOrder, IdentifierId, InstructionKind, InstructionValue, Place, ReactiveFunction,
         ReactiveInstruction, ReactiveScopeBlock, ReactiveStatement, ReactiveValue,
@@ -34,7 +32,7 @@ use crate::{
 pub fn prune_hoisted_contexts<'a>(
     func: &mut ReactiveFunction<'a>,
     env: &Environment<'a>,
-) -> Result<(), OxcDiagnostic> {
+) -> Result<(), Diagnostic> {
     let mut transform = Transform { env };
     let mut state = VisitorState { active_scopes: Vec::new(), uninitialized: FxHashMap::default() };
     transform_reactive_function(func, &mut transform, &mut state)
@@ -81,7 +79,7 @@ impl<'a, 'e> ReactiveFunctionTransform<'a> for Transform<'a, 'e> {
         &mut self,
         scope: &mut ReactiveScopeBlock<'a>,
         state: &mut VisitorState,
-    ) -> Result<(), OxcDiagnostic> {
+    ) -> Result<(), Diagnostic> {
         let scope_data = &self.env.scopes[scope.scope];
         let decl_ids: FxHashSet<IdentifierId> =
             scope_data.declarations.iter().map(|(id, _)| *id).collect();
@@ -108,7 +106,7 @@ impl<'a, 'e> ReactiveFunctionTransform<'a> for Transform<'a, 'e> {
         _id: EvaluationOrder,
         place: &Place,
         state: &mut VisitorState,
-    ) -> Result<(), OxcDiagnostic> {
+    ) -> Result<(), Diagnostic> {
         if let Some(UninitializedKind::Func { definition }) =
             state.uninitialized.get(&place.identifier)
             && *definition != Some(place.identifier)
@@ -126,7 +124,7 @@ impl<'a, 'e> ReactiveFunctionTransform<'a> for Transform<'a, 'e> {
         &mut self,
         instruction: &mut ReactiveInstruction<'a>,
         state: &mut VisitorState,
-    ) -> Result<Transformed<ReactiveStatement<'a>>, OxcDiagnostic> {
+    ) -> Result<Transformed<ReactiveStatement<'a>>, Diagnostic> {
         // Remove hoisted declarations to preserve TDZ
         if let ReactiveValue::Instruction(InstructionValue::DeclareContext { lvalue, .. }) =
             &instruction.value

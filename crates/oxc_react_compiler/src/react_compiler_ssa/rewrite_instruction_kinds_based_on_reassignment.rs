@@ -19,10 +19,8 @@ use std::borrow::Cow;
 
 use rustc_hash::FxHashMap;
 
-use oxc_diagnostics::OxcDiagnostic;
-
 use crate::{
-    diagnostics,
+    diagnostics::{self, Diagnostic},
     react_compiler_hir::{
         BlockKind, DeclarationId, HirFunction, InstructionKind, InstructionValue, ParamPattern,
         Place, environment::Environment, visitors::each_pattern_operand,
@@ -88,7 +86,7 @@ enum DeclarationLoc {
 pub fn rewrite_instruction_kinds_based_on_reassignment(
     func: &mut HirFunction,
     env: &Environment,
-) -> Result<(), OxcDiagnostic> {
+) -> Result<(), Diagnostic> {
     // Phase 1: Collect all information about which declarations need updates.
     //
     // Track: for each DeclarationId, the location of its first declaration,

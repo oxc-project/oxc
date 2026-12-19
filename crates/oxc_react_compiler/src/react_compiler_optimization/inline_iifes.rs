@@ -43,10 +43,10 @@
 use rustc_hash::{FxHashMap, FxHashSet};
 
 use oxc_allocator::ArenaVec;
-use oxc_diagnostics::OxcDiagnostic;
 use oxc_str::format_ident;
 
 use crate::{
+    diagnostics::Diagnostic,
     react_compiler_hir::{
         BasicBlock, BlockId, BlockKind, EvaluationOrder, FunctionId, GENERATED_SOURCE, GotoVariant,
         HirFunction, IdentifierId, IdentifierName, Instruction, InstructionId, InstructionKind,
@@ -65,7 +65,7 @@ use crate::{
 pub fn inline_immediately_invoked_function_expressions<'a>(
     func: &mut HirFunction<'a>,
     env: &mut Environment<'a>,
-) -> Result<(), OxcDiagnostic> {
+) -> Result<(), Diagnostic> {
     // Track all function expressions that are assigned to a temporary
     let mut functions: FxHashMap<IdentifierId, FunctionId> = FxHashMap::default();
     // Functions that are inlined (by identifier id of the callee)

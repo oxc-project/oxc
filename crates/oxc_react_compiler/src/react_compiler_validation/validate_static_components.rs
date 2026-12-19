@@ -12,12 +12,11 @@
 use rustc_hash::FxHashMap;
 use smallvec::SmallVec;
 
-use oxc_diagnostics::Diagnostics;
 use oxc_index::IndexSlice;
 use oxc_span::Span;
 
 use crate::{
-    diagnostics,
+    diagnostics::{self, Diagnostics},
     react_compiler_hir::{
         FunctionId, HirFunction, IdentifierId, Instruction, InstructionValue, JsxTag, Phi, Terminal,
     },

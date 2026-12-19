@@ -18,11 +18,10 @@ use cow_utils::CowUtils;
 use rustc_hash::{FxHashMap, FxHashSet};
 
 use oxc_allocator::{Allocator, ArenaVec, CloneIn};
-use oxc_diagnostics::OxcDiagnostic;
 use oxc_span::Span;
 
 use crate::{
-    diagnostics,
+    diagnostics::{self, Diagnostic},
     react_compiler_hir::{
         ArrayElement, DependencyPathEntry, Effect, EvaluationOrder, FunctionId, HirFunction,
         IdentifierId, IdentifierName, Instruction, InstructionId, InstructionKind,
@@ -101,7 +100,7 @@ fn manual_memo_load(value: &InstructionValue<'_>) -> Option<ManualMemoKind> {
 pub fn drop_manual_memoization<'a>(
     func: &mut HirFunction<'a>,
     env: &mut Environment<'a>,
-) -> Result<(), OxcDiagnostic> {
+) -> Result<(), Diagnostic> {
     if !func.instructions.iter().any(|instr| manual_memo_load(&instr.value).is_some()) {
         return Ok(());
     }
@@ -560,7 +559,7 @@ fn extract_manual_memoization_args<'a>(
 // findOptionalPlaces
 // =============================================================================
 
-fn find_optional_places(func: &HirFunction) -> Result<FxHashSet<IdentifierId>, OxcDiagnostic> {
+fn find_optional_places(func: &HirFunction) -> Result<FxHashSet<IdentifierId>, Diagnostic> {
     let mut optionals = FxHashSet::default();
     for block in func.body.blocks.values() {
         if let Terminal::Optional { optional: true, test, fallthrough, .. } = &block.terminal {

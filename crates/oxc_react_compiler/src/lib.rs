@@ -15,15 +15,18 @@ mod react_compiler_validation;
 
 use oxc_allocator::Allocator;
 use oxc_ast::ast::Program;
-use oxc_diagnostics::Diagnostics;
 use oxc_semantic::Semantic;
 
-use crate::react_compiler::entrypoint::{
-    imports::{
-        get_react_compiler_runtime_module, has_memo_cache_function_import,
-        validate_restricted_imports,
+use crate::{
+    diagnostics::FileDiagnostic,
+    react_compiler::entrypoint::{
+        compile_result::ProgramResult,
+        imports::{
+            get_react_compiler_runtime_module, has_memo_cache_function_import,
+            validate_restricted_imports,
+        },
+        program::compile_program,
     },
-    program::compile_program,
 };
 
 pub use crate::{
@@ -86,7 +89,7 @@ pub struct LintResult {
 /// match result {
 ///     CompileResult::Success { output: Some(output), .. } => output.transform(&mut program),
 ///     CompileResult::Success { output: None, .. } => {}
-///     CompileResult::Fatal { diagnostics } => report(diagnostics),
+///     Err(diagnostics) => report(diagnostics),
 /// }
 /// ```
 pub fn compile<'a>(
@@ -95,7 +98,7 @@ pub fn compile<'a>(
     allocator: &'a Allocator,
     options: PluginOptions,
 ) -> CompileResult<'a> {
-    run_compiler::<true>(program, semantic, allocator, options, None)
+    run_compiler::<true>(program, semantic, allocator, options, None).into()
 }
 
 /// Compile and append an outcome for each original function that was considered.
@@ -108,7 +111,7 @@ pub fn compile_with_outcomes<'a>(
 ) -> CompileResult<'a> {
     let start = outcomes.len();
     let result = run_compiler::<true>(program, semantic, allocator, options, Some(outcomes));
-    if matches!(result, CompileResult::Fatal { .. }) {
+    if result.is_err() {
         for outcome in &mut outcomes[start..] {
             if outcome.kind == FunctionCompilationOutcomeKind::Compiled {
                 outcome.kind = FunctionCompilationOutcomeKind::Skipped;
@@ -117,7 +120,7 @@ pub fn compile_with_outcomes<'a>(
             }
         }
     }
-    result
+    result.into()
 }
 
 fn run_compiler<'a, const EMIT: bool>(
@@ -126,11 +129,11 @@ fn run_compiler<'a, const EMIT: bool>(
     allocator: &'a Allocator,
     options: PluginOptions,
     outcomes: Option<&mut Vec<FunctionCompilationOutcome>>,
-) -> CompileResult<'a> {
+) -> ProgramResult<'a> {
     // Check for existing runtime imports (file already compiled).
     if has_memo_cache_function_import(program, &get_react_compiler_runtime_module(&options.target))
     {
-        return CompileResult::Success { output: None, diagnostics: Diagnostics::default() };
+        return Ok((None, Vec::new()));
     }
 
     // Blocklisted imports bail out the whole file. Whether that aborts the
@@ -138,11 +141,9 @@ fn run_compiler<'a, const EMIT: bool>(
     if let Some(diagnostics) =
         validate_restricted_imports(program, &options.environment.validate_blocklisted_imports)
     {
-        return if diagnostics::should_panic(&diagnostics, options.panic_threshold) {
-            CompileResult::Fatal { diagnostics }
-        } else {
-            CompileResult::Success { output: None, diagnostics }
-        };
+        let fatal = diagnostics::should_panic(&diagnostics, options.panic_threshold);
+        let diagnostics = diagnostics.into_iter().map(FileDiagnostic::React).collect();
+        return if fatal { Err(diagnostics) } else { Ok((None, diagnostics)) };
     }
 
     compile_program::<EMIT>(allocator, semantic, program, options, outcomes)
@@ -164,9 +165,9 @@ pub fn lint<'a>(
 
     let (diagnostics, fatal) =
         match run_compiler::<false>(program, semantic, allocator, options, None) {
-            CompileResult::Success { diagnostics, .. } => (diagnostics, false),
-            CompileResult::Fatal { diagnostics } => (diagnostics, true),
+            Ok((_, diagnostics)) => (diagnostics, false),
+            Err(diagnostics) => (diagnostics, true),
         };
-    let diagnostics = diagnostics.into_vec().into_iter().map(diagnostics::categorize).collect();
+    let diagnostics = diagnostics.into_iter().map(FileDiagnostic::into_lint).collect();
     LintResult { diagnostics, fatal }
 }

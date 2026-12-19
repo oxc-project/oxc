@@ -13,12 +13,11 @@ use rustc_hash::{FxHashMap, FxHashSet};
 use smallvec::SmallVec;
 
 use oxc_allocator::{ArenaVec, CloneIn};
-use oxc_diagnostics::OxcDiagnostic;
 use oxc_index::IndexSlice;
 use oxc_span::Span;
 
 use crate::{
-    diagnostics,
+    diagnostics::{self, Diagnostic},
     react_compiler_hir::{
         ArrayPatternElement, DeclarationId, DependencyPathEntry, Effect, Identifier, IdentifierId,
         IdentifierName, InstructionKind, InstructionValue, ManualMemoDependency,
@@ -146,7 +145,7 @@ fn visit_scope<'h>(scope_block: &ReactiveScopeBlock<'h>, state: &mut VisitorStat
 
     // After traversing, validate scope dependencies against manual memo deps without
     // cloning `temporaries`, `decls`, `deps_from_source`, or `scope.dependencies`.
-    let mut pending_diagnostics: SmallVec<[OxcDiagnostic; 2]> = SmallVec::new();
+    let mut pending_diagnostics: SmallVec<[Diagnostic; 2]> = SmallVec::new();
     if let Some(ref memo_state) = state.manual_memo_state
         && let Some(ref deps_from_source) = memo_state.deps_from_source
     {
@@ -648,7 +647,7 @@ fn validate_inferred_dep<'h>(
     env: &Environment<'h>,
     memo_location: Option<Span>,
     deps_location: Option<Span>,
-) -> Option<OxcDiagnostic> {
+) -> Option<Diagnostic> {
     let dep_id = dep.identifier;
     let dep_path = &dep.path;
     // Normalize the dependency through temporaries without allocating into the arena.

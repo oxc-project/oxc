@@ -10,11 +10,10 @@
 //!
 //! Analogous to TS `Optimization/PruneMaybeThrows.ts`.
 
-use oxc_diagnostics::OxcDiagnostic;
 use oxc_index::IndexVec;
 
 use crate::{
-    diagnostics,
+    diagnostics::{self, Diagnostic},
     react_compiler_hir::{
         ArrayElement, BlockId, HirFunction, InstructionValue, ObjectPropertyKey,
         ObjectPropertyOrSpread, Terminal, assert_consistent_identifiers,
@@ -32,7 +31,7 @@ use crate::{
 pub fn prune_maybe_throws<'a>(
     func: &mut HirFunction<'a>,
     env: &mut Environment<'a>,
-) -> Result<(), OxcDiagnostic> {
+) -> Result<(), Diagnostic> {
     let terminal_mapping = prune_maybe_throws_impl(func);
     if let Some(terminal_mapping) = terminal_mapping {
         // If terminals have changed then blocks may have become newly unreachable.

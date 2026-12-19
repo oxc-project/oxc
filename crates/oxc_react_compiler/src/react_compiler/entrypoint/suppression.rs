@@ -5,9 +5,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 use oxc_ast::ast::Comment;
-use oxc_diagnostics::Diagnostics;
 
-use crate::diagnostics;
+use crate::diagnostics::{self, Diagnostics};
 
 #[derive(Debug, Clone, Copy)]
 pub enum SuppressionSource {

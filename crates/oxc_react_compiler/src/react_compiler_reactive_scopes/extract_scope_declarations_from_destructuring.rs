@@ -11,10 +11,10 @@
 use rustc_hash::FxHashSet;
 
 use oxc_allocator::CloneIn;
-use oxc_diagnostics::OxcDiagnostic;
 use oxc_str::format_ident;
 
 use crate::{
+    diagnostics::Diagnostic,
     react_compiler_hir::{
         DeclarationId, IdentifierId, IdentifierName, InstructionKind, InstructionValue, LValue,
         ParamPattern, Place, ReactiveFunction, ReactiveInstruction, ReactiveScopeBlock,
@@ -35,7 +35,7 @@ use crate::{
 pub fn extract_scope_declarations_from_destructuring<'a>(
     func: &mut ReactiveFunction<'a>,
     env: &mut Environment<'a>,
-) -> Result<(), OxcDiagnostic> {
+) -> Result<(), Diagnostic> {
     let mut declared: FxHashSet<DeclarationId> = FxHashSet::default();
     for param in &func.params {
         let place = match param {
@@ -69,7 +69,7 @@ impl<'a, 'e> ReactiveFunctionTransform<'a> for Transform<'a, 'e> {
         &mut self,
         scope: &mut ReactiveScopeBlock<'a>,
         state: &mut ExtractState,
-    ) -> Result<(), OxcDiagnostic> {
+    ) -> Result<(), Diagnostic> {
         let scope_data = &self.env.scopes[scope.scope];
         let decl_ids: Vec<DeclarationId> = scope_data
             .declarations
@@ -89,7 +89,7 @@ impl<'a, 'e> ReactiveFunctionTransform<'a> for Transform<'a, 'e> {
         &mut self,
         instruction: &mut ReactiveInstruction<'a>,
         state: &mut ExtractState,
-    ) -> Result<Transformed<ReactiveStatement<'a>>, OxcDiagnostic> {
+    ) -> Result<Transformed<ReactiveStatement<'a>>, Diagnostic> {
         self.visit_instruction(instruction, state)?;
 
         let mut extra_instructions: Option<Vec<ReactiveInstruction<'a>>> = None;

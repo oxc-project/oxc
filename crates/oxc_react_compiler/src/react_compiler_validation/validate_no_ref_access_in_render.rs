@@ -2,12 +2,11 @@ use rustc_hash::{FxHashMap, FxHashSet};
 use smallvec::SmallVec;
 
 use oxc_ast::ast::LogicalOperator;
-use oxc_diagnostics::{OxcDiagnostic, Severity};
 use oxc_index::IndexSlice;
 use oxc_span::Span;
 
 use crate::{
-    diagnostics,
+    diagnostics::{self, CompilerDiagnostic, Diagnostic, ErrorCategory},
     react_compiler_hir::{
         AliasingEffect, BlockId, FunctionId, HirFunction, Identifier, IdentifierId,
         InstructionValue, ParamPattern, Place, PrimitiveValue, Terminal, Type, TypeId,
@@ -380,11 +379,7 @@ fn destructure(ty: &RefAccessType) -> RefAccessType {
 
 // --- Validation helpers ---
 
-fn validate_no_direct_ref_value_access(
-    errors: &mut Vec<OxcDiagnostic>,
-    operand: &Place,
-    env: &Env,
-) {
+fn validate_no_direct_ref_value_access(errors: &mut Vec<Diagnostic>, operand: &Place, env: &Env) {
     if let Some(ty) = env.get(operand.identifier) {
         let ty = destructure(ty);
         if let RefAccessType::RefValue { span, .. } = &ty {
@@ -393,7 +388,7 @@ fn validate_no_direct_ref_value_access(
     }
 }
 
-fn validate_no_ref_value_access(errors: &mut Vec<OxcDiagnostic>, env: &Env, operand: &Place) {
+fn validate_no_ref_value_access(errors: &mut Vec<Diagnostic>, env: &Env, operand: &Place) {
     if let Some(ty) = env.get(operand.identifier) {
         let ty = destructure(ty);
         match &ty {
@@ -409,7 +404,7 @@ fn validate_no_ref_value_access(errors: &mut Vec<OxcDiagnostic>, env: &Env, oper
 }
 
 fn validate_no_ref_passed_to_function(
-    errors: &mut Vec<OxcDiagnostic>,
+    errors: &mut Vec<Diagnostic>,
     env: &Env,
     operand: &Place,
     span: Option<Span>,
@@ -434,7 +429,7 @@ fn validate_no_ref_passed_to_function(
 }
 
 fn validate_no_ref_update(
-    errors: &mut Vec<OxcDiagnostic>,
+    errors: &mut Vec<Diagnostic>,
     env: &Env,
     operand: &Place,
     span: Option<Span>,
@@ -454,7 +449,7 @@ fn validate_no_ref_update(
     }
 }
 
-fn guard_check(errors: &mut Vec<OxcDiagnostic>, operand: &Place, env: &Env) {
+fn guard_check(errors: &mut Vec<Diagnostic>, operand: &Place, env: &Env) {
     if matches!(env.get(operand.identifier), Some(RefAccessType::Guard { .. })) {
         errors.push(diagnostics::ref_value_access(operand.span));
     }
@@ -507,16 +502,13 @@ struct DiagnosticLabelKey<'a> {
 struct DiagnosticKey<'a> {
     message: &'a str,
     labels: SmallVec<[DiagnosticLabelKey<'a>; 2]>,
-    help: Option<&'a str>,
-    note: Option<&'a str>,
-    severity: u8,
-    code_scope: Option<&'a str>,
-    code_number: Option<&'a str>,
-    url: Option<&'a str>,
+    help: &'a str,
+    note: &'a str,
+    category: ErrorCategory,
 }
 
-impl<'a> From<&'a OxcDiagnostic> for DiagnosticKey<'a> {
-    fn from(diagnostic: &'a OxcDiagnostic) -> Self {
+impl<'a> From<&'a CompilerDiagnostic> for DiagnosticKey<'a> {
+    fn from(diagnostic: &'a CompilerDiagnostic) -> Self {
         Self {
             message: &diagnostic.message,
             labels: diagnostic
@@ -528,16 +520,9 @@ impl<'a> From<&'a OxcDiagnostic> for DiagnosticKey<'a> {
                     primary: label.primary(),
                 })
                 .collect(),
-            help: diagnostic.help.as_deref(),
-            note: diagnostic.note.as_deref(),
-            severity: match diagnostic.severity {
-                Severity::Advice => 0,
-                Severity::Warning => 1,
-                Severity::Error => 2,
-            },
-            code_scope: diagnostic.code.scope.as_deref(),
-            code_number: diagnostic.code.number.as_deref(),
-            url: diagnostic.url.as_deref(),
+            help: diagnostic.help(),
+            note: diagnostic.note(),
+            category: diagnostic.category,
         }
     }
 }
@@ -554,7 +539,7 @@ pub fn validate_no_ref_access_in_render(func: &HirFunction, env: &mut Environmen
     }
     let mut ref_env = Env::new();
     collect_temporaries_sidemap(func, &mut ref_env, &env.identifiers, &env.types);
-    let mut errors: Vec<OxcDiagnostic> = Vec::new();
+    let mut errors: Vec<Diagnostic> = Vec::new();
     validate_no_ref_access_in_render_impl(
         func,
         &env.identifiers,
@@ -567,7 +552,7 @@ pub fn validate_no_ref_access_in_render(func: &HirFunction, env: &mut Environmen
     let mut seen = FxHashSet::default();
     let retain = errors
         .iter()
-        .map(|diagnostic| seen.insert(DiagnosticKey::from(diagnostic)))
+        .map(|diagnostic| seen.insert(DiagnosticKey::from(diagnostic.as_ref())))
         .collect::<Vec<_>>();
     drop(seen);
     for (diagnostic, retain) in errors.into_iter().zip(retain) {
@@ -627,7 +612,7 @@ fn validate_no_ref_access_in_render_impl(
     functions: &IndexSlice<FunctionId, [HirFunction]>,
     env: &Environment,
     ref_env: &mut Env,
-    errors: &mut Vec<OxcDiagnostic>,
+    errors: &mut Vec<Diagnostic>,
 ) -> RefAccessType {
     let mut return_values: Vec<RefAccessType> = Vec::new();
 
@@ -834,7 +819,7 @@ fn validate_no_ref_access_in_render_impl(
                     InstructionValue::ObjectMethod { lowered_func, .. }
                     | InstructionValue::FunctionExpression { lowered_func, .. } => {
                         let inner = &functions[lowered_func.func];
-                        let mut inner_errors: Vec<OxcDiagnostic> = Vec::new();
+                        let mut inner_errors: Vec<Diagnostic> = Vec::new();
                         let result = validate_no_ref_access_in_render_impl(
                             inner,
                             identifiers,

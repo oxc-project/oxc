@@ -1,11 +1,10 @@
 use rustc_hash::{FxHashMap, FxHashSet};
 
-use oxc_diagnostics::Diagnostics;
 use oxc_index::IndexSlice;
 use oxc_span::Span;
 
 use crate::{
-    diagnostics,
+    diagnostics::{self, Diagnostics},
     react_compiler_hir::{
         FunctionId, HirFunction, Identifier, IdentifierId, InstructionValue, ParamPattern, Place,
         PlaceOrSpread, PropertyLiteral, ReturnVariant, Terminal,

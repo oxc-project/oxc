@@ -11,10 +11,8 @@
 use rustc_hash::{FxHashMap, FxHashSet};
 use smallvec::{SmallVec, smallvec};
 
-use oxc_diagnostics::OxcDiagnostic;
-
 use crate::{
-    diagnostics,
+    diagnostics::{self, Diagnostic},
     react_compiler_hir::{
         ArrayPatternElement, DeclarationId, EvaluationOrder, IdentifierId, InstructionKind,
         InstructionValue, JsxAttribute, JsxTag, ObjectPropertyOrSpread, ParamPattern, Pattern,
@@ -69,7 +67,7 @@ impl SmallDeclSet {
 pub fn prune_non_escaping_scopes<'a>(
     func: &mut ReactiveFunction<'a>,
     env: &mut Environment<'a>,
-) -> Result<(), OxcDiagnostic> {
+) -> Result<(), Diagnostic> {
     // First build up a map of which instructions are involved in creating which values,
     // and which values are returned.
     let mut state = CollectState::new(env.identifiers.len(), env.scopes.len());
@@ -1013,7 +1011,7 @@ impl<'a, 'e> ReactiveFunctionVisitor<'a> for CollectDependenciesVisitor<'a, 'e> 
 // computeMemoizedIdentifiers
 // =============================================================================
 
-fn compute_memoized_identifiers(mut state: CollectState) -> Result<DenseBitSet, OxcDiagnostic> {
+fn compute_memoized_identifiers(mut state: CollectState) -> Result<DenseBitSet, Diagnostic> {
     let mut memoized = DenseBitSet::with_capacity(state.identifiers.len());
 
     fn visit(
@@ -1022,7 +1020,7 @@ fn compute_memoized_identifiers(mut state: CollectState) -> Result<DenseBitSet, 
         identifiers: &mut [Option<IdentifierNode>],
         scopes: &mut [Option<ScopeNode>],
         memoized: &mut DenseBitSet,
-    ) -> Result<bool, OxcDiagnostic> {
+    ) -> Result<bool, Diagnostic> {
         let idx = id.index();
         let Some(node) = identifiers.get_mut(idx).and_then(Option::as_mut) else {
             return Err(diagnostics::invariant_expected_node_all_identifiers(idx));
@@ -1065,7 +1063,7 @@ fn compute_memoized_identifiers(mut state: CollectState) -> Result<DenseBitSet, 
         identifiers: &mut [Option<IdentifierNode>],
         scopes: &mut [Option<ScopeNode>],
         memoized: &mut DenseBitSet,
-    ) -> Result<(), OxcDiagnostic> {
+    ) -> Result<(), Diagnostic> {
         // A scope can be associated with an identifier (via a reassignment or a
         // return inside the scope) without any of its own declarations having
         // been visited as a memoization input, in which case no node was ever
@@ -1118,7 +1116,7 @@ impl<'a, 'e> ReactiveFunctionTransform<'a> for PruneScopesTransform<'a, 'e> {
         &mut self,
         scope: &mut ReactiveScopeBlock<'a>,
         state: &mut DenseBitSet,
-    ) -> Result<Transformed<ReactiveStatement<'a>>, OxcDiagnostic> {
+    ) -> Result<Transformed<ReactiveStatement<'a>>, Diagnostic> {
         self.visit_scope(scope, state)?;
 
         let scope_id = scope.scope;
@@ -1153,7 +1151,7 @@ impl<'a, 'e> ReactiveFunctionTransform<'a> for PruneScopesTransform<'a, 'e> {
         &mut self,
         instruction: &mut ReactiveInstruction<'a>,
         state: &mut DenseBitSet,
-    ) -> Result<Transformed<ReactiveStatement<'a>>, OxcDiagnostic> {
+    ) -> Result<Transformed<ReactiveStatement<'a>>, Diagnostic> {
         self.traverse_instruction(instruction, state)?;
 
         match &mut instruction.value {

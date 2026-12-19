@@ -10,12 +10,11 @@ use std::collections::VecDeque;
 use rustc_hash::{FxHashMap, FxHashSet};
 use smallvec::smallvec;
 
-use oxc_diagnostics::OxcDiagnostic;
 use oxc_index::IndexSlice;
 
 use super::async_callable_contexts::{ReturnedCallables, infer_async_callable_contexts};
 use crate::{
-    diagnostics,
+    diagnostics::{self, Diagnostic},
     react_compiler_hir::{
         BlockId, Effect, FunctionId, HirFunction, Identifier, IdentifierId, IdentifierName,
         InstructionId, InstructionKind, InstructionValue, ParamPattern, Place, Terminal,
@@ -58,7 +57,7 @@ pub fn validate_locals_not_reassigned_after_render(func: &HirFunction, env: &mut
     }
 
     let mut context_variables: FxHashSet<IdentifierId> = FxHashSet::default();
-    let mut diagnostics: Vec<OxcDiagnostic> = Vec::new();
+    let mut diagnostics: Vec<Diagnostic> = Vec::new();
 
     for param in &func.params {
         let place = match param {
@@ -187,7 +186,7 @@ fn format_variable_name(
 fn record_async_reassignment(
     reassignment_place: Place,
     identifiers: &IndexSlice<IdentifierId, [Identifier]>,
-    diagnostics: &mut Vec<OxcDiagnostic>,
+    diagnostics: &mut Vec<Diagnostic>,
 ) {
     let variable_name = format_variable_name(&reassignment_place, identifiers);
     diagnostics.push(diagnostics::reassigned_in_async_function(
@@ -714,7 +713,7 @@ fn get_context_reassignment(
     context_variables: &mut FxHashSet<IdentifierId>,
     is_function_expression: bool,
     is_async: bool,
-    diagnostics: &mut Vec<OxcDiagnostic>,
+    diagnostics: &mut Vec<Diagnostic>,
 ) -> ReassignmentResult {
     // Reassignment taint propagates through aliases, instruction results, and
     // phis. Build the complete graph before validating uses so loop backedges

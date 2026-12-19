@@ -17,7 +17,6 @@ use rustc_hash::{FxHashMap, FxHashSet};
 
 use oxc_allocator::{Allocator, ArenaBox, ArenaVec, CloneIn, GetAddress, GetAllocator};
 use oxc_ast::{AstKind, ast::*, builder::AstBuilder};
-use oxc_diagnostics::Diagnostics;
 use oxc_semantic::{AstNodes, NodeId, Scoping, Semantic, SemanticBuilder};
 use oxc_span::{GetSpan, SPAN, SourceType, Span};
 use oxc_str::Ident;
@@ -29,8 +28,8 @@ use oxc_syntax::{
 
 use super::{
     compile_result::{
-        CodegenFunction, CompileResult, FunctionCompilationOutcome, FunctionCompilationOutcomeKind,
-        FunctionCompile, OutlinedFunction,
+        CodegenFunction, FunctionCompilationOutcome, FunctionCompilationOutcomeKind,
+        FunctionCompile, OutlinedFunction, ProgramResult,
     },
     imports::ProgramContext,
     pipeline,
@@ -40,7 +39,9 @@ use super::{
     },
 };
 use crate::{
-    diagnostics::{self, should_panic, with_fallback_label},
+    diagnostics::{
+        self, Diagnostics, FileDiagnostic, FileDiagnostics, should_panic, with_fallback_label,
+    },
     options::{CompilationMode, CompilerOutputMode, GatingConfig, PanicThreshold, PluginOptions},
     react_compiler_hir::{
         ReactFunctionType,
@@ -1017,37 +1018,38 @@ pub fn react_wrapper_callee_name<'ast>(callee: &Expression<'ast>) -> Option<&'as
 // -----------------------------------------------------------------------
 
 /// Push a failed compilation attempt's diagnostics onto the accumulator.
-fn log_error(err: &Diagnostics, fn_span: Option<Span>, diagnostics: &mut Diagnostics) {
+fn log_error(err: &Diagnostics, fn_span: Option<Span>, diagnostics: &mut FileDiagnostics) {
     // Detect simulated unknown exception (throwUnknownException__testonly). In TS,
     // exceptions that are not compiler errors surface as a pipeline error carrying
     // the error message rather than a per-detail compiler error.
-    let is_simulated_unknown = err.len() == 1 && err.iter().all(diagnostics::is_unexpected_error);
+    let is_simulated_unknown =
+        err.len() == 1 && err.iter().all(|d| diagnostics::is_unexpected_error(d));
     if is_simulated_unknown {
-        diagnostics.push(diagnostics::pipeline_error(fn_span));
+        diagnostics.push(FileDiagnostic::React(diagnostics::pipeline_error(fn_span)));
         return;
     }
 
     for diagnostic in err {
-        diagnostics.push(with_fallback_label(diagnostic, fn_span));
+        diagnostics.push(FileDiagnostic::React(with_fallback_label(diagnostic, fn_span)));
     }
 }
 
 /// Handle an error according to the panicThreshold setting.
-/// Returns Some(CompileResult::Fatal) if the error should be surfaced as fatal,
+/// Returns the file diagnostics if the error should be surfaced as fatal,
 /// otherwise returns None (error was logged only).
-fn handle_error<'a>(
+fn handle_error(
     err: &Diagnostics,
     fn_span: Option<Span>,
     panic_threshold: PanicThreshold,
-    diagnostics: &mut Diagnostics,
-) -> Option<CompileResult<'a>> {
+    diagnostics: &mut FileDiagnostics,
+) -> Option<FileDiagnostics> {
     // Log the error
     log_error(err, fn_span, diagnostics);
 
     if should_panic(err, panic_threshold) {
         // The per-detail diagnostics were already pushed by `log_error`; the fatal
         // result just carries them. (The old JS-shim summary is dropped.)
-        Some(CompileResult::Fatal { diagnostics: std::mem::take(diagnostics) })
+        Some(std::mem::take(diagnostics))
     } else {
         None
     }
@@ -1156,7 +1158,7 @@ fn compile_outlined_functions<'a, 'b, 'p, 's, const EMIT: bool>(
     template: &CompiledEnvironmentTemplate<'_>,
     context: &mut ProgramContext<'a>,
     workspace: &mut CompilerWorkspace,
-) -> Result<(), CompileResult<'a>> {
+) -> Result<(), FileDiagnostics> {
     let mut nodes = Vec::new();
     let mut roots = vec![Vec::new(); compiled_fns.len()];
     let mut queue = Vec::new();
@@ -1187,13 +1189,19 @@ fn compile_outlined_functions<'a, 'b, 'p, 's, const EMIT: bool>(
         let program = Program::new(SPAN, source_type, context.source_text, [], None, [], body, ast);
         let semantic_ret = SemanticBuilder::new().with_build_nodes(true).build(&program);
         if !semantic_ret.diagnostics.is_empty() {
-            if let Some(result) = handle_error(
-                &semantic_ret.diagnostics,
-                None,
-                context.opts.panic_threshold,
-                &mut context.diagnostics,
-            ) {
-                return Err(result);
+            let fatal = match context.opts.panic_threshold {
+                PanicThreshold::AllErrors => true,
+                PanicThreshold::CriticalErrors => semantic_ret.diagnostics.has_errors(),
+                PanicThreshold::None => false,
+            };
+
+            for mut diagnostic in semantic_ret.diagnostics {
+                diagnostics::ensure_primary(&mut diagnostic.labels);
+
+                context.diagnostics.push(FileDiagnostic::Semantic(diagnostic));
+            }
+            if fatal {
+                return Err(std::mem::take(&mut context.diagnostics));
             }
             break 'queue;
         }
@@ -1267,7 +1275,7 @@ fn compile_outlined_functions<'a, 'b, 'p, 's, const EMIT: bool>(
 ///
 /// Returns `Ok(Some(codegen_fn))` when the function was compiled and should be applied,
 /// `Ok(None)` when the function was skipped or lint-only,
-/// or `Err(CompileResult)` if a fatal error should short-circuit the program.
+/// or `Err(FileDiagnostics)` if a fatal error should short-circuit the program.
 #[allow(clippy::result_large_err, clippy::too_many_arguments)]
 fn process_fn<'a, const EMIT: bool>(
     ast: &AstBuilder<'a>,
@@ -1278,7 +1286,7 @@ fn process_fn<'a, const EMIT: bool>(
     context: &mut ProgramContext<'a>,
     workspace: &mut CompilerWorkspace,
     mut outcomes: Option<&mut Vec<FunctionCompilationOutcome>>,
-) -> Result<Option<CodegenFunction<'a>>, CompileResult<'a>> {
+) -> Result<Option<CodegenFunction<'a>>, FileDiagnostics> {
     let diagnostic_span = Some(source.fn_node.diagnostic_span());
     // Parse directives from the function body
     let opt_in_result =
@@ -1318,7 +1326,7 @@ fn process_fn<'a, const EMIT: bool>(
         Err(err) => {
             report(
                 FunctionCompilationOutcomeKind::Bailout,
-                err.iter().next().map(|diagnostic| diagnostic.message.as_ref()),
+                err.first().map(|diagnostic| diagnostic.message.as_ref()),
                 None,
             );
             // Apply panic threshold logic (same as compilation errors)
@@ -1342,7 +1350,7 @@ fn process_fn<'a, const EMIT: bool>(
         Err(err) => {
             report(
                 FunctionCompilationOutcomeKind::Bailout,
-                err.iter().next().map(|diagnostic| diagnostic.message.as_ref()),
+                err.first().map(|diagnostic| diagnostic.message.as_ref()),
                 None,
             );
             if opt_out.is_some() {
@@ -3868,7 +3876,7 @@ fn ox_is_non_namespaced_import(import: &ImportDeclaration) -> bool {
 /// Main entry point for the React Compiler.
 ///
 /// Receives the arena allocator, semantic model, the full program AST, and
-/// resolved options. Returns a CompileResult carrying the compiled output to
+/// resolved options. Returns a ProgramResult carrying the compiled output to
 /// apply — `None` when nothing changed — along with any diagnostics.
 ///
 /// This function implements the logic from the TS entrypoint (Program.ts):
@@ -3882,17 +3890,17 @@ pub fn compile_program<'a, const EMIT: bool>(
     program: &Program<'a>,
     options: PluginOptions,
     outcomes: Option<&mut Vec<FunctionCompilationOutcome>>,
-) -> CompileResult<'a> {
+) -> ProgramResult<'a> {
     // Find all functions to compile in a single semantic pass. When no
     // candidates exist, return immediately with zero heap allocations and no
     // AST walk.
     let candidates = discover_candidate_scopes(semantic, program, &options);
     if candidates.is_empty() {
-        return CompileResult::Success { output: None, diagnostics: Diagnostics::new() };
+        return Ok((None, FileDiagnostics::new()));
     }
     let queue = fetch_compile_sources(program, candidates);
     if queue.is_empty() {
-        return CompileResult::Success { output: None, diagnostics: Diagnostics::new() };
+        return Ok((None, FileDiagnostics::new()));
     }
 
     thread_local! {
@@ -3922,7 +3930,7 @@ fn compile_program_with_queue<'a, const EMIT: bool>(
     queue: Vec<CompileSource<'_, 'a>>,
     workspace: &mut CompilerWorkspace,
     mut outcomes: Option<&mut Vec<FunctionCompilationOutcome>>,
-) -> CompileResult<'a> {
+) -> ProgramResult<'a> {
     // Compute output mode once, up front
     let output_mode = CompilerOutputMode::from_opts(&options);
 
@@ -4033,7 +4041,7 @@ fn compile_program_with_queue<'a, const EMIT: bool>(
     let mut compiled_fns: Vec<CompiledFunction<'_, '_, '_, '_>> = Vec::new();
 
     for source in &queue {
-        match process_fn::<EMIT>(
+        if let Some(codegen_fn) = process_fn::<EMIT>(
             &ast,
             source,
             &scope,
@@ -4042,24 +4050,16 @@ fn compile_program_with_queue<'a, const EMIT: bool>(
             &mut context,
             workspace,
             outcomes.as_deref_mut(),
-        ) {
-            Ok(Some(codegen_fn)) => {
-                compiled_fns.push(CompiledFunction { kind: source.kind, source, codegen_fn });
-            }
-            Ok(None) => {
-                // Function was skipped or lint-only
-            }
-            Err(fatal_result) => {
-                return fatal_result;
-            }
+        )? {
+            compiled_fns.push(CompiledFunction { kind: source.kind, source, codegen_fn });
         }
     }
 
     if !EMIT {
-        return CompileResult::Success { output: None, diagnostics: context.diagnostics };
+        return Ok((None, context.diagnostics));
     }
 
-    if let Err(fatal_result) = compile_outlined_functions::<EMIT>(
+    compile_outlined_functions::<EMIT>(
         &ast,
         &mut compiled_fns,
         &scope,
@@ -4068,9 +4068,7 @@ fn compile_program_with_queue<'a, const EMIT: bool>(
         &template,
         &mut context,
         workspace,
-    ) {
-        return fatal_result;
-    }
+    )?;
 
     // TS invariant: if there's a module scope opt-out, no functions should have been compiled
     if has_module_scope_opt_out {
@@ -4080,10 +4078,10 @@ fn compile_program_with_queue<'a, const EMIT: bool>(
             if let Some(result) =
                 handle_error(&err, None, context.opts.panic_threshold, &mut context.diagnostics)
             {
-                return result;
+                return Err(result);
             }
         }
-        return CompileResult::Success { output: None, diagnostics: context.diagnostics };
+        return Ok((None, context.diagnostics));
     }
 
     // Convert compiled functions to owned oxc replacements (dropping the borrows of
@@ -4149,5 +4147,5 @@ fn compile_program_with_queue<'a, const EMIT: bool>(
     } else {
         Some(Box::new(CompileOutput { replacements, context }))
     };
-    CompileResult::Success { output, diagnostics }
+    Ok((output, diagnostics))
 }

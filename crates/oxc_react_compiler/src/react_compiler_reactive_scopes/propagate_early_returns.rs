@@ -13,11 +13,11 @@
 use std::mem::replace;
 
 use oxc_allocator::{ArenaBox, ArenaVec};
-use oxc_diagnostics::OxcDiagnostic;
 use oxc_span::Span;
 use oxc_str::{Ident, format_ident};
 
 use crate::{
+    diagnostics::Diagnostic,
     react_compiler_hir::{
         BlockId, Effect, EvaluationOrder, IdentifierId, IdentifierName, InstructionKind,
         InstructionValue, LValue, NonLocalBinding, Place, PlaceOrSpread, PrimitiveValue,
@@ -85,7 +85,7 @@ impl<'a, 'e> ReactiveFunctionTransform<'a> for Transform<'a, 'e> {
         &mut self,
         scope_block: &mut ReactiveScopeBlock<'a>,
         parent_state: &mut State,
-    ) -> Result<(), OxcDiagnostic> {
+    ) -> Result<(), Diagnostic> {
         let scope_id = scope_block.scope;
 
         // Exit early if an earlier pass has already created an early return
@@ -117,7 +117,7 @@ impl<'a, 'e> ReactiveFunctionTransform<'a> for Transform<'a, 'e> {
         &mut self,
         stmt: &mut ReactiveTerminalStatement<'a>,
         state: &mut State,
-    ) -> Result<Transformed<ReactiveStatement<'a>>, OxcDiagnostic> {
+    ) -> Result<Transformed<ReactiveStatement<'a>>, Diagnostic> {
         if state.within_reactive_scope
             && let ReactiveTerminal::Return { value, .. } = &stmt.terminal
         {

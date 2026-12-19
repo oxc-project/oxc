@@ -3,17 +3,13 @@
 // This source code is licensed under the MIT license found in the
 // LICENSE file in the root directory of this source tree.
 
-//! Compiler diagnostics, built directly on [`oxc_diagnostics`].
-//!
-//! Passes construct [`OxcDiagnostic`]s eagerly via cold functions in this module.
-//! Their structured error codes let consumers recover the category for control
-//! flow (Invariant/Config checks, panic-threshold severity) without a parallel
-//! data model.
-//!
-//! Errors "thrown" by a pass (TS: exceptions escaping a pass) propagate as a
-//! single `Err(OxcDiagnostic)`; errors accumulated on the Environment and
-//! returned at the end of the pipeline travel as
-//! [`Diagnostics`](oxc_diagnostics::Diagnostics).
+//! React Compiler diagnostics retain their categories until conversion for compile or lint callers.
+
+mod diagnostic;
+use diagnostic::diagnostic;
+pub(crate) use diagnostic::{
+    CompilerDiagnostic, Diagnostic, Diagnostics, FileDiagnostic, FileDiagnostics,
+};
 
 use std::fmt::{Debug, Display};
 
@@ -29,7 +25,7 @@ macro_rules! react_lint_url {
 }
 
 /// Error categories matching the TS `ErrorCategory` enum.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum ErrorCategory {
     Hooks,
     CapitalizedCalls,
@@ -133,7 +129,7 @@ impl ErrorCategory {
         }
     }
 
-    const fn default_help(self) -> &'static str {
+    pub(crate) const fn default_help(self) -> &'static str {
         match self {
             Self::Invariant => {
                 "Please report this internal React Compiler error to Oxc with a minimal reproduction"
@@ -149,7 +145,7 @@ impl ErrorCategory {
         }
     }
 
-    const fn default_note(self) -> &'static str {
+    pub(crate) const fn default_note(self) -> &'static str {
         match self {
             Self::Invariant => {
                 "This is an internal React Compiler error; the component or hook was not optimized"
@@ -161,52 +157,11 @@ impl ErrorCategory {
         }
     }
 
-    /// The category whose [`Self::as_str`] is `name`.
-    fn from_name(name: &str) -> Option<Self> {
-        Some(match name {
-            "Hooks" => Self::Hooks,
-            "CapitalizedCalls" => Self::CapitalizedCalls,
-            "StaticComponents" => Self::StaticComponents,
-            "UseMemo" => Self::UseMemo,
-            "VoidUseMemo" => Self::VoidUseMemo,
-            "PreserveManualMemo" => Self::PreserveManualMemo,
-            "MemoDependencies" => Self::MemoDependencies,
-            "IncompatibleLibrary" => Self::IncompatibleLibrary,
-            "Immutability" => Self::Immutability,
-            "Globals" => Self::Globals,
-            "Refs" => Self::Refs,
-            "EffectExhaustiveDependencies" => Self::EffectExhaustiveDependencies,
-            "EffectSetState" => Self::EffectSetState,
-            "EffectDerivationsOfState" => Self::EffectDerivationsOfState,
-            "ErrorBoundaries" => Self::ErrorBoundaries,
-            "Purity" => Self::Purity,
-            "RenderSetState" => Self::RenderSetState,
-            "Invariant" => Self::Invariant,
-            "Todo" => Self::Todo,
-            "Syntax" => Self::Syntax,
-            "UnsupportedSyntax" => Self::UnsupportedSyntax,
-            "Config" => Self::Config,
-            "Gating" => Self::Gating,
-            "Suppression" => Self::Suppression,
-            _ => return None,
-        })
-    }
-
     /// Whether a diagnostic was built for this category.
     pub fn matches(self, diagnostic: &OxcDiagnostic) -> bool {
         diagnostic.code.scope.as_deref() == Some(Self::CODE_SCOPE)
             && diagnostic.code.number.as_deref() == Some(self.as_str())
     }
-}
-
-#[cold]
-fn diagnostic(category: ErrorCategory, reason: impl AsRef<str>) -> OxcDiagnostic {
-    OxcDiagnostic::error(reason.as_ref().to_string())
-        .with_severity(category.severity())
-        .with_error_code(ErrorCategory::CODE_SCOPE, category.as_str())
-        .with_help(category.default_help())
-        .with_note(category.default_note())
-        .with_url(category.documentation_url())
 }
 
 fn primary_label(label: impl Into<LabeledSpan>) -> LabeledSpan {
@@ -215,12 +170,12 @@ fn primary_label(label: impl Into<LabeledSpan>) -> LabeledSpan {
 }
 
 #[cold]
-pub fn invariant_merge_consecutive_scopes_expected_scope_at_starting_index() -> OxcDiagnostic {
+pub fn invariant_merge_consecutive_scopes_expected_scope_at_starting_index() -> Diagnostic {
     diagnostic(ErrorCategory::Invariant, "MergeConsecutiveScopes: Expected scope at starting index")
 }
 
 #[cold]
-pub fn invariant_expected_function_context_empty_outer_function_declarations() -> OxcDiagnostic {
+pub fn invariant_expected_function_context_empty_outer_function_declarations() -> Diagnostic {
     diagnostic(
         ErrorCategory::Invariant,
         "Expected function context to be empty for outer function declarations",
@@ -228,8 +183,7 @@ pub fn invariant_expected_function_context_empty_outer_function_declarations() -
 }
 
 #[cold]
-pub fn invariant_expected_function_expression_entry_block_have_zero_predecessors() -> OxcDiagnostic
-{
+pub fn invariant_expected_function_expression_entry_block_have_zero_predecessors() -> Diagnostic {
     diagnostic(
         ErrorCategory::Invariant,
         "Expected function expression entry block to have zero predecessors",
@@ -237,37 +191,37 @@ pub fn invariant_expected_function_expression_entry_block_have_zero_predecessors
 }
 
 #[cold]
-pub fn invariant_mismatched_loop_scope_expected_loop_got_other() -> OxcDiagnostic {
+pub fn invariant_mismatched_loop_scope_expected_loop_got_other() -> Diagnostic {
     diagnostic(ErrorCategory::Invariant, "Mismatched loop scope: expected Loop, got other")
 }
 
 #[cold]
-pub fn invariant_mismatched_label_scope_expected_label_got_other() -> OxcDiagnostic {
+pub fn invariant_mismatched_label_scope_expected_label_got_other() -> Diagnostic {
     diagnostic(ErrorCategory::Invariant, "Mismatched label scope: expected Label, got other")
 }
 
 #[cold]
-pub fn invariant_mismatched_switch_scope_expected_switch_got_other() -> OxcDiagnostic {
+pub fn invariant_mismatched_switch_scope_expected_switch_got_other() -> Diagnostic {
     diagnostic(ErrorCategory::Invariant, "Mismatched switch scope: expected Switch, got other")
 }
 
 #[cold]
-pub fn invariant_expected_loop_or_switch_scope_break() -> OxcDiagnostic {
+pub fn invariant_expected_loop_or_switch_scope_break() -> Diagnostic {
     diagnostic(ErrorCategory::Invariant, "Expected a loop or switch to be in scope for break")
 }
 
 #[cold]
-pub fn invariant_continue_may_only_refer_labeled_loop() -> OxcDiagnostic {
+pub fn invariant_continue_may_only_refer_labeled_loop() -> Diagnostic {
     diagnostic(ErrorCategory::Invariant, "Continue may only refer to a labeled loop")
 }
 
 #[cold]
-pub fn invariant_expected_loop_scope_continue() -> OxcDiagnostic {
+pub fn invariant_expected_loop_scope_continue() -> Diagnostic {
     diagnostic(ErrorCategory::Invariant, "Expected a loop to be in scope for continue")
 }
 
 #[cold]
-pub fn invariant_unexpected_error() -> OxcDiagnostic {
+pub fn invariant_unexpected_error() -> Diagnostic {
     diagnostic(ErrorCategory::Invariant, "unexpected error")
 }
 
@@ -276,7 +230,7 @@ pub fn terminal_successor_references_unknown_block(
     successor: impl Display,
     terminal: impl Display,
     span: Option<Span>,
-) -> OxcDiagnostic {
+) -> Diagnostic {
     const REASON: &str = "Terminal successor references unknown block";
     diagnostic(ErrorCategory::Invariant, REASON)
         .with_help(format!("Block bb{successor} does not exist for terminal '{terminal}'"))
@@ -289,7 +243,7 @@ pub fn invalid_block_nesting(
     parent_end: impl Display,
     current_start: impl Display,
     current_end: impl Display,
-) -> OxcDiagnostic {
+) -> Diagnostic {
     diagnostic(ErrorCategory::Invariant, "Invalid nesting in program blocks or scopes").with_help(
         format!(
             "Items overlap but are not nested: {parent_start}:{parent_end}({current_start}:{current_end})"
@@ -301,7 +255,7 @@ pub fn invalid_block_nesting(
 pub fn expected_predecessor_block_to_exist(
     block: impl Display,
     predecessor: impl Display,
-) -> OxcDiagnostic {
+) -> Diagnostic {
     diagnostic(ErrorCategory::Invariant, "Expected predecessor block to exist")
         .with_help(format!("Block {block} references non-existent {predecessor}"))
 }
@@ -310,7 +264,7 @@ pub fn expected_predecessor_block_to_exist(
 pub fn terminal_successor_does_not_reference_correct_predecessor(
     block: impl Display,
     predecessor: impl Display,
-) -> OxcDiagnostic {
+) -> Diagnostic {
     diagnostic(
         ErrorCategory::Invariant,
         "Terminal successor does not reference correct predecessor",
@@ -321,7 +275,7 @@ pub fn terminal_successor_does_not_reference_correct_predecessor(
 }
 
 #[cold]
-pub fn expected_all_lvalues_to_be_temporaries(name: &str, span: Option<Span>) -> OxcDiagnostic {
+pub fn expected_all_lvalues_to_be_temporaries(name: &str, span: Option<Span>) -> Diagnostic {
     const REASON: &str = "Expected all lvalues to be temporaries";
     diagnostic(ErrorCategory::Invariant, REASON)
         .with_help(format!("Found named lvalue `{name}`"))
@@ -332,7 +286,7 @@ pub fn expected_all_lvalues_to_be_temporaries(name: &str, span: Option<Span>) ->
 pub fn expected_lvalues_to_be_assigned_exactly_once(
     place: impl Display,
     span: Option<Span>,
-) -> OxcDiagnostic {
+) -> Diagnostic {
     const REASON: &str = "Expected lvalues to be assigned exactly once";
     diagnostic(ErrorCategory::Invariant, REASON)
         .with_help(format!("Found duplicate assignment of '{place}'"))
@@ -341,7 +295,7 @@ pub fn expected_lvalues_to_be_assigned_exactly_once(
 
 #[cold]
 pub fn invariant_analyze_functions_expected_apply_effects_replaced_more_precise_effects()
--> OxcDiagnostic {
+-> Diagnostic {
     diagnostic(
         ErrorCategory::Invariant,
         "[AnalyzeFunctions] Expected Apply effects to be replaced with more precise effects",
@@ -349,12 +303,12 @@ pub fn invariant_analyze_functions_expected_apply_effects_replaced_more_precise_
 }
 
 #[cold]
-pub fn invariant_expected_node_all_scopes() -> OxcDiagnostic {
+pub fn invariant_expected_node_all_scopes() -> Diagnostic {
     diagnostic(ErrorCategory::Invariant, "Expected a node for all scopes")
 }
 
 #[cold]
-pub fn invariant_expected_node_all_identifiers(id: usize) -> OxcDiagnostic {
+pub fn invariant_expected_node_all_identifiers(id: usize) -> Diagnostic {
     diagnostic(
         ErrorCategory::Invariant,
         format!("Expected a node for all identifiers, none found for `{id}`"),
@@ -362,23 +316,23 @@ pub fn invariant_expected_node_all_identifiers(id: usize) -> OxcDiagnostic {
 }
 
 #[cold]
-pub fn invariant_there_should_at_least_one_operand() -> OxcDiagnostic {
+pub fn invariant_there_should_at_least_one_operand() -> Diagnostic {
     diagnostic(ErrorCategory::Invariant, "there should be at least one operand")
 }
 
 #[cold]
-pub fn invariant_cycle_detected() -> OxcDiagnostic {
+pub fn invariant_cycle_detected() -> Diagnostic {
     diagnostic(ErrorCategory::Invariant, "cycle detected")
 }
 
 #[cold]
-pub fn invariant_can_only_unschedule_last_target() -> OxcDiagnostic {
+pub fn invariant_can_only_unschedule_last_target() -> Diagnostic {
     diagnostic(ErrorCategory::Invariant, "Can only unschedule the last target")
 }
 
 #[cold]
 pub fn invariant_unexpected_switch_where_case_already_scheduled_and_block_not_fallthrough()
--> OxcDiagnostic {
+-> Diagnostic {
     diagnostic(
         ErrorCategory::Invariant,
         "Unexpected 'switch' where a case is already scheduled and block is not the fallthrough",
@@ -386,7 +340,7 @@ pub fn invariant_unexpected_switch_where_case_already_scheduled_and_block_not_fa
 }
 
 #[cold]
-pub fn invariant_unexpected_do_while_where_loop_already_scheduled() -> OxcDiagnostic {
+pub fn invariant_unexpected_do_while_where_loop_already_scheduled() -> Diagnostic {
     diagnostic(
         ErrorCategory::Invariant,
         "Unexpected 'do-while' where the loop is already scheduled",
@@ -394,42 +348,42 @@ pub fn invariant_unexpected_do_while_where_loop_already_scheduled() -> OxcDiagno
 }
 
 #[cold]
-pub fn invariant_unexpected_while_where_loop_already_scheduled() -> OxcDiagnostic {
+pub fn invariant_unexpected_while_where_loop_already_scheduled() -> Diagnostic {
     diagnostic(ErrorCategory::Invariant, "Unexpected 'while' where the loop is already scheduled")
 }
 
 #[cold]
-pub fn invariant_unexpected_where_loop_already_scheduled() -> OxcDiagnostic {
+pub fn invariant_unexpected_where_loop_already_scheduled() -> Diagnostic {
     diagnostic(ErrorCategory::Invariant, "Unexpected 'for' where the loop is already scheduled")
 }
 
 #[cold]
-pub fn invariant_unexpected_where_loop_already_scheduled_2() -> OxcDiagnostic {
+pub fn invariant_unexpected_where_loop_already_scheduled_2() -> Diagnostic {
     diagnostic(ErrorCategory::Invariant, "Unexpected 'for-of' where the loop is already scheduled")
 }
 
 #[cold]
-pub fn invariant_unexpected_where_loop_already_scheduled_3() -> OxcDiagnostic {
+pub fn invariant_unexpected_where_loop_already_scheduled_3() -> Diagnostic {
     diagnostic(ErrorCategory::Invariant, "Unexpected 'for-in' where the loop is already scheduled")
 }
 
 #[cold]
-pub fn invariant_unexpected_label_where_block_already_scheduled() -> OxcDiagnostic {
+pub fn invariant_unexpected_label_where_block_already_scheduled() -> Diagnostic {
     diagnostic(ErrorCategory::Invariant, "Unexpected 'label' where the block is already scheduled")
 }
 
 #[cold]
-pub fn invariant_unexpected_scope_where_block_already_scheduled() -> OxcDiagnostic {
+pub fn invariant_unexpected_scope_where_block_already_scheduled() -> Diagnostic {
     diagnostic(ErrorCategory::Invariant, "Unexpected 'scope' where the block is already scheduled")
 }
 
 #[cold]
-pub fn invariant_unexpected_scope_where_block_already_scheduled_2() -> OxcDiagnostic {
+pub fn invariant_unexpected_scope_where_block_already_scheduled_2() -> Diagnostic {
     diagnostic(ErrorCategory::Invariant, "Unexpected 'scope' where the block is already scheduled")
 }
 
 #[cold]
-pub fn invariant_unexpected_branch_where_alternate_already_scheduled() -> OxcDiagnostic {
+pub fn invariant_unexpected_branch_where_alternate_already_scheduled() -> Diagnostic {
     diagnostic(
         ErrorCategory::Invariant,
         "Unexpected 'branch' where the alternate is already scheduled",
@@ -437,13 +391,12 @@ pub fn invariant_unexpected_branch_where_alternate_already_scheduled() -> OxcDia
 }
 
 #[cold]
-pub fn invariant_unexpected_maybe_throw_visit_value_block_terminal() -> OxcDiagnostic {
+pub fn invariant_unexpected_maybe_throw_visit_value_block_terminal() -> Diagnostic {
     diagnostic(ErrorCategory::Invariant, "Unexpected maybe-throw in visit_value_block_terminal")
 }
 
 #[cold]
-pub fn todo_support_labeled_statements_combined_value_blocks_not_yet_implemented() -> OxcDiagnostic
-{
+pub fn todo_support_labeled_statements_combined_value_blocks_not_yet_implemented() -> Diagnostic {
     diagnostic(
         ErrorCategory::Todo,
         "Support labeled statements combined with value blocks is not yet implemented",
@@ -451,12 +404,12 @@ pub fn todo_support_labeled_statements_combined_value_blocks_not_yet_implemented
 }
 
 #[cold]
-pub fn invariant_unsupported_terminal_kind_value_block() -> OxcDiagnostic {
+pub fn invariant_unsupported_terminal_kind_value_block() -> Diagnostic {
     diagnostic(ErrorCategory::Invariant, "Unsupported terminal kind in value block")
 }
 
 #[cold]
-pub fn invariant_expected_reactive_scope_implicitly_break_fallthrough() -> OxcDiagnostic {
+pub fn invariant_expected_reactive_scope_implicitly_break_fallthrough() -> Diagnostic {
     diagnostic(
         ErrorCategory::Invariant,
         "Expected reactive scope to implicitly break to fallthrough",
@@ -464,8 +417,7 @@ pub fn invariant_expected_reactive_scope_implicitly_break_fallthrough() -> OxcDi
 }
 
 #[cold]
-pub fn invariant_unexpected_compiled_functions_when_module_scope_opt_out_present() -> OxcDiagnostic
-{
+pub fn invariant_unexpected_compiled_functions_when_module_scope_opt_out_present() -> Diagnostic {
     diagnostic(
         ErrorCategory::Invariant,
         "Unexpected compiled functions when module scope opt-out is present",
@@ -474,7 +426,7 @@ pub fn invariant_unexpected_compiled_functions_when_module_scope_opt_out_present
 
 #[cold]
 pub fn invariant_analyze_functions_expected_apply_effects_replaced_more_precise_effects_2()
--> OxcDiagnostic {
+-> Diagnostic {
     diagnostic(
         ErrorCategory::Invariant,
         "[AnalyzeFunctions] Expected Apply effects to be replaced with more precise effects",
@@ -482,18 +434,18 @@ pub fn invariant_analyze_functions_expected_apply_effects_replaced_more_precise_
 }
 
 #[cold]
-pub fn invariant_unexpected_unknown_effect() -> OxcDiagnostic {
+pub fn invariant_unexpected_unknown_effect() -> Diagnostic {
     diagnostic(ErrorCategory::Invariant, "Unexpected unknown effect")
 }
 
 #[cold]
-pub fn invariant_ref_type_environment_did_not_converge() -> OxcDiagnostic {
+pub fn invariant_ref_type_environment_did_not_converge() -> Diagnostic {
     diagnostic(ErrorCategory::Invariant, "Ref type environment did not converge")
 }
 
 #[cold]
 pub fn invariant_infer_mutation_aliasing_effects_potential_infinite_loop_value_temporary_place_or_effect_no()
--> OxcDiagnostic {
+-> Diagnostic {
     diagnostic(
         ErrorCategory::Invariant,
         "[InferMutationAliasingEffects] Potential infinite loop: \
@@ -502,13 +454,13 @@ pub fn invariant_infer_mutation_aliasing_effects_potential_infinite_loop_value_t
 }
 
 #[cold]
-pub fn purity_impure_function_call() -> OxcDiagnostic {
+pub fn purity_impure_function_call() -> Diagnostic {
     diagnostic(ErrorCategory::Purity, "Impure function call")
 }
 
 #[cold]
 pub fn todo_codegen_reactive_function_codegen_instruction_value_cannot_declare_variables_value_block()
--> OxcDiagnostic {
+-> Diagnostic {
     diagnostic(
         ErrorCategory::Todo,
         "(CodegenReactiveFunction::codegenInstructionValue) Cannot declare variables in a value block",
@@ -517,7 +469,7 @@ pub fn todo_codegen_reactive_function_codegen_instruction_value_cannot_declare_v
 
 #[cold]
 pub fn todo_codegen_reactive_function_codegen_instruction_value_handle_conversion_statement_expression()
--> OxcDiagnostic {
+-> Diagnostic {
     diagnostic(
         ErrorCategory::Todo,
         "(CodegenReactiveFunction::codegenInstructionValue) Handle conversion of statement to expression",
@@ -527,7 +479,7 @@ pub fn todo_codegen_reactive_function_codegen_instruction_value_handle_conversio
 #[cold]
 pub fn invariant_could_not_find_binding_declaration(
     label: impl Into<oxc_diagnostics::LabeledSpan>,
-) -> OxcDiagnostic {
+) -> Diagnostic {
     diagnostic(ErrorCategory::Invariant, "Could not find binding for declaration")
         .with_label(primary_label(label))
 }
@@ -535,7 +487,7 @@ pub fn invariant_could_not_find_binding_declaration(
 #[cold]
 pub fn invariant_could_not_find_binding_declaration_2(
     label: impl Into<oxc_diagnostics::LabeledSpan>,
-) -> OxcDiagnostic {
+) -> Diagnostic {
     diagnostic(ErrorCategory::Invariant, "Could not find binding for declaration")
         .with_label(primary_label(label))
 }
@@ -543,7 +495,7 @@ pub fn invariant_could_not_find_binding_declaration_2(
 #[cold]
 pub fn syntax_expected_const_declaration_not_reassigned(
     label: impl Into<oxc_diagnostics::LabeledSpan>,
-) -> OxcDiagnostic {
+) -> Diagnostic {
     diagnostic(ErrorCategory::Syntax, "Expected `const` declaration not to be reassigned")
         .with_label(primary_label(label))
 }
@@ -551,7 +503,7 @@ pub fn syntax_expected_const_declaration_not_reassigned(
 #[cold]
 pub fn todo_build_hir_lower_assignment_handle_computed_properties_object_pattern(
     label: impl Into<oxc_diagnostics::LabeledSpan>,
-) -> OxcDiagnostic {
+) -> Diagnostic {
     diagnostic(
         ErrorCategory::Todo,
         "(BuildHIR::lowerAssignment) Handle computed properties in ObjectPattern",
@@ -562,7 +514,7 @@ pub fn todo_build_hir_lower_assignment_handle_computed_properties_object_pattern
 #[cold]
 pub fn todo_expected_reassignment_globals_enable_force_temporaries(
     label: impl Into<oxc_diagnostics::LabeledSpan>,
-) -> OxcDiagnostic {
+) -> Diagnostic {
     diagnostic(ErrorCategory::Todo, "Expected reassignment of globals to enable forceTemporaries")
         .with_label(primary_label(label))
 }
@@ -570,7 +522,7 @@ pub fn todo_expected_reassignment_globals_enable_force_temporaries(
 #[cold]
 pub fn todo_expected_reassignment_globals_enable_force_temporaries_2(
     label: impl Into<oxc_diagnostics::LabeledSpan>,
-) -> OxcDiagnostic {
+) -> Diagnostic {
     diagnostic(ErrorCategory::Todo, "Expected reassignment of globals to enable forceTemporaries")
         .with_label(primary_label(label))
 }
@@ -578,7 +530,7 @@ pub fn todo_expected_reassignment_globals_enable_force_temporaries_2(
 #[cold]
 pub fn invariant_member_expression_may_only_appear_assignment_expression(
     label: impl Into<oxc_diagnostics::LabeledSpan>,
-) -> OxcDiagnostic {
+) -> Diagnostic {
     diagnostic(
         ErrorCategory::Invariant,
         "MemberExpression may only appear in an assignment expression",
@@ -589,7 +541,7 @@ pub fn invariant_member_expression_may_only_appear_assignment_expression(
 #[cold]
 pub fn todo_build_hir_lower_assignment_handle_private_name_properties_member_expression(
     label: impl Into<oxc_diagnostics::LabeledSpan>,
-) -> OxcDiagnostic {
+) -> Diagnostic {
     diagnostic(
         ErrorCategory::Todo,
         "(BuildHIR::lowerAssignment) Handle PrivateName properties in MemberExpression",
@@ -600,7 +552,7 @@ pub fn todo_build_hir_lower_assignment_handle_private_name_properties_member_exp
 #[cold]
 pub fn syntax_expected_const_declaration_not_reassigned_2(
     label: impl Into<oxc_diagnostics::LabeledSpan>,
-) -> OxcDiagnostic {
+) -> Diagnostic {
     diagnostic(ErrorCategory::Syntax, "Expected `const` declaration not to be reassigned")
         .with_label(primary_label(label))
 }
@@ -608,7 +560,7 @@ pub fn syntax_expected_const_declaration_not_reassigned_2(
 #[cold]
 pub fn todo_expected_reassignment_globals_enable_force_temporaries_3(
     label: impl Into<oxc_diagnostics::LabeledSpan>,
-) -> OxcDiagnostic {
+) -> Diagnostic {
     diagnostic(ErrorCategory::Todo, "Expected reassignment of globals to enable forceTemporaries")
         .with_label(primary_label(label))
 }
@@ -616,7 +568,7 @@ pub fn todo_expected_reassignment_globals_enable_force_temporaries_3(
 #[cold]
 pub fn todo_build_hir_lower_assignment_handle_computed_properties_object_pattern_2(
     label: impl Into<oxc_diagnostics::LabeledSpan>,
-) -> OxcDiagnostic {
+) -> Diagnostic {
     diagnostic(
         ErrorCategory::Todo,
         "(BuildHIR::lowerAssignment) Handle computed properties in ObjectPattern",
@@ -627,7 +579,7 @@ pub fn todo_build_hir_lower_assignment_handle_computed_properties_object_pattern
 #[cold]
 pub fn todo_expected_reassignment_globals_enable_force_temporaries_4(
     label: impl Into<oxc_diagnostics::LabeledSpan>,
-) -> OxcDiagnostic {
+) -> Diagnostic {
     diagnostic(ErrorCategory::Todo, "Expected reassignment of globals to enable forceTemporaries")
         .with_label(primary_label(label))
 }
@@ -635,7 +587,7 @@ pub fn todo_expected_reassignment_globals_enable_force_temporaries_4(
 #[cold]
 pub fn todo_expected_reassignment_globals_enable_force_temporaries_5(
     label: impl Into<oxc_diagnostics::LabeledSpan>,
-) -> OxcDiagnostic {
+) -> Diagnostic {
     diagnostic(ErrorCategory::Todo, "Expected reassignment of globals to enable forceTemporaries")
         .with_label(primary_label(label))
 }
@@ -643,7 +595,7 @@ pub fn todo_expected_reassignment_globals_enable_force_temporaries_5(
 #[cold]
 pub fn invariant_build_hir_lower_assignment_could_not_find_binding_declaration(
     label: impl Into<oxc_diagnostics::LabeledSpan>,
-) -> OxcDiagnostic {
+) -> Diagnostic {
     diagnostic(
         ErrorCategory::Invariant,
         "(BuildHIR::lowerAssignment) Could not find binding for declaration.",
@@ -654,7 +606,7 @@ pub fn invariant_build_hir_lower_assignment_could_not_find_binding_declaration(
 #[cold]
 pub fn syntax_java_script_import_and_export_statements_may_only_appear_at_top_level_module(
     label: impl Into<oxc_diagnostics::LabeledSpan>,
-) -> OxcDiagnostic {
+) -> Diagnostic {
     diagnostic(
         ErrorCategory::Syntax,
         "JavaScript `import` and `export` statements may only appear at the top level of a module",
@@ -665,7 +617,7 @@ pub fn syntax_java_script_import_and_export_statements_may_only_appear_at_top_le
 #[cold]
 pub fn todo_build_hir_lower_statement_handle_var_kinds_variable_declaration(
     label: impl Into<oxc_diagnostics::LabeledSpan>,
-) -> OxcDiagnostic {
+) -> Diagnostic {
     diagnostic(
         ErrorCategory::Todo,
         "(BuildHIR::lowerStatement) Handle var kinds in VariableDeclaration",
@@ -676,7 +628,7 @@ pub fn todo_build_hir_lower_statement_handle_var_kinds_variable_declaration(
 #[cold]
 pub fn syntax_expect_const_declaration_not_reassigned(
     label: impl Into<oxc_diagnostics::LabeledSpan>,
-) -> OxcDiagnostic {
+) -> Diagnostic {
     diagnostic(ErrorCategory::Syntax, "Expect `const` declaration not to be reassigned")
         .with_label(primary_label(label))
 }
@@ -684,7 +636,7 @@ pub fn syntax_expect_const_declaration_not_reassigned(
 #[cold]
 pub fn invariant_could_not_find_binding_declaration_3(
     label: impl Into<oxc_diagnostics::LabeledSpan>,
-) -> OxcDiagnostic {
+) -> Diagnostic {
     diagnostic(ErrorCategory::Invariant, "Could not find binding for declaration")
         .with_label(primary_label(label))
 }
@@ -692,7 +644,7 @@ pub fn invariant_could_not_find_binding_declaration_3(
 #[cold]
 pub fn syntax_expected_variable_declaration_identifier_if_no_initializer_provided(
     label: impl Into<oxc_diagnostics::LabeledSpan>,
-) -> OxcDiagnostic {
+) -> Diagnostic {
     diagnostic(
         ErrorCategory::Syntax,
         "Expected variable declaration to be an identifier if no initializer was provided",
@@ -703,7 +655,7 @@ pub fn syntax_expected_variable_declaration_identifier_if_no_initializer_provide
 #[cold]
 pub fn todo_support_functions_unreachable_code_that_may_contain_hoisted_declarations<L, T>(
     labels: T,
-) -> OxcDiagnostic
+) -> Diagnostic
 where
     L: Into<oxc_diagnostics::LabeledSpan>,
     T: IntoIterator<Item = L>,
@@ -718,7 +670,7 @@ where
 #[cold]
 pub fn todo_prune_hoisted_contexts_rewrite_hoisted_function_references<L, T>(
     labels: T,
-) -> OxcDiagnostic
+) -> Diagnostic
 where
     L: Into<oxc_diagnostics::LabeledSpan>,
     T: IntoIterator<Item = L>,
@@ -728,9 +680,7 @@ where
 }
 
 #[cold]
-pub fn invariant_prune_hoisted_contexts_unexpected_hoisted_function<L, T>(
-    labels: T,
-) -> OxcDiagnostic
+pub fn invariant_prune_hoisted_contexts_unexpected_hoisted_function<L, T>(labels: T) -> Diagnostic
 where
     L: Into<oxc_diagnostics::LabeledSpan>,
     T: IntoIterator<Item = L>,
@@ -740,7 +690,7 @@ where
 }
 
 #[cold]
-pub fn todo_prune_hoisted_contexts_unexpected_kind<L, T>(labels: T) -> OxcDiagnostic
+pub fn todo_prune_hoisted_contexts_unexpected_kind<L, T>(labels: T) -> Diagnostic
 where
     L: Into<oxc_diagnostics::LabeledSpan>,
     T: IntoIterator<Item = L>,
@@ -751,7 +701,7 @@ where
 #[cold]
 pub fn todo_validate_context_variable_lvalues_unhandled_instruction_variant<L, T>(
     labels: T,
-) -> OxcDiagnostic
+) -> Diagnostic
 where
     L: Into<oxc_diagnostics::LabeledSpan>,
     T: IntoIterator<Item = L>,
@@ -761,7 +711,7 @@ where
 }
 
 #[cold]
-pub fn todo_support_destructuring_context_variables<L, T>(labels: T) -> OxcDiagnostic
+pub fn todo_support_destructuring_context_variables<L, T>(labels: T) -> Diagnostic
 where
     L: Into<oxc_diagnostics::LabeledSpan>,
     T: IntoIterator<Item = L>,
@@ -771,7 +721,7 @@ where
 }
 
 #[cold]
-pub fn todo_support_spread_syntax_hook_arguments<L, T>(labels: T) -> OxcDiagnostic
+pub fn todo_support_spread_syntax_hook_arguments<L, T>(labels: T) -> Diagnostic
 where
     L: Into<oxc_diagnostics::LabeledSpan>,
     T: IntoIterator<Item = L>,
@@ -780,7 +730,7 @@ where
 }
 
 #[cold]
-pub fn todo_support_spread_syntax_hook_arguments_2<L, T>(labels: T) -> OxcDiagnostic
+pub fn todo_support_spread_syntax_hook_arguments_2<L, T>(labels: T) -> Diagnostic
 where
     L: Into<oxc_diagnostics::LabeledSpan>,
     T: IntoIterator<Item = L>,
@@ -789,7 +739,7 @@ where
 }
 
 #[cold]
-pub fn todo_support_spread_syntax_hook_arguments_3<L, T>(labels: T) -> OxcDiagnostic
+pub fn todo_support_spread_syntax_hook_arguments_3<L, T>(labels: T) -> Diagnostic
 where
     L: Into<oxc_diagnostics::LabeledSpan>,
     T: IntoIterator<Item = L>,
@@ -800,7 +750,7 @@ where
 #[cold]
 pub fn todo_build_hir_lower_member_expression_handle_private_field_property<L, T>(
     labels: T,
-) -> OxcDiagnostic
+) -> Diagnostic
 where
     L: Into<oxc_diagnostics::LabeledSpan>,
     T: IntoIterator<Item = L>,
@@ -813,7 +763,7 @@ where
 }
 
 #[cold]
-pub fn todo_build_hir_lower_expression_handle_import_expressions<L, T>(labels: T) -> OxcDiagnostic
+pub fn todo_build_hir_lower_expression_handle_import_expressions<L, T>(labels: T) -> Diagnostic
 where
     L: Into<oxc_diagnostics::LabeledSpan>,
     T: IntoIterator<Item = L>,
@@ -825,7 +775,7 @@ where
 #[cold]
 pub fn todo_build_hir_lower_expression_handle_private_name_expressions<L, T>(
     labels: T,
-) -> OxcDiagnostic
+) -> Diagnostic
 where
     L: Into<oxc_diagnostics::LabeledSpan>,
     T: IntoIterator<Item = L>,
@@ -837,7 +787,7 @@ where
 #[cold]
 pub fn todo_build_hir_lower_member_expression_handle_private_field_property_2<L, T>(
     labels: T,
-) -> OxcDiagnostic
+) -> Diagnostic
 where
     L: Into<oxc_diagnostics::LabeledSpan>,
     T: IntoIterator<Item = L>,
@@ -850,7 +800,7 @@ where
 }
 
 #[cold]
-pub fn syntax_only_object_properties_can_deleted<L, T>(labels: T) -> OxcDiagnostic
+pub fn syntax_only_object_properties_can_deleted<L, T>(labels: T) -> Diagnostic
 where
     L: Into<oxc_diagnostics::LabeledSpan>,
     T: IntoIterator<Item = L>,
@@ -861,7 +811,7 @@ where
 #[cold]
 pub fn syntax_expected_sequence_expression_have_at_least_one_expression<L, T>(
     labels: T,
-) -> OxcDiagnostic
+) -> Diagnostic
 where
     L: Into<oxc_diagnostics::LabeledSpan>,
     T: IntoIterator<Item = L>,
@@ -876,7 +826,7 @@ where
 #[cold]
 pub fn todo_build_hir_lower_expression_handle_big_int_literal_expressions<L, T>(
     labels: T,
-) -> OxcDiagnostic
+) -> Diagnostic
 where
     L: Into<oxc_diagnostics::LabeledSpan>,
     T: IntoIterator<Item = L>,
@@ -888,7 +838,7 @@ where
 #[cold]
 pub fn todo_build_hir_lower_expression_handle_tagged_template_with_interpolations<L, T>(
     labels: T,
-) -> OxcDiagnostic
+) -> Diagnostic
 where
     L: Into<oxc_diagnostics::LabeledSpan>,
     T: IntoIterator<Item = L>,
@@ -906,7 +856,7 @@ pub fn todo_build_hir_lower_expression_handle_tagged_template_where_cooked_value
     T,
 >(
     labels: T,
-) -> OxcDiagnostic
+) -> Diagnostic
 where
     L: Into<oxc_diagnostics::LabeledSpan>,
     T: IntoIterator<Item = L>,
@@ -917,7 +867,7 @@ where
 #[cold]
 pub fn todo_build_hir_lower_expression_handle_yield_expression_expressions<L, T>(
     labels: T,
-) -> OxcDiagnostic
+) -> Diagnostic
 where
     L: Into<oxc_diagnostics::LabeledSpan>,
     T: IntoIterator<Item = L>,
@@ -935,7 +885,7 @@ pub fn todo_build_hir_lower_expression_handle_meta_property_expressions_other_th
     T,
 >(
     labels: T,
-) -> OxcDiagnostic
+) -> Diagnostic
 where
     L: Into<oxc_diagnostics::LabeledSpan>,
     T: IntoIterator<Item = L>,
@@ -950,7 +900,7 @@ where
 #[cold]
 pub fn todo_build_hir_lower_expression_handle_class_expression_expressions<L, T>(
     labels: T,
-) -> OxcDiagnostic
+) -> Diagnostic
 where
     L: Into<oxc_diagnostics::LabeledSpan>,
     T: IntoIterator<Item = L>,
@@ -963,7 +913,7 @@ where
 }
 
 #[cold]
-pub fn todo_build_hir_lower_expression_handle_super_expressions<L, T>(labels: T) -> OxcDiagnostic
+pub fn todo_build_hir_lower_expression_handle_super_expressions<L, T>(labels: T) -> Diagnostic
 where
     L: Into<oxc_diagnostics::LabeledSpan>,
     T: IntoIterator<Item = L>,
@@ -975,7 +925,7 @@ where
 #[cold]
 pub fn todo_build_hir_lower_expression_handle_this_expression_expressions<L, T>(
     labels: T,
-) -> OxcDiagnostic
+) -> Diagnostic
 where
     L: Into<oxc_diagnostics::LabeledSpan>,
     T: IntoIterator<Item = L>,
@@ -985,9 +935,7 @@ where
 }
 
 #[cold]
-pub fn todo_update_expression_where_argument_global_not_yet_supported<L, T>(
-    labels: T,
-) -> OxcDiagnostic
+pub fn todo_update_expression_where_argument_global_not_yet_supported<L, T>(labels: T) -> Diagnostic
 where
     L: Into<oxc_diagnostics::LabeledSpan>,
     T: IntoIterator<Item = L>,
@@ -1002,7 +950,7 @@ where
 #[cold]
 pub fn todo_build_hir_lower_expression_support_update_expression_where_argument_global<L, T>(
     labels: T,
-) -> OxcDiagnostic
+) -> Diagnostic
 where
     L: Into<oxc_diagnostics::LabeledSpan>,
     T: IntoIterator<Item = L>,
@@ -1015,7 +963,7 @@ where
 }
 
 #[cold]
-pub fn todo_update_expression_unsupported_argument_type<L, T>(labels: T) -> OxcDiagnostic
+pub fn todo_update_expression_unsupported_argument_type<L, T>(labels: T) -> Diagnostic
 where
     L: Into<oxc_diagnostics::LabeledSpan>,
     T: IntoIterator<Item = L>,
@@ -1025,7 +973,7 @@ where
 }
 
 #[cold]
-pub fn todo_compound_assignment_complex_pattern_not_yet_supported<L, T>(labels: T) -> OxcDiagnostic
+pub fn todo_compound_assignment_complex_pattern_not_yet_supported<L, T>(labels: T) -> Diagnostic
 where
     L: Into<oxc_diagnostics::LabeledSpan>,
     T: IntoIterator<Item = L>,
@@ -1035,7 +983,7 @@ where
 }
 
 #[cold]
-pub fn todo_unsupported_key_type_object_expression<L, T>(labels: T) -> OxcDiagnostic
+pub fn todo_unsupported_key_type_object_expression<L, T>(labels: T) -> Diagnostic
 where
     L: Into<oxc_diagnostics::LabeledSpan>,
     T: IntoIterator<Item = L>,
@@ -1046,7 +994,7 @@ where
 #[cold]
 pub fn todo_build_hir_lower_statement_support_throw_statement_inside_try_catch<L, T>(
     labels: T,
-) -> OxcDiagnostic
+) -> Diagnostic
 where
     L: Into<oxc_diagnostics::LabeledSpan>,
     T: IntoIterator<Item = L>,
@@ -1061,7 +1009,7 @@ where
 #[cold]
 pub fn todo_build_hir_lower_statement_handle_non_variable_initialization_statement<L, T>(
     labels: T,
-) -> OxcDiagnostic
+) -> Diagnostic
 where
     L: Into<oxc_diagnostics::LabeledSpan>,
     T: IntoIterator<Item = L>,
@@ -1074,7 +1022,7 @@ where
 }
 
 #[cold]
-pub fn todo_build_hir_lower_statement_handle_await_loops<L, T>(labels: T) -> OxcDiagnostic
+pub fn todo_build_hir_lower_statement_handle_await_loops<L, T>(labels: T) -> Diagnostic
 where
     L: Into<oxc_diagnostics::LabeledSpan>,
     T: IntoIterator<Item = L>,
@@ -1084,7 +1032,7 @@ where
 }
 
 #[cold]
-pub fn syntax_expected_at_most_one_default_branch_switch_statement<L, T>(labels: T) -> OxcDiagnostic
+pub fn syntax_expected_at_most_one_default_branch_switch_statement<L, T>(labels: T) -> Diagnostic
 where
     L: Into<oxc_diagnostics::LabeledSpan>,
     T: IntoIterator<Item = L>,
@@ -1097,7 +1045,7 @@ where
 pub fn todo_build_hir_lower_statement_handle_try_statement_without_catch_clause(
     try_span: Option<Span>,
     finally_span: Option<Span>,
-) -> OxcDiagnostic {
+) -> Diagnostic {
     let mut diagnostic = diagnostic(
         ErrorCategory::Todo,
         "`try`/`finally` without `catch` is not supported by React Compiler",
@@ -1117,7 +1065,7 @@ pub fn todo_build_hir_lower_statement_handle_try_statement_without_catch_clause(
 #[cold]
 pub fn todo_build_hir_lower_statement_handle_try_statement_finalizer_finally_clause<L, T>(
     labels: T,
-) -> OxcDiagnostic
+) -> Diagnostic
 where
     L: Into<oxc_diagnostics::LabeledSpan>,
     T: IntoIterator<Item = L>,
@@ -1130,7 +1078,7 @@ where
 }
 
 #[cold]
-pub fn todo_support_non_trivial_inits<L, T>(labels: T) -> OxcDiagnostic
+pub fn todo_support_non_trivial_inits<L, T>(labels: T) -> Diagnostic
 where
     L: Into<oxc_diagnostics::LabeledSpan>,
     T: IntoIterator<Item = L>,
@@ -1139,7 +1087,7 @@ where
 }
 
 #[cold]
-pub fn todo_support_non_trivial_inits_2<L, T>(labels: T) -> OxcDiagnostic
+pub fn todo_support_non_trivial_inits_2<L, T>(labels: T) -> Diagnostic
 where
     L: Into<oxc_diagnostics::LabeledSpan>,
     T: IntoIterator<Item = L>,
@@ -1148,7 +1096,7 @@ where
 }
 
 #[cold]
-pub fn config_invalid_type_configuration_module<H, L, T>(help: H, labels: T) -> OxcDiagnostic
+pub fn config_invalid_type_configuration_module<H, L, T>(help: H, labels: T) -> Diagnostic
 where
     H: Into<std::borrow::Cow<'static, str>>,
     L: Into<oxc_diagnostics::LabeledSpan>,
@@ -1160,7 +1108,7 @@ where
 }
 
 #[cold]
-pub fn config_invalid_type_configuration_module_2<H, L, T>(help: H, labels: T) -> OxcDiagnostic
+pub fn config_invalid_type_configuration_module_2<H, L, T>(help: H, labels: T) -> Diagnostic
 where
     H: Into<std::borrow::Cow<'static, str>>,
     L: Into<oxc_diagnostics::LabeledSpan>,
@@ -1174,7 +1122,7 @@ where
 #[cold]
 pub fn invariant_expected_temporaries_promoted_named_identifiers_earlier_pass(
     span: Option<Span>,
-) -> OxcDiagnostic {
+) -> Diagnostic {
     diagnostic(
         ErrorCategory::Invariant,
         "Expected temporaries to be promoted to named identifiers in an earlier pass",
@@ -1187,7 +1135,7 @@ pub fn invariant_expected_temporaries_promoted_named_identifiers_earlier_pass(
 }
 
 #[cold]
-pub fn invariant_expected_scope_have_at_least_one_declaration(span: Option<Span>) -> OxcDiagnostic {
+pub fn invariant_expected_scope_have_at_least_one_declaration(span: Option<Span>) -> Diagnostic {
     diagnostic(ErrorCategory::Invariant, "Expected scope to have at least one declaration")
         .with_labels(
             span.map(|span| span.primary_label("Expected scope to have at least one declaration")),
@@ -1197,7 +1145,7 @@ pub fn invariant_expected_scope_have_at_least_one_declaration(span: Option<Span>
 #[cold]
 pub fn invariant_expected_early_return_value_promoted_named_variable(
     span: Option<Span>,
-) -> OxcDiagnostic {
+) -> Diagnostic {
     diagnostic(
         ErrorCategory::Invariant,
         "Expected early return value to be promoted to a named variable",
@@ -1208,7 +1156,7 @@ pub fn invariant_expected_early_return_value_promoted_named_variable(
 }
 
 #[cold]
-pub fn invariant_expected_sequence_expression_init(span: Option<Span>) -> OxcDiagnostic {
+pub fn invariant_expected_sequence_expression_init(span: Option<Span>) -> Diagnostic {
     diagnostic(ErrorCategory::Invariant, "Expected a sequence expression init for for..in")
         .with_labels(
             span.map(|span| span.primary_label("Expected a sequence expression init for for..in")),
@@ -1216,7 +1164,7 @@ pub fn invariant_expected_sequence_expression_init(span: Option<Span>) -> OxcDia
 }
 
 #[cold]
-pub fn invariant_expected_sequence_expression_init_2(span: Option<Span>) -> OxcDiagnostic {
+pub fn invariant_expected_sequence_expression_init_2(span: Option<Span>) -> Diagnostic {
     diagnostic(ErrorCategory::Invariant, "Expected a sequence expression init for for..of")
         .with_labels(
             span.map(|span| span.primary_label("Expected a sequence expression init for for..of")),
@@ -1226,7 +1174,7 @@ pub fn invariant_expected_sequence_expression_init_2(span: Option<Span>) -> OxcD
 #[cold]
 pub fn invariant_expected_single_expression_sequence_expression_init(
     span: Option<Span>,
-) -> OxcDiagnostic {
+) -> Diagnostic {
     diagnostic(
         ErrorCategory::Invariant,
         "Expected a single-expression sequence expression init for for..of",
@@ -1237,13 +1185,13 @@ pub fn invariant_expected_single_expression_sequence_expression_init(
 }
 
 #[cold]
-pub fn invariant_expected_get_iterator_init(span: Option<Span>) -> OxcDiagnostic {
+pub fn invariant_expected_get_iterator_init(span: Option<Span>) -> Diagnostic {
     diagnostic(ErrorCategory::Invariant, "Expected GetIterator in for..of init")
         .with_labels(span.map(|span| span.primary_label("Expected GetIterator in for..of init")))
 }
 
 #[cold]
-pub fn invariant_expected_sequence_expression_test(span: Option<Span>) -> OxcDiagnostic {
+pub fn invariant_expected_sequence_expression_test(span: Option<Span>) -> Diagnostic {
     diagnostic(ErrorCategory::Invariant, "Expected a sequence expression test for for..of")
         .with_labels(
             span.map(|span| span.primary_label("Expected a sequence expression test for for..of")),
@@ -1251,7 +1199,7 @@ pub fn invariant_expected_sequence_expression_test(span: Option<Span>) -> OxcDia
 }
 
 #[cold]
-pub fn invariant_expected_let_or_const_variable_declaration(span: Option<Span>) -> OxcDiagnostic {
+pub fn invariant_expected_let_or_const_variable_declaration(span: Option<Span>) -> Diagnostic {
     diagnostic(ErrorCategory::Invariant, "Expected a let or const variable declaration")
         .with_labels(
             span.map(|span| span.primary_label("Expected a let or const variable declaration")),
@@ -1259,13 +1207,13 @@ pub fn invariant_expected_let_or_const_variable_declaration(span: Option<Span>) 
 }
 
 #[cold]
-pub fn invariant_expected_variable_declaration(span: Option<Span>) -> OxcDiagnostic {
+pub fn invariant_expected_variable_declaration(span: Option<Span>) -> Diagnostic {
     diagnostic(ErrorCategory::Invariant, "Expected a variable declaration")
         .with_labels(span.map(|span| span.primary_label("Expected a variable declaration")))
 }
 
 #[cold]
-pub fn invariant_expected_variable_declaration_init(span: Option<Span>) -> OxcDiagnostic {
+pub fn invariant_expected_variable_declaration_init(span: Option<Span>) -> Diagnostic {
     diagnostic(ErrorCategory::Invariant, "Expected a variable declaration in for-init").with_labels(
         span.map(|span| span.primary_label("Expected a variable declaration in for-init")),
     )
@@ -1274,7 +1222,7 @@ pub fn invariant_expected_variable_declaration_init(span: Option<Span>) -> OxcDi
 #[cold]
 pub fn invariant_expected_identifier_as_function_declaration_lvalue(
     span: Option<Span>,
-) -> OxcDiagnostic {
+) -> Diagnostic {
     diagnostic(ErrorCategory::Invariant, "Expected an identifier as function declaration lvalue")
         .with_labels(span.map(|span| {
             span.primary_label("Expected an identifier as function declaration lvalue")
@@ -1282,7 +1230,7 @@ pub fn invariant_expected_identifier_as_function_declaration_lvalue(
 }
 
 #[cold]
-pub fn invariant_expected_function_value_function_declaration(span: Option<Span>) -> OxcDiagnostic {
+pub fn invariant_expected_function_value_function_declaration(span: Option<Span>) -> Diagnostic {
     diagnostic(ErrorCategory::Invariant, "Expected a function value for function declaration")
         .with_labels(
             span.map(|span| {
@@ -1294,7 +1242,7 @@ pub fn invariant_expected_function_value_function_declaration(span: Option<Span>
 #[cold]
 pub fn invariant_expected_function_expression_function_declaration(
     span: Option<Span>,
-) -> OxcDiagnostic {
+) -> Diagnostic {
     diagnostic(ErrorCategory::Invariant, "Expected a function expression for function declaration")
         .with_labels(span.map(|span| {
             span.primary_label("Expected a function expression for function declaration")
@@ -1302,7 +1250,7 @@ pub fn invariant_expected_function_expression_function_declaration(
 }
 
 #[cold]
-pub fn invariant_expected_value_reassignment(span: Option<Span>) -> OxcDiagnostic {
+pub fn invariant_expected_value_reassignment(span: Option<Span>) -> Diagnostic {
     diagnostic(ErrorCategory::Invariant, "Expected a value for reassignment")
         .with_labels(span.map(|span| span.primary_label("Expected a value for reassignment")))
 }
@@ -1310,7 +1258,7 @@ pub fn invariant_expected_value_reassignment(span: Option<Span>) -> OxcDiagnosti
 #[cold]
 pub fn invariant_expected_optional_value_resolve_call_or_member_expression(
     span: Option<Span>,
-) -> OxcDiagnostic {
+) -> Diagnostic {
     diagnostic(
         ErrorCategory::Invariant,
         "Expected optional value to resolve to call or member expression",
@@ -1323,7 +1271,7 @@ pub fn invariant_expected_optional_value_resolve_call_or_member_expression(
 #[cold]
 pub fn invariant_unexpected_default_destructuring_assignment_target(
     span: Option<Span>,
-) -> OxcDiagnostic {
+) -> Diagnostic {
     diagnostic(ErrorCategory::Invariant, "Unexpected default in destructuring assignment target")
         .with_labels(span.map(|span| {
             span.primary_label("Unexpected default in destructuring assignment target")
@@ -1333,7 +1281,7 @@ pub fn invariant_unexpected_default_destructuring_assignment_target(
 #[cold]
 pub fn invariant_expected_identifier_shorthand_destructuring_property(
     span: Option<Span>,
-) -> OxcDiagnostic {
+) -> Diagnostic {
     diagnostic(
         ErrorCategory::Invariant,
         "Expected an identifier in shorthand destructuring property",
@@ -1346,7 +1294,7 @@ pub fn invariant_expected_identifier_shorthand_destructuring_property(
 #[cold]
 pub fn invariant_expected_identifier_shorthand_destructuring_property_2(
     span: Option<Span>,
-) -> OxcDiagnostic {
+) -> Diagnostic {
     diagnostic(
         ErrorCategory::Invariant,
         "Expected an identifier in shorthand destructuring property",
@@ -1359,7 +1307,7 @@ pub fn invariant_expected_identifier_shorthand_destructuring_property_2(
 #[cold]
 pub fn invariant_expected_simple_assignment_target_update_expression(
     span: Option<Span>,
-) -> OxcDiagnostic {
+) -> Diagnostic {
     diagnostic(
         ErrorCategory::Invariant,
         "Expected a simple assignment target for update expression",
@@ -1370,13 +1318,13 @@ pub fn invariant_expected_simple_assignment_target_update_expression(
 }
 
 #[cold]
-pub fn invariant_expected_object_method_instruction(span: Option<Span>) -> OxcDiagnostic {
+pub fn invariant_expected_object_method_instruction(span: Option<Span>) -> Diagnostic {
     diagnostic(ErrorCategory::Invariant, "Expected ObjectMethod instruction")
         .with_labels(span.map(|span| span.primary_label("Expected ObjectMethod instruction")))
 }
 
 #[cold]
-pub fn invariant_expected_jsx_tag_identifier_or_string(span: Option<Span>) -> OxcDiagnostic {
+pub fn invariant_expected_jsx_tag_identifier_or_string(span: Option<Span>) -> Diagnostic {
     diagnostic(ErrorCategory::Invariant, "Expected JSX tag to be an identifier or string")
         .with_labels(
             span.map(|span| span.primary_label("Expected JSX tag to be an identifier or string")),
@@ -1384,9 +1332,7 @@ pub fn invariant_expected_jsx_tag_identifier_or_string(span: Option<Span>) -> Ox
 }
 
 #[cold]
-pub fn invariant_expected_jsx_member_expression_property_string(
-    span: Option<Span>,
-) -> OxcDiagnostic {
+pub fn invariant_expected_jsx_member_expression_property_string(span: Option<Span>) -> Diagnostic {
     diagnostic(ErrorCategory::Invariant, "Expected JSX member expression property to be a string")
         .with_labels(span.map(|span| {
             span.primary_label("Expected JSX member expression property to be a string")
@@ -1396,7 +1342,7 @@ pub fn invariant_expected_jsx_member_expression_property_string(
 #[cold]
 pub fn invariant_expected_jsx_member_expression_identifier_or_nested_member_expression(
     span: Option<Span>,
-) -> OxcDiagnostic {
+) -> Diagnostic {
     diagnostic(
         ErrorCategory::Invariant,
         "Expected JSX member expression to be an identifier or nested member expression",
@@ -1409,7 +1355,7 @@ pub fn invariant_expected_jsx_member_expression_identifier_or_nested_member_expr
 }
 
 #[cold]
-pub fn invariant_expected_base_instruction_value(span: Option<Span>) -> OxcDiagnostic {
+pub fn invariant_expected_base_instruction_value(span: Option<Span>) -> Diagnostic {
     diagnostic(ErrorCategory::Invariant, "Expected base instruction value")
         .with_labels(span.map(|span| span.primary_label("Expected base instruction value")))
 }
@@ -1417,7 +1363,7 @@ pub fn invariant_expected_base_instruction_value(span: Option<Span>) -> OxcDiagn
 #[cold]
 pub fn invariant_const_declaration_cannot_referenced_as_expression(
     span: Option<Span>,
-) -> OxcDiagnostic {
+) -> Diagnostic {
     diagnostic(ErrorCategory::Invariant, "Const declaration cannot be referenced as an expression")
         .with_labels(span.map(|span| span.primary_label("this is Const")))
 }
@@ -1425,7 +1371,7 @@ pub fn invariant_const_declaration_cannot_referenced_as_expression(
 #[cold]
 pub fn invariant_const_declaration_cannot_referenced_as_expression_2(
     span: Option<Span>,
-) -> OxcDiagnostic {
+) -> Diagnostic {
     diagnostic(ErrorCategory::Invariant, "Const declaration cannot be referenced as an expression")
         .with_labels(span.map(|span| span.primary_label("this is Let")))
 }
@@ -1435,14 +1381,14 @@ fn invariant_with_help_and_reason_label(
     reason: &'static str,
     help: String,
     span: Option<Span>,
-) -> OxcDiagnostic {
+) -> Diagnostic {
     diagnostic(ErrorCategory::Invariant, reason)
         .with_help(help)
         .with_labels(span.map(|span| span.primary_label(reason)))
 }
 
 #[cold]
-pub fn reserved_identifier(name: &str, span: Option<Span>) -> OxcDiagnostic {
+pub fn reserved_identifier(name: &str, span: Option<Span>) -> Diagnostic {
     diagnostic(ErrorCategory::Syntax, "Expected a non-reserved identifier name")
         .with_help(format!(
             "`{name}` is a reserved word in JavaScript and cannot be used as an identifier name"
@@ -1451,7 +1397,7 @@ pub fn reserved_identifier(name: &str, span: Option<Span>) -> OxcDiagnostic {
 }
 
 #[cold]
-pub fn local_fbt_variable(span: Option<Span>) -> OxcDiagnostic {
+pub fn local_fbt_variable(span: Option<Span>) -> Diagnostic {
     diagnostic(ErrorCategory::Todo, "Support local variables named `fbt`")
         .with_help(
             "Local variables named `fbt` may conflict with the fbt plugin and are not yet supported",
@@ -1460,7 +1406,7 @@ pub fn local_fbt_variable(span: Option<Span>) -> OxcDiagnostic {
 }
 
 #[cold]
-pub fn todo_member_expression_chain_too_long(span: Span, max_length: usize) -> OxcDiagnostic {
+pub fn todo_member_expression_chain_too_long(span: Span, max_length: usize) -> Diagnostic {
     diagnostic(
         ErrorCategory::Todo,
         format!("Support member expression chains longer than {max_length} members"),
@@ -1469,14 +1415,14 @@ pub fn todo_member_expression_chain_too_long(span: Span, max_length: usize) -> O
 }
 
 #[cold]
-pub fn blocklisted_import(module: &str, span: Span) -> OxcDiagnostic {
+pub fn blocklisted_import(module: &str, span: Span) -> Diagnostic {
     diagnostic(ErrorCategory::Todo, "Import from a blocklisted module")
         .with_help(format!("Remove the import from blocklisted module `{module}`"))
         .with_label(span.primary_label(format!("`{module}` is blocklisted")))
 }
 
 #[cold]
-pub fn invalid_gating_directive(directive: &str, span: Span) -> OxcDiagnostic {
+pub fn invalid_gating_directive(directive: &str, span: Span) -> Diagnostic {
     diagnostic(
         ErrorCategory::Gating,
         "Dynamic gating directive is not a valid JavaScript identifier",
@@ -1486,7 +1432,7 @@ pub fn invalid_gating_directive(directive: &str, span: Span) -> OxcDiagnostic {
 }
 
 #[cold]
-pub fn multiple_gating_directives<I>(names: &[&str], spans: I) -> OxcDiagnostic
+pub fn multiple_gating_directives<I>(names: &[&str], spans: I) -> Diagnostic
 where
     I: IntoIterator<Item = Span>,
 {
@@ -1504,7 +1450,7 @@ where
 #[cold]
 pub fn invariant_single_predecessor_phi_has_multiple_operands(
     operands: impl Display,
-) -> OxcDiagnostic {
+) -> Diagnostic {
     diagnostic(
         ErrorCategory::Invariant,
         format!(
@@ -1517,7 +1463,7 @@ pub fn invariant_single_predecessor_phi_has_multiple_operands(
 pub fn missing_phi_predecessor_mapping(
     predecessor: impl Display,
     block: impl Display,
-) -> OxcDiagnostic {
+) -> Diagnostic {
     diagnostic(
         ErrorCategory::Invariant,
         "Expected non-existing phi operand's predecessor to have been mapped to a new terminal",
@@ -1526,7 +1472,7 @@ pub fn missing_phi_predecessor_mapping(
 }
 
 #[cold]
-pub fn instruction_in_completed_scope(id: impl Debug, scope_id: impl Debug) -> OxcDiagnostic {
+pub fn instruction_in_completed_scope(id: impl Debug, scope_id: impl Debug) -> Diagnostic {
     diagnostic(
         ErrorCategory::Invariant,
         "Encountered an instruction that should be part of a scope, but where that scope has already completed",
@@ -1537,26 +1483,26 @@ pub fn instruction_in_completed_scope(id: impl Debug, scope_id: impl Debug) -> O
 }
 
 #[cold]
-pub fn non_const_declaration_hoisting(name: &str, kind: impl Debug) -> OxcDiagnostic {
+pub fn non_const_declaration_hoisting(name: &str, kind: impl Debug) -> Diagnostic {
     diagnostic(ErrorCategory::Todo, "Handle non-const declarations for hoisting")
         .with_help(format!("variable \"{name}\" declared with {kind:?}"))
 }
 
 #[cold]
-pub fn unsupported_declaration_hoisting(name: &str, kind: &str) -> OxcDiagnostic {
+pub fn unsupported_declaration_hoisting(name: &str, kind: &str) -> Diagnostic {
     diagnostic(ErrorCategory::Todo, "Unsupported declaration type for hoisting")
         .with_help(format!("variable \"{name}\" declared with {kind}"))
 }
 
 #[cold]
-pub fn missing_parameter_binding(name: &str, span: Span) -> OxcDiagnostic {
+pub fn missing_parameter_binding(name: &str, span: Span) -> Diagnostic {
     diagnostic(ErrorCategory::Invariant, "Could not find binding")
         .with_help(format!("[BuildHIR] Could not find binding for param `{name}`"))
         .with_label(span.primary_label("Could not find binding"))
 }
 
 #[cold]
-pub fn unsupported_eval(span: Span) -> OxcDiagnostic {
+pub fn unsupported_eval(span: Span) -> Diagnostic {
     diagnostic(ErrorCategory::UnsupportedSyntax, "The 'eval' function is not supported")
         .with_help(
             "Eval is an anti-pattern in JavaScript, and the code executed cannot be evaluated by React Compiler",
@@ -1565,7 +1511,7 @@ pub fn unsupported_eval(span: Span) -> OxcDiagnostic {
 }
 
 #[cold]
-pub fn unsupported_implicit_arguments(span: Span) -> OxcDiagnostic {
+pub fn unsupported_implicit_arguments(span: Span) -> Diagnostic {
     diagnostic(ErrorCategory::UnsupportedSyntax, "Implicit 'arguments' is not supported")
         .with_help(
             "React Compiler does not support compiling functions that reference the implicit arguments object",
@@ -1578,7 +1524,7 @@ pub fn unsupported_implicit_arguments(span: Span) -> OxcDiagnostic {
 /// v ??= 2` never assigns. The compiler also cannot keep the binding `const`
 /// and still throw when the store is taken, so the function is skipped.
 #[cold]
-pub fn todo_logical_assignment_to_const(name: &str, span: Span) -> OxcDiagnostic {
+pub fn todo_logical_assignment_to_const(name: &str, span: Span) -> Diagnostic {
     diagnostic(
         ErrorCategory::Todo,
         format!("Logical assignment to `const` variable `{name}` is not supported"),
@@ -1594,7 +1540,7 @@ pub fn const_reassignment(
     name: &str,
     reassignment_span: Span,
     declaration_span: Option<Span>,
-) -> OxcDiagnostic {
+) -> Diagnostic {
     let mut diagnostic = diagnostic(ErrorCategory::Syntax, "Cannot reassign a `const` variable")
         .with_help(format!("`{name}` is declared as const"))
         .with_label(reassignment_span.primary_label(format!("Cannot reassign `{name}`")));
@@ -1605,7 +1551,7 @@ pub fn const_reassignment(
 }
 
 #[cold]
-pub fn unsupported_with_statement(span: Span) -> OxcDiagnostic {
+pub fn unsupported_with_statement(span: Span) -> Diagnostic {
     diagnostic(ErrorCategory::UnsupportedSyntax, "JavaScript 'with' syntax is not supported")
         .with_help(
             "'with' syntax is considered deprecated and removed from JavaScript standards, consider alternatives",
@@ -1614,14 +1560,14 @@ pub fn unsupported_with_statement(span: Span) -> OxcDiagnostic {
 }
 
 #[cold]
-pub fn unsupported_inline_class(span: Span) -> OxcDiagnostic {
+pub fn unsupported_inline_class(span: Span) -> Diagnostic {
     diagnostic(ErrorCategory::UnsupportedSyntax, "Inline `class` declarations are not supported")
         .with_help("Move class declarations outside of components/hooks")
         .with_label(span.primary_label("Move this class outside the component or hook"))
 }
 
 #[cold]
-pub fn undefined_ssa_identifier(name: &str, span: Option<Span>) -> OxcDiagnostic {
+pub fn undefined_ssa_identifier(name: &str, span: Option<Span>) -> Diagnostic {
     diagnostic(
         ErrorCategory::Todo,
         "[hoisting] EnterSSA: Expected identifier to be defined before being used",
@@ -1633,7 +1579,7 @@ pub fn undefined_ssa_identifier(name: &str, span: Option<Span>) -> OxcDiagnostic
 }
 
 #[cold]
-pub fn invalid_module_type(module: &str, expect_hook: bool, span: Option<Span>) -> OxcDiagnostic {
+pub fn invalid_module_type(module: &str, expect_hook: bool, span: Option<Span>) -> Diagnostic {
     diagnostic(ErrorCategory::Config, "Invalid type configuration for module")
         .with_help(format!(
             "Expected type for `import ... from '{module}'` {} based on the module name",
@@ -1647,7 +1593,7 @@ pub fn invalid_module_type(module: &str, expect_hook: bool, span: Option<Span>) 
 }
 
 #[cold]
-pub fn expected_inline_memo_function(span: Option<Span>) -> OxcDiagnostic {
+pub fn expected_inline_memo_function(span: Option<Span>) -> Diagnostic {
     const MESSAGE: &str = "Expected the first argument to be an inline function expression";
     diagnostic(ErrorCategory::UseMemo, MESSAGE)
         .with_help("Pass an inline function expression as the first argument")
@@ -1655,7 +1601,7 @@ pub fn expected_inline_memo_function(span: Option<Span>) -> OxcDiagnostic {
 }
 
 #[cold]
-pub fn expected_simple_memo_dependencies(span: Option<Span>) -> OxcDiagnostic {
+pub fn expected_simple_memo_dependencies(span: Option<Span>) -> Diagnostic {
     const MESSAGE: &str = "Expected the dependency list to be an array of simple expressions (e.g. `x`, `x.y.z`, `x?.y?.z`)";
     diagnostic(ErrorCategory::UseMemo, MESSAGE)
         .with_help("Use an array literal containing identifiers or property access expressions")
@@ -1663,7 +1609,7 @@ pub fn expected_simple_memo_dependencies(span: Option<Span>) -> OxcDiagnostic {
 }
 
 #[cold]
-pub fn empty_goto(block: impl Display, span: Option<Span>) -> OxcDiagnostic {
+pub fn empty_goto(block: impl Display, span: Option<Span>) -> Diagnostic {
     diagnostic(ErrorCategory::Invariant, "Unexpected empty block with `goto` terminal")
         .with_help(format!("Block bb{block} is empty"))
         .with_labels(
@@ -1672,7 +1618,7 @@ pub fn empty_goto(block: impl Display, span: Option<Span>) -> OxcDiagnostic {
 }
 
 #[cold]
-pub fn duplicate_fbt_tags<I>(tag_name: &str, name: &str, locations: I) -> OxcDiagnostic
+pub fn duplicate_fbt_tags<I>(tag_name: &str, name: &str, locations: I) -> Diagnostic
 where
     I: IntoIterator<Item = Span>,
 {
@@ -1688,7 +1634,7 @@ where
 }
 
 #[cold]
-pub fn invalid_jsx_namespace(namespace: &str, name: &str, span: Option<Span>) -> OxcDiagnostic {
+pub fn invalid_jsx_namespace(namespace: &str, name: &str, span: Option<Span>) -> Diagnostic {
     diagnostic(
         ErrorCategory::Syntax,
         "Expected JSXNamespacedName to have no colons in the namespace or name",
@@ -1700,7 +1646,7 @@ pub fn invalid_jsx_namespace(namespace: &str, name: &str, span: Option<Span>) ->
 }
 
 #[cold]
-pub fn ssa_variable_already_defined(place: &str, span: Option<Span>) -> OxcDiagnostic {
+pub fn ssa_variable_already_defined(place: &str, span: Option<Span>) -> Diagnostic {
     invariant_with_help_and_reason_label(
         "Expected variable not to be defined prior to declaration",
         format!("{place} was already defined"),
@@ -1709,11 +1655,7 @@ pub fn ssa_variable_already_defined(place: &str, span: Option<Span>) -> OxcDiagn
 }
 
 #[cold]
-pub fn ssa_inconsistent_unnamed_const(
-    kind: &str,
-    place: &str,
-    span: Option<Span>,
-) -> OxcDiagnostic {
+pub fn ssa_inconsistent_unnamed_const(kind: &str, place: &str, span: Option<Span>) -> Diagnostic {
     invariant_with_help_and_reason_label(
         "Expected consistent kind for destructuring",
         format!("other places were `{kind}` but '{place}' is const"),
@@ -1722,7 +1664,7 @@ pub fn ssa_inconsistent_unnamed_const(
 }
 
 #[cold]
-pub fn ssa_inconsistent_const(kind: &str, place: &str, span: Option<Span>) -> OxcDiagnostic {
+pub fn ssa_inconsistent_const(kind: &str, place: &str, span: Option<Span>) -> Diagnostic {
     invariant_with_help_and_reason_label(
         "Expected consistent kind for destructuring",
         format!("Other places were `{kind}` but '{place}' is const"),
@@ -1731,7 +1673,7 @@ pub fn ssa_inconsistent_const(kind: &str, place: &str, span: Option<Span>) -> Ox
 }
 
 #[cold]
-pub fn ssa_inconsistent_reassignment(kind: &str, place: &str, span: Option<Span>) -> OxcDiagnostic {
+pub fn ssa_inconsistent_reassignment(kind: &str, place: &str, span: Option<Span>) -> Diagnostic {
     invariant_with_help_and_reason_label(
         "Expected consistent kind for destructuring",
         format!("Other places were `{kind}` but '{place}' is reassigned"),
@@ -1740,19 +1682,19 @@ pub fn ssa_inconsistent_reassignment(kind: &str, place: &str, span: Option<Span>
 }
 
 #[cold]
-pub fn ssa_dce_reassignment(span: Option<Span>) -> OxcDiagnostic {
+pub fn ssa_dce_reassignment(span: Option<Span>) -> Diagnostic {
     const MESSAGE: &str = "TODO: Handle reassignment in a value block where the original declaration was removed by dead code elimination (DCE)";
     diagnostic(ErrorCategory::Invariant, MESSAGE)
         .with_labels(span.map(|span| span.primary_label(MESSAGE)))
 }
 
 #[cold]
-pub fn ssa_expected_operand() -> OxcDiagnostic {
+pub fn ssa_expected_operand() -> Diagnostic {
     diagnostic(ErrorCategory::Invariant, "Expected at least one operand")
 }
 
 #[cold]
-pub fn ssa_missing_declaration(place: &str, span: Option<Span>) -> OxcDiagnostic {
+pub fn ssa_missing_declaration(place: &str, span: Option<Span>) -> Diagnostic {
     invariant_with_help_and_reason_label(
         "Expected variable to have been defined",
         format!("No declaration for {place}"),
@@ -1761,17 +1703,17 @@ pub fn ssa_missing_declaration(place: &str, span: Option<Span>) -> OxcDiagnostic
 }
 
 #[cold]
-pub fn break_block_already_scheduled(block: impl Display) -> OxcDiagnostic {
+pub fn break_block_already_scheduled(block: impl Display) -> Diagnostic {
     diagnostic(ErrorCategory::Invariant, format!("Break block is already scheduled: bb{block}"))
 }
 
 #[cold]
-pub fn continue_block_already_scheduled(block: impl Display) -> OxcDiagnostic {
+pub fn continue_block_already_scheduled(block: impl Display) -> Diagnostic {
     diagnostic(ErrorCategory::Invariant, format!("Continue block is already scheduled: bb{block}"))
 }
 
 #[cold]
-pub fn if_consequent_already_scheduled(block: impl Display) -> OxcDiagnostic {
+pub fn if_consequent_already_scheduled(block: impl Display) -> Diagnostic {
     diagnostic(
         ErrorCategory::Invariant,
         format!("Unexpected 'if' where consequent is already scheduled (bb{block})"),
@@ -1779,7 +1721,7 @@ pub fn if_consequent_already_scheduled(block: impl Display) -> OxcDiagnostic {
 }
 
 #[cold]
-pub fn if_alternate_already_scheduled(block: impl Display) -> OxcDiagnostic {
+pub fn if_alternate_already_scheduled(block: impl Display) -> Diagnostic {
     diagnostic(
         ErrorCategory::Invariant,
         format!("Unexpected 'if' where the alternate is already scheduled (bb{block})"),
@@ -1787,7 +1729,7 @@ pub fn if_alternate_already_scheduled(block: impl Display) -> OxcDiagnostic {
 }
 
 #[cold]
-pub fn unexpected_collection_instruction(context_name: &str, actual: impl Debug) -> OxcDiagnostic {
+pub fn unexpected_collection_instruction(context_name: &str, actual: impl Debug) -> Diagnostic {
     diagnostic(
         ErrorCategory::Invariant,
         format!(
@@ -1797,7 +1739,7 @@ pub fn unexpected_collection_instruction(context_name: &str, actual: impl Debug)
 }
 
 #[cold]
-pub fn unexpected_collection_variable(kind: impl Debug, context_name: &str) -> OxcDiagnostic {
+pub fn unexpected_collection_variable(kind: impl Debug, context_name: &str) -> Diagnostic {
     diagnostic(
         ErrorCategory::Invariant,
         format!("Unexpected {kind:?} variable in {context_name} collection"),
@@ -1805,7 +1747,7 @@ pub fn unexpected_collection_variable(kind: impl Debug, context_name: &str) -> O
 }
 
 #[cold]
-pub fn unpruned_hoisted_instruction(kind: impl Debug) -> OxcDiagnostic {
+pub fn unpruned_hoisted_instruction(kind: impl Debug) -> Diagnostic {
     diagnostic(
         ErrorCategory::Invariant,
         format!("Expected {kind:?} to have been pruned in PruneHoistedContexts"),
@@ -1813,7 +1755,7 @@ pub fn unpruned_hoisted_instruction(kind: impl Debug) -> OxcDiagnostic {
 }
 
 #[cold]
-pub fn invalid_method_call_property(actual: &str, span: Option<Span>) -> OxcDiagnostic {
+pub fn invalid_method_call_property(actual: &str, span: Option<Span>) -> Diagnostic {
     diagnostic(
         ErrorCategory::Invariant,
         "[Codegen] Internal error: MethodCall::property must be an unpromoted + unmemoized MemberExpression",
@@ -1822,7 +1764,7 @@ pub fn invalid_method_call_property(actual: &str, span: Option<Span>) -> OxcDiag
 }
 
 #[cold]
-pub fn unexpected_codegen_instruction(actual: impl Debug) -> OxcDiagnostic {
+pub fn unexpected_codegen_instruction(actual: impl Debug) -> Diagnostic {
     diagnostic(
         ErrorCategory::Invariant,
         format!("Unexpected {actual:?} in codegenInstructionValue"),
@@ -1830,29 +1772,29 @@ pub fn unexpected_codegen_instruction(actual: impl Debug) -> OxcDiagnostic {
 }
 
 #[cold]
-pub fn missing_codegen_temporary(id: impl Display, span: Option<Span>) -> OxcDiagnostic {
+pub fn missing_codegen_temporary(id: impl Display, span: Option<Span>) -> Diagnostic {
     let reason = format!("[Codegen] No value found for temporary, identifier id={id}");
-    diagnostic(ErrorCategory::Invariant, &reason)
+    diagnostic(ErrorCategory::Invariant, reason.clone())
         .with_labels(span.map(|span| span.primary_label(reason)))
 }
 
 #[cold]
-pub fn expected_object_method_lvalue() -> OxcDiagnostic {
+pub fn expected_object_method_lvalue() -> Diagnostic {
     diagnostic(ErrorCategory::Invariant, "Expected object methods to have a temp lvalue")
 }
 
 #[cold]
-pub fn unexpected_store_local_codegen() -> OxcDiagnostic {
+pub fn unexpected_store_local_codegen() -> Diagnostic {
     diagnostic(ErrorCategory::Invariant, "Unexpected StoreLocal in codegenInstructionValue")
 }
 
 #[cold]
-pub fn enter_ssa_cycle(block: impl Display) -> OxcDiagnostic {
+pub fn enter_ssa_cycle(block: impl Display) -> Diagnostic {
     diagnostic(ErrorCategory::Invariant, format!("found a cycle! visiting bb{block} again"))
 }
 
 #[cold]
-pub fn expected_scope_terminal(block: impl Display) -> OxcDiagnostic {
+pub fn expected_scope_terminal(block: impl Display) -> Diagnostic {
     diagnostic(
         ErrorCategory::Invariant,
         format!("Expected block bb{block} to end in a scope terminal"),
@@ -1860,12 +1802,12 @@ pub fn expected_scope_terminal(block: impl Display) -> OxcDiagnostic {
 }
 
 #[cold]
-pub fn unexpected_unknown_effect(span: impl Debug) -> OxcDiagnostic {
+pub fn unexpected_unknown_effect(span: impl Debug) -> Diagnostic {
     diagnostic(ErrorCategory::Invariant, format!("Unexpected unknown effect at {span:?}"))
 }
 
 #[cold]
-pub fn cannot_resolve_shape(shape_id: impl Display) -> OxcDiagnostic {
+pub fn cannot_resolve_shape(shape_id: impl Display) -> Diagnostic {
     diagnostic(
         ErrorCategory::Invariant,
         format!("[HIR] Forget internal error: cannot resolve shape {shape_id}"),
@@ -1878,7 +1820,7 @@ pub fn invalid_mutable_range(
     start: impl Display,
     end: impl Display,
     max: impl Display,
-) -> OxcDiagnostic {
+) -> Diagnostic {
     diagnostic(
         ErrorCategory::Invariant,
         format!(
@@ -1892,7 +1834,7 @@ pub fn expected_memo_callback(
     kind_name: &str,
     is_callback: bool,
     span: Option<Span>,
-) -> OxcDiagnostic {
+) -> Diagnostic {
     diagnostic(
         ErrorCategory::UseMemo,
         format!("Expected a callback function to be passed to {kind_name}"),
@@ -1912,20 +1854,20 @@ pub fn expected_memo_callback(
 }
 
 #[cold]
-pub fn expected_memo_dependency_array(kind_name: &str, span: Option<Span>) -> OxcDiagnostic {
+pub fn expected_memo_dependency_array(kind_name: &str, span: Option<Span>) -> Diagnostic {
     let message = format!("Expected the dependency list for {kind_name} to be an array literal");
-    diagnostic(ErrorCategory::UseMemo, &message)
+    diagnostic(ErrorCategory::UseMemo, message.clone())
         .with_help(format!("Pass an array literal as the dependency list for {kind_name}"))
         .with_labels(span.map(|span| span.primary_label(message)))
 }
 
 #[cold]
-pub fn unexpected_optional_terminal(kind: impl Debug) -> OxcDiagnostic {
+pub fn unexpected_optional_terminal(kind: impl Debug) -> Diagnostic {
     diagnostic(ErrorCategory::Invariant, format!("Unexpected terminal kind in optional: {kind:?}"))
 }
 
 #[cold]
-pub fn unvisited_dominator_predecessor(block: impl Debug) -> OxcDiagnostic {
+pub fn unvisited_dominator_predecessor(block: impl Debug) -> Diagnostic {
     diagnostic(
         ErrorCategory::Invariant,
         format!("At least one predecessor must have been visited for block {block:?}"),
@@ -1933,7 +1875,7 @@ pub fn unvisited_dominator_predecessor(block: impl Debug) -> OxcDiagnostic {
 }
 
 #[cold]
-pub fn suppression(reason: &str, description: String, span: Span) -> OxcDiagnostic {
+pub fn suppression(reason: &str, description: String, span: Span) -> Diagnostic {
     diagnostic(ErrorCategory::Suppression, "React rule suppression prevents optimization")
         .with_help("Remove the suppression and address the reported React rule violation")
         .with_note(format!("{reason}. {description}"))
@@ -1941,7 +1883,7 @@ pub fn suppression(reason: &str, description: String, span: Span) -> OxcDiagnost
 }
 
 #[cold]
-pub fn capitalized_call(name: &str, span: Option<Span>) -> OxcDiagnostic {
+pub fn capitalized_call(name: &str, span: Option<Span>) -> Diagnostic {
     diagnostic(ErrorCategory::CapitalizedCalls, "Capitalized function called without JSX")
         .with_help(format!(
             "Render `{name}` with JSX if it is a component; otherwise rename it to start with a lowercase letter or allowlist it in the compiler configuration"
@@ -1953,7 +1895,7 @@ pub fn capitalized_call(name: &str, span: Option<Span>) -> OxcDiagnostic {
 }
 
 #[cold]
-pub fn conditional_hook(span: Option<Span>) -> OxcDiagnostic {
+pub fn conditional_hook(span: Option<Span>) -> Diagnostic {
     diagnostic(
         ErrorCategory::Hooks,
         "Hooks must always be called in a consistent order and may not be called conditionally",
@@ -1963,7 +1905,7 @@ pub fn conditional_hook(span: Option<Span>) -> OxcDiagnostic {
 }
 
 #[cold]
-pub fn hook_used_as_value(span: Option<Span>) -> OxcDiagnostic {
+pub fn hook_used_as_value(span: Option<Span>) -> Diagnostic {
     diagnostic(
         ErrorCategory::Hooks,
         "Hooks may not be referenced as normal values; they must be called",
@@ -1973,7 +1915,7 @@ pub fn hook_used_as_value(span: Option<Span>) -> OxcDiagnostic {
 }
 
 #[cold]
-pub fn dynamic_hook(span: Option<Span>, origin_span: Option<Span>) -> OxcDiagnostic {
+pub fn dynamic_hook(span: Option<Span>, origin_span: Option<Span>) -> Diagnostic {
     let mut diagnostic = diagnostic(
         ErrorCategory::Hooks,
         "Hooks must be the same function on every render, but this value may change over time",
@@ -1993,7 +1935,7 @@ pub fn hook_in_function_expression(
     description: String,
     span: Option<Span>,
     function_span: Option<Span>,
-) -> OxcDiagnostic {
+) -> Diagnostic {
     let mut diagnostic = diagnostic(
         ErrorCategory::Hooks,
         "Hooks must be called at the top level of a function component or custom Hook",
@@ -2011,22 +1953,22 @@ pub fn hook_in_function_expression(
 }
 
 #[cold]
-pub fn unknown_target_type(target_type: &str) -> OxcDiagnostic {
+pub fn unknown_target_type(target_type: &str) -> Diagnostic {
     diagnostic(ErrorCategory::Invariant, format!("Unknown target type: {target_type}"))
 }
 
 #[cold]
-pub fn expected_break_target(block: impl Display) -> OxcDiagnostic {
+pub fn expected_break_target(block: impl Display) -> Diagnostic {
     diagnostic(ErrorCategory::Invariant, format!("Expected a break target for bb{block}"))
 }
 
 #[cold]
-pub fn block_already_emitted(block: impl Display) -> OxcDiagnostic {
+pub fn block_already_emitted(block: impl Display) -> Diagnostic {
     diagnostic(ErrorCategory::Invariant, format!("Block bb{block} was already emitted"))
 }
 
 #[cold]
-pub fn unexpected_value_block_fallthrough(block: impl Display) -> OxcDiagnostic {
+pub fn unexpected_value_block_fallthrough(block: impl Display) -> Diagnostic {
     diagnostic(
         ErrorCategory::Invariant,
         format!("Did not expect to reach the fallthrough of a value block (bb{block})"),
@@ -2034,7 +1976,7 @@ pub fn unexpected_value_block_fallthrough(block: impl Display) -> OxcDiagnostic 
 }
 
 #[cold]
-pub fn expected_branch_terminal(terminal_kind: &str, actual: impl Debug) -> OxcDiagnostic {
+pub fn expected_branch_terminal(terminal_kind: &str, actual: impl Debug) -> Diagnostic {
     diagnostic(
         ErrorCategory::Invariant,
         format!("Expected a branch terminal for {terminal_kind} test block, got {actual:?}"),
@@ -2042,7 +1984,7 @@ pub fn expected_branch_terminal(terminal_kind: &str, actual: impl Debug) -> OxcD
 }
 
 #[cold]
-pub fn expected_continue_target(block: impl Display) -> OxcDiagnostic {
+pub fn expected_continue_target(block: impl Display) -> Diagnostic {
     diagnostic(
         ErrorCategory::Invariant,
         format!("Expected continue target to be scheduled for bb{block}"),
@@ -2050,7 +1992,7 @@ pub fn expected_continue_target(block: impl Display) -> OxcDiagnostic {
 }
 
 #[cold]
-pub fn unexpected_error_category(category: impl Debug) -> OxcDiagnostic {
+pub fn unexpected_error_category(category: impl Debug) -> Diagnostic {
     diagnostic(ErrorCategory::Invariant, format!("Unexpected error category: {category:?}"))
 }
 
@@ -2059,12 +2001,12 @@ pub fn exhaustive_dependencies(
     category: ErrorCategory,
     reason: &str,
     description: String,
-) -> OxcDiagnostic {
-    diagnostic(category, reason).with_help(description)
+) -> Diagnostic {
+    diagnostic(category, reason.to_owned()).with_help(description)
 }
 
 #[cold]
-pub fn unsupported_object_pattern_rest(kind: &str, span: Span) -> OxcDiagnostic {
+pub fn unsupported_object_pattern_rest(kind: &str, span: Span) -> Diagnostic {
     diagnostic(
         ErrorCategory::Todo,
         format!("(BuildHIR::lowerAssignment) Handle {kind} rest element in ObjectPattern"),
@@ -2073,7 +2015,7 @@ pub fn unsupported_object_pattern_rest(kind: &str, span: Span) -> OxcDiagnostic 
 }
 
 #[cold]
-pub fn missing_function_declaration_binding(name: &str, span: Span) -> OxcDiagnostic {
+pub fn missing_function_declaration_binding(name: &str, span: Span) -> Diagnostic {
     diagnostic(
         ErrorCategory::Invariant,
         format!("Could not find binding for function declaration `{name}`"),
@@ -2082,14 +2024,14 @@ pub fn missing_function_declaration_binding(name: &str, span: Span) -> OxcDiagno
 }
 
 #[cold]
-pub fn local_fbt_tag(tag_name: &str, span: Option<Span>) -> OxcDiagnostic {
+pub fn local_fbt_tag(tag_name: &str, span: Option<Span>) -> Diagnostic {
     let reason = format!("<{tag_name}> tags should be module-level imports");
-    diagnostic(ErrorCategory::Invariant, &reason)
+    diagnostic(ErrorCategory::Invariant, reason.clone())
         .with_labels(span.map(|span| span.primary_label(reason)))
 }
 
 #[cold]
-pub fn unsupported_object_method(kind: &str, span: Span) -> OxcDiagnostic {
+pub fn unsupported_object_method(kind: &str, span: Span) -> Diagnostic {
     diagnostic(
         ErrorCategory::Todo,
         format!("(BuildHIR::lowerExpression) Handle {kind} functions in ObjectExpression"),
@@ -2098,7 +2040,7 @@ pub fn unsupported_object_method(kind: &str, span: Span) -> OxcDiagnostic {
 }
 
 #[cold]
-pub fn unsafe_reorderable_expression(expression_type: &str, span: Span) -> OxcDiagnostic {
+pub fn unsafe_reorderable_expression(expression_type: &str, span: Span) -> Diagnostic {
     diagnostic(
         ErrorCategory::Todo,
         format!(
@@ -2109,7 +2051,7 @@ pub fn unsafe_reorderable_expression(expression_type: &str, span: Span) -> OxcDi
 }
 
 #[cold]
-pub fn unexpected_for_in_of_declarations(count: usize, span: Span) -> OxcDiagnostic {
+pub fn unexpected_for_in_of_declarations(count: usize, span: Span) -> Diagnostic {
     diagnostic(
         ErrorCategory::Invariant,
         format!("Expected only one declaration in for-in/of init, got {count}"),
@@ -2118,7 +2060,7 @@ pub fn unexpected_for_in_of_declarations(count: usize, span: Span) -> OxcDiagnos
 }
 
 #[cold]
-pub fn unsupported_non_trivial_init(context_name: &str, span: Option<Span>) -> OxcDiagnostic {
+pub fn unsupported_non_trivial_init(context_name: &str, span: Option<Span>) -> Diagnostic {
     diagnostic(ErrorCategory::Todo, format!("Support non-trivial {context_name} inits"))
         .with_labels(
             span.map(|span| span.primary_label(format!("Non-trivial {context_name} initializer"))),
@@ -2129,7 +2071,7 @@ pub fn unsupported_non_trivial_init(context_name: &str, span: Option<Span>) -> O
 pub fn static_component_during_render(
     component_span: Option<Span>,
     creation_span: Option<Span>,
-) -> OxcDiagnostic {
+) -> Diagnostic {
     diagnostic(ErrorCategory::StaticComponents, "Cannot create components during render")
         .with_help(
             "Components created during render will reset their state each time they are created. Declare components outside of render",
@@ -2148,7 +2090,7 @@ pub fn known_mutable_function(
     variable_name: &str,
     function_span: Option<Span>,
     value_span: Option<Span>,
-) -> OxcDiagnostic {
+) -> Diagnostic {
     let mut diagnostic = diagnostic(
         ErrorCategory::Immutability,
         "Cannot modify local variables after render completes",
@@ -2192,14 +2134,14 @@ fn diagnostic_with_help_and_label(
     help: &'static str,
     span: Option<Span>,
     label: &'static str,
-) -> OxcDiagnostic {
+) -> Diagnostic {
     diagnostic(category, message)
         .with_help(help)
         .with_labels(span.map(|span| span.primary_label(label)))
 }
 
 #[cold]
-pub fn set_state_in_use_memo(span: Option<Span>) -> OxcDiagnostic {
+pub fn set_state_in_use_memo(span: Option<Span>) -> Diagnostic {
     diagnostic_with_help_and_label(
         ErrorCategory::RenderSetState,
         "Calling setState from useMemo may trigger an infinite loop",
@@ -2210,7 +2152,7 @@ pub fn set_state_in_use_memo(span: Option<Span>) -> OxcDiagnostic {
 }
 
 #[cold]
-pub fn set_state_in_render_with_keyed_state(span: Option<Span>) -> OxcDiagnostic {
+pub fn set_state_in_render_with_keyed_state(span: Option<Span>) -> Diagnostic {
     diagnostic_with_help_and_label(
         ErrorCategory::RenderSetState,
         "Cannot call setState during render",
@@ -2223,7 +2165,7 @@ pub fn set_state_in_render_with_keyed_state(span: Option<Span>) -> OxcDiagnostic
 }
 
 #[cold]
-pub fn set_state_in_render(span: Option<Span>) -> OxcDiagnostic {
+pub fn set_state_in_render(span: Option<Span>) -> Diagnostic {
     diagnostic_with_help_and_label(
         ErrorCategory::RenderSetState,
         "Cannot call setState during render",
@@ -2236,7 +2178,7 @@ pub fn set_state_in_render(span: Option<Span>) -> OxcDiagnostic {
 }
 
 #[cold]
-pub fn unused_use_memo(span: Span) -> OxcDiagnostic {
+pub fn unused_use_memo(span: Span) -> Diagnostic {
     diagnostic(ErrorCategory::VoidUseMemo, "useMemo() result is unused")
         .with_help(
             "This useMemo() value is unused. useMemo() is for computing and caching values, not for arbitrary side effects",
@@ -2245,7 +2187,7 @@ pub fn unused_use_memo(span: Span) -> OxcDiagnostic {
 }
 
 #[cold]
-pub fn use_memo_callback_parameters(span: Option<Span>) -> OxcDiagnostic {
+pub fn use_memo_callback_parameters(span: Option<Span>) -> Diagnostic {
     diagnostic_with_help_and_label(
         ErrorCategory::UseMemo,
         "useMemo() callbacks may not accept parameters",
@@ -2256,7 +2198,7 @@ pub fn use_memo_callback_parameters(span: Option<Span>) -> OxcDiagnostic {
 }
 
 #[cold]
-pub fn async_or_generator_use_memo(span: Option<Span>) -> OxcDiagnostic {
+pub fn async_or_generator_use_memo(span: Option<Span>) -> Diagnostic {
     diagnostic_with_help_and_label(
         ErrorCategory::UseMemo,
         "useMemo() callbacks may not be async or generator functions",
@@ -2267,7 +2209,7 @@ pub fn async_or_generator_use_memo(span: Option<Span>) -> OxcDiagnostic {
 }
 
 #[cold]
-pub fn use_memo_no_return(span: Option<Span>) -> OxcDiagnostic {
+pub fn use_memo_no_return(span: Option<Span>) -> Diagnostic {
     diagnostic_with_help_and_label(
         ErrorCategory::VoidUseMemo,
         "useMemo() callbacks must return a value",
@@ -2281,7 +2223,7 @@ pub fn use_memo_no_return(span: Option<Span>) -> OxcDiagnostic {
 pub fn use_memo_reassigns_outer_variable(
     span: Option<Span>,
     origin_span: Option<Span>,
-) -> OxcDiagnostic {
+) -> Diagnostic {
     let mut diagnostic = diagnostic_with_help_and_label(
         ErrorCategory::UseMemo,
         "useMemo() callbacks may not reassign variables declared outside of the callback",
@@ -2303,24 +2245,24 @@ const REF_ACCESS_HELP: &str = "React refs are values that are not needed for ren
     not to update as expected";
 
 #[cold]
-fn ref_access(span: Option<Span>, label: &'static str) -> OxcDiagnostic {
+fn ref_access(span: Option<Span>, label: &'static str) -> Diagnostic {
     diagnostic(ErrorCategory::Refs, "Cannot access refs during render")
         .with_help(REF_ACCESS_HELP)
         .with_labels(span.map(|span| span.primary_label(label)))
 }
 
 #[cold]
-pub fn ref_value_access(span: Option<Span>) -> OxcDiagnostic {
+pub fn ref_value_access(span: Option<Span>) -> Diagnostic {
     ref_access(span, "Cannot access ref value during render")
 }
 
 #[cold]
-pub fn ref_passed_to_function(span: Option<Span>) -> OxcDiagnostic {
+pub fn ref_passed_to_function(span: Option<Span>) -> Diagnostic {
     ref_access(span, "Passing a ref to a function may read its value during render")
 }
 
 #[cold]
-pub fn ref_update(span: Option<Span>, ref_span: Option<Span>) -> OxcDiagnostic {
+pub fn ref_update(span: Option<Span>, ref_span: Option<Span>) -> Diagnostic {
     let ref_value_span = match (span, ref_span) {
         (Some(span), Some(ref_span)) if span.start == ref_span.start && ref_span.end < span.end => {
             Some(Span::new(ref_span.end, span.end))
@@ -2341,7 +2283,7 @@ pub fn ref_update(span: Option<Span>, ref_span: Option<Span>) -> OxcDiagnostic {
 }
 
 #[cold]
-pub fn function_accesses_ref(span: Option<Span>, ref_access_span: Option<Span>) -> OxcDiagnostic {
+pub fn function_accesses_ref(span: Option<Span>, ref_access_span: Option<Span>) -> Diagnostic {
     let mut diagnostic = ref_access(span, "This function accesses a ref value");
     diagnostic.labels.extend(
         ref_access_span
@@ -2356,7 +2298,7 @@ pub fn set_state_in_effect(
     span: Option<Span>,
     effect_span: Option<Span>,
     verbose: bool,
-) -> OxcDiagnostic {
+) -> Diagnostic {
     let help = if verbose {
         "Effects are intended to synchronize state between React and external systems. \
          Calling setState synchronously causes cascading renders that hurt performance.\n\n\
@@ -2390,7 +2332,7 @@ pub fn set_state_in_effect(
 }
 
 #[cold]
-pub fn preserve_memo_mutated_dependency(span: Option<Span>) -> OxcDiagnostic {
+pub fn preserve_memo_mutated_dependency(span: Option<Span>) -> Diagnostic {
     diagnostic(ErrorCategory::PreserveManualMemo, "Existing memoization could not be preserved")
         .with_help(
             "React Compiler has skipped optimizing this component because the existing manual memoization could not be preserved. \
@@ -2403,7 +2345,7 @@ pub fn preserve_memo_mutated_dependency(span: Option<Span>) -> OxcDiagnostic {
 pub fn preserve_memo_unmemoized(
     span: Option<Span>,
     callback_start_span: Option<Span>,
-) -> OxcDiagnostic {
+) -> Diagnostic {
     let mut diagnostic =
         diagnostic(ErrorCategory::PreserveManualMemo, "Existing memoization could not be preserved")
         .with_help(
@@ -2429,7 +2371,7 @@ pub fn preserve_memo_inferred_dependencies(
     dependency_list_span: Option<Span>,
     inferred_dependency_span: Option<Span>,
     fallback_span: Option<Span>,
-) -> OxcDiagnostic {
+) -> Diagnostic {
     let mut diagnostic = diagnostic(
         ErrorCategory::PreserveManualMemo,
         "Existing memoization could not be preserved",
@@ -2452,7 +2394,7 @@ pub fn preserve_memo_inferred_dependencies(
 }
 
 #[cold]
-pub fn jsx_in_try(span: Option<Span>) -> OxcDiagnostic {
+pub fn jsx_in_try(span: Option<Span>) -> Diagnostic {
     diagnostic(ErrorCategory::ErrorBoundaries, "Avoid constructing JSX within try/catch")
         .with_help(
             "React does not immediately render components when JSX is constructed, so rendering errors will not be caught by the try/catch. Wrap the component in an error boundary instead",
@@ -2466,7 +2408,7 @@ pub fn inconsistent_context_variable(
     kind: impl Display,
     previous_kind: impl Display,
     span: Option<Span>,
-) -> OxcDiagnostic {
+) -> Diagnostic {
     diagnostic(
         ErrorCategory::Invariant,
         "Expected all references to a variable to be consistently local or context references",
@@ -2482,7 +2424,7 @@ pub fn reassigned_after_render(
     variable: &str,
     reassignment_span: Option<Span>,
     declaration_span: Option<Span>,
-) -> OxcDiagnostic {
+) -> Diagnostic {
     let mut diagnostic =
         diagnostic(ErrorCategory::Immutability, "Cannot reassign variable after render completes")
             .with_help(format!(
@@ -2505,7 +2447,7 @@ pub fn reassigned_in_async_function(
     variable: &str,
     reassignment_span: Option<Span>,
     declaration_span: Option<Span>,
-) -> OxcDiagnostic {
+) -> Diagnostic {
     let mut diagnostic =
         diagnostic(ErrorCategory::Immutability, "Cannot reassign variable in async function")
             .with_help(
@@ -2526,7 +2468,7 @@ pub fn reassigned_in_async_function(
 }
 
 #[cold]
-pub fn derived_state_in_effect(description: String, span: Option<Span>) -> OxcDiagnostic {
+pub fn derived_state_in_effect(description: String, span: Option<Span>) -> Diagnostic {
     diagnostic(
         ErrorCategory::EffectDerivationsOfState,
         "You might not need an effect. Derive values in render, not effects.",
@@ -2544,7 +2486,7 @@ pub fn derived_state_in_effect_from_dependencies(
     description: String,
     span: Option<Span>,
     dependency_spans: impl IntoIterator<Item = Span>,
-) -> OxcDiagnostic {
+) -> Diagnostic {
     let mut diagnostic = diagnostic(
         ErrorCategory::EffectDerivationsOfState,
         "Values derived from props and state should be calculated during render, not in an effect",
@@ -2567,7 +2509,7 @@ pub fn derived_state_in_effect_from_dependencies(
 }
 
 #[cold]
-pub fn uninitialized_value(description: String, span: Option<Span>) -> OxcDiagnostic {
+pub fn uninitialized_value(description: String, span: Option<Span>) -> Diagnostic {
     diagnostic(
         ErrorCategory::Invariant,
         "[InferMutationAliasingEffects] Expected value kind to be initialized",
@@ -2583,7 +2525,7 @@ pub fn immutable_value(
     mutation_span: Option<Span>,
     declaration_span: Option<Span>,
     is_assigning_current_property: bool,
-) -> OxcDiagnostic {
+) -> Diagnostic {
     let help = if is_assigning_current_property {
         format!(
             "{}\n\nHint: If this value is a Ref (value returned by `useRef()`), rename the variable to end in \"Ref\".",
@@ -2606,7 +2548,7 @@ pub fn immutable_value(
 }
 
 #[cold]
-pub fn incompatible_library(reason: impl AsRef<str>, span: Option<Span>) -> OxcDiagnostic {
+pub fn incompatible_library(reason: impl AsRef<str>, span: Option<Span>) -> Diagnostic {
     diagnostic(ErrorCategory::IncompatibleLibrary, "Use of incompatible library")
         .with_help(
             "This API returns functions which cannot be memoized without leading to stale UI. \
@@ -2622,7 +2564,7 @@ pub fn variable_accessed_before_declaration(
     variable: Option<&str>,
     access_span: Option<Span>,
     declaration_span: Option<Span>,
-) -> OxcDiagnostic {
+) -> Diagnostic {
     let help_name = variable.unwrap_or("This variable");
     let label_name = variable.unwrap_or("variable");
     let mut diagnostic = diagnostic(
@@ -2642,7 +2584,7 @@ pub fn variable_accessed_before_declaration(
 }
 
 #[cold]
-pub fn global_reassignment(variable: &str, span: Option<Span>) -> OxcDiagnostic {
+pub fn global_reassignment(variable: &str, span: Option<Span>) -> Diagnostic {
     diagnostic(
         ErrorCategory::Globals,
         "Cannot reassign variables declared outside of the component/hook",
@@ -2654,7 +2596,7 @@ pub fn global_reassignment(variable: &str, span: Option<Span>) -> OxcDiagnostic 
 }
 
 #[cold]
-pub fn impure_function(name: Option<&str>, span: Option<Span>) -> OxcDiagnostic {
+pub fn impure_function(name: Option<&str>, span: Option<Span>) -> Diagnostic {
     let prefix = name.map_or_else(String::new, |name| format!("`{name}` is an impure function. "));
     diagnostic(ErrorCategory::Purity, "Cannot call impure function during render")
         .with_help(format!(
@@ -2663,12 +2605,12 @@ pub fn impure_function(name: Option<&str>, span: Option<Span>) -> OxcDiagnostic 
         .with_labels(span.map(|span| span.primary_label("Cannot call impure function")))
 }
 
-pub fn is_unexpected_error(diagnostic: &OxcDiagnostic) -> bool {
-    ErrorCategory::Invariant.matches(diagnostic) && diagnostic.message == "unexpected error"
+pub fn is_unexpected_error(diagnostic: &CompilerDiagnostic) -> bool {
+    diagnostic.category == ErrorCategory::Invariant && diagnostic.message == "unexpected error"
 }
 
 #[cold]
-pub fn pipeline_error(span: Option<Span>) -> OxcDiagnostic {
+pub fn pipeline_error(span: Option<Span>) -> Diagnostic {
     diagnostic(ErrorCategory::Invariant, "Unexpected pipeline error")
         .with_help(
             "Please report this internal React Compiler error to Oxc with a minimal reproduction",
@@ -2687,35 +2629,22 @@ pub struct LintDiagnostic {
     pub diagnostic: OxcDiagnostic,
 }
 
-/// Pair a compiler diagnostic with the category in its structured error code.
-pub(crate) fn categorize(diagnostic: OxcDiagnostic) -> LintDiagnostic {
-    let category = diagnostic
-        .code
-        .scope
-        .as_deref()
-        .filter(|scope| *scope == ErrorCategory::CODE_SCOPE)
-        .and_then(|_| diagnostic.code.number.as_deref())
-        .and_then(ErrorCategory::from_name);
-    debug_assert!(category.is_some(), "missing React Compiler diagnostic category");
-    LintDiagnostic { category: category.unwrap_or(ErrorCategory::Invariant), diagnostic }
-}
-
 /// Whether any diagnostic is an error at the TS compiler's *internal*
 /// severity, which decides `panicThreshold: critical_errors`. Internal and
 /// displayed severity agree except for `PreserveManualMemo`, which displays
 /// as an error but is internally a warning (it must not trigger the panic
 /// threshold).
-pub fn has_critical_errors(diagnostics: &[OxcDiagnostic]) -> bool {
-    diagnostics
-        .iter()
-        .any(|d| d.severity == Severity::Error && !ErrorCategory::PreserveManualMemo.matches(d))
+pub fn has_critical_errors(diagnostics: &[Diagnostic]) -> bool {
+    diagnostics.iter().any(|d| {
+        d.category.severity() == Severity::Error && d.category != ErrorCategory::PreserveManualMemo
+    })
 }
 
 /// Whether diagnostics should abort compilation for the configured panic threshold.
 ///
 /// Config errors are always fatal, matching the upstream compiler.
-pub fn should_panic(diagnostics: &[OxcDiagnostic], panic_threshold: PanicThreshold) -> bool {
-    diagnostics.iter().any(|d| ErrorCategory::Config.matches(d))
+pub fn should_panic(diagnostics: &[Diagnostic], panic_threshold: PanicThreshold) -> bool {
+    diagnostics.iter().any(|d| d.category == ErrorCategory::Config)
         || match panic_threshold {
             PanicThreshold::AllErrors => true,
             PanicThreshold::CriticalErrors => has_critical_errors(diagnostics),
@@ -2728,10 +2657,10 @@ pub fn should_panic(diagnostics: &[OxcDiagnostic], panic_threshold: PanicThresho
 /// no source location of its own.
 #[cold]
 pub fn with_fallback_label(
-    diagnostic: &OxcDiagnostic,
+    diagnostic: &CompilerDiagnostic,
     fallback_span: Option<Span>,
-) -> OxcDiagnostic {
-    let mut diagnostic = diagnostic.clone();
+) -> Diagnostic {
+    let mut diagnostic = Box::new(diagnostic.clone());
     if diagnostic.labels.is_empty() {
         match fallback_span {
             Some(span) => {
@@ -2741,10 +2670,16 @@ pub fn with_fallback_label(
             None => diagnostic,
         }
     } else {
-        if !diagnostic.labels.iter().any(LabeledSpan::primary) {
-            diagnostic.labels[0] = primary_label(diagnostic.labels[0].clone());
-        }
+        ensure_primary(&mut diagnostic.labels);
         diagnostic
+    }
+}
+
+pub(crate) fn ensure_primary(labels: &mut [LabeledSpan]) {
+    if !labels.iter().any(LabeledSpan::primary)
+        && let Some(first) = labels.first_mut()
+    {
+        *first = primary_label(first.clone());
     }
 }
 
@@ -2782,7 +2717,7 @@ mod tests {
         ];
 
         for category in categories {
-            let diagnostic = diagnostic(category, "Example diagnostic");
+            let diagnostic = diagnostic(category, "Example diagnostic").into_oxc();
             assert_eq!(diagnostic.message, "Example diagnostic");
             assert!(category.matches(&diagnostic));
             assert!(diagnostic.help.is_some());
@@ -2800,7 +2735,7 @@ mod tests {
             "Hooks must always be called in a consistent order and may not be called conditionally"
         );
         assert!(!diagnostic.message.contains("http"));
-        assert!(!diagnostic.help.as_deref().unwrap().contains("http"));
+        assert!(!diagnostic.help().contains("http"));
         assert_eq!(diagnostic.labels.len(), 1);
         assert!(diagnostic.labels[0].primary());
         assert_eq!(diagnostic.labels[0].label(), Some("This Hook is called conditionally"));
@@ -2856,7 +2791,7 @@ mod tests {
     }
 
     #[test]
-    fn unexpected_error_uses_structured_category() {
+    fn unexpected_error_checks_category_and_message() {
         assert!(is_unexpected_error(&diagnostic(ErrorCategory::Invariant, "unexpected error")));
         assert!(!is_unexpected_error(&diagnostic(ErrorCategory::Syntax, "unexpected error")));
     }

@@ -1,12 +1,11 @@
 use cow_utils::CowUtils;
 use rustc_hash::FxHashMap;
 
-use oxc_diagnostics::OxcDiagnostic;
 use oxc_span::Span;
 use oxc_str::Ident;
 
 use crate::{
-    diagnostics,
+    diagnostics::{self, Diagnostic},
     react_compiler_hir::{
         HirFunction, IdentifierId, InstructionValue, PropertyLiteral, environment::Environment,
     },
@@ -18,7 +17,7 @@ use crate::{
 pub fn validate_no_capitalized_calls(
     func: &HirFunction,
     env: &mut Environment,
-) -> Result<(), OxcDiagnostic> {
+) -> Result<(), Diagnostic> {
     let mut capital_load_globals: FxHashMap<IdentifierId, Ident> = FxHashMap::default();
     let mut capitalized_properties: FxHashMap<IdentifierId, (Ident, Option<Span>)> =
         FxHashMap::default();

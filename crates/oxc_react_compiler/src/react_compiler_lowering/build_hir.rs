@@ -3,14 +3,13 @@ use rustc_hash::FxHashSet;
 use oxc_allocator::{Allocator, ArenaVec, CloneIn};
 use oxc_ast::{ast as oxc, ast::BinaryOperator};
 use oxc_ast_visit::Visit;
-use oxc_diagnostics::OxcDiagnostic;
 use oxc_ecmascript::BoundNames;
 use oxc_span::{GetSpan, Span};
 use oxc_str::{Ident, JSChar, JSStr, JSStrBuilder, Str, format_ident, static_ident};
 use oxc_syntax::xml_entities::{decode_entities, decode_entity};
 
 use crate::{
-    diagnostics,
+    diagnostics::{self, Diagnostic},
     react_compiler_hir::{
         environment::{Environment, OutputMode},
         *,
@@ -28,7 +27,7 @@ use crate::{
 fn validate_ts_this_parameter(
     scope: &ScopeResolver<'_>,
     function_scope: ScopeId,
-) -> Result<(), OxcDiagnostic> {
+) -> Result<(), Diagnostic> {
     let Some(symbol_id) = scope.get_binding(function_scope, "this") else {
         return Ok(());
     };
@@ -56,7 +55,7 @@ fn promote_temporary(builder: &mut HirBuilder<'_, '_>, identifier_id: Identifier
 fn lower_value_to_temporary<'a>(
     builder: &mut HirBuilder<'a, '_>,
     value: InstructionValue<'a>,
-) -> Result<Place, OxcDiagnostic> {
+) -> Result<Place, Diagnostic> {
     // Optimization: if loading an unnamed temporary, skip creating a new instruction
     if let InstructionValue::LoadLocal { ref place, .. } = value {
         let ident = &builder.environment().identifiers[place.identifier];
@@ -79,7 +78,7 @@ fn lower_value_to_temporary<'a>(
 fn lower_expression_to_temporary<'a>(
     builder: &mut HirBuilder<'a, '_>,
     expr: &oxc::Expression<'a>,
-) -> Result<Place, OxcDiagnostic> {
+) -> Result<Place, Diagnostic> {
     let value = lower_expression(builder, expr)?;
     lower_value_to_temporary(builder, value)
 }
@@ -166,7 +165,7 @@ fn lower_finally_block<'a>(
     builder: &mut HirBuilder<'a, '_>,
     try_stmt: &oxc::TryStatement<'a>,
     parent_scope: Option<ScopeId>,
-) -> Result<(), OxcDiagnostic> {
+) -> Result<(), Diagnostic> {
     if let Some(finalizer) = &try_stmt.finalizer {
         lower_block_statement(builder, &finalizer.body, finalizer.scope_id.get(), parent_scope)?;
     }
@@ -178,7 +177,7 @@ fn lower_block_statement<'a>(
     statements: &[oxc::Statement<'a>],
     block_scope: Option<ScopeId>,
     parent_scope: Option<ScopeId>,
-) -> Result<(), OxcDiagnostic> {
+) -> Result<(), Diagnostic> {
     lower_block_statement_inner(builder, statements, block_scope, None, parent_scope)?;
     Ok(())
 }
@@ -187,7 +186,7 @@ fn lower_block_statement_with_scope<'a>(
     builder: &mut HirBuilder<'a, '_>,
     statements: &[oxc::Statement<'a>],
     scope_override: ScopeId,
-) -> Result<(), OxcDiagnostic> {
+) -> Result<(), Diagnostic> {
     lower_block_statement_inner(builder, statements, None, Some(scope_override), None)?;
     Ok(())
 }
@@ -198,7 +197,7 @@ fn lower_block_statement_inner<'a>(
     block_scope: Option<ScopeId>,
     scope_override: Option<ScopeId>,
     parent_scope: Option<ScopeId>,
-) -> Result<(), OxcDiagnostic> {
+) -> Result<(), Diagnostic> {
     use crate::scope::BindingKind as AstBindingKind;
 
     // Look up the block's scope to identify hoistable bindings. Use the scope
@@ -479,7 +478,7 @@ enum FunctionBody<'b, 'a> {
     Expression(&'b oxc::Expression<'a>),
 }
 
-type LowerInnerResult<'a> = Result<HirFunction<'a>, OxcDiagnostic>;
+type LowerInnerResult<'a> = Result<HirFunction<'a>, Diagnostic>;
 
 /// Main entry point: lower a function AST node into HIR.
 ///
@@ -488,7 +487,7 @@ pub fn lower<'a>(
     func: &FunctionNode<'_, 'a>,
     scope: &ScopeResolver<'_>,
     env: &mut Environment<'a>,
-) -> Result<HirFunction<'a>, OxcDiagnostic> {
+) -> Result<HirFunction<'a>, Diagnostic> {
     // Extract params, body, generator, is_async, span, scope_id, and the AST function's own id
     // Note: `id` param may include inferred names (e.g., from `const Foo = () => {}`),
     // but the HIR function's `id` field should only include the function's own AST id
@@ -847,7 +846,7 @@ fn lower_identifier<'a>(
     name: Ident<'a>,
     span: Span,
     symbol: Option<SymbolId>,
-) -> Result<Place, OxcDiagnostic> {
+) -> Result<Place, Diagnostic> {
     let binding = builder.resolve_identifier(name, span, symbol)?;
     match binding {
         VariableBinding::Identifier { identifier, .. } => {
@@ -916,7 +915,7 @@ struct LoweredMemberExpression<'a> {
 fn lower_member_expression<'a>(
     builder: &mut HirBuilder<'a, '_>,
     member: &oxc::MemberExpression<'a>,
-) -> Result<LoweredMemberExpression<'a>, OxcDiagnostic> {
+) -> Result<LoweredMemberExpression<'a>, Diagnostic> {
     lower_member_expression_impl(builder, member, None)
 }
 
@@ -932,7 +931,7 @@ const MAX_MEMBER_CHAIN_LENGTH: usize = 500;
 fn lower_member_object<'a>(
     builder: &mut HirBuilder<'a, '_>,
     member: &oxc::MemberExpression<'a>,
-) -> Result<Place, OxcDiagnostic> {
+) -> Result<Place, Diagnostic> {
     let mut chain = Vec::new();
     let mut object = member.object();
     while let Some(inner) = object.as_member_expression() {
@@ -957,7 +956,7 @@ fn lower_member_expression_impl<'a>(
     builder: &mut HirBuilder<'a, '_>,
     member: &oxc::MemberExpression<'a>,
     lowered_object: Option<Place>,
-) -> Result<LoweredMemberExpression<'a>, OxcDiagnostic> {
+) -> Result<LoweredMemberExpression<'a>, Diagnostic> {
     let object = match lowered_object {
         Some(object) => object,
         None => lower_member_object(builder, member)?,
@@ -1044,7 +1043,7 @@ fn template_quasi_from_oxc<'a>(q: &oxc::TemplateElement<'a>) -> TemplateQuasi<'a
 fn lower_import_keyword_to_temporary(
     builder: &mut HirBuilder<'_, '_>,
     span: &Option<Span>,
-) -> Result<Place, OxcDiagnostic> {
+) -> Result<Place, Diagnostic> {
     builder.record_error(
         diagnostics::todo_build_hir_lower_expression_handle_import_expressions(*span),
     )?;
@@ -1060,7 +1059,7 @@ fn lower_import_keyword_to_temporary(
 fn lower_private_name_to_temporary(
     builder: &mut HirBuilder<'_, '_>,
     span: oxc_span::Span,
-) -> Result<Place, OxcDiagnostic> {
+) -> Result<Place, Diagnostic> {
     let span = Some(span);
     builder.record_error(
         diagnostics::todo_build_hir_lower_expression_handle_private_name_expressions(span),
@@ -1116,7 +1115,7 @@ fn lower_type_cast_expression<'a>(
     expression: &oxc::Expression<'a>,
     type_annotation: &oxc::TSType<'a>,
     cast: fn(&'a oxc::TSType<'a>) -> TypeCast<'a>,
-) -> Result<InstructionValue<'a>, OxcDiagnostic> {
+) -> Result<InstructionValue<'a>, Diagnostic> {
     let span = Some(span);
     let value = lower_expression_to_temporary(builder, expression)?;
     // `lower_ts_type` allocates a type var (via `make_type`); keep the call for
@@ -1137,7 +1136,7 @@ fn bind_temporary(
     kind: InstructionKind,
     value: Place,
     span: Option<Span>,
-) -> Result<Place, OxcDiagnostic> {
+) -> Result<Place, Diagnostic> {
     let binding = build_temporary_place(builder, span);
     promote_temporary(builder, binding.identifier);
     lower_value_to_temporary(
@@ -1159,7 +1158,7 @@ fn lower_reused_operand<'a>(
     builder: &mut HirBuilder<'a, '_>,
     expr: &oxc::Expression<'a>,
     capture_identifiers: bool,
-) -> Result<Place, OxcDiagnostic> {
+) -> Result<Place, Diagnostic> {
     let value = lower_expression_to_temporary(builder, expr)?;
     let is_literal = matches!(
         expr,
@@ -1182,7 +1181,7 @@ fn lower_reused_operand<'a>(
 fn lower_member_expression_for_update<'a>(
     builder: &mut HirBuilder<'a, '_>,
     target: &oxc::MemberExpression<'a>,
-) -> Result<LoweredMemberExpression<'a>, OxcDiagnostic> {
+) -> Result<LoweredMemberExpression<'a>, Diagnostic> {
     lower_member_expression_for_read_write(builder, target, false)
 }
 
@@ -1192,7 +1191,7 @@ fn lower_member_expression_for_update<'a>(
 fn lower_member_expression_for_logical_assignment<'a>(
     builder: &mut HirBuilder<'a, '_>,
     target: &oxc::MemberExpression<'a>,
-) -> Result<LoweredMemberExpression<'a>, OxcDiagnostic> {
+) -> Result<LoweredMemberExpression<'a>, Diagnostic> {
     lower_member_expression_for_read_write(builder, target, true)
 }
 
@@ -1200,7 +1199,7 @@ fn lower_member_expression_for_read_write<'a>(
     builder: &mut HirBuilder<'a, '_>,
     target: &oxc::MemberExpression<'a>,
     capture_identifiers: bool,
-) -> Result<LoweredMemberExpression<'a>, OxcDiagnostic> {
+) -> Result<LoweredMemberExpression<'a>, Diagnostic> {
     match target {
         oxc::MemberExpression::StaticMemberExpression(m) => {
             let span = Some(m.span);
@@ -1275,7 +1274,7 @@ fn lower_member_expression_for_read_write<'a>(
 fn lower_arguments<'a>(
     builder: &mut HirBuilder<'a, '_>,
     args: &[oxc::Argument<'a>],
-) -> Result<ArenaVec<'a, PlaceOrSpread>, OxcDiagnostic> {
+) -> Result<ArenaVec<'a, PlaceOrSpread>, Diagnostic> {
     let alloc = builder.environment().allocator;
     let mut result = ArenaVec::new_in(&alloc);
     for arg in args {
@@ -1310,7 +1309,7 @@ fn lower_identifier_for_assignment<'a>(
     kind: InstructionKind,
     name: Ident<'a>,
     symbol: Option<SymbolId>,
-) -> Result<Option<IdentifierForAssignment<'a>>, OxcDiagnostic> {
+) -> Result<Option<IdentifierForAssignment<'a>>, Diagnostic> {
     let mut binding = builder.resolve_identifier(name, ident_span, symbol)?;
     if !matches!(binding, VariableBinding::Identifier { .. })
         && kind != InstructionKind::Reassign
@@ -1402,7 +1401,7 @@ fn lower_binding_assignment<'a>(
     target: &oxc::BindingPattern<'a>,
     value: Place,
     assignment_style: AssignmentStyle,
-) -> Result<Option<Place>, OxcDiagnostic> {
+) -> Result<Option<Place>, Diagnostic> {
     match target {
         oxc::BindingPattern::BindingIdentifier(id) => {
             let result = lower_identifier_for_assignment(
@@ -1773,7 +1772,7 @@ fn lower_default_to_temp<'a>(
     pat_span: Span,
     default: &oxc::Expression<'a>,
     value: Place,
-) -> Result<Place, OxcDiagnostic> {
+) -> Result<Place, Diagnostic> {
     let temp = build_temporary_place(builder, Some(pat_span));
 
     let test_block = builder.reserve(BlockKind::Value);
@@ -1862,7 +1861,7 @@ fn lower_identifier_assignment_target<'a>(
     kind: InstructionKind,
     id: &oxc::IdentifierReference<'a>,
     value: Place,
-) -> Result<Option<Place>, OxcDiagnostic> {
+) -> Result<Option<Place>, Diagnostic> {
     let result = lower_identifier_for_assignment(
         builder,
         span,
@@ -1925,7 +1924,7 @@ fn lower_member_assignment_target<'a>(
     kind: InstructionKind,
     target: &oxc::MemberExpression<'a>,
     value: Place,
-) -> Result<Option<Place>, OxcDiagnostic> {
+) -> Result<Option<Place>, Diagnostic> {
     // MemberExpression may only appear in an assignment expression (Reassign).
     if kind != InstructionKind::Reassign {
         builder.record_error(
@@ -2001,7 +2000,7 @@ fn lower_member_assignment_target<'a>(
 fn assignment_target_is_local_identifier<'a>(
     builder: &mut HirBuilder<'a, '_>,
     maybe: &oxc::AssignmentTargetMaybeDefault<'a>,
-) -> Result<bool, OxcDiagnostic> {
+) -> Result<bool, Diagnostic> {
     match maybe {
         oxc::AssignmentTargetMaybeDefault::AssignmentTargetIdentifier(id) => {
             if builder.is_context_identifier(builder.scope().resolve_reference(id)) {
@@ -2023,7 +2022,7 @@ fn lower_typed_assignment_target_expression<'a>(
     kind: InstructionKind,
     expression: &oxc::Expression<'a>,
     value: Place,
-) -> Result<Option<Place>, OxcDiagnostic> {
+) -> Result<Option<Place>, Diagnostic> {
     let expression = expression.get_inner_expression();
     if let Some(member) = expression.as_member_expression() {
         return lower_member_assignment_target(builder, span, kind, member, value);
@@ -2087,7 +2086,7 @@ fn lower_assignment_target<'a>(
     target: &oxc::AssignmentTarget<'a>,
     value: Place,
     assignment_style: AssignmentStyle,
-) -> Result<Option<Place>, OxcDiagnostic> {
+) -> Result<Option<Place>, Diagnostic> {
     match target {
         oxc::AssignmentTarget::AssignmentTargetIdentifier(id) => {
             lower_identifier_assignment_target(builder, span, kind, id, value)
@@ -2585,7 +2584,7 @@ fn lower_identifier_followup_store<'a>(
     kind: InstructionKind,
     id: &oxc::IdentifierReference<'a>,
     value: Place,
-) -> Result<Option<Place>, OxcDiagnostic> {
+) -> Result<Option<Place>, Diagnostic> {
     let result = lower_identifier_for_assignment(
         builder,
         span,
@@ -2637,7 +2636,7 @@ fn lower_followup_target<'a>(
     target: FollowupTarget<'_, 'a>,
     value: Place,
     assignment_style: AssignmentStyle,
-) -> Result<Option<Place>, OxcDiagnostic> {
+) -> Result<Option<Place>, Diagnostic> {
     match target {
         FollowupTarget::Target(t) => {
             lower_assignment_target(builder, t.span(), kind, t, value, assignment_style)
@@ -2669,7 +2668,7 @@ fn lower_assignment_target_maybe_default<'a>(
     maybe: &oxc::AssignmentTargetMaybeDefault<'a>,
     value: Place,
     assignment_style: AssignmentStyle,
-) -> Result<Option<Place>, OxcDiagnostic> {
+) -> Result<Option<Place>, Diagnostic> {
     match maybe {
         oxc::AssignmentTargetMaybeDefault::AssignmentTargetWithDefault(with_default) => {
             lower_assignment_target_default(
@@ -2700,7 +2699,7 @@ fn lower_assignment_target_default<'a>(
     binding: FollowupBinding<'_, 'a>,
     value: Place,
     assignment_style: AssignmentStyle,
-) -> Result<Option<Place>, OxcDiagnostic> {
+) -> Result<Option<Place>, Diagnostic> {
     let temp = build_temporary_place(builder, Some(span));
 
     let test_block = builder.reserve(BlockKind::Value);
@@ -2828,7 +2827,7 @@ fn expr_contains_optional(expr: &oxc::Expression) -> bool {
 fn lower_chain_expression<'a>(
     builder: &mut HirBuilder<'a, '_>,
     chain: &oxc::ChainExpression<'a>,
-) -> Result<InstructionValue<'a>, OxcDiagnostic> {
+) -> Result<InstructionValue<'a>, Diagnostic> {
     match &chain.expression {
         oxc::ChainElement::CallExpression(call) => {
             lower_optional_call_expression_impl(builder, call, None)
@@ -2861,7 +2860,7 @@ fn lower_chain_expression<'a>(
 fn lower_chain_subexpr<'a>(
     builder: &mut HirBuilder<'a, '_>,
     expr: &oxc::Expression<'a>,
-) -> Result<InstructionValue<'a>, OxcDiagnostic> {
+) -> Result<InstructionValue<'a>, Diagnostic> {
     match expr {
         oxc::Expression::StaticMemberExpression(_)
         | oxc::Expression::ComputedMemberExpression(_)
@@ -2888,7 +2887,7 @@ fn lower_optional_member_expression_impl<'a>(
     builder: &mut HirBuilder<'a, '_>,
     member: &oxc::MemberExpression<'a>,
     parent_alternate: Option<BlockId>,
-) -> Result<(Place, Place), OxcDiagnostic> {
+) -> Result<(Place, Place), Diagnostic> {
     let optional = member.optional();
     let span = Some(member.span());
     let place = build_temporary_place(builder, span);
@@ -3006,7 +3005,7 @@ fn lower_optional_call_expression_impl<'a>(
     builder: &mut HirBuilder<'a, '_>,
     call: &oxc::CallExpression<'a>,
     parent_alternate: Option<BlockId>,
-) -> Result<InstructionValue<'a>, OxcDiagnostic> {
+) -> Result<InstructionValue<'a>, Diagnostic> {
     let span = Some(call.span);
     let place = build_temporary_place(builder, span);
     let continuation_block = builder.reserve(builder.current_block_kind());
@@ -3198,7 +3197,7 @@ fn lower_function_to_value<'a>(
     builder: &mut HirBuilder<'a, '_>,
     func: FunctionNode<'_, 'a>,
     expr_type: FunctionExpressionType,
-) -> Result<InstructionValue<'a>, OxcDiagnostic> {
+) -> Result<InstructionValue<'a>, Diagnostic> {
     let (span, name, name_span) = match func {
         FunctionNode::Arrow(arrow) => (Some(arrow.span), None, None),
         FunctionNode::Function(f) => {
@@ -3221,7 +3220,7 @@ fn lower_function_to_value<'a>(
 fn lower_function<'a>(
     builder: &mut HirBuilder<'a, '_>,
     func: FunctionNode<'_, 'a>,
-) -> Result<LoweredFunction, OxcDiagnostic> {
+) -> Result<LoweredFunction, Diagnostic> {
     // Extract function parts from the AST node
     let (params, body, id, id_span, generator, is_async, func_span) = match func {
         FunctionNode::Arrow(arrow) => {
@@ -3285,7 +3284,7 @@ fn lower_function<'a>(
 fn lower_function_declaration<'a>(
     builder: &mut HirBuilder<'a, '_>,
     func_decl: &oxc::Function<'a>,
-) -> Result<(), OxcDiagnostic> {
+) -> Result<(), Diagnostic> {
     let span = func_decl.span;
 
     let func_name = func_decl.id.as_ref().map(|id| id.name);
@@ -3446,7 +3445,7 @@ fn lower_function_for_object_method<'a>(
     body: &oxc::FunctionBody<'a>,
     generator: bool,
     is_async: bool,
-) -> Result<LoweredFunction, OxcDiagnostic> {
+) -> Result<LoweredFunction, Diagnostic> {
     let func_span = method_span;
 
     let function_scope = func.scope_id.get().unwrap_or_else(|| builder.scope().program_scope());
@@ -3551,7 +3550,7 @@ fn ts_enum_has_captured_reference<'a>(
 fn lower_expression<'a>(
     builder: &mut HirBuilder<'a, '_>,
     expr: &oxc::Expression<'a>,
-) -> Result<InstructionValue<'a>, OxcDiagnostic> {
+) -> Result<InstructionValue<'a>, Diagnostic> {
     match expr {
         oxc::Expression::Identifier(ident) => {
             let span = Some(ident.span);
@@ -4317,7 +4316,7 @@ fn lower_member_assignment_expression<'a>(
     builder: &mut HirBuilder<'a, '_>,
     member: &oxc::MemberExpression<'a>,
     right: &oxc::Expression<'a>,
-) -> Result<InstructionValue<'a>, OxcDiagnostic> {
+) -> Result<InstructionValue<'a>, Diagnostic> {
     let member_span = Some(member.span());
     let temp = match member {
         oxc::MemberExpression::StaticMemberExpression(member) => {
@@ -4384,7 +4383,7 @@ fn lower_member_assignment_expression<'a>(
 fn lower_assignment_expression<'a>(
     builder: &mut HirBuilder<'a, '_>,
     assign: &oxc::AssignmentExpression<'a>,
-) -> Result<InstructionValue<'a>, OxcDiagnostic> {
+) -> Result<InstructionValue<'a>, Diagnostic> {
     let span = Some(assign.span);
 
     if matches!(assign.operator, oxc::AssignmentOperator::Assign) {
@@ -4645,7 +4644,7 @@ fn lower_logical_assignment_expression<'a>(
     builder: &mut HirBuilder<'a, '_>,
     assign: &oxc::AssignmentExpression<'a>,
     operator: oxc::LogicalOperator,
-) -> Result<InstructionValue<'a>, OxcDiagnostic> {
+) -> Result<InstructionValue<'a>, Diagnostic> {
     let span = Some(assign.span);
     let left_span = Some(assign.left.span());
 
@@ -4823,7 +4822,7 @@ fn lower_logical_assignment_expression<'a>(
 fn lower_jsx_element_expr<'a>(
     builder: &mut HirBuilder<'a, '_>,
     jsx_element: &oxc::JSXElement<'a>,
-) -> Result<InstructionValue<'a>, OxcDiagnostic> {
+) -> Result<InstructionValue<'a>, Diagnostic> {
     let span = Some(jsx_element.span);
     let opening_span = Some(jsx_element.opening_element.span);
     let opening_name_span = Some(jsx_element.opening_element.name.span());
@@ -5009,7 +5008,7 @@ fn lower_jsx_element_expr<'a>(
 fn lower_jsx_fragment_expr<'a>(
     builder: &mut HirBuilder<'a, '_>,
     jsx_fragment: &oxc::JSXFragment<'a>,
-) -> Result<InstructionValue<'a>, OxcDiagnostic> {
+) -> Result<InstructionValue<'a>, Diagnostic> {
     let span = Some(jsx_fragment.span);
     let opening_span = Some(jsx_fragment.opening_fragment.span);
     let closing_span = Some(jsx_fragment.closing_fragment.span);
@@ -5037,7 +5036,7 @@ fn lower_jsx_fragment_expr<'a>(
 fn lower_jsx_element_name<'a>(
     builder: &mut HirBuilder<'a, '_>,
     name: &oxc::JSXElementName<'a>,
-) -> Result<JsxTag<'a>, OxcDiagnostic> {
+) -> Result<JsxTag<'a>, Diagnostic> {
     // Lower a simple JSX tag identifier. The parser has already classified the tag as an
     // identifier reference (component) or a plain identifier (builtin), so preserve that
     // distinction instead of inferring it again from the name.
@@ -5047,7 +5046,7 @@ fn lower_jsx_element_name<'a>(
         span: oxc_span::Span,
         symbol: Option<SymbolId>,
         is_reference: bool,
-    ) -> Result<JsxTag<'a>, OxcDiagnostic> {
+    ) -> Result<JsxTag<'a>, Diagnostic> {
         if is_reference {
             // Component tag: resolve as identifier and load
             let place = lower_identifier(builder, tag, span, symbol)?;
@@ -5114,7 +5113,7 @@ fn lower_jsx_element_name<'a>(
 fn lower_jsx_member_expression<'a>(
     builder: &mut HirBuilder<'a, '_>,
     expr: &oxc::JSXMemberExpression<'a>,
-) -> Result<Place, OxcDiagnostic> {
+) -> Result<Place, Diagnostic> {
     // Use the full member expression's span for instruction locs (matching TS: exprPath.node.span)
     let expr_span = Some(expr.span);
     let object = match &expr.object {
@@ -5153,7 +5152,7 @@ fn lower_jsx_member_object_identifier<'a>(
     span: oxc_span::Span,
     symbol: Option<SymbolId>,
     expr_span: &Option<Span>,
-) -> Result<Place, OxcDiagnostic> {
+) -> Result<Place, Diagnostic> {
     let place = lower_identifier(builder, name, span, symbol)?;
     let load_value = if builder.is_context_identifier(symbol) {
         InstructionValue::LoadContext {
@@ -5172,7 +5171,7 @@ fn lower_jsx_member_object_identifier<'a>(
 fn lower_jsx_element<'a>(
     builder: &mut HirBuilder<'a, '_>,
     child: &oxc::JSXChild<'a>,
-) -> Result<Option<Place>, OxcDiagnostic> {
+) -> Result<Option<Place>, Diagnostic> {
     match child {
         oxc::JSXChild::Text(text) => {
             // oxc keeps JSX text raw; decode entities first so the value matches
@@ -5691,7 +5690,7 @@ fn expression_type_name(expr: &oxc::Expression) -> &'static str {
 fn lower_object_method<'a>(
     builder: &mut HirBuilder<'a, '_>,
     method: &oxc::ObjectMethodProperty<'a>,
-) -> Result<Option<ObjectProperty<'a>>, OxcDiagnostic> {
+) -> Result<Option<ObjectProperty<'a>>, Diagnostic> {
     let kind_str = match method.kind {
         oxc::ObjectMethodKind::Method => None,
         oxc::ObjectMethodKind::Get => Some("get"),
@@ -5732,7 +5731,7 @@ fn lower_object_method<'a>(
 fn lower_object_property_key<'a>(
     builder: &mut HirBuilder<'a, '_>,
     key: &oxc::PropertyKey<'a>,
-) -> Result<Option<ObjectPropertyKey<'a>>, OxcDiagnostic> {
+) -> Result<Option<ObjectPropertyKey<'a>>, Diagnostic> {
     match key {
         // `{ ["__proto__"]: v }` defines an own property, while the non-computed
         // `"__proto__": v` sets the prototype, so the key must stay computed.
@@ -5786,7 +5785,7 @@ fn is_static_property_key(key: &oxc::PropertyKey<'_>) -> bool {
 fn lower_reorderable_expression<'a>(
     builder: &mut HirBuilder<'a, '_>,
     expr: &oxc::Expression<'a>,
-) -> Result<Place, OxcDiagnostic> {
+) -> Result<Place, Diagnostic> {
     if !is_reorderable_expression(builder, expr, true) {
         let diagnostic_span = match expr {
             oxc::Expression::FunctionExpression(function) => {
@@ -5966,7 +5965,7 @@ fn lower_statement<'a>(
     stmt: &oxc::Statement<'a>,
     label: Option<Ident<'a>>,
     parent_scope: Option<crate::scope::ScopeId>,
-) -> Result<(), OxcDiagnostic> {
+) -> Result<(), Diagnostic> {
     match stmt {
         oxc::Statement::EmptyStatement(_) => {}
         oxc::Statement::DebuggerStatement(dbg) => {
@@ -6822,7 +6821,7 @@ fn lower_statement<'a>(
 fn lower_variable_declaration<'a>(
     builder: &mut HirBuilder<'a, '_>,
     var_decl: &oxc::VariableDeclaration<'a>,
-) -> Result<(), OxcDiagnostic> {
+) -> Result<(), Diagnostic> {
     use oxc::VariableDeclarationKind as VK;
     if var_decl.declare {
         return Ok(());
@@ -6944,7 +6943,7 @@ fn lower_for_in_of_left<'a>(
     left: &oxc::ForStatementLeft<'a>,
     left_span: Span,
     value: Place,
-) -> Result<Option<Place>, OxcDiagnostic> {
+) -> Result<Option<Place>, Diagnostic> {
     match left {
         oxc::ForStatementLeft::VariableDeclaration(var_decl) => {
             if var_decl.declarations.len() != 1 {

@@ -17,11 +17,10 @@
 
 use smallvec::SmallVec;
 
-use oxc_diagnostics::Diagnostics;
 use oxc_index::IndexSlice;
 
 use crate::{
-    diagnostics,
+    diagnostics::{self, Diagnostics},
     react_compiler_hir::{BlockId, FunctionId, HirFunction, InstructionValue, Terminal},
 };
 

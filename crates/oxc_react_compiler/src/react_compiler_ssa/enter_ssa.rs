@@ -4,10 +4,9 @@ use rustc_hash::{FxHashMap, FxHashSet};
 use smallvec::SmallVec;
 
 use oxc_allocator::{Allocator, ArenaVec};
-use oxc_diagnostics::OxcDiagnostic;
 
 use crate::{
-    diagnostics,
+    diagnostics::{self, Diagnostic},
     react_compiler_hir::{
         dominator::{self, DominatorEulerEntry, ForwardDominatorScratch},
         environment::Environment,
@@ -261,7 +260,7 @@ impl<'a> SSABuilder<'a> {
         &mut self,
         old_place: &Place,
         env: &mut Environment<'a>,
-    ) -> Result<Place, OxcDiagnostic> {
+    ) -> Result<Place, Diagnostic> {
         let old_id = old_place.identifier;
 
         if !self.unknown.is_empty() && self.unknown.contains(&old_id) {
@@ -550,7 +549,7 @@ impl<'a> SSABuilder<'a> {
 pub fn enter_ssa<'a>(
     func: &mut HirFunction<'a>,
     env: &mut Environment<'a>,
-) -> Result<(), OxcDiagnostic> {
+) -> Result<(), Diagnostic> {
     let mut builder = SSABuilder::new(func, env);
     let root_entry = func.body.entry;
     enter_ssa_impl(func, &mut builder, env, root_entry)?;
@@ -592,7 +591,7 @@ fn enter_ssa_impl<'a>(
     builder: &mut SSABuilder<'a>,
     env: &mut Environment<'a>,
     root_entry: BlockId,
-) -> Result<(), OxcDiagnostic> {
+) -> Result<(), Diagnostic> {
     let HirFunction { params, self_binding, context, body, instructions, .. } = func;
 
     for (&block_id, block) in body.blocks.iter_mut() {
@@ -658,7 +657,7 @@ fn enter_ssa_impl<'a>(
             // Map lvalues (skip DeclareContext/StoreContext — context variables
             // don't participate in SSA renaming)
             let instr = &mut instructions[instr_idx];
-            let mut lvalue_err: Option<OxcDiagnostic> = None;
+            let mut lvalue_err: Option<Diagnostic> = None;
             visitors::for_each_instruction_lvalue_mut(instr, &mut |place| {
                 if lvalue_err.is_none() {
                     match builder.define_place(place, env) {

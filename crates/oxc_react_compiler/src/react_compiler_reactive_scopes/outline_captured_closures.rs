@@ -19,9 +19,8 @@
 
 use rustc_hash::{FxHashMap, FxHashSet};
 
-use oxc_diagnostics::OxcDiagnostic;
-
 use crate::{
+    diagnostics::Diagnostic,
     options::PluginOptions,
     react_compiler::entrypoint::program::find_directive_disabling_memoization,
     react_compiler_hir::{
@@ -55,7 +54,7 @@ pub fn plan_captured_closure_outlining<'a>(
     env: &Environment<'a>,
     fbt_operands: &FxHashSet<IdentifierId>,
     opts: &PluginOptions,
-) -> Result<ClosureOutlinePlan, OxcDiagnostic> {
+) -> Result<ClosureOutlinePlan, Diagnostic> {
     // Cheap early exit: a retention hazard requires at least one closure inside
     // a surviving reactive scope.
     if !has_memoized_closure(func, env) {
@@ -686,7 +685,7 @@ fn analyze_function<'a>(
     env: &Environment<'a>,
     fbt_operands: &FxHashSet<IdentifierId>,
     opts: &PluginOptions,
-) -> Result<(FunctionFacts, Vec<ClosureCandidate>), OxcDiagnostic> {
+) -> Result<(FunctionFacts, Vec<ClosureCandidate>), Diagnostic> {
     let mut state = AnalysisState::default();
 
     let mut record_entry_binding = |place: &Place| {
@@ -802,7 +801,7 @@ fn analyze_inner_closure(
     context_decls: &mut FxHashSet<DeclarationId>,
     reassigned_decls: &mut FxHashSet<DeclarationId>,
     written_outside_declaring_scope: &mut FxHashSet<DeclarationId>,
-) -> Result<InnerClosureInfo, OxcDiagnostic> {
+) -> Result<InnerClosureInfo, Diagnostic> {
     let mut free_captures: Vec<(DeclarationId, IdentifierId)> = Vec::new();
     let mut seen_free: FxHashSet<DeclarationId> = FxHashSet::default();
     let mut has_forbidden_syntax = false;

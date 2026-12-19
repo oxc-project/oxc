@@ -4,14 +4,13 @@ use cow_utils::CowUtils;
 use rustc_hash::{FxHashMap, FxHashSet};
 
 use oxc_allocator::{Allocator, ArenaVec, GetAllocator};
-use oxc_diagnostics::{Diagnostics, OxcDiagnostic};
 use oxc_index::IndexVec;
 use oxc_span::Span;
 use oxc_str::{CompactStr, Ident, IdentHashMap, IdentHashSet};
 use oxc_syntax::{reference::ReferenceId, symbol::SymbolId};
 
 use crate::{
-    diagnostics::{self, ErrorCategory},
+    diagnostics::{self, CompilerDiagnostic, Diagnostic, Diagnostics, ErrorCategory},
     react_compiler::entrypoint::imports::UidTable,
     react_compiler_hir::{
         environment_config::EnvironmentConfig,
@@ -36,7 +35,7 @@ pub enum OutputMode {
 
 /// Analysis identity for an aliasing-effect diagnostic, matching the effect
 /// interning key granularity so identical errors collapse.
-type AliasingDiagnosticKey = (IdentifierId, Cow<'static, str>, Option<Cow<'static, str>>);
+type AliasingDiagnosticKey = (IdentifierId, Cow<'static, str>, Cow<'static, str>);
 
 /// Dedup key for the source-specific diagnostic payload. Keeping this separate
 /// from [`AliasingDiagnosticKey`] lets effect interning collapse equivalent
@@ -44,11 +43,8 @@ type AliasingDiagnosticKey = (IdentifierId, Cow<'static, str>, Option<Cow<'stati
 #[derive(Debug, PartialEq, Eq, Hash)]
 struct AliasingDiagnosticInstanceKey {
     identity: DiagnosticId,
-    note: Option<Cow<'static, str>>,
-    severity: u8,
-    code_scope: Option<Cow<'static, str>>,
-    code_number: Option<Cow<'static, str>>,
-    url: Option<Cow<'static, str>>,
+    note: Cow<'static, str>,
+    category: ErrorCategory,
     labels: Vec<AliasingDiagnosticLabelKey>,
 }
 
@@ -61,7 +57,7 @@ struct AliasingDiagnosticLabelKey {
 }
 
 impl AliasingDiagnosticInstanceKey {
-    fn new(identity: DiagnosticId, diagnostic: &OxcDiagnostic) -> Self {
+    fn new(identity: DiagnosticId, diagnostic: &CompilerDiagnostic) -> Self {
         let labels = diagnostic
             .labels
             .iter()
@@ -75,11 +71,11 @@ impl AliasingDiagnosticInstanceKey {
 
         Self {
             identity,
-            note: diagnostic.note.clone(),
-            severity: diagnostic.severity as u8,
-            code_scope: diagnostic.code.scope.clone(),
-            code_number: diagnostic.code.number.clone(),
-            url: diagnostic.url.clone(),
+            note: diagnostic
+                .note_override
+                .clone()
+                .unwrap_or_else(|| diagnostic.category.default_note().into()),
+            category: diagnostic.category,
             labels,
         }
     }
@@ -255,7 +251,7 @@ pub struct Environment<'a> {
     // diagnostic instances so effects stay `Copy` without losing their locations.
     // `RefCell` is needed because some effect-building passes hold `&Environment`.
     aliasing_diagnostic_dedup: RefCell<FxHashMap<AliasingDiagnosticKey, DiagnosticId>>,
-    aliasing_diagnostic_instances: RefCell<IndexVec<DiagnosticInstanceId, OxcDiagnostic>>,
+    aliasing_diagnostic_instances: RefCell<IndexVec<DiagnosticInstanceId, Diagnostic>>,
     aliasing_diagnostic_instance_dedup:
         RefCell<FxHashMap<AliasingDiagnosticInstanceKey, DiagnosticInstanceId>>,
 
@@ -363,7 +359,7 @@ pub(crate) struct EnvironmentBuffers {
     hoisted_identifiers: FxHashSet<SymbolId>,
     promoted_declarations: FxHashSet<DeclarationId>,
     aliasing_diagnostic_dedup: FxHashMap<AliasingDiagnosticKey, DiagnosticId>,
-    aliasing_diagnostic_instances: IndexVec<DiagnosticInstanceId, OxcDiagnostic>,
+    aliasing_diagnostic_instances: IndexVec<DiagnosticInstanceId, Diagnostic>,
     aliasing_diagnostic_instance_dedup:
         FxHashMap<AliasingDiagnosticInstanceKey, DiagnosticInstanceId>,
 }
@@ -630,8 +626,8 @@ impl<'a> Environment<'a> {
         id
     }
 
-    pub fn record_error(&mut self, diagnostic: OxcDiagnostic) -> Result<(), OxcDiagnostic> {
-        if ErrorCategory::Invariant.matches(&diagnostic) {
+    pub fn record_error(&mut self, diagnostic: Diagnostic) -> Result<(), Diagnostic> {
+        if diagnostic.category == ErrorCategory::Invariant {
             self.errors.push(diagnostic.clone());
             return Err(diagnostic);
         }
@@ -639,7 +635,7 @@ impl<'a> Environment<'a> {
         Ok(())
     }
 
-    pub fn record_diagnostic(&mut self, diagnostic: OxcDiagnostic) {
+    pub fn record_diagnostic(&mut self, diagnostic: Diagnostic) {
         self.errors.push(diagnostic);
     }
 
@@ -650,9 +646,16 @@ impl<'a> Environment<'a> {
     pub fn intern_aliasing_diagnostic(
         &self,
         place: IdentifierId,
-        diagnostic: OxcDiagnostic,
+        diagnostic: Diagnostic,
     ) -> AliasingDiagnostic {
-        let key = (place, diagnostic.message.clone(), diagnostic.help.clone());
+        let key = (
+            place,
+            diagnostic.message.clone(),
+            diagnostic
+                .help_override
+                .clone()
+                .unwrap_or_else(|| diagnostic.category.default_help().into()),
+        );
         let identity = {
             let mut dedup = self.aliasing_diagnostic_dedup.borrow_mut();
             if let Some(&id) = dedup.get(&key) {
@@ -681,7 +684,7 @@ impl<'a> Environment<'a> {
     }
 
     /// Clone the source-specific aliasing-effect diagnostic for emission.
-    pub fn aliasing_diagnostic(&self, diagnostic: AliasingDiagnostic) -> OxcDiagnostic {
+    pub fn aliasing_diagnostic(&self, diagnostic: AliasingDiagnostic) -> Diagnostic {
         self.aliasing_diagnostic_instances.borrow()[diagnostic.instance()].clone()
     }
 
@@ -693,7 +696,7 @@ impl<'a> Environment<'a> {
     /// In TS, Invariant errors throw immediately from recordError(),
     /// which aborts the current operation.
     pub fn has_invariant_errors(&self) -> bool {
-        self.errors.iter().any(|d| ErrorCategory::Invariant.matches(d))
+        self.errors.iter().any(|d| d.category == ErrorCategory::Invariant)
     }
 
     /// Take the accumulated errors, to be returned at the end of the pipeline.
@@ -705,10 +708,11 @@ impl<'a> Environment<'a> {
     /// In TS, Invariant errors throw as a separate error, so only the
     /// Invariant error is surfaced.
     pub fn take_invariant_errors(&mut self) -> Diagnostics {
-        let (invariant, remaining): (Vec<_>, Vec<_>) =
-            take(&mut self.errors).into_iter().partition(|d| ErrorCategory::Invariant.matches(d));
-        self.errors = remaining.into();
-        invariant.into()
+        let (invariant, remaining): (Vec<_>, Vec<_>) = take(&mut self.errors)
+            .into_iter()
+            .partition(|d| d.category == ErrorCategory::Invariant);
+        self.errors = remaining;
+        invariant
     }
 
     /// Check if a binding has been hoisted (via DeclareContext) already.
@@ -733,7 +737,7 @@ impl<'a> Environment<'a> {
         &mut self,
         binding: &NonLocalBinding,
         span: Option<Span>,
-    ) -> Result<Option<Global<'a>>, OxcDiagnostic> {
+    ) -> Result<Option<Global<'a>>, Diagnostic> {
         match binding {
             NonLocalBinding::ModuleLocal { name, .. } => {
                 if is_hook_name(name) {
@@ -867,7 +871,7 @@ impl<'a> Environment<'a> {
     pub fn get_function_signature(
         &self,
         ty: &Type,
-    ) -> Result<Option<&FunctionSignature>, OxcDiagnostic> {
+    ) -> Result<Option<&FunctionSignature>, Diagnostic> {
         let shape_id = match ty {
             Type::Function { shape_id, .. } => shape_id.as_deref(),
             _ => return Ok(None),
@@ -884,7 +888,7 @@ impl<'a> Environment<'a> {
 
     /// Get the hook kind for a type, if it represents a hook.
     /// Ported from TS `getHookKindForType` in HIR.ts.
-    pub fn get_hook_kind_for_type(&self, ty: &Type) -> Result<Option<&HookKind>, OxcDiagnostic> {
+    pub fn get_hook_kind_for_type(&self, ty: &Type) -> Result<Option<&HookKind>, Diagnostic> {
         Ok(self.get_function_signature(ty)?.and_then(|sig| sig.hook_kind.as_ref()))
     }
 
@@ -1103,7 +1107,7 @@ impl<'a> Environment<'a> {
     pub fn get_hook_kind_for_id(
         &self,
         identifier_id: IdentifierId,
-    ) -> Result<Option<&HookKind>, OxcDiagnostic> {
+    ) -> Result<Option<&HookKind>, Diagnostic> {
         let ty = &self.types[self.identifiers[identifier_id].type_];
         self.get_hook_kind_for_type(ty)
     }

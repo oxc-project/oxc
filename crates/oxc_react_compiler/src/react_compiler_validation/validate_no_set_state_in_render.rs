@@ -9,11 +9,10 @@
 
 use rustc_hash::FxHashSet;
 
-use oxc_diagnostics::OxcDiagnostic;
 use oxc_index::IndexSlice;
 
 use crate::{
-    diagnostics,
+    diagnostics::{self, Diagnostic},
     react_compiler_hir::{
         BlockId, FunctionId, HirFunction, Identifier, IdentifierId, InstructionValue, Type, TypeId,
         dominator::compute_unconditional_blocks, environment::Environment, is_set_state_type,
@@ -23,7 +22,7 @@ use crate::{
 pub fn validate_no_set_state_in_render(
     func: &HirFunction,
     env: &mut Environment,
-) -> Result<(), OxcDiagnostic> {
+) -> Result<(), Diagnostic> {
     if !env.types.iter().any(is_set_state_type) {
         return Ok(());
     }
@@ -62,11 +61,11 @@ fn validate_impl(
     next_block_id_counter: u32,
     enable_use_keyed_state: bool,
     unconditional_set_state_functions: &mut FxHashSet<IdentifierId>,
-) -> Result<Vec<OxcDiagnostic>, OxcDiagnostic> {
+) -> Result<Vec<Diagnostic>, Diagnostic> {
     let unconditional_blocks: FxHashSet<BlockId> =
         compute_unconditional_blocks(func, next_block_id_counter)?;
     let mut active_manual_memo_id: Option<u32> = None;
-    let mut errors: Vec<OxcDiagnostic> = Vec::new();
+    let mut errors: Vec<Diagnostic> = Vec::new();
 
     for (_block_id, block) in &func.body.blocks {
         for &instr_id in &block.instructions {

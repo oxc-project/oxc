@@ -14,11 +14,10 @@ use rustc_hash::FxHashSet;
 use smallvec::SmallVec;
 
 use oxc_allocator::{ArenaVec, CloneIn};
-use oxc_diagnostics::OxcDiagnostic;
 use oxc_index::IndexVec;
 
 use crate::{
-    diagnostics,
+    diagnostics::{self, Diagnostic},
     react_compiler_hir::{
         DeclarationId, DependencyPathEntry, EvaluationOrder, InstructionKind, InstructionValue,
         Place, ReactiveBlock, ReactiveFunction, ReactiveScopeBlock, ReactiveScopeDependency,
@@ -51,7 +50,7 @@ type TemporariesMap = IndexVec<DeclarationId, Option<DeclarationId>>;
 pub fn merge_reactive_scopes_that_invalidate_together<'a>(
     func: &mut ReactiveFunction<'a>,
     env: &mut Environment<'a>,
-) -> Result<(), OxcDiagnostic> {
+) -> Result<(), Diagnostic> {
     let num_identifiers = env.identifiers.len();
 
     // Pass 1: find last usage of each declaration
@@ -117,7 +116,7 @@ impl<'a, 'e> ReactiveFunctionTransform<'a> for MergeTransform<'a, 'e> {
         &mut self,
         scope: &mut ReactiveScopeBlock<'a>,
         state: &mut Self::State,
-    ) -> Result<Transformed<ReactiveStatement<'a>>, OxcDiagnostic> {
+    ) -> Result<Transformed<ReactiveStatement<'a>>, Diagnostic> {
         let scope_deps = self.env.scopes[scope.scope].dependencies.clone_in(self.env.allocator);
         // Save parent state and recurse with this scope's deps as state
         let parent_state = state.take();
@@ -142,7 +141,7 @@ impl<'a, 'e> ReactiveFunctionTransform<'a> for MergeTransform<'a, 'e> {
         &mut self,
         block: &mut ReactiveBlock<'a>,
         state: &mut Self::State,
-    ) -> Result<(), OxcDiagnostic> {
+    ) -> Result<(), Diagnostic> {
         // Pass 1: traverse nested (scope flattening handled by transform_scope)
         self.traverse_block(block, state)?;
         // Pass 2+3: merge consecutive scopes in this block
@@ -153,10 +152,7 @@ impl<'a, 'e> ReactiveFunctionTransform<'a> for MergeTransform<'a, 'e> {
 
 impl<'a, 'e> MergeTransform<'a, 'e> {
     /// Identify and merge consecutive scopes that invalidate together.
-    fn merge_scopes_in_block(
-        &mut self,
-        block: &mut ReactiveBlock<'a>,
-    ) -> Result<(), OxcDiagnostic> {
+    fn merge_scopes_in_block(&mut self, block: &mut ReactiveBlock<'a>) -> Result<(), Diagnostic> {
         // Pass 2: identify scopes for merging
         struct MergedScope {
             scope_id: ScopeId,

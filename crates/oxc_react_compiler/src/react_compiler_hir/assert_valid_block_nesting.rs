@@ -11,8 +11,6 @@ use std::cmp::Ordering;
 
 use rustc_hash::FxHashSet;
 
-use oxc_diagnostics::OxcDiagnostic;
-
 use super::{
     EvaluationOrder, HirFunction, IdentifierId, ScopeId,
     environment::Environment,
@@ -21,7 +19,7 @@ use super::{
         terminal_fallthrough,
     },
 };
-use crate::diagnostics;
+use crate::diagnostics::{self, Diagnostic};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct BlockRange {
@@ -65,7 +63,7 @@ pub(crate) fn get_scopes(func: &HirFunction<'_>, env: &Environment<'_>) -> Vec<S
 pub fn assert_valid_block_nesting(
     func: &HirFunction<'_>,
     env: &Environment<'_>,
-) -> Result<(), OxcDiagnostic> {
+) -> Result<(), Diagnostic> {
     let mut ranges: Vec<BlockRange> = get_scopes(func, env)
         .into_iter()
         .map(|scope_id| {
@@ -96,7 +94,7 @@ pub fn assert_valid_block_nesting(
 }
 
 /// Sort ranges into tree pre-order, then reject partial overlaps.
-fn assert_valid_ranges(ranges: Vec<BlockRange>) -> Result<(), OxcDiagnostic> {
+fn assert_valid_ranges(ranges: Vec<BlockRange>) -> Result<(), Diagnostic> {
     let mut context = ();
     recursively_traverse_items(
         ranges,
@@ -115,7 +113,7 @@ pub(crate) fn recursively_traverse_items<T: Copy, Context>(
     context: &mut Context,
     mut enter: impl FnMut(T, &mut Context),
     mut exit: impl FnMut(T, &mut Context),
-) -> Result<(), OxcDiagnostic> {
+) -> Result<(), Diagnostic> {
     items.sort_unstable_by(|a, b| {
         let (a_start, a_end) = get_range(a, context);
         let (b_start, b_end) = get_range(b, context);
@@ -187,6 +185,6 @@ mod tests {
         let diagnostic = assert_valid_ranges(vec![range(1, 5), range(3, 7)]).unwrap_err();
 
         assert_eq!(diagnostic.message, "Invalid nesting in program blocks or scopes");
-        assert_eq!(diagnostic.help.as_deref(), Some("Items overlap but are not nested: 1:5(3:7)"));
+        assert_eq!(diagnostic.help(), "Items overlap but are not nested: 1:5(3:7)");
     }
 }
