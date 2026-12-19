@@ -122,7 +122,7 @@ coverage:
 
 # Run Test262, Babel and TypeScript conformance suite
 conformance *args='':
-  cargo coverage -- {{args}}
+  cargo coverage {{args}}
 
 # Test ESTree
 test-estree *args='':
