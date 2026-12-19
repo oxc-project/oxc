@@ -165,71 +165,69 @@ impl Lexer {
         count
     }
 
+    /// Grow the scratch buffers to fit `src`, if they're too small.
     #[cpu_multiversion]
-    #[inline(never)]
     fn ensure(&mut self, src: Source, _cpu: impl Cpu) {
-        // One spare block past the source, which the bit scans may read.
+        // One spare block past the source, which the bit scans may read
         let blocks = src.block_count() + 1;
         if self.block_capacity < blocks {
-            #[cfg(target_arch = "wasm32")]
-            {
-                // Reset capacity before freeing so an unwinding allocation failure leaves the
-                // lexer ready to re-enter this branch on the next call.
-                self.block_capacity = 0;
-                // Free all old scratch buffers before reallocating so dlmalloc can coalesce
-                // instead of holding old + new allocations simultaneously in wasm linear memory.
-                self.token_start = Vec::new();
-                self.word = Vec::new();
-                self.keyword_initial = Vec::new();
-                self.op_char = Vec::new();
-                self.digit = Vec::new();
-                self.dot = Vec::new();
-                self.misc = Vec::new();
-                self.kinds = Vec::new();
-                resize_exact_zero(&mut self.token_start, blocks);
-                resize_exact_zero(&mut self.word, blocks);
-                resize_exact_zero(&mut self.keyword_initial, blocks);
-                resize_exact_zero(&mut self.op_char, blocks);
-                resize_exact_zero(&mut self.digit, blocks);
-                resize_exact_zero(&mut self.dot, blocks);
-                resize_exact_zero(&mut self.misc, blocks);
-                resize_exact_zero(&mut self.kinds, blocks * 64);
-            }
-            #[cfg(not(target_arch = "wasm32"))]
-            {
-                self.token_start.resize(blocks, 0);
-                self.word.resize(blocks, 0);
-                self.keyword_initial.resize(blocks, 0);
-                self.op_char.resize(blocks, 0);
-                self.digit.resize(blocks, 0);
-                self.dot.resize(blocks, 0);
-                self.misc.resize(blocks, 0);
-                self.kinds.resize(blocks * 64, 0);
-            }
-            self.block_capacity = blocks;
+            self.grow_blocks(blocks);
         }
-        if self.kw_candidates.is_empty() {
-            #[cfg(target_arch = "wasm32")]
-            {
-                resize_exact_zero(&mut self.kw_candidates, BATCH_SLOTS);
-                resize_exact_zero(&mut self.events, BATCH_SLOTS);
-            }
-            #[cfg(not(target_arch = "wasm32"))]
-            {
-                self.kw_candidates.resize(BATCH_SLOTS, 0);
-                self.events.resize(BATCH_SLOTS, 0);
-            }
-        }
-    }
-}
 
-#[cfg(target_arch = "wasm32")]
-#[inline]
-fn resize_exact_zero<T: Copy + Default>(v: &mut Vec<T>, new_len: usize) {
-    if new_len > v.len() {
-        v.reserve_exact(new_len - v.len());
+        if self.kw_candidates.is_empty() {
+            self.init_batches();
+        }
     }
-    v.resize(new_len, T::default());
+
+    /// Replace the plane buffers with zeroed ones holding at least `blocks` blocks.
+    #[cpu_version(Generic)]
+    #[cold]
+    #[inline(never)]
+    fn grow_blocks(&mut self, blocks: usize) {
+        // On wasm32, allocate exactly `blocks` blocks, because linear memory never shrinks
+        // once grown. On other platforms, at least double the size, so a reused `Lexer`
+        // doesn't reallocate every time it gets a source a bit longer than any before.
+        let new_blocks = cfg_select! {
+            target_arch = "wasm32" => blocks,
+            _ => blocks.max(self.block_capacity * 2),
+        };
+
+        // Reset capacity before freeing so that, if an allocation failure unwinds,
+        // `ensure` calls this function again next time
+        self.block_capacity = 0;
+
+        // Free all old scratch buffers before allocating new ones, rather than reallocating.
+        // Their contents are stale, so copying them would be wasted work, and the allocator
+        // can reuse their space (in wasm linear memory, dlmalloc can coalesce them).
+        self.token_start = Vec::new();
+        self.word = Vec::new();
+        self.keyword_initial = Vec::new();
+        self.op_char = Vec::new();
+        self.digit = Vec::new();
+        self.dot = Vec::new();
+        self.misc = Vec::new();
+        self.kinds = Vec::new();
+
+        self.token_start = vec![0; new_blocks];
+        self.word = vec![0; new_blocks];
+        self.keyword_initial = vec![0; new_blocks];
+        self.op_char = vec![0; new_blocks];
+        self.digit = vec![0; new_blocks];
+        self.dot = vec![0; new_blocks];
+        self.misc = vec![0; new_blocks];
+        self.kinds = vec![0; new_blocks * 64];
+
+        self.block_capacity = new_blocks;
+    }
+
+    /// Allocate the zeroed keyword candidate and event buffers.
+    #[cpu_version(Generic)]
+    #[cold]
+    #[inline(never)]
+    fn init_batches(&mut self) {
+        self.kw_candidates = vec![0; BATCH_SLOTS];
+        self.events = vec![0; BATCH_SLOTS];
+    }
 }
 
 impl Default for Lexer {
