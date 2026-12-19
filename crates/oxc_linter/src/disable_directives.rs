@@ -376,7 +376,9 @@ impl DisableDirectives {
         // This ensures that diagnostics starting before the disable comment (like no-empty-file)
         // are still suppressed.
         let mut has_match = false;
-        for interval in self.intervals.find(span.start, span.end) {
+        // `find` gives no interval that starts at an empty span, so look the span up as one byte
+        let query_end = span.end.max(span.start.saturating_add(1));
+        for interval in self.intervals.find(span.start, query_end) {
             // Check if this rule should be disabled
             let rule_matches = match &interval.val {
                 DisabledRule::All { .. } => true,
@@ -401,6 +403,18 @@ impl DisableDirectives {
             };
 
             if !rule_matches {
+                continue;
+            }
+
+            // Do not let a directive suppress `no-abusive-eslint-disable` on itself, and do not
+            // let a rule-less line directive suppress `no-abusive-eslint-disable` on another
+            // directive on that line.
+            if matches!(
+                rule_name,
+                "no-abusive-eslint-disable" | "unicorn/no-abusive-eslint-disable"
+            ) && (interval.val.comment_span().contains_inclusive(span)
+                || matches!(interval.val, DisabledRule::All { is_next_line: true, .. }))
+            {
                 continue;
             }
 
@@ -439,6 +453,14 @@ impl DisableDirectives {
 
         self.intervals
             .iter()
+            .sorted_by_key(|interval| {
+                let span = interval.val.comment_span();
+                let name_start = match &interval.val {
+                    DisabledRule::All { .. } => span.start,
+                    DisabledRule::Single { name_span, .. } => name_span.start,
+                };
+                (span.start, span.end, name_start)
+            })
             // 1. group intervals with the same interval.val.comment_span() together
             .chunk_by(|interval| interval.val.comment_span())
             .into_iter()
@@ -666,23 +688,20 @@ impl DisableDirectivesBuilder {
                     }
                 }
                 DirectiveKind::DisableNextLine => {
-                    // Get the span up to the next new line
-                    let mut stop = comment_span.end;
-                    let mut lines_after_comment_end =
-                        source_text[comment_span.end as usize..].split_inclusive('\n');
-
-                    if let Some(rest_of_line) = lines_after_comment_end.next() {
-                        stop += rest_of_line.len() as u32;
-                    }
-
-                    if let Some(next_line) = lines_after_comment_end.next() {
-                        let next_line_trimmed = next_line.trim_end_matches(['\n', '\r']);
-                        stop += next_line_trimmed.len() as u32;
-                    }
+                    // Disable only the line after the line on which the comment ends.
+                    let (start, stop) = if let Some((_, next_start)) =
+                        Self::find_next_line_break(source_text, outer_span.end as usize)
+                    {
+                        let next_stop = Self::find_next_line_break(source_text, next_start)
+                            .map_or(source_len, |(_, following_start)| following_start as u32);
+                        (next_start as u32, next_stop)
+                    } else {
+                        (source_len, source_len)
+                    };
 
                     if rule_names.is_empty() {
                         self.add_interval(
-                            comment_span.end,
+                            start,
                             stop,
                             DisabledRule::All {
                                 directive_prefix,
@@ -703,7 +722,7 @@ impl DisableDirectivesBuilder {
                         for (rule_name, name_span) in rule_names {
                             let name_span = name_span.move_right(rule_list_start);
                             self.add_interval(
-                                comment_span.end,
+                                start,
                                 stop,
                                 DisabledRule::Single {
                                     directive_prefix,
@@ -729,12 +748,14 @@ impl DisableDirectivesBuilder {
                     }
                 }
                 DirectiveKind::DisableLine => {
-                    // Get the span between the preceding newline to this comment
-                    let start = source_text[..comment_span.start as usize]
-                        .lines()
-                        .next_back()
-                        .map_or(0, |line| comment_span.start - line.len() as u32);
-                    let stop = comment_span.start;
+                    // Ignore `*-disable-line` comments that span multiple lines, matching ESLint.
+                    if outer_span.source_text(source_text).contains(is_line_terminator) {
+                        continue;
+                    }
+                    // Disable the entire line that contains the comment, before and after it.
+                    let start = Self::line_start(source_text, outer_span.start as usize) as u32;
+                    let stop = Self::find_next_line_break(source_text, outer_span.end as usize)
+                        .map_or(source_len, |(_, next_start)| next_start as u32);
 
                     if rule_names.is_empty() {
                         self.add_interval(
@@ -980,6 +1001,27 @@ impl DisableDirectivesBuilder {
 
         rules
     }
+
+    /// Returns the byte offset where the line that contains `pos` starts.
+    fn line_start(source_text: &str, pos: usize) -> usize {
+        source_text[..pos]
+            .rfind(is_line_terminator)
+            .map_or(0, |i| i + source_text[i..pos].chars().next().unwrap().len_utf8())
+    }
+
+    /// Finds the next line break at or after `pos`, returning `(break_start, next_line_start)`.
+    /// Treats `\r\n` as a single 2-byte line break.
+    fn find_next_line_break(source_text: &str, pos: usize) -> Option<(usize, usize)> {
+        let rel = source_text[pos..].find(is_line_terminator)?;
+        let break_start = pos + rel;
+        let bytes = source_text.as_bytes();
+        let break_len = match bytes[break_start] {
+            b'\r' if bytes.get(break_start + 1) == Some(&b'\n') => 2,
+            b'\n' | b'\r' => 1,
+            _ => 3, // `\u{2028}` or `\u{2029}`
+        };
+        Some((break_start, break_start + break_len))
+    }
 }
 
 #[test]
@@ -1224,7 +1266,12 @@ no-debugger
             /* {prefix}-enablefoo, no-debugger, no-console */
                 debugger;
             "
-            )
+            ),
+            // `disable-line` disables code after the comment on the same line as well
+            format!("/* {prefix}-disable-line */ debugger;"),
+            format!("/* {prefix}-disable-line no-debugger */ debugger;"),
+            format!("debugger; /* {prefix}-disable-line no-debugger */ debugger;"),
+            format!("/* before */ /* {prefix}-disable-line no-debugger */ /* after */ debugger;"),
         ];
 
         let fail = vec![
@@ -1404,6 +1451,15 @@ semi*/
             debugger;
         "
             ),
+            // `disable-next-line` must not disable code on the comment's own start or end line
+            format!("/* {prefix}-disable-next-line */ debugger;"),
+            format!("/* {prefix}-disable-next-line no-debugger */ debugger;"),
+            format!("/* {prefix}-disable-next-line no-debugger */ debugger;\ndebugger;"),
+            format!("/* {prefix}-disable-next-line\nno-debugger */ debugger;\ndebugger;"),
+            format!("debugger; /* {prefix}-disable-next-line\nno-debugger */\ndebugger;"),
+            // Multiline `disable-line` comments are invalid and do not disable any line
+            format!("/* {prefix}-disable-line\nno-debugger */ debugger;"),
+            format!("debugger; /* {prefix}-disable-line\nno-debugger */"),
         ];
 
         Tester::new(EslintNoDebugger::NAME, EslintNoDebugger::PLUGIN, pass, fail)
@@ -1851,14 +1907,354 @@ mod tests {
     #[test]
     fn next_line_span_of_line_comment() {
         test_directive_span("// eslint-disable-next-line max-params", 38, 38);
-        test_directive_span("// eslint-disable-next-line max-params\n", 38, 39);
-        test_directive_span("// eslint-disable-next-line max-params\r\n", 38, 40);
-        test_directive_span("// eslint-disable-next-line max-params    \n", 42, 43);
-        test_directive_span("// eslint-disable-next-line max-params    \r\n", 42, 44);
-        test_directive_span("// eslint-disable-next-line max-params    \n ABC", 42, 47);
-        test_directive_span("// eslint-disable-next-line max-params    \r\n ABC", 42, 48);
-        test_directive_span("// eslint-disable-next-line max-params    \n ABC \n", 42, 48);
-        test_directive_span("// eslint-disable-next-line max-params    \r\n ABC \r\n", 42, 49);
+        test_directive_span("// eslint-disable-next-line max-params\n", 39, 39);
+        test_directive_span("// eslint-disable-next-line max-params\r\n", 40, 40);
+        test_directive_span("// eslint-disable-next-line max-params    \n", 43, 43);
+        test_directive_span("// eslint-disable-next-line max-params    \r\n", 44, 44);
+        test_directive_span("// eslint-disable-next-line max-params    \n ABC", 43, 47);
+        test_directive_span("// eslint-disable-next-line max-params    \r\n ABC", 44, 48);
+        test_directive_span("// eslint-disable-next-line max-params    \n ABC \n", 43, 49);
+        test_directive_span("// eslint-disable-next-line max-params    \r\n ABC \r\n", 44, 51);
+    }
+
+    #[test]
+    #[expect(clippy::cast_possible_truncation)]
+    fn disable_line_covers_entire_line_before_and_after_comment() {
+        for prefix in ["eslint", "oxlint"] {
+            for rule_spec in ["", " no-debugger"] {
+                // First line of file without trailing newline: code after the comment is suppressed
+                // and the directive is marked used.
+                let first_line_only = format!("/* {prefix}-disable-line{rule_spec} */ debugger;");
+                let allocator = Allocator::default();
+                let semantic = process_source(&allocator, &first_line_only);
+                let directives = DisableDirectivesBuilder::new()
+                    .build(semantic.source_text(), semantic.comments());
+                let dbg_start = first_line_only.find("debugger;").unwrap() as u32;
+                assert!(directives.contains("no-debugger", Span::sized(dbg_start, 9)));
+                assert_eq!(directives.collect_unused_disable_comments(), []);
+
+                // Multiple comments and code before and after on the same line, across all line terminators.
+                for nl in ["\n", "\r\n", "\r", "\u{2028}", "\u{2029}"] {
+                    let source_text = format!(
+                        "debugger;{nl}/* c1 */ debugger; /* {prefix}-disable-line{rule_spec} */ /* c2 */ debugger;{nl}debugger;"
+                    );
+                    let allocator = Allocator::default();
+                    let semantic = process_source(&allocator, &source_text);
+                    let directives = DisableDirectivesBuilder::new()
+                        .build(semantic.source_text(), semantic.comments());
+                    let dbg_spans: Vec<Span> = source_text
+                        .match_indices("debugger;")
+                        .map(|(idx, s)| Span::sized(idx as u32, s.len() as u32))
+                        .collect();
+                    assert_eq!(dbg_spans.len(), 4);
+                    assert!(!directives.contains("no-debugger", dbg_spans[0]));
+                    assert!(directives.contains("no-debugger", dbg_spans[1]));
+                    assert!(directives.contains("no-debugger", dbg_spans[2]));
+                    assert!(!directives.contains("no-debugger", dbg_spans[3]));
+                    assert_eq!(directives.collect_unused_disable_comments(), []);
+                }
+            }
+
+            // A rule-less `*-disable-line` comment must not suppress `no-abusive-eslint-disable`
+            // reported on that directive comment itself.
+            let abusive_source = format!("/* {prefix}-disable-line */ eval();");
+            let allocator = Allocator::default();
+            let semantic = process_source(&allocator, &abusive_source);
+            let directives =
+                DisableDirectivesBuilder::new().build(semantic.source_text(), semantic.comments());
+            let content_span = semantic.comments()[0].content_span();
+            assert!(!directives.contains("no-abusive-eslint-disable", content_span));
+            assert!(!directives.contains("unicorn/no-abusive-eslint-disable", content_span));
+            let eval_start = abusive_source.find("eval();").unwrap() as u32;
+            assert!(directives.contains("no-eval", Span::sized(eval_start, 7)));
+        }
+    }
+
+    #[test]
+    #[expect(clippy::cast_possible_truncation)]
+    fn disable_next_line_covers_only_line_after_comment_end() {
+        for prefix in ["eslint", "oxlint"] {
+            for rule_spec in ["", " no-debugger"] {
+                for nl in ["\n", "\r\n", "\r", "\u{2028}", "\u{2029}"] {
+                    // Single-line block comment with trailing code on the same line:
+                    // line 1 trailing code is not suppressed, line 2 is suppressed, line 3 is not.
+                    let source_text = format!(
+                        "/* {prefix}-disable-next-line{rule_spec} */ debugger;{nl}debugger;{nl}debugger;"
+                    );
+                    let allocator = Allocator::default();
+                    let semantic = process_source(&allocator, &source_text);
+                    let directives = DisableDirectivesBuilder::new()
+                        .build(semantic.source_text(), semantic.comments());
+                    let dbg_spans: Vec<Span> = source_text
+                        .match_indices("debugger;")
+                        .map(|(idx, s)| Span::sized(idx as u32, s.len() as u32))
+                        .collect();
+                    assert_eq!(dbg_spans.len(), 3);
+                    assert!(!directives.contains("no-debugger", dbg_spans[0]));
+                    assert!(directives.contains("no-debugger", dbg_spans[1]));
+                    assert!(!directives.contains("no-debugger", dbg_spans[2]));
+                    assert_eq!(directives.collect_unused_disable_comments(), []);
+
+                    // Multiline block comment: line range is anchored to the comment's ending line.
+                    // Code on the start line (before `/*`) and on the end line (after `*/`) is not
+                    // suppressed; only the line after the end line is suppressed.
+                    let multiline = format!(
+                        "debugger; /* {prefix}-disable-next-line{nl}no-debugger */ debugger;{nl}debugger;{nl}debugger;"
+                    );
+                    let allocator = Allocator::default();
+                    let semantic = process_source(&allocator, &multiline);
+                    let directives = DisableDirectivesBuilder::new()
+                        .build(semantic.source_text(), semantic.comments());
+                    let dbg_spans: Vec<Span> = multiline
+                        .match_indices("debugger;")
+                        .map(|(idx, s)| Span::sized(idx as u32, s.len() as u32))
+                        .collect();
+                    assert_eq!(dbg_spans.len(), 4);
+                    assert!(!directives.contains("no-debugger", dbg_spans[0]));
+                    assert!(!directives.contains("no-debugger", dbg_spans[1]));
+                    assert!(directives.contains("no-debugger", dbg_spans[2]));
+                    assert!(!directives.contains("no-debugger", dbg_spans[3]));
+                    assert_eq!(directives.collect_unused_disable_comments(), []);
+
+                    // Empty line immediately after `disable-next-line`:
+                    // code two lines down is not suppressed and the directive is unused,
+                    // while a diagnostic located on the empty next line itself is suppressed.
+                    let empty_next =
+                        format!("// {prefix}-disable-next-line{rule_spec}{nl}{nl}debugger;");
+                    let allocator = Allocator::default();
+                    let semantic = process_source(&allocator, &empty_next);
+                    let directives = DisableDirectivesBuilder::new()
+                        .build(semantic.source_text(), semantic.comments());
+                    let dbg_start = empty_next.find("debugger;").unwrap() as u32;
+                    assert!(!directives.contains("no-debugger", Span::sized(dbg_start, 9)));
+                    assert_eq!(directives.collect_unused_disable_comments().len(), 1);
+
+                    let empty_line_start = (empty_next.find(nl).unwrap() + nl.len()) as u32;
+                    assert!(
+                        directives.contains(
+                            "no-debugger",
+                            Span::sized(empty_line_start, nl.len() as u32)
+                        )
+                    );
+                    assert_eq!(directives.collect_unused_disable_comments(), []);
+                }
+
+                // `disable-next-line` on the last line (no next line), with or without same-line code:
+                // same-line code is not suppressed, and the directive is reported as unused.
+                for eof_case in [
+                    format!("/* {prefix}-disable-next-line{rule_spec} */ debugger;"),
+                    format!("// {prefix}-disable-next-line{rule_spec}"),
+                    format!("// {prefix}-disable-next-line{rule_spec}\n"),
+                    format!("// {prefix}-disable-next-line{rule_spec}\r\n"),
+                ] {
+                    let allocator = Allocator::default();
+                    let semantic = process_source(&allocator, &eof_case);
+                    let directives = DisableDirectivesBuilder::new()
+                        .build(semantic.source_text(), semantic.comments());
+                    if let Some(dbg_idx) = eof_case.find("debugger;") {
+                        assert!(
+                            !directives.contains("no-debugger", Span::sized(dbg_idx as u32, 9))
+                        );
+                    }
+                    assert_eq!(directives.collect_unused_disable_comments().len(), 1);
+                }
+            }
+        }
+    }
+
+    #[test]
+    #[expect(clippy::cast_possible_truncation)]
+    fn multiline_disable_line_is_ignored() {
+        for prefix in ["eslint", "oxlint"] {
+            for rule_spec in ["", " no-debugger"] {
+                for nl in ["\n", "\r\n", "\r", "\u{2028}", "\u{2029}"] {
+                    let source_text = format!(
+                        "debugger; /* {prefix}-disable-line{nl}{rule_spec} */ debugger;{nl}debugger;"
+                    );
+                    let allocator = Allocator::default();
+                    let semantic = process_source(&allocator, &source_text);
+                    let directives = DisableDirectivesBuilder::new()
+                        .build(semantic.source_text(), semantic.comments());
+                    for (idx, s) in source_text.match_indices("debugger;") {
+                        assert!(
+                            !directives
+                                .contains("no-debugger", Span::sized(idx as u32, s.len() as u32))
+                        );
+                    }
+                    assert!(directives.intervals.is_empty());
+                    assert_eq!(directives.disable_rule_comments(), []);
+                    assert_eq!(directives.collect_unused_disable_comments(), []);
+                }
+            }
+        }
+    }
+
+    #[test]
+    #[expect(clippy::cast_possible_truncation)]
+    fn unused_disable_line_and_next_line_fixes() {
+        for (prefix, fix_kind) in [
+            ("oxlint", crate::FixKind::Fix),
+            ("eslint", crate::FixKind::Fix | crate::FixKind::Suggestion),
+        ] {
+            // 1. Unused inline `disable-line` before code is replaced with a space.
+            let unused_line = format!("/* {prefix}-disable-line no-debugger */ const x = 1;\n");
+            let allocator = Allocator::default();
+            let semantic = process_source(&allocator, &unused_line);
+            let directives =
+                DisableDirectivesBuilder::new().build(&unused_line, semantic.comments());
+            let messages = super::create_unused_directives_messages(
+                &directives,
+                crate::AllowWarnDeny::Warn,
+                Some((fix_kind, &unused_line)),
+            );
+            assert_eq!(messages.len(), 1);
+            let fixed = Fixer::new(&unused_line, messages, Some(SourceType::default())).fix();
+            assert_eq!(fixed.fixed_code, "  const x = 1;\n");
+
+            // `eslint-*` directives are only suggestions, so `--fix` (`FixKind::Fix`) keeps them.
+            if prefix == "eslint" {
+                let no_fix_msgs = super::create_unused_directives_messages(
+                    &directives,
+                    crate::AllowWarnDeny::Warn,
+                    Some((crate::FixKind::Fix, &unused_line)),
+                );
+                let unfixed =
+                    Fixer::new(&unused_line, no_fix_msgs, Some(SourceType::default())).fix();
+                assert!(!unfixed.fixed);
+                assert_eq!(unfixed.fixed_code, unused_line);
+            }
+
+            // 2. Partially unused inline `disable-line` before code removes only the unused rule.
+            let partial_line =
+                format!("/* {prefix}-disable-line no-debugger, no-console */ debugger;\n");
+            let allocator = Allocator::default();
+            let semantic = process_source(&allocator, &partial_line);
+            let directives =
+                DisableDirectivesBuilder::new().build(&partial_line, semantic.comments());
+            let dbg_start = partial_line.find("debugger;").unwrap() as u32;
+            assert!(directives.contains("no-debugger", Span::sized(dbg_start, 9)));
+            let messages = super::create_unused_directives_messages(
+                &directives,
+                crate::AllowWarnDeny::Warn,
+                Some((fix_kind, &partial_line)),
+            );
+            assert_eq!(messages.len(), 1);
+            let fixed = Fixer::new(&partial_line, messages, Some(SourceType::default())).fix();
+            assert_eq!(
+                fixed.fixed_code,
+                format!("/* {prefix}-disable-line no-debugger */ debugger;\n")
+            );
+
+            // 3. Unused inline `disable-next-line` before same-line code at EOF is replaced with a space.
+            let unused_next_inline =
+                format!("/* {prefix}-disable-next-line no-debugger */ debugger;");
+            let allocator = Allocator::default();
+            let semantic = process_source(&allocator, &unused_next_inline);
+            let directives =
+                DisableDirectivesBuilder::new().build(&unused_next_inline, semantic.comments());
+            let dbg_start = unused_next_inline.find("debugger;").unwrap() as u32;
+            assert!(!directives.contains("no-debugger", Span::sized(dbg_start, 9)));
+            let messages = super::create_unused_directives_messages(
+                &directives,
+                crate::AllowWarnDeny::Warn,
+                Some((fix_kind, &unused_next_inline)),
+            );
+            assert_eq!(messages.len(), 1);
+            let fixed =
+                Fixer::new(&unused_next_inline, messages, Some(SourceType::default())).fix();
+            assert_eq!(fixed.fixed_code, "  debugger;");
+
+            // 4. Unused `disable-next-line` alone on the last line without trailing newline deletes the line.
+            let unused_eof = format!("const x = 1;\n// {prefix}-disable-next-line no-debugger");
+            let allocator = Allocator::default();
+            let semantic = process_source(&allocator, &unused_eof);
+            let directives =
+                DisableDirectivesBuilder::new().build(&unused_eof, semantic.comments());
+            let messages = super::create_unused_directives_messages(
+                &directives,
+                crate::AllowWarnDeny::Warn,
+                Some((fix_kind, &unused_eof)),
+            );
+            assert_eq!(messages.len(), 1);
+            let fixed = Fixer::new(&unused_eof, messages, Some(SourceType::default())).fix();
+            assert_eq!(fixed.fixed_code, "const x = 1;\n");
+
+            // 5. Same-line `disable-line` whose interval sorts between two intervals of a
+            // multi-rule block `disable` must not split the block comment's unused grouping.
+            let interleaved = format!(
+                "/* {prefix}-disable no-debugger, no-console\n*/ /* {prefix}-disable-line no-alert */ /* {prefix}-enable no-debugger */\nconsole.log(1);\n"
+            );
+            let allocator = Allocator::default();
+            let semantic = process_source(&allocator, &interleaved);
+            let directives =
+                DisableDirectivesBuilder::new().build(&interleaved, semantic.comments());
+            let console_start = interleaved.find("console.log").unwrap() as u32;
+            assert!(directives.contains("no-console", Span::sized(console_start, 11)));
+            let messages = super::create_unused_directives_messages(
+                &directives,
+                crate::AllowWarnDeny::Warn,
+                Some((fix_kind, &interleaved)),
+            );
+            assert_eq!(messages.len(), 2);
+            let fixed = Fixer::new(&interleaved, messages, Some(SourceType::default())).fix();
+            assert_eq!(
+                fixed.fixed_code,
+                format!(
+                    "/* {prefix}-disable no-console\n*/   /* {prefix}-enable no-debugger */\nconsole.log(1);\n"
+                )
+            );
+        }
+    }
+
+    #[test]
+    #[expect(clippy::cast_possible_truncation)]
+    fn empty_span_at_column_zero_and_abusive_disable_line_interactions() {
+        for prefix in ["eslint", "oxlint"] {
+            // Empty span at column 0 of the target line is suppressed by both `disable-next-line`
+            // and `disable-line` (for example, `eslint/max-lines` or JS plugin point locations).
+            let next_line_src = format!("// {prefix}-disable-next-line max-lines\nx");
+            let allocator = Allocator::default();
+            let semantic = process_source(&allocator, &next_line_src);
+            let directives =
+                DisableDirectivesBuilder::new().build(&next_line_src, semantic.comments());
+            let x_offset = next_line_src.rfind('x').unwrap() as u32;
+            assert!(directives.contains("max-lines", Span::empty(x_offset)));
+            assert_eq!(directives.collect_unused_disable_comments(), []);
+
+            let same_line_src = format!("x; // {prefix}-disable-line max-lines");
+            let allocator = Allocator::default();
+            let semantic = process_source(&allocator, &same_line_src);
+            let directives =
+                DisableDirectivesBuilder::new().build(&same_line_src, semantic.comments());
+            assert!(directives.contains("max-lines", Span::empty(0)));
+            assert_eq!(directives.collect_unused_disable_comments(), []);
+
+            // Two rule-less `disable-line` comments on one line do not suppress
+            // `no-abusive-eslint-disable` on each other, while another plugin rule with the same
+            // bare name is still suppressed.
+            let two_abusive = "/* eslint-disable-line */ eval(); /* oxlint-disable-line */";
+            let allocator = Allocator::default();
+            let semantic = process_source(&allocator, two_abusive);
+            let directives =
+                DisableDirectivesBuilder::new().build(two_abusive, semantic.comments());
+            for comment in semantic.comments() {
+                let cspan = comment.content_span();
+                assert!(!directives.contains("no-abusive-eslint-disable", cspan));
+                assert!(!directives.contains("unicorn/no-abusive-eslint-disable", cspan));
+                assert!(directives.contains("other-plugin/no-abusive-eslint-disable", cspan));
+            }
+
+            // An invalid 3-part rule name ending in `/no-abusive-eslint-disable` does not
+            // self-suppress `no-abusive-eslint-disable` on its own comment.
+            let invalid_three_part =
+                format!("eval(); // {prefix}-disable-line a/b/no-abusive-eslint-disable");
+            let allocator = Allocator::default();
+            let semantic = process_source(&allocator, &invalid_three_part);
+            let directives =
+                DisableDirectivesBuilder::new().build(&invalid_three_part, semantic.comments());
+            let cspan = semantic.comments()[0].content_span();
+            assert!(!directives.contains("no-abusive-eslint-disable", cspan));
+        }
     }
 
     #[test]
