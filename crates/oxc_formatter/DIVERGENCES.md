@@ -421,7 +421,7 @@ Prettier attaches the comment as the next statement's leading and measures its b
 ## paren-comment-fixpoint
 
 - Why: invariant (prettier/prettier#19893, prettier/prettier#19894, prettier/prettier#19930, prettier/prettier#19956)
-- Pin: `tests/fixtures/js/comments/return-block-comment.js`, `tests/fixtures/js/comments/parenthesized-trailing-comment.js`, `tests/fixtures/ts/semicolons/trailing-comments-parens.ts`, `tests/fixtures/ts/semicolons/trailing-comments-class-members.ts`, `tests/fixtures/js/sequence-expression/leading-comment-in-first-element-parens.js`, `tests/fixtures/js/conditional/alternate-paren-comment.js`, `tests/fixtures/ts/conditional-type/alternate-paren-comment.ts`, `tests/fixtures/js/comments/right-edge-paren-comment.js`, `tests/fixtures/js/jsx/container-right-edge-paren-comment.jsx`, `tests/fixtures/js/comments/logical.js`
+- Pin: `tests/fixtures/js/comments/return-block-comment.js`, `tests/fixtures/js/comments/parenthesized-trailing-comment.js`, `tests/fixtures/ts/semicolons/trailing-comments-parens.ts`, `tests/fixtures/ts/semicolons/trailing-comments-class-members.ts`, `tests/fixtures/js/sequence-expression/leading-comment-in-first-element-parens.js`, `tests/fixtures/js/conditional/alternate-paren-comment.js`, `tests/fixtures/ts/conditional-type/alternate-paren-comment.ts`, `tests/fixtures/js/comments/right-edge-paren-comment.js`, `tests/fixtures/js/comments/nested-right-edge.js`, `tests/fixtures/js/jsx/container-right-edge-paren-comment.jsx`, `tests/fixtures/js/comments/logical.js`
 
 Comment placements printing Prettier's second-pass fixpoint directly, where the pin's output is not a fixpoint:
 
@@ -470,7 +470,7 @@ sum =
   - Prettier moves it on the first pass for an assignment chain, a sequence and a block-bodied arrow (prettier/prettier#19893, #19930, #19956), not for a plain leaf or an expression body; ours is one uniform rule
 - The walk goes down the right edge: assignment right-hand sides, arrow expression bodies, conditional alternates, binary and logical right operands
   - It stops where the comment stays inside re-added parens (an arrow's sequence, assignment or JSX body, a JSX right operand, a conditional printed as a JSX chain, a JSDoc cast)
-  - Outside a statement, a node printing parens of its own keeps the comment inside them (`!!(a & (b /* c */))`)
+  - Precedence parens pass the comment on too (`(a + (b /* c */)).x` prints `(a + b) /* c */.x`), except under a unary operator, which keeps it inside (`!!(a & (b /* c */))`)
   - Prettier keeps a conditional body's comment inside its parens since 3.10 (`(a) => (a ? b : c /* c */)`, a fixpoint there); ours keeps the one rule
 - Outside a statement too (a call argument, a JSX container, an embedded expression's root laid out as one), such a comment prints after the whole expression on the first pass
   - Prettier prints a line comment there inside the groups on the edge, which break on the first pass only (`sum` and `c5` above, and `foo(a + (b // c` + break + `), 1)`, `{() => (x // c` + break + `)}`)

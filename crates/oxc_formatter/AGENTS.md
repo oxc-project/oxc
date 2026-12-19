@@ -324,9 +324,6 @@ Meant to be fixed, deferred (FORMATTER_POLICY "Fixing").
 - The right edge walk (`right_edge_leaf_end`) does not go into a TS `as` / `satisfies` type, and nothing handles the left edge,
   so a line comment there settles only on the second pass, not a fixpoint (Prettier too):
   `y = a + (b as (T // c` + break + `));` breaks after `y =`, `{(` + break + `// c` + break + `a) + b}` glues `a + b` after the comment in the container
-- A comment in dropped parens inside parens a node prints of its own stays inside them (`write_right_edge`), then moves past them on the second pass (Prettier too):
-  `(a + (b /* c */)).c` -> `(a + b /* c */).c` -> `(a + b) /* c */.c`.
-  Moving it on the first pass is right only where nothing outside moves it again: a `return`'s parens or a `;` do (`return !!(a & (b /* c */))` would not settle)
 
 ### Layout
 

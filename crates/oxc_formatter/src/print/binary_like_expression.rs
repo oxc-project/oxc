@@ -7,7 +7,6 @@ use crate::{
     Format,
     ast_nodes::{AstNode, AstNodeKind, AstNodes},
     formatter::JsFormatter,
-    parentheses::NeedsParentheses,
     print::{host_pipe, unary_argument_takes_comment_parens},
     utils::{format_node_without_trailing_comments::write_right_edge, typecast::is_cast_target},
 };
@@ -494,12 +493,14 @@ impl<'a> Format<'a, JsFormatContext<'a>> for BinaryLeftOrRightSide<'a, '_> {
 
                 let right = binary_like_expression.right();
                 let format_right = format_with(|f| {
-                    let parens = |f: &JsFormatter<'_, 'a>| match binary_like_expression {
-                        BinaryLikeExpression::LogicalExpression(node) => node.needs_parentheses(f),
-                        BinaryLikeExpression::BinaryExpression(node) => node.needs_parentheses(f),
-                    };
-                    let span = binary_like_expression.span();
-                    write_right_edge(&right, span, parens, &right, &right, f);
+                    write_right_edge(
+                        &right,
+                        binary_like_expression.span(),
+                        binary_like_expression.parent(),
+                        &right,
+                        &right,
+                        f,
+                    );
                 });
 
                 let operator_and_right_expression = format_with(|f| {

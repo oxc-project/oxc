@@ -12,7 +12,6 @@ use crate::{
         prelude::*,
         trivia::{FormatLeadingComments, FormatTrailingComments},
     },
-    parentheses::NeedsParentheses,
     print::host_pipe,
     utils::format_node_without_trailing_comments::{
         FormatNodeWithoutTrailingComments, write_right_edge,
@@ -470,11 +469,10 @@ impl<'a> FormatConditionalLike<'a, '_> {
                 ConditionalLike::ConditionalExpression(conditional) => {
                     let alternate = conditional.alternate();
                     let fallback = FormatNodeWithoutTrailingComments(&alternate);
-                    let parens = |f: &JsFormatter<'_, 'a>| conditional.needs_parentheses(f);
                     write_right_edge(
                         &alternate,
                         conditional.span,
-                        parens,
+                        conditional.parent(),
                         &alternate,
                         &fallback,
                         f,

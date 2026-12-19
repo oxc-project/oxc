@@ -3,6 +3,7 @@ use oxc_span::{GetSpan, Span};
 
 use crate::{
     Format,
+    ast_nodes::AstNodes,
     formatter::{
         JsFormatContext, JsFormatter, JsFormatterExt as _, trivia::format_leading_comments,
     },
@@ -48,20 +49,21 @@ where
 /// Writes `fallback` when there is nothing to hide (no comment from `child` to the end of `parent`),
 /// for a JSX child, which prints them inside its re-added parens (`AnyJsxTagWithChildren`),
 /// for a trailing suppression comment at the leaf, which stays visible to the node,
-/// and when the parent prints parens of its own (`parent_needs_parentheses`, a JSDoc cast):
-/// a comment past them moves on a second pass by the rules outside (`return !!(a & (b /* c */))`).
+/// and in a cast or unary operand, which keeps the comment inside its parentheses.
+/// Precedence parentheses alone do not stop the walk: a comment left just inside
+/// them would move outside on the next pass (`(a + (b /* c */)).x`).
 /// The walk per edge node is quadratic on a long chain holding a comment, none in practice.
 pub fn write_right_edge<'a>(
     child: &Expression<'a>,
     parent: Span,
-    parent_needs_parentheses: impl FnOnce(&JsFormatter<'_, 'a>) -> bool,
+    grandparent: &AstNodes<'_, 'a>,
     content: &impl Format<'a, JsFormatContext<'a>>,
     fallback: &impl Format<'a, JsFormatContext<'a>>,
     f: &mut JsFormatter<'_, 'a>,
 ) {
     if !child.is_jsx()
         && f.comments().has_comment_in_range(child.span().start, parent.end)
-        && !parent_needs_parentheses(f)
+        && !matches!(grandparent, AstNodes::UnaryExpression(_))
         && !is_cast_target(parent, f)
     {
         let end = right_edge_leaf_end(child, f);

@@ -7,7 +7,6 @@ use crate::{
     format_args,
     formatter::{JsFormatContext, JsFormatter, prelude::*, trivia::FormatTrailingComments},
     options::FormatTrailingCommas,
-    parentheses::NeedsParentheses,
     print::{embed_hug, function::FormatContentWithCacheMode, semicolon::arrow_right_edge_body},
     utils::{
         assignment_like::AssignmentLikeLayout,
@@ -683,8 +682,7 @@ fn write_body<'a>(
 ) {
     let content = FormatContentWithCacheMode::new(body.span(), body, cache_mode);
     if let Some(expression) = arrow_right_edge_body(arrow) {
-        let parens = |f: &JsFormatter<'_, 'a>| arrow.needs_parentheses(f);
-        write_right_edge(expression, arrow.span, parens, &content, &content, f);
+        write_right_edge(expression, arrow.span, arrow.parent(), &content, &content, f);
     } else {
         write!(f, content);
     }
