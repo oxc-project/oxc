@@ -344,6 +344,22 @@ pub fn format_leading_comments_and_open_paren(
     needs_parentheses: bool,
     f: &mut JsFormatter<'_, '_>,
 ) {
+    // A parenthesized left operand can start inside this node. Its comments
+    // lead the whole expression, except annotations and suppressions bound to that
+    // operand. Leave those for the child even when the outer parens disappear.
+    let leading_comments_start = if leading_comments_start > span.start {
+        f.comments()
+            .comments_in_range(span.start, leading_comments_start)
+            .iter()
+            .find(|c| {
+                c.is_pure()
+                    || f.comments().is_type_cast_comment(c)
+                    || f.comments().is_suppression_comment(c)
+            })
+            .map_or(leading_comments_start, |c| c.span.start)
+    } else {
+        leading_comments_start
+    };
     let leading_span = Span::new(leading_comments_start, span.end);
     if needs_parentheses {
         if let TypeCast::BindsInner(comments) = classify_type_cast(span, f)
@@ -358,6 +374,12 @@ pub fn format_leading_comments_and_open_paren(
                     FormatLeadingComments::Comments(std::slice::from_ref(cast_comment))
                 ]
             );
+        } else if let Some((annotation, rest)) =
+            f.context().comments().comments_before(leading_comments_start).split_last()
+            && annotation.is_pure()
+        {
+            // Leave the annotation for the call, inside the expression's layout.
+            write!(f, [FormatLeadingComments::Comments(rest), "("]);
         } else {
             write!(f, [format_leading_comments(leading_span), "("]);
         }

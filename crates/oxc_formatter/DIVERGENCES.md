@@ -421,7 +421,9 @@ Prettier attaches the comment as the next statement's leading and measures its b
 ## paren-comment-fixpoint
 
 - Why: invariant (prettier/prettier#19893, prettier/prettier#19894, prettier/prettier#19930, prettier/prettier#19956)
-- Pin: `tests/fixtures/js/comments/return-block-comment.js`, `tests/fixtures/js/comments/parenthesized-trailing-comment.js`, `tests/fixtures/ts/semicolons/trailing-comments-parens.ts`, `tests/fixtures/ts/semicolons/trailing-comments-class-members.ts`, `tests/fixtures/js/sequence-expression/leading-comment-in-first-element-parens.js`, `tests/fixtures/js/conditional/alternate-paren-comment.js`, `tests/fixtures/ts/conditional-type/alternate-paren-comment.ts`, `tests/fixtures/js/comments/right-edge-paren-comment.js`, `tests/fixtures/js/comments/nested-right-edge.js`, `tests/fixtures/js/jsx/container-right-edge-paren-comment.jsx`, `tests/fixtures/js/comments/logical.js`
+- Pin: `tests/fixtures/js/comments/return-block-comment.js`, `tests/fixtures/js/comments/parenthesized-trailing-comment.js`, `tests/fixtures/ts/semicolons/trailing-comments-parens.ts`, `tests/fixtures/ts/semicolons/trailing-comments-class-members.ts`, `tests/fixtures/js/sequence-expression/leading-comment-in-first-element-parens.js`, `tests/fixtures/js/conditional/alternate-paren-comment.js`, `tests/fixtures/ts/conditional-type/alternate-paren-comment.ts`, `tests/fixtures/js/comments/right-edge-paren-comment.js`, `tests/fixtures/js/comments/nested-right-edge.js`, `tests/fixtures/js/comments/left-edge-parens.js`, `tests/fixtures/js/comments/return-left-operand.js`, `tests/fixtures/js/jsx/container-right-edge-paren-comment.jsx`, `tests/fixtures/js/comments/logical.js`
+- Conformance:
+  - `externals/prettier/js/comments/return-statement.js` (parenthesized left operands)
 
 Comment placements printing Prettier's second-pass fixpoint directly, where the pin's output is not a fixpoint:
 
@@ -481,6 +483,13 @@ sum =
 - Applied at every semicolon-terminated site: expression statements, export defaults, variable declarations, class property values, return arguments
 - A class member's same-line comment moves even when an own-line comment sits between it and the `;` (the pinned Prettier cancels the move on its first pass, then moves on its second — the `dmixed` pin); the own-line one defers to the next element, like statements
   - Prettier 3.10 pulls that own-line comment onto the next member's line (`/* own line */ e = 5;`), changing its line
+- A binary, logical, conditional or call expression takes the leading comments of its parenthesized left operand before adding its own parentheses.
+  Otherwise the comment breaks the operand's group only on the first pass.
+  For example, `return (// condition` followed by `flag) ? a : b` keeps the comment above the whole ternary,
+  where Prettier first breaks at both operators and then rejoins the ternary.
+  A unary operator sees them too, including in a call or member access (`!(/* c */ f())(x)` prints `!(/* c */ f()(x))`).
+  Prettier adds the unary parentheses only on a second pass. A cast, suppression or pure annotation stays with its target:
+  `(/*#__PURE__*/ f() - x) / y` keeps the annotation against `f()` where Prettier prints it before the opening parenthesis.
 - A comment inside a sequence's parenthesized first element leads the sequence, outside the formatter-added parens
 - An own-line comment in a nested conditional's dropped alternate parens is deferred to what follows, as without the parens (`a ? (b ? c : (d` + break + `// c` + break + `)) : e` -> `: // c` + break + `e`)
   - Prettier's first pass keeps it own-line under the alternate, before the outer `:`

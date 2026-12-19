@@ -18,6 +18,10 @@ use arguments::{is_simple_module_import, is_verbatim_multiline_template_sole_arg
 use super::FormatWrite;
 
 impl<'a> FormatWrite<'a> for AstNode<'_, 'a, CallExpression<'a>> {
+    fn leading_comments_start(&self) -> u32 {
+        super::expression_leading_comments_start(&self.callee)
+    }
+
     fn write(&self, f: &mut JsFormatter<'_, 'a>) {
         let callee = self.callee();
         let type_arguments = self.type_arguments();

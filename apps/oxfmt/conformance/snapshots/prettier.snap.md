@@ -2,7 +2,7 @@
 
 | language | files | match | semantics | invariant | uniform-rule | cost | style-hold | ❓ |
 | :--- | ---: | ---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| javascript | 915/999 | 91.59% | 1 | 7 | 12 | 1 |  | 63 |
+| javascript | 915/999 | 91.59% | 1 | 8 | 12 | 1 |  | 62 |
 | jsx | 44/44 | 100.00% |  |  |  |  |  |  |
 | typescript | 555/608 | 91.28% |  | 1 | 9 |  | 1 | 42 |
 | tsx | 19/19 | 100.00% |  |  |  |  |  |  |
@@ -62,8 +62,6 @@
 - externals/prettier/js/comments/in-list/dangling-comment-in-list.js (💥, 95.91%)
   - ❓unclassified
 - externals/prettier/js/comments/return-statement-2.js (💥💥, 94.37%)
-  - ❓unclassified
-- externals/prettier/js/comments/return-statement.js (💥💥, 98.35%)
   - ❓unclassified
 - externals/prettier/js/comments/try.js (💥💥, 66.67%)
   - ❓unclassified
@@ -157,6 +155,8 @@
   - crates/oxc_formatter/DIVERGENCES.md#eol-comment-after-assign-colon
 - externals/prettier/js/comments/assignment/variable-declarator.js (💥, 84.00%)
   - crates/oxc_formatter/DIVERGENCES.md#eol-comment-after-assign-colon
+- externals/prettier/js/comments/return-statement.js (💥💥, 93.52%)
+  - crates/oxc_formatter/DIVERGENCES.md#paren-comment-fixpoint
 - externals/prettier/js/comments/variable-declarator.js (💥💥, 82.35%)
   - crates/oxc_formatter/DIVERGENCES.md#eol-comment-after-assign-colon
 - externals/prettier/js/embeded/indention/19518.js (💥, 92.31%)
@@ -195,7 +195,6 @@
 ### Not idempotent
 
 - externals/prettier/js/comments/first-argument/first-argument.js
-- externals/prettier/js/comments/return-statement.js
 - externals/prettier/js/for-of-statement/comments-before-keyword.js
 - externals/prettier/js/for-statement/continue-and-break-comment-without-blocks.js
 - externals/prettier/js/function/issue-12967.js

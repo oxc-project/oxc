@@ -31,7 +31,13 @@ pub fn write_suppressed_expression(
         return;
     }
 
-    format_leading_comments_and_open_paren(span, leading_comments_start, needs_parentheses, f);
+    // The verbatim span already includes any comments inside its left operand.
+    format_leading_comments_and_open_paren(
+        span,
+        leading_comments_start.min(span.start),
+        needs_parentheses,
+        f,
+    );
     FormatSuppressedNode(span).fmt(f);
     if needs_parentheses {
         // The trailing run before a surviving source `)` prints inside the pair (the verbatim node is one line, no group breaks for it);

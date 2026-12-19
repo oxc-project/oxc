@@ -1,0 +1,54 @@
+---
+source: crates/oxc_formatter/tests/fixtures/mod.rs
+---
+==================== Input ====================
+function choose() {
+  return (
+    // condition
+    flag
+  ) ? a : b;
+}
+
+function chain() {
+  return (
+    // start
+    builder.create()
+  ).items.map();
+}
+
+==================== Output ====================
+------------------
+{ printWidth: 80 }
+------------------
+function choose() {
+  return (
+    // condition
+    flag ? a : b
+  );
+}
+
+function chain() {
+  return (
+    // start
+    builder.create().items.map()
+  );
+}
+
+-------------------
+{ printWidth: 100 }
+-------------------
+function choose() {
+  return (
+    // condition
+    flag ? a : b
+  );
+}
+
+function chain() {
+  return (
+    // start
+    builder.create().items.map()
+  );
+}
+
+===================== End =====================

@@ -323,8 +323,16 @@ pub fn unary_argument_takes_comment_parens(
     let unary_span = unary.span();
     let argument_span = unary.argument.span();
     let comments = f.comments();
+    // A member or call can start at a pair of parens that disappears, exposing
+    // the object's or callee's leading comment to the unary on the next pass.
     comments.has_any_comment_in_range(unary_span.start, argument_span.start)
         || comments.has_any_comment_in_range(argument_span.end, unary_span.end)
+        || (f.source_text().bytes_range(argument_span.start, argument_span.end).first()
+            == Some(&b'(')
+            && comments.has_any_comment_in_range(
+                argument_span.start,
+                ExpressionLeftSide::leftmost(&unary.argument).span().start,
+            ))
 }
 
 impl<'a> FormatWrite<'a> for AstNode<'_, 'a, UnaryExpression<'a>> {
@@ -344,7 +352,17 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, UnaryExpression<'a>> {
     }
 }
 
+// The left operand's source parens are part of the outer span. When they
+// disappear, comments before its first token lead the entire expression.
+fn expression_leading_comments_start(left: &Expression<'_>) -> u32 {
+    ExpressionLeftSide::leftmost(left).span().start
+}
+
 impl<'a> FormatWrite<'a> for AstNode<'_, 'a, BinaryExpression<'a>> {
+    fn leading_comments_start(&self) -> u32 {
+        expression_leading_comments_start(&self.left)
+    }
+
     fn write(&self, f: &mut JsFormatter<'_, 'a>) {
         BinaryLikeExpression::BinaryExpression(self).fmt(f);
     }
@@ -357,12 +375,20 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, PrivateInExpression<'a>> {
 }
 
 impl<'a> FormatWrite<'a> for AstNode<'_, 'a, LogicalExpression<'a>> {
+    fn leading_comments_start(&self) -> u32 {
+        expression_leading_comments_start(&self.left)
+    }
+
     fn write(&self, f: &mut JsFormatter<'_, 'a>) {
         BinaryLikeExpression::LogicalExpression(self).fmt(f);
     }
 }
 
 impl<'a> FormatWrite<'a> for AstNode<'_, 'a, ConditionalExpression<'a>> {
+    fn leading_comments_start(&self) -> u32 {
+        expression_leading_comments_start(&self.test)
+    }
+
     fn write(&self, f: &mut JsFormatter<'_, 'a>) {
         ConditionalLike::ConditionalExpression(self).fmt(f);
     }
