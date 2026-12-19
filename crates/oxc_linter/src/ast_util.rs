@@ -1105,6 +1105,17 @@ pub fn find_last_meaningful_char(
     end_pos: u32,
     ctx: &LintContext,
 ) -> Option<char> {
+    find_last_meaningful_char_pos(source_text, end_pos, ctx)
+        .and_then(|pos| source_text[pos as usize..].chars().next())
+}
+
+/// Find the byte position of the last meaningful (non-whitespace, non-comment)
+/// character before `end_pos`.
+pub fn find_last_meaningful_char_pos(
+    source_text: &str,
+    end_pos: u32,
+    ctx: &LintContext,
+) -> Option<u32> {
     let comments = ctx.semantic().comments();
     let mut idx = comments.partition_point(|c| c.span.start < end_pos);
     let mut text = &source_text[..end_pos as usize];
@@ -1118,7 +1129,11 @@ pub fn find_last_meaningful_char(
                 text = &source_text[..comment.span.start as usize];
                 idx -= 1;
             }
-            _ => return text.chars().next_back(),
+            _ => {
+                #[expect(clippy::cast_possible_truncation)]
+                let last_char_pos = text.char_indices().next_back().map(|(pos, _)| pos as u32);
+                return last_char_pos;
+            }
         }
     }
 }
