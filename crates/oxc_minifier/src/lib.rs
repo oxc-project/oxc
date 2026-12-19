@@ -80,7 +80,7 @@ use crate::state::CompressionMode;
 pub use oxc_mangler::{MangleOptions, MangleOptionsKeepNames};
 pub use property_mangler::{
     InvalidManglePropertyCacheTarget, ManglePropertiesOptions, ManglePropertyCache,
-    PropertyMangleCollection, PropertyMangler, PropertyMapping,
+    PropertyMangleCollection, PropertyMangler, PropertyMapping, SharedPropertyMapping,
     is_valid_property_mangle_cache_target,
 };
 
