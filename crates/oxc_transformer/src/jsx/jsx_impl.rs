@@ -611,13 +611,10 @@ impl<'a> JsxImpl<'a> {
         // The key prop in `<div key={true} />`
         let mut key_prop = None;
 
-        // The object properties for the second argument of `React.createElement`.
-        // Pre-size to the attribute count (one property per attribute in the common case) to avoid
-        // regrowing the arena vec, mirroring `arguments` above.
-        let mut properties = ArenaVec::with_capacity_in(
-            opening_element.as_ref().map_or(0, |e| e.attributes.len()),
-            ctx,
-        );
+        // The automatic runtime appends children to the props object.
+        let props_capacity = opening_element.as_ref().map_or(0, |e| e.attributes.len())
+            + usize::from(is_automatic && !children.is_empty());
+        let mut properties = ArenaVec::with_capacity_in(props_capacity, ctx);
         let (element_name, attributes) = opening_element.map_or_default(|e| {
             let e = e.unbox();
             (Some(e.name), Some(e.attributes))
@@ -688,25 +685,23 @@ impl<'a> JsxImpl<'a> {
         // Append children to object properties in automatic mode
         if is_automatic {
             let allocator = ctx.allocator();
-            let mut children = ArenaVec::from_iter_in(
-                children
-                    .into_iter()
-                    .filter_map(|child| self.transform_jsx_child_automatic(child, ctx)),
-                &allocator,
-            );
-            let children_len = children.len();
-            if children_len != 0 {
-                // A single non-spread child is passed directly: `jsx("div", { children: child })`.
-                // Spread children must remain in an array: `jsx("div", { children: [...foo] })`,
-                // and multiple children are combined into one: `jsxs("div", { children: [...a, b, ...c] })`.
-                let value = if children_len == 1
-                    && !matches!(children[0], ArrayExpressionElement::SpreadElement(_))
-                {
-                    Expression::try_from(children.pop().unwrap()).unwrap()
-                } else {
-                    need_jsxs = children_len > 1;
-                    Expression::new_array_expression(span, children, ctx)
-                };
+            let mut children = children
+                .into_iter()
+                .filter_map(|child| self.transform_jsx_child_automatic(child, ctx));
+            if let Some(first) = children.next() {
+                let second = children.next();
+                need_jsxs = second.is_some();
+                // Only spreads and multiple children require an array.
+                let value =
+                    if need_jsxs || matches!(first, ArrayExpressionElement::SpreadElement(_)) {
+                        let elements = ArenaVec::from_iter_in(
+                            std::iter::once(first).chain(second).chain(children),
+                            &allocator,
+                        );
+                        Expression::new_array_expression(span, elements, ctx)
+                    } else {
+                        Expression::try_from(first).unwrap()
+                    };
                 let children = PropertyKey::new_static_identifier(SPAN, "children", ctx);
                 let property =
                     ObjectPropertyKind::new_object_property(SPAN, children, value, false, ctx);
@@ -730,7 +725,7 @@ impl<'a> JsxImpl<'a> {
 
             // isStaticChildren
             if is_development {
-                arguments.push(Argument::new_boolean_literal(SPAN, children_len > 1, ctx));
+                arguments.push(Argument::new_boolean_literal(SPAN, need_jsxs, ctx));
             }
 
             // { __source: { fileName, lineNumber, columnNumber } }
@@ -904,7 +899,7 @@ impl<'a> JsxImpl<'a> {
         ctx: &mut TraverseCtx<'a>,
     ) -> Expression<'a> {
         match value {
-            Some(JSXAttributeValue::StringLiteral(s)) => {
+            Some(JSXAttributeValue::StringLiteral(mut s)) => {
                 let mut decoded = None;
                 if let Some(value) = s.value.as_str() {
                     decode_entities(value, &mut decoded, value.len(), ctx.allocator());
@@ -917,7 +912,8 @@ impl<'a> JsxImpl<'a> {
                     // Use the original value without copying.
                     s.value
                 };
-                Expression::new_string_literal(s.span, jsx_text, None, ctx)
+                *s = StringLiteral::new(s.span, jsx_text, None, ctx);
+                Expression::StringLiteral(s)
             }
             Some(JSXAttributeValue::Element(e)) => self.transform_jsx_element(e, ctx),
             Some(JSXAttributeValue::Fragment(e)) => {
