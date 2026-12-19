@@ -450,7 +450,7 @@ impl<'a> Traverse<'a> for PeepholeOptimizations {
     }
 
     fn enter_statement(&mut self, stmt: &mut Statement<'a>, ctx: &mut TraverseCtx<'a>) {
-        Self::keep_track_of_pure_functions(stmt, ctx);
+        Self::keep_track_of_pure_functions(stmt, false, ctx);
     }
 
     fn exit_statement(&mut self, stmt: &mut Statement<'a>, ctx: &mut TraverseCtx<'a>) {
@@ -466,7 +466,11 @@ impl<'a> Traverse<'a> for PeepholeOptimizations {
                     Self::try_fold_switch(stmt, ctx);
                 }
                 Statement::FunctionDeclaration(_) => {
+                    Self::keep_track_of_pure_functions(stmt, true, ctx);
                     Self::remove_unused_function_declaration(stmt, ctx);
+                }
+                Statement::VariableDeclaration(_) => {
+                    Self::keep_track_of_pure_functions(stmt, true, ctx);
                 }
                 Statement::ClassDeclaration(_) => {
                     Self::remove_unused_class_declaration(stmt, ctx);

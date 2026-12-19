@@ -41,6 +41,10 @@ pub struct PassChanges<'a> {
     /// liveness analysis; changes to graph inputs gate that work independently.
     revisit_requested: bool,
 
+    /// Number of AST changes recorded so far in the run, so a declaration can
+    /// tell whether it changed since it was last seen. Wraps.
+    pub(crate) ast_changes: u32,
+
     /// `ReferenceId`s whose AST node has been removed and not re-installed
     /// in any later mutation this pass.
     ///
@@ -75,6 +79,7 @@ impl<'a> PassChanges<'a> {
     pub fn new(references_len: usize, allocator: &'a Allocator) -> Self {
         Self {
             revisit_requested: false,
+            ast_changes: 0,
             removed_references: BitSet::new_in(references_len, allocator),
             direct_eval_dropped: false,
             removed_declarations: FxHashSet::default(),
@@ -184,7 +189,8 @@ impl<'a> MinifierState<'a> {
             .filter(|comment| comment.is_no_inline_annotation())
             .map(|comment| comment.attached_to)
             .collect();
-        let symbols = SymbolState::new(source_type, &options, scoping, allocator);
+        let tree_shake_only = matches!(mode, CompressionMode::TreeShakeOnly);
+        let symbols = SymbolState::new(source_type, &options, tree_shake_only, scoping, allocator);
         Self {
             config: CompressionConfig { source_type, options, mode, no_inline },
             comment_moves: (!program.comments.is_empty()).then(Vec::new),
@@ -273,6 +279,7 @@ impl<'a> MinifierState<'a> {
     /// Record an AST change and schedule the traversal needed to consume it.
     /// Typed mutation helpers use this as their AST-change entry point.
     pub(crate) fn record_ast_change(&mut self) {
+        self.pass_changes.ast_changes = self.pass_changes.ast_changes.wrapping_add(1);
         self.request_revisit();
     }
 

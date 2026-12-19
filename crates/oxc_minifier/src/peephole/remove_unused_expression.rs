@@ -108,6 +108,13 @@ impl<'a> PeepholeOptimizations {
                 true
             }
         });
+        // The sequence has already exited, so `remove_sequence_expression`
+        // would unwrap a single item only in the next pass.
+        if sequence_expr.expressions.len() == 1 && ctx.is_tree_shake_only() {
+            let item = sequence_expr.expressions.pop().unwrap();
+            ctx.replace_expression(e, item);
+            return false;
+        }
         sequence_expr.expressions.is_empty()
     }
 

@@ -15,7 +15,7 @@ use crate::{
     symbol_value::ValueOrigin,
 };
 
-use super::PeepholeOptimizations;
+use super::{Normalize, PeepholeOptimizations};
 
 type StatementIter<'a> = <ArenaVec<'a, Statement<'a>> as IntoIterator>::IntoIter;
 
@@ -763,10 +763,17 @@ impl<'a> PeepholeOptimizations {
 
     fn merge_statement_head_expression(
         expr: &mut Expression<'a>,
+        is_throw_argument: bool,
         result: &mut ArenaVec<'a, Statement<'a>>,
         ctx: &mut TraverseCtx<'a>,
     ) {
-        Self::substitute_single_use_symbol_in_statement(expr, result, ctx, false);
+        Self::substitute_single_use_symbol_in_statement_target(
+            expr,
+            is_throw_argument,
+            result,
+            ctx,
+            false,
+        );
         Self::merge_leading_assignments_to_declaration(expr, false, result, ctx);
         Self::merge_last_expression_into_sequence(expr, result, ctx);
     }
@@ -845,7 +852,7 @@ impl<'a> PeepholeOptimizations {
 
         ctx: &mut TraverseCtx<'a>,
     ) {
-        Self::merge_statement_head_expression(&mut switch_stmt.discriminant, result, ctx);
+        Self::merge_statement_head_expression(&mut switch_stmt.discriminant, false, result, ctx);
 
         if !ctx.is_tree_shake_only()
             && switch_stmt.cases.len() == 1
@@ -904,7 +911,7 @@ impl<'a> PeepholeOptimizations {
 
         ctx: &mut TraverseCtx<'a>,
     ) {
-        Self::merge_statement_head_expression(&mut if_stmt.test, result, ctx);
+        Self::merge_statement_head_expression(&mut if_stmt.test, false, result, ctx);
 
         if ctx.options().sequences {
             if let Some(Statement::IfStatement(prev_if_stmt)) = result.last_mut()
@@ -1254,7 +1261,7 @@ impl<'a> PeepholeOptimizations {
 
         ctx: &mut TraverseCtx<'a>,
     ) {
-        Self::merge_statement_head_expression(&mut throw_stmt.argument, result, ctx);
+        Self::merge_statement_head_expression(&mut throw_stmt.argument, true, result, ctx);
 
         // `if (a) throw b; throw c;` => `throw a ? b : c;`
         if ctx.options().sequences {
@@ -1597,6 +1604,24 @@ impl<'a> PeepholeOptimizations {
         ctx: &mut TraverseCtx<'a>,
         non_scoped_literal_only: bool,
     ) -> bool {
+        Self::substitute_single_use_symbol_in_statement_target(
+            expr_in_stmt,
+            false,
+            stmts,
+            ctx,
+            non_scoped_literal_only,
+        )
+    }
+
+    /// [`Self::substitute_single_use_symbol_in_statement`] for a target that
+    /// may be a `throw` argument, which is never marked pure.
+    fn substitute_single_use_symbol_in_statement_target(
+        expr_in_stmt: &mut Expression<'a>,
+        is_throw_argument: bool,
+        stmts: &mut ArenaVec<'a, Statement<'a>>,
+        ctx: &mut TraverseCtx<'a>,
+        non_scoped_literal_only: bool,
+    ) -> bool {
         if Self::is_script_root_scope(ctx)
             || ctx.current_scope_flags().contains_direct_eval()
             || expr_in_stmt.is_literal()
@@ -1621,6 +1646,7 @@ impl<'a> PeepholeOptimizations {
             let old_len = prev_var_decl.declarations.len();
             let new_len = Self::substitute_single_use_symbol_in_expression_from_declarators(
                 expr_in_stmt,
+                is_throw_argument,
                 &mut prev_var_decl.declarations,
                 ctx,
                 non_scoped_literal_only,
@@ -1679,7 +1705,7 @@ impl<'a> PeepholeOptimizations {
             };
             let old_len = prev_decls.len();
             let new_len = Self::substitute_single_use_symbol_in_expression_from_declarators(
-                decl_init, prev_decls, ctx, false,
+                decl_init, false, prev_decls, ctx, false,
             );
             if old_len != new_len {
                 changed = true;
@@ -1706,6 +1732,7 @@ impl<'a> PeepholeOptimizations {
     /// leak past the incremental scoping refresh.
     fn substitute_single_use_symbol_in_expression_from_declarators(
         target_expr: &mut Expression<'a>,
+        target_is_throw_argument: bool,
         declarators: &mut [VariableDeclarator<'a>],
         ctx: &mut TraverseCtx<'a>,
         non_scoped_literal_only: bool,
@@ -1752,7 +1779,13 @@ impl<'a> PeepholeOptimizations {
             if non_scoped_literal_only && !prev_decl_init.is_literal_value(false, ctx) {
                 return true;
             }
-            !SingleUseSubstituter::substitute(target_expr, prev_decl_id.name, prev_decl_init, ctx)
+            !SingleUseSubstituter::substitute(
+                target_expr,
+                target_is_throw_argument,
+                prev_decl_id.name,
+                prev_decl_init,
+                ctx,
+            )
         });
         match last_non_inlined_index {
             None => 0,
@@ -1798,18 +1831,28 @@ struct SingleUseSubstituter<'a, 'b> {
     search_for: Ident<'a>,
     replacement: &'b mut Expression<'a>,
     replacement_has_side_effect: bool,
+    /// Whether the expression about to be visited may be marked pure. Only
+    /// the target itself can be a `throw` argument, which never is.
+    may_set_pure: bool,
     ctx: &'b mut TraverseCtx<'a>,
 }
 
 impl<'a, 'b> SingleUseSubstituter<'a, 'b> {
     fn substitute(
         target_expr: &mut Expression<'a>,
+        target_is_throw_argument: bool,
         search_for: Ident<'a>,
         replacement: &'b mut Expression<'a>,
         ctx: &'b mut TraverseCtx<'a>,
     ) -> bool {
         let replacement_has_side_effect = replacement.may_have_side_effects(ctx);
-        let mut substituter = Self { search_for, replacement, replacement_has_side_effect, ctx };
+        let mut substituter = Self {
+            search_for,
+            replacement,
+            replacement_has_side_effect,
+            may_set_pure: !target_is_throw_argument,
+            ctx,
+        };
         substituter.visit_expr(target_expr) == ControlFlow::Break(true)
     }
 
@@ -1817,6 +1860,7 @@ impl<'a, 'b> SingleUseSubstituter<'a, 'b> {
     /// Returns `ControlFlow::Break(false)` when the expression is not replaced, and cannot try the subsequent expressions.
     /// Returns `ControlFlow::Continue(())` when the expression is not replaced, and can try the subsequent expressions.
     fn visit_expr(&mut self, target_expr: &mut Expression<'a>) -> ControlFlow<bool> {
+        let may_set_pure = std::mem::replace(&mut self.may_set_pure, true);
         match target_expr {
             Expression::Identifier(id) => {
                 if id.name == self.search_for {
@@ -2025,7 +2069,17 @@ impl<'a, 'b> SingleUseSubstituter<'a, 'b> {
             }
             Expression::NewExpression(new_expr) => {
                 self.visit_expr(&mut new_expr.callee)?;
-                self.visit_arguments(&mut new_expr.arguments)?;
+                let arguments = self.visit_arguments(&mut new_expr.arguments);
+                // `exit_new_expression` already ran, and the inlined argument may
+                // make the call pure (`new DataView(new ArrayBuffer(1))`). Check
+                // now so this pass's removals see it.
+                if arguments == ControlFlow::Break(true)
+                    && may_set_pure
+                    && self.ctx.is_tree_shake_only()
+                {
+                    Normalize::set_pure_or_no_side_effects_to_new_expr(new_expr, self.ctx);
+                }
+                arguments?;
             }
             Expression::ArrayExpression(array_expr) => {
                 for elem in &mut array_expr.elements {

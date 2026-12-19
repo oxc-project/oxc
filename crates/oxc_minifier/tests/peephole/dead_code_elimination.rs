@@ -449,6 +449,14 @@ fn pure_comment_re_evaluated_after_variable_inline() {
         "export function f() { var ab = new ArrayBuffer(1); var dv = new DataView(ab); foo(dv); }",
         "export function f() {\n\tvar dv = /* @__PURE__ */ new DataView(/* @__PURE__ */ new ArrayBuffer(1));\n\tfoo(dv);\n}",
     );
+    test(
+        "export function f() { var a = 1; throw new Error(a); }",
+        "export function f() { throw new Error(1); }",
+    );
+    test(
+        "export function f() { var a = 1; throw new Error(new ArrayBuffer(a)); }",
+        "export function f() { throw new Error(/* @__PURE__ */ new ArrayBuffer(1)); }",
+    );
 }
 
 #[test]
@@ -1309,12 +1317,12 @@ fn dce_keeps_redundant_trailing_return() {
 }
 
 #[test]
-fn regexp_marked_pure_requests_another_pass() {
-    // Pass one inlines `f`, pass two marks `new RegExp('x')` pure, and pass
-    // three finds nothing.
+fn regexp_marked_pure_in_inlining_pass() {
+    // Pass one inlines `f` and marks `new RegExp('x')` pure at once, and pass
+    // two finds nothing.
     test_with_iterations(
         "export function create() { var f = 'x'; var r = new RegExp(f); function run(node) { if (r.test(node)) y(); } return run; }",
         "export function create() { var r = /* @__PURE__ */ new RegExp('x'); function run(node) { if (r.test(node)) y(); } return run; }",
-        2,
+        1,
     );
 }

@@ -532,10 +532,24 @@ impl<'a> PeepholeOptimizations {
         }
     }
 
-    pub fn keep_track_of_pure_functions(stmt: &mut Statement<'a>, ctx: &mut TraverseCtx<'a>) {
+    /// Record which function declarations are side-effect free. `on_exit`
+    /// classifies again, in tree-shake-only mode, the ones whose declaration
+    /// changed since they were classified on entry, so the calls after them in
+    /// the same pass see the stronger summary.
+    #[expect(clippy::inline_always, reason = "runs on entry to every statement")]
+    #[inline(always)]
+    pub fn keep_track_of_pure_functions(
+        stmt: &mut Statement<'a>,
+        on_exit: bool,
+        ctx: &mut TraverseCtx<'a>,
+    ) {
         match stmt {
             Statement::FunctionDeclaration(f) => {
-                if let Some(body) = &f.body {
+                if let Some(body) = &f.body
+                    && f.id
+                        .as_ref()
+                        .map_or(!on_exit, |id| Self::should_classify_function(id, on_exit, ctx))
+                {
                     Self::try_save_pure_function(
                         f.id.as_ref(),
                         &f.params,
@@ -564,7 +578,9 @@ impl<'a> PeepholeOptimizations {
                             init => init.as_ref(),
                         };
                         match init {
-                            Some(Expression::ArrowFunctionExpression(a)) => {
+                            Some(Expression::ArrowFunctionExpression(a))
+                                if Self::should_classify_function(id, on_exit, ctx) =>
+                            {
                                 Self::try_save_pure_function(
                                     Some(id),
                                     &a.params,
@@ -584,7 +600,9 @@ impl<'a> PeepholeOptimizations {
                                     ctx,
                                 );
                             }
-                            Some(Expression::FunctionExpression(f)) => {
+                            Some(Expression::FunctionExpression(f))
+                                if Self::should_classify_function(id, on_exit, ctx) =>
+                            {
                                 if let Some(body) = &f.body {
                                     Self::try_save_pure_function(
                                         Some(id),
@@ -606,6 +624,20 @@ impl<'a> PeepholeOptimizations {
             }
             _ => {}
         }
+    }
+
+    #[inline]
+    fn should_classify_function(
+        id: &BindingIdentifier<'a>,
+        on_exit: bool,
+        ctx: &mut TraverseCtx<'a>,
+    ) -> bool {
+        if !ctx.is_tree_shake_only() {
+            return !on_exit;
+        }
+        let ast_changes = ctx.state.pass_changes.ast_changes;
+        let changed = ctx.state.symbols.mark_function_classified(id.symbol_id(), ast_changes);
+        !on_exit || changed
     }
 
     fn is_pure_function_params(params: &FormalParameters<'a>, ctx: &TraverseCtx<'a>) -> bool {

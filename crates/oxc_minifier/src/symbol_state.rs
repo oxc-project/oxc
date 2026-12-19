@@ -44,12 +44,25 @@ pub struct SymbolState<'a> {
     pub(crate) object_reads: FxHashMap<SymbolId, ObjectReads<'a>>,
     persistent: ArenaVec<'a, PersistentSymbolMetadata>,
     liveness: Option<SymbolLiveness<'a>>,
+    /// `PassChanges::ast_changes` when each function was last classified,
+    /// telling whether its declaration changed since. Kept across passes:
+    /// a stale mark can only differ from the current count, which asks for
+    /// a classification that is merely redundant. Empty in full mode.
+    classified_at: ArenaVec<'a, u32>,
+}
+
+fn filled<T: Clone>(len: usize, value: T, allocator: &Allocator) -> ArenaVec<'_, T> {
+    let mut vec = ArenaVec::with_capacity_in(len, &allocator);
+    vec.resize(len, value);
+    vec
 }
 
 impl<'a> SymbolState<'a> {
+    /// `tree_shake_only` allocates the tables only that mode uses.
     pub fn new(
         source_type: SourceType,
         options: &CompressOptions,
+        tree_shake_only: bool,
         scoping: &Scoping,
         allocator: &'a Allocator,
     ) -> Self {
@@ -76,6 +89,11 @@ impl<'a> SymbolState<'a> {
                 &allocator,
             ),
             liveness: SymbolLiveness::new_if_enabled(source_type, options, scoping, allocator),
+            classified_at: filled(
+                if tree_shake_only { scoping.symbols_len() } else { 0 },
+                0,
+                allocator,
+            ),
         }
     }
 
@@ -116,6 +134,19 @@ impl<'a> SymbolState<'a> {
     #[inline]
     pub fn usage(&self, symbol_id: SymbolId) -> ReferenceCounts {
         self.usage[symbol_id.index()]
+    }
+
+    /// Record that `symbol_id`'s function summary is being classified now,
+    /// after `ast_changes` AST changes. Returns whether its declaration may
+    /// have changed since the previous classification. Tree-shake-only mode
+    /// only.
+    #[inline]
+    pub(crate) fn mark_function_classified(
+        &mut self,
+        symbol_id: SymbolId,
+        ast_changes: u32,
+    ) -> bool {
+        std::mem::replace(&mut self.classified_at[symbol_id.index()], ast_changes) != ast_changes
     }
 
     /// Count a reference to `symbol_id` that entered the AST. Only the
