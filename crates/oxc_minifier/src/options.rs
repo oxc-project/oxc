@@ -36,6 +36,14 @@ pub struct CompressOptions {
     /// Default `true`
     pub sequences: bool,
 
+    /// Move the initializer of a variable which is read only once into the place where it's read,
+    /// and remove the variable, when this doesn't reorder side effects.
+    ///
+    /// `let x = foo(); return [x];` -> `return [foo()];`
+    ///
+    /// Default `true`
+    pub collapse_vars: bool,
+
     /// Drop unreferenced functions and variables.
     pub unused: CompressOptionsUnused,
 
@@ -72,6 +80,7 @@ impl CompressOptions {
             drop_console: false,
             join_vars: true,
             sequences: true,
+            collapse_vars: true,
             unused: CompressOptionsUnused::Remove,
             treeshake: TreeShakeOptions::default(),
             drop_labels: FxHashSet::default(),
@@ -87,6 +96,7 @@ impl CompressOptions {
             drop_console: false,
             join_vars: true,
             sequences: true,
+            collapse_vars: true,
             unused: CompressOptionsUnused::Keep,
             treeshake: TreeShakeOptions::default(),
             drop_labels: FxHashSet::default(),
@@ -102,6 +112,7 @@ impl CompressOptions {
             drop_console: false,
             join_vars: false,
             sequences: false,
+            collapse_vars: true,
             unused: CompressOptionsUnused::Remove,
             treeshake: TreeShakeOptions::default(),
             drop_labels: FxHashSet::default(),
