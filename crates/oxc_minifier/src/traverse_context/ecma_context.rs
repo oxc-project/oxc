@@ -348,8 +348,8 @@ impl<'a> TraverseCtx<'a, MinifierState<'a>> {
     /// If two expressions are equal.
     /// Special case `undefined` == `void 0`
     pub fn expr_eq(&self, a: &Expression<'a>, b: &Expression<'a>) -> bool {
-        self.state.expression_content_eq(a, b)
-            || (self.is_expression_undefined(a) && self.is_expression_undefined(b))
+        use oxc_span::ContentEq;
+        a.content_eq(b) || (self.is_expression_undefined(a) && self.is_expression_undefined(b))
     }
 
     // https://github.com/evanw/esbuild/blob/v0.24.2/internal/js_ast/js_ast_helpers.go#L2641
