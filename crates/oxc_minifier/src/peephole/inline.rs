@@ -118,12 +118,12 @@ impl<'a> PeepholeOptimizations {
             | Expression::NullLiteral(_)
             | Expression::StringLiteral(_) => true,
             Expression::Identifier(id) => {
-                let Some(source) = ctx.scoping().get_reference(id.reference_id()).symbol_id()
-                else {
+                let scoping = ctx.scoping();
+                let Some(source) = scoping.get_reference(id.reference_id()).symbol_id() else {
                     return false;
                 };
-                ctx.scoping().symbol_scope_id(source) == ctx.current_scope_id()
-                    && !ctx.state.symbols.references(source).has_writes()
+                let source_scope = scoping.symbol_scope_id(source);
+                !ctx.state.symbols.references(source).has_writes()
                     && ctx
                         .state
                         .symbols
@@ -132,6 +132,10 @@ impl<'a> PeepholeOptimizations {
                         .is_some()
                     && id.name != "arguments"
                     && !is_reserved_keyword(id.name.as_str())
+                    && ctx
+                        .ancestor_scopes()
+                        .take_while(|&scope| !scoping.scope_flags(scope).is_with())
+                        .any(|scope| scope == source_scope)
             }
             Expression::UnaryExpression(unary) => {
                 !unary.operator.is_delete() && Self::is_stable_primitive(&unary.argument, ctx)
