@@ -199,3 +199,186 @@ source: crates/oxc_linter/src/tester.rs
    · ─────────────────────────────────
    ╰────
   help: Switch to "||" or "??" operator
+
+  ⚠ unicorn(prefer-logical-operator-over-ternary): Prefer using a logical operator over a ternary.
+   ╭─[prefer_logical_operator_over_ternary.tsx:1:1]
+ 1 │ foo == null ? bar : foo;
+   · ───────────────────────
+   ╰────
+  help: Switch to "??" operator
+
+  ⚠ unicorn(prefer-logical-operator-over-ternary): Prefer using a logical operator over a ternary.
+   ╭─[prefer_logical_operator_over_ternary.tsx:1:1]
+ 1 │ foo == undefined ? bar : foo;
+   · ────────────────────────────
+   ╰────
+  help: Switch to "??" operator
+
+  ⚠ unicorn(prefer-logical-operator-over-ternary): Prefer using a logical operator over a ternary.
+   ╭─[prefer_logical_operator_over_ternary.tsx:1:1]
+ 1 │ null == foo ? bar : foo;
+   · ───────────────────────
+   ╰────
+  help: Switch to "??" operator
+
+  ⚠ unicorn(prefer-logical-operator-over-ternary): Prefer using a logical operator over a ternary.
+   ╭─[prefer_logical_operator_over_ternary.tsx:1:1]
+ 1 │ undefined == foo ? bar : foo;
+   · ────────────────────────────
+   ╰────
+  help: Switch to "??" operator
+
+  ⚠ unicorn(prefer-logical-operator-over-ternary): Prefer using a logical operator over a ternary.
+   ╭─[prefer_logical_operator_over_ternary.tsx:1:1]
+ 1 │ foo != null ? foo : bar;
+   · ───────────────────────
+   ╰────
+  help: Switch to "??" operator
+
+  ⚠ unicorn(prefer-logical-operator-over-ternary): Prefer using a logical operator over a ternary.
+   ╭─[prefer_logical_operator_over_ternary.tsx:1:1]
+ 1 │ null != foo ? foo : bar;
+   · ───────────────────────
+   ╰────
+  help: Switch to "??" operator
+
+  ⚠ unicorn(prefer-logical-operator-over-ternary): Prefer using a logical operator over a ternary.
+   ╭─[prefer_logical_operator_over_ternary.tsx:1:1]
+ 1 │ foo != undefined ? foo : bar;
+   · ────────────────────────────
+   ╰────
+  help: Switch to "??" operator
+
+  ⚠ unicorn(prefer-logical-operator-over-ternary): Prefer using a logical operator over a ternary.
+   ╭─[prefer_logical_operator_over_ternary.tsx:1:1]
+ 1 │ undefined != foo ? foo : bar;
+   · ────────────────────────────
+   ╰────
+  help: Switch to "??" operator
+
+  ⚠ unicorn(prefer-logical-operator-over-ternary): Prefer using a logical operator over a ternary.
+   ╭─[prefer_logical_operator_over_ternary.tsx:1:1]
+ 1 │ foo === null || foo === undefined ? bar : foo;
+   · ─────────────────────────────────────────────
+   ╰────
+  help: Switch to "??" operator
+
+  ⚠ unicorn(prefer-logical-operator-over-ternary): Prefer using a logical operator over a ternary.
+   ╭─[prefer_logical_operator_over_ternary.tsx:1:1]
+ 1 │ foo === undefined || foo === null ? bar : foo;
+   · ─────────────────────────────────────────────
+   ╰────
+  help: Switch to "??" operator
+
+  ⚠ unicorn(prefer-logical-operator-over-ternary): Prefer using a logical operator over a ternary.
+   ╭─[prefer_logical_operator_over_ternary.tsx:1:1]
+ 1 │ foo === null || undefined === foo ? bar : foo;
+   · ─────────────────────────────────────────────
+   ╰────
+  help: Switch to "??" operator
+
+  ⚠ unicorn(prefer-logical-operator-over-ternary): Prefer using a logical operator over a ternary.
+   ╭─[prefer_logical_operator_over_ternary.tsx:1:1]
+ 1 │ null === foo || undefined === foo ? bar : foo;
+   · ─────────────────────────────────────────────
+   ╰────
+  help: Switch to "??" operator
+
+  ⚠ unicorn(prefer-logical-operator-over-ternary): Prefer using a logical operator over a ternary.
+   ╭─[prefer_logical_operator_over_ternary.tsx:1:1]
+ 1 │ foo !== null && foo !== undefined ? foo : bar;
+   · ─────────────────────────────────────────────
+   ╰────
+  help: Switch to "??" operator
+
+  ⚠ unicorn(prefer-logical-operator-over-ternary): Prefer using a logical operator over a ternary.
+   ╭─[prefer_logical_operator_over_ternary.tsx:1:1]
+ 1 │ foo !== undefined && foo !== null ? foo : bar;
+   · ─────────────────────────────────────────────
+   ╰────
+  help: Switch to "??" operator
+
+  ⚠ unicorn(prefer-logical-operator-over-ternary): Prefer using a logical operator over a ternary.
+   ╭─[prefer_logical_operator_over_ternary.tsx:1:1]
+ 1 │ foo !== null && undefined !== foo ? foo : bar;
+   · ─────────────────────────────────────────────
+   ╰────
+  help: Switch to "??" operator
+
+  ⚠ unicorn(prefer-logical-operator-over-ternary): Prefer using a logical operator over a ternary.
+   ╭─[prefer_logical_operator_over_ternary.tsx:1:1]
+ 1 │ null !== foo && undefined !== foo ? foo : bar;
+   · ─────────────────────────────────────────────
+   ╰────
+  help: Switch to "??" operator
+
+  ⚠ unicorn(prefer-logical-operator-over-ternary): Prefer using a logical operator over a ternary.
+   ╭─[prefer_logical_operator_over_ternary.tsx:1:1]
+ 1 │ foo.bar == null ? baz : foo.bar;
+   · ───────────────────────────────
+   ╰────
+  help: Switch to "??" operator
+
+  ⚠ unicorn(prefer-logical-operator-over-ternary): Prefer using a logical operator over a ternary.
+   ╭─[prefer_logical_operator_over_ternary.tsx:1:1]
+ 1 │ foo?.bar === null || foo?.bar === undefined ? baz : foo?.bar;
+   · ────────────────────────────────────────────────────────────
+   ╰────
+  help: Switch to "??" operator
+
+  ⚠ unicorn(prefer-logical-operator-over-ternary): Prefer using a logical operator over a ternary.
+   ╭─[prefer_logical_operator_over_ternary.tsx:1:1]
+ 1 │ (foo == null) ? bar : foo;
+   · ─────────────────────────
+   ╰────
+  help: Switch to "??" operator
+
+  ⚠ unicorn(prefer-logical-operator-over-ternary): Prefer using a logical operator over a ternary.
+   ╭─[prefer_logical_operator_over_ternary.tsx:1:1]
+ 1 │ foo == null ? /* keep */ bar : foo;
+   · ──────────────────────────────────
+   ╰────
+  help: Switch to "??" operator
+
+  ⚠ unicorn(prefer-logical-operator-over-ternary): Prefer using a logical operator over a ternary.
+   ╭─[prefer_logical_operator_over_ternary.tsx:1:1]
+ 1 │ foo == null ? a || b : foo;
+   · ──────────────────────────
+   ╰────
+  help: Switch to "??" operator
+
+  ⚠ unicorn(prefer-logical-operator-over-ternary): Prefer using a logical operator over a ternary.
+   ╭─[prefer_logical_operator_over_ternary.tsx:1:1]
+ 1 │ (a || b) == null ? c : a || b;
+   · ─────────────────────────────
+   ╰────
+  help: Switch to "??" operator
+
+  ⚠ unicorn(prefer-logical-operator-over-ternary): Prefer using a logical operator over a ternary.
+   ╭─[prefer_logical_operator_over_ternary.tsx:1:1]
+ 1 │ foo == null ? bar ? 1 : 2 : foo;
+   · ───────────────────────────────
+   ╰────
+  help: Switch to "??" operator
+
+  ⚠ unicorn(prefer-logical-operator-over-ternary): Prefer using a logical operator over a ternary.
+   ╭─[prefer_logical_operator_over_ternary.tsx:1:1]
+ 1 │ foo == null ? () => bar : foo;
+   · ─────────────────────────────
+   ╰────
+  help: Switch to "??" operator
+
+  ⚠ unicorn(prefer-logical-operator-over-ternary): Prefer using a logical operator over a ternary.
+   ╭─[prefer_logical_operator_over_ternary.tsx:1:22]
+ 1 │ function f() { return(foo == null) ? bar : foo }
+   ·                      ─────────────────────────
+   ╰────
+  help: Switch to "??" operator
+
+  ⚠ unicorn(prefer-logical-operator-over-ternary): Prefer using a logical operator over a ternary.
+   ╭─[prefer_logical_operator_over_ternary.tsx:2:10]
+ 1 │ const foo = []
+ 2 │          null == (a, b) ? c : (a, b)
+   ·          ───────────────────────────
+   ╰────
+  help: Switch to "??" operator
