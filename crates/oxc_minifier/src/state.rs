@@ -1,10 +1,11 @@
 use rustc_hash::FxHashSet;
 
 use oxc_allocator::{Allocator, ArenaBox, ArenaVec, BitSet};
-use oxc_ast::ast::{Comment, Program, VariableDeclaration};
+use oxc_ast::ast::{Argument, CallExpression, Comment, Expression, Program, VariableDeclaration};
+use oxc_ast_visit::{VisitJs, walk_js};
 use oxc_data_structures::stack::NonEmptyStack;
 use oxc_semantic::Scoping;
-use oxc_span::{SourceType, Span};
+use oxc_span::{ContentEq, SourceType, Span};
 use oxc_str::{Ident, IdentHashSet};
 use oxc_syntax::{node::NodeId, scope::ScopeId, symbol::SymbolId};
 
@@ -27,6 +28,26 @@ struct CompressionConfig {
     source_type: SourceType,
     options: CompressOptions,
     mode: CompressionMode,
+    /// Start offsets of calls marked `@__NOINLINE__`, shared across passes.
+    no_inline: FxHashSet<u32>,
+}
+
+// ContentEq ignores spans. For equal subtrees, the same calls occur in the same
+// traversal order, even when earlier rewrites moved them outside their parent spans.
+struct NoInlineCalls<'s> {
+    offsets: &'s FxHashSet<u32>,
+    call_index: usize,
+    marked: Vec<usize>,
+}
+
+impl<'a> VisitJs<'a> for NoInlineCalls<'_> {
+    fn visit_call_expression(&mut self, call: &CallExpression<'a>) {
+        if self.offsets.contains(&call.span.start) {
+            self.marked.push(self.call_index);
+        }
+        self.call_index += 1;
+        walk_js::walk_call_expression(self, call);
+    }
 }
 
 /// Changes accumulated between two pass-completion boundaries. Live from
@@ -176,9 +197,15 @@ impl<'a> MinifierState<'a> {
         allocator: &'a Allocator,
     ) -> Self {
         let source_type = program.source_type;
+        let no_inline = program
+            .comments
+            .iter()
+            .filter(|comment| comment.is_no_inline_annotation())
+            .map(|comment| comment.attached_to)
+            .collect();
         let symbols = SymbolState::new(source_type, &options, scoping, allocator);
         Self {
-            config: CompressionConfig { source_type, options, mode },
+            config: CompressionConfig { source_type, options, mode, no_inline },
             comment_moves: (!program.comments.is_empty()).then(Vec::new),
             symbols,
             private_member_usage: PrivateMemberUsageStack::new(),
@@ -205,6 +232,39 @@ impl<'a> MinifierState<'a> {
     /// seeding is skipped.
     pub(crate) fn should_track_member_write_effects(&self) -> bool {
         !self.is_tree_shake_only() || !self.options().treeshake.property_write_side_effects
+    }
+
+    pub(crate) fn is_no_inline(&self, span: Span) -> bool {
+        self.config.no_inline.contains(&span.start)
+    }
+
+    pub(crate) fn expression_content_eq(&self, a: &Expression<'a>, b: &Expression<'a>) -> bool {
+        self.content_eq_with_annotations(a, b, VisitJs::visit_expression)
+    }
+
+    pub(crate) fn argument_eq(&self, a: &Argument<'a>, b: &Argument<'a>) -> bool {
+        self.content_eq_with_annotations(a, b, VisitJs::visit_argument)
+    }
+
+    fn content_eq_with_annotations<'s, T: ContentEq>(
+        &'s self,
+        a: &T,
+        b: &T,
+        visit: impl Fn(&mut NoInlineCalls<'s>, &T),
+    ) -> bool {
+        if !a.content_eq(b) {
+            return false;
+        }
+        let offsets = &self.config.no_inline;
+        if offsets.is_empty() {
+            return true;
+        }
+        let marked_calls = |node| {
+            let mut calls = NoInlineCalls { offsets, call_index: 0, marked: Vec::new() };
+            visit(&mut calls, node);
+            calls.marked
+        };
+        marked_calls(a) == marked_calls(b)
     }
 
     pub(crate) fn options(&self) -> &CompressOptions {

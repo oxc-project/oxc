@@ -1820,7 +1820,12 @@ impl<'a, 'b> SingleUseSubstituter<'a, 'b> {
             Expression::Identifier(id) => {
                 if id.name == self.search_for {
                     let mut new_expr = self.replacement.take_in(self.ctx);
-                    *new_expr.span_mut() = id.span;
+                    // Later passes look up @__NOINLINE__ by the call's original start offset.
+                    if !new_expr.is_call_expression()
+                        || !self.ctx.state.is_no_inline(new_expr.span())
+                    {
+                        *new_expr.span_mut() = id.span;
+                    }
                     if new_expr.is_literal() {
                         new_expr.set_node_id(id.node_id());
                     }
@@ -2003,6 +2008,11 @@ impl<'a, 'b> SingleUseSubstituter<'a, 'b> {
                 self.visit_expr(&mut private_field_expr.object)?;
             }
             Expression::CallExpression(call_expr) => {
+                if self.ctx.state.is_no_inline(call_expr.span)
+                    && call_expr.callee.is_specific_id(self.search_for)
+                {
+                    return ControlFlow::Break(false);
+                }
                 let optional = call_expr.optional;
                 self.visit_callee(&mut call_expr.callee, !optional)?;
 
