@@ -30,7 +30,15 @@ impl<'a> ClassProperties<'a> {
         instance_inits_constructor_scope_id: Option<ScopeId>,
         ctx: &mut TraverseCtx<'a>,
     ) {
-        if let Some(constructor_scope_id) = instance_inits_constructor_scope_id {
+        let scoping = ctx.scoping();
+        if let Some(constructor_scope_id) = instance_inits_constructor_scope_id
+            && let Some(class_scope_id) = scoping.scope_parent_id(constructor_scope_id)
+            // An initializer can only capture an outer binding or an unresolved name.
+            && scoping.get_bindings(constructor_scope_id).keys().any(|&name| {
+                scoping.find_binding(class_scope_id, name).is_some()
+                    || scoping.root_unresolved_references().contains_key(&name)
+            })
+        {
             // Re-parent first-level scopes, and check for symbol clashes
             let mut updater = InstanceInitializerVisitor::new(
                 instance_inits_scope_id,
