@@ -1019,18 +1019,12 @@ pub fn react_wrapper_callee_name<'ast>(callee: &Expression<'ast>) -> Option<&'as
 
 /// Push a failed compilation attempt's diagnostics onto the accumulator.
 fn log_error(err: &Diagnostics, fn_span: Option<Span>, diagnostics: &mut FileDiagnostics) {
-    // Detect simulated unknown exception (throwUnknownException__testonly). In TS,
-    // exceptions that are not compiler errors surface as a pipeline error carrying
-    // the error message rather than a per-detail compiler error.
-    let is_simulated_unknown =
-        err.len() == 1 && err.iter().all(|d| diagnostics::is_unexpected_error(d));
-    if is_simulated_unknown {
-        diagnostics.push(FileDiagnostic::React(diagnostics::pipeline_error(fn_span)));
-        return;
-    }
-
     for diagnostic in err {
-        diagnostics.push(FileDiagnostic::React(with_fallback_label(diagnostic, fn_span)));
+        diagnostics.push(FileDiagnostic::React(if diagnostics::is_unexpected_error(diagnostic) {
+            diagnostics::pipeline_error(fn_span)
+        } else {
+            with_fallback_label(diagnostic, fn_span)
+        }));
     }
 }
 

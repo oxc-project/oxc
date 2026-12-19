@@ -56,3 +56,26 @@ it.each([
     expect(build.code).toContain("react/compiler-runtime");
   }
 });
+
+const failsAfterCapitalizedCall = `
+  import { useReactTable } from "@tanstack/react-table";
+  function Component({ value }) {
+    Child(value);
+    const table = useReactTable({});
+    return <div>{table}</div>;
+  }
+`;
+
+it("retains both diagnostics when a later pass stops", () => {
+  const result = transformSync("input.tsx", failsAfterCapitalizedCall, {
+    reactCompiler: {
+      environment: { validateNoCapitalizedCalls: [] },
+      panicThreshold: "critical_errors",
+    },
+  });
+  expect(result.fatal).toBe(true);
+  expect(result.errors.map((d) => d.code?.name)).toEqual([
+    "CapitalizedCalls",
+    "IncompatibleLibrary",
+  ]);
+});

@@ -138,6 +138,16 @@ fn compile_fn_in_scratch<'a: 'ir, 'tpl: 'ir, 'ir, const EMIT: bool>(
     if EMIT && let Some(table) = env.take_uid_table() {
         context.put_uid_table(table);
     }
+    let result = result.map_err(|errors| {
+        // Some passes both record and return the same diagnostic.
+        if let [error] = errors.as_slice()
+            && env.errors.last() == Some(error)
+        {
+            env.errors.pop();
+        }
+        env.errors.extend(errors);
+        env.take_errors()
+    });
     env.recycle_buffers(env_buffers);
     result
 }
