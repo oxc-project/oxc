@@ -26,7 +26,7 @@ use crate::{
         function::FormatFunction,
         parameters::has_only_simple_parameters,
     },
-    source_text::line_breaks,
+    source_text::{SourceTextExt, line_breaks},
     utils::{
         call_expression::is_test_call_expression,
         expression::as_call_expression_without_chain_wrappers, is_long_curried_call,
@@ -118,18 +118,30 @@ impl<'a> AstNode<'_, 'a, ArenaVec<'a, Argument<'a>>> {
             );
         }
 
-        // Check if there's an empty line (2+ newlines) between any consecutive arguments.
-        // This is used to preserve intentional blank lines in the original source.
-        let has_empty_line = arguments.windows(2).any(|window| {
-            let (cur_arg, next_arg) = (&window[0], &window[1]);
-
-            // Check if there are at least two line breaks between arguments
-            line_breaks(f.source_text().slice_range(cur_arg.span().end, next_arg.span().start))
-                .nth(1)
-                .is_some()
+        // Count the breaks the expanded layout can reproduce. Newlines inside
+        // dropped parentheses disappear on reprint.
+        let needs_expanded_arguments = arguments.windows(2).any(|window| {
+            let start = window[0].span().end;
+            let next = window[1].span();
+            let source = f.source_text();
+            if line_breaks(source.slice_range(start, next.start)).nth(1).is_none() {
+                return false;
+            }
+            // Comments on their own lines also require the expanded layout,
+            // even without a blank line (a grouped callback skips its leading pass).
+            let comments = f.comments().all_comments_in_range(start, next.start);
+            for comment in comments {
+                if comment.preceded_by_newline()
+                    && (comment.followed_by_newline()
+                        || source.get_lines_before(comment.span, None) > 1)
+                {
+                    return true;
+                }
+            }
+            source.get_lines_before(next, None) > 1 || blank_line_before_comma(start, f)
         });
 
-        if has_empty_line
+        if needs_expanded_arguments
             || (!matches!(self.grand_parent(), AstNodes::Decorator(_))
                 && is_function_composition_args(self))
         {
@@ -272,6 +284,12 @@ fn format_all_elements_broken_out<'a>(
     );
 }
 
+// A blank line before the separator is reproduced after it.
+fn blank_line_before_comma(end: u32, f: &JsFormatter<'_, '_>) -> bool {
+    let source = f.source_text();
+    source.lines_after(end) > 1 && source.next_non_whitespace_byte_is(end, b',')
+}
+
 fn format_all_args_broken_out<'a>(
     node: &AstNode<'_, 'a, ArenaVec<'a, Argument<'a>>>,
     expand: bool,
@@ -285,9 +303,12 @@ fn format_all_args_broken_out<'a>(
             soft_block_indent(&format_with(move |f| {
                 for (index, argument) in node.iter().enumerate() {
                     if index > 0 {
-                        match f.lines_before(argument.span()) {
-                            0 | 1 => write!(f, [soft_line_break_or_space()]),
-                            _ => write!(f, [empty_line()]),
+                        if f.lines_before(argument.span()) > 1
+                            || blank_line_before_comma(node[index - 1].span().end, f)
+                        {
+                            write!(f, empty_line());
+                        } else {
+                            write!(f, soft_line_break_or_space());
                         }
                     }
 
