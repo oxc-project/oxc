@@ -6,6 +6,57 @@ use crate::{
 };
 
 #[test]
+fn remove_unused_object_properties() {
+    test_smallest(
+        "const obj = {a: 'too long to duplicate', unused: 2}; use(obj.a, obj.a);",
+        "const obj = {a: 'too long to duplicate'}; use(obj.a, obj.a);",
+    );
+    test_smallest(
+        "var table = {3: 'too long to duplicate', dead: 4}; use(table[3], table[3]);",
+        "var table = {3: 'too long to duplicate'}; use(table[3], table[3]);",
+    );
+}
+
+#[test]
+fn keep_observable_object_properties() {
+    let options = CompressOptions::smallest();
+    for source in [
+        "export const obj = {x: 1, y: 2}; use(obj.x);",
+        "const obj = {x: 1, y: 2}; use(obj.x, obj);",
+        "const obj = {x: 1, y: 2}; use(obj.x, obj[key]);",
+        "const obj = {x: 1, y: 2}; use(obj.missing, obj.x);",
+        "const obj = {x: 1, y: 2}; use(obj.x, obj.y = 3);",
+        "const obj = {x: 1, y: 2}; use(obj.x++, obj.x);",
+        "const obj = {x: 1, y: 2}; use([obj.x] = source, obj.x);",
+        "const obj = {x: 1, y: 2}; use(delete obj.x, obj.x);",
+        "const obj = {x: 1, y: 2}; use(delete obj?.x, obj.x);",
+        "let obj = {x: 1, y: 2}; use(obj = other, obj.x);",
+        "const obj = {x: 1, ...other}; use(obj.x, obj.x);",
+        "const obj = {x: 1, [key]: 2}; use(obj.x, obj.x);",
+        "const obj = {x: 1, __proto__: null}; use(obj.x, obj.x);",
+        "const obj = {get x() { return this.y; }, y: 2}; use(obj.x, obj.x);",
+        "const obj = {x: 1, y: sideEffect()}; use(obj.x, obj.x);",
+        "const obj = {x: 1, y: 2}; use(eval(code), obj.x);",
+        "use(obj.x); const obj = {x: 1}; use(obj.x);",
+        "use(read()); const obj = {x: 1}; export function read() { return obj.x; }",
+        "import './cycle.js'; var obj = {x: 1}; export function read() { return obj.x; }",
+    ] {
+        test_same_options(source, &options);
+    }
+    crate::test_options_with_and_without_parens(
+        "const obj = {x: 1, y: 2}; use(delete ((obj.x)), (obj.y));",
+        "const obj = {x: 1, y: 2}; use(delete obj.x, obj.y);",
+        &options,
+    );
+    crate::test_same("const obj = {x: 1, y: 2}; use(obj.x, obj.x);");
+    test_same_options_source_type(
+        "var obj = {x: 1, y: 2}; use(obj.x);",
+        SourceType::cjs().with_script(true),
+        &options,
+    );
+}
+
+#[test]
 fn inline_parameter_alias() {
     test_smallest(
         "export function foo(arg0) { const arg1 = arg0; console.log(arg1); return arg1; }",
