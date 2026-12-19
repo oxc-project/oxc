@@ -1,0 +1,60 @@
+---
+source: crates/oxc_formatter_htmlish/tests/fixtures/mod.rs
+---
+==================== Input ====================
+<!-- A component's or a custom element's prop value prints as written (a string the compiler reads as JS's), a slot's attribute as HTML's -->
+<Card class="  a   b
+  c  " style="color:red" />
+<my-el class=" a  b"></my-el>
+<slot style="color:red" class=" a  b " />
+
+==================== Output ====================
+---------------------------------------------
+{ astroCompressHTML: "html", printWidth: 80 }
+---------------------------------------------
+<!-- A component's or a custom element's prop value prints as written (a string the compiler reads as JS's), a slot's attribute as HTML's -->
+<Card
+  class="  a   b
+  c  "
+  style="color:red"
+/>
+<my-el class=" a  b"></my-el>
+<slot style="color:red" class="a b" />
+
+----------------------------------------------
+{ astroCompressHTML: "html", printWidth: 100 }
+----------------------------------------------
+<!-- A component's or a custom element's prop value prints as written (a string the compiler reads as JS's), a slot's attribute as HTML's -->
+<Card
+  class="  a   b
+  c  "
+  style="color:red"
+/>
+<my-el class=" a  b"></my-el>
+<slot style="color:red" class="a b" />
+
+---------------------------------------------
+{ astroCompressHTML: "none", printWidth: 80 }
+---------------------------------------------
+<!-- A component's or a custom element's prop value prints as written (a string the compiler reads as JS's), a slot's attribute as HTML's -->
+<Card
+  class="  a   b
+  c  "
+  style="color:red"
+/>
+<my-el class=" a  b"></my-el>
+<slot style="color:red" class="a b" />
+
+----------------------------------------------
+{ astroCompressHTML: "none", printWidth: 100 }
+----------------------------------------------
+<!-- A component's or a custom element's prop value prints as written (a string the compiler reads as JS's), a slot's attribute as HTML's -->
+<Card
+  class="  a   b
+  c  "
+  style="color:red"
+/>
+<my-el class=" a  b"></my-el>
+<slot style="color:red" class="a b" />
+
+===================== End =====================

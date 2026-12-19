@@ -58,6 +58,13 @@ pub struct Vec<'alloc, T>(InnerVec<'alloc, T>);
 unsafe impl<T: Sync> Sync for Vec<'_, T> {}
 
 impl<T> BufferedVecBacking for Vec<'_, T> {
+    type Item = T;
+
+    #[inline]
+    fn len(&self) -> usize {
+        self.0.len()
+    }
+
     #[inline]
     fn is_empty(&self) -> bool {
         self.0.is_empty()
@@ -66,6 +73,16 @@ impl<T> BufferedVecBacking for Vec<'_, T> {
     #[inline]
     fn capacity(&self) -> usize {
         self.0.capacity()
+    }
+
+    #[inline]
+    fn as_slice(&self) -> &[T] {
+        self.0.as_slice()
+    }
+
+    #[inline]
+    fn as_mut_slice(&mut self) -> &mut [T] {
+        self.0.as_mut_slice()
     }
 
     #[inline]
@@ -86,6 +103,16 @@ impl<T> BufferedVecBacking for Vec<'_, T> {
     #[inline]
     fn extend(&mut self, iter: impl IntoIterator<Item = T>) {
         self.0.extend(iter);
+    }
+
+    #[inline]
+    fn truncate(&mut self, len: usize) {
+        self.0.truncate(len);
+    }
+
+    #[inline]
+    fn pop(&mut self) -> Option<T> {
+        self.0.pop()
     }
 }
 

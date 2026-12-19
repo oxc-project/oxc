@@ -353,7 +353,11 @@ impl AliasingState {
                     } else {
                         entry.kind
                     },
-                    may_call: entry.may_call,
+                    // Mutating a value that a closure captured mutates the
+                    // closure's captured state, but does not call the closure.
+                    // Mirror the backward-capture rule above: reaching a
+                    // function node through a Capture edge must not infer a call.
+                    may_call: entry.may_call && edge.kind != EdgeKind::Capture,
                 });
             }
 

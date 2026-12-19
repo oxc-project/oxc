@@ -7,5646 +7,5375 @@ let uint8,
   sourceText,
   sourceTextLatin,
   sourceStartPos = 0,
-  firstNonAsciiPos = 0;
+  firstNonAsciiPos = 0,
+  lastNonAsciiCharEndPos = 0;
 
 const { fromCharCode } = String,
   { utf8Slice, latin1Slice } = Buffer.prototype,
   stringDecodeArrays = Array(65).fill(null);
 for (let i = 0; i <= 64; i++) stringDecodeArrays[i] = Array(i).fill(0);
 
-export function deserialize(buffer, sourceText, sourceStartPos, sourceByteLen) {
-  return deserializeWith(
-    buffer,
-    sourceText,
-    sourceStartPos,
-    sourceByteLen,
-    deserializeRawTransferData,
-  );
-}
+export const deserialize = (buffer, sourceText, sourceStartPos, sourceByteLen) =>
+  deserializeWith(buffer, sourceText, sourceStartPos, sourceByteLen, deserializeRawTransferData);
 
-function deserializeWith(buffer, sourceTextInput, sourceStartPosInput, sourceByteLen, deserialize) {
-  uint8 = buffer;
-  int32 = buffer.int32;
-  float64 = buffer.float64;
-  sourceText = sourceTextInput;
-  sourceStartPos = sourceStartPosInput;
-  // Find first non-ASCII byte in source region.
-  // `sourceText.substr()` can be used for strings which are within source text and ending before
-  // this position, since byte offsets equal char offsets in the all-ASCII prefix.
-  // Also decode source text as Latin-1 (or reuse `sourceText` if it's all ASCII).
-  if (sourceText.length === sourceByteLen) {
-    firstNonAsciiPos = sourceStartPos + sourceByteLen;
-    sourceTextLatin = sourceText;
-  } else {
-    let i = sourceStartPos,
-      sourceEndPos = sourceStartPos + sourceByteLen;
-    for (; i < sourceEndPos && uint8[i] < 128; i++);
-    firstNonAsciiPos = i;
-    sourceTextLatin = latin1Slice.call(uint8, sourceStartPos, sourceEndPos);
-  }
-  let data = deserialize(int32[536870890]);
-  resetBuffer();
-  return data;
-}
-
-export function resetBuffer() {
+export const resetBuffer = () => {
   // Clear buffer and source text strings to allow them to be garbage collected
   uint8 = int32 = float64 = sourceText = sourceTextLatin = void 0;
-}
-
-function deserializeProgram(pos) {
-  let start = deserializeI32(pos),
-    end = deserializeI32(pos + 4),
-    program = {
-      type: "Program",
-      body: null,
-      sourceType: deserializeModuleKind(pos + 137),
-      hashbang: null,
-      start,
-      end,
-      range: [start, end],
-    };
-  program.hashbang = deserializeOptionHashbang(pos + 56);
-  let body = (program.body = deserializeVecDirective(pos + 88));
-  deserializeVecStatement(pos + 112, body);
-  return program;
-}
-
-function deserializeExpression(pos) {
-  switch (uint8[pos]) {
-    case 0:
-      return deserializeBoxBooleanLiteral(pos + 8);
-    case 1:
-      return deserializeBoxNullLiteral(pos + 8);
-    case 2:
-      return deserializeBoxNumericLiteral(pos + 8);
-    case 3:
-      return deserializeBoxBigIntLiteral(pos + 8);
-    case 4:
-      return deserializeBoxRegExpLiteral(pos + 8);
-    case 5:
-      return deserializeBoxStringLiteral(pos + 8);
-    case 6:
-      return deserializeBoxTemplateLiteral(pos + 8);
-    case 7:
-      return deserializeBoxIdentifierReference(pos + 8);
-    case 8:
-      return deserializeBoxSuper(pos + 8);
-    case 9:
-      return deserializeBoxArrayExpression(pos + 8);
-    case 10:
-      return deserializeBoxArrowFunctionExpression(pos + 8);
-    case 11:
-      return deserializeBoxAssignmentExpression(pos + 8);
-    case 12:
-      return deserializeBoxAwaitExpression(pos + 8);
-    case 13:
-      return deserializeBoxBinaryExpression(pos + 8);
-    case 14:
-      return deserializeBoxCallExpression(pos + 8);
-    case 15:
-      return deserializeBoxChainExpression(pos + 8);
-    case 16:
-      return deserializeBoxClass(pos + 8);
-    case 17:
-      return deserializeBoxConditionalExpression(pos + 8);
-    case 18:
-      return deserializeBoxFunction(pos + 8);
-    case 19:
-      return deserializeBoxImportExpression(pos + 8);
-    case 20:
-      return deserializeBoxLogicalExpression(pos + 8);
-    case 21:
-      return deserializeBoxNewExpression(pos + 8);
-    case 22:
-      return deserializeBoxObjectExpression(pos + 8);
-    case 23:
-      return deserializeBoxParenthesizedExpression(pos + 8);
-    case 24:
-      return deserializeBoxSequenceExpression(pos + 8);
-    case 25:
-      return deserializeBoxTaggedTemplateExpression(pos + 8);
-    case 26:
-      return deserializeBoxThisExpression(pos + 8);
-    case 27:
-      return deserializeBoxUnaryExpression(pos + 8);
-    case 28:
-      return deserializeBoxUpdateExpression(pos + 8);
-    case 29:
-      return deserializeBoxYieldExpression(pos + 8);
-    case 30:
-      return deserializeBoxPrivateInExpression(pos + 8);
-    case 31:
-      return deserializeBoxImportMeta(pos + 8);
-    case 32:
-      return deserializeBoxNewTarget(pos + 8);
-    case 33:
-      return deserializeBoxJSXElement(pos + 8);
-    case 34:
-      return deserializeBoxJSXFragment(pos + 8);
-    case 35:
-      return deserializeBoxTSAsExpression(pos + 8);
-    case 36:
-      return deserializeBoxTSSatisfiesExpression(pos + 8);
-    case 37:
-      return deserializeBoxTSTypeAssertion(pos + 8);
-    case 38:
-      return deserializeBoxTSNonNullExpression(pos + 8);
-    case 39:
-      return deserializeBoxTSInstantiationExpression(pos + 8);
-    case 40:
-      return deserializeBoxV8IntrinsicExpression(pos + 8);
-    case 48:
-      return deserializeBoxComputedMemberExpression(pos + 8);
-    case 49:
-      return deserializeBoxStaticMemberExpression(pos + 8);
-    case 50:
-      return deserializeBoxPrivateFieldExpression(pos + 8);
-    default:
-      throw Error(`Unexpected discriminant ${uint8[pos]} for Expression`);
-  }
-}
-
-function deserializeIdentifierName(pos) {
-  let start, end;
-  return {
-    type: "Identifier",
-    name: deserializeStr(pos + 16),
-    start: (start = deserializeI32(pos)),
-    end: (end = deserializeI32(pos + 4)),
-    range: [start, end],
-  };
-}
-
-function deserializeIdentifierReference(pos) {
-  let start, end;
-  return {
-    type: "Identifier",
-    name: deserializeStr(pos + 16),
-    start: (start = deserializeI32(pos)),
-    end: (end = deserializeI32(pos + 4)),
-    range: [start, end],
-  };
-}
-
-function deserializeBindingIdentifier(pos) {
-  let start, end;
-  return {
-    type: "Identifier",
-    name: deserializeStr(pos + 16),
-    start: (start = deserializeI32(pos)),
-    end: (end = deserializeI32(pos + 4)),
-    range: [start, end],
-  };
-}
-
-function deserializeLabelIdentifier(pos) {
-  let start, end;
-  return {
-    type: "Identifier",
-    name: deserializeStr(pos + 16),
-    start: (start = deserializeI32(pos)),
-    end: (end = deserializeI32(pos + 4)),
-    range: [start, end],
-  };
-}
-
-function deserializeThisExpression(pos) {
-  let start, end;
-  return {
-    type: "ThisExpression",
-    start: (start = deserializeI32(pos)),
-    end: (end = deserializeI32(pos + 4)),
-    range: [start, end],
-  };
-}
-
-function deserializeArrayExpression(pos) {
-  let start,
-    end,
-    node = {
-      type: "ArrayExpression",
-      elements: null,
-      start: (start = deserializeI32(pos)),
-      end: (end = deserializeI32(pos + 4)),
-      range: [start, end],
-    };
-  node.elements = deserializeVecArrayExpressionElement(pos + 16);
-  return node;
-}
-
-function deserializeArrayExpressionElement(pos) {
-  switch (uint8[pos]) {
-    case 0:
-      return deserializeBoxBooleanLiteral(pos + 8);
-    case 1:
-      return deserializeBoxNullLiteral(pos + 8);
-    case 2:
-      return deserializeBoxNumericLiteral(pos + 8);
-    case 3:
-      return deserializeBoxBigIntLiteral(pos + 8);
-    case 4:
-      return deserializeBoxRegExpLiteral(pos + 8);
-    case 5:
-      return deserializeBoxStringLiteral(pos + 8);
-    case 6:
-      return deserializeBoxTemplateLiteral(pos + 8);
-    case 7:
-      return deserializeBoxIdentifierReference(pos + 8);
-    case 8:
-      return deserializeBoxSuper(pos + 8);
-    case 9:
-      return deserializeBoxArrayExpression(pos + 8);
-    case 10:
-      return deserializeBoxArrowFunctionExpression(pos + 8);
-    case 11:
-      return deserializeBoxAssignmentExpression(pos + 8);
-    case 12:
-      return deserializeBoxAwaitExpression(pos + 8);
-    case 13:
-      return deserializeBoxBinaryExpression(pos + 8);
-    case 14:
-      return deserializeBoxCallExpression(pos + 8);
-    case 15:
-      return deserializeBoxChainExpression(pos + 8);
-    case 16:
-      return deserializeBoxClass(pos + 8);
-    case 17:
-      return deserializeBoxConditionalExpression(pos + 8);
-    case 18:
-      return deserializeBoxFunction(pos + 8);
-    case 19:
-      return deserializeBoxImportExpression(pos + 8);
-    case 20:
-      return deserializeBoxLogicalExpression(pos + 8);
-    case 21:
-      return deserializeBoxNewExpression(pos + 8);
-    case 22:
-      return deserializeBoxObjectExpression(pos + 8);
-    case 23:
-      return deserializeBoxParenthesizedExpression(pos + 8);
-    case 24:
-      return deserializeBoxSequenceExpression(pos + 8);
-    case 25:
-      return deserializeBoxTaggedTemplateExpression(pos + 8);
-    case 26:
-      return deserializeBoxThisExpression(pos + 8);
-    case 27:
-      return deserializeBoxUnaryExpression(pos + 8);
-    case 28:
-      return deserializeBoxUpdateExpression(pos + 8);
-    case 29:
-      return deserializeBoxYieldExpression(pos + 8);
-    case 30:
-      return deserializeBoxPrivateInExpression(pos + 8);
-    case 31:
-      return deserializeBoxImportMeta(pos + 8);
-    case 32:
-      return deserializeBoxNewTarget(pos + 8);
-    case 33:
-      return deserializeBoxJSXElement(pos + 8);
-    case 34:
-      return deserializeBoxJSXFragment(pos + 8);
-    case 35:
-      return deserializeBoxTSAsExpression(pos + 8);
-    case 36:
-      return deserializeBoxTSSatisfiesExpression(pos + 8);
-    case 37:
-      return deserializeBoxTSTypeAssertion(pos + 8);
-    case 38:
-      return deserializeBoxTSNonNullExpression(pos + 8);
-    case 39:
-      return deserializeBoxTSInstantiationExpression(pos + 8);
-    case 40:
-      return deserializeBoxV8IntrinsicExpression(pos + 8);
-    case 48:
-      return deserializeBoxComputedMemberExpression(pos + 8);
-    case 49:
-      return deserializeBoxStaticMemberExpression(pos + 8);
-    case 50:
-      return deserializeBoxPrivateFieldExpression(pos + 8);
-    case 64:
-      return deserializeBoxSpreadElement(pos + 8);
-    case 65:
-      return deserializeBoxElision(pos + 8);
-    default:
-      throw Error(`Unexpected discriminant ${uint8[pos]} for ArrayExpressionElement`);
-  }
-}
-
-function deserializeElision(pos) {
-  return null;
-}
-
-function deserializeObjectExpression(pos) {
-  let start,
-    end,
-    node = {
-      type: "ObjectExpression",
-      properties: null,
-      start: (start = deserializeI32(pos)),
-      end: (end = deserializeI32(pos + 4)),
-      range: [start, end],
-    };
-  node.properties = deserializeVecObjectPropertyKind(pos + 16);
-  return node;
-}
-
-function deserializeObjectPropertyKind(pos) {
-  switch (uint8[pos]) {
-    case 0:
-      return deserializeBoxObjectProperty(pos + 8);
-    case 1:
-      return deserializeBoxObjectMethodProperty(pos + 8);
-    case 2:
-      return deserializeBoxSpreadElement(pos + 8);
-    default:
-      throw Error(`Unexpected discriminant ${uint8[pos]} for ObjectPropertyKind`);
-  }
-}
-
-function deserializeObjectProperty(pos) {
-  let start,
-    end,
-    node = {
-      type: "Property",
-      kind: "init",
-      key: null,
-      value: null,
-      method: false,
-      shorthand: deserializeBool(pos + 12),
-      computed: uint8[pos + 16] < 64,
-      start: (start = deserializeI32(pos)),
-      end: (end = deserializeI32(pos + 4)),
-      range: [start, end],
-    };
-  node.key = deserializePropertyKey(pos + 16);
-  node.value = deserializeExpression(pos + 32);
-  return node;
-}
-
-function deserializeObjectMethodProperty(pos) {
-  let start,
-    end,
-    node = {
-      type: "Property",
-      kind: deserializeObjectMethodKind(pos + 12),
-      key: null,
-      value: null,
-      method: uint8[pos + 12] === 0,
-      shorthand: false,
-      computed: uint8[pos + 16] < 64,
-      start: (start = deserializeI32(pos)),
-      end: (end = deserializeI32(pos + 4)),
-      range: [start, end],
-    };
-  node.key = deserializePropertyKey(pos + 16);
-  node.value = deserializeBoxFunction(pos + 32);
-  return node;
-}
-
-function deserializeObjectMethodKind(pos) {
-  switch (uint8[pos]) {
-    case 0:
-      return "init";
-    case 1:
-      return "get";
-    case 2:
-      return "set";
-    default:
-      throw Error(`Unexpected discriminant ${uint8[pos]} for ObjectMethodKind`);
-  }
-}
-
-function deserializePropertyKey(pos) {
-  switch (uint8[pos]) {
-    case 0:
-      return deserializeBoxBooleanLiteral(pos + 8);
-    case 1:
-      return deserializeBoxNullLiteral(pos + 8);
-    case 2:
-      return deserializeBoxNumericLiteral(pos + 8);
-    case 3:
-      return deserializeBoxBigIntLiteral(pos + 8);
-    case 4:
-      return deserializeBoxRegExpLiteral(pos + 8);
-    case 5:
-      return deserializeBoxStringLiteral(pos + 8);
-    case 6:
-      return deserializeBoxTemplateLiteral(pos + 8);
-    case 7:
-      return deserializeBoxIdentifierReference(pos + 8);
-    case 8:
-      return deserializeBoxSuper(pos + 8);
-    case 9:
-      return deserializeBoxArrayExpression(pos + 8);
-    case 10:
-      return deserializeBoxArrowFunctionExpression(pos + 8);
-    case 11:
-      return deserializeBoxAssignmentExpression(pos + 8);
-    case 12:
-      return deserializeBoxAwaitExpression(pos + 8);
-    case 13:
-      return deserializeBoxBinaryExpression(pos + 8);
-    case 14:
-      return deserializeBoxCallExpression(pos + 8);
-    case 15:
-      return deserializeBoxChainExpression(pos + 8);
-    case 16:
-      return deserializeBoxClass(pos + 8);
-    case 17:
-      return deserializeBoxConditionalExpression(pos + 8);
-    case 18:
-      return deserializeBoxFunction(pos + 8);
-    case 19:
-      return deserializeBoxImportExpression(pos + 8);
-    case 20:
-      return deserializeBoxLogicalExpression(pos + 8);
-    case 21:
-      return deserializeBoxNewExpression(pos + 8);
-    case 22:
-      return deserializeBoxObjectExpression(pos + 8);
-    case 23:
-      return deserializeBoxParenthesizedExpression(pos + 8);
-    case 24:
-      return deserializeBoxSequenceExpression(pos + 8);
-    case 25:
-      return deserializeBoxTaggedTemplateExpression(pos + 8);
-    case 26:
-      return deserializeBoxThisExpression(pos + 8);
-    case 27:
-      return deserializeBoxUnaryExpression(pos + 8);
-    case 28:
-      return deserializeBoxUpdateExpression(pos + 8);
-    case 29:
-      return deserializeBoxYieldExpression(pos + 8);
-    case 30:
-      return deserializeBoxPrivateInExpression(pos + 8);
-    case 31:
-      return deserializeBoxImportMeta(pos + 8);
-    case 32:
-      return deserializeBoxNewTarget(pos + 8);
-    case 33:
-      return deserializeBoxJSXElement(pos + 8);
-    case 34:
-      return deserializeBoxJSXFragment(pos + 8);
-    case 35:
-      return deserializeBoxTSAsExpression(pos + 8);
-    case 36:
-      return deserializeBoxTSSatisfiesExpression(pos + 8);
-    case 37:
-      return deserializeBoxTSTypeAssertion(pos + 8);
-    case 38:
-      return deserializeBoxTSNonNullExpression(pos + 8);
-    case 39:
-      return deserializeBoxTSInstantiationExpression(pos + 8);
-    case 40:
-      return deserializeBoxV8IntrinsicExpression(pos + 8);
-    case 48:
-      return deserializeBoxComputedMemberExpression(pos + 8);
-    case 49:
-      return deserializeBoxStaticMemberExpression(pos + 8);
-    case 50:
-      return deserializeBoxPrivateFieldExpression(pos + 8);
-    case 64:
-      return deserializeBoxIdentifierName(pos + 8);
-    case 65:
-      return deserializeBoxStringLiteral(pos + 8);
-    case 66:
-      return deserializeBoxNumericLiteral(pos + 8);
-    case 67:
-      return deserializeBoxBigIntLiteral(pos + 8);
-    case 68:
-      return deserializeBoxPrivateIdentifier(pos + 8);
-    default:
-      throw Error(`Unexpected discriminant ${uint8[pos]} for PropertyKey`);
-  }
-}
-
-function deserializeTemplateLiteral(pos) {
-  let start,
-    end,
-    node = {
-      type: "TemplateLiteral",
-      quasis: null,
-      expressions: null,
-      start: (start = deserializeI32(pos)),
-      end: (end = deserializeI32(pos + 4)),
-      range: [start, end],
-    };
-  node.quasis = deserializeVecTemplateElement(pos + 16);
-  node.expressions = deserializeVecExpression(pos + 40);
-  return node;
-}
-
-function deserializeTaggedTemplateExpression(pos) {
-  let start,
-    end,
-    node = {
-      type: "TaggedTemplateExpression",
-      tag: null,
-      quasi: null,
-      start: (start = deserializeI32(pos)),
-      end: (end = deserializeI32(pos + 4)),
-      range: [start, end],
-    };
-  node.tag = deserializeExpression(pos + 16);
-  node.quasi = deserializeTemplateLiteral(pos + 40);
-  return node;
-}
-
-function deserializeTemplateElement(pos) {
-  let tail = deserializeBool(pos + 12),
-    start = deserializeI32(pos),
-    end = deserializeI32(pos + 4);
-  return {
-    type: "TemplateElement",
-    value: deserializeTemplateElementValue(pos + 16),
-    tail,
-    start,
-    end,
-    range: [start, end],
-  };
-}
-
-function deserializeTemplateElementValue(pos) {
-  return {
-    raw: deserializeStr(pos),
-    cooked: deserializeOptionJSStr(pos + 16),
-  };
-}
-
-function deserializeComputedMemberExpression(pos) {
-  let start,
-    end,
-    node = {
-      type: "MemberExpression",
-      object: null,
-      property: null,
-      optional: deserializeBool(pos + 12),
-      computed: true,
-      start: (start = deserializeI32(pos)),
-      end: (end = deserializeI32(pos + 4)),
-      range: [start, end],
-    };
-  node.object = deserializeExpression(pos + 16);
-  node.property = deserializeExpression(pos + 32);
-  return node;
-}
-
-function deserializeStaticMemberExpression(pos) {
-  let start,
-    end,
-    node = {
-      type: "MemberExpression",
-      object: null,
-      property: null,
-      optional: deserializeBool(pos + 12),
-      computed: false,
-      start: (start = deserializeI32(pos)),
-      end: (end = deserializeI32(pos + 4)),
-      range: [start, end],
-    };
-  node.object = deserializeExpression(pos + 16);
-  node.property = deserializeIdentifierName(pos + 32);
-  return node;
-}
-
-function deserializePrivateFieldExpression(pos) {
-  let start,
-    end,
-    node = {
-      type: "MemberExpression",
-      object: null,
-      property: null,
-      optional: deserializeBool(pos + 12),
-      computed: false,
-      start: (start = deserializeI32(pos)),
-      end: (end = deserializeI32(pos + 4)),
-      range: [start, end],
-    };
-  node.object = deserializeExpression(pos + 16);
-  node.property = deserializePrivateIdentifier(pos + 32);
-  return node;
-}
-
-function deserializeCallExpression(pos) {
-  let start,
-    end,
-    node = {
-      type: "CallExpression",
-      callee: null,
-      arguments: null,
-      optional: deserializeBool(pos + 12),
-      start: (start = deserializeI32(pos)),
-      end: (end = deserializeI32(pos + 4)),
-      range: [start, end],
-    };
-  node.callee = deserializeExpression(pos + 16);
-  node.arguments = deserializeVecArgument(pos + 40);
-  return node;
-}
-
-function deserializeNewExpression(pos) {
-  let start,
-    end,
-    node = {
-      type: "NewExpression",
-      callee: null,
-      arguments: null,
-      start: (start = deserializeI32(pos)),
-      end: (end = deserializeI32(pos + 4)),
-      range: [start, end],
-    };
-  node.callee = deserializeExpression(pos + 16);
-  node.arguments = deserializeVecArgument(pos + 40);
-  return node;
-}
-
-function deserializeImportMeta(pos) {
-  let start,
-    end,
-    node = {
-      type: "MetaProperty",
-      meta: null,
-      property: null,
-      start: (start = deserializeI32(pos)),
-      end: (end = deserializeI32(pos + 4)),
-      range: [start, end],
-    },
-    importStart = deserializeI32(pos),
-    importEnd = deserializeI32(pos + 4) === 0 ? 0 : importStart + 6,
-    importIdent = {
-      type: "Identifier",
-      name: "import",
-      start: importStart,
-      end: importEnd,
-      range: [importStart, importEnd],
-    },
-    metaEnd = deserializeI32(pos + 4),
-    metaStart = metaEnd === 0 ? 0 : metaEnd - 4,
-    metaIdent = {
-      type: "Identifier",
-      name: "meta",
-      start: metaStart,
-      end: metaEnd,
-      range: [metaStart, metaEnd],
-    };
-  node.meta = importIdent;
-  node.property = metaIdent;
-  return node;
-}
-
-function deserializeNewTarget(pos) {
-  let start,
-    end,
-    node = {
-      type: "MetaProperty",
-      meta: null,
-      property: null,
-      start: (start = deserializeI32(pos)),
-      end: (end = deserializeI32(pos + 4)),
-      range: [start, end],
-    },
-    newStart = deserializeI32(pos),
-    newEnd = deserializeI32(pos + 4) === 0 ? 0 : newStart + 3,
-    newIdent = {
-      type: "Identifier",
-      name: "new",
-      start: newStart,
-      end: newEnd,
-      range: [newStart, newEnd],
-    },
-    targetEnd = deserializeI32(pos + 4),
-    targetStart = targetEnd === 0 ? 0 : targetEnd - 6,
-    targetIdent = {
-      type: "Identifier",
-      name: "target",
-      start: targetStart,
-      end: targetEnd,
-      range: [targetStart, targetEnd],
-    };
-  node.meta = newIdent;
-  node.property = targetIdent;
-  return node;
-}
-
-function deserializeSpreadElement(pos) {
-  let start,
-    end,
-    node = {
-      type: "SpreadElement",
-      argument: null,
-      start: (start = deserializeI32(pos)),
-      end: (end = deserializeI32(pos + 4)),
-      range: [start, end],
-    };
-  node.argument = deserializeExpression(pos + 16);
-  return node;
-}
-
-function deserializeArgument(pos) {
-  switch (uint8[pos]) {
-    case 0:
-      return deserializeBoxBooleanLiteral(pos + 8);
-    case 1:
-      return deserializeBoxNullLiteral(pos + 8);
-    case 2:
-      return deserializeBoxNumericLiteral(pos + 8);
-    case 3:
-      return deserializeBoxBigIntLiteral(pos + 8);
-    case 4:
-      return deserializeBoxRegExpLiteral(pos + 8);
-    case 5:
-      return deserializeBoxStringLiteral(pos + 8);
-    case 6:
-      return deserializeBoxTemplateLiteral(pos + 8);
-    case 7:
-      return deserializeBoxIdentifierReference(pos + 8);
-    case 8:
-      return deserializeBoxSuper(pos + 8);
-    case 9:
-      return deserializeBoxArrayExpression(pos + 8);
-    case 10:
-      return deserializeBoxArrowFunctionExpression(pos + 8);
-    case 11:
-      return deserializeBoxAssignmentExpression(pos + 8);
-    case 12:
-      return deserializeBoxAwaitExpression(pos + 8);
-    case 13:
-      return deserializeBoxBinaryExpression(pos + 8);
-    case 14:
-      return deserializeBoxCallExpression(pos + 8);
-    case 15:
-      return deserializeBoxChainExpression(pos + 8);
-    case 16:
-      return deserializeBoxClass(pos + 8);
-    case 17:
-      return deserializeBoxConditionalExpression(pos + 8);
-    case 18:
-      return deserializeBoxFunction(pos + 8);
-    case 19:
-      return deserializeBoxImportExpression(pos + 8);
-    case 20:
-      return deserializeBoxLogicalExpression(pos + 8);
-    case 21:
-      return deserializeBoxNewExpression(pos + 8);
-    case 22:
-      return deserializeBoxObjectExpression(pos + 8);
-    case 23:
-      return deserializeBoxParenthesizedExpression(pos + 8);
-    case 24:
-      return deserializeBoxSequenceExpression(pos + 8);
-    case 25:
-      return deserializeBoxTaggedTemplateExpression(pos + 8);
-    case 26:
-      return deserializeBoxThisExpression(pos + 8);
-    case 27:
-      return deserializeBoxUnaryExpression(pos + 8);
-    case 28:
-      return deserializeBoxUpdateExpression(pos + 8);
-    case 29:
-      return deserializeBoxYieldExpression(pos + 8);
-    case 30:
-      return deserializeBoxPrivateInExpression(pos + 8);
-    case 31:
-      return deserializeBoxImportMeta(pos + 8);
-    case 32:
-      return deserializeBoxNewTarget(pos + 8);
-    case 33:
-      return deserializeBoxJSXElement(pos + 8);
-    case 34:
-      return deserializeBoxJSXFragment(pos + 8);
-    case 35:
-      return deserializeBoxTSAsExpression(pos + 8);
-    case 36:
-      return deserializeBoxTSSatisfiesExpression(pos + 8);
-    case 37:
-      return deserializeBoxTSTypeAssertion(pos + 8);
-    case 38:
-      return deserializeBoxTSNonNullExpression(pos + 8);
-    case 39:
-      return deserializeBoxTSInstantiationExpression(pos + 8);
-    case 40:
-      return deserializeBoxV8IntrinsicExpression(pos + 8);
-    case 48:
-      return deserializeBoxComputedMemberExpression(pos + 8);
-    case 49:
-      return deserializeBoxStaticMemberExpression(pos + 8);
-    case 50:
-      return deserializeBoxPrivateFieldExpression(pos + 8);
-    case 64:
-      return deserializeBoxSpreadElement(pos + 8);
-    default:
-      throw Error(`Unexpected discriminant ${uint8[pos]} for Argument`);
-  }
-}
-
-function deserializeUpdateExpression(pos) {
-  let start,
-    end,
-    node = {
-      type: "UpdateExpression",
-      operator: deserializeUpdateOperator(pos + 12),
-      prefix: deserializeBool(pos + 13),
-      argument: null,
-      start: (start = deserializeI32(pos)),
-      end: (end = deserializeI32(pos + 4)),
-      range: [start, end],
-    };
-  node.argument = deserializeSimpleAssignmentTarget(pos + 16);
-  return node;
-}
-
-function deserializeUnaryExpression(pos) {
-  let start,
-    end,
-    node = {
-      type: "UnaryExpression",
-      operator: deserializeUnaryOperator(pos + 12),
-      argument: null,
-      prefix: true,
-      start: (start = deserializeI32(pos)),
-      end: (end = deserializeI32(pos + 4)),
-      range: [start, end],
-    };
-  node.argument = deserializeExpression(pos + 16);
-  return node;
-}
-
-function deserializeBinaryExpression(pos) {
-  let start,
-    end,
-    node = {
-      type: "BinaryExpression",
-      left: null,
-      operator: deserializeBinaryOperator(pos + 12),
-      right: null,
-      start: (start = deserializeI32(pos)),
-      end: (end = deserializeI32(pos + 4)),
-      range: [start, end],
-    };
-  node.left = deserializeExpression(pos + 16);
-  node.right = deserializeExpression(pos + 32);
-  return node;
-}
-
-function deserializePrivateInExpression(pos) {
-  let start,
-    end,
-    node = {
-      type: "BinaryExpression",
-      left: null,
-      operator: "in",
-      right: null,
-      start: (start = deserializeI32(pos)),
-      end: (end = deserializeI32(pos + 4)),
-      range: [start, end],
-    };
-  node.left = deserializePrivateIdentifier(pos + 16);
-  node.right = deserializeExpression(pos + 48);
-  return node;
-}
-
-function deserializeLogicalExpression(pos) {
-  let start,
-    end,
-    node = {
-      type: "LogicalExpression",
-      left: null,
-      operator: deserializeLogicalOperator(pos + 12),
-      right: null,
-      start: (start = deserializeI32(pos)),
-      end: (end = deserializeI32(pos + 4)),
-      range: [start, end],
-    };
-  node.left = deserializeExpression(pos + 16);
-  node.right = deserializeExpression(pos + 32);
-  return node;
-}
-
-function deserializeConditionalExpression(pos) {
-  let start,
-    end,
-    node = {
-      type: "ConditionalExpression",
-      test: null,
-      consequent: null,
-      alternate: null,
-      start: (start = deserializeI32(pos)),
-      end: (end = deserializeI32(pos + 4)),
-      range: [start, end],
-    };
-  node.test = deserializeExpression(pos + 16);
-  node.consequent = deserializeExpression(pos + 32);
-  node.alternate = deserializeExpression(pos + 48);
-  return node;
-}
-
-function deserializeAssignmentExpression(pos) {
-  let start,
-    end,
-    node = {
-      type: "AssignmentExpression",
-      operator: deserializeAssignmentOperator(pos + 12),
-      left: null,
-      right: null,
-      start: (start = deserializeI32(pos)),
-      end: (end = deserializeI32(pos + 4)),
-      range: [start, end],
-    };
-  node.left = deserializeAssignmentTarget(pos + 16);
-  node.right = deserializeExpression(pos + 32);
-  return node;
-}
-
-function deserializeAssignmentTarget(pos) {
-  switch (uint8[pos]) {
-    case 0:
-      return deserializeBoxIdentifierReference(pos + 8);
-    case 1:
-      return deserializeBoxTSAsExpression(pos + 8);
-    case 2:
-      return deserializeBoxTSSatisfiesExpression(pos + 8);
-    case 3:
-      return deserializeBoxTSNonNullExpression(pos + 8);
-    case 4:
-      return deserializeBoxTSTypeAssertion(pos + 8);
-    case 8:
-      return deserializeBoxArrayAssignmentTarget(pos + 8);
-    case 9:
-      return deserializeBoxObjectAssignmentTarget(pos + 8);
-    case 48:
-      return deserializeBoxComputedMemberExpression(pos + 8);
-    case 49:
-      return deserializeBoxStaticMemberExpression(pos + 8);
-    case 50:
-      return deserializeBoxPrivateFieldExpression(pos + 8);
-    default:
-      throw Error(`Unexpected discriminant ${uint8[pos]} for AssignmentTarget`);
-  }
-}
-
-function deserializeSimpleAssignmentTarget(pos) {
-  switch (uint8[pos]) {
-    case 0:
-      return deserializeBoxIdentifierReference(pos + 8);
-    case 1:
-      return deserializeBoxTSAsExpression(pos + 8);
-    case 2:
-      return deserializeBoxTSSatisfiesExpression(pos + 8);
-    case 3:
-      return deserializeBoxTSNonNullExpression(pos + 8);
-    case 4:
-      return deserializeBoxTSTypeAssertion(pos + 8);
-    case 48:
-      return deserializeBoxComputedMemberExpression(pos + 8);
-    case 49:
-      return deserializeBoxStaticMemberExpression(pos + 8);
-    case 50:
-      return deserializeBoxPrivateFieldExpression(pos + 8);
-    default:
-      throw Error(`Unexpected discriminant ${uint8[pos]} for SimpleAssignmentTarget`);
-  }
-}
-
-function deserializeArrayAssignmentTarget(pos) {
-  let start,
-    end,
-    node = {
-      type: "ArrayPattern",
-      elements: null,
-      start: (start = deserializeI32(pos)),
-      end: (end = deserializeI32(pos + 4)),
-      range: [start, end],
-    },
-    elements = deserializeVecOptionAssignmentTargetMaybeDefault(pos + 16),
-    rest = deserializeOptionBoxAssignmentTargetRest(pos + 40);
-  rest !== null && elements.push(rest);
-  node.elements = elements;
-  return node;
-}
-
-function deserializeObjectAssignmentTarget(pos) {
-  let start,
-    end,
-    node = {
-      type: "ObjectPattern",
-      properties: null,
-      start: (start = deserializeI32(pos)),
-      end: (end = deserializeI32(pos + 4)),
-      range: [start, end],
-    },
-    properties = deserializeVecAssignmentTargetProperty(pos + 16),
-    rest = deserializeOptionBoxAssignmentTargetRest(pos + 40);
-  rest !== null && properties.push(rest);
-  node.properties = properties;
-  return node;
-}
-
-function deserializeAssignmentTargetRest(pos) {
-  let start,
-    end,
-    node = {
-      type: "RestElement",
-      argument: null,
-      start: (start = deserializeI32(pos)),
-      end: (end = deserializeI32(pos + 4)),
-      range: [start, end],
-    };
-  node.argument = deserializeAssignmentTarget(pos + 16);
-  return node;
-}
-
-function deserializeAssignmentTargetMaybeDefault(pos) {
-  switch (uint8[pos]) {
-    case 0:
-      return deserializeBoxIdentifierReference(pos + 8);
-    case 1:
-      return deserializeBoxTSAsExpression(pos + 8);
-    case 2:
-      return deserializeBoxTSSatisfiesExpression(pos + 8);
-    case 3:
-      return deserializeBoxTSNonNullExpression(pos + 8);
-    case 4:
-      return deserializeBoxTSTypeAssertion(pos + 8);
-    case 8:
-      return deserializeBoxArrayAssignmentTarget(pos + 8);
-    case 9:
-      return deserializeBoxObjectAssignmentTarget(pos + 8);
-    case 16:
-      return deserializeBoxAssignmentTargetWithDefault(pos + 8);
-    case 48:
-      return deserializeBoxComputedMemberExpression(pos + 8);
-    case 49:
-      return deserializeBoxStaticMemberExpression(pos + 8);
-    case 50:
-      return deserializeBoxPrivateFieldExpression(pos + 8);
-    default:
-      throw Error(`Unexpected discriminant ${uint8[pos]} for AssignmentTargetMaybeDefault`);
-  }
-}
-
-function deserializeAssignmentTargetWithDefault(pos) {
-  let start,
-    end,
-    node = {
-      type: "AssignmentPattern",
-      left: null,
-      right: null,
-      start: (start = deserializeI32(pos)),
-      end: (end = deserializeI32(pos + 4)),
-      range: [start, end],
-    };
-  node.left = deserializeAssignmentTarget(pos + 16);
-  node.right = deserializeExpression(pos + 32);
-  return node;
-}
-
-function deserializeAssignmentTargetProperty(pos) {
-  switch (uint8[pos]) {
-    case 0:
-      return deserializeBoxAssignmentTargetPropertyIdentifier(pos + 8);
-    case 1:
-      return deserializeBoxAssignmentTargetPropertyProperty(pos + 8);
-    default:
-      throw Error(`Unexpected discriminant ${uint8[pos]} for AssignmentTargetProperty`);
-  }
-}
-
-function deserializeAssignmentTargetPropertyIdentifier(pos) {
-  let start = deserializeI32(pos),
-    end = deserializeI32(pos + 4),
-    node = {
-      type: "Property",
-      kind: "init",
-      key: null,
-      value: null,
-      method: false,
-      shorthand: true,
-      computed: false,
-      start,
-      end,
-      range: [start, end],
-    },
-    key = deserializeIdentifierReference(pos + 16),
-    keyStart,
-    keyEnd,
-    value = {
-      type: "Identifier",
-      name: key.name,
-      start: (keyStart = key.start),
-      end: (keyEnd = key.end),
-      range: [keyStart, keyEnd],
-    },
-    init = deserializeOptionExpression(pos + 48);
-  init !== null
-    && (value = {
-      type: "AssignmentPattern",
-      left: value,
-      right: init,
-      start,
-      end,
-      range: [start, end],
-    });
-  node.key = key;
-  node.value = value;
-  return node;
-}
-
-function deserializeAssignmentTargetPropertyProperty(pos) {
-  let start,
-    end,
-    node = {
-      type: "Property",
-      kind: "init",
-      key: null,
-      value: null,
-      method: false,
-      shorthand: false,
-      computed: uint8[pos + 16] < 64,
-      start: (start = deserializeI32(pos)),
-      end: (end = deserializeI32(pos + 4)),
-      range: [start, end],
-    };
-  node.key = deserializePropertyKey(pos + 16);
-  node.value = deserializeAssignmentTargetMaybeDefault(pos + 32);
-  return node;
-}
-
-function deserializeSequenceExpression(pos) {
-  let start,
-    end,
-    node = {
-      type: "SequenceExpression",
-      expressions: null,
-      start: (start = deserializeI32(pos)),
-      end: (end = deserializeI32(pos + 4)),
-      range: [start, end],
-    };
-  node.expressions = deserializeVecExpression(pos + 16);
-  return node;
-}
-
-function deserializeSuper(pos) {
-  let start, end;
-  return {
-    type: "Super",
-    start: (start = deserializeI32(pos)),
-    end: (end = deserializeI32(pos + 4)),
-    range: [start, end],
-  };
-}
-
-function deserializeAwaitExpression(pos) {
-  let start,
-    end,
-    node = {
-      type: "AwaitExpression",
-      argument: null,
-      start: (start = deserializeI32(pos)),
-      end: (end = deserializeI32(pos + 4)),
-      range: [start, end],
-    };
-  node.argument = deserializeExpression(pos + 16);
-  return node;
-}
-
-function deserializeChainExpression(pos) {
-  let start,
-    end,
-    node = {
-      type: "ChainExpression",
-      expression: null,
-      start: (start = deserializeI32(pos)),
-      end: (end = deserializeI32(pos + 4)),
-      range: [start, end],
-    };
-  node.expression = deserializeChainElement(pos + 16);
-  return node;
-}
-
-function deserializeChainElement(pos) {
-  switch (uint8[pos]) {
-    case 0:
-      return deserializeBoxCallExpression(pos + 8);
-    case 1:
-      return deserializeBoxTSNonNullExpression(pos + 8);
-    case 48:
-      return deserializeBoxComputedMemberExpression(pos + 8);
-    case 49:
-      return deserializeBoxStaticMemberExpression(pos + 8);
-    case 50:
-      return deserializeBoxPrivateFieldExpression(pos + 8);
-    default:
-      throw Error(`Unexpected discriminant ${uint8[pos]} for ChainElement`);
-  }
-}
-
-function deserializeParenthesizedExpression(pos) {
-  let node;
-  {
-    let start, end;
-    node = {
-      type: "ParenthesizedExpression",
-      expression: null,
-      start: (start = deserializeI32(pos)),
-      end: (end = deserializeI32(pos + 4)),
-      range: [start, end],
-    };
-    node.expression = deserializeExpression(pos + 16);
-  }
-  return node;
-}
-
-function deserializeStatement(pos) {
-  switch (uint8[pos]) {
-    case 0:
-      return deserializeBoxBlockStatement(pos + 8);
-    case 1:
-      return deserializeBoxBreakStatement(pos + 8);
-    case 2:
-      return deserializeBoxContinueStatement(pos + 8);
-    case 3:
-      return deserializeBoxDebuggerStatement(pos + 8);
-    case 4:
-      return deserializeBoxDoWhileStatement(pos + 8);
-    case 5:
-      return deserializeBoxEmptyStatement(pos + 8);
-    case 6:
-      return deserializeBoxExpressionStatement(pos + 8);
-    case 7:
-      return deserializeBoxForInStatement(pos + 8);
-    case 8:
-      return deserializeBoxForOfStatement(pos + 8);
-    case 9:
-      return deserializeBoxForStatement(pos + 8);
-    case 10:
-      return deserializeBoxIfStatement(pos + 8);
-    case 11:
-      return deserializeBoxLabeledStatement(pos + 8);
-    case 12:
-      return deserializeBoxReturnStatement(pos + 8);
-    case 13:
-      return deserializeBoxSwitchStatement(pos + 8);
-    case 14:
-      return deserializeBoxThrowStatement(pos + 8);
-    case 15:
-      return deserializeBoxTryStatement(pos + 8);
-    case 16:
-      return deserializeBoxWhileStatement(pos + 8);
-    case 17:
-      return deserializeBoxWithStatement(pos + 8);
-    case 32:
-      return deserializeBoxVariableDeclaration(pos + 8);
-    case 33:
-      return deserializeBoxFunction(pos + 8);
-    case 34:
-      return deserializeBoxClass(pos + 8);
-    case 35:
-      return deserializeBoxTSTypeAliasDeclaration(pos + 8);
-    case 36:
-      return deserializeBoxTSInterfaceDeclaration(pos + 8);
-    case 37:
-      return deserializeBoxTSEnumDeclaration(pos + 8);
-    case 38:
-      return deserializeBoxTSExternalModuleDeclaration(pos + 8);
-    case 39:
-      return deserializeBoxTSNamespaceDeclaration(pos + 8);
-    case 40:
-      return deserializeBoxTSGlobalDeclaration(pos + 8);
-    case 41:
-      return deserializeBoxTSImportEqualsDeclaration(pos + 8);
-    case 64:
-      return deserializeBoxImportDeclaration(pos + 8);
-    case 65:
-      return deserializeBoxExportAllDeclaration(pos + 8);
-    case 66:
-      return deserializeBoxExportDefaultDeclaration(pos + 8);
-    case 67:
-      return deserializeBoxExportDeclaration(pos + 8);
-    case 68:
-      return deserializeBoxExportNamedDeclaration(pos + 8);
-    case 69:
-      return deserializeBoxExportFromDeclaration(pos + 8);
-    case 70:
-      return deserializeBoxTSExportAssignment(pos + 8);
-    case 71:
-      return deserializeBoxTSNamespaceExportDeclaration(pos + 8);
-    default:
-      throw Error(`Unexpected discriminant ${uint8[pos]} for Statement`);
-  }
-}
-
-function deserializeDirective(pos) {
-  let start,
-    end,
-    node = {
-      type: "ExpressionStatement",
-      expression: null,
-      directive: deserializeStr(pos + 64),
-      start: (start = deserializeI32(pos)),
-      end: (end = deserializeI32(pos + 4)),
-      range: [start, end],
-    };
-  node.expression = deserializeStringLiteral(pos + 16);
-  return node;
-}
-
-function deserializeHashbang(pos) {
-  let start, end;
-  return {
-    type: "Hashbang",
-    value: deserializeStr(pos + 16),
-    start: (start = deserializeI32(pos)),
-    end: (end = deserializeI32(pos + 4)),
-    range: [start, end],
-  };
-}
-
-function deserializeBlockStatement(pos) {
-  let start,
-    end,
-    node = {
-      type: "BlockStatement",
-      body: null,
-      start: (start = deserializeI32(pos)),
-      end: (end = deserializeI32(pos + 4)),
-      range: [start, end],
-    };
-  node.body = deserializeVecStatement(pos + 16);
-  return node;
-}
-
-function deserializeDeclaration(pos) {
-  switch (uint8[pos]) {
-    case 32:
-      return deserializeBoxVariableDeclaration(pos + 8);
-    case 33:
-      return deserializeBoxFunction(pos + 8);
-    case 34:
-      return deserializeBoxClass(pos + 8);
-    case 35:
-      return deserializeBoxTSTypeAliasDeclaration(pos + 8);
-    case 36:
-      return deserializeBoxTSInterfaceDeclaration(pos + 8);
-    case 37:
-      return deserializeBoxTSEnumDeclaration(pos + 8);
-    case 38:
-      return deserializeBoxTSExternalModuleDeclaration(pos + 8);
-    case 39:
-      return deserializeBoxTSNamespaceDeclaration(pos + 8);
-    case 40:
-      return deserializeBoxTSGlobalDeclaration(pos + 8);
-    case 41:
-      return deserializeBoxTSImportEqualsDeclaration(pos + 8);
-    default:
-      throw Error(`Unexpected discriminant ${uint8[pos]} for Declaration`);
-  }
-}
-
-function deserializeVariableDeclaration(pos) {
-  let start,
-    end,
-    node = {
-      type: "VariableDeclaration",
-      kind: deserializeVariableDeclarationKind(pos + 12),
-      declarations: null,
-      start: (start = deserializeI32(pos)),
-      end: (end = deserializeI32(pos + 4)),
-      range: [start, end],
-    };
-  node.declarations = deserializeVecVariableDeclarator(pos + 16);
-  return node;
-}
-
-function deserializeVariableDeclarationKind(pos) {
-  switch (uint8[pos]) {
-    case 0:
-      return "var";
-    case 1:
-      return "let";
-    case 2:
-      return "const";
-    case 3:
-      return "using";
-    case 4:
-      return "await using";
-    default:
-      throw Error(`Unexpected discriminant ${uint8[pos]} for VariableDeclarationKind`);
-  }
-}
-
-function deserializeVariableDeclarator(pos) {
-  let start,
-    end,
-    node = {
-      type: "VariableDeclarator",
-      id: null,
-      init: null,
-      start: (start = deserializeI32(pos)),
-      end: (end = deserializeI32(pos + 4)),
-      range: [start, end],
-    };
-  node.id = deserializeBindingPattern(pos + 16);
-  node.init = deserializeOptionExpression(pos + 40);
-  return node;
-}
-
-function deserializeEmptyStatement(pos) {
-  let start, end;
-  return {
-    type: "EmptyStatement",
-    start: (start = deserializeI32(pos)),
-    end: (end = deserializeI32(pos + 4)),
-    range: [start, end],
-  };
-}
-
-function deserializeExpressionStatement(pos) {
-  let start,
-    end,
-    node = {
-      type: "ExpressionStatement",
-      expression: null,
-      start: (start = deserializeI32(pos)),
-      end: (end = deserializeI32(pos + 4)),
-      range: [start, end],
-    };
-  node.expression = deserializeExpression(pos + 16);
-  return node;
-}
-
-function deserializeIfStatement(pos) {
-  let start,
-    end,
-    node = {
-      type: "IfStatement",
-      test: null,
-      consequent: null,
-      alternate: null,
-      start: (start = deserializeI32(pos)),
-      end: (end = deserializeI32(pos + 4)),
-      range: [start, end],
-    };
-  node.test = deserializeExpression(pos + 16);
-  node.consequent = deserializeStatement(pos + 32);
-  node.alternate = deserializeOptionStatement(pos + 48);
-  return node;
-}
-
-function deserializeDoWhileStatement(pos) {
-  let start,
-    end,
-    node = {
-      type: "DoWhileStatement",
-      body: null,
-      test: null,
-      start: (start = deserializeI32(pos)),
-      end: (end = deserializeI32(pos + 4)),
-      range: [start, end],
-    };
-  node.body = deserializeStatement(pos + 16);
-  node.test = deserializeExpression(pos + 32);
-  return node;
-}
-
-function deserializeWhileStatement(pos) {
-  let start,
-    end,
-    node = {
-      type: "WhileStatement",
-      test: null,
-      body: null,
-      start: (start = deserializeI32(pos)),
-      end: (end = deserializeI32(pos + 4)),
-      range: [start, end],
-    };
-  node.test = deserializeExpression(pos + 16);
-  node.body = deserializeStatement(pos + 32);
-  return node;
-}
-
-function deserializeForStatement(pos) {
-  let start,
-    end,
-    node = {
-      type: "ForStatement",
-      init: null,
-      test: null,
-      update: null,
-      body: null,
-      start: (start = deserializeI32(pos)),
-      end: (end = deserializeI32(pos + 4)),
-      range: [start, end],
-    };
-  node.init = deserializeOptionForStatementInit(pos + 16);
-  node.test = deserializeOptionExpression(pos + 32);
-  node.update = deserializeOptionExpression(pos + 48);
-  node.body = deserializeStatement(pos + 64);
-  return node;
-}
-
-function deserializeForStatementInit(pos) {
-  switch (uint8[pos]) {
-    case 0:
-      return deserializeBoxBooleanLiteral(pos + 8);
-    case 1:
-      return deserializeBoxNullLiteral(pos + 8);
-    case 2:
-      return deserializeBoxNumericLiteral(pos + 8);
-    case 3:
-      return deserializeBoxBigIntLiteral(pos + 8);
-    case 4:
-      return deserializeBoxRegExpLiteral(pos + 8);
-    case 5:
-      return deserializeBoxStringLiteral(pos + 8);
-    case 6:
-      return deserializeBoxTemplateLiteral(pos + 8);
-    case 7:
-      return deserializeBoxIdentifierReference(pos + 8);
-    case 8:
-      return deserializeBoxSuper(pos + 8);
-    case 9:
-      return deserializeBoxArrayExpression(pos + 8);
-    case 10:
-      return deserializeBoxArrowFunctionExpression(pos + 8);
-    case 11:
-      return deserializeBoxAssignmentExpression(pos + 8);
-    case 12:
-      return deserializeBoxAwaitExpression(pos + 8);
-    case 13:
-      return deserializeBoxBinaryExpression(pos + 8);
-    case 14:
-      return deserializeBoxCallExpression(pos + 8);
-    case 15:
-      return deserializeBoxChainExpression(pos + 8);
-    case 16:
-      return deserializeBoxClass(pos + 8);
-    case 17:
-      return deserializeBoxConditionalExpression(pos + 8);
-    case 18:
-      return deserializeBoxFunction(pos + 8);
-    case 19:
-      return deserializeBoxImportExpression(pos + 8);
-    case 20:
-      return deserializeBoxLogicalExpression(pos + 8);
-    case 21:
-      return deserializeBoxNewExpression(pos + 8);
-    case 22:
-      return deserializeBoxObjectExpression(pos + 8);
-    case 23:
-      return deserializeBoxParenthesizedExpression(pos + 8);
-    case 24:
-      return deserializeBoxSequenceExpression(pos + 8);
-    case 25:
-      return deserializeBoxTaggedTemplateExpression(pos + 8);
-    case 26:
-      return deserializeBoxThisExpression(pos + 8);
-    case 27:
-      return deserializeBoxUnaryExpression(pos + 8);
-    case 28:
-      return deserializeBoxUpdateExpression(pos + 8);
-    case 29:
-      return deserializeBoxYieldExpression(pos + 8);
-    case 30:
-      return deserializeBoxPrivateInExpression(pos + 8);
-    case 31:
-      return deserializeBoxImportMeta(pos + 8);
-    case 32:
-      return deserializeBoxNewTarget(pos + 8);
-    case 33:
-      return deserializeBoxJSXElement(pos + 8);
-    case 34:
-      return deserializeBoxJSXFragment(pos + 8);
-    case 35:
-      return deserializeBoxTSAsExpression(pos + 8);
-    case 36:
-      return deserializeBoxTSSatisfiesExpression(pos + 8);
-    case 37:
-      return deserializeBoxTSTypeAssertion(pos + 8);
-    case 38:
-      return deserializeBoxTSNonNullExpression(pos + 8);
-    case 39:
-      return deserializeBoxTSInstantiationExpression(pos + 8);
-    case 40:
-      return deserializeBoxV8IntrinsicExpression(pos + 8);
-    case 48:
-      return deserializeBoxComputedMemberExpression(pos + 8);
-    case 49:
-      return deserializeBoxStaticMemberExpression(pos + 8);
-    case 50:
-      return deserializeBoxPrivateFieldExpression(pos + 8);
-    case 64:
-      return deserializeBoxVariableDeclaration(pos + 8);
-    default:
-      throw Error(`Unexpected discriminant ${uint8[pos]} for ForStatementInit`);
-  }
-}
-
-function deserializeForInStatement(pos) {
-  let start,
-    end,
-    node = {
-      type: "ForInStatement",
-      left: null,
-      right: null,
-      body: null,
-      start: (start = deserializeI32(pos)),
-      end: (end = deserializeI32(pos + 4)),
-      range: [start, end],
-    };
-  node.left = deserializeForStatementLeft(pos + 16);
-  node.right = deserializeExpression(pos + 32);
-  node.body = deserializeStatement(pos + 48);
-  return node;
-}
-
-function deserializeForStatementLeft(pos) {
-  switch (uint8[pos]) {
-    case 0:
-      return deserializeBoxIdentifierReference(pos + 8);
-    case 1:
-      return deserializeBoxTSAsExpression(pos + 8);
-    case 2:
-      return deserializeBoxTSSatisfiesExpression(pos + 8);
-    case 3:
-      return deserializeBoxTSNonNullExpression(pos + 8);
-    case 4:
-      return deserializeBoxTSTypeAssertion(pos + 8);
-    case 8:
-      return deserializeBoxArrayAssignmentTarget(pos + 8);
-    case 9:
-      return deserializeBoxObjectAssignmentTarget(pos + 8);
-    case 16:
-      return deserializeBoxVariableDeclaration(pos + 8);
-    case 48:
-      return deserializeBoxComputedMemberExpression(pos + 8);
-    case 49:
-      return deserializeBoxStaticMemberExpression(pos + 8);
-    case 50:
-      return deserializeBoxPrivateFieldExpression(pos + 8);
-    default:
-      throw Error(`Unexpected discriminant ${uint8[pos]} for ForStatementLeft`);
-  }
-}
-
-function deserializeForOfStatement(pos) {
-  let start,
-    end,
-    node = {
-      type: "ForOfStatement",
-      await: deserializeBool(pos + 64),
-      left: null,
-      right: null,
-      body: null,
-      start: (start = deserializeI32(pos)),
-      end: (end = deserializeI32(pos + 4)),
-      range: [start, end],
-    };
-  node.left = deserializeForStatementLeft(pos + 16);
-  node.right = deserializeExpression(pos + 32);
-  node.body = deserializeStatement(pos + 48);
-  return node;
-}
-
-function deserializeContinueStatement(pos) {
-  let start,
-    end,
-    node = {
-      type: "ContinueStatement",
-      label: null,
-      start: (start = deserializeI32(pos)),
-      end: (end = deserializeI32(pos + 4)),
-      range: [start, end],
-    };
-  node.label = deserializeOptionLabelIdentifier(pos + 16);
-  return node;
-}
-
-function deserializeBreakStatement(pos) {
-  let start,
-    end,
-    node = {
-      type: "BreakStatement",
-      label: null,
-      start: (start = deserializeI32(pos)),
-      end: (end = deserializeI32(pos + 4)),
-      range: [start, end],
-    };
-  node.label = deserializeOptionLabelIdentifier(pos + 16);
-  return node;
-}
-
-function deserializeReturnStatement(pos) {
-  let start,
-    end,
-    node = {
-      type: "ReturnStatement",
-      argument: null,
-      start: (start = deserializeI32(pos)),
-      end: (end = deserializeI32(pos + 4)),
-      range: [start, end],
-    };
-  node.argument = deserializeOptionExpression(pos + 16);
-  return node;
-}
-
-function deserializeWithStatement(pos) {
-  let start,
-    end,
-    node = {
-      type: "WithStatement",
-      object: null,
-      body: null,
-      start: (start = deserializeI32(pos)),
-      end: (end = deserializeI32(pos + 4)),
-      range: [start, end],
-    };
-  node.object = deserializeExpression(pos + 16);
-  node.body = deserializeStatement(pos + 32);
-  return node;
-}
-
-function deserializeSwitchStatement(pos) {
-  let start,
-    end,
-    node = {
-      type: "SwitchStatement",
-      discriminant: null,
-      cases: null,
-      start: (start = deserializeI32(pos)),
-      end: (end = deserializeI32(pos + 4)),
-      range: [start, end],
-    };
-  node.discriminant = deserializeExpression(pos + 16);
-  node.cases = deserializeVecSwitchCase(pos + 32);
-  return node;
-}
-
-function deserializeSwitchCase(pos) {
-  let start,
-    end,
-    node = {
-      type: "SwitchCase",
-      test: null,
-      consequent: null,
-      start: (start = deserializeI32(pos)),
-      end: (end = deserializeI32(pos + 4)),
-      range: [start, end],
-    };
-  node.test = deserializeOptionExpression(pos + 16);
-  node.consequent = deserializeVecStatement(pos + 32);
-  return node;
-}
-
-function deserializeLabeledStatement(pos) {
-  let start,
-    end,
-    node = {
-      type: "LabeledStatement",
-      label: null,
-      body: null,
-      start: (start = deserializeI32(pos)),
-      end: (end = deserializeI32(pos + 4)),
-      range: [start, end],
-    };
-  node.label = deserializeLabelIdentifier(pos + 16);
-  node.body = deserializeStatement(pos + 48);
-  return node;
-}
-
-function deserializeThrowStatement(pos) {
-  let start,
-    end,
-    node = {
-      type: "ThrowStatement",
-      argument: null,
-      start: (start = deserializeI32(pos)),
-      end: (end = deserializeI32(pos + 4)),
-      range: [start, end],
-    };
-  node.argument = deserializeExpression(pos + 16);
-  return node;
-}
-
-function deserializeTryStatement(pos) {
-  let start,
-    end,
-    node = {
-      type: "TryStatement",
-      block: null,
-      handler: null,
-      finalizer: null,
-      start: (start = deserializeI32(pos)),
-      end: (end = deserializeI32(pos + 4)),
-      range: [start, end],
-    };
-  node.block = deserializeBoxBlockStatement(pos + 16);
-  node.handler = deserializeOptionBoxCatchClause(pos + 24);
-  node.finalizer = deserializeOptionBoxBlockStatement(pos + 32);
-  return node;
-}
-
-function deserializeCatchClause(pos) {
-  let start,
-    end,
-    node = {
-      type: "CatchClause",
-      param: null,
-      body: null,
-      start: (start = deserializeI32(pos)),
-      end: (end = deserializeI32(pos + 4)),
-      range: [start, end],
-    };
-  node.param = deserializeOptionCatchParameter(pos + 16);
-  node.body = deserializeBoxBlockStatement(pos + 56);
-  return node;
-}
-
-function deserializeCatchParameter(pos) {
-  return deserializeBindingPattern(pos + 16);
-}
-
-function deserializeDebuggerStatement(pos) {
-  let start, end;
-  return {
-    type: "DebuggerStatement",
-    start: (start = deserializeI32(pos)),
-    end: (end = deserializeI32(pos + 4)),
-    range: [start, end],
-  };
-}
-
-function deserializeBindingPattern(pos) {
-  switch (uint8[pos]) {
-    case 0:
-      return deserializeBoxBindingIdentifier(pos + 8);
-    case 1:
-      return deserializeBoxObjectPattern(pos + 8);
-    case 2:
-      return deserializeBoxArrayPattern(pos + 8);
-    case 3:
-      return deserializeBoxAssignmentPattern(pos + 8);
-    default:
-      throw Error(`Unexpected discriminant ${uint8[pos]} for BindingPattern`);
-  }
-}
-
-function deserializeAssignmentPattern(pos) {
-  let start,
-    end,
-    node = {
-      type: "AssignmentPattern",
-      left: null,
-      right: null,
-      start: (start = deserializeI32(pos)),
-      end: (end = deserializeI32(pos + 4)),
-      range: [start, end],
-    };
-  node.left = deserializeBindingPattern(pos + 16);
-  node.right = deserializeExpression(pos + 32);
-  return node;
-}
-
-function deserializeObjectPattern(pos) {
-  let start,
-    end,
-    node = {
-      type: "ObjectPattern",
-      properties: null,
-      start: (start = deserializeI32(pos)),
-      end: (end = deserializeI32(pos + 4)),
-      range: [start, end],
-    },
-    properties = deserializeVecBindingProperty(pos + 16),
-    rest = deserializeOptionBoxBindingRestElement(pos + 40);
-  rest !== null && properties.push(rest);
-  node.properties = properties;
-  return node;
-}
-
-function deserializeBindingProperty(pos) {
-  let start,
-    end,
-    node = {
-      type: "Property",
-      kind: "init",
-      key: null,
-      value: null,
-      method: false,
-      shorthand: deserializeBool(pos + 12),
-      computed: uint8[pos + 16] < 64,
-      start: (start = deserializeI32(pos)),
-      end: (end = deserializeI32(pos + 4)),
-      range: [start, end],
-    };
-  node.key = deserializePropertyKey(pos + 16);
-  node.value = deserializeBindingPattern(pos + 32);
-  return node;
-}
-
-function deserializeArrayPattern(pos) {
-  let start,
-    end,
-    node = {
-      type: "ArrayPattern",
-      elements: null,
-      start: (start = deserializeI32(pos)),
-      end: (end = deserializeI32(pos + 4)),
-      range: [start, end],
-    },
-    elements = deserializeVecOptionBindingPattern(pos + 16),
-    rest = deserializeOptionBoxBindingRestElement(pos + 40);
-  rest !== null && elements.push(rest);
-  node.elements = elements;
-  return node;
-}
-
-function deserializeBindingRestElement(pos) {
-  let start,
-    end,
-    node = {
-      type: "RestElement",
-      argument: null,
-      start: (start = deserializeI32(pos)),
-      end: (end = deserializeI32(pos + 4)),
-      range: [start, end],
-    };
-  node.argument = deserializeBindingPattern(pos + 16);
-  return node;
-}
-
-function deserializeFunction(pos) {
-  let start,
-    end,
-    node = {
-      type: deserializeFunctionType(pos + 88),
-      id: null,
-      generator: deserializeBool(pos + 89),
-      async: deserializeBool(pos + 90),
-      params: null,
-      body: null,
-      expression: false,
-      start: (start = deserializeI32(pos)),
-      end: (end = deserializeI32(pos + 4)),
-      range: [start, end],
-    },
-    params = deserializeBoxFormalParameters(pos + 64);
-  node.id = deserializeOptionBindingIdentifier(pos + 16);
-  node.params = params;
-  node.body = deserializeOptionBoxFunctionBody(pos + 80);
-  return node;
-}
-
-function deserializeFunctionType(pos) {
-  switch (uint8[pos]) {
-    case 0:
-      return "FunctionDeclaration";
-    case 1:
-      return "FunctionExpression";
-    case 2:
-      return "TSDeclareFunction";
-    case 3:
-      return "TSEmptyBodyFunctionExpression";
-    default:
-      throw Error(`Unexpected discriminant ${uint8[pos]} for FunctionType`);
-  }
-}
-
-function deserializeFormalParameters(pos) {
-  let params = deserializeVecFormalParameter(pos + 16),
-    restFieldPos32 = (pos >> 2) + 10;
-  if (int32[restFieldPos32] !== 0 && int32[restFieldPos32 + 1] !== 0) {
-    pos = int32[restFieldPos32];
+};
+
+const deserializeWith = (
+    buffer,
+    sourceTextInput,
+    sourceStartPosInput,
+    sourceByteLen,
+    deserialize,
+  ) => {
+    uint8 = buffer;
+    int32 = buffer.int32;
+    float64 = buffer.float64;
+    sourceText = sourceTextInput;
+    sourceStartPos = sourceStartPosInput;
+    // Get positions of first non-ASCII byte, and end of last non-ASCII character, in source region.
+    // Rust side writes their offsets relative to start of source text into `RawTransferMetadata`.
+    // If source text is all ASCII, they're the end and the start of source text respectively.
+    // Source text is after all other strings in the buffer, so strings which start at or after
+    // `lastNonAsciiCharEndPos` are within source text, and all ASCII.
+    // Strings within source text which end at or before `firstNonAsciiPos` are also all ASCII.
+    // These strings can be sliced from `sourceTextLatin`.
+    firstNonAsciiPos = sourceStartPos + int32[536870893];
+    lastNonAsciiCharEndPos = sourceStartPos + int32[536870894];
+    sourceTextLatin =
+      sourceText.length === sourceByteLen
+        ? sourceText
+        : latin1Slice.call(uint8, sourceStartPos, sourceStartPos + sourceByteLen);
+    let data = deserialize(int32[536870890]);
+    resetBuffer();
+    return data;
+  },
+  deserializeProgram = (pos) => {
+    let start = int32[pos >> 2],
+      end = int32[(pos >> 2) + 1],
+      program = {
+        type: "Program",
+        body: null,
+        sourceType: deserializeModuleKind(pos + 145),
+        hashbang: null,
+        start,
+        end,
+        range: [start, end],
+      };
+    program.hashbang = deserializeOptionHashbang(pos + 56);
+    let body = deserializeVecDirective(pos + 88);
+    program.body = deserializeVecStatement(pos + 112, body);
+    return program;
+  },
+  deserializeExpression = (pos) => {
+    let payloadPos = int32[(pos >> 2) + 2];
+    switch (uint8[pos]) {
+      case 0:
+        return deserializeBooleanLiteral(payloadPos);
+      case 1:
+        return deserializeNullLiteral(payloadPos);
+      case 2:
+        return deserializeNumericLiteral(payloadPos);
+      case 3:
+        return deserializeBigIntLiteral(payloadPos);
+      case 4:
+        return deserializeRegExpLiteral(payloadPos);
+      case 5:
+        return deserializeStringLiteral(payloadPos);
+      case 6:
+        return deserializeTemplateLiteral(payloadPos);
+      case 7:
+        return deserializeIdentifierReference(payloadPos);
+      case 8:
+        return deserializeSuper(payloadPos);
+      case 9:
+        return deserializeArrayExpression(payloadPos);
+      case 10:
+        return deserializeArrowFunctionExpression(payloadPos);
+      case 11:
+        return deserializeAssignmentExpression(payloadPos);
+      case 12:
+        return deserializeAwaitExpression(payloadPos);
+      case 13:
+        return deserializeBinaryExpression(payloadPos);
+      case 14:
+        return deserializeCallExpression(payloadPos);
+      case 15:
+        return deserializeChainExpression(payloadPos);
+      case 16:
+        return deserializeClass(payloadPos);
+      case 17:
+        return deserializeConditionalExpression(payloadPos);
+      case 18:
+        return deserializeFunction(payloadPos);
+      case 19:
+        return deserializeImportExpression(payloadPos);
+      case 20:
+        return deserializeLogicalExpression(payloadPos);
+      case 21:
+        return deserializeNewExpression(payloadPos);
+      case 22:
+        return deserializeObjectExpression(payloadPos);
+      case 23:
+        return deserializeParenthesizedExpression(payloadPos);
+      case 24:
+        return deserializeSequenceExpression(payloadPos);
+      case 25:
+        return deserializeTaggedTemplateExpression(payloadPos);
+      case 26:
+        return deserializeThisExpression(payloadPos);
+      case 27:
+        return deserializeUnaryExpression(payloadPos);
+      case 28:
+        return deserializeUpdateExpression(payloadPos);
+      case 29:
+        return deserializeYieldExpression(payloadPos);
+      case 30:
+        return deserializePrivateInExpression(payloadPos);
+      case 31:
+        return deserializeImportMeta(payloadPos);
+      case 32:
+        return deserializeNewTarget(payloadPos);
+      case 33:
+        return deserializeJSXElement(payloadPos);
+      case 34:
+        return deserializeJSXFragment(payloadPos);
+      case 35:
+        return deserializeTSAsExpression(payloadPos);
+      case 36:
+        return deserializeTSSatisfiesExpression(payloadPos);
+      case 37:
+        return deserializeTSTypeAssertion(payloadPos);
+      case 38:
+        return deserializeTSNonNullExpression(payloadPos);
+      case 39:
+        return deserializeTSInstantiationExpression(payloadPos);
+      case 40:
+        return deserializeV8IntrinsicExpression(payloadPos);
+      case 48:
+        return deserializeComputedMemberExpression(payloadPos);
+      case 49:
+        return deserializeStaticMemberExpression(payloadPos);
+      case 50:
+        return deserializePrivateFieldExpression(payloadPos);
+      default:
+        return null;
+    }
+  },
+  deserializeIdentifierName = (pos) => {
     let start,
       end,
-      rest = {
+      nameStrPos = int32[(pos >> 2) + 4],
+      nameStrLen = int32[(pos >> 2) + 6];
+    return {
+      type: "Identifier",
+      name:
+        nameStrPos >= lastNonAsciiCharEndPos
+          ? sourceTextLatin.substr(nameStrPos - sourceStartPos, nameStrLen)
+          : deserializeStrSlow(nameStrPos, nameStrLen),
+      start: (start = int32[pos >> 2]),
+      end: (end = int32[(pos >> 2) + 1]),
+      range: [start, end],
+    };
+  },
+  deserializeIdentifierReference = (pos) => {
+    let start,
+      end,
+      nameStrPos = int32[(pos >> 2) + 4],
+      nameStrLen = int32[(pos >> 2) + 6];
+    return {
+      type: "Identifier",
+      name:
+        nameStrPos >= lastNonAsciiCharEndPos
+          ? sourceTextLatin.substr(nameStrPos - sourceStartPos, nameStrLen)
+          : deserializeStrSlow(nameStrPos, nameStrLen),
+      start: (start = int32[pos >> 2]),
+      end: (end = int32[(pos >> 2) + 1]),
+      range: [start, end],
+    };
+  },
+  deserializeBindingIdentifier = (pos) => {
+    let start,
+      end,
+      nameStrPos = int32[(pos >> 2) + 4],
+      nameStrLen = int32[(pos >> 2) + 6];
+    return {
+      type: "Identifier",
+      name:
+        nameStrPos >= lastNonAsciiCharEndPos
+          ? sourceTextLatin.substr(nameStrPos - sourceStartPos, nameStrLen)
+          : deserializeStrSlow(nameStrPos, nameStrLen),
+      start: (start = int32[pos >> 2]),
+      end: (end = int32[(pos >> 2) + 1]),
+      range: [start, end],
+    };
+  },
+  deserializeLabelIdentifier = (pos) => {
+    let start,
+      end,
+      nameStrPos = int32[(pos >> 2) + 4],
+      nameStrLen = int32[(pos >> 2) + 6];
+    return {
+      type: "Identifier",
+      name:
+        nameStrPos >= lastNonAsciiCharEndPos
+          ? sourceTextLatin.substr(nameStrPos - sourceStartPos, nameStrLen)
+          : deserializeStrSlow(nameStrPos, nameStrLen),
+      start: (start = int32[pos >> 2]),
+      end: (end = int32[(pos >> 2) + 1]),
+      range: [start, end],
+    };
+  },
+  deserializeThisExpression = (pos) => {
+    let start, end;
+    return {
+      type: "ThisExpression",
+      start: (start = int32[pos >> 2]),
+      end: (end = int32[(pos >> 2) + 1]),
+      range: [start, end],
+    };
+  },
+  deserializeArrayExpression = (pos) => {
+    let start,
+      end,
+      node = {
+        type: "ArrayExpression",
+        elements: null,
+        start: (start = int32[pos >> 2]),
+        end: (end = int32[(pos >> 2) + 1]),
+        range: [start, end],
+      };
+    node.elements = deserializeVecArrayExpressionElement(pos + 16);
+    return node;
+  },
+  deserializeArrayExpressionElement = (pos) => {
+    let payloadPos = int32[(pos >> 2) + 2];
+    switch (uint8[pos]) {
+      case 0:
+        return deserializeBooleanLiteral(payloadPos);
+      case 1:
+        return deserializeNullLiteral(payloadPos);
+      case 2:
+        return deserializeNumericLiteral(payloadPos);
+      case 3:
+        return deserializeBigIntLiteral(payloadPos);
+      case 4:
+        return deserializeRegExpLiteral(payloadPos);
+      case 5:
+        return deserializeStringLiteral(payloadPos);
+      case 6:
+        return deserializeTemplateLiteral(payloadPos);
+      case 7:
+        return deserializeIdentifierReference(payloadPos);
+      case 8:
+        return deserializeSuper(payloadPos);
+      case 9:
+        return deserializeArrayExpression(payloadPos);
+      case 10:
+        return deserializeArrowFunctionExpression(payloadPos);
+      case 11:
+        return deserializeAssignmentExpression(payloadPos);
+      case 12:
+        return deserializeAwaitExpression(payloadPos);
+      case 13:
+        return deserializeBinaryExpression(payloadPos);
+      case 14:
+        return deserializeCallExpression(payloadPos);
+      case 15:
+        return deserializeChainExpression(payloadPos);
+      case 16:
+        return deserializeClass(payloadPos);
+      case 17:
+        return deserializeConditionalExpression(payloadPos);
+      case 18:
+        return deserializeFunction(payloadPos);
+      case 19:
+        return deserializeImportExpression(payloadPos);
+      case 20:
+        return deserializeLogicalExpression(payloadPos);
+      case 21:
+        return deserializeNewExpression(payloadPos);
+      case 22:
+        return deserializeObjectExpression(payloadPos);
+      case 23:
+        return deserializeParenthesizedExpression(payloadPos);
+      case 24:
+        return deserializeSequenceExpression(payloadPos);
+      case 25:
+        return deserializeTaggedTemplateExpression(payloadPos);
+      case 26:
+        return deserializeThisExpression(payloadPos);
+      case 27:
+        return deserializeUnaryExpression(payloadPos);
+      case 28:
+        return deserializeUpdateExpression(payloadPos);
+      case 29:
+        return deserializeYieldExpression(payloadPos);
+      case 30:
+        return deserializePrivateInExpression(payloadPos);
+      case 31:
+        return deserializeImportMeta(payloadPos);
+      case 32:
+        return deserializeNewTarget(payloadPos);
+      case 33:
+        return deserializeJSXElement(payloadPos);
+      case 34:
+        return deserializeJSXFragment(payloadPos);
+      case 35:
+        return deserializeTSAsExpression(payloadPos);
+      case 36:
+        return deserializeTSSatisfiesExpression(payloadPos);
+      case 37:
+        return deserializeTSTypeAssertion(payloadPos);
+      case 38:
+        return deserializeTSNonNullExpression(payloadPos);
+      case 39:
+        return deserializeTSInstantiationExpression(payloadPos);
+      case 40:
+        return deserializeV8IntrinsicExpression(payloadPos);
+      case 48:
+        return deserializeComputedMemberExpression(payloadPos);
+      case 49:
+        return deserializeStaticMemberExpression(payloadPos);
+      case 50:
+        return deserializePrivateFieldExpression(payloadPos);
+      case 64:
+        return deserializeSpreadElement(payloadPos);
+      case 65:
+        return deserializeElision(payloadPos);
+      default:
+        return null;
+    }
+  },
+  deserializeElision = (pos) => null,
+  deserializeObjectExpression = (pos) => {
+    let start,
+      end,
+      node = {
+        type: "ObjectExpression",
+        properties: null,
+        start: (start = int32[pos >> 2]),
+        end: (end = int32[(pos >> 2) + 1]),
+        range: [start, end],
+      };
+    node.properties = deserializeVecObjectPropertyKind(pos + 16);
+    return node;
+  },
+  deserializeObjectPropertyKind = (pos) => {
+    let payloadPos = int32[(pos >> 2) + 2];
+    switch (uint8[pos]) {
+      case 0:
+        return deserializeObjectProperty(payloadPos);
+      case 1:
+        return deserializeObjectMethodProperty(payloadPos);
+      case 2:
+        return deserializeSpreadElement(payloadPos);
+      default:
+        return null;
+    }
+  },
+  deserializeObjectProperty = (pos) => {
+    let start,
+      end,
+      node = {
+        type: "Property",
+        kind: "init",
+        key: null,
+        value: null,
+        method: false,
+        shorthand: uint8[pos + 12] === 1,
+        computed: uint8[pos + 16] < 64,
+        start: (start = int32[pos >> 2]),
+        end: (end = int32[(pos >> 2) + 1]),
+        range: [start, end],
+      };
+    node.key = deserializePropertyKey(pos + 16);
+    node.value = deserializeExpression(pos + 32);
+    return node;
+  },
+  deserializeObjectMethodProperty = (pos) => {
+    let start,
+      end,
+      node = {
+        type: "Property",
+        kind: deserializeObjectMethodKind(pos + 12),
+        key: null,
+        value: null,
+        method: uint8[pos + 12] === 0,
+        shorthand: false,
+        computed: uint8[pos + 16] < 64,
+        start: (start = int32[pos >> 2]),
+        end: (end = int32[(pos >> 2) + 1]),
+        range: [start, end],
+      };
+    node.key = deserializePropertyKey(pos + 16);
+    node.value = deserializeFunction(int32[(pos >> 2) + 8]);
+    return node;
+  },
+  deserializeObjectMethodKind = (pos) => {
+    switch (uint8[pos]) {
+      case 0:
+        return "init";
+      case 1:
+        return "get";
+      case 2:
+        return "set";
+      default:
+        return null;
+    }
+  },
+  deserializePropertyKey = (pos) => {
+    let payloadPos = int32[(pos >> 2) + 2];
+    switch (uint8[pos]) {
+      case 0:
+        return deserializeBooleanLiteral(payloadPos);
+      case 1:
+        return deserializeNullLiteral(payloadPos);
+      case 2:
+        return deserializeNumericLiteral(payloadPos);
+      case 3:
+        return deserializeBigIntLiteral(payloadPos);
+      case 4:
+        return deserializeRegExpLiteral(payloadPos);
+      case 5:
+        return deserializeStringLiteral(payloadPos);
+      case 6:
+        return deserializeTemplateLiteral(payloadPos);
+      case 7:
+        return deserializeIdentifierReference(payloadPos);
+      case 8:
+        return deserializeSuper(payloadPos);
+      case 9:
+        return deserializeArrayExpression(payloadPos);
+      case 10:
+        return deserializeArrowFunctionExpression(payloadPos);
+      case 11:
+        return deserializeAssignmentExpression(payloadPos);
+      case 12:
+        return deserializeAwaitExpression(payloadPos);
+      case 13:
+        return deserializeBinaryExpression(payloadPos);
+      case 14:
+        return deserializeCallExpression(payloadPos);
+      case 15:
+        return deserializeChainExpression(payloadPos);
+      case 16:
+        return deserializeClass(payloadPos);
+      case 17:
+        return deserializeConditionalExpression(payloadPos);
+      case 18:
+        return deserializeFunction(payloadPos);
+      case 19:
+        return deserializeImportExpression(payloadPos);
+      case 20:
+        return deserializeLogicalExpression(payloadPos);
+      case 21:
+        return deserializeNewExpression(payloadPos);
+      case 22:
+        return deserializeObjectExpression(payloadPos);
+      case 23:
+        return deserializeParenthesizedExpression(payloadPos);
+      case 24:
+        return deserializeSequenceExpression(payloadPos);
+      case 25:
+        return deserializeTaggedTemplateExpression(payloadPos);
+      case 26:
+        return deserializeThisExpression(payloadPos);
+      case 27:
+        return deserializeUnaryExpression(payloadPos);
+      case 28:
+        return deserializeUpdateExpression(payloadPos);
+      case 29:
+        return deserializeYieldExpression(payloadPos);
+      case 30:
+        return deserializePrivateInExpression(payloadPos);
+      case 31:
+        return deserializeImportMeta(payloadPos);
+      case 32:
+        return deserializeNewTarget(payloadPos);
+      case 33:
+        return deserializeJSXElement(payloadPos);
+      case 34:
+        return deserializeJSXFragment(payloadPos);
+      case 35:
+        return deserializeTSAsExpression(payloadPos);
+      case 36:
+        return deserializeTSSatisfiesExpression(payloadPos);
+      case 37:
+        return deserializeTSTypeAssertion(payloadPos);
+      case 38:
+        return deserializeTSNonNullExpression(payloadPos);
+      case 39:
+        return deserializeTSInstantiationExpression(payloadPos);
+      case 40:
+        return deserializeV8IntrinsicExpression(payloadPos);
+      case 48:
+        return deserializeComputedMemberExpression(payloadPos);
+      case 49:
+        return deserializeStaticMemberExpression(payloadPos);
+      case 50:
+        return deserializePrivateFieldExpression(payloadPos);
+      case 64:
+        return deserializeIdentifierName(payloadPos);
+      case 65:
+        return deserializeStringLiteral(payloadPos);
+      case 66:
+        return deserializeNumericLiteral(payloadPos);
+      case 67:
+        return deserializeBigIntLiteral(payloadPos);
+      case 68:
+        return deserializePrivateIdentifier(payloadPos);
+      default:
+        return null;
+    }
+  },
+  deserializeTemplateLiteral = (pos) => {
+    let start,
+      end,
+      node = {
+        type: "TemplateLiteral",
+        quasis: null,
+        expressions: null,
+        start: (start = int32[pos >> 2]),
+        end: (end = int32[(pos >> 2) + 1]),
+        range: [start, end],
+      };
+    node.quasis = deserializeVecTemplateElement(pos + 16);
+    node.expressions = deserializeVecExpression(pos + 40);
+    return node;
+  },
+  deserializeTaggedTemplateExpression = (pos) => {
+    let start,
+      end,
+      node = {
+        type: "TaggedTemplateExpression",
+        tag: null,
+        quasi: null,
+        start: (start = int32[pos >> 2]),
+        end: (end = int32[(pos >> 2) + 1]),
+        range: [start, end],
+      };
+    node.tag = deserializeExpression(pos + 16);
+    node.quasi = deserializeTemplateLiteral(pos + 40);
+    return node;
+  },
+  deserializeTemplateElement = (pos) => {
+    let tail = uint8[pos + 12] === 1,
+      start = int32[pos >> 2],
+      end = int32[(pos >> 2) + 1];
+    return {
+      type: "TemplateElement",
+      value: deserializeTemplateElementValue(pos + 16),
+      tail,
+      start,
+      end,
+      range: [start, end],
+    };
+  },
+  deserializeTemplateElementValue = (pos) => {
+    let rawStrPos = int32[pos >> 2],
+      rawStrLen = int32[(pos >> 2) + 2];
+    return {
+      raw:
+        rawStrPos >= lastNonAsciiCharEndPos
+          ? sourceTextLatin.substr(rawStrPos - sourceStartPos, rawStrLen)
+          : deserializeStrSlow(rawStrPos, rawStrLen),
+      cooked: deserializeOptionJSStr(pos + 16),
+    };
+  },
+  deserializeComputedMemberExpression = (pos) => {
+    let start,
+      end,
+      node = {
+        type: "MemberExpression",
+        object: null,
+        property: null,
+        optional: uint8[pos + 12] === 1,
+        computed: true,
+        start: (start = int32[pos >> 2]),
+        end: (end = int32[(pos >> 2) + 1]),
+        range: [start, end],
+      };
+    node.object = deserializeExpression(pos + 16);
+    node.property = deserializeExpression(pos + 32);
+    return node;
+  },
+  deserializeStaticMemberExpression = (pos) => {
+    let start,
+      end,
+      node = {
+        type: "MemberExpression",
+        object: null,
+        property: null,
+        optional: uint8[pos + 12] === 1,
+        computed: false,
+        start: (start = int32[pos >> 2]),
+        end: (end = int32[(pos >> 2) + 1]),
+        range: [start, end],
+      };
+    node.object = deserializeExpression(pos + 16);
+    node.property = deserializeIdentifierName(pos + 32);
+    return node;
+  },
+  deserializePrivateFieldExpression = (pos) => {
+    let start,
+      end,
+      node = {
+        type: "MemberExpression",
+        object: null,
+        property: null,
+        optional: uint8[pos + 12] === 1,
+        computed: false,
+        start: (start = int32[pos >> 2]),
+        end: (end = int32[(pos >> 2) + 1]),
+        range: [start, end],
+      };
+    node.object = deserializeExpression(pos + 16);
+    node.property = deserializePrivateIdentifier(pos + 32);
+    return node;
+  },
+  deserializeCallExpression = (pos) => {
+    let start,
+      end,
+      node = {
+        type: "CallExpression",
+        callee: null,
+        arguments: null,
+        optional: uint8[pos + 12] === 1,
+        start: (start = int32[pos >> 2]),
+        end: (end = int32[(pos >> 2) + 1]),
+        range: [start, end],
+      };
+    node.callee = deserializeExpression(pos + 16);
+    node.arguments = deserializeVecArgument(pos + 40);
+    return node;
+  },
+  deserializeNewExpression = (pos) => {
+    let start,
+      end,
+      node = {
+        type: "NewExpression",
+        callee: null,
+        arguments: null,
+        start: (start = int32[pos >> 2]),
+        end: (end = int32[(pos >> 2) + 1]),
+        range: [start, end],
+      };
+    node.callee = deserializeExpression(pos + 16);
+    node.arguments = deserializeVecArgument(pos + 40);
+    return node;
+  },
+  deserializeImportMeta = (pos) => {
+    let start,
+      end,
+      node = {
+        type: "MetaProperty",
+        meta: null,
+        property: null,
+        start: (start = int32[pos >> 2]),
+        end: (end = int32[(pos >> 2) + 1]),
+        range: [start, end],
+      },
+      importStart = int32[pos >> 2],
+      importEnd = int32[(pos >> 2) + 1] === 0 ? 0 : importStart + 6,
+      importIdent = {
+        type: "Identifier",
+        name: "import",
+        start: importStart,
+        end: importEnd,
+        range: [importStart, importEnd],
+      },
+      metaEnd = int32[(pos >> 2) + 1],
+      metaStart = metaEnd === 0 ? 0 : metaEnd - 4,
+      metaIdent = {
+        type: "Identifier",
+        name: "meta",
+        start: metaStart,
+        end: metaEnd,
+        range: [metaStart, metaEnd],
+      };
+    node.meta = importIdent;
+    node.property = metaIdent;
+    return node;
+  },
+  deserializeNewTarget = (pos) => {
+    let start,
+      end,
+      node = {
+        type: "MetaProperty",
+        meta: null,
+        property: null,
+        start: (start = int32[pos >> 2]),
+        end: (end = int32[(pos >> 2) + 1]),
+        range: [start, end],
+      },
+      newStart = int32[pos >> 2],
+      newEnd = int32[(pos >> 2) + 1] === 0 ? 0 : newStart + 3,
+      newIdent = {
+        type: "Identifier",
+        name: "new",
+        start: newStart,
+        end: newEnd,
+        range: [newStart, newEnd],
+      },
+      targetEnd = int32[(pos >> 2) + 1],
+      targetStart = targetEnd === 0 ? 0 : targetEnd - 6,
+      targetIdent = {
+        type: "Identifier",
+        name: "target",
+        start: targetStart,
+        end: targetEnd,
+        range: [targetStart, targetEnd],
+      };
+    node.meta = newIdent;
+    node.property = targetIdent;
+    return node;
+  },
+  deserializeSpreadElement = (pos) => {
+    let start,
+      end,
+      node = {
+        type: "SpreadElement",
+        argument: null,
+        start: (start = int32[pos >> 2]),
+        end: (end = int32[(pos >> 2) + 1]),
+        range: [start, end],
+      };
+    node.argument = deserializeExpression(pos + 16);
+    return node;
+  },
+  deserializeArgument = (pos) => {
+    let payloadPos = int32[(pos >> 2) + 2];
+    switch (uint8[pos]) {
+      case 0:
+        return deserializeBooleanLiteral(payloadPos);
+      case 1:
+        return deserializeNullLiteral(payloadPos);
+      case 2:
+        return deserializeNumericLiteral(payloadPos);
+      case 3:
+        return deserializeBigIntLiteral(payloadPos);
+      case 4:
+        return deserializeRegExpLiteral(payloadPos);
+      case 5:
+        return deserializeStringLiteral(payloadPos);
+      case 6:
+        return deserializeTemplateLiteral(payloadPos);
+      case 7:
+        return deserializeIdentifierReference(payloadPos);
+      case 8:
+        return deserializeSuper(payloadPos);
+      case 9:
+        return deserializeArrayExpression(payloadPos);
+      case 10:
+        return deserializeArrowFunctionExpression(payloadPos);
+      case 11:
+        return deserializeAssignmentExpression(payloadPos);
+      case 12:
+        return deserializeAwaitExpression(payloadPos);
+      case 13:
+        return deserializeBinaryExpression(payloadPos);
+      case 14:
+        return deserializeCallExpression(payloadPos);
+      case 15:
+        return deserializeChainExpression(payloadPos);
+      case 16:
+        return deserializeClass(payloadPos);
+      case 17:
+        return deserializeConditionalExpression(payloadPos);
+      case 18:
+        return deserializeFunction(payloadPos);
+      case 19:
+        return deserializeImportExpression(payloadPos);
+      case 20:
+        return deserializeLogicalExpression(payloadPos);
+      case 21:
+        return deserializeNewExpression(payloadPos);
+      case 22:
+        return deserializeObjectExpression(payloadPos);
+      case 23:
+        return deserializeParenthesizedExpression(payloadPos);
+      case 24:
+        return deserializeSequenceExpression(payloadPos);
+      case 25:
+        return deserializeTaggedTemplateExpression(payloadPos);
+      case 26:
+        return deserializeThisExpression(payloadPos);
+      case 27:
+        return deserializeUnaryExpression(payloadPos);
+      case 28:
+        return deserializeUpdateExpression(payloadPos);
+      case 29:
+        return deserializeYieldExpression(payloadPos);
+      case 30:
+        return deserializePrivateInExpression(payloadPos);
+      case 31:
+        return deserializeImportMeta(payloadPos);
+      case 32:
+        return deserializeNewTarget(payloadPos);
+      case 33:
+        return deserializeJSXElement(payloadPos);
+      case 34:
+        return deserializeJSXFragment(payloadPos);
+      case 35:
+        return deserializeTSAsExpression(payloadPos);
+      case 36:
+        return deserializeTSSatisfiesExpression(payloadPos);
+      case 37:
+        return deserializeTSTypeAssertion(payloadPos);
+      case 38:
+        return deserializeTSNonNullExpression(payloadPos);
+      case 39:
+        return deserializeTSInstantiationExpression(payloadPos);
+      case 40:
+        return deserializeV8IntrinsicExpression(payloadPos);
+      case 48:
+        return deserializeComputedMemberExpression(payloadPos);
+      case 49:
+        return deserializeStaticMemberExpression(payloadPos);
+      case 50:
+        return deserializePrivateFieldExpression(payloadPos);
+      case 64:
+        return deserializeSpreadElement(payloadPos);
+      default:
+        return null;
+    }
+  },
+  deserializeUpdateExpression = (pos) => {
+    let start,
+      end,
+      node = {
+        type: "UpdateExpression",
+        operator: deserializeUpdateOperator(pos + 12),
+        prefix: uint8[pos + 13] === 1,
+        argument: null,
+        start: (start = int32[pos >> 2]),
+        end: (end = int32[(pos >> 2) + 1]),
+        range: [start, end],
+      };
+    node.argument = deserializeSimpleAssignmentTarget(pos + 16);
+    return node;
+  },
+  deserializeUnaryExpression = (pos) => {
+    let start,
+      end,
+      node = {
+        type: "UnaryExpression",
+        operator: deserializeUnaryOperator(pos + 12),
+        argument: null,
+        prefix: true,
+        start: (start = int32[pos >> 2]),
+        end: (end = int32[(pos >> 2) + 1]),
+        range: [start, end],
+      };
+    node.argument = deserializeExpression(pos + 16);
+    return node;
+  },
+  deserializeBinaryExpression = (pos) => {
+    let start,
+      end,
+      node = {
+        type: "BinaryExpression",
+        left: null,
+        operator: deserializeBinaryOperator(pos + 12),
+        right: null,
+        start: (start = int32[pos >> 2]),
+        end: (end = int32[(pos >> 2) + 1]),
+        range: [start, end],
+      };
+    node.left = deserializeExpression(pos + 16);
+    node.right = deserializeExpression(pos + 32);
+    return node;
+  },
+  deserializePrivateInExpression = (pos) => {
+    let start,
+      end,
+      node = {
+        type: "BinaryExpression",
+        left: null,
+        operator: "in",
+        right: null,
+        start: (start = int32[pos >> 2]),
+        end: (end = int32[(pos >> 2) + 1]),
+        range: [start, end],
+      };
+    node.left = deserializePrivateIdentifier(pos + 16);
+    node.right = deserializeExpression(pos + 48);
+    return node;
+  },
+  deserializeLogicalExpression = (pos) => {
+    let start,
+      end,
+      node = {
+        type: "LogicalExpression",
+        left: null,
+        operator: deserializeLogicalOperator(pos + 12),
+        right: null,
+        start: (start = int32[pos >> 2]),
+        end: (end = int32[(pos >> 2) + 1]),
+        range: [start, end],
+      };
+    node.left = deserializeExpression(pos + 16);
+    node.right = deserializeExpression(pos + 32);
+    return node;
+  },
+  deserializeConditionalExpression = (pos) => {
+    let start,
+      end,
+      node = {
+        type: "ConditionalExpression",
+        test: null,
+        consequent: null,
+        alternate: null,
+        start: (start = int32[pos >> 2]),
+        end: (end = int32[(pos >> 2) + 1]),
+        range: [start, end],
+      };
+    node.test = deserializeExpression(pos + 16);
+    node.consequent = deserializeExpression(pos + 32);
+    node.alternate = deserializeExpression(pos + 48);
+    return node;
+  },
+  deserializeAssignmentExpression = (pos) => {
+    let start,
+      end,
+      node = {
+        type: "AssignmentExpression",
+        operator: deserializeAssignmentOperator(pos + 12),
+        left: null,
+        right: null,
+        start: (start = int32[pos >> 2]),
+        end: (end = int32[(pos >> 2) + 1]),
+        range: [start, end],
+      };
+    node.left = deserializeAssignmentTarget(pos + 16);
+    node.right = deserializeExpression(pos + 32);
+    return node;
+  },
+  deserializeAssignmentTarget = (pos) => {
+    let payloadPos = int32[(pos >> 2) + 2];
+    switch (uint8[pos]) {
+      case 0:
+        return deserializeIdentifierReference(payloadPos);
+      case 1:
+        return deserializeTSAsExpression(payloadPos);
+      case 2:
+        return deserializeTSSatisfiesExpression(payloadPos);
+      case 3:
+        return deserializeTSNonNullExpression(payloadPos);
+      case 4:
+        return deserializeTSTypeAssertion(payloadPos);
+      case 8:
+        return deserializeArrayAssignmentTarget(payloadPos);
+      case 9:
+        return deserializeObjectAssignmentTarget(payloadPos);
+      case 48:
+        return deserializeComputedMemberExpression(payloadPos);
+      case 49:
+        return deserializeStaticMemberExpression(payloadPos);
+      case 50:
+        return deserializePrivateFieldExpression(payloadPos);
+      default:
+        return null;
+    }
+  },
+  deserializeSimpleAssignmentTarget = (pos) => {
+    let payloadPos = int32[(pos >> 2) + 2];
+    switch (uint8[pos]) {
+      case 0:
+        return deserializeIdentifierReference(payloadPos);
+      case 1:
+        return deserializeTSAsExpression(payloadPos);
+      case 2:
+        return deserializeTSSatisfiesExpression(payloadPos);
+      case 3:
+        return deserializeTSNonNullExpression(payloadPos);
+      case 4:
+        return deserializeTSTypeAssertion(payloadPos);
+      case 48:
+        return deserializeComputedMemberExpression(payloadPos);
+      case 49:
+        return deserializeStaticMemberExpression(payloadPos);
+      case 50:
+        return deserializePrivateFieldExpression(payloadPos);
+      default:
+        return null;
+    }
+  },
+  deserializeArrayAssignmentTarget = (pos) => {
+    let start,
+      end,
+      node = {
+        type: "ArrayPattern",
+        elements: null,
+        start: (start = int32[pos >> 2]),
+        end: (end = int32[(pos >> 2) + 1]),
+        range: [start, end],
+      },
+      elements = deserializeVecArrayAssignmentTargetElement(pos + 16),
+      rest = deserializeOptionBoxAssignmentTargetRest(pos + 40);
+    rest !== null && elements.push(rest);
+    node.elements = elements;
+    return node;
+  },
+  deserializeObjectAssignmentTarget = (pos) => {
+    let start,
+      end,
+      node = {
+        type: "ObjectPattern",
+        properties: null,
+        start: (start = int32[pos >> 2]),
+        end: (end = int32[(pos >> 2) + 1]),
+        range: [start, end],
+      },
+      properties = deserializeVecAssignmentTargetProperty(pos + 16),
+      rest = deserializeOptionBoxAssignmentTargetRest(pos + 40);
+    rest !== null && properties.push(rest);
+    node.properties = properties;
+    return node;
+  },
+  deserializeAssignmentTargetRest = (pos) => {
+    let start,
+      end,
+      node = {
         type: "RestElement",
         argument: null,
-        start: (start = deserializeI32(pos + 40)),
-        end: (end = deserializeI32(pos + 44)),
+        start: (start = int32[pos >> 2]),
+        end: (end = int32[(pos >> 2) + 1]),
         range: [start, end],
       };
-    rest.argument = deserializeBindingPattern(pos + 56);
-    params.push(rest);
-  }
-  return params;
-}
-
-function deserializeFormalParameter(pos) {
-  let param,
-    initializerFieldPos32 = (pos >> 2) + 16;
-  if (int32[initializerFieldPos32] !== 0 && int32[initializerFieldPos32 + 1] !== 0) {
-    let start, end;
-    param = {
-      type: "AssignmentPattern",
-      left: null,
-      right: null,
-      start: (start = deserializeI32(pos)),
-      end: (end = deserializeI32(pos + 4)),
-      range: [start, end],
-    };
-    param.left = deserializeBindingPattern(pos + 40);
-    param.right = deserializeOptionBoxExpression(pos + 64);
-  } else param = deserializeBindingPattern(pos + 40);
-  return param;
-}
-
-function deserializeFunctionBody(pos) {
-  let start,
-    end,
-    node = {
-      type: "BlockStatement",
-      body: null,
-      start: (start = deserializeI32(pos)),
-      end: (end = deserializeI32(pos + 4)),
-      range: [start, end],
-    },
-    body = deserializeVecDirective(pos + 16);
-  deserializeVecStatement(pos + 40, body);
-  node.body = body;
-  return node;
-}
-
-function deserializeArrowFunctionBody(pos) {
-  switch (uint8[pos]) {
-    case 0:
-      return deserializeBoxBooleanLiteral(pos + 8);
-    case 1:
-      return deserializeBoxNullLiteral(pos + 8);
-    case 2:
-      return deserializeBoxNumericLiteral(pos + 8);
-    case 3:
-      return deserializeBoxBigIntLiteral(pos + 8);
-    case 4:
-      return deserializeBoxRegExpLiteral(pos + 8);
-    case 5:
-      return deserializeBoxStringLiteral(pos + 8);
-    case 6:
-      return deserializeBoxTemplateLiteral(pos + 8);
-    case 7:
-      return deserializeBoxIdentifierReference(pos + 8);
-    case 8:
-      return deserializeBoxSuper(pos + 8);
-    case 9:
-      return deserializeBoxArrayExpression(pos + 8);
-    case 10:
-      return deserializeBoxArrowFunctionExpression(pos + 8);
-    case 11:
-      return deserializeBoxAssignmentExpression(pos + 8);
-    case 12:
-      return deserializeBoxAwaitExpression(pos + 8);
-    case 13:
-      return deserializeBoxBinaryExpression(pos + 8);
-    case 14:
-      return deserializeBoxCallExpression(pos + 8);
-    case 15:
-      return deserializeBoxChainExpression(pos + 8);
-    case 16:
-      return deserializeBoxClass(pos + 8);
-    case 17:
-      return deserializeBoxConditionalExpression(pos + 8);
-    case 18:
-      return deserializeBoxFunction(pos + 8);
-    case 19:
-      return deserializeBoxImportExpression(pos + 8);
-    case 20:
-      return deserializeBoxLogicalExpression(pos + 8);
-    case 21:
-      return deserializeBoxNewExpression(pos + 8);
-    case 22:
-      return deserializeBoxObjectExpression(pos + 8);
-    case 23:
-      return deserializeBoxParenthesizedExpression(pos + 8);
-    case 24:
-      return deserializeBoxSequenceExpression(pos + 8);
-    case 25:
-      return deserializeBoxTaggedTemplateExpression(pos + 8);
-    case 26:
-      return deserializeBoxThisExpression(pos + 8);
-    case 27:
-      return deserializeBoxUnaryExpression(pos + 8);
-    case 28:
-      return deserializeBoxUpdateExpression(pos + 8);
-    case 29:
-      return deserializeBoxYieldExpression(pos + 8);
-    case 30:
-      return deserializeBoxPrivateInExpression(pos + 8);
-    case 31:
-      return deserializeBoxImportMeta(pos + 8);
-    case 32:
-      return deserializeBoxNewTarget(pos + 8);
-    case 33:
-      return deserializeBoxJSXElement(pos + 8);
-    case 34:
-      return deserializeBoxJSXFragment(pos + 8);
-    case 35:
-      return deserializeBoxTSAsExpression(pos + 8);
-    case 36:
-      return deserializeBoxTSSatisfiesExpression(pos + 8);
-    case 37:
-      return deserializeBoxTSTypeAssertion(pos + 8);
-    case 38:
-      return deserializeBoxTSNonNullExpression(pos + 8);
-    case 39:
-      return deserializeBoxTSInstantiationExpression(pos + 8);
-    case 40:
-      return deserializeBoxV8IntrinsicExpression(pos + 8);
-    case 48:
-      return deserializeBoxComputedMemberExpression(pos + 8);
-    case 49:
-      return deserializeBoxStaticMemberExpression(pos + 8);
-    case 50:
-      return deserializeBoxPrivateFieldExpression(pos + 8);
-    case 64:
-      return deserializeBoxFunctionBody(pos + 8);
-    default:
-      throw Error(`Unexpected discriminant ${uint8[pos]} for ArrowFunctionBody`);
-  }
-}
-
-function deserializeArrowFunctionExpression(pos) {
-  let start,
-    end,
-    node = {
-      type: "ArrowFunctionExpression",
-      expression: uint8[pos + 40] !== 64,
-      async: deserializeBool(pos + 56),
-      params: null,
-      body: null,
-      id: null,
-      generator: false,
-      start: (start = deserializeI32(pos)),
-      end: (end = deserializeI32(pos + 4)),
-      range: [start, end],
-    };
-  node.params = deserializeBoxFormalParameters(pos + 24);
-  node.body = deserializeArrowFunctionBody(pos + 40);
-  return node;
-}
-
-function deserializeYieldExpression(pos) {
-  let start,
-    end,
-    node = {
-      type: "YieldExpression",
-      delegate: deserializeBool(pos + 12),
-      argument: null,
-      start: (start = deserializeI32(pos)),
-      end: (end = deserializeI32(pos + 4)),
-      range: [start, end],
-    };
-  node.argument = deserializeOptionExpression(pos + 16);
-  return node;
-}
-
-function deserializeClass(pos) {
-  let start,
-    end,
-    node = {
-      type: deserializeClassType(pos + 136),
-      decorators: null,
-      id: null,
-      superClass: null,
-      body: null,
-      start: (start = deserializeI32(pos)),
-      end: (end = deserializeI32(pos + 4)),
-      range: [start, end],
-    },
-    superClass = deserializeOptionExpression(pos + 80);
-  node.decorators = deserializeVecDecorator(pos + 16);
-  node.id = deserializeOptionBindingIdentifier(pos + 40);
-  node.superClass = superClass;
-  node.body = deserializeBoxClassBody(pos + 128);
-  return node;
-}
-
-function deserializeClassType(pos) {
-  switch (uint8[pos]) {
-    case 0:
-      return "ClassDeclaration";
-    case 1:
-      return "ClassExpression";
-    default:
-      throw Error(`Unexpected discriminant ${uint8[pos]} for ClassType`);
-  }
-}
-
-function deserializeClassBody(pos) {
-  let start,
-    end,
-    node = {
-      type: "ClassBody",
-      body: null,
-      start: (start = deserializeI32(pos)),
-      end: (end = deserializeI32(pos + 4)),
-      range: [start, end],
-    };
-  node.body = deserializeVecClassElement(pos + 16);
-  return node;
-}
-
-function deserializeClassElement(pos) {
-  switch (uint8[pos]) {
-    case 0:
-      return deserializeBoxStaticBlock(pos + 8);
-    case 1:
-      return deserializeBoxMethodDefinition(pos + 8);
-    case 2:
-      return deserializeBoxPropertyDefinition(pos + 8);
-    case 3:
-      return deserializeBoxAccessorProperty(pos + 8);
-    case 4:
-      return deserializeBoxTSIndexSignature(pos + 8);
-    default:
-      throw Error(`Unexpected discriminant ${uint8[pos]} for ClassElement`);
-  }
-}
-
-function deserializeMethodDefinition(pos) {
-  let start,
-    end,
-    node = {
-      type: deserializeMethodDefinitionType(pos + 12),
-      decorators: null,
-      key: null,
-      value: null,
-      kind: deserializeMethodDefinitionKind(pos + 13),
-      computed: uint8[pos + 40] < 64,
-      static: deserializeBool(pos + 14),
-      start: (start = deserializeI32(pos)),
-      end: (end = deserializeI32(pos + 4)),
-      range: [start, end],
-    };
-  node.decorators = deserializeVecDecorator(pos + 16);
-  node.key = deserializePropertyKey(pos + 40);
-  node.value = deserializeBoxFunction(pos + 56);
-  return node;
-}
-
-function deserializeMethodDefinitionType(pos) {
-  switch (uint8[pos]) {
-    case 0:
-      return "MethodDefinition";
-    case 1:
-      return "TSAbstractMethodDefinition";
-    default:
-      throw Error(`Unexpected discriminant ${uint8[pos]} for MethodDefinitionType`);
-  }
-}
-
-function deserializePropertyDefinition(pos) {
-  let start,
-    end,
-    node = {
-      type: deserializePropertyDefinitionType(pos + 12),
-      decorators: null,
-      key: null,
-      value: null,
-      computed: uint8[pos + 40] < 64,
-      static: deserializeBool(pos + 13),
-      start: (start = deserializeI32(pos)),
-      end: (end = deserializeI32(pos + 4)),
-      range: [start, end],
-    };
-  node.decorators = deserializeVecDecorator(pos + 16);
-  node.key = deserializePropertyKey(pos + 40);
-  node.value = deserializeOptionExpression(pos + 64);
-  return node;
-}
-
-function deserializePropertyDefinitionType(pos) {
-  switch (uint8[pos]) {
-    case 0:
-      return "PropertyDefinition";
-    case 1:
-      return "TSAbstractPropertyDefinition";
-    default:
-      throw Error(`Unexpected discriminant ${uint8[pos]} for PropertyDefinitionType`);
-  }
-}
-
-function deserializeMethodDefinitionKind(pos) {
-  switch (uint8[pos]) {
-    case 0:
-      return "constructor";
-    case 1:
-      return "method";
-    case 2:
-      return "get";
-    case 3:
-      return "set";
-    default:
-      throw Error(`Unexpected discriminant ${uint8[pos]} for MethodDefinitionKind`);
-  }
-}
-
-function deserializePrivateIdentifier(pos) {
-  let start, end;
-  return {
-    type: "PrivateIdentifier",
-    name: deserializeStr(pos + 16),
-    start: (start = deserializeI32(pos)),
-    end: (end = deserializeI32(pos + 4)),
-    range: [start, end],
-  };
-}
-
-function deserializeStaticBlock(pos) {
-  let start,
-    end,
-    node = {
-      type: "StaticBlock",
-      body: null,
-      start: (start = deserializeI32(pos)),
-      end: (end = deserializeI32(pos + 4)),
-      range: [start, end],
-    };
-  node.body = deserializeVecStatement(pos + 16);
-  return node;
-}
-
-function deserializeAccessorPropertyType(pos) {
-  switch (uint8[pos]) {
-    case 0:
-      return "AccessorProperty";
-    case 1:
-      return "TSAbstractAccessorProperty";
-    default:
-      throw Error(`Unexpected discriminant ${uint8[pos]} for AccessorPropertyType`);
-  }
-}
-
-function deserializeAccessorProperty(pos) {
-  let start,
-    end,
-    node = {
-      type: deserializeAccessorPropertyType(pos + 12),
-      decorators: null,
-      key: null,
-      value: null,
-      computed: uint8[pos + 40] < 64,
-      static: deserializeBool(pos + 13),
-      start: (start = deserializeI32(pos)),
-      end: (end = deserializeI32(pos + 4)),
-      range: [start, end],
-    };
-  node.decorators = deserializeVecDecorator(pos + 16);
-  node.key = deserializePropertyKey(pos + 40);
-  node.value = deserializeOptionExpression(pos + 64);
-  return node;
-}
-
-function deserializeImportExpression(pos) {
-  let start,
-    end,
-    node = {
-      type: "ImportExpression",
-      source: null,
-      options: null,
-      phase: deserializeOptionImportPhase(pos + 12),
-      start: (start = deserializeI32(pos)),
-      end: (end = deserializeI32(pos + 4)),
-      range: [start, end],
-    };
-  node.source = deserializeExpression(pos + 16);
-  node.options = deserializeOptionExpression(pos + 32);
-  return node;
-}
-
-function deserializeImportDeclaration(pos) {
-  let start,
-    end,
-    node = {
-      type: "ImportDeclaration",
-      specifiers: null,
-      source: null,
-      phase: deserializeOptionImportPhase(pos + 12),
-      attributes: null,
-      start: (start = deserializeI32(pos)),
-      end: (end = deserializeI32(pos + 4)),
-      range: [start, end],
-    },
-    specifiers = deserializeOptionVecImportDeclarationSpecifier(pos + 16);
-  specifiers === null && (specifiers = []);
-  let withClause = deserializeOptionBoxWithClause(pos + 88);
-  node.specifiers = specifiers;
-  node.source = deserializeStringLiteral(pos + 40);
-  node.attributes = withClause === null ? [] : withClause.attributes;
-  return node;
-}
-
-function deserializeImportPhase(pos) {
-  switch (uint8[pos]) {
-    case 0:
-      return "source";
-    case 1:
-      return "defer";
-    default:
-      throw Error(`Unexpected discriminant ${uint8[pos]} for ImportPhase`);
-  }
-}
-
-function deserializeImportDeclarationSpecifier(pos) {
-  switch (uint8[pos]) {
-    case 0:
-      return deserializeBoxImportSpecifier(pos + 8);
-    case 1:
-      return deserializeBoxImportDefaultSpecifier(pos + 8);
-    case 2:
-      return deserializeBoxImportNamespaceSpecifier(pos + 8);
-    default:
-      throw Error(`Unexpected discriminant ${uint8[pos]} for ImportDeclarationSpecifier`);
-  }
-}
-
-function deserializeImportSpecifier(pos) {
-  let start,
-    end,
-    node = {
-      type: "ImportSpecifier",
-      imported: null,
-      local: null,
-      start: (start = deserializeI32(pos)),
-      end: (end = deserializeI32(pos + 4)),
-      range: [start, end],
-    };
-  node.imported = deserializeModuleExportName(pos + 16);
-  node.local = deserializeBindingIdentifier(pos + 72);
-  return node;
-}
-
-function deserializeImportDefaultSpecifier(pos) {
-  let start,
-    end,
-    node = {
-      type: "ImportDefaultSpecifier",
-      local: null,
-      start: (start = deserializeI32(pos)),
-      end: (end = deserializeI32(pos + 4)),
-      range: [start, end],
-    };
-  node.local = deserializeBindingIdentifier(pos + 16);
-  return node;
-}
-
-function deserializeImportNamespaceSpecifier(pos) {
-  let start,
-    end,
-    node = {
-      type: "ImportNamespaceSpecifier",
-      local: null,
-      start: (start = deserializeI32(pos)),
-      end: (end = deserializeI32(pos + 4)),
-      range: [start, end],
-    };
-  node.local = deserializeBindingIdentifier(pos + 16);
-  return node;
-}
-
-function deserializeWithClause(pos) {
-  return { attributes: deserializeVecImportAttribute(pos + 16) };
-}
-
-function deserializeImportAttribute(pos) {
-  let start,
-    end,
-    node = {
-      type: "ImportAttribute",
-      key: null,
-      value: null,
-      start: (start = deserializeI32(pos)),
-      end: (end = deserializeI32(pos + 4)),
-      range: [start, end],
-    };
-  node.key = deserializeImportAttributeKey(pos + 16);
-  node.value = deserializeStringLiteral(pos + 72);
-  return node;
-}
-
-function deserializeImportAttributeKey(pos) {
-  switch (uint8[pos]) {
-    case 0:
-      return deserializeIdentifierName(pos + 8);
-    case 1:
-      return deserializeStringLiteral(pos + 8);
-    default:
-      throw Error(`Unexpected discriminant ${uint8[pos]} for ImportAttributeKey`);
-  }
-}
-
-function deserializeExportDeclaration(pos) {
-  let start,
-    end,
-    node = {
-      type: "ExportNamedDeclaration",
-      declaration: null,
-      specifiers: [],
-      source: null,
-      attributes: [],
-      start: (start = deserializeI32(pos)),
-      end: (end = deserializeI32(pos + 4)),
-      range: [start, end],
-    };
-  node.declaration = deserializeDeclaration(pos + 16);
-  return node;
-}
-
-function deserializeExportNamedDeclaration(pos) {
-  let start,
-    end,
-    node = {
-      type: "ExportNamedDeclaration",
-      declaration: null,
-      specifiers: null,
-      source: null,
-      attributes: [],
-      start: (start = deserializeI32(pos)),
-      end: (end = deserializeI32(pos + 4)),
-      range: [start, end],
-    };
-  node.specifiers = deserializeVecExportSpecifier(pos + 16);
-  return node;
-}
-
-function deserializeExportFromDeclaration(pos) {
-  let start,
-    end,
-    node = {
-      type: "ExportNamedDeclaration",
-      declaration: null,
-      specifiers: null,
-      source: null,
-      attributes: null,
-      start: (start = deserializeI32(pos)),
-      end: (end = deserializeI32(pos + 4)),
-      range: [start, end],
-    },
-    withClause = deserializeOptionBoxWithClause(pos + 88);
-  node.specifiers = deserializeVecExportSpecifier(pos + 16);
-  node.source = deserializeStringLiteral(pos + 40);
-  node.attributes = withClause === null ? [] : withClause.attributes;
-  return node;
-}
-
-function deserializeExportDefaultDeclaration(pos) {
-  let start,
-    end,
-    node = {
-      type: "ExportDefaultDeclaration",
-      declaration: null,
-      start: (start = deserializeI32(pos)),
-      end: (end = deserializeI32(pos + 4)),
-      range: [start, end],
-    };
-  node.declaration = deserializeExportDefaultDeclarationKind(pos + 16);
-  return node;
-}
-
-function deserializeExportAllDeclaration(pos) {
-  let start,
-    end,
-    node = {
-      type: "ExportAllDeclaration",
-      exported: null,
-      source: null,
-      attributes: null,
-      start: (start = deserializeI32(pos)),
-      end: (end = deserializeI32(pos + 4)),
-      range: [start, end],
-    },
-    withClause = deserializeOptionBoxWithClause(pos + 120);
-  node.exported = deserializeOptionModuleExportName(pos + 16);
-  node.source = deserializeStringLiteral(pos + 72);
-  node.attributes = withClause === null ? [] : withClause.attributes;
-  return node;
-}
-
-function deserializeExportSpecifier(pos) {
-  let start,
-    end,
-    node = {
-      type: "ExportSpecifier",
-      local: null,
-      exported: null,
-      start: (start = deserializeI32(pos)),
-      end: (end = deserializeI32(pos + 4)),
-      range: [start, end],
-    };
-  node.local = deserializeModuleExportName(pos + 16);
-  node.exported = deserializeModuleExportName(pos + 72);
-  return node;
-}
-
-function deserializeExportDefaultDeclarationKind(pos) {
-  switch (uint8[pos]) {
-    case 0:
-      return deserializeBoxBooleanLiteral(pos + 8);
-    case 1:
-      return deserializeBoxNullLiteral(pos + 8);
-    case 2:
-      return deserializeBoxNumericLiteral(pos + 8);
-    case 3:
-      return deserializeBoxBigIntLiteral(pos + 8);
-    case 4:
-      return deserializeBoxRegExpLiteral(pos + 8);
-    case 5:
-      return deserializeBoxStringLiteral(pos + 8);
-    case 6:
-      return deserializeBoxTemplateLiteral(pos + 8);
-    case 7:
-      return deserializeBoxIdentifierReference(pos + 8);
-    case 8:
-      return deserializeBoxSuper(pos + 8);
-    case 9:
-      return deserializeBoxArrayExpression(pos + 8);
-    case 10:
-      return deserializeBoxArrowFunctionExpression(pos + 8);
-    case 11:
-      return deserializeBoxAssignmentExpression(pos + 8);
-    case 12:
-      return deserializeBoxAwaitExpression(pos + 8);
-    case 13:
-      return deserializeBoxBinaryExpression(pos + 8);
-    case 14:
-      return deserializeBoxCallExpression(pos + 8);
-    case 15:
-      return deserializeBoxChainExpression(pos + 8);
-    case 16:
-      return deserializeBoxClass(pos + 8);
-    case 17:
-      return deserializeBoxConditionalExpression(pos + 8);
-    case 18:
-      return deserializeBoxFunction(pos + 8);
-    case 19:
-      return deserializeBoxImportExpression(pos + 8);
-    case 20:
-      return deserializeBoxLogicalExpression(pos + 8);
-    case 21:
-      return deserializeBoxNewExpression(pos + 8);
-    case 22:
-      return deserializeBoxObjectExpression(pos + 8);
-    case 23:
-      return deserializeBoxParenthesizedExpression(pos + 8);
-    case 24:
-      return deserializeBoxSequenceExpression(pos + 8);
-    case 25:
-      return deserializeBoxTaggedTemplateExpression(pos + 8);
-    case 26:
-      return deserializeBoxThisExpression(pos + 8);
-    case 27:
-      return deserializeBoxUnaryExpression(pos + 8);
-    case 28:
-      return deserializeBoxUpdateExpression(pos + 8);
-    case 29:
-      return deserializeBoxYieldExpression(pos + 8);
-    case 30:
-      return deserializeBoxPrivateInExpression(pos + 8);
-    case 31:
-      return deserializeBoxImportMeta(pos + 8);
-    case 32:
-      return deserializeBoxNewTarget(pos + 8);
-    case 33:
-      return deserializeBoxJSXElement(pos + 8);
-    case 34:
-      return deserializeBoxJSXFragment(pos + 8);
-    case 35:
-      return deserializeBoxTSAsExpression(pos + 8);
-    case 36:
-      return deserializeBoxTSSatisfiesExpression(pos + 8);
-    case 37:
-      return deserializeBoxTSTypeAssertion(pos + 8);
-    case 38:
-      return deserializeBoxTSNonNullExpression(pos + 8);
-    case 39:
-      return deserializeBoxTSInstantiationExpression(pos + 8);
-    case 40:
-      return deserializeBoxV8IntrinsicExpression(pos + 8);
-    case 48:
-      return deserializeBoxComputedMemberExpression(pos + 8);
-    case 49:
-      return deserializeBoxStaticMemberExpression(pos + 8);
-    case 50:
-      return deserializeBoxPrivateFieldExpression(pos + 8);
-    case 64:
-      return deserializeBoxFunction(pos + 8);
-    case 65:
-      return deserializeBoxClass(pos + 8);
-    case 66:
-      return deserializeBoxTSInterfaceDeclaration(pos + 8);
-    default:
-      throw Error(`Unexpected discriminant ${uint8[pos]} for ExportDefaultDeclarationKind`);
-  }
-}
-
-function deserializeModuleExportName(pos) {
-  switch (uint8[pos]) {
-    case 0:
-      return deserializeIdentifierName(pos + 8);
-    case 1:
-      return deserializeIdentifierReference(pos + 8);
-    case 2:
-      return deserializeStringLiteral(pos + 8);
-    default:
-      throw Error(`Unexpected discriminant ${uint8[pos]} for ModuleExportName`);
-  }
-}
-
-function deserializeV8IntrinsicExpression(pos) {
-  let start,
-    end,
-    node = {
-      type: "V8IntrinsicExpression",
-      name: null,
-      arguments: null,
-      start: (start = deserializeI32(pos)),
-      end: (end = deserializeI32(pos + 4)),
-      range: [start, end],
-    };
-  node.name = deserializeIdentifierName(pos + 16);
-  node.arguments = deserializeVecArgument(pos + 48);
-  return node;
-}
-
-function deserializeBooleanLiteral(pos) {
-  let value = deserializeBool(pos + 12),
-    start = deserializeI32(pos),
-    end = deserializeI32(pos + 4),
-    node = {
-      type: "Literal",
-      value,
-      raw: null,
-      start,
+    node.argument = deserializeAssignmentTarget(pos + 16);
+    return node;
+  },
+  deserializeArrayAssignmentTargetElement = (pos) => {
+    let payloadPos = int32[(pos >> 2) + 2];
+    switch (uint8[pos]) {
+      case 0:
+        return deserializeIdentifierReference(payloadPos);
+      case 1:
+        return deserializeTSAsExpression(payloadPos);
+      case 2:
+        return deserializeTSSatisfiesExpression(payloadPos);
+      case 3:
+        return deserializeTSNonNullExpression(payloadPos);
+      case 4:
+        return deserializeTSTypeAssertion(payloadPos);
+      case 8:
+        return deserializeArrayAssignmentTarget(payloadPos);
+      case 9:
+        return deserializeObjectAssignmentTarget(payloadPos);
+      case 16:
+        return deserializeAssignmentTargetWithDefault(payloadPos);
+      case 48:
+        return deserializeComputedMemberExpression(payloadPos);
+      case 49:
+        return deserializeStaticMemberExpression(payloadPos);
+      case 50:
+        return deserializePrivateFieldExpression(payloadPos);
+      case 65:
+        return deserializeElision(payloadPos);
+      default:
+        return null;
+    }
+  },
+  deserializeAssignmentTargetMaybeDefault = (pos) => {
+    let payloadPos = int32[(pos >> 2) + 2];
+    switch (uint8[pos]) {
+      case 0:
+        return deserializeIdentifierReference(payloadPos);
+      case 1:
+        return deserializeTSAsExpression(payloadPos);
+      case 2:
+        return deserializeTSSatisfiesExpression(payloadPos);
+      case 3:
+        return deserializeTSNonNullExpression(payloadPos);
+      case 4:
+        return deserializeTSTypeAssertion(payloadPos);
+      case 8:
+        return deserializeArrayAssignmentTarget(payloadPos);
+      case 9:
+        return deserializeObjectAssignmentTarget(payloadPos);
+      case 16:
+        return deserializeAssignmentTargetWithDefault(payloadPos);
+      case 48:
+        return deserializeComputedMemberExpression(payloadPos);
+      case 49:
+        return deserializeStaticMemberExpression(payloadPos);
+      case 50:
+        return deserializePrivateFieldExpression(payloadPos);
+      default:
+        return null;
+    }
+  },
+  deserializeAssignmentTargetWithDefault = (pos) => {
+    let start,
       end,
-      range: [start, end],
-    };
-  node.raw = start === 0 && end === 0 ? null : value + "";
-  return node;
-}
-
-function deserializeNullLiteral(pos) {
-  let start = deserializeI32(pos),
-    end = deserializeI32(pos + 4);
-  return {
-    type: "Literal",
-    value: null,
-    raw: start === 0 && end === 0 ? null : "null",
-    start,
-    end,
-    range: [start, end],
-  };
-}
-
-function deserializeNumericLiteral(pos) {
-  let start = deserializeI32(pos),
-    end = deserializeI32(pos + 4);
-  return {
-    type: "Literal",
-    value: deserializeF64(pos + 32),
-    raw:
-      int32[(pos >> 2) + 4] === 0 && int32[(pos >> 2) + 5] === 0
-        ? null
-        : sourceText.slice(start, end),
-    start,
-    end,
-    range: [start, end],
-  };
-}
-
-function deserializeStringLiteral(pos) {
-  let start = deserializeI32(pos),
-    end = deserializeI32(pos + 4);
-  return {
-    type: "Literal",
-    value: deserializeJSStr(pos + 16),
-    raw:
-      int32[(pos >> 2) + 8] === 0 && int32[(pos >> 2) + 9] === 0
-        ? null
-        : sourceText.slice(start, end),
-    start,
-    end,
-    range: [start, end],
-  };
-}
-
-function deserializeBigIntLiteral(pos) {
-  let start = deserializeI32(pos),
-    end = deserializeI32(pos + 4),
-    bigint = deserializeStr(pos + 16);
-  return {
-    type: "Literal",
-    value: BigInt(bigint),
-    raw:
-      int32[(pos >> 2) + 8] === 0 && int32[(pos >> 2) + 9] === 0
-        ? null
-        : sourceText.slice(start, end),
-    bigint,
-    start,
-    end,
-    range: [start, end],
-  };
-}
-
-function deserializeRegExpLiteral(pos) {
-  let start = deserializeI32(pos),
-    end = deserializeI32(pos + 4),
-    node = {
-      type: "Literal",
-      value: null,
-      raw:
-        int32[(pos >> 2) + 12] === 0 && int32[(pos >> 2) + 13] === 0
-          ? null
-          : sourceText.slice(start, end),
-      regex: null,
-      start,
-      end,
-      range: [start, end],
-    },
-    regex = deserializeRegExp(pos + 16),
-    value = null;
-  try {
-    value = new RegExp(regex.pattern, regex.flags);
-  } catch {}
-  node.value = value;
-  node.regex = regex;
-  return node;
-}
-
-function deserializeRegExp(pos) {
-  return {
-    pattern: deserializeStr(pos),
-    flags: deserializeRegExpFlags(pos + 24),
-  };
-}
-
-function deserializeRegExpFlags(pos) {
-  let flagBits = deserializeU8(pos),
-    flags = "";
-  // Alphabetical order
-  flagBits & 64 && (flags += "d");
-  flagBits & 1 && (flags += "g");
-  flagBits & 2 && (flags += "i");
-  flagBits & 4 && (flags += "m");
-  flagBits & 8 && (flags += "s");
-  flagBits & 16 && (flags += "u");
-  flagBits & 128 && (flags += "v");
-  flagBits & 32 && (flags += "y");
-  return flags;
-}
-
-function deserializeJSXElement(pos) {
-  let start,
-    end,
-    node = {
-      type: "JSXElement",
-      openingElement: null,
-      children: null,
-      closingElement: null,
-      start: (start = deserializeI32(pos)),
-      end: (end = deserializeI32(pos + 4)),
-      range: [start, end],
-    },
-    closingElement = deserializeOptionBoxJSXClosingElement(pos + 48),
-    openingElement = deserializeBoxJSXOpeningElement(pos + 16);
-  closingElement === null && (openingElement.selfClosing = true);
-  node.openingElement = openingElement;
-  node.children = deserializeVecJSXChild(pos + 24);
-  node.closingElement = closingElement;
-  return node;
-}
-
-function deserializeJSXOpeningElement(pos) {
-  let start,
-    end,
-    node = {
-      type: "JSXOpeningElement",
-      name: null,
-      attributes: null,
-      selfClosing: false,
-      start: (start = deserializeI32(pos)),
-      end: (end = deserializeI32(pos + 4)),
-      range: [start, end],
-    };
-  node.name = deserializeJSXElementName(pos + 16);
-  node.attributes = deserializeVecJSXAttributeItem(pos + 40);
-  return node;
-}
-
-function deserializeJSXClosingElement(pos) {
-  let start,
-    end,
-    node = {
-      type: "JSXClosingElement",
-      name: null,
-      start: (start = deserializeI32(pos)),
-      end: (end = deserializeI32(pos + 4)),
-      range: [start, end],
-    };
-  node.name = deserializeJSXElementName(pos + 16);
-  return node;
-}
-
-function deserializeJSXFragment(pos) {
-  let start,
-    end,
-    node = {
-      type: "JSXFragment",
-      openingFragment: null,
-      children: null,
-      closingFragment: null,
-      start: (start = deserializeI32(pos)),
-      end: (end = deserializeI32(pos + 4)),
-      range: [start, end],
-    };
-  node.openingFragment = deserializeJSXOpeningFragment(pos + 16);
-  node.children = deserializeVecJSXChild(pos + 32);
-  node.closingFragment = deserializeJSXClosingFragment(pos + 56);
-  return node;
-}
-
-function deserializeJSXOpeningFragment(pos) {
-  let start, end;
-  return {
-    type: "JSXOpeningFragment",
-    attributes: [],
-    selfClosing: false,
-    start: (start = deserializeI32(pos)),
-    end: (end = deserializeI32(pos + 4)),
-    range: [start, end],
-  };
-}
-
-function deserializeJSXClosingFragment(pos) {
-  let start, end;
-  return {
-    type: "JSXClosingFragment",
-    start: (start = deserializeI32(pos)),
-    end: (end = deserializeI32(pos + 4)),
-    range: [start, end],
-  };
-}
-
-function deserializeJSXElementName(pos) {
-  switch (uint8[pos]) {
-    case 0:
-      return deserializeBoxJSXIdentifier(pos + 8);
-    case 1:
-      let ident = deserializeBoxIdentifierReference(pos + 8);
-      return {
-        type: "JSXIdentifier",
-        name: ident.name,
-        start: ident.start,
-        end: ident.end,
-        range: ident.range,
+      node = {
+        type: "AssignmentPattern",
+        left: null,
+        right: null,
+        start: (start = int32[pos >> 2]),
+        end: (end = int32[(pos >> 2) + 1]),
+        range: [start, end],
       };
-    case 2:
-      return deserializeBoxJSXNamespacedName(pos + 8);
-    case 3:
-      return deserializeBoxJSXMemberExpression(pos + 8);
-    case 4:
-      let thisExpr = deserializeBoxThisExpression(pos + 8);
-      return {
-        type: "JSXIdentifier",
-        name: "this",
-        start: thisExpr.start,
-        end: thisExpr.end,
-        range: thisExpr.range,
-      };
-    default:
-      throw Error(`Unexpected discriminant ${uint8[pos]} for JSXElementName`);
-  }
-}
-
-function deserializeJSXNamespacedName(pos) {
-  let start,
-    end,
-    node = {
-      type: "JSXNamespacedName",
-      namespace: null,
-      name: null,
-      start: (start = deserializeI32(pos)),
-      end: (end = deserializeI32(pos + 4)),
-      range: [start, end],
-    };
-  node.namespace = deserializeJSXIdentifier(pos + 16);
-  node.name = deserializeJSXIdentifier(pos + 48);
-  return node;
-}
-
-function deserializeJSXMemberExpression(pos) {
-  let start,
-    end,
-    node = {
-      type: "JSXMemberExpression",
-      object: null,
-      property: null,
-      start: (start = deserializeI32(pos)),
-      end: (end = deserializeI32(pos + 4)),
-      range: [start, end],
-    };
-  node.object = deserializeJSXMemberExpressionObject(pos + 16);
-  node.property = deserializeJSXIdentifier(pos + 32);
-  return node;
-}
-
-function deserializeJSXMemberExpressionObject(pos) {
-  switch (uint8[pos]) {
-    case 0:
-      let ident = deserializeBoxIdentifierReference(pos + 8);
-      return {
-        type: "JSXIdentifier",
-        name: ident.name,
-        start: ident.start,
-        end: ident.end,
-        range: ident.range,
-      };
-    case 1:
-      return deserializeBoxJSXMemberExpression(pos + 8);
-    case 2:
-      let thisExpr = deserializeBoxThisExpression(pos + 8);
-      return {
-        type: "JSXIdentifier",
-        name: "this",
-        start: thisExpr.start,
-        end: thisExpr.end,
-        range: thisExpr.range,
-      };
-    default:
-      throw Error(`Unexpected discriminant ${uint8[pos]} for JSXMemberExpressionObject`);
-  }
-}
-
-function deserializeJSXExpressionContainer(pos) {
-  let start,
-    end,
-    node = {
-      type: "JSXExpressionContainer",
-      expression: null,
-      start: (start = deserializeI32(pos)),
-      end: (end = deserializeI32(pos + 4)),
-      range: [start, end],
-    };
-  node.expression = deserializeJSXExpression(pos + 16);
-  return node;
-}
-
-function deserializeJSXExpression(pos) {
-  switch (uint8[pos]) {
-    case 0:
-      return deserializeBoxBooleanLiteral(pos + 8);
-    case 1:
-      return deserializeBoxNullLiteral(pos + 8);
-    case 2:
-      return deserializeBoxNumericLiteral(pos + 8);
-    case 3:
-      return deserializeBoxBigIntLiteral(pos + 8);
-    case 4:
-      return deserializeBoxRegExpLiteral(pos + 8);
-    case 5:
-      return deserializeBoxStringLiteral(pos + 8);
-    case 6:
-      return deserializeBoxTemplateLiteral(pos + 8);
-    case 7:
-      return deserializeBoxIdentifierReference(pos + 8);
-    case 8:
-      return deserializeBoxSuper(pos + 8);
-    case 9:
-      return deserializeBoxArrayExpression(pos + 8);
-    case 10:
-      return deserializeBoxArrowFunctionExpression(pos + 8);
-    case 11:
-      return deserializeBoxAssignmentExpression(pos + 8);
-    case 12:
-      return deserializeBoxAwaitExpression(pos + 8);
-    case 13:
-      return deserializeBoxBinaryExpression(pos + 8);
-    case 14:
-      return deserializeBoxCallExpression(pos + 8);
-    case 15:
-      return deserializeBoxChainExpression(pos + 8);
-    case 16:
-      return deserializeBoxClass(pos + 8);
-    case 17:
-      return deserializeBoxConditionalExpression(pos + 8);
-    case 18:
-      return deserializeBoxFunction(pos + 8);
-    case 19:
-      return deserializeBoxImportExpression(pos + 8);
-    case 20:
-      return deserializeBoxLogicalExpression(pos + 8);
-    case 21:
-      return deserializeBoxNewExpression(pos + 8);
-    case 22:
-      return deserializeBoxObjectExpression(pos + 8);
-    case 23:
-      return deserializeBoxParenthesizedExpression(pos + 8);
-    case 24:
-      return deserializeBoxSequenceExpression(pos + 8);
-    case 25:
-      return deserializeBoxTaggedTemplateExpression(pos + 8);
-    case 26:
-      return deserializeBoxThisExpression(pos + 8);
-    case 27:
-      return deserializeBoxUnaryExpression(pos + 8);
-    case 28:
-      return deserializeBoxUpdateExpression(pos + 8);
-    case 29:
-      return deserializeBoxYieldExpression(pos + 8);
-    case 30:
-      return deserializeBoxPrivateInExpression(pos + 8);
-    case 31:
-      return deserializeBoxImportMeta(pos + 8);
-    case 32:
-      return deserializeBoxNewTarget(pos + 8);
-    case 33:
-      return deserializeBoxJSXElement(pos + 8);
-    case 34:
-      return deserializeBoxJSXFragment(pos + 8);
-    case 35:
-      return deserializeBoxTSAsExpression(pos + 8);
-    case 36:
-      return deserializeBoxTSSatisfiesExpression(pos + 8);
-    case 37:
-      return deserializeBoxTSTypeAssertion(pos + 8);
-    case 38:
-      return deserializeBoxTSNonNullExpression(pos + 8);
-    case 39:
-      return deserializeBoxTSInstantiationExpression(pos + 8);
-    case 40:
-      return deserializeBoxV8IntrinsicExpression(pos + 8);
-    case 48:
-      return deserializeBoxComputedMemberExpression(pos + 8);
-    case 49:
-      return deserializeBoxStaticMemberExpression(pos + 8);
-    case 50:
-      return deserializeBoxPrivateFieldExpression(pos + 8);
-    case 64:
-      return deserializeBoxJSXEmptyExpression(pos + 8);
-    default:
-      throw Error(`Unexpected discriminant ${uint8[pos]} for JSXExpression`);
-  }
-}
-
-function deserializeJSXEmptyExpression(pos) {
-  let start, end;
-  return {
-    type: "JSXEmptyExpression",
-    start: (start = deserializeI32(pos)),
-    end: (end = deserializeI32(pos + 4)),
-    range: [start, end],
-  };
-}
-
-function deserializeJSXAttributeItem(pos) {
-  switch (uint8[pos]) {
-    case 0:
-      return deserializeBoxJSXAttribute(pos + 8);
-    case 1:
-      return deserializeBoxJSXSpreadAttribute(pos + 8);
-    default:
-      throw Error(`Unexpected discriminant ${uint8[pos]} for JSXAttributeItem`);
-  }
-}
-
-function deserializeJSXAttribute(pos) {
-  let start,
-    end,
-    node = {
-      type: "JSXAttribute",
-      name: null,
-      value: null,
-      start: (start = deserializeI32(pos)),
-      end: (end = deserializeI32(pos + 4)),
-      range: [start, end],
-    };
-  node.name = deserializeJSXAttributeName(pos + 16);
-  node.value = deserializeOptionJSXAttributeValue(pos + 32);
-  return node;
-}
-
-function deserializeJSXSpreadAttribute(pos) {
-  let start,
-    end,
-    node = {
-      type: "JSXSpreadAttribute",
-      argument: null,
-      start: (start = deserializeI32(pos)),
-      end: (end = deserializeI32(pos + 4)),
-      range: [start, end],
-    };
-  node.argument = deserializeExpression(pos + 16);
-  return node;
-}
-
-function deserializeJSXAttributeName(pos) {
-  switch (uint8[pos]) {
-    case 0:
-      return deserializeBoxJSXIdentifier(pos + 8);
-    case 1:
-      return deserializeBoxJSXNamespacedName(pos + 8);
-    default:
-      throw Error(`Unexpected discriminant ${uint8[pos]} for JSXAttributeName`);
-  }
-}
-
-function deserializeJSXAttributeValue(pos) {
-  switch (uint8[pos]) {
-    case 0:
-      return deserializeBoxStringLiteral(pos + 8);
-    case 1:
-      return deserializeBoxJSXExpressionContainer(pos + 8);
-    case 2:
-      return deserializeBoxJSXElement(pos + 8);
-    case 3:
-      return deserializeBoxJSXFragment(pos + 8);
-    default:
-      throw Error(`Unexpected discriminant ${uint8[pos]} for JSXAttributeValue`);
-  }
-}
-
-function deserializeJSXIdentifier(pos) {
-  let start, end;
-  return {
-    type: "JSXIdentifier",
-    name: deserializeStr(pos + 16),
-    start: (start = deserializeI32(pos)),
-    end: (end = deserializeI32(pos + 4)),
-    range: [start, end],
-  };
-}
-
-function deserializeJSXChild(pos) {
-  switch (uint8[pos]) {
-    case 0:
-      return deserializeBoxJSXText(pos + 8);
-    case 1:
-      return deserializeBoxJSXElement(pos + 8);
-    case 2:
-      return deserializeBoxJSXFragment(pos + 8);
-    case 3:
-      return deserializeBoxJSXExpressionContainer(pos + 8);
-    case 4:
-      return deserializeBoxJSXSpreadChild(pos + 8);
-    default:
-      throw Error(`Unexpected discriminant ${uint8[pos]} for JSXChild`);
-  }
-}
-
-function deserializeJSXSpreadChild(pos) {
-  let start,
-    end,
-    node = {
-      type: "JSXSpreadChild",
-      expression: null,
-      start: (start = deserializeI32(pos)),
-      end: (end = deserializeI32(pos + 4)),
-      range: [start, end],
-    };
-  node.expression = deserializeExpression(pos + 16);
-  return node;
-}
-
-function deserializeJSXText(pos) {
-  let start = deserializeI32(pos),
-    end = deserializeI32(pos + 4);
-  return {
-    type: "JSXText",
-    value: deserializeStr(pos + 16),
-    raw:
-      int32[(pos >> 2) + 8] === 0 && int32[(pos >> 2) + 9] === 0
-        ? null
-        : sourceText.slice(start, end),
-    start,
-    end,
-    range: [start, end],
-  };
-}
-
-function deserializeTSThisParameter(pos) {
-  let start,
-    end,
-    node = {
-      type: "Identifier",
-      decorators: [],
-      name: "this",
-      optional: false,
-      typeAnnotation: null,
-      start: (start = deserializeI32(pos)),
-      end: (end = deserializeI32(pos + 4)),
-      range: [start, end],
-    };
-  node.typeAnnotation = deserializeOptionBoxTSTypeAnnotation(pos + 24);
-  return node;
-}
-
-function deserializeTSEnumDeclaration(pos) {
-  let start,
-    end,
-    node = {
-      type: "TSEnumDeclaration",
-      id: null,
-      body: null,
-      const: deserializeBool(pos + 12),
-      declare: deserializeBool(pos + 13),
-      start: (start = deserializeI32(pos)),
-      end: (end = deserializeI32(pos + 4)),
-      range: [start, end],
-    };
-  node.id = deserializeBindingIdentifier(pos + 16);
-  node.body = deserializeTSEnumBody(pos + 48);
-  return node;
-}
-
-function deserializeTSEnumBody(pos) {
-  let start,
-    end,
-    node = {
-      type: "TSEnumBody",
-      members: null,
-      start: (start = deserializeI32(pos)),
-      end: (end = deserializeI32(pos + 4)),
-      range: [start, end],
-    };
-  node.members = deserializeVecTSEnumMember(pos + 16);
-  return node;
-}
-
-function deserializeTSEnumMember(pos) {
-  let start,
-    end,
-    node = {
-      type: "TSEnumMember",
-      id: null,
-      initializer: null,
-      computed: deserializeU8(pos + 16) > 1,
-      start: (start = deserializeI32(pos)),
-      end: (end = deserializeI32(pos + 4)),
-      range: [start, end],
-    };
-  node.id = deserializeTSEnumMemberName(pos + 16);
-  node.initializer = deserializeOptionExpression(pos + 32);
-  return node;
-}
-
-function deserializeTSEnumMemberName(pos) {
-  switch (uint8[pos]) {
-    case 0:
-      return deserializeBoxIdentifierName(pos + 8);
-    case 1:
-    case 2:
-      return deserializeBoxStringLiteral(pos + 8);
-    case 3:
-      return deserializeBoxTemplateLiteral(pos + 8);
-    default:
-      throw Error(`Unexpected discriminant ${uint8[pos]} for TSEnumMemberName`);
-  }
-}
-
-function deserializeTSTypeAnnotation(pos) {
-  let start,
-    end,
-    node = {
-      type: "TSTypeAnnotation",
-      typeAnnotation: null,
-      start: (start = deserializeI32(pos)),
-      end: (end = deserializeI32(pos + 4)),
-      range: [start, end],
-    };
-  node.typeAnnotation = deserializeTSType(pos + 16);
-  return node;
-}
-
-function deserializeTSLiteralType(pos) {
-  let start,
-    end,
-    node = {
-      type: "TSLiteralType",
-      literal: null,
-      start: (start = deserializeI32(pos)),
-      end: (end = deserializeI32(pos + 4)),
-      range: [start, end],
-    };
-  node.literal = deserializeTSLiteral(pos + 16);
-  return node;
-}
-
-function deserializeTSLiteral(pos) {
-  switch (uint8[pos]) {
-    case 0:
-      return deserializeBoxBooleanLiteral(pos + 8);
-    case 1:
-      return deserializeBoxNumericLiteral(pos + 8);
-    case 2:
-      return deserializeBoxBigIntLiteral(pos + 8);
-    case 3:
-      return deserializeBoxStringLiteral(pos + 8);
-    case 4:
-      return deserializeBoxTemplateLiteral(pos + 8);
-    case 5:
-      return deserializeBoxUnaryExpression(pos + 8);
-    default:
-      throw Error(`Unexpected discriminant ${uint8[pos]} for TSLiteral`);
-  }
-}
-
-function deserializeTSType(pos) {
-  switch (uint8[pos]) {
-    case 0:
-      return deserializeBoxTSAnyKeyword(pos + 8);
-    case 1:
-      return deserializeBoxTSBigIntKeyword(pos + 8);
-    case 2:
-      return deserializeBoxTSBooleanKeyword(pos + 8);
-    case 3:
-      return deserializeBoxTSIntrinsicKeyword(pos + 8);
-    case 4:
-      return deserializeBoxTSNeverKeyword(pos + 8);
-    case 5:
-      return deserializeBoxTSNullKeyword(pos + 8);
-    case 6:
-      return deserializeBoxTSNumberKeyword(pos + 8);
-    case 7:
-      return deserializeBoxTSObjectKeyword(pos + 8);
-    case 8:
-      return deserializeBoxTSStringKeyword(pos + 8);
-    case 9:
-      return deserializeBoxTSSymbolKeyword(pos + 8);
-    case 10:
-      return deserializeBoxTSThisType(pos + 8);
-    case 11:
-      return deserializeBoxTSUndefinedKeyword(pos + 8);
-    case 12:
-      return deserializeBoxTSUnknownKeyword(pos + 8);
-    case 13:
-      return deserializeBoxTSVoidKeyword(pos + 8);
-    case 14:
-      return deserializeBoxTSArrayType(pos + 8);
-    case 15:
-      return deserializeBoxTSConditionalType(pos + 8);
-    case 16:
-      return deserializeBoxTSConstructorType(pos + 8);
-    case 17:
-      return deserializeBoxTSFunctionType(pos + 8);
-    case 18:
-      return deserializeBoxTSImportType(pos + 8);
-    case 19:
-      return deserializeBoxTSIndexedAccessType(pos + 8);
-    case 20:
-      return deserializeBoxTSInferType(pos + 8);
-    case 21:
-      return deserializeBoxTSIntersectionType(pos + 8);
-    case 22:
-      return deserializeBoxTSLiteralType(pos + 8);
-    case 23:
-      return deserializeBoxTSMappedType(pos + 8);
-    case 24:
-      return deserializeBoxTSNamedTupleMember(pos + 8);
-    case 26:
-      return deserializeBoxTSTemplateLiteralType(pos + 8);
-    case 27:
-      return deserializeBoxTSTupleType(pos + 8);
-    case 28:
-      return deserializeBoxTSTypeLiteral(pos + 8);
-    case 29:
-      return deserializeBoxTSTypeOperator(pos + 8);
-    case 30:
-      return deserializeBoxTSTypePredicate(pos + 8);
-    case 31:
-      return deserializeBoxTSTypeQuery(pos + 8);
-    case 32:
-      return deserializeBoxTSTypeReference(pos + 8);
-    case 33:
-      return deserializeBoxTSUnionType(pos + 8);
-    case 34:
-      return deserializeBoxTSParenthesizedType(pos + 8);
-    case 35:
-      return deserializeBoxJSDocNullableType(pos + 8);
-    case 36:
-      return deserializeBoxJSDocNonNullableType(pos + 8);
-    case 37:
-      return deserializeBoxJSDocUnknownType(pos + 8);
-    default:
-      throw Error(`Unexpected discriminant ${uint8[pos]} for TSType`);
-  }
-}
-
-function deserializeTSConditionalType(pos) {
-  let start,
-    end,
-    node = {
-      type: "TSConditionalType",
-      checkType: null,
-      extendsType: null,
-      trueType: null,
-      falseType: null,
-      start: (start = deserializeI32(pos)),
-      end: (end = deserializeI32(pos + 4)),
-      range: [start, end],
-    };
-  node.checkType = deserializeTSType(pos + 16);
-  node.extendsType = deserializeTSType(pos + 32);
-  node.trueType = deserializeTSType(pos + 48);
-  node.falseType = deserializeTSType(pos + 64);
-  return node;
-}
-
-function deserializeTSUnionType(pos) {
-  let start,
-    end,
-    node = {
-      type: "TSUnionType",
-      types: null,
-      start: (start = deserializeI32(pos)),
-      end: (end = deserializeI32(pos + 4)),
-      range: [start, end],
-    };
-  node.types = deserializeVecTSType(pos + 16);
-  return node;
-}
-
-function deserializeTSIntersectionType(pos) {
-  let start,
-    end,
-    node = {
-      type: "TSIntersectionType",
-      types: null,
-      start: (start = deserializeI32(pos)),
-      end: (end = deserializeI32(pos + 4)),
-      range: [start, end],
-    };
-  node.types = deserializeVecTSType(pos + 16);
-  return node;
-}
-
-function deserializeTSParenthesizedType(pos) {
-  let node;
-  {
-    let start, end;
-    node = {
-      type: "TSParenthesizedType",
-      typeAnnotation: null,
-      start: (start = deserializeI32(pos)),
-      end: (end = deserializeI32(pos + 4)),
-      range: [start, end],
-    };
-    node.typeAnnotation = deserializeTSType(pos + 16);
-  }
-  return node;
-}
-
-function deserializeTSTypeOperator(pos) {
-  let start,
-    end,
-    node = {
-      type: "TSTypeOperator",
-      operator: deserializeTSTypeOperatorOperator(pos + 12),
-      typeAnnotation: null,
-      start: (start = deserializeI32(pos)),
-      end: (end = deserializeI32(pos + 4)),
-      range: [start, end],
-    };
-  node.typeAnnotation = deserializeTSType(pos + 16);
-  return node;
-}
-
-function deserializeTSTypeOperatorOperator(pos) {
-  switch (uint8[pos]) {
-    case 0:
-      return "keyof";
-    case 1:
-      return "unique";
-    case 2:
-      return "readonly";
-    default:
-      throw Error(`Unexpected discriminant ${uint8[pos]} for TSTypeOperatorOperator`);
-  }
-}
-
-function deserializeTSArrayType(pos) {
-  let start,
-    end,
-    node = {
-      type: "TSArrayType",
-      elementType: null,
-      start: (start = deserializeI32(pos)),
-      end: (end = deserializeI32(pos + 4)),
-      range: [start, end],
-    };
-  node.elementType = deserializeTSType(pos + 16);
-  return node;
-}
-
-function deserializeTSIndexedAccessType(pos) {
-  let start,
-    end,
-    node = {
-      type: "TSIndexedAccessType",
-      objectType: null,
-      indexType: null,
-      start: (start = deserializeI32(pos)),
-      end: (end = deserializeI32(pos + 4)),
-      range: [start, end],
-    };
-  node.objectType = deserializeTSType(pos + 16);
-  node.indexType = deserializeTSType(pos + 32);
-  return node;
-}
-
-function deserializeTSTupleType(pos) {
-  let start,
-    end,
-    node = {
-      type: "TSTupleType",
-      elementTypes: null,
-      start: (start = deserializeI32(pos)),
-      end: (end = deserializeI32(pos + 4)),
-      range: [start, end],
-    };
-  node.elementTypes = deserializeVecTSTupleElement(pos + 16);
-  return node;
-}
-
-function deserializeTSNamedTupleMember(pos) {
-  let start,
-    end,
-    node = {
-      type: "TSNamedTupleMember",
-      label: null,
-      elementType: null,
-      optional: deserializeBool(pos + 12),
-      start: (start = deserializeI32(pos)),
-      end: (end = deserializeI32(pos + 4)),
-      range: [start, end],
-    };
-  node.label = deserializeIdentifierName(pos + 16);
-  node.elementType = deserializeTSTupleElement(pos + 48);
-  return node;
-}
-
-function deserializeTSOptionalType(pos) {
-  let start,
-    end,
-    node = {
-      type: "TSOptionalType",
-      typeAnnotation: null,
-      start: (start = deserializeI32(pos)),
-      end: (end = deserializeI32(pos + 4)),
-      range: [start, end],
-    };
-  node.typeAnnotation = deserializeTSType(pos + 16);
-  return node;
-}
-
-function deserializeTSRestType(pos) {
-  let start,
-    end,
-    node = {
-      type: "TSRestType",
-      typeAnnotation: null,
-      start: (start = deserializeI32(pos)),
-      end: (end = deserializeI32(pos + 4)),
-      range: [start, end],
-    };
-  node.typeAnnotation = deserializeTSType(pos + 16);
-  return node;
-}
-
-function deserializeTSTupleElement(pos) {
-  switch (uint8[pos]) {
-    case 0:
-      return deserializeBoxTSAnyKeyword(pos + 8);
-    case 1:
-      return deserializeBoxTSBigIntKeyword(pos + 8);
-    case 2:
-      return deserializeBoxTSBooleanKeyword(pos + 8);
-    case 3:
-      return deserializeBoxTSIntrinsicKeyword(pos + 8);
-    case 4:
-      return deserializeBoxTSNeverKeyword(pos + 8);
-    case 5:
-      return deserializeBoxTSNullKeyword(pos + 8);
-    case 6:
-      return deserializeBoxTSNumberKeyword(pos + 8);
-    case 7:
-      return deserializeBoxTSObjectKeyword(pos + 8);
-    case 8:
-      return deserializeBoxTSStringKeyword(pos + 8);
-    case 9:
-      return deserializeBoxTSSymbolKeyword(pos + 8);
-    case 10:
-      return deserializeBoxTSThisType(pos + 8);
-    case 11:
-      return deserializeBoxTSUndefinedKeyword(pos + 8);
-    case 12:
-      return deserializeBoxTSUnknownKeyword(pos + 8);
-    case 13:
-      return deserializeBoxTSVoidKeyword(pos + 8);
-    case 14:
-      return deserializeBoxTSArrayType(pos + 8);
-    case 15:
-      return deserializeBoxTSConditionalType(pos + 8);
-    case 16:
-      return deserializeBoxTSConstructorType(pos + 8);
-    case 17:
-      return deserializeBoxTSFunctionType(pos + 8);
-    case 18:
-      return deserializeBoxTSImportType(pos + 8);
-    case 19:
-      return deserializeBoxTSIndexedAccessType(pos + 8);
-    case 20:
-      return deserializeBoxTSInferType(pos + 8);
-    case 21:
-      return deserializeBoxTSIntersectionType(pos + 8);
-    case 22:
-      return deserializeBoxTSLiteralType(pos + 8);
-    case 23:
-      return deserializeBoxTSMappedType(pos + 8);
-    case 24:
-      return deserializeBoxTSNamedTupleMember(pos + 8);
-    case 26:
-      return deserializeBoxTSTemplateLiteralType(pos + 8);
-    case 27:
-      return deserializeBoxTSTupleType(pos + 8);
-    case 28:
-      return deserializeBoxTSTypeLiteral(pos + 8);
-    case 29:
-      return deserializeBoxTSTypeOperator(pos + 8);
-    case 30:
-      return deserializeBoxTSTypePredicate(pos + 8);
-    case 31:
-      return deserializeBoxTSTypeQuery(pos + 8);
-    case 32:
-      return deserializeBoxTSTypeReference(pos + 8);
-    case 33:
-      return deserializeBoxTSUnionType(pos + 8);
-    case 34:
-      return deserializeBoxTSParenthesizedType(pos + 8);
-    case 35:
-      return deserializeBoxJSDocNullableType(pos + 8);
-    case 36:
-      return deserializeBoxJSDocNonNullableType(pos + 8);
-    case 37:
-      return deserializeBoxJSDocUnknownType(pos + 8);
-    case 64:
-      return deserializeBoxTSOptionalType(pos + 8);
-    case 65:
-      return deserializeBoxTSRestType(pos + 8);
-    default:
-      throw Error(`Unexpected discriminant ${uint8[pos]} for TSTupleElement`);
-  }
-}
-
-function deserializeTSAnyKeyword(pos) {
-  let start, end;
-  return {
-    type: "TSAnyKeyword",
-    start: (start = deserializeI32(pos)),
-    end: (end = deserializeI32(pos + 4)),
-    range: [start, end],
-  };
-}
-
-function deserializeTSStringKeyword(pos) {
-  let start, end;
-  return {
-    type: "TSStringKeyword",
-    start: (start = deserializeI32(pos)),
-    end: (end = deserializeI32(pos + 4)),
-    range: [start, end],
-  };
-}
-
-function deserializeTSBooleanKeyword(pos) {
-  let start, end;
-  return {
-    type: "TSBooleanKeyword",
-    start: (start = deserializeI32(pos)),
-    end: (end = deserializeI32(pos + 4)),
-    range: [start, end],
-  };
-}
-
-function deserializeTSNumberKeyword(pos) {
-  let start, end;
-  return {
-    type: "TSNumberKeyword",
-    start: (start = deserializeI32(pos)),
-    end: (end = deserializeI32(pos + 4)),
-    range: [start, end],
-  };
-}
-
-function deserializeTSNeverKeyword(pos) {
-  let start, end;
-  return {
-    type: "TSNeverKeyword",
-    start: (start = deserializeI32(pos)),
-    end: (end = deserializeI32(pos + 4)),
-    range: [start, end],
-  };
-}
-
-function deserializeTSIntrinsicKeyword(pos) {
-  let start, end;
-  return {
-    type: "TSIntrinsicKeyword",
-    start: (start = deserializeI32(pos)),
-    end: (end = deserializeI32(pos + 4)),
-    range: [start, end],
-  };
-}
-
-function deserializeTSUnknownKeyword(pos) {
-  let start, end;
-  return {
-    type: "TSUnknownKeyword",
-    start: (start = deserializeI32(pos)),
-    end: (end = deserializeI32(pos + 4)),
-    range: [start, end],
-  };
-}
-
-function deserializeTSNullKeyword(pos) {
-  let start, end;
-  return {
-    type: "TSNullKeyword",
-    start: (start = deserializeI32(pos)),
-    end: (end = deserializeI32(pos + 4)),
-    range: [start, end],
-  };
-}
-
-function deserializeTSUndefinedKeyword(pos) {
-  let start, end;
-  return {
-    type: "TSUndefinedKeyword",
-    start: (start = deserializeI32(pos)),
-    end: (end = deserializeI32(pos + 4)),
-    range: [start, end],
-  };
-}
-
-function deserializeTSVoidKeyword(pos) {
-  let start, end;
-  return {
-    type: "TSVoidKeyword",
-    start: (start = deserializeI32(pos)),
-    end: (end = deserializeI32(pos + 4)),
-    range: [start, end],
-  };
-}
-
-function deserializeTSSymbolKeyword(pos) {
-  let start, end;
-  return {
-    type: "TSSymbolKeyword",
-    start: (start = deserializeI32(pos)),
-    end: (end = deserializeI32(pos + 4)),
-    range: [start, end],
-  };
-}
-
-function deserializeTSThisType(pos) {
-  let start, end;
-  return {
-    type: "TSThisType",
-    start: (start = deserializeI32(pos)),
-    end: (end = deserializeI32(pos + 4)),
-    range: [start, end],
-  };
-}
-
-function deserializeTSObjectKeyword(pos) {
-  let start, end;
-  return {
-    type: "TSObjectKeyword",
-    start: (start = deserializeI32(pos)),
-    end: (end = deserializeI32(pos + 4)),
-    range: [start, end],
-  };
-}
-
-function deserializeTSBigIntKeyword(pos) {
-  let start, end;
-  return {
-    type: "TSBigIntKeyword",
-    start: (start = deserializeI32(pos)),
-    end: (end = deserializeI32(pos + 4)),
-    range: [start, end],
-  };
-}
-
-function deserializeTSTypeReference(pos) {
-  let start,
-    end,
-    node = {
-      type: "TSTypeReference",
-      typeName: null,
-      typeArguments: null,
-      start: (start = deserializeI32(pos)),
-      end: (end = deserializeI32(pos + 4)),
-      range: [start, end],
-    };
-  node.typeName = deserializeTSTypeName(pos + 16);
-  node.typeArguments = deserializeOptionBoxTSTypeParameterInstantiation(pos + 32);
-  return node;
-}
-
-function deserializeTSTypeName(pos) {
-  switch (uint8[pos]) {
-    case 0:
-      return deserializeBoxIdentifierReference(pos + 8);
-    case 1:
-      return deserializeBoxTSQualifiedName(pos + 8);
-    case 2:
-      return deserializeBoxThisExpression(pos + 8);
-    default:
-      throw Error(`Unexpected discriminant ${uint8[pos]} for TSTypeName`);
-  }
-}
-
-function deserializeTSQualifiedName(pos) {
-  let start,
-    end,
-    node = {
-      type: "TSQualifiedName",
-      left: null,
-      right: null,
-      start: (start = deserializeI32(pos)),
-      end: (end = deserializeI32(pos + 4)),
-      range: [start, end],
-    };
-  node.left = deserializeTSTypeName(pos + 16);
-  node.right = deserializeIdentifierName(pos + 32);
-  return node;
-}
-
-function deserializeTSTypeParameterInstantiation(pos) {
-  let start,
-    end,
-    node = {
-      type: "TSTypeParameterInstantiation",
-      params: null,
-      start: (start = deserializeI32(pos)),
-      end: (end = deserializeI32(pos + 4)),
-      range: [start, end],
-    };
-  node.params = deserializeVecTSType(pos + 16);
-  return node;
-}
-
-function deserializeTSTypeParameter(pos) {
-  let start,
-    end,
-    node = {
-      type: "TSTypeParameter",
-      name: null,
-      constraint: null,
-      default: null,
-      in: deserializeBool(pos + 12),
-      out: deserializeBool(pos + 13),
-      const: deserializeBool(pos + 14),
-      start: (start = deserializeI32(pos)),
-      end: (end = deserializeI32(pos + 4)),
-      range: [start, end],
-    };
-  node.name = deserializeBindingIdentifier(pos + 16);
-  node.constraint = deserializeOptionTSType(pos + 48);
-  node.default = deserializeOptionTSType(pos + 64);
-  return node;
-}
-
-function deserializeTSTypeParameterDeclaration(pos) {
-  let start,
-    end,
-    node = {
-      type: "TSTypeParameterDeclaration",
-      params: null,
-      start: (start = deserializeI32(pos)),
-      end: (end = deserializeI32(pos + 4)),
-      range: [start, end],
-    };
-  node.params = deserializeVecTSTypeParameter(pos + 16);
-  return node;
-}
-
-function deserializeTSTypeAliasDeclaration(pos) {
-  let start,
-    end,
-    node = {
-      type: "TSTypeAliasDeclaration",
-      id: null,
-      typeParameters: null,
-      typeAnnotation: null,
-      declare: deserializeBool(pos + 72),
-      start: (start = deserializeI32(pos)),
-      end: (end = deserializeI32(pos + 4)),
-      range: [start, end],
-    };
-  node.id = deserializeBindingIdentifier(pos + 16);
-  node.typeParameters = deserializeOptionBoxTSTypeParameterDeclaration(pos + 48);
-  node.typeAnnotation = deserializeTSType(pos + 56);
-  return node;
-}
-
-function deserializeTSInterfaceDeclaration(pos) {
-  let start,
-    end,
-    node = {
-      type: "TSInterfaceDeclaration",
-      id: null,
-      typeParameters: null,
-      extends: null,
-      body: null,
-      declare: deserializeBool(pos + 88),
-      start: (start = deserializeI32(pos)),
-      end: (end = deserializeI32(pos + 4)),
-      range: [start, end],
-    };
-  node.id = deserializeBindingIdentifier(pos + 16);
-  node.typeParameters = deserializeOptionBoxTSTypeParameterDeclaration(pos + 48);
-  node.extends = deserializeVecTSInterfaceHeritage(pos + 56);
-  node.body = deserializeBoxTSInterfaceBody(pos + 80);
-  return node;
-}
-
-function deserializeTSInterfaceBody(pos) {
-  let start,
-    end,
-    node = {
-      type: "TSInterfaceBody",
-      body: null,
-      start: (start = deserializeI32(pos)),
-      end: (end = deserializeI32(pos + 4)),
-      range: [start, end],
-    };
-  node.body = deserializeVecTSSignature(pos + 16);
-  return node;
-}
-
-function deserializeTSPropertySignature(pos) {
-  let start,
-    end,
-    node = {
-      type: "TSPropertySignature",
-      computed: uint8[pos + 16] < 64,
-      optional: deserializeBool(pos + 12),
-      readonly: deserializeBool(pos + 13),
-      key: null,
-      typeAnnotation: null,
-      accessibility: null,
-      static: false,
-      start: (start = deserializeI32(pos)),
-      end: (end = deserializeI32(pos + 4)),
-      range: [start, end],
-    };
-  node.key = deserializePropertyKey(pos + 16);
-  node.typeAnnotation = deserializeOptionBoxTSTypeAnnotation(pos + 32);
-  return node;
-}
-
-function deserializeTSSignature(pos) {
-  switch (uint8[pos]) {
-    case 0:
-      return deserializeBoxTSIndexSignature(pos + 8);
-    case 1:
-      return deserializeBoxTSPropertySignature(pos + 8);
-    case 2:
-      return deserializeBoxTSCallSignatureDeclaration(pos + 8);
-    case 3:
-      return deserializeBoxTSConstructSignatureDeclaration(pos + 8);
-    case 4:
-      return deserializeBoxTSMethodSignature(pos + 8);
-    default:
-      throw Error(`Unexpected discriminant ${uint8[pos]} for TSSignature`);
-  }
-}
-
-function deserializeTSIndexSignature(pos) {
-  let start,
-    end,
-    node = {
-      type: "TSIndexSignature",
-      parameters: null,
-      typeAnnotation: null,
-      readonly: deserializeBool(pos + 12),
-      static: deserializeBool(pos + 13),
-      accessibility: null,
-      start: (start = deserializeI32(pos)),
-      end: (end = deserializeI32(pos + 4)),
-      range: [start, end],
-    };
-  node.parameters = [deserializeTSIndexSignatureName(pos + 16)];
-  node.typeAnnotation = deserializeBoxTSTypeAnnotation(pos + 56);
-  return node;
-}
-
-function deserializeTSCallSignatureDeclaration(pos) {
-  let start,
-    end,
-    node = {
-      type: "TSCallSignatureDeclaration",
-      typeParameters: null,
-      params: null,
-      returnType: null,
-      start: (start = deserializeI32(pos)),
-      end: (end = deserializeI32(pos + 4)),
-      range: [start, end],
-    },
-    params = deserializeBoxFormalParameters(pos + 32),
-    thisParam = deserializeOptionBoxTSThisParameter(pos + 24);
-  thisParam !== null && params.unshift(thisParam);
-  node.typeParameters = deserializeOptionBoxTSTypeParameterDeclaration(pos + 16);
-  node.params = params;
-  node.returnType = deserializeOptionBoxTSTypeAnnotation(pos + 40);
-  return node;
-}
-
-function deserializeTSMethodSignatureKind(pos) {
-  switch (uint8[pos]) {
-    case 0:
-      return "method";
-    case 1:
-      return "get";
-    case 2:
-      return "set";
-    default:
-      throw Error(`Unexpected discriminant ${uint8[pos]} for TSMethodSignatureKind`);
-  }
-}
-
-function deserializeTSMethodSignature(pos) {
-  let start,
-    end,
-    node = {
-      type: "TSMethodSignature",
-      key: null,
-      computed: uint8[pos + 16] < 64,
-      optional: deserializeBool(pos + 64),
-      kind: deserializeTSMethodSignatureKind(pos + 65),
-      typeParameters: null,
-      params: null,
-      returnType: null,
-      accessibility: null,
-      readonly: false,
-      static: false,
-      start: (start = deserializeI32(pos)),
-      end: (end = deserializeI32(pos + 4)),
-      range: [start, end],
-    },
-    params = deserializeBoxFormalParameters(pos + 48),
-    thisParam = deserializeOptionBoxTSThisParameter(pos + 40);
-  thisParam !== null && params.unshift(thisParam);
-  node.key = deserializePropertyKey(pos + 16);
-  node.typeParameters = deserializeOptionBoxTSTypeParameterDeclaration(pos + 32);
-  node.params = params;
-  node.returnType = deserializeOptionBoxTSTypeAnnotation(pos + 56);
-  return node;
-}
-
-function deserializeTSConstructSignatureDeclaration(pos) {
-  let start,
-    end,
-    node = {
-      type: "TSConstructSignatureDeclaration",
-      typeParameters: null,
-      params: null,
-      returnType: null,
-      start: (start = deserializeI32(pos)),
-      end: (end = deserializeI32(pos + 4)),
-      range: [start, end],
-    };
-  node.typeParameters = deserializeOptionBoxTSTypeParameterDeclaration(pos + 16);
-  node.params = deserializeBoxFormalParameters(pos + 24);
-  node.returnType = deserializeOptionBoxTSTypeAnnotation(pos + 32);
-  return node;
-}
-
-function deserializeTSIndexSignatureName(pos) {
-  let start,
-    end,
-    node = {
-      type: "Identifier",
-      decorators: [],
-      name: deserializeStr(pos + 16),
-      optional: false,
-      typeAnnotation: null,
-      start: (start = deserializeI32(pos)),
-      end: (end = deserializeI32(pos + 4)),
-      range: [start, end],
-    };
-  node.typeAnnotation = deserializeBoxTSTypeAnnotation(pos + 32);
-  return node;
-}
-
-function deserializeTSInterfaceHeritage(pos) {
-  let start,
-    end,
-    node = {
-      type: "TSInterfaceHeritage",
-      expression: null,
-      typeArguments: null,
-      start: (start = deserializeI32(pos)),
-      end: (end = deserializeI32(pos + 4)),
-      range: [start, end],
-    },
-    expression = deserializeTSTypeName(pos + 16);
-  if (expression.type === "TSQualifiedName") {
-    let object = expression.left,
-      { right } = expression,
-      start,
-      end,
-      previous = (expression = {
-        type: "MemberExpression",
-        object,
-        property: right,
-        optional: false,
+    node.left = deserializeAssignmentTarget(pos + 16);
+    node.right = deserializeExpression(pos + 32);
+    return node;
+  },
+  deserializeAssignmentTargetProperty = (pos) => {
+    let payloadPos = int32[(pos >> 2) + 2];
+    switch (uint8[pos]) {
+      case 0:
+        return deserializeAssignmentTargetPropertyIdentifier(payloadPos);
+      case 1:
+        return deserializeAssignmentTargetPropertyProperty(payloadPos);
+      default:
+        return null;
+    }
+  },
+  deserializeAssignmentTargetPropertyIdentifier = (pos) => {
+    let start = int32[pos >> 2],
+      end = int32[(pos >> 2) + 1],
+      node = {
+        type: "Property",
+        kind: "init",
+        key: null,
+        value: null,
+        method: false,
+        shorthand: true,
         computed: false,
-        start: (start = expression.start),
-        end: (end = expression.end),
+        start,
+        end,
+        range: [start, end],
+      },
+      key = deserializeIdentifierReference(pos + 16),
+      keyStart,
+      keyEnd,
+      value = {
+        type: "Identifier",
+        name: key.name,
+        start: (keyStart = key.start),
+        end: (keyEnd = key.end),
+        range: [keyStart, keyEnd],
+      },
+      init = deserializeOptionExpression(pos + 48);
+    init !== null
+      && (value = {
+        type: "AssignmentPattern",
+        left: value,
+        right: init,
+        start,
+        end,
         range: [start, end],
       });
-    for (; object.type === "TSQualifiedName";) {
-      let { left, right } = object;
-      previous = previous.object = {
-        type: "MemberExpression",
-        object: left,
-        property: right,
-        optional: false,
-        computed: false,
-        start: (start = object.start),
-        end: (end = object.end),
+    node.key = key;
+    node.value = value;
+    return node;
+  },
+  deserializeAssignmentTargetPropertyProperty = (pos) => {
+    let start,
+      end,
+      node = {
+        type: "Property",
+        kind: "init",
+        key: null,
+        value: null,
+        method: false,
+        shorthand: false,
+        computed: uint8[pos + 16] < 64,
+        start: (start = int32[pos >> 2]),
+        end: (end = int32[(pos >> 2) + 1]),
         range: [start, end],
       };
-      object = left;
+    node.key = deserializePropertyKey(pos + 16);
+    node.value = deserializeAssignmentTargetMaybeDefault(pos + 32);
+    return node;
+  },
+  deserializeSequenceExpression = (pos) => {
+    let start,
+      end,
+      node = {
+        type: "SequenceExpression",
+        expressions: null,
+        start: (start = int32[pos >> 2]),
+        end: (end = int32[(pos >> 2) + 1]),
+        range: [start, end],
+      };
+    node.expressions = deserializeVecExpression(pos + 16);
+    return node;
+  },
+  deserializeSuper = (pos) => {
+    let start, end;
+    return {
+      type: "Super",
+      start: (start = int32[pos >> 2]),
+      end: (end = int32[(pos >> 2) + 1]),
+      range: [start, end],
+    };
+  },
+  deserializeAwaitExpression = (pos) => {
+    let start,
+      end,
+      node = {
+        type: "AwaitExpression",
+        argument: null,
+        start: (start = int32[pos >> 2]),
+        end: (end = int32[(pos >> 2) + 1]),
+        range: [start, end],
+      };
+    node.argument = deserializeExpression(pos + 16);
+    return node;
+  },
+  deserializeChainExpression = (pos) => {
+    let start,
+      end,
+      node = {
+        type: "ChainExpression",
+        expression: null,
+        start: (start = int32[pos >> 2]),
+        end: (end = int32[(pos >> 2) + 1]),
+        range: [start, end],
+      };
+    node.expression = deserializeChainElement(pos + 16);
+    return node;
+  },
+  deserializeChainElement = (pos) => {
+    let payloadPos = int32[(pos >> 2) + 2];
+    switch (uint8[pos]) {
+      case 0:
+        return deserializeCallExpression(payloadPos);
+      case 1:
+        return deserializeTSNonNullExpression(payloadPos);
+      case 48:
+        return deserializeComputedMemberExpression(payloadPos);
+      case 49:
+        return deserializeStaticMemberExpression(payloadPos);
+      case 50:
+        return deserializePrivateFieldExpression(payloadPos);
+      default:
+        return null;
     }
-  }
-  node.expression = expression;
-  node.typeArguments = deserializeOptionBoxTSTypeParameterInstantiation(pos + 32);
-  return node;
-}
-
-function deserializeTSTypePredicate(pos) {
-  let start,
-    end,
-    node = {
-      type: "TSTypePredicate",
-      parameterName: null,
-      asserts: deserializeBool(pos + 12),
-      typeAnnotation: null,
-      start: (start = deserializeI32(pos)),
-      end: (end = deserializeI32(pos + 4)),
-      range: [start, end],
-    };
-  node.parameterName = deserializeTSTypePredicateName(pos + 16);
-  node.typeAnnotation = deserializeOptionBoxTSTypeAnnotation(pos + 32);
-  return node;
-}
-
-function deserializeTSTypePredicateName(pos) {
-  switch (uint8[pos]) {
-    case 0:
-      return deserializeBoxIdentifierName(pos + 8);
-    case 1:
-      return deserializeBoxTSThisType(pos + 8);
-    default:
-      throw Error(`Unexpected discriminant ${uint8[pos]} for TSTypePredicateName`);
-  }
-}
-
-function deserializeTSExternalModuleDeclaration(pos) {
-  let start = deserializeI32(pos),
-    end = deserializeI32(pos + 4),
-    declare = deserializeBool(pos + 72),
-    body = deserializeOptionBoxTSModuleBlock(pos + 64),
-    node = {
-      type: "TSModuleDeclaration",
-      id: null,
-      ...(body !== null && { body }),
-      kind: "module",
-      declare,
-      global: false,
-      start,
-      end,
-      range: [start, end],
-    };
-  node.id = deserializeStringLiteral(pos + 16);
-  return node;
-}
-
-function deserializeTSNamespaceDeclaration(pos) {
-  let kind = deserializeTSNamespaceDeclarationKind(pos + 64),
-    start = deserializeI32(pos),
-    end = deserializeI32(pos + 4),
-    declare = deserializeBool(pos + 65),
-    body = deserializeTSNamespaceDeclarationBody(pos + 48),
-    node = {
-      type: "TSModuleDeclaration",
-      id: null,
-      body,
-      kind,
-      declare,
-      global: false,
-      start,
-      end,
-      range: [start, end],
-    },
-    id = deserializeBindingIdentifier(pos + 16);
-  if (body.type === "TSModuleBlock") node.id = id;
-  else {
-    let innerId = body.id;
-    if (innerId.type === "Identifier") {
+  },
+  deserializeParenthesizedExpression = (pos) => {
+    let node;
+    {
       let start, end;
-      node.id = {
-        type: "TSQualifiedName",
-        left: id,
-        right: innerId,
-        start: (start = id.start),
-        end: (end = innerId.end),
+      node = {
+        type: "ParenthesizedExpression",
+        expression: null,
+        start: (start = int32[pos >> 2]),
+        end: (end = int32[(pos >> 2) + 1]),
         range: [start, end],
       };
-    } else {
-      // Replace `left` of innermost `TSQualifiedName` with a nested `TSQualifiedName` with
-      // `id` of this namespace on left, and previous `left` on right.
-      node.id = innerId;
-      let { start } = id;
-      for (;;) {
-        innerId.start = innerId.range[0] = start;
-        if (innerId.left.type === "Identifier") break;
-        innerId = innerId.left;
-      }
-      let end,
-        right = innerId.left;
-      innerId.left = {
-        type: "TSQualifiedName",
-        left: id,
-        right,
-        start,
-        end: (end = right.end),
-        range: [start, end],
-      };
+      node.expression = deserializeExpression(pos + 16);
     }
-    body = body.body;
-    node.body = body;
-  }
-  return node;
-}
-
-function deserializeTSNamespaceDeclarationKind(pos) {
-  switch (uint8[pos]) {
-    case 0:
-      return "module";
-    case 1:
-      return "namespace";
-    default:
-      throw Error(`Unexpected discriminant ${uint8[pos]} for TSNamespaceDeclarationKind`);
-  }
-}
-
-function deserializeTSNamespaceDeclarationBody(pos) {
-  switch (uint8[pos]) {
-    case 0:
-      return deserializeBoxTSNamespaceDeclaration(pos + 8);
-    case 1:
-      return deserializeBoxTSModuleBlock(pos + 8);
-    default:
-      throw Error(`Unexpected discriminant ${uint8[pos]} for TSNamespaceDeclarationBody`);
-  }
-}
-
-function deserializeTSGlobalDeclaration(pos) {
-  let start,
-    end,
-    node = {
-      type: "TSModuleDeclaration",
-      id: null,
-      body: null,
-      kind: "global",
-      declare: deserializeBool(pos + 88),
-      global: true,
-      start: (start = deserializeI32(pos)),
-      end: (end = deserializeI32(pos + 4)),
-      range: [start, end],
-    },
-    keywordStart,
-    keywordEnd;
-  node.id = {
-    type: "Identifier",
-    name: "global",
-    start: (keywordStart = deserializeI32(pos + 16)),
-    end: (keywordEnd = deserializeI32(pos + 20)),
-    range: [keywordStart, keywordEnd],
-  };
-  node.body = deserializeTSModuleBlock(pos + 24);
-  return node;
-}
-
-function deserializeTSModuleBlock(pos) {
-  let start,
-    end,
-    node = {
-      type: "TSModuleBlock",
-      body: null,
-      start: (start = deserializeI32(pos)),
-      end: (end = deserializeI32(pos + 4)),
-      range: [start, end],
-    },
-    body = deserializeVecDirective(pos + 16);
-  deserializeVecStatement(pos + 40, body);
-  node.body = body;
-  return node;
-}
-
-function deserializeTSTypeLiteral(pos) {
-  let start,
-    end,
-    node = {
-      type: "TSTypeLiteral",
-      members: null,
-      start: (start = deserializeI32(pos)),
-      end: (end = deserializeI32(pos + 4)),
-      range: [start, end],
-    };
-  node.members = deserializeVecTSSignature(pos + 16);
-  return node;
-}
-
-function deserializeTSInferType(pos) {
-  let start,
-    end,
-    node = {
-      type: "TSInferType",
-      typeParameter: null,
-      start: (start = deserializeI32(pos)),
-      end: (end = deserializeI32(pos + 4)),
-      range: [start, end],
-    };
-  node.typeParameter = deserializeBoxTSTypeParameter(pos + 16);
-  return node;
-}
-
-function deserializeTSTypeQuery(pos) {
-  let start,
-    end,
-    node = {
-      type: "TSTypeQuery",
-      exprName: null,
-      typeArguments: null,
-      start: (start = deserializeI32(pos)),
-      end: (end = deserializeI32(pos + 4)),
-      range: [start, end],
-    };
-  node.exprName = deserializeTSTypeQueryExprName(pos + 16);
-  node.typeArguments = deserializeOptionBoxTSTypeParameterInstantiation(pos + 32);
-  return node;
-}
-
-function deserializeTSTypeQueryExprName(pos) {
-  switch (uint8[pos]) {
-    case 0:
-      return deserializeBoxIdentifierReference(pos + 8);
-    case 1:
-      return deserializeBoxTSQualifiedName(pos + 8);
-    case 2:
-      return deserializeBoxThisExpression(pos + 8);
-    case 3:
-      return deserializeBoxTSImportType(pos + 8);
-    default:
-      throw Error(`Unexpected discriminant ${uint8[pos]} for TSTypeQueryExprName`);
-  }
-}
-
-function deserializeTSImportType(pos) {
-  let start,
-    end,
-    node = {
-      type: "TSImportType",
-      source: null,
-      options: null,
-      qualifier: null,
-      typeArguments: null,
-      start: (start = deserializeI32(pos)),
-      end: (end = deserializeI32(pos + 4)),
+    return node;
+  },
+  deserializeStatement = (pos) => {
+    let payloadPos = int32[(pos >> 2) + 2];
+    switch (uint8[pos]) {
+      case 0:
+        return deserializeBlockStatement(payloadPos);
+      case 1:
+        return deserializeBreakStatement(payloadPos);
+      case 2:
+        return deserializeContinueStatement(payloadPos);
+      case 3:
+        return deserializeDebuggerStatement(payloadPos);
+      case 4:
+        return deserializeDoWhileStatement(payloadPos);
+      case 5:
+        return deserializeEmptyStatement(payloadPos);
+      case 6:
+        return deserializeExpressionStatement(payloadPos);
+      case 7:
+        return deserializeForInStatement(payloadPos);
+      case 8:
+        return deserializeForOfStatement(payloadPos);
+      case 9:
+        return deserializeForStatement(payloadPos);
+      case 10:
+        return deserializeIfStatement(payloadPos);
+      case 11:
+        return deserializeLabeledStatement(payloadPos);
+      case 12:
+        return deserializeReturnStatement(payloadPos);
+      case 13:
+        return deserializeSwitchStatement(payloadPos);
+      case 14:
+        return deserializeThrowStatement(payloadPos);
+      case 15:
+        return deserializeTryStatement(payloadPos);
+      case 16:
+        return deserializeWhileStatement(payloadPos);
+      case 17:
+        return deserializeWithStatement(payloadPos);
+      case 32:
+        return deserializeVariableDeclaration(payloadPos);
+      case 33:
+        return deserializeFunction(payloadPos);
+      case 34:
+        return deserializeClass(payloadPos);
+      case 35:
+        return deserializeTSTypeAliasDeclaration(payloadPos);
+      case 36:
+        return deserializeTSInterfaceDeclaration(payloadPos);
+      case 37:
+        return deserializeTSEnumDeclaration(payloadPos);
+      case 38:
+        return deserializeTSExternalModuleDeclaration(payloadPos);
+      case 39:
+        return deserializeTSNamespaceDeclaration(payloadPos);
+      case 40:
+        return deserializeTSGlobalDeclaration(payloadPos);
+      case 41:
+        return deserializeTSImportEqualsDeclaration(payloadPos);
+      case 64:
+        return deserializeImportDeclaration(payloadPos);
+      case 65:
+        return deserializeExportAllDeclaration(payloadPos);
+      case 66:
+        return deserializeExportDefaultDeclaration(payloadPos);
+      case 67:
+        return deserializeExportDeclaration(payloadPos);
+      case 68:
+        return deserializeExportNamedDeclaration(payloadPos);
+      case 69:
+        return deserializeExportFromDeclaration(payloadPos);
+      case 70:
+        return deserializeTSExportAssignment(payloadPos);
+      case 71:
+        return deserializeTSNamespaceExportDeclaration(payloadPos);
+      default:
+        return null;
+    }
+  },
+  deserializeDirective = (pos) => {
+    let start,
+      end,
+      directiveStrPos = int32[(pos >> 2) + 16],
+      directiveStrLen = int32[(pos >> 2) + 18],
+      node = {
+        type: "ExpressionStatement",
+        expression: null,
+        directive:
+          directiveStrPos >= lastNonAsciiCharEndPos
+            ? sourceTextLatin.substr(directiveStrPos - sourceStartPos, directiveStrLen)
+            : deserializeStrSlow(directiveStrPos, directiveStrLen),
+        start: (start = int32[pos >> 2]),
+        end: (end = int32[(pos >> 2) + 1]),
+        range: [start, end],
+      };
+    node.expression = deserializeStringLiteral(pos + 16);
+    return node;
+  },
+  deserializeHashbang = (pos) => {
+    let start,
+      end,
+      valueStrPos = int32[(pos >> 2) + 4],
+      valueStrLen = int32[(pos >> 2) + 6];
+    return {
+      type: "Hashbang",
+      value:
+        valueStrPos >= lastNonAsciiCharEndPos
+          ? sourceTextLatin.substr(valueStrPos - sourceStartPos, valueStrLen)
+          : deserializeStrSlow(valueStrPos, valueStrLen),
+      start: (start = int32[pos >> 2]),
+      end: (end = int32[(pos >> 2) + 1]),
       range: [start, end],
     };
-  node.source = deserializeStringLiteral(pos + 16);
-  node.options = deserializeOptionBoxObjectExpression(pos + 64);
-  node.qualifier = deserializeOptionTSImportTypeQualifier(pos + 72);
-  node.typeArguments = deserializeOptionBoxTSTypeParameterInstantiation(pos + 88);
-  return node;
-}
-
-function deserializeTSImportTypeQualifier(pos) {
-  switch (uint8[pos]) {
-    case 0:
-      return deserializeBoxIdentifierName(pos + 8);
-    case 1:
-      return deserializeBoxTSImportTypeQualifiedName(pos + 8);
-    default:
-      throw Error(`Unexpected discriminant ${uint8[pos]} for TSImportTypeQualifier`);
-  }
-}
-
-function deserializeTSImportTypeQualifiedName(pos) {
-  let start,
-    end,
-    node = {
-      type: "TSQualifiedName",
-      left: null,
-      right: null,
-      start: (start = deserializeI32(pos)),
-      end: (end = deserializeI32(pos + 4)),
+  },
+  deserializeBlockStatement = (pos) => {
+    let start,
+      end,
+      node = {
+        type: "BlockStatement",
+        body: null,
+        start: (start = int32[pos >> 2]),
+        end: (end = int32[(pos >> 2) + 1]),
+        range: [start, end],
+      };
+    node.body = deserializeVecStatement(pos + 16);
+    return node;
+  },
+  deserializeDeclaration = (pos) => {
+    let payloadPos = int32[(pos >> 2) + 2];
+    switch (uint8[pos]) {
+      case 32:
+        return deserializeVariableDeclaration(payloadPos);
+      case 33:
+        return deserializeFunction(payloadPos);
+      case 34:
+        return deserializeClass(payloadPos);
+      case 35:
+        return deserializeTSTypeAliasDeclaration(payloadPos);
+      case 36:
+        return deserializeTSInterfaceDeclaration(payloadPos);
+      case 37:
+        return deserializeTSEnumDeclaration(payloadPos);
+      case 38:
+        return deserializeTSExternalModuleDeclaration(payloadPos);
+      case 39:
+        return deserializeTSNamespaceDeclaration(payloadPos);
+      case 40:
+        return deserializeTSGlobalDeclaration(payloadPos);
+      case 41:
+        return deserializeTSImportEqualsDeclaration(payloadPos);
+      default:
+        return null;
+    }
+  },
+  deserializeVariableDeclaration = (pos) => {
+    let start,
+      end,
+      node = {
+        type: "VariableDeclaration",
+        kind: deserializeVariableDeclarationKind(pos + 12),
+        declarations: null,
+        start: (start = int32[pos >> 2]),
+        end: (end = int32[(pos >> 2) + 1]),
+        range: [start, end],
+      };
+    node.declarations = deserializeVecVariableDeclarator(pos + 16);
+    return node;
+  },
+  deserializeVariableDeclarationKind = (pos) => {
+    switch (uint8[pos]) {
+      case 0:
+        return "var";
+      case 1:
+        return "let";
+      case 2:
+        return "const";
+      case 3:
+        return "using";
+      case 4:
+        return "await using";
+      default:
+        return null;
+    }
+  },
+  deserializeVariableDeclarator = (pos) => {
+    let start,
+      end,
+      node = {
+        type: "VariableDeclarator",
+        id: null,
+        init: null,
+        start: (start = int32[pos >> 2]),
+        end: (end = int32[(pos >> 2) + 1]),
+        range: [start, end],
+      };
+    node.id = deserializeBindingPattern(pos + 16);
+    node.init = deserializeOptionExpression(pos + 40);
+    return node;
+  },
+  deserializeEmptyStatement = (pos) => {
+    let start, end;
+    return {
+      type: "EmptyStatement",
+      start: (start = int32[pos >> 2]),
+      end: (end = int32[(pos >> 2) + 1]),
       range: [start, end],
     };
-  node.left = deserializeTSImportTypeQualifier(pos + 16);
-  node.right = deserializeIdentifierName(pos + 32);
-  return node;
-}
-
-function deserializeTSFunctionType(pos) {
-  let start,
-    end,
-    node = {
-      type: "TSFunctionType",
-      typeParameters: null,
-      params: null,
-      returnType: null,
-      start: (start = deserializeI32(pos)),
-      end: (end = deserializeI32(pos + 4)),
-      range: [start, end],
-    },
-    params = deserializeBoxFormalParameters(pos + 32),
-    thisParam = deserializeOptionBoxTSThisParameter(pos + 24);
-  thisParam !== null && params.unshift(thisParam);
-  node.typeParameters = deserializeOptionBoxTSTypeParameterDeclaration(pos + 16);
-  node.params = params;
-  node.returnType = deserializeBoxTSTypeAnnotation(pos + 40);
-  return node;
-}
-
-function deserializeTSConstructorType(pos) {
-  let start,
-    end,
-    node = {
-      type: "TSConstructorType",
-      abstract: deserializeBool(pos + 40),
-      typeParameters: null,
-      params: null,
-      returnType: null,
-      start: (start = deserializeI32(pos)),
-      end: (end = deserializeI32(pos + 4)),
+  },
+  deserializeExpressionStatement = (pos) => {
+    let start,
+      end,
+      node = {
+        type: "ExpressionStatement",
+        expression: null,
+        start: (start = int32[pos >> 2]),
+        end: (end = int32[(pos >> 2) + 1]),
+        range: [start, end],
+      };
+    node.expression = deserializeExpression(pos + 16);
+    return node;
+  },
+  deserializeIfStatement = (pos) => {
+    let start,
+      end,
+      node = {
+        type: "IfStatement",
+        test: null,
+        consequent: null,
+        alternate: null,
+        start: (start = int32[pos >> 2]),
+        end: (end = int32[(pos >> 2) + 1]),
+        range: [start, end],
+      };
+    node.test = deserializeExpression(pos + 16);
+    node.consequent = deserializeStatement(pos + 32);
+    node.alternate = deserializeOptionStatement(pos + 48);
+    return node;
+  },
+  deserializeDoWhileStatement = (pos) => {
+    let start,
+      end,
+      node = {
+        type: "DoWhileStatement",
+        body: null,
+        test: null,
+        start: (start = int32[pos >> 2]),
+        end: (end = int32[(pos >> 2) + 1]),
+        range: [start, end],
+      };
+    node.body = deserializeStatement(pos + 16);
+    node.test = deserializeExpression(pos + 32);
+    return node;
+  },
+  deserializeWhileStatement = (pos) => {
+    let start,
+      end,
+      node = {
+        type: "WhileStatement",
+        test: null,
+        body: null,
+        start: (start = int32[pos >> 2]),
+        end: (end = int32[(pos >> 2) + 1]),
+        range: [start, end],
+      };
+    node.test = deserializeExpression(pos + 16);
+    node.body = deserializeStatement(pos + 32);
+    return node;
+  },
+  deserializeForStatement = (pos) => {
+    let start,
+      end,
+      node = {
+        type: "ForStatement",
+        init: null,
+        test: null,
+        update: null,
+        body: null,
+        start: (start = int32[pos >> 2]),
+        end: (end = int32[(pos >> 2) + 1]),
+        range: [start, end],
+      };
+    node.init = deserializeOptionForStatementInit(pos + 16);
+    node.test = deserializeOptionExpression(pos + 32);
+    node.update = deserializeOptionExpression(pos + 48);
+    node.body = deserializeStatement(pos + 64);
+    return node;
+  },
+  deserializeForStatementInit = (pos) => {
+    let payloadPos = int32[(pos >> 2) + 2];
+    switch (uint8[pos]) {
+      case 0:
+        return deserializeBooleanLiteral(payloadPos);
+      case 1:
+        return deserializeNullLiteral(payloadPos);
+      case 2:
+        return deserializeNumericLiteral(payloadPos);
+      case 3:
+        return deserializeBigIntLiteral(payloadPos);
+      case 4:
+        return deserializeRegExpLiteral(payloadPos);
+      case 5:
+        return deserializeStringLiteral(payloadPos);
+      case 6:
+        return deserializeTemplateLiteral(payloadPos);
+      case 7:
+        return deserializeIdentifierReference(payloadPos);
+      case 8:
+        return deserializeSuper(payloadPos);
+      case 9:
+        return deserializeArrayExpression(payloadPos);
+      case 10:
+        return deserializeArrowFunctionExpression(payloadPos);
+      case 11:
+        return deserializeAssignmentExpression(payloadPos);
+      case 12:
+        return deserializeAwaitExpression(payloadPos);
+      case 13:
+        return deserializeBinaryExpression(payloadPos);
+      case 14:
+        return deserializeCallExpression(payloadPos);
+      case 15:
+        return deserializeChainExpression(payloadPos);
+      case 16:
+        return deserializeClass(payloadPos);
+      case 17:
+        return deserializeConditionalExpression(payloadPos);
+      case 18:
+        return deserializeFunction(payloadPos);
+      case 19:
+        return deserializeImportExpression(payloadPos);
+      case 20:
+        return deserializeLogicalExpression(payloadPos);
+      case 21:
+        return deserializeNewExpression(payloadPos);
+      case 22:
+        return deserializeObjectExpression(payloadPos);
+      case 23:
+        return deserializeParenthesizedExpression(payloadPos);
+      case 24:
+        return deserializeSequenceExpression(payloadPos);
+      case 25:
+        return deserializeTaggedTemplateExpression(payloadPos);
+      case 26:
+        return deserializeThisExpression(payloadPos);
+      case 27:
+        return deserializeUnaryExpression(payloadPos);
+      case 28:
+        return deserializeUpdateExpression(payloadPos);
+      case 29:
+        return deserializeYieldExpression(payloadPos);
+      case 30:
+        return deserializePrivateInExpression(payloadPos);
+      case 31:
+        return deserializeImportMeta(payloadPos);
+      case 32:
+        return deserializeNewTarget(payloadPos);
+      case 33:
+        return deserializeJSXElement(payloadPos);
+      case 34:
+        return deserializeJSXFragment(payloadPos);
+      case 35:
+        return deserializeTSAsExpression(payloadPos);
+      case 36:
+        return deserializeTSSatisfiesExpression(payloadPos);
+      case 37:
+        return deserializeTSTypeAssertion(payloadPos);
+      case 38:
+        return deserializeTSNonNullExpression(payloadPos);
+      case 39:
+        return deserializeTSInstantiationExpression(payloadPos);
+      case 40:
+        return deserializeV8IntrinsicExpression(payloadPos);
+      case 48:
+        return deserializeComputedMemberExpression(payloadPos);
+      case 49:
+        return deserializeStaticMemberExpression(payloadPos);
+      case 50:
+        return deserializePrivateFieldExpression(payloadPos);
+      case 64:
+        return deserializeVariableDeclaration(payloadPos);
+      default:
+        return null;
+    }
+  },
+  deserializeForInStatement = (pos) => {
+    let start,
+      end,
+      node = {
+        type: "ForInStatement",
+        left: null,
+        right: null,
+        body: null,
+        start: (start = int32[pos >> 2]),
+        end: (end = int32[(pos >> 2) + 1]),
+        range: [start, end],
+      };
+    node.left = deserializeForStatementLeft(pos + 16);
+    node.right = deserializeExpression(pos + 32);
+    node.body = deserializeStatement(pos + 48);
+    return node;
+  },
+  deserializeForStatementLeft = (pos) => {
+    let payloadPos = int32[(pos >> 2) + 2];
+    switch (uint8[pos]) {
+      case 0:
+        return deserializeIdentifierReference(payloadPos);
+      case 1:
+        return deserializeTSAsExpression(payloadPos);
+      case 2:
+        return deserializeTSSatisfiesExpression(payloadPos);
+      case 3:
+        return deserializeTSNonNullExpression(payloadPos);
+      case 4:
+        return deserializeTSTypeAssertion(payloadPos);
+      case 8:
+        return deserializeArrayAssignmentTarget(payloadPos);
+      case 9:
+        return deserializeObjectAssignmentTarget(payloadPos);
+      case 16:
+        return deserializeVariableDeclaration(payloadPos);
+      case 48:
+        return deserializeComputedMemberExpression(payloadPos);
+      case 49:
+        return deserializeStaticMemberExpression(payloadPos);
+      case 50:
+        return deserializePrivateFieldExpression(payloadPos);
+      default:
+        return null;
+    }
+  },
+  deserializeForOfStatement = (pos) => {
+    let start,
+      end,
+      node = {
+        type: "ForOfStatement",
+        await: uint8[pos + 64] === 1,
+        left: null,
+        right: null,
+        body: null,
+        start: (start = int32[pos >> 2]),
+        end: (end = int32[(pos >> 2) + 1]),
+        range: [start, end],
+      };
+    node.left = deserializeForStatementLeft(pos + 16);
+    node.right = deserializeExpression(pos + 32);
+    node.body = deserializeStatement(pos + 48);
+    return node;
+  },
+  deserializeContinueStatement = (pos) => {
+    let start,
+      end,
+      node = {
+        type: "ContinueStatement",
+        label: null,
+        start: (start = int32[pos >> 2]),
+        end: (end = int32[(pos >> 2) + 1]),
+        range: [start, end],
+      };
+    node.label = deserializeOptionLabelIdentifier(pos + 16);
+    return node;
+  },
+  deserializeBreakStatement = (pos) => {
+    let start,
+      end,
+      node = {
+        type: "BreakStatement",
+        label: null,
+        start: (start = int32[pos >> 2]),
+        end: (end = int32[(pos >> 2) + 1]),
+        range: [start, end],
+      };
+    node.label = deserializeOptionLabelIdentifier(pos + 16);
+    return node;
+  },
+  deserializeReturnStatement = (pos) => {
+    let start,
+      end,
+      node = {
+        type: "ReturnStatement",
+        argument: null,
+        start: (start = int32[pos >> 2]),
+        end: (end = int32[(pos >> 2) + 1]),
+        range: [start, end],
+      };
+    node.argument = deserializeOptionExpression(pos + 16);
+    return node;
+  },
+  deserializeWithStatement = (pos) => {
+    let start,
+      end,
+      node = {
+        type: "WithStatement",
+        object: null,
+        body: null,
+        start: (start = int32[pos >> 2]),
+        end: (end = int32[(pos >> 2) + 1]),
+        range: [start, end],
+      };
+    node.object = deserializeExpression(pos + 16);
+    node.body = deserializeStatement(pos + 32);
+    return node;
+  },
+  deserializeSwitchStatement = (pos) => {
+    let start,
+      end,
+      node = {
+        type: "SwitchStatement",
+        discriminant: null,
+        cases: null,
+        start: (start = int32[pos >> 2]),
+        end: (end = int32[(pos >> 2) + 1]),
+        range: [start, end],
+      };
+    node.discriminant = deserializeExpression(pos + 16);
+    node.cases = deserializeVecSwitchCase(pos + 32);
+    return node;
+  },
+  deserializeSwitchCase = (pos) => {
+    let start,
+      end,
+      node = {
+        type: "SwitchCase",
+        test: null,
+        consequent: null,
+        start: (start = int32[pos >> 2]),
+        end: (end = int32[(pos >> 2) + 1]),
+        range: [start, end],
+      };
+    node.test = deserializeOptionExpression(pos + 16);
+    node.consequent = deserializeVecStatement(pos + 32);
+    return node;
+  },
+  deserializeLabeledStatement = (pos) => {
+    let start,
+      end,
+      node = {
+        type: "LabeledStatement",
+        label: null,
+        body: null,
+        start: (start = int32[pos >> 2]),
+        end: (end = int32[(pos >> 2) + 1]),
+        range: [start, end],
+      };
+    node.label = deserializeLabelIdentifier(pos + 16);
+    node.body = deserializeStatement(pos + 48);
+    return node;
+  },
+  deserializeThrowStatement = (pos) => {
+    let start,
+      end,
+      node = {
+        type: "ThrowStatement",
+        argument: null,
+        start: (start = int32[pos >> 2]),
+        end: (end = int32[(pos >> 2) + 1]),
+        range: [start, end],
+      };
+    node.argument = deserializeExpression(pos + 16);
+    return node;
+  },
+  deserializeTryStatement = (pos) => {
+    let start,
+      end,
+      node = {
+        type: "TryStatement",
+        block: null,
+        handler: null,
+        finalizer: null,
+        start: (start = int32[pos >> 2]),
+        end: (end = int32[(pos >> 2) + 1]),
+        range: [start, end],
+      };
+    node.block = deserializeBlockStatement(int32[(pos >> 2) + 4]);
+    node.handler = deserializeOptionBoxCatchClause(pos + 24);
+    node.finalizer = deserializeOptionBoxBlockStatement(pos + 32);
+    return node;
+  },
+  deserializeCatchClause = (pos) => {
+    let start,
+      end,
+      node = {
+        type: "CatchClause",
+        param: null,
+        body: null,
+        start: (start = int32[pos >> 2]),
+        end: (end = int32[(pos >> 2) + 1]),
+        range: [start, end],
+      };
+    node.param = deserializeOptionCatchParameter(pos + 16);
+    node.body = deserializeBlockStatement(int32[(pos >> 2) + 14]);
+    return node;
+  },
+  deserializeCatchParameter = (pos) => deserializeBindingPattern(pos + 16),
+  deserializeDebuggerStatement = (pos) => {
+    let start, end;
+    return {
+      type: "DebuggerStatement",
+      start: (start = int32[pos >> 2]),
+      end: (end = int32[(pos >> 2) + 1]),
       range: [start, end],
     };
-  node.typeParameters = deserializeOptionBoxTSTypeParameterDeclaration(pos + 16);
-  node.params = deserializeBoxFormalParameters(pos + 24);
-  node.returnType = deserializeBoxTSTypeAnnotation(pos + 32);
-  return node;
-}
-
-function deserializeTSMappedType(pos) {
-  let start,
-    end,
-    node = {
-      type: "TSMappedType",
-      key: null,
-      constraint: null,
-      nameType: null,
-      typeAnnotation: null,
-      optional: null,
-      readonly: deserializeOptionTSMappedTypeModifierOperator(pos + 97),
-      start: (start = deserializeI32(pos)),
-      end: (end = deserializeI32(pos + 4)),
-      range: [start, end],
-    },
-    optional = deserializeOptionTSMappedTypeModifierOperator(pos + 96);
-  optional === null && (optional = false);
-  node.key = deserializeBindingIdentifier(pos + 16);
-  node.constraint = deserializeTSType(pos + 48);
-  node.nameType = deserializeOptionTSType(pos + 64);
-  node.typeAnnotation = deserializeOptionTSType(pos + 80);
-  node.optional = optional;
-  return node;
-}
-
-function deserializeTSMappedTypeModifierOperator(pos) {
-  switch (uint8[pos]) {
-    case 0:
-      return true;
-    case 1:
-      return "+";
-    case 2:
-      return "-";
-    default:
-      throw Error(`Unexpected discriminant ${uint8[pos]} for TSMappedTypeModifierOperator`);
-  }
-}
-
-function deserializeTSTemplateLiteralType(pos) {
-  let start,
-    end,
-    node = {
-      type: "TSTemplateLiteralType",
-      quasis: null,
-      types: null,
-      start: (start = deserializeI32(pos)),
-      end: (end = deserializeI32(pos + 4)),
+  },
+  deserializeBindingPattern = (pos) => {
+    let payloadPos = int32[(pos >> 2) + 2];
+    switch (uint8[pos]) {
+      case 0:
+        return deserializeBindingIdentifier(payloadPos);
+      case 1:
+        return deserializeObjectPattern(payloadPos);
+      case 2:
+        return deserializeArrayPattern(payloadPos);
+      case 3:
+        return deserializeAssignmentPattern(payloadPos);
+      default:
+        return null;
+    }
+  },
+  deserializeAssignmentPattern = (pos) => {
+    let start,
+      end,
+      node = {
+        type: "AssignmentPattern",
+        left: null,
+        right: null,
+        start: (start = int32[pos >> 2]),
+        end: (end = int32[(pos >> 2) + 1]),
+        range: [start, end],
+      };
+    node.left = deserializeBindingPattern(pos + 16);
+    node.right = deserializeExpression(pos + 32);
+    return node;
+  },
+  deserializeObjectPattern = (pos) => {
+    let start,
+      end,
+      node = {
+        type: "ObjectPattern",
+        properties: null,
+        start: (start = int32[pos >> 2]),
+        end: (end = int32[(pos >> 2) + 1]),
+        range: [start, end],
+      },
+      properties = deserializeVecBindingProperty(pos + 16),
+      rest = deserializeOptionBoxBindingRestElement(pos + 40);
+    rest !== null && properties.push(rest);
+    node.properties = properties;
+    return node;
+  },
+  deserializeBindingProperty = (pos) => {
+    let start,
+      end,
+      node = {
+        type: "Property",
+        kind: "init",
+        key: null,
+        value: null,
+        method: false,
+        shorthand: uint8[pos + 12] === 1,
+        computed: uint8[pos + 16] < 64,
+        start: (start = int32[pos >> 2]),
+        end: (end = int32[(pos >> 2) + 1]),
+        range: [start, end],
+      };
+    node.key = deserializePropertyKey(pos + 16);
+    node.value = deserializeBindingPattern(pos + 32);
+    return node;
+  },
+  deserializeArrayPattern = (pos) => {
+    let start,
+      end,
+      node = {
+        type: "ArrayPattern",
+        elements: null,
+        start: (start = int32[pos >> 2]),
+        end: (end = int32[(pos >> 2) + 1]),
+        range: [start, end],
+      },
+      elements = deserializeVecArrayPatternElement(pos + 16),
+      rest = deserializeOptionBoxBindingRestElement(pos + 40);
+    rest !== null && elements.push(rest);
+    node.elements = elements;
+    return node;
+  },
+  deserializeArrayPatternElement = (pos) => {
+    let payloadPos = int32[(pos >> 2) + 2];
+    switch (uint8[pos]) {
+      case 0:
+        return deserializeBindingIdentifier(payloadPos);
+      case 1:
+        return deserializeObjectPattern(payloadPos);
+      case 2:
+        return deserializeArrayPattern(payloadPos);
+      case 3:
+        return deserializeAssignmentPattern(payloadPos);
+      case 65:
+        return deserializeElision(payloadPos);
+      default:
+        return null;
+    }
+  },
+  deserializeBindingRestElement = (pos) => {
+    let start,
+      end,
+      node = {
+        type: "RestElement",
+        argument: null,
+        start: (start = int32[pos >> 2]),
+        end: (end = int32[(pos >> 2) + 1]),
+        range: [start, end],
+      };
+    node.argument = deserializeBindingPattern(pos + 16);
+    return node;
+  },
+  deserializeFunction = (pos) => {
+    let start,
+      end,
+      node = {
+        type: deserializeFunctionType(pos + 88),
+        id: null,
+        generator: uint8[pos + 89] === 1,
+        async: uint8[pos + 90] === 1,
+        params: null,
+        body: null,
+        expression: false,
+        start: (start = int32[pos >> 2]),
+        end: (end = int32[(pos >> 2) + 1]),
+        range: [start, end],
+      },
+      params = deserializeFormalParameters(int32[(pos >> 2) + 16]);
+    node.id = deserializeOptionBindingIdentifier(pos + 16);
+    node.params = params;
+    node.body = deserializeOptionBoxFunctionBody(pos + 80);
+    return node;
+  },
+  deserializeFunctionType = (pos) => {
+    switch (uint8[pos]) {
+      case 0:
+        return "FunctionDeclaration";
+      case 1:
+        return "FunctionExpression";
+      case 2:
+        return "TSDeclareFunction";
+      case 3:
+        return "TSEmptyBodyFunctionExpression";
+      default:
+        return null;
+    }
+  },
+  deserializeFormalParameters = (pos) => {
+    let params = deserializeVecFormalParameter(pos + 16);
+    pos = int32[(pos >> 2) + 10];
+    if (pos !== 0) {
+      let start,
+        end,
+        rest = {
+          type: "RestElement",
+          argument: null,
+          start: (start = int32[(pos >> 2) + 10]),
+          end: (end = int32[(pos >> 2) + 11]),
+          range: [start, end],
+        };
+      rest.argument = deserializeBindingPattern(pos + 56);
+      params.push(rest);
+    }
+    return params;
+  },
+  deserializeFormalParameter = (pos) => {
+    let param;
+    if (int32[(pos >> 2) + 16] !== 0) {
+      let start, end;
+      param = {
+        type: "AssignmentPattern",
+        left: null,
+        right: null,
+        start: (start = int32[pos >> 2]),
+        end: (end = int32[(pos >> 2) + 1]),
+        range: [start, end],
+      };
+      param.left = deserializeBindingPattern(pos + 40);
+      param.right = deserializeOptionBoxExpression(pos + 64);
+    } else param = deserializeBindingPattern(pos + 40);
+    return param;
+  },
+  deserializeFunctionBody = (pos) => {
+    let start,
+      end,
+      node = {
+        type: "BlockStatement",
+        body: null,
+        start: (start = int32[pos >> 2]),
+        end: (end = int32[(pos >> 2) + 1]),
+        range: [start, end],
+      };
+    node.body =
+      int32[(pos >> 2) + 6] === 0
+        ? deserializeVecStatement(pos + 40)
+        : deserializeVecStatement(pos + 40, deserializeVecDirective(pos + 16));
+    return node;
+  },
+  deserializeArrowFunctionBody = (pos) => {
+    let payloadPos = int32[(pos >> 2) + 2];
+    switch (uint8[pos]) {
+      case 0:
+        return deserializeBooleanLiteral(payloadPos);
+      case 1:
+        return deserializeNullLiteral(payloadPos);
+      case 2:
+        return deserializeNumericLiteral(payloadPos);
+      case 3:
+        return deserializeBigIntLiteral(payloadPos);
+      case 4:
+        return deserializeRegExpLiteral(payloadPos);
+      case 5:
+        return deserializeStringLiteral(payloadPos);
+      case 6:
+        return deserializeTemplateLiteral(payloadPos);
+      case 7:
+        return deserializeIdentifierReference(payloadPos);
+      case 8:
+        return deserializeSuper(payloadPos);
+      case 9:
+        return deserializeArrayExpression(payloadPos);
+      case 10:
+        return deserializeArrowFunctionExpression(payloadPos);
+      case 11:
+        return deserializeAssignmentExpression(payloadPos);
+      case 12:
+        return deserializeAwaitExpression(payloadPos);
+      case 13:
+        return deserializeBinaryExpression(payloadPos);
+      case 14:
+        return deserializeCallExpression(payloadPos);
+      case 15:
+        return deserializeChainExpression(payloadPos);
+      case 16:
+        return deserializeClass(payloadPos);
+      case 17:
+        return deserializeConditionalExpression(payloadPos);
+      case 18:
+        return deserializeFunction(payloadPos);
+      case 19:
+        return deserializeImportExpression(payloadPos);
+      case 20:
+        return deserializeLogicalExpression(payloadPos);
+      case 21:
+        return deserializeNewExpression(payloadPos);
+      case 22:
+        return deserializeObjectExpression(payloadPos);
+      case 23:
+        return deserializeParenthesizedExpression(payloadPos);
+      case 24:
+        return deserializeSequenceExpression(payloadPos);
+      case 25:
+        return deserializeTaggedTemplateExpression(payloadPos);
+      case 26:
+        return deserializeThisExpression(payloadPos);
+      case 27:
+        return deserializeUnaryExpression(payloadPos);
+      case 28:
+        return deserializeUpdateExpression(payloadPos);
+      case 29:
+        return deserializeYieldExpression(payloadPos);
+      case 30:
+        return deserializePrivateInExpression(payloadPos);
+      case 31:
+        return deserializeImportMeta(payloadPos);
+      case 32:
+        return deserializeNewTarget(payloadPos);
+      case 33:
+        return deserializeJSXElement(payloadPos);
+      case 34:
+        return deserializeJSXFragment(payloadPos);
+      case 35:
+        return deserializeTSAsExpression(payloadPos);
+      case 36:
+        return deserializeTSSatisfiesExpression(payloadPos);
+      case 37:
+        return deserializeTSTypeAssertion(payloadPos);
+      case 38:
+        return deserializeTSNonNullExpression(payloadPos);
+      case 39:
+        return deserializeTSInstantiationExpression(payloadPos);
+      case 40:
+        return deserializeV8IntrinsicExpression(payloadPos);
+      case 48:
+        return deserializeComputedMemberExpression(payloadPos);
+      case 49:
+        return deserializeStaticMemberExpression(payloadPos);
+      case 50:
+        return deserializePrivateFieldExpression(payloadPos);
+      case 64:
+        return deserializeFunctionBody(payloadPos);
+      default:
+        return null;
+    }
+  },
+  deserializeArrowFunctionExpression = (pos) => {
+    let start,
+      end,
+      node = {
+        type: "ArrowFunctionExpression",
+        expression: uint8[pos + 40] !== 64,
+        async: uint8[pos + 56] === 1,
+        params: null,
+        body: null,
+        id: null,
+        generator: false,
+        start: (start = int32[pos >> 2]),
+        end: (end = int32[(pos >> 2) + 1]),
+        range: [start, end],
+      };
+    node.params = deserializeFormalParameters(int32[(pos >> 2) + 6]);
+    node.body = deserializeArrowFunctionBody(pos + 40);
+    return node;
+  },
+  deserializeYieldExpression = (pos) => {
+    let start,
+      end,
+      node = {
+        type: "YieldExpression",
+        delegate: uint8[pos + 12] === 1,
+        argument: null,
+        start: (start = int32[pos >> 2]),
+        end: (end = int32[(pos >> 2) + 1]),
+        range: [start, end],
+      };
+    node.argument = deserializeOptionExpression(pos + 16);
+    return node;
+  },
+  deserializeClass = (pos) => {
+    let start,
+      end,
+      node = {
+        type: deserializeClassType(pos + 136),
+        decorators: null,
+        id: null,
+        superClass: null,
+        body: null,
+        start: (start = int32[pos >> 2]),
+        end: (end = int32[(pos >> 2) + 1]),
+        range: [start, end],
+      },
+      superClass = deserializeOptionExpression(pos + 80);
+    node.decorators = deserializeVecDecorator(pos + 16);
+    node.id = deserializeOptionBindingIdentifier(pos + 40);
+    node.superClass = superClass;
+    node.body = deserializeClassBody(int32[(pos >> 2) + 32]);
+    return node;
+  },
+  deserializeClassType = (pos) => {
+    switch (uint8[pos]) {
+      case 0:
+        return "ClassDeclaration";
+      case 1:
+        return "ClassExpression";
+      default:
+        return null;
+    }
+  },
+  deserializeClassBody = (pos) => {
+    let start,
+      end,
+      node = {
+        type: "ClassBody",
+        body: null,
+        start: (start = int32[pos >> 2]),
+        end: (end = int32[(pos >> 2) + 1]),
+        range: [start, end],
+      };
+    node.body = deserializeVecClassElement(pos + 16);
+    return node;
+  },
+  deserializeClassElement = (pos) => {
+    let payloadPos = int32[(pos >> 2) + 2];
+    switch (uint8[pos]) {
+      case 0:
+        return deserializeStaticBlock(payloadPos);
+      case 1:
+        return deserializeMethodDefinition(payloadPos);
+      case 2:
+        return deserializePropertyDefinition(payloadPos);
+      case 3:
+        return deserializeAccessorProperty(payloadPos);
+      case 4:
+        return deserializeTSIndexSignature(payloadPos);
+      default:
+        return null;
+    }
+  },
+  deserializeMethodDefinition = (pos) => {
+    let start,
+      end,
+      node = {
+        type: deserializeMethodDefinitionType(pos + 12),
+        decorators: null,
+        key: null,
+        value: null,
+        kind: deserializeMethodDefinitionKind(pos + 13),
+        computed: uint8[pos + 40] < 64,
+        static: uint8[pos + 14] === 1,
+        start: (start = int32[pos >> 2]),
+        end: (end = int32[(pos >> 2) + 1]),
+        range: [start, end],
+      };
+    node.decorators = deserializeVecDecorator(pos + 16);
+    node.key = deserializePropertyKey(pos + 40);
+    node.value = deserializeFunction(int32[(pos >> 2) + 14]);
+    return node;
+  },
+  deserializeMethodDefinitionType = (pos) => {
+    switch (uint8[pos]) {
+      case 0:
+        return "MethodDefinition";
+      case 1:
+        return "TSAbstractMethodDefinition";
+      default:
+        return null;
+    }
+  },
+  deserializePropertyDefinition = (pos) => {
+    let start,
+      end,
+      node = {
+        type: deserializePropertyDefinitionType(pos + 12),
+        decorators: null,
+        key: null,
+        value: null,
+        computed: uint8[pos + 40] < 64,
+        static: uint8[pos + 13] === 1,
+        start: (start = int32[pos >> 2]),
+        end: (end = int32[(pos >> 2) + 1]),
+        range: [start, end],
+      };
+    node.decorators = deserializeVecDecorator(pos + 16);
+    node.key = deserializePropertyKey(pos + 40);
+    node.value = deserializeOptionExpression(pos + 64);
+    return node;
+  },
+  deserializePropertyDefinitionType = (pos) => {
+    switch (uint8[pos]) {
+      case 0:
+        return "PropertyDefinition";
+      case 1:
+        return "TSAbstractPropertyDefinition";
+      default:
+        return null;
+    }
+  },
+  deserializeMethodDefinitionKind = (pos) => {
+    switch (uint8[pos]) {
+      case 0:
+        return "constructor";
+      case 1:
+        return "method";
+      case 2:
+        return "get";
+      case 3:
+        return "set";
+      default:
+        return null;
+    }
+  },
+  deserializePrivateIdentifier = (pos) => {
+    let start,
+      end,
+      nameStrPos = int32[(pos >> 2) + 4],
+      nameStrLen = int32[(pos >> 2) + 6];
+    return {
+      type: "PrivateIdentifier",
+      name:
+        nameStrPos >= lastNonAsciiCharEndPos
+          ? sourceTextLatin.substr(nameStrPos - sourceStartPos, nameStrLen)
+          : deserializeStrSlow(nameStrPos, nameStrLen),
+      start: (start = int32[pos >> 2]),
+      end: (end = int32[(pos >> 2) + 1]),
       range: [start, end],
     };
-  node.quasis = deserializeVecTemplateElement(pos + 16);
-  node.types = deserializeVecTSType(pos + 40);
-  return node;
-}
-
-function deserializeTSAsExpression(pos) {
-  let start,
-    end,
-    node = {
-      type: "TSAsExpression",
-      expression: null,
-      typeAnnotation: null,
-      start: (start = deserializeI32(pos)),
-      end: (end = deserializeI32(pos + 4)),
+  },
+  deserializeStaticBlock = (pos) => {
+    let start,
+      end,
+      node = {
+        type: "StaticBlock",
+        body: null,
+        start: (start = int32[pos >> 2]),
+        end: (end = int32[(pos >> 2) + 1]),
+        range: [start, end],
+      };
+    node.body = deserializeVecStatement(pos + 16);
+    return node;
+  },
+  deserializeAccessorPropertyType = (pos) => {
+    switch (uint8[pos]) {
+      case 0:
+        return "AccessorProperty";
+      case 1:
+        return "TSAbstractAccessorProperty";
+      default:
+        return null;
+    }
+  },
+  deserializeAccessorProperty = (pos) => {
+    let start,
+      end,
+      node = {
+        type: deserializeAccessorPropertyType(pos + 12),
+        decorators: null,
+        key: null,
+        value: null,
+        computed: uint8[pos + 40] < 64,
+        static: uint8[pos + 13] === 1,
+        start: (start = int32[pos >> 2]),
+        end: (end = int32[(pos >> 2) + 1]),
+        range: [start, end],
+      };
+    node.decorators = deserializeVecDecorator(pos + 16);
+    node.key = deserializePropertyKey(pos + 40);
+    node.value = deserializeOptionExpression(pos + 64);
+    return node;
+  },
+  deserializeImportExpression = (pos) => {
+    let start,
+      end,
+      node = {
+        type: "ImportExpression",
+        source: null,
+        options: null,
+        phase: deserializeOptionImportPhase(pos + 12),
+        start: (start = int32[pos >> 2]),
+        end: (end = int32[(pos >> 2) + 1]),
+        range: [start, end],
+      };
+    node.source = deserializeExpression(pos + 16);
+    node.options = deserializeOptionExpression(pos + 32);
+    return node;
+  },
+  deserializeImportDeclaration = (pos) => {
+    let start,
+      end,
+      node = {
+        type: "ImportDeclaration",
+        specifiers: null,
+        source: null,
+        phase: deserializeOptionImportPhase(pos + 12),
+        attributes: null,
+        start: (start = int32[pos >> 2]),
+        end: (end = int32[(pos >> 2) + 1]),
+        range: [start, end],
+      },
+      specifiers = deserializeOptionVecImportDeclarationSpecifier(pos + 16);
+    specifiers === null && (specifiers = []);
+    let withClause = deserializeOptionBoxWithClause(pos + 88);
+    node.specifiers = specifiers;
+    node.source = deserializeStringLiteral(pos + 40);
+    node.attributes = withClause === null ? [] : withClause.attributes;
+    return node;
+  },
+  deserializeImportPhase = (pos) => {
+    switch (uint8[pos]) {
+      case 0:
+        return "source";
+      case 1:
+        return "defer";
+      default:
+        return null;
+    }
+  },
+  deserializeImportDeclarationSpecifier = (pos) => {
+    let payloadPos = int32[(pos >> 2) + 2];
+    switch (uint8[pos]) {
+      case 0:
+        return deserializeImportSpecifier(payloadPos);
+      case 1:
+        return deserializeImportDefaultSpecifier(payloadPos);
+      case 2:
+        return deserializeImportNamespaceSpecifier(payloadPos);
+      default:
+        return null;
+    }
+  },
+  deserializeImportSpecifier = (pos) => {
+    let start,
+      end,
+      node = {
+        type: "ImportSpecifier",
+        imported: null,
+        local: null,
+        start: (start = int32[pos >> 2]),
+        end: (end = int32[(pos >> 2) + 1]),
+        range: [start, end],
+      };
+    node.imported = deserializeModuleExportName(pos + 16);
+    node.local = deserializeBindingIdentifier(pos + 72);
+    return node;
+  },
+  deserializeImportDefaultSpecifier = (pos) => {
+    let start,
+      end,
+      node = {
+        type: "ImportDefaultSpecifier",
+        local: null,
+        start: (start = int32[pos >> 2]),
+        end: (end = int32[(pos >> 2) + 1]),
+        range: [start, end],
+      };
+    node.local = deserializeBindingIdentifier(pos + 16);
+    return node;
+  },
+  deserializeImportNamespaceSpecifier = (pos) => {
+    let start,
+      end,
+      node = {
+        type: "ImportNamespaceSpecifier",
+        local: null,
+        start: (start = int32[pos >> 2]),
+        end: (end = int32[(pos >> 2) + 1]),
+        range: [start, end],
+      };
+    node.local = deserializeBindingIdentifier(pos + 16);
+    return node;
+  },
+  deserializeWithClause = (pos) => ({ attributes: deserializeVecImportAttribute(pos + 16) }),
+  deserializeImportAttribute = (pos) => {
+    let start,
+      end,
+      node = {
+        type: "ImportAttribute",
+        key: null,
+        value: null,
+        start: (start = int32[pos >> 2]),
+        end: (end = int32[(pos >> 2) + 1]),
+        range: [start, end],
+      };
+    node.key = deserializeImportAttributeKey(pos + 16);
+    node.value = deserializeStringLiteral(pos + 72);
+    return node;
+  },
+  deserializeImportAttributeKey = (pos) => {
+    switch (uint8[pos]) {
+      case 0:
+        return deserializeIdentifierName(pos + 8);
+      case 1:
+        return deserializeStringLiteral(pos + 8);
+      default:
+        return null;
+    }
+  },
+  deserializeExportDeclaration = (pos) => {
+    let start,
+      end,
+      node = {
+        type: "ExportNamedDeclaration",
+        declaration: null,
+        specifiers: [],
+        source: null,
+        attributes: [],
+        start: (start = int32[pos >> 2]),
+        end: (end = int32[(pos >> 2) + 1]),
+        range: [start, end],
+      };
+    node.declaration = deserializeDeclaration(pos + 16);
+    return node;
+  },
+  deserializeExportNamedDeclaration = (pos) => {
+    let start,
+      end,
+      node = {
+        type: "ExportNamedDeclaration",
+        declaration: null,
+        specifiers: null,
+        source: null,
+        attributes: [],
+        start: (start = int32[pos >> 2]),
+        end: (end = int32[(pos >> 2) + 1]),
+        range: [start, end],
+      };
+    node.specifiers = deserializeVecExportSpecifier(pos + 16);
+    return node;
+  },
+  deserializeExportFromDeclaration = (pos) => {
+    let start,
+      end,
+      node = {
+        type: "ExportNamedDeclaration",
+        declaration: null,
+        specifiers: null,
+        source: null,
+        attributes: null,
+        start: (start = int32[pos >> 2]),
+        end: (end = int32[(pos >> 2) + 1]),
+        range: [start, end],
+      },
+      withClause = deserializeOptionBoxWithClause(pos + 88);
+    node.specifiers = deserializeVecExportSpecifier(pos + 16);
+    node.source = deserializeStringLiteral(pos + 40);
+    node.attributes = withClause === null ? [] : withClause.attributes;
+    return node;
+  },
+  deserializeExportDefaultDeclaration = (pos) => {
+    let start,
+      end,
+      node = {
+        type: "ExportDefaultDeclaration",
+        declaration: null,
+        start: (start = int32[pos >> 2]),
+        end: (end = int32[(pos >> 2) + 1]),
+        range: [start, end],
+      };
+    node.declaration = deserializeExportDefaultDeclarationKind(pos + 16);
+    return node;
+  },
+  deserializeExportAllDeclaration = (pos) => {
+    let start,
+      end,
+      node = {
+        type: "ExportAllDeclaration",
+        exported: null,
+        source: null,
+        attributes: null,
+        start: (start = int32[pos >> 2]),
+        end: (end = int32[(pos >> 2) + 1]),
+        range: [start, end],
+      },
+      withClause = deserializeOptionBoxWithClause(pos + 120);
+    node.exported = deserializeOptionModuleExportName(pos + 16);
+    node.source = deserializeStringLiteral(pos + 72);
+    node.attributes = withClause === null ? [] : withClause.attributes;
+    return node;
+  },
+  deserializeExportSpecifier = (pos) => {
+    let start,
+      end,
+      node = {
+        type: "ExportSpecifier",
+        local: null,
+        exported: null,
+        start: (start = int32[pos >> 2]),
+        end: (end = int32[(pos >> 2) + 1]),
+        range: [start, end],
+      };
+    node.local = deserializeModuleExportName(pos + 16);
+    node.exported = deserializeModuleExportName(pos + 72);
+    return node;
+  },
+  deserializeExportDefaultDeclarationKind = (pos) => {
+    let payloadPos = int32[(pos >> 2) + 2];
+    switch (uint8[pos]) {
+      case 0:
+        return deserializeBooleanLiteral(payloadPos);
+      case 1:
+        return deserializeNullLiteral(payloadPos);
+      case 2:
+        return deserializeNumericLiteral(payloadPos);
+      case 3:
+        return deserializeBigIntLiteral(payloadPos);
+      case 4:
+        return deserializeRegExpLiteral(payloadPos);
+      case 5:
+        return deserializeStringLiteral(payloadPos);
+      case 6:
+        return deserializeTemplateLiteral(payloadPos);
+      case 7:
+        return deserializeIdentifierReference(payloadPos);
+      case 8:
+        return deserializeSuper(payloadPos);
+      case 9:
+        return deserializeArrayExpression(payloadPos);
+      case 10:
+        return deserializeArrowFunctionExpression(payloadPos);
+      case 11:
+        return deserializeAssignmentExpression(payloadPos);
+      case 12:
+        return deserializeAwaitExpression(payloadPos);
+      case 13:
+        return deserializeBinaryExpression(payloadPos);
+      case 14:
+        return deserializeCallExpression(payloadPos);
+      case 15:
+        return deserializeChainExpression(payloadPos);
+      case 16:
+        return deserializeClass(payloadPos);
+      case 17:
+        return deserializeConditionalExpression(payloadPos);
+      case 18:
+        return deserializeFunction(payloadPos);
+      case 19:
+        return deserializeImportExpression(payloadPos);
+      case 20:
+        return deserializeLogicalExpression(payloadPos);
+      case 21:
+        return deserializeNewExpression(payloadPos);
+      case 22:
+        return deserializeObjectExpression(payloadPos);
+      case 23:
+        return deserializeParenthesizedExpression(payloadPos);
+      case 24:
+        return deserializeSequenceExpression(payloadPos);
+      case 25:
+        return deserializeTaggedTemplateExpression(payloadPos);
+      case 26:
+        return deserializeThisExpression(payloadPos);
+      case 27:
+        return deserializeUnaryExpression(payloadPos);
+      case 28:
+        return deserializeUpdateExpression(payloadPos);
+      case 29:
+        return deserializeYieldExpression(payloadPos);
+      case 30:
+        return deserializePrivateInExpression(payloadPos);
+      case 31:
+        return deserializeImportMeta(payloadPos);
+      case 32:
+        return deserializeNewTarget(payloadPos);
+      case 33:
+        return deserializeJSXElement(payloadPos);
+      case 34:
+        return deserializeJSXFragment(payloadPos);
+      case 35:
+        return deserializeTSAsExpression(payloadPos);
+      case 36:
+        return deserializeTSSatisfiesExpression(payloadPos);
+      case 37:
+        return deserializeTSTypeAssertion(payloadPos);
+      case 38:
+        return deserializeTSNonNullExpression(payloadPos);
+      case 39:
+        return deserializeTSInstantiationExpression(payloadPos);
+      case 40:
+        return deserializeV8IntrinsicExpression(payloadPos);
+      case 48:
+        return deserializeComputedMemberExpression(payloadPos);
+      case 49:
+        return deserializeStaticMemberExpression(payloadPos);
+      case 50:
+        return deserializePrivateFieldExpression(payloadPos);
+      case 64:
+        return deserializeFunction(payloadPos);
+      case 65:
+        return deserializeClass(payloadPos);
+      case 66:
+        return deserializeTSInterfaceDeclaration(payloadPos);
+      default:
+        return null;
+    }
+  },
+  deserializeModuleExportName = (pos) => {
+    switch (uint8[pos]) {
+      case 0:
+        return deserializeIdentifierName(pos + 8);
+      case 1:
+        return deserializeIdentifierReference(pos + 8);
+      case 2:
+        return deserializeStringLiteral(pos + 8);
+      default:
+        return null;
+    }
+  },
+  deserializeV8IntrinsicExpression = (pos) => {
+    let start,
+      end,
+      node = {
+        type: "V8IntrinsicExpression",
+        name: null,
+        arguments: null,
+        start: (start = int32[pos >> 2]),
+        end: (end = int32[(pos >> 2) + 1]),
+        range: [start, end],
+      };
+    node.name = deserializeIdentifierName(pos + 16);
+    node.arguments = deserializeVecArgument(pos + 48);
+    return node;
+  },
+  deserializeBooleanLiteral = (pos) => {
+    let value = uint8[pos + 12] === 1,
+      start = int32[pos >> 2],
+      end = int32[(pos >> 2) + 1],
+      node = {
+        type: "Literal",
+        value,
+        raw: null,
+        start,
+        end,
+        range: [start, end],
+      };
+    node.raw = start === 0 && end === 0 ? null : value + "";
+    return node;
+  },
+  deserializeNullLiteral = (pos) => {
+    let start = int32[pos >> 2],
+      end = int32[(pos >> 2) + 1];
+    return {
+      type: "Literal",
+      value: null,
+      raw: start === 0 && end === 0 ? null : "null",
+      start,
+      end,
       range: [start, end],
     };
-  node.expression = deserializeExpression(pos + 16);
-  node.typeAnnotation = deserializeTSType(pos + 32);
-  return node;
-}
-
-function deserializeTSSatisfiesExpression(pos) {
-  let start,
-    end,
-    node = {
-      type: "TSSatisfiesExpression",
-      expression: null,
-      typeAnnotation: null,
-      start: (start = deserializeI32(pos)),
-      end: (end = deserializeI32(pos + 4)),
+  },
+  deserializeNumericLiteral = (pos) => {
+    let start = int32[pos >> 2],
+      end = int32[(pos >> 2) + 1];
+    return {
+      type: "Literal",
+      value: float64[(pos >> 3) + 4],
+      raw: int32[(pos >> 2) + 4] === 0 ? null : sourceText.slice(start, end),
+      start,
+      end,
       range: [start, end],
     };
-  node.expression = deserializeExpression(pos + 16);
-  node.typeAnnotation = deserializeTSType(pos + 32);
-  return node;
-}
-
-function deserializeTSTypeAssertion(pos) {
-  let start,
-    end,
-    node = {
-      type: "TSTypeAssertion",
-      typeAnnotation: null,
-      expression: null,
-      start: (start = deserializeI32(pos)),
-      end: (end = deserializeI32(pos + 4)),
+  },
+  deserializeStringLiteral = (pos) => {
+    let start = int32[pos >> 2],
+      end = int32[(pos >> 2) + 1],
+      valueStrPos = int32[(pos >> 2) + 4],
+      valueStrLen = int32[(pos >> 2) + 6];
+    return {
+      type: "Literal",
+      value:
+        valueStrPos >= lastNonAsciiCharEndPos
+          ? sourceTextLatin.substr(valueStrPos - sourceStartPos, valueStrLen)
+          : deserializeJSStrSlow(pos + 16, valueStrPos, valueStrLen),
+      raw: int32[(pos >> 2) + 8] === 0 ? null : sourceText.slice(start, end),
+      start,
+      end,
       range: [start, end],
     };
-  node.typeAnnotation = deserializeTSType(pos + 16);
-  node.expression = deserializeExpression(pos + 32);
-  return node;
-}
-
-function deserializeTSImportEqualsDeclaration(pos) {
-  let start,
-    end,
-    node = {
-      type: "TSImportEqualsDeclaration",
-      id: null,
-      moduleReference: null,
-      importKind: deserializeImportOrExportKind(pos + 12),
-      start: (start = deserializeI32(pos)),
-      end: (end = deserializeI32(pos + 4)),
+  },
+  deserializeBigIntLiteral = (pos) => {
+    let start = int32[pos >> 2],
+      end = int32[(pos >> 2) + 1],
+      bigint = deserializeStr(pos + 16);
+    return {
+      type: "Literal",
+      value: BigInt(bigint),
+      raw: int32[(pos >> 2) + 8] === 0 ? null : sourceText.slice(start, end),
+      bigint,
+      start,
+      end,
       range: [start, end],
     };
-  node.id = deserializeBindingIdentifier(pos + 16);
-  node.moduleReference = deserializeTSModuleReference(pos + 48);
-  return node;
-}
-
-function deserializeTSModuleReference(pos) {
-  switch (uint8[pos]) {
-    case 0:
-      return deserializeBoxTSExternalModuleReference(pos + 8);
-    case 1:
-      return deserializeBoxIdentifierReference(pos + 8);
-    case 2:
-      return deserializeBoxTSQualifiedName(pos + 8);
-    default:
-      throw Error(`Unexpected discriminant ${uint8[pos]} for TSModuleReference`);
-  }
-}
-
-function deserializeTSExternalModuleReference(pos) {
-  let start,
-    end,
-    node = {
-      type: "TSExternalModuleReference",
-      expression: null,
-      start: (start = deserializeI32(pos)),
-      end: (end = deserializeI32(pos + 4)),
+  },
+  deserializeRegExpLiteral = (pos) => {
+    let start = int32[pos >> 2],
+      end = int32[(pos >> 2) + 1],
+      node = {
+        type: "Literal",
+        value: null,
+        raw: int32[(pos >> 2) + 12] === 0 ? null : sourceText.slice(start, end),
+        regex: null,
+        start,
+        end,
+        range: [start, end],
+      },
+      regex = deserializeRegExp(pos + 16),
+      value = null;
+    try {
+      value = new RegExp(regex.pattern, regex.flags);
+    } catch {}
+    node.value = value;
+    node.regex = regex;
+    return node;
+  },
+  deserializeRegExp = (pos) => {
+    let patternStrPos = int32[pos >> 2],
+      patternStrLen = int32[(pos >> 2) + 2];
+    return {
+      pattern:
+        patternStrPos >= lastNonAsciiCharEndPos
+          ? sourceTextLatin.substr(patternStrPos - sourceStartPos, patternStrLen)
+          : deserializeStrSlow(patternStrPos, patternStrLen),
+      flags: deserializeRegExpFlags(pos + 24),
+    };
+  },
+  deserializeRegExpFlags = (pos) => {
+    let flagBits = uint8[pos],
+      flags = "";
+    // Alphabetical order
+    flagBits & 64 && (flags += "d");
+    flagBits & 1 && (flags += "g");
+    flagBits & 2 && (flags += "i");
+    flagBits & 4 && (flags += "m");
+    flagBits & 8 && (flags += "s");
+    flagBits & 16 && (flags += "u");
+    flagBits & 128 && (flags += "v");
+    flagBits & 32 && (flags += "y");
+    return flags;
+  },
+  deserializeJSXElement = (pos) => {
+    let start,
+      end,
+      node = {
+        type: "JSXElement",
+        openingElement: null,
+        children: null,
+        closingElement: null,
+        start: (start = int32[pos >> 2]),
+        end: (end = int32[(pos >> 2) + 1]),
+        range: [start, end],
+      },
+      closingElement = deserializeOptionBoxJSXClosingElement(pos + 48),
+      openingElement = deserializeJSXOpeningElement(int32[(pos >> 2) + 4]);
+    closingElement === null && (openingElement.selfClosing = true);
+    node.openingElement = openingElement;
+    node.children = deserializeVecJSXChild(pos + 24);
+    node.closingElement = closingElement;
+    return node;
+  },
+  deserializeJSXOpeningElement = (pos) => {
+    let start,
+      end,
+      node = {
+        type: "JSXOpeningElement",
+        name: null,
+        attributes: null,
+        selfClosing: false,
+        start: (start = int32[pos >> 2]),
+        end: (end = int32[(pos >> 2) + 1]),
+        range: [start, end],
+      };
+    node.name = deserializeJSXElementName(pos + 16);
+    node.attributes = deserializeVecJSXAttributeItem(pos + 40);
+    return node;
+  },
+  deserializeJSXClosingElement = (pos) => {
+    let start,
+      end,
+      node = {
+        type: "JSXClosingElement",
+        name: null,
+        start: (start = int32[pos >> 2]),
+        end: (end = int32[(pos >> 2) + 1]),
+        range: [start, end],
+      };
+    node.name = deserializeJSXElementName(pos + 16);
+    return node;
+  },
+  deserializeJSXFragment = (pos) => {
+    let start,
+      end,
+      node = {
+        type: "JSXFragment",
+        openingFragment: null,
+        children: null,
+        closingFragment: null,
+        start: (start = int32[pos >> 2]),
+        end: (end = int32[(pos >> 2) + 1]),
+        range: [start, end],
+      };
+    node.openingFragment = deserializeJSXOpeningFragment(pos + 16);
+    node.children = deserializeVecJSXChild(pos + 32);
+    node.closingFragment = deserializeJSXClosingFragment(pos + 56);
+    return node;
+  },
+  deserializeJSXOpeningFragment = (pos) => {
+    let start, end;
+    return {
+      type: "JSXOpeningFragment",
+      attributes: [],
+      selfClosing: false,
+      start: (start = int32[pos >> 2]),
+      end: (end = int32[(pos >> 2) + 1]),
       range: [start, end],
     };
-  node.expression = deserializeStringLiteral(pos + 16);
-  return node;
-}
-
-function deserializeTSNonNullExpression(pos) {
-  let start,
-    end,
-    node = {
-      type: "TSNonNullExpression",
-      expression: null,
-      start: (start = deserializeI32(pos)),
-      end: (end = deserializeI32(pos + 4)),
+  },
+  deserializeJSXClosingFragment = (pos) => {
+    let start, end;
+    return {
+      type: "JSXClosingFragment",
+      start: (start = int32[pos >> 2]),
+      end: (end = int32[(pos >> 2) + 1]),
       range: [start, end],
     };
-  node.expression = deserializeExpression(pos + 16);
-  return node;
-}
-
-function deserializeDecorator(pos) {
-  let start,
-    end,
-    node = {
-      type: "Decorator",
-      expression: null,
-      start: (start = deserializeI32(pos)),
-      end: (end = deserializeI32(pos + 4)),
+  },
+  deserializeJSXElementName = (pos) => {
+    switch (uint8[pos]) {
+      case 0:
+        return deserializeJSXIdentifier(int32[(pos >> 2) + 2]);
+      case 1:
+        let ident = deserializeIdentifierReference(int32[(pos >> 2) + 2]);
+        return {
+          type: "JSXIdentifier",
+          name: ident.name,
+          start: ident.start,
+          end: ident.end,
+          range: ident.range,
+        };
+      case 2:
+        return deserializeJSXNamespacedName(int32[(pos >> 2) + 2]);
+      case 3:
+        return deserializeJSXMemberExpression(int32[(pos >> 2) + 2]);
+      case 4:
+        let thisExpr = deserializeThisExpression(int32[(pos >> 2) + 2]);
+        return {
+          type: "JSXIdentifier",
+          name: "this",
+          start: thisExpr.start,
+          end: thisExpr.end,
+          range: thisExpr.range,
+        };
+      default:
+        return null;
+    }
+  },
+  deserializeJSXNamespacedName = (pos) => {
+    let start,
+      end,
+      node = {
+        type: "JSXNamespacedName",
+        namespace: null,
+        name: null,
+        start: (start = int32[pos >> 2]),
+        end: (end = int32[(pos >> 2) + 1]),
+        range: [start, end],
+      };
+    node.namespace = deserializeJSXIdentifier(pos + 16);
+    node.name = deserializeJSXIdentifier(pos + 48);
+    return node;
+  },
+  deserializeJSXMemberExpression = (pos) => {
+    let start,
+      end,
+      node = {
+        type: "JSXMemberExpression",
+        object: null,
+        property: null,
+        start: (start = int32[pos >> 2]),
+        end: (end = int32[(pos >> 2) + 1]),
+        range: [start, end],
+      };
+    node.object = deserializeJSXMemberExpressionObject(pos + 16);
+    node.property = deserializeJSXIdentifier(pos + 32);
+    return node;
+  },
+  deserializeJSXMemberExpressionObject = (pos) => {
+    switch (uint8[pos]) {
+      case 0:
+        let ident = deserializeIdentifierReference(int32[(pos >> 2) + 2]);
+        return {
+          type: "JSXIdentifier",
+          name: ident.name,
+          start: ident.start,
+          end: ident.end,
+          range: ident.range,
+        };
+      case 1:
+        return deserializeJSXMemberExpression(int32[(pos >> 2) + 2]);
+      case 2:
+        let thisExpr = deserializeThisExpression(int32[(pos >> 2) + 2]);
+        return {
+          type: "JSXIdentifier",
+          name: "this",
+          start: thisExpr.start,
+          end: thisExpr.end,
+          range: thisExpr.range,
+        };
+      default:
+        return null;
+    }
+  },
+  deserializeJSXExpressionContainer = (pos) => {
+    let start,
+      end,
+      node = {
+        type: "JSXExpressionContainer",
+        expression: null,
+        start: (start = int32[pos >> 2]),
+        end: (end = int32[(pos >> 2) + 1]),
+        range: [start, end],
+      };
+    node.expression = deserializeJSXExpression(pos + 16);
+    return node;
+  },
+  deserializeJSXExpression = (pos) => {
+    let payloadPos = int32[(pos >> 2) + 2];
+    switch (uint8[pos]) {
+      case 0:
+        return deserializeBooleanLiteral(payloadPos);
+      case 1:
+        return deserializeNullLiteral(payloadPos);
+      case 2:
+        return deserializeNumericLiteral(payloadPos);
+      case 3:
+        return deserializeBigIntLiteral(payloadPos);
+      case 4:
+        return deserializeRegExpLiteral(payloadPos);
+      case 5:
+        return deserializeStringLiteral(payloadPos);
+      case 6:
+        return deserializeTemplateLiteral(payloadPos);
+      case 7:
+        return deserializeIdentifierReference(payloadPos);
+      case 8:
+        return deserializeSuper(payloadPos);
+      case 9:
+        return deserializeArrayExpression(payloadPos);
+      case 10:
+        return deserializeArrowFunctionExpression(payloadPos);
+      case 11:
+        return deserializeAssignmentExpression(payloadPos);
+      case 12:
+        return deserializeAwaitExpression(payloadPos);
+      case 13:
+        return deserializeBinaryExpression(payloadPos);
+      case 14:
+        return deserializeCallExpression(payloadPos);
+      case 15:
+        return deserializeChainExpression(payloadPos);
+      case 16:
+        return deserializeClass(payloadPos);
+      case 17:
+        return deserializeConditionalExpression(payloadPos);
+      case 18:
+        return deserializeFunction(payloadPos);
+      case 19:
+        return deserializeImportExpression(payloadPos);
+      case 20:
+        return deserializeLogicalExpression(payloadPos);
+      case 21:
+        return deserializeNewExpression(payloadPos);
+      case 22:
+        return deserializeObjectExpression(payloadPos);
+      case 23:
+        return deserializeParenthesizedExpression(payloadPos);
+      case 24:
+        return deserializeSequenceExpression(payloadPos);
+      case 25:
+        return deserializeTaggedTemplateExpression(payloadPos);
+      case 26:
+        return deserializeThisExpression(payloadPos);
+      case 27:
+        return deserializeUnaryExpression(payloadPos);
+      case 28:
+        return deserializeUpdateExpression(payloadPos);
+      case 29:
+        return deserializeYieldExpression(payloadPos);
+      case 30:
+        return deserializePrivateInExpression(payloadPos);
+      case 31:
+        return deserializeImportMeta(payloadPos);
+      case 32:
+        return deserializeNewTarget(payloadPos);
+      case 33:
+        return deserializeJSXElement(payloadPos);
+      case 34:
+        return deserializeJSXFragment(payloadPos);
+      case 35:
+        return deserializeTSAsExpression(payloadPos);
+      case 36:
+        return deserializeTSSatisfiesExpression(payloadPos);
+      case 37:
+        return deserializeTSTypeAssertion(payloadPos);
+      case 38:
+        return deserializeTSNonNullExpression(payloadPos);
+      case 39:
+        return deserializeTSInstantiationExpression(payloadPos);
+      case 40:
+        return deserializeV8IntrinsicExpression(payloadPos);
+      case 48:
+        return deserializeComputedMemberExpression(payloadPos);
+      case 49:
+        return deserializeStaticMemberExpression(payloadPos);
+      case 50:
+        return deserializePrivateFieldExpression(payloadPos);
+      case 64:
+        return deserializeJSXEmptyExpression(payloadPos);
+      default:
+        return null;
+    }
+  },
+  deserializeJSXEmptyExpression = (pos) => {
+    let start, end;
+    return {
+      type: "JSXEmptyExpression",
+      start: (start = int32[pos >> 2]),
+      end: (end = int32[(pos >> 2) + 1]),
       range: [start, end],
     };
-  node.expression = deserializeExpression(pos + 16);
-  return node;
-}
-
-function deserializeTSExportAssignment(pos) {
-  let start,
-    end,
-    node = {
-      type: "TSExportAssignment",
-      expression: null,
-      start: (start = deserializeI32(pos)),
-      end: (end = deserializeI32(pos + 4)),
+  },
+  deserializeJSXAttributeItem = (pos) => {
+    let payloadPos = int32[(pos >> 2) + 2];
+    switch (uint8[pos]) {
+      case 0:
+        return deserializeJSXAttribute(payloadPos);
+      case 1:
+        return deserializeJSXSpreadAttribute(payloadPos);
+      default:
+        return null;
+    }
+  },
+  deserializeJSXAttribute = (pos) => {
+    let start,
+      end,
+      node = {
+        type: "JSXAttribute",
+        name: null,
+        value: null,
+        start: (start = int32[pos >> 2]),
+        end: (end = int32[(pos >> 2) + 1]),
+        range: [start, end],
+      };
+    node.name = deserializeJSXAttributeName(pos + 16);
+    node.value = deserializeOptionJSXAttributeValue(pos + 32);
+    return node;
+  },
+  deserializeJSXSpreadAttribute = (pos) => {
+    let start,
+      end,
+      node = {
+        type: "JSXSpreadAttribute",
+        argument: null,
+        start: (start = int32[pos >> 2]),
+        end: (end = int32[(pos >> 2) + 1]),
+        range: [start, end],
+      };
+    node.argument = deserializeExpression(pos + 16);
+    return node;
+  },
+  deserializeJSXAttributeName = (pos) => {
+    let payloadPos = int32[(pos >> 2) + 2];
+    switch (uint8[pos]) {
+      case 0:
+        return deserializeJSXIdentifier(payloadPos);
+      case 1:
+        return deserializeJSXNamespacedName(payloadPos);
+      default:
+        return null;
+    }
+  },
+  deserializeJSXAttributeValue = (pos) => {
+    let payloadPos = int32[(pos >> 2) + 2];
+    switch (uint8[pos]) {
+      case 0:
+        return deserializeStringLiteral(payloadPos);
+      case 1:
+        return deserializeJSXExpressionContainer(payloadPos);
+      case 2:
+        return deserializeJSXElement(payloadPos);
+      case 3:
+        return deserializeJSXFragment(payloadPos);
+      default:
+        return null;
+    }
+  },
+  deserializeJSXIdentifier = (pos) => {
+    let start,
+      end,
+      nameStrPos = int32[(pos >> 2) + 4],
+      nameStrLen = int32[(pos >> 2) + 6];
+    return {
+      type: "JSXIdentifier",
+      name:
+        nameStrPos >= lastNonAsciiCharEndPos
+          ? sourceTextLatin.substr(nameStrPos - sourceStartPos, nameStrLen)
+          : deserializeStrSlow(nameStrPos, nameStrLen),
+      start: (start = int32[pos >> 2]),
+      end: (end = int32[(pos >> 2) + 1]),
       range: [start, end],
     };
-  node.expression = deserializeExpression(pos + 16);
-  return node;
-}
-
-function deserializeTSNamespaceExportDeclaration(pos) {
-  let start,
-    end,
-    node = {
-      type: "TSNamespaceExportDeclaration",
-      id: null,
-      start: (start = deserializeI32(pos)),
-      end: (end = deserializeI32(pos + 4)),
+  },
+  deserializeJSXChild = (pos) => {
+    let payloadPos = int32[(pos >> 2) + 2];
+    switch (uint8[pos]) {
+      case 0:
+        return deserializeJSXText(payloadPos);
+      case 1:
+        return deserializeJSXElement(payloadPos);
+      case 2:
+        return deserializeJSXFragment(payloadPos);
+      case 3:
+        return deserializeJSXExpressionContainer(payloadPos);
+      case 4:
+        return deserializeJSXSpreadChild(payloadPos);
+      default:
+        return null;
+    }
+  },
+  deserializeJSXSpreadChild = (pos) => {
+    let start,
+      end,
+      node = {
+        type: "JSXSpreadChild",
+        expression: null,
+        start: (start = int32[pos >> 2]),
+        end: (end = int32[(pos >> 2) + 1]),
+        range: [start, end],
+      };
+    node.expression = deserializeExpression(pos + 16);
+    return node;
+  },
+  deserializeJSXText = (pos) => {
+    let start = int32[pos >> 2],
+      end = int32[(pos >> 2) + 1],
+      valueStrPos = int32[(pos >> 2) + 4],
+      valueStrLen = int32[(pos >> 2) + 6];
+    return {
+      type: "JSXText",
+      value:
+        valueStrPos >= lastNonAsciiCharEndPos
+          ? sourceTextLatin.substr(valueStrPos - sourceStartPos, valueStrLen)
+          : deserializeStrSlow(valueStrPos, valueStrLen),
+      raw: int32[(pos >> 2) + 8] === 0 ? null : sourceText.slice(start, end),
+      start,
+      end,
       range: [start, end],
     };
-  node.id = deserializeIdentifierName(pos + 16);
-  return node;
-}
-
-function deserializeTSInstantiationExpression(pos) {
-  let start,
-    end,
-    node = {
-      type: "TSInstantiationExpression",
-      expression: null,
-      typeArguments: null,
-      start: (start = deserializeI32(pos)),
-      end: (end = deserializeI32(pos + 4)),
+  },
+  deserializeTSThisParameter = (pos) => {
+    let start,
+      end,
+      node = {
+        type: "Identifier",
+        decorators: [],
+        name: "this",
+        optional: false,
+        typeAnnotation: null,
+        start: (start = int32[pos >> 2]),
+        end: (end = int32[(pos >> 2) + 1]),
+        range: [start, end],
+      };
+    node.typeAnnotation = deserializeOptionBoxTSTypeAnnotation(pos + 24);
+    return node;
+  },
+  deserializeTSEnumDeclaration = (pos) => {
+    let start,
+      end,
+      node = {
+        type: "TSEnumDeclaration",
+        id: null,
+        body: null,
+        const: uint8[pos + 12] === 1,
+        declare: uint8[pos + 13] === 1,
+        start: (start = int32[pos >> 2]),
+        end: (end = int32[(pos >> 2) + 1]),
+        range: [start, end],
+      };
+    node.id = deserializeBindingIdentifier(pos + 16);
+    node.body = deserializeTSEnumBody(pos + 48);
+    return node;
+  },
+  deserializeTSEnumBody = (pos) => {
+    let start,
+      end,
+      node = {
+        type: "TSEnumBody",
+        members: null,
+        start: (start = int32[pos >> 2]),
+        end: (end = int32[(pos >> 2) + 1]),
+        range: [start, end],
+      };
+    node.members = deserializeVecTSEnumMember(pos + 16);
+    return node;
+  },
+  deserializeTSEnumMember = (pos) => {
+    let start,
+      end,
+      node = {
+        type: "TSEnumMember",
+        id: null,
+        initializer: null,
+        computed: uint8[pos + 16] > 1,
+        start: (start = int32[pos >> 2]),
+        end: (end = int32[(pos >> 2) + 1]),
+        range: [start, end],
+      };
+    node.id = deserializeTSEnumMemberName(pos + 16);
+    node.initializer = deserializeOptionExpression(pos + 32);
+    return node;
+  },
+  deserializeTSEnumMemberName = (pos) => {
+    let payloadPos = int32[(pos >> 2) + 2];
+    switch (uint8[pos]) {
+      case 0:
+        return deserializeIdentifierName(payloadPos);
+      case 1:
+      case 2:
+        return deserializeStringLiteral(payloadPos);
+      case 3:
+        return deserializeTemplateLiteral(payloadPos);
+      default:
+        return null;
+    }
+  },
+  deserializeTSTypeAnnotation = (pos) => {
+    let start,
+      end,
+      node = {
+        type: "TSTypeAnnotation",
+        typeAnnotation: null,
+        start: (start = int32[pos >> 2]),
+        end: (end = int32[(pos >> 2) + 1]),
+        range: [start, end],
+      };
+    node.typeAnnotation = deserializeTSType(pos + 16);
+    return node;
+  },
+  deserializeTSLiteralType = (pos) => {
+    let start,
+      end,
+      node = {
+        type: "TSLiteralType",
+        literal: null,
+        start: (start = int32[pos >> 2]),
+        end: (end = int32[(pos >> 2) + 1]),
+        range: [start, end],
+      };
+    node.literal = deserializeTSLiteral(pos + 16);
+    return node;
+  },
+  deserializeTSLiteral = (pos) => {
+    let payloadPos = int32[(pos >> 2) + 2];
+    switch (uint8[pos]) {
+      case 0:
+        return deserializeBooleanLiteral(payloadPos);
+      case 1:
+        return deserializeNumericLiteral(payloadPos);
+      case 2:
+        return deserializeBigIntLiteral(payloadPos);
+      case 3:
+        return deserializeStringLiteral(payloadPos);
+      case 4:
+        return deserializeTemplateLiteral(payloadPos);
+      case 5:
+        return deserializeUnaryExpression(payloadPos);
+      default:
+        return null;
+    }
+  },
+  deserializeTSType = (pos) => {
+    let payloadPos = int32[(pos >> 2) + 2];
+    switch (uint8[pos]) {
+      case 0:
+        return deserializeTSAnyKeyword(payloadPos);
+      case 1:
+        return deserializeTSBigIntKeyword(payloadPos);
+      case 2:
+        return deserializeTSBooleanKeyword(payloadPos);
+      case 3:
+        return deserializeTSIntrinsicKeyword(payloadPos);
+      case 4:
+        return deserializeTSNeverKeyword(payloadPos);
+      case 5:
+        return deserializeTSNullKeyword(payloadPos);
+      case 6:
+        return deserializeTSNumberKeyword(payloadPos);
+      case 7:
+        return deserializeTSObjectKeyword(payloadPos);
+      case 8:
+        return deserializeTSStringKeyword(payloadPos);
+      case 9:
+        return deserializeTSSymbolKeyword(payloadPos);
+      case 10:
+        return deserializeTSThisType(payloadPos);
+      case 11:
+        return deserializeTSUndefinedKeyword(payloadPos);
+      case 12:
+        return deserializeTSUnknownKeyword(payloadPos);
+      case 13:
+        return deserializeTSVoidKeyword(payloadPos);
+      case 14:
+        return deserializeTSArrayType(payloadPos);
+      case 15:
+        return deserializeTSConditionalType(payloadPos);
+      case 16:
+        return deserializeTSConstructorType(payloadPos);
+      case 17:
+        return deserializeTSFunctionType(payloadPos);
+      case 18:
+        return deserializeTSImportType(payloadPos);
+      case 19:
+        return deserializeTSIndexedAccessType(payloadPos);
+      case 20:
+        return deserializeTSInferType(payloadPos);
+      case 21:
+        return deserializeTSIntersectionType(payloadPos);
+      case 22:
+        return deserializeTSLiteralType(payloadPos);
+      case 23:
+        return deserializeTSMappedType(payloadPos);
+      case 24:
+        return deserializeTSNamedTupleMember(payloadPos);
+      case 26:
+        return deserializeTSTemplateLiteralType(payloadPos);
+      case 27:
+        return deserializeTSTupleType(payloadPos);
+      case 28:
+        return deserializeTSTypeLiteral(payloadPos);
+      case 29:
+        return deserializeTSTypeOperator(payloadPos);
+      case 30:
+        return deserializeTSTypePredicate(payloadPos);
+      case 31:
+        return deserializeTSTypeQuery(payloadPos);
+      case 32:
+        return deserializeTSTypeReference(payloadPos);
+      case 33:
+        return deserializeTSUnionType(payloadPos);
+      case 34:
+        return deserializeTSParenthesizedType(payloadPos);
+      case 35:
+        return deserializeJSDocNullableType(payloadPos);
+      case 36:
+        return deserializeJSDocNonNullableType(payloadPos);
+      case 37:
+        return deserializeJSDocUnknownType(payloadPos);
+      default:
+        return null;
+    }
+  },
+  deserializeTSConditionalType = (pos) => {
+    let start,
+      end,
+      node = {
+        type: "TSConditionalType",
+        checkType: null,
+        extendsType: null,
+        trueType: null,
+        falseType: null,
+        start: (start = int32[pos >> 2]),
+        end: (end = int32[(pos >> 2) + 1]),
+        range: [start, end],
+      };
+    node.checkType = deserializeTSType(pos + 16);
+    node.extendsType = deserializeTSType(pos + 32);
+    node.trueType = deserializeTSType(pos + 48);
+    node.falseType = deserializeTSType(pos + 64);
+    return node;
+  },
+  deserializeTSUnionType = (pos) => {
+    let start,
+      end,
+      node = {
+        type: "TSUnionType",
+        types: null,
+        start: (start = int32[pos >> 2]),
+        end: (end = int32[(pos >> 2) + 1]),
+        range: [start, end],
+      };
+    node.types = deserializeVecTSType(pos + 16);
+    return node;
+  },
+  deserializeTSIntersectionType = (pos) => {
+    let start,
+      end,
+      node = {
+        type: "TSIntersectionType",
+        types: null,
+        start: (start = int32[pos >> 2]),
+        end: (end = int32[(pos >> 2) + 1]),
+        range: [start, end],
+      };
+    node.types = deserializeVecTSType(pos + 16);
+    return node;
+  },
+  deserializeTSParenthesizedType = (pos) => {
+    let node;
+    {
+      let start, end;
+      node = {
+        type: "TSParenthesizedType",
+        typeAnnotation: null,
+        start: (start = int32[pos >> 2]),
+        end: (end = int32[(pos >> 2) + 1]),
+        range: [start, end],
+      };
+      node.typeAnnotation = deserializeTSType(pos + 16);
+    }
+    return node;
+  },
+  deserializeTSTypeOperator = (pos) => {
+    let start,
+      end,
+      node = {
+        type: "TSTypeOperator",
+        operator: deserializeTSTypeOperatorOperator(pos + 12),
+        typeAnnotation: null,
+        start: (start = int32[pos >> 2]),
+        end: (end = int32[(pos >> 2) + 1]),
+        range: [start, end],
+      };
+    node.typeAnnotation = deserializeTSType(pos + 16);
+    return node;
+  },
+  deserializeTSTypeOperatorOperator = (pos) => {
+    switch (uint8[pos]) {
+      case 0:
+        return "keyof";
+      case 1:
+        return "unique";
+      case 2:
+        return "readonly";
+      default:
+        return null;
+    }
+  },
+  deserializeTSArrayType = (pos) => {
+    let start,
+      end,
+      node = {
+        type: "TSArrayType",
+        elementType: null,
+        start: (start = int32[pos >> 2]),
+        end: (end = int32[(pos >> 2) + 1]),
+        range: [start, end],
+      };
+    node.elementType = deserializeTSType(pos + 16);
+    return node;
+  },
+  deserializeTSIndexedAccessType = (pos) => {
+    let start,
+      end,
+      node = {
+        type: "TSIndexedAccessType",
+        objectType: null,
+        indexType: null,
+        start: (start = int32[pos >> 2]),
+        end: (end = int32[(pos >> 2) + 1]),
+        range: [start, end],
+      };
+    node.objectType = deserializeTSType(pos + 16);
+    node.indexType = deserializeTSType(pos + 32);
+    return node;
+  },
+  deserializeTSTupleType = (pos) => {
+    let start,
+      end,
+      node = {
+        type: "TSTupleType",
+        elementTypes: null,
+        start: (start = int32[pos >> 2]),
+        end: (end = int32[(pos >> 2) + 1]),
+        range: [start, end],
+      };
+    node.elementTypes = deserializeVecTSTupleElement(pos + 16);
+    return node;
+  },
+  deserializeTSNamedTupleMember = (pos) => {
+    let start,
+      end,
+      node = {
+        type: "TSNamedTupleMember",
+        label: null,
+        elementType: null,
+        optional: uint8[pos + 12] === 1,
+        start: (start = int32[pos >> 2]),
+        end: (end = int32[(pos >> 2) + 1]),
+        range: [start, end],
+      };
+    node.label = deserializeIdentifierName(pos + 16);
+    node.elementType = deserializeTSTupleElement(pos + 48);
+    return node;
+  },
+  deserializeTSOptionalType = (pos) => {
+    let start,
+      end,
+      node = {
+        type: "TSOptionalType",
+        typeAnnotation: null,
+        start: (start = int32[pos >> 2]),
+        end: (end = int32[(pos >> 2) + 1]),
+        range: [start, end],
+      };
+    node.typeAnnotation = deserializeTSType(pos + 16);
+    return node;
+  },
+  deserializeTSRestType = (pos) => {
+    let start,
+      end,
+      node = {
+        type: "TSRestType",
+        typeAnnotation: null,
+        start: (start = int32[pos >> 2]),
+        end: (end = int32[(pos >> 2) + 1]),
+        range: [start, end],
+      };
+    node.typeAnnotation = deserializeTSType(pos + 16);
+    return node;
+  },
+  deserializeTSTupleElement = (pos) => {
+    let payloadPos = int32[(pos >> 2) + 2];
+    switch (uint8[pos]) {
+      case 0:
+        return deserializeTSAnyKeyword(payloadPos);
+      case 1:
+        return deserializeTSBigIntKeyword(payloadPos);
+      case 2:
+        return deserializeTSBooleanKeyword(payloadPos);
+      case 3:
+        return deserializeTSIntrinsicKeyword(payloadPos);
+      case 4:
+        return deserializeTSNeverKeyword(payloadPos);
+      case 5:
+        return deserializeTSNullKeyword(payloadPos);
+      case 6:
+        return deserializeTSNumberKeyword(payloadPos);
+      case 7:
+        return deserializeTSObjectKeyword(payloadPos);
+      case 8:
+        return deserializeTSStringKeyword(payloadPos);
+      case 9:
+        return deserializeTSSymbolKeyword(payloadPos);
+      case 10:
+        return deserializeTSThisType(payloadPos);
+      case 11:
+        return deserializeTSUndefinedKeyword(payloadPos);
+      case 12:
+        return deserializeTSUnknownKeyword(payloadPos);
+      case 13:
+        return deserializeTSVoidKeyword(payloadPos);
+      case 14:
+        return deserializeTSArrayType(payloadPos);
+      case 15:
+        return deserializeTSConditionalType(payloadPos);
+      case 16:
+        return deserializeTSConstructorType(payloadPos);
+      case 17:
+        return deserializeTSFunctionType(payloadPos);
+      case 18:
+        return deserializeTSImportType(payloadPos);
+      case 19:
+        return deserializeTSIndexedAccessType(payloadPos);
+      case 20:
+        return deserializeTSInferType(payloadPos);
+      case 21:
+        return deserializeTSIntersectionType(payloadPos);
+      case 22:
+        return deserializeTSLiteralType(payloadPos);
+      case 23:
+        return deserializeTSMappedType(payloadPos);
+      case 24:
+        return deserializeTSNamedTupleMember(payloadPos);
+      case 26:
+        return deserializeTSTemplateLiteralType(payloadPos);
+      case 27:
+        return deserializeTSTupleType(payloadPos);
+      case 28:
+        return deserializeTSTypeLiteral(payloadPos);
+      case 29:
+        return deserializeTSTypeOperator(payloadPos);
+      case 30:
+        return deserializeTSTypePredicate(payloadPos);
+      case 31:
+        return deserializeTSTypeQuery(payloadPos);
+      case 32:
+        return deserializeTSTypeReference(payloadPos);
+      case 33:
+        return deserializeTSUnionType(payloadPos);
+      case 34:
+        return deserializeTSParenthesizedType(payloadPos);
+      case 35:
+        return deserializeJSDocNullableType(payloadPos);
+      case 36:
+        return deserializeJSDocNonNullableType(payloadPos);
+      case 37:
+        return deserializeJSDocUnknownType(payloadPos);
+      case 64:
+        return deserializeTSOptionalType(payloadPos);
+      case 65:
+        return deserializeTSRestType(payloadPos);
+      default:
+        return null;
+    }
+  },
+  deserializeTSAnyKeyword = (pos) => {
+    let start, end;
+    return {
+      type: "TSAnyKeyword",
+      start: (start = int32[pos >> 2]),
+      end: (end = int32[(pos >> 2) + 1]),
       range: [start, end],
     };
-  node.expression = deserializeExpression(pos + 16);
-  node.typeArguments = deserializeBoxTSTypeParameterInstantiation(pos + 32);
-  return node;
-}
-
-function deserializeImportOrExportKind(pos) {
-  switch (uint8[pos]) {
-    case 0:
-      return "value";
-    case 1:
-      return "type";
-    default:
-      throw Error(`Unexpected discriminant ${uint8[pos]} for ImportOrExportKind`);
-  }
-}
-
-function deserializeJSDocNullableType(pos) {
-  let start,
-    end,
-    node = {
-      type: "TSJSDocNullableType",
-      typeAnnotation: null,
-      postfix: deserializeBool(pos + 12),
-      start: (start = deserializeI32(pos)),
-      end: (end = deserializeI32(pos + 4)),
+  },
+  deserializeTSStringKeyword = (pos) => {
+    let start, end;
+    return {
+      type: "TSStringKeyword",
+      start: (start = int32[pos >> 2]),
+      end: (end = int32[(pos >> 2) + 1]),
       range: [start, end],
     };
-  node.typeAnnotation = deserializeTSType(pos + 16);
-  return node;
-}
-
-function deserializeJSDocNonNullableType(pos) {
-  let start,
-    end,
-    node = {
-      type: "TSJSDocNonNullableType",
-      typeAnnotation: null,
-      postfix: deserializeBool(pos + 12),
-      start: (start = deserializeI32(pos)),
-      end: (end = deserializeI32(pos + 4)),
+  },
+  deserializeTSBooleanKeyword = (pos) => {
+    let start, end;
+    return {
+      type: "TSBooleanKeyword",
+      start: (start = int32[pos >> 2]),
+      end: (end = int32[(pos >> 2) + 1]),
       range: [start, end],
     };
-  node.typeAnnotation = deserializeTSType(pos + 16);
-  return node;
-}
-
-function deserializeJSDocUnknownType(pos) {
-  let start, end;
-  return {
-    type: "TSJSDocUnknownType",
-    start: (start = deserializeI32(pos)),
-    end: (end = deserializeI32(pos + 4)),
-    range: [start, end],
-  };
-}
-
-function deserializeCommentKind(pos) {
-  switch (uint8[pos]) {
-    case 0:
-      return "Line";
-    case 1:
-    case 2:
-      return "Block";
-    case 3:
-    case 4:
-      return "Line";
-    default:
-      throw Error(`Unexpected discriminant ${uint8[pos]} for CommentKind`);
-  }
-}
-
-function deserializeComment(pos) {
-  let type = deserializeCommentKind(pos + 17),
-    start = deserializeI32(pos),
-    end = deserializeI32(pos + 4),
-    kind = deserializeU8(pos + 17);
-  return {
-    type,
-    value: sourceText.slice(start + (kind < 3 ? 2 : kind), end - (type === "Line" ? 0 : 2)),
-    start,
-    end,
-    range: [start, end],
-  };
-}
-
-function deserializeModuleKind(pos) {
-  switch (uint8[pos]) {
-    case 0:
-      return "script";
-    case 1:
-      return "module";
-    case 3:
-      return "commonjs";
-    default:
-      throw Error(`Unexpected discriminant ${uint8[pos]} for ModuleKind`);
-  }
-}
-
-function deserializeSpan(pos) {
-  return {
-    start: deserializeI32(pos),
-    end: deserializeI32(pos + 4),
-  };
-}
-
-function deserializeNameSpan(pos) {
-  let start, end;
-  return {
-    value: deserializeStr(pos + 8),
-    start: (start = deserializeI32(pos)),
-    end: (end = deserializeI32(pos + 4)),
-    range: [start, end],
-  };
-}
-
-function deserializeImportEntry(pos) {
-  return {
+  },
+  deserializeTSNumberKeyword = (pos) => {
+    let start, end;
+    return {
+      type: "TSNumberKeyword",
+      start: (start = int32[pos >> 2]),
+      end: (end = int32[(pos >> 2) + 1]),
+      range: [start, end],
+    };
+  },
+  deserializeTSNeverKeyword = (pos) => {
+    let start, end;
+    return {
+      type: "TSNeverKeyword",
+      start: (start = int32[pos >> 2]),
+      end: (end = int32[(pos >> 2) + 1]),
+      range: [start, end],
+    };
+  },
+  deserializeTSIntrinsicKeyword = (pos) => {
+    let start, end;
+    return {
+      type: "TSIntrinsicKeyword",
+      start: (start = int32[pos >> 2]),
+      end: (end = int32[(pos >> 2) + 1]),
+      range: [start, end],
+    };
+  },
+  deserializeTSUnknownKeyword = (pos) => {
+    let start, end;
+    return {
+      type: "TSUnknownKeyword",
+      start: (start = int32[pos >> 2]),
+      end: (end = int32[(pos >> 2) + 1]),
+      range: [start, end],
+    };
+  },
+  deserializeTSNullKeyword = (pos) => {
+    let start, end;
+    return {
+      type: "TSNullKeyword",
+      start: (start = int32[pos >> 2]),
+      end: (end = int32[(pos >> 2) + 1]),
+      range: [start, end],
+    };
+  },
+  deserializeTSUndefinedKeyword = (pos) => {
+    let start, end;
+    return {
+      type: "TSUndefinedKeyword",
+      start: (start = int32[pos >> 2]),
+      end: (end = int32[(pos >> 2) + 1]),
+      range: [start, end],
+    };
+  },
+  deserializeTSVoidKeyword = (pos) => {
+    let start, end;
+    return {
+      type: "TSVoidKeyword",
+      start: (start = int32[pos >> 2]),
+      end: (end = int32[(pos >> 2) + 1]),
+      range: [start, end],
+    };
+  },
+  deserializeTSSymbolKeyword = (pos) => {
+    let start, end;
+    return {
+      type: "TSSymbolKeyword",
+      start: (start = int32[pos >> 2]),
+      end: (end = int32[(pos >> 2) + 1]),
+      range: [start, end],
+    };
+  },
+  deserializeTSThisType = (pos) => {
+    let start, end;
+    return {
+      type: "TSThisType",
+      start: (start = int32[pos >> 2]),
+      end: (end = int32[(pos >> 2) + 1]),
+      range: [start, end],
+    };
+  },
+  deserializeTSObjectKeyword = (pos) => {
+    let start, end;
+    return {
+      type: "TSObjectKeyword",
+      start: (start = int32[pos >> 2]),
+      end: (end = int32[(pos >> 2) + 1]),
+      range: [start, end],
+    };
+  },
+  deserializeTSBigIntKeyword = (pos) => {
+    let start, end;
+    return {
+      type: "TSBigIntKeyword",
+      start: (start = int32[pos >> 2]),
+      end: (end = int32[(pos >> 2) + 1]),
+      range: [start, end],
+    };
+  },
+  deserializeTSTypeReference = (pos) => {
+    let start,
+      end,
+      node = {
+        type: "TSTypeReference",
+        typeName: null,
+        typeArguments: null,
+        start: (start = int32[pos >> 2]),
+        end: (end = int32[(pos >> 2) + 1]),
+        range: [start, end],
+      };
+    node.typeName = deserializeTSTypeName(pos + 16);
+    node.typeArguments = deserializeOptionBoxTSTypeParameterInstantiation(pos + 32);
+    return node;
+  },
+  deserializeTSTypeName = (pos) => {
+    let payloadPos = int32[(pos >> 2) + 2];
+    switch (uint8[pos]) {
+      case 0:
+        return deserializeIdentifierReference(payloadPos);
+      case 1:
+        return deserializeTSQualifiedName(payloadPos);
+      case 2:
+        return deserializeThisExpression(payloadPos);
+      default:
+        return null;
+    }
+  },
+  deserializeTSQualifiedName = (pos) => {
+    let start,
+      end,
+      node = {
+        type: "TSQualifiedName",
+        left: null,
+        right: null,
+        start: (start = int32[pos >> 2]),
+        end: (end = int32[(pos >> 2) + 1]),
+        range: [start, end],
+      };
+    node.left = deserializeTSTypeName(pos + 16);
+    node.right = deserializeIdentifierName(pos + 32);
+    return node;
+  },
+  deserializeTSTypeParameterInstantiation = (pos) => {
+    let start,
+      end,
+      node = {
+        type: "TSTypeParameterInstantiation",
+        params: null,
+        start: (start = int32[pos >> 2]),
+        end: (end = int32[(pos >> 2) + 1]),
+        range: [start, end],
+      };
+    node.params = deserializeVecTSType(pos + 16);
+    return node;
+  },
+  deserializeTSTypeParameter = (pos) => {
+    let start,
+      end,
+      node = {
+        type: "TSTypeParameter",
+        name: null,
+        constraint: null,
+        default: null,
+        in: uint8[pos + 12] === 1,
+        out: uint8[pos + 13] === 1,
+        const: uint8[pos + 14] === 1,
+        start: (start = int32[pos >> 2]),
+        end: (end = int32[(pos >> 2) + 1]),
+        range: [start, end],
+      };
+    node.name = deserializeBindingIdentifier(pos + 16);
+    node.constraint = deserializeOptionTSType(pos + 48);
+    node.default = deserializeOptionTSType(pos + 64);
+    return node;
+  },
+  deserializeTSTypeParameterDeclaration = (pos) => {
+    let start,
+      end,
+      node = {
+        type: "TSTypeParameterDeclaration",
+        params: null,
+        start: (start = int32[pos >> 2]),
+        end: (end = int32[(pos >> 2) + 1]),
+        range: [start, end],
+      };
+    node.params = deserializeVecTSTypeParameter(pos + 16);
+    return node;
+  },
+  deserializeTSTypeAliasDeclaration = (pos) => {
+    let start,
+      end,
+      node = {
+        type: "TSTypeAliasDeclaration",
+        id: null,
+        typeParameters: null,
+        typeAnnotation: null,
+        declare: uint8[pos + 72] === 1,
+        start: (start = int32[pos >> 2]),
+        end: (end = int32[(pos >> 2) + 1]),
+        range: [start, end],
+      };
+    node.id = deserializeBindingIdentifier(pos + 16);
+    node.typeParameters = deserializeOptionBoxTSTypeParameterDeclaration(pos + 48);
+    node.typeAnnotation = deserializeTSType(pos + 56);
+    return node;
+  },
+  deserializeTSInterfaceDeclaration = (pos) => {
+    let start,
+      end,
+      node = {
+        type: "TSInterfaceDeclaration",
+        id: null,
+        typeParameters: null,
+        extends: null,
+        body: null,
+        declare: uint8[pos + 88] === 1,
+        start: (start = int32[pos >> 2]),
+        end: (end = int32[(pos >> 2) + 1]),
+        range: [start, end],
+      };
+    node.id = deserializeBindingIdentifier(pos + 16);
+    node.typeParameters = deserializeOptionBoxTSTypeParameterDeclaration(pos + 48);
+    node.extends = deserializeVecTSInterfaceHeritage(pos + 56);
+    node.body = deserializeTSInterfaceBody(int32[(pos >> 2) + 20]);
+    return node;
+  },
+  deserializeTSInterfaceBody = (pos) => {
+    let start,
+      end,
+      node = {
+        type: "TSInterfaceBody",
+        body: null,
+        start: (start = int32[pos >> 2]),
+        end: (end = int32[(pos >> 2) + 1]),
+        range: [start, end],
+      };
+    node.body = deserializeVecTSSignature(pos + 16);
+    return node;
+  },
+  deserializeTSPropertySignature = (pos) => {
+    let start,
+      end,
+      node = {
+        type: "TSPropertySignature",
+        computed: uint8[pos + 16] < 64,
+        optional: uint8[pos + 12] === 1,
+        readonly: uint8[pos + 13] === 1,
+        key: null,
+        typeAnnotation: null,
+        accessibility: null,
+        static: false,
+        start: (start = int32[pos >> 2]),
+        end: (end = int32[(pos >> 2) + 1]),
+        range: [start, end],
+      };
+    node.key = deserializePropertyKey(pos + 16);
+    node.typeAnnotation = deserializeOptionBoxTSTypeAnnotation(pos + 32);
+    return node;
+  },
+  deserializeTSSignature = (pos) => {
+    let payloadPos = int32[(pos >> 2) + 2];
+    switch (uint8[pos]) {
+      case 0:
+        return deserializeTSIndexSignature(payloadPos);
+      case 1:
+        return deserializeTSPropertySignature(payloadPos);
+      case 2:
+        return deserializeTSCallSignatureDeclaration(payloadPos);
+      case 3:
+        return deserializeTSConstructSignatureDeclaration(payloadPos);
+      case 4:
+        return deserializeTSMethodSignature(payloadPos);
+      default:
+        return null;
+    }
+  },
+  deserializeTSIndexSignature = (pos) => {
+    let start,
+      end,
+      node = {
+        type: "TSIndexSignature",
+        parameters: null,
+        typeAnnotation: null,
+        readonly: uint8[pos + 12] === 1,
+        static: uint8[pos + 13] === 1,
+        accessibility: null,
+        start: (start = int32[pos >> 2]),
+        end: (end = int32[(pos >> 2) + 1]),
+        range: [start, end],
+      };
+    node.parameters = [deserializeTSIndexSignatureName(pos + 16)];
+    node.typeAnnotation = deserializeTSTypeAnnotation(int32[(pos >> 2) + 14]);
+    return node;
+  },
+  deserializeTSCallSignatureDeclaration = (pos) => {
+    let start,
+      end,
+      node = {
+        type: "TSCallSignatureDeclaration",
+        typeParameters: null,
+        params: null,
+        returnType: null,
+        start: (start = int32[pos >> 2]),
+        end: (end = int32[(pos >> 2) + 1]),
+        range: [start, end],
+      },
+      params = deserializeFormalParameters(int32[(pos >> 2) + 8]),
+      thisParam = deserializeOptionBoxTSThisParameter(pos + 24);
+    thisParam !== null && params.unshift(thisParam);
+    node.typeParameters = deserializeOptionBoxTSTypeParameterDeclaration(pos + 16);
+    node.params = params;
+    node.returnType = deserializeOptionBoxTSTypeAnnotation(pos + 40);
+    return node;
+  },
+  deserializeTSMethodSignatureKind = (pos) => {
+    switch (uint8[pos]) {
+      case 0:
+        return "method";
+      case 1:
+        return "get";
+      case 2:
+        return "set";
+      default:
+        return null;
+    }
+  },
+  deserializeTSMethodSignature = (pos) => {
+    let start,
+      end,
+      node = {
+        type: "TSMethodSignature",
+        key: null,
+        computed: uint8[pos + 16] < 64,
+        optional: uint8[pos + 64] === 1,
+        kind: deserializeTSMethodSignatureKind(pos + 65),
+        typeParameters: null,
+        params: null,
+        returnType: null,
+        accessibility: null,
+        readonly: false,
+        static: false,
+        start: (start = int32[pos >> 2]),
+        end: (end = int32[(pos >> 2) + 1]),
+        range: [start, end],
+      },
+      params = deserializeFormalParameters(int32[(pos >> 2) + 12]),
+      thisParam = deserializeOptionBoxTSThisParameter(pos + 40);
+    thisParam !== null && params.unshift(thisParam);
+    node.key = deserializePropertyKey(pos + 16);
+    node.typeParameters = deserializeOptionBoxTSTypeParameterDeclaration(pos + 32);
+    node.params = params;
+    node.returnType = deserializeOptionBoxTSTypeAnnotation(pos + 56);
+    return node;
+  },
+  deserializeTSConstructSignatureDeclaration = (pos) => {
+    let start,
+      end,
+      node = {
+        type: "TSConstructSignatureDeclaration",
+        typeParameters: null,
+        params: null,
+        returnType: null,
+        start: (start = int32[pos >> 2]),
+        end: (end = int32[(pos >> 2) + 1]),
+        range: [start, end],
+      };
+    node.typeParameters = deserializeOptionBoxTSTypeParameterDeclaration(pos + 16);
+    node.params = deserializeFormalParameters(int32[(pos >> 2) + 6]);
+    node.returnType = deserializeOptionBoxTSTypeAnnotation(pos + 32);
+    return node;
+  },
+  deserializeTSIndexSignatureName = (pos) => {
+    let start,
+      end,
+      nameStrPos = int32[(pos >> 2) + 4],
+      nameStrLen = int32[(pos >> 2) + 6],
+      node = {
+        type: "Identifier",
+        decorators: [],
+        name:
+          nameStrPos >= lastNonAsciiCharEndPos
+            ? sourceTextLatin.substr(nameStrPos - sourceStartPos, nameStrLen)
+            : deserializeStrSlow(nameStrPos, nameStrLen),
+        optional: false,
+        typeAnnotation: null,
+        start: (start = int32[pos >> 2]),
+        end: (end = int32[(pos >> 2) + 1]),
+        range: [start, end],
+      };
+    node.typeAnnotation = deserializeTSTypeAnnotation(int32[(pos >> 2) + 8]);
+    return node;
+  },
+  deserializeTSInterfaceHeritage = (pos) => {
+    let start,
+      end,
+      node = {
+        type: "TSInterfaceHeritage",
+        expression: null,
+        typeArguments: null,
+        start: (start = int32[pos >> 2]),
+        end: (end = int32[(pos >> 2) + 1]),
+        range: [start, end],
+      },
+      expression = deserializeTSTypeName(pos + 16);
+    if (expression.type === "TSQualifiedName") {
+      let object = expression.left,
+        { right } = expression,
+        start,
+        end,
+        previous = (expression = {
+          type: "MemberExpression",
+          object,
+          property: right,
+          optional: false,
+          computed: false,
+          start: (start = expression.start),
+          end: (end = expression.end),
+          range: [start, end],
+        });
+      for (; object.type === "TSQualifiedName";) {
+        let { left, right } = object;
+        previous = previous.object = {
+          type: "MemberExpression",
+          object: left,
+          property: right,
+          optional: false,
+          computed: false,
+          start: (start = object.start),
+          end: (end = object.end),
+          range: [start, end],
+        };
+        object = left;
+      }
+    }
+    node.expression = expression;
+    node.typeArguments = deserializeOptionBoxTSTypeParameterInstantiation(pos + 32);
+    return node;
+  },
+  deserializeTSTypePredicate = (pos) => {
+    let start,
+      end,
+      node = {
+        type: "TSTypePredicate",
+        parameterName: null,
+        asserts: uint8[pos + 12] === 1,
+        typeAnnotation: null,
+        start: (start = int32[pos >> 2]),
+        end: (end = int32[(pos >> 2) + 1]),
+        range: [start, end],
+      };
+    node.parameterName = deserializeTSTypePredicateName(pos + 16);
+    node.typeAnnotation = deserializeOptionBoxTSTypeAnnotation(pos + 32);
+    return node;
+  },
+  deserializeTSTypePredicateName = (pos) => {
+    let payloadPos = int32[(pos >> 2) + 2];
+    switch (uint8[pos]) {
+      case 0:
+        return deserializeIdentifierName(payloadPos);
+      case 1:
+        return deserializeTSThisType(payloadPos);
+      default:
+        return null;
+    }
+  },
+  deserializeTSExternalModuleDeclaration = (pos) => {
+    let start = int32[pos >> 2],
+      end = int32[(pos >> 2) + 1],
+      declare = uint8[pos + 80] === 1,
+      withClause = deserializeOptionBoxWithClause(pos + 64),
+      body = deserializeOptionBoxTSModuleBlock(pos + 72),
+      node = {
+        type: "TSModuleDeclaration",
+        id: null,
+        ...(withClause !== null && { attributes: withClause.attributes }),
+        ...(body !== null && { body }),
+        kind: "module",
+        declare,
+        global: false,
+        start,
+        end,
+        range: [start, end],
+      };
+    node.id = deserializeStringLiteral(pos + 16);
+    return node;
+  },
+  deserializeTSNamespaceDeclaration = (pos) => {
+    let kind = deserializeTSNamespaceDeclarationKind(pos + 64),
+      start = int32[pos >> 2],
+      end = int32[(pos >> 2) + 1],
+      declare = uint8[pos + 65] === 1,
+      body = deserializeTSNamespaceDeclarationBody(pos + 48),
+      node = {
+        type: "TSModuleDeclaration",
+        id: null,
+        body,
+        kind,
+        declare,
+        global: false,
+        start,
+        end,
+        range: [start, end],
+      },
+      id = deserializeBindingIdentifier(pos + 16);
+    if (body.type === "TSModuleBlock") node.id = id;
+    else {
+      let innerId = body.id;
+      if (innerId.type === "Identifier") {
+        let start, end;
+        node.id = {
+          type: "TSQualifiedName",
+          left: id,
+          right: innerId,
+          start: (start = id.start),
+          end: (end = innerId.end),
+          range: [start, end],
+        };
+      } else {
+        // Replace `left` of innermost `TSQualifiedName` with a nested `TSQualifiedName` with
+        // `id` of this namespace on left, and previous `left` on right.
+        node.id = innerId;
+        let { start } = id;
+        for (;;) {
+          innerId.start = innerId.range[0] = start;
+          if (innerId.left.type === "Identifier") break;
+          innerId = innerId.left;
+        }
+        let end,
+          right = innerId.left;
+        innerId.left = {
+          type: "TSQualifiedName",
+          left: id,
+          right,
+          start,
+          end: (end = right.end),
+          range: [start, end],
+        };
+      }
+      body = body.body;
+      node.body = body;
+    }
+    return node;
+  },
+  deserializeTSNamespaceDeclarationKind = (pos) => {
+    switch (uint8[pos]) {
+      case 0:
+        return "module";
+      case 1:
+        return "namespace";
+      default:
+        return null;
+    }
+  },
+  deserializeTSNamespaceDeclarationBody = (pos) => {
+    let payloadPos = int32[(pos >> 2) + 2];
+    switch (uint8[pos]) {
+      case 0:
+        return deserializeTSNamespaceDeclaration(payloadPos);
+      case 1:
+        return deserializeTSModuleBlock(payloadPos);
+      default:
+        return null;
+    }
+  },
+  deserializeTSGlobalDeclaration = (pos) => {
+    let start,
+      end,
+      node = {
+        type: "TSModuleDeclaration",
+        id: null,
+        body: null,
+        kind: "global",
+        declare: uint8[pos + 88] === 1,
+        global: true,
+        start: (start = int32[pos >> 2]),
+        end: (end = int32[(pos >> 2) + 1]),
+        range: [start, end],
+      },
+      keywordStart,
+      keywordEnd;
+    node.id = {
+      type: "Identifier",
+      name: "global",
+      start: (keywordStart = int32[(pos >> 2) + 4]),
+      end: (keywordEnd = int32[(pos >> 2) + 5]),
+      range: [keywordStart, keywordEnd],
+    };
+    node.body = deserializeTSModuleBlock(pos + 24);
+    return node;
+  },
+  deserializeTSModuleBlock = (pos) => {
+    let start,
+      end,
+      node = {
+        type: "TSModuleBlock",
+        body: null,
+        start: (start = int32[pos >> 2]),
+        end: (end = int32[(pos >> 2) + 1]),
+        range: [start, end],
+      };
+    node.body =
+      int32[(pos >> 2) + 6] === 0
+        ? deserializeVecStatement(pos + 40)
+        : deserializeVecStatement(pos + 40, deserializeVecDirective(pos + 16));
+    return node;
+  },
+  deserializeTSTypeLiteral = (pos) => {
+    let start,
+      end,
+      node = {
+        type: "TSTypeLiteral",
+        members: null,
+        start: (start = int32[pos >> 2]),
+        end: (end = int32[(pos >> 2) + 1]),
+        range: [start, end],
+      };
+    node.members = deserializeVecTSSignature(pos + 16);
+    return node;
+  },
+  deserializeTSInferType = (pos) => {
+    let start,
+      end,
+      node = {
+        type: "TSInferType",
+        typeParameter: null,
+        start: (start = int32[pos >> 2]),
+        end: (end = int32[(pos >> 2) + 1]),
+        range: [start, end],
+      };
+    node.typeParameter = deserializeTSTypeParameter(int32[(pos >> 2) + 4]);
+    return node;
+  },
+  deserializeTSTypeQuery = (pos) => {
+    let start,
+      end,
+      node = {
+        type: "TSTypeQuery",
+        exprName: null,
+        typeArguments: null,
+        start: (start = int32[pos >> 2]),
+        end: (end = int32[(pos >> 2) + 1]),
+        range: [start, end],
+      };
+    node.exprName = deserializeTSTypeQueryExprName(pos + 16);
+    node.typeArguments = deserializeOptionBoxTSTypeParameterInstantiation(pos + 32);
+    return node;
+  },
+  deserializeTSTypeQueryExprName = (pos) => {
+    let payloadPos = int32[(pos >> 2) + 2];
+    switch (uint8[pos]) {
+      case 0:
+        return deserializeIdentifierReference(payloadPos);
+      case 1:
+        return deserializeTSQualifiedName(payloadPos);
+      case 2:
+        return deserializeThisExpression(payloadPos);
+      case 3:
+        return deserializeTSImportType(payloadPos);
+      default:
+        return null;
+    }
+  },
+  deserializeTSImportType = (pos) => {
+    let start,
+      end,
+      node = {
+        type: "TSImportType",
+        source: null,
+        options: null,
+        qualifier: null,
+        typeArguments: null,
+        start: (start = int32[pos >> 2]),
+        end: (end = int32[(pos >> 2) + 1]),
+        range: [start, end],
+      };
+    node.source = deserializeStringLiteral(pos + 16);
+    node.options = deserializeOptionBoxObjectExpression(pos + 64);
+    node.qualifier = deserializeOptionTSImportTypeQualifier(pos + 72);
+    node.typeArguments = deserializeOptionBoxTSTypeParameterInstantiation(pos + 88);
+    return node;
+  },
+  deserializeTSImportTypeQualifier = (pos) => {
+    let payloadPos = int32[(pos >> 2) + 2];
+    switch (uint8[pos]) {
+      case 0:
+        return deserializeIdentifierName(payloadPos);
+      case 1:
+        return deserializeTSImportTypeQualifiedName(payloadPos);
+      default:
+        return null;
+    }
+  },
+  deserializeTSImportTypeQualifiedName = (pos) => {
+    let start,
+      end,
+      node = {
+        type: "TSQualifiedName",
+        left: null,
+        right: null,
+        start: (start = int32[pos >> 2]),
+        end: (end = int32[(pos >> 2) + 1]),
+        range: [start, end],
+      };
+    node.left = deserializeTSImportTypeQualifier(pos + 16);
+    node.right = deserializeIdentifierName(pos + 32);
+    return node;
+  },
+  deserializeTSFunctionType = (pos) => {
+    let start,
+      end,
+      node = {
+        type: "TSFunctionType",
+        typeParameters: null,
+        params: null,
+        returnType: null,
+        start: (start = int32[pos >> 2]),
+        end: (end = int32[(pos >> 2) + 1]),
+        range: [start, end],
+      },
+      params = deserializeFormalParameters(int32[(pos >> 2) + 8]),
+      thisParam = deserializeOptionBoxTSThisParameter(pos + 24);
+    thisParam !== null && params.unshift(thisParam);
+    node.typeParameters = deserializeOptionBoxTSTypeParameterDeclaration(pos + 16);
+    node.params = params;
+    node.returnType = deserializeTSTypeAnnotation(int32[(pos >> 2) + 10]);
+    return node;
+  },
+  deserializeTSConstructorType = (pos) => {
+    let start,
+      end,
+      node = {
+        type: "TSConstructorType",
+        abstract: uint8[pos + 40] === 1,
+        typeParameters: null,
+        params: null,
+        returnType: null,
+        start: (start = int32[pos >> 2]),
+        end: (end = int32[(pos >> 2) + 1]),
+        range: [start, end],
+      };
+    node.typeParameters = deserializeOptionBoxTSTypeParameterDeclaration(pos + 16);
+    node.params = deserializeFormalParameters(int32[(pos >> 2) + 6]);
+    node.returnType = deserializeTSTypeAnnotation(int32[(pos >> 2) + 8]);
+    return node;
+  },
+  deserializeTSMappedType = (pos) => {
+    let start,
+      end,
+      node = {
+        type: "TSMappedType",
+        key: null,
+        constraint: null,
+        nameType: null,
+        typeAnnotation: null,
+        optional: null,
+        readonly: deserializeOptionTSMappedTypeModifierOperator(pos + 97),
+        start: (start = int32[pos >> 2]),
+        end: (end = int32[(pos >> 2) + 1]),
+        range: [start, end],
+      },
+      optional = deserializeOptionTSMappedTypeModifierOperator(pos + 96);
+    optional === null && (optional = false);
+    node.key = deserializeBindingIdentifier(pos + 16);
+    node.constraint = deserializeTSType(pos + 48);
+    node.nameType = deserializeOptionTSType(pos + 64);
+    node.typeAnnotation = deserializeOptionTSType(pos + 80);
+    node.optional = optional;
+    return node;
+  },
+  deserializeTSMappedTypeModifierOperator = (pos) => {
+    switch (uint8[pos]) {
+      case 0:
+        return true;
+      case 1:
+        return "+";
+      case 2:
+        return "-";
+      default:
+        return null;
+    }
+  },
+  deserializeTSTemplateLiteralType = (pos) => {
+    let start,
+      end,
+      node = {
+        type: "TSTemplateLiteralType",
+        quasis: null,
+        types: null,
+        start: (start = int32[pos >> 2]),
+        end: (end = int32[(pos >> 2) + 1]),
+        range: [start, end],
+      };
+    node.quasis = deserializeVecTemplateElement(pos + 16);
+    node.types = deserializeVecTSType(pos + 40);
+    return node;
+  },
+  deserializeTSAsExpression = (pos) => {
+    let start,
+      end,
+      node = {
+        type: "TSAsExpression",
+        expression: null,
+        typeAnnotation: null,
+        start: (start = int32[pos >> 2]),
+        end: (end = int32[(pos >> 2) + 1]),
+        range: [start, end],
+      };
+    node.expression = deserializeExpression(pos + 16);
+    node.typeAnnotation = deserializeTSType(pos + 32);
+    return node;
+  },
+  deserializeTSSatisfiesExpression = (pos) => {
+    let start,
+      end,
+      node = {
+        type: "TSSatisfiesExpression",
+        expression: null,
+        typeAnnotation: null,
+        start: (start = int32[pos >> 2]),
+        end: (end = int32[(pos >> 2) + 1]),
+        range: [start, end],
+      };
+    node.expression = deserializeExpression(pos + 16);
+    node.typeAnnotation = deserializeTSType(pos + 32);
+    return node;
+  },
+  deserializeTSTypeAssertion = (pos) => {
+    let start,
+      end,
+      node = {
+        type: "TSTypeAssertion",
+        typeAnnotation: null,
+        expression: null,
+        start: (start = int32[pos >> 2]),
+        end: (end = int32[(pos >> 2) + 1]),
+        range: [start, end],
+      };
+    node.typeAnnotation = deserializeTSType(pos + 16);
+    node.expression = deserializeExpression(pos + 32);
+    return node;
+  },
+  deserializeTSImportEqualsDeclaration = (pos) => {
+    let start,
+      end,
+      node = {
+        type: "TSImportEqualsDeclaration",
+        id: null,
+        moduleReference: null,
+        importKind: deserializeImportOrExportKind(pos + 12),
+        start: (start = int32[pos >> 2]),
+        end: (end = int32[(pos >> 2) + 1]),
+        range: [start, end],
+      };
+    node.id = deserializeBindingIdentifier(pos + 16);
+    node.moduleReference = deserializeTSModuleReference(pos + 48);
+    return node;
+  },
+  deserializeTSModuleReference = (pos) => {
+    let payloadPos = int32[(pos >> 2) + 2];
+    switch (uint8[pos]) {
+      case 0:
+        return deserializeTSExternalModuleReference(payloadPos);
+      case 1:
+        return deserializeIdentifierReference(payloadPos);
+      case 2:
+        return deserializeTSQualifiedName(payloadPos);
+      default:
+        return null;
+    }
+  },
+  deserializeTSExternalModuleReference = (pos) => {
+    let start,
+      end,
+      node = {
+        type: "TSExternalModuleReference",
+        expression: null,
+        start: (start = int32[pos >> 2]),
+        end: (end = int32[(pos >> 2) + 1]),
+        range: [start, end],
+      };
+    node.expression = deserializeStringLiteral(pos + 16);
+    return node;
+  },
+  deserializeTSNonNullExpression = (pos) => {
+    let start,
+      end,
+      node = {
+        type: "TSNonNullExpression",
+        expression: null,
+        start: (start = int32[pos >> 2]),
+        end: (end = int32[(pos >> 2) + 1]),
+        range: [start, end],
+      };
+    node.expression = deserializeExpression(pos + 16);
+    return node;
+  },
+  deserializeDecorator = (pos) => {
+    let start,
+      end,
+      node = {
+        type: "Decorator",
+        expression: null,
+        start: (start = int32[pos >> 2]),
+        end: (end = int32[(pos >> 2) + 1]),
+        range: [start, end],
+      };
+    node.expression = deserializeExpression(pos + 16);
+    return node;
+  },
+  deserializeTSExportAssignment = (pos) => {
+    let start,
+      end,
+      node = {
+        type: "TSExportAssignment",
+        expression: null,
+        start: (start = int32[pos >> 2]),
+        end: (end = int32[(pos >> 2) + 1]),
+        range: [start, end],
+      };
+    node.expression = deserializeExpression(pos + 16);
+    return node;
+  },
+  deserializeTSNamespaceExportDeclaration = (pos) => {
+    let start,
+      end,
+      node = {
+        type: "TSNamespaceExportDeclaration",
+        id: null,
+        start: (start = int32[pos >> 2]),
+        end: (end = int32[(pos >> 2) + 1]),
+        range: [start, end],
+      };
+    node.id = deserializeIdentifierName(pos + 16);
+    return node;
+  },
+  deserializeTSInstantiationExpression = (pos) => {
+    let start,
+      end,
+      node = {
+        type: "TSInstantiationExpression",
+        expression: null,
+        typeArguments: null,
+        start: (start = int32[pos >> 2]),
+        end: (end = int32[(pos >> 2) + 1]),
+        range: [start, end],
+      };
+    node.expression = deserializeExpression(pos + 16);
+    node.typeArguments = deserializeTSTypeParameterInstantiation(int32[(pos >> 2) + 8]);
+    return node;
+  },
+  deserializeImportOrExportKind = (pos) => {
+    switch (uint8[pos]) {
+      case 0:
+        return "value";
+      case 1:
+        return "type";
+      default:
+        return null;
+    }
+  },
+  deserializeJSDocNullableType = (pos) => {
+    let start,
+      end,
+      node = {
+        type: "TSJSDocNullableType",
+        typeAnnotation: null,
+        postfix: uint8[pos + 12] === 1,
+        start: (start = int32[pos >> 2]),
+        end: (end = int32[(pos >> 2) + 1]),
+        range: [start, end],
+      };
+    node.typeAnnotation = deserializeTSType(pos + 16);
+    return node;
+  },
+  deserializeJSDocNonNullableType = (pos) => {
+    let start,
+      end,
+      node = {
+        type: "TSJSDocNonNullableType",
+        typeAnnotation: null,
+        postfix: uint8[pos + 12] === 1,
+        start: (start = int32[pos >> 2]),
+        end: (end = int32[(pos >> 2) + 1]),
+        range: [start, end],
+      };
+    node.typeAnnotation = deserializeTSType(pos + 16);
+    return node;
+  },
+  deserializeJSDocUnknownType = (pos) => {
+    let start, end;
+    return {
+      type: "TSJSDocUnknownType",
+      start: (start = int32[pos >> 2]),
+      end: (end = int32[(pos >> 2) + 1]),
+      range: [start, end],
+    };
+  },
+  deserializeCommentKind = (pos) => {
+    switch (uint8[pos]) {
+      case 0:
+        return "Line";
+      case 1:
+      case 2:
+        return "Block";
+      case 3:
+      case 4:
+        return "Line";
+      default:
+        return null;
+    }
+  },
+  deserializeComment = (pos) => {
+    let type = deserializeCommentKind(pos + 17),
+      start = int32[pos >> 2],
+      end = int32[(pos >> 2) + 1],
+      kind = uint8[pos + 17];
+    return {
+      type,
+      value: sourceText.slice(start + (kind < 3 ? 2 : kind), end - (type === "Line" ? 0 : 2)),
+      start,
+      end,
+      range: [start, end],
+    };
+  },
+  deserializeModuleKind = (pos) => {
+    switch (uint8[pos]) {
+      case 0:
+        return "script";
+      case 1:
+        return "module";
+      case 3:
+        return "commonjs";
+      default:
+        return null;
+    }
+  },
+  deserializeSpan = (pos) => ({
+    start: int32[pos >> 2],
+    end: int32[(pos >> 2) + 1],
+  }),
+  deserializeNameSpan = (pos) => {
+    let start,
+      end,
+      valueStrPos = int32[(pos >> 2) + 2],
+      valueStrLen = int32[(pos >> 2) + 4];
+    return {
+      value:
+        valueStrPos >= lastNonAsciiCharEndPos
+          ? sourceTextLatin.substr(valueStrPos - sourceStartPos, valueStrLen)
+          : deserializeStrSlow(valueStrPos, valueStrLen),
+      start: (start = int32[pos >> 2]),
+      end: (end = int32[(pos >> 2) + 1]),
+      range: [start, end],
+    };
+  },
+  deserializeImportEntry = (pos) => ({
     importName: deserializeImportImportName(pos + 32),
     localName: deserializeNameSpan(pos + 64),
-    isType: deserializeBool(pos + 88),
-  };
-}
-
-function deserializeImportImportName(pos) {
-  switch (uint8[pos]) {
-    case 0:
-      var nameSpan = deserializeNameSpan(pos + 8);
-      return {
-        kind: "Name",
-        name: nameSpan.value,
-        start: nameSpan.start,
-        end: nameSpan.end,
-        range: nameSpan.range,
-      };
-    case 1:
-      return {
-        kind: "NamespaceObject",
-        name: null,
-        start: null,
-        end: null,
-        range: [null, null],
-      };
-    case 2:
-      var { start, end } = deserializeSpan(pos + 8);
-      return {
-        kind: "Default",
-        name: null,
-        start,
-        end,
-        range: [start, end],
-      };
-    case 3:
-      var { start, end } = deserializeSpan(pos + 8);
-      return {
-        kind: "Source",
-        name: null,
-        start,
-        end,
-        range: [start, end],
-      };
-    default:
-      throw Error(`Unexpected discriminant ${uint8[pos]} for ImportImportName`);
-  }
-}
-
-function deserializeExportEntry(pos) {
-  let start, end;
-  return {
-    moduleRequest: deserializeOptionNameSpan(pos + 16),
-    importName: deserializeExportImportName(pos + 40),
-    exportName: deserializeExportExportName(pos + 72),
-    localName: deserializeExportLocalName(pos + 104),
-    isType: deserializeBool(pos + 136),
-    start: (start = deserializeI32(pos)),
-    end: (end = deserializeI32(pos + 4)),
-    range: [start, end],
-  };
-}
-
-function deserializeExportImportName(pos) {
-  switch (uint8[pos]) {
-    case 0:
-      var nameSpan = deserializeNameSpan(pos + 8);
-      return {
-        kind: "Name",
-        name: nameSpan.value,
-        start: nameSpan.start,
-        end: nameSpan.end,
-        range: nameSpan.range,
-      };
-    case 1:
-      return {
-        kind: "All",
-        name: null,
-        start: null,
-        end: null,
-        range: [null, null],
-      };
-    case 2:
-      return {
-        kind: "AllButDefault",
-        name: null,
-        start: null,
-        end: null,
-        range: [null, null],
-      };
-    case 3:
-      return {
-        kind: "None",
-        name: null,
-        start: null,
-        end: null,
-        range: [null, null],
-      };
-    case 4:
-      var { start, end } = deserializeSpan(pos + 8);
-      return {
-        kind: "Source",
-        name: null,
-        start,
-        end,
-        range: [start, end],
-      };
-    default:
-      throw Error(`Unexpected discriminant ${uint8[pos]} for ExportImportName`);
-  }
-}
-
-function deserializeExportExportName(pos) {
-  switch (uint8[pos]) {
-    case 0:
-      var nameSpan = deserializeNameSpan(pos + 8);
-      return {
-        kind: "Name",
-        name: nameSpan.value,
-        start: nameSpan.start,
-        end: nameSpan.end,
-        range: nameSpan.range,
-      };
-    case 1:
-      var { start, end } = deserializeSpan(pos + 8);
-      return {
-        kind: "Default",
-        name: null,
-        start,
-        end,
-        range: [start, end],
-      };
-    case 2:
-      return {
-        kind: "None",
-        name: null,
-        start: null,
-        end: null,
-        range: [null, null],
-      };
-    default:
-      throw Error(`Unexpected discriminant ${uint8[pos]} for ExportExportName`);
-  }
-}
-
-function deserializeExportLocalName(pos) {
-  switch (uint8[pos]) {
-    case 0:
-      var nameSpan = deserializeNameSpan(pos + 8);
-      return {
-        kind: "Name",
-        name: nameSpan.value,
-        start: nameSpan.start,
-        end: nameSpan.end,
-        range: nameSpan.range,
-      };
-    case 1:
-      var nameSpan = deserializeNameSpan(pos + 8);
-      return {
-        kind: "Default",
-        name: nameSpan.value,
-        start: nameSpan.start,
-        end: nameSpan.end,
-        range: nameSpan.range,
-      };
-    case 2:
-      return {
-        kind: "None",
-        name: null,
-        start: null,
-        end: null,
-        range: [null, null],
-      };
-    default:
-      throw Error(`Unexpected discriminant ${uint8[pos]} for ExportLocalName`);
-  }
-}
-
-function deserializeDynamicImport(pos) {
-  let start, end;
-  return {
-    moduleRequest: deserializeSpan(pos + 8),
-    start: (start = deserializeI32(pos)),
-    end: (end = deserializeI32(pos + 4)),
-    range: [start, end],
-  };
-}
-
-function deserializeAssignmentOperator(pos) {
-  switch (uint8[pos]) {
-    case 0:
-      return "=";
-    case 1:
-      return "+=";
-    case 2:
-      return "-=";
-    case 3:
-      return "*=";
-    case 4:
-      return "/=";
-    case 5:
-      return "%=";
-    case 6:
-      return "**=";
-    case 7:
-      return "<<=";
-    case 8:
-      return ">>=";
-    case 9:
-      return ">>>=";
-    case 10:
-      return "|=";
-    case 11:
-      return "^=";
-    case 12:
-      return "&=";
-    case 13:
-      return "||=";
-    case 14:
-      return "&&=";
-    case 15:
-      return "??=";
-    default:
-      throw Error(`Unexpected discriminant ${uint8[pos]} for AssignmentOperator`);
-  }
-}
-
-function deserializeBinaryOperator(pos) {
-  switch (uint8[pos]) {
-    case 0:
-      return "==";
-    case 1:
-      return "!=";
-    case 2:
-      return "===";
-    case 3:
-      return "!==";
-    case 4:
-      return "<";
-    case 5:
-      return "<=";
-    case 6:
-      return ">";
-    case 7:
-      return ">=";
-    case 8:
-      return "+";
-    case 9:
-      return "-";
-    case 10:
-      return "*";
-    case 11:
-      return "/";
-    case 12:
-      return "%";
-    case 13:
-      return "**";
-    case 14:
-      return "<<";
-    case 15:
-      return ">>";
-    case 16:
-      return ">>>";
-    case 17:
-      return "|";
-    case 18:
-      return "^";
-    case 19:
-      return "&";
-    case 20:
-      return "in";
-    case 21:
-      return "instanceof";
-    default:
-      throw Error(`Unexpected discriminant ${uint8[pos]} for BinaryOperator`);
-  }
-}
-
-function deserializeLogicalOperator(pos) {
-  switch (uint8[pos]) {
-    case 0:
-      return "||";
-    case 1:
-      return "&&";
-    case 2:
-      return "??";
-    default:
-      throw Error(`Unexpected discriminant ${uint8[pos]} for LogicalOperator`);
-  }
-}
-
-function deserializeUnaryOperator(pos) {
-  switch (uint8[pos]) {
-    case 0:
-      return "+";
-    case 1:
-      return "-";
-    case 2:
-      return "!";
-    case 3:
-      return "~";
-    case 4:
-      return "typeof";
-    case 5:
-      return "void";
-    case 6:
-      return "delete";
-    default:
-      throw Error(`Unexpected discriminant ${uint8[pos]} for UnaryOperator`);
-  }
-}
-
-function deserializeUpdateOperator(pos) {
-  switch (uint8[pos]) {
-    case 0:
-      return "++";
-    case 1:
-      return "--";
-    default:
-      throw Error(`Unexpected discriminant ${uint8[pos]} for UpdateOperator`);
-  }
-}
-
-function deserializeRawTransferData(pos) {
-  return {
+    isType: uint8[pos + 88] === 1,
+  }),
+  deserializeImportImportName = (pos) => {
+    switch (uint8[pos]) {
+      case 0:
+        var nameSpan = deserializeNameSpan(pos + 8);
+        return {
+          kind: "Name",
+          name: nameSpan.value,
+          start: nameSpan.start,
+          end: nameSpan.end,
+          range: nameSpan.range,
+        };
+      case 1:
+        return {
+          kind: "NamespaceObject",
+          name: null,
+          start: null,
+          end: null,
+          range: [null, null],
+        };
+      case 2:
+        var { start, end } = deserializeSpan(pos + 8);
+        return {
+          kind: "Default",
+          name: null,
+          start,
+          end,
+          range: [start, end],
+        };
+      case 3:
+        var { start, end } = deserializeSpan(pos + 8);
+        return {
+          kind: "Source",
+          name: null,
+          start,
+          end,
+          range: [start, end],
+        };
+      default:
+        return null;
+    }
+  },
+  deserializeExportEntry = (pos) => {
+    let start, end;
+    return {
+      moduleRequest: deserializeOptionNameSpan(pos + 16),
+      importName: deserializeExportImportName(pos + 40),
+      exportName: deserializeExportExportName(pos + 72),
+      localName: deserializeExportLocalName(pos + 104),
+      isType: uint8[pos + 136] === 1,
+      start: (start = int32[pos >> 2]),
+      end: (end = int32[(pos >> 2) + 1]),
+      range: [start, end],
+    };
+  },
+  deserializeExportImportName = (pos) => {
+    switch (uint8[pos]) {
+      case 0:
+        var nameSpan = deserializeNameSpan(pos + 8);
+        return {
+          kind: "Name",
+          name: nameSpan.value,
+          start: nameSpan.start,
+          end: nameSpan.end,
+          range: nameSpan.range,
+        };
+      case 1:
+        return {
+          kind: "All",
+          name: null,
+          start: null,
+          end: null,
+          range: [null, null],
+        };
+      case 2:
+        return {
+          kind: "AllButDefault",
+          name: null,
+          start: null,
+          end: null,
+          range: [null, null],
+        };
+      case 3:
+        return {
+          kind: "None",
+          name: null,
+          start: null,
+          end: null,
+          range: [null, null],
+        };
+      case 4:
+        var { start, end } = deserializeSpan(pos + 8);
+        return {
+          kind: "Source",
+          name: null,
+          start,
+          end,
+          range: [start, end],
+        };
+      default:
+        return null;
+    }
+  },
+  deserializeExportExportName = (pos) => {
+    switch (uint8[pos]) {
+      case 0:
+        var nameSpan = deserializeNameSpan(pos + 8);
+        return {
+          kind: "Name",
+          name: nameSpan.value,
+          start: nameSpan.start,
+          end: nameSpan.end,
+          range: nameSpan.range,
+        };
+      case 1:
+        var { start, end } = deserializeSpan(pos + 8);
+        return {
+          kind: "Default",
+          name: null,
+          start,
+          end,
+          range: [start, end],
+        };
+      case 2:
+        return {
+          kind: "None",
+          name: null,
+          start: null,
+          end: null,
+          range: [null, null],
+        };
+      default:
+        return null;
+    }
+  },
+  deserializeExportLocalName = (pos) => {
+    switch (uint8[pos]) {
+      case 0:
+        var nameSpan = deserializeNameSpan(pos + 8);
+        return {
+          kind: "Name",
+          name: nameSpan.value,
+          start: nameSpan.start,
+          end: nameSpan.end,
+          range: nameSpan.range,
+        };
+      case 1:
+        var nameSpan = deserializeNameSpan(pos + 8);
+        return {
+          kind: "Default",
+          name: nameSpan.value,
+          start: nameSpan.start,
+          end: nameSpan.end,
+          range: nameSpan.range,
+        };
+      case 2:
+        return {
+          kind: "None",
+          name: null,
+          start: null,
+          end: null,
+          range: [null, null],
+        };
+      default:
+        return null;
+    }
+  },
+  deserializeDynamicImport = (pos) => {
+    let start, end;
+    return {
+      moduleRequest: deserializeSpan(pos + 8),
+      start: (start = int32[pos >> 2]),
+      end: (end = int32[(pos >> 2) + 1]),
+      range: [start, end],
+    };
+  },
+  deserializeAssignmentOperator = (pos) => {
+    switch (uint8[pos]) {
+      case 0:
+        return "=";
+      case 1:
+        return "+=";
+      case 2:
+        return "-=";
+      case 3:
+        return "*=";
+      case 4:
+        return "/=";
+      case 5:
+        return "%=";
+      case 6:
+        return "**=";
+      case 7:
+        return "<<=";
+      case 8:
+        return ">>=";
+      case 9:
+        return ">>>=";
+      case 10:
+        return "|=";
+      case 11:
+        return "^=";
+      case 12:
+        return "&=";
+      case 13:
+        return "||=";
+      case 14:
+        return "&&=";
+      case 15:
+        return "??=";
+      default:
+        return null;
+    }
+  },
+  deserializeBinaryOperator = (pos) => {
+    switch (uint8[pos]) {
+      case 0:
+        return "==";
+      case 1:
+        return "!=";
+      case 2:
+        return "===";
+      case 3:
+        return "!==";
+      case 4:
+        return "<";
+      case 5:
+        return "<=";
+      case 6:
+        return ">";
+      case 7:
+        return ">=";
+      case 8:
+        return "+";
+      case 9:
+        return "-";
+      case 10:
+        return "*";
+      case 11:
+        return "/";
+      case 12:
+        return "%";
+      case 13:
+        return "**";
+      case 14:
+        return "<<";
+      case 15:
+        return ">>";
+      case 16:
+        return ">>>";
+      case 17:
+        return "|";
+      case 18:
+        return "^";
+      case 19:
+        return "&";
+      case 20:
+        return "in";
+      case 21:
+        return "instanceof";
+      default:
+        return null;
+    }
+  },
+  deserializeLogicalOperator = (pos) => {
+    switch (uint8[pos]) {
+      case 0:
+        return "||";
+      case 1:
+        return "&&";
+      case 2:
+        return "??";
+      default:
+        return null;
+    }
+  },
+  deserializeUnaryOperator = (pos) => {
+    switch (uint8[pos]) {
+      case 0:
+        return "+";
+      case 1:
+        return "-";
+      case 2:
+        return "!";
+      case 3:
+        return "~";
+      case 4:
+        return "typeof";
+      case 5:
+        return "void";
+      case 6:
+        return "delete";
+      default:
+        return null;
+    }
+  },
+  deserializeUpdateOperator = (pos) => {
+    switch (uint8[pos]) {
+      case 0:
+        return "++";
+      case 1:
+        return "--";
+      default:
+        return null;
+    }
+  },
+  deserializeRawTransferData = (pos) => ({
     program: deserializeProgram(pos),
-    comments: deserializeVecComment(pos + 144),
-    module: deserializeEcmaScriptModule(pos + 168),
-    errors: deserializeVecError(pos + 272),
-  };
-}
-
-function deserializeError(pos) {
-  return {
-    severity: deserializeErrorSeverity(pos + 72),
-    message: deserializeStr(pos),
-    labels: deserializeVecErrorLabel(pos + 16),
-    helpMessage: deserializeOptionStr(pos + 40),
-    codeframe: deserializeStr(pos + 56),
-  };
-}
-
-function deserializeErrorSeverity(pos) {
-  switch (uint8[pos]) {
-    case 0:
-      return "Error";
-    case 1:
-      return "Warning";
-    case 2:
-      return "Advice";
-    default:
-      throw Error(`Unexpected discriminant ${uint8[pos]} for ErrorSeverity`);
-  }
-}
-
-function deserializeErrorLabel(pos) {
-  let start, end;
-  return {
-    message: deserializeOptionStr(pos + 8),
-    start: (start = deserializeI32(pos)),
-    end: (end = deserializeI32(pos + 4)),
-    range: [start, end],
-  };
-}
-
-function deserializeEcmaScriptModule(pos) {
-  return {
-    hasModuleSyntax: deserializeBool(pos + 96),
+    comments: deserializeVecComment(pos + 152),
+    module: deserializeEcmaScriptModule(pos + 176),
+    errors: deserializeVecError(pos + 280),
+  }),
+  deserializeError = (pos) => {
+    let messageStrPos = int32[pos >> 2],
+      messageStrLen = int32[(pos >> 2) + 2],
+      codeframeStrPos = int32[(pos >> 2) + 14],
+      codeframeStrLen = int32[(pos >> 2) + 16];
+    return {
+      severity: deserializeErrorSeverity(pos + 80),
+      message:
+        messageStrPos >= lastNonAsciiCharEndPos
+          ? sourceTextLatin.substr(messageStrPos - sourceStartPos, messageStrLen)
+          : deserializeStrSlow(messageStrPos, messageStrLen),
+      labels: deserializeVecErrorLabel(pos + 16),
+      helpMessage: deserializeOptionStr(pos + 40),
+      codeframe:
+        codeframeStrPos >= lastNonAsciiCharEndPos
+          ? sourceTextLatin.substr(codeframeStrPos - sourceStartPos, codeframeStrLen)
+          : deserializeStrSlow(codeframeStrPos, codeframeStrLen),
+      code: deserializeOptionBoxErrorCode(pos + 72),
+    };
+  },
+  deserializeErrorCode = (pos) => ({
+    scope: deserializeOptionStr(pos),
+    name: deserializeOptionStr(pos + 16),
+  }),
+  deserializeErrorSeverity = (pos) => {
+    switch (uint8[pos]) {
+      case 0:
+        return "Error";
+      case 1:
+        return "Warning";
+      case 2:
+        return "Advice";
+      default:
+        return null;
+    }
+  },
+  deserializeErrorLabel = (pos) => {
+    let start, end;
+    return {
+      message: deserializeOptionStr(pos + 8),
+      start: (start = int32[pos >> 2]),
+      end: (end = int32[(pos >> 2) + 1]),
+      range: [start, end],
+    };
+  },
+  deserializeEcmaScriptModule = (pos) => ({
+    hasModuleSyntax: uint8[pos + 96] === 1,
     staticImports: deserializeVecStaticImport(pos),
     staticExports: deserializeVecStaticExport(pos + 24),
     dynamicImports: deserializeVecDynamicImport(pos + 48),
     importMetas: deserializeVecSpan(pos + 72),
+  }),
+  deserializeStaticImport = (pos) => {
+    let start, end;
+    return {
+      moduleRequest: deserializeNameSpan(pos + 8),
+      entries: deserializeVecImportEntry(pos + 32),
+      start: (start = int32[pos >> 2]),
+      end: (end = int32[(pos >> 2) + 1]),
+      range: [start, end],
+    };
+  },
+  deserializeStaticExport = (pos) => {
+    let start, end;
+    return {
+      entries: deserializeVecExportEntry(pos + 8),
+      start: (start = int32[pos >> 2]),
+      end: (end = int32[(pos >> 2) + 1]),
+      range: [start, end],
+    };
   };
-}
 
-function deserializeStaticImport(pos) {
-  let start, end;
-  return {
-    moduleRequest: deserializeNameSpan(pos + 8),
-    entries: deserializeVecImportEntry(pos + 32),
-    start: (start = deserializeI32(pos)),
-    end: (end = deserializeI32(pos + 4)),
-    range: [start, end],
-  };
-}
-
-function deserializeStaticExport(pos) {
-  let start, end;
-  return {
-    entries: deserializeVecExportEntry(pos + 8),
-    start: (start = deserializeI32(pos)),
-    end: (end = deserializeI32(pos + 4)),
-    range: [start, end],
-  };
-}
-
-function deserializeStr(pos) {
-  let pos32 = pos >> 2,
-    len = int32[pos32 + 2];
-  if (len === 0) return "";
-  pos = int32[pos32];
+function deserializeStrSlow(pos, len) {
   let end = pos + len,
     isInSourceRegion = pos >= sourceStartPos;
   if (isInSourceRegion && end <= firstNonAsciiPos)
     return sourceTextLatin.substr(pos - sourceStartPos, len);
+  if (len === 0) return "";
   // Use `utf8Slice` for strings longer than 64 bytes
   if (len > 64) return utf8Slice.call(uint8, pos, end);
   // If string is in source region, use slice of `sourceTextLatin` if all ASCII
   if (isInSourceRegion) {
-    // Check if all bytes are ASCII, use `utf8Slice` if not
-    for (let i = pos; i < end; i++) if (uint8[i] >= 128) return utf8Slice.call(uint8, pos, end);
+    // Check if all bytes are ASCII, use `utf8Slice` if not.
+    //
+    // Check 16 bytes at a time. Read blocks of 4 `int32`s, starting with the aligned `int32`
+    // which contains the first byte of the string. The blocks can include up to 3 bytes before
+    // the string, and up to 15 bytes after it, so a non-ASCII byte just outside the string
+    // produces a false positive. Non-ASCII characters are rare, and a false positive only causes
+    // an unnecessary call to `utf8Slice`, not an incorrect result. So checking 16 bytes at a time
+    // is a net win, despite occasional false positives.
+    //
+    // The reads stay within the source text, and memory just before and after it which has been
+    // written to, so they can't touch uncommitted memory:
+    //
+    // - Start of source text is aligned on 64 (`SOURCE_ALIGNMENT`), or source text is a section
+    //   of a larger source text whose start is (e.g. source text after a BOM, or a `<script>`
+    //   section of a Vue file). So the bytes before the start of the source text, back to
+    //   a multiple of 4, are part of the larger source text.
+    //
+    // - The source text (or the larger source text containing it) is followed by 64 bytes
+    //   of zero padding (`SOURCE_PADDING`). So the 15 bytes after the end of the source text
+    //   are part of the larger source text, or of the padding. Zero padding can't produce
+    //   a false positive.
+    //
+    // Combine the `int32`s with `|`, and check for non-ASCII bytes once at the end.
+    // That's cheaper than checking each block, and non-ASCII strings are rare,
+    // so exiting the loop early would rarely gain anything.
+    //
+    // `len` is not 0 (checked above), so string covers at least 1 `int32`.
+    let endPos32 = (end + 3) >> 2,
+      pos32 = pos >> 2,
+      bits = 0;
+    do bits |= int32[pos32] | int32[pos32 + 1] | int32[pos32 + 2] | int32[pos32 + 3];
+    while ((pos32 += 4) < endPos32);
+    if (bits & 0x80808080) return utf8Slice.call(uint8, pos, end);
     // String is all ASCII, so slice from `sourceTextLatin`
     return sourceTextLatin.substr(pos - sourceStartPos, len);
   }
   // String is not in source region - use `fromCharCode.apply` with a temp array of correct length.
-  // Copy bytes into temp array.
+  // Copy bytes into temp array, and combine them with `|` to check for non-ASCII bytes once at the end.
   // If any byte is non-ASCII, use `utf8Slice`.
-  let arr = stringDecodeArrays[len];
-  for (let i = 0; i < len; i++) {
-    let b = uint8[pos + i];
-    if (b >= 128) return utf8Slice.call(uint8, pos, end);
-    arr[i] = b;
-  }
+  //
+  // This loop is byte-by-byte, because strings outside source text contain arbitrary AST data
+  // or uninitialized bytes before/after them, so false positives are far more likely.
+  //
+  // `len` is not 0 (checked above), so string has at least 1 byte.
+  let arr = stringDecodeArrays[len],
+    i = 0,
+    bits = 0;
+  do bits |= arr[i] = uint8[pos + i];
+  while (++i < len);
+  if (bits >= 128) return utf8Slice.call(uint8, pos, end);
   // Call `fromCharCode` with temp array
   return fromCharCode.apply(null, arr);
 }
 
-function deserializeVecComment(pos, arr = []) {
-  let pos32 = pos >> 2;
-  pos = int32[pos32];
-  let endPos = pos + int32[pos32 + 2] * 24;
-  for (; pos !== endPos;) {
-    arr.push(deserializeComment(pos));
-    pos += 24;
-  }
-  return arr;
-}
+const deserializeStr = (pos) => {
+    let pos32 = pos >> 2,
+      len = int32[pos32 + 2];
+    pos = int32[pos32];
+    // String which starts at or after end of last non-ASCII character in source text
+    // is within source text, and all ASCII. So slice it from `sourceTextLatin`.
+    if (pos >= lastNonAsciiCharEndPos) return sourceTextLatin.substr(pos - sourceStartPos, len);
+    return deserializeStrSlow(pos, len);
+  },
+  deserializeVecComment = (pos) => {
+    let pos32 = pos >> 2,
+      len = int32[pos32 + 2];
+    if (len === 0) return [];
+    pos = int32[pos32];
+    let arr = Array(len);
+    for (let i = 0; i < len; i++) {
+      arr[i] = deserializeComment(pos);
+      pos += 24;
+    }
+    return arr;
+  },
+  deserializeOptionHashbang = (pos) =>
+    int32[(pos >> 2) + 4] === 0 ? null : deserializeHashbang(pos),
+  deserializeVecDirective = (pos) => {
+    let pos32 = pos >> 2,
+      len = int32[pos32 + 2];
+    if (len === 0) return [];
+    pos = int32[pos32];
+    let arr = Array(len);
+    for (let i = 0; i < len; i++) {
+      arr[i] = deserializeDirective(pos);
+      pos += 80;
+    }
+    return arr;
+  },
+  deserializeVecStatement = (pos, arr) => {
+    let pos32 = pos >> 2,
+      len = int32[pos32 + 2];
+    if (len === 0) return arr === void 0 ? [] : arr;
+    pos = int32[pos32];
+    let i = 0;
+    if (arr === void 0 || arr.length === 0) arr = Array(len);
+    else {
+      i = arr.length;
+      arr.length = i + len;
+    }
+    let end = i + len;
+    for (; i < end; i++) {
+      arr[i] = deserializeStatement(pos);
+      pos += 16;
+    }
+    return arr;
+  },
+  deserializeVecArrayExpressionElement = (pos) => {
+    let pos32 = pos >> 2,
+      len = int32[pos32 + 2];
+    if (len === 0) return [];
+    pos = int32[pos32];
+    let arr = Array(len);
+    for (let i = 0; i < len; i++) {
+      arr[i] = deserializeArrayExpressionElement(pos);
+      pos += 16;
+    }
+    return arr;
+  },
+  deserializeVecObjectPropertyKind = (pos) => {
+    let pos32 = pos >> 2,
+      len = int32[pos32 + 2];
+    if (len === 0) return [];
+    pos = int32[pos32];
+    let arr = Array(len);
+    for (let i = 0; i < len; i++) {
+      arr[i] = deserializeObjectPropertyKind(pos);
+      pos += 16;
+    }
+    return arr;
+  },
+  deserializeVecTemplateElement = (pos) => {
+    let pos32 = pos >> 2,
+      len = int32[pos32 + 2];
+    if (len === 0) return [];
+    pos = int32[pos32];
+    let arr = Array(len);
+    for (let i = 0; i < len; i++) {
+      arr[i] = deserializeTemplateElement(pos);
+      pos += 48;
+    }
+    return arr;
+  },
+  deserializeVecExpression = (pos) => {
+    let pos32 = pos >> 2,
+      len = int32[pos32 + 2];
+    if (len === 0) return [];
+    pos = int32[pos32];
+    let arr = Array(len);
+    for (let i = 0; i < len; i++) {
+      arr[i] = deserializeExpression(pos);
+      pos += 16;
+    }
+    return arr;
+  },
+  deserializeOptionBoxTSTypeParameterInstantiation = (pos) =>
+    int32[pos >> 2] === 0 ? null : deserializeTSTypeParameterInstantiation(int32[pos >> 2]);
 
-function deserializeOptionHashbang(pos) {
-  return int32[(pos >> 2) + 4] === 0 && int32[(pos >> 2) + 5] === 0
-    ? null
-    : deserializeHashbang(pos);
-}
-
-function deserializeVecDirective(pos, arr = []) {
-  let pos32 = pos >> 2;
-  pos = int32[pos32];
-  let endPos = pos + int32[pos32 + 2] * 80;
-  for (; pos !== endPos;) {
-    arr.push(deserializeDirective(pos));
-    pos += 80;
-  }
-  return arr;
-}
-
-function deserializeVecStatement(pos, arr = []) {
-  let pos32 = pos >> 2;
-  pos = int32[pos32];
-  let endPos = pos + (int32[pos32 + 2] << 4);
-  for (; pos !== endPos;) {
-    arr.push(deserializeStatement(pos));
-    pos += 16;
-  }
-  return arr;
-}
-
-function deserializeBoxBooleanLiteral(pos) {
-  return deserializeBooleanLiteral(int32[pos >> 2]);
-}
-
-function deserializeBoxNullLiteral(pos) {
-  return deserializeNullLiteral(int32[pos >> 2]);
-}
-
-function deserializeBoxNumericLiteral(pos) {
-  return deserializeNumericLiteral(int32[pos >> 2]);
-}
-
-function deserializeBoxBigIntLiteral(pos) {
-  return deserializeBigIntLiteral(int32[pos >> 2]);
-}
-
-function deserializeBoxRegExpLiteral(pos) {
-  return deserializeRegExpLiteral(int32[pos >> 2]);
-}
-
-function deserializeBoxStringLiteral(pos) {
-  return deserializeStringLiteral(int32[pos >> 2]);
-}
-
-function deserializeBoxTemplateLiteral(pos) {
-  return deserializeTemplateLiteral(int32[pos >> 2]);
-}
-
-function deserializeBoxIdentifierReference(pos) {
-  return deserializeIdentifierReference(int32[pos >> 2]);
-}
-
-function deserializeBoxSuper(pos) {
-  return deserializeSuper(int32[pos >> 2]);
-}
-
-function deserializeBoxArrayExpression(pos) {
-  return deserializeArrayExpression(int32[pos >> 2]);
-}
-
-function deserializeBoxArrowFunctionExpression(pos) {
-  return deserializeArrowFunctionExpression(int32[pos >> 2]);
-}
-
-function deserializeBoxAssignmentExpression(pos) {
-  return deserializeAssignmentExpression(int32[pos >> 2]);
-}
-
-function deserializeBoxAwaitExpression(pos) {
-  return deserializeAwaitExpression(int32[pos >> 2]);
-}
-
-function deserializeBoxBinaryExpression(pos) {
-  return deserializeBinaryExpression(int32[pos >> 2]);
-}
-
-function deserializeBoxCallExpression(pos) {
-  return deserializeCallExpression(int32[pos >> 2]);
-}
-
-function deserializeBoxChainExpression(pos) {
-  return deserializeChainExpression(int32[pos >> 2]);
-}
-
-function deserializeBoxClass(pos) {
-  return deserializeClass(int32[pos >> 2]);
-}
-
-function deserializeBoxConditionalExpression(pos) {
-  return deserializeConditionalExpression(int32[pos >> 2]);
-}
-
-function deserializeBoxFunction(pos) {
-  return deserializeFunction(int32[pos >> 2]);
-}
-
-function deserializeBoxImportExpression(pos) {
-  return deserializeImportExpression(int32[pos >> 2]);
-}
-
-function deserializeBoxLogicalExpression(pos) {
-  return deserializeLogicalExpression(int32[pos >> 2]);
-}
-
-function deserializeBoxNewExpression(pos) {
-  return deserializeNewExpression(int32[pos >> 2]);
-}
-
-function deserializeBoxObjectExpression(pos) {
-  return deserializeObjectExpression(int32[pos >> 2]);
-}
-
-function deserializeBoxParenthesizedExpression(pos) {
-  return deserializeParenthesizedExpression(int32[pos >> 2]);
-}
-
-function deserializeBoxSequenceExpression(pos) {
-  return deserializeSequenceExpression(int32[pos >> 2]);
-}
-
-function deserializeBoxTaggedTemplateExpression(pos) {
-  return deserializeTaggedTemplateExpression(int32[pos >> 2]);
-}
-
-function deserializeBoxThisExpression(pos) {
-  return deserializeThisExpression(int32[pos >> 2]);
-}
-
-function deserializeBoxUnaryExpression(pos) {
-  return deserializeUnaryExpression(int32[pos >> 2]);
-}
-
-function deserializeBoxUpdateExpression(pos) {
-  return deserializeUpdateExpression(int32[pos >> 2]);
-}
-
-function deserializeBoxYieldExpression(pos) {
-  return deserializeYieldExpression(int32[pos >> 2]);
-}
-
-function deserializeBoxPrivateInExpression(pos) {
-  return deserializePrivateInExpression(int32[pos >> 2]);
-}
-
-function deserializeBoxImportMeta(pos) {
-  return deserializeImportMeta(int32[pos >> 2]);
-}
-
-function deserializeBoxNewTarget(pos) {
-  return deserializeNewTarget(int32[pos >> 2]);
-}
-
-function deserializeBoxJSXElement(pos) {
-  return deserializeJSXElement(int32[pos >> 2]);
-}
-
-function deserializeBoxJSXFragment(pos) {
-  return deserializeJSXFragment(int32[pos >> 2]);
-}
-
-function deserializeBoxTSAsExpression(pos) {
-  return deserializeTSAsExpression(int32[pos >> 2]);
-}
-
-function deserializeBoxTSSatisfiesExpression(pos) {
-  return deserializeTSSatisfiesExpression(int32[pos >> 2]);
-}
-
-function deserializeBoxTSTypeAssertion(pos) {
-  return deserializeTSTypeAssertion(int32[pos >> 2]);
-}
-
-function deserializeBoxTSNonNullExpression(pos) {
-  return deserializeTSNonNullExpression(int32[pos >> 2]);
-}
-
-function deserializeBoxTSInstantiationExpression(pos) {
-  return deserializeTSInstantiationExpression(int32[pos >> 2]);
-}
-
-function deserializeBoxV8IntrinsicExpression(pos) {
-  return deserializeV8IntrinsicExpression(int32[pos >> 2]);
-}
-
-function deserializeVecArrayExpressionElement(pos, arr = []) {
-  let pos32 = pos >> 2;
-  pos = int32[pos32];
-  let endPos = pos + (int32[pos32 + 2] << 4);
-  for (; pos !== endPos;) {
-    arr.push(deserializeArrayExpressionElement(pos));
-    pos += 16;
-  }
-  return arr;
-}
-
-function deserializeBoxSpreadElement(pos) {
-  return deserializeSpreadElement(int32[pos >> 2]);
-}
-
-function deserializeBoxElision(pos) {
-  return deserializeElision(int32[pos >> 2]);
-}
-
-function deserializeVecObjectPropertyKind(pos, arr = []) {
-  let pos32 = pos >> 2;
-  pos = int32[pos32];
-  let endPos = pos + (int32[pos32 + 2] << 4);
-  for (; pos !== endPos;) {
-    arr.push(deserializeObjectPropertyKind(pos));
-    pos += 16;
-  }
-  return arr;
-}
-
-function deserializeBoxObjectProperty(pos) {
-  return deserializeObjectProperty(int32[pos >> 2]);
-}
-
-function deserializeBoxObjectMethodProperty(pos) {
-  return deserializeObjectMethodProperty(int32[pos >> 2]);
-}
-
-function deserializeBool(pos) {
-  return uint8[pos] === 1;
-}
-
-function deserializeBoxIdentifierName(pos) {
-  return deserializeIdentifierName(int32[pos >> 2]);
-}
-
-function deserializeBoxPrivateIdentifier(pos) {
-  return deserializePrivateIdentifier(int32[pos >> 2]);
-}
-
-function deserializeVecTemplateElement(pos, arr = []) {
-  let pos32 = pos >> 2;
-  pos = int32[pos32];
-  let endPos = pos + int32[pos32 + 2] * 48;
-  for (; pos !== endPos;) {
-    arr.push(deserializeTemplateElement(pos));
-    pos += 48;
-  }
-  return arr;
-}
-
-function deserializeVecExpression(pos, arr = []) {
-  let pos32 = pos >> 2;
-  pos = int32[pos32];
-  let endPos = pos + (int32[pos32 + 2] << 4);
-  for (; pos !== endPos;) {
-    arr.push(deserializeExpression(pos));
-    pos += 16;
-  }
-  return arr;
-}
-
-function deserializeBoxTSTypeParameterInstantiation(pos) {
-  return deserializeTSTypeParameterInstantiation(int32[pos >> 2]);
-}
-
-function deserializeOptionBoxTSTypeParameterInstantiation(pos) {
-  return int32[pos >> 2] === 0 && int32[(pos >> 2) + 1] === 0
-    ? null
-    : deserializeBoxTSTypeParameterInstantiation(pos);
-}
-
-function deserializeJSStr(pos) {
-  if (uint8[pos + 12] === 0) return deserializeStr(pos);
+function deserializeJSStrSlow(pos, strPos, strLen) {
+  if (uint8[pos + 12] === 0) return deserializeStrSlow(strPos, strLen);
   let buffer = uint8,
     pos32 = pos >> 2,
     len = int32[pos32 + 2];
@@ -5673,991 +5402,415 @@ function deserializeJSStr(pos) {
   return out;
 }
 
-function deserializeOptionJSStr(pos) {
-  return uint8[pos + 12] === 2 ? null : deserializeJSStr(pos);
-}
-
-function deserializeBoxComputedMemberExpression(pos) {
-  return deserializeComputedMemberExpression(int32[pos >> 2]);
-}
-
-function deserializeBoxStaticMemberExpression(pos) {
-  return deserializeStaticMemberExpression(int32[pos >> 2]);
-}
-
-function deserializeBoxPrivateFieldExpression(pos) {
-  return deserializePrivateFieldExpression(int32[pos >> 2]);
-}
-
-function deserializeVecArgument(pos, arr = []) {
-  let pos32 = pos >> 2;
-  pos = int32[pos32];
-  let endPos = pos + (int32[pos32 + 2] << 4);
-  for (; pos !== endPos;) {
-    arr.push(deserializeArgument(pos));
-    pos += 16;
-  }
-  return arr;
-}
-
-function deserializeBoxArrayAssignmentTarget(pos) {
-  return deserializeArrayAssignmentTarget(int32[pos >> 2]);
-}
-
-function deserializeBoxObjectAssignmentTarget(pos) {
-  return deserializeObjectAssignmentTarget(int32[pos >> 2]);
-}
-
-function deserializeOptionAssignmentTargetMaybeDefault(pos) {
-  return uint8[pos] === 255 ? null : deserializeAssignmentTargetMaybeDefault(pos);
-}
-
-function deserializeVecOptionAssignmentTargetMaybeDefault(pos, arr = []) {
-  let pos32 = pos >> 2;
-  pos = int32[pos32];
-  let endPos = pos + (int32[pos32 + 2] << 4);
-  for (; pos !== endPos;) {
-    arr.push(deserializeOptionAssignmentTargetMaybeDefault(pos));
-    pos += 16;
-  }
-  return arr;
-}
-
-function deserializeBoxAssignmentTargetRest(pos) {
-  return deserializeAssignmentTargetRest(int32[pos >> 2]);
-}
-
-function deserializeOptionBoxAssignmentTargetRest(pos) {
-  return int32[pos >> 2] === 0 && int32[(pos >> 2) + 1] === 0
-    ? null
-    : deserializeBoxAssignmentTargetRest(pos);
-}
-
-function deserializeVecAssignmentTargetProperty(pos, arr = []) {
-  let pos32 = pos >> 2;
-  pos = int32[pos32];
-  let endPos = pos + (int32[pos32 + 2] << 4);
-  for (; pos !== endPos;) {
-    arr.push(deserializeAssignmentTargetProperty(pos));
-    pos += 16;
-  }
-  return arr;
-}
-
-function deserializeBoxAssignmentTargetWithDefault(pos) {
-  return deserializeAssignmentTargetWithDefault(int32[pos >> 2]);
-}
-
-function deserializeBoxAssignmentTargetPropertyIdentifier(pos) {
-  return deserializeAssignmentTargetPropertyIdentifier(int32[pos >> 2]);
-}
-
-function deserializeBoxAssignmentTargetPropertyProperty(pos) {
-  return deserializeAssignmentTargetPropertyProperty(int32[pos >> 2]);
-}
-
-function deserializeOptionExpression(pos) {
-  return uint8[pos] === 255 ? null : deserializeExpression(pos);
-}
-
-function deserializeBoxBlockStatement(pos) {
-  return deserializeBlockStatement(int32[pos >> 2]);
-}
-
-function deserializeBoxBreakStatement(pos) {
-  return deserializeBreakStatement(int32[pos >> 2]);
-}
-
-function deserializeBoxContinueStatement(pos) {
-  return deserializeContinueStatement(int32[pos >> 2]);
-}
-
-function deserializeBoxDebuggerStatement(pos) {
-  return deserializeDebuggerStatement(int32[pos >> 2]);
-}
-
-function deserializeBoxDoWhileStatement(pos) {
-  return deserializeDoWhileStatement(int32[pos >> 2]);
-}
-
-function deserializeBoxEmptyStatement(pos) {
-  return deserializeEmptyStatement(int32[pos >> 2]);
-}
-
-function deserializeBoxExpressionStatement(pos) {
-  return deserializeExpressionStatement(int32[pos >> 2]);
-}
-
-function deserializeBoxForInStatement(pos) {
-  return deserializeForInStatement(int32[pos >> 2]);
-}
-
-function deserializeBoxForOfStatement(pos) {
-  return deserializeForOfStatement(int32[pos >> 2]);
-}
-
-function deserializeBoxForStatement(pos) {
-  return deserializeForStatement(int32[pos >> 2]);
-}
-
-function deserializeBoxIfStatement(pos) {
-  return deserializeIfStatement(int32[pos >> 2]);
-}
-
-function deserializeBoxLabeledStatement(pos) {
-  return deserializeLabeledStatement(int32[pos >> 2]);
-}
-
-function deserializeBoxReturnStatement(pos) {
-  return deserializeReturnStatement(int32[pos >> 2]);
-}
-
-function deserializeBoxSwitchStatement(pos) {
-  return deserializeSwitchStatement(int32[pos >> 2]);
-}
-
-function deserializeBoxThrowStatement(pos) {
-  return deserializeThrowStatement(int32[pos >> 2]);
-}
-
-function deserializeBoxTryStatement(pos) {
-  return deserializeTryStatement(int32[pos >> 2]);
-}
-
-function deserializeBoxWhileStatement(pos) {
-  return deserializeWhileStatement(int32[pos >> 2]);
-}
-
-function deserializeBoxWithStatement(pos) {
-  return deserializeWithStatement(int32[pos >> 2]);
-}
-
-function deserializeBoxVariableDeclaration(pos) {
-  return deserializeVariableDeclaration(int32[pos >> 2]);
-}
-
-function deserializeBoxTSTypeAliasDeclaration(pos) {
-  return deserializeTSTypeAliasDeclaration(int32[pos >> 2]);
-}
-
-function deserializeBoxTSInterfaceDeclaration(pos) {
-  return deserializeTSInterfaceDeclaration(int32[pos >> 2]);
-}
-
-function deserializeBoxTSEnumDeclaration(pos) {
-  return deserializeTSEnumDeclaration(int32[pos >> 2]);
-}
-
-function deserializeBoxTSExternalModuleDeclaration(pos) {
-  return deserializeTSExternalModuleDeclaration(int32[pos >> 2]);
-}
-
-function deserializeBoxTSNamespaceDeclaration(pos) {
-  return deserializeTSNamespaceDeclaration(int32[pos >> 2]);
-}
-
-function deserializeBoxTSGlobalDeclaration(pos) {
-  return deserializeTSGlobalDeclaration(int32[pos >> 2]);
-}
-
-function deserializeBoxTSImportEqualsDeclaration(pos) {
-  return deserializeTSImportEqualsDeclaration(int32[pos >> 2]);
-}
-
-function deserializeVecVariableDeclarator(pos, arr = []) {
-  let pos32 = pos >> 2;
-  pos = int32[pos32];
-  let endPos = pos + int32[pos32 + 2] * 56;
-  for (; pos !== endPos;) {
-    arr.push(deserializeVariableDeclarator(pos));
-    pos += 56;
-  }
-  return arr;
-}
-
-function deserializeBoxTSTypeAnnotation(pos) {
-  return deserializeTSTypeAnnotation(int32[pos >> 2]);
-}
-
-function deserializeOptionBoxTSTypeAnnotation(pos) {
-  return int32[pos >> 2] === 0 && int32[(pos >> 2) + 1] === 0
-    ? null
-    : deserializeBoxTSTypeAnnotation(pos);
-}
-
-function deserializeOptionStatement(pos) {
-  return uint8[pos] === 255 ? null : deserializeStatement(pos);
-}
-
-function deserializeOptionForStatementInit(pos) {
-  return uint8[pos] === 255 ? null : deserializeForStatementInit(pos);
-}
-
-function deserializeOptionLabelIdentifier(pos) {
-  return int32[(pos >> 2) + 4] === 0 && int32[(pos >> 2) + 5] === 0
-    ? null
-    : deserializeLabelIdentifier(pos);
-}
-
-function deserializeVecSwitchCase(pos, arr = []) {
-  let pos32 = pos >> 2;
-  pos = int32[pos32];
-  let endPos = pos + int32[pos32 + 2] * 56;
-  for (; pos !== endPos;) {
-    arr.push(deserializeSwitchCase(pos));
-    pos += 56;
-  }
-  return arr;
-}
-
-function deserializeBoxCatchClause(pos) {
-  return deserializeCatchClause(int32[pos >> 2]);
-}
-
-function deserializeOptionBoxCatchClause(pos) {
-  return int32[pos >> 2] === 0 && int32[(pos >> 2) + 1] === 0
-    ? null
-    : deserializeBoxCatchClause(pos);
-}
-
-function deserializeOptionBoxBlockStatement(pos) {
-  return int32[pos >> 2] === 0 && int32[(pos >> 2) + 1] === 0
-    ? null
-    : deserializeBoxBlockStatement(pos);
-}
-
-function deserializeOptionCatchParameter(pos) {
-  return uint8[pos + 16] === 255 ? null : deserializeCatchParameter(pos);
-}
-
-function deserializeBoxBindingIdentifier(pos) {
-  return deserializeBindingIdentifier(int32[pos >> 2]);
-}
-
-function deserializeBoxObjectPattern(pos) {
-  return deserializeObjectPattern(int32[pos >> 2]);
-}
-
-function deserializeBoxArrayPattern(pos) {
-  return deserializeArrayPattern(int32[pos >> 2]);
-}
-
-function deserializeBoxAssignmentPattern(pos) {
-  return deserializeAssignmentPattern(int32[pos >> 2]);
-}
-
-function deserializeVecBindingProperty(pos, arr = []) {
-  let pos32 = pos >> 2;
-  pos = int32[pos32];
-  let endPos = pos + int32[pos32 + 2] * 48;
-  for (; pos !== endPos;) {
-    arr.push(deserializeBindingProperty(pos));
-    pos += 48;
-  }
-  return arr;
-}
-
-function deserializeBoxBindingRestElement(pos) {
-  return deserializeBindingRestElement(int32[pos >> 2]);
-}
-
-function deserializeOptionBoxBindingRestElement(pos) {
-  return int32[pos >> 2] === 0 && int32[(pos >> 2) + 1] === 0
-    ? null
-    : deserializeBoxBindingRestElement(pos);
-}
-
-function deserializeOptionBindingPattern(pos) {
-  return uint8[pos] === 255 ? null : deserializeBindingPattern(pos);
-}
-
-function deserializeVecOptionBindingPattern(pos, arr = []) {
-  let pos32 = pos >> 2;
-  pos = int32[pos32];
-  let endPos = pos + (int32[pos32 + 2] << 4);
-  for (; pos !== endPos;) {
-    arr.push(deserializeOptionBindingPattern(pos));
-    pos += 16;
-  }
-  return arr;
-}
-
-function deserializeOptionBindingIdentifier(pos) {
-  return int32[(pos >> 2) + 4] === 0 && int32[(pos >> 2) + 5] === 0
-    ? null
-    : deserializeBindingIdentifier(pos);
-}
-
-function deserializeBoxTSTypeParameterDeclaration(pos) {
-  return deserializeTSTypeParameterDeclaration(int32[pos >> 2]);
-}
-
-function deserializeOptionBoxTSTypeParameterDeclaration(pos) {
-  return int32[pos >> 2] === 0 && int32[(pos >> 2) + 1] === 0
-    ? null
-    : deserializeBoxTSTypeParameterDeclaration(pos);
-}
-
-function deserializeBoxTSThisParameter(pos) {
-  return deserializeTSThisParameter(int32[pos >> 2]);
-}
-
-function deserializeOptionBoxTSThisParameter(pos) {
-  return int32[pos >> 2] === 0 && int32[(pos >> 2) + 1] === 0
-    ? null
-    : deserializeBoxTSThisParameter(pos);
-}
-
-function deserializeBoxFormalParameters(pos) {
-  return deserializeFormalParameters(int32[pos >> 2]);
-}
-
-function deserializeBoxFunctionBody(pos) {
-  return deserializeFunctionBody(int32[pos >> 2]);
-}
-
-function deserializeOptionBoxFunctionBody(pos) {
-  return int32[pos >> 2] === 0 && int32[(pos >> 2) + 1] === 0
-    ? null
-    : deserializeBoxFunctionBody(pos);
-}
-
-function deserializeVecFormalParameter(pos, arr = []) {
-  let pos32 = pos >> 2;
-  pos = int32[pos32];
-  let endPos = pos + int32[pos32 + 2] * 72;
-  for (; pos !== endPos;) {
-    arr.push(deserializeFormalParameter(pos));
-    pos += 72;
-  }
-  return arr;
-}
-
-function deserializeVecDecorator(pos, arr = []) {
-  let pos32 = pos >> 2;
-  pos = int32[pos32];
-  let endPos = pos + (int32[pos32 + 2] << 5);
-  for (; pos !== endPos;) {
-    arr.push(deserializeDecorator(pos));
-    pos += 32;
-  }
-  return arr;
-}
-
-function deserializeBoxExpression(pos) {
-  return deserializeExpression(int32[pos >> 2]);
-}
-
-function deserializeOptionBoxExpression(pos) {
-  return int32[pos >> 2] === 0 && int32[(pos >> 2) + 1] === 0
-    ? null
-    : deserializeBoxExpression(pos);
-}
-
-function deserializeBoxClassBody(pos) {
-  return deserializeClassBody(int32[pos >> 2]);
-}
-
-function deserializeVecClassElement(pos, arr = []) {
-  let pos32 = pos >> 2;
-  pos = int32[pos32];
-  let endPos = pos + (int32[pos32 + 2] << 4);
-  for (; pos !== endPos;) {
-    arr.push(deserializeClassElement(pos));
-    pos += 16;
-  }
-  return arr;
-}
-
-function deserializeBoxStaticBlock(pos) {
-  return deserializeStaticBlock(int32[pos >> 2]);
-}
-
-function deserializeBoxMethodDefinition(pos) {
-  return deserializeMethodDefinition(int32[pos >> 2]);
-}
-
-function deserializeBoxPropertyDefinition(pos) {
-  return deserializePropertyDefinition(int32[pos >> 2]);
-}
-
-function deserializeBoxAccessorProperty(pos) {
-  return deserializeAccessorProperty(int32[pos >> 2]);
-}
-
-function deserializeBoxTSIndexSignature(pos) {
-  return deserializeTSIndexSignature(int32[pos >> 2]);
-}
-
-function deserializeBoxImportDeclaration(pos) {
-  return deserializeImportDeclaration(int32[pos >> 2]);
-}
-
-function deserializeBoxExportAllDeclaration(pos) {
-  return deserializeExportAllDeclaration(int32[pos >> 2]);
-}
-
-function deserializeBoxExportDefaultDeclaration(pos) {
-  return deserializeExportDefaultDeclaration(int32[pos >> 2]);
-}
-
-function deserializeBoxExportDeclaration(pos) {
-  return deserializeExportDeclaration(int32[pos >> 2]);
-}
-
-function deserializeBoxExportNamedDeclaration(pos) {
-  return deserializeExportNamedDeclaration(int32[pos >> 2]);
-}
-
-function deserializeBoxExportFromDeclaration(pos) {
-  return deserializeExportFromDeclaration(int32[pos >> 2]);
-}
-
-function deserializeBoxTSExportAssignment(pos) {
-  return deserializeTSExportAssignment(int32[pos >> 2]);
-}
-
-function deserializeBoxTSNamespaceExportDeclaration(pos) {
-  return deserializeTSNamespaceExportDeclaration(int32[pos >> 2]);
-}
-
-function deserializeOptionImportPhase(pos) {
-  return uint8[pos] === 2 ? null : deserializeImportPhase(pos);
-}
-
-function deserializeVecImportDeclarationSpecifier(pos, arr = []) {
-  let pos32 = pos >> 2;
-  pos = int32[pos32];
-  let endPos = pos + (int32[pos32 + 2] << 4);
-  for (; pos !== endPos;) {
-    arr.push(deserializeImportDeclarationSpecifier(pos));
-    pos += 16;
-  }
-  return arr;
-}
-
-function deserializeOptionVecImportDeclarationSpecifier(pos) {
-  return int32[pos >> 2] === 0 && int32[(pos >> 2) + 1] === 0
-    ? null
-    : deserializeVecImportDeclarationSpecifier(pos);
-}
-
-function deserializeBoxWithClause(pos) {
-  return deserializeWithClause(int32[pos >> 2]);
-}
-
-function deserializeOptionBoxWithClause(pos) {
-  return int32[pos >> 2] === 0 && int32[(pos >> 2) + 1] === 0
-    ? null
-    : deserializeBoxWithClause(pos);
-}
-
-function deserializeBoxImportSpecifier(pos) {
-  return deserializeImportSpecifier(int32[pos >> 2]);
-}
-
-function deserializeBoxImportDefaultSpecifier(pos) {
-  return deserializeImportDefaultSpecifier(int32[pos >> 2]);
-}
-
-function deserializeBoxImportNamespaceSpecifier(pos) {
-  return deserializeImportNamespaceSpecifier(int32[pos >> 2]);
-}
-
-function deserializeVecImportAttribute(pos, arr = []) {
-  let pos32 = pos >> 2;
-  pos = int32[pos32];
-  let endPos = pos + int32[pos32 + 2] * 120;
-  for (; pos !== endPos;) {
-    arr.push(deserializeImportAttribute(pos));
-    pos += 120;
-  }
-  return arr;
-}
-
-function deserializeVecExportSpecifier(pos, arr = []) {
-  let pos32 = pos >> 2;
-  pos = int32[pos32];
-  let endPos = pos + (int32[pos32 + 2] << 7);
-  for (; pos !== endPos;) {
-    arr.push(deserializeExportSpecifier(pos));
-    pos += 128;
-  }
-  return arr;
-}
-
-function deserializeOptionModuleExportName(pos) {
-  return uint8[pos] === 255 ? null : deserializeModuleExportName(pos);
-}
-
-function deserializeF64(pos) {
-  return float64[pos >> 3];
-}
-
-function deserializeOptionStr(pos) {
-  return int32[pos >> 2] === 0 && int32[(pos >> 2) + 1] === 0 ? null : deserializeStr(pos);
-}
-
-function deserializeU8(pos) {
-  return uint8[pos];
-}
-
-function deserializeBoxJSXOpeningElement(pos) {
-  return deserializeJSXOpeningElement(int32[pos >> 2]);
-}
-
-function deserializeVecJSXChild(pos, arr = []) {
-  let pos32 = pos >> 2;
-  pos = int32[pos32];
-  let endPos = pos + (int32[pos32 + 2] << 4);
-  for (; pos !== endPos;) {
-    arr.push(deserializeJSXChild(pos));
-    pos += 16;
-  }
-  return arr;
-}
-
-function deserializeBoxJSXClosingElement(pos) {
-  return deserializeJSXClosingElement(int32[pos >> 2]);
-}
-
-function deserializeOptionBoxJSXClosingElement(pos) {
-  return int32[pos >> 2] === 0 && int32[(pos >> 2) + 1] === 0
-    ? null
-    : deserializeBoxJSXClosingElement(pos);
-}
-
-function deserializeVecJSXAttributeItem(pos, arr = []) {
-  let pos32 = pos >> 2;
-  pos = int32[pos32];
-  let endPos = pos + (int32[pos32 + 2] << 4);
-  for (; pos !== endPos;) {
-    arr.push(deserializeJSXAttributeItem(pos));
-    pos += 16;
-  }
-  return arr;
-}
-
-function deserializeBoxJSXIdentifier(pos) {
-  return deserializeJSXIdentifier(int32[pos >> 2]);
-}
-
-function deserializeBoxJSXNamespacedName(pos) {
-  return deserializeJSXNamespacedName(int32[pos >> 2]);
-}
-
-function deserializeBoxJSXMemberExpression(pos) {
-  return deserializeJSXMemberExpression(int32[pos >> 2]);
-}
-
-function deserializeBoxJSXEmptyExpression(pos) {
-  return deserializeJSXEmptyExpression(int32[pos >> 2]);
-}
-
-function deserializeBoxJSXAttribute(pos) {
-  return deserializeJSXAttribute(int32[pos >> 2]);
-}
-
-function deserializeBoxJSXSpreadAttribute(pos) {
-  return deserializeJSXSpreadAttribute(int32[pos >> 2]);
-}
-
-function deserializeOptionJSXAttributeValue(pos) {
-  return uint8[pos] === 255 ? null : deserializeJSXAttributeValue(pos);
-}
-
-function deserializeBoxJSXExpressionContainer(pos) {
-  return deserializeJSXExpressionContainer(int32[pos >> 2]);
-}
-
-function deserializeBoxJSXText(pos) {
-  return deserializeJSXText(int32[pos >> 2]);
-}
-
-function deserializeBoxJSXSpreadChild(pos) {
-  return deserializeJSXSpreadChild(int32[pos >> 2]);
-}
-
-function deserializeVecTSEnumMember(pos, arr = []) {
-  let pos32 = pos >> 2;
-  pos = int32[pos32];
-  let endPos = pos + int32[pos32 + 2] * 48;
-  for (; pos !== endPos;) {
-    arr.push(deserializeTSEnumMember(pos));
-    pos += 48;
-  }
-  return arr;
-}
-
-function deserializeBoxTSAnyKeyword(pos) {
-  return deserializeTSAnyKeyword(int32[pos >> 2]);
-}
-
-function deserializeBoxTSBigIntKeyword(pos) {
-  return deserializeTSBigIntKeyword(int32[pos >> 2]);
-}
-
-function deserializeBoxTSBooleanKeyword(pos) {
-  return deserializeTSBooleanKeyword(int32[pos >> 2]);
-}
-
-function deserializeBoxTSIntrinsicKeyword(pos) {
-  return deserializeTSIntrinsicKeyword(int32[pos >> 2]);
-}
-
-function deserializeBoxTSNeverKeyword(pos) {
-  return deserializeTSNeverKeyword(int32[pos >> 2]);
-}
-
-function deserializeBoxTSNullKeyword(pos) {
-  return deserializeTSNullKeyword(int32[pos >> 2]);
-}
-
-function deserializeBoxTSNumberKeyword(pos) {
-  return deserializeTSNumberKeyword(int32[pos >> 2]);
-}
-
-function deserializeBoxTSObjectKeyword(pos) {
-  return deserializeTSObjectKeyword(int32[pos >> 2]);
-}
-
-function deserializeBoxTSStringKeyword(pos) {
-  return deserializeTSStringKeyword(int32[pos >> 2]);
-}
-
-function deserializeBoxTSSymbolKeyword(pos) {
-  return deserializeTSSymbolKeyword(int32[pos >> 2]);
-}
-
-function deserializeBoxTSUndefinedKeyword(pos) {
-  return deserializeTSUndefinedKeyword(int32[pos >> 2]);
-}
-
-function deserializeBoxTSUnknownKeyword(pos) {
-  return deserializeTSUnknownKeyword(int32[pos >> 2]);
-}
-
-function deserializeBoxTSVoidKeyword(pos) {
-  return deserializeTSVoidKeyword(int32[pos >> 2]);
-}
-
-function deserializeBoxTSArrayType(pos) {
-  return deserializeTSArrayType(int32[pos >> 2]);
-}
-
-function deserializeBoxTSConditionalType(pos) {
-  return deserializeTSConditionalType(int32[pos >> 2]);
-}
-
-function deserializeBoxTSConstructorType(pos) {
-  return deserializeTSConstructorType(int32[pos >> 2]);
-}
-
-function deserializeBoxTSFunctionType(pos) {
-  return deserializeTSFunctionType(int32[pos >> 2]);
-}
-
-function deserializeBoxTSImportType(pos) {
-  return deserializeTSImportType(int32[pos >> 2]);
-}
-
-function deserializeBoxTSIndexedAccessType(pos) {
-  return deserializeTSIndexedAccessType(int32[pos >> 2]);
-}
-
-function deserializeBoxTSInferType(pos) {
-  return deserializeTSInferType(int32[pos >> 2]);
-}
-
-function deserializeBoxTSIntersectionType(pos) {
-  return deserializeTSIntersectionType(int32[pos >> 2]);
-}
-
-function deserializeBoxTSLiteralType(pos) {
-  return deserializeTSLiteralType(int32[pos >> 2]);
-}
-
-function deserializeBoxTSMappedType(pos) {
-  return deserializeTSMappedType(int32[pos >> 2]);
-}
-
-function deserializeBoxTSNamedTupleMember(pos) {
-  return deserializeTSNamedTupleMember(int32[pos >> 2]);
-}
-
-function deserializeBoxTSTemplateLiteralType(pos) {
-  return deserializeTSTemplateLiteralType(int32[pos >> 2]);
-}
-
-function deserializeBoxTSThisType(pos) {
-  return deserializeTSThisType(int32[pos >> 2]);
-}
-
-function deserializeBoxTSTupleType(pos) {
-  return deserializeTSTupleType(int32[pos >> 2]);
-}
-
-function deserializeBoxTSTypeLiteral(pos) {
-  return deserializeTSTypeLiteral(int32[pos >> 2]);
-}
-
-function deserializeBoxTSTypeOperator(pos) {
-  return deserializeTSTypeOperator(int32[pos >> 2]);
-}
-
-function deserializeBoxTSTypePredicate(pos) {
-  return deserializeTSTypePredicate(int32[pos >> 2]);
-}
-
-function deserializeBoxTSTypeQuery(pos) {
-  return deserializeTSTypeQuery(int32[pos >> 2]);
-}
-
-function deserializeBoxTSTypeReference(pos) {
-  return deserializeTSTypeReference(int32[pos >> 2]);
-}
-
-function deserializeBoxTSUnionType(pos) {
-  return deserializeTSUnionType(int32[pos >> 2]);
-}
-
-function deserializeBoxTSParenthesizedType(pos) {
-  return deserializeTSParenthesizedType(int32[pos >> 2]);
-}
-
-function deserializeBoxJSDocNullableType(pos) {
-  return deserializeJSDocNullableType(int32[pos >> 2]);
-}
-
-function deserializeBoxJSDocNonNullableType(pos) {
-  return deserializeJSDocNonNullableType(int32[pos >> 2]);
-}
-
-function deserializeBoxJSDocUnknownType(pos) {
-  return deserializeJSDocUnknownType(int32[pos >> 2]);
-}
-
-function deserializeVecTSType(pos, arr = []) {
-  let pos32 = pos >> 2;
-  pos = int32[pos32];
-  let endPos = pos + (int32[pos32 + 2] << 4);
-  for (; pos !== endPos;) {
-    arr.push(deserializeTSType(pos));
-    pos += 16;
-  }
-  return arr;
-}
-
-function deserializeVecTSTupleElement(pos, arr = []) {
-  let pos32 = pos >> 2;
-  pos = int32[pos32];
-  let endPos = pos + (int32[pos32 + 2] << 4);
-  for (; pos !== endPos;) {
-    arr.push(deserializeTSTupleElement(pos));
-    pos += 16;
-  }
-  return arr;
-}
-
-function deserializeBoxTSOptionalType(pos) {
-  return deserializeTSOptionalType(int32[pos >> 2]);
-}
-
-function deserializeBoxTSRestType(pos) {
-  return deserializeTSRestType(int32[pos >> 2]);
-}
-
-function deserializeBoxTSQualifiedName(pos) {
-  return deserializeTSQualifiedName(int32[pos >> 2]);
-}
-
-function deserializeOptionTSType(pos) {
-  return uint8[pos] === 255 ? null : deserializeTSType(pos);
-}
-
-function deserializeVecTSTypeParameter(pos, arr = []) {
-  let pos32 = pos >> 2;
-  pos = int32[pos32];
-  let endPos = pos + int32[pos32 + 2] * 80;
-  for (; pos !== endPos;) {
-    arr.push(deserializeTSTypeParameter(pos));
-    pos += 80;
-  }
-  return arr;
-}
-
-function deserializeVecTSInterfaceHeritage(pos, arr = []) {
-  let pos32 = pos >> 2;
-  pos = int32[pos32];
-  let endPos = pos + int32[pos32 + 2] * 40;
-  for (; pos !== endPos;) {
-    arr.push(deserializeTSInterfaceHeritage(pos));
-    pos += 40;
-  }
-  return arr;
-}
-
-function deserializeBoxTSInterfaceBody(pos) {
-  return deserializeTSInterfaceBody(int32[pos >> 2]);
-}
-
-function deserializeVecTSSignature(pos, arr = []) {
-  let pos32 = pos >> 2;
-  pos = int32[pos32];
-  let endPos = pos + (int32[pos32 + 2] << 4);
-  for (; pos !== endPos;) {
-    arr.push(deserializeTSSignature(pos));
-    pos += 16;
-  }
-  return arr;
-}
-
-function deserializeBoxTSPropertySignature(pos) {
-  return deserializeTSPropertySignature(int32[pos >> 2]);
-}
-
-function deserializeBoxTSCallSignatureDeclaration(pos) {
-  return deserializeTSCallSignatureDeclaration(int32[pos >> 2]);
-}
-
-function deserializeBoxTSConstructSignatureDeclaration(pos) {
-  return deserializeTSConstructSignatureDeclaration(int32[pos >> 2]);
-}
-
-function deserializeBoxTSMethodSignature(pos) {
-  return deserializeTSMethodSignature(int32[pos >> 2]);
-}
-
-function deserializeBoxTSModuleBlock(pos) {
-  return deserializeTSModuleBlock(int32[pos >> 2]);
-}
-
-function deserializeOptionBoxTSModuleBlock(pos) {
-  return int32[pos >> 2] === 0 && int32[(pos >> 2) + 1] === 0
-    ? null
-    : deserializeBoxTSModuleBlock(pos);
-}
-
-function deserializeBoxTSTypeParameter(pos) {
-  return deserializeTSTypeParameter(int32[pos >> 2]);
-}
-
-function deserializeOptionBoxObjectExpression(pos) {
-  return int32[pos >> 2] === 0 && int32[(pos >> 2) + 1] === 0
-    ? null
-    : deserializeBoxObjectExpression(pos);
-}
-
-function deserializeOptionTSImportTypeQualifier(pos) {
-  return uint8[pos] === 2 ? null : deserializeTSImportTypeQualifier(pos);
-}
-
-function deserializeBoxTSImportTypeQualifiedName(pos) {
-  return deserializeTSImportTypeQualifiedName(int32[pos >> 2]);
-}
-
-function deserializeOptionTSMappedTypeModifierOperator(pos) {
-  return uint8[pos] === 255 ? null : deserializeTSMappedTypeModifierOperator(pos);
-}
-
-function deserializeBoxTSExternalModuleReference(pos) {
-  return deserializeTSExternalModuleReference(int32[pos >> 2]);
-}
-
-function deserializeI32(pos) {
-  return int32[pos >> 2];
-}
-
-function deserializeOptionNameSpan(pos) {
-  return int32[(pos >> 2) + 2] === 0 && int32[(pos >> 2) + 3] === 0
-    ? null
-    : deserializeNameSpan(pos);
-}
-
-function deserializeVecError(pos, arr = []) {
-  let pos32 = pos >> 2;
-  pos = int32[pos32];
-  let endPos = pos + int32[pos32 + 2] * 80;
-  for (; pos !== endPos;) {
-    arr.push(deserializeError(pos));
-    pos += 80;
-  }
-  return arr;
-}
-
-function deserializeVecErrorLabel(pos, arr = []) {
-  let pos32 = pos >> 2;
-  pos = int32[pos32];
-  let endPos = pos + int32[pos32 + 2] * 24;
-  for (; pos !== endPos;) {
-    arr.push(deserializeErrorLabel(pos));
-    pos += 24;
-  }
-  return arr;
-}
-
-function deserializeVecStaticImport(pos, arr = []) {
-  let pos32 = pos >> 2;
-  pos = int32[pos32];
-  let endPos = pos + int32[pos32 + 2] * 56;
-  for (; pos !== endPos;) {
-    arr.push(deserializeStaticImport(pos));
-    pos += 56;
-  }
-  return arr;
-}
-
-function deserializeVecStaticExport(pos, arr = []) {
-  let pos32 = pos >> 2;
-  pos = int32[pos32];
-  let endPos = pos + (int32[pos32 + 2] << 5);
-  for (; pos !== endPos;) {
-    arr.push(deserializeStaticExport(pos));
-    pos += 32;
-  }
-  return arr;
-}
-
-function deserializeVecDynamicImport(pos, arr = []) {
-  let pos32 = pos >> 2;
-  pos = int32[pos32];
-  let endPos = pos + (int32[pos32 + 2] << 4);
-  for (; pos !== endPos;) {
-    arr.push(deserializeDynamicImport(pos));
-    pos += 16;
-  }
-  return arr;
-}
-
-function deserializeVecSpan(pos, arr = []) {
-  let pos32 = pos >> 2;
-  pos = int32[pos32];
-  let endPos = pos + (int32[pos32 + 2] << 3);
-  for (; pos !== endPos;) {
-    arr.push(deserializeSpan(pos));
-    pos += 8;
-  }
-  return arr;
-}
-
-function deserializeVecImportEntry(pos, arr = []) {
-  let pos32 = pos >> 2;
-  pos = int32[pos32];
-  let endPos = pos + int32[pos32 + 2] * 96;
-  for (; pos !== endPos;) {
-    arr.push(deserializeImportEntry(pos));
-    pos += 96;
-  }
-  return arr;
-}
-
-function deserializeVecExportEntry(pos, arr = []) {
-  let pos32 = pos >> 2;
-  pos = int32[pos32];
-  let endPos = pos + int32[pos32 + 2] * 144;
-  for (; pos !== endPos;) {
-    arr.push(deserializeExportEntry(pos));
-    pos += 144;
-  }
-  return arr;
-}
+const deserializeJSStr = (pos) => {
+    let pos32 = pos >> 2,
+      strPos = int32[pos32],
+      len = int32[pos32 + 2];
+    // String which starts at or after end of last non-ASCII character in source text
+    // is within source text, and all ASCII. So slice it from `sourceTextLatin`.
+    if (strPos >= lastNonAsciiCharEndPos)
+      return sourceTextLatin.substr(strPos - sourceStartPos, len);
+    return deserializeJSStrSlow(pos, strPos, len);
+  },
+  deserializeOptionJSStr = (pos) => (int32[pos >> 2] === 0 ? null : deserializeJSStr(pos)),
+  deserializeVecArgument = (pos) => {
+    let pos32 = pos >> 2,
+      len = int32[pos32 + 2];
+    if (len === 0) return [];
+    pos = int32[pos32];
+    let arr = Array(len);
+    for (let i = 0; i < len; i++) {
+      arr[i] = deserializeArgument(pos);
+      pos += 16;
+    }
+    return arr;
+  },
+  deserializeVecArrayAssignmentTargetElement = (pos) => {
+    let pos32 = pos >> 2,
+      len = int32[pos32 + 2];
+    if (len === 0) return [];
+    pos = int32[pos32];
+    let arr = Array(len);
+    for (let i = 0; i < len; i++) {
+      arr[i] = deserializeArrayAssignmentTargetElement(pos);
+      pos += 16;
+    }
+    return arr;
+  },
+  deserializeOptionBoxAssignmentTargetRest = (pos) =>
+    int32[pos >> 2] === 0 ? null : deserializeAssignmentTargetRest(int32[pos >> 2]),
+  deserializeVecAssignmentTargetProperty = (pos) => {
+    let pos32 = pos >> 2,
+      len = int32[pos32 + 2];
+    if (len === 0) return [];
+    pos = int32[pos32];
+    let arr = Array(len);
+    for (let i = 0; i < len; i++) {
+      arr[i] = deserializeAssignmentTargetProperty(pos);
+      pos += 16;
+    }
+    return arr;
+  },
+  deserializeOptionExpression = (pos) => (uint8[pos] === 255 ? null : deserializeExpression(pos)),
+  deserializeVecVariableDeclarator = (pos) => {
+    let pos32 = pos >> 2,
+      len = int32[pos32 + 2];
+    if (len === 0) return [];
+    pos = int32[pos32];
+    let arr = Array(len);
+    for (let i = 0; i < len; i++) {
+      arr[i] = deserializeVariableDeclarator(pos);
+      pos += 56;
+    }
+    return arr;
+  },
+  deserializeOptionBoxTSTypeAnnotation = (pos) =>
+    int32[pos >> 2] === 0 ? null : deserializeTSTypeAnnotation(int32[pos >> 2]),
+  deserializeOptionStatement = (pos) => (uint8[pos] === 255 ? null : deserializeStatement(pos)),
+  deserializeOptionForStatementInit = (pos) =>
+    uint8[pos] === 255 ? null : deserializeForStatementInit(pos),
+  deserializeOptionLabelIdentifier = (pos) =>
+    int32[(pos >> 2) + 4] === 0 ? null : deserializeLabelIdentifier(pos),
+  deserializeVecSwitchCase = (pos) => {
+    let pos32 = pos >> 2,
+      len = int32[pos32 + 2];
+    if (len === 0) return [];
+    pos = int32[pos32];
+    let arr = Array(len);
+    for (let i = 0; i < len; i++) {
+      arr[i] = deserializeSwitchCase(pos);
+      pos += 56;
+    }
+    return arr;
+  },
+  deserializeOptionBoxCatchClause = (pos) =>
+    int32[pos >> 2] === 0 ? null : deserializeCatchClause(int32[pos >> 2]),
+  deserializeOptionBoxBlockStatement = (pos) =>
+    int32[pos >> 2] === 0 ? null : deserializeBlockStatement(int32[pos >> 2]),
+  deserializeOptionCatchParameter = (pos) =>
+    uint8[pos + 16] === 255 ? null : deserializeCatchParameter(pos),
+  deserializeVecBindingProperty = (pos) => {
+    let pos32 = pos >> 2,
+      len = int32[pos32 + 2];
+    if (len === 0) return [];
+    pos = int32[pos32];
+    let arr = Array(len);
+    for (let i = 0; i < len; i++) {
+      arr[i] = deserializeBindingProperty(pos);
+      pos += 48;
+    }
+    return arr;
+  },
+  deserializeOptionBoxBindingRestElement = (pos) =>
+    int32[pos >> 2] === 0 ? null : deserializeBindingRestElement(int32[pos >> 2]),
+  deserializeVecArrayPatternElement = (pos) => {
+    let pos32 = pos >> 2,
+      len = int32[pos32 + 2];
+    if (len === 0) return [];
+    pos = int32[pos32];
+    let arr = Array(len);
+    for (let i = 0; i < len; i++) {
+      arr[i] = deserializeArrayPatternElement(pos);
+      pos += 16;
+    }
+    return arr;
+  },
+  deserializeOptionBindingIdentifier = (pos) =>
+    int32[(pos >> 2) + 4] === 0 ? null : deserializeBindingIdentifier(pos),
+  deserializeOptionBoxTSTypeParameterDeclaration = (pos) =>
+    int32[pos >> 2] === 0 ? null : deserializeTSTypeParameterDeclaration(int32[pos >> 2]),
+  deserializeOptionBoxTSThisParameter = (pos) =>
+    int32[pos >> 2] === 0 ? null : deserializeTSThisParameter(int32[pos >> 2]),
+  deserializeOptionBoxFunctionBody = (pos) =>
+    int32[pos >> 2] === 0 ? null : deserializeFunctionBody(int32[pos >> 2]),
+  deserializeVecFormalParameter = (pos) => {
+    let pos32 = pos >> 2,
+      len = int32[pos32 + 2];
+    if (len === 0) return [];
+    pos = int32[pos32];
+    let arr = Array(len);
+    for (let i = 0; i < len; i++) {
+      arr[i] = deserializeFormalParameter(pos);
+      pos += 72;
+    }
+    return arr;
+  },
+  deserializeVecDecorator = (pos) => {
+    let pos32 = pos >> 2,
+      len = int32[pos32 + 2];
+    if (len === 0) return [];
+    pos = int32[pos32];
+    let arr = Array(len);
+    for (let i = 0; i < len; i++) {
+      arr[i] = deserializeDecorator(pos);
+      pos += 32;
+    }
+    return arr;
+  },
+  deserializeOptionBoxExpression = (pos) =>
+    int32[pos >> 2] === 0 ? null : deserializeExpression(int32[pos >> 2]),
+  deserializeVecClassElement = (pos) => {
+    let pos32 = pos >> 2,
+      len = int32[pos32 + 2];
+    if (len === 0) return [];
+    pos = int32[pos32];
+    let arr = Array(len);
+    for (let i = 0; i < len; i++) {
+      arr[i] = deserializeClassElement(pos);
+      pos += 16;
+    }
+    return arr;
+  },
+  deserializeOptionImportPhase = (pos) => (uint8[pos] === 2 ? null : deserializeImportPhase(pos)),
+  deserializeVecImportDeclarationSpecifier = (pos) => {
+    let pos32 = pos >> 2,
+      len = int32[pos32 + 2];
+    if (len === 0) return [];
+    pos = int32[pos32];
+    let arr = Array(len);
+    for (let i = 0; i < len; i++) {
+      arr[i] = deserializeImportDeclarationSpecifier(pos);
+      pos += 16;
+    }
+    return arr;
+  },
+  deserializeOptionVecImportDeclarationSpecifier = (pos) =>
+    int32[pos >> 2] === 0 ? null : deserializeVecImportDeclarationSpecifier(pos),
+  deserializeOptionBoxWithClause = (pos) =>
+    int32[pos >> 2] === 0 ? null : deserializeWithClause(int32[pos >> 2]),
+  deserializeVecImportAttribute = (pos) => {
+    let pos32 = pos >> 2,
+      len = int32[pos32 + 2];
+    if (len === 0) return [];
+    pos = int32[pos32];
+    let arr = Array(len);
+    for (let i = 0; i < len; i++) {
+      arr[i] = deserializeImportAttribute(pos);
+      pos += 120;
+    }
+    return arr;
+  },
+  deserializeVecExportSpecifier = (pos) => {
+    let pos32 = pos >> 2,
+      len = int32[pos32 + 2];
+    if (len === 0) return [];
+    pos = int32[pos32];
+    let arr = Array(len);
+    for (let i = 0; i < len; i++) {
+      arr[i] = deserializeExportSpecifier(pos);
+      pos += 128;
+    }
+    return arr;
+  },
+  deserializeOptionModuleExportName = (pos) =>
+    uint8[pos] === 255 ? null : deserializeModuleExportName(pos),
+  deserializeOptionStr = (pos) => (int32[pos >> 2] === 0 ? null : deserializeStr(pos)),
+  deserializeVecJSXChild = (pos) => {
+    let pos32 = pos >> 2,
+      len = int32[pos32 + 2];
+    if (len === 0) return [];
+    pos = int32[pos32];
+    let arr = Array(len);
+    for (let i = 0; i < len; i++) {
+      arr[i] = deserializeJSXChild(pos);
+      pos += 16;
+    }
+    return arr;
+  },
+  deserializeOptionBoxJSXClosingElement = (pos) =>
+    int32[pos >> 2] === 0 ? null : deserializeJSXClosingElement(int32[pos >> 2]),
+  deserializeVecJSXAttributeItem = (pos) => {
+    let pos32 = pos >> 2,
+      len = int32[pos32 + 2];
+    if (len === 0) return [];
+    pos = int32[pos32];
+    let arr = Array(len);
+    for (let i = 0; i < len; i++) {
+      arr[i] = deserializeJSXAttributeItem(pos);
+      pos += 16;
+    }
+    return arr;
+  },
+  deserializeOptionJSXAttributeValue = (pos) =>
+    uint8[pos] === 255 ? null : deserializeJSXAttributeValue(pos),
+  deserializeVecTSEnumMember = (pos) => {
+    let pos32 = pos >> 2,
+      len = int32[pos32 + 2];
+    if (len === 0) return [];
+    pos = int32[pos32];
+    let arr = Array(len);
+    for (let i = 0; i < len; i++) {
+      arr[i] = deserializeTSEnumMember(pos);
+      pos += 48;
+    }
+    return arr;
+  },
+  deserializeVecTSType = (pos) => {
+    let pos32 = pos >> 2,
+      len = int32[pos32 + 2];
+    if (len === 0) return [];
+    pos = int32[pos32];
+    let arr = Array(len);
+    for (let i = 0; i < len; i++) {
+      arr[i] = deserializeTSType(pos);
+      pos += 16;
+    }
+    return arr;
+  },
+  deserializeVecTSTupleElement = (pos) => {
+    let pos32 = pos >> 2,
+      len = int32[pos32 + 2];
+    if (len === 0) return [];
+    pos = int32[pos32];
+    let arr = Array(len);
+    for (let i = 0; i < len; i++) {
+      arr[i] = deserializeTSTupleElement(pos);
+      pos += 16;
+    }
+    return arr;
+  },
+  deserializeOptionTSType = (pos) => (uint8[pos] === 255 ? null : deserializeTSType(pos)),
+  deserializeVecTSTypeParameter = (pos) => {
+    let pos32 = pos >> 2,
+      len = int32[pos32 + 2];
+    if (len === 0) return [];
+    pos = int32[pos32];
+    let arr = Array(len);
+    for (let i = 0; i < len; i++) {
+      arr[i] = deserializeTSTypeParameter(pos);
+      pos += 80;
+    }
+    return arr;
+  },
+  deserializeVecTSInterfaceHeritage = (pos) => {
+    let pos32 = pos >> 2,
+      len = int32[pos32 + 2];
+    if (len === 0) return [];
+    pos = int32[pos32];
+    let arr = Array(len);
+    for (let i = 0; i < len; i++) {
+      arr[i] = deserializeTSInterfaceHeritage(pos);
+      pos += 40;
+    }
+    return arr;
+  },
+  deserializeVecTSSignature = (pos) => {
+    let pos32 = pos >> 2,
+      len = int32[pos32 + 2];
+    if (len === 0) return [];
+    pos = int32[pos32];
+    let arr = Array(len);
+    for (let i = 0; i < len; i++) {
+      arr[i] = deserializeTSSignature(pos);
+      pos += 16;
+    }
+    return arr;
+  },
+  deserializeOptionBoxTSModuleBlock = (pos) =>
+    int32[pos >> 2] === 0 ? null : deserializeTSModuleBlock(int32[pos >> 2]),
+  deserializeOptionBoxObjectExpression = (pos) =>
+    int32[pos >> 2] === 0 ? null : deserializeObjectExpression(int32[pos >> 2]),
+  deserializeOptionTSImportTypeQualifier = (pos) =>
+    uint8[pos] === 2 ? null : deserializeTSImportTypeQualifier(pos),
+  deserializeOptionTSMappedTypeModifierOperator = (pos) =>
+    uint8[pos] === 255 ? null : deserializeTSMappedTypeModifierOperator(pos),
+  deserializeOptionNameSpan = (pos) =>
+    int32[(pos >> 2) + 2] === 0 ? null : deserializeNameSpan(pos),
+  deserializeVecError = (pos) => {
+    let pos32 = pos >> 2,
+      len = int32[pos32 + 2];
+    if (len === 0) return [];
+    pos = int32[pos32];
+    let arr = Array(len);
+    for (let i = 0; i < len; i++) {
+      arr[i] = deserializeError(pos);
+      pos += 88;
+    }
+    return arr;
+  },
+  deserializeVecErrorLabel = (pos) => {
+    let pos32 = pos >> 2,
+      len = int32[pos32 + 2];
+    if (len === 0) return [];
+    pos = int32[pos32];
+    let arr = Array(len);
+    for (let i = 0; i < len; i++) {
+      arr[i] = deserializeErrorLabel(pos);
+      pos += 24;
+    }
+    return arr;
+  },
+  deserializeOptionBoxErrorCode = (pos) =>
+    int32[pos >> 2] === 0 ? null : deserializeErrorCode(int32[pos >> 2]),
+  deserializeVecStaticImport = (pos) => {
+    let pos32 = pos >> 2,
+      len = int32[pos32 + 2];
+    if (len === 0) return [];
+    pos = int32[pos32];
+    let arr = Array(len);
+    for (let i = 0; i < len; i++) {
+      arr[i] = deserializeStaticImport(pos);
+      pos += 56;
+    }
+    return arr;
+  },
+  deserializeVecStaticExport = (pos) => {
+    let pos32 = pos >> 2,
+      len = int32[pos32 + 2];
+    if (len === 0) return [];
+    pos = int32[pos32];
+    let arr = Array(len);
+    for (let i = 0; i < len; i++) {
+      arr[i] = deserializeStaticExport(pos);
+      pos += 32;
+    }
+    return arr;
+  },
+  deserializeVecDynamicImport = (pos) => {
+    let pos32 = pos >> 2,
+      len = int32[pos32 + 2];
+    if (len === 0) return [];
+    pos = int32[pos32];
+    let arr = Array(len);
+    for (let i = 0; i < len; i++) {
+      arr[i] = deserializeDynamicImport(pos);
+      pos += 16;
+    }
+    return arr;
+  },
+  deserializeVecSpan = (pos) => {
+    let pos32 = pos >> 2,
+      len = int32[pos32 + 2];
+    if (len === 0) return [];
+    pos = int32[pos32];
+    let arr = Array(len);
+    for (let i = 0; i < len; i++) {
+      arr[i] = deserializeSpan(pos);
+      pos += 8;
+    }
+    return arr;
+  },
+  deserializeVecImportEntry = (pos) => {
+    let pos32 = pos >> 2,
+      len = int32[pos32 + 2];
+    if (len === 0) return [];
+    pos = int32[pos32];
+    let arr = Array(len);
+    for (let i = 0; i < len; i++) {
+      arr[i] = deserializeImportEntry(pos);
+      pos += 96;
+    }
+    return arr;
+  },
+  deserializeVecExportEntry = (pos) => {
+    let pos32 = pos >> 2,
+      len = int32[pos32 + 2];
+    if (len === 0) return [];
+    pos = int32[pos32];
+    let arr = Array(len);
+    for (let i = 0; i < len; i++) {
+      arr[i] = deserializeExportEntry(pos);
+      pos += 144;
+    }
+    return arr;
+  };

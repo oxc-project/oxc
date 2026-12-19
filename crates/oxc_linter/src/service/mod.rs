@@ -1,14 +1,12 @@
 use std::{
     ffi::OsStr,
     path::{Path, PathBuf},
-    sync::{Arc, Mutex},
+    sync::Arc,
 };
-
-use rustc_hash::FxHashMap;
 
 use oxc_diagnostics::DiagnosticSender;
 
-use crate::{Linter, RuleTimingStore, suppression::DiffManager};
+use crate::{DirectivesStore, Linter, RuleTimingStore, suppression::DiffManager};
 
 mod runtime;
 use runtime::Runtime;
@@ -82,11 +80,8 @@ impl LintService {
         self.runtime.run::<TIMINGS>(file_system, paths, tx_error, diff_manager, rule_timing_store);
     }
 
-    pub fn set_disable_directives_map(
-        &mut self,
-        map: Arc<Mutex<FxHashMap<PathBuf, crate::disable_directives::DisableDirectives>>>,
-    ) {
-        self.runtime.set_disable_directives_map(map);
+    pub(crate) fn directives_store(&self) -> &DirectivesStore {
+        &self.runtime.directives_store
     }
 
     pub fn run_source(

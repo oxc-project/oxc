@@ -1,8 +1,8 @@
-commit: ebf6ae62
+commit: e4a5a93b
 
 runtime Summary:
-AST Parsed     : 18403/18403 (100.00%)
-Positive Passed: 17430/18403 (94.71%)
+AST Parsed     : 18422/18422 (100.00%)
+Positive Passed: 17454/18422 (94.75%)
 codegen Error: tasks/coverage/test262/test/language/eval-code/direct/var-env-func-init-global-update-configurable.js
 Test262Error: f descriptor should be enumerable; f descriptor should be writable
 
@@ -1359,9 +1359,6 @@ TypeError: Cannot read properties of undefined (reading 'enumerable')
 minify Error: tasks/coverage/test262/test/language/expressions/optional-chaining/member-expression.js
 Test262Error: Expected SameValue(«"a"», «""») to be true
 
-codegen Error: tasks/coverage/test262/test/language/expressions/subtraction/S11.6.2_A3_T1.1.js
-timeout: global
-
 minify Error: tasks/coverage/test262/test/language/function-code/block-decl-onlystrict.js
 TypeError: Cannot read properties of undefined (reading 'constructor')
 
@@ -2202,9 +2199,6 @@ Test262Error: Expected a SyntaxError but got a ReferenceError
 transform Error: tasks/coverage/test262/test/language/statements/class/elements/nested-private-direct-eval-err-contains-arguments.js
 Test262Error: Expected a SyntaxError to be thrown but no exception was thrown at all
 
-minify Error: tasks/coverage/test262/test/language/statements/class/elements/private-accessor-is-visible-in-computed-properties.js
-SyntaxError: Private field '#f' must be declared in an enclosing class
-
 transform Error: tasks/coverage/test262/test/language/statements/class/elements/private-async-generator-method-name.js
 Test262Error: Expected SameValue(«"_method"», «"#method"») to be true
 
@@ -2226,12 +2220,6 @@ Test262Error: Expected a SyntaxError but got a ReferenceError
 transform Error: tasks/coverage/test262/test/language/statements/class/elements/private-direct-eval-err-contains-arguments.js
 Test262Error: Expected a SyntaxError to be thrown but no exception was thrown at all
 
-minify Error: tasks/coverage/test262/test/language/statements/class/elements/private-field-is-visible-in-computed-properties.js
-SyntaxError: Private field '#f' must be declared in an enclosing class
-
-minify Error: tasks/coverage/test262/test/language/statements/class/elements/private-field-with-initialized-id-is-visible-in-computed-properties.js
-SyntaxError: Private field '#f' must be declared in an enclosing class
-
 transform Error: tasks/coverage/test262/test/language/statements/class/elements/private-generator-method-name.js
 Test262Error: Expected SameValue(«"_method"», «"#method"») to be true
 
@@ -2246,9 +2234,6 @@ Test262Error: Expected a TypeError to be thrown but no exception was thrown at a
 
 minify Error: tasks/coverage/test262/test/language/statements/class/elements/private-method-double-initialisation.js
 Test262Error: Expected a TypeError to be thrown but no exception was thrown at all
-
-minify Error: tasks/coverage/test262/test/language/statements/class/elements/private-method-is-visible-in-computed-properties.js
-SyntaxError: Private field '#m' must be declared in an enclosing class
 
 transform Error: tasks/coverage/test262/test/language/statements/class/elements/private-methods/prod-private-async-generator.js
 Test262Error: function name inside constructor Expected SameValue(«"_m"», «"#m"») to be true

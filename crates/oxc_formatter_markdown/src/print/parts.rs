@@ -1,5 +1,5 @@
-//! The fill of one phrasing content: every whitespace that may break is a separator,
-//! everything else (words, markers, code spans, hard breaks) is content.
+//! The fill of one phrasing content: every line break kept and every whitespace that may break is a separator,
+//! everything else (words, markers, code spans) is content.
 
 use oxc_allocator::{Allocator, ArenaVec, StringBuilder};
 use oxc_formatter_core::{
@@ -17,14 +17,8 @@ use super::{MarkdownFormatter, format_with};
 
 /// A piece of fill content.
 #[derive(Clone, Copy)]
-pub enum Atom<'a> {
+enum Atom<'a> {
     Str(&'a str),
-    /// A forced break inside content (backslash hard break), not a separator:
-    /// a fill measures an item only up to a hard break,
-    /// so the first two words after one always share a line, whatever the width (Prettier does the same).
-    HardLine,
-    /// A line break that keeps trailing whitespace and resumes at the current indention (two-space hard break).
-    LiteralLine,
     /// A line break inside a verbatim inline construct (HTML, liquid, code span):
     /// the next line resumes at the container's content column, the only indention the parser strips.
     VerbatimLine,
@@ -34,20 +28,22 @@ impl<'a> Format<'a, MarkdownFormatContext<'a>> for Atom<'a> {
     fn fmt(&self, f: &mut MarkdownFormatter<'_, 'a>) {
         match self {
             Atom::Str(s) => write!(f, text(s)),
-            Atom::LiteralLine => write!(f, mark_as_root(&literal_line_break())),
             // Containers mark their content column as root; a list item's extra alignment
             // (checkbox, tab width) is not stripped by the parser and must not be printed here
             Atom::VerbatimLine => write!(f, dedent_to_root(&hard_line_break())),
-            Atom::HardLine => write!(f, hard_line_break()),
         }
     }
 }
 
-/// A fill separator.
+/// A fill separator: the line after a break is measured from its own start.
+/// Ordered by strength, adjacent ones collapse to the strongest.
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Sep {
     Line,
+    /// A kept soft break, or a backslash hard break.
     HardLine,
+    /// A two-space hard break: keeps its trailing whitespace and resumes at the current indention.
+    LiteralLine,
 }
 
 impl<'a> Format<'a, MarkdownFormatContext<'a>> for Sep {
@@ -55,6 +51,7 @@ impl<'a> Format<'a, MarkdownFormatContext<'a>> for Sep {
         match self {
             Sep::Line => write!(f, soft_line_break_or_space()),
             Sep::HardLine => write!(f, hard_line_break()),
+            Sep::LiteralLine => write!(f, mark_as_root(&literal_line_break())),
         }
     }
 }
@@ -69,6 +66,8 @@ enum Item<'a> {
 /// runs of atoms are grouped when the fill is written.
 pub struct Parts<'a> {
     items: ArenaVec<'a, Item<'a>>,
+    /// The source the texts are sliced from: adjacent slices of it join into one atom.
+    source: &'a str,
     /// Bytes of `flat` pushed so far: the printed offset of what comes next.
     len: u32,
     /// The delimiter nodes, opaque text and link texts pushed, by printed offset (`pairing`).
@@ -80,15 +79,15 @@ impl<'a> Item<'a> {
     fn flat(&self) -> &'a str {
         match self {
             Item::Atom(Atom::Str(s)) => s,
-            Item::Atom(_) | Item::Sep(Sep::HardLine) => "\n",
+            Item::Atom(_) | Item::Sep(Sep::HardLine | Sep::LiteralLine) => "\n",
             Item::Sep(Sep::Line) => " ",
         }
     }
 }
 
 impl<'a> Parts<'a> {
-    pub fn new(allocator: &'a Allocator) -> Self {
-        Self { items: ArenaVec::new_in(&allocator), len: 0, marks: Vec::new() }
+    pub fn new(allocator: &'a Allocator, source: &'a str) -> Self {
+        Self { items: ArenaVec::new_in(&allocator), source, len: 0, marks: Vec::new() }
     }
 
     pub fn len(&self) -> u32 {
@@ -103,7 +102,7 @@ impl<'a> Parts<'a> {
         }
     }
 
-    pub fn push_atom(&mut self, atom: Atom<'a>) {
+    fn push_atom(&mut self, atom: Atom<'a>) {
         self.push(Item::Atom(atom));
     }
 
@@ -118,7 +117,22 @@ impl<'a> Parts<'a> {
 
     fn push(&mut self, item: Item<'a>) {
         self.len += u32::try_from(item.flat().len()).unwrap_or(u32::MAX);
+        // Words and the spaces between them as written print as one text
+        if let Item::Atom(Atom::Str(s)) = item
+            && let Some(Item::Atom(Atom::Str(last))) = self.items.last_mut()
+            && let Some(joined) = join_in_source(self.source, last, s)
+        {
+            *last = joined;
+            return;
+        }
         self.items.push(item);
+    }
+
+    /// Every item is text (no separator), and they join into `raw` (however split).
+    #[cfg(debug_assertions)]
+    pub fn is_text(&self, raw: &str, allocator: &'a Allocator) -> bool {
+        self.items.iter().all(|item| matches!(item, Item::Atom(Atom::Str(_))))
+            && self.flat(allocator) == raw
     }
 
     pub fn mark(&mut self, mark: Mark) {
@@ -134,11 +148,30 @@ impl<'a> Parts<'a> {
         out.into_str()
     }
 
-    /// `value` split into lines, `separator` between them.
-    pub fn push_lines(&mut self, value: &'a str, separator: Atom<'a>) {
+    /// Whether the content reads as `raw` does (`flat`, without building it):
+    /// the same bytes, a separator standing for one space or newline (either is whitespace to a delimiter run).
+    pub fn reads_as(&self, raw: &str) -> bool {
+        let mut rest = raw.as_bytes();
+        for item in &self.items {
+            rest = match item {
+                Item::Sep(_) => match rest {
+                    [b' ' | b'\n', tail @ ..] => tail,
+                    _ => return false,
+                },
+                Item::Atom(_) => match rest.strip_prefix(item.flat().as_bytes()) {
+                    Some(tail) => tail,
+                    None => return false,
+                },
+            };
+        }
+        rest.is_empty()
+    }
+
+    /// Verbatim `value` split into lines, a [`Atom::VerbatimLine`] between them.
+    pub fn push_lines(&mut self, value: &'a str) {
         for (i, line) in value.split('\n').enumerate() {
             if i > 0 {
-                self.push_atom(separator);
+                self.push_atom(Atom::VerbatimLine);
             }
             self.push_str(line);
         }
@@ -160,6 +193,11 @@ impl<'a> Parts<'a> {
     }
 
     pub fn write_fill(self, f: &mut MarkdownFormatter<'_, 'a>) {
+        // One line of text (or none): a fill with no separator and no line break decides nothing
+        if self.items.iter().all(|item| matches!(item, Item::Atom(Atom::Str(_)))) {
+            write_atoms(&self.items, f);
+            return;
+        }
         let mut fill = f.fill();
         let mut sep = Sep::Line;
         let mut run_start = 0;
@@ -173,12 +211,26 @@ impl<'a> Parts<'a> {
                 run_start = i + 1;
             }
         }
-        if !self.items.is_empty() {
-            let run = &self.items[run_start..];
-            fill.entry(&sep, &format_with(|f| write_atoms(run, f)));
-        }
+        let run = &self.items[run_start..];
+        fill.entry(&sep, &format_with(|f| write_atoms(run, f)));
         fill.finish();
     }
+}
+
+/// `a` and `b` as one slice of `source`, when `a` is a slice of it, `b` reads as the source continuing,
+/// and a space is on the boundary.
+///
+/// The space keeps the joined text printing, measuring and host-escaping
+/// (markdown-in-js's `` \` ``, `${`) exactly as the two did.
+fn join_in_source<'a>(source: &'a str, a: &str, b: &str) -> Option<&'a str> {
+    if !(a.ends_with(' ') || b.starts_with(' ')) {
+        return None;
+    }
+    // `a` starts within `source`, and `get` checks the joined text ends within it
+    let start = a.as_ptr().addr().checked_sub(source.as_ptr().addr())?;
+    let joined = source.get(start..start + a.len() + b.len())?;
+    // A slice of it right after `a` (the common case) needs no byte compare
+    (a.as_bytes().as_ptr_range().end == b.as_ptr() || joined.ends_with(b)).then_some(joined)
 }
 
 fn write_atoms<'a>(items: &[Item<'a>], f: &mut MarkdownFormatter<'_, 'a>) {

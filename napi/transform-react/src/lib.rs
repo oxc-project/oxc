@@ -6,15 +6,17 @@ use napi::{Task, bindgen_prelude::AsyncTask};
 use napi_derive::napi;
 
 use oxc::{
-    allocator::Allocator,
+    ast_visit::utf8_to_utf16::Utf8ToUtf16,
     codegen::{Codegen, CodegenOptions},
     diagnostics::Diagnostics,
-    parser::Parser,
     semantic::{SemanticBuilder, SemanticBuilderReturn},
     transformer::Transformer,
 };
-use oxc_napi::{OxcError, get_source_type};
-use oxc_react_compiler::{CompileResult, compile as react_compiler_compile};
+use oxc_napi::{NapiSource, OxcError, get_source_type};
+use oxc_react_compiler::{
+    CompileResult, FunctionCompilationOutcome, FunctionCompilationOutcomeKind,
+    compile as react_compiler_compile, compile_with_outcomes,
+};
 use oxc_sourcemap::napi::SourceMap;
 
 mod options;
@@ -54,14 +56,65 @@ pub struct TransformResult {
     /// Recoverable React Compiler diagnostics are included when
     /// `reactCompiler.reportDiagnostics` is `true`.
     pub errors: Vec<OxcError>,
+
+    /// Per-function outcomes when `reactCompiler.reportCompilationOutcomes` is enabled
+    /// and the source reached React Compiler.
+    pub compilation_outcomes: Option<Vec<CompilationOutcome>>,
+}
+
+#[napi(object, use_nullable = true)]
+pub struct CompilationOutcome {
+    /// Start offset of the original function, in UTF-16 code units.
+    pub start: u32,
+    /// End offset of the original function, in UTF-16 code units.
+    pub end: u32,
+    #[napi(ts_type = "'compiled' | 'bailout' | 'skipped' | 'optedOut' | 'analyzed'")]
+    pub kind: String,
+    /// Optional reason for the outcome.
+    pub reason: Option<String>,
+    /// Memo slots used by a compiled function, including zero.
+    pub memo_slots: Option<u32>,
+}
+
+fn into_compilation_outcomes(
+    outcomes: Option<Vec<FunctionCompilationOutcome>>,
+    source_text: &str,
+) -> Option<Vec<CompilationOutcome>> {
+    let outcomes = outcomes?;
+    let fallback = Utf8ToUtf16::new(source_text);
+    let mut converter = fallback.converter();
+    Some(
+        outcomes
+            .into_iter()
+            .map(|mut outcome| {
+                if let Some(converter) = &mut converter {
+                    converter.convert_span(&mut outcome.span);
+                }
+                let kind = match outcome.kind {
+                    FunctionCompilationOutcomeKind::Compiled => "compiled",
+                    FunctionCompilationOutcomeKind::Bailout => "bailout",
+                    FunctionCompilationOutcomeKind::Skipped => "skipped",
+                    FunctionCompilationOutcomeKind::OptedOut => "optedOut",
+                    FunctionCompilationOutcomeKind::Analyzed => "analyzed",
+                };
+                CompilationOutcome {
+                    start: outcome.span.start,
+                    end: outcome.span.end,
+                    kind: kind.to_owned(),
+                    reason: outcome.reason,
+                    memo_slots: outcome.memo_slots,
+                }
+            })
+            .collect(),
+    )
 }
 
 /// Async task for [`transform`].
 pub struct TransformTask {
     /// File path.
     filename: String,
-    /// Source text.
-    source_text: String,
+    /// Source text. `None` if `compute` has run.
+    source: Option<NapiSource>,
     /// Options. `None` if no options provided, or if `compute` has run.
     options: Option<TransformOptions>,
 }
@@ -74,9 +127,9 @@ impl Task for TransformTask {
     fn compute(&mut self) -> napi::Result<TransformResult> {
         // Move all data out of the task, so it's dropped here on worker thread
         let filename = mem::take(&mut self.filename);
-        let source_text = mem::take(&mut self.source_text);
+        let mut napi_source = self.source.take().expect("`compute` called more than once");
         let options = self.options.take();
-        Ok(transform_impl(&filename, &source_text, options))
+        Ok(transform_impl(&filename, &mut napi_source, options))
     }
 
     fn resolve(&mut self, _: napi::Env, result: TransformResult) -> napi::Result<TransformResult> {
@@ -97,10 +150,10 @@ impl Task for TransformTask {
 #[napi]
 pub fn transform(
     filename: String,
-    source_text: String,
+    #[napi(ts_arg_type = "string")] source_text: NapiSource,
     options: Option<TransformOptions>,
 ) -> AsyncTask<TransformTask> {
-    AsyncTask::new(TransformTask { filename, source_text, options })
+    AsyncTask::new(TransformTask { filename, source: Some(source_text), options })
 }
 
 /// Compile a JavaScript or TypeScript React module, synchronously on current thread.
@@ -116,15 +169,17 @@ pub fn transform(
 #[napi]
 pub fn transform_sync(
     filename: String,
-    source_text: String,
+    #[napi(ts_arg_type = "string")] mut source_text: NapiSource,
     options: Option<TransformOptions>,
 ) -> TransformResult {
-    transform_impl(&filename, &source_text, options)
+    transform_impl(&filename, &mut source_text, options)
 }
 
+/// Parse the source in `napi_source`, compile and transform it, and return
+/// the generated code, source map and errors.
 fn transform_impl(
     filename: &str,
-    source_text: &str,
+    napi_source: &mut NapiSource,
     options: Option<TransformOptions>,
 ) -> TransformResult {
     let source_type = get_source_type(
@@ -136,6 +191,7 @@ fn transform_impl(
 
     let options = options.unwrap_or_default();
     let report_diagnostics = options.report_react_compiler_diagnostics();
+    let mut outcomes = options.report_compilation_outcomes().then(Vec::new);
     let (react_compiler_options, transform_options) = match options.resolve(filename) {
         Ok(options) => options,
         Err(error) => {
@@ -148,11 +204,13 @@ fn transform_impl(
         }
     };
 
-    let allocator = Allocator::default();
-    let parser_return = Parser::new(&allocator, source_text, source_type).parse();
+    let source = napi_source.source(source_type);
+    let allocator = source.allocator();
+    let parser_return = source.parse();
     let parser_has_errors = parser_return.diagnostics.has_errors();
     let mut diagnostics = parser_return.diagnostics;
     let mut program = parser_return.program;
+    let source_text = program.source_text;
     if parser_has_errors {
         return error_result(filename, source_text, diagnostics);
     }
@@ -170,19 +228,27 @@ fn transform_impl(
 
     let react_output = match react_compiler_options {
         None => None,
-        Some(options) => match react_compiler_compile(&program, &semantic, &allocator, options) {
-            // Include recoverable diagnostics only when requested.
-            CompileResult::Success { output, diagnostics: react_diagnostics } => {
-                if report_diagnostics {
-                    diagnostics.extend(react_diagnostics);
+        Some(options) => {
+            let result = if let Some(outcomes) = &mut outcomes {
+                compile_with_outcomes(&program, &semantic, allocator, options, outcomes)
+            } else {
+                react_compiler_compile(&program, &semantic, allocator, options)
+            };
+            match result {
+                CompileResult::Success { output, diagnostics: react_diagnostics } => {
+                    if report_diagnostics {
+                        diagnostics.extend(react_diagnostics);
+                    }
+                    output
                 }
-                output
+                CompileResult::Fatal { diagnostics: react_diagnostics } => {
+                    diagnostics.extend(react_diagnostics);
+                    let mut result = error_result(filename, source_text, diagnostics);
+                    result.compilation_outcomes = into_compilation_outcomes(outcomes, source_text);
+                    return result;
+                }
             }
-            CompileResult::Fatal { diagnostics: react_diagnostics } => {
-                diagnostics.extend(react_diagnostics);
-                return error_result(filename, source_text, diagnostics);
-            }
-        },
+        }
     };
 
     let mut scoping = semantic.into_scoping();
@@ -192,12 +258,15 @@ fn transform_impl(
             SemanticBuilder::new().with_enum_eval(true).build(&program).semantic.into_scoping();
     }
 
-    let transformer_return = Transformer::new(&allocator, Path::new(filename), &transform_options)
+    let transformer_return = Transformer::new(allocator, Path::new(filename), &transform_options)
         .build_with_scoping(scoping, &mut program);
     let transform_has_errors = transformer_return.diagnostics.has_errors();
     diagnostics.extend(transformer_return.diagnostics);
+    let compilation_outcomes = into_compilation_outcomes(outcomes, source_text);
     if transform_has_errors {
-        return error_result(filename, source_text, diagnostics);
+        let mut result = error_result(filename, source_text, diagnostics);
+        result.compilation_outcomes = compilation_outcomes;
+        return result;
     }
 
     let codegen_return = Codegen::new()
@@ -211,6 +280,7 @@ fn transform_impl(
         code: codegen_return.code,
         map: codegen_return.map.map(SourceMap::from),
         errors: OxcError::from_diagnostics(filename, source_text, diagnostics),
+        compilation_outcomes,
     }
 }
 

@@ -4,10 +4,13 @@ use std::path::Path;
 
 use oxc_allocator::Allocator;
 use oxc_codegen::{Codegen, CodegenOptions};
-use oxc_parser::Parser;
+use oxc_parser::Source;
 use oxc_semantic::SemanticBuilder;
 use oxc_span::SourceType;
-use oxc_transformer::{DecoratorOptions, ESTarget, TransformOptions, Transformer};
+use oxc_transformer::{
+    CompilerAssumptions, DecoratorOptions, ESTarget, JsxOptions, JsxRuntime, TransformOptions,
+    Transformer,
+};
 
 /// A source map token: generated `(line, column)` and original `(line, column)`.
 type Token = ((u32, u32), (u32, u32));
@@ -19,7 +22,7 @@ fn transform(
     options: &TransformOptions,
 ) -> (String, Vec<Token>) {
     let allocator = Allocator::default();
-    let mut program = Parser::new(&allocator, source, source_type).parse().program;
+    let mut program = Source::from_str(source, source_type, &allocator).parse().program;
     let scoping = SemanticBuilder::new().build(&program).semantic.into_scoping();
     let ret = Transformer::new(&allocator, Path::new(""), options)
         .build_with_scoping(scoping, &mut program);
@@ -114,4 +117,89 @@ fn lowered_class_fields() {
             ("_defineProperty(C, \"z\"", "static z"),
         ],
     );
+}
+
+/// The storage declarations class-properties creates for private names map to the elements
+/// declaring them: `WeakMap`s for instance fields and accessor storage, the `WeakSet` brand for
+/// the first private method, `{ _: value }` for static fields, and loose-mode keys.
+#[test]
+fn lowered_private_name_storage() {
+    let source = "class C {\n  #x = 1;\n  static #y = 2;\n  #m() {}\n  @dec accessor z = 3;\n}\nlet D = class {\n  #x = 1;\n  static #y = 2;\n  #m() {}\n};\n";
+    let options = TransformOptions {
+        decorator: DecoratorOptions { legacy: true, ..DecoratorOptions::default() },
+        ..TransformOptions::from(ESTarget::ES2021)
+    };
+    let (code, tokens) = transform(source, SourceType::ts(), &options);
+    assert_maps(
+        source,
+        &code,
+        &tokens,
+        &[
+            ("var _x = ", "#x = 1"),
+            ("var _C_brand = ", "#m()"),
+            ("var _z_accessor_storage = ", "@dec accessor z"),
+            ("var _y = ", "static #y"),
+            ("_x2 = /* @__PURE__ */ new WeakMap()", "#x = 1;\n  static #y = 2;\n  #m() {}\n};"),
+            ("_Class_brand = ", "#m() {}\n};"),
+            ("_y2 = ", "static #y = 2;\n  #m() {}\n};"),
+        ],
+    );
+
+    let options = TransformOptions {
+        assumptions: CompilerAssumptions {
+            private_fields_as_properties: true,
+            ..CompilerAssumptions::default()
+        },
+        ..TransformOptions::from(ESTarget::ES2021)
+    };
+    let source = "class C {\n  #x = 1;\n}\nlet D = class {\n  #x = 1;\n};\n";
+    let (code, tokens) = transform(source, SourceType::mjs(), &options);
+    assert_maps(
+        source,
+        &code,
+        &tokens,
+        &[
+            ("var _x = ", "#x = 1"),
+            ("_x2 = /* @__PURE__ */ _classPrivateFieldLooseKey", "#x = 1;\n};"),
+        ],
+    );
+}
+
+/// The debug object and the closing `}, this)` of a dev-mode `jsxDEV` call are synthesized, and
+/// the lines they are printed on have no mapping of their own. They are covered by repeating
+/// the previous mapping, so coverage entries which end there are not dropped.
+/// https://github.com/oxc-project/oxc/issues/31191
+#[test]
+fn jsx_dev_debug_object_lines_are_covered() {
+    let source = "export const View = ({ ready }) => (\n  <div>\n    {ready && <span>ready</span>}\n  </div>\n);\n";
+    let options = TransformOptions {
+        jsx: JsxOptions {
+            runtime: JsxRuntime::Automatic,
+            development: true,
+            ..JsxOptions::default()
+        },
+        ..TransformOptions::default()
+    };
+    let (code, tokens) = transform(source, SourceType::jsx(), &options);
+    let lines: Vec<&str> = code.lines().collect();
+    let component = lines.iter().position(|line| line.starts_with("export const View")).unwrap();
+    // The hoisted `_jsxFileName` and the runtime import precede the first mapping,
+    // so they stay unmapped.
+    for line in 0..component {
+        let line = u32::try_from(line).unwrap();
+        assert_eq!(original(&tokens, (line, 0)), None, "{code}");
+    }
+    // Every line from the component on resolves at its end.
+    for (line, text) in lines.iter().enumerate().skip(component) {
+        let line = u32::try_from(line).unwrap();
+        let column = u32::try_from(text.len().saturating_sub(1)).unwrap();
+        assert!(original(&tokens, (line, column)).is_some(), "line {} unmapped\n{code}", line + 1);
+    }
+    // The element's debug object lines and its closing `}, this);` repeat the element's end
+    // mapping, the `>` of `</div>`.
+    let (div_line, div_column) = position(source, "</div>");
+    let div_end = Some((div_line, div_column + 5));
+    let close = position(&code, "}, this);");
+    assert_eq!(original(&tokens, close), div_end, "{code}");
+    assert_eq!(original(&tokens, (close.0 - 1, 0)), div_end, "{code}");
 }

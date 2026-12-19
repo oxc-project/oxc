@@ -3,7 +3,7 @@
 
 use oxc_allocator::{ArenaBox, ArenaVec, Dummy, GetAllocator};
 use oxc_ast::ast::*;
-use oxc_span::GetSpan;
+use oxc_span::{GetSpan, Span};
 
 use super::cover::{Cover, CoverCheck, CoverElement};
 use crate::{ParserConfig as Config, ParserImpl, diagnostics};
@@ -99,6 +99,9 @@ impl<'a, C: Config> CoverGrammar<'a, ArrayExpression<'a>, C> for ArrayAssignment
     // would otherwise carry this body's large stack frame + callee-saved spills on every call.
     #[inline(never)]
     fn cover(expr: ArrayExpression<'a>, p: &mut ParserImpl<'a, C>) -> Self {
+        // Comments may be assigned to elements discarded by the conversion. Calls and functions
+        // are moved to the target, so annotation comments keep their owners.
+        p.unassign_comments_keeping_annotations(expr.span);
         let len = expr.elements.len();
         // A final spread becomes `rest`, so it needs no slot in `elements`.
         let capacity = len
@@ -114,7 +117,7 @@ impl<'a, C: Config> CoverGrammar<'a, ArrayExpression<'a>, C> for ArrayAssignment
                 match_expression!(ArrayExpressionElement) => {
                     let expr = elem.into_expression();
                     let target = AssignmentTargetMaybeDefault::cover(expr, p);
-                    elements.push(Some(target));
+                    elements.push(ArrayAssignmentTargetElement::from(target));
                 }
                 ArrayExpressionElement::SpreadElement(elem) => {
                     if i == len - 1 {
@@ -131,7 +134,10 @@ impl<'a, C: Config> CoverGrammar<'a, ArrayExpression<'a>, C> for ArrayAssignment
                         ) {
                             p.error(diagnostics::invalid_rest_assignment_target(argument.span()));
                         }
-                        let target = AssignmentTarget::cover(argument, p);
+                        let target = match p.parenthesized_target_error_span(&argument) {
+                            Some(span) => p.fatal_error(diagnostics::invalid_assignment(span)),
+                            None => AssignmentTarget::cover(argument, p),
+                        };
                         rest = Some(AssignmentTargetRest::boxed(span, target, p));
                         if let Some(span) = p.state.trailing_commas.remove(&expr.span.start) {
                             p.error(diagnostics::rest_element_trailing_comma(span));
@@ -141,7 +147,9 @@ impl<'a, C: Config> CoverGrammar<'a, ArrayExpression<'a>, C> for ArrayAssignment
                         return p.fatal_error(error);
                     }
                 }
-                ArrayExpressionElement::Elision(_) => elements.push(None),
+                ArrayExpressionElement::Elision(elision) => {
+                    elements.push(ArrayAssignmentTargetElement::Elision(elision));
+                }
             }
         }
 
@@ -151,6 +159,9 @@ impl<'a, C: Config> CoverGrammar<'a, ArrayExpression<'a>, C> for ArrayAssignment
 
 impl<'a, C: Config> CoverGrammar<'a, Expression<'a>, C> for AssignmentTargetMaybeDefault<'a> {
     fn cover(expr: Expression<'a>, p: &mut ParserImpl<'a, C>) -> Self {
+        if let Some(span) = p.parenthesized_target_error_span(&expr) {
+            return p.fatal_error(diagnostics::invalid_assignment(span));
+        }
         match expr {
             Expression::AssignmentExpression(assignment_expr) => {
                 if assignment_expr.operator != AssignmentOperator::Assign {
@@ -182,6 +193,9 @@ impl<'a, C: Config> CoverGrammar<'a, ObjectExpression<'a>, C> for ObjectAssignme
     // inlining this large body into the hot `AssignmentTarget::cover` dispatcher.
     #[inline(never)]
     fn cover(expr: ObjectExpression<'a>, p: &mut ParserImpl<'a, C>) -> Self {
+        // Comments may be assigned to elements discarded by the conversion. Calls and functions
+        // are moved to the target, so annotation comments keep their owners.
+        p.unassign_comments_keeping_annotations(expr.span);
         let len = expr.properties.len();
         // A final spread becomes `rest`, so it needs no slot in `properties`.
         let capacity = len
@@ -219,7 +233,10 @@ impl<'a, C: Config> CoverGrammar<'a, ObjectExpression<'a>, C> for ObjectAssignme
                         if let Some(span) = p.state.trailing_commas.remove(&expr.span.start) {
                             p.error(diagnostics::rest_element_trailing_comma(span));
                         }
-                        let target = AssignmentTarget::cover(argument, p);
+                        let target = match p.parenthesized_target_error_span(&argument) {
+                            Some(span) => p.fatal_error(diagnostics::invalid_assignment(span)),
+                            None => AssignmentTarget::cover(argument, p),
+                        };
                         rest = Some(AssignmentTargetRest::boxed(span, target, p));
                     } else {
                         return p.fatal_error(diagnostics::spread_last_element(spread.span));
@@ -264,6 +281,17 @@ impl<'a, C: Config> CoverGrammar<'a, ObjectProperty<'a>, C> for AssignmentTarget
 }
 
 impl<'a, C: Config> ParserImpl<'a, C> {
+    /// The span to report if `expr` is in `ParserState::parenthesized_targets`.
+    fn parenthesized_target_error_span(&self, expr: &Expression<'a>) -> Option<Span> {
+        let targets = &self.state.parenthesized_targets;
+        if targets.is_empty() {
+            return None;
+        }
+        let start = expr.span().start;
+        let index = targets.binary_search_by_key(&start, |&(start, _)| start).ok()?;
+        Some(targets[index].1)
+    }
+
     // `ObjectLiteral`, `ArrayLiteral` and `IdentifierReference` cover the matching binding
     // patterns. A conversion must only be given an expression that passed its check.
 
@@ -413,7 +441,11 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             AssignmentTarget::ArrayAssignmentTarget(array)
                 if !self.is_cover_parenthesized(array.span.start) =>
             {
-                for element in array.elements.iter().flatten() {
+                for element in array
+                    .elements
+                    .iter()
+                    .filter_map(ArrayAssignmentTargetElement::as_assignment_target_maybe_default)
+                {
                     self.check_cover_binding_target_maybe_default(element)?;
                 }
                 match &array.rest {
@@ -464,9 +496,13 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             Expression::YieldExpression(expression) => {
                 let span = expression.span;
                 self.error(diagnostics::identifier_generator("yield", span, false));
-                BindingPattern::new_binding_identifier(span, self.ident("yield"), self)
+                // Copy `"yield"` into arena. All non-empty strings in AST must be in arena
+                // or source text. Don't slice source text as `yield` keyword may contain escapes.
+                let name = self.ident(self.allocator().alloc_str("yield"));
+                BindingPattern::new_binding_identifier(span, name, self)
             }
             Expression::ObjectExpression(object) => {
+                self.unassign_comments_keeping_annotations(object.span);
                 let ObjectExpression { span, properties, .. } = object.unbox();
                 let has_rest =
                     matches!(properties.last(), Some(ObjectPropertyKind::SpreadProperty(_)));
@@ -511,6 +547,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
                 BindingPattern::new_object_pattern(span, list, rest, self)
             }
             Expression::ArrayExpression(array) => {
+                self.unassign_comments_keeping_annotations(array.span);
                 let ArrayExpression { span, elements, .. } = array.unbox();
                 let has_rest =
                     matches!(elements.last(), Some(ArrayExpressionElement::SpreadElement(_)));
@@ -519,13 +556,16 @@ impl<'a, C: Config> ParserImpl<'a, C> {
                 let mut rest = None;
                 for element in elements {
                     match element {
-                        ArrayExpressionElement::Elision(_) => list.push(None),
+                        ArrayExpressionElement::Elision(elision) => {
+                            list.push(ArrayPatternElement::Elision(elision));
+                        }
                         ArrayExpressionElement::SpreadElement(spread) => {
                             rest = Some(self.cover_spread_to_binding_rest(spread, span.start));
                         }
                         element => {
                             let element = element.into_expression();
-                            list.push(Some(self.cover_expression_to_binding_element(element)));
+                            let element = self.cover_expression_to_binding_element(element);
+                            list.push(ArrayPatternElement::from(element));
                         }
                     }
                 }
@@ -608,9 +648,16 @@ impl<'a, C: Config> ParserImpl<'a, C> {
                 let ArrayAssignmentTarget { span, elements, rest, .. } = array.unbox();
                 let mut list = ArenaVec::with_capacity_in(elements.len(), self);
                 for element in elements {
-                    list.push(element.map(|element| {
-                        self.cover_assignment_target_maybe_default_to_binding_element(element)
-                    }));
+                    list.push(match element {
+                        ArrayAssignmentTargetElement::Elision(elision) => {
+                            ArrayPatternElement::Elision(elision)
+                        }
+                        element => ArrayPatternElement::from(
+                            self.cover_assignment_target_maybe_default_to_binding_element(
+                                element.into_assignment_target_maybe_default(),
+                            ),
+                        ),
+                    });
                 }
                 let rest = rest.map(|rest| self.cover_assignment_target_rest_to_binding_rest(rest));
                 BindingPattern::new_array_pattern(span, list, rest, self)

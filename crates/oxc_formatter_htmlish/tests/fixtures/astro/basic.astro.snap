@@ -1,0 +1,56 @@
+---
+source: crates/oxc_formatter_htmlish/tests/fixtures/mod.rs
+---
+==================== Input ====================
+before the fence
+---
+import Card from "./Card.astro";
+const { items } = Astro.props;
+---
+<Card title='a "b"' class='x'   {...rest} />
+<p class="  a   b " data-x={items.length}>{items.map((item) => <li>{item}</li>)}</p>
+<>
+<C<string> a=`x${y}` /* c */ b />
+</>
+<script>
+const a: number = 1
+</script>
+
+==================== Output ====================
+---------------------------------------------
+{ astroCompressHTML: "html", printWidth: 80 }
+---------------------------------------------
+before the fence
+---
+import Card from "./Card.astro";
+const { items } = Astro.props;
+---
+
+<Card title='a "b"' class="x" {...rest} />
+<p class="a b" data-x={items.length}>{items.map((item) => <li>{item}</li>)}</p>
+<>
+  <C<string> a=`x${y}` /* c */ b />
+</>
+<script>
+const a: number = 1
+</script>
+
+----------------------------------------------
+{ astroCompressHTML: "html", printWidth: 100 }
+----------------------------------------------
+before the fence
+---
+import Card from "./Card.astro";
+const { items } = Astro.props;
+---
+
+<Card title='a "b"' class="x" {...rest} />
+<p class="a b" data-x={items.length}>{items.map((item) => <li>{item}</li>)}</p>
+<>
+  <C<string> a=`x${y}` /* c */ b />
+</>
+<script>
+const a: number = 1
+</script>
+
+===================== End =====================

@@ -39,7 +39,8 @@ pub use arrow_function_expression::{
 };
 pub use binary_like_expression::{BinaryLikeExpression, BinaryLikeOperator, should_flatten};
 pub use embedded::{
-    FormatName, FormatRoot, check_root, object_prints_double_brace, root_wrapper, split_host_suffix,
+    FormatName, FormatRoot, check_root, host_js_string, host_markup, host_pipe, host_raw_text,
+    object_prints_double_brace, root_wrapper, split_host_suffix,
 };
 pub use semicolon::write_comments_before_closing_paren;
 pub use template::embed_hug;
@@ -101,6 +102,7 @@ use self::{
     array_expression::FormatArrayExpression,
     block_statement::is_empty_block,
     class::format_grouped_parameters_with_return_type_for_method,
+    import_declaration::write_with_clause_keyword,
     object_like::ObjectLike,
     object_pattern_like::ObjectPatternLike,
     program::FormatStatementsWithImports,
@@ -388,7 +390,8 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, ArrayAssignmentTarget<'a>> {
                         write_array_node(
                             self.span(),
                             self.rest.as_ref().map(|rest| rest.span.start),
-                            self.elements().iter().map(|element| element.as_ref()),
+                            self.elements().iter(),
+                            ArrayAssignmentTargetElement::is_elision,
                             f,
                         );
                     }
@@ -1310,13 +1313,7 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, StringLiteral<'a>> {
             write_tailwind_string_literal(self, ctx, f);
         } else {
             // Not in Tailwind context - use normal string literal formatting
-            let is_jsx = matches!(self.parent(), AstNodes::JSXAttribute(_));
-            FormatLiteralStringToken::new(
-                f.source_text().text_for(self),
-                is_jsx,
-                StringLiteralParentKind::Expression,
-            )
-            .fmt(f);
+            FormatLiteralStringToken::of_literal(self, f).fmt(f);
         }
     }
 }
@@ -1451,7 +1448,7 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, TSTypeAnnotation<'a>> {
             _ => {
                 // Line comment after the `:` drops the type to column 0 (`let v: // c` + `Foo`, Prettier too);
                 // a break + indent as after `=` would keep it under the name.
-                // See AGENTS.md "Open debts".
+                // See AGENTS.md "Known issues".
                 let type_annotation = self.type_annotation();
                 if f.comments().has_comment_in_range(self.span.start, type_annotation.span().start)
                 {
@@ -1709,7 +1706,8 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, TSInterfaceDeclaration<'a>> {
             });
 
         let format_id = format_with(|f| {
-            if type_parameters.is_none() && extends.is_empty() {
+            // The id's trailing pass would cross `extends`; `format_extends` splits there
+            if type_parameters.is_none() {
                 FormatNodeWithoutTrailingComments(&id).fmt(f);
             } else {
                 write!(f, [id]);
@@ -1735,17 +1733,12 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, TSInterfaceDeclaration<'a>> {
                 return;
             };
 
-            let has_leading_own_line_comment =
-                f.context().comments().has_leading_own_line_comment(first_extend.span().start);
-
-            if has_leading_own_line_comment {
-                write!(
-                    f,
-                    FormatTrailingComments::Comments(
-                        f.context().comments().comments_before(first_extend.span().start)
-                    )
-                );
-            }
+            // Those before the keyword trail the id; the ones after it lead the first type
+            // (`extends // c` + break + `B`), so `B` still starts the line after an own-line one
+            let (before_keyword, after_keyword) =
+                f.context().comments().split_at_token_before(first_extend.span().start);
+            write!(f, FormatTrailingComments::Comments(before_keyword));
+            let own_line_block = class::has_own_line_block(after_keyword);
 
             if extends.len() > 1 {
                 write!(
@@ -1757,7 +1750,15 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, TSInterfaceDeclaration<'a>> {
                     ]
                 );
             } else {
-                let format_extends = format_with(|f| write!(f, ["extends", space(), extends]));
+                let format_extends = format_with(|f| {
+                    write!(f, "extends");
+                    if own_line_block {
+                        write!(f, hard_line_break());
+                    } else {
+                        write!(f, space());
+                    }
+                    write!(f, extends);
+                });
                 if group_mode {
                     write!(f, [soft_line_break_or_space(), group(&format_extends)]);
                 } else {
@@ -1953,12 +1954,23 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, TSExternalModuleDeclaration<'a>> {
         }
 
         write!(f, ["module", space()]);
+        let id = self.id();
+        let attributes = self.attributes();
+        if let Some(attributes) = &attributes {
+            write_with_clause_keyword(&id, attributes, f);
+        }
         if let Some(body) = self.body() {
-            write!(f, FormatNodeWithoutTrailingComments(&self.id()));
+            if let Some(attributes) = &attributes {
+                write!(f, FormatNodeWithoutTrailingComments(attributes));
+            } else {
+                write!(f, FormatNodeWithoutTrailingComments(&id));
+            }
             write_head_body_separator(body.span().start, f);
             write!(f, body);
+        } else if let Some(attributes) = attributes {
+            write!(f, [attributes, OptionalSemicolon]);
         } else {
-            write!(f, [self.id(), OptionalSemicolon]);
+            write!(f, [id, OptionalSemicolon]);
         }
     }
 }

@@ -11,7 +11,7 @@ use crate::{
     AstNode,
     context::LintContext,
     rule::{DefaultRuleConfig, Rule},
-    utils::is_jsx_fragment,
+    utils::is_react_fragment_element,
 };
 
 fn jsx_fragments_diagnostic(span: Span, mode: FragmentMode) -> OxcDiagnostic {
@@ -119,7 +119,7 @@ impl Rule for JsxFragments {
                 let Some(closing_element) = &jsx_elem.closing_element else {
                     return;
                 };
-                if !is_jsx_fragment(&jsx_elem.opening_element)
+                if !is_react_fragment_element(&jsx_elem.opening_element, ctx)
                     || !jsx_elem.opening_element.attributes.is_empty()
                 {
                     return;
@@ -201,6 +201,42 @@ fn test() {
         ("<><Foo /></>", Some(json!([{"mode": "syntax"}]))),
         ("<React.Fragment><Foo /></React.Fragment>", Some(json!(["element"]))),
         ("<React.Fragment><Foo /></React.Fragment>", Some(json!([{"mode": "element"}]))),
+        (
+            r#"const { StrictMode } = require("react");
+               const A = () => <StrictMode><Foo /></StrictMode>;
+               export default A;"#,
+            None,
+        ),
+        (
+            r"const { Suspense } = React;
+               const A = () => <Suspense><Foo /></Suspense>;
+               export default A;",
+            None,
+        ),
+        (
+            r#"const R = require("react");
+               const A = () => <R><Foo /></R>;
+               export default A;"#,
+            None,
+        ),
+        (
+            r"const R = React;
+               const A = () => <R><Foo /></R>;
+               export default A;",
+            None,
+        ),
+        (
+            r"const Fragment = () => <div />;
+               const A = () => <Fragment><Foo /></Fragment>;
+               export default A;",
+            None,
+        ),
+        (
+            r#"import { Fragment } from "./my-components";
+               const A = () => <Fragment><Foo /></Fragment>;
+               export default A;"#,
+            None,
+        ),
     ];
 
     let fail = vec![
@@ -208,6 +244,30 @@ fn test() {
         ("<React.Fragment><Foo /></React.Fragment>", None),
         ("<><Foo /></>", Some(json!(["element"]))),
         ("<><Foo /></>", Some(json!([{"mode": "element"}]))),
+        (
+            r#"const { Fragment: Frag } = require("react");
+               const A = () => <Frag><Foo /></Frag>;
+               export default A;"#,
+            None,
+        ),
+        (
+            r#"import { Fragment as Frag } from "react";
+               const A = () => <Frag><Foo /></Frag>;
+               export default A;"#,
+            None,
+        ),
+        (
+            r"const Frag = React.Fragment;
+               const A = () => <Frag><Foo /></Frag>;
+               export default A;",
+            None,
+        ),
+        (
+            r"const { Fragment } = React;
+               const A = () => <Fragment><Foo /></Fragment>;
+               export default A;",
+            None,
+        ),
     ];
 
     let fix = vec![
@@ -218,6 +278,24 @@ fn test() {
             "<><Foo /></>",
             "<React.Fragment><Foo /></React.Fragment>",
             Some(json!([{"mode": "element"}])),
+        ),
+        (
+            r#"import { Fragment as Frag } from "react";
+               const A = () => <Frag><Foo /></Frag>;
+               export default A;"#,
+            r#"import { Fragment as Frag } from "react";
+               const A = () => <><Foo /></>;
+               export default A;"#,
+            None,
+        ),
+        (
+            r#"const { Fragment: Frag } = require("react");
+               const A = () => <Frag><Foo /></Frag>;
+               export default A;"#,
+            r#"const { Fragment: Frag } = require("react");
+               const A = () => <><Foo /></>;
+               export default A;"#,
+            None,
         ),
     ];
 

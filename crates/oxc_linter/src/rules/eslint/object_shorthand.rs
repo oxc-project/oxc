@@ -6,13 +6,14 @@ use serde::Deserialize;
 use oxc_ast::{
     AstKind, StaticPropertyName,
     ast::{
-        AccessorProperty, ArrowFunctionExpression, Expression, Function, IdentifierReference,
-        NewTarget, ObjectExpression, ObjectMethodKind, ObjectMethodProperty, ObjectProperty,
-        ObjectPropertyKind, PropertyDefinition, PropertyKey, StaticBlock, Super, ThisExpression,
+        ArrowFunctionExpression, Expression, Function, IdentifierReference, NewTarget,
+        ObjectExpression, ObjectMethodKind, ObjectMethodProperty, ObjectProperty,
+        ObjectPropertyKind, PropertyKey, Super, ThisExpression,
     },
 };
 use oxc_ast_visit::{Visit, walk};
 use oxc_diagnostics::OxcDiagnostic;
+use oxc_ecmascript::ContainsSuper;
 use oxc_macros::declare_oxc_lint;
 use oxc_span::{GetSpan, Span};
 
@@ -486,45 +487,9 @@ fn check_method_property<'a>(
     if property.kind == ObjectMethodKind::Method
         && !property.key.is_specific_literal_name("__proto__")
         && (rule.apply_never || rule.avoid_quotes && is_property_key_string_literal(&property.key))
-        && !method_uses_super(&property.value)
+        && !property.value.contains_super()
     {
         make_function_long_form(rule, ctx, property);
-    }
-}
-
-/// Returns whether a method references `super` through its own home object, which a
-/// function expression cannot do.
-fn method_uses_super(method: &Function<'_>) -> bool {
-    let mut finder = SuperFinder::default();
-    finder.visit_formal_parameters(&method.params);
-    if let Some(body) = &method.body {
-        finder.visit_function_body(body);
-    }
-    finder.found
-}
-
-#[derive(Default)]
-struct SuperFinder {
-    found: bool,
-}
-
-impl<'a> Visit<'a> for SuperFinder {
-    fn visit_function(&mut self, _it: &Function<'a>, _flags: oxc_semantic::ScopeFlags) {}
-
-    fn visit_property_definition(&mut self, it: &PropertyDefinition<'a>) {
-        self.visit_decorators(&it.decorators);
-        self.visit_property_key(&it.key);
-    }
-
-    fn visit_accessor_property(&mut self, it: &AccessorProperty<'a>) {
-        self.visit_decorators(&it.decorators);
-        self.visit_property_key(&it.key);
-    }
-
-    fn visit_static_block(&mut self, _it: &StaticBlock<'a>) {}
-
-    fn visit_super(&mut self, _it: &Super) {
-        self.found = true;
     }
 }
 

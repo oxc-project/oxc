@@ -52,7 +52,10 @@ impl<'a> HasAnyUsedBinding<'a> for ObjectPattern<'a> {
 }
 impl<'a> HasAnyUsedBinding<'a> for ArrayPattern<'a> {
     fn has_any_used_binding(&self, ctx: BindingContext<'_, 'a>) -> bool {
-        self.elements.iter().flatten().any(|el| el.has_any_used_binding(ctx))
+        self.elements
+            .iter()
+            .filter_map(ArrayPatternElement::as_binding_pattern)
+            .any(|el| el.has_any_used_binding(ctx))
             || self.rest.as_ref().is_some_and(|rest| rest.argument.has_any_used_binding(ctx))
     }
 }

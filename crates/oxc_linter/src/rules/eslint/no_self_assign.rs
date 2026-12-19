@@ -168,7 +168,7 @@ impl NoSelfAssign {
                 let end = std::cmp::min(array_pattern.elements.len(), array_expr.elements.len());
                 let mut i = 0;
                 while i < end {
-                    let left = array_pattern.elements[i].as_ref();
+                    let left = array_pattern.elements[i].as_assignment_target_maybe_default();
                     let right = &array_expr.elements[i];
 
                     if let Some(left) = left

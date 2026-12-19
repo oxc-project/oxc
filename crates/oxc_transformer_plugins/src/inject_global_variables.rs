@@ -151,7 +151,7 @@ impl<'a> Traverse<'a, ()> for InjectGlobalVariables<'a> {
 impl<'a> InjectGlobalVariables<'a> {
     pub fn new(allocator: &'a Allocator, config: InjectGlobalVariablesConfig) -> Self {
         Self {
-            ast: AstBuilder::new(allocator),
+            ast: AstBuilder::new_fresh(allocator),
             config,
             dot_defines: vec![],
             replaced_dot_defines: vec![],
@@ -170,6 +170,7 @@ impl<'a> InjectGlobalVariables<'a> {
         program: &mut Program<'a>,
     ) -> InjectGlobalVariablesReturn {
         let mut scoping = scoping;
+        self.ast.set_counter(program.next_node_id);
         // `ReferenceId`s are only meaningful within one `Scoping`, so nothing recorded for an
         // earlier program may survive into this one.
         self.replaced_dot_defines.clear();

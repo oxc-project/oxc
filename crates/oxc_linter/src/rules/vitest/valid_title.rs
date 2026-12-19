@@ -63,6 +63,12 @@ fn test() {
             Some(serde_json::json!([{ "mustMatch": {} }])),
         ),
         (
+            "it('should work', () => {});",
+            Some(
+                serde_json::json!([{ "mustMatch": { "it": ["^should", "Title must start with should"] } }]),
+            ),
+        ),
+        (
             "it('correctly sets the value', () => {});",
             Some(serde_json::json!([{ "mustMatch": " " }])),
         ),
@@ -301,6 +307,26 @@ fn test() {
             Some(
                 serde_json::json!([{ "disallowedWords": ["should"], "mustNotMatch": { "it": "^never" } }]),
             ),
+        ),
+        (
+            "it('derives a thing', () => {});",
+            Some(
+                serde_json::json!([{ "mustMatch": { "it": ["^should", "Title must start with should"] } }]),
+            ),
+        ),
+        (
+            "it('never matches', () => {});",
+            Some(
+                serde_json::json!([{ "mustNotMatch": { "it": ["^never", "Title must not start with never"] } }]),
+            ),
+        ),
+        (
+            "it('derives a thing', () => {});",
+            Some(serde_json::json!([{ "mustMatch": { "it": ["^should"] } }])),
+        ),
+        (
+            "it('derives a thing', () => {});",
+            Some(serde_json::json!([{ "mustMatch": { "it": ["^should", ""] } }])),
         ),
         (
             "it(' leading space', () => {});",

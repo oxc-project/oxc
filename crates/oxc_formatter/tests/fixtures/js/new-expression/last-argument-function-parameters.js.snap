@@ -1,0 +1,44 @@
+---
+source: crates/oxc_formatter/tests/fixtures/mod.rs
+---
+==================== Input ====================
+new A(longArgumentNumberOne.withSomeProperty.andAnother, function (cccccccccccc, dddddddddddd) {});
+a(longArgumentNumberOne.withSomeProperty.andAnother, function (cccccccccccc, dddddddddddd) {});
+new A(longArgumentNumberOne.withSomeProperty.andAnother, (cccccccccccc, dddddddddddd) => {});
+new A(function (cccccccccccc, dddddddddddd, eeeeeeeeeeeeeeeeeeeeee, ffffffffffffffffffff, gg) {});
+
+==================== Output ====================
+------------------
+{ printWidth: 80 }
+------------------
+new A(
+  longArgumentNumberOne.withSomeProperty.andAnother,
+  function (cccccccccccc, dddddddddddd) {},
+);
+a(
+  longArgumentNumberOne.withSomeProperty.andAnother,
+  function (cccccccccccc, dddddddddddd) {},
+);
+new A(
+  longArgumentNumberOne.withSomeProperty.andAnother,
+  (cccccccccccc, dddddddddddd) => {},
+);
+new A(
+  function (
+    cccccccccccc,
+    dddddddddddd,
+    eeeeeeeeeeeeeeeeeeeeee,
+    ffffffffffffffffffff,
+    gg,
+  ) {},
+);
+
+-------------------
+{ printWidth: 100 }
+-------------------
+new A(longArgumentNumberOne.withSomeProperty.andAnother, function (cccccccccccc, dddddddddddd) {});
+a(longArgumentNumberOne.withSomeProperty.andAnother, function (cccccccccccc, dddddddddddd) {});
+new A(longArgumentNumberOne.withSomeProperty.andAnother, (cccccccccccc, dddddddddddd) => {});
+new A(function (cccccccccccc, dddddddddddd, eeeeeeeeeeeeeeeeeeeeee, ffffffffffffffffffff, gg) {});
+
+===================== End =====================

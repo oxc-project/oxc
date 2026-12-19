@@ -28,7 +28,7 @@
 //! that they produce no collisions. If a change to the operator list breaks that,
 //! the test's failure message gives a replacement.
 
-use oxc_simd::{BASELINE, Cpu, cpu_multiversion};
+use oxc_simd::{Const, Cpu, cpu_multiversion};
 
 use crate::token::TokenKind;
 
@@ -136,8 +136,10 @@ pub(super) const fn is_op_char(c: u8, _cpu: impl Cpu) -> bool {
 /// The single static containing both tables means code which loads from both tables
 /// can calculate the address of the single `static` once with `rip + OP_TABLES_DATA`,
 /// and load data from both tables relative to that one address.
-static OP_TABLES_DATA: OpTablesData =
-    OpTablesData { op2: OpTableData::new(2, OP2_MUL), op3: OpTableData::new(3, OP3_MUL) };
+static OP_TABLES_DATA: OpTablesData = OpTablesData {
+    op2: OpTableData::new(2, OP2_MUL, Const),
+    op3: OpTableData::new(3, OP3_MUL, Const),
+};
 
 /// Hash tables for 2-byte and 3-byte operators.
 #[repr(C, align(128))]
@@ -179,7 +181,7 @@ impl<const TABLE_SIZE: usize> OpTable<TABLE_SIZE> {
         let mut kinds = [TokenKind::Eof; TABLE_SIZE];
         let mut slot = 0;
         while slot < TABLE_SIZE {
-            let kind = TokenKind::from_u8((data.values[slot] >> 24) as u8, BASELINE);
+            let kind = TokenKind::from_u8((data.values[slot] >> 24) as u8, Const);
             kinds[slot] = kind.expect("an operator kind byte is not a TokenKind");
             slot += 1;
         }
@@ -249,9 +251,8 @@ impl<const TABLE_SIZE: usize> OpTableData<TABLE_SIZE> {
     /// using multiplier `mul`.
     ///
     /// Called at compile time and in tests only.
-    const fn new(len: u32, mul: u32) -> Self {
-        let cpu = BASELINE;
-
+    #[cpu_multiversion]
+    const fn new(len: u32, mul: u32, cpu: impl Cpu) -> Self {
         assert!(TABLE_SIZE.is_power_of_two());
 
         let mut table = Self { values: [0; TABLE_SIZE] };
@@ -457,7 +458,7 @@ mod tests {
         // There was a collision - find a new multiplier which has no collisions
         let mut mul = (1u32 << 24) | 1;
         while mul < (1u32 << 28) {
-            let table_data = OpTableData::<TABLE_SIZE>::new(len, mul);
+            let table_data = OpTableData::<TABLE_SIZE>::new(len, mul, cpu);
             if is_collision_free(&table_data, mul, operator_count, cpu) {
                 panic!(
                     "Current value for `OP{len}_MUL` produces collisions. Set it to 0x{:04X}_{:04X}.",

@@ -11,7 +11,7 @@
 //!
 //! Ported from TypeScript `src/HIR/BuildReactiveScopeTerminalsHIR.ts`.
 
-use oxc_allocator::{Allocator, CloneIn, Vec as ArenaVec};
+use oxc_allocator::{Allocator, ArenaVec, CloneIn};
 use oxc_diagnostics::OxcDiagnostic;
 
 use crate::react_compiler_utils::ordered_map::ArenaOrderedSet;

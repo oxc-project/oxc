@@ -1,9 +1,9 @@
-commit: ebf6ae62
+commit: e4a5a93b
 
 parser_test262 Summary:
-AST Parsed     : 47639/47639 (100.00%)
-Positive Passed: 47639/47639 (100.00%)
-Negative Passed: 4669/4669 (100.00%)
+AST Parsed     : 47709/47709 (100.00%)
+Positive Passed: 47709/47709 (100.00%)
+Negative Passed: 4797/4797 (100.00%)
 
   × '0'-prefixed octal literals and octal escape sequences are deprecated
     ╭─[test262/test/annexB/language/expressions/template-literal/legacy-octal-escape-sequence-strict.js:19:4]
@@ -3194,6 +3194,16 @@ Negative Passed: 4669/4669 (100.00%)
   help: Wrap this function with an IIFE with a 'use strict' directive that returns this function
 
   × Identifier `x` has already been declared
+    ╭─[test262/test/language/expressions/arrow-function/dflt-params-duplicates-trailing-comma.js:57:5]
+ 56 │ 
+ 57 │ 0, (x = 0, x,) => {
+    ·     ┬      ┬
+    ·     │      ╰── It can not be redeclared here
+    ·     ╰── `x` has already been declared here
+ 58 │   
+    ╰────
+
+  × Identifier `x` has already been declared
     ╭─[test262/test/language/expressions/arrow-function/dflt-params-duplicates.js:59:5]
  58 │ 
  59 │ 0, (x = 0, x) => {
@@ -3702,6 +3712,16 @@ Negative Passed: 4669/4669 (100.00%)
     ·     ╰── `a` has already been declared here
     ╰────
 
+  × Identifier `x` has already been declared
+    ╭─[test262/test/language/expressions/arrow-function/params-duplicates-rest.js:57:5]
+ 56 │ 
+ 57 │ 0, (x, x, ...y) => {
+    ·     ┬  ┬
+    ·     │  ╰── It can not be redeclared here
+    ·     ╰── `x` has already been declared here
+ 58 │   
+    ╰────
+
   × Illegal 'use strict' directive in function with non-simple parameter list
      ╭─[test262/test/language/expressions/arrow-function/rest-param-strict-body.js:131:3]
  130 │ 0, (a,...rest) => {
@@ -3710,6 +3730,26 @@ Negative Passed: 4669/4669 (100.00%)
  132 │ };
      ╰────
   help: Wrap this function with an IIFE with a 'use strict' directive that returns this function
+
+  × Identifier `x` has already been declared
+    ╭─[test262/test/language/expressions/arrow-function/rest-params-dstr-duplicates.js:57:9]
+ 56 │ 
+ 57 │ 0, (...[x, x]) => {
+    ·         ┬  ┬
+    ·         │  ╰── It can not be redeclared here
+    ·         ╰── `x` has already been declared here
+ 58 │   
+    ╰────
+
+  × Identifier `x` has already been declared
+    ╭─[test262/test/language/expressions/arrow-function/rest-params-duplicates.js:57:5]
+ 56 │ 
+ 57 │ 0, (x, ...x) => {
+    ·     ┬     ┬
+    ·     │     ╰── It can not be redeclared here
+    ·     ╰── `x` has already been declared here
+ 58 │   
+    ╰────
 
   × A rest parameter or binding pattern may not have a trailing comma.
     ╭─[test262/test/language/expressions/arrow-function/rest-params-trailing-comma-early-error.js:55:9]
@@ -7041,6 +7081,16 @@ Negative Passed: 4669/4669 (100.00%)
     ╰────
 
   × Identifier `x` has already been declared
+    ╭─[test262/test/language/expressions/async-arrow-function/dflt-params-duplicates-trailing-comma.js:49:9]
+ 48 │ 
+ 49 │ (async (x = 0, x,) => {
+    ·         ┬      ┬
+    ·         │      ╰── It can not be redeclared here
+    ·         ╰── `x` has already been declared here
+ 50 │   
+    ╰────
+
+  × Identifier `x` has already been declared
     ╭─[test262/test/language/expressions/async-arrow-function/dflt-params-duplicates.js:51:9]
  50 │ 
  51 │ (async (x = 0, x) => {
@@ -7168,6 +7218,16 @@ Negative Passed: 4669/4669 (100.00%)
      ╰────
   help: Wrap this function with an IIFE with a 'use strict' directive that returns this function
 
+  × Identifier `x` has already been declared
+    ╭─[test262/test/language/expressions/async-arrow-function/params-duplicates-rest.js:49:9]
+ 48 │ 
+ 49 │ (async (x, x, ...y) => {
+    ·         ┬  ┬
+    ·         │  ╰── It can not be redeclared here
+    ·         ╰── `x` has already been declared here
+ 50 │   
+    ╰────
+
   × Illegal 'use strict' directive in function with non-simple parameter list
      ╭─[test262/test/language/expressions/async-arrow-function/rest-param-strict-body.js:123:3]
  122 │ (async (a,...rest) => {
@@ -7176,6 +7236,26 @@ Negative Passed: 4669/4669 (100.00%)
  124 │ });
      ╰────
   help: Wrap this function with an IIFE with a 'use strict' directive that returns this function
+
+  × Identifier `x` has already been declared
+    ╭─[test262/test/language/expressions/async-arrow-function/rest-params-dstr-duplicates.js:49:13]
+ 48 │ 
+ 49 │ (async (...[x, x]) => {
+    ·             ┬  ┬
+    ·             │  ╰── It can not be redeclared here
+    ·             ╰── `x` has already been declared here
+ 50 │   
+    ╰────
+
+  × Identifier `x` has already been declared
+    ╭─[test262/test/language/expressions/async-arrow-function/rest-params-duplicates.js:49:9]
+ 48 │ 
+ 49 │ (async (x, ...x) => {
+    ·         ┬     ┬
+    ·         │     ╰── It can not be redeclared here
+    ·         ╰── `x` has already been declared here
+ 50 │   
+    ╰────
 
   × A rest parameter or binding pattern may not have a trailing comma.
     ╭─[test262/test/language/expressions/async-arrow-function/rest-params-trailing-comma-early-error.js:47:13]
@@ -7409,6 +7489,16 @@ Negative Passed: 4669/4669 (100.00%)
     ╰────
 
   × Identifier `x` has already been declared
+    ╭─[test262/test/language/expressions/async-function/named-dflt-params-duplicates-trailing-comma.js:35:19]
+ 34 │ 
+ 35 │ (async function f(x = 0, x,) {
+    ·                   ┬      ┬
+    ·                   │      ╰── It can not be redeclared here
+    ·                   ╰── `x` has already been declared here
+ 36 │   
+    ╰────
+
+  × Identifier `x` has already been declared
     ╭─[test262/test/language/expressions/async-function/named-dflt-params-duplicates.js:37:19]
  36 │ 
  37 │ (async function f(x = 0, x) {
@@ -7435,6 +7525,16 @@ Negative Passed: 4669/4669 (100.00%)
      ╰────
   help: Wrap this function with an IIFE with a 'use strict' directive that returns this function
 
+  × Identifier `x` has already been declared
+    ╭─[test262/test/language/expressions/async-function/named-params-duplicates-rest.js:35:19]
+ 34 │ 
+ 35 │ (async function f(x, x, ...y) {
+    ·                   ┬  ┬
+    ·                   │  ╰── It can not be redeclared here
+    ·                   ╰── `x` has already been declared here
+ 36 │   
+    ╰────
+
   × Illegal 'use strict' directive in function with non-simple parameter list
      ╭─[test262/test/language/expressions/async-function/named-rest-param-strict-body.js:109:3]
  108 │ (async function f(a,...rest) {
@@ -7443,6 +7543,26 @@ Negative Passed: 4669/4669 (100.00%)
  110 │ });
      ╰────
   help: Wrap this function with an IIFE with a 'use strict' directive that returns this function
+
+  × Identifier `x` has already been declared
+    ╭─[test262/test/language/expressions/async-function/named-rest-params-dstr-duplicates.js:35:23]
+ 34 │ 
+ 35 │ (async function f(...[x, x]) {
+    ·                       ┬  ┬
+    ·                       │  ╰── It can not be redeclared here
+    ·                       ╰── `x` has already been declared here
+ 36 │   
+    ╰────
+
+  × Identifier `x` has already been declared
+    ╭─[test262/test/language/expressions/async-function/named-rest-params-duplicates.js:35:19]
+ 34 │ 
+ 35 │ (async function f(x, ...x) {
+    ·                   ┬     ┬
+    ·                   │     ╰── It can not be redeclared here
+    ·                   ╰── `x` has already been declared here
+ 36 │   
+    ╰────
 
   × A rest parameter or binding pattern may not have a trailing comma.
     ╭─[test262/test/language/expressions/async-function/named-rest-params-trailing-comma-early-error.js:34:23]
@@ -7461,6 +7581,16 @@ Negative Passed: 4669/4669 (100.00%)
  110 │ });
      ╰────
   help: Wrap this function with an IIFE with a 'use strict' directive that returns this function
+
+  × Identifier `x` has already been declared
+    ╭─[test262/test/language/expressions/async-function/nameless-dflt-params-duplicates-trailing-comma.js:35:17]
+ 34 │ 
+ 35 │ (async function(x = 0, x,) {
+    ·                 ┬      ┬
+    ·                 │      ╰── It can not be redeclared here
+    ·                 ╰── `x` has already been declared here
+ 36 │   
+    ╰────
 
   × Identifier `x` has already been declared
     ╭─[test262/test/language/expressions/async-function/nameless-dflt-params-duplicates.js:37:17]
@@ -7489,6 +7619,16 @@ Negative Passed: 4669/4669 (100.00%)
      ╰────
   help: Wrap this function with an IIFE with a 'use strict' directive that returns this function
 
+  × Identifier `x` has already been declared
+    ╭─[test262/test/language/expressions/async-function/nameless-params-duplicates-rest.js:35:17]
+ 34 │ 
+ 35 │ (async function(x, x, ...y) {
+    ·                 ┬  ┬
+    ·                 │  ╰── It can not be redeclared here
+    ·                 ╰── `x` has already been declared here
+ 36 │   
+    ╰────
+
   × Illegal 'use strict' directive in function with non-simple parameter list
      ╭─[test262/test/language/expressions/async-function/nameless-rest-param-strict-body.js:109:3]
  108 │ (async function(a,...rest) {
@@ -7497,6 +7637,26 @@ Negative Passed: 4669/4669 (100.00%)
  110 │ });
      ╰────
   help: Wrap this function with an IIFE with a 'use strict' directive that returns this function
+
+  × Identifier `x` has already been declared
+    ╭─[test262/test/language/expressions/async-function/nameless-rest-params-dstr-duplicates.js:35:21]
+ 34 │ 
+ 35 │ (async function(...[x, x]) {
+    ·                     ┬  ┬
+    ·                     │  ╰── It can not be redeclared here
+    ·                     ╰── `x` has already been declared here
+ 36 │   
+    ╰────
+
+  × Identifier `x` has already been declared
+    ╭─[test262/test/language/expressions/async-function/nameless-rest-params-duplicates.js:35:17]
+ 34 │ 
+ 35 │ (async function(x, ...x) {
+    ·                 ┬     ┬
+    ·                 │     ╰── It can not be redeclared here
+    ·                 ╰── `x` has already been declared here
+ 36 │   
+    ╰────
 
   × A rest parameter or binding pattern may not have a trailing comma.
     ╭─[test262/test/language/expressions/async-function/nameless-rest-params-trailing-comma-early-error.js:34:21]
@@ -7578,6 +7738,16 @@ Negative Passed: 4669/4669 (100.00%)
  31 │   await: ;
     ·        ─
  32 │ };
+    ╰────
+
+  × Identifier `x` has already been declared
+    ╭─[test262/test/language/expressions/async-generator/dflt-params-duplicates-trailing-comma.js:38:20]
+ 37 │ 
+ 38 │ 0, async function*(x = 0, x,) {
+    ·                    ┬      ┬
+    ·                    │      ╰── It can not be redeclared here
+    ·                    ╰── `x` has already been declared here
+ 39 │   
     ╰────
 
   × Identifier `x` has already been declared
@@ -8049,6 +8219,16 @@ Negative Passed: 4669/4669 (100.00%)
     ╰────
 
   × Identifier `x` has already been declared
+    ╭─[test262/test/language/expressions/async-generator/named-dflt-params-duplicates-trailing-comma.js:38:22]
+ 37 │ 
+ 38 │ 0, async function* g(x = 0, x,) {
+    ·                      ┬      ┬
+    ·                      │      ╰── It can not be redeclared here
+    ·                      ╰── `x` has already been declared here
+ 39 │   
+    ╰────
+
+  × Identifier `x` has already been declared
     ╭─[test262/test/language/expressions/async-generator/named-dflt-params-duplicates.js:40:22]
  39 │ 
  40 │ 0, async function* g(x = 0, x) {
@@ -8075,6 +8255,16 @@ Negative Passed: 4669/4669 (100.00%)
      ╰────
   help: Wrap this function with an IIFE with a 'use strict' directive that returns this function
 
+  × Identifier `x` has already been declared
+    ╭─[test262/test/language/expressions/async-generator/named-params-duplicates-rest.js:38:22]
+ 37 │ 
+ 38 │ 0, async function* g(x, x, ...y) {
+    ·                      ┬  ┬
+    ·                      │  ╰── It can not be redeclared here
+    ·                      ╰── `x` has already been declared here
+ 39 │   
+    ╰────
+
   × Illegal 'use strict' directive in function with non-simple parameter list
      ╭─[test262/test/language/expressions/async-generator/named-rest-param-strict-body.js:112:3]
  111 │ 0, async function* g(a,...rest) {
@@ -8083,6 +8273,26 @@ Negative Passed: 4669/4669 (100.00%)
  113 │ };
      ╰────
   help: Wrap this function with an IIFE with a 'use strict' directive that returns this function
+
+  × Identifier `x` has already been declared
+    ╭─[test262/test/language/expressions/async-generator/named-rest-params-dstr-duplicates.js:38:26]
+ 37 │ 
+ 38 │ 0, async function* g(...[x, x]) {
+    ·                          ┬  ┬
+    ·                          │  ╰── It can not be redeclared here
+    ·                          ╰── `x` has already been declared here
+ 39 │   
+    ╰────
+
+  × Identifier `x` has already been declared
+    ╭─[test262/test/language/expressions/async-generator/named-rest-params-duplicates.js:38:22]
+ 37 │ 
+ 38 │ 0, async function* g(x, ...x) {
+    ·                      ┬     ┬
+    ·                      │     ╰── It can not be redeclared here
+    ·                      ╰── `x` has already been declared here
+ 39 │   
+    ╰────
 
   × A rest parameter or binding pattern may not have a trailing comma.
     ╭─[test262/test/language/expressions/async-generator/named-rest-params-trailing-comma-early-error.js:37:26]
@@ -8214,6 +8424,16 @@ Negative Passed: 4669/4669 (100.00%)
      ╰────
   help: Wrap this function with an IIFE with a 'use strict' directive that returns this function
 
+  × Identifier `x` has already been declared
+    ╭─[test262/test/language/expressions/async-generator/params-duplicates-rest.js:38:20]
+ 37 │ 
+ 38 │ 0, async function*(x, x, ...y) {
+    ·                    ┬  ┬
+    ·                    │  ╰── It can not be redeclared here
+    ·                    ╰── `x` has already been declared here
+ 39 │   
+    ╰────
+
   × Illegal 'use strict' directive in function with non-simple parameter list
      ╭─[test262/test/language/expressions/async-generator/rest-param-strict-body.js:112:3]
  111 │ 0, async function*(a,...rest) {
@@ -8222,6 +8442,26 @@ Negative Passed: 4669/4669 (100.00%)
  113 │ };
      ╰────
   help: Wrap this function with an IIFE with a 'use strict' directive that returns this function
+
+  × Identifier `x` has already been declared
+    ╭─[test262/test/language/expressions/async-generator/rest-params-dstr-duplicates.js:38:24]
+ 37 │ 
+ 38 │ 0, async function*(...[x, x]) {
+    ·                        ┬  ┬
+    ·                        │  ╰── It can not be redeclared here
+    ·                        ╰── `x` has already been declared here
+ 39 │   
+    ╰────
+
+  × Identifier `x` has already been declared
+    ╭─[test262/test/language/expressions/async-generator/rest-params-duplicates.js:38:20]
+ 37 │ 
+ 38 │ 0, async function*(x, ...x) {
+    ·                    ┬     ┬
+    ·                    │     ╰── It can not be redeclared here
+    ·                    ╰── `x` has already been declared here
+ 39 │   
+    ╰────
 
   × A rest parameter or binding pattern may not have a trailing comma.
     ╭─[test262/test/language/expressions/async-generator/rest-params-trailing-comma-early-error.js:37:24]
@@ -8449,6 +8689,16 @@ Negative Passed: 4669/4669 (100.00%)
     ╰────
 
   × Identifier `x` has already been declared
+    ╭─[test262/test/language/expressions/class/async-gen-method/dflt-params-duplicates-trailing-comma.js:62:17]
+ 61 │ 0, class {
+ 62 │   async *method(x = 0, x,) {
+    ·                 ┬      ┬
+    ·                 │      ╰── It can not be redeclared here
+    ·                 ╰── `x` has already been declared here
+ 63 │     
+    ╰────
+
+  × Identifier `x` has already been declared
     ╭─[test262/test/language/expressions/class/async-gen-method/dflt-params-duplicates.js:64:17]
  63 │ 0, class {
  64 │   async *method(x = 0, x) {
@@ -8475,6 +8725,16 @@ Negative Passed: 4669/4669 (100.00%)
      ╰────
   help: Wrap this function with an IIFE with a 'use strict' directive that returns this function
 
+  × Identifier `x` has already been declared
+    ╭─[test262/test/language/expressions/class/async-gen-method/params-duplicates-rest.js:62:17]
+ 61 │ 0, class {
+ 62 │   async *method(x, x, ...y) {
+    ·                 ┬  ┬
+    ·                 │  ╰── It can not be redeclared here
+    ·                 ╰── `x` has already been declared here
+ 63 │     
+    ╰────
+
   × Illegal 'use strict' directive in function with non-simple parameter list
      ╭─[test262/test/language/expressions/class/async-gen-method/rest-param-strict-body.js:136:5]
  135 │   async *method(a,...rest) {
@@ -8483,6 +8743,26 @@ Negative Passed: 4669/4669 (100.00%)
  137 │   }
      ╰────
   help: Wrap this function with an IIFE with a 'use strict' directive that returns this function
+
+  × Identifier `x` has already been declared
+    ╭─[test262/test/language/expressions/class/async-gen-method/rest-params-dstr-duplicates.js:62:21]
+ 61 │ 0, class {
+ 62 │   async *method(...[x, x]) {
+    ·                     ┬  ┬
+    ·                     │  ╰── It can not be redeclared here
+    ·                     ╰── `x` has already been declared here
+ 63 │     
+    ╰────
+
+  × Identifier `x` has already been declared
+    ╭─[test262/test/language/expressions/class/async-gen-method/rest-params-duplicates.js:62:17]
+ 61 │ 0, class {
+ 62 │   async *method(x, ...x) {
+    ·                 ┬     ┬
+    ·                 │     ╰── It can not be redeclared here
+    ·                 ╰── `x` has already been declared here
+ 63 │     
+    ╰────
 
   × A rest parameter or binding pattern may not have a trailing comma.
     ╭─[test262/test/language/expressions/class/async-gen-method/rest-params-trailing-comma-early-error.js:61:21]
@@ -8679,6 +8959,16 @@ Negative Passed: 4669/4669 (100.00%)
     ╰────
 
   × Identifier `x` has already been declared
+    ╭─[test262/test/language/expressions/class/async-gen-method-static/dflt-params-duplicates-trailing-comma.js:62:24]
+ 61 │ 0, class {
+ 62 │   static async *method(x = 0, x,) {
+    ·                        ┬      ┬
+    ·                        │      ╰── It can not be redeclared here
+    ·                        ╰── `x` has already been declared here
+ 63 │     
+    ╰────
+
+  × Identifier `x` has already been declared
     ╭─[test262/test/language/expressions/class/async-gen-method-static/dflt-params-duplicates.js:64:24]
  63 │ 0, class {
  64 │   static async *method(x = 0, x) {
@@ -8705,6 +8995,16 @@ Negative Passed: 4669/4669 (100.00%)
      ╰────
   help: Wrap this function with an IIFE with a 'use strict' directive that returns this function
 
+  × Identifier `x` has already been declared
+    ╭─[test262/test/language/expressions/class/async-gen-method-static/params-duplicates-rest.js:62:24]
+ 61 │ 0, class {
+ 62 │   static async *method(x, x, ...y) {
+    ·                        ┬  ┬
+    ·                        │  ╰── It can not be redeclared here
+    ·                        ╰── `x` has already been declared here
+ 63 │     
+    ╰────
+
   × Illegal 'use strict' directive in function with non-simple parameter list
      ╭─[test262/test/language/expressions/class/async-gen-method-static/rest-param-strict-body.js:136:5]
  135 │   static async *method(a,...rest) {
@@ -8713,6 +9013,26 @@ Negative Passed: 4669/4669 (100.00%)
  137 │   }
      ╰────
   help: Wrap this function with an IIFE with a 'use strict' directive that returns this function
+
+  × Identifier `x` has already been declared
+    ╭─[test262/test/language/expressions/class/async-gen-method-static/rest-params-dstr-duplicates.js:62:28]
+ 61 │ 0, class {
+ 62 │   static async *method(...[x, x]) {
+    ·                            ┬  ┬
+    ·                            │  ╰── It can not be redeclared here
+    ·                            ╰── `x` has already been declared here
+ 63 │     
+    ╰────
+
+  × Identifier `x` has already been declared
+    ╭─[test262/test/language/expressions/class/async-gen-method-static/rest-params-duplicates.js:62:24]
+ 61 │ 0, class {
+ 62 │   static async *method(x, ...x) {
+    ·                        ┬     ┬
+    ·                        │     ╰── It can not be redeclared here
+    ·                        ╰── `x` has already been declared here
+ 63 │     
+    ╰────
 
   × A rest parameter or binding pattern may not have a trailing comma.
     ╭─[test262/test/language/expressions/class/async-gen-method-static/rest-params-trailing-comma-early-error.js:61:28]
@@ -8909,6 +9229,16 @@ Negative Passed: 4669/4669 (100.00%)
     ╰────
 
   × Identifier `x` has already been declared
+    ╭─[test262/test/language/expressions/class/async-method/dflt-params-duplicates-trailing-comma.js:60:23]
+ 59 │ var C = class {
+ 60 │   static async method(x = 0, x,) {
+    ·                       ┬      ┬
+    ·                       │      ╰── It can not be redeclared here
+    ·                       ╰── `x` has already been declared here
+ 61 │     
+    ╰────
+
+  × Identifier `x` has already been declared
     ╭─[test262/test/language/expressions/class/async-method/dflt-params-duplicates.js:62:23]
  61 │ var C = class {
  62 │   static async method(x = 0, x) {
@@ -8935,6 +9265,16 @@ Negative Passed: 4669/4669 (100.00%)
      ╰────
   help: Wrap this function with an IIFE with a 'use strict' directive that returns this function
 
+  × Identifier `x` has already been declared
+    ╭─[test262/test/language/expressions/class/async-method/params-duplicates-rest.js:60:23]
+ 59 │ var C = class {
+ 60 │   static async method(x, x, ...y) {
+    ·                       ┬  ┬
+    ·                       │  ╰── It can not be redeclared here
+    ·                       ╰── `x` has already been declared here
+ 61 │     
+    ╰────
+
   × Illegal 'use strict' directive in function with non-simple parameter list
      ╭─[test262/test/language/expressions/class/async-method/rest-param-strict-body.js:134:5]
  133 │   static async method(a,...rest) {
@@ -8943,6 +9283,26 @@ Negative Passed: 4669/4669 (100.00%)
  135 │   }
      ╰────
   help: Wrap this function with an IIFE with a 'use strict' directive that returns this function
+
+  × Identifier `x` has already been declared
+    ╭─[test262/test/language/expressions/class/async-method/rest-params-dstr-duplicates.js:60:27]
+ 59 │ var C = class {
+ 60 │   static async method(...[x, x]) {
+    ·                           ┬  ┬
+    ·                           │  ╰── It can not be redeclared here
+    ·                           ╰── `x` has already been declared here
+ 61 │     
+    ╰────
+
+  × Identifier `x` has already been declared
+    ╭─[test262/test/language/expressions/class/async-method/rest-params-duplicates.js:60:23]
+ 59 │ var C = class {
+ 60 │   static async method(x, ...x) {
+    ·                       ┬     ┬
+    ·                       │     ╰── It can not be redeclared here
+    ·                       ╰── `x` has already been declared here
+ 61 │     
+    ╰────
 
   × A rest parameter or binding pattern may not have a trailing comma.
     ╭─[test262/test/language/expressions/class/async-method/rest-params-trailing-comma-early-error.js:58:27]
@@ -9027,6 +9387,16 @@ Negative Passed: 4669/4669 (100.00%)
     ╰────
 
   × Identifier `x` has already been declared
+    ╭─[test262/test/language/expressions/class/async-method-static/dflt-params-duplicates-trailing-comma.js:60:23]
+ 59 │ var C = class {
+ 60 │   static async method(x = 0, x,) {
+    ·                       ┬      ┬
+    ·                       │      ╰── It can not be redeclared here
+    ·                       ╰── `x` has already been declared here
+ 61 │     
+    ╰────
+
+  × Identifier `x` has already been declared
     ╭─[test262/test/language/expressions/class/async-method-static/dflt-params-duplicates.js:62:23]
  61 │ var C = class {
  62 │   static async method(x = 0, x) {
@@ -9053,6 +9423,16 @@ Negative Passed: 4669/4669 (100.00%)
      ╰────
   help: Wrap this function with an IIFE with a 'use strict' directive that returns this function
 
+  × Identifier `x` has already been declared
+    ╭─[test262/test/language/expressions/class/async-method-static/params-duplicates-rest.js:60:23]
+ 59 │ var C = class {
+ 60 │   static async method(x, x, ...y) {
+    ·                       ┬  ┬
+    ·                       │  ╰── It can not be redeclared here
+    ·                       ╰── `x` has already been declared here
+ 61 │     
+    ╰────
+
   × Illegal 'use strict' directive in function with non-simple parameter list
      ╭─[test262/test/language/expressions/class/async-method-static/rest-param-strict-body.js:134:5]
  133 │   static async method(a,...rest) {
@@ -9061,6 +9441,26 @@ Negative Passed: 4669/4669 (100.00%)
  135 │   }
      ╰────
   help: Wrap this function with an IIFE with a 'use strict' directive that returns this function
+
+  × Identifier `x` has already been declared
+    ╭─[test262/test/language/expressions/class/async-method-static/rest-params-dstr-duplicates.js:60:27]
+ 59 │ var C = class {
+ 60 │   static async method(...[x, x]) {
+    ·                           ┬  ┬
+    ·                           │  ╰── It can not be redeclared here
+    ·                           ╰── `x` has already been declared here
+ 61 │     
+    ╰────
+
+  × Identifier `x` has already been declared
+    ╭─[test262/test/language/expressions/class/async-method-static/rest-params-duplicates.js:60:23]
+ 59 │ var C = class {
+ 60 │   static async method(x, ...x) {
+    ·                       ┬     ┬
+    ·                       │     ╰── It can not be redeclared here
+    ·                       ╰── `x` has already been declared here
+ 61 │     
+    ╰────
 
   × A rest parameter or binding pattern may not have a trailing comma.
     ╭─[test262/test/language/expressions/class/async-method-static/rest-params-trailing-comma-early-error.js:58:27]
@@ -14163,6 +14563,16 @@ Negative Passed: 4669/4669 (100.00%)
   help: Wrap this function with an IIFE with a 'use strict' directive that returns this function
 
   × Identifier `x` has already been declared
+    ╭─[test262/test/language/expressions/class/gen-method/dflt-params-duplicates-trailing-comma.js:83:11]
+ 82 │ 0, class {
+ 83 │   *method(x = 0, x,) {
+    ·           ┬      ┬
+    ·           │      ╰── It can not be redeclared here
+    ·           ╰── `x` has already been declared here
+ 84 │     
+    ╰────
+
+  × Identifier `x` has already been declared
     ╭─[test262/test/language/expressions/class/gen-method/dflt-params-duplicates.js:85:11]
  84 │ 0, class {
  85 │   *method(x = 0, x) {
@@ -14189,6 +14599,16 @@ Negative Passed: 4669/4669 (100.00%)
      ╰────
   help: Wrap this function with an IIFE with a 'use strict' directive that returns this function
 
+  × Identifier `x` has already been declared
+    ╭─[test262/test/language/expressions/class/gen-method/params-duplicates-rest.js:83:11]
+ 82 │ 0, class {
+ 83 │   *method(x, x, ...y) {
+    ·           ┬  ┬
+    ·           │  ╰── It can not be redeclared here
+    ·           ╰── `x` has already been declared here
+ 84 │     
+    ╰────
+
   × Illegal 'use strict' directive in function with non-simple parameter list
      ╭─[test262/test/language/expressions/class/gen-method/rest-param-strict-body.js:157:5]
  156 │   *method(a,...rest) {
@@ -14197,6 +14617,26 @@ Negative Passed: 4669/4669 (100.00%)
  158 │   }
      ╰────
   help: Wrap this function with an IIFE with a 'use strict' directive that returns this function
+
+  × Identifier `x` has already been declared
+    ╭─[test262/test/language/expressions/class/gen-method/rest-params-dstr-duplicates.js:83:15]
+ 82 │ 0, class {
+ 83 │   *method(...[x, x]) {
+    ·               ┬  ┬
+    ·               │  ╰── It can not be redeclared here
+    ·               ╰── `x` has already been declared here
+ 84 │     
+    ╰────
+
+  × Identifier `x` has already been declared
+    ╭─[test262/test/language/expressions/class/gen-method/rest-params-duplicates.js:83:11]
+ 82 │ 0, class {
+ 83 │   *method(x, ...x) {
+    ·           ┬     ┬
+    ·           │     ╰── It can not be redeclared here
+    ·           ╰── `x` has already been declared here
+ 84 │     
+    ╰────
 
   × A rest parameter or binding pattern may not have a trailing comma.
     ╭─[test262/test/language/expressions/class/gen-method/rest-params-trailing-comma-early-error.js:82:15]
@@ -14338,6 +14778,16 @@ Negative Passed: 4669/4669 (100.00%)
   help: Wrap this function with an IIFE with a 'use strict' directive that returns this function
 
   × Identifier `x` has already been declared
+    ╭─[test262/test/language/expressions/class/gen-method-static/dflt-params-duplicates-trailing-comma.js:83:18]
+ 82 │ 0, class {
+ 83 │   static *method(x = 0, x,) {
+    ·                  ┬      ┬
+    ·                  │      ╰── It can not be redeclared here
+    ·                  ╰── `x` has already been declared here
+ 84 │     
+    ╰────
+
+  × Identifier `x` has already been declared
     ╭─[test262/test/language/expressions/class/gen-method-static/dflt-params-duplicates.js:85:18]
  84 │ 0, class {
  85 │   static *method(x = 0, x) {
@@ -14364,6 +14814,16 @@ Negative Passed: 4669/4669 (100.00%)
      ╰────
   help: Wrap this function with an IIFE with a 'use strict' directive that returns this function
 
+  × Identifier `x` has already been declared
+    ╭─[test262/test/language/expressions/class/gen-method-static/params-duplicates-rest.js:83:18]
+ 82 │ 0, class {
+ 83 │   static *method(x, x, ...y) {
+    ·                  ┬  ┬
+    ·                  │  ╰── It can not be redeclared here
+    ·                  ╰── `x` has already been declared here
+ 84 │     
+    ╰────
+
   × Illegal 'use strict' directive in function with non-simple parameter list
      ╭─[test262/test/language/expressions/class/gen-method-static/rest-param-strict-body.js:157:5]
  156 │   static *method(a,...rest) {
@@ -14372,6 +14832,26 @@ Negative Passed: 4669/4669 (100.00%)
  158 │   }
      ╰────
   help: Wrap this function with an IIFE with a 'use strict' directive that returns this function
+
+  × Identifier `x` has already been declared
+    ╭─[test262/test/language/expressions/class/gen-method-static/rest-params-dstr-duplicates.js:83:22]
+ 82 │ 0, class {
+ 83 │   static *method(...[x, x]) {
+    ·                      ┬  ┬
+    ·                      │  ╰── It can not be redeclared here
+    ·                      ╰── `x` has already been declared here
+ 84 │     
+    ╰────
+
+  × Identifier `x` has already been declared
+    ╭─[test262/test/language/expressions/class/gen-method-static/rest-params-duplicates.js:83:18]
+ 82 │ 0, class {
+ 83 │   static *method(x, ...x) {
+    ·                  ┬     ┬
+    ·                  │     ╰── It can not be redeclared here
+    ·                  ╰── `x` has already been declared here
+ 84 │     
+    ╰────
 
   × A rest parameter or binding pattern may not have a trailing comma.
     ╭─[test262/test/language/expressions/class/gen-method-static/rest-params-trailing-comma-early-error.js:82:22]
@@ -14512,6 +14992,16 @@ Negative Passed: 4669/4669 (100.00%)
   help: Wrap this function with an IIFE with a 'use strict' directive that returns this function
 
   × Identifier `x` has already been declared
+    ╭─[test262/test/language/expressions/class/method/dflt-params-duplicates-trailing-comma.js:79:10]
+ 78 │ 0, class {
+ 79 │   method(x = 0, x,) {
+    ·          ┬      ┬
+    ·          │      ╰── It can not be redeclared here
+    ·          ╰── `x` has already been declared here
+ 80 │     
+    ╰────
+
+  × Identifier `x` has already been declared
     ╭─[test262/test/language/expressions/class/method/dflt-params-duplicates.js:81:10]
  80 │ 0, class {
  81 │   method(x = 0, x) {
@@ -14538,6 +15028,16 @@ Negative Passed: 4669/4669 (100.00%)
      ╰────
   help: Wrap this function with an IIFE with a 'use strict' directive that returns this function
 
+  × Identifier `x` has already been declared
+    ╭─[test262/test/language/expressions/class/method/params-duplicates-rest.js:79:10]
+ 78 │ 0, class {
+ 79 │   method(x, x, ...y) {
+    ·          ┬  ┬
+    ·          │  ╰── It can not be redeclared here
+    ·          ╰── `x` has already been declared here
+ 80 │     
+    ╰────
+
   × Illegal 'use strict' directive in function with non-simple parameter list
      ╭─[test262/test/language/expressions/class/method/rest-param-strict-body.js:153:5]
  152 │   method(a,...rest) {
@@ -14546,6 +15046,26 @@ Negative Passed: 4669/4669 (100.00%)
  154 │   }
      ╰────
   help: Wrap this function with an IIFE with a 'use strict' directive that returns this function
+
+  × Identifier `x` has already been declared
+    ╭─[test262/test/language/expressions/class/method/rest-params-dstr-duplicates.js:79:14]
+ 78 │ 0, class {
+ 79 │   method(...[x, x]) {
+    ·              ┬  ┬
+    ·              │  ╰── It can not be redeclared here
+    ·              ╰── `x` has already been declared here
+ 80 │     
+    ╰────
+
+  × Identifier `x` has already been declared
+    ╭─[test262/test/language/expressions/class/method/rest-params-duplicates.js:79:10]
+ 78 │ 0, class {
+ 79 │   method(x, ...x) {
+    ·          ┬     ┬
+    ·          │     ╰── It can not be redeclared here
+    ·          ╰── `x` has already been declared here
+ 80 │     
+    ╰────
 
   × A rest parameter or binding pattern may not have a trailing comma.
     ╭─[test262/test/language/expressions/class/method/rest-params-trailing-comma-early-error.js:77:14]
@@ -14575,6 +15095,16 @@ Negative Passed: 4669/4669 (100.00%)
   help: Wrap this function with an IIFE with a 'use strict' directive that returns this function
 
   × Identifier `x` has already been declared
+    ╭─[test262/test/language/expressions/class/method-static/dflt-params-duplicates-trailing-comma.js:79:17]
+ 78 │ 0, class {
+ 79 │   static method(x = 0, x,) {
+    ·                 ┬      ┬
+    ·                 │      ╰── It can not be redeclared here
+    ·                 ╰── `x` has already been declared here
+ 80 │     
+    ╰────
+
+  × Identifier `x` has already been declared
     ╭─[test262/test/language/expressions/class/method-static/dflt-params-duplicates.js:81:17]
  80 │ 0, class {
  81 │   static method(x = 0, x) {
@@ -14601,6 +15131,16 @@ Negative Passed: 4669/4669 (100.00%)
      ╰────
   help: Wrap this function with an IIFE with a 'use strict' directive that returns this function
 
+  × Identifier `x` has already been declared
+    ╭─[test262/test/language/expressions/class/method-static/params-duplicates-rest.js:79:17]
+ 78 │ 0, class {
+ 79 │   static method(x, x, ...y) {
+    ·                 ┬  ┬
+    ·                 │  ╰── It can not be redeclared here
+    ·                 ╰── `x` has already been declared here
+ 80 │     
+    ╰────
+
   × Illegal 'use strict' directive in function with non-simple parameter list
      ╭─[test262/test/language/expressions/class/method-static/rest-param-strict-body.js:153:5]
  152 │   static method(a,...rest) {
@@ -14609,6 +15149,26 @@ Negative Passed: 4669/4669 (100.00%)
  154 │   }
      ╰────
   help: Wrap this function with an IIFE with a 'use strict' directive that returns this function
+
+  × Identifier `x` has already been declared
+    ╭─[test262/test/language/expressions/class/method-static/rest-params-dstr-duplicates.js:79:21]
+ 78 │ 0, class {
+ 79 │   static method(...[x, x]) {
+    ·                     ┬  ┬
+    ·                     │  ╰── It can not be redeclared here
+    ·                     ╰── `x` has already been declared here
+ 80 │     
+    ╰────
+
+  × Identifier `x` has already been declared
+    ╭─[test262/test/language/expressions/class/method-static/rest-params-duplicates.js:79:17]
+ 78 │ 0, class {
+ 79 │   static method(x, ...x) {
+    ·                 ┬     ┬
+    ·                 │     ╰── It can not be redeclared here
+    ·                 ╰── `x` has already been declared here
+ 80 │     
+    ╰────
 
   × A rest parameter or binding pattern may not have a trailing comma.
     ╭─[test262/test/language/expressions/class/method-static/rest-params-trailing-comma-early-error.js:77:21]
@@ -18130,6 +18690,16 @@ Negative Passed: 4669/4669 (100.00%)
   help: Wrap this function with an IIFE with a 'use strict' directive that returns this function
 
   × Identifier `x` has already been declared
+    ╭─[test262/test/language/expressions/function/dflt-params-duplicates-trailing-comma.js:58:13]
+ 57 │ 
+ 58 │ 0, function(x = 0, x,) {
+    ·             ┬      ┬
+    ·             │      ╰── It can not be redeclared here
+    ·             ╰── `x` has already been declared here
+ 59 │   
+    ╰────
+
+  × Identifier `x` has already been declared
     ╭─[test262/test/language/expressions/function/dflt-params-duplicates.js:60:13]
  59 │ 
  60 │ 0, function(x = 0, x) {
@@ -18431,6 +19001,16 @@ Negative Passed: 4669/4669 (100.00%)
     ╰────
   note: This is strict mode code
 
+  × Identifier `x` has already been declared
+    ╭─[test262/test/language/expressions/function/params-duplicates-rest.js:58:13]
+ 57 │ 
+ 58 │ 0, function(x, x, ...y) {
+    ·             ┬  ┬
+    ·             │  ╰── It can not be redeclared here
+    ·             ╰── `x` has already been declared here
+ 59 │   
+    ╰────
+
   × Illegal 'use strict' directive in function with non-simple parameter list
      ╭─[test262/test/language/expressions/function/rest-param-strict-body.js:132:3]
  131 │ 0, function(a,...rest) {
@@ -18439,6 +19019,26 @@ Negative Passed: 4669/4669 (100.00%)
  133 │ };
      ╰────
   help: Wrap this function with an IIFE with a 'use strict' directive that returns this function
+
+  × Identifier `x` has already been declared
+    ╭─[test262/test/language/expressions/function/rest-params-dstr-duplicates.js:58:17]
+ 57 │ 
+ 58 │ 0, function(...[x, x]) {
+    ·                 ┬  ┬
+    ·                 │  ╰── It can not be redeclared here
+    ·                 ╰── `x` has already been declared here
+ 59 │   
+    ╰────
+
+  × Identifier `x` has already been declared
+    ╭─[test262/test/language/expressions/function/rest-params-duplicates.js:58:13]
+ 57 │ 
+ 58 │ 0, function(x, ...x) {
+    ·             ┬     ┬
+    ·             │     ╰── It can not be redeclared here
+    ·             ╰── `x` has already been declared here
+ 59 │   
+    ╰────
 
   × A rest parameter or binding pattern may not have a trailing comma.
     ╭─[test262/test/language/expressions/function/rest-params-trailing-comma-early-error.js:56:17]
@@ -18466,6 +19066,16 @@ Negative Passed: 4669/4669 (100.00%)
  134 │ };
      ╰────
   help: Wrap this function with an IIFE with a 'use strict' directive that returns this function
+
+  × Identifier `x` has already been declared
+    ╭─[test262/test/language/expressions/generators/dflt-params-duplicates-trailing-comma.js:59:14]
+ 58 │ 
+ 59 │ 0, function*(x = 0, x,) {
+    ·              ┬      ┬
+    ·              │      ╰── It can not be redeclared here
+    ·              ╰── `x` has already been declared here
+ 60 │   
+    ╰────
 
   × Identifier `x` has already been declared
     ╭─[test262/test/language/expressions/generators/dflt-params-duplicates.js:61:14]
@@ -18710,6 +19320,16 @@ Negative Passed: 4669/4669 (100.00%)
     ·                    ╰── yield expression not allowed in formal parameter
     ╰────
 
+  × Identifier `x` has already been declared
+    ╭─[test262/test/language/expressions/generators/params-duplicates-rest.js:59:14]
+ 58 │ 
+ 59 │ 0, function*(x, x, ...y) {
+    ·              ┬  ┬
+    ·              │  ╰── It can not be redeclared here
+    ·              ╰── `x` has already been declared here
+ 60 │   
+    ╰────
+
   × Illegal 'use strict' directive in function with non-simple parameter list
      ╭─[test262/test/language/expressions/generators/rest-param-strict-body.js:133:3]
  132 │ 0, function*(a,...rest) {
@@ -18718,6 +19338,26 @@ Negative Passed: 4669/4669 (100.00%)
  134 │ };
      ╰────
   help: Wrap this function with an IIFE with a 'use strict' directive that returns this function
+
+  × Identifier `x` has already been declared
+    ╭─[test262/test/language/expressions/generators/rest-params-dstr-duplicates.js:59:18]
+ 58 │ 
+ 59 │ 0, function*(...[x, x]) {
+    ·                  ┬  ┬
+    ·                  │  ╰── It can not be redeclared here
+    ·                  ╰── `x` has already been declared here
+ 60 │   
+    ╰────
+
+  × Identifier `x` has already been declared
+    ╭─[test262/test/language/expressions/generators/rest-params-duplicates.js:59:14]
+ 58 │ 
+ 59 │ 0, function*(x, ...x) {
+    ·              ┬     ┬
+    ·              │     ╰── It can not be redeclared here
+    ·              ╰── `x` has already been declared here
+ 60 │   
+    ╰────
 
   × A rest parameter or binding pattern may not have a trailing comma.
     ╭─[test262/test/language/expressions/generators/rest-params-trailing-comma-early-error.js:58:18]
@@ -19778,6 +20418,16 @@ Negative Passed: 4669/4669 (100.00%)
   help: Wrap this function with an IIFE with a 'use strict' directive that returns this function
 
   × Identifier `x` has already been declared
+    ╭─[test262/test/language/expressions/object/method-definition/async-gen-meth-dflt-params-duplicates-trailing-comma.js:43:17]
+ 42 │ 0, {
+ 43 │   async *method(x = 0, x,) {
+    ·                 ┬      ┬
+    ·                 │      ╰── It can not be redeclared here
+    ·                 ╰── `x` has already been declared here
+ 44 │     
+    ╰────
+
+  × Identifier `x` has already been declared
     ╭─[test262/test/language/expressions/object/method-definition/async-gen-meth-dflt-params-duplicates.js:45:17]
  44 │ 0, {
  45 │   async *method(x = 0, x) {
@@ -19816,6 +20466,16 @@ Negative Passed: 4669/4669 (100.00%)
      ╰────
   help: Wrap this function with an IIFE with a 'use strict' directive that returns this function
 
+  × Identifier `x` has already been declared
+    ╭─[test262/test/language/expressions/object/method-definition/async-gen-meth-params-duplicates-rest.js:43:17]
+ 42 │ 0, {
+ 43 │   async *method(x, x, ...y) {
+    ·                 ┬  ┬
+    ·                 │  ╰── It can not be redeclared here
+    ·                 ╰── `x` has already been declared here
+ 44 │     
+    ╰────
+
   × Illegal 'use strict' directive in function with non-simple parameter list
      ╭─[test262/test/language/expressions/object/method-definition/async-gen-meth-rest-param-strict-body.js:117:5]
  116 │   async *method(a,...rest) {
@@ -19824,6 +20484,26 @@ Negative Passed: 4669/4669 (100.00%)
  118 │   }
      ╰────
   help: Wrap this function with an IIFE with a 'use strict' directive that returns this function
+
+  × Identifier `x` has already been declared
+    ╭─[test262/test/language/expressions/object/method-definition/async-gen-meth-rest-params-dstr-duplicates.js:43:21]
+ 42 │ 0, {
+ 43 │   async *method(...[x, x]) {
+    ·                     ┬  ┬
+    ·                     │  ╰── It can not be redeclared here
+    ·                     ╰── `x` has already been declared here
+ 44 │     
+    ╰────
+
+  × Identifier `x` has already been declared
+    ╭─[test262/test/language/expressions/object/method-definition/async-gen-meth-rest-params-duplicates.js:43:17]
+ 42 │ 0, {
+ 43 │   async *method(x, ...x) {
+    ·                 ┬     ┬
+    ·                 │     ╰── It can not be redeclared here
+    ·                 ╰── `x` has already been declared here
+ 44 │     
+    ╰────
 
   × A rest parameter or binding pattern may not have a trailing comma.
     ╭─[test262/test/language/expressions/object/method-definition/async-gen-meth-rest-params-trailing-comma-early-error.js:42:21]
@@ -19956,6 +20636,16 @@ Negative Passed: 4669/4669 (100.00%)
   help: Wrap this function with an IIFE with a 'use strict' directive that returns this function
 
   × Identifier `x` has already been declared
+    ╭─[test262/test/language/expressions/object/method-definition/async-meth-dflt-params-duplicates-trailing-comma.js:36:17]
+ 35 │ ({
+ 36 │   async *method(x = 0, x,) {
+    ·                 ┬      ┬
+    ·                 │      ╰── It can not be redeclared here
+    ·                 ╰── `x` has already been declared here
+ 37 │     
+    ╰────
+
+  × Identifier `x` has already been declared
     ╭─[test262/test/language/expressions/object/method-definition/async-meth-dflt-params-duplicates.js:38:17]
  37 │ ({
  38 │   async *method(x = 0, x) {
@@ -19994,6 +20684,16 @@ Negative Passed: 4669/4669 (100.00%)
      ╰────
   help: Wrap this function with an IIFE with a 'use strict' directive that returns this function
 
+  × Identifier `x` has already been declared
+    ╭─[test262/test/language/expressions/object/method-definition/async-meth-params-duplicates-rest.js:36:17]
+ 35 │ ({
+ 36 │   async *method(x, x, ...y) {
+    ·                 ┬  ┬
+    ·                 │  ╰── It can not be redeclared here
+    ·                 ╰── `x` has already been declared here
+ 37 │     
+    ╰────
+
   × Illegal 'use strict' directive in function with non-simple parameter list
      ╭─[test262/test/language/expressions/object/method-definition/async-meth-rest-param-strict-body.js:110:5]
  109 │   async *method(a,...rest) {
@@ -20002,6 +20702,26 @@ Negative Passed: 4669/4669 (100.00%)
  111 │   }
      ╰────
   help: Wrap this function with an IIFE with a 'use strict' directive that returns this function
+
+  × Identifier `x` has already been declared
+    ╭─[test262/test/language/expressions/object/method-definition/async-meth-rest-params-dstr-duplicates.js:36:21]
+ 35 │ ({
+ 36 │   async *method(...[x, x]) {
+    ·                     ┬  ┬
+    ·                     │  ╰── It can not be redeclared here
+    ·                     ╰── `x` has already been declared here
+ 37 │     
+    ╰────
+
+  × Identifier `x` has already been declared
+    ╭─[test262/test/language/expressions/object/method-definition/async-meth-rest-params-duplicates.js:36:17]
+ 35 │ ({
+ 36 │   async *method(x, ...x) {
+    ·                 ┬     ┬
+    ·                 │     ╰── It can not be redeclared here
+    ·                 ╰── `x` has already been declared here
+ 37 │     
+    ╰────
 
   × A rest parameter or binding pattern may not have a trailing comma.
     ╭─[test262/test/language/expressions/object/method-definition/async-meth-rest-params-trailing-comma-early-error.js:35:21]
@@ -20228,6 +20948,16 @@ Negative Passed: 4669/4669 (100.00%)
   help: Wrap this function with an IIFE with a 'use strict' directive that returns this function
 
   × Identifier `x` has already been declared
+    ╭─[test262/test/language/expressions/object/method-definition/gen-meth-dflt-params-duplicates-trailing-comma.js:65:11]
+ 64 │ 0, {
+ 65 │   *method(x = 0, x,) {
+    ·           ┬      ┬
+    ·           │      ╰── It can not be redeclared here
+    ·           ╰── `x` has already been declared here
+ 66 │     
+    ╰────
+
+  × Identifier `x` has already been declared
     ╭─[test262/test/language/expressions/object/method-definition/gen-meth-dflt-params-duplicates.js:67:11]
  66 │ 0, {
  67 │   *method(x = 0, x) {
@@ -20254,6 +20984,16 @@ Negative Passed: 4669/4669 (100.00%)
      ╰────
   help: Wrap this function with an IIFE with a 'use strict' directive that returns this function
 
+  × Identifier `x` has already been declared
+    ╭─[test262/test/language/expressions/object/method-definition/gen-meth-params-duplicates-rest.js:65:11]
+ 64 │ 0, {
+ 65 │   *method(x, x, ...y) {
+    ·           ┬  ┬
+    ·           │  ╰── It can not be redeclared here
+    ·           ╰── `x` has already been declared here
+ 66 │     
+    ╰────
+
   × Illegal 'use strict' directive in function with non-simple parameter list
      ╭─[test262/test/language/expressions/object/method-definition/gen-meth-rest-param-strict-body.js:139:5]
  138 │   *method(a,...rest) {
@@ -20262,6 +21002,26 @@ Negative Passed: 4669/4669 (100.00%)
  140 │   }
      ╰────
   help: Wrap this function with an IIFE with a 'use strict' directive that returns this function
+
+  × Identifier `x` has already been declared
+    ╭─[test262/test/language/expressions/object/method-definition/gen-meth-rest-params-dstr-duplicates.js:65:15]
+ 64 │ 0, {
+ 65 │   *method(...[x, x]) {
+    ·               ┬  ┬
+    ·               │  ╰── It can not be redeclared here
+    ·               ╰── `x` has already been declared here
+ 66 │     
+    ╰────
+
+  × Identifier `x` has already been declared
+    ╭─[test262/test/language/expressions/object/method-definition/gen-meth-rest-params-duplicates.js:65:11]
+ 64 │ 0, {
+ 65 │   *method(x, ...x) {
+    ·           ┬     ┬
+    ·           │     ╰── It can not be redeclared here
+    ·           ╰── `x` has already been declared here
+ 66 │     
+    ╰────
 
   × A rest parameter or binding pattern may not have a trailing comma.
     ╭─[test262/test/language/expressions/object/method-definition/gen-meth-rest-params-trailing-comma-early-error.js:64:15]
@@ -20460,6 +21220,16 @@ Negative Passed: 4669/4669 (100.00%)
   help: Wrap this function with an IIFE with a 'use strict' directive that returns this function
 
   × Identifier `x` has already been declared
+    ╭─[test262/test/language/expressions/object/method-definition/meth-dflt-params-duplicates-trailing-comma.js:61:10]
+ 60 │ 0, {
+ 61 │   method(x = 0, x,) {
+    ·          ┬      ┬
+    ·          │      ╰── It can not be redeclared here
+    ·          ╰── `x` has already been declared here
+ 62 │     
+    ╰────
+
+  × Identifier `x` has already been declared
     ╭─[test262/test/language/expressions/object/method-definition/meth-dflt-params-duplicates.js:63:10]
  62 │ 0, {
  63 │   method(x = 0, x) {
@@ -20486,6 +21256,16 @@ Negative Passed: 4669/4669 (100.00%)
      ╰────
   help: Wrap this function with an IIFE with a 'use strict' directive that returns this function
 
+  × Identifier `x` has already been declared
+    ╭─[test262/test/language/expressions/object/method-definition/meth-params-duplicates-rest.js:61:10]
+ 60 │ 0, {
+ 61 │   method(x, x, ...y) {
+    ·          ┬  ┬
+    ·          │  ╰── It can not be redeclared here
+    ·          ╰── `x` has already been declared here
+ 62 │     
+    ╰────
+
   × Illegal 'use strict' directive in function with non-simple parameter list
      ╭─[test262/test/language/expressions/object/method-definition/meth-rest-param-strict-body.js:135:5]
  134 │   method(a,...rest) {
@@ -20494,6 +21274,26 @@ Negative Passed: 4669/4669 (100.00%)
  136 │   }
      ╰────
   help: Wrap this function with an IIFE with a 'use strict' directive that returns this function
+
+  × Identifier `x` has already been declared
+    ╭─[test262/test/language/expressions/object/method-definition/meth-rest-params-dstr-duplicates.js:61:14]
+ 60 │ 0, {
+ 61 │   method(...[x, x]) {
+    ·              ┬  ┬
+    ·              │  ╰── It can not be redeclared here
+    ·              ╰── `x` has already been declared here
+ 62 │     
+    ╰────
+
+  × Identifier `x` has already been declared
+    ╭─[test262/test/language/expressions/object/method-definition/meth-rest-params-duplicates.js:61:10]
+ 60 │ 0, {
+ 61 │   method(x, ...x) {
+    ·          ┬     ┬
+    ·          │     ╰── It can not be redeclared here
+    ·          ╰── `x` has already been declared here
+ 62 │     
+    ╰────
 
   × A rest parameter or binding pattern may not have a trailing comma.
     ╭─[test262/test/language/expressions/object/method-definition/meth-rest-params-trailing-comma-early-error.js:59:14]
@@ -27270,6 +28070,16 @@ Negative Passed: 4669/4669 (100.00%)
     ╰────
 
   × Identifier `x` has already been declared
+    ╭─[test262/test/language/statements/async-function/dflt-params-duplicates-trailing-comma.js:35:18]
+ 34 │ 
+ 35 │ async function f(x = 0, x,) {
+    ·                  ┬      ┬
+    ·                  │      ╰── It can not be redeclared here
+    ·                  ╰── `x` has already been declared here
+ 36 │   
+    ╰────
+
+  × Identifier `x` has already been declared
     ╭─[test262/test/language/statements/async-function/dflt-params-duplicates.js:37:18]
  36 │ 
  37 │ async function f(x = 0, x) {
@@ -27422,6 +28232,16 @@ Negative Passed: 4669/4669 (100.00%)
      ╰────
   help: Wrap this function with an IIFE with a 'use strict' directive that returns this function
 
+  × Identifier `x` has already been declared
+    ╭─[test262/test/language/statements/async-function/params-duplicates-rest.js:35:18]
+ 34 │ 
+ 35 │ async function f(x, x, ...y) {
+    ·                  ┬  ┬
+    ·                  │  ╰── It can not be redeclared here
+    ·                  ╰── `x` has already been declared here
+ 36 │   
+    ╰────
+
   × Illegal 'use strict' directive in function with non-simple parameter list
      ╭─[test262/test/language/statements/async-function/rest-param-strict-body.js:109:3]
  108 │ async function f(a,...rest) {
@@ -27430,6 +28250,26 @@ Negative Passed: 4669/4669 (100.00%)
  110 │ }
      ╰────
   help: Wrap this function with an IIFE with a 'use strict' directive that returns this function
+
+  × Identifier `x` has already been declared
+    ╭─[test262/test/language/statements/async-function/rest-params-dstr-duplicates.js:35:22]
+ 34 │ 
+ 35 │ async function f(...[x, x]) {
+    ·                      ┬  ┬
+    ·                      │  ╰── It can not be redeclared here
+    ·                      ╰── `x` has already been declared here
+ 36 │   
+    ╰────
+
+  × Identifier `x` has already been declared
+    ╭─[test262/test/language/statements/async-function/rest-params-duplicates.js:35:18]
+ 34 │ 
+ 35 │ async function f(x, ...x) {
+    ·                  ┬     ┬
+    ·                  │     ╰── It can not be redeclared here
+    ·                  ╰── `x` has already been declared here
+ 36 │   
+    ╰────
 
   × A rest parameter or binding pattern may not have a trailing comma.
     ╭─[test262/test/language/statements/async-function/rest-params-trailing-comma-early-error.js:34:22]
@@ -27511,6 +28351,16 @@ Negative Passed: 4669/4669 (100.00%)
  31 │   await: ;
     ·        ─
  32 │ }
+    ╰────
+
+  × Identifier `x` has already been declared
+    ╭─[test262/test/language/statements/async-generator/dflt-params-duplicates-trailing-comma.js:38:19]
+ 37 │ 
+ 38 │ async function* f(x = 0, x,) {
+    ·                   ┬      ┬
+    ·                   │      ╰── It can not be redeclared here
+    ·                   ╰── `x` has already been declared here
+ 39 │   
     ╰────
 
   × Identifier `x` has already been declared
@@ -27643,6 +28493,16 @@ Negative Passed: 4669/4669 (100.00%)
      ╰────
   help: Wrap this function with an IIFE with a 'use strict' directive that returns this function
 
+  × Identifier `x` has already been declared
+    ╭─[test262/test/language/statements/async-generator/params-duplicates-rest.js:38:19]
+ 37 │ 
+ 38 │ async function* f(x, x, ...y) {
+    ·                   ┬  ┬
+    ·                   │  ╰── It can not be redeclared here
+    ·                   ╰── `x` has already been declared here
+ 39 │   
+    ╰────
+
   × Illegal 'use strict' directive in function with non-simple parameter list
      ╭─[test262/test/language/statements/async-generator/rest-param-strict-body.js:112:3]
  111 │ async function* f(a,...rest) {
@@ -27651,6 +28511,26 @@ Negative Passed: 4669/4669 (100.00%)
  113 │ }
      ╰────
   help: Wrap this function with an IIFE with a 'use strict' directive that returns this function
+
+  × Identifier `x` has already been declared
+    ╭─[test262/test/language/statements/async-generator/rest-params-dstr-duplicates.js:38:23]
+ 37 │ 
+ 38 │ async function* f(...[x, x]) {
+    ·                       ┬  ┬
+    ·                       │  ╰── It can not be redeclared here
+    ·                       ╰── `x` has already been declared here
+ 39 │   
+    ╰────
+
+  × Identifier `x` has already been declared
+    ╭─[test262/test/language/statements/async-generator/rest-params-duplicates.js:38:19]
+ 37 │ 
+ 38 │ async function* f(x, ...x) {
+    ·                   ┬     ┬
+    ·                   │     ╰── It can not be redeclared here
+    ·                   ╰── `x` has already been declared here
+ 39 │   
+    ╰────
 
   × A rest parameter or binding pattern may not have a trailing comma.
     ╭─[test262/test/language/statements/async-generator/rest-params-trailing-comma-early-error.js:37:23]
@@ -28377,6 +29257,16 @@ Negative Passed: 4669/4669 (100.00%)
     ╰────
 
   × Identifier `x` has already been declared
+    ╭─[test262/test/language/statements/class/async-gen-method/dflt-params-duplicates-trailing-comma.js:61:17]
+ 60 │ class C {
+ 61 │   async *method(x = 0, x,) {
+    ·                 ┬      ┬
+    ·                 │      ╰── It can not be redeclared here
+    ·                 ╰── `x` has already been declared here
+ 62 │     
+    ╰────
+
+  × Identifier `x` has already been declared
     ╭─[test262/test/language/statements/class/async-gen-method/dflt-params-duplicates.js:63:17]
  62 │ class C {
  63 │   async *method(x = 0, x) {
@@ -28403,6 +29293,16 @@ Negative Passed: 4669/4669 (100.00%)
      ╰────
   help: Wrap this function with an IIFE with a 'use strict' directive that returns this function
 
+  × Identifier `x` has already been declared
+    ╭─[test262/test/language/statements/class/async-gen-method/params-duplicates-rest.js:61:17]
+ 60 │ class C {
+ 61 │   async *method(x, x, ...y) {
+    ·                 ┬  ┬
+    ·                 │  ╰── It can not be redeclared here
+    ·                 ╰── `x` has already been declared here
+ 62 │     
+    ╰────
+
   × Illegal 'use strict' directive in function with non-simple parameter list
      ╭─[test262/test/language/statements/class/async-gen-method/rest-param-strict-body.js:135:5]
  134 │   async *method(a,...rest) {
@@ -28411,6 +29311,26 @@ Negative Passed: 4669/4669 (100.00%)
  136 │   }
      ╰────
   help: Wrap this function with an IIFE with a 'use strict' directive that returns this function
+
+  × Identifier `x` has already been declared
+    ╭─[test262/test/language/statements/class/async-gen-method/rest-params-dstr-duplicates.js:61:21]
+ 60 │ class C {
+ 61 │   async *method(...[x, x]) {
+    ·                     ┬  ┬
+    ·                     │  ╰── It can not be redeclared here
+    ·                     ╰── `x` has already been declared here
+ 62 │     
+    ╰────
+
+  × Identifier `x` has already been declared
+    ╭─[test262/test/language/statements/class/async-gen-method/rest-params-duplicates.js:61:17]
+ 60 │ class C {
+ 61 │   async *method(x, ...x) {
+    ·                 ┬     ┬
+    ·                 │     ╰── It can not be redeclared here
+    ·                 ╰── `x` has already been declared here
+ 62 │     
+    ╰────
 
   × A rest parameter or binding pattern may not have a trailing comma.
     ╭─[test262/test/language/statements/class/async-gen-method/rest-params-trailing-comma-early-error.js:60:21]
@@ -28607,6 +29527,16 @@ Negative Passed: 4669/4669 (100.00%)
     ╰────
 
   × Identifier `x` has already been declared
+    ╭─[test262/test/language/statements/class/async-gen-method-static/dflt-params-duplicates-trailing-comma.js:62:24]
+ 61 │ class C {
+ 62 │   static async *method(x = 0, x,) {
+    ·                        ┬      ┬
+    ·                        │      ╰── It can not be redeclared here
+    ·                        ╰── `x` has already been declared here
+ 63 │     
+    ╰────
+
+  × Identifier `x` has already been declared
     ╭─[test262/test/language/statements/class/async-gen-method-static/dflt-params-duplicates.js:64:24]
  63 │ class C {
  64 │   static async *method(x = 0, x) {
@@ -28633,6 +29563,16 @@ Negative Passed: 4669/4669 (100.00%)
      ╰────
   help: Wrap this function with an IIFE with a 'use strict' directive that returns this function
 
+  × Identifier `x` has already been declared
+    ╭─[test262/test/language/statements/class/async-gen-method-static/params-duplicates-rest.js:62:24]
+ 61 │ class C {
+ 62 │   static async *method(x, x, ...y) {
+    ·                        ┬  ┬
+    ·                        │  ╰── It can not be redeclared here
+    ·                        ╰── `x` has already been declared here
+ 63 │     
+    ╰────
+
   × Illegal 'use strict' directive in function with non-simple parameter list
      ╭─[test262/test/language/statements/class/async-gen-method-static/rest-param-strict-body.js:136:5]
  135 │   static async *method(a,...rest) {
@@ -28641,6 +29581,26 @@ Negative Passed: 4669/4669 (100.00%)
  137 │   }
      ╰────
   help: Wrap this function with an IIFE with a 'use strict' directive that returns this function
+
+  × Identifier `x` has already been declared
+    ╭─[test262/test/language/statements/class/async-gen-method-static/rest-params-dstr-duplicates.js:62:28]
+ 61 │ class C {
+ 62 │   static async *method(...[x, x]) {
+    ·                            ┬  ┬
+    ·                            │  ╰── It can not be redeclared here
+    ·                            ╰── `x` has already been declared here
+ 63 │     
+    ╰────
+
+  × Identifier `x` has already been declared
+    ╭─[test262/test/language/statements/class/async-gen-method-static/rest-params-duplicates.js:62:24]
+ 61 │ class C {
+ 62 │   static async *method(x, ...x) {
+    ·                        ┬     ┬
+    ·                        │     ╰── It can not be redeclared here
+    ·                        ╰── `x` has already been declared here
+ 63 │     
+    ╰────
 
   × A rest parameter or binding pattern may not have a trailing comma.
     ╭─[test262/test/language/statements/class/async-gen-method-static/rest-params-trailing-comma-early-error.js:61:28]
@@ -28846,6 +29806,16 @@ Negative Passed: 4669/4669 (100.00%)
     ╰────
 
   × Identifier `x` has already been declared
+    ╭─[test262/test/language/statements/class/async-method/dflt-params-duplicates-trailing-comma.js:60:16]
+ 59 │ class C {
+ 60 │   async method(x = 0, x,) {
+    ·                ┬      ┬
+    ·                │      ╰── It can not be redeclared here
+    ·                ╰── `x` has already been declared here
+ 61 │     
+    ╰────
+
+  × Identifier `x` has already been declared
     ╭─[test262/test/language/statements/class/async-method/dflt-params-duplicates.js:62:16]
  61 │ class C {
  62 │   async method(x = 0, x) {
@@ -28872,6 +29842,16 @@ Negative Passed: 4669/4669 (100.00%)
      ╰────
   help: Wrap this function with an IIFE with a 'use strict' directive that returns this function
 
+  × Identifier `x` has already been declared
+    ╭─[test262/test/language/statements/class/async-method/params-duplicates-rest.js:60:16]
+ 59 │ class C {
+ 60 │   async method(x, x, ...y) {
+    ·                ┬  ┬
+    ·                │  ╰── It can not be redeclared here
+    ·                ╰── `x` has already been declared here
+ 61 │     
+    ╰────
+
   × Illegal 'use strict' directive in function with non-simple parameter list
      ╭─[test262/test/language/statements/class/async-method/rest-param-strict-body.js:134:5]
  133 │   async method(a,...rest) {
@@ -28880,6 +29860,26 @@ Negative Passed: 4669/4669 (100.00%)
  135 │   }
      ╰────
   help: Wrap this function with an IIFE with a 'use strict' directive that returns this function
+
+  × Identifier `x` has already been declared
+    ╭─[test262/test/language/statements/class/async-method/rest-params-dstr-duplicates.js:60:20]
+ 59 │ class C {
+ 60 │   async method(...[x, x]) {
+    ·                    ┬  ┬
+    ·                    │  ╰── It can not be redeclared here
+    ·                    ╰── `x` has already been declared here
+ 61 │     
+    ╰────
+
+  × Identifier `x` has already been declared
+    ╭─[test262/test/language/statements/class/async-method/rest-params-duplicates.js:60:16]
+ 59 │ class C {
+ 60 │   async method(x, ...x) {
+    ·                ┬     ┬
+    ·                │     ╰── It can not be redeclared here
+    ·                ╰── `x` has already been declared here
+ 61 │     
+    ╰────
 
   × A rest parameter or binding pattern may not have a trailing comma.
     ╭─[test262/test/language/statements/class/async-method/rest-params-trailing-comma-early-error.js:58:20]
@@ -28964,6 +29964,16 @@ Negative Passed: 4669/4669 (100.00%)
     ╰────
 
   × Identifier `x` has already been declared
+    ╭─[test262/test/language/statements/class/async-method-static/dflt-params-duplicates-trailing-comma.js:59:23]
+ 58 │ class C {
+ 59 │   static async method(x = 0, x,) {
+    ·                       ┬      ┬
+    ·                       │      ╰── It can not be redeclared here
+    ·                       ╰── `x` has already been declared here
+ 60 │     
+    ╰────
+
+  × Identifier `x` has already been declared
     ╭─[test262/test/language/statements/class/async-method-static/dflt-params-duplicates.js:61:23]
  60 │ class C {
  61 │   static async method(x = 0, x) {
@@ -28990,6 +30000,16 @@ Negative Passed: 4669/4669 (100.00%)
      ╰────
   help: Wrap this function with an IIFE with a 'use strict' directive that returns this function
 
+  × Identifier `x` has already been declared
+    ╭─[test262/test/language/statements/class/async-method-static/params-duplicates-rest.js:59:23]
+ 58 │ class C {
+ 59 │   static async method(x, x, ...y) {
+    ·                       ┬  ┬
+    ·                       │  ╰── It can not be redeclared here
+    ·                       ╰── `x` has already been declared here
+ 60 │     
+    ╰────
+
   × Illegal 'use strict' directive in function with non-simple parameter list
      ╭─[test262/test/language/statements/class/async-method-static/rest-param-strict-body.js:133:5]
  132 │   static async method(a,...rest) {
@@ -28998,6 +30018,26 @@ Negative Passed: 4669/4669 (100.00%)
  134 │   }
      ╰────
   help: Wrap this function with an IIFE with a 'use strict' directive that returns this function
+
+  × Identifier `x` has already been declared
+    ╭─[test262/test/language/statements/class/async-method-static/rest-params-dstr-duplicates.js:59:27]
+ 58 │ class C {
+ 59 │   static async method(...[x, x]) {
+    ·                           ┬  ┬
+    ·                           │  ╰── It can not be redeclared here
+    ·                           ╰── `x` has already been declared here
+ 60 │     
+    ╰────
+
+  × Identifier `x` has already been declared
+    ╭─[test262/test/language/statements/class/async-method-static/rest-params-duplicates.js:59:23]
+ 58 │ class C {
+ 59 │   static async method(x, ...x) {
+    ·                       ┬     ┬
+    ·                       │     ╰── It can not be redeclared here
+    ·                       ╰── `x` has already been declared here
+ 60 │     
+    ╰────
 
   × A rest parameter or binding pattern may not have a trailing comma.
     ╭─[test262/test/language/statements/class/async-method-static/rest-params-trailing-comma-early-error.js:57:27]
@@ -34318,6 +35358,16 @@ Negative Passed: 4669/4669 (100.00%)
   help: Wrap this function with an IIFE with a 'use strict' directive that returns this function
 
   × Identifier `x` has already been declared
+    ╭─[test262/test/language/statements/class/gen-method/dflt-params-duplicates-trailing-comma.js:81:11]
+ 80 │ class C {
+ 81 │   *method(x = 0, x,) {
+    ·           ┬      ┬
+    ·           │      ╰── It can not be redeclared here
+    ·           ╰── `x` has already been declared here
+ 82 │     
+    ╰────
+
+  × Identifier `x` has already been declared
     ╭─[test262/test/language/statements/class/gen-method/dflt-params-duplicates.js:83:11]
  82 │ class C {
  83 │   *method(x = 0, x) {
@@ -34344,6 +35394,16 @@ Negative Passed: 4669/4669 (100.00%)
      ╰────
   help: Wrap this function with an IIFE with a 'use strict' directive that returns this function
 
+  × Identifier `x` has already been declared
+    ╭─[test262/test/language/statements/class/gen-method/params-duplicates-rest.js:81:11]
+ 80 │ class C {
+ 81 │   *method(x, x, ...y) {
+    ·           ┬  ┬
+    ·           │  ╰── It can not be redeclared here
+    ·           ╰── `x` has already been declared here
+ 82 │     
+    ╰────
+
   × Illegal 'use strict' directive in function with non-simple parameter list
      ╭─[test262/test/language/statements/class/gen-method/rest-param-strict-body.js:155:5]
  154 │   *method(a,...rest) {
@@ -34352,6 +35412,26 @@ Negative Passed: 4669/4669 (100.00%)
  156 │   }
      ╰────
   help: Wrap this function with an IIFE with a 'use strict' directive that returns this function
+
+  × Identifier `x` has already been declared
+    ╭─[test262/test/language/statements/class/gen-method/rest-params-dstr-duplicates.js:81:15]
+ 80 │ class C {
+ 81 │   *method(...[x, x]) {
+    ·               ┬  ┬
+    ·               │  ╰── It can not be redeclared here
+    ·               ╰── `x` has already been declared here
+ 82 │     
+    ╰────
+
+  × Identifier `x` has already been declared
+    ╭─[test262/test/language/statements/class/gen-method/rest-params-duplicates.js:81:11]
+ 80 │ class C {
+ 81 │   *method(x, ...x) {
+    ·           ┬     ┬
+    ·           │     ╰── It can not be redeclared here
+    ·           ╰── `x` has already been declared here
+ 82 │     
+    ╰────
 
   × A rest parameter or binding pattern may not have a trailing comma.
     ╭─[test262/test/language/statements/class/gen-method/rest-params-trailing-comma-early-error.js:80:15]
@@ -34493,6 +35573,16 @@ Negative Passed: 4669/4669 (100.00%)
   help: Wrap this function with an IIFE with a 'use strict' directive that returns this function
 
   × Identifier `x` has already been declared
+    ╭─[test262/test/language/statements/class/gen-method-static/dflt-params-duplicates-trailing-comma.js:81:18]
+ 80 │ class C {
+ 81 │   static *method(x = 0, x,) {
+    ·                  ┬      ┬
+    ·                  │      ╰── It can not be redeclared here
+    ·                  ╰── `x` has already been declared here
+ 82 │     
+    ╰────
+
+  × Identifier `x` has already been declared
     ╭─[test262/test/language/statements/class/gen-method-static/dflt-params-duplicates.js:83:18]
  82 │ class C {
  83 │   static *method(x = 0, x) {
@@ -34519,6 +35609,16 @@ Negative Passed: 4669/4669 (100.00%)
      ╰────
   help: Wrap this function with an IIFE with a 'use strict' directive that returns this function
 
+  × Identifier `x` has already been declared
+    ╭─[test262/test/language/statements/class/gen-method-static/params-duplicates-rest.js:81:18]
+ 80 │ class C {
+ 81 │   static *method(x, x, ...y) {
+    ·                  ┬  ┬
+    ·                  │  ╰── It can not be redeclared here
+    ·                  ╰── `x` has already been declared here
+ 82 │     
+    ╰────
+
   × Illegal 'use strict' directive in function with non-simple parameter list
      ╭─[test262/test/language/statements/class/gen-method-static/rest-param-strict-body.js:155:5]
  154 │   static *method(a,...rest) {
@@ -34527,6 +35627,26 @@ Negative Passed: 4669/4669 (100.00%)
  156 │   }
      ╰────
   help: Wrap this function with an IIFE with a 'use strict' directive that returns this function
+
+  × Identifier `x` has already been declared
+    ╭─[test262/test/language/statements/class/gen-method-static/rest-params-dstr-duplicates.js:81:22]
+ 80 │ class C {
+ 81 │   static *method(...[x, x]) {
+    ·                      ┬  ┬
+    ·                      │  ╰── It can not be redeclared here
+    ·                      ╰── `x` has already been declared here
+ 82 │     
+    ╰────
+
+  × Identifier `x` has already been declared
+    ╭─[test262/test/language/statements/class/gen-method-static/rest-params-duplicates.js:81:18]
+ 80 │ class C {
+ 81 │   static *method(x, ...x) {
+    ·                  ┬     ┬
+    ·                  │     ╰── It can not be redeclared here
+    ·                  ╰── `x` has already been declared here
+ 82 │     
+    ╰────
 
   × A rest parameter or binding pattern may not have a trailing comma.
     ╭─[test262/test/language/statements/class/gen-method-static/rest-params-trailing-comma-early-error.js:80:22]
@@ -34667,6 +35787,16 @@ Negative Passed: 4669/4669 (100.00%)
   help: Wrap this function with an IIFE with a 'use strict' directive that returns this function
 
   × Identifier `x` has already been declared
+    ╭─[test262/test/language/statements/class/method/dflt-params-duplicates-trailing-comma.js:78:10]
+ 77 │ class C {
+ 78 │   method(x = 0, x,) {
+    ·          ┬      ┬
+    ·          │      ╰── It can not be redeclared here
+    ·          ╰── `x` has already been declared here
+ 79 │     
+    ╰────
+
+  × Identifier `x` has already been declared
     ╭─[test262/test/language/statements/class/method/dflt-params-duplicates.js:80:10]
  79 │ class C {
  80 │   method(x = 0, x) {
@@ -34693,6 +35823,16 @@ Negative Passed: 4669/4669 (100.00%)
      ╰────
   help: Wrap this function with an IIFE with a 'use strict' directive that returns this function
 
+  × Identifier `x` has already been declared
+    ╭─[test262/test/language/statements/class/method/params-duplicates-rest.js:78:10]
+ 77 │ class C {
+ 78 │   method(x, x, ...y) {
+    ·          ┬  ┬
+    ·          │  ╰── It can not be redeclared here
+    ·          ╰── `x` has already been declared here
+ 79 │     
+    ╰────
+
   × Illegal 'use strict' directive in function with non-simple parameter list
      ╭─[test262/test/language/statements/class/method/rest-param-strict-body.js:152:5]
  151 │   method(a,...rest) {
@@ -34701,6 +35841,26 @@ Negative Passed: 4669/4669 (100.00%)
  153 │   }
      ╰────
   help: Wrap this function with an IIFE with a 'use strict' directive that returns this function
+
+  × Identifier `x` has already been declared
+    ╭─[test262/test/language/statements/class/method/rest-params-dstr-duplicates.js:78:14]
+ 77 │ class C {
+ 78 │   method(...[x, x]) {
+    ·              ┬  ┬
+    ·              │  ╰── It can not be redeclared here
+    ·              ╰── `x` has already been declared here
+ 79 │     
+    ╰────
+
+  × Identifier `x` has already been declared
+    ╭─[test262/test/language/statements/class/method/rest-params-duplicates.js:78:10]
+ 77 │ class C {
+ 78 │   method(x, ...x) {
+    ·          ┬     ┬
+    ·          │     ╰── It can not be redeclared here
+    ·          ╰── `x` has already been declared here
+ 79 │     
+    ╰────
 
   × A rest parameter or binding pattern may not have a trailing comma.
     ╭─[test262/test/language/statements/class/method/rest-params-trailing-comma-early-error.js:76:14]
@@ -34730,6 +35890,16 @@ Negative Passed: 4669/4669 (100.00%)
   help: Wrap this function with an IIFE with a 'use strict' directive that returns this function
 
   × Identifier `x` has already been declared
+    ╭─[test262/test/language/statements/class/method-static/dflt-params-duplicates-trailing-comma.js:78:17]
+ 77 │ class C {
+ 78 │   static method(x = 0, x,) {
+    ·                 ┬      ┬
+    ·                 │      ╰── It can not be redeclared here
+    ·                 ╰── `x` has already been declared here
+ 79 │     
+    ╰────
+
+  × Identifier `x` has already been declared
     ╭─[test262/test/language/statements/class/method-static/dflt-params-duplicates.js:80:17]
  79 │ class C {
  80 │   static method(x = 0, x) {
@@ -34756,6 +35926,16 @@ Negative Passed: 4669/4669 (100.00%)
      ╰────
   help: Wrap this function with an IIFE with a 'use strict' directive that returns this function
 
+  × Identifier `x` has already been declared
+    ╭─[test262/test/language/statements/class/method-static/params-duplicates-rest.js:78:17]
+ 77 │ class C {
+ 78 │   static method(x, x, ...y) {
+    ·                 ┬  ┬
+    ·                 │  ╰── It can not be redeclared here
+    ·                 ╰── `x` has already been declared here
+ 79 │     
+    ╰────
+
   × Illegal 'use strict' directive in function with non-simple parameter list
      ╭─[test262/test/language/statements/class/method-static/rest-param-strict-body.js:152:5]
  151 │   static method(a,...rest) {
@@ -34764,6 +35944,26 @@ Negative Passed: 4669/4669 (100.00%)
  153 │   }
      ╰────
   help: Wrap this function with an IIFE with a 'use strict' directive that returns this function
+
+  × Identifier `x` has already been declared
+    ╭─[test262/test/language/statements/class/method-static/rest-params-dstr-duplicates.js:78:21]
+ 77 │ class C {
+ 78 │   static method(...[x, x]) {
+    ·                     ┬  ┬
+    ·                     │  ╰── It can not be redeclared here
+    ·                     ╰── `x` has already been declared here
+ 79 │     
+    ╰────
+
+  × Identifier `x` has already been declared
+    ╭─[test262/test/language/statements/class/method-static/rest-params-duplicates.js:78:17]
+ 77 │ class C {
+ 78 │   static method(x, ...x) {
+    ·                 ┬     ┬
+    ·                 │     ╰── It can not be redeclared here
+    ·                 ╰── `x` has already been declared here
+ 79 │     
+    ╰────
 
   × A rest parameter or binding pattern may not have a trailing comma.
     ╭─[test262/test/language/statements/class/method-static/rest-params-trailing-comma-early-error.js:76:21]
@@ -38144,6 +39344,16 @@ Negative Passed: 4669/4669 (100.00%)
   help: Wrap this function with an IIFE with a 'use strict' directive that returns this function
 
   × Identifier `x` has already been declared
+    ╭─[test262/test/language/statements/function/dflt-params-duplicates-trailing-comma.js:59:12]
+ 58 │ 
+ 59 │ function f(x = 0, x,) {
+    ·            ┬      ┬
+    ·            │      ╰── It can not be redeclared here
+    ·            ╰── `x` has already been declared here
+ 60 │   
+    ╰────
+
+  × Identifier `x` has already been declared
     ╭─[test262/test/language/statements/function/dflt-params-duplicates.js:61:12]
  60 │ 
  61 │ function f(x = 0, x) {
@@ -38549,6 +39759,16 @@ Negative Passed: 4669/4669 (100.00%)
     ╰────
   note: This is strict mode code
 
+  × Identifier `x` has already been declared
+    ╭─[test262/test/language/statements/function/params-duplicates-rest.js:59:12]
+ 58 │ 
+ 59 │ function f(x, x, ...y) {
+    ·            ┬  ┬
+    ·            │  ╰── It can not be redeclared here
+    ·            ╰── `x` has already been declared here
+ 60 │   
+    ╰────
+
   × Illegal 'use strict' directive in function with non-simple parameter list
      ╭─[test262/test/language/statements/function/rest-param-strict-body.js:133:3]
  132 │ function f(a,...rest) {
@@ -38557,6 +39777,26 @@ Negative Passed: 4669/4669 (100.00%)
  134 │ }
      ╰────
   help: Wrap this function with an IIFE with a 'use strict' directive that returns this function
+
+  × Identifier `x` has already been declared
+    ╭─[test262/test/language/statements/function/rest-params-dstr-duplicates.js:59:16]
+ 58 │ 
+ 59 │ function f(...[x, x]) {
+    ·                ┬  ┬
+    ·                │  ╰── It can not be redeclared here
+    ·                ╰── `x` has already been declared here
+ 60 │   
+    ╰────
+
+  × Identifier `x` has already been declared
+    ╭─[test262/test/language/statements/function/rest-params-duplicates.js:59:12]
+ 58 │ 
+ 59 │ function f(x, ...x) {
+    ·            ┬     ┬
+    ·            │     ╰── It can not be redeclared here
+    ·            ╰── `x` has already been declared here
+ 60 │   
+    ╰────
 
   × A rest parameter or binding pattern may not have a trailing comma.
     ╭─[test262/test/language/statements/function/rest-params-trailing-comma-early-error.js:57:16]
@@ -38592,6 +39832,16 @@ Negative Passed: 4669/4669 (100.00%)
  134 │ }
      ╰────
   help: Wrap this function with an IIFE with a 'use strict' directive that returns this function
+
+  × Identifier `x` has already been declared
+    ╭─[test262/test/language/statements/generators/dflt-params-duplicates-trailing-comma.js:59:13]
+ 58 │ 
+ 59 │ function* f(x = 0, x,) {
+    ·             ┬      ┬
+    ·             │      ╰── It can not be redeclared here
+    ·             ╰── `x` has already been declared here
+ 60 │   
+    ╰────
 
   × Identifier `x` has already been declared
     ╭─[test262/test/language/statements/generators/dflt-params-duplicates.js:61:13]
@@ -38724,6 +39974,16 @@ Negative Passed: 4669/4669 (100.00%)
     ·                   ╰── yield expression not allowed in formal parameter
     ╰────
 
+  × Identifier `x` has already been declared
+    ╭─[test262/test/language/statements/generators/params-duplicates-rest.js:59:13]
+ 58 │ 
+ 59 │ function* f(x, x, ...y) {
+    ·             ┬  ┬
+    ·             │  ╰── It can not be redeclared here
+    ·             ╰── `x` has already been declared here
+ 60 │   
+    ╰────
+
   × Illegal 'use strict' directive in function with non-simple parameter list
      ╭─[test262/test/language/statements/generators/rest-param-strict-body.js:133:3]
  132 │ function* f(a,...rest) {
@@ -38732,6 +39992,26 @@ Negative Passed: 4669/4669 (100.00%)
  134 │ }
      ╰────
   help: Wrap this function with an IIFE with a 'use strict' directive that returns this function
+
+  × Identifier `x` has already been declared
+    ╭─[test262/test/language/statements/generators/rest-params-dstr-duplicates.js:59:17]
+ 58 │ 
+ 59 │ function* f(...[x, x]) {
+    ·                 ┬  ┬
+    ·                 │  ╰── It can not be redeclared here
+    ·                 ╰── `x` has already been declared here
+ 60 │   
+    ╰────
+
+  × Identifier `x` has already been declared
+    ╭─[test262/test/language/statements/generators/rest-params-duplicates.js:59:13]
+ 58 │ 
+ 59 │ function* f(x, ...x) {
+    ·             ┬     ┬
+    ·             │     ╰── It can not be redeclared here
+    ·             ╰── `x` has already been declared here
+ 60 │   
+    ╰────
 
   × A rest parameter or binding pattern may not have a trailing comma.
     ╭─[test262/test/language/statements/generators/rest-params-trailing-comma-early-error.js:58:17]

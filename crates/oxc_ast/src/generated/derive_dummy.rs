@@ -15,7 +15,7 @@ use crate::ast::ts::*;
 impl<'a> Dummy<'a> for Program<'a> {
     /// Create a dummy [`Program`].
     ///
-    /// Does not allocate any data into arena.
+    /// Has cost of making 1 allocation (4 bytes).
     fn dummy(allocator: &'a Allocator) -> Self {
         Self {
             node_id: Dummy::dummy(allocator),
@@ -27,6 +27,7 @@ impl<'a> Dummy<'a> for Program<'a> {
             directives: Dummy::dummy(allocator),
             body: Dummy::dummy(allocator),
             scope_id: Dummy::dummy(allocator),
+            next_node_id: Dummy::dummy(allocator),
         }
     }
 }
@@ -553,6 +554,15 @@ impl<'a> Dummy<'a> for AssignmentTargetRest<'a> {
             span: Dummy::dummy(allocator),
             target: Dummy::dummy(allocator),
         }
+    }
+}
+
+impl<'a> Dummy<'a> for ArrayAssignmentTargetElement<'a> {
+    /// Create a dummy [`ArrayAssignmentTargetElement`].
+    ///
+    /// Has cost of making 1 allocation (16 bytes).
+    fn dummy(allocator: &'a Allocator) -> Self {
+        Self::Elision(Dummy::dummy(allocator))
     }
 }
 
@@ -1145,6 +1155,15 @@ impl<'a> Dummy<'a> for ArrayPattern<'a> {
             elements: Dummy::dummy(allocator),
             rest: Dummy::dummy(allocator),
         }
+    }
+}
+
+impl<'a> Dummy<'a> for ArrayPatternElement<'a> {
+    /// Create a dummy [`ArrayPatternElement`].
+    ///
+    /// Has cost of making 1 allocation (16 bytes).
+    fn dummy(allocator: &'a Allocator) -> Self {
+        Self::Elision(Dummy::dummy(allocator))
     }
 }
 
@@ -2863,6 +2882,7 @@ impl<'a> Dummy<'a> for TSExternalModuleDeclaration<'a> {
             node_id: Dummy::dummy(allocator),
             span: Dummy::dummy(allocator),
             id: Dummy::dummy(allocator),
+            attributes: Dummy::dummy(allocator),
             body: Dummy::dummy(allocator),
             declare: Dummy::dummy(allocator),
             scope_id: Dummy::dummy(allocator),

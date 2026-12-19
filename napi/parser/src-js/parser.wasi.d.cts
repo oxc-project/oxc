@@ -21,6 +21,12 @@ export interface OxcError {
   labels: Array<ErrorLabel>
   helpMessage: string | null
   codeframe: string | null
+  code: OxcErrorCode | null
+}
+
+export interface OxcErrorCode {
+  scope: string | null
+  name: string | null
 }
 
 export declare const enum Severity {
@@ -195,6 +201,20 @@ export interface ParserOptions {
    * @default false
    */
   showSemanticErrors?: boolean
+}
+
+export interface ParserOptions {
+  /**
+   * Transfer the AST from Rust to JS via raw transfer, instead of via JSON.
+   *
+   * Raw transfer is much faster.
+   *
+   * A few platforms lack support. Use `rawTransferSupported()` to check if it's supported
+   * on current machine before enabling this option.
+   *
+   * @default false
+   */
+  rawTransfer?: boolean
 }
 
 /**

@@ -638,10 +638,11 @@ impl<'a> TypeScript<'a> {
             | PropertyKey::StaticBigIntLiteral(_) => {
                 // `class C { 'x' = true; 123 = false; }`
                 let new_key = if keep_key {
-                    // Keep the original key in the kept declaration, rather than leaving
-                    // the `NullLiteral` dummy from `take_in`, which would create a `null` property.
-                    // A literal key is side-effect free, so the copy can be used in the assignment.
-                    take_literal_property_key(&mut key.clone_in(ctx.allocator()), ctx)
+                    let mut assignment_key = key.clone_in(ctx.allocator());
+                    if declaration == Declaration::Placeholder {
+                        std::mem::swap(key, &mut assignment_key);
+                    }
+                    take_literal_property_key(&mut assignment_key, ctx)
                 } else {
                     take_literal_property_key(key, ctx)
                 }
@@ -678,13 +679,14 @@ impl<'a> TypeScript<'a> {
                         }
                     }
                 } else if keep_key {
-                    // Keep the original key in the kept declaration, rather than leaving
-                    // the `NullLiteral` dummy from `take_in`, which would create a `null` property.
-                    // The key is side-effect free here, so it can be duplicated without a temp var.
-                    let (original_key, new_key) =
-                        duplicate_expression(key.take_in(ctx), false, ctx);
-                    *key = original_key;
-                    new_key
+                    let (original, copy) = duplicate_expression(key.take_in(ctx), false, ctx);
+                    if declaration == Declaration::Placeholder {
+                        *key = copy;
+                        original
+                    } else {
+                        *key = original;
+                        copy
+                    }
                 } else {
                     key.take_in(ctx)
                 };
@@ -994,7 +996,7 @@ impl<'a> TypeScript<'a> {
                 let symbol_id = ctx.scoping().find_binding(ctx.scoping().root_scope_id(), symbol);
                 let callee = ctx.create_ident_expr(SPAN, symbol, symbol_id, ReferenceFlags::Read);
                 let init = Expression::new_call_expression(SPAN, callee, None, [], false, ctx);
-                let declaration = create_variable_declaration(&binding, init, ctx);
+                let declaration = create_variable_declaration(&binding, init, SPAN, ctx);
                 ctx.state.top_level_statements.insert_statement(declaration);
                 binding
             })

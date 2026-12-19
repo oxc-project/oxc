@@ -68,6 +68,9 @@ pub struct Program<'a> {
     pub directives: Vec<'a, Directive<'a>>,
     pub body: Vec<'a, Statement<'a>>,
     pub scope_id: Cell<Option<ScopeId>>,
+    #[content_eq(skip)]
+    #[estree(skip)]
+    pub next_node_id: NodeIdCounter<'a>,
 }
 
 /// Represents a type for AST nodes corresponding to JavaScript's expressions.
@@ -488,7 +491,6 @@ pub struct TaggedTemplateExpression<'a> {
     pub node_id: Cell<NodeId>,
     pub span: Span,
     pub tag: Expression<'a>,
-    #[ts]
     pub type_arguments: Option<Box<'a, TSTypeParameterInstantiation<'a>>>,
     pub quasi: TemplateLiteral<'a>,
 }
@@ -616,7 +618,6 @@ pub struct CallExpression<'a> {
     pub node_id: Cell<NodeId>,
     pub span: Span,
     pub callee: Expression<'a>,
-    #[ts]
     pub type_arguments: Option<Box<'a, TSTypeParameterInstantiation<'a>>>,
     pub arguments: Vec<'a, Argument<'a>>,
     pub optional: bool, // for optional chaining
@@ -646,7 +647,6 @@ pub struct NewExpression<'a> {
     pub node_id: Cell<NodeId>,
     pub span: Span,
     pub callee: Expression<'a>,
-    #[ts]
     pub type_arguments: Option<Box<'a, TSTypeParameterInstantiation<'a>>>,
     pub arguments: Vec<'a, Argument<'a>>,
     #[builder(default)]
@@ -892,7 +892,7 @@ pub enum AssignmentTargetPattern<'a> {
 pub struct ArrayAssignmentTarget<'a> {
     pub node_id: Cell<NodeId>,
     pub span: Span,
-    pub elements: Vec<'a, Option<AssignmentTargetMaybeDefault<'a>>>,
+    pub elements: Vec<'a, ArrayAssignmentTargetElement<'a>>,
     #[estree(append_to = elements)]
     pub rest: Option<Box<'a, AssignmentTargetRest<'a>>>,
 }
@@ -934,6 +934,23 @@ pub struct AssignmentTargetRest<'a> {
     pub span: Span,
     #[estree(rename = "argument")]
     pub target: AssignmentTarget<'a>,
+}
+
+/// Represents an element in an [`ArrayAssignmentTarget`].
+///
+/// Inherits variants from [`AssignmentTargetMaybeDefault`]. See [`ast` module docs] for explanation of inheritance.
+///
+/// [`ast` module docs]: `super`
+#[ast(visit)]
+#[derive(Debug)]
+#[generate_derive(CloneIn, Dummy, ReplaceWith, TakeIn)]
+#[generate_derive(ContentEq, ESTree, GetAddress, GetNodeId, GetSpan, GetSpanMut)]
+pub enum ArrayAssignmentTargetElement<'a> {
+    /// `<empty>` in `[a, , b] = arr;`
+    Elision(Box<'a, Elision>) = 65,
+
+    // `AssignmentTargetMaybeDefault` variants added here by `#[ast]` macro
+    INHERIT(AssignmentTargetMaybeDefault<'a>),
 }
 
 /// Assignment Target Maybe Default
@@ -1267,7 +1284,6 @@ pub struct VariableDeclarator<'a> {
     pub span: Span,
     #[estree(via = VariableDeclaratorId)]
     pub id: BindingPattern<'a>,
-    #[ts]
     #[estree(skip)]
     pub type_annotation: Option<Box<'a, TSTypeAnnotation<'a>>>,
     pub init: Option<Expression<'a>>,
@@ -1599,7 +1615,6 @@ pub struct CatchParameter<'a> {
     #[estree(flatten)]
     pub pattern: BindingPattern<'a>,
     #[estree(skip)]
-    #[ts]
     pub type_annotation: Option<Box<'a, TSTypeAnnotation<'a>>>,
 }
 
@@ -1739,9 +1754,26 @@ pub struct BindingProperty<'a> {
 pub struct ArrayPattern<'a> {
     pub node_id: Cell<NodeId>,
     pub span: Span,
-    pub elements: Vec<'a, Option<BindingPattern<'a>>>,
+    pub elements: Vec<'a, ArrayPatternElement<'a>>,
     #[estree(append_to = elements)]
     pub rest: Option<Box<'a, BindingRestElement<'a>>>,
+}
+
+/// Represents an element in an [`ArrayPattern`].
+///
+/// Inherits variants from [`BindingPattern`]. See [`ast` module docs] for explanation of inheritance.
+///
+/// [`ast` module docs]: `super`
+#[ast(visit)]
+#[derive(Debug)]
+#[generate_derive(CloneIn, Dummy, ReplaceWith, TakeIn)]
+#[generate_derive(ContentEq, ESTree, GetAddress, GetNodeId, GetSpan, GetSpanMut)]
+pub enum ArrayPatternElement<'a> {
+    /// `<empty>` in `const [a, , b] = arr;`
+    Elision(Box<'a, Elision>) = 65,
+
+    // `BindingPattern` variants added here by `#[ast]` macro
+    INHERIT(BindingPattern<'a>),
 }
 
 /// A `...rest` binding in an [array](ArrayPattern) or [object](ObjectPattern) destructure.
@@ -1835,7 +1867,6 @@ pub struct Function<'a> {
     pub r#async: bool,
     #[ts]
     pub declare: bool,
-    #[ts]
     pub type_parameters: Option<Box<'a, TSTypeParameterDeclaration<'a>>>,
     /// Declaring `this` in a Function <https://www.typescriptlang.org/docs/handbook/2/functions.html#declaring-this-in-a-function>
     ///
@@ -1853,7 +1884,6 @@ pub struct Function<'a> {
     ///     return this.admin;
     /// });
     /// ```
-    #[ts]
     #[estree(skip)]
     pub this_param: Option<Box<'a, TSThisParameter<'a>>>,
     /// Function parameters.
@@ -1862,7 +1892,6 @@ pub struct Function<'a> {
     #[estree(via = FunctionParams)]
     pub params: Box<'a, FormalParameters<'a>>,
     /// The TypeScript return type annotation.
-    #[ts]
     pub return_type: Option<Box<'a, TSTypeAnnotation<'a>>>,
     /// The function body.
     ///
@@ -1970,12 +1999,10 @@ pub struct FormalParameter<'a> {
     pub decorators: Vec<'a, Decorator<'a>>,
     #[estree(flatten)]
     pub pattern: BindingPattern<'a>,
-    #[ts]
     pub type_annotation: Option<Box<'a, TSTypeAnnotation<'a>>>,
     pub initializer: Option<Box<'a, Expression<'a>>>,
     #[ts]
     pub optional: bool,
-    #[ts]
     #[estree(skip)]
     pub accessibility: Option<TSAccessibility>,
     #[ts]
@@ -2064,10 +2091,8 @@ pub struct ArrowFunctionExpression<'a> {
     pub node_id: Cell<NodeId>,
     pub span: Span,
     pub r#async: bool,
-    #[ts]
     pub type_parameters: Option<Box<'a, TSTypeParameterDeclaration<'a>>>,
     pub params: Box<'a, FormalParameters<'a>>,
-    #[ts]
     pub return_type: Option<Box<'a, TSTypeAnnotation<'a>>>,
     // ESTree: https://github.com/estree/estree/blob/master/es2015.md#arrowfunctionexpression
     #[estree(ts_type = "FunctionBody | Expression")]
@@ -2139,7 +2164,6 @@ pub struct Class<'a> {
     /// Class identifier, AKA the name
     pub id: Option<BindingIdentifier<'a>>,
     #[scope(enter_before)]
-    #[ts]
     pub type_parameters: Option<Box<'a, TSTypeParameterDeclaration<'a>>>,
     /// The class heritage.
     ///
@@ -2158,7 +2182,6 @@ pub struct Class<'a> {
     /// class Foo implements Bar {}
     /// //                   ^^^
     /// ```
-    #[ts]
     pub implements: Vec<'a, TSClassImplements<'a>>,
     pub body: Box<'a, ClassBody<'a>>,
     /// Whether the class is abstract
@@ -2200,7 +2223,6 @@ pub struct ClassHeritage<'a> {
     /// Superclass expression. This will usually be an [`IdentifierReference`].
     pub expression: Expression<'a>,
     /// Type arguments passed to the superclass.
-    #[ts]
     pub type_arguments: Option<Box<'a, TSTypeParameterInstantiation<'a>>>,
 }
 
@@ -2301,7 +2323,6 @@ pub struct MethodDefinition<'a> {
     pub r#override: bool,
     #[ts]
     pub optional: bool,
-    #[ts]
     pub accessibility: Option<TSAccessibility>,
 }
 
@@ -2340,7 +2361,6 @@ pub struct PropertyDefinition<'a> {
     /// e.g. `class Foo { x: number; }`
     ///
     /// Will only ever be [`Some`] for TypeScript files.
-    #[ts]
     pub type_annotation: Option<Box<'a, TSTypeAnnotation<'a>>>,
     /// Initialized value in the declaration.
     ///
@@ -2398,7 +2418,6 @@ pub struct PropertyDefinition<'a> {
     ///   readonly z;           // None
     /// }
     /// ```
-    #[ts]
     pub accessibility: Option<TSAccessibility>,
 }
 
@@ -2556,7 +2575,6 @@ pub struct AccessorProperty<'a> {
     /// Type annotation on the property.
     ///
     /// Will only ever be [`Some`] for TypeScript files.
-    #[ts]
     pub type_annotation: Option<Box<'a, TSTypeAnnotation<'a>>>,
     /// Initialized value in the declaration, if present.
     pub value: Option<Expression<'a>>,
@@ -2582,7 +2600,6 @@ pub struct AccessorProperty<'a> {
     ///   accessor z           // None
     /// }
     /// ```
-    #[ts]
     pub accessibility: Option<TSAccessibility>,
 }
 

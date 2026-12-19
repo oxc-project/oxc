@@ -24,7 +24,9 @@ When asked only for a title, return the title alone unless a material ambiguity 
 
 ## PR descriptions
 
-For behavior fixes and optimizations in any crate, lead with the problem and include an example in this shape:
+For behavior fixes and optimizations in any crate, lead with the problem. If output, diagnostics, and runtime behavior are unchanged, omit the Example section and its playground link. Instead, briefly explain how you verified equivalence and report any performance measurements.
+
+When output, diagnostics, or runtime behavior differ, show the change using this format:
 
 ### Example
 

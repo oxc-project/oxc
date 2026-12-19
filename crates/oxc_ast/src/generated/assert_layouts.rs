@@ -10,7 +10,7 @@ use crate::ast::*;
 #[cfg(target_pointer_width = "64")]
 const _: () = {
     // Padding: 4 bytes
-    assert!(size_of::<Program>() == 144);
+    assert!(size_of::<Program>() == 152);
     assert!(align_of::<Program>() == 8);
     assert!(offset_of!(Program, span) == 0);
     assert!(offset_of!(Program, node_id) == 8);
@@ -20,7 +20,8 @@ const _: () = {
     assert!(offset_of!(Program, hashbang) == 56);
     assert!(offset_of!(Program, directives) == 88);
     assert!(offset_of!(Program, body) == 112);
-    assert!(offset_of!(Program, source_type) == 136);
+    assert!(offset_of!(Program, next_node_id) == 136);
+    assert!(offset_of!(Program, source_type) == 144);
 
     assert!(size_of::<Expression>() == 16);
     assert!(align_of::<Expression>() == 8);
@@ -308,6 +309,9 @@ const _: () = {
     assert!(offset_of!(AssignmentTargetRest, span) == 0);
     assert!(offset_of!(AssignmentTargetRest, node_id) == 8);
     assert!(offset_of!(AssignmentTargetRest, target) == 16);
+
+    assert!(size_of::<ArrayAssignmentTargetElement>() == 16);
+    assert!(align_of::<ArrayAssignmentTargetElement>() == 8);
 
     assert!(size_of::<AssignmentTargetMaybeDefault>() == 16);
     assert!(align_of::<AssignmentTargetMaybeDefault>() == 8);
@@ -632,6 +636,9 @@ const _: () = {
     assert!(offset_of!(ArrayPattern, node_id) == 8);
     assert!(offset_of!(ArrayPattern, elements) == 16);
     assert!(offset_of!(ArrayPattern, rest) == 40);
+
+    assert!(size_of::<ArrayPatternElement>() == 16);
+    assert!(align_of::<ArrayPatternElement>() == 8);
 
     // Padding: 4 bytes
     assert!(size_of::<BindingRestElement>() == 32);
@@ -1581,14 +1588,15 @@ const _: () = {
     assert!(align_of::<TSTypePredicateName>() == 8);
 
     // Padding: 7 bytes
-    assert!(size_of::<TSExternalModuleDeclaration>() == 80);
+    assert!(size_of::<TSExternalModuleDeclaration>() == 88);
     assert!(align_of::<TSExternalModuleDeclaration>() == 8);
     assert!(offset_of!(TSExternalModuleDeclaration, span) == 0);
     assert!(offset_of!(TSExternalModuleDeclaration, node_id) == 8);
     assert!(offset_of!(TSExternalModuleDeclaration, scope_id) == 12);
     assert!(offset_of!(TSExternalModuleDeclaration, id) == 16);
-    assert!(offset_of!(TSExternalModuleDeclaration, body) == 64);
-    assert!(offset_of!(TSExternalModuleDeclaration, declare) == 72);
+    assert!(offset_of!(TSExternalModuleDeclaration, attributes) == 64);
+    assert!(offset_of!(TSExternalModuleDeclaration, body) == 72);
+    assert!(offset_of!(TSExternalModuleDeclaration, declare) == 80);
 
     // Padding: 6 bytes
     assert!(size_of::<TSNamespaceDeclaration>() == 72);
@@ -1841,8 +1849,8 @@ const _: () = {
     assert!(size_of::<Comment>() == 24);
     assert!(align_of::<Comment>() == 8);
     assert!(offset_of!(Comment, span) == 0);
-    assert!(offset_of!(Comment, node_id) == 8);
-    assert!(offset_of!(Comment, attached_to) == 12);
+    assert!(offset_of!(Comment, attached_to) == 8);
+    assert!(offset_of!(Comment, node_id) == 12);
     assert!(offset_of!(Comment, placement) == 16);
     assert!(offset_of!(Comment, kind) == 17);
     assert!(offset_of!(Comment, position) == 18);
@@ -1853,7 +1861,7 @@ const _: () = {
 #[cfg(target_pointer_width = "32")]
 const _: () = if cfg!(target_family = "wasm") || align_of::<u64>() == 8 {
     // Padding: 0 bytes
-    assert!(size_of::<Program>() == 96);
+    assert!(size_of::<Program>() == 100);
     assert!(align_of::<Program>() == 4);
     assert!(offset_of!(Program, span) == 0);
     assert!(offset_of!(Program, node_id) == 8);
@@ -1863,7 +1871,8 @@ const _: () = if cfg!(target_family = "wasm") || align_of::<u64>() == 8 {
     assert!(offset_of!(Program, hashbang) == 40);
     assert!(offset_of!(Program, directives) == 60);
     assert!(offset_of!(Program, body) == 76);
-    assert!(offset_of!(Program, source_type) == 92);
+    assert!(offset_of!(Program, next_node_id) == 92);
+    assert!(offset_of!(Program, source_type) == 96);
 
     assert!(size_of::<Expression>() == 8);
     assert!(align_of::<Expression>() == 4);
@@ -2151,6 +2160,9 @@ const _: () = if cfg!(target_family = "wasm") || align_of::<u64>() == 8 {
     assert!(offset_of!(AssignmentTargetRest, span) == 0);
     assert!(offset_of!(AssignmentTargetRest, node_id) == 8);
     assert!(offset_of!(AssignmentTargetRest, target) == 12);
+
+    assert!(size_of::<ArrayAssignmentTargetElement>() == 8);
+    assert!(align_of::<ArrayAssignmentTargetElement>() == 4);
 
     assert!(size_of::<AssignmentTargetMaybeDefault>() == 8);
     assert!(align_of::<AssignmentTargetMaybeDefault>() == 4);
@@ -2475,6 +2487,9 @@ const _: () = if cfg!(target_family = "wasm") || align_of::<u64>() == 8 {
     assert!(offset_of!(ArrayPattern, node_id) == 8);
     assert!(offset_of!(ArrayPattern, elements) == 12);
     assert!(offset_of!(ArrayPattern, rest) == 28);
+
+    assert!(size_of::<ArrayPatternElement>() == 8);
+    assert!(align_of::<ArrayPatternElement>() == 4);
 
     // Padding: 0 bytes
     assert!(size_of::<BindingRestElement>() == 20);
@@ -3424,14 +3439,15 @@ const _: () = if cfg!(target_family = "wasm") || align_of::<u64>() == 8 {
     assert!(align_of::<TSTypePredicateName>() == 4);
 
     // Padding: 3 bytes
-    assert!(size_of::<TSExternalModuleDeclaration>() == 56);
+    assert!(size_of::<TSExternalModuleDeclaration>() == 60);
     assert!(align_of::<TSExternalModuleDeclaration>() == 4);
     assert!(offset_of!(TSExternalModuleDeclaration, span) == 0);
     assert!(offset_of!(TSExternalModuleDeclaration, node_id) == 8);
     assert!(offset_of!(TSExternalModuleDeclaration, scope_id) == 12);
     assert!(offset_of!(TSExternalModuleDeclaration, id) == 16);
-    assert!(offset_of!(TSExternalModuleDeclaration, body) == 48);
-    assert!(offset_of!(TSExternalModuleDeclaration, declare) == 52);
+    assert!(offset_of!(TSExternalModuleDeclaration, attributes) == 48);
+    assert!(offset_of!(TSExternalModuleDeclaration, body) == 52);
+    assert!(offset_of!(TSExternalModuleDeclaration, declare) == 56);
 
     // Padding: 2 bytes
     assert!(size_of::<TSNamespaceDeclaration>() == 56);
@@ -3684,8 +3700,8 @@ const _: () = if cfg!(target_family = "wasm") || align_of::<u64>() == 8 {
     assert!(size_of::<Comment>() == 24);
     assert!(align_of::<Comment>() == 4);
     assert!(offset_of!(Comment, span) == 0);
-    assert!(offset_of!(Comment, node_id) == 8);
-    assert!(offset_of!(Comment, attached_to) == 12);
+    assert!(offset_of!(Comment, attached_to) == 8);
+    assert!(offset_of!(Comment, node_id) == 12);
     assert!(offset_of!(Comment, placement) == 16);
     assert!(offset_of!(Comment, kind) == 17);
     assert!(offset_of!(Comment, position) == 18);

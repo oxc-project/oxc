@@ -12,8 +12,8 @@ use crate::scope::ScopeResolver;
 use crate::scope::SymbolId;
 
 use oxc_allocator::Allocator;
+use oxc_allocator::ArenaVec;
 use oxc_allocator::CloneIn;
-use oxc_allocator::Vec as ArenaVec;
 use oxc_ast::ast as oxc;
 use oxc_ast::ast::BinaryOperator;
 use oxc_ast_visit::Visit;
@@ -274,7 +274,10 @@ fn lower_block_statement_inner<'a>(
                 )
                 && !matches!(
                     scope.decl_kind(sid),
-                    DeclKind::FunctionExpression
+                    // Unlike the TS implementation, don't hoist catch parameters. They are
+                    // already initialized, so hoisting can turn a local into a context mid-block.
+                    DeclKind::CatchClause
+                        | DeclKind::FunctionExpression
                         | DeclKind::TSTypeAliasDeclaration
                         | DeclKind::TSEnumDeclaration
                 )
@@ -400,9 +403,8 @@ fn lower_block_statement_inner<'a>(
                 // are handled when those blocks are recursively lowered. TS
                 // never sees child-block bindings here (Babel's
                 // stmt.scope.bindings holds only the block's own scope), so the
-                // guard must NOT apply to own-scope bindings: catch params and
-                // for-in/for-of head vars belong to the block's scope without
-                // being declared by any direct statement, and TS hoists them.
+                // guard must NOT apply to own-scope bindings: TS hoists for-in/for-of
+                // head vars even though no direct statement declares them.
                 if scope.symbol_scope(*binding_id) != scope_id
                     && !is_binding_in_block_direct_statements(*decl_start, statements)
                 {
@@ -586,7 +588,7 @@ pub fn lower<'a>(
                 && scope.symbol_scope(symbol) != scope_id
         })
     {
-        env.skip_compilation = true;
+        env.skip_compilation_reason.get_or_insert("Nested mutable parameter capture");
     }
 
     // For top-level functions, context is empty (no captured refs)
@@ -757,7 +759,10 @@ fn lower_inner<'a>(
                 // parameter environment. Moving them into the body can change
                 // which binding a tag resolves to (including fbt/fbs imports).
                 // Lint still lowers the default and validates the function.
-                builder.environment_mut().skip_compilation = true;
+                builder
+                    .environment_mut()
+                    .skip_compilation_reason
+                    .get_or_insert("JSX parameter default");
                 place
             } else {
                 lower_default_to_temp(&mut builder, param_span, initializer, place)?
@@ -868,6 +873,8 @@ fn lower_inner<'a>(
             instructions,
             generator,
             is_async,
+            is_memo_callback: false,
+            preserve_memo_callback_scope: false,
             directives,
             aliasing_effects: None,
         },
@@ -1512,7 +1519,7 @@ fn lower_binding_assignment<'a>(
             let mut followups: Vec<(Place, &oxc::BindingPattern)> = Vec::new();
 
             for element in &pattern.elements {
-                match element {
+                match element.as_binding_pattern() {
                     None => {
                         items.push(ArrayPatternElement::Hole);
                     }
@@ -1538,7 +1545,7 @@ fn lower_binding_assignment<'a>(
                                     let temp = build_temporary_place(builder, Some(id.span));
                                     promote_temporary(builder, temp.identifier);
                                     items.push(ArrayPatternElement::Place(temp));
-                                    followups.push((temp, element.as_ref().unwrap()));
+                                    followups.push((temp, element.to_binding_pattern()));
                                 }
                                 None => {
                                     items.push(ArrayPatternElement::Hole);
@@ -1548,7 +1555,7 @@ fn lower_binding_assignment<'a>(
                             let temp = build_temporary_place(builder, Some(id.span));
                             promote_temporary(builder, temp.identifier);
                             items.push(ArrayPatternElement::Place(temp));
-                            followups.push((temp, element.as_ref().unwrap()));
+                            followups.push((temp, element.to_binding_pattern()));
                         }
                     }
                     Some(other) => {
@@ -2166,7 +2173,7 @@ fn lower_assignment_target<'a>(
                 }
                 if !found {
                     for elem in &pattern.elements {
-                        match elem {
+                        match elem.as_assignment_target_maybe_default() {
                             Some(maybe) => {
                                 if !assignment_target_is_local_identifier(builder, maybe)? {
                                     found = true;
@@ -2186,7 +2193,7 @@ fn lower_assignment_target<'a>(
             };
 
             for element in &pattern.elements {
-                match element {
+                match element.as_assignment_target_maybe_default() {
                     None => {
                         items.push(ArrayPatternElement::Hole);
                     }
@@ -2214,7 +2221,9 @@ fn lower_assignment_target<'a>(
                                     items.push(ArrayPatternElement::Place(temp));
                                     followups.push((
                                         temp,
-                                        FollowupTarget::MaybeDefault(element.as_ref().unwrap()),
+                                        FollowupTarget::MaybeDefault(
+                                            element.to_assignment_target_maybe_default(),
+                                        ),
                                     ));
                                 }
                                 None => {
@@ -2227,7 +2236,9 @@ fn lower_assignment_target<'a>(
                             items.push(ArrayPatternElement::Place(temp));
                             followups.push((
                                 temp,
-                                FollowupTarget::MaybeDefault(element.as_ref().unwrap()),
+                                FollowupTarget::MaybeDefault(
+                                    element.to_assignment_target_maybe_default(),
+                                ),
                             ));
                         }
                     }
@@ -3752,10 +3763,21 @@ fn lower_expression<'a>(
             value: PrimitiveValue::String(lit.value),
             span: Some(lit.span),
         }),
-        oxc::Expression::BigIntLiteral(lit) => Ok(InstructionValue::Primitive {
-            value: PrimitiveValue::BigInt { value: lit.value, raw: lit.raw },
-            span: Some(lit.span),
-        }),
+        oxc::Expression::BigIntLiteral(lit) => {
+            // Unlike the TS implementation, Oxc lowers BigInt literals. Oxlint opts
+            // into reporting the upstream Todo while continuing to analyze the literal.
+            if builder.environment().config.report_upstream_syntax_todos {
+                builder.record_error(
+                    diagnostics::todo_build_hir_lower_expression_handle_big_int_literal_expressions(
+                        Some(lit.span),
+                    ),
+                )?;
+            }
+            Ok(InstructionValue::Primitive {
+                value: PrimitiveValue::BigInt { value: lit.value, raw: lit.raw },
+                span: Some(lit.span),
+            })
+        }
         oxc::Expression::RegExpLiteral(regexp) => Ok(InstructionValue::RegExpLiteral {
             pattern: regexp.regex.pattern.text,
             flags: Str::from_str_in(
@@ -4073,6 +4095,23 @@ fn lower_expression<'a>(
             // instead lowers the tag plus every quasi and every `${...}`
             // subexpression (mirroring `TemplateLiteral`). This is a deliberate
             // divergence from the TS reference.
+            // Unlike the TS implementation, this also compiles templates whose cooked
+            // and raw values differ. Oxlint opts into reporting the upstream Todos
+            // for both forms while continuing to analyze the template.
+            if builder.environment().config.report_upstream_syntax_todos {
+                if !tagged.quasi.expressions.is_empty() {
+                    builder.record_error(
+                        diagnostics::todo_build_hir_lower_expression_handle_tagged_template_with_interpolations(span),
+                    )?;
+                } else if tagged.quasi.quasis.first().is_some_and(|quasi| {
+                    quasi.value.cooked.and_then(|cooked| cooked.as_str())
+                        != Some(quasi.value.raw.as_str())
+                }) {
+                    builder.record_error(
+                        diagnostics::todo_build_hir_lower_expression_handle_tagged_template_where_cooked_value_different_from_raw_value(span),
+                    )?;
+                }
+            }
             // Evaluation order: the tag is evaluated first, then each interpolated
             // subexpression left-to-right.
             let tag = lower_expression_to_temporary(builder, &tagged.tag)?;
@@ -6752,10 +6791,12 @@ fn lower_statement<'a>(
             let handler_param_span = handler_clause.param.as_ref().map(|p| p.pattern.span());
             let handler_block = builder.try_enter(BlockKind::Catch, |builder, _block_id| {
                 if let Some((ref place, pattern)) = handler_binding_for_block {
+                    // Unlike the TS implementation, reserve `Catch` for the handler temporary.
+                    // Codegen skips `Catch` stores, leaving captured, reassigned bindings undeclared.
                     lower_binding_assignment(
                         builder,
                         handler_param_span.unwrap_or(handler_span),
-                        InstructionKind::Catch,
+                        InstructionKind::Let,
                         pattern,
                         *place,
                         AssignmentStyle::Assignment,
@@ -6926,7 +6967,10 @@ fn lower_statement<'a>(
             // This retains upstream's operand-free UnsupportedNode representation
             // without changing the source program's runtime semantics.
             if loses_lexical_scope || ts_enum_has_captured_reference(builder, enum_decl) {
-                builder.environment_mut().skip_compilation = true;
+                builder
+                    .environment_mut()
+                    .skip_compilation_reason
+                    .get_or_insert("TypeScript enum scope or capture");
             }
 
             // Upstream preserves inline enums as an opaque `UnsupportedNode`.
@@ -6978,7 +7022,10 @@ fn lower_variable_declaration<'a>(
         // rather than miscompiling it. It's still lowered as `const` below so the HIR
         // stays valid until the pipeline checks the flag. Other functions in the file
         // are unaffected.
-        builder.environment_mut().skip_compilation = true;
+        builder
+            .environment_mut()
+            .skip_compilation_reason
+            .get_or_insert("using or await using declaration");
     }
     let kind = match var_decl.kind {
         VK::Let | VK::Var => InstructionKind::Let,
@@ -7127,7 +7174,8 @@ fn collect_catch_pattern_identifier_spans(pat: &oxc::BindingPattern, locs: &mut 
             }
         }
         oxc::BindingPattern::ArrayPattern(arr) => {
-            for elem in arr.elements.iter().flatten() {
+            for elem in arr.elements.iter().filter_map(oxc::ArrayPatternElement::as_binding_pattern)
+            {
                 collect_catch_pattern_identifier_spans(elem, locs);
             }
             if let Some(rest) = &arr.rest {

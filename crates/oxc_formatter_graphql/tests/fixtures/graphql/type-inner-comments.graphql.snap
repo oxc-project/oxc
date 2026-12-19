@@ -1,0 +1,108 @@
+---
+source: crates/oxc_formatter_graphql/tests/fixtures/mod.rs
+---
+==================== Input ====================
+# A type is a unit (the policy's unit rule): a comment between its name and its closers (`]`, `!`)
+# prints after the whole type, keeping its line relation to the name (as Prettier does).
+type T {
+  sameLine: String # c
+    !
+  ownLine: [String
+    # c
+    ]!
+  list: [String # c
+  ]
+  withDefault(arg: String # c
+    ! = 1, other: Int): Int
+  # A comment after a `[` too, unlike Prettier (DIVERGENCES.md#type-opener-comment)
+  afterOpener: [ # c
+    String]
+  afterOpenerOwnLine: [
+    # c
+    String]!
+  # A trailing comment on the closer's line starts its own line, never merging into
+  # the own-line one (DIVERGENCES.md#type-inner-comment-merge)
+  merged: String
+    # a
+    ! # b
+}
+# A default value is part of the unit's line: the comment follows it, in every position taking one
+input I {
+  withDefault: String # c
+    ! = "x"
+}
+query Q($withDefault: [Int # c
+]! = [1]) {
+  a
+}
+
+==================== Output ====================
+------------------
+{ printWidth: 80 }
+------------------
+# A type is a unit (the policy's unit rule): a comment between its name and its closers (`]`, `!`)
+# prints after the whole type, keeping its line relation to the name (as Prettier does).
+type T {
+  sameLine: String! # c
+  ownLine: [String]!
+  # c
+  list: [String] # c
+  withDefault(
+    arg: String! = 1 # c
+    other: Int
+  ): Int
+  # A comment after a `[` too, unlike Prettier (DIVERGENCES.md#type-opener-comment)
+  afterOpener: [String] # c
+  afterOpenerOwnLine: [String]!
+  # c
+  # A trailing comment on the closer's line starts its own line, never merging into
+  # the own-line one (DIVERGENCES.md#type-inner-comment-merge)
+  merged: String!
+  # a
+  # b
+}
+# A default value is part of the unit's line: the comment follows it, in every position taking one
+input I {
+  withDefault: String! = "x" # c
+}
+query Q(
+  $withDefault: [Int]! = [1] # c
+) {
+  a
+}
+
+-------------------
+{ printWidth: 100 }
+-------------------
+# A type is a unit (the policy's unit rule): a comment between its name and its closers (`]`, `!`)
+# prints after the whole type, keeping its line relation to the name (as Prettier does).
+type T {
+  sameLine: String! # c
+  ownLine: [String]!
+  # c
+  list: [String] # c
+  withDefault(
+    arg: String! = 1 # c
+    other: Int
+  ): Int
+  # A comment after a `[` too, unlike Prettier (DIVERGENCES.md#type-opener-comment)
+  afterOpener: [String] # c
+  afterOpenerOwnLine: [String]!
+  # c
+  # A trailing comment on the closer's line starts its own line, never merging into
+  # the own-line one (DIVERGENCES.md#type-inner-comment-merge)
+  merged: String!
+  # a
+  # b
+}
+# A default value is part of the unit's line: the comment follows it, in every position taking one
+input I {
+  withDefault: String! = "x" # c
+}
+query Q(
+  $withDefault: [Int]! = [1] # c
+) {
+  a
+}
+
+===================== End =====================

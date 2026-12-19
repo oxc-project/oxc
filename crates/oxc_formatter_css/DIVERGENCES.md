@@ -627,7 +627,7 @@ a {
 }
 ```
 
-A comment before the `;` keeps its place; the gap between it and the `;` is the formatter's (FORMATTER_POLICY.md "Comment placement invariants": terminators and the trivia up to them),
+A comment before the `;` keeps its place; the gap between it and the `;` is the formatter's (FORMATTER_POLICY.md "Comment placement": terminators and the trivia up to them),
 so it is dropped as after any other value (`color: red /* c */ ;` -> `red /* c */;`, matching Prettier).
 Prettier keeps the source gap only after `!important` / `!default` / `!global`: postcss stores the text after the flag verbatim in `raws.important`.
 
@@ -665,7 +665,7 @@ Its JS printer follows the option (`[1, 2\n // own]`), and so do all our formatt
 
 ## own-line-trailing-comment-keeps-line
 
-- Why: invariant
+- Why: uniform-rule (comment position kept)
 - Pin: `tests/fixtures/format/scss/module-config-comments.scss`, `tests/fixtures/format/scss/paren-tail-own-line-comment.scss`
 - Conformance:
   - `externals/prettier/scss/trailing-comma/issue-6356.scss`
@@ -775,7 +775,7 @@ the same `join(line)` + deferred `lineSuffix` artifact as DIVERGENCES.md#comment
 
 ## line-comment-after-comma
 
-- Why: invariant
+- Why: semantics (Prettier's output puts the next `@media` query inside the comment; verified with dart-sass)
 - Pin: `tests/fixtures/format/scss/line-comment-after-comma.scss`, `tests/fixtures/format/less/line-comment-after-comma.less`
 - Conformance:
   - `externals/prettier/scss/comments/4594.scss`
@@ -808,42 +808,59 @@ $my-map: (
 ```
 
 A `//` on a comma's line stays on that line (the block comments glued before it come along);
-Prettier moves it below as the next element's leading comment, across the line boundary (`a, // stylelint-disable-line` loses its target).
+Prettier moves it below as the next element's leading comment, changing its line (`a, // stylelint-disable-line` loses its target).
 Prettier keeps the same comment after the LAST comma (`"bar": 2, // Comment`) and its JS printer keeps `1, // c` everywhere:
 the move is where postcss-value-parser hands the comment to the next comma group, not a rule.
 Applies at every comma site: values, function and `@include` arguments, maps, paren lists, `@use ... with`, `@forward` members, `@each`,
 `@import` paths and modifiers, `@layer`, `@custom-selector`, `@media` query lists and `selector()` lists.
-For `@media` Prettier's move also swallows the next query (`@media a, // c b {`), a semantics bug on its side.
+For `@media` Prettier's move puts the next query on the comment's line, inside it (`@media a, // c b {`): the output no longer parses (dart-sass 1.108).
+Elsewhere the move only changes the comment's line, and ours keeps the position.
 
 ## line-comment-before-block
 
-- Why: invariant
+- Why: semantics (Prettier's output puts the `{` inside the comment; verified with dart-sass)
 - Pin: `tests/fixtures/format/scss/at-rule-comment-before-block.scss`
 
 ```scss
 /* input */
+@media screen // c
+{
+  a { color: red; }
+}
 @supports (a: b) // c
 {
   color: red;
 }
 
 /* ours */
+@media screen // c
+{
+  a {
+    color: red;
+  }
+}
 @supports (a: b) // c
 {
   color: red;
 }
 
 /* prettier */
+@media screen // c {
+  a {
+    color: red;
+  }
+}
 @supports (a: b) { // c
   color: red;
 }
 ```
 
+For `@media screen // c`, Prettier puts the `{` on the comment's line, inside the comment: the output no longer parses (dart-sass 1.108).
 A `//` glued to the end of an at-rule prelude stays on that line and the `{` starts the next;
 Prettier moves it past the `{` as the block's first comment for `@media` / `@supports` / `@mixin` / `@include`
 (and keeps it before the `{` for `@page` / `@keyframes` / `@font-face` / `@if`):
 the comment crosses the `{`, a grammar-fixed delimiter.
-For `@media screen // c {` and `@else // c` Prettier's move also swallows the `{` / the comment text, bugs on its side.
+For `@else // c` Prettier's move also loses the comment text; elsewhere ours keeps the position.
 
 ## own-line-comment-before-block
 
@@ -855,12 +872,14 @@ For `@media screen // c {` and `@else // c` Prettier's move also swallows the `{
 ```css
 /* input */
 @media screen
-  /* c */{
+/* c */
+{
 }
 
 /* ours */
 @media screen
-/* c */ {
+/* c */
+{
 }
 
 /* prettier */
@@ -868,8 +887,9 @@ For `@media screen // c {` and `@else // c` Prettier's move also swallows the `{
 }
 ```
 
-A comment starting a line before an at-rule's `{` keeps its line, the `{` on it or on the next as in the source, as before a JS block (`if (a)\n/* c */ {`);
-Prettier moves it onto the prelude's line: the comment changes line.
+Prettier moves the comment onto the prelude's line and glues the `{` after it, so `{` no longer starts the line after it (a `-next-line` target lost).
+A comment starting a line before an at-rule's `{` keeps its line, the `{` on it or on the next as in the source, as before a JS block (`if (a)\n/* c */ {`).
+With the `{` already on the comment's line (`/* c */{`), Prettier's move keeps that (`@media screen /* c */ {`), and ours differs only by keeping the comment's line.
 
 ## at-root-line-comment-indent
 
@@ -936,10 +956,11 @@ so the entry BEFORE the comment (`in a,`) breaks away from `$k` too; the same so
 ## less-variable-value-comments
 
 - Why: invariant
-- Pin: `tests/fixtures/format/less/variable-value-comments.less`, `tests/fixtures/format/less/important-comments.less`
+- Pin: `tests/fixtures/format/less/variable-value-comments.less`, `tests/fixtures/format/less/important-comments.less`, `tests/fixtures/format/less/variable-colon-comments.less`
 - Conformance:
   - `externals/prettier/less/less-test-suite/snippet: tests-unit/comments/comments2.less`
   - `externals/prettier/less/less-test-suite/snippet: tests-unit/property-name-interp/property-name-interp.less`
+  - `externals/prettier/less/case/variable.less`
 
 ```less
 /* input */
@@ -955,7 +976,7 @@ so the entry BEFORE the comment (`in a,`) breaks away from `$k` too; the same so
 @c: 1/* c */ ;
 ```
 
-A comment inside a variable's value stays in place, as in a declaration (`color: /* c */ red`).
+A comment inside a variable's value stays in place, as in a declaration (`color: /* c */ red`), and so does one before its `:` (`@a /* c */: 1`).
 Prettier loses it (the lossless contract): postcss-less parses `@a: 1` as an at-rule with the value as a params string,
 and its at-rule printer drops the block comments in there (a trailing one survives glued to the value, in front of the `;` gap).
 
@@ -1010,6 +1031,32 @@ Mode-independent (measured in Css and Less alike): a unary sign the source SPACE
 Prettier glues the sign to the number (removing the source space, a postcss word-lexing behavior).
 Matching that gluing is ad-hoc work for a torture-test-only shape.
 A sign GLUED in the source never gains a space in either implementation (that direction is the parser's folded-sign handling, not a divergence).
+
+## url-escaped-space
+
+- Why: semantics (css-syntax reads Prettier's `\)` as an escaped `)`, so the url runs past it; a trimmed non-ASCII space changes the url)
+- Pin: `tests/fixtures/format/css/url-escaped-space.css`
+
+```css
+/* input */
+a {
+  b: url(x\ );
+}
+
+/* ours */
+a {
+  b: url(x\ );
+}
+
+/* prettier */
+a {
+  b: url(x\);
+}
+```
+
+An unquoted url's padding is trimmed, but an escaped space ending it is the url's, and stays.
+Prettier trims it too, leaving the `\` to escape the `)`.
+Only ASCII whitespace is padding (css-syntax's whitespace): a non-ASCII space ending the url (U+00A0, U+3000) is the url's too, where Prettier trims it.
 
 ## less-keyword-minus
 
@@ -1067,6 +1114,7 @@ as every unknown at-rule's (AGENTS.md "Printing raw vs typed").
   - `externals/prettier/css/fill-value/fill.css`
   - `externals/gitlab/stylesheets/framework/variables.scss`
   - `externals/ng-zorro-antd/components/table/style/index.less`
+  - `externals/astro-examples/advanced-routing/src/layouts/Layout.astro`
 
 ```css
 /* input */
@@ -1165,7 +1213,7 @@ A spaced `/` is not part of this: it glues to its left operand and breaks after,
 ## grammar-owner-rejected
 
 - Why: uniform-rule (acceptance: the grammar owner decides)
-- Pin: `tests/fixtures/mod.rs::parse_error_is_err` (parser-level: the rejection is asserted directly)
+- Pin: `tests/fixtures/mod.rs` (parser-level: the rejection is asserted directly by its parse_error_is_err test)
 - Conformance:
   - `externals/prettier/css/atrule/charset.css`
   - `externals/prettier/css/atrule/import.css`
@@ -1538,10 +1586,10 @@ Consistent for Prettier, and the same token stream for css-syntax (a whitespace 
 We print it verbatim because raw is verbatim everywhere else too (raw names, `UnknownQualifiedRule` and `TokenSeq` preludes, unknown at-rule params);
 re-spacing a value we could not read is not a layout rule of ours.
 
-## postcss-simple-var-raw-verbatim
+## substituted-raw-verbatim
 
 - Why: semantics
-- Pin: `tests/fixtures/format/css/postcss-simple-vars/vars.css`
+- Pin: `tests/fixtures/format/css/postcss-simple-vars/vars.css`, `tests/fixtures/format/less/variable-raw-verbatim.less`
 - Conformance:
   - `externals/prettier/css/parens/empty-lines.css`
 
@@ -1555,14 +1603,25 @@ $x: * /;
 a { --fragment: $x; }
 ```
 
-postcss-simple-vars substitutes a variable's value textually.
-With the plugin, the input produces `--fragment: */`, while Prettier's output produces `--fragment: * /`;
-the added whitespace changes the custom property's preserved token stream.
-A `$var` value the typed grammar cannot read therefore prints verbatim, like a raw custom-property value.
+```less
+/* input and ours */
+@p: .a:hover .b;
+.x @{p} { c: d; }
+
+/* prettier */
+@p: .a: hover .b;
+.x @{p} { c: d; }
+```
+
+A variable value the typed grammar cannot read is substituted textually:
+by postcss-simple-vars for `$x`, and by `@{p}` for less.js `permissiveValue` text (`oxc-css-parser` flags both `value_is_raw`).
+Prettier's added whitespace changes what the substitution produces:
+`--fragment: * /` instead of the preserved `*/`, and `.x .a: hover .b`, no longer a `:hover` selector.
+Such a value therefore prints verbatim, like a raw custom-property value, whitespace runs included.
 
 ## important-comment-run
 
-- Why: uniform-rule (same construct, same output: `!IMPORTANT`, which Prettier prints `!important`)
+- Why: uniform-rule (unit rule)
 - Pin: `tests/fixtures/format/css/important-comments.css`
 
 ```css
@@ -1574,8 +1633,8 @@ a {
 
 /* ours */
 a {
-  y: red ! /* a */ important;
-  v: red ! /* glued */ important;
+  y: red !important /* a */;
+  v: red !important /* glued */;
 }
 
 /* prettier */
@@ -1585,8 +1644,8 @@ a {
 }
 ```
 
-`!important` is normalized the same way whether or not a comment sits between `!` and the keyword:
-lowercase keyword, one space around the comment.
+`!important` is a unit (AGENTS.md "Comment placement"): a comment between `!` and the keyword prints after it,
+as a comment trailing the value does (` /* c */` before the `;`), and the keyword is lowercased as without a comment.
 Prettier normalizes only the plain shape (`raws.important` is replaced when it matches `\s*!\s*important`)
 and prints any other run verbatim, so a comment inside freezes the keyword's case and the glue.
 
@@ -1662,7 +1721,7 @@ ours normalizes it like the comment-free sibling (comment presence never changes
 
 ## less-escaped-string-gap
 
-- Why: invariant
+- Why: uniform-rule (same construct, same output: `"a" "b"`)
 - Pin: `tests/fixtures/format/less/escaped-string-gap.less`
 - Conformance:
   - `externals/prettier/less/less-test-suite/snippet: tests-unit/variables/variables.less`
@@ -1679,7 +1738,8 @@ ours normalizes it like the comment-free sibling (comment presence never changes
 @quotes: "~""~";
 ```
 
-Two space-separated values keep their gap (the lossless contract): `"~" "~"` is a two-item list.
+Two space-separated strings keep their gap, as Prettier prints `"a" "b"`: `"~" "~"` is a two-item list.
+Layout only: lessc (4.9.1) reads the glued `"~""~"` as the same list.
 Prettier's `~` handling for escaped strings (`~"..."`) fires on a string whose content is `~` and glues the next value onto it.
 
 ## less-lookup-glue
@@ -1808,7 +1868,7 @@ Prettier lowercases only what its `maybeToLowerCase` reaches (at-rule names, `me
 
 ## url-string-comment
 
-- Why: uniform-rule (same construct, same output: a comment after a function argument, `calc(1px /* c */)`)
+- Why: uniform-rule (comment gaps)
 - Pin: `tests/fixtures/format/css/function-argument-comments.css`
 
 ```css
@@ -1831,8 +1891,8 @@ a {
 }
 ```
 
-A comment after a quoted `url()` string is spaced from it, as one after any other function argument;
-Prettier glues it to the string there only.
+A comment after a quoted `url()` string is spaced from it (DIVERGENCES.md#comment-gaps), as one after any other function argument (`calc(1px /* c */)`, also Prettier's);
+Prettier glues it to the string there only (an interpolated one too, and a function in `url()`: `url(if($a, "x", "y")/* c */)`).
 
 ## import-media-feature-flat
 
@@ -2074,9 +2134,56 @@ Prettier prints it through its prelude value parser instead, as a fill of words 
 - A broken function call indents its arguments one level; Prettier indents them and the `)` one level further
 - A comment leading it ends its line once the parens open, the declaration at the comment's indent; Prettier puts the declaration one level in
 
+## comment-gaps
+
+- Why: uniform-rule (comment gaps)
+- Pin: `tests/fixtures/format/scss/comment-gaps.scss`, `tests/fixtures/format/css/comment-gaps-raw-minus.css`, `tests/fixtures/format/scss/comment-glued-sign.scss`, `tests/fixtures/format/less/comment-glued-sign.less`
+
+```scss
+/* input */
+a {
+  binary: 1 +/* c */2 1/* c */+ 2;
+  calc: calc(1px /* c */+ 2px) calc(1px +/* c */2px);
+  interpolation: #{$a}/* c */#{$b};
+  bracket: [ /* c */ a b];
+  sign: 1/* c */-2;
+}
+$var/* c */:/* d */1;
+
+/* ours */
+a {
+  binary: 1 + /* c */ 2 1 /* c */ + 2;
+  calc: calc(1px /* c */+ 2px) calc(1px + /* c */ 2px);
+  interpolation: #{$a} /* c */ #{$b};
+  bracket: [/* c */ a b];
+  sign: 1 /* c */ - 2;
+}
+$var /* c */: /* d */ 1;
+
+/* prettier */
+a {
+  binary: 1 +/* c */ 2 1 /* c */+ 2;
+  calc: calc(1px /* c */+ 2px) calc(1px +/* c */ 2px);
+  interpolation: #{$a}/* c */ #{$b};
+  bracket: [ /* c */ a b];
+  sign: 1 /* c */-2;
+}
+$var/* c */:/* d */ 1;
+```
+
+A block comment inside a value or a prelude sits like an element of it, whatever its source gaps (AGENTS.md "Comment placement"):
+the tokens that hug an element hug it, and one space parts it from anything else.
+Prettier prints that shape where postcss-value-parser gives it nodes (`f(/* c */ 1)`, `a /* c */, b`, `1px /* c */ solid`, a map key's `k /* c */: v`),
+but prints the source gaps where it keeps text (around an operator, in `calc()`, between interpolations, a variable's `:`), and spaces a `[` apart.
+A raw `-` token (a CSS value the typed grammar could not read) is no prefix token, as it may be an operator, so a comment beside it takes its spaces
+(`-/* a */url(/* c */x)` -> `- /* a */ url(/* c */ x)`); Prettier prints the raw tokens' gaps as written.
+An operator glued after a comment (`1/* c */-2`, a subtraction to dart-sass and less.js) takes a space after it too, as the comment takes its spaces:
+`1 /* c */ -2` would be a sign; Prettier keeps it glued to the operand.
+In `calc()`, whose `+` / `-` keep their source glue, such an operator stays glued to the comment, as Prettier prints it (`calc(1px /* c */+ 2px)`).
+
 ## declaration-colon-comments
 
-- Why: uniform-rule (same construct, same output: a `@supports` declaration's and a media feature's `:`)
+- Why: uniform-rule (comment gaps)
 - Pin: `tests/fixtures/format/css/declaration-colon-comments.css`
 - Conformance:
   - `externals/prettier/css/comments/declaration.css`
@@ -2111,7 +2218,7 @@ a {
 }
 ```
 
-Block comments around a declaration's `:` are spaced as in a `@supports` declaration or a media feature, where Prettier prints them that way:
+Block comments around a declaration's `:` sit as elements (DIVERGENCES.md#comment-gaps), as Prettier prints them in a `@supports` declaration or a media feature:
 the `:` glued to what precedes it, one space around each comment.
 Prettier prints a rule's `raws.between` as written but for its ends, so the space before the first comment goes, the rest stays, and a line break in it lands at column 0.
 A line break inside the between, a `//` or a Less merge marker keeps it as written, as Prettier prints it (a comment starting a line after the `:` or alone on its line keeps it);
@@ -2184,3 +2291,71 @@ A block comment spanning lines inside a value expands its enclosing groups,
 like Prettier's JS, JSONC, HTML and Markdown comments (`literalline` / `hardline` carry a break-parent).
 Prettier's CSS prints the `value-comment` as a raw string with `\n`, so only its width decides:
 the group stays flat when the whole comment, measured as one line, fits.
+
+## block-comment-ending-line
+
+- Why: invariant
+- Pin: `tests/fixtures/format/scss/block-comment-ending-line.scss`
+- Conformance:
+  - `externals/prettier/less/parens/2.less`
+  - `externals/prettier/scss/map/comment.scss`
+  - `externals/prettier/css/comments/at-rules.css`
+  - `externals/prettier/css/comments/declaration.css`
+  - `externals/prettier/less/comments/between-decl.less`
+  - `externals/prettier/scss/comments/between-decl.scss`
+  - `externals/astro-starlight/src/components/PageSidebar.astro`
+
+```scss
+/* input */
+a {
+  margin:
+    /* stylelint-disable-next-line */
+    1px 2px;
+  padding: 1px
+    /* stylelint-disable-next-line */
+    2px;
+}
+
+/* ours */
+a {
+  margin:
+    /* stylelint-disable-next-line */
+    1px 2px;
+  padding: 1px
+    /* stylelint-disable-next-line */
+    2px;
+}
+
+/* prettier */
+a {
+  margin:
+    /* stylelint-disable-next-line */ 1px 2px;
+  padding: 1px /* stylelint-disable-next-line */ 2px;
+}
+```
+
+Prettier's output glues the content after a block comment ending its source line onto the comment's line, so it no longer starts the line after it (a `-next-line` target lost).
+Ours keeps the policy's line breaks wherever a block comment precedes content
+(declaration values after the `:`, between words, inside an operation, after a comma, before `!important`, at-rule preludes, map items, call arguments):
+the break after one ending its line, and the break before one alone on its line too.
+An own-line one with content after it on its line stays a fill item (`inset: 1px /* c */ 2px`, the policy's E5),
+and one right before `;`, `,` or a closer trails the content (E1).
+
+## less-condition-comment
+
+- Why: invariant
+- Pin: `tests/fixtures/format/less/guards.less`
+
+```less
+/* input */
+@cond: if((@b /* c */ > 1), 1, 2);
+
+/* ours */
+@cond: if((@b /* c */ > 1), 1, 2);
+
+/* prettier */
+@cond: if((@b > 1), 1, 2);
+```
+
+Prettier's output loses the comment inside a Less condition in a value (its guard keeps it: `when (@a /* d */ > 1)`).
+Ours prints it in place in both, before the operator.

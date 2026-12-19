@@ -214,6 +214,24 @@ fn test() {
             None,
             Some(PathBuf::from("pages/index.tsx")),
         ),
+        (
+            r"import Head from 'next/head';
+
+                  export class MyComponent {
+                    render() {
+                      return (
+                        <div>
+                          <head>
+                            <title>My page title</title>
+                          </head>
+                        </div>
+                      );
+                    }
+            }",
+            None,
+            None,
+            Some(PathBuf::from("my-app/components/example.jsx")),
+        ),
     ];
 
     Tester::new(NoHeadElement::NAME, NoHeadElement::PLUGIN, pass, fail).test_and_snapshot();

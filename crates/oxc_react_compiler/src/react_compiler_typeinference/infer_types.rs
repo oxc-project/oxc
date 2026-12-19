@@ -12,9 +12,10 @@ use std::cell::RefCell;
 use std::mem::replace;
 use std::sync::Arc;
 
-use rustc_hash::FxHashMap;
+use rustc_hash::{FxHashMap, FxHashSet};
 
 use oxc_allocator::Allocator;
+use oxc_ast::ast::BinaryOperator;
 use oxc_diagnostics::OxcDiagnostic;
 use oxc_index::{IndexSlice, IndexVec};
 use oxc_str::{Ident, format_ident};
@@ -57,6 +58,7 @@ pub fn infer_types<'a>(
     );
     generate(func, env, &mut unifier)?;
 
+    unifier.finalize_binary_coerced_call_returns();
     apply_function(func, &env.functions, &mut env.identifiers, &mut env.types, &unifier);
     Ok(())
 }
@@ -75,10 +77,14 @@ fn get_type<'a>(
 }
 
 /// Allocate a new TypeVar in the types arena (standalone, no &mut Environment needed).
-fn make_type<'a>(types: &mut IndexVec<TypeId, Type<'a>>) -> Type<'a> {
+fn make_type_id<'a>(types: &mut IndexVec<TypeId, Type<'a>>) -> TypeId {
     let id = TypeId::from_usize(types.len());
     types.push(Type::Var { id });
-    Type::Var { id }
+    id
+}
+
+fn make_type<'a>(types: &mut IndexVec<TypeId, Type<'a>>) -> Type<'a> {
+    Type::Var { id: make_type_id(types) }
 }
 
 /// Pre-resolve LoadGlobal types for a single function's instructions.
@@ -144,6 +150,34 @@ fn pre_resolve_globals_recursive<'a>(
     for child_id in child_func_ids {
         pre_resolve_globals_recursive(child_id, env, global_types);
     }
+}
+
+fn is_primitive_binary_op(op: &BinaryOperator) -> bool {
+    matches!(
+        op,
+        BinaryOperator::Addition
+            | BinaryOperator::Subtraction
+            | BinaryOperator::Division
+            | BinaryOperator::Remainder
+            | BinaryOperator::Multiplication
+            | BinaryOperator::Exponential
+            | BinaryOperator::BitwiseAnd
+            | BinaryOperator::BitwiseOR
+            | BinaryOperator::ShiftRight
+            // Unlike the TS implementation
+            // (`compiler/packages/babel-plugin-react-compiler/src/TypeInference/InferTypes.ts`
+            // and `compiler/crates/react_compiler_typeinference/src/infer_types.rs` at
+            // `facebook/react@d27a4db`), include `>>>` because it coerces operands to unsigned
+            // 32-bit integers just like `>>` and `<<`
+            // (`fixtures/date-now-in-unsigned-right-shift.js`).
+            | BinaryOperator::ShiftRightZeroFill
+            | BinaryOperator::ShiftLeft
+            | BinaryOperator::BitwiseXOR
+            | BinaryOperator::GreaterThan
+            | BinaryOperator::LessThan
+            | BinaryOperator::GreaterEqualThan
+            | BinaryOperator::LessEqualThan
+    )
 }
 
 /// Resolve a property type from the shapes registry.
@@ -488,11 +522,26 @@ fn generate_instruction_types<'a>(
             unifier.unify(left, value_type, shapes)?;
         }
 
-        InstructionValue::BinaryExpression { .. } => {
-            // Unlike the TS implementation, do not infer operand types from
-            // coercing operators. A value used in arithmetic in one branch can
-            // still be a mutable object in another branch; global unification
-            // would otherwise suppress its mutations and reuse stale caches.
+        InstructionValue::BinaryExpression {
+            operator, left: bin_left, right: bin_right, ..
+        } => {
+            if is_primitive_binary_op(operator) {
+                // Unlike the TS implementation
+                // (`compiler/packages/babel-plugin-react-compiler/src/TypeInference/InferTypes.ts`
+                // and `compiler/crates/react_compiler_typeinference/src/infer_types.rs` at
+                // `facebook/react@d27a4db`), only infer `Primitive` for operands whose
+                // unresolved type variable originates from a call return. Unifying arbitrary
+                // operands from coercing operators can type a value used in arithmetic in one
+                // branch as `Primitive` globally, suppressing mutation tracking in other branches
+                // and reusing stale caches (`fixtures/sprout/arithmetic-coercion-mutable-branch.js`,
+                // `fixtures/bug-type-inference-control-flow.ts`). Call-result operands keep
+                // `Primitive` inference so calls such as `Date.now()` are not treated as
+                // allocating and memoized in their own reactive scope, while deferring
+                // coercion until type application and skipping `func.returns` so inner-function
+                // return signatures cannot lose mutation tracking.
+                unifier.record_binary_coerced_operand(identifiers[bin_left.identifier].type_);
+                unifier.record_binary_coerced_operand(identifiers[bin_right.identifier].type_);
+            }
             unifier.unify(left, Type::Primitive, shapes)?;
         }
 
@@ -515,7 +564,7 @@ fn generate_instruction_types<'a>(
         }
 
         InstructionValue::CallExpression { callee, .. } => {
-            let return_type = make_type(types);
+            let return_type_id = make_type_id(types);
             let mut shape_id = None;
             if unifier.enable_treat_set_identifiers_as_state_setters
                 && names.get(&callee.identifier).is_some_and(|name| name.starts_with("set"))
@@ -523,31 +572,33 @@ fn generate_instruction_types<'a>(
                 shape_id = Some(BUILT_IN_SET_STATE_ID);
             }
             let callee_type = get_type(callee.identifier, identifiers);
+            unifier.record_call_return_if_unifiable(&callee_type, return_type_id);
             unifier.unify(
                 callee_type,
                 Type::Function {
                     shape_id,
-                    return_type: Box::new(return_type.clone()),
+                    return_type: Box::new(Type::Var { id: return_type_id }),
                     is_constructor: false,
                 },
                 shapes,
             )?;
-            unifier.unify(left, return_type, shapes)?;
+            unifier.unify(left, Type::Var { id: return_type_id }, shapes)?;
         }
 
         InstructionValue::TaggedTemplateExpression { tag, .. } => {
-            let return_type = make_type(types);
+            let return_type_id = make_type_id(types);
             let tag_type = get_type(tag.identifier, identifiers);
+            unifier.record_call_return_if_unifiable(&tag_type, return_type_id);
             unifier.unify(
                 tag_type,
                 Type::Function {
                     shape_id: None,
-                    return_type: Box::new(return_type.clone()),
+                    return_type: Box::new(Type::Var { id: return_type_id }),
                     is_constructor: false,
                 },
                 shapes,
             )?;
-            unifier.unify(left, return_type, shapes)?;
+            unifier.unify(left, Type::Var { id: return_type_id }, shapes)?;
         }
 
         InstructionValue::ObjectExpression { properties, .. } => {
@@ -595,18 +646,19 @@ fn generate_instruction_types<'a>(
         }
 
         InstructionValue::MethodCall { property, .. } => {
-            let return_type = make_type(types);
+            let return_type_id = make_type_id(types);
             let prop_type = get_type(property.identifier, identifiers);
+            unifier.record_call_return_if_unifiable(&prop_type, return_type_id);
             unifier.unify(
                 prop_type,
                 Type::Function {
-                    return_type: Box::new(return_type.clone()),
+                    return_type: Box::new(Type::Var { id: return_type_id }),
                     shape_id: None,
                     is_constructor: false,
                 },
                 shapes,
             )?;
-            unifier.unify(left, return_type, shapes)?;
+            unifier.unify(left, Type::Var { id: return_type_id }, shapes)?;
         }
 
         InstructionValue::Destructure { lvalue, value, .. } => match &lvalue.pattern {
@@ -857,7 +909,9 @@ fn apply_function<'a>(
     }
 
     // Resolve return type
-    resolve_identifier(func.returns.identifier, identifiers, types, unifier);
+    let return_type_id = identifiers[func.returns.identifier].type_;
+    let current_return_type = types[return_type_id].clone();
+    types[return_type_id] = unifier.get(&current_return_type);
 }
 
 fn resolve_identifier<'a>(
@@ -868,7 +922,7 @@ fn resolve_identifier<'a>(
 ) {
     let type_id = identifiers[id].type_;
     let current_type = types[type_id].clone();
-    let resolved = unifier.get(&current_type);
+    let resolved = unifier.get_applied(&current_type);
     types[type_id] = resolved;
 }
 
@@ -1155,6 +1209,15 @@ struct Unifier<'a> {
     /// one allocation. Path compression stores resolved copies; without
     /// sharing, copies of copies grow exponentially (#27417).
     phis: RefCell<PhiInterner<'a>>,
+    /// Return type variable IDs from call instructions eligible for primitive
+    /// binary-operand inference.
+    call_return_type_ids: FxHashSet<TypeId>,
+    /// Operand type slots seen in coercing binary expressions, resolved after
+    /// unification completes so `Type::Primitive` never flows into `substitutions`.
+    binary_coerced_type_ids: Vec<TypeId>,
+    /// Unbound root `call_return_type_ids` coerced by a primitive binary operator,
+    /// applied only when materializing non-return identifier types.
+    coerced_call_return_roots: FxHashSet<TypeId>,
     enable_treat_ref_like_identifiers_as_refs: bool,
     enable_treat_set_identifiers_as_state_setters: bool,
     custom_hook_type: Option<Type<'a>>,
@@ -1169,10 +1232,63 @@ impl<'a> Unifier<'a> {
         Unifier {
             substitutions: FxHashMap::default(),
             phis: RefCell::default(),
+            call_return_type_ids: FxHashSet::default(),
+            binary_coerced_type_ids: Vec::new(),
+            coerced_call_return_roots: FxHashSet::default(),
             enable_treat_ref_like_identifiers_as_refs,
             enable_treat_set_identifiers_as_state_setters,
             custom_hook_type,
         }
+    }
+
+    fn resolve_var<'b>(&'b self, mut ty: &'b Type<'a>) -> &'b Type<'a> {
+        while let Type::Var { id } = ty {
+            match self.substitutions.get(id) {
+                Some(substitution) => ty = substitution,
+                None => return ty,
+            }
+        }
+        ty
+    }
+
+    fn record_call_return_if_unifiable(&mut self, callee_type: &Type<'a>, return_type_id: TypeId) {
+        let is_unifiable = match self.resolve_var(callee_type) {
+            Type::Function { return_type: callee_ret, is_constructor: false, .. } => {
+                match self.resolve_var(callee_ret) {
+                    Type::Poly => true,
+                    Type::Var { id } => self.call_return_type_ids.contains(id),
+                    _ => false,
+                }
+            }
+            _ => true,
+        };
+        if is_unifiable {
+            self.call_return_type_ids.insert(return_type_id);
+        }
+    }
+
+    fn record_binary_coerced_operand(&mut self, type_id: TypeId) {
+        self.binary_coerced_type_ids.push(type_id);
+    }
+
+    fn finalize_binary_coerced_call_returns(&mut self) {
+        for &type_id in &self.binary_coerced_type_ids {
+            if let Type::Var { id } = self.resolve_var(&Type::Var { id: type_id })
+                && self.call_return_type_ids.contains(id)
+            {
+                self.coerced_call_return_roots.insert(*id);
+            }
+        }
+    }
+
+    fn get_applied(&self, ty: &Type<'a>) -> Type<'a> {
+        let resolved = self.get(ty);
+        if let Type::Var { id } = &resolved
+            && self.coerced_call_return_roots.contains(id)
+        {
+            return Type::Primitive;
+        }
+        resolved
     }
 
     fn unify(
@@ -1422,18 +1538,11 @@ impl<'a> Unifier<'a> {
     }
 
     fn get(&self, ty: &Type<'a>) -> Type<'a> {
-        let mut current = ty;
-        while let Type::Var { id } = current {
-            match self.substitutions.get(id) {
-                Some(substitution) => current = substitution,
-                None => return current.clone(),
-            }
-        }
-        match current {
-            Type::Phi { .. } | Type::Function { .. } => {
+        match self.resolve_var(ty) {
+            current @ (Type::Phi { .. } | Type::Function { .. }) => {
                 self.get_cached(current, &mut TypeCache::default())
             }
-            _ => current.clone(),
+            current => current.clone(),
         }
     }
 

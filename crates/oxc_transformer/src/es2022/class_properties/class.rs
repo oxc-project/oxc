@@ -126,8 +126,10 @@ impl<'a> ClassProperties<'a> {
                     if let Some(name) = prop.key.private_name() {
                         // Note: Current scope is outside class.
                         let binding = ctx.generate_uid_in_current_hoist_scope(&name);
-                        private_props
-                            .insert(name, PrivateProp::new(binding, prop.r#static, None, false));
+                        private_props.insert(
+                            name,
+                            PrivateProp::new(binding, prop.r#static, None, false, prop.span),
+                        );
                     }
 
                     if prop.r#static {
@@ -175,6 +177,7 @@ impl<'a> ClassProperties<'a> {
                                     method.r#static,
                                     Some(method.kind),
                                     false,
+                                    method.span,
                                 ),
                             );
                         }
@@ -187,7 +190,7 @@ impl<'a> ClassProperties<'a> {
                         let dummy_binding = BoundIdentifier::new(Ident::empty(), SymbolId::new(0));
                         private_props.insert(
                             name,
-                            PrivateProp::new(dummy_binding, prop.r#static, None, true),
+                            PrivateProp::new(dummy_binding, prop.r#static, None, true, prop.span),
                         );
                     }
                 }
@@ -503,15 +506,15 @@ impl<'a> ClassProperties<'a> {
                         if prop.is_method() || prop.is_accessor {
                             return None;
                         }
-                        Some((name, prop.binding.clone()))
+                        Some((name, prop.binding.clone(), prop.span))
                     })
                     .collect();
                 if !props_to_init.is_empty() {
                     let mut stmts = Vec::with_capacity(props_to_init.len());
-                    for (name, binding) in props_to_init {
+                    for (name, binding, span) in props_to_init {
                         // `var _prop = _classPrivateFieldLooseKey("prop");`
                         let value = Self::create_private_prop_key_loose(name, ctx);
-                        stmts.push(create_variable_declaration(&binding, value, ctx));
+                        stmts.push(create_variable_declaration(&binding, value, span, ctx));
                     }
                     ctx.state.statement_injector.insert_many_before(&stmt_address, stmts);
                 }
@@ -528,11 +531,16 @@ impl<'a> ClassProperties<'a> {
                         has_method = true;
                         let binding = class_details.bindings.brand();
                         let value = create_new_weakset(ctx);
-                        stmts.push(create_variable_declaration(binding, value, ctx));
+                        stmts.push(create_variable_declaration(binding, value, prop.span, ctx));
                     } else {
                         // `var _prop = new WeakMap();`
                         let value = create_new_weakmap(&mut weakmap_symbol_id, ctx);
-                        stmts.push(create_variable_declaration(&prop.binding, value, ctx));
+                        stmts.push(create_variable_declaration(
+                            &prop.binding,
+                            value,
+                            prop.span,
+                            ctx,
+                        ));
                     }
                 }
                 if !stmts.is_empty() {
@@ -672,7 +680,7 @@ impl<'a> ClassProperties<'a> {
 
                     // `_prop = _classPrivateFieldLooseKey("prop")`
                     let value = Self::create_private_prop_key_loose(name, ctx);
-                    Some(create_assignment(&prop.binding, value, SPAN, ctx))
+                    Some(create_assignment(&prop.binding, value, prop.span, ctx))
                 }));
             } else {
                 let mut weakmap_symbol_id = None;
@@ -691,7 +699,7 @@ impl<'a> ClassProperties<'a> {
                         let binding = class_details.bindings.brand();
                         ctx.state.var_declarations.insert_var(binding, &ctx.ast);
                         let value = create_new_weakset(ctx);
-                        return Some(create_assignment(binding, value, SPAN, ctx));
+                        return Some(create_assignment(binding, value, prop.span, ctx));
                     }
 
                     // Insert `var _prop;` declaration
@@ -703,7 +711,7 @@ impl<'a> ClassProperties<'a> {
 
                     // `_prop = new WeakMap()`
                     let value = create_new_weakmap(&mut weakmap_symbol_id, ctx);
-                    Some(create_assignment(&prop.binding, value, SPAN, ctx))
+                    Some(create_assignment(&prop.binding, value, prop.span, ctx))
                 }));
             }
         }

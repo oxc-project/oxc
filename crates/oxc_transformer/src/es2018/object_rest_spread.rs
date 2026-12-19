@@ -371,12 +371,16 @@ impl<'a> ObjectRestSpread<'a> {
                     })
             }
             AssignmentTarget::ArrayAssignmentTarget(t) => {
-                t.elements.iter().flatten().any(|e| match e {
-                    AssignmentTargetMaybeDefault::AssignmentTargetWithDefault(t) => {
-                        Self::has_nested_target_rest(&t.binding)
-                    }
-                    _ => Self::has_nested_target_rest(e.to_assignment_target()),
-                }) || t.rest.as_ref().is_some_and(|r| Self::has_nested_target_rest(&r.target))
+                t.elements
+                    .iter()
+                    .filter_map(ArrayAssignmentTargetElement::as_assignment_target_maybe_default)
+                    .any(|e| match e {
+                        AssignmentTargetMaybeDefault::AssignmentTargetWithDefault(t) => {
+                            Self::has_nested_target_rest(&t.binding)
+                        }
+                        _ => Self::has_nested_target_rest(e.to_assignment_target()),
+                    })
+                    || t.rest.as_ref().is_some_and(|r| Self::has_nested_target_rest(&r.target))
             }
             _ => false,
         }
@@ -468,7 +472,9 @@ impl<'a> ObjectRestSpread<'a> {
     ) {
         match pat {
             AssignmentTarget::ArrayAssignmentTarget(t) => {
-                for e in t.elements.iter_mut().flatten() {
+                for e in t.elements.iter_mut().filter_map(
+                    ArrayAssignmentTargetElement::as_assignment_target_maybe_default_mut,
+                ) {
                     Self::recursive_walk_assignment_target_maybe_default(e, decls, exprs, ctx);
                 }
                 if let Some(rest) = &mut t.rest {
@@ -603,6 +609,7 @@ impl<'a> ObjectRestSpread<'a> {
             if Self::has_nested_object_rest(&param.pattern) {
                 Self::replace_rest_element(
                     VariableDeclarationKind::Var,
+                    VariableDeclarationKind::Let,
                     &mut param.pattern,
                     &mut body.statements,
                     scope_id,
@@ -621,6 +628,7 @@ impl<'a> ObjectRestSpread<'a> {
                 let body = arrow_function_body_as_function_body_mut(&mut arrow.body, ctx);
                 Self::replace_rest_element(
                     VariableDeclarationKind::Var,
+                    VariableDeclarationKind::Let,
                     &mut param.pattern,
                     &mut body.statements,
                     scope_id,
@@ -645,6 +653,7 @@ impl<'a> ObjectRestSpread<'a> {
             let body_len = clause.body.body.len();
             Self::replace_rest_element(
                 VariableDeclarationKind::Var,
+                VariableDeclarationKind::Let,
                 &mut param.pattern,
                 &mut clause.body.body,
                 scope_id,
@@ -687,9 +696,18 @@ impl<'a> ObjectRestSpread<'a> {
                 let old_scope_id =
                     if decl.kind.is_var() { ctx.current_hoist_scope_id() } else { scope_id };
 
+                // The names of `for (var { a, ...b } of c)` belong to the enclosing
+                // function, so they stay `var` in the loop body and in its scope.
+                let is_var = decl.kind.is_var();
+                let binding_kind = if is_var {
+                    VariableDeclarationKind::Var
+                } else {
+                    VariableDeclarationKind::Let
+                };
                 let body_len = block.body.len();
                 Self::replace_rest_element(
                     decl.kind,
+                    binding_kind,
                     &mut declarator.id,
                     &mut block.body,
                     old_scope_id,
@@ -701,12 +719,14 @@ impl<'a> ObjectRestSpread<'a> {
                 ctx.move_scopes_of_statements(&block.body[..inserted], new_scope_id);
 
                 // Move the bindings from the for init scope to scope of the loop body.
-                for symbol_id in bound_symbol_ids {
-                    ctx.scoping_mut().move_binding_by_symbol_id(
-                        old_scope_id,
-                        new_scope_id,
-                        symbol_id,
-                    );
+                if !is_var {
+                    for symbol_id in bound_symbol_ids {
+                        ctx.scoping_mut().move_binding_by_symbol_id(
+                            old_scope_id,
+                            new_scope_id,
+                            symbol_id,
+                        );
+                    }
                 }
             }
         }
@@ -782,7 +802,10 @@ impl<'a> ObjectRestSpread<'a> {
                     || pat.properties.iter().any(|p| Self::has_nested_object_rest(&p.value))
             }
             BindingPattern::ArrayPattern(pat) => {
-                pat.elements.iter().any(|e| e.as_ref().is_some_and(Self::has_nested_object_rest))
+                pat.elements
+                    .iter()
+                    .filter_map(ArrayPatternElement::as_binding_pattern)
+                    .any(Self::has_nested_object_rest)
                     || pat.rest.as_ref().is_some_and(|e| Self::has_nested_object_rest(&e.argument))
             }
             BindingPattern::AssignmentPattern(pat) => Self::has_nested_object_rest(&pat.left),
@@ -792,8 +815,11 @@ impl<'a> ObjectRestSpread<'a> {
 
     /// Move the binding to the body if it contains an object rest.
     /// The object pattern will be transform by `transform_object_pattern` afterwards.
+    /// `kind` gives the symbol flags of the reference that replaces the pattern, and
+    /// `binding_kind` declares the moved pattern.
     fn replace_rest_element(
         kind: VariableDeclarationKind,
+        binding_kind: VariableDeclarationKind,
         pattern: &mut BindingPattern<'a>,
         body: &mut ArenaVec<'a, Statement<'a>>,
         scope_id: ScopeId,
@@ -803,12 +829,18 @@ impl<'a> ObjectRestSpread<'a> {
             // Replace the object pattern, no need to walk the object properties.
             BindingPattern::ObjectPattern(_) => {
                 Self::replace_object_pattern_and_insert_into_block_body(
-                    kind, pattern, body, scope_id, ctx,
+                    kind,
+                    binding_kind,
+                    pattern,
+                    body,
+                    scope_id,
+                    ctx,
                 );
             }
             BindingPattern::AssignmentPattern(pat) => {
                 Self::replace_object_pattern_and_insert_into_block_body(
                     kind,
+                    binding_kind,
                     &mut pat.left,
                     body,
                     scope_id,
@@ -817,31 +849,43 @@ impl<'a> ObjectRestSpread<'a> {
             }
             // Or replace all occurrences of object pattern inside array pattern.
             BindingPattern::ArrayPattern(pat) => {
-                for element in pat.elements.iter_mut().flatten() {
-                    Self::replace_rest_element(kind, element, body, scope_id, ctx);
+                for element in
+                    pat.elements.iter_mut().filter_map(ArrayPatternElement::as_binding_pattern_mut)
+                {
+                    Self::replace_rest_element(kind, binding_kind, element, body, scope_id, ctx);
                 }
                 if let Some(element) = &mut pat.rest {
-                    Self::replace_rest_element(kind, &mut element.argument, body, scope_id, ctx);
+                    Self::replace_rest_element(
+                        kind,
+                        binding_kind,
+                        &mut element.argument,
+                        body,
+                        scope_id,
+                        ctx,
+                    );
                 }
             }
             BindingPattern::BindingIdentifier(_) => {}
         }
     }
 
-    // Add `let {...x} = _ref` to body.
+    // Add `let {...x} = _ref` (or `var`, see `binding_kind`) to body.
     fn replace_object_pattern_and_insert_into_block_body(
         kind: VariableDeclarationKind,
+        binding_kind: VariableDeclarationKind,
         pat: &mut BindingPattern<'a>,
         body: &mut ArenaVec<'a, Statement<'a>>,
         scope_id: ScopeId,
         ctx: &mut TraverseCtx<'a>,
     ) {
-        let decl = Self::create_temporary_reference_for_binding(kind, pat, scope_id, ctx);
+        let decl =
+            Self::create_temporary_reference_for_binding(kind, binding_kind, pat, scope_id, ctx);
         body.insert(0, Statement::VariableDeclaration(decl));
     }
 
     fn create_temporary_reference_for_binding(
         kind: VariableDeclarationKind,
+        binding_kind: VariableDeclarationKind,
         pat: &mut BindingPattern<'a>,
         scope_id: ScopeId,
         ctx: &mut TraverseCtx<'a>,
@@ -853,18 +897,21 @@ impl<'a> ObjectRestSpread<'a> {
             flags |= SymbolFlags::CatchVariable;
         }
         let bound_identifier = ctx.generate_uid("ref", scope_id, flags);
-        let kind = VariableDeclarationKind::Let;
         let id = mem::replace(pat, bound_identifier.create_binding_pattern(ctx));
-        id.bound_names(&mut |ident| {
-            *ctx.scoping_mut().symbol_flags_mut(ident.symbol_id()) =
-                SymbolFlags::BlockScopedVariable;
-        });
+        // A `var` binding keeps its flags, which may also hold those of a redeclaration
+        // such as a function of the same name. Other bindings become block-scoped.
+        if binding_kind != VariableDeclarationKind::Var {
+            let binding_flags = kind_to_symbol_flags(binding_kind);
+            id.bound_names(&mut |ident| {
+                *ctx.scoping_mut().symbol_flags_mut(ident.symbol_id()) = binding_flags;
+            });
+        }
         let init = bound_identifier.create_read_expression(ctx);
         let declarations = ArenaVec::from_value_in(
             VariableDeclarator::new(SPAN, id, None, Some(init), false, ctx),
             ctx,
         );
-        VariableDeclaration::boxed(SPAN, kind, declarations, false, ctx)
+        VariableDeclaration::boxed(SPAN, binding_kind, declarations, false, ctx)
     }
 }
 
@@ -904,17 +951,11 @@ impl<'a> ObjectRestSpread<'a> {
         // It is syntax error or inside for loop if missing initializer in destructuring pattern.
         let init = decl.init.as_mut().unwrap();
 
-        // Use the scope of the identifier, scope is different for
-        // `for (var {...x} = {};;);` and `for (let {...x} = {};;);`
-        // TODO: improve this by getting the value only once.
-        let mut scope_id = ctx.current_scope_id();
-        let mut symbol_flags = kind_to_symbol_flags(kind);
-        let symbols = ctx.scoping();
-        decl.id.bound_names(&mut |ident| {
-            let symbol_id = ident.symbol_id();
-            scope_id = symbols.symbol_scope_id(symbol_id);
-            symbol_flags.insert(symbols.symbol_flags(symbol_id));
-        });
+        // The temporaries are declared alongside the pattern, but do not share its
+        // redeclarations. A `var` temporary is hoisted even if the pattern binds a catch parameter.
+        let scope_id =
+            if kind.is_var() { ctx.current_hoist_scope_id() } else { ctx.current_scope_id() };
+        let symbol_flags = kind_to_symbol_flags(kind);
 
         let state = State::new(kind, symbol_flags, scope_id);
         let mut new_decls = vec![];
@@ -1025,7 +1066,7 @@ impl<'a> ObjectRestSpread<'a> {
             BindingPattern::ArrayPattern(array_pat) => array_pat
                 .elements
                 .iter_mut()
-                .flatten()
+                .filter_map(ArrayPatternElement::as_binding_pattern_mut)
                 .flat_map(|p| self.recursive_walk_binding_pattern(p, state, ctx))
                 .collect::<Vec<_>>(),
             BindingPattern::AssignmentPattern(assign_pat) => {

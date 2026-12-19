@@ -1,6 +1,6 @@
 use memchr::memmem::{Finder, FinderRev};
 
-use oxc_span::{SourceType, Span};
+use oxc_span::SourceType;
 
 use crate::loader::JavaScriptSource;
 
@@ -20,7 +20,13 @@ impl<'a> AstroPartialLoader<'a> {
         Self { source_text }
     }
 
-    pub fn parse(self) -> Vec<JavaScriptSource<'a>> {
+    /// Find the JS/TS code in the file.
+    ///
+    /// The sections must be returned in the order they appear in the file, and must not overlap.
+    /// See [`PartialLoader::parse`].
+    ///
+    /// [`PartialLoader::parse`]: super::PartialLoader::parse
+    pub fn parse(self) -> Vec<JavaScriptSource> {
         let mut results = vec![];
         let mut start = 0;
         if let Some((frontmatter, frontmatter_end)) = self.parse_frontmatter() {
@@ -33,7 +39,7 @@ impl<'a> AstroPartialLoader<'a> {
 
     /// Parse `---` frontmatter block
     #[expect(clippy::cast_possible_truncation)]
-    fn parse_frontmatter(&self) -> Option<(JavaScriptSource<'a>, usize)> {
+    fn parse_frontmatter(&self) -> Option<(JavaScriptSource, usize)> {
         let split_finder = Finder::new(ASTRO_SPLIT);
         let mut offsets = split_finder
             .find_iter(self.source_text.as_bytes())
@@ -54,8 +60,7 @@ impl<'a> AstroPartialLoader<'a> {
 
         // move start to the end of the ASTRO_SPLIT
         let start = start + ASTRO_SPLIT.len() as u32;
-        let js_code = Span::new(start, end).source_text(self.source_text);
-        let frontmatter = JavaScriptSource::partial(js_code, SourceType::ts(), start);
+        let frontmatter = JavaScriptSource::partial(SourceType::ts(), start, end);
 
         Some((frontmatter, end as usize + ASTRO_SPLIT.len()))
     }
@@ -76,7 +81,7 @@ impl<'a> AstroPartialLoader<'a> {
 
     /// In .astro files, you can add client-side JavaScript by adding one (or more) `<script>` tags.
     /// <https://docs.astro.build/en/guides/client-side-scripts/#using-script-in-astro>
-    fn parse_scripts(&self, start: usize) -> Vec<JavaScriptSource<'a>> {
+    fn parse_scripts(&self, start: usize) -> Vec<JavaScriptSource> {
         let script_start_finder = Finder::new(SCRIPT_START);
         let script_end_finder = Finder::new(SCRIPT_END);
         let comment_start_finder = FinderRev::new(COMMENT_START);
@@ -131,9 +136,9 @@ impl<'a> AstroPartialLoader<'a> {
             // NOTE: loader checked that source_text.len() is less than u32::MAX
             #[expect(clippy::cast_possible_truncation)]
             results.push(JavaScriptSource::partial(
-                &self.source_text[js_start..js_end],
                 SourceType::ts(),
                 js_start as u32,
+                js_end as u32,
             ));
         }
         results
@@ -161,10 +166,13 @@ impl<'a> AstroPartialLoader<'a> {
 
 #[cfg(test)]
 mod test {
-    use super::{AstroPartialLoader, JavaScriptSource};
+    use crate::loader::partial_loader::test_utils::SourcePart;
 
-    fn parse_astro(source_text: &str) -> Vec<JavaScriptSource<'_>> {
-        AstroPartialLoader::new(source_text).parse()
+    use super::AstroPartialLoader;
+
+    /// Parse `source_text` as an `.astro` file, and get its JS/TS sections.
+    fn parse_astro(source_text: &str) -> Vec<SourcePart<'_>> {
+        SourcePart::collect(AstroPartialLoader::new(source_text).parse(), source_text)
     }
 
     #[test]

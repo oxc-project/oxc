@@ -3,10 +3,10 @@
 use oxc_formatter_core::{
     Format, GroupId,
     builders::{
-        empty_line, group, hard_line_break, if_group_fits_on_line, soft_line_break,
-        soft_line_break_or_space, space,
+        empty_line, group, hard_line_break, if_group_breaks, if_group_fits_on_line,
+        soft_line_break, soft_line_break_or_space, space,
     },
-    write,
+    format_args, write,
 };
 use oxc_htmlish_parser::ast::{NodeId, NodeKind};
 
@@ -67,6 +67,8 @@ fn between(t: &Tree<'_>, prev: NodeId, next: NodeId) -> Between {
             || n.first_child.is_some()
             // `{{ }}`, which holds its expression as an element holds its children
             || t.is_interpolation(next)
+            // 123{n, plural, …}: printed as written, nothing breaks in it, even with no case (`{a, select,}`)
+            || t.is_icu(next)
             // 123<!--
             //        ~
             // -->
@@ -80,6 +82,21 @@ fn between(t: &Tree<'_>, prev: NodeId, next: NodeId) -> Between {
         //             ~
         // />123
         || (t.element(prev).is_some() && p.self_closing && n.borrows.prev_closing_end)
+        // A suppressed node prints as written, its end tag whole (`</a>.`), as its start tag is above
+        || (p.suppressed && n.borrows.prev_closing_end)
+    {
+        return Between::Nothing;
+    }
+
+    // A line break between glued siblings goes in a borrowed marker (`</b\n>x`), and an ICU or Astro expression lends no `}`
+    // (an ICU's `{`, lent to text glued before it, is kept glued above), nor a node lending no marker (`</>`, `@let`) any:
+    // it stays glued to them. After a doctype, which lends none either, a line break is free
+    if n.glued_before()
+        && !n.borrows.prev_closing_end
+        && (t.lends_no_closing_end(prev)
+            || t.lends_no_marker(prev)
+            || t.is_icu(next)
+            || t.lends_no_marker(next))
     {
         return Between::Nothing;
     }
@@ -132,18 +149,45 @@ pub fn write_children<'a>(
     force_break: bool,
     f: &mut HtmlishFormatter<'_, 'a>,
 ) {
+    write_siblings(t, t.children(id), force_break, f);
+}
+
+/// Writes `children`, siblings in order, as [`write_children`] writes them all.
+pub fn write_siblings<'a>(
+    t: &'a Tree<'a>,
+    children: impl Iterator<Item = NodeId>,
+    force_break: bool,
+    f: &mut HtmlishFormatter<'_, 'a>,
+) {
     if force_break {
-        for child in t.children(id) {
-            if let Some(prev) = t[child].prev {
+        // The group of a hug lending its `>` to the next child (`write_hug_body`)
+        let mut prev_hug: Option<GroupId> = None;
+        for (i, child) in children.enumerate() {
+            let after_hug = prev_hug.take();
+            if i > 0
+                && after_hug.is_none()
+                && let Some(prev) = t[child].prev
+            {
                 write_between(between(t, prev, child), force_next_empty_line(t, prev), f);
             }
-            // Its own group, or the parent's breaks put `{{ }}`'s expression on its own line
-            // (`apps/oxfmt/DIVERGENCES.md#interpolation-in-broken-parent`)
-            if t.is_interpolation(child) {
-                write!(f, group(&format_with(|f| write_child(t, child, f))));
-            } else {
-                write_child(t, child, f);
+            let hug = lent_hug(t, child, f);
+            let node = format_with(|f| {
+                if let Some(hug) = hug {
+                    write_hug_body(t, child, hug, f);
+                } else if t.is_interpolation(child) {
+                    // Its own group, or the parent's breaks put `{{ }}`'s expression on its own line
+                    // (`apps/oxfmt/DIVERGENCES.md#interpolation-in-broken-parent`)
+                    write!(f, group(&format_with(|f| write_child(t, child, f))));
+                } else {
+                    write_child(t, child, f);
+                }
+            });
+            write_after_hug(t, child, after_hug, &node, f);
+            // A flat hug's separator is the parent's line break
+            if let Some(hug) = hug {
+                write_hug_separator(hug, f);
             }
+            prev_hug = hug;
         }
         return;
     }
@@ -151,7 +195,8 @@ pub fn write_children<'a>(
     // Each pair's separator and blank-line fact, computed once and carried to the next child
     let mut carried = (Between::Nothing, false);
     let mut prev_group_id: Option<GroupId> = None;
-    for child in t.children(id) {
+    let mut prev_hug: Option<GroupId> = None;
+    for child in children {
         let node = &t[child];
         let (next_between, next_blank) = match node.next {
             Some(next) => (between(t, child, next), force_next_empty_line(t, child)),
@@ -159,12 +204,13 @@ pub fn write_children<'a>(
         };
         let (prev_between, prev_blank) =
             std::mem::replace(&mut carried, (next_between, next_blank));
+        let after_hug = prev_hug.take();
 
         if node.text_like {
             if node.prev.is_some_and(|prev| t[prev].text_like) {
                 write_between(prev_between, prev_blank, f);
             }
-            write_child(t, child, f);
+            write_after_hug(t, child, after_hug, &format_with(|f| write_child(t, child, f)), f);
             continue;
         }
 
@@ -192,31 +238,106 @@ pub fn write_children<'a>(
             write_between(prev_between, prev_blank, f);
         }
         let group_id = f.state().group_id("htmlChild");
-        write!(
-            f,
-            group(&format_with(|f| {
-                match leading {
-                    Some(Leading::Between(between)) => write!(f, between),
-                    Some(Leading::IfPrevFlat(prev_id)) => write!(
-                        f,
-                        if_group_fits_on_line(&soft_line_break()).with_group_id(Some(prev_id))
-                    ),
-                    None => {}
+        let hug = lent_hug(t, child, f);
+        let content = format_with(|f| {
+            // The node alone, which a hug before it weighs, its separator after it
+            let node = format_with(|f| match hug {
+                Some(hug) => write_hug_body(t, child, hug, f),
+                None => write_child(t, child, f),
+            });
+            let separator = format_with(|f| {
+                if let Some(hug) = hug {
+                    write_hug_separator(hug, f);
+                } else {
+                    write!(f, trailing);
                 }
-                write!(
-                    f,
-                    group(&format_with(|f| {
-                        write_child(t, child, f);
-                        write!(f, trailing);
-                    }))
-                    .with_group_id(Some(group_id))
-                );
-            }))
-        );
+            });
+            if after_hug.is_none() {
+                write!(f, [node, separator]);
+                return;
+            }
+            // After a hug, this group breaks when the hug's `>` does (`write_after_hug`), which says nothing of the separator:
+            // it breaks with the node, as it would in this group, else on its own
+            let node_id = f.state().group_id("htmlAfterHug");
+            let node = group(&node).with_group_id(Some(node_id));
+            write_after_hug(t, child, after_hug, &node, f);
+            write!(
+                f,
+                [
+                    if_group_breaks(&separator).with_group_id(Some(node_id)),
+                    if_group_fits_on_line(&group(&separator)).with_group_id(Some(node_id))
+                ]
+            );
+        });
+        let child_group = group(&content).with_group_id(Some(group_id));
+        match leading {
+            // Nothing leads: an outer group would only wrap the child's
+            None => write!(f, child_group),
+            Some(leading) => write!(
+                f,
+                group(&format_with(|f| {
+                    match leading {
+                        Leading::Between(between) => write!(f, between),
+                        Leading::IfPrevFlat(prev_id) => write!(
+                            f,
+                            if_group_fits_on_line(&soft_line_break()).with_group_id(Some(prev_id))
+                        ),
+                    }
+                    write!(f, child_group);
+                }))
+            ),
+        }
         prev_group_id = Some(group_id);
+        prev_hug = hug;
         if next_breaks && node.next.is_some_and(|next| t[next].text_like) {
             write_between(next_between, next_blank, f);
         }
+    }
+}
+
+/// The group for element `id` when it hugs its `{{ }}` (`Tree::hugged_child`) and the node glued after it borrows its `>`
+/// (`<b>{{ x }}</b>, and`); not for a suppressed one, printed as written.
+fn lent_hug(t: &Tree<'_>, id: NodeId, f: &HtmlishFormatter<'_, '_>) -> Option<GroupId> {
+    let item = &t[id];
+    (!item.suppressed
+        && closing_end_borrowed(t, id)
+        && t.hugged_child(id).is_some()
+        && item.next.is_some_and(|next| between(t, id, next) == Between::Soft))
+    .then(|| f.state().group_id("htmlHug"))
+}
+
+/// Writes element `id`, which [`lent_hug`], in group `hug`, which [`write_hug_separator`] and [`write_after_hug`] read.
+fn write_hug_body<'a>(t: &'a Tree<'a>, id: NodeId, hug: GroupId, f: &mut HtmlishFormatter<'_, 'a>) {
+    write!(f, group(&format_with(|f| write_child(t, id, f))).with_group_id(Some(hug)));
+}
+
+/// The line break before the `>` the hug in group `hug` lends, while it is flat: the separator after any element.
+fn write_hug_separator(hug: GroupId, f: &mut HtmlishFormatter<'_, '_>) {
+    write!(f, if_group_fits_on_line(&soft_line_break()).with_group_id(Some(hug)));
+}
+
+/// Writes `node`, node `id` alone (its separator after it, outside), after a hug lending it its `>` ([`write_hug_body`]) if any,
+/// with the line break before that `>` once the hug breaks: the hug's breaking says nothing of it (`}}</b>, and`),
+/// so it breaks only where what follows cannot start on the line, with what is glued after it.
+/// An element or a `{{ }}` as a whole, else it would break inside first (`}}</b><i⏎  class`, `}}</b>{{⏎`);
+/// a text by its first word, its fill breaking after it; a comment by its first line, as it never breaks.
+fn write_after_hug<'a>(
+    t: &'a Tree<'a>,
+    id: NodeId,
+    hug: Option<GroupId>,
+    node: &dyn Format<'a, HtmlishFormatContext<'a>>,
+    f: &mut HtmlishFormatter<'_, 'a>,
+) {
+    let Some(hug) = hug else {
+        write!(f, node);
+        return;
+    };
+    let soft = soft_line_break();
+    let line = if_group_breaks(&soft).with_group_id(Some(hug));
+    if t.element(id).is_some() || t.is_interpolation(id) {
+        write!(f, group(&format_args!(line, node)));
+    } else {
+        write!(f, [group(&line), node]);
     }
 }
 
@@ -238,10 +359,12 @@ enum Leading {
 }
 
 /// A blank line before the next sibling, from where the node's content ends (`<p>⏎  a⏎<div>` has none).
+/// Astro's frontmatter has one after it, always (as `prettier-plugin-astro` prints it).
 fn force_next_empty_line(t: &Tree<'_>, id: NodeId) -> bool {
-    t[id]
-        .next
-        .is_some_and(|next| t.line_breaks(super::end_with_content(t, id), t[next].span.start) >= 2)
+    t[id].next.is_some_and(|next| {
+        matches!(t.kind(id), NodeKind::AstroFrontmatter(_))
+            || t.line_breaks(super::end_with_content(t, id), t[next].span.start) >= 2
+    })
 }
 
 fn prefer_hard_line_as_leading(t: &Tree<'_>, id: NodeId) -> bool {
@@ -256,7 +379,9 @@ fn prefer_hard_line_as_trailing(t: &Tree<'_>, id: NodeId) -> bool {
 
 fn prefer_hard_line_as_surrounding(t: &Tree<'_>, id: NodeId) -> bool {
     match t.kind(id) {
-        NodeKind::ConditionalComment(_) | NodeKind::Comment(_) => true,
+        NodeKind::ConditionalComment(_) | NodeKind::Comment(_) | NodeKind::AstroFrontmatter(_) => {
+            true
+        }
         NodeKind::Element(_) => matches!(t.tag(id), "script" | "select"),
         _ => false,
     }
@@ -275,7 +400,7 @@ pub fn has_leading_line_break(t: &Tree<'_>, id: NodeId) -> bool {
         return t.line_breaks(t.source_end(prev), item.span.start) > 0;
     }
     let parent = t.parent(id);
-    parent == NodeId::DOCUMENT || t.line_breaks(t.content_start(parent), item.span.start) > 0
+    t.is_flow_root(parent) || t.line_breaks(t.content_start(parent), item.span.start) > 0
 }
 
 pub fn has_trailing_line_break(t: &Tree<'_>, id: NodeId) -> bool {
@@ -287,7 +412,7 @@ pub fn has_trailing_line_break(t: &Tree<'_>, id: NodeId) -> bool {
         return t.line_breaks(t.source_end(id), t[next].span.start) > 0;
     }
     let parent = t.parent(id);
-    parent == NodeId::DOCUMENT
+    t.is_flow_root(parent)
         // A line break before a borrowed `>` cannot be printed (`b </p\n>`, `b</p\n>`),
         // so it is not read either: the next pass sees what this one did
         // (DIVERGENCES.md#line-break-before-borrowed-end).

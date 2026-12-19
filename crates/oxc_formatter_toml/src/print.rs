@@ -1,12 +1,12 @@
 //! Builds the IR from `oxc-toml`'s CST, see AGENTS.md "Layout".
 
 use oxc_formatter_core::{
-    Formatter, SourceText, arena_cow_str,
+    Formatter, SourceText,
     builders::{
         FormatWith, empty_line, group, hard_line_break, if_group_breaks, indent, soft_line_break,
         soft_line_break_or_space, space, text, token,
     },
-    normalize_newlines,
+    normalize_newlines_in,
     spec::{Gap, classify_gap, is_suppression_marker},
     write,
 };
@@ -118,8 +118,8 @@ fn write_verbatim(node: &SyntaxNode, f: &mut TomlFormatter<'_, '_>) {
 
 /// Source text prints as written, but its line breaks follow `endOfLine`.
 fn write_source_text<'a>(source_text: &'a str, f: &mut TomlFormatter<'_, 'a>) {
-    let normalized = normalize_newlines(source_text, ['\r']);
-    write!(f, text(arena_cow_str(&normalized, f)));
+    let normalized = normalize_newlines_in(source_text, f.allocator());
+    write!(f, text(normalized));
 }
 
 fn write_trailing_comment<'a>(comment: Option<&'a str>, f: &mut TomlFormatter<'_, 'a>) {

@@ -1,0 +1,5 @@
+[
+  { "sortTailwindcss": { "preserveWhitespace": true }, "astro": {} },
+  { "sortTailwindcss": { "preserveWhitespace": true }, "astro": { "compressHTML": "html" } },
+  { "sortTailwindcss": {}, "astro": {} }
+]

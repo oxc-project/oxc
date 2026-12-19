@@ -1,6 +1,9 @@
 use oxc_ast::{
     AstKind,
-    ast::{BindingIdentifier, BindingPattern, Expression, VariableDeclaration, VariableDeclarator},
+    ast::{
+        ArrayPatternElement, BindingIdentifier, BindingPattern, Expression, VariableDeclaration,
+        VariableDeclarator,
+    },
 };
 use oxc_diagnostics::OxcDiagnostic;
 use oxc_macros::declare_oxc_lint;
@@ -327,7 +330,11 @@ fn is_written_to(binding_pat: &BindingPattern, ctx: &LintContext) -> bool {
         }
         BindingPattern::AssignmentPattern(_) => true,
         BindingPattern::ArrayPattern(array_pat) => {
-            array_pat.elements.iter().flatten().any(|elem| is_written_to(elem, ctx))
+            array_pat
+                .elements
+                .iter()
+                .filter_map(ArrayPatternElement::as_binding_pattern)
+                .any(|elem| is_written_to(elem, ctx))
                 || array_pat.rest.as_ref().is_some_and(|rest| is_written_to(&rest.argument, ctx))
         }
     }

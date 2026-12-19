@@ -1,0 +1,236 @@
+---
+source: crates/oxc_linter/src/tester.rs
+---
+
+  ⚠ jsdoc(require-asterisk-prefix): Expected JSDoc line to have the prefix.
+   ╭─[require_asterisk_prefix.tsx:4:9]
+ 3 │         /**
+ 4 │          @param {Number} foo
+   ·         ▲
+ 5 │          */
+   ╰────
+  help: Add asterisk prefix
+
+  ⚠ jsdoc(require-asterisk-prefix): Expected JSDoc line to have the prefix.
+   ╭─[require_asterisk_prefix.tsx:4:9]
+ 3 │         /**
+ 4 │          @param {Number} foo
+   ·         ▲
+ 5 │          */
+   ╰────
+  help: Add asterisk prefix
+
+  ⚠ jsdoc(require-asterisk-prefix): Expected JSDoc line to have the prefix.
+   ╭─[require_asterisk_prefix.tsx:5:1]
+ 4 │          * Desc
+ 5 │ 
+   · ▲
+ 6 │          */
+   ╰────
+  help: Add asterisk prefix
+
+  ⚠ jsdoc(require-asterisk-prefix): Expected JSDoc line to have the prefix.
+   ╭─[require_asterisk_prefix.tsx:5:9]
+ 4 │          *
+ 5 │          Desc
+   ·         ▲
+ 6 │          */
+   ╰────
+  help: Add asterisk prefix
+
+  ⚠ jsdoc(require-asterisk-prefix): Expected JSDoc line to have no prefix.
+   ╭─[require_asterisk_prefix.tsx:4:9]
+ 3 │         /**
+ 4 │          * Desc
+   ·         ▲
+ 5 │          *
+   ╰────
+  help: Remove asterisk prefix
+
+  ⚠ jsdoc(require-asterisk-prefix): Expected JSDoc line to have the prefix.
+   ╭─[require_asterisk_prefix.tsx:4:9]
+ 3 │         /**
+ 4 │          @param {Number} foo
+   ·         ▲
+ 5 │          */
+   ╰────
+  help: Add asterisk prefix
+
+  ⚠ jsdoc(require-asterisk-prefix): Expected JSDoc line to have no prefix.
+   ╭─[require_asterisk_prefix.tsx:4:9]
+ 3 │         /**
+ 4 │          * @param {Number} foo
+   ·         ▲
+ 5 │          */
+   ╰────
+  help: Remove asterisk prefix
+
+  ⚠ jsdoc(require-asterisk-prefix): Expected JSDoc line to have no prefix.
+   ╭─[require_asterisk_prefix.tsx:4:9]
+ 3 │         /**
+ 4 │          * @param {Number} foo
+   ·         ▲
+ 5 │          */
+   ╰────
+  help: Remove asterisk prefix
+
+  ⚠ jsdoc(require-asterisk-prefix): Expected JSDoc line to have the prefix.
+   ╭─[require_asterisk_prefix.tsx:4:9]
+ 3 │         /**
+ 4 │          @param {Number} foo
+   ·         ▲
+ 5 │          */
+   ╰────
+  help: Add asterisk prefix
+
+  ⚠ jsdoc(require-asterisk-prefix): Expected JSDoc line to have the prefix.
+   ╭─[require_asterisk_prefix.tsx:3:9]
+ 2 │         /**
+ 3 │           @param {Number} foo
+   ·         ▲
+ 4 │          */function quux (foo) {
+   ╰────
+  help: Add asterisk prefix
+
+  ⚠ jsdoc(require-asterisk-prefix): Expected JSDoc line to have no prefix.
+   ╭─[require_asterisk_prefix.tsx:4:9]
+ 3 │         /**
+ 4 │          * @param {Number} foo
+   ·         ▲
+ 5 │          */
+   ╰────
+  help: Remove asterisk prefix
+
+  ⚠ jsdoc(require-asterisk-prefix): Expected JSDoc line to have no prefix.
+   ╭─[require_asterisk_prefix.tsx:3:9]
+ 2 │         /**
+ 3 │           *@param {Number} foo
+   ·         ▲
+ 4 │          */function quux (foo) {
+   ╰────
+  help: Remove asterisk prefix
+
+  ⚠ jsdoc(require-asterisk-prefix): Expected JSDoc line to have the prefix.
+   ╭─[require_asterisk_prefix.tsx:5:9]
+ 4 │          * @example
+ 5 │            if (a) {
+   ·         ▲
+ 6 │              add(1, 2);
+   ╰────
+  help: Add asterisk prefix
+
+  ⚠ jsdoc(require-asterisk-prefix): Expected JSDoc line to have the prefix.
+   ╭─[require_asterisk_prefix.tsx:4:9]
+ 3 │          * Options:
+ 4 │            - first
+   ·         ▲
+ 5 │              - nested
+   ╰────
+  help: Add asterisk prefix
+
+  ⚠ jsdoc(require-asterisk-prefix): Expected JSDoc line to have the prefix.
+   ╭─[require_asterisk_prefix.tsx:4:9]
+ 3 │          * @param {{
+ 4 │              a: string
+   ·         ▲
+ 5 │            }} foo The foo.
+   ╰────
+  help: Add asterisk prefix
+
+  ⚠ jsdoc(require-asterisk-prefix): Expected JSDoc line to have no prefix.
+   ╭─[require_asterisk_prefix.tsx:3:9]
+ 2 │         /**
+ 3 │          * Adds.
+   ·         ▲
+ 4 │          * @example
+   ╰────
+  help: Remove asterisk prefix
+
+  ⚠ jsdoc(require-asterisk-prefix): Expected JSDoc line to have the prefix.
+   ╭─[require_asterisk_prefix.tsx:2:1]
+ 1 │ /**
+ 2 │     text
+   · ▲
+ 3 │  */
+   ╰────
+  help: Add asterisk prefix
+
+  ⚠ jsdoc(require-asterisk-prefix): Expected JSDoc line to have the prefix.
+   ╭─[require_asterisk_prefix.tsx:2:14]
+ 1 │ const x = 1; /**
+ 2 │  @param name Description.
+   ·              ▲
+ 3 │  */
+   ╰────
+  help: Add asterisk prefix
+
+  ⚠ jsdoc(require-asterisk-prefix): Expected JSDoc line to have the prefix.
+   ╭─[require_asterisk_prefix.tsx:2:1]
+ 1 │ /**
+ 2 │ @param */
+   · ▲
+   ╰────
+  help: Add asterisk prefix
+
+  ⚠ jsdoc(require-asterisk-prefix): Expected JSDoc line to have the prefix.
+   ╭─[require_asterisk_prefix.tsx:2:1]
+ 1 │ /**
+ 2 │ first
+   · ▲
+ 3 │ second
+   ╰────
+  help: Add asterisk prefix
+
+  ⚠ jsdoc(require-asterisk-prefix): Expected JSDoc line to have the prefix.
+   ╭─[require_asterisk_prefix.tsx:3:1]
+ 2 │  * @param {{
+ 3 │ }} name Description
+   · ▲
+ 4 │  */
+   ╰────
+  help: Add asterisk prefix
+
+  ⚠ jsdoc(require-asterisk-prefix): Expected JSDoc line to have the prefix.
+   ╭─[require_asterisk_prefix.tsx:3:1]
+ 2 │  * @param {{
+ 3 │      x: string,
+   · ▲
+ 4 │  * }} foo
+   ╰────
+  help: Add asterisk prefix
+
+  ⚠ jsdoc(require-asterisk-prefix): Expected JSDoc line to have no prefix.
+   ╭─[require_asterisk_prefix.tsx:2:1]
+ 1 │ /**
+ 2 │  * @param {{
+   · ▲
+ 3 │  *    x: number,
+   ╰────
+  help: Remove asterisk prefix
+
+  ⚠ jsdoc(require-asterisk-prefix): Expected JSDoc line to have the prefix.
+   ╭─[require_asterisk_prefix.tsx:4:1]
+ 3 │  * {{
+ 4 │ bar: Baz
+   · ▲
+ 5 │  * }} foo
+   ╰────
+  help: Add asterisk prefix
+
+  ⚠ jsdoc(require-asterisk-prefix): Expected JSDoc line to have no prefix.
+   ╭─[require_asterisk_prefix.tsx:2:1]
+ 1 │ /** @param {{
+ 2 │  *　x: number,
+   · ▲
+ 3 │  }} options
+   ╰────
+  help: Remove asterisk prefix
+
+  ⚠ jsdoc(require-asterisk-prefix): Expected JSDoc line to have the prefix.
+   ╭─[require_asterisk_prefix.tsx:2:1]
+ 1 │ /**
+ 2 │  Desc
+   · ▲
+ 3 │  * @param {number} a
+   ╰────
+  help: Update JSDoc asterisk prefixes
