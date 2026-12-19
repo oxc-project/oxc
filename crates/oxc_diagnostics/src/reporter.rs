@@ -178,7 +178,15 @@ impl Info {
                 filename = name.to_string();
             }
 
-            if let Some(label) = diagnostic.labels().first()
+            // Prefer the primary label, falling back to the first, matching
+            // `Message::new` in `oxc_linter/src/fixer/mod.rs` and the
+            // graphical handler, so the printed position is the position
+            // disable directives are checked against.
+            if let Some(label) = diagnostic
+                .labels()
+                .iter()
+                .find(|label| label.primary())
+                .or_else(|| diagnostic.labels().first())
                 && let Ok(start_offset) = usize::try_from(label.offset())
                 && let Some(end_offset) = label.offset().checked_add(label.len())
                 && let Ok(end_offset) = usize::try_from(end_offset)
@@ -204,7 +212,7 @@ impl Info {
 
 #[cfg(test)]
 mod test {
-    use crate::{Error, NamedSource, OxcDiagnostic};
+    use crate::{Error, LabeledSpan, NamedSource, OxcDiagnostic};
 
     use super::Info;
 
@@ -214,5 +222,24 @@ mod test {
             .with_source_code(NamedSource::new("file.js", ""));
 
         assert_eq!(Info::new(&error).filename, "file.js");
+    }
+
+    /// The printed position must be the primary label's position, matching
+    /// `Message::new` in `oxc_linter/src/fixer/mod.rs` and the graphical
+    /// handler, so a disable directive written above the printed line
+    /// suppresses the diagnostic (#30478).
+    #[test]
+    fn prefers_primary_label_over_first_label() {
+        let error: Error = OxcDiagnostic::warn("Do not spread accumulators in loops")
+            .with_labels([
+                LabeledSpan::at(0..13, "From this accumulator"),
+                LabeledSpan::at(15..18, "From this spread"),
+                LabeledSpan::new_primary_with_span(Some("For this loop".to_string()), 14..25),
+            ])
+            .with_source_code(NamedSource::new("file.js", "let acc = [];\nfor (;;) {}\n"));
+
+        let info = Info::new(&error);
+        assert_eq!((info.start.line, info.start.column), (2, 1));
+        assert_eq!((info.end.line, info.end.column), (2, 12));
     }
 }
