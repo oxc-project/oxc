@@ -246,7 +246,59 @@ fn is_functional_array_method(call_expr: &CallExpression) -> bool {
         ]),
         None,
         None,
-    )
+    ) && !is_iterator_helper_call(call_expr)
+}
+
+/// `<expr>.{filter,flatMap,map}`, where `<expr>` is known to be an iterator.
+///
+/// `Iterator.prototype` has `filter`, `flatMap` and `map` of its own, the iterator
+/// helpers, and they return another iterator. A receiver like `map.keys()` hands
+/// back an iterator, so spreading the call converts it to an array instead of
+/// cloning one.
+fn is_iterator_helper_call(call_expr: &CallExpression) -> bool {
+    is_method_call(call_expr, None, Some(&["filter", "flatMap", "map"]), None, None)
+        && call_expr.callee.get_member_expr().is_some_and(|member_expr| {
+            returns_iterator(member_expr.object().get_inner_expression())
+        })
+}
+
+/// Whether `<expr>` is a call whose result is an iterator rather than an array.
+///
+/// Only calls that unambiguously return an iterator count: an unresolved call
+/// such as `getUsers()` may just as well return an array, and reporting
+/// `[...getUsers().filter(f)]` is what this rule has always done.
+fn returns_iterator(expr: &Expression) -> bool {
+    let Expression::CallExpression(call_expr) = expr else {
+        return false;
+    };
+    // `x.keys()`, `x.values()` and `x.entries()` return iterators over a Map,
+    // Set or array. `Object.keys(...)` and friends return arrays, so they keep
+    // their clone report.
+    if is_method_call(call_expr, None, Some(&["keys", "values", "entries"]), None, None) {
+        return !is_array_producing_obj_method(call_expr);
+    }
+    // `"x".matchAll(re)` returns an iterator of matches.
+    if is_method_call(call_expr, None, Some(&["matchAll"]), None, None) {
+        return true;
+    }
+    // `Iterator.from(x)` and `Iterator.concat(...)` return iterators.
+    if is_method_call(call_expr, Some(&["Iterator"]), Some(&["from", "concat"]), None, None) {
+        return true;
+    }
+    // The iterator helpers keep returning an iterator when their receiver is one:
+    // `map.keys().take(2).map(f)` is still an iterator.
+    if is_method_call(
+        call_expr,
+        None,
+        Some(&["drop", "filter", "flatMap", "map", "take"]),
+        None,
+        None,
+    ) {
+        return call_expr.callee.get_member_expr().is_some_and(|member_expr| {
+            returns_iterator(member_expr.object().get_inner_expression())
+        });
+    }
+    false
 }
 
 /// Matches `<expr>.reduce(a, b)`, which usually looks like
