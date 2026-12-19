@@ -601,13 +601,6 @@ impl JsonSchema for OxlintRules {
                 });
 
                 SchemaObject {
-                    metadata: Some(Box::new(schemars::schema::Metadata {
-                        description: Some(
-                            "See [Oxlint Rules](https://oxc.rs/docs/guide/usage/linter/rules.html)"
-                                .to_string(),
-                        ),
-                        ..Default::default()
-                    })),
                     instance_type: Some(InstanceType::Object.into()),
                     object: Some(Box::new(schemars::schema::ObjectValidation {
                         additional_properties: Some(Box::new(dummy_schema)),
