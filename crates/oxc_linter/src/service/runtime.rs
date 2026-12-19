@@ -949,7 +949,7 @@ impl Runtime {
                                         framework_options: section.source.framework_options,
                                         parser_tokens: section.parser_tokens,
                                         respect_eslint_disable_directives,
-                                        ..Default::default()
+                                        file_source_text: Some(dep.source_text),
                                     },
                                 )),
                                 Err(messages) => {
@@ -1069,7 +1069,7 @@ impl Runtime {
                 |me, mut module_to_lint| {
                     module_to_lint.content.with_dependent_mut(
                         |allocator_guard,
-                         ModuleContentDependent { source_text: _, section_contents }| {
+                         ModuleContentDependent { source_text, section_contents }| {
                             assert_eq!(
                                 module_to_lint.section_module_records.len(),
                                 section_contents.len()
@@ -1090,7 +1090,7 @@ impl Runtime {
                                             framework_options: section.source.framework_options,
                                             parser_tokens: section.parser_tokens,
                                             respect_eslint_disable_directives,
-                                            ..Default::default()
+                                            file_source_text: Some(source_text),
                                         },
                                     )),
                                     Err(diagnostics) => {
@@ -1210,7 +1210,7 @@ impl Runtime {
                 Some(tx_error),
                 |me, mut module| {
                     module.content.with_dependent_mut(|allocator_guard, ModuleContentDependent {
-                        source_text: _,
+                        source_text,
                         section_contents,
                     }| {
                         assert_eq!(module.section_module_records.len(), section_contents.len());
@@ -1230,7 +1230,7 @@ impl Runtime {
                                         framework_options: section.source.framework_options,
                                         parser_tokens: section.parser_tokens,
                                         respect_eslint_disable_directives,
-                                        ..Default::default()
+                                        file_source_text: Some(source_text),
                                     },
                                 )),
                                 Err(errors) => {
