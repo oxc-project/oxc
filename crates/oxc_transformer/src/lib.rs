@@ -424,13 +424,14 @@ impl<'a> Traverse<'a, TransformState<'a>> for TransformerImpl<'a> {
             expr,
             Expression::ArrowFunctionExpression(_)
                 | Expression::AwaitExpression(_)
-                | Expression::CallExpression(_)
                 | Expression::ClassExpression(_)
                 | Expression::FunctionExpression(_)
                 | Expression::JSXElement(_)
                 | Expression::JSXFragment(_)
                 | Expression::YieldExpression(_)
-        ) {
+        ) || (matches!(expr, Expression::CallExpression(_))
+            && self.x1_jsx.has_pending_signature())
+        {
             self.exit_expression_impl(expr, ctx);
         }
     }
