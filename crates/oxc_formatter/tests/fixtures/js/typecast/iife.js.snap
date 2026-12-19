@@ -1,0 +1,50 @@
+---
+source: crates/oxc_formatter/tests/fixtures/mod.rs
+---
+==================== Input ====================
+function build() {
+  return (/** @type {Fn} */
+    function stringify(x) { return x; }(1)
+  );
+}
+
+const result = /** @type {Fn} */ (function f() { return value; })();
+
+==================== Output ====================
+------------------
+{ printWidth: 80 }
+------------------
+function build() {
+  return (
+    /** @type {Fn} */
+    function stringify(x) {
+      return x;
+    }(1)
+  );
+}
+
+const result = /** @type {Fn} */ (
+  function f() {
+    return value;
+  }
+)();
+
+-------------------
+{ printWidth: 100 }
+-------------------
+function build() {
+  return (
+    /** @type {Fn} */
+    function stringify(x) {
+      return x;
+    }(1)
+  );
+}
+
+const result = /** @type {Fn} */ (
+  function f() {
+    return value;
+  }
+)();
+
+===================== End =====================

@@ -1531,3 +1531,40 @@ The same happens after a conditional operator. Keep both breaks around a standal
 comment at these sites and around function names and member lookups, where joining it to
 the preceding token also changes which node prints it. Comments around a dot and before a
 parameter list stay on their source side of the delimiter.
+
+## annotated-function-callee
+
+- Why: invariant
+- Pin: `tests/fixtures/js/typecast/iife.js`
+
+```js
+// input
+function build() {
+  return (/** @type {Fn} */
+    function stringify(x) { return x; }(1)
+  );
+}
+
+// ours
+function build() {
+  return (
+    /** @type {Fn} */
+    function stringify(x) {
+      return x;
+    }(1)
+  );
+}
+
+// prettier
+function build() {
+  return (
+    /** @type {Fn} */
+    (function stringify(x) {
+      return x;
+    })(1)
+  );
+}
+```
+
+Prettier adds parentheses after the annotation and breaks the new cast across lines
+on the second pass. Omit optional callee parentheses here. Explicit casts keep theirs.

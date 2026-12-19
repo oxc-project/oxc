@@ -604,8 +604,18 @@ impl NeedsParentheses<'_> for AstNode<'_, '_, Function<'_>> {
             return true;
         }
 
+        // Adding `(` immediately after a JSDoc annotation would turn it into a
+        // cast of the function on the next pass. Only add required parens there.
+        let has_annotation = || {
+            let source = f.source_text();
+            source.previous_non_whitespace_byte(self.span.start) == Some(b'/')
+                && f.comments().all_comments_before(self.span.start).last().is_some_and(|comment| {
+                    f.comments().is_type_cast_comment(comment)
+                        && source.slice_range(comment.span.end, self.span.start).trim().is_empty()
+                })
+        };
         matches!(parent, AstNodes::TaggedTemplateExpression(_))
-            || self.is_call_like_callee()
+            || (self.is_call_like_callee() && !has_annotation())
             || is_first_in_statement(
                 self.span,
                 parent,
