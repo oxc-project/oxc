@@ -3960,6 +3960,26 @@
         "jsdoc/require-yields-type": {
           "$ref": "#/definitions/RuleNoConfig"
         },
+        "jsdoc/sort-tags": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/RuleNoConfig"
+            },
+            {
+              "type": "array",
+              "items": [
+                {
+                  "$ref": "#/definitions/AllowWarnDeny"
+                },
+                {
+                  "$ref": "#/definitions/SortTagsConfig"
+                }
+              ],
+              "maxItems": 2,
+              "minItems": 2
+            }
+          ]
+        },
         "jsx-a11y/alt-text": {
           "anyOf": [
             {
@@ -19570,6 +19590,57 @@
       ],
       "markdownDescription": "Sorting order for keys. Accepts \"asc\" for ascending or \"desc\" for descending."
     },
+    "SortTagsConfig": {
+      "type": "object",
+      "properties": {
+        "alphabetizeExtras": {
+          "description": "Sort tags not present in `tagSequence` alphabetically instead of keeping\ntheir original order.",
+          "default": false,
+          "type": "boolean",
+          "markdownDescription": "Sort tags not present in `tagSequence` alphabetically instead of keeping\ntheir original order."
+        },
+        "linesBetween": {
+          "description": "Number of blank lines expected between tag groups.",
+          "default": 1,
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0.0,
+          "markdownDescription": "Number of blank lines expected between tag groups."
+        },
+        "reportIntraTagGroupSpacing": {
+          "description": "Whether to report and fix blank lines between tags of the same group.",
+          "default": true,
+          "type": "boolean",
+          "markdownDescription": "Whether to report and fix blank lines between tags of the same group."
+        },
+        "reportTagGroupSpacing": {
+          "description": "Whether to report and fix blank lines between tag groups.",
+          "default": true,
+          "type": "boolean",
+          "markdownDescription": "Whether to report and fix blank lines between tag groups."
+        },
+        "tagExceptions": {
+          "description": "Maximum number of blank lines allowed after the given tag names,\noverriding `linesBetween`.",
+          "default": {},
+          "type": "object",
+          "additionalProperties": {
+            "type": "integer",
+            "format": "uint32",
+            "minimum": 0.0
+          },
+          "markdownDescription": "Maximum number of blank lines allowed after the given tag names,\noverriding `linesBetween`."
+        },
+        "tagSequence": {
+          "description": "Array of tag group objects indicating the preferred sequence for sorting tags.\n\nTag names earlier in the list are arranged first. The relative position of\ntags of the same name is not changed. Tags not in the list go to the\n`-other` position, or last if `-other` is absent.",
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/TagSequenceGroup"
+          },
+          "markdownDescription": "Array of tag group objects indicating the preferred sequence for sorting tags.\n\nTag names earlier in the list are arranged first. The relative position of\ntags of the same name is not changed. Tags not in the list go to the\n`-other` position, or last if `-other` is absent."
+        }
+      },
+      "additionalProperties": false
+    },
     "SortVars": {
       "type": "object",
       "properties": {
@@ -19770,6 +19841,23 @@
           "type": "boolean"
         }
       ]
+    },
+    "TagSequenceGroup": {
+      "type": "object",
+      "required": [
+        "tags"
+      ],
+      "properties": {
+        "tags": {
+          "description": "Array of tag names. The pseudo-tag `-other` marks where tags not in any group go.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "markdownDescription": "Array of tag names. The pseudo-tag `-other` marks where tags not in any group go."
+        }
+      },
+      "additionalProperties": false
     },
     "Target": {
       "oneOf": [
