@@ -2079,6 +2079,17 @@ mod test {
     }
 
     #[test]
+    fn test_import_plugin_dependency_with_semantic_error() {
+        // Only `index.js` is linted. Files and `<script>` sections with semantic errors have no module
+        // record, so `import/named` reports only the imports of `valid.js` and of the valid section
+        // of `sections.vue`.
+        let args = &["index.js"];
+        Tester::new()
+            .with_cwd("fixtures/cli/import_dependency_semantic_error".into())
+            .test_and_snapshot(args);
+    }
+
+    #[test]
     fn test_import_plugin_detects_cycles_with_auto_discovered_tsconfig_paths() {
         let args = &["--import-plugin", "-D", "import/no-cycle", "deep/src/dep-a.ts"];
         Tester::new().with_cwd("fixtures/lsp/ts_path_alias".into()).test_and_snapshot(args);
