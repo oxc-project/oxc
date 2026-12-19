@@ -8,10 +8,9 @@
 //!
 //! Corresponds to `src/ReactiveScopes/PromoteUsedTemporaries.ts`.
 
-use rustc_hash::FxHashSet;
-
 use oxc_index::IndexVec;
 use oxc_str::format_ident;
+use smallvec::SmallVec;
 
 use crate::react_compiler_hir::DeclarationId;
 use crate::react_compiler_hir::FunctionId;
@@ -32,20 +31,21 @@ use crate::react_compiler_hir::ReactiveValue;
 use crate::react_compiler_hir::ScopeId;
 use crate::react_compiler_hir::environment::Environment;
 use crate::react_compiler_hir::visitors::{each_instruction_value_operand, each_pattern_operand};
+use crate::react_compiler_utils::DenseBitSet;
 
 // =============================================================================
 // State
 // =============================================================================
 
 struct State {
-    tags: FxHashSet<DeclarationId>,
-    promoted: FxHashSet<DeclarationId>,
+    tags: DenseBitSet,
+    promoted: DenseBitSet,
     /// Pruned-scope info per declaration, indexed densely by declaration id
     /// (declaration ids share the identifier id space).
     pruned: IndexVec<DeclarationId, Option<PrunedInfo>>,
     /// Results of hook calls. Hooks are never memoized, so a hook call is
     /// always outside of a scope.
-    hook_results: FxHashSet<DeclarationId>,
+    hook_results: DenseBitSet,
     /// Hook results that are read inside a scope. If left as temporaries,
     /// codegen would inline the hook call into the scope, where it would only
     /// be called when the scope recomputes.
@@ -53,13 +53,41 @@ struct State {
 }
 
 struct PrunedInfo {
-    active_scopes: Vec<ScopeId>,
+    active_scopes: SmallVec<[ScopeId; 2]>,
     used_outside_scope: bool,
 }
 
-/// Interposed-temporary tracking state, indexed densely by identifier id.
-/// Each entry holds the tracked identifier and whether it needs promotion.
-type InterState = IndexVec<IdentifierId, Option<(IdentifierId, bool)>>;
+/// Epoch-based interposed-temporary tracking state.
+///
+/// `tracked_epoch[id] == 0` means untracked; otherwise it stores `current_epoch`
+/// at the time `id` was tracked. Marking all tracked temporaries as needing
+/// promotion is an `O(1)` increment of `current_epoch`.
+struct InterState {
+    tracked_epoch: IndexVec<IdentifierId, u32>,
+    current_epoch: u32,
+}
+
+impl InterState {
+    fn new(len: usize) -> Self {
+        Self { tracked_epoch: IndexVec::from_vec(vec![0; len]), current_epoch: 1 }
+    }
+
+    #[inline]
+    fn track(&mut self, id: IdentifierId) {
+        self.tracked_epoch[id] = self.current_epoch;
+    }
+
+    #[inline]
+    fn mark_all_needing_promotion(&mut self) {
+        self.current_epoch += 1;
+    }
+
+    #[inline]
+    fn needs_promotion(&self, id: IdentifierId) -> bool {
+        let epoch = self.tracked_epoch[id];
+        epoch != 0 && epoch < self.current_epoch
+    }
+}
 
 // =============================================================================
 // Public entry point
@@ -68,16 +96,17 @@ type InterState = IndexVec<IdentifierId, Option<(IdentifierId, bool)>>;
 /// Promotes temporary (unnamed) identifiers used in scopes to named identifiers.
 /// TS: `promoteUsedTemporaries`
 pub fn promote_used_temporaries(func: &mut ReactiveFunction, env: &mut Environment) {
+    let num_idents = env.identifiers.len();
     let mut state = State {
-        tags: FxHashSet::default(),
-        promoted: FxHashSet::default(),
-        pruned: IndexVec::from_vec((0..env.identifiers.len()).map(|_| None).collect()),
-        hook_results: FxHashSet::default(),
+        tags: DenseBitSet::with_capacity(num_idents),
+        promoted: DenseBitSet::with_capacity(num_idents),
+        pruned: IndexVec::from_vec((0..num_idents).map(|_| None).collect()),
+        hook_results: DenseBitSet::with_capacity(num_idents),
         hook_results_used_in_scope: Vec::new(),
     };
 
     // Phase 1: collect promotable temporaries (jsx tags, pruned scope usage)
-    let mut active_scopes: Vec<ScopeId> = Vec::new();
+    let mut active_scopes: SmallVec<[ScopeId; 2]> = SmallVec::new();
     collect_promotable_block(&func.body, &mut state, &mut active_scopes, env);
     for id in std::mem::take(&mut state.hook_results_used_in_scope) {
         if env.identifiers[id].name.is_none() {
@@ -101,19 +130,19 @@ pub fn promote_used_temporaries(func: &mut ReactiveFunction, env: &mut Environme
     promote_temporaries_block(&func.body, &mut state, env);
 
     // Phase 3: promote interposed temporaries
-    let mut consts: FxHashSet<IdentifierId> = FxHashSet::default();
-    let mut globals: FxHashSet<IdentifierId> = FxHashSet::default();
+    let mut consts = DenseBitSet::with_capacity(num_idents);
+    let mut globals = DenseBitSet::with_capacity(num_idents);
     for param in &func.params {
         match param {
             ParamPattern::Place(p) => {
-                consts.insert(p.identifier);
+                consts.insert(p.identifier.index());
             }
             ParamPattern::Spread(s) => {
-                consts.insert(s.place.identifier);
+                consts.insert(s.place.identifier.index());
             }
         }
     }
-    let mut inter_state: InterState = IndexVec::from_vec(vec![None; env.identifiers.len()]);
+    let mut inter_state = InterState::new(num_idents);
     promote_interposed_block(
         &func.body,
         &mut state,
@@ -123,9 +152,17 @@ pub fn promote_used_temporaries(func: &mut ReactiveFunction, env: &mut Environme
         env,
     );
 
-    // Phase 4: promote all instances of promoted declaration IDs
-    promote_all_instances_params(func, &mut state, env);
-    promote_all_instances_block(&func.body, &mut state, env);
+    // Phase 4: flat scan over `env.identifiers` to promote all SSA instances of
+    // promoted declaration IDs without a fourth ReactiveFunction tree walk.
+    if !state.promoted.is_empty() {
+        for idx in 0..env.identifiers.len() {
+            let id = IdentifierId::from_usize(idx);
+            let ident = &env.identifiers[id];
+            if ident.name.is_none() && state.promoted.contains(ident.declaration_id.index()) {
+                promote_identifier(id, &mut state, env);
+            }
+        }
+    }
 }
 
 // =============================================================================
@@ -135,7 +172,7 @@ pub fn promote_used_temporaries(func: &mut ReactiveFunction, env: &mut Environme
 fn collect_promotable_block(
     block: &ReactiveBlock,
     state: &mut State,
-    active_scopes: &mut Vec<ScopeId>,
+    active_scopes: &mut SmallVec<[ScopeId; 2]>,
     env: &Environment,
 ) {
     for stmt in block {
@@ -175,7 +212,7 @@ fn collect_promotable_place(
 ) {
     if !active_scopes.is_empty() {
         let identifier = &env.identifiers[place.identifier];
-        if state.hook_results.contains(&identifier.declaration_id) {
+        if state.hook_results.contains(identifier.declaration_id.index()) {
             state.hook_results_used_in_scope.push(place.identifier);
         }
         if let Some(pruned) = state.pruned[identifier.declaration_id].as_mut()
@@ -190,7 +227,7 @@ fn collect_promotable_place(
 fn collect_promotable_instruction(
     instr: &ReactiveInstruction,
     state: &mut State,
-    active_scopes: &mut Vec<ScopeId>,
+    active_scopes: &mut SmallVec<[ScopeId; 2]>,
     env: &Environment,
 ) {
     collect_promotable_value(&instr.value, state, active_scopes, env);
@@ -201,14 +238,14 @@ fn collect_promotable_instruction(
         ) = &instr.value
         && env.get_hook_kind_for_id(hook.identifier).ok().flatten().is_some()
     {
-        state.hook_results.insert(env.identifiers[lvalue.identifier].declaration_id);
+        state.hook_results.insert(env.identifiers[lvalue.identifier].declaration_id.index());
     }
 }
 
 fn collect_promotable_value(
     value: &ReactiveValue,
     state: &mut State,
-    active_scopes: &mut Vec<ScopeId>,
+    active_scopes: &mut SmallVec<[ScopeId; 2]>,
     env: &Environment,
 ) {
     match value {
@@ -220,7 +257,7 @@ fn collect_promotable_value(
             // Check for JSX tag
             if let InstructionValue::JsxExpression { tag: JsxTag::Place(place), .. } = instr_value {
                 let identifier = &env.identifiers[place.identifier];
-                state.tags.insert(identifier.declaration_id);
+                state.tags.insert(identifier.declaration_id.index());
             }
         }
         ReactiveValue::SequenceExpression { instructions, value: inner, .. } => {
@@ -247,7 +284,7 @@ fn collect_promotable_value(
 fn collect_promotable_terminal(
     stmt: &ReactiveTerminalStatement,
     state: &mut State,
-    active_scopes: &mut Vec<ScopeId>,
+    active_scopes: &mut SmallVec<[ScopeId; 2]>,
     env: &Environment,
 ) {
     match &stmt.terminal {
@@ -514,8 +551,8 @@ fn promote_interposed_block(
     block: &ReactiveBlock,
     state: &mut State,
     inter_state: &mut InterState,
-    consts: &mut FxHashSet<IdentifierId>,
-    globals: &mut FxHashSet<IdentifierId>,
+    consts: &mut DenseBitSet,
+    globals: &mut DenseBitSet,
     env: &mut Environment,
 ) {
     for stmt in block {
@@ -554,14 +591,15 @@ fn promote_interposed_place(
     place: &Place,
     state: &mut State,
     inter_state: &mut InterState,
-    consts: &FxHashSet<IdentifierId>,
+    consts: &DenseBitSet,
     env: &mut Environment,
 ) {
-    if let Some((id, needs_promotion)) = inter_state[place.identifier] {
-        let identifier = &env.identifiers[id];
-        if needs_promotion && identifier.name.is_none() && !consts.contains(&id) {
-            promote_identifier(id, state, env);
-        }
+    let id = place.identifier;
+    if inter_state.needs_promotion(id)
+        && env.identifiers[id].name.is_none()
+        && !consts.contains(id.index())
+    {
+        promote_identifier(id, state, env);
     }
 }
 
@@ -569,8 +607,8 @@ fn promote_interposed_instruction(
     instr: &ReactiveInstruction,
     state: &mut State,
     inter_state: &mut InterState,
-    consts: &mut FxHashSet<IdentifierId>,
-    globals: &mut FxHashSet<IdentifierId>,
+    consts: &mut DenseBitSet,
+    globals: &mut DenseBitSet,
     env: &mut Environment,
 ) {
     // Check instruction value lvalues (assignment targets)
@@ -603,7 +641,7 @@ fn promote_interposed_instruction(
                             if (lvalue.kind == InstructionKind::Const
                                 || lvalue.kind == InstructionKind::HoistedConst) =>
                         {
-                            consts.insert(lvalue.place.identifier);
+                            consts.insert(lvalue.place.identifier.index());
                             const_store = true;
                         }
                         _ => {}
@@ -613,12 +651,12 @@ fn promote_interposed_instruction(
                             || lvalue.kind == InstructionKind::HoistedConst)
                     {
                         for operand in each_pattern_operand(&lvalue.pattern) {
-                            consts.insert(operand.identifier);
+                            consts.insert(operand.identifier.index());
                         }
                         const_store = true;
                     }
                     if let InstructionValue::MethodCall { property, .. } = iv {
-                        consts.insert(property.identifier);
+                        consts.insert(property.identifier.index());
                     }
 
                     // Visit operands
@@ -632,15 +670,13 @@ fn promote_interposed_instruction(
                                 .name
                                 .is_some())
                     {
-                        // Mark all tracked temporaries as needing promotion
-                        for entry in inter_state.iter_mut().flatten() {
-                            entry.1 = true;
-                        }
+                        // Mark all tracked temporaries as needing promotion in O(1).
+                        inter_state.mark_all_needing_promotion();
                     }
                     if let Some(lvalue) = &instr.lvalue {
                         let identifier = &env.identifiers[lvalue.identifier];
                         if identifier.name.is_none() {
-                            inter_state[lvalue.identifier] = Some((lvalue.identifier, false));
+                            inter_state.track(lvalue.identifier);
                         }
                     }
                 }
@@ -649,7 +685,7 @@ fn promote_interposed_instruction(
                     if lvalue.kind == InstructionKind::Const
                         || lvalue.kind == InstructionKind::HoistedConst
                     {
-                        consts.insert(lvalue.place.identifier);
+                        consts.insert(lvalue.place.identifier.index());
                     }
                     // Visit operands
                     for place in each_instruction_value_operand(iv, env) {
@@ -661,10 +697,10 @@ fn promote_interposed_instruction(
                     if let Some(lvalue) = &instr.lvalue {
                         let identifier = &env.identifiers[lvalue.identifier];
                         if identifier.name.is_none() {
-                            if consts.contains(&load_place.identifier) {
-                                consts.insert(lvalue.identifier);
+                            if consts.contains(load_place.identifier.index()) {
+                                consts.insert(lvalue.identifier.index());
                             }
-                            inter_state[lvalue.identifier] = Some((lvalue.identifier, false));
+                            inter_state.track(lvalue.identifier);
                         }
                     }
                     // Visit operands
@@ -675,13 +711,13 @@ fn promote_interposed_instruction(
                 InstructionValue::PropertyLoad { object, .. }
                 | InstructionValue::ComputedLoad { object, .. } => {
                     if let Some(lvalue) = &instr.lvalue {
-                        if globals.contains(&object.identifier) {
-                            globals.insert(lvalue.identifier);
-                            consts.insert(lvalue.identifier);
+                        if globals.contains(object.identifier.index()) {
+                            globals.insert(lvalue.identifier.index());
+                            consts.insert(lvalue.identifier.index());
                         }
                         let identifier = &env.identifiers[lvalue.identifier];
                         if identifier.name.is_none() {
-                            inter_state[lvalue.identifier] = Some((lvalue.identifier, false));
+                            inter_state.track(lvalue.identifier);
                         }
                     }
                     // Visit operands
@@ -691,7 +727,7 @@ fn promote_interposed_instruction(
                 }
                 InstructionValue::LoadGlobal { .. } => {
                     if let Some(lvalue) = &instr.lvalue {
-                        globals.insert(lvalue.identifier);
+                        globals.insert(lvalue.identifier.index());
                     }
                     // Visit operands
                     for place in each_instruction_value_operand(iv, env) {
@@ -731,8 +767,8 @@ fn promote_interposed_value(
     value: &ReactiveValue,
     state: &mut State,
     inter_state: &mut InterState,
-    consts: &mut FxHashSet<IdentifierId>,
-    globals: &mut FxHashSet<IdentifierId>,
+    consts: &mut DenseBitSet,
+    globals: &mut DenseBitSet,
     env: &mut Environment,
 ) {
     match value {
@@ -766,8 +802,8 @@ fn promote_interposed_terminal(
     stmt: &ReactiveTerminalStatement,
     state: &mut State,
     inter_state: &mut InterState,
-    consts: &mut FxHashSet<IdentifierId>,
-    globals: &mut FxHashSet<IdentifierId>,
+    consts: &mut DenseBitSet,
+    globals: &mut DenseBitSet,
     env: &mut Environment,
 ) {
     match &stmt.terminal {
@@ -832,214 +868,6 @@ fn promote_interposed_terminal(
 }
 
 // =============================================================================
-// Phase 4: PromoteAllInstancesOfPromotedTemporaries
-// =============================================================================
-
-fn promote_all_instances_params(func: &ReactiveFunction, state: &mut State, env: &mut Environment) {
-    for param in &func.params {
-        let place = match param {
-            ParamPattern::Place(p) => p,
-            ParamPattern::Spread(s) => &s.place,
-        };
-        let identifier = &env.identifiers[place.identifier];
-        if identifier.name.is_none() && state.promoted.contains(&identifier.declaration_id) {
-            promote_identifier(place.identifier, state, env);
-        }
-    }
-}
-
-fn promote_all_instances_block(block: &ReactiveBlock, state: &mut State, env: &mut Environment) {
-    for stmt in block {
-        match stmt {
-            ReactiveStatement::Instruction(instr) => {
-                promote_all_instances_instruction(instr, state, env);
-            }
-            ReactiveStatement::Scope(scope) => {
-                promote_all_instances_block(&scope.instructions, state, env);
-                promote_all_instances_scope_identifiers(scope.scope, state, env);
-            }
-            ReactiveStatement::PrunedScope(scope) => {
-                promote_all_instances_block(&scope.instructions, state, env);
-                promote_all_instances_scope_identifiers(scope.scope, state, env);
-            }
-            ReactiveStatement::Terminal(terminal) => {
-                promote_all_instances_terminal(terminal, state, env);
-            }
-        }
-    }
-}
-
-fn promote_all_instances_scope_identifiers(
-    scope_id: ScopeId,
-    state: &mut State,
-    env: &mut Environment,
-) {
-    let scope_data = &env.scopes[scope_id];
-
-    // Collect identifiers to promote
-    let decl_ids: Vec<IdentifierId> =
-        scope_data.declarations.iter().map(|(_, d)| d.identifier).collect();
-    let dep_ids: Vec<IdentifierId> = scope_data.dependencies.iter().map(|d| d.identifier).collect();
-    let reassign_ids: Vec<IdentifierId> = scope_data.reassignments.iter().copied().collect();
-
-    for id in decl_ids {
-        let identifier = &env.identifiers[id];
-        if identifier.name.is_none() && state.promoted.contains(&identifier.declaration_id) {
-            promote_identifier(id, state, env);
-        }
-    }
-    for id in dep_ids {
-        let identifier = &env.identifiers[id];
-        if identifier.name.is_none() && state.promoted.contains(&identifier.declaration_id) {
-            promote_identifier(id, state, env);
-        }
-    }
-    for id in reassign_ids {
-        let identifier = &env.identifiers[id];
-        if identifier.name.is_none() && state.promoted.contains(&identifier.declaration_id) {
-            promote_identifier(id, state, env);
-        }
-    }
-}
-
-fn promote_all_instances_place(place: &Place, state: &mut State, env: &mut Environment) {
-    let identifier = &env.identifiers[place.identifier];
-    if identifier.name.is_none() && state.promoted.contains(&identifier.declaration_id) {
-        promote_identifier(place.identifier, state, env);
-    }
-}
-
-fn promote_all_instances_instruction(
-    instr: &ReactiveInstruction,
-    state: &mut State,
-    env: &mut Environment,
-) {
-    if let Some(lvalue) = &instr.lvalue {
-        promote_all_instances_place(lvalue, state, env);
-    }
-    promote_all_instances_value(&instr.value, state, env);
-}
-
-fn promote_all_instances_value(value: &ReactiveValue, state: &mut State, env: &mut Environment) {
-    match value {
-        ReactiveValue::Instruction(iv) => {
-            for place in each_instruction_value_operand(iv, env) {
-                promote_all_instances_place(&place, state, env);
-            }
-            // Visit inner functions
-            match iv {
-                InstructionValue::FunctionExpression { lowered_func, .. }
-                | InstructionValue::ObjectMethod { lowered_func, .. } => {
-                    let func_id = lowered_func.func;
-                    let inner_func = &env.functions[func_id];
-                    let param_ids: Vec<IdentifierId> = inner_func
-                        .params
-                        .iter()
-                        .map(|p| match p {
-                            ParamPattern::Place(p) => p.identifier,
-                            ParamPattern::Spread(s) => s.place.identifier,
-                        })
-                        .collect();
-                    for id in param_ids {
-                        let identifier = &env.identifiers[id];
-                        if identifier.name.is_none()
-                            && state.promoted.contains(&identifier.declaration_id)
-                        {
-                            promote_identifier(id, state, env);
-                        }
-                    }
-                }
-                _ => {}
-            }
-        }
-        ReactiveValue::SequenceExpression { instructions, value: inner, .. } => {
-            for instr in instructions {
-                promote_all_instances_instruction(instr, state, env);
-            }
-            promote_all_instances_value(inner, state, env);
-        }
-        ReactiveValue::ConditionalExpression { test, consequent, alternate, .. } => {
-            promote_all_instances_value(test, state, env);
-            promote_all_instances_value(consequent, state, env);
-            promote_all_instances_value(alternate, state, env);
-        }
-        ReactiveValue::LogicalExpression { left, right, .. } => {
-            promote_all_instances_value(left, state, env);
-            promote_all_instances_value(right, state, env);
-        }
-        ReactiveValue::OptionalExpression { value: inner, .. } => {
-            promote_all_instances_value(inner, state, env);
-        }
-    }
-}
-
-fn promote_all_instances_terminal(
-    stmt: &ReactiveTerminalStatement,
-    state: &mut State,
-    env: &mut Environment,
-) {
-    match &stmt.terminal {
-        ReactiveTerminal::Break { .. } | ReactiveTerminal::Continue { .. } => {}
-        ReactiveTerminal::Return { value, .. } | ReactiveTerminal::Throw { value, .. } => {
-            promote_all_instances_place(value, state, env);
-        }
-        ReactiveTerminal::For { init, test, update, loop_block, .. } => {
-            promote_all_instances_value(init, state, env);
-            promote_all_instances_value(test, state, env);
-            promote_all_instances_block(loop_block, state, env);
-            if let Some(update) = update {
-                promote_all_instances_value(update, state, env);
-            }
-        }
-        ReactiveTerminal::ForOf { init, test, loop_block, .. } => {
-            promote_all_instances_value(init, state, env);
-            promote_all_instances_value(test, state, env);
-            promote_all_instances_block(loop_block, state, env);
-        }
-        ReactiveTerminal::ForIn { init, loop_block, .. } => {
-            promote_all_instances_value(init, state, env);
-            promote_all_instances_block(loop_block, state, env);
-        }
-        ReactiveTerminal::DoWhile { loop_block, test, .. } => {
-            promote_all_instances_block(loop_block, state, env);
-            promote_all_instances_value(test, state, env);
-        }
-        ReactiveTerminal::While { test, loop_block, .. } => {
-            promote_all_instances_value(test, state, env);
-            promote_all_instances_block(loop_block, state, env);
-        }
-        ReactiveTerminal::If { test, consequent, alternate, .. } => {
-            promote_all_instances_place(test, state, env);
-            promote_all_instances_block(consequent, state, env);
-            if let Some(alt) = alternate {
-                promote_all_instances_block(alt, state, env);
-            }
-        }
-        ReactiveTerminal::Switch { test, cases, .. } => {
-            promote_all_instances_place(test, state, env);
-            for case in cases {
-                if let Some(t) = &case.test {
-                    promote_all_instances_place(t, state, env);
-                }
-                if let Some(block) = &case.block {
-                    promote_all_instances_block(block, state, env);
-                }
-            }
-        }
-        ReactiveTerminal::Label { block, .. } => {
-            promote_all_instances_block(block, state, env);
-        }
-        ReactiveTerminal::Try { block, handler_binding, handler, .. } => {
-            promote_all_instances_block(block, state, env);
-            if let Some(binding) = handler_binding {
-                promote_all_instances_place(binding, state, env);
-            }
-            promote_all_instances_block(handler, state, env);
-        }
-    }
-}
-
-// =============================================================================
 // Helpers
 // =============================================================================
 
@@ -1050,7 +878,7 @@ fn promote_identifier(identifier_id: IdentifierId, state: &mut State, env: &mut 
         "promoteTemporary: Expected to be called only for temporary variables"
     );
     let decl_id = identifier.declaration_id;
-    if state.tags.contains(&decl_id) {
+    if state.tags.contains(decl_id.index()) {
         // JSX tag temporary: use capitalized name
         env.identifiers[identifier_id].name =
             Some(IdentifierName::Promoted(format_ident!(env.allocator, "#T{}", decl_id.index())));
@@ -1058,5 +886,5 @@ fn promote_identifier(identifier_id: IdentifierId, state: &mut State, env: &mut 
         env.identifiers[identifier_id].name =
             Some(IdentifierName::Promoted(format_ident!(env.allocator, "#t{}", decl_id.index())));
     }
-    state.promoted.insert(decl_id);
+    state.promoted.insert(decl_id.index());
 }
