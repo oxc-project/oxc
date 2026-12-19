@@ -13,15 +13,16 @@ use tower_lsp_server::{
         DidSaveTextDocumentParams, DocumentDiagnosticParams, DocumentDiagnosticReport,
         DocumentFormattingParams, ExecuteCommandParams, FullDocumentDiagnosticReport,
         InitializeParams, InitializeResult, InitializedParams, MessageType, RelatedDocument,
-        RelatedFullDocumentDiagnosticReport, ServerInfo, TextDocumentContentChangeEvent, TextEdit,
-        Uri, WorkspaceEdit, WorkspaceFolders,
+        RelatedFullDocumentDiagnosticReport, RelatedUnchangedDocumentDiagnosticReport, ServerInfo,
+        TextDocumentContentChangeEvent, TextEdit, UnchangedDocumentDiagnosticReport, Uri,
+        WorkspaceEdit, WorkspaceFolders,
     },
     jsonrpc::{Error, ErrorCode, Result},
 };
 use tracing::{debug, error, info, warn};
 
 use crate::{
-    ClientMessage, ConcurrentHashMap, LanguageId,
+    ClientMessage, ConcurrentHashMap, LanguageId, TextDocument,
     capabilities::{Capabilities, DiagnosticMode, server_capabilities},
     file_system::LSPFileSystem,
     options::WorkspaceOption,
@@ -589,10 +590,11 @@ impl LanguageServer for Backend {
             self.file_system.set(uri.clone(), content);
         }
 
+        let Some(worker) = self.worker_manager.get_worker_for_uri(&uri).await else {
+            return;
+        };
+
         if self.capabilities().diagnostic_mode == DiagnosticMode::Push {
-            let Some(worker) = self.worker_manager.get_worker_for_uri(&uri).await else {
-                return;
-            };
             let document = self.file_system.get_document(&uri);
             match worker.run_diagnostic_on_save(document).await {
                 Err(err) => {
@@ -604,6 +606,26 @@ impl LanguageServer for Backend {
                         self.publish_all_diagnostics(diagnostics, ConcurrentHashMap::default())
                             .await;
                     }
+                }
+            }
+        } else if worker.diagnostics_on_save_only().await {
+            // In pull mode, tools that only refresh diagnostics on save (oxlint's
+            // `run: "onSave"`) lint now and cache the result, so that diagnostics are
+            // only recomputed on save and pull requests are answered from the cache.
+            let document = self.file_system.get_document(&uri);
+            match worker.run_diagnostic_on_save(document).await {
+                Err(err) => {
+                    error!("running diagnostics for {uri} failed: {err}");
+                }
+                Ok(diagnostics) => {
+                    let report = full_document_diagnostic_report(
+                        Some(next_diagnostic_result_id()),
+                        diagnostics,
+                        &uri,
+                    );
+                    worker.cache_pull_diagnostics(&uri, report).await;
+                    // The cached diagnostics differ from what the client has, ask it to pull again.
+                    self.spawn_diagnostic_refresh();
                 }
             }
         }
@@ -738,6 +760,9 @@ impl LanguageServer for Backend {
         };
 
         worker.remove_uri_cache(&params.text_document.uri).await;
+        // Cached pull diagnostics are dropped together with the document,
+        // so a later pull for the same file lints the saved content again.
+        worker.remove_cached_pull_diagnostics(&params.text_document.uri).await;
 
         // Clone the root URI now so we can use it after dropping the read lock.
         let worker_root_uri = if self.worker_manager.is_single_file_mode() {
@@ -886,6 +911,48 @@ impl LanguageServer for Backend {
             ));
         };
 
+        // Tools that only refresh diagnostics on save (oxlint's `run: "onSave"`) must not
+        // lint on every request: pull diagnostics clients request diagnostics after every
+        // edit. Serve the report that was computed on the last save instead.
+        if worker.diagnostics_on_save_only().await {
+            if let Some(cached_report) = worker.cached_pull_diagnostics(uri).await {
+                // The client already has these diagnostics, tell it that nothing changed.
+                if let Some(result_id) = &cached_report.full_document_diagnostic_report.result_id
+                    && params.previous_result_id.as_deref() == Some(result_id.as_str())
+                {
+                    return Ok(DocumentDiagnosticReport::RelatedUnchangedDocumentDiagnosticReport(
+                        RelatedUnchangedDocumentDiagnosticReport {
+                            unchanged_document_diagnostic_report:
+                                UnchangedDocumentDiagnosticReport { result_id: result_id.clone() },
+                            related_documents: None,
+                        },
+                    ));
+                }
+                return Ok(DocumentDiagnosticReport::RelatedFullDocumentDiagnosticReport(
+                    cached_report,
+                ));
+            }
+
+            // The document has not been saved in this session. Lint the saved content once,
+            // so that all following pulls are answered from the cache until the next save.
+            let document = TextDocument { text: None, ..self.file_system.get_document(uri) };
+            let diagnostics = match worker.run_diagnostic(document).await {
+                Ok(diagnostics) => diagnostics,
+                Err(err) => {
+                    error!("running diagnostics for {uri} failed: {err}");
+                    return Err(Error {
+                        code: ErrorCode::ServerError(1),
+                        message: Cow::Owned(err),
+                        data: None,
+                    });
+                }
+            };
+            let result_id = next_diagnostic_result_id();
+            let report = full_document_diagnostic_report(Some(result_id), diagnostics.clone(), uri);
+            worker.cache_pull_diagnostics(uri, report.clone()).await;
+            return Ok(DocumentDiagnosticReport::RelatedFullDocumentDiagnosticReport(report));
+        }
+
         let document = self.file_system.get_document(uri);
         let diagnostics = worker.run_diagnostic(document).await;
 
@@ -901,42 +968,8 @@ impl LanguageServer for Backend {
             Ok(diagnostics) => diagnostics,
         };
 
-        let uri_diagnostics = diagnostics
-            .iter()
-            .filter(|(diag_uri, _)| diag_uri == uri)
-            .flat_map(|(_, diags)| diags.clone())
-            .collect::<Vec<_>>();
-
-        let related_diagnostics =
-            diagnostics.into_iter().filter(|(diag_uri, _)| diag_uri != uri).collect::<Vec<_>>();
-
         Ok(DocumentDiagnosticReport::RelatedFullDocumentDiagnosticReport(
-            RelatedFullDocumentDiagnosticReport {
-                full_document_diagnostic_report: FullDocumentDiagnosticReport {
-                    items: uri_diagnostics,
-                    ..Default::default()
-                },
-                related_documents: if related_diagnostics.is_empty() {
-                    None
-                } else {
-                    Some(
-                        related_diagnostics
-                            .into_iter()
-                            .map(|(diag_uri, diags)| {
-                                (
-                                    diag_uri,
-                                    RelatedDocument::FullDocumentDiagnosticReport(
-                                        FullDocumentDiagnosticReport {
-                                            items: diags,
-                                            ..Default::default()
-                                        },
-                                    ),
-                                )
-                            })
-                            .collect(),
-                    )
-                },
-            },
+            full_document_diagnostic_report(None, diagnostics, uri),
         ))
     }
 
@@ -1101,5 +1134,55 @@ impl Backend {
                 .map(|message| self.client.show_message(message.r#type, message.message)),
         )
         .await;
+    }
+}
+
+/// Generate the next result id for pull diagnostic reports.
+///
+/// A new result id is generated every time diagnostics are (re)computed, so clients
+/// can detect changed diagnostics with the `previousResultId` of their next pull request.
+fn next_diagnostic_result_id() -> String {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static RESULT_ID_COUNTER: AtomicU64 = AtomicU64::new(0);
+    format!("oxc-{}", RESULT_ID_COUNTER.fetch_add(1, Ordering::Relaxed))
+}
+
+/// Build a full document diagnostic report for the diagnostics of `uri`.
+fn full_document_diagnostic_report(
+    result_id: Option<String>,
+    diagnostics: Vec<(Uri, Vec<Diagnostic>)>,
+    uri: &Uri,
+) -> RelatedFullDocumentDiagnosticReport {
+    let uri_diagnostics = diagnostics
+        .iter()
+        .filter(|(diag_uri, _)| diag_uri == uri)
+        .flat_map(|(_, diags)| diags.clone())
+        .collect::<Vec<_>>();
+
+    let related_diagnostics =
+        diagnostics.into_iter().filter(|(diag_uri, _)| diag_uri != uri).collect::<Vec<_>>();
+
+    RelatedFullDocumentDiagnosticReport {
+        full_document_diagnostic_report: FullDocumentDiagnosticReport {
+            result_id,
+            items: uri_diagnostics,
+        },
+        related_documents: if related_diagnostics.is_empty() {
+            None
+        } else {
+            Some(
+                related_diagnostics
+                    .into_iter()
+                    .map(|(diag_uri, diags)| {
+                        (
+                            diag_uri,
+                            RelatedDocument::FullDocumentDiagnosticReport(
+                                FullDocumentDiagnosticReport { items: diags, result_id: None },
+                            ),
+                        )
+                    })
+                    .collect(),
+            )
+        },
     }
 }
