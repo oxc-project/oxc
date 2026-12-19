@@ -96,7 +96,7 @@ use oxc_str::{Ident, JSStr, JSStrBuilder, Str};
 use oxc_syntax::{
     identifier::{is_identifier_name, is_white_space_single_line},
     keyword::is_reserved_keyword,
-    line_terminator::is_line_terminator,
+    line_terminator::LineTerminatorSplitter,
     reference::ReferenceFlags,
     symbol::SymbolFlags,
     xml_entities::decode_entities,
@@ -1055,36 +1055,31 @@ impl<'a> JsxImpl<'a> {
 
         let mut acc: Option<JSStrBuilder> = None;
         let mut only_line: Option<Str<'a>> = None;
-        let mut first_non_whitespace: Option<usize> = Some(0);
-        let mut last_non_whitespace: Option<usize> = None;
-        for (index, c) in text.char_indices() {
-            if is_line_terminator(c) {
-                if let (Some(first), Some(last)) = (first_non_whitespace, last_non_whitespace) {
-                    Self::add_line_of_jsx_text(
-                        Str::from(&text.as_str()[first..last]),
-                        &mut acc,
-                        &mut only_line,
-                        text.len(),
-                        ctx,
-                    );
-                }
-                first_non_whitespace = None;
-            } else if !is_white_space_single_line(c) {
-                last_non_whitespace = Some(index + c.len_utf8());
-                if first_non_whitespace.is_none() {
-                    first_non_whitespace.replace(index);
-                }
-            }
+        let source = text.as_str();
+        if source.is_empty() {
+            return Some(JSStr::from(text));
         }
-
-        if let Some(first) = first_non_whitespace {
-            Self::add_line_of_jsx_text(
-                Str::from(&text.as_str()[first..]),
-                &mut acc,
-                &mut only_line,
-                text.len(),
-                ctx,
-            );
+        for (index, line) in LineTerminatorSplitter::new(source).enumerate() {
+            // The splitter omits trailing empty lines. Only preserve trailing
+            // whitespace when this line reaches the end of the original text.
+            let is_last =
+                line.as_bytes().as_ptr_range().end == source.as_bytes().as_ptr_range().end;
+            let mut trimmed = line;
+            if index != 0 {
+                trimmed = trimmed.trim_start_matches(is_white_space_single_line);
+            }
+            if !is_last {
+                trimmed = trimmed.trim_end_matches(is_white_space_single_line);
+            }
+            if !trimmed.is_empty() {
+                Self::add_line_of_jsx_text(
+                    Str::from(trimmed),
+                    &mut acc,
+                    &mut only_line,
+                    text.len(),
+                    ctx,
+                );
+            }
         }
 
         if let Some(acc) = acc { Some(acc.into_js_str()) } else { only_line.map(JSStr::from) }
