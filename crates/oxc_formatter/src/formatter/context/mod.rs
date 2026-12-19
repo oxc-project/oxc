@@ -233,10 +233,10 @@ impl<'ast> JsFormatContext<'ast> {
     }
 
     /// The quote a string prints in, the formatter's own too (a quoted property key):
-    /// the configured one, but `'` in an HTML attribute.
+    /// the configured one, but the other than an HTML attribute's quote it is in.
     /// A JSX attribute and a directive have their own (`FormatLiteralStringToken`).
     pub(crate) fn string_quote_style(&self) -> QuoteStyle {
-        if self.in_html_attribute() { QuoteStyle::Single } else { self.options.quote_style }
+        self.html_attribute_quote().map_or(self.options.quote_style, QuoteStyle::other)
     }
 
     /// Push a Tailwind context entry onto the stack.

@@ -46,6 +46,11 @@ pub fn to_oxc_formatter_htmlish(
         options.vue_indent_script_and_style = vue_indent_script_and_style;
     }
 
+    // [Prettier] jsxSingleQuote: boolean, for the attributes htmlish writes in an Astro template JS lays out
+    if let Some(jsx_single_quote) = config.jsx_single_quote {
+        options.jsx_single_quote = jsx_single_quote;
+    }
+
     if let Some(AstroUserConfig::Object(astro)) = &config.astro {
         // [Prettier] astroCompressHTML: "jsx" | "html" | "none" (`astro.compressHTML`)
         if let Some(compress_html) = astro.compress_html {
