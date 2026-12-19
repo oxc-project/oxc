@@ -23,6 +23,7 @@ use super::PeepholeOptimizations;
 impl<'a> PeepholeOptimizations {
     /// Seed parameter constants before traversing an immediately invoked function.
     /// The arguments stay at the call site, preserving their evaluation order.
+    #[inline(never)]
     pub(super) fn init_iife_parameter_values(call: &CallExpression<'a>, ctx: &mut TraverseCtx<'a>) {
         let params = match &call.callee {
             Expression::ArrowFunctionExpression(arrow) => &arrow.params,
@@ -97,6 +98,7 @@ impl<'a> PeepholeOptimizations {
         }
     }
 
+    #[inline(never)]
     pub(super) fn unwrap_iife_with_local(expr: &mut Expression<'a>, ctx: &mut TraverseCtx<'a>) {
         let Expression::CallExpression(call) = expr else { return };
         let call = &mut **call;
