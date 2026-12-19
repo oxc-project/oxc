@@ -873,3 +873,19 @@ fn empty_iife_preserves_rest_destructuring() {
     test("x = (function (...args) {})();", "x = void 0;");
     test("x = ((...args) => {})();", "x = void 0;");
 }
+
+#[test]
+fn no_inline_annotation() {
+    test_same("use(/* @__NOINLINE__ */ (() => work())())");
+    test_same("/*#__NOINLINE__*/ (function() { let x = read(); log(x, x) })()");
+    test_same(
+        "function f() { return /* @__NOINLINE__ */ (function(x) { return use(x, x) })(read()) }",
+    );
+    test(
+        "use(/* #__NOINLINE__ */ (() => 1 + 2)(), (() => 4)())",
+        "use(/* #__NOINLINE__ */ (() => 3)(), 4)",
+    );
+    test("/* @__NOINLINE__ */ /* @__PURE__ */ (() => work())()", "");
+    test("use(/* @__noinline__ */ (() => 1)())", "use(1)");
+    test("use(/* #__NOINLINE__ extra */ (() => 1)())", "use(1)");
+}
