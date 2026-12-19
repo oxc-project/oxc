@@ -394,8 +394,11 @@ impl Receiver {
 }
 
 /// Resolves the lexical `this` at `node_id` to the class that owns it and whether it is the class
-/// constructor (static context). Arrow functions keep the outer `this`; any other function that is
-/// not a class method has its own `this`, so `None` is returned.
+/// constructor (static context). Arrow functions keep the outer `this`. Any other function that is
+/// not a class method has its own `this`, which cannot be resolved statically, but a callback may
+/// still receive the class instance (e.g. a `this` parameter typed as the class), so the
+/// enclosing class is returned and any `this.<name>` access inside it is counted, matching how
+/// `#private` members count references inside nested functions.
 fn resolve_this(ctx: &LintContext<'_>, node_id: NodeId) -> Option<(NodeId, bool)> {
     let mut is_static = None;
     let mut previous_is_method_value = false;
@@ -403,10 +406,7 @@ fn resolve_this(ctx: &LintContext<'_>, node_id: NodeId) -> Option<(NodeId, bool)
         match ancestor.kind() {
             AstKind::Function(_) => {
                 let parent = ctx.nodes().parent_kind(ancestor.id());
-                if !matches!(parent, AstKind::MethodDefinition(_)) {
-                    return None;
-                }
-                previous_is_method_value = true;
+                previous_is_method_value = matches!(parent, AstKind::MethodDefinition(_));
             }
             AstKind::StaticBlock(_) => is_static = Some(true),
             AstKind::PropertyDefinition(def) => is_static = Some(def.r#static),
@@ -572,6 +572,7 @@ fn is_value_context(parent: &AstNode, child: &AstNode, semantic: &Semantic<'_>) 
         | AstKind::WhileStatement(_)
         | AstKind::DoWhileStatement(_)
         | AstKind::AwaitExpression(_)
+        | AstKind::YieldExpression(_)
         | AstKind::SequenceExpression(_) => true,
         AstKind::FormalParameter(p) => {
             p.initializer.as_ref().is_some_and(|init| init.span().contains_inclusive(child.span()))
@@ -1563,6 +1564,67 @@ fn test() {
               private static x = 1;
               method() {
                 return Foo.x + Foo.y;
+              }
+            }
+                ",
+        // Issue #31538: read through a typed `this` in a non-arrow function
+        "
+            declare function run<T>(self: T, fn: (this: T) => void): void;
+
+            export class A {
+              constructor(
+                private readonly used: string,
+                private readonly arrow: string,
+              ) {}
+
+              go() {
+                run(this, function () {
+                  console.log(this.used);
+                });
+
+                run(this, () => {
+                  console.log(this.arrow);
+                });
+              }
+            }
+                ",
+        // Issue #31538: generators have no arrow form
+        "
+            declare function run<T>(self: T, fn: (this: T) => void): void;
+
+            class C {
+              constructor(private readonly gen: string) {}
+
+              go() {
+                run(this, function* () {
+                  yield this.gen;
+                });
+              }
+            }
+                ",
+        "
+            declare function run<T>(self: T, fn: (this: T) => void): void;
+
+            class C {
+              constructor(private readonly gen: string) {}
+
+              go() {
+                run(this, async function* () {
+                  yield this.gen;
+                });
+              }
+            }
+                ",
+        // Issue #31538: a nested non-arrow function reading `this.<name>` counts as a use,
+        // matching how `#private` members treat references inside nested functions
+        "
+            class C {
+              private member = 1;
+
+              method() {
+                setTimeout(function () {
+                  return this.member;
+                });
               }
             }
                 ",
