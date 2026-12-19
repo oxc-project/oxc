@@ -861,6 +861,11 @@ pub trait VisitJsMut<'a>: Sized {
     }
 
     #[inline]
+    fn visit_ts_qualified_name_right(&mut self, it: &mut TSQualifiedNameRight<'a>) {
+        walk_ts_qualified_name_right(self, it);
+    }
+
+    #[inline]
     fn visit_ts_external_module_declaration(&mut self, it: &mut TSExternalModuleDeclaration<'a>) {
         walk_ts_external_module_declaration(self, it);
     }
@@ -3206,8 +3211,20 @@ pub mod walk_js_mut {
         visitor.enter_node(kind);
         visitor.visit_span(&mut it.span);
         visitor.visit_ts_type_name(&mut it.left);
-        visitor.visit_identifier_name(&mut it.right);
+        visitor.visit_ts_qualified_name_right(&mut it.right);
         visitor.leave_node(kind);
+    }
+
+    #[inline]
+    pub fn walk_ts_qualified_name_right<'a, V: VisitJsMut<'a>>(
+        visitor: &mut V,
+        it: &mut TSQualifiedNameRight<'a>,
+    ) {
+        // No `AstType` for this type
+        match it {
+            TSQualifiedNameRight::IdentifierName(it) => visitor.visit_identifier_name(it),
+            TSQualifiedNameRight::PrivateIdentifier(it) => visitor.visit_private_identifier(it),
+        }
     }
 
     #[inline]

@@ -1338,6 +1338,13 @@ impl GetNodeId for TSQualifiedName<'_> {
     }
 }
 
+impl GetNodeId for TSQualifiedNameRight<'_> {
+    #[inline]
+    fn node_id(&self) -> NodeId {
+        self.node_id()
+    }
+}
+
 impl GetNodeId for TSTypeParameterInstantiation<'_> {
     #[inline]
     fn node_id(&self) -> NodeId {

@@ -2263,6 +2263,11 @@ impl<'a, 't> Ancestor<'a, 't> {
     }
 
     #[inline]
+    pub fn is_parent_of_ts_qualified_name_right(self) -> bool {
+        matches!(self, Self::TSQualifiedNameRight(_))
+    }
+
+    #[inline]
     pub fn is_parent_of_ts_signature(self) -> bool {
         matches!(self, Self::TSInterfaceBodyBody(_) | Self::TSTypeLiteralMembers(_))
     }
@@ -13899,10 +13904,10 @@ impl<'a, 't> TSQualifiedNameWithoutLeft<'a, 't> {
     }
 
     #[inline]
-    pub fn right(self) -> &'t IdentifierName<'a> {
+    pub fn right(self) -> &'t TSQualifiedNameRight<'a> {
         unsafe {
             &*((self.0 as *const u8).add(OFFSET_TS_QUALIFIED_NAME_RIGHT)
-                as *const IdentifierName<'a>)
+                as *const TSQualifiedNameRight<'a>)
         }
     }
 }

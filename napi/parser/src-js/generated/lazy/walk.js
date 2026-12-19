@@ -4326,9 +4326,22 @@ function walkTSQualifiedName(pos, ast, visitors) {
   }
 
   walkTSTypeName(pos + 16, ast, visitors);
-  walkIdentifierName(pos + 32, ast, visitors);
+  walkTSQualifiedNameRight(pos + 32, ast, visitors);
 
   if (exit !== null) exit(node);
+}
+
+function walkTSQualifiedNameRight(pos, ast, visitors) {
+  switch (ast.buffer[pos]) {
+    case 0:
+      walkIdentifierName(pos + 8, ast, visitors);
+      return;
+    case 1:
+      walkPrivateIdentifier(pos + 8, ast, visitors);
+      return;
+    default:
+      throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for TSQualifiedNameRight`);
+  }
 }
 
 function walkTSTypeParameterInstantiation(pos, ast, visitors) {

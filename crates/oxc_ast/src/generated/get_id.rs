@@ -5455,6 +5455,27 @@ impl TSTypeName<'_> {
     }
 }
 
+impl TSQualifiedNameRight<'_> {
+    /// Get [`NodeId`] of [`TSQualifiedNameRight`].
+    // `#[inline(always)]` because this should boil down to a single instruction.
+    #[inline(always)]
+    pub fn node_id(&self) -> NodeId {
+        match self {
+            Self::IdentifierName(it) => it.node_id(),
+            Self::PrivateIdentifier(it) => it.node_id(),
+        }
+    }
+    /// Set [`NodeId`] of [`TSQualifiedNameRight`].
+    // `#[inline(always)]` because this should boil down to a single instruction.
+    #[inline(always)]
+    pub fn set_node_id(&self, node_id: NodeId) {
+        match self {
+            Self::IdentifierName(it) => it.set_node_id(node_id),
+            Self::PrivateIdentifier(it) => it.set_node_id(node_id),
+        }
+    }
+}
+
 impl TSSignature<'_> {
     /// Get [`NodeId`] of [`TSSignature`].
     // `#[inline(always)]` because this should boil down to a single instruction.

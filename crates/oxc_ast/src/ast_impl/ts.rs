@@ -125,7 +125,20 @@ impl fmt::Display for TSTypeName<'_> {
 
 impl fmt::Display for TSQualifiedName<'_> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "{}.{}", self.left, self.right)
+        write!(f, "{}.", self.left)?;
+        match &self.right {
+            TSQualifiedNameRight::IdentifierName(ident) => ident.fmt(f),
+            TSQualifiedNameRight::PrivateIdentifier(ident) => write!(f, "#{}", ident.name),
+        }
+    }
+}
+
+impl<'a> TSQualifiedNameRight<'a> {
+    pub fn as_identifier_name(&self) -> Option<&IdentifierName<'a>> {
+        match self {
+            Self::IdentifierName(ident) => Some(ident),
+            Self::PrivateIdentifier(_) => None,
+        }
     }
 }
 

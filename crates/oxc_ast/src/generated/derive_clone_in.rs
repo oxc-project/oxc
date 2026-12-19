@@ -6474,6 +6474,32 @@ impl<'new_alloc> CloneIn<'new_alloc> for TSQualifiedName<'_> {
     }
 }
 
+impl<'new_alloc> CloneIn<'new_alloc> for TSQualifiedNameRight<'_> {
+    type Cloned = TSQualifiedNameRight<'new_alloc>;
+
+    fn clone_in_impl(
+        &self,
+        options: &CloneInOptions<'new_alloc, '_>,
+        allocator: &'new_alloc Allocator,
+    ) -> Self::Cloned {
+        match self {
+            Self::IdentifierName(it) => {
+                TSQualifiedNameRight::IdentifierName(CloneIn::clone_in_impl(it, options, allocator))
+            }
+            Self::PrivateIdentifier(it) => TSQualifiedNameRight::PrivateIdentifier(
+                CloneIn::clone_in_impl(it, options, allocator),
+            ),
+        }
+    }
+
+    fn clone_in_size(&self, options: &CloneInOptions<'_, '_>) -> usize {
+        match self {
+            Self::IdentifierName(it) => CloneIn::clone_in_size(it, options),
+            Self::PrivateIdentifier(it) => CloneIn::clone_in_size(it, options),
+        }
+    }
+}
+
 impl<'new_alloc> CloneIn<'new_alloc> for TSTypeParameterInstantiation<'_> {
     type Cloned = TSTypeParameterInstantiation<'new_alloc>;
 
