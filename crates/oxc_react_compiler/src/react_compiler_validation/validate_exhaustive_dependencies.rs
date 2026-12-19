@@ -12,7 +12,7 @@ use crate::diagnostics::{self, ErrorCategory};
 use crate::react_compiler_hir::environment::Environment;
 use crate::react_compiler_hir::environment_config::ExhaustiveEffectDepsMode;
 use crate::react_compiler_hir::visitors::{
-    each_instruction_value_lvalue, each_instruction_value_operand_with_functions,
+    IdentifierIdList, each_instruction_value_lvalue, each_instruction_value_operand_with_functions,
     each_terminal_operand,
 };
 use crate::react_compiler_hir::{
@@ -1554,8 +1554,9 @@ fn create_diagnostic(
 fn each_instruction_lvalue_ids(
     value: &InstructionValue,
     lvalue_id: IdentifierId,
-) -> Vec<IdentifierId> {
-    let mut ids = vec![lvalue_id];
+) -> IdentifierIdList {
+    let mut ids = IdentifierIdList::new();
+    ids.push(lvalue_id);
     for place in each_instruction_value_lvalue(value) {
         ids.push(place.identifier);
     }

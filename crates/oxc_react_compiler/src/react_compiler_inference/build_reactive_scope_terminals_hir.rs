@@ -27,9 +27,9 @@ use crate::react_compiler_hir::ScopeId;
 use crate::react_compiler_hir::Terminal;
 use crate::react_compiler_hir::environment::Environment;
 use crate::react_compiler_hir::{get_scopes, recursively_traverse_items};
-use crate::react_compiler_lowering::get_reverse_postordered_blocks;
 use crate::react_compiler_lowering::mark_instruction_ids;
 use crate::react_compiler_lowering::mark_predecessors;
+use crate::react_compiler_lowering::reverse_postorder_blocks_in_place;
 use crate::react_compiler_utils::OrderedMap;
 
 // =============================================================================
@@ -194,18 +194,24 @@ pub fn build_reactive_scope_terminals_hir<'a>(
 ) -> Result<(), OxcDiagnostic> {
     // Step 1: Collect rewrites
     let mut queued_rewrites = collect_scope_rewrites(func, env)?;
+    if queued_rewrites.is_empty() {
+        return Ok(());
+    }
 
     // Step 2: Apply rewrites by splitting blocks
     let mut rewritten_final_blocks: FxHashMap<BlockId, BlockId> = FxHashMap::default();
-    let mut next_blocks: OrderedMap<BlockId, BasicBlock<'a>> = OrderedMap::default();
+    let old_blocks = std::mem::take(&mut func.body.blocks);
+    let mut next_blocks: OrderedMap<BlockId, BasicBlock<'a>> =
+        OrderedMap::with_capacity(old_blocks.len() + queued_rewrites.len());
 
     // Reverse so we can pop from the end while traversing in ascending order
     queued_rewrites.reverse();
 
-    for (_block_id, block) in &func.body.blocks {
+    for block in old_blocks.into_values() {
+        let block_id = block.id;
         let preds_vec: Vec<BlockId> = block.preds.iter().copied().collect();
         let mut context = RewriteContext {
-            next_block_id: block.id,
+            next_block_id: block_id,
             rewrites: Vec::new(),
             next_preds: preds_vec,
             instr_slice_idx: 0,
@@ -225,7 +231,7 @@ pub fn build_reactive_scope_terminals_hir<'a>(
                 if rewrite.instr_id() <= instr_id {
                     // Need to pop before calling handle_rewrite
                     let rewrite = queued_rewrites.pop().unwrap();
-                    handle_rewrite(&rewrite, i, block, &mut context);
+                    handle_rewrite(&rewrite, i, &block, &mut context);
                 } else {
                     break;
                 }
@@ -241,7 +247,7 @@ pub fn build_reactive_scope_terminals_hir<'a>(
                 id: context.next_block_id,
                 kind: block.kind,
                 preds: final_preds,
-                terminal: block.terminal.clone_in(env.allocator),
+                terminal: block.terminal,
                 instructions: ArenaVec::from_iter_in(
                     block.instructions[context.instr_slice_idx..].iter().copied(),
                     &env.allocator,
@@ -253,9 +259,9 @@ pub fn build_reactive_scope_terminals_hir<'a>(
             for b in context.rewrites {
                 next_blocks.insert(b.id, b);
             }
-            rewritten_final_blocks.insert(block.id, final_block_id);
+            rewritten_final_blocks.insert(block_id, final_block_id);
         } else {
-            next_blocks.insert(block.id, block.clone_in(env.allocator));
+            next_blocks.insert(block_id, block);
         }
     }
 
@@ -280,7 +286,7 @@ pub fn build_reactive_scope_terminals_hir<'a>(
     }
 
     // Step 4: Fixup HIR to restore RPO, correct predecessors, renumber instructions
-    func.body.blocks = get_reverse_postordered_blocks(&func.body, env.allocator);
+    reverse_postorder_blocks_in_place(&mut func.body, env.allocator);
     mark_predecessors(&mut func.body);
     mark_instruction_ids(&mut func.body, &mut func.instructions);
 

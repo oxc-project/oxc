@@ -15,7 +15,7 @@ use crate::scope::SymbolId;
 use rustc_hash::FxHashSet;
 use smallvec::SmallVec;
 
-use oxc_allocator::{Allocator, ArenaVec, CloneIn};
+use oxc_allocator::{Allocator, ArenaVec};
 use oxc_diagnostics::OxcDiagnostic;
 use oxc_span::Span;
 use oxc_str::{Ident, IdentHashMap, format_ident};
@@ -610,63 +610,66 @@ impl<'a, 'b> HirBuilder<'a, 'b> {
         let mut hir = HIR { blocks: std::mem::take(&mut self.completed), entry: self.entry };
         let mut instructions = std::mem::take(&mut self.instruction_table);
 
-        // Fast path for single-block functions without branching/loop/try terminals
-        // (the common case for ~70%+ of components and closures).
+        // Single-block fast path: skip RPO, unreachable-block checks, and
+        // unreachable-terminal cleanup when the function has only its entry block
+        // with no fallthrough edge.
         if hir.blocks.len() == 1
             && let Some(entry_block) = hir.blocks.get(&hir.entry)
-            && matches!(
-                entry_block.terminal,
-                Terminal::Return { .. } | Terminal::Throw { .. } | Terminal::Unreachable { .. }
-            )
+            && terminal_fallthrough(&entry_block.terminal).is_none()
         {
+            let self_loops = each_terminal_successor(&entry_block.terminal).contains(&hir.entry);
             mark_instruction_ids(&mut hir, &mut instructions);
+            if self_loops {
+                mark_predecessors(&mut hir);
+            } else if let Some(b) = hir.blocks.get_mut(&hir.entry) {
+                b.preds.clear();
+            }
             return Ok((hir, instructions));
         }
 
-        let (rpo_blocks, unreachable_blocks) =
-            reverse_postorder_blocks_in_place(hir.entry, hir.blocks, self.env.allocator);
+        let dropped_blocks =
+            reverse_postorder_blocks_in_place_taking_dropped(&mut hir, self.env.allocator);
 
         // Check for unreachable blocks that contain FunctionExpression instructions.
         // These could contain hoisted declarations that we can't safely remove.
-        for block in &unreachable_blocks {
-            let has_function_expr = block.instructions.iter().any(|&instr_id| {
-                matches!(
-                    instructions[instr_id.index()].value,
-                    InstructionValue::FunctionExpression { .. }
-                )
-            });
-            if has_function_expr {
-                let span = block
-                    .instructions
-                    .iter()
-                    .find_map(|&instruction_id| {
-                        let instruction = &instructions[instruction_id.index()];
-                        if let InstructionValue::FunctionExpression {
-                            name_span,
-                            lowered_func,
-                            span,
-                            ..
-                        } = &instruction.value
-                        {
-                            name_span
-                                .or(self.env.functions[lowered_func.func].diagnostic_span())
-                                .or(*span)
-                        } else {
-                            None
-                        }
-                    })
-                    .or_else(|| block.terminal.span().copied());
-                self.env.record_error(
-                    diagnostics::todo_support_functions_unreachable_code_that_may_contain_hoisted_declarations(span),
-                )?;
+        if !dropped_blocks.is_empty() {
+            for (_id, block) in &dropped_blocks {
+                let has_function_expr = block.instructions.iter().any(|&instr_id| {
+                    matches!(
+                        instructions[instr_id.index()].value,
+                        InstructionValue::FunctionExpression { .. }
+                    )
+                });
+                if has_function_expr {
+                    let span = block
+                        .instructions
+                        .iter()
+                        .find_map(|&instruction_id| {
+                            let instruction = &instructions[instruction_id.index()];
+                            if let InstructionValue::FunctionExpression {
+                                name_span,
+                                lowered_func,
+                                span,
+                                ..
+                            } = &instruction.value
+                            {
+                                name_span
+                                    .or(self.env.functions[lowered_func.func].diagnostic_span())
+                                    .or(*span)
+                            } else {
+                                None
+                            }
+                        })
+                        .or_else(|| block.terminal.span().copied());
+                    self.env.record_error(
+                        diagnostics::todo_support_functions_unreachable_code_that_may_contain_hoisted_declarations(span),
+                    )?;
+                }
             }
+
+            cleanup_unreachable_terminals(&mut hir);
         }
 
-        hir.blocks = rpo_blocks;
-
-        remove_unreachable_for_updates(&mut hir);
-        remove_dead_do_while_statements(&mut hir);
-        remove_unnecessary_try_catch(&mut hir);
         mark_instruction_ids(&mut hir, &mut instructions);
         mark_predecessors(&mut hir);
 
@@ -935,118 +938,29 @@ impl<'a, 'b> HirBuilder<'a, 'b> {
 // Post-build helper functions
 // ---------------------------------------------------------------------------
 
-/// Move-based variant of [`get_reverse_postordered_blocks`] for [`HirBuilder::build`],
-/// transferring reachable blocks without `clone_in` and returning unreachable blocks
-/// in their original completion order for hoisted-function-declaration checking.
-fn reverse_postorder_blocks_in_place<'a>(
-    entry: BlockId,
-    mut completed: OrderedMap<BlockId, BasicBlock<'a>>,
-    alloc: &'a Allocator,
-) -> (OrderedMap<BlockId, BasicBlock<'a>>, Vec<BasicBlock<'a>>) {
-    let mut visited: FxHashSet<BlockId> = FxHashSet::default();
-    let mut used: FxHashSet<BlockId> = FxHashSet::default();
-    let mut used_fallthroughs: FxHashSet<BlockId> = FxHashSet::default();
-    let mut postorder: Vec<BlockId> = Vec::with_capacity(completed.len());
-
-    enum Visit {
-        Enter { block_id: BlockId, is_used: bool },
-        Exit(BlockId),
-    }
-
-    let mut stack = vec![Visit::Enter { block_id: entry, is_used: true }];
-    while let Some(visit) = stack.pop() {
-        let (block_id, is_used) = match visit {
-            Visit::Enter { block_id, is_used } => (block_id, is_used),
-            Visit::Exit(block_id) => {
-                postorder.push(block_id);
-                continue;
-            }
-        };
-        let was_used = used.contains(&block_id);
-        let was_visited = visited.contains(&block_id);
-        visited.insert(block_id);
-        if is_used {
-            used.insert(block_id);
-        }
-        if was_visited && (was_used || !is_used) {
-            continue;
-        }
-
-        let block = completed
-            .get(&block_id)
-            .unwrap_or_else(|| panic!("[HIRBuilder] expected block {:?} to exist", block_id));
-
-        if !was_visited {
-            stack.push(Visit::Exit(block_id));
-        }
-
-        for successor in each_terminal_successor(&block.terminal) {
-            stack.push(Visit::Enter { block_id: successor, is_used });
-        }
-
-        if let Some(ft) = terminal_fallthrough(&block.terminal) {
-            if is_used {
-                used_fallthroughs.insert(ft);
-            }
-            stack.push(Visit::Enter { block_id: ft, is_used: false });
-        }
-    }
-
-    // Drain into indexed slots so reachable blocks move out in O(1) without
-    // `clone_in` and unreachable blocks retain their exact original order.
-    let mut slots: Vec<Option<BasicBlock<'a>>> = Vec::with_capacity(completed.len());
-    let mut id_to_slot: rustc_hash::FxHashMap<BlockId, usize> =
-        rustc_hash::FxHashMap::with_capacity_and_hasher(completed.len(), Default::default());
-    for (id, block) in completed.drain(..) {
-        id_to_slot.insert(id, slots.len());
-        slots.push(Some(block));
-    }
-
-    let mut blocks = OrderedMap::default();
-    for block_id in postorder.into_iter().rev() {
-        let slot = id_to_slot[&block_id];
-        if used.contains(&block_id) {
-            let block = slots[slot].take().unwrap();
-            blocks.insert(block_id, block);
-        } else if used_fallthroughs.contains(&block_id) {
-            let block = slots[slot].take().unwrap();
-            blocks.insert(
-                block_id,
-                BasicBlock {
-                    kind: block.kind,
-                    id: block_id,
-                    instructions: ArenaVec::new_in(&alloc),
-                    terminal: Terminal::Unreachable {
-                        id: block.terminal.evaluation_order(),
-                        span: block.terminal.span().copied(),
-                    },
-                    preds: block.preds,
-                    phis: ArenaVec::new_in(&alloc),
-                },
-            );
-        }
-    }
-
-    let unreachable: Vec<BasicBlock<'a>> = slots.into_iter().flatten().collect();
-    (blocks, unreachable)
+/// Reorder `hir.blocks` in place into reverse postorder of reachable blocks,
+/// moving `BasicBlock`s with zero clones and returning `true` if any unreachable
+/// block was dropped.
+pub fn reverse_postorder_blocks_in_place<'a>(hir: &mut HIR<'a>, alloc: &'a Allocator) -> bool {
+    !reverse_postorder_blocks_in_place_taking_dropped(hir, alloc).is_empty()
 }
 
-/// Compute a reverse-postorder of blocks reachable from the entry.
-///
-/// Visits successors in reverse order so that when the postorder list is
-/// reversed, sibling edges appear in program order.
-///
-/// Blocks not reachable through successors are removed. Blocks that are
-/// only reachable as fallthroughs (not through real successor edges) are
-/// replaced with empty blocks that have an Unreachable terminal.
-pub fn get_reverse_postordered_blocks<'a>(
-    hir: &HIR<'a>,
+/// Like [`reverse_postorder_blocks_in_place`], returning any unreachable blocks
+/// that were removed so callers (such as `HirBuilder::build`) can inspect them.
+fn reverse_postorder_blocks_in_place_taking_dropped<'a>(
+    hir: &mut HIR<'a>,
     alloc: &'a Allocator,
 ) -> OrderedMap<BlockId, BasicBlock<'a>> {
+    if hir.blocks.len() <= 1
+        && hir.blocks.get(&hir.entry).is_some_and(|b| terminal_fallthrough(&b.terminal).is_none())
+    {
+        return OrderedMap::default();
+    }
+
     let mut visited: FxHashSet<BlockId> = FxHashSet::default();
     let mut used: FxHashSet<BlockId> = FxHashSet::default();
     let mut used_fallthroughs: FxHashSet<BlockId> = FxHashSet::default();
-    let mut postorder: Vec<BlockId> = Vec::new();
+    let mut postorder: Vec<BlockId> = Vec::with_capacity(hir.blocks.len());
 
     enum Visit {
         Enter { block_id: BlockId, is_used: bool },
@@ -1103,12 +1017,22 @@ pub fn get_reverse_postordered_blocks<'a>(
         }
     }
 
-    let mut blocks = OrderedMap::default();
+    // Fast path: already in exact RPO and every block is used (zero moves/allocations).
+    if postorder.len() == hir.blocks.len()
+        && used.len() == hir.blocks.len()
+        && postorder.iter().rev().zip(hir.blocks.keys()).all(|(a, b)| a == b)
+    {
+        return OrderedMap::default();
+    }
+
+    let mut old_blocks = std::mem::take(&mut hir.blocks);
+    let mut blocks = OrderedMap::with_capacity(postorder.len());
     for block_id in postorder.into_iter().rev() {
-        let block = hir.blocks.get(&block_id).unwrap();
         if used.contains(&block_id) {
-            blocks.insert(block_id, block.clone_in(alloc));
+            let block = old_blocks.swap_remove(&block_id).unwrap();
+            blocks.insert(block_id, block);
         } else if used_fallthroughs.contains(&block_id) {
+            let block = old_blocks.swap_remove(&block_id).unwrap();
             blocks.insert(
                 block_id,
                 BasicBlock {
@@ -1119,42 +1043,55 @@ pub fn get_reverse_postordered_blocks<'a>(
                         id: block.terminal.evaluation_order(),
                         span: block.terminal.span().copied(),
                     },
-                    preds: block.preds.clone_in(alloc),
+                    preds: block.preds,
                     phis: ArenaVec::new_in(&alloc),
                 },
             );
         }
-        // otherwise this block is unreachable and is dropped
+        // otherwise this block stays in `old_blocks` and is returned as dropped
     }
 
-    blocks
+    hir.blocks = blocks;
+    old_blocks
 }
 
-/// For each block with a `For` terminal whose update block is not in the
-/// blocks map, set update to None.
-pub fn remove_unreachable_for_updates(hir: &mut HIR) {
-    let block_ids: FxHashSet<BlockId> = hir.blocks.keys().copied().collect();
-    for block in hir.blocks.values_mut() {
-        if let Terminal::For { update, .. } = &mut block.terminal
-            && let Some(update_id) = *update
-            && !block_ids.contains(&update_id)
+/// Fused single-pass unreachable-terminal cleanup replacing the 3 separate
+/// `remove_unreachable_for_updates`, `remove_dead_do_while_statements`, and
+/// `remove_unnecessary_try_catch` scans without allocating temporary `FxHashSet`s.
+pub fn cleanup_unreachable_terminals(hir: &mut HIR) {
+    let mut for_updates_to_clear: Vec<BlockId> = Vec::new();
+    let mut dead_do_whiles: Vec<BlockId> = Vec::new();
+    let mut try_replacements: Vec<(BlockId, BlockId, BlockId, BlockId, Option<Span>)> = Vec::new();
+
+    for (&block_id, block) in &hir.blocks {
+        match &block.terminal {
+            Terminal::For { update: Some(update_id), .. }
+                if !hir.blocks.contains_key(update_id) =>
+            {
+                for_updates_to_clear.push(block_id);
+            }
+            Terminal::DoWhile { test, .. } if !hir.blocks.contains_key(test) => {
+                dead_do_whiles.push(block_id);
+            }
+            Terminal::Try { block: try_block, handler, fallthrough, span, .. }
+                if !hir.blocks.contains_key(handler) =>
+            {
+                try_replacements.push((block_id, *try_block, *handler, *fallthrough, *span));
+            }
+            _ => {}
+        }
+    }
+
+    for block_id in for_updates_to_clear {
+        if let Some(block) = hir.blocks.get_mut(&block_id)
+            && let Terminal::For { update, .. } = &mut block.terminal
         {
             *update = None;
         }
     }
-}
 
-/// For each block with a `DoWhile` terminal whose test block is not in
-/// the blocks map, replace the terminal with a Goto to the loop block.
-pub fn remove_dead_do_while_statements(hir: &mut HIR) {
-    let block_ids: FxHashSet<BlockId> = hir.blocks.keys().copied().collect();
-    for block in hir.blocks.values_mut() {
-        let should_replace = if let Terminal::DoWhile { test, .. } = &block.terminal {
-            !block_ids.contains(test)
-        } else {
-            false
-        };
-        if should_replace
+    for block_id in dead_do_whiles {
+        if let Some(block) = hir.blocks.get_mut(&block_id)
             && let Terminal::DoWhile { loop_block, id, span, .. } = std::mem::replace(
                 &mut block.terminal,
                 Terminal::Unreachable { id: EvaluationOrder::UNSET, span: None },
@@ -1164,33 +1101,8 @@ pub fn remove_dead_do_while_statements(hir: &mut HIR) {
                 Terminal::Goto { block: loop_block, variant: GotoVariant::Break, id, span };
         }
     }
-}
 
-/// For each block with a `Try` terminal whose handler block is not in
-/// the blocks map, replace the terminal with a Goto to the try block.
-///
-/// Also cleans up the fallthrough block's predecessors if the handler
-/// was the only path to it.
-pub fn remove_unnecessary_try_catch(hir: &mut HIR) {
-    let block_ids: FxHashSet<BlockId> = hir.blocks.keys().copied().collect();
-
-    // Collect the blocks that need replacement and their associated data
-    let replacements: Vec<(BlockId, BlockId, BlockId, BlockId, Option<Span>)> = hir
-        .blocks
-        .iter()
-        .filter_map(|(&block_id, block)| {
-            if let Terminal::Try { block: try_block, handler, fallthrough, span, .. } =
-                &block.terminal
-                && !block_ids.contains(handler)
-            {
-                return Some((block_id, *try_block, *handler, *fallthrough, *span));
-            }
-            None
-        })
-        .collect();
-
-    for (block_id, try_block, handler_id, fallthrough_id, span) in replacements {
-        // Replace the terminal
+    for (block_id, try_block, handler_id, fallthrough_id, span) in try_replacements {
         if let Some(block) = hir.blocks.get_mut(&block_id) {
             block.terminal = Terminal::Goto {
                 block: try_block,
@@ -1199,11 +1111,8 @@ pub fn remove_unnecessary_try_catch(hir: &mut HIR) {
                 variant: GotoVariant::Break,
             };
         }
-
-        // Clean up fallthrough predecessor info
         if let Some(fallthrough) = hir.blocks.get_mut(&fallthrough_id) {
             if fallthrough.preds.len() == 1 && fallthrough.preds.contains(&handler_id) {
-                // The handler was the only predecessor: remove the fallthrough block
                 hir.blocks.shift_remove(&fallthrough_id);
             } else {
                 fallthrough.preds.shift_remove(&handler_id);
