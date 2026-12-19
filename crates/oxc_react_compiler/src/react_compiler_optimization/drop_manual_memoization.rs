@@ -21,6 +21,7 @@ use oxc_allocator::{Allocator, ArenaVec, CloneIn};
 use oxc_span::Span;
 
 use crate::{
+    ErrorCategory,
     diagnostics::{self, Diagnostic},
     react_compiler_hir::{
         ArrayElement, DependencyPathEntry, Effect, EvaluationOrder, FunctionId, HirFunction,
@@ -104,9 +105,9 @@ pub fn drop_manual_memoization<'a>(
     if !func.instructions.iter().any(|instr| manual_memo_load(&instr.value).is_some()) {
         return Ok(());
     }
-    let is_validation_enabled = env.validate_preserve_existing_memoization_guarantees
-        || env.validate_no_set_state_in_render
-        || env.enable_preserve_existing_memoization_guarantees;
+    let is_validation_enabled = env.policies.enabled(ErrorCategory::PreserveManualMemo)
+        || env.policies.enabled(ErrorCategory::RenderSetState)
+        || env.config.enable_preserve_existing_memoization_guarantees;
 
     let optionals = find_optional_places(func)?;
     let mut sidemap = IdentifierSidemap {

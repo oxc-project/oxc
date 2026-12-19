@@ -79,3 +79,33 @@ it("retains both diagnostics when a later pass stops", () => {
     "IncompatibleLibrary",
   ]);
 });
+
+it("rejects disabling hook validation with legacy options", () => {
+  const result = transformSync("empty.js", "", {
+    reactCompiler: { environment: { validateHooksUsage: false } },
+  });
+  expect(result.fatal).toBe(true);
+  expect(result.errors[0].message).toContain("requires at least `bailout`");
+});
+
+it("limits the purity exemption to the async component and its callbacks", () => {
+  const result = transformSync(
+    "input.jsx",
+    `async function Server({items}) { return <div>{items.map(() => Math.random())}</div>; }
+     function Client() { return <div>{Date.now()}</div>; }
+     async function useClock() { "use memo"; return Date.now(); }`,
+    {
+      reactCompiler: {
+        environment: { validateNoImpureFunctionsInRender: true },
+        reportDiagnostics: true,
+        reportCompilationOutcomes: true,
+      },
+    },
+  );
+  expect(result.compilationOutcomes?.map((o) => o.kind)).toEqual([
+    "compiled",
+    "bailout",
+    "bailout",
+  ]);
+  expect(result.errors.map((d) => d.code?.name)).toEqual(["Purity", "Purity"]);
+});

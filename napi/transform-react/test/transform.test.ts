@@ -346,25 +346,6 @@ export function Component({ value }: { value: string }) {
     expect(result.code).toContain("react/compiler-runtime");
   });
 
-  it.each(["validateHooksUsage", "validateExhaustiveMemoizationDependencies"] as const)(
-    "honors ESLint suppressions when %s is disabled",
-    (validation) => {
-      const result = transformSync(
-        "Component.tsx",
-        `function Component({ value }: { value: number }) {
-          // eslint-disable-next-line react-hooks/exhaustive-deps
-          const doubled = value * 2;
-          return <div>{doubled}</div>;
-        }`,
-        { reactCompiler: { environment: { [validation]: false } } },
-      );
-
-      expect(result.fatal).toBe(false);
-      expect(result.errors).toEqual([]);
-      expect(result.code).not.toContain("react/compiler-runtime");
-    },
-  );
-
   it("allows ESLint suppression bailouts to be disabled", () => {
     const result = transformSync(
       "Component.tsx",

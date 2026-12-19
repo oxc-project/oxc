@@ -4,6 +4,7 @@ use oxc_index::IndexSlice;
 use oxc_span::Span;
 
 use crate::{
+    ErrorCategory,
     diagnostics::{self, Diagnostics},
     react_compiler_hir::{
         FunctionId, HirFunction, Identifier, IdentifierId, InstructionValue, ParamPattern, Place,
@@ -26,7 +27,7 @@ pub fn validate_use_memo(func: &HirFunction, env: &mut Environment) -> Diagnosti
         &env.functions,
         &env.identifiers,
         &mut env.errors,
-        env.config.validate_no_void_use_memo,
+        env.policies.enabled(ErrorCategory::VoidUseMemo),
     )
 }
 

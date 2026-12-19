@@ -15,7 +15,7 @@ use oxc_str::{CompactStr, Ident, format_ident};
 use super::suppression::SuppressionRange;
 use crate::{
     diagnostics::{self, Diagnostics, FileDiagnostics},
-    options::{CompilerTarget, PluginOptions},
+    options::{CompilerTarget, ResolvedPluginOptions},
     scope::ScopeResolver,
 };
 
@@ -42,7 +42,7 @@ pub struct UidTable {
 pub struct ProgramContext<'a> {
     allocator: &'a Allocator,
     pub source_text: &'a str,
-    pub opts: PluginOptions,
+    pub opts: ResolvedPluginOptions,
     pub react_runtime_module: Cow<'static, str>,
     pub suppressions: Vec<SuppressionRange>,
     pub has_module_scope_opt_out: bool,
@@ -65,7 +65,7 @@ impl<'a> ProgramContext<'a> {
     pub fn new(
         allocator: &'a Allocator,
         source_text: &'a str,
-        opts: PluginOptions,
+        opts: ResolvedPluginOptions,
         suppressions: Vec<SuppressionRange>,
         has_module_scope_opt_out: bool,
     ) -> Self {

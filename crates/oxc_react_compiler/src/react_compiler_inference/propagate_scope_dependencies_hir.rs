@@ -1266,7 +1266,7 @@ fn collect_non_nulls_in_blocks<'a>(
             }
 
             // Handle StartMemoize deps for enablePreserveExistingMemoizationGuarantees
-            if env.enable_preserve_existing_memoization_guarantees
+            if env.config.enable_preserve_existing_memoization_guarantees
                 && let InstructionValue::StartMemoize { deps: Some(deps), .. } = &instr.value
             {
                 for dep in deps {

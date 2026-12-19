@@ -12,8 +12,9 @@ use oxc_allocator::Allocator;
 
 use super::{compile_result::FunctionCompile, imports::ProgramContext};
 use crate::{
+    ErrorCategory,
     diagnostics::{self, Diagnostics},
-    options::CompilerOutputMode,
+    options::{CompilerOutputMode, DiagnosticPolicy},
     react_compiler_hir::{
         HirFunction, InstructionValue, ReactFunctionType, assert_consistent_identifiers,
         assert_terminal_preds_exist, assert_terminal_successors_exist, assert_valid_block_nesting,
@@ -21,7 +22,6 @@ use crate::{
             CompiledEnvironmentTemplate, CompilerWorkspace, Environment, EnvironmentBuffers,
             OutputMode,
         },
-        environment_config::ExhaustiveEffectDepsMode,
     },
     react_compiler_inference::{
         align_method_call_scopes, align_object_method_scopes,
@@ -119,7 +119,12 @@ fn compile_fn_in_scratch<'a: 'ir, 'tpl: 'ir, 'ir, const EMIT: bool>(
     scratch: &'ir Allocator,
     env_buffers: &mut EnvironmentBuffers,
 ) -> Result<FunctionCompile<'a>, Diagnostics> {
-    let mut env = Environment::from_template_and_buffers(scratch, template, env_buffers);
+    let mut env = Environment::from_template_and_buffers(
+        scratch,
+        template,
+        env_buffers,
+        context.opts.diagnostic_levels,
+    );
     env.fn_type = fn_type;
     env.output_mode = match mode {
         CompilerOutputMode::Ssr => OutputMode::Ssr,
@@ -209,28 +214,20 @@ fn run_compile_fn<'a: 'ir, 'ir, const EMIT: bool>(
     infer_types(&mut hir, env)?;
 
     if env.enable_validations() {
-        if env.config.validate_hooks_usage {
+        if env.policies.enabled(ErrorCategory::Hooks) {
             validate_hooks_usage(&hir, env)?;
         }
 
-        if env.config.validate_no_capitalized_calls.is_some() {
+        if env.policies.enabled(ErrorCategory::CapitalizedCalls) {
             validate_no_capitalized_calls(&hir, env)?;
         }
     }
 
     optimize_props_method_calls(&mut hir, env);
 
-    // Async function components are Server Components: they render once per
-    // request and never re-render, so `Date.now()` / `Math.random()` are not a
-    // purity hazard. Nested functions are analysed with this same config, which
-    // covers callbacks that run during that render. Async hooks are not
-    // components and stay checked. The upstream React Compiler does not
-    // special-case this (facebook/react#34834).
-    if hir.is_async
-        && env.fn_type == ReactFunctionType::Component
-        && env.config.validate_no_impure_functions_in_render
-    {
-        env.config.to_mut().validate_no_impure_functions_in_render = false;
+    // Nested functions share this server component's exemption from purity checks.
+    if hir.is_async && env.fn_type == ReactFunctionType::Component {
+        env.policies.set_level(ErrorCategory::Purity, DiagnosticPolicy::Ignore);
     }
 
     analyse_functions(&mut hir, env, &mut |_inner_func, _inner_env| {})?;
@@ -254,27 +251,29 @@ fn run_compile_fn<'a: 'ir, 'ir, const EMIT: bool>(
     if env.enable_validations() {
         validate_locals_not_reassigned_after_render(&hir, env);
 
-        if env.config.validate_ref_access_during_render {
+        if env.policies.enabled(ErrorCategory::Refs) {
             validate_no_ref_access_in_render(&hir, env);
         }
 
-        if env.config.validate_no_set_state_in_render {
+        if env.policies.enabled(ErrorCategory::RenderSetState) {
             validate_no_set_state_in_render(&hir, env)?;
         }
 
-        if env.config.validate_no_derived_computations_in_effects_exp {
-            let errors = validate_no_derived_computations_in_effects_exp(&hir, env)?;
-            log_errors_as_events(&errors, context);
-        } else if env.config.validate_no_derived_computations_in_effects {
-            validate_no_derived_computations_in_effects(&hir, env)?;
+        if env.policies.enabled(ErrorCategory::EffectDerivationsOfState) {
+            if env.config.validate_no_derived_computations_in_effects_exp {
+                let errors = validate_no_derived_computations_in_effects_exp(&hir, env)?;
+                log_errors_as_events(&errors, context);
+            } else {
+                validate_no_derived_computations_in_effects(&hir, env)?;
+            }
         }
 
-        if env.config.validate_no_set_state_in_effects {
+        if env.policies.enabled(ErrorCategory::EffectSetState) {
             let errors = validate_no_set_state_in_effects(&hir, env)?;
             log_errors_as_events(&errors, context);
         }
 
-        if env.config.validate_no_jsx_in_try_statements {
+        if env.policies.enabled(ErrorCategory::ErrorBoundaries) {
             let errors = validate_no_jsx_in_try_statement(&hir, &env.functions);
             log_errors_as_events(&errors, context);
         }
@@ -293,11 +292,11 @@ fn run_compile_fn<'a: 'ir, 'ir, const EMIT: bool>(
         && !has_start_memoize(&hir)
     {
         if env.enable_validations() {
-            if env.config.validate_static_components {
+            if env.policies.enabled(ErrorCategory::StaticComponents) {
                 let errors = validate_static_components(&hir, &env.functions);
                 log_errors_as_events(&errors, context);
             }
-            if env.config.validate_exhaustive_effect_dependencies != ExhaustiveEffectDepsMode::Off {
+            if env.policies.enabled(ErrorCategory::EffectExhaustiveDependencies) {
                 validate_exhaustive_effect_dependencies_for_lint(&mut hir, env)?;
             }
         }
@@ -307,15 +306,15 @@ fn run_compile_fn<'a: 'ir, 'ir, const EMIT: bool>(
     infer_reactive_places(&mut hir, env)?;
 
     if env.enable_validations()
-        && (env.config.validate_exhaustive_memoization_dependencies
-            || env.config.validate_exhaustive_effect_dependencies != ExhaustiveEffectDepsMode::Off)
+        && (env.policies.enabled(ErrorCategory::MemoDependencies)
+            || env.policies.enabled(ErrorCategory::EffectExhaustiveDependencies))
     {
         validate_exhaustive_dependencies(&mut hir, env)?;
     }
 
     rewrite_instruction_kinds_based_on_reassignment(&mut hir, env)?;
 
-    if env.enable_validations() && env.config.validate_static_components {
+    if env.enable_validations() && env.policies.enabled(ErrorCategory::StaticComponents) {
         let errors = validate_static_components(&hir, &env.functions);
         log_errors_as_events(&errors, context);
     }
@@ -431,9 +430,7 @@ fn run_compile_fn<'a: 'ir, 'ir, const EMIT: bool>(
 
     prune_hoisted_contexts(&mut reactive_fn, env)?;
 
-    if env.config.enable_preserve_existing_memoization_guarantees
-        || env.config.validate_preserve_existing_memoization_guarantees
-    {
+    if env.policies.enabled(ErrorCategory::PreserveManualMemo) {
         validate_preserved_manual_memoization(&reactive_fn, env);
     }
 

@@ -20,7 +20,7 @@ use oxc_str::Ident;
 
 use crate::{
     diagnostics::Diagnostic,
-    options::PluginOptions,
+    options::ResolvedPluginOptions,
     react_compiler::entrypoint::program::find_directive_disabling_memoization,
     react_compiler_hir::{
         FunctionId, HirFunction, IdentifierId, InstructionValue, NonLocalBinding,
@@ -38,7 +38,7 @@ pub fn outline_functions<'a>(
     env: &mut Environment<'a>,
     scope: &ScopeResolver<'_>,
     fbt_operands: &FxHashSet<IdentifierId>,
-    opts: &PluginOptions,
+    opts: &ResolvedPluginOptions,
 ) -> Result<(), Diagnostic> {
     // Collect per-instruction actions to maintain depth-first name allocation order.
     // Each entry: (instr index, function_id to recurse into, should_outline)

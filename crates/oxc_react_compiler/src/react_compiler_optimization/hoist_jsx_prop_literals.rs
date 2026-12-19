@@ -20,7 +20,7 @@ use oxc_allocator::ArenaVec;
 use oxc_str::format_ident;
 
 use crate::{
-    options::PluginOptions,
+    options::ResolvedPluginOptions,
     react_compiler::entrypoint::program::find_directive_disabling_memoization,
     react_compiler_hir::{
         ArrayElement, BlockId, BlockKind, DeclarationId, Effect, EvaluationOrder, FunctionId,
@@ -38,7 +38,7 @@ use crate::{
 pub fn hoist_jsx_prop_literals<'a>(
     func: &mut HirFunction<'a>,
     env: &mut Environment<'a>,
-    opts: &PluginOptions,
+    opts: &ResolvedPluginOptions,
 ) {
     // The first hoist needs a literal and a JSX sink in the same nested
     // function. Forwarded hoists can only arise after that first one.
@@ -214,7 +214,7 @@ struct PendingInsertion {
 fn analyze_outer_function(
     func: &HirFunction<'_>,
     env: &Environment<'_>,
-    opts: &PluginOptions,
+    opts: &ResolvedPluginOptions,
     reassigned_decls: &FxHashSet<DeclarationId>,
 ) -> FunctionOuterInfo {
     let dominators = ForwardDominators::compute(func);
@@ -794,7 +794,7 @@ fn remap_mutable_range(
     }
 }
 
-fn should_skip_inner_function(inner_func: &HirFunction<'_>, opts: &PluginOptions) -> bool {
+fn should_skip_inner_function(inner_func: &HirFunction<'_>, opts: &ResolvedPluginOptions) -> bool {
     if inner_func.is_memo_callback || inner_func.is_async || inner_func.generator {
         return true;
     }

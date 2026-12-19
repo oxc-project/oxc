@@ -13,7 +13,7 @@ use oxc_span::SourceType;
 
 /// Build the per-fixture `SourceType` + `PluginOptions` from the first-line pragmas.
 pub fn parse_pragma(source: &str) -> (SourceType, PluginOptions) {
-    // Upstream `snap` defaults: compile everything, surface every error.
+    // Fail on bailouts while preserving generated code for report-only findings.
     let mut options = PluginOptions {
         compilation_mode: CompilationMode::All,
         panic_threshold: PanicThreshold::AllErrors,
@@ -68,19 +68,11 @@ pub fn parse_pragma(source: &str) -> (SourceType, PluginOptions) {
         }
     }
 
-    // Mirror the snap runner (`packages/snap/src/compiler.ts`): the fixture corpus runs
-    // with `validatePreserveExistingMemoizationGuarantees` OFF by default — most fixtures
-    // care about compilation output, not whether manual memoization is preserved — and it
-    // is turned on only when the fixture's first line opts in via the directive. Snap keys
-    // off substring presence alone (ignoring any `:value`), so replicate that exactly and
-    // let it override whatever the directive loop parsed. Without this, fixtures that set
-    // `@enablePreserveExistingMemoizationGuarantees:false` still hit `ValidatePreservedManual-
-    // Memoization` and bail with a spurious "memoization could not be preserved" error.
-    options.environment.validate_preserve_existing_memoization_guarantees = source
-        .lines()
-        .next()
-        .unwrap_or("")
-        .contains("@validatePreserveExistingMemoizationGuarantees");
+    // Like the upstream runner, fixtures that turn off memo preservation only
+    // validate it if they explicitly request the check.
+    if !options.environment.enable_preserve_existing_memoization_guarantees {
+        options.environment.validate_preserve_existing_memoization_guarantees.get_or_insert(false);
+    }
 
     // Upstream parses every (non-Flow) fixture with the TypeScript + JSX plugins,
     // regardless of extension, and as a module unless `@script` — so injected runtime
@@ -152,7 +144,7 @@ fn set_environment_bool(env: &mut EnvironmentConfig, snake: &str, on: bool) {
     macro_rules! fields {
         ($($field:ident)*) => {
             match snake {
-                $(stringify!($field) => env.$field = on,)*
+                $(stringify!($field) => env.$field = on.into(),)*
                 _ => {}
             }
         };

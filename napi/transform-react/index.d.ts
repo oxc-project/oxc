@@ -320,10 +320,8 @@ export interface ReactCompilerOptions {
   outputMode?: 'client' | 'ssr' | 'lint'
   /**
    * ESLint rule names whose suppressions opt a function out of compilation.
-   * Defaults to `react-hooks/exhaustive-deps` and `react-hooks/rules-of-hooks`;
-   * pass an empty array to disable this behavior. Ignored unless
-   * `environment.validateHooksUsage` or
-   * `environment.validateExhaustiveMemoizationDependencies` is disabled.
+   * Only applies when memo dependency validation is disabled. Defaults to
+   * `react-hooks/exhaustive-deps` and `react-hooks/rules-of-hooks`.
    */
   eslintSuppressionRules?: Array<string>
   /**

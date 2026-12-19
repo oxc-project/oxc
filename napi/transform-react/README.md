@@ -121,11 +121,8 @@ omitted.
 | `sources`                   | `string[]`                            | All except `node_modules` | Only run React Compiler when the filename contains one of the provided strings. Providing this option replaces the default filter.                                                           |
 | `environment`               | `ReactCompilerEnvironmentOptions`     | Compiler defaults         | Override compiler feature flags and validation settings.                                                                                                                                     |
 
-Like upstream, `eslintSuppressionRules` only applies when
-`environment.validateHooksUsage` or
-`environment.validateExhaustiveMemoizationDependencies` is disabled. Both are
-enabled by default, and the compiler then validates those rules itself, so
-suppression comments for them do not opt a function out.
+Hook validation cannot be disabled. ESLint suppressions apply only when
+`environment.validateExhaustiveMemoizationDependencies` is false.
 
 With `reportDiagnostics: true`, client builds surface the same validation
 findings as lint during a single transform. SSR removes effects before the

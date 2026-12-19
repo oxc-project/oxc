@@ -369,7 +369,7 @@ impl<'a, 'e> CollectDependenciesVisitor<'a, 'e> {
             options: MemoizationOptions {
                 memoize_jsx_elements: !env.config.enable_forest,
                 force_memoize_primitives: env.config.enable_forest
-                    || env.enable_preserve_existing_memoization_guarantees,
+                    || env.config.enable_preserve_existing_memoization_guarantees,
             },
         }
     }

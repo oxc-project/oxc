@@ -106,10 +106,8 @@ pub struct ReactCompilerOptions {
     pub output_mode: Option<String>,
 
     /// ESLint rule names whose suppressions opt a function out of compilation.
-    /// Defaults to `react-hooks/exhaustive-deps` and `react-hooks/rules-of-hooks`;
-    /// pass an empty array to disable this behavior. Ignored unless
-    /// `environment.validateHooksUsage` or
-    /// `environment.validateExhaustiveMemoizationDependencies` is disabled.
+    /// Only applies when memo dependency validation is disabled. Defaults to
+    /// `react-hooks/exhaustive-deps` and `react-hooks/rules-of-hooks`.
     pub eslint_suppression_rules: Option<Vec<String>>,
 
     /// Treat Flow suppression comments as opt-outs.
@@ -503,7 +501,7 @@ impl ReactCompilerEnvironmentOptions {
             ($($field:ident),+ $(,)?) => {
                 $(
                     if let Some(value) = self.$field {
-                        environment.$field = value;
+                        environment.$field = value.into();
                     }
                 )+
             };

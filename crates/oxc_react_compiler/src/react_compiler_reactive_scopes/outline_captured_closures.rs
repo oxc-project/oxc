@@ -21,7 +21,7 @@ use rustc_hash::{FxHashMap, FxHashSet};
 
 use crate::{
     diagnostics::Diagnostic,
-    options::PluginOptions,
+    options::ResolvedPluginOptions,
     react_compiler::entrypoint::program::find_directive_disabling_memoization,
     react_compiler_hir::{
         DeclarationId, EvaluationOrder, FunctionExpressionType, FunctionId, HirFunction,
@@ -53,7 +53,7 @@ pub fn plan_captured_closure_outlining<'a>(
     func: &ReactiveFunction<'a>,
     env: &Environment<'a>,
     fbt_operands: &FxHashSet<IdentifierId>,
-    opts: &PluginOptions,
+    opts: &ResolvedPluginOptions,
 ) -> Result<ClosureOutlinePlan, Diagnostic> {
     // Cheap early exit: a retention hazard requires at least one closure inside
     // a surviving reactive scope.
@@ -684,7 +684,7 @@ fn analyze_function<'a>(
     func: &ReactiveFunction<'a>,
     env: &Environment<'a>,
     fbt_operands: &FxHashSet<IdentifierId>,
-    opts: &PluginOptions,
+    opts: &ResolvedPluginOptions,
 ) -> Result<(FunctionFacts, Vec<ClosureCandidate>), Diagnostic> {
     let mut state = AnalysisState::default();
 

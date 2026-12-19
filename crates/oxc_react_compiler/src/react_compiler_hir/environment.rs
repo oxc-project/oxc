@@ -1,4 +1,4 @@
-use std::{borrow::Cow, cell::RefCell, mem::take, ops::Deref, sync::Arc};
+use std::{borrow::Cow, cell::RefCell, mem::take, sync::Arc};
 
 use cow_utils::CowUtils;
 use rustc_hash::{FxHashMap, FxHashSet};
@@ -11,6 +11,7 @@ use oxc_syntax::{reference::ReferenceId, symbol::SymbolId};
 
 use crate::{
     diagnostics::{self, CompilerDiagnostic, Diagnostic, Diagnostics, ErrorCategory},
+    options::DiagnosticPolicies,
     react_compiler::entrypoint::imports::UidTable,
     react_compiler_hir::{
         environment_config::EnvironmentConfig,
@@ -77,44 +78,6 @@ impl AliasingDiagnosticInstanceKey {
                 .unwrap_or_else(|| diagnostic.category.default_note().into()),
             category: diagnostic.category,
             labels,
-        }
-    }
-}
-
-/// Shared-or-owned reference to [`EnvironmentConfig`].
-///
-/// Sharing via `Arc` avoids cloning `EnvironmentConfig` (and its `custom_hooks` /
-/// `module_type_provider` maps) per function while still allowing rare
-/// per-function overrides (async Server Components clearing
-/// `validate_no_impure_functions_in_render`) without touching any middle-end pass.
-pub enum EnvConfigRef {
-    Shared(Arc<EnvironmentConfig>),
-    Owned(Box<EnvironmentConfig>),
-}
-
-impl Deref for EnvConfigRef {
-    type Target = EnvironmentConfig;
-
-    #[inline]
-    fn deref(&self) -> &EnvironmentConfig {
-        match self {
-            Self::Shared(config) => config,
-            Self::Owned(config) => config,
-        }
-    }
-}
-
-impl EnvConfigRef {
-    pub fn to_mut(&mut self) -> &mut EnvironmentConfig {
-        match self {
-            Self::Shared(config) => {
-                *self = Self::Owned(Box::new((**config).clone()));
-                match self {
-                    Self::Owned(owned) => owned,
-                    Self::Shared(_) => unreachable!(),
-                }
-            }
-            Self::Owned(config) => config,
         }
     }
 }
@@ -295,10 +258,7 @@ pub struct Environment<'a> {
     // `for` initializers.
     pub(crate) promoted_declarations: FxHashSet<DeclarationId>,
 
-    // Config flags for validation passes (kept for backwards compat with existing pipeline code)
-    pub validate_preserve_existing_memoization_guarantees: bool,
-    pub validate_no_set_state_in_render: bool,
-    pub enable_preserve_existing_memoization_guarantees: bool,
+    pub policies: DiagnosticPolicies,
 
     // Type system registries
     globals: GlobalRegistry<'a>,
@@ -311,7 +271,7 @@ pub struct Environment<'a> {
     reported_template_module_errors: IdentHashSet<'a>,
 
     // Environment configuration (feature flags, custom hooks, etc.)
-    pub config: EnvConfigRef,
+    pub config: Arc<EnvironmentConfig>,
 
     // Outlined functions: functions extracted from the component during outlining passes
     outlined_functions: Vec<OutlinedFunctionEntry<'a>>,
@@ -424,8 +384,8 @@ impl<'a> Environment<'a> {
         allocator: &'a Allocator,
         template: &CompiledEnvironmentTemplate<'tpl>,
         buffers: &mut EnvironmentBuffers,
+        policies: DiagnosticPolicies,
     ) -> Self {
-        let config = &template.config;
         let shapes = ShapeRegistry::with_base_and_template(
             globals::base_shapes(),
             template.extra_shapes.clone(),
@@ -476,11 +436,7 @@ impl<'a> Environment<'a> {
             renames: FxHashMap::default(),
             hoisted_identifiers: take(&mut buffers.hoisted_identifiers),
             promoted_declarations: take(&mut buffers.promoted_declarations),
-            validate_preserve_existing_memoization_guarantees: config
-                .validate_preserve_existing_memoization_guarantees,
-            validate_no_set_state_in_render: config.validate_no_set_state_in_render,
-            enable_preserve_existing_memoization_guarantees: config
-                .enable_preserve_existing_memoization_guarantees,
+            policies,
             globals: global_registry,
             shapes,
             module_types: IdentHashMap::default(),
@@ -489,7 +445,7 @@ impl<'a> Environment<'a> {
             template_module_type_errors: template.module_type_errors.clone(),
             template_has_preinstalled_module_types: template.has_preinstalled_module_types,
             reported_template_module_errors: IdentHashSet::default(),
-            config: EnvConfigRef::Shared(Arc::clone(&template.config)),
+            config: Arc::clone(&template.config),
             outlined_functions: rebind_empty_vec(
                 take(&mut buffers.outlined_functions),
                 MAX_RETAINED_OUTLINED_CAP,

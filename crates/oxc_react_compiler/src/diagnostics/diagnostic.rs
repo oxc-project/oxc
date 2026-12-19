@@ -24,7 +24,7 @@ impl From<Diagnostic> for Diagnostics {
 }
 
 #[cold]
-pub(super) fn diagnostic(
+pub(crate) fn diagnostic(
     category: ErrorCategory,
     reason: impl Into<Cow<'static, str>>,
 ) -> Diagnostic {

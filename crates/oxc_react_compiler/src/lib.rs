@@ -130,6 +130,11 @@ fn run_compiler<'a, const EMIT: bool>(
     options: PluginOptions,
     outcomes: Option<&mut Vec<FunctionCompilationOutcome>>,
 ) -> ProgramResult<'a> {
+    let options = match options.resolve() {
+        Ok(options) => options,
+        Err(error) => return Err(vec![FileDiagnostic::React(error)]),
+    };
+
     // Check for existing runtime imports (file already compiled).
     if has_memo_cache_function_import(program, &get_react_compiler_runtime_module(&options.target))
     {

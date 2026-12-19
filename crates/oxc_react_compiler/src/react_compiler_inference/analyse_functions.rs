@@ -19,6 +19,7 @@ use rustc_hash::FxHashSet;
 use oxc_allocator::{ArenaVec, CloneIn};
 
 use crate::{
+    ErrorCategory,
     diagnostics::{self, Diagnostic},
     react_compiler_hir::{
         AliasingEffect, Effect, EvaluationOrder, FunctionId, HirFunction, IdentifierId,
@@ -120,7 +121,7 @@ where
     // Validate their render-time calls without descending into returned handlers.
     if func.is_memo_callback
         && env.enable_validations()
-        && env.config.validate_no_capitalized_calls.is_some()
+        && env.policies.enabled(ErrorCategory::CapitalizedCalls)
     {
         validate_no_capitalized_calls(func, env)?;
     }

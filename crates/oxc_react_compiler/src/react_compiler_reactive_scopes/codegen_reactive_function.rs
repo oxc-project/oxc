@@ -22,7 +22,7 @@ use oxc_str::{Ident, IdentHashMap, IdentHashSet, format_ident};
 
 use crate::{
     diagnostics::{self, Diagnostic},
-    options::PluginOptions,
+    options::ResolvedPluginOptions,
     react_compiler_hir::{
         ArrayElement, ArrayPattern, BlockId, DeclarationId, FunctionExpressionType, FunctionId,
         IdentifierId, InstructionKind, InstructionValue, JsxAttribute, JsxTag, ObjectPattern,
@@ -68,7 +68,7 @@ pub fn codegen_function<'a: 'ir, 'ir>(
     scope: &ScopeResolver<'_>,
     unique_identifiers: IdentHashSet<'ir>,
     fbt_operands: FxHashSet<IdentifierId>,
-    opts: &PluginOptions,
+    opts: &ResolvedPluginOptions,
 ) -> Result<crate::react_compiler::entrypoint::compile_result::CodegenFunction<'a>, Diagnostic> {
     codegen_function_impl(ast, func, env, scope, unique_identifiers, &fbt_operands, opts)
 }
@@ -80,7 +80,7 @@ fn codegen_function_impl<'a: 'ir, 'ir>(
     scope: &ScopeResolver<'_>,
     unique_identifiers: IdentHashSet<'ir>,
     fbt_operands: &FxHashSet<IdentifierId>,
-    opts: &PluginOptions,
+    opts: &ResolvedPluginOptions,
 ) -> Result<crate::react_compiler::entrypoint::compile_result::CodegenFunction<'a>, Diagnostic> {
     use oxc_span::SPAN;
 
@@ -210,7 +210,7 @@ fn ox_codegen_outlined<'a: 'ir, 'ir>(
     env: &mut Environment<'ir>,
     scope: &ScopeResolver<'_>,
     fbt_operands: &FxHashSet<IdentifierId>,
-    opts: &PluginOptions,
+    opts: &ResolvedPluginOptions,
 ) -> Result<Vec<crate::react_compiler::entrypoint::compile_result::OutlinedFunction<'a>>, Diagnostic>
 {
     use crate::react_compiler::entrypoint::compile_result::OutlinedFunction as OxcOutlinedFunction;

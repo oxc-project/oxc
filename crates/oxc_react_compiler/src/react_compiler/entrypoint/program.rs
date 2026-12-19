@@ -42,7 +42,9 @@ use crate::{
     diagnostics::{
         self, Diagnostics, FileDiagnostic, FileDiagnostics, should_panic, with_fallback_label,
     },
-    options::{CompilationMode, CompilerOutputMode, GatingConfig, PanicThreshold, PluginOptions},
+    options::{
+        CompilationMode, CompilerOutputMode, GatingConfig, PanicThreshold, ResolvedPluginOptions,
+    },
     react_compiler_hir::{
         ReactFunctionType,
         environment::{CompiledEnvironmentTemplate, CompilerWorkspace},
@@ -101,7 +103,7 @@ enum CompileSourceKind {
 /// Also checks for dynamic gating directives (`use memo if(...)`)
 fn try_find_directive_enabling_memoization<'a>(
     directives: &[Directive<'a>],
-    opts: &PluginOptions,
+    opts: &ResolvedPluginOptions,
 ) -> Result<Option<&'a str>, Diagnostics> {
     if directives.is_empty() {
         return Ok(None);
@@ -146,7 +148,7 @@ struct DynamicGatingResult<'a> {
 /// Returns the directive and gating config if found, or an error if malformed.
 fn find_directives_dynamic_gating<'a>(
     directives: &[Directive<'a>],
-    opts: &PluginOptions,
+    opts: &ResolvedPluginOptions,
 ) -> Result<Option<DynamicGatingResult<'a>>, Diagnostics> {
     let Some(dynamic_gating) = &opts.dynamic_gating else {
         return Ok(None);
@@ -877,7 +879,7 @@ fn get_react_function_type(
     body_directives: &[Directive<'_>],
     is_declaration: bool,
     parent_callee_name: Option<&str>,
-    opts: &PluginOptions,
+    opts: &ResolvedPluginOptions,
     is_component_declaration: bool,
     is_hook_declaration: bool,
     hook_checker: &mut HookCallChecker<'_>,
@@ -1829,7 +1831,7 @@ fn skipped_discovery_context_span(
 fn discover_candidate_scopes(
     semantic: &Semantic<'_>,
     program: &Program<'_>,
-    opts: &PluginOptions,
+    opts: &ResolvedPluginOptions,
 ) -> Vec<CandidateScope> {
     let scoping = semantic.scoping();
     let nodes = semantic.nodes();
@@ -3882,7 +3884,7 @@ pub fn compile_program<'a, const EMIT: bool>(
     allocator: &'a Allocator,
     semantic: &Semantic<'_>,
     program: &Program<'a>,
-    options: PluginOptions,
+    options: ResolvedPluginOptions,
     outcomes: Option<&mut Vec<FunctionCompilationOutcome>>,
 ) -> ProgramResult<'a> {
     // Find all functions to compile in a single semantic pass. When no
@@ -3920,16 +3922,16 @@ fn compile_program_with_queue<'a, const EMIT: bool>(
     allocator: &'a Allocator,
     semantic: &Semantic<'_>,
     program: &Program<'a>,
-    mut options: PluginOptions,
+    mut options: ResolvedPluginOptions,
     queue: Vec<CompileSource<'_, 'a>>,
     workspace: &mut CompilerWorkspace,
     mut outcomes: Option<&mut Vec<FunctionCompilationOutcome>>,
 ) -> ProgramResult<'a> {
     // Compute output mode once, up front
-    let output_mode = CompilerOutputMode::from_opts(&options);
+    let output_mode = options.output_mode();
 
     // Move `options.environment` out in O(1) so `CompiledEnvironmentTemplate`
-    // builds shared registries once per file without cloning `PluginOptions` or
+    // builds shared registries once per file without cloning `ResolvedPluginOptions` or
     // `EnvironmentConfig` per function. Template strings live in a local
     // scratch allocator so `lint()` writes 0 bytes to the caller's AST arena.
     let env_config = std::mem::take(&mut options.environment);
@@ -3943,8 +3945,9 @@ fn compile_program_with_queue<'a, const EMIT: bool>(
     // Ported from upstream `main`: `compiler/crates/react_compiler/src/entrypoint/program.rs`
     // (react@03e775554a, #36173), which ports `Entrypoint/Program.ts` from
     // react@fca172e3f3 (#35184, "Ignore ESLint suppressions when ValidateMemoDeps enabled").
-    let validate_exhaustive = active_env_config.validate_exhaustive_memoization_dependencies;
-    let validate_hooks = active_env_config.validate_hooks_usage;
+    let validate_exhaustive =
+        options.diagnostic_levels.enabled(crate::ErrorCategory::MemoDependencies);
+    let validate_hooks = options.diagnostic_levels.enabled(crate::ErrorCategory::Hooks);
     let comments = &program.comments;
     let source_text = program.source_text;
     let flow_suppressions = options.flow_suppressions;

@@ -131,18 +131,18 @@ fn oxlint_options() -> PluginOptions {
         lint_skip_reactive_scope_passes: true,
         ..PluginOptions::default()
     };
-    opts.environment.validate_hooks_usage = true;
-    opts.environment.validate_exhaustive_memoization_dependencies = true;
+    opts.environment.validate_hooks_usage = Some(true);
+    opts.environment.validate_exhaustive_memoization_dependencies = Some(true);
     opts.environment.validate_exhaustive_effect_dependencies = ExhaustiveEffectDepsMode::All;
-    opts.environment.validate_ref_access_during_render = true;
-    opts.environment.validate_no_set_state_in_render = true;
-    opts.environment.validate_no_set_state_in_effects = true;
-    opts.environment.validate_no_jsx_in_try_statements = true;
-    opts.environment.validate_no_impure_functions_in_render = true;
-    opts.environment.validate_static_components = true;
+    opts.environment.validate_ref_access_during_render = Some(true);
+    opts.environment.validate_no_set_state_in_render = Some(true);
+    opts.environment.validate_no_set_state_in_effects = Some(true);
+    opts.environment.validate_no_jsx_in_try_statements = Some(true);
+    opts.environment.validate_no_impure_functions_in_render = Some(true);
+    opts.environment.validate_static_components = Some(true);
     opts.environment.validate_no_freezing_known_mutable_functions = true;
-    opts.environment.validate_no_void_use_memo = true;
-    opts.environment.validate_no_derived_computations_in_effects = true;
+    opts.environment.validate_no_void_use_memo = Some(true);
+    opts.environment.validate_no_derived_computations_in_effects = Some(true);
     opts
 }
 

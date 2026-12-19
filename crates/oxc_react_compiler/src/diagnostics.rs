@@ -6,7 +6,7 @@
 //! React Compiler diagnostics retain their categories until conversion for compile or lint callers.
 
 mod diagnostic;
-use diagnostic::diagnostic;
+pub(crate) use diagnostic::diagnostic;
 pub(crate) use diagnostic::{
     CompilerDiagnostic, Diagnostic, Diagnostics, FileDiagnostic, FileDiagnostics,
 };
@@ -16,7 +16,7 @@ use std::fmt::{Debug, Display};
 use oxc_diagnostics::{LabeledSpan, OxcDiagnostic, Severity};
 use oxc_span::Span;
 
-use crate::options::PanicThreshold;
+use crate::options::{DiagnosticPolicy, PanicThreshold};
 
 macro_rules! react_lint_url {
     ($rule:literal) => {
@@ -24,64 +24,82 @@ macro_rules! react_lint_url {
     };
 }
 
-/// Error categories matching the TS `ErrorCategory` enum.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum ErrorCategory {
-    Hooks,
-    CapitalizedCalls,
-    StaticComponents,
-    UseMemo,
-    VoidUseMemo,
-    PreserveManualMemo,
-    MemoDependencies,
-    IncompatibleLibrary,
-    Immutability,
-    Globals,
-    Refs,
-    EffectExhaustiveDependencies,
-    EffectSetState,
-    EffectDerivationsOfState,
-    ErrorBoundaries,
-    Purity,
-    RenderSetState,
-    Invariant,
-    Todo,
-    Syntax,
-    UnsupportedSyntax,
-    Config,
-    Gating,
-    Suppression,
+macro_rules! error_categories {
+    ($($category:ident => $default:ident $({ legacy_enabled: $legacy:ident })?,)+) => {
+        /// Error categories matching the TS `ErrorCategory` enum.
+        #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+        pub enum ErrorCategory { $($category,)+ }
+
+        impl ErrorCategory {
+            pub(crate) const ALL: &[Self] = &[$(Self::$category,)+];
+
+            pub(crate) const DEFAULT_LEVELS: [DiagnosticPolicy; Self::ALL.len()] =
+                [$(DiagnosticPolicy::$default,)+];
+
+            /// Level selected by an enabled legacy validation switch.
+            pub(crate) const fn legacy_enabled_level(self) -> DiagnosticPolicy {
+                match self {
+                    $($(Self::$category => DiagnosticPolicy::$legacy,)?)+
+                    _ => Self::DEFAULT_LEVELS[self as usize],
+                }
+            }
+
+            pub const fn as_str(self) -> &'static str {
+                match self { $(Self::$category => stringify!($category),)+ }
+            }
+        }
+
+        impl std::str::FromStr for ErrorCategory {
+            type Err = ();
+
+            fn from_str(name: &str) -> Result<Self, Self::Err> {
+                match name {
+                    $(stringify!($category) => Ok(Self::$category),)+
+                    _ => Err(()),
+                }
+            }
+        }
+    };
+}
+
+error_categories! {
+    Hooks => Bailout,
+    CapitalizedCalls => Ignore { legacy_enabled: Bailout },
+    StaticComponents => Ignore { legacy_enabled: Warn },
+    UseMemo => Bailout,
+    VoidUseMemo => Ignore { legacy_enabled: Warn },
+    PreserveManualMemo => Bailout,
+    MemoDependencies => Bailout,
+    IncompatibleLibrary => Bailout,
+    Immutability => Bailout,
+    Globals => Bailout,
+    Refs => Bailout,
+    EffectExhaustiveDependencies => Ignore { legacy_enabled: Bailout },
+    EffectSetState => Ignore { legacy_enabled: Warn },
+    EffectDerivationsOfState => Ignore { legacy_enabled: Bailout },
+    ErrorBoundaries => Ignore { legacy_enabled: Warn },
+    Purity => Ignore { legacy_enabled: Bailout },
+    RenderSetState => Bailout,
+    Invariant => Bailout,
+    Todo => Bailout,
+    Syntax => Bailout,
+    UnsupportedSyntax => Bailout,
+    Config => Error,
+    Gating => Bailout,
+    Suppression => Bailout,
 }
 
 impl ErrorCategory {
     const CODE_SCOPE: &'static str = "react-compiler";
 
-    pub const fn as_str(self) -> &'static str {
+    /// The least restrictive policy accepted for this category.
+    pub(crate) const fn minimum_policy(self) -> DiagnosticPolicy {
         match self {
-            Self::Hooks => "Hooks",
-            Self::CapitalizedCalls => "CapitalizedCalls",
-            Self::StaticComponents => "StaticComponents",
-            Self::UseMemo => "UseMemo",
-            Self::VoidUseMemo => "VoidUseMemo",
-            Self::PreserveManualMemo => "PreserveManualMemo",
-            Self::MemoDependencies => "MemoDependencies",
-            Self::IncompatibleLibrary => "IncompatibleLibrary",
-            Self::Immutability => "Immutability",
-            Self::Globals => "Globals",
-            Self::Refs => "Refs",
-            Self::EffectExhaustiveDependencies => "EffectExhaustiveDependencies",
-            Self::EffectSetState => "EffectSetState",
-            Self::EffectDerivationsOfState => "EffectDerivationsOfState",
-            Self::ErrorBoundaries => "ErrorBoundaries",
-            Self::Purity => "Purity",
-            Self::RenderSetState => "RenderSetState",
-            Self::Invariant => "Invariant",
-            Self::Todo => "Todo",
-            Self::Syntax => "Syntax",
-            Self::UnsupportedSyntax => "UnsupportedSyntax",
-            Self::Config => "Config",
-            Self::Gating => "Gating",
-            Self::Suppression => "Suppression",
+            Self::MemoDependencies
+            | Self::PreserveManualMemo
+            | Self::Refs
+            | Self::RenderSetState => DiagnosticPolicy::Ignore,
+            _ => Self::DEFAULT_LEVELS[self as usize],
         }
     }
 

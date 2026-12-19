@@ -166,12 +166,9 @@ fn skips_non_react_code() {
     assert!(!result.changed, "non-React code must not be transformed");
 }
 
-/// Options under which ESLint suppressions are consulted: like upstream, they are
-/// ignored while both `validate_hooks_usage` and
-/// `validate_exhaustive_memoization_dependencies` are enabled.
 fn suppression_checked_options() -> PluginOptions {
     let mut options = PluginOptions::default();
-    options.environment.validate_exhaustive_memoization_dependencies = false;
+    options.environment.validate_exhaustive_memoization_dependencies = Some(false);
     options
 }
 
@@ -762,10 +759,9 @@ fn unicode_whitespace_before_eslint_suppression_bails_out() {
         "/*\u{00A0}eslint-disable react-hooks/rules-of-hooks */\nexport function Component(p) { return <div>{p.a}</div>; }\n",
         "/*\u{2003}oxlint-disable react-hooks/rules-of-hooks */\nexport function Component(p) { return <div>{p.a}</div>; }\n",
     ] {
-        let mut opts = options();
+        let mut opts = suppression_checked_options();
         opts.eslint_suppression_rules = Some(vec!["react-hooks/rules-of-hooks".to_owned()]);
-        opts.environment.validate_hooks_usage = false;
-        opts.environment.validate_preserve_existing_memoization_guarantees = false;
+        opts.environment.validate_preserve_existing_memoization_guarantees = Some(false);
         let allocator = Allocator::default();
         let (_program, result) = transform_source(source, SourceType::tsx(), &allocator, opts);
         assert!(!result.changed, "suppressed component must bail out:\n{source}");

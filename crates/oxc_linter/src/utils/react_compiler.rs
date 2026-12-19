@@ -116,21 +116,21 @@ fn react_compiler_plugin_options(env_options: &ReactCompilerEnvOptions) -> Plugi
         // Oxlint does not parse Flow files.
         flow_suppressions: false,
         environment: EnvironmentConfig {
-            validate_ref_access_during_render: true,
-            validate_no_set_state_in_render: true,
-            validate_no_set_state_in_effects: true,
-            validate_no_jsx_in_try_statements: true,
-            validate_no_impure_functions_in_render: true,
-            validate_static_components: true,
+            validate_ref_access_during_render: Some(true),
+            validate_no_set_state_in_render: Some(true),
+            validate_no_set_state_in_effects: Some(true),
+            validate_no_jsx_in_try_statements: Some(true),
+            validate_no_impure_functions_in_render: Some(true),
+            validate_static_components: Some(true),
             validate_no_freezing_known_mutable_functions: true,
-            validate_no_void_use_memo: true,
+            validate_no_void_use_memo: Some(true),
             validate_no_capitalized_calls: Some(env_options.capitalized_calls_allow.clone()),
             validate_no_capitalized_calls_pattern: env_options
                 .capitalized_calls_allow_pattern
                 .clone(),
-            validate_hooks_usage: true,
-            validate_no_derived_computations_in_effects: true,
-            validate_exhaustive_memoization_dependencies: true,
+            validate_hooks_usage: Some(true),
+            validate_no_derived_computations_in_effects: Some(true),
+            validate_exhaustive_memoization_dependencies: Some(true),
             validate_exhaustive_effect_dependencies: ExhaustiveEffectDepsMode::All,
             // Oxlint reports upstream syntax bailouts even where Oxc can lower the syntax.
             report_upstream_syntax_todos: env_options.report_todo_and_invariant,
