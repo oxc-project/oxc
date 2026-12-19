@@ -2309,6 +2309,7 @@ enum OriginalFnKind {
 /// An owned, oxc-shaped compiled function ready to substitute into the program.
 struct OxcReplacement<'a> {
     fn_scope_id: ScopeId,
+    fn_span: Span,
     original_kind: OriginalFnKind,
     codegen_fn: CodegenFunction<'a>,
     gating: Option<GatingConfig>,
@@ -2350,7 +2351,8 @@ fn prune_inner_comments(program: &mut Program<'_>) {
     if program.comments.is_empty() {
         return;
     }
-    let mut top_level_starts = FxHashSet::default();
+    let mut top_level_starts =
+        FxHashSet::with_capacity_and_hasher(program.body.len() + 1, Default::default());
     top_level_starts.insert(0u32);
     for stmt in &program.body {
         let start = stmt.span().start;
@@ -2512,33 +2514,107 @@ fn ox_build_gated_const_decl<'a>(
     )
 }
 
+/// Target-span filter for pruning [`OxcVisitor`] traversals so statements and
+/// subtrees that contain no compiled function are skipped in amortized `O(1)`.
+enum SpanFilter {
+    /// Cannot prune (e.g., synthetic AST where a target has an empty span).
+    All,
+    /// Single non-empty target span.
+    Single(Span),
+    /// Sorted, strictly disjoint non-empty target spans with a monotonic DFS hint.
+    Sorted { targets: Vec<Span>, hint: usize },
+}
+
+impl SpanFilter {
+    fn from_spans(mut spans: Vec<Span>) -> Self {
+        if spans.is_empty() || spans.iter().any(|s| s.is_empty()) {
+            return Self::All;
+        }
+        if spans.len() == 1 {
+            return Self::Single(spans[0]);
+        }
+        spans.sort_unstable_by_key(|s| (s.start, s.end));
+        let mut merged: Vec<Span> = Vec::with_capacity(spans.len());
+        for span in spans {
+            if let Some(last) = merged.last_mut()
+                && span.start <= last.end
+            {
+                if span.end > last.end {
+                    last.end = span.end;
+                }
+            } else {
+                merged.push(span);
+            }
+        }
+        if merged.len() == 1 {
+            Self::Single(merged[0])
+        } else {
+            Self::Sorted { targets: merged, hint: 0 }
+        }
+    }
+
+    #[inline]
+    fn from_single(span: Span) -> Self {
+        if span.is_empty() { Self::All } else { Self::Single(span) }
+    }
+
+    #[inline]
+    fn overlaps(&mut self, container: Span) -> bool {
+        if container.is_empty() {
+            return true;
+        }
+        match self {
+            Self::All => true,
+            Self::Single(target) => target.start < container.end && container.start < target.end,
+            Self::Sorted { targets, hint } => {
+                if container.end <= targets[0].start
+                    || container.start >= targets[targets.len() - 1].end
+                {
+                    return false;
+                }
+                if *hint > 0 && targets[*hint - 1].end > container.start {
+                    *hint = targets.partition_point(|t| t.end <= container.start);
+                } else {
+                    while *hint < targets.len() && targets[*hint].end <= container.start {
+                        *hint += 1;
+                    }
+                }
+                *hint < targets.len() && targets[*hint].start < container.end
+            }
+        }
+    }
+}
+
 /// The one visitor type behind every oxc-AST traversal of the transform phase,
 /// selected by [`OxcVisitMode`].
 ///
 /// Every distinct `Visit`/`VisitMut` implementor monomorphizes the entire
-/// generated AST walk, so the three traversals here (batched function
-/// replacement, gated replacement, original-function lookup) share this single
-/// type — and thereby a single copy of the walk in the binary. Each overridden
-/// method must behave exactly like the default walk in the modes that do not
-/// use it.
+/// generated AST walk, so the traversals here (batched function replacement +
+/// sibling outlined-decl insertion, gated replacement, original-function lookup,
+/// hoisted-gating prefix insertion) share this single type — and thereby a
+/// single copy of the walk in the binary. Each overridden method must behave
+/// exactly like the default walk in the modes that do not use it.
 struct OxcVisitor<'a, 'b> {
     ast: &'b AstBuilder<'a>,
+    span_filter: SpanFilter,
     mode: OxcVisitMode<'a, 'b>,
 }
 
 /// Which traversal an [`OxcVisitor`] performs.
 enum OxcVisitMode<'a, 'b> {
-    /// Replace every compiled function in the oxc AST in a single traversal,
-    /// each matched by its original function's scope. Mirrors the Babel
-    /// `ReplaceFnVisitor`, batched so the program is walked once regardless of
-    /// how many functions were compiled.
+    /// Replace every non-gated compiled function and insert all sibling outlined
+    /// function declarations in a single span-pruned traversal, each matched by
+    /// its original function's scope. Mirrors Babel `ReplaceFnVisitor` +
+    /// `originalFn.insertAfter(...)`.
     ReplaceFns {
         /// Compiled replacement for each original function, keyed by the function's
         /// `scope_id` cell. Codegen-built nodes carry no cells, so they are never
         /// matched.
         replacements: FxHashMap<ScopeId, CodegenFunction<'a>>,
-        /// Replacements not yet applied; the walk stops once it reaches zero.
-        remaining: usize,
+        /// Outlined function declarations to insert immediately after the
+        /// statement declaring each `FunctionDeclaration` original, paired with
+        /// original replacement order for deterministic annex-B fallback.
+        outlined_after: FxHashMap<ScopeId, (usize, Vec<Statement<'a>>)>,
     },
     /// Replace one function (matched by its scope) with a gated conditional
     /// expression. Mirrors the Babel `ReplaceWithGatedVisitor`.
@@ -2553,24 +2629,31 @@ enum OxcVisitMode<'a, 'b> {
     /// (a declaration becomes a `FunctionExpression`), for
     /// [`ox_clone_original_fn_as_expression`]. Mutates nothing.
     FindOriginalFn { scope_id: ScopeId, found: Option<Expression<'a>> },
-    /// Insert outlined function declarations immediately after the statement
-    /// declaring the function with scope `scope_id`, in whatever statement
-    /// list that statement lives (program body, function body, nested block),
-    /// for [`ox_insert_outlined_after`]. Mirrors Babel
-    /// `originalFn.insertAfter(...)` for `FunctionDeclaration` originals,
-    /// which inserts into the enclosing statement list at any nesting depth.
-    InsertOutlinedAfter {
+    /// Insert hoisted-gating helper declarations immediately before the
+    /// statement declaring the function with scope `scope_id`, in whatever
+    /// statement list that statement lives.
+    InsertBefore {
         scope_id: ScopeId,
-        /// Declarations to insert; drained on insertion, so leftovers mean
-        /// the original statement was not found.
+        /// Declarations to insert; drained on insertion.
         decls: Vec<Statement<'a>>,
-        before: bool,
     },
 }
 
 type GatedStatementMatch<'a> = (Option<(Ident<'a>, Span)>, Option<Span>);
 
 impl<'a> OxcVisitor<'a, '_> {
+    #[inline]
+    fn is_done(&self) -> bool {
+        match &self.mode {
+            OxcVisitMode::ReplaceFns { replacements, outlined_after } => {
+                replacements.is_empty() && outlined_after.is_empty()
+            }
+            OxcVisitMode::ReplaceWithGated { done, .. } => *done,
+            OxcVisitMode::FindOriginalFn { found, .. } => found.is_some(),
+            OxcVisitMode::InsertBefore { decls, .. } => decls.is_empty(),
+        }
+    }
+
     /// In [`OxcVisitMode::ReplaceWithGated`]: if `stmt` is the target function
     /// declaration (bare, `export`-wrapped, or `export default`), substitute
     /// the gated replacement, mark the mode done, and return `true`.
@@ -2649,32 +2732,47 @@ impl<'a> OxcVisitor<'a, '_> {
 }
 
 impl<'a> oxc_ast_visit::VisitMut<'a> for OxcVisitor<'a, '_> {
+    fn visit_statement(&mut self, stmt: &mut Statement<'a>) {
+        if self.is_done() || !self.span_filter.overlaps(stmt.span()) {
+            return;
+        }
+        oxc_ast_visit::walk_mut::walk_statement(self, stmt);
+    }
+
+    fn visit_variable_declarator(&mut self, decl: &mut VariableDeclarator<'a>) {
+        if self.is_done() || !self.span_filter.overlaps(decl.span) {
+            return;
+        }
+        oxc_ast_visit::walk_mut::walk_variable_declarator(self, decl);
+    }
+
+    fn visit_class(&mut self, class: &mut Class<'a>) {
+        if self.is_done() || !self.span_filter.overlaps(class.span) {
+            return;
+        }
+        oxc_ast_visit::walk_mut::walk_class(self, class);
+    }
+
+    fn visit_ts_type(&mut self, _ty: &mut TSType<'a>) {
+        // Compiled JavaScript functions never appear inside TypeScript type annotations.
+    }
+
     fn visit_function(&mut self, func: &mut Function<'a>, flags: oxc_syntax::scope::ScopeFlags) {
+        if self.is_done() || !self.span_filter.overlaps(func.span) {
+            return;
+        }
         let ast = self.ast;
         match &mut self.mode {
-            OxcVisitMode::ReplaceFns { replacements, remaining } => {
-                if *remaining == 0 {
-                    return;
-                }
+            OxcVisitMode::ReplaceFns { replacements, .. } => {
                 if let Some(scope_id) = func.scope_id.get()
                     && let Some(codegen) = replacements.remove(&scope_id)
                 {
                     ox_replace_function(ast, func, codegen);
-                    *remaining -= 1;
                     return;
                 }
             }
-            OxcVisitMode::ReplaceWithGated { .. } => {}
-            OxcVisitMode::InsertOutlinedAfter { decls, .. } => {
-                // Prune the walk once the declarations have been inserted.
-                if decls.is_empty() {
-                    return;
-                }
-            }
+            OxcVisitMode::ReplaceWithGated { .. } | OxcVisitMode::InsertBefore { .. } => {}
             OxcVisitMode::FindOriginalFn { scope_id, found } => {
-                if found.is_some() {
-                    return;
-                }
                 if func.scope_id.get() == Some(*scope_id) {
                     let f = Function::boxed(
                         func.span,
@@ -2699,31 +2797,21 @@ impl<'a> oxc_ast_visit::VisitMut<'a> for OxcVisitor<'a, '_> {
     }
 
     fn visit_arrow_function_expression(&mut self, arrow: &mut ArrowFunctionExpression<'a>) {
+        if self.is_done() || !self.span_filter.overlaps(arrow.span) {
+            return;
+        }
         let ast = self.ast;
         match &mut self.mode {
-            OxcVisitMode::ReplaceFns { replacements, remaining } => {
-                if *remaining == 0 {
-                    return;
-                }
+            OxcVisitMode::ReplaceFns { replacements, .. } => {
                 if let Some(scope_id) = arrow.scope_id.get()
                     && let Some(codegen) = replacements.remove(&scope_id)
                 {
                     ox_replace_arrow(ast, arrow, codegen);
-                    *remaining -= 1;
                     return;
                 }
             }
-            OxcVisitMode::ReplaceWithGated { .. } => {}
-            OxcVisitMode::InsertOutlinedAfter { decls, .. } => {
-                // Prune the walk once the declarations have been inserted.
-                if decls.is_empty() {
-                    return;
-                }
-            }
+            OxcVisitMode::ReplaceWithGated { .. } | OxcVisitMode::InsertBefore { .. } => {}
             OxcVisitMode::FindOriginalFn { scope_id, found } => {
-                if found.is_some() {
-                    return;
-                }
                 if arrow.scope_id.get() == Some(*scope_id) {
                     *found = Some(Expression::ArrowFunctionExpression(ArenaBox::new_in(
                         arrow.clone_in_with_semantic_ids(ast.allocator()),
@@ -2737,40 +2825,114 @@ impl<'a> oxc_ast_visit::VisitMut<'a> for OxcVisitor<'a, '_> {
     }
 
     fn visit_statements(&mut self, stmts: &mut ArenaVec<'a, Statement<'a>>) {
-        if let OxcVisitMode::InsertOutlinedAfter { scope_id, decls, before } = &mut self.mode {
-            if decls.is_empty() {
-                return;
-            }
-            let scope_id = *scope_id;
-            if let Some(idx) = stmts.iter().position(|s| ox_declares_fn_with_scope(s, scope_id)) {
-                if *before {
-                    stmts.splice(idx..idx, std::mem::take(decls));
-                    return;
-                }
-                // Babel inserts each outlined function via `originalFn.insertAfter(...)`,
-                // anchored at the same original node, so repeated insertions reverse the
-                // emitted order. Insert each at `idx + 1` to reproduce that.
-                for stmt in std::mem::take(decls) {
-                    stmts.insert(idx + 1, stmt);
+        if self.is_done() {
+            return;
+        }
+        match &mut self.mode {
+            OxcVisitMode::ReplaceFns { outlined_after, .. } if outlined_after.is_empty() => {
+                for stmt in stmts.iter_mut() {
+                    if self.is_done() {
+                        break;
+                    }
+                    if !self.span_filter.overlaps(stmt.span()) {
+                        continue;
+                    }
+                    oxc_ast_visit::walk_mut::walk_statement(self, stmt);
                 }
                 return;
             }
-            oxc_ast_visit::walk_mut::walk_statements(self, stmts);
-            return;
+            OxcVisitMode::ReplaceFns { .. } => {
+                let mut i = 0;
+                while i < stmts.len() {
+                    if self.is_done() {
+                        break;
+                    }
+                    if !self.span_filter.overlaps(stmts[i].span()) {
+                        i += 1;
+                        continue;
+                    }
+                    let (pending_outlined, should_walk) =
+                        if let OxcVisitMode::ReplaceFns { replacements, outlined_after } =
+                            &mut self.mode
+                        {
+                            if let Some(decl_scope_id) = ox_declared_fn_scope_id(&stmts[i])
+                                && let Some((_, decls)) = outlined_after.remove(&decl_scope_id)
+                            {
+                                // A compiled FunctionDeclaration contains no nested compiled targets,
+                                // so only walk it when it also needs in-place replacement.
+                                let needs_replace = replacements.contains_key(&decl_scope_id);
+                                (Some(decls), needs_replace)
+                            } else {
+                                (None, true)
+                            }
+                        } else {
+                            (None, true)
+                        };
+                    if should_walk {
+                        oxc_ast_visit::walk_mut::walk_statement(self, &mut stmts[i]);
+                    }
+                    if let Some(decls) = pending_outlined {
+                        // Babel inserts each outlined function via `originalFn.insertAfter(...)`,
+                        // anchored at the same original node, so repeated insertions reverse the
+                        // emitted order. Splicing in reverse reproduces that in one shift.
+                        let count = decls.len();
+                        stmts.splice(i + 1..i + 1, decls.into_iter().rev());
+                        i += 1 + count;
+                    } else {
+                        i += 1;
+                    }
+                }
+                return;
+            }
+            OxcVisitMode::InsertBefore { .. } => {
+                let mut i = 0;
+                while i < stmts.len() {
+                    if self.is_done() {
+                        break;
+                    }
+                    if !self.span_filter.overlaps(stmts[i].span()) {
+                        i += 1;
+                        continue;
+                    }
+                    if let OxcVisitMode::InsertBefore { scope_id, decls } = &mut self.mode
+                        && ox_declares_fn_with_scope(&stmts[i], *scope_id)
+                    {
+                        stmts.splice(i..i, std::mem::take(decls));
+                        return;
+                    }
+                    oxc_ast_visit::walk_mut::walk_statement(self, &mut stmts[i]);
+                    i += 1;
+                }
+                return;
+            }
+            OxcVisitMode::FindOriginalFn { .. } => {
+                for stmt in stmts.iter_mut() {
+                    if self.is_done() {
+                        break;
+                    }
+                    if !self.span_filter.overlaps(stmt.span()) {
+                        continue;
+                    }
+                    oxc_ast_visit::walk_mut::walk_statement(self, stmt);
+                }
+                return;
+            }
+            OxcVisitMode::ReplaceWithGated { .. } => {}
         }
-        if !matches!(self.mode, OxcVisitMode::ReplaceWithGated { .. }) {
-            oxc_ast_visit::walk_mut::walk_statements(self, stmts);
-            return;
-        }
+
         let mut i = 0;
         while i < stmts.len() {
-            if matches!(self.mode, OxcVisitMode::ReplaceWithGated { done: true, .. }) {
+            if self.is_done() {
                 break;
+            }
+            if !self.span_filter.overlaps(stmts[i].span()) {
+                i += 1;
+                continue;
             }
             if self.try_replace_gated_statement(&mut stmts[i]) {
                 break;
             }
-            self.visit_statement(&mut stmts[i]);
+            oxc_ast_visit::walk_mut::walk_statement(self, &mut stmts[i]);
             i += 1;
         }
 
@@ -2799,12 +2961,12 @@ impl<'a> oxc_ast_visit::VisitMut<'a> for OxcVisitor<'a, '_> {
     }
 
     fn visit_expression(&mut self, expr: &mut Expression<'a>) {
+        if self.is_done() || !self.span_filter.overlaps(expr.span()) {
+            return;
+        }
         if let OxcVisitMode::ReplaceWithGated { scope_id, gating_expression, done, .. } =
             &mut self.mode
         {
-            if *done {
-                return;
-            }
             let matched = match expr {
                 Expression::FunctionExpression(f) => f.scope_id.get() == Some(*scope_id),
                 Expression::ArrowFunctionExpression(f) => f.scope_id.get() == Some(*scope_id),
@@ -2848,6 +3010,7 @@ fn ox_apply_gated_conditional<'a>(
 ) {
     let OxcReplacement {
         fn_scope_id: scope_id,
+        fn_span,
         original_kind,
         codegen_fn,
         gating,
@@ -2862,7 +3025,7 @@ fn ox_apply_gated_conditional<'a>(
 
     // Clone the original function (matched by its scope) as the fallback
     // expression BEFORE replacing it.
-    let original_expr = ox_clone_original_fn_as_expression(ast, program, scope_id);
+    let original_expr = ox_clone_original_fn_as_expression(ast, program, scope_id, fn_span);
     let original_expr = match original_expr {
         Some(e) => e,
         None => return,
@@ -2875,6 +3038,7 @@ fn ox_apply_gated_conditional<'a>(
             ast,
             program,
             scope_id,
+            fn_span,
             original_expr,
             compiled_expr,
             &gating_import.name,
@@ -2894,6 +3058,7 @@ fn ox_apply_gated_conditional<'a>(
 
     let mut visitor = OxcVisitor {
         ast,
+        span_filter: SpanFilter::from_single(fn_span),
         mode: OxcVisitMode::ReplaceWithGated {
             scope_id,
             gating_expression: &gating_expression,
@@ -2906,10 +3071,12 @@ fn ox_apply_gated_conditional<'a>(
 
 /// Preserve a hoisted declaration when gating a function referenced earlier.
 /// Mirrors upstream `insertAdditionalFunctionDeclaration` in Gating.ts.
+#[expect(clippy::too_many_arguments)]
 fn ox_apply_hoisted_gating<'a>(
     ast: &AstBuilder<'a>,
     program: &mut Program<'a>,
     scope_id: ScopeId,
+    fn_span: Span,
     original: Expression<'a>,
     compiled: Expression<'a>,
     gate: &str,
@@ -3000,8 +3167,11 @@ fn ox_apply_hoisted_gating<'a>(
         outlined: Vec::new(),
     };
     let replacements = FxHashMap::from_iter([(scope_id, wrapper)]);
-    let mut visitor =
-        OxcVisitor { ast, mode: OxcVisitMode::ReplaceFns { replacements, remaining: 1 } };
+    let mut visitor = OxcVisitor {
+        ast,
+        span_filter: SpanFilter::from_single(fn_span),
+        mode: OxcVisitMode::ReplaceFns { replacements, outlined_after: FxHashMap::default() },
+    };
     oxc_ast_visit::VisitMut::visit_program(&mut visitor, program);
     let decls = vec![
         Statement::FunctionDeclaration(compiled),
@@ -3010,7 +3180,8 @@ fn ox_apply_hoisted_gating<'a>(
     ];
     let mut visitor = OxcVisitor {
         ast,
-        mode: OxcVisitMode::InsertOutlinedAfter { scope_id, decls, before: true },
+        span_filter: SpanFilter::from_single(fn_span),
+        mode: OxcVisitMode::InsertBefore { scope_id, decls },
     };
     oxc_ast_visit::VisitMut::visit_program(&mut visitor, program);
 }
@@ -3025,12 +3196,16 @@ fn ox_clone_original_fn_as_expression<'a>(
     ast: &AstBuilder<'a>,
     program: &mut Program<'a>,
     scope_id: ScopeId,
+    fn_span: Span,
 ) -> Option<Expression<'a>> {
-    let mut finder =
-        OxcVisitor { ast, mode: OxcVisitMode::FindOriginalFn { scope_id, found: None } };
+    let mut finder = OxcVisitor {
+        ast,
+        span_filter: SpanFilter::from_single(fn_span),
+        mode: OxcVisitMode::FindOriginalFn { scope_id, found: None },
+    };
     oxc_ast_visit::VisitMut::visit_program(&mut finder, program);
     let OxcVisitMode::FindOriginalFn { found, .. } = finder.mode else { unreachable!() };
-    found.map(|e| e.clone_in_with_semantic_ids(ast.allocator()))
+    found
 }
 
 /// Substitute every compiled oxc function into the program in place and add the
@@ -3068,11 +3243,15 @@ fn ox_transform_program<'a>(
     let mut appended_outlined_decls: Vec<Statement<'a>> = Vec::new();
     let needs_memo_import = replacements.iter().any(|r| codegen_uses_memo_cache(&r.codegen_fn));
 
-    let mut replace_map: FxHashMap<ScopeId, CodegenFunction<'a>> = FxHashMap::default();
+    let mut replace_map: FxHashMap<ScopeId, CodegenFunction<'a>> =
+        FxHashMap::with_capacity_and_hasher(replacements.len(), Default::default());
+    let mut outlined_after: FxHashMap<ScopeId, (usize, Vec<Statement<'a>>)> = FxHashMap::default();
+    let mut target_spans: Vec<Span> = Vec::with_capacity(replacements.len());
     let mut gated_replacements = Vec::new();
 
-    for mut replacement in replacements {
+    for (order, mut replacement) in replacements.into_iter().enumerate() {
         let scope_id = replacement.fn_scope_id;
+        let fn_span = replacement.fn_span;
         let original_kind = replacement.original_kind;
         let mut sibling_outlined_decls: Vec<Statement<'a>> = Vec::new();
         let insert_as_sibling = original_kind == OriginalFnKind::FunctionDeclaration;
@@ -3086,29 +3265,44 @@ fn ox_transform_program<'a>(
             }
         }
 
-        // Insert outlined declarations while the original function and its scope id
-        // are still present in the program.
-        if !sibling_outlined_decls.is_empty() {
-            ox_insert_outlined_after(ast, program, scope_id, sibling_outlined_decls);
+        let has_sibling_outlined = !sibling_outlined_decls.is_empty();
+        if has_sibling_outlined {
+            outlined_after.insert(scope_id, (order, sibling_outlined_decls));
         }
 
         if replacement.gating.is_some() {
+            if has_sibling_outlined {
+                // Ensure the single ReplaceFns pass visits this FunctionDeclaration to
+                // insert its sibling outlined declarations while its scope id is intact.
+                target_spans.push(fn_span);
+            }
             gated_replacements.push(replacement);
         } else {
+            target_spans.push(fn_span);
             replace_map.insert(scope_id, replacement.codegen_fn);
         }
     }
 
-    // Substitute every non-gated compiled function into its original in a single
-    // program walk, each matched by its `scope_id` cell. In-place edits do not
-    // change `program.body`, so the outlined-decl insertion and gating below
-    // (which do restructure it) are unaffected by running first. Gated functions
-    // are replaced by a conditional in the loop below, not edited in place.
-    if !replace_map.is_empty() {
-        let mode =
-            OxcVisitMode::ReplaceFns { remaining: replace_map.len(), replacements: replace_map };
-        let mut visitor = OxcVisitor { ast, mode };
+    // Substitute every non-gated compiled function and insert all sibling outlined
+    // declarations in a single span-pruned program walk. Gated functions are
+    // replaced by a conditional in the loop below, not edited in place.
+    if !replace_map.is_empty() || !outlined_after.is_empty() {
+        let mode = OxcVisitMode::ReplaceFns { replacements: replace_map, outlined_after };
+        let mut visitor =
+            OxcVisitor { ast, span_filter: SpanFilter::from_spans(target_spans), mode };
         oxc_ast_visit::VisitMut::visit_program(&mut visitor, program);
+        // Any remaining `outlined_after` entries came from sloppy-mode annex-B
+        // positions (`if (c) function F() {}`) that do not sit directly in a
+        // statement list; degrade to appending at top level in original order.
+        let OxcVisitMode::ReplaceFns { outlined_after, .. } = visitor.mode else { unreachable!() };
+        if !outlined_after.is_empty() {
+            let mut leftovers: Vec<(usize, Vec<Statement<'a>>)> =
+                outlined_after.into_values().collect();
+            leftovers.sort_unstable_by_key(|(order, _)| *order);
+            for (_, decls) in leftovers {
+                program.body.extend(decls);
+            }
+        }
     }
 
     for replacement in gated_replacements {
@@ -3132,50 +3326,29 @@ fn codegen_uses_memo_cache(codegen_fn: &CodegenFunction<'_>) -> bool {
         || codegen_fn.outlined.iter().any(|outlined| codegen_uses_memo_cache(&outlined.func))
 }
 
-/// Insert outlined function declarations immediately after the statement that
-/// declares the function with scope `scope_id`, in whatever statement list
-/// that statement lives (program body, a function body, a nested block).
-/// Mirrors Babel's `originalFn.insertAfter(...)` for `FunctionDeclaration`
-/// originals, which inserts into the enclosing statement list at any nesting
-/// depth. Placement matters for correctness: an outlined function may reference
-/// bindings of the functions enclosing the original (free variables of the
-/// compiled function are plain loads/stores in its HIR, so outlining does not
-/// count them as context), and every name visible to the original is also
-/// visible at its sibling position — but not necessarily at module scope. The
-/// statement may be a bare `FunctionDeclaration` or one wrapped in an `export`.
-fn ox_insert_outlined_after<'a>(
-    ast: &AstBuilder<'a>,
-    program: &mut Program<'a>,
-    scope_id: ScopeId,
-    outlined_decls: Vec<Statement<'a>>,
-) {
-    let mut visitor = OxcVisitor {
-        ast,
-        mode: OxcVisitMode::InsertOutlinedAfter { scope_id, decls: outlined_decls, before: false },
-    };
-    oxc_ast_visit::VisitMut::visit_program(&mut visitor, program);
-    let OxcVisitMode::InsertOutlinedAfter { decls, .. } = visitor.mode else { unreachable!() };
-    // A `FunctionDeclaration` sits directly in a statement list everywhere in
-    // module code, so the walk finds it; the exception is sloppy-mode annex-B
-    // positions (`if (c) function F() {}`), where we degrade to appending at
-    // the top level rather than dropping the functions.
-    program.body.extend(decls);
+/// If `stmt` declares a `FunctionDeclaration` (bare, `export`-wrapped, or
+/// `export default`), return its semantic `ScopeId`.
+#[inline]
+fn ox_declared_fn_scope_id(stmt: &Statement<'_>) -> Option<ScopeId> {
+    match stmt {
+        Statement::FunctionDeclaration(f) => f.scope_id.get(),
+        Statement::ExportDeclaration(e) => match &e.declaration {
+            Declaration::FunctionDeclaration(f) => f.scope_id.get(),
+            _ => None,
+        },
+        Statement::ExportDefaultDeclaration(e) => match &e.declaration {
+            ExportDefaultDeclarationKind::FunctionDeclaration(f) => f.scope_id.get(),
+            _ => None,
+        },
+        _ => None,
+    }
 }
 
 /// Whether `stmt` declares the function with scope `scope_id` — a bare
 /// `FunctionDeclaration` or one wrapped in an `export` / `export default`.
+#[inline]
 fn ox_declares_fn_with_scope(stmt: &Statement<'_>, scope_id: ScopeId) -> bool {
-    let is_target = |f: &Function<'_>| -> bool { f.scope_id.get() == Some(scope_id) };
-    match stmt {
-        Statement::FunctionDeclaration(f) => is_target(f),
-        Statement::ExportDeclaration(e) => {
-            matches!(&e.declaration, Declaration::FunctionDeclaration(f) if is_target(f))
-        }
-        Statement::ExportDefaultDeclaration(e) => {
-            matches!(&e.declaration, ExportDefaultDeclarationKind::FunctionDeclaration(f) if is_target(f))
-        }
-        _ => false,
-    }
+    ox_declared_fn_scope_id(stmt) == Some(scope_id)
 }
 
 /// Insert import declarations into the oxc program. Mirrors `add_imports_to_program`
@@ -3192,12 +3365,13 @@ fn ox_add_imports_to_program<'a>(
     }
     let imports = context.imports();
 
-    // Existing non-namespaced value imports, by module name.
+    // Existing non-namespaced value imports matching pending modules.
     let mut existing_import_indices: FxHashMap<&str, usize> = FxHashMap::default();
     for (idx, stmt) in program.body.iter().enumerate() {
         if let Statement::ImportDeclaration(import) = stmt
             && ox_is_non_namespaced_import(import)
             && let Some(source) = import.source.value.as_str()
+            && imports.contains_key(source)
         {
             existing_import_indices.entry(source).or_insert(idx);
         }
@@ -3285,7 +3459,8 @@ fn ox_add_imports_to_program<'a>(
     }
 
     if !new_stmts.is_empty() {
-        let old_body = std::mem::replace(&mut program.body, ArenaVec::new_in(ast));
+        let cap = new_stmts.len() + program.body.len();
+        let old_body = std::mem::replace(&mut program.body, ArenaVec::with_capacity_in(cap, ast));
         program.body.extend(new_stmts);
         program.body.extend(old_body);
     }
@@ -3541,6 +3716,11 @@ pub fn compile_program<'a, const EMIT: bool>(
             };
             OxcReplacement {
                 fn_scope_id: cf.source.fn_scope_id,
+                fn_span: cf
+                    .source
+                    .fn_start
+                    .zip(cf.source.fn_end)
+                    .map_or(SPAN, |(start, end)| Span::new(start, end)),
                 original_kind: cf.source.original_kind,
                 codegen_fn: cf.codegen_fn,
                 gating,
