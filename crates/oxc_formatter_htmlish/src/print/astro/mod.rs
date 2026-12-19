@@ -172,7 +172,7 @@ pub fn write_frontmatter<'a>(
         }
         // As written where JS cannot parse it: its fences bound it
         if let Ok(Some(ir)) =
-            dispatch_js("tsx", code, None, None, &[source_run(0, frontmatter.code)], f)
+            dispatch_js(t.code_language(), code, None, None, &[source_run(0, frontmatter.code)], f)
         {
             write!(f, ["---", hard_line_break(), format_ir(ir), hard_line_break(), "---"]);
             return;
@@ -218,6 +218,23 @@ impl<'a> JsText<'a> {
     pub fn copy(&mut self, span: Span) {
         self.runs.push(source_run(self.code.len(), span));
         self.push(span.slice(self.source));
+    }
+
+    /// Writes the code `code` of Astro expression `id` but its markup chunks, which `chunk` writes in their places.
+    pub fn copy_code(
+        &mut self,
+        t: &Tree<'a>,
+        id: NodeId,
+        code: Span,
+        mut chunk: impl FnMut(&mut Self, NodeId),
+    ) {
+        let mut at = code.start;
+        for id in t.chunks(id) {
+            self.copy(Span::new(at, t[id].span.start));
+            chunk(self, id);
+            at = t[id].span.end;
+        }
+        self.copy(Span::new(at, code.end));
     }
 
     /// Marks where source offset `at` is in the code: a node this writes otherwise starts or ends there.
@@ -292,7 +309,8 @@ impl<'a> JsText<'a> {
             masked: masked.into_arena_slice(),
             parts: parts.into_arena_slice(),
         };
-        dispatch_js("tsx", code.into_str(), Some(&part), Some(preformatted), runs, f)
+        let language = f.context().tree().code_language();
+        dispatch_js(language, code.into_str(), Some(&part), Some(preformatted), runs, f)
     }
 }
 
@@ -311,7 +329,7 @@ pub fn write_expression<'a>(
     let hugs_tags = position == AstroExpressionPosition::Child
         && !expression.spread
         && expression.kind != AstroExpressionKind::Empty
-        && t.hugged_child(t.parent(id)) == Some(id);
+        && t.is_hugged(id);
     // Markup up to the `}` (`{<a/> && b}`), which Astro reads as children, its chunk's;
     // after a comment, laid out by JS as a container's, the chunk a hole (`format_expression`), as a line comment needs its line
     if expression.kind == AstroExpressionKind::Markup
@@ -409,11 +427,10 @@ fn format_expression<'a>(
     f: &mut HtmlishFormatter<'_, 'a>,
 ) -> Result<Option<ArenaVec<'a, FormatElement<'a>>>, OxcDiagnostic> {
     let source = t.source();
-    let mut chunks = t.chunks(id).peekable();
     // No markup: the code as written, no copy
-    if chunks.peek().is_none() {
+    if t.chunks(id).next().is_none() {
         return dispatch_js(
-            "tsx",
+            t.code_language(),
             code.slice(source),
             Some(&part),
             None,
@@ -422,14 +439,10 @@ fn format_expression<'a>(
         );
     }
     let mut js = JsText::new(source, f.allocator());
-    let mut at = code.start;
-    for chunk in chunks {
-        js.copy(Span::new(at, t[chunk].span.start));
+    js.copy_code(t, id, code, |js, chunk| {
         let ir = markup_ir(f, |f| write_chunk(t, chunk, f));
         js.hole(ir, t[chunk].span, false);
-        at = t[chunk].span.end;
-    }
-    js.copy(Span::new(at, code.end));
+    });
     js.dispatch(part, f)
 }
 

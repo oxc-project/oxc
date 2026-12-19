@@ -1,11 +1,12 @@
-//! A Svelte component's root sections printed apart from the markup (`svelteSortOrder`):
-//! taken out of the root's flow before it is read, as the compiler reads them apart,
-//! so the markup left reads as one flow, its texts around a part joined.
+//! Svelte's compiler reads of the markup, for the shared builder:
+//! the root's sections printed apart from the markup (`svelteSortOrder`), taken out of the root's flow before it is read,
+//! as the compiler reads them apart, so the markup left reads as one flow, its texts around a part joined;
+//! and the whitespace it trims at a fragment's edge (`clean_nodes`).
 
 use oxc_allocator::{ArenaVec, StringBuilder};
 use oxc_htmlish_parser::{
     Span,
-    ast::{NodeId, NodeKind, Root},
+    ast::{ElementKind, NodeId, NodeKind, Root, SvelteBlockKind},
 };
 
 use super::{Builder, is_whitespace_text, next_child};
@@ -172,4 +173,43 @@ fn hole(source: &str, root: &Root<'_>, run: &[NodeId]) -> Hole {
         .chain(std::iter::once(Span::new(end, after)));
     let kept = gaps.rev().find(|gap| gap.start < gap.end).unwrap_or(Span::new(end, end));
     Hole { taken: Span::new(start, end), kept }
+}
+
+impl Builder<'_> {
+    /// Svelte's compiler trims the whitespace on that side of `id`, a child of `parent_id` (`DialectRules::fragment_edges_trimmed`):
+    /// it is at its fragment's edge, nothing but what the compiler takes out of the fragment between
+    /// (a comment, `{@const}`, `<svelte:head>`, a snippet, a root `<script>` / `<style>`; not a hidden element or an empty block, which stay in it).
+    /// Not where the run passes `id` to `flow_item` past it (an empty block, a hidden element): part of it is between them,
+    /// unless the compiler takes `id` out of the fragment too (`{@const}` at the edge).
+    pub(super) fn trims_edge(
+        &self,
+        id: NodeId,
+        flow_item: NodeId,
+        parent_id: NodeId,
+        leading: bool,
+    ) -> bool {
+        let t = &self.tree;
+        let hoisted = |n: NodeId| match t.kind(n) {
+            NodeKind::Comment(_) => true,
+            NodeKind::SvelteTag(_) => t.is_svelte_hidden_tag(n),
+            NodeKind::SvelteBlock(block) => block.kind == SvelteBlockKind::Snippet,
+            // What renders nothing where it is written (`svelte:head`, `svelte:window`, …, a root `<script>` / `<style>`)
+            NodeKind::Element(_) => {
+                matches!(t.element_kind(n), ElementKind::SvelteRootMeta | ElementKind::RootBlock)
+            }
+            _ => false,
+        };
+        if !t.rules.fragment_edges_trimmed
+            || t[parent_id].keeps_fragment_edges
+            // `flow_item` is past `id`, not `id` or in it (a block's content)
+            || (!hoisted(id)
+                && std::iter::successors(Some(flow_item), |&n| t.root[n].parent)
+                    .take_while(|&n| n != parent_id)
+                    .all(|n| n != id))
+        {
+            return false;
+        }
+        let step = |n: NodeId| if leading { t[n].prev } else { t[n].next };
+        std::iter::successors(step(id), |&n| step(n)).all(hoisted)
+    }
 }
