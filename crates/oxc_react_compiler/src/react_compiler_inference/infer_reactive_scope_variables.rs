@@ -352,6 +352,28 @@ pub(crate) fn find_disjoint_mutable_values(
                     // Ensure method property is in the same scope as the call
                     operands.push(property.identifier);
                 }
+                InstructionValue::FunctionExpression { lowered_func, .. }
+                | InstructionValue::ObjectMethod { lowered_func, .. } => {
+                    // Unlike the TS implementation, a `useMemo` callback that declares a
+                    // context variable keeps its own scope (see DropManualMemoization)
+                    // and is not inlined, so it survives as a `FunctionExpression`
+                    // instruction whose operands are its captured values. The callback
+                    // runs during render, so its captures behave like the reads of the
+                    // corresponding inlined code: they neither mutate together with the
+                    // callback value nor inherit its reactivity. Grouping a stable
+                    // captured value such as a `useRef` ref with the reactive memo
+                    // result would otherwise report it as a missing memoization
+                    // dependency.
+                    if !env.functions[lowered_func.func].preserve_memo_callback_scope {
+                        let all_operands = each_instruction_value_operand(&instr.value, env);
+                        for op_id in &all_operands {
+                            let op_range = &env.identifiers[*op_id].mutable_range;
+                            if op_range.contains(instr.id) && op_range.start > 0 {
+                                operands.push(*op_id);
+                            }
+                        }
+                    }
+                }
                 _ => {
                     // For all other instructions: include mutable operands
                     let all_operands = each_instruction_value_operand(&instr.value, env);

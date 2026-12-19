@@ -173,6 +173,14 @@ export const runtimeExclusions = new Map([
     "Analysis-only fixture references undefined helpers: log",
   ],
   [
+    "exhaustive-deps/use-memo-ref-captured-with-hoisted-context.js",
+    "Intentionally yields PreserveManualMemo: the manual useMemo returns closures capturing a ref",
+  ],
+  [
+    "exhaustive-deps/use-memo-ref-captured-with-reassigned-context.js",
+    "Intentionally yields PreserveManualMemo: the manual useMemo returns closures capturing a ref",
+  ],
+  [
     "fbt/fbt-params-complex-param-value.js",
     "Analysis-only fixture references undefined helpers: capitalize",
   ],
