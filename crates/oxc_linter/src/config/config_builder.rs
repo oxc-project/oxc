@@ -580,10 +580,24 @@ impl ConfigStoreBuilder {
             return Ok(());
         }
 
+        // The normalized package name, if the specifier is a package name (not a relative path,
+        // an absolute path, or a `#` subpath import).
+        let package_plugin_name = if let Some(pkg) = resolved.package_json()
+            && let Some(package_name) = pkg.name()
+            && !plugin_specifier.starts_with('#')
+            && matches!(
+                Path::new(plugin_specifier).components().next(),
+                Some(PathComponent::Normal(_))
+            ) {
+            Some(normalize_plugin_name(package_name).into_owned())
+        } else {
+            None
+        };
+
         // Get plugin name.
         // Use alias if provided.
         // Otherwise use package name if the specifier is not relative, and normalize it.
-        let plugin_name = if let Some(alias_name) = alias {
+        let (plugin_name, canonical_fallback) = if let Some(alias_name) = alias {
             // Check that the alias is valid - does not start with common plugin package prefixes.
             if !is_normal_plugin_name(alias_name) {
                 return Err(ConfigBuilderError::PluginLoadFailed {
@@ -594,17 +608,9 @@ impl ConfigStoreBuilder {
                     ),
                 });
             }
-            Some(alias_name.to_string())
-        } else if let Some(pkg) = resolved.package_json()
-            && let Some(package_name) = pkg.name()
-            && !matches!(
-                Path::new(plugin_specifier).components().next(),
-                Some(PathComponent::CurDir | PathComponent::ParentDir)
-            )
-        {
-            Some(normalize_plugin_name(package_name).into_owned())
+            (Some(alias_name.to_string()), package_plugin_name)
         } else {
-            None
+            (package_plugin_name, None)
         };
 
         if let Some(plugin_name) = &plugin_name
@@ -630,11 +636,22 @@ impl ConfigStoreBuilder {
             error,
         })?;
         let plugin_name = result.name;
+        // For an aliased plugin, the plugin's own name for disable directives: its normalized
+        // `meta.name`, or else its normalized package name.
+        let canonical_name = if alias.is_some() {
+            result
+                .meta_name
+                .filter(|name| crate::external_plugin_store::is_valid_directive_plugin_name(name))
+                .or(canonical_fallback)
+        } else {
+            None
+        };
 
         if LintPlugins::try_from(plugin_name.as_str()).is_err() {
             external_plugin_store.register_plugin(
                 plugin_path,
                 plugin_name,
+                canonical_name,
                 result.offset,
                 result.rule_names,
             );
@@ -767,6 +784,10 @@ impl Display for ConfigBuilderError {
                      Then reference rules using your alias:\n\
                      \n\
                      \"rules\": {{\n  \"{plugin_name}-js/rule-name\": \"error\"\n}}\n\
+                     \n\
+                     Disable comments can name the rules with the alias or with the plugin's own name.\n\
+                     If the plugin's own name is '{plugin_name}', then `// eslint-disable-next-line {plugin_name}/rule-name`\n\
+                     also disables '{plugin_name}-js/rule-name'.\n\
                      \n\
                      See: https://oxc.rs/docs/guide/usage/linter/js-plugins.html",
                 )?;
