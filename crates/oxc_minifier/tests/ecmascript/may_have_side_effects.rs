@@ -1561,8 +1561,7 @@ fn test_proxy_sensitive_object_methods() {
     test("Object.create({}, {})", true);
 }
 
-/// Known-pure global functions/methods that nonetheless *throw* for some arguments,
-/// so the call is not side-effect-free and must not be dropped.
+/// Calls to otherwise pure built-ins can throw for missing or invalid arguments.
 #[test]
 fn test_throwing_global_calls() {
     // Tier 1: missing/invalid required argument always throws a TypeError.
@@ -1595,8 +1594,7 @@ fn test_throwing_global_calls() {
     test("String.fromCharCode(-1)", false);
     test("String.fromCharCode(1.5)", false);
 
-    // Tier 3: `ToNumber` throws on BigInt or Symbol. An imported value can
-    // have either type before linking (rolldown/rolldown#12435).
+    // Before linking, `x` could be an imported BigInt (rolldown/rolldown#12435).
     test("String.fromCharCode(x)", true);
     test("String.fromCharCode(65, x)", true);
     test("String.fromCharCode(...[x])", true);
@@ -1615,13 +1613,13 @@ fn test_throwing_global_calls() {
     test("String.fromCodePoint(10n)", true);
     test("isNaN(10n)", true);
     test("isFinite(10n)", true);
-    // Extra arguments are evaluated but not coerced.
+
     test("Math.abs(1, x)", false);
     test("Math.pow(1, 2, x)", false);
     test("Math.random(x)", false);
     test("isNaN(1, x)", false);
     test("Math.abs(1, effect())", true);
-    // Known safe arguments remain droppable.
+
     test("String.fromCharCode(65, '66', null)", false);
     test("String.fromCharCode(typeof x)", false);
     test("Math.abs(1)", false);

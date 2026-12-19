@@ -661,7 +661,6 @@ impl<'a> MayHaveSideEffects<'a> for CallExpression<'a> {
                 return true;
             }
             let object = object.name.as_str();
-            // Only arguments consumed by the method undergo `ToNumber`.
             let numeric_args = match (object, name) {
                 ("Math", "random") => 0,
                 ("Math", "max" | "min" | "hypot")

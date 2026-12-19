@@ -222,8 +222,7 @@ fn first_arg_may_be_symbol<'a>(args: &[Argument<'a>], ctx: &impl GlobalContext<'
     })
 }
 
-/// `ToNumber` throws on BigInt and Symbol. An unknown argument (e.g. an
-/// import before linking) could be either, even if reading it has no effects.
+/// Returns true only if `ToPrimitive` rules out both BigInt and Symbol.
 pub(super) fn can_coerce_to_number<'a>(arg: &Argument<'a>, ctx: &impl GlobalContext<'a>) -> bool {
     arg.as_expression()
         .is_some_and(|expr| expr.to_primitive(ctx).is_symbol_or_bigint() == Some(false))
