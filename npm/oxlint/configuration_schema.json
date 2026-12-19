@@ -20103,10 +20103,10 @@
       "type": "object",
       "properties": {
         "typecheck": {
-          "description": "Whether to enable typecheck mode for Vitest rules.\nWhen enabled, some rules will skip certain checks for describe blocks\nto accommodate TypeScript type checking scenarios.",
+          "description": "Whether to enable typecheck mode for Vitest rules.\n\nIn the upstream plugin this makes rules consult TypeScript type\ninformation. Oxlint does not run a type checker, so the rules\napproximate the setting:\n\n- `valid-title` still reports `it`/`test` titles that are not string\nliterals, but it cannot accept function-, class- or string-typed\ntitles. For `describe` blocks it skips the must-be-a-string check,\nwhile the other title checks (empty title, leading or trailing\nspaces, duplicate prefix, `disallowedWords`, `mustMatch` and\n`mustNotMatch`) still run.\n- `prefer-describe-function-title` skips its check for string titles\nentirely, because it cannot tell whether an imported name refers to\na function or class.",
           "default": false,
           "type": "boolean",
-          "markdownDescription": "Whether to enable typecheck mode for Vitest rules.\nWhen enabled, some rules will skip certain checks for describe blocks\nto accommodate TypeScript type checking scenarios."
+          "markdownDescription": "Whether to enable typecheck mode for Vitest rules.\n\nIn the upstream plugin this makes rules consult TypeScript type\ninformation. Oxlint does not run a type checker, so the rules\napproximate the setting:\n\n- `valid-title` still reports `it`/`test` titles that are not string\nliterals, but it cannot accept function-, class- or string-typed\ntitles. For `describe` blocks it skips the must-be-a-string check,\nwhile the other title checks (empty title, leading or trailing\nspaces, duplicate prefix, `disallowedWords`, `mustMatch` and\n`mustNotMatch`) still run.\n- `prefer-describe-function-title` skips its check for string titles\nentirely, because it cannot tell whether an imported name refers to\na function or class."
         }
       },
       "markdownDescription": "Configure Vitest plugin rules.\n\nSee [eslint-plugin-vitest](https://github.com/vitest-dev/eslint-plugin-vitest)'s\nconfiguration for a full reference."
