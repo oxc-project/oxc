@@ -1,6 +1,6 @@
 //! Generator for raw transfer deserializer.
 
-use std::{borrow::Cow, fmt::Debug, mem};
+use std::{borrow::Cow, cmp::max, fmt::Debug, mem};
 
 use cow_utils::CowUtils;
 use lazy_regex::{Captures, Lazy, Regex, lazy_regex, regex::Replacer};
@@ -1169,7 +1169,7 @@ fn generate_enum(
     }
 
     // Inlined at call sites as a lookup in `ENUM_PAYLOADS`
-    if enum_payloads.offset(enum_def).is_some() {
+    if enum_payloads.get(enum_def).is_some() {
         return;
     }
 
@@ -1288,21 +1288,24 @@ static PRIMITIVE_LITERAL_REGEX: Lazy<Regex> = lazy_regex!(
 ///
 /// Discriminants which have no variant (or whose variant is skipped) get `null`.
 ///
+/// `Option`s of these enums are deserialized the same way. The enum's range includes a `null`
+/// slot for `None`. See [`FieldlessEnum::option_mask`].
+///
 /// Fieldless enums which have a converter, or a variant with a converter whose `raw_deser`
 /// is not a primitive literal (see [`PRIMITIVE_LITERAL_REGEX`]), are not included.
 /// They get a deserializer function containing a `switch`, like enums with fields.
 struct FieldlessEnums {
     /// Contents of `ENUM_PAYLOADS` array (JS expressions)
     values: Vec<String>,
-    /// Offset of each enum's range in `ENUM_PAYLOADS`, keyed by the enum's `TypeId`
-    offsets: FxHashMap<TypeId, usize>,
+    /// Enums in `ENUM_PAYLOADS`, keyed by the enum's `TypeId`
+    enums: FxHashMap<TypeId, FieldlessEnum>,
 }
 
 impl FieldlessEnums {
     /// Collect values of fieldless enums' variants.
     fn new(estree_derive_id: DeriveId, schema: &Schema) -> Self {
         let mut values = vec![];
-        let mut offsets = FxHashMap::default();
+        let mut enums = FxHashMap::default();
 
         for enum_def in schema.enums() {
             if !enum_def.is_fieldless()
@@ -1319,23 +1322,86 @@ impl FieldlessEnums {
             else {
                 continue;
             };
+            let mut len = max_discriminant + 1;
+
+            // If `Option<Enum>` exists, add a slot for `None` to the enum's range.
+            // `None` is represented by a value which no variant uses (the niche).
+            // Find the smallest mask (`2^n - 1`) which covers all discriminants, and maps
+            // that value to a slot no variant uses, and extend the range to include that slot.
+            // If the `None` value is already within that range, the mask isn't needed
+            // (e.g. discriminants 0, 1, `None` value 2).
+            let mut option_mask = None;
+            if enum_def.containers.option_id.is_some() {
+                let niche = enum_def.layout_64().niche.as_ref().unwrap();
+                let none_value = usize::try_from(niche.value()).unwrap();
+
+                let mut mask = len.next_power_of_two() - 1;
+                let mut none_value_masked;
+                loop {
+                    none_value_masked = none_value & mask;
+                    if !enum_values
+                        .iter()
+                        .any(|&(discriminant, _)| discriminant == none_value_masked)
+                    {
+                        break;
+                    }
+                    mask = mask * 2 + 1;
+                }
+
+                len = max(len, none_value_masked + 1);
+                if none_value > mask {
+                    option_mask = Some(mask);
+                }
+            }
 
             let offset = values.len();
-            values.resize(offset + max_discriminant + 1, "null".to_string());
+            values.resize(offset + len, "null".to_string());
             for (discriminant, value) in enum_values {
                 values[offset + discriminant] = value;
             }
-            offsets.insert(enum_def.id, offset);
+            enums.insert(enum_def.id, FieldlessEnum { offset, option_mask });
         }
 
-        Self { values, offsets }
+        Self { values, enums }
     }
 
-    /// Get offset of enum's range in `ENUM_PAYLOADS`.
+    /// Get details of a fieldless enum in `ENUM_PAYLOADS`.
     ///
     /// Returns `None` if enum is not in `ENUM_PAYLOADS`.
-    fn offset(&self, enum_def: &EnumDef) -> Option<usize> {
-        self.offsets.get(&enum_def.id).copied()
+    fn get(&self, enum_def: &EnumDef) -> Option<FieldlessEnum> {
+        self.enums.get(&enum_def.id).copied()
+    }
+
+    /// Get details of the fieldless enum in `ENUM_PAYLOADS` which an `Option` contains.
+    ///
+    /// Returns `None` if `Option` does not contain an enum which is in `ENUM_PAYLOADS`.
+    fn get_option_inner(&self, option_def: &OptionDef, schema: &Schema) -> Option<FieldlessEnum> {
+        self.get(option_def.inner_type(schema).as_enum()?)
+    }
+}
+
+/// A fieldless enum in `ENUM_PAYLOADS`.
+#[derive(Clone, Copy)]
+struct FieldlessEnum {
+    /// Offset of enum's range in `ENUM_PAYLOADS`
+    offset: usize,
+    /// Mask applied to discriminant when deserializing `Option<Enum>`, to map `None` to a `null`
+    /// slot in enum's range. `None` if no mask is required.
+    option_mask: Option<usize>,
+}
+
+impl FieldlessEnum {
+    /// Generate expression which looks up the value for discriminant at `pos` in `ENUM_PAYLOADS`,
+    /// applying `mask` to discriminant first, if provided.
+    fn lookup_expr(self, pos: PosExpr<'_>, mask: Option<usize>) -> String {
+        let mut index = format!("STATE.uint8[{}]", pos.pos());
+        if let Some(mask) = mask {
+            index = format!("({index} & {mask})");
+        }
+        if self.offset != 0 {
+            write_it!(index, " + {}", self.offset);
+        }
+        format!("ENUM_PAYLOADS[{index}]")
     }
 }
 
@@ -1607,6 +1673,11 @@ fn generate_option(
         return;
     }
 
+    // Inlined at call sites as a lookup in `ENUM_PAYLOADS`
+    if enum_payloads.get_option_inner(option_def, schema).is_some() {
+        return;
+    }
+
     let fn_name = option_def.deser_name(schema);
 
     let (none_condition, payload_offset) =
@@ -1812,7 +1883,8 @@ fn is_inlined_type(type_def: &TypeDef, enum_payloads: &FieldlessEnums, schema: &
         TypeDef::Primitive(primitive_def) => {
             InlinedPrimitive::from_def(primitive_def, schema).is_some()
         }
-        TypeDef::Enum(enum_def) => enum_payloads.offset(enum_def).is_some(),
+        TypeDef::Enum(enum_def) => enum_payloads.get(enum_def).is_some(),
+        TypeDef::Option(option_def) => enum_payloads.get_option_inner(option_def, schema).is_some(),
         TypeDef::Box(_) | TypeDef::Pointer(_) => true,
         TypeDef::Cell(cell_def) => {
             is_inlined_type(cell_def.inner_type(schema), enum_payloads, schema)
@@ -1823,14 +1895,14 @@ fn is_inlined_type(type_def: &TypeDef, enum_payloads: &FieldlessEnums, schema: &
 
 /// Generate a JS expression to deserialize `type_def` at `pos`.
 ///
-/// Trivial types (`bool`, `u8`, `u32`, `i32`, `f64`, fieldless enums in `ENUM_PAYLOADS`,
-/// `Box`, `Pointer`, and `Cell` wrappers around them) are deserialized inline.
+/// Trivial types (`bool`, `u8`, `u32`, `i32`, `f64`, fieldless enums in `ENUM_PAYLOADS` and
+/// `Option`s of them, `Box`, `Pointer`, and `Cell` wrappers around them) are deserialized inline.
 /// Other types call a dedicated deserializer function.
 ///
 /// Also returns where the value should be calculated if it's a struct field:
 ///
 /// - `Inline`: Values read directly from the buffer, without a function call. Only `bool`, `u8`,
-///   `u32`, `i32`, `f64`, and fieldless enums in `ENUM_PAYLOADS`
+///   `u32`, `i32`, `f64`, fieldless enums in `ENUM_PAYLOADS` and `Option`s of them
 ///   (and `Box`, `Pointer` and `Cell` wrappers around them).
 /// - `After`: Strings, and types containing them (e.g. `Option<Str>`).
 /// - `Before`: Other values which can't contain a node.
@@ -1863,13 +1935,13 @@ fn generate_deser_expr(
             };
             (expr, StructFieldPosition::Inline)
         }
-        TypeDef::Enum(enum_def) if let Some(offset) = enum_payloads.offset(enum_def) => {
-            let discriminant = format!("STATE.uint8[{}]", pos.pos());
-            let expr = if offset == 0 {
-                format!("ENUM_PAYLOADS[{discriminant}]")
-            } else {
-                format!("ENUM_PAYLOADS[{discriminant} + {offset}]")
-            };
+        TypeDef::Enum(enum_def) if let Some(fieldless_enum) = enum_payloads.get(enum_def) => {
+            (fieldless_enum.lookup_expr(pos, None), StructFieldPosition::Inline)
+        }
+        TypeDef::Option(option_def)
+            if let Some(fieldless_enum) = enum_payloads.get_option_inner(option_def, schema) =>
+        {
+            let expr = fieldless_enum.lookup_expr(pos, fieldless_enum.option_mask);
             (expr, StructFieldPosition::Inline)
         }
         TypeDef::Cell(cell_def) if is_inlined_type(type_def, enum_payloads, schema) => {

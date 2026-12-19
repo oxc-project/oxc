@@ -102,12 +102,14 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
     "TSAbstractAccessorProperty",
     "source",
     "defer",
+    null,
     "keyof",
     "unique",
     "readonly",
     "private",
     "protected",
     "public",
+    null,
     "method",
     "get",
     "set",
@@ -116,6 +118,7 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
     true,
     "+",
     "-",
+    null,
     "value",
     "type",
     "Line",
@@ -189,7 +192,7 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
       program = {
         type: "Program",
         body: null,
-        sourceType: ENUM_PAYLOADS[STATE.uint8[pos + 145] + 51],
+        sourceType: ENUM_PAYLOADS[STATE.uint8[pos + 145] + 54],
         hashbang: null,
         start,
         end,
@@ -989,7 +992,7 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
       pos32 = pos >> 2,
       node = {
         type: "UpdateExpression",
-        operator: ENUM_PAYLOADS[uint8[pos + 12] + 103],
+        operator: ENUM_PAYLOADS[uint8[pos + 12] + 106],
         prefix: uint8[pos + 13] !== 0,
         argument: null,
         start: int32[pos32],
@@ -1003,7 +1006,7 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
       pos32 = pos >> 2,
       node = {
         type: "UnaryExpression",
-        operator: ENUM_PAYLOADS[STATE.uint8[pos + 12] + 96],
+        operator: ENUM_PAYLOADS[STATE.uint8[pos + 12] + 99],
         argument: null,
         prefix: true,
         start: int32[pos32],
@@ -1018,7 +1021,7 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
       node = {
         type: "BinaryExpression",
         left: null,
-        operator: ENUM_PAYLOADS[STATE.uint8[pos + 12] + 71],
+        operator: ENUM_PAYLOADS[STATE.uint8[pos + 12] + 74],
         right: null,
         start: int32[pos32],
         end: int32[pos32 + 1],
@@ -1048,7 +1051,7 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
       node = {
         type: "LogicalExpression",
         left: null,
-        operator: ENUM_PAYLOADS[STATE.uint8[pos + 12] + 93],
+        operator: ENUM_PAYLOADS[STATE.uint8[pos + 12] + 96],
         right: null,
         start: int32[pos32],
         end: int32[pos32 + 1],
@@ -1078,7 +1081,7 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
       pos32 = pos >> 2,
       node = {
         type: "AssignmentExpression",
-        operator: ENUM_PAYLOADS[STATE.uint8[pos + 12] + 55],
+        operator: ENUM_PAYLOADS[STATE.uint8[pos + 12] + 58],
         left: null,
         right: null,
         start: int32[pos32],
@@ -2192,7 +2195,7 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
       paramTypeAnnotation,
       paramEnd,
       hasInitializer = int32[pos32 + 16] !== 0;
-    accessibility = deserializeOptionTSAccessibility(pos + 13);
+    accessibility = ENUM_PAYLOADS[(uint8[pos + 13] & 3) + 34];
     readonly = uint8[pos + 14] !== 0;
     override = uint8[pos + 15] !== 0;
     if (accessibility === null && !readonly && !override) {
@@ -2485,7 +2488,6 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
   deserializeMethodDefinition = (pos) => {
     var { uint8, int32 } = STATE,
       pos32 = pos >> 2,
-      accessibility = deserializeOptionTSAccessibility(pos + 65),
       node = {
         type: ENUM_PAYLOADS[uint8[pos + 12] + 18],
         decorators: null,
@@ -2496,7 +2498,7 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         static: uint8[pos + 14] !== 0,
         override: uint8[pos + 15] !== 0,
         optional: uint8[pos + 64] !== 0,
-        accessibility,
+        accessibility: ENUM_PAYLOADS[(uint8[pos + 65] & 3) + 34],
         start: int32[pos32],
         end: int32[pos32 + 1],
       };
@@ -2508,7 +2510,6 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
   deserializePropertyDefinition = (pos) => {
     var { uint8, int32 } = STATE,
       pos32 = pos >> 2,
-      accessibility = deserializeOptionTSAccessibility(pos + 83),
       node = {
         type: ENUM_PAYLOADS[uint8[pos + 12] + 20],
         decorators: null,
@@ -2522,7 +2523,7 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         optional: uint8[pos + 80] !== 0,
         definite: uint8[pos + 81] !== 0,
         readonly: uint8[pos + 82] !== 0,
-        accessibility,
+        accessibility: ENUM_PAYLOADS[(uint8[pos + 83] & 3) + 34],
         start: int32[pos32],
         end: int32[pos32 + 1],
       };
@@ -2564,7 +2565,6 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
   deserializeAccessorProperty = (pos) => {
     var { uint8, int32 } = STATE,
       pos32 = pos >> 2,
-      accessibility = deserializeOptionTSAccessibility(pos + 80),
       node = {
         type: ENUM_PAYLOADS[uint8[pos + 12] + 26],
         decorators: null,
@@ -2575,7 +2575,7 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         static: uint8[pos + 13] !== 0,
         override: uint8[pos + 14] !== 0,
         definite: uint8[pos + 15] !== 0,
-        accessibility,
+        accessibility: ENUM_PAYLOADS[(uint8[pos + 80] & 3) + 34],
         declare: false,
         optional: false,
         readonly: false,
@@ -2591,12 +2591,11 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
   deserializeImportExpression = (pos) => {
     var { int32 } = STATE,
       pos32 = pos >> 2,
-      phase = deserializeOptionImportPhase(pos + 12),
       node = {
         type: "ImportExpression",
         source: null,
         options: null,
-        phase,
+        phase: ENUM_PAYLOADS[STATE.uint8[pos + 12] + 28],
         start: int32[pos32],
         end: int32[pos32 + 1],
       };
@@ -2605,16 +2604,15 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
     return node;
   },
   deserializeImportDeclaration = (pos) => {
-    var { int32 } = STATE,
+    var { uint8, int32 } = STATE,
       pos32 = pos >> 2,
-      phase = deserializeOptionImportPhase(pos + 12),
       node = {
         type: "ImportDeclaration",
         specifiers: null,
         source: null,
-        phase,
+        phase: ENUM_PAYLOADS[uint8[pos + 12] + 28],
         attributes: null,
-        importKind: ENUM_PAYLOADS[STATE.uint8[pos + 13] + 44],
+        importKind: ENUM_PAYLOADS[uint8[pos + 13] + 47],
         start: int32[pos32],
         end: int32[pos32 + 1],
       },
@@ -2646,7 +2644,7 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         type: "ImportSpecifier",
         imported: null,
         local: null,
-        importKind: ENUM_PAYLOADS[STATE.uint8[pos + 12] + 44],
+        importKind: ENUM_PAYLOADS[STATE.uint8[pos + 12] + 47],
         start: int32[pos32],
         end: int32[pos32 + 1],
       };
@@ -2737,7 +2735,7 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         declaration: null,
         specifiers: null,
         source: null,
-        exportKind: ENUM_PAYLOADS[STATE.uint8[pos + 12] + 44],
+        exportKind: ENUM_PAYLOADS[STATE.uint8[pos + 12] + 47],
         attributes: [],
         start: int32[pos32],
         end: int32[pos32 + 1],
@@ -2753,7 +2751,7 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         declaration: null,
         specifiers: null,
         source: null,
-        exportKind: ENUM_PAYLOADS[STATE.uint8[pos + 12] + 44],
+        exportKind: ENUM_PAYLOADS[STATE.uint8[pos + 12] + 47],
         attributes: null,
         start: int32[pos32],
         end: int32[pos32 + 1],
@@ -2785,7 +2783,7 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         exported: null,
         source: null,
         attributes: null,
-        exportKind: ENUM_PAYLOADS[STATE.uint8[pos + 12] + 44],
+        exportKind: ENUM_PAYLOADS[STATE.uint8[pos + 12] + 47],
         start: int32[pos32],
         end: int32[pos32 + 1],
       },
@@ -2802,7 +2800,7 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         type: "ExportSpecifier",
         local: null,
         exported: null,
-        exportKind: ENUM_PAYLOADS[STATE.uint8[pos + 12] + 44],
+        exportKind: ENUM_PAYLOADS[STATE.uint8[pos + 12] + 47],
         start: int32[pos32],
         end: int32[pos32 + 1],
       };
@@ -3740,7 +3738,7 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
       pos32 = pos >> 2,
       node = {
         type: "TSTypeOperator",
-        operator: ENUM_PAYLOADS[STATE.uint8[pos + 12] + 30],
+        operator: ENUM_PAYLOADS[STATE.uint8[pos + 12] + 31],
         typeAnnotation: null,
         start: int32[pos32],
         end: int32[pos32 + 1],
@@ -4291,7 +4289,7 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         key: null,
         computed: uint8[pos + 16] < 64,
         optional: uint8[pos + 64] !== 0,
-        kind: ENUM_PAYLOADS[uint8[pos + 65] + 36],
+        kind: ENUM_PAYLOADS[uint8[pos + 65] + 38],
         typeParameters: null,
         params: null,
         returnType: null,
@@ -4449,7 +4447,7 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         type: "TSModuleDeclaration",
         id: null,
         body,
-        kind: ENUM_PAYLOADS[uint8[pos + 64] + 39],
+        kind: ENUM_PAYLOADS[uint8[pos + 64] + 41],
         declare,
         global: false,
         start,
@@ -4677,9 +4675,8 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
     return node;
   },
   deserializeTSMappedType = (pos) => {
-    var { int32 } = STATE,
+    var { uint8, int32 } = STATE,
       pos32 = pos >> 2,
-      readonly = deserializeOptionTSMappedTypeModifierOperator(pos + 97),
       node = {
         type: "TSMappedType",
         key: null,
@@ -4687,11 +4684,11 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         nameType: null,
         typeAnnotation: null,
         optional: null,
-        readonly,
+        readonly: ENUM_PAYLOADS[(uint8[pos + 97] & 3) + 43],
         start: int32[pos32],
         end: int32[pos32 + 1],
       },
-      optional = deserializeOptionTSMappedTypeModifierOperator(pos + 96);
+      optional = ENUM_PAYLOADS[(uint8[pos + 96] & 3) + 43];
     optional === null && (optional = false);
     node.key = deserializeBindingIdentifier(pos + 16);
     node.constraint = deserializeTSType(pos + 48);
@@ -4763,7 +4760,7 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         type: "TSImportEqualsDeclaration",
         id: null,
         moduleReference: null,
-        importKind: ENUM_PAYLOADS[STATE.uint8[pos + 12] + 44],
+        importKind: ENUM_PAYLOADS[STATE.uint8[pos + 12] + 47],
         start: int32[pos32],
         end: int32[pos32 + 1],
       };
@@ -4896,7 +4893,7 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
   deserializeComment = (pos) => {
     var { uint8, int32 } = STATE,
       pos32 = pos >> 2,
-      type = ENUM_PAYLOADS[uint8[pos + 17] + 46],
+      type = ENUM_PAYLOADS[uint8[pos + 17] + 49],
       start = int32[pos32],
       end = int32[pos32 + 1],
       // HTML comment discriminants equal their delimiter lengths (3 or 4).
@@ -5124,7 +5121,7 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
       labels = deserializeVecErrorLabel(pos + 16),
       code = deserializeOptionBoxErrorCode(pos + 72),
       node = {
-        severity: ENUM_PAYLOADS[STATE.uint8[pos + 80] + 105],
+        severity: ENUM_PAYLOADS[STATE.uint8[pos + 80] + 108],
         message: null,
         labels,
         helpMessage: null,
@@ -5614,10 +5611,6 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
       pos32 = pos >> 2;
     return int32[pos32] === 0 ? null : deserializeExpression(int32[pos32]);
   },
-  deserializeOptionTSAccessibility = (pos) => {
-    var { uint8 } = STATE;
-    return uint8[pos] === 255 ? null : ENUM_PAYLOADS[uint8[pos] + 33];
-  },
   deserializeVecTSClassImplements = (pos) => {
     var { int32 } = STATE,
       pos32 = pos >> 2,
@@ -5643,10 +5636,6 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
       pos += 16;
     }
     return arr;
-  },
-  deserializeOptionImportPhase = (pos) => {
-    var { uint8 } = STATE;
-    return uint8[pos] === 2 ? null : ENUM_PAYLOADS[uint8[pos] + 28];
   },
   deserializeVecImportDeclarationSpecifier = (pos) => {
     var { int32 } = STATE,
@@ -5821,10 +5810,6 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
   },
   deserializeOptionTSImportTypeQualifier = (pos) =>
     STATE.uint8[pos] === 2 ? null : deserializeTSImportTypeQualifier(pos),
-  deserializeOptionTSMappedTypeModifierOperator = (pos) => {
-    var { uint8 } = STATE;
-    return uint8[pos] === 255 ? null : ENUM_PAYLOADS[uint8[pos] + 41];
-  },
   deserializeOptionNameSpan = (pos) =>
     STATE.int32[(pos >> 2) + 2] === 0 ? null : deserializeNameSpan(pos),
   deserializeVecError = (pos) => {
