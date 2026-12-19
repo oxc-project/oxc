@@ -5,9 +5,9 @@ checker.ts:
   sys deallocs: 50
   sys alloc bytes: 18190916 # 18.19 MB
   sys peak growth: 10980408 # 10.98 MB
-  arena allocs: 32463
+  arena allocs: 32464
   arena reallocs: 2332
-  arena size: 17578736 # 17.58 MB
+  arena size: 17580544 # 17.58 MB
 
 App.tsx:
   file size: 415342 # 415.34 kB
@@ -16,7 +16,7 @@ App.tsx:
   sys deallocs: 48
   sys alloc bytes: 2463067 # 2.46 MB
   sys peak growth: 1755814 # 1.76 MB
-  arena allocs: 4317
+  arena allocs: 4318
   arena reallocs: 417
   arena size: 2835928 # 2.84 MB
 
@@ -27,7 +27,7 @@ RadixUIAdoptionSection.jsx:
   sys deallocs: 23
   sys alloc bytes: 18024 # 18.02 kB
   sys peak growth: 11364 # 11.36 kB
-  arena allocs: 32
+  arena allocs: 33
   arena reallocs: 0
   arena size: 34088 # 34.09 kB
 
@@ -60,7 +60,7 @@ binder.ts:
   sys deallocs: 33
   sys alloc bytes: 1157024 # 1.16 MB
   sys peak growth: 711778 # 711.78 kB
-  arena allocs: 2101
+  arena allocs: 2102
   arena reallocs: 229
   arena size: 1223640 # 1.22 MB
 
