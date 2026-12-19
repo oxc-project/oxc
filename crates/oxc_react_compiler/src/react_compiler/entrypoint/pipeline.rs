@@ -10,6 +10,7 @@
 
 use oxc_allocator::GetAllocator;
 use oxc_diagnostics::Diagnostics;
+use rustc_hash::FxHashSet;
 
 use crate::diagnostics;
 use crate::react_compiler_hir::environment::{
@@ -17,9 +18,10 @@ use crate::react_compiler_hir::environment::{
 };
 use crate::react_compiler_hir::environment_config::ExhaustiveEffectDepsMode;
 use crate::react_compiler_hir::{
-    HirFunction, InstructionValue, ReactFunctionType, assert_consistent_identifiers,
-    assert_terminal_preds_exist, assert_terminal_successors_exist, assert_valid_block_nesting,
-    is_use_effect_hook_type, is_use_insertion_effect_hook_type, is_use_layout_effect_hook_type,
+    HirFeatures, HirFunction, InstructionValue, ReactFunctionType, RfFeatures, TypeFeatures,
+    assert_consistent_identifiers, assert_terminal_preds_exist, assert_terminal_successors_exist,
+    assert_valid_block_nesting, is_use_effect_hook_type, is_use_insertion_effect_hook_type,
+    is_use_layout_effect_hook_type,
 };
 use crate::react_compiler_inference::align_method_call_scopes;
 use crate::react_compiler_inference::align_object_method_scopes;
@@ -153,43 +155,73 @@ fn run_compile_fn<'a, const EMIT: bool>(
         return Ok(FunctionCompile::Skipped(reason));
     }
 
-    prune_maybe_throws(&mut hir, env)?;
+    if env.all_fn_features.contains(HirFeatures::HAS_MAYBE_THROW) {
+        prune_maybe_throws(&mut hir, env)?;
+    }
 
-    validate_context_variable_lvalues(&hir, env)?;
+    if env.all_fn_features.contains(HirFeatures::HAS_CONTEXT_VARS) {
+        validate_context_variable_lvalues(&hir, env)?;
+    }
 
-    let void_memo_errors = validate_use_memo(&hir, env);
-    log_errors_as_events(&void_memo_errors, context);
+    if env.all_fn_features.contains(HirFeatures::HAS_MANUAL_MEMO) {
+        let void_memo_errors = validate_use_memo(&hir, env);
+        log_errors_as_events(&void_memo_errors, context);
+    }
 
-    drop_manual_memoization(&mut hir, env)?;
+    if hir.features.contains(HirFeatures::HAS_MANUAL_MEMO) {
+        drop_manual_memoization(&mut hir, env)?;
+    }
 
-    inline_immediately_invoked_function_expressions(&mut hir, env)?;
+    if hir.features.contains(HirFeatures::HAS_FUNC_EXPR)
+        && hir.features.contains(HirFeatures::HAS_CALL)
+    {
+        inline_immediately_invoked_function_expressions(&mut hir, env)?;
+    }
 
-    merge_consecutive_blocks(&mut hir, &mut env.functions, env.allocator)?;
+    if env.all_fn_features.contains(HirFeatures::HAS_MULTI_BLOCK) {
+        merge_consecutive_blocks(&mut hir, &mut env.functions, env.allocator)?;
+    }
 
-    assert_consistent_identifiers(&hir, &env.identifiers)?;
-    assert_terminal_successors_exist(&hir)?;
+    if cfg!(debug_assertions) {
+        assert_consistent_identifiers(&hir, &env.identifiers)?;
+        assert_terminal_successors_exist(&hir)?;
+    }
 
     enter_ssa(&mut hir, env)?;
 
-    eliminate_redundant_phi(&mut hir, env);
+    if env.all_fn_features.contains(HirFeatures::HAS_PHIS) {
+        eliminate_redundant_phi(&mut hir, env);
+    }
 
-    assert_consistent_identifiers(&hir, &env.identifiers)?;
+    if cfg!(debug_assertions) {
+        assert_consistent_identifiers(&hir, &env.identifiers)?;
+    }
 
     constant_propagation(&mut hir, env)?;
 
     infer_types(&mut hir, env)?;
+    let type_features = TypeFeatures::scan(env);
 
     if env.enable_validations() {
-        if env.config.validate_hooks_usage {
+        if env.config.validate_hooks_usage
+            && (type_features.contains(TypeFeatures::HAS_HOOK_OR_USE_TYPE)
+                || env.all_fn_features.contains(HirFeatures::HAS_HOOK_NAME))
+        {
             validate_hooks_usage(&hir, env)?;
         }
 
-        if env.config.validate_no_capitalized_calls.is_some() {
+        if env.config.validate_no_capitalized_calls.is_some()
+            && hir.features.contains(HirFeatures::HAS_CALL)
+        {
             validate_no_capitalized_calls(&hir, env)?;
         }
     }
 
-    optimize_props_method_calls(&mut hir, env);
+    if hir.features.contains(HirFeatures::HAS_METHOD_CALL)
+        && type_features.contains(TypeFeatures::HAS_PROPS_TYPE)
+    {
+        optimize_props_method_calls(&mut hir, env);
+    }
 
     // Async function components are Server Components: they render once per
     // request and never re-render, so `Date.now()` / `Math.random()` are not a
@@ -204,7 +236,9 @@ fn run_compile_fn<'a, const EMIT: bool>(
         env.config.to_mut().validate_no_impure_functions_in_render = false;
     }
 
-    analyse_functions(&mut hir, env, &mut |_inner_func, _inner_env| {})?;
+    if hir.features.contains(HirFeatures::HAS_NESTED_FN) {
+        analyse_functions(&mut hir, env, &mut |_inner_func, _inner_env| {})?;
+    }
 
     if env.has_invariant_errors() {
         return Err(env.take_invariant_errors());
@@ -218,41 +252,62 @@ fn run_compile_fn<'a, const EMIT: bool>(
 
     dead_code_elimination(&mut hir, env);
 
-    prune_maybe_throws(&mut hir, env)?;
+    if env.all_fn_features.contains(HirFeatures::HAS_MAYBE_THROW) {
+        prune_maybe_throws(&mut hir, env)?;
+    }
 
     infer_mutation_aliasing_ranges(&mut hir, env, false)?;
 
     if env.enable_validations() {
-        validate_locals_not_reassigned_after_render(&hir, env);
+        if hir.features.contains(HirFeatures::HAS_NESTED_FN)
+            && env.nested_fn_features.contains(HirFeatures::HAS_CONTEXT_VARS)
+        {
+            validate_locals_not_reassigned_after_render(&hir, env);
+        }
 
-        if env.config.validate_ref_access_during_render {
+        if env.config.validate_ref_access_during_render
+            && type_features.contains(TypeFeatures::HAS_REF_TYPE)
+        {
             validate_no_ref_access_in_render(&hir, env);
         }
 
-        if env.config.validate_no_set_state_in_render {
+        if env.config.validate_no_set_state_in_render
+            && type_features.contains(TypeFeatures::HAS_SET_STATE_TYPE)
+        {
             validate_no_set_state_in_render(&hir, env)?;
         }
 
-        if env.config.validate_no_derived_computations_in_effects_exp
+        if type_features.contains(TypeFeatures::HAS_EFFECT_HOOK_TYPE) {
+            if env.config.validate_no_derived_computations_in_effects_exp
+                && env.output_mode == OutputMode::Lint
+            {
+                let errors = validate_no_derived_computations_in_effects_exp(&hir, env)?;
+                log_errors_as_events(&errors, context);
+            } else if env.config.validate_no_derived_computations_in_effects {
+                validate_no_derived_computations_in_effects(&hir, env)?;
+            }
+
+            if env.config.validate_no_set_state_in_effects
+                && env.output_mode == OutputMode::Lint
+                && type_features.contains(TypeFeatures::HAS_SET_STATE_TYPE)
+            {
+                let errors = validate_no_set_state_in_effects(&hir, env)?;
+                log_errors_as_events(&errors, context);
+            }
+        }
+
+        if env.config.validate_no_jsx_in_try_statements
             && env.output_mode == OutputMode::Lint
+            && env.all_fn_features.contains(HirFeatures::HAS_TRY)
+            && env.all_fn_features.contains(HirFeatures::HAS_JSX)
         {
-            let errors = validate_no_derived_computations_in_effects_exp(&hir, env)?;
-            log_errors_as_events(&errors, context);
-        } else if env.config.validate_no_derived_computations_in_effects {
-            validate_no_derived_computations_in_effects(&hir, env)?;
-        }
-
-        if env.config.validate_no_set_state_in_effects && env.output_mode == OutputMode::Lint {
-            let errors = validate_no_set_state_in_effects(&hir, env)?;
-            log_errors_as_events(&errors, context);
-        }
-
-        if env.config.validate_no_jsx_in_try_statements && env.output_mode == OutputMode::Lint {
             let errors = validate_no_jsx_in_try_statement(&hir, &env.functions);
             log_errors_as_events(&errors, context);
         }
 
-        validate_no_freezing_known_mutable_functions(&hir, env);
+        if hir.features.contains(HirFeatures::HAS_FUNC_EXPR) && env.has_mutable_nested_fn {
+            validate_no_freezing_known_mutable_functions(&hir, env);
+        }
     }
 
     // Lint does not emit a rewrite. Without useMemo/useCallback there is no
@@ -263,14 +318,17 @@ fn run_compile_fn<'a, const EMIT: bool>(
     if !EMIT
         && env.output_mode == OutputMode::Lint
         && context.opts.lint_skip_reactive_scope_passes
-        && !hir_has_start_memoize(&hir)
+        && !hir.features.contains(HirFeatures::HAS_START_MEMOIZE)
     {
         if env.enable_validations() {
-            if env.config.validate_static_components {
+            if env.config.validate_static_components
+                && env.all_fn_features.contains(HirFeatures::HAS_JSX)
+            {
                 let errors = validate_static_components(&hir, &env.functions);
                 log_errors_as_events(&errors, context);
             }
             if env.config.validate_exhaustive_effect_dependencies != ExhaustiveEffectDepsMode::Off
+                && type_features.contains(TypeFeatures::HAS_EFFECT_HOOK_TYPE)
                 && calls_effect_hook(&hir, env)
             {
                 infer_reactive_places(&mut hir, env)?;
@@ -283,8 +341,11 @@ fn run_compile_fn<'a, const EMIT: bool>(
     infer_reactive_places(&mut hir, env)?;
 
     if env.enable_validations()
-        && (env.config.validate_exhaustive_memoization_dependencies
-            || env.config.validate_exhaustive_effect_dependencies != ExhaustiveEffectDepsMode::Off)
+        && ((env.config.validate_exhaustive_memoization_dependencies
+            && hir.features.contains(HirFeatures::HAS_START_MEMOIZE))
+            || (env.config.validate_exhaustive_effect_dependencies
+                != ExhaustiveEffectDepsMode::Off
+                && type_features.contains(TypeFeatures::HAS_EFFECT_HOOK_TYPE)))
     {
         validate_exhaustive_dependencies(&mut hir, env)?;
     }
@@ -294,6 +355,7 @@ fn run_compile_fn<'a, const EMIT: bool>(
     if env.enable_validations()
         && env.config.validate_static_components
         && env.output_mode == OutputMode::Lint
+        && env.all_fn_features.contains(HirFeatures::HAS_JSX)
     {
         let errors = validate_static_components(&hir, &env.functions);
         log_errors_as_events(&errors, context);
@@ -304,78 +366,147 @@ fn run_compile_fn<'a, const EMIT: bool>(
         // literals passed as JSX props out of nested functions into their enclosing
         // function so reactive scopes can memoize them (e.g., inline Context values
         // inside render helper functions).
-        if EMIT {
+        if EMIT
+            && hir.features.contains(HirFeatures::HAS_FUNC_EXPR)
+            && env.nested_fn_features.contains(HirFeatures::HAS_JSX)
+        {
             hoist_jsx_prop_literals(&mut hir, env, &context.opts);
         }
         infer_reactive_scope_variables(&mut hir, env)?;
     }
 
-    let fbt_operands = memoize_fbt_and_macro_operands_in_same_scope(&hir, env);
+    let fbt_operands = if hir.features.contains(HirFeatures::HAS_FBT)
+        || env.config.custom_macros.as_ref().is_some_and(|m| !m.is_empty())
+    {
+        memoize_fbt_and_macro_operands_in_same_scope(&hir, env)
+    } else {
+        FxHashSet::default()
+    };
 
-    if env.config.enable_jsx_outlining {
+    if env.config.enable_jsx_outlining && env.all_fn_features.contains(HirFeatures::HAS_JSX) {
         outline_jsx(&mut hir, env, scope);
     }
 
-    if env.config.enable_name_anonymous_functions {
+    if env.config.enable_name_anonymous_functions
+        && env.all_fn_features.contains(HirFeatures::HAS_FUNC_EXPR)
+    {
         name_anonymous_functions(&mut hir, env);
     }
 
-    if env.config.enable_function_outlining {
+    if env.config.enable_function_outlining
+        && env.all_fn_features.contains(HirFeatures::HAS_FUNC_EXPR)
+    {
         outline_functions(&mut hir, env, scope, &fbt_operands, &context.opts)?;
     }
 
-    align_method_call_scopes(&mut hir, env);
+    let has_scopes = !env.scopes.is_empty();
+    if has_scopes && env.all_fn_features.contains(HirFeatures::HAS_METHOD_CALL) {
+        align_method_call_scopes(&mut hir, env);
+    }
 
-    align_object_method_scopes(&mut hir, env);
+    if env.all_fn_features.contains(HirFeatures::HAS_OBJECT_METHOD) {
+        align_object_method_scopes(&mut hir, env);
+    }
 
-    prune_unused_labels_hir(&mut hir);
+    if hir.features.contains(HirFeatures::HAS_LABELS) {
+        prune_unused_labels_hir(&mut hir);
+    }
 
-    align_reactive_scopes_to_block_scopes_hir(&mut hir, env);
+    if has_scopes && hir.features.contains(HirFeatures::HAS_MULTI_BLOCK) {
+        align_reactive_scopes_to_block_scopes_hir(&mut hir, env);
+    }
 
-    merge_overlapping_reactive_scopes_hir(&mut hir, env);
+    if env.scopes.len() > 1 {
+        merge_overlapping_reactive_scopes_hir(&mut hir, env);
+    }
 
-    assert_valid_block_nesting(&hir, env)?;
+    if cfg!(debug_assertions) {
+        assert_valid_block_nesting(&hir, env)?;
+    }
 
-    build_reactive_scope_terminals_hir(&mut hir, env)?;
+    if has_scopes {
+        build_reactive_scope_terminals_hir(&mut hir, env)?;
+    }
 
-    assert_valid_block_nesting(&hir, env)?;
+    if cfg!(debug_assertions) {
+        assert_valid_block_nesting(&hir, env)?;
+    }
 
-    flatten_reactive_loops_hir(&mut hir);
+    if has_scopes && hir.features.contains(HirFeatures::HAS_LOOPS) {
+        flatten_reactive_loops_hir(&mut hir);
+    }
 
-    flatten_scopes_with_hooks_or_use_hir(&mut hir, env)?;
+    if has_scopes
+        && (type_features.contains(TypeFeatures::HAS_HOOK_OR_USE_TYPE)
+            || env.all_fn_features.contains(HirFeatures::HAS_TAGGED_TEMPLATE))
+    {
+        flatten_scopes_with_hooks_or_use_hir(&mut hir, env)?;
+    }
 
-    assert_terminal_successors_exist(&hir)?;
-    assert_terminal_preds_exist(&hir)?;
+    if cfg!(debug_assertions) {
+        assert_terminal_successors_exist(&hir)?;
+        assert_terminal_preds_exist(&hir)?;
+    }
 
-    propagate_scope_dependencies_hir(&mut hir, env);
+    if has_scopes {
+        propagate_scope_dependencies_hir(&mut hir, env);
+    }
 
     let mut reactive_fn = build_reactive_function(&hir, env)?;
+    let rf_features = reactive_fn.features;
 
-    assert_well_formed_break_targets(&reactive_fn, env);
+    if rf_features.contains(RfFeatures::HAS_BREAK_OR_CONTINUE) {
+        assert_well_formed_break_targets(&reactive_fn, env);
+    }
 
-    prune_unused_labels(&mut reactive_fn, env)?;
+    if rf_features.contains(RfFeatures::HAS_LABELS) {
+        prune_unused_labels(&mut reactive_fn, env)?;
+    }
 
-    assert_scope_instructions_within_scopes(&reactive_fn, env)?;
+    if cfg!(debug_assertions) {
+        assert_scope_instructions_within_scopes(&reactive_fn, env)?;
+    }
 
-    prune_non_escaping_scopes(&mut reactive_fn, env)?;
+    if rf_features.contains(RfFeatures::HAS_SCOPES) {
+        prune_non_escaping_scopes(&mut reactive_fn, env)?;
+    }
 
-    prune_non_reactive_dependencies(&mut reactive_fn, env);
+    if rf_features.contains(RfFeatures::HAS_SCOPES) {
+        prune_non_reactive_dependencies(&mut reactive_fn, env);
+    }
 
-    prune_unused_scopes(&mut reactive_fn, env)?;
+    if rf_features.contains(RfFeatures::HAS_SCOPES) {
+        prune_unused_scopes(&mut reactive_fn, env)?;
+    }
 
-    merge_reactive_scopes_that_invalidate_together(&mut reactive_fn, env)?;
+    if rf_features.contains(RfFeatures::HAS_MULTI_SCOPES) {
+        merge_reactive_scopes_that_invalidate_together(&mut reactive_fn, env)?;
+    }
 
-    prune_always_invalidating_scopes(&mut reactive_fn, env)?;
+    if rf_features.contains(RfFeatures::HAS_SCOPES) {
+        prune_always_invalidating_scopes(&mut reactive_fn, env)?;
+    }
 
-    propagate_early_returns(&mut reactive_fn, env);
+    if rf_features.contains(RfFeatures::HAS_EARLY_RETURNS_IN_SCOPE) {
+        propagate_early_returns(&mut reactive_fn, env);
+    }
 
     prune_unused_lvalues(&mut reactive_fn, env);
 
     promote_used_temporaries(&mut reactive_fn, env);
 
-    extract_scope_declarations_from_destructuring(&mut reactive_fn, env)?;
+    if rf_features.contains(RfFeatures::HAS_SCOPES)
+        && rf_features.contains(RfFeatures::HAS_DESTRUCTURING)
+    {
+        extract_scope_declarations_from_destructuring(&mut reactive_fn, env)?;
+    }
 
-    stabilize_block_ids(&mut reactive_fn, env);
+    if rf_features.contains(RfFeatures::HAS_LABELS)
+        || rf_features.contains(RfFeatures::HAS_BREAK_OR_CONTINUE)
+        || rf_features.contains(RfFeatures::HAS_EARLY_RETURNS_IN_SCOPE)
+    {
+        stabilize_block_ids(&mut reactive_fn, env);
+    }
 
     let unique_identifiers = rename_variables(&mut reactive_fn, env);
 
@@ -385,10 +516,16 @@ fn run_compile_fn<'a, const EMIT: bool>(
         }
     }
 
-    prune_hoisted_contexts(&mut reactive_fn, env)?;
+    if rf_features.contains(RfFeatures::HAS_HOISTED_CTX)
+        || (rf_features.contains(RfFeatures::HAS_SCOPES)
+            && env.all_fn_features.contains(HirFeatures::HAS_CONTEXT_VARS))
+    {
+        prune_hoisted_contexts(&mut reactive_fn, env)?;
+    }
 
-    if env.config.enable_preserve_existing_memoization_guarantees
-        || env.config.validate_preserve_existing_memoization_guarantees
+    if (env.config.enable_preserve_existing_memoization_guarantees
+        || env.config.validate_preserve_existing_memoization_guarantees)
+        && rf_features.contains(RfFeatures::HAS_START_MEMOIZE)
     {
         validate_preserved_manual_memoization(&reactive_fn, env);
     }
@@ -440,12 +577,6 @@ fn run_compile_fn<'a, const EMIT: bool>(
 /// matching TS `env.logErrors()`. No enclosing-function fallback label.
 fn log_errors_as_events(errors: &Diagnostics, context: &mut ProgramContext) {
     context.diagnostics.extend(errors.iter().cloned());
-}
-
-fn hir_has_start_memoize(hir: &HirFunction<'_>) -> bool {
-    hir.instructions
-        .iter()
-        .any(|instruction| matches!(instruction.value, InstructionValue::StartMemoize { .. }))
 }
 
 /// Whether `hir` calls an effect hook, by type — the calls

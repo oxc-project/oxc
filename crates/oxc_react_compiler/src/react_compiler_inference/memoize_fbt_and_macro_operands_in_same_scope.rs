@@ -13,6 +13,8 @@
 //! 1. Forward data-flow: identify all macro tags (including property loads like `fbt.param`)
 //! 2. Reverse data-flow: merge arguments of macro invocations into the same scope
 
+use std::sync::LazyLock;
+
 use rustc_hash::{FxHashMap, FxHashSet};
 
 use crate::react_compiler_hir::environment::Environment;
@@ -68,8 +70,8 @@ fn fbt_macro() -> MacroDefinition {
     fbt
 }
 
-/// Built-in FBT tags and their macro definitions.
-fn fbt_tags() -> FxHashMap<String, MacroDefinition> {
+/// Built-in FBT tags and their macro definitions, initialized once per process.
+static FBT_TAGS: LazyLock<FxHashMap<String, MacroDefinition>> = LazyLock::new(|| {
     let mut tags = FxHashMap::default();
     tags.insert("fbt".to_string(), fbt_macro());
     tags.insert("fbt:param".to_string(), shallow_macro());
@@ -80,6 +82,22 @@ fn fbt_tags() -> FxHashMap<String, MacroDefinition> {
     tags.insert("fbs:enum".to_string(), fbt_macro());
     tags.insert("fbs:plural".to_string(), shallow_macro());
     tags
+});
+
+static TRANSITIVE_MACRO: MacroDefinition =
+    MacroDefinition { level: InlineLevel::Transitive, properties: None };
+
+#[inline]
+fn lookup_macro_kind(
+    name: &str,
+    custom_macros: Option<&[String]>,
+) -> Option<&'static MacroDefinition> {
+    if let Some(custom) = custom_macros
+        && custom.iter().any(|c| c == name)
+    {
+        return Some(&TRANSITIVE_MACRO);
+    }
+    FBT_TAGS.get(name)
 }
 
 /// Main entry point. Returns the set of identifier IDs that are fbt/macro operands.
@@ -87,27 +105,18 @@ pub fn memoize_fbt_and_macro_operands_in_same_scope(
     func: &HirFunction,
     env: &mut Environment,
 ) -> FxHashSet<IdentifierId> {
-    // Phase 1: Build macro kinds map from built-in FBT tags + custom macros
-    let mut macro_kinds: FxHashMap<String, MacroDefinition> = fbt_tags();
-    if let Some(ref custom_macros) = env.config.custom_macros {
-        for name in custom_macros {
-            macro_kinds.insert(name.clone(), transitive_macro());
-        }
-    }
-
     // Phase 2: Forward data-flow to identify all macro tags
-    let mut macro_tags = populate_macro_tags(func, &macro_kinds);
+    let mut macro_tags = populate_macro_tags(func, env.config.custom_macros.as_deref());
 
     // Phase 3: Reverse data-flow to merge arguments of macro invocations
-
-    merge_macro_arguments(func, env, &mut macro_tags, &macro_kinds)
+    merge_macro_arguments(func, env, &mut macro_tags)
 }
 
 /// Forward data-flow analysis to identify all macro tags, including
 /// things like `fbt.foo.bar(...)`.
 fn populate_macro_tags(
     func: &HirFunction,
-    macro_kinds: &FxHashMap<String, MacroDefinition>,
+    custom_macros: Option<&[String]>,
 ) -> FxHashMap<IdentifierId, MacroDefinition> {
     let mut macro_tags: FxHashMap<IdentifierId, MacroDefinition> = FxHashMap::default();
 
@@ -119,7 +128,7 @@ fn populate_macro_tags(
             match &instr.value {
                 InstructionValue::Primitive { value: PrimitiveValue::String(s), .. } => {
                     if let Some(name) = s.as_str()
-                        && let Some(macro_def) = macro_kinds.get(name)
+                        && let Some(macro_def) = lookup_macro_kind(name, custom_macros)
                     {
                         // We don't distinguish between tag names and strings, so record
                         // all `fbt` string literals in case they are used as a jsx tag.
@@ -128,7 +137,7 @@ fn populate_macro_tags(
                 }
                 InstructionValue::LoadGlobal { binding, .. } => {
                     let name = binding.name();
-                    if let Some(macro_def) = macro_kinds.get(name.as_str()) {
+                    if let Some(macro_def) = lookup_macro_kind(name.as_str(), custom_macros) {
                         macro_tags.insert(lvalue_id, macro_def.clone());
                     }
                 }
@@ -164,7 +173,6 @@ fn merge_macro_arguments(
     func: &HirFunction,
     env: &mut Environment,
     macro_tags: &mut FxHashMap<IdentifierId, MacroDefinition>,
-    macro_kinds: &FxHashMap<String, MacroDefinition>,
 ) -> FxHashSet<IdentifierId> {
     let mut macro_values: FxHashSet<IdentifierId> = macro_tags.keys().copied().collect();
 
@@ -227,7 +235,11 @@ fn merge_macro_arguments(
 
                     let macro_def = match tag {
                         JsxTag::Place(place) => macro_tags.get(&place.identifier).cloned(),
-                        JsxTag::Builtin(builtin) => macro_kinds.get(builtin.name.as_str()).cloned(),
+                        JsxTag::Builtin(builtin) => lookup_macro_kind(
+                            builtin.name.as_str(),
+                            env.config.custom_macros.as_deref(),
+                        )
+                        .cloned(),
                     };
 
                     let macro_def = macro_def.or_else(|| macro_tags.get(&lvalue_id).cloned());
