@@ -17,9 +17,9 @@
 use oxc_allocator::CloneIn;
 use oxc_diagnostics::OxcDiagnostic;
 use rustc_hash::{FxHashMap, FxHashSet};
+use smallvec::SmallVec;
 
 use crate::diagnostics;
-use crate::react_compiler_utils::FxIndexMap;
 
 use crate::react_compiler_hir::environment::Environment;
 use crate::react_compiler_hir::type_config::{ValueKind, ValueReason};
@@ -32,10 +32,11 @@ use crate::react_compiler_hir::{
     IdentifierId, InstructionValue, MutationReason, ParamPattern, Place, Terminal, Type,
     is_jsx_type, is_primitive_type,
 };
+use crate::react_compiler_utils::DenseBitSet;
 use oxc_span::Span;
 
 // =============================================================================
-// MutationKind
+// MutationKind & Subsumption Lattice
 // =============================================================================
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -44,8 +45,123 @@ enum MutationKind {
     Definite = 2,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Direction {
+    Backwards,
+    Forwards,
+}
+
+#[inline]
+fn state_bit(direction: Direction, transitive: bool, kind: MutationKind, may_call: bool) -> u8 {
+    u8::from(direction == Direction::Backwards)
+        | (u8::from(transitive) << 1)
+        | (u8::from(kind == MutationKind::Definite) << 2)
+        | (u8::from(may_call) << 3)
+}
+
+/// For each 4-bit BFS state `s in 0..16`, `SUBMASKS[s]` has bit `sub` set for every
+/// state `sub` dominated by `s` (i.e. `(sub & !s) == 0`).
+const SUBMASKS: [u16; 16] = {
+    let mut table = [0u16; 16];
+    let mut s = 0usize;
+    while s < 16 {
+        let mut mask = 0u16;
+        let mut sub = 0usize;
+        while sub < 16 {
+            if (sub & !s) == 0 {
+                mask |= 1u16 << sub;
+            }
+            sub += 1;
+        }
+        table[s] = mask;
+        s += 1;
+    }
+    table
+};
+
 // =============================================================================
-// Node and AliasingState
+// Compact Local Adjacency & Operand Effect Maps
+// =============================================================================
+
+/// Insertion-ordered `(node_idx, first_edge_index)` map stored inline up to 4
+/// entries and spilling to an auxiliary hash set for deduplication past 16 entries.
+#[derive(Debug, Default)]
+struct SmallIdxMap {
+    entries: SmallVec<[(u32, usize); 4]>,
+    seen: Option<Box<FxHashSet<u32>>>,
+}
+
+impl SmallIdxMap {
+    #[inline]
+    fn insert_if_absent(&mut self, key: u32, val: usize) {
+        if let Some(seen) = &mut self.seen {
+            if seen.insert(key) {
+                self.entries.push((key, val));
+            }
+        } else {
+            if self.entries.iter().any(|&(k, _)| k == key) {
+                return;
+            }
+            self.entries.push((key, val));
+            if self.entries.len() >= 16 {
+                let set: FxHashSet<u32> = self.entries.iter().map(|&(k, _)| k).collect();
+                self.seen = Some(Box::new(set));
+            }
+        }
+    }
+
+    #[inline]
+    fn as_slice(&self) -> &[(u32, usize)] {
+        &self.entries
+    }
+}
+
+/// Small per-instruction `IdentifierId -> Effect` map kept on the stack for the
+/// typical <= 16 entries and spilling to `FxHashMap` on large instructions.
+enum OperandEffects {
+    Small(SmallVec<[(IdentifierId, Effect); 8]>),
+    Large(FxHashMap<IdentifierId, Effect>),
+}
+
+impl OperandEffects {
+    #[inline]
+    fn new() -> Self {
+        Self::Small(SmallVec::new())
+    }
+
+    #[inline]
+    fn insert(&mut self, id: IdentifierId, effect: Effect) {
+        match self {
+            Self::Small(entries) => {
+                for (k, v) in entries.iter_mut() {
+                    if *k == id {
+                        *v = effect;
+                        return;
+                    }
+                }
+                entries.push((id, effect));
+                if entries.len() >= 16 {
+                    let map: FxHashMap<IdentifierId, Effect> = entries.iter().copied().collect();
+                    *self = Self::Large(map);
+                }
+            }
+            Self::Large(map) => {
+                map.insert(id, effect);
+            }
+        }
+    }
+
+    #[inline]
+    fn get(&self, id: IdentifierId) -> Option<Effect> {
+        match self {
+            Self::Small(entries) => entries.iter().find_map(|&(k, v)| (k == id).then_some(v)),
+            Self::Large(map) => map.get(&id).copied(),
+        }
+    }
+}
+
+// =============================================================================
+// Node and AliasingState (dense local u32 graph)
 // =============================================================================
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -55,34 +171,34 @@ enum EdgeKind {
     MaybeAlias,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Copy)]
 struct Edge {
     index: usize,
-    node: IdentifierId,
+    node: u32,
     kind: EdgeKind,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Copy)]
 struct MutationInfo {
     kind: MutationKind,
     span: Option<Span>,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Copy)]
 enum NodeValue {
     Object,
     Phi,
     Function { function_id: FunctionId },
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug)]
 struct Node {
     id: IdentifierId,
-    created_from: FxIndexMap<IdentifierId, usize>,
-    captures: FxIndexMap<IdentifierId, usize>,
-    aliases: FxIndexMap<IdentifierId, usize>,
-    maybe_aliases: FxIndexMap<IdentifierId, usize>,
-    edges: Vec<Edge>,
+    created_from: SmallIdxMap,
+    captures: SmallIdxMap,
+    aliases: SmallIdxMap,
+    maybe_aliases: SmallIdxMap,
+    edges: SmallVec<[Edge; 4]>,
     transitive: Option<MutationInfo>,
     local: Option<MutationInfo>,
     last_mutated: usize,
@@ -98,11 +214,11 @@ impl Node {
     fn new(id: IdentifierId, value: NodeValue) -> Self {
         Node {
             id,
-            created_from: FxIndexMap::default(),
-            captures: FxIndexMap::default(),
-            aliases: FxIndexMap::default(),
-            maybe_aliases: FxIndexMap::default(),
-            edges: Vec::new(),
+            created_from: SmallIdxMap::default(),
+            captures: SmallIdxMap::default(),
+            aliases: SmallIdxMap::default(),
+            maybe_aliases: SmallIdxMap::default(),
+            edges: SmallVec::new(),
             transitive: None,
             local: None,
             last_mutated: 0,
@@ -113,110 +229,176 @@ impl Node {
     }
 }
 
+#[derive(Clone, Copy)]
+struct QueueEntry {
+    node_idx: u32,
+    transitive: bool,
+    direction: Direction,
+    kind: MutationKind,
+    may_call: bool,
+}
+
 struct AliasingState {
-    nodes: FxHashMap<IdentifierId, Node>,
+    nodes: Vec<Node>,
+    id_to_idx: FxHashMap<IdentifierId, u32>,
     called_declarations: FxHashMap<FunctionId, FxHashSet<DeclarationId>>,
+    // Reusable BFS scratch buffers
+    queue: Vec<QueueEntry>,
+    seen_epoch: Vec<u32>,
+    seen_state: Vec<u8>,
+    seen_full_mask: Vec<u16>,
+    subsumed_mask: Vec<u16>,
+    touched_nodes: Vec<u32>,
+    epoch: u32,
 }
 
 impl AliasingState {
     fn new() -> Self {
-        AliasingState { nodes: FxHashMap::default(), called_declarations: FxHashMap::default() }
+        AliasingState {
+            nodes: Vec::new(),
+            id_to_idx: FxHashMap::default(),
+            called_declarations: FxHashMap::default(),
+            queue: Vec::new(),
+            seen_epoch: Vec::new(),
+            seen_state: Vec::new(),
+            seen_full_mask: Vec::new(),
+            subsumed_mask: Vec::new(),
+            touched_nodes: Vec::new(),
+            epoch: 0,
+        }
     }
 
-    fn create(&mut self, place: &Place, value: NodeValue) {
-        self.nodes.insert(place.identifier, Node::new(place.identifier, value));
+    fn ensure_scratch_len(&mut self) {
+        let len = self.nodes.len();
+        if self.seen_epoch.len() < len {
+            self.seen_epoch.resize(len, 0);
+            self.seen_state.resize(len, 0);
+            self.seen_full_mask.resize(len, 0);
+            self.subsumed_mask.resize(len, 0);
+        }
+    }
+
+    #[inline]
+    fn next_epoch(&mut self) -> u32 {
+        self.epoch = self.epoch.wrapping_add(1);
+        if self.epoch == 0 {
+            self.seen_epoch.fill(0);
+            self.epoch = 1;
+        }
+        self.epoch
+    }
+
+    #[inline]
+    fn node_idx(&self, id: IdentifierId) -> Option<u32> {
+        self.id_to_idx.get(&id).copied()
+    }
+
+    #[inline]
+    fn get_node(&self, id: IdentifierId) -> Option<&Node> {
+        self.node_idx(id).map(|idx| &self.nodes[idx as usize])
+    }
+
+    fn create(&mut self, place: &Place, value: NodeValue) -> u32 {
+        if let Some(&idx) = self.id_to_idx.get(&place.identifier) {
+            self.nodes[idx as usize] = Node::new(place.identifier, value);
+            idx
+        } else {
+            let idx = self.nodes.len() as u32;
+            self.nodes.push(Node::new(place.identifier, value));
+            self.id_to_idx.insert(place.identifier, idx);
+            idx
+        }
     }
 
     fn create_from(&mut self, index: usize, from: &Place, into: &Place) {
-        self.create(into, NodeValue::Object);
-        let from_id = from.identifier;
-        let into_id = into.identifier;
-        // Add forward edge from -> into on the from node
-        if let Some(from_node) = self.nodes.get_mut(&from_id) {
-            from_node.edges.push(Edge { index, node: into_id, kind: EdgeKind::Alias });
-        }
-        // Add created_from on the into node
-        if let Some(to_node) = self.nodes.get_mut(&into_id) {
-            to_node.created_from.entry(from_id).or_insert(index);
+        let into_idx = self.create(into, NodeValue::Object);
+        if let Some(from_idx) = self.node_idx(from.identifier) {
+            self.nodes[from_idx as usize].edges.push(Edge {
+                index,
+                node: into_idx,
+                kind: EdgeKind::Alias,
+            });
+            self.nodes[into_idx as usize].created_from.insert_if_absent(from_idx, index);
         }
     }
 
     fn capture(&mut self, index: usize, from: &Place, into: &Place) {
-        let from_id = from.identifier;
-        let into_id = into.identifier;
-        if !self.nodes.contains_key(&from_id) || !self.nodes.contains_key(&into_id) {
+        let (Some(from_idx), Some(into_idx)) =
+            (self.node_idx(from.identifier), self.node_idx(into.identifier))
+        else {
             return;
-        }
-        self.nodes.get_mut(&from_id).unwrap().edges.push(Edge {
+        };
+        self.nodes[from_idx as usize].edges.push(Edge {
             index,
-            node: into_id,
+            node: into_idx,
             kind: EdgeKind::Capture,
         });
-        self.nodes.get_mut(&into_id).unwrap().captures.entry(from_id).or_insert(index);
+        self.nodes[into_idx as usize].captures.insert_if_absent(from_idx, index);
     }
 
     fn assign(&mut self, index: usize, from: &Place, into: &Place) {
-        let from_id = from.identifier;
-        let into_id = into.identifier;
-        if !self.nodes.contains_key(&from_id) || !self.nodes.contains_key(&into_id) {
+        let (Some(from_idx), Some(into_idx)) =
+            (self.node_idx(from.identifier), self.node_idx(into.identifier))
+        else {
             return;
-        }
-        self.nodes.get_mut(&from_id).unwrap().edges.push(Edge {
+        };
+        self.nodes[from_idx as usize].edges.push(Edge {
             index,
-            node: into_id,
+            node: into_idx,
             kind: EdgeKind::Alias,
         });
-        self.nodes.get_mut(&into_id).unwrap().aliases.entry(from_id).or_insert(index);
+        self.nodes[into_idx as usize].aliases.insert_if_absent(from_idx, index);
     }
 
     fn maybe_alias(&mut self, index: usize, from: &Place, into: &Place) {
-        let from_id = from.identifier;
-        let into_id = into.identifier;
-        if !self.nodes.contains_key(&from_id) || !self.nodes.contains_key(&into_id) {
+        let (Some(from_idx), Some(into_idx)) =
+            (self.node_idx(from.identifier), self.node_idx(into.identifier))
+        else {
             return;
-        }
-        self.nodes.get_mut(&from_id).unwrap().edges.push(Edge {
+        };
+        self.nodes[from_idx as usize].edges.push(Edge {
             index,
-            node: into_id,
+            node: into_idx,
             kind: EdgeKind::MaybeAlias,
         });
-        self.nodes.get_mut(&into_id).unwrap().maybe_aliases.entry(from_id).or_insert(index);
+        self.nodes[into_idx as usize].maybe_aliases.insert_if_absent(from_idx, index);
     }
 
-    fn render(&self, index: usize, start: IdentifierId, env: &mut Environment) {
-        let mut seen = FxHashSet::default();
-        let mut queue: Vec<IdentifierId> = vec![start];
-        while let Some(current) = queue.pop() {
-            if !seen.insert(current) {
+    fn render(&mut self, index: usize, start: IdentifierId, env: &mut Environment) {
+        let Some(start_idx) = self.node_idx(start) else {
+            return;
+        };
+        self.ensure_scratch_len();
+        let epoch = self.next_epoch();
+        let mut stack: SmallVec<[u32; 16]> = SmallVec::new();
+        stack.push(start_idx);
+        while let Some(current_idx) = stack.pop() {
+            let idx = current_idx as usize;
+            if self.seen_epoch[idx] == epoch {
                 continue;
             }
-            let node = match self.nodes.get(&current) {
-                Some(n) => n,
-                None => continue,
-            };
+            self.seen_epoch[idx] = epoch;
+            let node = &self.nodes[idx];
             if node.called {
                 continue;
             }
-            if let NodeValue::Function { function_id } = &node.value {
-                append_function_errors(env, *function_id);
+            if let NodeValue::Function { function_id } = node.value {
+                append_function_errors(env, function_id);
             }
-            for (&alias, &when) in &node.created_from {
-                if when >= index {
-                    continue;
+            for &(alias, when) in node.created_from.as_slice() {
+                if when < index {
+                    stack.push(alias);
                 }
-                queue.push(alias);
             }
-            for (&alias, &when) in &node.aliases {
-                if when >= index {
-                    continue;
+            for &(alias, when) in node.aliases.as_slice() {
+                if when < index {
+                    stack.push(alias);
                 }
-                queue.push(alias);
             }
-            for (&capture, &when) in &node.captures {
-                if when >= index {
-                    continue;
+            for &(capture, when) in node.captures.as_slice() {
+                if when < index {
+                    stack.push(capture);
                 }
-                queue.push(capture);
             }
         }
     }
@@ -233,118 +415,123 @@ impl AliasingState {
         reason: Option<MutationReason>,
         env: &mut Environment,
         should_record_errors: bool,
+        use_subsumption: bool,
     ) {
-        #[derive(Clone)]
-        struct QueueEntry {
-            place: IdentifierId,
-            transitive: bool,
-            direction: Direction,
-            kind: MutationKind,
-            may_call: bool,
-        }
-        #[derive(Clone, Copy, PartialEq)]
-        enum Direction {
-            Backwards,
-            Forwards,
-        }
+        let Some(start_idx) = self.node_idx(start) else {
+            return;
+        };
+        self.ensure_scratch_len();
+        let epoch = self.next_epoch();
+        self.queue.clear();
+        self.touched_nodes.clear();
+        let mut clean = use_subsumption;
 
-        let mut seen: FxHashMap<IdentifierId, (MutationKind, bool)> = FxHashMap::default();
-        let mut queue: Vec<QueueEntry> = vec![QueueEntry {
-            place: start,
+        self.queue.push(QueueEntry {
+            node_idx: start_idx,
             transitive,
             direction: Direction::Backwards,
             kind: start_kind,
             may_call: true,
-        }];
+        });
 
-        while let Some(entry) = queue.pop() {
-            let current = entry.place;
-            let previous = seen.get(&current).copied();
-            if let Some((prev_kind, prev_may_call)) = previous
-                && prev_kind >= entry.kind
-                && (prev_may_call || !entry.may_call)
-            {
+        while let Some(entry) = self.queue.pop() {
+            let idx = entry.node_idx as usize;
+            let s_bit = state_bit(entry.direction, entry.transitive, entry.kind, entry.may_call);
+            let s_mask = 1u16 << s_bit;
+
+            let is_seen_this_epoch = self.seen_epoch[idx] == epoch;
+            let prev_packed = if is_seen_this_epoch { self.seen_state[idx] } else { 0 };
+            let prev_kind = prev_packed & 0b11;
+            let prev_may_call = (prev_packed & 0b100) != 0;
+            let entry_kind = entry.kind as u8;
+            if prev_kind >= entry_kind && (prev_may_call || !entry.may_call) {
+                if clean && (self.seen_full_mask[idx] & s_mask) == 0 {
+                    clean = false;
+                }
                 continue;
             }
-            seen.insert(
-                current,
-                previous.map_or((entry.kind, entry.may_call), |(prev_kind, prev_may_call)| {
-                    (prev_kind.max(entry.kind), prev_may_call || entry.may_call)
-                }),
-            );
 
-            let node = match self.nodes.get_mut(&current) {
-                Some(n) => n,
-                None => continue,
-            };
-
-            if node.mutation_reason.is_none() {
-                node.mutation_reason = reason;
+            let new_packed =
+                prev_kind.max(entry_kind) | if prev_may_call || entry.may_call { 0b100 } else { 0 };
+            if !is_seen_this_epoch {
+                self.seen_epoch[idx] = epoch;
+                self.seen_full_mask[idx] = 0;
+                if use_subsumption {
+                    self.touched_nodes.push(entry.node_idx);
+                }
             }
-            node.last_mutated = node.last_mutated.max(index);
+            self.seen_state[idx] = new_packed;
 
-            if let Some(end_val) = end {
-                let ident = &mut env.identifiers[node.id];
-                ident.mutable_range.end = ident.mutable_range.end.max(end_val);
+            if use_subsumption && (self.subsumed_mask[idx] & s_mask) != 0 {
+                if clean {
+                    self.seen_full_mask[idx] |= SUBMASKS[s_bit as usize];
+                }
+                continue;
+            }
+            if clean {
+                self.seen_full_mask[idx] |= SUBMASKS[s_bit as usize];
             }
 
-            if let NodeValue::Function { function_id } = &node.value
-                && entry.may_call
-                && !node.called
-                && should_record_errors
+            // Phase A: mutable update of `self.nodes[idx]`.
             {
-                append_function_errors(env, *function_id);
-            }
-            node.called |= entry.may_call;
-
-            if entry.transitive {
-                match &node.transitive {
-                    None => {
-                        node.transitive = Some(MutationInfo { kind: entry.kind, span });
-                    }
-                    Some(existing) if existing.kind < entry.kind => {
-                        node.transitive = Some(MutationInfo { kind: entry.kind, span });
-                    }
-                    _ => {}
+                let node = &mut self.nodes[idx];
+                if node.mutation_reason.is_none() {
+                    node.mutation_reason = reason;
                 }
-            } else {
-                match &node.local {
-                    None => {
-                        node.local = Some(MutationInfo { kind: entry.kind, span });
+                node.last_mutated = node.last_mutated.max(index);
+
+                if let Some(end_val) = end {
+                    let ident = &mut env.identifiers[node.id];
+                    ident.mutable_range.end = ident.mutable_range.end.max(end_val);
+                }
+
+                if let NodeValue::Function { function_id } = node.value
+                    && entry.may_call
+                    && !node.called
+                    && should_record_errors
+                {
+                    append_function_errors(env, function_id);
+                }
+                node.called |= entry.may_call;
+
+                if entry.transitive {
+                    match &node.transitive {
+                        None => {
+                            node.transitive = Some(MutationInfo { kind: entry.kind, span });
+                        }
+                        Some(existing) if existing.kind < entry.kind => {
+                            node.transitive = Some(MutationInfo { kind: entry.kind, span });
+                        }
+                        _ => {}
                     }
-                    Some(existing) if existing.kind < entry.kind => {
-                        node.local = Some(MutationInfo { kind: entry.kind, span });
+                } else {
+                    match &node.local {
+                        None => {
+                            node.local = Some(MutationInfo { kind: entry.kind, span });
+                        }
+                        Some(existing) if existing.kind < entry.kind => {
+                            node.local = Some(MutationInfo { kind: entry.kind, span });
+                        }
+                        _ => {}
                     }
-                    _ => {}
                 }
             }
 
-            // Forward edges: Capture a -> b, Alias a -> b: mutate(a) => mutate(b)
-            // Collect edges to avoid borrow conflict
-            let edges: Vec<Edge> = node.edges.clone();
-            let node_value_kind = match &node.value {
-                NodeValue::Phi => "Phi",
-                _ => "Other",
-            };
-            let capturing_function = match &node.value {
-                NodeValue::Function { function_id } => Some(*function_id),
+            // Phase B: split-borrow immutable adjacency iteration alongside
+            // `&mut self.queue` and `&mut self.called_declarations` (zero cloning).
+            let node = &self.nodes[idx];
+            let is_phi = matches!(node.value, NodeValue::Phi);
+            let capturing_function = match node.value {
+                NodeValue::Function { function_id } => Some(function_id),
                 _ => None,
             };
-            let node_aliases: Vec<(IdentifierId, usize)> =
-                node.aliases.iter().map(|(&k, &v)| (k, v)).collect();
-            let node_maybe_aliases: Vec<(IdentifierId, usize)> =
-                node.maybe_aliases.iter().map(|(&k, &v)| (k, v)).collect();
-            let node_captures: Vec<(IdentifierId, usize)> =
-                node.captures.iter().map(|(&k, &v)| (k, v)).collect();
-            let node_created_from: Vec<(IdentifierId, usize)> =
-                node.created_from.iter().map(|(&k, &v)| (k, v)).collect();
 
-            for edge in &edges {
+            for edge in &node.edges {
                 if edge.index >= index {
                     break;
                 }
-                queue.push(QueueEntry {
-                    place: edge.node,
+                self.queue.push(QueueEntry {
+                    node_idx: edge.node,
                     transitive: entry.transitive,
                     direction: Direction::Forwards,
                     // MaybeAlias edges downgrade to conditional mutation
@@ -361,12 +548,12 @@ impl AliasingState {
                 });
             }
 
-            for (alias, when) in &node_created_from {
-                if *when >= index {
+            for &(alias, when) in node.created_from.as_slice() {
+                if when >= index {
                     continue;
                 }
-                queue.push(QueueEntry {
-                    place: *alias,
+                self.queue.push(QueueEntry {
+                    node_idx: alias,
                     transitive: true,
                     direction: Direction::Backwards,
                     kind: entry.kind,
@@ -374,14 +561,14 @@ impl AliasingState {
                 });
             }
 
-            if entry.direction == Direction::Backwards || node_value_kind != "Phi" {
+            if entry.direction == Direction::Backwards || !is_phi {
                 // Backward alias edges
-                for (alias, when) in &node_aliases {
-                    if *when >= index {
+                for &(alias, when) in node.aliases.as_slice() {
+                    if when >= index {
                         continue;
                     }
-                    queue.push(QueueEntry {
-                        place: *alias,
+                    self.queue.push(QueueEntry {
+                        node_idx: alias,
                         transitive: entry.transitive,
                         direction: Direction::Backwards,
                         kind: entry.kind,
@@ -389,12 +576,12 @@ impl AliasingState {
                     });
                 }
                 // MaybeAlias backward edges (downgrade to conditional)
-                for (alias, when) in &node_maybe_aliases {
-                    if *when >= index {
+                for &(alias, when) in node.maybe_aliases.as_slice() {
+                    if when >= index {
                         continue;
                     }
-                    queue.push(QueueEntry {
-                        place: *alias,
+                    self.queue.push(QueueEntry {
+                        node_idx: alias,
                         transitive: entry.transitive,
                         direction: Direction::Backwards,
                         kind: MutationKind::Conditional,
@@ -405,31 +592,39 @@ impl AliasingState {
 
             // Only transitive mutations affect captures backward
             if entry.transitive {
-                for (capture, when) in &node_captures {
-                    if *when >= index {
+                for &(capture_idx, when) in node.captures.as_slice() {
+                    if when >= index {
                         continue;
                     }
+                    let capture_id = self.nodes[capture_idx as usize].id;
                     // Capturing a callback does not call it: an invoked closure (for
                     // example a `map` callback) that only passes a captured `onClick`
                     // handler along still mutates it, but does not run it.
                     let may_call = entry.may_call
                         && (!matches!(
-                            env.types[env.identifiers[*capture].type_],
+                            env.types[env.identifiers[capture_id].type_],
                             Type::Function { .. }
                         ) || capturing_function.is_some_and(|function_id| {
                             self.called_declarations
                                 .entry(function_id)
                                 .or_insert_with(|| directly_called_declarations(env, function_id))
-                                .contains(&env.identifiers[*capture].declaration_id)
+                                .contains(&env.identifiers[capture_id].declaration_id)
                         }));
-                    queue.push(QueueEntry {
-                        place: *capture,
+                    self.queue.push(QueueEntry {
+                        node_idx: capture_idx,
                         transitive: entry.transitive,
                         direction: Direction::Backwards,
                         kind: entry.kind,
                         may_call,
                     });
                 }
+            }
+        }
+
+        if clean {
+            for &node_idx in &self.touched_nodes {
+                let idx = node_idx as usize;
+                self.subsumed_mask[idx] |= self.seen_full_mask[idx];
             }
         }
     }
@@ -471,7 +666,7 @@ fn directly_called_declarations(
 fn append_function_errors(env: &mut Environment, function_id: FunctionId) {
     let func = &env.functions[function_id];
     // Collect diagnostic ids first to avoid borrow conflict, then resolve + record.
-    let ids: Vec<_> = if let Some(ref effects) = func.aliasing_effects {
+    let ids: SmallVec<[_; 4]> = if let Some(ref effects) = func.aliasing_effects {
         effects
             .iter()
             .filter_map(|effect| match effect {
@@ -482,7 +677,7 @@ fn append_function_errors(env: &mut Environment, function_id: FunctionId) {
             })
             .collect()
     } else {
-        Vec::new()
+        SmallVec::new()
     };
     for id in ids {
         let diagnostic = env.aliasing_diagnostic(id);
@@ -561,19 +756,19 @@ pub fn infer_mutation_aliasing_ranges<'a>(
     }
     state.create(&func.returns, NodeValue::Object);
 
-    let mut seen_blocks: FxHashSet<BlockId> = FxHashSet::default();
+    let mut seen_blocks = DenseBitSet::with_capacity(func.body.blocks.len());
 
-    // Collect block iteration data to avoid borrow conflicts
-    let block_order: Vec<BlockId> = func.body.blocks.keys().cloned().collect();
-
-    for &block_id in &block_order {
-        let block = &func.body.blocks[&block_id];
-
+    for (block_idx, (&block_id, block)) in func.body.blocks.iter().enumerate() {
         // Process phis
         for phi in &block.phis {
             state.create(&phi.place, NodeValue::Phi);
             for (&pred, operand) in &phi.operands {
-                if !seen_blocks.contains(&pred) {
+                if !func
+                    .body
+                    .blocks
+                    .get_index_of(&pred)
+                    .is_some_and(|pred_idx| seen_blocks.contains(pred_idx))
+                {
                     pending_phis.entry(pred).or_default().push(PendingPhiOperand {
                         from: *operand,
                         into: phi.place,
@@ -586,18 +781,16 @@ pub fn infer_mutation_aliasing_ranges<'a>(
                 }
             }
         }
-        seen_blocks.insert(block_id);
+        seen_blocks.insert(block_idx);
 
-        // Process instruction effects
-        let instr_ids: Vec<_> = block.instructions.iter().copied().collect();
-        for instr_id in &instr_ids {
+        // Process instruction effects (borrowed directly — zero arena clones)
+        for &instr_id in &block.instructions {
             let instr = &func.instructions[instr_id.index()];
             let instr_eval_order = instr.id;
-            let effects = match instr.effects.as_ref() {
-                Some(e) => e.clone_in(env.allocator),
-                None => continue,
+            let Some(effects) = instr.effects.as_ref() else {
+                continue;
             };
-            for effect in &effects {
+            for effect in effects {
                 match effect {
                     AliasingEffect::Create { into, .. } => {
                         state.create(into, NodeValue::Object);
@@ -610,7 +803,7 @@ pub fn infer_mutation_aliasing_ranges<'a>(
                         index += 1;
                     }
                     AliasingEffect::Assign { from, into } => {
-                        if !state.nodes.contains_key(&into.identifier) {
+                        if state.node_idx(into.identifier).is_none() {
                             state.create(into, NodeValue::Object);
                         }
                         state.assign(index, from, into);
@@ -682,12 +875,16 @@ pub fn infer_mutation_aliasing_ranges<'a>(
                                 _ => unreachable!(),
                             }
                         }
-                        function_effects.push(effect.clone_in(env.allocator));
+                        if is_function_expression {
+                            function_effects.push(effect.clone_in(env.allocator));
+                        }
                     }
                     AliasingEffect::Render { place } => {
                         renders.push(PendingRender { index, place: *place });
                         index += 1;
-                        function_effects.push(effect.clone_in(env.allocator));
+                        if is_function_expression {
+                            function_effects.push(effect.clone_in(env.allocator));
+                        }
                     }
                     // Other effects (Freeze, ImmutableCapture, Apply) are no-ops here
                     _ => {}
@@ -696,7 +893,6 @@ pub fn infer_mutation_aliasing_ranges<'a>(
         }
 
         // Process pending phis for this block
-        let block = &func.body.blocks[&block_id];
         if let Some(block_phis) = pending_phis.remove(&block_id) {
             for pending in block_phis {
                 state.assign(pending.index, &pending.from, &pending.into);
@@ -710,15 +906,15 @@ pub fn infer_mutation_aliasing_ranges<'a>(
             index += 1;
         }
 
-        // Handle terminal effects (MaybeThrow and Return)
+        // Handle terminal effects (MaybeThrow and Return) without cloning
         let terminal_effects = match terminal {
             Terminal::MaybeThrow { effects, .. } | Terminal::Return { effects, .. } => {
-                effects.as_ref().map(|v| v.clone_in(env.allocator))
+                effects.as_ref()
             }
             _ => None,
         };
         if let Some(effects) = terminal_effects {
-            for effect in &effects {
+            for effect in effects {
                 match effect {
                     AliasingEffect::Alias { from, into } => {
                         state.assign(index, from, into);
@@ -736,76 +932,109 @@ pub fn infer_mutation_aliasing_ranges<'a>(
         }
     }
 
+    // Reverse-order monotonic subsumption: on top-level functions with <= 1 erroring
+    // inner closure and monotonic mutation evaluation orders, processing mutations in
+    // reverse lets later mutations subsume earlier BFS traversals in O(1) via a 16-bit
+    // state mask while preserving exact mutable ranges, param captures, and diagnostics.
+    let erroring_fn_nodes = if should_record_errors && mutations.len() > 1 {
+        state
+            .nodes
+            .iter()
+            .filter(|n| match n.value {
+                NodeValue::Function { function_id } => {
+                    env.functions[function_id].aliasing_effects.as_ref().is_some_and(|effs| {
+                        effs.iter().any(|e| {
+                            matches!(
+                                e,
+                                AliasingEffect::Impure { .. }
+                                    | AliasingEffect::MutateFrozen { .. }
+                                    | AliasingEffect::MutateGlobal { .. }
+                            )
+                        })
+                    })
+                }
+                _ => false,
+            })
+            .count()
+    } else {
+        0
+    };
+    let use_subsumption = !is_function_expression
+        && mutations.len() > 1
+        && erroring_fn_nodes <= 1
+        && mutations.windows(2).all(|w| w[0].id <= w[1].id);
+
     // Process mutations
-    for mutation in &mutations {
-        state.mutate(
-            mutation.index,
-            mutation.place.identifier,
-            Some(mutation.id + 1),
-            mutation.transitive,
-            mutation.kind,
-            mutation.place.span,
-            mutation.reason,
-            env,
-            should_record_errors,
-        );
+    if use_subsumption {
+        for mutation in mutations.iter().rev() {
+            state.mutate(
+                mutation.index,
+                mutation.place.identifier,
+                Some(mutation.id + 1),
+                mutation.transitive,
+                mutation.kind,
+                mutation.place.span,
+                mutation.reason,
+                env,
+                should_record_errors,
+                true,
+            );
+        }
+    } else {
+        for mutation in &mutations {
+            state.mutate(
+                mutation.index,
+                mutation.place.identifier,
+                Some(mutation.id + 1),
+                mutation.transitive,
+                mutation.kind,
+                mutation.place.span,
+                mutation.reason,
+                env,
+                should_record_errors,
+                false,
+            );
+        }
     }
 
     // Process renders
-    for render in &renders {
-        if should_record_errors {
+    if should_record_errors {
+        for render in &renders {
             state.render(render.index, render.place.identifier, env);
         }
     }
 
-    // Collect function effects for context vars and params
+    // Collect function effects for context vars and params (only needed for inner functions).
     // NOTE: TS iterates [...fn.context, ...fn.params] — context first, then params
-    for ctx in &func.context {
-        collect_param_effects(&state, ctx, &mut function_effects);
-    }
-    for param in &func.params {
-        let place = match param {
-            ParamPattern::Place(p) => p,
-            ParamPattern::Spread(s) => &s.place,
-        };
-        collect_param_effects(&state, place, &mut function_effects);
-    }
-
-    // Set effect on mutated params/context vars
-    // We need to do this in a separate pass because we need to know which params
-    // were mutated before setting effects
-    let mut captured_params: FxHashSet<IdentifierId> = FxHashSet::default();
-    for param in &func.params {
-        let place = match param {
-            ParamPattern::Place(p) => p,
-            ParamPattern::Spread(s) => &s.place,
-        };
-        if let Some(node) = state.nodes.get(&place.identifier)
-            && (node.local.is_some() || node.transitive.is_some())
-        {
-            captured_params.insert(place.identifier);
+    if is_function_expression {
+        for ctx in &func.context {
+            collect_param_effects(&state, ctx, &mut function_effects);
         }
-    }
-    for ctx in &func.context {
-        if let Some(node) = state.nodes.get(&ctx.identifier)
-            && (node.local.is_some() || node.transitive.is_some())
-        {
-            captured_params.insert(ctx.identifier);
+        for param in &func.params {
+            let place = match param {
+                ParamPattern::Place(p) => p,
+                ParamPattern::Spread(s) => &s.place,
+            };
+            collect_param_effects(&state, place, &mut function_effects);
         }
     }
 
-    // Now mutate the effects on params/context in place
+    // Mutate the effects on mutated params/context directly in place.
     for param in &mut func.params {
         let place = match param {
             ParamPattern::Place(p) => p,
             ParamPattern::Spread(s) => &mut s.place,
         };
-        if captured_params.contains(&place.identifier) {
+        if let Some(node) = state.get_node(place.identifier)
+            && (node.local.is_some() || node.transitive.is_some())
+        {
             place.effect = Effect::Capture;
         }
     }
     for ctx in &mut func.context {
-        if captured_params.contains(&ctx.identifier) {
+        if let Some(node) = state.get_node(ctx.identifier)
+            && (node.local.is_some() || node.transitive.is_some())
+        {
             ctx.effect = Effect::Capture;
         }
     }
@@ -814,66 +1043,41 @@ pub fn infer_mutation_aliasing_ranges<'a>(
     // Part 2: Add legacy operand-specific effects based on instruction effects
     //         and mutable ranges. Also fix up mutable range start values.
     // =========================================================================
-    // Part 2 loop
-    for &block_id in &block_order {
-        let block = &func.body.blocks[&block_id];
-
+    let HirFunction { body, instructions, .. } = func;
+    for (_, block) in body.blocks.iter_mut() {
         // Process phis
-        let phi_data: Vec<_> = block
-            .phis
-            .iter()
-            .map(|phi| {
-                let first_instr_id = block
-                    .instructions
-                    .first()
-                    .map(|id| func.instructions[id.index()].id)
-                    .unwrap_or_else(|| block.terminal.evaluation_order());
+        if !block.phis.is_empty() {
+            let first_instr_id = block
+                .instructions
+                .first()
+                .map(|id| instructions[id.index()].id)
+                .unwrap_or_else(|| block.terminal.evaluation_order());
 
-                let is_mutated_after_creation =
-                    env.identifiers[phi.place.identifier].mutable_range.end > first_instr_id;
-
-                (
-                    phi.place.identifier,
-                    phi.operands.values().map(|o| o.identifier).collect::<Vec<_>>(),
-                    is_mutated_after_creation,
-                    first_instr_id,
-                )
-            })
-            .collect();
-
-        for (phi_id, _operand_ids, is_mutated_after_creation, first_instr_id) in &phi_data {
-            // Set phi place effect to Store
-            // We need to find this phi in the block and set it
-            let block = func.body.blocks.get_mut(&block_id).unwrap();
             for phi in &mut block.phis {
-                if phi.place.identifier == *phi_id {
-                    phi.place.effect = Effect::Store;
-                    for operand in phi.operands.values_mut() {
-                        operand.effect =
-                            if *is_mutated_after_creation { Effect::Capture } else { Effect::Read };
-                    }
-                    break;
+                let phi_id = phi.place.identifier;
+                let is_mutated_after_creation =
+                    env.identifiers[phi_id].mutable_range.end > first_instr_id;
+                phi.place.effect = Effect::Store;
+                let operand_effect =
+                    if is_mutated_after_creation { Effect::Capture } else { Effect::Read };
+                for operand in phi.operands.values_mut() {
+                    operand.effect = operand_effect;
                 }
-            }
-
-            if *is_mutated_after_creation {
-                let ident = &mut env.identifiers[*phi_id];
-                if ident.mutable_range.start == EvaluationOrder::UNSET {
-                    ident.mutable_range.start =
-                        EvaluationOrder::from_usize(first_instr_id.index().saturating_sub(1));
+                if is_mutated_after_creation {
+                    let ident = &mut env.identifiers[phi_id];
+                    if ident.mutable_range.start == EvaluationOrder::UNSET {
+                        ident.mutable_range.start =
+                            EvaluationOrder::from_usize(first_instr_id.index().saturating_sub(1));
+                    }
                 }
             }
         }
 
-        let block = &func.body.blocks[&block_id];
-        let instr_ids: Vec<_> = block.instructions.iter().copied().collect();
-
-        for instr_id in &instr_ids {
-            let instr = &func.instructions[instr_id.index()];
+        for &instr_id in &block.instructions {
+            let instr = &mut instructions[instr_id.index()];
             let eval_order = instr.id;
 
             // Set lvalue effect to ConditionallyMutate and fix up mutable range
-            // This covers the top-level lvalue
             let lvalue_id = instr.lvalue.identifier;
             {
                 let ident = &mut env.identifiers[lvalue_id];
@@ -884,16 +1088,11 @@ pub fn infer_mutation_aliasing_ranges<'a>(
                     ident.mutable_range.end = (eval_order + 1).max(ident.mutable_range.end);
                 }
             }
-            func.instructions[instr_id.index()].lvalue.effect = Effect::ConditionallyMutate;
+            instr.lvalue.effect = Effect::ConditionallyMutate;
 
             // Also handle value-level lvalues (DeclareLocal, StoreLocal, etc.)
-            let value_lvalue_ids: Vec<IdentifierId> =
-                each_instruction_value_lvalue(&func.instructions[instr_id.index()].value)
-                    .into_iter()
-                    .map(|p| p.identifier)
-                    .collect();
-            for vlid in &value_lvalue_ids {
-                let ident = &mut env.identifiers[*vlid];
+            for place in each_instruction_value_lvalue(&instr.value) {
+                let ident = &mut env.identifiers[place.identifier];
                 if ident.mutable_range.start == EvaluationOrder::UNSET {
                     ident.mutable_range.start = eval_order;
                 }
@@ -901,31 +1100,22 @@ pub fn infer_mutation_aliasing_ranges<'a>(
                     ident.mutable_range.end = (eval_order + 1).max(ident.mutable_range.end);
                 }
             }
-            for_each_instruction_value_lvalue_mut(
-                &mut func.instructions[instr_id.index()].value,
-                &mut |place| {
-                    place.effect = Effect::ConditionallyMutate;
-                },
-            );
+            for_each_instruction_value_lvalue_mut(&mut instr.value, &mut |place| {
+                place.effect = Effect::ConditionallyMutate;
+            });
 
             // Set operand effects to Read
-            for_each_instruction_value_operand_mut(
-                &mut func.instructions[instr_id.index()].value,
-                &mut |place| {
-                    place.effect = Effect::Read;
-                },
-            );
+            for_each_instruction_value_operand_mut(&mut instr.value, &mut |place| {
+                place.effect = Effect::Read;
+            });
 
-            let instr = &func.instructions[instr_id.index()];
-            if instr.effects.is_none() {
+            let Some(effects) = instr.effects.as_ref() else {
                 continue;
-            }
+            };
 
-            // Compute operand effects from instruction effects
-            let effects = instr.effects.as_ref().unwrap().clone_in(env.allocator);
-            let mut operand_effects: FxHashMap<IdentifierId, Effect> = FxHashMap::default();
-
-            for effect in &effects {
+            // Compute operand effects directly from borrowed `instr.effects` (zero clones)
+            let mut operand_effects = OperandEffects::new();
+            for effect in effects {
                 match effect {
                     AliasingEffect::Assign { from, into, .. }
                     | AliasingEffect::Alias { from, into }
@@ -972,14 +1162,12 @@ pub fn infer_mutation_aliasing_ranges<'a>(
             }
 
             // Apply operand effects to top-level lvalue
-            let instr = &mut func.instructions[instr_id.index()];
-            let lvalue_id = instr.lvalue.identifier;
-            if let Some(&effect) = operand_effects.get(&lvalue_id) {
+            if let Some(effect) = operand_effects.get(lvalue_id) {
                 instr.lvalue.effect = effect;
             }
             // Apply operand effects to value-level lvalues
             for_each_instruction_value_lvalue_mut(&mut instr.value, &mut |place| {
-                if let Some(&effect) = operand_effects.get(&place.identifier) {
+                if let Some(effect) = operand_effects.get(place.identifier) {
                     place.effect = effect;
                 }
             });
@@ -987,59 +1175,47 @@ pub fn infer_mutation_aliasing_ranges<'a>(
             // Apply operand effects to value operands and fix up mutable ranges
             {
                 let mut apply = |place: &mut Place| {
-                    // Fix up mutable range start
-                    let ident = &env.identifiers[place.identifier];
+                    let ident = &mut env.identifiers[place.identifier];
                     if ident.mutable_range.end > eval_order
                         && ident.mutable_range.start == EvaluationOrder::UNSET
                     {
-                        env.identifiers[place.identifier].mutable_range.start = eval_order;
+                        ident.mutable_range.start = eval_order;
                     }
-                    // Apply effect
-                    if let Some(&effect) = operand_effects.get(&place.identifier) {
+                    if let Some(effect) = operand_effects.get(place.identifier) {
                         place.effect = effect;
                     }
                 };
                 for_each_instruction_value_operand_mut(&mut instr.value, &mut apply);
 
                 // FunctionExpression/ObjectMethod context variables are operands that
-                // require env access (they live in env.functions[func_id].context).
+                // live in `env.functions[func_id].context`.
                 if let InstructionValue::FunctionExpression { lowered_func, .. }
                 | InstructionValue::ObjectMethod { lowered_func, .. } = &instr.value
                 {
-                    let func_id = lowered_func.func;
-                    let ctx_ids: Vec<IdentifierId> =
-                        env.functions[func_id].context.iter().map(|c| c.identifier).collect();
-                    for ctx_id in &ctx_ids {
-                        let ident = &env.identifiers[*ctx_id];
+                    let inner_func = &mut env.functions[lowered_func.func];
+                    for ctx_place in &mut inner_func.context {
+                        let ctx_id = ctx_place.identifier;
+                        let ident = &mut env.identifiers[ctx_id];
                         if ident.mutable_range.end > eval_order
                             && ident.mutable_range.start == EvaluationOrder::UNSET
                         {
-                            env.identifiers[*ctx_id].mutable_range.start = eval_order;
+                            ident.mutable_range.start = eval_order;
                         }
-                        let effect = operand_effects.get(ctx_id).copied().unwrap_or(Effect::Read);
-                        let inner_func = &mut env.functions[func_id];
-                        for ctx_place in &mut inner_func.context {
-                            if ctx_place.identifier == *ctx_id {
-                                ctx_place.effect = effect;
-                            }
-                        }
+                        ctx_place.effect = operand_effects.get(ctx_id).unwrap_or(Effect::Read);
                     }
                 }
             }
 
             // Handle StoreContext case: extend rvalue range if needed
-            let instr = &func.instructions[instr_id.index()];
             if let InstructionValue::StoreContext { value, .. } = &instr.value {
-                let val_id = value.identifier;
-                let val_range_end = env.identifiers[val_id].mutable_range.end;
-                if val_range_end <= eval_order {
-                    env.identifiers[val_id].mutable_range.end = eval_order + 1;
+                let val_ident = &mut env.identifiers[value.identifier];
+                if val_ident.mutable_range.end <= eval_order {
+                    val_ident.mutable_range.end = eval_order + 1;
                 }
             }
         }
 
         // Set terminal operand effects
-        let block = func.body.blocks.get_mut(&block_id).unwrap();
         match &mut block.terminal {
             Terminal::Return { value, .. } => {
                 value.effect = if is_function_expression { Effect::Read } else { Effect::Freeze };
@@ -1055,6 +1231,12 @@ pub fn infer_mutation_aliasing_ranges<'a>(
     // =========================================================================
     // Part 3: Finish populating the externally visible effects
     // =========================================================================
+    // Top-level callers discard the returned `Vec<AliasingEffect>`, and Part 3
+    // has no observable side effects on `func` or `env`.
+    if !is_function_expression {
+        return Ok(function_effects);
+    }
+
     let returns_id = func.returns.identifier;
     let returns_type_id = env.identifiers[returns_id].type_;
     let returns_type = &env.types[returns_type_id];
@@ -1073,7 +1255,7 @@ pub fn infer_mutation_aliasing_ranges<'a>(
     });
 
     // Determine precise data-flow effects by simulating transitive mutations
-    let mut tracked: Vec<Place> = Vec::new();
+    let mut tracked: Vec<Place> = Vec::with_capacity(func.params.len() + func.context.len() + 1);
     for param in &func.params {
         let place = match param {
             ParamPattern::Place(p) => *p,
@@ -1103,6 +1285,7 @@ pub fn infer_mutation_aliasing_ranges<'a>(
             None,
             env,
             false, // never record errors for simulated mutations
+            false,
         );
 
         for from in &tracked {
@@ -1110,12 +1293,9 @@ pub fn infer_mutation_aliasing_ranges<'a>(
                 continue;
             }
 
-            let from_node = state.nodes.get(&from.identifier);
-            assert!(
-                from_node.is_some(),
-                "Expected a node to exist for all parameters and context variables"
-            );
-            let from_node = from_node.unwrap();
+            let from_node = state
+                .get_node(from.identifier)
+                .expect("Expected a node to exist for all parameters and context variables");
 
             if from_node.last_mutated == mutation_index {
                 if into.identifier == returns_identifier_id {
@@ -1139,9 +1319,8 @@ fn collect_param_effects<'a>(
     place: &Place,
     function_effects: &mut Vec<AliasingEffect<'a>>,
 ) {
-    let node = match state.nodes.get(&place.identifier) {
-        Some(n) => n,
-        None => return,
+    let Some(node) = state.get_node(place.identifier) else {
+        return;
     };
 
     if let Some(ref local) = node.local {

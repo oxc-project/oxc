@@ -12,10 +12,12 @@
 //! instruction and terminal in the HIR.
 
 use std::borrow::Cow;
+use std::cmp::Reverse;
+use std::collections::BinaryHeap;
 
 use crate::diagnostics;
-use crate::react_compiler_utils::FxIndexMap;
-use crate::react_compiler_utils::OrderedMap;
+use crate::react_compiler_utils::ordered_map::ArenaOrderedMap;
+use crate::react_compiler_utils::{CowRadixTree, DenseBitSet};
 use rustc_hash::FxHashMap;
 use rustc_hash::FxHashSet;
 
@@ -85,14 +87,12 @@ pub fn infer_mutation_aliasing_effects<'a>(
     env: &mut Environment<'a>,
     is_function_expression: bool,
 ) -> Result<(), OxcDiagnostic> {
+    let mut value_id_gen = ValueIdGen::new();
     let mut initial_state = InferenceState::empty(!is_function_expression || func.is_memo_callback);
-
-    // Map of blocks to the last (merged) incoming state that was processed
-    let mut states_by_block: FxHashMap<BlockId, InferenceState> = FxHashMap::default();
 
     // Initialize context variables
     for ctx_place in &func.context {
-        let value_id = ValueId::new();
+        let value_id = value_id_gen.next();
         initial_state.initialize(
             value_id,
             AbstractValue {
@@ -104,7 +104,7 @@ pub fn infer_mutation_aliasing_effects<'a>(
     }
 
     if let Some(self_binding) = func.self_binding {
-        let value_id = ValueId::new();
+        let value_id = value_id_gen.next();
         initial_state.initialize(
             value_id,
             AbstractValue {
@@ -130,14 +130,19 @@ pub fn infer_mutation_aliasing_effects<'a>(
         // Component: at most 2 params (props, ref)
         let params_len = func.params.len();
         if params_len > 0 {
-            infer_param(&func.params[0], &mut initial_state, &param_kind);
+            infer_param(&func.params[0], &mut initial_state, &param_kind, &mut value_id_gen);
         }
         if params_len > 1 {
-            infer_param(&func.params[1], &mut initial_state, &mutable_param_kind);
+            infer_param(
+                &func.params[1],
+                &mut initial_state,
+                &mutable_param_kind,
+                &mut value_id_gen,
+            );
         }
     } else {
         for param in &func.params {
-            infer_param(param, &mut initial_state, &param_kind);
+            infer_param(param, &mut initial_state, &param_kind, &mut value_id_gen);
         }
     }
     infer_context_parameter_bindings(
@@ -146,40 +151,36 @@ pub fn infer_mutation_aliasing_effects<'a>(
         &mut initial_state,
         &param_kind,
         &mutable_param_kind,
+        &mut value_id_gen,
     );
-    let mut queued_states: FxIndexMap<BlockId, InferenceState> = FxIndexMap::default();
 
-    // Queue helper
-    fn queue(
-        queued_states: &mut FxIndexMap<BlockId, InferenceState>,
-        states_by_block: &FxHashMap<BlockId, InferenceState>,
-        block_id: BlockId,
-        state: InferenceState,
-    ) {
-        if let Some(queued_state) = queued_states.get_mut(&block_id) {
-            // Merge in place: same contents (and iteration order) as replacing
-            // the entry with `merge`'s result, without cloning the whole state.
-            queued_state.merge_from(&state);
-        } else {
-            let prev_state = states_by_block.get(&block_id);
-            if let Some(prev) = prev_state {
-                let next_state = prev.merge(&state);
-                if let Some(next) = next_state {
-                    queued_states.insert(block_id, next);
-                }
-            } else {
-                queued_states.insert(block_id, state);
-            }
-        }
+    let num_blocks = func.body.blocks.len();
+    if num_blocks == 0 {
+        return Ok(());
     }
 
-    queue(&mut queued_states, &states_by_block, func.body.entry, initial_state);
+    let block_ids: SmallVec<[BlockId; 16]> = func.body.blocks.keys().copied().collect();
+
+    // `states_by_block` and per-instruction caches are only ever re-read when a
+    // block is visited more than once, which requires a CFG cycle. If every edge
+    // targets a strictly later block in stored RPO order, the graph is acyclic
+    // and one pass over `0..num_blocks` suffices without caching or worklists.
+    let has_back_edge = func.body.blocks.iter().enumerate().any(|(index, (_, block))| {
+        terminal_successors(&block.terminal).into_iter().any(|successor| {
+            match func.body.blocks.get_index_of(&successor) {
+                Some(successor_index) => successor_index <= index,
+                None => true,
+            }
+        })
+    });
 
     let hoisted_context_declarations = find_hoisted_context_declarations(func, env);
     let non_mutating_spreads = find_non_mutated_destructure_spreads(func, env);
 
     let mut context = Context {
         alloc: env.allocator,
+        has_back_edge,
+        value_id_gen,
         instruction_signature_cache: FxHashMap::default(),
         catch_handlers: FxHashMap::default(),
         is_function_expression,
@@ -192,77 +193,132 @@ pub fn infer_mutation_aliasing_effects<'a>(
         aliasing_config_temp_cache: FxHashMap::default(),
     };
 
-    // `states_by_block` is only ever read when a block is queued again after it
-    // was already processed, which requires a CFG cycle. If every edge targets a
-    // strictly later block in the map, the graph is acyclic and one pass over the
-    // blocks suffices, so skip the per-block state snapshots. Reverse postorder
-    // (the stored order) only makes this test precise for acyclic CFGs; soundness
-    // needs no ordering assumption, and a successor missing from the map counts
-    // as a back edge to stay conservative. The scan cannot go stale: `infer_block`
-    // rewrites only terminal effects, never successor ids.
-    let has_back_edge = func.body.blocks.iter().enumerate().any(|(index, (_, block))| {
-        terminal_successors(&block.terminal).into_iter().any(|successor| {
-            match func.body.blocks.get_index_of(&successor) {
-                Some(successor_index) => successor_index <= index,
-                None => true,
-            }
-        })
-    });
+    let Some(entry_idx) = func.body.blocks.get_index_of(&func.body.entry) else {
+        return Ok(());
+    };
 
-    let mut iteration_count = 0;
+    let format_uninitialized_error = |state: &InferenceState, env: &Environment<'_>| {
+        let (uninitialized_id, usage_span) = state.uninitialized_access.get()?;
+        let ident_info = env.identifiers.get(uninitialized_id);
+        let name = ident_info
+            .and_then(|ident| ident.name.as_ref())
+            .map_or_default(|n| n.value().to_string());
+        // Use usage_span if available, otherwise fall back to identifier's own span
+        let error_span = usage_span.or_else(|| ident_info.and_then(|i| i.span));
+        // Match TS printPlace format: "<unknown> name$id:type"
+        let type_str = ident_info.map_or_default(|ident| {
+            let ty = &env.types[ident.type_];
+            format_type_for_print(ty)
+        });
+        let description = format!("<unknown> {}${}{}", name, uninitialized_id.index(), type_str);
+        Some(diagnostics::uninitialized_value(description, error_span))
+    };
 
-    while !queued_states.is_empty() {
-        iteration_count += 1;
-        if iteration_count > 100 {
-            return Err(diagnostics::invariant_infer_mutation_aliasing_effects_potential_infinite_loop_value_temporary_place_or_effect_no());
-        }
+    let mut queued_states: Vec<Option<InferenceState>> = vec![None; num_blocks];
+    queued_states[entry_idx] = Some(initial_state);
 
-        // Collect block IDs to process in order
-        let block_ids: Vec<BlockId> = func.body.blocks.keys().copied().collect();
-        for block_id in block_ids {
-            let incoming_state = match queued_states.swap_remove(&block_id) {
-                Some(s) => s,
-                None => continue,
+    if !has_back_edge {
+        // Acyclic single-sweep fast path: every block runs at most once in RPO order.
+        for idx in 0..num_blocks {
+            let Some(mut state) = queued_states[idx].take() else {
+                continue;
             };
-
-            if has_back_edge {
-                states_by_block.insert(block_id, incoming_state.clone());
-            }
-            let mut state = incoming_state;
+            let block_id = block_ids[idx];
 
             infer_block(&mut context, &mut state, block_id, func, env)?;
 
-            // Check for uninitialized identifier access (matches TS invariant:
-            // "Expected value kind to be initialized")
-            if let Some((uninitialized_id, usage_span)) = state.uninitialized_access.get() {
-                let ident_info = env.identifiers.get(uninitialized_id);
-                let name = ident_info
-                    .and_then(|ident| ident.name.as_ref())
-                    .map_or_default(|n| n.value().to_string());
-                // Use usage_span if available, otherwise fall back to identifier's own span
-                let error_span = usage_span.or_else(|| ident_info.and_then(|i| i.span));
-                // Match TS printPlace format: "<unknown> name$id:type"
-                let type_str = ident_info.map_or_default(|ident| {
-                    let ty = &env.types[ident.type_];
-                    format_type_for_print(ty)
-                });
-                let description =
-                    format!("<unknown> {}${}{}", name, uninitialized_id.index(), type_str);
-                let diag = diagnostics::uninitialized_value(description, error_span);
+            if let Some(diag) = format_uninitialized_error(&state, env) {
                 return Err(diag);
             }
 
-            // Queue successors. Every successor receives the same post-block state;
-            // the last one takes it by move instead of by clone.
             let successors = terminal_successors(&func.body.blocks[&block_id].terminal);
-            let mut successors = successors.into_iter();
-            if let Some(mut next_block_id) = successors.next() {
-                for later_block_id in successors {
-                    queue(&mut queued_states, &states_by_block, next_block_id, state.clone());
-                    next_block_id = later_block_id;
+            let mut succ_indices: SmallVec<[usize; 2]> = SmallVec::new();
+            for succ_id in successors {
+                if let Some(succ_idx) = func.body.blocks.get_index_of(&succ_id) {
+                    succ_indices.push(succ_idx);
                 }
-                queue(&mut queued_states, &states_by_block, next_block_id, state);
             }
+            if let Some((&last_idx, earlier)) = succ_indices.split_last() {
+                for &succ_idx in earlier {
+                    if let Some(existing) = &mut queued_states[succ_idx] {
+                        existing.merge_from(&state);
+                    } else {
+                        queued_states[succ_idx] = Some(state.clone());
+                    }
+                }
+                if let Some(existing) = &mut queued_states[last_idx] {
+                    existing.merge_from(&state);
+                } else {
+                    queued_states[last_idx] = Some(state);
+                }
+            }
+        }
+        return Ok(());
+    }
+
+    // Cyclic path: lowest-RPO BinaryHeap worklist so inner loops converge locally
+    // before propagating downstream, with O(1) persistent `CowRadixTree` clones.
+    let mut states_by_block: Vec<Option<InferenceState>> = vec![None; num_blocks];
+    let mut visit_counts: Vec<u16> = vec![0; num_blocks];
+    let mut in_worklist = DenseBitSet::with_capacity(num_blocks);
+    let mut worklist: BinaryHeap<Reverse<usize>> = BinaryHeap::new();
+
+    in_worklist.insert(entry_idx);
+    worklist.push(Reverse(entry_idx));
+
+    while let Some(Reverse(idx)) = worklist.pop() {
+        in_worklist.remove(idx);
+        let Some(incoming_state) = queued_states[idx].take() else {
+            continue;
+        };
+
+        visit_counts[idx] += 1;
+        if visit_counts[idx] > 100 {
+            return Err(diagnostics::invariant_infer_mutation_aliasing_effects_potential_infinite_loop_value_temporary_place_or_effect_no());
+        }
+
+        let block_id = block_ids[idx];
+        states_by_block[idx] = Some(incoming_state.clone());
+        let mut state = incoming_state;
+
+        infer_block(&mut context, &mut state, block_id, func, env)?;
+
+        if let Some(diag) = format_uninitialized_error(&state, env) {
+            return Err(diag);
+        }
+
+        let successors = terminal_successors(&func.body.blocks[&block_id].terminal);
+        let mut succ_indices: SmallVec<[usize; 2]> = SmallVec::new();
+        for succ_id in successors {
+            if let Some(succ_idx) = func.body.blocks.get_index_of(&succ_id) {
+                succ_indices.push(succ_idx);
+            }
+        }
+
+        let mut enqueue = |succ_idx: usize, incoming: InferenceState| {
+            if let Some(queued_state) = &mut queued_states[succ_idx] {
+                queued_state.merge_from(&incoming);
+            } else if let Some(prev) = &states_by_block[succ_idx] {
+                let mut next = prev.clone();
+                if next.merge_from(&incoming) {
+                    queued_states[succ_idx] = Some(next);
+                    if in_worklist.insert(succ_idx) {
+                        worklist.push(Reverse(succ_idx));
+                    }
+                }
+            } else {
+                queued_states[succ_idx] = Some(incoming);
+                if in_worklist.insert(succ_idx) {
+                    worklist.push(Reverse(succ_idx));
+                }
+            }
+        };
+
+        if let Some((&last_idx, earlier)) = succ_indices.split_last() {
+            for &succ_idx in earlier {
+                enqueue(succ_idx, state.clone());
+            }
+            enqueue(last_idx, state);
         }
     }
 
@@ -270,26 +326,39 @@ pub fn infer_mutation_aliasing_effects<'a>(
 }
 
 // =============================================================================
-// ValueId: replaces InstructionValue identity as allocation-site key
+// ValueId: dense per-function allocation-site key
 // =============================================================================
 
 /// Unique allocation-site identifier, replacing TS's object-identity on InstructionValue.
+///
+/// Allocated sites use even IDs (`2 * k`, `k >= 1`) and identifier-derived sites use
+/// odd IDs (`2 * ident + 1`), keeping both dense for shallow `CowRadixTree` depth
+/// and eliminating any global atomic counter wrap-around hazard.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 struct ValueId(u32);
 
-use std::sync::atomic::AtomicU32;
-use std::sync::atomic::Ordering;
-static NEXT_VALUE_ID: AtomicU32 = AtomicU32::new(1);
+struct ValueIdGen {
+    next: u32,
+}
 
-impl ValueId {
+impl ValueIdGen {
+    #[inline]
     fn new() -> Self {
-        ValueId(NEXT_VALUE_ID.fetch_add(1, Ordering::Relaxed))
+        Self { next: 1 }
     }
 
-    /// Deterministic value id derived from an identifier's current value. The high bit is
-    /// set so these never collide with the counter-allocated ids from `new()`.
+    #[inline]
+    fn next(&mut self) -> ValueId {
+        let id = self.next;
+        self.next += 1;
+        ValueId(id << 1)
+    }
+}
+
+impl ValueId {
+    #[inline]
     fn from_identifier(id: IdentifierId) -> Self {
-        ValueId(id.index() as u32 | 0x80000000)
+        ValueId(((id.index() as u32) << 1) | 1)
     }
 }
 
@@ -444,15 +513,14 @@ impl ValueIdSet {
 }
 
 /// The abstract state tracked during inference.
-/// The pass has exclusive access to each state (interior mutability only via
-/// the `uninitialized_access` Cell).
+/// Backed by persistent 16-way `CowRadixTree`s for O(1) clones and O(diff) merges.
 #[derive(Debug, Clone)]
 struct InferenceState {
     is_render_time: bool,
     /// The kind of each value, based on its allocation site
-    values: FxHashMap<ValueId, AbstractValue>,
+    values: CowRadixTree<AbstractValue>,
     /// The set of values pointed to by each identifier.
-    variables: FxHashMap<IdentifierId, ValueIdSet>,
+    variables: CowRadixTree<ValueIdSet>,
     /// Tracks uninitialized identifier access errors (matches TS invariant).
     /// Uses Cell so it can be set from `&self` methods like `kind()`.
     /// Stores (IdentifierId, usage_span) where usage_span is the source location
@@ -464,15 +532,15 @@ impl InferenceState {
     fn empty(is_render_time: bool) -> Self {
         InferenceState {
             is_render_time,
-            values: FxHashMap::default(),
-            variables: FxHashMap::default(),
+            values: CowRadixTree::new(),
+            variables: CowRadixTree::new(),
             uninitialized_access: Cell::new(None),
         }
     }
 
     /// Check the kind of a place, recording the usage location for error reporting.
     fn kind_with_span(&self, place_id: IdentifierId, usage_span: Option<Span>) -> AbstractValue {
-        let values = match self.variables.get(&place_id) {
+        let values = match self.variables.get(place_id.index() as u32) {
             Some(v) => v,
             None => {
                 if self.uninitialized_access.get().is_none() {
@@ -486,7 +554,7 @@ impl InferenceState {
         };
         let mut merged_kind: Option<AbstractValue> = None;
         for value_id in values.iter() {
-            let kind = match self.values.get(&value_id) {
+            let kind = match self.values.get(value_id.0) {
                 Some(k) => k,
                 None => continue,
             };
@@ -501,55 +569,59 @@ impl InferenceState {
         })
     }
 
+    #[inline]
     fn initialize(&mut self, value_id: ValueId, kind: AbstractValue) {
-        self.values.insert(value_id, kind);
+        self.values.insert(value_id.0, kind);
     }
 
+    #[inline]
     fn define(&mut self, place_id: IdentifierId, value_id: ValueId) {
-        self.variables.insert(place_id, ValueIdSet::single(value_id));
+        self.variables.insert(place_id.index() as u32, ValueIdSet::single(value_id));
     }
 
     fn assign(&mut self, into: IdentifierId, from: IdentifierId) {
-        let values = match self.variables.get(&from) {
+        let values = match self.variables.get(from.index() as u32) {
             Some(v) => v.clone(),
             None => {
                 // Create a stable value for uninitialized identifiers
                 // Use a deterministic ID based on the from identifier
                 let vid = ValueId::from_identifier(from);
-                let set = ValueIdSet::single(vid);
-                self.values.entry(vid).or_insert_with(|| AbstractValue {
-                    kind: ValueKind::Mutable,
-                    reason: ReasonSet::single(ValueReason::Other),
-                });
-                set
+                if !self.values.contains_key(vid.0) {
+                    self.values.insert(
+                        vid.0,
+                        AbstractValue {
+                            kind: ValueKind::Mutable,
+                            reason: ReasonSet::single(ValueReason::Other),
+                        },
+                    );
+                }
+                ValueIdSet::single(vid)
             }
         };
-        self.variables.insert(into, values);
+        self.variables.insert(into.index() as u32, values);
     }
 
     fn append_alias(&mut self, place: IdentifierId, value: IdentifierId) {
-        let new_values = match self.variables.get(&value) {
+        let new_values = match self.variables.get(value.index() as u32) {
             Some(v) => v.clone(),
             None => return,
         };
-        let prev_values = match self.variables.get_mut(&place) {
-            Some(v) => v,
-            None => return,
-        };
-        prev_values.union_with(&new_values);
-    }
-
-    fn is_defined(&self, place_id: IdentifierId) -> bool {
-        self.variables.contains_key(&place_id)
-    }
-
-    fn values_for(&self, place_id: IdentifierId) -> Vec<ValueId> {
-        match self.variables.get(&place_id) {
-            Some(values) => values.iter().collect(),
-            None => Vec::new(),
+        if let Some(prev_values) = self.variables.get_mut(place.index() as u32) {
+            prev_values.union_with(&new_values);
         }
     }
 
+    #[inline]
+    fn is_defined(&self, place_id: IdentifierId) -> bool {
+        self.variables.contains_key(place_id.index() as u32)
+    }
+
+    #[inline]
+    fn value_set_for(&self, place_id: IdentifierId) -> Option<ValueIdSet> {
+        self.variables.get(place_id.index() as u32).cloned()
+    }
+
+    #[inline]
     fn kind(&self, place_id: IdentifierId) -> AbstractValue {
         self.kind_with_span(place_id, None)
     }
@@ -559,15 +631,16 @@ impl InferenceState {
         // Freeze on undefined identifiers is a no-op — this matches the TS
         // behavior where freeze() is never called on undefined identifiers
         // (the invariant in kind() catches this before freeze is reached).
-        if !self.variables.contains_key(&place_id) {
+        if !self.is_defined(place_id) {
             return false;
         }
         let value = self.kind(place_id);
         match value.kind {
             ValueKind::Context | ValueKind::Mutable | ValueKind::MaybeFrozen => {
-                let value_ids: Vec<ValueId> = self.values_for(place_id);
-                for vid in value_ids {
-                    self.freeze_value(vid, reason);
+                if let Some(value_ids) = self.value_set_for(place_id) {
+                    for vid in value_ids.iter() {
+                        self.freeze_value(vid, reason);
+                    }
                 }
                 true
             }
@@ -575,9 +648,10 @@ impl InferenceState {
         }
     }
 
+    #[inline]
     fn freeze_value(&mut self, value_id: ValueId, reason: ValueReason) {
         self.values.insert(
-            value_id,
+            value_id.0,
             AbstractValue { kind: ValueKind::Frozen, reason: ReasonSet::single(reason) },
         );
         // Note: In TS, this also transitively freezes FunctionExpression captures
@@ -613,107 +687,40 @@ impl InferenceState {
         }
     }
 
-    fn merge(&self, other: &InferenceState) -> Option<InferenceState> {
-        let mut next_values: Option<FxHashMap<ValueId, AbstractValue>> = None;
-        let mut next_variables: Option<FxHashMap<IdentifierId, ValueIdSet>> = None;
-
-        // Merge values present in both
-        for (id, this_value) in &self.values {
-            if let Some(other_value) = other.values.get(id) {
+    /// Merges `other` into `self` lazily, skipping shared `CowRadixTree` subtrees
+    /// via `Rc::ptr_eq`. Returns `true` iff `self` changed.
+    fn merge_from(&mut self, other: &InferenceState) -> bool {
+        let values_changed = self.values.merge_with(
+            &other.values,
+            |this_value, other_value| {
                 let merged = merge_abstract_values(this_value, other_value);
-                if merged.kind != this_value.kind
-                    || !is_superset(&this_value.reason, &merged.reason)
-                {
-                    let nv = next_values.get_or_insert_with(|| self.values.clone());
-                    nv.insert(*id, merged);
-                }
-            }
-        }
-        // Add values only in other
-        for (id, other_value) in &other.values {
-            if !self.values.contains_key(id) {
-                let nv = next_values.get_or_insert_with(|| self.values.clone());
-                nv.insert(*id, *other_value);
-            }
-        }
+                merged.kind != this_value.kind || !is_superset(&this_value.reason, &merged.reason)
+            },
+            |this_value, other_value| {
+                *this_value = merge_abstract_values(this_value, other_value);
+            },
+        );
+        let vars_changed = self.variables.merge_with(
+            &other.variables,
+            contributes_new_value,
+            |this_values, other_values| {
+                this_values.union_with(other_values);
+            },
+        );
 
-        // Merge variables present in both
-        for (id, this_values) in &self.variables {
-            if let Some(other_values) = other.variables.get(id)
-                && contributes_new_value(this_values, other_values)
-            {
-                let nvars = next_variables.get_or_insert_with(|| self.variables.clone());
-                let mut merged = this_values.clone();
-                merged.union_with(other_values);
-                nvars.insert(*id, merged);
-            }
-        }
-        // Add variables only in other
-        for (id, other_values) in &other.variables {
-            if !self.variables.contains_key(id) {
-                let nvars = next_variables.get_or_insert_with(|| self.variables.clone());
-                nvars.insert(*id, other_values.clone());
-            }
-        }
-
-        if next_variables.is_none() && next_values.is_none() {
-            None
-        } else {
-            Some(InferenceState {
-                is_render_time: self.is_render_time,
-                values: next_values.unwrap_or_else(|| self.values.clone()),
-                variables: next_variables.unwrap_or_else(|| self.variables.clone()),
-                uninitialized_access: Cell::new(None),
-            })
-        }
-    }
-
-    /// In-place variant of [`InferenceState::merge`] for updating an
-    /// already-queued state: applies the same per-entry updates directly to
-    /// `self` instead of building a replacement state. Because `FxHashMap`'s
-    /// `clone` preserves table layout, this leaves `self` with exactly the same
-    /// contents *and iteration order* as `merge` + reinsert would. Like
-    /// `merge`'s result, the access flag ends up cleared (queued states never
-    /// carry a set flag: a set flag errors out before the state is queued).
-    fn merge_from(&mut self, other: &InferenceState) {
-        for (id, other_value) in &other.values {
-            match self.values.get(id) {
-                Some(this_value) => {
-                    let merged = merge_abstract_values(this_value, other_value);
-                    if merged.kind != this_value.kind
-                        || !is_superset(&this_value.reason, &merged.reason)
-                    {
-                        self.values.insert(*id, merged);
-                    }
-                }
-                None => {
-                    self.values.insert(*id, *other_value);
-                }
-            }
-        }
-
-        for (id, other_values) in &other.variables {
-            match self.variables.entry(*id) {
-                std::collections::hash_map::Entry::Occupied(mut entry) => {
-                    if contributes_new_value(entry.get(), other_values) {
-                        entry.get_mut().union_with(other_values);
-                    }
-                }
-                std::collections::hash_map::Entry::Vacant(entry) => {
-                    entry.insert(other_values.clone());
-                }
-            }
-        }
-
-        // `merge` builds its result with a cleared access flag.
         debug_assert!(self.uninitialized_access.get().is_none());
         self.uninitialized_access.set(None);
+        values_changed || vars_changed
     }
 
-    fn infer_phi(&mut self, phi_place_id: IdentifierId, phi_operands: &OrderedMap<BlockId, Place>) {
+    fn infer_phi(
+        &mut self,
+        phi_place_id: IdentifierId,
+        phi_operands: &ArenaOrderedMap<'_, BlockId, Place>,
+    ) {
         let mut values = ValueIdSet::default();
         for (_, operand) in phi_operands {
-            if let Some(operand_values) = self.variables.get(&operand.identifier) {
+            if let Some(operand_values) = self.variables.get(operand.identifier.index() as u32) {
                 for v in operand_values.iter() {
                     values.insert(v);
                 }
@@ -721,7 +728,7 @@ impl InferenceState {
             // If not found, it's a backedge that will be handled later by merge
         }
         if !values.is_empty() {
-            self.variables.insert(phi_place_id, values);
+            self.variables.insert(phi_place_id.index() as u32, values);
         }
     }
 }
@@ -763,8 +770,11 @@ enum MutationResult {
 
 struct Context<'a> {
     alloc: &'a Allocator,
+    has_back_edge: bool,
+    value_id_gen: ValueIdGen,
     /// `Rc` so `apply_signature` can hold the signature while passing the
     /// context on mutably, without deep-cloning the effect list every time.
+    /// Unused on acyclic CFGs (every instruction executes at most once).
     instruction_signature_cache: FxHashMap<u32, Rc<InstructionSignature<'a>>>,
     catch_handlers: FxHashMap<BlockId, Place>,
     is_function_expression: bool,
@@ -775,6 +785,7 @@ struct Context<'a> {
     non_mutating_spreads: FxHashSet<IdentifierId>,
     /// Cache of ValueIds keyed by effect key, ensuring stable allocation-site identity
     /// across fixpoint iterations. Mirrors TS `effectInstructionValueCache`.
+    /// Unused on acyclic CFGs.
     effect_value_id_cache: FxHashMap<EffectKey, ValueId>,
     /// Maps ValueId to FunctionId for function expressions, so we can look up
     /// locally-declared functions when processing Apply effects.
@@ -783,15 +794,20 @@ struct Context<'a> {
     function_signature_cache: FxHashMap<FunctionId, AliasingSignature<'a>>,
     /// Cache of temporary places created for aliasing signature config temporaries.
     /// Keyed by (lvalue_identifier_id, temp_name) to ensure stable allocation
-    /// across fixpoint iterations.
+    /// across fixpoint iterations. Unused on acyclic CFGs.
     aliasing_config_temp_cache: FxHashMap<(IdentifierId, String), Place>,
 }
 
 impl<'a> Context<'a> {
     /// Get or create a stable ValueId for a given effect, ensuring fixpoint convergence.
+    #[inline]
     fn get_or_create_value_id(&mut self, effect: &AliasingEffect) -> ValueId {
+        if !self.has_back_edge {
+            return self.value_id_gen.next();
+        }
         let key = effect_key(effect);
-        *self.effect_value_id_cache.entry(key).or_insert_with(ValueId::new)
+        let id_gen = &mut self.value_id_gen;
+        *self.effect_value_id_cache.entry(key).or_insert_with(|| id_gen.next())
     }
 }
 
@@ -1194,12 +1210,17 @@ fn find_non_mutated_destructure_spreads(
 // inferParam
 // =============================================================================
 
-fn infer_param(param: &ParamPattern, state: &mut InferenceState, param_kind: &AbstractValue) {
+fn infer_param(
+    param: &ParamPattern,
+    state: &mut InferenceState,
+    param_kind: &AbstractValue,
+    value_id_gen: &mut ValueIdGen,
+) {
     let place = match param {
         ParamPattern::Place(p) => p,
         ParamPattern::Spread(s) => &s.place,
     };
-    let value_id = ValueId::new();
+    let value_id = value_id_gen.next();
     state.initialize(value_id, *param_kind);
     state.define(place.identifier, value_id);
 }
@@ -1214,6 +1235,7 @@ fn infer_context_parameter_bindings(
     state: &mut InferenceState,
     param_kind: &AbstractValue,
     mutable_param_kind: &AbstractValue,
+    value_id_gen: &mut ValueIdGen,
 ) {
     for (_, block) in &func.body.blocks {
         for &instruction_id in &block.instructions {
@@ -1250,7 +1272,7 @@ fn infer_context_parameter_bindings(
                 continue;
             }
             let Some(parameter_kind) = parameter_kind else { continue };
-            let value_id = ValueId::new();
+            let value_id = value_id_gen.next();
             state.initialize(value_id, *parameter_kind);
             state.define(identifier, value_id);
         }
@@ -1269,62 +1291,61 @@ fn infer_block<'a>(
     env: &mut Environment<'a>,
 ) -> Result<(), OxcDiagnostic> {
     let alloc = context.alloc;
-    let block = &func.body.blocks[&block_id];
 
-    // Process phis
-    let phis: Vec<(IdentifierId, OrderedMap<BlockId, Place>)> = block
-        .phis
-        .iter()
-        .map(|phi| {
-            let mut operands = OrderedMap::default();
-            for (k, v) in phi.operands.iter() {
-                operands.insert(*k, *v);
-            }
-            (phi.place.identifier, operands)
-        })
-        .collect();
-    for (place_id, operands) in &phis {
-        state.infer_phi(*place_id, operands);
+    // Split-borrow `func.body.blocks` and `func.instructions` to avoid cloning
+    // phi operand maps and instruction id vectors on every block visit.
+    let HirFunction { body, instructions, .. } = func;
+    let block = &body.blocks[&block_id];
+
+    // Process phis directly
+    for phi in &block.phis {
+        state.infer_phi(phi.place.identifier, &phi.operands);
     }
 
     // Process instructions
-    let instr_ids: Vec<u32> = block.instructions.iter().map(|id| id.index() as u32).collect();
-    for instr_idx in &instr_ids {
-        let instr_index = *instr_idx as usize;
-
-        // Compute signature if not cached
-        if !context.instruction_signature_cache.contains_key(instr_idx) {
-            let sig =
-                compute_signature_for_instruction(context, env, &func.instructions[instr_index]);
-            context.instruction_signature_cache.insert(*instr_idx, Rc::new(sig));
+    if !context.has_back_edge {
+        for &instr_id in &block.instructions {
+            let instr_index = instr_id.index();
+            let sig = compute_signature_for_instruction(context, env, &instructions[instr_index]);
+            let effects = apply_signature(context, state, &sig, &instructions[instr_index], env)?;
+            instructions[instr_index].effects = effects.map(|e| ArenaVec::from_iter_in(e, &alloc));
         }
-
-        // Apply signature
-        let effects =
-            apply_signature(context, state, *instr_idx, &func.instructions[instr_index], env)?;
-        func.instructions[instr_index].effects = effects.map(|e| ArenaVec::from_iter_in(e, &alloc));
+    } else {
+        for &instr_id in &block.instructions {
+            let instr_index = instr_id.index();
+            let instr_key = instr_index as u32;
+            let sig = if let Some(cached) = context.instruction_signature_cache.get(&instr_key) {
+                Rc::clone(cached)
+            } else {
+                let computed = Rc::new(compute_signature_for_instruction(
+                    context,
+                    env,
+                    &instructions[instr_index],
+                ));
+                context.instruction_signature_cache.insert(instr_key, Rc::clone(&computed));
+                computed
+            };
+            let effects = apply_signature(context, state, &sig, &instructions[instr_index], env)?;
+            instructions[instr_index].effects = effects.map(|e| ArenaVec::from_iter_in(e, &alloc));
+        }
     }
 
     // Process terminal
-    // Determine what terminal action to take without holding borrows
     enum TerminalAction {
         Try { handler: BlockId, binding: Place },
         MaybeThrow { handler_id: BlockId },
         Return,
         None,
     }
-    let action = {
-        let block = &func.body.blocks[&block_id];
-        match &block.terminal {
-            Terminal::Try { handler, handler_binding: Some(binding), .. } => {
-                TerminalAction::Try { handler: *handler, binding: *binding }
-            }
-            Terminal::MaybeThrow { handler: Some(handler_id), .. } => {
-                TerminalAction::MaybeThrow { handler_id: *handler_id }
-            }
-            Terminal::Return { .. } => TerminalAction::Return,
-            _ => TerminalAction::None,
+    let action = match &block.terminal {
+        Terminal::Try { handler, handler_binding: Some(binding), .. } => {
+            TerminalAction::Try { handler: *handler, binding: *binding }
         }
+        Terminal::MaybeThrow { handler: Some(handler_id), .. } => {
+            TerminalAction::MaybeThrow { handler_id: *handler_id }
+        }
+        Terminal::Return { .. } => TerminalAction::Return,
+        _ => TerminalAction::None,
     };
 
     match action {
@@ -1336,8 +1357,8 @@ fn infer_block<'a>(
                 && state.is_defined(handler_param.identifier)
             {
                 let mut terminal_effects: Vec<AliasingEffect<'a>> = Vec::new();
-                for instr_idx in &instr_ids {
-                    let instr = &func.instructions[*instr_idx as usize];
+                for &instr_id in &block.instructions {
+                    let instr = &instructions[instr_id.index()];
                     match &instr.value {
                         InstructionValue::CallExpression { .. }
                         | InstructionValue::MethodCall { .. } => {
@@ -1353,7 +1374,7 @@ fn infer_block<'a>(
                         _ => {}
                     }
                 }
-                let block_mut = func.body.blocks.get_mut(&block_id).unwrap();
+                let block_mut = body.blocks.get_mut(&block_id).unwrap();
                 if let Terminal::MaybeThrow { effects: ref mut term_effects, .. } =
                     block_mut.terminal
                 {
@@ -1367,7 +1388,7 @@ fn infer_block<'a>(
         }
         TerminalAction::Return => {
             if !context.is_function_expression {
-                let block_mut = func.body.blocks.get_mut(&block_id).unwrap();
+                let block_mut = body.blocks.get_mut(&block_id).unwrap();
                 if let Terminal::Return { ref value, effects: ref mut term_effects, .. } =
                     block_mut.terminal
                 {
@@ -1393,7 +1414,7 @@ fn infer_block<'a>(
 fn apply_signature<'a>(
     context: &mut Context<'a>,
     state: &mut InferenceState,
-    instr_idx: u32,
+    sig: &InstructionSignature<'a>,
     instr: &Instruction<'a>,
     env: &mut Environment<'a>,
 ) -> Result<Option<Vec<AliasingEffect<'a>>>, OxcDiagnostic> {
@@ -1455,9 +1476,6 @@ fn apply_signature<'a>(
     // Track which values we've already initialized
     let mut initialized: FxHashSet<IdentifierId> = FxHashSet::default();
 
-    // Get the cached signature effects
-    let sig = Rc::clone(context.instruction_signature_cache.get(&instr_idx).unwrap());
-
     context.hoisted_function_initializer = match &instr.value {
         InstructionValue::StoreContext { lvalue, .. }
             if lvalue.kind == InstructionKind::Function =>
@@ -1507,22 +1525,23 @@ fn freeze_function_captures_transitive(
     reason: ValueReason,
 ) {
     if let Some(&func_id) = context.function_values.get(&value_id) {
-        let ctx_ids: Vec<IdentifierId> =
+        let ctx_ids: SmallVec<[IdentifierId; 4]> =
             env.functions[func_id].context.iter().map(|p| p.identifier).collect();
         for ctx_id in ctx_ids {
             // Replicate InferenceState::freeze() logic inline —
             // we need to recurse with context/env which freeze() doesn't have.
-            if !state.variables.contains_key(&ctx_id) {
+            if !state.is_defined(ctx_id) {
                 continue;
             }
             let kind = state.kind(ctx_id).kind;
             match kind {
                 ValueKind::Context | ValueKind::Mutable | ValueKind::MaybeFrozen => {
-                    let vids: Vec<ValueId> = state.values_for(ctx_id);
-                    for vid in vids {
-                        state.freeze_value(vid, reason);
-                        // Recurse into nested function captures
-                        freeze_function_captures_transitive(state, context, env, vid, reason);
+                    if let Some(vids) = state.value_set_for(ctx_id) {
+                        for vid in vids.iter() {
+                            state.freeze_value(vid, reason);
+                            // Recurse into nested function captures
+                            freeze_function_captures_transitive(state, context, env, vid, reason);
+                        }
                     }
                 }
                 ValueKind::Frozen | ValueKind::Global | ValueKind::Primitive => {
@@ -1570,9 +1589,10 @@ fn apply_effect_ref<'a>(
                     // freezeValue() calls freeze() on each capture, which
                     // calls freezeValue() again — creating a transitive
                     // closure through arbitrarily nested function captures.
-                    let value_ids: Vec<ValueId> = state.values_for(value.identifier);
-                    for vid in &value_ids {
-                        freeze_function_captures_transitive(state, context, env, *vid, *reason);
+                    if let Some(value_ids) = state.value_set_for(value.identifier) {
+                        for vid in value_ids.iter() {
+                            freeze_function_captures_transitive(state, context, env, vid, *reason);
+                        }
                     }
                 }
             }
@@ -1802,12 +1822,19 @@ fn apply_effect_ref<'a>(
                         effects,
                         env,
                     )?;
-                    let cache_key =
-                        EffectKey::AssignFrozen { from: from.identifier, into: into.identifier };
-                    let value_id = *context
-                        .effect_value_id_cache
-                        .entry(cache_key)
-                        .or_insert_with(ValueId::new);
+                    let value_id = if !context.has_back_edge {
+                        context.value_id_gen.next()
+                    } else {
+                        let cache_key = EffectKey::AssignFrozen {
+                            from: from.identifier,
+                            into: into.identifier,
+                        };
+                        let id_gen = &mut context.value_id_gen;
+                        *context
+                            .effect_value_id_cache
+                            .entry(cache_key)
+                            .or_insert_with(|| id_gen.next())
+                    };
                     state.initialize(
                         value_id,
                         AbstractValue { kind: from_value.kind, reason: from_value.reason },
@@ -1815,12 +1842,17 @@ fn apply_effect_ref<'a>(
                     state.define(into.identifier, value_id);
                 }
                 ValueKind::Global | ValueKind::Primitive => {
-                    let cache_key =
-                        EffectKey::AssignCopy { from: from.identifier, into: into.identifier };
-                    let value_id = *context
-                        .effect_value_id_cache
-                        .entry(cache_key)
-                        .or_insert_with(ValueId::new);
+                    let value_id = if !context.has_back_edge {
+                        context.value_id_gen.next()
+                    } else {
+                        let cache_key =
+                            EffectKey::AssignCopy { from: from.identifier, into: into.identifier };
+                        let id_gen = &mut context.value_id_gen;
+                        *context
+                            .effect_value_id_cache
+                            .entry(cache_key)
+                            .or_insert_with(|| id_gen.next())
+                    };
                     state.initialize(
                         value_id,
                         AbstractValue { kind: from_value.kind, reason: from_value.reason },
@@ -1844,10 +1876,10 @@ fn apply_effect_ref<'a>(
         } => {
             // First, check if the callee is a locally-declared function expression
             // whose aliasing effects we already know (TS lines 1016-1068)
-            if state.is_defined(function.identifier) {
-                let function_values = state.values_for(function.identifier);
-                if function_values.len() == 1 {
-                    let value_id = function_values[0];
+            if let Some(function_values) = state.value_set_for(function.identifier) {
+                let slice = function_values.as_slice();
+                if slice.len() == 1 {
+                    let value_id = slice[0];
                     if let Some(func_id) = context.function_values.get(&value_id).copied() {
                         let inner_func = &env.functions[func_id];
                         if inner_func.aliasing_effects.is_some() {
@@ -1921,6 +1953,7 @@ fn apply_effect_ref<'a>(
                         args,
                         &[],
                         span.as_ref(),
+                        context.has_back_edge,
                         &mut context.aliasing_config_temp_cache,
                     )?;
                     if let Some(sig_effs) = sig_effects {
@@ -2760,20 +2793,21 @@ fn are_arguments_immutable_and_non_mutating(
 
                 // Check if any value for this place is a function expression
                 // that mutates its parameters (TS lines 2545-2557)
-                let value_ids = state.values_for(place.identifier);
-                for vid in &value_ids {
-                    if let Some(&func_id) = function_values.get(vid) {
-                        let inner_func = &env.functions[func_id];
-                        let mutates_params = inner_func.params.iter().any(|param| {
-                            let param_id = match param {
-                                ParamPattern::Place(p) => p.identifier,
-                                ParamPattern::Spread(s) => s.place.identifier,
-                            };
-                            let ident = &env.identifiers[param_id];
-                            ident.mutable_range.end > ident.mutable_range.start + 1
-                        });
-                        if mutates_params {
-                            return false;
+                if let Some(value_ids) = state.value_set_for(place.identifier) {
+                    for vid in value_ids.iter() {
+                        if let Some(&func_id) = function_values.get(&vid) {
+                            let inner_func = &env.functions[func_id];
+                            let mutates_params = inner_func.params.iter().any(|param| {
+                                let param_id = match param {
+                                    ParamPattern::Place(p) => p.identifier,
+                                    ParamPattern::Spread(s) => s.place.identifier,
+                                };
+                                let ident = &env.identifiers[param_id];
+                                ident.mutable_range.end > ident.mutable_range.start + 1
+                            });
+                            if mutates_params {
+                                return false;
+                            }
                         }
                     }
                 }
@@ -2806,6 +2840,7 @@ fn compute_effects_for_aliasing_signature_config<'a>(
     args: &[PlaceOrSpreadOrHole],
     context: &[Place],
     span: Option<&Span>,
+    has_back_edge: bool,
     temp_cache: &mut FxHashMap<(IdentifierId, String), Place>,
 ) -> Result<Option<Vec<AliasingEffect<'a>>>, OxcDiagnostic> {
     let alloc = env.allocator;
@@ -2847,11 +2882,14 @@ fn compute_effects_for_aliasing_signature_config<'a>(
         }
     }
 
-    // Create temporaries (cached by lvalue + temp_name to be stable across fixpoint iterations)
+    // Create temporaries (cached by lvalue + temp_name only when cyclic fixpoint may revisit)
     for temp_name in config.temporaries {
-        let cache_key = (lvalue.identifier, temp_name.to_string());
-        let temp_place =
-            *temp_cache.entry(cache_key).or_insert_with(|| create_temp_place(env, receiver.span));
+        let temp_place = if !has_back_edge {
+            create_temp_place(env, receiver.span)
+        } else {
+            let cache_key = (lvalue.identifier, temp_name.to_string());
+            *temp_cache.entry(cache_key).or_insert_with(|| create_temp_place(env, receiver.span))
+        };
         substitutions.insert(temp_name.to_string(), vec![temp_place]);
     }
 
