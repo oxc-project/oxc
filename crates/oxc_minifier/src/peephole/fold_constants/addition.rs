@@ -35,6 +35,7 @@ impl<'a> PeepholeOptimizations {
                             value.initialized_constant().is_some()
                                 && !value.can_inline_initialized_constant(
                                     ctx.state.symbols.references(symbol_id),
+                                    Self::retained_name_len(symbol_id, ident.name, ctx),
                                 )
                         })
                     }),
