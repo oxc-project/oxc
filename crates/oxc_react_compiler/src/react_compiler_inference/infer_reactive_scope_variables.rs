@@ -17,15 +17,16 @@
 
 use oxc_diagnostics::OxcDiagnostic;
 use rustc_hash::FxHashMap;
+use smallvec::SmallVec;
 
 use crate::diagnostics;
 use crate::react_compiler_hir::environment::Environment;
 use crate::react_compiler_hir::visitors;
 use crate::react_compiler_hir::{
-    DeclarationId, EvaluationOrder, HirFunction, IdentifierId, InstructionValue, Pattern, ScopeId,
+    DeclarationId, EvaluationOrder, HirFunction, IdentifierId, InstructionValue, ScopeId,
     is_primitive_type,
 };
-use crate::react_compiler_utils::DisjointSet;
+use crate::react_compiler_utils::{DisjointSet, FxIndexMap};
 use oxc_span::Span;
 
 // =============================================================================
@@ -47,7 +48,8 @@ pub fn infer_reactive_scope_variables(
 
     // Phase 2: assign scopes
     // Maps each group root identifier to the ScopeId assigned to that group.
-    let mut scopes: FxHashMap<IdentifierId, ScopeState> = FxHashMap::default();
+    let mut scopes: FxIndexMap<IdentifierId, ScopeState> = FxIndexMap::default();
+    let mut assigned: Vec<(IdentifierId, ScopeId)> = Vec::new();
 
     scope_identifiers.for_each(|identifier_id, group_id| {
         let ident_range = env.identifiers[identifier_id].mutable_range;
@@ -80,6 +82,7 @@ pub fn infer_reactive_scope_variables(
         // Assign the scope to this identifier
         let scope_id = state.scope_id;
         env.identifiers[identifier_id].scope = Some(scope_id);
+        assigned.push((identifier_id, scope_id));
     });
 
     // Set span on each scope
@@ -87,16 +90,10 @@ pub fn infer_reactive_scope_variables(
         env.scopes[state.scope_id].span = state.span;
     }
 
-    // Update each identifier's mutable_range to match its scope's range
-    for (&_identifier_id, state) in &scopes {
-        let scope_range = env.scopes[state.scope_id].range;
-        // Find all identifiers with this scope and update their mutable_range
-        // We iterate through all identifiers and check their scope
-        for ident in &mut env.identifiers {
-            if ident.scope == Some(state.scope_id) {
-                ident.mutable_range = scope_range;
-            }
-        }
+    // Update each assigned identifier's mutable_range to match its freshly minted
+    // scope's merged range in O(|members|) rather than scanning `env.identifiers`.
+    for (identifier_id, scope_id) in assigned {
+        env.identifiers[identifier_id].mutable_range = env.scopes[scope_id].range;
     }
 
     // Validate scope ranges
@@ -207,25 +204,6 @@ fn may_allocate(value: &InstructionValue, lvalue_type_is_primitive: bool) -> boo
 }
 
 // =============================================================================
-// Pattern helpers
-// =============================================================================
-
-/// Collect all Place identifiers from a destructure pattern.
-/// Corresponds to TS `eachPatternOperand`.
-fn each_pattern_operand(pattern: &Pattern) -> Vec<IdentifierId> {
-    visitors::each_pattern_operand(pattern).into_iter().map(|p| p.identifier).collect()
-}
-
-/// Collect all operand identifiers from an instruction value.
-/// Corresponds to TS `eachInstructionValueOperand`.
-fn each_instruction_value_operand(
-    value: &InstructionValue,
-    env: &Environment,
-) -> Vec<IdentifierId> {
-    visitors::each_instruction_value_operand(value, env).into_iter().map(|p| p.identifier).collect()
-}
-
-// =============================================================================
 // findDisjointMutableValues
 // =============================================================================
 
@@ -238,6 +216,7 @@ pub(crate) fn find_disjoint_mutable_values(
 ) -> DisjointSet<IdentifierId> {
     let mut scope_identifiers = DisjointSet::<IdentifierId>::new();
     let mut declarations: FxHashMap<DeclarationId, IdentifierId> = FxHashMap::default();
+    let mut operands: SmallVec<[IdentifierId; 8]> = SmallVec::new();
 
     for (_block_id, block) in &func.body.blocks {
         // Handle phi nodes
@@ -269,7 +248,8 @@ pub(crate) fn find_disjoint_mutable_values(
                     env.identifiers[operand.identifier].mutable_range.start >= first_instr_id
                 });
             if is_phi_mutated_after_creation || is_loop_carried_reassignment {
-                let mut operands = vec![phi_id];
+                operands.clear();
+                operands.push(phi_id);
                 if let Some(&decl_id) = declarations.get(&phi_decl_id) {
                     operands.push(decl_id);
                 }
@@ -287,7 +267,7 @@ pub(crate) fn find_disjoint_mutable_values(
         // Handle instructions
         for instr_id in &block.instructions {
             let instr = &func.instructions[instr_id.index()];
-            let mut operands: Vec<IdentifierId> = Vec::new();
+            operands.clear();
 
             let lvalue_id = instr.lvalue.identifier;
             let lvalue_range = &env.identifiers[lvalue_id].mutable_range;
@@ -324,14 +304,14 @@ pub(crate) fn find_disjoint_mutable_values(
                     }
                 }
                 InstructionValue::Destructure { lvalue, value, .. } => {
-                    let pattern_places = each_pattern_operand(&lvalue.pattern);
-                    for place_id in &pattern_places {
-                        let decl_id = env.identifiers[*place_id].declaration_id;
-                        declarations.entry(decl_id).or_insert(*place_id);
+                    for place in visitors::each_pattern_operand(&lvalue.pattern) {
+                        let place_id = place.identifier;
+                        let decl_id = env.identifiers[place_id].declaration_id;
+                        declarations.entry(decl_id).or_insert(place_id);
 
-                        let place_range = &env.identifiers[*place_id].mutable_range;
+                        let place_range = &env.identifiers[place_id].mutable_range;
                         if place_range.end > place_range.start + 1 {
-                            operands.push(*place_id);
+                            operands.push(place_id);
                         }
                     }
 
@@ -342,11 +322,11 @@ pub(crate) fn find_disjoint_mutable_values(
                 }
                 InstructionValue::MethodCall { property, .. } => {
                     // For MethodCall: include all mutable operands plus the computed property
-                    let all_operands = each_instruction_value_operand(&instr.value, env);
-                    for op_id in &all_operands {
-                        let op_range = &env.identifiers[*op_id].mutable_range;
+                    for op in visitors::each_instruction_value_operand(&instr.value, env) {
+                        let op_id = op.identifier;
+                        let op_range = &env.identifiers[op_id].mutable_range;
                         if op_range.contains(instr.id) && op_range.start > 0 {
-                            operands.push(*op_id);
+                            operands.push(op_id);
                         }
                     }
                     // Ensure method property is in the same scope as the call
@@ -354,11 +334,11 @@ pub(crate) fn find_disjoint_mutable_values(
                 }
                 _ => {
                     // For all other instructions: include mutable operands
-                    let all_operands = each_instruction_value_operand(&instr.value, env);
-                    for op_id in &all_operands {
-                        let op_range = &env.identifiers[*op_id].mutable_range;
+                    for op in visitors::each_instruction_value_operand(&instr.value, env) {
+                        let op_id = op.identifier;
+                        let op_range = &env.identifiers[op_id].mutable_range;
                         if op_range.contains(instr.id) && op_range.start > 0 {
-                            operands.push(*op_id);
+                            operands.push(op_id);
                         }
                     }
                 }
