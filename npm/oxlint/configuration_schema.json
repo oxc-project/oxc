@@ -3824,6 +3824,9 @@
             }
           ]
         },
+        "jsdoc/require-next-type": {
+          "$ref": "#/definitions/RuleNoConfig"
+        },
         "jsdoc/require-param": {
           "anyOf": [
             {
