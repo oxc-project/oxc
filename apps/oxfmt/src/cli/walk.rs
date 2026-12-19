@@ -1011,3 +1011,102 @@ mod tests_scope_resolution {
         );
     }
 }
+
+#[cfg(test)]
+mod tests_absolute_glob {
+    use std::{fs, sync::mpsc};
+
+    use tempfile::TempDir;
+
+    use super::*;
+
+    fn run_walk(cwd: &Path, paths: &[PathBuf]) -> Vec<PathBuf> {
+        let scopes = ConfigScopes::load(
+            cwd,
+            None,
+            true,
+            #[cfg(feature = "napi")]
+            None,
+        )
+        .expect("load scopes");
+        let walker = ScopedWalker::new(cwd.to_path_buf(), paths).expect("create walker");
+        let (tx_entry, rx_entry) = mpsc::channel();
+        let (tx_error, rx_error) = mpsc::channel();
+        walker.run(&scopes, &[], NoIgnoreKinds::NONE, false, &tx_entry, &tx_error).expect("walk");
+
+        assert_eq!(rx_error.try_iter().count(), 0);
+        let mut walked: Vec<PathBuf> =
+            rx_entry.try_iter().map(|plan| plan.path.to_path_buf()).collect();
+        walked.sort();
+        walked
+    }
+
+    #[test]
+    fn absolute_glob_splits_at_first_wildcard_component() {
+        let tmp = TempDir::new().expect("tempdir");
+        let base = tmp.path().join("src");
+        let pattern = base.join("**").join("*.ts");
+        assert_eq!(
+            split_glob_base(tmp.path(), pattern.to_str().expect("UTF-8 path")),
+            (base, "**/*.ts".to_string())
+        );
+    }
+
+    #[test]
+    fn absolute_glob_inside_cwd() {
+        let tmp = TempDir::new().expect("tempdir");
+        let cwd = tmp.path();
+        let downloads = cwd.join("Downloads");
+        let other = cwd.join("other");
+        fs::create_dir_all(&downloads).expect("create downloads");
+        fs::create_dir_all(&other).expect("create other");
+
+        let target = downloads.join("a.json");
+        fs::write(&target, "{}").expect("write a.json");
+        fs::write(downloads.join("b.js"), "const x = 1;").expect("write b.js");
+        fs::write(other.join("c.json"), "{}").expect("write c.json");
+
+        let walked = run_walk(cwd, &[downloads.join("*.json")]);
+        assert_eq!(walked, vec![target]);
+    }
+
+    #[test]
+    fn absolute_glob_outside_cwd() {
+        let tmp = TempDir::new().expect("tempdir");
+        let cwd = tmp.path().join("project");
+        let external = tmp.path().join("Downloads");
+        fs::create_dir_all(&cwd).expect("create cwd");
+        fs::create_dir_all(&external).expect("create external");
+
+        fs::write(cwd.join("local.json"), "{}").expect("write local.json");
+        let target = external.join("a.json");
+        fs::write(&target, "{}").expect("write a.json");
+        fs::write(external.join("b.js"), "const x = 1;").expect("write b.js");
+
+        let walked = run_walk(&cwd, &[external.join("*.json")]);
+        assert_eq!(walked, vec![target]);
+    }
+
+    #[test]
+    fn absolute_glob_and_relative_glob_combined() {
+        let tmp = TempDir::new().expect("tempdir");
+        let cwd = tmp.path().join("project");
+        let external = tmp.path().join("Downloads");
+        fs::create_dir_all(&cwd).expect("create cwd");
+        fs::create_dir_all(&external).expect("create external");
+
+        let local_js = cwd.join("local.js");
+        fs::write(&local_js, "const x = 1;").expect("write local.js");
+        fs::write(cwd.join("local.json"), "{}").expect("write local.json");
+
+        let ext_json = external.join("a.json");
+        fs::write(&ext_json, "{}").expect("write a.json");
+        fs::write(external.join("b.js"), "const y = 2;").expect("write b.js");
+
+        let mut expected = vec![local_js, ext_json];
+        expected.sort();
+
+        let walked = run_walk(&cwd, &[PathBuf::from("*.js"), external.join("*.json")]);
+        assert_eq!(walked, expected);
+    }
+}
