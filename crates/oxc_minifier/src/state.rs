@@ -27,7 +27,8 @@ struct CompressionConfig {
     source_type: SourceType,
     options: CompressOptions,
     mode: CompressionMode,
-    /// Start offsets of calls marked `@__NOINLINE__`, shared across passes.
+    /// Start offsets of calls marked `@__NOINLINE__` and function declarations marked `@noinline`,
+    /// shared across passes.
     no_inline: FxHashSet<u32>,
 }
 
@@ -163,10 +164,6 @@ pub struct MinifierState<'a> {
     /// Recorded by each peephole traversal, and taken by `inline_multi_use_functions` after it.
     pub(crate) multi_use_functions: ArenaVec<'a, SymbolId>,
 
-    /// Where the function declarations with a `/** @noinline */` comment and the calls with a
-    /// `/* @__NOINLINE__ */` comment start.
-    noinline_annotations: FxHashSet<u32>,
-
     /// Scratch set of live references for the semantic oracle (see
     /// `crate::semantic_oracle`), grown alongside `PassChanges::removed_references`.
     #[cfg(debug_assertions)]
@@ -190,7 +187,15 @@ impl<'a> MinifierState<'a> {
         let no_inline = program
             .comments
             .iter()
-            .filter(|comment| comment.is_no_inline_annotation())
+            .filter(|comment| {
+                comment.is_no_inline_annotation()
+                    || (comment.is_jsdoc()
+                        && comment
+                            .content_span()
+                            .source_text(program.source_text)
+                            .split_ascii_whitespace()
+                            .any(|word| word == "@noinline"))
+            })
             .map(|comment| comment.attached_to)
             .collect();
         let symbols = SymbolState::new(source_type, &options, scoping, allocator);
@@ -207,7 +212,6 @@ impl<'a> MinifierState<'a> {
             placement_function_scopes: ArenaVec::new_in(&allocator),
             placement_bindings: None,
             multi_use_functions: ArenaVec::new_in(&allocator),
-            noinline_annotations: Self::find_noinline_annotations(program),
             #[cfg(debug_assertions)]
             oracle_live_references: BitSet::new_in(scoping.references_len(), allocator),
             #[cfg(debug_assertions)]
@@ -233,23 +237,6 @@ impl<'a> MinifierState<'a> {
 
     pub(crate) fn options(&self) -> &CompressOptions {
         &self.config.options
-    }
-
-    fn find_noinline_annotations(program: &Program<'a>) -> FxHashSet<u32> {
-        let is_noinline = |comment: &&Comment| {
-            if comment.is_jsdoc() {
-                let text = comment.content_span().source_text(program.source_text);
-                text.split_ascii_whitespace().any(|word| word == "@noinline")
-            } else {
-                comment.is_no_inline_annotation()
-            }
-        };
-        program.comments.iter().filter(is_noinline).map(|comment| comment.attached_to).collect()
-    }
-
-    /// Whether a comment asks to keep the function declaration or call with this span.
-    pub(crate) fn is_noinline(&self, span: Span) -> bool {
-        self.noinline_annotations.contains(&span.start)
     }
 
     pub(crate) fn move_comments(&mut self, from: NodeId, to: NodeId) {

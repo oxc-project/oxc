@@ -208,7 +208,7 @@ impl Candidate {
             let symbol_id = id.symbol_id();
 
             let Some(scope) = sole_use_scope(symbol_id) else { continue };
-            if ctx.state.symbols.function_is_dead(symbol_id) || ctx.state.is_noinline(f.span) {
+            if ctx.state.symbols.function_is_dead(symbol_id) || ctx.state.is_no_inline(f.span) {
                 continue;
             }
 

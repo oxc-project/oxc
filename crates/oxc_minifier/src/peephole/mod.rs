@@ -712,14 +712,8 @@ impl<'a> Traverse<'a> for PeepholeOptimizations {
                 }
                 Expression::StaticMemberExpression(_) => {
                     Self::visit_object_member(expr, ctx);
-                    let Expression::StaticMemberExpression(member) = expr else { return };
-                    if member.property.name == "length" {
-                        Self::fold_static_member_expr(expr, ctx);
-                    } else if matches!(&member.object, Expression::Identifier(id) if id.name == "Number")
-                        || matches!(member.object, Expression::RegExpLiteral(_))
-                    {
-                        Self::replace_known_property_access(expr, ctx);
-                    }
+                    Self::fold_static_member_expr(expr, ctx);
+                    Self::replace_known_property_access(expr, ctx);
                 }
                 Expression::ComputedMemberExpression(_) => {
                     Self::visit_object_member(expr, ctx);

@@ -164,7 +164,7 @@ impl<'a> PeepholeOptimizations {
         }
         for stmt in stmts {
             if let Statement::FunctionDeclaration(function) = stmt
-                && ctx.state.is_noinline(function.span)
+                && ctx.state.is_no_inline(function.span)
             {
                 continue;
             }
@@ -464,7 +464,7 @@ impl<'a> CallFinder<'a, '_> {
         let reference_id = callee.reference_id();
         if position != Position::Reference
             && !call.optional
-            && !self.ctx.state.is_noinline(call.span)
+            && !self.ctx.state.is_no_inline(call.span)
             && !call.arguments.iter().any(Argument::is_spread)
             && let Some(symbol_id) = self.ctx.scoping().get_reference(reference_id).symbol_id()
             && let Ok(function) = self.symbols.binary_search(&symbol_id)
