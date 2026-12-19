@@ -5,7 +5,7 @@ use std::{
     fs,
     hash::{BuildHasherDefault, Hash, Hasher},
     mem::take,
-    path::{Path, PathBuf},
+    path::{Component, Path, PathBuf},
     sync::{Arc, atomic::Ordering, mpsc},
 };
 
@@ -33,6 +33,7 @@ use crate::{
     loader::{JavaScriptSource, LINT_PARTIAL_LOADER_EXTENSIONS, PartialLoader},
     module_graph_scc::{ImportGraphGroup, ImportGraphRun, cyclic_components},
     module_record::ModuleRecord,
+    rules::{OxcNoBarrelFile, RuleEnum},
     suppression::DiffManager,
 };
 
@@ -78,6 +79,10 @@ pub struct Runtime {
     cwd: Box<Path>,
     pub(super) linter: Linter,
     resolver: Option<Resolver>,
+
+    /// Whether to follow every import of files in `node_modules` that are not linted.
+    /// See [`Self::process_source_section`].
+    follow_all_package_imports: bool,
 
     /// Pool of allocators for parsing and linting.
     allocator_pool: AllocatorPool,
@@ -499,6 +504,10 @@ impl Runtime {
 
         let resolver = options.cross_module.then(|| Self::get_resolver(options.tsconfig));
 
+        // `oxc/no-barrel-file` counts every module that a package loads.
+        let follow_all_package_imports =
+            linter.config.can_enable_rule(&RuleEnum::OxcNoBarrelFile(OxcNoBarrelFile::default()));
+
         Self {
             allocator_pool,
             #[cfg(all(target_pointer_width = "64", target_endian = "little"))]
@@ -506,6 +515,7 @@ impl Runtime {
             cwd: options.cwd,
             linter,
             resolver,
+            follow_all_package_imports,
             modules_by_path: papaya::HashMap::builder()
                 .hasher(BuildHasherDefault::default())
                 .resize_mode(papaya::ResizeMode::Blocking)
@@ -1514,10 +1524,27 @@ impl Runtime {
 
         // If import plugin is enabled.
         if let Some(resolver) = &self.resolver {
+            // Rules look past a file that is not linted only to find where its exports come from,
+            // which takes its re-exports and namespace imports. Inside packages, skip the other
+            // imports, so that the files they lead to are not read and parsed.
+            //
+            // A rule that needs them, like `oxc/no-barrel-file`, must be added to
+            // `follow_all_package_imports`, or it sees no module for those imports.
+            // Files outside `node_modules` keep every import, because `import/no-cycle` follows them.
+            let followed_specifiers = (!is_linted
+                && !self.follow_all_package_imports
+                && path.components().any(|c| c == Component::Normal(OsStr::new("node_modules"))))
+            .then(|| module_record.reexport_and_namespace_specifiers());
+
             // Retrieve all dependent modules from this module.
             resolved_module_requests = module_record
                 .requested_modules
                 .keys()
+                .filter(|specifier| {
+                    followed_specifiers
+                        .as_ref()
+                        .is_none_or(|followed| followed.contains(specifier.as_str()))
+                })
                 .filter_map(|specifier| {
                     let resolution = resolver.resolve_file(path, specifier).ok()?;
                     Some(ResolvedModuleRequest {
