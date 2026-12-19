@@ -9,7 +9,9 @@ use crate::{
         prelude::*,
         trivia::{DanglingIndentMode, FormatDanglingComments},
     },
-    print::semicolon::{OptionalSemicolon, right_edge_leaf_end},
+    print::semicolon::{
+        OptionalSemicolon, keeps_trailing_comment_inside_parens, right_edge_leaf_end,
+    },
     utils::{
         expression::LeftSide,
         format_node_without_trailing_comments::format_content_without_comments_after,
@@ -80,21 +82,27 @@ impl<'a> Format<'a, JsFormatContext<'a>> for ReturnAndThrowStatement<'a, '_> {
             write!(f, space());
             let argument_leaf_end = right_edge_leaf_end(argument.as_ref(), f);
             if f.comments().has_comment_in_range(argument_leaf_end, self.span().end) {
-                // Comments inside the argument's source parentheses belong to the argument
-                // and stay in place (`return (\n  a && b // c\n);` keeps the comment inside, like Prettier);
-                // only comments after the closing paren are dangling comments.
-                // Unlike `FormatContentWithSemicolon` they move even without a source `;` (ASI),
-                // matching Prettier's dangling-comment handling for return/throw.
-                // ... except when the right edge walk descended into the argument
-                // and no comment follows it inside those parens:
-                // the parens around its leaf are dropped, so comments inside them move too
-                let argument_end = if argument_leaf_end < argument.span().end
-                    && !f.comments().has_comment_in_range(argument.span().end, self.span().end)
-                {
-                    argument_leaf_end
-                } else {
-                    f.comments().end_including_source_parens(argument.span().end, self.span().end)
-                };
+                // Keep comments inside an argument that supplies its own parentheses.
+                // A line comment can itself force a binary argument to wrap. An inline
+                // block comment cannot rely on that break: if the group fits, the next
+                // pass would see `return x /* c */;` and move it behind the semicolon.
+                let end = argument.span().end;
+                let trailing = f.comments().comments_in_range(end, self.span().end);
+                let move_inline = !trailing.is_empty()
+                    && trailing.iter().all(|c| c.is_block() && !c.preceded_by_newline())
+                    && !argument.is_jsx()
+                    && !matches!(argument.as_ref(), Expression::SequenceExpression(_))
+                    && !keeps_trailing_comment_inside_parens(
+                        argument.as_ref(),
+                        matches!(self, Self::ReturnStatement(_)),
+                    )
+                    && !has_argument_leading_comments(&argument, f);
+                let argument_end =
+                    if move_inline || (argument_leaf_end < end && trailing.is_empty()) {
+                        argument_leaf_end
+                    } else {
+                        f.comments().end_including_source_parens(end, self.span().end)
+                    };
                 if f.comments().has_trailing_suppression_comment(argument_end) {
                     // Keep a trailing suppression comment visible to the argument,
                     // so it preserves its original text.

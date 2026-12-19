@@ -25,14 +25,12 @@ function afterCloseParenReturn() {
     anotherLongLongLongLongCondition
   ) /* moves */;
 }
-// No source `;` at all (ASI): nothing to move the comment across while the
-// parens survive (group broken, printWidth 80); when the argument fits flat
-// (printWidth 100) the parens are dropped and the comment settles only on the
-// second format — the same group-fit limitation as a flat JSX arrow body
+// An inline block comment moves even without a source semicolon.
+// The binary argument's parentheses disappear when the expression fits.
 function asiReturn() {
   return (
     aLongLongLongLongLongCondition &&
-    anotherLongLongLongLongCondition /* stays */
+    anotherLongLongLongLongCondition /* moves */
   )
 }
 

@@ -269,8 +269,8 @@ pub fn write_comments_before_closing_paren<'a>(
 /// In these statement-terminator contexts the semicolon directly follows the content in the output
 /// (source parentheses like `(a = c /* c */);` are not re-printed around the end),
 /// so the comments move even from inside them.
-/// Return/throw arguments differ: their parentheses survive in the output,
-/// so comments inside them stay there (see `ReturnAndThrowStatement`).
+/// Return/throw discriminate between inline comments and those forcing
+/// parentheses around the argument (see `ReturnAndThrowStatement`).
 ///
 /// Own-line comments before the semicolon are left for the next node's leading-comments pass,
 /// also like Prettier.

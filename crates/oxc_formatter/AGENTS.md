@@ -314,8 +314,8 @@ Meant to be fixed, deferred (FORMATTER_POLICY "Fixing").
 - An own-line comment right after a kept union's `(` prints outside it (`keyof (` + break + `/* c */ X | null)` -> `keyof /* c */ (X | null)`),
   so its next node changes (a `prettier-ignore` there would target `(X | null)`, not `X`; `outer_leading_comments_len`); Prettier keeps it inside, behind the first `|`.
   The hug decision follows that placement (`first_member_comment`), so a fix changes both
-- A trailing comment in a short JSX arrow body's parens (`x = (a) => (<div /> /* c */)`) or a `;`-less return argument whose parenthesized binary fits flat
-  settles only on the second pass, not a fixpoint (shared with upstream): whether the parens survive is a group-fit decision, unknown when the content end is chosen (DIVERGENCES.md#paren-comment-fixpoint)
+- A trailing comment in a short JSX arrow body's parens (`x = (a) => (<div /> /* c */)`) settles only on the second pass:
+  whether the parens survive is a group-fit decision (DIVERGENCES.md#paren-comment-fixpoint)
 - A line comment moved behind the `;` from dropped parens joins a line comment already there, merging two comments into one (Prettier too):
   `x = (b // inner` + break + `); // outer` -> `x = b; // inner // outer`, a `return` argument too.
   The fix keeps a break between them (the moved one, or the one already there, goes own-line)

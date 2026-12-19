@@ -1,0 +1,36 @@
+---
+source: crates/oxc_formatter/tests/fixtures/mod.rs
+---
+==================== Input ====================
+function get(flag) {
+  if (flag) return (read() /*:any*/);
+  if (other) return (a & 1 /* mask */);
+  if (empty) return ({} /* object */);
+  if (cast) return /** @type {T} */ (value /* cast */);
+  throw (error /* reason */);
+}
+
+==================== Output ====================
+------------------
+{ printWidth: 80 }
+------------------
+function get(flag) {
+  if (flag) return read(); /*:any*/
+  if (other) return a & 1; /* mask */
+  if (empty) return {}; /* object */
+  if (cast) return /** @type {T} */ (value /* cast */);
+  throw error; /* reason */
+}
+
+-------------------
+{ printWidth: 100 }
+-------------------
+function get(flag) {
+  if (flag) return read(); /*:any*/
+  if (other) return a & 1; /* mask */
+  if (empty) return {}; /* object */
+  if (cast) return /** @type {T} */ (value /* cast */);
+  throw error; /* reason */
+}
+
+===================== End =====================
