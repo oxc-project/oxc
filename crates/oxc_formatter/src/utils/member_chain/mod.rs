@@ -158,7 +158,13 @@ impl<'a, 'b> MemberChain<'a, 'b> {
             return true;
         }
 
-        if self.last_call_breaks(f) && has_function_like_argument {
+        // Wrapping an object inside the final call can make its first break
+        // mandatory on the next pass. Measuring only up to that break would
+        // rejoin a previously expanded chain. Keep the split in that case.
+        if self.last_call_breaks(f)
+            && (has_function_like_argument
+                || self.tail.iter().all(|group| group.starts_on_own_line(f)))
+        {
             return true;
         }
 

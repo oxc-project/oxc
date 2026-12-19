@@ -188,6 +188,14 @@ impl<'a, 'b> MemberChainGroup<'a, 'b> {
         self.needs_empty_line.get()
     }
 
+    pub(super) fn starts_on_own_line(&self, f: &JsFormatter) -> bool {
+        self.members.first().and_then(ChainMember::as_non_computed_member).is_some_and(
+            |(object, property, _)| {
+                f.source_text().contains_newline_between(object.span().end, property.start)
+            },
+        )
+    }
+
     fn needs_empty_line_before(&self, f: &JsFormatter) -> bool {
         let Some((object, property_span, _)) =
             self.members.first().and_then(ChainMember::as_non_computed_member)

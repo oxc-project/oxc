@@ -1,0 +1,66 @@
+---
+source: crates/oxc_formatter/tests/fixtures/mod.rs
+---
+==================== Input ====================
+const result = items.slice(0, limit).map(item => ({key: item.id, name: item.name, description: item.description, price: item.price}));
+
+const schema = s.array().items(s.string(), s.object({name: s.string().required(), amount: s.number().positive(), description: s.string().optional(), unit: s.string()}));
+
+const short = items
+  .slice(0, limit)
+  .map(item => ({ key: item.id }));
+
+==================== Output ====================
+------------------
+{ printWidth: 80 }
+------------------
+const result = items
+  .slice(0, limit)
+  .map((item) => ({
+    key: item.id,
+    name: item.name,
+    description: item.description,
+    price: item.price,
+  }));
+
+const schema = s
+  .array()
+  .items(
+    s.string(),
+    s.object({
+      name: s.string().required(),
+      amount: s.number().positive(),
+      description: s.string().optional(),
+      unit: s.string(),
+    }),
+  );
+
+const short = items.slice(0, limit).map((item) => ({ key: item.id }));
+
+-------------------
+{ printWidth: 100 }
+-------------------
+const result = items
+  .slice(0, limit)
+  .map((item) => ({
+    key: item.id,
+    name: item.name,
+    description: item.description,
+    price: item.price,
+  }));
+
+const schema = s
+  .array()
+  .items(
+    s.string(),
+    s.object({
+      name: s.string().required(),
+      amount: s.number().positive(),
+      description: s.string().optional(),
+      unit: s.string(),
+    }),
+  );
+
+const short = items.slice(0, limit).map((item) => ({ key: item.id }));
+
+===================== End =====================

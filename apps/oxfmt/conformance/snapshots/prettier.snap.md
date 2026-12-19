@@ -316,7 +316,6 @@
 ### Not idempotent
 
 - externals/prettier/typescript/as/comments/17407.ts
-- externals/prettier/typescript/method-chain/object/issue-17239.ts
 - externals/prettier/typescript/prettier-ignore/issue-14238.ts
 - externals/prettier/typescript/prettier-ignore/mapped-types.ts
 - externals/prettier/typescript/property-signature/consistent-with-flow/comments.ts

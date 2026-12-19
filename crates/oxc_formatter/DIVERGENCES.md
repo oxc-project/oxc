@@ -1568,3 +1568,35 @@ function build() {
 
 Prettier adds parentheses after the annotation and breaks the new cast across lines
 on the second pass. Omit optional callee parentheses here. Explicit casts keep theirs.
+
+## expanded-member-chain
+
+- Why: invariant
+- Pin: `tests/fixtures/js/member-chains/multiline-last-call.js`
+
+```js
+// input
+const result = items.slice(0, limit).map(item => ({key: item.id, name: item.name, description: item.description, price: item.price}));
+
+// ours
+const result = items
+  .slice(0, limit)
+  .map((item) => ({
+    key: item.id,
+    name: item.name,
+    description: item.description,
+    price: item.price,
+  }));
+
+// prettier (second pass)
+const result = items.slice(0, limit).map((item) => ({
+  key: item.id,
+  name: item.name,
+  description: item.description,
+  price: item.price,
+}));
+```
+
+Prettier splits the chain, then rejoins it on the second pass once the object has
+a preserved break. Keep an expanded chain split when its final call must break.
+A chain that fits on one line can still collapse.
