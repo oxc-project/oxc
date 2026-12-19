@@ -2,7 +2,7 @@
 source: crates/oxc_linter/src/tester.rs
 ---
 
-  ⚠ jsdoc(require-yields-description): Missing JSDoc `@yields` description.
+  ⚠ jsdoc(require-yields-description): @yields should have a description
    ╭─[require_yields_description.tsx:2:21]
  1 │     
  2 │ ╭─▶                     /**
@@ -12,7 +12,7 @@ source: crates/oxc_linter/src/tester.rs
    ╰────
   help: Add description comment to `@yields` tag.
 
-  ⚠ jsdoc(require-yields-description): Missing JSDoc `@yields` description.
+  ⚠ jsdoc(require-yields-description): @yields should have a description
    ╭─[require_yields_description.tsx:2:21]
  1 │     
  2 │ ╭─▶                     /**
@@ -22,7 +22,7 @@ source: crates/oxc_linter/src/tester.rs
    ╰────
   help: Add description comment to `@yields` tag.
 
-  ⚠ jsdoc(require-yields-description): Missing JSDoc `@yields` description.
+  ⚠ jsdoc(require-yields-description): @yields should have a description
    ╭─[require_yields_description.tsx:2:21]
  1 │     
  2 │ ╭─▶                     /**
@@ -32,7 +32,7 @@ source: crates/oxc_linter/src/tester.rs
    ╰────
   help: Add description comment to `@yields` tag.
 
-  ⚠ jsdoc(require-yields-description): Missing JSDoc `@yields` description.
+  ⚠ jsdoc(require-yields-description): @yields should have a description
    ╭─[require_yields_description.tsx:2:21]
  1 │     
  2 │ ╭─▶                     /**
@@ -42,7 +42,7 @@ source: crates/oxc_linter/src/tester.rs
    ╰────
   help: Add description comment to `@yields` tag.
 
-  ⚠ jsdoc(require-yields-description): Missing JSDoc `@yields` description.
+  ⚠ jsdoc(require-yields-description): @yields should have a description
    ╭─[require_yields_description.tsx:2:21]
  1 │     
  2 │ ╭─▶                     /**
@@ -52,7 +52,7 @@ source: crates/oxc_linter/src/tester.rs
    ╰────
   help: Add description comment to `@yields` tag.
 
-  ⚠ jsdoc(require-yields-description): Missing JSDoc `@yields` description.
+  ⚠ jsdoc(require-yields-description): @yields should have a description
    ╭─[require_yields_description.tsx:2:21]
  1 │     
  2 │ ╭─▶                     /**

@@ -2,7 +2,7 @@
 source: crates/oxc_linter/src/tester.rs
 ---
 
-  ⚠ jsdoc(require-yields-type): Missing JSDoc `@yields` type.
+  ⚠ jsdoc(require-yields-type): @yields should have a type
    ╭─[require_yields_type.tsx:2:21]
  1 │     
  2 │ ╭─▶                     /**
@@ -12,7 +12,7 @@ source: crates/oxc_linter/src/tester.rs
    ╰────
   help: Add {type} to `@yields` tag.
 
-  ⚠ jsdoc(require-yields-type): Missing JSDoc `@yields` type.
+  ⚠ jsdoc(require-yields-type): @yields should have a type
    ╭─[require_yields_type.tsx:2:21]
  1 │     
  2 │ ╭─▶                     /**
@@ -22,7 +22,7 @@ source: crates/oxc_linter/src/tester.rs
    ╰────
   help: Add {type} to `@yields` tag.
 
-  ⚠ jsdoc(require-yields-type): Missing JSDoc `@yields` type.
+  ⚠ jsdoc(require-yields-type): @yields should have a type
    ╭─[require_yields_type.tsx:2:21]
  1 │     
  2 │ ╭─▶                     /**
@@ -32,7 +32,7 @@ source: crates/oxc_linter/src/tester.rs
    ╰────
   help: Add {type} to `@yields` tag.
 
-  ⚠ jsdoc(require-yields-type): Missing JSDoc `@yields` type.
+  ⚠ jsdoc(require-yields-type): @yields should have a type
    ╭─[require_yields_type.tsx:2:21]
  1 │     
  2 │ ╭─▶                     /**
