@@ -1401,6 +1401,17 @@ pub struct ReactiveScopeDependency<'a> {
     pub reactive: bool,
     pub path: ArenaVec<'a, DependencyPathEntry<'a>>,
     pub span: Option<Span>,
+    /// Whether the path continues past its last optional entry with a
+    /// conditionally evaluated non-optional load that was dropped from the
+    /// dependency (it cannot be hoisted into the cache guard without moving a
+    /// throwing read ahead of its condition).
+    ///
+    /// Unlike the TS implementation, the emitted cache guard reads the
+    /// dependency only up to (excluding) its last optional entry in that case:
+    /// a cached short circuit must not hide a later throwing access, so the
+    /// guard tracks the optional guard value itself rather than its possibly
+    /// undefined result.
+    pub dropped_conditional_continuation: bool,
 }
 
 /// A declaration produced by a reactive scope.
@@ -1467,6 +1478,7 @@ impl<'a> CloneIn<'a> for ReactiveScopeDependency<'a> {
             reactive: self.reactive,
             path: self.path.clone_in_impl(sem, alloc),
             span: self.span,
+            dropped_conditional_continuation: self.dropped_conditional_continuation,
         }
     }
 

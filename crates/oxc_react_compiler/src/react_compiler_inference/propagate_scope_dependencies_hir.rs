@@ -315,6 +315,7 @@ fn collect_temporaries_sidemap_impl<'a>(
                             reactive: place.reactive,
                             path: ArenaVec::new_in(&env.allocator),
                             span: *span,
+                            dropped_conditional_continuation: false,
                         });
                     }
                 }
@@ -332,6 +333,7 @@ fn collect_temporaries_sidemap_impl<'a>(
                             reactive: place.reactive,
                             path: ArenaVec::new_in(&env.allocator),
                             span: *span,
+                            dropped_conditional_continuation: false,
                         });
                     }
                 }
@@ -384,6 +386,7 @@ fn get_property<'a>(
             reactive: resolved.reactive,
             path,
             span: access.span,
+            dropped_conditional_continuation: false,
         }
     } else {
         ReactiveScopeDependency {
@@ -399,6 +402,7 @@ fn get_property<'a>(
                 &alloc,
             ),
             span: access.span,
+            dropped_conditional_continuation: false,
         }
     }
 }
@@ -637,6 +641,7 @@ fn traverse_optional_block<'a>(
                 reactive: first_place.reactive,
                 path,
                 span: first_place.span,
+                dropped_conditional_continuation: false,
             };
             (maybe_test_block, base)
         }
@@ -725,6 +730,7 @@ fn traverse_optional_block<'a>(
             p
         },
         span: match_result.property_load_span,
+        dropped_conditional_continuation: false,
     };
 
     if let Some(inner_guard) = inner_guard {
@@ -820,6 +826,7 @@ impl<'a> PropertyPathRegistry<'a> {
                 reactive,
                 path: ArenaVec::new_in(&self.alloc),
                 span,
+                dropped_conditional_continuation: false,
             },
             has_optional: false,
         });
@@ -860,6 +867,7 @@ impl<'a> PropertyPathRegistry<'a> {
                 reactive,
                 path: new_path,
                 span: entry.span,
+                dropped_conditional_continuation: false,
             },
             has_optional: parent_has_optional || entry.optional,
         });
@@ -990,6 +998,7 @@ fn get_maybe_non_null_in_instruction<'a>(
                     reactive: object.reactive,
                     path: ArenaVec::new_in(&alloc),
                     span: object.span,
+                    dropped_conditional_continuation: false,
                 },
             ))
         }
@@ -1195,6 +1204,7 @@ fn collect_non_nulls_in_blocks<'a>(
                                     &env.allocator,
                                 ),
                                 span: dep.span,
+                                dropped_conditional_continuation: false,
                             };
                             let node_idx = registry.get_or_create_property(&sub_dep);
                             insert_property_path(&mut assumed, node_idx);
@@ -1505,6 +1515,7 @@ struct DependencyNode<'a> {
     access_type: PropertyAccessType,
     computed: bool,
     span: Option<Span>,
+    dropped_conditional_continuation: bool,
 }
 
 struct DependencyNodeEntry<'a> {
@@ -1566,25 +1577,6 @@ impl<'a> ReactiveScopeDependencyTreeHIR<'a> {
     }
 
     fn add_dependency(&mut self, dep: ReactiveScopeDependency<'a>) {
-        let mut hoistable_ptr = self.hoistable_roots.get(&dep.identifier).map(|(node, _)| node);
-        let mut path_len = dep.path.len();
-        for (index, entry) in dep.path.iter().enumerate() {
-            if !matches!(
-                hoistable_ptr.map(|node| node.access_type),
-                Some(HoistableAccessType::NonNull)
-            ) && !entry.optional
-            {
-                // A conditionally evaluated continuation cannot be hoisted. Track
-                // the last optional guard rather than its possibly undefined result,
-                // so a cached short circuit cannot hide a later throwing access.
-                path_len =
-                    dep.path[..index].iter().rposition(|entry| entry.optional).unwrap_or(index);
-                break;
-            }
-            hoistable_ptr = hoistable_ptr
-                .and_then(|node| node.properties.get(&entry.property).map(|entry| &entry.node));
-        }
-
         let root = self.dep_roots.entry(dep.identifier).or_insert_with(|| {
             (
                 DependencyNode {
@@ -1592,6 +1584,7 @@ impl<'a> ReactiveScopeDependencyTreeHIR<'a> {
                     access_type: PropertyAccessType::UnconditionalAccess,
                     computed: false,
                     span: dep.span,
+                    dropped_conditional_continuation: false,
                 },
                 dep.reactive,
             )
@@ -1601,7 +1594,12 @@ impl<'a> ReactiveScopeDependencyTreeHIR<'a> {
         let hoistable_cursor_root = self.hoistable_roots.get(&dep.identifier);
         let mut hoistable_ptr: Option<&HoistableNode> = hoistable_cursor_root.map(|(n, _)| n);
 
-        for entry in &dep.path[..path_len] {
+        // A conditionally evaluated continuation cannot be hoisted: breaking at its
+        // first non-optional entry records that the dependency stops at a guard
+        // whose possibly undefined result is followed by a dropped load, so a
+        // cached short circuit cannot hide a later throwing access.
+        let mut dropped_conditional_continuation = false;
+        for entry in &dep.path {
             let next_hoistable =
                 hoistable_ptr.and_then(|h| h.properties.get(&entry.property).map(|e| &e.node));
             let access_type = match hoistable_ptr.map(|h| h.access_type) {
@@ -1609,6 +1607,7 @@ impl<'a> ReactiveScopeDependencyTreeHIR<'a> {
                 _ if entry.optional => PropertyAccessType::OptionalAccess,
                 _ => {
                     // Break: truncate dependency
+                    dropped_conditional_continuation = true;
                     break;
                 }
             };
@@ -1621,6 +1620,7 @@ impl<'a> ReactiveScopeDependencyTreeHIR<'a> {
                         access_type,
                         computed: entry.computed,
                         span: entry.span,
+                        dropped_conditional_continuation: false,
                     },
                 })
             });
@@ -1634,6 +1634,7 @@ impl<'a> ReactiveScopeDependencyTreeHIR<'a> {
         // Mark final node as dependency
         dep_cursor.access_type =
             merge_access(dep_cursor.access_type, PropertyAccessType::OptionalDependency);
+        dep_cursor.dropped_conditional_continuation |= dropped_conditional_continuation;
     }
 
     fn derive_minimal_dependencies(
@@ -1669,6 +1670,7 @@ fn collect_minimal_deps_in_subtree<'a>(
             reactive,
             path: ArenaVec::from_iter_in(path.iter().copied(), &alloc),
             span: node.span,
+            dropped_conditional_continuation: node.dropped_conditional_continuation,
         });
     }
     // An optional prefix can be undefined either because its guard short-circuited
@@ -1828,6 +1830,7 @@ impl<'a, 'e> DependencyCollectionContext<'a, 'e> {
                 reactive: place.reactive,
                 path: ArenaVec::new_in(&env.allocator),
                 span: place.span,
+                dropped_conditional_continuation: false,
             });
         self.visit_dependency(dep, env);
     }
@@ -1840,12 +1843,14 @@ impl<'a, 'e> DependencyCollectionContext<'a, 'e> {
                 reactive: resolved.reactive,
                 path: ArenaVec::new_in(&env.allocator),
                 span: resolved.span,
+                dropped_conditional_continuation: false,
             })
             .unwrap_or_else(|| ReactiveScopeDependency {
                 identifier: place.identifier,
                 reactive: place.reactive,
                 path: ArenaVec::new_in(&env.allocator),
                 span: place.span,
+                dropped_conditional_continuation: false,
             });
         self.visit_dependency(dep, env);
     }
@@ -1898,6 +1903,7 @@ impl<'a, 'e> DependencyCollectionContext<'a, 'e> {
                 reactive: dep.reactive,
                 path: ArenaVec::new_in(&env.allocator),
                 span: dep.span,
+                dropped_conditional_continuation: false,
             }
         } else if self.inner_fn_context.is_some()
             && let Some(index) =
@@ -1926,6 +1932,7 @@ impl<'a, 'e> DependencyCollectionContext<'a, 'e> {
             reactive: place.reactive,
             path: ArenaVec::new_in(&env.allocator),
             span: place.span,
+            dropped_conditional_continuation: false,
         };
         let declaration_id = env.identifiers[place.identifier].declaration_id;
         // Every enclosing scope that starts after the declaration must restore the
