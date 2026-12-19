@@ -1,0 +1,11 @@
+{
+  "categories": {
+    "correctness": "off"
+  },
+  "plugins": ["import"],
+  "jsPlugins": ["./plugin.ts"],
+  "rules": {
+    "import/named": "error",
+    "tokens-plugin/tokens": "error"
+  }
+}
