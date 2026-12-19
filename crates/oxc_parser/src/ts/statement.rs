@@ -268,9 +268,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
     ) -> Statement<'a> {
         let start = self.cur_start();
         if self.eat_if_next(|next| next.kind().is_binding_identifier() && !next.is_on_new_line()) {
-            let decl = self.context_remove(Context::Await, |p| {
-                p.parse_ts_interface_declaration(start, &Modifiers::empty())
-            });
+            let decl = self.parse_ts_interface_declaration(start, &Modifiers::empty());
             if stmt_ctx.is_single_statement() {
                 self.error(diagnostics::declaration_single_statement(decl.span));
             }
@@ -284,6 +282,10 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         start: u32,
         modifiers: &Modifiers,
     ) -> ArenaBox<'a, TSInterfaceDeclaration<'a>> {
+        let saved_ctx = self.ctx;
+        if self.ctx.has_top_level() {
+            self.ctx = self.ctx.and_await(false);
+        }
         let id = self.parse_ts_type_binding_identifier("Interface");
         let type_parameters = self.parse_ts_type_parameters_with_variance();
         if let Some(type_parameters) = &type_parameters {
@@ -296,6 +298,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         let (extends, implements) =
             self.parse_heritage_clause(Self::parse_ts_interface_extends_clause);
         let body = self.parse_ts_interface_body();
+        self.ctx = saved_ctx;
         let extends = extends.unwrap_or_else(|| ArenaVec::new_in(self));
         self.verify_modifiers(
             modifiers,
