@@ -877,6 +877,10 @@ fn empty_iife_preserves_rest_destructuring() {
 #[test]
 fn no_inline_annotation() {
     test_same("use(/* @__NOINLINE__ */ (() => work())())");
+    test_smallest(
+        "export function run() { let value = /* @__NOINLINE__ */ (() => 42)(); return value }",
+        "export function run() { return /* @__NOINLINE__ */ (() => 42)() }",
+    );
     test_same("/*#__NOINLINE__*/ (function() { let x = read(); log(x, x) })()");
     test_same(
         "function f() { return /* @__NOINLINE__ */ (function(x) { return use(x, x) })(read()) }",
