@@ -1399,8 +1399,12 @@ impl GenExpr for Expression<'_> {
             // Parenthesized
             Self::ParenthesizedExpression(e) => e.print_expr(p, precedence, ctx),
             // JSX (less common in typical JS code)
-            Self::JSXElement(el) => el.print(p, ctx),
-            Self::JSXFragment(fragment) => fragment.print(p, ctx),
+            Self::JSXElement(el) => {
+                p.wrap(precedence >= Precedence::Postfix, |p| el.print(p, ctx));
+            }
+            Self::JSXFragment(fragment) => {
+                p.wrap(precedence >= Precedence::Postfix, |p| fragment.print(p, ctx));
+            }
             // TypeScript (less common in runtime)
             Self::TSAsExpression(e) => e.print_expr(p, precedence, ctx),
             Self::TSSatisfiesExpression(e) => e.print_expr(p, precedence, ctx),
