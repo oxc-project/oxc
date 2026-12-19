@@ -67,13 +67,20 @@ impl<'a> ObjectReads<'a> {
         {
             return;
         }
+        let mut has_non_function_value = false;
         let mut literal = true;
         for property in &object.properties {
-            let ObjectPropertyKind::ObjectProperty(property) = property else { return };
-            if property.value.is_function() {
-                return;
+            match property {
+                ObjectPropertyKind::ObjectProperty(prop) => {
+                    has_non_function_value |= !prop.value.is_function();
+                }
+                ObjectPropertyKind::MethodProperty(method) if !method.kind.is_accessor() => {}
+                _ => return,
             }
-            literal = literal && property.is_literal_value(false, ctx);
+            literal = literal && property.is_literal_value(true, ctx);
+        }
+        if !has_non_function_value {
+            return;
         }
         ctx.state.symbols.object_reads.insert(
             symbol_id,
@@ -145,13 +152,13 @@ impl<'a> ObjectReads<'a> {
 
     fn resolve(&mut self, object: &ObjectExpression<'a>, ctx: &TraverseCtx<'a>) -> Option<()> {
         for property in &object.properties {
-            let ObjectPropertyKind::ObjectProperty(property) = property else { return None };
-            let name = property.key.literal_name()?;
-            if name == "__proto__" || property.value.may_have_side_effects(ctx) {
+            let name = property.key()?.literal_name()?;
+            if name == "__proto__" || property.may_have_side_effects(ctx) {
                 return None;
             }
             if let Some(entry) = self.properties.get_mut(&name) {
-                entry.state = PropertyState::Constant(property.value.evaluate_value(ctx)?);
+                let value = property.as_property()?.value.evaluate_value(ctx)?;
+                entry.state = PropertyState::Constant(value);
             }
         }
         self.properties
@@ -180,8 +187,7 @@ impl<'a> ObjectReads<'a> {
 
     fn prune_properties(&self, object: &mut ObjectExpression<'a>, ctx: &mut TraverseCtx<'a>) {
         object.properties.retain(|property| {
-            let ObjectPropertyKind::ObjectProperty(property) = property else { unreachable!() };
-            let name = property.key.literal_name().unwrap();
+            let name = property.key().and_then(PropertyKey::literal_name).unwrap();
             if self
                 .properties
                 .get(&name)
@@ -189,8 +195,7 @@ impl<'a> ObjectReads<'a> {
             {
                 return true;
             }
-            ctx.drop_expression(&property.value);
-            ctx.notice_change();
+            ctx.drop_object_property(property);
             false
         });
     }
@@ -269,7 +274,7 @@ impl<'a> PeepholeOptimizations {
         if matches!(reads.state, ReadState::Finished | ReadState::Collecting { literal: true }) {
             return;
         }
-        let literal = object.is_literal_value(false, ctx);
+        let literal = object.is_literal_value(true, ctx);
         if !literal || !matches!(reads.state, ReadState::Ready) {
             let reads = ctx.state.symbols.object_reads.get_mut(&symbol_id).unwrap();
             reads.reset(ReadState::Collecting { literal });
