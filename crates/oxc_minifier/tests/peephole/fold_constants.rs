@@ -1427,11 +1427,11 @@ fn test_associative_fold_constants_with_variables() {
 #[test]
 fn test_does_not_duplicate_large_tracked_strings_when_folding_addition() {
     test_same(
-        "const p = 'PAYLOADpayload0123456789PAYLOADpayload0123456789'; export const a = atob(p); export const b = 'y' + p;",
+        "const p = 'PAYLOADpayload0123456789PAYLOADpayload0123456789'; export const a = atob(p), b = 'y' + p;",
     );
     test(
         "const p = 'PAYLOADpayload0123456789PAYLOADpayload0123456789'; export const a = atob(p); export const b = 'x' + ('y' + p);",
-        "const p = 'PAYLOADpayload0123456789PAYLOADpayload0123456789'; export const a = atob(p); export const b = 'xy' + p;",
+        "const p = 'PAYLOADpayload0123456789PAYLOADpayload0123456789'; export const a = atob(p), b = 'xy' + p;",
     );
 
     // A large string with one read is still inlineable and foldable.
@@ -2066,7 +2066,7 @@ fn test_fold_left_child_op_keeps_side_effects() {
 fn test_fold_int32_add_sub() {
     test_smallest(
         "const SIZE = 4; const SIZE_SHIFT = 2; const START_OFFSET = 0; const TYPE_OFFSET = 1; export let start = buffer[(index << SIZE_SHIFT) + START_OFFSET]; export let previousType = buffer[(index << SIZE_SHIFT) - SIZE + TYPE_OFFSET];",
-        "export let start = buffer[index << 2]; export let previousType = buffer[(index << 2) - 3];",
+        "export let start = buffer[index << 2], previousType = buffer[(index << 2) - 3];",
     );
 
     fold("(a << 2) + 0", "a << 2");
