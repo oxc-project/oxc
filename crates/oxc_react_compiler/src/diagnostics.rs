@@ -1812,13 +1812,20 @@ pub fn unpruned_hoisted_instruction(kind: impl Debug) -> OxcDiagnostic {
     )
 }
 
+/// Unlike the TS implementation, codegen reports this state as a Todo instead
+/// of throwing `invalid_method_call_property`. See the call site for details.
 #[cold]
-pub fn invalid_method_call_property(actual: &str, span: Option<Span>) -> OxcDiagnostic {
+pub fn todo_method_call_property_memoized(span: Option<Span>) -> OxcDiagnostic {
     diagnostic(
-        ErrorCategory::Invariant,
-        "[Codegen] Internal error: MethodCall::property must be an unpromoted + unmemoized MemberExpression",
+        ErrorCategory::Todo,
+        "[Codegen] A method call's property load was memoized separately from the call, so \
+         the call cannot preserve its original receiver (`this`)",
     )
-    .with_labels(span.map(|span| span.primary_label(format!("Got: '{actual}'"))))
+    .with_labels(span.map(|span| span.primary_label("This method call was not compiled")))
+    .with_help(
+        "This is a known React Compiler limitation (react/react#34072); \
+         the function was left uncompiled",
+    )
 }
 
 #[cold]
