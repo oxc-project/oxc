@@ -11,7 +11,7 @@ use oxc_span::SourceType;
 
 use crate::{
     AllowWarnDeny, DisableDirectives, FixKind, Fixer, LintService, LintServiceOptions, Linter,
-    Message, OsFileSystem, RuleTimingStore, RuntimeFileSystem, TsGoLintState,
+    Message, OsFileSystem, RuleTimingStore, RuntimeFileSystem, TsGoLintState, TypeAwareNotice,
     create_unused_directives_messages, suppression::DiffManager,
 };
 
@@ -29,6 +29,8 @@ pub struct LintRunner {
     /// The regular pass writes fixed files, so type-aware linting must wait until it is done to
     /// read them.
     regular_pass_writes_files: bool,
+    /// Notices from the type-aware backend, collected by [`LintRunner::lint_files`].
+    notices: Vec<TypeAwareNotice>,
 }
 
 /// Stores disable directives for each file. The regular lint runtime owns the
@@ -159,6 +161,7 @@ pub struct LintRunnerBuilder {
     type_check_only: bool,
     timings: bool,
     with_ignore_fixes: bool,
+    run_external_code: bool,
 }
 
 impl LintRunnerBuilder {
@@ -173,6 +176,7 @@ impl LintRunnerBuilder {
             type_check_only: false,
             timings: false,
             with_ignore_fixes: false,
+            run_external_code: false,
         }
     }
 
@@ -218,6 +222,14 @@ impl LintRunnerBuilder {
         self
     }
 
+    /// Let the type-aware backend run the content mappers in `tsconfig.json` files.
+    /// See [`TsGoLintState::with_run_external_code`].
+    #[must_use]
+    pub fn with_run_external_code(mut self, run_external_code: bool) -> Self {
+        self.run_external_code = run_external_code;
+        self
+    }
+
     /// # Errors
     /// Returns an error if the type-aware linter fails to initialize.
     pub fn build(self) -> Result<LintRunner, String> {
@@ -227,14 +239,17 @@ impl LintRunnerBuilder {
                 self.regular_linter.config.clone(),
                 self.fix_kind,
             ) {
-                Ok(state) => Some(
-                    state
+                Ok(state) => {
+                    let state = state
                         .with_silent(self.silent)
                         .with_type_check(self.type_check)
                         .with_type_check_only(self.type_check_only)
                         .with_timings(self.timings)
-                        .with_ignore_fixes(self.with_ignore_fixes),
-                ),
+                        .with_ignore_fixes(self.with_ignore_fixes)
+                        .with_run_external_code(self.run_external_code);
+                    state.check_run_external_code()?;
+                    Some(state)
+                }
                 Err(e) => return Err(e),
             }
         } else {
@@ -252,6 +267,7 @@ impl LintRunnerBuilder {
             fix_kind: self.fix_kind,
             type_check_only: self.type_check_only,
             regular_pass_writes_files,
+            notices: vec![],
         })
     }
 }
@@ -296,7 +312,7 @@ impl LintRunner {
         let type_aware_run = type_aware_run
             .or_else(|| self.type_aware_linter.take().map(|linter| linter.start(files)));
         if let Some(type_aware_run) = type_aware_run {
-            type_aware_run.finish(
+            self.notices = type_aware_run.finish(
                 self.directives_coordinator().map(),
                 tx_error,
                 fs,
@@ -346,6 +362,12 @@ impl LintRunner {
                 tx_error,
             );
         }
+    }
+
+    /// Notices from the type-aware backend, without duplicates, sorted.
+    /// They are shown separately from diagnostics, and do not change the exit code.
+    pub fn notices(&self) -> &[TypeAwareNotice] {
+        &self.notices
     }
 
     /// Get the directives coordinator for external use

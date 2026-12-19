@@ -1,0 +1,8 @@
+{
+  "ignorePatterns": ["node_modules/**"],
+  "categories": { "correctness": "off" },
+  "rules": {
+    "typescript/no-floating-promises": "error",
+    "typescript/no-misused-promises": "error"
+  }
+}
