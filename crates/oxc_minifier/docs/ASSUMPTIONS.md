@@ -83,18 +83,14 @@ This also lets an unused `new Int8Array(n)` (or any TypedArray) with a numeric-l
 
 For `ArrayBuffer`, this assumption covers backing-store allocation failures after successful length conversion. The [constructor](https://tc39.es/ecma262/multipage/structured-data.html#sec-arraybuffer-length) converts its length with [ToIndex](https://tc39.es/ecma262/multipage/abstract-operations.html#sec-toindex) before allocating its backing store with [CreateByteDataBlock](https://tc39.es/ecma262/multipage/ecmascript-data-types-and-values.html#sec-createbytedatablock). An unused `new ArrayBuffer(9007199254740991)` can therefore be dropped even if the engine cannot allocate it. Invalid lengths such as `-1`, `Infinity`, `9007199254740992`, `BigInt`, or `Symbol` are still kept. The current analysis also keeps unknown lengths and calls with an options argument.
 
-### Coercion to a primitive does not throw for non-Symbol arguments
+### Argument coercion in pure global calls
 
-Pure global functions and methods that coerce their arguments (`parseInt`, `isNaN`, `Math.*`, `Date.UTC`, `String.fromCharCode`, …) are treated as side-effect-free, so an unused call is dropped. A Symbol argument would make `ToString` / `ToNumber` throw a `TypeError`, but the minifier assumes a non-Symbol argument when it cannot prove the type — so `Math.abs(x)` / `parseInt(x)` stay droppable.
+For functions such as `parseInt` and `parseFloat`, the minifier assumes that an argument of unknown type is not a Symbol. This lets it drop an unused `parseInt(x)` even though converting a Symbol to a string would throw.
 
-```javascript
-// The minifier assumes this never happens:
-Math.abs(Symbol.iterator); // TypeError: Cannot convert a Symbol value to a number
-```
+Numeric conversion via `ToNumber` throws a `TypeError` for both BigInt and Symbol. The minifier keeps calls such as `String.fromCharCode(x)`, `Math.abs(x)`, `Date.UTC(x)`, `isNaN(x)`, and `isFinite(x)` when it cannot rule out either type. For example, before the bundler links modules, the minifier may not know that an imported `x` is `0n`.
 
-A call is still kept when an argument _provably_ throws:
+The minifier also keeps calls that throw for other reasons.
 
-- `ToNumber` on a `BigInt` (`Math.abs(10n)`, `isNaN(10n)`, `Date.UTC(10n)`).
 - `String.fromCodePoint(cp)` with a code point outside `[0, 0x10FFFF]` (`String.fromCodePoint(-1)`) — an "invalid code point" `RangeError`, distinct from the droppable maximum-length errors above.
 - A missing or invalid required argument (`String.raw()`, `Symbol.keyFor()`, `URL.canParse()`).
 

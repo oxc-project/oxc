@@ -156,8 +156,7 @@ pub(super) fn is_pure_global_function<'a>(
         }
         "decodeURI" | "decodeURIComponent" => is_pure_uri_call(args, true, ctx),
         "encodeURI" | "encodeURIComponent" => is_pure_uri_call(args, false, ctx),
-        // ToNumber throws on a BigInt; ToString-coercing globals accept it.
-        "isNaN" | "isFinite" => !any_arg_throws_to_number(args, ctx),
+        "isNaN" | "isFinite" => args.first().is_none_or(|arg| can_coerce_to_number(arg, ctx)),
         "RegExp" => is_valid_regexp(args, ctx),
         // String() accepts Symbols, Date() ignores its arguments, and the other
         // coercions are pure under the existing coercion-method assumptions.
@@ -192,11 +191,7 @@ pub fn is_pure_global_constructor<'a>(
         // ToString(Symbol) and ToNumeric(Symbol) throw. Both constructors accept BigInt.
         "String" | "Number" => !first_arg_may_be_symbol(args, ctx),
         "ArrayBuffer" => is_valid_array_buffer(args, ctx),
-        // Date's ToNumber conversion also throws on BigInt.
-        "Date" => args.first().is_none_or(|arg| {
-            arg.as_expression()
-                .is_some_and(|expr| expr.to_primitive(ctx).is_symbol_or_bigint() == Some(false))
-        }),
+        "Date" => args.first().is_none_or(|arg| can_coerce_to_number(arg, ctx)),
         name if is_error_constructor(name) => !first_arg_may_be_symbol(args, ctx),
         name if is_typed_array_constructor(name) => {
             // Object arguments can call @@iterator; BigInt throws during ToNumber.
@@ -227,16 +222,11 @@ fn first_arg_may_be_symbol<'a>(args: &[Argument<'a>], ctx: &impl GlobalContext<'
     })
 }
 
-/// Whether any argument is provably a BigInt, for which `ToNumber` throws a `TypeError`.
-///
-/// A Symbol argument also throws, but oxc can never prove a value is a Symbol (there is
-/// no `ValueType::Symbol`), so — like esbuild — that case is left droppable to avoid
-/// keeping every `Math.abs(x)` / `isNaN(x)` on an undetermined argument.
-pub(super) fn any_arg_throws_to_number<'a>(
-    args: &[Argument<'a>],
-    ctx: &impl MayHaveSideEffectsContext<'a>,
-) -> bool {
-    args.iter().any(|arg| arg.as_expression().is_some_and(|e| e.value_type(ctx).is_bigint()))
+/// `ToNumber` throws on BigInt and Symbol. An unknown argument (e.g. an
+/// import before linking) could be either, even if reading it has no effects.
+pub(super) fn can_coerce_to_number<'a>(arg: &Argument<'a>, ctx: &impl GlobalContext<'a>) -> bool {
+    arg.as_expression()
+        .is_some_and(|expr| expr.to_primitive(ctx).is_symbol_or_bigint() == Some(false))
 }
 
 /// Whether the name is an Error constructor.
