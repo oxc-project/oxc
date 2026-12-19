@@ -116,16 +116,23 @@ impl<'a> PeepholeOptimizations {
         } else {
             (nullish(&left.right)?, &mut left.left)
         };
-        let name = Self::extract_id_or_assign_to_id(operand)?.name;
+        // `this` is a reserved word, so it cannot collide with an identifier name.
+        let name = match &*operand {
+            Expression::ThisExpression(_) => None,
+            _ => Some(Self::extract_id_or_assign_to_id(operand)?.name),
+        };
         let (null_span, ()) = Self::commutative_pair(
             (&right.left, &right.right),
             |expr| match value {
                 Nullish::Null(span) => ctx.is_expression_undefined(expr).then_some(span),
                 Nullish::Undefined => expr.is_null().then_some(expr.span()),
             },
-            |expr| expr.is_specific_id(name).then_some(()),
+            |expr| match name {
+                Some(name) => expr.is_specific_id(name),
+                None => matches!(expr, Expression::ThisExpression(_)),
+            }
+            .then_some(()),
         )?;
-
         Some(Expression::new_binary_expression(
             span,
             operand.take_in(ctx),
