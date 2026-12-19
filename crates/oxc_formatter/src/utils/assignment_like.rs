@@ -427,6 +427,12 @@ impl<'a, 'b> AssignmentLike<'a, 'b> {
         }
 
         if self.should_break_left_hand_side(right_shape, left_may_break) {
+            if self
+                .right_start()
+                .is_some_and(|start| f.comments().starts_with_own_line_block(start))
+            {
+                return AssignmentLikeLayout::BreakAfterOperator;
+            }
             return AssignmentLikeLayout::BreakLeftHandSide;
         }
 

@@ -1492,3 +1492,30 @@ type Infer<T> = T extends // the function parameter // Infer from
 Prettier reverses and merges two comments, and on a second pass moves the result past the constraint.
 A single `// prettier-ignore` there loses its target. Comments after `extends` lead the constraint,
 as they do for heritage clauses. A block comment alone on its line keeps both breaks.
+
+## standalone-block-comment
+
+- Why: invariant (prettier/prettier#18646)
+- Pin: `tests/fixtures/js/comments/own-line-block.js`
+
+```js
+// input
+var
+/* start */
+value = read();
+
+// ours
+var
+  /* start */
+  value = read();
+
+// prettier
+var /* start */
+  value = read();
+```
+
+Prettier joins the declarator to the comment on a second pass, losing the next-line target.
+The same happens after a conditional operator. Keep both breaks around a standalone block
+comment at these sites and around function names and member lookups, where joining it to
+the preceding token also changes which node prints it. Comments around a dot and before a
+parameter list stay on their source side of the delimiter.

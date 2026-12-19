@@ -541,6 +541,17 @@ impl<'a> Comments<'a> {
         self.comments_before_iter(start).next().is_some()
     }
 
+    /// A single-line block comment alone on its line needs a break before it too. Moving it
+    /// inline would turn its trailing break into a space on the next pass.
+    pub fn starts_with_own_line_block(&self, start: u32) -> bool {
+        self.unprinted_comments().first().is_some_and(|c| {
+            c.span.end <= start
+                && c.kind == oxc_ast::CommentKind::SingleLineBlock
+                && c.preceded_by_newline()
+                && c.followed_by_newline()
+        })
+    }
+
     /// Checks if there are any leading own-line comments before the given position.
     pub fn has_leading_own_line_comment(&self, start: u32) -> bool {
         self.comments_before_iter(start).any(Comment::followed_by_newline)

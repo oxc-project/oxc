@@ -6,8 +6,12 @@ use super::{
     FormatWrite, arrow_function_expression::FunctionCacheMode, block_statement::is_empty_block,
 };
 use crate::{
-    ast_nodes::AstNode, format_args, formatter::prelude::*, print::semicolon::OptionalSemicolon,
-    utils::statement_body::write_head_body_separator, write,
+    ast_nodes::AstNode,
+    format_args,
+    formatter::prelude::*,
+    print::semicolon::OptionalSemicolon,
+    utils::statement_body::{write_comments_before_opener, write_head_body_separator},
+    write,
 };
 
 impl<'a> FormatWrite<'a> for AstNode<'_, 'a, Function<'a>> {
@@ -48,11 +52,24 @@ impl<'a, 'b> FormatFunction<'a, 'b> {
                     self.r#async.then_some("async "),
                     "function",
                     self.generator().then_some("*"),
-                    space(),
-                    self.id(),
-                    group(&self.type_parameters()),
                 ]
             );
+            if self
+                .id
+                .as_ref()
+                .is_some_and(|id| f.comments().starts_with_own_line_block(id.span.start))
+            {
+                write!(f, hard_line_break());
+            } else {
+                write!(f, space());
+            }
+            write!(f, [self.id(), group(&self.type_parameters())]);
+            if let Some(id) = &self.id
+                && self.type_parameters.is_none()
+                && f.comments().has_comment_before(self.params.span.start)
+            {
+                write_comments_before_opener(id.span.end, b'(', f);
+            }
         });
         FormatContentWithCacheMode::new(self.span, head, self.cache_mode).fmt(f);
 

@@ -8,7 +8,10 @@ use crate::{
         prelude::*,
         trivia::{FormatLeadingComments, format_trailing_comments},
     },
-    utils::{call_expression::callee_opener, statement_body::write_comments_before_opener},
+    utils::{
+        call_expression::callee_opener,
+        statement_body::{write_comments_before_opener, write_comments_between_blocks},
+    },
     write,
 };
 use oxc_ast::ast::*;
@@ -143,17 +146,17 @@ fn write_member_lookup<'b, 'a, P: GetSpan>(
 ) where
     AstNode<'b, 'a, P>: Format<'a, JsFormatContext<'a>>,
 {
-    write!(
-        f,
-        [
-            FormatLeadingComments::Comments(
-                f.context().comments().comments_before(property.span().start)
-            ),
-            optional.then_some("?"),
-            ".",
-            property
-        ]
-    );
+    // Keep comments on their side of the dot. Otherwise an own-line comment
+    // sticks to the object and becomes a trailing comment on the next pass.
+    let (before, after) = f.context().comments().split_at_token_before(property.span().start);
+    if !before.is_empty() {
+        write_comments_between_blocks(before, f);
+    }
+    write!(f, [optional.then_some("?"), "."]);
+    if after.first().is_some_and(Comment::preceded_by_newline) {
+        write!(f, hard_line_break());
+    }
+    write!(f, property);
 
     // The member expression itself
     let member = property.parent();

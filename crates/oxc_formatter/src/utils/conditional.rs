@@ -402,8 +402,19 @@ impl<'a> FormatConditionalLike<'a, '_> {
     fn format_consequent_and_alternate<'f>(&self, f: &mut JsFormatter<'f, 'a>) {
         write!(f, [soft_line_break_or_space(), "?", space()]);
 
+        let (consequent_start, alternate_start) = match self.conditional {
+            ConditionalLike::ConditionalExpression(c) => {
+                (c.consequent.span().start, c.alternate.span().start)
+            }
+            ConditionalLike::TSConditionalType(c) => {
+                (c.true_type.span().start, c.false_type.span().start)
+            }
+        };
         let format_consequent = format_with(|f| {
             let format_consequent_with_trailing_comments = format_with(|f| {
+                if f.comments().starts_with_own_line_block(consequent_start) {
+                    write!(f, hard_line_break());
+                }
                 let (start, end) = match self.conditional {
                     ConditionalLike::ConditionalExpression(conditional) => {
                         write!(f, FormatNodeWithoutTrailingComments(&conditional.consequent()));
@@ -451,15 +462,27 @@ impl<'a> FormatConditionalLike<'a, '_> {
             }
         });
 
-        let format_alternative = format_with(|f| match self.conditional {
-            ConditionalLike::ConditionalExpression(conditional) => {
-                let alternate = conditional.alternate();
-                let fallback = FormatNodeWithoutTrailingComments(&alternate);
-                let parens = |f: &JsFormatter<'_, 'a>| conditional.needs_parentheses(f);
-                write_right_edge(&alternate, conditional.span, parens, &alternate, &fallback, f);
+        let format_alternative = format_with(|f| {
+            if f.comments().starts_with_own_line_block(alternate_start) {
+                write!(f, hard_line_break());
             }
-            ConditionalLike::TSConditionalType(conditional) => {
-                write!(f, [FormatNodeWithoutTrailingComments(&conditional.false_type())]);
+            match self.conditional {
+                ConditionalLike::ConditionalExpression(conditional) => {
+                    let alternate = conditional.alternate();
+                    let fallback = FormatNodeWithoutTrailingComments(&alternate);
+                    let parens = |f: &JsFormatter<'_, 'a>| conditional.needs_parentheses(f);
+                    write_right_edge(
+                        &alternate,
+                        conditional.span,
+                        parens,
+                        &alternate,
+                        &fallback,
+                        f,
+                    );
+                }
+                ConditionalLike::TSConditionalType(conditional) => {
+                    write!(f, [FormatNodeWithoutTrailingComments(&conditional.false_type())]);
+                }
             }
         });
         let format_alternative = format_with(|f| {

@@ -64,7 +64,17 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, VariableDeclaration<'a>> {
                 write!(f, declarations);
             }
         });
-        write!(f, group(&format_args!(self.kind().as_str(), space(), format_declarations)));
+        let before_declarations = format_with(|f| {
+            if f.comments().starts_with_own_line_block(self.declarations[0].span.start) {
+                write!(f, indent(&hard_line_break()));
+            } else {
+                write!(f, space());
+            }
+        });
+        write!(
+            f,
+            group(&format_args!(self.kind().as_str(), before_declarations, format_declarations))
+        );
     }
 }
 
