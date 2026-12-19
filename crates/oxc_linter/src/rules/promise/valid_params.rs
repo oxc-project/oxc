@@ -147,6 +147,9 @@ fn test() {
         "promiseReference.finally(callback)",
         "promiseReference.finally(() => {})",
         "const globalExceptionFilter = new GlobalExceptionFilter(); globalExceptionFilter.catch(exception, host)",
+        "import * as z from \"zod/mini\"; z.catch(z.string(), \"\")",
+        "import * as ns from \"mod\"; ns.then(a, b, c)",
+        "import * as ns from \"mod\"; ns.finally(a, b)",
         "Promise.all([
 			  Promise.resolve(1),
 			  Promise.resolve(2),
@@ -183,6 +186,8 @@ fn test() {
         "somePromise().finally(() => {}, () => {})",
         "promiseReference.finally()",
         "promiseReference.finally(() => {}, () => {})",
+        "import defaultExport from \"mod\"; defaultExport.catch(a, b)",
+        "import { named } from \"mod\"; named.then(a, b, c)",
     ];
 
     Tester::new(ValidParams::NAME, ValidParams::PLUGIN, pass, fail).test_and_snapshot();
