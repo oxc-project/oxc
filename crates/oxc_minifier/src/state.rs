@@ -127,6 +127,8 @@ pub struct MinifierState<'a> {
     /// Source semantics, compression options, and pipeline selection fixed for
     /// the lifetime of this run.
     config: CompressionConfig,
+    /// Removed sloppy-mode lexical bindings still block Annex B hoisting.
+    pub(crate) removed_lexicals: FxHashSet<(ScopeId, Ident<'a>)>,
 
     comment_moves: Option<Vec<(NodeId, NodeId)>>,
 
@@ -184,6 +186,7 @@ impl<'a> MinifierState<'a> {
             private_member_usage: PrivateMemberUsageStack::new(),
             body_frames: NonEmptyStack::new(BodyFrame::new(scoping.root_scope_id())),
             reprocessing_statements: false,
+            removed_lexicals: FxHashSet::default(),
             pass_changes: PassChanges::new(scoping.references_len(), allocator),
             dirty_statement_scratch: ArenaVec::new_in(&allocator),
             placement_function_scopes: ArenaVec::new_in(&allocator),

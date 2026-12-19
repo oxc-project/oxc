@@ -1,16 +1,28 @@
 use oxc_allocator::{ArenaBox, ArenaVec};
 use oxc_ast::{ast::*, builder::GetAstBuilder};
-use oxc_ast_visit::VisitJs;
+use oxc_ast_visit::{VisitJs, walk_js};
 use oxc_ecmascript::BoundNames;
 use oxc_span::{SPAN, Span};
 use oxc_str::Ident;
-use oxc_syntax::{node::NodeId, scope::ScopeId, symbol::SymbolId};
+use oxc_syntax::{
+    node::NodeId,
+    scope::ScopeId,
+    symbol::{SymbolFlags, SymbolId},
+};
 
 use crate::traverse_context::redeclared_symbols;
 
 pub struct KeepVar<'a> {
     vars: Vec<(Ident<'a>, Span, SymbolId)>,
     single_declaration_id: Option<NodeId>,
+    /// Plain function declarations visited in the removed subtree, along with the
+    /// innermost lexical scope entered while walking to them.
+    ///
+    /// In sloppy-mode JavaScript, Annex B.3.2 / B.3.3 / B.3.4 hoists a `var`
+    /// binding for these declarations into the enclosing var scope unless a
+    /// lexical declaration blocks the hoist.
+    functions: Vec<(Ident<'a>, Span, SymbolId, Option<ScopeId>)>,
+    current_scope_id: Option<ScopeId>,
 }
 
 impl<'a> VisitJs<'a> for KeepVar<'a> {
@@ -29,8 +41,63 @@ impl<'a> VisitJs<'a> for KeepVar<'a> {
             Statement::WhileStatement(it) => self.visit_while_statement(it),
             Statement::WithStatement(it) => self.visit_with_statement(it),
             Statement::VariableDeclaration(decl) => self.visit_variable_declaration(decl),
+            Statement::FunctionDeclaration(decl) => self.collect_function_declaration(decl),
             _ => {}
         }
+    }
+
+    fn visit_block_statement(&mut self, it: &BlockStatement<'a>) {
+        let prev = self.current_scope_id;
+        if let Some(scope_id) = it.scope_id.get() {
+            self.current_scope_id = Some(scope_id);
+        }
+        walk_js::walk_block_statement(self, it);
+        self.current_scope_id = prev;
+    }
+
+    fn visit_for_statement(&mut self, it: &ForStatement<'a>) {
+        let prev = self.current_scope_id;
+        if let Some(scope_id) = it.scope_id.get() {
+            self.current_scope_id = Some(scope_id);
+        }
+        walk_js::walk_for_statement(self, it);
+        self.current_scope_id = prev;
+    }
+
+    fn visit_for_in_statement(&mut self, it: &ForInStatement<'a>) {
+        let prev = self.current_scope_id;
+        if let Some(scope_id) = it.scope_id.get() {
+            self.current_scope_id = Some(scope_id);
+        }
+        walk_js::walk_for_in_statement(self, it);
+        self.current_scope_id = prev;
+    }
+
+    fn visit_for_of_statement(&mut self, it: &ForOfStatement<'a>) {
+        let prev = self.current_scope_id;
+        if let Some(scope_id) = it.scope_id.get() {
+            self.current_scope_id = Some(scope_id);
+        }
+        walk_js::walk_for_of_statement(self, it);
+        self.current_scope_id = prev;
+    }
+
+    fn visit_switch_statement(&mut self, it: &SwitchStatement<'a>) {
+        let prev = self.current_scope_id;
+        if let Some(scope_id) = it.scope_id.get() {
+            self.current_scope_id = Some(scope_id);
+        }
+        walk_js::walk_switch_statement(self, it);
+        self.current_scope_id = prev;
+    }
+
+    fn visit_catch_clause(&mut self, it: &CatchClause<'a>) {
+        let prev = self.current_scope_id;
+        if let Some(scope_id) = it.scope_id.get() {
+            self.current_scope_id = Some(scope_id);
+        }
+        walk_js::walk_catch_clause(self, it);
+        self.current_scope_id = prev;
     }
 
     fn visit_variable_declaration(&mut self, it: &VariableDeclaration<'a>) {
@@ -45,7 +112,22 @@ impl<'a> VisitJs<'a> for KeepVar<'a> {
 
 impl<'a> KeepVar<'a> {
     pub fn new() -> Self {
-        Self { vars: std::vec![], single_declaration_id: None }
+        Self {
+            vars: std::vec![],
+            single_declaration_id: None,
+            functions: std::vec![],
+            current_scope_id: None,
+        }
+    }
+
+    fn collect_function_declaration(&mut self, it: &Function<'a>) {
+        // Annex B hoisting only applies to plain (non-async, non-generator) function declarations.
+        if !it.r#async
+            && !it.generator
+            && let Some(id) = &it.id
+        {
+            self.functions.push((id.name, id.span, id.symbol_id(), self.current_scope_id));
+        }
     }
 
     /// Declare the collected `var`s in the current scope.
@@ -63,6 +145,48 @@ impl<'a> KeepVar<'a> {
         scope_id: ScopeId,
         ctx: &mut crate::TraverseCtx<'a>,
     ) -> Option<ArenaBox<'a, VariableDeclaration<'a>>> {
+        if !self.functions.is_empty()
+            && !ctx.state.source_type().is_typescript()
+            && !ctx.scoping().scope_flags(scope_id).is_strict_mode()
+        {
+            let scoping = ctx.scoping();
+            let var_scope_id =
+                scoping.scope_ancestors(scope_id).find(|&id| scoping.scope_flags(id).is_var());
+
+            for (name, span, symbol_id, func_scope_id) in self.functions {
+                if self.vars.iter().any(|(existing_name, _, _)| *existing_name == name) {
+                    continue;
+                }
+                let start_scope_id = func_scope_id.unwrap_or(scope_id);
+                let mut blocked_by_lexical = false;
+                for ancestor in scoping.scope_ancestors(start_scope_id) {
+                    if ctx.state.removed_lexicals.contains(&(ancestor, name)) {
+                        blocked_by_lexical = true;
+                        break;
+                    }
+                    if let Some(binding_id) = scoping.get_binding(ancestor, name)
+                        && scoping
+                            .symbol_flags(binding_id)
+                            .intersects(SymbolFlags::BlockScopedVariable | SymbolFlags::Class)
+                    {
+                        blocked_by_lexical = true;
+                        break;
+                    }
+                    if Some(ancestor) == var_scope_id {
+                        break;
+                    }
+                }
+                if blocked_by_lexical {
+                    continue;
+                }
+                let resolved_symbol_id = var_scope_id
+                    .and_then(|var_scope| scoping.get_binding(var_scope, name))
+                    .unwrap_or(symbol_id);
+                self.single_declaration_id = None;
+                self.vars.push((name, span, resolved_symbol_id));
+            }
+        }
+
         if self.vars.is_empty() {
             return None;
         }

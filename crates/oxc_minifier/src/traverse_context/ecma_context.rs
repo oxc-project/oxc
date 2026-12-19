@@ -871,6 +871,9 @@ impl<'a> TraverseCtx<'a, MinifierState<'a>> {
                 && self.scoping().symbol_redeclarations(symbol_id).is_empty()
             {
                 let scope_id = self.scoping().symbol_scope_id(symbol_id);
+                if !self.scoping().scope_flags(scope_id).is_strict_mode() {
+                    self.state.removed_lexicals.insert((scope_id, id.name));
+                }
                 self.scoping.scoping_mut().remove_binding(scope_id, id.name);
             }
         }
