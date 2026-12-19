@@ -33,9 +33,9 @@ RadixUIAdoptionSection.jsx:
 
 pdf.mjs:
   file size: 567296 # 567.30 kB
-  sys allocs: 1958
+  sys allocs: 1959
   sys reallocs: 210
-  sys deallocs: 1958
+  sys deallocs: 1959
   sys alloc bytes: 5805952 # 5.81 MB
   sys peak growth: 3971318 # 3.97 MB
   arena allocs: 13709
@@ -44,9 +44,9 @@ pdf.mjs:
 
 antd.js:
   file size: 6686316 # 6.69 MB
-  sys allocs: 196
+  sys allocs: 203
   sys reallocs: 20
-  sys deallocs: 196
+  sys deallocs: 203
   sys alloc bytes: 34991396 # 34.99 MB
   sys peak growth: 21434374 # 21.43 MB
   arena allocs: 120992
@@ -66,9 +66,9 @@ binder.ts:
 
 kitchen-sink.tsx:
   file size: 732898 # 732.90 kB
-  sys allocs: 395
+  sys allocs: 399
   sys reallocs: 184
-  sys deallocs: 395
+  sys deallocs: 399
   sys alloc bytes: 6475959 # 6.48 MB
   sys peak growth: 4140320 # 4.14 MB
   arena allocs: 17026

@@ -83,6 +83,23 @@ fn inline_object_properties() {
 #[test]
 fn remove_unused_object_properties() {
     test_smallest(
+        "const sharedConfig = {
+            context: void 0,
+            getContextId() { return getContextId(this.context.count); },
+            getNextContextId() { return getContextId(this.context.count++); }
+        };
+        function getContextId(count) { return sharedConfig.context.id; }
+        export function isHydrating(node) { return sharedConfig.context; }",
+        "export function isHydrating(node) {}",
+    );
+    test_smallest(
+        "const obj = {a: 'too long to duplicate', method() { helper(); },
+            fn: function () { helper(); }, arrow: () => helper()};
+        function helper() { effect(); }
+        use(obj.a, obj.a);",
+        "const obj = {a: 'too long to duplicate'}; use(obj.a, obj.a);",
+    );
+    test_smallest(
         "const obj = {a: 'too long to duplicate', unused: 2}; use(obj.a, obj.a);",
         "const obj = {a: 'too long to duplicate'}; use(obj.a, obj.a);",
     );
@@ -110,6 +127,9 @@ fn keep_observable_object_properties() {
         "const obj = {x: 1, [key]: 2}; use(obj.x, obj.x);",
         "const obj = {x: 1, __proto__: null}; use(obj.x, obj.x);",
         "const obj = {get x() { return this.y; }, y: 2}; use(obj.x, obj.x);",
+        "const obj = {x: 1, read() { return this.x; }}; use(obj.read(), obj.read());",
+        "const obj = {x: 1, read: function () { return this.x; }}; use(obj.read(), obj.read());",
+        "const obj = {x: 1, [effect()]() {}}; use(obj.x, obj.x);",
         "const obj = {x: 1, y: sideEffect()}; use(obj.x, obj.x);",
         "const obj = {x: 1, y: 2}; use(eval(code), obj.x);",
         "use(obj.x); const obj = {x: 1}; use(obj.x);",
