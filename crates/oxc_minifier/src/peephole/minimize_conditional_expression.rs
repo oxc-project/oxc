@@ -211,7 +211,7 @@ impl<'a> PeepholeOptimizations {
                 && let [first, rest @ ..] = consequent.arguments.as_mut_slice()
                 && let [other, tail @ ..] = alternate.arguments.as_mut_slice()
                 && first.is_spread() == other.is_spread()
-                && rest.iter().zip(tail).all(|(left, right)| left.content_eq(right))
+                && rest.iter().zip(tail).all(|(left, right)| ctx.state.argument_eq(left, right))
             {
                 let test = expr.test.take_in(ctx);
                 let replacement = match (first, other) {

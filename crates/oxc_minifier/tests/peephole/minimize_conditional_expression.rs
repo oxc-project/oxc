@@ -124,6 +124,32 @@ fn merge_no_inline_calls() {
 }
 
 #[test]
+fn no_inline_sequence_branches() {
+    test_same_smallest(
+        "function f() { return 42 } use(flag ? (log(), f()) : /* @__NOINLINE__ */ f())",
+    );
+    test_same_smallest(
+        "function f() { return 42 } use(flag ? /* @__NOINLINE__ */ f() : (log(), f()))",
+    );
+}
+
+#[test]
+fn no_inline_shared_arguments() {
+    test_same_smallest(
+        "function f() { return 42 } export function run(flag, g) { return flag ? g(1, f()) : g(2, /* @__NOINLINE__ */ f()) }",
+    );
+    test_same("v = (flag, g) => flag ? g(1, ...h(f())) : g(2, ...h(/* @__NOINLINE__ */ f()))");
+    test_same("v = flag => flag ? g(f()) : g(/* @__NOINLINE__ */ f())");
+    test_same(
+        "v = (flag, g) => flag ? g(1, h(/* @__NOINLINE__ */ f(), f())) : g(2, h(f(), /* @__NOINLINE__ */ f()))",
+    );
+    test(
+        "v = (flag, g) => flag ? g(1, /* @__NOINLINE__ */ f()) : g(2, /* @__NOINLINE__ */ f())",
+        "v = (flag, g) => g(flag ? 1 : 2, /* @__NOINLINE__ */ f())",
+    );
+}
+
+#[test]
 fn compress_conditional() {
     test("foo ? foo : bar", "foo || bar");
     test("foo ? bar : foo", "foo && bar");
