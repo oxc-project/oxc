@@ -66,9 +66,9 @@ binder.ts:
 
 kitchen-sink.tsx:
   file size: 732898 # 732.90 kB
-  sys allocs: 399
+  sys allocs: 405
   sys reallocs: 184
-  sys deallocs: 399
+  sys deallocs: 405
   sys alloc bytes: 6475959 # 6.48 MB
   sys peak growth: 4140320 # 4.14 MB
   arena allocs: 17026
