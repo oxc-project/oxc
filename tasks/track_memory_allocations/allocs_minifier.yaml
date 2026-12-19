@@ -17,7 +17,7 @@ App.tsx:
   sys alloc bytes: 2462831 # 2.46 MB
   sys peak growth: 1755814 # 1.76 MB
   arena allocs: 4309
-  arena reallocs: 415
+  arena reallocs: 414
   arena size: 2835640 # 2.84 MB
 
 RadixUIAdoptionSection.jsx:
@@ -49,7 +49,7 @@ antd.js:
   sys deallocs: 194
   sys alloc bytes: 34991396 # 34.99 MB
   sys peak growth: 21434374 # 21.43 MB
-  arena allocs: 99330
+  arena allocs: 99327
   arena reallocs: 9479
   arena size: 40827904 # 40.83 MB
 
