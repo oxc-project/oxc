@@ -113,7 +113,7 @@ fn place_functions_in_control_flow() {
     test_smallest(
         "function update(x) { let y = x.y; y.a = x, y.b = 1 }
         export function f(k, x) { switch (k) { case 1: return g(x); case 2: update(x); break; case 3: h(x) } done() }",
-        "export function f(k, x) { switch (k) { case 1: return g(x); case 2: { let y = x.y; y.a = x, y.b = 1; } break; case 3: h(x); } done(); }",
+        "export function f(k, x) { switch (k) { case 1: return g(x); case 2: k = x.y, k.a = x, k.b = 1; break; case 3: h(x) } done() }",
     );
     test_smallest(
         "function run(x) { let y = x.y; y.a = x, y.b = 1 }
@@ -123,7 +123,7 @@ fn place_functions_in_control_flow() {
     test_smallest(
         "function run(x) { let y = x.y; y.a = x, y.b = 1 }
         export function f(xs) { for (let x of xs) run(x) }",
-        "export function f(xs) { for (let x of xs) { let y = x.y; y.a = x, y.b = 1; } }",
+        "export function f(xs) { for (let x of xs) xs = x.y, xs.a = x, xs.b = 1 }",
     );
     // The loop declares a name that the function uses.
     test_smallest(
@@ -228,7 +228,7 @@ fn keep_scopes_of_arguments_and_results() {
             let b = (() => { class a { y = 1 } return keep(() => a), g() })();
             return use(b), b;
         }",
-        "export function f(a) { use(a); let b; { class a { y = 1; } b = (keep(() => a), g()); } return use(b), b; }",
+        "export function f(_0) { use(_0); { class a { y = 1; } _0 = (keep(() => a), g()); } return use(_0), _0; }",
     );
 }
 

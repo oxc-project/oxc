@@ -25,6 +25,7 @@ mod remove_unused_expression;
 mod remove_unused_private_members;
 mod rename_bindings;
 mod replace_known_methods;
+mod reuse_variables;
 mod splice_iife;
 mod substitute_alternate_syntax;
 
@@ -43,6 +44,7 @@ pub use self::inline_multi_use::inline_multi_use_functions;
 pub use self::inline_object::ObjectReads;
 use self::minimize_statements::Jump;
 pub use self::normalize::{Normalize, NormalizeOptions};
+pub use self::reuse_variables::reuse_variables;
 
 /// Stateless peephole optimizer. Configuration and the per-pass
 /// `PassChanges` accumulator live on `MinifierState`.

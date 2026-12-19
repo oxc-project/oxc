@@ -31,6 +31,7 @@ mod remove_unused_declaration;
 mod remove_unused_expression;
 mod remove_unused_private_members;
 mod replace_known_methods;
+mod reuse_variables;
 mod splice_iife;
 mod statement_fusion;
 mod substitute_alternate_syntax;

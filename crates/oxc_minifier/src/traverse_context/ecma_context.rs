@@ -677,6 +677,23 @@ impl<'a> TraverseCtx<'a, MinifierState<'a>> {
         self.new_assignment_expression(span, AssignmentOperator::Assign, target, value)
     }
 
+    /// Make `ident` refer to another binding, in the same way and from the same scope.
+    #[cfg_attr(debug_assertions, track_caller)]
+    pub(crate) fn rebind_identifier(
+        &mut self,
+        ident: &mut IdentifierReference<'a>,
+        name: Ident<'a>,
+        symbol_id: SymbolId,
+    ) {
+        let reference = self.scoping().get_reference(ident.reference_id());
+        let (old_symbol_id, scope_id) = (reference.symbol_id(), reference.scope_id());
+        if let Some(old_symbol_id) = old_symbol_id {
+            self.state.symbols.copy_member_write_effect(old_symbol_id, symbol_id);
+        }
+        self.set_current_scope_id(scope_id);
+        self.replace_identifier(ident, name, symbol_id);
+    }
+
     pub(crate) fn symbol_name(&self, symbol_id: SymbolId) -> Ident<'a> {
         Ident::from_str_in(self.scoping().symbol_name(symbol_id), &self.ast)
     }

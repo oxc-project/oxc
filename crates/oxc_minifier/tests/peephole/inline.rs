@@ -215,7 +215,9 @@ fn inline_alias_after_folding_iife_parameter_assignment() {
         function fill(type) {
             return type.flags & 262143 ? type : type.cache || (type.cache = instantiate(type, mapper));
         }",
-        "export function check(type) { var unique = type.flags & 262143 ? type : type.cache ||= instantiate(type, mapper); return reduce(unique) !== unique; }",
+        "export function check(type) {
+            return type = type.flags & 262143 ? type : type.cache ||= instantiate(type, mapper), reduce(type) !== type;
+        }",
     );
 }
 
@@ -308,7 +310,7 @@ fn preserve_parameter_alias() {
     // The alias can only share a binding with the parameter if the parameter isn't read again.
     test_smallest(
         "export function foo(value) { let copy = value; return [copy, copy++, copy]; }",
-        "export function foo(value) { let copy = value; return [ copy, copy++, copy ]; }",
+        "export function foo(value) { return [value, value++, value]; }",
     );
     test_smallest(
         "export function foo(value) { if (ok) { var copy = value; } return [copy, copy]; }",

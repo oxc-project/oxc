@@ -505,7 +505,7 @@ fn unwrap_iife_with_body_locals() {
             return node;
         }
         export function run(node, pos) { node.body = child(next(pos)); return node }",
-        "export function run(node, pos) { var _0, _1; node.body = (_0 = next(pos), _1 = { start: read(_0), body: null }, _1.body = parse(_0 + 16), _1); return node; }",
+        "export function run(node, pos) { var _1; node.body = (pos = next(pos), _1 = { start: read(pos), body: null }, _1.body = parse(pos + 16), _1); return node; }",
         &options,
     );
     test_options(
@@ -514,7 +514,7 @@ fn unwrap_iife_with_body_locals() {
             return { start: start = read(pos), end: end = read(pos + 1), range: [start, end] };
         }
         export function run(pos) { return pos ? range(pos) : null }",
-        "export function run(pos) { var _0, _1; return pos ? { start: _0 = read(pos), end: _1 = read(pos + 1), range: [_0, _1] } : null; }",
+        "export function run(pos) { var _0; return pos ? { start: _0 = read(pos), end: pos = read(pos + 1), range: [_0, pos] } : null; }",
         &options,
     );
     test(
@@ -581,7 +581,7 @@ fn reuse_stable_iife_arguments() {
 fn snapshot_unstable_iife_arguments() {
     test_smallest(
         "export function f(obj, proto) { (function(x) { return x.__proto__ = proto, x.a = 2 })(obj) }",
-        "export function f(obj, proto) { var _0 = obj; _0.__proto__ = proto, _0.a = 2; }",
+        "export function f(obj, proto) { obj.__proto__ = proto, obj.a = 2 }",
     );
     test(
         "function f(value) { return (function(x) { return [x, value = other, x] })(value) }",

@@ -42,6 +42,8 @@ pub struct SymbolState<'a> {
     values: IndexVec<SymbolId, Option<SymbolValue<'a>>>,
     pub(crate) seen_references: BitSet<'a>,
     pub(crate) object_reads: FxHashMap<SymbolId, ObjectReads<'a>>,
+    /// Bindings that lost or gained references in this pass.
+    pub(crate) changed_symbols: BitSet<'a>,
     /// Bindings that lost references or got new metadata, which could enable a transform anywhere in
     /// their scope.
     pub(crate) symbols_to_revisit: BitSet<'a>,
@@ -76,6 +78,7 @@ impl<'a> SymbolState<'a> {
             values,
             seen_references: BitSet::new_in(scoping.symbols_len(), allocator),
             object_reads: FxHashMap::default(),
+            changed_symbols: BitSet::new_in(scoping.symbols_len(), allocator),
             symbols_to_revisit: BitSet::new_in(scoping.symbols_len(), allocator),
             summarized_functions: BitSet::new_in(scoping.symbols_len(), allocator),
             persistent: ArenaVec::from_iter_in(
@@ -90,6 +93,7 @@ impl<'a> SymbolState<'a> {
     /// the indexed-write fast path.
     pub fn reset_values(&mut self) {
         self.seen_references.clear();
+        self.changed_symbols.clear();
         self.symbols_to_revisit.clear();
         self.summarized_functions.clear();
         for value in &mut self.values {
@@ -131,6 +135,7 @@ impl<'a> SymbolState<'a> {
     /// `TraverseCtx` helpers that mint or re-flag references call this.
     #[inline]
     pub(crate) fn record_reference(&mut self, symbol_id: SymbolId, flags: ReferenceFlags) {
+        self.changed_symbols.set_bit(symbol_id.index());
         self.usage[symbol_id.index()].record(flags);
         if flags.is_write()
             && let Some(value) = self.values.get_mut(symbol_id).and_then(Option::as_mut)
@@ -143,6 +148,7 @@ impl<'a> SymbolState<'a> {
     /// counted.
     #[inline]
     pub(crate) fn record_read(&mut self, symbol_id: SymbolId) {
+        self.changed_symbols.set_bit(symbol_id.index());
         self.usage[symbol_id.index()].add_read();
     }
 
@@ -150,6 +156,7 @@ impl<'a> SymbolState<'a> {
     /// whether that was the binding's last counted live reference.
     #[inline]
     pub(crate) fn forget_reference(&mut self, symbol_id: SymbolId, flags: ReferenceFlags) -> bool {
+        self.changed_symbols.set_bit(symbol_id.index());
         self.symbols_to_revisit.set_bit(symbol_id.index());
         self.usage[symbol_id.index()].forget(flags)
     }

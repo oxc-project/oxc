@@ -6,6 +6,8 @@ use oxc_syntax::scope::ScopeId;
 pub struct FunctionFilter<'a> {
     /// The scopes and all of their ancestors.
     path: BitSet<'a>,
+    /// Only the scopes themselves.
+    scopes: BitSet<'a>,
 }
 
 impl<'a> FunctionFilter<'a> {
@@ -14,8 +16,10 @@ impl<'a> FunctionFilter<'a> {
         scoping: &Scoping,
         allocator: &'a Allocator,
     ) -> Self {
-        let mut filter = Self { path: BitSet::new_in(scoping.scopes_len(), allocator) };
+        let new_set = || BitSet::new_in(scoping.scopes_len(), allocator);
+        let mut filter = Self { path: new_set(), scopes: new_set() };
         for scope_id in scopes {
+            filter.scopes.set_bit(scope_id.index());
             for ancestor in scoping.scope_ancestors(scope_id) {
                 if filter.contains(ancestor) {
                     break;
@@ -29,5 +33,10 @@ impl<'a> FunctionFilter<'a> {
     /// Whether the walk has to enter this function.
     pub fn contains(&self, scope_id: ScopeId) -> bool {
         self.path.has_bit(scope_id.index())
+    }
+
+    /// Whether the function is one of the scopes, and not just on the way to one.
+    pub fn includes(&self, scope_id: ScopeId) -> bool {
+        self.scopes.has_bit(scope_id.index())
     }
 }

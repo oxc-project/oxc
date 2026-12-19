@@ -461,7 +461,7 @@ fn nested_direct_calls() {
     );
     test_smallest(
         "function f(t) { return normalize(t); } export function run(t) { if (!t) return; var item = f(t); use(item, item.a); }",
-        "export function run(t) { if (t) { var item = normalize(t); use(item, item.a); } }",
+        "export function run(t) { t && (t = normalize(t), use(t, t.a)); }",
     );
     test_smallest(
         "export const run = x => f(x); function f(x) { return g(x); }",
@@ -654,10 +654,10 @@ fn nested_call_conflicts_in_one_pass() {
     test_options_with_iterations(
         source,
         "export function run(x, y) {
-            let range = {start: read(), end: end()}, diag = make(range.start, range.end, y);
-            x ? error(diag) : warn(diag);
+            let range = {start: read(), end: end()};
+            y = make(range.start, range.end, y), x ? error(y) : warn(y);
         }",
-        2,
+        4,
         &options,
     );
     let first_pass = CompressOptions { max_iterations: Some(0), ..options };

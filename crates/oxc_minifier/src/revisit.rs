@@ -24,11 +24,19 @@ pub struct Revisit<'a> {
     full: bool,
     /// The statements of the body being skipped.
     pub(crate) skipped: Option<ArenaVec<'a, Statement<'a>>>,
+    /// The functions that changed since `reuse_variables` last looked at them.
+    changed_since_reuse: BitSet<'a>,
 }
 
 impl<'a> Revisit<'a> {
     pub(crate) fn new(scoping: &Scoping, allocator: &'a Allocator) -> Self {
         let bits = || BitSet::new_in(scoping.scopes_len(), allocator);
+        let mut functions = bits();
+        for scope in scoping.scope_descendants_from_root() {
+            if scoping.scope_flags(scope).is_function() {
+                functions.set_bit(scope.index());
+            }
+        }
         Self {
             changes: bits(),
             local: bits(),
@@ -39,6 +47,7 @@ impl<'a> Revisit<'a> {
             first: true,
             full: true,
             skipped: None,
+            changed_since_reuse: functions,
         }
     }
 
@@ -49,7 +58,20 @@ impl<'a> Revisit<'a> {
         self.has_skips = false;
     }
 
+    fn mark_for_reuse(&mut self, scope: ScopeId) {
+        if scope.index() < self.changed_since_reuse.capacity() {
+            self.changed_since_reuse.set_bit(scope.index());
+        }
+    }
+
+    pub(crate) fn take_changed_since_reuse(&mut self) -> Vec<ScopeId> {
+        let functions = self.changed_since_reuse.ones().map(ScopeId::from_usize).collect();
+        self.changed_since_reuse.clear();
+        functions
+    }
+
     pub(crate) fn mark(&mut self, scope: ScopeId) {
+        self.mark_for_reuse(scope);
         // A scope that is newer than the sets stands for everything.
         self.changes.set_bit(if scope.index() < self.changes.capacity() {
             scope.index()
@@ -59,11 +81,19 @@ impl<'a> Revisit<'a> {
     }
 
     pub(crate) fn mark_local(&mut self, scope: ScopeId) {
+        self.mark_for_reuse(scope);
         if scope.index() < self.local.capacity() {
             self.local.set_bit(scope.index());
         } else {
             self.mark(scope);
         }
+    }
+
+    /// Closures don't have to be visited again for the changes in this pass.
+    pub(crate) fn make_changes_local(&mut self, symbols: &mut SymbolState<'_>) {
+        self.local.union(&self.changes);
+        self.changes.clear();
+        symbols.symbols_to_revisit.clear();
     }
 
     pub(crate) fn finish(&mut self, scoping: &Scoping, symbols: &SymbolState<'_>, global: bool) {
@@ -84,6 +114,10 @@ impl<'a> Revisit<'a> {
             } else {
                 self.mark(owner(index));
             }
+        }
+        // A closure may not capture these anymore.
+        for index in symbols.changed_symbols.ones() {
+            self.mark_for_reuse(owner(index));
         }
         self.full = std::mem::take(&mut self.first) || global || self.changes.has_bit(root.index());
         if self.full {

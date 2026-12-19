@@ -18,7 +18,7 @@ use oxc_syntax::scope::ScopeId;
 use crate::{
     ReusableTraverseCtx, TraverseCtx,
     minifier_traverse::traverse_mut_with_ctx,
-    peephole::{PeepholeOptimizations, inline_multi_use_functions},
+    peephole::{PeepholeOptimizations, inline_multi_use_functions, reuse_variables},
     state::PassChanges,
     symbol_liveness,
     traverse_context::{RedeclaredBindings, as_direct_eval_call},
@@ -30,6 +30,8 @@ pub struct PassOutcome {
     pub(crate) needs_another_pass: bool,
     /// The pass inlined every call to a function.
     pub(crate) removed_functions: bool,
+    /// The pass merged variables.
+    pub(crate) removed_variables: bool,
 }
 
 /// Whether `span` identifies exactly one recorded declaration of `symbol_id`.
@@ -167,6 +169,7 @@ pub fn run_peephole_pass<'a>(
     program: &mut Program<'a>,
     ctx: &mut ReusableTraverseCtx<'a>,
     inline_functions: bool,
+    reuse_variables_early: bool,
 ) -> PassOutcome {
     debug_assert_pass_changes_clean(ctx.get_mut());
     #[cfg(debug_assertions)]
@@ -180,6 +183,9 @@ pub fn run_peephole_pass<'a>(
     // when this pass would otherwise be the last.
     let removed_functions = (inline_functions || !ctx.state.is_revisit_requested())
         && inline_multi_use_functions(program, ctx);
+    // Everything else works better on variables that are only written once.
+    let removed_variables = (reuse_variables_early || !ctx.state.is_revisit_requested())
+        && reuse_variables(program, ctx);
     // Debug-only guard for every binding's reference counts, before the flush
     // (the semantic oracle checks them again after it). With
     // `debug_assert_no_over_prune`, which checks that no reference whose read
@@ -206,7 +212,11 @@ pub fn run_peephole_pass<'a>(
     );
     debug_assert_pass_changes_clean(ctx);
 
-    PassOutcome { needs_another_pass: revisit_requested || newly_dead, removed_functions }
+    PassOutcome {
+        needs_another_pass: revisit_requested || newly_dead,
+        removed_functions,
+        removed_variables,
+    }
 }
 
 #[inline]
