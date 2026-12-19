@@ -102,6 +102,9 @@ AJV.addMetaSchema(metaSchema);
  *
  * This function should be called once when loading a rule, and the returned validator stored in `RuleDetails`.
  *
+ * The schema is registered with AJV immediately, but only compiled when the validator is first called.
+ * Compiling is by far the slower step, and most plugins contain many rules which are not enabled.
+ *
  * ESLint allows array shorthand: `schema: [item1, item2]` which means `options[0]` must match `item1`, etc.
  * This function converts that to a proper JSON Schema, before compiling it.
  *
@@ -109,7 +112,7 @@ AJV.addMetaSchema(metaSchema);
  * https://github.com/eslint/eslint/blob/v9.39.2/lib/config/config.js#L177-L210
  *
  * @param schema - Rule's schema from `meta.schema`
- * @returns Compiled AJV validator, or `null` if no options accepted, or `false` if validation is disabled
+ * @returns Validator function, or `null` if no options accepted, or `false` if validation is disabled
  */
 export function compileSchema(
   schema: RuleOptionsSchema | null | undefined,
@@ -136,17 +139,34 @@ export function compileSchema(
     };
   }
 
-  const validate = AJV.compile(schema);
-  return wrapSchemaValidator(validate);
+  // `AJV.compile` consists of `_addSchema` followed by `_compile`. Do only the first part now (Ajv internal API).
+  // It throws if schema's ID clashes with another rule's, and allows other rules' schemas to `$ref` this one.
+  (AJV as unknown as { _addSchema(schema: JSONSchema4): void })._addSchema(schema);
+
+  return createSchemaValidator(schema);
 }
 
 /**
- * Wrap AJV validator function to throw if validation fails.
- * @param validate - AJV validator function
- * @returns Wrapped validator function, which throws if validation fails
+ * Create validator function which compiles schema on first call, and throws if validation fails.
+ * @param schema - Rule's schema, already registered with AJV
+ * @returns Validator function, which throws if schema cannot be compiled, or if validation fails
  */
-function wrapSchemaValidator(validate: Ajv.ValidateFunction): SchemaValidator {
+function createSchemaValidator(schema: JSONSchema4): SchemaValidator {
+  let validate: Ajv.ValidateFunction | null = null;
+
   return (options: Options, ruleName: string): void => {
+    if (validate === null) {
+      try {
+        validate = AJV.compile(schema);
+      } catch (err) {
+        // Same message as ESLint:
+        // https://github.com/eslint/eslint/blob/v9.39.2/lib/config/config.js#L113-L126
+        throw new Error(
+          `Error while processing options validation schema of rule '${ruleName}': ${(err as Error).message}`,
+        );
+      }
+    }
+
     validate(options);
 
     if (!validate.errors) return;
