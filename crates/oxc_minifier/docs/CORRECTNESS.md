@@ -176,17 +176,19 @@ longer see a function boundary that is absent from the AST.
 The first two peephole passes, when needed, run normally. Later passes use
 `src/revisit.rs` to revisit a changed body, its descendants (which can capture
 its bindings), and the path from the root to that body. Sibling bodies can be
-skipped. Changes to a symbol's uses, call summary, or member-write effects
-invalidate the function that owns the binding. New call summaries also disable
-skipping for the rest of the current pass: later calls can use them immediately.
+skipped. Changes to a symbol's uses or member-write effects invalidate the
+function that owns the binding. A new call summary invalidates the functions that
+contain the calls.
 A root invalidation, a dropped direct `eval`, a removed redeclaration, or newly
 dead functions force a full pass. Tree shaking always traverses the whole tree.
 
-Joining a preceding expression into a sequence can request a local revisit:
-the order of the expressions and their references is unchanged, and the join
-introduces no bindings. Moving an expression past a function declaration is a
-separate, nonlocal change. Use normal invalidation when a join could change
-the declarative prelude or the point where `super()` initializes `this`.
+A change that tells closures nothing new only invalidates the function itself and
+the path to it (`record_local_ast_change`). Joining a preceding expression into a
+sequence is one: the order of the expressions and their references is unchanged,
+and the join introduces no bindings. So are joining declarations, removing a
+declaration that nothing refers to, and variable reuse, which only affects
+variables that no closure captures. Use normal invalidation when a join could
+change the point where `super()` initializes `this`.
 
 During a skip, the mutable traversal sees an empty statement list until the
 matching body exit restores it. The scope remains marked for the rest of the

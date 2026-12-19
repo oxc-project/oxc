@@ -175,6 +175,25 @@ a(), b();
 ```
 <!-- prettier-ignore-end -->
 
+A block that only exists for its `let` and `const` declarations is merged into
+the statements around it, except in a `switch` case. A name that is already taken there is changed, unless
+`keep_names` is enabled. This lets the declarations join others and lets the
+statements join with those around the block.
+
+```javascript
+// Before
+let a = first();
+{
+  let b = second();
+  use(a, b);
+}
+
+// After
+let a = first(),
+  b = second();
+use(a, b);
+```
+
 ### Unused Code Removal
 
 **Module**: `remove_unused_declaration.rs`, `remove_unused_expression.rs`
@@ -265,6 +284,99 @@ allows a call inside a later function declaration. A hoisted function can
 observe a `var` binding as `undefined` before its initializer runs, so `var`
 arrows keep the same ordering restrictions as `var` function expressions.
 
+### Multi-Use Function Inlining
+
+**Module**: `inline_multi_use.rs`
+**Size Impact**: Medium. Largest for code that wraps field access or bit
+operations in small helpers.
+**Description**: Replaces every call to a small function with its body and
+removes the function
+
+```javascript
+// Before
+function mergeLanes(a, b) {
+  return a | b;
+}
+function update(fiber, root, lane) {
+  fiber.lanes = mergeLanes(fiber.lanes, lane);
+  root.pendingLanes = mergeLanes(root.pendingLanes, lane);
+}
+
+// After
+function update(fiber, root, lane) {
+  ((fiber.lanes |= lane), (root.pendingLanes |= lane));
+}
+```
+
+The body must be a single expression or `return`. The function is inlined only
+if all of these hold, because otherwise it could not be removed and the output
+would grow:
+
+- Every reference to it is a call, and each call's arguments can move into the
+  body by the rules in [IIFE Simplification](#iife-simplification).
+- The estimated size of the inlined bodies is at most that of the function and
+  its calls. The estimate counts every local name as one byte, so it is the same
+  for mangled input.
+- It is a function declaration, or the initializer of a `let` or `const`, in
+  strict mode code. A function in a `var` is `undefined` until it is assigned.
+- The body does not use `this`, `arguments`, `new.target`, private names, tagged
+  templates or direct `eval`, and does not create functions or classes.
+
+A local at the call that would capture a name in the body is renamed, unless
+`keep_names` is enabled.
+
+A function declaration with a `/** @noinline */` comment is never inlined, also
+if it is only called once. Closure Compiler supports the same comment. Libraries
+use it for functions that should show up in stack traces and profiles. A
+`/* @__NOINLINE__ */` comment on a call keeps a function with several callers.
+
+### Variable Reuse
+
+**Module**: `reuse_variables.rs`
+**Size Impact**: Medium. Largest for long functions with many variables.
+**Description**: Stores a variable in a parameter or variable that is not needed
+anymore, and removes assignments whose value is never read
+
+```javascript
+// Before
+function update(fiber, props) {
+  let child = clone(fiber.child, props);
+  child.return = fiber;
+  let next = child.sibling;
+  return [next, next.index];
+}
+
+// After
+function update(fiber, props) {
+  return (
+    (props = clone(fiber.child, props)),
+    (props.return = fiber),
+    (fiber = props.sibling),
+    [fiber, fiber.index]
+  );
+}
+```
+
+This saves declarations, and code without declarations can join the expressions
+around it. Fewer names also make mangled names shorter.
+
+Two variables can share a binding unless one is written while the other still
+holds a value that is needed. A backward walk over each function finds that out,
+including for loops, `switch`, labels, and exceptions, which can leave a `try`
+block at any expression. Variables stay apart if any of these hold:
+
+- A closure captures one of them, because it can run at any time.
+- One is bound by a pattern, `catch`, or the head of a `for-in` or `for-of`.
+- One relies on being `undefined` before its first assignment.
+- An anonymous function or class is assigned to one, because that takes its name.
+- The function uses direct `eval`, or `with`, or has parameters other than plain
+  identifiers.
+
+It runs in the third pass and whenever no other optimization finds anything to
+do. Doing it sooner would hide values, which are only known for variables that are
+written once. It is disabled if `unused` is not
+`true`.
+
 ### Switch Statement Optimization
 
 **Module**: `minimize_switch_statements.rs`
@@ -287,24 +399,44 @@ For nonempty bodies, parameters must be plain identifiers. Unused arguments
 still run left to right before the body: `(x => log())(first(), second())`
 becomes `first(), second(), log()`. A directly returned parameter can forward
 the last argument (`(x => x)(read())` becomes `read()`) or `void 0` if omitted.
-Single-use primitive literals can also move into the body: `(x => log(x))(1)`
-becomes `log(1)`. When only one parameter is used, its argument can move to
-the first operation in the body if all later arguments are primitive literals.
-For example, `(x => x.run())(read())` becomes `read().run()`, but
-`(x => log(x))(read())` stays wrapped because `read()` must run before the
-lookup of `log`.
+Arguments that are read can move into the body when nothing can observe the
+difference (`inline_call.rs`). The body is checked in evaluation order:
+
+- Primitive literals can move anywhere. `(x => log(x))(1)` becomes `log(1)`.
+- Bindings that are never written, and `this`, can move anywhere and replace
+  several reads. `((a, b) => a === b || a.id === b.id)(x, y)` becomes
+  `x === y || x.id === y.id`.
+- Any other argument must be read exactly once. If it has side effects, it must
+  also be read unconditionally, in argument order, and before the body does
+  anything else observable. `((a, b) => a - b)(x(), y())` becomes `x() - y()`,
+  but `(x => log(x))(read())` stays wrapped because `read()` must run before the
+  lookup of `log`.
+
 Spread arguments are supported only for empty bodies.
 Ordinary functions keep their wrapper when the expression depends on the
 function's name, `this`, `arguments`, `new.target`, or direct `eval`. Nested
 arrows inherit those bindings; nested ordinary functions have their own.
 
-When a parameterless IIFE is called without arguments as a standalone
-statement, a straight-line body can become a block. For example,
-`(() => { let x = read(); return log(x, x) })()` becomes
-`{ let x = read(); log(x, x) }`. The block retains the original lexical
-scope, including for closures that outlive the call. Only expressions and
-`let` or `const` declarations may precede a final `return` or `throw`.
-The wrapper stays for `var`, early returns, directives and direct `eval`.
+A body with more than one expression needs a place for statements
+(`splice_iife.rs`). That is a call whose value is discarded, returned, or
+assigned to a variable, including as a part of a sequence, `&&`, `||` or `?:`:
+
+```javascript
+// Before
+let size = (function (node) {
+  let box = node.box;
+  return box.right - box.left;
+})(item.node);
+
+// After
+let size,
+  box = item.node.box;
+size = box.right - box.left;
+```
+
+The wrapper stays if the body has directives, labels, `var`, or function
+declarations, or uses the function's own bindings. It also stays if the body returns anywhere but
+at its end, unless the call is returned itself.
 
 ## Ideas for Further Optimization
 
@@ -314,7 +446,7 @@ The minifier accepts JavaScript; TypeScript enum lowering belongs in the transfo
 ### From Closure Compiler
 
 - **Cross-module constant propagation**: Track constants across files
-- **Advanced function inlining**: Inline functions when beneficial
+- **Advanced function inlining**: Copy functions with several statements to several callers
 - **Enum unboxing**: Replace enum objects with primitives
 - **Property collapsing**: Flatten nested property access
 - **Method devirtualization**: Direct method calls when possible

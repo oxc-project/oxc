@@ -89,6 +89,19 @@ still remove annotated code.
 Preserved JSDoc comments aren't rewritten by mangling, so they can still refer to parameter,
 variable or property names that have been renamed.
 
+### Keeping functions out of line
+
+Compression copies small functions to their callers and moves functions with a single caller to
+the call. Add `/** @noinline */` to a function declaration to keep it as a function of its own, for
+example because it should show up in profiles or stack traces:
+
+```javascript
+/** @noinline */
+function forceLayout(document) {
+  return document.body.clientHeight;
+}
+```
+
 ### Property-name mangling
 
 Property mangling is opt-in and independent from identifier mangling. `include` is a JavaScript
