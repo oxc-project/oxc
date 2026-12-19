@@ -1466,6 +1466,37 @@ fn test_number_constants() {
 }
 
 #[test]
+fn test_fold_object_property_access() {
+    test_value("({foo: 'foo'}).foo", "'foo'");
+    test_value("({a: 1, 'b-c': 2})['b-c']", "2");
+    test_value("({1: 'one'})[1]", "'one'");
+    test_value("({a: 1, a: 2}).a", "2");
+    test_value("({a: {b: 3}}).a.b", "3");
+    test_value("({a: f(), b: () => unused}).a", "f()");
+    test_value("({a: 1})?.a", "1");
+    test_value("({a}).a", "a");
+
+    test_same_value("({a: 1}).missing");
+    test_same_value("({__proto__: null}).__proto__");
+    test_same_value("({get a() { return 1 }}).a");
+    test_same_value("({a: 1, set a(v) {}}).a");
+    test_same_value("({a() { return this }}).a");
+    test_same_value("({a: () => 1}).a");
+    test_same_value("({a: 1, ...obj}).a");
+    test_same_value("({a: 1, [key]: 2}).a");
+    test_same_value("({a: 1})[key]");
+    test_same_value("({a: f(), a: 2}).a");
+    test_same_value("({a: 1, b: f()}).a");
+    test_same_value("({a: f}).a()");
+    test_same_value("({a: f}).a?.()");
+    test_same_value("({a: f}).a`text`");
+    test_same_value("typeof ({a: missing}).a");
+    test_same_value("delete ({a: obj.x}).a");
+    test_same("({a: obj.x}).a = 1");
+    test_same_value("({a: obj.x}).a++");
+}
+
+#[test]
 fn test_fold_integer_index_access() {
     // An index past the end reads `String.prototype`, which has no index properties.
     test("v = ''[0]", "v = void 0");

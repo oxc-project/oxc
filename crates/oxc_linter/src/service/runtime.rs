@@ -1411,10 +1411,19 @@ impl Runtime {
             [Result<ResolvedModuleRecord, Vec<OxcDiagnostic>>; 1],
         >::with_capacity(section_sources.len());
 
+        // Only linted files need their semantics.
+        let is_linted = out_sections.is_some();
+
         // Sections must be parsed in the order they appear in the file, and must not overlap.
         // `Source::parse_section` panics otherwise. Partial loaders return them in that order.
         for section_source in section_sources {
-            match self.process_source_section(path, source, section_source, check_syntax_errors) {
+            match self.process_source_section(
+                path,
+                source,
+                section_source,
+                check_syntax_errors,
+                is_linted,
+            ) {
                 Ok((record, semantic, parser_tokens)) => {
                     section_module_records.push(Ok(record));
                     if let Some(sections) = &mut out_sections {
@@ -1462,6 +1471,7 @@ impl Runtime {
         source: &mut Source<'a>,
         section_source: JavaScriptSource,
         check_syntax_errors: bool,
+        is_linted: bool,
     ) -> Result<(ResolvedModuleRecord, Semantic<'a>, ArenaBox<'a, [Token]>), Vec<OxcDiagnostic>>
     {
         let collect_tokens = self.linter.has_external_linter();
@@ -1481,7 +1491,11 @@ impl Runtime {
             return Err(if ret.is_flow_language { vec![] } else { ret.diagnostics.into() });
         }
 
-        let semantic_ret = SemanticBuilder::new_linter()
+        // The semantic of a dependency which is not linted is only used to find out if it has errors,
+        // so skip the AST nodes and control flow graph, which only rules read.
+        let semantic_builder =
+            if is_linted { SemanticBuilder::new_linter() } else { SemanticBuilder::new_compiler() };
+        let semantic_ret = semantic_builder
             .with_check_syntax_error(check_syntax_errors)
             .build(source.allocator().alloc(ret.program));
 

@@ -54,7 +54,8 @@ use crate::react_compiler_hir::{
     InstructionValue, LValue, Place, Terminal,
 };
 use crate::react_compiler_lowering::{
-    create_temporary_place, get_reverse_postordered_blocks, mark_instruction_ids, mark_predecessors,
+    create_temporary_place, mark_instruction_ids, mark_predecessors,
+    reverse_postorder_blocks_in_place,
 };
 
 use crate::react_compiler_optimization::merge_consecutive_blocks::merge_consecutive_blocks;
@@ -356,10 +357,18 @@ pub fn inline_immediately_invoked_function_expressions<'a>(
 
         // If terminals have changed then blocks may have become newly unreachable.
         // Re-run minification of the graph (incl reordering instruction ids).
-        func.body.blocks = get_reverse_postordered_blocks(&func.body, env.allocator);
+        reverse_postorder_blocks_in_place(&mut func.body, env.allocator);
         mark_instruction_ids(&mut func.body, &mut func.instructions);
         mark_predecessors(&mut func.body);
         merge_consecutive_blocks(func, &mut env.functions, env.allocator)?;
+        func.features = crate::react_compiler_hir::HirFeatures::scan(
+            &func.body,
+            &func.instructions,
+            &func.params,
+            &func.context,
+            &env.identifiers,
+        );
+        env.all_fn_features.insert(func.features);
     }
     Ok(())
 }

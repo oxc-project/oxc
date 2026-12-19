@@ -197,49 +197,56 @@ impl<'a> PeepholeOptimizations {
         // `a ? b(c, d) : b(e, d)` -> `b(a ? c : e, d)`
         if let (Expression::CallExpression(consequent), Expression::CallExpression(alternate)) =
             (&mut expr.consequent, &mut expr.alternate)
-            // `a ? b() : b()` is handled later
-            && !consequent.arguments.is_empty()
-            && consequent.arguments.len() == alternate.arguments.len()
-            && !expr.test.may_have_side_effects(ctx)
-            && !consequent.callee.may_have_side_effects(ctx)
-            && ctx.expr_eq(&consequent.callee, &alternate.callee)
-            && let [first, rest @ ..] = consequent.arguments.as_mut_slice()
-            && let [other, tail @ ..] = alternate.arguments.as_mut_slice()
-            && first.is_spread() == other.is_spread()
-            && rest.iter().zip(tail).all(|(left, right)| left.content_eq(right))
         {
-            let test = expr.test.take_in(ctx);
-            let replacement = match (first, other) {
-                // `a ? b(...c) : b(...e)` -> `b(...a ? c : e)`
-                (Argument::SpreadElement(left), Argument::SpreadElement(right)) => {
-                    let conditional = Expression::new_conditional_expression(
+            let no_inline = ctx.state.is_no_inline(consequent.span);
+            if no_inline != ctx.state.is_no_inline(alternate.span) {
+                return None;
+            }
+            // `a ? b() : b()` is handled later
+            if !consequent.arguments.is_empty()
+                && consequent.arguments.len() == alternate.arguments.len()
+                && !expr.test.may_have_side_effects(ctx)
+                && !consequent.callee.may_have_side_effects(ctx)
+                && ctx.expr_eq(&consequent.callee, &alternate.callee)
+                && let [first, rest @ ..] = consequent.arguments.as_mut_slice()
+                && let [other, tail @ ..] = alternate.arguments.as_mut_slice()
+                && first.is_spread() == other.is_spread()
+                && rest.iter().zip(tail).all(|(left, right)| left.content_eq(right))
+            {
+                let test = expr.test.take_in(ctx);
+                let replacement = match (first, other) {
+                    // `a ? b(...c) : b(...e)` -> `b(...a ? c : e)`
+                    (Argument::SpreadElement(left), Argument::SpreadElement(right)) => {
+                        let conditional = Expression::new_conditional_expression(
+                            test.span(),
+                            test,
+                            left.argument.take_in(ctx),
+                            right.argument.take_in(ctx),
+                            ctx,
+                        );
+                        Argument::new_spread_element(expr.span, conditional, ctx)
+                    }
+                    (left, right) => Self::minimize_conditional(
                         test.span(),
                         test,
-                        left.argument.take_in(ctx),
-                        right.argument.take_in(ctx),
+                        left.to_expression_mut().take_in(ctx),
+                        right.to_expression_mut().take_in(ctx),
                         ctx,
-                    );
-                    Argument::new_spread_element(expr.span, conditional, ctx)
-                }
-                (left, right) => Self::minimize_conditional(
-                    test.span(),
-                    test,
-                    left.to_expression_mut().take_in(ctx),
-                    right.to_expression_mut().take_in(ctx),
+                    )
+                    .into(),
+                };
+                let call_span = if no_inline { consequent.span } else { expr.span };
+                let mut args = consequent.arguments.take_in(ctx);
+                args[0] = replacement;
+                return Some(Expression::new_call_expression(
+                    call_span,
+                    consequent.callee.take_in(ctx),
+                    None,
+                    args,
+                    false,
                     ctx,
-                )
-                .into(),
-            };
-            let mut args = consequent.arguments.take_in(ctx);
-            args[0] = replacement;
-            return Some(Expression::new_call_expression(
-                expr.span,
-                consequent.callee.take_in(ctx),
-                None,
-                args,
-                false,
-                ctx,
-            ));
+                ));
+            }
         }
 
         // Not part of esbuild

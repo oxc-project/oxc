@@ -28,6 +28,33 @@ use oxc_span::Span;
 // ReactiveFunction
 // =============================================================================
 
+/// Compact bitflags populated inline during `build_reactive_function` so inapplicable
+/// `ReactiveFunction` passes skip in O(1) without extra tree walks.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct RfFeatures(u16);
+
+impl RfFeatures {
+    pub const EMPTY: Self = Self(0);
+    pub const HAS_SCOPES: Self = Self(1 << 0);
+    pub const HAS_MULTI_SCOPES: Self = Self(1 << 1);
+    pub const HAS_LABELS: Self = Self(1 << 2);
+    pub const HAS_BREAK_OR_CONTINUE: Self = Self(1 << 3);
+    pub const HAS_EARLY_RETURNS_IN_SCOPE: Self = Self(1 << 4);
+    pub const HAS_DESTRUCTURING: Self = Self(1 << 5);
+    pub const HAS_HOISTED_CTX: Self = Self(1 << 6);
+    pub const HAS_START_MEMOIZE: Self = Self(1 << 7);
+
+    #[inline]
+    pub const fn contains(self, other: Self) -> bool {
+        (self.0 & other.0) == other.0
+    }
+
+    #[inline]
+    pub fn insert(&mut self, other: Self) {
+        self.0 |= other.0;
+    }
+}
+
 /// Tree representation of a compiled function, converted from the CFG-based HIR.
 /// TS: ReactiveFunction in HIR.ts
 #[derive(Debug)]
@@ -43,6 +70,7 @@ pub struct ReactiveFunction<'a> {
     pub is_async: bool,
     pub body: ReactiveBlock<'a>,
     pub directives: Vec<FunctionDirective<'a>>,
+    pub features: RfFeatures,
     // No env field — passed separately per established Rust convention
 }
 
@@ -294,6 +322,7 @@ impl<'a> CloneIn<'a> for ReactiveFunction<'a> {
             is_async: self.is_async,
             body: clone_reactive_block_in(&self.body, sem, alloc),
             directives: self.directives.clone(),
+            features: self.features,
         }
     }
 

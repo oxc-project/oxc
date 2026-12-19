@@ -1,6 +1,6 @@
 use crate::{
     CompressOptions, CompressOptionsKeepNames, default_options, test, test_options, test_same,
-    test_same_options, test_target,
+    test_same_options, test_same_smallest, test_smallest, test_target,
 };
 
 #[test]
@@ -105,6 +105,22 @@ fn minimize_conditional_exprs() {
     test("v = cmp === 0 ? cmp : (bar, cmp);", "v = (cmp === 0 || bar, cmp);");
     test("v = cmp !== 0 ? (bar, cmp) : cmp;", "v = (cmp === 0 || bar, cmp);");
     test("v = cmp === 0 ? (bar, cmp) : cmp;", "v = (cmp === 0 && bar, cmp);");
+}
+
+#[test]
+fn merge_no_inline_calls() {
+    test_smallest(
+        "function f(x) { return x } export function run(flag) { return flag ? /* @__NOINLINE__ */ f(1) : /* @__NOINLINE__ */ f(2) }",
+        "function f(x) { return x } export function run(flag) { return /* @__NOINLINE__ */ f(flag ? 1 : 2) }",
+    );
+    test(
+        "v = (flag, f) => flag ? /*#__NOINLINE__*/ f(...a) : /*#__NOINLINE__*/ f(...b)",
+        "v = (flag, f) => /*#__NOINLINE__*/ f(...flag ? a : b)",
+    );
+    test_same_smallest(
+        "function f() { return work() } export function run(flag) { return flag ? f() : /* @__NOINLINE__ */ f() }",
+    );
+    test_same("v = (flag, f) => flag ? /* @__NOINLINE__ */ f(1) : f(2)");
 }
 
 #[test]

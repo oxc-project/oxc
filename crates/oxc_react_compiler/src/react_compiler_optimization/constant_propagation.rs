@@ -40,12 +40,12 @@ use crate::react_compiler_hir::environment::Environment;
 use crate::react_compiler_hir::{
     BlockKind, FloatValue, FunctionId, GotoVariant, HirFunction, IdentifierId, InstructionId,
     InstructionValue, ManualMemoDependencyRoot, NonLocalBinding, Phi, Place, PrimitiveValue,
-    PropertyLiteral, Terminal, UnaryOperator, assert_consistent_identifiers,
-    assert_terminal_successors_exist,
+    PropertyLiteral, Terminal, UnaryOperator,
 };
+use crate::react_compiler_hir::{assert_consistent_identifiers, assert_terminal_successors_exist};
 use crate::react_compiler_lowering::{
-    get_reverse_postordered_blocks, mark_instruction_ids, mark_predecessors,
-    remove_dead_do_while_statements, remove_unnecessary_try_catch, remove_unreachable_for_updates,
+    cleanup_unreachable_terminals, mark_instruction_ids, mark_predecessors,
+    reverse_postorder_blocks_in_place,
 };
 use crate::react_compiler_ssa::eliminate_redundant_phi;
 use crate::react_compiler_ssa::enter_ssa::placeholder_function;
@@ -107,10 +107,9 @@ fn constant_propagation_impl<'a>(
          * If terminals have changed then blocks may have become newly unreachable.
          * Re-run minification of the graph (incl reordering instruction ids)
          */
-        func.body.blocks = get_reverse_postordered_blocks(&func.body, env.allocator);
-        remove_unreachable_for_updates(&mut func.body);
-        remove_dead_do_while_statements(&mut func.body);
-        remove_unnecessary_try_catch(&mut func.body);
+        if reverse_postorder_blocks_in_place(&mut func.body, env.allocator) {
+            cleanup_unreachable_terminals(&mut func.body);
+        }
         mark_instruction_ids(&mut func.body, &mut func.instructions);
         mark_predecessors(&mut func.body);
 
@@ -133,8 +132,10 @@ fn constant_propagation_impl<'a>(
          */
         merge_consecutive_blocks(func, &mut env.functions, env.allocator)?;
 
-        assert_consistent_identifiers(func, &env.identifiers)?;
-        assert_terminal_successors_exist(func)?;
+        if cfg!(debug_assertions) {
+            assert_consistent_identifiers(func, &env.identifiers)?;
+            assert_terminal_successors_exist(func)?;
+        }
     }
     Ok(())
 }

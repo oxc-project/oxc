@@ -112,6 +112,7 @@ impl<'a> PeepholeOptimizations {
         let function = &mut **function;
         let [argument] = call.arguments.as_mut_slice() else { return };
         if ctx.is_tree_shake_only()
+            || ctx.state.is_no_inline(call.span)
             || function.r#async
             || function.generator
             || call.optional
@@ -351,6 +352,9 @@ impl<'a> PeepholeOptimizations {
         };
 
         let span = call.span;
+        if ctx.state.is_no_inline(span) {
+            return None;
+        }
         let Some((body_expr, expr_stmt_span)) = body else {
             // Even an empty body can run parameter initializers or destructuring.
             if params.rest.as_ref().is_some_and(|rest| !rest.rest.argument.is_binding_identifier())
@@ -575,7 +579,7 @@ impl<'a> PeepholeOptimizations {
         destination: ScopeId,
         ctx: &mut TraverseCtx<'a>,
     ) -> Option<Statement<'a>> {
-        if call.optional || (call.pure && ctx.annotations()) {
+        if call.optional || (call.pure && ctx.annotations()) || ctx.state.is_no_inline(call.span) {
             return None;
         }
         let (scope_id, params, body) = match &mut call.callee {

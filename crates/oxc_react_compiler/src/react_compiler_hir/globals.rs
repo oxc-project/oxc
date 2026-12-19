@@ -94,27 +94,6 @@ impl<'a> GlobalRegistry<'a> {
             || self.base.is_some_and(|b| b.contains_key(key))
     }
 
-    /// Iterate over all keys in the registry (entries + template + base).
-    /// Keys in higher layers that shadow lower layers appear only once.
-    pub fn keys(&self) -> impl Iterator<Item = &str> {
-        let tpl_keys = self
-            .template_base
-            .iter()
-            .flat_map(|t| t.keys())
-            .filter(|k| self.entries.is_empty() || !self.entries.contains_key(k.as_str()))
-            .map(Ident::as_str);
-        let base_keys = self
-            .base
-            .into_iter()
-            .flat_map(|b| b.keys())
-            .filter(|k| {
-                (self.entries.is_empty() || !self.entries.contains_key(k.as_str()))
-                    && !self.template_base.as_ref().is_some_and(|t| t.contains_key(k.as_str()))
-            })
-            .map(Ident::as_str);
-        self.entries.keys().map(Ident::as_str).chain(tpl_keys).chain(base_keys)
-    }
-
     /// Consume the registry and return the local entries map.
     pub(crate) fn into_entries(self) -> IdentHashMap<'a, Global<'a>> {
         self.entries

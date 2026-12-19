@@ -192,7 +192,13 @@ pub fn drop_manual_memoization<'a>(
 
         if has_changes {
             mark_instruction_ids(&mut func.body, &mut func.instructions);
+            func.features.insert(crate::react_compiler_hir::HirFeatures::HAS_START_MEMOIZE);
+            env.all_fn_features.insert(crate::react_compiler_hir::HirFeatures::HAS_START_MEMOIZE);
         }
+    }
+    if !sidemap.manual_memos.is_empty() {
+        func.features.insert(crate::react_compiler_hir::HirFeatures::HAS_CALL);
+        env.all_fn_features.insert(crate::react_compiler_hir::HirFeatures::HAS_CALL);
     }
 
     Ok(())

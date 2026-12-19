@@ -1,5 +1,6 @@
 use rustc_hash::FxHashMap;
 
+use oxc_allocator::TakeIn;
 use oxc_ast::{StaticPropertyName, ast::*};
 use oxc_ecmascript::{
     constant_evaluation::{ConstantEvaluation, ConstantValue, IsLiteralValue},
@@ -245,6 +246,37 @@ impl<'a> PeepholeOptimizations {
             }
             _ => member.static_property_info().map(|(_, name)| name.into()),
         }
+    }
+
+    /// `({ a: 1, b: 2 }).b` → `2`
+    pub(super) fn try_fold_object_property_access(
+        member: &mut MemberExpression<'a>,
+        ctx: &TraverseCtx<'a>,
+    ) -> Option<Expression<'a>> {
+        let name = Self::object_member_key(member)?;
+        let Expression::ObjectExpression(object) = member.object_mut() else { return None };
+        if name == "__proto__" || matches!(ctx.parent(), Ancestor::DecoratorExpression(_)) {
+            return None;
+        }
+
+        // The last definition wins. Only its value will still be evaluated.
+        let mut value = None;
+        for property in object.properties.iter_mut().rev() {
+            let key = property.key()?.literal_name()?;
+            if value.is_none() && key == name {
+                let ObjectPropertyKind::ObjectProperty(prop) = property else { return None };
+                value = Some(&mut prop.value);
+            } else if property.may_have_side_effects(ctx) {
+                return None;
+            }
+        }
+        let value = value?;
+        // An anonymous function or class gets its name from the property key.
+        if value.is_anonymous_function_definition() || Self::should_keep_indirect_access(value, ctx)
+        {
+            return None;
+        }
+        Some(value.take_in(ctx))
     }
 
     pub(super) fn visit_object_member(expr: &mut Expression<'a>, ctx: &mut TraverseCtx<'a>) {

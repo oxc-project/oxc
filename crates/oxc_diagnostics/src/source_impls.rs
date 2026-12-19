@@ -95,7 +95,7 @@ impl SpanRequest {
 /// A logical line break. `start == end` for LF or CR and differs by one for
 /// CRLF, allowing all scanners to share the same newline handling.
 #[derive(Clone, Copy)]
-struct LineBreak {
+pub struct LineBreak {
     start: usize,
     end: usize,
 }
@@ -107,7 +107,7 @@ impl LineBreak {
         Self { start, end }
     }
 
-    const fn next_line_start(self) -> usize {
+    pub const fn next_line_start(self) -> usize {
         self.end + 1
     }
 
@@ -118,13 +118,13 @@ impl LineBreak {
 
 /// Iterator over logical line breaks in a slice. It consumes CRLF as one item,
 /// so callers do not need their own "skip the LF" branches.
-struct LineBreaks<'a> {
+pub struct LineBreaks<'a> {
     input: &'a [u8],
     positions: memchr::Memchr2<'a>,
 }
 
 impl<'a> LineBreaks<'a> {
-    fn new(input: &'a [u8]) -> Self {
+    pub fn new(input: &'a [u8]) -> Self {
         Self { input, positions: memchr::memchr2_iter(b'\r', b'\n', input) }
     }
 }
