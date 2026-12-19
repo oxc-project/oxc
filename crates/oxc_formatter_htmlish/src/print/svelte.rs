@@ -139,7 +139,7 @@ pub fn write_tag<'a>(
         SvelteTagKind::Expression | SvelteTagKind::Html | SvelteTagKind::Render => {
             let after_brace = tag.kind == SvelteTagKind::Expression;
             if t.hugged_child(t.parent(id)) == Some(id) {
-                // A hug breaks at its delimiters first, as Vue's `{{ }}` (`{⏎  a⏎}`, `{@html⏎  a⏎}`, the marker's space the line break);
+                // A hug breaks at its delimiters first, as every dialect's (`{⏎  a⏎}`, `{@html⏎  a⏎}`, the marker's space the line break);
                 // its marker is its own, as it has no sibling before it to borrow it
                 let body = format_with(|f| {
                     write_code(t, tag.code, JsInSvelte::HuggedChild { after_brace }, f);

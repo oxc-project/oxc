@@ -1,12 +1,15 @@
 //! Whitespace sensitivity: which gaps between nodes render, from CSS display and the options,
 //! past hidden elements and Angular blocks.
 
-use oxc_htmlish_parser::ast::{Element, ElementKind, Namespace, NodeId, NodeKind, SvelteBlockKind};
+use oxc_htmlish_parser::ast::{
+    AttributeKind, Element, ElementKind, Namespace, NodeId, NodeKind, Quote, SvelteBlockKind,
+};
 
 use super::{Builder, is_pre_like, is_whitespace_text};
 use crate::{
     options::WhitespaceSensitivity,
-    tree::{Display, display::ua_display},
+    rules::LeftOut,
+    tree::{Display, Tree, display::ua_display},
 };
 
 impl Builder<'_> {
@@ -100,12 +103,26 @@ impl Builder<'_> {
         let mut ahead =
             if look_past { self.flow_past(self.tree[parent].first_child, true) } else { None };
 
+        // What the compiler leaves out where it is written: whitespace with only that up to one edge, one at least, renders nothing
+        // (`DialectRules::left_out`); the children before a gap are counted against all of them
+        let mut left_out = (self.tree.rules.left_out != LeftOut::Nothing
+            && !self.tree[parent].pre_like)
+            .then(|| {
+                let mut all = EdgeCounts::default();
+                for id in self.tree.children(parent) {
+                    all.add(self.edge_role(id, parent));
+                }
+                all
+            })
+            .filter(|all| all.left_out > 0)
+            .map(|all| (EdgeCounts::default(), all));
+
         // A side is sensitive when both nodes facing each other say so
         let mut prev_trailing = false;
         let mut next = self.tree[parent].first_child;
         while let Some(id) = next {
             let (prev, after) = (self.tree[id].prev, self.tree[id].next);
-            let (leading, trailing) = if look_past {
+            let (mut leading, mut trailing) = if look_past {
                 let own = (ahead == Some(id)).then_some(id);
                 if own.is_some() {
                     ahead = self.flow_past(after, true);
@@ -122,6 +139,21 @@ impl Builder<'_> {
                     self.side_sensitive(id, parent, after, false),
                 )
             };
+            if let Some((seen, all)) = &mut left_out {
+                // Whitespace between nodes but texts, a text of its own, not a text's (`a <style>`)
+                let own_text = |spaces: bool, other: Option<NodeId>| {
+                    spaces
+                        && !self.tree.is_text(id)
+                        && !other.is_some_and(|other| self.tree.is_text(other))
+                };
+                leading &= !(own_text(self.tree[id].has_leading_spaces, prev)
+                    && (seen.at_edge() || all.minus(*seen).at_edge()));
+                seen.add(self.edge_role(id, parent));
+                // The last child's trailing side, which no next child's leading side reads
+                trailing &= !(after.is_none()
+                    && own_text(self.tree[id].has_trailing_spaces, None)
+                    && seen.at_edge());
+            }
             if let Some(prev) = prev {
                 self.facts(prev).trailing_sensitive &= leading;
             }
@@ -275,6 +307,52 @@ impl Builder<'_> {
         std::iter::successors(step(id), |&n| step(n)).all(hoisted)
     }
 
+    /// Whether the compiler leaves child `id` of `parent` out where it is written, as it reads it at an edge (`is_edge_whitespace` in `@astrojs/compiler-rs`);
+    /// `None` for what is neither rendered nor left out (the frontmatter, a doctype).
+    /// Svelte's counterpart, which needs nothing left out, is `trims_edge`.
+    fn edge_role(&self, id: NodeId, parent: NodeId) -> Option<bool> {
+        let t = &self.tree;
+        let in_slot = t.element_kind(parent).renders_component();
+        match t.kind(id) {
+            // A slot under `none` takes its children as written (`print_slot_children`)
+            _ if in_slot && t.rules.left_out == LeftOut::Styles => None,
+            NodeKind::AstroFrontmatter(_) | NodeKind::DocType(_) => None,
+            // A slot's comments are taken out first (`strip_slot_comments`)
+            NodeKind::Comment(_) if in_slot => None,
+            NodeKind::Comment(_) => Some(t.rules.left_out == LeftOut::StylesScriptsComments),
+            _ => Some(self.is_left_out(id)),
+        }
+    }
+
+    /// Whether the compiler leaves element `id` out of the markup where it is written (`DialectRules::left_out`):
+    /// a `<style>` it extracts, which one with `is:inline`, `set:html` or `set:text`, or in an expression, `<svg>`, `<noscript>` or `<template>` is not;
+    /// a `<script>` it hoists, in none of those elements either, but under `none`.
+    fn is_left_out(&self, id: NodeId) -> bool {
+        let t = &self.tree;
+        let Some(el) = t.element(id).filter(|_| t.element_kind(id) == ElementKind::Html) else {
+            return false;
+        };
+        let ancestors = || std::iter::successors(t.root[id].parent, |&p| t.root[p].parent);
+        let in_non_hoistable = || {
+            ancestors().any(|p| {
+                t.element(p).is_some_and(|el| matches!(el.key, "svg" | "noscript" | "template"))
+            })
+        };
+        match el.key {
+            "style" => {
+                !(["is:inline", "set:html", "set:text"]
+                    .into_iter()
+                    .any(|name| t.attribute_value(id, name).is_some())
+                    || ancestors().any(|p| matches!(t.kind(p), NodeKind::AstroExpression(_)))
+                    || in_non_hoistable())
+            }
+            "script" if t.rules.left_out == LeftOut::StylesScriptsComments => {
+                hoists_script(t, el) && !in_non_hoistable()
+            }
+            _ => false,
+        }
+    }
+
     /// An element of comments only and no whitespace, which matches `:empty` until a line break goes in
     /// (DIVERGENCES.md#comment-only-element-edges); a `template`'s content is no child of it, so it always does.
     /// An empty `<slot />` counts as a comment where `DialectRules::empty_slot_counts_as_comment` says so.
@@ -353,5 +431,73 @@ impl Builder<'_> {
                 }
             }
         }
+    }
+}
+
+/// Astro's compiler hoists a `<script>` of these attributes (`should_hoist_script` in `@astrojs/compiler-rs`), an empty one too:
+/// a `src` alone, or none but a `type="module"`, and no `is:inline` nor `define:vars`.
+fn hoists_script(t: &Tree<'_>, el: &Element<'_>) -> bool {
+    let (mut any, mut src, mut module, mut other) = (false, false, false, false);
+    for attribute in &el.attributes {
+        let name = match attribute.kind {
+            AttributeKind::StartTagComment(_) => continue,
+            // No attribute it reads, but one it counts
+            AttributeKind::AstroSpread(_) => {
+                any = true;
+                continue;
+            }
+            // A shorthand's, its code (`{src}`)
+            AttributeKind::AstroExpression(expression) if attribute.value.is_none() => {
+                match t.kind(expression) {
+                    NodeKind::AstroExpression(expression) => {
+                        expression.code.slice(t.source).trim_ascii()
+                    }
+                    _ => continue,
+                }
+            }
+            _ => attribute.name.slice(t.source),
+        };
+        any = true;
+        match name {
+            "is:inline" | "define:vars" => return false,
+            "src" => src = true,
+            // A string's, not an expression's (`type={module}`)
+            "type"
+                if attribute.value.is_some_and(|value| {
+                    matches!(value.quote, Quote::None | Quote::Single | Quote::Double)
+                        && value.span.slice(t.source) == "module"
+                }) =>
+            {
+                module = true;
+            }
+            _ => other = true,
+        }
+    }
+    if src { !module && !other } else { !any || (module && !other) }
+}
+
+/// Children counted as Astro's compiler reads them at an edge ([`Builder::edge_role`]).
+#[derive(Clone, Copy, Default)]
+struct EdgeCounts {
+    rendered: usize,
+    left_out: usize,
+}
+
+impl EdgeCounts {
+    fn add(&mut self, role: Option<bool>) {
+        match role {
+            Some(true) => self.left_out += 1,
+            Some(false) => self.rendered += 1,
+            None => {}
+        }
+    }
+
+    fn minus(self, other: Self) -> Self {
+        Self { rendered: self.rendered - other.rendered, left_out: self.left_out - other.left_out }
+    }
+
+    /// Nothing rendered, one left out at least: whitespace past them renders nothing.
+    fn at_edge(self) -> bool {
+        self.rendered == 0 && self.left_out > 0
     }
 }
