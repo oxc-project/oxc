@@ -548,6 +548,7 @@ impl<'a> TriviaBuilder<'a> {
                 | CommentContent::NoSideEffects
                 | CommentContent::NoSideEffectsNotApplied
                 | CommentContent::PropertyKey
+                | CommentContent::NoInline
         )
     }
 
@@ -637,10 +638,17 @@ fn annotation_content(
     source_text: &str,
 ) -> Option<CommentContent> {
     let rest = &bytes[start..];
-    if (rest.starts_with(b"@__KEY__") || rest.starts_with(b"#__KEY__") || !rest[0].is_ascii())
-        && is_property_key_annotation(content_span.source_text(source_text))
+    if rest.starts_with(b"@__KEY__")
+        || rest.starts_with(b"#__KEY__")
+        || rest.starts_with(b"@__NOINLINE__")
+        || rest.starts_with(b"#__NOINLINE__")
+        || !rest[0].is_ascii()
     {
-        return Some(CommentContent::PropertyKey);
+        return match content_span.source_text(source_text).trim().strip_prefix(['@', '#'])? {
+            "__KEY__" => Some(CommentContent::PropertyKey),
+            "__NOINLINE__" => Some(CommentContent::NoInline),
+            _ => None,
+        };
     }
 
     // Fast path: check first non-whitespace byte
@@ -734,11 +742,6 @@ static ANNOTATION_START_TABLE: [bool; 256] = {
     }
     table
 };
-
-#[inline]
-fn is_property_key_annotation(source: &str) -> bool {
-    matches!(source.trim().strip_prefix(['@', '#']), Some("__KEY__"))
-}
 
 fn is_coverage_ignore_file(source: &[u8]) -> bool {
     fn starts_with_directive(source: &[u8], directive: &[u8]) -> bool {

@@ -336,9 +336,53 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         }
     }
 
+    #[inline]
+    fn leading_no_inline_comment(&self) -> Option<usize> {
+        if !self.cur_token().follows_comment() {
+            return None;
+        }
+        self.leading_no_inline_comment_cold()
+    }
+
+    #[cold]
+    #[inline(never)]
+    fn leading_no_inline_comment_cold(&self) -> Option<usize> {
+        let trivia = &self.lexer.trivia_builder;
+        let start = trivia.token_comments_start as usize;
+        trivia.comments[start..]
+            .iter()
+            .rposition(Comment::is_no_inline_annotation)
+            .map(|i| start + i)
+    }
+
+    #[cold]
+    #[inline(never)]
+    fn retarget_no_inline_comment(&mut self, index: usize, expr: &Expression<'a>) {
+        // In `(f())()` and `(f())?.()` the opening parenthesis starts the outer call.
+        if self.at(Kind::LParen)
+            || (self.at(Kind::QuestionDot)
+                && matches!(
+                    self.lexer.peek_token().kind(),
+                    Kind::LParen | Kind::LAngle | Kind::ShiftLeft
+                ))
+        {
+            return;
+        }
+        let call = match expr.get_inner_expression() {
+            Expression::CallExpression(call) => call,
+            Expression::ChainExpression(chain) => {
+                let ChainElement::CallExpression(call) = &chain.expression else { return };
+                call
+            }
+            _ => return,
+        };
+        self.lexer.trivia_builder.comments[index].attached_to = call.span.start;
+    }
+
     fn parse_parenthesized_expression(&mut self) -> Expression<'a> {
         let start = self.cur_start();
         let opening_span = self.cur_token().span();
+        let no_inline = self.leading_no_inline_comment();
         // Capture annotation flags before bumping `(` since bump resets them
         let no_side_effects_comments =
             self.lexer.trivia_builder.previous_token_no_side_effects_comments();
@@ -380,6 +424,10 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             return self.fatal_error(error);
         };
         self.expect(Kind::RParen);
+
+        if let Some(index) = no_inline {
+            self.retarget_no_inline_comment(index, &expression);
+        }
 
         match &mut expression {
             Expression::ArrowFunctionExpression(arrow_expr) => {
@@ -1672,12 +1720,16 @@ impl<'a, C: Config> ParserImpl<'a, C> {
                     Kind::LParen => {
                         let pure_comments =
                             self.lexer.trivia_builder.previous_token_pure_comments();
+                        let no_inline = self.leading_no_inline_comment();
                         let (expression, is_arrow) = self
                             .parse_parenthesized_expression_or_arrow_function(
                                 allow_return_type_in_arrow_function,
                                 no_side_effects_comments,
                             );
                         if !is_arrow {
+                            if let Some(index) = no_inline {
+                                self.retarget_no_inline_comment(index, &expression);
+                            }
                             break 'parse_lhs self.parse_cover_expression_rest(
                                 start,
                                 expression,
