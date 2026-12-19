@@ -1,0 +1,372 @@
+---
+source: crates/oxc_linter/src/tester.rs
+---
+
+  ⚠ jsdoc(require-jsdoc): Missing JSDoc comment.
+   ╭─[require_jsdoc.tsx:2:1]
+ 1 │ 
+ 2 │ function quux (foo) {
+   · ─────────────────────
+ 3 │ 
+   ╰────
+  help: Add a JSDoc comment above this declaration.
+
+  ⚠ jsdoc(require-jsdoc): Missing JSDoc comment.
+   ╭─[require_jsdoc.tsx:5:8]
+ 4 │         */
+ 5 │        function myFunction() {
+   ·        ───────────────────────
+ 6 │ 
+   ╰────
+  help: Add a JSDoc comment above this declaration.
+
+  ⚠ jsdoc(require-jsdoc): Missing JSDoc comment.
+   ╭─[require_jsdoc.tsx:7:8]
+ 6 │ 
+ 7 │        function myFunction() {
+   ·        ───────────────────────
+ 8 │ 
+   ╰────
+  help: Add a JSDoc comment above this declaration.
+
+  ⚠ jsdoc(require-jsdoc): Missing JSDoc comment.
+   ╭─[require_jsdoc.tsx:2:32]
+ 1 │ 
+ 2 │        /** @func myFunction */ function myFunction() {
+   ·                                ───────────────────────
+ 3 │ 
+   ╰────
+  help: Add a JSDoc comment above this declaration.
+
+  ⚠ jsdoc(require-jsdoc): Missing JSDoc comment.
+   ╭─[require_jsdoc.tsx:2:8]
+ 1 │ 
+ 2 │        function myFunction() {
+   ·        ───────────────────────
+ 3 │ 
+   ╰────
+  help: Add a JSDoc comment above this declaration.
+
+  ⚠ jsdoc(require-jsdoc): Missing JSDoc comment.
+   ╭─[require_jsdoc.tsx:2:11]
+ 1 │ 
+ 2 │           function quux (foo) {
+   ·           ─────────────────────
+ 3 │ 
+   ╰────
+  help: Add a JSDoc comment above this declaration.
+
+  ⚠ jsdoc(require-jsdoc): Missing JSDoc comment.
+   ╭─[require_jsdoc.tsx:2:9]
+ 1 │ 
+ 2 │         function quux (foo) {
+   ·         ─────────────────────
+ 3 │ 
+   ╰────
+  help: Add a JSDoc comment above this declaration.
+
+  ⚠ jsdoc(require-jsdoc): Missing JSDoc comment.
+   ╭─[require_jsdoc.tsx:2:9]
+ 1 │ 
+ 2 │         function quux (foo) {
+   ·         ─────────────────────
+ 3 │ 
+   ╰────
+  help: Add a JSDoc comment above this declaration.
+
+  ⚠ jsdoc(require-jsdoc): Missing JSDoc comment.
+   ╭─[require_jsdoc.tsx:2:7]
+ 1 │ 
+ 2 │       function myFunction() {}
+   ·       ────────────────────────
+ 3 │       
+   ╰────
+  help: Add a JSDoc comment above this declaration.
+
+  ⚠ jsdoc(require-jsdoc): Missing JSDoc comment.
+   ╭─[require_jsdoc.tsx:5:24]
+ 4 │          class A {
+ 5 │             constructor(xs) {
+   ·                        ──────
+ 6 │                  this.a = xs;
+   ╰────
+  help: Add a JSDoc comment above this declaration.
+
+  ⚠ jsdoc(require-jsdoc): Missing JSDoc comment.
+   ╭─[require_jsdoc.tsx:2:9]
+ 1 │ 
+ 2 │         class A {
+   ·         ─────────
+ 3 │             /**
+   ╰────
+  help: Add a JSDoc comment above this declaration.
+
+  ⚠ jsdoc(require-jsdoc): Missing JSDoc comment.
+   ╭─[require_jsdoc.tsx:2:9]
+ 1 │ 
+ 2 │         class A extends B {
+   ·         ───────────────────
+ 3 │             /**
+   ╰────
+  help: Add a JSDoc comment above this declaration.
+
+  ⚠ jsdoc(require-jsdoc): Missing JSDoc comment.
+   ╭─[require_jsdoc.tsx:2:16]
+ 1 │ 
+ 2 │         export class A extends B {
+   ·                ───────────────────
+ 3 │             /**
+   ╰────
+  help: Add a JSDoc comment above this declaration.
+
+  ⚠ jsdoc(require-jsdoc): Missing JSDoc comment.
+   ╭─[require_jsdoc.tsx:2:24]
+ 1 │ 
+ 2 │         export default class A extends B {
+   ·                        ───────────────────
+ 3 │             /**
+   ╰────
+  help: Add a JSDoc comment above this declaration.
+
+  ⚠ jsdoc(require-jsdoc): Missing JSDoc comment.
+   ╭─[require_jsdoc.tsx:2:24]
+ 1 │ 
+ 2 │       var myFunction = () => {}
+   ·                        ────────
+ 3 │       
+   ╰────
+  help: Add a JSDoc comment above this declaration.
+
+  ⚠ jsdoc(require-jsdoc): Missing JSDoc comment.
+   ╭─[require_jsdoc.tsx:2:24]
+ 1 │ 
+ 2 │       var myFunction = () => () => {}
+   ·                        ──────────────
+ 3 │       
+   ╰────
+  help: Add a JSDoc comment above this declaration.
+
+  ⚠ jsdoc(require-jsdoc): Missing JSDoc comment.
+   ╭─[require_jsdoc.tsx:2:17]
+ 1 │ 
+ 2 │       var foo = function() {}
+   ·                 ─────────────
+ 3 │       
+   ╰────
+  help: Add a JSDoc comment above this declaration.
+
+  ⚠ jsdoc(require-jsdoc): Missing JSDoc comment.
+   ╭─[require_jsdoc.tsx:2:23]
+ 1 │ 
+ 2 │       const foo = {bar() {}}
+   ·                       ─────
+ 3 │       
+   ╰────
+  help: Add a JSDoc comment above this declaration.
+
+  ⚠ jsdoc(require-jsdoc): Missing JSDoc comment.
+   ╭─[require_jsdoc.tsx:2:23]
+ 1 │ 
+ 2 │       var foo = {bar: function() {}}
+   ·                       ─────────────
+ 3 │       
+   ╰────
+  help: Add a JSDoc comment above this declaration.
+
+  ⚠ jsdoc(require-jsdoc): Missing JSDoc comment.
+   ╭─[require_jsdoc.tsx:2:9]
+ 1 │ 
+ 2 │         function foo (abc) {}
+   ·         ─────────────────────
+ 3 │       
+   ╰────
+  help: Add a JSDoc comment above this declaration.
+
+  ⚠ jsdoc(require-jsdoc): Missing JSDoc comment.
+   ╭─[require_jsdoc.tsx:2:9]
+ 1 │ 
+ 2 │         function foo () {
+   ·         ─────────────────
+ 3 │           return true;
+   ╰────
+  help: Add a JSDoc comment above this declaration.
+
+  ⚠ jsdoc(require-jsdoc): Missing JSDoc comment.
+   ╭─[require_jsdoc.tsx:2:7]
+ 1 │ 
+ 2 │       class MyClass {
+   ·       ───────────────
+ 3 │         someProperty: boolean; // Flow type annotation.
+   ╰────
+  help: Add a JSDoc comment above this declaration.
+
+  ⚠ jsdoc(require-jsdoc): Missing JSDoc comment.
+   ╭─[require_jsdoc.tsx:2:11]
+ 1 │ 
+ 2 │       e = function () {
+   ·           ─────────────
+ 3 │       };
+   ╰────
+  help: Add a JSDoc comment above this declaration.
+
+  ⚠ jsdoc(require-jsdoc): Missing JSDoc comment.
+   ╭─[require_jsdoc.tsx:8:14]
+ 7 │ 
+ 8 │           foo() {
+   ·              ────
+ 9 │               this.test = 2;
+   ╰────
+  help: Add a JSDoc comment above this declaration.
+
+  ⚠ jsdoc(require-jsdoc): Missing JSDoc comment.
+   ╭─[require_jsdoc.tsx:3:12]
+ 2 │       class Dog {
+ 3 │         eat() {
+   ·            ────
+ 4 │ 
+   ╰────
+  help: Add a JSDoc comment above this declaration.
+
+  ⚠ jsdoc(require-jsdoc): Missing JSDoc comment.
+   ╭─[require_jsdoc.tsx:2:21]
+ 1 │ 
+ 2 │       const hello = name => {
+   ·                     ─────────
+ 3 │         document.body.textContent = "Hello, " + name + "!";
+   ╰────
+  help: Add a JSDoc comment above this declaration.
+
+  ⚠ jsdoc(require-jsdoc): Missing JSDoc comment.
+   ╭─[require_jsdoc.tsx:2:41]
+ 1 │ 
+ 2 │       export const loginSuccessAction = (): BaseActionPayload => ({ type: LOGIN_SUCCESSFUL });
+   ·                                         ─────────────────────────────────────────────────────
+ 3 │       
+   ╰────
+  help: Add a JSDoc comment above this declaration.
+
+  ⚠ jsdoc(require-jsdoc): Missing JSDoc comment.
+   ╭─[require_jsdoc.tsx:3:14]
+ 2 │       @Entity('users')
+ 3 │       export class User {}
+   ·              ─────────────
+ 4 │       
+   ╰────
+  help: Add a JSDoc comment above this declaration.
+
+  ⚠ jsdoc(require-jsdoc): Missing JSDoc comment.
+   ╭─[require_jsdoc.tsx:6:24]
+ 5 │         class Foo {
+ 6 │             constructor() {}
+   ·                        ─────
+ 7 │         }
+   ╰────
+  help: Add a JSDoc comment above this declaration.
+
+  ⚠ jsdoc(require-jsdoc): Missing JSDoc comment.
+   ╭─[require_jsdoc.tsx:6:24]
+ 5 │         class Foo {
+ 6 │             constructor(notEmpty) {}
+   ·                        ─────────────
+ 7 │         }
+   ╰────
+  help: Add a JSDoc comment above this declaration.
+
+  ⚠ jsdoc(require-jsdoc): Missing JSDoc comment.
+   ╭─[require_jsdoc.tsx:6:24]
+ 5 │         class Foo {
+ 6 │             constructor() {
+   ·                        ────
+ 7 │                 const notEmpty = true;
+   ╰────
+  help: Add a JSDoc comment above this declaration.
+
+  ⚠ jsdoc(require-jsdoc): Missing JSDoc comment.
+   ╭─[require_jsdoc.tsx:3:14]
+ 2 │       class Test {
+ 3 │         aFunc() {}
+   ·              ─────
+ 4 │       }
+   ╰────
+  help: Add a JSDoc comment above this declaration.
+
+  ⚠ jsdoc(require-jsdoc): Missing JSDoc comment.
+   ╭─[require_jsdoc.tsx:3:17]
+ 2 │       class Test {
+ 3 │         aFunc = () => {}
+   ·                 ────────
+ 4 │         anotherFunc() {}
+   ╰────
+  help: Add a JSDoc comment above this declaration.
+
+  ⚠ jsdoc(require-jsdoc): Missing JSDoc comment.
+   ╭─[require_jsdoc.tsx:4:20]
+ 3 │         aFunc = () => {}
+ 4 │         anotherFunc() {}
+   ·                    ─────
+ 5 │       }
+   ╰────
+  help: Add a JSDoc comment above this declaration.
+
+  ⚠ jsdoc(require-jsdoc): Missing JSDoc comment.
+   ╭─[require_jsdoc.tsx:4:7]
+ 3 │ 
+ 4 │       function bench() {
+   ·       ──────────────────
+ 5 │       }
+   ╰────
+  help: Add a JSDoc comment above this declaration.
+
+  ⚠ jsdoc(require-jsdoc): Missing JSDoc comment.
+   ╭─[require_jsdoc.tsx:2:7]
+ 1 │ 
+ 2 │       function commandFinished () {
+   ·       ─────────────────────────────
+ 3 │         return new Promise((resolve) => {
+   ╰────
+  help: Add a JSDoc comment above this declaration.
+
+  ⚠ jsdoc(require-jsdoc): Missing JSDoc comment.
+   ╭─[require_jsdoc.tsx:2:7]
+ 1 │ 
+ 2 │       function comment () {
+   ·       ─────────────────────
+ 3 │         return "comment";
+   ╰────
+  help: Add a JSDoc comment above this declaration.
+
+  ⚠ jsdoc(require-jsdoc): Missing JSDoc comment.
+   ╭─[require_jsdoc.tsx:2:7]
+ 1 │ 
+ 2 │       function comment () {
+   ·       ─────────────────────
+ 3 │         return "comment";
+   ╰────
+  help: Add a JSDoc comment above this declaration.
+
+  ⚠ jsdoc(require-jsdoc): Missing JSDoc comment.
+   ╭─[require_jsdoc.tsx:2:9]
+ 1 │ 
+ 2 │         function quux () {
+   ·         ──────────────────
+ 3 │           return 3;
+   ╰────
+  help: Add a JSDoc comment above this declaration.
+
+  ⚠ jsdoc(require-jsdoc): Missing JSDoc comment.
+    ╭─[require_jsdoc.tsx:11:9]
+ 10 │         function myFunction(): void;
+ 11 │         function myFunction(foo?: string) {}
+    ·         ────────────────────────────────────
+ 12 │       
+    ╰────
+  help: Add a JSDoc comment above this declaration.
+
+  ⚠ jsdoc(require-jsdoc): Missing JSDoc comment.
+    ╭─[require_jsdoc.tsx:11:9]
+ 10 │         function myFunction(foo: string): void;
+ 11 │         function myFunction(foo?: string) {}
+    ·         ────────────────────────────────────
+ 12 │       
+    ╰────
+  help: Add a JSDoc comment above this declaration.

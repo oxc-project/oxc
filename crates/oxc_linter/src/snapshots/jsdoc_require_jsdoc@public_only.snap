@@ -1,0 +1,606 @@
+---
+source: crates/oxc_linter/src/tester.rs
+---
+
+  ⚠ jsdoc(require-jsdoc): Missing JSDoc comment.
+   ╭─[require_jsdoc.tsx:6:13]
+ 5 │             tom: string;
+ 6 │             catchJerry(): boolean;
+   ·             ──────────────────────
+ 7 │           }
+   ╰────
+  help: Add a JSDoc comment above this declaration.
+
+  ⚠ jsdoc(require-jsdoc): Missing JSDoc comment.
+   ╭─[require_jsdoc.tsx:6:13]
+ 5 │             tom: string;
+ 6 │             jerry: number;
+   ·             ──────────────
+ 7 │           }
+   ╰────
+  help: Add a JSDoc comment above this declaration.
+
+  ⚠ jsdoc(require-jsdoc): Missing JSDoc comment.
+   ╭─[require_jsdoc.tsx:4:13]
+ 3 │           export interface Foo {
+ 4 │             bar(): string;
+   ·             ──────────────
+ 5 │           }
+   ╰────
+  help: Add a JSDoc comment above this declaration.
+
+  ⚠ jsdoc(require-jsdoc): Missing JSDoc comment.
+   ╭─[require_jsdoc.tsx:4:13]
+ 3 │           export interface Foo {
+ 4 │             bar: string;
+   ·             ────────────
+ 5 │           }
+   ╰────
+  help: Add a JSDoc comment above this declaration.
+
+  ⚠ jsdoc(require-jsdoc): Missing JSDoc comment.
+    ╭─[require_jsdoc.tsx:11:9]
+ 10 │ 
+ 11 │         meow(): void;
+    ·         ─────────────
+ 12 │       }
+    ╰────
+  help: Add a JSDoc comment above this declaration.
+
+  ⚠ jsdoc(require-jsdoc): Missing JSDoc comment.
+   ╭─[require_jsdoc.tsx:2:29]
+ 1 │ 
+ 2 │           export var test = function () {
+   ·                             ─────────────
+ 3 │ 
+   ╰────
+  help: Add a JSDoc comment above this declaration.
+
+  ⚠ jsdoc(require-jsdoc): Missing JSDoc comment.
+   ╭─[require_jsdoc.tsx:2:11]
+ 1 │ 
+ 2 │           function test () {
+   ·           ──────────────────
+ 3 │ 
+   ╰────
+  help: Add a JSDoc comment above this declaration.
+
+  ⚠ jsdoc(require-jsdoc): Missing JSDoc comment.
+   ╭─[require_jsdoc.tsx:2:31]
+ 1 │ 
+ 2 │           export const test = () => {
+   ·                               ───────
+ 3 │ 
+   ╰────
+  help: Add a JSDoc comment above this declaration.
+
+  ⚠ jsdoc(require-jsdoc): Missing JSDoc comment.
+   ╭─[require_jsdoc.tsx:2:31]
+ 1 │ 
+ 2 │           export const test = () => {
+   ·                               ───────
+ 3 │ 
+   ╰────
+  help: Add a JSDoc comment above this declaration.
+
+  ⚠ jsdoc(require-jsdoc): Missing JSDoc comment.
+   ╭─[require_jsdoc.tsx:2:31]
+ 1 │ 
+ 2 │           export const test = () => {
+   ·                               ───────
+ 3 │ 
+   ╰────
+  help: Add a JSDoc comment above this declaration.
+
+  ⚠ jsdoc(require-jsdoc): Missing JSDoc comment.
+   ╭─[require_jsdoc.tsx:2:31]
+ 1 │ 
+ 2 │           export const test = () => {
+   ·                               ───────
+ 3 │ 
+   ╰────
+  help: Add a JSDoc comment above this declaration.
+
+  ⚠ jsdoc(require-jsdoc): Missing JSDoc comment.
+   ╭─[require_jsdoc.tsx:2:29]
+ 1 │ 
+ 2 │           export let test = class {
+   ·                             ───────
+ 3 │ 
+   ╰────
+  help: Add a JSDoc comment above this declaration.
+
+  ⚠ jsdoc(require-jsdoc): Missing JSDoc comment.
+   ╭─[require_jsdoc.tsx:2:24]
+ 1 │ 
+ 2 │         export default function () {}
+   ·                        ──────────────
+ 3 │       
+   ╰────
+  help: Add a JSDoc comment above this declaration.
+
+  ⚠ jsdoc(require-jsdoc): Missing JSDoc comment.
+   ╭─[require_jsdoc.tsx:2:24]
+ 1 │ 
+ 2 │         export default () => {}
+   ·                        ────────
+ 3 │       
+   ╰────
+  help: Add a JSDoc comment above this declaration.
+
+  ⚠ jsdoc(require-jsdoc): Missing JSDoc comment.
+   ╭─[require_jsdoc.tsx:2:23]
+ 1 │ 
+ 2 │       export default (function () {})
+   ·                       ──────────────
+ 3 │       
+   ╰────
+  help: Add a JSDoc comment above this declaration.
+
+  ⚠ jsdoc(require-jsdoc): Missing JSDoc comment.
+   ╭─[require_jsdoc.tsx:2:24]
+ 1 │ 
+ 2 │         export default class {}
+   ·                        ────────
+ 3 │       
+   ╰────
+  help: Add a JSDoc comment above this declaration.
+
+  ⚠ jsdoc(require-jsdoc): Missing JSDoc comment.
+   ╭─[require_jsdoc.tsx:2:28]
+ 1 │ 
+ 2 │           module.exports = function quux () {
+   ·                            ──────────────────
+ 3 │ 
+   ╰────
+  help: Add a JSDoc comment above this declaration.
+
+  ⚠ jsdoc(require-jsdoc): Missing JSDoc comment.
+   ╭─[require_jsdoc.tsx:2:28]
+ 1 │ 
+ 2 │           module.exports = function quux () {
+   ·                            ──────────────────
+ 3 │ 
+   ╰────
+  help: Add a JSDoc comment above this declaration.
+
+  ⚠ jsdoc(require-jsdoc): Missing JSDoc comment.
+   ╭─[require_jsdoc.tsx:3:21]
+ 2 │           module.exports = {
+ 3 │             method: function() {
+   ·                     ────────────
+ 4 │ 
+   ╰────
+  help: Add a JSDoc comment above this declaration.
+
+  ⚠ jsdoc(require-jsdoc): Missing JSDoc comment.
+   ╭─[require_jsdoc.tsx:4:22]
+ 3 │             test: {
+ 4 │               test2: function() {
+   ·                      ────────────
+ 5 │ 
+   ╰────
+  help: Add a JSDoc comment above this declaration.
+
+  ⚠ jsdoc(require-jsdoc): Missing JSDoc comment.
+   ╭─[require_jsdoc.tsx:4:22]
+ 3 │             test: {
+ 4 │               test2: function() {
+   ·                      ────────────
+ 5 │ 
+   ╰────
+  help: Add a JSDoc comment above this declaration.
+
+  ⚠ jsdoc(require-jsdoc): Missing JSDoc comment.
+   ╭─[require_jsdoc.tsx:2:41]
+ 1 │ 
+ 2 │           const test = module.exports = function () {
+   ·                                         ─────────────
+ 3 │ 
+   ╰────
+  help: Add a JSDoc comment above this declaration.
+
+  ⚠ jsdoc(require-jsdoc): Missing JSDoc comment.
+    ╭─[require_jsdoc.tsx:9:35]
+  8 │ 
+  9 │           test.prototype.method = function() {}
+    ·                                   ─────────────
+ 10 │       
+    ╰────
+  help: Add a JSDoc comment above this declaration.
+
+  ⚠ jsdoc(require-jsdoc): Missing JSDoc comment.
+   ╭─[require_jsdoc.tsx:2:24]
+ 1 │ 
+ 2 │           const test = function () {
+   ·                        ─────────────
+ 3 │ 
+   ╰────
+  help: Add a JSDoc comment above this declaration.
+
+  ⚠ jsdoc(require-jsdoc): Missing JSDoc comment.
+   ╭─[require_jsdoc.tsx:2:24]
+ 1 │ 
+ 2 │           const test = () => {
+   ·                        ───────
+ 3 │ 
+   ╰────
+  help: Add a JSDoc comment above this declaration.
+
+  ⚠ jsdoc(require-jsdoc): Missing JSDoc comment.
+   ╭─[require_jsdoc.tsx:3:19]
+ 2 │         class Test {
+ 3 │             method() {
+   ·                   ────
+ 4 │ 
+   ╰────
+  help: Add a JSDoc comment above this declaration.
+
+  ⚠ jsdoc(require-jsdoc): Missing JSDoc comment.
+   ╭─[require_jsdoc.tsx:2:26]
+ 1 │ 
+ 2 │           export default function quux () {
+   ·                          ──────────────────
+ 3 │ 
+   ╰────
+  help: Add a JSDoc comment above this declaration.
+
+  ⚠ jsdoc(require-jsdoc): Missing JSDoc comment.
+   ╭─[require_jsdoc.tsx:2:26]
+ 1 │ 
+ 2 │           export default function quux () {
+   ·                          ──────────────────
+ 3 │ 
+   ╰────
+  help: Add a JSDoc comment above this declaration.
+
+  ⚠ jsdoc(require-jsdoc): Missing JSDoc comment.
+   ╭─[require_jsdoc.tsx:2:11]
+ 1 │ 
+ 2 │           function quux () {
+   ·           ──────────────────
+ 3 │ 
+   ╰────
+  help: Add a JSDoc comment above this declaration.
+
+  ⚠ jsdoc(require-jsdoc): Missing JSDoc comment.
+   ╭─[require_jsdoc.tsx:2:18]
+ 1 │ 
+ 2 │           export function test() {
+   ·                  ─────────────────
+ 3 │ 
+   ╰────
+  help: Add a JSDoc comment above this declaration.
+
+  ⚠ jsdoc(require-jsdoc): Missing JSDoc comment.
+   ╭─[require_jsdoc.tsx:2:18]
+ 1 │ 
+ 2 │           export function test() {
+   ·                  ─────────────────
+ 3 │ 
+   ╰────
+  help: Add a JSDoc comment above this declaration.
+
+  ⚠ jsdoc(require-jsdoc): Missing JSDoc comment.
+   ╭─[require_jsdoc.tsx:2:22]
+ 1 │ 
+ 2 │           var test = function () {
+   ·                      ─────────────
+ 3 │ 
+   ╰────
+  help: Add a JSDoc comment above this declaration.
+
+  ⚠ jsdoc(require-jsdoc): Missing JSDoc comment.
+   ╭─[require_jsdoc.tsx:2:22]
+ 1 │ 
+ 2 │           var test = function () {
+   ·                      ─────────────
+ 3 │ 
+   ╰────
+  help: Add a JSDoc comment above this declaration.
+
+  ⚠ jsdoc(require-jsdoc): Missing JSDoc comment.
+   ╭─[require_jsdoc.tsx:2:25]
+ 1 │ 
+ 2 │          export default class A {
+   ·                         ─────────
+ 3 │ 
+   ╰────
+  help: Add a JSDoc comment above this declaration.
+
+  ⚠ jsdoc(require-jsdoc): Missing JSDoc comment.
+   ╭─[require_jsdoc.tsx:2:25]
+ 1 │ 
+ 2 │          export default class A {
+   ·                         ─────────
+ 3 │ 
+   ╰────
+  help: Add a JSDoc comment above this declaration.
+
+  ⚠ jsdoc(require-jsdoc): Missing JSDoc comment.
+   ╭─[require_jsdoc.tsx:2:22]
+ 1 │ 
+ 2 │           var test = function () {
+   ·                      ─────────────
+ 3 │ 
+   ╰────
+  help: Add a JSDoc comment above this declaration.
+
+  ⚠ jsdoc(require-jsdoc): Missing JSDoc comment.
+   ╭─[require_jsdoc.tsx:2:25]
+ 1 │ 
+ 2 │           window.test = function () {
+   ·                         ─────────────
+ 3 │ 
+   ╰────
+  help: Add a JSDoc comment above this declaration.
+
+  ⚠ jsdoc(require-jsdoc): Missing JSDoc comment.
+   ╭─[require_jsdoc.tsx:2:11]
+ 1 │ 
+ 2 │           function test () {
+   ·           ──────────────────
+ 3 │ 
+   ╰────
+  help: Add a JSDoc comment above this declaration.
+
+  ⚠ jsdoc(require-jsdoc): Missing JSDoc comment.
+   ╭─[require_jsdoc.tsx:2:26]
+ 1 │ 
+ 2 │         module.exports = function() {
+   ·                          ────────────
+ 3 │ 
+   ╰────
+  help: Add a JSDoc comment above this declaration.
+
+  ⚠ jsdoc(require-jsdoc): Missing JSDoc comment.
+   ╭─[require_jsdoc.tsx:2:16]
+ 1 │ 
+ 2 │         export function someMethod() {
+   ·                ───────────────────────
+ 3 │ 
+   ╰────
+  help: Add a JSDoc comment above this declaration.
+
+  ⚠ jsdoc(require-jsdoc): Missing JSDoc comment.
+   ╭─[require_jsdoc.tsx:3:20]
+ 2 │       export default class Test {
+ 3 │         constructor(a) {
+   ·                    ─────
+ 4 │           this.a = a;
+   ╰────
+  help: Add a JSDoc comment above this declaration.
+
+  ⚠ jsdoc(require-jsdoc): Missing JSDoc comment.
+   ╭─[require_jsdoc.tsx:3:20]
+ 2 │       export default class Test {
+ 3 │         constructor(a) {
+   ·                    ─────
+ 4 │           this.a = a;
+   ╰────
+  help: Add a JSDoc comment above this declaration.
+
+  ⚠ jsdoc(require-jsdoc): Missing JSDoc comment.
+   ╭─[require_jsdoc.tsx:2:28]
+ 1 │ 
+ 2 │       module.exports.foo = (bar) => {
+   ·                            ──────────
+ 3 │         return bar + "biz"
+   ╰────
+  help: Add a JSDoc comment above this declaration.
+
+  ⚠ jsdoc(require-jsdoc): Missing JSDoc comment.
+   ╭─[require_jsdoc.tsx:2:14]
+ 1 │ 
+ 2 │       export enum testEnum {
+   ·              ───────────────
+ 3 │         A, B
+   ╰────
+  help: Add a JSDoc comment above this declaration.
+
+  ⚠ jsdoc(require-jsdoc): Missing JSDoc comment.
+   ╭─[require_jsdoc.tsx:2:14]
+ 1 │ 
+ 2 │       export interface Test {
+   ·              ────────────────
+ 3 │         aFunc: () => void;
+   ╰────
+  help: Add a JSDoc comment above this declaration.
+
+  ⚠ jsdoc(require-jsdoc): Missing JSDoc comment.
+   ╭─[require_jsdoc.tsx:2:14]
+ 1 │ 
+ 2 │       export type testType = string | number;
+   ·              ────────────────────────────────
+ 3 │       
+   ╰────
+  help: Add a JSDoc comment above this declaration.
+
+  ⚠ jsdoc(require-jsdoc): Missing JSDoc comment.
+   ╭─[require_jsdoc.tsx:3:11]
+ 2 │       export interface Foo {
+ 3 │           bar: number;
+   ·           ────────────
+ 4 │           baz: string;
+   ╰────
+  help: Add a JSDoc comment above this declaration.
+
+  ⚠ jsdoc(require-jsdoc): Missing JSDoc comment.
+   ╭─[require_jsdoc.tsx:4:11]
+ 3 │           bar: number;
+ 4 │           baz: string;
+   ·           ────────────
+ 5 │           quux(): void;
+   ╰────
+  help: Add a JSDoc comment above this declaration.
+
+  ⚠ jsdoc(require-jsdoc): Missing JSDoc comment.
+   ╭─[require_jsdoc.tsx:5:11]
+ 4 │           baz: string;
+ 5 │           quux(): void;
+   ·           ─────────────
+ 6 │       }
+   ╰────
+  help: Add a JSDoc comment above this declaration.
+
+  ⚠ jsdoc(require-jsdoc): Missing JSDoc comment.
+   ╭─[require_jsdoc.tsx:3:9]
+ 2 │       export class InovaAutoCompleteComponent {
+ 3 │         public disabled = false;
+   ·         ────────────────────────
+ 4 │       }
+   ╰────
+  help: Add a JSDoc comment above this declaration.
+
+  ⚠ jsdoc(require-jsdoc): Missing JSDoc comment.
+   ╭─[require_jsdoc.tsx:2:24]
+ 1 │ 
+ 2 │         export default (arg) => arg;
+   ·                        ────────────
+ 3 │       
+   ╰────
+  help: Add a JSDoc comment above this declaration.
+
+  ⚠ jsdoc(require-jsdoc): Missing JSDoc comment.
+   ╭─[require_jsdoc.tsx:2:14]
+ 1 │ 
+ 2 │       export function outer() {
+   ·              ──────────────────
+ 3 │           function inner() {
+   ╰────
+  help: Add a JSDoc comment above this declaration.
+
+  ⚠ jsdoc(require-jsdoc): Missing JSDoc comment.
+   ╭─[require_jsdoc.tsx:2:28]
+ 1 │ 
+ 2 │       export const outer = () => {
+   ·                            ───────
+ 3 │           const inner = () => {
+   ╰────
+  help: Add a JSDoc comment above this declaration.
+
+  ⚠ jsdoc(require-jsdoc): Missing JSDoc comment.
+   ╭─[require_jsdoc.tsx:6:9]
+ 5 │       export class InovaAutoCompleteComponent {
+ 6 │         public disabled = false;
+   ·         ────────────────────────
+ 7 │       }
+   ╰────
+  help: Add a JSDoc comment above this declaration.
+
+  ⚠ jsdoc(require-jsdoc): Missing JSDoc comment.
+   ╭─[require_jsdoc.tsx:6:15]
+ 5 │           export class Component {
+ 6 │               public foo?: number;
+   ·               ────────────────────
+ 7 │           }
+   ╰────
+  help: Add a JSDoc comment above this declaration.
+
+  ⚠ jsdoc(require-jsdoc): Missing JSDoc comment.
+   ╭─[require_jsdoc.tsx:4:11]
+ 3 │         export type Alpha = {
+ 4 │           one: string;
+   ·           ────────────
+ 5 │           two: number;
+   ╰────
+  help: Add a JSDoc comment above this declaration.
+
+  ⚠ jsdoc(require-jsdoc): Missing JSDoc comment.
+   ╭─[require_jsdoc.tsx:5:11]
+ 4 │           one: string;
+ 5 │           two: number;
+   ·           ────────────
+ 6 │         };
+   ╰────
+  help: Add a JSDoc comment above this declaration.
+
+  ⚠ jsdoc(require-jsdoc): Missing JSDoc comment.
+   ╭─[require_jsdoc.tsx:2:16]
+ 1 │ 
+ 2 │         export type Alpha = {
+   ·                ──────────────
+ 3 │           one: string;
+   ╰────
+  help: Add a JSDoc comment above this declaration.
+
+  ⚠ jsdoc(require-jsdoc): Missing JSDoc comment.
+   ╭─[require_jsdoc.tsx:3:11]
+ 2 │         export type Alpha = {
+ 3 │           one: string;
+   ·           ────────────
+ 4 │           two: number;
+   ╰────
+  help: Add a JSDoc comment above this declaration.
+
+  ⚠ jsdoc(require-jsdoc): Missing JSDoc comment.
+   ╭─[require_jsdoc.tsx:4:11]
+ 3 │           one: string;
+ 4 │           two: number;
+   ·           ────────────
+ 5 │         };
+   ╰────
+  help: Add a JSDoc comment above this declaration.
+
+  ⚠ jsdoc(require-jsdoc): Missing JSDoc comment.
+   ╭─[require_jsdoc.tsx:2:10]
+ 1 │ 
+ 2 │          class Utility {
+   ·          ───────────────
+ 3 │              /**
+   ╰────
+  help: Add a JSDoc comment above this declaration.
+
+  ⚠ jsdoc(require-jsdoc): Missing JSDoc comment.
+   ╭─[require_jsdoc.tsx:6:15]
+ 5 │         module.exports = class Utility {
+ 6 │           mthd() {
+   ·               ────
+ 7 │             return false;
+   ╰────
+  help: Add a JSDoc comment above this declaration.
+
+  ⚠ jsdoc(require-jsdoc): Missing JSDoc comment.
+   ╭─[require_jsdoc.tsx:4:11]
+ 3 │ 
+ 4 │           public myPublicProperty: number = 1;
+   ·           ────────────────────────────────────
+ 5 │               /* ^ Missing JSDoc comment. eslint(jsdoc/require-jsdoc) - expected ✅ */
+   ╰────
+  help: Add a JSDoc comment above this declaration.
+
+  ⚠ jsdoc(require-jsdoc): Missing JSDoc comment.
+   ╭─[require_jsdoc.tsx:2:29]
+ 1 │ 
+ 2 │         export const Comp = observer(() => <>Hello</>);
+   ·                             ──────────────────────────
+ 3 │       
+   ╰────
+  help: Add a JSDoc comment above this declaration.
+
+  ⚠ jsdoc(require-jsdoc): Missing JSDoc comment.
+   ╭─[require_jsdoc.tsx:6:11]
+ 5 │         export type LoginOptions = CmdOptions<{
+ 6 │           username?: string;
+   ·           ──────────────────
+ 7 │           password?: string;
+   ╰────
+  help: Add a JSDoc comment above this declaration.
+
+  ⚠ jsdoc(require-jsdoc): Missing JSDoc comment.
+   ╭─[require_jsdoc.tsx:7:11]
+ 6 │           username?: string;
+ 7 │           password?: string;
+   ·           ──────────────────
+ 8 │         }>;
+   ╰────
+  help: Add a JSDoc comment above this declaration.
+
+  ⚠ jsdoc(require-jsdoc): Missing JSDoc comment.
+   ╭─[require_jsdoc.tsx:2:9]
+ 1 │ 
+ 2 │         type Props = {
+   ·         ──────────────
+ 3 │           variant: string
+   ╰────
+  help: Add a JSDoc comment above this declaration.
