@@ -83,13 +83,23 @@ This also lets an unused `new Int8Array(n)` (or any TypedArray) with a numeric-l
 
 For `ArrayBuffer`, this assumption covers backing-store allocation failures after successful length conversion. The [constructor](https://tc39.es/ecma262/multipage/structured-data.html#sec-arraybuffer-length) converts its length with [ToIndex](https://tc39.es/ecma262/multipage/abstract-operations.html#sec-toindex) before allocating its backing store with [CreateByteDataBlock](https://tc39.es/ecma262/multipage/ecmascript-data-types-and-values.html#sec-createbytedatablock). An unused `new ArrayBuffer(9007199254740991)` can therefore be dropped even if the engine cannot allocate it. Invalid lengths such as `-1`, `Infinity`, `9007199254740992`, `BigInt`, or `Symbol` are still kept. The current analysis also keeps unknown lengths and calls with an options argument.
 
-### Argument coercion in pure global calls
+### Argument coercion in pure built-in calls
 
-For functions such as `parseInt` and `parseFloat`, the minifier assumes that an argument of unknown type is not a Symbol. This lets it drop an unused `parseInt(x)` even though converting a Symbol to a string would throw.
+For built-ins such as `parseInt`, `Math.abs`, and `String.fromCharCode`, the minifier assumes that converting an argument of unknown type to a string or number will not throw. It can therefore remove a call if its result is unused and evaluating the arguments has no side effects.
 
-Numeric conversion via `ToNumber` throws a `TypeError` for both BigInt and Symbol. The minifier keeps calls such as `String.fromCharCode(x)`, `Math.abs(x)`, `Date.UTC(x)`, `isNaN(x)`, and `isFinite(x)` when it cannot rule out either type. For example, before the bundler links modules, the minifier may not know that an imported `x` is `0n`.
+At runtime, `ToString` throws a `TypeError` for a Symbol, and `ToNumber` throws for a Symbol or BigInt. When the minifier knows an argument is a BigInt, it keeps calls that apply `ToNumber` to it, such as `Math.abs(0n)` and `isNaN(0n)`.
 
-The minifier also keeps calls that throw for other reasons.
+```javascript
+// dep.mjs contains `export const zero = 0n;`
+import { zero } from "./dep.mjs";
+
+String.fromCharCode(zero); // May be removed before the bundler links the modules.
+String.fromCharCode(0n); // Kept because the argument is a known BigInt.
+```
+
+This assumption also applies inside `try` blocks. If the minifier removes the call, its conversion error will never reach the `catch` block.
+
+The minifier also checks for other errors in specific built-ins.
 
 - `String.fromCodePoint(cp)` with a code point outside `[0, 0x10FFFF]` (`String.fromCodePoint(-1)`) — an "invalid code point" `RangeError`, distinct from the droppable maximum-length errors above.
 - A missing or invalid required argument (`String.raw()`, `Symbol.keyFor()`, `URL.canParse()`).

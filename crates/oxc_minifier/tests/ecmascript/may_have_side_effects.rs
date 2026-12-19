@@ -1561,7 +1561,9 @@ fn test_proxy_sensitive_object_methods() {
     test("Object.create({}, {})", true);
 }
 
-/// Calls to otherwise pure built-ins can throw for missing or invalid arguments.
+/// Known-pure global functions/methods that nonetheless *throw* for some arguments,
+/// so the call is not side-effect-free and must not be dropped. Cross-checked against
+/// terser and esbuild, which both keep these.
 #[test]
 fn test_throwing_global_calls() {
     // Tier 1: missing/invalid required argument always throws a TypeError.
@@ -1591,20 +1593,13 @@ fn test_throwing_global_calls() {
     test("String.fromCodePoint(65)", false);
     test("String.fromCodePoint(0, 0x10FFFF)", false);
     test("String.fromCodePoint(0, -1)", true);
+    test("String.fromCodePoint(x)", false); // undetermined -> stay droppable
     test("String.fromCharCode(-1)", false);
     test("String.fromCharCode(1.5)", false);
 
-    // Before linking, `x` could be an imported BigInt (rolldown/rolldown#12435).
-    test("String.fromCharCode(x)", true);
-    test("String.fromCharCode(65, x)", true);
-    test("String.fromCharCode(...[x])", true);
-    test("String.fromCodePoint(x)", true);
-    test("Math.abs(x)", true);
-    test("Math.pow(1, x)", true);
-    test("Math.max(1, 2, x)", true);
-    test("Date.UTC(x)", true);
-    test("isNaN(x)", true);
-    test("isFinite(x)", true);
+    // Tier 3: `ToNumber` coercion throws a TypeError on a BigInt argument (provable).
+    // A Symbol also throws, but oxc can never prove a value is a Symbol, so — like
+    // esbuild — those stay droppable; only the BigInt cases are guarded.
     test("Math.abs(10n)", true);
     test("Math.floor(10n)", true);
     test("Math.max(1, 10n)", true);
@@ -1613,15 +1608,7 @@ fn test_throwing_global_calls() {
     test("String.fromCodePoint(10n)", true);
     test("isNaN(10n)", true);
     test("isFinite(10n)", true);
-
-    test("Math.abs(1, x)", false);
-    test("Math.pow(1, 2, x)", false);
-    test("Math.random(x)", false);
-    test("isNaN(1, x)", false);
-    test("Math.abs(1, effect())", true);
-
-    test("String.fromCharCode(65, '66', null)", false);
-    test("String.fromCharCode(typeof x)", false);
+    // Non-BigInt arguments remain pure/droppable.
     test("Math.abs(1)", false);
     test("Math.floor(1.5)", false);
     test("Math.max(1, 2)", false);

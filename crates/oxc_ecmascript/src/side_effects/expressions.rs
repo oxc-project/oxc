@@ -7,7 +7,7 @@ use crate::{
 };
 
 use super::known_globals::{
-    can_coerce_to_number, is_known_global_constructor, is_known_global_identifier,
+    any_arg_throws_to_number, is_known_global_constructor, is_known_global_identifier,
     is_known_global_property, is_known_global_property_deep, is_pure_global_constructor,
     is_pure_global_function, is_pure_global_method_call,
 };
@@ -661,16 +661,14 @@ impl<'a> MayHaveSideEffects<'a> for CallExpression<'a> {
                 return true;
             }
             let object = object.name.as_str();
-            let numeric_args = match (object, name) {
-                ("Math", "random") => 0,
-                ("Math", "max" | "min" | "hypot")
-                | ("String", "fromCharCode" | "fromCodePoint") => self.arguments.len(),
-                ("Math", "atan2" | "imul" | "pow") => 2,
-                ("Math", _) => 1,
-                ("Date", "UTC") => 7,
-                _ => 0,
+            // `ToNumber`-coercing methods throw a TypeError on a BigInt argument.
+            let coerces_to_number = match object {
+                "Math" => true,
+                "Date" => name == "UTC",
+                "String" => matches!(name, "fromCharCode" | "fromCodePoint"),
+                _ => false,
             };
-            if self.arguments.iter().take(numeric_args).any(|arg| !can_coerce_to_number(arg, ctx)) {
+            if coerces_to_number && any_arg_throws_to_number(&self.arguments, ctx) {
                 return true;
             }
             if object == "String"
@@ -783,7 +781,8 @@ impl<'a> MayHaveSideEffects<'a> for CallExpression<'a> {
 /// Whether `expr` is known to coerce to a number that makes `String.fromCodePoint`
 /// throw a `RangeError`.
 ///
-/// [`can_coerce_to_number`] handles possible `TypeError`s separately.
+/// Unknown coercion results leave the call eligible for removal.
+/// [`any_arg_throws_to_number`] handles BigInt arguments.
 fn is_provably_invalid_code_point<'a>(
     expr: &Expression<'a>,
     ctx: &impl MayHaveSideEffectsContext<'a>,
