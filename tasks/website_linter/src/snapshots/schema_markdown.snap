@@ -768,6 +768,40 @@ default: `false`
 Only for `require-(yields|returns|description|example|param|throws)` rule
 
 
+#### settings.jsdoc.contexts
+
+type: `array`
+
+
+Default `contexts` for rules that accept a `contexts` option and leave it unset.
+Only for `require-description` rule
+
+
+##### settings.jsdoc.contexts[n]
+
+type: `object | string`
+
+
+An entry of `contexts`: an AST node type such as `ClassDeclaration`, `any`,
+or an object with an optional `context` and `comment` selector.
+
+
+###### settings.jsdoc.contexts[n].comment
+
+type: `string`
+
+
+A selector on the JSDoc comment. Not supported: entries with it never match.
+
+
+###### settings.jsdoc.contexts[n].context
+
+type: `string`
+
+
+The AST node type. Defaults to `any`.
+
+
 #### settings.jsdoc.exemptDestructuredRootsFromChecks
 
 type: `boolean`
