@@ -667,6 +667,10 @@ impl<'a> PeepholeOptimizations {
             {
                 Self::try_fold_number_constants(name, span, ctx)
             }
+            Expression::Identifier(ident) => {
+                Self::object_property_constant(ident, name.into(), ctx)
+                    .map(|value| ctx.value_to_expr(span, value))
+            }
             Expression::RegExpLiteral(regex) if name == "source" => {
                 if regex.regex.pattern.pattern.is_none() {
                     let pattern = regex.parse_pattern(ctx.allocator()).ok()?;

@@ -8,6 +8,7 @@ use oxc_ecmascript::{
 };
 use oxc_semantic::IsGlobalReference;
 use oxc_span::GetSpan;
+use oxc_str::JSStr;
 use oxc_syntax::scope::ScopeFlags;
 
 use super::PeepholeOptimizations;
@@ -121,6 +122,46 @@ impl<'a> Traverse<'a> for Normalize {
     ) {
         if self.options.convert_const_to_let {
             Self::convert_const_to_let(decl, ctx);
+        }
+    }
+
+    fn exit_variable_declarator(
+        &mut self,
+        decl: &mut VariableDeclarator<'a>,
+        ctx: &mut TraverseCtx<'a>,
+    ) {
+        if !ctx.is_tree_shake_only()
+            && ctx.current_scope_flags().is_strict_mode()
+            && let BindingPattern::BindingIdentifier(id) = &decl.id
+            && matches!(decl.init, Some(Expression::ObjectExpression(_)))
+        {
+            ctx.state.symbols.object_bindings.insert(id.symbol_id());
+        }
+    }
+
+    fn exit_static_member_expression(
+        &mut self,
+        member: &mut StaticMemberExpression<'a>,
+        ctx: &mut TraverseCtx<'a>,
+    ) {
+        if !member.optional {
+            Self::record_object_property_read(
+                &member.object,
+                member.property.name.as_js_str(),
+                ctx,
+            );
+        }
+    }
+
+    fn exit_computed_member_expression(
+        &mut self,
+        member: &mut ComputedMemberExpression<'a>,
+        ctx: &mut TraverseCtx<'a>,
+    ) {
+        if !member.optional
+            && let Expression::StringLiteral(key) = &member.expression
+        {
+            Self::record_object_property_read(&member.object, key.value, ctx);
         }
     }
 
@@ -259,6 +300,38 @@ impl<'a> Traverse<'a> for Normalize {
 }
 
 impl<'a> Normalize {
+    fn record_object_property_read(
+        object: &Expression<'a>,
+        key: JSStr<'a>,
+        ctx: &mut TraverseCtx<'a>,
+    ) {
+        if ctx.state.symbols.object_bindings.is_empty() {
+            return;
+        }
+        let Expression::Identifier(id) = object else { return };
+        let reference_id = id.reference_id();
+        let reference = ctx.scoping().get_reference(reference_id);
+        if reference.flags().is_member_write_target()
+            || !reference
+                .symbol_id()
+                .is_some_and(|id| ctx.state.symbols.object_bindings.contains(&id))
+        {
+            return;
+        }
+        match ctx.ancestors().find(|ancestor| !ancestor.is_parenthesized_expression()) {
+            Some(
+                Ancestor::CallExpressionCallee(_)
+                | Ancestor::TaggedTemplateExpressionTag(_)
+                | Ancestor::ChainExpressionExpression(_),
+            ) => return,
+            Some(Ancestor::UnaryExpressionArgument(unary)) if unary.operator().is_delete() => {
+                return;
+            }
+            _ => {}
+        }
+        ctx.state.symbols.object_property_reads.insert(reference_id, key);
+    }
+
     pub fn new(options: NormalizeOptions) -> Self {
         Self { options }
     }

@@ -1,12 +1,17 @@
 //! Minifier-owned symbol data, grouped by storage lifetime and density.
 
-use rustc_hash::FxHashMap;
+use rustc_hash::{FxHashMap, FxHashSet};
 
 use oxc_allocator::{Allocator, ArenaVec, BitSet};
+use oxc_ecmascript::constant_evaluation::ConstantValue;
 use oxc_index::IndexVec;
 use oxc_semantic::Scoping;
 use oxc_span::SourceType;
-use oxc_syntax::{reference::ReferenceFlags, symbol::SymbolId};
+use oxc_str::JSStr;
+use oxc_syntax::{
+    reference::{ReferenceFlags, ReferenceId},
+    symbol::SymbolId,
+};
 
 use crate::{
     CompressOptions,
@@ -14,6 +19,8 @@ use crate::{
     symbol_metadata::{FunctionSummary, MemberWriteEffect, PersistentSymbolMetadata},
     symbol_value::{ReferenceCounts, SymbolValue},
 };
+
+type ObjectProperties<'a> = FxHashMap<JSStr<'a>, Option<ConstantValue<'a>>>;
 
 /// Symbol-indexed data owned by the minifier.
 ///
@@ -40,6 +47,9 @@ pub struct SymbolState<'a> {
     /// symbols, so indexed writes intentionally panic if that contract changes.
     values: IndexVec<SymbolId, Option<SymbolValue<'a>>>,
     pub(crate) seen_references: BitSet<'a>,
+    pub(crate) object_bindings: FxHashSet<SymbolId>,
+    pub(crate) object_property_reads: FxHashMap<ReferenceId, JSStr<'a>>,
+    pub(crate) object_properties: FxHashMap<SymbolId, ObjectProperties<'a>>,
     persistent: FxHashMap<SymbolId, PersistentSymbolMetadata>,
     liveness: Option<SymbolLiveness<'a>>,
 }
@@ -68,6 +78,9 @@ impl<'a> SymbolState<'a> {
             usage,
             values,
             seen_references: BitSet::new_in(scoping.symbols_len(), allocator),
+            object_bindings: FxHashSet::default(),
+            object_property_reads: FxHashMap::default(),
+            object_properties: FxHashMap::default(),
             persistent: FxHashMap::default(),
             liveness: SymbolLiveness::new_if_enabled(source_type, options, scoping, allocator),
         }
@@ -77,6 +90,7 @@ impl<'a> SymbolState<'a> {
     /// the indexed-write fast path.
     pub fn reset_values(&mut self) {
         self.seen_references.clear();
+        self.object_properties.clear();
         for value in &mut self.values {
             *value = None;
         }

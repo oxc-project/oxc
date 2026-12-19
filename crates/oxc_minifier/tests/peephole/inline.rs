@@ -1,9 +1,57 @@
 use oxc_span::SourceType;
 
 use crate::{
-    CompressOptions, CompressOptionsUnused, TreeShakeOptions, test_options,
+    CompressOptions, CompressOptionsUnused, TreeShakeOptions, default_options, run, test_options,
     test_options_source_type, test_same_options, test_same_options_source_type, test_smallest,
 };
+
+#[test]
+fn inline_fresh_object_property_reads() {
+    test_smallest(
+        r#"const profile = { title: "Products", domain: "Commerce", unit: "items", recordLabel: "order" };
+           const labels = { title: "Summary", unit: profile.unit, recordLabel: profile.recordLabel };
+           const formatter = new Intl.NumberFormat(
+             "en-US", labels.unit === "USD" ? { style: "currency", currency: "USD", maximumFractionDigits: 0 }
+               : labels.unit === "hours" ? { style: "unit", unit: "hours", maximumFractionDigits: 0 }
+               : { maximumFractionDigits: 0 });
+           export function render(n) {
+             return labels.title + ": " + formatter.format(n) + " " + labels.recordLabel;
+           }"#,
+        r#"const labels = { title: "Summary", unit: "items", recordLabel: "order" },
+               formatter = new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 });
+           export function render(n) {
+             return labels.title + ": " + formatter.format(n) + " " + labels.recordLabel;
+           }"#,
+    );
+    test_smallest(
+        "const o = { x: effect(), 'x': 2, other: effect() }; export const result = o['x'];",
+        "effect(), effect(); export const result = 2;",
+    );
+}
+
+#[test]
+fn do_not_inline_observable_object_property_reads() {
+    for (source, retained) in [
+        ("let o = { x: 1 }; o.x = 2; use(o.x);", "use(o.x)"),
+        ("let o = { x: 1 }; o.x++; use(o.x);", "use(o.x)"),
+        ("let o = { x: 1 }; delete (o.x); use(o.x);", "use(o.x)"),
+        ("let o = { x: 1 }; mutate(o); use(o.x);", "use(o.x)"),
+        ("let o = { x: 1 }; use(o.inherited, o.x);", "use(o.inherited, o.x)"),
+        ("let o = { x: 1 }; use(o[key()], o.x);", "use(o[key()], o.x)"),
+        ("let o = { x: 1, ...other }; use(o.x);", "use(o.x)"),
+        ("let o = { x: 1, [key()]: 2 }; use(o.x);", "use(o.x)"),
+        ("let o = { __proto__: other, x: 1 }; use(o.x);", "use(o.x)"),
+        ("let o = { get x() { return effect(); } }; use(o.x);", "return effect()"),
+        ("let o = { x: 1, set y(v) { effect(v); } }; use(o.x);", "}.x"),
+        ("let o = { x: 1, other }; (o.other)(); use(o.x);", "use(o.x)"),
+        ("let o = { x: 1 }; eval(source); use(o.x);", "use(o.x)"),
+        ("let o = { x: 1 }; export function read() { return o.x; }", "return o.x"),
+        ("use(o.x); let o = { x: 1 };", "use(o.x)"),
+    ] {
+        let output = run(source, SourceType::mjs(), Some(default_options()));
+        assert!(output.contains(retained), "Expected {retained} for {source}, got {output}");
+    }
+}
 
 #[test]
 fn inline_parameter_alias() {

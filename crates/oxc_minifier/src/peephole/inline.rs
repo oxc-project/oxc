@@ -4,6 +4,7 @@ use oxc_ecmascript::{
     constant_evaluation::{ConstantEvaluation, ConstantValue, DetermineValueType},
     side_effects::MayHaveSideEffects,
 };
+use oxc_str::JSStr;
 use oxc_syntax::{
     keyword::is_reserved_keyword,
     symbol::{SymbolFlags, SymbolId},
@@ -75,6 +76,77 @@ impl<'a> PeepholeOptimizations {
         let origin =
             Self::declarator_origin(decl, declaration_kind, is_straight_line, symbol_id, ctx);
         ctx.init_value(symbol_id, value, kind, falsy_init, implicit_undefined, origin);
+        if is_straight_line
+            && !is_var
+            && let Some(Expression::ObjectExpression(object)) = init
+        {
+            Self::init_object_properties(symbol_id, object, ctx);
+        }
+    }
+
+    fn init_object_properties(
+        symbol_id: SymbolId,
+        object: &ObjectExpression<'a>,
+        ctx: &mut TraverseCtx<'a>,
+    ) {
+        let symbols = &ctx.state.symbols;
+        if !symbols.object_bindings.contains(&symbol_id)
+            || symbols.is_implicitly_observable(symbol_id)
+            || symbols.references(symbol_id).has_writes()
+            || symbols.seen_references.has_bit(symbol_id.index())
+            || ctx.scoping().root_scope_flags().contains_direct_eval()
+        {
+            return;
+        }
+        let references = ctx.scoping().get_resolved_reference_ids(symbol_id);
+        if references.is_empty()
+            || references.iter().any(|id| !symbols.object_property_reads.contains_key(id))
+        {
+            return;
+        }
+        let mut properties = rustc_hash::FxHashMap::default();
+        for property in &object.properties {
+            let ObjectPropertyKind::ObjectProperty(property) = property else { return };
+            let name = match &property.key {
+                PropertyKey::StaticIdentifier(key) => key.name.as_js_str(),
+                PropertyKey::StaticStringLiteral(key) => key.value,
+                _ => return,
+            };
+            if name == "__proto__" {
+                return;
+            }
+            let value = (!property.value.may_have_side_effects(ctx))
+                .then(|| property.value.evaluate_value(ctx))
+                .flatten();
+            properties.insert(name, value);
+        }
+        // An inherited getter or a method call could expose the receiver, so
+        // every use must be a read of a known own data property.
+        if references.iter().all(|id| {
+            symbols.object_property_reads.get(id).is_some_and(|key| properties.contains_key(key))
+        }) {
+            ctx.state.symbols.object_properties.insert(symbol_id, properties);
+        }
+    }
+
+    pub(super) fn object_property_constant(
+        object: &IdentifierReference<'a>,
+        name: JSStr<'a>,
+        ctx: &TraverseCtx<'a>,
+    ) -> Option<ConstantValue<'a>> {
+        let reference_id = object.reference_id();
+        let reference = ctx.scoping().get_reference(reference_id);
+        let symbol_id = reference.symbol_id()?;
+        // A closure, including an exported function called through an import
+        // cycle, can run before a lexically earlier declaration initializes.
+        if reference.flags().is_member_write_target()
+            || ctx.state.reprocessing_statements
+            || ctx.scoping().symbol_scope_id(symbol_id) != ctx.current_scope_id()
+            || ctx.state.symbols.object_property_reads.get(&reference_id) != Some(&name)
+        {
+            return None;
+        }
+        ctx.state.symbols.object_properties.get(&symbol_id)?.get(&name)?.clone()
     }
 
     fn declarator_origin(
