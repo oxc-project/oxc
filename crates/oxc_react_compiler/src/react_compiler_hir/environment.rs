@@ -332,6 +332,12 @@ pub struct Environment<'a> {
     // and moved back out to `ProgramContext` after compiling the function.
     uid_table: Option<UidTable<'a>>,
     fallback_uid_known_names: Option<IdentHashSet<'a>>,
+
+    // Aggregated HIR feature bitflags across the top-level and all nested functions.
+    pub all_fn_features: HirFeatures,
+    pub nested_fn_features: HirFeatures,
+    // Set during `analyse_functions` if any nested function has a direct Mutate / MutateTransitive effect.
+    pub has_mutable_nested_fn: bool,
 }
 
 /// An outlined function entry, stored on Environment during compilation.
@@ -408,6 +414,9 @@ impl<'a> Environment<'a> {
             outlined_functions: Vec::new(),
             uid_table: None,
             fallback_uid_known_names: None,
+            all_fn_features: HirFeatures::EMPTY,
+            nested_fn_features: HirFeatures::EMPTY,
+            has_mutable_nested_fn: false,
         }
     }
 

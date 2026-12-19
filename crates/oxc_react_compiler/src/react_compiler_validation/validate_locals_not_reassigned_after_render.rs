@@ -18,7 +18,8 @@ use crate::diagnostics;
 use crate::react_compiler_hir::environment::Environment;
 use crate::react_compiler_hir::type_config::AliasingEffectConfig;
 use crate::react_compiler_hir::visitors::{
-    PlaceList, each_instruction_lvalue_ids, each_instruction_value_operand, each_terminal_operand,
+    IdentifierIdList, PlaceList, each_instruction_lvalue_ids, each_instruction_value_operand,
+    each_terminal_operand,
 };
 use crate::react_compiler_hir::{
     BlockId, Effect, FunctionId, HirFunction, Identifier, IdentifierId, IdentifierName,
@@ -96,7 +97,8 @@ pub fn validate_locals_not_reassigned_after_render(func: &HirFunction, env: &mut
 }
 
 /// Every reported reassignment starts at a context store or update inside a nested
-/// function. Without one, the analysis below cannot report anything, so it is skipped.
+/// function targeting a variable captured from an enclosing scope. Without one,
+/// the analysis below cannot report anything, so it is skipped.
 fn has_nested_context_store(
     func: &HirFunction,
     functions: &IndexSlice<FunctionId, [HirFunction]>,
@@ -111,11 +113,26 @@ fn has_nested_context_store(
         })
         .collect();
     while let Some(function_id) = pending.pop() {
-        for instr in &functions[function_id].instructions {
+        let inner = &functions[function_id];
+        let has_context = !inner.context.is_empty();
+        for instr in &inner.instructions {
             match &instr.value {
-                InstructionValue::StoreContext { .. }
-                | InstructionValue::PostfixUpdateContext { .. }
-                | InstructionValue::PrefixUpdateContext { .. } => return true,
+                InstructionValue::StoreContext { lvalue, .. } if has_context => {
+                    let target = lvalue.place.identifier;
+                    if inner.context.iter().any(|p| p.identifier == target) {
+                        return true;
+                    }
+                }
+                InstructionValue::PostfixUpdateContext { lvalue, value, .. }
+                | InstructionValue::PrefixUpdateContext { lvalue, value, .. }
+                    if has_context =>
+                {
+                    let lv = lvalue.identifier;
+                    let val = value.identifier;
+                    if inner.context.iter().any(|p| p.identifier == lv || p.identifier == val) {
+                        return true;
+                    }
+                }
                 InstructionValue::FunctionExpression { lowered_func, .. }
                 | InstructionValue::ObjectMethod { lowered_func, .. } => {
                     pending.push(lowered_func.func);
@@ -704,7 +721,7 @@ fn get_context_reassignment(
     let mut correlated_values = CorrelatedValues::default();
     let mut seeds: Vec<(IdentifierId, Place)> = Vec::new();
     let mut returning_seeds: Vec<(IdentifierId, Place)> = Vec::new();
-    let mut no_alias_calls: Vec<(InstructionId, Vec<IdentifierId>, ContextValues)> = Vec::new();
+    let mut no_alias_calls: Vec<(InstructionId, IdentifierIdList, ContextValues)> = Vec::new();
     let mut async_function_values = FxHashSet::default();
     let mut function_returns = FxHashMap::default();
     // Recursive results are computed once. They are needed again when an async

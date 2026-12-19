@@ -1,5 +1,5 @@
 use cow_utils::CowUtils;
-use rustc_hash::{FxHashMap, FxHashSet};
+use rustc_hash::FxHashMap;
 
 use oxc_diagnostics::OxcDiagnostic;
 use oxc_str::Ident;
@@ -16,15 +16,6 @@ pub fn validate_no_capitalized_calls(
     func: &HirFunction,
     env: &mut Environment,
 ) -> Result<(), OxcDiagnostic> {
-    // Build the allow list from global registry keys + config entries
-    let mut allow_list: FxHashSet<String> = env.globals().keys().map(str::to_owned).collect();
-    if let Some(config_entries) = &env.config.validate_no_capitalized_calls {
-        for entry in config_entries {
-            allow_list.insert(entry.clone());
-        }
-    }
-    let allow_pattern = env.config.validate_no_capitalized_calls_pattern.clone();
-
     let mut capital_load_globals: FxHashMap<IdentifierId, Ident> = FxHashMap::default();
     let mut capitalized_properties: FxHashMap<IdentifierId, (Ident, Option<Span>)> =
         FxHashMap::default();
@@ -38,12 +29,22 @@ pub fn validate_no_capitalized_calls(
             match value {
                 InstructionValue::LoadGlobal { binding, .. } => {
                     let name = binding.name();
-                    if !name.is_empty()
-                        && name.starts_with(|c: char| c.is_ascii_uppercase())
+                    let name_str = name.as_str();
+                    if !name_str.is_empty()
+                        && name_str.starts_with(|c: char| c.is_ascii_uppercase())
                         // We don't want to flag CONSTANTS()
-                        && name.as_str() != name.cow_to_uppercase()
-                        && !allow_list.contains(name.as_str())
-                        && !allow_pattern.as_ref().is_some_and(|pattern| pattern.is_match(name.as_str()))
+                        && name_str != name_str.cow_to_uppercase()
+                        && !env.globals().contains_key(name_str)
+                        && !env
+                            .config
+                            .validate_no_capitalized_calls
+                            .as_ref()
+                            .is_some_and(|entries| entries.iter().any(|e| e == name_str))
+                        && !env
+                            .config
+                            .validate_no_capitalized_calls_pattern
+                            .as_ref()
+                            .is_some_and(|pattern| pattern.is_match(name_str))
                     {
                         capital_load_globals.insert(lvalue_id, name);
                     }
