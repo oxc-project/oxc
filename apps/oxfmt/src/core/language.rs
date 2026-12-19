@@ -171,7 +171,7 @@ impl Language {
             Self::Html => Route::Native(NativeLanguage::Html(HtmlishVariant::Html)),
             Self::AngularHtml => Route::Native(NativeLanguage::Html(HtmlishVariant::Angular)),
             Self::Vue => Route::Native(NativeLanguage::Html(HtmlishVariant::Vue)),
-            Self::Svelte => Route::Prettier(PrettierLanguage::Svelte),
+            Self::Svelte => Route::Native(NativeLanguage::Html(HtmlishVariant::Svelte)),
             Self::Astro => Route::Native(NativeLanguage::Html(HtmlishVariant::Astro)),
             Self::Handlebars => Route::Prettier(PrettierLanguage::Glimmer),
             Self::Mdx => Route::Prettier(PrettierLanguage::Mdx),
@@ -200,9 +200,7 @@ mod tests {
     /// and the LSP ids that differ from embedded names or extensions.
     #[test]
     fn prettier_fences_and_lsp_ids() {
-        for (fence, parser) in
-            [("svelte", "svelte"), ("handlebars", "glimmer"), ("hbs", "glimmer"), ("mdx", "mdx")]
-        {
+        for (fence, parser) in [("handlebars", "glimmer"), ("hbs", "glimmer"), ("mdx", "mdx")] {
             let Some(Route::Prettier(language)) =
                 Language::from_embedded(fence).map(Language::route)
             else {

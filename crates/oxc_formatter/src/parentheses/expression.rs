@@ -219,8 +219,13 @@ impl NeedsParentheses<'_> for AstNode<'_, '_, BigIntLiteral<'_>> {
 
 impl NeedsParentheses<'_> for AstNode<'_, '_, RegExpLiteral<'_>> {
     #[inline]
-    fn needs_parentheses(&self, _f: &JsFormatter<'_, '_>) -> bool {
-        false
+    fn needs_parentheses(&self, f: &JsFormatter<'_, '_>) -> bool {
+        // An embedded expression's root, starting it where its host reads a `/` (`ExpressionRoot::regex_start_in_parens`);
+        // a comment before it starts the code instead (`{/* c */ /a/}`, a JSDoc cast's own parens)
+        f.context().expression_root().is_some_and(|root| root.regex_start_in_parens)
+            && f.comments().all_comments_before(self.span().start).is_empty()
+            && leftmost_container(self.span(), self.parent(), f)
+                .is_some_and(|(node, _)| f.context().is_embedded_root(node))
     }
 }
 
@@ -711,6 +716,12 @@ impl NeedsParentheses<'_> for AstNode<'_, '_, SequenceExpression<'_>> {
             | AstNodes::ArrowFunctionExpression(_)
             // There's a precedence for writing `x++, y++`
             | AstNodes::ForStatement(_) => false,
+            // An embedded root whose host reads its values (`ExpressionRoot::sequence_in_no_parens`)
+            parent if f.context().is_embedded_root(parent) => {
+                !f.context()
+                    .expression_root()
+                    .is_some_and(|root| root.sequence == crate::HostSequence::Values)
+            }
             _ => true,
         }
     }

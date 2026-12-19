@@ -425,7 +425,8 @@ pub fn write_branch<'a>(
 }
 
 /// Writes a block's head, `open` then `content` then its `}`: it breaks at its delimiters first, as a hug does,
-/// the content on lines of its own (`{#if⏎  a &&⏎  b⏎}`), so the `}` parts it from the branch's content.
+/// the content on lines of its own (`{#if⏎  a &&⏎  b⏎}`), so the `}` parts it from the branch's content
+/// (apps/oxfmt/DIVERGENCES.md#svelte-block-head-breaks).
 fn write_head<'a>(
     f: &mut HtmlishFormatter<'_, 'a>,
     open: &'static str,

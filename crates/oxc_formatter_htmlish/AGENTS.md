@@ -121,7 +121,8 @@ How a Vue / Angular `{{ }}`, an Astro `{}` and a Svelte `{}` among children lay 
     one of no code lays out as JSX's empty container and a spread as its `...` then its code, in a hug too;
     elsewhere its code lays out as a JSX container's, in every mode (rule 5 of "What Astro reads"), its code breaking before a word glued after it as JSX's does (`{a +⏎  b}W`).
     After `<pre>`'s line break kept as written (rule 1 of "What Astro reads"), the content lays out from the root, as that line starts there.
-    A Svelte one in a hug does the same as Astro's, its marker's space the line break (`{@html⏎  a⏎}`), and elsewhere lays out as a JSX container's.
+    A Svelte one in a hug does the same as Astro's, its marker's space the line break (`{@html⏎  a⏎}`), and elsewhere lays out as a JSX container's
+    (apps/oxfmt/DIVERGENCES.md#svelte-expression-code-as-js).
   - C, the `>` a hug lends to what is glued after it: while the hug is flat, any element's separator; once it breaks, a line break goes there only where what follows,
     with what is glued to it, cannot start on the line (DIVERGENCES.md#hug-lent-closing-end). A hug that is a last child lends it to its parent's end tag, as any last child does.
 - Prettier `main` hugs a `{{ }}` with glued text too (`<span>{{ x }}:</span>`, prettier/prettier#20521): followed once released.

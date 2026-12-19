@@ -38,7 +38,9 @@ impl<'a> Document<'a> {
     }
 
     /// Consumes the document and returns its elements and sorted Tailwind CSS classes.
-    pub fn into_elements_and_tailwind_classes(self) -> (&'a [FormatElement<'a>], Vec<String>) {
+    pub(crate) fn into_elements_and_tailwind_classes(
+        self,
+    ) -> (&'a [FormatElement<'a>], Vec<String>) {
         (self.elements, self.sorted_tailwind_classes)
     }
 

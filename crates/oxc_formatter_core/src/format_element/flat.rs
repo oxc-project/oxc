@@ -373,8 +373,6 @@ enum Walk {
 ///   the difference is the content that is never printed (the variants not chosen, the content left out).
 /// - A measurement notes the mode of every group with an id it walks into, for the conditional content that reads it:
 ///   a group with one in it is measured element by element, not skipped (`FitsMeasurer::skip_flat_group`).
-/// - The IR converted to a Prettier Doc (`Formatted::into_final_document`) needs no walk either:
-///   each element that expands a group converts to a `break-parent`, which Prettier propagates itself.
 /// - Compare instruction counts (as CodSpeed does), not wall time.
 #[derive(Debug, Default)]
 pub struct Analyzer<'a> {

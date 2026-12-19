@@ -587,6 +587,11 @@ The shapes, each pinned by its fixture:
 - Why: style-hold (oxc#25841)
 - Pin: `tests/fixtures/ts/union/annotation-flat-retry.ts`, `tests/fixtures/ts/union/alias-flat-retry.ts`
 - Conformance:
+  - `externals/appwrite-console/cardGrid.svelte`
+  - `externals/appwrite-console/drop.svelte`
+  - `externals/appwrite-console/estimatedCard.svelte`
+  - `externals/astrowind/components/common/Metadata.astro`
+  - `externals/astrowind/pages/[...blog]/index.astro`
   - `externals/ng-zorro-antd/components/button/button.component.ts`
   - `externals/ng-zorro-antd/components/cdk/overflow/overflow-container.component.ts`
   - `externals/ng-zorro-antd/components/date-picker/date-picker.component.ts`
@@ -607,8 +612,6 @@ The shapes, each pinned by its fixture:
   - `externals/ng-zorro-antd/components/time-picker/time-picker-panel.component.ts`
   - `externals/ng-zorro-antd/components/tree-select/tree-select.component.ts`
   - `externals/ng-zorro-antd/components/upload/upload.component.ts`
-  - `externals/astrowind/components/common/Metadata.astro`
-  - `externals/astrowind/pages/[...blog]/index.astro`
   - `externals/prettier/typescript/union/consistent-with-flow/81-characters.ts`
   - `externals/prettier/typescript/union/union-parens.ts` (the `as (string | undefined)[]` cast)
   - `externals/vue-vben-admin/@core/ui-kit/shadcn-ui/src/components/render-content/render-content.vue`
@@ -620,8 +623,8 @@ The shapes, each pinned by its fixture:
   - `externals/webawesome/color-picker/color-picker.ts`
   - `externals/webawesome/copy-button/copy-button.ts`
   - `externals/webawesome/details/details.ts`
-  - `externals/webawesome/dropdown/dropdown.ts`
   - `externals/webawesome/dropdown-item/dropdown-item.ts`
+  - `externals/webawesome/dropdown/dropdown.ts`
   - `externals/webawesome/format-number/format-number.ts`
   - `externals/webawesome/icon/icon.ts`
   - `externals/webawesome/input/input.ts`
@@ -629,8 +632,8 @@ The shapes, each pinned by its fixture:
   - `externals/webawesome/page/page.ts`
   - `externals/webawesome/popup/popup.ts`
   - `externals/webawesome/qr-code/qr-code.ts`
-  - `externals/webawesome/radio/radio.ts`
   - `externals/webawesome/radio-group/radio-group.ts`
+  - `externals/webawesome/radio/radio.ts`
   - `externals/webawesome/rating/rating.ts`
   - `externals/webawesome/select/select.ts`
   - `externals/webawesome/slider/slider.ts`
