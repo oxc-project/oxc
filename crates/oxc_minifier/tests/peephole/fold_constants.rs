@@ -1464,7 +1464,7 @@ fn test_long_mixed_string_addition_chain_does_not_blow_up_arena() {
         } else {
             Compressor::new(&allocator).build(&mut program, default_options());
         }
-        assert!(allocator.used_bytes() < 16 * 1024 * 1024);
+        assert!(allocator.used_bytes() < 1024 * 1024);
         assert!(Codegen::new().build(&program).code.contains("part"));
     }
 }
