@@ -1,5 +1,6 @@
 use std::mem;
 
+use oxc_data_structures::box_macros::{boxed_array, boxed_slice};
 use oxc_simd::{Cpu, DynCpu, cpu_multiversion, cpu_version};
 use oxc_span::Span;
 
@@ -23,17 +24,17 @@ use crate::pipeline::{
 };
 
 pub struct Lexer {
-    token_start: Vec<u64>,
-    word: Vec<u64>,
-    keyword_initial: Vec<u64>,
-    op_char: Vec<u64>,
-    digit: Vec<u64>,
-    dot: Vec<u64>,
-    misc: Vec<u64>,
-    kinds: Vec<u8>,
-    kw_candidates: Vec<u32>,
-    events: Vec<u32>,
+    token_start: Box<[u64]>,
+    word: Box<[u64]>,
+    keyword_initial: Box<[u64]>,
+    op_char: Box<[u64]>,
+    digit: Box<[u64]>,
+    dot: Box<[u64]>,
+    misc: Box<[u64]>,
+    kinds: Box<[u8]>,
     block_capacity: usize,
+    kw_candidates: Box<[u32; BATCH_SLOTS]>,
+    events: Box<[u32; BATCH_SLOTS]>,
     stage_pos: Box<[u32; STAGE_CAP]>,
     stage_kind: Box<[u8; STAGE_CAP]>,
     pub(super) state: LexState,
@@ -66,19 +67,19 @@ impl Lexer {
     #[inline]
     pub(crate) fn new_with_cpu(cpu: DynCpu) -> Lexer {
         Lexer {
-            token_start: Vec::new(),
-            word: Vec::new(),
-            keyword_initial: Vec::new(),
-            op_char: Vec::new(),
-            digit: Vec::new(),
-            dot: Vec::new(),
-            misc: Vec::new(),
-            kinds: Vec::new(),
-            kw_candidates: Vec::new(),
-            events: Vec::new(),
+            token_start: Box::default(),
+            word: Box::default(),
+            keyword_initial: Box::default(),
+            op_char: Box::default(),
+            digit: Box::default(),
+            dot: Box::default(),
+            misc: Box::default(),
+            kinds: Box::default(),
             block_capacity: 0,
-            stage_pos: Box::new([0; STAGE_CAP]),
-            stage_kind: Box::new([0; STAGE_CAP]),
+            kw_candidates: boxed_array![0; BATCH_SLOTS],
+            events: boxed_array![0; BATCH_SLOTS],
+            stage_pos: boxed_array![0; STAGE_CAP],
+            stage_kind: boxed_array![0; STAGE_CAP],
             state: LexState::default(),
             cpu,
         }
@@ -173,10 +174,6 @@ impl Lexer {
         if self.block_capacity < blocks {
             self.grow_blocks(blocks);
         }
-
-        if self.kw_candidates.is_empty() {
-            self.init_batches();
-        }
     }
 
     /// Replace the plane buffers with zeroed ones holding at least `blocks` blocks.
@@ -199,34 +196,25 @@ impl Lexer {
         // Free all old scratch buffers before allocating new ones, rather than reallocating.
         // Their contents are stale, so copying them would be wasted work, and the allocator
         // can reuse their space (in wasm linear memory, dlmalloc can coalesce them).
-        self.token_start = Vec::new();
-        self.word = Vec::new();
-        self.keyword_initial = Vec::new();
-        self.op_char = Vec::new();
-        self.digit = Vec::new();
-        self.dot = Vec::new();
-        self.misc = Vec::new();
-        self.kinds = Vec::new();
+        self.token_start = Box::default();
+        self.word = Box::default();
+        self.keyword_initial = Box::default();
+        self.op_char = Box::default();
+        self.digit = Box::default();
+        self.dot = Box::default();
+        self.misc = Box::default();
+        self.kinds = Box::default();
 
-        self.token_start = vec![0; new_blocks];
-        self.word = vec![0; new_blocks];
-        self.keyword_initial = vec![0; new_blocks];
-        self.op_char = vec![0; new_blocks];
-        self.digit = vec![0; new_blocks];
-        self.dot = vec![0; new_blocks];
-        self.misc = vec![0; new_blocks];
-        self.kinds = vec![0; new_blocks * 64];
+        self.token_start = boxed_slice![0; new_blocks];
+        self.word = boxed_slice![0; new_blocks];
+        self.keyword_initial = boxed_slice![0; new_blocks];
+        self.op_char = boxed_slice![0; new_blocks];
+        self.digit = boxed_slice![0; new_blocks];
+        self.dot = boxed_slice![0; new_blocks];
+        self.misc = boxed_slice![0; new_blocks];
+        self.kinds = boxed_slice![0; new_blocks * 64];
 
         self.block_capacity = new_blocks;
-    }
-
-    /// Allocate the zeroed keyword candidate and event buffers.
-    #[cpu_version(Generic)]
-    #[cold]
-    #[inline(never)]
-    fn init_batches(&mut self) {
-        self.kw_candidates = vec![0; BATCH_SLOTS];
-        self.events = vec![0; BATCH_SLOTS];
     }
 }
 
