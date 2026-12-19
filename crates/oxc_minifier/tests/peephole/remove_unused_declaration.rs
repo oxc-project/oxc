@@ -493,8 +493,8 @@ fn remove_recursive_functions_through_nested_scope_kinds() {
 #[test]
 fn keep_recursive_functions_referenced_outside_registered_functions() {
     test_smallest(
-        "function a() { b() } function b() { a() } use(() => a, function () { b() }, class { m() { a() } });",
-        "function a() {\n\tb();\n}\nfunction b() {\n\ta();\n}\nuse(() => a, function() {\n\tb();\n}, class {\n\tm() {\n\t\ta();\n\t}\n});",
+        "function a() { b(this) } function b() { a(this) } use(() => a, function () { b() }, class { m() { a() } });",
+        "function a() {\n\tb(this);\n}\nfunction b() {\n\ta(this);\n}\nuse(() => a, function() {\n\tb();\n}, class {\n\tm() {\n\t\ta();\n\t}\n});",
     );
 }
 

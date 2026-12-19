@@ -2,7 +2,9 @@ mod convert_to_dotted_properties;
 mod fold_constants;
 mod iife;
 mod inline;
+mod inline_call;
 mod inline_function;
+mod inline_multi_use;
 mod inline_object;
 mod minimize_binary_expression;
 mod minimize_conditional_expression;
@@ -21,7 +23,9 @@ mod remove_dead_code;
 mod remove_unused_declaration;
 mod remove_unused_expression;
 mod remove_unused_private_members;
+mod rename_bindings;
 mod replace_known_methods;
+mod splice_iife;
 mod substitute_alternate_syntax;
 
 use oxc_syntax::{scope::ScopeId, symbol::SymbolId};
@@ -35,6 +39,7 @@ use oxc_span::GetSpan;
 use crate::{Traverse, TraverseCtx, state::BodyFrame};
 
 pub use self::inline_function::PlacementBindings;
+pub use self::inline_multi_use::inline_multi_use_functions;
 pub use self::inline_object::ObjectReads;
 use self::minimize_statements::Jump;
 pub use self::normalize::{Normalize, NormalizeOptions};
@@ -453,6 +458,9 @@ impl<'a> Traverse<'a> for PeepholeOptimizations {
         // Statement-list rewrites can revisit a statement after later declarators were
         // traversed, so the in-order initialization proof must stay conservative here.
         let was_reprocessing = std::mem::replace(&mut ctx.state.reprocessing_statements, true);
+        if !ctx.is_tree_shake_only() {
+            Self::splice_iifes_in_declarations(stmts, ctx);
+        }
         Self::inline_single_use_declarations(stmts, ctx);
         Self::minimize_statements(stmts, ctx);
         ctx.state.reprocessing_statements = was_reprocessing;
@@ -543,12 +551,7 @@ impl<'a> Traverse<'a> for PeepholeOptimizations {
                 _ => {}
             }
             Self::try_fold_expression_stmt(stmt, ctx);
-            if let Statement::ExpressionStatement(expression) = stmt
-                && let Expression::CallExpression(call) = &mut expression.expression
-                && let Some(block) = Self::take_iife_block(call, ctx.current_scope_id(), ctx)
-            {
-                ctx.replace_statement(stmt, block);
-            }
+            Self::splice_iifes_in_statement(stmt, ctx);
         }
 
         // Maintain the per-body declarative-prelude flag used by

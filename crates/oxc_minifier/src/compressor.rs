@@ -103,7 +103,14 @@ impl<'a> Compressor<'a> {
         program: &mut Program<'a>,
         ctx: &mut ReusableTraverseCtx<'a>,
     ) -> u8 {
+        // Each pass could remove just one function from a long chain.
+        const MAX_PASSES: u8 = 50;
         let mut iteration = 0u8;
+        // A pass can only remove a function or variable once, so passes that do don't count
+        // towards the limit that stops transforms from undoing each other.
+        let mut passes_without_removal = 0u8;
+        // Most functions have their final shape after the first pass. Inlining can expose more.
+        let mut inline_functions = true;
         // Consume the drops Normalize recorded (`void x` -> `void 0`,
         // drop_console), so pass 1 already observes the pruned reference
         // counts and Normalize's drops cost no extra peephole pass. Normalize
@@ -113,7 +120,7 @@ impl<'a> Compressor<'a> {
         // unconditionally and consumes any newly dead functions.
         compression_pass::finish_normalize_pass(program, ctx.get_mut());
         loop {
-            let outcome = compression_pass::run_peephole_pass(program, ctx);
+            let outcome = compression_pass::run_peephole_pass(program, ctx, inline_functions);
             if !outcome.needs_another_pass {
                 break;
             }
@@ -121,11 +128,16 @@ impl<'a> Compressor<'a> {
                 if iteration >= max {
                     break;
                 }
-            } else if iteration > 10 {
+            } else if iteration >= MAX_PASSES {
+                break;
+            } else if passes_without_removal > 10 {
                 debug_assert!(false, "Ran loop more than 10 times.");
                 break;
             }
-            iteration += 1;
+            iteration = iteration.saturating_add(1);
+            inline_functions = outcome.removed_functions;
+            passes_without_removal =
+                if outcome.removed_functions { 0 } else { passes_without_removal + 1 };
         }
         ctx.get_mut().state.apply_comment_moves(&program.comments);
         iteration

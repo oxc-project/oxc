@@ -3,17 +3,26 @@ use oxc_ast::ast::*;
 use oxc_semantic::{Scoping, SymbolId};
 use oxc_syntax::scope::ScopeId;
 
-use crate::TraverseCtx;
+use crate::{TraverseCtx, symbol_state::SymbolState};
 
+/// Decides which function bodies a pass has to visit. All sets contain scopes of functions, or the
+/// root. See `docs/CORRECTNESS.md` for the rules.
 pub struct Revisit<'a> {
+    /// The functions changed by this pass, including what closures in them can depend on.
     changes: BitSet<'a>,
+    /// The functions changed by this pass in a way that doesn't matter to closures in them.
     local: BitSet<'a>,
+    /// `changes` of the previous pass.
     dirty: BitSet<'a>,
+    /// The functions on the way to one that the previous pass changed, and those functions.
     ancestors: BitSet<'a>,
+    /// The functions skipped by this pass.
     skipped_scopes: BitSet<'a>,
     has_skips: bool,
     first: bool,
+    /// Whether this pass visits everything.
     full: bool,
+    /// The statements of the body being skipped.
     pub(crate) skipped: Option<ArenaVec<'a, Statement<'a>>>,
 }
 
@@ -41,13 +50,12 @@ impl<'a> Revisit<'a> {
     }
 
     pub(crate) fn mark(&mut self, scope: ScopeId) {
-        if !self.first {
-            self.changes.set_bit(if scope.index() < self.changes.capacity() {
-                scope.index()
-            } else {
-                0
-            });
-        }
+        // A scope that is newer than the sets stands for everything.
+        self.changes.set_bit(if scope.index() < self.changes.capacity() {
+            scope.index()
+        } else {
+            0
+        });
     }
 
     pub(crate) fn mark_local(&mut self, scope: ScopeId) {
@@ -58,23 +66,27 @@ impl<'a> Revisit<'a> {
         }
     }
 
-    pub(crate) fn finish(&mut self, scoping: &Scoping, symbols: &BitSet<'_>, global: bool) {
+    pub(crate) fn finish(&mut self, scoping: &Scoping, symbols: &SymbolState<'_>, global: bool) {
         let root = scoping.root_scope_id();
-        self.full = std::mem::take(&mut self.first) || global;
+        let owner = |index: usize| {
+            function_around(scoping, scoping.symbol_scope_id(SymbolId::from_usize(index)))
+        };
+        // Only calls depend on what is known about a function.
+        for index in symbols.summarized_functions.ones() {
+            for call in scoping.get_resolved_references(SymbolId::from_usize(index)) {
+                self.mark_local(function_around(scoping, call.scope_id()));
+            }
+        }
+        for index in symbols.symbols_to_revisit.ones() {
+            // Without references, only the declaration is left to remove.
+            if symbols.usage(SymbolId::from_usize(index)).live_references() == 0 {
+                self.mark_local(owner(index));
+            } else {
+                self.mark(owner(index));
+            }
+        }
+        self.full = std::mem::take(&mut self.first) || global || self.changes.has_bit(root.index());
         if self.full {
-            return;
-        }
-        for index in symbols.ones() {
-            let symbol = SymbolId::from_usize(index);
-            let scope = scoping.symbol_scope_id(symbol);
-            let owner = scoping
-                .scope_ancestors(scope)
-                .find(|&scope| scoping.scope_flags(scope).is_function())
-                .unwrap_or(root);
-            self.mark(owner);
-        }
-        if self.changes.has_bit(root.index()) {
-            self.full = true;
             return;
         }
         std::mem::swap(&mut self.dirty, &mut self.changes);
@@ -92,6 +104,14 @@ impl<'a> Revisit<'a> {
     }
 }
 
+/// The innermost function that contains `scope`, or the root.
+fn function_around(scoping: &Scoping, scope: ScopeId) -> ScopeId {
+    let mut scopes = scoping.scope_ancestors(scope);
+    scopes
+        .find(|&scope| scoping.scope_flags(scope).is_function())
+        .unwrap_or_else(|| scoping.root_scope_id())
+}
+
 pub fn has_seen_reference(ctx: &TraverseCtx<'_>, symbol: SymbolId) -> bool {
     let revisit = &ctx.state.revisit;
     ctx.state.symbols.seen_references.has_bit(symbol.index())
@@ -107,7 +127,6 @@ pub fn skip_settled_body<'a>(body: &mut FunctionBody<'a>, ctx: &mut TraverseCtx<
     let revisit = &ctx.state.revisit;
     let scope = ctx.current_scope_id();
     if revisit.full
-        || ctx.state.symbols.summaries_changed
         || scope.index() >= revisit.ancestors.capacity()
         || revisit.ancestors.has_bit(scope.index())
         || ctx.is_tree_shake_only()

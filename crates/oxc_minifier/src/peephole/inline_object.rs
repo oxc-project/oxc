@@ -132,7 +132,8 @@ impl<'a> ObjectReads<'a> {
     pub(super) fn finish_pass(ctx: &mut TraverseCtx<'a>) {
         let scoping = ctx.scoping.scoping();
         let mut revisit = false;
-        ctx.state.symbols.object_reads.retain(|&symbol_id, object| {
+        let symbols = &mut ctx.state.symbols;
+        symbols.object_reads.retain(|&symbol_id, object| {
             let references = scoping.get_resolved_reference_ids(symbol_id).len();
             if references == 0 {
                 return false;
@@ -144,6 +145,8 @@ impl<'a> ObjectReads<'a> {
             if object.references == references {
                 revisit |= literal;
                 object.state = ReadState::Ready;
+                // The next pass has to visit every read, also if it only runs for another reason.
+                symbols.symbols_to_revisit.set_bit(symbol_id.index());
             } else {
                 object.reset(ReadState::Collecting { literal });
             }

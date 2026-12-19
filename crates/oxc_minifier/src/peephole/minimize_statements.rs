@@ -1,13 +1,14 @@
 use std::{iter, ops::ControlFlow};
 
-use oxc_allocator::{ArenaBox, ArenaVec, BitSet, GetAllocator, TakeIn};
+use oxc_allocator::{ArenaBox, ArenaHashMap, ArenaVec, BitSet, GetAllocator, TakeIn};
 use oxc_ast::ast::*;
-use oxc_ast_visit::{VisitJs, walk_js};
+use oxc_ast_visit::{VisitJs, VisitJsMut, walk_js};
 use oxc_ecmascript::{
+    BoundNames,
     constant_evaluation::{ConstantEvaluation, DetermineValueType, IsLiteralValue, ValueType},
     side_effects::MayHaveSideEffects,
 };
-use oxc_semantic::{ScopeFlags, SymbolId};
+use oxc_semantic::{ScopeFlags, ScopeId, SymbolId};
 use oxc_span::{ContentEq, GetSpan, GetSpanMut, SPAN};
 
 use crate::{
@@ -15,7 +16,10 @@ use crate::{
     symbol_value::ValueOrigin,
 };
 
-use super::PeepholeOptimizations;
+use super::{
+    PeepholeOptimizations, inline_function::collect_nested_annex_b_functions,
+    rename_bindings::BindingRenamer,
+};
 
 type StatementIter<'a> = <ArenaVec<'a, Statement<'a>> as IntoIterator>::IntoIter;
 
@@ -107,10 +111,13 @@ impl<'a> PeepholeOptimizations {
         let mut is_control_flow_dead = false;
         let mut keep_var = KeepVar::new();
         let mut identity_drops = 0u32;
+        // An export can name a declaration that is never reached.
+        let is_module_root = ctx.source_type().is_module() && ctx.parent().is_program();
         while let Some(stmt) = old_stmts.next() {
             if is_control_flow_dead
                 && !stmt.is_module_declaration()
                 && !matches!(stmt.as_declaration(), Some(Declaration::FunctionDeclaration(_)))
+                && (!is_module_root || !Self::statement_cares_about_scope(&stmt))
             {
                 // Harvest any `var` bindings so they re-emit at the end of
                 // the block (see `keep_var.get_variable_declaration_statement`
@@ -566,7 +573,7 @@ impl<'a> PeepholeOptimizations {
                     ctx.state.move_comments(var_decl.node_id(), first.node_id());
                 }
                 prev_var_decl.declarations.append(&mut var_decl.declarations);
-                ctx.notice_change();
+                ctx.state.record_local_ast_change();
             } else {
                 result.push(Statement::VariableDeclaration(var_decl));
             }
@@ -577,7 +584,7 @@ impl<'a> PeepholeOptimizations {
         if let Some(Statement::VariableDeclaration(prev_var_decl)) = result.last()
             && kind == prev_var_decl.kind
         {
-            ctx.notice_change();
+            ctx.state.record_local_ast_change();
         }
         let mut original_id = Some(var_decl.node_id());
         let VariableDeclaration { span, declarations, declare, .. } = var_decl.unbox();
@@ -670,7 +677,7 @@ impl<'a> PeepholeOptimizations {
                 && !Self::is_single_use_function_call(&prev.expression, ctx)
             {
                 result[end - 1..].rotate_left(1);
-                ctx.notice_change();
+                ctx.state.record_local_ast_change();
             }
         }
 
@@ -975,10 +982,16 @@ impl<'a> PeepholeOptimizations {
                     };
                     let span = if body.is_empty() { SPAN } else { body[0].span() };
                     Self::minimize_statements(&mut body, ctx);
-                    let alternate = if body.len() == 1 {
+                    // A block in it could have been merged into it.
+                    let has_lexical = body.iter().any(Self::statement_cares_about_scope);
+                    let alternate = if body.len() == 1 && !has_lexical {
                         body.remove(0)
                     } else {
-                        let scope_id = ctx.create_child_scope_of_current(ScopeFlags::empty());
+                        let scope_id =
+                            ctx.insert_scope_below_statements(&body, ScopeFlags::empty());
+                        if has_lexical {
+                            Self::move_lexical_bindings(&body, scope_id, ctx);
+                        }
                         Statement::new_block_statement_with_scope_id(span, body, scope_id, ctx)
                     };
 
@@ -1530,15 +1543,83 @@ impl<'a> PeepholeOptimizations {
     /// `appendIfOrLabelBodyPreservingScope`: <https://github.com/evanw/esbuild/blob/v0.24.2/internal/js_parser/js_parser.go#L9839>
     fn handle_block(
         result: &mut ArenaVec<'a, Statement<'a>>,
-        block_stmt: ArenaBox<'a, BlockStatement<'a>>,
+        mut block_stmt: ArenaBox<'a, BlockStatement<'a>>,
         ctx: &mut TraverseCtx<'a>,
     ) {
-        let keep_block = block_stmt.body.iter().any(Self::statement_cares_about_scope);
-        if keep_block {
+        let cares_about_scope = block_stmt.body.iter().any(Self::statement_cares_about_scope);
+        if cares_about_scope && !Self::move_block_bindings_to_parent(&mut block_stmt, ctx) {
             result.push(Statement::BlockStatement(block_stmt));
         } else {
             result.append(&mut block_stmt.unbox().body);
             ctx.notice_change();
+        }
+    }
+
+    /// Make the variables of a block belong to the list that contains it, under another name if
+    /// that would capture something. Returns `false` if the block has to stay.
+    fn move_block_bindings_to_parent(
+        block: &mut BlockStatement<'a>,
+        ctx: &mut TraverseCtx<'a>,
+    ) -> bool {
+        // The cases of a `switch` share a scope but don't all run.
+        if ctx.is_tree_shake_only()
+            || Self::is_script_root_scope(ctx)
+            || ctx.parent().is_switch_case()
+            || ctx.current_scope_flags().contains_direct_eval()
+            || ctx.options().keep_names.any()
+        {
+            return false;
+        }
+        let mut symbols = ArenaVec::new_in(ctx);
+        for stmt in &block.body {
+            match stmt {
+                Statement::VariableDeclaration(declaration)
+                    if matches!(
+                        declaration.kind,
+                        VariableDeclarationKind::Let | VariableDeclarationKind::Const
+                    ) =>
+                {
+                    declaration.bound_names(&mut |id| symbols.push((id.symbol_id(), id.name)));
+                }
+                stmt if Self::statement_cares_about_scope(stmt) => return false,
+                _ => {}
+            }
+        }
+        // A `let` keeps a sloppy function in a nested block from having the same name outside of it.
+        if !ctx.current_scope_flags().is_strict_mode() {
+            let functions = collect_nested_annex_b_functions(&block.body);
+            if symbols.iter().any(|(_, name)| functions.contains(name)) {
+                return false;
+            }
+        }
+        let scope_id = ctx.current_scope_id();
+        let mut names = ArenaHashMap::new_in(ctx.allocator());
+        for (symbol_id, name) in symbols {
+            if ctx.is_name_taken(scope_id, name) {
+                names.insert(symbol_id, ctx.rename_local_binding(symbol_id));
+            }
+            ctx.move_binding(symbol_id, scope_id);
+        }
+        if !names.is_empty() {
+            BindingRenamer { names: &names, ctx }.visit_statements(&mut block.body);
+        }
+        true
+    }
+
+    /// Make the lexical variables declared directly in `stmts` belong to `scope_id`.
+    fn move_lexical_bindings(
+        stmts: &[Statement<'a>],
+        scope_id: ScopeId,
+        ctx: &mut TraverseCtx<'a>,
+    ) {
+        for stmt in stmts {
+            if let Statement::VariableDeclaration(declaration) = stmt
+                && declaration.kind.is_lexical()
+            {
+                declaration.bound_names(&mut |id| {
+                    ctx.move_binding(id.symbol_id(), scope_id);
+                });
+            }
         }
     }
 

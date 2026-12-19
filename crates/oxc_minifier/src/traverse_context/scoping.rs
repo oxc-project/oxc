@@ -132,6 +132,8 @@ impl TraverseScoping {
     ) -> ScopeId {
         let mut collector = ChildScopeCollector::new();
         collector.visit_statements(stmts);
+        // The statements could contain a direct `eval` if the current scope does.
+        let flags = flags | (self.current_scope_flags() & ScopeFlags::DirectEval);
         // Create new scope as child of parent
         let new_scope_id = self.create_child_scope(self.current_scope_id, flags);
 

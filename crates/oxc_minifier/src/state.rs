@@ -157,6 +157,14 @@ pub struct MinifierState<'a> {
     pub(crate) placement_function_scopes: ArenaVec<'a, ScopeId>,
     pub(crate) placement_bindings: Option<PlacementBindings<'a>>,
 
+    /// Functions with several callers and a body that may be worth copying to each of them.
+    /// Recorded by each peephole traversal, and taken by `inline_multi_use_functions` after it.
+    pub(crate) multi_use_functions: ArenaVec<'a, SymbolId>,
+
+    /// Where the function declarations with a `/** @noinline */` comment and the calls with a
+    /// `/* @__NOINLINE__ */` comment start.
+    noinline_annotations: FxHashSet<u32>,
+
     /// Scratch set of live references for the semantic oracle (see
     /// `crate::semantic_oracle`), grown alongside `PassChanges::removed_references`.
     #[cfg(debug_assertions)]
@@ -190,6 +198,8 @@ impl<'a> MinifierState<'a> {
             dirty_statement_scratch: ArenaVec::new_in(&allocator),
             placement_function_scopes: ArenaVec::new_in(&allocator),
             placement_bindings: None,
+            multi_use_functions: ArenaVec::new_in(&allocator),
+            noinline_annotations: Self::find_noinline_annotations(program),
             #[cfg(debug_assertions)]
             oracle_live_references: BitSet::new_in(scoping.references_len(), allocator),
             #[cfg(debug_assertions)]
@@ -211,6 +221,23 @@ impl<'a> MinifierState<'a> {
 
     pub(crate) fn options(&self) -> &CompressOptions {
         &self.config.options
+    }
+
+    fn find_noinline_annotations(program: &Program<'a>) -> FxHashSet<u32> {
+        let is_noinline = |comment: &&Comment| {
+            if comment.is_jsdoc() {
+                let text = comment.content_span().source_text(program.source_text);
+                text.split_ascii_whitespace().any(|word| word == "@noinline")
+            } else {
+                comment.is_no_inline_annotation()
+            }
+        };
+        program.comments.iter().filter(is_noinline).map(|comment| comment.attached_to).collect()
+    }
+
+    /// Whether a comment asks to keep the function declaration or call with this span.
+    pub(crate) fn is_noinline(&self, span: Span) -> bool {
+        self.noinline_annotations.contains(&span.start)
     }
 
     pub(crate) fn move_comments(&mut self, from: NodeId, to: NodeId) {
@@ -257,19 +284,25 @@ impl<'a> MinifierState<'a> {
     /// transforms without changing the AST, resolved references, or direct-eval
     /// scope flags.
     pub(crate) fn request_revisit(&mut self) {
-        self.revisit.mark(self.body_frames.last().scope_id);
         self.pass_changes.revisit_requested = true;
     }
 
     /// Record an AST change and schedule the traversal needed to consume it.
     /// Typed mutation helpers use this as their AST-change entry point.
     pub(crate) fn record_ast_change(&mut self) {
+        self.revisit.mark(self.body_frames.last().scope_id);
         self.request_revisit();
     }
 
-    pub(crate) fn record_statement_join(&mut self) {
+    pub(crate) fn is_revisit_requested(&self) -> bool {
+        self.pass_changes.revisit_requested
+    }
+
+    /// Like [`Self::record_ast_change`], for a change that tells closures nothing new, so that the
+    /// next pass can skip them.
+    pub(crate) fn record_local_ast_change(&mut self) {
         self.revisit.mark_local(self.body_frames.last().scope_id);
-        self.pass_changes.revisit_requested = true;
+        self.request_revisit();
     }
 
     /// Return whether the completed pass requested another traversal, then

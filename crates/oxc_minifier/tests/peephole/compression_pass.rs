@@ -200,9 +200,9 @@ fn inline_nested_call_in_forward_declaration_in_same_pass() {
             function helper(value) { return transform(value); }
         }",
         "export function create() {
-            return function(value) { return function(value) { return transform(value); }(value); };
+            return function(value) { return transform(value); };
         }",
-        1,
+        2,
         &CompressOptions::smallest(),
     );
 }
@@ -426,4 +426,23 @@ fn semantic_oracle_failures_name_pass_span_and_call_site() {
     assert!(message.contains("under-prune"), "{message}");
     assert!(message.contains("Normalize"), "{message}");
     assert!(message.contains(" to `a` "), "{message}");
+}
+
+#[test]
+fn revisit_closures_that_read_an_inlined_property() {
+    // `size` becomes a literal in a later pass than the one that counts its reads.
+    test_smallest(
+        "const config = {
+            size: (() => {
+                function a(n) { switch (n) { case 1: return n * 2; default: return 3 } }
+                function b() { return a(2) + a(2) }
+                const c = () => { let q; q = b(); let r = q; return r };
+                return c() > b();
+            })(),
+            name: Math.max('ab', 0),
+        };
+        const show = () => { use(config.name), use(config.name, config.size) };
+        show(), show();",
+        "const config = { name: NaN }, show = () => { use(config.name), use(config.name, !1); }; show(), show();",
+    );
 }

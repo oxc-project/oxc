@@ -14,7 +14,7 @@ use oxc_ecmascript::{
     },
 };
 use oxc_semantic::{IsGlobalReference, SymbolId};
-use oxc_span::Span;
+use oxc_span::{SPAN, Span};
 use oxc_str::{Ident, format_str};
 use oxc_syntax::{
     node::NodeId,
@@ -463,38 +463,6 @@ impl<'a> TraverseCtx<'a, MinifierState<'a>> {
         }
     }
 
-    #[cfg_attr(debug_assertions, track_caller)]
-    pub(crate) fn replace_static_write_object(
-        &mut self,
-        member: &mut StaticMemberExpression<'a>,
-        object: Expression<'a>,
-    ) {
-        if let Expression::Identifier(ident) = &object {
-            let reference_id = ident.reference_id();
-            let reference = self.scoping.scoping_mut().get_reference_mut(reference_id);
-            if let Some(symbol_id) = reference.symbol_id() {
-                if !reference.flags().is_member_write_target() {
-                    #[cfg(debug_assertions)]
-                    self.state.oracle_journal.record_reference(
-                        reference_id,
-                        ReferenceEventKind::MarkedMemberWriteTarget,
-                        Location::caller(),
-                    );
-                    self.state.symbols.forget_reference(symbol_id, reference.flags());
-                    reference.flags_mut().insert(ReferenceFlags::MemberWriteTarget);
-                    self.state.symbols.record_reference(symbol_id, reference.flags());
-                }
-                if member.property.name == "__proto__" {
-                    self.state.symbols.record_member_write_effect(
-                        symbol_id,
-                        MemberWriteEffect::MayMutatePrototype,
-                    );
-                }
-            }
-        }
-        self.replace_expression(&mut member.object, object);
-    }
-
     /// Record that an assignment with `operator` now reads `target`, when the
     /// operator reads it.
     ///
@@ -565,6 +533,13 @@ impl<'a> TraverseCtx<'a, MinifierState<'a>> {
         Expression::new_assignment_expression(span, operator, left, right, self)
     }
 
+    /// Attribute the following changes to the function with this scope, so that the next pass can
+    /// skip others. Returns the previous scope, to restore afterwards. Only for walks that are not
+    /// part of the traversal, which keeps track of the function by itself.
+    pub(crate) fn set_changed_function(&mut self, scope_id: ScopeId) -> ScopeId {
+        std::mem::replace(&mut self.state.body_frames.last_mut().scope_id, scope_id)
+    }
+
     /// Whether no resolved reference to `symbol_id` is left in the AST,
     /// counting references dropped earlier in this pass as gone.
     ///
@@ -626,13 +601,34 @@ impl<'a> TraverseCtx<'a, MinifierState<'a>> {
         reference_id
     }
 
-    pub(crate) fn make_iife_parameter_lexical(&mut self, symbol_id: SymbolId, scope_id: ScopeId) {
+    /// Whether code in or below `scope_id` could already use `name` for something else, so that a
+    /// binding has to be renamed to move there.
+    pub(crate) fn is_name_taken(&self, scope_id: ScopeId, name: Ident<'_>) -> bool {
+        let scoping = self.scoping();
+        scoping.find_binding(scope_id, name).is_some()
+            || scoping.root_unresolved_references().contains_key(&name)
+            // Codegen prints the number like this.
+            || name == "NaN"
+            || (self.source_type().is_commonjs()
+                && scope_id == scoping.root_scope_id()
+                && matches!(
+                    name.as_str(),
+                    "arguments" | "exports" | "require" | "module" | "__filename" | "__dirname"
+                ))
+    }
+
+    pub(crate) fn move_binding(&mut self, symbol_id: SymbolId, scope_id: ScopeId) {
         let scoping = self.scoping.scoping_mut();
         let from = scoping.symbol_scope_id(symbol_id);
         if from != scope_id {
             scoping.move_binding_by_symbol_id(from, scope_id, symbol_id);
         }
-        *scoping.symbol_flags_mut(symbol_id) = SymbolFlags::BlockScopedVariable;
+    }
+
+    /// Record that `symbol_id` is now declared with `let` in `scope_id`.
+    pub(crate) fn make_binding_let(&mut self, symbol_id: SymbolId, scope_id: ScopeId) {
+        self.move_binding(symbol_id, scope_id);
+        *self.scoping.scoping_mut().symbol_flags_mut(symbol_id) = SymbolFlags::BlockScopedVariable;
     }
 
     pub(crate) fn rename_local_binding(&mut self, symbol_id: SymbolId) -> Ident<'a> {
@@ -662,36 +658,73 @@ impl<'a> TraverseCtx<'a, MinifierState<'a>> {
         name
     }
 
-    pub(crate) fn new_iife_assignment(
+    /// Build `name = value` with a fresh write reference to `symbol_id`.
+    #[cfg_attr(debug_assertions, track_caller)]
+    pub(crate) fn new_binding_assignment(
         &mut self,
-        id: &BindingIdentifier<'a>,
+        span: Span,
         name: Ident<'a>,
+        symbol_id: SymbolId,
         value: Expression<'a>,
     ) -> Expression<'a> {
-        let symbol_id = id.symbol_id();
         let reference_id = self.create_reference(name, Some(symbol_id), ReferenceFlags::Write);
         let target = AssignmentTarget::new_assignment_target_identifier_with_reference_id(
-            id.span,
+            span,
             name,
             reference_id,
             self,
         );
-        self.new_assignment_expression(id.span, AssignmentOperator::Assign, target, value)
+        self.new_assignment_expression(span, AssignmentOperator::Assign, target, value)
+    }
+
+    pub(crate) fn symbol_name(&self, symbol_id: SymbolId) -> Ident<'a> {
+        Ident::from_str_in(self.scoping().symbol_name(symbol_id), &self.ast)
     }
 
     #[cfg_attr(debug_assertions, track_caller)]
-    pub(crate) fn replace_identifier_read(
+    pub(crate) fn replace_identifier(
         &mut self,
         ident: &mut IdentifierReference<'a>,
         name: Ident<'a>,
         symbol_id: SymbolId,
     ) {
         let flags = self.scoping().get_reference(ident.reference_id()).flags();
-        debug_assert!(flags.is_read() && !flags.is_write());
         self.dropped_subtree_collector().visit_identifier_reference(ident);
         ident.name = name;
         ident.reference_id.set(Some(self.create_reference(name, Some(symbol_id), flags)));
         self.notice_change();
+    }
+
+    /// Copy an identifier to a position that uses it as described by `flags`, giving the copy its
+    /// own counted reference.
+    #[cfg_attr(debug_assertions, track_caller)]
+    pub(crate) fn copy_identifier(
+        &mut self,
+        ident: &IdentifierReference<'a>,
+        flags: ReferenceFlags,
+    ) -> Expression<'a> {
+        let symbol_id = self.scoping().get_reference(ident.reference_id()).symbol_id();
+        let reference_id = self.create_reference(ident.name, symbol_id, flags);
+        Expression::new_identifier_with_reference_id(ident.span, ident.name, reference_id, self)
+    }
+
+    /// Give `ident`, a plain clone, its own counted reference. It has the same binding and flags
+    /// as `original`, the reference of the identifier it was cloned from. The binding may have
+    /// been renamed since.
+    #[cfg_attr(debug_assertions, track_caller)]
+    pub(crate) fn bind_cloned_identifier(
+        &mut self,
+        ident: &mut IdentifierReference<'a>,
+        original: ReferenceId,
+    ) {
+        let reference = self.scoping().get_reference(original);
+        let (symbol_id, flags) = (reference.symbol_id(), reference.flags());
+        if let Some(symbol_id) = symbol_id
+            && self.scoping().symbol_name(symbol_id) != ident.name
+        {
+            ident.name = self.symbol_name(symbol_id);
+        }
+        ident.reference_id.set(Some(self.create_reference(ident.name, symbol_id, flags)));
     }
 
     /// Build `name` as an identifier expression with a fresh read reference,
@@ -748,7 +781,7 @@ impl<'a> TraverseCtx<'a, MinifierState<'a>> {
         if self.property_write_side_effects()
             && self.state.body_frames.last().this_initialized_at.is_none()
         {
-            self.state.record_statement_join();
+            self.state.record_local_ast_change();
         } else {
             self.notice_change();
         }
@@ -765,6 +798,20 @@ impl<'a> TraverseCtx<'a, MinifierState<'a>> {
         self.dropped_subtree_collector().visit_statement(slot);
         *slot = new;
         self.state.record_ast_change();
+    }
+
+    pub fn replace_callee(&mut self, slot: &mut Expression<'a>, new: Expression<'a>) {
+        self.dropped_subtree_collector().visit_expression(slot);
+        *slot = new;
+        self.state.record_local_ast_change();
+    }
+
+    /// Remove a function declaration that nothing refers to.
+    #[cfg_attr(debug_assertions, track_caller)]
+    pub fn remove_unused_function(&mut self, slot: &mut Statement<'a>) {
+        self.dropped_subtree_collector().visit_statement(slot);
+        *slot = Statement::new_empty_statement(SPAN, self);
+        self.state.record_local_ast_change();
     }
 
     /// Replace a statement slot without requesting another pass.
@@ -901,7 +948,7 @@ impl<'a> TraverseCtx<'a, MinifierState<'a>> {
                 self.scoping.scoping_mut().remove_binding(scope_id, id.name);
             }
         }
-        self.state.record_ast_change();
+        self.state.record_local_ast_change();
     }
 
     /// Mark a switch case subtree as about to be dropped. Walks the entire case —

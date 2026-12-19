@@ -359,9 +359,15 @@ fn test_for_continue_optimization() {
 fn test_code_motion_doesnt_break_function_hoisting() {
     test("function f() { if (x) return; foo(); function foo() {} }", "function f() { x; }");
     test_same("function f() { if (x) return; foo(), foo(); function foo() { bar(); } }");
-    test_same("function f() { if (x) return; foo(); label: function foo() {} }");
+    test(
+        "function f() { if (x) return; foo(); label: function foo() {} }",
+        "function f() { if (x) return; label: function foo() {} }",
+    );
     test("function a() { if (typeof f == 'function') return; function f() {} }", "function a() {}");
-    test_same("function a() { if (typeof f == 'function') return; f(); function f() {} }");
+    test(
+        "function a() { if (typeof f == 'function') return; f(); function f() {} }",
+        "function a() {}",
+    );
     test_same("function a() { if (typeof f == 'function') return; label: function f() {} }");
 }
 

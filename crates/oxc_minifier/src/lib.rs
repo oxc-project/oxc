@@ -48,6 +48,7 @@
 
 mod compression_pass;
 mod compressor;
+mod function_filter;
 pub(crate) mod generated;
 mod is_terminated;
 mod keep_var;

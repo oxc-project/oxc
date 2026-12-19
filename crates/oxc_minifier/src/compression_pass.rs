@@ -18,7 +18,7 @@ use oxc_syntax::scope::ScopeId;
 use crate::{
     ReusableTraverseCtx, TraverseCtx,
     minifier_traverse::traverse_mut_with_ctx,
-    peephole::PeepholeOptimizations,
+    peephole::{PeepholeOptimizations, inline_multi_use_functions},
     state::PassChanges,
     symbol_liveness,
     traverse_context::{RedeclaredBindings, as_direct_eval_call},
@@ -28,6 +28,8 @@ use crate::{
 #[must_use]
 pub struct PassOutcome {
     pub(crate) needs_another_pass: bool,
+    /// The pass inlined every call to a function.
+    pub(crate) removed_functions: bool,
 }
 
 /// Whether `span` identifies exactly one recorded declaration of `symbol_id`.
@@ -164,6 +166,7 @@ pub fn finish_normalize_pass<'a>(program: &Program<'a>, ctx: &mut TraverseCtx<'a
 pub fn run_peephole_pass<'a>(
     program: &mut Program<'a>,
     ctx: &mut ReusableTraverseCtx<'a>,
+    inline_functions: bool,
 ) -> PassOutcome {
     debug_assert_pass_changes_clean(ctx.get_mut());
     #[cfg(debug_assertions)]
@@ -173,6 +176,10 @@ pub fn run_peephole_pass<'a>(
     traverse_mut_with_ctx(&mut PeepholeOptimizations, program, ctx);
 
     let ctx = ctx.get_mut();
+    // Looking for calls takes another walk, so only do it when it is likely to find something, or
+    // when this pass would otherwise be the last.
+    let removed_functions = (inline_functions || !ctx.state.is_revisit_requested())
+        && inline_multi_use_functions(program, ctx);
     // Debug-only guard for every binding's reference counts, before the flush
     // (the semantic oracle checks them again after it). With
     // `debug_assert_no_over_prune`, which checks that no reference whose read
@@ -189,7 +196,7 @@ pub fn run_peephole_pass<'a>(
     if revisit_requested || newly_dead {
         ctx.state.revisit.finish(
             ctx.scoping.scoping(),
-            &ctx.state.symbols.changed_symbols,
+            &ctx.state.symbols,
             global_change || newly_dead,
         );
     }
@@ -199,7 +206,7 @@ pub fn run_peephole_pass<'a>(
     );
     debug_assert_pass_changes_clean(ctx);
 
-    PassOutcome { needs_another_pass: revisit_requested || newly_dead }
+    PassOutcome { needs_another_pass: revisit_requested || newly_dead, removed_functions }
 }
 
 #[inline]

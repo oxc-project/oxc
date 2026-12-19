@@ -42,8 +42,11 @@ pub struct SymbolState<'a> {
     values: IndexVec<SymbolId, Option<SymbolValue<'a>>>,
     pub(crate) seen_references: BitSet<'a>,
     pub(crate) object_reads: FxHashMap<SymbolId, ObjectReads<'a>>,
-    pub(crate) changed_symbols: BitSet<'a>,
-    pub(crate) summaries_changed: bool,
+    /// Bindings that lost references or got new metadata, which could enable a transform anywhere in
+    /// their scope.
+    pub(crate) symbols_to_revisit: BitSet<'a>,
+    /// Functions about which every call knows more since this pass.
+    pub(crate) summarized_functions: BitSet<'a>,
     persistent: ArenaVec<'a, PersistentSymbolMetadata>,
     liveness: Option<SymbolLiveness<'a>>,
 }
@@ -73,8 +76,8 @@ impl<'a> SymbolState<'a> {
             values,
             seen_references: BitSet::new_in(scoping.symbols_len(), allocator),
             object_reads: FxHashMap::default(),
-            changed_symbols: BitSet::new_in(scoping.symbols_len(), allocator),
-            summaries_changed: false,
+            symbols_to_revisit: BitSet::new_in(scoping.symbols_len(), allocator),
+            summarized_functions: BitSet::new_in(scoping.symbols_len(), allocator),
             persistent: ArenaVec::from_iter_in(
                 scoping.symbol_ids().map(|_| PersistentSymbolMetadata::default()),
                 &allocator,
@@ -87,8 +90,8 @@ impl<'a> SymbolState<'a> {
     /// the indexed-write fast path.
     pub fn reset_values(&mut self) {
         self.seen_references.clear();
-        self.changed_symbols.clear();
-        self.summaries_changed = false;
+        self.symbols_to_revisit.clear();
+        self.summarized_functions.clear();
         for value in &mut self.values {
             *value = None;
         }
@@ -128,7 +131,6 @@ impl<'a> SymbolState<'a> {
     /// `TraverseCtx` helpers that mint or re-flag references call this.
     #[inline]
     pub(crate) fn record_reference(&mut self, symbol_id: SymbolId, flags: ReferenceFlags) {
-        self.changed_symbols.set_bit(symbol_id.index());
         self.usage[symbol_id.index()].record(flags);
         if flags.is_write()
             && let Some(value) = self.values.get_mut(symbol_id).and_then(Option::as_mut)
@@ -141,7 +143,6 @@ impl<'a> SymbolState<'a> {
     /// counted.
     #[inline]
     pub(crate) fn record_read(&mut self, symbol_id: SymbolId) {
-        self.changed_symbols.set_bit(symbol_id.index());
         self.usage[symbol_id.index()].add_read();
     }
 
@@ -149,21 +150,23 @@ impl<'a> SymbolState<'a> {
     /// whether that was the binding's last counted live reference.
     #[inline]
     pub(crate) fn forget_reference(&mut self, symbol_id: SymbolId, flags: ReferenceFlags) -> bool {
-        self.changed_symbols.set_bit(symbol_id.index());
+        self.symbols_to_revisit.set_bit(symbol_id.index());
         self.usage[symbol_id.index()].forget(flags)
     }
 
-    pub fn set_function_summary(&mut self, symbol_id: SymbolId, summary: FunctionSummary) {
+    /// Returns whether the summary changed.
+    pub fn set_function_summary(&mut self, symbol_id: SymbolId, summary: FunctionSummary) -> bool {
         let metadata = &mut self.persistent[symbol_id.index()];
-        if metadata.function_summary() != summary {
-            self.summaries_changed = true;
-            self.changed_symbols.set_bit(symbol_id.index());
+        let changed = metadata.function_summary() != summary;
+        if changed {
             metadata.set_function_summary(summary);
+            self.summarized_functions.set_bit(symbol_id.index());
         }
+        changed
     }
 
     pub fn clear_function_summary(&mut self, symbol_id: SymbolId) {
-        self.set_function_summary(symbol_id, FunctionSummary::Unknown);
+        self.persistent[symbol_id.index()].set_function_summary(FunctionSummary::Unknown);
     }
 
     pub fn function_summary(&self, symbol_id: SymbolId) -> FunctionSummary {
@@ -173,9 +176,14 @@ impl<'a> SymbolState<'a> {
     pub fn record_member_write_effect(&mut self, symbol_id: SymbolId, effect: MemberWriteEffect) {
         let metadata = &mut self.persistent[symbol_id.index()];
         if effect > metadata.member_write_effect() {
-            self.changed_symbols.set_bit(symbol_id.index());
+            self.symbols_to_revisit.set_bit(symbol_id.index());
             metadata.record_member_write_effect(effect);
         }
+    }
+
+    /// `to` now also stands for the value of `from`.
+    pub fn copy_member_write_effect(&mut self, from: SymbolId, to: SymbolId) {
+        self.record_member_write_effect(to, self.member_write_effect(from));
     }
 
     pub fn member_write_effect(&self, symbol_id: SymbolId) -> MemberWriteEffect {

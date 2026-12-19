@@ -131,7 +131,7 @@ mod join_vars {
 
         // do not redeclare function parameters
         // incompatible with strict mode
-        test("((x) => { x = 4; let y = 2; x + y; })()", "((x) => { x = 4; let y = 2; x + 2; })()");
+        test("f((x) => { x = 4; let y = 2; x + y; })", "f((x) => { x = 4; let y = 2; x + 2; })");
     }
 
     #[test]
@@ -159,7 +159,7 @@ mod join_vars {
         test("let a; var b = f(); let x, y; use(x, y);", "let a, x, y; var b = f(); use(x, y);");
         test(
             "let a; { let x = f(); use(x, x); } let x; use(x);",
-            "let a, x; { let x = f(); use(x, x); } use(x);",
+            "let a, _0 = f(), x; use(_0, _0), use(x);",
         );
         test(
             "let a; for (;;) { let x; f(); let y; use(x, y); }",

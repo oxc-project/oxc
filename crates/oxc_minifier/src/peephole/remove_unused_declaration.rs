@@ -217,8 +217,7 @@ impl<'a> PeepholeOptimizations {
         if !Self::function_has_no_live_references(symbol_id, ctx) {
             return;
         }
-        let new_stmt = Statement::new_empty_statement(f.span, ctx);
-        ctx.replace_statement(stmt, new_stmt);
+        ctx.remove_unused_function(stmt);
     }
 
     pub fn remove_unused_class_declaration(stmt: &mut Statement<'a>, ctx: &mut TraverseCtx<'a>) {

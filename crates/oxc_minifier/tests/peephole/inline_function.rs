@@ -53,7 +53,7 @@ fn test_inline_single_use_function_declaration() {
     test("function f() {} r.f = f;", "r.f = function() {};");
     test_smallest(
         "(function(a) { var b = function() { return 1; }; function moved() { return b(); } a.moved = moved; })(a);",
-        "{ let _0 = a; _0.moved = function() { return 1; }; }",
+        "a.moved = function() { return 1; };",
     );
     // regression test for symbol liveliness
     test_options_source_type(
@@ -199,8 +199,8 @@ fn same_scope_basic() {
 
 #[test]
 fn same_scope_skips() {
-    // Multiple uses stay as declaration.
-    test_same_smallest("function f() { return g(); } console.log(f(), f());");
+    // Multiple uses that aren't all calls stay as declaration.
+    test_same_smallest("function f() { return g(); } console.log(f(), f);");
 
     // Reassigned function binding cannot be inlined.
     test_same_smallest("function f() { return g(); } f = h, console.log(f());");
@@ -367,11 +367,11 @@ fn inline_into_nested_blocks() {
     );
     test_smallest(
         "function helper(x) { return log(x); } if (cond) { let item = getItem(); use(helper(item)); }",
-        "if (cond) { let item = getItem(); use(function(x) { return log(x); }(item)); }",
+        "if (cond) { let item = getItem(); use(log(item)); }",
     );
     test_smallest(
         "{ let item = getItem(); use({ helper }, item); } function helper(item) { return log(item); }",
-        "{ let item = getItem(); use({ helper: function(item) { return log(item); } }, item); }",
+        "let item = getItem(); use({ helper: function(item) { return log(item); } }, item);",
     );
     test_smallest(
         "function f() { return log(); } if (a) { let x = get(); if (b) { let y = get(); use(x, y, f); } }",
@@ -447,25 +447,25 @@ fn nested_direct_calls() {
         "export function run(x) { return outer(x); }
         function outer(x) { return inner(x); }
         function inner(x) { return read(x); }",
-        "export function run(x) { return function(x) { return function(x) { return read(x); }(x); }(x); }",
-        1,
+        "export function run(x) { return read(x); }",
+        2,
         &CompressOptions::smallest(),
     );
     test_smallest(
         "function helper(x) { return transform(x) + 1; } export function run(items) { return items.map(item => helper(item)); }",
-        "export function run(items) { return items.map(item => function(x) { return transform(x) + 1; }(item)); }",
+        "export function run(items) { return items.map(item => transform(item) + 1); }",
     );
     test_smallest(
         "function f(x) { return g(x); } export function outer(a) { return f(a); }",
-        "export function outer(a) { return function(x) { return g(x); }(a); }",
+        "export function outer(a) { return g(a); }",
     );
     test_smallest(
         "function f(t) { return normalize(t); } export function run(t) { if (!t) return; var item = f(t); use(item, item.a); }",
-        "export function run(t) { if (t) { var item = function(t) { return normalize(t); }(t); use(item, item.a); } }",
+        "export function run(t) { if (t) { var item = normalize(t); use(item, item.a); } }",
     );
     test_smallest(
         "export const run = x => f(x); function f(x) { return g(x); }",
-        "export const run = x => function(x) { return g(x); }(x);",
+        "export const run = x => g(x);",
     );
     test_smallest(
         "function f() { return log(); } export function run() { let log; if (ok) { let item = get(); use(item, f()); } }",
@@ -477,7 +477,7 @@ fn nested_direct_calls() {
     );
     test_smallest(
         "function a(x) { return b(x); } function b(x) { return a(x); } export function run(x) { return a(x); }",
-        "function a(x) { return function(x) { return a(x); }(x); } export function run(x) { return a(x); }",
+        "function a(x) { return a(x); } export function run(x) { return a(x); }",
     );
     test_smallest(
         "function f() { return g(); } function h() { return k(); } export const run = () => use(f(), h);",
@@ -580,7 +580,6 @@ fn single_use_arrow_boundaries() {
         "run = () => read(); var read = () => value",
         "let read = () => value; export function run() { return read = other, read(); }",
         "const read = () => value; export function run(value) { return read(); }",
-        "const read = () => value; export function run() { return read() + read(); }",
         "const read = () => value; export function run() { return read; }",
         "export const read = () => value; export function run() { return read(); }",
         "export function outer() { let read = () => this.x; return function() { return read(); }; }",
@@ -603,9 +602,8 @@ fn nested_direct_calls_with_control_flow() {
          }
          export function VictoryArea() { return _classCallCheck(this, VictoryArea), render(this); }",
         "export function VictoryArea() {
-             return function(instance, Constructor) {
-                 if (!(instance instanceof Constructor)) throw TypeError('Cannot call a class as a function');
-             }(this, VictoryArea), render(this);
+             if (!(this instanceof VictoryArea)) throw TypeError('Cannot call a class as a function');
+             return render(this);
          }",
     );
     test_smallest(
@@ -656,10 +654,8 @@ fn nested_call_conflicts_in_one_pass() {
     test_options_with_iterations(
         source,
         "export function run(x, y) {
-            {
-                let range = {start: read(), end: end()}, diag = make(range.start, range.end, y);
-                x ? error(diag) : warn(diag);
-            }
+            let range = {start: read(), end: end()}, diag = make(range.start, range.end, y);
+            x ? error(diag) : warn(diag);
         }",
         2,
         &options,
@@ -720,7 +716,7 @@ fn nested_call_captures() {
         "export function run(read) { return outer(read); }
         function outer(x) { return inner(x); }
         function inner(x) { return read(x); }",
-        "export function run(read) { return function(x) { return inner(x); }(read); }
+        "export function run(read) { return inner(read); }
         function inner(x) { return read(x); }",
     );
     test_same_smallest(

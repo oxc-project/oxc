@@ -75,7 +75,7 @@ fn test_remove_unused_labels() {
     test("a: { foo(); bar() }", "foo(), bar()");
     test("a: for (;;) foo()", "for (;;) foo()");
     test("a: { if (false) break a; foo() }", "foo()");
-    test("a: { let x = foo(); bar(x, x) }", "{ let x = foo(); bar(x, x); }");
+    test("a: { let x = foo(); bar(x, x) }", "let x = foo(); bar(x, x);");
 
     test("foo: while (true) { break foo; }", "for (;;) break;");
     test("foo: for (x of y) { if (z) continue foo; bar() }", "for (x of y) z || bar();");
@@ -162,33 +162,30 @@ fn test_fold_dead_for_lexical_initializer() {
             &format!("function f(){{for({kind} x=console.log('effect');false;){{}}}} f();"),
             "console.log('effect');",
         );
-        test(
-            &format!("for ({kind} x = foo(); false; update()) {{ body(); }}"),
-            "{ let x = foo(); }",
-        );
+        test(&format!("for ({kind} x = foo(); false; update()) {{ body(); }}"), "let x = foo();");
         test(
             &format!("for ({kind} x = foo(), y = bar(x); false;) {{}}"),
-            "{ let x = foo(), y = bar(x); }",
+            "let x = foo(), y = bar(x);",
         );
         test(
             &format!("let x = 1; for ({kind} x = foo(); false;) {{}} use(x);"),
-            "let x = 1; { let x = foo(); } use(1);",
+            "let x = 1, _0 = foo(); use(1);",
         );
         test(
             &format!("for ({kind} x = eval('x'); false;) {{}}"),
             &format!("{{ {kind} x = eval('x'); }}"),
         );
-        test(&format!("for ({kind} x = x; false;) {{}}"), "{ let x = x; }");
+        test(&format!("for ({kind} x = x; false;) {{}}"), "let x = x;");
         test(&format!("if (a) for ({kind} x = foo(); false;) {{}}"), "if (a) { let x = foo(); }");
         test(
             &format!("for ({kind} x = foo(); false;) {{ var y = bar(); }} use(y);"),
-            "{ let x = foo(); var y; } use(y);",
+            "let x = foo(); var y; use(y);",
         );
         // Destructuring can invoke getters, iterators, and default initializers.
         for pattern in ["{x}", "[x]", "{x = foo()}", "[x = foo()]"] {
             test_unused(
                 &format!("for ({kind} {pattern} = source; false;) {{}}"),
-                &format!("{{ let {pattern} = source; }}"),
+                &format!("let {pattern} = source;"),
             );
         }
     }
@@ -220,8 +217,8 @@ fn test_fold_try_statement() {
     test("try {} catch (e) { foo() } finally { bar() }", "bar()");
     test("try {} finally { var x = foo() }", "var x = foo()");
     test("try {} catch (e) { foo() } finally { var x = bar() }", "var x = bar()");
-    test("try {} finally { let x = foo() }", "{ let x = foo() }");
-    test("try {} catch (e) { foo() } finally { let x = bar() }", "{ let x = bar();}");
+    test("try {} finally { let x = foo() }", "let x = foo();");
+    test("try {} catch (e) { foo() } finally { let x = bar() }", "let x = bar();");
     test("try {} catch (e) { } finally {}", "");
     test("try { foo() } catch (e) { bar() } finally {}", "try { foo() } catch { bar() }");
     test_same("try { foo() } catch { bar() } finally { baz() }");
@@ -301,20 +298,23 @@ fn remove_unreachable() {
     // blocks jump.
     test(
         "function f() { { const a = g(); a.x = a; return a; } h(); }",
-        "function f() { { let a = g(); return a.x = a, a; } }",
+        "function f() { let a = g(); return a.x = a, a; }",
     );
     test(
         "function f() { try { return g(); } catch { return h(); } i(); }",
         "function f() { try { return g(); } catch { return h(); } }",
     );
     // Negative: the block can complete normally, so the tail stays.
-    test_same("function f(c) { { let a = g(); if (c) return a; } return foo(); }");
+    test(
+        "function f(c) { { let a = g(); if (c) return a; } return foo(); }",
+        "function f(c) { let a = g(); return c ? a : foo(); }",
+    );
     // Hoisting survivors trailing the jump inside the block — a kept
     // `function` declaration or a `var` stub re-emitted by `KeepVar` — don't
     // hide that the block terminates.
     test(
         "function f() { { const a = g(); a.x = a; return a; function g() { return {} } } h(); }",
-        "function f() { { let a = {}; return a.x = a, a; } }",
+        "function f() { let a = {}; return a.x = a, a; }",
     );
     test(
         "function f() { { const a = g(); return a.x = g(), a; function g() { return {} } } h(); }",
@@ -322,7 +322,7 @@ fn remove_unreachable() {
     );
     test(
         "function f() { use(() => x); { let a = g(); use(a); return a; var x = h(); } tail(); }",
-        "function f() { use(() => x); { let a = g(); return use(a), a; var x; } }",
+        "function f() { use(() => x); let a = g(); return use(a), a; var x; }",
     );
 }
 

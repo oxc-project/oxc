@@ -7,7 +7,7 @@ use oxc_span::SPAN;
 use oxc_str::{ArenaIdentHashSet, Ident, IdentHashSet};
 use oxc_syntax::{operator::UnaryOperator, scope::ScopeId, symbol::SymbolId};
 
-use super::PeepholeOptimizations;
+use super::{PeepholeOptimizations, rename_bindings::BindingRenamer, splice_iife::ResultUse};
 use crate::{TraverseCtx, symbol_value::SymbolValue};
 
 const MAX_FUNCTION_DEPTH: usize = 4;
@@ -45,6 +45,7 @@ impl<'a> PeepholeOptimizations {
         {
             return;
         }
+        Self::record_multi_use_functions(stmts, ctx);
 
         let empty = ArenaVec::new_in(ctx);
         let mut functions = std::mem::replace(&mut ctx.state.placement_function_scopes, empty);
@@ -72,6 +73,7 @@ impl<'a> PeepholeOptimizations {
             let mut inliner = DeclarationInliner {
                 scopes: &scopes,
                 function_depth: 0,
+                splice_only: false,
                 can_place_initializer: match current {
                     Statement::ExpressionStatement(_)
                     | Statement::ReturnStatement(_)
@@ -206,7 +208,7 @@ impl Candidate {
             let symbol_id = id.symbol_id();
 
             let Some(scope) = sole_use_scope(symbol_id) else { continue };
-            if ctx.state.symbols.function_is_dead(symbol_id) {
+            if ctx.state.symbols.function_is_dead(symbol_id) || ctx.state.is_noinline(f.span) {
                 continue;
             }
 
@@ -524,7 +526,7 @@ struct RecreatePrimitiveReads<'a, 's>(&'s mut TraverseCtx<'a>);
 impl<'a> VisitJsMut<'a> for RecreatePrimitiveReads<'a, '_> {
     fn visit_identifier_reference(&mut self, ident: &mut IdentifierReference<'a>) {
         let symbol_id = self.0.scoping().get_reference(ident.reference_id()).symbol_id().unwrap();
-        self.0.replace_identifier_read(ident, ident.name, symbol_id);
+        self.0.replace_identifier(ident, ident.name, symbol_id);
     }
 }
 
@@ -532,6 +534,9 @@ struct DeclarationInliner<'a, 's> {
     scopes: &'s PlacementScopes<'a>,
     function_depth: usize,
     can_place_initializer: bool,
+    /// Only place functions where `splice_iife.rs` can replace the call with their statements.
+    /// Creating a function in a loop would be slow.
+    splice_only: bool,
     destination: ScopeId,
     bindings: &'s mut PlacementBindings<'a>,
     ctx: &'s mut TraverseCtx<'a>,
@@ -562,8 +567,7 @@ impl<'a> CallResultBinding<'a, '_> {
         let scoping = ctx.scoping();
         if self.id.name != name
             || !bindings.stack[self.body_start..].contains(&name)
-            || ctx.options().keep_names.function
-            || ctx.options().keep_names.class
+            || ctx.options().keep_names.any()
             || !ctx.options().treeshake.manual_pure_functions.is_empty()
             || scoping.get_binding(destination, name) != Some(symbol_id)
             || !scoping.symbol_redeclarations(symbol_id).is_empty()
@@ -636,6 +640,110 @@ impl<'a> DeclarationInliner<'a, '_> {
             unreachable!();
         };
         Some(func)
+    }
+
+    /// Place functions at the calls in `expr` that `splice_iifes` replaces.
+    fn place_spliceable_calls(&mut self, expr: &mut Expression<'a>, result: ResultUse<'a>) {
+        let is_discarded = matches!(result, ResultUse::Discarded);
+        match expr {
+            Expression::CallExpression(call) if !call.optional => {
+                let call = &mut **call;
+                if let Some(index) = self.lookup_candidate(&call.callee)
+                    && self.declared_function(index).is_some_and(|func| {
+                        can_repeat_creation(func)
+                            && func.body.as_ref().is_some_and(|body| {
+                                PeepholeOptimizations::can_splice_call(
+                                    func.scope_id(),
+                                    &func.params,
+                                    body,
+                                    &call.arguments,
+                                    result,
+                                    self.ctx,
+                                )
+                            })
+                    })
+                {
+                    self.try_place_expression(&mut call.callee, index, Some(&mut call.pure), None);
+                }
+            }
+            Expression::SequenceExpression(sequence) => {
+                if let Some((last, rest)) = sequence.expressions.split_last_mut() {
+                    for expr in rest {
+                        self.place_spliceable_calls(expr, ResultUse::Discarded);
+                    }
+                    self.place_spliceable_calls(last, result);
+                }
+            }
+            Expression::LogicalExpression(logical)
+                if is_discarded && !logical.operator.is_coalesce() =>
+            {
+                self.place_spliceable_calls(&mut logical.right, result);
+            }
+            Expression::ConditionalExpression(conditional) => {
+                self.place_spliceable_calls(&mut conditional.consequent, result);
+                self.place_spliceable_calls(&mut conditional.alternate, result);
+            }
+            Expression::AssignmentExpression(assignment) if is_discarded => {
+                if let Some(result) = PeepholeOptimizations::assigned_result(assignment, self.ctx) {
+                    self.place_spliceable_calls(&mut assignment.right, result);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn declared_function(&self, index: usize) -> Option<&Function<'a>> {
+        let candidate = &self.candidates[index];
+        let stmt = match candidate.stmt_idx.checked_sub(self.stmt_idx) {
+            None => self.before.get(candidate.stmt_idx)?,
+            Some(0) => return None,
+            Some(offset) => self.after.get(offset - 1)?,
+        };
+        match stmt {
+            Statement::FunctionDeclaration(function) => Some(function),
+            _ => None,
+        }
+    }
+
+    fn visit_for_each(
+        &mut self,
+        scope_id: Option<ScopeId>,
+        left: &ForStatementLeft<'a>,
+        body: &mut Statement<'a>,
+    ) {
+        let head = match left {
+            ForStatementLeft::VariableDeclaration(head) => Some(&**head),
+            _ => None,
+        };
+        self.visit_loop(scope_id, head, body);
+    }
+
+    fn visit_loop(
+        &mut self,
+        scope_id: Option<ScopeId>,
+        head: Option<&VariableDeclaration<'a>>,
+        body: &mut Statement<'a>,
+    ) {
+        self.visit_splice_only(|visitor| {
+            let destination = scope_id.unwrap_or(visitor.destination);
+            let previous = std::mem::replace(&mut visitor.destination, destination);
+            let start = visitor.bindings.stack.len();
+            if let Some(head) = head {
+                head.bound_names(&mut |id| visitor.bindings.add(id));
+            }
+            visitor.visit_statement(body);
+            visitor.bindings.leave(start);
+            visitor.destination = previous;
+        });
+    }
+
+    fn visit_splice_only(&mut self, visit: impl FnOnce(&mut Self)) {
+        if self.remaining == 0 || !self.scopes.blocks {
+            return;
+        }
+        let was_splice_only = std::mem::replace(&mut self.splice_only, true);
+        visit(self);
+        self.splice_only = was_splice_only;
     }
 
     fn lookup_candidate(&self, expr: &Expression<'a>) -> Option<usize> {
@@ -729,7 +837,9 @@ impl<'a> DeclarationInliner<'a, '_> {
         if candidate.stmt_idx > self.stmt_idx {
             self.visit_function(&mut func, ScopeFlags::Function);
         }
-        self.ctx.replace_expression(expr, Expression::FunctionExpression(func));
+        // The next pass inlines the call.
+        self.ctx.state.revisit.mark(func.scope_id());
+        self.ctx.replace_callee(expr, Expression::FunctionExpression(func));
         true
     }
 
@@ -794,6 +904,21 @@ impl<'a> VisitJsMut<'a> for DeclarationInliner<'a, '_> {
         if self.remaining == 0 {
             return;
         }
+        if self.splice_only {
+            match it {
+                Statement::ExpressionStatement(stmt) => {
+                    self.place_spliceable_calls(&mut stmt.expression, ResultUse::Discarded);
+                    return;
+                }
+                Statement::ReturnStatement(stmt) => {
+                    if let Some(argument) = &mut stmt.argument {
+                        self.place_spliceable_calls(argument, ResultUse::Returned);
+                    }
+                    return;
+                }
+                _ => {}
+            }
+        }
         if self.function_depth != 0
             && let Statement::ExpressionStatement(stmt) = it
             && let Expression::CallExpression(call) = &mut stmt.expression
@@ -806,8 +931,12 @@ impl<'a> VisitJsMut<'a> for DeclarationInliner<'a, '_> {
                     matches!(&param.pattern, BindingPattern::BindingIdentifier(id)
                         if self.ctx.scoping().get_resolved_reference_ids(id.symbol_id()).len() > 1)
                 })
-                && let Some(block) =
-                    PeepholeOptimizations::take_iife_block(call, self.destination, self.ctx)
+                && let Some(block) = PeepholeOptimizations::take_iife_block(
+                    call,
+                    ResultUse::Discarded,
+                    self.destination,
+                    self.ctx,
+                )
             {
                 self.ctx.replace_statement(it, block);
             }
@@ -817,7 +946,7 @@ impl<'a> VisitJsMut<'a> for DeclarationInliner<'a, '_> {
     }
 
     fn visit_expression(&mut self, it: &mut Expression<'a>) {
-        if self.remaining == 0 {
+        if self.remaining == 0 || self.splice_only {
             return;
         }
         if let Some(index) = self.lookup_candidate(it)
@@ -957,7 +1086,9 @@ impl<'a> VisitJsMut<'a> for DeclarationInliner<'a, '_> {
                 }
             }
         }
-        PeepholeOptimizations::rename_local_references(&renames, it, self.ctx);
+        if !renames.is_empty() {
+            BindingRenamer { names: &renames, ctx: self.ctx }.visit_function_body(it);
+        }
     }
 
     fn visit_class(&mut self, it: &mut Class<'a>) {
@@ -991,9 +1122,28 @@ impl<'a> VisitJsMut<'a> for DeclarationInliner<'a, '_> {
             return;
         }
         self.visit_expression(&mut it.discriminant);
+        self.visit_splice_only(|visitor| {
+            let previous = std::mem::replace(&mut visitor.destination, it.scope_id());
+            let start = visitor.bindings.stack.len();
+            for case in &it.cases {
+                visitor.bindings.enter(&case.consequent);
+            }
+            for case in &mut it.cases {
+                visitor.visit_statements(&mut case.consequent);
+            }
+            visitor.bindings.leave(start);
+            visitor.destination = previous;
+        });
     }
 
-    fn visit_try_statement(&mut self, _it: &mut TryStatement<'a>) {}
+    fn visit_try_statement(&mut self, it: &mut TryStatement<'a>) {
+        self.visit_splice_only(|visitor| {
+            visitor.visit_block_statement(&mut it.block);
+            if let Some(finalizer) = &mut it.finalizer {
+                visitor.visit_block_statement(finalizer);
+            }
+        });
+    }
 
     fn visit_with_statement(&mut self, it: &mut WithStatement<'a>) {
         if self.remaining == 0 {
@@ -1002,13 +1152,27 @@ impl<'a> VisitJsMut<'a> for DeclarationInliner<'a, '_> {
         self.visit_expression(&mut it.object);
     }
 
-    fn visit_for_statement(&mut self, _it: &mut ForStatement<'a>) {}
+    fn visit_for_statement(&mut self, it: &mut ForStatement<'a>) {
+        let head = it.init.as_ref().and_then(|init| match init {
+            ForStatementInit::VariableDeclaration(head) => Some(&**head),
+            _ => None,
+        });
+        self.visit_loop(it.scope_id.get(), head, &mut it.body);
+    }
 
-    fn visit_for_in_statement(&mut self, _it: &mut ForInStatement<'a>) {}
+    fn visit_for_in_statement(&mut self, it: &mut ForInStatement<'a>) {
+        self.visit_for_each(it.scope_id.get(), &it.left, &mut it.body);
+    }
 
-    fn visit_for_of_statement(&mut self, _it: &mut ForOfStatement<'a>) {}
+    fn visit_for_of_statement(&mut self, it: &mut ForOfStatement<'a>) {
+        self.visit_for_each(it.scope_id.get(), &it.left, &mut it.body);
+    }
 
-    fn visit_while_statement(&mut self, _it: &mut WhileStatement<'a>) {}
+    fn visit_while_statement(&mut self, it: &mut WhileStatement<'a>) {
+        self.visit_loop(None, None, &mut it.body);
+    }
 
-    fn visit_do_while_statement(&mut self, _it: &mut DoWhileStatement<'a>) {}
+    fn visit_do_while_statement(&mut self, it: &mut DoWhileStatement<'a>) {
+        self.visit_loop(None, None, &mut it.body);
+    }
 }

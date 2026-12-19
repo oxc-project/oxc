@@ -87,6 +87,10 @@ impl<'a> PeepholeOptimizations {
         symbol_id: SymbolId,
         ctx: &TraverseCtx<'a>,
     ) -> ValueOrigin {
+        // A `for-in` or `for-of` binding has its value before the body runs.
+        if declaration_kind.is_lexical() && ctx.ancestor(1).is_parent_of_for_statement_left() {
+            return ValueOrigin::InitializedLocal;
+        }
         // Save this before later references are visited. By the time we join
         // declarations the whole statement list has already been traversed.
         if declaration_kind == VariableDeclarationKind::Let
@@ -185,18 +189,17 @@ impl<'a> PeepholeOptimizations {
             return None;
         }
         let alias_scope = ctx.current_scope_id();
+        // A closure can read a `var` before its initializer, but not a lexical binding.
+        let is_lexical = scoping.symbol_flags(alias).is_block_scoped();
         if scoping.get_resolved_references(alias).any(|read| {
             let scope = read.scope_id();
             scope != alias_scope
-                && (Self::read_crosses_function_boundary(scope, alias_scope, ctx)
+                && ((!is_lexical && Self::read_crosses_function_boundary(scope, alias_scope, ctx))
                     || scoping.find_binding(scope, ident.name) != Some(source))
         }) {
             return None;
         }
-        let effect = symbols.member_write_effect(alias);
-        if effect.is_hazardous() {
-            ctx.state.symbols.record_member_write_effect(source, effect);
-        }
+        ctx.state.symbols.copy_member_write_effect(alias, source);
         Some(InitializedValue::LocalAlias(ident.name, source))
     }
 
@@ -468,7 +471,7 @@ impl<'a> PeepholeOptimizations {
         }
         match &symbol_value.initialized_value {
             Some(InitializedValue::LocalAlias(name, source)) => {
-                ctx.replace_identifier_read(ident, *name, *source);
+                ctx.replace_identifier(ident, *name, *source);
             }
             Some(InitializedValue::Constant(constant))
                 if symbol_value
