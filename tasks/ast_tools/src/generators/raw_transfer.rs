@@ -1180,12 +1180,12 @@ fn generate_enum(
     let payload_offset = enum_def.layout_64().align;
 
     let body = if let Some(converter_name) = &enum_def.estree.via {
-        apply_converter_for_enum(converter_name, 0, enum_payloads, schema)
+        apply_converter_for_enum(converter_name, 0, enum_payloads, schema).map(|body| ("pos", body))
     } else {
         None
     };
 
-    let body = body.unwrap_or_else(|| {
+    let (param, body) = body.unwrap_or_else(|| {
         let mut variants = enum_def
             .all_variants(schema)
             .filter(|variant| !should_skip_enum_variant(variant))
@@ -1194,6 +1194,8 @@ fn generate_enum(
 
         // Hoist the single pointer load before the switch when every variant is a `Box` / `Pointer`,
         // avoiding repeated pointer loads across multiple switch arms.
+        // The function's param is then `enumPos`, and the pointer is loaded into `pos`, so in all
+        // switch arms `pos` is the position of the boxed value.
         let all_boxed = variants.len() >= 2
             && variants.iter().all(|variant| {
                 variant.estree.via.is_none()
@@ -1214,12 +1216,7 @@ fn generate_enum(
             } else if let Some(variant_type) = variant.field_type(schema) {
                 let (deser, _) = if all_boxed {
                     let inner_type = boxed_inner_type(variant_type, schema).unwrap();
-                    generate_deser_expr(
-                        inner_type,
-                        PosExpr::Expr("payloadPos"),
-                        enum_payloads,
-                        schema,
-                    )
+                    generate_deser_expr(inner_type, PosExpr::Offset(0), enum_payloads, schema)
                 } else {
                     generate_deser_expr(
                         variant_type,
@@ -1238,28 +1235,29 @@ fn generate_enum(
             }
         }
 
-        let prelude = if all_boxed {
+        let (param, prelude) = if all_boxed {
             assert!(payload_offset.is_multiple_of(4));
-            let ptr_pos32 = pos_offset_shift(payload_offset, 2);
-            format!("var payloadPos = STATE.int32[{ptr_pos32}];")
+            let ptr_offset32 = payload_offset >> 2;
+            ("enumPos", format!("var pos = STATE.int32[(enumPos >> 2) + {ptr_offset32}];"))
         } else {
-            String::new()
+            ("pos", String::new())
         };
 
-        format!(
+        let body = format!(
             "
             {prelude}
-            switch(STATE.uint8[pos]) {{
+            switch(STATE.uint8[{param}]) {{
                 {switch_cases}
                 default: return null;
             }}
             "
-        )
+        );
+        (param, body)
     });
 
     #[rustfmt::skip]
     write_it!(code, "
-        const {fn_name} = (pos) => {{
+        const {fn_name} = ({param}) => {{
             {body}
         }};
     ");
