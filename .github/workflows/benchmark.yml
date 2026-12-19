@@ -59,8 +59,9 @@ jobs:
           echo "Matrix: $MATRIX"
           echo "matrix=$MATRIX" >> $GITHUB_OUTPUT
 
-  # Instruction counts from Seabed (https://github.com/oxc-project/seabed). Each benchmark runs once
-  # per process under `seabed-inscount`; Seabed compares each PR with its base and comments on the PR.
+  # Instruction counts and estimated cycles from Seabed (https://github.com/oxc-project/seabed). Each
+  # benchmark runs once per process under `seabed-inscount`, then under `seabed-valgrind`, whose
+  # callgrind cache simulation replaces CodSpeed's. Seabed compares each PR with its base and comments.
   seabed:
     needs: determine-matrix
     # Runs on every PR, including the middle of a native GitHub stack: Seabed compares each PR with the PR below it.
@@ -103,6 +104,12 @@ jobs:
           echo "bench=$bench" >> "$GITHUB_OUTPUT"
 
       - name: Count instructions
-        uses: oxc-project/seabed/actions/criterion@112e3ef890fef02b23c8fe05c91deb762baddd7d
+        uses: oxc-project/seabed/actions/criterion@3659dee33192a4c5fec502115a762708accd98c7
         with:
           benchmarks: ${{ steps.build.outputs.bench }}
+
+      - name: Estimate cycles
+        uses: oxc-project/seabed/actions/criterion@3659dee33192a4c5fec502115a762708accd98c7
+        with:
+          benchmarks: ${{ steps.build.outputs.bench }}
+          tool: valgrind
