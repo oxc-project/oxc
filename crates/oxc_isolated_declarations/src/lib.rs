@@ -18,6 +18,7 @@ use oxc_ast_visit::Visit;
 use oxc_diagnostics::{Diagnostics, OxcDiagnostic};
 use oxc_span::{GetSpan, SPAN, SourceType, Span};
 use oxc_str::{Ident, IdentHashMap, Str};
+use oxc_syntax::node::NodeId;
 
 use crate::{diagnostics::function_with_assigning_properties, scope::ScopeTree};
 
@@ -65,6 +66,7 @@ pub struct IsolatedDeclarations<'a> {
     // state
     scope: ScopeTree<'a>,
     errors: RefCell<Diagnostics>,
+    extra_jsdoc_owners: RefCell<FxHashMap<NodeId, NodeId>>,
 
     // options
     strip_internal: bool,
@@ -83,6 +85,7 @@ impl<'a> IsolatedDeclarations<'a> {
             internal_annotations: FxHashSet::default(),
             scope: ScopeTree::new(),
             errors: RefCell::new(Diagnostics::new()),
+            extra_jsdoc_owners: RefCell::default(),
         }
     }
 
@@ -98,13 +101,25 @@ impl<'a> IsolatedDeclarations<'a> {
         let source_type = SourceType::d_ts();
         self.ast.counter().set(program.next_node_id.get());
         let stmts = self.transform_program(program);
-        let comments = ArenaVec::from_iter_in(
-            program.comments.iter().filter(|comment| comment.is_jsdoc()).cloned(),
-            &self,
-        );
+        let comments = self.transform_jsdoc(&program.comments);
         let program =
             Program::new(SPAN, source_type, program.source_text, comments, None, [], stmts, &self);
         IsolatedDeclarationsReturn { program, diagnostics: self.take_errors() }
+    }
+
+    fn transform_jsdoc(&self, comments: &[Comment]) -> ArenaVec<'a, Comment> {
+        let jsdoc = comments.iter().filter(|comment| comment.is_jsdoc());
+        let extra = self.extra_jsdoc_owners.borrow();
+        let mut result = ArenaVec::with_capacity_in(jsdoc.clone().count(), self);
+        for comment in jsdoc {
+            if let Some(id) = comment.node_id.get().and_then(|id| extra.get(&id)) {
+                let copy = comment.clone();
+                copy.node_id.set(Some(*id));
+                result.push(copy);
+            }
+            result.push(comment.clone());
+        }
+        result
     }
 
     fn take_errors(&self) -> Diagnostics {
@@ -218,7 +233,7 @@ impl<'a> IsolatedDeclarations<'a> {
                         let mut decl = decl.clone_in_with_semantic_ids(self.allocator());
                         // Remove export keyword from all statements in `declare module "xxx" { ... }`
                         if let Some(body) = &mut decl.body {
-                            Self::strip_export_keyword(&mut body.body);
+                            self.strip_export_keyword(&mut body.body);
                         }
 
                         // We need to visit the module declaration to collect all references
@@ -437,7 +452,7 @@ impl<'a> IsolatedDeclarations<'a> {
         } else if self.scope.is_ts_module_block() {
             // If we are in a module block and we don't need to add `export {}`, in that case we need to remove `export` keyword from all ExportNamedDeclaration
             // <https://github.com/microsoft/TypeScript/blob/a709f9899c2a544b6de65a0f2623ecbbe1394eab/src/compiler/transformers/declarations.ts#L1556-L1563>
-            Self::strip_export_keyword(&mut new_stmts);
+            self.strip_export_keyword(&mut new_stmts);
         }
 
         new_stmts

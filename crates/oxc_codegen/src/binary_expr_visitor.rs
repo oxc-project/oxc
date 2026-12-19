@@ -10,7 +10,7 @@ use oxc_syntax::{
     precedence::{GetPrecedence, Precedence},
 };
 
-use crate::{Codegen, Context, Operator, cjs_module_lexer, r#gen::GenExpr};
+use crate::{Codegen, Context, Operator, cjs_module_lexer, comment::Slot, r#gen::GenExpr};
 
 #[derive(Clone, Copy)]
 pub enum Binaryish<'a> {
@@ -254,16 +254,26 @@ impl<'a> BinaryExpressionVisitor<'a> {
     }
 
     pub fn visit_right_and_finish(&self, p: &mut Codegen) {
+        if p.has_slot(Slot::Trailing) {
+            let mut left = match self.e {
+                Binaryish::Logical(expr) => &expr.left,
+                Binaryish::Binary(expr) => &expr.left,
+            };
+            loop {
+                p.print_inline_trailing_comments(left.node_id());
+                let Expression::ParenthesizedExpression(paren) = left else { break };
+                left = &paren.expression;
+            }
+        }
         p.print_soft_space();
         self.operator.r#gen(p);
         p.print_soft_space();
         let right = self.e.right();
-        if let Binaryish::Logical(e) = self.e {
-            // Annotation-gated (see the helper's doc): statements get merged
-            // into logical RHS positions on mutated ASTs. Pass the unstripped
-            // right — `Binaryish::right()` removes the paren layers the helper
-            // needs to probe.
-            p.print_annotation_comments_before_expression(&e.right);
+        if p.has_slot(Slot::Leading) {
+            p.print_leading_comments_before_expression(match self.e {
+                Binaryish::Logical(expr) => &expr.right,
+                Binaryish::Binary(expr) => &expr.right,
+            });
         }
         if !cjs_module_lexer::try_print_equality_string(p, self.operator, right) {
             right.gen_expr(p, self.right_precedence, self.ctx);

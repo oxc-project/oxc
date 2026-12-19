@@ -5,6 +5,15 @@ use oxc_span::SourceType;
 use crate::{default_options, test, test_options_source_type, test_same};
 
 #[test]
+fn preserve_comments_on_rewritten_statements() {
+    test("// flags\nif (mask & 1) flags += 'a';", "// flags\nmask & 1 && (flags += 'a');");
+    test(
+        "let first = foo();\n// second\nlet second = bar();",
+        "let first = foo(),\n// second\nsecond = bar();",
+    );
+}
+
+#[test]
 fn test_for_variable_declaration() {
     test(
         "function _() { var x; for (var i = 0; i < 10; i++) console.log(i) }",

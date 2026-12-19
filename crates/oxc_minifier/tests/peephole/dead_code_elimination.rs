@@ -297,6 +297,14 @@ fn dce_logical_expression() {
 #[test]
 fn dce_var_hoisting() {
     test(
+        "export function f() { return value; // keep\nvar value = load(); }",
+        "export function f() { return value; // keep\nvar value; }",
+    );
+    test(
+        "export function f() { return 1;\n// unused\nvar value = load(); }",
+        "export function f() { return 1; }",
+    );
+    test(
         "function f() {
           KEEP();
           return () => {
@@ -661,6 +669,47 @@ fn keep_use_strict_directives() {
 }
 
 #[test]
+fn preserve_negative_literal_comments() {
+    test_same("declareSymbol(4 /* Property */, -1 /* All */);");
+}
+
+#[test]
+fn preserve_parenthesized_expression_comments() {
+    test_same("use((flags & 1) /* Mask */ >>> 0);");
+    test_same("use(ready &&\n// fallback\n(a || b));");
+    test_same("use(x && /* outer */ (/* inner */ (a || b)));");
+    test("if (false) use((flags & 1) /* Mask */ >>> 0);", "");
+}
+
+#[test]
+fn preserve_switch_case_comments() {
+    test(
+        "switch (x) { case 1: a(); break; default: b(); // last\nbreak; }",
+        "switch (x) { case 1: a(); break; default: b(); // last\n}",
+    );
+    test(
+        "switch (x) { case 1: { a(); b(); // fall through\n} default: c(); }",
+        "switch (x) { case 1: a(); b();\n// fall through\ndefault: c(); }",
+    );
+}
+
+#[test]
+fn preserve_legal_comments_when_inlining_module_wrapper() {
+    test(
+        "//!#endregion\n// test.json\nvar require_test = /* @__PURE__ */ __commonJSMin(init);\n// main.js\nconst a = require_test();\nconsole.log(a);",
+        "//!#endregion\n// main.js\nconst a = (/* @__PURE__ */ __commonJSMin(init))();\nconsole.log(a);",
+    );
+    test(
+        "//!#endregion\nvar require_lib = /* @__PURE__ */ __commonJSMin(init);\n/*! @license MIT */\nvar unused = require_lib();\nrun();",
+        "//!#endregion\n/*! @license MIT */\n(/* @__PURE__ */ __commonJSMin(init))();\nrun();",
+    );
+    test(
+        "function f() { run();\n/*! @license Example Library | MIT */\nconst unused = 0; }\nf();",
+        "function f() { run();\n/*! @license Example Library | MIT */\n}\nf();",
+    );
+}
+
+#[test]
 fn preserve_legal_comment_when_dce_removes_anchor() {
     // https://github.com/oxc-project/oxc/issues/19750
     // Each test below covers a scope where DCE removes a legal comment's
@@ -727,11 +776,9 @@ fn preserve_legal_comment_when_dce_removes_anchor() {
         "function f() {\n\t//! body\n\treturn 1;\n}\nconsole.log(f());",
         CompressOptions::dce(),
     );
-    // No surviving sibling → DCE inlines empty `f()` to `void 0`; orphan
-    // re-anchors at the next surviving top-level stmt.
     test_with_options(
         "function f() {\n  //! body\n  const innerUnused = 'x';\n}\nconsole.log(f());",
-        "//! body\nconsole.log(void 0);",
+        "console.log(void 0);\n//! body",
         CompressOptions::dce(),
     );
     // BlockStatement scope.
