@@ -17,6 +17,19 @@ Parse behavior and its own divergences are that repo's `AGENTS.md` / `DIVERGENCE
 What a dialect changes in the shared rules is a `DialectRules` field (`src/rules.rs`), resolved once per document;
 a dialect adds a field there, not a `Dialect` check at the use site.
 
+The dialects share rules of behavior, not output shapes:
+
+1. What the dialect's compiler reads is the input, and differs by dialect: which whitespace renders, what a `{}` is, which parts it rejects
+   ("What the dialect's compiler makes of a part" below, "What Vue reads", "What Astro reads")
+2. The rules of behavior apply to every dialect on that input: no whitespace that renders is added or dropped (but under `htmlWhitespaceSensitivity: "ignore"`),
+   a hug breaks at its delimiters ("Interpolations"), a part no formatter stands behind prints as written, the print width decides where a line can break
+3. An output shape is shared with another dialect (`uniform-rule (same construct, same output: HTML's …)`) only where both compilers read the construct alike
+   (FORMATTER_POLICY.md (3)); where they read it otherwise, the dialect's own reading decides, then its Prettier plugin's output
+4. The compiler is its latest stable release (the oracle, oxc-htmlish-parser's AGENTS.md), and the output reads as the input does
+   in every older release the dialect still formats for, not in the oracle's only: no two tokens are glued into one that one of them reads otherwise.
+   Angular's are its active and LTS releases ("What Angular reads"); Svelte formats for Svelte 5 only ("What Svelte reads"), Astro for Astro 7 only (`@astrojs/compiler-rs`);
+   Vue names none, so its oracle alone decides
+
 ### Preprocess
 
 The facts the printer needs besides the AST (CSS display, whitespace sensitivity, kept children, borrowed tag markers)
@@ -59,10 +72,13 @@ the dialect's own syntax formats, a part of it another formatter lays out includ
 | Vue     | HTML's, and the blocks that are no markup, `{{ }}` and directive values    |
 | Angular | HTML's, and `{{ }}`, bindings, block parameters and `@let` values          |
 | Astro   | `<script>` / `<style>` bodies, `style` / `on*` values                      |
+| Svelte  | `<script>` / `<style>` bodies, `<script generics>` values                  |
 
 A host asks the session (`FormatSession::formats_embedded_languages`), not whether a dispatcher is installed, which it is under `off` too.
 Astro's frontmatter, `{}` and its `jsx` template are its own language, whose code is JS: they format under `off`, and only `astroSkipFrontmatter` leaves the frontmatter as written.
-The host marks such a request (`DispatchRequest::host_language`, `print/astro/mod.rs`'s `dispatch_js`); JS failing to parse one fails the format, but the frontmatter, which prints as written (rule 2 below).
+Svelte's code (a `{}`'s, a block's head, a pattern, a snippet's parameters, `{@const}`, a declaration tag) is its own syntax too, whose code is JS: it formats under `off`
+(its `style` / `on*` values print as written in every mode, Svelte's to read: `DialectRules::formats_style_and_handler_values`).
+The host marks such a request (`DispatchRequest::host_language`, `print/embed.rs`'s `dispatch_js`); JS failing to parse one fails the format, but the frontmatter, which prints as written (rule 2 below).
 
 What the dialect's compiler makes of a part decides how it prints, in every dialect:
 
@@ -77,9 +93,9 @@ What the dialect's compiler makes of a part decides how it prints, in every dial
 
 ## Interpolations
 
-How a Vue / Angular `{{ }}` and an Astro `{}` among children lay out; each rule names its source, a Prettier output, an entry, or a named rule.
+How a Vue / Angular `{{ }}`, an Astro `{}` and a Svelte `{}` among children lay out; each rule names its source, a Prettier output, an entry, or a named rule.
 
-- An interpolation is a `{{ }}` or an Astro `{}` among children, of any kind (an Astro `{}` of no code, a spread, one whose code starts with markup too);
+- An interpolation is a `{{ }}`, an Astro `{}` or a Svelte tag that renders (`{a}`, `{@html a}`, `{@render a()}`) among children, of any kind (an Astro `{}` of no code, a spread, one whose code starts with markup too);
   not a `{{ }}` in an attribute value (its code formats, its place is the value's), nor one under `v-pre` / `ngNonBindable`, which is text,
   nor an Angular ICU expression, printed as written (DIVERGENCES.md#angular-i18n-content-as-written) and placed as one word, where Prettier formats and hugs it.
   In Astro `jsx`, `{" "}` where the compiler keeps a whitespace text (not a component's slot) is that whitespace, as JS prints it (apps/oxfmt/DIVERGENCES.md#astro-jsx-space-expression).
@@ -88,7 +104,7 @@ How a Vue / Angular `{{ }}` and an Astro `{}` among children lay out; each rule 
   and one in a `pre` holding markup (in an Astro `{}` too: markup is content there), whose content prints as written (`should_preserve_content`).
 - Each edge of a node is free (whitespace is there, or would render nothing), glued to a sibling, glued to its parent's tag, or glued to an Angular block marker
   (DIVERGENCES.md#angular-glued-block-markers); whether whitespace renders is the node's `leading_sensitive` / `trailing_sensitive`
-  (the element's display by its name, `htmlWhitespaceSensitivity`, Astro's `compressHTML`).
+  (the element's display by its name, `htmlWhitespaceSensitivity`, Astro's `compressHTML`, Svelte's trimming of a fragment's edges: `DialectRules::fragment_edges_trimmed`).
 - A hug is an element whose only child is an interpolation glued to both its tags (`Tree::hugged_child`), wherever htmlish lays the element out
   (in Astro `jsx`, only in `pre` / `textarea`: JS lays out the rest of the template, where nothing is glued to a tag).
   It is a choice, Prettier's for `{{ }}` (`shouldHugContent`), made for every interpolation in every dialect, not a consequence of whitespace:
@@ -97,7 +113,7 @@ How a Vue / Angular `{{ }}` and an Astro `{}` among children lay out; each rule 
     (when it does not fit up to the content's first break opportunity), and then its end tag's `>` takes a line of its own, as Prettier prints `{{ }}`,
     but where it lends that `>` (C) or in a `pre`, which keeps its end tag whole.
     Any other interpolation is placed as a word of text is (DIVERGENCES.md#interpolation-element-as-text), an Astro `{}` as Vue's `{{ }}` (DIVERGENCES.md#astro-plugin-html-printer),
-    but that a `{{ }}` lends its `}}` to an element glued after it (`{{ a⏎}}<i`), and an Astro `{}` lends nothing.
+    but that a `{{ }}` lends its `}}` to an element glued after it (`{{ a⏎}}<i`), and an Astro or Svelte `{}` lends nothing.
   - B, code: a `{{ }}`'s code is laid out bare by its language, on the delimiters' line when it fits, else on lines of its own, in its own group
     (as Prettier prints it, but apps/oxfmt/DIVERGENCES.md#interpolation-in-broken-parent, #interpolation-own-group, #js-in-angular-root-chain-not-indented).
     An Astro `{}` of code or of leading markup in a hug does the same with no spaces (apps/oxfmt/DIVERGENCES.md#astro-hug-breaks-at-braces),
@@ -105,6 +121,7 @@ How a Vue / Angular `{{ }}` and an Astro `{}` among children lay out; each rule 
     one of no code lays out as JSX's empty container and a spread as its `...` then its code, in a hug too;
     elsewhere its code lays out as a JSX container's, in every mode (rule 5 of "What Astro reads"), its code breaking before a word glued after it as JSX's does (`{a +⏎  b}W`).
     After `<pre>`'s line break kept as written (rule 1 of "What Astro reads"), the content lays out from the root, as that line starts there.
+    A Svelte one in a hug does the same as Astro's, its marker's space the line break (`{@html⏎  a⏎}`), and elsewhere lays out as a JSX container's.
   - C, the `>` a hug lends to what is glued after it: while the hug is flat, any element's separator; once it breaks, a line break goes there only where what follows,
     with what is glued to it, cannot start on the line (DIVERGENCES.md#hug-lent-closing-end). A hug that is a last child lends it to its parent's end tag, as any last child does.
 - Prettier `main` hugs a `{{ }}` with glued text too (`<span>{{ x }}:</span>`, prettier/prettier#20521): followed once released.
@@ -143,9 +160,8 @@ A Vue release reading more of the text adds a row here, and its rule.
 The output parses to the input's template AST, its expressions and i18n messages included.
 The oracle is the latest stable `@angular/compiler`'s `parseTemplate`, spans aside:
 oxc-htmlish-parser's `tasks/differential` pins it (`probe.ts angular <source>`; its AGENTS.md "The one rule" names the version).
-The output reads as the input does in every release Angular still supports (active and LTS), not in the oracle's only:
-no two tokens are glued into one that another release reads otherwise,
-so `- -a` prints `-(-a)`, never `--a`, which 22.2 reads as two negations and 22.3 as a decrement
+Its older releases ("Dialects" (4)) are the ones Angular still supports (active and LTS):
+`- -a` prints `-(-a)`, never `--a`, which 22.2 reads as two negations and 22.3 as a decrement
 (apps/oxfmt's `conformance/fixtures/js-in-angular/update-formatted.component.html`).
 The formatter cannot see `preserveWhitespaces` (a component's, the app's, or `ngPreserveWhitespaces`), so a whitespace change must render the same under both:
 
@@ -216,6 +232,26 @@ JS lays out the JSX it reads and knows of Astro only the host facts `JsInAstroEx
    Vue's and Angular's `{{ }}` keep Prettier's layout, for which JSX is no sibling (FORMATTER_POLICY: a sibling is measured per language).
    A hug is the one place JSX's rule cannot apply as JSX does, which puts a container on lines of its own where no whitespace can go: there it breaks at its delimiters as every hug does
 6. Where none of these decides, the plugin's layout of the file's mode; one not matched is `cost`, its entry naming what matching would require
+
+## What Svelte reads
+
+Svelte 5's compiler, the version formatted (Svelte 4, whose compiler keeps the whitespace at an element's edges, is not):
+
+1. No whitespace at a fragment's edges renders: an element's content, a component's, a block's (`clean_nodes`)
+   (`DialectRules::fragment_edges_trimmed`, `Facts::keeps_fragment_edges`).
+   An edge is one where only what the compiler takes out of the fragment lies past it (a comment, `{@const}`, `<svelte:head>`, a snippet, a root `<script>` / `<style>`);
+   a hidden element or an empty block stays in the fragment, and the whitespace next to it renders as one space.
+   The root is a fragment too, in every mode: it renders wherever the component goes, so its edges trim no more than another fragment's (`DialectRules::root_is_fragment`).
+2. Inside `pre` / `textarea` it renders, and in a file under `<svelte:options preserveWhitespace />` (not `={false}`) or `htmlWhitespaceSensitivity: "strict"`,
+   which keep every edge as HTML reads an inline element's.
+   The build's `compilerOptions.preserveWhitespace` is not in the file: a project setting it formats with `htmlWhitespaceSensitivity: "strict"`.
+   That option tells how CSS shows the whitespace the compiler leaves (any display's, as in HTML), not which the compiler leaves;
+   `"strict"` keeping the edges as well stands in for that build setting.
+3. The root's `<svelte:options>`, `<script>`s and `<style>` are no part of the markup's flow, as the compiler reads them apart:
+   under `svelteSortOrder`, they are taken out before the root's flow is built (`tree/build/svelte.rs`), and the markup left reads as one flow:
+   its texts around a part join, the whitespace around the parts one gap (DIVERGENCES.md#svelte-sort-order-gap-kept).
+4. What renders is checked against the compiler's server output (`compile(source, { generate: "server" })`) for the input and the output,
+   which shows a whitespace that renders where the markup's text does.
 
 ## Verification
 

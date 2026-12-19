@@ -1,0 +1,24 @@
+---
+source: crates/oxc_formatter_htmlish/tests/fixtures/mod.rs
+---
+==================== Input ====================
+<svelte:head>{#if a}<meta name="a" content="b" />{/if}<title>x</title></svelte:head>
+
+==================== Output ====================
+------------------
+{ printWidth: 80 }
+------------------
+<svelte:head>
+  {#if a}<meta name="a" content="b" />{/if}
+  <title>x</title>
+</svelte:head>
+
+-------------------
+{ printWidth: 100 }
+-------------------
+<svelte:head>
+  {#if a}<meta name="a" content="b" />{/if}
+  <title>x</title>
+</svelte:head>
+
+===================== End =====================

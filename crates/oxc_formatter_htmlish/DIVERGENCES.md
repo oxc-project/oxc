@@ -1868,3 +1868,452 @@ Under an element with `ngNonBindable`, Angular binds nothing (`@angular/compiler
 its blocks, `@let` and `{{ }}` are text (as for Prettier, prettier/prettier#20066), and an attribute is a DOM attribute,
 which Prettier formats as a binding (`[x]` is `a+b`, `a + b` after Prettier). The element's own attributes are bound, and format.
 
+
+## svelte-author-line-breaks
+
+- Why: uniform-rule (same construct, same output: an element's children in HTML, Vue and Angular, whose edges render no whitespace in a block element either)
+- Pin: `tests/fixtures/svelte/author-line-breaks.svelte`
+
+```svelte
+<!-- input -->
+<div class="rounded-lg bg-muted">
+  Item {item}
+</div>
+<button class="bg-transparent"> Copy to clipboard </button>
+
+<!-- ours -->
+<div class="rounded-lg bg-muted">Item {item}</div>
+<button class="bg-transparent">Copy to clipboard</button>
+
+<!-- prettier -->
+<div class="rounded-lg bg-muted">
+  Item {item}
+</div>
+<button class="bg-transparent"> Copy to clipboard </button>
+```
+
+The children lay out by the print width, as an element's do in HTML, Vue and Angular: a line break at their edges or in a text is whitespace like any other,
+an inline element moves to the next line whole where the text before it fills the line (`Wrong email?⏎<Link …>`),
+and the whitespace at an element's edges goes, which Svelte trims (`clean_nodes`), but in `pre`, `textarea` and `<svelte:head>`'s `title`
+and under `<svelte:options preserveWhitespace />` or `htmlWhitespaceSensitivity: "strict"`, where it stays as written (`DialectRules::fragment_edges_trimmed`).
+`prettier-plugin-svelte` keeps the author's line breaks at a content's edges only where it holds more than one node:
+`<div>⏎  Item {item}⏎</div>` keeps them and `<div>⏎  Item⏎</div>` goes on one line, which Svelte renders the same.
+It keeps the whitespace there too, and fills a text past the print width after a `{}` (`…{$organization.name} organization have been paused.` at 85 columns of 80).
+
+## svelte-class-whitespace
+
+- Why: uniform-rule (same construct, same output: an element's `class` in HTML, Vue, Angular and Astro, DIVERGENCES.md#class-ascii-whitespace)
+- Pin: `tests/fixtures/svelte/class-and-quotes.svelte`
+
+```svelte
+<!-- input -->
+<p class="a  b
+  c">x</p>
+
+<!-- ours -->
+<p class="a b c">x</p>
+
+<!-- prettier -->
+<p
+  class="a b
+  c"
+>
+  x
+</p>
+```
+
+A `class` holding no `{}` collapses to its names one space apart, as in every dialect (as written under `sortTailwindcss.preserveWhitespace`);
+one holding a `{}` keeps its text as written, where `a{b}` and `a {b}` name different classes,
+as Angular's holding a `{{ }}` and a template literal in Vue's `:class` or Astro's `class={}` do.
+`prettier-plugin-svelte` keeps the whitespace before the first name, and collapses some of a value holding a `{}` (`"  a b {c}  d"`).
+`prettier-plugin-svelte` keeps a `class`'s line breaks, and all of a `<svelte:element>`'s whitespace, which ours collapses as an element's.
+A component's (`<svelte:component>` and `<svelte:self>` too) is a prop, which prints as written;
+a custom element's (`<my-el>`) is an element's, which its compiler writes into the markup (its `class` collapsed too), unlike Astro's, which passes it as a prop
+(DIVERGENCES.md#astro-component-prop-as-written).
+
+## svelte-attribute-quotes
+
+- Why: semantics (`prettier-plugin-svelte`'s `"` ends a value holding one)
+- Pin: `tests/fixtures/svelte/class-and-quotes.svelte`
+
+```svelte
+<!-- input -->
+<p title='it"s'>y</p>
+
+<!-- ours -->
+<p title='it"s'>y</p>
+
+<!-- prettier -->
+<p title="it"s">y</p>
+```
+
+An attribute's quote follows the rule of every dialect, a directive's text-only value's too (`style:color='"red"'`): `"`, or `'` for a value holding a `"` and no `'`.
+A value of text and `{}` takes `"`, its text's `"` as `&quot;`, which Svelte reads back (`"a&quot;b {c}"`), as Prettier prints an Angular value of text and `{{ }}`:
+the code, which Svelte reads unescaped, cannot hold an entity, and its strings take `'`.
+`prettier-plugin-svelte` always writes `"`, which ends the value at the one it holds.
+
+## svelte-range-ignore-as-comments
+
+- Why: uniform-rule (the suppression comments a language takes are Prettier's: a range in Markdown only)
+- Pin: `tests/fixtures/svelte/ignore-ranges.svelte`
+
+```svelte
+<!-- input -->
+<!-- prettier-ignore-start -->
+<div      > format madness here </div>
+<!-- prettier-ignore-end -->
+
+<!-- ours -->
+<!-- prettier-ignore-start -->
+<div>format madness here</div>
+<!-- prettier-ignore-end -->
+
+<!-- prettier -->
+<!-- prettier-ignore-start -->
+<div      > format madness here </div>
+<!-- prettier-ignore-end -->
+```
+
+`<!-- prettier-ignore-start -->` and `<!-- prettier-ignore-end -->` are comments, which keep nothing as written;
+`<!-- prettier-ignore -->` keeps the node after it, as in every language.
+Prettier itself takes a range in Markdown only, as ours does (`oxc_formatter_markdown`);
+`prettier-plugin-svelte` takes one among a component's root nodes. A range in every language, or in every htmlish dialect, would be one change.
+
+## svelte-region-markers-as-comments
+
+- Why: uniform-rule (only a suppression comment's text decides how it prints)
+- Pin: `tests/fixtures/svelte/sort-order/region-markers.svelte`
+
+```svelte
+<!-- input, `svelte.sortOrder: "options-scripts-markup-styles"` -->
+<!-- #region STYLES -->
+<style></style>
+<!-- #endregion -->
+
+<body></body>
+
+<!-- ours -->
+<!-- #endregion -->
+
+<body></body>
+
+<!-- #region STYLES -->
+<style></style>
+
+<!-- prettier -->
+<body></body>
+
+<!-- #region STYLES -->
+<style></style>
+<!-- #endregion -->
+```
+
+A section sorted moves with the comments right before it, and the comments ending the markup lead the section printed after it,
+whatever their text: a `<!-- #endregion -->` after a section is the markup's, which the sort leaves in place.
+`prettier-plugin-svelte` moves a `#endregion` right after a section with it, so that a `#region` … `#endregion` pair around the section stays one.
+
+## svelte-start-tag-comment-placement
+
+- Why: uniform-rule (comment position kept)
+- Pin: `tests/fixtures/svelte/start-tag-comment.svelte`
+
+```svelte
+<!-- input -->
+<p a // c
+ /* d > e */ b>x</p>
+<div class="a" // trailing
+  id="b">x</div>
+
+<!-- ours -->
+<p
+  a // c
+  /* d > e */
+  b
+>
+  x
+</p>
+<div
+  class="a" // trailing
+  id="b"
+>
+  x
+</div>
+
+<!-- prettier -->
+<p
+  a
+  // c
+  /* d > e */ b
+>
+  x
+</p>
+<div
+  class="a"
+  // trailing
+  id="b"
+>
+  x
+</div>
+```
+
+A `//` start-tag comment on the line of the attribute before it stays on that line, one on a line of its own stays so,
+and a broken start tag puts each attribute and comment on a line of its own, as in Angular (DIVERGENCES.md#angular-start-tag-line-comment-placement) and Astro's `html`.
+`prettier-plugin-svelte` moves a same-line `//` comment to a line of its own but before the `>` (`a // c⏎>`), and glues a block comment to the attribute after it.
+
+## svelte-sort-order-fixpoint
+
+- Why: invariant
+- Pin: `tests/fixtures/svelte/sort-order/trailing-comment.svelte`
+
+```svelte
+<!-- input -->
+<style>
+  h1 { color: red; }
+</style>
+<h1>a</h1>
+<!-- trailing -->
+
+<!-- ours -->
+<h1>a</h1>
+
+<!-- trailing -->
+
+<style>
+  h1 { color: red; }
+</style>
+
+<!-- prettier -->
+<h1>a</h1>
+<!-- trailing -->
+
+<style>
+  h1 { color: red; }
+</style>
+```
+
+`prettier-plugin-svelte` (and rsvelte, which prints the same) is not a fixpoint here:
+its output puts the comment ending the markup right before the `<style>`, which the next pass moves with it, a blank line added before it.
+Ours prints that second pass at once: the comments ending the markup lead the part printed right after them.
+
+## svelte-sort-order-gap-kept
+
+- Why: semantics (`prettier-plugin-svelte` glues the texts around a part it takes out)
+- Pin: `tests/fixtures/svelte/sort-order/gap-across-part.svelte`
+
+```svelte
+<!-- input -->
+foo
+
+<style>p{}</style>bar
+
+<!-- ours -->
+foo bar
+
+<style>p{}</style>
+
+<!-- prettier -->
+foobar
+
+<style>
+  p {
+  }
+</style>
+```
+
+The markup left by the root's parts taken out reads as one flow, as the plugin reads it (`tree/build/svelte.rs`): the texts around a part join into one,
+and the whitespace around the parts is one gap, the last there, as the plugin trims a text before a part and joins the next to it
+(`<p>a</p>⏎<style />⏎⏎<p>b</p>` keeps the blank line, `<p>a</p>⏎⏎<style />⏎<p>b</p>` does not).
+Where none follows the parts, the whitespace before them is the gap: the plugin drops it, gluing what Svelte renders apart (`foo bar` to `foobar`).
+
+## svelte-head-as-head
+
+- Why: uniform-rule (same construct, same output: a `head` element's)
+- Pin: `tests/fixtures/svelte/svelte-head.svelte`
+
+```svelte
+<!-- input -->
+<svelte:head><title>{title} | Site</title><meta name="description" content={description} /><link rel="canonical" href="https://example.com/very/long/path" /></svelte:head>
+
+<!-- ours -->
+<svelte:head>
+  <title>{title} | Site</title>
+  <meta name="description" content={description} />
+  <link rel="canonical" href="https://example.com/very/long/path" />
+</svelte:head>
+
+<!-- prettier -->
+<svelte:head>
+  <title>{title} | Site</title><meta
+    name="description"
+    content={description}
+  /><link rel="canonical" href="https://example.com/very/long/path" />
+</svelte:head>
+```
+
+`<svelte:head>`'s content renders in the document's `head`, so it lays out as `head`'s does: each child on its own line, whitespace between them rendering nothing.
+`<svelte:window>`, `<svelte:body>`, `<svelte:document>` and `<svelte:options>` render nothing where they are written either, as `head`.
+`prettier-plugin-svelte` lays out `<svelte:head>`'s content as inline elements', borrowing their tag markers.
+
+## svelte-pre-with-markup-as-written
+
+- Why: uniform-rule (same construct, same output: Vue's and Angular's `{{ }}` in a `pre` holding markup)
+- Pin: `tests/fixtures/svelte/pre-with-markup.svelte`
+
+```svelte
+<!-- input -->
+<pre>a {JSON.stringify({   foo:1},null,  2)} <code>{  c  }</code></pre>
+
+<!-- ours -->
+<pre>a {JSON.stringify({   foo:1},null,  2)} <code>{  c  }</code></pre>
+
+<!-- prettier -->
+<pre>a {JSON.stringify({ foo: 1 }, null, 2)} <code>{c}</code></pre>
+```
+
+A `pre` holding markup prints as written between its tags, its `{}` too, as Prettier prints a Vue or Angular `pre` with its `{{ }}`
+(`shouldPreserveContent`: laid out, its markup would take whitespace that is content); one holding text and `{}` only formats the `{}`' code, as there and in Astro.
+`prettier-plugin-svelte` (and rsvelte, which prints the same) formats the `{}`' code there, which renders the same:
+a printer keeping a `pre`'s markup as written but its interpolations would do so in every dialect, leaving Prettier's Vue and Angular (13 of the 10k corpus components have such a `pre`).
+
+## svelte-whitespace-ignore-as-html
+
+- Why: uniform-rule (a user option governs everywhere)
+- Pin: `tests/fixtures/svelte/whitespace-ignore/whitespace-ignore.svelte`
+
+```svelte
+<!-- input, `htmlWhitespaceSensitivity: "ignore"` -->
+<p><ExternalLink href="https://www.buymeacoffee.com">buy</ExternalLink>!</p>
+<p><a href="https://www.buymeacoffee.com">buy</a>!</p>
+<div>
+  Foo <Tag />
+
+  <Tag />
+</div>
+
+<!-- ours -->
+<p>
+  <ExternalLink href="https://www.buymeacoffee.com">buy</ExternalLink>
+  !
+</p>
+<p>
+  <a href="https://www.buymeacoffee.com">buy</a>
+  !
+</p>
+<div>
+  Foo
+  <Tag />
+
+  <Tag />
+</div>
+
+<!-- prettier -->
+<p><ExternalLink href="https://www.buymeacoffee.com">buy</ExternalLink>!</p>
+<p>
+  <a href="https://www.buymeacoffee.com">buy</a>
+  !
+</p>
+<div>
+  Foo <Tag />
+
+  <Tag />
+</div>
+```
+
+`htmlWhitespaceSensitivity: "ignore"` says no whitespace the compiler leaves shows (`oxc_formatter_htmlish`'s AGENTS.md "What Svelte reads"):
+every element lays out as a block, a component too, as under it in HTML, Vue and Angular, where Prettier reads it so.
+`prettier-plugin-svelte` takes only an HTML element (`RegularElement`) as a block there, a component staying inline (`Foo <Tag />`, `</ExternalLink>!`):
+`<a>…</a>!` breaks and `<ExternalLink>…</ExternalLink>!`, written alike, does not.
+
+## svelte-block-content-as-children
+
+- Why: uniform-rule (same construct, same output: an element's children in HTML, Vue and Angular)
+- Pin: `tests/fixtures/svelte/block-content.svelte`
+
+```svelte
+<!-- input -->
+{#if bla}<p>loooooooooooooooooooooooooooooong</p>{:else if blubb}<p>loooooooooooooooooooooooooooooong</p>{/if}
+{#if a}<p><b>x</b></p>{/if}
+
+<!-- ours -->
+{#if bla}
+  <p>loooooooooooooooooooooooooooooong</p>
+{:else if blubb}
+  <p>loooooooooooooooooooooooooooooong</p>
+{/if}
+{#if a}
+  <p><b>x</b></p>
+{/if}
+
+<!-- prettier -->
+{#if bla}<p>loooooooooooooooooooooooooooooong</p>{:else if blubb}<p>
+    loooooooooooooooooooooooooooooong
+  </p>{/if}
+{#if a}<p><b>x</b></p>{/if}
+```
+
+A block's content lays out as an element's children: Svelte trims the whitespace at its edges, as at an element's (`clean_nodes`),
+so it stays on one line where the block fits, else each content goes on lines of its own, the whole block at once;
+always so where a content holds nested markup, as an element's content does, or where a line break is written at its edge, which `prettier-plugin-svelte` keeps too.
+`prettier-plugin-svelte` keeps an edge written glued glued, past the print width.
+
+## svelte-html-tag-layout
+
+- Why: uniform-rule (same construct, same output: an element's tags in HTML, Vue and Angular)
+- Pin: `tests/fixtures/svelte/html-layout/html-layout.svelte`
+
+```svelte
+<!-- input -->
+<script> </script>
+<textarea class="w-full rounded-md border px-3 py-2 text-sm" placeholder="Write something long here">Initial text</textarea>
+<span class="icon-arrow-down u-color-text-danger u-bold" aria-hidden="true"></span>
+
+<!-- ours -->
+<script></script>
+<textarea
+  class="w-full rounded-md border px-3 py-2 text-sm"
+  placeholder="Write something long here"
+>
+Initial text</textarea>
+<span
+  class="icon-arrow-down u-color-text-danger u-bold"
+  aria-hidden="true"
+></span>
+
+<!-- prettier -->
+<script>
+</script>
+<textarea
+  class="w-full rounded-md border px-3 py-2 text-sm"
+  placeholder="Write something long here">Initial text</textarea
+>
+<span class="icon-arrow-down u-color-text-danger u-bold" aria-hidden="true"
+></span>
+```
+
+```svelte
+<!-- input, `bracketSameLine: true` -->
+<div
+  class="aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  data-value="bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"></div>
+
+<!-- ours -->
+<div
+  class="aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  data-value="bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"></div>
+
+<!-- prettier -->
+<div
+  class="aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  data-value="bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb">
+</div>
+```
+
+An element's tags lay out as Prettier lays them out in HTML, Vue and Angular:
+a start tag that breaks puts each attribute on its own line, and an empty element's end tag on its own line after them (`<span⏎  class="a"⏎></span>`),
+right after a `>` on the attributes' last line under `bracketSameLine`;
+a whitespace-only `<script>` / `<style>` body prints empty, a `<textarea>` / `<pre>` body starting on its own line after the line HTML drops there:
+the HTML parser drops it from static content, and Svelte's compiler from dynamic content too (`<textarea>⏎{v}</textarea>` sets `${v}`, `⏎⏎` keeps one).
+`prettier-plugin-svelte` keeps the attributes on the tag name's line when it breaks only before the `>` (`<span class="a" aria-hidden="true"⏎></span>`),
+keeps a line break in a whitespace-only body, glues a `<textarea>`'s body to the start tag, borrowing the end tag's `>`
+(`<pre>` / `<textarea>` keep hugging as before, where sveltejs/prettier-plugin-svelte#554 freed every other element's edges),
+and puts an empty element's end tag on its own line under `bracketSameLine`.
