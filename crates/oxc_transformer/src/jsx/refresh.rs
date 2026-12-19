@@ -943,35 +943,60 @@ fn is_builtin_hook(hook_name: &str) -> bool {
 struct UsedInJSXBindingsCollector<'a, 'b> {
     ctx: &'b TraverseCtx<'a>,
     bindings: FxHashSet<SymbolId>,
+    scopes: Vec<bool>,
 }
 
 impl<'a, 'b> UsedInJSXBindingsCollector<'a, 'b> {
     fn collect(program: &Program<'a>, ctx: &'b TraverseCtx<'a>) -> FxHashSet<SymbolId> {
-        if !program.body.iter().any(Self::needs_jsx_bindings) {
+        // Only a reference to a candidate binding can affect its registration.
+        // Mark its enclosing scopes so we can skip unrelated function bodies.
+        let scoping = ctx.scoping();
+        let mut references = program
+            .body
+            .iter()
+            .filter_map(Self::candidate_binding)
+            .flat_map(|symbol_id| scoping.get_resolved_references(symbol_id))
+            .peekable();
+        if references.peek().is_none() {
             return FxHashSet::default();
         }
-        let mut visitor = Self { ctx, bindings: FxHashSet::default() };
+        let mut scopes = vec![false; scoping.scopes_len()];
+        for reference in references {
+            for scope_id in scoping.scope_ancestors(reference.scope_id()) {
+                if scopes[scope_id.index()] {
+                    break;
+                }
+                scopes[scope_id.index()] = true;
+            }
+        }
+        let mut visitor = Self { ctx, bindings: FxHashSet::default(), scopes };
         visitor.visit_program(program);
         visitor.bindings
     }
 
-    fn needs_jsx_bindings(statement: &Statement<'_>) -> bool {
+    fn candidate_binding(statement: &Statement<'_>) -> Option<SymbolId> {
         let variable = match statement {
             Statement::VariableDeclaration(variable) => variable,
             Statement::ExportDeclaration(export) => {
                 let Declaration::VariableDeclaration(variable) = &export.declaration else {
-                    return false;
+                    return None;
                 };
                 variable
             }
-            _ => return false,
+            _ => return None,
         };
-        let [declarator] = variable.declarations.as_slice() else { return false };
-        declarator.id.get_binding_identifier().is_some_and(|id| is_componentish_name(&id.name))
+        let [declarator] = variable.declarations.as_slice() else { return None };
+        let id = declarator.id.get_binding_identifier()?;
+        if is_componentish_name(&id.name)
             && matches!(
-                declarator.init.as_ref().map(Expression::without_parentheses),
-                Some(Expression::CallExpression(_) | Expression::TaggedTemplateExpression(_))
+                declarator.init.as_ref()?.without_parentheses(),
+                Expression::CallExpression(_) | Expression::TaggedTemplateExpression(_)
             )
+        {
+            Some(id.symbol_id())
+        } else {
+            None
+        }
     }
 
     fn is_jsx_like_call(name: &str) -> bool {
@@ -980,6 +1005,23 @@ impl<'a, 'b> UsedInJSXBindingsCollector<'a, 'b> {
 }
 
 impl<'a> VisitJs<'a> for UsedInJSXBindingsCollector<'a, '_> {
+    fn visit_function(&mut self, func: &Function<'a>, _flags: ScopeFlags) {
+        // Parameter decorators resolve in the enclosing scope.
+        self.visit_formal_parameters(&func.params);
+        if let Some(body) = &func.body
+            && self.scopes[func.scope_id().index()]
+        {
+            self.visit_function_body(body);
+        }
+    }
+
+    fn visit_arrow_function_expression(&mut self, arrow: &ArrowFunctionExpression<'a>) {
+        self.visit_formal_parameters(&arrow.params);
+        if self.scopes[arrow.scope_id().index()] {
+            self.visit_arrow_function_body(&arrow.body);
+        }
+    }
+
     fn visit_call_expression(&mut self, it: &CallExpression<'a>) {
         walk_call_expression(self, it);
 
