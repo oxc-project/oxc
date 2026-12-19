@@ -173,6 +173,14 @@ impl<'a> BinaryExpressionVisitor<'a> {
 
     pub fn check_and_prepare(&mut self, p: &mut Codegen) -> bool {
         let e = self.e;
+        if !p.comments.is_empty() {
+            let (left, right) = match e {
+                Binaryish::Binary(expr) => (&expr.left, &expr.right),
+                Binaryish::Logical(expr) => (&expr.left, &expr.right),
+            };
+            p.mark_expression_owners(left);
+            p.mark_expression_owners(right);
+        }
         let operator = e.operator();
         let operator_precedence = operator.precedence();
 
