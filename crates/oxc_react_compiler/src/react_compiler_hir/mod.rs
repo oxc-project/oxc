@@ -1076,6 +1076,7 @@ pub enum InstructionValue<'a> {
     },
     TaggedTemplateExpression {
         tag: Place,
+        fallback_type: Option<TypeId>,
         // Mirrors `TemplateLiteral`: `subexprs.len() == quasis.len() - 1`.
         // Upstream's HIR models only a single quasi with no interpolation; the
         // oxc port extends it to support `tag`-ed templates with `${...}`
@@ -2441,12 +2442,14 @@ impl<'a> CloneIn<'a> for InstructionValue<'a> {
             }
             InstructionValue::TaggedTemplateExpression {
                 tag,
+                fallback_type,
                 quasis,
                 subexprs,
                 quasi_span,
                 span,
             } => InstructionValue::TaggedTemplateExpression {
                 tag: *tag,
+                fallback_type: *fallback_type,
                 quasis: quasis.clone_in_impl(sem, alloc),
                 subexprs: subexprs.clone_in_impl(sem, alloc),
                 quasi_span: *quasi_span,

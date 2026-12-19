@@ -98,6 +98,26 @@ pub struct ReactPluginSettings {
     #[serde(default)]
     #[serde(rename = "componentWrapperFunctions")]
     component_wrapper_functions: Vec<CompactStr>,
+
+    /// Tagged template functions that React Compiler should treat as pure.
+    ///
+    /// Supports dotted paths and single-property wildcards. Ordinary function
+    /// calls are unaffected.
+    ///
+    /// Example:
+    ///
+    /// ```jsonc
+    /// {
+    ///   "settings": {
+    ///     "react": {
+    ///       "pureTaggedTemplates": ["css", "String.raw", "styled.*"]
+    ///     }
+    ///   }
+    /// }
+    /// ```
+    #[serde(default)]
+    #[serde(rename = "pureTaggedTemplates")]
+    pub pure_tagged_templates: Vec<CompactStr>,
     // TODO: More properties should be added
 }
 

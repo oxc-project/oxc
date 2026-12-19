@@ -12,7 +12,7 @@ use oxc_syntax::xml_entities::{decode_entities, decode_entity};
 use crate::{
     diagnostics,
     react_compiler_hir::{
-        environment::{Environment, OutputMode},
+        environment::{Environment, OutputMode, is_hook_name},
         *,
     },
     react_compiler_lowering::{
@@ -3556,6 +3556,71 @@ fn ts_enum_has_captured_reference<'a>(
     visitor.found
 }
 
+/// Match complete paths independently so a specific path never hides a wildcard.
+/// Only globals and module bindings qualify, including named imports under an alias.
+fn is_configured_pure_tag<'a>(builder: &HirBuilder<'a, '_>, tag: &oxc::Expression<'a>) -> bool {
+    let env = builder.environment();
+    let patterns = env.config.pure_tagged_templates.as_deref().unwrap_or_default();
+    if patterns.is_empty() {
+        return false;
+    }
+    // Only unwrap expressions erased by lowering along a member path. Retained
+    // casts can detach a method from its receiver across memoized interpolations.
+    fn unwrap_tag<'a, 'b>(mut expr: &'b oxc::Expression<'a>) -> &'b oxc::Expression<'a> {
+        loop {
+            expr = match expr.without_parentheses() {
+                oxc::Expression::TSNonNullExpression(ts) => &ts.expression,
+                oxc::Expression::TSInstantiationExpression(ts) => &ts.expression,
+                other => return other,
+            };
+        }
+    }
+
+    let mut expr = unwrap_tag(tag);
+    let mut properties = Vec::new();
+    while let Some(member) = expr.as_member_expression() {
+        // A dynamic path can change the receiver without changing the tag function.
+        let Some(property) = member.static_property_name().and_then(|name| name.as_str()) else {
+            return false;
+        };
+        if is_hook_name(property) {
+            return false;
+        }
+        properties.push(property);
+        expr = unwrap_tag(member.object());
+    }
+    let expr = if properties.is_empty() { expr.get_inner_expression() } else { expr };
+    let oxc::Expression::Identifier(id) = expr else { return false };
+    let scope = builder.scope();
+    let mut imported = None;
+    if let Some(symbol) = scope.resolve_reference(id) {
+        if scope.symbol_scope(symbol) != scope.program_scope() {
+            return false;
+        }
+        if let Some(info) = scope.import_data_in(symbol, env.allocator) {
+            if env.is_known_react_module(info.source.as_str()) {
+                return false;
+            }
+            imported = info.imported;
+        }
+    }
+    let imported = imported.as_deref();
+    if is_hook_name(id.name.as_str()) || imported.is_some_and(is_hook_name) {
+        return false;
+    }
+    patterns.iter().any(|pattern| {
+        let mut parts = pattern.split('.');
+        let root = parts.next().unwrap();
+        (root == id.name.as_str() || imported == Some(root))
+            && properties.iter().rev().all(|property| {
+                parts
+                    .next()
+                    .is_some_and(|part| part == "*" || (!part.is_empty() && part == *property))
+            })
+            && parts.next().is_none()
+    })
+}
+
 fn lower_expression<'a>(
     builder: &mut HirBuilder<'a, '_>,
     expr: &oxc::Expression<'a>,
@@ -3942,6 +4007,8 @@ fn lower_expression<'a>(
             // Evaluation order: the tag is evaluated first, then each interpolated
             // subexpression left-to-right.
             let tag = lower_expression_to_temporary(builder, &tagged.tag)?;
+            let fallback_type = is_configured_pure_tag(builder, &tagged.tag)
+                .then(|| builder.environment_mut().pure_tag_type());
             let alloc = builder.environment().allocator;
             let subexprs: Vec<Place> = tagged
                 .quasi
@@ -3956,6 +4023,7 @@ fn lower_expression<'a>(
             );
             Ok(InstructionValue::TaggedTemplateExpression {
                 tag,
+                fallback_type,
                 quasis,
                 subexprs,
                 quasi_span,
