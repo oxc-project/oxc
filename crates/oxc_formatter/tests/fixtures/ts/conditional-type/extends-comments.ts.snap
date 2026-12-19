@@ -1,0 +1,50 @@
+---
+source: crates/oxc_formatter/tests/fixtures/mod.rs
+---
+==================== Input ====================
+type Infer<T> = T extends // Infer from
+  // the function parameter
+  (value: infer U) => void ? U : never;
+
+type Both<T> = T /* check */ extends /* constraint */ U ? T : never;
+
+type Own<T> = T extends
+  /* constraint */
+  U ? T : never;
+
+==================== Output ====================
+------------------
+{ printWidth: 80 }
+------------------
+type Infer<T> = T extends // Infer from
+  // the function parameter
+  (value: infer U) => void
+  ? U
+  : never;
+
+type Both<T> = T /* check */ extends /* constraint */ U ? T : never;
+
+type Own<T> = T extends
+  /* constraint */
+  U
+  ? T
+  : never;
+
+-------------------
+{ printWidth: 100 }
+-------------------
+type Infer<T> = T extends // Infer from
+  // the function parameter
+  (value: infer U) => void
+  ? U
+  : never;
+
+type Both<T> = T /* check */ extends /* constraint */ U ? T : never;
+
+type Own<T> = T extends
+  /* constraint */
+  U
+  ? T
+  : never;
+
+===================== End =====================

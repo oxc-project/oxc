@@ -6,6 +6,7 @@ use oxc_span::{GetSpan, Span};
 use crate::{
     Format,
     ast_nodes::{AstNode, AstNodeKind, AstNodes},
+    format_args,
     formatter::{
         JsFormatter,
         prelude::*,
@@ -352,16 +353,32 @@ impl<'a> FormatConditionalLike<'a, '_> {
                     (conditional.test.span().end, conditional.consequent.span().start)
                 }
                 ConditionalLike::TSConditionalType(conditional) => {
-                    write!(
-                        f,
-                        [
-                            conditional.check_type(),
-                            space(),
-                            "extends",
-                            space(),
-                            FormatNodeWithoutTrailingComments(&conditional.extends_type())
-                        ]
-                    );
+                    // The check type's trailing pass would otherwise queue a line comment
+                    // after `extends` as a suffix, behind the constraint's leading comments.
+                    write!(f, FormatNodeWithoutTrailingComments(&conditional.check_type()));
+                    let (before, after) = f
+                        .context()
+                        .comments()
+                        .split_at_token_before(conditional.extends_type.span().start);
+                    if !before.is_empty() {
+                        write!(
+                            f,
+                            [FormatTrailingComments::Comments(before), line_suffix_boundary()]
+                        );
+                    }
+                    write!(f, [space(), "extends"]);
+                    let constraint = conditional.extends_type();
+                    let constraint = FormatNodeWithoutTrailingComments(&constraint);
+                    if after
+                        .first()
+                        .is_some_and(|c| c.preceded_by_newline() && c.followed_by_newline())
+                    {
+                        write!(f, indent(&format_args!(hard_line_break(), constraint)));
+                    } else if after.iter().any(Comment::followed_by_newline) {
+                        write!(f, [space(), indent(&constraint)]);
+                    } else {
+                        write!(f, [space(), constraint]);
+                    }
                     (conditional.extends_type.span().end, conditional.true_type.span().start)
                 }
             };

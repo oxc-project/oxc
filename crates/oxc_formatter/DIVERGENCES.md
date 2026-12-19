@@ -1463,3 +1463,32 @@ for an own-line block comment, a JSDoc cast here, its output is not a fixpoint (
 After a class's `implements` or an interface's `extends` its output keeps the comment there (`implements // c` + break + `B` at column 0), but a second pass moves it before the keyword: not a fixpoint either.
 Ours prints every heritage keyword as Prettier prints an anonymous class's `extends`: a comment after the keyword leads the first type, a `//` on the keyword's line (`extends // c` + break + `B`), a block comment on a line of its own.
 Comments before the keyword trail the name or the type parameters, as Prettier prints them.
+
+## conditional-extends-comments
+
+- Why: invariant (prettier/prettier#6352)
+- Pin: `tests/fixtures/ts/conditional-type/extends-comments.ts`, `tests/fixtures/ts/union/suppression.ts`
+
+```ts
+// input
+type Infer<T> = T extends // Infer from
+  // the function parameter
+  (value: infer U) => void ? U : never;
+
+// ours
+type Infer<T> = T extends // Infer from
+  // the function parameter
+  (value: infer U) => void
+  ? U
+  : never;
+
+// prettier
+type Infer<T> = T extends // the function parameter // Infer from
+(value: infer U) => void
+  ? U
+  : never;
+```
+
+Prettier reverses and merges two comments, and on a second pass moves the result past the constraint.
+A single `// prettier-ignore` there loses its target. Comments after `extends` lead the constraint,
+as they do for heritage clauses. A block comment alone on its line keeps both breaks.
