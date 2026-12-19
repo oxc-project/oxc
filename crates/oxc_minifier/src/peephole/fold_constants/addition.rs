@@ -1,6 +1,7 @@
 use oxc_allocator::TakeIn;
 use oxc_ast::ast::*;
 use oxc_ecmascript::{
+    GlobalContext,
     constant_evaluation::{ConstantEvaluation, ConstantValue, DetermineValueType},
     side_effects::MayHaveSideEffects,
 };
@@ -53,30 +54,79 @@ impl<'a> PeepholeOptimizations {
         Some(result)
     }
 
+    /// The length of a concatenation of string literals and tracked string
+    /// constants, without building the string. `None` for other operands.
+    fn string_concatenation_len(expr: &Expression<'a>, ctx: &TraverseCtx<'a>) -> Option<usize> {
+        match expr {
+            Expression::StringLiteral(lit) => Some(lit.value.len()),
+            Expression::Identifier(ident) => {
+                match ctx.get_constant_value_for_reference_id(ident.reference_id.get()?)? {
+                    ConstantValue::String(s) => Some(s.len()),
+                    _ => None,
+                }
+            }
+            Expression::BinaryExpression(e) if e.operator == BinaryOperator::Addition => Some(
+                Self::string_concatenation_len(&e.left, ctx)?
+                    + Self::string_concatenation_len(&e.right, ctx)?,
+            ),
+            _ => None,
+        }
+    }
+
+    /// Whether folding would print a longer string than `e` because it
+    /// materializes a non-inlineable tracked constant.
+    fn string_fold_is_longer(
+        e: &BinaryExpression<'a>,
+        result_len: impl FnOnce() -> Option<usize>,
+        ctx: &TraverseCtx<'a>,
+    ) -> bool {
+        let Some((left_size, left_has_non_inlineable)) =
+            Self::string_expression_size_lower_bound(&e.left, ctx)
+        else {
+            return false;
+        };
+        let Some((right_size, right_has_non_inlineable)) =
+            Self::string_expression_size_lower_bound(&e.right, ctx)
+        else {
+            return false;
+        };
+        (left_has_non_inlineable || right_has_non_inlineable)
+            && result_len().is_some_and(|len| len + 2 > left_size + 1 + right_size)
+    }
+
     // Simplified version of `tryFoldAdd` from closure compiler.
     pub(super) fn try_fold_add(
         e: &mut BinaryExpression<'a>,
         ctx: &TraverseCtx<'a>,
     ) -> Option<Expression<'a>> {
-        if !e.may_have_side_effects(ctx)
-            && let Some(v) = e.evaluate_value(ctx)
-        {
-            if let ConstantValue::Number(result) = &v
-                && Self::folded_numeric_expression_is_shorter(e, *result) == Some(false)
-            {
-                return Self::try_fold_int32_add_sub(e, ctx);
-            }
-            if let ConstantValue::String(result) = &v
-                && let Some((left_size, left_has_non_inlineable)) =
-                    Self::string_expression_size_lower_bound(&e.left, ctx)
-                && let Some((right_size, right_has_non_inlineable)) =
-                    Self::string_expression_size_lower_bound(&e.right, ctx)
-                && result.len() + 2 > left_size + 1 + right_size
-                && (left_has_non_inlineable || right_has_non_inlineable)
-            {
+        if !e.may_have_side_effects(ctx) {
+            // Every link of a long chain is visited, so reject before evaluating
+            // builds the whole string again.
+            if Self::string_fold_is_longer(
+                e,
+                || {
+                    Some(
+                        Self::string_concatenation_len(&e.left, ctx)?
+                            + Self::string_concatenation_len(&e.right, ctx)?,
+                    )
+                },
+                ctx,
+            ) {
                 return None;
             }
-            return Some(ctx.value_to_expr(e.span, v));
+            if let Some(v) = e.evaluate_value(ctx) {
+                if let ConstantValue::Number(result) = &v
+                    && Self::folded_numeric_expression_is_shorter(e, *result) == Some(false)
+                {
+                    return Self::try_fold_int32_add_sub(e, ctx);
+                }
+                if let ConstantValue::String(result) = &v
+                    && Self::string_fold_is_longer(e, || Some(result.len()), ctx)
+                {
+                    return None;
+                }
+                return Some(ctx.value_to_expr(e.span, v));
+            }
         }
         debug_assert_eq!(e.operator, BinaryOperator::Addition);
 
