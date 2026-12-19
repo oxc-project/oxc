@@ -12,7 +12,7 @@ use std::borrow::Cow;
 use std::fmt::Display;
 use std::fmt::Formatter;
 use std::fmt::Result as FmtResult;
-use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::Arc;
 
 use oxc_allocator::Allocator;
 use oxc_str::{Ident, IdentHashMap, format_ident, static_ident};
@@ -136,43 +136,107 @@ pub struct ObjectShape<'a> {
     pub function_type: Option<FunctionSignature>,
 }
 
+/// Layer-disjoint prefix for locally minted anonymous shape IDs so each registry
+/// layer can use a fast non-atomic local `u32` counter without cross-layer collisions
+/// or global `AtomicU32` cache-line contention.
+#[derive(Debug, Clone, Copy)]
+enum AnonPrefix {
+    Base,
+    Template,
+    Local,
+}
+
+impl AnonPrefix {
+    const fn as_str(self) -> &'static str {
+        match self {
+            Self::Base => "base",
+            Self::Template => "tpl",
+            Self::Local => "local",
+        }
+    }
+}
+
 /// Registry mapping shape IDs to their ObjectShape definitions.
 ///
-/// Supports two modes:
-/// - **Builder mode** (`base=None`): wraps a single map, used during
-///   `build_builtin_shapes` / `build_default_globals` to construct the static base.
-///   Anonymous shape ids minted here are leaked; they become part of the
-///   process-lifetime static tables anyway, and the build runs once.
-/// - **Overlay mode** (`base=Some`): holds a `&'static` base map plus a small
-///   extras map. Lookups check extras first, then base. Inserts go into extras,
-///   with anonymous ids allocated in the compilation arena.
-///   Cloning only copies the extras map (the base pointer is shared).
+/// Supports three layers:
+/// - **Static base** (`base`): process-wide `LazyLock` built-in shapes (`<base_N>`).
+/// - **Template overlay** (`template_base`): optional per-config shared shapes (`<tpl_N>`).
+/// - **Local overlay** (`entries`): per-function dynamic shapes (`<local_N>`).
 pub struct ShapeRegistry<'a> {
     base: Option<&'static IdentHashMap<'static, ObjectShape<'static>>>,
+    template_base: Option<Arc<IdentHashMap<'a, ObjectShape<'a>>>>,
     entries: IdentHashMap<'a, ObjectShape<'a>>,
     allocator: Option<&'a Allocator>,
+    next_anon_counter: u32,
+    anon_prefix: AnonPrefix,
 }
 
 impl<'a> ShapeRegistry<'a> {
-    /// Create an empty builder-mode registry.
+    /// Create an empty builder-mode registry for the static base tables.
     pub fn new() -> Self {
-        Self { base: None, entries: IdentHashMap::default(), allocator: None }
+        Self {
+            base: None,
+            template_base: None,
+            entries: IdentHashMap::default(),
+            allocator: None,
+            next_anon_counter: 0,
+            anon_prefix: AnonPrefix::Base,
+        }
     }
 
-    /// Create an overlay-mode registry backed by a static base.
-    pub fn with_base(
+    /// Create an overlay-mode registry for building a shared [`CompiledEnvironmentTemplate`].
+    pub(crate) fn for_template(
         base: &'static IdentHashMap<'static, ObjectShape<'static>>,
         allocator: &'a Allocator,
     ) -> Self {
-        Self { base: Some(base), entries: IdentHashMap::default(), allocator: Some(allocator) }
+        Self {
+            base: Some(base),
+            template_base: None,
+            entries: IdentHashMap::default(),
+            allocator: Some(allocator),
+            next_anon_counter: 0,
+            anon_prefix: AnonPrefix::Template,
+        }
     }
 
+    /// Create an overlay-mode registry backed by both a static base and a shared template overlay.
+    pub(crate) fn with_base_and_template(
+        base: &'static IdentHashMap<'static, ObjectShape<'static>>,
+        template_base: Option<Arc<IdentHashMap<'a, ObjectShape<'a>>>>,
+        allocator: &'a Allocator,
+    ) -> Self {
+        Self {
+            base: Some(base),
+            template_base: template_base.filter(|m| !m.is_empty()),
+            entries: IdentHashMap::default(),
+            allocator: Some(allocator),
+            next_anon_counter: 0,
+            anon_prefix: AnonPrefix::Local,
+        }
+    }
+
+    #[inline]
     pub fn get(&self, key: &str) -> Option<&ObjectShape<'a>> {
-        self.entries.get(key).or_else(|| self.base.and_then(|b| b.get(key)))
+        if !self.entries.is_empty()
+            && let Some(shape) = self.entries.get(key)
+        {
+            return Some(shape);
+        }
+        if let Some(tpl) = &self.template_base
+            && let Some(shape) = tpl.get(key)
+        {
+            return Some(shape);
+        }
+        self.base.and_then(|b| b.get(key))
     }
 
     pub fn insert(&mut self, key: Ident<'a>, value: ObjectShape<'a>) {
         self.entries.insert(key, value);
+    }
+
+    /// Consume the registry and return the local entries map.
+    pub(crate) fn into_entries(self) -> IdentHashMap<'a, ObjectShape<'a>> {
+        self.entries
     }
 
     /// Consume the registry and return the inner map.
@@ -191,17 +255,17 @@ impl<'a> ShapeRegistry<'a> {
         }
     }
 
-    /// Mint a unique anonymous shape id. Mirrors TS `nextAnonId` in ObjectShape.ts.
-    /// The counter is process-global so ids stay unique across the static base
-    /// build and every per-compilation registry.
-    fn next_anon_id(&self) -> Ident<'a> {
-        static COUNTER: AtomicU32 = AtomicU32::new(0);
-        let id = COUNTER.fetch_add(1, Ordering::Relaxed);
+    /// Mint a unique anonymous shape id using a local non-atomic counter with a
+    /// layer-disjoint prefix (`<base_N>`, `<tpl_N>`, `<local_N>`).
+    fn next_anon_id(&mut self) -> Ident<'a> {
+        let id = self.next_anon_counter;
+        self.next_anon_counter += 1;
+        let prefix = self.anon_prefix.as_str();
         match self.allocator {
-            Some(allocator) => format_ident!(allocator, "<generated_{id}>"),
+            Some(allocator) => format_ident!(allocator, "<{prefix}_{id}>"),
             // Builder mode runs once per process to construct the static base
             // tables; its handful of generated ids are static data.
-            None => Ident::from(&*format!("<generated_{id}>").leak()),
+            None => Ident::from(&*format!("<{prefix}_{id}>").leak()),
         }
     }
 }
@@ -214,7 +278,14 @@ impl Default for ShapeRegistry<'_> {
 
 impl Clone for ShapeRegistry<'_> {
     fn clone(&self) -> Self {
-        Self { base: self.base, entries: self.entries.clone(), allocator: self.allocator }
+        Self {
+            base: self.base,
+            template_base: self.template_base.clone(),
+            entries: self.entries.clone(),
+            allocator: self.allocator,
+            next_anon_counter: self.next_anon_counter,
+            anon_prefix: self.anon_prefix,
+        }
     }
 }
 

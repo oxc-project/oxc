@@ -30,14 +30,19 @@ use crate::react_compiler_hir::{
 };
 use crate::react_compiler_ssa::enter_ssa::placeholder_function;
 use crate::react_compiler_utils::FxIndexMap;
+use crate::scope::ScopeResolver;
 use std::mem::replace;
 
 /// Outline JSX expressions in inner functions into separate outlined components.
 ///
 /// Ported from TS `outlineJSX` in `Optimization/OutlineJsx.ts`.
-pub fn outline_jsx<'a>(func: &mut HirFunction<'a>, env: &mut Environment<'a>) {
+pub fn outline_jsx<'a>(
+    func: &mut HirFunction<'a>,
+    env: &mut Environment<'a>,
+    scope: &ScopeResolver<'_>,
+) {
     let mut outlined_fns: IndexVec<FunctionId, HirFunction<'a>> = IndexVec::new();
-    outline_jsx_impl(func, env, &mut outlined_fns);
+    outline_jsx_impl(func, env, scope, &mut outlined_fns);
 
     for outlined_fn in outlined_fns {
         env.outline_function(outlined_fn, Some(ReactFunctionType::Component));
@@ -66,6 +71,7 @@ struct OutlinedResult<'a> {
 fn outline_jsx_impl<'a>(
     func: &mut HirFunction<'a>,
     env: &mut Environment<'a>,
+    scope: &ScopeResolver<'_>,
     outlined_fns: &mut IndexVec<FunctionId, HirFunction<'a>>,
 ) {
     // Collect LoadGlobal instructions (tag -> instr)
@@ -139,7 +145,7 @@ fn outline_jsx_impl<'a>(
                 InstrAction::FunctionExpr { func_id } => {
                     let mut inner_func =
                         replace(&mut env.functions[func_id], placeholder_function(env.allocator));
-                    outline_jsx_impl(&mut inner_func, env, outlined_fns);
+                    outline_jsx_impl(&mut inner_func, env, scope, outlined_fns);
                     env.functions[func_id] = inner_func;
                 }
                 InstrAction::JsxExpr { lvalue_id, instr_idx, eval_order, child_ids } => {
@@ -147,6 +153,7 @@ fn outline_jsx_impl<'a>(
                         process_and_outline_jsx(
                             func,
                             env,
+                            scope,
                             &mut jsx_group,
                             &globals,
                             &mut rewrite_instr,
@@ -167,6 +174,7 @@ fn outline_jsx_impl<'a>(
         process_and_outline_jsx(
             func,
             env,
+            scope,
             &mut jsx_group,
             &globals,
             &mut rewrite_instr,
@@ -201,6 +209,7 @@ fn outline_jsx_impl<'a>(
 fn process_and_outline_jsx<'a>(
     func: &mut HirFunction<'a>,
     env: &mut Environment<'a>,
+    scope: &ScopeResolver<'_>,
     jsx_group: &mut [JsxInstrInfo],
     globals: &FxHashMap<IdentifierId, usize>,
     rewrite_instr: &mut FxHashMap<EvaluationOrder, Vec<Instruction<'a>>>,
@@ -212,7 +221,7 @@ fn process_and_outline_jsx<'a>(
     // Sort by eval order ascending (TS: sort by a.id - b.id)
     jsx_group.sort_unstable_by_key(|j| j.eval_order);
 
-    let result = process_jsx_group(func, env, jsx_group, globals);
+    let result = process_jsx_group(func, env, scope, jsx_group, globals);
     if let Some(result) = result {
         outlined_fns.push(result.func);
         // Map from the LAST JSX instruction's eval order to the replacement instructions
@@ -227,6 +236,7 @@ fn process_and_outline_jsx<'a>(
 fn process_jsx_group<'a>(
     func: &HirFunction<'a>,
     env: &mut Environment<'a>,
+    scope: &ScopeResolver<'_>,
     jsx_group: &[JsxInstrInfo],
     globals: &FxHashMap<IdentifierId, usize>,
 ) -> Option<OutlinedResult<'a>> {
@@ -237,7 +247,7 @@ fn process_jsx_group<'a>(
 
     let props = collect_props(func, env, jsx_group)?;
 
-    let outlined_tag = env.generate_globally_unique_identifier_name(None);
+    let outlined_tag = env.generate_globally_unique_identifier_name(None, Some(scope));
     let new_instrs = emit_outlined_jsx(func, env, jsx_group, &props, outlined_tag)?;
     let outlined_fn = emit_outlined_fn(func, env, jsx_group, &props, globals)?;
 

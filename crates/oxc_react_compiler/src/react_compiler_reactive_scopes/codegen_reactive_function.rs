@@ -49,6 +49,7 @@ use crate::react_compiler_hir::reactive::ReactiveStatement;
 use crate::react_compiler_hir::reactive::ReactiveTerminal;
 use crate::react_compiler_hir::reactive::ReactiveTerminalTargetKind;
 use crate::react_compiler_hir::reactive::ReactiveValue;
+use crate::scope::ScopeResolver;
 use oxc_diagnostics::OxcDiagnostic;
 use oxc_span::{GetSpan, GetSpanMut, Span};
 
@@ -78,6 +79,7 @@ pub fn codegen_function<'a>(
     ast: &oxc_ast::builder::AstBuilder<'a>,
     func: &ReactiveFunction<'a>,
     env: &mut Environment<'a>,
+    scope: &ScopeResolver<'_>,
     unique_identifiers: IdentHashSet<'a>,
     fbt_operands: FxHashSet<IdentifierId>,
     opts: &PluginOptions,
@@ -99,6 +101,7 @@ pub fn codegen_function<'a>(
     let mut cx = OxcContext::new(
         oxc_ast::builder::AstBuilder::from_counter(ast.allocator(), ast.counter()),
         env,
+        scope,
         unique_identifiers,
         fbt_operands,
         closure_outline_plan,
@@ -178,7 +181,7 @@ pub fn codegen_function<'a>(
     let outlined_closures = std::mem::take(&mut cx.outlined_closures);
     drop(cx);
 
-    let mut outlined = ox_codegen_outlined(ast, env, fbt_operands_for_outlined, opts)?;
+    let mut outlined = ox_codegen_outlined(ast, env, scope, fbt_operands_for_outlined, opts)?;
     outlined.extend(outlined_closures);
 
     Ok(OxcCodegenFunction {
@@ -200,6 +203,7 @@ pub fn codegen_function<'a>(
 fn ox_codegen_outlined<'a>(
     ast: &oxc_ast::builder::AstBuilder<'a>,
     env: &mut Environment<'a>,
+    scope: &ScopeResolver<'_>,
     fbt_operands: FxHashSet<IdentifierId>,
     opts: &PluginOptions,
 ) -> Result<
@@ -222,6 +226,7 @@ fn ox_codegen_outlined<'a>(
             ast,
             &reactive_function,
             env,
+            scope,
             identifiers,
             fbt_operands.clone(),
             opts,
@@ -285,6 +290,7 @@ impl<'a> OxValue<'a> {
 struct OxcContext<'a, 'env> {
     ast: oxc_ast::builder::AstBuilder<'a>,
     env: &'env mut Environment<'a>,
+    scope: &'env ScopeResolver<'env>,
     next_cache_index: u32,
     declarations: FxHashSet<DeclarationId>,
     /// Bindings hoisted out of value blocks for a function-top `let` declaration.
@@ -308,6 +314,7 @@ impl<'a, 'env> OxcContext<'a, 'env> {
     fn new(
         ast: oxc_ast::builder::AstBuilder<'a>,
         env: &'env mut Environment<'a>,
+        scope: &'env ScopeResolver<'env>,
         unique_identifiers: IdentHashSet<'a>,
         fbt_operands: FxHashSet<IdentifierId>,
         closure_outline_plan: ClosureOutlinePlan,
@@ -315,6 +322,7 @@ impl<'a, 'env> OxcContext<'a, 'env> {
         OxcContext {
             ast,
             env,
+            scope,
             next_cache_index: 0,
             declarations: FxHashSet::default(),
             hoisted: Vec::default(),
@@ -3255,7 +3263,7 @@ fn ox_alloc_outlined_closure_name<'a>(
     hint: Option<&str>,
 ) -> Ident<'a> {
     loop {
-        let candidate = cx.env.generate_globally_unique_identifier_name(hint);
+        let candidate = cx.env.generate_globally_unique_identifier_name(hint, Some(cx.scope));
         if cx.unique_identifiers.insert(candidate) {
             return candidate;
         }
@@ -3362,6 +3370,7 @@ fn ox_codegen_inner_function<'a>(
     let mut inner_cx = OxcContext::new(
         oxc_ast::builder::AstBuilder::from_counter(cx.ast.allocator(), cx.ast.counter()),
         cx.env,
+        cx.scope,
         unique_identifiers,
         cx.fbt_operands.clone(),
         ClosureOutlinePlan::default(),

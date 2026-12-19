@@ -755,3 +755,27 @@ export default Component;\n";
     assert!(output.contains("// keep: trailing"), "trailing comment lost:\n{output}");
     assert!(!output.contains("// drop: inner"), "inner comment should not be recovered:\n{output}");
 }
+
+#[test]
+fn unicode_whitespace_before_eslint_suppression_bails_out() {
+    for source in [
+        "/*\u{00A0}eslint-disable react-hooks/rules-of-hooks */\nexport function Component(p) { return <div>{p.a}</div>; }\n",
+        "/*\u{2003}oxlint-disable react-hooks/rules-of-hooks */\nexport function Component(p) { return <div>{p.a}</div>; }\n",
+    ] {
+        let mut opts = options();
+        opts.eslint_suppression_rules = Some(vec!["react-hooks/rules-of-hooks".to_owned()]);
+        opts.environment.validate_hooks_usage = false;
+        opts.environment.validate_preserve_existing_memoization_guarantees = false;
+        let allocator = Allocator::default();
+        let (_program, result) = transform_source(source, SourceType::tsx(), &allocator, opts);
+        assert!(!result.changed, "suppressed component must bail out:\n{source}");
+        assert!(
+            result
+                .diagnostics
+                .iter()
+                .any(|d| d.message.contains("React rule suppression prevents optimization")),
+            "expected suppression bailout diagnostic for:\n{source}\ngot: {:?}",
+            result.diagnostics,
+        );
+    }
+}
