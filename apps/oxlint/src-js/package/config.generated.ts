@@ -269,6 +269,18 @@ export type ConsistentTypeDefinitionsConfig = "interface" | "type";
 export type FixStyle = "separate-type-imports" | "inline-type-imports";
 export type Prefer = "type-imports" | "no-type-imports";
 export type AccessibilityLevel = "explicit" | "no-public" | "off";
+export type OrderConfig = NeverKeyword | ArrayOf_RawMemberType | SortedOrderConfig;
+export type NeverKeyword = "never";
+/**
+ * A member type such as `"public-static-field"`, or an array of member types
+ * that share one rank.
+ */
+export type RawMemberType = string | string[];
+export type ArrayOf_RawMemberType = RawMemberType[];
+export type MemberTypesConfig = NeverKeyword | ArrayOf_RawMemberType;
+export type OptionalityOrder = "optional-first" | "required-first";
+export type Order =
+  "as-written" | "alphabetically" | "alphabetically-case-insensitive" | "natural" | "natural-case-insensitive";
 export type MethodSignatureStyleConfig = "property" | "method";
 /**
  * Type or value specifier for matching specific declarations
@@ -1460,6 +1472,7 @@ export interface DummyRuleMap {
   "typescript/explicit-function-return-type"?: RuleNoConfig | [AllowWarnDeny, ExplicitFunctionReturnTypeConfig];
   "typescript/explicit-member-accessibility"?: RuleNoConfig | [AllowWarnDeny, ExplicitMemberAccessibilityConfig];
   "typescript/explicit-module-boundary-types"?: RuleNoConfig | [AllowWarnDeny, ExplicitModuleBoundaryTypesConfig];
+  "typescript/member-ordering"?: RuleNoConfig | [AllowWarnDeny, MemberOrderingConfig];
   "typescript/method-signature-style"?: RuleNoConfig | [AllowWarnDeny, MethodSignatureStyleConfig];
   "typescript/no-array-delete"?: RuleNoConfig;
   "typescript/no-base-to-string"?: RuleNoConfig | [AllowWarnDeny, NoBaseToStringConfig];
@@ -2083,6 +2096,7 @@ export interface DummyRuleMap {
     | [AllowWarnDeny, ExplicitFunctionReturnTypeConfig]
     | [AllowWarnDeny, ExplicitMemberAccessibilityConfig]
     | [AllowWarnDeny, ExplicitModuleBoundaryTypesConfig]
+    | [AllowWarnDeny, MemberOrderingConfig]
     | [AllowWarnDeny, MethodSignatureStyleConfig]
     | [AllowWarnDeny, NoBaseToStringConfig]
     | [AllowWarnDeny, NoConfusingVoidExpressionConfig]
@@ -5917,6 +5931,44 @@ export interface ExplicitModuleBoundaryTypesConfig {
    * return values checked.
    */
   allowedNames?: string[];
+}
+export interface MemberOrderingConfig {
+  /**
+   * Which ordering to enforce for class expressions. Falls back to `default`.
+   */
+  classExpressions?: OrderConfig;
+  /**
+   * Which ordering to enforce for classes. Falls back to `default`.
+   */
+  classes?: OrderConfig;
+  /**
+   * The ordering to enforce when a more specific option is not set.
+   * Defaults to the built-in order (fields, constructors, accessors, methods).
+   */
+  default?: OrderConfig;
+  /**
+   * Which ordering to enforce for interfaces. Falls back to `default`.
+   */
+  interfaces?: OrderConfig;
+  /**
+   * Which ordering to enforce for type literals. Falls back to `default`.
+   */
+  typeLiterals?: OrderConfig;
+}
+export interface SortedOrderConfig {
+  /**
+   * The member types in the expected order, or `"never"` to skip group ordering.
+   */
+  memberTypes?: MemberTypesConfig;
+  /**
+   * Where to place optional members relative to required ones.
+   * When unset, optional and required members may be intermixed.
+   */
+  optionalityOrder?: OptionalityOrder;
+  /**
+   * How to sort members within each group. Defaults to `"as-written"`.
+   */
+  order?: Order;
 }
 export interface NoBaseToStringConfig {
   /**
