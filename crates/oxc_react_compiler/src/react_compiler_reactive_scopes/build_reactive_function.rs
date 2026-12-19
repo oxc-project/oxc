@@ -34,7 +34,7 @@ pub fn build_reactive_function<'a>(
     let alloc = env.allocator;
     let mut ctx = Context::new(hir);
     let mut driver =
-        Driver { cx: &mut ctx, hir, env, features: Cell::new(RfFeatures::EMPTY), scope_depth: 0 };
+        Driver { cx: &mut ctx, hir, env, features: Cell::new(RfFeatures::empty()), scope_depth: 0 };
 
     let entry_block_id = hir.body.entry;
     let mut body = ArenaVec::new_in(&alloc);
@@ -298,9 +298,7 @@ impl<'a, 'b, 'h> Driver<'a, 'b, 'h> {
 
     #[inline]
     fn insert_feature(&self, flag: RfFeatures) {
-        let mut f = self.features.get();
-        f.insert(flag);
-        self.features.set(f);
+        self.features.update(|features| features | flag);
     }
 
     #[inline]
