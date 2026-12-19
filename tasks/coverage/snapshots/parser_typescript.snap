@@ -26244,12 +26244,11 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
    ·        ╰── Opened here
    ╰────
 
-  × Unexpected token
-   ╭─[typescript/tsc/testdata/tests/cases/conformance/externalModules/umd-errors.ts:3:15]
- 2 │ export var p;
- 3 │ static export as namespace oo1;
-   ·               ──
- 4 │ declare export as namespace oo2;
+  × TS(1314): Global module exports may only appear in module files.
+   ╭─[typescript/tsc/testdata/tests/cases/conformance/externalModules/umd-errors.ts:2:1]
+ 1 │ // Illegal, can't be in script file
+ 2 │ export as namespace Foo;
+   · ────────────────────────
    ╰────
 
   × Identifier `fn2` has already been declared
