@@ -3715,6 +3715,26 @@
             }
           ]
         },
+        "jsdoc/escape-inline-tags": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/RuleNoConfig"
+            },
+            {
+              "type": "array",
+              "items": [
+                {
+                  "$ref": "#/definitions/AllowWarnDeny"
+                },
+                {
+                  "$ref": "#/definitions/EscapeInlineTagsConfig"
+                }
+              ],
+              "maxItems": 2,
+              "minItems": 2
+            }
+          ]
+        },
         "jsdoc/implements-on-classes": {
           "$ref": "#/definitions/RuleNoConfig"
         },
@@ -11143,6 +11163,43 @@
       },
       "additionalProperties": false
     },
+    "EscapeInlineTagsConfig": {
+      "type": "object",
+      "properties": {
+        "allowedInlineTags": {
+          "description": "Tag names that may appear unescaped in descriptions, without the `@` prefix.",
+          "default": [],
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "markdownDescription": "Tag names that may appear unescaped in descriptions, without the `@` prefix."
+        },
+        "enableFixer": {
+          "description": "Offer an automatic fix for unescaped tags.",
+          "default": false,
+          "type": "boolean",
+          "markdownDescription": "Offer an automatic fix for unescaped tags."
+        },
+        "fixType": {
+          "description": "Escape the `@` with a backslash or enclose the whole tag in backticks.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/EscapeStyle"
+            }
+          ],
+          "markdownDescription": "Escape the `@` with a backslash or enclose the whole tag in backticks."
+        }
+      },
+      "additionalProperties": false
+    },
+    "EscapeStyle": {
+      "type": "string",
+      "enum": [
+        "backslash",
+        "backticks"
+      ]
+    },
     "ExhaustiveDepsConfig": {
       "type": "object",
       "properties": {
@@ -12400,6 +12457,15 @@
       },
       "additionalProperties": false
     },
+    "JSDocMode": {
+      "type": "string",
+      "enum": [
+        "typescript",
+        "jsdoc",
+        "closure",
+        "permissive"
+      ]
+    },
     "JSDocPluginSettings": {
       "type": "object",
       "properties": {
@@ -12438,6 +12504,15 @@
           "default": false,
           "type": "boolean",
           "markdownDescription": "Only for `require-(yields|returns|description|example|param|throws)` rule"
+        },
+        "mode": {
+          "description": "JSDoc syntax mode. Defaults to `\"typescript\"`.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/JSDocMode"
+            }
+          ],
+          "markdownDescription": "JSDoc syntax mode. Defaults to `\"typescript\"`."
         },
         "overrideReplacesDocs": {
           "description": "Only for `require-(yields|returns|description|example|param|throws)` rule",
