@@ -555,12 +555,12 @@
       }
     },
     "GlobSet": {
-      "description": "A set of glob patterns.\nPatterns are matched against paths relative to the configuration file's directory.",
+      "description": "A set of glob patterns using `fast_glob` syntax.\nPatterns are matched against paths relative to the configuration file's directory.\nA pattern without `/` is matched at any depth. For example, `*.test.ts` matches\n`src/foo.test.ts`, while `src/**/*.ts` matches TypeScript files under `src`.",
       "type": "array",
       "items": {
         "type": "string"
       },
-      "markdownDescription": "A set of glob patterns.\nPatterns are matched against paths relative to the configuration file's directory."
+      "markdownDescription": "A set of glob patterns using `fast_glob` syntax.\nPatterns are matched against paths relative to the configuration file's directory.\nA pattern without `/` is matched at any depth. For example, `*.test.ts` matches\n`src/foo.test.ts`, while `src/**/*.ts` matches TypeScript files under `src`."
     },
     "HtmlWhitespaceSensitivityConfig": {
       "type": "string",
