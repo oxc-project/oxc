@@ -23,6 +23,7 @@ pub use assert_terminal_blocks_exist::{
 };
 pub use assert_valid_block_nesting::assert_valid_block_nesting;
 pub(crate) use assert_valid_block_nesting::{get_scopes, recursively_traverse_items};
+use bitflags::bitflags;
 use oxc_allocator::{Allocator, ArenaVec, CloneIn, CloneInOptions};
 use oxc_ast::ast::*;
 use oxc_diagnostics::OxcDiagnostic;
@@ -183,42 +184,33 @@ impl std::fmt::Display for FloatValue {
 // Core HIR types
 // =============================================================================
 
-/// Compact bitflags summarizing syntactic/CFG features present in an `HirFunction`,
-/// computed in a single O(|func|) scan so inapplicable pipeline passes skip in O(1).
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub struct HirFeatures(u32);
+bitflags! {
+    /// Compact bitflags summarizing syntactic/CFG features present in an `HirFunction`,
+    /// computed in a single O(|func|) scan so inapplicable pipeline passes skip in O(1).
+    #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+    pub struct HirFeatures: u32 {
+        const HAS_TRY = 1 << 0;
+        const HAS_MAYBE_THROW = 1 << 1;
+        const HAS_LOOPS = 1 << 2;
+        const HAS_LABELS = 1 << 3;
+        const HAS_MULTI_BLOCK = 1 << 4;
+        const HAS_CONTEXT_VARS = 1 << 5;
+        const HAS_MANUAL_MEMO = 1 << 6;
+        const HAS_START_MEMOIZE = 1 << 7;
+        const HAS_NESTED_FN = 1 << 8;
+        const HAS_FUNC_EXPR = 1 << 9;
+        const HAS_OBJECT_METHOD = 1 << 10;
+        const HAS_METHOD_CALL = 1 << 11;
+        const HAS_CALL = 1 << 12;
+        const HAS_JSX = 1 << 13;
+        const HAS_TAGGED_TEMPLATE = 1 << 14;
+        const HAS_FBT = 1 << 15;
+        const HAS_PHIS = 1 << 16;
+        const HAS_HOOK_NAME = 1 << 17;
+    }
+}
 
 impl HirFeatures {
-    pub const EMPTY: Self = Self(0);
-    pub const HAS_TRY: Self = Self(1 << 0);
-    pub const HAS_MAYBE_THROW: Self = Self(1 << 1);
-    pub const HAS_LOOPS: Self = Self(1 << 2);
-    pub const HAS_LABELS: Self = Self(1 << 3);
-    pub const HAS_MULTI_BLOCK: Self = Self(1 << 4);
-    pub const HAS_CONTEXT_VARS: Self = Self(1 << 5);
-    pub const HAS_MANUAL_MEMO: Self = Self(1 << 6);
-    pub const HAS_START_MEMOIZE: Self = Self(1 << 7);
-    pub const HAS_NESTED_FN: Self = Self(1 << 8);
-    pub const HAS_FUNC_EXPR: Self = Self(1 << 9);
-    pub const HAS_OBJECT_METHOD: Self = Self(1 << 10);
-    pub const HAS_METHOD_CALL: Self = Self(1 << 11);
-    pub const HAS_CALL: Self = Self(1 << 12);
-    pub const HAS_JSX: Self = Self(1 << 13);
-    pub const HAS_TAGGED_TEMPLATE: Self = Self(1 << 14);
-    pub const HAS_FBT: Self = Self(1 << 15);
-    pub const HAS_PHIS: Self = Self(1 << 16);
-    pub const HAS_HOOK_NAME: Self = Self(1 << 17);
-
-    #[inline]
-    pub const fn contains(self, other: Self) -> bool {
-        (self.0 & other.0) == other.0
-    }
-
-    #[inline]
-    pub fn insert(&mut self, other: Self) {
-        self.0 |= other.0;
-    }
-
     /// Single-pass zero-allocation scan over `body`, `instructions`, `params`, and `context`.
     pub fn scan(
         body: &HIR<'_>,
@@ -227,7 +219,7 @@ impl HirFeatures {
         context: &[Place],
         identifiers: &oxc_index::IndexSlice<IdentifierId, [Identifier<'_>]>,
     ) -> Self {
-        let mut bits = Self::EMPTY;
+        let mut bits = Self::empty();
         if body.blocks.len() > 1 {
             bits.insert(Self::HAS_MULTI_BLOCK);
         }
@@ -340,23 +332,19 @@ impl HirFeatures {
                         bits.insert(Self::HAS_START_MEMOIZE);
                     }
                     InstructionValue::FunctionExpression { .. } => {
-                        bits.insert(Self::HAS_NESTED_FN);
-                        bits.insert(Self::HAS_FUNC_EXPR);
+                        bits.insert(Self::HAS_NESTED_FN | Self::HAS_FUNC_EXPR);
                     }
                     InstructionValue::ObjectMethod { .. } => {
-                        bits.insert(Self::HAS_NESTED_FN);
-                        bits.insert(Self::HAS_OBJECT_METHOD);
+                        bits.insert(Self::HAS_NESTED_FN | Self::HAS_OBJECT_METHOD);
                     }
                     InstructionValue::CallExpression { .. } => {
                         bits.insert(Self::HAS_CALL);
                     }
                     InstructionValue::MethodCall { .. } => {
-                        bits.insert(Self::HAS_CALL);
-                        bits.insert(Self::HAS_METHOD_CALL);
+                        bits.insert(Self::HAS_CALL | Self::HAS_METHOD_CALL);
                     }
                     InstructionValue::TaggedTemplateExpression { .. } => {
-                        bits.insert(Self::HAS_CALL);
-                        bits.insert(Self::HAS_TAGGED_TEMPLATE);
+                        bits.insert(Self::HAS_CALL | Self::HAS_TAGGED_TEMPLATE);
                     }
                     InstructionValue::JsxExpression { tag, .. } => {
                         bits.insert(Self::HAS_JSX);
@@ -382,45 +370,40 @@ impl HirFeatures {
     }
 }
 
-/// Compact bitflags computed once in O(|env.types|) immediately after `infer_types`.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub struct TypeFeatures(u8);
+bitflags! {
+    /// Compact bitflags computed once in O(|env.types|) immediately after `infer_types`.
+    #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+    pub struct TypeFeatures: u8 {
+        const HAS_REF_TYPE = 1 << 0;
+        const HAS_SET_STATE_TYPE = 1 << 1;
+        const HAS_EFFECT_HOOK_TYPE = 1 << 2;
+        const HAS_HOOK_OR_USE_TYPE = 1 << 3;
+        const HAS_PROPS_TYPE = 1 << 4;
+    }
+}
 
 impl TypeFeatures {
-    pub const EMPTY: Self = Self(0);
-    pub const HAS_REF_TYPE: Self = Self(1 << 0);
-    pub const HAS_SET_STATE_TYPE: Self = Self(1 << 1);
-    pub const HAS_EFFECT_HOOK_TYPE: Self = Self(1 << 2);
-    pub const HAS_HOOK_OR_USE_TYPE: Self = Self(1 << 3);
-    pub const HAS_PROPS_TYPE: Self = Self(1 << 4);
-
-    #[inline]
-    pub const fn contains(self, other: Self) -> bool {
-        (self.0 & other.0) == other.0
-    }
-
     pub fn scan(env: &environment::Environment<'_>) -> Self {
-        let mut bits = Self::EMPTY;
+        let mut bits = Self::empty();
         for ty in &env.types {
             if is_use_ref_type(ty) || is_ref_value_type(ty) {
-                bits.0 |= Self::HAS_REF_TYPE.0;
+                bits.insert(Self::HAS_REF_TYPE);
             }
             if is_set_state_type(ty) {
-                bits.0 |= Self::HAS_SET_STATE_TYPE.0;
+                bits.insert(Self::HAS_SET_STATE_TYPE);
             }
             if is_use_effect_hook_type(ty)
                 || is_use_layout_effect_hook_type(ty)
                 || is_use_insertion_effect_hook_type(ty)
             {
-                bits.0 |= Self::HAS_EFFECT_HOOK_TYPE.0;
-                bits.0 |= Self::HAS_HOOK_OR_USE_TYPE.0;
+                bits.insert(Self::HAS_EFFECT_HOOK_TYPE | Self::HAS_HOOK_OR_USE_TYPE);
             } else if is_use_operator_type(ty)
                 || env.get_hook_kind_for_type(ty).ok().flatten().is_some()
             {
-                bits.0 |= Self::HAS_HOOK_OR_USE_TYPE.0;
+                bits.insert(Self::HAS_HOOK_OR_USE_TYPE);
             }
             if is_props_type(ty) {
-                bits.0 |= Self::HAS_PROPS_TYPE.0;
+                bits.insert(Self::HAS_PROPS_TYPE);
             }
         }
         bits

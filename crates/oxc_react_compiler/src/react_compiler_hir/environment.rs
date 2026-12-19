@@ -414,8 +414,8 @@ impl<'a> Environment<'a> {
             outlined_functions: Vec::new(),
             uid_table: None,
             fallback_uid_known_names: None,
-            all_fn_features: HirFeatures::EMPTY,
-            nested_fn_features: HirFeatures::EMPTY,
+            all_fn_features: HirFeatures::empty(),
+            nested_fn_features: HirFeatures::empty(),
             has_mutable_nested_fn: false,
         }
     }

@@ -2573,6 +2573,7 @@ dependencies = [
 name = "oxc_react_compiler"
 version = "0.163.0"
 dependencies = [
+ "bitflags",
  "convert_case",
  "cow-utils",
  "indexmap",
