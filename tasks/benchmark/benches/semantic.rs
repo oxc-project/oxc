@@ -5,7 +5,12 @@ use oxc_semantic::{SemanticBuilder, Stats};
 use oxc_tasks_common::TestFiles;
 
 fn bench_semantic(criterion: &mut Criterion) {
-    let mut group = criterion.benchmark_group("semantic");
+    bench_build::<false>(criterion, "semantic");
+    bench_build::<true>(criterion, "semantic_full_rebuild");
+}
+
+fn bench_build<const FULL_REBUILD: bool>(criterion: &mut Criterion, name: &str) {
+    let mut group = criterion.benchmark_group(name);
     for file in TestFiles::minimal().files() {
         let id = BenchmarkId::from_parameter(&file.file_name);
         let source_text = &file.source_text;
@@ -27,15 +32,21 @@ fn bench_semantic(criterion: &mut Criterion) {
 
                 // Collect stats outside the measured section to time semantic analysis alone.
                 let stats = Stats::count(&program);
+                let build = || {
+                    let mut builder = SemanticBuilder::new_compiler();
+                    if FULL_REBUILD {
+                        builder = builder.with_build_nodes(true);
+                    }
+                    builder.with_stats(stats).build(&program)
+                };
+                if FULL_REBUILD {
+                    drop(build());
+                }
 
                 runner.run(|| {
-                    // We drop `Semantic` inside this closure as drop time is part of cost of using this API.
-                    // We return `errors` to be dropped outside of the measured section, as usually
-                    // real-world code has no errors, so allocating and dropping them is atypical and
-                    // we don't want to include it in benchmark time.
-                    let ret = SemanticBuilder::new_compiler().with_stats(stats).build(&program);
-                    let ret = black_box(ret);
-                    ret.diagnostics
+                    // Include the cost of dropping `Semantic`, but exclude dropping diagnostics
+                    // because most real-world inputs have no errors.
+                    black_box(build()).diagnostics
                 });
             });
         });
