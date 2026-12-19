@@ -3216,6 +3216,12 @@ pub trait Traverse<'a, State> {
     ) {
     }
 
+    /// Return true to skip both callbacks and the children of this expression.
+    #[inline]
+    fn skip_expression(&self, node: &Expression<'a>) -> bool {
+        false
+    }
+
     #[inline]
     fn enter_statements(
         &mut self,

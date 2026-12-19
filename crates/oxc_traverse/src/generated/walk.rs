@@ -79,7 +79,18 @@ unsafe fn walk_program<'a, State, Tr: Traverse<'a, State>>(
     traverser.exit_program(&mut *node, ctx);
 }
 
+#[inline]
 unsafe fn walk_expression<'a, State, Tr: Traverse<'a, State>>(
+    traverser: &mut Tr,
+    node: *mut Expression<'a>,
+    ctx: &mut TraverseCtx<'a, State>,
+) {
+    if !traverser.skip_expression(&*node) {
+        walk_expression_impl(traverser, node, ctx);
+    }
+}
+
+unsafe fn walk_expression_impl<'a, State, Tr: Traverse<'a, State>>(
     traverser: &mut Tr,
     node: *mut Expression<'a>,
     ctx: &mut TraverseCtx<'a, State>,
