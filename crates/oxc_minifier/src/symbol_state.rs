@@ -23,7 +23,7 @@ use crate::{
 /// - `usage` is dense and lives for the whole run, kept in step with the
 ///   references in the AST by the `TraverseCtx` helpers;
 /// - `values` and `seen_references` are dense scratch rebuilt for each peephole pass;
-/// - `persistent` is sparse metadata retained across passes;
+/// - `persistent` is dense metadata retained across passes;
 /// - `liveness` is stable observability metadata plus optional graph results.
 pub struct SymbolState<'a> {
     /// Read/write counts of each symbol's references that are still in the AST.
@@ -42,7 +42,7 @@ pub struct SymbolState<'a> {
     values: IndexVec<SymbolId, Option<SymbolValue<'a>>>,
     pub(crate) seen_references: BitSet<'a>,
     pub(crate) object_reads: FxHashMap<SymbolId, ObjectReads<'a>>,
-    persistent: FxHashMap<SymbolId, PersistentSymbolMetadata>,
+    persistent: ArenaVec<'a, PersistentSymbolMetadata>,
     liveness: Option<SymbolLiveness<'a>>,
 }
 
@@ -71,7 +71,10 @@ impl<'a> SymbolState<'a> {
             values,
             seen_references: BitSet::new_in(scoping.symbols_len(), allocator),
             object_reads: FxHashMap::default(),
-            persistent: FxHashMap::default(),
+            persistent: ArenaVec::from_iter_in(
+                scoping.symbol_ids().map(|_| PersistentSymbolMetadata::default()),
+                &allocator,
+            ),
             liveness: SymbolLiveness::new_if_enabled(source_type, options, scoping, allocator),
         }
     }
@@ -142,31 +145,23 @@ impl<'a> SymbolState<'a> {
     }
 
     pub fn set_function_summary(&mut self, symbol_id: SymbolId, summary: FunctionSummary) {
-        self.persistent.entry(symbol_id).or_default().set_function_summary(summary);
+        self.persistent[symbol_id.index()].set_function_summary(summary);
     }
 
     pub fn clear_function_summary(&mut self, symbol_id: SymbolId) {
-        if let Some(metadata) = self.persistent.get_mut(&symbol_id) {
-            // Clear in place: removing this shared entry would also erase its
-            // monotone member-write effect.
-            metadata.set_function_summary(FunctionSummary::Unknown);
-        }
+        self.set_function_summary(symbol_id, FunctionSummary::Unknown);
     }
 
     pub fn function_summary(&self, symbol_id: SymbolId) -> FunctionSummary {
-        self.persistent
-            .get(&symbol_id)
-            .map_or(FunctionSummary::Unknown, PersistentSymbolMetadata::function_summary)
+        self.persistent[symbol_id.index()].function_summary()
     }
 
     pub fn record_member_write_effect(&mut self, symbol_id: SymbolId, effect: MemberWriteEffect) {
-        self.persistent.entry(symbol_id).or_default().record_member_write_effect(effect);
+        self.persistent[symbol_id.index()].record_member_write_effect(effect);
     }
 
     pub fn member_write_effect(&self, symbol_id: SymbolId) -> MemberWriteEffect {
-        self.persistent
-            .get(&symbol_id)
-            .map_or(MemberWriteEffect::None, PersistentSymbolMetadata::member_write_effect)
+        self.persistent[symbol_id.index()].member_write_effect()
     }
 
     /// Whether runtime semantics have an implicit observation channel that
