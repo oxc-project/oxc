@@ -723,6 +723,12 @@ impl Tool for ServerLinter {
         self.run_diagnostic(document)
     }
 
+    /// Clients using the pull diagnostic model request diagnostics after every change.
+    /// With `run: onSave`, those requests are answered with an `unchanged` report until the file is saved.
+    fn diagnostics_only_on_save(&self) -> bool {
+        self.run == Run::OnSave
+    }
+
     fn remove_uri_cache(&self, uri: &Uri) {
         self.code_actions.pin().remove(uri);
     }
