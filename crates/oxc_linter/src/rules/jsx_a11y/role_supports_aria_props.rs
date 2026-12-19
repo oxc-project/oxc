@@ -103,6 +103,7 @@ impl Rule for RoleSupportsAriaProps {
                             .as_ref()
                             .is_none_or(|value| !is_nullish_jsx_attribute_value(value))
                         && !supported_properties.contains(&property)
+                        && !GLOBAL_PROPS.contains(&property)
                     {
                         ctx.diagnostic(if is_implicit {
                             is_implicit_diagnostic(attr.span, &name, role_value, &el_type)
@@ -175,6 +176,16 @@ fn get_implicit_role<'a>(
 
     VALID_ARIA_ROLES.contains(implicit_role).then_some(implicit_role)
 }
+
+/// ARIA 1.3 global states and properties are supported by every role.
+/// aria-query only lists them for the `mark` role, so the per-role tables
+/// transcribed from it do not include them. Accept these attributes on every
+/// role in addition to the role-specific lists.
+///
+/// ref: <https://w3c.github.io/aria/#global_states>
+/// ref: <https://github.com/jsx-eslint/eslint-plugin-jsx-a11y/issues/1039>
+const GLOBAL_PROPS: &[AriaProperty] =
+    &[AriaProperty::BrailleLabel, AriaProperty::BrailleRoleDescription, AriaProperty::Description];
 
 const ALERT_ETC_PROPS: &[AriaProperty] = &[
     AriaProperty::Atomic,
@@ -1408,6 +1419,11 @@ fn test() {
         (r#"<a href="/" aria-live />"#, None, None),
         (r#"<a href="/" aria-owns />"#, None, None),
         (r#"<a href="/" aria-relevant />"#, None, None),
+        (r#"<a href="/" aria-description />"#, None, None),
+        (r"<button aria-description />", None, None),
+        (r#"<a href="/" aria-braillelabel />"#, None, None),
+        (r#"<a href="/" aria-brailleroledescription />"#, None, None),
+        (r#"<img alt="foobar" aria-description />"#, None, None),
         (r"<a aria-checked />", None, None),
         (r#"<area href="/" aria-expanded />"#, None, None),
         (r#"<area href="/" aria-atomic />"#, None, None),
