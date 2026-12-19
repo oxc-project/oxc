@@ -46,6 +46,7 @@ pub trait GenExpr: GetSpan {
 impl Gen for Program<'_> {
     fn r#gen(&self, p: &mut Codegen, ctx: Context) {
         p.is_jsx = self.source_type.is_jsx();
+        p.is_typescript = self.source_type.is_typescript();
 
         // Allow for inserting comments to the top of the file.
         p.print_comments_at(0);
@@ -2386,8 +2387,76 @@ impl Gen for AssignmentTargetRest<'_> {
 impl GenExpr for SequenceExpression<'_> {
     fn gen_expr(&self, p: &mut Codegen, precedence: Precedence, ctx: Context) {
         p.wrap(precedence >= self.precedence(), |p| {
-            p.print_expressions(&self.expressions, Precedence::Lowest, ctx.and_forbid_call(false));
+            let expr_ctx = ctx.and_forbid_call(false);
+            if p.is_typescript
+                && let Some(last_closing_angle) =
+                    self.expressions.iter().rposition(expr_has_closing_angle)
+            {
+                for (index, expr) in self.expressions.iter().enumerate() {
+                    if index > 0 {
+                        p.print_comma();
+                        p.print_soft_space();
+                    }
+                    let wrap = index < last_closing_angle && expr_ends_with_less_than(expr);
+                    p.wrap(wrap, |p| {
+                        expr.print_expr(p, Precedence::Lowest, expr_ctx);
+                    });
+                }
+                return;
+            }
+            p.print_expressions(&self.expressions, Precedence::Lowest, expr_ctx);
         });
+    }
+}
+
+/// Returns `true` if printing `expr` unparenthesized can leave an open `<` operator
+/// that TypeScript might pair with a later `, ... >` in a sequence expression as type arguments.
+fn expr_ends_with_less_than(mut expr: &Expression<'_>) -> bool {
+    loop {
+        expr = match expr {
+            Expression::ParenthesizedExpression(e) => &e.expression,
+            Expression::BinaryExpression(e) => {
+                if e.operator == BinaryOperator::LessThan {
+                    return true;
+                }
+                &e.right
+            }
+            Expression::LogicalExpression(e) => &e.right,
+            Expression::AssignmentExpression(e) => &e.right,
+            Expression::ConditionalExpression(e) => &e.alternate,
+            Expression::UnaryExpression(e) => &e.argument,
+            Expression::AwaitExpression(e) => &e.argument,
+            Expression::YieldExpression(e) => {
+                let Some(argument) = &e.argument else { return false };
+                argument
+            }
+            _ => return false,
+        };
+    }
+}
+
+/// Returns `true` if `expr` contains an unparenthesized `>` / `>>` / `>>>` operator on its left
+/// spine that TypeScript could treat as closing a type argument list started earlier in a sequence.
+fn expr_has_closing_angle(mut expr: &Expression<'_>) -> bool {
+    // Like BinaryExpressionVisitor, keep long operator chains off the call stack.
+    loop {
+        expr = match expr {
+            Expression::ParenthesizedExpression(e) => &e.expression,
+            Expression::BinaryExpression(e) => {
+                if matches!(
+                    e.operator,
+                    BinaryOperator::GreaterThan
+                        | BinaryOperator::ShiftRight
+                        | BinaryOperator::ShiftRightZeroFill
+                ) {
+                    return true;
+                }
+                &e.left
+            }
+            Expression::LogicalExpression(e) => &e.left,
+            Expression::ConditionalExpression(e) => &e.test,
+            _ => return false,
+        };
     }
 }
 
