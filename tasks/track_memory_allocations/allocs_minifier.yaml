@@ -6,7 +6,7 @@ checker.ts:
   sys alloc bytes: 18064344 # 18.06 MB
   sys peak growth: 10980408 # 10.98 MB
   arena allocs: 32374
-  arena reallocs: 2308
+  arena reallocs: 2309
   arena size: 17576152 # 17.58 MB
 
 App.tsx:
@@ -17,7 +17,7 @@ App.tsx:
   sys alloc bytes: 2462831 # 2.46 MB
   sys peak growth: 1755814 # 1.76 MB
   arena allocs: 4310
-  arena reallocs: 415
+  arena reallocs: 419
   arena size: 2835640 # 2.84 MB
 
 RadixUIAdoptionSection.jsx:
