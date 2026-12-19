@@ -3,7 +3,7 @@ use rustc_hash::FxHashSet;
 use crate::diagnostics;
 use crate::react_compiler_hir::environment::{Environment, OutputMode};
 use crate::react_compiler_hir::*;
-use crate::react_compiler_utils::{FxIndexMap, FxIndexSet, IdentIndexMap};
+use crate::react_compiler_utils::{FxIndexMap, FxIndexSet};
 use crate::scope::BindingKind as AstBindingKind;
 use crate::scope::DeclKind;
 use crate::scope::ScopeId;
@@ -24,14 +24,14 @@ use oxc_str::{Ident, JSChar, JSStr, JSStrBuilder, Str, format_ident, static_iden
 use oxc_syntax::xml_entities::{decode_entities, decode_entity};
 
 use crate::react_compiler_lowering::FunctionNode;
-use crate::react_compiler_lowering::find_context_identifiers::find_context_identifiers;
-use crate::react_compiler_lowering::hir_builder::HirBuilder;
-use crate::react_compiler_lowering::hir_builder::is_always_reserved_word;
+use crate::react_compiler_lowering::find_context_identifiers::build_lowering_indices;
+use crate::react_compiler_lowering::hir_builder::{
+    HirBuilder, LowerSharedState, is_always_reserved_word,
+};
 use crate::react_compiler_lowering::identifier_loc_index::IdentifierLocIndex;
-use crate::react_compiler_lowering::identifier_loc_index::build_identifier_loc_index;
 
 fn validate_ts_this_parameter(
-    scope: &ScopeResolver<'_, '_>,
+    scope: &ScopeResolver<'_>,
     function_scope: ScopeId,
 ) -> Result<(), OxcDiagnostic> {
     let Some(symbol_id) = scope.get_binding(function_scope, "this") else {
@@ -39,26 +39,6 @@ fn validate_ts_this_parameter(
     };
     if matches!(scope.binding_kind(symbol_id), AstBindingKind::Param) {
         return Err(diagnostics::reserved_identifier("this", Some(scope.symbol_span(symbol_id))));
-    }
-    Ok(())
-}
-
-fn is_class_scope_descendant(scope: &ScopeResolver<'_, '_>, scope_id: ScopeId) -> bool {
-    scope.ancestors(scope_id).skip(1).any(|s| scope.scope_kind(s) == ScopeKind::Class)
-}
-
-fn validate_ts_this_parameters_within(
-    scope: &ScopeResolver<'_, '_>,
-    function_scope: ScopeId,
-) -> Result<(), OxcDiagnostic> {
-    for scope_id in scope.function_scopes() {
-        if !scope.ancestors(scope_id).any(|s| s == function_scope) {
-            continue;
-        }
-        if is_class_scope_descendant(scope, scope_id) {
-            continue;
-        }
-        validate_ts_this_parameter(scope, scope_id)?;
     }
     Ok(())
 }
@@ -157,7 +137,7 @@ fn statement_end(stmt: &oxc::Statement) -> Option<u32> {
 fn resolve_declared_binding(
     id: &oxc::BindingIdentifier,
     scope_id: ScopeId,
-    scope: &ScopeResolver<'_, '_>,
+    scope: &ScopeResolver<'_>,
 ) -> Option<SymbolId> {
     id.symbol_id.get().or_else(|| scope.get_binding(scope_id, id.name.as_str()))
 }
@@ -166,7 +146,7 @@ fn resolve_declared_binding(
 fn collect_binding_names_from_pattern(
     pattern: &oxc::BindingPattern,
     scope_id: ScopeId,
-    scope: &ScopeResolver<'_, '_>,
+    scope: &ScopeResolver<'_>,
     out: &mut FxHashSet<SymbolId>,
 ) {
     pattern.bound_names(&mut |id| {
@@ -241,6 +221,16 @@ fn lower_block_statement_inner<'a>(
         }
     };
 
+    // Without any nested function inside the compiled function, neither
+    // `FunctionDeclaration` (`AstBindingKind::Hoisted`) nor nested-function
+    // forward references can exist, so hoisting is a guaranteed no-op.
+    if !builder.identifier_spans().has_nested_functions() {
+        for body_stmt in statements {
+            lower_statement(builder, body_stmt, None, Some(scope_id))?;
+        }
+        return Ok(());
+    }
+
     // Collect hoistable bindings from this scope AND direct child block scopes.
     // In Babel, a function body BlockStatement shares the function's scope, so
     // all bindings (var, const, let) are in one scope. But our scope extraction
@@ -285,7 +275,7 @@ fn lower_block_statement_inner<'a>(
         .map(|sid| {
             (
                 sid,
-                scope.symbol_ident(sid),
+                scope.symbol_ident_in(sid, builder.environment().allocator),
                 scope.binding_kind(sid),
                 scope.decl_kind(sid),
                 scope.declaration_ident(sid).map(|id| id.span.start),
@@ -301,6 +291,9 @@ fn lower_block_statement_inner<'a>(
         return Ok(());
     }
 
+    let has_any_hoisted_fn =
+        hoistable.iter().any(|(_, _, kind, _, _)| matches!(kind, AstBindingKind::Hoisted));
+
     // Track which bindings have been "declared" (their declaration statement has been seen)
     let mut declared: FxHashSet<SymbolId> = FxHashSet::default();
 
@@ -309,20 +302,12 @@ fn lower_block_statement_inner<'a>(
         let stmt_end = statement_end(body_stmt).unwrap_or(u32::MAX);
         let is_function_decl = matches!(body_stmt, oxc::Statement::FunctionDeclaration(_));
 
-        // Collect ranges of nested function scopes within this statement.
-        // Used to check per-reference whether a reference is inside a nested function,
-        // rather than checking once per-statement.
-        let nested_function_ranges: Vec<(u32, u32)> = if is_function_decl {
-            // For function declarations, fnDepth starts at 1 (all refs are inside)
-            vec![(stmt_start, stmt_end)]
+        // Zero-allocation slice of nested function scopes strictly within this statement.
+        let single_fn_range = [(stmt_start, stmt_end)];
+        let nested_function_ranges: &[(u32, u32)] = if is_function_decl {
+            &single_fn_range
         } else {
-            builder
-                .scope()
-                .function_scope_ranges()
-                .iter()
-                .copied()
-                .filter(|&(pos, _)| pos > stmt_start && pos < stmt_end)
-                .collect()
+            builder.identifier_spans().function_ranges_within(stmt_start, stmt_end)
         };
 
         // Find references to not-yet-declared hoistable bindings within this statement
@@ -335,96 +320,75 @@ fn lower_block_statement_inner<'a>(
         }
         let mut will_hoist: Vec<HoistInfo> = Vec::new();
 
-        for (binding_id, name, kind, decl_type, decl_start) in &hoistable {
-            if declared.contains(binding_id) {
-                continue;
-            }
-
-            // Find the first reference to this binding in the statement's range.
-            // Exclude JSX identifier references: while Babel's scope system links JSX
-            // tag names to local bindings (and the context capture pass includes them),
-            // the TS hoisting analysis does NOT traverse JSX elements. This mismatch
-            // is intentional — it matches the TS behavior where <colgroup> adds
-            // "colgroup" to the context but does NOT trigger hoisting, causing
-            // EnterSSA to error with "Expected identifier to be defined before use".
-            let mut refs_in_stmt: Vec<Span> = scope
-                .reference_ids(*binding_id)
-                .iter()
-                .filter_map(|&ref_id| {
-                    let entry = builder.identifier_spans().reference(ref_id)?;
-                    let ref_start = entry.span.start;
-                    if ref_start < stmt_start || ref_start >= stmt_end {
-                        return None;
-                    }
-                    if entry.is_jsx() {
-                        return None;
-                    }
-                    Some(entry.span)
-                })
-                .collect();
-            // For hoisted bindings (function declarations) outside their own
-            // declaration statement, the declaration site itself counts as a
-            // reference (Babel's binding references include the declaration).
-            let decl_counts_as_ref = matches!(kind, AstBindingKind::Hoisted) && !is_function_decl;
-            if decl_counts_as_ref
-                && let Some(decl_span) = builder.identifier_spans().declaration_span(*binding_id)
-                && decl_span.start >= stmt_start
-                && decl_span.start < stmt_end
-            {
-                refs_in_stmt.push(decl_span);
-            }
-
-            if refs_in_stmt.is_empty() {
-                continue;
-            }
-
-            let first_ref_span = *refs_in_stmt.iter().min_by_key(|s| s.start).unwrap();
-
-            // Hoist if: (1) binding is "hoisted" kind (function declaration), or
-            // (2) any reference to this binding is inside a nested function scope.
-            // Check per-reference rather than per-statement to correctly handle
-            // statements that contain both nested functions and top-level code.
-            let is_hoisted_kind = matches!(kind, AstBindingKind::Hoisted);
-            let refs_in_nested_fn: Vec<Span> = refs_in_stmt
-                .iter()
-                .copied()
-                .filter(|s| {
-                    nested_function_ranges
-                        .iter()
-                        .any(|&(fn_start, fn_end)| s.start >= fn_start && s.start < fn_end)
-                })
-                .collect();
-            let should_hoist = is_hoisted_kind || !refs_in_nested_fn.is_empty();
-            if should_hoist {
-                // Bindings pulled in from CHILD block scopes (the
-                // scope_bindings_with_children descent compensates for scope
-                // splitting) only hoist when declared as a direct statement of
-                // THIS block; ones declared inside nested control-flow blocks
-                // are handled when those blocks are recursively lowered. TS
-                // never sees child-block bindings here (Babel's
-                // stmt.scope.bindings holds only the block's own scope), so the
-                // guard must NOT apply to own-scope bindings: TS hoists for-in/for-of
-                // head vars even though no direct statement declares them.
-                if scope.symbol_scope(*binding_id) != scope_id
-                    && !is_binding_in_block_direct_statements(*decl_start, statements)
+        if has_any_hoisted_fn || !nested_function_ranges.is_empty() {
+            let ident_spans = builder.identifier_spans();
+            for (binding_id, name, kind, decl_type, decl_start) in &hoistable {
+                let is_hoisted_kind = matches!(kind, AstBindingKind::Hoisted);
+                if (!is_hoisted_kind && nested_function_ranges.is_empty())
+                    || declared.contains(binding_id)
                 {
                     continue;
                 }
-                // For hoisted bindings (function declarations), use the first reference
-                // overall. For non-hoisted bindings, use the first reference inside a
-                // nested function.
-                let first_ref_span = if is_hoisted_kind {
-                    first_ref_span
-                } else {
-                    *refs_in_nested_fn.iter().min_by_key(|s| s.start).unwrap()
+
+                // Stream references in [stmt_start, stmt_end) without allocating Vecs,
+                // excluding JSX identifier references (matching TS hoisting traversal).
+                let mut first_ref_span: Option<Span> = None;
+                let mut first_nested_ref_span: Option<Span> = None;
+                let mut record_span = |s: Span| {
+                    if first_ref_span.is_none_or(|cur| s.start < cur.start) {
+                        first_ref_span = Some(s);
+                    }
+                    if !is_hoisted_kind
+                        && nested_function_ranges
+                            .iter()
+                            .any(|&(fn_start, fn_end)| s.start >= fn_start && s.start < fn_end)
+                        && first_nested_ref_span.is_none_or(|cur| s.start < cur.start)
+                    {
+                        first_nested_ref_span = Some(s);
+                    }
                 };
-                will_hoist.push(HoistInfo {
-                    binding_id: *binding_id,
-                    name: *name,
-                    kind: *kind,
-                    declaration_type: *decl_type,
-                    first_ref_span,
-                });
+
+                for &ref_id in scope.reference_ids(*binding_id) {
+                    let Some(entry) = ident_spans.reference(ref_id) else {
+                        continue;
+                    };
+                    let ref_start = entry.span.start;
+                    if ref_start < stmt_start || ref_start >= stmt_end || entry.is_jsx() {
+                        continue;
+                    }
+                    record_span(entry.span);
+                }
+
+                // For hoisted bindings (function declarations) outside their own
+                // declaration statement, the declaration site itself counts as a
+                // reference (Babel's binding references include the declaration).
+                if is_hoisted_kind
+                    && !is_function_decl
+                    && let Some(decl_span) = ident_spans.declaration_span(*binding_id)
+                    && decl_span.start >= stmt_start
+                    && decl_span.start < stmt_end
+                {
+                    record_span(decl_span);
+                }
+
+                let chosen_span =
+                    if is_hoisted_kind { first_ref_span } else { first_nested_ref_span };
+                if let Some(first_ref_span) = chosen_span {
+                    // Bindings pulled in from CHILD block scopes only hoist when
+                    // declared as a direct statement of THIS block.
+                    if scope.symbol_scope(*binding_id) != scope_id
+                        && !is_binding_in_block_direct_statements(*decl_start, statements)
+                    {
+                        continue;
+                    }
+                    will_hoist.push(HoistInfo {
+                        binding_id: *binding_id,
+                        name: *name,
+                        kind: *kind,
+                        declaration_type: *decl_type,
+                        first_ref_span,
+                    });
+                }
             }
         }
 
@@ -520,17 +484,14 @@ enum FunctionBody<'b, 'a> {
     Expression(&'b oxc::Expression<'a>),
 }
 
-type LowerInnerResult<'a> = Result<
-    (HirFunction<'a>, IdentIndexMap<'a, SymbolId>, FxIndexMap<SymbolId, IdentifierId>),
-    OxcDiagnostic,
->;
+type LowerInnerResult<'a> = Result<HirFunction<'a>, OxcDiagnostic>;
 
 /// Main entry point: lower a function AST node into HIR.
 ///
 /// Receives a `FunctionNode` (discovered by the entrypoint) and lowers it to HIR.
 pub fn lower<'a>(
     func: &FunctionNode<'_, 'a>,
-    scope: &ScopeResolver<'_, 'a>,
+    scope: &ScopeResolver<'_>,
     env: &mut Environment<'a>,
 ) -> Result<HirFunction<'a>, OxcDiagnostic> {
     // Extract params, body, generator, is_async, span, scope_id, and the AST function's own id
@@ -570,20 +531,19 @@ pub fn lower<'a>(
 
     let scope_id = func.scope_id().unwrap_or_else(|| scope.program_scope());
 
-    validate_ts_this_parameters_within(scope, scope_id)?;
-
-    // Build identifier location index from the AST (replaces serialized referenceLocs/jsxReferencePositions)
-    let identifier_spans = build_identifier_loc_index(func);
-
-    // Pre-compute context identifiers: variables captured across function boundaries
-    let context_identifiers = find_context_identifiers(func, scope, &identifier_spans)?;
+    // Single fused AST walk: identifier locations, context identifiers, nested
+    // function ranges, per-closure captured context, and TS `this`-param detection.
+    let indices = build_lowering_indices(func, scope)?;
+    if let Some(this_scope) = indices.first_ts_this_param_scope {
+        validate_ts_this_parameter(scope, this_scope)?;
+    }
 
     // Unlike the TS implementation, we support updates to captured parameters.
     // A nested factory can return a closure that mutates its own parameter cell,
     // though: caching that factory call would retain the cell across renders.
     // Preserve the source until inference can model these fresh mutable cells.
     if env.output_mode != OutputMode::Lint
-        && context_identifiers.iter().any(|&symbol| {
+        && indices.context_identifiers.iter().any(|&symbol| {
             scope.binding_kind(symbol) == AstBindingKind::Param
                 && scope.symbol_scope(symbol) != scope_id
         })
@@ -591,10 +551,9 @@ pub fn lower<'a>(
         env.skip_compilation_reason.get_or_insert("Nested mutable parameter capture");
     }
 
-    // For top-level functions, context is empty (no captured refs)
-    let context_map: FxIndexMap<SymbolId, Option<Span>> = FxIndexMap::default();
+    let mut shared = LowerSharedState::new(indices.context_identifiers);
 
-    let (hir_func, _used_names, _child_bindings) = lower_inner(
+    lower_inner(
         params,
         body,
         ast_id,
@@ -604,17 +563,13 @@ pub fn lower<'a>(
         span,
         scope,
         env,
-        None, // no pre-existing bindings for top-level
-        None, // no pre-existing used_names for top-level
-        context_map,
+        &mut shared,
+        FxIndexMap::default(),
         scope_id,
         scope_id, // component_scope = function_scope for top-level
-        &context_identifiers,
-        true, // is_top_level
-        &identifier_spans,
-    )?;
-
-    Ok(hir_func)
+        true,     // is_top_level
+        &indices.identifier_spans,
+    )
 }
 
 // =============================================================================
@@ -631,14 +586,12 @@ fn lower_inner<'a>(
     generator: bool,
     is_async: bool,
     span: Span,
-    scope: &ScopeResolver<'_, 'a>,
+    scope: &ScopeResolver<'_>,
     env: &mut Environment<'a>,
-    parent_bindings: Option<FxIndexMap<SymbolId, IdentifierId>>,
-    parent_used_names: Option<IdentIndexMap<'a, SymbolId>>,
+    shared: &mut LowerSharedState<'a>,
     context_map: FxIndexMap<SymbolId, Option<Span>>,
     function_scope: ScopeId,
     component_scope: ScopeId,
-    context_identifiers: &FxHashSet<SymbolId>,
     is_top_level: bool,
     identifier_spans: &IdentifierLocIndex,
 ) -> LowerInnerResult<'a> {
@@ -647,27 +600,28 @@ fn lower_inner<'a>(
     let mut builder = HirBuilder::new(
         env,
         scope,
+        shared,
         function_scope,
         component_scope,
-        context_identifiers.clone(),
-        parent_bindings,
-        Some(context_map.clone()),
+        context_map,
         None,
-        parent_used_names,
         identifier_spans,
     );
 
     let alloc = builder.environment().allocator;
 
-    // Build context places from the captured refs
-    let mut context = ArenaVec::new_in(&alloc);
-    for (&symbol_id, ctx_span) in &context_map {
-        let identifier = builder.resolve_binding(scope.symbol_ident(symbol_id), symbol_id)?;
+    // Build context places from the captured refs without cloning `context_map`.
+    let context_len = builder.context().len();
+    let mut context = ArenaVec::with_capacity_in(context_len, &alloc);
+    for idx in 0..context_len {
+        let (&symbol_id, &ctx_span) = builder.context().get_index(idx).unwrap();
+        let identifier =
+            builder.resolve_binding(scope.symbol_ident_in(symbol_id, alloc), symbol_id)?;
         context.push(Place {
             identifier,
             effect: Effect::Unknown,
             reactive: false,
-            span: *ctx_span,
+            span: ctx_span,
         });
     }
 
@@ -849,38 +803,34 @@ fn lower_inner<'a>(
 
     // Build the HIR
     let has_outer_lexical_reference = builder.has_outer_lexical_reference();
-    let (hir_body, instructions, used_names, child_bindings) = builder.build()?;
+    let (hir_body, instructions) = builder.build()?;
     let instructions = ArenaVec::from_iter_in(instructions, &env.allocator);
 
     // Create the returns place
     let returns =
         crate::react_compiler_lowering::hir_builder::create_temporary_place(env, Some(span));
 
-    Ok((
-        HirFunction {
-            span: Some(span),
-            body_span,
-            id,
-            id_span,
-            self_binding,
-            name_hint: None,
-            fn_type: if is_top_level { env.fn_type } else { ReactFunctionType::Other },
-            params: hir_params,
-            returns,
-            context,
-            has_outer_lexical_reference,
-            body: hir_body,
-            instructions,
-            generator,
-            is_async,
-            is_memo_callback: false,
-            preserve_memo_callback_scope: false,
-            directives,
-            aliasing_effects: None,
-        },
-        used_names,
-        child_bindings,
-    ))
+    Ok(HirFunction {
+        span: Some(span),
+        body_span,
+        id,
+        id_span,
+        self_binding,
+        name_hint: None,
+        fn_type: if is_top_level { env.fn_type } else { ReactFunctionType::Other },
+        params: hir_params,
+        returns,
+        context,
+        has_outer_lexical_reference,
+        body: hir_body,
+        instructions,
+        generator,
+        is_async,
+        is_memo_callback: false,
+        preserve_memo_callback_scope: false,
+        directives,
+        aliasing_effects: None,
+    })
 }
 
 // =============================================================================
@@ -3304,26 +3254,13 @@ fn lower_function<'a>(
 
     let component_scope = builder.component_scope();
     let scope = builder.scope();
-
-    let parent_bindings = builder.bindings().clone();
-    let parent_used_names = builder.used_names().clone();
-    let context_ids = builder.context_identifiers().clone();
     let ident_spans = builder.identifier_spans();
 
-    // Gather captured context
-    let captured_context =
-        gather_captured_context(scope, function_scope, component_scope, ident_spans);
-    let merged_context: FxIndexMap<SymbolId, Option<Span>> = {
-        let parent_context = builder.context().clone();
-        let mut merged = parent_context;
-        for (k, v) in captured_context {
-            merged.insert(k, v);
-        }
-        merged
-    };
+    let captured_context = ident_spans.captured_context_for(function_scope);
+    let merged_context = merge_parent_and_captured_context(builder.context(), captured_context);
 
-    let env = builder.environment_mut();
-    let (hir_func, child_used_names, child_bindings) = lower_inner(
+    let (env, shared) = builder.split_for_nested();
+    let hir_func = lower_inner(
         params,
         body,
         id,
@@ -3333,12 +3270,10 @@ fn lower_function<'a>(
         func_span,
         scope,
         env,
-        Some(parent_bindings),
-        Some(parent_used_names),
+        shared,
         merged_context,
         function_scope,
         component_scope,
-        &context_ids,
         false, // nested function
         ident_spans,
     )?;
@@ -3346,8 +3281,6 @@ fn lower_function<'a>(
     if hir_func.has_outer_lexical_reference {
         builder.note_outer_lexical_reference();
     }
-    builder.merge_used_names(child_used_names);
-    builder.merge_bindings(child_bindings);
 
     let func_id = builder.environment_mut().add_function(hir_func);
     Ok(LoweredFunction { func: func_id })
@@ -3368,27 +3301,14 @@ fn lower_function_declaration<'a>(
 
     let component_scope = builder.component_scope();
     let scope = builder.scope();
-
-    let parent_bindings = builder.bindings().clone();
-    let parent_used_names = builder.used_names().clone();
-    let context_ids = builder.context_identifiers().clone();
     let ident_spans = builder.identifier_spans();
 
-    // Gather captured context
-    let captured_context =
-        gather_captured_context(scope, function_scope, component_scope, ident_spans);
-    let merged_context: FxIndexMap<SymbolId, Option<Span>> = {
-        let parent_context = builder.context().clone();
-        let mut merged = parent_context;
-        for (k, v) in captured_context {
-            merged.insert(k, v);
-        }
-        merged
-    };
+    let captured_context = ident_spans.captured_context_for(function_scope);
+    let merged_context = merge_parent_and_captured_context(builder.context(), captured_context);
 
     let body_ref = func_decl.body.as_deref().expect("function declaration has a body");
-    let env = builder.environment_mut();
-    let (hir_func, child_used_names, child_bindings) = lower_inner(
+    let (env, shared) = builder.split_for_nested();
+    let hir_func = lower_inner(
         func_decl.params.as_ref(),
         FunctionBody::Block(body_ref),
         func_decl.id.as_ref().map(|id| id.name),
@@ -3398,12 +3318,10 @@ fn lower_function_declaration<'a>(
         span,
         scope,
         env,
-        Some(parent_bindings),
-        Some(parent_used_names),
+        shared,
         merged_context,
         function_scope,
         component_scope,
-        &context_ids,
         false, // nested function
         ident_spans,
     )?;
@@ -3411,8 +3329,6 @@ fn lower_function_declaration<'a>(
     if hir_func.has_outer_lexical_reference {
         builder.note_outer_lexical_reference();
     }
-    builder.merge_used_names(child_used_names);
-    builder.merge_bindings(child_bindings);
 
     let func_id = builder.environment_mut().add_function(hir_func);
     let lowered_func = LoweredFunction { func: func_id };
@@ -3542,25 +3458,13 @@ fn lower_function_for_object_method<'a>(
 
     let component_scope = builder.component_scope();
     let scope = builder.scope();
-
-    let parent_bindings = builder.bindings().clone();
-    let parent_used_names = builder.used_names().clone();
-    let context_ids = builder.context_identifiers().clone();
     let ident_spans = builder.identifier_spans();
 
-    let captured_context =
-        gather_captured_context(scope, function_scope, component_scope, ident_spans);
-    let merged_context: FxIndexMap<SymbolId, Option<Span>> = {
-        let parent_context = builder.context().clone();
-        let mut merged = parent_context;
-        for (k, v) in captured_context {
-            merged.insert(k, v);
-        }
-        merged
-    };
+    let captured_context = ident_spans.captured_context_for(function_scope);
+    let merged_context = merge_parent_and_captured_context(builder.context(), captured_context);
 
-    let env = builder.environment_mut();
-    let (hir_func, child_used_names, child_bindings) = lower_inner(
+    let (env, shared) = builder.split_for_nested();
+    let hir_func = lower_inner(
         params,
         FunctionBody::Block(body),
         None,
@@ -3570,12 +3474,10 @@ fn lower_function_for_object_method<'a>(
         func_span,
         scope,
         env,
-        Some(parent_bindings),
-        Some(parent_used_names),
+        shared,
         merged_context,
         function_scope,
         component_scope,
-        &context_ids,
         false, // nested function
         ident_spans,
     )?;
@@ -3583,104 +3485,26 @@ fn lower_function_for_object_method<'a>(
     if hir_func.has_outer_lexical_reference {
         builder.note_outer_lexical_reference();
     }
-    builder.merge_used_names(child_used_names);
-    builder.merge_bindings(child_bindings);
 
     let func_id = builder.environment_mut().add_function(hir_func);
     Ok(LoweredFunction { func: func_id })
 }
 
-fn gather_captured_context(
-    scope: &ScopeResolver<'_, '_>,
-    function_scope: ScopeId,
-    component_scope: ScopeId,
-    identifier_spans: &IdentifierLocIndex,
+fn merge_parent_and_captured_context(
+    parent_context: &FxIndexMap<SymbolId, Option<Span>>,
+    captured_context: FxIndexMap<SymbolId, Option<Span>>,
 ) -> FxIndexMap<SymbolId, Option<Span>> {
-    let root_node = scope.capture_root_node(function_scope);
-    let parent_scope = scope.scope_parent(function_scope);
-    let pure_scopes = match parent_scope {
-        Some(parent) => capture_scopes(scope, parent, component_scope),
-        None => FxIndexSet::default(),
-    };
-
-    // Collect the earliest (lowest source position) reference location for each
-    // captured binding. Using the minimum position makes the result independent of
-    // reference iteration order, matching the behavior the TS compiler gets from
-    // Babel's position-ordered traversal.
-    let mut captured: rustc_hash::FxHashMap<
-        SymbolId,
-        (u32, Option<Span>), // (min_position, span)
-    > = rustc_hash::FxHashMap::default();
-
-    for symbol_id in scope.symbols() {
-        if !pure_scopes.contains(&scope.symbol_scope(symbol_id)) {
-            continue;
-        }
-        if scope.is_ambient_binding(symbol_id) {
-            continue;
-        }
-        // Inline enums are opaque pass-through nodes, matching upstream's
-        // `UnsupportedNode`, so their bindings are not context operands.
-        if matches!(
-            scope.decl_kind(symbol_id),
-            DeclKind::TSTypeAliasDeclaration | DeclKind::TSEnumDeclaration
-        ) {
-            continue;
-        }
-        let declaration_start = scope.declaration_ident(symbol_id).map(|id| id.span.start);
-        for &ref_id in scope.reference_ids(symbol_id) {
-            // Only references the identifier walk recorded participate; the walk
-            // covers exactly the compiled function's subtree.
-            let Some(entry) = identifier_spans.reference(ref_id) else { continue };
-            let ref_start = entry.span.start;
-            // Skip type-annotation references: TS's gatherCapturedContext traverse
-            // skips TypeAnnotation/TSTypeAnnotation/TypeAlias/TSTypeAliasDeclaration
-            // subtrees, so identifiers there never become captures (they DO still
-            // feed FindContextIdentifiers and the hoisting analysis, which have no
-            // such skip in TS).
-            if entry.in_type_annotation {
-                continue;
-            }
-            if !scope.node_within(scope.reference_node_id(ref_id), root_node) {
-                continue;
-            }
-            // Skip references whose start offset aliases the binding's own
-            // declaration offset. Hermes desugars (component syntax) reuse the
-            // original source offsets for generated nodes, so a sibling
-            // reference structurally OUTSIDE this function (e.g. the forwardRef
-            // argument naming the desugared inner function) can fall inside the
-            // function's position range and alias the declaration position. In
-            // real source a non-declaration reference can never share its
-            // declaration's offset, so this only filters desugared aliases.
-            if declaration_start == Some(ref_start) {
-                continue;
-            }
-            let span = Some(entry.opening_element_span.unwrap_or(entry.span));
-            captured
-                .entry(symbol_id)
-                .and_modify(|(min_pos, existing_span)| {
-                    if ref_start < *min_pos {
-                        *min_pos = ref_start;
-                        *existing_span = span;
-                    }
-                })
-                .or_insert((ref_start, span));
-        }
+    if parent_context.is_empty() {
+        return captured_context;
     }
-
-    // Sort captured entries by source position so context declarations appear
-    // in source order, matching the TS compiler's position-ordered traversal.
-    let mut sorted: Vec<_> = captured.into_iter().collect();
-    sorted.sort_unstable_by_key(|(_, (pos, _))| *pos);
-
-    sorted.into_iter().map(|(sid, (_, span))| (sid, span)).collect()
+    let mut merged = parent_context.clone();
+    for (k, v) in captured_context {
+        merged.insert(k, v);
+    }
+    merged
 }
 
-fn capture_scopes(
-    scope: &ScopeResolver<'_, '_>,
-    from: ScopeId,
-    to: ScopeId,
-) -> FxIndexSet<ScopeId> {
+fn capture_scopes(scope: &ScopeResolver<'_>, from: ScopeId, to: ScopeId) -> FxIndexSet<ScopeId> {
     let mut result = FxIndexSet::default();
     let mut current = Some(from);
     while let Some(scope_id) = current {
@@ -3693,13 +3517,13 @@ fn capture_scopes(
     result
 }
 
-struct TSEnumCaptureVisitor<'b, 'a> {
-    scope: &'b ScopeResolver<'b, 'a>,
+struct TSEnumCaptureVisitor<'b> {
+    scope: &'b ScopeResolver<'b>,
     captured_scopes: FxIndexSet<ScopeId>,
     found: bool,
 }
 
-impl<'a> Visit<'a> for TSEnumCaptureVisitor<'_, 'a> {
+impl<'a> Visit<'a> for TSEnumCaptureVisitor<'_> {
     fn visit_identifier_reference(&mut self, ident: &oxc::IdentifierReference<'a>) {
         if self.found {
             return;

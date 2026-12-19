@@ -13,23 +13,37 @@ use crate::scope::ScopeId;
 use crate::scope::ScopeResolver;
 use crate::scope::SymbolId;
 use rustc_hash::FxHashSet;
+use smallvec::SmallVec;
 
 use oxc_allocator::{Allocator, ArenaVec, CloneIn};
 use oxc_diagnostics::OxcDiagnostic;
 use oxc_span::Span;
-use oxc_str::{Ident, format_ident};
+use oxc_str::{Ident, IdentHashMap, format_ident};
 
 use crate::react_compiler_lowering::identifier_loc_index::IdentifierLocIndex;
 
-type BuildResult<'a> = Result<
-    (
-        HIR<'a>,
-        Vec<Instruction<'a>>,
-        IdentIndexMap<'a, SymbolId>,
-        FxIndexMap<SymbolId, IdentifierId>,
-    ),
-    OxcDiagnostic,
->;
+type BuildResult<'a> = Result<(HIR<'a>, Vec<Instruction<'a>>), OxcDiagnostic>;
+
+/// State shared mutably across the outer compiled function and all nested
+/// closures lowered within it, eliminating O(closures * bindings) map clones
+/// and merges.
+pub struct LowerSharedState<'a> {
+    pub bindings: FxIndexMap<SymbolId, IdentifierId>,
+    pub used_names: IdentIndexMap<'a, SymbolId>,
+    pub used_name_counters: IdentHashMap<'a, u32>,
+    pub context_identifiers: FxHashSet<SymbolId>,
+}
+
+impl<'a> LowerSharedState<'a> {
+    pub fn new(context_identifiers: FxHashSet<SymbolId>) -> Self {
+        Self {
+            bindings: FxIndexMap::default(),
+            used_names: IdentIndexMap::default(),
+            used_name_counters: IdentHashMap::default(),
+            context_identifiers,
+        }
+    }
+}
 
 // ---------------------------------------------------------------------------
 // Reserved word check (matches TS isReservedWord)
@@ -131,15 +145,16 @@ pub struct HirBuilder<'a, 'b> {
     /// Context identifiers: variables captured from an outer scope.
     /// Maps the outer scope's symbol to the source location where it was referenced.
     context: FxIndexMap<SymbolId, Option<Span>>,
-    /// Resolved bindings: maps a symbol to the HIR IdentifierId created for it.
-    bindings: FxIndexMap<SymbolId, IdentifierId>,
-    /// Names already used by bindings, for collision avoidance.
-    /// Maps name string -> how many times it has been used (for appending _0, _1, ...).
-    used_names: IdentIndexMap<'a, SymbolId>,
+    /// Shared binding / used-name / context-identifier state across parent & nested closures.
+    shared: &'b mut LowerSharedState<'a>,
+    /// Undo log of context identifiers inserted by hoisting inside this builder,
+    /// reverted when this builder finishes so nested hoisting never leaks to parent.
+    added_context_ids: SmallVec<[SymbolId; 4]>,
     env: &'b mut Environment<'a>,
-    scope: &'b ScopeResolver<'b, 'a>,
+    scope: &'b ScopeResolver<'b>,
     exception_handler_stack: Vec<BlockId>,
-    /// Flat instruction table being built up.
+    /// Flat instruction table being built up (kept in a heap `Vec` and copied
+    /// once into the scratch arena at final size to avoid bump-arena doubling waste).
     instruction_table: Vec<Instruction<'a>>,
     /// Traversal context: counts the number of `fbt` tag parents
     /// of the current babel node.
@@ -148,10 +163,6 @@ pub struct HirBuilder<'a, 'b> {
     function_scope: ScopeId,
     /// The scope of the outermost component/hook function (for gather_captured_context).
     component_scope: ScopeId,
-    /// Symbols declared in scopes between component_scope and any inner
-    /// function scope, that are referenced from an inner function scope.
-    /// These need StoreContext/LoadContext instead of StoreLocal/LoadLocal.
-    context_identifiers: rustc_hash::FxHashSet<SymbolId>,
     /// Index mapping identifier byte offsets to source locations and JSX status.
     identifier_spans: &'b IdentifierLocIndex,
     /// Whether this function references a binding in an enclosing function
@@ -165,25 +176,15 @@ impl<'a, 'b> HirBuilder<'a, 'b> {
     // M2: Core methods
     // -----------------------------------------------------------------------
 
-    /// Create a new HirBuilder.
-    ///
-    /// - `env`: the shared environment (counters, arenas, error accumulator)
-    /// - `scope`: the semantic scope resolver
-    /// - `function_scope`: the ScopeId of the function being compiled
-    /// - `bindings`: optional pre-existing bindings (e.g., from a parent function)
-    /// - `context`: optional pre-existing captured context map
-    /// - `entry_block_kind`: the kind of the entry block (defaults to `Block`)
     #[allow(clippy::too_many_arguments)]
     pub fn new(
         env: &'b mut Environment<'a>,
-        scope: &'b ScopeResolver<'b, 'a>,
+        scope: &'b ScopeResolver<'b>,
+        shared: &'b mut LowerSharedState<'a>,
         function_scope: ScopeId,
         component_scope: ScopeId,
-        context_identifiers: rustc_hash::FxHashSet<SymbolId>,
-        bindings: Option<FxIndexMap<SymbolId, IdentifierId>>,
-        context: Option<FxIndexMap<SymbolId, Option<Span>>>,
+        context: FxIndexMap<SymbolId, Option<Span>>,
         entry_block_kind: Option<BlockKind>,
-        used_names: Option<IdentIndexMap<'a, SymbolId>>,
         identifier_spans: &'b IdentifierLocIndex,
     ) -> Self {
         let entry = env.next_block_id();
@@ -193,9 +194,9 @@ impl<'a, 'b> HirBuilder<'a, 'b> {
             current: new_block(entry, kind),
             entry,
             scopes: Vec::new(),
-            context: context.unwrap_or_default(),
-            bindings: bindings.unwrap_or_default(),
-            used_names: used_names.unwrap_or_default(),
+            context,
+            shared,
+            added_context_ids: SmallVec::new(),
             env,
             scope,
             exception_handler_stack: Vec::new(),
@@ -203,7 +204,6 @@ impl<'a, 'b> HirBuilder<'a, 'b> {
             fbt_depth: 0,
             function_scope,
             component_scope,
-            context_identifiers,
             identifier_spans,
             has_outer_lexical_reference: false,
         }
@@ -240,7 +240,7 @@ impl<'a, 'b> HirBuilder<'a, 'b> {
 
     /// Access the scope resolver.
     /// Returns the 'b reference to avoid conflicts with mutable borrows on self.
-    pub fn scope(&self) -> &'b ScopeResolver<'b, 'a> {
+    pub fn scope(&self) -> &'b ScopeResolver<'b> {
         self.scope
     }
 
@@ -265,18 +265,21 @@ impl<'a, 'b> HirBuilder<'a, 'b> {
         &self.context
     }
 
-    /// Access the pre-computed context identifiers set.
-    pub fn context_identifiers(&self) -> &rustc_hash::FxHashSet<SymbolId> {
-        &self.context_identifiers
-    }
-
     /// Add a binding to the context identifiers set (used by hoisting).
     pub fn add_context_identifier(&mut self, symbol_id: SymbolId) {
-        self.context_identifiers.insert(symbol_id);
+        if self.shared.context_identifiers.insert(symbol_id) {
+            self.added_context_ids.push(symbol_id);
+        }
+    }
+
+    /// Borrow the disjoint environment and shared lowering state for lowering a
+    /// nested closure without cloning maps.
+    pub fn split_for_nested(&mut self) -> (&mut Environment<'a>, &mut LowerSharedState<'a>) {
+        (&mut *self.env, &mut *self.shared)
     }
 
     /// Access the identifier location index.
-    /// Returns the 'a reference to avoid conflicts with mutable borrows on self.
+    /// Returns the 'b reference to avoid conflicts with mutable borrows on self.
     pub fn identifier_spans(&self) -> &'b IdentifierLocIndex {
         self.identifier_spans
     }
@@ -291,33 +294,6 @@ impl<'a, 'b> HirBuilder<'a, 'b> {
     /// the compiled-function boundary.
     pub fn has_outer_lexical_reference(&self) -> bool {
         self.has_outer_lexical_reference
-    }
-
-    /// Access the bindings map.
-    pub fn bindings(&self) -> &FxIndexMap<SymbolId, IdentifierId> {
-        &self.bindings
-    }
-
-    /// Access the used names map.
-    pub fn used_names(&self) -> &IdentIndexMap<'a, SymbolId> {
-        &self.used_names
-    }
-
-    /// Merge used names from a child builder back into this builder.
-    /// This ensures name deduplication works across function scopes.
-    pub fn merge_used_names(&mut self, child_used_names: IdentIndexMap<'a, SymbolId>) {
-        for (name, symbol_id) in child_used_names {
-            self.used_names.entry(name).or_insert(symbol_id);
-        }
-    }
-
-    /// Merge bindings (symbol -> IdentifierId) from a child builder back into this builder.
-    /// This matches TS behavior where parent and child share the same #bindings map by reference,
-    /// so bindings resolved by the child are automatically visible to the parent.
-    pub fn merge_bindings(&mut self, child_bindings: FxIndexMap<SymbolId, IdentifierId>) {
-        for (symbol_id, identifier_id) in child_bindings {
-            self.bindings.entry(symbol_id).or_insert(identifier_id);
-        }
     }
 
     /// Push an instruction onto the current block.
@@ -595,7 +571,7 @@ impl<'a, 'b> HirBuilder<'a, 'b> {
         if self.scope.symbol_scope(symbol_id) == self.scope.program_scope() {
             return Ok(None);
         }
-        let name = self.scope.symbol_ident(symbol_id);
+        let name = self.scope.symbol_ident_in(symbol_id, self.env.allocator);
 
         // JSX identifiers do not have semantic references. Resolve the binding
         // explicitly so a local `fbt` reports the earlier Todo diagnostic instead
@@ -625,47 +601,64 @@ impl<'a, 'b> HirBuilder<'a, 'b> {
     /// 6. Number all instructions and terminals
     /// 7. Mark predecessor blocks
     pub fn build(mut self) -> BuildResult<'a> {
-        let mut hir = HIR { blocks: std::mem::take(&mut self.completed), entry: self.entry };
+        // Revert context identifiers added only for hoisting within this builder so
+        // nested closures never leak hoisted symbols back to their parent.
+        for sid in self.added_context_ids.drain(..) {
+            self.shared.context_identifiers.remove(&sid);
+        }
 
+        let mut hir = HIR { blocks: std::mem::take(&mut self.completed), entry: self.entry };
         let mut instructions = std::mem::take(&mut self.instruction_table);
 
-        let rpo_blocks = get_reverse_postordered_blocks(&hir, self.env.allocator);
+        // Fast path for single-block functions without branching/loop/try terminals
+        // (the common case for ~70%+ of components and closures).
+        if hir.blocks.len() == 1
+            && let Some(entry_block) = hir.blocks.get(&hir.entry)
+            && matches!(
+                entry_block.terminal,
+                Terminal::Return { .. } | Terminal::Throw { .. } | Terminal::Unreachable { .. }
+            )
+        {
+            mark_instruction_ids(&mut hir, &mut instructions);
+            return Ok((hir, instructions));
+        }
+
+        let (rpo_blocks, unreachable_blocks) =
+            reverse_postorder_blocks_in_place(hir.entry, hir.blocks, self.env.allocator);
 
         // Check for unreachable blocks that contain FunctionExpression instructions.
         // These could contain hoisted declarations that we can't safely remove.
-        for (id, block) in &hir.blocks {
-            if !rpo_blocks.contains_key(id) {
-                let has_function_expr = block.instructions.iter().any(|&instr_id| {
-                    matches!(
-                        instructions[instr_id.index()].value,
-                        InstructionValue::FunctionExpression { .. }
-                    )
-                });
-                if has_function_expr {
-                    let span = block
-                        .instructions
-                        .iter()
-                        .find_map(|&instruction_id| {
-                            let instruction = &instructions[instruction_id.index()];
-                            if let InstructionValue::FunctionExpression {
-                                name_span,
-                                lowered_func,
-                                span,
-                                ..
-                            } = &instruction.value
-                            {
-                                name_span
-                                    .or(self.env.functions[lowered_func.func].diagnostic_span())
-                                    .or(*span)
-                            } else {
-                                None
-                            }
-                        })
-                        .or_else(|| block.terminal.span().copied());
-                    self.env.record_error(
-                        diagnostics::todo_support_functions_unreachable_code_that_may_contain_hoisted_declarations(span),
-                    )?;
-                }
+        for block in &unreachable_blocks {
+            let has_function_expr = block.instructions.iter().any(|&instr_id| {
+                matches!(
+                    instructions[instr_id.index()].value,
+                    InstructionValue::FunctionExpression { .. }
+                )
+            });
+            if has_function_expr {
+                let span = block
+                    .instructions
+                    .iter()
+                    .find_map(|&instruction_id| {
+                        let instruction = &instructions[instruction_id.index()];
+                        if let InstructionValue::FunctionExpression {
+                            name_span,
+                            lowered_func,
+                            span,
+                            ..
+                        } = &instruction.value
+                        {
+                            name_span
+                                .or(self.env.functions[lowered_func.func].diagnostic_span())
+                                .or(*span)
+                        } else {
+                            None
+                        }
+                    })
+                    .or_else(|| block.terminal.span().copied());
+                self.env.record_error(
+                    diagnostics::todo_support_functions_unreachable_code_that_may_contain_hoisted_declarations(span),
+                )?;
             }
         }
 
@@ -677,7 +670,7 @@ impl<'a, 'b> HirBuilder<'a, 'b> {
         mark_instruction_ids(&mut hir, &mut instructions);
         mark_predecessors(&mut hir);
 
-        Ok((hir, instructions, self.used_names, self.bindings))
+        Ok((hir, instructions))
     }
 
     // -----------------------------------------------------------------------
@@ -707,7 +700,7 @@ impl<'a, 'b> HirBuilder<'a, 'b> {
         span: Option<Span>,
     ) -> Result<IdentifierId, OxcDiagnostic> {
         // If we've already resolved this binding, return the cached IdentifierId
-        if let Some(&identifier_id) = self.bindings.get(&symbol_id) {
+        if let Some(&identifier_id) = self.shared.bindings.get(&symbol_id) {
             return Ok(identifier_id);
         }
 
@@ -721,9 +714,11 @@ impl<'a, 'b> HirBuilder<'a, 'b> {
         }
 
         // Find a unique name: start with the original name, then try name_0, name_1, ...
+        // Resuming from `used_name_counters` keeps repeated shadowing O(1) amortized.
         let mut candidate = name;
-        let mut index = 0u32;
-        while let Some(&existing_symbol_id) = self.used_names.get(&candidate) {
+        let mut index = self.shared.used_name_counters.get(&name).copied().unwrap_or(0);
+        let mut used_suffix = false;
+        while let Some(&existing_symbol_id) = self.shared.used_names.get(&candidate) {
             if existing_symbol_id == symbol_id {
                 // Same binding, use this name
                 break;
@@ -731,6 +726,10 @@ impl<'a, 'b> HirBuilder<'a, 'b> {
             // Name collision with a different binding, try the next suffix
             candidate = format_ident!(self.env.allocator, "{name}_{index}");
             index += 1;
+            used_suffix = true;
+        }
+        if used_suffix {
+            self.shared.used_name_counters.insert(name, index);
         }
 
         // Record the rename on each resolved reference of the binding, so codegen
@@ -755,8 +754,8 @@ impl<'a, 'b> HirBuilder<'a, 'b> {
             self.env.identifiers[id].span = Some(*span);
         }
 
-        self.used_names.insert(candidate, symbol_id);
-        self.bindings.insert(symbol_id, id);
+        self.shared.used_names.insert(candidate, symbol_id);
+        self.shared.bindings.insert(symbol_id, id);
         Ok(id)
     }
 
@@ -773,7 +772,7 @@ impl<'a, 'b> HirBuilder<'a, 'b> {
         if name != "fbt" {
             return None;
         }
-        let should_report = self.bindings.get(&symbol_id).is_none_or(|&identifier_id| {
+        let should_report = self.shared.bindings.get(&symbol_id).is_none_or(|&identifier_id| {
             matches!(
                 &self.env.identifiers[identifier_id].name,
                 Some(IdentifierName::Named(resolved_name)) if resolved_name == "fbt"
@@ -824,7 +823,7 @@ impl<'a, 'b> HirBuilder<'a, 'b> {
         let symbol_scope = self.scope.symbol_scope(symbol_id);
         if symbol_scope == self.scope.program_scope() {
             // Module-level binding: check import info
-            Ok(match self.scope.import_data(symbol_id) {
+            Ok(match self.scope.import_data_in(symbol_id, self.env.allocator) {
                 Some(import_info) => match import_info.kind {
                     ImportBindingKind::Default => {
                         VariableBinding::ImportDefault { name, module: import_info.source }
@@ -865,7 +864,7 @@ impl<'a, 'b> HirBuilder<'a, 'b> {
                 if self.scope.symbol_scope(symbol_id) == self.scope.program_scope() {
                     return false;
                 }
-                self.context_identifiers.contains(&symbol_id)
+                self.shared.context_identifiers.contains(&symbol_id)
             }
         }
     }
@@ -876,7 +875,7 @@ impl<'a, 'b> HirBuilder<'a, 'b> {
         if self.scope.symbol_scope(symbol_id) == self.scope.program_scope() {
             return false;
         }
-        self.context_identifiers.contains(&symbol_id)
+        self.shared.context_identifiers.contains(&symbol_id)
     }
 
     /// Resolve the binding for a function declaration's id the way TS does:
@@ -902,7 +901,7 @@ impl<'a, 'b> HirBuilder<'a, 'b> {
     ) -> Option<SymbolId> {
         // None = unresolved binding; Some(matches) = resolved, current name comparison
         let resolved_name_matches = |sid: SymbolId| -> Option<bool> {
-            let &identifier_id = self.bindings.get(&sid)?;
+            let &identifier_id = self.shared.bindings.get(&sid)?;
             match &self.env.identifiers[identifier_id].name {
                 Some(IdentifierName::Named(n)) => Some(n == name),
                 _ => Some(false),
@@ -935,6 +934,102 @@ impl<'a, 'b> HirBuilder<'a, 'b> {
 // ---------------------------------------------------------------------------
 // Post-build helper functions
 // ---------------------------------------------------------------------------
+
+/// Move-based variant of [`get_reverse_postordered_blocks`] for [`HirBuilder::build`],
+/// transferring reachable blocks without `clone_in` and returning unreachable blocks
+/// in their original completion order for hoisted-function-declaration checking.
+fn reverse_postorder_blocks_in_place<'a>(
+    entry: BlockId,
+    mut completed: OrderedMap<BlockId, BasicBlock<'a>>,
+    alloc: &'a Allocator,
+) -> (OrderedMap<BlockId, BasicBlock<'a>>, Vec<BasicBlock<'a>>) {
+    let mut visited: FxHashSet<BlockId> = FxHashSet::default();
+    let mut used: FxHashSet<BlockId> = FxHashSet::default();
+    let mut used_fallthroughs: FxHashSet<BlockId> = FxHashSet::default();
+    let mut postorder: Vec<BlockId> = Vec::with_capacity(completed.len());
+
+    enum Visit {
+        Enter { block_id: BlockId, is_used: bool },
+        Exit(BlockId),
+    }
+
+    let mut stack = vec![Visit::Enter { block_id: entry, is_used: true }];
+    while let Some(visit) = stack.pop() {
+        let (block_id, is_used) = match visit {
+            Visit::Enter { block_id, is_used } => (block_id, is_used),
+            Visit::Exit(block_id) => {
+                postorder.push(block_id);
+                continue;
+            }
+        };
+        let was_used = used.contains(&block_id);
+        let was_visited = visited.contains(&block_id);
+        visited.insert(block_id);
+        if is_used {
+            used.insert(block_id);
+        }
+        if was_visited && (was_used || !is_used) {
+            continue;
+        }
+
+        let block = completed
+            .get(&block_id)
+            .unwrap_or_else(|| panic!("[HIRBuilder] expected block {:?} to exist", block_id));
+
+        if !was_visited {
+            stack.push(Visit::Exit(block_id));
+        }
+
+        for successor in each_terminal_successor(&block.terminal) {
+            stack.push(Visit::Enter { block_id: successor, is_used });
+        }
+
+        if let Some(ft) = terminal_fallthrough(&block.terminal) {
+            if is_used {
+                used_fallthroughs.insert(ft);
+            }
+            stack.push(Visit::Enter { block_id: ft, is_used: false });
+        }
+    }
+
+    // Drain into indexed slots so reachable blocks move out in O(1) without
+    // `clone_in` and unreachable blocks retain their exact original order.
+    let mut slots: Vec<Option<BasicBlock<'a>>> = Vec::with_capacity(completed.len());
+    let mut id_to_slot: rustc_hash::FxHashMap<BlockId, usize> =
+        rustc_hash::FxHashMap::with_capacity_and_hasher(completed.len(), Default::default());
+    for (id, block) in completed.drain(..) {
+        id_to_slot.insert(id, slots.len());
+        slots.push(Some(block));
+    }
+
+    let mut blocks = OrderedMap::default();
+    for block_id in postorder.into_iter().rev() {
+        let slot = id_to_slot[&block_id];
+        if used.contains(&block_id) {
+            let block = slots[slot].take().unwrap();
+            blocks.insert(block_id, block);
+        } else if used_fallthroughs.contains(&block_id) {
+            let block = slots[slot].take().unwrap();
+            blocks.insert(
+                block_id,
+                BasicBlock {
+                    kind: block.kind,
+                    id: block_id,
+                    instructions: ArenaVec::new_in(&alloc),
+                    terminal: Terminal::Unreachable {
+                        id: block.terminal.evaluation_order(),
+                        span: block.terminal.span().copied(),
+                    },
+                    preds: block.preds,
+                    phis: ArenaVec::new_in(&alloc),
+                },
+            );
+        }
+    }
+
+    let unreachable: Vec<BasicBlock<'a>> = slots.into_iter().flatten().collect();
+    (blocks, unreachable)
+}
 
 /// Compute a reverse-postorder of blocks reachable from the entry.
 ///

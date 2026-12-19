@@ -1,6 +1,8 @@
 use std::borrow::Cow;
 use std::cell::RefCell;
 use std::mem::take;
+use std::ops::Deref;
+use std::sync::Arc;
 
 use cow_utils::CowUtils;
 use rustc_hash::FxHashMap;
@@ -10,13 +12,14 @@ use oxc_allocator::{Allocator, ArenaVec, GetAllocator};
 use oxc_diagnostics::{Diagnostics, OxcDiagnostic};
 use oxc_index::IndexVec;
 use oxc_span::Span;
-use oxc_str::{Ident, IdentHashMap, IdentHashSet, format_ident};
+use oxc_str::{Ident, IdentHashMap, IdentHashSet};
 use oxc_syntax::reference::ReferenceId;
 use oxc_syntax::symbol::SymbolId;
 
 use crate::diagnostics::{self, ErrorCategory};
+use crate::react_compiler::entrypoint::imports::UidTable;
+use crate::scope::ScopeResolver;
 
-use crate::react_compiler_hir::default_module_type_provider::default_module_type_provider;
 use crate::react_compiler_hir::environment_config::EnvironmentConfig;
 use crate::react_compiler_hir::globals;
 use crate::react_compiler_hir::globals::Global;
@@ -25,10 +28,9 @@ use crate::react_compiler_hir::object_shape::BUILT_IN_MIXED_READONLY_ID;
 use crate::react_compiler_hir::object_shape::FunctionSignature;
 use crate::react_compiler_hir::object_shape::HookKind;
 use crate::react_compiler_hir::object_shape::HookSignatureBuilder;
+use crate::react_compiler_hir::object_shape::ObjectShape;
 use crate::react_compiler_hir::object_shape::ShapeRegistry;
 use crate::react_compiler_hir::object_shape::add_hook;
-use crate::react_compiler_hir::object_shape::default_mutating_hook;
-use crate::react_compiler_hir::object_shape::default_nonmutating_hook;
 use crate::react_compiler_hir::*;
 
 /// Output mode for the compiler, mirrored from the entrypoint's CompilerOutputMode.
@@ -88,6 +90,151 @@ impl AliasingDiagnosticInstanceKey {
             url: diagnostic.url.clone(),
             labels,
         }
+    }
+}
+
+/// Shared-or-owned reference to [`EnvironmentConfig`].
+///
+/// Sharing via `Arc` avoids cloning `EnvironmentConfig` (and its `custom_hooks` /
+/// `module_type_provider` maps) per function while still allowing rare
+/// per-function overrides (async Server Components clearing
+/// `validate_no_impure_functions_in_render`) without touching any middle-end pass.
+pub enum EnvConfigRef {
+    Shared(Arc<EnvironmentConfig>),
+    Owned(Box<EnvironmentConfig>),
+}
+
+impl Deref for EnvConfigRef {
+    type Target = EnvironmentConfig;
+
+    #[inline]
+    fn deref(&self) -> &EnvironmentConfig {
+        match self {
+            Self::Shared(config) => config,
+            Self::Owned(config) => config,
+        }
+    }
+}
+
+impl EnvConfigRef {
+    pub fn to_mut(&mut self) -> &mut EnvironmentConfig {
+        match self {
+            Self::Shared(config) => {
+                *self = Self::Owned(Box::new((**config).clone()));
+                match self {
+                    Self::Owned(owned) => owned,
+                    Self::Shared(_) => unreachable!(),
+                }
+            }
+            Self::Owned(config) => config,
+        }
+    }
+}
+
+/// Pre-compiled, read-only environment registries for a given [`EnvironmentConfig`].
+///
+/// Shares `custom_hooks` and (optionally) pre-installed `module_type_provider`
+/// shapes across every function in a file. Because it retains no `&Allocator`
+/// after construction, it is `Send + Sync` and covariant in `'a`.
+pub(crate) struct CompiledEnvironmentTemplate<'a> {
+    config: Arc<EnvironmentConfig>,
+    extra_shapes: Option<Arc<IdentHashMap<'a, ObjectShape<'a>>>>,
+    extra_globals: Option<Arc<IdentHashMap<'a, Global<'a>>>>,
+    module_types: Option<Arc<IdentHashMap<'a, Global<'a>>>>,
+    module_type_errors: Option<Arc<IdentHashMap<'a, Vec<String>>>>,
+    has_preinstalled_module_types: bool,
+}
+
+const _: fn() = || {
+    fn assert_send_sync<T: Send + Sync>() {}
+    assert_send_sync::<CompiledEnvironmentTemplate<'static>>();
+};
+
+impl<'a> CompiledEnvironmentTemplate<'a> {
+    /// Build a per-file template, optionally deferring `module_type_provider`
+    /// installation to first-use on small files so unused provider modules cost
+    /// zero work.
+    pub(crate) fn for_file(
+        config: EnvironmentConfig,
+        allocator: &'a Allocator,
+        preinstall_module_types: bool,
+    ) -> Self {
+        let config = Arc::new(config);
+        let has_provider = preinstall_module_types
+            && config.module_type_provider.as_ref().is_some_and(|m| !m.is_empty());
+        if config.custom_hooks.is_empty() && !has_provider {
+            return Self {
+                config,
+                extra_shapes: None,
+                extra_globals: None,
+                module_types: None,
+                module_type_errors: None,
+                has_preinstalled_module_types: preinstall_module_types,
+            };
+        }
+
+        let mut shapes = ShapeRegistry::for_template(globals::base_shapes(), allocator);
+        let mut global_registry = GlobalRegistry::with_base(globals::base_globals());
+
+        for (hook_name, hook) in &config.custom_hooks {
+            if global_registry.contains_key(hook_name) {
+                continue;
+            }
+            let return_type = if hook.transitive_mixed_data {
+                Type::Object { shape_id: Some(BUILT_IN_MIXED_READONLY_ID) }
+            } else {
+                Type::Poly
+            };
+            let hook_type = add_hook(
+                &mut shapes,
+                HookSignatureBuilder {
+                    rest_param: Some(hook.effect_kind),
+                    return_type,
+                    return_value_kind: hook.value_kind,
+                    hook_kind: HookKind::Custom,
+                    no_alias: hook.no_alias,
+                    ..Default::default()
+                },
+                None,
+            );
+            global_registry.insert(Ident::from_str_in(hook_name, &allocator), hook_type);
+        }
+
+        let mut module_types: IdentHashMap<'a, Global<'a>> = IdentHashMap::default();
+        let mut module_type_errors: IdentHashMap<'a, Vec<String>> = IdentHashMap::default();
+        if has_provider && let Some(provider) = &config.module_type_provider {
+            for (module_name, type_config) in provider {
+                let mut type_errors = Vec::new();
+                let ty = globals::install_type_config(
+                    &mut shapes,
+                    type_config,
+                    module_name,
+                    &mut type_errors,
+                );
+                let module_ident = Ident::from_str_in(module_name, &allocator);
+                module_types.insert(module_ident, ty);
+                if !type_errors.is_empty() {
+                    module_type_errors.insert(module_ident, type_errors);
+                }
+            }
+        }
+
+        let extra_shapes = shapes.into_entries();
+        let extra_globals = global_registry.into_entries();
+        Self {
+            config,
+            extra_shapes: (!extra_shapes.is_empty()).then(|| Arc::new(extra_shapes)),
+            extra_globals: (!extra_globals.is_empty()).then(|| Arc::new(extra_globals)),
+            module_types: (!module_types.is_empty()).then(|| Arc::new(module_types)),
+            module_type_errors: (!module_type_errors.is_empty())
+                .then(|| Arc::new(module_type_errors)),
+            has_preinstalled_module_types: preinstall_module_types,
+        }
+    }
+
+    #[inline]
+    pub fn config(&self) -> &EnvironmentConfig {
+        &self.config
     }
 }
 
@@ -170,21 +317,21 @@ pub struct Environment<'a> {
     pub shapes: ShapeRegistry<'a>,
     module_types: IdentHashMap<'a, Option<Global<'a>>>,
     module_type_errors: IdentHashMap<'a, Vec<String>>,
+    template_module_types: Option<Arc<IdentHashMap<'a, Global<'a>>>>,
+    template_module_type_errors: Option<Arc<IdentHashMap<'a, Vec<String>>>>,
+    template_has_preinstalled_module_types: bool,
+    reported_template_module_errors: IdentHashSet<'a>,
 
     // Environment configuration (feature flags, custom hooks, etc.)
-    pub config: EnvironmentConfig,
-
-    // Cached default hook types (lazily initialized)
-    default_nonmutating_hook: Option<Global<'a>>,
-    default_mutating_hook: Option<Global<'a>>,
+    pub config: EnvConfigRef,
 
     // Outlined functions: functions extracted from the component during outlining passes
     outlined_functions: Vec<OutlinedFunctionEntry<'a>>,
 
-    // Known names for collision-aware UID generation. Lazily populated from
-    // identifiers on first use, then updated with each generated name.
-    // Matches Babel's generateUid behavior of checking hasBinding/hasReference.
-    uid_known_names: Option<IdentHashSet<'a>>,
+    // Program-level UID state moved in for O(1) zero-clone collision checking
+    // and moved back out to `ProgramContext` after compiling the function.
+    uid_table: Option<UidTable<'a>>,
+    fallback_uid_known_names: Option<IdentHashSet<'a>>,
 }
 
 /// An outlined function entry, stored on Environment during compilation.
@@ -202,47 +349,23 @@ impl<'a> GetAllocator<'a> for Environment<'a> {
 }
 
 impl<'a> Environment<'a> {
-    /// Create a new Environment with the given configuration.
-    ///
-    /// Initializes the shape and global registries, registers custom hooks,
-    /// and sets up the module type cache.
-    pub fn with_config(allocator: &'a Allocator, config: EnvironmentConfig) -> Self {
-        let mut shapes = ShapeRegistry::with_base(globals::base_shapes(), allocator);
-        let mut global_registry = GlobalRegistry::with_base(globals::base_globals());
-
-        // Register custom hooks from config
-        for (hook_name, hook) in &config.custom_hooks {
-            // Don't overwrite existing globals (matches TS invariant)
-            if global_registry.contains_key(hook_name) {
-                continue;
-            }
-            let return_type = if hook.transitive_mixed_data {
-                Type::Object { shape_id: Some(BUILT_IN_MIXED_READONLY_ID) }
-            } else {
-                Type::Poly
-            };
-            let hook_type = add_hook(
-                &mut shapes,
-                HookSignatureBuilder {
-                    rest_param: Some(hook.effect_kind),
-                    return_type,
-                    return_value_kind: hook.value_kind,
-                    hook_kind: HookKind::Custom,
-                    no_alias: hook.no_alias,
-                    ..Default::default()
-                },
-                None,
-            );
-            global_registry.insert(Ident::from_str_in(hook_name, &allocator), hook_type);
-        }
-
-        // Register reanimated module type when enabled
-        let mut module_types: IdentHashMap<'a, Option<Global<'a>>> = IdentHashMap::default();
-        if config.enable_custom_type_definition_for_reanimated {
-            let reanimated_module_type = globals::get_reanimated_module_type(&mut shapes);
-            module_types
-                .insert(Ident::from("react-native-reanimated"), Some(reanimated_module_type));
-        }
+    /// Create a new Environment backed by `allocator`, sharing a per-file
+    /// [`CompiledEnvironmentTemplate`] without cloning `EnvironmentConfig` or
+    /// rebuilding custom-hook / reanimated shapes per function.
+    pub(crate) fn from_template(
+        allocator: &'a Allocator,
+        template: &CompiledEnvironmentTemplate<'a>,
+    ) -> Self {
+        let config = &template.config;
+        let shapes = ShapeRegistry::with_base_and_template(
+            globals::base_shapes(),
+            template.extra_shapes.clone(),
+            allocator,
+        );
+        let global_registry = GlobalRegistry::with_base_and_template(
+            globals::base_globals(),
+            template.extra_globals.clone(),
+        );
 
         Self {
             allocator,
@@ -275,13 +398,16 @@ impl<'a> Environment<'a> {
                 .enable_preserve_existing_memoization_guarantees,
             globals: global_registry,
             shapes,
-            module_types,
+            module_types: IdentHashMap::default(),
             module_type_errors: IdentHashMap::default(),
-            default_nonmutating_hook: None,
-            default_mutating_hook: None,
+            template_module_types: template.module_types.clone(),
+            template_module_type_errors: template.module_type_errors.clone(),
+            template_has_preinstalled_module_types: template.has_preinstalled_module_types,
+            reported_template_module_errors: IdentHashSet::default(),
+            config: EnvConfigRef::Shared(Arc::clone(&template.config)),
             outlined_functions: Vec::new(),
-            uid_known_names: None,
-            config,
+            uid_table: None,
+            fallback_uid_known_names: None,
         }
     }
 
@@ -496,9 +622,7 @@ impl<'a> Environment<'a> {
                 let module_type = self.resolve_module_type(module);
 
                 // Check for module type validation errors (hook-name vs hook-type mismatches)
-                if let Some(errors) = self.module_type_errors.remove(module.as_str())
-                    && let Some(first_error) = errors.into_iter().next()
-                {
+                if let Some(first_error) = self.take_module_type_error(module.as_str()) {
                     self.record_error(diagnostics::config_invalid_type_configuration_module(
                         first_error,
                         span,
@@ -535,9 +659,7 @@ impl<'a> Environment<'a> {
                 let module_type = self.resolve_module_type(module);
 
                 // Check for module type validation errors (hook-name vs hook-type mismatches)
-                if let Some(errors) = self.module_type_errors.remove(module.as_str())
-                    && let Some(first_error) = errors.into_iter().next()
-                {
+                if let Some(first_error) = self.take_module_type_error(module.as_str()) {
                     self.record_error(diagnostics::config_invalid_type_configuration_module_2(
                         first_error,
                         span,
@@ -624,23 +746,51 @@ impl<'a> Environment<'a> {
         Ok(self.get_function_signature(ty)?.and_then(|sig| sig.hook_kind.as_ref()))
     }
 
+    fn take_module_type_error(&mut self, module: &str) -> Option<String> {
+        if !self.module_type_errors.is_empty()
+            && let Some(errors) = self.module_type_errors.remove(module)
+        {
+            return errors.into_iter().next();
+        }
+        if let Some(tpl_errors) = &self.template_module_type_errors
+            && let Some((&key, errors)) = tpl_errors.get_key_value(module)
+            && self.reported_template_module_errors.insert(key)
+        {
+            return errors.first().cloned();
+        }
+        None
+    }
+
     /// Resolve the module type provider for a given module name.
-    /// Caches results. Checks pre-resolved provider results first, then falls
-    /// back to `defaultModuleTypeProvider` (hardcoded).
+    /// Checks static `react-native-reanimated`, local cache, pre-installed template,
+    /// `config.module_type_provider` (when not pre-installed), and finally static
+    /// built-in `defaultModuleTypeProvider` entries.
     fn resolve_module_type(&mut self, module_name: &str) -> Option<Global<'a>> {
-        if let Some(cached) = self.module_types.get(module_name) {
+        if module_name == "react-native-reanimated"
+            && self.config.enable_custom_type_definition_for_reanimated
+        {
+            return Some(globals::reanimated_module_type().clone());
+        }
+
+        if !self.module_types.is_empty()
+            && let Some(cached) = self.module_types.get(module_name)
+        {
             return cached.clone();
         }
 
-        // Check pre-resolved provider results first, then fall back to default
-        let module_config = self
-            .config
-            .module_type_provider
-            .as_ref()
-            .and_then(|map| map.get(module_name).cloned())
-            .or_else(|| default_module_type_provider(module_name));
+        if let Some(tpl) = &self.template_module_types
+            && let Some(ty) = tpl.get(module_name)
+        {
+            return Some(ty.clone());
+        }
 
-        let module_type = module_config.map(|config| {
+        if !self.template_has_preinstalled_module_types
+            && let Some(config) = self
+                .config
+                .module_type_provider
+                .as_ref()
+                .and_then(|map| map.get(module_name).cloned())
+        {
             let mut type_errors: Vec<String> = Vec::new();
             let ty = globals::install_type_config(
                 &mut self.shapes,
@@ -648,18 +798,15 @@ impl<'a> Environment<'a> {
                 module_name,
                 &mut type_errors,
             );
-            // Store errors for later reporting when the import is actually used
-            for err in type_errors {
-                self.module_type_errors
-                    .entry(Ident::from_str_in(module_name, &self.allocator))
-                    .or_default()
-                    .push(err);
+            let module_ident = Ident::from_str_in(module_name, &self.allocator);
+            if !type_errors.is_empty() {
+                self.module_type_errors.entry(module_ident).or_default().extend(type_errors);
             }
-            ty
-        });
-        self.module_types
-            .insert(Ident::from_str_in(module_name, &self.allocator), module_type.clone());
-        module_type
+            self.module_types.insert(module_ident, Some(ty.clone()));
+            return Some(ty);
+        }
+
+        globals::default_module_type(module_name).cloned()
     }
 
     fn is_known_react_module(&self, module_name: &str) -> bool {
@@ -669,15 +816,9 @@ impl<'a> Environment<'a> {
 
     fn get_custom_hook_type(&mut self) -> Global<'a> {
         if self.config.enable_assume_hooks_follow_rules_of_react {
-            if self.default_nonmutating_hook.is_none() {
-                self.default_nonmutating_hook = Some(default_nonmutating_hook(&mut self.shapes));
-            }
-            self.default_nonmutating_hook.clone().unwrap()
+            globals::default_nonmutating_hook_type().clone()
         } else {
-            if self.default_mutating_hook.is_none() {
-                self.default_mutating_hook = Some(default_mutating_hook(&mut self.shapes));
-            }
-            self.default_mutating_hook.clone().unwrap()
+            globals::default_mutating_hook_type().clone()
         }
     }
 
@@ -698,95 +839,81 @@ impl<'a> Environment<'a> {
     /// first name is `_<name>`, subsequent are `_<name>2`, `_<name>3`, etc.
     /// Also applies Babel's `toIdentifier` sanitization on the input name.
     ///
-    /// Like Babel's `generateUid`, checks for collisions against existing
-    /// bindings (source-level identifier names) and previously generated UIDs,
-    /// rather than using a blind counter.
-    pub fn generate_globally_unique_identifier_name(&mut self, name: Option<&str>) -> Ident<'a> {
-        let base = name.unwrap_or("temp");
-        // Apply Babel's toIdentifier sanitization:
-        // 1. Replace non-identifier chars with '-'
-        // 2. Strip leading '-' and digits
-        // 3. CamelCase: replace '-' sequences + optional following char with uppercase of that char
-        let mut dashed = String::new();
-        for c in base.chars() {
-            if c.is_ascii_alphanumeric() || c == '_' || c == '$' {
-                dashed.push(c);
-            } else {
-                dashed.push('-');
-            }
-        }
-        // Strip leading dashes and digits
-        let trimmed = dashed.trim_start_matches(|c: char| c == '-' || c.is_ascii_digit());
-        // CamelCase conversion: replace sequences of '-' followed by optional char with uppercase
-        let mut camel = String::new();
-        let mut chars = trimmed.chars().peekable();
-        while let Some(c) = chars.next() {
-            if c == '-' {
-                while chars.peek() == Some(&'-') {
-                    chars.next();
-                }
-                if let Some(next) = chars.next() {
-                    for uc in next.to_uppercase() {
-                        camel.push(uc);
-                    }
-                }
-            } else {
-                camel.push(c);
-            }
-        }
-        if camel.is_empty() {
-            camel = "temp".to_string();
-        }
-        // Strip leading '_' and trailing digits (Babel's generateUid behavior)
-        let stripped = camel.trim_start_matches('_');
-        let stripped = stripped.trim_end_matches(|c: char| c.is_ascii_digit());
-        let uid_base = if stripped.is_empty() { "temp" } else { stripped };
+    /// Uses borrowed program-level known names, lazy `ScopeResolver` symbol
+    /// lookup, and monotonic per-prefix counters so generating `U` outlined
+    /// names in a file is O(U) with zero arena allocations for failed probes.
+    pub fn generate_globally_unique_identifier_name(
+        &mut self,
+        name: Option<&str>,
+        scope: Option<&ScopeResolver<'_>>,
+    ) -> Ident<'a> {
+        use std::fmt::Write as _;
 
-        // Lazily build the set of known names from existing identifiers.
-        // This approximates Babel's hasBinding/hasGlobal/hasReference checks.
-        if self.uid_known_names.is_none() {
+        let uid_base: Cow<'_, str> = match name {
+            None | Some("temp") => Cow::Borrowed("temp"),
+            Some(base) => sanitize_uid_base(base),
+        };
+
+        if self.uid_table.is_none() && scope.is_none() && self.fallback_uid_known_names.is_none() {
             let mut known = IdentHashSet::default();
             for id in &self.identifiers {
                 if let Some(name) = &id.name {
                     known.insert(Ident::from(name.value()));
                 }
             }
-            self.uid_known_names = Some(known);
+            self.fallback_uid_known_names = Some(known);
         }
 
-        // Find a name that doesn't collide, matching Babel's generateUid loop
-        let mut i = 1u32;
+        let mut i = self
+            .uid_table
+            .as_ref()
+            .and_then(|t| t.next_counters.get(uid_base.as_ref()).copied())
+            .unwrap_or(1);
+
+        let mut candidate_buf = String::with_capacity(uid_base.len() + 8);
         let uid = loop {
-            let candidate = if i == 1 {
-                format_ident!(self.allocator, "_{uid_base}")
-            } else {
-                format_ident!(self.allocator, "_{uid_base}{i}")
-            };
+            candidate_buf.clear();
+            candidate_buf.push('_');
+            candidate_buf.push_str(&uid_base);
+            if i > 1 {
+                let _ = write!(candidate_buf, "{i}");
+            }
             i += 1;
-            if !self.uid_known_names.as_ref().unwrap().contains(&candidate) {
-                break candidate;
+            let candidate = candidate_buf.as_str();
+            let collides = self
+                .uid_table
+                .as_ref()
+                .is_some_and(|t| t.known_referenced_names.contains(candidate))
+                || scope.is_some_and(|sc| sc.has_symbol_name(candidate))
+                || self.fallback_uid_known_names.as_ref().is_some_and(|s| s.contains(candidate));
+            if !collides {
+                break Ident::from_str_in(candidate, &self.allocator);
             }
         };
 
-        // Register the generated name so subsequent calls see it
-        self.uid_known_names.as_mut().unwrap().insert(uid);
-
+        if let Some(table) = &mut self.uid_table {
+            table.known_referenced_names.insert(uid);
+            if let Some(slot) = table.next_counters.get_mut(uid_base.as_ref()) {
+                *slot = i;
+            } else {
+                table.next_counters.insert(uid_base.into_owned(), i);
+            }
+        } else if let Some(known) = &mut self.fallback_uid_known_names {
+            known.insert(uid);
+        }
         uid
     }
 
-    /// Seed the UID known names set with external names (e.g. from ProgramContext).
-    /// This ensures UID generation avoids names generated by previous function compilations,
-    /// matching Babel's behavior where the program scope accumulates all generated UIDs.
-    pub fn seed_uid_known_names(&mut self, names: &IdentHashSet<'a>) {
-        match &mut self.uid_known_names {
-            Some(existing) => existing.extend(names.iter().copied()),
-            None => self.uid_known_names = Some(names.clone()),
-        }
+    pub(crate) fn set_uid_table(&mut self, table: UidTable<'a>) {
+        self.uid_table = Some(table);
     }
 
-    /// Return the UID known names accumulated during this compilation.
-    pub fn take_uid_known_names(&mut self) -> Option<IdentHashSet<'a>> {
-        self.uid_known_names.take()
+    pub(crate) fn take_uid_table(&mut self) -> Option<UidTable<'a>> {
+        self.uid_table.take()
+    }
+
+    pub(crate) fn has_uid_known_name(&self, name: &str) -> bool {
+        self.uid_table.as_ref().is_some_and(|t| t.known_referenced_names.contains(name))
     }
 
     /// Record an outlined function (extracted during outlineFunctions or outlineJSX).
@@ -837,6 +964,40 @@ impl<'a> Environment<'a> {
     ) -> Result<Option<&HookKind>, OxcDiagnostic> {
         let ty = &self.types[self.identifiers[identifier_id].type_];
         self.get_hook_kind_for_type(ty)
+    }
+}
+
+/// Apply Babel's `toIdentifier` + `generateUid` prefix/suffix sanitization.
+fn sanitize_uid_base(base: &str) -> Cow<'_, str> {
+    let mut camel = String::with_capacity(base.len());
+    let mut started = false;
+    let mut pending_dash = false;
+    for c in base.chars() {
+        let is_ident = c.is_ascii_alphanumeric() || c == '_' || c == '$';
+        if !started {
+            if !is_ident || c.is_ascii_digit() {
+                continue;
+            }
+            started = true;
+            camel.push(c);
+        } else if !is_ident {
+            pending_dash = true;
+        } else if pending_dash {
+            pending_dash = false;
+            for uc in c.to_uppercase() {
+                camel.push(uc);
+            }
+        } else {
+            camel.push(c);
+        }
+    }
+    let stripped = camel.trim_start_matches('_').trim_end_matches(|c: char| c.is_ascii_digit());
+    if stripped.is_empty() {
+        Cow::Borrowed("temp")
+    } else if stripped.len() == camel.len() {
+        Cow::Owned(camel)
+    } else {
+        Cow::Owned(stripped.to_owned())
     }
 }
 

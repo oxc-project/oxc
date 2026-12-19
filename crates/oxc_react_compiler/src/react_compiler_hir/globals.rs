@@ -9,12 +9,13 @@
 //! (global variable types including React hooks and JS built-ins).
 
 use std::borrow::Cow;
-use std::sync::LazyLock;
+use std::sync::{Arc, LazyLock};
 
 use oxc_str::{Ident, IdentHashMap};
 
 use crate::react_compiler_hir::Effect;
 use crate::react_compiler_hir::Type;
+use crate::react_compiler_hir::default_module_type_provider::default_module_type_provider;
 use crate::react_compiler_hir::environment::is_hook_name;
 use crate::react_compiler_hir::object_shape::*;
 use crate::react_compiler_hir::type_config::AliasingEffectConfig;
@@ -40,42 +41,83 @@ pub type Global<'a> = Type<'a>;
 ///   Cloning only copies the extras map (the base pointer is shared).
 pub struct GlobalRegistry<'a> {
     base: Option<&'static IdentHashMap<'static, Global<'static>>>,
+    template_base: Option<Arc<IdentHashMap<'a, Global<'a>>>>,
     entries: IdentHashMap<'a, Global<'a>>,
 }
 
 impl<'a> GlobalRegistry<'a> {
     /// Create an empty builder-mode registry.
     pub fn new() -> Self {
-        Self { base: None, entries: IdentHashMap::default() }
+        Self { base: None, template_base: None, entries: IdentHashMap::default() }
     }
 
     /// Create an overlay-mode registry backed by a static base.
     pub fn with_base(base: &'static IdentHashMap<'static, Global<'static>>) -> Self {
-        Self { base: Some(base), entries: IdentHashMap::default() }
+        Self { base: Some(base), template_base: None, entries: IdentHashMap::default() }
     }
 
+    /// Create an overlay-mode registry backed by a static base and an optional template overlay.
+    pub(crate) fn with_base_and_template(
+        base: &'static IdentHashMap<'static, Global<'static>>,
+        template_base: Option<Arc<IdentHashMap<'a, Global<'a>>>>,
+    ) -> Self {
+        Self {
+            base: Some(base),
+            template_base: template_base.filter(|m| !m.is_empty()),
+            entries: IdentHashMap::default(),
+        }
+    }
+
+    #[inline]
     pub fn get(&self, key: &str) -> Option<&Global<'a>> {
-        self.entries.get(key).or_else(|| self.base.and_then(|b| b.get(key)))
+        if !self.entries.is_empty()
+            && let Some(ty) = self.entries.get(key)
+        {
+            return Some(ty);
+        }
+        if let Some(tpl) = &self.template_base
+            && let Some(ty) = tpl.get(key)
+        {
+            return Some(ty);
+        }
+        self.base.and_then(|b| b.get(key))
     }
 
     pub fn insert(&mut self, key: Ident<'a>, value: Global<'a>) {
         self.entries.insert(key, value);
     }
 
+    #[inline]
     pub fn contains_key(&self, key: &str) -> bool {
-        self.entries.contains_key(key) || self.base.is_some_and(|b| b.contains_key(key))
+        (!self.entries.is_empty() && self.entries.contains_key(key))
+            || self.template_base.as_ref().is_some_and(|t| t.contains_key(key))
+            || self.base.is_some_and(|b| b.contains_key(key))
     }
 
-    /// Iterate over all keys in the registry (base + extras).
-    /// Keys in extras that shadow base keys appear only once.
+    /// Iterate over all keys in the registry (entries + template + base).
+    /// Keys in higher layers that shadow lower layers appear only once.
     pub fn keys(&self) -> impl Iterator<Item = &str> {
+        let tpl_keys = self
+            .template_base
+            .iter()
+            .flat_map(|t| t.keys())
+            .filter(|k| self.entries.is_empty() || !self.entries.contains_key(k.as_str()))
+            .map(Ident::as_str);
         let base_keys = self
             .base
             .into_iter()
             .flat_map(|b| b.keys())
-            .filter(|k| !self.entries.contains_key(k.as_str()))
+            .filter(|k| {
+                (self.entries.is_empty() || !self.entries.contains_key(k.as_str()))
+                    && !self.template_base.as_ref().is_some_and(|t| t.contains_key(k.as_str()))
+            })
             .map(Ident::as_str);
-        self.entries.keys().map(Ident::as_str).chain(base_keys)
+        self.entries.keys().map(Ident::as_str).chain(tpl_keys).chain(base_keys)
+    }
+
+    /// Consume the registry and return the local entries map.
+    pub(crate) fn into_entries(self) -> IdentHashMap<'a, Global<'a>> {
+        self.entries
     }
 
     /// Consume the registry and return the inner map.
@@ -94,7 +136,11 @@ impl Default for GlobalRegistry<'_> {
 
 impl Clone for GlobalRegistry<'_> {
     fn clone(&self) -> Self {
-        Self { base: self.base, entries: self.entries.clone() }
+        Self {
+            base: self.base,
+            template_base: self.template_base.clone(),
+            entries: self.entries.clone(),
+        }
     }
 }
 
@@ -105,12 +151,40 @@ impl Clone for GlobalRegistry<'_> {
 struct BaseRegistries {
     shapes: IdentHashMap<'static, ObjectShape<'static>>,
     globals: IdentHashMap<'static, Global<'static>>,
+    default_nonmutating_hook: Global<'static>,
+    default_mutating_hook: Global<'static>,
+    reanimated_module_type: Global<'static>,
+    default_module_types: IdentHashMap<'static, Global<'static>>,
 }
 
 static BASE: LazyLock<BaseRegistries> = LazyLock::new(|| {
     let mut shapes = build_builtin_shapes();
     let globals = build_default_globals(&mut shapes);
-    BaseRegistries { shapes: shapes.into_inner(), globals: globals.into_inner() }
+    let default_nonmutating_hook = default_nonmutating_hook(&mut shapes);
+    let default_mutating_hook = default_mutating_hook(&mut shapes);
+    let reanimated_module_type = get_reanimated_module_type(&mut shapes);
+
+    let mut default_module_types = IdentHashMap::default();
+    let mut errors = Vec::new();
+    for module_name in ["react-hook-form", "@tanstack/react-table", "@tanstack/react-virtual"] {
+        if let Some(config) = default_module_type_provider(module_name) {
+            let ty = install_type_config(&mut shapes, &config, module_name, &mut errors);
+            debug_assert!(
+                errors.is_empty(),
+                "built-in default_module_type_provider produced type errors for {module_name}"
+            );
+            default_module_types.insert(Ident::from(module_name), ty);
+        }
+    }
+
+    BaseRegistries {
+        shapes: shapes.into_inner(),
+        globals: globals.into_inner(),
+        default_nonmutating_hook,
+        default_mutating_hook,
+        reanimated_module_type,
+        default_module_types,
+    }
 });
 
 /// Get a reference to the static base shapes registry.
@@ -121,6 +195,26 @@ pub fn base_shapes() -> &'static IdentHashMap<'static, ObjectShape<'static>> {
 /// Get a reference to the static base globals registry.
 pub fn base_globals() -> &'static IdentHashMap<'static, Global<'static>> {
     &BASE.globals
+}
+
+/// Static pre-installed type for unknown hooks when `enable_assume_hooks_follow_rules_of_react` is true.
+pub fn default_nonmutating_hook_type() -> &'static Global<'static> {
+    &BASE.default_nonmutating_hook
+}
+
+/// Static pre-installed type for unknown hooks when `enable_assume_hooks_follow_rules_of_react` is false.
+pub fn default_mutating_hook_type() -> &'static Global<'static> {
+    &BASE.default_mutating_hook
+}
+
+/// Static pre-installed `react-native-reanimated` module type.
+pub fn reanimated_module_type() -> &'static Global<'static> {
+    &BASE.reanimated_module_type
+}
+
+/// Look up a pre-installed built-in third-party module type (`defaultModuleTypeProvider`).
+pub fn default_module_type(module_name: &str) -> Option<&'static Global<'static>> {
+    BASE.default_module_types.get(module_name)
 }
 
 // =============================================================================
