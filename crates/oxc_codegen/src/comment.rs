@@ -136,6 +136,13 @@ impl Codegen<'_> {
                 continue;
             }
 
+            if comment.is_no_inline_annotation() {
+                if self.options.print_annotation_comment() {
+                    self.no_inline_comments.insert(comment.attached_to, comment.clone());
+                }
+                continue;
+            }
+
             let mut add = false;
             if comment.is_leading() {
                 add = (comment.is_legal() && self.options.print_legal_comment())
@@ -206,6 +213,22 @@ impl Codegen<'_> {
             return;
         }
         self.print_str(kind.canonical(newline_after));
+    }
+
+    #[inline]
+    pub(crate) fn print_no_inline_annotation(&mut self, start: u32) {
+        let Some(comment) = self.no_inline_comments.remove(&start) else { return };
+        // Avoid turning a preceding division operator into a line comment.
+        if self.last_byte() == Some(b'/') {
+            self.print_hard_space();
+        }
+        // A line break after `return` or `throw` would change the program.
+        if comment.kind == CommentKind::SingleLineBlock && self.source_text.is_some() {
+            self.print_comment(&comment);
+        } else {
+            self.print_str("/* @__NOINLINE__ */");
+        }
+        self.print_soft_space();
     }
 
     pub(crate) fn print_leading_comments(&mut self, start: u32) {
