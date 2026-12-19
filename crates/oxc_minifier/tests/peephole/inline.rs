@@ -83,6 +83,26 @@ fn inline_object_properties() {
 #[test]
 fn remove_unused_object_properties() {
     test_smallest(
+        "const math = {scale: 2, double: x => x * 2, triple: x => x * 3};
+        export function compute(x) { return math.double(x) + math.scale; }",
+        "const math = {double: x => x * 2};
+        export function compute(x) { return math.double(x) + 2; }",
+    );
+    test_smallest(
+        "const obj = {fn: () => 1, unused: () => 2}; use(obj.fn, obj.fn);",
+        "const obj = {fn: () => 1}; use(obj.fn, obj.fn);",
+    );
+    test_smallest(
+        "export function f() {
+            const obj = {x: 1, read: () => this.x, unused() {}};
+            return [obj.read(), obj.read, obj.x];
+        }",
+        "export function f() {
+            let obj = {read: () => this.x};
+            return [obj.read(), obj.read, 1];
+        }",
+    );
+    test_smallest(
         "const sharedConfig = {
             context: void 0,
             getContextId() { return getContextId(this.context.count); },
@@ -129,6 +149,8 @@ fn keep_observable_object_properties() {
         "const obj = {get x() { return this.y; }, y: 2}; use(obj.x, obj.x);",
         "const obj = {x: 1, read() { return this.x; }}; use(obj.read(), obj.read());",
         "const obj = {x: 1, read: function () { return this.x; }}; use(obj.read(), obj.read());",
+        "const obj = {x: 1, fn: () => 2, read() { return this.x; }}; use(obj.fn(), obj.read());",
+        "const obj = {x: 1, fn: () => obj.x}; use(obj.fn(), obj.fn());",
         "const obj = {x: 1, [effect()]() {}}; use(obj.x, obj.x);",
         "const obj = {x: 1, y: sideEffect()}; use(obj.x, obj.x);",
         "const obj = {x: 1, y: 2}; use(eval(code), obj.x);",

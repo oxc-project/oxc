@@ -67,19 +67,23 @@ impl<'a> ObjectReads<'a> {
         {
             return;
         }
-        let mut has_non_function_value = false;
+        let mut has_candidate = false;
         let mut literal = true;
         for property in &object.properties {
             match property {
                 ObjectPropertyKind::ObjectProperty(prop) => {
-                    has_non_function_value |= !prop.value.is_function();
+                    has_candidate |= match &prop.value {
+                        Expression::FunctionExpression(_) => false,
+                        Expression::ArrowFunctionExpression(_) => object.properties.len() > 1,
+                        _ => true,
+                    };
                 }
                 ObjectPropertyKind::MethodProperty(method) if !method.kind.is_accessor() => {}
                 _ => return,
             }
             literal = literal && property.is_literal_value(true, ctx);
         }
-        if !has_non_function_value {
+        if !has_candidate {
             return;
         }
         ctx.state.symbols.object_reads.insert(
@@ -157,13 +161,16 @@ impl<'a> ObjectReads<'a> {
                 return None;
             }
             if let Some(entry) = self.properties.get_mut(&name) {
-                let value = property.as_property()?.value.evaluate_value(ctx)?;
-                entry.state = PropertyState::Constant(value);
+                let value = &property.as_property()?.value;
+                entry.state = match value {
+                    Expression::ArrowFunctionExpression(_) => PropertyState::Retained,
+                    _ => PropertyState::Constant(value.evaluate_value(ctx)?),
+                };
             }
         }
         self.properties
             .values()
-            .all(|entry| matches!(entry.state, PropertyState::Constant(_)))
+            .all(|entry| !matches!(entry.state, PropertyState::Unresolved))
             .then_some(())
     }
 
