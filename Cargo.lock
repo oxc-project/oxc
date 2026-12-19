@@ -2737,21 +2737,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "oxc_sprout"
-version = "0.0.0"
-dependencies = [
- "convert_case",
- "oxc_allocator",
- "oxc_codegen",
- "oxc_parser",
- "oxc_react_compiler",
- "oxc_semantic",
- "oxc_span",
- "serde",
- "serde_json",
-]
-
-[[package]]
 name = "oxc_str"
 version = "0.163.0"
 dependencies = [
@@ -2866,20 +2851,6 @@ dependencies = [
  "oxc_napi",
  "oxc_sourcemap",
  "rustc-hash",
-]
-
-[[package]]
-name = "oxc_transform_react_napi"
-version = "0.163.0"
-dependencies = [
- "mimalloc-safe",
- "napi",
- "napi-build",
- "napi-derive",
- "oxc",
- "oxc_napi",
- "oxc_react_compiler",
- "oxc_sourcemap",
 ]
 
 [[package]]

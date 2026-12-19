@@ -1,7 +1,0 @@
-{
-  "reactCompiler": false,
-  "typescript": {
-    "optimizeConstEnums": true,
-    "optimizeEnums": true
-  }
-}
