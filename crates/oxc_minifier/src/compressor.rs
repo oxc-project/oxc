@@ -128,6 +128,7 @@ impl<'a> Compressor<'a> {
             iteration += 1;
         }
         ctx.get_mut().state.apply_comment_moves(&program.comments);
+        ctx.get_mut().state.preserved_comments.apply(program);
         iteration
     }
 }
