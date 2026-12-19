@@ -34,7 +34,7 @@ impl<'a> PeepholeOptimizations {
                     || function
                         .id
                         .as_ref()
-                        .is_some_and(|id| !ctx.scoping().symbol_is_unused(id.symbol_id()))
+                        .is_some_and(|id| !ctx.scoping_symbol_is_unused(id.symbol_id()))
                 {
                     return;
                 }
@@ -158,16 +158,15 @@ impl<'a> PeepholeOptimizations {
         let scoping = ctx.scoping();
         let dest_flags = scoping.scope_flags(dest);
         let flags = scoping.scope_flags(scope_id);
-        let reads = scoping.get_resolved_reference_ids(symbol_id).len();
+        let reads = ctx.scoping_reference_ids_for_count(symbol_id).len();
         let mut has_member_write = false;
         let can_promote =
             dest == ctx.current_scope_id() && dest_flags.is_function() && flags.is_strict_mode();
         if (!can_promote && !flags.is_arrow())
             || dest_flags.contains_direct_eval()
             || flags.contains_direct_eval()
-            || !scoping.symbol_redeclarations(symbol_id).is_empty()
             || reads < 2
-            || scoping.get_resolved_references(symbol_id).any(|reference| {
+            || ctx.scoping_references(symbol_id).any(|reference| {
                 has_member_write |= reference.flags().is_member_write_target();
                 !reference.is_read()
                     || reference.is_write()
@@ -345,9 +344,9 @@ impl<'a> PeepholeOptimizations {
             let symbol_id = id.symbol_id();
             if scoping.symbol_scope_id(symbol_id) != scope_id
                 || !scoping.symbol_redeclarations(symbol_id).is_empty()
-                || scoping.get_resolved_reference_ids(symbol_id).len() < 2
+                || ctx.scoping_reference_ids_for_count(symbol_id).len() < 2
                 || (decl.kind.is_const() && ctx.state.symbols.references(symbol_id).has_writes())
-                || scoping.get_resolved_references(symbol_id).any(|reference| {
+                || ctx.scoping_references(symbol_id).any(|reference| {
                     Self::read_crosses_function_boundary(reference.scope_id(), scope_id, ctx)
                 })
             {
@@ -638,12 +637,12 @@ impl<'a> PeepholeOptimizations {
     fn is_sole_iife_parameter_read(
         expr: &Expression<'a>,
         param: &FormalParameter<'a>,
-        scoping: &Scoping,
+        ctx: &TraverseCtx<'a>,
     ) -> bool {
         let Expression::Identifier(ident) = expr else { return false };
         let BindingPattern::BindingIdentifier(id) = &param.pattern else { unreachable!() };
-        scoping.get_resolved_reference_ids(id.symbol_id()) == [ident.reference_id()]
-            && scoping.symbol_redeclarations(id.symbol_id()).is_empty()
+        ctx.scoping_reference_ids_for_count(id.symbol_id()) == [ident.reference_id()]
+            && ctx.scoping().symbol_redeclarations(id.symbol_id()).is_empty()
     }
 
     fn inline_iife_arguments(
@@ -661,9 +660,9 @@ impl<'a> PeepholeOptimizations {
             && (flags.is_arrow() || flags.is_strict_mode())
             && let [target, value] = params.items.as_slice()
             && let [object_arg, value_arg] = arguments
-            && Self::is_sole_iife_parameter_read(&assign.right, value, scoping)
+            && Self::is_sole_iife_parameter_read(&assign.right, value, ctx)
             && let AssignmentTarget::StaticMemberExpression(member) = &mut assign.left
-            && Self::is_sole_iife_parameter_read(&member.object, target, scoping)
+            && Self::is_sole_iife_parameter_read(&member.object, target, ctx)
         {
             ctx.replace_static_write_object(member, object_arg.to_expression_mut().take_in(ctx));
             ctx.replace_expression(&mut assign.right, value_arg.to_expression_mut().take_in(ctx));
@@ -686,7 +685,7 @@ impl<'a> PeepholeOptimizations {
             {
                 return false;
             }
-            let ids = scoping.get_resolved_reference_ids(symbol_id);
+            let ids = ctx.scoping_reference_ids(symbol_id);
             let argument = arguments.get(index);
             if !multiple && argument.is_none() {
                 return false;
@@ -702,7 +701,7 @@ impl<'a> PeepholeOptimizations {
                 && !scoping.scope_flags(ctx.current_scope_id()).contains_direct_eval()
                 && let Some((name, binding)) = Self::stable_iife_argument(argument, ctx)
                 && !Self::keep_single_use_initializer(binding, ctx)
-                && scoping.get_resolved_references(symbol_id).all(|reference| {
+                && ctx.scoping_references(symbol_id).all(|reference| {
                     reference.is_read()
                         && !reference.is_write()
                         && !reference.flags().is_member_write_target()

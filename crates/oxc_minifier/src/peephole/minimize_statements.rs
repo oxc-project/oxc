@@ -287,7 +287,7 @@ impl<'a> PeepholeOptimizations {
         }
         // Even a later function declaration can be called before this statement.
         // Check only this binding's references, never rescan the statements between slots.
-        !ctx.scoping().get_resolved_references(symbol_id).any(|reference| {
+        !ctx.scoping_references(symbol_id).any(|reference| {
             Self::read_crosses_function_boundary(reference.scope_id(), ctx.current_scope_id(), ctx)
         })
     }
@@ -686,7 +686,7 @@ impl<'a> PeepholeOptimizations {
             return false;
         };
         scoping.symbol_flags(symbol).is_function()
-            && scoping.get_resolved_reference_ids(symbol).len() == 1
+            && ctx.scoping_reference_ids_for_count(symbol).len() == 1
     }
 
     /// Merge a single assignment into a matching uninitialized declarator of the

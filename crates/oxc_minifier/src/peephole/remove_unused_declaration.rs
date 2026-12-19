@@ -61,7 +61,7 @@ impl<'a> PeepholeOptimizations {
             return false;
         }
 
-        ctx.scoping().get_resolved_references(symbol_id).all(|reference| {
+        ctx.scoping_references(symbol_id).all(|reference| {
             ctx.scoping()
                 .scope_ancestors(reference.scope_id())
                 .any(|scope_id| scope_id == function_scope_id)
@@ -302,7 +302,7 @@ impl<'a> PeepholeOptimizations {
 
         if let Some(phase) = import_decl.phase {
             let (ImportPhase::Defer | ImportPhase::Source) = phase;
-            if ctx.scoping().symbol_is_unused(
+            if ctx.scoping_symbol_is_unused(
                 import_decl.specifiers.as_ref().unwrap().first().unwrap().symbol_id(),
             ) {
                 let new_stmt = Statement::new_empty_statement(import_decl.span, ctx);
@@ -318,7 +318,7 @@ impl<'a> PeepholeOptimizations {
 
         let original_len = specifiers.len();
 
-        specifiers.retain(|specifier| !ctx.scoping().symbol_is_unused(specifier.symbol_id()));
+        specifiers.retain(|specifier| !ctx.scoping_symbol_is_unused(specifier.symbol_id()));
 
         if specifiers.len() != original_len {
             ctx.notice_change();

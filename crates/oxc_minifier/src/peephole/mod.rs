@@ -245,7 +245,7 @@ impl<'a> PeepholeOptimizations {
         if ctx.state.symbols.value(symbol_id).is_some() {
             ctx.state.symbols.references(symbol_id).has_writes()
         } else {
-            scoping.symbol_is_mutated(symbol_id)
+            ctx.scoping_symbol_is_mutated(symbol_id)
         }
     }
 

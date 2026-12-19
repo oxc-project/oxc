@@ -147,7 +147,7 @@ impl<'a> PeepholeOptimizations {
                     export_count == 1 && ctx.supports_feature(ESFeature::ES2020ExportNamespaceFrom)
                 }
             };
-            let count = ctx.scoping().get_resolved_reference_ids(specifier.symbol_id()).len();
+            let count = ctx.scoping_reference_ids_for_count(specifier.symbol_id()).len();
             if !supported || count == 0 {
                 return false;
             }

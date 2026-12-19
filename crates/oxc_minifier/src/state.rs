@@ -45,6 +45,11 @@ pub struct PassChanges<'a> {
     /// tell whether it changed since it was last seen. Wraps.
     pub(crate) ast_changes: u32,
 
+    /// The first few call sites that recorded an AST change this pass, for
+    /// the debug check that a skipped pass would have changed nothing.
+    #[cfg(debug_assertions)]
+    pub(crate) change_sites: ChangeSites,
+
     /// `ReferenceId`s whose AST node has been removed and not re-installed
     /// in any later mutation this pass.
     ///
@@ -80,6 +85,8 @@ impl<'a> PassChanges<'a> {
         Self {
             revisit_requested: false,
             ast_changes: 0,
+            #[cfg(debug_assertions)]
+            change_sites: ChangeSites::default(),
             removed_references: BitSet::new_in(references_len, allocator),
             direct_eval_dropped: false,
             removed_declarations: FxHashSet::default(),
@@ -160,6 +167,7 @@ pub struct MinifierState<'a> {
     /// Reused statement indices for retrying declarations dirtied while the
     /// current statement list was minimized.
     pub(crate) dirty_statement_scratch: ArenaVec<'a, usize>,
+
     pub(crate) placement_function_scopes: ArenaVec<'a, ScopeId>,
     pub(crate) placement_bindings: Option<PlacementBindings<'a>>,
 
@@ -278,8 +286,11 @@ impl<'a> MinifierState<'a> {
 
     /// Record an AST change and schedule the traversal needed to consume it.
     /// Typed mutation helpers use this as their AST-change entry point.
+    #[cfg_attr(debug_assertions, track_caller)]
     pub(crate) fn record_ast_change(&mut self) {
         self.pass_changes.ast_changes = self.pass_changes.ast_changes.wrapping_add(1);
+        #[cfg(debug_assertions)]
+        self.pass_changes.change_sites.record(std::panic::Location::caller());
         self.request_revisit();
     }
 
@@ -287,6 +298,21 @@ impl<'a> MinifierState<'a> {
     /// reset the signal for the next pass.
     pub(crate) fn take_revisit_requested(&mut self) -> bool {
         std::mem::take(&mut self.pass_changes.revisit_requested)
+    }
+
+    #[cfg(debug_assertions)]
+    pub(crate) fn take_change_sites(&mut self) -> ChangeSites {
+        std::mem::take(&mut self.pass_changes.change_sites)
+    }
+
+    /// Whether another pass can decide anything differently: a fact some
+    /// decision read this pass has changed since, or the flush will change
+    /// declarations or direct-`eval` scope flags, which are not tracked per
+    /// read. See [Demand-driven passes](../docs/CORRECTNESS.md#demand-driven-passes).
+    pub(crate) fn revisit_is_demanded(&self) -> bool {
+        !self.pass_changes.removed_declarations.is_empty()
+            || self.pass_changes.direct_eval_dropped
+            || self.symbols.read_fact_changed()
     }
 
     /// Whether every per-pass change has been consumed.
@@ -333,5 +359,31 @@ impl<'a> PrivateMemberUsageStack<'a> {
 
     pub fn is_used(&self, name: &Ident<'a>) -> bool {
         self.stack.last().contains(name)
+    }
+}
+
+/// The first few distinct call sites that recorded an AST change. A fixed
+/// array, so debug builds allocate no more than release builds.
+#[cfg(debug_assertions)]
+#[derive(Debug, Default)]
+pub struct ChangeSites([Option<&'static std::panic::Location<'static>>; 8]);
+
+#[cfg(debug_assertions)]
+impl ChangeSites {
+    fn record(&mut self, site: &'static std::panic::Location<'static>) {
+        for slot in &mut self.0 {
+            match slot {
+                Some(recorded) if *recorded == site => return,
+                Some(_) => {}
+                None => {
+                    *slot = Some(site);
+                    return;
+                }
+            }
+        }
+    }
+
+    pub fn iter(&self) -> impl Iterator<Item = &'static std::panic::Location<'static>> {
+        self.0.iter().flatten().copied()
     }
 }

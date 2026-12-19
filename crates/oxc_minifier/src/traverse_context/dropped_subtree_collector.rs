@@ -167,6 +167,7 @@ impl<'a> Visit<'a> for DroppedSubtreeCollector<'a, '_> {
 
     fn visit_binding_identifier(&mut self, it: &BindingIdentifier<'a>) {
         let symbol_id = it.symbol_id();
+        self.symbols.mark_binding_dropped(symbol_id);
         for symbol_id in
             redeclared_symbols(symbol_id, self.scoping, self.catch_parameter == Some(symbol_id))
         {

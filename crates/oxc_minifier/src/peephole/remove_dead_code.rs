@@ -707,7 +707,7 @@ impl<'a> PeepholeOptimizations {
             ctx.state.symbols.clear_function_summary(symbol_id);
             return;
         }
-        if ctx.scoping().get_resolved_references(symbol_id).all(|r| r.flags().is_read_only()) {
+        if ctx.scoping_references_for_writes(symbol_id).all(|r| r.flags().is_read_only()) {
             ctx.state.symbols.set_function_summary(
                 symbol_id,
                 if returns_undefined {

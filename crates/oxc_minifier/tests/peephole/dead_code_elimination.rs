@@ -173,7 +173,11 @@ fn dce_if_statement() {
     // <https://github.com/rollup/rollup/blob/master/test/function/samples/allow-undefined-as-parameter/main.js>
     test_same("function foo(undefined) { if (!undefined) throw Error('') } foo()");
 
-    test("function foo() { if (undefined) { bar } } foo()", "");
+    // The body is empty only after `if (undefined)` folds, so `foo`'s summary
+    // is classified again when its declaration exits and the call goes in the
+    // same pass. Pass two removes `foo`, which lost its read after the
+    // declaration was checked.
+    test_with_iterations("function foo() { if (undefined) { bar } } foo()", "", 1);
     test("function foo() { { bar } } foo()", "function foo() { bar } foo()");
 
     test("if (true) { foo; } if (true) { foo; }", "foo; foo;");
@@ -445,9 +449,12 @@ fn keep_regexp_with_invalid_flags_for_modern_target() {
 
 #[test]
 fn pure_comment_re_evaluated_after_variable_inline() {
-    test(
+    // Inlining `ab` into the already-exited `new DataView(...)` checks its
+    // purity on the spot rather than in another pass.
+    test_with_iterations(
         "export function f() { var ab = new ArrayBuffer(1); var dv = new DataView(ab); foo(dv); }",
         "export function f() {\n\tvar dv = /* @__PURE__ */ new DataView(/* @__PURE__ */ new ArrayBuffer(1));\n\tfoo(dv);\n}",
+        0,
     );
     test(
         "export function f() { var a = 1; throw new Error(a); }",
@@ -602,7 +609,9 @@ console.log([
 
 #[test]
 fn dropped_direct_eval_converges_after_liveness_refresh() {
-    test_with_iterations("if (false) eval('x'); function f() { f() }", "", 2);
+    // Pass one drops `eval`, so liveness proves `f` dead and pass two removes
+    // it. Removing a dead function changes no fact another pass reads.
+    test_with_iterations("if (false) eval('x'); function f() { f() }", "", 1);
 }
 
 #[test]
@@ -614,12 +623,13 @@ fn block_unwrap_needs_no_extra_pass() {
         "export function f() { if (a) return b; }",
         0,
     );
-    // A direct body-list item keeps the conservative revisit: `var` symbol
-    // values depend on that position.
+    // Unwrapping moves the `var` into the body list, which full mode revisits
+    // because `var` symbol values depend on that position. Tree-shake-only
+    // mode does not inline them, so no fact read this pass changes.
     test_with_iterations(
         "export function f() { { var x = 0; } return [x, x]; }",
         "export function f() { var x = 0; return [x, x]; }",
-        1,
+        0,
     );
 }
 
@@ -742,10 +752,10 @@ fn preserve_legal_comment_when_dce_removes_anchor() {
     );
     // No surviving sibling → DCE inlines empty `f()` to `void 0`; orphan
     // re-anchors at the next surviving top-level stmt.
-    test_with_options(
+    test_with_iterations(
         "function f() {\n  //! body\n  const innerUnused = 'x';\n}\nconsole.log(f());",
         "//! body\nconsole.log(void 0);",
-        CompressOptions::dce(),
+        1,
     );
     // BlockStatement scope.
     test_with_options(
@@ -817,7 +827,7 @@ fn remove_pure_function_calls() {
     test_same("function foo() { bar() } foo()");
 
     // `(0, fn)` keeps `fn` unnamed, but a call still runs `fn`.
-    test("var foo = true ? () => {} : 0; foo('a'), foo('b')", "");
+    test_with_iterations("var foo = true ? () => {} : 0; foo('a'), foo('b')", "", 0);
     test("var foo = (0, function() {}); foo('a'), foo('b')", "");
     test("var foo = (0, (x) => x); foo('a'), foo('b')", "");
     test_same("var foo = (0, () => bar()); foo('a'), foo('b')");
@@ -1318,11 +1328,11 @@ fn dce_keeps_redundant_trailing_return() {
 
 #[test]
 fn regexp_marked_pure_in_inlining_pass() {
-    // Pass one inlines `f` and marks `new RegExp('x')` pure at once, and pass
-    // two finds nothing.
+    // Pass one inlines `f` and marks `new RegExp('x')` pure at once, and no
+    // fact read this pass changes.
     test_with_iterations(
         "export function create() { var f = 'x'; var r = new RegExp(f); function run(node) { if (r.test(node)) y(); } return run; }",
         "export function create() { var r = /* @__PURE__ */ new RegExp('x'); function run(node) { if (r.test(node)) y(); } return run; }",
-        1,
+        0,
     );
 }
