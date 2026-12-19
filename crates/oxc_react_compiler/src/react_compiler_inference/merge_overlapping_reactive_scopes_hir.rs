@@ -16,14 +16,12 @@
 //! Ported from TypeScript `src/HIR/MergeOverlappingReactiveScopesHIR.ts`.
 
 use rustc_hash::FxHashMap;
-use rustc_hash::FxHashSet;
+use smallvec::SmallVec;
 use std::cmp;
 
-use crate::react_compiler_hir::Instruction;
 use crate::react_compiler_hir::MutableRangeId;
 use crate::react_compiler_hir::environment::Environment;
 use crate::react_compiler_hir::visitors;
-use crate::react_compiler_hir::visitors::{each_instruction_lvalue_ids, each_terminal_operand_ids};
 use crate::react_compiler_hir::{
     EvaluationOrder, HirFunction, IdentifierId, InstructionValue, ScopeId, Type,
 };
@@ -33,14 +31,16 @@ use crate::react_compiler_utils::DisjointSet;
 // ScopeInfo
 // =============================================================================
 
+type ScopeIdList = SmallVec<[ScopeId; 2]>;
+
 struct ScopeStartEntry {
     id: EvaluationOrder,
-    scopes: Vec<ScopeId>,
+    scopes: ScopeIdList,
 }
 
 struct ScopeEndEntry {
     id: EvaluationOrder,
-    scopes: Vec<ScopeId>,
+    scopes: ScopeIdList,
 }
 
 struct ScopeInfo {
@@ -94,8 +94,8 @@ fn is_mutable(env: &Environment, id: EvaluationOrder, identifier_id: IdentifierI
 // =============================================================================
 
 fn collect_scope_info(func: &HirFunction, env: &Environment) -> ScopeInfo {
-    let mut scope_starts_map: FxHashMap<EvaluationOrder, Vec<ScopeId>> = FxHashMap::default();
-    let mut scope_ends_map: FxHashMap<EvaluationOrder, Vec<ScopeId>> = FxHashMap::default();
+    let mut scope_starts_map: FxHashMap<EvaluationOrder, ScopeIdList> = FxHashMap::default();
+    let mut scope_ends_map: FxHashMap<EvaluationOrder, ScopeIdList> = FxHashMap::default();
     let mut place_scopes: FxHashMap<IdentifierId, ScopeId> = FxHashMap::default();
 
     let mut collect_place_scope = |identifier_id: IdentifierId, env: &Environment| {
@@ -106,8 +106,14 @@ fn collect_scope_info(func: &HirFunction, env: &Environment) -> ScopeInfo {
         place_scopes.insert(identifier_id, scope_id);
         let range = &env.scopes[scope_id].range;
         if range.start != range.end {
-            scope_starts_map.entry(range.start).or_default().push(scope_id);
-            scope_ends_map.entry(range.end).or_default().push(scope_id);
+            let starts = scope_starts_map.entry(range.start).or_default();
+            if !starts.contains(&scope_id) {
+                starts.push(scope_id);
+            }
+            let ends = scope_ends_map.entry(range.end).or_default();
+            if !ends.contains(&scope_id) {
+                ends.push(scope_id);
+            }
         }
     };
 
@@ -115,39 +121,18 @@ fn collect_scope_info(func: &HirFunction, env: &Environment) -> ScopeInfo {
         for &instr_id in &block.instructions {
             let instr = &func.instructions[instr_id.index()];
             // lvalues
-            let lvalue_ids = each_instruction_lvalue_ids(instr);
-            for id in lvalue_ids {
-                collect_place_scope(id, env);
+            for lv in visitors::each_instruction_lvalue(instr) {
+                collect_place_scope(lv.identifier, env);
             }
             // operands
-            let operand_ids: Vec<IdentifierId> = visitors::each_instruction_operand(instr, env)
-                .into_iter()
-                .map(|p| p.identifier)
-                .collect();
-            for id in operand_ids {
-                collect_place_scope(id, env);
+            for op in visitors::each_instruction_operand(instr, env) {
+                collect_place_scope(op.identifier, env);
             }
         }
         // terminal operands
-        let terminal_op_ids = each_terminal_operand_ids(&block.terminal);
-        for id in terminal_op_ids {
-            collect_place_scope(id, env);
+        for op in visitors::each_terminal_operand(&block.terminal) {
+            collect_place_scope(op.identifier, env);
         }
-    }
-
-    // Deduplicate scope IDs in each entry, preserving insertion order.
-    // The TS uses Set<ReactiveScope> which preserves insertion order and deduplicates.
-    // We must NOT sort by ScopeId here — the insertion order determines which scope
-    // becomes the root in the disjoint set union.
-    fn dedup_preserve_order(scopes: &mut Vec<ScopeId>) {
-        let mut seen = FxHashSet::default();
-        scopes.retain(|s| seen.insert(*s));
-    }
-    for scopes in scope_starts_map.values_mut() {
-        dedup_preserve_order(scopes);
-    }
-    for scopes in scope_ends_map.values_mut() {
-        dedup_preserve_order(scopes);
     }
 
     // Convert to sorted vecs (descending by id for pop-from-end)
@@ -187,7 +172,9 @@ fn visit_instruction_id(
             if let Some(idx) = idx {
                 // Detect and merge all overlapping scopes
                 if idx != state.active_scopes.len() - 1 {
-                    let mut to_union: Vec<ScopeId> = vec![*scope];
+                    let mut to_union: SmallVec<[ScopeId; 4]> =
+                        SmallVec::with_capacity(state.active_scopes.len() - idx);
+                    to_union.push(*scope);
                     to_union.extend_from_slice(&state.active_scopes[idx + 1..]);
                     state.joined.union(&to_union);
                 }
@@ -239,7 +226,9 @@ fn visit_place(
         if let Some(idx) = place_scope_idx
             && idx != state.active_scopes.len() - 1
         {
-            let mut to_union: Vec<ScopeId> = vec![scope_id];
+            let mut to_union: SmallVec<[ScopeId; 4]> =
+                SmallVec::with_capacity(state.active_scopes.len() - idx);
+            to_union.push(scope_id);
             to_union.extend_from_slice(&state.active_scopes[idx + 1..]);
             state.joined.union(&to_union);
         }
@@ -253,8 +242,10 @@ fn visit_place(
 fn get_overlapping_reactive_scopes(
     func: &HirFunction,
     env: &Environment,
-    mut scope_info: ScopeInfo,
+    scope_starts: Vec<ScopeStartEntry>,
+    scope_ends: Vec<ScopeEndEntry>,
 ) -> DisjointSet<ScopeId> {
+    let mut scope_info = ScopeInfo { scope_starts, scope_ends, place_scopes: FxHashMap::default() };
     let mut state =
         TraversalState { joined: DisjointSet::<ScopeId>::new(), active_scopes: Vec::new() };
 
@@ -268,27 +259,26 @@ fn get_overlapping_reactive_scopes(
                 &instr.value,
                 InstructionValue::FunctionExpression { .. } | InstructionValue::ObjectMethod { .. }
             );
-            let operand_ids = each_instruction_operand_ids_with_types(instr, env);
-            for (op_id, type_) in &operand_ids {
-                if is_func_or_method && matches!(type_, Type::Primitive) {
+            for op in visitors::each_instruction_operand(instr, env) {
+                if is_func_or_method
+                    && matches!(env.types[env.identifiers[op.identifier].type_], Type::Primitive)
+                {
                     continue;
                 }
-                visit_place(instr.id, *op_id, &mut state, env);
+                visit_place(instr.id, op.identifier, &mut state, env);
             }
 
             // Visit lvalues
-            let lvalue_ids = each_instruction_lvalue_ids(instr);
-            for lvalue_id in lvalue_ids {
-                visit_place(instr.id, lvalue_id, &mut state, env);
+            for lv in visitors::each_instruction_lvalue(instr) {
+                visit_place(instr.id, lv.identifier, &mut state, env);
             }
         }
 
         let terminal_id = block.terminal.evaluation_order();
         visit_instruction_id(terminal_id, &mut scope_info, &mut state, env);
 
-        let terminal_op_ids = each_terminal_operand_ids(&block.terminal);
-        for op_id in terminal_op_ids {
-            visit_place(terminal_id, op_id, &mut state, env);
+        for op in visitors::each_terminal_operand(&block.terminal) {
+            visit_place(terminal_id, op.identifier, &mut state, env);
         }
     }
 
@@ -304,13 +294,10 @@ fn get_overlapping_reactive_scopes(
 /// Corresponds to TS `mergeOverlappingReactiveScopesHIR(fn: HIRFunction): void`.
 pub fn merge_overlapping_reactive_scopes_hir(func: &mut HirFunction, env: &mut Environment) {
     // Collect scope info
-    let scope_info = collect_scope_info(func, env);
-
-    // Save place_scopes before moving scope_info
-    let place_scopes = scope_info.place_scopes.clone();
+    let ScopeInfo { scope_starts, scope_ends, place_scopes } = collect_scope_info(func, env);
 
     // Find overlapping scopes
-    let mut joined_scopes = get_overlapping_reactive_scopes(func, env, scope_info);
+    let mut joined_scopes = get_overlapping_reactive_scopes(func, env, scope_starts, scope_ends);
 
     // Merge scope ranges: collect all (scope, root) pairs, then update root ranges
     // by accumulating min start / max end from all members of each group.
@@ -321,6 +308,10 @@ pub fn merge_overlapping_reactive_scopes_hir(func: &mut HirFunction, env: &mut E
             scope_groups.push((scope_id, root_id));
         }
     });
+    if scope_groups.is_empty() {
+        return;
+    }
+
     // Collect root scopes' ORIGINAL range IDs BEFORE updating them.
     // In TS, identifier.mutableRange shares the same object reference as scope.range.
     // When scope.range is updated, ALL identifiers referencing that range object
@@ -328,10 +319,7 @@ pub fn merge_overlapping_reactive_scopes_hir(func: &mut HirFunction, env: &mut E
     // identifiers share the same logical range as a root scope.
     let mut original_root_range_ids: FxHashMap<ScopeId, MutableRangeId> = FxHashMap::default();
     for (_, root_id) in &scope_groups {
-        if !original_root_range_ids.contains_key(root_id) {
-            let range_id = env.scopes[*root_id].range.id;
-            original_root_range_ids.insert(*root_id, range_id);
-        }
+        original_root_range_ids.entry(*root_id).or_insert_with(|| env.scopes[*root_id].range.id);
     }
 
     // Update root scope ranges
@@ -342,18 +330,22 @@ pub fn merge_overlapping_reactive_scopes_hir(func: &mut HirFunction, env: &mut E
         root_range.start = cmp::min(root_range.start, scope_start);
         root_range.end = cmp::max(root_range.end, scope_end);
     }
-    // Sync mutable_range for ALL identifiers whose mutable_range has the same
-    // identity as a root scope's original range. In TS, identifier.mutableRange
-    // shares the same object reference as scope.range, so when scope.range is
-    // updated, all identifiers referencing that range object automatically see
-    // the new values. We use MutableRangeId for exact identity matching.
-    for ident in &mut env.identifiers {
-        for (root_id, orig_range_id) in &original_root_range_ids {
-            if ident.mutable_range.id == *orig_range_id {
-                let new_range = &env.scopes[*root_id].range;
-                ident.mutable_range.start = new_range.start;
-                ident.mutable_range.end = new_range.end;
-                break;
+
+    // Sync mutable_range for identifiers whose mutable_range shares identity with a
+    // merged root scope's original range in O(|identifiers|) via an O(1) lookup map.
+    let updated_ranges: FxHashMap<MutableRangeId, (EvaluationOrder, EvaluationOrder)> =
+        original_root_range_ids
+            .into_iter()
+            .map(|(root_id, orig_range_id)| {
+                let r = &env.scopes[root_id].range;
+                (orig_range_id, (r.start, r.end))
+            })
+            .collect();
+    if !updated_ranges.is_empty() {
+        for ident in &mut env.identifiers {
+            if let Some(&(start, end)) = updated_ranges.get(&ident.mutable_range.id) {
+                ident.mutable_range.start = start;
+                ident.mutable_range.end = end;
             }
         }
     }
@@ -368,23 +360,4 @@ pub fn merge_overlapping_reactive_scopes_hir(func: &mut HirFunction, env: &mut E
             env.identifiers[*identifier_id].scope = Some(next_scope);
         }
     }
-}
-
-// =============================================================================
-// Instruction visitor helpers (delegating to canonical visitors)
-// =============================================================================
-
-/// Collect operand IdentifierIds with their types from an instruction value.
-/// Used to check for Primitive type on FunctionExpression/ObjectMethod operands.
-fn each_instruction_operand_ids_with_types<'a>(
-    instr: &Instruction,
-    env: &Environment<'a>,
-) -> Vec<(IdentifierId, Type<'a>)> {
-    visitors::each_instruction_operand(instr, env)
-        .into_iter()
-        .map(|p| {
-            let type_ = env.types[env.identifiers[p.identifier].type_].clone();
-            (p.identifier, type_)
-        })
-        .collect()
 }

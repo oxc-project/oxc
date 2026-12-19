@@ -84,6 +84,9 @@ pub struct SourcemapBuilder<'a> {
     /// Most calls to this method access positions in increasing order (e.g., when mapping source tokens linearly),
     /// so we can avoid unnecessary binary searches by advancing linearly from this cached index.
     last_line_lookup: u32,
+    // Positions in this interval are on the cached line and have ASCII columns.
+    last_line_start: u32,
+    last_line_ascii_len: u32,
 }
 
 impl<'a> SourcemapBuilder<'a> {
@@ -106,6 +109,8 @@ impl<'a> SourcemapBuilder<'a> {
             generated_line: 0,
             generated_column: 0,
             last_line_lookup: 0,
+            last_line_start: 0,
+            last_line_ascii_len: 0,
         }
     }
 
@@ -249,13 +254,28 @@ impl<'a> SourcemapBuilder<'a> {
 
     #[expect(clippy::cast_possible_truncation)]
     fn search_original_line_and_column(&mut self, position: u32) -> (u32, u32) {
+        // Positions before the cached line wrap past its length.
+        let column = position.wrapping_sub(self.last_line_start);
+        if column < self.last_line_ascii_len {
+            return (self.last_line_lookup, column);
+        }
         let original_line = self.search_original_line(position);
 
         // Store line index as starting point for next search
         self.last_line_lookup = original_line as u32;
 
         let line = &self.line_offset_tables.lines[original_line];
-        let mut original_column = position - line.byte_offset_to_start_of_line;
+        self.last_line_start = line.byte_offset_to_start_of_line;
+        self.last_line_ascii_len = if line.column_offsets_id.is_some() {
+            0
+        } else {
+            self.line_offset_tables
+                .lines
+                .get(original_line + 1)
+                .map_or(u32::MAX, |next| next.byte_offset_to_start_of_line)
+                - self.last_line_start
+        };
+        let mut original_column = position - self.last_line_start;
         if let Some(column_offsets_id) = line.column_offsets_id {
             let column_offsets = &self.line_offset_tables.column_offsets[column_offsets_id];
             if original_column >= column_offsets.byte_offset_to_first {

@@ -1,9 +1,11 @@
 use indexmap::{IndexMap, IndexSet};
 use rustc_hash::FxBuildHasher;
 
+pub mod dense;
 pub mod disjoint_set;
 pub mod ordered_map;
 
+pub use dense::DenseBitSet;
 pub use disjoint_set::DisjointSet;
 pub use ordered_map::OrderedMap;
 

@@ -873,7 +873,11 @@ impl<'a> VisitJsMut<'a> for DeclarationInliner<'a, '_> {
         if self.remaining == 0 {
             return;
         }
-        self.visit_callee(&mut it.callee, Some(&mut it.pure), !it.optional);
+        // Only protect the direct callee. Nested expressions and arguments can still inline.
+        if !self.ctx.state.is_no_inline(it.span) || !matches!(it.callee, Expression::Identifier(_))
+        {
+            self.visit_callee(&mut it.callee, Some(&mut it.pure), !it.optional);
+        }
         self.visit_arguments(&mut it.arguments);
     }
 

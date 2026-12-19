@@ -12,12 +12,14 @@
 //! - `src/HIR/CollectHoistablePropertyLoads.ts`
 //! - `src/HIR/DeriveMinimalDependenciesHIR.ts`
 
-use crate::react_compiler_utils::FxIndexMap;
+use std::rc::Rc;
+
+use crate::react_compiler_ssa::enter_ssa::placeholder_function;
+use crate::react_compiler_utils::{DenseBitSet, FxIndexMap};
 use oxc_allocator::{Allocator, ArenaVec, CloneIn};
 use oxc_index::IndexVec;
 use rustc_hash::{FxHashMap, FxHashSet};
 use smallvec::SmallVec;
-use std::collections::BTreeSet;
 
 use crate::react_compiler_hir::environment::Environment;
 use crate::react_compiler_hir::visitors::{ScopeBlockInfo, ScopeBlockTraversal};
@@ -51,24 +53,16 @@ pub fn propagate_scope_dependencies_hir<'a>(func: &mut HirFunction<'a>, env: &mu
         hoistable_objects,
     } = collect_optional_chain_sidemap(func, env);
 
-    let hoistable_property_loads = {
-        let (working, registry) =
-            collect_hoistable_and_propagate(func, env, &temporaries, &hoistable_objects);
-        // Convert to scope-keyed map with full dependency paths
-        let mut keyed: FxHashMap<ScopeId, Vec<ReactiveScopeDependency>> = FxHashMap::default();
-        for (_block_id, block) in &func.body.blocks {
-            if let Terminal::Scope { scope, block: inner_block, .. } = &block.terminal
-                && let Some(node_indices) = working.get(inner_block)
-            {
-                let deps: Vec<ReactiveScopeDependency> = node_indices
-                    .iter()
-                    .map(|&idx| registry.nodes[idx].full_path.clone_in(env.allocator))
-                    .collect();
-                keyed.insert(*scope, deps);
-            }
+    let (working, registry) =
+        collect_hoistable_and_propagate(func, env, &temporaries, &hoistable_objects);
+    let mut scope_to_block_idx: FxHashMap<ScopeId, usize> = FxHashMap::default();
+    for (_block_id, block) in &func.body.blocks {
+        if let Terminal::Scope { scope, block: inner_block, .. } = &block.terminal
+            && let Some(inner_idx) = func.body.blocks.get_index_of(inner_block)
+        {
+            scope_to_block_idx.insert(*scope, inner_idx);
         }
-        keyed
-    };
+    }
 
     // Merge temporaries + temporariesReadInOptional
     let mut merged_temporaries = temporaries;
@@ -82,33 +76,92 @@ pub fn propagate_scope_dependencies_hir<'a>(func: &mut HirFunction<'a>, env: &mu
         collect_dependencies(func, env, &merged_temporaries, &processed_instrs_in_optional);
 
     // Derive the minimal set of hoistable dependencies for each scope.
+    let mut filtered_hoistables: Vec<&ReactiveScopeDependency<'a>> = Vec::new();
+    let mut dep_roots_small: SmallVec<[IdentifierId; 8]> = SmallVec::new();
     for (scope_id, deps) in &scope_deps {
         if deps.is_empty() {
             continue;
         }
 
-        let hoistables = hoistable_property_loads.get(scope_id);
-        let hoistables =
-            hoistables.expect("[PropagateScopeDependencies] Scope not found in tracked blocks");
+        let inner_idx = *scope_to_block_idx
+            .get(scope_id)
+            .expect("[PropagateScopeDependencies] Scope not found in tracked blocks");
+        let hoistables_bitset = &working[inner_idx];
 
-        // Step 2: Calculate hoistable dependencies using the tree.
-        let mut tree = ReactiveScopeDependencyTreeHIR::new(hoistables.iter());
-        for dep in deps {
-            tree.add_dependency(dep.clone_in(env.allocator));
+        // Filter hoistables to only roots referenced by `deps` without cloning full paths.
+        filtered_hoistables.clear();
+        if deps.len() <= 16 {
+            dep_roots_small.clear();
+            for dep in deps {
+                if !dep_roots_small.contains(&dep.identifier) {
+                    dep_roots_small.push(dep.identifier);
+                }
+            }
+            for &root_id in &dep_roots_small {
+                if let Some(root_nodes) = registry.nodes_by_root.get(&root_id) {
+                    for &node_idx in root_nodes {
+                        if hoistables_bitset.contains(node_idx) {
+                            filtered_hoistables.push(&registry.nodes[node_idx].full_path);
+                        }
+                    }
+                }
+            }
+        } else {
+            let mut dep_roots_set: FxHashSet<IdentifierId> = FxHashSet::default();
+            for dep in deps {
+                if dep_roots_set.insert(dep.identifier)
+                    && let Some(root_nodes) = registry.nodes_by_root.get(&dep.identifier)
+                {
+                    for &node_idx in root_nodes {
+                        if hoistables_bitset.contains(node_idx) {
+                            filtered_hoistables.push(&registry.nodes[node_idx].full_path);
+                        }
+                    }
+                }
+            }
         }
 
-        // Step 3: Reduce dependencies to a minimal set.
+        // Step 2: Calculate hoistable dependencies using the tree.
+        let mut tree = ReactiveScopeDependencyTreeHIR::new(filtered_hoistables.iter().copied());
+        for dep in deps {
+            tree.add_dependency(dep);
+        }
+
+        // Step 3: Reduce dependencies to a minimal set with O(D) dedup.
         let candidates = tree.derive_minimal_dependencies(env.allocator);
         let scope = &mut env.scopes[*scope_id];
-        for candidate_dep in candidates {
-            let already_exists = scope.dependencies.iter().any(|existing_dep| {
-                let existing_decl_id = env.identifiers[existing_dep.identifier].declaration_id;
+        if scope.dependencies.len() + candidates.len() <= 8 {
+            for candidate_dep in candidates {
                 let candidate_decl_id = env.identifiers[candidate_dep.identifier].declaration_id;
-                existing_decl_id == candidate_decl_id
-                    && are_equal_paths(&existing_dep.path, &candidate_dep.path)
-            });
-            if !already_exists {
-                scope.dependencies.push(candidate_dep);
+                let already_exists = scope.dependencies.iter().any(|existing_dep| {
+                    let existing_decl_id = env.identifiers[existing_dep.identifier].declaration_id;
+                    existing_decl_id == candidate_decl_id
+                        && are_equal_paths(&existing_dep.path, &candidate_dep.path)
+                });
+                if !already_exists {
+                    scope.dependencies.push(candidate_dep);
+                }
+            }
+        } else {
+            type DepPathKey<'p> = SmallVec<[(PropertyLiteral<'p>, bool); 4]>;
+            let mut seen_deps: FxHashSet<(DeclarationId, DepPathKey<'a>)> =
+                FxHashSet::with_capacity_and_hasher(
+                    scope.dependencies.len() + candidates.len(),
+                    Default::default(),
+                );
+            for existing_dep in &scope.dependencies {
+                let decl_id = env.identifiers[existing_dep.identifier].declaration_id;
+                let path_key: DepPathKey<'a> =
+                    existing_dep.path.iter().map(|e| (e.property, e.optional)).collect();
+                seen_deps.insert((decl_id, path_key));
+            }
+            for candidate_dep in candidates {
+                let decl_id = env.identifiers[candidate_dep.identifier].declaration_id;
+                let path_key: DepPathKey<'a> =
+                    candidate_dep.path.iter().map(|e| (e.property, e.optional)).collect();
+                if seen_deps.insert((decl_id, path_key)) {
+                    scope.dependencies.push(candidate_dep);
+                }
             }
         }
     }
@@ -129,27 +182,27 @@ fn are_equal_paths(a: &[DependencyPathEntry], b: &[DependencyPathEntry]) -> bool
 fn find_temporaries_used_outside_declaring_scope(
     func: &HirFunction,
     env: &Environment,
-) -> FxHashSet<DeclarationId> {
+) -> DenseBitSet {
     // Declaring scope per declaration, indexed densely by declaration id
     // (declaration ids share the identifier id space).
     let mut declarations: IndexVec<DeclarationId, Option<ScopeId>> =
         IndexVec::from_vec(vec![None; env.identifiers.len()]);
-    let mut pruned_scopes: FxHashSet<ScopeId> = FxHashSet::default();
+    let mut pruned_scopes = DenseBitSet::with_capacity(env.scopes.len());
     let mut traversal = ScopeBlockTraversal::new();
-    let mut used_outside_declaring_scope: FxHashSet<DeclarationId> = FxHashSet::default();
+    let mut used_outside_declaring_scope = DenseBitSet::with_capacity(env.identifiers.len());
 
     let handle_place = |place_id: IdentifierId,
                         declarations: &IndexVec<DeclarationId, Option<ScopeId>>,
                         traversal: &ScopeBlockTraversal,
-                        pruned_scopes: &FxHashSet<ScopeId>,
-                        used_outside: &mut FxHashSet<DeclarationId>,
+                        pruned_scopes: &DenseBitSet,
+                        used_outside: &mut DenseBitSet,
                         env: &Environment| {
         let decl_id = env.identifiers[place_id].declaration_id;
         if let Some(declaring_scope) = declarations[decl_id]
             && !traversal.is_scope_active(declaring_scope)
-            && !pruned_scopes.contains(&declaring_scope)
+            && !pruned_scopes.contains(declaring_scope.index())
         {
-            used_outside.insert(decl_id);
+            used_outside.insert(decl_id.index());
         }
     };
 
@@ -159,19 +212,15 @@ fn find_temporaries_used_outside_declaring_scope(
 
         let scope_start_info = traversal.block_infos.get(block_id);
         if let Some(ScopeBlockInfo::Begin { scope, pruned: true, .. }) = scope_start_info {
-            pruned_scopes.insert(*scope);
+            pruned_scopes.insert(scope.index());
         }
 
         for &instr_id in &block.instructions {
             let instr = &func.instructions[instr_id.index()];
             // Handle operands
-            for op_id in visitors::each_instruction_operand(instr, env)
-                .into_iter()
-                .map(|p| p.identifier)
-                .collect::<Vec<_>>()
-            {
+            for op in visitors::each_instruction_operand(instr, env) {
                 handle_place(
-                    op_id,
+                    op.identifier,
                     &declarations,
                     &traversal,
                     &pruned_scopes,
@@ -182,7 +231,7 @@ fn find_temporaries_used_outside_declaring_scope(
             // Handle instruction (track declarations)
             let current_scope = traversal.current_scope();
             if let Some(scope) = current_scope
-                && !pruned_scopes.contains(&scope)
+                && !pruned_scopes.contains(scope.index())
             {
                 match &instr.value {
                     InstructionValue::LoadLocal { .. }
@@ -197,13 +246,9 @@ fn find_temporaries_used_outside_declaring_scope(
         }
 
         // Terminal operands
-        for op_id in visitors::each_terminal_operand(&block.terminal)
-            .into_iter()
-            .map(|p| p.identifier)
-            .collect::<Vec<_>>()
-        {
+        for op in visitors::each_terminal_operand(&block.terminal) {
             handle_place(
-                op_id,
+                op.identifier,
                 &declarations,
                 &traversal,
                 &pruned_scopes,
@@ -224,7 +269,7 @@ fn find_temporaries_used_outside_declaring_scope(
 fn collect_temporaries_sidemap<'a>(
     func: &HirFunction<'a>,
     env: &Environment<'a>,
-    used_outside_declaring_scope: &FxHashSet<DeclarationId>,
+    used_outside_declaring_scope: &DenseBitSet,
 ) -> TemporariesMap<'a> {
     let mut temporaries = IndexVec::from_vec((0..env.identifiers.len()).map(|_| None).collect());
     collect_temporaries_sidemap_impl(
@@ -266,7 +311,7 @@ fn convert_hoisted_lvalue_kind(kind: InstructionKind) -> Option<InstructionKind>
 fn collect_temporaries_sidemap_impl<'a>(
     func: &HirFunction<'a>,
     env: &Environment<'a>,
-    used_outside_declaring_scope: &FxHashSet<DeclarationId>,
+    used_outside_declaring_scope: &DenseBitSet,
     temporaries: &mut TemporariesMap<'a>,
     inner_fn_context: Option<EvaluationOrder>,
 ) {
@@ -276,7 +321,7 @@ fn collect_temporaries_sidemap_impl<'a>(
             let instr_eval_order =
                 if let Some(outer_id) = inner_fn_context { outer_id } else { instr.id };
             let lvalue_decl_id = env.identifiers[instr.lvalue.identifier].declaration_id;
-            let used_outside = used_outside_declaring_scope.contains(&lvalue_decl_id);
+            let used_outside = used_outside_declaring_scope.contains(lvalue_decl_id.index());
 
             match &instr.value {
                 InstructionValue::PropertyLoad {
@@ -744,9 +789,54 @@ fn traverse_optional_block<'a>(
 // =============================================================================
 
 #[derive(Debug)]
+enum SmallPropMap<'a> {
+    Small(SmallVec<[(PropertyLiteral<'a>, usize); 2]>),
+    Large(Box<FxHashMap<PropertyLiteral<'a>, usize>>),
+}
+
+impl<'a> Default for SmallPropMap<'a> {
+    fn default() -> Self {
+        Self::Small(SmallVec::new())
+    }
+}
+
+impl<'a> SmallPropMap<'a> {
+    #[inline]
+    fn get(&self, key: &PropertyLiteral<'a>) -> Option<usize> {
+        match self {
+            Self::Small(entries) => entries.iter().find_map(|(k, v)| (k == key).then_some(*v)),
+            Self::Large(map) => map.get(key).copied(),
+        }
+    }
+
+    #[inline]
+    fn insert(&mut self, key: PropertyLiteral<'a>, val: usize) {
+        match self {
+            Self::Small(entries) => {
+                for (k, v) in entries.iter_mut() {
+                    if *k == key {
+                        *v = val;
+                        return;
+                    }
+                }
+                entries.push((key, val));
+                if entries.len() >= 16 {
+                    let map: FxHashMap<PropertyLiteral<'a>, usize> =
+                        entries.iter().copied().collect();
+                    *self = Self::Large(Box::new(map));
+                }
+            }
+            Self::Large(map) => {
+                map.insert(key, val);
+            }
+        }
+    }
+}
+
+#[derive(Debug)]
 struct PropertyPathNode<'a> {
-    properties: FxHashMap<PropertyLiteral<'a>, usize>, // index into registry
-    optional_properties: FxHashMap<PropertyLiteral<'a>, usize>, // index into registry
+    properties: SmallPropMap<'a>,
+    optional_properties: SmallPropMap<'a>,
     full_path: ReactiveScopeDependency<'a>,
     has_optional: bool,
 }
@@ -754,52 +844,22 @@ struct PropertyPathNode<'a> {
 struct PropertyPathRegistry<'a> {
     nodes: Vec<PropertyPathNode<'a>>,
     roots: FxHashMap<IdentifierId, usize>,
+    nodes_by_root: FxHashMap<IdentifierId, SmallVec<[usize; 4]>>,
+    optional_nodes: DenseBitSet,
+    has_any_optional: bool,
     alloc: &'a Allocator,
-}
-
-type PropertyPathSet = SmallVec<[usize; 8]>;
-
-#[inline]
-fn insert_property_path(paths: &mut PropertyPathSet, path: usize) {
-    if let Err(index) = paths.binary_search(&path) {
-        paths.insert(index, path);
-    }
-}
-
-#[inline]
-fn remove_property_path(paths: &mut PropertyPathSet, path: usize) {
-    if let Ok(index) = paths.binary_search(&path) {
-        paths.remove(index);
-    }
-}
-
-fn union_property_paths(
-    paths: &mut PropertyPathSet,
-    original_paths: &[usize],
-    propagated_paths: &[usize],
-) {
-    paths.clear();
-    paths.reserve(original_paths.len() + propagated_paths.len());
-
-    let mut original = original_paths.iter().copied().peekable();
-    let mut propagated = propagated_paths.iter().copied().peekable();
-    while let (Some(&original_path), Some(&propagated_path)) = (original.peek(), propagated.peek())
-    {
-        paths.push(original_path.min(propagated_path));
-        if original_path <= propagated_path {
-            original.next();
-        }
-        if propagated_path <= original_path {
-            propagated.next();
-        }
-    }
-    paths.extend(original);
-    paths.extend(propagated);
 }
 
 impl<'a> PropertyPathRegistry<'a> {
     fn new(alloc: &'a Allocator) -> Self {
-        Self { nodes: Vec::new(), roots: FxHashMap::default(), alloc }
+        Self {
+            nodes: Vec::new(),
+            roots: FxHashMap::default(),
+            nodes_by_root: FxHashMap::default(),
+            optional_nodes: DenseBitSet::new(),
+            has_any_optional: false,
+            alloc,
+        }
     }
 
     fn get_or_create_identifier(
@@ -813,8 +873,8 @@ impl<'a> PropertyPathRegistry<'a> {
         }
         let idx = self.nodes.len();
         self.nodes.push(PropertyPathNode {
-            properties: FxHashMap::default(),
-            optional_properties: FxHashMap::default(),
+            properties: SmallPropMap::default(),
+            optional_properties: SmallPropMap::default(),
             full_path: ReactiveScopeDependency {
                 identifier: identifier_id,
                 reactive,
@@ -824,6 +884,7 @@ impl<'a> PropertyPathRegistry<'a> {
             has_optional: false,
         });
         self.roots.insert(identifier_id, idx);
+        self.nodes_by_root.entry(identifier_id).or_default().push(idx);
         idx
     }
 
@@ -834,9 +895,9 @@ impl<'a> PropertyPathRegistry<'a> {
     ) -> usize {
         let map_key = entry.property;
         let existing = if entry.optional {
-            self.nodes[parent_idx].optional_properties.get(&map_key).copied()
+            self.nodes[parent_idx].optional_properties.get(&map_key)
         } else {
-            self.nodes[parent_idx].properties.get(&map_key).copied()
+            self.nodes[parent_idx].properties.get(&map_key)
         };
         if let Some(idx) = existing {
             return idx;
@@ -852,17 +913,23 @@ impl<'a> PropertyPathRegistry<'a> {
         let mut new_path = parent.full_path.path.clone_in(self.alloc);
         let idx = self.nodes.len();
         new_path.push(*entry);
+        let has_optional = parent_has_optional || entry.optional;
         self.nodes.push(PropertyPathNode {
-            properties: FxHashMap::default(),
-            optional_properties: FxHashMap::default(),
+            properties: SmallPropMap::default(),
+            optional_properties: SmallPropMap::default(),
             full_path: ReactiveScopeDependency {
                 identifier,
                 reactive,
                 path: new_path,
                 span: entry.span,
             },
-            has_optional: parent_has_optional || entry.optional,
+            has_optional,
         });
+        if has_optional {
+            self.has_any_optional = true;
+            self.optional_nodes.insert(idx);
+        }
+        self.nodes_by_root.entry(identifier).or_default().push(idx);
         if entry.optional {
             self.nodes[parent_idx].optional_properties.insert(map_key, idx);
         } else {
@@ -880,7 +947,7 @@ impl<'a> PropertyPathRegistry<'a> {
     }
 }
 
-/// Reduces optional chains in a set of property path nodes.
+/// Reduces optional chains in a bitset of property path nodes.
 ///
 /// Any two optional chains with different operations (`.` vs `?.`) but the same set
 /// of property string paths de-duplicates. If unconditional reads from `<base>` are
@@ -888,33 +955,39 @@ impl<'a> PropertyPathRegistry<'a> {
 /// `<base>.PROPERTY`.
 ///
 /// Port of `reduceMaybeOptionalChains` from CollectHoistablePropertyLoads.ts.
-fn reduce_maybe_optional_chains(nodes: &mut PropertyPathSet, registry: &mut PropertyPathRegistry) {
-    // Collect indices of nodes that have optional in their path
-    let mut optional_chain_nodes: PropertyPathSet =
-        nodes.iter().copied().filter(|&idx| registry.nodes[idx].has_optional).collect();
-
-    if optional_chain_nodes.is_empty() {
-        return;
+fn reduce_maybe_optional_chains(
+    nodes: &mut DenseBitSet,
+    registry: &mut PropertyPathRegistry<'_>,
+) -> bool {
+    if !registry.has_any_optional || !nodes.any_in(&registry.optional_nodes) {
+        return false;
     }
+
+    let mut optional_chain_nodes = nodes.clone();
+    optional_chain_nodes.intersect_with(&registry.optional_nodes);
+
+    let mut any_changed = false;
+    let mut to_process: SmallVec<[usize; 8]> = SmallVec::new();
+    let mut path_buf: SmallVec<[DependencyPathEntry<'_>; 8]> = SmallVec::new();
 
     loop {
         let mut changed = false;
+        to_process.clear();
+        to_process.extend(optional_chain_nodes.iter());
 
-        // Collect the indices to process (snapshot to avoid borrow issues)
-        let to_process = optional_chain_nodes.clone();
+        for &original_idx in &to_process {
+            let (identifier, reactive, span) = {
+                let fp = &registry.nodes[original_idx].full_path;
+                path_buf.clear();
+                path_buf.extend_from_slice(&fp.path);
+                (fp.identifier, fp.reactive, fp.span)
+            };
 
-        for original_idx in to_process {
-            let full_path = registry.nodes[original_idx].full_path.clone_in(registry.alloc);
+            let mut curr_node = registry.get_or_create_identifier(identifier, reactive, span);
 
-            let mut curr_node = registry.get_or_create_identifier(
-                full_path.identifier,
-                full_path.reactive,
-                full_path.span,
-            );
-
-            for entry in &full_path.path {
+            for &entry in &path_buf {
                 // If the base is known to be non-null (in the set), replace optional with non-optional
-                let next_entry = if entry.optional && nodes.binary_search(&curr_node).is_ok() {
+                let next_entry = if entry.optional && nodes.contains(curr_node) {
                     DependencyPathEntry {
                         property: entry.property,
                         computed: entry.computed,
@@ -922,17 +995,20 @@ fn reduce_maybe_optional_chains(nodes: &mut PropertyPathSet, registry: &mut Prop
                         span: entry.span,
                     }
                 } else {
-                    *entry
+                    entry
                 };
                 curr_node = registry.get_or_create_property_entry(curr_node, &next_entry);
             }
 
             if curr_node != original_idx {
                 changed = true;
-                remove_property_path(&mut optional_chain_nodes, original_idx);
-                insert_property_path(&mut optional_chain_nodes, curr_node);
-                remove_property_path(nodes, original_idx);
-                insert_property_path(nodes, curr_node);
+                any_changed = true;
+                optional_chain_nodes.remove(original_idx);
+                if registry.nodes[curr_node].has_optional {
+                    optional_chain_nodes.insert(curr_node);
+                }
+                nodes.remove(original_idx);
+                nodes.insert(curr_node);
             }
         }
 
@@ -940,11 +1016,7 @@ fn reduce_maybe_optional_chains(nodes: &mut PropertyPathSet, registry: &mut Prop
             break;
         }
     }
-}
-
-#[derive(Debug, Clone)]
-struct BlockInfo {
-    assumed_non_null_objects: PropertyPathSet, // indices into PropertyPathRegistry
+    any_changed
 }
 
 struct CollectHoistableContext<'a, 'e> {
@@ -1020,6 +1092,7 @@ fn get_assumed_invoked_functions_impl(
 ) -> FxHashSet<FunctionId> {
     let mut hoistable: FxHashSet<FunctionId> = FxHashSet::default();
 
+    let mut has_call_expression = false;
     // Step 1: Collect identifier to function expression mappings
     for (_block_id, block) in &func.body.blocks {
         for &instr_id in &block.instructions {
@@ -1039,6 +1112,9 @@ fn get_assumed_invoked_functions_impl(
                         temporaries.insert(instr.lvalue.identifier, entry);
                     }
                 }
+                InstructionValue::CallExpression { .. } => {
+                    has_call_expression = true;
+                }
                 _ => {}
             }
         }
@@ -1051,20 +1127,31 @@ fn get_assumed_invoked_functions_impl(
     // Unlike the TS implementation, a call inside a conditional or a loop does
     // not prove that a closure runs during render. Hoisting its property reads
     // can throw even when the branch or loop body never executes.
-    let unconditional = crate::react_compiler_hir::dominator::compute_unconditional_blocks(
-        func,
-        env.next_block_id_counter,
-    )
-    .unwrap_or_default();
+    // Single-block functions execute their entry block unconditionally, and
+    // functions without CallExpression never query `unconditional`; skipping
+    // `compute_unconditional_blocks` avoids O(env.next_block_id_counter)
+    // allocations for every inner closure.
+    let single_block = func.body.blocks.len() <= 1;
+    let unconditional = if single_block || !has_call_expression {
+        None
+    } else {
+        Some(
+            crate::react_compiler_hir::dominator::compute_unconditional_blocks(
+                func,
+                env.next_block_id_counter,
+            )
+            .unwrap_or_default(),
+        )
+    };
 
     // Step 2: Forward pass to analyze assumed function calls
     for (block_id, block) in &func.body.blocks {
+        let block_is_unconditional =
+            single_block || unconditional.as_ref().is_some_and(|u| u.contains(block_id));
         for &instr_id in &block.instructions {
             let instr = &func.instructions[instr_id.index()];
             match &instr.value {
-                InstructionValue::CallExpression { callee, args, .. }
-                    if unconditional.contains(block_id) =>
-                {
+                InstructionValue::CallExpression { callee, args, .. } if block_is_unconditional => {
                     let callee_ty = &env.types[env.identifiers[callee.identifier].type_];
                     let maybe_hook = env.get_hook_kind_for_type(callee_ty).ok().flatten();
                     if let Some(entry) = temporaries.get(&callee.identifier) {
@@ -1140,18 +1227,18 @@ fn collect_non_nulls_in_blocks<'a>(
     env: &Environment<'a>,
     ctx: &CollectHoistableContext<'a, '_>,
     registry: &mut PropertyPathRegistry<'a>,
-) -> FxHashMap<BlockId, BlockInfo> {
+) -> Vec<DenseBitSet> {
     // Known non-null identifiers (e.g. component props)
-    let mut known_non_null = PropertyPathSet::default();
+    let mut known_non_null = DenseBitSet::new();
     if func.fn_type == ReactFunctionType::Component
         && !func.params.is_empty()
         && let ParamPattern::Place(place) = &func.params[0]
     {
         let node_idx = registry.get_or_create_identifier(place.identifier, true, place.span);
-        insert_property_path(&mut known_non_null, node_idx);
+        known_non_null.insert(node_idx);
     }
 
-    let mut nodes: FxHashMap<BlockId, BlockInfo> = FxHashMap::default();
+    let mut nodes: Vec<DenseBitSet> = Vec::with_capacity(func.body.blocks.len());
 
     for (block_id, block) in &func.body.blocks {
         let mut assumed = known_non_null.clone();
@@ -1159,7 +1246,7 @@ fn collect_non_nulls_in_blocks<'a>(
         // Check hoistable from optionals
         if let Some(optional_chain) = ctx.hoistable_from_optionals.get(block_id) {
             let node_idx = registry.get_or_create_property(optional_chain);
-            insert_property_path(&mut assumed, node_idx);
+            assumed.insert(node_idx);
         }
 
         for &instr_id in &block.instructions {
@@ -1170,7 +1257,7 @@ fn collect_non_nulls_in_blocks<'a>(
                 let path_ident = path.identifier;
                 if is_immutable_at_instr(path_ident, instr.id, env, ctx) {
                     let node_idx = registry.get_or_create_property(&path);
-                    insert_property_path(&mut assumed, node_idx);
+                    assumed.insert(node_idx);
                 }
             }
 
@@ -1183,21 +1270,17 @@ fn collect_non_nulls_in_blocks<'a>(
                         if !is_immutable_at_instr(val.identifier, instr.id, env, ctx) {
                             continue;
                         }
+                        let mut curr = registry.get_or_create_identifier(
+                            val.identifier,
+                            val.reactive,
+                            dep.span,
+                        );
                         for i in 0..dep.path.len() {
                             if dep.path[i].optional {
                                 break;
                             }
-                            let sub_dep = ReactiveScopeDependency {
-                                identifier: val.identifier,
-                                reactive: val.reactive,
-                                path: ArenaVec::from_iter_in(
-                                    dep.path[..i].iter().copied(),
-                                    &env.allocator,
-                                ),
-                                span: dep.span,
-                            };
-                            let node_idx = registry.get_or_create_property(&sub_dep);
-                            insert_property_path(&mut assumed, node_idx);
+                            assumed.insert(curr);
+                            curr = registry.get_or_create_property_entry(curr, &dep.path[i]);
                         }
                     }
                 }
@@ -1233,90 +1316,164 @@ fn collect_non_nulls_in_blocks<'a>(
                 let inner_nodes =
                     collect_non_nulls_in_blocks(inner_func, env, &inner_ctx, registry);
                 // Propagate non-null from inner function
-                let inner_working = propagate_non_null(inner_func, &inner_nodes, registry);
+                let inner_working = propagate_non_null(inner_func, inner_nodes, registry);
                 // Get hoistables from inner function's entry block (after propagation)
-                let inner_entry = inner_func.body.entry;
-                if let Some(inner_set) = inner_working.get(&inner_entry) {
-                    for &node_idx in inner_set {
-                        insert_property_path(&mut assumed, node_idx);
-                    }
+                if let Some(entry_idx) = inner_func.body.blocks.get_index_of(&inner_func.body.entry)
+                {
+                    assumed.union_with(&inner_working[entry_idx]);
                 }
             }
         }
 
-        nodes.insert(*block_id, BlockInfo { assumed_non_null_objects: assumed });
+        nodes.push(assumed);
     }
 
     nodes
 }
 
-/// Recursive DFS propagation of non-null information through the CFG.
-/// Uses 'active'/'done' state tracking to correctly handle cycles (backedges in loops).
+/// Iterative DFS propagation of non-null information through the CFG using word-parallel
+/// `DenseBitSet` operations over compact `0..num_blocks` indices.
 ///
-/// Port of TS `propagateNonNull` which uses `recursivelyPropagateNonNull`.
-/// Key insight: when computing the intersection of neighbor sets, only include
-/// neighbors that are 'done' (not 'active'). Active neighbors are part of a cycle
-/// and should be filtered out, allowing non-null info to propagate through non-cyclic paths.
+/// Uses `UNVISITED`/`ACTIVE`/`DONE` state tracking to handle cycles identically to TS
+/// `propagateNonNull` (`recursivelyPropagateNonNull`), intersecting only `DONE` neighbors
+/// while avoiding native stack overflow on deep CFGs.
 fn propagate_non_null(
     func: &HirFunction,
-    nodes: &FxHashMap<BlockId, BlockInfo>,
-    registry: &mut PropertyPathRegistry,
-) -> FxHashMap<BlockId, PropertyPathSet> {
-    // Build successor map. Use BTreeSet to iterate successors in sorted BlockId
-    // order, matching the TS Set<BlockId> insertion order (blocks are created in
-    // ascending BlockId order).
-    let mut block_successors: FxHashMap<BlockId, BTreeSet<BlockId>> = FxHashMap::default();
-    for (block_id, block) in &func.body.blocks {
-        for pred in &block.preds {
-            block_successors.entry(*pred).or_default().insert(*block_id);
+    mut working: Vec<DenseBitSet>,
+    registry: &mut PropertyPathRegistry<'_>,
+) -> Vec<DenseBitSet> {
+    let num_blocks = func.body.blocks.len();
+    if num_blocks <= 1 {
+        if let Some(objects) = working.first_mut() {
+            reduce_maybe_optional_chains(objects, registry);
         }
+        return working;
     }
 
-    // Clone nodes into mutable working set
-    let mut working: FxHashMap<BlockId, PropertyPathSet> =
-        nodes.iter().map(|(k, v)| (*k, v.assumed_non_null_objects.clone())).collect();
+    // Build compact 0..num_blocks predecessor and successor adjacency lists.
+    // Sort successors by BlockId to preserve exact BTreeSet iteration order.
+    let mut preds: Vec<SmallVec<[usize; 2]>> = vec![SmallVec::new(); num_blocks];
+    let mut succs_with_id: Vec<SmallVec<[(BlockId, usize); 2]>> = vec![SmallVec::new(); num_blocks];
+    for (b_idx, (&block_id, block)) in func.body.blocks.iter().enumerate() {
+        for pred_id in &block.preds {
+            if let Some(p_idx) = func.body.blocks.get_index_of(pred_id) {
+                preds[b_idx].push(p_idx);
+                succs_with_id[p_idx].push((block_id, b_idx));
+            }
+        }
+    }
+    let mut succs: Vec<SmallVec<[usize; 2]>> = Vec::with_capacity(num_blocks);
+    for mut list in succs_with_id {
+        if list.len() > 1 {
+            list.sort_unstable_by_key(|&(bid, _)| bid);
+            list.dedup_by_key(|(bid, _)| *bid);
+        }
+        succs.push(list.into_iter().map(|(_, idx)| idx).collect());
+    }
 
-    let block_ids: Vec<BlockId> = func.body.blocks.keys().copied().collect();
-    let mut reversed_block_ids = block_ids.clone();
-    reversed_block_ids.reverse();
+    const UNVISITED: u8 = 0;
+    const ACTIVE: u8 = 1;
+    const DONE: u8 = 2;
 
-    let mut state = NonNullPropagationState {
-        traversal_state: FxHashMap::default(),
-        neighbor_intersection: PropertyPathSet::default(),
-        previous_objects: PropertyPathSet::default(),
+    let mut traversal_state = vec![UNVISITED; num_blocks];
+    let mut dfs_stack: Vec<(usize, usize)> = Vec::with_capacity(num_blocks);
+    let mut neighbor_intersection = DenseBitSet::new();
+
+    let run_pass = |order_forward: bool,
+                    adj: &[SmallVec<[usize; 2]>],
+                    traversal_state: &mut [u8],
+                    dfs_stack: &mut Vec<(usize, usize)>,
+                    neighbor_intersection: &mut DenseBitSet,
+                    working: &mut [DenseBitSet],
+                    registry: &mut PropertyPathRegistry<'_>|
+     -> bool {
+        traversal_state.fill(UNVISITED);
+        let mut changed = false;
+        let len = working.len();
+        for step in 0..len {
+            let start = if order_forward { step } else { len - 1 - step };
+            if traversal_state[start] != UNVISITED {
+                continue;
+            }
+            traversal_state[start] = ACTIVE;
+            dfs_stack.push((start, 0));
+
+            while let Some((node_idx, next_pos)) = dfs_stack.last_mut() {
+                let cur = *node_idx;
+                let neighbors = &adj[cur];
+                let mut pushed = false;
+                while *next_pos < neighbors.len() {
+                    let nb = neighbors[*next_pos];
+                    *next_pos += 1;
+                    if traversal_state[nb] == UNVISITED {
+                        traversal_state[nb] = ACTIVE;
+                        dfs_stack.push((nb, 0));
+                        pushed = true;
+                        break;
+                    }
+                }
+                if pushed {
+                    continue;
+                }
+
+                dfs_stack.pop();
+
+                // Intersect all DONE neighbors using word-parallel bitset ops.
+                neighbor_intersection.clear();
+                let mut has_done_neighbor = false;
+                for &nb in &adj[cur] {
+                    if traversal_state[nb] != DONE {
+                        continue;
+                    }
+                    if has_done_neighbor {
+                        neighbor_intersection.intersect_with(&working[nb]);
+                    } else {
+                        neighbor_intersection.clone_from(&working[nb]);
+                        has_done_neighbor = true;
+                    }
+                }
+
+                let objects = &mut working[cur];
+                let previous = registry.has_any_optional.then(|| objects.clone());
+                let mut node_changed = false;
+                if has_done_neighbor {
+                    node_changed |= objects.union_with(neighbor_intersection);
+                }
+                if registry.has_any_optional {
+                    node_changed |= reduce_maybe_optional_chains(objects, registry);
+                }
+                // The union can re-add an optional path that the reduction collapses again;
+                // compare the net state so the fixpoint converges immediately.
+                if let Some(previous) = previous {
+                    node_changed = previous != *objects;
+                }
+                traversal_state[cur] = DONE;
+                changed |= node_changed;
+            }
+        }
+        changed
     };
 
     for _ in 0..100 {
         let mut changed = false;
-
-        // Forward pass (using predecessors)
-        state.traversal_state.clear();
-        for &block_id in &block_ids {
-            changed |= recursively_propagate_non_null(
-                block_id,
-                PropagationDirection::Forward,
-                &mut state,
-                &mut working,
-                func,
-                &block_successors,
-                registry,
-            );
-        }
-
-        // Backward pass (using successors)
-        state.traversal_state.clear();
-        for &block_id in &reversed_block_ids {
-            changed |= recursively_propagate_non_null(
-                block_id,
-                PropagationDirection::Backward,
-                &mut state,
-                &mut working,
-                func,
-                &block_successors,
-                registry,
-            );
-        }
-
+        changed |= run_pass(
+            true,
+            &preds,
+            &mut traversal_state,
+            &mut dfs_stack,
+            &mut neighbor_intersection,
+            &mut working,
+            registry,
+        );
+        changed |= run_pass(
+            false,
+            &succs,
+            &mut traversal_state,
+            &mut dfs_stack,
+            &mut neighbor_intersection,
+            &mut working,
+            registry,
+        );
         if !changed {
             break;
         }
@@ -1325,101 +1482,12 @@ fn propagate_non_null(
     working
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum TraversalState {
-    Active,
-    Done,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum PropagationDirection {
-    Forward,
-    Backward,
-}
-
-struct NonNullPropagationState {
-    traversal_state: FxHashMap<BlockId, TraversalState>,
-    neighbor_intersection: PropertyPathSet,
-    previous_objects: PropertyPathSet,
-}
-
-fn recursively_propagate_non_null(
-    node_id: BlockId,
-    direction: PropagationDirection,
-    state: &mut NonNullPropagationState,
-    working: &mut FxHashMap<BlockId, PropertyPathSet>,
-    func: &HirFunction,
-    block_successors: &FxHashMap<BlockId, BTreeSet<BlockId>>,
-    registry: &mut PropertyPathRegistry,
-) -> bool {
-    // Avoid re-visiting computed or currently active nodes
-    if state.traversal_state.contains_key(&node_id) {
-        return false;
-    }
-    state.traversal_state.insert(node_id, TraversalState::Active);
-
-    let neighbors: Vec<BlockId> = match direction {
-        PropagationDirection::Backward => {
-            block_successors.get(&node_id).map_or_default(|s| s.iter().copied().collect())
-        }
-        PropagationDirection::Forward => {
-            func.body.blocks.get(&node_id).map_or_default(|b| b.preds.iter().copied().collect())
-        }
-    };
-
-    let mut changed = false;
-    for &neighbor in &neighbors {
-        if !state.traversal_state.contains_key(&neighbor) {
-            changed |= recursively_propagate_non_null(
-                neighbor,
-                direction,
-                state,
-                working,
-                func,
-                block_successors,
-                registry,
-            );
-        }
-    }
-
-    // Compute the intersection of 'done' neighbors only (filter out 'active' cycle nodes),
-    // reusing one scratch set for every block in the traversal.
-    state.neighbor_intersection.clear();
-    let mut has_done_neighbor = false;
-    for neighbor in &neighbors {
-        if state.traversal_state.get(neighbor) != Some(&TraversalState::Done) {
-            continue;
-        }
-        let Some(neighbor_objects) = working.get(neighbor) else {
-            continue;
-        };
-        if has_done_neighbor {
-            state.neighbor_intersection.retain(|path| neighbor_objects.binary_search(path).is_ok());
-        } else {
-            state.neighbor_intersection.clone_from(neighbor_objects);
-            has_done_neighbor = true;
-        }
-    }
-
-    let objects = working.get_mut(&node_id).expect("missing non-null propagation block");
-    state.previous_objects.clone_from(objects);
-    if has_done_neighbor {
-        union_property_paths(objects, &state.previous_objects, &state.neighbor_intersection);
-    }
-    reduce_maybe_optional_chains(objects, registry);
-
-    state.traversal_state.insert(node_id, TraversalState::Done);
-
-    changed |= state.previous_objects != *objects;
-    changed
-}
-
 fn collect_hoistable_and_propagate<'a>(
     func: &HirFunction<'a>,
     env: &Environment<'a>,
     temporaries: &TemporariesMap<'a>,
     hoistable_from_optionals: &FxHashMap<BlockId, ReactiveScopeDependency<'a>>,
-) -> (FxHashMap<BlockId, PropertyPathSet>, PropertyPathRegistry<'a>) {
+) -> (Vec<DenseBitSet>, PropertyPathRegistry<'a>) {
     let mut registry = PropertyPathRegistry::new(env.allocator);
     let assumed_invoked_fns = get_assumed_invoked_functions(func, env);
     let known_immutable_identifiers: FxHashSet<IdentifierId> = if func.fn_type
@@ -1446,7 +1514,7 @@ fn collect_hoistable_and_propagate<'a>(
     };
 
     let nodes = collect_non_nulls_in_blocks(func, env, &ctx, &mut registry);
-    let working = propagate_non_null(func, &nodes, &mut registry);
+    let working = propagate_non_null(func, nodes, &mut registry);
 
     (working, registry)
 }
@@ -1565,7 +1633,7 @@ impl<'a> ReactiveScopeDependencyTreeHIR<'a> {
         Self { hoistable_roots, dep_roots: FxIndexMap::default() }
     }
 
-    fn add_dependency(&mut self, dep: ReactiveScopeDependency<'a>) {
+    fn add_dependency(&mut self, dep: &ReactiveScopeDependency<'a>) {
         let mut hoistable_ptr = self.hoistable_roots.get(&dep.identifier).map(|(node, _)| node);
         let mut path_len = dep.path.len();
         for (index, entry) in dep.path.iter().enumerate() {
@@ -1705,11 +1773,11 @@ fn collect_minimal_deps_in_subtree<'a>(
 // collectDependencies
 // =============================================================================
 
-/// A declaration record: instruction id + scope stack at declaration time.
+/// A declaration record: instruction id + shared scope stack snapshot at declaration time.
 #[derive(Clone)]
 struct Decl {
     id: EvaluationOrder,
-    scope_stack: Vec<ScopeId>, // copy of the scope stack at time of declaration
+    scope_stack: Rc<[ScopeId]>,
 }
 
 /// Context for dependency collection.
@@ -1720,6 +1788,7 @@ struct DependencyCollectionContext<'a, 'e> {
     /// Latest reassignment record per identifier id.
     reassignments: IndexVec<IdentifierId, Option<Decl>>,
     scope_stack: Vec<ScopeId>,
+    scope_stack_snapshot: Rc<[ScopeId]>,
     dep_stack: Vec<Vec<ReactiveScopeDependency<'a>>>,
     deps: FxIndexMap<ScopeId, Vec<ReactiveScopeDependency<'a>>>,
     temporaries: &'e TemporariesMap<'a>,
@@ -1737,6 +1806,7 @@ impl<'a, 'e> DependencyCollectionContext<'a, 'e> {
             declarations: IndexVec::from_vec(vec![None; num_identifiers]),
             reassignments: IndexVec::from_vec(vec![None; num_identifiers]),
             scope_stack: Vec::new(),
+            scope_stack_snapshot: Rc::from([]),
             dep_stack: Vec::new(),
             deps: FxIndexMap::default(),
             temporaries,
@@ -1748,12 +1818,14 @@ impl<'a, 'e> DependencyCollectionContext<'a, 'e> {
     fn enter_scope(&mut self, scope_id: ScopeId) {
         self.dep_stack.push(Vec::new());
         self.scope_stack.push(scope_id);
+        self.scope_stack_snapshot = Rc::from(self.scope_stack.as_slice());
     }
 
     fn exit_scope(&mut self, scope_id: ScopeId, pruned: bool, env: &mut Environment<'a>) {
         let scoped_deps =
             self.dep_stack.pop().expect("[PropagateScopeDeps]: Unexpected scope mismatch");
         self.scope_stack.pop();
+        self.scope_stack_snapshot = Rc::from(self.scope_stack.as_slice());
 
         // Propagate dependencies upward
         for dep in &scoped_deps {
@@ -1771,6 +1843,11 @@ impl<'a, 'e> DependencyCollectionContext<'a, 'e> {
 
     fn current_scope(&self) -> Option<ScopeId> {
         self.scope_stack.last().copied()
+    }
+
+    #[inline]
+    fn current_decl(&self, id: EvaluationOrder) -> Decl {
+        Decl { id, scope_stack: Rc::clone(&self.scope_stack_snapshot) }
     }
 
     fn declare(&mut self, identifier_id: IdentifierId, decl: Decl, env: &Environment) {
@@ -1868,8 +1945,8 @@ impl<'a, 'e> DependencyCollectionContext<'a, 'e> {
         if let Some(original_decl) = &self.declarations[decl_id]
             && !original_decl.scope_stack.is_empty()
         {
-            let orig_scope_stack = original_decl.scope_stack.clone();
-            for &scope_id in &orig_scope_stack {
+            let orig_scope_stack = Rc::clone(&original_decl.scope_stack);
+            for &scope_id in orig_scope_stack.iter() {
                 if !self.scope_stack.contains(&scope_id) {
                     // Check if already declared in this scope
                     let scope = &env.scopes[scope_id];
@@ -1964,50 +2041,28 @@ fn visit_inner_function_blocks<'a>(
     let semantic_only_caught_instructions =
         find_semantic_only_caught_instructions(&env.functions[func_id], env);
 
-    // Clone inner function's instructions and block structure to avoid
-    // borrow conflicts when mutating env through handle_instruction.
-    let inner_instrs = env.functions[func_id].instructions.clone_in(env.allocator);
-    type InnerBlockSnapshot<'a> =
-        (BlockId, Vec<InstructionId>, Vec<(BlockId, IdentifierId)>, Terminal<'a>);
-    let inner_blocks: Vec<InnerBlockSnapshot> = env.functions[func_id]
-        .body
-        .blocks
-        .iter()
-        .map(|(bid, blk)| {
-            let phi_ops: Vec<(BlockId, IdentifierId)> = blk
-                .phis
-                .iter()
-                .flat_map(|phi| phi.operands.iter().map(|(pred, place)| (*pred, place.identifier)))
-                .collect();
-            (
-                *bid,
-                blk.instructions.iter().copied().collect(),
-                phi_ops,
-                blk.terminal.clone_in(env.allocator),
-            )
-        })
-        .collect();
+    // Temporarily move the inner function out of `env.functions` instead of
+    // cloning all instructions and terminals into the arena.
+    let inner = std::mem::replace(&mut env.functions[func_id], placeholder_function(env.allocator));
 
-    for (inner_bid, inner_instr_ids, inner_phis, inner_terminal) in &inner_blocks {
-        for &(_pred_id, op_id) in inner_phis {
-            if let Some(maybe_optional) = &ctx.temporaries[op_id] {
-                let maybe_optional = maybe_optional.clone_in(env.allocator);
-                ctx.visit_dependency(maybe_optional, env);
+    for (&inner_bid, blk) in &inner.body.blocks {
+        for phi in &blk.phis {
+            for place in phi.operands.values() {
+                if let Some(maybe_optional) = &ctx.temporaries[place.identifier] {
+                    let maybe_optional = maybe_optional.clone_in(env.allocator);
+                    ctx.visit_dependency(maybe_optional, env);
+                }
             }
         }
 
-        for &iid in inner_instr_ids {
-            let inner_instr = &inner_instrs[iid.index()];
+        for &iid in &blk.instructions {
+            let inner_instr = &inner.instructions[iid.index()];
             match &inner_instr.value {
                 InstructionValue::FunctionExpression { lowered_func, .. }
                 | InstructionValue::ObjectMethod { lowered_func, .. } => {
                     // Recursively visit nested function expressions
-                    let scope_stack_copy = ctx.scope_stack.clone();
-                    ctx.declare(
-                        inner_instr.lvalue.identifier,
-                        Decl { id: inner_instr.id, scope_stack: scope_stack_copy },
-                        env,
-                    );
+                    let decl = ctx.current_decl(inner_instr.id);
+                    ctx.declare(inner_instr.lvalue.identifier, decl, env);
                     visit_inner_function_blocks(lowered_func.func, ctx, env);
                 }
                 _ => {
@@ -2021,13 +2076,15 @@ fn visit_inner_function_blocks<'a>(
             }
         }
 
-        if !ctx.is_deferred_dependency_terminal(*inner_bid) {
-            let terminal_ops = visitors::each_terminal_operand(inner_terminal);
+        if !ctx.is_deferred_dependency_terminal(inner_bid) {
+            let terminal_ops = visitors::each_terminal_operand(&blk.terminal);
             for op in &terminal_ops {
                 ctx.visit_operand(op, env);
             }
         }
     }
+
+    env.functions[func_id] = inner;
 }
 
 fn handle_instruction<'a>(
@@ -2037,8 +2094,8 @@ fn handle_instruction<'a>(
     env: &mut Environment<'a>,
 ) {
     let id = instr.id;
-    let scope_stack_copy = ctx.scope_stack.clone();
-    ctx.declare(instr.lvalue.identifier, Decl { id, scope_stack: scope_stack_copy }, env);
+    let decl = ctx.current_decl(id);
+    ctx.declare(instr.lvalue.identifier, decl, env);
 
     if semantic_only_caught_instruction {
         // The operation must remain inside the try/catch, so use its root operands as
@@ -2072,18 +2129,14 @@ fn handle_instruction<'a>(
             if lvalue.kind == InstructionKind::Reassign {
                 ctx.visit_reassignment(&lvalue.place, env);
             }
-            let scope_stack_copy = ctx.scope_stack.clone();
-            ctx.declare(lvalue.place.identifier, Decl { id, scope_stack: scope_stack_copy }, env);
+            let decl = ctx.current_decl(id);
+            ctx.declare(lvalue.place.identifier, decl, env);
         }
         InstructionValue::DeclareLocal { lvalue, .. }
         | InstructionValue::DeclareContext { lvalue, .. } => {
             if convert_hoisted_lvalue_kind(lvalue.kind).is_none() {
-                let scope_stack_copy = ctx.scope_stack.clone();
-                ctx.declare(
-                    lvalue.place.identifier,
-                    Decl { id, scope_stack: scope_stack_copy },
-                    env,
-                );
+                let decl = ctx.current_decl(id);
+                ctx.declare(lvalue.place.identifier, decl, env);
             }
         }
         InstructionValue::Destructure { value: val, lvalue, .. } => {
@@ -2093,20 +2146,16 @@ fn handle_instruction<'a>(
                 if lvalue.kind == InstructionKind::Reassign {
                     ctx.visit_reassignment(place, env);
                 }
-                let scope_stack_copy = ctx.scope_stack.clone();
-                ctx.declare(place.identifier, Decl { id, scope_stack: scope_stack_copy }, env);
+                let decl = ctx.current_decl(id);
+                ctx.declare(place.identifier, decl, env);
             }
         }
         InstructionValue::StoreContext { lvalue, value: val, .. } => {
             if !ctx.has_declared(lvalue.place.identifier, env)
                 || lvalue.kind != InstructionKind::Reassign
             {
-                let scope_stack_copy = ctx.scope_stack.clone();
-                ctx.declare(
-                    lvalue.place.identifier,
-                    Decl { id, scope_stack: scope_stack_copy },
-                    env,
-                );
+                let decl = ctx.current_decl(id);
+                ctx.declare(lvalue.place.identifier, decl, env);
             }
             // Visit all operands (lvalue.place AND value)
             ctx.visit_operand(&lvalue.place, env);
@@ -2139,18 +2188,12 @@ fn collect_dependencies<'a>(
     for param in &func.params {
         match param {
             ParamPattern::Place(place) => {
-                ctx.declare(
-                    place.identifier,
-                    Decl { id: EvaluationOrder::UNSET, scope_stack: vec![] },
-                    env,
-                );
+                let decl = ctx.current_decl(EvaluationOrder::UNSET);
+                ctx.declare(place.identifier, decl, env);
             }
             ParamPattern::Spread(spread) => {
-                ctx.declare(
-                    spread.place.identifier,
-                    Decl { id: EvaluationOrder::UNSET, scope_stack: vec![] },
-                    env,
-                );
+                let decl = ctx.current_decl(EvaluationOrder::UNSET);
+                ctx.declare(spread.place.identifier, decl, env);
             }
         }
     }
@@ -2205,12 +2248,8 @@ fn handle_function_deps<'a>(
             match &instr.value {
                 InstructionValue::FunctionExpression { lowered_func, .. }
                 | InstructionValue::ObjectMethod { lowered_func, .. } => {
-                    let scope_stack_copy = ctx.scope_stack.clone();
-                    ctx.declare(
-                        instr.lvalue.identifier,
-                        Decl { id: instr.id, scope_stack: scope_stack_copy },
-                        env,
-                    );
+                    let decl = ctx.current_decl(instr.id);
+                    ctx.declare(instr.lvalue.identifier, decl, env);
 
                     // Recursively visit inner function
                     let inner_func_id = lowered_func.func;
