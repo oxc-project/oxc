@@ -806,6 +806,7 @@ pub(crate) mod nextjs {
 /// <https://github.com/gajus/eslint-plugin-jsdoc>
 pub(crate) mod jsdoc {
     pub mod check_access;
+    pub mod check_param_names;
     pub mod check_property_names;
     pub mod check_tag_names;
     pub mod empty_tags;
