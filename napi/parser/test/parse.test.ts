@@ -6,6 +6,7 @@ import { parse as parseRaw, parseSync as parseRawSync } from "./parser.ts";
 
 import type { MockInstance } from "vitest";
 import type {
+  CallExpression,
   ExpressionStatement,
   ParserOptions,
   Program,
@@ -201,6 +202,71 @@ describe("parse", () => {
         const { program } = parseSync("test.ts", code, { lang: "ts", astType: "js" });
         expect(program).toEqual(withoutTsFields);
       });
+    });
+
+    // A JS AST can only contain TS syntax if a JS file contains TS syntax (which is a syntax error),
+    // or a TS file is parsed with `astType: 'js'`. TS-only nodes are `null` in JS AST.
+    // Raw transfer and JSON transfer must produce the same AST.
+    describe("TS-only nodes in JS AST are `null`", () => {
+      interface TestCase {
+        filename: string;
+        code: string;
+        options: ParserOptions;
+        errorCount: number;
+        getNulls: (program: Program) => unknown[];
+      }
+
+      const cases: TestCase[] = [
+        {
+          filename: "test.js",
+          code: "let y = x as T;",
+          options: {},
+          errorCount: 1,
+          getNulls: (program) => [(program.body[0] as VariableDeclaration).declarations[0].init],
+        },
+        {
+          filename: "test.js",
+          code: "import x = require('y');\nfoo();",
+          options: {},
+          errorCount: 1,
+          getNulls: (program) => [program.body[0]],
+        },
+        {
+          filename: "test.ts",
+          code: "enum E { A }\nfoo();",
+          options: { astType: "js" },
+          errorCount: 0,
+          getNulls: (program) => [program.body[0]],
+        },
+        {
+          filename: "test.ts",
+          code: "let y = <T>x;\nf(x!);",
+          options: { astType: "js" },
+          errorCount: 0,
+          getNulls: (program) => [
+            (program.body[0] as VariableDeclaration).declarations[0].init,
+            ((program.body[1] as ExpressionStatement).expression as CallExpression).arguments[0],
+          ],
+        },
+      ];
+
+      it.each(cases)(
+        "$filename $options: $code",
+        ({ filename, code, options, errorCount, getNulls }) => {
+          for (const range of [false, true]) {
+            const standard = parseSync(filename, code, { ...options, range });
+            const raw = parseSync(filename, code, { ...options, range, rawTransfer: true });
+
+            expect(standard.errors.length).toBe(errorCount);
+            expect(raw.errors.length).toBe(errorCount);
+
+            for (const node of getNulls(standard.program)) expect(node).toBeNull();
+            for (const node of getNulls(raw.program)) expect(node).toBeNull();
+
+            expect(JSON.stringify(raw.program)).toBe(JSON.stringify(standard.program));
+          }
+        },
+      );
     });
   });
 
