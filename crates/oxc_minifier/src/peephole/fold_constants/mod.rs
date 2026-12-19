@@ -84,7 +84,6 @@ impl<'a> PeepholeOptimizations {
         if Self::is_delete_argument(ctx) {
             return;
         }
-        // TODO: tryFoldObjectPropAccess(n, left, name)
         // `evaluate_value` only folds a narrow set of member accesses (currently
         // `.length` on constant strings/arrays) and bails cheaply otherwise.
         // Evaluate it first so the overwhelmingly common non-foldable access
@@ -103,7 +102,6 @@ impl<'a> PeepholeOptimizations {
         if Self::is_delete_argument(ctx) {
             return;
         }
-        // TODO: tryFoldObjectPropAccess(n, left, name)
         // See `fold_static_member_expr`: bail via the cheap `evaluate_value`
         // check before walking the object and key for side effects.
         let Some(value) = e.evaluate_value(ctx) else { return };
