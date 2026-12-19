@@ -115,14 +115,7 @@ fn run_fixture(source: &str) -> String {
         out.push_str("No changes.");
     }
 
-    // Cross-check the read-only `lint` entry point against `compile`. Both funnel
-    // through the same pipeline, so their diagnostics are identical for almost
-    // every fixture. They diverge only where the pipeline gates a validation on lint
-    // output mode: `@validateNoSetStateInEffects` / `@validateNoJSXInTryStatements` /
-    // `@validateStaticComponents` / `@validateNoDerivedComputationsInEffectsExp` fixtures
-    // gain lint-only findings, while `@enableEmitHookGuards` conversely errors only when
-    // emitting. Surface any divergence in the snapshot so it stays reviewed rather than
-    // drifting silently.
+    // Surface any divergence between lint and transform diagnostics for review.
     let transform_body = diagnostics_body(diagnostics.as_slice());
     // `lint` wraps each compiler diagnostic with its category for routing. Compare
     // only the wrapped diagnostic so lint and transform modes remain byte-identical.

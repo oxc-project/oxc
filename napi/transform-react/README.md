@@ -127,6 +127,10 @@ Like upstream, `eslintSuppressionRules` only applies when
 enabled by default, and the compiler then validates those rules itself, so
 suppression comments for them do not opt a function out.
 
+With `reportDiagnostics: true`, client builds surface the same validation
+findings as lint during a single transform. SSR removes effects before the
+set-state-in-effect and derived-state checks run.
+
 Despite its upstream-compatible name, `eslintSuppressionRules` recognizes both
 ESLint and Oxlint comments: `eslint-disable`, `eslint-disable-next-line`,
 `eslint-enable`, `oxlint-disable`, `oxlint-disable-next-line`, and
@@ -179,11 +183,11 @@ Unset environment properties retain the compiler defaults shown here.
 | `validateRefAccessDuringRender`                 | `boolean`  | `true`      | Validate that ref values are not accessed during render.                                                        |
 | `validateNoSetStateInRender`                    | `boolean`  | `true`      | Validate that state setters are not called unconditionally during render.                                       |
 | `enableUseKeyedState`                           | `boolean`  | `false`     | Recommend keyed state when reporting render-time state resets.                                                  |
-| `validateNoSetStateInEffects`                   | `boolean`  | `false`     | In lint mode, validate that state setters are not called synchronously in effects.                              |
+| `validateNoSetStateInEffects`                   | `boolean`  | `false`     | Validate that state setters are not called synchronously in effects.                                            |
 | `validateNoDerivedComputationsInEffects`        | `boolean`  | `false`     | Validate that effects are not used to calculate data that can be derived during render.                         |
-| `validateNoDerivedComputationsInEffectsExp`     | `boolean`  | `false`     | In lint mode, enable the experimental form of derived-computation validation.                                   |
-| `validateNoJsxInTryStatements`                  | `boolean`  | `false`     | In lint mode, validate against creating JSX inside `try` blocks.                                                |
-| `validateStaticComponents`                      | `boolean`  | `false`     | In lint mode, validate against dynamically creating components during render.                                   |
+| `validateNoDerivedComputationsInEffectsExp`     | `boolean`  | `false`     | Enable the experimental form of derived-computation validation.                                                 |
+| `validateNoJsxInTryStatements`                  | `boolean`  | `false`     | Validate against creating JSX inside `try` blocks.                                                              |
+| `validateStaticComponents`                      | `boolean`  | `false`     | Validate against dynamically creating components during render.                                                 |
 | `validateNoCapitalizedCalls`                    | `string[]` | Unset       | Validate capitalized function calls. The array adds allowed names; `[]` enables validation without extra names. |
 | `validateBlocklistedImports`                    | `string[]` | Unset       | Bail out files that import any listed module.                                                                   |
 | `validateSourceLocations`                       | `boolean`  | Unsupported | Accepted for upstream option compatibility but currently has no effect.                                         |
