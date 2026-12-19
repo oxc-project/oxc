@@ -18,7 +18,7 @@ App.tsx:
   sys peak growth: 1755814 # 1.76 MB
   arena allocs: 5216
   arena reallocs: 415
-  arena size: 2849576 # 2.85 MB
+  arena size: 2846552 # 2.85 MB
 
 RadixUIAdoptionSection.jsx:
   file size: 2520 # 2.52 kB
@@ -29,7 +29,7 @@ RadixUIAdoptionSection.jsx:
   sys peak growth: 11700 # 11.70 kB
   arena allocs: 32
   arena reallocs: 0
-  arena size: 36488 # 36.49 kB
+  arena size: 34072 # 34.07 kB
 
 pdf.mjs:
   file size: 567296 # 567.30 kB
@@ -73,4 +73,4 @@ kitchen-sink.tsx:
   sys peak growth: 4140320 # 4.14 MB
   arena allocs: 17026
   arena reallocs: 860
-  arena size: 7840936 # 7.84 MB
+  arena size: 7809448 # 7.81 MB
