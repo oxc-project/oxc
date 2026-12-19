@@ -458,17 +458,22 @@ fn round_to_precision(digits: &mut String, precision: usize) -> bool {
     }
 }
 
-fn fractional_digits_for_precision(num: f64, precision: usize) -> usize {
-    let exponent = format!("{num:e}")
-        .rsplit_once('e')
-        .and_then(|(_, exp)| exp.parse::<isize>().ok())
-        .unwrap_or_default();
-
-    if exponent.is_negative() {
-        exponent.unsigned_abs().saturating_add(precision).saturating_add(1).max(100)
+/// Number of fractional decimal digits in the exact value of a finite, nonzero `num`.
+///
+/// A double is `m * 2^q` for an odd integer `m`, so its exact decimal expansion has
+/// `max(0, -q)` fractional digits. Formatting with that many shows the exact value, which
+/// `round_to_precision` then rounds only once.
+fn exact_fractional_digits(num: f64) -> usize {
+    let bits = num.to_bits();
+    let biased_exponent = ((bits >> 52) & 0x7ff) as i32;
+    let mantissa = bits & ((1 << 52) - 1);
+    let (significand, exponent) = if biased_exponent == 0 {
+        (mantissa, -1074)
     } else {
-        100
-    }
+        (mantissa | (1 << 52), biased_exponent - 1075)
+    };
+    let lowest_set_bit_exponent = exponent + significand.trailing_zeros().cast_signed();
+    lowest_set_bit_exponent.min(0).unsigned_abs() as usize
 }
 
 /// Mimics JavaScript's `Number.prototype.toPrecision()` method
@@ -514,24 +519,39 @@ fn to_precision(mut num: f64, precision: usize) -> String {
         suffix = "0".repeat(precision);
         exponent = 0;
     } else {
-        // For very small numbers (e.g. 3e-308), we need more than 100 fractional digits
-        // to keep enough significant digits for precision comparison.
-        let fractional_digits = fractional_digits_for_precision(num, precision);
-        suffix = format!("{num:.fractional_digits$}");
+        // With at least this many fractional digits, a double's exact decimal expansion
+        // `m * 5^k / 10^k` (odd `m`, `k` fractional digits) has at least `digits(5^145) = 102`
+        // significant digits, ending in 5. Rounding it to at most 100 significant digits then
+        // never meets an exact tie.
+        const MIN_FRACTIONAL_DIGITS_WITHOUT_TIES: usize = 145;
 
-        // Calculate exponent
-        exponent = flt_str_to_exp(&suffix);
+        // Exact digits: rounding an already rounded string again can round the wrong way.
+        let fractional_digits = exact_fractional_digits(num);
+        if fractional_digits >= MIN_FRACTIONAL_DIGITS_WITHOUT_TIES {
+            // The formatter rounds the exact value once, half to even, which differs from
+            // `toPrecision` only on an exact tie, and this value has none (see the constant).
+            let formatted = format!("{num:.prec$e}", prec = precision - 1);
+            let (mantissa, exp) =
+                formatted.split_once('e').expect("scientific formatting always has an exponent");
+            suffix = mantissa.cow_replace('.', "").into_owned();
+            exponent = exp.parse().expect("scientific formatting writes an integer exponent");
+        } else {
+            suffix = format!("{num:.fractional_digits$}");
 
-        // Extract relevant digits only
-        if exponent < 0 {
-            suffix = suffix.split_off((1 - exponent) as usize);
-        } else if let Some(n) = suffix.find('.') {
-            suffix.remove(n);
-        }
+            // Calculate exponent
+            exponent = flt_str_to_exp(&suffix);
 
-        // Round to the specified precision
-        if round_to_precision(&mut suffix, precision) {
-            exponent += 1;
+            // Extract relevant digits only
+            if exponent < 0 {
+                suffix = suffix.split_off((1 - exponent) as usize);
+            } else if let Some(n) = suffix.find('.') {
+                suffix.remove(n);
+            }
+
+            // Round to the specified precision
+            if round_to_precision(&mut suffix, precision) {
+                exponent += 1;
+            }
         }
 
         // Decide between scientific and fixed notation
