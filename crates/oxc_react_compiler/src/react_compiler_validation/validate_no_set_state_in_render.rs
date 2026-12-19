@@ -24,6 +24,9 @@ pub fn validate_no_set_state_in_render(
     func: &HirFunction,
     env: &mut Environment,
 ) -> Result<(), OxcDiagnostic> {
+    if !env.types.iter().any(is_set_state_type) {
+        return Ok(());
+    }
     let mut unconditional_set_state_functions: FxHashSet<IdentifierId> = FxHashSet::default();
     let next_block_id = env.next_block_id().index() as u32;
     let diagnostics = validate_impl(

@@ -12,7 +12,7 @@ use std::cell::RefCell;
 use std::mem::replace;
 use std::sync::Arc;
 
-use rustc_hash::{FxHashMap, FxHashSet};
+use rustc_hash::FxHashMap;
 
 use oxc_allocator::Allocator;
 use oxc_ast::ast::BinaryOperator;
@@ -35,6 +35,7 @@ use crate::react_compiler_hir::{
     PropertyNameKind, ReactFunctionType, Terminal, Type, TypeId,
 };
 use crate::react_compiler_ssa::enter_ssa::placeholder_function;
+use crate::react_compiler_utils::DenseBitSet;
 use oxc_span::Span;
 
 // =============================================================================
@@ -52,6 +53,7 @@ pub fn infer_types<'a>(
     // Pre-compute custom hook type for property resolution fallback
     let custom_hook_type = env.get_custom_hook_type_opt();
     let mut unifier = Unifier::new(
+        env.types.len(),
         enable_treat_ref_like_identifiers_as_refs,
         custom_hook_type,
         enable_treat_set_identifiers_as_state_setters,
@@ -1204,20 +1206,31 @@ fn apply_instruction_operands<'a>(
 // =============================================================================
 
 struct Unifier<'a> {
-    substitutions: FxHashMap<TypeId, Type<'a>>,
+    substitutions: Vec<Option<Type<'a>>>,
+    /// `TypeId`s that have appeared directly on the RHS of any substitution.
+    /// When `v` is not in `rhs_vars`, `occurs_check(v, ty)` cannot reach `v`
+    /// through `substitutions`, reducing the check to `O(1)` direct inspection.
+    rhs_vars: DenseBitSet,
+    /// Keeps `Arc`s of `Phi` operand lists whose direct `Type::Var`s have
+    /// already been recorded into `rhs_vars`, so pointer keys stay live.
+    marked_rhs_phis: FxHashMap<*const Type<'a>, Arc<[Type<'a>]>>,
+    /// Persistent cache of resolved ground types (immutable forever during
+    /// unification) and all resolved types once `finalized == true`.
+    ground_cache: RefCell<TypeCache<'a, Type<'a>>>,
+    finalized: bool,
     /// Phi operand lists built while resolving, interned so equal lists share
     /// one allocation. Path compression stores resolved copies; without
     /// sharing, copies of copies grow exponentially (#27417).
     phis: RefCell<PhiInterner<'a>>,
     /// Return type variable IDs from call instructions eligible for primitive
     /// binary-operand inference.
-    call_return_type_ids: FxHashSet<TypeId>,
+    call_return_type_ids: DenseBitSet,
     /// Operand type slots seen in coercing binary expressions, resolved after
     /// unification completes so `Type::Primitive` never flows into `substitutions`.
     binary_coerced_type_ids: Vec<TypeId>,
     /// Unbound root `call_return_type_ids` coerced by a primitive binary operator,
     /// applied only when materializing non-return identifier types.
-    coerced_call_return_roots: FxHashSet<TypeId>,
+    coerced_call_return_roots: DenseBitSet,
     enable_treat_ref_like_identifiers_as_refs: bool,
     enable_treat_set_identifiers_as_state_setters: bool,
     custom_hook_type: Option<Type<'a>>,
@@ -1225,25 +1238,72 @@ struct Unifier<'a> {
 
 impl<'a> Unifier<'a> {
     fn new(
+        num_types: usize,
         enable_treat_ref_like_identifiers_as_refs: bool,
         custom_hook_type: Option<Type<'a>>,
         enable_treat_set_identifiers_as_state_setters: bool,
     ) -> Self {
+        let mut substitutions = Vec::with_capacity(num_types);
+        substitutions.resize_with(num_types, || None);
         Unifier {
-            substitutions: FxHashMap::default(),
+            substitutions,
+            rhs_vars: DenseBitSet::with_capacity(num_types),
+            marked_rhs_phis: FxHashMap::default(),
+            ground_cache: RefCell::default(),
+            finalized: false,
             phis: RefCell::default(),
-            call_return_type_ids: FxHashSet::default(),
+            call_return_type_ids: DenseBitSet::with_capacity(num_types),
             binary_coerced_type_ids: Vec::new(),
-            coerced_call_return_roots: FxHashSet::default(),
+            coerced_call_return_roots: DenseBitSet::with_capacity(num_types),
             enable_treat_ref_like_identifiers_as_refs,
             enable_treat_set_identifiers_as_state_setters,
             custom_hook_type,
         }
     }
 
+    #[inline]
+    fn get_substitution(&self, id: TypeId) -> Option<&Type<'a>> {
+        self.substitutions.get(id.index()).and_then(Option::as_ref)
+    }
+
+    #[inline]
+    fn insert_substitution(&mut self, id: TypeId, ty: Type<'a>) {
+        self.record_rhs_vars(&ty);
+        let idx = id.index();
+        if idx >= self.substitutions.len() {
+            self.substitutions.resize_with(idx + 1, || None);
+        }
+        self.substitutions[idx] = Some(ty);
+    }
+
+    fn record_rhs_vars(&mut self, ty: &Type<'a>) {
+        match ty {
+            Type::Var { id } => {
+                self.rhs_vars.insert(id.index());
+            }
+            Type::Phi { operands } => {
+                let ptr = operands.as_ptr();
+                if self.marked_rhs_phis.contains_key(&ptr) {
+                    return;
+                }
+                self.marked_rhs_phis.insert(ptr, Arc::clone(operands));
+                for op in operands.iter() {
+                    self.record_rhs_vars(op);
+                }
+            }
+            Type::Function { return_type, .. } => {
+                self.record_rhs_vars(return_type);
+            }
+            Type::Property { object_type, .. } => {
+                self.record_rhs_vars(object_type);
+            }
+            Type::Primitive | Type::Poly | Type::Object { .. } | Type::ObjectMethod => {}
+        }
+    }
+
     fn resolve_var<'b>(&'b self, mut ty: &'b Type<'a>) -> &'b Type<'a> {
         while let Type::Var { id } = ty {
-            match self.substitutions.get(id) {
+            match self.get_substitution(*id) {
                 Some(substitution) => ty = substitution,
                 None => return ty,
             }
@@ -1256,14 +1316,14 @@ impl<'a> Unifier<'a> {
             Type::Function { return_type: callee_ret, is_constructor: false, .. } => {
                 match self.resolve_var(callee_ret) {
                     Type::Poly => true,
-                    Type::Var { id } => self.call_return_type_ids.contains(id),
+                    Type::Var { id } => self.call_return_type_ids.contains(id.index()),
                     _ => false,
                 }
             }
             _ => true,
         };
         if is_unifiable {
-            self.call_return_type_ids.insert(return_type_id);
+            self.call_return_type_ids.insert(return_type_id.index());
         }
     }
 
@@ -1274,17 +1334,18 @@ impl<'a> Unifier<'a> {
     fn finalize_binary_coerced_call_returns(&mut self) {
         for &type_id in &self.binary_coerced_type_ids {
             if let Type::Var { id } = self.resolve_var(&Type::Var { id: type_id })
-                && self.call_return_type_ids.contains(id)
+                && self.call_return_type_ids.contains(id.index())
             {
-                self.coerced_call_return_roots.insert(*id);
+                self.coerced_call_return_roots.insert(id.index());
             }
         }
+        self.finalized = true;
     }
 
     fn get_applied(&self, ty: &Type<'a>) -> Type<'a> {
         let resolved = self.get(ty);
         if let Type::Var { id } = &resolved
-            && self.coerced_call_return_roots.contains(id)
+            && self.coerced_call_return_roots.contains(id.index())
         {
             return Type::Primitive;
         }
@@ -1367,13 +1428,13 @@ impl<'a> Unifier<'a> {
             return Ok(());
         }
 
-        if let Some(existing) = self.substitutions.get(&v_id).cloned() {
+        if let Some(existing) = self.get_substitution(v_id).cloned() {
             self.unify(existing, ty, shapes)?;
             return Ok(());
         }
 
         if let Type::Var { id: ty_id } = &ty
-            && let Some(existing) = self.substitutions.get(ty_id).cloned()
+            && let Some(existing) = self.get_substitution(*ty_id).cloned()
         {
             self.unify(v, existing, shapes)?;
             return Ok(());
@@ -1384,44 +1445,53 @@ impl<'a> Unifier<'a> {
                 return Err(diagnostics::invariant_there_should_at_least_one_operand());
             }
 
-            let mut candidate_type: Option<Type> = None;
-            for operand in operands.iter() {
-                let resolved = self.get(operand);
-                match &candidate_type {
-                    None => {
-                        candidate_type = Some(resolved);
-                    }
-                    Some(candidate) => {
-                        if !type_equals(&resolved, candidate) {
-                            let union_type = try_union_types(&resolved, candidate);
-                            if let Some(union) = union_type {
-                                candidate_type = Some(union);
-                            } else {
-                                candidate_type = None;
-                                break;
-                            }
+            // `type_equals` and `try_union_types` both return false/None whenever either
+            // side is `Type::Phi`. If there are at least 2 operands and any resolves
+            // directly to a `Phi`, no single candidate type can exist — skip resolving
+            // the full nested Phi DAG.
+            let has_phi_operand = operands.len() >= 2
+                && operands.iter().any(|op| matches!(self.resolve_var(op), Type::Phi { .. }));
+
+            if !has_phi_operand {
+                let mut candidate_type: Option<Type> = None;
+                for operand in operands.iter() {
+                    let resolved = self.get(operand);
+                    match &candidate_type {
+                        None => {
+                            candidate_type = Some(resolved);
                         }
-                        // else same type, continue
+                        Some(candidate) => {
+                            if !type_equals(&resolved, candidate) {
+                                let union_type = try_union_types(&resolved, candidate);
+                                if let Some(union) = union_type {
+                                    candidate_type = Some(union);
+                                } else {
+                                    candidate_type = None;
+                                    break;
+                                }
+                            }
+                            // else same type, continue
+                        }
                     }
                 }
-            }
 
-            if let Some(candidate) = candidate_type {
-                self.unify(v, candidate, shapes)?;
-                return Ok(());
+                if let Some(candidate) = candidate_type {
+                    self.unify(v, candidate, shapes)?;
+                    return Ok(());
+                }
             }
         }
 
         if self.occurs_check(&v, &ty) {
             let resolved_type = self.try_resolve_type(&v, &ty);
             if let Some(resolved) = resolved_type {
-                self.substitutions.insert(v_id, resolved);
+                self.insert_substitution(v_id, resolved);
                 return Ok(());
             }
             return Err(diagnostics::invariant_cycle_detected());
         }
 
-        self.substitutions.insert(v_id, ty);
+        self.insert_substitution(v_id, ty);
         Ok(())
     }
 
@@ -1459,7 +1529,7 @@ impl<'a> Unifier<'a> {
                     ty.clone()
                 } else {
                     let resolved = self.try_resolve_type_cached(v, &substitution, cache)?;
-                    self.substitutions.insert(*id, resolved.clone());
+                    self.insert_substitution(*id, resolved.clone());
                     resolved
                 }
             }
@@ -1489,14 +1559,28 @@ impl<'a> Unifier<'a> {
         Some(resolved)
     }
 
+    fn occurs_direct(v_id: TypeId, ty: &Type<'a>) -> bool {
+        match ty {
+            Type::Var { id } => *id == v_id,
+            Type::Phi { operands } => operands.iter().any(|op| Self::occurs_direct(v_id, op)),
+            Type::Function { return_type, .. } => Self::occurs_direct(v_id, return_type),
+            _ => false,
+        }
+    }
+
     fn occurs_check(&self, v: &Type<'a>, ty: &Type<'a>) -> bool {
+        if let Type::Var { id: v_id } = v
+            && !self.rhs_vars.contains(v_id.index())
+        {
+            return Self::occurs_direct(*v_id, ty);
+        }
         let mut current = ty;
         loop {
             if type_equals(v, current) {
                 return true;
             }
             match current {
-                Type::Var { id } => match self.substitutions.get(id) {
+                Type::Var { id } => match self.get_substitution(*id) {
                     Some(substitution) => current = substitution,
                     None => return false,
                 },
@@ -1522,8 +1606,7 @@ impl<'a> Unifier<'a> {
         }
         let occurs = match ty {
             Type::Var { id } => self
-                .substitutions
-                .get(id)
+                .get_substitution(*id)
                 .is_some_and(|substitution| self.occurs_check_cached(v, substitution, cache)),
             Type::Phi { operands } => {
                 operands.iter().any(|operand| self.occurs_check_cached(v, operand, cache))
@@ -1538,11 +1621,25 @@ impl<'a> Unifier<'a> {
     }
 
     fn get(&self, ty: &Type<'a>) -> Type<'a> {
-        match self.resolve_var(ty) {
-            current @ (Type::Phi { .. } | Type::Function { .. }) => {
-                self.get_cached(current, &mut TypeCache::default())
+        let current = self.resolve_var(ty);
+        match current {
+            Type::Phi { .. } | Type::Function { .. } => {
+                if let Some(cached) = self.ground_cache.borrow().get(current) {
+                    return cached;
+                }
+                if self.finalized {
+                    let mut cache = self.ground_cache.borrow_mut();
+                    self.get_cached_finalized(current, &mut cache)
+                } else {
+                    let mut local_cache = TypeCache::default();
+                    let (resolved, is_ground) = self.get_cached_ground(current, &mut local_cache);
+                    if is_ground {
+                        self.ground_cache.borrow_mut().insert(current, resolved.clone());
+                    }
+                    resolved
+                }
             }
-            current => current.clone(),
+            _ => current.clone(),
         }
     }
 
@@ -1555,22 +1652,70 @@ impl<'a> Unifier<'a> {
         Type::Phi { operands }
     }
 
-    fn get_cached(&self, ty: &Type<'a>, cache: &mut TypeCache<'a, Type<'a>>) -> Type<'a> {
+    fn get_cached_ground(
+        &self,
+        ty: &Type<'a>,
+        local_cache: &mut TypeCache<'a, (Type<'a>, bool)>,
+    ) -> (Type<'a>, bool) {
+        if let Some(resolved) = self.ground_cache.borrow().get(ty) {
+            return (resolved, true);
+        }
+        if let Some(resolved) = local_cache.get(ty) {
+            return resolved;
+        }
+        let (resolved, is_ground) = match ty {
+            Type::Var { id } => match self.get_substitution(*id) {
+                Some(substitution) => self.get_cached_ground(substitution, local_cache),
+                None => return (ty.clone(), false),
+            },
+            Type::Phi { operands } => {
+                let mut all_ground = true;
+                let mut resolved_ops = Vec::with_capacity(operands.len());
+                for operand in operands.iter() {
+                    let (op_resolved, op_ground) = self.get_cached_ground(operand, local_cache);
+                    all_ground &= op_ground;
+                    resolved_ops.push(op_resolved);
+                }
+                (self.make_phi(resolved_ops), all_ground)
+            }
+            Type::Function { is_constructor, shape_id, return_type } => {
+                let (ret, ret_ground) = self.get_cached_ground(return_type, local_cache);
+                return (
+                    Type::Function {
+                        is_constructor: *is_constructor,
+                        shape_id: *shape_id,
+                        return_type: Box::new(ret),
+                    },
+                    ret_ground,
+                );
+            }
+            _ => return (ty.clone(), true),
+        };
+        if is_ground {
+            self.ground_cache.borrow_mut().insert(ty, resolved.clone());
+        } else {
+            local_cache.insert(ty, (resolved.clone(), false));
+        }
+        (resolved, is_ground)
+    }
+
+    fn get_cached_finalized(&self, ty: &Type<'a>, cache: &mut TypeCache<'a, Type<'a>>) -> Type<'a> {
         if let Some(resolved) = cache.get(ty) {
             return resolved;
         }
         let resolved = match ty {
-            Type::Var { id } => match self.substitutions.get(id) {
-                Some(substitution) => self.get_cached(substitution, cache),
+            Type::Var { id } => match self.get_substitution(*id) {
+                Some(substitution) => self.get_cached_finalized(substitution, cache),
                 None => return ty.clone(),
             },
-            Type::Phi { operands } => self
-                .make_phi(operands.iter().map(|operand| self.get_cached(operand, cache)).collect()),
+            Type::Phi { operands } => self.make_phi(
+                operands.iter().map(|operand| self.get_cached_finalized(operand, cache)).collect(),
+            ),
             Type::Function { is_constructor, shape_id, return_type } => {
                 return Type::Function {
                     is_constructor: *is_constructor,
                     shape_id: *shape_id,
-                    return_type: Box::new(self.get_cached(return_type, cache)),
+                    return_type: Box::new(self.get_cached_finalized(return_type, cache)),
                 };
             }
             _ => return ty.clone(),

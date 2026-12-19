@@ -10,7 +10,9 @@
 //! unmemoized in the output.
 
 use oxc_allocator::{ArenaVec, CloneIn};
+use oxc_diagnostics::OxcDiagnostic;
 use rustc_hash::{FxHashMap, FxHashSet};
+use smallvec::SmallVec;
 
 use crate::diagnostics;
 use crate::react_compiler_hir::environment::Environment;
@@ -142,39 +144,34 @@ fn visit_scope<'h>(scope_block: &ReactiveScopeBlock<'h>, state: &mut VisitorStat
     // Traverse the scope's instructions first
     visit_block(&scope_block.instructions, state);
 
-    // After traversing, validate scope dependencies against manual memo deps
+    // After traversing, validate scope dependencies against manual memo deps without
+    // cloning `temporaries`, `decls`, `deps_from_source`, or `scope.dependencies`.
+    let mut pending_diagnostics: SmallVec<[OxcDiagnostic; 2]> = SmallVec::new();
     if let Some(ref memo_state) = state.manual_memo_state
         && let Some(ref deps_from_source) = memo_state.deps_from_source
     {
-        let alloc = state.env.allocator;
         let scope = &state.env.scopes[scope_block.scope];
-        let deps = scope.dependencies.clone_in(alloc);
-        let memo_span = memo_state.span;
-        let deps_span = memo_state.deps_span;
-        let decls = memo_state.decls.clone();
-        let deps_from_source = deps_from_source.clone_in(alloc);
-        let temporaries: FxHashMap<IdentifierId, ManualMemoDependency> =
-            state.temporaries.iter().map(|(k, v)| (*k, v.clone_in(alloc))).collect();
-        for dep in &deps {
-            validate_inferred_dep(
+        for dep in &scope.dependencies {
+            if let Some(diag) = validate_inferred_dep(
                 dep,
-                &temporaries,
-                &decls,
-                &deps_from_source,
+                &state.temporaries,
+                &memo_state.decls,
+                deps_from_source,
                 state.env,
-                memo_span,
-                deps_span,
-            );
+                memo_state.span,
+                memo_state.deps_span,
+            ) {
+                pending_diagnostics.push(diag);
+            }
         }
+    }
+    for diag in pending_diagnostics {
+        state.env.record_diagnostic(diag);
     }
 
     // Mark scope and merged scopes as completed
-    let scope = &state.env.scopes[scope_block.scope];
-    let merged = scope.merged.iter().copied().collect::<Vec<_>>();
     state.scopes.insert(scope_block.scope);
-    for merged_id in merged {
-        state.scopes.insert(merged_id);
-    }
+    state.scopes.extend(state.env.scopes[scope_block.scope].merged.iter().copied());
 }
 
 fn visit_pruned_scope<'h>(pruned: &PrunedReactiveScopeBlock<'h>, state: &mut VisitorState<'_, 'h>) {
@@ -512,10 +509,12 @@ enum CompareDependencyResult {
 }
 
 fn compare_deps(
-    inferred: &ManualMemoDependency,
+    inferred_root: &ManualMemoDependencyRoot,
+    inferred_prefix: &[DependencyPathEntry],
+    inferred_suffix: &[DependencyPathEntry],
     source: &ManualMemoDependency,
 ) -> CompareDependencyResult {
-    let roots_equal = match (&inferred.root, &source.root) {
+    let roots_equal = match (inferred_root, &source.root) {
         (
             ManualMemoDependencyRoot::Global { identifier_name: a },
             ManualMemoDependencyRoot::Global { identifier_name: b },
@@ -530,27 +529,41 @@ fn compare_deps(
         return CompareDependencyResult::RootDifference;
     }
 
-    let min_len = inferred.path.len().min(source.path.len());
+    let inferred_len = inferred_prefix.len() + inferred_suffix.len();
+    let inferred_at = |i: usize| {
+        if i < inferred_prefix.len() {
+            &inferred_prefix[i]
+        } else {
+            &inferred_suffix[i - inferred_prefix.len()]
+        }
+    };
+
+    let min_len = inferred_len.min(source.path.len());
     let mut is_subpath = true;
     for i in 0..min_len {
-        if inferred.path[i].property != source.path[i].property {
+        let inf_entry = inferred_at(i);
+        if inf_entry.property != source.path[i].property {
             is_subpath = false;
             break;
-        } else if inferred.path[i].optional != source.path[i].optional {
+        } else if inf_entry.optional != source.path[i].optional {
             return CompareDependencyResult::PathDifference;
         }
     }
 
+    let inferred_has_current = || {
+        inferred_prefix
+            .iter()
+            .chain(inferred_suffix.iter())
+            .any(|t| t.property.is_string("current"))
+    };
+
     if is_subpath
-        && (source.path.len() == inferred.path.len()
-            || (inferred.path.len() >= source.path.len()
-                && !inferred.path.iter().any(|t| t.property.is_string("current"))))
+        && (source.path.len() == inferred_len
+            || (inferred_len >= source.path.len() && !inferred_has_current()))
     {
         CompareDependencyResult::Ok
     } else if is_subpath {
-        if source.path.iter().any(|t| t.property.is_string("current"))
-            || inferred.path.iter().any(|t| t.property.is_string("current"))
-        {
+        if source.path.iter().any(|t| t.property.is_string("current")) || inferred_has_current() {
             CompareDependencyResult::RefAccessDifference
         } else {
             CompareDependencyResult::Subpath
@@ -632,26 +645,27 @@ fn validate_inferred_dep<'h>(
     temporaries: &FxHashMap<IdentifierId, ManualMemoDependency<'h>>,
     decls_within_memo_block: &FxHashSet<DeclarationId>,
     valid_deps_in_memo_block: &[ManualMemoDependency<'h>],
-    env: &mut Environment<'h>,
+    env: &Environment<'h>,
     memo_location: Option<Span>,
     deps_location: Option<Span>,
-) {
+) -> Option<OxcDiagnostic> {
     let dep_id = dep.identifier;
     let dep_path = &dep.path;
-    let alloc = env.allocator;
-    // Normalize the dependency through temporaries
-    let normalized_dep = if let Some(temp) = temporaries.get(&dep_id) {
-        let mut path = temp.path.clone_in(alloc);
-        path.extend_from_slice(dep_path);
-        ManualMemoDependency { root: temp.root, path, span: temp.span }
+    // Normalize the dependency through temporaries without allocating into the arena.
+    let (normalized_root, normalized_prefix, normalized_span): (
+        ManualMemoDependencyRoot<'h>,
+        &[DependencyPathEntry<'h>],
+        Option<Span>,
+    ) = if let Some(temp) = temporaries.get(&dep_id) {
+        (temp.root, &temp.path, temp.span)
     } else {
         let ident = &env.identifiers[dep_id];
         // TS: Diagnostics.invariant(dep.identifier.name?.kind === 'named', ...)
         if !is_named(ident) {
-            return;
+            return None;
         }
-        ManualMemoDependency {
-            root: ManualMemoDependencyRoot::NamedLocal {
+        (
+            ManualMemoDependencyRoot::NamedLocal {
                 value: Place {
                     identifier: dep_id,
                     effect: Effect::Read,
@@ -660,25 +674,25 @@ fn validate_inferred_dep<'h>(
                 },
                 constant: false,
             },
-            path: ArenaVec::from_iter_in(dep_path.iter().copied(), &alloc),
-            span: ident.span,
-        }
+            &[],
+            ident.span,
+        )
     };
 
     // Check if the dep was declared within the memo block
-    if let ManualMemoDependencyRoot::NamedLocal { value, .. } = &normalized_dep.root {
+    if let ManualMemoDependencyRoot::NamedLocal { value, .. } = &normalized_root {
         let ident = &env.identifiers[value.identifier];
         if decls_within_memo_block.contains(&ident.declaration_id) {
-            return;
+            return None;
         }
     }
 
     // Compare against each valid source dependency
     let mut error_diagnostic: Option<CompareDependencyResult> = None;
     for source_dep in valid_deps_in_memo_block {
-        let result = compare_deps(&normalized_dep, source_dep);
+        let result = compare_deps(&normalized_root, normalized_prefix, dep_path, source_dep);
         if result == CompareDependencyResult::Ok {
-            return;
+            return None;
         }
         error_diagnostic = Some(match error_diagnostic {
             Some(prev) => prev.max(result),
@@ -713,11 +727,10 @@ fn validate_inferred_dep<'h>(
         extra.as_deref().unwrap_or_default()
     );
 
-    let diag = diagnostics::preserve_memo_inferred_dependencies(
+    Some(diagnostics::preserve_memo_inferred_dependencies(
         description.trim().to_string(),
         deps_location,
-        dep.span.or(normalized_dep.span),
+        dep.span.or(normalized_span),
         memo_location,
-    );
-    env.record_diagnostic(diag);
+    ))
 }

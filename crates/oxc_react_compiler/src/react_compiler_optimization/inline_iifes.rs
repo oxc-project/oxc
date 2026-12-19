@@ -41,7 +41,7 @@
 //! Analogous to TS `Inference/InlineImmediatelyInvokedFunctionExpressions.ts`.
 
 use crate::react_compiler_utils::ordered_map::ArenaOrderedSet;
-use oxc_allocator::{ArenaVec, CloneIn};
+use oxc_allocator::ArenaVec;
 use oxc_diagnostics::OxcDiagnostic;
 use oxc_str::format_ident;
 use rustc_hash::{FxHashMap, FxHashSet};
@@ -75,12 +75,30 @@ pub fn inline_immediately_invoked_function_expressions<'a>(
     // of IIFEs) so we explicitly copy references to just the original
     // function's block IDs first. As blocks are split to make room for IIFE calls,
     // the split portions of the blocks will be added to this queue.
-    let mut queue: Vec<BlockId> = func.body.blocks.keys().copied().collect();
+    #[derive(Clone, Copy)]
+    enum QueueItem {
+        /// Original block whose instructions still live in `func.body.blocks[&block_id]`.
+        Block(BlockId),
+        /// Continuation block whose remaining instructions are `tail_buffers[buf_idx][start..]`,
+        /// avoiding `O(N^2)` tail copying on sequential IIFEs within the same block.
+        DetachedTail { block_id: BlockId, buf_idx: usize, start: usize },
+    }
+
+    let mut tail_buffers: Vec<Vec<InstructionId>> = Vec::new();
+    let mut queue: Vec<QueueItem> =
+        func.body.blocks.keys().copied().map(QueueItem::Block).collect();
     let mut queue_idx = 0;
 
     'queue: while queue_idx < queue.len() {
-        let block_id = queue[queue_idx];
+        let item = queue[queue_idx];
         queue_idx += 1;
+
+        let (block_id, detached) = match item {
+            QueueItem::Block(block_id) => (block_id, None),
+            QueueItem::DetachedTail { block_id, buf_idx, start } => {
+                (block_id, Some((buf_idx, start)))
+            }
+        };
 
         let block = match func.body.blocks.get(&block_id) {
             Some(b) => b,
@@ -93,9 +111,15 @@ pub fn inline_immediately_invoked_function_expressions<'a>(
             continue;
         }
 
-        let num_instructions = block.instructions.len();
+        let num_instructions = match detached {
+            Some((buf_idx, start)) => tail_buffers[buf_idx].len() - start,
+            None => block.instructions.len(),
+        };
         for ii in 0..num_instructions {
-            let instr_id = func.body.blocks[&block_id].instructions[ii];
+            let instr_id = match detached {
+                Some((buf_idx, start)) => tail_buffers[buf_idx][start + ii],
+                None => func.body.blocks[&block_id].instructions[ii],
+            };
             let instr = &func.instructions[instr_id.index()];
 
             match &instr.value {
@@ -133,21 +157,58 @@ pub fn inline_immediately_invoked_function_expressions<'a>(
 
                     // Capture the lvalue from the call instruction
                     let call_lvalue = func.instructions[instr_id.index()].lvalue;
-                    let block_terminal_id = func.body.blocks[&block_id].terminal.evaluation_order();
-                    let block_terminal_span = func.body.blocks[&block_id].terminal.span().cloned();
-                    let block_kind = func.body.blocks[&block_id].kind;
+                    let has_single_return =
+                        has_single_exit_return_terminal(&env.functions[inner_func_id]);
+                    let inner_entry = env.functions[inner_func_id].body.entry;
 
-                    // Create a new block which will contain code following the IIFE call
                     let continuation_block_id = env.next_block_id();
-                    let continuation_instructions: ArenaVec<InstructionId> = ArenaVec::from_iter_in(
-                        func.body.blocks[&block_id].instructions[ii + 1..].iter().copied(),
-                        &env.allocator,
-                    );
+                    let block_mut = func.body.blocks.get_mut(&block_id).unwrap();
+                    let block_terminal_id = block_mut.terminal.evaluation_order();
+                    let block_terminal_span = block_mut.terminal.span().cloned();
+                    let block_kind = block_mut.kind;
+
+                    // Detach or slice remaining tail instructions in O(1) amortized time
+                    let (next_buf_idx, next_start) = match detached {
+                        Some((buf_idx, start)) => {
+                            // Materialize only the prefix `0..ii` into `block_id`.
+                            let prefix = &tail_buffers[buf_idx][start..start + ii];
+                            block_mut.instructions.extend(prefix.iter().copied());
+                            (buf_idx, start + ii + 1)
+                        }
+                        None => {
+                            let tail: Vec<InstructionId> =
+                                block_mut.instructions.drain(ii + 1..).collect();
+                            block_mut.instructions.truncate(ii);
+                            let buf_idx = tail_buffers.len();
+                            tail_buffers.push(tail);
+                            (buf_idx, 0)
+                        }
+                    };
+
+                    // Replace original block's terminal while moving the old terminal directly
+                    // into the continuation block (avoiding a terminal clone).
+                    let replacement_terminal = if has_single_return {
+                        Terminal::Goto {
+                            block: inner_entry,
+                            id: block_terminal_id,
+                            span: block_terminal_span,
+                            variant: GotoVariant::Break,
+                        }
+                    } else {
+                        Terminal::Label {
+                            block: inner_entry,
+                            block_span: None,
+                            id: EvaluationOrder::UNSET,
+                            fallthrough: continuation_block_id,
+                            span: block_terminal_span,
+                        }
+                    };
                     let continuation_terminal =
-                        func.body.blocks[&block_id].terminal.clone_in(env.allocator);
+                        std::mem::replace(&mut block_mut.terminal, replacement_terminal);
+
                     let continuation_block = BasicBlock {
                         id: continuation_block_id,
-                        instructions: continuation_instructions,
+                        instructions: ArenaVec::new_in(&env.allocator),
                         kind: block_kind,
                         phis: ArenaVec::new_in(&env.allocator),
                         preds: ArenaOrderedSet::new_in(env.allocator),
@@ -155,23 +216,7 @@ pub fn inline_immediately_invoked_function_expressions<'a>(
                     };
                     func.body.blocks.insert(continuation_block_id, continuation_block);
 
-                    // Trim the original block to contain instructions up to (but not including)
-                    // the IIFE
-                    func.body.blocks.get_mut(&block_id).unwrap().instructions.truncate(ii);
-
-                    let has_single_return =
-                        has_single_exit_return_terminal(&env.functions[inner_func_id]);
-                    let inner_entry = env.functions[inner_func_id].body.entry;
-
                     if has_single_return {
-                        // Single-return path: simple goto replacement
-                        func.body.blocks.get_mut(&block_id).unwrap().terminal = Terminal::Goto {
-                            block: inner_entry,
-                            id: block_terminal_id,
-                            span: block_terminal_span,
-                            variant: GotoVariant::Break,
-                        };
-
                         // Take blocks and instructions from inner function
                         let inner_func = &mut env.functions[inner_func_id];
                         let inner_blocks: Vec<(BlockId, BasicBlock<'a>)> =
@@ -225,15 +270,6 @@ pub fn inline_immediately_invoked_function_expressions<'a>(
                         // Multi-return path: uses LabelTerminal
                         let result = call_lvalue;
 
-                        // Set block terminal to Label
-                        func.body.blocks.get_mut(&block_id).unwrap().terminal = Terminal::Label {
-                            block: inner_entry,
-                            block_span: None,
-                            id: EvaluationOrder::UNSET,
-                            fallthrough: continuation_block_id,
-                            span: block_terminal_span,
-                        };
-
                         // Declare the IIFE temporary
                         declare_temporary(env, func, block_id, &result);
 
@@ -277,15 +313,34 @@ pub fn inline_immediately_invoked_function_expressions<'a>(
 
                     // Ensure we visit the continuation block, since there may have been
                     // sequential IIFEs that need to be visited.
-                    queue.push(continuation_block_id);
+                    queue.push(QueueItem::DetachedTail {
+                        block_id: continuation_block_id,
+                        buf_idx: next_buf_idx,
+                        start: next_start,
+                    });
                     continue 'queue;
                 }
                 _ => {
                     // Any other use of a function expression means it isn't an IIFE
-                    for id in visitors::each_instruction_value_operand_ids(&instr.value, env) {
-                        functions.remove(&id);
+                    if !functions.is_empty() {
+                        for id in visitors::each_instruction_value_operand_ids(&instr.value, env) {
+                            functions.remove(&id);
+                        }
                     }
                 }
+            }
+        }
+
+        // No further IIFEs in this detached tail: materialize its remaining instructions once.
+        if let Some((buf_idx, start)) = detached {
+            let remaining = &tail_buffers[buf_idx][start..];
+            if !remaining.is_empty() {
+                func.body
+                    .blocks
+                    .get_mut(&block_id)
+                    .unwrap()
+                    .instructions
+                    .extend(remaining.iter().copied());
             }
         }
     }
