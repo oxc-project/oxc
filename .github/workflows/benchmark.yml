@@ -1,8 +1,6 @@
 # Benchmarks are sharded.
 #
 # Each benchmark (parser, transformer, etc) runs in parallel in a separate job.
-#
-# See https://docs.codspeed.io/features/sharded-benchmarks
 
 name: Benchmark
 
@@ -61,63 +59,9 @@ jobs:
           echo "Matrix: $MATRIX"
           echo "matrix=$MATRIX" >> $GITHUB_OUTPUT
 
-  benchmark:
-    needs: determine-matrix
-    # Skip on PRs in the middle of a native GitHub stack. Same as `*not-mid-stack` in `ci.yml`, see comment there.
-    if: >
-      needs.determine-matrix.outputs.matrix != '[]' &&
-      (
-        github.event.pull_request.stack == null ||
-        github.event.pull_request.base.ref == github.event.pull_request.stack.base.ref ||
-        github.event.pull_request.stack.position == github.event.pull_request.stack.size
-      )
-    runs-on: ubuntu-latest
-    permissions:
-      id-token: write # required for OIDC authentication with CodSpeed
-    strategy:
-      fail-fast: false
-      matrix:
-        include: ${{ fromJSON(needs.determine-matrix.outputs.matrix) }}
-    name: Bench ${{ matrix.component }}
-    steps:
-      - uses: taiki-e/checkout-action@7d1e50e93dc4fb3bba58f85018fadf77898aee8b # v1.4.2
-
-      - uses: oxc-project/setup-rust@3d6fb132fbe7cdcb66bf8ec193911c2945369d12 # v1.0.17
-        with:
-          cache-key: benchmark-${{ matrix.feature }}
-          save-cache: ${{ github.ref_name == 'main' }}
-          tools: cargo-codspeed
-
-      # Memory mode reuses these binaries: cargo-codspeed maps both simulation and
-      # memory modes to the same `analysis` build (`--cfg codspeed`) and directory.
-      - name: Build benchmark
-        env:
-          RUSTFLAGS: "-C debuginfo=1 -C strip=none -g --cfg codspeed"
-        run: |
-          if [ "${{ matrix.component }}" = "linter" ]; then
-            cargo build --release -p oxc_benchmark --bench linter \
-              --no-default-features --features ${{ matrix.feature }} --features codspeed
-          else
-            cargo build --release -p oxc_benchmark \
-              --bench ${{ matrix.component }} \
-              --no-default-features --features ${{ matrix.feature }} --features codspeed
-          fi
-          bench=$(cargo build --release -p oxc_benchmark --bench ${{ matrix.component }} \
-            --no-default-features --features ${{ matrix.feature }} --features codspeed \
-            --message-format=json \
-            | jq -r 'select(.reason == "compiler-artifact" and .target.kind == ["bench"]) | .executable')
-          mkdir -p target/codspeed/analysis/oxc_benchmark
-          mv "$bench" target/codspeed/analysis/oxc_benchmark
-
-      - name: Run benchmark
-        uses: CodSpeedHQ/action@c4fd08a3a159bd0cc208da1e0edf32b8c47d75e5 # v5.4.0
-        timeout-minutes: 30
-        with:
-          mode: ${{ matrix.mode }}
-          run: cargo codspeed run ${{ matrix.component }}
-
-  # Instruction counts from Seabed (https://github.com/oxc-project/seabed). Each benchmark runs once
-  # per process under `seabed-inscount`; Seabed compares each PR with its base and comments on the PR.
+  # Instruction counts and estimated cycles from Seabed (https://github.com/oxc-project/seabed). Each
+  # benchmark runs once per process under `seabed-inscount`, then under `seabed-valgrind`, whose
+  # callgrind cache simulation replaces CodSpeed's. Seabed compares each PR with its base and comments.
   seabed:
     needs: determine-matrix
     # Runs on every PR, including the middle of a native GitHub stack: Seabed compares each PR with the PR below it.
@@ -160,6 +104,12 @@ jobs:
           echo "bench=$bench" >> "$GITHUB_OUTPUT"
 
       - name: Count instructions
-        uses: oxc-project/seabed/actions/criterion@112e3ef890fef02b23c8fe05c91deb762baddd7d
+        uses: oxc-project/seabed/actions/criterion@3659dee33192a4c5fec502115a762708accd98c7
         with:
           benchmarks: ${{ steps.build.outputs.bench }}
+
+      - name: Estimate cycles
+        uses: oxc-project/seabed/actions/criterion@3659dee33192a4c5fec502115a762708accd98c7
+        with:
+          benchmarks: ${{ steps.build.outputs.bench }}
+          tool: valgrind
