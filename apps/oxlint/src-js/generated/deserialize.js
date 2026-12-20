@@ -61,12 +61,11 @@ const AstNode = class {
 }
 
 export const deserializeProgramOnly = (buffer, sourceText, sourceStartPos, sourceByteLen) =>
-  deserializeWith(buffer, sourceText, sourceStartPos, sourceByteLen, deserializeProgram);
-
-export const resetBuffer = () => {
-  // Clear buffer and source text strings to allow them to be garbage collected
-  uint8 = int32 = float64 = sourceText = sourceTextLatin = void 0;
-};
+    deserializeWith(buffer, sourceText, sourceStartPos, sourceByteLen, deserializeProgram),
+  resetBuffer = () => {
+    // Clear buffer and source text strings to allow them to be garbage collected
+    uint8 = int32 = float64 = sourceText = sourceTextLatin = void 0;
+  };
 
 const deserializeWith = (
     buffer,

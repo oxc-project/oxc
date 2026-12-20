@@ -18,7 +18,7 @@ App.tsx:
   sys peak growth: 1755814 # 1.76 MB
   arena allocs: 4310
   arena reallocs: 419
-  arena size: 2835640 # 2.84 MB
+  arena size: 2836792 # 2.84 MB
 
 RadixUIAdoptionSection.jsx:
   file size: 2520 # 2.52 kB
