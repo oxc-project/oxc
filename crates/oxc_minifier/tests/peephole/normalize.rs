@@ -338,6 +338,11 @@ fn pure_constructors() {
     test_same("new WeakMap(a)");
     test_same("new WeakSet(a)");
 
+    test("new DataView(new ArrayBuffer(8))", "");
+    test("new DataView(new Set())", "new DataView(/* @__PURE__ */ new Set())");
+    test("new Set(new Date())", "new Set(/* @__PURE__ */ new Date())");
+    test("new Map(new Set([1]))", "new Map(/* @__PURE__ */ new Set([1]))");
+
     test("if (new WeakSet([1])) after()", "new WeakSet([1]), after()");
     test("if (new WeakMap([[1, 2]])) after()", "new WeakMap([[1, 2]]), after()");
     test("if (new Int8Array(-1)) after()", "new Int8Array(-1), after()");

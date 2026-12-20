@@ -1189,6 +1189,10 @@ fn test_known_global_property_deep() {
 fn test_new_expressions() {
     test("new AggregateError", true);
     test("new DataView", true);
+    test("new DataView(new ArrayBuffer(8))", false);
+    test("new DataView(new ArrayBuffer(-1))", true);
+    test("new DataView(new Set())", true);
+    test_with_global_variables("new DataView(new ArrayBuffer(8))", &["DataView"], true);
     test("new Symbol", true);
     test("new Set", false);
     test("new Map", false);
