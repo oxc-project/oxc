@@ -798,6 +798,6 @@ pub fn placeholder_function<'a>(alloc: &'a Allocator) -> HirFunction<'a> {
         preserve_memo_callback_scope: false,
         directives: ArenaVec::new_in(&alloc),
         aliasing_effects: None,
-        features: crate::react_compiler_hir::HirFeatures::EMPTY,
+        features: crate::react_compiler_hir::HirFeatures::empty(),
     }
 }

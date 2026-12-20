@@ -486,7 +486,7 @@ fn emit_outlined_fn<'a>(
         directives: ArenaVec::new_in(&env.allocator),
         aliasing_effects: Some(ArenaVec::new_in(&env.allocator)),
         span: None,
-        features: crate::react_compiler_hir::HirFeatures::EMPTY,
+        features: crate::react_compiler_hir::HirFeatures::empty(),
     };
 
     Some(outlined_fn)

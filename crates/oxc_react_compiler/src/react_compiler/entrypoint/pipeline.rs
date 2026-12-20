@@ -172,9 +172,7 @@ fn run_compile_fn<'a, const EMIT: bool>(
         drop_manual_memoization(&mut hir, env)?;
     }
 
-    if hir.features.contains(HirFeatures::HAS_FUNC_EXPR)
-        && hir.features.contains(HirFeatures::HAS_CALL)
-    {
+    if hir.features.contains(HirFeatures::HAS_FUNC_EXPR | HirFeatures::HAS_CALL) {
         inline_immediately_invoked_function_expressions(&mut hir, env)?;
     }
 
@@ -298,8 +296,7 @@ fn run_compile_fn<'a, const EMIT: bool>(
 
         if env.config.validate_no_jsx_in_try_statements
             && env.output_mode == OutputMode::Lint
-            && env.all_fn_features.contains(HirFeatures::HAS_TRY)
-            && env.all_fn_features.contains(HirFeatures::HAS_JSX)
+            && env.all_fn_features.contains(HirFeatures::HAS_TRY | HirFeatures::HAS_JSX)
         {
             let errors = validate_no_jsx_in_try_statement(&hir, &env.functions);
             log_errors_as_events(&errors, context);
@@ -469,13 +466,7 @@ fn run_compile_fn<'a, const EMIT: bool>(
 
     if rf_features.contains(RfFeatures::HAS_SCOPES) {
         prune_non_escaping_scopes(&mut reactive_fn, env)?;
-    }
-
-    if rf_features.contains(RfFeatures::HAS_SCOPES) {
         prune_non_reactive_dependencies(&mut reactive_fn, env);
-    }
-
-    if rf_features.contains(RfFeatures::HAS_SCOPES) {
         prune_unused_scopes(&mut reactive_fn, env)?;
     }
 
@@ -495,16 +486,15 @@ fn run_compile_fn<'a, const EMIT: bool>(
 
     promote_used_temporaries(&mut reactive_fn, env);
 
-    if rf_features.contains(RfFeatures::HAS_SCOPES)
-        && rf_features.contains(RfFeatures::HAS_DESTRUCTURING)
-    {
+    if rf_features.contains(RfFeatures::HAS_SCOPES | RfFeatures::HAS_DESTRUCTURING) {
         extract_scope_declarations_from_destructuring(&mut reactive_fn, env)?;
     }
 
-    if rf_features.contains(RfFeatures::HAS_LABELS)
-        || rf_features.contains(RfFeatures::HAS_BREAK_OR_CONTINUE)
-        || rf_features.contains(RfFeatures::HAS_EARLY_RETURNS_IN_SCOPE)
-    {
+    if rf_features.intersects(
+        RfFeatures::HAS_LABELS
+            | RfFeatures::HAS_BREAK_OR_CONTINUE
+            | RfFeatures::HAS_EARLY_RETURNS_IN_SCOPE,
+    ) {
         stabilize_block_ids(&mut reactive_fn, env);
     }
 

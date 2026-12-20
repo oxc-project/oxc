@@ -1,7 +1,7 @@
 parser_misc Summary:
 AST Parsed     : 217/217 (100.00%)
 Positive Passed: 217/217 (100.00%)
-Negative Passed: 377/377 (100.00%)
+Negative Passed: 380/380 (100.00%)
 
   × TS(1029): 'declare' modifier must precede 'abstract' modifier.
    ╭─[misc/fail/abstract-declare-property-order.ts:2:14]
@@ -6592,6 +6592,30 @@ Negative Passed: 377/377 (100.00%)
  1 │ @d export type {};
  2 │ @d export type * from 'm';
    · ──
+   ╰────
+
+  × Unexpected token
+   ╭─[misc/fail/ts-definite-accessor-line-break.ts:3:3]
+ 2 │   accessor x
+ 3 │   !: number;
+   ·   ─
+ 4 │ }
+   ╰────
+
+  × Unexpected token
+   ╭─[misc/fail/ts-definite-field-comment-line-break.ts:3:6]
+ 2 │   x /*
+ 3 │   */ !: number;
+   ·      ─
+ 4 │ }
+   ╰────
+
+  × Unexpected token
+   ╭─[misc/fail/ts-definite-field-line-break.ts:3:3]
+ 2 │   x
+ 3 │   !: number;
+   ·   ─
+ 4 │ }
    ╰────
 
   × `await` is only allowed within async functions and at the top levels of modules
