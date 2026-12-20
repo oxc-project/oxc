@@ -284,6 +284,19 @@ fn keep_module_syntax() {
 }
 
 #[test]
+fn keep_var_scopes_in_dead_code() {
+    // The `var` belongs to the callback. Declared outside, it would redeclare the `let`.
+    test(
+        "let a = b(); if (false) while (c(function () { var a = d(); return a + a; })) e(); f(a);",
+        "let a = b(); f(a);",
+    );
+    test(
+        "let a = b(); if (false) for (var i = () => { var a = d(); return a + a; };;) e(i); f(a, i);",
+        "let a = b(); if (0) var i; f(a, i);",
+    );
+}
+
+#[test]
 fn remove_unreachable() {
     test("while(true) { break a; unreachable;}", "for(;;) break a");
     test("while(true) { continue a; unreachable;}", "for(;;) continue a");
