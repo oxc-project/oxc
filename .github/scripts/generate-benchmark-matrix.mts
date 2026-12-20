@@ -14,7 +14,6 @@ import { getCrateDependencies } from "./utils.mts";
 interface MatrixEntry {
   component: string;
   feature: string;
-  mode: string;
 }
 
 // All available benchmark components
@@ -89,7 +88,6 @@ function buildMatrixEntries(components: string[]): MatrixEntry[] {
   return components.map((component) => ({
     component,
     feature: component,
-    mode: component === "pipeline" ? "simulation,memory" : "simulation",
   }));
 }
 
