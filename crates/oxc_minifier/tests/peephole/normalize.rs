@@ -319,14 +319,14 @@ fn pure_constructors() {
 
     test("new AggregateError(a)", "AggregateError(a)");
     test_same("new ArrayBuffer(a)");
-    test_same("new Boolean(a)");
+    test("new Boolean(a)", "a");
     test_same("new DataView(a)");
     test_same("new Date(a)");
     test("new Error(a)", "Error(a)");
     test("new EvalError(a)", "EvalError(a)");
     test_same("new Map(a)");
     test_same("new Number(a)");
-    test_same("new Object(a)");
+    test("new Object(a)", "a");
     test("new RangeError(a)", "RangeError(a)");
     test("new ReferenceError(a)", "ReferenceError(a)");
     test_same("new RegExp(a)");
@@ -342,7 +342,8 @@ fn pure_constructors() {
     test("new DataView(new Set())", "new DataView(/* @__PURE__ */ new Set())");
     test("new Set(new Date())", "new Set(/* @__PURE__ */ new Date())");
     test("new Map(new Set([1]))", "new Map(/* @__PURE__ */ new Set([1]))");
-
+    test("new WeakSet([{}])", "");
+    test("new WeakMap([[{}, value()]])", "value()");
     test_same("new String([Symbol()])");
 
     for expr in
