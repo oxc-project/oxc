@@ -293,9 +293,15 @@ impl Builder<'_> {
 
     /// The node a whitespace run meets at `id`'s start (`start`) or end, looking into blocks:
     /// a block's first (last) child that is not whitespace-only;
-    /// `None` for a block without content or a hidden element, which the run passes.
+    /// `None` for a block without content, a hidden element or a Svelte snippet, which the run passes.
     fn flow_edge(&self, id: NodeId, start: bool) -> Option<NodeId> {
         if self.is_hidden(id) {
+            return None;
+        }
+        // A snippet renders where it is called, not where it is written
+        if let NodeKind::SvelteBlock(block) = self.tree.kind(id)
+            && block.kind == SvelteBlockKind::Snippet
+        {
             return None;
         }
         if !self.tree.is_block(id) {
