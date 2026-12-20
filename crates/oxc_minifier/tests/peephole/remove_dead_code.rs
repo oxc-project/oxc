@@ -134,6 +134,27 @@ fn test_remove_unused_labels() {
 }
 
 #[test]
+fn test_fold_do_while() {
+    test("do {} while (false)", "");
+    test("do { a(); b(); } while (void 0)", "a(), b();");
+    test(
+        "do { let x = f(); use(x, x); } while (0); use(x);",
+        "{ let x = f(); use(x, x); } use(x);",
+    );
+    test_same("do y(); while (check(), 0);");
+
+    // Only jumps targeting the do-while prevent unwrapping.
+    test("do { for (x of xs) if (x) break; } while (0);", "for (x of xs) if (x) break;");
+    test(
+        "do { switch (x) { case 1: f(); break; case 2: g(); } } while (0);",
+        "switch (x) { case 1: f(); break; case 2: g(); }",
+    );
+    test_same("do { try { if (x) break; } finally { cleanup(); } work(); } while (0);");
+    test_same("do { switch (x) { case 1: continue; case 2: f(); } g(); } while (0);");
+    test_same("outer: do { for (x of xs) if (x) continue outer; g(); } while (0);");
+}
+
+#[test]
 fn test_fold_useless_for() {
     test("for(;false;) { foo() }", "");
     test("for(;void 0;) { foo() }", "");
