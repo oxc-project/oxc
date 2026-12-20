@@ -286,14 +286,20 @@ pub(super) fn is_pure_collection_constructor<'a>(
             {
                 true
             }
-            Some(Expression::ArrayExpression(arr)) => {
-                // For Map/WeakMap, each element must also be an array literal (key-value pair)
-                if matches!(name, "Map" | "WeakMap") {
-                    arr.elements
-                        .iter()
-                        .all(|el| matches!(el, ArrayExpressionElement::ArrayExpression(_)))
-                } else {
-                    true
+            Some(Expression::ArrayExpression(array)) => {
+                let is_object = |element: &ArrayExpressionElement<'a>| {
+                    element.as_expression().is_some_and(|key| key.value_type(ctx).is_object())
+                };
+                match name {
+                    "Set" => true,
+                    "WeakSet" => array.elements.iter().all(is_object),
+                    "Map" | "WeakMap" => array.elements.iter().all(|element| {
+                        let ArrayExpressionElement::ArrayExpression(entry) = element else {
+                            return false;
+                        };
+                        name == "Map" || entry.elements.first().is_some_and(is_object)
+                    }),
+                    _ => unreachable!(),
                 }
             }
             _ => false,
