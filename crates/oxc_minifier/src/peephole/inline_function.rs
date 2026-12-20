@@ -810,6 +810,7 @@ impl<'a> DeclarationInliner<'a, '_> {
                 self.ctx.set_current_scope_id(original_scope);
             }
             self.ctx.replace_expression(expr, slot.take().unwrap());
+            self.ctx.revisit_function_around(self.destination);
             candidate.placed = true;
             self.remaining -= 1;
             return true;
@@ -837,8 +838,12 @@ impl<'a> DeclarationInliner<'a, '_> {
         if candidate.stmt_idx > self.stmt_idx {
             self.visit_function(&mut func, ScopeFlags::Function);
         }
-        // The next pass inlines the call.
-        self.ctx.state.revisit.mark(func.scope_id());
+        // The next pass inlines the call, or propagates the arguments into the function.
+        self.ctx.state.revisit.postpone_reuse(func.scope_id());
+        self.ctx.revisit_function_around(self.destination);
+        if !func.params.items.is_empty() {
+            self.ctx.state.revisit.revisit(func.scope_id());
+        }
         self.ctx.replace_callee(expr, Expression::FunctionExpression(func));
         true
     }
@@ -939,6 +944,7 @@ impl<'a> VisitJsMut<'a> for DeclarationInliner<'a, '_> {
                 )
             {
                 self.ctx.replace_statement(it, block);
+                self.ctx.revisit_function_around(self.destination);
             }
             return;
         }

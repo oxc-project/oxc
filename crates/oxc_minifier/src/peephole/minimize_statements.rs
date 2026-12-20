@@ -1,6 +1,6 @@
 use std::{iter, ops::ControlFlow};
 
-use oxc_allocator::{ArenaBox, ArenaHashMap, ArenaVec, BitSet, GetAllocator, TakeIn};
+use oxc_allocator::{ArenaBox, ArenaHashMap, ArenaVec, BitSet, GetAllocator, ReplaceWith, TakeIn};
 use oxc_ast::ast::*;
 use oxc_ast_visit::{VisitJs, VisitJsMut, walk_js};
 use oxc_ecmascript::{
@@ -533,7 +533,33 @@ impl<'a> PeepholeOptimizations {
         if !ctx.is_tree_shake_only() && Self::collapse_trailing_assignment(&mut a, target, ctx) {
             return;
         }
-        ctx.replace_expression_with_sequence(target, span, a);
+        // The next pass can collapse an assignment to a local into the rest of the sequence, or move
+        // the value of a declaration into it.
+        if Self::can_be_collapsed(&a)
+            || Self::expression_contains_super_call(&a)
+            || matches!(result.last(), Some(Statement::VariableDeclaration(_)))
+        {
+            ctx.notice_change();
+        } else {
+            ctx.state.record_settled_ast_change();
+        }
+        target.replace_with(|next| Self::join_sequence(span, a, next, ctx));
+    }
+
+    /// Whether [`Self::collapse_trailing_assignment`] could apply to a part of the expression.
+    fn can_be_collapsed(expr: &Expression<'a>) -> bool {
+        match expr {
+            Expression::SequenceExpression(sequence) => {
+                sequence.expressions.iter().any(Self::can_be_collapsed)
+            }
+            Expression::AssignmentExpression(assignment) => {
+                matches!(assignment.left, AssignmentTarget::AssignmentTargetIdentifier(_))
+            }
+            Expression::UpdateExpression(update) => {
+                matches!(update.argument, SimpleAssignmentTarget::AssignmentTargetIdentifier(_))
+            }
+            _ => false,
+        }
     }
 
     /// For variable declarations:
@@ -573,7 +599,7 @@ impl<'a> PeepholeOptimizations {
                     ctx.state.move_comments(var_decl.node_id(), first.node_id());
                 }
                 prev_var_decl.declarations.append(&mut var_decl.declarations);
-                ctx.state.record_local_ast_change();
+                ctx.state.record_settled_ast_change();
             } else {
                 result.push(Statement::VariableDeclaration(var_decl));
             }
@@ -584,7 +610,7 @@ impl<'a> PeepholeOptimizations {
         if let Some(Statement::VariableDeclaration(prev_var_decl)) = result.last()
             && kind == prev_var_decl.kind
         {
-            ctx.state.record_local_ast_change();
+            ctx.state.record_settled_ast_change();
         }
         let mut original_id = Some(var_decl.node_id());
         let VariableDeclaration { span, declarations, declare, .. } = var_decl.unbox();
@@ -677,7 +703,7 @@ impl<'a> PeepholeOptimizations {
                 && !Self::is_single_use_function_call(&prev.expression, ctx)
             {
                 result[end - 1..].rotate_left(1);
-                ctx.state.record_local_ast_change();
+                ctx.state.record_ast_change();
             }
         }
 

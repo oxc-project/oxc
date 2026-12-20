@@ -186,7 +186,7 @@ fn changed_callee_revisits_unchanged_callers() {
         export function first() {}
         function third() {}
         use(second, third, second, third, !0)",
-        3,
+        4,
         &CompressOptions::smallest(),
     );
 }
@@ -313,13 +313,13 @@ fn in_place_rewrites_request_another_pass() {
         // Empty `else`.
         ("f: { if (x()) { y(); break f } else; z() }", "f: { if (x()) { y(); break f } z() }"),
         ("f: { if (x()) { y(); break f } else {} z() }", "f: { if (x()) { y(); break f } z() }"),
-        // Shorthand property.
-        ("x({ a: a })", "x({ a })"),
         // Zero-length typed array.
         ("x(new Uint8Array(0))", "x(/* @__PURE__ */ new Uint8Array())"),
     ] {
         test_options_with_iterations(source, expected, 1, &options);
     }
+    // Nothing else depends on whether a property is a shorthand.
+    test_options_with_iterations("x({ a: a })", "x({ a })", 0, &options);
     // Pass one inlines `ab`, pass two marks `new DataView(...)` pure, and pass
     // three finds nothing.
     test_options_with_iterations(
@@ -341,7 +341,7 @@ fn in_place_rewrites_request_another_pass() {
     test_options_with_iterations(
         "export function g() { let a = f(); return { b: b, a } }",
         "export function g() { let a = f(); return { b, a } }",
-        1,
+        0,
         &options,
     );
     // The same for `new` of a `@__NO_SIDE_EFFECTS__` function.

@@ -106,8 +106,9 @@ and pass completion:
   after the first pass, after a pass where it removed a function, and before the
   last pass.
 - `peephole/reuse_variables.rs` merges variables that are never needed at the
-  same time. It runs in the third pass, and when the traversal and inlining changed
-  nothing.
+  same time. It runs in every pass, for the functions that changed since it last
+  looked at them. It waits while the body of a function moves into its caller,
+  because the next pass can still remove some of the variables.
 
 Both walk the settled AST once to plan and once to apply the plan, and only enter
 functions that matter (`function_filter.rs`). Inlining repeats this while inlined
@@ -117,8 +118,8 @@ traversal dropped, so they are only used where additional entries are harmless.
 
 ### Incremental Passes (`revisit.rs`)
 
-Each pass records which functions changed. Later passes skip the bodies of the
-others. See [Revisiting function bodies](./CORRECTNESS.md#revisiting-function-bodies)
+Each pass records which functions could change again. The next pass skips the
+bodies of the others. See [Revisiting function bodies](./CORRECTNESS.md#revisiting-function-bodies)
 for what has to be recorded.
 
 ### Pass Completion (`compression_pass.rs`)
@@ -146,7 +147,7 @@ through the `TraverseCtx` helpers, and pass completion through
    └─> Repeat until no revisit is needed or the iteration limit is reached
         ├─> Peephole traversal of the functions that could change
         ├─> Multi-use function inlining
-        ├─> Variable reuse, in the third pass or if nothing else changed
+        ├─> Variable reuse in the functions that changed
         └─> Pass completion
 4. Optional identifier/private-member mangling
    └─> Rebuild semantics for the compressed AST

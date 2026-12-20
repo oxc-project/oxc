@@ -676,9 +676,7 @@ impl<'a> PeepholeOptimizations {
             } else {
                 FunctionSummary::SideEffectFree
             };
-            if ctx.state.symbols.set_function_summary(symbol_id, summary) {
-                ctx.state.request_revisit();
-            }
+            ctx.state.symbols.set_function_summary(symbol_id, summary);
         }
     }
 

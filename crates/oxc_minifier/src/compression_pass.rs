@@ -152,40 +152,42 @@ fn finish_pass<'a>(
 
 /// Finish Normalize's semantic journal before the unconditional first
 /// peephole pass. Normalize's shape changes do not drive fixed-point
-/// convergence, so consume the revisit request and ignore newly dead functions:
+/// convergence, so consume the change signal and ignore newly dead functions:
 /// pass one runs regardless and consumes both forms of progress.
 pub fn finish_normalize_pass<'a>(program: &Program<'a>, ctx: &mut TraverseCtx<'a>) {
-    let _ = ctx.state.take_revisit_requested();
+    ctx.state.pass_changes.ast_changed = false;
     finish_pass(program, ctx, /* force_liveness_analysis */ true);
     debug_assert_pass_changes_clean(ctx);
 }
 
 /// Run and finish one ordinary peephole pass as a single transaction.
-///
-/// The returned outcome combines AST/fact progress with newly published dead
-/// functions. A revisit request alone does not force liveness recomputation;
-/// reference removal and dropped direct eval continue to gate that analysis.
 pub fn run_peephole_pass<'a>(
     program: &mut Program<'a>,
     ctx: &mut ReusableTraverseCtx<'a>,
     inline_functions: bool,
-    reuse_variables_early: bool,
 ) -> PassOutcome {
     debug_assert_pass_changes_clean(ctx.get_mut());
     #[cfg(debug_assertions)]
     ctx.state_mut().oracle_journal.next_peephole_pass();
     ctx.state_mut().symbols.reset_values();
-    ctx.state_mut().revisit.begin();
+    ctx.state_mut().revisit.begin_pass();
     traverse_mut_with_ctx(&mut PeepholeOptimizations, program, ctx);
 
     let ctx = ctx.get_mut();
+    let mut removed_functions = inline_functions && inline_multi_use_functions(program, ctx);
+    let removed_variables = reuse_variables(program, ctx);
+    let mut needs_another_pass = finish_peephole_pass(program, ctx);
     // Looking for calls takes another walk, so only do it when it is likely to find something, or
     // when this pass would otherwise be the last.
-    let removed_functions = (inline_functions || !ctx.state.is_revisit_requested())
-        && inline_multi_use_functions(program, ctx);
-    // Everything else works better on variables that are only written once.
-    let removed_variables = (reuse_variables_early || !ctx.state.is_revisit_requested())
-        && reuse_variables(program, ctx);
+    if !needs_another_pass && !inline_functions {
+        removed_functions = inline_multi_use_functions(program, ctx);
+        needs_another_pass = removed_functions && finish_peephole_pass(program, ctx);
+    }
+    PassOutcome { needs_another_pass, removed_functions, removed_variables }
+}
+
+/// Flush the changes and return whether another pass is needed to consume them.
+fn finish_peephole_pass<'a>(program: &Program<'a>, ctx: &mut TraverseCtx<'a>) -> bool {
     // Debug-only guard for every binding's reference counts, before the flush
     // (the semantic oracle checks them again after it). With
     // `debug_assert_no_over_prune`, which checks that no reference whose read
@@ -195,28 +197,17 @@ pub fn run_peephole_pass<'a>(
     for symbol_id in ctx.scoping().symbol_ids() {
         ctx.debug_assert_reference_counts_current(symbol_id);
     }
-    let revisit_requested = ctx.state.take_revisit_requested();
+    let ast_changed = std::mem::take(&mut ctx.state.pass_changes.ast_changed);
     let global_change = ctx.state.pass_changes.direct_eval_dropped
         || !ctx.state.pass_changes.removed_declarations.is_empty();
     let newly_dead = finish_pass(program, ctx, /* force_liveness_analysis */ false);
-    if revisit_requested || newly_dead {
-        ctx.state.revisit.finish(
-            ctx.scoping.scoping(),
-            &ctx.state.symbols,
-            global_change || newly_dead,
-        );
-    }
     debug_assert!(
-        !newly_dead || revisit_requested,
+        !newly_dead || ast_changed,
         "ordinary liveness progress must follow a recorded pass change"
     );
     debug_assert_pass_changes_clean(ctx);
-
-    PassOutcome {
-        needs_another_pass: revisit_requested || newly_dead,
-        removed_functions,
-        removed_variables,
-    }
+    let revisit_everything = (ast_changed && global_change) || newly_dead;
+    ctx.state.revisit.finish_pass(ctx.scoping.scoping(), &ctx.state.symbols, revisit_everything)
 }
 
 #[inline]

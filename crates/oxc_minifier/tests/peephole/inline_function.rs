@@ -657,7 +657,7 @@ fn nested_call_conflicts_in_one_pass() {
             let range = {start: read(), end: end()};
             y = make(range.start, range.end, y), x ? error(y) : warn(y);
         }",
-        4,
+        2,
         &options,
     );
     let first_pass = CompressOptions { max_iterations: Some(0), ..options };
@@ -665,9 +665,9 @@ fn nested_call_conflicts_in_one_pass() {
         source,
         "export function run(x, y) {
             {
-                let _0 = x, range = {start: read(), end: end()}, _1 = y,
-                    diag = make(range.start, range.end, _1);
-                _0 ? error(diag) : warn(diag);
+                let range = {start: read(), end: end()};
+                y = make(range.start, range.end, y);
+                x ? error(y) : warn(y);
             }
         }",
         0,
@@ -678,8 +678,8 @@ fn nested_call_conflicts_in_one_pass() {
         export function run(x, y) { report(x, read(), y); }",
         "export function run(x, y) {
             {
-                let _0 = x, data = read(), _1 = y;
-                data && each(data, _1, () => use(_0, data));
+                let _0 = x, data = read();
+                data && each(data, y, () => use(_0, data));
             }
         }",
         0,
@@ -700,9 +700,9 @@ fn nested_call_conflicts_in_one_pass() {
         source,
         "export function run(x, y) {
             {
-                let _0 = x, range = {start: read(), end: end()}, _1 = y;
-                let diag = make(range.start, range.end, _1);
-                _0 ? error(diag) : warn(diag);
+                let range = {start: read(), end: end()};
+                y = make(range.start, range.end, y);
+                x ? error(y) : warn(y);
             }
         }",
         0,

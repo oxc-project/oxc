@@ -120,15 +120,7 @@ impl<'a> Compressor<'a> {
         // unconditionally and consumes any newly dead functions.
         compression_pass::finish_normalize_pass(program, ctx.get_mut());
         loop {
-            // The third pass and later ones change little, so variables can already be reused then.
-            // Waiting for the last one would only add passes.
-            let reuse_variables_early = iteration == 2;
-            let outcome = compression_pass::run_peephole_pass(
-                program,
-                ctx,
-                inline_functions,
-                reuse_variables_early,
-            );
+            let outcome = compression_pass::run_peephole_pass(program, ctx, inline_functions);
             if !outcome.needs_another_pass {
                 break;
             }

@@ -1,4 +1,4 @@
-use oxc_allocator::{ArenaVec, TakeIn};
+use oxc_allocator::{ArenaVec, ReplaceWith, TakeIn};
 use oxc_ast::ast::*;
 
 use oxc_semantic::ScopeFlags;
@@ -60,7 +60,7 @@ impl<'a> PeepholeOptimizations {
             if matches!(&if_stmt.consequent, Statement::ExpressionStatement(_)) {
                 if matches!(alternate, Statement::ExpressionStatement(_)) {
                     // `if (a) b(); else c();` => `a ? b() : c();`
-                    ctx.replace_statement_with(stmt, |stmt, ctx| {
+                    stmt.replace_with(|stmt| {
                         let Statement::IfStatement(if_stmt) = stmt else { unreachable!() };
                         let IfStatement { test, consequent, alternate, span, .. } = if_stmt.unbox();
                         let Statement::ExpressionStatement(a) = consequent else { unreachable!() };
@@ -72,6 +72,7 @@ impl<'a> PeepholeOptimizations {
                         let expr = Self::minimize_conditional(span, test, a, b, ctx);
                         expression_statement(span, expr, ctx)
                     });
+                    ctx.state.record_settled_ast_change();
                     return;
                 }
             } else {
@@ -89,7 +90,7 @@ impl<'a> PeepholeOptimizations {
                 }
             }
         } else if matches!(&if_stmt.consequent, Statement::ExpressionStatement(_)) {
-            ctx.replace_statement_with(stmt, |stmt, ctx| {
+            stmt.replace_with(|stmt| {
                 let Statement::IfStatement(if_stmt) = stmt else { unreachable!() };
                 let IfStatement { test, consequent, span, .. } = if_stmt.unbox();
                 let Statement::ExpressionStatement(b) = consequent else { unreachable!() };
@@ -104,6 +105,7 @@ impl<'a> PeepholeOptimizations {
                 let expr = Self::join_with_left_associative_op(span, op, a, b, ctx);
                 expression_statement(span, expr, ctx)
             });
+            ctx.state.record_settled_ast_change();
             return;
         } else if let Statement::IfStatement(if2_stmt) = &mut if_stmt.consequent
             && if2_stmt.alternate.is_none()

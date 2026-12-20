@@ -18,8 +18,8 @@
 //! ```
 //!
 //! This removes declarations, and a block without lexical declarations can become an expression,
-//! so the peephole passes run again afterwards. It has to come late because they know the value of
-//! a variable only if it is written once.
+//! so the next pass visits the function again. The traversal comes first, because it knows the value
+//! of a variable only if it is written once.
 //!
 //! Two variables can share a binding if neither is written while the other holds a value that is
 //! still needed. JavaScript has no `goto`, so one backward walk over each function finds the
@@ -81,7 +81,6 @@ pub fn reuse_variables<'a>(program: &mut Program<'a>, ctx: &mut TraverseCtx<'a>)
     {
         return false;
     }
-    let has_other_changes = ctx.state.is_revisit_requested();
     let functions = ctx.state.revisit.take_changed_since_reuse();
     let mut finder = LocalVariableFinder {
         uses: IndexVec::from_vec(vec![SymbolUse::None; ctx.scoping().symbols_len()]),
@@ -121,9 +120,8 @@ pub fn reuse_variables<'a>(program: &mut Program<'a>, ctx: &mut TraverseCtx<'a>)
         FunctionFilter::new(plan.functions.iter().copied(), ctx.scoping(), ctx.allocator());
     VariableMerger { plan: &plan, filter, ctx }.visit_program(program);
     ctx.set_current_scope_id(scope_id);
-    if !has_other_changes {
-        // No closure captures these variables.
-        ctx.state.revisit.make_changes_local(&mut ctx.state.symbols);
+    for &scope_id in &plan.functions {
+        ctx.state.revisit.revisit(scope_id);
     }
     true
 }
@@ -1164,12 +1162,10 @@ impl<'a> VisitJsMut<'a> for VariableMerger<'a, '_> {
         if !self.filter.contains(scope_id) {
             return;
         }
-        let outer = self.ctx.set_changed_function(scope_id);
         walk_js_mut::walk_function(self, function, flags);
         if let Some(body) = &mut function.body {
             self.declare_hosts(scope_id, body);
         }
-        self.ctx.set_changed_function(outer);
     }
 
     fn visit_arrow_function_expression(&mut self, arrow: &mut ArrowFunctionExpression<'a>) {
@@ -1177,12 +1173,10 @@ impl<'a> VisitJsMut<'a> for VariableMerger<'a, '_> {
         if !self.filter.contains(scope_id) {
             return;
         }
-        let outer = self.ctx.set_changed_function(scope_id);
         walk_js_mut::walk_arrow_function_expression(self, arrow);
         if let Some(body) = arrow.body.as_function_body_mut() {
             self.declare_hosts(scope_id, body);
         }
-        self.ctx.set_changed_function(outer);
     }
 
     fn visit_statements(&mut self, statements: &mut ArenaVec<'a, Statement<'a>>) {

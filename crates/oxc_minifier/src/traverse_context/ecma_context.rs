@@ -405,6 +405,7 @@ impl<'a> TraverseCtx<'a, MinifierState<'a>> {
     }
 
     pub(crate) fn dissolve_iife_scope(&mut self, scope_id: ScopeId) {
+        self.state.revisit.postpone_reuse(self.state.body_frames.last().scope_id);
         self.scoping
             .scoping_mut()
             .scope_flags_mut(scope_id)
@@ -531,13 +532,6 @@ impl<'a> TraverseCtx<'a, MinifierState<'a>> {
     ) -> Expression<'a> {
         self.mark_assignment_target_read_by(&left, operator);
         Expression::new_assignment_expression(span, operator, left, right, self)
-    }
-
-    /// Attribute the following changes to the function with this scope, so that the next pass can
-    /// skip others. Returns the previous scope, to restore afterwards. Only for walks that are not
-    /// part of the traversal, which keeps track of the function by itself.
-    pub(crate) fn set_changed_function(&mut self, scope_id: ScopeId) -> ScopeId {
-        std::mem::replace(&mut self.state.body_frames.last_mut().scope_id, scope_id)
     }
 
     /// Whether no resolved reference to `symbol_id` is left in the AST,
@@ -786,24 +780,6 @@ impl<'a> TraverseCtx<'a, MinifierState<'a>> {
         self.state.record_ast_change();
     }
 
-    pub(crate) fn replace_expression_with_sequence(
-        &mut self,
-        target: &mut Expression<'a>,
-        span: Span,
-        first: Expression<'a>,
-    ) {
-        target.replace_with(|next| {
-            crate::peephole::PeepholeOptimizations::join_sequence(span, first, next, self)
-        });
-        if self.property_write_side_effects()
-            && self.state.body_frames.last().this_initialized_at.is_none()
-        {
-            self.state.record_local_ast_change();
-        } else {
-            self.notice_change();
-        }
-    }
-
     /// Replace a statement slot. Marks the pass as having mutated the AST.
     ///
     /// Prefer this over a direct `*slot = new;` and [`Self::notice_change`] pair —
@@ -820,7 +796,7 @@ impl<'a> TraverseCtx<'a, MinifierState<'a>> {
     pub fn replace_callee(&mut self, slot: &mut Expression<'a>, new: Expression<'a>) {
         self.dropped_subtree_collector().visit_expression(slot);
         *slot = new;
-        self.state.record_local_ast_change();
+        self.state.record_settled_ast_change();
     }
 
     /// Remove a function declaration that nothing refers to.
@@ -828,7 +804,7 @@ impl<'a> TraverseCtx<'a, MinifierState<'a>> {
     pub fn remove_unused_function(&mut self, slot: &mut Statement<'a>) {
         self.dropped_subtree_collector().visit_statement(slot);
         *slot = Statement::new_empty_statement(SPAN, self);
-        self.state.record_local_ast_change();
+        self.state.record_settled_ast_change();
     }
 
     /// Replace a statement slot without requesting another pass.
@@ -843,6 +819,7 @@ impl<'a> TraverseCtx<'a, MinifierState<'a>> {
     pub fn replace_statement_settled(&mut self, slot: &mut Statement<'a>, new: Statement<'a>) {
         self.dropped_subtree_collector().visit_statement(slot);
         *slot = new;
+        self.state.record_settled_ast_change();
     }
 
     /// Replace a statement slot with a value built from the owned old statement.
@@ -906,6 +883,12 @@ impl<'a> TraverseCtx<'a, MinifierState<'a>> {
         self.state.record_ast_change();
     }
 
+    /// Visit the function that contains `scope_id` again in the next pass, for a change that is not
+    /// where the traversal is.
+    pub fn revisit_function_around(&mut self, scope_id: ScopeId) {
+        self.state.revisit.revisit_function_around(scope_id, self.scoping.scoping());
+    }
+
     /// Mark an expression subtree as about to be dropped (popped from a collection,
     /// taken out of an Option, etc.). Walks the subtree to record dead references
     /// and dropped direct-eval calls into the per-pass `PassChanges` accumulator.
@@ -965,7 +948,7 @@ impl<'a> TraverseCtx<'a, MinifierState<'a>> {
                 self.scoping.scoping_mut().remove_binding(scope_id, id.name);
             }
         }
-        self.state.record_local_ast_change();
+        self.state.record_settled_ast_change();
     }
 
     /// Mark a switch case subtree as about to be dropped. Walks the entire case —

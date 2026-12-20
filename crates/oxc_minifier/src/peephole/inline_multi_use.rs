@@ -751,18 +751,14 @@ impl<'a> VisitJsMut<'a> for CallInliner<'a, '_> {
         if !self.filter.contains(function.scope_id()) {
             return;
         }
-        let outer = self.ctx.set_changed_function(function.scope_id());
         walk_js_mut::walk_function(self, function, flags);
-        self.ctx.set_changed_function(outer);
     }
 
     fn visit_arrow_function_expression(&mut self, arrow: &mut ArrowFunctionExpression<'a>) {
         if !self.filter.contains(arrow.scope_id()) {
             return;
         }
-        let outer = self.ctx.set_changed_function(arrow.scope_id());
         walk_js_mut::walk_arrow_function_expression(self, arrow);
-        self.ctx.set_changed_function(outer);
     }
 
     fn visit_expression(&mut self, expr: &mut Expression<'a>) {
@@ -775,6 +771,7 @@ impl<'a> VisitJsMut<'a> for CallInliner<'a, '_> {
 
         let ctx = &mut *self.ctx;
         ctx.set_current_scope_id(planned.scope_id);
+        ctx.revisit_function_around(planned.scope_id);
         let mut body = function.expression.clone_in(ctx.allocator());
         let mut binder = ClonedReferenceBinder { references: function.references.iter(), ctx };
         binder.visit_expression(&mut body);

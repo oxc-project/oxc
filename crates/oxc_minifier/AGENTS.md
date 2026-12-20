@@ -85,7 +85,9 @@ for the reasoning.
 - **Signal every change.** An in-place edit that keeps all subtrees (an operand
   swap or field flip) must call `ctx.notice_change()`. Without it, the loop can
   stop before the fixed point: optimizations are missed and `--twice` changes the
-  output.
+  output. Only use `record_settled_ast_change` for a change that can't enable
+  another one in code that the pass already left (see
+  [Revisiting function bodies](docs/CORRECTNESS.md#revisiting-function-bodies)).
 - **Drop what you discard, on every path.** Before a subtree is lost outside a
   `replace_*` helper, report it with `ctx.drop_expression`, `drop_statement`,
   `drop_variable_declarator`, `drop_switch_case` or `drop_class_element`. This

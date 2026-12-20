@@ -173,22 +173,32 @@ longer see a function boundary that is absent from the AST.
 
 ### Revisiting function bodies
 
-The first two peephole passes, when needed, run normally. Later passes use
-`src/revisit.rs` to revisit a changed body, its descendants (which can capture
-its bindings), and the path from the root to that body. Sibling bodies can be
-skipped. Changes to a symbol's uses or member-write effects invalidate the
-function that owns the binding. A new call summary invalidates the functions that
-contain the calls.
-A root invalidation, a dropped direct `eval`, a removed redeclaration, or newly
-dead functions force a full pass. Tree shaking always traverses the whole tree.
+The first peephole pass visits everything. Later passes use `src/revisit.rs` to
+visit only the functions that can still change, and the path from the root to
+them:
 
-A change that tells closures nothing new only invalidates the function itself and
-the path to it (`record_local_ast_change`). Joining a preceding expression into a
-sequence is one: the order of the expressions and their references is unchanged,
-and the join introduces no bindings. So are joining declarations, removing a
-declaration that nothing refers to, and variable reuse, which only affects
-variables that no closure captures. Use normal invalidation when a join could
-change the point where `super()` initializes `this`.
+- A function whose code changed (`record_ast_change`, which the `ctx` helpers
+  call). This is the default, because a missed revisit makes the output unstable,
+  while an unnecessary one only takes time.
+- The function that declares a symbol, when the symbol lost a reference. The
+  functions that use it are visited too if the counts crossed a limit that a
+  transform depends on, such as one read left (`ReferenceCounts::limits`).
+- The functions that read a symbol when more is known about its value than in any
+  earlier pass (`ValueKnowledge`), unless they read it after that in the same pass.
+  Knowledge only increases, so this can't go on forever.
+- The callers of a function with a new summary.
+
+A dropped direct `eval`, a removed redeclaration, or newly dead functions force a
+full pass. Tree shaking always traverses the whole tree.
+
+Most changes in the first pass are final. `record_settled_ast_change` is for
+those that can't enable another transform in code that the pass already left, so
+that the next pass can skip the function. Handlers run when the traversal leaves
+a node, so everything around the change still sees it, and symbols are tracked
+separately. `obj["a"]` → `obj.a` and joining declarations are settled. Building a
+new expression inside the result usually isn't, because its own handler doesn't
+run. Joining an assignment to a local into a sequence isn't either, because the
+next pass can collapse it into the read after it.
 
 During a skip, the mutable traversal sees an empty statement list until the
 matching body exit restores it. The scope remains marked for the rest of the

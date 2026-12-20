@@ -37,10 +37,9 @@ struct CompressionConfig {
 /// the same typed helpers as the peephole loop; consumed and reset or resized
 /// by [`crate::compression_pass`] after Normalize and every peephole pass.
 pub struct PassChanges<'a> {
-    /// Whether the completed pass changed facts or AST shape in a way that
-    /// requires another peephole traversal. This signal does not itself force
-    /// liveness analysis; changes to graph inputs gate that work independently.
-    revisit_requested: bool,
+    /// Whether the pass changed the AST. This does not itself force liveness
+    /// analysis; changes to graph inputs gate that work independently.
+    pub(crate) ast_changed: bool,
 
     /// `ReferenceId`s whose AST node has been removed and not re-installed
     /// in any later mutation this pass.
@@ -75,7 +74,7 @@ pub struct PassChanges<'a> {
 impl<'a> PassChanges<'a> {
     pub fn new(references_len: usize, allocator: &'a Allocator) -> Self {
         Self {
-            revisit_requested: false,
+            ast_changed: false,
             removed_references: BitSet::new_in(references_len, allocator),
             direct_eval_dropped: false,
             removed_declarations: FxHashSet::default(),
@@ -276,43 +275,26 @@ impl<'a> MinifierState<'a> {
         matches!(self.config.mode, CompressionMode::TreeShakeOnly)
     }
 
-    /// Request another peephole traversal after the current pass completes.
-    ///
-    /// This is deliberately separate from [`Self::record_ast_change`] for
-    /// future fact-only callers such as #24060. Such a caller may enable more
-    /// transforms without changing the AST, resolved references, or direct-eval
-    /// scope flags.
-    pub(crate) fn request_revisit(&mut self) {
-        self.pass_changes.revisit_requested = true;
-    }
-
-    /// Record an AST change and schedule the traversal needed to consume it.
-    /// Typed mutation helpers use this as their AST-change entry point.
+    /// Record an AST change and visit the function again in the next pass to consume it. Typed
+    /// mutation helpers use this as their AST-change entry point.
     pub(crate) fn record_ast_change(&mut self) {
-        self.revisit.mark(self.body_frames.last().scope_id);
-        self.request_revisit();
+        self.record_settled_ast_change();
+        self.revisit.revisit(self.body_frames.last().scope_id);
     }
 
-    pub(crate) fn is_revisit_requested(&self) -> bool {
-        self.pass_changes.revisit_requested
-    }
-
-    /// Like [`Self::record_ast_change`], for a change that tells closures nothing new, so that the
-    /// next pass can skip them.
-    pub(crate) fn record_local_ast_change(&mut self) {
-        self.revisit.mark_local(self.body_frames.last().scope_id);
-        self.request_revisit();
-    }
-
-    /// Return whether the completed pass requested another traversal, then
-    /// reset the signal for the next pass.
-    pub(crate) fn take_revisit_requested(&mut self) -> bool {
-        std::mem::take(&mut self.pass_changes.revisit_requested)
+    /// Record an AST change that can't make another transform possible in the code that this pass
+    /// already left, so that the next pass doesn't have to visit the function for it.
+    ///
+    /// Everything around the changed node still sees it, because handlers run when the traversal
+    /// leaves a node. [`SymbolState`] tracks symbols that are used less, so that doesn't matter here.
+    pub(crate) fn record_settled_ast_change(&mut self) {
+        self.pass_changes.ast_changed = true;
+        self.revisit.mark_changed(self.body_frames.last().scope_id);
     }
 
     /// Whether every per-pass change has been consumed.
     pub(crate) fn pass_changes_are_clean(&self) -> bool {
-        !self.pass_changes.revisit_requested
+        !self.pass_changes.ast_changed
             && self.pass_changes.removed_references.is_empty()
             && !self.pass_changes.direct_eval_dropped
             && self.pass_changes.removed_declarations.is_empty()

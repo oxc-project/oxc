@@ -206,7 +206,8 @@ mod join_vars {
     fn fold_adjacent_assignment_before_joining_bare_lets() {
         crate::test_smallest(
             "export function f(a, b) { let t; if (a) t = b(); let x; x = 1; return x === 1 ? [t, x] : b(t); }",
-            "export function f(a, b) { let t; return a && (t = b()), [t, 1]; }",
+            // `a` was reused for `x` before the comparison could be folded.
+            "export function f(a, b) { let t; return a && (t = b()), (a = 1) == 1 ? [t, a] : b(t); }",
         );
         // Inlining enabled() exposes the assignment on the next pass.
         crate::test_smallest(

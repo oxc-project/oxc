@@ -30,7 +30,7 @@ impl<'a> PeepholeOptimizations {
                     span, object, property, optional, ctx,
                 )
             });
-            ctx.notice_change();
+            ctx.state.record_settled_ast_change();
             return;
         }
         let v = value;
