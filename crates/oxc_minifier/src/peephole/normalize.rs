@@ -3,7 +3,7 @@ use oxc_allocator::{ArenaVec, ReplaceWith};
 use oxc_ast::ast::*;
 use oxc_ecmascript::{
     GlobalContext,
-    constant_evaluation::{ConstantValue, DetermineValueType, ValueType},
+    constant_evaluation::ConstantValue,
     side_effects::{MayHaveSideEffects, is_pure_global_constructor, is_typed_array_constructor},
 };
 use oxc_semantic::IsGlobalReference;
@@ -453,79 +453,12 @@ impl<'a> Normalize {
             }
             return;
         }
-        // callee is a global reference.
-        let len = new_expr.arguments.len();
-
-        let (zero_arg_throws_error, one_arg_array_throws_error, one_arg_throws_error): (
-            bool,
-            bool,
-            &'static [ValueType],
-        ) = match ident.name.as_str() {
-            "AggregateError" => (
-                true,
-                false,
-                &[
-                    ValueType::Undefined,
-                    ValueType::Null,
-                    ValueType::Number,
-                    ValueType::BigInt,
-                    ValueType::Boolean,
-                    ValueType::Object,
-                ],
-            ),
-            "DataView" => (
-                true,
-                true,
-                &[
-                    ValueType::Undefined,
-                    ValueType::Null,
-                    ValueType::Number,
-                    ValueType::Boolean,
-                    ValueType::BigInt,
-                    ValueType::String,
-                    ValueType::Object,
-                ],
-            ),
-            // `Set` accepts any iterable of values, so a string argument is pure.
-            "Set" => (
-                false,
-                false,
-                &[ValueType::Number, ValueType::Boolean, ValueType::BigInt, ValueType::Object],
-            ),
-            // `Map`/`WeakSet`/`WeakMap` need `[k, v]` entries / object keys, so a string
-            // argument throws (`new Map("ab")` — `"a"` is not an entry; `new WeakSet("a")`
-            // — `"a"` is not an object). Only `null`/`undefined` (empty) and the
-            // array-literal forms handled above are pure for these.
-            "Map" | "WeakSet" | "WeakMap" => (
-                false,
-                false,
-                &[
-                    ValueType::Number,
-                    ValueType::Boolean,
-                    ValueType::BigInt,
-                    ValueType::String,
-                    ValueType::Object,
-                ],
-            ),
-            "Boolean" | "Object" => (false, false, &[]),
-            "ArrayBuffer" | "RegExp" | "Date" | "Number" | "String" | "Error" | "EvalError"
-            | "RangeError" | "ReferenceError" | "SyntaxError" | "TypeError" | "URIError" => {
-                if !Self::can_set_pure(ident, ctx) {
-                    return;
-                }
-                // Preserve ArrayBuffer's conservative flagging: unlike RegExp,
-                // it previously required argument evaluation to be effect-free too.
-                if ident.name == "ArrayBuffer"
-                    && new_expr.arguments.iter().any(|arg| arg.may_have_side_effects(ctx))
-                {
-                    return;
-                }
-                if is_pure_global_constructor(ident.name.as_str(), &new_expr.arguments, ctx) {
-                    new_expr.pure = true;
-                    ctx.notice_change();
-                }
-                return;
-            }
+        if !Self::can_set_pure(ident, ctx) {
+            return;
+        }
+        let name = ident.name.as_str();
+        let args = &new_expr.arguments;
+        let pure = if is_typed_array_constructor(name) {
             // Typed arrays allocate a zeroed buffer and run no user code when the
             // length argument is a non-negative numeric literal: it is either a valid
             // length (pure) or too large, which throws a maximum-length `RangeError`
@@ -538,84 +471,13 @@ impl<'a> Normalize {
             // `0`-literal forms (the latter folded to 0-arg by
             // `substitute_typed_array_constructor`) are both covered, so the result is
             // idempotent regardless of fold order.
-            name if is_typed_array_constructor(name) => {
-                let safe_length = new_expr.arguments.is_empty()
-                    || (new_expr.arguments.len() == 1
-                        && matches!(
-                            new_expr.arguments[0].as_expression(),
-                            Some(Expression::NumericLiteral(lit)) if lit.value >= 0.0
-                        ));
-                if safe_length && Self::can_set_pure(ident, ctx) {
-                    new_expr.pure = true;
-                    ctx.notice_change();
-                }
-                return;
-            }
-            _ => return,
+            args.is_empty()
+                || matches!(args.as_slice(), [Argument::NumericLiteral(lit)] if lit.value >= 0.0)
+        } else {
+            is_pure_global_constructor(name, args, ctx)
+                && (name != "ArrayBuffer" || !args.iter().any(|arg| arg.may_have_side_effects(ctx)))
         };
-
-        if !Self::can_set_pure(ident, ctx) {
-            return;
-        }
-
-        if match len {
-            0 if !zero_arg_throws_error => true,
-            1 => match new_expr.arguments[0].as_expression() {
-                Some(Expression::ArrayExpression(array_expr)) => {
-                    if one_arg_array_throws_error {
-                        false
-                    } else if array_expr.elements.is_empty() {
-                        true
-                    } else {
-                        // A non-empty array literal is iterated via the built-in
-                        // array iterator (side-effect-free; element side effects are
-                        // preserved when the call is dropped). Only `Set`/`Map` accept
-                        // arbitrary entries: `Set` takes any values; `Map` requires
-                        // every entry to be an array literal (`new Map([1])` throws —
-                        // `1` is not iterable). `WeakSet`/`WeakMap` are excluded —
-                        // their keys must be objects, so `new WeakSet([1])` /
-                        // `new WeakMap([[1, 2]])` throw.
-                        match ident.name.as_str() {
-                            "Set" => true,
-                            "Map" => array_expr
-                                .elements
-                                .iter()
-                                .all(|el| matches!(el, ArrayExpressionElement::ArrayExpression(_))),
-                            _ => false,
-                        }
-                    }
-                }
-                Some(Expression::StringLiteral(str_lit)) => {
-                    // A string is an iterable of its characters. For constructors that
-                    // don't list `String` as throwing (e.g. `Set`, `AggregateError`,
-                    // `Number`) it is pure. `Map`/`WeakSet`/`WeakMap` list `String`
-                    // because their entries must be `[k, v]` pairs / object keys, so a
-                    // non-empty string throws -- but an empty string yields no entries
-                    // and is still pure. (`DataView` also lists `String` and throws even
-                    // on the empty string, as it needs an `ArrayBuffer`.)
-                    if one_arg_throws_error.contains(&ValueType::String) {
-                        str_lit.value.is_empty()
-                            && matches!(ident.name.as_str(), "Map" | "WeakSet" | "WeakMap")
-                    } else {
-                        true
-                    }
-                }
-                Some(e) => {
-                    if matches!(e, Expression::NewExpression(_)) {
-                        is_pure_global_constructor(ident.name.as_str(), &new_expr.arguments, ctx)
-                    } else {
-                        let value_type = e.value_type(&ctx);
-                        if value_type.is_undetermined() {
-                            false
-                        } else {
-                            !one_arg_throws_error.contains(&value_type)
-                        }
-                    }
-                }
-                _ => false,
-            },
-            _ => false,
-        } {
+        if pure {
             new_expr.pure = true;
             ctx.notice_change();
         }

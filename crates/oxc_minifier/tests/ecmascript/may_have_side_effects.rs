@@ -1188,6 +1188,9 @@ fn test_known_global_property_deep() {
 #[test]
 fn test_new_expressions() {
     test("new AggregateError", true);
+    test("new AggregateError([])", false);
+    test("new AggregateError('errors')", false);
+    test("new AggregateError(new Date())", true);
     test("new DataView", true);
     test("new DataView(new ArrayBuffer(8))", false);
     test("new DataView(new ArrayBuffer(-1))", true);
@@ -1296,9 +1299,11 @@ fn test_new_expressions() {
     test("new Error({})", false); // ToPrimitive returns string, safe
     test("new Error('msg', {get cause() { throw 1 }})", true);
 
-    // Collection constructors iterate their argument via Symbol.iterator,
-    // so they are only pure with no args, null, undefined, or array literals.
-    // null/undefined — pure
+    test("new Set('ab')", false);
+    test("new Map('')", false);
+    test("new Map('ab')", true);
+    test("new Set(new Date())", true);
+    test("new Map(new Set([1]))", true);
     test("new Set(null)", false);
     test("new Map(null)", false);
     test("new WeakSet(null)", false);
