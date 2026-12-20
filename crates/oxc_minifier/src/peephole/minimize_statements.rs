@@ -827,11 +827,12 @@ impl<'a> PeepholeOptimizations {
         }
     }
 
-    /// Check if a switch case can be inlined by verifying:
-    /// - The test expression has no side effects
-    /// - All statements can be safely inlined (no unlabeled breaks)
-    pub fn can_switch_case_be_inlined(case: &SwitchCase<'a>) -> bool {
-        if !case.test.as_ref().is_none_or(Expression::is_literal) {
+    fn can_switch_case_be_inlined(case: &SwitchCase<'a>) -> bool {
+        // The `if` test runs outside the switch scope, so it must not depend on
+        // bindings declared in the case body, as in `case x: let x;`.
+        if case.test.as_ref().is_some_and(|test| !test.is_literal())
+            && case.consequent.iter().any(Self::statement_cares_about_scope)
+        {
             return false;
         }
 
