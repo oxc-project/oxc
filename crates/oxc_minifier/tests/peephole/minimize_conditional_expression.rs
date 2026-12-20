@@ -108,6 +108,28 @@ fn minimize_conditional_exprs() {
 }
 
 #[test]
+fn merge_conditional_new_expressions() {
+    test(
+        "function f(x, y) { return x ? new y(1) : new y(2) }",
+        "function f(x, y) { return new y(x ? 1 : 2) }",
+    );
+    test("v = (x, y) => x ? new y(a, c) : new y(b, c)", "v = (x, y) => new y(x ? a : b, c)");
+    test("v = (x, y) => x ? new y(...a) : new y(...b)", "v = (x, y) => new y(...x ? a : b)");
+    test_smallest(
+        "export function f(x, y) { const z = x ? /* @__PURE__ */ new y(1) : new y(2) }",
+        "export function f(x, y) { new y(x ? 1 : 2) }",
+    );
+
+    test_same("v = (x, y) => x ? new y(1) : y(2)");
+    test_same("v = (x, y, z) => x ? new y(1) : new z(2)");
+    test_same("v = (x, y) => x ? new y(1) : new y(2, a)");
+    test_same("v = (x, y) => x ? new y(1, a) : new y(2, b)");
+    test_same("v = (x, y) => x ? new y(...a) : new y(b)");
+    test_same("v = (x, y) => x() ? new y(1) : new y(2)");
+    test_same("v = (x, y) => x ? new y.C(1) : new y.C(2)");
+}
+
+#[test]
 fn merge_no_inline_calls() {
     test_smallest(
         "function f(x) { return x } export function run(flag) { return flag ? /* @__NOINLINE__ */ f(1) : /* @__NOINLINE__ */ f(2) }",

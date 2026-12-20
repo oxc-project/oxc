@@ -195,58 +195,45 @@ impl<'a> PeepholeOptimizations {
         }
 
         // `a ? b(c, d) : b(e, d)` -> `b(a ? c : e, d)`
-        if let (Expression::CallExpression(consequent), Expression::CallExpression(alternate)) =
-            (&mut expr.consequent, &mut expr.alternate)
-        {
-            let no_inline = ctx.state.is_no_inline(consequent.span);
-            if no_inline != ctx.state.is_no_inline(alternate.span) {
-                return None;
-            }
-            // `a ? b() : b()` is handled later
-            if !consequent.arguments.is_empty()
-                && consequent.arguments.len() == alternate.arguments.len()
-                && !expr.test.may_have_side_effects(ctx)
-                && !consequent.callee.may_have_side_effects(ctx)
-                && ctx.expr_eq(&consequent.callee, &alternate.callee)
-                && let [first, rest @ ..] = consequent.arguments.as_mut_slice()
-                && let [other, tail @ ..] = alternate.arguments.as_mut_slice()
-                && first.is_spread() == other.is_spread()
-                && rest.iter().zip(tail).all(|(left, right)| left.content_eq(right))
-            {
-                let test = expr.test.take_in(ctx);
-                let replacement = match (first, other) {
-                    // `a ? b(...c) : b(...e)` -> `b(...a ? c : e)`
-                    (Argument::SpreadElement(left), Argument::SpreadElement(right)) => {
-                        let conditional = Expression::new_conditional_expression(
-                            test.span(),
-                            test,
-                            left.argument.take_in(ctx),
-                            right.argument.take_in(ctx),
-                            ctx,
-                        );
-                        Argument::new_spread_element(expr.span, conditional, ctx)
-                    }
-                    (left, right) => Self::minimize_conditional(
-                        test.span(),
-                        test,
-                        left.to_expression_mut().take_in(ctx),
-                        right.to_expression_mut().take_in(ctx),
-                        ctx,
-                    )
-                    .into(),
-                };
-                let call_span = if no_inline { consequent.span } else { expr.span };
-                let mut args = consequent.arguments.take_in(ctx);
-                args[0] = replacement;
-                return Some(Expression::new_call_expression(
-                    call_span,
-                    consequent.callee.take_in(ctx),
-                    None,
-                    args,
-                    false,
+        // `a ? new b(c, d) : new b(e, d)` -> `new b(a ? c : e, d)`
+        match (&mut expr.consequent, &mut expr.alternate) {
+            (Expression::CallExpression(a), Expression::CallExpression(b)) => {
+                let no_inline = ctx.state.is_no_inline(a.span);
+                if no_inline != ctx.state.is_no_inline(b.span) {
+                    return None;
+                }
+                let (a, b) = (a.as_mut(), b.as_mut());
+                if Self::merge_conditional_arguments(
+                    &mut expr.test,
+                    &a.callee,
+                    &b.callee,
+                    &mut a.arguments,
+                    &mut b.arguments,
                     ctx,
-                ));
+                ) {
+                    if !no_inline {
+                        a.span = expr.span;
+                    }
+                    a.pure &= b.pure;
+                    return Some(expr.consequent.take_in(ctx));
+                }
             }
+            (Expression::NewExpression(a), Expression::NewExpression(b)) => {
+                let (a, b) = (a.as_mut(), b.as_mut());
+                if Self::merge_conditional_arguments(
+                    &mut expr.test,
+                    &a.callee,
+                    &b.callee,
+                    &mut a.arguments,
+                    &mut b.arguments,
+                    ctx,
+                ) {
+                    a.span = expr.span;
+                    a.pure &= b.pure;
+                    return Some(expr.consequent.take_in(ctx));
+                }
+            }
+            _ => {}
         }
 
         // Not part of esbuild
@@ -313,6 +300,47 @@ impl<'a> PeepholeOptimizations {
         }
 
         None
+    }
+
+    fn merge_conditional_arguments(
+        test: &mut Expression<'a>,
+        callee: &Expression<'a>,
+        other_callee: &Expression<'a>,
+        args: &mut [Argument<'a>],
+        other_args: &mut [Argument<'a>],
+        ctx: &mut TraverseCtx<'a>,
+    ) -> bool {
+        let ([first, rest @ ..], [other, tail @ ..]) = (args, other_args) else {
+            return false;
+        };
+        // Moving the test into the first argument evaluates the callee before the test.
+        if rest.len() != tail.len()
+            || first.is_spread() != other.is_spread()
+            || test.may_have_side_effects(ctx)
+            || callee.may_have_side_effects(ctx)
+            || !ctx.expr_eq(callee, other_callee)
+            || !rest.iter().zip(tail).all(|(left, right)| left.content_eq(right))
+        {
+            return false;
+        }
+
+        let (left, right) = match (first, other) {
+            // `a ? b(...c) : b(...e)` -> `b(...a ? c : e)`
+            (Argument::SpreadElement(left), Argument::SpreadElement(right)) => {
+                (&mut left.argument, &mut right.argument)
+            }
+            (left, right) => (left.to_expression_mut(), right.to_expression_mut()),
+        };
+        ctx.replace_expression_with(left, |left, ctx| {
+            Self::minimize_conditional(
+                test.span(),
+                test.take_in(ctx),
+                left,
+                right.take_in(ctx),
+                ctx,
+            )
+        });
+        true
     }
 
     fn fold_constant_branches(
