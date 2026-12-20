@@ -278,6 +278,14 @@ fn test_remove_empty_static_block() {
 fn keep_module_syntax() {
     test_same("throw foo; export let bar");
     test_same("throw foo; export default bar");
+
+    // Without the declarations, `export { ... }` is a syntax error.
+    test_same("throw foo; let a = b(), { c } = d; export { a, c };");
+    test_same("throw foo; class A {} export { A as B };");
+    test_unused(
+        "throw foo; const a = b(), c = d(); class A {} var e = f(); export { c, e };",
+        "throw foo; const c = d(); export { c, e }; var e;",
+    );
 }
 
 #[test]

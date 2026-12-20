@@ -113,13 +113,11 @@ impl<'a> PeepholeOptimizations {
         let mut is_control_flow_dead = false;
         let mut keep_var = KeepVar::new();
         let mut identity_drops = 0u32;
-        // An export can name a declaration that is never reached.
-        let is_module_root = ctx.source_type().is_module() && ctx.parent().is_program();
         while let Some(stmt) = old_stmts.next() {
             if is_control_flow_dead
                 && !stmt.is_module_declaration()
                 && !matches!(stmt.as_declaration(), Some(Declaration::FunctionDeclaration(_)))
-                && (!is_module_root || !Self::statement_cares_about_scope(&stmt))
+                && !Self::declares_lexical_export(&stmt, ctx)
             {
                 // Harvest any `var` bindings so they re-emit at the end of
                 // the block (see `keep_var.get_variable_declaration_statement`
@@ -1649,6 +1647,26 @@ impl<'a> PeepholeOptimizations {
                 });
             }
         }
+    }
+
+    /// Whether a separate `export { a }` names something that this statement declares. Such a name
+    /// must be declared even if the module never gets there. `var`s are kept by [`KeepVar`].
+    fn declares_lexical_export(stmt: &Statement<'a>, ctx: &TraverseCtx<'a>) -> bool {
+        if !ctx.source_type().is_module() {
+            return false;
+        }
+        let mut is_export = false;
+        let mut visit = |id: &BindingIdentifier<'a>| {
+            is_export |= ctx.state.symbols.is_implicitly_observable(id.symbol_id());
+        };
+        match stmt {
+            Statement::VariableDeclaration(declaration) if declaration.kind.is_lexical() => {
+                declaration.bound_names(&mut visit);
+            }
+            Statement::ClassDeclaration(class) => class.bound_names(&mut visit),
+            _ => {}
+        }
+        is_export
     }
 
     /// `statementCaresAboutScope`: <https://github.com/evanw/esbuild/blob/v0.24.2/internal/js_parser/js_parser.go#L9754-L9768>
