@@ -767,6 +767,18 @@ impl<'a> PeepholeOptimizations {
         Some(parameter_scope)
     }
 
+    /// Whether an expression that replaces a pure call can still be dropped, if it gets the same
+    /// annotation from [`Self::mark_pure`].
+    pub(super) fn can_stay_pure(expr: &Expression<'a>, ctx: &TraverseCtx<'a>) -> bool {
+        let (callee, arguments) = match expr {
+            Expression::CallExpression(call) => (&call.callee, &call.arguments),
+            Expression::NewExpression(new) => (&new.callee, &new.arguments),
+            _ => return !expr.may_have_side_effects(ctx),
+        };
+        !callee.may_have_side_effects(ctx)
+            && !arguments.iter().any(|argument| argument.may_have_side_effects(ctx))
+    }
+
     /// Make the call that replaces another one pure if that was, together with its comment.
     pub(super) fn mark_pure(expr: &mut Expression<'a>, node_id: NodeId) {
         match expr {

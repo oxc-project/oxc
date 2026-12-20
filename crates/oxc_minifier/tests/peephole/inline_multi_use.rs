@@ -195,15 +195,12 @@ fn keep_when_a_late_binding_would_move_across_a_suspension() {
 }
 
 #[test]
-fn keep_side_effects_of_arguments_to_pure_calls() {
-    test_smallest(
-        "function run(x) { return x.run() }
+fn keep_pure_calls_droppable() {
+    // The call would lose its annotation, or take the side effects of the argument with it.
+    test_same_smallest(
+        "function run(x) { return x.run(); }
         export function g() {
-            const debug = isDebug(), a = /* @__PURE__ */ run(first()), b = /* @__PURE__ */ run(second());
-            debug && use(a, b);
-        }",
-        "export function g() {
-            let debug = isDebug(), a = first().run(), b = second().run();
+            let debug = isDebug(), a = /* @__PURE__ */ run(first()), b = /* @__PURE__ */ run(second());
             debug && use(a, b);
         }",
     );
@@ -211,7 +208,24 @@ fn keep_side_effects_of_arguments_to_pure_calls() {
         "/* @__NO_SIDE_EFFECTS__ */ function run(x) { return x.run() }
         const no = () => !1;
         export function g() { const a = run(first()), b = run(second()); no() && use(a, b), no() && use(b) }",
-        "export function g() { first().run(), second().run() }",
+        "export function g() { first(), second() }",
+    );
+    // Converting `source` to a string could run code, so a bundler would keep the whole `RegExp`.
+    test_same_smallest(
+        "/* @__NO_SIDE_EFFECTS__ */
+        function anchor(source) { return RegExp(`^${source}$`); }
+        export function patterns(date, time) {
+            return [/* @__PURE__ */ anchor(date), /* @__PURE__ */ anchor(time)];
+        }",
+    );
+    test_smallest(
+        "import { Box } from 'box';
+        /* @__NO_SIDE_EFFECTS__ */ function box(value) { return new Box(value, 1) }
+        export function boxes(a, b) { return [box(a), box(b)] }",
+        "import { Box } from 'box';
+        export function boxes(a, b) {
+            return [/* @__PURE__ */ new Box(a, 1), /* @__PURE__ */ new Box(b, 1)];
+        }",
     );
 }
 

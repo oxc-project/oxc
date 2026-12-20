@@ -428,6 +428,7 @@ struct FunctionCall {
     function: usize,
     scope_id: ScopeId,
     is_discarded: bool,
+    is_pure: bool,
     /// Where its arguments are in [`FunctionCalls::arguments`].
     arguments: Range<usize>,
 }
@@ -485,6 +486,7 @@ impl<'a> CallFinder<'a, '_> {
                 function,
                 scope_id,
                 is_discarded: position == Position::Discarded,
+                is_pure: call.pure,
                 arguments: start..self.calls.arguments.len(),
             });
         }
@@ -602,8 +604,6 @@ struct PlannedCall<'a> {
     function: usize,
     scope_id: ScopeId,
     is_discarded: bool,
-    /// Every argument can be dropped with the call if its result is unused.
-    is_droppable: bool,
     reads: ArenaVec<'a, u32>,
 }
 
@@ -638,6 +638,16 @@ fn plan_calls<'a>(
         let Some(function) = &functions[index] else { continue };
         // Any other reference would keep the declaration.
         if ctx.state.symbols.usage(symbol_id).live_references() != calls.len() {
+            continue;
+        }
+        // Bundlers rely on the annotation of a pure call to drop it.
+        if calls.iter().any(|call| {
+            call.is_pure
+                && (arguments[call.arguments.clone()]
+                    .iter()
+                    .any(|argument| argument.has_side_effects())
+                    || !PeepholeOptimizations::can_stay_pure(&function.expression, ctx))
+        }) {
             continue;
         }
         // The copied body must not contain a call that this round removes.
@@ -686,9 +696,7 @@ fn plan_calls<'a>(
         used_by_inlined.extend(function.symbols());
         planned.extend(calls.iter().zip(reads).map(|(call, reads)| {
             let &FunctionCall { reference_id, function, scope_id, is_discarded, .. } = call;
-            let arguments = &arguments[call.arguments.clone()];
-            let is_droppable = !arguments.iter().any(|argument| argument.has_side_effects());
-            let planned = PlannedCall { function, scope_id, is_discarded, is_droppable, reads };
+            let planned = PlannedCall { function, scope_id, is_discarded, reads };
             (reference_id, planned)
         }));
     }
@@ -778,9 +786,7 @@ impl<'a> VisitJsMut<'a> for CallInliner<'a, '_> {
             &mut body,
             ctx,
         );
-        // Keep a call that was known to be pure removable. The callee is removed with it, so no
-        // side effect may have moved there.
-        if call.pure && planned.is_droppable {
+        if call.pure {
             PeepholeOptimizations::mark_pure(&mut body, call.node_id());
         }
         if !function.returns_value && !planned.is_discarded {
