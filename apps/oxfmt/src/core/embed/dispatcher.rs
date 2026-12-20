@@ -20,7 +20,7 @@ use oxc_formatter_css::{CssEmbeddedIn, CssFormatOptions, CssVariant};
 use oxc_formatter_graphql::GraphqlFormatOptions;
 use oxc_formatter_htmlish::{
     AstroExpressionPosition, CssInHtmlStyleAttribute, HtmlishEmbeddedIn, HtmlishFormatOptions,
-    HtmlishVariant, JsInAngularTemplate, JsInAstroExpression, JsInHtmlEventHandler,
+    HtmlishVariant, JsAsModule, JsInAngularTemplate, JsInAstroExpression, JsInHtmlEventHandler,
     JsInVueTemplate,
 };
 use oxc_formatter_json::{JsonFormatOptions, JsonVariant};
@@ -273,6 +273,9 @@ pub fn build_dispatcher(
             Route::Native(language) => {
                 Ok(format_native(&language, || match language {
                     NativeLanguage::Js(source_type) => {
+                        // "js", "ts" and "tsx" fall back to a script where no `import` / `export` says module
+                        let source_type = source_type
+                            .with_module(request.parent_context_as::<JsAsModule>().is_some());
                         let (root, embedded_in) = js_root_of(&request);
                         // A block's program may hold imports to sort
                         let options = if matches!(

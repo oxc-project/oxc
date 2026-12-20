@@ -20,7 +20,7 @@ pub use crate::{
         WhitespaceSensitivity,
     },
     print::{
-        AstroExpressionPosition, CssInHtmlStyleAttribute, JsInAngularTemplate, JsInAstroExpression,
-        JsInHtmlEventHandler, JsInVueTemplate,
+        AstroExpressionPosition, CssInHtmlStyleAttribute, JsAsModule, JsInAngularTemplate,
+        JsInAstroExpression, JsInHtmlEventHandler, JsInVueTemplate,
     },
 };

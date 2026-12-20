@@ -27,7 +27,7 @@ mod vue;
 
 pub use angular::JsInAngularTemplate;
 pub use astro::{AstroExpressionPosition, JsInAstroExpression};
-pub use embed::{CssInHtmlStyleAttribute, JsInHtmlEventHandler};
+pub use embed::{CssInHtmlStyleAttribute, JsAsModule, JsInHtmlEventHandler};
 pub use vue::JsInVueTemplate;
 
 use block::write_block;

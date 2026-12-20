@@ -1,6 +1,8 @@
 //! Astro's own syntax: the frontmatter, and `{expr}` in text and attribute values,
 //! whose JS goes to the session's dispatcher with its markup formatted first (`JsInAstroExpression`).
 
+use std::any::Any;
+
 use oxc_allocator::{ArenaVec, StringBuilder};
 use oxc_diagnostics::OxcDiagnostic;
 use oxc_formatter_core::{
@@ -21,8 +23,8 @@ use oxc_htmlish_parser::{Span, js};
 pub(super) mod jsx;
 
 use super::{
-    HtmlishFormatter, attribute::write_tailwind_classes, children::write_children, format_ir,
-    format_with, write_child,
+    HtmlishFormatter, attribute::write_tailwind_classes, children::write_children,
+    embed::JsAsModule, format_ir, format_with, write_child,
 };
 use crate::tree::Tree;
 
@@ -196,7 +198,9 @@ pub fn write_frontmatter<'a>(
             return;
         }
         // As written where JS cannot parse it: its fences bound it
-        if let Ok(Some(ir)) = dispatch_js(code, None, None, &[source_run(0, frontmatter.code)], f) {
+        if let Ok(Some(ir)) =
+            dispatch_js(code, &JsAsModule, None, &[source_run(0, frontmatter.code)], f)
+        {
             write!(f, ["---", hard_line_break(), format_ir(ir), hard_line_break(), "---"]);
             return;
         }
@@ -324,16 +328,16 @@ impl<'a> JsText<'a> {
             masked: masked.into_arena_slice(),
             parts: parts.into_arena_slice(),
         };
-        dispatch_js(code.into_str(), Some(&part), Some(preformatted), runs, f)
+        dispatch_js(code.into_str(), &part, Some(preformatted), runs, f)
     }
 }
 
 /// Dispatches `text`, Astro's JS (the host's own language: formatted under `embeddedLanguageFormatting: off` too),
-/// its markup in `preformatted` ([`JsText`]); `Ok(None)` with no dispatcher.
+/// an expression's (`JsInAstroExpression`) or the frontmatter's (`JsAsModule`), its markup in `preformatted` ([`JsText`]); `Ok(None)` with no dispatcher.
 /// `Err` where JS cannot parse it, its labels mapped to the file through `runs` (htmlish's AGENTS.md "Embedded languages", rule 2).
 pub fn dispatch_js<'a>(
     text: &'a str,
-    part: Option<&JsInAstroExpression>,
+    parent_context: &dyn Any,
     preformatted: Option<Preformatted<'a>>,
     runs: &[SourceRun],
     f: &HtmlishFormatter<'_, 'a>,
@@ -342,7 +346,7 @@ pub fn dispatch_js<'a>(
         language: "tsx",
         text,
         input_kind: InputKind::Fragment,
-        parent_context: part.map(|part| part as &dyn std::any::Any),
+        parent_context: Some(parent_context),
         preformatted,
         host_language: true,
     };
@@ -474,7 +478,7 @@ fn format_expression<'a>(
     let mut chunks = t.chunks(id).peekable();
     // No markup: the code as written, no copy
     if chunks.peek().is_none() {
-        return dispatch_js(code.slice(source), Some(&part), None, &[source_run(0, code)], f);
+        return dispatch_js(code.slice(source), &part, None, &[source_run(0, code)], f);
     }
     let mut js = JsText::new(source, f.allocator());
     let mut at = code.start;

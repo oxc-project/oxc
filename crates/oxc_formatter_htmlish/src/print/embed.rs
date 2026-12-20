@@ -33,6 +33,12 @@ pub struct CssInHtmlStyleAttribute;
 /// The host translates it into JS's `JsRoot::Program`, which lays out the value.
 pub struct JsInHtmlEventHandler;
 
+/// Parent→child context for JS its reader runs as an ES module: a module `<script>`'s body, and Astro's frontmatter.
+///
+/// The host parses it as a module, its layout a `<script>` body's.
+/// A classic script reads it otherwise: a line break ends `await` (ASI), and `<!--` starts a comment.
+pub struct JsAsModule;
+
 /// The event handler attributes, sorted (Prettier's `@prettier/html-event-attributes` 0.0.2).
 const EVENT_HANDLERS: [&str; 90] = [
     "onabort",
@@ -216,7 +222,11 @@ pub fn embedded_content<'a>(
     // a Markdown body's HTML fences do not: a known limit, three embeddings deep
     let embedded_in =
         f.context().embedded_in().filter(|e| language == "html" && e.placeholder.is_some());
-    let context = embedded_in.as_ref().map(|e| e as &dyn Any);
+    let context = if is_module_script(t, id) {
+        Some(&JsAsModule as &dyn Any)
+    } else {
+        embedded_in.as_ref().map(|e| e as &dyn Any)
+    };
     let ir = dispatch_fragment_ir(f, language, value, context)?;
     let ir = format_ir(if t.tag(id) == "script" { escape_script_end(ir, value, f) } else { ir });
     // The body is dedented above, so the newlines in its texts resume where it prints (a `prettier-ignore`d table)
@@ -296,6 +306,26 @@ pub fn content_language<'a>(t: &'a Tree<'a>, id: NodeId) -> Option<&'a str> {
         return (!src || t.rules().reads_script_src_body).then_some(t.rules().js_script_language);
     }
     if src { None } else { language }
+}
+
+/// Element `id` is a `<script>` its reader runs as an ES module: one of `type="module"`,
+/// a Vue `<script>` block (`@vue/compiler-sfc` parses it with `sourceType: 'module'`),
+/// and an Astro `<script>` Astro processes, bundled as one (`DialectRules::processes_scripts`).
+fn is_module_script(t: &Tree<'_>, id: NodeId) -> bool {
+    if t.tag(id) != "script" {
+        return false;
+    }
+    if t.attribute_value(id, "type") == Some("module") || t.is_sfc_block(id) {
+        return true;
+    }
+    t.rules().processes_scripts
+        && t.element(id).is_some_and(|el| {
+            el.attributes
+                .iter()
+                .all(|attribute| t.attribute_is(attribute.name.slice(t.source()), "src"))
+        })
+        && std::iter::successors(t[id].parent, |&p| t[p].parent)
+            .all(|p| !matches!(t.tag(p), "svg" | "noscript" | "template"))
 }
 
 /// The language a `<script type>` names.
