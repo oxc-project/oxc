@@ -1496,7 +1496,7 @@ fn test_fold_useless_string_addition() {
     fold("typeof foo + []", "typeof foo");
     fold("[] + typeof foo", "typeof foo");
     fold("(foo ? 'a' : 'b') + ''", "foo ? 'a' : 'b'");
-    fold_same("typeof foo - ''");
+    fold("typeof foo - ''", "+typeof foo");
 }
 
 #[test]
@@ -2112,6 +2112,11 @@ fn test_fold_numeric_identity() {
     fold("a * 1", "+a");
     fold("1 * a", "+a");
     fold("a / 1", "+a");
+    fold("a * '1'", "+a");
+    fold("'1' * f()", "+f()");
+    fold("(a << 2) * '1.0'", "a << 2");
+    fold("a / '1'", "+a");
+    fold("a - '0'", "+a");
     fold("a.b - 0", "+a.b");
     fold("f() * 1", "+f()");
     fold("-a - 0", "+-a");
@@ -2145,11 +2150,13 @@ fn test_fold_numeric_identity() {
     fold("x = delete (Number.MAX_VALUE - 0)", "x = !0");
     // `n - -0` is `+0` for `n === -0`, and `+` may concatenate.
     fold_same("a - -0");
+    fold_same("a - '-0'");
     fold_same("(a * 2) - -0");
     fold_same("a + 0");
     fold_same("(a * 2) + 0");
     // Not the identity element.
     fold_same("a * -1");
+    fold_same("a * '0.9999999999999999'");
     fold_same("1 / a");
     fold_same("0 - a");
     // `BigInt` operands throw; leave them alone.
