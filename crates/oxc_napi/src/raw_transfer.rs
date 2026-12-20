@@ -111,15 +111,14 @@ const _: () = {
 ///
 /// # Ownership
 ///
-/// A buffer's block can have 2 owners at once (see docs on [ownership of fixed-size blocks]).
-/// A [`RawTransferBuffer`] is always one of them.
+/// A buffer's block can have multiple owners at once (see docs on [ownership of fixed-size blocks]).
+/// A [`RawTransferBuffer`] holds one of those ownerships:
 ///
-/// - [`from_napi_value`] acquires an ownership of the block. The `ArrayBuffer` created by [`create_buffer`]
-///   is the other owner. It returns an error if the block already has 2 owners - i.e. the buffer is already
-///   being used on Rust side (e.g. by an async task which is parsing into it).
-/// - [`RawTransferBuffer::acquire`] acquires an ownership of an [`Allocator`]'s block. The [`Allocator`]
-///   is the other owner. It returns `None` if the block already has 2 owners - e.g. the buffer has already
-///   been sent to JS, and JS still holds it.
+/// - [`from_napi_value`] acquires exclusive 2nd ownership (`1 -> 2`) of a JS-created block.
+///   The `ArrayBuffer` created by [`create_buffer`] is the other owner. It returns an error if the block
+///   already has `>= 2` owners (i.e. the buffer is already being mutated on Rust side, e.g. by an async task).
+/// - [`RawTransferBuffer::acquire`] acquires an additional shared ownership (`+1`) of a Rust [`Allocator`]'s
+///   block so one or more JS isolates can wrap it as external `ArrayBuffer`s simultaneously.
 /// - Dropping a [`RawTransferBuffer`] releases its ownership.
 /// - [`RawTransferBuffer::into_allocator`] transfers the ownership to an [`Allocator`],
 ///   which releases it when it's dropped.
@@ -127,11 +126,11 @@ const _: () = {
 ///   which releases it when it's garbage collected.
 ///
 /// So the block is not freed while a [`RawTransferBuffer`], or an [`Allocator`] created from one, exists,
-/// even if the `ArrayBuffer` is garbage collected in the meantime. A function which returns an `AsyncTask`
+/// even if any JS `ArrayBuffer`s are garbage collected in the meantime. A function which returns an `AsyncTask`
 /// can store the [`RawTransferBuffer`] in the task, and the block stays alive until the task is dropped.
 ///
-/// For a buffer received from JS, the other owner is the JS `ArrayBuffer`, which never allocates in the block.
-/// So the ownership also ensures that only one [`RawTransferBuffer`] or [`Allocator`] uses the block at a time.
+/// For a buffer received from JS via [`from_napi_value`], the exclusive `1 -> 2` check ensures that only one
+/// [`RawTransferBuffer`] or [`Allocator`] mutates the block at a time.
 ///
 /// # Why not NAPI-RS's `ArrayBuffer` or `Uint8Array`?
 ///
@@ -161,31 +160,27 @@ pub struct RawTransferBuffer {
 }
 
 impl RawTransferBuffer {
-    /// Acquire an ownership of the block of a fixed-size [`Allocator`], to send the block to JS.
+    /// Acquire a shared ownership of the block of a fixed-size [`Allocator`], to send the block to JS.
     ///
-    /// Returns `None` if the block already has 2 owners (e.g. the block has already been sent to JS,
-    /// and JS still holds it).
+    /// Multiple JS isolates (e.g. `worker_threads`) may hold external `ArrayBuffer`s wrapping the same block
+    /// simultaneously; each call increments the block's shared reference count by 1.
     ///
     /// # SAFETY
     ///
     /// - `allocator` must have been created with [`Allocator::new_fixed_size`]
     ///   or [`Allocator::from_fixed_size_block`].
     /// - The returned [`RawTransferBuffer`] must not be converted into an [`Allocator`]
-    ///   with [`RawTransferBuffer::into_allocator`]. The block's other owner is `allocator`,
-    ///   and 2 [`Allocator`]s must not use the same block at once.
-    pub unsafe fn acquire(allocator: &Allocator) -> Option<Self> {
+    ///   with [`RawTransferBuffer::into_allocator`]. The block is already owned by `allocator`
+    ///   (and potentially JS `ArrayBuffer`s), and 2 [`Allocator`]s must not use the same block at once.
+    pub unsafe fn acquire(allocator: &Allocator) -> Self {
         // SAFETY: Caller guarantees `allocator` was created with `Allocator::new_fixed_size`
-        // or `Allocator::from_fixed_size_block`
+        // or `Allocator::from_fixed_size_block`.
         let ptr = unsafe { allocator.fixed_size_block_ptr() };
 
-        // SAFETY: `ptr` is start of the block of an `Allocator` created with `Allocator::new_fixed_size`
-        // (`Allocator::from_fixed_size_block` also requires its block to be created that way).
-        // The block is not freed while `allocator` exists, and `allocator` is borrowed for this whole call.
-        let acquired = unsafe { Allocator::acquire_fixed_size(ptr) };
+        // SAFETY: `ptr` is start of the block of `allocator`, which is borrowed and alive for this whole call.
+        unsafe { Allocator::acquire_fixed_size_shared(ptr) };
 
-        // Use `then`, not `then_some`, so the `RawTransferBuffer` is only created if the ownership was acquired.
-        // Otherwise it'd be dropped, and release an ownership which it does not hold.
-        acquired.then(|| Self { ptr })
+        Self { ptr }
     }
 
     /// Convert this [`RawTransferBuffer`] into an [`Allocator`] which uses the buffer's block.
@@ -271,13 +266,13 @@ impl FromNapiValue for RawTransferBuffer {
         // We checked above that its length is `BLOCK_SIZE`, so it isn't empty.
         let ptr = unsafe { NonNull::new_unchecked(data_ptr) }.cast::<u8>();
 
-        // Acquire an ownership of the block.
-        // If the block already has 2 owners, the buffer is already being used on Rust side.
+        // Acquire exclusive Rust-side ownership (`1 -> 2`) of the JS-created block.
+        // If the block already has `>= 2` owners, the buffer is already being mutated on Rust side.
         // SAFETY: JS is required to pass a buffer created by `create_buffer` (see "Invariants" above),
         // so it's the block of an `Allocator` created with `Allocator::new_fixed_size`.
         // The `ArrayBuffer` owns the block, and it's alive while this function runs,
         // so the block is not freed while this function runs.
-        let acquired = unsafe { Allocator::acquire_fixed_size(ptr) };
+        let acquired = unsafe { Allocator::try_acquire_fixed_size_exclusive(ptr) };
         if !acquired {
             return Err(napi::Error::from_reason(
                 "Buffer is already being used by another raw transfer call",
