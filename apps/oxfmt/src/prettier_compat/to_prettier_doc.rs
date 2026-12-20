@@ -442,10 +442,27 @@ fn convert_elements(
                 current_children_mut(&mut stack)?.push(doc);
                 printer.line = LineState::Content;
             }
-            FormatElement::TailwindClass(index) => {
+            FormatElement::TailwindClass { index, wrap: false } => {
                 printer.flush_pending_space(&mut stack)?;
                 if let Some(class) = state.sorted_tailwind_classes.get(*index) {
                     concat_string(current_children_mut(&mut stack)?, class);
+                }
+                printer.line = LineState::Content;
+            }
+            FormatElement::TailwindClass { index, wrap: true } => {
+                printer.flush_pending_space(&mut stack)?;
+                if let Some(classes) = state.sorted_tailwind_classes.get(*index) {
+                    // A `fill` of the classes separated by `line`, as the printer packs them.
+                    // NOTE: Prettier's `fill` doesn't measure what follows the last class (the delimiter, a `,`), as the printer does.
+                    let mut parts = Vec::new();
+                    for class in classes.split_ascii_whitespace() {
+                        if !parts.is_empty() {
+                            parts.push(json!({ "type": "line" }));
+                        }
+                        parts.push(Value::String(class.to_string()));
+                    }
+                    current_children_mut(&mut stack)?
+                        .push(json!({ "type": "fill", "parts": parts }));
                 }
                 printer.line = LineState::Content;
             }

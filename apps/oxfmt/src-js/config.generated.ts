@@ -70,6 +70,7 @@ export type SortPackageJsonUserConfig = boolean | SortPackageJsonConfig;
 export type SortTailwindcssUserConfig = boolean | SortTailwindcssConfig;
 export type SvelteUserConfig = boolean | SvelteConfig;
 export type TrailingCommaConfig = "all" | "es5" | "none";
+export type WrapClassNamesUserConfig = boolean | WrapClassNamesConfig;
 
 /**
  * Configuration options for Oxfmt.
@@ -354,6 +355,41 @@ export interface Oxfmtrc {
    * - Default: `false`
    */
   vueIndentScriptAndStyle?: boolean;
+  /**
+   * Wrap long class strings across multiple lines to fit the print width.
+   *
+   * Inspired by [prettier-plugin-classnames](https://github.com/ony3000/prettier-plugin-classnames):
+   * when a class string (a JSX `class`/`className` attribute, or a string or
+   * template argument of a configured function/tag) exceeds the print width,
+   * its classes wrap onto continuation lines, one indentation level deeper
+   * than the code the string sits in (in a ternary, than its branch).
+   *
+   * Works independently of `sortTailwindcss`; when both are enabled,
+   * classes are sorted first and then wrapped.
+   *
+   * In expression positions a plain string (e.g. `clsx("...")`) becomes a
+   * backtick template when — and only when — it has to wrap; a template
+   * stays a template.
+   * JSX attribute values wrap in place (their strings may contain literal
+   * newlines; see `syntaxTransformation`) and tagged templates keep their backticks.
+   * Strings covered by `sortTailwindcss.preserveWhitespace` are not wrapped.
+   *
+   * NOTE: Wrapping puts a newline inside the class string. In React projects
+   * using the React Compiler, that can cause hydration mismatches; see
+   * `wrapClassNames.syntaxTransformation`.
+   *
+   * Not compatible with the plugin's output: indentation, when a string counts
+   * as fitting, and boundary spaces follow this formatter's own rules; object
+   * keys are not wrapped, and in a template literal with `${...}` only the
+   * classes between the expressions wrap.
+   *
+   * Pass `true` or an object to enable with defaults, or omit/set `false` to disable.
+   *
+   * - Languages: JS, JSX, TS, TSX, including a Vue `<script>`, Astro frontmatter and a Markdown code fence;
+   * not Vue/Astro template expressions or an HTML `class` attribute
+   * - Default: Disabled
+   */
+  wrapClassNames?: WrapClassNamesUserConfig;
   [k: string]: unknown;
 }
 export interface OxfmtAssociationConfig {
@@ -745,6 +781,41 @@ export interface FormatConfig {
    * - Default: `false`
    */
   vueIndentScriptAndStyle?: boolean;
+  /**
+   * Wrap long class strings across multiple lines to fit the print width.
+   *
+   * Inspired by [prettier-plugin-classnames](https://github.com/ony3000/prettier-plugin-classnames):
+   * when a class string (a JSX `class`/`className` attribute, or a string or
+   * template argument of a configured function/tag) exceeds the print width,
+   * its classes wrap onto continuation lines, one indentation level deeper
+   * than the code the string sits in (in a ternary, than its branch).
+   *
+   * Works independently of `sortTailwindcss`; when both are enabled,
+   * classes are sorted first and then wrapped.
+   *
+   * In expression positions a plain string (e.g. `clsx("...")`) becomes a
+   * backtick template when — and only when — it has to wrap; a template
+   * stays a template.
+   * JSX attribute values wrap in place (their strings may contain literal
+   * newlines; see `syntaxTransformation`) and tagged templates keep their backticks.
+   * Strings covered by `sortTailwindcss.preserveWhitespace` are not wrapped.
+   *
+   * NOTE: Wrapping puts a newline inside the class string. In React projects
+   * using the React Compiler, that can cause hydration mismatches; see
+   * `wrapClassNames.syntaxTransformation`.
+   *
+   * Not compatible with the plugin's output: indentation, when a string counts
+   * as fitting, and boundary spaces follow this formatter's own rules; object
+   * keys are not wrapped, and in a template literal with `${...}` only the
+   * classes between the expressions wrap.
+   *
+   * Pass `true` or an object to enable with defaults, or omit/set `false` to disable.
+   *
+   * - Languages: JS, JSX, TS, TSX, including a Vue `<script>`, Astro frontmatter and a Markdown code fence;
+   * not Vue/Astro template expressions or an HTML `class` attribute
+   * - Default: Disabled
+   */
+  wrapClassNames?: WrapClassNamesUserConfig;
   [k: string]: unknown;
 }
 export interface SortImportsConfig {
@@ -987,5 +1058,43 @@ export interface SvelteConfig {
    * - Default: `"options-scripts-markup-styles"`
    */
   sortOrder?: string;
+  [k: string]: unknown;
+}
+export interface WrapClassNamesConfig {
+  /**
+   * List of additional attributes to wrap beyond `class` and `className` (exact match).
+   *
+   * NOTE: Regex patterns are not yet supported.
+   *
+   * - Default: `[]`
+   * - Example: `["myClassProp"]`
+   */
+  attributes?: string[];
+  /**
+   * List of function/tag names whose string and template arguments contain class strings (exact match).
+   *
+   * NOTE: Regex patterns are not yet supported.
+   *
+   * NOTE: Unlike the plugin, `classNames` is not supported out of the box; list it here to wrap it.
+   *
+   * - Default: `[]`
+   * - Example: `["clsx", "cn", "tw"]`
+   */
+  functions?: string[];
+  /**
+   * Turn a JSX attribute string that wraps into an expression:
+   * `class="..."` becomes `` class={`...`} ``.
+   *
+   * The transformation is one-way: the expression is not turned back into a
+   * string when the class names fit on one line again.
+   *
+   * Enable this for React projects that run the React Compiler: Babel collapses
+   * the wrap newline inside a JSX attribute string while SWC keeps it, so the
+   * server and client builds disagree and hydration fails
+   * (facebook/react#35481). Both keep a template literal unchanged.
+   *
+   * - Default: `false`
+   */
+  syntaxTransformation?: boolean;
   [k: string]: unknown;
 }

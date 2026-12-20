@@ -20,7 +20,7 @@ use crate::{
     },
     utils::{
         expression::as_call_expression_without_chain_wrappers,
-        tailwindcss::tailwind_context_for_jsx_attribute,
+        tailwindcss::{class_attribute_context, is_wrap_convertible_string_container},
     },
     write,
 };
@@ -180,10 +180,13 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, JSXExpressionContainer<'a>> {
             }
         } else {
             // JSXAttributeValue
-            let should_inline = self
-                .expression
-                .as_expression()
-                .is_some_and(|expression| container_inlines(expression, false, self.span.end, f));
+            let should_inline = self.expression.as_expression().is_some_and(|expression| {
+                container_inlines(expression, false, self.span.end, f)
+                    // A wrap-convertible class string prints as a template when it wraps,
+                    // so it hugs the braces like one (a string has no comment inside)
+                    || (is_wrap_convertible_string_container(self, f)
+                        && !f.comments().has_comment_in_range(self.span.start, self.span.end))
+            });
 
             if should_inline {
                 write!(f, ["{", self.expression(), line_suffix_boundary(), "}"]);
@@ -312,21 +315,21 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, JSXAttribute<'a>> {
         write!(f, self.name());
 
         if let Some(value) = &self.value() {
-            let tailwind_ctx_to_push = match self.parent() {
-                AstNodes::JSXOpeningElement(element) => {
-                    tailwind_context_for_jsx_attribute(self, &element.name, f)
+            let class_ctx_to_push = match self.parent() {
+                AstNodes::JSXOpeningElement(element) if f.context().has_class_features() => {
+                    class_attribute_context(self, &element.name, f)
                 }
                 _ => None,
             };
 
-            if let Some(ctx) = tailwind_ctx_to_push {
-                f.context_mut().push_tailwind_context(ctx);
+            if let Some(ctx) = class_ctx_to_push {
+                f.context_mut().push_class_context(ctx);
             }
 
             write!(f, ["=", value]);
 
-            if tailwind_ctx_to_push.is_some() {
-                f.context_mut().pop_tailwind_context();
+            if class_ctx_to_push.is_some() {
+                f.context_mut().pop_class_context();
             }
         }
     }

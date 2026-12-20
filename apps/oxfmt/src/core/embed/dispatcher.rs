@@ -142,6 +142,7 @@ impl ResolvedDispatchConfig {
                     &self.config,
                     self.validated.core,
                     self.validated.sort_imports.clone(),
+                    self.validated.wrap_class_names.clone(),
                 )
             })
             .clone()
@@ -149,9 +150,11 @@ impl ResolvedDispatchConfig {
 
     /// Cloned once per fragment, so the import sorting options are left out:
     /// a fragment has no import, and they are the costly part to clone.
+    /// Class wrapping is left out too: a fragment (a Vue `:class` binding, a `{{ }}`) sits in its host's markup,
+    /// whose own layout it is printed in; a `Bare` program (a Vue `<script>`, a code fence) takes the file's options and wraps.
     pub fn js_fragment_options(&self) -> JsFormatOptions {
         self.js_fragment
-            .get_or_init(|| to_oxc_formatter(&self.config, self.validated.core, None))
+            .get_or_init(|| to_oxc_formatter(&self.config, self.validated.core, None, None))
             .clone()
     }
 
@@ -597,7 +600,11 @@ mod tests {
     fn dispatch_config() -> Arc<ResolvedDispatchConfig> {
         Arc::new(ResolvedDispatchConfig::new(
             Arc::new(FormatConfig::default()),
-            Arc::new(ValidatedOptions { core: CoreFormatOptions::default(), sort_imports: None }),
+            Arc::new(ValidatedOptions {
+                core: CoreFormatOptions::default(),
+                sort_imports: None,
+                wrap_class_names: None,
+            }),
         ))
     }
 

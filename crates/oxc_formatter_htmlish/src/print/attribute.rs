@@ -313,7 +313,7 @@ pub(super) fn write_tailwind_classes<'a>(
     }
     let index = f.session().add_tailwind_class(value.to_string());
     write!(f, text(quote));
-    f.write_element(FormatElement::TailwindClass(index));
+    f.write_element(FormatElement::tailwind_class(index));
     write!(f, text(quote));
     // The sorted classes are no text here: a line break the sorter keeps breaks the tag as one in a value does
     if f.options().sort_tailwindcss.as_ref().is_some_and(|tw| tw.preserve_whitespace)

@@ -6,12 +6,11 @@ use oxc_syntax::identifier::is_identifier_name_patched;
 use crate::{
     Format,
     ast_nodes::{AstNode, AstNodeKind, AstNodes},
-    formatter::{JsFormatter, JsFormatterExt as _, TailwindContextEntry},
+    formatter::{ClassContext, JsFormatter, JsFormatterExt as _},
     utils::{
         string::{FormatLiteralStringToken, StringLiteralParentKind},
         tailwindcss::{
-            tailwind_context_for_class_list, tailwind_single_class_key,
-            write_tailwind_string_literal,
+            class_context_for_class_list, tailwind_single_class_key, write_class_string_literal,
         },
     },
     write,
@@ -30,7 +29,7 @@ pub fn format_property_key<'a>(
         let text = match string_key_text(string, f) {
             Ok(text) => text,
             Err(ctx) => {
-                write_tailwind_string_literal(string, ctx, f);
+                write_class_string_literal(string, ctx, f);
                 return;
             }
         };
@@ -68,7 +67,7 @@ pub fn write_member_name<'a>(
                 write!(f, format);
                 format.width()
             }
-            Err(ctx) => write_tailwind_string_literal(string, ctx, f),
+            Err(ctx) => write_class_string_literal(string, ctx, f),
         };
         string.format_trailing_comments(f);
         width
@@ -80,14 +79,18 @@ pub fn write_member_name<'a>(
 }
 
 /// Returns the text a string key is printed from as a plain key, quotes included,
-/// or the Tailwind context to sort it in.
+/// or the class context to sort it in.
 /// - A key printed as a single class is a plain key with it (see [`tailwind_single_class_key`])
 fn string_key_text<'a>(
     string: &StringLiteral<'_>,
     f: &JsFormatter<'_, 'a>,
-) -> Result<&'a str, TailwindContextEntry> {
+) -> Result<&'a str, ClassContext> {
     let text = f.source_text().text_for(string);
-    let Some(ctx) = tailwind_context_for_class_list(string, f) else {
+    // A key is never a class position for wrapping (see `narrow_class_context`), only sorting applies
+    let Some(ctx) = class_context_for_class_list(string, f)
+        .map(ClassContext::without_wrap)
+        .filter(|ctx| ctx.is_active())
+    else {
         return Ok(text);
     };
     let class = tailwind_single_class_key(string, ctx, f).ok_or(ctx)?;

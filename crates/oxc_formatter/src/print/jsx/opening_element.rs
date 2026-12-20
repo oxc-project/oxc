@@ -4,8 +4,7 @@ use oxc_ast::ast::{JSXAttributeItem, JSXAttributeValue, JSXElementName, JSXOpeni
 use oxc_span::GetSpan;
 
 use crate::{
-    ast_nodes::AstNode, formatter::prelude::*,
-    utils::tailwindcss::tailwind_context_for_jsx_attribute, write,
+    ast_nodes::AstNode, formatter::prelude::*, utils::tailwindcss::class_attribute_context, write,
 };
 
 pub struct FormatOpeningElement<'a, 'b> {
@@ -49,6 +48,7 @@ impl<'a, 'b> FormatOpeningElement<'a, 'b> {
             && !name_has_comment
             && !last_attribute_has_comment
             && string_literal_attribute_has_line_break(&attributes[0], &self.name, f) == Some(false)
+            && !wraps_class_names(&attributes[0], &self.name, f)
         {
             OpeningElementLayout::SingleStringAttribute
         } else {
@@ -77,9 +77,35 @@ fn string_literal_attribute_has_line_break(
         return Some(false);
     }
 
-    let collapses_whitespace = tailwind_context_for_jsx_attribute(attr, element, f)
-        .is_some_and(|ctx| !ctx.preserve_whitespace);
+    let collapses_whitespace =
+        class_attribute_context(attr, element, f).is_some_and(|ctx| !ctx.preserve_whitespace);
     Some(!collapses_whitespace)
+}
+
+/// Whether `wrap_class_names` wraps this attribute's string literal value, holding more than one class:
+/// it takes the default layout, which breaks the attributes onto their own lines before the classes wrap,
+/// whatever form the value has (`syntaxTransformation` turns it into `` {`...`} ``)
+fn wraps_class_names(
+    attribute: &JSXAttributeItem<'_>,
+    element: &JSXElementName<'_>,
+    f: &JsFormatter<'_, '_>,
+) -> bool {
+    // With wrapping off, the cheapest check already decides it.
+    if f.options().wrap_class_names.is_none() {
+        return false;
+    }
+    let JSXAttributeItem::Attribute(attr) = attribute else {
+        return false;
+    };
+    let Some(JSXAttributeValue::StringLiteral(string)) = &attr.value else {
+        return false;
+    };
+    class_attribute_context(attr, element, f)
+        .is_some_and(|ctx| ctx.wrap && !ctx.preserve_whitespace)
+        && string
+            .value
+            .as_str()
+            .is_some_and(|value| value.split_ascii_whitespace().nth(1).is_some())
 }
 
 impl<'a> Format<'a, JsFormatContext<'a>> for FormatOpeningElement<'a, '_> {

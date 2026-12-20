@@ -5,7 +5,7 @@ mod markdown;
 
 use oxc_allocator::{Allocator, ArenaStringBuilder, ArenaVec};
 use oxc_ast::ast::*;
-use oxc_formatter_core::{FormatElement, NextText, map_text_in_ir};
+use oxc_formatter_core::{FormatElement, NextText, for_each_class_index_in_ir, map_text_in_ir};
 use oxc_span::GetSpan;
 
 use crate::{
@@ -305,11 +305,40 @@ fn escape_text_in_ir<'a>(
 ) -> ArenaVec<'a, FormatElement<'a>> {
     let allocator = f.allocator();
     let indent_width = f.options().indent_width;
+    escape_class_strings_in_ir(&ir, f, &escape);
     map_text_in_ir(ir, allocator, &mut |text, next, out| {
         let Some(text) = escape(text, next, allocator) else { return false };
         out.push(FormatElement::text(text, indent_width));
         true
     })
+}
+
+/// Escapes the class strings an embedded IR refers to by index (Tailwind sorting, `wrapClassNames`),
+/// which are the session's, not the IR's: `map_text_in_ir` never sees them.
+/// Each once, though both forms of a convertible class string refer to the same one;
+/// nothing prints right after one as far as its escape can tell ([`NextText::end`]).
+pub(super) fn escape_class_strings_in_ir<'a>(
+    ir: &[FormatElement<'a>],
+    f: &JsFormatter<'_, 'a>,
+    escape: &impl Fn(&'a str, NextText<'_, 'a>, &'a Allocator) -> Option<&'a str>,
+) {
+    // With no class string registered (both class features off, or no class in the run), skip the walk
+    if !f.session().has_tailwind_classes() {
+        return;
+    }
+    let mut indices = Vec::new();
+    for_each_class_index_in_ir(ir, &mut |index| indices.push(index));
+    if indices.is_empty() {
+        return;
+    }
+    indices.sort_unstable();
+    indices.dedup();
+    let allocator = f.allocator();
+    for index in indices {
+        f.session().map_tailwind_class(index, |class| {
+            escape(allocator.alloc_str(class), NextText::end(), allocator).map(str::to_string)
+        });
+    }
 }
 
 /// Escape characters that would break template literal syntax,

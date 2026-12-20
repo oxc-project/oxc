@@ -4,7 +4,7 @@
 //! A fits measurement skips a group with a summary in O(1) instead of walking its elements.
 //!
 //! A group has a summary only if its effect is the same wherever it is measured:
-//! no line that breaks when flat, no multiline text, no line suffix (boundary), no Tailwind class,
+//! no line that breaks when flat, no multiline text, no line suffix (boundary), no Tailwind class (wrapped or not),
 //! no conditional content reading another group's mode or ending in another slice than it starts,
 //! no host/prefix tags, no first text without width.
 //! A tag whose effect outlives the group gives no summary either:
@@ -471,7 +471,7 @@ impl<'a> Analyzer<'a> {
                 FormatElement::ExpandParent => return Walk::Expands,
                 // A placeholder never reaches the printer: the normal path asserts it
                 FormatElement::LineSuffixBoundary
-                | FormatElement::TailwindClass(_)
+                | FormatElement::TailwindClass { .. }
                 | FormatElement::EmbedPlaceholder(_) => {
                     flat.0 |= UNKNOWN;
                 }

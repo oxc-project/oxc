@@ -15,9 +15,7 @@ use oxc_syntax::{
 use crate::{
     ExpressionLayout, ExpressionRoot, JsEmbeddedIn, JsRoot,
     ast_nodes::{AstNode, AstNodes},
-    formatter::{
-        JsFormatContext, JsFormatter, TailwindContextEntry, comments::gap_segments, prelude::*,
-    },
+    formatter::{ClassContext, JsFormatContext, JsFormatter, comments::gap_segments, prelude::*},
     utils::expression::ExpressionLeftSide,
     write,
 };
@@ -185,9 +183,9 @@ pub(super) fn write_expression<'a>(
         .sort_tailwindcss
         .as_ref()
         .filter(|_| root.tailwind_classes)
-        .map(|options| TailwindContextEntry::new(options.preserve_whitespace));
+        .and_then(|options| ClassContext::new(Some(options), false));
     if let Some(context) = tailwind {
-        f.context_mut().push_tailwind_context(context);
+        f.context_mut().push_class_context(context);
     }
     let hugs = match (root.layout, expression.as_ref()) {
         (ExpressionLayout::JsxContainer { child }, expression) => {
@@ -201,7 +199,7 @@ pub(super) fn write_expression<'a>(
     };
     write_in_layout(&expression, suffix, root.layout, hugs, ends_in_line_comment, f);
     if tailwind.is_some() {
-        f.context_mut().pop_tailwind_context();
+        f.context_mut().pop_class_context();
     }
 }
 

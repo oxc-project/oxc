@@ -221,6 +221,15 @@
       "description": "Whether or not to indent the code inside `<script>` and `<style>` tags in Vue files.\n\n- Languages: Vue\n- Default: `false`",
       "type": "boolean",
       "markdownDescription": "Whether or not to indent the code inside `<script>` and `<style>` tags in Vue files.\n\n- Languages: Vue\n- Default: `false`"
+    },
+    "wrapClassNames": {
+      "description": "Wrap long class strings across multiple lines to fit the print width.\n\nInspired by [prettier-plugin-classnames](https://github.com/ony3000/prettier-plugin-classnames):\nwhen a class string (a JSX `class`/`className` attribute, or a string or\ntemplate argument of a configured function/tag) exceeds the print width,\nits classes wrap onto continuation lines, one indentation level deeper\nthan the code the string sits in (in a ternary, than its branch).\n\nWorks independently of `sortTailwindcss`; when both are enabled,\nclasses are sorted first and then wrapped.\n\nIn expression positions a plain string (e.g. `clsx(\"...\")`) becomes a\nbacktick template when — and only when — it has to wrap; a template\nstays a template.\nJSX attribute values wrap in place (their strings may contain literal\nnewlines; see `syntaxTransformation`) and tagged templates keep their backticks.\nStrings covered by `sortTailwindcss.preserveWhitespace` are not wrapped.\n\nNOTE: Wrapping puts a newline inside the class string. In React projects\nusing the React Compiler, that can cause hydration mismatches; see\n`wrapClassNames.syntaxTransformation`.\n\nNot compatible with the plugin's output: indentation, when a string counts\nas fitting, and boundary spaces follow this formatter's own rules; object\nkeys are not wrapped, and in a template literal with `${...}` only the\nclasses between the expressions wrap.\n\nPass `true` or an object to enable with defaults, or omit/set `false` to disable.\n\n- Languages: JS, JSX, TS, TSX, including a Vue `<script>`, Astro frontmatter and a Markdown code fence;\nnot Vue/Astro template expressions or an HTML `class` attribute\n- Default: Disabled",
+      "allOf": [
+        {
+          "$ref": "#/definitions/WrapClassNamesUserConfig"
+        }
+      ],
+      "markdownDescription": "Wrap long class strings across multiple lines to fit the print width.\n\nInspired by [prettier-plugin-classnames](https://github.com/ony3000/prettier-plugin-classnames):\nwhen a class string (a JSX `class`/`className` attribute, or a string or\ntemplate argument of a configured function/tag) exceeds the print width,\nits classes wrap onto continuation lines, one indentation level deeper\nthan the code the string sits in (in a ternary, than its branch).\n\nWorks independently of `sortTailwindcss`; when both are enabled,\nclasses are sorted first and then wrapped.\n\nIn expression positions a plain string (e.g. `clsx(\"...\")`) becomes a\nbacktick template when — and only when — it has to wrap; a template\nstays a template.\nJSX attribute values wrap in place (their strings may contain literal\nnewlines; see `syntaxTransformation`) and tagged templates keep their backticks.\nStrings covered by `sortTailwindcss.preserveWhitespace` are not wrapped.\n\nNOTE: Wrapping puts a newline inside the class string. In React projects\nusing the React Compiler, that can cause hydration mismatches; see\n`wrapClassNames.syntaxTransformation`.\n\nNot compatible with the plugin's output: indentation, when a string counts\nas fitting, and boundary spaces follow this formatter's own rules; object\nkeys are not wrapped, and in a template literal with `${...}` only the\nclasses between the expressions wrap.\n\nPass `true` or an object to enable with defaults, or omit/set `false` to disable.\n\n- Languages: JS, JSX, TS, TSX, including a Vue `<script>`, Astro frontmatter and a Markdown code fence;\nnot Vue/Astro template expressions or an HTML `class` attribute\n- Default: Disabled"
     }
   },
   "allowComments": true,
@@ -551,6 +560,15 @@
           "description": "Whether or not to indent the code inside `<script>` and `<style>` tags in Vue files.\n\n- Languages: Vue\n- Default: `false`",
           "type": "boolean",
           "markdownDescription": "Whether or not to indent the code inside `<script>` and `<style>` tags in Vue files.\n\n- Languages: Vue\n- Default: `false`"
+        },
+        "wrapClassNames": {
+          "description": "Wrap long class strings across multiple lines to fit the print width.\n\nInspired by [prettier-plugin-classnames](https://github.com/ony3000/prettier-plugin-classnames):\nwhen a class string (a JSX `class`/`className` attribute, or a string or\ntemplate argument of a configured function/tag) exceeds the print width,\nits classes wrap onto continuation lines, one indentation level deeper\nthan the code the string sits in (in a ternary, than its branch).\n\nWorks independently of `sortTailwindcss`; when both are enabled,\nclasses are sorted first and then wrapped.\n\nIn expression positions a plain string (e.g. `clsx(\"...\")`) becomes a\nbacktick template when — and only when — it has to wrap; a template\nstays a template.\nJSX attribute values wrap in place (their strings may contain literal\nnewlines; see `syntaxTransformation`) and tagged templates keep their backticks.\nStrings covered by `sortTailwindcss.preserveWhitespace` are not wrapped.\n\nNOTE: Wrapping puts a newline inside the class string. In React projects\nusing the React Compiler, that can cause hydration mismatches; see\n`wrapClassNames.syntaxTransformation`.\n\nNot compatible with the plugin's output: indentation, when a string counts\nas fitting, and boundary spaces follow this formatter's own rules; object\nkeys are not wrapped, and in a template literal with `${...}` only the\nclasses between the expressions wrap.\n\nPass `true` or an object to enable with defaults, or omit/set `false` to disable.\n\n- Languages: JS, JSX, TS, TSX, including a Vue `<script>`, Astro frontmatter and a Markdown code fence;\nnot Vue/Astro template expressions or an HTML `class` attribute\n- Default: Disabled",
+          "allOf": [
+            {
+              "$ref": "#/definitions/WrapClassNamesUserConfig"
+            }
+          ],
+          "markdownDescription": "Wrap long class strings across multiple lines to fit the print width.\n\nInspired by [prettier-plugin-classnames](https://github.com/ony3000/prettier-plugin-classnames):\nwhen a class string (a JSX `class`/`className` attribute, or a string or\ntemplate argument of a configured function/tag) exceeds the print width,\nits classes wrap onto continuation lines, one indentation level deeper\nthan the code the string sits in (in a ternary, than its branch).\n\nWorks independently of `sortTailwindcss`; when both are enabled,\nclasses are sorted first and then wrapped.\n\nIn expression positions a plain string (e.g. `clsx(\"...\")`) becomes a\nbacktick template when — and only when — it has to wrap; a template\nstays a template.\nJSX attribute values wrap in place (their strings may contain literal\nnewlines; see `syntaxTransformation`) and tagged templates keep their backticks.\nStrings covered by `sortTailwindcss.preserveWhitespace` are not wrapped.\n\nNOTE: Wrapping puts a newline inside the class string. In React projects\nusing the React Compiler, that can cause hydration mismatches; see\n`wrapClassNames.syntaxTransformation`.\n\nNot compatible with the plugin's output: indentation, when a string counts\nas fitting, and boundary spaces follow this formatter's own rules; object\nkeys are not wrapped, and in a template literal with `${...}` only the\nclasses between the expressions wrap.\n\nPass `true` or an object to enable with defaults, or omit/set `false` to disable.\n\n- Languages: JS, JSX, TS, TSX, including a Vue `<script>`, Astro frontmatter and a Markdown code fence;\nnot Vue/Astro template expressions or an HTML `class` attribute\n- Default: Disabled"
         }
       }
     },
@@ -1041,6 +1059,42 @@
         "all",
         "es5",
         "none"
+      ]
+    },
+    "WrapClassNamesConfig": {
+      "type": "object",
+      "properties": {
+        "attributes": {
+          "description": "List of additional attributes to wrap beyond `class` and `className` (exact match).\n\nNOTE: Regex patterns are not yet supported.\n\n- Default: `[]`\n- Example: `[\"myClassProp\"]`",
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "markdownDescription": "List of additional attributes to wrap beyond `class` and `className` (exact match).\n\nNOTE: Regex patterns are not yet supported.\n\n- Default: `[]`\n- Example: `[\"myClassProp\"]`"
+        },
+        "functions": {
+          "description": "List of function/tag names whose string and template arguments contain class strings (exact match).\n\nNOTE: Regex patterns are not yet supported.\n\nNOTE: Unlike the plugin, `classNames` is not supported out of the box; list it here to wrap it.\n\n- Default: `[]`\n- Example: `[\"clsx\", \"cn\", \"tw\"]`",
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "markdownDescription": "List of function/tag names whose string and template arguments contain class strings (exact match).\n\nNOTE: Regex patterns are not yet supported.\n\nNOTE: Unlike the plugin, `classNames` is not supported out of the box; list it here to wrap it.\n\n- Default: `[]`\n- Example: `[\"clsx\", \"cn\", \"tw\"]`"
+        },
+        "syntaxTransformation": {
+          "description": "Turn a JSX attribute string that wraps into an expression:\n`class=\"...\"` becomes `` class={`...`} ``.\n\nThe transformation is one-way: the expression is not turned back into a\nstring when the class names fit on one line again.\n\nEnable this for React projects that run the React Compiler: Babel collapses\nthe wrap newline inside a JSX attribute string while SWC keeps it, so the\nserver and client builds disagree and hydration fails\n(facebook/react#35481). Both keep a template literal unchanged.\n\n- Default: `false`",
+          "type": "boolean",
+          "markdownDescription": "Turn a JSX attribute string that wraps into an expression:\n`class=\"...\"` becomes `` class={`...`} ``.\n\nThe transformation is one-way: the expression is not turned back into a\nstring when the class names fit on one line again.\n\nEnable this for React projects that run the React Compiler: Babel collapses\nthe wrap newline inside a JSX attribute string while SWC keeps it, so the\nserver and client builds disagree and hydration fails\n(facebook/react#35481). Both keep a template literal unchanged.\n\n- Default: `false`"
+        }
+      }
+    },
+    "WrapClassNamesUserConfig": {
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "$ref": "#/definitions/WrapClassNamesConfig"
+        }
       ]
     }
   },
