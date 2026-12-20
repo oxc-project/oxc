@@ -58,7 +58,7 @@ use oxc_ast::{StaticPropertyName, ast::*};
 use oxc_ast_visit::VisitJs;
 use oxc_semantic::{ReferenceFlags, ScopeFlags, ScopeId, SymbolFlags};
 use oxc_span::{GetSpan, SPAN};
-use oxc_str::{Ident, static_ident};
+use oxc_str::{Ident, JSStr, static_ident};
 use oxc_syntax::{
     identifier::{is_identifier_name, is_identifier_part, is_identifier_start},
     keyword::is_reserved_keyword,
@@ -69,8 +69,17 @@ use crate::{
     common::helper_loader::{Helper, helper_call_expr},
     context::TraverseCtx,
     state::TransformState,
-    utils::{ast_builder::arrow_function_body_as_function_body_mut, sync_function_symbol_flags},
+    utils::{
+        ast_builder::arrow_function_body_as_function_body_mut, class_name::contextual_class_name,
+        sync_function_symbol_flags,
+    },
 };
+
+#[derive(Clone, Copy)]
+enum InferredFunctionName<'a> {
+    Identifier(Ident<'a>),
+    NamedEvaluation(JSStr<'a>),
+}
 
 pub struct AsyncToGenerator<'a> {
     executor: AsyncGeneratorExecutor<'a>,
@@ -316,8 +325,13 @@ impl<'a> AsyncGeneratorExecutor<'a> {
         let params = wrapper_function.params.take_in_box(ctx);
         let id = wrapper_function.id.take();
         let has_function_id = id.is_some();
+        let inferred_name =
+            if id.is_none() { Self::infer_function_name_from_parent_node(ctx) } else { None };
 
-        if !has_function_id && !Self::is_function_length_affected(&params) {
+        if !has_function_id
+            && inferred_name.is_none()
+            && !Self::is_function_length_affected(&params)
+        {
             return self.create_async_to_generator_call(
                 params,
                 body,
@@ -343,20 +357,22 @@ impl<'a> AsyncGeneratorExecutor<'a> {
             (scope_id, wrapper_scope_id)
         };
 
-        let inferred_name =
-            if id.is_none() { Self::infer_function_name_from_parent_node(ctx) } else { None };
+        let inferred_ident = match inferred_name {
+            Some(InferredFunctionName::Identifier(name)) => Some(name),
+            _ => None,
+        };
 
         let bound_ident = Self::create_bound_identifier(
             id.as_ref(),
             wrapper_scope_id,
             SymbolFlags::FunctionScopedVariable,
-            inferred_name,
+            inferred_ident,
             ctx,
         );
 
         let caller_function = {
             let scope_id = ctx.create_child_scope(wrapper_scope_id, ScopeFlags::Function);
-            let params = Self::create_placeholder_params(&params, scope_id, inferred_name, ctx);
+            let params = Self::create_placeholder_params(&params, scope_id, inferred_ident, ctx);
             let statements =
                 ArenaVec::from_value_in(Self::create_apply_call_statement(&bound_ident, ctx), ctx);
             let body = FunctionBody::boxed(SPAN, [], statements, ctx);
@@ -368,7 +384,7 @@ impl<'a> AsyncGeneratorExecutor<'a> {
                 // Caller is emitted as a named function expression; per the JS spec, its name
                 // binds only inside the function itself — place the inferred id's binding in
                 // the caller's own scope, not the wrapper scope.
-                let id = inferred_name.map(|name| {
+                let id = inferred_ident.map(|name| {
                     ctx.generate_binding(name, scope_id, SymbolFlags::Function)
                         .create_binding_identifier(ctx)
                 });
@@ -402,11 +418,15 @@ impl<'a> AsyncGeneratorExecutor<'a> {
             } else {
                 // If the function doesn't have an id, then we need to return the function itself.
                 // `function() { ... }` -> `return function() { ... };`
-                let statement_return = Statement::new_return_statement(
-                    SPAN,
-                    Some(Expression::FunctionExpression(caller_function)),
-                    ctx,
-                );
+                let function = Expression::FunctionExpression(caller_function);
+                let returned_function = match inferred_name {
+                    Some(InferredFunctionName::NamedEvaluation(name)) => {
+                        Self::create_named_function_expression(function, name, ctx)
+                    }
+                    _ => function,
+                };
+                let statement_return =
+                    Statement::new_return_statement(SPAN, Some(returned_function), ctx);
                 ArenaVec::from_array_in([async_to_gen_decl, statement_return], ctx)
             };
             debug_assert!(wrapper_function.body.is_none());
@@ -545,6 +565,11 @@ impl<'a> AsyncGeneratorExecutor<'a> {
             return self.create_async_to_generator_call(params, body, generator_function_id, ctx);
         }
 
+        let function_name_ident = match function_name {
+            Some(InferredFunctionName::Identifier(name)) => Some(name),
+            _ => None,
+        };
+
         let wrapper_scope_id = ctx.create_child_scope(ctx.current_scope_id(), ScopeFlags::Function);
 
         // The generator function will move to inside wrapper, so we need
@@ -555,17 +580,18 @@ impl<'a> AsyncGeneratorExecutor<'a> {
             None,
             wrapper_scope_id,
             SymbolFlags::FunctionScopedVariable,
-            function_name,
+            function_name_ident,
             ctx,
         );
 
         let caller_function = {
             let scope_id = ctx.create_child_scope(wrapper_scope_id, ScopeFlags::Function);
-            let params = Self::create_placeholder_params(&params, scope_id, function_name, ctx);
+            let params =
+                Self::create_placeholder_params(&params, scope_id, function_name_ident, ctx);
             let statements =
                 ArenaVec::from_value_in(Self::create_apply_call_statement(&bound_ident, ctx), ctx);
             let body = FunctionBody::boxed(SPAN, [], statements, ctx);
-            let id = function_name.map(|name| {
+            let id = function_name_ident.map(|name| {
                 ctx.generate_binding(name, scope_id, SymbolFlags::Function)
                     .create_binding_identifier(ctx)
             });
@@ -577,7 +603,14 @@ impl<'a> AsyncGeneratorExecutor<'a> {
                 scope_id,
                 ctx,
             );
-            let argument = Some(Expression::FunctionExpression(function));
+            let function = Expression::FunctionExpression(function);
+            let returned_function = match function_name {
+                Some(InferredFunctionName::NamedEvaluation(name)) => {
+                    Self::create_named_function_expression(function, name, ctx)
+                }
+                _ => function,
+            };
+            let argument = Some(returned_function);
             Statement::new_return_statement(SPAN, argument, ctx)
         };
 
@@ -606,18 +639,85 @@ impl<'a> AsyncGeneratorExecutor<'a> {
         }
     }
 
-    /// Infers the function name from the [`TraverseCtx::parent`].
-    fn infer_function_name_from_parent_node(ctx: &TraverseCtx<'a>) -> Option<Ident<'a>> {
-        match ctx.parent() {
-            // infer `foo` from `const foo = async function() {}`
-            Ancestor::VariableDeclaratorInit(declarator) => {
-                declarator.id().get_binding_identifier().map(|id| id.name)
-            }
+    /// Infers the function name from the surrounding NamedEvaluation context.
+    fn infer_function_name_from_parent_node(
+        ctx: &TraverseCtx<'a>,
+    ) -> Option<InferredFunctionName<'a>> {
+        let ancestor = ctx.ancestors().find(|ancestor| {
+            !matches!(
+                ancestor,
+                Ancestor::ParenthesizedExpressionExpression(_)
+                    | Ancestor::TSAsExpressionExpression(_)
+                    | Ancestor::TSSatisfiesExpressionExpression(_)
+                    | Ancestor::TSNonNullExpressionExpression(_)
+                    | Ancestor::TSTypeAssertionExpression(_)
+            )
+        })?;
+
+        match ancestor {
             // infer `foo` from `({ foo: async function() {} })`
             Ancestor::ObjectPropertyValue(property) => {
-                property.key().static_name().map(|key| Self::normalize_function_name(key, ctx))
+                // `{ __proto__: async function() {} }` sets the prototype, without
+                // NamedEvaluation. `{ ["__proto__"]: ... }` is a normal property.
+                if property.key().is_specific_literal_name("__proto__") {
+                    return None;
+                }
+                property.key().static_name().map(|key| {
+                    InferredFunctionName::Identifier(Self::normalize_function_name(key, ctx))
+                })
             }
-            _ => None,
+            // `export default` of an async arrow or parenthesized async function expression.
+            Ancestor::ExportDefaultDeclarationDeclaration(_) => {
+                Some(InferredFunctionName::NamedEvaluation(JSStr::from("default")))
+            }
+            ancestor => contextual_class_name(&ancestor).map(|name| {
+                let name = name.as_str();
+                if Self::can_use_identifier_name(name) {
+                    InferredFunctionName::Identifier(Ident::from(name))
+                } else {
+                    InferredFunctionName::NamedEvaluation(JSStr::from(name))
+                }
+            }),
+        }
+    }
+
+    /// Returns `true` if `name` can be used directly as a function expression's binding identifier.
+    fn can_use_identifier_name(name: &str) -> bool {
+        is_identifier_name(name)
+            && !Self::is_invalid_binding_name(name)
+            && !matches!(name, "yield" | "await")
+    }
+
+    /// `{ name: function() {} }.name`, or `{ "na-me": function() {} }["na-me"]`.
+    fn create_named_function_expression(
+        function: Expression<'a>,
+        name: JSStr<'a>,
+        ctx: &TraverseCtx<'a>,
+    ) -> Expression<'a> {
+        let create_object = |key| {
+            let property = ObjectPropertyKind::new_object_property(SPAN, key, function, false, ctx);
+            Expression::new_object_expression(SPAN, [property], ctx)
+        };
+
+        if let Some(ident_name) =
+            name.as_str().filter(|name| *name != "__proto__" && is_identifier_name(name))
+        {
+            // `{ name: function() {} }.name`
+            let key = PropertyKey::new_static_identifier(SPAN, ident_name, ctx);
+            let object = create_object(key);
+            let property = IdentifierName::new(SPAN, ident_name, ctx);
+            Expression::new_static_member_expression(SPAN, object, property, false, ctx)
+        } else {
+            // `{ "na-me": function() {} }["na-me"]`.
+            // `{ ["__proto__"]: function() {} }` is a normal property, unlike `{ __proto__: ... }`.
+            let key = if name == "__proto__" {
+                PropertyKey::new_string_literal(SPAN, name, None, ctx)
+            } else {
+                PropertyKey::new_static_string_literal(SPAN, name, None, ctx)
+            };
+            let object = create_object(key);
+            let key = Expression::new_string_literal(SPAN, name, None, ctx);
+            Expression::new_computed_member_expression(SPAN, object, key, false, ctx)
         }
     }
 

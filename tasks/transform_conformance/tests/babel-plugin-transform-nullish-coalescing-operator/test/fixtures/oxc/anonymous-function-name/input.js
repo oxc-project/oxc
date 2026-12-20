@@ -1,0 +1,13 @@
+var y;
+(function () {} ?? y).name;
+((() => {}) ?? y).name;
+(async function () {} ?? y).name;
+((async () => {}) ?? y).name;
+(class {} ?? y).name;
+(class { static x = 1 } ?? y).name;
+(function named() {} ?? y).name;
+(class Named {} ?? y).name;
+(y ?? function () {}).name;
+((function () {}) ?? y).name;
+let assigned;
+assigned = (function () {} ?? y);

@@ -1,6 +1,6 @@
 commit: 017fbdf9
 
-Passed: 379/499
+Passed: 387/507
 
 # All Passed:
 * babel-plugin-transform-class-static-block

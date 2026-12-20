@@ -1,0 +1,26 @@
+var y;
+(function () {} ?? y).name;
+((() => {}) ?? y).name;
+(async function () {} ?? y).name;
+((async () => {}) ?? y).name;
+(class {} ?? y).name;
+(class { static x = 1 } ?? y).name;
+(function named() {} ?? y).name;
+(class Named {} ?? y).name;
+(y ?? function () {}).name;
+((function () {}) ?? y).name;
+let assigned;
+assigned = (function () {} ?? y);
+
+expect((function () {} ?? y).name).toBe("");
+expect(((() => {}) ?? y).name).toBe("");
+expect((async function () {} ?? y).name).toBe("");
+expect(((async () => {}) ?? y).name).toBe("");
+expect((class {} ?? y).name).toBe("");
+expect((class { static x = 1 } ?? y).name).toBe("");
+expect((function named() {} ?? y).name).toBe("named");
+expect((class Named {} ?? y).name).toBe("Named");
+expect((y ?? function () {}).name).toBe("");
+expect(((function () {}) ?? y).name).toBe("");
+expect(assigned.name).toBe("");
+expect(assigned === (function () {} ?? y)).toBe(false);

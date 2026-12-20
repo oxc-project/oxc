@@ -125,11 +125,13 @@ impl<'a> NullishCoalescingOperator {
             SymbolFlags::FunctionScopedVariable,
         );
 
+        let left = Self::prevent_named_evaluation(logical_expr.left, ctx);
+
         let assignment = Expression::new_assignment_expression(
             SPAN,
             AssignmentOperator::Assign,
             binding.create_write_target(ctx),
-            logical_expr.left,
+            left,
             ctx,
         );
         let mut new_expr = Self::create_conditional_expression(
@@ -173,6 +175,19 @@ impl<'a> NullishCoalescingOperator {
         }
 
         new_expr
+    }
+
+    /// Prevent assigning an anonymous function or class to the temp var from inferring its name.
+    ///
+    /// `_ref = function () {}` would name the function `_ref`; `_ref = (0, function () {})`
+    /// keeps its original `name` (empty for an anonymous function or class).
+    fn prevent_named_evaluation(expr: Expression<'a>, ctx: &TraverseCtx<'a>) -> Expression<'a> {
+        if expr.get_inner_expression().is_anonymous_function_definition() {
+            let zero = Expression::new_number_0(SPAN, ctx);
+            Expression::new_sequence_expression(SPAN, [zero, expr], ctx)
+        } else {
+            expr
+        }
     }
 
     /// Create a conditional expression.
