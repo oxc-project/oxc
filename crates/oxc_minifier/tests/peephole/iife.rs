@@ -755,6 +755,59 @@ fn merge_iife_locals_in_the_same_pass() {
 }
 
 #[test]
+fn reuse_multiple_iife_arguments() {
+    for call in
+        ["(a => a * a)(x, 0)", "((a, b) => a * a)(x)", "(function(a, b) { return a * a })(x, 0)"]
+    {
+        test(&format!("function f(x) {{ return {call} }}"), "function f(x) { return x * x }");
+    }
+    test("function f(x) { return ((a,b) => a*a+b)(x,2) }", "function f(x) { return x*x+2 }");
+    test("function f(x) { return ((a,b) => [a*a,b])(x) }", "function f(x) { return [x*x,void 0] }");
+    test(
+        "function f(x) { return (a => a*a)(x, change()) }",
+        "function f(x) { return change(), x*x }",
+    );
+    test(
+        "function f(x) { return ((unused,a) => a*a)(log(),x) }",
+        "function f(x) { return log(),x*x }",
+    );
+    test(
+        "function f(x,y) { return ((a,b) => a*a+b*b)(x,y) }",
+        "function f(x,y) { return x*x+y*y }",
+    );
+    test(
+        "function f(x,y) { return (function(a,b) {return a*a+b*b})(x,y) }",
+        "function f(x,y) { return x*x+y*y }",
+    );
+    test(
+        "function f(x,y) { return (function(a,b) { if (b) { return a*a } return a+b })(x,y) }",
+        "function f(x,y) { return y ? x*x : x+y }",
+    );
+    test(
+        "function f(longParameter,offset) { return ((a,offset) => a*a+offset)(longParameter,offset) }",
+        "function f(longParameter,offset) { return longParameter*longParameter+offset }",
+    );
+    test(
+        "function f(x,y) { return ((_,a,b) => ({a,b,n:a*b}))(first(),x,y,last()) }",
+        "function f(x,y) { return first(),last(),{a:x,b:y,n:x*y} }",
+    );
+    for source in [
+        "function f(x) { return (a => a*a)(x, x++) }",
+        "function f(x) { return ((a,b) => a*a+b)(x, read()) }",
+        "function f(x) { return ((a,b) => a*a+b)(x, x.value) }",
+        "function f(x) { return ((a,b) => [a, () => a, b])(x, 2) }",
+        "function f(x) { return ((a,b) => [a, class { field = a }, b])(x, 2) }",
+        "function f(x) { return ((a,b) => [a, a++, b])(x, 2) }",
+        "function f(x) { return ((a,b) => [a, eval(code), b])(x, 2) }",
+        "function f(x) { return ((a,b) => a*a+b)(x, ...args) }",
+        "function f(longParameter) { return (a => a*a)(longParameter, 0) }",
+        "import {x} from 'mod'; function f() { return (a => a*a)(x, change()) }",
+    ] {
+        test_same(source);
+    }
+}
+
+#[test]
 fn preserve_iife_with_repeated_reads() {
     test_smallest(
         "export function f() { const x = read(); return (a => a * a)(x) }",
@@ -776,7 +829,6 @@ fn preserve_iife_with_repeated_reads() {
         "function f(x) { return (a => [a, eval(code), a])(x) }",
         "function f(x) { return (async a => a * a)(x) }",
         "function f(x) { return /* @__NOINLINE__ */ (a => a * a)(x) }",
-        "function f(x) { return (a => a * a)(x, change()) }",
         "import { x } from 'mod'; function f() { return (a => (run(), a * a))(x) }",
         "use((function(x) { return x + x })(read()))",
         "function f(y = (function(x) { return x + x })(read())) { return y }",

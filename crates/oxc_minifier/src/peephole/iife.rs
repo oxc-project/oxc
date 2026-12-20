@@ -214,19 +214,9 @@ impl<'a> PeepholeOptimizations {
             }
             IifeCalleeBody::Arrow(result) => {
                 let Some((name, binding)) = reusable else { return };
-                // Leave a single-use initializer available for statement-level inlining.
-                let references = ctx.state.symbols.references(binding);
-                if references.has_single_read()
-                    && !references.has_writes()
-                    && scoping.symbol_scope_id(binding) == ctx.current_scope_id()
-                    && !ctx.state.symbols.is_implicitly_observable(binding)
-                    && ctx.state.symbols.value(binding).is_some()
-                {
-                    return;
-                }
                 let wrapper_len = "(=>)()".len() + id.name.len() + name.len();
                 let growth = reads.saturating_mul(name.len().saturating_sub(id.name.len()));
-                if growth >= wrapper_len {
+                if growth >= wrapper_len || Self::keep_single_use_initializer(binding, ctx) {
                     return;
                 }
                 let mut check = IifeScopeCheck {
@@ -406,6 +396,16 @@ impl<'a> PeepholeOptimizations {
             return None;
         }
         Some((ident.name, Self::collapsible_local(ident, ctx)?))
+    }
+
+    /// Leave a single-use initializer available for statement-level inlining.
+    fn keep_single_use_initializer(binding: SymbolId, ctx: &TraverseCtx<'a>) -> bool {
+        let references = ctx.state.symbols.references(binding);
+        references.has_single_read()
+            && !references.has_writes()
+            && ctx.scoping().symbol_scope_id(binding) == ctx.current_scope_id()
+            && !ctx.state.symbols.is_implicitly_observable(binding)
+            && ctx.state.symbols.value(binding).is_some()
     }
 
     fn stable_iife_argument(
@@ -619,24 +619,63 @@ impl<'a> PeepholeOptimizations {
             return true;
         }
 
+        let multiple = params.items.len() > 1 || arguments.len() > 1;
+        let mut removed_names = 0;
+        let mut growth = 0usize;
         let mut reads = ArenaVec::new_in(ctx);
         let mut live_params = params.items.iter().enumerate().filter_map(|(index, param)| {
             let BindingPattern::BindingIdentifier(id) = &param.pattern else { unreachable!() };
             let symbol_id = id.symbol_id();
-            (!ctx.symbol_has_no_live_references(symbol_id)).then_some((index, symbol_id))
+            (!ctx.symbol_has_no_live_references(symbol_id)).then_some((index, id))
         });
-        while let Some((index, symbol_id)) = live_params.next() {
-            let Some(argument) = arguments.get(index) else { return false };
-            if !flags.is_arrow() && !flags.is_strict_mode() {
+        while let Some((index, id)) = live_params.next() {
+            let symbol_id = id.symbol_id();
+            if (!flags.is_arrow() && !flags.is_strict_mode())
+                || !scoping.symbol_redeclarations(symbol_id).is_empty()
+            {
                 return false;
             }
-            let &[reference_id] = scoping.get_resolved_reference_ids(symbol_id) else {
+            let ids = scoping.get_resolved_reference_ids(symbol_id);
+            let argument = arguments.get(index);
+            if !multiple && argument.is_none() {
+                return false;
+            }
+            // Stable bindings can be read after the other arguments have run.
+            // Leave unused arguments in place for prepend_iife_argument_effects.
+            if multiple
+                && let Some(argument @ Argument::Identifier(_)) = argument
+                && flags.is_strict_mode()
+                && !is_pure
+                && ctx.options().treeshake.manual_pure_functions.is_empty()
+                && ctx.state.body_frames.last().scope_id == ctx.current_scope_id()
+                && !scoping.scope_flags(ctx.current_scope_id()).contains_direct_eval()
+                && let Some((name, binding)) = Self::stable_iife_argument(argument, ctx)
+                && !Self::keep_single_use_initializer(binding, ctx)
+                && scoping.get_resolved_references(symbol_id).all(|reference| {
+                    reference.is_read()
+                        && !reference.is_write()
+                        && !reference.flags().is_member_write_target()
+                        && !Self::read_crosses_function_boundary(
+                            reference.scope_id(),
+                            scoping.symbol_scope_id(symbol_id),
+                            ctx,
+                        )
+                })
+            {
+                // Compare the combined cost of longer names with the whole wrapper.
+                removed_names += id.name.len() + name.len();
+                growth = growth.saturating_add(
+                    ids.len().saturating_mul(name.len().saturating_sub(id.name.len())),
+                );
+                reads.extend(ids.iter().map(|&id| (id, index)));
+                continue;
+            }
+            let &[reference_id] = ids else {
                 return false;
             };
             let reference = scoping.get_reference(reference_id);
             if !reference.is_read()
                 || reference.is_write()
-                || !scoping.symbol_redeclarations(symbol_id).is_empty()
                 || Self::read_crosses_function_boundary(
                     reference.scope_id(),
                     scoping.symbol_scope_id(symbol_id),
@@ -645,12 +684,12 @@ impl<'a> PeepholeOptimizations {
             {
                 return false;
             }
-            if Self::is_reorderable_iife_argument(argument) {
+            if argument.is_none_or(Self::is_reorderable_iife_argument) {
                 reads.push((reference_id, index));
                 continue;
             }
 
-            // A non-literal must be the only live argument and evaluated first
+            // Any other argument must be the only live argument and evaluated first
             // in the body, before any effects could reorder its evaluation.
             if is_pure
                 || !reads.is_empty()
@@ -668,6 +707,22 @@ impl<'a> PeepholeOptimizations {
 
         if reads.is_empty() {
             return true;
+        }
+        if removed_names != 0 {
+            let wrapper = if flags.is_arrow() { "(=>)()" } else { "function(){return}()" };
+            if growth >= wrapper.len() + removed_names {
+                return false;
+            }
+            // A class can shadow the argument name or defer a read to instance creation.
+            let mut check = IifeScopeCheck {
+                is_arrow: flags.is_arrow(),
+                reject_classes: true,
+                ..IifeScopeCheck::default()
+            };
+            check.visit_expression(body);
+            if check.unsafe_to_move {
+                return false;
+            }
         }
         reads.sort_unstable_by_key(|&(reference_id, _)| reference_id);
         let mut visit_reads = |arguments: Option<&mut [Argument<'a>]>| {
@@ -1064,8 +1119,25 @@ impl<'a> VisitJsMut<'a> for IifeArgumentInliner<'a, '_> {
             {
                 if let Some(arguments) = &mut self.arguments {
                     let index = self.reads[position].1;
-                    let argument = arguments[index].to_expression_mut().take_in(self.ctx);
-                    self.ctx.replace_expression(expr, argument);
+                    match arguments.get_mut(index) {
+                        Some(Argument::Identifier(arg)) => {
+                            let binding = self
+                                .ctx
+                                .scoping()
+                                .get_reference(arg.reference_id())
+                                .symbol_id()
+                                .unwrap();
+                            self.ctx.replace_identifier_read(ident, arg.name, binding);
+                        }
+                        Some(arg) => {
+                            let value = arg.to_expression_mut().take_in(self.ctx);
+                            self.ctx.replace_expression(expr, value);
+                        }
+                        None => {
+                            let value = Expression::new_void_0(ident.span, self.ctx);
+                            self.ctx.replace_expression(expr, value);
+                        }
+                    }
                 }
                 self.remaining -= 1;
             }
