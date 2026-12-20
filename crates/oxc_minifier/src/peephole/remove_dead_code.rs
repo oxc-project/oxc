@@ -438,10 +438,15 @@ impl<'a> PeepholeOptimizations {
             }
         }
 
-        if let Some(finalizer) = &s.finalizer
-            && finalizer.body.is_empty()
-            && s.handler.is_some()
-        {
+        if s.finalizer.as_ref().is_some_and(|finalizer| finalizer.body.is_empty()) {
+            if s.handler.is_none() {
+                // Keep the original block so lexical declarations retain their scope.
+                ctx.replace_statement_with(stmt, |stmt, _ctx| {
+                    let Statement::TryStatement(s) = stmt else { unreachable!() };
+                    Statement::BlockStatement(s.unbox().block)
+                });
+                return;
+            }
             s.finalizer = None;
             ctx.notice_change();
         }
