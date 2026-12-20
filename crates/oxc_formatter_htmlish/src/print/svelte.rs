@@ -118,7 +118,8 @@ pub fn is_script_generics(t: &Tree<'_>, element: NodeId, name: &str) -> bool {
     name == "generics" && t.is_svelte_root_block(element) && t.tag(element) == "script"
 }
 
-/// The opening marker of a tag that renders where it is, which text glued before it may print (`tag.rs`).
+/// The opening marker of a tag, which text glued before it may print (`tag.rs`): `{` for one that renders nothing,
+/// whose `@const` / `@debug` follows as its own.
 pub fn tag_opening(kind: SvelteTagKind) -> &'static str {
     match kind {
         SvelteTagKind::Html => "{@html ",
@@ -160,16 +161,19 @@ pub fn write_tag<'a>(
             }
             write_closing_tag_end(t, id, f);
         }
-        // Rendering nothing, each prints whole: a declaration without its `;`,
+        // Rendering nothing, each prints whole but the `{` text glued before it prints: a declaration without its `;`,
         // `{@const}`'s `const pattern = value` after the `@`, the declaration Svelte reads, laid out as one
         SvelteTagKind::Const { .. } | SvelteTagKind::Declaration => {
-            let open = if tag.kind == SvelteTagKind::Declaration { "{" } else { "{@" };
-            write!(f, [opening_tag_prefix(t, id), open]);
+            write_opening_tag_start(t, id, f);
+            if tag.kind != SvelteTagKind::Declaration {
+                write!(f, "@");
+            }
             write_code(t, tag.code, JsInSvelte::Declaration, f);
             write!(f, ["}", closing_tag_suffix(t, id)]);
         }
         SvelteTagKind::Debug => {
-            write!(f, [opening_tag_prefix(t, id), "{@debug"]);
+            write_opening_tag_start(t, id, f);
+            write!(f, "@debug");
             if !code.is_empty() {
                 write!(f, space());
                 write_code(t, tag.code, JsInSvelte::Debug, f);
