@@ -1,4 +1,4 @@
-use super::{PeepholeOptimizations, minimize_statements::FindNestedBreak};
+use super::{PeepholeOptimizations, minimize_statements::FindNestedJump};
 use crate::keep_var::KeepVar;
 use crate::{TraverseCtx, is_terminated::IsTerminated};
 use oxc_allocator::{ArenaVec, TakeIn};
@@ -81,7 +81,7 @@ impl<'a> PeepholeOptimizations {
             || [first, second].into_iter().any(|case| {
                 let consequent = Self::without_trailing_break(&case.consequent);
                 consequent.iter().any(Self::statement_cares_about_scope)
-                    || FindNestedBreak::has_unlabelled_break(consequent)
+                    || FindNestedJump::has_unlabelled_break(consequent)
             })
         {
             return;

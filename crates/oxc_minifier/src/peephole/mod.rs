@@ -36,7 +36,7 @@ use crate::{Traverse, TraverseCtx, state::BodyFrame};
 
 pub use self::inline_function::PlacementBindings;
 pub use self::inline_object::ObjectReads;
-use self::minimize_statements::Jump;
+use self::minimize_statements::{FindNestedJump, Jump};
 pub use self::normalize::{Normalize, NormalizeOptions};
 
 /// Stateless peephole optimizer. Configuration and the per-pass
@@ -505,10 +505,17 @@ impl<'a> Traverse<'a> for PeepholeOptimizations {
                 }
                 Statement::DoWhileStatement(s) => {
                     Self::drop_trailing_jump_in_body(&mut s.body, Jump::Continue, ctx);
+                    Self::minimize_expression_in_boolean_context(&mut s.test, ctx);
                     if s.test.get_side_free_boolean_value(ctx) == Some(false) {
                         Self::drop_trailing_jump_in_body(&mut s.body, Jump::Break, ctx);
+                        // A labeled loop can be the target of `continue label` inside a nested loop.
+                        if !ctx.parent().is_labeled_statement()
+                            && !FindNestedJump::has_loop_jump(&s.body)
+                        {
+                            let body = s.body.take_in(ctx);
+                            ctx.replace_statement(stmt, body);
+                        }
                     }
-                    Self::minimize_expression_in_boolean_context(&mut s.test, ctx);
                 }
                 Statement::TryStatement(_) => Self::try_fold_try(stmt, ctx),
                 Statement::LabeledStatement(_) => {

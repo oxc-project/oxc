@@ -835,7 +835,7 @@ impl<'a> PeepholeOptimizations {
             return false;
         }
 
-        !FindNestedBreak::has_unlabelled_break(&case.consequent)
+        !FindNestedJump::has_unlabelled_break(&case.consequent)
     }
 
     fn handle_switch_statement(
@@ -2169,37 +2169,52 @@ impl<'a, 'b> SingleUseSubstituter<'a, 'b> {
 }
 
 #[derive(Default)]
-pub(super) struct FindNestedBreak {
-    found_unlabelled_break: bool,
+pub(super) struct FindNestedJump {
+    check_continue: bool,
+    in_switch: bool,
+    found: bool,
 }
 
-impl FindNestedBreak {
+impl FindNestedJump {
     pub(super) fn has_unlabelled_break(stmts: &[Statement]) -> bool {
         let mut visitor = Self::default();
-        for stmt in stmts {
+        stmts.iter().any(|stmt| {
             visitor.visit_statement(stmt);
-        }
-        visitor.found_unlabelled_break
+            visitor.found
+        })
+    }
+
+    pub(super) fn has_loop_jump(body: &Statement) -> bool {
+        let mut visitor = Self { check_continue: true, ..Self::default() };
+        visitor.visit_statement(body);
+        visitor.found
     }
 }
 
-impl<'a> VisitJs<'a> for FindNestedBreak {
+impl<'a> VisitJs<'a> for FindNestedJump {
     fn visit_expression(&mut self, _it: &Expression<'a>) {
         // do nothing
     }
 
     fn visit_statement(&mut self, it: &Statement<'a>) {
-        if self.found_unlabelled_break || it.is_declaration() || it.is_iteration_statement() {
+        if self.found || it.is_declaration() || it.is_iteration_statement() {
             return;
         }
         match it {
             Statement::ThrowStatement(_)
-            | Statement::SwitchStatement(_)
-            | Statement::ContinueStatement(_)
             | Statement::ReturnStatement(_)
             | Statement::ExpressionStatement(_) => {}
-            Statement::BreakStatement(it) if it.label.is_none() => {
-                self.found_unlabelled_break = true;
+            Statement::BreakStatement(it) => self.found = !self.in_switch && it.label.is_none(),
+            Statement::ContinueStatement(it) => {
+                self.found = self.check_continue && it.label.is_none();
+            }
+            Statement::SwitchStatement(_) => {
+                // A switch captures `break`, but `continue` still targets the enclosing loop.
+                if self.check_continue {
+                    let was_in_switch = std::mem::replace(&mut self.in_switch, true);
+                    walk_js::walk_statement(self, it);
+                    self.in_switch = was_in_switch;
+                }
             }
             _ => walk_js::walk_statement(self, it),
         }
