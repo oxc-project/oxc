@@ -442,9 +442,11 @@ fn write_head<'a>(
     );
 }
 
-/// `a={a}` has a shorthand (`{a}`, `bind:a`, `class:a`, `let:a`): its code is the identifier its name is;
+/// `a={a}` has a shorthand (`{a}`, `bind:a`, `class:a`, `let:a`): its code is the identifier its name is, in parens too (`a={(a)}`),
+/// which JS drops, so that the output's second format takes no shorthand the first did not;
 /// not for another directive, a name no identifier can be (`class:a-b`, `class:if`), and code holding a comment.
 fn shorthand(svelte: &SvelteAttribute<'_>, name: &str, code: &str, source: &str) -> bool {
+    let code = without_parens(code);
     match &svelte.directive {
         None => is_identifier(name) && code == name,
         Some(directive)
@@ -461,6 +463,15 @@ fn shorthand(svelte: &SvelteAttribute<'_>, name: &str, code: &str, source: &str)
         }
         _ => false,
     }
+}
+
+/// `code` without the parens around it and the whitespace inside them (`( (a) )` is `a`).
+fn without_parens(code: &str) -> &str {
+    let mut code = code.trim();
+    while let Some(inner) = code.strip_prefix('(').and_then(|c| c.strip_suffix(')')) {
+        code = inner.trim();
+    }
+    code
 }
 
 /// `name` is an ASCII JS identifier that is no reserved word, which a variable can be named:

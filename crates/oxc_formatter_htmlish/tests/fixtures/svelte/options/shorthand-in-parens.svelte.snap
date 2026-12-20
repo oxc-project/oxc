@@ -1,0 +1,84 @@
+---
+source: crates/oxc_formatter_htmlish/tests/fixtures/mod.rs
+---
+==================== Input ====================
+<p title={(title)} class:active={(active)} style:color={(color)} let:item={(item)}></p>
+<input bind:value={( value )} />
+<p title={((title))} class:active={ (active) }></p>
+<p title={(a)} id={(id).x} lang={(lang, x)} dir={/* c */ (dir)} class:b={(b /* c */)}></p>
+<p class:a-b={(a)} on:click={(click)}></p>
+
+==================== Output ====================
+------------------
+{ printWidth: 80 }
+------------------
+<p {title} class:active style:color let:item></p>
+<input bind:value />
+<p {title} class:active></p>
+<p
+  title={(a)}
+  id={(id).x}
+  lang={(lang, x)}
+  dir={/* c */ (dir)}
+  class:b={(b /* c */)}
+></p>
+<p class:a-b={(a)} on:click={(click)}></p>
+
+-------------------
+{ printWidth: 100 }
+-------------------
+<p {title} class:active style:color let:item></p>
+<input bind:value />
+<p {title} class:active></p>
+<p title={(a)} id={(id).x} lang={(lang, x)} dir={/* c */ (dir)} class:b={(b /* c */)}></p>
+<p class:a-b={(a)} on:click={(click)}></p>
+
+-----------------------------------------------
+{ printWidth: 80, svelteAllowShorthand: false }
+-----------------------------------------------
+<p title={(title)} class:active={(active)} style:color={(color)} let:item></p>
+<input bind:value={( value )} />
+<p title={((title))} class:active={(active)}></p>
+<p
+  title={(a)}
+  id={(id).x}
+  lang={(lang, x)}
+  dir={/* c */ (dir)}
+  class:b={(b /* c */)}
+></p>
+<p class:a-b={(a)} on:click={(click)}></p>
+
+------------------------------------------------
+{ printWidth: 100, svelteAllowShorthand: false }
+------------------------------------------------
+<p title={(title)} class:active={(active)} style:color={(color)} let:item></p>
+<input bind:value={( value )} />
+<p title={((title))} class:active={(active)}></p>
+<p title={(a)} id={(id).x} lang={(lang, x)} dir={/* c */ (dir)} class:b={(b /* c */)}></p>
+<p class:a-b={(a)} on:click={(click)}></p>
+
+-----------------------------------------------------
+{ printWidth: 80, svelteIndentScriptAndStyle: false }
+-----------------------------------------------------
+<p {title} class:active style:color let:item></p>
+<input bind:value />
+<p {title} class:active></p>
+<p
+  title={(a)}
+  id={(id).x}
+  lang={(lang, x)}
+  dir={/* c */ (dir)}
+  class:b={(b /* c */)}
+></p>
+<p class:a-b={(a)} on:click={(click)}></p>
+
+------------------------------------------------------
+{ printWidth: 100, svelteIndentScriptAndStyle: false }
+------------------------------------------------------
+<p {title} class:active style:color let:item></p>
+<input bind:value />
+<p {title} class:active></p>
+<p title={(a)} id={(id).x} lang={(lang, x)} dir={/* c */ (dir)} class:b={(b /* c */)}></p>
+<p class:a-b={(a)} on:click={(click)}></p>
+
+===================== End =====================

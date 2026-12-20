@@ -95,14 +95,18 @@ fn walk_node(
                     continue;
                 }
                 // Svelte's shorthands read as what they stand for (`svelteAllowShorthand` turns one into the other):
-                // `a={a}` (or `a="{a}"`) as `{a}`, `bind:a={a}` as `bind:a`
+                // `a={a}` (or `a="{a}"`, `a={(a)}`) as `{a}`, `bind:a={a}` as `bind:a`
                 if let AttributeKind::Svelte(svelte) = &attribute.kind
                     && let [expression] = &svelte.expressions[..]
                     && attribute
                         .value
                         .is_some_and(|v| v.quote == Quote::Brace || expression.span == v.span)
                 {
-                    let code = expression.code.slice(source).trim();
+                    let mut code = expression.code.slice(source).trim();
+                    while let Some(inner) = code.strip_prefix('(').and_then(|c| c.strip_suffix(')'))
+                    {
+                        code = inner.trim();
+                    }
                     match &svelte.directive {
                         None if code == attribute_name => {
                             write!(out, " {code}={code:?}").unwrap();
