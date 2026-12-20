@@ -130,6 +130,26 @@ fn merge_conditional_new_expressions() {
 }
 
 #[test]
+fn fold_common_sequence_suffix() {
+    test(
+        "function f(x, y) { if (x) { a(); finish(); return y } else { b(); finish(); return y } }",
+        "function f(x, y) { return x ? a() : b(), finish(), y }",
+    );
+    test(
+        "v = check() ? (a(), b(), end()) : (c(), end())",
+        "v = (check() ? (a(), b()) : c(), end())",
+    );
+    test("v = x ? (a(), (b(), y)) : (c(), b(), y)", "v = (x ? a() : c(), b(), y)");
+    test("(x ? (a(), obj.m) : (b(), obj.m))()", "(x ? a() : b(), obj.m)()");
+    test("x ? (a(), b(), c()) : (b(), c())", "x && a(), b(), c()");
+    test("x ? (b(), c()) : (a(), b(), c())", "x || a(), b(), c()");
+    test_same("v = x ? (a(), finish(), y) : (b(), finish(), z)");
+    test_same("v = x ? (a(), /* @__NOINLINE__ */ f()) : (b(), f())");
+    test_same("v = x ? (a(), f(tag`x`)) : (b(), f(tag`x`))");
+    test("v = x ? (a(), tag`x`, y) : (tag`x`, y)", "v = (x ? (a(), tag`x`) : tag`x`, y)");
+}
+
+#[test]
 fn merge_no_inline_calls() {
     test_smallest(
         "function f(x) { return x } export function run(flag) { return flag ? /* @__NOINLINE__ */ f(1) : /* @__NOINLINE__ */ f(2) }",
