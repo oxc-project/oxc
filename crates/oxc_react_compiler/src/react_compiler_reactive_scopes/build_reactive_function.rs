@@ -18,9 +18,9 @@ use crate::react_compiler_hir::environment::Environment;
 use crate::react_compiler_hir::{
     BasicBlock, BlockId, EvaluationOrder, GotoVariant, HirFunction, InstructionId, InstructionKind,
     InstructionValue, Place, PrimitiveValue, PrunedReactiveScopeBlock, ReactiveBlock,
-    ReactiveFunction, ReactiveInstruction, ReactiveLabel, ReactiveScopeBlock, ReactiveStatement,
-    ReactiveSwitchCase, ReactiveTerminal, ReactiveTerminalStatement, ReactiveTerminalTargetKind,
-    ReactiveValue, RfFeatures, Terminal,
+    ReactiveFunction, ReactiveFunctionFeatures, ReactiveInstruction, ReactiveLabel,
+    ReactiveScopeBlock, ReactiveStatement, ReactiveSwitchCase, ReactiveTerminal,
+    ReactiveTerminalStatement, ReactiveTerminalTargetKind, ReactiveValue, Terminal,
 };
 use oxc_allocator::{ArenaBox, ArenaVec, CloneIn};
 use oxc_span::Span;
@@ -33,8 +33,13 @@ pub fn build_reactive_function<'a>(
 ) -> Result<ReactiveFunction<'a>, OxcDiagnostic> {
     let alloc = env.allocator;
     let mut ctx = Context::new(hir);
-    let mut driver =
-        Driver { cx: &mut ctx, hir, env, features: Cell::new(RfFeatures::empty()), scope_depth: 0 };
+    let mut driver = Driver {
+        cx: &mut ctx,
+        hir,
+        env,
+        features: Cell::new(ReactiveFunctionFeatures::empty()),
+        scope_depth: 0,
+    };
 
     let entry_block_id = hir.body.entry;
     let mut body = ArenaVec::new_in(&alloc);
@@ -285,7 +290,7 @@ struct Driver<'a, 'b, 'h> {
     cx: &'b mut Context<'a, 'h>,
     hir: &'h HirFunction<'a>,
     env: &'h Environment<'a>,
-    features: Cell<RfFeatures>,
+    features: Cell<ReactiveFunctionFeatures>,
     scope_depth: u32,
 }
 
@@ -297,14 +302,14 @@ impl<'a, 'b, 'h> Driver<'a, 'b, 'h> {
     }
 
     #[inline]
-    fn insert_feature(&self, flag: RfFeatures) {
+    fn insert_feature(&self, flag: ReactiveFunctionFeatures) {
         self.features.update(|features| features | flag);
     }
 
     #[inline]
     fn make_label(&self, fallthrough_id: Option<BlockId>) -> Option<ReactiveLabel> {
         if let Some(ft) = fallthrough_id {
-            self.insert_feature(RfFeatures::HAS_LABELS);
+            self.insert_feature(ReactiveFunctionFeatures::HAS_LABELS);
             Some(ReactiveLabel { id: ft, implicit: false })
         } else {
             None
@@ -315,10 +320,10 @@ impl<'a, 'b, 'h> Driver<'a, 'b, 'h> {
     fn record_instruction_value(&self, value: &InstructionValue<'_>) {
         match value {
             InstructionValue::Destructure { .. } => {
-                self.insert_feature(RfFeatures::HAS_DESTRUCTURING);
+                self.insert_feature(ReactiveFunctionFeatures::HAS_DESTRUCTURING);
             }
             InstructionValue::StartMemoize { .. } => {
-                self.insert_feature(RfFeatures::HAS_START_MEMOIZE);
+                self.insert_feature(ReactiveFunctionFeatures::HAS_START_MEMOIZE);
             }
             InstructionValue::DeclareContext { lvalue, .. }
                 if matches!(
@@ -328,10 +333,10 @@ impl<'a, 'b, 'h> Driver<'a, 'b, 'h> {
                         | InstructionKind::HoistedFunction
                 ) =>
             {
-                self.insert_feature(RfFeatures::HAS_HOISTED_CTX);
+                self.insert_feature(ReactiveFunctionFeatures::HAS_HOISTED_CTX);
             }
             InstructionValue::StoreContext { .. } if self.scope_depth > 0 => {
-                self.insert_feature(RfFeatures::HAS_HOISTED_CTX);
+                self.insert_feature(ReactiveFunctionFeatures::HAS_HOISTED_CTX);
             }
             _ => {}
         }
@@ -788,7 +793,7 @@ impl<'a, 'b, 'h> Driver<'a, 'b, 'h> {
                     let label_body = self.traverse_block(*label_block)?;
 
                     self.cx.unschedule_all(&schedule_ids)?;
-                    self.insert_feature(RfFeatures::HAS_LABELS);
+                    self.insert_feature(ReactiveFunctionFeatures::HAS_LABELS);
                     block_value.push(ReactiveStatement::Terminal(self.box_in(
                         ReactiveTerminalStatement {
                             terminal: ReactiveTerminal::Label {
@@ -915,10 +920,10 @@ impl<'a, 'b, 'h> Driver<'a, 'b, 'h> {
                             diagnostics::invariant_unexpected_scope_where_block_already_scheduled(),
                         );
                     }
-                    if self.features.get().contains(RfFeatures::HAS_SCOPES) {
-                        self.insert_feature(RfFeatures::HAS_MULTI_SCOPES);
+                    if self.features.get().contains(ReactiveFunctionFeatures::HAS_SCOPES) {
+                        self.insert_feature(ReactiveFunctionFeatures::HAS_MULTI_SCOPES);
                     } else {
-                        self.insert_feature(RfFeatures::HAS_SCOPES);
+                        self.insert_feature(ReactiveFunctionFeatures::HAS_SCOPES);
                     }
                     self.scope_depth += 1;
                     let scope_body = self.traverse_block(*scope_block)?;
@@ -960,7 +965,7 @@ impl<'a, 'b, 'h> Driver<'a, 'b, 'h> {
 
                 Terminal::Return { value, id, .. } => {
                     if self.scope_depth > 0 {
-                        self.insert_feature(RfFeatures::HAS_EARLY_RETURNS_IN_SCOPE);
+                        self.insert_feature(ReactiveFunctionFeatures::HAS_EARLY_RETURNS_IN_SCOPE);
                     }
                     block_value.push(ReactiveStatement::Terminal(self.box_in(
                         ReactiveTerminalStatement {
@@ -1425,7 +1430,7 @@ impl<'a, 'b, 'h> Driver<'a, 'b, 'h> {
             }
             return Ok(None);
         }
-        self.insert_feature(RfFeatures::HAS_BREAK_OR_CONTINUE);
+        self.insert_feature(ReactiveFunctionFeatures::HAS_BREAK_OR_CONTINUE);
         Ok(Some(ReactiveStatement::Terminal(self.box_in(ReactiveTerminalStatement {
             terminal: ReactiveTerminal::Break { target: target_block, id, target_kind },
             label: None,
@@ -1446,7 +1451,7 @@ impl<'a, 'b, 'h> Driver<'a, 'b, 'h> {
             }
         };
 
-        self.insert_feature(RfFeatures::HAS_BREAK_OR_CONTINUE);
+        self.insert_feature(ReactiveFunctionFeatures::HAS_BREAK_OR_CONTINUE);
         Ok(ReactiveStatement::Terminal(self.box_in(ReactiveTerminalStatement {
             terminal: ReactiveTerminal::Continue { target: target_block, id, target_kind },
             label: None,

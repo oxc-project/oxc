@@ -33,7 +33,7 @@ bitflags! {
     /// Compact bitflags populated inline during `build_reactive_function` so inapplicable
     /// `ReactiveFunction` passes skip in O(1) without extra tree walks.
     #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-    pub struct RfFeatures: u16 {
+    pub struct ReactiveFunctionFeatures: u16 {
         const HAS_SCOPES = 1 << 0;
         const HAS_MULTI_SCOPES = 1 << 1;
         const HAS_LABELS = 1 << 2;
@@ -60,7 +60,7 @@ pub struct ReactiveFunction<'a> {
     pub is_async: bool,
     pub body: ReactiveBlock<'a>,
     pub directives: Vec<FunctionDirective<'a>>,
-    pub features: RfFeatures,
+    pub features: ReactiveFunctionFeatures,
     // No env field — passed separately per established Rust convention
 }
 
