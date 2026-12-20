@@ -32,7 +32,7 @@ Avoid editing `generated` subdirectories.
 
 - `oxc_parser` - JS/TS parser
 - `oxc_ast` - AST definitions/utilities
-- `oxc_semantic` - Semantic analysis/symbols/scopes
+- [`oxc_semantic`](crates/oxc_semantic/AGENTS.md) - Semantic analysis/symbols/scopes
 - `oxc_linter` - Linting engine/rules
 - `oxc_formatter` - Code formatting (Prettier-like for JS)
 - `oxc_formatter_*` - Code formatting (Prettier-like for other languages)
@@ -193,16 +193,6 @@ just test-transform --filter <path>             # Filter tests
 - Input: `tests/fixtures/*.{ts,tsx}`
 - Output: `tests/snapshots/*.snap`
 - Update: `cargo insta review`
-
-#### oxc_semantic
-
-- **Multiple testing approaches**:
-  - **Conformance tests** (`tests/conformance/`) - Contract-as-code tests for symbols and identifier references
-  - **Integration tests** (`tests/integration/`) - Tests for scopes, symbols, modules, classes, CFG
-  - **Snapshot tests** (`tests/main.rs`) - Verifies scoping data correctness (scope trees, bindings, symbols, references) using `insta` snapshots from `fixtures/`
-  - **Coverage tests** - Via `tasks/coverage` using Test262, Babel, TypeScript suites
-- **Command**: `cargo test -p oxc_semantic`
-- **Update snapshots**: `cargo insta review`
 
 #### Other Crates
 
