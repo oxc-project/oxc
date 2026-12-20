@@ -4,7 +4,7 @@ use oxc_ast::ast::*;
 use oxc_ecmascript::{
     GlobalContext,
     constant_evaluation::ConstantValue,
-    side_effects::{MayHaveSideEffects, is_pure_global_constructor, is_typed_array_constructor},
+    side_effects::{MayHaveSideEffects, is_pure_global_constructor},
 };
 use oxc_semantic::IsGlobalReference;
 use oxc_span::GetSpan;
@@ -442,51 +442,21 @@ impl<'a> Normalize {
         let Some(ident) = new_expr.callee.get_identifier_reference() else {
             return;
         };
-        if let Some(symbol_id) = ctx.scoping().get_reference(ident.reference_id()).symbol_id() {
-            // Apply `/* #__NO_SIDE_EFFECTS__ */`
-            // Same as calls: the annotation is invalid once the binding is reassigned.
-            if ctx.scoping().no_side_effects().contains(&symbol_id)
-                && !ctx.scoping().symbol_is_mutated(symbol_id)
-            {
-                new_expr.pure = true;
-                ctx.notice_change();
-            }
-            return;
-        }
-        if !Self::can_set_pure(ident, ctx) {
-            return;
-        }
-        let name = ident.name.as_str();
-        let args = &new_expr.arguments;
-        let pure = if is_typed_array_constructor(name) {
-            // Typed arrays allocate a zeroed buffer and run no user code when the
-            // length argument is a non-negative numeric literal: it is either a valid
-            // length (pure) or too large, which throws a maximum-length `RangeError`
-            // that the minifier is allowed to drop (see `docs/ASSUMPTIONS.md`). The
-            // value must be checked explicitly because constant folding can turn `-1`
-            // into a negative-valued `NumericLiteral`. Other arguments are kept:
-            // `new Int8Array(-1)` throws a negative-length `RangeError`,
-            // `new Int8Array(0n)` throws a `TypeError` (BigInt), and an object argument
-            // can run user code via `Symbol.iterator` / `valueOf`. The 0-arg and
-            // `0`-literal forms (the latter folded to 0-arg by
-            // `substitute_typed_array_constructor`) are both covered, so the result is
-            // idempotent regardless of fold order.
-            args.is_empty()
-                || matches!(args.as_slice(), [Argument::NumericLiteral(lit)] if lit.value >= 0.0)
+        let scoping = ctx.scoping();
+        let pure = if let Some(symbol_id) = scoping.get_reference(ident.reference_id()).symbol_id()
+        {
+            scoping.no_side_effects().contains(&symbol_id) && !scoping.symbol_is_mutated(symbol_id)
         } else {
-            is_pure_global_constructor(name, args, ctx)
+            let name = ident.name.as_str();
+            let args = &new_expr.arguments;
+            !matches!(ctx.parent(), Ancestor::ThrowStatementArgument(_))
+                && is_pure_global_constructor(name, args, ctx)
                 && (name != "ArrayBuffer" || !args.iter().any(|arg| arg.may_have_side_effects(ctx)))
         };
         if pure {
             new_expr.pure = true;
             ctx.notice_change();
         }
-    }
-
-    fn can_set_pure(ident: &IdentifierReference<'a>, ctx: &TraverseCtx<'a>) -> bool {
-        ctx.is_global_reference(ident)
-            // Throw is never pure.
-            && !matches!(ctx.parent(), Ancestor::ThrowStatementArgument(_))
     }
 
     /// Extract the member-write parts of a (simple) assignment target and
