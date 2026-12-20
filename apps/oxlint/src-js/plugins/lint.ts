@@ -13,9 +13,10 @@ import { resetWeakMaps } from "./weak_map.ts";
 import { switchWorkspace } from "./workspace.ts";
 import { timeCall, wrapTimedFunction } from "./timing.ts";
 import {
-  addVisitorToCompiled,
   compiledVisitor,
   finalizeCompiledVisitor,
+  recordRuleVisitor,
+  recordSkippedRuleVisitor,
   resetCompiledVisitor,
   VISITOR_EMPTY,
   VISITOR_CFG,
@@ -233,9 +234,12 @@ export function lintFileImpl(
     // If the rule has no user-provided options, use the plugin-provided default
     // options (which falls back to `DEFAULT_OPTIONS`).
     // Reuse `OPTIONS_DESCRIPTOR` object to avoid unnecessarily creating a temporary object each time.
-    OPTIONS_DESCRIPTOR.value =
+    const nextOptions =
       optionsId === DEFAULT_OPTIONS_ID ? ruleDetails.defaultOptions : allOptions[optionsId];
-    Object.defineProperty(ruleDetails.context, "options", OPTIONS_DESCRIPTOR);
+    if (ruleDetails.context.options !== nextOptions) {
+      OPTIONS_DESCRIPTOR.value = nextOptions;
+      Object.defineProperty(ruleDetails.context, "options", OPTIONS_DESCRIPTOR);
+    }
 
     let { visitor } = ruleDetails;
     if (visitor === null) {
@@ -249,9 +253,12 @@ export function lintFileImpl(
       // Rule defined with `createOnce` method
       const { beforeHook, afterHook } = ruleDetails;
       if (beforeHook !== null) {
-        // If `before` hook returns `false`, skip this rule
+        // If `before` hook returns `false`, skip this rule (reserving empty slots so the cached plan stays shared)
         const shouldRun = timing === undefined ? beforeHook() : timeCall(timing, beforeHook);
-        if (shouldRun === false) continue;
+        if (shouldRun === false) {
+          if (timing === undefined) recordSkippedRuleVisitor(ruleDetails);
+          continue;
+        }
       }
       // Note: If `before` hook returned `false`, `after` hook is not called
       if (afterHook !== null) {
@@ -259,15 +266,14 @@ export function lintFileImpl(
       }
     }
 
-    addVisitorToCompiled(visitor, timing);
+    recordRuleVisitor(visitor, ruleDetails, timing);
   }
 
-  const visitorState = finalizeCompiledVisitor();
-
   // Visit AST.
-  // Skip this if no visitors visit any nodes.
+  // Skip this if no visitors visit any AST nodes.
   // Some rules seen in the wild return an empty visitor object from `create` if some initial check fails
   // e.g. file extension is not one the rule acts on.
+  const visitorState = finalizeCompiledVisitor();
   if (visitorState !== VISITOR_EMPTY) {
     if (ast === null) initAst();
     debugAssertIsNonNull(ast);
@@ -357,12 +363,8 @@ export function resetStateAfterError() {
 }
 
 function clearStateAfterError() {
-  // In case error occurred during visitor compilation, clear internal state of visitor compilation,
-  // so no leftovers bleed into next file.
-  // We could have a separate function to reset state which could be simpler and faster, but `resetStateAfterError`
-  // should never be called - only happens when rules return an invalid visitor or malfunction.
-  // So better to use the existing functions, rather than bloat the package with more code which should never run.
-  finalizeCompiledVisitor();
+  // In case error occurred during visitor compilation or traversal, clear staged and active visitor state
+  // so no leftovers bleed into the next file.
   resetCompiledVisitor();
 
   diagnostics.length = 0;
