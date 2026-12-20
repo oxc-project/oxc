@@ -1,12 +1,9 @@
-use super::{PeepholeOptimizations, minimize_statements::FindNestedBreak};
+use super::{FindVarOrTaggedTemplate, PeepholeOptimizations, minimize_statements::FindNestedBreak};
 use crate::keep_var::KeepVar;
 use crate::{TraverseCtx, is_terminated::IsTerminated};
 use oxc_allocator::{ArenaVec, TakeIn};
-use oxc_ast::ast::{
-    BinaryOperator, Expression, Statement, SwitchStatement, TaggedTemplateExpression,
-    VariableDeclaration,
-};
-use oxc_ast_visit::{VisitJs, walk_js};
+use oxc_ast::ast::{BinaryOperator, Expression, Statement, SwitchStatement};
+use oxc_ast_visit::VisitJs;
 use oxc_ecmascript::{constant_evaluation::ConstantEvaluation, side_effects::MayHaveSideEffects};
 use oxc_span::{ContentEq, SPAN};
 
@@ -41,7 +38,7 @@ impl<'a> PeepholeOptimizations {
             if body.is_terminated()
                 && !body.iter().any(Self::statement_cares_about_scope)
                 && Self::statements_content_eq(body_stmts, next_stmts)
-                && !FindVarOrTaggedTemplate::has_var_or_tagged_template(body)
+                && !FindVarOrTaggedTemplate::in_statements(body)
             {
                 for dropped in cases[index].consequent.drain(..) {
                     ctx.drop_statement(&dropped);
@@ -266,38 +263,5 @@ impl<'a> PeepholeOptimizations {
         } else {
             Expression::new_sequence_expression(SPAN, expressions, ctx)
         }
-    }
-}
-
-/// Finds content that an identical case body cannot share with the next one: a
-/// tagged template, whose call site owns its template object, or a `var`
-/// declaration, whose dropped declarator would stay among the symbol's
-/// redeclarations.
-#[derive(Default)]
-struct FindVarOrTaggedTemplate {
-    found: bool,
-}
-
-impl FindVarOrTaggedTemplate {
-    fn has_var_or_tagged_template(stmts: &[Statement]) -> bool {
-        let mut visitor = Self::default();
-        for stmt in stmts {
-            visitor.visit_statement(stmt);
-        }
-        visitor.found
-    }
-}
-
-impl<'a> VisitJs<'a> for FindVarOrTaggedTemplate {
-    fn visit_variable_declaration(&mut self, it: &VariableDeclaration<'a>) {
-        if it.kind.is_var() {
-            self.found = true;
-        } else {
-            walk_js::walk_variable_declaration(self, it);
-        }
-    }
-
-    fn visit_tagged_template_expression(&mut self, _it: &TaggedTemplateExpression<'a>) {
-        self.found = true;
     }
 }
