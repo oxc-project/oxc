@@ -10,28 +10,28 @@
 //!
 //! Port of ValidateNoDerivedComputationsInEffects_exp.ts.
 
-use crate::diagnostics;
-use crate::react_compiler_utils::{FxIndexSet, IdentIndexMap};
 use rustc_hash::{FxHashMap, FxHashSet};
 
 use oxc_diagnostics::{Diagnostics, OxcDiagnostic};
 use oxc_index::IndexSlice;
+use oxc_span::Span;
 use oxc_str::{Ident, IdentBuildHasher, IdentHashSet};
 
-use crate::react_compiler_hir::BasicBlock;
-use crate::react_compiler_hir::Instruction;
-use crate::react_compiler_hir::Terminal;
-use crate::react_compiler_hir::environment::Environment;
-use crate::react_compiler_hir::visitors::{
-    each_instruction_lvalue_ids, each_instruction_operand as canonical_each_instruction_operand,
+use crate::{
+    diagnostics,
+    react_compiler_hir::{
+        ArrayElement, BasicBlock, BlockId, Effect, EvaluationOrder, FunctionId, HirFunction,
+        Identifier, IdentifierId, IdentifierName, Instruction, InstructionValue, ParamPattern,
+        PlaceOrSpread, ReactFunctionType, ReturnVariant, Terminal, Type, TypeId,
+        environment::Environment,
+        is_set_state_type, is_use_effect_hook_type, is_use_ref_type, is_use_state_type,
+        visitors::{
+            each_instruction_lvalue_ids,
+            each_instruction_operand as canonical_each_instruction_operand,
+        },
+    },
+    react_compiler_utils::{FxIndexSet, IdentIndexMap},
 };
-use crate::react_compiler_hir::{
-    ArrayElement, BlockId, Effect, EvaluationOrder, FunctionId, HirFunction, Identifier,
-    IdentifierId, IdentifierName, InstructionValue, ParamPattern, PlaceOrSpread, ReactFunctionType,
-    ReturnVariant, Type, TypeId, is_set_state_type, is_use_effect_hook_type, is_use_ref_type,
-    is_use_state_type,
-};
-use oxc_span::Span;
 
 const MAX_FIXPOINT_ITERATIONS: usize = 100;
 

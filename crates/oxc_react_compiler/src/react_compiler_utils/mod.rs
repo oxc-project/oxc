@@ -5,7 +5,7 @@ pub mod dense;
 pub mod disjoint_set;
 pub mod ordered_map;
 
-pub use dense::DenseBitSet;
+pub use dense::{CowRadixTree, DenseBitSet};
 pub use disjoint_set::DisjointSet;
 pub use ordered_map::OrderedMap;
 

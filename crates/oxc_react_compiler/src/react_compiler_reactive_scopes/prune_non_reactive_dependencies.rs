@@ -12,15 +12,16 @@ use rustc_hash::FxHashSet;
 
 use oxc_diagnostics::OxcDiagnostic;
 
-use crate::react_compiler_hir::{
-    EvaluationOrder, IdentifierId, InstructionValue, Place, PrunedReactiveScopeBlock,
-    ReactiveFunction, ReactiveInstruction, ReactiveScopeBlock, ReactiveValue, Type,
-    environment::Environment, is_primitive_type, is_use_ref_type, object_shape,
-    visitors as hir_visitors,
-};
-
-use crate::react_compiler_reactive_scopes::visitors::{
-    self, ReactiveFunctionTransform, ReactiveFunctionVisitor,
+use crate::{
+    react_compiler_hir::{
+        EvaluationOrder, IdentifierId, InstructionValue, Place, PrunedReactiveScopeBlock,
+        ReactiveFunction, ReactiveInstruction, ReactiveScopeBlock, ReactiveValue, Type,
+        environment::Environment, is_primitive_type, is_use_ref_type, object_shape,
+        visitors as hir_visitors,
+    },
+    react_compiler_reactive_scopes::visitors::{
+        self, ReactiveFunctionTransform, ReactiveFunctionVisitor,
+    },
 };
 
 // =============================================================================

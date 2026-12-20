@@ -243,6 +243,11 @@ fn dce_if_statement() {
 }
 
 #[test]
+fn dce_switch_break_only_case() {
+    test("switch (x) { case 1: break; case 2: y() }", "switch (x) { case 2: y() }");
+}
+
+#[test]
 fn dce_while_statement() {
     test_same("while (true);");
     test_same("while (false);");

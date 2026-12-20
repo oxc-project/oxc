@@ -14,9 +14,13 @@ use smallvec::SmallVec;
 
 use oxc_diagnostics::OxcDiagnostic;
 
-use crate::diagnostics;
-use crate::react_compiler_hir::visitors::{TerminalBlockList, each_terminal_successor};
-use crate::react_compiler_hir::{BasicBlock, BlockId, HirFunction, Terminal};
+use crate::{
+    diagnostics,
+    react_compiler_hir::{
+        BasicBlock, BlockId, HirFunction, Terminal,
+        visitors::{TerminalBlockList, each_terminal_successor},
+    },
+};
 
 // =============================================================================
 // Forward dominator Euler tour (O(1) dominance queries)

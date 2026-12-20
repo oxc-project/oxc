@@ -28,6 +28,7 @@ use oxc_syntax::{scope::ScopeId, symbol::SymbolId};
 
 use oxc_allocator::{ArenaVec, TakeIn};
 use oxc_ast::ast::*;
+use oxc_ast_visit::{VisitJs, walk_js};
 use oxc_ecmascript::constant_evaluation::{ConstantEvaluation, IsLiteralValue};
 use oxc_ecmascript::side_effects::MayHaveSideEffectsContext;
 use oxc_span::GetSpan;
@@ -36,7 +37,7 @@ use crate::{Traverse, TraverseCtx, state::BodyFrame};
 
 pub use self::inline_function::PlacementBindings;
 pub use self::inline_object::ObjectReads;
-use self::minimize_statements::Jump;
+use self::minimize_statements::{FindNestedJump, Jump};
 pub use self::normalize::{Normalize, NormalizeOptions};
 
 /// Stateless peephole optimizer. Configuration and the per-pass
@@ -505,10 +506,17 @@ impl<'a> Traverse<'a> for PeepholeOptimizations {
                 }
                 Statement::DoWhileStatement(s) => {
                     Self::drop_trailing_jump_in_body(&mut s.body, Jump::Continue, ctx);
+                    Self::minimize_expression_in_boolean_context(&mut s.test, ctx);
                     if s.test.get_side_free_boolean_value(ctx) == Some(false) {
                         Self::drop_trailing_jump_in_body(&mut s.body, Jump::Break, ctx);
+                        // A labeled loop can be the target of `continue label` inside a nested loop.
+                        if !ctx.parent().is_labeled_statement()
+                            && !FindNestedJump::has_loop_jump(&s.body)
+                        {
+                            let body = s.body.take_in(ctx);
+                            ctx.replace_statement(stmt, body);
+                        }
                     }
-                    Self::minimize_expression_in_boolean_context(&mut s.test, ctx);
                 }
                 Statement::TryStatement(_) => Self::try_fold_try(stmt, ctx),
                 Statement::LabeledStatement(_) => {
@@ -916,5 +924,42 @@ impl<'a> Traverse<'a> for PeepholeOptimizations {
             return;
         }
         ctx.state.private_member_usage.record_use(node.left.name);
+    }
+}
+
+/// Tagged templates own a distinct template object per call site. Dropping a
+/// `var` declarator would leave it among the symbol's redeclarations.
+#[derive(Default)]
+struct FindVarOrTaggedTemplate {
+    found: bool,
+}
+
+impl FindVarOrTaggedTemplate {
+    fn in_expression(expr: &Expression) -> bool {
+        let mut visitor = Self::default();
+        visitor.visit_expression(expr);
+        visitor.found
+    }
+
+    fn in_statements(stmts: &[Statement]) -> bool {
+        let mut visitor = Self::default();
+        for stmt in stmts {
+            visitor.visit_statement(stmt);
+        }
+        visitor.found
+    }
+}
+
+impl<'a> VisitJs<'a> for FindVarOrTaggedTemplate {
+    fn visit_variable_declaration(&mut self, it: &VariableDeclaration<'a>) {
+        if it.kind.is_var() {
+            self.found = true;
+        } else {
+            walk_js::walk_variable_declaration(self, it);
+        }
+    }
+
+    fn visit_tagged_template_expression(&mut self, _it: &TaggedTemplateExpression<'a>) {
+        self.found = true;
     }
 }

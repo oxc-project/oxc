@@ -8,30 +8,29 @@
 //! Outlines JSX expressions in callbacks into separate component functions.
 //! This pass is conditional on `env.config.enable_jsx_outlining` (defaults to false).
 
-use crate::react_compiler_utils::OrderedMap;
-use crate::react_compiler_utils::ordered_map::ArenaOrderedSet;
-use oxc_allocator::ArenaVec;
-use oxc_allocator::CloneIn;
+use std::mem::replace;
+
+use rustc_hash::{FxHashMap, FxHashSet};
+
+use oxc_allocator::{ArenaVec, CloneIn};
 use oxc_index::IndexVec;
 use oxc_span::Span;
 use oxc_str::{Ident, IdentHashSet, format_ident};
-use oxc_syntax::identifier::is_identifier_name;
-use oxc_syntax::keyword::is_reserved_keyword;
-use rustc_hash::{FxHashMap, FxHashSet};
+use oxc_syntax::{identifier::is_identifier_name, keyword::is_reserved_keyword};
 
-use crate::react_compiler_hir::Effect;
-use crate::react_compiler_hir::environment::Environment;
-use crate::react_compiler_hir::{
-    BasicBlock, BlockId, BlockKind, EvaluationOrder, FunctionId, HIR, HirFunction, IdentifierId,
-    IdentifierName, Instruction, InstructionId, InstructionKind, InstructionValue, JsxAttribute,
-    JsxTag, LValuePattern, NonLocalBinding, ObjectPattern, ObjectProperty, ObjectPropertyKey,
-    ObjectPropertyOrSpread, ObjectPropertyType, ParamPattern, Pattern, Place, ReactFunctionType,
-    ReturnVariant, Terminal,
+use crate::{
+    react_compiler_hir::{
+        BasicBlock, BlockId, BlockKind, Effect, EvaluationOrder, FunctionId, HIR, HirFunction,
+        IdentifierId, IdentifierName, Instruction, InstructionId, InstructionKind,
+        InstructionValue, JsxAttribute, JsxTag, LValuePattern, NonLocalBinding, ObjectPattern,
+        ObjectProperty, ObjectPropertyKey, ObjectPropertyOrSpread, ObjectPropertyType,
+        ParamPattern, Pattern, Place, ReactFunctionType, ReturnVariant, Terminal,
+        environment::Environment,
+    },
+    react_compiler_ssa::enter_ssa::placeholder_function,
+    react_compiler_utils::{FxIndexMap, OrderedMap, ordered_map::ArenaOrderedSet},
+    scope::ScopeResolver,
 };
-use crate::react_compiler_ssa::enter_ssa::placeholder_function;
-use crate::react_compiler_utils::FxIndexMap;
-use crate::scope::ScopeResolver;
-use std::mem::replace;
 
 /// Outline JSX expressions in inner functions into separate outlined components.
 ///

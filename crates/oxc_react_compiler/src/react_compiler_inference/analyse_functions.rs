@@ -12,25 +12,29 @@
 //! inferMutationAliasingRanges, rewriteInstructionKindsBasedOnReassignment,
 //! and inferReactiveScopeVariables on each inner function.
 
-use oxc_allocator::ArenaVec;
-use oxc_allocator::CloneIn;
-use oxc_diagnostics::OxcDiagnostic;
-
-use crate::diagnostics;
-use crate::react_compiler_hir::environment::Environment;
-use crate::react_compiler_inference::infer_mutation_aliasing_effects::infer_mutation_aliasing_effects;
-use crate::react_compiler_inference::infer_mutation_aliasing_ranges::infer_mutation_aliasing_ranges;
-use crate::react_compiler_inference::infer_reactive_scope_variables::infer_reactive_scope_variables;
-use crate::react_compiler_optimization::dead_code_elimination;
-use crate::react_compiler_ssa::enter_ssa::placeholder_function;
-use crate::react_compiler_ssa::rewrite_instruction_kinds_based_on_reassignment;
-use crate::react_compiler_validation::validate_no_capitalized_calls;
-use rustc_hash::FxHashSet;
 use std::mem::replace;
 
-use crate::react_compiler_hir::{
-    AliasingEffect, Effect, EvaluationOrder, FunctionId, HirFunction, IdentifierId,
-    InstructionValue,
+use rustc_hash::FxHashSet;
+
+use oxc_allocator::{ArenaVec, CloneIn};
+use oxc_diagnostics::OxcDiagnostic;
+
+use crate::{
+    diagnostics,
+    react_compiler_hir::{
+        AliasingEffect, Effect, EvaluationOrder, FunctionId, HirFunction, IdentifierId,
+        InstructionValue, environment::Environment,
+    },
+    react_compiler_inference::{
+        infer_mutation_aliasing_effects::infer_mutation_aliasing_effects,
+        infer_mutation_aliasing_ranges::infer_mutation_aliasing_ranges,
+        infer_reactive_scope_variables::infer_reactive_scope_variables,
+    },
+    react_compiler_optimization::dead_code_elimination,
+    react_compiler_ssa::{
+        enter_ssa::placeholder_function, rewrite_instruction_kinds_based_on_reassignment,
+    },
+    react_compiler_validation::validate_no_capitalized_calls,
 };
 
 /// Analyse all nested function expressions and object methods in `func`.

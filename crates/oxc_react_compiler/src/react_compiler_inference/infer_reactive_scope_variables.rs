@@ -15,19 +15,20 @@
 //! 3. MergeOverlappingReactiveScopes ensures scopes do not overlap.
 //! 4. BuildReactiveBlocks groups the statements for each scope.
 
-use oxc_diagnostics::OxcDiagnostic;
 use rustc_hash::FxHashMap;
 use smallvec::SmallVec;
 
-use crate::diagnostics;
-use crate::react_compiler_hir::environment::Environment;
-use crate::react_compiler_hir::visitors;
-use crate::react_compiler_hir::{
-    DeclarationId, EvaluationOrder, HirFunction, IdentifierId, InstructionValue, ScopeId,
-    is_primitive_type,
-};
-use crate::react_compiler_utils::{DisjointSet, FxIndexMap};
+use oxc_diagnostics::OxcDiagnostic;
 use oxc_span::Span;
+
+use crate::{
+    diagnostics,
+    react_compiler_hir::{
+        DeclarationId, EvaluationOrder, HirFunction, IdentifierId, InstructionValue, ScopeId,
+        environment::Environment, is_primitive_type, visitors,
+    },
+    react_compiler_utils::{DisjointSet, FxIndexMap},
+};
 
 // =============================================================================
 // Public API

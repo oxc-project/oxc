@@ -21,22 +21,23 @@ use rustc_hash::{FxHashMap, FxHashSet};
 
 use oxc_diagnostics::OxcDiagnostic;
 
-use crate::options::PluginOptions;
-use crate::react_compiler::entrypoint::program::find_directive_disabling_memoization;
-use crate::react_compiler_hir::environment::Environment;
-use crate::react_compiler_hir::visitors::{
-    each_instruction_value_lvalue, each_instruction_value_operand_with_functions,
-    each_pattern_operand, each_terminal_operand,
-};
-use crate::react_compiler_hir::{
-    DeclarationId, EvaluationOrder, FunctionExpressionType, FunctionId, HirFunction, IdentifierId,
-    InstructionKind, InstructionValue, ObjectPropertyKey, ObjectPropertyOrSpread,
-    ObjectPropertyType, ParamPattern, Pattern, Place, PrunedReactiveScopeBlock, ReactiveBlock,
-    ReactiveFunction, ReactiveInstruction, ReactiveScopeBlock, ReactiveStatement, ReactiveTerminal,
-    ReactiveTerminalStatement, ReactiveValue, ScopeId, Terminal, contains_hook_or_use,
-};
-use crate::react_compiler_reactive_scopes::visitors::{
-    ReactiveFunctionVisitor, visit_reactive_function,
+use crate::{
+    options::PluginOptions,
+    react_compiler::entrypoint::program::find_directive_disabling_memoization,
+    react_compiler_hir::{
+        DeclarationId, EvaluationOrder, FunctionExpressionType, FunctionId, HirFunction,
+        IdentifierId, InstructionKind, InstructionValue, ObjectPropertyKey, ObjectPropertyOrSpread,
+        ObjectPropertyType, ParamPattern, Pattern, Place, PrunedReactiveScopeBlock, ReactiveBlock,
+        ReactiveFunction, ReactiveInstruction, ReactiveScopeBlock, ReactiveStatement,
+        ReactiveTerminal, ReactiveTerminalStatement, ReactiveValue, ScopeId, Terminal,
+        contains_hook_or_use,
+        environment::Environment,
+        visitors::{
+            each_instruction_value_lvalue, each_instruction_value_operand_with_functions,
+            each_pattern_operand, each_terminal_operand,
+        },
+    },
+    react_compiler_reactive_scopes::visitors::{ReactiveFunctionVisitor, visit_reactive_function},
 };
 
 /// Planned factory parameters for each closure (`FunctionExpression` or

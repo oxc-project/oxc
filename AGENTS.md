@@ -66,8 +66,6 @@ just fmt             # Format code (run after modifications)
 just test            # Run unit/integration tests
 just conformance     # Run conformance tests
 just ready           # Optional broad integration checkpoint (see below)
-cargo lintgen        # Regenerate linter rules enum and impls after adding/modifying rules
-cargo lint-timings   # Update linter timing data after changing linter rule codegen
 
 # Crate-specific updates
 just ast             # Update generated files (oxc_ast changes)
@@ -107,14 +105,13 @@ See `crates/<crate_name>/examples/` for the underlying programs.
 ### Key Locations
 
 - AST: Start with `oxc_ast`, use `oxc_ast_visit` for traversal
-- Linting rules: `crates/oxc_linter/src/rules/` (visitor pattern)
+- Linting rules: `crates/oxc_linter/src/rules/`
 - Parser: `crates/oxc_parser/src/lib.rs`, lexer in `src/lexer/`
 - Tests: Co-located with source, integration in `tests/`, uses `insta` for snapshots
 
 ### Conventions
 
 - Use `oxc_allocator` for memory management
-- Follow rustfmt config in `.rustfmt.toml`
 - Use `oxc_diagnostics` for errors with source locations
 - Performance-critical: avoid unnecessary allocations
 
@@ -171,19 +168,6 @@ Each crate follows distinct testing patterns:
 - **Command**: `cargo coverage parser`
 - **Suites**: Test262, Babel, TypeScript
 - **Special**: `just allocs` for allocation tracking
-
-#### oxc_linter
-
-- **Inline tests** in rule files (`src/rules/**/*.rs`)
-- **Pattern**: Use `Tester` helper with pass/fail cases
-
-```rust
-#[test]
-fn test() {
-    Tester::new(RuleName::NAME, RuleName::PLUGIN, pass, fail)
-        .test_and_snapshot();
-}
-```
 
 #### oxc_formatter (and other `oxc_formatter_*` language crates)
 
@@ -308,7 +292,7 @@ Tests are TypeScript files in each package's `test/` directory.
 | Crate                 | Location                                 |
 | --------------------- | ---------------------------------------- |
 | Parser                | `tasks/coverage/misc/pass/` or `fail/`   |
-| Linter                | Inline in rule files                     |
+| Linter                | [Rules](crates/oxc_linter/AGENTS.md)     |
 | Formatter             | `tests/fixtures/` in the formatter crate |
 | Minifier              | `tests/` subdirectories                  |
 | Transformer           | `tests/integrations/` or Babel fixtures  |
@@ -318,10 +302,6 @@ Tests are TypeScript files in each package's `test/` directory.
 | Semantic              | `tests/` directory                       |
 | NAPI packages         | `test/` directory (Vitest)               |
 | Language Server       | Inline and `/fixtures`                   |
-
-### Linter Codegen Changes
-
-When changing linter codegen files such as `tasks/linter_codegen/**` or generated linter rule runner files under `crates/oxc_linter/src/generated/`, run `cargo lintgen` and `cargo lint-timings` so generated rule metadata and linter timing data stay in sync.
 
 ## Pull request guidance
 

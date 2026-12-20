@@ -11,6 +11,61 @@ fn test_same_value(code: &str) {
 }
 
 #[test]
+fn test_object_keys() {
+    test_value("Object.keys({})", "[]");
+    test_value("Object['keys']({b: 1, a: 2, b: 3})", "['b', 'a']");
+    test_value(
+        "Object.keys({b: 1, 10: 0, '2': 1, a: 2, 2n: 3, 0: 4, ['c']: 5})",
+        "['0', '2', '10', 'b', 'a', 'c']",
+    );
+    test_value(
+        "Object.keys({a: 1, '01': 2, 4294967295: 3, 4294967294: 4, '-0': 5, '+1': 6})",
+        "['4294967294', 'a', '01', '4294967295', '-0', '+1']",
+    );
+    test_value("Object.keys({__proto__: {a: 1}, b: 2})", "['b']");
+    test_value("Object.keys({'__proto__': null, ['__proto__']: 1})", "['__proto__']");
+    test_value("Object.keys({__proto__() {}})", "['__proto__']");
+    test(
+        "function f(__proto__) { return Object.keys({__proto__}) }",
+        "function f(__proto__) { return ['__proto__'] }",
+    );
+    test_value("Object.keys({get a() { throw 1 }, b() {}, set a(v) { g(v) }})", "['a', 'b']");
+    test_value(r"Object.keys({'\uD800': 1, '\uD801': 2})", r"['\uD800', '\uD801']");
+    test_value("Object.keys({a: 0, b: 1}).length", "2");
+    test_value("Object.keys({a: 0, 3: 1})[0]", "'3'");
+    test_value("Object.keys({1e20: 0})", "['100000000000000000000']");
+    test_value("Object.keys({[true]: 1, [-1]: 2})", "['true', '-1']");
+    test_value("Object.keys([])", "[]");
+    test_value("Object.keys([1, 2, 3])", "['0', '1', '2']");
+    test_value("Object.keys([1, , 3])", "['0', '2']");
+    test_value("Object.keys([,,])", "[]");
+    test_value("Object.keys(true)", "[]");
+    test_value("Object.keys(-42)", "[]");
+    test_value("Object.keys(10n)", "[]");
+    test_value("Object.keys(/a/)", "[]");
+}
+
+#[test]
+fn test_object_keys_no_fold() {
+    test_same("function f(Object) { return Object.keys({a: 1}) }");
+    test_same_value("other.keys({a: 1})");
+    test_same_value("Object.keys()");
+    test_same_value("Object.keys(null)");
+    test_same_value("Object.keys(void 0)");
+    test_same_value("Object.keys(...args)");
+    test_same_value("Object.keys({}, f())");
+    test_same_value("Object.keys(obj)");
+    test_same_value("Object.keys({[key]: 1})");
+    test_same_value("Object.keys({[f()]: 1})");
+    test_same_value("Object.keys({...obj})");
+    test_same_value("Object.keys({a: f(), a: 2})");
+    test_same_value("Object.keys({__proto__: f()})");
+    test_same_value("Object.keys([f()])");
+    test_same_value("Object.keys([...items])");
+    test_same_value("Object.keys('abc')");
+}
+
+#[test]
 fn test_array_index_of() {
     test_value("[].indexOf(1)", "-1");
     test_value("[].lastIndexOf()", "-1");

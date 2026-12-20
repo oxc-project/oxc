@@ -12,14 +12,15 @@ use std::mem::replace;
 use oxc_allocator::ArenaVec;
 use oxc_diagnostics::OxcDiagnostic;
 
-use crate::react_compiler_hir::{
-    PrunedReactiveScopeBlock, ReactiveFunction, ReactiveScope, ReactiveScopeBlock,
-    ReactiveStatement, ReactiveTerminal, ReactiveTerminalStatement, ScopeId,
-    environment::Environment,
-};
-
-use crate::react_compiler_reactive_scopes::visitors::{
-    ReactiveFunctionTransform, Transformed, transform_reactive_function,
+use crate::{
+    react_compiler_hir::{
+        PrunedReactiveScopeBlock, ReactiveFunction, ReactiveScope, ReactiveScopeBlock,
+        ReactiveStatement, ReactiveTerminal, ReactiveTerminalStatement, ScopeId,
+        environment::Environment,
+    },
+    react_compiler_reactive_scopes::visitors::{
+        ReactiveFunctionTransform, Transformed, transform_reactive_function,
+    },
 };
 
 struct State {

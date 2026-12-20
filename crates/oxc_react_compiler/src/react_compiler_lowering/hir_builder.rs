@@ -1,17 +1,3 @@
-use crate::diagnostics;
-use crate::react_compiler_hir::environment::Environment;
-use crate::react_compiler_hir::visitors::each_terminal_successor;
-use crate::react_compiler_hir::visitors::terminal_fallthrough;
-use crate::react_compiler_hir::*;
-use crate::react_compiler_utils::FxIndexMap;
-use crate::react_compiler_utils::IdentIndexMap;
-use crate::react_compiler_utils::OrderedMap;
-use crate::react_compiler_utils::ordered_map::ArenaOrderedSet;
-use crate::scope::DeclKind;
-use crate::scope::ImportBindingKind;
-use crate::scope::ScopeId;
-use crate::scope::ScopeResolver;
-use crate::scope::SymbolId;
 use rustc_hash::FxHashSet;
 use smallvec::SmallVec;
 
@@ -20,7 +6,17 @@ use oxc_diagnostics::OxcDiagnostic;
 use oxc_span::Span;
 use oxc_str::{Ident, IdentHashMap, format_ident};
 
-use crate::react_compiler_lowering::identifier_loc_index::IdentifierLocIndex;
+use crate::{
+    diagnostics,
+    react_compiler_hir::{
+        environment::Environment,
+        visitors::{each_terminal_successor, terminal_fallthrough},
+        *,
+    },
+    react_compiler_lowering::identifier_loc_index::IdentifierLocIndex,
+    react_compiler_utils::{FxIndexMap, IdentIndexMap, OrderedMap, ordered_map::ArenaOrderedSet},
+    scope::{DeclKind, ImportBindingKind, ScopeId, ScopeResolver, SymbolId},
+};
 
 type BuildResult<'a> = Result<(HIR<'a>, Vec<Instruction<'a>>), OxcDiagnostic>;
 

@@ -15,38 +15,22 @@
 use std::mem::discriminant;
 
 use cow_utils::CowUtils;
-use rustc_hash::FxHashMap;
-use rustc_hash::FxHashSet;
+use rustc_hash::{FxHashMap, FxHashSet};
 
-use oxc_allocator::Allocator;
-use oxc_allocator::ArenaVec;
-use oxc_allocator::CloneIn;
+use oxc_allocator::{Allocator, ArenaVec, CloneIn};
 use oxc_diagnostics::OxcDiagnostic;
-
-use crate::diagnostics;
-use crate::react_compiler_hir::ArrayElement;
-use crate::react_compiler_hir::DependencyPathEntry;
-use crate::react_compiler_hir::Effect;
-use crate::react_compiler_hir::EvaluationOrder;
-use crate::react_compiler_hir::FunctionId;
-use crate::react_compiler_hir::HirFunction;
-use crate::react_compiler_hir::IdentifierId;
-use crate::react_compiler_hir::IdentifierName;
-use crate::react_compiler_hir::Instruction;
-use crate::react_compiler_hir::InstructionId;
-use crate::react_compiler_hir::InstructionKind;
-use crate::react_compiler_hir::InstructionValue;
-use crate::react_compiler_hir::ManualMemoDependency;
-use crate::react_compiler_hir::ManualMemoDependencyRoot;
-use crate::react_compiler_hir::NonLocalBinding;
-use crate::react_compiler_hir::Place;
-use crate::react_compiler_hir::PlaceOrSpread;
-use crate::react_compiler_hir::PropertyLiteral;
-use crate::react_compiler_hir::Terminal;
-use crate::react_compiler_hir::environment::Environment;
-use crate::react_compiler_lowering::create_temporary_place;
-use crate::react_compiler_lowering::mark_instruction_ids;
 use oxc_span::Span;
+
+use crate::{
+    diagnostics,
+    react_compiler_hir::{
+        ArrayElement, DependencyPathEntry, Effect, EvaluationOrder, FunctionId, HirFunction,
+        IdentifierId, IdentifierName, Instruction, InstructionId, InstructionKind,
+        InstructionValue, ManualMemoDependency, ManualMemoDependencyRoot, NonLocalBinding, Place,
+        PlaceOrSpread, PropertyLiteral, Terminal, environment::Environment,
+    },
+    react_compiler_lowering::{create_temporary_place, mark_instruction_ids},
+};
 
 // =============================================================================
 // Types

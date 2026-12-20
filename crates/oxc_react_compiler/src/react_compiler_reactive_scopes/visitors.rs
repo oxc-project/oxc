@@ -9,13 +9,14 @@
 
 use oxc_diagnostics::OxcDiagnostic;
 
-use crate::react_compiler_hir::visitors::{
-    each_instruction_value_lvalue, each_instruction_value_operand, each_terminal_operand,
-};
 use crate::react_compiler_hir::{
     EvaluationOrder, FunctionId, InstructionValue, ParamPattern, Place, PrunedReactiveScopeBlock,
     ReactiveBlock, ReactiveFunction, ReactiveInstruction, ReactiveScopeBlock, ReactiveStatement,
-    ReactiveTerminal, ReactiveTerminalStatement, ReactiveValue, environment::Environment,
+    ReactiveTerminal, ReactiveTerminalStatement, ReactiveValue,
+    environment::Environment,
+    visitors::{
+        each_instruction_value_lvalue, each_instruction_value_operand, each_terminal_operand,
+    },
 };
 
 // =============================================================================
