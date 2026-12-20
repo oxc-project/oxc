@@ -32,7 +32,7 @@ pub use crate::{
         compile_result::{
             CompileResult, FunctionCompilationOutcome, FunctionCompilationOutcomeKind,
         },
-        program::{CompileOutput, react_wrapper_callee_name},
+        program::{CompileOutput, react_wrapper_callee_name, source_may_contain_hook_call},
     },
 };
 

@@ -10,7 +10,7 @@
 
 use rustc_hash::FxHashSet;
 
-use oxc_allocator::GetAllocator;
+use oxc_allocator::Allocator;
 use oxc_diagnostics::Diagnostics;
 
 use super::{compile_result::FunctionCompile, imports::ProgramContext};
@@ -21,7 +21,10 @@ use crate::{
         HirFeatures, HirFunction, InstructionValue, ReactFunctionType, ReactiveFunctionFeatures,
         TypeFeatures, assert_consistent_identifiers, assert_terminal_preds_exist,
         assert_terminal_successors_exist, assert_valid_block_nesting,
-        environment::{CompiledEnvironmentTemplate, Environment, OutputMode},
+        environment::{
+            CompiledEnvironmentTemplate, CompilerWorkspace, Environment, EnvironmentBuffers,
+            OutputMode,
+        },
         environment_config::ExhaustiveEffectDepsMode,
         is_use_effect_hook_type, is_use_insertion_effect_hook_type, is_use_layout_effect_hook_type,
     },
@@ -67,7 +70,19 @@ use crate::{
     scope::*,
 };
 
+struct ScratchResetGuard<'w>(&'w mut CompilerWorkspace);
+
+impl Drop for ScratchResetGuard<'_> {
+    fn drop(&mut self) {
+        self.0.reset_scratch();
+    }
+}
+
 /// Run the compilation pipeline on a single function.
+///
+/// Ephemeral HIR and `ReactiveFunction` allocations live in `workspace`'s
+/// resettable scratch arena (reset before returning), so only surviving
+/// emitted AST nodes are allocated in `ast.allocator()` (and 0 bytes in lint mode).
 ///
 /// On failure, returns the diagnostics of the failed compilation attempt.
 #[allow(clippy::too_many_arguments)]
@@ -77,10 +92,38 @@ pub fn compile_fn<'a, const EMIT: bool>(
     scope: &ScopeResolver<'_>,
     fn_type: ReactFunctionType,
     mode: CompilerOutputMode,
-    template: &CompiledEnvironmentTemplate<'a>,
+    template: &CompiledEnvironmentTemplate<'_>,
     context: &mut ProgramContext<'a>,
+    workspace: &mut CompilerWorkspace,
 ) -> Result<FunctionCompile<'a>, Diagnostics> {
-    let mut env = Environment::from_template(ast.allocator(), template);
+    let guard = ScratchResetGuard(workspace);
+    let (scratch, env_buffers) = guard.0.split_parts();
+    compile_fn_in_scratch::<EMIT>(
+        ast,
+        func,
+        scope,
+        fn_type,
+        mode,
+        template,
+        context,
+        scratch,
+        env_buffers,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn compile_fn_in_scratch<'a: 'ir, 'tpl: 'ir, 'ir, const EMIT: bool>(
+    ast: &oxc_ast::builder::AstBuilder<'a>,
+    func: &FunctionNode<'_, 'a>,
+    scope: &ScopeResolver<'_>,
+    fn_type: ReactFunctionType,
+    mode: CompilerOutputMode,
+    template: &CompiledEnvironmentTemplate<'tpl>,
+    context: &mut ProgramContext<'a>,
+    scratch: &'ir Allocator,
+    env_buffers: &mut EnvironmentBuffers,
+) -> Result<FunctionCompile<'a>, Diagnostics> {
+    let mut env = Environment::from_template_and_buffers(scratch, template, env_buffers);
     env.fn_type = fn_type;
     env.output_mode = match mode {
         CompilerOutputMode::Ssr => OutputMode::Ssr,
@@ -99,15 +142,16 @@ pub fn compile_fn<'a, const EMIT: bool>(
     if EMIT && let Some(table) = env.take_uid_table() {
         context.put_uid_table(table);
     }
+    env.recycle_buffers(env_buffers);
     result
 }
 
-fn run_compile_fn<'a, const EMIT: bool>(
+fn run_compile_fn<'a: 'ir, 'ir, const EMIT: bool>(
     ast: &oxc_ast::builder::AstBuilder<'a>,
     func: &FunctionNode<'_, 'a>,
     scope: &ScopeResolver<'_>,
     context: &mut ProgramContext<'a>,
-    env: &mut Environment<'a>,
+    env: &mut Environment<'ir>,
 ) -> Result<FunctionCompile<'a>, Diagnostics> {
     let mut hir = lower(func, scope, env)?;
 
@@ -475,9 +519,11 @@ fn run_compile_fn<'a, const EMIT: bool>(
 
     let unique_identifiers = rename_variables(&mut reactive_fn, env);
 
-    for name in &unique_identifiers {
-        if !env.has_uid_known_name(name.as_str()) {
-            context.add_new_reference_str(name.as_str());
+    if EMIT {
+        for name in &unique_identifiers {
+            if !env.has_uid_known_name(name.as_str()) {
+                context.add_new_reference_str(name.as_str());
+            }
         }
     }
 
@@ -561,7 +607,7 @@ fn calls_effect_hook(hir: &HirFunction<'_>, env: &Environment<'_>) -> bool {
     })
 }
 
-fn finish_lint_fn<'a>(env: &mut Environment<'a>) -> Result<FunctionCompile<'a>, Diagnostics> {
+fn finish_lint_fn<'a>(env: &mut Environment<'_>) -> Result<FunctionCompile<'a>, Diagnostics> {
     if env.config.throw_unknown_exception_testonly {
         return Err(Diagnostics::from(diagnostics::invariant_unexpected_error()));
     }

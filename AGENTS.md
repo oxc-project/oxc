@@ -114,7 +114,6 @@ See `crates/<crate_name>/examples/` for the underlying programs.
 ### Conventions
 
 - Use `oxc_allocator` for memory management
-- Follow rustfmt config in `.rustfmt.toml`
 - Use `oxc_diagnostics` for errors with source locations
 - Performance-critical: avoid unnecessary allocations
 
