@@ -4804,32 +4804,32 @@ const deserializeWith = (
   },
   deserializeTSClassImplements = (pos) => {
     let node$0,
-      _2,
-      _5,
+      _0,
+      _1,
       previousParent = parent;
-    _2 = parent =
+    _0 = parent =
       ((node$0 = new AstNode("TSClassImplements")),
       (node$0.expression = null),
       (node$0.typeArguments = null),
-      (node$0.start = _2 = int32[pos >> 2]),
-      (node$0.end = _5 = int32[(pos >> 2) + 1]),
-      (node$0.range = [_2, _5]),
+      (node$0.start = _0 = int32[pos >> 2]),
+      (node$0.end = _1 = int32[(pos >> 2) + 1]),
+      (node$0.range = [_0, _1]),
       (node$0.parent = parent),
       node$0);
-    _5 = deserializeTSTypeName(pos + 16);
-    if (_5.type === "TSQualifiedName") {
-      let object = _5.left,
-        { right } = _5,
+    _1 = deserializeTSTypeName(pos + 16);
+    if (_1.type === "TSQualifiedName") {
+      let object = _1.left,
+        { right } = _1,
         start,
         end,
-        previous = (_5 =
+        previous = (_1 =
           ((node$0 = new AstNode("MemberExpression")),
           (node$0.object = object),
           (node$0.property = right),
           (node$0.optional = false),
           (node$0.computed = false),
-          (node$0.start = start = _5.start),
-          (node$0.end = end = _5.end),
+          (node$0.start = start = _1.start),
+          (node$0.end = end = _1.end),
           (node$0.range = [start, end]),
           (node$0.parent = parent),
           node$0));
@@ -4855,10 +4855,10 @@ const deserializeWith = (
         object = left;
       }
     }
-    _2.expression = _5;
-    _2.typeArguments = deserializeOptionBoxTSTypeParameterInstantiation(pos + 32);
+    _0.expression = _1;
+    _0.typeArguments = deserializeOptionBoxTSTypeParameterInstantiation(pos + 32);
     parent = previousParent;
-    return _2;
+    return _0;
   },
   deserializeTSInterfaceDeclaration = (pos) => {
     let node$0,
@@ -5078,16 +5078,16 @@ const deserializeWith = (
   },
   deserializeTSInterfaceHeritage = (pos) => {
     let node$0,
-      _0,
+      _2,
       _3,
       previousParent = parent;
-    _0 = parent =
+    _2 = parent =
       ((node$0 = new AstNode("TSInterfaceHeritage")),
       (node$0.expression = null),
       (node$0.typeArguments = null),
-      (node$0.start = _0 = int32[pos >> 2]),
+      (node$0.start = _2 = int32[pos >> 2]),
       (node$0.end = _3 = int32[(pos >> 2) + 1]),
-      (node$0.range = [_0, _3]),
+      (node$0.range = [_2, _3]),
       (node$0.parent = parent),
       node$0);
     _3 = deserializeTSTypeName(pos + 16);
@@ -5129,10 +5129,10 @@ const deserializeWith = (
         object = left;
       }
     }
-    _0.expression = _3;
-    _0.typeArguments = deserializeOptionBoxTSTypeParameterInstantiation(pos + 32);
+    _2.expression = _3;
+    _2.typeArguments = deserializeOptionBoxTSTypeParameterInstantiation(pos + 32);
     parent = previousParent;
-    return _0;
+    return _2;
   },
   deserializeTSTypePredicate = (pos) => {
     let node$0,
@@ -5195,7 +5195,7 @@ const deserializeWith = (
   deserializeTSNamespaceDeclaration = (pos) => {
     let node$0,
       kind = deserializeTSNamespaceDeclarationKind(pos + 64),
-      _1 = int32[pos >> 2],
+      _4 = int32[pos >> 2],
       end = int32[(pos >> 2) + 1],
       declare = uint8[pos + 65] === 1,
       previousParent = parent,
@@ -5207,9 +5207,9 @@ const deserializeWith = (
       (node$0.kind = kind),
       (node$0.declare = declare),
       (node$0.global = false),
-      (node$0.start = _1),
+      (node$0.start = _4),
       (node$0.end = end),
-      (node$0.range = [_1, end]),
+      (node$0.range = [_4, end]),
       (node$0.parent = parent),
       node$0);
     pos = deserializeBindingIdentifier(pos + 16);
@@ -5217,42 +5217,42 @@ const deserializeWith = (
       kind.id = pos;
       body.parent = kind;
     } else {
-      _1 = body.id;
-      if (_1.type === "Identifier") {
+      _4 = body.id;
+      if (_4.type === "Identifier") {
         node$0 =
           kind.id =
           parent =
             ((node$0 = new AstNode("TSQualifiedName")),
             (node$0.left = pos),
-            (node$0.right = _1),
+            (node$0.right = _4),
             (node$0.start = end = pos.start),
-            (node$0.end = declare = _1.end),
+            (node$0.end = declare = _4.end),
             (node$0.range = [end, declare]),
             (node$0.parent = kind),
             node$0);
-        pos.parent = _1.parent = node$0;
+        pos.parent = _4.parent = node$0;
       } else {
         // Replace `left` of innermost `TSQualifiedName` with a nested `TSQualifiedName` with
         // `id` of this namespace on left, and previous `left` on right.
-        kind.id = _1;
-        _1.parent = kind;
+        kind.id = _4;
+        _4.parent = kind;
         let { start } = pos;
         for (;;) {
-          _1.start = _1.range[0] = start;
-          if (_1.left.type === "Identifier") break;
-          _1 = _1.left;
+          _4.start = _4.range[0] = start;
+          if (_4.left.type === "Identifier") break;
+          _4 = _4.left;
         }
-        end = _1.left;
+        end = _4.left;
         pos.parent =
           end.parent =
-          _1.left =
+          _4.left =
             ((node$0 = new AstNode("TSQualifiedName")),
             (node$0.left = pos),
             (node$0.right = end),
             (node$0.start = start),
             (node$0.end = pos = end.end),
             (node$0.range = [start, pos]),
-            (node$0.parent = _1),
+            (node$0.parent = _4),
             node$0);
       }
       body = body.body;
@@ -5958,7 +5958,7 @@ const deserializeWith = (
 
 function deserializeStrSlow(pos, len) {
   let pos32,
-    _4,
+    _5,
     end = pos + len,
     isInSourceRegion = pos >= sourceStartPos;
   if (isInSourceRegion && end <= firstNonAsciiPos)
@@ -5970,19 +5970,19 @@ function deserializeStrSlow(pos, len) {
   if (isInSourceRegion) {
     isInSourceRegion = (end + 3) >> 2;
     pos32 = pos >> 2;
-    _4 = 0;
-    do _4 |= int32[pos32] | int32[pos32 + 1] | int32[pos32 + 2] | int32[pos32 + 3];
+    _5 = 0;
+    do _5 |= int32[pos32] | int32[pos32 + 1] | int32[pos32 + 2] | int32[pos32 + 3];
     while ((pos32 += 4) < isInSourceRegion);
-    if (_4 & 0x80808080) return utf8Slice.call(uint8, pos, end);
+    if (_5 & 0x80808080) return utf8Slice.call(uint8, pos, end);
     // String is all ASCII, so slice from `sourceTextLatin`
     return sourceTextLatin.substr(pos - sourceStartPos, len);
   }
   isInSourceRegion = stringDecodeArrays[len];
   pos32 = 0;
-  _4 = 0;
-  do _4 |= isInSourceRegion[pos32] = uint8[pos + pos32];
+  _5 = 0;
+  do _5 |= isInSourceRegion[pos32] = uint8[pos + pos32];
   while (++pos32 < len);
-  if (_4 >= 128) return utf8Slice.call(uint8, pos, end);
+  if (_5 >= 128) return utf8Slice.call(uint8, pos, end);
   // Call `fromCharCode` with temp array
   return fromCharCode.apply(null, isInSourceRegion);
 }

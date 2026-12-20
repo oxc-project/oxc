@@ -3778,8 +3778,8 @@ const deserializeWith = (
     return start;
   },
   deserializeTSInterfaceHeritage = (pos) => {
-    let object, _2, _3;
-    _3 = {
+    let object, _1, _0;
+    _0 = {
       type: "TSInterfaceHeritage",
       expression: null,
       typeArguments: null,
@@ -3790,7 +3790,7 @@ const deserializeWith = (
     if (expression.type === "TSQualifiedName") {
       object = expression.left;
       let { right } = expression;
-      _2 = expression = {
+      _1 = expression = {
         type: "MemberExpression",
         object,
         property: right,
@@ -3801,7 +3801,7 @@ const deserializeWith = (
       };
       for (; object.type === "TSQualifiedName";) {
         let { left, right } = object;
-        _2 = _2.object = {
+        _1 = _1.object = {
           type: "MemberExpression",
           object: left,
           property: right,
@@ -3813,9 +3813,9 @@ const deserializeWith = (
         object = left;
       }
     }
-    _3.expression = expression;
-    _3.typeArguments = deserializeOptionBoxTSTypeParameterInstantiation(pos + 32);
-    return _3;
+    _0.expression = expression;
+    _0.typeArguments = deserializeOptionBoxTSTypeParameterInstantiation(pos + 32);
+    return _0;
   },
   deserializeTSTypePredicate = (pos) => {
     let start;
@@ -3864,7 +3864,7 @@ const deserializeWith = (
   },
   deserializeTSNamespaceDeclaration = (pos) => {
     let kind = deserializeTSNamespaceDeclarationKind(pos + 64),
-      _0 = int32[pos >> 2],
+      _2 = int32[pos >> 2],
       end = int32[(pos >> 2) + 1],
       declare = uint8[pos + 65] === 1,
       body = deserializeTSNamespaceDeclarationBody(pos + 48);
@@ -3875,33 +3875,33 @@ const deserializeWith = (
       kind,
       declare,
       global: false,
-      start: _0,
+      start: _2,
       end,
     };
     pos = deserializeBindingIdentifier(pos + 16);
     if (body.type === "TSModuleBlock") kind.id = pos;
     else {
-      _0 = body.id;
-      if (_0.type === "Identifier")
+      _2 = body.id;
+      if (_2.type === "Identifier")
         kind.id = {
           type: "TSQualifiedName",
           left: pos,
-          right: _0,
+          right: _2,
           start: pos.start,
-          end: _0.end,
+          end: _2.end,
         };
       else {
         // Replace `left` of innermost `TSQualifiedName` with a nested `TSQualifiedName` with
         // `id` of this namespace on left, and previous `left` on right.
-        kind.id = _0;
+        kind.id = _2;
         let { start } = pos;
         for (;;) {
-          _0.start = start;
-          if (_0.left.type === "Identifier") break;
-          _0 = _0.left;
+          _2.start = start;
+          if (_2.left.type === "Identifier") break;
+          _2 = _2.left;
         }
-        end = _0.left;
-        _0.left = {
+        end = _2.left;
+        _2.left = {
           type: "TSQualifiedName",
           left: pos,
           right: end,
@@ -4725,7 +4725,7 @@ const deserializeWith = (
 
 function deserializeStrSlow(pos, len) {
   let pos32,
-    _1,
+    _3,
     end = pos + len,
     isInSourceRegion = pos >= sourceStartPos;
   if (isInSourceRegion && end <= firstNonAsciiPos)
@@ -4737,19 +4737,19 @@ function deserializeStrSlow(pos, len) {
   if (isInSourceRegion) {
     isInSourceRegion = (end + 3) >> 2;
     pos32 = pos >> 2;
-    _1 = 0;
-    do _1 |= int32[pos32] | int32[pos32 + 1] | int32[pos32 + 2] | int32[pos32 + 3];
+    _3 = 0;
+    do _3 |= int32[pos32] | int32[pos32 + 1] | int32[pos32 + 2] | int32[pos32 + 3];
     while ((pos32 += 4) < isInSourceRegion);
-    if (_1 & 0x80808080) return utf8Slice.call(uint8, pos, end);
+    if (_3 & 0x80808080) return utf8Slice.call(uint8, pos, end);
     // String is all ASCII, so slice from `sourceTextLatin`
     return sourceTextLatin.substr(pos - sourceStartPos, len);
   }
   isInSourceRegion = stringDecodeArrays[len];
   pos32 = 0;
-  _1 = 0;
-  do _1 |= isInSourceRegion[pos32] = uint8[pos + pos32];
+  _3 = 0;
+  do _3 |= isInSourceRegion[pos32] = uint8[pos + pos32];
   while (++pos32 < len);
-  if (_1 >= 128) return utf8Slice.call(uint8, pos, end);
+  if (_3 >= 128) return utf8Slice.call(uint8, pos, end);
   // Call `fromCharCode` with temp array
   return fromCharCode.apply(null, isInSourceRegion);
 }

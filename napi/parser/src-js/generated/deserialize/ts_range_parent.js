@@ -4633,32 +4633,32 @@ const deserializeWith = (
     }
   },
   deserializeTSClassImplements = (pos) => {
-    let _1,
-      _0,
+    let _0,
+      _1,
       previousParent = parent;
-    _1 = parent = {
+    _0 = parent = {
       type: "TSClassImplements",
       expression: null,
       typeArguments: null,
-      start: (_1 = int32[pos >> 2]),
-      end: (_0 = int32[(pos >> 2) + 1]),
-      range: [_1, _0],
+      start: (_0 = int32[pos >> 2]),
+      end: (_1 = int32[(pos >> 2) + 1]),
+      range: [_0, _1],
       parent,
     };
-    _0 = deserializeTSTypeName(pos + 16);
-    if (_0.type === "TSQualifiedName") {
-      let object = _0.left,
-        { right } = _0,
+    _1 = deserializeTSTypeName(pos + 16);
+    if (_1.type === "TSQualifiedName") {
+      let object = _1.left,
+        { right } = _1,
         start,
         end,
-        previous = (_0 = {
+        previous = (_1 = {
           type: "MemberExpression",
           object,
           property: right,
           optional: false,
           computed: false,
-          start: (start = _0.start),
-          end: (end = _0.end),
+          start: (start = _1.start),
+          end: (end = _1.end),
           range: [start, end],
           parent,
         });
@@ -4684,10 +4684,10 @@ const deserializeWith = (
         object = left;
       }
     }
-    _1.expression = _0;
-    _1.typeArguments = deserializeOptionBoxTSTypeParameterInstantiation(pos + 32);
+    _0.expression = _1;
+    _0.typeArguments = deserializeOptionBoxTSTypeParameterInstantiation(pos + 32);
     parent = previousParent;
-    return _1;
+    return _0;
   },
   deserializeTSInterfaceDeclaration = (pos) => {
     let start,
@@ -4899,16 +4899,16 @@ const deserializeWith = (
     return start;
   },
   deserializeTSInterfaceHeritage = (pos) => {
-    let _5,
+    let _2,
       _3,
       previousParent = parent;
-    _5 = parent = {
+    _2 = parent = {
       type: "TSInterfaceHeritage",
       expression: null,
       typeArguments: null,
-      start: (_5 = int32[pos >> 2]),
+      start: (_2 = int32[pos >> 2]),
       end: (_3 = int32[(pos >> 2) + 1]),
-      range: [_5, _3],
+      range: [_2, _3],
       parent,
     };
     _3 = deserializeTSTypeName(pos + 16);
@@ -4950,10 +4950,10 @@ const deserializeWith = (
         object = left;
       }
     }
-    _5.expression = _3;
-    _5.typeArguments = deserializeOptionBoxTSTypeParameterInstantiation(pos + 32);
+    _2.expression = _3;
+    _2.typeArguments = deserializeOptionBoxTSTypeParameterInstantiation(pos + 32);
     parent = previousParent;
-    return _5;
+    return _2;
   },
   deserializeTSTypePredicate = (pos) => {
     let start,
@@ -5013,7 +5013,7 @@ const deserializeWith = (
   },
   deserializeTSNamespaceDeclaration = (pos) => {
     let kind = deserializeTSNamespaceDeclarationKind(pos + 64),
-      _2 = int32[pos >> 2],
+      _4 = int32[pos >> 2],
       end = int32[(pos >> 2) + 1],
       declare = uint8[pos + 65] === 1,
       previousParent = parent,
@@ -5025,9 +5025,9 @@ const deserializeWith = (
       kind,
       declare,
       global: false,
-      start: _2,
+      start: _4,
       end,
-      range: [_2, end],
+      range: [_4, end],
       parent,
     };
     pos = deserializeBindingIdentifier(pos + 16);
@@ -5035,36 +5035,36 @@ const deserializeWith = (
       kind.id = pos;
       body.parent = kind;
     } else {
-      _2 = body.id;
-      if (_2.type === "Identifier") {
+      _4 = body.id;
+      if (_4.type === "Identifier") {
         end =
           kind.id =
           parent =
             {
               type: "TSQualifiedName",
               left: pos,
-              right: _2,
+              right: _4,
               start: (end = pos.start),
-              end: (declare = _2.end),
+              end: (declare = _4.end),
               range: [end, declare],
               parent: kind,
             };
-        pos.parent = _2.parent = end;
+        pos.parent = _4.parent = end;
       } else {
         // Replace `left` of innermost `TSQualifiedName` with a nested `TSQualifiedName` with
         // `id` of this namespace on left, and previous `left` on right.
-        kind.id = _2;
-        _2.parent = kind;
+        kind.id = _4;
+        _4.parent = kind;
         let { start } = pos;
         for (;;) {
-          _2.start = _2.range[0] = start;
-          if (_2.left.type === "Identifier") break;
-          _2 = _2.left;
+          _4.start = _4.range[0] = start;
+          if (_4.left.type === "Identifier") break;
+          _4 = _4.left;
         }
-        end = _2.left;
+        end = _4.left;
         pos.parent =
           end.parent =
-          _2.left =
+          _4.left =
             {
               type: "TSQualifiedName",
               left: pos,
@@ -5072,7 +5072,7 @@ const deserializeWith = (
               start,
               end: (pos = end.end),
               range: [start, pos],
-              parent: _2,
+              parent: _4,
             };
       }
       body = body.body;
@@ -6056,7 +6056,7 @@ const deserializeWith = (
 
 function deserializeStrSlow(pos, len) {
   let pos32,
-    _4,
+    _5,
     end = pos + len,
     isInSourceRegion = pos >= sourceStartPos;
   if (isInSourceRegion && end <= firstNonAsciiPos)
@@ -6068,19 +6068,19 @@ function deserializeStrSlow(pos, len) {
   if (isInSourceRegion) {
     isInSourceRegion = (end + 3) >> 2;
     pos32 = pos >> 2;
-    _4 = 0;
-    do _4 |= int32[pos32] | int32[pos32 + 1] | int32[pos32 + 2] | int32[pos32 + 3];
+    _5 = 0;
+    do _5 |= int32[pos32] | int32[pos32 + 1] | int32[pos32 + 2] | int32[pos32 + 3];
     while ((pos32 += 4) < isInSourceRegion);
-    if (_4 & 0x80808080) return utf8Slice.call(uint8, pos, end);
+    if (_5 & 0x80808080) return utf8Slice.call(uint8, pos, end);
     // String is all ASCII, so slice from `sourceTextLatin`
     return sourceTextLatin.substr(pos - sourceStartPos, len);
   }
   isInSourceRegion = stringDecodeArrays[len];
   pos32 = 0;
-  _4 = 0;
-  do _4 |= isInSourceRegion[pos32] = uint8[pos + pos32];
+  _5 = 0;
+  do _5 |= isInSourceRegion[pos32] = uint8[pos + pos32];
   while (++pos32 < len);
-  if (_4 >= 128) return utf8Slice.call(uint8, pos, end);
+  if (_5 >= 128) return utf8Slice.call(uint8, pos, end);
   // Call `fromCharCode` with temp array
   return fromCharCode.apply(null, isInSourceRegion);
 }

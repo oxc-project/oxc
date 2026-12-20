@@ -4103,47 +4103,47 @@ const deserializeWith = (
     }
   },
   deserializeTSClassImplements = (pos) => {
-    let object, _3, _7, _4, _9;
-    _4 = {
+    let object, _2, _3, _0, _1;
+    _0 = {
       type: "TSClassImplements",
       expression: null,
       typeArguments: null,
-      start: (_4 = int32[pos >> 2]),
-      end: (_9 = int32[(pos >> 2) + 1]),
-      range: [_4, _9],
+      start: (_0 = int32[pos >> 2]),
+      end: (_1 = int32[(pos >> 2) + 1]),
+      range: [_0, _1],
     };
-    _9 = deserializeTSTypeName(pos + 16);
-    if (_9.type === "TSQualifiedName") {
-      object = _9.left;
-      let { right } = _9;
-      _3 = _9 = {
+    _1 = deserializeTSTypeName(pos + 16);
+    if (_1.type === "TSQualifiedName") {
+      object = _1.left;
+      let { right } = _1;
+      _2 = _1 = {
         type: "MemberExpression",
         object,
         property: right,
         optional: false,
         computed: false,
-        start: (_3 = _9.start),
-        end: (_7 = _9.end),
-        range: [_3, _7],
+        start: (_2 = _1.start),
+        end: (_3 = _1.end),
+        range: [_2, _3],
       };
       for (; object.type === "TSQualifiedName";) {
         let { left, right } = object;
-        _3 = _3.object = {
+        _2 = _2.object = {
           type: "MemberExpression",
           object: left,
           property: right,
           optional: false,
           computed: false,
-          start: (_3 = object.start),
-          end: (_7 = object.end),
-          range: [_3, _7],
+          start: (_2 = object.start),
+          end: (_3 = object.end),
+          range: [_2, _3],
         };
         object = left;
       }
     }
-    _4.expression = _9;
-    _4.typeArguments = deserializeOptionBoxTSTypeParameterInstantiation(pos + 32);
-    return _4;
+    _0.expression = _1;
+    _0.typeArguments = deserializeOptionBoxTSTypeParameterInstantiation(pos + 32);
+    return _0;
   },
   deserializeTSInterfaceDeclaration = (pos) => {
     let start, end;
@@ -4324,47 +4324,47 @@ const deserializeWith = (
     return start;
   },
   deserializeTSInterfaceHeritage = (pos) => {
-    let object, _1, _5, _2, _6;
-    _2 = {
+    let object, _6, _7, _4, _5;
+    _4 = {
       type: "TSInterfaceHeritage",
       expression: null,
       typeArguments: null,
-      start: (_2 = int32[pos >> 2]),
-      end: (_6 = int32[(pos >> 2) + 1]),
-      range: [_2, _6],
+      start: (_4 = int32[pos >> 2]),
+      end: (_5 = int32[(pos >> 2) + 1]),
+      range: [_4, _5],
     };
-    _6 = deserializeTSTypeName(pos + 16);
-    if (_6.type === "TSQualifiedName") {
-      object = _6.left;
-      let { right } = _6;
-      _1 = _6 = {
+    _5 = deserializeTSTypeName(pos + 16);
+    if (_5.type === "TSQualifiedName") {
+      object = _5.left;
+      let { right } = _5;
+      _6 = _5 = {
         type: "MemberExpression",
         object,
         property: right,
         optional: false,
         computed: false,
-        start: (_1 = _6.start),
-        end: (_5 = _6.end),
-        range: [_1, _5],
+        start: (_6 = _5.start),
+        end: (_7 = _5.end),
+        range: [_6, _7],
       };
       for (; object.type === "TSQualifiedName";) {
         let { left, right } = object;
-        _1 = _1.object = {
+        _6 = _6.object = {
           type: "MemberExpression",
           object: left,
           property: right,
           optional: false,
           computed: false,
-          start: (_1 = object.start),
-          end: (_5 = object.end),
-          range: [_1, _5],
+          start: (_6 = object.start),
+          end: (_7 = object.end),
+          range: [_6, _7],
         };
         object = left;
       }
     }
-    _2.expression = _6;
-    _2.typeArguments = deserializeOptionBoxTSTypeParameterInstantiation(pos + 32);
-    return _2;
+    _4.expression = _5;
+    _4.typeArguments = deserializeOptionBoxTSTypeParameterInstantiation(pos + 32);
+    return _4;
   },
   deserializeTSTypePredicate = (pos) => {
     let start, end;
@@ -5347,7 +5347,7 @@ const deserializeWith = (
 
 function deserializeStrSlow(pos, len) {
   let pos32,
-    _0,
+    _9,
     end = pos + len,
     isInSourceRegion = pos >= sourceStartPos;
   if (isInSourceRegion && end <= firstNonAsciiPos)
@@ -5359,19 +5359,19 @@ function deserializeStrSlow(pos, len) {
   if (isInSourceRegion) {
     isInSourceRegion = (end + 3) >> 2;
     pos32 = pos >> 2;
-    _0 = 0;
-    do _0 |= int32[pos32] | int32[pos32 + 1] | int32[pos32 + 2] | int32[pos32 + 3];
+    _9 = 0;
+    do _9 |= int32[pos32] | int32[pos32 + 1] | int32[pos32 + 2] | int32[pos32 + 3];
     while ((pos32 += 4) < isInSourceRegion);
-    if (_0 & 0x80808080) return utf8Slice.call(uint8, pos, end);
+    if (_9 & 0x80808080) return utf8Slice.call(uint8, pos, end);
     // String is all ASCII, so slice from `sourceTextLatin`
     return sourceTextLatin.substr(pos - sourceStartPos, len);
   }
   isInSourceRegion = stringDecodeArrays[len];
   pos32 = 0;
-  _0 = 0;
-  do _0 |= isInSourceRegion[pos32] = uint8[pos + pos32];
+  _9 = 0;
+  do _9 |= isInSourceRegion[pos32] = uint8[pos + pos32];
   while (++pos32 < len);
-  if (_0 >= 128) return utf8Slice.call(uint8, pos, end);
+  if (_9 >= 128) return utf8Slice.call(uint8, pos, end);
   // Call `fromCharCode` with temp array
   return fromCharCode.apply(null, isInSourceRegion);
 }
