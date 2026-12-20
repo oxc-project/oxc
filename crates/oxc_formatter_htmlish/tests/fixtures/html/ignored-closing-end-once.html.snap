@@ -1,0 +1,35 @@
+---
+source: crates/oxc_formatter_htmlish/tests/fixtures/mod.rs
+---
+==================== Input ====================
+<time><!-- prettier-ignore -->
+<mark>
+<input />
+</mark></time>
+<b><!-- prettier-ignore --><br /></b>
+<b><!-- prettier-ignore --><br></b>
+
+==================== Output ====================
+------------------
+{ printWidth: 80 }
+------------------
+<time
+  ><!-- prettier-ignore -->
+  <mark>
+<input />
+</mark></time>
+<b><!-- prettier-ignore --><br /></b>
+<b><!-- prettier-ignore --><br></b>
+
+-------------------
+{ printWidth: 100 }
+-------------------
+<time
+  ><!-- prettier-ignore -->
+  <mark>
+<input />
+</mark></time>
+<b><!-- prettier-ignore --><br /></b>
+<b><!-- prettier-ignore --><br></b>
+
+===================== End =====================

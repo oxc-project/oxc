@@ -1,6 +1,6 @@
 use oxc_allocator::ArenaVec;
 use oxc_ast::ast::*;
-use oxc_formatter_core::{FormatElement, format_element};
+use oxc_formatter_core::{FormatElement, Tag, format_element};
 use oxc_span::GetSpan;
 
 use crate::{
@@ -30,13 +30,33 @@ use crate::{
     utils::{
         call_expression::is_test_call_expression,
         expression::as_call_expression_without_chain_wrappers, is_long_curried_call,
-        member_chain::simple_argument::SimpleArgument, typecast::is_cast_target,
+        member_chain::simple_argument::SimpleArgument, tailwindcss::tailwind_context_for_callee,
+        typecast::is_cast_target,
     },
     write,
 };
 
 impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, ArenaVec<'a, Argument<'a>>> {
     fn fmt(&self, f: &mut JsFormatter<'_, 'a>) {
+        // Pushed here, so this call's context covers only its arguments, not its callee (e.g. `cn.foo["a  b"](...)`),
+        // for both a call and the calls a `MemberChain` prints
+        // (an outer context still covers the callee, as the plugin does)
+        let tailwind_ctx = match self.parent() {
+            AstNodes::CallExpression(call) => tailwind_context_for_callee(&call.callee, f),
+            _ => None,
+        };
+        if let Some(ctx) = tailwind_ctx {
+            f.context_mut().push_tailwind_context(ctx);
+        }
+        self.write_arguments(f);
+        if tailwind_ctx.is_some() {
+            f.context_mut().pop_tailwind_context();
+        }
+    }
+}
+
+impl<'a> AstNode<'_, 'a, ArenaVec<'a, Argument<'a>>> {
+    fn write_arguments(&self, f: &mut JsFormatter<'_, 'a>) {
         let l_paren_token = "(";
         let r_paren_token = ")";
 
@@ -145,29 +165,30 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, ArenaVec<'a, Argume
                 ]
             );
         } else {
-            let interned = f.intern(&format_args!(
-                "(",
-                soft_block_indent(&format_with(move |f| {
-                    let separator = format_with(|f| write!(f, [",", soft_line_break_or_space()]));
-                    f.join_with(&separator).entries(self.iter());
-                    write!(
-                        f,
-                        [(!matches!(self.parent(), AstNodes::ImportExpression(_)))
-                            .then_some(FormatTrailingCommas::All)]
-                    );
-                })),
-                ")",
-            ));
-
-            if let Some(element) = interned {
-                let should_expand = element.will_break();
-                write!(
-                    f,
-                    group(&format_once(|f| {
-                        f.write_element(element);
-                    }))
-                    .should_expand(should_expand)
-                );
+            // The group's mode depends on its content: written flat, it expands when the content will break
+            let start = f.elements().len();
+            write!(
+                f,
+                group(&format_args!(
+                    "(",
+                    soft_block_indent(&format_with(move |f| {
+                        let separator =
+                            format_with(|f| write!(f, [",", soft_line_break_or_space()]));
+                        f.join_with(&separator).entries(self.iter());
+                        write!(
+                            f,
+                            [(!matches!(self.parent(), AstNodes::ImportExpression(_)))
+                                .then_some(FormatTrailingCommas::All)]
+                        );
+                    })),
+                    ")",
+                ))
+            );
+            if let [FormatElement::Tag(Tag::StartGroup(group)), content @ ..] =
+                &f.elements()[start..]
+                && content.will_break()
+            {
+                group.expand();
             }
         }
     }
@@ -348,10 +369,10 @@ fn should_group_first_argument(
 
     // Don't group if there are comments around the first argument:
     // - Before the first argument
-    // - After the first argument (next non-whitespace is not a comma)
+    // - After the first argument, before the comma (its dropped parens may follow)
     // - End-of-line comments between the first and second argument
     if f.comments().has_comment_before(first_span.start)
-        || !f.source_text().next_non_whitespace_byte_is(first_span.end, b',')
+        || !f.comments().comments_before_character(first_span.end, b',').is_empty()
         || f.comments()
             .comments_in_range(first_span.end, second.span().start)
             .iter()
@@ -395,9 +416,9 @@ fn should_group_last_argument_impl(
         f.comments().comments_in_range(penultimate.span().end, last_span.start).last().is_some_and(
             |c| {
                 // Exclude end-of-line comments (treated as previous node's comment)
-                // and comments followed by a comma
+                // and comments before the comma (the penultimate argument's, possibly inside its dropped parens)
                 !c.followed_by_newline()
-                    && !f.source_text().next_non_whitespace_byte_is(c.span.end, b',')
+                    && !f.source_text().bytes_contain(c.span.end, last_span.start, b',')
             },
         )
     } else {
@@ -1031,7 +1052,7 @@ pub fn is_verbatim_multiline_template_sole_arg(
 ) -> bool {
     matches!(arguments, [argument] if argument.as_expression().is_some_and(|expr| {
         embed_hug(expr, call, f).is_none()
-            && is_multiline_template_starting_on_same_line(expr, f.source_text())
+            && is_multiline_template_starting_on_same_line(expr, f)
     }))
 }
 
@@ -1122,12 +1143,16 @@ fn is_decorated_function(argument: &AstNode<'_, '_, Argument<'_>>) -> bool {
 
     // Check if the decorator (callee.callee) is a simple identifier or member expression
     let decorator = &callee_call.callee;
-    let is_valid_decorator = matches!(decorator, Expression::Identifier(_))
-        || matches!(
-            decorator,
-            Expression::StaticMemberExpression(member)
-            if matches!(&member.object, Expression::Identifier(_))
-        );
+    let is_valid_decorator = match decorator {
+        Expression::Identifier(_) => true,
+        Expression::StaticMemberExpression(member) => {
+            matches!(&member.object, Expression::Identifier(_))
+        }
+        Expression::PrivateFieldExpression(member) => {
+            matches!(&member.object, Expression::Identifier(_))
+        }
+        _ => false,
+    };
 
     if !is_valid_decorator {
         return false;

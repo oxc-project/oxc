@@ -105,13 +105,13 @@ pub struct CodegenReturn<'a> {
 /// ```rust
 /// use oxc_codegen::{Codegen, CodegenOptions};
 /// use oxc_ast::ast::Program;
-/// use oxc_parser::Parser;
+/// use oxc_parser::Source;
 /// use oxc_allocator::Allocator;
 /// use oxc_span::SourceType;
 ///
 /// let allocator = Allocator::default();
 /// let source = "const a = 1 + 2;";
-/// let parsed = Parser::new(&allocator, source, SourceType::mjs()).parse();
+/// let parsed = Source::from_str(source, SourceType::mjs(), &allocator).parse();
 /// assert!(parsed.diagnostics.is_empty());
 ///
 /// let js = Codegen::new().build(&parsed.program);
@@ -163,6 +163,8 @@ pub struct Codegen<'a> {
     // Builders
     comments: CommentsMap,
     has_property_key_annotations: bool,
+    /// Kept separately because a call can also carry a pure annotation.
+    no_inline_comments: FxHashMap<u32, Comment>,
 
     /// Pure / no-side-effects annotation comments keyed by `attached_to`,
     /// so the emission site can recover verbatim source text instead of a
@@ -248,6 +250,7 @@ impl<'a> Codegen<'a> {
             quote: Quote::Double,
             comments: CommentsMap::default(),
             has_property_key_annotations: false,
+            no_inline_comments: FxHashMap::default(),
             annotation_comments: FxHashMap::default(),
             orphan_comment_keys: Vec::new(),
             #[cfg(feature = "sourcemap")]
@@ -278,9 +281,10 @@ impl<'a> Codegen<'a> {
         self
     }
 
-    /// Set the symbol table used for identifier renaming.
+    /// Set the scoping used to rename identifiers and labels.
     ///
-    /// Can be used for easy renaming of variables (based on semantic analysis).
+    /// The symbol, reference, and label IDs in the AST must come from the semantic analysis that
+    /// built `scoping`.
     #[must_use]
     pub fn with_scoping(mut self, scoping: Option<Scoping>) -> Self {
         self.scoping = scoping;
@@ -318,7 +322,10 @@ impl<'a> Codegen<'a> {
         let legal_comments = self.handle_eof_linked_or_external_comments(program);
         let code = self.code.into_string();
         #[cfg(feature = "sourcemap")]
-        let map = self.sourcemap_builder.map(SourcemapBuilder::into_sourcemap);
+        let map = self.sourcemap_builder.map(|mut builder| {
+            builder.finalize(code.as_bytes());
+            builder.into_sourcemap()
+        });
         CodegenReturn {
             code,
             #[cfg(feature = "sourcemap")]
@@ -361,7 +368,32 @@ impl<'a> Codegen<'a> {
     /// `\u`-escaping non-ASCII characters when [CodegenOptions::ascii_only] is set.
     #[inline]
     pub fn print_name(&mut self, s: &str) {
-        if !self.options.ascii_only || s.is_ascii() {
+        // Match the overlapping loads in print_str_short so short identifiers
+        // can reuse the same bytes for the ASCII check and the copy.
+        #[inline]
+        fn is_ascii(bytes: &[u8]) -> bool {
+            let len = bytes.len();
+            match len {
+                0 | 1 => true, // A single byte of valid UTF-8 is ASCII.
+                2..=3 => {
+                    let head = u16::from_ne_bytes(bytes[..2].try_into().unwrap());
+                    let tail = u16::from_ne_bytes(bytes[len - 2..].try_into().unwrap());
+                    (head | tail) & 0x8080 == 0
+                }
+                4..=7 => {
+                    let head = u32::from_ne_bytes(bytes[..4].try_into().unwrap());
+                    let tail = u32::from_ne_bytes(bytes[len - 4..].try_into().unwrap());
+                    (head | tail) & 0x8080_8080 == 0
+                }
+                8..=16 => {
+                    let head = u64::from_ne_bytes(bytes[..8].try_into().unwrap());
+                    let tail = u64::from_ne_bytes(bytes[len - 8..].try_into().unwrap());
+                    (head | tail) & 0x8080_8080_8080_8080 == 0
+                }
+                _ => bytes.is_ascii(),
+            }
+        }
+        if !self.options.ascii_only || is_ascii(s.as_bytes()) {
             self.code.print_str_short(s);
         } else {
             self.print_non_ascii_escaped(s, NonAsciiEscape::Identifier);
@@ -848,7 +880,7 @@ impl<'a> Codegen<'a> {
             self.dedent();
             self.print_indent();
         }
-        self.add_source_mapping_end(span);
+        self.add_source_mapping_block_end(span);
         self.print_ascii_byte(b'}');
     }
 
@@ -862,7 +894,7 @@ impl<'a> Codegen<'a> {
     fn print_block_end(&mut self, span: Span) {
         self.dedent();
         self.print_indent();
-        self.add_source_mapping_end(span);
+        self.add_source_mapping_block_end(span);
         self.print_ascii_byte(b'}');
     }
 
@@ -999,7 +1031,13 @@ impl<'a> Codegen<'a> {
     fn print_arguments(&mut self, span: Span, arguments: &[Argument<'_>], ctx: Context) {
         self.print_ascii_byte(b'(');
 
-        let has_comment_before_right_paren = span.end > 0 && self.has_comment(span.end - 1);
+        // A comment at `span.end - 1` is before `)` only when that position is past the last
+        // argument. A generated call that reuses a source span (e.g. a lowered class field
+        // `_defineProperty(this, "x", function() { /* c */ })`) ends where its last argument
+        // ends, so the comment there belongs to that argument and is printed with it.
+        let has_comment_before_right_paren = span.end > 0
+            && arguments.last().is_none_or(|last| last.span().end < span.end)
+            && self.has_comment(span.end - 1);
 
         let has_comment = has_comment_before_right_paren
             || arguments.iter().any(|item| self.has_comment(item.span().start));
@@ -1080,6 +1118,18 @@ impl<'a> Codegen<'a> {
         ident.name.as_str()
     }
 
+    #[inline]
+    fn get_label_name(&self, label: &LabelIdentifier<'a>) -> &'a str {
+        if let Some(scoping) = &self.scoping
+            && let Some(label_id) = label.label_id.get()
+        {
+            let name = scoping.label_name(label_id);
+            // SAFETY: Hack the lifetime to be part of the allocator.
+            return unsafe { std::mem::transmute_copy(&name) };
+        }
+        label.name.as_str()
+    }
+
     fn print_space_before_operator(&mut self, next: Operator) {
         if self.prev_op_end != self.code.len() {
             return;
@@ -1141,6 +1191,18 @@ impl<'a> Codegen<'a> {
     }
 
     #[cfg(feature = "sourcemap")]
+    fn add_unmapped_source_mapping(&mut self) {
+        if let Some(builder) = self.sourcemap_builder.as_mut() {
+            builder.add_unmapped_source_mapping(self.code.as_bytes());
+        }
+    }
+
+    #[cfg(not(feature = "sourcemap"))]
+    #[inline]
+    #[expect(clippy::needless_pass_by_ref_mut, clippy::unused_self)]
+    fn add_unmapped_source_mapping(&mut self) {}
+
+    #[cfg(feature = "sourcemap")]
     fn add_source_mapping(&mut self, span: Span) {
         if let Some(sourcemap_builder) = self.sourcemap_builder.as_mut()
             && !span.is_empty()
@@ -1153,6 +1215,17 @@ impl<'a> Codegen<'a> {
     #[inline]
     #[expect(clippy::needless_pass_by_ref_mut, clippy::unused_self)]
     fn add_source_mapping(&mut self, _span: Span) {}
+
+    /// Like [`Self::add_source_mapping_end`], for the `}` closing a block or a function, class or
+    /// module body. A generated block, such as a bundler's module wrapper, ends the source range
+    /// instead, so its `}` does not inherit the mapping of the last statement inside it.
+    fn add_source_mapping_block_end(&mut self, span: Span) {
+        if span.is_empty() {
+            self.add_unmapped_source_mapping();
+        } else {
+            self.add_source_mapping_end(span);
+        }
+    }
 
     #[cfg(feature = "sourcemap")]
     fn add_source_mapping_end(&mut self, span: Span) {

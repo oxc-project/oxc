@@ -156,10 +156,7 @@ impl TransformOptions {
 
 impl From<ESTarget> for TransformOptions {
     fn from(target: ESTarget) -> Self {
-        use oxc_compat::ESVersion;
-        let mut engine_targets = EngineTargets::default();
-        engine_targets.insert(Engine::Es, target.version());
-        let env = EnvOptions::from(engine_targets);
+        let env = EnvOptions::from(EngineTargets::from(target));
         Self { env, ..Self::default() }
     }
 }
@@ -212,9 +209,8 @@ impl TryFrom<&BabelOptions> for TransformOptions {
 
         let env = options.presets.env.unwrap_or_default();
 
-        let module = Module::try_from(&options.plugins).unwrap_or_else(|_| {
-            options.presets.env.as_ref().map(|env| env.module).unwrap_or_default()
-        });
+        let module = Module::try_from(&options.plugins)
+            .unwrap_or_else(|_| options.presets.env.as_ref().map_or_default(|env| env.module));
 
         let regexp = RegExpOptions {
             sticky_flag: env.regexp.sticky_flag || options.plugins.sticky_flag,

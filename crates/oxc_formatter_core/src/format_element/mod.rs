@@ -1,5 +1,6 @@
 pub mod debug;
 pub mod document;
+pub(crate) mod flat;
 pub(crate) mod formatted;
 pub(crate) mod group_id;
 pub mod tag;
@@ -8,8 +9,8 @@ mod thin;
 // #[cfg(target_pointer_width = "64")]
 // use biome_rowan::static_assert;
 use std::hash::{Hash, Hasher};
+use std::ops::Deref;
 use std::ptr;
-use std::{borrow::Cow, ops::Deref};
 
 use unicode_width::UnicodeWidthStr;
 
@@ -112,6 +113,8 @@ pub enum LineMode {
     HardWithoutExpand,
     /// See [crate::builders::empty_line] for documentation.
     Empty,
+    /// See [crate::builders::Line::without_expand_parent] for documentation.
+    EmptyWithoutExpand,
     /// See [crate::builders::exact_line_breaks] for documentation.
     ExactLineBreaks(std::num::NonZeroU32),
     /// See [crate::builders::literal_line_break] for documentation.
@@ -119,12 +122,6 @@ pub enum LineMode {
 }
 
 impl LineMode {
-    /// Exactly [Self::Hard], excludes [Self::HardWithoutExpand];
-    /// ask [Self::will_break] for "does this always print a newline".
-    pub const fn is_hard(self) -> bool {
-        matches!(self, LineMode::Hard)
-    }
-
     /// The line always prints as a line break, regardless of print mode.
     pub const fn will_break(self) -> bool {
         matches!(
@@ -132,16 +129,22 @@ impl LineMode {
             LineMode::Hard
                 | LineMode::HardWithoutExpand
                 | LineMode::Empty
+                | LineMode::EmptyWithoutExpand
                 | LineMode::ExactLineBreaks(_)
                 | LineMode::Literal
         )
     }
 
-    /// The line forces enclosing groups to expand at build time.
-    /// See `Document::propagate_expand`:
-    /// every always-breaking mode except [Self::HardWithoutExpand].
+    /// The line forces enclosing groups to expand (the printer's group analysis, `format_element/flat.rs`):
+    /// every always-breaking mode except the `without_expand_parent` ones.
     pub const fn propagates_expand(self) -> bool {
-        self.will_break() && !matches!(self, LineMode::HardWithoutExpand)
+        self.will_break()
+            && !matches!(self, LineMode::HardWithoutExpand | LineMode::EmptyWithoutExpand)
+    }
+
+    /// [Self::Empty] or [Self::EmptyWithoutExpand]: prints like [crate::builders::empty_line].
+    pub const fn is_empty_line(self) -> bool {
+        matches!(self, LineMode::Empty | LineMode::EmptyWithoutExpand)
     }
 }
 
@@ -193,53 +196,6 @@ impl<'a> Deref for Interned<'a> {
 
     fn deref(&self) -> &Self::Target {
         self.0.get()
-    }
-}
-
-const LINE_SEPARATOR: char = '\u{2028}';
-
-const PARAGRAPH_SEPARATOR: char = '\u{2029}';
-
-pub const LINE_TERMINATORS: [char; 3] = ['\r', LINE_SEPARATOR, PARAGRAPH_SEPARATOR];
-
-/// Replace the line terminators matching the provided list with "\n"
-/// since its the only line break type supported by the printer
-pub fn normalize_newlines<const N: usize>(text: &str, terminators: [char; N]) -> Cow<'_, str> {
-    // Most texts have none: rule them out by the terminators' first UTF-8 bytes, all at once
-    const { assert!(N >= 1 && N <= 3) };
-    let first_bytes = terminators.map(|c| c.encode_utf8(&mut [0; 4]).as_bytes()[0]);
-    let first = if N == 1 {
-        memchr::memchr(first_bytes[0], text.as_bytes())
-    } else {
-        let byte = |i: usize| first_bytes[i.min(N - 1)];
-        memchr::memchr3(byte(0), byte(1), byte(2), text.as_bytes())
-    };
-    // A first UTF-8 byte starts a char, so the search can resume there
-    let Some(first) = first else { return Cow::Borrowed(text) };
-
-    let mut result = String::new();
-    let mut last_end = 0;
-
-    for (start, part) in text[first..].match_indices(terminators) {
-        let start = first + start;
-        result.push_str(&text[last_end..start]);
-        result.push('\n');
-
-        last_end = start + part.len();
-        // If the current character is \r and the
-        // next is \n, skip over the entire sequence
-        if part == "\r" && text[last_end..].starts_with('\n') {
-            last_end += 1;
-        }
-    }
-
-    // If the result is empty no line terminators were matched,
-    // return the entire input text without allocating a new String
-    if result.is_empty() {
-        Cow::Borrowed(text)
-    } else {
-        result.push_str(&text[last_end..text.len()]);
-        Cow::Owned(result)
     }
 }
 
@@ -457,7 +413,7 @@ impl TextWidth {
 
     /// Bit mask for the "multiline but does not expand enclosing groups" flag.
     /// Equivalent to Prettier's `literallineWithoutBreakParent`: the newlines still
-    /// print literally, but `Document::propagate_expand` / `will_break` ignore them.
+    /// print literally, but the printer's group analysis and `will_break` ignore them.
     const NO_EXPAND_MASK: u8 = 1 << 1;
 
     /// The maximum width value, larger widths saturate to it
@@ -535,8 +491,8 @@ impl TextWidth {
         (width, false)
     }
 
-    /// Creates width from a string known to not contain whitespace.
-    /// More efficient than `from_text` when whitespace is guaranteed absent.
+    /// Creates width from a string known to contain no tab or line break.
+    /// More efficient than `from_text` when those are guaranteed absent.
     #[expect(clippy::cast_possible_truncation)]
     pub(crate) fn from_non_whitespace_str(name: &str) -> TextWidth {
         if is_all_printable_ascii(name) {
@@ -564,9 +520,9 @@ impl TextWidth {
     }
 
     /// Returns true if the text forces enclosing groups to expand:
-    /// it contains newlines and is not marked [`Self::without_expand_parent`].
+    /// it contains newlines and is not marked `without_expand_parent`.
     #[inline]
-    pub(crate) const fn propagates_expand(self) -> bool {
+    pub const fn propagates_expand(self) -> bool {
         (self.flags & (Self::MULTILINE_MASK | Self::NO_EXPAND_MASK)) == Self::MULTILINE_MASK
     }
 }

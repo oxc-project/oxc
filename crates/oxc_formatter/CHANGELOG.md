@@ -4,6 +4,230 @@ All notable changes to this package will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0).
 
+## [0.83.0] - 2026-12-14
+
+### 💥 BREAKING CHANGES
+
+- 753cafc oxfmt: [**BREAKING**] Format `.astro` natively (#31008) (Yuji Sugiura)
+
+### 🚀 Features
+
+- f24f40a oxfmt: Bump prettier to 3.10.2 and prettier-plugin-svelte to 4.2.0 (#31113) (Yuji Sugiura)
+- c80ac13 formatter: Write a host's markup in embedded JS, and print what the host masks as it wrote it (#30913) (Yuji Sugiura)
+- affb481 formatter: Format Angular 22.3's `++` and `--`, and bump `oxc-htmlish-parser` to 0.0.17 (#31105) (Yuji Sugiura)
+
+### 🐛 Bug Fixes
+
+- 19123e2 formatter_core,formatter: Keep the escape of a `${` split across embedded texts (#31296) (Yuji Sugiura)
+- 132e911 formatter: Print a suppressed directive's `;` per `semi`, and put a suppressed node's added `;` before its same-line comment (#31117) (Yuji Sugiura)
+- f549b31 formatter_core,formatter: Resolve host IR spliced into an embedded child against the host's roots (#30940) (Yuji Sugiura)
+
+### ⚡ Performance
+
+- 9649180 formatter: Avoid interning type arguments in `speculate_will_break` (#31233) (Cameron)
+
+### 📚 Documentation
+
+- 29ef71b formatter: Put oxc's rules before Prettier and slim down FORMATTER_POLICY (#31313) (Yuji Sugiura)
+- 0423d00 formatter: Trim restated code and stale facts from AGENTS.md files (#31161) (Yuji Sugiura)
+
+## [0.82.0] - 2026-12-07
+
+### 💥 BREAKING CHANGES
+
+- 03897f7 formatter: [**BREAKING**] `format_with_session` take `Source`, parse JS/TS in place in `oxfmt` (#30467) (overlookmotel)
+- f4efe96 formatter: [**BREAKING**] `format` and `parse_for_format` take `Source` (#30466) (overlookmotel)
+- 3d81e40 ast: [**BREAKING**] Add `Elision` to `ArrayPattern` elements (#30607) (Yuji Sugiura)
+- 5b041eb ast: [**BREAKING**] Add `Elision` to `ArrayAssignmentTarget` elements (#30606) (Yuji Sugiura)
+
+### 🚀 Features
+
+- 09412d3 formatter_core,formatter,oxfmt: Format a part in the host's own language under `embeddedLanguageFormatting: off`, its syntax error reported (#30800) (Yuji Sugiura)
+- ee6af97 parser: Support attributes on ambient modules (#26247) (Cameron)
+- 5865752 formatter,formatter_htmlish/angular: Print every pipe expr in `oxc_formatter` (#30712) (Yuji Sugiura)
+
+### 🐛 Bug Fixes
+
+- 286b765 formatter: Print ambient module attributes like import attributes (#30910) (Yuji Sugiura)
+- 4c16782 formatter,formatter_json,formatter_graphql: Keep LS / PS as written in verbatim text (#30907) (Yuji Sugiura)
+- 306856d formatter: Add parentheses to JSDoc rest types which need them (#30476) (overlookmotel)
+- f636cd7 formatter: Keep comments after a JSDoc cast's parens outside them (#30612) (Yuji Sugiura)
+
+### ⚡ Performance
+
+- b995f05 formatter: Optimize `normalize_newlines` (#30807) (overlookmotel)
+- 288f5ee formatter: Reduce string copies in `format_type_via_formatter` (#30475) (overlookmotel)
+- cc7ae61 formatter: Normalize line endings directly into the arena (#30491) (overlookmotel)
+- 5efa233 formatter: Write call arguments in place instead of interning them (#28463) (Yuji Sugiura)
+
+### 📚 Documentation
+
+- 9a513f7 formatter: Record first-argument dangling comment hug and `new` last-argument function divergences (#30669) (Yuji Sugiura)
+
+## [0.81.0] - 2026-11-30
+
+### 💥 BREAKING CHANGES
+
+- b7dd935 ast: [**BREAKING**] Split object methods into `ObjectMethodProperty` (#29951) (Cameron)
+- 836f56d oxfmt: [**BREAKING**] Format `parser:angular` files by `oxc_formatter_htmlish` (#29885) (Yuji Sugiura)
+
+### 🚀 Features
+
+- 0a06514 formatter_htmlish/angular: Format nested pipes (#29921) (Yuji Sugiura)
+
+### 🐛 Bug Fixes
+
+- 9daed1f formatter: Keep a comment after `implements` and an interface's `extends` after the keyword (#30454) (Yuji Sugiura)
+- 89a15ba formatter: Keep a comment after `extends` after the keyword (#30453) (Yuji Sugiura)
+- d5e8529 formatter: Hug negated logical conditions in statement heads (#30391) (Yuji Sugiura)
+- 0520d5d formatter,formatter_css: Keep strings as written in a css-in-js selector holding `${}` (#30227) (Yuji Sugiura)
+- 0ec0e12 formatter,formatter_htmlish/angular: Break a conditional before a pipe with its closing paren (#30206) (Yuji Sugiura)
+- f35d090 formatter_htmlish/angular: Hug lone expression with alias in directive (#29924) (Yuji Sugiura)
+- c935a1c formatter: Resume newlines in md-in-js (#30146) (Yuji Sugiura)
+- 04c1fcc formatter_core: Keep non-expanding multi-line text flat in embedded code blocks (#29939) (Yuji Sugiura)
+
+### 📚 Documentation
+
+- 29f6ea9 formatter: Reclassify comment divergences under the revised placement policy (#30450) (Yuji Sugiura)
+- 32fdfc1 formatter_core: Reframe comment placement as MUST meaning rules and best-effort position (#30449) (Yuji Sugiura)
+- 2fb0104 formatter_htmlish,oxfmt: Sync comments with the native Angular route (#29888) (Yuji Sugiura)
+
+## [0.80.0] - 2026-11-23
+
+### 💥 BREAKING CHANGES
+
+- b90b3aa ast: [**BREAKING**] Remove `base` field from `NumericLiteral` and `BigIntLiteral` (#29919) (overlookmotel)
+
+### 🚀 Features
+
+- 42f62d6 formatter/sort_imports: Break ties for the same source by subgroup (#29817) (leaysgur)
+- 0fe3d0c formatter_htmlish/angular: Format template JS expressions (#29726) (leaysgur)
+
+### 🐛 Bug Fixes
+
+- 488a9fa formatter: Break an assigned class's heritage as a class anywhere else (#29869) (leaysgur)
+
+### ⚡ Performance
+
+- 892f086 various: Avoid copying source text in `OxcDiagnostic::render_with_source_code` callers (#29850) (overlookmotel)
+
+### 📚 Documentation
+
+- a5b1405 formatter: Move open debts out of comments and add heritage items (#29870) (leaysgur)
+
+## [0.79.0] - 2026-11-16
+
+### 🚀 Features
+
+- 292f216 oxfmt: Bump prettier to 3.10.1 (#29333) (leaysgur)
+
+### 🐛 Bug Fixes
+
+- 552732b formatter: Fix parenthesized `TSInstantiationExpression` issue (#29389) (leaysgur)
+- d41ed14 formatter: Keep the `;` of a lone statement in a Vue event handler (#29354) (leaysgur)
+- 58d7356 formatter: Break a conditional type alias with a generic constructor type after `=` (#29411) (leaysgur)
+- 59b8eaa formatter: Print binaryish or `yield` args like `return` (#29407) (leaysgur)
+- d6632f3 formatter: Keep a comment after `TSPropertySignature`'s `:` (#29393) (leaysgur)
+- cf50f9b formatter: Keep a blank line between dangling comments (#29392) (leaysgur)
+- e648de6 formatter: Print sequence in `yield` and unary like in `return` (#29353) (leaysgur)
+- 547684d formatter: Keep parens around `<` on the left of `>` (#29351) (leaysgur)
+- f31a8d1 formatter: Align union hug and conditional branch (#29261) (leaysgur)
+- 3205e84 formatter: Break after `=` for hugged type alias (#29256) (leaysgur)
+- 49b832a formatter_htmlish/vue: Preserve `v-for` alias holding `in|of` (#29156) (leaysgur)
+
+### 📚 Documentation
+
+- 63b9b38 formatter: Re-check divergences whose pins changed in Prettier 3.10 (#29412) (leaysgur)
+- 0467739 formatter: Classify js/ts conformance failures for prettier 3.10 (#29336) (leaysgur)
+
+## [0.78.0] - 2026-11-09
+
+### 🐛 Bug Fixes
+
+- 8d8845e formatter/jsdoc: Strip `*` prefixes from multiline default value (#28910) (leaysgur)
+- cdb1501 formatter/jsdoc: Handle every line terminator in multi-line JSDoc types (#28909) (leaysgur)
+- 06e72c0 formatter/tailwind: Normalize CR in Tailwind template with `preserveWhitespace` (#28896) (leaysgur)
+
+### ⚡ Performance
+
+- 934ca98 formatter: Use `Arc` for tailwind options across embedding (#29079) (leaysgur)
+- dc4d918 formatter: Format embedded expr of one name without parsing (#29077) (leaysgur)
+
+### 📚 Documentation
+
+- 0f4ec80 formatter/tailwind: Note Tailwind sorting tears escaped whitespace apart (#28900) (leaysgur)
+
+## [0.77.0] - 2026-11-06
+
+### 💥 BREAKING CHANGES
+
+- 00d1a67 oxfmt: [**BREAKING**] Format `parser:vue` files by `oxc_formatter_htmlish` (#28848) (leaysgur)
+
+### 🚀 Features
+
+- 119d82f formatter: Format a template's expressions and handlers as `JsRoot` (#28846) (leaysgur)
+
+### 🐛 Bug Fixes
+
+- ebfd40a formatter: Sort Tailwind calls printed as member chains (#28800) (Yuji Sugiura)
+- e62e5cb formatter: Decide quotes of a Tailwind key printed as one class (#28798) (Yuji Sugiura)
+- 959edc1 formatter: Don't sort templates in nested non-Tailwind calls (#28794) (Yuji Sugiura)
+- 6ffbe32 formatter/jsdoc: Prevent `@tag` from being moved to the line start (#28835) (leaysgur)
+- 255c5cc formatter: Measure Tailwind class argument after collapsing whitespace (#28745) (Lee Jaeha / Adam)
+- e6c4fef formatter: Decide template and object key layouts from collapsed Tailwind classes (#28791) (Yuji Sugiura)
+- 0b44164 formatter: Decide JSX opening element layout from collapsed Tailwind class string (#28744) (Lee Jaeha / Adam)
+- b8ba9ae formatter: Print decorators on rest parameters (#28731) (YT)
+
+## [0.76.0] - 2026-11-02
+
+### 💥 BREAKING CHANGES
+
+- 296623d oxfmt: [**BREAKING**] Format `parser:html` files by `oxc_formatter_htmlish` (#28273) (Yuji Sugiura)
+
+### 🐛 Bug Fixes
+
+- dbcc358 formatter: Keep arrow conditional body parens before a leading `function`/`class` (#28710) (Yuji Sugiura)
+- fb3aefa formatter: Keep source parens around html-in-js placeholders past comments (#28381) (Yuji Sugiura)
+- e738dae formatter: Quote keys added in an HTML event handler with single quotes (#28380) (Yuji Sugiura)
+- f00862b formatter: Keep parens around a generic function type in a type assertion (#28173) (vidigoat)
+- 9ead5c4 formatter: Handle `this.b` and `super.b` like `foo.b` (#28200) (leaysgur)
+- 72a54cf formatter: Break parens of `(a + b)[c]` like `(a + b).c` (#28199) (leaysgur)
+- b8f4f34 formatter: Print `x.b` and `x.#b` samely (#28193) (leaysgur)
+- 9ddccb7 formatter: Keep parens for private field (#28188) (leaysgur)
+
+### 📚 Documentation
+
+- 303d9e8 formatter: Strengthen `start-token-no-double-parens` rationale (#28711) (Yuji Sugiura)
+- a82ce83 oxfmt: Update unclassified divergence (#28685) (Yuji Sugiura)
+- 01ed68a oxfmt,formatter_htmlish,formatter: Clean up behavior comments (#28384) (Yuji Sugiura)
+
+## [0.75.0] - 2026-10-27
+
+### 🐛 Bug Fixes
+
+- 5042019 formatter: Keep fill layout for array with comment after [ (#28170) (leaysgur)
+- 9d37ff6 formatter: Use position-based comment checks for concise arrays (#28169) (leaysgur)
+- 016c4a2 formatter: Keep a comment before `}` inside a JSX spread child (#28103) (vidigoat)
+- 190bb1e formatter: Keep parens around an instantiation expression ending an operand through any tight parent (#28168) (leaysgur)
+- a5314a1 formatter: Keep `;` before `in` and `instanceof` class members (#28166) (leaysgur)
+- 3a56e7c formatter: Keep closing HTML comments at the start of a line (#28064) (Cameron)
+- 5f1fd3d formatter: Measure width heuristics by display width (#28098) (leaysgur)
+- a5a52cf formatter: Keep parens around private `in` expressions (#28096) (leaysgur)
+- 999496e formatter: Measure a short key by its display width (#28026) (vidigoat)
+- 7e9aa44 formatter: Keep parens around a looser operand of an instantiation expression (#28025) (vidigoat)
+- 6912d1f formatter: Keep an arrow signature that exactly fills the line for any body (#27989) (leaysgur)
+
+### ⚡ Performance
+
+- 7948f0b formatter_core: Shrink `FormatElement` to 16B (#28012) (leaysgur)
+- 788af22 formatter: Keep `AstNode`s on the stack, and only chain links in the arena (#27963) (leaysgur)
+
+### 📚 Documentation
+
+- 068a8ea formatter: Fix up wording (#28167) (leaysgur)
+- db55461 formatter_core: Document text width divergence (#28095) (leaysgur)
+- 880d229 formatter: Add vitest-test-call to known divergences (#28006) (leaysgur)
+
 ## [0.74.0] - 2026-10-19
 
 ### 🐛 Bug Fixes

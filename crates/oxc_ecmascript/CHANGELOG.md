@@ -4,6 +4,106 @@ All notable changes to this package will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0).
 
+## [0.163.0] - 2026-12-14
+
+### 🚀 Features
+
+- e28f8f7 ecmascript: Treat built-in static and prototype property reads as side-effect-free (#31104) (Cameron)
+
+### 🐛 Bug Fixes
+
+- 5c715dc ecmascript: Treat object spread with a getter as not a literal value (#30726) (Dunqing)
+
+Full release notes: [0.163.0](https://github.com/oxc-project/oxc/blob/main/crates/CHANGELOG.md#01630---2026-12-14)
+
+## [0.162.0] - 2026-12-07
+
+### 💥 BREAKING CHANGES
+
+- 3d81e40 ast: [**BREAKING**] Add `Elision` to `ArrayPattern` elements (#30607) (Yuji Sugiura)
+
+### 🐛 Bug Fixes
+
+- b00c276 minifier,ecmascript: Skip known-method folds that print longer than the call (#30704) (Dunqing)
+
+### ⚡ Performance
+
+- 1c0d864 ecmascript: Flatten left-nested string addition chains (#30684) (Cameron)
+
+Full release notes: [0.162.0](https://github.com/oxc-project/oxc/blob/main/crates/CHANGELOG.md#01620---2026-12-07)
+
+## [0.161.0] - 2026-11-30
+
+### 💥 BREAKING CHANGES
+
+- b7dd935 ast: [**BREAKING**] Split object methods into `ObjectMethodProperty` (#29951) (Cameron)
+
+Full release notes: [0.161.0](https://github.com/oxc-project/oxc/blob/main/crates/CHANGELOG.md#01610---2026-11-30)
+
+## [0.160.0] - 2026-11-23
+
+### 💥 BREAKING CHANGES
+
+- b90b3aa ast: [**BREAKING**] Remove `base` field from `NumericLiteral` and `BigIntLiteral` (#29919) (overlookmotel)
+
+### 🚀 Features
+
+- c265eda minifier,ecmascript: Fold additive zero and safe offsets on int32/uint32 expressions (#29865) (Andre_Ramirez)
+
+### 🐛 Bug Fixes
+
+- 64b7176 minifier: Preserve throwing `String.fromCodePoint` calls (#30014) (Cameron)
+- f17a216 ecmascript: Evaluate unary expressions in `ToNumber` (#30009) (Cameron)
+- 181dd40 ecmascript: Canonicalize RegExp flags in string conversion (#30008) (Cameron)
+- cf35a2e ecmascript: Respect shadowed `NaN` in strict equality (#30005) (Cameron)
+
+Full release notes: [0.160.0](https://github.com/oxc-project/oxc/blob/main/crates/CHANGELOG.md#01600---2026-11-23)
+
+## [0.159.0] - 2026-11-16
+
+### 🐛 Bug Fixes
+
+- 11dbaf4 ecmascript: Prefer hex integers when lengths tie (#29436) (camc314)
+
+## [0.158.0] - 2026-11-09
+
+### 🐛 Bug Fixes
+
+- 7243594 minifier: Preserve throwing ArrayBuffer and URI calls (#29012) (camc314)
+- 595f3c2 minifier: Preserve left-hand side effects in instanceof checks (#29011) (camc314)
+- 9e3b3d1 ecmascript: Reject signs after nondecimal prefixes (#29034) (camc314)
+- 43c5273 ecmascript: Round nondecimal strings to numbers once (#29026) (camc314)
+- 0b48483 minifier: Preserve UTF-16 boundaries in empty-search replaceAll folding (#28807) (huuya)
+
+### 📚 Documentation
+
+- a74b7cd ecmascript: Clarify test locations (#29072) (camc314)
+
+## [0.157.0] - 2026-11-02
+
+### 🐛 Bug Fixes
+
+- eaa8e90 ecmascript: Avoid numeric `+` folding when an operand may be a string (#28544) (camc314)
+
+### ⚡ Performance
+
+- 444f24a ecmascript: Short-circuit simple parameter checks for rest (#28503) (Boshen)
+- 8239dac parser: Replace dragonbox_ecma with zmij_ecma (#28282) (Boshen)
+
+## [0.156.0] - 2026-10-27
+
+### 💥 BREAKING CHANGES
+
+- cf8296f ecmascript: [**BREAKING**] Fold surrogate strings with JSStr constants (#27098) (Dunqing)
+
+### 🐛 Bug Fixes
+
+- bd70a9b ecmascript: Use ECMAScript whitespace when folding `parseFloat`/`parseInt`/`trim` (#27719) (Dunqing)
+
+### ⚡ Performance
+
+- 3493ce3 minifier: Reuse is_error_constructor and simplify substitute_global_new_expression (#28149) (Armano)
+
 ## [0.155.0] - 2026-10-19
 
 ### 💥 BREAKING CHANGES

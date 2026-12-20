@@ -1,8 +1,8 @@
-commit: a56fe4a4
+commit: 017fbdf9
 
 semantic_babel Summary:
-AST Parsed     : 2280/2280 (100.00%)
-Positive Passed: 2186/2280 (95.88%)
+AST Parsed     : 2384/2384 (100.00%)
+Positive Passed: 2284/2384 (95.81%)
 semantic Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/annex-b/enabled/1.1-html-comments-open-export-default-from/input.js
 Cannot use export statement outside a module
 
@@ -10,15 +10,20 @@ semantic Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/annex-b
 Identifier `f` has already been declared
 Identifier `g` has already been declared
 
-semantic Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/comments/decorators/decorators-after-export/input.js
-Symbol flags mismatch for "_default":
-after transform: SymbolId(3): SymbolFlags(Class)
-rebuilt        : SymbolId(3): SymbolFlags(BlockScopedVariable)
+semantic Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/core/sourcetype-unambiguous/module-await-after-async-do/input.js
+Expected a semicolon or an implicit semicolon after a statement, but found none
 
-semantic Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/comments/decorators/decorators-before-export/input.js
-Symbol flags mismatch for "_default":
-after transform: SymbolId(3): SymbolFlags(Class)
-rebuilt        : SymbolId(3): SymbolFlags(BlockScopedVariable)
+semantic Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/core/sourcetype-unambiguous/module-import-meta-in-async-do/input.js
+Expected a semicolon or an implicit semicolon after a statement, but found none
+
+semantic Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/core/sourcetype-unambiguous/module-using/input.js
+'using' declarations are not allowed at the top level of a script
+
+semantic Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/core/sourcetype-unambiguous/script-await-in-async-do/input.js
+Expected a semicolon or an implicit semicolon after a statement, but found none
+
+semantic Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/es2015/let/export-default-let-with-linebreak-and-keyword/input.js
+Cannot use export statement outside a module
 
 semantic Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/es2022/class-private-properties/await-in-private-property-in-params-of-async-arrow/input.js
 Bindings mismatch:
@@ -62,6 +67,9 @@ rebuilt        : ["arguments", "of", "require"]
 semantic Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/estree/class-private-method/typescript-invalid-abstract/input.ts
 'abstract' modifier cannot be used with a private identifier.
 
+semantic Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/estree/class-private-property/typescript/input.js
+'declare' modifier cannot be used with a private identifier.
+
 semantic Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/estree/typescript/loc-index-property/input.js
 Bindings mismatch:
 after transform: ScopeId(0): ["AssertsFoo", "Foo", "_defineProperty"]
@@ -81,11 +89,6 @@ semantic Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescr
 Bindings mismatch:
 after transform: ScopeId(0): ["assertIsString"]
 rebuilt        : ScopeId(0): []
-
-semantic Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/cast/for-of-lhs/input.ts
-Reference flags mismatch for "a":
-after transform: ReferenceId(3): ReferenceFlags(Read)
-rebuilt        : ReferenceId(1): ReferenceFlags(Write)
 
 semantic Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/class/abstract/input.ts
 Bindings mismatch:
@@ -153,6 +156,26 @@ Identifier `x` has already been declared
 semantic Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/class/static/input.ts
 Function implementation is missing or not immediately following the declaration.
 
+semantic Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/conditional/issue-18264/input.ts
+Bindings mismatch:
+after transform: ScopeId(0): ["_asyncToGenerator", "c", "f", "v"]
+rebuilt        : ScopeId(0): ["_asyncToGenerator", "v"]
+Reference symbol mismatch for "c":
+after transform: SymbolId(0) "c"
+rebuilt        : <None>
+Reference symbol mismatch for "f":
+after transform: SymbolId(1) "f"
+rebuilt        : <None>
+Reference symbol mismatch for "c":
+after transform: SymbolId(0) "c"
+rebuilt        : <None>
+Reference symbol mismatch for "f":
+after transform: SymbolId(1) "f"
+rebuilt        : <None>
+Unresolved references mismatch:
+after transform: ["arguments", "undefined", "y"]
+rebuilt        : ["arguments", "c", "f", "undefined", "y"]
+
 semantic Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/const/initializer-ambient-context/input.ts
 Bindings mismatch:
 after transform: ScopeId(0): ["N"]
@@ -192,6 +215,11 @@ semantic Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescr
 Bindings mismatch:
 after transform: ScopeId(0): ["x"]
 rebuilt        : ScopeId(0): []
+
+semantic Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/enum/const-escaped-enum/input.ts
+Bindings mismatch:
+after transform: ScopeId(0): ["enuma", "enumb"]
+rebuilt        : ScopeId(0): ["enuma"]
 
 semantic Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/enum/declare/input.ts
 Bindings mismatch:
@@ -370,6 +398,11 @@ rebuilt        : SymbolId(0): Span { start: 32, end: 33 }
 Symbol redeclarations mismatch for "f":
 after transform: SymbolId(0): [Span { start: 9, end: 10 }, Span { start: 32, end: 33 }]
 rebuilt        : SymbolId(0): []
+
+semantic Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/scope/global-augmentation-import-aliases/input.ts
+Unresolved references mismatch:
+after transform: ["PublicFoo", "Types"]
+rebuilt        : ["PublicFoo"]
 
 semantic Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/scope/namespace-declaration-var/input.js
 Bindings mismatch:

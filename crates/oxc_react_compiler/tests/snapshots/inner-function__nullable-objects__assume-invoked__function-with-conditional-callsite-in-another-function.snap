@@ -31,9 +31,9 @@ function useMakeCallback(t0) {
 	const $ = _c(6);
 	const { obj, cond, setState } = t0;
 	let t1;
-	if ($[0] !== obj.value || $[1] !== setState) {
-		t1 = () => setState(obj.value);
-		$[0] = obj.value;
+	if ($[0] !== obj || $[1] !== setState) {
+		t1 = _temp(setState, obj);
+		$[0] = obj;
 		$[1] = setState;
 		$[2] = t1;
 	} else {
@@ -42,7 +42,7 @@ function useMakeCallback(t0) {
 	const cb = t1;
 	let t2;
 	if ($[3] !== cb || $[4] !== cond) {
-		t2 = () => cond ? cb() : undefined;
+		t2 = _temp2(cond, cb);
 		$[3] = cb;
 		$[4] = cond;
 		$[5] = t2;
@@ -50,6 +50,12 @@ function useMakeCallback(t0) {
 		t2 = $[5];
 	}
 	return t2;
+}
+function _temp2(cond, cb) {
+	return () => cond ? cb() : undefined;
+}
+function _temp(setState, obj) {
+	return () => setState(obj.value);
 }
 const setState = (arg: number) => {
 	"use no memo";

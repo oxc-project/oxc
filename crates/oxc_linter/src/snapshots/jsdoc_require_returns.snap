@@ -737,11 +737,7 @@ source: crates/oxc_linter/src/tester.rs
   7 │ │                             class A {
   8 │ │                               method1 () {
   9 │ │                                 resolve();
- 10 │ │                               }
- 11 │ │                               @dec(function () {
- 12 │ │                                 resolve()
- 13 │ │                               })
- 14 │ │                               method2 () {
+... · │   
  15 │ │                                 resolve(true);
  16 │ │                               }
  17 │ │                             }
@@ -759,9 +755,7 @@ source: crates/oxc_linter/src/tester.rs
   7 │ │                             class A {
   8 │ │                               method1 () {
   9 │ │                                 resolve();
- 10 │ │                               }
- 11 │ │                               @dec(function () {
- 12 │ │                                 resolve(true)
+... · │   
  13 │ │                               })
  14 │ │                               method2 () {}
  15 │ │                             }
@@ -779,9 +773,7 @@ source: crates/oxc_linter/src/tester.rs
   7 │ │                             const a = class {
   8 │ │                               [b] () {
   9 │ │                                 resolve();
- 10 │ │                               }
- 11 │ │                               method1 () {
- 12 │ │                                 resolve(true);
+... · │   
  13 │ │                               }
  14 │ │                               method2 () {}
  15 │ │                             }
@@ -864,6 +856,60 @@ source: crates/oxc_linter/src/tester.rs
  5 │                   export function readFixture(path: string);
    ·                          ───────────────────────────────────
  6 │                   
+   ╰────
+  help: Add a `@returns` tag to the JSDoc comment.
+
+  ⚠ jsdoc(require-returns): Missing JSDoc `@returns` declaration for function.
+   ╭─[require_returns.tsx:5:17]
+ 4 │                    */
+ 5 │                   export function readFixture(path: string): Promise<Buffer>;
+   ·                          ────────────────────────────────────────────────────
+ 6 │                   
+   ╰────
+  help: Add a `@returns` tag to the JSDoc comment.
+
+  ⚠ jsdoc(require-returns): Missing JSDoc `@returns` declaration for function.
+   ╭─[require_returns.tsx:6:17]
+ 5 │                    */
+ 6 │                   export declare function quux(val: unknown): val is string;
+   ·                          ───────────────────────────────────────────────────
+ 7 │                   
+   ╰────
+  help: Add a `@returns` tag to the JSDoc comment.
+
+  ⚠ jsdoc(require-returns): Missing JSDoc `@returns` declaration for function.
+   ╭─[require_returns.tsx:6:17]
+ 5 │                    */
+ 6 │                   export declare function quux(val: unknown): Promise<void>;
+   ·                          ───────────────────────────────────────────────────
+ 7 │                   
+   ╰────
+  help: Add a `@returns` tag to the JSDoc comment.
+
+  ⚠ jsdoc(require-returns): Missing JSDoc `@returns` declaration for function.
+   ╭─[require_returns.tsx:6:17]
+ 5 │                    */
+ 6 │                   export declare function quux(val: unknown): Observable<void>;
+   ·                          ──────────────────────────────────────────────────────
+ 7 │                   
+   ╰────
+  help: Add a `@returns` tag to the JSDoc comment.
+
+  ⚠ jsdoc(require-returns): Missing JSDoc `@returns` declaration for function.
+   ╭─[require_returns.tsx:6:17]
+ 5 │                    */
+ 6 │                   export declare function quux(val: unknown): Lib.Promise<void>;
+   ·                          ───────────────────────────────────────────────────────
+ 7 │                   
+   ╰────
+  help: Add a `@returns` tag to the JSDoc comment.
+
+  ⚠ jsdoc(require-returns): Missing JSDoc `@returns` declaration for function.
+   ╭─[require_returns.tsx:5:31]
+ 4 │                        */
+ 5 │ ╭─▶                   export const sleep = (ms: number) =>
+ 6 │ ╰─▶                     new Promise<void>((res) => setTimeout(res, ms));
+ 7 │                       
    ╰────
   help: Add a `@returns` tag to the JSDoc comment.
 

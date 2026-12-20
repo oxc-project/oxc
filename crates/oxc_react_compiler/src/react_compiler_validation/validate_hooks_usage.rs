@@ -13,19 +13,21 @@
 use std::iter::once;
 
 use oxc_diagnostics::OxcDiagnostic;
-
-use crate::diagnostics;
-use crate::react_compiler_hir::dominator::compute_unconditional_blocks;
-use crate::react_compiler_hir::environment::{Environment, is_hook_name};
-use crate::react_compiler_hir::object_shape::HookKind;
-use crate::react_compiler_hir::visitors::{each_pattern_operand, each_terminal_operand};
-use crate::react_compiler_hir::{
-    FunctionId, HirFunction, Identifier, IdentifierId, InstructionValue, ParamPattern, Place,
-    PlaceOrSpread, PropertyLiteral, Type, TypeId, visitors,
-};
-use crate::react_compiler_utils::FxIndexMap;
 use oxc_index::{IndexSlice, IndexVec};
 use oxc_span::Span;
+
+use crate::{
+    diagnostics,
+    react_compiler_hir::{
+        FunctionId, HirFunction, Identifier, IdentifierId, InstructionValue, ParamPattern, Place,
+        PlaceOrSpread, PropertyLiteral, Type, TypeId,
+        dominator::compute_unconditional_blocks,
+        environment::{Environment, is_hook_name},
+        object_shape::HookKind,
+        visitors::{self, each_pattern_operand, each_terminal_operand},
+    },
+    react_compiler_utils::FxIndexMap,
+};
 
 /// Value classification for hook validation.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -152,9 +154,12 @@ fn record_dynamic_hook_usage_error(
     Ok(())
 }
 
+#[allow(clippy::too_many_arguments)]
 fn validate_hook_call(
     callee: &Place,
-    is_unconditional: bool,
+    block_id: crate::react_compiler_hir::BlockId,
+    func: &HirFunction,
+    unconditional_blocks: &mut Option<rustc_hash::FxHashSet<crate::react_compiler_hir::BlockId>>,
     value_kinds: &mut ValueKinds,
     value_origins: &ValueOrigins,
     errors_by_span: &mut FxIndexMap<Span, OxcDiagnostic>,
@@ -162,9 +167,26 @@ fn validate_hook_call(
 ) -> Result<(), OxcDiagnostic> {
     let callee_kind = get_kind_for_place(callee, value_kinds, &env.identifiers);
     let is_hook_callee = callee_kind == Kind::KnownHook || callee_kind == Kind::PotentialHook;
-    if is_hook_callee && !is_unconditional {
-        record_conditional_hook_error(callee, value_kinds, errors_by_span, env)?;
-    } else if callee_kind == Kind::PotentialHook {
+    if is_hook_callee {
+        let is_unconditional = if block_id == func.body.entry || func.body.blocks.len() <= 1 {
+            true
+        } else {
+            let blocks = match unconditional_blocks {
+                Some(blocks) => blocks,
+                None => {
+                    let computed =
+                        compute_unconditional_blocks(func, env.next_block_id().index() as u32)?;
+                    unconditional_blocks.insert(computed)
+                }
+            };
+            blocks.contains(&block_id)
+        };
+        if !is_unconditional {
+            record_conditional_hook_error(callee, value_kinds, errors_by_span, env)?;
+            return Ok(());
+        }
+    }
+    if callee_kind == Kind::PotentialHook {
         record_dynamic_hook_usage_error(
             callee,
             value_origins[callee.identifier],
@@ -180,8 +202,7 @@ pub fn validate_hooks_usage(
     func: &HirFunction,
     env: &mut Environment,
 ) -> Result<(), OxcDiagnostic> {
-    let unconditional_blocks =
-        compute_unconditional_blocks(func, env.next_block_id().index() as u32)?;
+    let mut unconditional_blocks = None;
     let mut errors_by_span: FxIndexMap<Span, OxcDiagnostic> = FxIndexMap::default();
     let mut value_kinds: ValueKinds = IndexVec::from_vec(vec![None; env.identifiers.len()]);
     let mut value_origins: ValueOrigins = IndexVec::from_vec(vec![None; env.identifiers.len()]);
@@ -304,7 +325,9 @@ pub fn validate_hooks_usage(
                 InstructionValue::CallExpression { callee, args, .. } => {
                     validate_hook_call(
                         callee,
-                        unconditional_blocks.contains(&block.id),
+                        block.id,
+                        func,
+                        &mut unconditional_blocks,
                         &mut value_kinds,
                         &value_origins,
                         &mut errors_by_span,
@@ -322,7 +345,9 @@ pub fn validate_hooks_usage(
                 InstructionValue::MethodCall { receiver, property, args, .. } => {
                     validate_hook_call(
                         property,
-                        unconditional_blocks.contains(&block.id),
+                        block.id,
+                        func,
+                        &mut unconditional_blocks,
                         &mut value_kinds,
                         &value_origins,
                         &mut errors_by_span,
@@ -341,7 +366,9 @@ pub fn validate_hooks_usage(
                 InstructionValue::TaggedTemplateExpression { tag, subexprs, .. } => {
                     validate_hook_call(
                         tag,
-                        unconditional_blocks.contains(&block.id),
+                        block.id,
+                        func,
+                        &mut unconditional_blocks,
                         &mut value_kinds,
                         &value_origins,
                         &mut errors_by_span,
@@ -398,7 +425,7 @@ pub fn validate_hooks_usage(
                     let kind = get_kind_for_place(&instr.lvalue, &value_kinds, &env.identifiers);
                     value_kinds[lvalue_id] = Some(kind);
                     value_origins[lvalue_id] = instr.lvalue.span;
-                    // Also set kind for value-level lvalues (e.g. DeclareLocal, PrefixUpdate, PostfixUpdate)
+                    // Also set kind for value-level lvalues (e.g. declarations and updates).
                     for lv in visitors::each_instruction_value_lvalue(&instr.value) {
                         let lv_kind = get_kind_for_place(&lv, &value_kinds, &env.identifiers);
                         value_kinds[lv.identifier] = Some(lv_kind);

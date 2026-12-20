@@ -2,8 +2,8 @@ use oxc_span::SourceType;
 
 use crate::{
     CompressOptions, CompressOptionsKeepNames, CompressOptionsUnused, default_options, test,
-    test_options, test_same, test_same_options, test_same_options_source_type, test_smallest,
-    test_target_same,
+    test_options, test_same, test_same_options, test_same_options_source_type, test_same_smallest,
+    test_smallest, test_target_same,
 };
 
 #[test]
@@ -28,7 +28,7 @@ fn test_fold_return_result() {
     test_same("class Foo { async * foo() { return void 0 } }");
     test(
         "async function* foo() { function bar () { return void 0 } return bar }",
-        "async function* foo() { function bar () {} return bar }",
+        "async function* foo() { return function() {}; }",
     );
     test(
         "async function* foo() { let bar = () => { return void 0 }; return bar }",
@@ -47,9 +47,9 @@ fn test_undefined() {
     test("for (undefined in {}) {}", "for(undefined in {});");
     test("undefined++;", "undefined++");
     test("undefined += undefined;", "undefined+=void 0");
-    // shadowed: a parameter named `undefined` must not be substituted with
-    // `void 0`. `foo()` keeps the IIFE from being dropped as dead code.
-    test_same("(function(undefined) { foo(typeof undefined); })()");
+    // shadowed: a parameter named `undefined` must not be substituted with `void 0`.
+    test_same("use((function(undefined) { return typeof undefined; })(value))");
+    test("(function(undefined) { foo(typeof undefined); })()", "foo('undefined')");
     // destructuring throw error side effect
     test_same("var {} = void 0");
     test_same("var [] = void 0");
@@ -160,7 +160,10 @@ fn test_fold_literal_object_constructors() {
     test("x = new Object()", "x = ({})");
     test("x = Object()", "x = ({})");
 
-    test_same("x = (function (){function Object(){this.x=4}return new Object();})();");
+    test(
+        "x = (function (){function Object(){this.x=4}return new Object();})();",
+        "x = new function() { this.x = 4; }();",
+    );
 
     test("x = new window.Object", "x = ({})");
     test("x = new window.Object()", "x = ({})");
@@ -168,6 +171,10 @@ fn test_fold_literal_object_constructors() {
     // Mustn't fold optional chains
     test("x = window.Object()", "x = ({})");
     test("x = window.Object?.()", "x = Object?.()");
+    test_same("function f(window) { return new window.Object(); }");
+    test_same("function f(window) { return window.Array(); }");
+    test_same("function f(window) { return window.Object?.(); }");
+    test_same("function f(Object) { return window.Object?.(); }");
 
     test(
         "x = (function (){function Object(){this.x=4};return new window.Object;})();",
@@ -363,6 +370,27 @@ fn test_bind_to_call() {
     test_same("(f.bind(a))()");
     test_same("(f.bind())(a)");
     test_same("(f.bind(a))(b)");
+}
+
+#[test]
+fn test_rotate_string_addition() {
+    test(
+        "function f(a, b) { return typeof a + ('in ' + b) }",
+        "function f(a, b) { return typeof a + 'in ' + b }",
+    );
+    test(
+        "function f(a, b) { return typeof a() + ('in ' + b()) }",
+        "function f(a, b) { return typeof a() + 'in ' + b() }",
+    );
+    test(
+        "function f(a, b) { return a + ' is ' + ('in ' + b) }",
+        "function f(a, b) { return a + ' is in ' + b }",
+    );
+
+    test_same("function f(a, b) { return a + ('in ' + b) }");
+    test_same("function f(b) { return { valueOf() { return sideEffect() } } + ('in ' + b()) }");
+    test_same("function f(a, b) { return typeof a + (1 + b) }");
+    test_same("function f(b) { return 1e20 + ('in ' + b) }");
 }
 
 #[test]
@@ -583,13 +611,10 @@ fn test_fold_is_object_and_not_null() {
 
 #[test]
 fn test_fold_is_object_and_not_null_minted_then_dropped() {
-    // Exercises same-pass mint-then-drop through `DroppedSubtreeCollector`'s capacity guard.
+    // Exercises same-pass mint-then-drop through `DroppedSubtreeCollector`.
     // The fresh references carry their semantic scope, so post-flush
     // reachability observes them without a separate mint log.
-    test(
-        "function f(a) { return 1; if (typeof a === 'object' && a !== null) b(a); } f();",
-        "function f(a) { return 1; }",
-    );
+    test("function f(a) { return 1; if (typeof a === 'object' && a !== null) b(a); } f();", "");
 }
 
 #[test]
@@ -711,6 +736,19 @@ fn test_property_key() {
     );
 
     test("class C { ['-1']() {} }", "class C { '-1'() {} }");
+
+    // Negative and non-finite numeric keys keep their brackets.
+    // <https://github.com/oxc-project/oxc/issues/27834>
+    test_same("v = { [-2]: _ }");
+    test_same("v = { [-1]() {} }");
+    test_same("({ [-2]: _ } = {})");
+    test_same("var { [-2]: _ } = {}");
+    test_same("class C { [-2] = _; static [-3]() {} }");
+    test_same("class C { accessor [-2] = _ }");
+    test("var { [Infinity]: _ } = {}", "var { [1e400]: _ } = {}");
+    test("var { [-Infinity]: _ } = {}", "var { [-1e400]: _ } = {}");
+    test_same("class C { [NaN]() {} }");
+    test_same("v = { [-0]: _ }");
 
     // <https://tc39.es/ecma262/2024/multipage/ecmascript-language-expressions.html#sec-runtime-semantics-propertydefinitionevaluation>
     test_same("v = ({ ['__proto__']: 0 })"); // { __proto__: 0 } will have `isProtoSetter = true`
@@ -849,6 +887,15 @@ fn test_fold_number_constructor() {
     test("x = Number(true)", "x = 1");
     test("x = Number(false)", "x = 0");
     test("x = Number('foo')", "x = NaN");
+    test("x = Number(+'2.5')", "x = 2.5");
+    test("x = Number(-'2.5')", "x = -2.5");
+    test("x = Number(+-'2.5')", "x = -2.5");
+    test("x = Number(-'0')", "x = -0");
+    test("x = Number(-'foo')", "x = NaN");
+    test("x = Number(void 0)", "x = NaN");
+    test_same("x = Number(-y)");
+    test_same("x = Number(+1n)");
+    test_same("x = Number(-1n)");
     test_same("x = Number(void f())");
     test_same("x = Number([f(), 1])");
 }
@@ -900,14 +947,70 @@ fn optional_catch_binding() {
     // Regression tests for https://github.com/oxc-project/oxc/issues/17307
     test(
         "try {} catch (e) { try {} catch (e) { var e = 'e'; console.log(e === 'e') } } console.log(e === undefined)",
-        "try {} catch (e) { var e } console.log(e === void 0)",
+        "try {} catch { var e } console.log(!0)",
     );
     test(
         "try { throw 1 } catch (e) { try { throw 2 } catch (e) { var e = 'e'; console.log(e === 'e') } } console.log(e === undefined)",
-        "try { throw 1 } catch (e) { try { throw 2 } catch (e) { var e = 'e'; console.log(e === 'e') } } console.log(e === void 0)",
+        "try { throw 1 } catch { try { throw 2 } catch (e) { var e = 'e'; console.log(e === 'e') } } console.log(e === void 0)",
     );
 
     test_target_same("try { foo } catch(e) {}", "chrome65");
+}
+
+/// Once a `var` redeclaring a catch parameter is removed, the catch parameter can
+/// be removed in the same run: <https://github.com/oxc-project/oxc/issues/27548>
+#[test]
+fn optional_catch_binding_after_removed_var() {
+    test_smallest(
+        "export function f() { try { x() } catch (a) { var a } }",
+        "export function f() { try { x() } catch {} }",
+    );
+    // Each `var` also redeclares the enclosing binding.
+    test_smallest(
+        "export function f() { try { x() } catch (e) { var e; var e } }",
+        "export function f() { try { x() } catch {} }",
+    );
+    // Removed by dead code elimination (`KeepVar`).
+    test_smallest(
+        "export function f() { try { x() } catch (e) { if (0) { var e } } }",
+        "export function f() { try { x() } catch {} }",
+    );
+    test_smallest(
+        "export function f() { try { x() } catch (e) { try { y() } catch (e) { var e } } }",
+        "export function f() { try { x() } catch { try { y() } catch {} } }",
+    );
+    // The initializer writes the catch parameter, which is never read.
+    test_smallest(
+        "export function f() { try { x() } catch (e) { var e = 1 } }",
+        "export function f() { try { x() } catch {} }",
+    );
+    // A dead nested catch's `var`, kept by `KeepVar` in the body of an outer catch whose
+    // parameter is still read.
+    test_smallest(
+        "export function f() { try { x() } catch (e) { if (0) { try { y() } catch (e) { var e } } return e } }",
+        "export function f() { try { x() } catch (e) { return e } }",
+    );
+    // An unreachable initializer-free `var` skips the drop walk, but `KeepVar`
+    // can still change its symbol when the catch parameter is unused.
+    test_same_smallest("export function f() { try { x() } catch (e) { return; var e } return e }");
+    test_smallest(
+        "export function f() { try { x() } catch (e) { return; var e; var e } return e }",
+        "export function f() { try { x() } catch (e) { return; var e, e } return e }",
+    );
+    test_same_smallest(
+        "export function f() { var e = 1; try { x() } catch (e) { return; var e } return e }",
+    );
+    // A referenced catch parameter must keep its redeclaration link.
+    test_same_smallest(
+        "export function f() { try { x() } catch (e) { return e; var e } return e }",
+    );
+    // The `var` is kept, so the catch parameter stays.
+    test_same_smallest("export function f() { try { x() } catch (e) { if (0) var e } return e }");
+    test_same_smallest("export function f() { try { x() } catch (e) { var e = 1; return e } }");
+    test_smallest(
+        "export function f() { try { x() } catch (e) { if (0) { var e } return e } }",
+        "export function f() { try { x() } catch (e) { if (0) var e; return e } }",
+    );
 }
 
 #[test]
@@ -939,6 +1042,33 @@ fn test_compress_destructuring_assignment_target() {
     test("var {y: y} = x", "var {y} = x");
     test("var {y: z, 'z': y} = x", "var {y: z, z: y} = x");
     test("var {y: y, 'z': z} = x", "var {y, z} = x");
+    test("var {y: y = f()} = x", "var {y = f()} = x");
+
+    test("({ y: y } = x)", "({ y } = x)");
+    test("({ 'y': y } = x)", "({ y } = x)");
+    test("({ y: y = 1 } = x)", "({ y = 1 } = x)");
+    test("({ y: y = f() } = x)", "({ y = f() } = x)");
+    test("({ y: y = y } = x)", "({ y = y } = x)");
+    test("({ y: y = function() {} } = x)", "({ y = function() {} } = x)");
+    test("({ y: y = f(), z: z } = x)", "({ y = f(), z } = x)");
+    test("({ a: { y: y = f() } } = x)", "({ a: { y = f() } } = x)");
+    test("[{ y: y = f() }] = x", "[{ y = f() }] = x");
+    test("for ({ y: y = f() } of x);", "for ({ y = f() } of x);");
+    test("for ({ y: y = f() } in x);", "for ({ y = f() } in x);");
+    test(
+        "async function g() { for await ({ y: y = f() } of x); }",
+        "async function g() { for await ({ y = f() } of x); }",
+    );
+    test("function* g() { ({ y: y = yield } = x) }", "function* g() { ({ y = yield } = x) }");
+    test(
+        "async function g() { ({ y: y = await f() } = x) }",
+        "async function g() { ({ y = await f() } = x) }",
+    );
+    test("({ y: y = 1, ...z } = x)", "({ y = 1, ...z } = x)");
+    test("({ ['y']: y = 1 } = x)", "({ y = 1 } = x)");
+    test_same("({ [y]: y = 1 } = x)");
+    test_same("({ y: z = f() } = x)");
+    test_same("({ y: a.y = f() } = x)");
 }
 
 #[test]
@@ -947,7 +1077,11 @@ fn test_object_callee_indirect_call() {
     test("(Object(g))(a)", "g(a)");
     test("Object(a.b)(x)", "(0, a.b)(x)");
     test_same("Object?.(f)(1)");
-    test_same("function Object(x){return x} Object(f)(1)");
+    test("function Object(x){return x} Object(f)(1)", "f(1)");
+    test(
+        "function Object(x){return other(x)} Object(f)(1)",
+        "(function(x) { return other(x); })(f)(1);",
+    );
     test_same("Object(...a)(1)");
 }
 
@@ -1180,30 +1314,4 @@ fn test_substitute_yield_expression() {
     test("function* a() { yield* undefined; }", "function* a() { yield* void 0; }");
     test("function* a() { yield* fn(); }", "function* a() { yield* fn(); }");
     test_same("function* a(undefined) { yield undefined; }");
-}
-
-#[test]
-fn empty_iife_preserves_rest_destructuring() {
-    test_smallest(
-        "var n = 0; (function (...[v = n++]) {})(); console.log(n);",
-        "var n = 0; (function (...[v = n++]) {})(), console.log(n);",
-    );
-    test_smallest(
-        "var n = 0; ((...[v = n++]) => {})(); console.log(n);",
-        "var n = 0; ((...[v = n++]) => {})(), console.log(n);",
-    );
-    test_smallest(
-        "var n = 0; (function (...{0: v = n++}) {})(); console.log(n);",
-        "var n = 0; (function (...{0: v = n++}) {})(), console.log(n);",
-    );
-    test_smallest(
-        "var n = 0; ((...{0: v = n++}) => {})(); console.log(n);",
-        "var n = 0; ((...{0: v = n++}) => {})(), console.log(n);",
-    );
-    test_same("(function (...[[v]]) {})();");
-    test_same("((...[[v]]) => {})();");
-    test("(function (...args) {})();", "");
-    test("((...args) => {})();", "");
-    test("x = (function (...args) {})();", "x = void 0;");
-    test("x = ((...args) => {})();", "x = void 0;");
 }

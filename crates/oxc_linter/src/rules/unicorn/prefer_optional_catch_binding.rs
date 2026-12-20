@@ -1,4 +1,7 @@
-use oxc_ast::{AstKind, ast::BindingPattern};
+use oxc_ast::{
+    AstKind,
+    ast::{ArrayPatternElement, BindingPattern},
+};
 use oxc_diagnostics::OxcDiagnostic;
 use oxc_macros::declare_oxc_lint;
 use oxc_span::{GetSpan, Span};
@@ -51,6 +54,13 @@ impl Rule for PreferOptionalCatchBinding {
         let AstKind::CatchParameter(catch_param) = node.kind() else {
             return;
         };
+        // A same-named `var` assigns to this catch binding. Removing the parameter
+        // would redirect its initializer to the enclosing var binding instead.
+        if let BindingPattern::BindingIdentifier(ident) = &catch_param.pattern
+            && ctx.scoping().catch_var_binding(ident.symbol_id()).is_some()
+        {
+            return;
+        }
         let references_count = get_param_references_count(&catch_param.pattern, ctx);
         if references_count != 0 {
             return;
@@ -102,7 +112,9 @@ fn get_param_references_count(binding_pat: &BindingPattern, ctx: &LintContext) -
         BindingPattern::ArrayPattern(array_pat) => {
             let mut count = 0;
 
-            for element in (&array_pat.elements).into_iter().flatten() {
+            for element in
+                array_pat.elements.iter().filter_map(ArrayPatternElement::as_binding_pattern)
+            {
                 count += get_param_references_count(element, ctx);
             }
 
@@ -116,6 +128,7 @@ fn test() {
     use crate::tester::Tester;
 
     let pass = vec![
+        "function f(e) { try {} catch (e) { var e = 2; } return e; }",
         "try {} catch {}",
         "try {} catch {
                 error

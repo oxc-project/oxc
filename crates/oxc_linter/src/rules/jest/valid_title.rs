@@ -1,10 +1,13 @@
-use oxc_macros::declare_oxc_lint;
 use serde_json::Value;
 
+use oxc_ast::AstKind;
+use oxc_macros::declare_oxc_lint;
+use oxc_semantic::AstNode;
+
 use crate::{
-    context::LintContext,
+    context::{ContextHost, LintContext},
     rule::Rule,
-    rules::{PossibleJestNode, shared::valid_title as SharedValidTitle},
+    rules::shared::valid_title as SharedValidTitle,
 };
 
 #[derive(Debug, Default, Clone)]
@@ -29,12 +32,13 @@ impl Rule for ValidTitle {
             .map(|config| Self(Box::new(config)))
     }
 
-    fn run_on_jest_node<'a, 'c>(
-        &self,
-        jest_node: &PossibleJestNode<'a, 'c>,
-        ctx: &'c LintContext<'a>,
-    ) {
-        SharedValidTitle::ValidTitleConfig::run_rule(&self.0, jest_node, ctx);
+    fn run<'a>(&self, node: &AstNode<'a>, ctx: &LintContext<'a>) {
+        let AstKind::CallExpression(_) = node.kind() else { return };
+        SharedValidTitle::ValidTitleConfig::run_rule(&self.0, node, ctx);
+    }
+
+    fn should_run(&self, ctx: &ContextHost) -> bool {
+        ctx.frameworks().is_test()
     }
 }
 
@@ -66,6 +70,12 @@ fn test() {
         (
             "it('correctly sets the value', () => {});",
             Some(serde_json::json!([{ "mustMatch": {} }])),
+        ),
+        (
+            "it('should work', () => {});",
+            Some(
+                serde_json::json!([{ "mustMatch": { "it": ["^should", "Title must start with should"] } }]),
+            ),
         ),
         (
             "it('correctly sets the value', () => {});",
@@ -203,35 +213,6 @@ fn test() {
             None,
         ),
         ("it(abc, function () {})", Some(serde_json::json!([{ "ignoreTypeOfTestName": true }]))),
-        // Vitest-specific tests with allowArguments option
-        ("it(foo, () => {});", Some(serde_json::json!([{ "allowArguments": true }]))),
-        ("describe(bar, () => {});", Some(serde_json::json!([{ "allowArguments": true }]))),
-        ("test(baz, () => {});", Some(serde_json::json!([{ "allowArguments": true }]))),
-        // Vitest-specific tests with .extend()
-        (
-            "export const myTest = test.extend({
-                archive: []
-            })",
-            None,
-        ),
-        ("const localTest = test.extend({})", None),
-        (
-            "import { it } from 'vitest'
-
-            const test = it.extend({
-                fixture: [
-                    async ({}, use) => {
-                        setup()
-                        await use()
-                        teardown()
-                    },
-                    { auto: true }
-                ],
-            })
-
-            test('', () => {})",
-            None,
-        ),
         ("it(String.raw`foo`, () => {})", None),
         (
             "test('fooobar', () => {});",
@@ -307,6 +288,26 @@ fn test() {
             Some(
                 serde_json::json!([{ "disallowedWords": ["should"], "mustNotMatch": { "it": "^never" } }]),
             ),
+        ),
+        (
+            "it('derives a thing', () => {});",
+            Some(
+                serde_json::json!([{ "mustMatch": { "it": ["^should", "Title must start with should"] } }]),
+            ),
+        ),
+        (
+            "it('never matches', () => {});",
+            Some(
+                serde_json::json!([{ "mustNotMatch": { "it": ["^never", "Title must not start with never"] } }]),
+            ),
+        ),
+        (
+            "it('derives a thing', () => {});",
+            Some(serde_json::json!([{ "mustMatch": { "it": ["^should"] } }])),
+        ),
+        (
+            "it('derives a thing', () => {});",
+            Some(serde_json::json!([{ "mustMatch": { "it": ["^should", ""] } }])),
         ),
         (
             "it(' leading space', () => {});",

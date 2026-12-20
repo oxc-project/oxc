@@ -21,13 +21,13 @@ use rustc_hash::FxHashMap;
 
 use oxc_diagnostics::OxcDiagnostic;
 
-use crate::diagnostics;
-use crate::react_compiler_hir::visitors::each_pattern_operand;
-use crate::react_compiler_hir::{
-    BlockKind, DeclarationId, HirFunction, InstructionKind, InstructionValue, ParamPattern, Place,
+use crate::{
+    diagnostics,
+    react_compiler_hir::{
+        BlockKind, DeclarationId, HirFunction, InstructionKind, InstructionValue, ParamPattern,
+        Place, environment::Environment, visitors::each_pattern_operand,
+    },
 };
-
-use crate::react_compiler_hir::environment::Environment;
 
 /// Format an InstructionKind variant name (matches TS `${kind}` interpolation).
 fn format_kind(kind: Option<InstructionKind>) -> &'static str {
@@ -251,8 +251,8 @@ pub fn rewrite_instruction_kinds_based_on_reassignment(
                     let kind = kind.ok_or_else(diagnostics::ssa_expected_operand)?;
                     destructure_kind_spans.push((block_index, local_idx, kind));
                 }
-                InstructionValue::PostfixUpdate { lvalue, .. }
-                | InstructionValue::PrefixUpdate { lvalue, .. } => {
+                InstructionValue::PostfixUpdateLocal { lvalue, .. }
+                | InstructionValue::PrefixUpdateLocal { lvalue, .. } => {
                     let ident = &env.identifiers[lvalue.identifier];
                     let decl_id = ident.declaration_id;
                     let Some(existing) = declarations.get(&decl_id) else {
@@ -267,6 +267,23 @@ pub fn rewrite_instruction_kinds_based_on_reassignment(
                         }
                         DeclarationLoc::ParamOrContext => {
                             // Already Let
+                        }
+                    }
+                }
+                InstructionValue::PostfixUpdateContext { lvalue, .. }
+                | InstructionValue::PrefixUpdateContext { lvalue, .. } => {
+                    let ident = &env.identifiers[lvalue.identifier];
+                    if let Some(existing) = declarations.get(&ident.declaration_id) {
+                        match existing {
+                            DeclarationLoc::Instruction {
+                                block_index: bi,
+                                instr_local_index: ili,
+                            } => {
+                                let_spans.push((*bi, *ili));
+                            }
+                            DeclarationLoc::ParamOrContext => {
+                                // Already Let
+                            }
                         }
                     }
                 }

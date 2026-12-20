@@ -8,7 +8,7 @@ use lazy_regex::{Captures, Lazy, Regex, lazy_regex, regex::Replacer};
 use crate::{
     Codegen, Generator, OXLINT_APP_PATH, TYPESCRIPT_DEFINITIONS_PATH,
     derives::estree::{
-        get_fieldless_variant_value, get_struct_field_name, should_flatten_field,
+        get_fieldless_variant_value, get_struct_field_name, is_ts_field, should_flatten_field,
         should_skip_enum_variant, should_skip_field,
     },
     output::Output,
@@ -301,7 +301,8 @@ fn generate_ts_type_def_for_struct_field_impl<'s>(
     }
 
     let field_camel_name = get_struct_field_name(field);
-    let question_mark = if field.estree.is_js || field.estree.is_ts { "?" } else { "" };
+    let question_mark =
+        if field.estree.is_js || is_ts_field(field, struct_def, schema) { "?" } else { "" };
     write_it!(fields_str, "\n\t{field_camel_name}{question_mark}: {field_type_name};");
 }
 

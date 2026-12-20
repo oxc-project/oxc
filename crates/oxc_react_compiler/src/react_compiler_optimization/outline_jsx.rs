@@ -8,34 +8,40 @@
 //! Outlines JSX expressions in callbacks into separate component functions.
 //! This pass is conditional on `env.config.enable_jsx_outlining` (defaults to false).
 
-use crate::react_compiler_utils::OrderedMap;
-use crate::react_compiler_utils::ordered_map::ArenaOrderedSet;
-use oxc_allocator::CloneIn;
-use oxc_allocator::Vec as ArenaVec;
+use std::mem::replace;
+
+use rustc_hash::{FxHashMap, FxHashSet};
+
+use oxc_allocator::{ArenaVec, CloneIn};
 use oxc_index::IndexVec;
 use oxc_span::Span;
 use oxc_str::{Ident, IdentHashSet, format_ident};
-use rustc_hash::{FxHashMap, FxHashSet};
+use oxc_syntax::{identifier::is_identifier_name, keyword::is_reserved_keyword};
 
-use crate::react_compiler_hir::Effect;
-use crate::react_compiler_hir::environment::Environment;
-use crate::react_compiler_hir::{
-    BasicBlock, BlockId, BlockKind, EvaluationOrder, FunctionId, HIR, HirFunction, IdentifierId,
-    IdentifierName, Instruction, InstructionId, InstructionKind, InstructionValue, JsxAttribute,
-    JsxTag, LValuePattern, NonLocalBinding, ObjectPattern, ObjectProperty, ObjectPropertyKey,
-    ObjectPropertyOrSpread, ObjectPropertyType, ParamPattern, Pattern, Place, ReactFunctionType,
-    ReturnVariant, Terminal,
+use crate::{
+    react_compiler_hir::{
+        BasicBlock, BlockId, BlockKind, Effect, EvaluationOrder, FunctionId, HIR, HirFunction,
+        IdentifierId, IdentifierName, Instruction, InstructionId, InstructionKind,
+        InstructionValue, JsxAttribute, JsxTag, LValuePattern, NonLocalBinding, ObjectPattern,
+        ObjectProperty, ObjectPropertyKey, ObjectPropertyOrSpread, ObjectPropertyType,
+        ParamPattern, Pattern, Place, ReactFunctionType, ReturnVariant, Terminal,
+        environment::Environment,
+    },
+    react_compiler_ssa::enter_ssa::placeholder_function,
+    react_compiler_utils::{FxIndexMap, OrderedMap, ordered_map::ArenaOrderedSet},
+    scope::ScopeResolver,
 };
-use crate::react_compiler_ssa::enter_ssa::placeholder_function;
-use crate::react_compiler_utils::FxIndexMap;
-use std::mem::replace;
 
 /// Outline JSX expressions in inner functions into separate outlined components.
 ///
 /// Ported from TS `outlineJSX` in `Optimization/OutlineJsx.ts`.
-pub fn outline_jsx<'a>(func: &mut HirFunction<'a>, env: &mut Environment<'a>) {
+pub fn outline_jsx<'a>(
+    func: &mut HirFunction<'a>,
+    env: &mut Environment<'a>,
+    scope: &ScopeResolver<'_>,
+) {
     let mut outlined_fns: IndexVec<FunctionId, HirFunction<'a>> = IndexVec::new();
-    outline_jsx_impl(func, env, &mut outlined_fns);
+    outline_jsx_impl(func, env, scope, &mut outlined_fns);
 
     for outlined_fn in outlined_fns {
         env.outline_function(outlined_fn, Some(ReactFunctionType::Component));
@@ -64,6 +70,7 @@ struct OutlinedResult<'a> {
 fn outline_jsx_impl<'a>(
     func: &mut HirFunction<'a>,
     env: &mut Environment<'a>,
+    scope: &ScopeResolver<'_>,
     outlined_fns: &mut IndexVec<FunctionId, HirFunction<'a>>,
 ) {
     // Collect LoadGlobal instructions (tag -> instr)
@@ -114,8 +121,7 @@ fn outline_jsx_impl<'a>(
                 InstructionValue::JsxExpression { children, .. } => {
                     let child_ids = children
                         .as_ref()
-                        .map(|kids| kids.iter().map(|c| c.identifier).collect())
-                        .unwrap_or_default();
+                        .map_or_default(|kids| kids.iter().map(|c| c.identifier).collect());
                     actions.push(InstrAction::JsxExpr {
                         lvalue_id,
                         instr_idx: iid.index(),
@@ -138,7 +144,7 @@ fn outline_jsx_impl<'a>(
                 InstrAction::FunctionExpr { func_id } => {
                     let mut inner_func =
                         replace(&mut env.functions[func_id], placeholder_function(env.allocator));
-                    outline_jsx_impl(&mut inner_func, env, outlined_fns);
+                    outline_jsx_impl(&mut inner_func, env, scope, outlined_fns);
                     env.functions[func_id] = inner_func;
                 }
                 InstrAction::JsxExpr { lvalue_id, instr_idx, eval_order, child_ids } => {
@@ -146,6 +152,7 @@ fn outline_jsx_impl<'a>(
                         process_and_outline_jsx(
                             func,
                             env,
+                            scope,
                             &mut jsx_group,
                             &globals,
                             &mut rewrite_instr,
@@ -166,6 +173,7 @@ fn outline_jsx_impl<'a>(
         process_and_outline_jsx(
             func,
             env,
+            scope,
             &mut jsx_group,
             &globals,
             &mut rewrite_instr,
@@ -200,6 +208,7 @@ fn outline_jsx_impl<'a>(
 fn process_and_outline_jsx<'a>(
     func: &mut HirFunction<'a>,
     env: &mut Environment<'a>,
+    scope: &ScopeResolver<'_>,
     jsx_group: &mut [JsxInstrInfo],
     globals: &FxHashMap<IdentifierId, usize>,
     rewrite_instr: &mut FxHashMap<EvaluationOrder, Vec<Instruction<'a>>>,
@@ -211,7 +220,7 @@ fn process_and_outline_jsx<'a>(
     // Sort by eval order ascending (TS: sort by a.id - b.id)
     jsx_group.sort_unstable_by_key(|j| j.eval_order);
 
-    let result = process_jsx_group(func, env, jsx_group, globals);
+    let result = process_jsx_group(func, env, scope, jsx_group, globals);
     if let Some(result) = result {
         outlined_fns.push(result.func);
         // Map from the LAST JSX instruction's eval order to the replacement instructions
@@ -226,6 +235,7 @@ fn process_and_outline_jsx<'a>(
 fn process_jsx_group<'a>(
     func: &HirFunction<'a>,
     env: &mut Environment<'a>,
+    scope: &ScopeResolver<'_>,
     jsx_group: &[JsxInstrInfo],
     globals: &FxHashMap<IdentifierId, usize>,
 ) -> Option<OutlinedResult<'a>> {
@@ -236,7 +246,7 @@ fn process_jsx_group<'a>(
 
     let props = collect_props(func, env, jsx_group)?;
 
-    let outlined_tag = env.generate_globally_unique_identifier_name(None);
+    let outlined_tag = env.generate_globally_unique_identifier_name(None, Some(scope));
     let new_instrs = emit_outlined_jsx(func, env, jsx_group, &props, outlined_tag)?;
     let outlined_fn = emit_outlined_fn(func, env, jsx_group, &props, globals)?;
 
@@ -277,7 +287,13 @@ fn collect_props<'a>(
                 match attr {
                     JsxAttribute::SpreadAttribute { .. } => return None,
                     JsxAttribute::Attribute { name, name_span, place } => {
-                        let new_name = generate_name(*name);
+                        let binding_name = if is_identifier_name(name) && !is_reserved_keyword(name)
+                        {
+                            *name
+                        } else {
+                            Ident::from("p")
+                        };
+                        let new_name = generate_name(binding_name);
                         attributes.push(OutlinedJsxAttribute {
                             original_name: *name,
                             new_name,
@@ -459,13 +475,17 @@ fn emit_outlined_fn<'a>(
         params: ArenaVec::from_array_in([ParamPattern::Place(props_obj)], &env.allocator),
         returns: returns_place,
         context: ArenaVec::new_in(&env.allocator),
+        has_outer_lexical_reference: false,
         body: HIR { entry: BlockId::ENTRY, blocks },
         instructions: instr_table,
         generator: false,
         is_async: false,
+        is_memo_callback: false,
+        preserve_memo_callback_scope: false,
         directives: ArenaVec::new_in(&env.allocator),
         aliasing_effects: Some(ArenaVec::new_in(&env.allocator)),
         span: None,
+        features: crate::react_compiler_hir::HirFeatures::empty(),
     };
 
     Some(outlined_fn)

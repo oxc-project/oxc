@@ -18,3 +18,9 @@
 }
 // in a value-parsed `@import` the glued run is a call: keyword glued, inside printed as usual
 @import url("a.css") screen and(max-width:1280px) and (color);
+// A comment between the words of a Less media prelude stays there, never moved before the `{`
+@media @phone /* c */ and (min-width: 1px) {
+  a {
+    color: red;
+  }
+}

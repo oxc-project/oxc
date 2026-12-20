@@ -23,8 +23,9 @@ use oxc_linter::{
 
 use oxc_language_server::{
     Capabilities, ClientMessage, CodeActionParams, ConcurrentHashMap, DiagnosticMode,
-    DiagnosticResult, TextDocument, Tool, ToolBuildResult, ToolBuilder, ToolRestartChanges,
-    uri_utils::uri_to_file_path, utils::normalize_user_config_path_to_watch_pattern,
+    DiagnosticResult, LineIndex, TextDocument, Tool, ToolBuildResult, ToolBuilder,
+    ToolRestartChanges, uri_utils::uri_to_file_path,
+    utils::normalize_user_config_path_to_watch_pattern,
 };
 
 use crate::lsp::utils::{config_loader_error_to_message, oxc_diagnostic_to_client_message};
@@ -152,13 +153,14 @@ impl ServerLinterBuilder {
         // so the `root_path` fallback is an arbitrary placeholder.
         let base_ignore_root = oxlintrc.dir().unwrap_or(&root_path).to_path_buf();
 
-        let config_builder = match ConfigStoreBuilder::from_oxlintrc(
-            false,
-            oxlintrc,
+        let config_builder = match ConfigLoader::new(
             external_linter,
             &mut external_plugin_store,
+            &[],
             Some(root_uri.as_ref()),
-        ) {
+        )
+        .create_config_builder(oxlintrc)
+        {
             Ok(builder) => builder,
             Err(e) => {
                 client_messages.insert(ClientMessage {
@@ -575,9 +577,12 @@ impl Tool for ServerLinter {
         }
 
         // We only run the lint process when the code action is explicitly invoked and the file is not open in the editor.
-        let is_open = None;
-        let actions =
-            self.get_code_actions_for_uri(&uri, Some(CodeActionTriggerKind::Invoked), is_open);
+        let document_version = None;
+        let actions = self.get_code_actions_for_uri(
+            &uri,
+            Some(CodeActionTriggerKind::Invoked),
+            document_version,
+        );
 
         let Some(actions) = actions else {
             return Ok(None);
@@ -605,7 +610,7 @@ impl Tool for ServerLinter {
         let actions = self.get_code_actions_for_uri(
             &params.uri,
             params.context.trigger_kind,
-            Some(params.is_open_document),
+            params.document_version,
         );
 
         let Some(actions) = actions else {
@@ -755,7 +760,7 @@ impl ServerLinter {
         &self,
         uri: &Uri,
         trigger_kind: Option<CodeActionTriggerKind>,
-        is_open: Option<bool>,
+        document_version: Option<i32>,
     ) -> Option<Vec<LinterCodeAction>> {
         if let Some(cached_code_actions) = self.code_actions.pin().get(uri) {
             Some(cached_code_actions.clone())
@@ -764,7 +769,7 @@ impl ServerLinter {
         // otherwise it will be too heavy to run linting on every file open or cursor move, which will cause performance issues and a bad user experience.
         // It is most likely that the client already sent a request, where we run the lint process and cache the code actions.
         // So we only need to run the lint process when the code action is explicitly invoked and the file is not open in the editor.
-        else if trigger_kind == Some(CodeActionTriggerKind::Invoked) && !is_open.unwrap_or(false)
+        else if trigger_kind == Some(CodeActionTriggerKind::Invoked) && document_version.is_none()
         {
             let _ = self.run_file(uri, None);
             self.code_actions.pin().get(uri).cloned()
@@ -850,28 +855,33 @@ impl ServerLinter {
             &read_to_string(path).map_err(|e| format!("Failed to read file: {e}"))?
         };
 
-        let mut fs = LspFileSystem::default();
-        fs.add_file(path.to_path_buf(), Arc::from(source_text));
+        let fs = LspFileSystem::new(path, source_text);
 
-        let mut messages: Vec<DiagnosticReport> =
-            match self.runner.run_source(&[Arc::from(path.as_os_str())], &fs) {
-                Ok(results) => results
+        // `LineIndex` is only created if it's needed
+        let mut line_index = None;
+
+        let mut messages = match self.runner.run_source(&[Arc::from(path.as_os_str())], &fs) {
+            Ok(results) if results.is_empty() => vec![],
+            Ok(results) => {
+                let line_index = &*line_index.insert(LineIndex::new(source_text));
+                results
                     .into_iter()
                     .filter_map(|message| {
                         message_to_lsp_diagnostic(
                             message,
                             uri,
-                            source_text,
+                            line_index,
                             self.rules_customization.as_ref(),
                         )
                     })
-                    .collect(),
-                Err(e) => {
-                    // clear disable directives on error to prevent stale directives
-                    self.runner.directives_coordinator().remove(path);
-                    return Err(e);
-                }
-            };
+                    .collect()
+            }
+            Err(e) => {
+                // clear disable directives on error to prevent stale directives
+                self.runner.directives_coordinator().remove(path);
+                return Err(e);
+            }
+        };
 
         messages.append(&mut generate_inverted_diagnostics(&messages, uri));
 
@@ -882,7 +892,8 @@ impl ServerLinter {
         if let Some(severity) = self.unused_directives_severity
             && let Some(directives) = directives
         {
-            messages.extend(create_unused_directives_report(&directives, severity, source_text));
+            let line_index = line_index.unwrap_or_else(|| LineIndex::new(source_text));
+            messages.extend(create_unused_directives_report(&directives, severity, &line_index));
         }
         Ok(messages)
     }
@@ -1153,7 +1164,7 @@ mod test {
         range: Range,
         context: CodeActionContext,
     ) -> CodeActionParams {
-        CodeActionParams { uri: uri.clone(), range, context, is_open_document: false }
+        CodeActionParams { uri: uri.clone(), range, context, document_version: None }
     }
 
     #[test]
@@ -1208,6 +1219,7 @@ mod test {
         let _ = linter
             .run_diagnostic(TextDocument {
                 uri: &uri,
+                version: None,
                 language_id: LanguageId::default(),
                 text: Some("let a = 1;".into()),
             })
@@ -1249,8 +1261,9 @@ mod test {
         let _ = linter
             .run_diagnostic(TextDocument {
                 uri: &uri,
+                version: None,
                 language_id: LanguageId::default(),
-                text: Some("if (foo == NaN) {}".into()),
+                text: Some("if (foo > -0) {}".into()),
             })
             .unwrap();
         let code_actions = linter.get_code_actions_or_commands(code_action_params(
@@ -1333,6 +1346,7 @@ mod test {
         let _ = linter
             .run_diagnostic(TextDocument {
                 uri: &uri,
+                version: None,
                 text: Some("debugger;".into()),
                 language_id: LanguageId::default(),
             })

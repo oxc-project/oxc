@@ -11,9 +11,25 @@ use crate::{
         prelude::*,
         trivia::{FormatLeadingComments, FormatTrailingComments},
     },
-    utils::format_node_without_trailing_comments::FormatNodeWithoutTrailingComments,
+    parentheses::NeedsParentheses,
+    print::host_pipe,
+    utils::format_node_without_trailing_comments::{
+        FormatNodeWithoutTrailingComments, write_right_edge,
+    },
     write,
 };
+
+/// Whether `conditional` holds a JSX element in its test or branches, through nested conditionals:
+/// in a JSX file, it prints as a JSX chain, which re-adds the branches' parens.
+pub fn is_jsx_chain(conditional: &ConditionalExpression<'_>) -> bool {
+    fn has_jsx_expression(expr: &Expression) -> bool {
+        expr.is_jsx()
+            || matches!(expr, Expression::ConditionalExpression(conditional) if is_jsx_chain(conditional))
+    }
+    has_jsx_expression(&conditional.test)
+        || has_jsx_expression(&conditional.consequent)
+        || has_jsx_expression(&conditional.alternate)
+}
 
 pub enum ConditionalLike<'a, 'b> {
     ConditionalExpression(&'b AstNode<'b, 'a, ConditionalExpression<'a>>),
@@ -35,11 +51,6 @@ impl<'a> ConditionalLike<'a, '_> {
             ConditionalLike::ConditionalExpression(expr) => expr.parent(),
             ConditionalLike::TSConditionalType(ty) => ty.parent(),
         }
-    }
-
-    #[inline]
-    fn is_conditional_expression(&self) -> bool {
-        matches!(self, ConditionalLike::ConditionalExpression(_))
     }
 }
 
@@ -139,8 +150,17 @@ fn format_trailing_comments<'a>(
             //   |        |        |
             //   |        |        |
             //  these are the gaps between comments
-            // If this comment is in a new line, we stop here and return the comments before this comment
-            if source_text.contains_newline_between(start, comment.span.start) {
+            // If this comment is in a new line, we stop here and return the comments before this comment.
+            // A comment starting before `start` is in the preceding node's dropped parens,
+            // an own-line one its trailing pass deferred, so keep deferring it:
+            // ```js
+            // a ? (b ? c : (d
+            // // comment
+            // )) : e;
+            // ```
+            if comment.span.start < start
+                || source_text.contains_newline_between(start, comment.span.start)
+            {
                 return &comments[..index];
             }
             // If this comment is a line comment or an end of line comment, so we stop here and return the comments with this comment
@@ -203,26 +223,10 @@ impl<'a> FormatConditionalLike<'a, '_> {
     /// Checks if this conditional expression contains JSX elements
     #[inline]
     fn is_jsx_conditional_chain(&self) -> bool {
-        #[inline]
-        fn has_jsx_expression(expr: &Expression) -> bool {
-            match expr {
-                Expression::JSXElement(_) | Expression::JSXFragment(_) => true,
-                Expression::ConditionalExpression(conditional) => recurse(conditional),
-                _ => false,
-            }
+        match self.conditional {
+            ConditionalLike::ConditionalExpression(conditional) => is_jsx_chain(conditional),
+            ConditionalLike::TSConditionalType(_) => false, // Types can't contain JSX
         }
-
-        fn recurse(expr: &ConditionalExpression<'_>) -> bool {
-            has_jsx_expression(&expr.test)
-                || has_jsx_expression(&expr.consequent)
-                || has_jsx_expression(&expr.alternate)
-        }
-
-        let ConditionalLike::ConditionalExpression(conditional) = self.conditional else {
-            return false; // Types can't contain JSX
-        };
-
-        recurse(conditional)
     }
 
     /// It is desired to add an extra indent if this conditional is a ConditionalExpression and is directly inside
@@ -270,21 +274,9 @@ impl<'a> FormatConditionalLike<'a, '_> {
                         break;
                     }
                 }
-                AstNodes::StaticMemberExpression(member) => {
-                    if member.object.span() == expression_span {
-                        expression_span = member.span();
-                        parent = member.parent();
-                    } else {
-                        break;
-                    }
-                }
-                AstNodes::ComputedMemberExpression(member) => {
-                    if member.object.span() == expression_span {
-                        expression_span = member.span();
-                        parent = member.parent();
-                    } else {
-                        break;
-                    }
+                member if member.is_member_object_span(expression_span) => {
+                    expression_span = member.span();
+                    parent = member.parent();
                 }
                 AstNodes::CallExpression(call) => {
                     if call.callee.span() == expression_span {
@@ -349,14 +341,6 @@ impl<'a> FormatConditionalLike<'a, '_> {
             AstNodes::AssignmentExpression(assign) => assign.right.span() == expression_span,
             _ => false,
         }
-    }
-
-    /// Returns `true` if this is the root conditional expression and the parent is a [`StaticMemberExpression`].
-    #[inline]
-    fn is_parent_static_member_expression(&self, layout: ConditionalLayout) -> bool {
-        layout.is_root()
-            && self.is_conditional_expression()
-            && matches!(self.parent(), AstNodes::StaticMemberExpression(_))
     }
 
     /// Formats the test part of the conditional
@@ -452,7 +436,10 @@ impl<'a> FormatConditionalLike<'a, '_> {
 
         let format_alternative = format_with(|f| match self.conditional {
             ConditionalLike::ConditionalExpression(conditional) => {
-                write!(f, [FormatNodeWithoutTrailingComments(&conditional.alternate())]);
+                let alternate = conditional.alternate();
+                let fallback = FormatNodeWithoutTrailingComments(&alternate);
+                let parens = |f: &JsFormatter<'_, 'a>| conditional.needs_parentheses(f);
+                write_right_edge(&alternate, conditional.span, parens, &alternate, &fallback, f);
             }
             ConditionalLike::TSConditionalType(conditional) => {
                 write!(f, [FormatNodeWithoutTrailingComments(&conditional.false_type())]);
@@ -562,16 +549,18 @@ impl<'a> Format<'a, JsFormatContext<'a>> for FormatConditionalLike<'a, '_> {
 
             format_tail_with_indent.fmt(f);
 
-            // Add a soft line break in front of the closing `)` in case the parent is a static member expression
+            // Add a soft line break in front of the closing `)` in case it is the object of a member expression
             // ```text
             // (veryLongCondition
             //      ? a
             //      : b // <- enforce line break here if the conditional breaks
-            // ).more
+            // ).more // or `)[more]`
             // ```
+            // A pipe's left side, too (`(a⏎  ? b⏎  : c⏎) | p`, prettier#5389)
             if !should_extra_indent
                 && !is_jsx_chain
-                && self.is_parent_static_member_expression(layout)
+                && (self.parent().is_member_object_span(self.span())
+                    || host_pipe::is_left_of_pipe(self.span(), self.parent(), f))
             {
                 write!(f, [soft_line_break()]);
             }

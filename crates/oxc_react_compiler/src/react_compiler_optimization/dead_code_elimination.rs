@@ -11,19 +11,23 @@
 //!
 //! Ported from TypeScript `src/Optimization/DeadCodeElimination.ts`.
 
-use oxc_allocator::Vec as ArenaVec;
-use oxc_index::{IndexSlice, IndexVec};
-use oxc_str::IdentHashSet;
 use rustc_hash::FxHashSet;
 
-use crate::react_compiler_hir::environment::{Environment, OutputMode};
-use crate::react_compiler_hir::object_shape::HookKind;
-use crate::react_compiler_hir::visitors;
-use crate::react_compiler_hir::{
-    ArrayPatternElement, BlockId, BlockKind, HirFunction, Identifier, IdentifierId, IdentifierName,
-    InstructionId, InstructionKind, InstructionValue, ObjectPropertyOrSpread, Pattern, Terminal,
+use oxc_allocator::ArenaVec;
+use oxc_index::{IndexSlice, IndexVec};
+use oxc_str::IdentHashSet;
+
+use crate::{
+    react_compiler_hir::{
+        ArrayPatternElement, BlockId, BlockKind, HirFunction, Identifier, IdentifierId,
+        IdentifierName, InstructionId, InstructionKind, InstructionValue, ObjectPropertyOrSpread,
+        Pattern, Terminal,
+        environment::{Environment, OutputMode},
+        object_shape::HookKind,
+        visitors,
+    },
+    react_compiler_optimization::prune_maybe_throws::value_may_throw,
 };
-use crate::react_compiler_optimization::prune_maybe_throws::value_may_throw;
 
 /// Implements dead-code elimination, eliminating instructions whose values are unused.
 ///
@@ -358,8 +362,10 @@ fn pruneable_value(value: &InstructionValue, state: &State, env: &Environment) -
                 !is_id_or_name_used_flag
             }
         }
-        InstructionValue::PostfixUpdate { lvalue, .. }
-        | InstructionValue::PrefixUpdate { lvalue, .. } => {
+        InstructionValue::PostfixUpdateContext { .. }
+        | InstructionValue::PrefixUpdateContext { .. } => false,
+        InstructionValue::PostfixUpdateLocal { lvalue, .. }
+        | InstructionValue::PrefixUpdateLocal { lvalue, .. } => {
             // Updates are pruneable if the specific instance being assigned is never read
             !is_id_used(state, lvalue.identifier)
         }

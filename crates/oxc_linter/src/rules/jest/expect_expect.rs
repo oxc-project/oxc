@@ -1,10 +1,11 @@
+use oxc_ast::AstKind;
 use oxc_macros::declare_oxc_lint;
+use oxc_semantic::AstNode;
 
 use crate::{
-    context::LintContext,
+    context::{ContextHost, LintContext},
     rule::Rule,
     rules::shared::expect_expect::{DOCUMENTATION, ExpectExpectConfig, SHORT_DESCRIPTION},
-    utils::PossibleJestNode,
 };
 
 #[derive(Debug, Default, Clone)]
@@ -26,12 +27,13 @@ impl Rule for ExpectExpect {
         ExpectExpectConfig::from_configuration(&value).map(|config| Self(Box::new(config)))
     }
 
-    fn run_on_jest_node<'a, 'c>(
-        &self,
-        jest_node: &PossibleJestNode<'a, 'c>,
-        ctx: &'c LintContext<'a>,
-    ) {
-        self.0.run_on_jest_node(jest_node, ctx);
+    fn run<'a>(&self, node: &AstNode<'a>, ctx: &LintContext<'a>) {
+        let AstKind::CallExpression(_) = node.kind() else { return };
+        self.0.run(node, ctx);
+    }
+
+    fn should_run(&self, ctx: &ContextHost) -> bool {
+        ctx.frameworks().is_test()
     }
 }
 
@@ -47,6 +49,31 @@ fn test() {
         ("test('should pass', () => expect(true).toBeDefined())", None),
         ("it('should pass', () => somePromise().then(() => expect(true).toBeDefined()))", None),
         ("it('should pass', myTest); function myTest() { expect(true).toBeDefined() }", None),
+        (
+            "
+                const myArrow = () => {
+                    expect(true).toBeDefined();
+                };
+
+                it('should pass', myArrow);
+                test.each([1, 2])('should pass', myArrow);
+            ",
+            None,
+        ),
+        (
+            "
+                const myFn = function () {
+                    expect(true).toBeDefined();
+                };
+                const myTypedArrow = (() => {
+                    expect(true).toBeDefined();
+                }) as () => void;
+
+                it('should pass', myFn);
+                it('should pass', myTypedArrow);
+            ",
+            None,
+        ),
         (
             "test('via function declaration', async () => {
                 async function check() {
@@ -213,6 +240,8 @@ fn test() {
     let fail = vec![
         ("it(\"should fail\", () => {});", None),
         ("it(\"should fail\", myTest); function myTest() {}", None),
+        ("const myArrow = () => {}; it(\"should fail\", myArrow);", None),
+        ("const myFn = function () {}; it(\"should fail\", myFn);", None),
         ("test(\"should fail\", () => {});", None),
         ("test.skip(\"should fail\", () => {});", None),
         (

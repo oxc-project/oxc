@@ -20,6 +20,8 @@
 mod builders;
 pub mod comments;
 mod context;
+
+pub use context::HostText;
 pub mod formatter_js;
 pub mod jsdoc;
 pub mod prelude;
@@ -30,7 +32,7 @@ pub mod trivia;
 pub use self::builders::JoinBuilderJsExt;
 pub use self::comments::Comments;
 pub use self::{
-    context::{JsFormatContext, TailwindContextEntry},
+    context::{JsFormatContext, TailwindContextEntry, TopLevelSemicolons},
     formatter_js::{JsFormatter, JsFormatterExt},
 };
 use oxc_allocator::ArenaVec;

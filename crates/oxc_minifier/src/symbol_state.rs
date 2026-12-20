@@ -2,33 +2,47 @@
 
 use rustc_hash::FxHashMap;
 
-use oxc_allocator::Allocator;
+use oxc_allocator::{Allocator, ArenaVec, BitSet};
 use oxc_index::IndexVec;
 use oxc_semantic::Scoping;
 use oxc_span::SourceType;
-use oxc_syntax::symbol::SymbolId;
+use oxc_syntax::{reference::ReferenceFlags, symbol::SymbolId};
 
 use crate::{
     CompressOptions,
+    peephole::ObjectReads,
     symbol_liveness::SymbolLiveness,
     symbol_metadata::{FunctionSummary, MemberWriteEffect, PersistentSymbolMetadata},
-    symbol_value::SymbolValue,
+    symbol_value::{ReferenceCounts, SymbolValue},
 };
 
 /// Symbol-indexed data owned by the minifier.
 ///
 /// The fields stay separate because they have different storage and reset
 /// contracts:
-/// - `values` is dense scratch rebuilt for each peephole pass;
-/// - `persistent` is sparse metadata retained across passes;
+/// - `usage` is dense and lives for the whole run, kept in step with the
+///   references in the AST by the `TraverseCtx` helpers;
+/// - `values` and `seen_references` are dense scratch rebuilt for each peephole pass;
+/// - `persistent` is dense metadata retained across passes;
 /// - `liveness` is stable observability metadata plus optional graph results.
 pub struct SymbolState<'a> {
+    /// Read/write counts of each symbol's references that are still in the AST.
+    ///
+    /// Built once from `Scoping`, then kept current by the helpers that
+    /// change references: minting one records it, adding `Read` to one
+    /// records the read, and dropping a subtree forgets its references at
+    /// once. `Scoping` keeps dropped references until the pass flush, so
+    /// after every flush the counts equal `Scoping`'s resolved references
+    /// (checked by the semantic oracle).
+    usage: ArenaVec<'a, ReferenceCounts>,
     /// Per-pass scratch indexed directly by dense semantic symbol IDs.
     ///
     /// Sized once from `Scoping::symbols_len()`; no minifier pass mints new
     /// symbols, so indexed writes intentionally panic if that contract changes.
     values: IndexVec<SymbolId, Option<SymbolValue<'a>>>,
-    persistent: FxHashMap<SymbolId, PersistentSymbolMetadata>,
+    pub(crate) seen_references: BitSet<'a>,
+    pub(crate) object_reads: FxHashMap<SymbolId, ObjectReads<'a>>,
+    persistent: ArenaVec<'a, PersistentSymbolMetadata>,
     liveness: Option<SymbolLiveness<'a>>,
 }
 
@@ -41,9 +55,26 @@ impl<'a> SymbolState<'a> {
     ) -> Self {
         let mut values = IndexVec::with_capacity(scoping.symbols_len());
         values.resize_with(scoping.symbols_len(), || None);
+        // One bump allocation sized from the exact symbol count.
+        let usage = ArenaVec::from_iter_in(
+            scoping.resolved_references().map(|reference_ids| {
+                let mut counts = ReferenceCounts::default();
+                for &reference_id in reference_ids {
+                    counts.record(scoping.get_reference(reference_id).flags());
+                }
+                counts
+            }),
+            &allocator,
+        );
         Self {
+            usage,
             values,
-            persistent: FxHashMap::default(),
+            seen_references: BitSet::new_in(scoping.symbols_len(), allocator),
+            object_reads: FxHashMap::default(),
+            persistent: ArenaVec::from_iter_in(
+                scoping.symbol_ids().map(|_| PersistentSymbolMetadata::default()),
+                &allocator,
+            ),
             liveness: SymbolLiveness::new_if_enabled(source_type, options, scoping, allocator),
         }
     }
@@ -51,18 +82,15 @@ impl<'a> SymbolState<'a> {
     /// Clear values without releasing the buffer so the next pass stays on
     /// the indexed-write fast path.
     pub fn reset_values(&mut self) {
+        self.seen_references.clear();
         for value in &mut self.values {
             *value = None;
         }
     }
 
     #[inline]
-    pub fn init_value(
-        &mut self,
-        symbol_id: SymbolId,
-        value: SymbolValue<'a>,
-    ) -> &mut SymbolValue<'a> {
-        self.values[symbol_id].insert(value)
+    pub fn init_value(&mut self, symbol_id: SymbolId, value: SymbolValue<'a>) {
+        self.values[symbol_id] = Some(value);
     }
 
     #[inline]
@@ -70,32 +98,70 @@ impl<'a> SymbolState<'a> {
         self.values.get(symbol_id)?.as_ref()
     }
 
-    pub fn set_function_summary(&mut self, symbol_id: SymbolId, summary: FunctionSummary) {
-        self.persistent.entry(symbol_id).or_default().set_function_summary(summary);
-    }
-
-    pub fn clear_function_summary(&mut self, symbol_id: SymbolId) {
-        if let Some(metadata) = self.persistent.get_mut(&symbol_id) {
-            // Clear in place: removing this shared entry would also erase its
-            // monotone member-write effect.
-            metadata.set_function_summary(FunctionSummary::Unknown);
+    /// Counts of `symbol_id`'s references that are still in the AST.
+    ///
+    /// With an initialized value, a write dropped this pass still counts:
+    /// see [`SymbolValue::written`].
+    #[inline]
+    pub fn references(&self, symbol_id: SymbolId) -> ReferenceCounts {
+        let counts = self.usage[symbol_id.index()];
+        match self.value(symbol_id) {
+            Some(value) => counts.with_written(value.written),
+            None => counts,
         }
     }
 
+    /// Counts of `symbol_id`'s references that are still in the AST, without
+    /// the per-pass write rule of [`Self::references`].
+    #[inline]
+    pub fn usage(&self, symbol_id: SymbolId) -> ReferenceCounts {
+        self.usage[symbol_id.index()]
+    }
+
+    /// Count a reference to `symbol_id` that entered the AST. Only the
+    /// `TraverseCtx` helpers that mint or re-flag references call this.
+    #[inline]
+    pub(crate) fn record_reference(&mut self, symbol_id: SymbolId, flags: ReferenceFlags) {
+        self.usage[symbol_id.index()].record(flags);
+        if flags.is_write()
+            && let Some(value) = self.values.get_mut(symbol_id).and_then(Option::as_mut)
+        {
+            value.written = true;
+        }
+    }
+
+    /// Count `Read` added to a reference to `symbol_id` that is already
+    /// counted.
+    #[inline]
+    pub(crate) fn record_read(&mut self, symbol_id: SymbolId) {
+        self.usage[symbol_id.index()].add_read();
+    }
+
+    /// Stop counting a reference to `symbol_id` that left the AST. Returns
+    /// whether that was the binding's last counted live reference.
+    #[inline]
+    pub(crate) fn forget_reference(&mut self, symbol_id: SymbolId, flags: ReferenceFlags) -> bool {
+        self.usage[symbol_id.index()].forget(flags)
+    }
+
+    pub fn set_function_summary(&mut self, symbol_id: SymbolId, summary: FunctionSummary) {
+        self.persistent[symbol_id.index()].set_function_summary(summary);
+    }
+
+    pub fn clear_function_summary(&mut self, symbol_id: SymbolId) {
+        self.set_function_summary(symbol_id, FunctionSummary::Unknown);
+    }
+
     pub fn function_summary(&self, symbol_id: SymbolId) -> FunctionSummary {
-        self.persistent
-            .get(&symbol_id)
-            .map_or(FunctionSummary::Unknown, PersistentSymbolMetadata::function_summary)
+        self.persistent[symbol_id.index()].function_summary()
     }
 
     pub fn record_member_write_effect(&mut self, symbol_id: SymbolId, effect: MemberWriteEffect) {
-        self.persistent.entry(symbol_id).or_default().record_member_write_effect(effect);
+        self.persistent[symbol_id.index()].record_member_write_effect(effect);
     }
 
     pub fn member_write_effect(&self, symbol_id: SymbolId) -> MemberWriteEffect {
-        self.persistent
-            .get(&symbol_id)
-            .map_or(MemberWriteEffect::None, PersistentSymbolMetadata::member_write_effect)
+        self.persistent[symbol_id.index()].member_write_effect()
     }
 
     /// Whether runtime semantics have an implicit observation channel that

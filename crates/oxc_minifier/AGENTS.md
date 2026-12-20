@@ -68,18 +68,60 @@ pub fn optimize_something<'a>(expr: &mut Expression<'a>, ctx: &mut TraverseCtx<'
 }
 ```
 
-Use the typed `ctx.replace_*` helpers when replacing a slot. They record
-discarded references and direct `eval` calls as well as requesting another pass.
-When moving the old node into the replacement, use `replace_expression_with` or
-`replace_statement_with`; report discarded subtrees inside the closure with
-`ctx.drop_*`, and do not report nodes moved into the result as dropped.
+#### Semantic bookkeeping checklist
 
-For in-place edits that retain all subtrees (operand swaps or field flips), call
-`ctx.notice_change()`. When removing a subtree from a collection or an optional
-field, call the corresponding `ctx.drop_*` helper before discarding it.
-`notice_change()` alone does not update semantic references. If a raw slot write
-is required because no typed helper exists, record discarded subtrees, call
-`ctx.notice_change()`, and explain why.
+`Scoping` is built once and updated incrementally, so every rewrite must keep it
+in sync. See [Semantic Bookkeeping](./docs/CORRECTNESS.md#semantic-bookkeeping)
+for the reasoning.
+
+- **Write semantic data only through `ctx` helpers.** `scoping_mut()` is private
+  to `traverse_context`. Code inside it must still go through the helpers that
+  update the pass journal and the usage table, never call `Scoping`'s reference,
+  flag or declaration mutators directly.
+- **Replace through `ctx`.** Use the typed `ctx.replace_*` helpers to replace a
+  slot. They record the discarded references and direct `eval` calls, and request
+  another pass. To build the replacement from the old node, use
+  `replace_expression_with` or `replace_statement_with`.
+- **Signal every change.** An in-place edit that keeps all subtrees (an operand
+  swap or field flip) must call `ctx.notice_change()`. Without it, the loop can
+  stop before the fixed point: optimizations are missed and `--twice` changes the
+  output.
+- **Drop what you discard, on every path.** Before a subtree is lost outside a
+  `replace_*` helper, report it with `ctx.drop_expression`, `drop_statement`,
+  `drop_variable_declarator`, `drop_switch_case` or `drop_class_element`. This
+  covers `Vec` `pop`/`remove`/`drain`/`truncate`/`retain`, `field = None`,
+  `mem::replace`, and parts a `replace_*_with` closure leaves out of its result.
+  Don't report nodes moved into the result. `notice_change()` alone doesn't update
+  references. Debug builds catch a missed drop with the under-prune guard; release
+  builds silently keep the dead references, which blocks later removals.
+- **Move identifiers; don't clone them.** A moved `IdentifierReference` keeps its
+  `ReferenceId` and needs no bookkeeping. `clone_in` sets `reference_id` to
+  `None`: counts don't see the copy, and the next `reference_id()` call panics.
+  `clone_in_with_semantic_ids` aliases the id. When the output needs another
+  reference, mint it with `ctx.create_read_reference` or build the identifier
+  with `ctx.new_read_identifier`; both set `Read` and count it in the usage
+  table. Raw-flag reference constructors are private to `traverse_context`.
+- **Set assignment operators through `ctx`.** A moved reference keeps its
+  `ReferenceFlags`, so a rewrite that makes an assignment also read its target
+  (`x = x + y` → `x += y`, `x == null && (x = y)` → `x ??= y`) must add `Read`.
+  Use `ctx.set_assignment_operator` instead of writing `expr.operator`, and
+  `ctx.new_assignment_expression` instead of `Expression::new_assignment_expression`.
+  They add `Read` and record the member-write hazard for member targets. A target
+  left write-only lets a later pass delete the assignment; the debug oracle's
+  reference-flags check fails on it in tests. The oracle doesn't check the
+  member-write hazard, so for a member target (`o.x = o.x + 1` → `o.x += 1`) a
+  raw write is caught only by output tests such as
+  `test_drop_write_only_property_assignments_by_default`.
+- **Only over-approximate within a pass.** Until the pass completes, a symbol may
+  look more used than it is, never less. Don't delete references or clear flags
+  mid-pass; the drop helpers update the usage table, which is exact at all times.
+- **Don't** create symbols or function declarations, move a reference into a
+  different owning function, make a dead function reachable, or form a direct
+  `eval`. Function liveness relies on these (see the transform contract in
+  `src/symbol_liveness/mod.rs`).
+
+If a raw slot write is required because no typed helper exists, record discarded
+subtrees, call `ctx.notice_change()`, and explain why.
 
 #### Traversal Hook
 
@@ -122,6 +164,11 @@ fn exit_expression(&mut self, expr: &mut Expression<'a>, ctx: &mut TraverseCtx<'
 4. **Evaluation Order**: Preserve execution order
 5. **Edge Cases**: Test with `NaN`, `Infinity`, `-0`, etc.
 6. **Unsupported Syntax**: Do not add or imply support for TypeScript, TSX, or JSX syntax.
+   These inputs must be transformed to plain JavaScript before minification.
+7. **Parentheses**: The parser can preserve parentheses (`preserve_parens: true`).
+   `Normalize` removes `ParenthesizedExpression` nodes before the peephole passes,
+   so match expressions directly in those passes without calling
+   `get_inner_expression()` or `without_parentheses()`.
 
 ### Debugging
 
@@ -173,7 +220,8 @@ cargo run -p oxc_minifier --example minifier -- test.js --twice
 ### AST Manipulation
 
 ```rust
-// Use TakeIn for moving nodes
+// Use TakeIn for moving nodes. Report any part of the old tree that is
+// discarded rather than moved with `ctx.drop_*` (see the checklist above).
 use oxc_allocator::TakeIn;
 
 let moved = node.take_in(ctx);
@@ -194,3 +242,15 @@ if let Expression::BinaryExpression(e) = expr {
 - Document assumptions clearly
 - Test with real-world code
 - Learn from other minifiers
+
+## Pull request guidance
+
+Follow the shared [PR writing skill](../../.agents/skills/pr-writer/SKILL.md) for titles and descriptions.
+
+For the before-and-after example in the PR description, capture the outputs with the minifier example. Save the input outside the repository and run the example before making the change:
+
+```sh
+cargo run -p oxc_minifier --example minifier -- /tmp/repro.js --nospace
+```
+
+Keep the printed JavaScript as the before output, apply the change, and run the same command again for the after output. The example compresses by default; add `--mangle` when the case needs identifier mangling. State the options used and keep them identical between runs. For readable output, omit `--nospace` from both runs; measure byte counts with `--nospace` enabled.

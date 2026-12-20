@@ -5,10 +5,11 @@ use rustc_hash::FxHashSet;
 use oxc_ast::{
     AstKind,
     ast::{
-        ArrowFunctionBody, ArrowFunctionExpression, CallExpression, Class, Expression, Function,
-        FunctionBody, JSXAttributeItem, JSXAttributeName, JSXAttributeValue, JSXChild, JSXElement,
-        JSXElementName, JSXExpression, JSXFragment, JSXMemberExpression, JSXMemberExpressionObject,
-        JSXOpeningElement, Statement, StaticMemberExpression,
+        Argument, ArrowFunctionBody, ArrowFunctionExpression, BindingPattern, CallExpression,
+        Class, Expression, Function, FunctionBody, IdentifierReference, JSXAttributeItem,
+        JSXAttributeName, JSXAttributeValue, JSXChild, JSXElement, JSXElementName, JSXExpression,
+        JSXFragment, JSXMemberExpression, JSXMemberExpressionObject, JSXOpeningElement, Statement,
+        StaticMemberExpression,
     },
     match_expression,
 };
@@ -23,8 +24,11 @@ use oxc_syntax::node::NodeId;
 use oxc_syntax::operator::UnaryOperator;
 use oxc_syntax::scope::ScopeFlags;
 
-use crate::globals::HTML_TAG;
 use crate::{LintContext, OxlintSettings};
+use crate::{
+    globals::HTML_TAG,
+    utils::{is_import_from_module, is_import_symbol},
+};
 
 pub fn is_create_element_call(call_expr: &CallExpression) -> bool {
     match &call_expr.callee {
@@ -329,7 +333,7 @@ const NON_INTERACTIVE_ELEMENT_TYPES: [&str; 59] = [
     "ul",
 ];
 
-const INTERACTIVE_ROLES: [&str; 31] = [
+const INTERACTIVE_ROLES: [&str; 30] = [
     "button",
     "checkbox",
     "columnheader",
@@ -350,7 +354,6 @@ const INTERACTIVE_ROLES: [&str; 31] = [
     "rowheader",
     "scrollbar",
     "searchbox",
-    "separator",
     "slider",
     "spinbutton",
     "switch",
@@ -366,7 +369,7 @@ const INTERACTIVE_ROLES: [&str; 31] = [
     "treeitem",
 ];
 
-const NON_INTERACTIVE_ROLES: [&str; 43] = [
+const NON_INTERACTIVE_ROLES: [&str; 44] = [
     "alert",
     "alertdialog",
     "application",
@@ -406,6 +409,7 @@ const NON_INTERACTIVE_ROLES: [&str; 43] = [
     "row",
     "rowgroup",
     "search",
+    "separator",
     "status",
     "table",
     "tabpanel",
@@ -657,6 +661,9 @@ pub fn function_count_before_lifecycle_component(
 fn is_lifecycle_component_method(node: &AstNode, lifecycle_method_name: &str) -> bool {
     match node.kind() {
         AstKind::ObjectProperty(prop) => prop.key.is_specific_static_name(lifecycle_method_name),
+        AstKind::ObjectMethodProperty(prop) => {
+            prop.key.is_specific_static_name(lifecycle_method_name)
+        }
         AstKind::MethodDefinition(method) => {
             method.key.is_specific_static_name(lifecycle_method_name)
         }
@@ -829,6 +836,40 @@ pub fn is_react_function_call(call: &CallExpression, expected_call: &str) -> boo
     }
 }
 
+/// Like [`is_react_function_call`], but also follows the callee binding so
+/// aliased named imports from "react" are recognized, e.g.
+/// `import { useState as useStateAlternativeName } from "react"`.
+///
+/// Resolving the reference means locally shadowed names do not match.
+pub fn is_react_function_call_resolved(
+    call: &CallExpression,
+    expected_call: &str,
+    ctx: &LintContext<'_>,
+) -> bool {
+    match call.callee.get_inner_expression() {
+        Expression::Identifier(ident) => {
+            if ctx.scoping().get_reference(ident.reference_id()).symbol_id().is_some() {
+                (!is_react_hook_name(expected_call) || is_react_hook_name(ident.name.as_str()))
+                    && is_import_symbol(ident, "react", expected_call, ctx)
+            } else {
+                ident.name.as_str() == expected_call
+            }
+        }
+        callee => {
+            let Some(member) = callee.as_member_expression() else {
+                return false;
+            };
+            if member.static_property_name().is_none_or(|name| name != expected_call) {
+                return false;
+            }
+            let Some(ident) = member.object().get_identifier_reference() else {
+                return false;
+            };
+            is_react_object_identifier(ident, ctx)
+        }
+    }
+}
+
 /// Checks if a JSX opening element is a React Fragment.
 /// Recognizes both `<Fragment>` and `<React.Fragment>` forms.
 pub fn is_jsx_fragment(elem: &JSXOpeningElement) -> bool {
@@ -844,6 +885,132 @@ pub fn is_jsx_fragment(elem: &JSXOpeningElement) -> bool {
         JSXElementName::NamespacedName(_)
         | JSXElementName::Identifier(_)
         | JSXElementName::ThisExpression(_) => false,
+    }
+}
+
+/// Checks if a JSX opening element is a React Fragment, following the element
+/// name's binding like eslint-plugin-react's `jsx-fragments` rule:
+///
+/// - `import { Fragment as Frag } from "react"`
+/// - `const { Fragment } = React` / `const Fragment = React.Fragment`
+/// - `const { Fragment: Frag } = require("react")`
+pub fn is_react_fragment_element(elem: &JSXOpeningElement, ctx: &LintContext) -> bool {
+    match &elem.name {
+        JSXElementName::IdentifierReference(ident) => {
+            let Some(symbol_id) = ctx.scoping().get_reference(ident.reference_id()).symbol_id()
+            else {
+                return ident.name == "Fragment";
+            };
+
+            if is_import_symbol(ident, "react", "Fragment", ctx) {
+                return true;
+            }
+
+            let AstKind::VariableDeclarator(decl) =
+                ctx.semantic().symbol_declaration(symbol_id).kind()
+            else {
+                return false;
+            };
+            let Some(init) = &decl.init else {
+                return false;
+            };
+
+            match &decl.id {
+                BindingPattern::BindingIdentifier(id) if id.symbol_id() == symbol_id => {
+                    init.get_inner_expression().as_member_expression().is_some_and(|member| {
+                        member.static_property_name().is_some_and(|name| name == "Fragment")
+                            && is_react_object_expr(member.object(), ctx)
+                    })
+                }
+                BindingPattern::ObjectPattern(obj_pat) => {
+                    is_react_object_expr(init, ctx)
+                        && obj_pat.properties.iter().any(|prop| {
+                            prop.key.is_specific_static_name("Fragment")
+                                && binding_pattern_is_symbol(&prop.value, symbol_id)
+                        })
+                }
+                _ => false,
+            }
+        }
+        JSXElementName::MemberExpression(mem_expr) => {
+            mem_expr.property.name == "Fragment"
+                && matches!(
+                    &mem_expr.object,
+                    JSXMemberExpressionObject::IdentifierReference(ident)
+                        if is_react_object_identifier(ident, ctx)
+                )
+        }
+        JSXElementName::NamespacedName(_)
+        | JSXElementName::Identifier(_)
+        | JSXElementName::ThisExpression(_) => false,
+    }
+}
+
+fn is_react_namespace_or_default_import(
+    ident: &IdentifierReference,
+    ctx: &LintContext<'_>,
+) -> bool {
+    let Some(symbol_id) = ctx.scoping().get_reference(ident.reference_id()).symbol_id() else {
+        return false;
+    };
+    if !ctx.scoping().symbol_flags(symbol_id).is_import() {
+        return false;
+    }
+    let declaration_id = ctx.scoping().symbol_declaration(symbol_id);
+    let AstKind::ImportDeclaration(import_decl) = ctx.nodes().parent_kind(declaration_id) else {
+        return false;
+    };
+    if import_decl.source.value != "react" {
+        return false;
+    }
+    matches!(
+        ctx.nodes().kind(declaration_id),
+        AstKind::ImportDefaultSpecifier(_) | AstKind::ImportNamespaceSpecifier(_)
+    )
+}
+
+fn is_react_require_call(expr: &Expression<'_>) -> bool {
+    let Expression::CallExpression(call) = expr.get_inner_expression() else {
+        return false;
+    };
+    call.is_require_call()
+        && matches!(
+            call.arguments.first(),
+            Some(Argument::StringLiteral(source)) if source.value == "react"
+        )
+}
+
+fn is_react_object_identifier(ident: &IdentifierReference, ctx: &LintContext<'_>) -> bool {
+    let Some(symbol_id) = ctx.scoping().get_reference(ident.reference_id()).symbol_id() else {
+        return ident.name == PRAGMA;
+    };
+    if is_react_namespace_or_default_import(ident, ctx) {
+        return true;
+    }
+    if let AstKind::VariableDeclarator(decl) = ctx.semantic().symbol_declaration(symbol_id).kind()
+        && matches!(&decl.id, BindingPattern::BindingIdentifier(id) if id.symbol_id() == symbol_id)
+        && let Some(init) = &decl.init
+    {
+        return is_react_require_call(init);
+    }
+    false
+}
+
+fn is_react_object_expr(expr: &Expression<'_>, ctx: &LintContext<'_>) -> bool {
+    let expr = expr.get_inner_expression();
+    match expr {
+        Expression::Identifier(ident) => is_react_object_identifier(ident, ctx),
+        _ => is_react_require_call(expr),
+    }
+}
+
+fn binding_pattern_is_symbol(pattern: &BindingPattern<'_>, symbol_id: SymbolId) -> bool {
+    match pattern {
+        BindingPattern::BindingIdentifier(id) => id.symbol_id() == symbol_id,
+        BindingPattern::AssignmentPattern(assign) => {
+            matches!(&assign.left, BindingPattern::BindingIdentifier(id) if id.symbol_id() == symbol_id)
+        }
+        _ => false,
     }
 }
 
@@ -866,6 +1033,41 @@ pub fn is_hoc_call(callee_name: &str, ctx: &LintContext) -> bool {
 
     // Check component wrapper functions from settings
     ctx.settings().react.is_component_wrapper_function(callee_name)
+}
+
+/// Checks for a component wrapper call, resolving bare React wrappers to their bindings.
+pub fn is_component_wrapper_call(call: &CallExpression, ctx: &LintContext) -> bool {
+    let Some(callee_name) = call.callee_name() else { return false };
+    ctx.settings().react.is_component_wrapper_function(callee_name)
+        || match &call.callee {
+            Expression::Identifier(ident) if matches!(callee_name, "memo" | "forwardRef") => {
+                if is_import_from_module(ident, "react", ctx) {
+                    true
+                } else if let Some(symbol_id) =
+                    ctx.scoping().get_reference(ident.reference_id()).symbol_id()
+                    && let AstKind::VariableDeclarator(decl) =
+                        ctx.nodes().get_node(ctx.scoping().symbol_declaration(symbol_id)).kind()
+                    && let Some(init) = &decl.init
+                {
+                    let source = init.as_member_expression().map_or(init, |member| member.object());
+                    match source {
+                        Expression::Identifier(ident) => ident.name == "React",
+                        Expression::CallExpression(call) => {
+                            call.is_require_call()
+                                && matches!(call.arguments.first(), Some(Argument::StringLiteral(source)) if source.value == "react")
+                        }
+                        _ => false,
+                    }
+                } else {
+                    false
+                }
+            }
+            Expression::StaticMemberExpression(member) => {
+                matches!(callee_name, "memo" | "forwardRef")
+                    && member.object.is_specific_id("React")
+            }
+            _ => false,
+        }
 }
 
 #[derive(Debug, Default, Clone, Copy)]
@@ -1002,10 +1204,7 @@ pub fn find_innermost_function_with_jsx<'a>(
 ) -> Option<InnermostFunction<'a>> {
     match expr {
         Expression::CallExpression(call) => {
-            // Check if this is a HOC call
-            if let Some(callee_name) = call.callee_name()
-                && is_hoc_call(callee_name, ctx)
-            {
+            if is_component_wrapper_call(call, ctx) {
                 // This is a HOC, recursively check the first argument
                 if let Some(first_arg) = call.arguments.first()
                     && let Some(inner_expr) = first_arg.as_expression()
@@ -1124,7 +1323,7 @@ mod test {
     use super::*;
 
     use oxc_allocator::Allocator;
-    use oxc_ast::{ast::IdentifierName, builder::AstBuilder};
+    use oxc_ast::{ast::IdentifierName, builder::DummyAstBuilder};
     use oxc_span::Span;
 
     #[test]
@@ -1151,7 +1350,7 @@ mod test {
     #[test]
     fn test_is_react_hook() {
         let alloc = Allocator::default();
-        let ast = AstBuilder::new(&alloc);
+        let ast = DummyAstBuilder::new(&alloc);
 
         // Identifier: useState
         let use_state = Expression::new_identifier(Span::default(), "useState", &ast);
@@ -1209,7 +1408,7 @@ mod test {
 
     #[test]
     fn test_is_es5_component() {
-        use oxc_parser::Parser;
+        use oxc_parser::Source;
         use oxc_semantic::SemanticBuilder;
         use oxc_span::SourceType;
 
@@ -1228,7 +1427,7 @@ mod test {
         for (source, expected) in cases {
             let allocator = Allocator::default();
             let source_type = SourceType::jsx();
-            let parser_ret = Parser::new(&allocator, source, source_type).parse();
+            let parser_ret = Source::from_str(source, source_type, &allocator).parse();
             assert!(parser_ret.diagnostics.is_empty(), "Parse error in: {source}");
             let semantic =
                 SemanticBuilder::new_linter().build(allocator.alloc(parser_ret.program)).semantic;
@@ -1240,7 +1439,7 @@ mod test {
 
     #[test]
     fn test_get_jsx_element_name() {
-        use oxc_parser::Parser;
+        use oxc_parser::Source;
         use oxc_semantic::SemanticBuilder;
         use oxc_span::SourceType;
 
@@ -1258,7 +1457,7 @@ mod test {
 
         for (source, expected) in cases {
             let allocator = Allocator::default();
-            let parser_ret = Parser::new(&allocator, source, SourceType::tsx()).parse();
+            let parser_ret = Source::from_str(source, SourceType::tsx(), &allocator).parse();
             assert!(parser_ret.diagnostics.is_empty(), "Parse error in: {source}");
 
             let semantic =
@@ -1277,7 +1476,7 @@ mod test {
 
     #[test]
     fn test_is_es6_component() {
-        use oxc_parser::Parser;
+        use oxc_parser::Source;
         use oxc_semantic::SemanticBuilder;
         use oxc_span::SourceType;
 
@@ -1323,7 +1522,7 @@ mod test {
         for (source, expected) in cases {
             let allocator = Allocator::default();
             let source_type = SourceType::tsx();
-            let parser_ret = Parser::new(&allocator, source, source_type).parse();
+            let parser_ret = Source::from_str(source, source_type, &allocator).parse();
             assert!(parser_ret.diagnostics.is_empty(), "Parse error in: {source}");
             let semantic =
                 SemanticBuilder::new_linter().build(allocator.alloc(parser_ret.program)).semantic;

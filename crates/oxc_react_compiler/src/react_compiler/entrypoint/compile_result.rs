@@ -1,9 +1,8 @@
 use oxc_diagnostics::Diagnostics;
 use oxc_span::Span;
 
-use crate::react_compiler_hir::ReactFunctionType;
-
 use super::program::CompileOutput;
+use crate::react_compiler_hir::ReactFunctionType;
 
 /// Main result type returned by the compile function.
 #[must_use]
@@ -19,6 +18,30 @@ pub enum CompileResult<'a> {
     /// Compilation was aborted because `panicThreshold` dictates that the
     /// diagnostics should be surfaced as a fatal error.
     Fatal { diagnostics: Diagnostics },
+}
+
+/// The outcome of a React Compiler candidate in the original source.
+#[derive(Debug)]
+pub struct FunctionCompilationOutcome {
+    pub span: Span,
+    pub kind: FunctionCompilationOutcomeKind,
+    pub reason: Option<String>,
+    pub memo_slots: Option<u32>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FunctionCompilationOutcomeKind {
+    Compiled,
+    Bailout,
+    Skipped,
+    OptedOut,
+    Analyzed,
+}
+
+pub enum FunctionCompile<'a> {
+    Compiled(CodegenFunction<'a>),
+    Skipped(&'static str),
+    Analyzed,
 }
 
 /// Codegen output for a single compiled function.

@@ -1,13 +1,16 @@
 use cow_utils::CowUtils;
-use rustc_hash::{FxHashMap, FxHashSet};
+use rustc_hash::FxHashMap;
 
 use oxc_diagnostics::OxcDiagnostic;
+use oxc_span::Span;
 use oxc_str::Ident;
 
-use crate::diagnostics;
-use crate::react_compiler_hir::environment::Environment;
-use crate::react_compiler_hir::{HirFunction, IdentifierId, InstructionValue, PropertyLiteral};
-use oxc_span::Span;
+use crate::{
+    diagnostics,
+    react_compiler_hir::{
+        HirFunction, IdentifierId, InstructionValue, PropertyLiteral, environment::Environment,
+    },
+};
 
 /// Validates that capitalized functions are not called directly (they should be rendered as JSX).
 ///
@@ -16,14 +19,6 @@ pub fn validate_no_capitalized_calls(
     func: &HirFunction,
     env: &mut Environment,
 ) -> Result<(), OxcDiagnostic> {
-    // Build the allow list from global registry keys + config entries
-    let mut allow_list: FxHashSet<String> = env.globals().keys().map(str::to_owned).collect();
-    if let Some(config_entries) = &env.config.validate_no_capitalized_calls {
-        for entry in config_entries {
-            allow_list.insert(entry.clone());
-        }
-    }
-
     let mut capital_load_globals: FxHashMap<IdentifierId, Ident> = FxHashMap::default();
     let mut capitalized_properties: FxHashMap<IdentifierId, (Ident, Option<Span>)> =
         FxHashMap::default();
@@ -37,11 +32,22 @@ pub fn validate_no_capitalized_calls(
             match value {
                 InstructionValue::LoadGlobal { binding, .. } => {
                     let name = binding.name();
-                    if !name.is_empty()
-                        && name.starts_with(|c: char| c.is_ascii_uppercase())
+                    let name_str = name.as_str();
+                    if !name_str.is_empty()
+                        && name_str.starts_with(|c: char| c.is_ascii_uppercase())
                         // We don't want to flag CONSTANTS()
-                        && name.as_str() != name.cow_to_uppercase()
-                        && !allow_list.contains(name.as_str())
+                        && name_str != name_str.cow_to_uppercase()
+                        && !env.globals().contains_key(name_str)
+                        && !env
+                            .config
+                            .validate_no_capitalized_calls
+                            .as_ref()
+                            .is_some_and(|entries| entries.iter().any(|e| e == name_str))
+                        && !env
+                            .config
+                            .validate_no_capitalized_calls_pattern
+                            .as_ref()
+                            .is_some_and(|pattern| pattern.is_match(name_str))
                     {
                         capital_load_globals.insert(lvalue_id, name);
                     }
@@ -58,7 +64,10 @@ pub fn validate_no_capitalized_calls(
                     property_span,
                     ..
                 } => {
-                    if prop_name.starts_with(|c: char| c.is_ascii_uppercase()) {
+                    // Match LoadGlobal: skip ALL-CAPS names (`Date.UTC`).
+                    if prop_name.starts_with(|c: char| c.is_ascii_uppercase())
+                        && prop_name.as_str() != prop_name.cow_to_uppercase()
+                    {
                         capitalized_properties.insert(lvalue_id, (*prop_name, *property_span));
                     }
                 }

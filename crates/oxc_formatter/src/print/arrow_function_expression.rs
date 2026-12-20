@@ -1,18 +1,22 @@
 use oxc_ast::ast::*;
-use oxc_formatter_core::{Format, SourceText};
+use oxc_formatter_core::Format;
 use oxc_span::{GetSpan, Span};
 
 use crate::{
-    ast_nodes::{AstNode, AstNodeKind, AstNodes},
+    ast_nodes::{AstNode, AstNodeKind},
     format_args,
     formatter::{JsFormatContext, JsFormatter, prelude::*, trivia::FormatTrailingComments},
     options::FormatTrailingCommas,
-    print::{embed_hug, function::FormatContentWithCacheMode},
+    parentheses::NeedsParentheses,
+    print::{embed_hug, function::FormatContentWithCacheMode, semicolon::arrow_right_edge_body},
     utils::{
         assignment_like::AssignmentLikeLayout,
         expression::ExpressionLeftSide,
-        format_node_without_trailing_comments::FormatNodeWithoutTrailingComments,
+        format_node_without_trailing_comments::{
+            FormatNodeWithoutTrailingComments, write_right_edge,
+        },
         suppressed::write_suppressed_expression,
+        tailwindcss::tailwind_collapses_template_line_breaks,
         typecast::{format_leading_comments_and_open_paren, is_cast_target},
     },
     write,
@@ -114,7 +118,7 @@ impl<'a, 'b> FormatJsArrowFunctionExpression<'a, 'b> {
                 });
 
                 let format_body =
-                    FormatContentWithCacheMode::new(body.span(), body, self.options.cache_mode);
+                    format_with(|f| write_body(arrow, body, self.options.cache_mode, f));
 
                 // With arrays, arrow self and objects, they have a natural line breaking strategy:
                 // Arrays and objects become blocks:
@@ -165,7 +169,7 @@ impl<'a, 'b> FormatJsArrowFunctionExpression<'a, 'b> {
                         }
                         Expression::JSXElement(_) | Expression::JSXFragment(_) => true,
                         _ => embed_hug(expression, None, f).unwrap_or_else(|| {
-                            is_multiline_template_starting_on_same_line(expression, f.source_text())
+                            is_multiline_template_starting_on_same_line(expression, f)
                         }),
                     };
                     // A cast-wrapped body has no kind (see `is_cast_target`)
@@ -199,9 +203,9 @@ impl<'a, 'b> FormatJsArrowFunctionExpression<'a, 'b> {
                     );
 
                     let should_add_soft_line = is_last_call_arg
-                        // if it's inside a JSXExpression (e.g. an attribute) we should align the expression's closing } with the line with the opening {.
-                        || (matches!(self.arrow.parent(), AstNodes::JSXExpressionContainer(container)
-                            if !f.context().comments().has_comment_in_range(arrow.span.end, container.span.end)));
+                        // if it's inside a JSXExpression (e.g. an attribute; or an embedded expression's root laid out as one) we should align the expression's closing } with the line with the opening {.
+                        || (f.context().reads_as_jsx_container(self.arrow.parent()).is_some()
+                            && !f.context().comments().has_comment_in_range(arrow.span.end, self.arrow.parent().span().end));
 
                     write!(
                         f,
@@ -355,18 +359,23 @@ impl<'a, 'b> ArrowFunctionLayout<'a, 'b> {
 /// ```
 ///
 /// Returns `false` because the template isn't on the same line as the '+' token.
+///
+/// A template whose line breaks Tailwind sorting collapses,
+/// is printed on one line, so it returns `false` too.
 pub fn is_multiline_template_starting_on_same_line(
     expression: &Expression,
-    source_text: SourceText,
+    f: &JsFormatter<'_, '_>,
 ) -> bool {
-    let (start, template) = match expression {
-        Expression::TemplateLiteral(template) => (template.span.start, template.as_ref()),
-        Expression::TaggedTemplateExpression(tagged) => (tagged.span.start, &tagged.quasi),
+    let (template, tag) = match expression {
+        Expression::TemplateLiteral(template) => (template.as_ref(), None),
+        Expression::TaggedTemplateExpression(tagged) => (&tagged.quasi, Some(&tagged.tag)),
         _ => return false,
     };
 
+    let source_text = f.source_text();
     template.quasis.iter().any(|quasi| source_text.contains_newline(quasi.span))
-        && !source_text.has_line_terminator_before(start)
+        && !source_text.has_line_terminator_before(expression.span().start)
+        && !tailwind_collapses_template_line_breaks(tag, f)
 }
 
 struct ArrowChain<'a, 'b> {
@@ -568,11 +577,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for ArrowChain<'a, '_> {
         });
 
         let format_tail_body_inner = format_with(|f| {
-            let format_tail_body = FormatContentWithCacheMode::new(
-                tail_body.span(),
-                tail_body,
-                self.options.cache_mode,
-            );
+            let format_tail_body =
+                format_with(|f| write_body(tail, &tail_body, self.options.cache_mode, f));
 
             // Ensure that the parens of sequence expressions end up on their own line if the
             // body breaks
@@ -598,9 +604,9 @@ impl<'a> Format<'a, JsFormatContext<'a>> for ArrowChain<'a, '_> {
         });
 
         let format_tail_body = format_with(|f| {
-            // if it's inside a JSXExpression (e.g. an attribute) we should align the expression's closing } with the line with the opening {.
+            // if it's inside a JSXExpression (e.g. an attribute; or an embedded expression's root laid out as one) we should align the expression's closing } with the line with the opening {.
             let should_add_soft_line =
-                matches!(self.head.parent(), AstNodes::JSXExpressionContainer(_));
+                f.context().reads_as_jsx_container(self.head.parent()).is_some();
 
             if body_on_separate_line {
                 write!(
@@ -667,6 +673,23 @@ impl<'a> Format<'a, JsFormatContext<'a>> for ArrowChain<'a, '_> {
     }
 }
 
+/// Writes an arrow's `body`, leaving the comments in the dropped parens at its right edge (`() => (x // c` + break + `)`)
+/// to the outermost trailing pass (`write_right_edge`), unless the body keeps them inside re-added parens.
+fn write_body<'a>(
+    arrow: &AstNode<'_, 'a, ArrowFunctionExpression<'a>>,
+    body: &AstNode<'_, 'a, ArrowFunctionBody<'a>>,
+    cache_mode: FunctionCacheMode,
+    f: &mut JsFormatter<'_, 'a>,
+) {
+    let content = FormatContentWithCacheMode::new(body.span(), body, cache_mode);
+    if let Some(expression) = arrow_right_edge_body(arrow) {
+        let parens = |f: &JsFormatter<'_, 'a>| arrow.needs_parentheses(f);
+        write_right_edge(expression, arrow.span, parens, &content, &content, f);
+    } else {
+        write!(f, content);
+    }
+}
+
 /// Whether an own-line comment sits between the arrow's `=>` and its body.
 ///
 /// Queried by position (see `Comments::has_own_line_comment_in_range`) because
@@ -683,19 +706,10 @@ fn has_own_line_comment_before_body<'a>(
 }
 
 fn should_add_parens(expression: AstNode<'_, '_, Expression<'_>>) -> bool {
-    // Add parentheses to avoid confusion between `a => b ? c : d` and `a <= b ? c : d`
-    // but only if the body isn't an object/function or class expression because parentheses are always required in that
-    // case and added by the object expression itself
-    if matches!(&*expression, Expression::ConditionalExpression(_)) {
-        !matches!(
-            ExpressionLeftSide::leftmost(&expression),
-            Expression::ObjectExpression(_)
-                | Expression::FunctionExpression(_)
-                | Expression::ClassExpression(_)
-        )
-    } else {
-        false
-    }
+    // Add parentheses to avoid confusion between `a => b ? c : d` and `a <= b ? c : d`,
+    // unless the body starts with an object, which always brings one (its own or an ancestor's).
+    matches!(&*expression, Expression::ConditionalExpression(_))
+        && !matches!(ExpressionLeftSide::leftmost(&expression), Expression::ObjectExpression(_))
 }
 
 fn has_rest_object_or_array_parameter(params: &FormalParameters) -> bool {

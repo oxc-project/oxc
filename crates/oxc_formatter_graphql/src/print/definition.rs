@@ -20,7 +20,7 @@ use super::{
     common::DirectivesStyle,
     flush_trailing_before_literal, flush_trailing_before_literal_break, format_with, selection,
     span::{Spanned, close_delim_start, to_span},
-    write_sequence,
+    verbatim, write_sequence,
 };
 
 pub(super) fn write_definition<'a>(
@@ -35,85 +35,85 @@ pub(super) fn write_definition<'a>(
         Definition::Schema(d) => write_schema_definition(d, f),
         Definition::SchemaExtension(d) => write_schema_extension(d, f),
         Definition::ScalarType(d) => {
-            write_scalar_type(d.description.as_deref(), false, &d.name, &d.directives, f);
+            write_scalar_type(d.description.as_deref(), false, d.name, d.directives, f);
         }
         Definition::ScalarTypeExtension(d) => {
-            write_scalar_type(None, true, &d.name, &d.directives, f);
+            write_scalar_type(None, true, d.name, d.directives, f);
         }
         Definition::ObjectType(d) => write_object_like(
             d.description.as_deref(),
             false,
-            "type",
-            &d.name,
+            "type ",
+            d.name,
             d.implements.as_ref(),
-            &d.directives,
+            d.directives,
             d.fields.as_ref(),
             f,
         ),
         Definition::ObjectTypeExtension(d) => write_object_like(
             None,
             true,
-            "type",
-            &d.name,
+            "type ",
+            d.name,
             d.implements.as_ref(),
-            &d.directives,
+            d.directives,
             d.fields.as_ref(),
             f,
         ),
         Definition::InterfaceType(d) => write_object_like(
             d.description.as_deref(),
             false,
-            "interface",
-            &d.name,
+            "interface ",
+            d.name,
             d.implements.as_ref(),
-            &d.directives,
+            d.directives,
             d.fields.as_ref(),
             f,
         ),
         Definition::InterfaceTypeExtension(d) => write_object_like(
             None,
             true,
-            "interface",
-            &d.name,
+            "interface ",
+            d.name,
             d.implements.as_ref(),
-            &d.directives,
+            d.directives,
             d.fields.as_ref(),
             f,
         ),
         Definition::InputObjectType(d) => write_input_object_like(
             d.description.as_deref(),
             false,
-            &d.name,
-            &d.directives,
+            d.name,
+            d.directives,
             d.fields.as_ref(),
             f,
         ),
         Definition::InputObjectTypeExtension(d) => {
-            write_input_object_like(None, true, &d.name, &d.directives, d.fields.as_ref(), f);
+            write_input_object_like(None, true, d.name, d.directives, d.fields.as_ref(), f);
         }
         Definition::UnionType(d) => {
             write_union_like(
                 d.description.as_deref(),
                 false,
-                &d.name,
-                &d.directives,
+                d.name,
+                d.directives,
                 d.members.as_ref(),
                 f,
             );
         }
         Definition::UnionTypeExtension(d) => {
-            write_union_like(None, true, &d.name, &d.directives, d.members.as_ref(), f);
+            write_union_like(None, true, d.name, d.directives, d.members.as_ref(), f);
         }
         Definition::EnumType(d) => write_enum_like(
             d.description.as_deref(),
             false,
-            &d.name,
-            &d.directives,
+            d.name,
+            d.directives,
             d.values.as_ref(),
             f,
         ),
         Definition::EnumTypeExtension(d) => {
-            write_enum_like(None, true, &d.name, &d.directives, d.values.as_ref(), f);
+            write_enum_like(None, true, d.name, d.directives, d.values.as_ref(), f);
         }
     }
 }
@@ -144,7 +144,7 @@ fn write_operation_definition<'a>(
     if has_operation {
         write!(f, text(operation_type_keyword(operation.operation_type)));
     }
-    if let Some(name) = operation.name.as_ref() {
+    if let Some(name) = operation.name {
         write!(f, space());
         common::write_name(name, f);
     }
@@ -152,7 +152,7 @@ fn write_operation_definition<'a>(
         write!(f, space());
     }
     common::write_variable_definitions(operation.variable_definitions.as_ref(), f);
-    common::write_directives(&operation.directives, DirectivesStyle::Definition, f);
+    common::write_directives(operation.directives, DirectivesStyle::Definition, f);
     if has_operation || has_name {
         write!(f, space());
     }
@@ -170,12 +170,12 @@ fn write_fragment_definition<'a>(
 ) {
     common::write_description(fragment.description.as_deref(), f);
     write!(f, "fragment ");
-    common::write_name(&fragment.name, f);
+    common::write_name(fragment.name, f);
     // Fragment arguments
     common::write_variable_definitions(fragment.variable_definitions.as_ref(), f);
     common::write_spaced_keyword(to_span(fragment.type_condition.span).start, "on ", f);
-    common::write_named_type(&fragment.type_condition.named_type, f);
-    common::write_directives(&fragment.directives, DirectivesStyle::Definition, f);
+    common::write_named_type(fragment.type_condition.named_type, f);
+    common::write_directives(fragment.directives, DirectivesStyle::Definition, f);
     write!(f, space());
     if let Some(selection_set) = fragment.selection_set.as_ref() {
         flush_trailing_comment_before(to_span(selection_set.span).start, f);
@@ -189,9 +189,9 @@ fn write_directive_definition<'a>(
 ) {
     common::write_description(directive.description.as_deref(), f);
     write!(f, "directive @");
-    common::write_name(&directive.name, f);
+    common::write_name(directive.name, f);
     write_arguments_definition(directive.arguments.as_ref(), f);
-    common::write_directives(&directive.directives, DirectivesStyle::Attached, f);
+    common::write_directives(directive.directives, DirectivesStyle::Attached, f);
     // `repeatable` and `on` are bare keywords with no node;
     // scan from the last positioned token to bound the trailing claims.
     let keyword_from = directive
@@ -212,12 +212,12 @@ fn write_directive_definition<'a>(
         flush_trailing_before_literal(keyword_from, f);
     }
     write!(f, "on ");
-    let locations = directive.locations.as_slice();
+    let locations = directive.locations;
     for (i, location) in locations.iter().enumerate() {
         if i > 0 {
             write!(f, " | ");
         }
-        write!(f, text(location.name));
+        verbatim::write_slice(to_span(location.span), f);
     }
 }
 
@@ -226,14 +226,14 @@ fn write_directive_extension<'a>(
     f: &mut GraphqlFormatter<'_, 'a>,
 ) {
     write!(f, "extend directive @");
-    common::write_name(&directive.name, f);
-    common::write_directives(&directive.directives, DirectivesStyle::Attached, f);
+    common::write_name(directive.name, f);
+    common::write_directives(directive.directives, DirectivesStyle::Attached, f);
 }
 
 fn write_schema_definition<'a>(schema: &'a SchemaDefinition<'a>, f: &mut GraphqlFormatter<'_, 'a>) {
     common::write_description(schema.description.as_deref(), f);
     write!(f, "schema");
-    common::write_directives(&schema.directives, DirectivesStyle::Attached, f);
+    common::write_directives(schema.directives, DirectivesStyle::Attached, f);
     write!(f, space());
     // The `{` has no node (the spec names no production for the root-operation braces);
     // scan from the last directive when there is one to anchor from.
@@ -243,7 +243,7 @@ fn write_schema_definition<'a>(schema: &'a SchemaDefinition<'a>, f: &mut Graphql
         flush_trailing_before_literal(to_span(d.span).end, f);
     }
     write!(f, "{");
-    let operation_types = schema.root_operations.as_slice();
+    let operation_types = schema.root_operations;
     if operation_types.is_empty() {
         write!(f, [hard_line_break(), "}"]);
     } else {
@@ -255,8 +255,8 @@ fn write_schema_definition<'a>(schema: &'a SchemaDefinition<'a>, f: &mut Graphql
 
 fn write_schema_extension<'a>(schema: &'a SchemaExtension<'a>, f: &mut GraphqlFormatter<'_, 'a>) {
     write!(f, "extend schema");
-    common::write_directives(&schema.directives, DirectivesStyle::Attached, f);
-    let operation_types = schema.root_operations.as_slice();
+    common::write_directives(schema.directives, DirectivesStyle::Attached, f);
+    let operation_types = schema.root_operations;
     if !operation_types.is_empty() {
         write!(f, space());
         // See `write_schema_definition` on the directive-less fall-through
@@ -270,13 +270,13 @@ fn write_schema_extension<'a>(schema: &'a SchemaExtension<'a>, f: &mut GraphqlFo
     }
 }
 
-fn write_root_operation_type_definition<'a>(
-    def: &'a RootOperationTypeDefinition<'a>,
-    f: &mut GraphqlFormatter<'_, 'a>,
+fn write_root_operation_type_definition(
+    def: &RootOperationTypeDefinition,
+    f: &mut GraphqlFormatter<'_, '_>,
 ) {
     write!(f, text(operation_type_keyword(def.operation_type)));
     write!(f, ": ");
-    common::write_named_type(&def.named_type, f);
+    common::write_named_type(def.named_type, f);
 }
 
 /// ` { items... }` for a grammar-production body node (`FieldsDefinition`, ...):
@@ -324,9 +324,9 @@ fn write_braced_body<'a, T, F>(
 }
 
 fn write_scalar_type<'a>(
-    description: Option<&StringValue<'a>>,
+    description: Option<&StringValue>,
     extend: bool,
-    name: &Name<'a>,
+    name: Name,
     directives: &'a [Directive<'a>],
     f: &mut GraphqlFormatter<'_, 'a>,
 ) {
@@ -341,10 +341,10 @@ fn write_scalar_type<'a>(
 
 #[expect(clippy::too_many_arguments)]
 fn write_object_like<'a>(
-    description: Option<&StringValue<'a>>,
+    description: Option<&StringValue>,
     extend: bool,
     keyword: &'static str,
-    name: &Name<'a>,
+    name: Name,
     implements: Option<&'a ast::ImplementsInterfaces<'a>>,
     directives: &'a [Directive<'a>],
     fields: Option<&'a ast::FieldsDefinition<'a>>,
@@ -354,22 +354,22 @@ fn write_object_like<'a>(
     if extend {
         write!(f, "extend ");
     }
-    write!(f, [keyword, space()]);
+    write!(f, keyword);
     common::write_name(name, f);
     common::write_implements_interfaces(implements, f);
     common::write_directives(directives, DirectivesStyle::Attached, f);
 
     if let Some(fields) = fields {
-        write_braced_section(f, &fields.fields, fields.span, |i, f| {
+        write_braced_section(f, fields.fields, fields.span, |i, f| {
             write_field_definition(&fields.fields[i], f);
         });
     }
 }
 
 fn write_input_object_like<'a>(
-    description: Option<&StringValue<'a>>,
+    description: Option<&StringValue>,
     extend: bool,
-    name: &Name<'a>,
+    name: Name,
     directives: &'a [Directive<'a>],
     fields: Option<&'a ast::InputFieldsDefinition<'a>>,
     f: &mut GraphqlFormatter<'_, 'a>,
@@ -383,16 +383,16 @@ fn write_input_object_like<'a>(
     common::write_directives(directives, DirectivesStyle::Attached, f);
 
     if let Some(fields) = fields {
-        write_braced_section(f, &fields.fields, fields.span, |i, f| {
+        write_braced_section(f, fields.fields, fields.span, |i, f| {
             common::write_input_value_definition(&fields.fields[i], f);
         });
     }
 }
 
 fn write_enum_like<'a>(
-    description: Option<&StringValue<'a>>,
+    description: Option<&StringValue>,
     extend: bool,
-    name: &Name<'a>,
+    name: Name,
     directives: &'a [Directive<'a>],
     values: Option<&'a ast::EnumValuesDefinition<'a>>,
     f: &mut GraphqlFormatter<'_, 'a>,
@@ -406,7 +406,7 @@ fn write_enum_like<'a>(
     common::write_directives(directives, DirectivesStyle::Attached, f);
 
     if let Some(values) = values {
-        write_braced_section(f, &values.values, values.span, |i, f| {
+        write_braced_section(f, values.values, values.span, |i, f| {
             write_enum_value_definition(&values.values[i], f);
         });
     }
@@ -417,14 +417,14 @@ fn write_enum_value_definition<'a>(
     f: &mut GraphqlFormatter<'_, 'a>,
 ) {
     common::write_description(value.description.as_deref(), f);
-    common::write_name(&value.value.name, f);
-    common::write_directives(&value.directives, DirectivesStyle::Attached, f);
+    common::write_name(value.value.name, f);
+    common::write_directives(value.directives, DirectivesStyle::Attached, f);
 }
 
 fn write_union_like<'a>(
-    description: Option<&StringValue<'a>>,
+    description: Option<&StringValue>,
     extend: bool,
-    name: &'a Name<'a>,
+    name: Name,
     directives: &'a [Directive<'a>],
     member_types: Option<&'a ast::UnionMemberTypes<'a>>,
     f: &mut GraphqlFormatter<'_, 'a>,
@@ -441,7 +441,7 @@ fn write_union_like<'a>(
             if let Some(member_types) = member_types
                 && !member_types.members.is_empty()
             {
-                let members = member_types.members.as_slice();
+                let members = member_types.members;
                 write!(f, space());
                 // The node's span starts at the `=`
                 flush_trailing_comment_before(to_span(member_types.span).start, f);
@@ -452,7 +452,7 @@ fn write_union_like<'a>(
                         write!(f, [soft_line_break_or_space(), "| "]);
                     });
                     write!(f, if_group_breaks(&leader));
-                    for (i, named) in members.iter().enumerate() {
+                    for (i, &named) in members.iter().enumerate() {
                         if i > 0 {
                             // `A # c` + newline + `| B`: the separator's break flushes it;
                             // bounded at the `|` so a comment trailing it stays put.
@@ -475,17 +475,16 @@ fn write_union_like<'a>(
 
 fn write_field_definition<'a>(field: &'a FieldDefinition<'a>, f: &mut GraphqlFormatter<'_, 'a>) {
     common::write_description(field.description.as_deref(), f);
-    common::write_name(&field.name, f);
-    write_arguments_definition(field.arguments.as_ref(), f);
-    // The `:` has no node; scan from the `)` (or the name without arguments)
-    let colon_from =
-        field.arguments.as_ref().map_or(to_span(field.name.span).end, |a| to_span(a.span).end);
-    flush_trailing_before_literal(colon_from, f);
-    write!(f, ": ");
-    if let Some(ty) = field.ty.as_ref() {
-        common::write_type(ty, f);
+    let ty = field.ty.as_ref();
+    // The `:` has no node; it follows the `)` (or the name without arguments)
+    if let Some(arguments) = field.arguments.as_ref() {
+        common::write_name(field.name, f);
+        write_arguments_definition(Some(arguments), f);
+        verbatim::write_colon_pair(verbatim::Written(to_span(arguments.span).end), ty, f);
+    } else {
+        verbatim::write_colon_pair(field.name, ty, f);
     }
-    common::write_directives(&field.directives, DirectivesStyle::Attached, f);
+    common::write_directives(field.directives, DirectivesStyle::Attached, f);
 }
 
 /// `(name: Type = default @dir, ...)` on field and directive definitions.
@@ -495,7 +494,7 @@ fn write_arguments_definition<'a>(
     f: &mut GraphqlFormatter<'_, 'a>,
 ) {
     let Some(arguments) = arguments else { return };
-    let items = arguments.items.as_slice();
+    let items = arguments.items;
     common::write_paren_list(f, items, arguments.span, true, |i, f| {
         common::write_input_value_definition(&items[i], f);
     });

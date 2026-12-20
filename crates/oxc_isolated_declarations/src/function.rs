@@ -22,20 +22,22 @@ impl<'a> IsolatedDeclarations<'a> {
             self.error(function_must_have_explicit_return_type(get_function_span(func)));
         }
         let params = self.transform_formal_parameters(&func.params, false);
-        Function::boxed(
+        let function = Function::boxed(
             func.span,
             func.r#type,
-            func.id.clone_in(self.allocator()),
+            func.id.clone_in_with_semantic_ids(self.allocator()),
             false,
             false,
             declare.unwrap_or_else(|| self.is_declare()),
-            func.type_parameters.clone_in(self.allocator()),
-            func.this_param.clone_in(self.allocator()),
+            func.type_parameters.clone_in_with_semantic_ids(self.allocator()),
+            func.this_param.clone_in_with_semantic_ids(self.allocator()),
             params,
             return_type,
             None,
             self,
-        )
+        );
+        function.set_node_id(func.node_id());
+        function
     }
 
     pub(crate) fn transform_formal_parameter(
@@ -55,9 +57,9 @@ impl<'a> IsolatedDeclarations<'a> {
 
         let is_assignment_pattern = param.initializer.is_some();
         let mut pattern = if let BindingPattern::AssignmentPattern(pattern) = &param.pattern {
-            pattern.left.clone_in(self.allocator())
+            pattern.left.clone_in_with_semantic_ids(self.allocator())
         } else {
-            param.pattern.clone_in(self.allocator())
+            param.pattern.clone_in_with_semantic_ids(self.allocator())
         };
 
         FormalParameterBindingPattern::remove_assignments_from_kind(&mut pattern);
@@ -69,7 +71,9 @@ impl<'a> IsolatedDeclarations<'a> {
             let type_annotation = param
                 .type_annotation
                 .as_ref()
-                .map(|type_annotation| type_annotation.type_annotation.clone_in(self.allocator()))
+                .map(|type_annotation| {
+                    type_annotation.type_annotation.clone_in_with_semantic_ids(self.allocator())
+                })
                 .or_else(|| {
                     let new_type = self.infer_type_from_formal_parameter(param);
                     // A private parameter property on a private constructor needs no
@@ -121,7 +125,7 @@ impl<'a> IsolatedDeclarations<'a> {
 
             let optional =
                 param.optional || (!is_remaining_params_have_required && is_assignment_pattern);
-            return Some(FormalParameter::new(
+            let parameter = FormalParameter::new(
                 param.span,
                 [],
                 // `pattern` is already an owned, freshly-cloned binding (see above) and is
@@ -134,21 +138,25 @@ impl<'a> IsolatedDeclarations<'a> {
                 false,
                 false,
                 self,
-            ));
+            );
+            parameter.set_node_id(param.node_id());
+            return Some(parameter);
         }
 
-        Some(FormalParameter::new(
+        let parameter = FormalParameter::new(
             param.span,
             [],
             pattern,
-            param.type_annotation.clone_in(self.allocator()),
+            param.type_annotation.clone_in_with_semantic_ids(self.allocator()),
             None,
             param.optional,
             None,
             false,
             false,
             self,
-        ))
+        );
+        parameter.set_node_id(param.node_id());
+        Some(parameter)
     }
 
     pub(crate) fn transform_formal_parameters(
@@ -157,7 +165,7 @@ impl<'a> IsolatedDeclarations<'a> {
         in_private_constructor: bool,
     ) -> ArenaBox<'a, FormalParameters<'a>> {
         if params.kind.is_signature() || (params.rest.is_none() && params.items.is_empty()) {
-            return params.clone_in(self.allocator());
+            return params.clone_in_with_semantic_ids(self.allocator());
         }
 
         let items = ArenaVec::from_iter_in(
@@ -188,12 +196,15 @@ impl<'a> IsolatedDeclarations<'a> {
         }
 
         let rest = params.rest.as_ref().map(|rest| {
-            let mut rest = rest.clone_in(self.allocator());
+            let mut rest = rest.clone_in_with_semantic_ids(self.allocator());
             FormalParameterBindingPattern::remove_assignments_from_kind(&mut rest.rest.argument);
             rest
         });
 
-        FormalParameters::boxed(params.span, FormalParameterKind::Signature, items, rest, self)
+        let parameters =
+            FormalParameters::boxed(params.span, FormalParameterKind::Signature, items, rest, self);
+        parameters.set_node_id(params.node_id());
+        parameters
     }
 }
 
@@ -250,7 +261,7 @@ impl UndefinedPresence {
 
 /// Classify whether annotation syntax proves that the parameter type includes `undefined`.
 fn undefined_presence(ts_type: &TSType<'_>) -> UndefinedPresence {
-    match ts_type {
+    match ts_type.without_parenthesized() {
         TSType::TSUndefinedKeyword(_) => UndefinedPresence::Present,
         TSType::TSAnyKeyword(_) => UndefinedPresence::Any,
         TSType::TSUnknownKeyword(_) => UndefinedPresence::UnknownKeyword,
@@ -274,9 +285,7 @@ fn undefined_presence(ts_type: &TSType<'_>) -> UndefinedPresence {
         | TSType::TSThisType(_) => UndefinedPresence::Absent,
         TSType::TSNeverKeyword(_) => UndefinedPresence::Never,
         TSType::TSVoidKeyword(_) => UndefinedPresence::Void,
-        TSType::TSParenthesizedType(parenthesized) => {
-            undefined_presence(&parenthesized.type_annotation)
-        }
+        TSType::TSParenthesizedType(_) => unreachable!("Type is already unwrapped"),
         TSType::TSUnionType(union) => union
             .types
             .iter()
@@ -310,11 +319,8 @@ fn undefined_presence(ts_type: &TSType<'_>) -> UndefinedPresence {
 /// Do not descend through intersections: `undefined & string` excludes `undefined`, whereas a
 /// parenthesized or nested union member still spells it explicitly.
 fn has_explicit_undefined_union_member(ts_type: &TSType<'_>) -> bool {
-    match ts_type {
+    match ts_type.without_parenthesized() {
         TSType::TSUndefinedKeyword(_) => true,
-        TSType::TSParenthesizedType(parenthesized) => {
-            has_explicit_undefined_union_member(&parenthesized.type_annotation)
-        }
         TSType::TSUnionType(union) => union.types.iter().any(has_explicit_undefined_union_member),
         _ => false,
     }
@@ -322,6 +328,7 @@ fn has_explicit_undefined_union_member(ts_type: &TSType<'_>) -> bool {
 
 /// Whether TypeScript can syntactically add `undefined` without using type information.
 fn can_add_undefined(ts_type: &TSType<'_>) -> bool {
+    let ts_type = ts_type.without_parenthesized();
     if ts_type.is_keyword() {
         return true;
     }
@@ -336,9 +343,6 @@ fn can_add_undefined(ts_type: &TSType<'_>) -> bool {
         | TSType::TSTemplateLiteralType(_)
         | TSType::TSThisType(_)
         | TSType::TSTypeOperatorType(_) => true,
-        TSType::TSParenthesizedType(parenthesized) => {
-            can_add_undefined(&parenthesized.type_annotation)
-        }
         TSType::TSUnionType(union) => union.types.iter().all(can_add_undefined),
         TSType::TSIntersectionType(intersection) => {
             intersection.types.iter().all(can_add_undefined)

@@ -122,7 +122,9 @@ pub struct FormatConfig {
     pub single_quote: Option<bool>,
     /// Use single quotes instead of double quotes in JSX.
     ///
-    /// - Languages: JSX, TSX
+    /// For Astro, it applies to the template under `astro.compressHTML: "jsx"`, laid out as JSX.
+    ///
+    /// - Languages: JSX, TSX, Astro
     /// - Default: `false`
     #[serde(skip_serializing_if = "Option::is_none")]
     pub jsx_single_quote: Option<bool>,
@@ -209,7 +211,8 @@ pub struct FormatConfig {
     ///
     /// NOTE: Some languages behave differently.
     /// For Svelte, formatting fails with `"off"`, a limitation of `prettier-plugin-svelte`.
-    /// For Astro, the frontmatter is still formatted, but by Prettier instead of Oxfmt (use `astro.skipFrontmatter` to keep it as-is).
+    /// For Astro, the frontmatter and `{}` expressions are Astro's own language and are still formatted
+    /// (use `astro.skipFrontmatter` to keep the frontmatter as-is); `<script>` and `<style>` are kept as-is.
     ///
     /// - Languages: JS, JSX, TS, TSX, CSS, SCSS, Less, HTML, Vue, Angular, Svelte, Astro, Markdown, MDX
     /// - Default: `"auto"`
@@ -229,12 +232,11 @@ pub struct FormatConfig {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub prose_wrap: Option<ProseWrapConfig>,
 
-    // ============================================================================================
-    // Prettier compatible options and only used by Prettier
-    // ============================================================================================
     /// Specify the global whitespace sensitivity.
     ///
-    /// - Languages: HTML, Angular, Vue, Handlebars, Svelte
+    /// For Astro, it applies under `astro.compressHTML: "html"` and `"none"`; `"jsx"` lays out the template as JSX.
+    ///
+    /// - Languages: HTML, Angular, Vue, Handlebars, Svelte, Astro
     /// - Default: `"css"`
     #[serde(skip_serializing_if = "Option::is_none")]
     pub html_whitespace_sensitivity: Option<HtmlWhitespaceSensitivityConfig>,
@@ -317,16 +319,17 @@ pub struct FormatConfig {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub svelte: Option<SvelteUserConfig>,
 
-    /// Options for `prettier-plugin-astro`.
-    ///
-    /// Pass `true` or an object to enable `.astro` file formatting, `false` to disable (handy in overrides).
+    /// Options for Astro files, which are always formatted.
     /// Setting `true` resets to defaults, dropping options inherited from a parent scope.
     ///
-    /// NOTE: `prettier-plugin-astro` requires the `@astrojs/compiler-rs` package at runtime.
+    /// `true` or an object also enables ` ```astro ` code blocks in MDX, which Oxfmt formats through `prettier-plugin-astro`;
+    /// `false` disables them.
+    ///
+    /// NOTE: For MDX, `prettier-plugin-astro` requires the `@astrojs/compiler-rs` package at runtime.
     /// Oxfmt does NOT bundle it, so install it in your project, otherwise formatting fails.
     ///
-    /// - Languages: Astro
-    /// - Default: Disabled
+    /// - Languages: Astro, MDX
+    /// - Default: Astro files formatted with the defaults below, MDX code blocks disabled
     #[serde(skip_serializing_if = "Option::is_none")]
     pub astro: Option<AstroUserConfig>,
 }
@@ -348,12 +351,9 @@ impl FormatConfig {
         matches!(self.svelte, Some(SvelteUserConfig::Bool(true) | SvelteUserConfig::Object(_)))
     }
 
-    /// Whether `prettier-plugin-astro` is enabled by this config.
-    ///
-    /// Enabled when `astro` is set to `true` or an object;
-    /// disabled when unset or `false`.
-    pub fn is_astro_enabled(&self) -> bool {
-        matches!(self.astro, Some(AstroUserConfig::Bool(true) | AstroUserConfig::Object(_)))
+    /// The `sortTailwindcss` settings, `None` when sorting is off.
+    pub fn tailwind_config(&self) -> Option<SortTailwindcssConfig> {
+        self.sort_tailwindcss.clone().and_then(SortTailwindcssUserConfig::into_config)
     }
 
     /// Whether Tailwind class sorting is enabled by this config.
@@ -546,6 +546,9 @@ pub struct SortImportsConfig {
     pub sort_side_effects: Option<bool>,
     /// Sort in ascending or descending order.
     ///
+    /// This applies to import sources only;
+    /// the order of `groups` (and of entries within a group) is kept as is.
+    ///
     /// - Default: `"asc"`
     #[serde(skip_serializing_if = "Option::is_none")]
     pub order: Option<SortOrderConfig>,
@@ -594,7 +597,10 @@ pub struct SortImportsConfig {
     /// - `wildcard`: Imports containing the wildcard (`* as`) specifier.
     /// - `named`: Imports containing at least one named specifier.
     ///
-    /// Wrap groups in an array to sort them together as a single group (order within the array does not matter).
+    /// Wrap groups in an array to sort them together as a single group.
+    /// The order within the array is only used to break ties between imports from the same source,
+    /// e.g. `["type-external", "value-external"]` puts `import type { T } from "a"` before `import { v } from "a"`.
+    /// Like the order of groups, it is not reversed by `order: "desc"`.
     ///
     /// To override `newlinesBetween` at a specific group boundary,
     /// put a `{ "newlinesBetween": boolean }` marker object at that position.
@@ -1020,7 +1026,8 @@ pub struct AstroConfig {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub skip_frontmatter: Option<bool>,
     /// Mirror of Astro's `compressHTML` config.
-    /// Tells the formatter which whitespace the compiler will collapse.
+    /// Tells the formatter which whitespace the compiler will collapse, and so how the template lays out:
+    /// `"jsx"` as JSX (as `prettier-plugin-astro` prints it), `"html"` and `"none"` as HTML.
     ///
     /// - Default: `"jsx"`
     #[serde(rename = "compressHTML", skip_serializing_if = "Option::is_none")]

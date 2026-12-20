@@ -1,12 +1,13 @@
 use std::ops::Deref;
 
+use schemars::JsonSchema;
+use serde::Deserialize;
+use serde_json::Value;
+
 use oxc_ast::AstKind;
 use oxc_diagnostics::OxcDiagnostic;
 use oxc_macros::declare_oxc_lint;
 use oxc_span::{GetSpan, Span};
-use schemars::JsonSchema;
-use serde::Deserialize;
-use serde_json::Value;
 
 use crate::{
     AstNode,
@@ -164,8 +165,9 @@ impl Rule for MaxLinesPerFunction {
         let source_text = ctx.source_text();
 
         let comment_lines = if self.skip_comments {
+            let skip_blank_lines = self.skip_blank_lines;
             ctx.comments_range(span.start..span.end)
-                .map(|comment| count_comment_lines(comment, source_text))
+                .map(|comment| count_comment_lines(comment, source_text, skip_blank_lines))
                 .sum()
         } else {
             0
@@ -387,6 +389,22 @@ fn test() {
                 serde_json::json!([{ "max": 2, "skipComments": true, "skipBlankLines": false, "IIFEs": false }]),
             ),
         ),
+        (
+            "function f() {
+    /*
+     a
+
+
+     b
+    */
+    const a = 1;
+    const b = 2;
+    const c = 3;
+    const d = a + b + c;
+    return d;
+}",
+            Some(serde_json::json!([{ "max": 7, "skipComments": true, "skipBlankLines": true }])),
+        ),
     ];
 
     let repeat_60 = format!("() => {{{}}}", "foo\n".repeat(60));
@@ -602,6 +620,22 @@ fn test() {
             Some(
                 serde_json::json!([{ "max": 2, "skipComments": true, "skipBlankLines": false, "IIFEs": true }]),
             ),
+        ),
+        (
+            "function f() {
+    /*
+     a
+
+
+     b
+    */
+    const a = 1;
+    const b = 2;
+    const c = 3;
+    const d = a + b + c;
+    return d;
+}",
+            Some(serde_json::json!([{ "max": 6, "skipComments": true, "skipBlankLines": true }])),
         ),
     ];
 

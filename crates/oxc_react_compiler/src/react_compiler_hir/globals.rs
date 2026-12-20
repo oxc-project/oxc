@@ -8,23 +8,24 @@
 //! Provides `DEFAULT_SHAPES` (built-in object shapes) and `DEFAULT_GLOBALS`
 //! (global variable types including React hooks and JS built-ins).
 
-use std::borrow::Cow;
-use std::sync::LazyLock;
+use std::{
+    borrow::Cow,
+    sync::{Arc, LazyLock},
+};
 
 use oxc_str::{Ident, IdentHashMap};
 
-use crate::react_compiler_hir::Effect;
-use crate::react_compiler_hir::Type;
-use crate::react_compiler_hir::environment::is_hook_name;
-use crate::react_compiler_hir::object_shape::*;
-use crate::react_compiler_hir::type_config::AliasingEffectConfig;
-use crate::react_compiler_hir::type_config::AliasingSignatureConfig;
-use crate::react_compiler_hir::type_config::ApplyArgConfig;
-use crate::react_compiler_hir::type_config::BuiltInTypeRef;
-use crate::react_compiler_hir::type_config::TypeConfig;
-use crate::react_compiler_hir::type_config::TypeReferenceConfig;
-use crate::react_compiler_hir::type_config::ValueKind;
-use crate::react_compiler_hir::type_config::ValueReason;
+use crate::react_compiler_hir::{
+    Effect, Type,
+    default_module_type_provider::default_module_type_provider,
+    environment::is_hook_name,
+    object_shape::*,
+    type_config::{
+        AliasingEffectConfig, AliasingSignatureConfig, ApplyArgConfig, BuiltInTypeRef, TypeConfig,
+        TypeReferenceConfig, ValueKind, ValueReason,
+    },
+};
+use PropDef::{Method, Value};
 
 /// Type alias matching TS `Global = BuiltInType | PolyType`.
 /// In the Rust port, both map to our `Type` enum.
@@ -40,42 +41,62 @@ pub type Global<'a> = Type<'a>;
 ///   Cloning only copies the extras map (the base pointer is shared).
 pub struct GlobalRegistry<'a> {
     base: Option<&'static IdentHashMap<'static, Global<'static>>>,
+    template_base: Option<Arc<IdentHashMap<'a, Global<'a>>>>,
     entries: IdentHashMap<'a, Global<'a>>,
 }
 
 impl<'a> GlobalRegistry<'a> {
     /// Create an empty builder-mode registry.
     pub fn new() -> Self {
-        Self { base: None, entries: IdentHashMap::default() }
+        Self { base: None, template_base: None, entries: IdentHashMap::default() }
     }
 
     /// Create an overlay-mode registry backed by a static base.
     pub fn with_base(base: &'static IdentHashMap<'static, Global<'static>>) -> Self {
-        Self { base: Some(base), entries: IdentHashMap::default() }
+        Self { base: Some(base), template_base: None, entries: IdentHashMap::default() }
     }
 
+    /// Create an overlay-mode registry backed by a static base and an optional template overlay.
+    pub(crate) fn with_base_and_template(
+        base: &'static IdentHashMap<'static, Global<'static>>,
+        template_base: Option<Arc<IdentHashMap<'a, Global<'a>>>>,
+    ) -> Self {
+        Self {
+            base: Some(base),
+            template_base: template_base.filter(|m| !m.is_empty()),
+            entries: IdentHashMap::default(),
+        }
+    }
+
+    #[inline]
     pub fn get(&self, key: &str) -> Option<&Global<'a>> {
-        self.entries.get(key).or_else(|| self.base.and_then(|b| b.get(key)))
+        if !self.entries.is_empty()
+            && let Some(ty) = self.entries.get(key)
+        {
+            return Some(ty);
+        }
+        if let Some(tpl) = &self.template_base
+            && let Some(ty) = tpl.get(key)
+        {
+            return Some(ty);
+        }
+        self.base.and_then(|b| b.get(key))
     }
 
     pub fn insert(&mut self, key: Ident<'a>, value: Global<'a>) {
         self.entries.insert(key, value);
     }
 
+    #[inline]
     pub fn contains_key(&self, key: &str) -> bool {
-        self.entries.contains_key(key) || self.base.is_some_and(|b| b.contains_key(key))
+        (!self.entries.is_empty() && self.entries.contains_key(key))
+            || self.template_base.as_ref().is_some_and(|t| t.contains_key(key))
+            || self.base.is_some_and(|b| b.contains_key(key))
     }
 
-    /// Iterate over all keys in the registry (base + extras).
-    /// Keys in extras that shadow base keys appear only once.
-    pub fn keys(&self) -> impl Iterator<Item = &str> {
-        let base_keys = self
-            .base
-            .into_iter()
-            .flat_map(|b| b.keys())
-            .filter(|k| !self.entries.contains_key(k.as_str()))
-            .map(Ident::as_str);
-        self.entries.keys().map(Ident::as_str).chain(base_keys)
+    /// Consume the registry and return the local entries map.
+    pub(crate) fn into_entries(self) -> IdentHashMap<'a, Global<'a>> {
+        self.entries
     }
 
     /// Consume the registry and return the inner map.
@@ -94,7 +115,11 @@ impl Default for GlobalRegistry<'_> {
 
 impl Clone for GlobalRegistry<'_> {
     fn clone(&self) -> Self {
-        Self { base: self.base, entries: self.entries.clone() }
+        Self {
+            base: self.base,
+            template_base: self.template_base.clone(),
+            entries: self.entries.clone(),
+        }
     }
 }
 
@@ -105,12 +130,40 @@ impl Clone for GlobalRegistry<'_> {
 struct BaseRegistries {
     shapes: IdentHashMap<'static, ObjectShape<'static>>,
     globals: IdentHashMap<'static, Global<'static>>,
+    default_nonmutating_hook: Global<'static>,
+    default_mutating_hook: Global<'static>,
+    reanimated_module_type: Global<'static>,
+    default_module_types: IdentHashMap<'static, Global<'static>>,
 }
 
 static BASE: LazyLock<BaseRegistries> = LazyLock::new(|| {
     let mut shapes = build_builtin_shapes();
     let globals = build_default_globals(&mut shapes);
-    BaseRegistries { shapes: shapes.into_inner(), globals: globals.into_inner() }
+    let default_nonmutating_hook = default_nonmutating_hook(&mut shapes);
+    let default_mutating_hook = default_mutating_hook(&mut shapes);
+    let reanimated_module_type = get_reanimated_module_type(&mut shapes);
+
+    let mut default_module_types = IdentHashMap::default();
+    let mut errors = Vec::new();
+    for module_name in ["react-hook-form", "@tanstack/react-table", "@tanstack/react-virtual"] {
+        if let Some(config) = default_module_type_provider(module_name) {
+            let ty = install_type_config(&mut shapes, &config, module_name, &mut errors);
+            debug_assert!(
+                errors.is_empty(),
+                "built-in default_module_type_provider produced type errors for {module_name}"
+            );
+            default_module_types.insert(Ident::from(module_name), ty);
+        }
+    }
+
+    BaseRegistries {
+        shapes: shapes.into_inner(),
+        globals: globals.into_inner(),
+        default_nonmutating_hook,
+        default_mutating_hook,
+        reanimated_module_type,
+        default_module_types,
+    }
 });
 
 /// Get a reference to the static base shapes registry.
@@ -121,6 +174,26 @@ pub fn base_shapes() -> &'static IdentHashMap<'static, ObjectShape<'static>> {
 /// Get a reference to the static base globals registry.
 pub fn base_globals() -> &'static IdentHashMap<'static, Global<'static>> {
     &BASE.globals
+}
+
+/// Static pre-installed type for unknown hooks when `enable_assume_hooks_follow_rules_of_react` is true.
+pub fn default_nonmutating_hook_type() -> &'static Global<'static> {
+    &BASE.default_nonmutating_hook
+}
+
+/// Static pre-installed type for unknown hooks when `enable_assume_hooks_follow_rules_of_react` is false.
+pub fn default_mutating_hook_type() -> &'static Global<'static> {
+    &BASE.default_mutating_hook
+}
+
+/// Static pre-installed `react-native-reanimated` module type.
+pub fn reanimated_module_type() -> &'static Global<'static> {
+    &BASE.reanimated_module_type
+}
+
+/// Look up a pre-installed built-in third-party module type (`defaultModuleTypeProvider`).
+pub fn default_module_type(module_name: &str) -> Option<&'static Global<'static>> {
+    BASE.default_module_types.get(module_name)
 }
 
 // =============================================================================
@@ -197,7 +270,7 @@ pub fn install_type_config<'a>(
             let properties: Vec<(Ident<'a>, Type<'a>)> = obj_config
                 .properties
                 .as_ref()
-                .map(|props| {
+                .map_or_default(|props| {
                     props
                         .iter()
                         .map(|(key, value)| {
@@ -223,8 +296,7 @@ pub fn install_type_config<'a>(
                             (shapes.alloc_ident(key), ty)
                         })
                         .collect()
-                })
-                .unwrap_or_default();
+                });
             add_object(shapes, None, properties)
         }
     }
@@ -319,14 +391,60 @@ const FREEZE_ARGS_FN: MethodDef = MethodDef {
     ..MethodDef::DEFAULT
 };
 
+/// Array mapping methods capture their callback's return value into the result.
+const ARRAY_MAP_ALIASING: AliasingSignatureConfig = AliasingSignatureConfig {
+    receiver: "@receiver",
+    params: &["@callback"],
+    rest: None,
+    returns: "@returns",
+    temporaries: &["@item", "@callbackReturn", "@thisArg"],
+    effects: &[
+        AliasingEffectConfig::Create {
+            into: "@returns",
+            value: ValueKind::Mutable,
+            reason: ValueReason::KnownReturnSignature,
+        },
+        AliasingEffectConfig::CreateFrom { from: "@receiver", into: "@item" },
+        AliasingEffectConfig::Create {
+            into: "@thisArg",
+            value: ValueKind::Primitive,
+            reason: ValueReason::KnownReturnSignature,
+        },
+        AliasingEffectConfig::Apply {
+            receiver: "@thisArg",
+            function: "@callback",
+            mutates_function: false,
+            args: &[
+                ApplyArgConfig::Place("@item"),
+                ApplyArgConfig::Hole,
+                ApplyArgConfig::Place("@receiver"),
+            ],
+            into: "@callbackReturn",
+        },
+        AliasingEffectConfig::Capture { from: "@callbackReturn", into: "@returns" },
+    ],
+};
+
+const ARRAY_FOREACH_ALIASING: AliasingSignatureConfig = AliasingSignatureConfig {
+    effects: &[
+        ARRAY_MAP_ALIASING.effects[1],
+        ARRAY_MAP_ALIASING.effects[2],
+        ARRAY_MAP_ALIASING.effects[3],
+        AliasingEffectConfig::Create {
+            into: "@returns",
+            value: ValueKind::Primitive,
+            reason: ValueReason::KnownReturnSignature,
+        },
+    ],
+    ..ARRAY_MAP_ALIASING
+};
+
 /// One property of an object shape: a method with a function signature, or a
 /// plain property like `length: Primitive`.
 enum PropDef {
     Method(&'static str, MethodDef),
     Value(&'static str, TypeDef),
 }
-
-use PropDef::{Method, Value};
 
 /// A built-in object shape: shape id plus property table.
 struct ShapeDef {
@@ -487,70 +605,48 @@ const BUILTIN_SHAPE_DEFS: &[ShapeDef] = &[
             Method(
                 "map",
                 MethodDef {
+                    canonical_name: Some("Array.map"),
                     rest_param: Some(Effect::ConditionallyMutate),
                     callee_effect: Effect::ConditionallyMutate,
                     return_type: TypeDef::Object(BUILT_IN_ARRAY_ID),
                     return_value_kind: ValueKind::Mutable,
                     no_alias: true,
                     mutable_only_if_operands_are_mutable: true,
-                    aliasing: Some(&AliasingSignatureConfig {
-                        receiver: "@receiver",
-                        params: &["@callback"],
-                        rest: None,
-                        returns: "@returns",
-                        temporaries: &["@item", "@callbackReturn", "@thisArg"],
-                        effects: &[
-                            // Map creates a new mutable array
-                            AliasingEffectConfig::Create {
-                                into: "@returns",
-                                value: ValueKind::Mutable,
-                                reason: ValueReason::KnownReturnSignature,
-                            },
-                            // The first arg to the callback is an item extracted from the receiver array
-                            AliasingEffectConfig::CreateFrom { from: "@receiver", into: "@item" },
-                            // The undefined this for the callback
-                            AliasingEffectConfig::Create {
-                                into: "@thisArg",
-                                value: ValueKind::Primitive,
-                                reason: ValueReason::KnownReturnSignature,
-                            },
-                            // Calls the callback, returning the result into a temporary
-                            AliasingEffectConfig::Apply {
-                                receiver: "@thisArg",
-                                function: "@callback",
-                                mutates_function: false,
-                                args: &[
-                                    ApplyArgConfig::Place("@item"),
-                                    ApplyArgConfig::Hole,
-                                    ApplyArgConfig::Place("@receiver"),
-                                ],
-                                into: "@callbackReturn",
-                            },
-                            // Captures the result of the callback into the return array
-                            AliasingEffectConfig::Capture {
-                                from: "@callbackReturn",
-                                into: "@returns",
-                            },
-                        ],
-                    }),
+                    aliasing: Some(&ARRAY_MAP_ALIASING),
                     ..MethodDef::DEFAULT
                 },
             ),
             Method(
                 "flatMap",
                 MethodDef {
+                    canonical_name: Some("Array.flatMap"),
                     rest_param: Some(Effect::ConditionallyMutate),
                     callee_effect: Effect::ConditionallyMutate,
                     return_type: TypeDef::Object(BUILT_IN_ARRAY_ID),
                     return_value_kind: ValueKind::Mutable,
                     no_alias: true,
                     mutable_only_if_operands_are_mutable: true,
+                    aliasing: Some(&ARRAY_MAP_ALIASING),
+                    ..MethodDef::DEFAULT
+                },
+            ),
+            Method(
+                "forEach",
+                MethodDef {
+                    canonical_name: Some("Array.forEach"),
+                    rest_param: Some(Effect::ConditionallyMutate),
+                    callee_effect: Effect::ConditionallyMutate,
+                    return_type: TypeDef::Primitive,
+                    return_value_kind: ValueKind::Primitive,
+                    no_alias: true,
+                    aliasing: Some(&ARRAY_FOREACH_ALIASING),
                     ..MethodDef::DEFAULT
                 },
             ),
             Method(
                 "filter",
                 MethodDef {
+                    canonical_name: Some("Array.filter"),
                     rest_param: Some(Effect::ConditionallyMutate),
                     callee_effect: Effect::ConditionallyMutate,
                     return_type: TypeDef::Object(BUILT_IN_ARRAY_ID),
@@ -563,6 +659,7 @@ const BUILTIN_SHAPE_DEFS: &[ShapeDef] = &[
             Method(
                 "every",
                 MethodDef {
+                    canonical_name: Some("Array.every"),
                     rest_param: Some(Effect::ConditionallyMutate),
                     callee_effect: Effect::ConditionallyMutate,
                     return_type: TypeDef::Primitive,
@@ -575,6 +672,7 @@ const BUILTIN_SHAPE_DEFS: &[ShapeDef] = &[
             Method(
                 "some",
                 MethodDef {
+                    canonical_name: Some("Array.some"),
                     rest_param: Some(Effect::ConditionallyMutate),
                     callee_effect: Effect::ConditionallyMutate,
                     return_type: TypeDef::Primitive,
@@ -587,6 +685,7 @@ const BUILTIN_SHAPE_DEFS: &[ShapeDef] = &[
             Method(
                 "find",
                 MethodDef {
+                    canonical_name: Some("Array.find"),
                     rest_param: Some(Effect::ConditionallyMutate),
                     callee_effect: Effect::ConditionallyMutate,
                     return_type: TypeDef::Poly,
@@ -599,6 +698,7 @@ const BUILTIN_SHAPE_DEFS: &[ShapeDef] = &[
             Method(
                 "findIndex",
                 MethodDef {
+                    canonical_name: Some("Array.findIndex"),
                     rest_param: Some(Effect::ConditionallyMutate),
                     callee_effect: Effect::ConditionallyMutate,
                     return_type: TypeDef::Primitive,
@@ -619,6 +719,7 @@ const BUILTIN_SHAPE_DEFS: &[ShapeDef] = &[
             Method(
                 "add",
                 MethodDef {
+                    canonical_name: Some("Set.add"),
                     positional_params: &[Effect::Capture],
                     callee_effect: Effect::Store,
                     return_type: TypeDef::Object(BUILT_IN_SET_ID),
@@ -644,6 +745,7 @@ const BUILTIN_SHAPE_DEFS: &[ShapeDef] = &[
             Method(
                 "clear",
                 MethodDef {
+                    canonical_name: Some("Set.clear"),
                     callee_effect: Effect::Store,
                     return_type: TypeDef::Primitive,
                     return_value_kind: ValueKind::Primitive,
@@ -723,6 +825,7 @@ const BUILTIN_SHAPE_DEFS: &[ShapeDef] = &[
             Method(
                 "forEach",
                 MethodDef {
+                    canonical_name: Some("Set.forEach"),
                     rest_param: Some(Effect::ConditionallyMutate),
                     callee_effect: Effect::ConditionallyMutate,
                     return_type: TypeDef::Primitive,
@@ -787,6 +890,7 @@ const BUILTIN_SHAPE_DEFS: &[ShapeDef] = &[
             Method(
                 "set",
                 MethodDef {
+                    canonical_name: Some("Map.set"),
                     positional_params: &[Effect::Capture, Effect::Capture],
                     callee_effect: Effect::Store,
                     return_type: TypeDef::Object(BUILT_IN_MAP_ID),
@@ -797,6 +901,7 @@ const BUILTIN_SHAPE_DEFS: &[ShapeDef] = &[
             Method(
                 "clear",
                 MethodDef {
+                    canonical_name: Some("Map.clear"),
                     callee_effect: Effect::Store,
                     return_type: TypeDef::Primitive,
                     return_value_kind: ValueKind::Primitive,
@@ -817,6 +922,7 @@ const BUILTIN_SHAPE_DEFS: &[ShapeDef] = &[
             Method(
                 "forEach",
                 MethodDef {
+                    canonical_name: Some("Map.forEach"),
                     rest_param: Some(Effect::ConditionallyMutate),
                     callee_effect: Effect::ConditionallyMutate,
                     return_type: TypeDef::Primitive,
@@ -956,28 +1062,46 @@ const BUILTIN_SHAPE_DEFS: &[ShapeDef] = &[
             Method(
                 "map",
                 MethodDef {
+                    canonical_name: Some("Array.map"),
                     rest_param: Some(Effect::ConditionallyMutate),
                     return_type: TypeDef::Object(BUILT_IN_ARRAY_ID),
                     callee_effect: Effect::ConditionallyMutate,
                     return_value_kind: ValueKind::Mutable,
                     no_alias: true,
+                    aliasing: Some(&ARRAY_MAP_ALIASING),
                     ..MethodDef::DEFAULT
                 },
             ),
             Method(
                 "flatMap",
                 MethodDef {
+                    canonical_name: Some("Array.flatMap"),
                     rest_param: Some(Effect::ConditionallyMutate),
                     return_type: TypeDef::Object(BUILT_IN_ARRAY_ID),
                     callee_effect: Effect::ConditionallyMutate,
                     return_value_kind: ValueKind::Mutable,
                     no_alias: true,
+                    aliasing: Some(&ARRAY_MAP_ALIASING),
+                    ..MethodDef::DEFAULT
+                },
+            ),
+            Method(
+                "forEach",
+                MethodDef {
+                    canonical_name: Some("Array.forEach"),
+                    rest_param: Some(Effect::ConditionallyMutate),
+                    callee_effect: Effect::ConditionallyMutate,
+                    return_type: TypeDef::Primitive,
+                    return_value_kind: ValueKind::Primitive,
+                    no_alias: true,
+                    aliasing: Some(&ARRAY_FOREACH_ALIASING),
                     ..MethodDef::DEFAULT
                 },
             ),
             Method(
                 "filter",
                 MethodDef {
+                    canonical_name: Some("Array.filter"),
                     rest_param: Some(Effect::ConditionallyMutate),
                     return_type: TypeDef::Object(BUILT_IN_ARRAY_ID),
                     callee_effect: Effect::ConditionallyMutate,
@@ -1009,6 +1133,7 @@ const BUILTIN_SHAPE_DEFS: &[ShapeDef] = &[
             Method(
                 "every",
                 MethodDef {
+                    canonical_name: Some("Array.every"),
                     rest_param: Some(Effect::ConditionallyMutate),
                     return_type: TypeDef::Primitive,
                     callee_effect: Effect::ConditionallyMutate,
@@ -1021,6 +1146,7 @@ const BUILTIN_SHAPE_DEFS: &[ShapeDef] = &[
             Method(
                 "some",
                 MethodDef {
+                    canonical_name: Some("Array.some"),
                     rest_param: Some(Effect::ConditionallyMutate),
                     return_type: TypeDef::Primitive,
                     callee_effect: Effect::ConditionallyMutate,
@@ -1033,6 +1159,7 @@ const BUILTIN_SHAPE_DEFS: &[ShapeDef] = &[
             Method(
                 "find",
                 MethodDef {
+                    canonical_name: Some("Array.find"),
                     rest_param: Some(Effect::ConditionallyMutate),
                     return_type: TypeDef::Object(BUILT_IN_MIXED_READONLY_ID),
                     callee_effect: Effect::ConditionallyMutate,
@@ -1045,6 +1172,7 @@ const BUILTIN_SHAPE_DEFS: &[ShapeDef] = &[
             Method(
                 "findIndex",
                 MethodDef {
+                    canonical_name: Some("Array.findIndex"),
                     rest_param: Some(Effect::ConditionallyMutate),
                     return_type: TypeDef::Primitive,
                     callee_effect: Effect::ConditionallyMutate,
@@ -1800,6 +1928,7 @@ fn build_typed_globals(
         let ctor = add_method(
             shapes,
             &MethodDef {
+                canonical_name: Some(name),
                 positional_params: &[Effect::ConditionallyMutateIterator],
                 return_type: TypeDef::Object(*shape_id),
                 return_value_kind: ValueKind::Mutable,

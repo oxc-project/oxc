@@ -1,0 +1,38 @@
+---
+source: crates/oxc_formatter_htmlish/tests/fixtures/mod.rs
+---
+==================== Input ====================
+---
+const a = 1
+---
+<p   class="a">{  a  }</p>
+<script>
+const b=1
+</script>
+
+==================== Output ====================
+------------------
+{ printWidth: 80 }
+------------------
+---
+const a = 1
+---
+
+<p   class="a">{  a  }</p>
+<script>
+const b=1
+</script>
+
+-------------------
+{ printWidth: 100 }
+-------------------
+---
+const a = 1
+---
+
+<p   class="a">{  a  }</p>
+<script>
+const b=1
+</script>
+
+===================== End =====================

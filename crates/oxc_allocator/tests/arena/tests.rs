@@ -1,4 +1,4 @@
-use std::{alloc::Layout, fmt::Debug, mem, ptr};
+use std::{alloc::Layout, fmt::Debug, mem};
 
 use oxc_allocator::arena::Arena;
 use oxc_data_structures::types::implements;
@@ -73,11 +73,12 @@ fn can_iterate_over_allocated_things() {
 fn oom_instead_of_bump_pointer_underflow() {
     let arena = Arena::new();
     let x = arena.alloc(0_u8);
-    let addr = ptr::from_ref(x).addr();
+    let addr = std::ptr::from_ref(x).addr();
 
     // If heap allocations are made in top half of address space, then this test isn't testing what it's meant to,
     // because `alloc_layout` won't cause bump pointer to underflow.
     // Make sure `addr` is lower than the size of `LAYOUT` which we allocate below.
+    #[expect(clippy::print_stderr)]
     if addr >= isize::MAX as usize {
         // Return on error so that we don't panic and the test fails
         eprintln!("bump pointer in top half of memory: {addr:#x} > `isize::MAX`");

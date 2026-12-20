@@ -13,6 +13,7 @@ use crate::{
     utils::{
         is_dropped_statement, statement_span,
         string::{FormatLiteralStringToken, StringLiteralParentKind},
+        suppressed::write_suppressed_content,
     },
     write,
 };
@@ -189,7 +190,28 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, ArenaVec<'a, Direct
             .map_or(last_directive.span.end, |c| c.span.end);
         let need_extra_empty_line = f.source_text().lines_after(check_pos) > 1;
 
-        f.join_nodes_with_hardline().entries(self);
+        let mut join = f.join_nodes_with_hardline();
+        for directive in self {
+            // Decided here like a statement (`write_suppressed_statement`), so a suppressed directive's `;` follows `semi`
+            let content_end = directive.expression.span.end;
+            join.entry(
+                directive.span,
+                &format_with(|f| {
+                    if f.comments().is_node_suppressed(directive.span, || Some(content_end)) {
+                        directive.format_leading_comments(f);
+                        write_suppressed_content(
+                            directive.span,
+                            Some(content_end),
+                            OptionalSemicolon,
+                            f,
+                        );
+                        directive.format_trailing_comments(f);
+                    } else {
+                        directive.fmt(f);
+                    }
+                }),
+            );
+        }
 
         write!(f, if need_extra_empty_line { empty_line() } else { hard_line_break() });
     }
@@ -216,10 +238,11 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, Hashbang<'a>> {
     fn write(&self, f: &mut JsFormatter<'_, 'a>) {
         write!(f, ["#!", text(self.value().as_str().trim_end())]);
 
-        if f.source_text().lines_after(self.span.end) > 1 {
-            write!(f, [empty_line()]);
-        } else {
-            write!(f, [hard_line_break()]);
+        // The line break separates it from what follows; alone, it ends with the code (`onclick="#!a"` stays on its line)
+        match f.source_text().lines_after(self.span.end) {
+            0 => {}
+            1 => write!(f, [hard_line_break()]),
+            _ => write!(f, [empty_line()]),
         }
     }
 }

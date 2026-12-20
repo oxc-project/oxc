@@ -129,7 +129,7 @@ pub fn source_line_at<'a>(
     let raw = f.context().source_text().slice_range(start, end.max(start));
     let line = raw.trim_start_matches(HTML_WHITESPACE);
     let base = start + u32::try_from(raw.len() - line.len()).unwrap_or(0);
-    (base, line.split('\n').next().unwrap_or(line))
+    (base, memchr::memchr(b'\n', line.as_bytes()).map_or(line, |end| &line[..end]))
 }
 
 /// Whether the line, or any prefix wrapping may cut it to, opens a block.

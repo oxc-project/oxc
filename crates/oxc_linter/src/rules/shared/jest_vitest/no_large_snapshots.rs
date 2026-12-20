@@ -1,4 +1,8 @@
 use lazy_regex::Regex;
+use rustc_hash::FxHashMap;
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+
 use oxc_ast::{
     AstKind,
     ast::{Expression, ExpressionStatement, MemberExpression},
@@ -6,9 +10,6 @@ use oxc_ast::{
 use oxc_diagnostics::OxcDiagnostic;
 use oxc_span::{GetSpan, Span};
 use oxc_str::{CompactStr, JSStr};
-use rustc_hash::FxHashMap;
-use schemars::JsonSchema;
-use serde::{Deserialize, Serialize};
 
 use crate::{
     context::LintContext,
@@ -193,7 +194,7 @@ impl NoLargeSnapshotsConfig {
                 }
             }
         } else {
-            for possible_jest_node in iter_possible_jest_call_node(ctx.semantic()) {
+            for possible_jest_node in iter_possible_jest_call_node(ctx) {
                 self.run(&possible_jest_node, ctx);
             }
         }
@@ -301,7 +302,7 @@ impl NoLargeSnapshotsConfig {
     fn get_line_count(span: Span, ctx: &LintContext) -> u32 {
         let start = span.start as usize;
         let end = span.end as usize;
-        ctx.source_text()[start..=end].lines().count() as u32 - 1
+        ctx.source_text()[start..end].lines().count() as u32 - 1
     }
 }
 
@@ -331,7 +332,7 @@ mod test {
 
         use oxc_allocator::Allocator;
         use oxc_ast::AstKind;
-        use oxc_parser::Parser;
+        use oxc_parser::Source;
         use oxc_semantic::SemanticBuilder;
         use oxc_span::SourceType;
 
@@ -342,7 +343,7 @@ mod test {
 
         let allocator = Allocator::default();
         let source = r#"exports["bar\uD800"] = ``; exports["foo"] = ``;"#;
-        let parsed = Parser::new(&allocator, source, SourceType::default()).parse();
+        let parsed = Source::from_str(source, SourceType::default(), &allocator).parse();
         assert!(parsed.diagnostics.is_empty());
         let semantic =
             SemanticBuilder::new_linter().build(allocator.alloc(parsed.program)).semantic;

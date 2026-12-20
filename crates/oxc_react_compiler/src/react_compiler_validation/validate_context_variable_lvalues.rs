@@ -1,16 +1,17 @@
-use rustc_hash::FxHashMap;
-use std::fmt::Display;
-use std::fmt::Formatter;
+use std::fmt::{Display, Formatter};
 
-use oxc_index::IndexSlice;
+use rustc_hash::FxHashMap;
 
 use oxc_diagnostics::{Diagnostics, OxcDiagnostic};
+use oxc_index::IndexSlice;
 
-use crate::diagnostics;
-use crate::react_compiler_hir::environment::Environment;
-use crate::react_compiler_hir::visitors::{each_instruction_value_lvalue, each_pattern_operand};
-use crate::react_compiler_hir::{
-    FunctionId, HirFunction, Identifier, IdentifierId, InstructionValue, Place,
+use crate::{
+    diagnostics,
+    react_compiler_hir::{
+        FunctionId, HirFunction, Identifier, IdentifierId, InstructionValue, Place,
+        environment::Environment,
+        visitors::{each_instruction_value_lvalue, each_pattern_operand},
+    },
 };
 
 /// Variable reference kind: local, context, or destructure.
@@ -102,9 +103,13 @@ fn validate_context_variable_lvalues_impl(
                 InstructionValue::LoadLocal { place, .. } => {
                     visit(identifier_kinds, place, VarRefKind::Local, identifiers, errors)?;
                 }
-                InstructionValue::PostfixUpdate { lvalue, .. }
-                | InstructionValue::PrefixUpdate { lvalue, .. } => {
+                InstructionValue::PostfixUpdateLocal { lvalue, .. }
+                | InstructionValue::PrefixUpdateLocal { lvalue, .. } => {
                     visit(identifier_kinds, lvalue, VarRefKind::Local, identifiers, errors)?;
+                }
+                InstructionValue::PostfixUpdateContext { lvalue, .. }
+                | InstructionValue::PrefixUpdateContext { lvalue, .. } => {
+                    visit(identifier_kinds, lvalue, VarRefKind::Context, identifiers, errors)?;
                 }
                 InstructionValue::Destructure { lvalue, .. } => {
                     for place in each_pattern_operand(&lvalue.pattern) {

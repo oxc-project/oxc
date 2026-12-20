@@ -7,7 +7,10 @@ use crate::{
     best_fitting, format_args,
     formatter::{prelude::*, trivia::FormatTrailingComments},
     parentheses::NeedsParentheses,
-    print::jsx::{FormatChildrenResult, FormatOpeningElement},
+    print::{
+        host_markup, host_raw_text,
+        jsx::{FormatChildrenResult, FormatOpeningElement},
+    },
     utils::{
         jsx::{WrapState, is_meaningful_jsx_text},
         suppressed::FormatSuppressedNode,
@@ -84,7 +87,7 @@ impl<'a> AnyJsxTagWithChildren<'a, '_> {
 
     /// Checks if a JSX Element should be wrapped in parentheses. Returns a [WrapState] which
     /// indicates when the element should be wrapped in parentheses.
-    pub fn get_wrap_state(&self) -> WrapState {
+    pub fn get_wrap_state(&self, f: &JsFormatter<'_, 'a>) -> WrapState {
         let parent = self.parent();
         // Call site has ensures that only non-nested JSX elements are passed.
         debug_assert!(!matches!(parent, AstNodes::JSXElement(_) | AstNodes::JSXFragment(_)));
@@ -95,24 +98,16 @@ impl<'a> AnyJsxTagWithChildren<'a, '_> {
             | AstNodes::JSXExpressionContainer(_)
             | AstNodes::ConditionalExpression(_)
             | AstNodes::ExpressionStatement(_) => WrapState::NoWrap,
-            AstNodes::StaticMemberExpression(member) => {
-                if member.optional {
-                    WrapState::NoWrap
-                } else {
-                    WrapState::WrapOnBreak
-                }
-            }
+            // An embedded expression's root
+            parent if f.context().is_embedded_root(parent) => WrapState::NoWrap,
             // It is a argument of a call expression
             AstNodes::CallExpression(call) if call.is_argument_span(self.span()) => {
                 WrapState::NoWrap
             }
             AstNodes::NewExpression(new) if new.is_argument_span(self.span()) => WrapState::NoWrap,
-            AstNodes::ComputedMemberExpression(member) => {
-                if member.optional {
-                    WrapState::NoWrap
-                } else {
-                    WrapState::WrapOnBreak
-                }
+            // A host's markup that hugs the code around it
+            _ if matches!(self, Self::Element(element) if host_markup::hugs(element, f)) => {
+                WrapState::NoWrap
             }
             // Concise arrow body: `() => <div></div>`
             #[expect(clippy::match_same_arms)]
@@ -130,11 +125,40 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AnyJsxTagWithChildren<'a, '_> {
             if is_suppressed {
                 return FormatSuppressedNode(self.span()).fmt(f);
             }
+            if let Self::Element(element) = self
+                && host_markup::write_hole(element.span.start, f)
+            {
+                return;
+            }
+            // A host's markup children: laid out as an element's, with no tags
+            if let Self::Element(element) = self
+                && host_markup::is_children(element, f)
+            {
+                let children = self.children();
+                FormatJsxChildList::default()
+                    .with_options(JsxChildListLayout::Multiline)
+                    .fmt_children(&children, f)
+                    .fmt_unindented(f);
+                return;
+            }
 
             let format_opening = format_with(|f| self.fmt_opening(f));
             let format_closing = format_with(|f| self.fmt_closing(f));
 
             let layout = self.layout();
+            // A host reading a component's text as written lays out its edges
+            if matches!(layout, ElementLayout::Default)
+                && let Self::Element(element) = self
+                && host_raw_text::write(
+                    element,
+                    &self.children(),
+                    &format_opening,
+                    &format_closing,
+                    f,
+                )
+            {
+                return;
+            }
 
             match layout {
                 ElementLayout::NoChildren => {
@@ -190,7 +214,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AnyJsxTagWithChildren<'a, '_> {
             return write!(f, [format_tag]);
         }
 
-        let wrap = self.get_wrap_state();
+        let wrap = self.get_wrap_state(f);
         match wrap {
             WrapState::NoWrap => {
                 write!(
@@ -203,7 +227,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AnyJsxTagWithChildren<'a, '_> {
                 );
             }
             WrapState::WrapOnBreak => {
-                let should_expand = should_expand(self.parent());
+                let should_expand = should_expand(self.parent(), f);
                 let needs_parentheses = self.needs_parentheses(f);
 
                 let format_inner = format_with(|f| {
@@ -246,7 +270,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AnyJsxTagWithChildren<'a, '_> {
 /// // As JSX attribute:
 /// <Tooltip title={[].map(name => (<Foo>{name}</Foo>))} />;
 /// ```
-pub fn should_expand(parent: &AstNodes<'_, '_>) -> bool {
+pub fn should_expand(parent: &AstNodes<'_, '_>, f: &JsFormatter<'_, '_>) -> bool {
     let maybe_jsx_expression_container = match parent {
         AstNodes::ArrowFunctionExpression(arrow) if arrow.is_expression() => match arrow.parent() {
             AstNodes::CallExpression(call) => call.parent(),
@@ -254,10 +278,10 @@ pub fn should_expand(parent: &AstNodes<'_, '_>) -> bool {
         },
         _ => return false,
     };
-    matches!(
-        maybe_jsx_expression_container.without_chain_expression(),
-        AstNodes::JSXExpressionContainer(_)
-    )
+    // A JSX container, or an embedded expression's root laid out as one
+    f.context()
+        .reads_as_jsx_container(maybe_jsx_expression_container.without_chain_expression())
+        .is_some()
 }
 
 impl<'a, 'b> AnyJsxTagWithChildren<'a, 'b> {

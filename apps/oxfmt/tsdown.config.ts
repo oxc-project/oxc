@@ -21,8 +21,8 @@ export default defineConfig({
     // They are not installed and not needed for us,
     // mark as external to suppress "UNRESOLVED_IMPORT" warnings.
     neverBundle: [
-      // Optional peer dependency; must be installed by the user
-      "vite-plus",
+      // Optional peer dependency in `npm/oxfmt/package.json`; must be installed by the user
+      "vite-plus/config",
       // Optional peer plugins that `prettier-plugin-tailwindcss` tries to dynamic import.
       "@prettier/plugin-oxc",
       "@prettier/plugin-hermes",
@@ -34,8 +34,6 @@ export default defineConfig({
       // prettier-plugin-svelte's peer dependency; must be installed by the user
       "svelte/compiler",
       // prettier-plugin-astro's dependency (native binding); must be installed by the user
-      // NOTE: The plugin depends on `^0.4.0`, but our peer range (`npm/oxfmt/package.json`) also allows `^0.5.0`,
-      // which Astro 7.3.5+ and our tests use. Drop `^0.4.0` once the plugin itself depends on `^0.5.0`.
       "@astrojs/compiler-rs",
     ],
     alwaysBundle: [

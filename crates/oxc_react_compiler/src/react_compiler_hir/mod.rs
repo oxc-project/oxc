@@ -12,23 +12,42 @@ pub mod reactive;
 pub mod type_config;
 pub mod visitors;
 
-use std::fmt;
+use std::{fmt, sync::Arc};
 
-use crate::react_compiler_utils::OrderedMap;
-use crate::react_compiler_utils::ordered_map::{ArenaOrderedMap, ArenaOrderedSet};
+use bitflags::bitflags;
+
+use oxc_allocator::{Allocator, ArenaVec, CloneIn, CloneInOptions};
+use oxc_ast::ast::*;
+use oxc_diagnostics::OxcDiagnostic;
+use oxc_index::define_nonmax_u32_index_type;
+use oxc_str::{Ident, JSStr, Str};
+use oxc_syntax::number::ToJsString;
+
+use crate::{
+    react_compiler_hir::{
+        environment::Environment,
+        object_shape::{
+            BUILT_IN_ARRAY_ID, BUILT_IN_JSX_ID, BUILT_IN_PROPS_ID, BUILT_IN_REF_VALUE_ID,
+            BUILT_IN_USE_OPERATOR_ID, BUILT_IN_USE_REF_ID,
+        },
+        type_config::{ValueKind, ValueReason},
+        visitors::has_matching_instruction,
+    },
+    react_compiler_utils::{
+        OrderedMap,
+        ordered_map::{ArenaOrderedMap, ArenaOrderedSet},
+    },
+};
+
 pub use assert_consistent_identifiers::assert_consistent_identifiers;
 pub use assert_terminal_blocks_exist::{
     assert_terminal_preds_exist, assert_terminal_successors_exist,
 };
 pub use assert_valid_block_nesting::assert_valid_block_nesting;
-pub(crate) use assert_valid_block_nesting::{get_scopes, recursively_traverse_items};
-use oxc_allocator::{Allocator, CloneIn, CloneInSemanticIds, Vec as ArenaVec};
-use oxc_ast::ast::*;
-use oxc_index::define_nonmax_u32_index_type;
-use oxc_str::{Ident, JSStr, Str};
-use oxc_syntax::number::ToJsString;
 pub use raw::RawTypeCategory;
 pub use reactive::*;
+
+pub(crate) use assert_valid_block_nesting::{get_scopes, recursively_traverse_items};
 
 /// Sentinel value for generated/synthetic source locations (a node with no span).
 pub const GENERATED_SOURCE: Option<Span> = None;
@@ -181,6 +200,232 @@ impl std::fmt::Display for FloatValue {
 // Core HIR types
 // =============================================================================
 
+bitflags! {
+    /// Compact bitflags summarizing syntactic/CFG features present in an `HirFunction`,
+    /// computed in a single O(|func|) scan so inapplicable pipeline passes skip in O(1).
+    #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+    pub struct HirFeatures: u32 {
+        const HAS_TRY = 1 << 0;
+        const HAS_MAYBE_THROW = 1 << 1;
+        const HAS_LOOPS = 1 << 2;
+        const HAS_LABELS = 1 << 3;
+        const HAS_MULTI_BLOCK = 1 << 4;
+        const HAS_CONTEXT_VARS = 1 << 5;
+        const HAS_MANUAL_MEMO = 1 << 6;
+        const HAS_START_MEMOIZE = 1 << 7;
+        const HAS_NESTED_FN = 1 << 8;
+        const HAS_FUNC_EXPR = 1 << 9;
+        const HAS_OBJECT_METHOD = 1 << 10;
+        const HAS_METHOD_CALL = 1 << 11;
+        const HAS_CALL = 1 << 12;
+        const HAS_JSX = 1 << 13;
+        const HAS_TAGGED_TEMPLATE = 1 << 14;
+        const HAS_FBT = 1 << 15;
+        const HAS_PHIS = 1 << 16;
+        const HAS_HOOK_NAME = 1 << 17;
+    }
+}
+
+impl HirFeatures {
+    /// Single-pass zero-allocation scan over `body`, `instructions`, `params`, and `context`.
+    pub fn scan(
+        body: &HIR<'_>,
+        instructions: &[Instruction<'_>],
+        params: &[ParamPattern],
+        context: &[Place],
+        identifiers: &oxc_index::IndexSlice<IdentifierId, [Identifier<'_>]>,
+    ) -> Self {
+        let mut bits = Self::empty();
+        if body.blocks.len() > 1 {
+            bits.insert(Self::HAS_MULTI_BLOCK);
+        }
+        if !context.is_empty() {
+            bits.insert(Self::HAS_CONTEXT_VARS);
+        }
+
+        let check_ident_hook_name = |id: IdentifierId, bits: &mut Self| {
+            if !bits.contains(Self::HAS_HOOK_NAME)
+                && let Some(IdentifierName::Named(name)) = &identifiers[id].name
+                && environment::is_hook_name(name.as_str())
+            {
+                bits.insert(Self::HAS_HOOK_NAME);
+            }
+        };
+
+        for param in params {
+            let p = match param {
+                ParamPattern::Place(p) => p,
+                ParamPattern::Spread(s) => &s.place,
+            };
+            check_ident_hook_name(p.identifier, &mut bits);
+        }
+        for place in context {
+            check_ident_hook_name(place.identifier, &mut bits);
+        }
+
+        let is_fbt_tag = |name: &str| {
+            matches!(
+                name,
+                "fbt"
+                    | "fbt:param"
+                    | "fbt:enum"
+                    | "fbt:plural"
+                    | "fbs"
+                    | "fbs:param"
+                    | "fbs:enum"
+                    | "fbs:plural"
+            )
+        };
+
+        for block in body.blocks.values() {
+            if !block.phis.is_empty() {
+                bits.insert(Self::HAS_PHIS);
+            }
+            match &block.terminal {
+                Terminal::Try { .. } => bits.insert(Self::HAS_TRY),
+                Terminal::MaybeThrow { .. } => bits.insert(Self::HAS_MAYBE_THROW),
+                Terminal::For { .. }
+                | Terminal::ForIn { .. }
+                | Terminal::ForOf { .. }
+                | Terminal::While { .. }
+                | Terminal::DoWhile { .. } => bits.insert(Self::HAS_LOOPS),
+                Terminal::Label { .. } => bits.insert(Self::HAS_LABELS),
+                _ => {}
+            }
+            for &instr_id in &block.instructions {
+                let instr = &instructions[instr_id.index()];
+                check_ident_hook_name(instr.lvalue.identifier, &mut bits);
+                match &instr.value {
+                    InstructionValue::DeclareContext { lvalue, .. }
+                    | InstructionValue::StoreContext { lvalue, .. } => {
+                        bits.insert(Self::HAS_CONTEXT_VARS);
+                        check_ident_hook_name(lvalue.place.identifier, &mut bits);
+                    }
+                    InstructionValue::LoadContext { .. }
+                    | InstructionValue::PrefixUpdateContext { .. }
+                    | InstructionValue::PostfixUpdateContext { .. } => {
+                        bits.insert(Self::HAS_CONTEXT_VARS);
+                    }
+                    InstructionValue::StoreLocal { lvalue, .. }
+                    | InstructionValue::DeclareLocal { lvalue, .. } => {
+                        check_ident_hook_name(lvalue.place.identifier, &mut bits);
+                    }
+                    InstructionValue::Destructure { lvalue, .. } => {
+                        for p in visitors::each_pattern_operand(&lvalue.pattern) {
+                            check_ident_hook_name(p.identifier, &mut bits);
+                        }
+                    }
+                    InstructionValue::LoadGlobal { binding, .. } => {
+                        let name = binding.name().as_str();
+                        if name == "useMemo" || name == "useCallback" {
+                            bits.insert(Self::HAS_MANUAL_MEMO);
+                        } else if let NonLocalBinding::ImportSpecifier { imported, .. } = binding
+                            && (imported.as_str() == "useMemo"
+                                || imported.as_str() == "useCallback")
+                        {
+                            bits.insert(Self::HAS_MANUAL_MEMO);
+                        }
+                        if is_fbt_tag(name) {
+                            bits.insert(Self::HAS_FBT);
+                        }
+                        if !bits.contains(Self::HAS_HOOK_NAME) && environment::is_hook_name(name) {
+                            bits.insert(Self::HAS_HOOK_NAME);
+                        }
+                    }
+                    InstructionValue::PropertyLoad {
+                        property: PropertyLiteral::String(prop_name),
+                        ..
+                    } => {
+                        let prop = prop_name.as_str();
+                        if prop == "useMemo" || prop == "useCallback" {
+                            bits.insert(Self::HAS_MANUAL_MEMO);
+                        }
+                        if !bits.contains(Self::HAS_HOOK_NAME) && environment::is_hook_name(prop) {
+                            bits.insert(Self::HAS_HOOK_NAME);
+                        }
+                    }
+                    InstructionValue::StartMemoize { .. } => {
+                        bits.insert(Self::HAS_START_MEMOIZE);
+                    }
+                    InstructionValue::FunctionExpression { .. } => {
+                        bits.insert(Self::HAS_NESTED_FN | Self::HAS_FUNC_EXPR);
+                    }
+                    InstructionValue::ObjectMethod { .. } => {
+                        bits.insert(Self::HAS_NESTED_FN | Self::HAS_OBJECT_METHOD);
+                    }
+                    InstructionValue::CallExpression { .. } => {
+                        bits.insert(Self::HAS_CALL);
+                    }
+                    InstructionValue::MethodCall { .. } => {
+                        bits.insert(Self::HAS_CALL | Self::HAS_METHOD_CALL);
+                    }
+                    InstructionValue::TaggedTemplateExpression { .. } => {
+                        bits.insert(Self::HAS_CALL | Self::HAS_TAGGED_TEMPLATE);
+                    }
+                    InstructionValue::JsxExpression { tag, .. } => {
+                        bits.insert(Self::HAS_JSX);
+                        if let JsxTag::Builtin(tag) = tag
+                            && is_fbt_tag(tag.name.as_str())
+                        {
+                            bits.insert(Self::HAS_FBT);
+                        }
+                    }
+                    InstructionValue::JsxFragment { .. } => {
+                        bits.insert(Self::HAS_JSX);
+                    }
+                    InstructionValue::Primitive { value: PrimitiveValue::String(s), .. }
+                        if s.as_str().is_some_and(is_fbt_tag) =>
+                    {
+                        bits.insert(Self::HAS_FBT);
+                    }
+                    _ => {}
+                }
+            }
+        }
+        bits
+    }
+}
+
+bitflags! {
+    /// Compact bitflags computed once in O(|env.types|) immediately after `infer_types`.
+    #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+    pub struct TypeFeatures: u8 {
+        const HAS_REF_TYPE = 1 << 0;
+        const HAS_SET_STATE_TYPE = 1 << 1;
+        const HAS_EFFECT_HOOK_TYPE = 1 << 2;
+        const HAS_HOOK_OR_USE_TYPE = 1 << 3;
+        const HAS_PROPS_TYPE = 1 << 4;
+    }
+}
+
+impl TypeFeatures {
+    pub fn scan(env: &environment::Environment<'_>) -> Self {
+        let mut bits = Self::empty();
+        for ty in &env.types {
+            if is_use_ref_type(ty) || is_ref_value_type(ty) {
+                bits.insert(Self::HAS_REF_TYPE);
+            }
+            if is_set_state_type(ty) {
+                bits.insert(Self::HAS_SET_STATE_TYPE);
+            }
+            if is_use_effect_hook_type(ty)
+                || is_use_layout_effect_hook_type(ty)
+                || is_use_insertion_effect_hook_type(ty)
+            {
+                bits.insert(Self::HAS_EFFECT_HOOK_TYPE | Self::HAS_HOOK_OR_USE_TYPE);
+            } else if is_use_operator_type(ty)
+                || env.get_hook_kind_for_type(ty).ok().flatten().is_some()
+            {
+                bits.insert(Self::HAS_HOOK_OR_USE_TYPE);
+            }
+            if is_props_type(ty) {
+                bits.insert(Self::HAS_PROPS_TYPE);
+            }
+        }
+        bits
+    }
+}
+
 /// A function lowered to HIR form
 #[derive(Debug)]
 pub struct HirFunction<'a> {
@@ -196,12 +441,21 @@ pub struct HirFunction<'a> {
     pub params: ArenaVec<'a, ParamPattern>,
     pub returns: Place,
     pub context: ArenaVec<'a, Place>,
+    /// Whether this function references a binding in an enclosing function
+    /// outside the compiled-function boundary.
+    pub has_outer_lexical_reference: bool,
     pub body: HIR<'a>,
     pub instructions: ArenaVec<'a, Instruction<'a>>,
     pub generator: bool,
     pub is_async: bool,
+    /// The callback was invoked by a useMemo call during render.
+    pub is_memo_callback: bool,
+    /// Inlining would change the scope of locals captured by a returned closure.
+    pub preserve_memo_callback_scope: bool,
     pub directives: ArenaVec<'a, FunctionDirective<'a>>,
     pub aliasing_effects: Option<ArenaVec<'a, AliasingEffect<'a>>>,
+    /// Compact feature summary populated during lowering and maintained across HIR mutations.
+    pub features: HirFeatures,
 }
 
 impl HirFunction<'_> {
@@ -853,13 +1107,25 @@ pub enum InstructionValue<'a> {
         value: Place,
         span: Option<Span>,
     },
-    PrefixUpdate {
+    PrefixUpdateLocal {
         lvalue: Place,
         operation: UpdateOperator,
         value: Place,
         span: Option<Span>,
     },
-    PostfixUpdate {
+    PrefixUpdateContext {
+        lvalue: Place,
+        operation: UpdateOperator,
+        value: Place,
+        span: Option<Span>,
+    },
+    PostfixUpdateLocal {
+        lvalue: Place,
+        operation: UpdateOperator,
+        value: Place,
+        span: Option<Span>,
+    },
+    PostfixUpdateContext {
         lvalue: Place,
         operation: UpdateOperator,
         value: Place,
@@ -944,8 +1210,10 @@ impl<'a> InstructionValue<'a> {
             | InstructionValue::GetIterator { span, .. }
             | InstructionValue::IteratorNext { span, .. }
             | InstructionValue::NextPropertyOf { span, .. }
-            | InstructionValue::PrefixUpdate { span, .. }
-            | InstructionValue::PostfixUpdate { span, .. }
+            | InstructionValue::PrefixUpdateLocal { span, .. }
+            | InstructionValue::PrefixUpdateContext { span, .. }
+            | InstructionValue::PostfixUpdateLocal { span, .. }
+            | InstructionValue::PostfixUpdateContext { span, .. }
             | InstructionValue::Debugger { span, .. }
             | InstructionValue::TSEnumDeclaration { span, .. }
             | InstructionValue::StartMemoize { span, .. }
@@ -965,6 +1233,7 @@ pub enum PrimitiveValue<'a> {
     Boolean(bool),
     Number(FloatValue),
     String(JSStr<'a>),
+    BigInt { value: Str<'a>, raw: Option<Str<'a>> },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -1324,7 +1593,9 @@ pub enum Type<'a> {
     },
     Poly,
     Phi {
-        operands: Vec<Type<'a>>,
+        /// Shared so resolving a phi whose operands reach the same types along
+        /// many paths builds each of them once.
+        operands: Arc<[Type<'a>]>,
     },
     Property {
         object_type: Box<Type<'a>>,
@@ -1396,8 +1667,12 @@ macro_rules! impl_trivial_clone_in {
         $(impl<'a> CloneIn<'a> for $ty {
             type Cloned = $ty;
             #[inline(always)]
-            fn clone_in_impl(&self, _: CloneInSemanticIds, _: &'a Allocator) -> $ty {
+            fn clone_in_impl(&self, _: &CloneInOptions<'a, '_>, _: &'a Allocator) -> $ty {
                 *self
+            }
+            #[inline(always)]
+            fn clone_in_size(&self, _: &CloneInOptions<'_, '_>) -> usize {
+                0
             }
         })+
     };
@@ -1431,13 +1706,17 @@ impl_trivial_clone_in!(
 
 impl<'a> CloneIn<'a> for ReactiveScopeDependency<'a> {
     type Cloned = ReactiveScopeDependency<'a>;
-    fn clone_in_impl(&self, sem: CloneInSemanticIds, alloc: &'a Allocator) -> Self {
+    fn clone_in_impl(&self, sem: &CloneInOptions<'a, '_>, alloc: &'a Allocator) -> Self {
         ReactiveScopeDependency {
             identifier: self.identifier,
             reactive: self.reactive,
             path: self.path.clone_in_impl(sem, alloc),
             span: self.span,
         }
+    }
+
+    fn clone_in_size(&self, sem: &CloneInOptions<'_, '_>) -> usize {
+        self.path.clone_in_size(sem)
     }
 }
 
@@ -1452,9 +1731,6 @@ pub struct ReactiveScopeEarlyReturn {
 // =============================================================================
 // Aliasing effects (runtime types, from AliasingEffects.ts)
 // =============================================================================
-
-use crate::react_compiler_hir::type_config::ValueKind;
-use crate::react_compiler_hir::type_config::ValueReason;
 
 /// Reason for a mutation, used for generating hints (e.g. rename to "Ref").
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -1548,7 +1824,7 @@ pub struct AliasingSignature<'a> {
 
 impl<'a> CloneIn<'a> for HirFunction<'a> {
     type Cloned = HirFunction<'a>;
-    fn clone_in_impl(&self, sem: CloneInSemanticIds, alloc: &'a Allocator) -> Self {
+    fn clone_in_impl(&self, sem: &CloneInOptions<'a, '_>, alloc: &'a Allocator) -> Self {
         HirFunction {
             span: self.span,
             body_span: self.body_span,
@@ -1560,19 +1836,32 @@ impl<'a> CloneIn<'a> for HirFunction<'a> {
             params: self.params.clone_in_impl(sem, alloc),
             returns: self.returns,
             context: self.context.clone_in_impl(sem, alloc),
+            has_outer_lexical_reference: self.has_outer_lexical_reference,
             body: self.body.clone_in_impl(sem, alloc),
             instructions: self.instructions.clone_in_impl(sem, alloc),
             generator: self.generator,
             is_async: self.is_async,
+            is_memo_callback: self.is_memo_callback,
+            preserve_memo_callback_scope: self.preserve_memo_callback_scope,
             directives: self.directives.clone_in_impl(sem, alloc),
             aliasing_effects: self.aliasing_effects.as_ref().map(|v| v.clone_in_impl(sem, alloc)),
+            features: self.features,
         }
+    }
+
+    fn clone_in_size(&self, sem: &CloneInOptions<'_, '_>) -> usize {
+        self.params.clone_in_size(sem)
+            + self.context.clone_in_size(sem)
+            + self.body.clone_in_size(sem)
+            + self.instructions.clone_in_size(sem)
+            + self.directives.clone_in_size(sem)
+            + self.aliasing_effects.clone_in_size(sem)
     }
 }
 
 impl<'a> CloneIn<'a> for FunctionDirective<'a> {
     type Cloned = FunctionDirective<'a>;
-    fn clone_in_impl(&self, sem: CloneInSemanticIds, alloc: &'a Allocator) -> Self {
+    fn clone_in_impl(&self, sem: &CloneInOptions<'a, '_>, alloc: &'a Allocator) -> Self {
         FunctionDirective {
             raw: self.raw.clone_in_impl(sem, alloc),
             value: self.value.clone_in_impl(sem, alloc),
@@ -1580,22 +1869,31 @@ impl<'a> CloneIn<'a> for FunctionDirective<'a> {
             expression_span: self.expression_span,
         }
     }
+
+    fn clone_in_size(&self, sem: &CloneInOptions<'_, '_>) -> usize {
+        self.raw.clone_in_size(sem) + self.value.clone_in_size(sem)
+    }
 }
 
 impl<'a> CloneIn<'a> for HIR<'a> {
     type Cloned = HIR<'a>;
-    fn clone_in_impl(&self, sem: CloneInSemanticIds, alloc: &'a Allocator) -> Self {
+    fn clone_in_impl(&self, sem: &CloneInOptions<'a, '_>, alloc: &'a Allocator) -> Self {
         let mut blocks = OrderedMap::default();
         for (id, block) in self.blocks.iter() {
             blocks.insert(*id, block.clone_in_impl(sem, alloc));
         }
         HIR { entry: self.entry, blocks }
     }
+
+    // `blocks` is on the heap. Only the blocks' own allocations are in the arena.
+    fn clone_in_size(&self, sem: &CloneInOptions<'_, '_>) -> usize {
+        self.blocks.iter().map(|(_, block)| block.clone_in_size(sem)).sum()
+    }
 }
 
 impl<'a> CloneIn<'a> for BasicBlock<'a> {
     type Cloned = BasicBlock<'a>;
-    fn clone_in_impl(&self, sem: CloneInSemanticIds, alloc: &'a Allocator) -> Self {
+    fn clone_in_impl(&self, sem: &CloneInOptions<'a, '_>, alloc: &'a Allocator) -> Self {
         BasicBlock {
             kind: self.kind,
             id: self.id,
@@ -1605,18 +1903,29 @@ impl<'a> CloneIn<'a> for BasicBlock<'a> {
             phis: self.phis.clone_in_impl(sem, alloc),
         }
     }
+
+    fn clone_in_size(&self, sem: &CloneInOptions<'_, '_>) -> usize {
+        self.instructions.clone_in_size(sem)
+            + self.terminal.clone_in_size(sem)
+            + self.preds.clone_in_size(sem)
+            + self.phis.clone_in_size(sem)
+    }
 }
 
 impl<'a> CloneIn<'a> for Phi<'a> {
     type Cloned = Phi<'a>;
-    fn clone_in_impl(&self, sem: CloneInSemanticIds, alloc: &'a Allocator) -> Self {
+    fn clone_in_impl(&self, sem: &CloneInOptions<'a, '_>, alloc: &'a Allocator) -> Self {
         Phi { place: self.place, operands: self.operands.clone_in_impl(sem, alloc) }
+    }
+
+    fn clone_in_size(&self, sem: &CloneInOptions<'_, '_>) -> usize {
+        self.operands.clone_in_size(sem)
     }
 }
 
 impl<'a> CloneIn<'a> for Terminal<'a> {
     type Cloned = Terminal<'a>;
-    fn clone_in_impl(&self, sem: CloneInSemanticIds, alloc: &'a Allocator) -> Self {
+    fn clone_in_impl(&self, sem: &CloneInOptions<'a, '_>, alloc: &'a Allocator) -> Self {
         match self {
             Terminal::Unreachable { id, span } => Terminal::Unreachable { id: *id, span: *span },
             Terminal::Throw { value, id, span } => {
@@ -1819,11 +2128,38 @@ impl<'a> CloneIn<'a> for Terminal<'a> {
             }
         }
     }
+
+    fn clone_in_size(&self, sem: &CloneInOptions<'_, '_>) -> usize {
+        match self {
+            Terminal::Switch { cases, .. } => cases.clone_in_size(sem),
+            Terminal::Return { effects, .. } | Terminal::MaybeThrow { effects, .. } => {
+                effects.clone_in_size(sem)
+            }
+            Terminal::Unreachable { .. }
+            | Terminal::Throw { .. }
+            | Terminal::Goto { .. }
+            | Terminal::If { .. }
+            | Terminal::Branch { .. }
+            | Terminal::DoWhile { .. }
+            | Terminal::While { .. }
+            | Terminal::For { .. }
+            | Terminal::ForOf { .. }
+            | Terminal::ForIn { .. }
+            | Terminal::Logical { .. }
+            | Terminal::Ternary { .. }
+            | Terminal::Optional { .. }
+            | Terminal::Label { .. }
+            | Terminal::Sequence { .. }
+            | Terminal::Try { .. }
+            | Terminal::Scope { .. }
+            | Terminal::PrunedScope { .. } => 0,
+        }
+    }
 }
 
 impl<'a> CloneIn<'a> for Instruction<'a> {
     type Cloned = Instruction<'a>;
-    fn clone_in_impl(&self, sem: CloneInSemanticIds, alloc: &'a Allocator) -> Self {
+    fn clone_in_impl(&self, sem: &CloneInOptions<'a, '_>, alloc: &'a Allocator) -> Self {
         Instruction {
             id: self.id,
             lvalue: self.lvalue,
@@ -1832,11 +2168,15 @@ impl<'a> CloneIn<'a> for Instruction<'a> {
             effects: self.effects.as_ref().map(|v| v.clone_in_impl(sem, alloc)),
         }
     }
+
+    fn clone_in_size(&self, sem: &CloneInOptions<'_, '_>) -> usize {
+        self.value.clone_in_size(sem) + self.effects.clone_in_size(sem)
+    }
 }
 
 impl<'a> CloneIn<'a> for InstructionValue<'a> {
     type Cloned = InstructionValue<'a>;
-    fn clone_in_impl(&self, sem: CloneInSemanticIds, alloc: &'a Allocator) -> Self {
+    fn clone_in_impl(&self, sem: &CloneInOptions<'a, '_>, alloc: &'a Allocator) -> Self {
         match self {
             // --- Copy-only variants: field-copy ---
             InstructionValue::LoadLocal { place, span } => {
@@ -1981,16 +2321,32 @@ impl<'a> CloneIn<'a> for InstructionValue<'a> {
             InstructionValue::NextPropertyOf { value, span } => {
                 InstructionValue::NextPropertyOf { value: *value, span: *span }
             }
-            InstructionValue::PrefixUpdate { lvalue, operation, value, span } => {
-                InstructionValue::PrefixUpdate {
+            InstructionValue::PrefixUpdateLocal { lvalue, operation, value, span } => {
+                InstructionValue::PrefixUpdateLocal {
                     lvalue: *lvalue,
                     operation: *operation,
                     value: *value,
                     span: *span,
                 }
             }
-            InstructionValue::PostfixUpdate { lvalue, operation, value, span } => {
-                InstructionValue::PostfixUpdate {
+            InstructionValue::PrefixUpdateContext { lvalue, operation, value, span } => {
+                InstructionValue::PrefixUpdateContext {
+                    lvalue: *lvalue,
+                    operation: *operation,
+                    value: *value,
+                    span: *span,
+                }
+            }
+            InstructionValue::PostfixUpdateLocal { lvalue, operation, value, span } => {
+                InstructionValue::PostfixUpdateLocal {
+                    lvalue: *lvalue,
+                    operation: *operation,
+                    value: *value,
+                    span: *span,
+                }
+            }
+            InstructionValue::PostfixUpdateContext { lvalue, operation, value, span } => {
+                InstructionValue::PostfixUpdateContext {
                     lvalue: *lvalue,
                     operation: *operation,
                     value: *value,
@@ -2120,53 +2476,130 @@ impl<'a> CloneIn<'a> for InstructionValue<'a> {
             },
         }
     }
+
+    fn clone_in_size(&self, sem: &CloneInOptions<'_, '_>) -> usize {
+        match self {
+            InstructionValue::Destructure { lvalue, .. } => lvalue.clone_in_size(sem),
+            InstructionValue::NewExpression { args, .. }
+            | InstructionValue::CallExpression { args, .. }
+            | InstructionValue::MethodCall { args, .. } => args.clone_in_size(sem),
+            InstructionValue::JsxExpression { props, children, .. } => {
+                props.clone_in_size(sem) + children.clone_in_size(sem)
+            }
+            InstructionValue::ObjectExpression { properties, .. } => properties.clone_in_size(sem),
+            InstructionValue::ArrayExpression { elements, .. } => elements.clone_in_size(sem),
+            InstructionValue::JsxFragment { children, .. } => children.clone_in_size(sem),
+            InstructionValue::TaggedTemplateExpression { quasis, subexprs, .. }
+            | InstructionValue::TemplateLiteral { quasis, subexprs, .. } => {
+                quasis.clone_in_size(sem) + subexprs.clone_in_size(sem)
+            }
+            InstructionValue::StartMemoize { deps, .. } => deps.clone_in_size(sem),
+            InstructionValue::LoadLocal { .. }
+            | InstructionValue::LoadContext { .. }
+            | InstructionValue::DeclareLocal { .. }
+            | InstructionValue::DeclareContext { .. }
+            | InstructionValue::StoreLocal { .. }
+            | InstructionValue::StoreContext { .. }
+            | InstructionValue::Primitive { .. }
+            | InstructionValue::JSXText { .. }
+            | InstructionValue::BinaryExpression { .. }
+            | InstructionValue::UnaryExpression { .. }
+            | InstructionValue::TypeCastExpression { .. }
+            | InstructionValue::ObjectMethod { .. }
+            | InstructionValue::RegExpLiteral { .. }
+            | InstructionValue::MetaProperty { .. }
+            | InstructionValue::PropertyStore { .. }
+            | InstructionValue::PropertyLoad { .. }
+            | InstructionValue::PropertyDelete { .. }
+            | InstructionValue::ComputedStore { .. }
+            | InstructionValue::ComputedLoad { .. }
+            | InstructionValue::ComputedDelete { .. }
+            | InstructionValue::LoadGlobal { .. }
+            | InstructionValue::StoreGlobal { .. }
+            | InstructionValue::FunctionExpression { .. }
+            | InstructionValue::Await { .. }
+            | InstructionValue::GetIterator { .. }
+            | InstructionValue::IteratorNext { .. }
+            | InstructionValue::NextPropertyOf { .. }
+            | InstructionValue::PrefixUpdateLocal { .. }
+            | InstructionValue::PrefixUpdateContext { .. }
+            | InstructionValue::PostfixUpdateLocal { .. }
+            | InstructionValue::PostfixUpdateContext { .. }
+            | InstructionValue::Debugger { .. }
+            | InstructionValue::FinishMemoize { .. }
+            | InstructionValue::TSEnumDeclaration { .. } => 0,
+        }
+    }
 }
 
 impl<'a> CloneIn<'a> for LValuePattern<'a> {
     type Cloned = LValuePattern<'a>;
-    fn clone_in_impl(&self, sem: CloneInSemanticIds, alloc: &'a Allocator) -> Self {
+    fn clone_in_impl(&self, sem: &CloneInOptions<'a, '_>, alloc: &'a Allocator) -> Self {
         LValuePattern { pattern: self.pattern.clone_in_impl(sem, alloc), kind: self.kind }
+    }
+
+    fn clone_in_size(&self, sem: &CloneInOptions<'_, '_>) -> usize {
+        self.pattern.clone_in_size(sem)
     }
 }
 
 impl<'a> CloneIn<'a> for Pattern<'a> {
     type Cloned = Pattern<'a>;
-    fn clone_in_impl(&self, sem: CloneInSemanticIds, alloc: &'a Allocator) -> Self {
+    fn clone_in_impl(&self, sem: &CloneInOptions<'a, '_>, alloc: &'a Allocator) -> Self {
         match self {
             Pattern::Array(p) => Pattern::Array(p.clone_in_impl(sem, alloc)),
             Pattern::Object(p) => Pattern::Object(p.clone_in_impl(sem, alloc)),
+        }
+    }
+
+    fn clone_in_size(&self, sem: &CloneInOptions<'_, '_>) -> usize {
+        match self {
+            Pattern::Array(p) => p.clone_in_size(sem),
+            Pattern::Object(p) => p.clone_in_size(sem),
         }
     }
 }
 
 impl<'a> CloneIn<'a> for ArrayPattern<'a> {
     type Cloned = ArrayPattern<'a>;
-    fn clone_in_impl(&self, sem: CloneInSemanticIds, alloc: &'a Allocator) -> Self {
+    fn clone_in_impl(&self, sem: &CloneInOptions<'a, '_>, alloc: &'a Allocator) -> Self {
         ArrayPattern { items: self.items.clone_in_impl(sem, alloc), span: self.span }
+    }
+
+    fn clone_in_size(&self, sem: &CloneInOptions<'_, '_>) -> usize {
+        self.items.clone_in_size(sem)
     }
 }
 
 impl<'a> CloneIn<'a> for ObjectPattern<'a> {
     type Cloned = ObjectPattern<'a>;
-    fn clone_in_impl(&self, sem: CloneInSemanticIds, alloc: &'a Allocator) -> Self {
+    fn clone_in_impl(&self, sem: &CloneInOptions<'a, '_>, alloc: &'a Allocator) -> Self {
         ObjectPattern { properties: self.properties.clone_in_impl(sem, alloc), span: self.span }
+    }
+
+    fn clone_in_size(&self, sem: &CloneInOptions<'_, '_>) -> usize {
+        self.properties.clone_in_size(sem)
     }
 }
 
 impl<'a> CloneIn<'a> for ManualMemoDependency<'a> {
     type Cloned = ManualMemoDependency<'a>;
-    fn clone_in_impl(&self, sem: CloneInSemanticIds, alloc: &'a Allocator) -> Self {
+    fn clone_in_impl(&self, sem: &CloneInOptions<'a, '_>, alloc: &'a Allocator) -> Self {
         ManualMemoDependency {
             root: self.root,
             path: self.path.clone_in_impl(sem, alloc),
             span: self.span,
         }
     }
+
+    fn clone_in_size(&self, sem: &CloneInOptions<'_, '_>) -> usize {
+        self.path.clone_in_size(sem)
+    }
 }
 
 impl<'a> CloneIn<'a> for AliasingEffect<'a> {
     type Cloned = AliasingEffect<'a>;
-    fn clone_in_impl(&self, sem: CloneInSemanticIds, alloc: &'a Allocator) -> Self {
+    fn clone_in_impl(&self, sem: &CloneInOptions<'a, '_>, alloc: &'a Allocator) -> Self {
         match self {
             AliasingEffect::Freeze { value, reason } => {
                 AliasingEffect::Freeze { value: *value, reason: *reason }
@@ -2240,11 +2673,34 @@ impl<'a> CloneIn<'a> for AliasingEffect<'a> {
             AliasingEffect::Render { place } => AliasingEffect::Render { place: *place },
         }
     }
+
+    fn clone_in_size(&self, sem: &CloneInOptions<'_, '_>) -> usize {
+        match self {
+            AliasingEffect::Apply { args, .. } => args.clone_in_size(sem),
+            AliasingEffect::CreateFunction { captures, .. } => captures.clone_in_size(sem),
+            AliasingEffect::Freeze { .. }
+            | AliasingEffect::Mutate { .. }
+            | AliasingEffect::MutateConditionally { .. }
+            | AliasingEffect::MutateTransitive { .. }
+            | AliasingEffect::MutateTransitiveConditionally { .. }
+            | AliasingEffect::Capture { .. }
+            | AliasingEffect::Alias { .. }
+            | AliasingEffect::MaybeAlias { .. }
+            | AliasingEffect::Assign { .. }
+            | AliasingEffect::Create { .. }
+            | AliasingEffect::CreateFrom { .. }
+            | AliasingEffect::ImmutableCapture { .. }
+            | AliasingEffect::MutateFrozen { .. }
+            | AliasingEffect::MutateGlobal { .. }
+            | AliasingEffect::Impure { .. }
+            | AliasingEffect::Render { .. } => 0,
+        }
+    }
 }
 
 impl<'a> CloneIn<'a> for AliasingSignature<'a> {
     type Cloned = AliasingSignature<'a>;
-    fn clone_in_impl(&self, sem: CloneInSemanticIds, alloc: &'a Allocator) -> Self {
+    fn clone_in_impl(&self, sem: &CloneInOptions<'a, '_>, alloc: &'a Allocator) -> Self {
         AliasingSignature {
             receiver: self.receiver,
             params: self.params.clone_in_impl(sem, alloc),
@@ -2254,18 +2710,17 @@ impl<'a> CloneIn<'a> for AliasingSignature<'a> {
             temporaries: self.temporaries.clone_in_impl(sem, alloc),
         }
     }
+
+    fn clone_in_size(&self, sem: &CloneInOptions<'_, '_>) -> usize {
+        self.params.clone_in_size(sem)
+            + self.effects.clone_in_size(sem)
+            + self.temporaries.clone_in_size(sem)
+    }
 }
 
 // =============================================================================
 // Type helper functions (ported from HIR.ts)
 // =============================================================================
-
-use crate::react_compiler_hir::object_shape::BUILT_IN_ARRAY_ID;
-use crate::react_compiler_hir::object_shape::BUILT_IN_JSX_ID;
-use crate::react_compiler_hir::object_shape::BUILT_IN_PROPS_ID;
-use crate::react_compiler_hir::object_shape::BUILT_IN_REF_VALUE_ID;
-use crate::react_compiler_hir::object_shape::BUILT_IN_USE_OPERATOR_ID;
-use crate::react_compiler_hir::object_shape::BUILT_IN_USE_REF_ID;
 
 /// Returns true if the type (looked up via identifier) is primitive.
 pub fn is_primitive_type(ty: &Type) -> bool {
@@ -2355,4 +2810,36 @@ pub fn is_plain_object_type(ty: &Type) -> bool {
 /// Returns true if the type is a startTransition function (BuiltInStartTransition).
 pub fn is_start_transition_type(ty: &Type) -> bool {
     matches!(ty, Type::Function { shape_id: Some(id), .. } if *id == object_shape::BUILT_IN_START_TRANSITION_ID)
+}
+
+fn is_hook_or_use_call(value: &InstructionValue, env: &Environment) -> Result<bool, OxcDiagnostic> {
+    let callee = match value {
+        InstructionValue::CallExpression { callee, .. } => callee,
+        InstructionValue::MethodCall { property, .. } => property,
+        _ => return Ok(false),
+    };
+    let ty = &env.types[env.identifiers[callee.identifier].type_];
+    Ok(env.get_hook_kind_for_type(ty)?.is_some() || is_use_operator_type(ty))
+}
+
+// Unlike the TS implementation, include nested callbacks. A cache hit on ids.map(render)
+// would skip a context read inside render even when the IDs are unchanged.
+pub fn contains_hook_or_use<'a>(
+    func: &HirFunction<'a>,
+    env: &Environment<'a>,
+) -> Result<bool, OxcDiagnostic> {
+    has_matching_instruction(func, env, |instr| is_hook_or_use_call(&instr.value, env))
+}
+
+pub fn instruction_contains_hook_or_use(
+    value: &InstructionValue,
+    env: &Environment,
+) -> Result<bool, OxcDiagnostic> {
+    match value {
+        InstructionValue::FunctionExpression { lowered_func, .. }
+        | InstructionValue::ObjectMethod { lowered_func, .. } => {
+            contains_hook_or_use(&env.functions[lowered_func.func], env)
+        }
+        _ => is_hook_or_use_call(value, env),
+    }
 }
