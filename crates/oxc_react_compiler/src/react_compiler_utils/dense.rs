@@ -1229,3 +1229,6 @@ fn for_each_node_dedup<T>(
         }
     }
 }
+
+#[cfg(test)]
+mod tests;
