@@ -67,17 +67,19 @@ impl Builder<'_> {
             .map(|at| &mut parts[at])
         {
             let room = max_comments(part.section).saturating_sub(part.nodes.len() - 1);
-            let ends: Vec<usize> = (0..children.len())
+            let mut ends: Vec<usize> = (0..children.len())
                 .rev()
                 .filter(|&i| !taken[i])
                 .take_while(|&i| is_comment(children[i]))
                 .take(room)
                 .collect();
-            for i in ends {
+            // Spliced in one go, in source order: inserting each at the front is quadratic in the comments
+            ends.reverse();
+            for &i in &ends {
                 taken[i] = true;
-                part.nodes.insert(0, children[i]);
-                part.moved += 1;
             }
+            part.moved += ends.len();
+            part.nodes.splice(0..0, ends.iter().map(|&i| children[i]));
         }
 
         // Each run of parts leaves a hole
