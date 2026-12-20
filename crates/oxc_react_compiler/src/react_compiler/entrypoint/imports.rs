@@ -10,7 +10,7 @@ use rustc_hash::{FxHashMap, FxHashSet};
 
 use oxc_allocator::Allocator;
 use oxc_ast::ast::{ImportDeclarationSpecifier, Program, Statement};
-use oxc_str::{Ident, IdentHashSet, format_ident};
+use oxc_str::{CompactStr, Ident, format_ident};
 
 use crate::diagnostics;
 use crate::scope::ScopeResolver;
@@ -29,11 +29,11 @@ pub struct NonLocalImportSpecifier<'a> {
 }
 
 /// Program-wide UID collision state moved out of [`ProgramContext`] during
-/// `compile_fn` so `Environment` can borrow it immutably with zero cloning while
+/// `compile_fn` so `Environment` can check and update it with zero cloning while
 /// `ProgramContext` remains mutably available for diagnostics.
 #[derive(Default)]
-pub struct UidTable<'a> {
-    pub known_referenced_names: IdentHashSet<'a>,
+pub struct UidTable {
+    pub known_referenced_names: FxHashSet<CompactStr>,
     pub next_counters: FxHashMap<String, u32>,
 }
 
@@ -57,7 +57,7 @@ pub struct ProgramContext<'a> {
     pub memo_cache_name: Option<Ident<'a>>,
 
     // Internal state
-    uid_table: UidTable<'a>,
+    uid_table: UidTable,
     scope_seeded: bool,
     imports: FxHashMap<String, FxHashMap<String, NonLocalImportSpecifier<'a>>>,
 }
@@ -104,7 +104,7 @@ impl<'a> ProgramContext<'a> {
         for symbol_id in scope.symbols() {
             self.uid_table
                 .known_referenced_names
-                .insert(scope.symbol_ident_in(symbol_id, self.allocator));
+                .insert(CompactStr::from(scope.symbol_name(symbol_id)));
         }
     }
 
@@ -133,11 +133,11 @@ impl<'a> ProgramContext<'a> {
                 uid = format_ident!(self.allocator, "{name}_{i}");
                 i += 1;
             }
-            self.uid_table.known_referenced_names.insert(uid);
+            self.uid_table.known_referenced_names.insert(CompactStr::from(uid.as_str()));
             uid
         } else if !self.has_reference(name) {
             let uid = Ident::from_str_in(name, &self.allocator);
-            self.uid_table.known_referenced_names.insert(uid);
+            self.uid_table.known_referenced_names.insert(CompactStr::from(uid.as_str()));
             uid
         } else {
             // Generate unique name with underscore prefix (similar to Babel's generateUid).
@@ -151,7 +151,7 @@ impl<'a> ProgramContext<'a> {
                 uid = format_ident!(self.allocator, "_{base}{i}");
                 i += 1;
             }
-            self.uid_table.known_referenced_names.insert(uid);
+            self.uid_table.known_referenced_names.insert(CompactStr::from(uid.as_str()));
             uid
         }
     }
@@ -169,7 +169,7 @@ impl<'a> ProgramContext<'a> {
             name = format_ident!(self.allocator, "_c{i}");
             i += 1;
         }
-        self.uid_table.known_referenced_names.insert(name);
+        self.uid_table.known_referenced_names.insert(CompactStr::from(name.as_str()));
         self.memo_cache_name = Some(name);
     }
 
@@ -212,24 +212,24 @@ impl<'a> ProgramContext<'a> {
         binding
     }
 
-    /// Register a name as referenced so future uid generation avoids it,
-    /// copying into the program arena only if not already present.
+    /// Register a name as referenced so future uid generation avoids it.
     pub fn add_new_reference_str(&mut self, name: &str) {
         if !self.uid_table.known_referenced_names.contains(name) {
-            self.uid_table.known_referenced_names.insert(Ident::from_str_in(name, &self.allocator));
+            self.uid_table.known_referenced_names.insert(CompactStr::from(name));
         }
     }
 
-    /// Move the UID table out in O(1) so `compile_fn` can borrow it immutably
-    /// while mutating `context.diagnostics`. Must be paired with [`Self::restore_uid_table`].
-    pub(crate) fn take_uid_table(&mut self) -> UidTable<'a> {
+    /// Move the UID table out in O(1) so `compile_fn` can use it in the scratch
+    /// `Environment` while mutating `context.diagnostics`. Must be paired with
+    /// [`Self::put_uid_table`].
+    pub(crate) fn take_uid_table(&mut self) -> UidTable {
         std::mem::take(&mut self.uid_table)
     }
 
     /// Restore the UID table after `compile_fn`, merging any references registered
     /// on `self` while it was checked out as well as any newly generated UIDs and
     /// monotonic counters from `Environment`.
-    pub(crate) fn put_uid_table(&mut self, table: UidTable<'a>) {
+    pub(crate) fn put_uid_table(&mut self, table: UidTable) {
         // Merge any references recorded via `add_new_reference_str` while `table` was checked out.
         let extra = std::mem::take(&mut self.uid_table.known_referenced_names);
         self.uid_table = table;

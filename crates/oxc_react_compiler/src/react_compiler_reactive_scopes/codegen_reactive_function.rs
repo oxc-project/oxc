@@ -79,24 +79,24 @@ const SINGLE_CHILD_FBT_TAGS: &[&str] = &["fbt:param", "fbs:param"];
 /// Top-level entry point: produces an oxc-shaped
 /// [`crate::react_compiler::entrypoint::compile_result::CodegenFunction`] from a
 /// reactive function, building oxc AST directly via [`oxc_ast::builder::AstBuilder`].
-pub fn codegen_function<'a>(
+pub fn codegen_function<'a: 'ir, 'ir>(
     ast: &oxc_ast::builder::AstBuilder<'a>,
-    func: &ReactiveFunction<'a>,
-    env: &mut Environment<'a>,
+    func: &ReactiveFunction<'ir>,
+    env: &mut Environment<'ir>,
     scope: &ScopeResolver<'_>,
-    unique_identifiers: IdentHashSet<'a>,
+    unique_identifiers: IdentHashSet<'ir>,
     fbt_operands: FxHashSet<IdentifierId>,
     opts: &PluginOptions,
 ) -> Result<crate::react_compiler::entrypoint::compile_result::CodegenFunction<'a>, OxcDiagnostic> {
     codegen_function_impl(ast, func, env, scope, unique_identifiers, &fbt_operands, opts)
 }
 
-fn codegen_function_impl<'a>(
+fn codegen_function_impl<'a: 'ir, 'ir>(
     ast: &oxc_ast::builder::AstBuilder<'a>,
-    func: &ReactiveFunction<'a>,
-    env: &mut Environment<'a>,
+    func: &ReactiveFunction<'ir>,
+    env: &mut Environment<'ir>,
     scope: &ScopeResolver<'_>,
-    unique_identifiers: IdentHashSet<'a>,
+    unique_identifiers: IdentHashSet<'ir>,
     fbt_operands: &FxHashSet<IdentifierId>,
     opts: &PluginOptions,
 ) -> Result<crate::react_compiler::entrypoint::compile_result::CodegenFunction<'a>, OxcDiagnostic> {
@@ -152,7 +152,11 @@ fn codegen_function_impl<'a>(
         // const $ = _c(N)
         let use_memo_cache = oxc_ast::ast::Expression::new_call_expression(
             SPAN,
-            oxc_ast::ast::Expression::new_identifier(SPAN, memo_cache_name, ast),
+            oxc_ast::ast::Expression::new_identifier(
+                SPAN,
+                ox_str(ast, memo_cache_name.as_str()),
+                ast,
+            ),
             None,
             [oxc_ast::ast::Argument::from(ox_number(ast, cache_count as f64, SPAN))],
             false,
@@ -189,7 +193,7 @@ fn codegen_function_impl<'a>(
     let id = func.id.map(|name| {
         oxc_ast::ast::BindingIdentifier::new(
             func.id_span.or(func.span).unwrap_or_default(),
-            name,
+            ox_str(ast, name.as_str()),
             ast,
         )
     });
@@ -218,9 +222,9 @@ fn codegen_function_impl<'a>(
 /// `Environment`) into `CodegenFunction`s. Mirrors the `outlined` loop in TS
 /// `codegenFunction`: for each entry build its reactive function, run the same
 /// prune passes + variable renaming, then codegen it with a fresh context.
-fn ox_codegen_outlined<'a>(
+fn ox_codegen_outlined<'a: 'ir, 'ir>(
     ast: &oxc_ast::builder::AstBuilder<'a>,
-    env: &mut Environment<'a>,
+    env: &mut Environment<'ir>,
     scope: &ScopeResolver<'_>,
     fbt_operands: &FxHashSet<IdentifierId>,
     opts: &PluginOptions,
@@ -269,27 +273,27 @@ use oxc_span::SPAN;
 // Temp value tracking. Maps a temporary's declaration to its emitted oxc value.
 // Single-def, single-use unnamed temporaries are stored as `Owned` and moved
 // out in O(1) on read (avoiding O(N^2) `clone_in` on nested JSX/expression
-// trees); multi-use or re-assigned temporaries are arena-allocated as `Shared`
-// and cloned on read. Scoped resets use an undo-log (`temp_trail`) instead of
-// cloning the map.
-enum TempEntry<'a> {
+// trees); multi-use or re-assigned temporaries are scratch-arena-allocated as
+// `Shared` and cloned into the AST arena on read. Scoped resets use an undo-log
+// (`temp_trail`) instead of cloning the map.
+enum TempEntry<'a, 'ir> {
     /// Parameter, self-binding, catch binding, or unnamed destructure binding
     /// with no inlinable value.
     Declared,
     /// Single-def, single-use temporary moved out on its sole read.
     Owned(Option<OxValue<'a>>),
-    /// Potentially multi-use temporary allocated in the AST arena and cloned on read.
-    Shared(&'a OxValue<'a>),
+    /// Potentially multi-use temporary allocated in the scratch arena and cloned on read.
+    Shared(&'ir OxValue<'a>),
 }
 
-impl TempEntry<'_> {
+impl TempEntry<'_, '_> {
     #[inline]
     fn has_value(&self) -> bool {
         !matches!(self, Self::Declared)
     }
 }
 
-type OxcTemporaries<'a> = FxHashMap<DeclarationId, TempEntry<'a>>;
+type OxcTemporaries<'a, 'ir> = FxHashMap<DeclarationId, TempEntry<'a, 'ir>>;
 
 const TEMP_DEF_MASK: u8 = 0b0000_0011;
 const TEMP_USE_SHIFT: u8 = 2;
@@ -769,39 +773,39 @@ impl<'a> OxValue<'a> {
     }
 }
 
-struct OxcContext<'a, 'env> {
+struct OxcContext<'a, 'ir, 'env> {
     ast: oxc_ast::builder::AstBuilder<'a>,
-    env: &'env mut Environment<'a>,
+    env: &'env mut Environment<'ir>,
     scope: &'env ScopeResolver<'env>,
     next_cache_index: u32,
     declarations: FxHashSet<DeclarationId>,
     /// Bindings hoisted out of value blocks for a function-top `let` declaration.
-    hoisted: Vec<Ident<'a>>,
+    hoisted: Vec<Ident<'ir>>,
     /// Remaps hoisted value-block `DeclarationId`s to their fresh function-scoped names.
-    hoisted_names: FxHashMap<DeclarationId, Ident<'a>>,
+    hoisted_names: FxHashMap<DeclarationId, Ident<'ir>>,
     /// Next candidate suffix for `fresh_temp_name(false)` (`tN`).
     next_temp_index: u32,
     /// Next candidate suffix for `fresh_temp_name(true)` (`TN`).
     next_jsx_temp_index: u32,
-    temp: OxcTemporaries<'a>,
+    temp: OxcTemporaries<'a, 'ir>,
     /// Undo log for `temp`, replacing per-block/per-scope/per-closure `cx.temp.clone()`.
-    temp_trail: Vec<(DeclarationId, Option<TempEntry<'a>>)>,
+    temp_trail: Vec<(DeclarationId, Option<TempEntry<'a, 'ir>>)>,
     /// Packed 2-bit def/use counts per `DeclarationId` for `TempEntry::Owned` eligibility.
     temp_def_uses: Vec<u8>,
     object_methods: FxHashMap<IdentifierId, FunctionId>,
-    unique_identifiers: IdentHashSet<'a>,
+    unique_identifiers: IdentHashSet<'ir>,
     fbt_operands: &'env FxHashSet<IdentifierId>,
-    synthesized_names: IdentHashMap<'a, Ident<'a>>,
+    synthesized_names: IdentHashMap<'ir, Ident<'ir>>,
     closure_outline_plan: ClosureOutlinePlan,
     outlined_closures: Vec<crate::react_compiler::entrypoint::compile_result::OutlinedFunction<'a>>,
 }
 
-impl<'a, 'env> OxcContext<'a, 'env> {
+impl<'a, 'ir, 'env> OxcContext<'a, 'ir, 'env> {
     fn new(
         ast: oxc_ast::builder::AstBuilder<'a>,
-        env: &'env mut Environment<'a>,
+        env: &'env mut Environment<'ir>,
         scope: &'env ScopeResolver<'env>,
-        unique_identifiers: IdentHashSet<'a>,
+        unique_identifiers: IdentHashSet<'ir>,
         fbt_operands: &'env FxHashSet<IdentifierId>,
         closure_outline_plan: ClosureOutlinePlan,
         temp_def_uses: Vec<u8>,
@@ -834,7 +838,7 @@ impl<'a, 'env> OxcContext<'a, 'env> {
     }
 
     #[inline]
-    fn set_temp(&mut self, decl_id: DeclarationId, entry: TempEntry<'a>) {
+    fn set_temp(&mut self, decl_id: DeclarationId, entry: TempEntry<'a, 'ir>) {
         let prev = self.temp.insert(decl_id, entry);
         self.temp_trail.push((decl_id, prev));
     }
@@ -848,7 +852,7 @@ impl<'a, 'env> OxcContext<'a, 'env> {
         let entry = if is_single_use {
             TempEntry::Owned(Some(value))
         } else {
-            let shared = &*self.ast.allocator().alloc(value);
+            let shared = &*self.env.allocator.alloc(value);
             TempEntry::Shared(shared)
         };
         self.set_temp(decl_id, entry);
@@ -885,7 +889,7 @@ impl<'a, 'env> OxcContext<'a, 'env> {
         self.declarations.contains(&ident.declaration_id)
     }
 
-    fn synthesize_name(&mut self, name: &str) -> Ident<'a> {
+    fn synthesize_name(&mut self, name: &str) -> Ident<'ir> {
         if let Some(prev) = self.synthesized_names.get(name) {
             return *prev;
         }
@@ -903,7 +907,7 @@ impl<'a, 'env> OxcContext<'a, 'env> {
 
     /// A new `tN` (or `TN` for JSX tags) name not used anywhere in the function,
     /// unlike `synthesize_name`, which returns the same name for the same input.
-    fn fresh_temp_name(&mut self, is_jsx_tag: bool) -> Ident<'a> {
+    fn fresh_temp_name(&mut self, is_jsx_tag: bool) -> Ident<'ir> {
         let (prefix, counter) = if is_jsx_tag {
             ('T', &mut self.next_jsx_temp_index)
         } else {
@@ -983,7 +987,7 @@ fn ox_str<'a>(ast: &oxc_ast::builder::AstBuilder<'a>, s: &str) -> &'a str {
 /// `typeof field` whose value binding was renamed to `field_3`), the matching
 /// references in the clone are renamed in place. The clone preserves the semantic
 /// `reference_id` cells, so renames apply by reference identity.
-fn ox_reemit_ts_type<'a>(cx: &OxcContext<'a, '_>, ty: &oxc::TSType<'_>) -> oxc::TSType<'a> {
+fn ox_reemit_ts_type<'a>(cx: &OxcContext<'a, '_, '_>, ty: &oxc::TSType<'_>) -> oxc::TSType<'a> {
     if cx.env.renames.is_empty() {
         return ty.clone_in_with_semantic_ids(cx.ast.allocator());
     }
@@ -999,7 +1003,7 @@ fn ox_reemit_ts_type<'a>(cx: &OxcContext<'a, '_>, ty: &oxc::TSType<'_>) -> oxc::
 /// applied because, unlike Babel, oxc's semantic renames do not mutate the
 /// preserved source AST in place.
 fn ox_reemit_ts_enum_declaration<'a>(
-    cx: &OxcContext<'a, '_>,
+    cx: &OxcContext<'a, '_, '_>,
     declaration: &oxc::TSEnumDeclaration<'_>,
 ) -> oxc::TSEnumDeclaration<'a> {
     let mut cloned = declaration.clone_in_with_semantic_ids(cx.ast.allocator());
@@ -1049,9 +1053,9 @@ fn ox_cache_index<'a>(
     ))
 }
 
-fn ox_codegen_reactive_function<'a>(
-    cx: &mut OxcContext<'a, '_>,
-    func: &ReactiveFunction<'a>,
+fn ox_codegen_reactive_function<'a: 'ir, 'ir>(
+    cx: &mut OxcContext<'a, 'ir, '_>,
+    func: &ReactiveFunction<'ir>,
 ) -> Result<OxcCompiledFunction<'a>, OxcDiagnostic> {
     // A named function expression declares its private name in its own scope.
     if let Some(place) = &func.self_binding {
@@ -1081,7 +1085,11 @@ fn ox_codegen_reactive_function<'a>(
         for &name in &hoisted {
             declarators.push(oxc_ast::ast::VariableDeclarator::new(
                 SPAN,
-                oxc_ast::ast::BindingPattern::new_binding_identifier(SPAN, name, &cx.ast),
+                oxc_ast::ast::BindingPattern::new_binding_identifier(
+                    SPAN,
+                    ox_str(&cx.ast, name.as_str()),
+                    &cx.ast,
+                ),
                 None,
                 None,
                 false,
@@ -1136,7 +1144,7 @@ fn ox_codegen_reactive_function<'a>(
 }
 
 fn ox_convert_parameters<'a>(
-    cx: &mut OxcContext<'a, '_>,
+    cx: &mut OxcContext<'a, '_, '_>,
     params: &[ParamPattern],
 ) -> Result<oxc_allocator::Box<'a, oxc::FormalParameters<'a>>, OxcDiagnostic> {
     let mut items_vec: oxc_allocator::Vec<'a, oxc::FormalParameter<'a>> =
@@ -1189,7 +1197,7 @@ fn ox_convert_parameters<'a>(
 }
 
 fn ox_binding_for_identifier<'a>(
-    cx: &OxcContext<'a, '_>,
+    cx: &OxcContext<'a, '_, '_>,
     identifier_id: IdentifierId,
     span: Option<Span>,
 ) -> Result<oxc::BindingPattern<'a>, OxcDiagnostic> {
@@ -1198,18 +1206,22 @@ fn ox_binding_for_identifier<'a>(
 }
 
 fn ox_binding_for_identifier_at_span<'a>(
-    cx: &OxcContext<'a, '_>,
+    cx: &OxcContext<'a, '_, '_>,
     identifier_id: IdentifierId,
     span: Span,
 ) -> Result<oxc::BindingPattern<'a>, OxcDiagnostic> {
     let name = ox_identifier_name(cx, identifier_id)?;
-    Ok(oxc_ast::ast::BindingPattern::new_binding_identifier(span, name, &cx.ast))
+    Ok(oxc_ast::ast::BindingPattern::new_binding_identifier(
+        span,
+        ox_str(&cx.ast, name.as_str()),
+        &cx.ast,
+    ))
 }
 
-fn ox_identifier_name<'a>(
-    cx: &OxcContext<'a, '_>,
+fn ox_identifier_name<'ir>(
+    cx: &OxcContext<'_, 'ir, '_>,
     identifier_id: IdentifierId,
-) -> Result<Ident<'a>, OxcDiagnostic> {
+) -> Result<Ident<'ir>, OxcDiagnostic> {
     let ident = &cx.env.identifiers[identifier_id];
     if !cx.hoisted_names.is_empty()
         && let Some(&name) = cx.hoisted_names.get(&ident.declaration_id)
@@ -1231,9 +1243,9 @@ fn ox_identifier_name<'a>(
 // Block codegen (oxc)
 // =============================================================================
 
-fn ox_codegen_block<'a>(
-    cx: &mut OxcContext<'a, '_>,
-    block: &ReactiveBlock<'a>,
+fn ox_codegen_block<'a: 'ir, 'ir>(
+    cx: &mut OxcContext<'a, 'ir, '_>,
+    block: &ReactiveBlock<'ir>,
 ) -> Result<oxc_allocator::Vec<'a, oxc::Statement<'a>>, OxcDiagnostic> {
     let temp_mark = cx.temp_mark();
     let result = ox_codegen_block_no_reset(cx, block);
@@ -1241,9 +1253,9 @@ fn ox_codegen_block<'a>(
     result
 }
 
-fn ox_codegen_instructions<'a>(
-    cx: &mut OxcContext<'a, '_>,
-    instructions: &[ReactiveInstruction<'a>],
+fn ox_codegen_instructions<'a: 'ir, 'ir>(
+    cx: &mut OxcContext<'a, 'ir, '_>,
+    instructions: &[ReactiveInstruction<'ir>],
 ) -> Result<oxc_allocator::Vec<'a, oxc::Statement<'a>>, OxcDiagnostic> {
     let temp_mark = cx.temp_mark();
     let result = ox_codegen_instructions_no_reset(cx, instructions);
@@ -1251,9 +1263,9 @@ fn ox_codegen_instructions<'a>(
     result
 }
 
-fn ox_codegen_instructions_no_reset<'a>(
-    cx: &mut OxcContext<'a, '_>,
-    instructions: &[ReactiveInstruction<'a>],
+fn ox_codegen_instructions_no_reset<'a: 'ir, 'ir>(
+    cx: &mut OxcContext<'a, 'ir, '_>,
+    instructions: &[ReactiveInstruction<'ir>],
 ) -> Result<oxc_allocator::Vec<'a, oxc::Statement<'a>>, OxcDiagnostic> {
     let mut statements: oxc_allocator::Vec<'a, oxc::Statement<'a>> =
         oxc_allocator::ArenaVec::with_capacity_in(instructions.len(), &cx.ast);
@@ -1265,9 +1277,9 @@ fn ox_codegen_instructions_no_reset<'a>(
     Ok(statements)
 }
 
-fn ox_codegen_block_no_reset<'a>(
-    cx: &mut OxcContext<'a, '_>,
-    block: &ReactiveBlock<'a>,
+fn ox_codegen_block_no_reset<'a: 'ir, 'ir>(
+    cx: &mut OxcContext<'a, 'ir, '_>,
+    block: &ReactiveBlock<'ir>,
 ) -> Result<oxc_allocator::Vec<'a, oxc::Statement<'a>>, OxcDiagnostic> {
     let mut statements: oxc_allocator::Vec<'a, oxc::Statement<'a>> =
         oxc_allocator::ArenaVec::new_in(&cx.ast);
@@ -1338,9 +1350,9 @@ fn ox_codegen_block_no_reset<'a>(
     Ok(statements)
 }
 
-fn ox_codegen_block_statement<'a>(
-    cx: &mut OxcContext<'a, '_>,
-    block: &ReactiveBlock<'a>,
+fn ox_codegen_block_statement<'a: 'ir, 'ir>(
+    cx: &mut OxcContext<'a, 'ir, '_>,
+    block: &ReactiveBlock<'ir>,
     source_span: Option<Span>,
 ) -> Result<oxc_allocator::Box<'a, oxc::BlockStatement<'a>>, OxcDiagnostic> {
     let body = ox_codegen_block(cx, block)?;
@@ -1352,11 +1364,11 @@ fn ox_codegen_block_statement<'a>(
 // Reactive scope codegen (memoization) (oxc)
 // =============================================================================
 
-fn ox_codegen_reactive_scope<'a>(
-    cx: &mut OxcContext<'a, '_>,
+fn ox_codegen_reactive_scope<'a: 'ir, 'ir>(
+    cx: &mut OxcContext<'a, 'ir, '_>,
     statements: &mut oxc_allocator::Vec<'a, oxc::Statement<'a>>,
     scope_id: ScopeId,
-    block: &ReactiveBlock<'a>,
+    block: &ReactiveBlock<'ir>,
 ) -> Result<(), OxcDiagnostic> {
     let dep_len = cx.env.scopes[scope_id].dependencies.len();
     let mut dep_indices: SmallVec<[usize; 8]> = (0..dep_len).collect();
@@ -1379,7 +1391,8 @@ fn ox_codegen_reactive_scope<'a>(
 
     let cache_name: &'a str =
         if !dep_indices.is_empty() || !decls.is_empty() || !scope_reassignments.is_empty() {
-            cx.synthesize_name("$").as_str()
+            let name = cx.synthesize_name("$");
+            ox_str(&cx.ast, name.as_str())
         } else {
             ""
         };
@@ -1404,7 +1417,8 @@ fn ox_codegen_reactive_scope<'a>(
         // The scope reassigns the dependency, so read it once before the scope runs:
         // storing it afterwards would key the cache on the scope's output instead.
         let dep_value = if reassigned_declarations.contains(&dep_decl_id) {
-            let name = cx.fresh_temp_name(false).as_str();
+            let temp = cx.fresh_temp_name(false);
+            let name = ox_str(&cx.ast, temp.as_str());
             let binding = oxc_ast::ast::BindingPattern::new_binding_identifier(SPAN, name, &cx.ast);
             let declarator = oxc_ast::ast::VariableDeclarator::new(
                 SPAN,
@@ -1457,7 +1471,7 @@ fn ox_codegen_reactive_scope<'a>(
         if first_output_index.is_none() {
             first_output_index = Some(index);
         }
-        let name = ox_identifier_name(cx, decl.identifier)?.as_str();
+        let name = ox_str(&cx.ast, ox_identifier_name(cx, decl.identifier)?.as_str());
         if !cx.has_declared(decl.identifier) {
             let binding = ox_binding_for_identifier(cx, decl.identifier, None)?;
             let declarator =
@@ -1481,7 +1495,7 @@ fn ox_codegen_reactive_scope<'a>(
         if first_output_index.is_none() {
             first_output_index = Some(index);
         }
-        let name = ox_identifier_name(cx, reassignment_id)?.as_str();
+        let name = ox_str(&cx.ast, ox_identifier_name(cx, reassignment_id)?.as_str());
         cache_loads.push((name, index));
     }
 
@@ -1559,7 +1573,7 @@ fn ox_codegen_reactive_scope<'a>(
             Some(
                 crate::react_compiler_hir::IdentifierName::Named(n)
                 | crate::react_compiler_hir::IdentifierName::Promoted(n),
-            ) => n.as_str(),
+            ) => ox_str(&cx.ast, n.as_str()),
             None => {
                 return Err(
                     diagnostics::invariant_expected_early_return_value_promoted_named_variable(
@@ -1608,9 +1622,9 @@ fn ast_member_target<'a>(
 // Terminal codegen (oxc)
 // =============================================================================
 
-fn ox_codegen_terminal<'a>(
-    cx: &mut OxcContext<'a, '_>,
-    terminal: &ReactiveTerminal<'a>,
+fn ox_codegen_terminal<'a: 'ir, 'ir>(
+    cx: &mut OxcContext<'a, 'ir, '_>,
+    terminal: &ReactiveTerminal<'ir>,
     source_span: Span,
 ) -> Result<Option<oxc::Statement<'a>>, OxcDiagnostic> {
     match terminal {
@@ -1824,10 +1838,10 @@ fn ox_codegen_terminal<'a>(
     }
 }
 
-fn ox_codegen_for_in<'a>(
-    cx: &mut OxcContext<'a, '_>,
-    init: &ReactiveValue<'a>,
-    loop_block: &ReactiveBlock<'a>,
+fn ox_codegen_for_in<'a: 'ir, 'ir>(
+    cx: &mut OxcContext<'a, 'ir, '_>,
+    init: &ReactiveValue<'ir>,
+    loop_block: &ReactiveBlock<'ir>,
     span: Option<Span>,
     loop_block_span: Option<Span>,
     left_span: Option<Span>,
@@ -1869,11 +1883,11 @@ fn ox_codegen_for_in<'a>(
     Ok(Some(oxc_ast::ast::Statement::new_for_in_statement(source_span, left, right, body, &cx.ast)))
 }
 
-fn ox_codegen_for_of<'a>(
-    cx: &mut OxcContext<'a, '_>,
-    init: &ReactiveValue<'a>,
-    test: &ReactiveValue<'a>,
-    loop_block: &ReactiveBlock<'a>,
+fn ox_codegen_for_of<'a: 'ir, 'ir>(
+    cx: &mut OxcContext<'a, 'ir, '_>,
+    init: &ReactiveValue<'ir>,
+    test: &ReactiveValue<'ir>,
+    loop_block: &ReactiveBlock<'ir>,
     span: Option<Span>,
     loop_block_span: Option<Span>,
     left_span: Option<Span>,
@@ -1943,7 +1957,7 @@ fn compact_for_loop_span(left_span: Option<Span>, span: Option<Span>) -> Option<
 }
 
 fn ox_extract_for_in_of_lval<'a>(
-    cx: &mut OxcContext<'a, '_>,
+    cx: &mut OxcContext<'a, '_, '_>,
     instr_value: &InstructionValue,
     context_name: &str,
     lvalue_span: Option<Span>,
@@ -2009,9 +2023,9 @@ fn ox_prepend_expressions<'a>(
     oxc_ast::ast::Expression::new_sequence_expression(span, exprs, ast)
 }
 
-fn ox_codegen_for_init<'a>(
-    cx: &mut OxcContext<'a, '_>,
-    init: &ReactiveValue<'a>,
+fn ox_codegen_for_init<'a: 'ir, 'ir>(
+    cx: &mut OxcContext<'a, 'ir, '_>,
+    init: &ReactiveValue<'ir>,
 ) -> Result<Option<oxc::ForStatementInit<'a>>, OxcDiagnostic> {
     if let ReactiveValue::SequenceExpression { instructions, .. } = init {
         // An omitted initializer is represented by a synthetic `undefined`
@@ -2181,9 +2195,9 @@ fn ox_convert_value_to_expression<'a>(
     }
 }
 
-fn ox_codegen_instruction_nullable<'a>(
-    cx: &mut OxcContext<'a, '_>,
-    instr: &ReactiveInstruction<'a>,
+fn ox_codegen_instruction_nullable<'a: 'ir, 'ir>(
+    cx: &mut OxcContext<'a, 'ir, '_>,
+    instr: &ReactiveInstruction<'ir>,
 ) -> Result<Option<oxc::Statement<'a>>, OxcDiagnostic> {
     if let ReactiveValue::Instruction(ref value) = instr.value {
         match value {
@@ -2241,10 +2255,10 @@ fn ox_codegen_instruction_nullable<'a>(
     if matches!(stmt, oxc::Statement::EmptyStatement(_)) { Ok(None) } else { Ok(Some(stmt)) }
 }
 
-fn ox_codegen_store_or_declare<'a>(
-    cx: &mut OxcContext<'a, '_>,
-    instr: &ReactiveInstruction<'a>,
-    value: &InstructionValue,
+fn ox_codegen_store_or_declare<'a: 'ir, 'ir>(
+    cx: &mut OxcContext<'a, 'ir, '_>,
+    instr: &ReactiveInstruction<'ir>,
+    value: &InstructionValue<'ir>,
 ) -> Result<Option<oxc::Statement<'a>>, OxcDiagnostic> {
     match value {
         InstructionValue::StoreLocal { lvalue, value: val, .. } => {
@@ -2283,11 +2297,11 @@ fn ox_codegen_store_or_declare<'a>(
     }
 }
 
-fn ox_emit_store<'a>(
-    cx: &mut OxcContext<'a, '_>,
-    instr: &ReactiveInstruction<'a>,
+fn ox_emit_store<'a: 'ir, 'ir>(
+    cx: &mut OxcContext<'a, 'ir, '_>,
+    instr: &ReactiveInstruction<'ir>,
     kind: InstructionKind,
-    lvalue: &LvalueRef,
+    lvalue: &LvalueRef<'_>,
     value: Option<oxc::Expression<'a>>,
 ) -> Result<Option<oxc::Statement<'a>>, OxcDiagnostic> {
     match kind {
@@ -2408,7 +2422,7 @@ fn ox_emit_store<'a>(
 
 /// Build `kind id = init;` (or `kind id;` when `init` is `None`).
 fn ox_make_var_decl<'a>(
-    cx: &OxcContext<'a, '_>,
+    cx: &OxcContext<'a, '_, '_>,
     kind: oxc::VariableDeclarationKind,
     id: oxc::BindingPattern<'a>,
     init: Option<oxc::Expression<'a>>,
@@ -2425,9 +2439,9 @@ fn ox_make_var_decl<'a>(
     ))
 }
 
-fn ox_codegen_instruction<'a>(
-    cx: &mut OxcContext<'a, '_>,
-    instr: &ReactiveInstruction<'a>,
+fn ox_codegen_instruction<'a: 'ir, 'ir>(
+    cx: &mut OxcContext<'a, 'ir, '_>,
+    instr: &ReactiveInstruction<'ir>,
     value: OxValue<'a>,
 ) -> Result<oxc::Statement<'a>, OxcDiagnostic> {
     let span = instr.span.unwrap_or_default();
@@ -2475,9 +2489,9 @@ fn ox_codegen_instruction<'a>(
 // Instruction value codegen (oxc)
 // =============================================================================
 
-fn ox_codegen_instruction_value_to_expression<'a>(
-    cx: &mut OxcContext<'a, '_>,
-    instr_value: &ReactiveValue<'a>,
+fn ox_codegen_instruction_value_to_expression<'a: 'ir, 'ir>(
+    cx: &mut OxcContext<'a, 'ir, '_>,
+    instr_value: &ReactiveValue<'ir>,
 ) -> Result<oxc::Expression<'a>, OxcDiagnostic> {
     let value = ox_codegen_instruction_value(cx, instr_value)?;
     Ok(ox_convert_value_to_expression(&cx.ast, value))
@@ -2488,9 +2502,9 @@ fn ox_codegen_instruction_value_to_expression<'a>(
 /// so codegen emits assignment expressions instead of `VariableDeclaration`s.
 /// `Destructure`, `DeclareLocal`, and `DeclareContext` are intentionally left
 /// unhoisted so they continue to hit the value-block Todo diagnostic.
-fn ox_hoist_sequence_declarations<'a>(
-    cx: &mut OxcContext<'a, '_>,
-    instructions: &[ReactiveInstruction<'a>],
+fn ox_hoist_sequence_declarations<'ir>(
+    cx: &mut OxcContext<'_, 'ir, '_>,
+    instructions: &[ReactiveInstruction<'ir>],
     only_promoted: bool,
 ) {
     for instr in instructions {
@@ -2538,9 +2552,9 @@ fn ox_hoist_sequence_declarations<'a>(
     }
 }
 
-fn ox_codegen_instruction_value<'a>(
-    cx: &mut OxcContext<'a, '_>,
-    instr_value: &ReactiveValue<'a>,
+fn ox_codegen_instruction_value<'a: 'ir, 'ir>(
+    cx: &mut OxcContext<'a, 'ir, '_>,
+    instr_value: &ReactiveValue<'ir>,
 ) -> Result<OxValue<'a>, OxcDiagnostic> {
     match instr_value {
         ReactiveValue::Instruction(iv) => ox_codegen_base_instruction_value(cx, iv),
@@ -2633,7 +2647,7 @@ fn ox_unwrap_chain(expr: oxc::Expression<'_>) -> oxc::Expression<'_> {
 /// Re-wrap a call/member expression as an optional-chaining element, mirroring the
 /// Babel reference's `OptionalExpression` arm.
 fn ox_make_optional<'a>(
-    cx: &mut OxcContext<'a, '_>,
+    cx: &mut OxcContext<'a, '_, '_>,
     expr: oxc::Expression<'a>,
     optional: bool,
 ) -> Result<OxValue<'a>, OxcDiagnostic> {
@@ -2716,9 +2730,9 @@ fn ox_make_optional<'a>(
     )))
 }
 
-fn ox_codegen_base_instruction_value<'a>(
-    cx: &mut OxcContext<'a, '_>,
-    iv: &InstructionValue<'a>,
+fn ox_codegen_base_instruction_value<'a: 'ir, 'ir>(
+    cx: &mut OxcContext<'a, 'ir, '_>,
+    iv: &InstructionValue<'ir>,
 ) -> Result<OxValue<'a>, OxcDiagnostic> {
     let span = iv.span().copied().unwrap_or_default();
     match iv {
@@ -2745,9 +2759,13 @@ fn ox_codegen_base_instruction_value<'a>(
             let expr = ox_codegen_place_to_expression(cx, place)?;
             Ok(OxValue::Expression(expr))
         }
-        InstructionValue::LoadGlobal { binding, .. } => Ok(OxValue::Expression(
-            oxc_ast::ast::Expression::new_identifier(span, binding.name(), &cx.ast),
-        )),
+        InstructionValue::LoadGlobal { binding, .. } => {
+            Ok(OxValue::Expression(oxc_ast::ast::Expression::new_identifier(
+                span,
+                ox_str(&cx.ast, binding.name().as_str()),
+                &cx.ast,
+            )))
+        }
         InstructionValue::CallExpression { callee, args, .. } => {
             let callee_expr = ox_codegen_place_to_expression(cx, callee)?;
             let arguments = ox_codegen_arguments(cx, args)?;
@@ -3100,7 +3118,7 @@ fn ox_codegen_base_instruction_value<'a>(
 
 /// Build `obj.prop` / `obj[prop]` member expression from a `PropertyLiteral`.
 fn ox_property_member<'a>(
-    cx: &OxcContext<'a, '_>,
+    cx: &OxcContext<'a, '_, '_>,
     object: oxc::Expression<'a>,
     property: &PropertyLiteral,
     computed: bool,
@@ -3143,7 +3161,7 @@ fn ox_property_member<'a>(
 }
 
 fn ox_template_literal<'a>(
-    cx: &OxcContext<'a, '_>,
+    cx: &OxcContext<'a, '_, '_>,
     quasis: &[crate::react_compiler_hir::TemplateQuasi],
     expressions: oxc_allocator::Vec<'a, oxc::Expression<'a>>,
     span: Span,
@@ -3162,7 +3180,7 @@ fn ox_template_literal<'a>(
 }
 
 fn ox_codegen_arguments<'a>(
-    cx: &mut OxcContext<'a, '_>,
+    cx: &mut OxcContext<'a, '_, '_>,
     args: &[PlaceOrSpread],
 ) -> Result<oxc_allocator::Vec<'a, oxc::Argument<'a>>, OxcDiagnostic> {
     let mut out: oxc_allocator::Vec<'a, oxc::Argument<'a>> =
@@ -3174,7 +3192,7 @@ fn ox_codegen_arguments<'a>(
 }
 
 fn ox_codegen_argument<'a>(
-    cx: &mut OxcContext<'a, '_>,
+    cx: &mut OxcContext<'a, '_, '_>,
     arg: &PlaceOrSpread,
 ) -> Result<oxc::Argument<'a>, OxcDiagnostic> {
     match arg {
@@ -3214,7 +3232,7 @@ fn ox_expression_type_name(expr: &oxc::Expression) -> &'static str {
 // =============================================================================
 
 fn ox_codegen_place_to_expression<'a>(
-    cx: &mut OxcContext<'a, '_>,
+    cx: &mut OxcContext<'a, '_, '_>,
     place: &Place,
 ) -> Result<oxc::Expression<'a>, OxcDiagnostic> {
     let value = ox_codegen_place(cx, place)?;
@@ -3222,7 +3240,7 @@ fn ox_codegen_place_to_expression<'a>(
 }
 
 fn ox_codegen_place<'a>(
-    cx: &mut OxcContext<'a, '_>,
+    cx: &mut OxcContext<'a, '_, '_>,
     place: &Place,
 ) -> Result<OxValue<'a>, OxcDiagnostic> {
     let ident = &cx.env.identifiers[place.identifier];
@@ -3254,7 +3272,7 @@ fn ox_codegen_place<'a>(
 }
 
 fn ox_codegen_lvalue<'a>(
-    cx: &mut OxcContext<'a, '_>,
+    cx: &mut OxcContext<'a, '_, '_>,
     pattern: &LvalueRef,
     fallback_span: Option<Span>,
     context: OxLvalueContext,
@@ -3290,7 +3308,7 @@ enum OxLvalueContext {
 }
 
 fn ox_lvalue_identifier_span(
-    cx: &OxcContext<'_, '_>,
+    cx: &OxcContext<'_, '_, '_>,
     place: &Place,
     fallback_span: Option<Span>,
     context: OxLvalueContext,
@@ -3303,7 +3321,7 @@ fn ox_lvalue_identifier_span(
 }
 
 fn ox_codegen_array_pattern<'a>(
-    cx: &mut OxcContext<'a, '_>,
+    cx: &mut OxcContext<'a, '_, '_>,
     pattern: &ArrayPattern,
     context: OxLvalueContext,
 ) -> Result<oxc::BindingPattern<'a>, OxcDiagnostic> {
@@ -3347,7 +3365,7 @@ fn ox_codegen_array_pattern<'a>(
 }
 
 fn ox_codegen_object_pattern<'a>(
-    cx: &mut OxcContext<'a, '_>,
+    cx: &mut OxcContext<'a, '_, '_>,
     pattern: &ObjectPattern,
     context: OxLvalueContext,
 ) -> Result<oxc::BindingPattern<'a>, OxcDiagnostic> {
@@ -3410,7 +3428,7 @@ fn ox_codegen_object_pattern<'a>(
 
 /// Build an object pattern key.
 fn ox_codegen_object_property_key<'a>(
-    cx: &mut OxcContext<'a, '_>,
+    cx: &mut OxcContext<'a, '_, '_>,
     key: &ObjectPropertyKey,
     span: Span,
 ) -> Result<oxc::PropertyKey<'a>, OxcDiagnostic> {
@@ -3433,7 +3451,7 @@ fn ox_codegen_object_property_key<'a>(
 }
 
 fn ox_codegen_dependency<'a>(
-    cx: &OxcContext<'a, '_>,
+    cx: &OxcContext<'a, '_, '_>,
     dep: &crate::react_compiler_hir::ReactiveScopeDependency,
 ) -> Result<oxc::Expression<'a>, OxcDiagnostic> {
     let name = ox_identifier_name(cx, dep.identifier)?;
@@ -3516,7 +3534,7 @@ fn ox_codegen_dependency<'a>(
 /// `ox_codegen_lvalue` into the corresponding assignment-target tree. Mirrors Babel,
 /// which reuses the same `ArrayPattern`/`ObjectPattern` nodes as assignment LHS.
 fn ox_binding_pattern_to_assignment_target<'a>(
-    cx: &OxcContext<'a, '_>,
+    cx: &OxcContext<'a, '_, '_>,
     pattern: oxc::BindingPattern<'a>,
 ) -> Result<oxc::AssignmentTarget<'a>, OxcDiagnostic> {
     match pattern {
@@ -3564,7 +3582,7 @@ fn ox_binding_pattern_to_assignment_target<'a>(
 /// Convert a `BindingPattern` element into an `AssignmentTargetMaybeDefault`, turning a
 /// nested default (`[x = 1] = arr`) into an `AssignmentTargetWithDefault`.
 fn ox_binding_pattern_to_maybe_default<'a>(
-    cx: &OxcContext<'a, '_>,
+    cx: &OxcContext<'a, '_, '_>,
     pattern: oxc::BindingPattern<'a>,
 ) -> Result<oxc::AssignmentTargetMaybeDefault<'a>, OxcDiagnostic> {
     match pattern {
@@ -3588,7 +3606,7 @@ fn ox_binding_pattern_to_maybe_default<'a>(
 /// Convert an object `BindingProperty` into an `AssignmentTargetProperty`, preserving the
 /// shorthand form (`{a}` / `{a = 1}`) vs the keyed form (`{a: b}` / `{a: b = 1}`).
 fn ox_binding_property_to_assignment_property<'a>(
-    cx: &OxcContext<'a, '_>,
+    cx: &OxcContext<'a, '_, '_>,
     prop: oxc::BindingProperty<'a>,
 ) -> Result<oxc::AssignmentTargetProperty<'a>, OxcDiagnostic> {
     let span = prop.span;
@@ -3627,7 +3645,7 @@ fn ox_binding_property_to_assignment_property<'a>(
 
 /// Convert a binding rest element (`...x`) into an assignment-target rest.
 fn ox_binding_rest_to_assignment_rest<'a>(
-    cx: &OxcContext<'a, '_>,
+    cx: &OxcContext<'a, '_, '_>,
     rest: Option<oxc_allocator::Box<'a, oxc::BindingRestElement<'a>>>,
 ) -> Result<Option<oxc_allocator::Box<'a, oxc::AssignmentTargetRest<'a>>>, OxcDiagnostic> {
     match rest {
@@ -3643,7 +3661,7 @@ fn ox_binding_rest_to_assignment_rest<'a>(
 
 /// Convert an expression to a `SimpleAssignmentTarget` for update expressions.
 fn ox_expression_to_simple_assignment_target<'a>(
-    cx: &OxcContext<'a, '_>,
+    cx: &OxcContext<'a, '_, '_>,
     expr: oxc::Expression<'a>,
 ) -> Result<oxc::SimpleAssignmentTarget<'a>, OxcDiagnostic> {
     match expr {
@@ -3667,11 +3685,11 @@ fn ox_expression_to_simple_assignment_target<'a>(
 // Deferred sub-emitters (later batches): function/object/jsx expression codegen.
 // =============================================================================
 
-fn ox_codegen_function_expression<'a>(
-    cx: &mut OxcContext<'a, '_>,
-    name: &Option<Ident<'a>>,
+fn ox_codegen_function_expression<'a: 'ir, 'ir>(
+    cx: &mut OxcContext<'a, 'ir, '_>,
+    name: &Option<Ident<'ir>>,
     name_span: Option<Span>,
-    name_hint: &Option<Ident<'a>>,
+    name_hint: &Option<Ident<'ir>>,
     lowered_func: &crate::react_compiler_hir::LoweredFunction,
     expr_type: &FunctionExpressionType,
     span: Span,
@@ -3785,10 +3803,10 @@ fn ox_codegen_function_expression<'a>(
 /// Resolve the captured parameter names for a planned closure outline, returning
 /// `None` if codegen-level invariants (inlined temporaries, hoisted value-block
 /// renames, or duplicate names) make outlining unsafe.
-fn ox_resolve_outline_captures<'a>(
-    cx: &OxcContext<'a, '_>,
+fn ox_resolve_outline_captures<'ir>(
+    cx: &OxcContext<'_, 'ir, '_>,
     func_id: FunctionId,
-) -> Option<Vec<Ident<'a>>> {
+) -> Option<Vec<Ident<'ir>>> {
     let capture_ids = cx.closure_outline_plan.get(&func_id)?;
     let mut param_names = Vec::with_capacity(capture_ids.len());
     let mut seen = IdentHashSet::default();
@@ -3810,10 +3828,10 @@ fn ox_resolve_outline_captures<'a>(
 
 /// Allocate a globally unique factory name that does not collide with any
 /// program-wide UID or any identifier used inside the current function.
-fn ox_alloc_outlined_closure_name<'a>(
-    cx: &mut OxcContext<'a, '_>,
+fn ox_alloc_outlined_closure_name<'ir>(
+    cx: &mut OxcContext<'_, 'ir, '_>,
     hint: Option<&str>,
-) -> Ident<'a> {
+) -> Ident<'ir> {
     loop {
         let candidate = cx.env.generate_globally_unique_identifier_name(hint, Some(cx.scope));
         if cx.unique_identifiers.insert(candidate) {
@@ -3824,10 +3842,10 @@ fn ox_alloc_outlined_closure_name<'a>(
 
 /// Emit `function <uid>(<params>) { return <closure_expr>; }` into
 /// `cx.outlined_closures` and return the call expression `<uid>(<params>)`.
-fn ox_emit_outlined_closure_factory<'a>(
-    cx: &mut OxcContext<'a, '_>,
+fn ox_emit_outlined_closure_factory<'a: 'ir, 'ir>(
+    cx: &mut OxcContext<'a, 'ir, '_>,
     func_id: FunctionId,
-    param_names: &[Ident<'a>],
+    param_names: &[Ident<'ir>],
     closure_expr: oxc::Expression<'a>,
     call_span: Span,
 ) -> oxc::Expression<'a> {
@@ -3870,7 +3888,11 @@ fn ox_emit_outlined_closure_factory<'a>(
     );
     let factory_fn = OxcCodegenFunction {
         span: None,
-        id: Some(oxc_ast::ast::BindingIdentifier::new(SPAN, factory_name, &cx.ast)),
+        id: Some(oxc_ast::ast::BindingIdentifier::new(
+            SPAN,
+            ox_str(&cx.ast, factory_name.as_str()),
+            &cx.ast,
+        )),
         params,
         body,
         generator: false,
@@ -3890,8 +3912,8 @@ fn ox_emit_outlined_closure_factory<'a>(
     )
 }
 
-fn ox_maybe_outline_closure_expr<'a>(
-    cx: &mut OxcContext<'a, '_>,
+fn ox_maybe_outline_closure_expr<'a: 'ir, 'ir>(
+    cx: &mut OxcContext<'a, 'ir, '_>,
     func_id: FunctionId,
     closure_expr: oxc::Expression<'a>,
     call_span: Span,
@@ -3903,7 +3925,7 @@ fn ox_maybe_outline_closure_expr<'a>(
 }
 
 fn ox_build_arrow<'a>(
-    cx: &OxcContext<'a, '_>,
+    cx: &OxcContext<'a, '_, '_>,
     params: oxc_allocator::Box<'a, oxc::FormalParameters<'a>>,
     body: oxc::ArrowFunctionBody<'a>,
     is_async: bool,
@@ -3916,9 +3938,9 @@ fn ox_build_arrow<'a>(
 
 /// Run inner-function codegen reusing `cx` and rolling back `cx.temp` via `temp_trail`
 /// (eliminating per-closure `cx.temp.clone()` and `cx.fbt_operands.clone()`).
-fn ox_codegen_inner_function<'a>(
-    cx: &mut OxcContext<'a, '_>,
-    reactive_fn: &ReactiveFunction<'a>,
+fn ox_codegen_inner_function<'a: 'ir, 'ir>(
+    cx: &mut OxcContext<'a, 'ir, '_>,
+    reactive_fn: &ReactiveFunction<'ir>,
 ) -> Result<OxcCompiledFunction<'a>, OxcDiagnostic> {
     let saved_next_cache_index = std::mem::replace(&mut cx.next_cache_index, 0);
     let saved_declarations = std::mem::take(&mut cx.declarations);
@@ -3943,8 +3965,8 @@ fn ox_codegen_inner_function<'a>(
     result
 }
 
-fn ox_codegen_object_expression<'a>(
-    cx: &mut OxcContext<'a, '_>,
+fn ox_codegen_object_expression<'a: 'ir, 'ir>(
+    cx: &mut OxcContext<'a, 'ir, '_>,
     properties: &[ObjectPropertyOrSpread],
     span: Span,
 ) -> Result<OxValue<'a>, OxcDiagnostic> {
@@ -4107,11 +4129,11 @@ struct JsxSourceSpans {
     closing_name: Option<Span>,
 }
 
-fn ox_codegen_jsx_expression<'a>(
-    cx: &mut OxcContext<'a, '_>,
+fn ox_codegen_jsx_expression<'a: 'ir, 'ir>(
+    cx: &mut OxcContext<'a, 'ir, '_>,
     tag: &JsxTag,
     props: &[JsxAttribute],
-    children: &Option<oxc_allocator::Vec<'a, Place>>,
+    children: &Option<oxc_allocator::Vec<'ir, Place>>,
     spans: JsxSourceSpans,
 ) -> Result<OxValue<'a>, OxcDiagnostic> {
     let opening_span = spans.opening.or(spans.element).unwrap_or_default();
@@ -4210,7 +4232,7 @@ fn ox_encode_jsx_text(raw: &str) -> Cow<'_, str> {
 }
 
 fn ox_codegen_jsx_attribute<'a>(
-    cx: &mut OxcContext<'a, '_>,
+    cx: &mut OxcContext<'a, '_, '_>,
     attr: &JsxAttribute,
 ) -> Result<oxc::JSXAttributeItem<'a>, OxcDiagnostic> {
     match attr {
@@ -4271,7 +4293,7 @@ fn ox_codegen_jsx_attribute<'a>(
 }
 
 fn ox_codegen_jsx_element<'a>(
-    cx: &mut OxcContext<'a, '_>,
+    cx: &mut OxcContext<'a, '_, '_>,
     place: &Place,
 ) -> Result<oxc::JSXChild<'a>, OxcDiagnostic> {
     let value = ox_codegen_place(cx, place)?;
@@ -4325,7 +4347,7 @@ fn ox_codegen_jsx_element<'a>(
 }
 
 fn ox_codegen_jsx_fbt_child_element<'a>(
-    cx: &mut OxcContext<'a, '_>,
+    cx: &mut OxcContext<'a, '_, '_>,
     place: &Place,
 ) -> Result<oxc::JSXChild<'a>, OxcDiagnostic> {
     let value = ox_codegen_place(cx, place)?;
@@ -4365,7 +4387,7 @@ fn ox_codegen_jsx_fbt_child_element<'a>(
 /// rewrite a component reference to a lowercase identifier, so reconstruct that distinction here
 /// instead of preserving the expression kind from HIR.
 fn ox_expression_to_jsx_tag<'a>(
-    cx: &OxcContext<'a, '_>,
+    cx: &OxcContext<'a, '_, '_>,
     expr: &oxc::Expression<'a>,
     span: Span,
 ) -> Result<oxc::JSXElementName<'a>, OxcDiagnostic> {
@@ -4407,7 +4429,7 @@ fn ox_expression_to_jsx_tag<'a>(
 /// Convert an oxc member expression into a JSX member expression's
 /// `(object, property)` pair.
 fn ox_convert_member_expression_to_jsx<'a>(
-    cx: &OxcContext<'a, '_>,
+    cx: &OxcContext<'a, '_, '_>,
     expr: &oxc::Expression<'a>,
     span: Span,
 ) -> Result<(oxc::JSXMemberExpressionObject<'a>, oxc::JSXIdentifier<'a>), OxcDiagnostic> {
@@ -4489,7 +4511,7 @@ fn ox_create_hook_guard<'a>(
 /// calls are wrapped in a guarded IIFE:
 /// `(function () { try { $dispatcherGuard(2); return <call>; } finally { $dispatcherGuard(3); } })()`
 fn ox_create_call_expression<'a>(
-    cx: &OxcContext<'a, '_>,
+    cx: &OxcContext<'a, '_, '_>,
     callee: oxc::Expression<'a>,
     arguments: oxc_allocator::ArenaVec<'a, oxc::Argument<'a>>,
     callee_id: IdentifierId,

@@ -23,7 +23,7 @@ use rustc_hash::{FxHashMap, FxHashSet};
 
 use crate::diagnostics::{self, should_panic, with_fallback_label};
 use crate::react_compiler_hir::ReactFunctionType;
-use crate::react_compiler_hir::environment::CompiledEnvironmentTemplate;
+use crate::react_compiler_hir::environment::{CompiledEnvironmentTemplate, CompilerWorkspace};
 use crate::react_compiler_lowering::FunctionNode;
 use crate::scope::ScopeResolver;
 use oxc_allocator::{Allocator, ArenaBox, ArenaVec, CloneIn, GetAddress, GetAllocator};
@@ -1056,13 +1056,15 @@ fn handle_error<'a>(
 ///
 /// Returns `CodegenFunction` on success or the failed attempt's diagnostics.
 /// Debug log entries are accumulated on `context.debug_logs`.
+#[allow(clippy::too_many_arguments)]
 fn try_compile_function<'a, const EMIT: bool>(
     ast: &AstBuilder<'a>,
     source: &CompileSource<'_, 'a>,
     scope: &ScopeResolver<'_>,
     output_mode: CompilerOutputMode,
-    template: &CompiledEnvironmentTemplate<'a>,
+    template: &CompiledEnvironmentTemplate<'_>,
     context: &mut ProgramContext<'a>,
+    workspace: &mut CompilerWorkspace,
 ) -> Result<FunctionCompile<'a>, Diagnostics> {
     // Check for suppressions that affect this function before entering the pipeline.
     if let (Some(start), Some(end)) = (source.fn_start, source.fn_end) {
@@ -1082,6 +1084,7 @@ fn try_compile_function<'a, const EMIT: bool>(
         output_mode,
         template,
         context,
+        workspace,
     )
 }
 
@@ -1138,15 +1141,16 @@ fn outlined_compile_source<'b, 'a>(
 /// generation is represented by one temporary program and one shared semantic build. The small
 /// node forest records where newly outlined functions were inserted so it can be flattened back
 /// into the codegen results after the queue is empty.
-#[allow(clippy::result_large_err)]
+#[allow(clippy::result_large_err, clippy::too_many_arguments)]
 fn compile_outlined_functions<'a, 'b, 'p, 's, const EMIT: bool>(
     ast: &AstBuilder<'a>,
     compiled_fns: &mut [CompiledFunction<'a, 'b, 'p, 's>],
     original_scope: &ScopeResolver<'_>,
     source_type: SourceType,
     output_mode: CompilerOutputMode,
-    template: &CompiledEnvironmentTemplate<'a>,
+    template: &CompiledEnvironmentTemplate<'_>,
     context: &mut ProgramContext<'a>,
+    workspace: &mut CompilerWorkspace,
 ) -> Result<(), CompileResult<'a>> {
     let mut nodes = Vec::new();
     let mut roots = vec![Vec::new(); compiled_fns.len()];
@@ -1209,6 +1213,7 @@ fn compile_outlined_functions<'a, 'b, 'p, 's, const EMIT: bool>(
                 output_mode,
                 template,
                 context,
+                workspace,
                 None,
             ));
         }
@@ -1258,14 +1263,15 @@ fn compile_outlined_functions<'a, 'b, 'p, 's, const EMIT: bool>(
 /// Returns `Ok(Some(codegen_fn))` when the function was compiled and should be applied,
 /// `Ok(None)` when the function was skipped or lint-only,
 /// or `Err(CompileResult)` if a fatal error should short-circuit the program.
-#[allow(clippy::result_large_err)]
+#[allow(clippy::result_large_err, clippy::too_many_arguments)]
 fn process_fn<'a, const EMIT: bool>(
     ast: &AstBuilder<'a>,
     source: &CompileSource<'_, 'a>,
     scope: &ScopeResolver<'_>,
     output_mode: CompilerOutputMode,
-    template: &CompiledEnvironmentTemplate<'a>,
+    template: &CompiledEnvironmentTemplate<'_>,
     context: &mut ProgramContext<'a>,
+    workspace: &mut CompilerWorkspace,
     mut outcomes: Option<&mut Vec<FunctionCompilationOutcome>>,
 ) -> Result<Option<CodegenFunction<'a>>, CompileResult<'a>> {
     let diagnostic_span = Some(source.fn_node.diagnostic_span());
@@ -1325,7 +1331,7 @@ fn process_fn<'a, const EMIT: bool>(
 
     // Attempt compilation
     let compile_result =
-        try_compile_function::<EMIT>(ast, source, scope, output_mode, template, context);
+        try_compile_function::<EMIT>(ast, source, scope, output_mode, template, context, workspace);
 
     match compile_result {
         Err(err) => {
@@ -3869,8 +3875,8 @@ pub fn compile_program<'a, const EMIT: bool>(
     allocator: &'a Allocator,
     semantic: &Semantic<'_>,
     program: &Program<'a>,
-    mut options: PluginOptions,
-    mut outcomes: Option<&mut Vec<FunctionCompilationOutcome>>,
+    options: PluginOptions,
+    outcomes: Option<&mut Vec<FunctionCompilationOutcome>>,
 ) -> CompileResult<'a> {
     // Find all functions to compile in a single semantic pass. When no
     // candidates exist, return immediately with zero heap allocations and no
@@ -3884,14 +3890,45 @@ pub fn compile_program<'a, const EMIT: bool>(
         return CompileResult::Success { output: None, diagnostics: Diagnostics::new() };
     }
 
+    thread_local! {
+        static WORKSPACE: std::cell::RefCell<CompilerWorkspace> =
+            std::cell::RefCell::new(CompilerWorkspace::new());
+    }
+    WORKSPACE.with(|cell| {
+        if let Ok(mut ws) = cell.try_borrow_mut() {
+            compile_program_with_queue::<EMIT>(
+                allocator, semantic, program, options, queue, &mut ws, outcomes,
+            )
+        } else {
+            let mut ws = CompilerWorkspace::new();
+            compile_program_with_queue::<EMIT>(
+                allocator, semantic, program, options, queue, &mut ws, outcomes,
+            )
+        }
+    })
+}
+
+#[allow(clippy::too_many_arguments)]
+fn compile_program_with_queue<'a, const EMIT: bool>(
+    allocator: &'a Allocator,
+    semantic: &Semantic<'_>,
+    program: &Program<'a>,
+    mut options: PluginOptions,
+    queue: Vec<CompileSource<'_, 'a>>,
+    workspace: &mut CompilerWorkspace,
+    mut outcomes: Option<&mut Vec<FunctionCompilationOutcome>>,
+) -> CompileResult<'a> {
     // Compute output mode once, up front
     let output_mode = CompilerOutputMode::from_opts(&options);
 
     // Move `options.environment` out in O(1) so `CompiledEnvironmentTemplate`
     // builds shared registries once per file without cloning `PluginOptions` or
-    // `EnvironmentConfig` per function.
+    // `EnvironmentConfig` per function. Template strings live in a local
+    // scratch allocator so `lint()` writes 0 bytes to the caller's AST arena.
     let env_config = std::mem::take(&mut options.environment);
-    let template = CompiledEnvironmentTemplate::for_file(env_config, allocator, queue.len() >= 4);
+    let template_alloc = Allocator::default();
+    let template =
+        CompiledEnvironmentTemplate::for_file(env_config, &template_alloc, queue.len() >= 4);
     let active_env_config = template.config();
 
     // Don't check for ESLint suppressions if both validations are enabled: the
@@ -3998,6 +4035,7 @@ pub fn compile_program<'a, const EMIT: bool>(
             output_mode,
             &template,
             &mut context,
+            workspace,
             outcomes.as_deref_mut(),
         ) {
             Ok(Some(codegen_fn)) => {
@@ -4024,6 +4062,7 @@ pub fn compile_program<'a, const EMIT: bool>(
         output_mode,
         &template,
         &mut context,
+        workspace,
     ) {
         return fatal_result;
     }
