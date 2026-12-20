@@ -113,6 +113,7 @@ See `crates/<crate_name>/examples/` for the underlying programs.
 
 ### Conventions
 
+- Avoid abbreviating names. For example, use `ReactiveFunctionFeatures` instead of `RfFeatures`.
 - Use `oxc_allocator` for memory management
 - Follow rustfmt config in `.rustfmt.toml`
 - Use `oxc_diagnostics` for errors with source locations
