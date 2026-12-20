@@ -1,19 +1,19 @@
 checker.ts:
   file size: 2922154 # 2.92 MB
-  sys allocs: 836
+  sys allocs: 1092
   sys reallocs: 401
-  sys deallocs: 836
+  sys deallocs: 1092
   sys alloc bytes: 22521576 # 22.52 MB
   sys peak growth: 10980408 # 10.98 MB
-  arena allocs: 74143
+  arena allocs: 73890
   arena reallocs: 6115
-  arena size: 26899184 # 26.90 MB
+  arena size: 26869640 # 26.87 MB
 
 App.tsx:
   file size: 415342 # 415.34 kB
-  sys allocs: 115
+  sys allocs: 116
   sys reallocs: 97
-  sys deallocs: 115
+  sys deallocs: 116
   sys alloc bytes: 3052387 # 3.05 MB
   sys peak growth: 1990414 # 1.99 MB
   arena allocs: 7088
@@ -33,44 +33,44 @@ RadixUIAdoptionSection.jsx:
 
 pdf.mjs:
   file size: 567296 # 567.30 kB
-  sys allocs: 2106
+  sys allocs: 2113
   sys reallocs: 332
-  sys deallocs: 2106
+  sys deallocs: 2113
   sys alloc bytes: 6728224 # 6.73 MB
   sys peak growth: 3971318 # 3.97 MB
-  arena allocs: 16054
+  arena allocs: 16049
   arena reallocs: 1879
   arena size: 5967688 # 5.97 MB
 
 antd.js:
   file size: 6686316 # 6.69 MB
-  sys allocs: 514
+  sys allocs: 541
   sys reallocs: 269
-  sys deallocs: 514
+  sys deallocs: 541
   sys alloc bytes: 42393214 # 42.39 MB
   sys peak growth: 21434374 # 21.43 MB
-  arena allocs: 135508
+  arena allocs: 135484
   arena reallocs: 15959
-  arena size: 50809524 # 50.81 MB
+  arena size: 50806772 # 50.81 MB
 
 binder.ts:
   file size: 193077 # 193.08 kB
-  sys allocs: 168
+  sys allocs: 217
   sys reallocs: 123
-  sys deallocs: 168
+  sys deallocs: 217
   sys alloc bytes: 1395300 # 1.40 MB
   sys peak growth: 711778 # 711.78 kB
-  arena allocs: 4798
+  arena allocs: 4749
   arena reallocs: 464
-  arena size: 1316816 # 1.32 MB
+  arena size: 1311328 # 1.31 MB
 
 kitchen-sink.tsx:
   file size: 732898 # 732.90 kB
-  sys allocs: 558
+  sys allocs: 587
   sys reallocs: 337
-  sys deallocs: 558
+  sys deallocs: 587
   sys alloc bytes: 7074183 # 7.07 MB
   sys peak growth: 4140320 # 4.14 MB
-  arena allocs: 15856
+  arena allocs: 15828
   arena reallocs: 1186
-  arena size: 8068576 # 8.07 MB
+  arena size: 8065440 # 8.07 MB
