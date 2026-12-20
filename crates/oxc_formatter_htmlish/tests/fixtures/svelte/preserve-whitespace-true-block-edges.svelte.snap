@@ -1,0 +1,71 @@
+---
+source: crates/oxc_formatter_htmlish/tests/fixtures/mod.rs
+---
+==================== Input ====================
+<svelte:options preserveWhitespace={true} />
+<p>
+  text
+</p>
+<div> a </div>
+<div> <p>x</p> </div>
+<p>   </p>
+<section>
+  <h2>
+    title
+  </h2>
+</section>
+<ul>
+  {#each items as item} <li> {item} </li> {/each}
+</ul>
+<section>
+  {#if a} <p>y</p> {/if}
+</section>
+
+==================== Output ====================
+------------------
+{ printWidth: 80 }
+------------------
+<svelte:options preserveWhitespace={true} />
+
+<p> text </p>
+<div> a </div>
+<div> <p>x</p> </div>
+<p> </p>
+<section>
+  <h2> title </h2>
+</section>
+<ul>
+  {#each items as item}
+    <li> {item} </li>
+  {/each}
+</ul>
+<section>
+  {#if a}
+    <p>y</p>
+  {/if}
+</section>
+
+-------------------
+{ printWidth: 100 }
+-------------------
+<svelte:options preserveWhitespace={true} />
+
+<p> text </p>
+<div> a </div>
+<div> <p>x</p> </div>
+<p> </p>
+<section>
+  <h2> title </h2>
+</section>
+<ul>
+  {#each items as item}
+    <li> {item} </li>
+  {/each}
+</ul>
+<section>
+  {#if a}
+    <p>y</p>
+  {/if}
+</section>
+
+===================== End =====================

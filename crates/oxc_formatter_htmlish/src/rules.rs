@@ -70,6 +70,9 @@ pub struct DialectRules {
     /// (`clean_nodes`), but inside `pre` / `textarea` (`Facts::keeps_fragment_edges`), under `<svelte:options preserveWhitespace />`,
     /// and under `htmlWhitespaceSensitivity: "strict"`.
     pub fragment_edges_trimmed: bool,
+    /// Svelte under `<svelte:options preserveWhitespace />` or `"strict"`: the compiler keeps every fragment's edges,
+    /// so whitespace at an element's content edge renders as at an inline element's, whatever the element's display.
+    pub fragment_edges_kept: bool,
     /// Svelte: a block in an inline run (`a {#if b}b{/if} c`) separates from its neighbors by a line that may stay a space,
     /// where Angular's always goes on lines of its own.
     pub inline_blocks: bool,
@@ -131,6 +134,7 @@ impl DialectRules {
             block_edges_are_fragment_edges: variant == HtmlishVariant::Svelte,
             root_is_fragment: variant == HtmlishVariant::Svelte,
             fragment_edges_trimmed: variant == HtmlishVariant::Svelte && !keeps_svelte_edges,
+            fragment_edges_kept: variant == HtmlishVariant::Svelte && keeps_svelte_edges,
             pug_templates: variant == HtmlishVariant::Svelte,
             inline_blocks: variant == HtmlishVariant::Svelte,
             svelte_sort_order: match svelte_sort_order {

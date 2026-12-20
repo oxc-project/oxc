@@ -243,7 +243,7 @@ Svelte 5's compiler, the version formatted (Svelte 4, whose compiler keeps the w
    a hidden element or an empty block stays in the fragment, and the whitespace next to it renders as one space.
    The root is a fragment too, in every mode: it renders wherever the component goes, so its edges trim no more than another fragment's (`DialectRules::root_is_fragment`).
 2. Inside `pre` / `textarea` it renders, and in a file under `<svelte:options preserveWhitespace />` (not `={false}`) or `htmlWhitespaceSensitivity: "strict"`,
-   which keep every edge as HTML reads an inline element's.
+   which keep every edge as HTML reads an inline element's (`DialectRules::fragment_edges_kept`).
    The build's `compilerOptions.preserveWhitespace` is not in the file: a project setting it formats with `htmlWhitespaceSensitivity: "strict"`.
    That option tells how CSS shows the whitespace the compiler leaves (any display's, as in HTML), not which the compiler leaves;
    `"strict"` keeping the edges as well stands in for that build setting.

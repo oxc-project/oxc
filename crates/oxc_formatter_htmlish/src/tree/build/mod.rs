@@ -145,10 +145,11 @@ impl Builder<'_> {
             });
         if first.is_none() || only_whitespace {
             let dropped = first.is_some() && self.tree.drops_lone_whitespace(parent);
+            let edges_kept = self.tree.rules.fragment_edges_kept;
             let facts = self.facts(parent);
             facts.has_dangling_spaces = only_whitespace;
             facts.dangling_sensitive =
-                facts.display.edges_sensitive() && !facts.script_like && !dropped;
+                (facts.display.edges_sensitive() || edges_kept) && !facts.script_like && !dropped;
             return;
         }
 

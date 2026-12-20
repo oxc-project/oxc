@@ -1895,7 +1895,7 @@ which Prettier formats as a binding (`[x]` is `a+b`, `a + b` after Prettier). Th
 The children lay out by the print width, as an element's do in HTML, Vue and Angular: a line break at their edges or in a text is whitespace like any other,
 an inline element moves to the next line whole where the text before it fills the line (`Wrong email?⏎<Link …>`),
 and the whitespace at an element's edges goes, which Svelte trims (`clean_nodes`), but in `pre`, `textarea` and `<svelte:head>`'s `title`
-and under `<svelte:options preserveWhitespace />` or `htmlWhitespaceSensitivity: "strict"`, where it stays as written (`DialectRules::fragment_edges_trimmed`).
+and under `<svelte:options preserveWhitespace />` or `htmlWhitespaceSensitivity: "strict"`, where it stays as written (`DialectRules::fragment_edges_trimmed`, `DialectRules::fragment_edges_kept`).
 `prettier-plugin-svelte` keeps the author's line breaks at a content's edges only where it holds more than one node:
 `<div>⏎  Item {item}⏎</div>` keeps them and `<div>⏎  Item⏎</div>` goes on one line, which Svelte renders the same.
 It keeps the whitespace there too, and fills a text past the print width after a `{}` (`…{$organization.name} organization have been paused.` at 85 columns of 80).

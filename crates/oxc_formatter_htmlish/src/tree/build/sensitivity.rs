@@ -180,14 +180,16 @@ impl Builder<'_> {
         if neighbor.is_none() && t.is_block(parent_id) {
             // Svelte reads a block's content edge as its fragment's, wherever the block is, as an element's content edge:
             // none of its whitespace renders in a hidden box (`<svelte:head>`'s), all of it in a pre-like one,
-            // none where the compiler trims it, else as at an inline element's edges (`{#if a}x{/if}` at the root too)
+            // none where the compiler trims it, all of it where it keeps every edge (`preserveWhitespace`),
+            // else as at an inline element's edges (`{#if a}x{/if}` at the root too)
             if t.rules().block_edges_are_fragment_edges {
                 let flow_parent = self.flow_parent(parent_id);
                 let parent = &t[flow_parent];
                 return parent.display != Display::None
                     && (parent.pre_like
                         || (!self.trims_edge(id, flow_item, flow_parent, leading)
-                            && self.display_of(flow_item).sides_sensitive()));
+                            && (self.display_of(flow_item).sides_sensitive()
+                                || t.rules.fragment_edges_kept)));
             }
             let block = &t[parent_id];
             return if leading { block.leading_sensitive } else { block.trailing_sensitive };
@@ -230,6 +232,7 @@ impl Builder<'_> {
             !(t.element(id).is_some_and(is_pre_like)
                 || parent.script_like
                 || !(parent.display.edges_sensitive()
+                    || t.rules.fragment_edges_kept
                     // Unless whitespace is ignored (comments are blocks then)
                     || (self.display_of(id).sides_sensitive() && parent.glued_comments)))
         };
