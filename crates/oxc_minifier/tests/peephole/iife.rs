@@ -755,6 +755,48 @@ fn merge_iife_locals_in_the_same_pass() {
 }
 
 #[test]
+fn reuse_iife_argument_expressions() {
+    for callee in ["(a => a*a)", "(function(a) { return a*a })"] {
+        for (argument, expected) in [
+            ("this", "this*this"),
+            ("(log(), x)", "log(), x*x"),
+            ("(first(), last(), x)", "first(), last(), x*x"),
+            ("(log(), this)", "log(), this*this"),
+            ("x = read()", "(x = read())*x"),
+            ("(log(), x = read())", "log(), (x = read())*x"),
+        ] {
+            test(
+                &format!("function f(x) {{ return {callee}({argument}) }}"),
+                &format!("function f(x) {{ return {expected} }}"),
+            );
+        }
+    }
+    test(
+        "function f(x) { return (a => a + a)(x = read()) }",
+        "function f(x) { return (x = read()) + x }",
+    );
+    for source in [
+        "function f(x) { return (a => a*a)(x.key = read()) }",
+        "function f(x) { return (a => a*a)((log(), x.key)) }",
+        "function f() { return (a => a*a)((log(), unknown)) }",
+        "function f() { return (a => a*a)(unknown = read()) }",
+        "function f(x) { return (a => (run(), a*a))(x = read()) }",
+        "function f(x) { return (a => a + a.key)(x = read()) }",
+        "function f(x) { return (a => a*a)((log(), x++)) }",
+        "function f(x) { return (a => a*a)(x += read()) }",
+        "function f(x) { return (a => a*a)((log(), read())) }",
+        "function f(longParameter) { return (a => a*a)(longParameter = read()) }",
+    ] {
+        test_same(source);
+    }
+    test_same_options_source_type(
+        "function f(x) { with (obj) return (a => a*a)(x = read()) }",
+        SourceType::script(),
+        &default_options(),
+    );
+}
+
+#[test]
 fn reuse_multiple_iife_arguments() {
     for call in
         ["(a => a * a)(x, 0)", "((a, b) => a * a)(x)", "(function(a, b) { return a * a })(x, 0)"]
