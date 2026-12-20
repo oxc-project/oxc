@@ -14,9 +14,7 @@ fn main() {
     match task {
         "schema-json" => {
             let root = project_root::get_project_root().expect("project root");
-            json_schema::write_schema_json(
-                root.join("npm/oxlint/configuration_schema.json").to_str().expect("valid path"),
-            );
+            json_schema::write_schema_json(&root.join("npm/oxlint/configuration_schema.json"));
         }
         "schema-markdown" => json_schema::print_schema_markdown(),
         "schema-markdown-lsp" => json_schema::print_schema_markdown_lsp(),

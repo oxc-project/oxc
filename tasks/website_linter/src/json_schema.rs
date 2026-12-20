@@ -1,20 +1,20 @@
-use std::fs;
+use std::{fs, path::Path};
 
 use oxc_linter::Oxlintrc;
 use oxlint::lsp::options::LintOptions;
 use schemars::schema_for;
 use website_common::{Renderer, generate_schema_json};
 
-pub fn write_schema_json(path: &str) {
-    let json = generate_schema_json::<Oxlintrc>();
-    fs::write(path, format!("{json}\n")).expect("failed to write schema JSON");
+pub fn write_schema_json(path: &Path) {
+    let mut json = generate_schema_json::<Oxlintrc>();
+    json.push('\n');
+    fs::write(path, json).expect("failed to write schema JSON");
 }
 
 #[test]
 #[expect(clippy::disallowed_methods)]
 fn test_schema_json() {
     use project_root::get_project_root;
-    use std::fs;
 
     let path = get_project_root().unwrap().join("npm/oxlint/configuration_schema.json");
     let json = generate_schema_json::<Oxlintrc>();
