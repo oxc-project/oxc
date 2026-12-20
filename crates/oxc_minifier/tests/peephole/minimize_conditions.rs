@@ -1,4 +1,9 @@
-use crate::{test, test_same, test_same_smallest, test_smallest, test_target, test_target_same};
+use oxc_span::SourceType;
+
+use crate::{
+    default_options, test, test_options_source_type, test_same, test_same_options_source_type,
+    test_same_smallest, test_smallest, test_target, test_target_same,
+};
 
 /** Check that removing blocks with 1 child works */
 #[test]
@@ -1360,6 +1365,30 @@ fn test_fold_is_null_or_undefined() {
         "v = _foo === 1 || (_foo = foo) == null",
     );
     test_same("v = (_foo = foo) === void 0 || bar === null");
+}
+
+#[test]
+fn test_fold_identical_logical_operands() {
+    test(
+        "function f(x) { return [x && x, x || x, x ?? x, ++x] }",
+        "function f(x) { return [x, x, x, ++x] }",
+    );
+    test("import { x } from 'mod'; use(x ?? x)", "import { x } from 'mod'; use(x)");
+    test("function f(x) { return delete (x || x) }", "function f(x) { return !0 }");
+    test_options_source_type(
+        "function f(eval, code) { return (eval && eval)(code) }",
+        "function f(eval, code) { return (0, eval)(code) }",
+        SourceType::script(),
+        &default_options(),
+    );
+    test_same("function f(x, y) { return [x && y, x.key || x.key, x() ?? x()] }");
+    test_same("use(unknown && unknown, unknown || unknown, unknown ?? unknown)");
+    test_same_options_source_type(
+        "function f(x) { with (obj) return x && x }",
+        SourceType::script(),
+        &default_options(),
+    );
+    test_same_options_source_type("var x; use(x || x)", SourceType::script(), &default_options());
 }
 
 #[test]

@@ -10,6 +10,17 @@ use super::PeepholeOptimizations;
 impl<'a> PeepholeOptimizations {
     pub fn minimize_logical_expression(expr: &mut Expression<'a>, ctx: &mut TraverseCtx<'a>) {
         let Expression::LogicalExpression(e) = expr else { return };
+        // `x && x`, `x || x` and `x ?? x` all return the first value when
+        // reading the binding again cannot run user code.
+        if let (Expression::Identifier(left), Expression::Identifier(right)) = (&e.left, &e.right)
+            && left.name == right.name
+            && let Some(binding) = Self::collapsible_local(left, ctx)
+            && ctx.scoping().get_reference(right.reference_id()).symbol_id() == Some(binding)
+        {
+            let value = Self::preserve_indirect_access_if_needed(e.span, e.left.take_in(ctx), ctx);
+            ctx.replace_expression(expr, value);
+            return;
+        }
         if let Some(changed) = Self::try_compress_is_null_or_undefined(e, ctx) {
             ctx.replace_expression(expr, changed);
         }
