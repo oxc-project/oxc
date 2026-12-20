@@ -223,6 +223,9 @@ fn test_fold_try_statement() {
     test("try {} finally { let x = foo() }", "{ let x = foo() }");
     test("try {} catch (e) { foo() } finally { let x = bar() }", "{ let x = bar();}");
     test("try {} catch (e) { } finally {}", "");
+    test("try { foo() } finally {}", "foo()");
+    test("try { let x = foo() } finally {}", "{ let x = foo() }");
+    test("try { throw err } finally { 0 }", "throw err");
     test("try { foo() } catch (e) { bar() } finally {}", "try { foo() } catch { bar() }");
     test_same("try { foo() } catch { bar() } finally { baz() }");
 
