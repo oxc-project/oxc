@@ -102,30 +102,56 @@ impl<'a> PeepholeOptimizations {
     pub(super) fn unwrap_iife_with_local(expr: &mut Expression<'a>, ctx: &mut TraverseCtx<'a>) {
         let Expression::CallExpression(call) = expr else { return };
         let call = &mut **call;
-        let Expression::FunctionExpression(function) = &mut call.callee else { return };
-        let function = &mut **function;
         let [argument] = call.arguments.as_mut_slice() else { return };
+        let (scope_id, params, mut body) = match &mut call.callee {
+            Expression::FunctionExpression(function)
+                if !function.r#async && !function.generator =>
+            {
+                let function = &mut **function;
+                let scope_id = function.scope_id();
+                let Some(block) = function.body.as_deref_mut() else { return };
+                if !Self::is_iife_name_unused(function.id.as_ref(), ctx) {
+                    return;
+                }
+                (scope_id, &function.params, IifeCalleeBody::Function(block))
+            }
+            Expression::ArrowFunctionExpression(arrow)
+                if !arrow.r#async && matches!(argument, Argument::Identifier(_)) =>
+            {
+                let arrow = &mut **arrow;
+                let scope_id = arrow.scope_id();
+                let result = match &mut arrow.body {
+                    ArrowFunctionBody::FunctionBody(block) => {
+                        let Some((result, None)) = Self::iife_block_expression(block) else {
+                            return;
+                        };
+                        result
+                    }
+                    body => body.to_expression_mut(),
+                };
+                (scope_id, &arrow.params, IifeCalleeBody::Arrow(result))
+            }
+            _ => return,
+        };
         if ctx.is_tree_shake_only()
             || ctx.state.is_no_inline(call.span)
-            || function.r#async
-            || function.generator
             || call.optional
             || (call.pure && ctx.annotations())
             || argument.is_spread()
             || argument.to_expression().is_anonymous_function_definition()
-            || !function.params.is_simple_parameter_list()
+            || !params.is_simple_parameter_list()
             || !ctx.options().treeshake.manual_pure_functions.is_empty()
         {
             return;
         }
-        let [param] = function.params.items.as_slice() else { return };
+        let [param] = params.items.as_slice() else { return };
         let BindingPattern::BindingIdentifier(id) = &param.pattern else { return };
         let symbol_id = id.symbol_id();
-        let scope_id = function.scope_id();
         let dest = ctx.state.body_frames.last().scope_id;
         let scoping = ctx.scoping();
         let dest_flags = scoping.scope_flags(dest);
         let flags = scoping.scope_flags(scope_id);
+        let reads = scoping.get_resolved_reference_ids(symbol_id).len();
         let mut has_member_write = false;
         if dest != ctx.current_scope_id()
             || !dest_flags.is_function()
@@ -133,21 +159,20 @@ impl<'a> PeepholeOptimizations {
             || !flags.is_strict_mode()
             || flags.contains_direct_eval()
             || !scoping.symbol_redeclarations(symbol_id).is_empty()
-            || scoping.get_resolved_reference_ids(symbol_id).len() < 2
+            || reads < 2
             || scoping.get_resolved_references(symbol_id).any(|reference| {
                 has_member_write |= reference.flags().is_member_write_target();
                 !reference.is_read()
                     || reference.is_write()
                     || Self::read_crosses_function_boundary(reference.scope_id(), scope_id, ctx)
             })
-            || !Self::is_iife_name_unused(function.id.as_ref(), ctx)
             || argument.to_expression().evaluate_value(ctx).is_some()
         {
             return;
         }
-        let Some(block) = function.body.as_mut() else { return };
         let span = call.span;
         if has_member_write
+            && let IifeCalleeBody::Function(block) = &mut body
             && let Some((effect, Some(stmt_span))) = Self::iife_block_expression(block)
         {
             if ctx.state.symbols.references(symbol_id).has_only_member_write_target_reads()
@@ -173,10 +198,39 @@ impl<'a> PeepholeOptimizations {
             ctx.replace_expression(expr, replacement);
             return;
         }
-        let Some(body) = Self::promotable_iife_body(block, scope_id, ctx) else { return };
-        let (name, binding, assignment) = if !has_member_write
-            && let Some((name, binding)) = Self::stable_iife_argument(argument, ctx)
-        {
+        let stable =
+            if has_member_write { None } else { Self::stable_iife_argument(argument, ctx) };
+        let body = match body {
+            IifeCalleeBody::Function(block) => {
+                let Some(body) = Self::promotable_iife_body(block, scope_id, ctx) else { return };
+                body
+            }
+            IifeCalleeBody::Arrow(result) => {
+                let Some((name, binding)) = stable else { return };
+                // Leave a single-use initializer available for statement-level inlining.
+                if ctx.state.symbols.value(binding).is_some()
+                    && ctx.state.symbols.references(binding).has_single_read()
+                {
+                    return;
+                }
+                let wrapper_len = "(=>)()".len() + id.name.len() + name.len();
+                let growth = reads.saturating_mul(name.len().saturating_sub(id.name.len()));
+                if growth >= wrapper_len {
+                    return;
+                }
+                let mut check = IifeScopeCheck {
+                    is_arrow: true,
+                    reject_classes: true,
+                    ..IifeScopeCheck::default()
+                };
+                check.visit_expression(result);
+                if check.unsafe_to_move {
+                    return;
+                }
+                IifeBody { locals: &mut [], effect: None, result }
+            }
+        };
+        let (name, binding, assignment) = if let Some((name, binding)) = stable {
             (name, Some(binding), None)
         } else {
             let name = ctx.promote_iife_binding(id);
@@ -870,6 +924,11 @@ impl<'a> VisitJs<'a> for IifeArgumentCheck<'a, '_> {
         self.rejected |=
             literal.value.is_nan() && self.scoping.scope_has_binding(self.scope_id, "NaN".into());
     }
+}
+
+enum IifeCalleeBody<'a, 'b> {
+    Function(&'b mut FunctionBody<'a>),
+    Arrow(&'b mut Expression<'a>),
 }
 
 struct IifeBody<'a, 'b> {

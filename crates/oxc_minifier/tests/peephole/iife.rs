@@ -563,6 +563,40 @@ fn iife_temporary_names_are_unique_across_functions() {
 
 #[test]
 fn reuse_stable_iife_arguments() {
+    for source in [
+        "export function f(x) { return (a => a * a)(x) }",
+        "export function f(x) { return (a => { return a * a })(x) }",
+        "export function f(x) { return (function(a) { return a * a })(x) }",
+    ] {
+        test_smallest(source, "export function f(x) { return x * x }");
+    }
+    test("function f(x) { return (a => a * a + 1)(x) }", "function f(x) { return x * x + 1 }");
+    test("function f(x) { return (a => a * a * a)(x) }", "function f(x) { return x * x * x }");
+    test("function f(x) { return (a => a && a.key)(x) }", "function f(x) { return x && x.key }");
+    test(
+        "function f(x) { return (a => (console.log(''), a * a))(x) }",
+        "function f(x) { return console.log(''), x * x }",
+    );
+    test(
+        "function f(x) { return (a => (log(a), a * a))(x) }",
+        "function f(x) { return log(x), x * x }",
+    );
+    test(
+        "function f(x) { return (a => [a, {a}, use(a, a)])(x) }",
+        "function f(x) { return [x, {a: x}, use(x, x)] }",
+    );
+    test(
+        "function f(x) { return (__proto__ => ({__proto__, other: __proto__}))(x) }",
+        "function f(x) { return {['__proto__']: x, other: x} }",
+    );
+    test(
+        "function f(x) { return (a => a[a.key])(x)() }",
+        "function f(x) { return (0, x[x.key])() }",
+    );
+    test(
+        "function f(x) { return (a => [this, arguments, a, a])(x) }",
+        "function f(x) { return [this, arguments, x, x] }",
+    );
     test_options_with_iterations(
         "function f(e) { return `ease${(function(x) { return x && x[0].toUpperCase() + x.slice(1) })(e)}` }",
         "function f(e) { return `ease${e && e[0].toUpperCase() + e.slice(1)}` }",
@@ -644,7 +678,25 @@ fn merge_iife_locals_in_the_same_pass() {
 
 #[test]
 fn preserve_iife_with_repeated_reads() {
+    test_smallest(
+        "export function f() { const x = read(); return (a => a * a)(x) }",
+        "export function f() { return (a => a * a)(read()) }",
+    );
     for source in [
+        "function f(longParameter) { return (a => a * a)(longParameter) }",
+        "function f(x) { return (a => a * a)(x.value) }",
+        "function f(x) { return (a => a * a)(x++) }",
+        "function f(x) { return (a => (x = next(), a * a))(x) }",
+        "function f(x) { return (a => (run(() => x++), a * a))(x) }",
+        "function f(x) { return (a => [a, a++, a])(x) }",
+        "function f(x) { return (a => (a.key = 1, a))(x) }",
+        "function f(x) { return (a => [a, () => a])(x) }",
+        "function f(x) { return (a => [a, class { field = a }])(x) }",
+        "function f(x) { return (a => [a, eval(code), a])(x) }",
+        "function f(x) { return (async a => a * a)(x) }",
+        "function f(x) { return /* @__NOINLINE__ */ (a => a * a)(x) }",
+        "function f(x) { return (a => a * a)(x, change()) }",
+        "import { x } from 'mod'; function f() { return (a => (run(), a * a))(x) }",
         "use((function(x) { return x + x })(read()))",
         "function f(y = (function(x) { return x + x })(read())) { return y }",
         "function f() { return (function(x) { return [x, () => x] })(read()) }",
