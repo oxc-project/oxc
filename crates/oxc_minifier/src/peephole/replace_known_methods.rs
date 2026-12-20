@@ -649,6 +649,11 @@ impl<'a> PeepholeOptimizations {
         Cow::Owned(raw)
     }
 
+    /// Return the raw-text length when `value` is printed as a template literal.
+    pub fn escaped_template_literal_len(value: JSStr<'a>) -> usize {
+        Self::template_literal_raw_pieces(value).map(Self::template_literal_raw_len).sum()
+    }
+
     /// Whether escaping `value` as template literal raw text yields fewer than `limit` bytes.
     /// Stops counting once the length reaches `limit`.
     pub fn is_escaped_template_literal_shorter(value: JSStr<'a>, limit: usize) -> bool {
