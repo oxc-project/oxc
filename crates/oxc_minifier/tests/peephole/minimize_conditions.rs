@@ -477,16 +477,16 @@ fn test_fold_loop_break() {
 }
 
 #[test]
-#[ignore = "TODO: Conditional variable declaration folding not yet implemented"]
 fn test_fold_conditional_var_declaration() {
     test("if(x) var y=1;else y=2", "var y=x?1:2");
     test("if(x) y=1;else var y=2", "var y=x?1:2");
 
+    test_same("if(x) var y = function() {}; else y = function() {};");
     test_same("if(x) var y = 1; z = 2");
-    test_same("if(x||y) y = 1; var z = 2");
+    test("if(x||y) y = 1; var z = 2", "(x || y) && (y = 1); var z = 2");
 
     test_same("if(x) { var y = 1; print(y)} else y = 2 ");
-    test_same("if(x) var y = 1; else {y = 2; print(y)}");
+    test("if(x) var y = 1; else {y = 2; print(y)}", "if(x) var y = 1; else y = 2, print(y)");
 }
 
 #[test]
