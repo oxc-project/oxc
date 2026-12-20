@@ -80,6 +80,36 @@ impl<'a> ModuleRecord<'a> {
             import_metas: ArenaVec::new_in(&allocator),
         }
     }
+
+    /// Remove all entries, and set `has_module_syntax` to `false`.
+    ///
+    /// Cheaper than replacing it with a new [`ModuleRecord`].
+    /// Clearing a `Vec` only sets its length. Hash maps are replaced with empty ones,
+    /// because clearing a hash map takes time in proportion to its capacity.
+    pub fn clear(&mut self, allocator: &'a Allocator) {
+        // Destructure, so adding a field to `ModuleRecord` is a compile error here
+        let Self {
+            has_module_syntax,
+            requested_modules,
+            import_entries,
+            local_export_entries,
+            indirect_export_entries,
+            star_export_entries,
+            exported_bindings,
+            dynamic_imports,
+            import_metas,
+        } = self;
+
+        *has_module_syntax = false;
+        *requested_modules = ArenaHashMap::new_in(allocator);
+        import_entries.clear();
+        local_export_entries.clear();
+        indirect_export_entries.clear();
+        star_export_entries.clear();
+        *exported_bindings = ArenaHashMap::new_in(allocator);
+        dynamic_imports.clear();
+        import_metas.clear();
+    }
 }
 
 /// Name and Span

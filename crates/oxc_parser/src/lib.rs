@@ -179,9 +179,10 @@ static MAX_LEN_ERROR: &str = cfg_select! {
 /// 3. [`fatal_error`] will be false
 ///
 /// When the parser cannot recover, it will abort and terminate parsing early.
-/// [`program`] will be empty and [`fatal_error`] will be `true`.
+/// [`program`] and [`module_record`] will be empty, and [`fatal_error`] will be `true`.
 ///
 /// [`program`]: ParserReturn::program
+/// [`module_record`]: ParserReturn::module_record
 /// [`diagnostics`]: ParserReturn::diagnostics
 /// [`fatal_error`]: ParserReturn::fatal_error
 #[non_exhaustive]
@@ -215,6 +216,8 @@ pub struct ParserReturn<'a> {
     /// The [module record](https://tc39.es/ecma262/#sec-abstract-module-records) when
     /// [`ParseOptions::build_module_record`] is enabled, even for files without module syntax.
     /// Defaults to `None`.
+    ///
+    /// Will be empty if the parser encountered a fatal error.
     pub module_record: Option<ModuleRecord<'a>>,
 
     /// Syntax errors encountered while parsing.
@@ -239,9 +242,11 @@ pub struct ParserReturn<'a> {
     /// but parser was able to recover enough to produce an AST.
     ///
     /// If `true`, parser was unable to parse the source.
-    /// [`program`] will be empty and [`diagnostics`] will contain at least one error.
+    /// [`program`] and [`module_record`] will be empty, and [`diagnostics`] will contain
+    /// at least one error.
     ///
     /// [`program`]: ParserReturn::program
+    /// [`module_record`]: ParserReturn::module_record
     /// [`diagnostics`]: ParserReturn::diagnostics
     pub fatal_error: bool,
 
@@ -969,7 +974,7 @@ impl<'a, C: ParserConfig> ParserImpl<'a, C> {
             errors.push(error.into_diagnostic());
         }
         let has_module_syntax = parser.module_record_builder.has_module_syntax();
-        let (module_record, mut module_record_errors) = parser.module_record_builder.build();
+        let (mut module_record, mut module_record_errors) = parser.module_record_builder.build();
         if errors.len() != 1 {
             errors.reserve(
                 parser.lexer.errors.len() + parser.errors.len() + module_record_errors.len(),
@@ -1006,6 +1011,13 @@ impl<'a, C: ParserConfig> ParserImpl<'a, C> {
                         .map(ParserDiagnostic::into_diagnostic),
                 );
             }
+        }
+
+        // After a fatal error, the AST is discarded, so discard the module record built from it too.
+        // Parsing continues after a fatal error with dummy nodes, so the module record may contain
+        // entries for them.
+        if has_fatal_error && let Some(module_record) = &mut module_record {
+            module_record.clear(parser.ast.allocator());
         }
 
         let tokens = if has_fatal_error {
