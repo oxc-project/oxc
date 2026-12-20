@@ -383,6 +383,10 @@ impl<'a> Traverse<'a> for PeepholeOptimizations {
             hoisted_var_inlining_unsafe: module_has_loaders,
             ..BodyFrame::new(ctx.scoping().root_scope_id())
         };
+        if ctx.source_type().is_commonjs() && !ctx.current_scope_flags().is_strict_mode() {
+            ctx.state.body_frames.last_mut().annex_b_functions =
+                inline_function::collect_nested_annex_b_functions(&program.body);
+        }
         // `PassChanges` is managed by pass completion, not reset per
         // traversal.
     }
