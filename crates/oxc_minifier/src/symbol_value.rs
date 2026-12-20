@@ -266,8 +266,11 @@ impl<'a> SymbolValue<'a> {
         };
         match retained_name_len {
             None => cheap || references.has_single_read(),
+            // The declaration is retained, so the value has to be no longer
+            // than the name at every read. The cheap-constant exception is only
+            // valid when the declaration can be removed.
             Some(name_len) => {
-                cheap || Self::printed_len_upper_bound(constant).is_some_and(|len| len <= name_len)
+                Self::printed_len_upper_bound(constant).is_some_and(|len| len <= name_len)
             }
         }
     }
@@ -276,22 +279,30 @@ impl<'a> SymbolValue<'a> {
     /// for anything else.
     fn printed_len_upper_bound(constant: &ConstantValue<'_>) -> Option<usize> {
         match constant {
-            // `NaN` and `-1/0` can need parentheses: `x / (-1/0)`.
-            ConstantValue::Number(value) if !value.is_finite() => Some(6),
+            ConstantValue::Number(value) if value.is_nan() => Some(3),
+            ConstantValue::Number(value) if value.is_infinite() => Some(6),
             ConstantValue::Number(value) => {
-                PeepholeOptimizations::number_literal_source_len(*value)
+                // A negative number needs two extra bytes when it is the left
+                // operand of `**`: `(-1)` rather than `-1`.
+                Some(
+                    PeepholeOptimizations::number_literal_source_len(*value)?
+                        + usize::from(value.is_sign_negative()) * 2,
+                )
             }
             ConstantValue::String(s) => {
-                let quotes = 2;
                 let chars = s.as_str()?.chars().map(|c| match c {
                     '\\' | '\'' | '"' | '`' | '$' => 2,
                     ' '..='~' => 1,
                     // `\uXXXX` for each UTF-16 code unit at most.
                     _ => 6 * c.len_utf16(),
                 });
-                Some(quotes + chars.sum::<usize>())
+                Some(2 + chars.sum::<usize>())
             }
-            _ => None,
+            // Minified codegen prints these as `!0`, `!1`, `null`, and `void 0`.
+            ConstantValue::Boolean(_) => Some(2),
+            ConstantValue::Null => Some(4),
+            ConstantValue::Undefined => Some(6),
+            ConstantValue::BigInt(_) => None,
         }
     }
 
