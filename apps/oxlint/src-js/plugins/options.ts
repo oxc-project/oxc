@@ -95,6 +95,9 @@ AJV.addMetaSchema(metaSchema);
 // Ajv internal API
 (AJV._opts as { defaultMeta: string }).defaultMeta = metaSchema.id;
 
+// Number of schemas added to `AJV`. Used to give each one a unique key.
+let schemaCount = 0;
+
 /**
  * Compile a rule's schema into a validator function.
  *
@@ -139,25 +142,28 @@ export function compileSchema(
     };
   }
 
-  // `AJV.compile` consists of `_addSchema` followed by `_compile`. Do only the first part now (Ajv internal API).
-  // It throws if schema's ID clashes with another rule's, and allows other rules' schemas to `$ref` this one.
-  (AJV as unknown as { _addSchema(schema: JSONSchema4): void })._addSchema(schema);
+  // Does not compile the schema, but throws if its ID clashes with another rule's,
+  // and allows other rules' schemas to `$ref` it.
+  // Most schemas have no ID, so AJV needs a key to tell them apart.
+  const schemaKey = `oxlint-rule-options:${schemaCount++}`;
+  AJV.addSchema(schema, schemaKey);
 
-  return createSchemaValidator(schema);
+  return createSchemaValidator(schemaKey);
 }
 
 /**
  * Create validator function which compiles schema on first call, and throws if validation fails.
- * @param schema - Rule's schema, already registered with AJV
+ * @param schemaKey - Key which rule's schema was added to AJV with
  * @returns Validator function, which throws if schema cannot be compiled, or if validation fails
  */
-function createSchemaValidator(schema: JSONSchema4): SchemaValidator {
+function createSchemaValidator(schemaKey: string): SchemaValidator {
   let validate: Ajv.ValidateFunction | null = null;
 
   return (options: Options, ruleName: string): void => {
     if (validate === null) {
       try {
-        validate = AJV.compile(schema);
+        // Compiles the schema
+        validate = AJV.getSchema(schemaKey)!;
       } catch (err) {
         // Same message as ESLint:
         // https://github.com/eslint/eslint/blob/v9.39.2/lib/config/config.js#L113-L126
