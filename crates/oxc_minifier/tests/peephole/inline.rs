@@ -1224,12 +1224,13 @@ fn keep_reads_of_retained_constant_declarations() {
     test_same_options("const s = 'a long string'; log(s); export { s as t };", &options);
     test_same_options("export const n = 123456; log(n)", &options);
 
-    // Cheap constants still inline.
+    // Retained declarations only inline when the printed value fits in the name.
     test_options(
-        "export const n = 100, s = 'abc'; log(n, s, s)",
-        "export const n = 100, s = 'abc'; log(100, 'abc', 'abc')",
+        "export const n = 100, longName = 1; log(n, longName)",
+        "export const n = 100, longName = 1; log(n, 1)",
         &options,
     );
+    test_same_options("export const xxxxx = -1234; log(xxxxx ** foo)", &options);
     // Script globals and export declarations keep their names, so constants
     // that print no longer than the name still inline, except into a shorthand
     // property, which keeps the name as its key.

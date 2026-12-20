@@ -501,6 +501,9 @@ impl<'a> PeepholeOptimizations {
         if !symbols.is_implicitly_observable(symbol_id) {
             return None;
         }
+        // Exported declaration names and Script-root names cannot be changed by
+        // the mangler. Other retained bindings may be shortened after
+        // compression, so use one byte as the conservative name length.
         let scoping = ctx.scoping();
         let keeps_name = symbols.is_exported_declaration(symbol_id)
             || (ctx.source_type().is_script()
