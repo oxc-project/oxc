@@ -507,10 +507,9 @@ impl<'a> Normalize {
                     ValueType::Object,
                 ],
             ),
-            "Date" => (false, false, &[ValueType::BigInt]),
-            "Boolean" | "Error" | "EvalError" | "RangeError" | "ReferenceError" | "SyntaxError"
-            | "TypeError" | "URIError" | "Number" | "Object" | "String" => (false, false, &[]),
-            "ArrayBuffer" | "RegExp" => {
+            "Boolean" | "Object" => (false, false, &[]),
+            "ArrayBuffer" | "RegExp" | "Date" | "Number" | "String" | "Error" | "EvalError"
+            | "RangeError" | "ReferenceError" | "SyntaxError" | "TypeError" | "URIError" => {
                 if !Self::can_set_pure(ident, ctx) {
                     return;
                 }
