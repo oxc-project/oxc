@@ -1431,9 +1431,10 @@ fn test_does_not_duplicate_large_tracked_strings_when_folding_addition() {
         "const p = 'PAYLOADpayload0123456789PAYLOADpayload0123456789'; export const b = 'yPAYLOADpayload0123456789PAYLOADpayload0123456789';",
     );
 
-    // Small tracked strings remain cheap enough to inline and fold when the
-    // declaration may be removed.
-    test_same("const p = 'abc'; export const a = atob(p), b = 'y' + p;");
+    test(
+        "const p = 'abc'; export const a = atob(p), b = 'y' + p;",
+        "const p = 'abc'; export const a = atob('abc'), b = 'yabc';",
+    );
 }
 
 #[test]
