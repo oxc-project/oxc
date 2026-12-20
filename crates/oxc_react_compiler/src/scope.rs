@@ -1,3 +1,6 @@
+use std::hash::{Hash, Hasher};
+use std::sync::OnceLock;
+
 use oxc_allocator::Allocator;
 use oxc_ast::AstKind;
 use oxc_ast::ast::{
@@ -8,7 +11,8 @@ use oxc_span::{GetSpan, Span};
 use oxc_str::{Ident, Str};
 use oxc_syntax::scope::ScopeFlags;
 use oxc_syntax::symbol::SymbolFlags;
-use rustc_hash::FxHashSet;
+use rustc_hash::FxHasher;
+use smallvec::SmallVec;
 
 pub use oxc_syntax::reference::ReferenceId;
 pub use oxc_syntax::scope::ScopeId;
@@ -103,94 +107,214 @@ pub enum ImportBindingKind {
     Namespace,
 }
 
+/// Flat 2-Vec CSR adjacency table mapping each `ScopeId` to its direct child scopes.
+///
+/// Using an explicit child table rather than contiguous DFS `[enter..exit]` `ScopeId`
+/// ranges is required for soundness because parameter decorators temporarily jump
+/// `current_scope_id` back to the parent scope (`oxc_semantic/src/builder.rs`),
+/// making subtree `ScopeId`s non-contiguous.
+struct ScopeChildren {
+    offsets: Vec<u32>,
+    children: Vec<ScopeId>,
+}
+
+impl ScopeChildren {
+    fn build(scoping: &Scoping) -> Self {
+        let len = scoping.scopes_len();
+        let mut counts = vec![0u32; len];
+        let mut total = 0u32;
+        for scope_id in scoping.scope_descendants_from_root() {
+            if let Some(parent) = scoping.scope_parent_id(scope_id) {
+                counts[parent.index()] += 1;
+                total += 1;
+            }
+        }
+        let mut offsets = Vec::with_capacity(len + 1);
+        let mut acc = 0u32;
+        for &c in &counts {
+            offsets.push(acc);
+            acc += c;
+        }
+        offsets.push(acc);
+        debug_assert_eq!(acc, total);
+
+        let mut cursor = offsets[..len].to_vec();
+        let mut children = vec![ScopeId::new(0); total as usize];
+        for scope_id in scoping.scope_descendants_from_root() {
+            if let Some(parent) = scoping.scope_parent_id(scope_id) {
+                let p = parent.index();
+                let slot = cursor[p] as usize;
+                children[slot] = scope_id;
+                cursor[p] += 1;
+            }
+        }
+        Self { offsets, children }
+    }
+
+    #[inline]
+    fn direct_children(&self, scope_id: ScopeId) -> &[ScopeId] {
+        let idx = scope_id.index();
+        if idx + 1 >= self.offsets.len() {
+            return &[];
+        }
+        let start = self.offsets[idx] as usize;
+        let end = self.offsets[idx + 1] as usize;
+        &self.children[start..end]
+    }
+}
+
+/// Lifetime-free open-addressed hash table over `Scoping`'s symbol names.
+/// Keeps `ScopeResolver<'s>` covariant in `'s` and `Send + Sync` with zero
+/// string copies into any arena.
+struct SymbolNameIndex {
+    slots: Vec<u32>,
+    mask: usize,
+}
+
+impl SymbolNameIndex {
+    const EMPTY: u32 = u32::MAX;
+
+    #[inline]
+    fn hash_str(s: &str) -> usize {
+        let mut hasher = FxHasher::default();
+        s.hash(&mut hasher);
+        hasher.finish() as usize
+    }
+
+    fn build(scoping: &Scoping) -> Self {
+        let count = scoping.symbols_len();
+        if count == 0 {
+            return Self { slots: Vec::new(), mask: 0 };
+        }
+        let cap = count.saturating_mul(2).next_power_of_two().max(8);
+        let mask = cap - 1;
+        let mut slots = vec![Self::EMPTY; cap];
+        for symbol_id in scoping.symbol_ids() {
+            let name = scoping.symbol_name(symbol_id);
+            let mut pos = Self::hash_str(name) & mask;
+            loop {
+                let cur = slots[pos];
+                if cur == Self::EMPTY {
+                    slots[pos] = symbol_id.index() as u32;
+                    break;
+                }
+                if scoping.symbol_name(SymbolId::new(cur as usize)) == name {
+                    break;
+                }
+                pos = (pos + 1) & mask;
+            }
+        }
+        Self { slots, mask }
+    }
+
+    #[inline]
+    fn contains(&self, scoping: &Scoping, name: &str) -> bool {
+        if self.slots.is_empty() {
+            return false;
+        }
+        let mut pos = Self::hash_str(name) & self.mask;
+        loop {
+            let cur = self.slots[pos];
+            if cur == Self::EMPTY {
+                return false;
+            }
+            if scoping.symbol_name(SymbolId::new(cur as usize)) == name {
+                return true;
+            }
+            pos = (pos + 1) & self.mask;
+        }
+    }
+}
+
 /// Read-through view over `Semantic`, replacing the old materialized
 /// `ScopeInfo` copy. Scope and symbol identity comes from the semantic ID
 /// cells on the AST (`scope_id`/`symbol_id`/`reference_id`); everything else
-/// is derived from `Scoping` on demand.
-pub struct ScopeResolver<'s, 'a> {
+/// is derived from `Scoping` lazily on demand.
+pub struct ScopeResolver<'s> {
     scoping: &'s Scoping,
     nodes: &'s AstNodes<'s>,
-    allocator: &'a Allocator,
-    /// All Function-kind scopes, in scope-tree order.
-    function_scopes: Vec<ScopeId>,
-    /// `(start, end)` source windows of Function-kind scopes, used by the
-    /// hoisting analysis's position checks. Object methods get an extra window
-    /// starting at the enclosing ObjectProperty (Babel's ObjectMethod spans the
-    /// whole property, including `get `/`set ` prefixes and computed keys).
-    function_scope_ranges: Vec<(u32, u32)>,
     /// Non-empty lexical scope ranges sorted by effective source start and then depth.
-    /// Switch scopes start after their discriminant, matching semantic traversal.
-    /// This supports position lookups in `O(log S + depth)` without rescanning
-    /// all scopes for every JSX tag that lacks a semantic reference.
-    scopes_by_start: Vec<(u32, u32, usize, ScopeId)>,
+    /// Built lazily on the first `find_binding_at_position` call.
+    scopes_by_start: OnceLock<Vec<(u32, u32, usize, ScopeId)>>,
+    /// Flat 2-Vec CSR of direct child scopes, built lazily on first subtree query.
+    child_scopes: OnceLock<ScopeChildren>,
+    /// Open-addressed symbol-name lookup table, built lazily on first UID collision query.
+    symbol_name_index: OnceLock<SymbolNameIndex>,
 }
 
-impl<'s, 'a> ScopeResolver<'s, 'a> {
-    pub fn new<'ast>(semantic: &'s Semantic<'ast>, allocator: &'a Allocator) -> Self {
+impl<'s> ScopeResolver<'s> {
+    pub fn new<'ast>(semantic: &'s Semantic<'ast>) -> Self {
         let scoping = semantic.scoping();
         // `AstNodes` is covariant in its lifetime; shrink the AST references to
         // the `Semantic` borrow so the resolver needs no third lifetime.
         let nodes: &'s AstNodes<'s> = semantic.nodes();
 
-        let mut resolver = Self {
+        Self {
             scoping,
             nodes,
-            allocator,
-            function_scopes: Vec::new(),
-            function_scope_ranges: Vec::new(),
-            scopes_by_start: Vec::new(),
-        };
+            scopes_by_start: OnceLock::new(),
+            child_scopes: OnceLock::new(),
+            symbol_name_index: OnceLock::new(),
+        }
+    }
 
-        let mut scope_depths = Vec::new();
-        for scope_id in scoping.scope_descendants_from_root() {
-            let depth = scoping
-                .scope_parent_id(scope_id)
-                .map_or(0, |parent| scope_depths[parent.index()] + 1);
-            if scope_depths.len() <= scope_id.index() {
-                scope_depths.resize(scope_id.index() + 1, 0);
-            }
-            scope_depths[scope_id.index()] = depth;
+    fn scopes_by_start(&self) -> &[(u32, u32, usize, ScopeId)] {
+        self.scopes_by_start.get_or_init(|| {
+            let scoping = self.scoping;
+            let nodes = self.nodes;
+            let mut scope_depths = vec![0usize; scoping.scopes_len()];
+            let mut ranges = Vec::with_capacity(scoping.scopes_len());
+            for scope_id in scoping.scope_descendants_from_root() {
+                let depth = scoping
+                    .scope_parent_id(scope_id)
+                    .map_or(0, |parent| scope_depths[parent.index()] + 1);
+                if scope_depths.len() <= scope_id.index() {
+                    scope_depths.resize(scope_id.index() + 1, 0);
+                }
+                scope_depths[scope_id.index()] = depth;
 
-            let node = nodes.get_node(scoping.get_node_id(scope_id));
-            let span = node.kind().span();
-            let scope_start = match node.kind() {
-                AstKind::SwitchStatement(stmt) => stmt.discriminant.span().end,
-                _ => span.start,
-            };
-            if span.end > scope_start {
-                resolver.scopes_by_start.push((scope_start, span.end, depth, scope_id));
-            }
-
-            if resolver.scope_kind(scope_id) != ScopeKind::Function {
-                continue;
-            }
-            resolver.function_scopes.push(scope_id);
-            if span.end > span.start {
-                resolver.function_scope_ranges.push((span.start, span.end));
-            }
-            // For function scopes inside object methods, also record a window from
-            // the parent ObjectMethodProperty's start, so range checks match Babel's
-            // ObjectMethod extent (which starts at the property, not the function).
-            if let AstKind::Function(_) = node.kind() {
-                let parent = nodes.parent_node(node.id());
-                if let AstKind::ObjectMethodProperty(_) = parent.kind() {
-                    let prop_start = parent.kind().span().start;
-                    if prop_start != span.start {
-                        resolver.function_scope_ranges.push((prop_start, span.end));
-                    }
+                let node = nodes.get_node(scoping.get_node_id(scope_id));
+                let span = node.kind().span();
+                let scope_start = match node.kind() {
+                    AstKind::SwitchStatement(stmt) => stmt.discriminant.span().end,
+                    _ => span.start,
+                };
+                if span.end > scope_start {
+                    ranges.push((scope_start, span.end, depth, scope_id));
                 }
             }
+            ranges.sort_unstable_by(|a, b| {
+                a.0.cmp(&b.0)
+                    .then(a.2.cmp(&b.2))
+                    // Prefer the narrower range when starts and depths match.
+                    .then(b.1.cmp(&a.1))
+                    .then(a.3.index().cmp(&b.3.index()))
+            });
+            ranges
+        })
+    }
+
+    fn child_scopes(&self) -> &ScopeChildren {
+        self.child_scopes.get_or_init(|| ScopeChildren::build(self.scoping))
+    }
+
+    /// Check whether any binding in the program has `name`, building a reusable
+    /// O(1) lookup index on first call.
+    #[inline]
+    pub fn has_symbol_name(&self, name: &str) -> bool {
+        let index = self.symbol_name_index.get_or_init(|| SymbolNameIndex::build(self.scoping));
+        index.contains(self.scoping, name)
+    }
+
+    /// Zero-allocation one-shot check for whether any binding in the program has `name`.
+    /// Prefer this over [`Self::has_symbol_name`] when checking a single name once per file
+    /// (such as reserving `_c`).
+    #[inline]
+    pub fn has_symbol_name_one_shot(&self, name: &str) -> bool {
+        if let Some(index) = self.symbol_name_index.get() {
+            return index.contains(self.scoping, name);
         }
-
-        resolver.scopes_by_start.sort_unstable_by(|a, b| {
-            a.0.cmp(&b.0)
-                .then(a.2.cmp(&b.2))
-                // Prefer the narrower range when starts and depths match.
-                .then(b.1.cmp(&a.1))
-                .then(a.3.index().cmp(&b.3.index()))
-        });
-
-        resolver
+        self.scoping.symbol_ids().any(|id| self.scoping.symbol_name(id) == name)
     }
 
     fn scoping(&self) -> &'s Scoping {
@@ -228,11 +352,11 @@ impl<'s, 'a> ScopeResolver<'s, 'a> {
         self.scoping().symbol_span(symbol_id)
     }
 
-    /// The symbol's name as an arena-lifetime `Ident`, copied into the arena.
+    /// The symbol's name as an arena-lifetime `Ident`, copied into `allocator`.
     /// The name in `Scoping` lives in the `Semantic` borrow, not the arena, so
     /// a copy decouples the compiled output from that borrow.
-    pub fn symbol_ident(&self, symbol_id: SymbolId) -> Ident<'a> {
-        Ident::from_str_in(self.symbol_name(symbol_id), &self.allocator)
+    pub fn symbol_ident_in<'a>(&self, symbol_id: SymbolId, allocator: &'a Allocator) -> Ident<'a> {
+        Ident::from_str_in(self.symbol_name(symbol_id), &allocator)
     }
 
     /// The scope a symbol is declared in.
@@ -367,14 +491,18 @@ impl<'s, 'a> ScopeResolver<'s, 'a> {
         find_binding_identifier(decl_node.kind(), self.symbol_name(symbol_id))
     }
 
-    /// For import bindings: the source module and import details.
-    pub fn import_data(&self, symbol_id: SymbolId) -> Option<ImportBindingData<'a>> {
+    /// For import bindings: the source module and import details, allocated in `allocator`.
+    pub fn import_data_in<'a>(
+        &self,
+        symbol_id: SymbolId,
+        allocator: &'a Allocator,
+    ) -> Option<ImportBindingData<'a>> {
         let decl_node = self.nodes.get_node(self.scoping.symbol_declaration(symbol_id));
         match decl_node.kind() {
             AstKind::ImportDefaultSpecifier(_) => {
                 let import_decl = self.find_import_declaration(decl_node.id())?;
                 Some(ImportBindingData {
-                    source: Str::from_str_in(import_decl.source.value.as_str()?, &self.allocator),
+                    source: Str::from_str_in(import_decl.source.value.as_str()?, &allocator),
                     kind: ImportBindingKind::Default,
                     imported: None,
                 })
@@ -382,7 +510,7 @@ impl<'s, 'a> ScopeResolver<'s, 'a> {
             AstKind::ImportNamespaceSpecifier(_) => {
                 let import_decl = self.find_import_declaration(decl_node.id())?;
                 Some(ImportBindingData {
-                    source: Str::from_str_in(import_decl.source.value.as_str()?, &self.allocator),
+                    source: Str::from_str_in(import_decl.source.value.as_str()?, &allocator),
                     kind: ImportBindingKind::Namespace,
                     imported: None,
                 })
@@ -391,9 +519,9 @@ impl<'s, 'a> ScopeResolver<'s, 'a> {
                 let import_decl = self.find_import_declaration(decl_node.id())?;
                 let imported_name = spec.imported.name().as_str();
                 Some(ImportBindingData {
-                    source: Str::from_str_in(import_decl.source.value.as_str()?, &self.allocator),
+                    source: Str::from_str_in(import_decl.source.value.as_str()?, &allocator),
                     kind: ImportBindingKind::Named,
-                    imported: Some(Ident::from_str_in(imported_name, &self.allocator)),
+                    imported: Some(Ident::from_str_in(imported_name, &allocator)),
                 })
             }
             _ => None,
@@ -530,15 +658,14 @@ impl<'s, 'a> ScopeResolver<'s, 'a> {
         ancestor: ScopeId,
         position: u32,
     ) -> Option<SymbolId> {
-        let index = self
-            .scopes_by_start
-            .partition_point(|&(start, _, _, _)| start <= position)
-            .checked_sub(1);
+        let scopes_by_start = self.scopes_by_start();
+        let index =
+            scopes_by_start.partition_point(|&(start, _, _, _)| start <= position).checked_sub(1);
         let Some(index) = index else {
             return self.find_binding_from_scope_at_position(ancestor, name, position);
         };
 
-        let mut scope_id = self.scopes_by_start[index].3;
+        let mut scope_id = scopes_by_start[index].3;
         loop {
             let node_id = self.scoping().get_node_id(scope_id);
             let span = self.nodes.get_node(node_id).kind().span();
@@ -575,103 +702,36 @@ impl<'s, 'a> ScopeResolver<'s, 'a> {
     pub fn bindings_with_child_blocks(&self, scope_id: ScopeId) -> Vec<SymbolId> {
         let scoping = self.scoping();
         let mut symbols: Vec<SymbolId> = scoping.iter_bindings_in(scope_id).collect();
-        for child in scoping.scope_descendants_from_root() {
-            if scoping.scope_parent_id(child) == Some(scope_id)
-                && self.scope_kind(child) == ScopeKind::Block
-            {
+        if scoping.scopes_len() <= 2 {
+            return symbols;
+        }
+        for &child in self.child_scopes().direct_children(scope_id) {
+            if self.scope_kind(child) == ScopeKind::Block {
                 symbols.extend(scoping.iter_bindings_in(child));
             }
         }
         symbols
     }
 
-    /// `(start, end)` source windows of Function-kind scopes, for the hoisting
-    /// analysis's position checks.
-    pub fn function_scope_ranges(&self) -> &[(u32, u32)] {
-        &self.function_scope_ranges
-    }
-
-    /// All Function-kind scopes, in scope-tree order.
-    pub fn function_scopes(&self) -> impl Iterator<Item = ScopeId> + '_ {
-        self.function_scopes.iter().copied()
-    }
-
-    /// The AST node a reference sits on.
-    pub fn reference_node_id(&self, reference_id: ReferenceId) -> NodeId {
-        self.scoping().get_reference(reference_id).node_id()
-    }
-
-    /// The subtree root for capture analysis of a function scope: the function
-    /// node itself, widened to the enclosing ObjectMethodProperty for object methods
-    /// and accessors (Babel's ObjectMethod node spans the whole property,
-    /// including `get `/`set ` prefixes and computed keys).
-    pub fn capture_root_node(&self, function_scope: ScopeId) -> NodeId {
-        let node_id = self.scoping().get_node_id(function_scope);
-        let node = self.nodes.get_node(node_id);
-        if let AstKind::Function(_) = node.kind() {
-            let parent = self.nodes.parent_node(node_id);
-            if let AstKind::ObjectMethodProperty(_) = parent.kind() {
-                return parent.id();
-            }
-        }
-        node_id
-    }
-
-    /// Whether `node_id` is `root` or one of its descendants.
-    pub fn node_within(&self, node_id: NodeId, root: NodeId) -> bool {
-        node_id == root || self.nodes.ancestor_ids(node_id).any(|id| id == root)
-    }
-
-    /// Scopes of the functions lexically containing `node_id`, innermost first.
-    /// Mirrors Babel's ObjectMethod extent: a node inside a method property's
-    /// computed key or accessor prefix counts as inside that method's function.
-    pub fn containing_function_scopes(
-        &self,
-        node_id: NodeId,
-    ) -> impl Iterator<Item = ScopeId> + '_ {
-        self.nodes.ancestor_kinds(node_id).filter_map(|kind| match kind {
-            AstKind::Function(func) => func.scope_id.get(),
-            AstKind::ArrowFunctionExpression(arrow) => arrow.scope_id.get(),
-            AstKind::ObjectMethodProperty(prop) => prop.value.scope_id.get(),
-            _ => None,
-        })
-    }
-
     /// Find a binding by name within the descendants of a given scope
     /// (including the scope itself).
     pub fn find_binding_in_descendants(&self, name: &str, ancestor: ScopeId) -> Option<SymbolId> {
-        for &raw in &self.descendant_scopes(ancestor) {
-            if let Some(symbol_id) = self.get_binding(ScopeId::new(raw as usize), name) {
+        if let Some(symbol_id) = self.get_binding(ancestor, name) {
+            return Some(symbol_id);
+        }
+        if self.scoping().scopes_len() <= 2 {
+            return None;
+        }
+        let child_scopes = self.child_scopes();
+        let mut stack: SmallVec<[ScopeId; 16]> = SmallVec::new();
+        stack.extend_from_slice(child_scopes.direct_children(ancestor));
+        while let Some(scope_id) = stack.pop() {
+            if let Some(symbol_id) = self.get_binding(scope_id, name) {
                 return Some(symbol_id);
             }
+            stack.extend_from_slice(child_scopes.direct_children(scope_id));
         }
         None
-    }
-
-    /// Fixed-point descendant set as raw indices. Kept as `FxHashSet<u32>` with
-    /// the same insertion sequence as the old ScopeInfo searches so the
-    /// arbitrary-but-deterministic pick among same-named bindings is preserved.
-    fn descendant_scopes(&self, ancestor: ScopeId) -> FxHashSet<u32> {
-        let scoping = self.scoping();
-        let mut descendants = FxHashSet::default();
-        descendants.insert(ancestor.index() as u32);
-        let mut changed = true;
-        while changed {
-            changed = false;
-            for scope_id in scoping.scope_descendants_from_root() {
-                let raw = scope_id.index() as u32;
-                if descendants.contains(&raw) {
-                    continue;
-                }
-                if let Some(parent) = scoping.scope_parent_id(scope_id)
-                    && descendants.contains(&(parent.index() as u32))
-                {
-                    descendants.insert(raw);
-                    changed = true;
-                }
-            }
-        }
-        descendants
     }
 }
 

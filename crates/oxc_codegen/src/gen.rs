@@ -1653,6 +1653,8 @@ impl GenExpr for CallExpression<'_> {
         }
 
         p.wrap(wrap, |p| {
+            let is_arrow_body = p.start_of_arrow_expr == p.code_len();
+            p.print_no_inline_annotation(self.span.start);
             if pure {
                 p.add_source_mapping(self.span);
                 p.print_annotation_comment(self.span.start, AnnotationKind::Pure, false);
@@ -1666,6 +1668,8 @@ impl GenExpr for CallExpression<'_> {
                 p.start_of_default_export = p.code_len();
             } else if is_statement {
                 p.start_of_stmt = p.code_len();
+            } else if is_arrow_body {
+                p.start_of_arrow_expr = p.code_len();
             }
             self.callee.print_expr(p, Precedence::Postfix, Context::empty());
             if self.optional {
@@ -1684,11 +1688,28 @@ impl GenExpr for CallExpression<'_> {
 }
 
 impl Gen for Argument<'_> {
-    fn r#gen(&self, p: &mut Codegen, ctx: Context) {
-        match self {
-            Self::SpreadElement(elem) => elem.print(p, ctx),
-            _ => self.to_expression().print_expr(p, Precedence::Comma, Context::empty()),
+    fn r#gen(&self, p: &mut Codegen, _ctx: Context) {
+        let expr = if let Self::SpreadElement(elem) = self {
+            p.add_source_mapping(elem.span);
+            p.print_ellipsis();
+            &elem.argument
+        } else {
+            self.to_expression()
+        };
+        let mut inner = expr.without_parentheses();
+        while let Expression::YieldExpression(yield_expr) = inner
+            && let Some(argument) = &yield_expr.argument
+        {
+            inner = argument.without_parentheses();
         }
+        let precedence = if let Expression::AssignmentExpression(assign) = inner
+            && assign.left.is_assignment_target_pattern()
+        {
+            Precedence::Assign
+        } else {
+            Precedence::Comma
+        };
+        expr.print_expr(p, precedence, Context::empty());
     }
 }
 

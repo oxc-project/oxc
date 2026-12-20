@@ -10,6 +10,117 @@ fn test_same_value(code: &str) {
     test_same(format!("x = {code}").as_str());
 }
 
+#[test]
+fn test_array_index_of() {
+    test_value("[].indexOf(1)", "-1");
+    test_value("[].lastIndexOf()", "-1");
+    test_value("['a', 'b', 'a'].indexOf('a')", "0");
+    test_value("['a', 'b', 'a'].lastIndexOf('a')", "2");
+    test_value("['1', true, 1n, 1].indexOf(1)", "3");
+    test_value("[1, 1n, '1'].lastIndexOf(1n)", "1");
+    test_value("[NaN].indexOf(NaN)", "-1");
+    test_value("[-0].lastIndexOf(0)", "0");
+    test_value("[null, undefined].indexOf()", "1");
+    test_value("[undefined, null, undefined].lastIndexOf()", "2");
+    test_value("[1, 2, 1].indexOf(1, -2)", "2");
+    test_value("[1, 2, 1].lastIndexOf(1, -2)", "0");
+    test_value("[1, 2, 1].indexOf(1, '1.9')", "2");
+    test_value("[1, 2, 1].lastIndexOf(1, -1.9)", "2");
+    test_value("[1, 2, 1].lastIndexOf(1, undefined)", "0");
+    test_value("[1, 2, 1].lastIndexOf(1, NaN)", "0");
+    test_value("[1].indexOf(1, Infinity)", "-1");
+    test_value("[1].indexOf(1, -Infinity)", "0");
+    test_value("[1].lastIndexOf(1, Infinity)", "0");
+    test_value("[1].lastIndexOf(1, -2)", "-1");
+    test_same_value("[1, , 3].indexOf(2)");
+    test_same_value("[...items].lastIndexOf(1)");
+    test_same_value("[1].indexOf(...args)");
+    test_same_value("[1].lastIndexOf(1, ...args)");
+    test_same_value("[1].indexOf(1, 0n)");
+    test_same_value("[1].indexOf(1, [{toString() { return f() }}, 2])");
+    test_same_value("[1].lastIndexOf(value)");
+    test_same_value("[1].indexOf(1, start)");
+    test_same_value("[1, void f()].indexOf(1)");
+    test_same_value("[void f(), 1].lastIndexOf(1)");
+    test_same_value("[1].indexOf(void f())");
+    test_same_value("[1].lastIndexOf(1, void f())");
+    test_same_value("[1].indexOf(1, 0, f())");
+}
+
+#[test]
+fn test_array_includes() {
+    test_value("[1, 2, 3].includes(2)", "!0");
+    test_value("[].includes()", "!1");
+    test_value("[null, undefined].includes()", "!0");
+    test_value("['1', true, 1n].includes(1)", "!1");
+    test_value("[NaN].includes(NaN)", "!0");
+    test_value("[NaN, 1].includes(NaN, 1)", "!1");
+    test_value("[-0].includes(0)", "!0");
+    test_value("[1, 2, 3].includes(2, -2)", "!0");
+    test_value("[1, 2, 3].includes(2, -1.9)", "!1");
+    test_value("[1].includes(1, Infinity)", "!1");
+    test_same_value("[, 1].includes()");
+    test_same_value("[...items].includes(1)");
+    test_same_value("[1].includes(value)");
+    test_same_value("[1].includes(1, 0n)");
+    test_same_value("[1, void f()].includes(1)");
+    test_same_value("[1].includes(void f())");
+    test_same_value("[1].includes(1, void f())");
+}
+
+#[test]
+fn test_string_includes() {
+    test_value("'abc'.includes('b')", "!0");
+    test_value("'abc'.includes('B')", "!1");
+    test_value("'abc'.includes('b', 2)", "!1");
+    test_value("'abc'.includes('bc', '1.9')", "!0");
+    test_value("'abc'.includes('a', -1)", "!0");
+    test_value("'abc'.includes('', Infinity)", "!0");
+    test_value("'undefined'.includes()", "!0");
+    test_value("'123'.includes(2)", "!0");
+    test_value("'😀x'.includes('x', 2)", "!0");
+    test_value(r"'😀'.includes('\uDE00', 1)", "!0");
+    test_value(r"'😀'.includes('\uD83D', 1)", "!1");
+    test_same_value("'abc'.includes(/b/)");
+    test_same_value("'abc'.includes({ [Symbol.match]: !0 })");
+    test_same_value("'abc'.includes('a', 0n)");
+    test_same_value("'abc'.includes('a', { valueOf() { return f() } })");
+    test_same_value("'abc'.includes(needle)");
+    test_same_value("'abc'.includes('b', start)");
+    test_same_value("'abc'.includes(...args)");
+    test_same_value("'abc'.includes(void f())");
+    test_same_value("'abc'.includes('a', void f())");
+    test_same_value("'abc'.includes('a', 0, f())");
+}
+
+#[test]
+fn test_string_ends_with() {
+    test_value("'abc'.endsWith('c')", "!0");
+    test_value("'abc'.endsWith('C')", "!1");
+    test_value("'abc'.endsWith('b')", "!1");
+    test_value("'abc'.endsWith('ab', '2.9')", "!0");
+    test_value("'abc'.endsWith('ab', 1)", "!1");
+    test_value("'abc'.endsWith('c', undefined)", "!0");
+    test_value("'abc'.endsWith('c', NaN)", "!1");
+    test_value("'abc'.endsWith('c', Infinity)", "!0");
+    test_value("'abc'.endsWith('', -1)", "!0");
+    test_value("'undefined'.endsWith()", "!0");
+    test_value("'123'.endsWith(3)", "!0");
+    test_value("'😀x'.endsWith('😀', 2)", "!0");
+    test_value(r"'😀'.endsWith('\uDE00')", "!0");
+    test_value(r"'😀'.endsWith('\uD83D', 1)", "!0");
+    test_same_value("'abc'.endsWith(/c/)");
+    test_same_value("'abc'.endsWith({ [Symbol.match]: !0 })");
+    test_same_value("'abc'.endsWith('', 0n)");
+    test_same_value("'abc'.endsWith('c', { valueOf() { return f() } })");
+    test_same_value("'abc'.endsWith(needle)");
+    test_same_value("'abc'.endsWith('c', end)");
+    test_same_value("'abc'.endsWith(...args)");
+    test_same_value("'abc'.endsWith(void f())");
+    test_same_value("'abc'.endsWith('c', void f())");
+    test_same_value("'abc'.endsWith('c', 3, f())");
+}
+
 #[expect(clippy::literal_string_with_formatting_args)]
 #[test]
 fn test_string_index_of() {
@@ -60,6 +171,22 @@ fn test_string_index_of() {
     test("x = 'abc'.indexOf('a', 4294967296)", "x = -1");
     test("x = 'éb'.lastIndexOf('b')", "x = 1");
     test("x = 'abab'.lastIndexOf('b', NaN)", "x = 3");
+}
+
+#[test]
+fn test_try_fold_array_reverse() {
+    test_value("[].reverse()", "[]");
+    test_value("[1].reverse()", "[1]");
+    test_value("[1, 2, 3].reverse()", "[3, 2, 1]");
+    test_value("['a', -1, null, 2n].reverse()", "[2n, null, -1, 'a']");
+    test_value("[[1, 2], [3, 4]].reverse()", "[[3, 4], [1, 2]]");
+    test_value("[1, 2]['reverse']()", "[2, 1]");
+    test_value("[1, 2, 3].reverse().join('')", "'321'");
+    test_same_value("items.reverse()");
+    test_same_value("[, 1].reverse()");
+    test_same_value("[1, ...items].reverse()");
+    test_same_value("[first(), second()].reverse()");
+    test_same_value("[1, 2].reverse(f())");
 }
 
 #[test]
@@ -302,6 +429,32 @@ fn test_fold_string_slice() {
 }
 
 #[test]
+fn test_fold_string_at() {
+    test_value("'abc'.at()", "'a'");
+    test_value("'abc'.at(1)", "'b'");
+    test_value("'abc'.at(-1)", "'c'");
+    test_value("'abc'.at(-3)", "'a'");
+    test_value("'abc'.at('-1.9')", "'c'");
+    test_value("'abc'.at(-0.5)", "'a'");
+    test_value("'abc'.at(NaN)", "'a'");
+    test_value("''.at(0)", "void 0");
+    test_value("'abc'.at(3)", "void 0");
+    test_value("'abc'.at(-4)", "void 0");
+    test_value("'abc'.at(Infinity)", "void 0");
+    test_value("'abc'.at(-Infinity)", "void 0");
+    test_value("'😀'.at(-2)", "'\\uD83D'");
+    test_value("'😀'.at(-1)", "'\\uDE00'");
+    test_value("'😀'.at(2)", "void 0");
+    test_value("'\\uD800x'.at(-2)", "'\\uD800'");
+    test_same_value("str.at(-1)");
+    test_same_value("'abc'.at(index)");
+    test_same_value("'abc'.at(1n)");
+    test_same_value("'abc'.at(...args)");
+    test_same_value("'abc'.at(void f())");
+    test_same_value("'abc'.at(0, f())");
+}
+
+#[test]
 fn test_fold_string_char_at() {
     test("x = 'abcde'.charAt(0)", "x = 'a'");
     test("x = 'abcde'.charAt(1)", "x = 'b'");
@@ -347,6 +500,52 @@ fn test_fold_string_char_code_at() {
     test("x = '\\ud834\\udd1e'.charCodeAt(1)", "x = 56606");
     test("x = `abcdef`.charCodeAt(0)", "x = 97");
     test_same("x = `abcdef ${abc}`.charCodeAt(0)");
+}
+
+#[test]
+fn test_fold_string_code_point_at() {
+    test_value("'abc'.codePointAt()", "97");
+    test_value("'abc'.codePointAt('1.9')", "98");
+    test_value("'abc'.codePointAt(-0.5)", "97");
+    test_value("'abc'.codePointAt(NaN)", "97");
+    test_value("'abc'.codePointAt(1, 2)", "98");
+    test_value("''.codePointAt(0)", "void 0");
+    test_value("'abc'.codePointAt(-1)", "void 0");
+    test_value("'abc'.codePointAt(Infinity)", "void 0");
+    test_value("'é'.codePointAt(1)", "void 0");
+    test_value("'😀'.codePointAt(0)", "128512");
+    test_value("'😀'.codePointAt(1)", "56832");
+    test_value("'😀x'.codePointAt(2)", "120");
+    test_value("'\\uD800x'.codePointAt(0)", "55296");
+    test_value("'\\uDC00'.codePointAt(0)", "56320");
+    test_same_value("str.codePointAt(0)");
+    test_same_value("'abc'.codePointAt(y)");
+    test_same_value("'abc'.codePointAt(1n)");
+    test_same_value("'abc'.codePointAt(...args)");
+    test_same_value("'abc'.codePointAt(void f())");
+    test_same_value("'abc'.codePointAt(0, f())");
+}
+
+#[test]
+fn test_fold_string_split_index() {
+    test(r#"export const y = "11.14.0".split(".")[0]"#, r#"export const y = "11""#);
+    test_value("'11.14.0'.split('.')[1]", "'14'");
+    test_value("'a::b::'.split('::')[2]", "''");
+    test_value("'abc'.split('.')[0]", "'abc'");
+    test_value("'abc'.split()[0]", "'abc'");
+    test_value("'a.b.c'.split('.', 2)[1]", "'b'");
+    test_value("'😀'.split('')[1]", "'\\uDE00'");
+
+    test_same_value("'a.b'.split('.')[2]");
+    test_same_value("'a.b'.split('.', 1)[1]");
+    test_same_value("''.split('')[0]");
+    test_same_value("'a.b'.split(/\\./)[0]");
+    test_same_value("'a.b'.split(sep())[0]");
+    test_same_value("'a.b'.split('.', limit())[0]");
+    test_same_value("'a.b'.split('.', 1, sideEffect())[0]");
+    test_same_value("'a.b'.split('.')[i]");
+    test_same_value("value.split('.')[0]");
+    test_same_value("delete 'a.b'.split('.')[0]");
 }
 
 #[test]
@@ -1105,6 +1304,25 @@ fn test_fold_string_from_char_code() {
 }
 
 #[test]
+fn test_fold_string_from_code_point() {
+    test("x = String.fromCodePoint()", "x = ''");
+    test("x = String.fromCodePoint(97)", "x = 'a'");
+    test("x = String.fromCodePoint('97', 0x1F9C0, 0x10FFFF)", "x = 'a\u{1F9C0}\u{10FFFF}'");
+    test("x = String.fromCodePoint(-0)", "x = '\\0'");
+    test("x = String.fromCodePoint(0xD800)", "x = '\\ud800'");
+    test("x = String.fromCodePoint(0xD83E, 0xDDC0)", "x = '\u{1F9C0}'");
+
+    test_same("x = String.fromCodePoint(97, -1)");
+    test_same("x = String.fromCodePoint(1.5)");
+    test_same("x = String.fromCodePoint(0x110000)");
+    test_same("x = String.fromCodePoint(NaN)");
+    test_same("x = String.fromCodePoint(97n)");
+    test_same("x = String.fromCodePoint(...args)");
+    test_same("x = String.fromCodePoint((foo(), 97))");
+    test_same("function f(String) { return String.fromCodePoint(97) }");
+}
+
+#[test]
 fn string_concat_preserves_coercion_order() {
     test_same(r#"x = "\uD800".concat(a, b())"#);
     test_same(r#"x = "\uD800".concat(a, b()).concat("tail")"#);
@@ -1245,6 +1463,37 @@ fn test_number_constants() {
     test_target("v = Number.MAX_SAFE_INTEGER", "v = 9007199254740991", "chrome51");
     test_target("v = Number.MIN_SAFE_INTEGER", "v = -9007199254740991", "chrome51");
     test_target("v = Number.EPSILON", "v = Number.EPSILON", "chrome51");
+}
+
+#[test]
+fn test_fold_object_property_access() {
+    test_value("({foo: 'foo'}).foo", "'foo'");
+    test_value("({a: 1, 'b-c': 2})['b-c']", "2");
+    test_value("({1: 'one'})[1]", "'one'");
+    test_value("({a: 1, a: 2}).a", "2");
+    test_value("({a: {b: 3}}).a.b", "3");
+    test_value("({a: f(), b: () => unused}).a", "f()");
+    test_value("({a: 1})?.a", "1");
+    test_value("({a}).a", "a");
+
+    test_same_value("({a: 1}).missing");
+    test_same_value("({__proto__: null}).__proto__");
+    test_same_value("({get a() { return 1 }}).a");
+    test_same_value("({a: 1, set a(v) {}}).a");
+    test_same_value("({a() { return this }}).a");
+    test_same_value("({a: () => 1}).a");
+    test_same_value("({a: 1, ...obj}).a");
+    test_same_value("({a: 1, [key]: 2}).a");
+    test_same_value("({a: 1})[key]");
+    test_same_value("({a: f(), a: 2}).a");
+    test_same_value("({a: 1, b: f()}).a");
+    test_same_value("({a: f}).a()");
+    test_same_value("({a: f}).a?.()");
+    test_same_value("({a: f}).a`text`");
+    test_same_value("typeof ({a: missing}).a");
+    test_same_value("delete ({a: obj.x}).a");
+    test_same("({a: obj.x}).a = 1");
+    test_same_value("({a: obj.x}).a++");
 }
 
 #[test]

@@ -91,19 +91,16 @@ Before selecting verification checks, read the [verification guidance](.agents/v
 
 ## Manual Testing & Examples
 
-Run crate examples for quick testing and debugging:
+Run from the repository root. The linter example reads **one file** and runs example checks; use the Oxlint CLI for project linting.
 
 ```bash
-cargo run -p <crate_name> --example <example_name> -- [args]
-
-# Common examples:
-cargo run -p oxc_parser --example parser -- test.js
-cargo run -p oxc_linter --example linter -- src/
-cargo run -p oxc_transformer --example transformer -- input.js
-cargo run -p oxc --example compiler --features="full" -- test.js
+just example parser tasks/coverage/misc/pass/accessor-modifier.ts
+just example linter tasks/coverage/misc/pass/oxc-10159.js
+just example transformer tasks/coverage/misc/pass/accessor-modifier.ts --target es2015
+cargo run -p oxc --example compiler --features full -- tasks/coverage/misc/pass/oxc-10159.js
 ```
 
-Modify examples in `crates/<crate_name>/examples/` to test specific scenarios.
+See `crates/<crate_name>/examples/` for the underlying programs.
 
 ## Code Navigation
 
@@ -117,7 +114,6 @@ Modify examples in `crates/<crate_name>/examples/` to test specific scenarios.
 ### Conventions
 
 - Use `oxc_allocator` for memory management
-- Follow rustfmt config in `.rustfmt.toml`
 - Use `oxc_diagnostics` for errors with source locations
 - Performance-critical: avoid unnecessary allocations
 

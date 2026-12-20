@@ -1,12 +1,12 @@
 use rustc_hash::FxHashSet;
 
 use oxc_allocator::{Allocator, ArenaBox, ArenaVec, BitSet};
-use oxc_ast::ast::VariableDeclaration;
+use oxc_ast::ast::{Comment, Program, VariableDeclaration};
 use oxc_data_structures::stack::NonEmptyStack;
 use oxc_semantic::Scoping;
 use oxc_span::{SourceType, Span};
 use oxc_str::{Ident, IdentHashSet};
-use oxc_syntax::{scope::ScopeId, symbol::SymbolId};
+use oxc_syntax::{node::NodeId, scope::ScopeId, symbol::SymbolId};
 
 use crate::{CompressOptions, peephole::PlacementBindings, symbol_state::SymbolState};
 
@@ -27,6 +27,8 @@ struct CompressionConfig {
     source_type: SourceType,
     options: CompressOptions,
     mode: CompressionMode,
+    /// Start offsets of calls marked `@__NOINLINE__`, shared across passes.
+    no_inline: FxHashSet<u32>,
 }
 
 /// Changes accumulated between two pass-completion boundaries. Live from
@@ -128,7 +130,9 @@ pub struct MinifierState<'a> {
     /// the lifetime of this run.
     config: CompressionConfig,
 
-    /// Dense per-pass values, sparse persistent metadata, and optional
+    comment_moves: Option<Vec<(NodeId, NodeId)>>,
+
+    /// Dense per-pass values, persistent metadata, and optional
     /// reachability data indexed by semantic symbols.
     pub(crate) symbols: SymbolState<'a>,
 
@@ -167,15 +171,23 @@ pub struct MinifierState<'a> {
 
 impl<'a> MinifierState<'a> {
     pub(crate) fn new(
-        source_type: SourceType,
+        program: &Program<'a>,
         options: CompressOptions,
         mode: CompressionMode,
         scoping: &Scoping,
         allocator: &'a Allocator,
     ) -> Self {
+        let source_type = program.source_type;
+        let no_inline = program
+            .comments
+            .iter()
+            .filter(|comment| comment.is_no_inline_annotation())
+            .map(|comment| comment.attached_to)
+            .collect();
         let symbols = SymbolState::new(source_type, &options, scoping, allocator);
         Self {
-            config: CompressionConfig { source_type, options, mode },
+            config: CompressionConfig { source_type, options, mode, no_inline },
+            comment_moves: (!program.comments.is_empty()).then(Vec::new),
             symbols,
             private_member_usage: PrivateMemberUsageStack::new(),
             body_frames: NonEmptyStack::new(BodyFrame::new(scoping.root_scope_id())),
@@ -203,8 +215,41 @@ impl<'a> MinifierState<'a> {
         !self.is_tree_shake_only() || !self.options().treeshake.property_write_side_effects
     }
 
+    pub(crate) fn is_no_inline(&self, span: Span) -> bool {
+        self.config.no_inline.contains(&span.start)
+    }
+
     pub(crate) fn options(&self) -> &CompressOptions {
         &self.config.options
+    }
+
+    pub(crate) fn move_comments(&mut self, from: NodeId, to: NodeId) {
+        if let Some(moves) = &mut self.comment_moves
+            && from != NodeId::DUMMY
+            && to != NodeId::DUMMY
+            && from != to
+        {
+            moves.push((from, to));
+        }
+    }
+
+    pub(crate) fn apply_comment_moves(&mut self, comments: &[Comment]) {
+        let Some(moves) = &mut self.comment_moves else { return };
+        if moves.is_empty() {
+            return;
+        }
+        moves.sort_unstable_by_key(|&(from, _)| from);
+        debug_assert!(moves.windows(2).all(|pair| pair[0].0 != pair[1].0));
+        for comment in comments {
+            if comment.is_annotation() {
+                continue;
+            }
+            let Some(mut owner) = comment.node_id.get() else { continue };
+            while let Ok(index) = moves.binary_search_by_key(&owner, |&(from, _)| from) {
+                owner = moves[index].1;
+                comment.node_id.set(Some(owner));
+            }
+        }
     }
 
     pub(crate) fn source_type(&self) -> SourceType {

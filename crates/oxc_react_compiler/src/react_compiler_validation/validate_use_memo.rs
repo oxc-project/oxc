@@ -7,7 +7,7 @@ use oxc_diagnostics::Diagnostics;
 use crate::diagnostics;
 use crate::react_compiler_hir::environment::Environment;
 use crate::react_compiler_hir::visitors::{
-    each_instruction_value_operand_with_functions, each_terminal_operand,
+    IdentifierIdList, each_instruction_value_operand_with_functions, each_terminal_operand_ids,
 };
 use crate::react_compiler_hir::{
     FunctionId, HirFunction, Identifier, IdentifierId, InstructionValue, ParamPattern, Place,
@@ -246,15 +246,9 @@ fn has_non_void_return(func: &HirFunction) -> bool {
 fn each_instruction_value_operand_ids(
     value: &InstructionValue,
     functions: &IndexSlice<FunctionId, [HirFunction]>,
-) -> Vec<IdentifierId> {
+) -> IdentifierIdList {
     each_instruction_value_operand_with_functions(value, functions)
         .into_iter()
         .map(|p| p.identifier)
         .collect()
-}
-
-/// Collect all operand IdentifierIds from a Terminal.
-/// Thin wrapper around canonical `each_terminal_operand` that maps to ids.
-fn each_terminal_operand_ids(terminal: &Terminal) -> Vec<IdentifierId> {
-    each_terminal_operand(terminal).into_iter().map(|p| p.identifier).collect()
 }

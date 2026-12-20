@@ -26,6 +26,7 @@ use crate::react_compiler_hir::{
     FunctionId, HirFunction, IdentifierId, InstructionValue, NonLocalBinding, contains_hook_or_use,
 };
 use crate::react_compiler_ssa::enter_ssa::placeholder_function;
+use crate::scope::ScopeResolver;
 
 /// Outline anonymous function expressions that have no captured context variables.
 ///
@@ -33,6 +34,7 @@ use crate::react_compiler_ssa::enter_ssa::placeholder_function;
 pub fn outline_functions<'a>(
     func: &mut HirFunction<'a>,
     env: &mut Environment<'a>,
+    scope: &ScopeResolver<'_>,
     fbt_operands: &FxHashSet<IdentifierId>,
     opts: &PluginOptions,
 ) -> Result<(), OxcDiagnostic> {
@@ -92,20 +94,21 @@ pub fn outline_functions<'a>(
             Action::Recurse(function_id) => {
                 let mut inner_func =
                     replace(&mut env.functions[function_id], placeholder_function(env.allocator));
-                outline_functions(&mut inner_func, env, fbt_operands, opts)?;
+                outline_functions(&mut inner_func, env, scope, fbt_operands, opts)?;
                 env.functions[function_id] = inner_func;
             }
             Action::RecurseAndOutline { instr_idx, function_id } => {
                 // First recurse into the inner function (depth-first)
                 let mut inner_func =
                     replace(&mut env.functions[function_id], placeholder_function(env.allocator));
-                outline_functions(&mut inner_func, env, fbt_operands, opts)?;
+                outline_functions(&mut inner_func, env, scope, fbt_operands, opts)?;
                 env.functions[function_id] = inner_func;
 
                 // Then generate the name and outline (after recursion, matching TS order)
                 let inner = &env.functions[function_id];
                 let hint: Option<Ident<'a>> = inner.id.or(inner.name_hint);
-                let generated_name = env.generate_globally_unique_identifier_name(hint.as_deref());
+                let generated_name =
+                    env.generate_globally_unique_identifier_name(hint.as_deref(), Some(scope));
 
                 // Set the id on the inner function
                 env.functions[function_id].id = Some(generated_name);

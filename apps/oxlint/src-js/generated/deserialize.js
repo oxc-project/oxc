@@ -132,107 +132,113 @@ const deserializeWith = (
     return program;
   },
   deserializeExpression = (pos) => {
-    let tag = uint8[pos];
-    pos = int32[(pos >> 2) + 2];
-    switch (tag) {
+    let payloadPos = int32[(pos >> 2) + 2];
+    switch (uint8[pos]) {
       case 0:
-        return deserializeBooleanLiteral(pos);
+        return deserializeBooleanLiteral(payloadPos);
       case 1:
-        return deserializeNullLiteral(pos);
+        return deserializeNullLiteral(payloadPos);
       case 2:
-        return deserializeNumericLiteral(pos);
+        return deserializeNumericLiteral(payloadPos);
       case 3:
-        return deserializeBigIntLiteral(pos);
+        return deserializeBigIntLiteral(payloadPos);
       case 4:
-        return deserializeRegExpLiteral(pos);
+        return deserializeRegExpLiteral(payloadPos);
       case 5:
-        return deserializeStringLiteral(pos);
+        return deserializeStringLiteral(payloadPos);
       case 6:
-        return deserializeTemplateLiteral(pos);
+        return deserializeTemplateLiteral(payloadPos);
       case 7:
-        return deserializeIdentifierReference(pos);
+        return deserializeIdentifierReference(payloadPos);
       case 8:
-        return deserializeSuper(pos);
+        return deserializeSuper(payloadPos);
       case 9:
-        return deserializeArrayExpression(pos);
+        return deserializeArrayExpression(payloadPos);
       case 10:
-        return deserializeArrowFunctionExpression(pos);
+        return deserializeArrowFunctionExpression(payloadPos);
       case 11:
-        return deserializeAssignmentExpression(pos);
+        return deserializeAssignmentExpression(payloadPos);
       case 12:
-        return deserializeAwaitExpression(pos);
+        return deserializeAwaitExpression(payloadPos);
       case 13:
-        return deserializeBinaryExpression(pos);
+        return deserializeBinaryExpression(payloadPos);
       case 14:
-        return deserializeCallExpression(pos);
+        return deserializeCallExpression(payloadPos);
       case 15:
-        return deserializeChainExpression(pos);
+        return deserializeChainExpression(payloadPos);
       case 16:
-        return deserializeClass(pos);
+        return deserializeClass(payloadPos);
       case 17:
-        return deserializeConditionalExpression(pos);
+        return deserializeConditionalExpression(payloadPos);
       case 18:
-        return deserializeFunction(pos);
+        return deserializeFunction(payloadPos);
       case 19:
-        return deserializeImportExpression(pos);
+        return deserializeImportExpression(payloadPos);
       case 20:
-        return deserializeLogicalExpression(pos);
+        return deserializeLogicalExpression(payloadPos);
       case 21:
-        return deserializeNewExpression(pos);
+        return deserializeNewExpression(payloadPos);
       case 22:
-        return deserializeObjectExpression(pos);
+        return deserializeObjectExpression(payloadPos);
       case 23:
-        return deserializeParenthesizedExpression(pos);
+        return deserializeParenthesizedExpression(payloadPos);
       case 24:
-        return deserializeSequenceExpression(pos);
+        return deserializeSequenceExpression(payloadPos);
       case 25:
-        return deserializeTaggedTemplateExpression(pos);
+        return deserializeTaggedTemplateExpression(payloadPos);
       case 26:
-        return deserializeThisExpression(pos);
+        return deserializeThisExpression(payloadPos);
       case 27:
-        return deserializeUnaryExpression(pos);
+        return deserializeUnaryExpression(payloadPos);
       case 28:
-        return deserializeUpdateExpression(pos);
+        return deserializeUpdateExpression(payloadPos);
       case 29:
-        return deserializeYieldExpression(pos);
+        return deserializeYieldExpression(payloadPos);
       case 30:
-        return deserializePrivateInExpression(pos);
+        return deserializePrivateInExpression(payloadPos);
       case 31:
-        return deserializeImportMeta(pos);
+        return deserializeImportMeta(payloadPos);
       case 32:
-        return deserializeNewTarget(pos);
+        return deserializeNewTarget(payloadPos);
       case 33:
-        return deserializeJSXElement(pos);
+        return deserializeJSXElement(payloadPos);
       case 34:
-        return deserializeJSXFragment(pos);
+        return deserializeJSXFragment(payloadPos);
       case 35:
-        return deserializeTSAsExpression(pos);
+        return deserializeTSAsExpression(payloadPos);
       case 36:
-        return deserializeTSSatisfiesExpression(pos);
+        return deserializeTSSatisfiesExpression(payloadPos);
       case 37:
-        return deserializeTSTypeAssertion(pos);
+        return deserializeTSTypeAssertion(payloadPos);
       case 38:
-        return deserializeTSNonNullExpression(pos);
+        return deserializeTSNonNullExpression(payloadPos);
       case 39:
-        return deserializeTSInstantiationExpression(pos);
+        return deserializeTSInstantiationExpression(payloadPos);
       case 40:
-        return deserializeV8IntrinsicExpression(pos);
+        return deserializeV8IntrinsicExpression(payloadPos);
       case 48:
-        return deserializeComputedMemberExpression(pos);
+        return deserializeComputedMemberExpression(payloadPos);
       case 49:
-        return deserializeStaticMemberExpression(pos);
+        return deserializeStaticMemberExpression(payloadPos);
       case 50:
-        return deserializePrivateFieldExpression(pos);
+        return deserializePrivateFieldExpression(payloadPos);
       default:
-        throw Error(`Unexpected discriminant ${tag} for Expression`);
+        return null;
     }
   },
   deserializeIdentifierName = (pos) => {
-    let node$0, start, end;
+    let node$0,
+      start,
+      end,
+      nameStrPos = int32[(pos >> 2) + 4],
+      nameStrLen = int32[(pos >> 2) + 6];
     return (
       (node$0 = new AstNode("Identifier")),
       (node$0.decorators = []),
-      (node$0.name = deserializeStr(pos + 16)),
+      (node$0.name =
+        nameStrPos >= lastNonAsciiCharEndPos
+          ? sourceTextLatin.substr(nameStrPos - sourceStartPos, nameStrLen)
+          : deserializeStrSlow(nameStrPos, nameStrLen)),
       (node$0.optional = false),
       (node$0.typeAnnotation = null),
       (node$0.start = start = int32[pos >> 2]),
@@ -243,11 +249,18 @@ const deserializeWith = (
     );
   },
   deserializeIdentifierReference = (pos) => {
-    let node$0, start, end;
+    let node$0,
+      start,
+      end,
+      nameStrPos = int32[(pos >> 2) + 4],
+      nameStrLen = int32[(pos >> 2) + 6];
     return (
       (node$0 = new AstNode("Identifier")),
       (node$0.decorators = []),
-      (node$0.name = deserializeStr(pos + 16)),
+      (node$0.name =
+        nameStrPos >= lastNonAsciiCharEndPos
+          ? sourceTextLatin.substr(nameStrPos - sourceStartPos, nameStrLen)
+          : deserializeStrSlow(nameStrPos, nameStrLen)),
       (node$0.optional = false),
       (node$0.typeAnnotation = null),
       (node$0.start = start = int32[pos >> 2]),
@@ -258,11 +271,18 @@ const deserializeWith = (
     );
   },
   deserializeBindingIdentifier = (pos) => {
-    let node$0, start, end;
+    let node$0,
+      start,
+      end,
+      nameStrPos = int32[(pos >> 2) + 4],
+      nameStrLen = int32[(pos >> 2) + 6];
     return (
       (node$0 = new AstNode("Identifier")),
       (node$0.decorators = []),
-      (node$0.name = deserializeStr(pos + 16)),
+      (node$0.name =
+        nameStrPos >= lastNonAsciiCharEndPos
+          ? sourceTextLatin.substr(nameStrPos - sourceStartPos, nameStrLen)
+          : deserializeStrSlow(nameStrPos, nameStrLen)),
       (node$0.optional = false),
       (node$0.typeAnnotation = null),
       (node$0.start = start = int32[pos >> 2]),
@@ -273,11 +293,18 @@ const deserializeWith = (
     );
   },
   deserializeLabelIdentifier = (pos) => {
-    let node$0, start, end;
+    let node$0,
+      start,
+      end,
+      nameStrPos = int32[(pos >> 2) + 4],
+      nameStrLen = int32[(pos >> 2) + 6];
     return (
       (node$0 = new AstNode("Identifier")),
       (node$0.decorators = []),
-      (node$0.name = deserializeStr(pos + 16)),
+      (node$0.name =
+        nameStrPos >= lastNonAsciiCharEndPos
+          ? sourceTextLatin.substr(nameStrPos - sourceStartPos, nameStrLen)
+          : deserializeStrSlow(nameStrPos, nameStrLen)),
       (node$0.optional = false),
       (node$0.typeAnnotation = null),
       (node$0.start = start = int32[pos >> 2]),
@@ -316,103 +343,102 @@ const deserializeWith = (
     return node;
   },
   deserializeArrayExpressionElement = (pos) => {
-    let tag = uint8[pos];
-    pos = int32[(pos >> 2) + 2];
-    switch (tag) {
+    let payloadPos = int32[(pos >> 2) + 2];
+    switch (uint8[pos]) {
       case 0:
-        return deserializeBooleanLiteral(pos);
+        return deserializeBooleanLiteral(payloadPos);
       case 1:
-        return deserializeNullLiteral(pos);
+        return deserializeNullLiteral(payloadPos);
       case 2:
-        return deserializeNumericLiteral(pos);
+        return deserializeNumericLiteral(payloadPos);
       case 3:
-        return deserializeBigIntLiteral(pos);
+        return deserializeBigIntLiteral(payloadPos);
       case 4:
-        return deserializeRegExpLiteral(pos);
+        return deserializeRegExpLiteral(payloadPos);
       case 5:
-        return deserializeStringLiteral(pos);
+        return deserializeStringLiteral(payloadPos);
       case 6:
-        return deserializeTemplateLiteral(pos);
+        return deserializeTemplateLiteral(payloadPos);
       case 7:
-        return deserializeIdentifierReference(pos);
+        return deserializeIdentifierReference(payloadPos);
       case 8:
-        return deserializeSuper(pos);
+        return deserializeSuper(payloadPos);
       case 9:
-        return deserializeArrayExpression(pos);
+        return deserializeArrayExpression(payloadPos);
       case 10:
-        return deserializeArrowFunctionExpression(pos);
+        return deserializeArrowFunctionExpression(payloadPos);
       case 11:
-        return deserializeAssignmentExpression(pos);
+        return deserializeAssignmentExpression(payloadPos);
       case 12:
-        return deserializeAwaitExpression(pos);
+        return deserializeAwaitExpression(payloadPos);
       case 13:
-        return deserializeBinaryExpression(pos);
+        return deserializeBinaryExpression(payloadPos);
       case 14:
-        return deserializeCallExpression(pos);
+        return deserializeCallExpression(payloadPos);
       case 15:
-        return deserializeChainExpression(pos);
+        return deserializeChainExpression(payloadPos);
       case 16:
-        return deserializeClass(pos);
+        return deserializeClass(payloadPos);
       case 17:
-        return deserializeConditionalExpression(pos);
+        return deserializeConditionalExpression(payloadPos);
       case 18:
-        return deserializeFunction(pos);
+        return deserializeFunction(payloadPos);
       case 19:
-        return deserializeImportExpression(pos);
+        return deserializeImportExpression(payloadPos);
       case 20:
-        return deserializeLogicalExpression(pos);
+        return deserializeLogicalExpression(payloadPos);
       case 21:
-        return deserializeNewExpression(pos);
+        return deserializeNewExpression(payloadPos);
       case 22:
-        return deserializeObjectExpression(pos);
+        return deserializeObjectExpression(payloadPos);
       case 23:
-        return deserializeParenthesizedExpression(pos);
+        return deserializeParenthesizedExpression(payloadPos);
       case 24:
-        return deserializeSequenceExpression(pos);
+        return deserializeSequenceExpression(payloadPos);
       case 25:
-        return deserializeTaggedTemplateExpression(pos);
+        return deserializeTaggedTemplateExpression(payloadPos);
       case 26:
-        return deserializeThisExpression(pos);
+        return deserializeThisExpression(payloadPos);
       case 27:
-        return deserializeUnaryExpression(pos);
+        return deserializeUnaryExpression(payloadPos);
       case 28:
-        return deserializeUpdateExpression(pos);
+        return deserializeUpdateExpression(payloadPos);
       case 29:
-        return deserializeYieldExpression(pos);
+        return deserializeYieldExpression(payloadPos);
       case 30:
-        return deserializePrivateInExpression(pos);
+        return deserializePrivateInExpression(payloadPos);
       case 31:
-        return deserializeImportMeta(pos);
+        return deserializeImportMeta(payloadPos);
       case 32:
-        return deserializeNewTarget(pos);
+        return deserializeNewTarget(payloadPos);
       case 33:
-        return deserializeJSXElement(pos);
+        return deserializeJSXElement(payloadPos);
       case 34:
-        return deserializeJSXFragment(pos);
+        return deserializeJSXFragment(payloadPos);
       case 35:
-        return deserializeTSAsExpression(pos);
+        return deserializeTSAsExpression(payloadPos);
       case 36:
-        return deserializeTSSatisfiesExpression(pos);
+        return deserializeTSSatisfiesExpression(payloadPos);
       case 37:
-        return deserializeTSTypeAssertion(pos);
+        return deserializeTSTypeAssertion(payloadPos);
       case 38:
-        return deserializeTSNonNullExpression(pos);
+        return deserializeTSNonNullExpression(payloadPos);
       case 39:
-        return deserializeTSInstantiationExpression(pos);
+        return deserializeTSInstantiationExpression(payloadPos);
       case 40:
-        return deserializeV8IntrinsicExpression(pos);
+        return deserializeV8IntrinsicExpression(payloadPos);
       case 48:
-        return deserializeComputedMemberExpression(pos);
+        return deserializeComputedMemberExpression(payloadPos);
       case 49:
-        return deserializeStaticMemberExpression(pos);
+        return deserializeStaticMemberExpression(payloadPos);
       case 50:
-        return deserializePrivateFieldExpression(pos);
+        return deserializePrivateFieldExpression(payloadPos);
       case 64:
-        return deserializeSpreadElement(pos);
+        return deserializeSpreadElement(payloadPos);
       case 65:
-        return deserializeElision(pos);
+        return deserializeElision(payloadPos);
       default:
-        throw Error(`Unexpected discriminant ${tag} for ArrayExpressionElement`);
+        return null;
     }
   },
   deserializeElision = (pos) => null,
@@ -434,17 +460,16 @@ const deserializeWith = (
     return node;
   },
   deserializeObjectPropertyKind = (pos) => {
-    let tag = uint8[pos];
-    pos = int32[(pos >> 2) + 2];
-    switch (tag) {
+    let payloadPos = int32[(pos >> 2) + 2];
+    switch (uint8[pos]) {
       case 0:
-        return deserializeObjectProperty(pos);
+        return deserializeObjectProperty(payloadPos);
       case 1:
-        return deserializeObjectMethodProperty(pos);
+        return deserializeObjectMethodProperty(payloadPos);
       case 2:
-        return deserializeSpreadElement(pos);
+        return deserializeSpreadElement(payloadPos);
       default:
-        throw Error(`Unexpected discriminant ${tag} for ObjectPropertyKind`);
+        return null;
     }
   },
   deserializeObjectProperty = (pos) => {
@@ -504,113 +529,112 @@ const deserializeWith = (
       case 2:
         return "set";
       default:
-        throw Error(`Unexpected discriminant ${uint8[pos]} for ObjectMethodKind`);
+        return null;
     }
   },
   deserializePropertyKey = (pos) => {
-    let tag = uint8[pos];
-    pos = int32[(pos >> 2) + 2];
-    switch (tag) {
+    let payloadPos = int32[(pos >> 2) + 2];
+    switch (uint8[pos]) {
       case 0:
-        return deserializeBooleanLiteral(pos);
+        return deserializeBooleanLiteral(payloadPos);
       case 1:
-        return deserializeNullLiteral(pos);
+        return deserializeNullLiteral(payloadPos);
       case 2:
-        return deserializeNumericLiteral(pos);
+        return deserializeNumericLiteral(payloadPos);
       case 3:
-        return deserializeBigIntLiteral(pos);
+        return deserializeBigIntLiteral(payloadPos);
       case 4:
-        return deserializeRegExpLiteral(pos);
+        return deserializeRegExpLiteral(payloadPos);
       case 5:
-        return deserializeStringLiteral(pos);
+        return deserializeStringLiteral(payloadPos);
       case 6:
-        return deserializeTemplateLiteral(pos);
+        return deserializeTemplateLiteral(payloadPos);
       case 7:
-        return deserializeIdentifierReference(pos);
+        return deserializeIdentifierReference(payloadPos);
       case 8:
-        return deserializeSuper(pos);
+        return deserializeSuper(payloadPos);
       case 9:
-        return deserializeArrayExpression(pos);
+        return deserializeArrayExpression(payloadPos);
       case 10:
-        return deserializeArrowFunctionExpression(pos);
+        return deserializeArrowFunctionExpression(payloadPos);
       case 11:
-        return deserializeAssignmentExpression(pos);
+        return deserializeAssignmentExpression(payloadPos);
       case 12:
-        return deserializeAwaitExpression(pos);
+        return deserializeAwaitExpression(payloadPos);
       case 13:
-        return deserializeBinaryExpression(pos);
+        return deserializeBinaryExpression(payloadPos);
       case 14:
-        return deserializeCallExpression(pos);
+        return deserializeCallExpression(payloadPos);
       case 15:
-        return deserializeChainExpression(pos);
+        return deserializeChainExpression(payloadPos);
       case 16:
-        return deserializeClass(pos);
+        return deserializeClass(payloadPos);
       case 17:
-        return deserializeConditionalExpression(pos);
+        return deserializeConditionalExpression(payloadPos);
       case 18:
-        return deserializeFunction(pos);
+        return deserializeFunction(payloadPos);
       case 19:
-        return deserializeImportExpression(pos);
+        return deserializeImportExpression(payloadPos);
       case 20:
-        return deserializeLogicalExpression(pos);
+        return deserializeLogicalExpression(payloadPos);
       case 21:
-        return deserializeNewExpression(pos);
+        return deserializeNewExpression(payloadPos);
       case 22:
-        return deserializeObjectExpression(pos);
+        return deserializeObjectExpression(payloadPos);
       case 23:
-        return deserializeParenthesizedExpression(pos);
+        return deserializeParenthesizedExpression(payloadPos);
       case 24:
-        return deserializeSequenceExpression(pos);
+        return deserializeSequenceExpression(payloadPos);
       case 25:
-        return deserializeTaggedTemplateExpression(pos);
+        return deserializeTaggedTemplateExpression(payloadPos);
       case 26:
-        return deserializeThisExpression(pos);
+        return deserializeThisExpression(payloadPos);
       case 27:
-        return deserializeUnaryExpression(pos);
+        return deserializeUnaryExpression(payloadPos);
       case 28:
-        return deserializeUpdateExpression(pos);
+        return deserializeUpdateExpression(payloadPos);
       case 29:
-        return deserializeYieldExpression(pos);
+        return deserializeYieldExpression(payloadPos);
       case 30:
-        return deserializePrivateInExpression(pos);
+        return deserializePrivateInExpression(payloadPos);
       case 31:
-        return deserializeImportMeta(pos);
+        return deserializeImportMeta(payloadPos);
       case 32:
-        return deserializeNewTarget(pos);
+        return deserializeNewTarget(payloadPos);
       case 33:
-        return deserializeJSXElement(pos);
+        return deserializeJSXElement(payloadPos);
       case 34:
-        return deserializeJSXFragment(pos);
+        return deserializeJSXFragment(payloadPos);
       case 35:
-        return deserializeTSAsExpression(pos);
+        return deserializeTSAsExpression(payloadPos);
       case 36:
-        return deserializeTSSatisfiesExpression(pos);
+        return deserializeTSSatisfiesExpression(payloadPos);
       case 37:
-        return deserializeTSTypeAssertion(pos);
+        return deserializeTSTypeAssertion(payloadPos);
       case 38:
-        return deserializeTSNonNullExpression(pos);
+        return deserializeTSNonNullExpression(payloadPos);
       case 39:
-        return deserializeTSInstantiationExpression(pos);
+        return deserializeTSInstantiationExpression(payloadPos);
       case 40:
-        return deserializeV8IntrinsicExpression(pos);
+        return deserializeV8IntrinsicExpression(payloadPos);
       case 48:
-        return deserializeComputedMemberExpression(pos);
+        return deserializeComputedMemberExpression(payloadPos);
       case 49:
-        return deserializeStaticMemberExpression(pos);
+        return deserializeStaticMemberExpression(payloadPos);
       case 50:
-        return deserializePrivateFieldExpression(pos);
+        return deserializePrivateFieldExpression(payloadPos);
       case 64:
-        return deserializeIdentifierName(pos);
+        return deserializeIdentifierName(payloadPos);
       case 65:
-        return deserializeStringLiteral(pos);
+        return deserializeStringLiteral(payloadPos);
       case 66:
-        return deserializeNumericLiteral(pos);
+        return deserializeNumericLiteral(payloadPos);
       case 67:
-        return deserializeBigIntLiteral(pos);
+        return deserializeBigIntLiteral(payloadPos);
       case 68:
-        return deserializePrivateIdentifier(pos);
+        return deserializePrivateIdentifier(payloadPos);
       default:
-        throw Error(`Unexpected discriminant ${tag} for PropertyKey`);
+        return null;
     }
   },
   deserializeTemplateLiteral = (pos) => {
@@ -670,10 +694,17 @@ const deserializeWith = (
       node$0
     );
   },
-  deserializeTemplateElementValue = (pos) => ({
-    raw: deserializeStr(pos),
-    cooked: deserializeOptionJSStr(pos + 16),
-  }),
+  deserializeTemplateElementValue = (pos) => {
+    let rawStrPos = int32[pos >> 2],
+      rawStrLen = int32[(pos >> 2) + 2];
+    return {
+      raw:
+        rawStrPos >= lastNonAsciiCharEndPos
+          ? sourceTextLatin.substr(rawStrPos - sourceStartPos, rawStrLen)
+          : deserializeStrSlow(rawStrPos, rawStrLen),
+      cooked: deserializeOptionJSStr(pos + 16),
+    };
+  },
   deserializeComputedMemberExpression = (pos) => {
     let node$0,
       start,
@@ -888,101 +919,100 @@ const deserializeWith = (
     return node;
   },
   deserializeArgument = (pos) => {
-    let tag = uint8[pos];
-    pos = int32[(pos >> 2) + 2];
-    switch (tag) {
+    let payloadPos = int32[(pos >> 2) + 2];
+    switch (uint8[pos]) {
       case 0:
-        return deserializeBooleanLiteral(pos);
+        return deserializeBooleanLiteral(payloadPos);
       case 1:
-        return deserializeNullLiteral(pos);
+        return deserializeNullLiteral(payloadPos);
       case 2:
-        return deserializeNumericLiteral(pos);
+        return deserializeNumericLiteral(payloadPos);
       case 3:
-        return deserializeBigIntLiteral(pos);
+        return deserializeBigIntLiteral(payloadPos);
       case 4:
-        return deserializeRegExpLiteral(pos);
+        return deserializeRegExpLiteral(payloadPos);
       case 5:
-        return deserializeStringLiteral(pos);
+        return deserializeStringLiteral(payloadPos);
       case 6:
-        return deserializeTemplateLiteral(pos);
+        return deserializeTemplateLiteral(payloadPos);
       case 7:
-        return deserializeIdentifierReference(pos);
+        return deserializeIdentifierReference(payloadPos);
       case 8:
-        return deserializeSuper(pos);
+        return deserializeSuper(payloadPos);
       case 9:
-        return deserializeArrayExpression(pos);
+        return deserializeArrayExpression(payloadPos);
       case 10:
-        return deserializeArrowFunctionExpression(pos);
+        return deserializeArrowFunctionExpression(payloadPos);
       case 11:
-        return deserializeAssignmentExpression(pos);
+        return deserializeAssignmentExpression(payloadPos);
       case 12:
-        return deserializeAwaitExpression(pos);
+        return deserializeAwaitExpression(payloadPos);
       case 13:
-        return deserializeBinaryExpression(pos);
+        return deserializeBinaryExpression(payloadPos);
       case 14:
-        return deserializeCallExpression(pos);
+        return deserializeCallExpression(payloadPos);
       case 15:
-        return deserializeChainExpression(pos);
+        return deserializeChainExpression(payloadPos);
       case 16:
-        return deserializeClass(pos);
+        return deserializeClass(payloadPos);
       case 17:
-        return deserializeConditionalExpression(pos);
+        return deserializeConditionalExpression(payloadPos);
       case 18:
-        return deserializeFunction(pos);
+        return deserializeFunction(payloadPos);
       case 19:
-        return deserializeImportExpression(pos);
+        return deserializeImportExpression(payloadPos);
       case 20:
-        return deserializeLogicalExpression(pos);
+        return deserializeLogicalExpression(payloadPos);
       case 21:
-        return deserializeNewExpression(pos);
+        return deserializeNewExpression(payloadPos);
       case 22:
-        return deserializeObjectExpression(pos);
+        return deserializeObjectExpression(payloadPos);
       case 23:
-        return deserializeParenthesizedExpression(pos);
+        return deserializeParenthesizedExpression(payloadPos);
       case 24:
-        return deserializeSequenceExpression(pos);
+        return deserializeSequenceExpression(payloadPos);
       case 25:
-        return deserializeTaggedTemplateExpression(pos);
+        return deserializeTaggedTemplateExpression(payloadPos);
       case 26:
-        return deserializeThisExpression(pos);
+        return deserializeThisExpression(payloadPos);
       case 27:
-        return deserializeUnaryExpression(pos);
+        return deserializeUnaryExpression(payloadPos);
       case 28:
-        return deserializeUpdateExpression(pos);
+        return deserializeUpdateExpression(payloadPos);
       case 29:
-        return deserializeYieldExpression(pos);
+        return deserializeYieldExpression(payloadPos);
       case 30:
-        return deserializePrivateInExpression(pos);
+        return deserializePrivateInExpression(payloadPos);
       case 31:
-        return deserializeImportMeta(pos);
+        return deserializeImportMeta(payloadPos);
       case 32:
-        return deserializeNewTarget(pos);
+        return deserializeNewTarget(payloadPos);
       case 33:
-        return deserializeJSXElement(pos);
+        return deserializeJSXElement(payloadPos);
       case 34:
-        return deserializeJSXFragment(pos);
+        return deserializeJSXFragment(payloadPos);
       case 35:
-        return deserializeTSAsExpression(pos);
+        return deserializeTSAsExpression(payloadPos);
       case 36:
-        return deserializeTSSatisfiesExpression(pos);
+        return deserializeTSSatisfiesExpression(payloadPos);
       case 37:
-        return deserializeTSTypeAssertion(pos);
+        return deserializeTSTypeAssertion(payloadPos);
       case 38:
-        return deserializeTSNonNullExpression(pos);
+        return deserializeTSNonNullExpression(payloadPos);
       case 39:
-        return deserializeTSInstantiationExpression(pos);
+        return deserializeTSInstantiationExpression(payloadPos);
       case 40:
-        return deserializeV8IntrinsicExpression(pos);
+        return deserializeV8IntrinsicExpression(payloadPos);
       case 48:
-        return deserializeComputedMemberExpression(pos);
+        return deserializeComputedMemberExpression(payloadPos);
       case 49:
-        return deserializeStaticMemberExpression(pos);
+        return deserializeStaticMemberExpression(payloadPos);
       case 50:
-        return deserializePrivateFieldExpression(pos);
+        return deserializePrivateFieldExpression(payloadPos);
       case 64:
-        return deserializeSpreadElement(pos);
+        return deserializeSpreadElement(payloadPos);
       default:
-        throw Error(`Unexpected discriminant ${tag} for Argument`);
+        return null;
     }
   },
   deserializeUpdateExpression = (pos) => {
@@ -1125,55 +1155,53 @@ const deserializeWith = (
     return node;
   },
   deserializeAssignmentTarget = (pos) => {
-    let tag = uint8[pos];
-    pos = int32[(pos >> 2) + 2];
-    switch (tag) {
+    let payloadPos = int32[(pos >> 2) + 2];
+    switch (uint8[pos]) {
       case 0:
-        return deserializeIdentifierReference(pos);
+        return deserializeIdentifierReference(payloadPos);
       case 1:
-        return deserializeTSAsExpression(pos);
+        return deserializeTSAsExpression(payloadPos);
       case 2:
-        return deserializeTSSatisfiesExpression(pos);
+        return deserializeTSSatisfiesExpression(payloadPos);
       case 3:
-        return deserializeTSNonNullExpression(pos);
+        return deserializeTSNonNullExpression(payloadPos);
       case 4:
-        return deserializeTSTypeAssertion(pos);
+        return deserializeTSTypeAssertion(payloadPos);
       case 8:
-        return deserializeArrayAssignmentTarget(pos);
+        return deserializeArrayAssignmentTarget(payloadPos);
       case 9:
-        return deserializeObjectAssignmentTarget(pos);
+        return deserializeObjectAssignmentTarget(payloadPos);
       case 48:
-        return deserializeComputedMemberExpression(pos);
+        return deserializeComputedMemberExpression(payloadPos);
       case 49:
-        return deserializeStaticMemberExpression(pos);
+        return deserializeStaticMemberExpression(payloadPos);
       case 50:
-        return deserializePrivateFieldExpression(pos);
+        return deserializePrivateFieldExpression(payloadPos);
       default:
-        throw Error(`Unexpected discriminant ${tag} for AssignmentTarget`);
+        return null;
     }
   },
   deserializeSimpleAssignmentTarget = (pos) => {
-    let tag = uint8[pos];
-    pos = int32[(pos >> 2) + 2];
-    switch (tag) {
+    let payloadPos = int32[(pos >> 2) + 2];
+    switch (uint8[pos]) {
       case 0:
-        return deserializeIdentifierReference(pos);
+        return deserializeIdentifierReference(payloadPos);
       case 1:
-        return deserializeTSAsExpression(pos);
+        return deserializeTSAsExpression(payloadPos);
       case 2:
-        return deserializeTSSatisfiesExpression(pos);
+        return deserializeTSSatisfiesExpression(payloadPos);
       case 3:
-        return deserializeTSNonNullExpression(pos);
+        return deserializeTSNonNullExpression(payloadPos);
       case 4:
-        return deserializeTSTypeAssertion(pos);
+        return deserializeTSTypeAssertion(payloadPos);
       case 48:
-        return deserializeComputedMemberExpression(pos);
+        return deserializeComputedMemberExpression(payloadPos);
       case 49:
-        return deserializeStaticMemberExpression(pos);
+        return deserializeStaticMemberExpression(payloadPos);
       case 50:
-        return deserializePrivateFieldExpression(pos);
+        return deserializePrivateFieldExpression(payloadPos);
       default:
-        throw Error(`Unexpected discriminant ${tag} for SimpleAssignmentTarget`);
+        return null;
     }
   },
   deserializeArrayAssignmentTarget = (pos) => {
@@ -1244,65 +1272,63 @@ const deserializeWith = (
     return node;
   },
   deserializeArrayAssignmentTargetElement = (pos) => {
-    let tag = uint8[pos];
-    pos = int32[(pos >> 2) + 2];
-    switch (tag) {
+    let payloadPos = int32[(pos >> 2) + 2];
+    switch (uint8[pos]) {
       case 0:
-        return deserializeIdentifierReference(pos);
+        return deserializeIdentifierReference(payloadPos);
       case 1:
-        return deserializeTSAsExpression(pos);
+        return deserializeTSAsExpression(payloadPos);
       case 2:
-        return deserializeTSSatisfiesExpression(pos);
+        return deserializeTSSatisfiesExpression(payloadPos);
       case 3:
-        return deserializeTSNonNullExpression(pos);
+        return deserializeTSNonNullExpression(payloadPos);
       case 4:
-        return deserializeTSTypeAssertion(pos);
+        return deserializeTSTypeAssertion(payloadPos);
       case 8:
-        return deserializeArrayAssignmentTarget(pos);
+        return deserializeArrayAssignmentTarget(payloadPos);
       case 9:
-        return deserializeObjectAssignmentTarget(pos);
+        return deserializeObjectAssignmentTarget(payloadPos);
       case 16:
-        return deserializeAssignmentTargetWithDefault(pos);
+        return deserializeAssignmentTargetWithDefault(payloadPos);
       case 48:
-        return deserializeComputedMemberExpression(pos);
+        return deserializeComputedMemberExpression(payloadPos);
       case 49:
-        return deserializeStaticMemberExpression(pos);
+        return deserializeStaticMemberExpression(payloadPos);
       case 50:
-        return deserializePrivateFieldExpression(pos);
+        return deserializePrivateFieldExpression(payloadPos);
       case 65:
-        return deserializeElision(pos);
+        return deserializeElision(payloadPos);
       default:
-        throw Error(`Unexpected discriminant ${tag} for ArrayAssignmentTargetElement`);
+        return null;
     }
   },
   deserializeAssignmentTargetMaybeDefault = (pos) => {
-    let tag = uint8[pos];
-    pos = int32[(pos >> 2) + 2];
-    switch (tag) {
+    let payloadPos = int32[(pos >> 2) + 2];
+    switch (uint8[pos]) {
       case 0:
-        return deserializeIdentifierReference(pos);
+        return deserializeIdentifierReference(payloadPos);
       case 1:
-        return deserializeTSAsExpression(pos);
+        return deserializeTSAsExpression(payloadPos);
       case 2:
-        return deserializeTSSatisfiesExpression(pos);
+        return deserializeTSSatisfiesExpression(payloadPos);
       case 3:
-        return deserializeTSNonNullExpression(pos);
+        return deserializeTSNonNullExpression(payloadPos);
       case 4:
-        return deserializeTSTypeAssertion(pos);
+        return deserializeTSTypeAssertion(payloadPos);
       case 8:
-        return deserializeArrayAssignmentTarget(pos);
+        return deserializeArrayAssignmentTarget(payloadPos);
       case 9:
-        return deserializeObjectAssignmentTarget(pos);
+        return deserializeObjectAssignmentTarget(payloadPos);
       case 16:
-        return deserializeAssignmentTargetWithDefault(pos);
+        return deserializeAssignmentTargetWithDefault(payloadPos);
       case 48:
-        return deserializeComputedMemberExpression(pos);
+        return deserializeComputedMemberExpression(payloadPos);
       case 49:
-        return deserializeStaticMemberExpression(pos);
+        return deserializeStaticMemberExpression(payloadPos);
       case 50:
-        return deserializePrivateFieldExpression(pos);
+        return deserializePrivateFieldExpression(payloadPos);
       default:
-        throw Error(`Unexpected discriminant ${tag} for AssignmentTargetMaybeDefault`);
+        return null;
     }
   },
   deserializeAssignmentTargetWithDefault = (pos) => {
@@ -1328,15 +1354,14 @@ const deserializeWith = (
     return node;
   },
   deserializeAssignmentTargetProperty = (pos) => {
-    let tag = uint8[pos];
-    pos = int32[(pos >> 2) + 2];
-    switch (tag) {
+    let payloadPos = int32[(pos >> 2) + 2];
+    switch (uint8[pos]) {
       case 0:
-        return deserializeAssignmentTargetPropertyIdentifier(pos);
+        return deserializeAssignmentTargetPropertyIdentifier(payloadPos);
       case 1:
-        return deserializeAssignmentTargetPropertyProperty(pos);
+        return deserializeAssignmentTargetPropertyProperty(payloadPos);
       default:
-        throw Error(`Unexpected discriminant ${tag} for AssignmentTargetProperty`);
+        return null;
     }
   },
   deserializeAssignmentTargetPropertyIdentifier = (pos) => {
@@ -1482,21 +1507,20 @@ const deserializeWith = (
     return node;
   },
   deserializeChainElement = (pos) => {
-    let tag = uint8[pos];
-    pos = int32[(pos >> 2) + 2];
-    switch (tag) {
+    let payloadPos = int32[(pos >> 2) + 2];
+    switch (uint8[pos]) {
       case 0:
-        return deserializeCallExpression(pos);
+        return deserializeCallExpression(payloadPos);
       case 1:
-        return deserializeTSNonNullExpression(pos);
+        return deserializeTSNonNullExpression(payloadPos);
       case 48:
-        return deserializeComputedMemberExpression(pos);
+        return deserializeComputedMemberExpression(payloadPos);
       case 49:
-        return deserializeStaticMemberExpression(pos);
+        return deserializeStaticMemberExpression(payloadPos);
       case 50:
-        return deserializePrivateFieldExpression(pos);
+        return deserializePrivateFieldExpression(payloadPos);
       default:
-        throw Error(`Unexpected discriminant ${tag} for ChainElement`);
+        return null;
     }
   },
   deserializeParenthesizedExpression = (pos) => {
@@ -1505,94 +1529,98 @@ const deserializeWith = (
     return node;
   },
   deserializeStatement = (pos) => {
-    let tag = uint8[pos];
-    pos = int32[(pos >> 2) + 2];
-    switch (tag) {
+    let payloadPos = int32[(pos >> 2) + 2];
+    switch (uint8[pos]) {
       case 0:
-        return deserializeBlockStatement(pos);
+        return deserializeBlockStatement(payloadPos);
       case 1:
-        return deserializeBreakStatement(pos);
+        return deserializeBreakStatement(payloadPos);
       case 2:
-        return deserializeContinueStatement(pos);
+        return deserializeContinueStatement(payloadPos);
       case 3:
-        return deserializeDebuggerStatement(pos);
+        return deserializeDebuggerStatement(payloadPos);
       case 4:
-        return deserializeDoWhileStatement(pos);
+        return deserializeDoWhileStatement(payloadPos);
       case 5:
-        return deserializeEmptyStatement(pos);
+        return deserializeEmptyStatement(payloadPos);
       case 6:
-        return deserializeExpressionStatement(pos);
+        return deserializeExpressionStatement(payloadPos);
       case 7:
-        return deserializeForInStatement(pos);
+        return deserializeForInStatement(payloadPos);
       case 8:
-        return deserializeForOfStatement(pos);
+        return deserializeForOfStatement(payloadPos);
       case 9:
-        return deserializeForStatement(pos);
+        return deserializeForStatement(payloadPos);
       case 10:
-        return deserializeIfStatement(pos);
+        return deserializeIfStatement(payloadPos);
       case 11:
-        return deserializeLabeledStatement(pos);
+        return deserializeLabeledStatement(payloadPos);
       case 12:
-        return deserializeReturnStatement(pos);
+        return deserializeReturnStatement(payloadPos);
       case 13:
-        return deserializeSwitchStatement(pos);
+        return deserializeSwitchStatement(payloadPos);
       case 14:
-        return deserializeThrowStatement(pos);
+        return deserializeThrowStatement(payloadPos);
       case 15:
-        return deserializeTryStatement(pos);
+        return deserializeTryStatement(payloadPos);
       case 16:
-        return deserializeWhileStatement(pos);
+        return deserializeWhileStatement(payloadPos);
       case 17:
-        return deserializeWithStatement(pos);
+        return deserializeWithStatement(payloadPos);
       case 32:
-        return deserializeVariableDeclaration(pos);
+        return deserializeVariableDeclaration(payloadPos);
       case 33:
-        return deserializeFunction(pos);
+        return deserializeFunction(payloadPos);
       case 34:
-        return deserializeClass(pos);
+        return deserializeClass(payloadPos);
       case 35:
-        return deserializeTSTypeAliasDeclaration(pos);
+        return deserializeTSTypeAliasDeclaration(payloadPos);
       case 36:
-        return deserializeTSInterfaceDeclaration(pos);
+        return deserializeTSInterfaceDeclaration(payloadPos);
       case 37:
-        return deserializeTSEnumDeclaration(pos);
+        return deserializeTSEnumDeclaration(payloadPos);
       case 38:
-        return deserializeTSExternalModuleDeclaration(pos);
+        return deserializeTSExternalModuleDeclaration(payloadPos);
       case 39:
-        return deserializeTSNamespaceDeclaration(pos);
+        return deserializeTSNamespaceDeclaration(payloadPos);
       case 40:
-        return deserializeTSGlobalDeclaration(pos);
+        return deserializeTSGlobalDeclaration(payloadPos);
       case 41:
-        return deserializeTSImportEqualsDeclaration(pos);
+        return deserializeTSImportEqualsDeclaration(payloadPos);
       case 64:
-        return deserializeImportDeclaration(pos);
+        return deserializeImportDeclaration(payloadPos);
       case 65:
-        return deserializeExportAllDeclaration(pos);
+        return deserializeExportAllDeclaration(payloadPos);
       case 66:
-        return deserializeExportDefaultDeclaration(pos);
+        return deserializeExportDefaultDeclaration(payloadPos);
       case 67:
-        return deserializeExportDeclaration(pos);
+        return deserializeExportDeclaration(payloadPos);
       case 68:
-        return deserializeExportNamedDeclaration(pos);
+        return deserializeExportNamedDeclaration(payloadPos);
       case 69:
-        return deserializeExportFromDeclaration(pos);
+        return deserializeExportFromDeclaration(payloadPos);
       case 70:
-        return deserializeTSExportAssignment(pos);
+        return deserializeTSExportAssignment(payloadPos);
       case 71:
-        return deserializeTSNamespaceExportDeclaration(pos);
+        return deserializeTSNamespaceExportDeclaration(payloadPos);
       default:
-        throw Error(`Unexpected discriminant ${tag} for Statement`);
+        return null;
     }
   },
   deserializeDirective = (pos) => {
     let node$0,
       start,
       end,
+      directiveStrPos = int32[(pos >> 2) + 16],
+      directiveStrLen = int32[(pos >> 2) + 18],
       previousParent = parent,
       node = (parent =
         ((node$0 = new AstNode("ExpressionStatement")),
         (node$0.expression = null),
-        (node$0.directive = deserializeStr(pos + 64)),
+        (node$0.directive =
+          directiveStrPos >= lastNonAsciiCharEndPos
+            ? sourceTextLatin.substr(directiveStrPos - sourceStartPos, directiveStrLen)
+            : deserializeStrSlow(directiveStrPos, directiveStrLen)),
         (node$0.start = start = int32[pos >> 2]),
         (node$0.end = end = int32[(pos >> 2) + 1]),
         (node$0.range = [start, end]),
@@ -1620,31 +1648,30 @@ const deserializeWith = (
     return node;
   },
   deserializeDeclaration = (pos) => {
-    let tag = uint8[pos];
-    pos = int32[(pos >> 2) + 2];
-    switch (tag) {
+    let payloadPos = int32[(pos >> 2) + 2];
+    switch (uint8[pos]) {
       case 32:
-        return deserializeVariableDeclaration(pos);
+        return deserializeVariableDeclaration(payloadPos);
       case 33:
-        return deserializeFunction(pos);
+        return deserializeFunction(payloadPos);
       case 34:
-        return deserializeClass(pos);
+        return deserializeClass(payloadPos);
       case 35:
-        return deserializeTSTypeAliasDeclaration(pos);
+        return deserializeTSTypeAliasDeclaration(payloadPos);
       case 36:
-        return deserializeTSInterfaceDeclaration(pos);
+        return deserializeTSInterfaceDeclaration(payloadPos);
       case 37:
-        return deserializeTSEnumDeclaration(pos);
+        return deserializeTSEnumDeclaration(payloadPos);
       case 38:
-        return deserializeTSExternalModuleDeclaration(pos);
+        return deserializeTSExternalModuleDeclaration(payloadPos);
       case 39:
-        return deserializeTSNamespaceDeclaration(pos);
+        return deserializeTSNamespaceDeclaration(payloadPos);
       case 40:
-        return deserializeTSGlobalDeclaration(pos);
+        return deserializeTSGlobalDeclaration(payloadPos);
       case 41:
-        return deserializeTSImportEqualsDeclaration(pos);
+        return deserializeTSImportEqualsDeclaration(payloadPos);
       default:
-        throw Error(`Unexpected discriminant ${tag} for Declaration`);
+        return null;
     }
   },
   deserializeVariableDeclaration = (pos) => {
@@ -1679,7 +1706,7 @@ const deserializeWith = (
       case 4:
         return "await using";
       default:
-        throw Error(`Unexpected discriminant ${uint8[pos]} for VariableDeclarationKind`);
+        return null;
     }
   },
   deserializeVariableDeclarator = (pos) => {
@@ -1825,101 +1852,100 @@ const deserializeWith = (
     return node;
   },
   deserializeForStatementInit = (pos) => {
-    let tag = uint8[pos];
-    pos = int32[(pos >> 2) + 2];
-    switch (tag) {
+    let payloadPos = int32[(pos >> 2) + 2];
+    switch (uint8[pos]) {
       case 0:
-        return deserializeBooleanLiteral(pos);
+        return deserializeBooleanLiteral(payloadPos);
       case 1:
-        return deserializeNullLiteral(pos);
+        return deserializeNullLiteral(payloadPos);
       case 2:
-        return deserializeNumericLiteral(pos);
+        return deserializeNumericLiteral(payloadPos);
       case 3:
-        return deserializeBigIntLiteral(pos);
+        return deserializeBigIntLiteral(payloadPos);
       case 4:
-        return deserializeRegExpLiteral(pos);
+        return deserializeRegExpLiteral(payloadPos);
       case 5:
-        return deserializeStringLiteral(pos);
+        return deserializeStringLiteral(payloadPos);
       case 6:
-        return deserializeTemplateLiteral(pos);
+        return deserializeTemplateLiteral(payloadPos);
       case 7:
-        return deserializeIdentifierReference(pos);
+        return deserializeIdentifierReference(payloadPos);
       case 8:
-        return deserializeSuper(pos);
+        return deserializeSuper(payloadPos);
       case 9:
-        return deserializeArrayExpression(pos);
+        return deserializeArrayExpression(payloadPos);
       case 10:
-        return deserializeArrowFunctionExpression(pos);
+        return deserializeArrowFunctionExpression(payloadPos);
       case 11:
-        return deserializeAssignmentExpression(pos);
+        return deserializeAssignmentExpression(payloadPos);
       case 12:
-        return deserializeAwaitExpression(pos);
+        return deserializeAwaitExpression(payloadPos);
       case 13:
-        return deserializeBinaryExpression(pos);
+        return deserializeBinaryExpression(payloadPos);
       case 14:
-        return deserializeCallExpression(pos);
+        return deserializeCallExpression(payloadPos);
       case 15:
-        return deserializeChainExpression(pos);
+        return deserializeChainExpression(payloadPos);
       case 16:
-        return deserializeClass(pos);
+        return deserializeClass(payloadPos);
       case 17:
-        return deserializeConditionalExpression(pos);
+        return deserializeConditionalExpression(payloadPos);
       case 18:
-        return deserializeFunction(pos);
+        return deserializeFunction(payloadPos);
       case 19:
-        return deserializeImportExpression(pos);
+        return deserializeImportExpression(payloadPos);
       case 20:
-        return deserializeLogicalExpression(pos);
+        return deserializeLogicalExpression(payloadPos);
       case 21:
-        return deserializeNewExpression(pos);
+        return deserializeNewExpression(payloadPos);
       case 22:
-        return deserializeObjectExpression(pos);
+        return deserializeObjectExpression(payloadPos);
       case 23:
-        return deserializeParenthesizedExpression(pos);
+        return deserializeParenthesizedExpression(payloadPos);
       case 24:
-        return deserializeSequenceExpression(pos);
+        return deserializeSequenceExpression(payloadPos);
       case 25:
-        return deserializeTaggedTemplateExpression(pos);
+        return deserializeTaggedTemplateExpression(payloadPos);
       case 26:
-        return deserializeThisExpression(pos);
+        return deserializeThisExpression(payloadPos);
       case 27:
-        return deserializeUnaryExpression(pos);
+        return deserializeUnaryExpression(payloadPos);
       case 28:
-        return deserializeUpdateExpression(pos);
+        return deserializeUpdateExpression(payloadPos);
       case 29:
-        return deserializeYieldExpression(pos);
+        return deserializeYieldExpression(payloadPos);
       case 30:
-        return deserializePrivateInExpression(pos);
+        return deserializePrivateInExpression(payloadPos);
       case 31:
-        return deserializeImportMeta(pos);
+        return deserializeImportMeta(payloadPos);
       case 32:
-        return deserializeNewTarget(pos);
+        return deserializeNewTarget(payloadPos);
       case 33:
-        return deserializeJSXElement(pos);
+        return deserializeJSXElement(payloadPos);
       case 34:
-        return deserializeJSXFragment(pos);
+        return deserializeJSXFragment(payloadPos);
       case 35:
-        return deserializeTSAsExpression(pos);
+        return deserializeTSAsExpression(payloadPos);
       case 36:
-        return deserializeTSSatisfiesExpression(pos);
+        return deserializeTSSatisfiesExpression(payloadPos);
       case 37:
-        return deserializeTSTypeAssertion(pos);
+        return deserializeTSTypeAssertion(payloadPos);
       case 38:
-        return deserializeTSNonNullExpression(pos);
+        return deserializeTSNonNullExpression(payloadPos);
       case 39:
-        return deserializeTSInstantiationExpression(pos);
+        return deserializeTSInstantiationExpression(payloadPos);
       case 40:
-        return deserializeV8IntrinsicExpression(pos);
+        return deserializeV8IntrinsicExpression(payloadPos);
       case 48:
-        return deserializeComputedMemberExpression(pos);
+        return deserializeComputedMemberExpression(payloadPos);
       case 49:
-        return deserializeStaticMemberExpression(pos);
+        return deserializeStaticMemberExpression(payloadPos);
       case 50:
-        return deserializePrivateFieldExpression(pos);
+        return deserializePrivateFieldExpression(payloadPos);
       case 64:
-        return deserializeVariableDeclaration(pos);
+        return deserializeVariableDeclaration(payloadPos);
       default:
-        throw Error(`Unexpected discriminant ${tag} for ForStatementInit`);
+        return null;
     }
   },
   deserializeForInStatement = (pos) => {
@@ -1944,33 +1970,32 @@ const deserializeWith = (
     return node;
   },
   deserializeForStatementLeft = (pos) => {
-    let tag = uint8[pos];
-    pos = int32[(pos >> 2) + 2];
-    switch (tag) {
+    let payloadPos = int32[(pos >> 2) + 2];
+    switch (uint8[pos]) {
       case 0:
-        return deserializeIdentifierReference(pos);
+        return deserializeIdentifierReference(payloadPos);
       case 1:
-        return deserializeTSAsExpression(pos);
+        return deserializeTSAsExpression(payloadPos);
       case 2:
-        return deserializeTSSatisfiesExpression(pos);
+        return deserializeTSSatisfiesExpression(payloadPos);
       case 3:
-        return deserializeTSNonNullExpression(pos);
+        return deserializeTSNonNullExpression(payloadPos);
       case 4:
-        return deserializeTSTypeAssertion(pos);
+        return deserializeTSTypeAssertion(payloadPos);
       case 8:
-        return deserializeArrayAssignmentTarget(pos);
+        return deserializeArrayAssignmentTarget(payloadPos);
       case 9:
-        return deserializeObjectAssignmentTarget(pos);
+        return deserializeObjectAssignmentTarget(payloadPos);
       case 16:
-        return deserializeVariableDeclaration(pos);
+        return deserializeVariableDeclaration(payloadPos);
       case 48:
-        return deserializeComputedMemberExpression(pos);
+        return deserializeComputedMemberExpression(payloadPos);
       case 49:
-        return deserializeStaticMemberExpression(pos);
+        return deserializeStaticMemberExpression(payloadPos);
       case 50:
-        return deserializePrivateFieldExpression(pos);
+        return deserializePrivateFieldExpression(payloadPos);
       default:
-        throw Error(`Unexpected discriminant ${tag} for ForStatementLeft`);
+        return null;
     }
   },
   deserializeForOfStatement = (pos) => {
@@ -2206,19 +2231,18 @@ const deserializeWith = (
     );
   },
   deserializeBindingPattern = (pos) => {
-    let tag = uint8[pos];
-    pos = int32[(pos >> 2) + 2];
-    switch (tag) {
+    let payloadPos = int32[(pos >> 2) + 2];
+    switch (uint8[pos]) {
       case 0:
-        return deserializeBindingIdentifier(pos);
+        return deserializeBindingIdentifier(payloadPos);
       case 1:
-        return deserializeObjectPattern(pos);
+        return deserializeObjectPattern(payloadPos);
       case 2:
-        return deserializeArrayPattern(pos);
+        return deserializeArrayPattern(payloadPos);
       case 3:
-        return deserializeAssignmentPattern(pos);
+        return deserializeAssignmentPattern(payloadPos);
       default:
-        throw Error(`Unexpected discriminant ${tag} for BindingPattern`);
+        return null;
     }
   },
   deserializeAssignmentPattern = (pos) => {
@@ -2314,21 +2338,20 @@ const deserializeWith = (
     return node;
   },
   deserializeArrayPatternElement = (pos) => {
-    let tag = uint8[pos];
-    pos = int32[(pos >> 2) + 2];
-    switch (tag) {
+    let payloadPos = int32[(pos >> 2) + 2];
+    switch (uint8[pos]) {
       case 0:
-        return deserializeBindingIdentifier(pos);
+        return deserializeBindingIdentifier(payloadPos);
       case 1:
-        return deserializeObjectPattern(pos);
+        return deserializeObjectPattern(payloadPos);
       case 2:
-        return deserializeArrayPattern(pos);
+        return deserializeArrayPattern(payloadPos);
       case 3:
-        return deserializeAssignmentPattern(pos);
+        return deserializeAssignmentPattern(payloadPos);
       case 65:
-        return deserializeElision(pos);
+        return deserializeElision(payloadPos);
       default:
-        throw Error(`Unexpected discriminant ${tag} for ArrayPatternElement`);
+        return null;
     }
   },
   deserializeBindingRestElement = (pos) => {
@@ -2397,7 +2420,7 @@ const deserializeWith = (
       case 3:
         return "TSEmptyBodyFunctionExpression";
       default:
-        throw Error(`Unexpected discriminant ${uint8[pos]} for FunctionType`);
+        return null;
     }
   },
   deserializeFormalParameters = (pos) => {
@@ -2580,101 +2603,100 @@ const deserializeWith = (
     return node;
   },
   deserializeArrowFunctionBody = (pos) => {
-    let tag = uint8[pos];
-    pos = int32[(pos >> 2) + 2];
-    switch (tag) {
+    let payloadPos = int32[(pos >> 2) + 2];
+    switch (uint8[pos]) {
       case 0:
-        return deserializeBooleanLiteral(pos);
+        return deserializeBooleanLiteral(payloadPos);
       case 1:
-        return deserializeNullLiteral(pos);
+        return deserializeNullLiteral(payloadPos);
       case 2:
-        return deserializeNumericLiteral(pos);
+        return deserializeNumericLiteral(payloadPos);
       case 3:
-        return deserializeBigIntLiteral(pos);
+        return deserializeBigIntLiteral(payloadPos);
       case 4:
-        return deserializeRegExpLiteral(pos);
+        return deserializeRegExpLiteral(payloadPos);
       case 5:
-        return deserializeStringLiteral(pos);
+        return deserializeStringLiteral(payloadPos);
       case 6:
-        return deserializeTemplateLiteral(pos);
+        return deserializeTemplateLiteral(payloadPos);
       case 7:
-        return deserializeIdentifierReference(pos);
+        return deserializeIdentifierReference(payloadPos);
       case 8:
-        return deserializeSuper(pos);
+        return deserializeSuper(payloadPos);
       case 9:
-        return deserializeArrayExpression(pos);
+        return deserializeArrayExpression(payloadPos);
       case 10:
-        return deserializeArrowFunctionExpression(pos);
+        return deserializeArrowFunctionExpression(payloadPos);
       case 11:
-        return deserializeAssignmentExpression(pos);
+        return deserializeAssignmentExpression(payloadPos);
       case 12:
-        return deserializeAwaitExpression(pos);
+        return deserializeAwaitExpression(payloadPos);
       case 13:
-        return deserializeBinaryExpression(pos);
+        return deserializeBinaryExpression(payloadPos);
       case 14:
-        return deserializeCallExpression(pos);
+        return deserializeCallExpression(payloadPos);
       case 15:
-        return deserializeChainExpression(pos);
+        return deserializeChainExpression(payloadPos);
       case 16:
-        return deserializeClass(pos);
+        return deserializeClass(payloadPos);
       case 17:
-        return deserializeConditionalExpression(pos);
+        return deserializeConditionalExpression(payloadPos);
       case 18:
-        return deserializeFunction(pos);
+        return deserializeFunction(payloadPos);
       case 19:
-        return deserializeImportExpression(pos);
+        return deserializeImportExpression(payloadPos);
       case 20:
-        return deserializeLogicalExpression(pos);
+        return deserializeLogicalExpression(payloadPos);
       case 21:
-        return deserializeNewExpression(pos);
+        return deserializeNewExpression(payloadPos);
       case 22:
-        return deserializeObjectExpression(pos);
+        return deserializeObjectExpression(payloadPos);
       case 23:
-        return deserializeParenthesizedExpression(pos);
+        return deserializeParenthesizedExpression(payloadPos);
       case 24:
-        return deserializeSequenceExpression(pos);
+        return deserializeSequenceExpression(payloadPos);
       case 25:
-        return deserializeTaggedTemplateExpression(pos);
+        return deserializeTaggedTemplateExpression(payloadPos);
       case 26:
-        return deserializeThisExpression(pos);
+        return deserializeThisExpression(payloadPos);
       case 27:
-        return deserializeUnaryExpression(pos);
+        return deserializeUnaryExpression(payloadPos);
       case 28:
-        return deserializeUpdateExpression(pos);
+        return deserializeUpdateExpression(payloadPos);
       case 29:
-        return deserializeYieldExpression(pos);
+        return deserializeYieldExpression(payloadPos);
       case 30:
-        return deserializePrivateInExpression(pos);
+        return deserializePrivateInExpression(payloadPos);
       case 31:
-        return deserializeImportMeta(pos);
+        return deserializeImportMeta(payloadPos);
       case 32:
-        return deserializeNewTarget(pos);
+        return deserializeNewTarget(payloadPos);
       case 33:
-        return deserializeJSXElement(pos);
+        return deserializeJSXElement(payloadPos);
       case 34:
-        return deserializeJSXFragment(pos);
+        return deserializeJSXFragment(payloadPos);
       case 35:
-        return deserializeTSAsExpression(pos);
+        return deserializeTSAsExpression(payloadPos);
       case 36:
-        return deserializeTSSatisfiesExpression(pos);
+        return deserializeTSSatisfiesExpression(payloadPos);
       case 37:
-        return deserializeTSTypeAssertion(pos);
+        return deserializeTSTypeAssertion(payloadPos);
       case 38:
-        return deserializeTSNonNullExpression(pos);
+        return deserializeTSNonNullExpression(payloadPos);
       case 39:
-        return deserializeTSInstantiationExpression(pos);
+        return deserializeTSInstantiationExpression(payloadPos);
       case 40:
-        return deserializeV8IntrinsicExpression(pos);
+        return deserializeV8IntrinsicExpression(payloadPos);
       case 48:
-        return deserializeComputedMemberExpression(pos);
+        return deserializeComputedMemberExpression(payloadPos);
       case 49:
-        return deserializeStaticMemberExpression(pos);
+        return deserializeStaticMemberExpression(payloadPos);
       case 50:
-        return deserializePrivateFieldExpression(pos);
+        return deserializePrivateFieldExpression(payloadPos);
       case 64:
-        return deserializeFunctionBody(pos);
+        return deserializeFunctionBody(payloadPos);
       default:
-        throw Error(`Unexpected discriminant ${tag} for ArrowFunctionBody`);
+        return null;
     }
   },
   deserializeArrowFunctionExpression = (pos) => {
@@ -2764,7 +2786,7 @@ const deserializeWith = (
       case 1:
         return "ClassExpression";
       default:
-        throw Error(`Unexpected discriminant ${uint8[pos]} for ClassType`);
+        return null;
     }
   },
   deserializeClassBody = (pos) => {
@@ -2785,21 +2807,20 @@ const deserializeWith = (
     return node;
   },
   deserializeClassElement = (pos) => {
-    let tag = uint8[pos];
-    pos = int32[(pos >> 2) + 2];
-    switch (tag) {
+    let payloadPos = int32[(pos >> 2) + 2];
+    switch (uint8[pos]) {
       case 0:
-        return deserializeStaticBlock(pos);
+        return deserializeStaticBlock(payloadPos);
       case 1:
-        return deserializeMethodDefinition(pos);
+        return deserializeMethodDefinition(payloadPos);
       case 2:
-        return deserializePropertyDefinition(pos);
+        return deserializePropertyDefinition(payloadPos);
       case 3:
-        return deserializeAccessorProperty(pos);
+        return deserializeAccessorProperty(payloadPos);
       case 4:
-        return deserializeTSIndexSignature(pos);
+        return deserializeTSIndexSignature(payloadPos);
       default:
-        throw Error(`Unexpected discriminant ${tag} for ClassElement`);
+        return null;
     }
   },
   deserializeMethodDefinition = (pos) => {
@@ -2836,7 +2857,7 @@ const deserializeWith = (
       case 1:
         return "TSAbstractMethodDefinition";
       default:
-        throw Error(`Unexpected discriminant ${uint8[pos]} for MethodDefinitionType`);
+        return null;
     }
   },
   deserializePropertyDefinition = (pos) => {
@@ -2877,7 +2898,7 @@ const deserializeWith = (
       case 1:
         return "TSAbstractPropertyDefinition";
       default:
-        throw Error(`Unexpected discriminant ${uint8[pos]} for PropertyDefinitionType`);
+        return null;
     }
   },
   deserializeMethodDefinitionKind = (pos) => {
@@ -2891,14 +2912,21 @@ const deserializeWith = (
       case 3:
         return "set";
       default:
-        throw Error(`Unexpected discriminant ${uint8[pos]} for MethodDefinitionKind`);
+        return null;
     }
   },
   deserializePrivateIdentifier = (pos) => {
-    let node$0, start, end;
+    let node$0,
+      start,
+      end,
+      nameStrPos = int32[(pos >> 2) + 4],
+      nameStrLen = int32[(pos >> 2) + 6];
     return (
       (node$0 = new AstNode("PrivateIdentifier")),
-      (node$0.name = deserializeStr(pos + 16)),
+      (node$0.name =
+        nameStrPos >= lastNonAsciiCharEndPos
+          ? sourceTextLatin.substr(nameStrPos - sourceStartPos, nameStrLen)
+          : deserializeStrSlow(nameStrPos, nameStrLen)),
       (node$0.start = start = int32[pos >> 2]),
       (node$0.end = end = int32[(pos >> 2) + 1]),
       (node$0.range = [start, end]),
@@ -2930,7 +2958,7 @@ const deserializeWith = (
       case 1:
         return "TSAbstractAccessorProperty";
       default:
-        throw Error(`Unexpected discriminant ${uint8[pos]} for AccessorPropertyType`);
+        return null;
     }
   },
   deserializeAccessorProperty = (pos) => {
@@ -3017,21 +3045,20 @@ const deserializeWith = (
       case 1:
         return "defer";
       default:
-        throw Error(`Unexpected discriminant ${uint8[pos]} for ImportPhase`);
+        return null;
     }
   },
   deserializeImportDeclarationSpecifier = (pos) => {
-    let tag = uint8[pos];
-    pos = int32[(pos >> 2) + 2];
-    switch (tag) {
+    let payloadPos = int32[(pos >> 2) + 2];
+    switch (uint8[pos]) {
       case 0:
-        return deserializeImportSpecifier(pos);
+        return deserializeImportSpecifier(payloadPos);
       case 1:
-        return deserializeImportDefaultSpecifier(pos);
+        return deserializeImportDefaultSpecifier(payloadPos);
       case 2:
-        return deserializeImportNamespaceSpecifier(pos);
+        return deserializeImportNamespaceSpecifier(payloadPos);
       default:
-        throw Error(`Unexpected discriminant ${tag} for ImportDeclarationSpecifier`);
+        return null;
     }
   },
   deserializeImportSpecifier = (pos) => {
@@ -3115,7 +3142,7 @@ const deserializeWith = (
       case 1:
         return deserializeStringLiteral(pos + 8);
       default:
-        throw Error(`Unexpected discriminant ${uint8[pos]} for ImportAttributeKey`);
+        return null;
     }
   },
   deserializeExportDeclaration = (pos) => {
@@ -3253,105 +3280,104 @@ const deserializeWith = (
     return node;
   },
   deserializeExportDefaultDeclarationKind = (pos) => {
-    let tag = uint8[pos];
-    pos = int32[(pos >> 2) + 2];
-    switch (tag) {
+    let payloadPos = int32[(pos >> 2) + 2];
+    switch (uint8[pos]) {
       case 0:
-        return deserializeBooleanLiteral(pos);
+        return deserializeBooleanLiteral(payloadPos);
       case 1:
-        return deserializeNullLiteral(pos);
+        return deserializeNullLiteral(payloadPos);
       case 2:
-        return deserializeNumericLiteral(pos);
+        return deserializeNumericLiteral(payloadPos);
       case 3:
-        return deserializeBigIntLiteral(pos);
+        return deserializeBigIntLiteral(payloadPos);
       case 4:
-        return deserializeRegExpLiteral(pos);
+        return deserializeRegExpLiteral(payloadPos);
       case 5:
-        return deserializeStringLiteral(pos);
+        return deserializeStringLiteral(payloadPos);
       case 6:
-        return deserializeTemplateLiteral(pos);
+        return deserializeTemplateLiteral(payloadPos);
       case 7:
-        return deserializeIdentifierReference(pos);
+        return deserializeIdentifierReference(payloadPos);
       case 8:
-        return deserializeSuper(pos);
+        return deserializeSuper(payloadPos);
       case 9:
-        return deserializeArrayExpression(pos);
+        return deserializeArrayExpression(payloadPos);
       case 10:
-        return deserializeArrowFunctionExpression(pos);
+        return deserializeArrowFunctionExpression(payloadPos);
       case 11:
-        return deserializeAssignmentExpression(pos);
+        return deserializeAssignmentExpression(payloadPos);
       case 12:
-        return deserializeAwaitExpression(pos);
+        return deserializeAwaitExpression(payloadPos);
       case 13:
-        return deserializeBinaryExpression(pos);
+        return deserializeBinaryExpression(payloadPos);
       case 14:
-        return deserializeCallExpression(pos);
+        return deserializeCallExpression(payloadPos);
       case 15:
-        return deserializeChainExpression(pos);
+        return deserializeChainExpression(payloadPos);
       case 16:
-        return deserializeClass(pos);
+        return deserializeClass(payloadPos);
       case 17:
-        return deserializeConditionalExpression(pos);
+        return deserializeConditionalExpression(payloadPos);
       case 18:
-        return deserializeFunction(pos);
+        return deserializeFunction(payloadPos);
       case 19:
-        return deserializeImportExpression(pos);
+        return deserializeImportExpression(payloadPos);
       case 20:
-        return deserializeLogicalExpression(pos);
+        return deserializeLogicalExpression(payloadPos);
       case 21:
-        return deserializeNewExpression(pos);
+        return deserializeNewExpression(payloadPos);
       case 22:
-        return deserializeObjectExpression(pos);
+        return deserializeObjectExpression(payloadPos);
       case 23:
-        return deserializeParenthesizedExpression(pos);
+        return deserializeParenthesizedExpression(payloadPos);
       case 24:
-        return deserializeSequenceExpression(pos);
+        return deserializeSequenceExpression(payloadPos);
       case 25:
-        return deserializeTaggedTemplateExpression(pos);
+        return deserializeTaggedTemplateExpression(payloadPos);
       case 26:
-        return deserializeThisExpression(pos);
+        return deserializeThisExpression(payloadPos);
       case 27:
-        return deserializeUnaryExpression(pos);
+        return deserializeUnaryExpression(payloadPos);
       case 28:
-        return deserializeUpdateExpression(pos);
+        return deserializeUpdateExpression(payloadPos);
       case 29:
-        return deserializeYieldExpression(pos);
+        return deserializeYieldExpression(payloadPos);
       case 30:
-        return deserializePrivateInExpression(pos);
+        return deserializePrivateInExpression(payloadPos);
       case 31:
-        return deserializeImportMeta(pos);
+        return deserializeImportMeta(payloadPos);
       case 32:
-        return deserializeNewTarget(pos);
+        return deserializeNewTarget(payloadPos);
       case 33:
-        return deserializeJSXElement(pos);
+        return deserializeJSXElement(payloadPos);
       case 34:
-        return deserializeJSXFragment(pos);
+        return deserializeJSXFragment(payloadPos);
       case 35:
-        return deserializeTSAsExpression(pos);
+        return deserializeTSAsExpression(payloadPos);
       case 36:
-        return deserializeTSSatisfiesExpression(pos);
+        return deserializeTSSatisfiesExpression(payloadPos);
       case 37:
-        return deserializeTSTypeAssertion(pos);
+        return deserializeTSTypeAssertion(payloadPos);
       case 38:
-        return deserializeTSNonNullExpression(pos);
+        return deserializeTSNonNullExpression(payloadPos);
       case 39:
-        return deserializeTSInstantiationExpression(pos);
+        return deserializeTSInstantiationExpression(payloadPos);
       case 40:
-        return deserializeV8IntrinsicExpression(pos);
+        return deserializeV8IntrinsicExpression(payloadPos);
       case 48:
-        return deserializeComputedMemberExpression(pos);
+        return deserializeComputedMemberExpression(payloadPos);
       case 49:
-        return deserializeStaticMemberExpression(pos);
+        return deserializeStaticMemberExpression(payloadPos);
       case 50:
-        return deserializePrivateFieldExpression(pos);
+        return deserializePrivateFieldExpression(payloadPos);
       case 64:
-        return deserializeFunction(pos);
+        return deserializeFunction(payloadPos);
       case 65:
-        return deserializeClass(pos);
+        return deserializeClass(payloadPos);
       case 66:
-        return deserializeTSInterfaceDeclaration(pos);
+        return deserializeTSInterfaceDeclaration(payloadPos);
       default:
-        throw Error(`Unexpected discriminant ${tag} for ExportDefaultDeclarationKind`);
+        return null;
     }
   },
   deserializeModuleExportName = (pos) => {
@@ -3363,7 +3389,7 @@ const deserializeWith = (
       case 2:
         return deserializeStringLiteral(pos + 8);
       default:
-        throw Error(`Unexpected discriminant ${uint8[pos]} for ModuleExportName`);
+        return null;
     }
   },
   deserializeV8IntrinsicExpression = (pos) => {
@@ -3437,10 +3463,15 @@ const deserializeWith = (
   deserializeStringLiteral = (pos) => {
     let node$0,
       start = int32[pos >> 2],
-      end = int32[(pos >> 2) + 1];
+      end = int32[(pos >> 2) + 1],
+      valueStrPos = int32[(pos >> 2) + 4],
+      valueStrLen = int32[(pos >> 2) + 6];
     return (
       (node$0 = new AstNode("Literal")),
-      (node$0.value = deserializeJSStr(pos + 16)),
+      (node$0.value =
+        valueStrPos >= lastNonAsciiCharEndPos
+          ? sourceTextLatin.substr(valueStrPos - sourceStartPos, valueStrLen)
+          : deserializeJSStrSlow(pos + 16, valueStrPos, valueStrLen)),
       (node$0.raw = int32[(pos >> 2) + 8] === 0 ? null : sourceText.slice(start, end)),
       (node$0.start = start),
       (node$0.end = end),
@@ -3491,10 +3522,17 @@ const deserializeWith = (
     parent = previousParent;
     return node;
   },
-  deserializeRegExp = (pos) => ({
-    pattern: deserializeStr(pos),
-    flags: deserializeRegExpFlags(pos + 24),
-  }),
+  deserializeRegExp = (pos) => {
+    let patternStrPos = int32[pos >> 2],
+      patternStrLen = int32[(pos >> 2) + 2];
+    return {
+      pattern:
+        patternStrPos >= lastNonAsciiCharEndPos
+          ? sourceTextLatin.substr(patternStrPos - sourceStartPos, patternStrLen)
+          : deserializeStrSlow(patternStrPos, patternStrLen),
+      flags: deserializeRegExpFlags(pos + 24),
+    };
+  },
   deserializeRegExpFlags = (pos) => {
     let flagBits = uint8[pos],
       flags = "";
@@ -3647,7 +3685,7 @@ const deserializeWith = (
           node$0
         );
       default:
-        throw Error(`Unexpected discriminant ${uint8[pos]} for JSXElementName`);
+        return null;
     }
   },
   deserializeJSXNamespacedName = (pos) => {
@@ -3716,7 +3754,7 @@ const deserializeWith = (
           node$0
         );
       default:
-        throw Error(`Unexpected discriminant ${uint8[pos]} for JSXMemberExpressionObject`);
+        return null;
     }
   },
   deserializeJSXExpressionContainer = (pos) => {
@@ -3737,101 +3775,100 @@ const deserializeWith = (
     return node;
   },
   deserializeJSXExpression = (pos) => {
-    let tag = uint8[pos];
-    pos = int32[(pos >> 2) + 2];
-    switch (tag) {
+    let payloadPos = int32[(pos >> 2) + 2];
+    switch (uint8[pos]) {
       case 0:
-        return deserializeBooleanLiteral(pos);
+        return deserializeBooleanLiteral(payloadPos);
       case 1:
-        return deserializeNullLiteral(pos);
+        return deserializeNullLiteral(payloadPos);
       case 2:
-        return deserializeNumericLiteral(pos);
+        return deserializeNumericLiteral(payloadPos);
       case 3:
-        return deserializeBigIntLiteral(pos);
+        return deserializeBigIntLiteral(payloadPos);
       case 4:
-        return deserializeRegExpLiteral(pos);
+        return deserializeRegExpLiteral(payloadPos);
       case 5:
-        return deserializeStringLiteral(pos);
+        return deserializeStringLiteral(payloadPos);
       case 6:
-        return deserializeTemplateLiteral(pos);
+        return deserializeTemplateLiteral(payloadPos);
       case 7:
-        return deserializeIdentifierReference(pos);
+        return deserializeIdentifierReference(payloadPos);
       case 8:
-        return deserializeSuper(pos);
+        return deserializeSuper(payloadPos);
       case 9:
-        return deserializeArrayExpression(pos);
+        return deserializeArrayExpression(payloadPos);
       case 10:
-        return deserializeArrowFunctionExpression(pos);
+        return deserializeArrowFunctionExpression(payloadPos);
       case 11:
-        return deserializeAssignmentExpression(pos);
+        return deserializeAssignmentExpression(payloadPos);
       case 12:
-        return deserializeAwaitExpression(pos);
+        return deserializeAwaitExpression(payloadPos);
       case 13:
-        return deserializeBinaryExpression(pos);
+        return deserializeBinaryExpression(payloadPos);
       case 14:
-        return deserializeCallExpression(pos);
+        return deserializeCallExpression(payloadPos);
       case 15:
-        return deserializeChainExpression(pos);
+        return deserializeChainExpression(payloadPos);
       case 16:
-        return deserializeClass(pos);
+        return deserializeClass(payloadPos);
       case 17:
-        return deserializeConditionalExpression(pos);
+        return deserializeConditionalExpression(payloadPos);
       case 18:
-        return deserializeFunction(pos);
+        return deserializeFunction(payloadPos);
       case 19:
-        return deserializeImportExpression(pos);
+        return deserializeImportExpression(payloadPos);
       case 20:
-        return deserializeLogicalExpression(pos);
+        return deserializeLogicalExpression(payloadPos);
       case 21:
-        return deserializeNewExpression(pos);
+        return deserializeNewExpression(payloadPos);
       case 22:
-        return deserializeObjectExpression(pos);
+        return deserializeObjectExpression(payloadPos);
       case 23:
-        return deserializeParenthesizedExpression(pos);
+        return deserializeParenthesizedExpression(payloadPos);
       case 24:
-        return deserializeSequenceExpression(pos);
+        return deserializeSequenceExpression(payloadPos);
       case 25:
-        return deserializeTaggedTemplateExpression(pos);
+        return deserializeTaggedTemplateExpression(payloadPos);
       case 26:
-        return deserializeThisExpression(pos);
+        return deserializeThisExpression(payloadPos);
       case 27:
-        return deserializeUnaryExpression(pos);
+        return deserializeUnaryExpression(payloadPos);
       case 28:
-        return deserializeUpdateExpression(pos);
+        return deserializeUpdateExpression(payloadPos);
       case 29:
-        return deserializeYieldExpression(pos);
+        return deserializeYieldExpression(payloadPos);
       case 30:
-        return deserializePrivateInExpression(pos);
+        return deserializePrivateInExpression(payloadPos);
       case 31:
-        return deserializeImportMeta(pos);
+        return deserializeImportMeta(payloadPos);
       case 32:
-        return deserializeNewTarget(pos);
+        return deserializeNewTarget(payloadPos);
       case 33:
-        return deserializeJSXElement(pos);
+        return deserializeJSXElement(payloadPos);
       case 34:
-        return deserializeJSXFragment(pos);
+        return deserializeJSXFragment(payloadPos);
       case 35:
-        return deserializeTSAsExpression(pos);
+        return deserializeTSAsExpression(payloadPos);
       case 36:
-        return deserializeTSSatisfiesExpression(pos);
+        return deserializeTSSatisfiesExpression(payloadPos);
       case 37:
-        return deserializeTSTypeAssertion(pos);
+        return deserializeTSTypeAssertion(payloadPos);
       case 38:
-        return deserializeTSNonNullExpression(pos);
+        return deserializeTSNonNullExpression(payloadPos);
       case 39:
-        return deserializeTSInstantiationExpression(pos);
+        return deserializeTSInstantiationExpression(payloadPos);
       case 40:
-        return deserializeV8IntrinsicExpression(pos);
+        return deserializeV8IntrinsicExpression(payloadPos);
       case 48:
-        return deserializeComputedMemberExpression(pos);
+        return deserializeComputedMemberExpression(payloadPos);
       case 49:
-        return deserializeStaticMemberExpression(pos);
+        return deserializeStaticMemberExpression(payloadPos);
       case 50:
-        return deserializePrivateFieldExpression(pos);
+        return deserializePrivateFieldExpression(payloadPos);
       case 64:
-        return deserializeJSXEmptyExpression(pos);
+        return deserializeJSXEmptyExpression(payloadPos);
       default:
-        throw Error(`Unexpected discriminant ${tag} for JSXExpression`);
+        return null;
     }
   },
   deserializeJSXEmptyExpression = (pos) => {
@@ -3846,15 +3883,14 @@ const deserializeWith = (
     );
   },
   deserializeJSXAttributeItem = (pos) => {
-    let tag = uint8[pos];
-    pos = int32[(pos >> 2) + 2];
-    switch (tag) {
+    let payloadPos = int32[(pos >> 2) + 2];
+    switch (uint8[pos]) {
       case 0:
-        return deserializeJSXAttribute(pos);
+        return deserializeJSXAttribute(payloadPos);
       case 1:
-        return deserializeJSXSpreadAttribute(pos);
+        return deserializeJSXSpreadAttribute(payloadPos);
       default:
-        throw Error(`Unexpected discriminant ${tag} for JSXAttributeItem`);
+        return null;
     }
   },
   deserializeJSXAttribute = (pos) => {
@@ -3894,38 +3930,43 @@ const deserializeWith = (
     return node;
   },
   deserializeJSXAttributeName = (pos) => {
-    let tag = uint8[pos];
-    pos = int32[(pos >> 2) + 2];
-    switch (tag) {
+    let payloadPos = int32[(pos >> 2) + 2];
+    switch (uint8[pos]) {
       case 0:
-        return deserializeJSXIdentifier(pos);
+        return deserializeJSXIdentifier(payloadPos);
       case 1:
-        return deserializeJSXNamespacedName(pos);
+        return deserializeJSXNamespacedName(payloadPos);
       default:
-        throw Error(`Unexpected discriminant ${tag} for JSXAttributeName`);
+        return null;
     }
   },
   deserializeJSXAttributeValue = (pos) => {
-    let tag = uint8[pos];
-    pos = int32[(pos >> 2) + 2];
-    switch (tag) {
+    let payloadPos = int32[(pos >> 2) + 2];
+    switch (uint8[pos]) {
       case 0:
-        return deserializeStringLiteral(pos);
+        return deserializeStringLiteral(payloadPos);
       case 1:
-        return deserializeJSXExpressionContainer(pos);
+        return deserializeJSXExpressionContainer(payloadPos);
       case 2:
-        return deserializeJSXElement(pos);
+        return deserializeJSXElement(payloadPos);
       case 3:
-        return deserializeJSXFragment(pos);
+        return deserializeJSXFragment(payloadPos);
       default:
-        throw Error(`Unexpected discriminant ${tag} for JSXAttributeValue`);
+        return null;
     }
   },
   deserializeJSXIdentifier = (pos) => {
-    let node$0, start, end;
+    let node$0,
+      start,
+      end,
+      nameStrPos = int32[(pos >> 2) + 4],
+      nameStrLen = int32[(pos >> 2) + 6];
     return (
       (node$0 = new AstNode("JSXIdentifier")),
-      (node$0.name = deserializeStr(pos + 16)),
+      (node$0.name =
+        nameStrPos >= lastNonAsciiCharEndPos
+          ? sourceTextLatin.substr(nameStrPos - sourceStartPos, nameStrLen)
+          : deserializeStrSlow(nameStrPos, nameStrLen)),
       (node$0.start = start = int32[pos >> 2]),
       (node$0.end = end = int32[(pos >> 2) + 1]),
       (node$0.range = [start, end]),
@@ -3934,21 +3975,20 @@ const deserializeWith = (
     );
   },
   deserializeJSXChild = (pos) => {
-    let tag = uint8[pos];
-    pos = int32[(pos >> 2) + 2];
-    switch (tag) {
+    let payloadPos = int32[(pos >> 2) + 2];
+    switch (uint8[pos]) {
       case 0:
-        return deserializeJSXText(pos);
+        return deserializeJSXText(payloadPos);
       case 1:
-        return deserializeJSXElement(pos);
+        return deserializeJSXElement(payloadPos);
       case 2:
-        return deserializeJSXFragment(pos);
+        return deserializeJSXFragment(payloadPos);
       case 3:
-        return deserializeJSXExpressionContainer(pos);
+        return deserializeJSXExpressionContainer(payloadPos);
       case 4:
-        return deserializeJSXSpreadChild(pos);
+        return deserializeJSXSpreadChild(payloadPos);
       default:
-        throw Error(`Unexpected discriminant ${tag} for JSXChild`);
+        return null;
     }
   },
   deserializeJSXSpreadChild = (pos) => {
@@ -3971,10 +4011,15 @@ const deserializeWith = (
   deserializeJSXText = (pos) => {
     let node$0,
       start = int32[pos >> 2],
-      end = int32[(pos >> 2) + 1];
+      end = int32[(pos >> 2) + 1],
+      valueStrPos = int32[(pos >> 2) + 4],
+      valueStrLen = int32[(pos >> 2) + 6];
     return (
       (node$0 = new AstNode("JSXText")),
-      (node$0.value = deserializeStr(pos + 16)),
+      (node$0.value =
+        valueStrPos >= lastNonAsciiCharEndPos
+          ? sourceTextLatin.substr(valueStrPos - sourceStartPos, valueStrLen)
+          : deserializeStrSlow(valueStrPos, valueStrLen)),
       (node$0.raw = int32[(pos >> 2) + 8] === 0 ? null : sourceText.slice(start, end)),
       (node$0.start = start),
       (node$0.end = end),
@@ -4062,18 +4107,17 @@ const deserializeWith = (
     return node;
   },
   deserializeTSEnumMemberName = (pos) => {
-    let tag = uint8[pos];
-    pos = int32[(pos >> 2) + 2];
-    switch (tag) {
+    let payloadPos = int32[(pos >> 2) + 2];
+    switch (uint8[pos]) {
       case 0:
-        return deserializeIdentifierName(pos);
+        return deserializeIdentifierName(payloadPos);
       case 1:
       case 2:
-        return deserializeStringLiteral(pos);
+        return deserializeStringLiteral(payloadPos);
       case 3:
-        return deserializeTemplateLiteral(pos);
+        return deserializeTemplateLiteral(payloadPos);
       default:
-        throw Error(`Unexpected discriminant ${tag} for TSEnumMemberName`);
+        return null;
     }
   },
   deserializeTSTypeAnnotation = (pos) => {
@@ -4111,105 +4155,103 @@ const deserializeWith = (
     return node;
   },
   deserializeTSLiteral = (pos) => {
-    let tag = uint8[pos];
-    pos = int32[(pos >> 2) + 2];
-    switch (tag) {
+    let payloadPos = int32[(pos >> 2) + 2];
+    switch (uint8[pos]) {
       case 0:
-        return deserializeBooleanLiteral(pos);
+        return deserializeBooleanLiteral(payloadPos);
       case 1:
-        return deserializeNumericLiteral(pos);
+        return deserializeNumericLiteral(payloadPos);
       case 2:
-        return deserializeBigIntLiteral(pos);
+        return deserializeBigIntLiteral(payloadPos);
       case 3:
-        return deserializeStringLiteral(pos);
+        return deserializeStringLiteral(payloadPos);
       case 4:
-        return deserializeTemplateLiteral(pos);
+        return deserializeTemplateLiteral(payloadPos);
       case 5:
-        return deserializeUnaryExpression(pos);
+        return deserializeUnaryExpression(payloadPos);
       default:
-        throw Error(`Unexpected discriminant ${tag} for TSLiteral`);
+        return null;
     }
   },
   deserializeTSType = (pos) => {
-    let tag = uint8[pos];
-    pos = int32[(pos >> 2) + 2];
-    switch (tag) {
+    let payloadPos = int32[(pos >> 2) + 2];
+    switch (uint8[pos]) {
       case 0:
-        return deserializeTSAnyKeyword(pos);
+        return deserializeTSAnyKeyword(payloadPos);
       case 1:
-        return deserializeTSBigIntKeyword(pos);
+        return deserializeTSBigIntKeyword(payloadPos);
       case 2:
-        return deserializeTSBooleanKeyword(pos);
+        return deserializeTSBooleanKeyword(payloadPos);
       case 3:
-        return deserializeTSIntrinsicKeyword(pos);
+        return deserializeTSIntrinsicKeyword(payloadPos);
       case 4:
-        return deserializeTSNeverKeyword(pos);
+        return deserializeTSNeverKeyword(payloadPos);
       case 5:
-        return deserializeTSNullKeyword(pos);
+        return deserializeTSNullKeyword(payloadPos);
       case 6:
-        return deserializeTSNumberKeyword(pos);
+        return deserializeTSNumberKeyword(payloadPos);
       case 7:
-        return deserializeTSObjectKeyword(pos);
+        return deserializeTSObjectKeyword(payloadPos);
       case 8:
-        return deserializeTSStringKeyword(pos);
+        return deserializeTSStringKeyword(payloadPos);
       case 9:
-        return deserializeTSSymbolKeyword(pos);
+        return deserializeTSSymbolKeyword(payloadPos);
       case 10:
-        return deserializeTSThisType(pos);
+        return deserializeTSThisType(payloadPos);
       case 11:
-        return deserializeTSUndefinedKeyword(pos);
+        return deserializeTSUndefinedKeyword(payloadPos);
       case 12:
-        return deserializeTSUnknownKeyword(pos);
+        return deserializeTSUnknownKeyword(payloadPos);
       case 13:
-        return deserializeTSVoidKeyword(pos);
+        return deserializeTSVoidKeyword(payloadPos);
       case 14:
-        return deserializeTSArrayType(pos);
+        return deserializeTSArrayType(payloadPos);
       case 15:
-        return deserializeTSConditionalType(pos);
+        return deserializeTSConditionalType(payloadPos);
       case 16:
-        return deserializeTSConstructorType(pos);
+        return deserializeTSConstructorType(payloadPos);
       case 17:
-        return deserializeTSFunctionType(pos);
+        return deserializeTSFunctionType(payloadPos);
       case 18:
-        return deserializeTSImportType(pos);
+        return deserializeTSImportType(payloadPos);
       case 19:
-        return deserializeTSIndexedAccessType(pos);
+        return deserializeTSIndexedAccessType(payloadPos);
       case 20:
-        return deserializeTSInferType(pos);
+        return deserializeTSInferType(payloadPos);
       case 21:
-        return deserializeTSIntersectionType(pos);
+        return deserializeTSIntersectionType(payloadPos);
       case 22:
-        return deserializeTSLiteralType(pos);
+        return deserializeTSLiteralType(payloadPos);
       case 23:
-        return deserializeTSMappedType(pos);
+        return deserializeTSMappedType(payloadPos);
       case 24:
-        return deserializeTSNamedTupleMember(pos);
+        return deserializeTSNamedTupleMember(payloadPos);
       case 26:
-        return deserializeTSTemplateLiteralType(pos);
+        return deserializeTSTemplateLiteralType(payloadPos);
       case 27:
-        return deserializeTSTupleType(pos);
+        return deserializeTSTupleType(payloadPos);
       case 28:
-        return deserializeTSTypeLiteral(pos);
+        return deserializeTSTypeLiteral(payloadPos);
       case 29:
-        return deserializeTSTypeOperator(pos);
+        return deserializeTSTypeOperator(payloadPos);
       case 30:
-        return deserializeTSTypePredicate(pos);
+        return deserializeTSTypePredicate(payloadPos);
       case 31:
-        return deserializeTSTypeQuery(pos);
+        return deserializeTSTypeQuery(payloadPos);
       case 32:
-        return deserializeTSTypeReference(pos);
+        return deserializeTSTypeReference(payloadPos);
       case 33:
-        return deserializeTSUnionType(pos);
+        return deserializeTSUnionType(payloadPos);
       case 34:
-        return deserializeTSParenthesizedType(pos);
+        return deserializeTSParenthesizedType(payloadPos);
       case 35:
-        return deserializeJSDocNullableType(pos);
+        return deserializeJSDocNullableType(payloadPos);
       case 36:
-        return deserializeJSDocNonNullableType(pos);
+        return deserializeJSDocNonNullableType(payloadPos);
       case 37:
-        return deserializeJSDocUnknownType(pos);
+        return deserializeJSDocUnknownType(payloadPos);
       default:
-        throw Error(`Unexpected discriminant ${tag} for TSType`);
+        return null;
     }
   },
   deserializeTSConditionalType = (pos) => {
@@ -4301,7 +4343,7 @@ const deserializeWith = (
       case 2:
         return "readonly";
       default:
-        throw Error(`Unexpected discriminant ${uint8[pos]} for TSTypeOperatorOperator`);
+        return null;
     }
   },
   deserializeTSArrayType = (pos) => {
@@ -4412,89 +4454,88 @@ const deserializeWith = (
     return node;
   },
   deserializeTSTupleElement = (pos) => {
-    let tag = uint8[pos];
-    pos = int32[(pos >> 2) + 2];
-    switch (tag) {
+    let payloadPos = int32[(pos >> 2) + 2];
+    switch (uint8[pos]) {
       case 0:
-        return deserializeTSAnyKeyword(pos);
+        return deserializeTSAnyKeyword(payloadPos);
       case 1:
-        return deserializeTSBigIntKeyword(pos);
+        return deserializeTSBigIntKeyword(payloadPos);
       case 2:
-        return deserializeTSBooleanKeyword(pos);
+        return deserializeTSBooleanKeyword(payloadPos);
       case 3:
-        return deserializeTSIntrinsicKeyword(pos);
+        return deserializeTSIntrinsicKeyword(payloadPos);
       case 4:
-        return deserializeTSNeverKeyword(pos);
+        return deserializeTSNeverKeyword(payloadPos);
       case 5:
-        return deserializeTSNullKeyword(pos);
+        return deserializeTSNullKeyword(payloadPos);
       case 6:
-        return deserializeTSNumberKeyword(pos);
+        return deserializeTSNumberKeyword(payloadPos);
       case 7:
-        return deserializeTSObjectKeyword(pos);
+        return deserializeTSObjectKeyword(payloadPos);
       case 8:
-        return deserializeTSStringKeyword(pos);
+        return deserializeTSStringKeyword(payloadPos);
       case 9:
-        return deserializeTSSymbolKeyword(pos);
+        return deserializeTSSymbolKeyword(payloadPos);
       case 10:
-        return deserializeTSThisType(pos);
+        return deserializeTSThisType(payloadPos);
       case 11:
-        return deserializeTSUndefinedKeyword(pos);
+        return deserializeTSUndefinedKeyword(payloadPos);
       case 12:
-        return deserializeTSUnknownKeyword(pos);
+        return deserializeTSUnknownKeyword(payloadPos);
       case 13:
-        return deserializeTSVoidKeyword(pos);
+        return deserializeTSVoidKeyword(payloadPos);
       case 14:
-        return deserializeTSArrayType(pos);
+        return deserializeTSArrayType(payloadPos);
       case 15:
-        return deserializeTSConditionalType(pos);
+        return deserializeTSConditionalType(payloadPos);
       case 16:
-        return deserializeTSConstructorType(pos);
+        return deserializeTSConstructorType(payloadPos);
       case 17:
-        return deserializeTSFunctionType(pos);
+        return deserializeTSFunctionType(payloadPos);
       case 18:
-        return deserializeTSImportType(pos);
+        return deserializeTSImportType(payloadPos);
       case 19:
-        return deserializeTSIndexedAccessType(pos);
+        return deserializeTSIndexedAccessType(payloadPos);
       case 20:
-        return deserializeTSInferType(pos);
+        return deserializeTSInferType(payloadPos);
       case 21:
-        return deserializeTSIntersectionType(pos);
+        return deserializeTSIntersectionType(payloadPos);
       case 22:
-        return deserializeTSLiteralType(pos);
+        return deserializeTSLiteralType(payloadPos);
       case 23:
-        return deserializeTSMappedType(pos);
+        return deserializeTSMappedType(payloadPos);
       case 24:
-        return deserializeTSNamedTupleMember(pos);
+        return deserializeTSNamedTupleMember(payloadPos);
       case 26:
-        return deserializeTSTemplateLiteralType(pos);
+        return deserializeTSTemplateLiteralType(payloadPos);
       case 27:
-        return deserializeTSTupleType(pos);
+        return deserializeTSTupleType(payloadPos);
       case 28:
-        return deserializeTSTypeLiteral(pos);
+        return deserializeTSTypeLiteral(payloadPos);
       case 29:
-        return deserializeTSTypeOperator(pos);
+        return deserializeTSTypeOperator(payloadPos);
       case 30:
-        return deserializeTSTypePredicate(pos);
+        return deserializeTSTypePredicate(payloadPos);
       case 31:
-        return deserializeTSTypeQuery(pos);
+        return deserializeTSTypeQuery(payloadPos);
       case 32:
-        return deserializeTSTypeReference(pos);
+        return deserializeTSTypeReference(payloadPos);
       case 33:
-        return deserializeTSUnionType(pos);
+        return deserializeTSUnionType(payloadPos);
       case 34:
-        return deserializeTSParenthesizedType(pos);
+        return deserializeTSParenthesizedType(payloadPos);
       case 35:
-        return deserializeJSDocNullableType(pos);
+        return deserializeJSDocNullableType(payloadPos);
       case 36:
-        return deserializeJSDocNonNullableType(pos);
+        return deserializeJSDocNonNullableType(payloadPos);
       case 37:
-        return deserializeJSDocUnknownType(pos);
+        return deserializeJSDocUnknownType(payloadPos);
       case 64:
-        return deserializeTSOptionalType(pos);
+        return deserializeTSOptionalType(payloadPos);
       case 65:
-        return deserializeTSRestType(pos);
+        return deserializeTSRestType(payloadPos);
       default:
-        throw Error(`Unexpected discriminant ${tag} for TSTupleElement`);
+        return null;
     }
   },
   deserializeTSAnyKeyword = (pos) => {
@@ -4671,17 +4712,16 @@ const deserializeWith = (
     return node;
   },
   deserializeTSTypeName = (pos) => {
-    let tag = uint8[pos];
-    pos = int32[(pos >> 2) + 2];
-    switch (tag) {
+    let payloadPos = int32[(pos >> 2) + 2];
+    switch (uint8[pos]) {
       case 0:
-        return deserializeIdentifierReference(pos);
+        return deserializeIdentifierReference(payloadPos);
       case 1:
-        return deserializeTSQualifiedName(pos);
+        return deserializeTSQualifiedName(payloadPos);
       case 2:
-        return deserializeThisExpression(pos);
+        return deserializeThisExpression(payloadPos);
       default:
-        throw Error(`Unexpected discriminant ${tag} for TSTypeName`);
+        return null;
     }
   },
   deserializeTSQualifiedName = (pos) => {
@@ -4792,7 +4832,7 @@ const deserializeWith = (
       case 2:
         return "public";
       default:
-        throw Error(`Unexpected discriminant ${uint8[pos]} for TSAccessibility`);
+        return null;
     }
   },
   deserializeTSClassImplements = (pos) => {
@@ -4919,21 +4959,20 @@ const deserializeWith = (
     return node;
   },
   deserializeTSSignature = (pos) => {
-    let tag = uint8[pos];
-    pos = int32[(pos >> 2) + 2];
-    switch (tag) {
+    let payloadPos = int32[(pos >> 2) + 2];
+    switch (uint8[pos]) {
       case 0:
-        return deserializeTSIndexSignature(pos);
+        return deserializeTSIndexSignature(payloadPos);
       case 1:
-        return deserializeTSPropertySignature(pos);
+        return deserializeTSPropertySignature(payloadPos);
       case 2:
-        return deserializeTSCallSignatureDeclaration(pos);
+        return deserializeTSCallSignatureDeclaration(payloadPos);
       case 3:
-        return deserializeTSConstructSignatureDeclaration(pos);
+        return deserializeTSConstructSignatureDeclaration(payloadPos);
       case 4:
-        return deserializeTSMethodSignature(pos);
+        return deserializeTSMethodSignature(payloadPos);
       default:
-        throw Error(`Unexpected discriminant ${tag} for TSSignature`);
+        return null;
     }
   },
   deserializeTSIndexSignature = (pos) => {
@@ -4991,7 +5030,7 @@ const deserializeWith = (
       case 2:
         return "set";
       default:
-        throw Error(`Unexpected discriminant ${uint8[pos]} for TSMethodSignatureKind`);
+        return null;
     }
   },
   deserializeTSMethodSignature = (pos) => {
@@ -5051,11 +5090,16 @@ const deserializeWith = (
     let node$0,
       start,
       end,
+      nameStrPos = int32[(pos >> 2) + 4],
+      nameStrLen = int32[(pos >> 2) + 6],
       previousParent = parent,
       node = (parent =
         ((node$0 = new AstNode("Identifier")),
         (node$0.decorators = []),
-        (node$0.name = deserializeStr(pos + 16)),
+        (node$0.name =
+          nameStrPos >= lastNonAsciiCharEndPos
+            ? sourceTextLatin.substr(nameStrPos - sourceStartPos, nameStrLen)
+            : deserializeStrSlow(nameStrPos, nameStrLen)),
         (node$0.optional = false),
         (node$0.typeAnnotation = null),
         (node$0.start = start = int32[pos >> 2]),
@@ -5146,15 +5190,14 @@ const deserializeWith = (
     return node;
   },
   deserializeTSTypePredicateName = (pos) => {
-    let tag = uint8[pos];
-    pos = int32[(pos >> 2) + 2];
-    switch (tag) {
+    let payloadPos = int32[(pos >> 2) + 2];
+    switch (uint8[pos]) {
       case 0:
-        return deserializeIdentifierName(pos);
+        return deserializeIdentifierName(payloadPos);
       case 1:
-        return deserializeTSThisType(pos);
+        return deserializeTSThisType(payloadPos);
       default:
-        throw Error(`Unexpected discriminant ${tag} for TSTypePredicateName`);
+        return null;
     }
   },
   deserializeTSExternalModuleDeclaration = (pos) => {
@@ -5264,19 +5307,18 @@ const deserializeWith = (
       case 1:
         return "namespace";
       default:
-        throw Error(`Unexpected discriminant ${uint8[pos]} for TSNamespaceDeclarationKind`);
+        return null;
     }
   },
   deserializeTSNamespaceDeclarationBody = (pos) => {
-    let tag = uint8[pos];
-    pos = int32[(pos >> 2) + 2];
-    switch (tag) {
+    let payloadPos = int32[(pos >> 2) + 2];
+    switch (uint8[pos]) {
       case 0:
-        return deserializeTSNamespaceDeclaration(pos);
+        return deserializeTSNamespaceDeclaration(payloadPos);
       case 1:
-        return deserializeTSModuleBlock(pos);
+        return deserializeTSModuleBlock(payloadPos);
       default:
-        throw Error(`Unexpected discriminant ${tag} for TSNamespaceDeclarationBody`);
+        return null;
     }
   },
   deserializeTSGlobalDeclaration = (pos) => {
@@ -5387,19 +5429,18 @@ const deserializeWith = (
     return node;
   },
   deserializeTSTypeQueryExprName = (pos) => {
-    let tag = uint8[pos];
-    pos = int32[(pos >> 2) + 2];
-    switch (tag) {
+    let payloadPos = int32[(pos >> 2) + 2];
+    switch (uint8[pos]) {
       case 0:
-        return deserializeIdentifierReference(pos);
+        return deserializeIdentifierReference(payloadPos);
       case 1:
-        return deserializeTSQualifiedName(pos);
+        return deserializeTSQualifiedName(payloadPos);
       case 2:
-        return deserializeThisExpression(pos);
+        return deserializeThisExpression(payloadPos);
       case 3:
-        return deserializeTSImportType(pos);
+        return deserializeTSImportType(payloadPos);
       default:
-        throw Error(`Unexpected discriminant ${tag} for TSTypeQueryExprName`);
+        return null;
     }
   },
   deserializeTSImportType = (pos) => {
@@ -5426,15 +5467,14 @@ const deserializeWith = (
     return node;
   },
   deserializeTSImportTypeQualifier = (pos) => {
-    let tag = uint8[pos];
-    pos = int32[(pos >> 2) + 2];
-    switch (tag) {
+    let payloadPos = int32[(pos >> 2) + 2];
+    switch (uint8[pos]) {
       case 0:
-        return deserializeIdentifierName(pos);
+        return deserializeIdentifierName(payloadPos);
       case 1:
-        return deserializeTSImportTypeQualifiedName(pos);
+        return deserializeTSImportTypeQualifiedName(payloadPos);
       default:
-        throw Error(`Unexpected discriminant ${tag} for TSImportTypeQualifier`);
+        return null;
     }
   },
   deserializeTSImportTypeQualifiedName = (pos) => {
@@ -5539,7 +5579,7 @@ const deserializeWith = (
       case 2:
         return "-";
       default:
-        throw Error(`Unexpected discriminant ${uint8[pos]} for TSMappedTypeModifierOperator`);
+        return null;
     }
   },
   deserializeTSTemplateLiteralType = (pos) => {
@@ -5639,17 +5679,16 @@ const deserializeWith = (
     return node;
   },
   deserializeTSModuleReference = (pos) => {
-    let tag = uint8[pos];
-    pos = int32[(pos >> 2) + 2];
-    switch (tag) {
+    let payloadPos = int32[(pos >> 2) + 2];
+    switch (uint8[pos]) {
       case 0:
-        return deserializeTSExternalModuleReference(pos);
+        return deserializeTSExternalModuleReference(payloadPos);
       case 1:
-        return deserializeIdentifierReference(pos);
+        return deserializeIdentifierReference(payloadPos);
       case 2:
-        return deserializeTSQualifiedName(pos);
+        return deserializeTSQualifiedName(payloadPos);
       default:
-        throw Error(`Unexpected discriminant ${tag} for TSModuleReference`);
+        return null;
     }
   },
   deserializeTSExternalModuleReference = (pos) => {
@@ -5763,7 +5802,7 @@ const deserializeWith = (
       case 1:
         return "type";
       default:
-        throw Error(`Unexpected discriminant ${uint8[pos]} for ImportOrExportKind`);
+        return null;
     }
   },
   deserializeJSDocNullableType = (pos) => {
@@ -5822,7 +5861,7 @@ const deserializeWith = (
       case 3:
         return "commonjs";
       default:
-        throw Error(`Unexpected discriminant ${uint8[pos]} for ModuleKind`);
+        return null;
     }
   },
   deserializeAssignmentOperator = (pos) => {
@@ -5860,7 +5899,7 @@ const deserializeWith = (
       case 15:
         return "??=";
       default:
-        throw Error(`Unexpected discriminant ${uint8[pos]} for AssignmentOperator`);
+        return null;
     }
   },
   deserializeBinaryOperator = (pos) => {
@@ -5910,7 +5949,7 @@ const deserializeWith = (
       case 21:
         return "instanceof";
       default:
-        throw Error(`Unexpected discriminant ${uint8[pos]} for BinaryOperator`);
+        return null;
     }
   },
   deserializeLogicalOperator = (pos) => {
@@ -5922,7 +5961,7 @@ const deserializeWith = (
       case 2:
         return "??";
       default:
-        throw Error(`Unexpected discriminant ${uint8[pos]} for LogicalOperator`);
+        return null;
     }
   },
   deserializeUnaryOperator = (pos) => {
@@ -5942,7 +5981,7 @@ const deserializeWith = (
       case 6:
         return "delete";
       default:
-        throw Error(`Unexpected discriminant ${uint8[pos]} for UnaryOperator`);
+        return null;
     }
   },
   deserializeUpdateOperator = (pos) => {
@@ -5952,77 +5991,82 @@ const deserializeWith = (
       case 1:
         return "--";
       default:
-        throw Error(`Unexpected discriminant ${uint8[pos]} for UpdateOperator`);
+        return null;
     }
-  },
-  deserializeStr = (pos) => {
+  };
+
+function deserializeStrSlow(pos, len) {
+  let end = pos + len,
+    isInSourceRegion = pos >= sourceStartPos;
+  if (isInSourceRegion && end <= firstNonAsciiPos)
+    return sourceTextLatin.substr(pos - sourceStartPos, len);
+  if (len === 0) return "";
+  // Use `utf8Slice` for strings longer than 64 bytes
+  if (len > 64) return utf8Slice.call(uint8, pos, end);
+  // If string is in source region, use slice of `sourceTextLatin` if all ASCII
+  if (isInSourceRegion) {
+    // Check if all bytes are ASCII, use `utf8Slice` if not.
+    //
+    // Check 16 bytes at a time. Read blocks of 4 `int32`s, starting with the aligned `int32`
+    // which contains the first byte of the string. The blocks can include up to 3 bytes before
+    // the string, and up to 15 bytes after it, so a non-ASCII byte just outside the string
+    // produces a false positive. Non-ASCII characters are rare, and a false positive only causes
+    // an unnecessary call to `utf8Slice`, not an incorrect result. So checking 16 bytes at a time
+    // is a net win, despite occasional false positives.
+    //
+    // The reads stay within the source text, and memory just before and after it which has been
+    // written to, so they can't touch uncommitted memory:
+    //
+    // - Start of source text is aligned on 64 (`SOURCE_ALIGNMENT`), or source text is a section
+    //   of a larger source text whose start is (e.g. source text after a BOM, or a `<script>`
+    //   section of a Vue file). So the bytes before the start of the source text, back to
+    //   a multiple of 4, are part of the larger source text.
+    //
+    // - The source text (or the larger source text containing it) is followed by 64 bytes
+    //   of zero padding (`SOURCE_PADDING`). So the 15 bytes after the end of the source text
+    //   are part of the larger source text, or of the padding. Zero padding can't produce
+    //   a false positive.
+    //
+    // Combine the `int32`s with `|`, and check for non-ASCII bytes once at the end.
+    // That's cheaper than checking each block, and non-ASCII strings are rare,
+    // so exiting the loop early would rarely gain anything.
+    //
+    // `len` is not 0 (checked above), so string covers at least 1 `int32`.
+    let endPos32 = (end + 3) >> 2,
+      pos32 = pos >> 2,
+      bits = 0;
+    do bits |= int32[pos32] | int32[pos32 + 1] | int32[pos32 + 2] | int32[pos32 + 3];
+    while ((pos32 += 4) < endPos32);
+    if (bits & 0x80808080) return utf8Slice.call(uint8, pos, end);
+    // String is all ASCII, so slice from `sourceTextLatin`
+    return sourceTextLatin.substr(pos - sourceStartPos, len);
+  }
+  // String is not in source region - use `fromCharCode.apply` with a temp array of correct length.
+  // Copy bytes into temp array, and combine them with `|` to check for non-ASCII bytes once at the end.
+  // If any byte is non-ASCII, use `utf8Slice`.
+  //
+  // This loop is byte-by-byte, because strings outside source text contain arbitrary AST data
+  // or uninitialized bytes before/after them, so false positives are far more likely.
+  //
+  // `len` is not 0 (checked above), so string has at least 1 byte.
+  let arr = stringDecodeArrays[len],
+    i = 0,
+    bits = 0;
+  do bits |= arr[i] = uint8[pos + i];
+  while (++i < len);
+  if (bits >= 128) return utf8Slice.call(uint8, pos, end);
+  // Call `fromCharCode` with temp array
+  return fromCharCode.apply(null, arr);
+}
+
+const deserializeStr = (pos) => {
     let pos32 = pos >> 2,
       len = int32[pos32 + 2];
     pos = int32[pos32];
     // String which starts at or after end of last non-ASCII character in source text
     // is within source text, and all ASCII. So slice it from `sourceTextLatin`.
     if (pos >= lastNonAsciiCharEndPos) return sourceTextLatin.substr(pos - sourceStartPos, len);
-    let end = pos + len,
-      isInSourceRegion = pos >= sourceStartPos;
-    if (isInSourceRegion && end <= firstNonAsciiPos)
-      return sourceTextLatin.substr(pos - sourceStartPos, len);
-    if (len === 0) return "";
-    // Use `utf8Slice` for strings longer than 64 bytes
-    if (len > 64) return utf8Slice.call(uint8, pos, end);
-    // If string is in source region, use slice of `sourceTextLatin` if all ASCII
-    if (isInSourceRegion) {
-      // Check if all bytes are ASCII, use `utf8Slice` if not.
-      //
-      // Check 16 bytes at a time. Read blocks of 4 `int32`s, starting with the aligned `int32`
-      // which contains the first byte of the string. The blocks can include up to 3 bytes before
-      // the string, and up to 15 bytes after it, so a non-ASCII byte just outside the string
-      // produces a false positive. Non-ASCII characters are rare, and a false positive only causes
-      // an unnecessary call to `utf8Slice`, not an incorrect result. So checking 16 bytes at a time
-      // is a net win, despite occasional false positives.
-      //
-      // The reads stay within the source text, and memory just before and after it which has been
-      // written to, so they can't touch uncommitted memory:
-      //
-      // - Start of source text is aligned on 64 (`SOURCE_ALIGNMENT`), or source text is a section
-      //   of a larger source text whose start is (e.g. source text after a BOM, or a `<script>`
-      //   section of a Vue file). So the bytes before the start of the source text, back to
-      //   a multiple of 4, are part of the larger source text.
-      //
-      // - The source text (or the larger source text containing it) is followed by 64 bytes
-      //   of zero padding (`SOURCE_PADDING`). So the 15 bytes after the end of the source text
-      //   are part of the larger source text, or of the padding. Zero padding can't produce
-      //   a false positive.
-      //
-      // Combine the `int32`s with `|`, and check for non-ASCII bytes once at the end.
-      // That's cheaper than checking each block, and non-ASCII strings are rare,
-      // so exiting the loop early would rarely gain anything.
-      //
-      // `len` is not 0 (checked above), so string covers at least 1 `int32`.
-      let endPos32 = (end + 3) >> 2,
-        pos32 = pos >> 2,
-        bits = 0;
-      do bits |= int32[pos32] | int32[pos32 + 1] | int32[pos32 + 2] | int32[pos32 + 3];
-      while ((pos32 += 4) < endPos32);
-      if (bits & 0x80808080) return utf8Slice.call(uint8, pos, end);
-      // String is all ASCII, so slice from `sourceTextLatin`
-      return sourceTextLatin.substr(pos - sourceStartPos, len);
-    }
-    // String is not in source region - use `fromCharCode.apply` with a temp array of correct length.
-    // Copy bytes into temp array, and combine them with `|` to check for non-ASCII bytes once at the end.
-    // If any byte is non-ASCII, use `utf8Slice`.
-    //
-    // This loop is byte-by-byte, because strings outside source text contain arbitrary AST data
-    // or uninitialized bytes before/after them, so false positives are far more likely.
-    //
-    // `len` is not 0 (checked above), so string has at least 1 byte.
-    let arr = stringDecodeArrays[len],
-      i = 0,
-      bits = 0;
-    do bits |= arr[i] = uint8[pos + i];
-    while (++i < len);
-    if (bits >= 128) return utf8Slice.call(uint8, pos, end);
-    // Call `fromCharCode` with temp array
-    return fromCharCode.apply(null, arr);
+    return deserializeStrSlow(pos, len);
   },
   deserializeVecDirective = (pos) => {
     let pos32 = pos >> 2,
@@ -6103,35 +6147,47 @@ const deserializeWith = (
     return arr;
   },
   deserializeOptionBoxTSTypeParameterInstantiation = (pos) =>
-    int32[pos >> 2] === 0 ? null : deserializeTSTypeParameterInstantiation(int32[pos >> 2]),
-  deserializeJSStr = (pos) => {
-    if (uint8[pos + 12] === 0) return deserializeStr(pos);
-    let buffer = uint8,
-      pos32 = pos >> 2,
+    int32[pos >> 2] === 0 ? null : deserializeTSTypeParameterInstantiation(int32[pos >> 2]);
+
+function deserializeJSStrSlow(pos, strPos, strLen) {
+  if (uint8[pos + 12] === 0) return deserializeStrSlow(strPos, strLen);
+  let buffer = uint8,
+    pos32 = pos >> 2,
+    len = int32[pos32 + 2];
+  pos = int32[pos32];
+  let end = pos + len,
+    out = "";
+  for (; pos < end;) {
+    let first = buffer[pos++],
+      codePoint;
+    codePoint =
+      first < 128
+        ? first
+        : first < 224
+          ? ((first & 31) << 6) | (buffer[pos++] & 63)
+          : first < 240
+            ? ((first & 15) << 12) | ((buffer[pos++] & 63) << 6) | (buffer[pos++] & 63)
+            : ((first & 7) << 18)
+              | ((buffer[pos++] & 63) << 12)
+              | ((buffer[pos++] & 63) << 6)
+              | (buffer[pos++] & 63);
+    // Unlike UTF-8 decoders, `fromCodePoint` preserves surrogate code points
+    out += String.fromCodePoint(codePoint);
+  }
+  return out;
+}
+
+const deserializeJSStr = (pos) => {
+    let pos32 = pos >> 2,
+      strPos = int32[pos32],
       len = int32[pos32 + 2];
-    pos = int32[pos32];
-    let end = pos + len,
-      out = "";
-    for (; pos < end;) {
-      let first = buffer[pos++],
-        codePoint;
-      codePoint =
-        first < 128
-          ? first
-          : first < 224
-            ? ((first & 31) << 6) | (buffer[pos++] & 63)
-            : first < 240
-              ? ((first & 15) << 12) | ((buffer[pos++] & 63) << 6) | (buffer[pos++] & 63)
-              : ((first & 7) << 18)
-                | ((buffer[pos++] & 63) << 12)
-                | ((buffer[pos++] & 63) << 6)
-                | (buffer[pos++] & 63);
-      // Unlike UTF-8 decoders, `fromCodePoint` preserves surrogate code points
-      out += String.fromCodePoint(codePoint);
-    }
-    return out;
+    // String which starts at or after end of last non-ASCII character in source text
+    // is within source text, and all ASCII. So slice it from `sourceTextLatin`.
+    if (strPos >= lastNonAsciiCharEndPos)
+      return sourceTextLatin.substr(strPos - sourceStartPos, len);
+    return deserializeJSStrSlow(pos, strPos, len);
   },
-  deserializeOptionJSStr = (pos) => (uint8[pos + 12] === 2 ? null : deserializeJSStr(pos)),
+  deserializeOptionJSStr = (pos) => (int32[pos >> 2] === 0 ? null : deserializeJSStr(pos)),
   deserializeVecArgument = (pos) => {
     let pos32 = pos >> 2,
       len = int32[pos32 + 2];

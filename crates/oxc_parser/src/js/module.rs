@@ -176,27 +176,18 @@ impl<'a, C: Config> ParserImpl<'a, C> {
                 // `import source something ...`
                 let token = self.cur_token();
                 let identifier_after_source = self.parse_known_binding_identifier();
-                if token.kind() == Kind::From {
-                    // `import source from ...`
-                    if self.at(Kind::From) {
-                        // `import source from from ...`
-                        identifier_after_import = Some(identifier_after_source);
-                        phase = Some(ImportPhase::Source);
-                        has_default_specifier = true;
-                    } else if self.at(Kind::Str) {
-                        // `import source from 'source'`
-                        if token.escaped() {
-                            self.error(diagnostics::escaped_keyword(token.span()));
-                        }
-                        has_default_specifier = true;
-                        should_parse_specifiers = false;
+                if token.kind() == Kind::From && !self.at(Kind::From) {
+                    // `import source from 'source'`
+                    if token.escaped() {
+                        self.error(diagnostics::escaped_keyword(token.span()));
                     }
+                    self.expect_without_advance(Kind::Str);
+                    should_parse_specifiers = false;
                 } else {
                     self.expect_without_advance(Kind::From);
                     // `import source something from ...`
                     identifier_after_import = Some(identifier_after_source);
                     phase = Some(ImportPhase::Source);
-                    has_default_specifier = true;
                 }
             } else if self.at(Kind::Star) {
                 // `import source * as ns from 'source'`
@@ -433,7 +424,8 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         start: u32,
     ) -> ArenaBox<'a, TSNamespaceExportDeclaration<'a>> {
         self.expect(Kind::Namespace);
-        let id = self.parse_identifier_name();
+        let binding = self.parse_binding_identifier();
+        let id = IdentifierName::new(binding.span, binding.name, self);
         self.asi();
         if self.ctx.has_top_level() {
             self.module_record_builder.set_module_syntax();
@@ -443,16 +435,21 @@ impl<'a, C: Config> ParserImpl<'a, C> {
 
     /// Check the parse goal and placement of the `import` / `export` declaration at the current token.
     pub(crate) fn check_module_declaration(&mut self, stmt_ctx: StatementContext) {
-        // TypeScript cannot tell script from module by syntax,
-        // and permits module declarations in namespaces and ambient modules.
+        let statement = if self.at(Kind::Import) { "import statement" } else { "export statement" };
+        let span = self.cur_token().span();
+        if !matches!(
+            stmt_ctx,
+            StatementContext::Program | StatementContext::TSNamespace | StatementContext::TSModule
+        ) {
+            self.error(diagnostics::top_level(statement, span));
+            return;
+        }
+
+        // TypeScript cannot tell script from module by syntax.
         if self.is_ts {
             return;
         }
-        let statement = if self.at(Kind::Import) { "import statement" } else { "export statement" };
-        let span = self.cur_token().span();
-        if stmt_ctx != StatementContext::Program {
-            self.error(diagnostics::top_level(statement, span));
-        } else if self.source_type.is_script() || self.source_type.is_commonjs() {
+        if self.source_type.is_script() || self.source_type.is_commonjs() {
             self.error(diagnostics::module_code(statement, span));
         } else if self.source_type.is_unambiguous()
             && !self.module_record_builder.has_module_syntax()
@@ -884,7 +881,6 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         let mut check_identifier_token = self.cur_token();
 
         let mut kind = ImportOrExportKind::Value;
-        let mut can_parse_as_keyword = true;
         let mut property_name: Option<ModuleExportName<'a>> = None;
         let mut name = self.parse_module_export_name();
 
@@ -898,13 +894,16 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             // import { type as as as } from "mod"; - isTypeOnly: true,    name: as,    propertyName: as
             if self.at(Kind::As) {
                 // { type as ...? }
+                let mut as_keyword = self.cur_token();
                 let first_as = self.parse_known_identifier_name();
                 if self.at(Kind::As) {
                     // { type as as ...? }
+                    let second_as_token = self.cur_token();
                     let second_as = self.parse_known_identifier_name();
                     if self.can_parse_module_export_name() {
                         // { type as as something }
                         // { type as as "something" }
+                        as_keyword = second_as_token;
                         kind = ImportOrExportKind::Type;
                         property_name = Some(ModuleExportName::new_identifier_name(
                             first_as.span,
@@ -913,7 +912,6 @@ impl<'a, C: Config> ParserImpl<'a, C> {
                         ));
                         check_identifier_token = self.cur_token();
                         name = self.parse_module_export_name();
-                        can_parse_as_keyword = false;
                     } else {
                         // { type as as }
                         property_name = Some(name);
@@ -922,13 +920,11 @@ impl<'a, C: Config> ParserImpl<'a, C> {
                             second_as.name,
                             self,
                         );
-                        can_parse_as_keyword = false;
                     }
                 } else if self.can_parse_module_export_name() {
                     // { type as something }
                     // { type as "something" }
                     property_name = Some(name);
-                    can_parse_as_keyword = false;
                     check_identifier_token = self.cur_token();
                     name = self.parse_module_export_name();
                 } else {
@@ -936,6 +932,9 @@ impl<'a, C: Config> ParserImpl<'a, C> {
                     kind = ImportOrExportKind::Type;
                     name =
                         ModuleExportName::new_identifier_name(first_as.span, first_as.name, self);
+                }
+                if property_name.is_some() && as_keyword.escaped() {
+                    self.error(diagnostics::escaped_keyword(as_keyword.span()));
                 }
             } else if self.can_parse_module_export_name() {
                 // { type something ...? }
@@ -946,7 +945,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             }
         }
 
-        if can_parse_as_keyword && self.eat(Kind::As) {
+        if property_name.is_none() && self.eat(Kind::As) {
             property_name = Some(name);
             check_identifier_token = self.cur_token();
             name = self.parse_module_export_name();

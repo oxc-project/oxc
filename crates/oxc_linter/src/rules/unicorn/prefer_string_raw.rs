@@ -215,13 +215,7 @@ fn has_odd_trailing_backslashes(s: &str) -> bool {
 }
 
 fn ends_with_keyword(source: &str) -> bool {
-    for keyword in &RESERVED_KEYWORDS {
-        if source.ends_with(keyword) {
-            return true;
-        }
-    }
-
-    source.ends_with("of")
+    source.ends_with("of") || RESERVED_KEYWORDS.iter().any(|&keyword| source.ends_with(keyword))
 }
 
 #[test]

@@ -1,11 +1,16 @@
-use oxc_span::GetSpan;
+use oxc_ast::ast::Expression;
+use oxc_span::{GetSpan, Span};
 
 use crate::{
     Format,
     formatter::{
         JsFormatContext, JsFormatter, JsFormatterExt as _, trivia::format_leading_comments,
     },
-    utils::{suppressed::FormatSuppressedNode, typecast::cast_target_end},
+    print::semicolon::right_edge_leaf_end,
+    utils::{
+        suppressed::FormatSuppressedNode,
+        typecast::{cast_target_end, is_cast_target},
+    },
 };
 
 /// Generic wrapper for formatting a node without its trailing comments.
@@ -34,6 +39,38 @@ where
 
         format_content_without_comments_after(self.0, node_end, f);
     }
+}
+
+/// Writes `content`, the `child` at its parent's right edge (a conditional's alternate, a binary's right operand,
+/// an arrow's expression body), without the comments from its right edge leaf on ([`right_edge_leaf_end`]):
+/// those in dropped parens there go to the outermost node's trailing pass, outside every group on the edge.
+///
+/// Writes `fallback` when there is nothing to hide (no comment from `child` to the end of `parent`),
+/// for a JSX child, which prints them inside its re-added parens (`AnyJsxTagWithChildren`),
+/// for a trailing suppression comment at the leaf, which stays visible to the node,
+/// and when the parent prints parens of its own (`parent_needs_parentheses`, a JSDoc cast):
+/// a comment past them moves on a second pass by the rules outside (`return !!(a & (b /* c */))`).
+/// The walk per edge node is quadratic on a long chain holding a comment, none in practice.
+pub fn write_right_edge<'a>(
+    child: &Expression<'a>,
+    parent: Span,
+    parent_needs_parentheses: impl FnOnce(&JsFormatter<'_, 'a>) -> bool,
+    content: &impl Format<'a, JsFormatContext<'a>>,
+    fallback: &impl Format<'a, JsFormatContext<'a>>,
+    f: &mut JsFormatter<'_, 'a>,
+) {
+    if !child.is_jsx()
+        && f.comments().has_comment_in_range(child.span().start, parent.end)
+        && !parent_needs_parentheses(f)
+        && !is_cast_target(parent, f)
+    {
+        let end = right_edge_leaf_end(child, f);
+        if !f.comments().has_trailing_suppression_comment(end) {
+            format_content_without_comments_after(content, end, f);
+            return;
+        }
+    }
+    fallback.fmt(f);
 }
 
 /// Formats `content` while hiding comments that start at or after `end`,

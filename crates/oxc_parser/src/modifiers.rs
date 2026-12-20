@@ -659,6 +659,7 @@ static ILLEGAL_PRECEDING_MODIFIERS: [ModifierKinds; ModifierKind::VARIANTS.len()
 /// Get which modifiers are illegal to precede a modifier.
 const fn get_illegal_preceding_modifiers(kind: ModifierKind) -> ModifierKinds {
     match kind {
+        ModifierKind::In => ModifierKinds::new([ModifierKind::In, ModifierKind::Out]),
         ModifierKind::Public | ModifierKind::Private | ModifierKind::Protected => {
             ModifierKinds::new([
                 ModifierKind::Public,

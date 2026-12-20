@@ -199,21 +199,21 @@
   - crates/oxc_formatter_htmlish/DIVERGENCES.md#interpolation-element-as-text
 - [externals/angular-devtools/src/app/demo-app/todo/home/todos.component.html](diffs/angular/externals__angular-devtools__src__app__demo-app__todo__home__todos.component.html.md)
   - crates/oxc_formatter_htmlish/DIVERGENCES.md#interpolation-element-as-text
-- [externals/bitwarden-license-web/auth/sso/sso-manage.component.html](diffs/angular/externals__bitwarden-license-web__auth__sso__sso-manage.component.html.md)
-  - crates/oxc_formatter_htmlish/DIVERGENCES.md#interpolation-element-as-text
+- [externals/bitwarden-components/src/table/v2/bit-table-toolbar.component.html](diffs/angular/externals__bitwarden-components__src__table__v2__bit-table-toolbar.component.html.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#hug-lent-closing-end
 - [externals/bitwarden-license-web/pam/approvals/withdraw-approval-dialog/withdraw-approval-dialog.component.html](diffs/angular/externals__bitwarden-license-web__pam__approvals__withdraw-approval-dialog__withdraw-approval-dialog.component.html.md)
   - crates/oxc_formatter_htmlish/DIVERGENCES.md#interpolation-element-as-text
 - [externals/bitwarden-license-web/pam/rotation/managed-credentials/rotation-history.component.html](diffs/angular/externals__bitwarden-license-web__pam__rotation__managed-credentials__rotation-history.component.html.md)
   - apps/oxfmt/DIVERGENCES.md#interpolation-in-broken-parent
 - [externals/bitwarden-license-web/pam/rotation/managed-credentials/rotation-job-drawer/rotation-job-drawer.component.html](diffs/angular/externals__bitwarden-license-web__pam__rotation__managed-credentials__rotation-job-drawer__rotation-job-drawer.component.html.md)
   - apps/oxfmt/DIVERGENCES.md#interpolation-in-broken-parent
+- [externals/bitwarden-web/admin-console/organizations/policies/policy-edit-definitions/organization-data-ownership.component.html](diffs/angular/externals__bitwarden-web__admin-console__organizations__policies__policy-edit-definitions__organization-data-ownership.component.html.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#hug-lent-closing-end
 - [externals/bitwarden-web/admin-console/organizations/shared/components/collection-dialog/collection-dialog.component.html](diffs/angular/externals__bitwarden-web__admin-console__organizations__shared__components__collection-dialog__collection-dialog.component.html.md)
   - apps/oxfmt/DIVERGENCES.md#js-in-angular-root-chain-not-indented
 - [externals/bitwarden-web/billing/organizations/change-plan-dialog.component.html](diffs/angular/externals__bitwarden-web__billing__organizations__change-plan-dialog.component.html.md)
   - apps/oxfmt/DIVERGENCES.md#js-in-angular-root-chain-not-indented
 - [externals/bitwarden-web/billing/organizations/churn-mitigation-offer-dialog.component.html](diffs/angular/externals__bitwarden-web__billing__organizations__churn-mitigation-offer-dialog.component.html.md)
-  - crates/oxc_formatter_htmlish/DIVERGENCES.md#interpolation-element-as-text
-- [externals/bitwarden-web/billing/organizations/organization-subscription-cloud.component.html](diffs/angular/externals__bitwarden-web__billing__organizations__organization-subscription-cloud.component.html.md)
   - crates/oxc_formatter_htmlish/DIVERGENCES.md#interpolation-element-as-text
 
 ### Option 2: 803/804 (99.88%)
@@ -432,7 +432,7 @@
 - [externals/plugin-astro/other/doctype-with-extra-attributes/input.astro](diffs/astro/externals__plugin-astro__other__doctype-with-extra-attributes__input.astro.md)
   - crates/oxc_formatter_htmlish/DIVERGENCES.md#doctype-case
 - [externals/plugin-astro/other/expression-in-inline-tag/input.astro](diffs/astro/externals__plugin-astro__other__expression-in-inline-tag__input.astro.md)
-  - apps/oxfmt/DIVERGENCES.md#astro-expression-code-as-js
+  - apps/oxfmt/DIVERGENCES.md#astro-hug-breaks-at-braces
 - [externals/plugin-astro/other/expression-multiple-roots-stress/input.astro](diffs/astro/externals__plugin-astro__other__expression-multiple-roots-stress__input.astro.md)
   - apps/oxfmt/DIVERGENCES.md#astro-jsx-multiple-roots
   - apps/oxfmt/DIVERGENCES.md#astro-expression-markup-by-mode

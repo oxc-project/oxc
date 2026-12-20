@@ -3,7 +3,7 @@ use std::{collections::hash_map::Entry, fmt, mem};
 use rustc_hash::{FxHashMap, FxHashSet};
 use self_cell::self_cell;
 
-use oxc_allocator::{Allocator, ArenaVec, BitSet, CloneIn};
+use oxc_allocator::{Allocator, ArenaVec, BitSet, CloneIn, hash_map::EntryRef};
 use oxc_ast_macros::ast;
 use oxc_index::IndexVec;
 use oxc_span::Span;
@@ -596,6 +596,29 @@ impl Scoping {
         self.symbol_table.push(span, flags, scope_id, node_id)
     }
 
+    pub(crate) fn try_create_binding(
+        &mut self,
+        span: Span,
+        name: Ident<'_>,
+        flags: SymbolFlags,
+        scope_id: ScopeId,
+        node_id: NodeId,
+    ) -> Result<SymbolId, SymbolId> {
+        self.cell.with_dependent_mut(|allocator, cell| {
+            match cell.bindings[scope_id].entry_ref(&&name) {
+                EntryRef::Occupied(entry) => Err(*entry.get()),
+                EntryRef::Vacant(entry) => {
+                    let name = name.clone_in(allocator);
+                    let symbol_id = self.symbol_table.push(span, flags, scope_id, node_id);
+                    cell.symbol_names.push(name);
+                    cell.resolved_references.push(ArenaVec::new_in(&allocator));
+                    entry.insert_with_key(name, symbol_id);
+                    Ok(symbol_id)
+                }
+            }
+        })
+    }
+
     /// Create a new symbol, append symbol metadata to the symbol table, and bind it to a scope.
     pub(crate) fn create_symbol_with_binding(
         &mut self,
@@ -1014,11 +1037,13 @@ impl Scoping {
     /// Add an unresolved reference to the root scope map.
     pub fn add_root_unresolved_reference(&mut self, name: Ident<'_>, reference_id: ReferenceId) {
         self.cell.with_dependent_mut(|allocator, cell| {
-            let name = name.clone_in(allocator);
-            cell.root_unresolved_references
-                .entry(name)
-                .or_insert_with(|| ArenaVec::new_in(&allocator))
-                .push(reference_id);
+            let references = match cell.root_unresolved_references.entry_ref(&&name) {
+                EntryRef::Occupied(entry) => entry.into_mut(),
+                EntryRef::Vacant(entry) => {
+                    entry.insert_with_key(name.clone_in(allocator), ArenaVec::new_in(&allocator))
+                }
+            };
+            references.push(reference_id);
         });
     }
 

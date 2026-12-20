@@ -96,7 +96,7 @@ use oxc_str::{Ident, JSStr, JSStrBuilder, Str};
 use oxc_syntax::{
     identifier::{is_identifier_name, is_white_space_single_line},
     keyword::is_reserved_keyword,
-    line_terminator::is_line_terminator,
+    line_terminator::LineTerminatorSplitter,
     reference::ReferenceFlags,
     symbol::SymbolFlags,
     xml_entities::decode_entities,
@@ -611,13 +611,10 @@ impl<'a> JsxImpl<'a> {
         // The key prop in `<div key={true} />`
         let mut key_prop = None;
 
-        // The object properties for the second argument of `React.createElement`.
-        // Pre-size to the attribute count (one property per attribute in the common case) to avoid
-        // regrowing the arena vec, mirroring `arguments` above.
-        let mut properties = ArenaVec::with_capacity_in(
-            opening_element.as_ref().map_or(0, |e| e.attributes.len()),
-            ctx,
-        );
+        // The automatic runtime appends children to the props object.
+        let props_capacity = opening_element.as_ref().map_or(0, |e| e.attributes.len())
+            + usize::from(is_automatic && !children.is_empty());
+        let mut properties = ArenaVec::with_capacity_in(props_capacity, ctx);
         let (element_name, attributes) = opening_element.map_or_default(|e| {
             let e = e.unbox();
             (Some(e.name), Some(e.attributes))
@@ -688,25 +685,23 @@ impl<'a> JsxImpl<'a> {
         // Append children to object properties in automatic mode
         if is_automatic {
             let allocator = ctx.allocator();
-            let mut children = ArenaVec::from_iter_in(
-                children
-                    .into_iter()
-                    .filter_map(|child| self.transform_jsx_child_automatic(child, ctx)),
-                &allocator,
-            );
-            let children_len = children.len();
-            if children_len != 0 {
-                // A single non-spread child is passed directly: `jsx("div", { children: child })`.
-                // Spread children must remain in an array: `jsx("div", { children: [...foo] })`,
-                // and multiple children are combined into one: `jsxs("div", { children: [...a, b, ...c] })`.
-                let value = if children_len == 1
-                    && !matches!(children[0], ArrayExpressionElement::SpreadElement(_))
-                {
-                    Expression::try_from(children.pop().unwrap()).unwrap()
-                } else {
-                    need_jsxs = children_len > 1;
-                    Expression::new_array_expression(span, children, ctx)
-                };
+            let mut children = children
+                .into_iter()
+                .filter_map(|child| self.transform_jsx_child_automatic(child, ctx));
+            if let Some(first) = children.next() {
+                let second = children.next();
+                need_jsxs = second.is_some();
+                // Only spreads and multiple children require an array.
+                let value =
+                    if need_jsxs || matches!(first, ArrayExpressionElement::SpreadElement(_)) {
+                        let elements = ArenaVec::from_iter_in(
+                            std::iter::once(first).chain(second).chain(children),
+                            &allocator,
+                        );
+                        Expression::new_array_expression(span, elements, ctx)
+                    } else {
+                        Expression::try_from(first).unwrap()
+                    };
                 let children = PropertyKey::new_static_identifier(SPAN, "children", ctx);
                 let property =
                     ObjectPropertyKind::new_object_property(SPAN, children, value, false, ctx);
@@ -730,7 +725,7 @@ impl<'a> JsxImpl<'a> {
 
             // isStaticChildren
             if is_development {
-                arguments.push(Argument::new_boolean_literal(SPAN, children_len > 1, ctx));
+                arguments.push(Argument::new_boolean_literal(SPAN, need_jsxs, ctx));
             }
 
             // { __source: { fileName, lineNumber, columnNumber } }
@@ -904,7 +899,7 @@ impl<'a> JsxImpl<'a> {
         ctx: &mut TraverseCtx<'a>,
     ) -> Expression<'a> {
         match value {
-            Some(JSXAttributeValue::StringLiteral(s)) => {
+            Some(JSXAttributeValue::StringLiteral(mut s)) => {
                 let mut decoded = None;
                 if let Some(value) = s.value.as_str() {
                     decode_entities(value, &mut decoded, value.len(), ctx.allocator());
@@ -917,7 +912,8 @@ impl<'a> JsxImpl<'a> {
                     // Use the original value without copying.
                     s.value
                 };
-                Expression::new_string_literal(s.span, jsx_text, None, ctx)
+                *s = StringLiteral::new(s.span, jsx_text, None, ctx);
+                Expression::StringLiteral(s)
             }
             Some(JSXAttributeValue::Element(e)) => self.transform_jsx_element(e, ctx),
             Some(JSXAttributeValue::Fragment(e)) => {
@@ -1055,36 +1051,31 @@ impl<'a> JsxImpl<'a> {
 
         let mut acc: Option<JSStrBuilder> = None;
         let mut only_line: Option<Str<'a>> = None;
-        let mut first_non_whitespace: Option<usize> = Some(0);
-        let mut last_non_whitespace: Option<usize> = None;
-        for (index, c) in text.char_indices() {
-            if is_line_terminator(c) {
-                if let (Some(first), Some(last)) = (first_non_whitespace, last_non_whitespace) {
-                    Self::add_line_of_jsx_text(
-                        Str::from(&text.as_str()[first..last]),
-                        &mut acc,
-                        &mut only_line,
-                        text.len(),
-                        ctx,
-                    );
-                }
-                first_non_whitespace = None;
-            } else if !is_white_space_single_line(c) {
-                last_non_whitespace = Some(index + c.len_utf8());
-                if first_non_whitespace.is_none() {
-                    first_non_whitespace.replace(index);
-                }
-            }
+        let source = text.as_str();
+        if source.is_empty() {
+            return Some(JSStr::from(text));
         }
-
-        if let Some(first) = first_non_whitespace {
-            Self::add_line_of_jsx_text(
-                Str::from(&text.as_str()[first..]),
-                &mut acc,
-                &mut only_line,
-                text.len(),
-                ctx,
-            );
+        for (index, line) in LineTerminatorSplitter::new(source).enumerate() {
+            // The splitter omits trailing empty lines. Only preserve trailing
+            // whitespace when this line reaches the end of the original text.
+            let is_last =
+                line.as_bytes().as_ptr_range().end == source.as_bytes().as_ptr_range().end;
+            let mut trimmed = line;
+            if index != 0 {
+                trimmed = trimmed.trim_start_matches(is_white_space_single_line);
+            }
+            if !is_last {
+                trimmed = trimmed.trim_end_matches(is_white_space_single_line);
+            }
+            if !trimmed.is_empty() {
+                Self::add_line_of_jsx_text(
+                    Str::from(trimmed),
+                    &mut acc,
+                    &mut only_line,
+                    text.len(),
+                    ctx,
+                );
+            }
         }
 
         if let Some(acc) = acc { Some(acc.into_js_str()) } else { only_line.map(JSStr::from) }

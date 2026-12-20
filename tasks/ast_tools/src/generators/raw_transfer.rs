@@ -28,7 +28,7 @@ use crate::{
     ALLOCATOR_CRATE_PATH, Generator, NAPI_PARSER_PACKAGE_PATH, OXLINT_APP_PATH,
     codegen::{Codegen, DeriveId},
     derives::estree::{
-        get_fieldless_variant_value, get_struct_field_name, should_flatten_field,
+        get_fieldless_variant_value, get_struct_field_name, is_ts_field, should_flatten_field,
         should_skip_enum_variant, should_skip_field,
     },
     output::{Output, javascript::VariantGenerator},
@@ -173,7 +173,7 @@ fn generate_deserializers(
 
         const STRING_DECODE_CROSSOVER = 64;
 
-        // Arrays used by `deserializeStr` for passing to `String.fromCharCode`.
+        // Arrays used by `deserializeStrSlow` for passing to `String.fromCharCode`.
         // These arrays are reused over and over, avoiding allocating a new temporary array for each string.
         const stringDecodeArrays = new Array(STRING_DECODE_CROSSOVER + 1).fill(null);
         for (let i = 0; i <= STRING_DECODE_CROSSOVER; i++) {{
@@ -697,7 +697,7 @@ impl<'s> StructDeserializerGenerator<'s> {
 
         if field.estree.is_js {
             deser_type = DeserializerType::JsOnly;
-        } else if field.estree.is_ts {
+        } else if is_ts_field(field, struct_def, self.schema) {
             deser_type = DeserializerType::TsOnly;
         }
 
@@ -853,6 +853,10 @@ impl<'s> StructDeserializerGenerator<'s> {
                 self.apply_converter(converter, struct_def, struct_offset).unwrap();
             inline = can_inline;
             value
+        } else if let Some(value) = self.generate_str_field(&field_name, field_type, field_offset) {
+            // Strings are primitives, so can be inlined into object literal
+            inline = true;
+            value
         } else {
             // Primitives and fieldless enums can be inlined into object literal,
             // because they don't have a `parent` field
@@ -866,6 +870,53 @@ impl<'s> StructDeserializerGenerator<'s> {
         };
 
         self.fields.insert(field_name, StructFieldValue { value, deser_type, inline });
+    }
+
+    /// Generate deserializer for a string field (`&str`, `Str`, `Ident` or `JSStr`),
+    /// with the fast path of `deserializeStr` / `deserializeJSStr` inlined.
+    ///
+    /// Adds declarations of the string's position and length to the preamble, and returns an expression
+    /// which slices the string from `sourceTextLatin` if it starts at or after the end of the last
+    /// non-ASCII character in source text, and otherwise calls the slow path deserializer.
+    ///
+    /// Returns `None` if field is not a string.
+    fn generate_str_field(
+        &mut self,
+        field_name: &str,
+        field_type: &TypeDef,
+        field_offset: u32,
+    ) -> Option<String> {
+        let primitive_def = field_type.as_primitive()?;
+
+        let is_js_str = match primitive_def.name() {
+            "&str" | "Str" | "Ident" => false,
+            "JSStr" => true,
+            _ => return None,
+        };
+
+        let str_pos = format!("{field_name}StrPos");
+        let str_len = format!("{field_name}StrLen");
+
+        // `JSStr` has its pointer and length at same offsets as `&str`
+        self.inline_preamble.push(format!(
+            "const {str_pos} = int32[{}], {str_len} = int32[{}];",
+            pos_offset_shift(field_offset, 2),
+            pos_offset_shift(field_offset + STR_LEN_OFFSET, 2),
+        ));
+
+        let slow_deser = if is_js_str {
+            // `deserializeJSStrSlow` needs position of the `JSStr`, to read its lone surrogates flag
+            let pos = pos_offset(field_offset);
+            format!("deserializeJSStrSlow({pos}, {str_pos}, {str_len})")
+        } else {
+            format!("deserializeStrSlow({str_pos}, {str_len})")
+        };
+
+        Some(format!(
+            "{str_pos} >= lastNonAsciiCharEndPos \
+                ? sourceTextLatin.substr({str_pos} - sourceStartPos, {str_len}) \
+                : {slow_deser}"
+        ))
     }
 
     fn generate_struct_field_added(
@@ -930,7 +981,6 @@ fn generate_enum(
         return;
     }
 
-    let type_name = enum_def.name();
     let fn_name = enum_def.deser_name(schema);
     let payload_offset = enum_def.layout_64().align;
 
@@ -967,7 +1017,7 @@ fn generate_enum(
             } else if let Some(variant_type) = variant.field_type(schema) {
                 let deser = if all_boxed {
                     let inner_type = boxed_inner_type(variant_type, schema).unwrap();
-                    generate_deser_expr(inner_type, PosExpr::Offset(0), schema)
+                    generate_deser_expr(inner_type, PosExpr::Expr("payloadPos"), schema)
                 } else {
                     generate_deser_expr(variant_type, PosExpr::Offset(payload_offset), schema)
                 };
@@ -981,20 +1031,20 @@ fn generate_enum(
             }
         }
 
-        let (prelude, tag_expr) = if all_boxed {
+        let prelude = if all_boxed {
             assert!(payload_offset.is_multiple_of(4));
             let ptr_pos32 = pos_offset_shift(payload_offset, 2);
-            (format!("const tag = uint8[pos];\npos = int32[{ptr_pos32}];"), "tag")
+            format!("const payloadPos = int32[{ptr_pos32}];")
         } else {
-            (String::new(), "uint8[pos]")
+            String::new()
         };
 
         format!(
             "
             {prelude}
-            switch({tag_expr}) {{
+            switch(uint8[pos]) {{
                 {switch_cases}
-                default: throw new Error(`Unexpected discriminant ${{{tag_expr}}} for {type_name}`);
+                default: return null;
             }}
             "
         )
@@ -1015,7 +1065,6 @@ fn generate_primitive(primitive_def: &PrimitiveDef, code: &mut String, schema: &
         return;
     }
 
-    let js_str_body;
     #[expect(clippy::match_same_arms)]
     let ret = match primitive_def.name() {
         // Reuse deserializer for `&str`
@@ -1038,16 +1087,29 @@ fn generate_primitive(primitive_def: &PrimitiveDef, code: &mut String, schema: &
                 + (int32[pos32 + 2] >>> 0) * /* 2^64 */ 18446744073709551616
                 + (int32[pos32 + 3] >>> 0) * /* 2^96 */ 79228162514264337593543950336;
         ",
-        "&str" => STR_DESERIALIZER_BODY,
+        "&str" => {
+            // Slow path is in a separate function, to keep the fast path small,
+            // so V8 can inline it into callers
+            #[rustfmt::skip]
+            write_it!(code, "
+                function deserializeStrSlow(pos, len) {{
+                    {STR_SLOW_DESERIALIZER_BODY}
+                }}
+            ");
+            STR_DESERIALIZER_BODY
+        }
         "JSStr" => {
-            js_str_body = format!(
-                "
-                if (uint8[pos + 12] === 0) return deserializeStr(pos);
-                const buffer = uint8;
-                {WTF8_DESERIALIZER_BODY}
-            "
-            );
-            &js_str_body
+            // Slow path is in a separate function, as for `&str`.
+            // If string contains no lone surrogates, it's valid UTF-8, so use `&str`'s slow path.
+            #[rustfmt::skip]
+            write_it!(code, "
+                function deserializeJSStrSlow(pos, strPos, strLen) {{
+                    if (uint8[pos + 12] === 0) return deserializeStrSlow(strPos, strLen);
+                    const buffer = uint8;
+                    {WTF8_DESERIALIZER_BODY}
+                }}
+            ");
+            JS_STR_DESERIALIZER_BODY
         }
         // Reuse deserializers for zeroed and atomic types
         type_name if type_name.starts_with("NonZero") => return,
@@ -1065,7 +1127,9 @@ fn generate_primitive(primitive_def: &PrimitiveDef, code: &mut String, schema: &
     ");
 }
 
-// Source text is towards the end of the buffer, and all other strings are before it
+/// Body of `deserializeStr` (fast path).
+///
+/// Source text is towards the end of the buffer, and all other strings are before it.
 static STR_DESERIALIZER_BODY: &str = "
     const pos32 = pos >> 2,
         len = int32[pos32 + 2];
@@ -1075,6 +1139,25 @@ static STR_DESERIALIZER_BODY: &str = "
     // is within source text, and all ASCII. So slice it from `sourceTextLatin`.
     if (pos >= lastNonAsciiCharEndPos) return sourceTextLatin.substr(pos - sourceStartPos, len);
 
+    return deserializeStrSlow(pos, len);
+";
+
+/// Body of `deserializeJSStr` (fast path). Same fast path as `deserializeStr`.
+static JS_STR_DESERIALIZER_BODY: &str = "
+    const pos32 = pos >> 2,
+        strPos = int32[pos32],
+        len = int32[pos32 + 2];
+
+    // String which starts at or after end of last non-ASCII character in source text
+    // is within source text, and all ASCII. So slice it from `sourceTextLatin`.
+    if (strPos >= lastNonAsciiCharEndPos) return sourceTextLatin.substr(strPos - sourceStartPos, len);
+
+    return deserializeJSStrSlow(pos, strPos, len);
+";
+
+/// Body of `deserializeStrSlow`, for strings which don't start in the ASCII tail of source text.
+/// `pos` is position of the string's bytes, and `len` is its length.
+static STR_SLOW_DESERIALIZER_BODY: &str = "
     const end = pos + len;
 
     // String which is within source text and ends at or before first non-ASCII character in source text

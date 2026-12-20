@@ -4,7 +4,6 @@ use oxc_ecmascript::{
     constant_evaluation::{ConstantEvaluation, ConstantValue, DetermineValueType},
     side_effects::MayHaveSideEffects,
 };
-use oxc_span::GetSpan;
 use oxc_syntax::{
     keyword::is_reserved_keyword,
     symbol::{SymbolFlags, SymbolId},
@@ -16,12 +15,15 @@ use crate::symbol_value::{FreshValueKind, InitializedValue, SymbolValue, ValueOr
 use super::PeepholeOptimizations;
 
 impl<'a> PeepholeOptimizations {
-    pub fn init_symbol_value(decl: &VariableDeclarator<'a>, ctx: &mut TraverseCtx<'a>) {
+    pub fn init_symbol_value(decl: &mut VariableDeclarator<'a>, ctx: &mut TraverseCtx<'a>) {
         let Ancestor::VariableDeclarationDeclarations(declaration) = ctx.parent() else {
             unreachable!();
         };
         let declaration_kind = *declaration.kind();
         let BindingPattern::BindingIdentifier(ident) = &decl.id else { return };
+        if let Some(Expression::ObjectExpression(object)) = &mut decl.init {
+            Self::init_object_properties(ident, object, ctx);
+        }
         let symbol_id = ident.symbol_id();
         // An absent initializer can imply `undefined`, but only explicit
         // constants establish the falsy fact.
@@ -310,7 +312,7 @@ impl<'a> PeepholeOptimizations {
             .then_some(InitializedValue::Constant(constant))
     }
 
-    fn only_reachable_after_init(symbol_id: SymbolId, ctx: &TraverseCtx<'a>) -> bool {
+    pub(super) fn only_reachable_after_init(symbol_id: SymbolId, ctx: &TraverseCtx<'a>) -> bool {
         const MAX_SYMBOLS: usize = 32;
         const MAX_CALLER_REFERENCES: usize = 128;
 
@@ -472,7 +474,8 @@ impl<'a> PeepholeOptimizations {
                 if symbol_value
                     .can_inline_initialized_constant(ctx.state.symbols.references(symbol_id)) =>
             {
-                let new_expr = ctx.value_to_expr(expr.span(), constant.clone());
+                let new_expr = ctx.value_to_expr(ident.span, constant.clone());
+                new_expr.set_node_id(ident.node_id());
                 ctx.replace_expression(expr, new_expr);
             }
             _ => {}

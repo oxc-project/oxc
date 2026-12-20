@@ -429,9 +429,9 @@ dependencies = [
 
 [[package]]
 name = "criterion2"
-version = "3.1.0"
+version = "3.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9b8b91083f964ae6db0d938eece7f3d8afef2a9e6b2c74fd6561b52bf1674766"
+checksum = "efd95562f1e60d568eba4ac77e3a38677e69af64002f5d99a0ab1b9b97a0b01f"
 dependencies = [
  "bpaf",
  "cast",
@@ -1713,9 +1713,9 @@ dependencies = [
 
 [[package]]
 name = "oxc-graphql-parser"
-version = "0.0.10"
+version = "0.0.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b3fc1511951d1795365d2a61104de6a5d9876613559134b4265051baa1555060"
+checksum = "b9b42f64f3b615c2b73509d77ba8df5a17358356cf9621670761e26da65d41be"
 dependencies = [
  "memchr",
  "oxc_allocator",
@@ -1724,10 +1724,11 @@ dependencies = [
 
 [[package]]
 name = "oxc-htmlish-parser"
-version = "0.0.20"
+version = "0.0.21"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b3487e33627b0e2c9c7c8f1d72baffeec69098644a9d58ba02686a5afdc9cd19"
+checksum = "916a71f1410e4dcee493107de83bceb6dc97c137e412860fadd9ecd328a408f4"
 dependencies = [
+ "cow-utils",
  "memchr",
  "oxc_allocator",
 ]
@@ -2572,11 +2573,13 @@ dependencies = [
 name = "oxc_react_compiler"
 version = "0.163.0"
 dependencies = [
+ "bitflags",
  "convert_case",
  "cow-utils",
  "indexmap",
  "insta",
  "lazy-regex",
+ "memchr",
  "oxc_allocator",
  "oxc_ast",
  "oxc_ast_visit",

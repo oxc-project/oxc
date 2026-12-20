@@ -80,6 +80,23 @@ impl<'a> PeepholeOptimizations {
     /// ## MinimizeExitPoints:
     /// <https://github.com/google/closure-compiler/blob/v20240609/src/com/google/javascript/jscomp/MinimizeExitPoints.java>
     pub fn minimize_statements(stmts: &mut ArenaVec<'a, Statement<'a>>, ctx: &mut TraverseCtx<'a>) {
+        match stmts.as_slice() {
+            [] => return,
+            [stmt] => {
+                let expression = match stmt {
+                    Statement::ExpressionStatement(stmt) => Some(&stmt.expression),
+                    Statement::ReturnStatement(stmt) => stmt
+                        .argument
+                        .as_ref()
+                        .filter(|arg| arg.value_type(ctx) != ValueType::Undefined),
+                    _ => None,
+                };
+                if expression.is_some_and(|expr| !Self::starts_with_plain_assignment(expr)) {
+                    return;
+                }
+            }
+            _ => {}
+        }
         // Record symbols freed while this list is minimized: a declarator the
         // loop already passed is retried by `drain_dirty_declarators`.
         let dirty_since = ctx.state.pass_changes.dirty_symbols.len();
@@ -193,6 +210,9 @@ impl<'a> PeepholeOptimizations {
             if let Some((previous_index, previous)) = &mut target
                 && decl.declarations.iter().all(|d| Self::can_move_bare_let(d, ctx))
             {
+                if let Some(first) = decl.declarations.first() {
+                    ctx.state.move_comments(decl.node_id(), first.node_id());
+                }
                 previous.declarations.append(&mut decl.declarations);
                 retry_from.get_or_insert(*previous_index + 1);
             } else {
@@ -542,6 +562,9 @@ impl<'a> PeepholeOptimizations {
                 && let Some(Statement::VariableDeclaration(prev_var_decl)) = result.last_mut()
                 && kind == prev_var_decl.kind
             {
+                if let Some(first) = var_decl.declarations.first() {
+                    ctx.state.move_comments(var_decl.node_id(), first.node_id());
+                }
                 prev_var_decl.declarations.append(&mut var_decl.declarations);
                 ctx.notice_change();
             } else {
@@ -556,6 +579,7 @@ impl<'a> PeepholeOptimizations {
         {
             ctx.notice_change();
         }
+        let mut original_id = Some(var_decl.node_id());
         let VariableDeclaration { span, declarations, declare, .. } = var_decl.unbox();
         for mut decl in declarations {
             if Self::should_remove_unused_declarator(&decl, kind, ctx) {
@@ -578,11 +602,17 @@ impl<'a> PeepholeOptimizations {
                 if let Some(Statement::VariableDeclaration(prev_var_decl)) = result.last_mut()
                     && kind == prev_var_decl.kind
                 {
+                    if let Some(id) = original_id.take() {
+                        ctx.state.move_comments(id, decl.node_id());
+                    }
                     prev_var_decl.declarations.push(decl);
                     continue;
                 }
                 let new_decl =
                     Statement::new_variable_declaration(span, kind, [decl], declare, ctx);
+                if let Some(id) = original_id.take() {
+                    new_decl.set_node_id(id);
+                }
                 result.push(new_decl);
             }
         }
@@ -764,6 +794,9 @@ impl<'a> PeepholeOptimizations {
                     sequence_expr.expressions.iter_mut().take(limit).position(|expr| match expr {
                         Expression::AssignmentExpression(assign_expr) => {
                             !Self::merge_assignment_to_declaration(assign_expr, result, ctx)
+                        }
+                        Expression::SequenceExpression(_) => {
+                            !Self::try_merge_leading_assignments(expr, true, result, ctx)
                         }
                         _ => true,
                     });
@@ -1786,14 +1819,16 @@ impl<'a, 'b> SingleUseSubstituter<'a, 'b> {
         match target_expr {
             Expression::Identifier(id) => {
                 if id.name == self.search_for {
-                    // Preserve the span of the target identifier so that comments
-                    // attached to it (via `attached_to`) remain correctly associated
-                    // with the replacement expression.
-                    // https://github.com/rolldown/rolldown/issues/8248
-                    let target_span = target_expr.span();
                     let mut new_expr = self.replacement.take_in(self.ctx);
-                    // Span fix-up on the still-owned new node before the slot replacement, not the slot replacement itself.
-                    *new_expr.span_mut() = target_span;
+                    // Later passes look up @__NOINLINE__ by the call's original start offset.
+                    if !new_expr.is_call_expression()
+                        || !self.ctx.state.is_no_inline(new_expr.span())
+                    {
+                        *new_expr.span_mut() = id.span;
+                    }
+                    if new_expr.is_literal() {
+                        new_expr.set_node_id(id.node_id());
+                    }
                     self.ctx.replace_expression(target_expr, new_expr);
                     return ControlFlow::Break(true);
                 }
@@ -1973,6 +2008,11 @@ impl<'a, 'b> SingleUseSubstituter<'a, 'b> {
                 self.visit_expr(&mut private_field_expr.object)?;
             }
             Expression::CallExpression(call_expr) => {
+                if self.ctx.state.is_no_inline(call_expr.span)
+                    && call_expr.callee.is_specific_id(self.search_for)
+                {
+                    return ControlFlow::Break(false);
+                }
                 let optional = call_expr.optional;
                 self.visit_callee(&mut call_expr.callee, !optional)?;
 

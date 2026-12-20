@@ -1,7 +1,10 @@
 use oxc_allocator::{ArenaBox, ArenaVec};
 use oxc_ast::ast::*;
 use oxc_data_structures::buffered_vec::BufferedVec;
+use oxc_ecmascript::StringToNumber;
 use oxc_span::{FileExtension, GetSpan, SPAN, Span};
+use oxc_str::JSStr;
+use oxc_syntax::number::ToJsString;
 
 use crate::{
     Context, ParserConfig as Config, ParserImpl, StatementContext, diagnostics,
@@ -69,6 +72,21 @@ impl<'a, C: Config> ParserImpl<'a, C> {
     pub(crate) fn parse_ts_enum_member(&mut self) -> TSEnumMember<'a> {
         let start = self.cur_start();
         let id = self.parse_ts_enum_member_name();
+        let name = match &id {
+            TSEnumMemberName::Identifier(_) => None,
+            TSEnumMemberName::String(lit) | TSEnumMemberName::ComputedString(lit) => {
+                Some(lit.value)
+            }
+            TSEnumMemberName::ComputedTemplateString(template) => template.single_quasi(),
+        };
+        if let Some(name) = name.and_then(JSStr::as_str)
+            && matches!(name.as_bytes().first(), Some(b'0'..=b'9' | b'-'))
+        {
+            let number = name.string_to_number();
+            if number.is_finite() && number.to_js_compact_str() == name {
+                self.error(diagnostics::enum_member_cannot_have_numeric_name(id.span()));
+            }
+        }
         let initializer = if self.eat(Kind::Eq) {
             Some(self.parse_assignment_expression_or_higher())
         } else {
@@ -250,9 +268,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
     ) -> Statement<'a> {
         let start = self.cur_start();
         if self.eat_if_next(|next| next.kind().is_binding_identifier() && !next.is_on_new_line()) {
-            let decl = self.context_remove(Context::Await, |p| {
-                p.parse_ts_interface_declaration(start, &Modifiers::empty())
-            });
+            let decl = self.parse_ts_interface_declaration(start, &Modifiers::empty());
             if stmt_ctx.is_single_statement() {
                 self.error(diagnostics::declaration_single_statement(decl.span));
             }
@@ -266,6 +282,10 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         start: u32,
         modifiers: &Modifiers,
     ) -> ArenaBox<'a, TSInterfaceDeclaration<'a>> {
+        let saved_ctx = self.ctx;
+        if self.ctx.has_top_level() {
+            self.ctx = self.ctx.and_await(false);
+        }
         let id = self.parse_ts_type_binding_identifier("Interface");
         let type_parameters = self.parse_ts_type_parameters_with_variance();
         if let Some(type_parameters) = &type_parameters {
@@ -278,6 +298,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         let (extends, implements) =
             self.parse_heritage_clause(Self::parse_ts_interface_extends_clause);
         let body = self.parse_ts_interface_body();
+        self.ctx = saved_ctx;
         let extends = extends.unwrap_or_else(|| ArenaVec::new_in(self));
         self.verify_modifiers(
             modifiers,
@@ -519,7 +540,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             self.eat(Kind::With).then(|| self.parse_ts_module_declaration_attributes());
         let body = if self.at(Kind::LCurly) {
             // External module body (`declare module "x" {}`); `import`/`export` are allowed here.
-            let block = self.parse_ts_module_block(/* in_ts_namespace_body */ false);
+            let block = self.parse_ts_module_block(StatementContext::TSModule);
             Some(self.alloc(block))
         } else {
             self.asi();
@@ -593,9 +614,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
 
     /// Validate a statement that appears directly in an *internal* namespace body
     /// (`namespace N {}` / `module N {}`). Module-referencing `import`/`export` forms are not
-    /// permitted there. Called inline from `parse_statement_list_item` while `Context::TsNamespace`
-    /// is set, so the body is never iterated a second time. External modules
-    /// (`declare module "x" {}`) never set the flag, so they remain unrestricted.
+    /// permitted there. External modules (`declare module "x" {}`) remain unrestricted.
     pub(crate) fn check_namespace_body_statement(&mut self, stmt: &Statement<'a>) {
         match stmt {
             Statement::ExportDefaultDeclaration(decl) => {
@@ -642,13 +661,12 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         }
     }
 
-    fn parse_ts_module_block(&mut self, in_ts_namespace_body: bool) -> TSModuleBlock<'a> {
+    fn parse_ts_module_block(&mut self, stmt_ctx: StatementContext) -> TSModuleBlock<'a> {
         let start = self.cur_start();
         self.expect(Kind::LCurly);
         // Remove TopLevel context for module block
-        let (directives, statements) = self.context_remove(Context::TopLevel, |p| {
-            p.parse_directives_and_statements(in_ts_namespace_body)
-        });
+        let (directives, statements) =
+            self.context_remove(Context::TopLevel, |p| p.parse_directives_and_statements(stmt_ctx));
         self.expect(Kind::RCurly);
         TSModuleBlock::new(self.end_span(start), directives, statements, self)
     }
@@ -674,7 +692,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         } else {
             // Internal namespace body — validate each statement inline as it is parsed
             // (see `check_namespace_body_statement`), avoiding a second pass over the body.
-            let block = self.parse_ts_module_block(/* in_ts_namespace_body */ true);
+            let block = self.parse_ts_module_block(StatementContext::TSNamespace);
             TSNamespaceDeclarationBody::TSModuleBlock(self.alloc(block))
         };
         self.verify_modifiers(
@@ -702,7 +720,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         self.expect(Kind::Global);
         let keyword_span = self.end_span(keyword_start);
 
-        let body = self.parse_ts_module_block(/* in_ts_namespace_body */ false);
+        let body = self.parse_ts_module_block(StatementContext::TSModule);
 
         self.verify_modifiers(
             modifiers,

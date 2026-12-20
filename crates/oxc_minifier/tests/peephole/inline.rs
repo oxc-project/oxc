@@ -6,6 +6,174 @@ use crate::{
 };
 
 #[test]
+fn inline_object_properties() {
+    test_smallest(
+        "const styles = {
+            root: 'Card_root_a1b2c3', header: 'Card_header_d4e5f6', body: 'Card_body_g7h8i9',
+            unusedFooter: 'Card_footer_j0k1l2', unusedBadge: 'Card_badge_m3n4o5'
+        };
+        export function Card(props) {
+            return { root: styles.root, primary: styles.header, secondary: styles.header,
+                content: props.active ? styles.body : null };
+        }",
+        "export function Card(props) {
+            return { root: 'Card_root_a1b2c3', primary: 'Card_header_d4e5f6',
+                secondary: 'Card_header_d4e5f6', content: props.active ? 'Card_body_g7h8i9' : null };
+        }",
+    );
+    test_smallest(
+        "const config = {context: void 0}; export function isHydrating() { return !!config.context; }",
+        "export function isHydrating() { return !1; }",
+    );
+    test_smallest(
+        "var table = {one: 1, 'two-keys': 2, 3: 3, one: 4}; use(table.one, table['two-keys'], table[3]);",
+        "use(4, 2, 3);",
+    );
+    test_smallest(
+        "export function read() { let obj = {flag: true, missing: null}; return [obj?.flag, obj?.['missing']]; }",
+        "export function read() { return [!0, null]; }",
+    );
+    test_smallest(
+        "const obj = {a: 'too long to duplicate', b: 2, c: 3}; use(obj.a, obj.a, obj.b);",
+        "const obj = {a: 'too long to duplicate'}; use(obj.a, obj.a, 2);",
+    );
+    test_smallest(
+        "const obj = {x: 1}; export function read(obj) { return obj.x; } use(obj.x);",
+        "export function read(obj) { return obj.x; } use(1);",
+    );
+    test_smallest(
+        "const obj = {x: 1, y: 2}, alias = obj, key = 'y'; use(alias.x, alias[key]);",
+        "use(1, 2);",
+    );
+    test_smallest(
+        "const obj = {x: 1, y: 2}; if (false) escape(obj); use(obj.x, obj.y);",
+        "use(1, 2);",
+    );
+    test_smallest(
+        "const red = 'red', styles = {red, green: 'green', blue: 'blue'}; use(styles.red, styles.green);",
+        "use('red', 'green');",
+    );
+    test_smallest(
+        "const codes = {a: 65, b: 66};
+        const sep = {s: String.fromCharCode(codes.a), p: String.fromCharCode(codes.b)};
+        use(sep.s, sep.s, sep.p, sep.p);",
+        "use('A', 'A', 'B', 'B');",
+    );
+    test_smallest(
+        "const codes = {a: 65, b: 66}, alias = codes;
+        const sep = {s: String.fromCharCode(alias.a), p: String.fromCharCode(alias.b)};
+        use(sep.s, sep.p);",
+        "use('A', 'B');",
+    );
+    test_smallest(
+        "var metadata = {name: 'pkg'}, version = '1.2.3';
+        var pkg = {metadata, version}; const alias = pkg; use(alias.version, alias.version);",
+        "use('1.2.3', '1.2.3');",
+    );
+    test_smallest(
+        "const base = {x: 1, y: 2}; const obj = {...base, z: 3}; use(obj.x, obj.y);",
+        "use(1, 2);",
+    );
+    test_smallest(
+        "function make() { return {x: 1, y: 2, z: 3}; } const obj = make(); use(obj.x, obj.y);",
+        "use(1, 2);",
+    );
+}
+
+#[test]
+fn remove_unused_object_properties() {
+    test_smallest(
+        "const math = {scale: 2, double: x => x * 2, triple: x => x * 3};
+        export function compute(x) { return math.double(x) + math.scale; }",
+        "const math = {double: x => x * 2};
+        export function compute(x) { return math.double(x) + 2; }",
+    );
+    test_smallest(
+        "const obj = {fn: () => 1, unused: () => 2}; use(obj.fn, obj.fn);",
+        "const obj = {fn: () => 1}; use(obj.fn, obj.fn);",
+    );
+    test_smallest(
+        "export function f() {
+            const obj = {x: 1, read: () => this.x, unused() {}};
+            return [obj.read(), obj.read, obj.x];
+        }",
+        "export function f() {
+            let obj = {read: () => this.x};
+            return [obj.read(), obj.read, 1];
+        }",
+    );
+    test_smallest(
+        "const sharedConfig = {
+            context: void 0,
+            getContextId() { return getContextId(this.context.count); },
+            getNextContextId() { return getContextId(this.context.count++); }
+        };
+        function getContextId(count) { return sharedConfig.context.id; }
+        export function isHydrating(node) { return sharedConfig.context; }",
+        "export function isHydrating(node) {}",
+    );
+    test_smallest(
+        "const obj = {a: 'too long to duplicate', method() { helper(); },
+            fn: function () { helper(); }, arrow: () => helper()};
+        function helper() { effect(); }
+        use(obj.a, obj.a);",
+        "const obj = {a: 'too long to duplicate'}; use(obj.a, obj.a);",
+    );
+    test_smallest(
+        "const obj = {a: 'too long to duplicate', unused: 2}; use(obj.a, obj.a);",
+        "const obj = {a: 'too long to duplicate'}; use(obj.a, obj.a);",
+    );
+    test_smallest(
+        "var table = {3: 'too long to duplicate', dead: 4}; use(table[3], table[3]);",
+        "var table = {3: 'too long to duplicate'}; use(table[3], table[3]);",
+    );
+}
+
+#[test]
+fn keep_observable_object_properties() {
+    let options = CompressOptions::smallest();
+    for source in [
+        "export const obj = {x: 1, y: 2}; use(obj.x);",
+        "const obj = {x: 1, y: 2}; use(obj.x, obj);",
+        "const obj = {x: 1, y: 2}; use(obj.x, obj[key]);",
+        "const obj = {x: 1, y: 2}; use(obj.missing, obj.x);",
+        "const obj = {x: 1, y: 2}; use(obj.x, obj.y = 3);",
+        "const obj = {x: 1, y: 2}; use(obj.x++, obj.x);",
+        "const obj = {x: 1, y: 2}; use([obj.x] = source, obj.x);",
+        "const obj = {x: 1, y: 2}; use(delete obj.x, obj.x);",
+        "const obj = {x: 1, y: 2}; use(delete obj?.x, obj.x);",
+        "let obj = {x: 1, y: 2}; use(obj = other, obj.x);",
+        "const obj = {x: 1, ...other}; use(obj.x, obj.x);",
+        "const obj = {x: 1, [key]: 2}; use(obj.x, obj.x);",
+        "const obj = {x: 1, __proto__: null}; use(obj.x, obj.x);",
+        "const obj = {get x() { return this.y; }, y: 2}; use(obj.x, obj.x);",
+        "const obj = {x: 1, read() { return this.x; }}; use(obj.read(), obj.read());",
+        "const obj = {x: 1, read: function () { return this.x; }}; use(obj.read(), obj.read());",
+        "const obj = {x: 1, fn: () => 2, read() { return this.x; }}; use(obj.fn(), obj.read());",
+        "const obj = {x: 1, fn: () => obj.x}; use(obj.fn(), obj.fn());",
+        "const obj = {x: 1, [effect()]() {}}; use(obj.x, obj.x);",
+        "const obj = {x: 1, y: sideEffect()}; use(obj.x, obj.x);",
+        "const obj = {x: 1, y: 2}; use(eval(code), obj.x);",
+        "use(obj.x); const obj = {x: 1}; use(obj.x);",
+        "use(read()); const obj = {x: 1}; export function read() { return obj.x; }",
+        "import './cycle.js'; var obj = {x: 1}; export function read() { return obj.x; }",
+    ] {
+        test_same_options(source, &options);
+    }
+    crate::test_options_with_and_without_parens(
+        "const obj = {x: 1, y: 2}; use(delete ((obj.x)), (obj.y));",
+        "const obj = {x: 1, y: 2}; use(delete obj.x, obj.y);",
+        &options,
+    );
+    crate::test_same("const obj = {x: 1, y: 2}; use(obj.x, obj.x);");
+    test_same_options_source_type(
+        "var obj = {x: 1, y: 2}; use(obj.x);",
+        SourceType::cjs().with_script(true),
+        &options,
+    );
+}
+
+#[test]
 fn inline_parameter_alias() {
     test_smallest(
         "export function foo(arg0) { const arg1 = arg0; console.log(arg1); return arg1; }",

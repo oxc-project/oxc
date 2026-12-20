@@ -12,10 +12,13 @@
 //! [`FxIndexMap`]: crate::react_compiler_utils::FxIndexMap
 //! [`FxIndexSet`]: crate::react_compiler_utils::FxIndexSet
 
+use std::alloc::Layout;
 use std::fmt;
 use std::hash::Hash;
 
-use oxc_allocator::{Allocator, ArenaHashMap, ArenaVec, CloneIn, CloneInSemanticIds};
+use oxc_allocator::{
+    Allocator, ArenaHashMap, ArenaVec, CloneIn, CloneInOptions, clone_in::clone_in_alloc_size,
+};
 use rustc_hash::FxHashMap;
 
 /// Insertion-ordered map with O(1) keyed lookup. Mirrors the subset of the
@@ -35,6 +38,13 @@ impl<K, V> Default for OrderedMap<K, V> {
 }
 
 impl<K: Copy + Eq + Hash, V> OrderedMap<K, V> {
+    pub fn with_capacity(capacity: usize) -> Self {
+        Self {
+            entries: Vec::with_capacity(capacity),
+            index: FxHashMap::with_capacity_and_hasher(capacity, Default::default()),
+        }
+    }
+
     pub fn len(&self) -> usize {
         self.entries.len()
     }
@@ -103,6 +113,21 @@ impl<K: Copy + Eq + Hash, V> OrderedMap<K, V> {
         for (i, (k, _)) in self.entries.iter().enumerate() {
             self.index.insert(*k, i);
         }
+    }
+
+    /// Remove `key` in O(1) by swapping with the last entry (does not preserve order).
+    pub fn swap_remove(&mut self, key: &K) -> Option<V> {
+        let i = self.index.remove(key)?;
+        let (_, value) = self.entries.swap_remove(i);
+        if let Some((moved_k, _)) = self.entries.get(i) {
+            self.index.insert(*moved_k, i);
+        }
+        Some(value)
+    }
+
+    /// Consume the map and yield its values in insertion order.
+    pub fn into_values(self) -> impl Iterator<Item = V> {
+        self.entries.into_iter().map(|(_, v)| v)
     }
 
     /// Remove and yield all entries (the only range used is `..`).
@@ -428,22 +453,39 @@ impl<K: Copy + Eq + Hash, V> std::ops::Index<&K> for ArenaOrderedMap<'_, K, V> {
 
 impl<'a, K, V> CloneIn<'a> for ArenaOrderedMap<'a, K, V>
 where
-    K: Copy + Eq + Hash + 'a,
+    K: Copy + Eq + Hash + CloneIn<'a, Cloned = K> + 'a,
     V: CloneIn<'a, Cloned = V>,
 {
     type Cloned = ArenaOrderedMap<'a, K, V>;
-    fn clone_in_impl(&self, sem: CloneInSemanticIds, alloc: &'a Allocator) -> Self {
-        let entries = ArenaVec::from_iter_in(
-            self.entries.iter().map(|(k, v)| (*k, v.clone_in_impl(sem, alloc))),
-            &alloc,
-        );
-        // Rebuild the index from the cloned entries (keys are `Copy`, so no
-        // `CloneIn` is required on `K`).
+
+    fn clone_in_impl(&self, options: &CloneInOptions<'a, '_>, alloc: &'a Allocator) -> Self {
+        let entries = self.entries.clone_in_impl(options, alloc);
+
+        // Build the index from `entries`, rather than cloning `self.index`.
+        // Iterating a `Vec` is cheaper than iterating a hash table, and `entries` was just cloned.
         let mut index = ArenaHashMap::with_capacity_in(entries.len(), alloc);
         for (i, (k, _)) in entries.iter().enumerate() {
+            // `entries` holds the cloned keys, so copy them, rather than cloning them again
             index.insert(*k, i);
         }
+
         ArenaOrderedMap { entries, index }
+    }
+
+    fn clone_in_size(&self, options: &CloneInOptions<'_, '_>) -> usize {
+        // The clone of an empty map allocates nothing.
+        // `clone_in_alloc_size` of an empty `entries` isn't 0 if has higher alignment than `usize`,
+        // so it would be incorrect.
+        if self.is_empty() {
+            return 0;
+        }
+
+        // `clone_in_impl` clones the keys into `entries`, and copies them into the new index.
+        // `self.index.clone_in_size` counts the new index and the keys, so count only
+        // the allocation and the values for `entries`.
+        clone_in_alloc_size(Layout::for_value(self.entries.as_slice()))
+            + self.entries.iter().map(|(_, v)| v.clone_in_size(options)).sum::<usize>()
+            + self.index.clone_in_size(options)
     }
 }
 
@@ -529,16 +571,37 @@ impl<'a, 'i, K> IntoIterator for &'i ArenaOrderedSet<'a, K> {
 
 impl<'a, K> CloneIn<'a> for ArenaOrderedSet<'a, K>
 where
-    K: Copy + Eq + Hash + 'a,
+    K: Copy + Eq + Hash + CloneIn<'a, Cloned = K> + 'a,
 {
     type Cloned = ArenaOrderedSet<'a, K>;
-    fn clone_in_impl(&self, _sem: CloneInSemanticIds, alloc: &'a Allocator) -> Self {
-        let entries = ArenaVec::from_iter_in(self.entries.iter().copied(), &alloc);
+
+    fn clone_in_impl(&self, options: &CloneInOptions<'a, '_>, alloc: &'a Allocator) -> Self {
+        let entries = self.entries.clone_in_impl(options, alloc);
+
+        // Build the index from `entries`, rather than cloning `self.index`.
+        // Iterating a `Vec` is cheaper than iterating a hash table, and `entries` was just cloned.
         let mut index = ArenaHashMap::with_capacity_in(entries.len(), alloc);
         for (i, k) in entries.iter().enumerate() {
+            // `entries` holds the cloned keys, so copy them, rather than cloning them again
             index.insert(*k, i);
         }
+
         ArenaOrderedSet { entries, index }
+    }
+
+    fn clone_in_size(&self, options: &CloneInOptions<'_, '_>) -> usize {
+        // The clone of an empty set allocates nothing.
+        // `clone_in_alloc_size` of an empty `entries` isn't 0 if has higher alignment than `usize`,
+        // so it would be incorrect.
+        if self.is_empty() {
+            return 0;
+        }
+
+        // `clone_in_impl` clones the keys into `entries`, and copies them into the new index.
+        // `self.index.clone_in_size` counts the new index and the keys, so count only
+        // the allocation for `entries`.
+        clone_in_alloc_size(Layout::for_value(self.entries.as_slice()))
+            + self.index.clone_in_size(options)
     }
 }
 

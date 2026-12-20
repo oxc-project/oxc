@@ -23,6 +23,7 @@ use super::PeepholeOptimizations;
 impl<'a> PeepholeOptimizations {
     /// Seed parameter constants before traversing an immediately invoked function.
     /// The arguments stay at the call site, preserving their evaluation order.
+    #[inline(never)]
     pub(super) fn init_iife_parameter_values(call: &CallExpression<'a>, ctx: &mut TraverseCtx<'a>) {
         let params = match &call.callee {
             Expression::ArrowFunctionExpression(arrow) => &arrow.params,
@@ -97,6 +98,7 @@ impl<'a> PeepholeOptimizations {
         }
     }
 
+    #[inline(never)]
     pub(super) fn unwrap_iife_with_local(expr: &mut Expression<'a>, ctx: &mut TraverseCtx<'a>) {
         let Expression::CallExpression(call) = expr else { return };
         let call = &mut **call;
@@ -104,6 +106,7 @@ impl<'a> PeepholeOptimizations {
         let function = &mut **function;
         let [argument] = call.arguments.as_mut_slice() else { return };
         if ctx.is_tree_shake_only()
+            || ctx.state.is_no_inline(call.span)
             || function.r#async
             || function.generator
             || call.optional
@@ -369,6 +372,9 @@ impl<'a> PeepholeOptimizations {
         };
 
         let span = call.span;
+        if ctx.state.is_no_inline(span) {
+            return None;
+        }
         let Some((body_expr, expr_stmt_span)) = body else {
             // Even an empty body can run parameter initializers or destructuring.
             if params.rest.as_ref().is_some_and(|rest| !rest.rest.argument.is_binding_identifier())
@@ -427,8 +433,14 @@ impl<'a> PeepholeOptimizations {
         let mut body = body_expr.take_in(ctx);
         if is_pure {
             match &mut body {
-                Expression::CallExpression(call) => call.pure = true,
-                Expression::NewExpression(new) => new.pure = true,
+                Expression::CallExpression(inner) if !inner.pure => {
+                    inner.pure = true;
+                    inner.set_node_id(call.node_id());
+                }
+                Expression::NewExpression(new) if !new.pure => {
+                    new.pure = true;
+                    new.set_node_id(call.node_id());
+                }
                 _ => {}
             }
         }
@@ -607,7 +619,7 @@ impl<'a> PeepholeOptimizations {
         destination: ScopeId,
         ctx: &mut TraverseCtx<'a>,
     ) -> Option<Statement<'a>> {
-        if call.optional || (call.pure && ctx.annotations()) {
+        if call.optional || (call.pure && ctx.annotations()) || ctx.state.is_no_inline(call.span) {
             return None;
         }
         let (scope_id, params, body) = match &mut call.callee {

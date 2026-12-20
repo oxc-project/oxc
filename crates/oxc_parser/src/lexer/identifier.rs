@@ -22,6 +22,31 @@ static ASCII_ID_START_TABLE: SafeByteMatchTable =
 static NOT_ASCII_ID_CONTINUE_TABLE: SafeByteMatchTable =
     safe_byte_match_table!(|b| !(b.is_ascii_alphanumeric() || b == b'_' || b == b'$'));
 
+/// Return the length of the ASCII identifier continuation and the byte that ends it.
+/// At EOF, use a space so the caller can take the common path.
+#[expect(clippy::inline_always)]
+#[inline(always)]
+fn ascii_identifier_end(bytes: &[u8]) -> (usize, u8) {
+    let mut rest = bytes;
+    if cfg!(any(target_feature = "sse2", target_feature = "neon", target_feature = "simd128")) {
+        while let Some(chunk) = rest.first_chunk::<17>() {
+            let mut mask = 0u16;
+            for (i, &byte) in chunk[..16].iter().enumerate() {
+                mask |= u16::from((byte | 0x20).is_ascii_lowercase()) << i;
+            }
+            let i = mask.trailing_ones() as usize;
+            let byte = chunk[i];
+            if NOT_ASCII_ID_CONTINUE_TABLE.matches(byte) {
+                return (bytes.len() - rest.len() + i, byte);
+            }
+            rest = &rest[i + 1..];
+        }
+        cold_path();
+    }
+    let len = rest.iter().take_while(|&&byte| !NOT_ASCII_ID_CONTINUE_TABLE.matches(byte)).count();
+    (bytes.len() - rest.len() + len, rest.get(len).copied().unwrap_or(b' '))
+}
+
 #[inline]
 pub(super) fn is_identifier_start_ascii_byte(byte: u8) -> bool {
     ASCII_ID_START_TABLE.matches(byte)
@@ -110,14 +135,11 @@ impl<'a, C: Config> Lexer<'a, C> {
         // SAFETY: Caller guarantees not at EOF, and next byte is ASCII.
         let after_first = unsafe { start_pos.add(1) };
 
-        // Consume bytes which are part of identifier
-        let next_byte = byte_search! {
-            lexer: self,
-            table: NOT_ASCII_ID_CONTINUE_TABLE,
-            start: after_first,
-            // A byte which ends an identifier, so that EOF takes the common path below
-            handle_eof: b' ',
-        };
+        let bytes = self.source.str_from_pos_to_end(after_first).as_bytes();
+        let (len, next_byte) = ascii_identifier_end(bytes);
+        // SAFETY: Only ASCII identifier bytes were skipped, so this is in bounds
+        // and on a UTF-8 character boundary.
+        self.source.set_position(unsafe { after_first.add(len) });
 
         // Unicode characters and escapes are uncommon. Handle both in one cold call.
         if !next_byte.is_ascii() || next_byte == b'\\' {

@@ -6,8 +6,38 @@ import { verifyCorpus } from "./corpus.ts";
 import type { PackageName, TrainResult } from "./train.ts";
 import { git, largeStackWorker, profileEnvironment, root, run, sha256 } from "./utils.ts";
 
-const packages: readonly PackageName[] = ["parser", "transform", "minify"];
+const packages: readonly PackageName[] = [
+  "parser",
+  "transform",
+  "minify",
+  "transform-react",
+  "oxlint",
+];
 type Command = PackageName | "all" | "prepare";
+
+interface PackageConfig {
+  directory: string;
+  destinationDir: string;
+  dts: string;
+  extraNapiArgs?: readonly string[];
+}
+
+const packageConfigs: Record<PackageName, PackageConfig> = {
+  parser: { directory: "napi/parser", destinationDir: "src-js", dts: "binding.d.ts" },
+  transform: { directory: "napi/transform", destinationDir: "", dts: "binding.d.ts" },
+  minify: { directory: "napi/minify", destinationDir: "", dts: "binding.d.ts" },
+  "transform-react": {
+    directory: "napi/transform-react",
+    destinationDir: "",
+    dts: "binding.d.ts",
+  },
+  oxlint: {
+    directory: "apps/oxlint",
+    destinationDir: "src-js",
+    dts: "bindings.d.ts",
+    extraNapiArgs: ["--no-dts-cache"],
+  },
+};
 
 const platforms: Record<string, string> = {
   "x86_64-unknown-linux-gnu": "linux-x64-gnu",
@@ -29,27 +59,35 @@ const { values, positionals } = parseArgs({
   allowPositionals: true,
   options: {
     corpus: { type: "string" },
+    source: { type: "string", multiple: true },
     target: { type: "string" },
     help: { type: "boolean", default: false },
   },
 });
 if (values.help) {
   console.log(`Usage:
-  just pgo prepare [--corpus target/pgo/corpus]
+  just pgo prepare [--corpus target/pgo/corpus] [--source <dir>...]
   just pgo <package> --corpus target/pgo/corpus [--target <native-triple>]
 
-Preparation clones and installs corpus projects in a temporary directory.
+Packages: ${packages.join(", ")}, all
+
+Preparation clones and installs corpus projects in a temporary directory, or collects
+from local --source directories when specified.
 Install the pinned toolchain's profiler with: rustup component add llvm-tools-preview`);
   process.exit(0);
 }
 const [command] = positionals;
 if (positionals.length !== 1 || !isCommand(command)) {
-  throw new Error("Choose parser, transform, minify, all, or prepare; see --help");
+  throw new Error(`Choose ${packages.join(", ")}, all, or prepare; see --help`);
+}
+if (values.source?.length && command !== "prepare") {
+  throw new Error("--source is only supported with prepare");
 }
 const directory = resolve(root, values.corpus ?? "target/pgo/corpus");
 if (command === "prepare") {
+  const sources = values.source?.map((source) => resolve(root, source));
   await largeStackWorker(new URL("./prepare.ts", import.meta.url), {
-    workerData: { directory },
+    workerData: { directory, sources },
   });
   process.exit(0);
 }
@@ -82,12 +120,13 @@ try {
 const napi = join(root, "node_modules/@napi-rs/cli/dist/cli.js");
 const selectedPackages: readonly PackageName[] = command === "all" ? packages : [command];
 for (const name of selectedPackages) {
+  const pkg = packageConfigs[name];
   const work = join(root, "target/pgo", name, target);
   const raw = join(work, "raw");
   const profile = join(work, "merged.profdata");
-  const packageDir = join(root, "napi", name);
+  const packageDir = join(root, pkg.directory);
   const binary = `${name}.${platform}.node`;
-  const destination = join(packageDir, name === "parser" ? "src-js" : "", binary);
+  const destination = join(packageDir, pkg.destinationDir, binary);
   await mkdir(work, { recursive: true });
   await rm(raw, { force: true, recursive: true });
   await rm(profile, { force: true });
@@ -109,7 +148,8 @@ for (const name of selectedPackages) {
       "--platform",
       "--no-js",
       "--dts",
-      "binding.d.ts",
+      pkg.dts,
+      ...(pkg.extraNapiArgs ?? []),
       "--features",
       "allocator",
       "--release",

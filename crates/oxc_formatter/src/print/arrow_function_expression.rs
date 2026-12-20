@@ -7,11 +7,14 @@ use crate::{
     format_args,
     formatter::{JsFormatContext, JsFormatter, prelude::*, trivia::FormatTrailingComments},
     options::FormatTrailingCommas,
-    print::{embed_hug, function::FormatContentWithCacheMode},
+    parentheses::NeedsParentheses,
+    print::{embed_hug, function::FormatContentWithCacheMode, semicolon::arrow_right_edge_body},
     utils::{
         assignment_like::AssignmentLikeLayout,
         expression::ExpressionLeftSide,
-        format_node_without_trailing_comments::FormatNodeWithoutTrailingComments,
+        format_node_without_trailing_comments::{
+            FormatNodeWithoutTrailingComments, write_right_edge,
+        },
         suppressed::write_suppressed_expression,
         tailwindcss::tailwind_collapses_template_line_breaks,
         typecast::{format_leading_comments_and_open_paren, is_cast_target},
@@ -115,7 +118,7 @@ impl<'a, 'b> FormatJsArrowFunctionExpression<'a, 'b> {
                 });
 
                 let format_body =
-                    FormatContentWithCacheMode::new(body.span(), body, self.options.cache_mode);
+                    format_with(|f| write_body(arrow, body, self.options.cache_mode, f));
 
                 // With arrays, arrow self and objects, they have a natural line breaking strategy:
                 // Arrays and objects become blocks:
@@ -574,11 +577,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for ArrowChain<'a, '_> {
         });
 
         let format_tail_body_inner = format_with(|f| {
-            let format_tail_body = FormatContentWithCacheMode::new(
-                tail_body.span(),
-                tail_body,
-                self.options.cache_mode,
-            );
+            let format_tail_body =
+                format_with(|f| write_body(tail, &tail_body, self.options.cache_mode, f));
 
             // Ensure that the parens of sequence expressions end up on their own line if the
             // body breaks
@@ -670,6 +670,23 @@ impl<'a> Format<'a, JsFormatContext<'a>> for ArrowChain<'a, '_> {
         });
 
         write!(f, [group(&format_inner)]);
+    }
+}
+
+/// Writes an arrow's `body`, leaving the comments in the dropped parens at its right edge (`() => (x // c` + break + `)`)
+/// to the outermost trailing pass (`write_right_edge`), unless the body keeps them inside re-added parens.
+fn write_body<'a>(
+    arrow: &AstNode<'_, 'a, ArrowFunctionExpression<'a>>,
+    body: &AstNode<'_, 'a, ArrowFunctionBody<'a>>,
+    cache_mode: FunctionCacheMode,
+    f: &mut JsFormatter<'_, 'a>,
+) {
+    let content = FormatContentWithCacheMode::new(body.span(), body, cache_mode);
+    if let Some(expression) = arrow_right_edge_body(arrow) {
+        let parens = |f: &JsFormatter<'_, 'a>| arrow.needs_parentheses(f);
+        write_right_edge(expression, arrow.span, parens, &content, &content, f);
+    } else {
+        write!(f, content);
     }
 }
 

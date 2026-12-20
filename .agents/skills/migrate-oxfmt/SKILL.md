@@ -94,7 +94,7 @@ After migration, review the generated `.oxfmtrc.json` for these key differences:
 
 ### printWidth
 
-Prettier and Biome default is 80, Oxfmt default is 100. The migration tool sets `printWidth: 80` if not specified in your source config. Decide whether to keep 80 or adopt 100.
+Prettier and Biome default is 80, Oxfmt default is 100. The migration tool sets `printWidth: 80` if not specified in your source config, unless Prettier would use `.editorconfig`'s `max_line_length` instead (then it is left unset, so Oxfmt also reads it from `.editorconfig`). Decide whether to keep 80 or adopt 100.
 
 ### Unsupported Options (Prettier only)
 

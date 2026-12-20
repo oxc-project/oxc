@@ -169,7 +169,13 @@ pub fn check_duplicate_class_elements(ctx: &SemanticBuilder<'_>) {
 pub fn check_identifier(name: &str, span: Span, ctx: &SemanticBuilder<'_>) {
     match name {
         "await" => {
-            if ctx.in_ambient_context() {
+            if ctx.in_ambient_context()
+                || (ctx.source_type.is_typescript()
+                    && ctx
+                        .ancestry()
+                        .ancestor_kinds()
+                        .any(|kind| matches!(kind, AstKind::TSInterfaceBody(_))))
+            {
                 return;
             }
 
@@ -203,6 +209,24 @@ pub fn check_identifier(name: &str, span: Span, ctx: &SemanticBuilder<'_>) {
             ctx.error(diagnostics::reserved_keyword(name, span, context));
         }
         _ => {}
+    }
+}
+
+pub fn check_index_signature_name(ident: &TSIndexSignatureName<'_>, ctx: &SemanticBuilder<'_>) {
+    if !ctx.strict_mode() || ctx.in_ambient_context() || ctx.source_type.is_typescript_definition()
+    {
+        return;
+    }
+    let name = ident.name.as_str();
+    let span = Span::new(ident.span.start, ident.type_annotation.span.start);
+    if matches!(name, "eval" | "arguments") {
+        ctx.error(diagnostics::unexpected_identifier_assign(
+            name,
+            span,
+            unexpected_identifier_assign_context(ctx),
+        ));
+    } else if name != "await" {
+        check_identifier(name, span, ctx);
     }
 }
 
@@ -423,14 +447,14 @@ pub fn check_string_literal(lit: &StringLiteral, ctx: &SemanticBuilder<'_>) {
     //   legacy_octalEscapeSequence
     //   non_octal_decimal_escape_sequence
     // It is a Syntax Error if the source text matched by this production is strict mode code.
-    if !ctx.strict_mode() || matches!(ctx.ancestry().parent_kind(), AstKind::JSXAttribute(_)) {
-        return;
-    }
-    let raw = lit.span.source_text(ctx.source_text);
-    let raw_len = raw.len();
     // Quotes contribute two bytes, and every escape contracts the cooked WTF-8 value.
     // Equal content lengths therefore prove that there are no escapes to check.
-    if raw_len != lit.value.len() + 2 {
+    if lit.span.size() as usize != lit.value.len() + 2
+        && ctx.strict_mode()
+        && !matches!(ctx.ancestry().parent_kind(), AstKind::JSXAttribute(_))
+    {
+        let raw = lit.span.source_text(ctx.source_text);
+        let raw_len = raw.len();
         if raw_len >= MIN_STRING_SIZE_FOR_BATCH_CHECK {
             let raw_bytes = raw.as_bytes();
             // Exclude the last byte (closing quote) from the search haystack.

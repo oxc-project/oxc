@@ -1416,6 +1416,25 @@ If you have already enabled that plugin (or '@babel/preset-typescript'), make su
         modifiers only affect type checking, so using both is redundant.
 
 
+  x TS(18019): 'abstract' modifier cannot be used with a private identifier.
+    ,-[tasks/coverage/babel/packages/babel-plugin-transform-typescript/test/fixtures/class/accessor-allowDeclareFields-false/input.ts:12:3]
+ 11 |   accessor aa!: any;
+ 12 |   abstract accessor #s;
+    :   ^^^^^^^^
+ 13 |   abstract accessor f = 1;
+    `----
+
+
+  x TS(1267): Property 'f' cannot have an initializer because it is marked
+  | abstract.
+    ,-[tasks/coverage/babel/packages/babel-plugin-transform-typescript/test/fixtures/class/accessor-allowDeclareFields-false/input.ts:13:21]
+ 12 |   abstract accessor #s;
+ 13 |   abstract accessor f = 1;
+    :                     ^
+ 14 |   readonly accessor g;
+    `----
+
+
   x TS(1243): 'accessor' modifier cannot be used with 'readonly' modifier.
     ,-[tasks/coverage/babel/packages/babel-plugin-transform-typescript/test/fixtures/class/accessor-allowDeclareFields-false/input.ts:14:3]
  13 |   abstract accessor f = 1;
@@ -1439,6 +1458,25 @@ If you have already enabled that plugin (or '@babel/preset-typescript'), make su
    `----
   help: Private identifiers are enforced at runtime, while accessibility
         modifiers only affect type checking, so using both is redundant.
+
+
+  x TS(18019): 'abstract' modifier cannot be used with a private identifier.
+    ,-[tasks/coverage/babel/packages/babel-plugin-transform-typescript/test/fixtures/class/accessor-allowDeclareFields-true/input.ts:12:3]
+ 11 |   accessor aa!: any;
+ 12 |   abstract accessor #s;
+    :   ^^^^^^^^
+ 13 |   abstract accessor f = 1;
+    `----
+
+
+  x TS(1267): Property 'f' cannot have an initializer because it is marked
+  | abstract.
+    ,-[tasks/coverage/babel/packages/babel-plugin-transform-typescript/test/fixtures/class/accessor-allowDeclareFields-true/input.ts:13:21]
+ 12 |   abstract accessor #s;
+ 13 |   abstract accessor f = 1;
+    :                     ^
+ 14 |   readonly accessor g;
+    `----
 
 
   x TS(1243): 'accessor' modifier cannot be used with 'readonly' modifier.

@@ -121,8 +121,11 @@ impl<'a> PeepholeOptimizations {
             return;
         }
         let left = e.left.value_type(ctx);
+        if left.is_undetermined() {
+            return;
+        }
         let right = e.right.value_type(ctx);
-        if left.is_undetermined() || right.is_undetermined() {
+        if right.is_undetermined() {
             return;
         }
         if left == right {
