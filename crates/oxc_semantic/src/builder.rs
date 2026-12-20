@@ -1842,31 +1842,32 @@ impl<'a> Visit<'a> for SemanticBuilder<'a> {
         }
 
         /* cfg */
-        // for each switch case
         control_flow!(self, |cfg| {
-            for i in 0..switch_case_graph_spans.len() {
-                let case_graph_span = switch_case_graph_spans[i];
+            // Without fallthrough or side effects in tests, each test receives the
+            // same state from the discriminant. A chain of failed tests then gives
+            // the same reachability without a quadratic number of skip edges.
+            let simple_cases = switch_case_graph_spans
+                .windows(2)
+                .all(|pair| cfg.basic_block(pair[0].1).is_unreachable())
+                && stmt
+                    .cases
+                    .iter()
+                    .all(|case| case.test.as_ref().is_none_or(Expression::is_literal));
 
-                // every switch case condition can be skipped,
-                // so there's a possible jump from it to the next switch case condition
-                for y in switch_case_graph_spans.iter().skip(i + 1) {
-                    cfg.add_edge(case_graph_span.0, y.0, EdgeType::Normal);
+            for (i, &(condition, end)) in switch_case_graph_spans.iter().enumerate() {
+                let later_cases = &switch_case_graph_spans[i + 1..];
+                if let Some(&(next_condition, _)) = later_cases.first() {
+                    if simple_cases {
+                        cfg.add_edge(condition, next_condition, EdgeType::Normal);
+                    } else {
+                        for &(later_condition, _) in later_cases {
+                            cfg.add_edge(condition, later_condition, EdgeType::Normal);
+                        }
+                    }
+                    cfg.add_edge(end, next_condition, EdgeType::Normal);
                 }
 
-                // connect the end of each switch statement to
-                // the condition of the next switch statement
-                if switch_case_graph_spans.len() > i + 1 {
-                    let (_, end_of_switch_case) = switch_case_graph_spans[i];
-                    let (next_switch_statement_condition, _) = switch_case_graph_spans[i + 1];
-
-                    cfg.add_edge(
-                        end_of_switch_case,
-                        next_switch_statement_condition,
-                        EdgeType::Normal,
-                    );
-                }
-
-                cfg.add_edge(discriminant_graph_ix, case_graph_span.0, EdgeType::Normal);
+                cfg.add_edge(discriminant_graph_ix, condition, EdgeType::Normal);
             }
 
             let end_of_switch_case_statement = cfg.new_basic_block_normal();
