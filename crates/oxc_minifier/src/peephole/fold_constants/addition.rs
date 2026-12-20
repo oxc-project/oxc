@@ -21,7 +21,12 @@ impl<'a> PeepholeOptimizations {
         ctx: &TraverseCtx<'a>,
     ) -> Option<(usize, bool)> {
         let result = match expr {
-            Expression::StringLiteral(lit) => (lit.value.len() + 2, false),
+            Expression::StringLiteral(lit) => {
+                (Self::escaped_template_literal_len(lit.value) + 2, false)
+            }
+            Expression::TemplateLiteral(lit) if lit.is_no_substitution_template() => {
+                (Self::escaped_template_literal_len(lit.single_quasi()?) + 2, false)
+            }
             Expression::NumericLiteral(lit) => (Self::number_literal_source_len(lit.value)?, false),
             Expression::BooleanLiteral(_) => (2, false),
             Expression::NullLiteral(_) => (4, false),
