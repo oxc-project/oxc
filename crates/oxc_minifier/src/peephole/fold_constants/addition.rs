@@ -25,7 +25,8 @@ impl<'a> PeepholeOptimizations {
                 (Self::escaped_template_literal_len(lit.value) + 2, false)
             }
             Expression::TemplateLiteral(lit) if lit.is_no_substitution_template() => {
-                (Self::escaped_template_literal_len(lit.single_quasi()?) + 2, false)
+                // The raw spelling, not the cooked value, is what codegen emits.
+                (lit.quasis[0].value.raw.len() + 2, false)
             }
             Expression::NumericLiteral(lit) => (Self::number_literal_source_len(lit.value)?, false),
             Expression::BooleanLiteral(_) => (2, false),
@@ -126,7 +127,11 @@ impl<'a> PeepholeOptimizations {
                     return Self::try_fold_int32_add_sub(e, ctx);
                 }
                 if let ConstantValue::String(result) = &v
-                    && Self::string_fold_is_longer(e, || Some(result.len()), ctx)
+                    && Self::string_fold_is_longer(
+                        e,
+                        || Some(Self::escaped_template_literal_len(*result)),
+                        ctx,
+                    )
                 {
                     return None;
                 }
