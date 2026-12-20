@@ -2826,17 +2826,20 @@ pub(super) fn infer_async_callable_contexts(
         state
     };
 
-    let mut visited_value_nodes: FxHashSet<usize> = FxHashSet::default();
-    let mut visited_deferred_nodes: FxHashSet<usize> = FxHashSet::default();
-    let mut visited_proj_nodes: FxHashSet<usize> = FxHashSet::default();
-
-    let harvest_state = |state: &CallableState,
-                         block: &crate::react_compiler_hir::BasicBlock<'_>,
-                         result: &mut AsyncCallables,
-                         visited_value_nodes: &mut FxHashSet<usize>,
-                         visited_deferred_nodes: &mut FxHashSet<usize>,
-                         visited_proj_nodes: &mut FxHashSet<usize>| {
-        state.values.for_each_dedup(visited_value_nodes, |k, values| {
+    let harvest_state = |b_idx: usize,
+                         state: &CallableState,
+                         states: &[Option<CallableState>],
+                         result: &mut AsyncCallables| {
+        let block = &func.body.blocks[&block_ids[b_idx]];
+        // Both harvest passes run in block order. Every live, earlier predecessor
+        // has already contributed its facts. A join can inherit whole subtrees
+        // from any of them, so compare against all of them before descending.
+        let previous = block_preds[b_idx]
+            .iter()
+            .copied()
+            .filter(|&p| p < b_idx)
+            .filter_map(|p| states[p].as_ref());
+        state.values.for_each_unshared(previous.clone().map(|p| &p.values), |k, values| {
             let mut has_async = false;
             values.contexts.for_each(|_, callable| {
                 if callable.meta.is_async {
@@ -2850,15 +2853,18 @@ pub(super) fn infer_async_callable_contexts(
         if let Terminal::Return { value, .. } = &block.terminal {
             result.returned.values.extend(&state.values(value.identifier));
         }
-        state.deferred_calls.for_each_dedup(visited_deferred_nodes, |k, call| {
-            let id = key_id(k);
-            if let Some(into) = result.returned.deferred_calls.get_mut(&id) {
-                into.merge(call);
-            } else {
-                result.returned.deferred_calls.insert(id, (**call).clone());
-            }
-        });
-        state.projections.for_each_dedup(visited_proj_nodes, |k, sources| {
+        state.deferred_calls.for_each_unshared(
+            previous.clone().map(|p| &p.deferred_calls),
+            |k, call| {
+                let id = key_id(k);
+                if let Some(into) = result.returned.deferred_calls.get_mut(&id) {
+                    into.merge(call);
+                } else {
+                    result.returned.deferred_calls.insert(id, (**call).clone());
+                }
+            },
+        );
+        state.projections.for_each_unshared(previous.map(|p| &p.projections), |k, sources| {
             result
                 .returned
                 .projections
@@ -2875,15 +2881,7 @@ pub(super) fn infer_async_callable_contexts(
         let mut remaining_uses: Vec<usize> = block_succs.iter().map(SmallVec::len).collect();
         for b_idx in 0..num_blocks {
             let state = process_block(b_idx, &states, &mut result);
-            let block = &func.body.blocks[&block_ids[b_idx]];
-            harvest_state(
-                &state,
-                block,
-                &mut result,
-                &mut visited_value_nodes,
-                &mut visited_deferred_nodes,
-                &mut visited_proj_nodes,
-            );
+            harvest_state(b_idx, &state, &states, &mut result);
             for &p_idx in &block_all_deps[b_idx] {
                 remaining_uses[p_idx] = remaining_uses[p_idx].saturating_sub(1);
                 if remaining_uses[p_idx] == 0 {
@@ -2917,16 +2915,9 @@ pub(super) fn infer_async_callable_contexts(
             }
         }
 
-        for (b_idx, (_, block)) in func.body.blocks.iter().enumerate() {
-            if let Some(state) = &states[b_idx] {
-                harvest_state(
-                    state,
-                    block,
-                    &mut result,
-                    &mut visited_value_nodes,
-                    &mut visited_deferred_nodes,
-                    &mut visited_proj_nodes,
-                );
+        for (b_idx, state) in states.iter().enumerate() {
+            if let Some(state) = state {
+                harvest_state(b_idx, state, &states, &mut result);
             }
         }
     }
