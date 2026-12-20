@@ -796,6 +796,10 @@ fn collapse_update_into_following_read() {
     test("function f(a) { return a--, a && g() }", "function f(a) { return --a && g() }");
     test("function f(a) { a--; if (a === 0) g() }", "function f(a) { --a === 0 && g() }");
     test(
+        "function f(n) { n++; if (n > 1) { a(); return n; } b(); return n; }",
+        "function f(n) { return ++n > 1 ? a() : b(), n }",
+    );
+    test(
         "function f(a) { return g(), a--, a === 0 && h(), k() }",
         "function f(a) { return g(), --a === 0 && h(), k() }",
     );
