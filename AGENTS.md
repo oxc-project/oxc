@@ -143,9 +143,6 @@ cargo test -p <crate_name>             # Test specific crate
 # Conformance for specific tools
 cargo coverage transformer             # Transformer conformance
 cargo run -p oxc_transform_conformance # Transformer Babel tests
-
-# NAPI packages
-pnpm test                              # Test all Node.js bindings
 ```
 
 ### Crate-Specific Testing
@@ -243,23 +240,6 @@ Use `rg --no-ignore` (or `-u`) when searching them.
 - Update with `cargo insta review` after changes
 - Formats: `.snap` (counts), `.snap.md` (detailed failures)
 
-### NAPI (Node.js Bindings) Testing
-
-NAPI packages use **Vitest** for testing Node.js bindings:
-
-```bash
-pnpm run build-test   # Build all NAPI packages
-pnpm test             # Run all NAPI tests
-```
-
-**Package-specific commands:**
-
-- `oxc-parser`: `cd napi/parser && pnpm run build-test && pnpm test` (also has `pnpm test-browser`)
-- `oxc-minify`: `cd napi/minify && pnpm run build-test && pnpm test`
-- `oxc-transform`: `cd napi/transform && pnpm run build-test && pnpm test`
-
-Tests are TypeScript files in each package's `test/` directory.
-
 ### Where to Add Tests
 
 | Crate                 | Location                                 |
@@ -273,7 +253,7 @@ Tests are TypeScript files in each package's `test/` directory.
 | Codegen               | `tests/integration/`                     |
 | Isolated Declarations | `tests/fixtures/*.ts`                    |
 | Semantic              | `tests/` directory                       |
-| NAPI packages         | `test/` directory (Vitest)               |
+| NAPI packages         | [Node bindings](napi/AGENTS.md)          |
 | Language Server       | Inline and `/fixtures`                   |
 
 ## Pull request guidance
