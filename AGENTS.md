@@ -70,7 +70,6 @@ just ready           # Optional broad integration checkpoint (see below)
 # Crate-specific updates
 just ast             # Update generated files (oxc_ast changes)
 just minsize         # Update size snapshots (oxc_minifier changes)
-just allocs          # Update allocation snapshots (oxc_parser changes)
 
 # Useful shortcuts
 just watch "command" # Watch files and re-run command
@@ -117,13 +116,6 @@ See `crates/<crate_name>/examples/` for the underlying programs.
 
 ## Common Tasks
 
-### Parser Changes
-
-1. Research and test grammar changes thoroughly
-2. Update AST definitions in `oxc_ast` if needed
-3. Ensure existing tests pass
-4. Add tests for new features
-
 ### Working with Transformations
 
 1. Understand AST structure first
@@ -149,7 +141,6 @@ just conformance                       # Run all conformance tests (alias: cargo
 cargo test -p <crate_name>             # Test specific crate
 
 # Conformance for specific tools
-cargo coverage parser                  # Parser conformance
 cargo coverage transformer             # Transformer conformance
 cargo run -p oxc_transform_conformance # Transformer Babel tests
 
@@ -160,14 +151,6 @@ pnpm test                              # Test all Node.js bindings
 ### Crate-Specific Testing
 
 Each crate follows distinct testing patterns:
-
-#### oxc_parser
-
-- Do not add unit tests to the lexer or parser unless explicitly instructed by the user.
-- **Conformance only** via `tasks/coverage`
-- **Command**: `cargo coverage parser`
-- **Suites**: Test262, Babel, TypeScript
-- **Special**: `just allocs` for allocation tracking
 
 #### oxc_formatter (and other `oxc_formatter_*` language crates)
 
@@ -291,7 +274,7 @@ Tests are TypeScript files in each package's `test/` directory.
 
 | Crate                 | Location                                 |
 | --------------------- | ---------------------------------------- |
-| Parser                | `tasks/coverage/misc/pass/` or `fail/`   |
+| Parser and lexer      | [Tests](crates/oxc_parser/AGENTS.md)     |
 | Linter                | [Rules](crates/oxc_linter/AGENTS.md)     |
 | Formatter             | `tests/fixtures/` in the formatter crate |
 | Minifier              | `tests/` subdirectories                  |
