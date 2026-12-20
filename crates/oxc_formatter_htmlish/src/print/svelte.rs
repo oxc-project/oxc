@@ -39,7 +39,8 @@ use crate::{context::HtmlishFormatContext, options::SvelteSection, tree::Tree};
 
 /// Parent→child context for a piece of a Svelte component's code, dispatched as TS or JS (`SvelteRoot::typescript`).
 ///
-/// The host translates it into JS's `JsRoot` and `JsEmbeddedIn`.
+/// The host translates it into JS's `JsRoot` and `JsEmbeddedIn`, and reads the code as an ES module,
+/// as Svelte's compiler parses all of it with `sourceType: 'module'`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum JsInSvelte {
     /// A tag's expression among the children (`{a}`, `{@html a}`, `{@render a()}`), laid out as a JSX child container's;
@@ -67,6 +68,8 @@ pub enum JsInSvelte {
     TypeParameters,
     /// A root `<script generics="…">`'s value, type parameters as Vue's `<script generic>` (`vue::Value`), in a `"`-quoted value.
     ScriptGenerics,
+    /// A root `<script>`'s program, the instance's or the `module` one's.
+    Script,
 }
 
 /// Writes `span`'s code, laid out by JS as `part`, as written with no dispatcher.

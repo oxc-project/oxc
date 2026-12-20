@@ -268,6 +268,9 @@ pub fn build_dispatcher(
             Route::Native(language) => {
                 Ok(format_native(&language, || match language {
                     NativeLanguage::Js(source_type) => {
+                        // Svelte's compiler parses all of a component's code with `sourceType: 'module'`
+                        let source_type = source_type
+                            .with_module(request.parent_context_as::<JsInSvelte>().is_some());
                         let (root, embedded_in) = js_root_of(&request);
                         // A block's program may hold imports to sort
                         let options = if matches!(
@@ -587,6 +590,10 @@ fn js_root_of(request: &DispatchRequest<'_, '_>) -> (JsRoot, JsEmbeddedIn) {
             }),
             JsInSvelte::Declaration => JsRoot::Program {
                 semicolons: ProgramSemicolons::LoneDeclarationOmitted,
+                layout: ProgramLayout::Bare,
+            },
+            JsInSvelte::Script => JsRoot::Program {
+                semicolons: ProgramSemicolons::AsOptions,
                 layout: ProgramLayout::Bare,
             },
             JsInSvelte::Pattern => JsRoot::FunctionParams { parens: ParamsParens::Never },

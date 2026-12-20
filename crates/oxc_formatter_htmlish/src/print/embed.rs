@@ -18,8 +18,8 @@ use oxc_formatter_core::{
 use oxc_htmlish_parser::{Span, ast::NodeId};
 
 use super::{
-    HtmlishFormatter, attribute::quoted_piece, format_ir, format_once, tag::closing_end_borrowed,
-    text::dedent_string,
+    HtmlishFormatter, attribute::quoted_piece, format_ir, format_once, svelte::JsInSvelte,
+    tag::closing_end_borrowed, text::dedent_string,
 };
 use crate::{context::HtmlishFormatContext, tree::Tree};
 
@@ -218,7 +218,11 @@ pub fn embedded_content<'a>(
     // a Markdown body's HTML fences do not: a known limit, three embeddings deep
     let embedded_in =
         f.context().embedded_in().filter(|e| language == "html" && e.placeholder.is_some());
-    let context = embedded_in.as_ref().map(|e| e as &dyn Any);
+    let context = if t.tag(id) == "script" && t.is_svelte_root_block(id) {
+        Some(&JsInSvelte::Script as &dyn Any)
+    } else {
+        embedded_in.as_ref().map(|e| e as &dyn Any)
+    };
     let ir = dispatch_fragment_ir(f, language, value, context)?;
     let ir = format_ir(if t.tag(id) == "script" { escape_script_end(ir, value, f) } else { ir });
     // The body is dedented above, so the newlines in its texts resume where it prints (a `prettier-ignore`d table)
