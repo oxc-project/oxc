@@ -116,7 +116,14 @@ impl<'a> PeepholeOptimizations {
                 (scope_id, &function.params, IifeCalleeBody::Function(block))
             }
             Expression::ArrowFunctionExpression(arrow)
-                if !arrow.r#async && matches!(argument, Argument::Identifier(_)) =>
+                if !arrow.r#async
+                    && matches!(
+                        argument,
+                        Argument::Identifier(_)
+                            | Argument::ThisExpression(_)
+                            | Argument::AssignmentExpression(_)
+                            | Argument::SequenceExpression(_)
+                    ) =>
             {
                 let arrow = &mut **arrow;
                 let scope_id = arrow.scope_id();
@@ -198,15 +205,20 @@ impl<'a> PeepholeOptimizations {
             ctx.replace_expression(expr, replacement);
             return;
         }
-        let reusable = if has_member_write {
-            None
-        } else if can_promote && let Some(stable) = Self::stable_iife_argument(argument, ctx) {
-            Some(stable)
-        } else if reads == 2 {
-            Self::consecutive_iife_argument(&mut body, symbol_id, argument, ctx)
+        let reusable = if !has_member_write && can_promote {
+            Self::stable_iife_argument(argument, ctx)
         } else {
             None
         };
+        if reusable.is_none()
+            && reads == 2
+            && let Some(result) =
+                Self::inline_consecutive_iife_argument(&mut body, id, argument, ctx)
+        {
+            ctx.dissolve_iife_scope(scope_id);
+            ctx.replace_expression(expr, result);
+            return;
+        }
         let body = match body {
             IifeCalleeBody::Function(block) => {
                 let Some(body) = Self::promotable_iife_body(block, scope_id, ctx) else { return };
@@ -214,9 +226,7 @@ impl<'a> PeepholeOptimizations {
             }
             IifeCalleeBody::Arrow(result) => {
                 let Some((name, binding)) = reusable else { return };
-                let wrapper_len = "(=>)()".len() + id.name.len() + name.len();
-                let growth = reads.saturating_mul(name.len().saturating_sub(id.name.len()));
-                if growth >= wrapper_len || Self::keep_single_use_initializer(binding, ctx) {
+                if !Self::should_reuse_iife_argument(id, name, binding, reads, ctx) {
                     return;
                 }
                 let mut check = IifeScopeCheck {
@@ -363,39 +373,80 @@ impl<'a> PeepholeOptimizations {
         })
     }
 
-    /// In `(a => a * a)(x)`, both operands are read before coercion. Even a
-    /// mutable binding cannot change between those reads.
-    fn consecutive_iife_argument(
+    /// Both operands are read before coercion. Keep any effects on the left,
+    /// then read the resulting binding again. `(a => a * a)(x = f())` becomes
+    /// `(x = f()) * x`.
+    fn inline_consecutive_iife_argument(
         body: &mut IifeCalleeBody<'a, '_>,
-        parameter: SymbolId,
-        argument: &Argument<'a>,
-        ctx: &TraverseCtx<'a>,
-    ) -> Option<(Ident<'a>, SymbolId)> {
-        let Argument::Identifier(ident) = argument else { return None };
+        param: &BindingIdentifier<'a>,
+        argument: &mut Argument<'a>,
+        ctx: &mut TraverseCtx<'a>,
+    ) -> Option<Expression<'a>> {
+        let is_arrow = matches!(body, IifeCalleeBody::Arrow(_));
         let result = match body {
-            IifeCalleeBody::Arrow(result) => &**result,
+            IifeCalleeBody::Arrow(result) => &mut **result,
             IifeCalleeBody::Function(block) => {
-                // A temporary costs a declaration and two reads of its mangled name.
-                if ident.name.len() > "var t=;".len() + 2 {
-                    return None;
-                }
                 let (result, None) = Self::iife_block_expression(block)? else { return None };
                 result
             }
         };
         let Expression::BinaryExpression(binary) = result else { return None };
+        let binary = binary.as_mut();
         let (Expression::Identifier(left), Expression::Identifier(right)) =
-            (&binary.left, &binary.right)
+            (&binary.left, &mut binary.right)
         else {
             return None;
         };
         let scoping = ctx.scoping();
-        if scoping.get_reference(left.reference_id()).symbol_id() != Some(parameter)
-            || scoping.get_reference(right.reference_id()).symbol_id() != Some(parameter)
+        if scoping.get_reference(left.reference_id()).symbol_id() != Some(param.symbol_id())
+            || scoping.get_reference(right.reference_id()).symbol_id() != Some(param.symbol_id())
         {
             return None;
         }
-        Some((ident.name, Self::collapsible_local(ident, ctx)?))
+
+        let value = match argument.to_expression() {
+            Expression::SequenceExpression(seq) => Self::last_expression_in_sequence(seq)?,
+            value => value,
+        };
+        if let Expression::ThisExpression(this) = value {
+            let this = Expression::new_this_expression(this.span, ctx);
+            ctx.replace_expression(&mut binary.right, this);
+        } else {
+            let ident = match value {
+                Expression::Identifier(ident) => ident,
+                Expression::AssignmentExpression(assign) if assign.operator.is_assign() => {
+                    let AssignmentTarget::AssignmentTargetIdentifier(ident) = &assign.left else {
+                        return None;
+                    };
+                    ident
+                }
+                _ => return None,
+            };
+            let binding = Self::collapsible_local(ident, ctx)?;
+            if is_arrow {
+                if !Self::should_reuse_iife_argument(param, ident.name, binding, 2, ctx) {
+                    return None;
+                }
+            } else if ident.name.len() > "var t=;".len() + 2 {
+                // A temporary costs a declaration and two reads of its mangled name.
+                return None;
+            }
+            ctx.replace_identifier_read(right, ident.name, binding);
+        }
+        ctx.replace_expression(&mut binary.left, argument.to_expression_mut().take_in(ctx));
+        Some(result.take_in(ctx))
+    }
+
+    fn should_reuse_iife_argument(
+        param: &BindingIdentifier<'a>,
+        name: Ident<'a>,
+        binding: SymbolId,
+        reads: usize,
+        ctx: &TraverseCtx<'a>,
+    ) -> bool {
+        let wrapper_len = "(=>)()".len() + param.name.len() + name.len();
+        let growth = reads.saturating_mul(name.len().saturating_sub(param.name.len()));
+        growth < wrapper_len && !Self::keep_single_use_initializer(binding, ctx)
     }
 
     /// Leave a single-use initializer available for statement-level inlining.
