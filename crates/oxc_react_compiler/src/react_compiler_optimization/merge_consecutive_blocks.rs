@@ -35,30 +35,38 @@ pub fn merge_consecutive_blocks<'a>(
     functions: &mut IndexSlice<FunctionId, [HirFunction<'a>]>,
     alloc: &'a Allocator,
 ) -> Result<(), OxcDiagnostic> {
-    // Collect inner function IDs for recursive processing
-    let inner_func_ids: Vec<FunctionId> = func
-        .body
-        .blocks
-        .values()
-        .flat_map(|block| block.instructions.iter())
-        .filter_map(|instr_id| {
-            let instr = &func.instructions[instr_id.index()];
-            match &instr.value {
-                InstructionValue::FunctionExpression { lowered_func, .. }
-                | InstructionValue::ObjectMethod { lowered_func, .. } => Some(lowered_func.func),
-                _ => None,
-            }
-        })
-        .collect();
+    // Collect inner function IDs for recursive processing when nested functions exist.
+    if func.features.contains(crate::react_compiler_hir::HirFeatures::HAS_NESTED_FN) {
+        let inner_func_ids: Vec<FunctionId> = func
+            .body
+            .blocks
+            .values()
+            .flat_map(|block| block.instructions.iter())
+            .filter_map(|instr_id| {
+                let instr = &func.instructions[instr_id.index()];
+                match &instr.value {
+                    InstructionValue::FunctionExpression { lowered_func, .. }
+                    | InstructionValue::ObjectMethod { lowered_func, .. } => {
+                        Some(lowered_func.func)
+                    }
+                    _ => None,
+                }
+            })
+            .collect();
 
-    // Recursively merge consecutive blocks in inner functions
-    for func_id in inner_func_ids {
-        // Use std::mem::replace to temporarily take the inner function out,
-        // process it, then put it back (standard borrow checker workaround)
-        let mut inner_func = replace(&mut functions[func_id], placeholder_function(alloc));
-        let result = merge_consecutive_blocks(&mut inner_func, functions, alloc);
-        functions[func_id] = inner_func;
-        result?;
+        // Recursively merge consecutive blocks in inner functions
+        for func_id in inner_func_ids {
+            // Use std::mem::replace to temporarily take the inner function out,
+            // process it, then put it back (standard borrow checker workaround)
+            let mut inner_func = replace(&mut functions[func_id], placeholder_function(alloc));
+            let result = merge_consecutive_blocks(&mut inner_func, functions, alloc);
+            functions[func_id] = inner_func;
+            result?;
+        }
+    }
+
+    if func.body.blocks.len() <= 1 {
+        return Ok(());
     }
 
     // Build fallthrough set
@@ -157,6 +165,10 @@ pub fn merge_consecutive_blocks<'a>(
         // Record merge and remove block
         merged.merge(*block_id, pred_id);
         func.body.blocks.shift_remove(block_id);
+    }
+
+    if merged.map.is_empty() {
+        return Ok(());
     }
 
     // Update phi operands for merged blocks

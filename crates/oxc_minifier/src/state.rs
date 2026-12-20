@@ -27,6 +27,8 @@ struct CompressionConfig {
     source_type: SourceType,
     options: CompressOptions,
     mode: CompressionMode,
+    /// Start offsets of calls marked `@__NOINLINE__`, shared across passes.
+    no_inline: FxHashSet<u32>,
 }
 
 /// Changes accumulated between two pass-completion boundaries. Live from
@@ -130,7 +132,7 @@ pub struct MinifierState<'a> {
 
     comment_moves: Option<Vec<(NodeId, NodeId)>>,
 
-    /// Dense per-pass values, sparse persistent metadata, and optional
+    /// Dense per-pass values, persistent metadata, and optional
     /// reachability data indexed by semantic symbols.
     pub(crate) symbols: SymbolState<'a>,
 
@@ -176,9 +178,15 @@ impl<'a> MinifierState<'a> {
         allocator: &'a Allocator,
     ) -> Self {
         let source_type = program.source_type;
+        let no_inline = program
+            .comments
+            .iter()
+            .filter(|comment| comment.is_no_inline_annotation())
+            .map(|comment| comment.attached_to)
+            .collect();
         let symbols = SymbolState::new(source_type, &options, scoping, allocator);
         Self {
-            config: CompressionConfig { source_type, options, mode },
+            config: CompressionConfig { source_type, options, mode, no_inline },
             comment_moves: (!program.comments.is_empty()).then(Vec::new),
             symbols,
             private_member_usage: PrivateMemberUsageStack::new(),
@@ -205,6 +213,10 @@ impl<'a> MinifierState<'a> {
     /// seeding is skipped.
     pub(crate) fn should_track_member_write_effects(&self) -> bool {
         !self.is_tree_shake_only() || !self.options().treeshake.property_write_side_effects
+    }
+
+    pub(crate) fn is_no_inline(&self, span: Span) -> bool {
+        self.config.no_inline.contains(&span.start)
     }
 
     pub(crate) fn options(&self) -> &CompressOptions {

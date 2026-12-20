@@ -80,6 +80,23 @@ impl<'a> PeepholeOptimizations {
     /// ## MinimizeExitPoints:
     /// <https://github.com/google/closure-compiler/blob/v20240609/src/com/google/javascript/jscomp/MinimizeExitPoints.java>
     pub fn minimize_statements(stmts: &mut ArenaVec<'a, Statement<'a>>, ctx: &mut TraverseCtx<'a>) {
+        match stmts.as_slice() {
+            [] => return,
+            [stmt] => {
+                let expression = match stmt {
+                    Statement::ExpressionStatement(stmt) => Some(&stmt.expression),
+                    Statement::ReturnStatement(stmt) => stmt
+                        .argument
+                        .as_ref()
+                        .filter(|arg| arg.value_type(ctx) != ValueType::Undefined),
+                    _ => None,
+                };
+                if expression.is_some_and(|expr| !Self::starts_with_plain_assignment(expr)) {
+                    return;
+                }
+            }
+            _ => {}
+        }
         // Record symbols freed while this list is minimized: a declarator the
         // loop already passed is retried by `drain_dirty_declarators`.
         let dirty_since = ctx.state.pass_changes.dirty_symbols.len();
@@ -1803,7 +1820,12 @@ impl<'a, 'b> SingleUseSubstituter<'a, 'b> {
             Expression::Identifier(id) => {
                 if id.name == self.search_for {
                     let mut new_expr = self.replacement.take_in(self.ctx);
-                    *new_expr.span_mut() = id.span;
+                    // Later passes look up @__NOINLINE__ by the call's original start offset.
+                    if !new_expr.is_call_expression()
+                        || !self.ctx.state.is_no_inline(new_expr.span())
+                    {
+                        *new_expr.span_mut() = id.span;
+                    }
                     if new_expr.is_literal() {
                         new_expr.set_node_id(id.node_id());
                     }
@@ -1986,6 +2008,11 @@ impl<'a, 'b> SingleUseSubstituter<'a, 'b> {
                 self.visit_expr(&mut private_field_expr.object)?;
             }
             Expression::CallExpression(call_expr) => {
+                if self.ctx.state.is_no_inline(call_expr.span)
+                    && call_expr.callee.is_specific_id(self.search_for)
+                {
+                    return ControlFlow::Break(false);
+                }
                 let optional = call_expr.optional;
                 self.visit_callee(&mut call_expr.callee, !optional)?;
 

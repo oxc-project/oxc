@@ -135,6 +135,7 @@ pub struct CommentOptions {
     /// * pure: `/* #__PURE__ */` and `/* #__NO_SIDE_EFFECTS__ */`
     /// * webpack: `/* webpackChunkName */`
     /// * vite: `/* @vite-ignore */`
+    /// * no inline: `/* @__NOINLINE__ */` and `/* #__NOINLINE__ */`
     /// * property key: `/* @__KEY__ */` and `/* #__KEY__ */`
     /// * coverage: `v8 ignore`, `c8 ignore`, `node:coverage`, `istanbul ignore`
     ///

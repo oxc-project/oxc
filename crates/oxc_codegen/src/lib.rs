@@ -163,6 +163,8 @@ pub struct Codegen<'a> {
     // Builders
     comments: CommentsMap,
     has_property_key_annotations: bool,
+    /// Kept separately because a call can also carry a pure annotation.
+    no_inline_comments: FxHashMap<u32, Comment>,
 
     /// Pure / no-side-effects annotation comments keyed by `attached_to`,
     /// so the emission site can recover verbatim source text instead of a
@@ -248,6 +250,7 @@ impl<'a> Codegen<'a> {
             quote: Quote::Double,
             comments: CommentsMap::default(),
             has_property_key_annotations: false,
+            no_inline_comments: FxHashMap::default(),
             annotation_comments: FxHashMap::default(),
             orphan_comment_keys: Vec::new(),
             #[cfg(feature = "sourcemap")]
@@ -365,7 +368,32 @@ impl<'a> Codegen<'a> {
     /// `\u`-escaping non-ASCII characters when [CodegenOptions::ascii_only] is set.
     #[inline]
     pub fn print_name(&mut self, s: &str) {
-        if !self.options.ascii_only || s.is_ascii() {
+        // Match the overlapping loads in print_str_short so short identifiers
+        // can reuse the same bytes for the ASCII check and the copy.
+        #[inline]
+        fn is_ascii(bytes: &[u8]) -> bool {
+            let len = bytes.len();
+            match len {
+                0 | 1 => true, // A single byte of valid UTF-8 is ASCII.
+                2..=3 => {
+                    let head = u16::from_ne_bytes(bytes[..2].try_into().unwrap());
+                    let tail = u16::from_ne_bytes(bytes[len - 2..].try_into().unwrap());
+                    (head | tail) & 0x8080 == 0
+                }
+                4..=7 => {
+                    let head = u32::from_ne_bytes(bytes[..4].try_into().unwrap());
+                    let tail = u32::from_ne_bytes(bytes[len - 4..].try_into().unwrap());
+                    (head | tail) & 0x8080_8080 == 0
+                }
+                8..=16 => {
+                    let head = u64::from_ne_bytes(bytes[..8].try_into().unwrap());
+                    let tail = u64::from_ne_bytes(bytes[len - 8..].try_into().unwrap());
+                    (head | tail) & 0x8080_8080_8080_8080 == 0
+                }
+                _ => bytes.is_ascii(),
+            }
+        }
+        if !self.options.ascii_only || is_ascii(s.as_bytes()) {
             self.code.print_str_short(s);
         } else {
             self.print_non_ascii_escaped(s, NonAsciiEscape::Identifier);

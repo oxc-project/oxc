@@ -640,11 +640,18 @@ impl<'a> PeepholeOptimizations {
         ctx: &TraverseCtx<'a>,
     ) -> Option<Expression<'a>> {
         let span = node.span();
-        let (name, object) = match node {
-            Expression::StaticMemberExpression(member) if !member.optional => {
+        let member = node.as_member_expression_mut()?;
+        if member.optional() {
+            return None;
+        }
+        if matches!(member.object(), Expression::ObjectExpression(_)) {
+            return Self::try_fold_object_property_access(member, ctx);
+        }
+        let (name, object) = match member {
+            MemberExpression::StaticMemberExpression(member) => {
                 (member.property.name.as_str(), &mut member.object)
             }
-            Expression::ComputedMemberExpression(member) if !member.optional => {
+            MemberExpression::ComputedMemberExpression(member) => {
                 let ComputedMemberExpression { expression, object, .. } = member.as_mut();
                 if let Expression::StringLiteral(string) = expression {
                     (string.value.as_str()?, object)
@@ -659,7 +666,7 @@ impl<'a> PeepholeOptimizations {
                     return Self::try_fold_integer_index_access(object, index, span, ctx);
                 }
             }
-            _ => return None,
+            MemberExpression::PrivateFieldExpression(_) => return None,
         };
         match object {
             Expression::Identifier(ident)
