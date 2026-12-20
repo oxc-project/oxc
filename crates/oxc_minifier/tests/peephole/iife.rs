@@ -332,6 +332,13 @@ fn unwrap_iife_returning_parameter() {
         &default_options(),
     );
     test("use((x => x)(arg()))", "use(arg())");
+    test("use((x => x && x)(arg()))", "use(arg())");
+    test("use((function(x) { return x || x })(obj.key))", "use(obj.key)");
+    test("(x => x ?? x)(obj.method)()", "(0, obj.method)()");
+    test("(x => x || x)(obj.method)``", "(0, obj.method)``");
+    test("(x => x && x)(eval)(code)", "(0, eval)(code)");
+    test("v = typeof (x => x ?? x)(missing)", "v = typeof (0, missing)");
+    test("delete (x => x || x)(obj.key)", "obj.key");
     test("use((function(x) { return x })(arg()))", "use(arg())");
     test("use((x => { return x })())", "use(void 0)");
     test("use(((x, y) => y)(first(), second()))", "use((first(), second()))");
