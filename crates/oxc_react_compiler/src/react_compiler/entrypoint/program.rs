@@ -13,6 +13,7 @@
 //! 4. Applying compiled functions back to the AST
 
 use cow_utils::CowUtils;
+use memchr::memmem;
 use oxc_ast::AstKind;
 use oxc_ast::ast::*;
 use oxc_ast::builder::AstBuilder;
@@ -29,8 +30,7 @@ use oxc_allocator::{Allocator, ArenaBox, ArenaVec, CloneIn, GetAddress, GetAlloc
 use oxc_semantic::{AstNodes, NodeId, Scoping, Semantic, SemanticBuilder};
 use oxc_syntax::identifier::is_identifier_name;
 use oxc_syntax::keyword::is_reserved_keyword;
-use oxc_syntax::scope::ScopeId;
-use oxc_syntax::symbol::SymbolId;
+use oxc_syntax::scope::{ScopeFlags, ScopeId};
 
 use super::compile_result::{
     CodegenFunction, CompileResult, FunctionCompilationOutcome, FunctionCompilationOutcomeKind,
@@ -44,7 +44,7 @@ use super::suppression::suppressions_to_diagnostics;
 use crate::options::{
     CompilationMode, CompilerOutputMode, GatingConfig, PanicThreshold, PluginOptions,
 };
-use oxc_str::{Ident, Str};
+use oxc_str::Ident;
 
 // -----------------------------------------------------------------------
 // Constants
@@ -75,14 +75,8 @@ struct CompileSource<'b, 'a> {
     fn_type: ReactFunctionType,
     /// The discovered oxc function node, handed straight to lowering.
     fn_node: FunctionNode<'b, 'a>,
-    /// Directive values from the function body (for opt-in/opt-out checks)
-    body_directives: Vec<BodyDirective<'a>>,
-}
-
-#[derive(Clone, Copy)]
-struct BodyDirective<'a> {
-    value: Str<'a>,
-    span: Span,
+    /// Borrowed directives from the function body (for opt-in/opt-out checks).
+    body_directives: &'b [Directive<'a>],
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -100,13 +94,20 @@ enum CompileSourceKind {
 ///
 /// Also checks for dynamic gating directives (`use memo if(...)`)
 fn try_find_directive_enabling_memoization<'a>(
-    directives: &[BodyDirective<'a>],
+    directives: &[Directive<'a>],
     opts: &PluginOptions,
 ) -> Result<Option<&'a str>, Diagnostics> {
+    if directives.is_empty() {
+        return Ok(None);
+    }
+
     // Check standard opt-in directives
-    let opt_in = directives.iter().find(|d| OPT_IN_DIRECTIVES.contains(&d.value.as_str()));
-    if let Some(directive) = opt_in {
-        return Ok(Some(directive.value.as_str()));
+    for directive in directives {
+        if let Some(value) = directive.expression.value.as_str()
+            && OPT_IN_DIRECTIVES.contains(&value)
+        {
+            return Ok(Some(value));
+        }
     }
 
     // Check dynamic gating directives
@@ -138,26 +139,29 @@ struct DynamicGatingResult<'a> {
 /// Check for dynamic gating directives like `use memo if(identifier)`.
 /// Returns the directive and gating config if found, or an error if malformed.
 fn find_directives_dynamic_gating<'a>(
-    directives: &[BodyDirective<'a>],
+    directives: &[Directive<'a>],
     opts: &PluginOptions,
 ) -> Result<Option<DynamicGatingResult<'a>>, Diagnostics> {
-    let dynamic_gating = match &opts.dynamic_gating {
-        Some(dg) => dg,
-        None => return Ok(None),
+    let Some(dynamic_gating) = &opts.dynamic_gating else {
+        return Ok(None);
     };
+    if directives.is_empty() {
+        return Ok(None);
+    }
 
     let mut errors = Diagnostics::new();
     let mut matches: Vec<(&'a str, String, Span)> = Vec::new();
 
     for directive in directives {
-        if let Some(ident) = parse_dynamic_gating_directive(directive.value.as_str()) {
+        let Some(value) = directive.expression.value.as_str() else {
+            continue;
+        };
+        if let Some(ident) = parse_dynamic_gating_directive(value) {
             if is_valid_identifier(ident) {
-                matches.push((directive.value.as_str(), ident.to_string(), directive.span));
+                matches.push((value, ident.to_string(), directive.expression.span));
             } else {
-                errors.push(diagnostics::invalid_gating_directive(
-                    directive.value.as_str(),
-                    directive.span,
-                ));
+                errors
+                    .push(diagnostics::invalid_gating_directive(value, directive.expression.span));
             }
         }
     }
@@ -863,12 +867,14 @@ fn get_react_function_type(
     name: Option<&str>,
     params: &FormalParameters,
     body: &FnBody,
-    body_directives: &[BodyDirective<'_>],
+    span: Span,
+    body_directives: &[Directive<'_>],
     is_declaration: bool,
     parent_callee_name: Option<&str>,
     opts: &PluginOptions,
     is_component_declaration: bool,
     is_hook_declaration: bool,
+    hook_checker: &mut HookCallChecker<'_>,
 ) -> Option<ReactFunctionType> {
     // Check for opt-in directives in the function body
     if let FnBody::Block(_) = body {
@@ -876,8 +882,15 @@ fn get_react_function_type(
         if let Ok(Some(_)) = opt_in {
             // If there's an opt-in directive, use name heuristics but fall back to Other
             return Some(
-                get_component_or_hook_like(name, params, body, parent_callee_name)
-                    .unwrap_or(ReactFunctionType::Other),
+                get_component_or_hook_like(
+                    name,
+                    params,
+                    body,
+                    span,
+                    parent_callee_name,
+                    hook_checker,
+                )
+                .unwrap_or(ReactFunctionType::Other),
             );
         }
     }
@@ -904,15 +917,23 @@ fn get_react_function_type(
         }
         CompilationMode::Infer => {
             // Check if this is a component or hook-like function
-            component_syntax_type
-                .or_else(|| get_component_or_hook_like(name, params, body, parent_callee_name))
+            component_syntax_type.or_else(|| {
+                get_component_or_hook_like(
+                    name,
+                    params,
+                    body,
+                    span,
+                    parent_callee_name,
+                    hook_checker,
+                )
+            })
         }
         CompilationMode::Syntax => {
             // In syntax mode, only compile declared components/hooks
             component_syntax_type
         }
         CompilationMode::All => Some(
-            get_component_or_hook_like(name, params, body, parent_callee_name)
+            get_component_or_hook_like(name, params, body, span, parent_callee_name, hook_checker)
                 .unwrap_or(ReactFunctionType::Other),
         ),
     }
@@ -927,18 +948,20 @@ fn get_component_or_hook_like(
     name: Option<&str>,
     params: &FormalParameters,
     body: &FnBody,
+    span: Span,
     parent_callee_name: Option<&str>,
+    hook_checker: &mut HookCallChecker<'_>,
 ) -> Option<ReactFunctionType> {
     if let Some(fn_name) = name {
         if is_component_name(fn_name) {
             // Check if it actually looks like a component
             let is_component = is_valid_component_params(params)
-                && calls_hooks_or_creates_jsx(params, body)
+                && hook_checker.calls_hooks_or_creates_jsx(params, body, span)
                 && !returns_non_node_fn(body);
             return if is_component { Some(ReactFunctionType::Component) } else { None };
         } else if is_hook_name(fn_name) {
             // Hooks have hook invocations or JSX, but can take any # of arguments
-            return if calls_hooks_or_creates_jsx(params, body) {
+            return if hook_checker.calls_hooks_or_creates_jsx(params, body, span) {
                 Some(ReactFunctionType::Hook)
             } else {
                 None
@@ -950,7 +973,7 @@ fn get_component_or_hook_like(
     if let Some(callee_name) = parent_callee_name
         && (callee_name == "forwardRef" || callee_name == "memo")
     {
-        return if calls_hooks_or_creates_jsx(params, body) {
+        return if hook_checker.calls_hooks_or_creates_jsx(params, body, span) {
             Some(ReactFunctionType::Component)
         } else {
             None
@@ -1105,7 +1128,7 @@ fn outlined_compile_source<'b, 'a>(
         fn_scope_id: function.scope_id.get().expect("outlined function should have a scope"),
         fn_type,
         fn_node: FunctionNode::Function(function),
-        body_directives: function.body.as_deref().map_or_default(body_directive_values),
+        body_directives: function.body.as_deref().map_or(&[][..], |b| b.directives.as_slice()),
     }
 }
 
@@ -1248,9 +1271,9 @@ fn process_fn<'a, const EMIT: bool>(
     let diagnostic_span = Some(source.fn_node.diagnostic_span());
     // Parse directives from the function body
     let opt_in_result =
-        try_find_directive_enabling_memoization(&source.body_directives, &context.opts);
+        try_find_directive_enabling_memoization(source.body_directives, &context.opts);
     let opt_out = find_directive_disabling_memoization(
-        source.body_directives.iter().map(|directive| directive.value.as_str()),
+        source.body_directives.iter().filter_map(|directive| directive.expression.value.as_str()),
         context.opts.custom_opt_out_directives.as_deref(),
     );
 
@@ -1380,87 +1403,6 @@ fn process_fn<'a, const EMIT: bool>(
 // Function discovery
 // -----------------------------------------------------------------------
 
-/// Collect the directive value strings of a function body (for opt-in/opt-out
-/// checks). Matches the Babel-bridge directive values (`d.expression.value`).
-fn body_directive_values<'a>(body: &FunctionBody<'a>) -> Vec<BodyDirective<'a>> {
-    body.directives
-        .iter()
-        .filter_map(|directive| {
-            directive.expression.value.as_str().map(|value| BodyDirective {
-                value: Str::from(value),
-                span: directive.expression.span,
-            })
-        })
-        .collect()
-}
-
-/// Try to create a `CompileSource` from a discovered oxc function node.
-///
-/// `fn_node` is the oxc function node (its scope is the function's identity),
-/// `name` the inferred function name, `original_kind` the syntactic kind,
-/// and `parent_callee_name` the enclosing forwardRef/memo callee (if any).
-fn try_make_compile_source<'b, 'a>(
-    fn_node: FunctionNode<'b, 'a>,
-    name: Option<&str>,
-    original_kind: OriginalFnKind,
-    parent_callee_name: Option<&str>,
-    opts: &PluginOptions,
-    already_compiled: &mut FxHashSet<ScopeId>,
-) -> Option<CompileSource<'b, 'a>> {
-    let (params, body, span, body_directives) = match fn_node {
-        FunctionNode::Function(f) => {
-            // Bodyless functions (`declare function`, overload signatures,
-            // `TSDeclareFunction`) are never compiled; Babel modeled these as
-            // separate, non-traversed statement kinds.
-            let block = f.body.as_deref()?;
-            (&f.params, FnBody::Block(block), f.span, body_directive_values(block))
-        }
-        FunctionNode::Arrow(a) => {
-            let (body, directives) = if let Some(expr) = a.get_expression() {
-                (FnBody::Expression(expr), Vec::new())
-            } else {
-                let block = a.get_function_body().unwrap();
-                (FnBody::Block(block), body_directive_values(block))
-            };
-            (&a.params, body, a.span, directives)
-        }
-    };
-
-    let fn_scope_id = fn_node.scope_id()?;
-
-    // Skip if already compiled (identified by the function's scope). This is a
-    // workaround for Babel not consistently respecting skip().
-    if already_compiled.contains(&fn_scope_id) {
-        return None;
-    }
-
-    let fn_type = get_react_function_type(
-        name,
-        params,
-        &body,
-        &body_directives,
-        // Flow `component`/`hook` declaration syntax never appears in the oxc AST.
-        false,
-        parent_callee_name,
-        opts,
-        false,
-        false,
-    )?;
-
-    already_compiled.insert(fn_scope_id);
-
-    Some(CompileSource {
-        kind: CompileSourceKind::Original,
-        original_kind,
-        fn_start: Some(span.start),
-        fn_end: Some(span.end),
-        fn_scope_id,
-        fn_type,
-        fn_node,
-        body_directives,
-    })
-}
-
 /// Get the variable declarator name (for inferring function names from
 /// `const Foo = () => {}`).
 fn get_declarator_name<'ast>(decl: &VariableDeclarator<'ast>) -> Option<&'ast str> {
@@ -1471,106 +1413,747 @@ fn get_declarator_name<'ast>(decl: &VariableDeclarator<'ast>) -> Option<&'ast st
 }
 
 // -----------------------------------------------------------------------
-// Discovery walker
+// SIMD non-JSX hook call pre-filter (`FileHookSignal`)
 // -----------------------------------------------------------------------
 
-/// Walks the oxc `Program` to find compilable functions, mirroring the
-/// TypeScript compiler's Babel `program.traverse` behavior one-for-one.
+const MAX_HOOK_OFFSETS: usize = 8;
+
+/// Summary of plausible hook-call byte offsets in a non-JSX file.
 ///
-/// Replicates the former Babel `AstWalker` + `FunctionDiscoveryVisitor`:
-/// - scope tracking via `ScopeInfo` (`node_id_to_scope`, keyed by `span.start`);
-/// - `loop_expression_depth` for loop test/right positions (while.test,
-///   do-while.test, for-in.right, for-of.right), which Babel treats as
-///   non-program-scope in 'all' mode;
-/// - parent context: `current_declarator_name` for `const Foo = () => {}` and
-///   `parent_callee_stack` for forwardRef/memo wrappers;
-/// - in 'all' mode, rejects functions whose scope depth `> 2` (program +
-///   function) or that sit in a loop expression position.
-///
-/// Compiled functions have their bodies skipped (Babel's `fn.skip()`); other
-/// functions are descended to find nested component/hook declarations. Classes
-/// are entered only structurally (their bodies carry no compilable functions for
-/// discovery — matching the Babel bridge, which extracted no metadata for them).
-struct DiscoveryWalker<'a, 'b, 'ast> {
-    opts: &'a PluginOptions,
-    already_compiled: FxHashSet<ScopeId>,
-    queue: Vec<CompileSource<'b, 'ast>>,
-    scope_stack: Vec<ScopeId>,
-    loop_expression_depth: usize,
-    current_declarator_name: Option<&'ast str>,
-    parent_callee_stack: Vec<Option<&'ast str>>,
+/// Computed lazily only once candidate AST bodies in a non-JSX file exceed the
+/// adaptive threshold `max(source.len() / 2, 16 KiB)`, avoiding raw-text scan
+/// overhead on large files whose candidate bodies are small.
+enum FileHookSignal {
+    Unchecked,
+    None,
+    Offsets { offsets: [u32; MAX_HOOK_OFFSETS], len: u8 },
+    Unbounded,
 }
 
-impl<'a, 'b, 'ast> DiscoveryWalker<'a, 'b, 'ast> {
-    fn new(opts: &'a PluginOptions) -> Self {
+impl FileHookSignal {
+    #[inline]
+    fn may_have_hook_in_span(&self, span: Span) -> bool {
+        match self {
+            Self::None => false,
+            Self::Offsets { offsets, len } => {
+                offsets[..usize::from(*len)].iter().any(|&pos| pos >= span.start && pos < span.end)
+            }
+            Self::Unchecked | Self::Unbounded => true,
+        }
+    }
+}
+
+struct HookCallChecker<'src> {
+    source_text: &'src str,
+    is_jsx: bool,
+    hook_scan_threshold: usize,
+    ast_scan_bytes: usize,
+    signal: FileHookSignal,
+}
+
+impl<'src> HookCallChecker<'src> {
+    fn new(source_text: &'src str, is_jsx: bool) -> Self {
         Self {
-            opts,
-            already_compiled: FxHashSet::default(),
-            queue: Vec::new(),
-            scope_stack: Vec::new(),
-            loop_expression_depth: 0,
-            current_declarator_name: None,
-            parent_callee_stack: Vec::new(),
+            source_text,
+            is_jsx,
+            hook_scan_threshold: (source_text.len() / 2).max(16 * 1024),
+            ast_scan_bytes: 0,
+            signal: FileHookSignal::Unchecked,
         }
     }
 
-    /// Try to push the scope a node creates (its semantic `scope_id` cell).
-    /// Returns whether one was pushed. The stack is only consulted by the
-    /// 'all'-mode scope check, so skip maintaining it in other modes.
-    fn try_push_scope(&mut self, scope_id: Option<ScopeId>) -> bool {
-        if self.opts.compilation_mode != CompilationMode::All {
-            return false;
+    fn calls_hooks_or_creates_jsx(
+        &mut self,
+        params: &FormalParameters,
+        body: &FnBody,
+        fn_span: Span,
+    ) -> bool {
+        if !self.is_jsx {
+            let fn_len =
+                usize::try_from(fn_span.end.saturating_sub(fn_span.start)).unwrap_or(usize::MAX);
+            if matches!(self.signal, FileHookSignal::Unchecked)
+                && self.ast_scan_bytes.saturating_add(fn_len) >= self.hook_scan_threshold
+            {
+                self.signal = scan_non_jsx_hook_call_offsets(self.source_text);
+            }
+            if !self.signal.may_have_hook_in_span(fn_span) {
+                return false;
+            }
+            self.ast_scan_bytes = self.ast_scan_bytes.saturating_add(fn_len);
         }
-        if let Some(scope_id) = scope_id {
-            self.scope_stack.push(scope_id);
-            true
+        calls_hooks_or_creates_jsx(params, body)
+    }
+}
+
+#[inline]
+fn is_js_ident_byte(b: u8) -> bool {
+    b.is_ascii_alphanumeric() || b == b'_' || b == b'$' || b >= 0x80
+}
+
+#[inline]
+fn is_ascii_js_whitespace(b: u8) -> bool {
+    matches!(b, b' ' | b'\t' | b'\r' | b'\n' | 0x0b | 0x0c)
+}
+
+#[inline]
+fn hex_digit_value(b: u8) -> Option<u32> {
+    match b {
+        b'0'..=b'9' => Some(u32::from(b - b'0')),
+        b'a'..=b'f' => Some(u32::from(b - b'a' + 10)),
+        b'A'..=b'F' => Some(u32::from(b - b'A' + 10)),
+        _ => None,
+    }
+}
+
+/// Decode a JS `\uXXXX` or `\u{...}` unicode escape starting at `slash_u_pos`,
+/// returning `(codepoint, next_byte_index)`.
+fn decode_unicode_escape(bytes: &[u8], slash_u_pos: usize) -> Option<(u32, usize)> {
+    if bytes.get(slash_u_pos..slash_u_pos + 2) != Some(b"\\u") {
+        return None;
+    }
+    if bytes.get(slash_u_pos + 2) == Some(&b'{') {
+        let mut i = slash_u_pos + 3;
+        let mut val = 0u32;
+        let mut digits = 0usize;
+        while let Some(&b) = bytes.get(i) {
+            if b == b'}' {
+                return (digits > 0).then_some((val, i + 1));
+            }
+            let d = hex_digit_value(b)?;
+            val = (val << 4) | d;
+            if val > 0x10_FFFF {
+                return None;
+            }
+            digits += 1;
+            i += 1;
+        }
+        None
+    } else {
+        let slice = bytes.get(slash_u_pos + 2..slash_u_pos + 6)?;
+        let mut val = 0u32;
+        for &b in slice {
+            val = (val << 4) | hex_digit_value(b)?;
+        }
+        Some((val, slash_u_pos + 6))
+    }
+}
+
+/// Whether `bytes` contains a `\u` escape that could spell part of a hook call's
+/// `use[A-Z0-9]` prefix in a callable identifier position (`callee(` / `callee<` /
+/// `callee /*...*/ (`).
+fn has_callable_hook_unicode_escape(bytes: &[u8]) -> bool {
+    for pos in memmem::find_iter(bytes, b"\\u") {
+        let Some((cp, mut end)) = decode_unicode_escape(bytes, pos) else {
+            continue;
+        };
+        let is_hook_prefix_char = matches!(cp, 0x75 | 0x73 | 0x65 | 0x41..=0x5A | 0x30..=0x39);
+        if !is_hook_prefix_char {
+            continue;
+        }
+        while end < bytes.len() {
+            let b = bytes[end];
+            if is_js_ident_byte(b) {
+                end += 1;
+            } else if b == b'\\'
+                && let Some((_, next)) = decode_unicode_escape(bytes, end)
+            {
+                end = next;
+            } else {
+                break;
+            }
+        }
+        while end < bytes.len() && is_ascii_js_whitespace(bytes[end]) {
+            end += 1;
+        }
+        if let Some(&after) = bytes.get(end)
+            && (matches!(after, b'(' | b'<' | b'/') || after >= 0x80)
+        {
+            return true;
+        }
+    }
+    false
+}
+
+/// Whether `bytes[pos..]` (starting at `b"use"`) could be the callee of a
+/// non-optional hook `CallExpression` recognized by `expr_is_hook`.
+fn is_candidate_hook_call_at(bytes: &[u8], pos: usize) -> bool {
+    let Some(&fourth) = bytes.get(pos + 3) else {
+        return false;
+    };
+    if !(fourth.is_ascii_uppercase() || fourth.is_ascii_digit()) {
+        return false;
+    }
+    if pos > 0 && bytes[pos - 1] < 0x80 && is_js_ident_byte(bytes[pos - 1]) {
+        return false;
+    }
+
+    let mut end = pos + 4;
+    while end < bytes.len() {
+        let b = bytes[end];
+        if is_js_ident_byte(b) {
+            end += 1;
+        } else if b == b'\\'
+            && let Some((_, next)) = decode_unicode_escape(bytes, end)
+        {
+            end = next;
         } else {
-            false
+            break;
+        }
+    }
+    while end < bytes.len() && is_ascii_js_whitespace(bytes[end]) {
+        end += 1;
+    }
+    let Some(&after) = bytes.get(end) else {
+        return false;
+    };
+    matches!(after, b'(' | b'<' | b'/') || after >= 0x80
+}
+
+/// Scan non-JSX source text with SIMD `memmem` for candidate hook call byte
+/// offsets. Conservatively returns [`FileHookSignal::Unbounded`] if any unicode
+/// escape appears in a callable hook-prefix position or more than
+/// [`MAX_HOOK_OFFSETS`] candidates exist.
+fn scan_non_jsx_hook_call_offsets(source: &str) -> FileHookSignal {
+    let bytes = source.as_bytes();
+    if has_callable_hook_unicode_escape(bytes) {
+        return FileHookSignal::Unbounded;
+    }
+
+    let mut offsets = [0u32; MAX_HOOK_OFFSETS];
+    let mut len = 0usize;
+    for pos in memmem::find_iter(bytes, b"use") {
+        if !is_candidate_hook_call_at(bytes, pos) {
+            continue;
+        }
+        let Ok(offset) = u32::try_from(pos) else {
+            return FileHookSignal::Unbounded;
+        };
+        if len >= MAX_HOOK_OFFSETS {
+            return FileHookSignal::Unbounded;
+        }
+        offsets[len] = offset;
+        len += 1;
+    }
+
+    if len == 0 {
+        FileHookSignal::None
+    } else {
+        #[allow(clippy::cast_possible_truncation)]
+        FileHookSignal::Offsets { offsets, len: len as u8 }
+    }
+}
+
+/// Cheap, sound SIMD prefilter checking whether `source` could contain any
+/// React hook call (`use[A-Z0-9](...)` or `PascalCase.use[A-Z0-9](...)`).
+///
+/// Never produces false negatives; used by Oxlint's file gate to reject
+/// non-React files before invoking `oxc_react_compiler::lint`.
+pub fn source_may_contain_hook_call(source: &str) -> bool {
+    let bytes = source.as_bytes();
+    if memmem::find_iter(bytes, b"use").any(|pos| is_candidate_hook_call_at(bytes, pos)) {
+        return true;
+    }
+    has_callable_hook_unicode_escape(bytes)
+}
+
+// -----------------------------------------------------------------------
+// Single-pass semantic candidate discovery + span-pruned AST fetcher
+// -----------------------------------------------------------------------
+
+struct CandidateScope {
+    scope_id: ScopeId,
+    span: Span,
+    fn_type: ReactFunctionType,
+    original_kind: OriginalFnKind,
+}
+
+/// Whether `scope_id` sits at program scope under `CompilationMode::All` rules
+/// (mirroring `DiscoveryWalker`'s `scope_stack.len() <= 2`, where `WithStatement`
+/// does not push a scope).
+fn is_program_scope_in_all_mode(scoping: &Scoping, scope_id: ScopeId) -> bool {
+    let root = scoping.root_scope_id();
+    let Some(mut parent) = scoping.scope_parent_id(scope_id) else {
+        return false;
+    };
+    while scoping.scope_flags(parent).contains(ScopeFlags::With) {
+        let Some(next) = scoping.scope_parent_id(parent) else {
+            return false;
+        };
+        parent = next;
+    }
+    parent == root
+}
+
+/// The `const Foo = <fn>` name for a function/arrow node, ignoring any parenthesis
+/// nodes between the function and declarator.
+fn declarator_name_for<'a>(nodes: &AstNodes<'a>, mut node_id: NodeId) -> Option<&'a str> {
+    let mut child_addr = nodes.get_node(node_id).address();
+    loop {
+        let parent_id = nodes.parent_id(node_id);
+        if parent_id == node_id {
+            return None;
+        }
+        let parent = nodes.get_node(parent_id);
+        match parent.kind() {
+            AstKind::ParenthesizedExpression(_) => {
+                node_id = parent_id;
+                child_addr = parent.address();
+            }
+            AstKind::VariableDeclarator(decl)
+                if decl.init.as_ref().is_some_and(|init| init.address() == child_addr) =>
+            {
+                return get_declarator_name(decl);
+            }
+            _ => return None,
+        }
+    }
+}
+
+/// Enclosing `forwardRef` / `memo` wrapper callee name for a function/arrow
+/// node, matching `DiscoveryWalker::current_parent_callee()` exactly.
+fn parent_callee_name_for<'a>(nodes: &AstNodes<'a>, mut cur: NodeId) -> Option<&'a str> {
+    loop {
+        let parent_id = nodes.parent_id(cur);
+        if parent_id == cur {
+            return None;
+        }
+        let parent = nodes.get_node(parent_id);
+        match parent.kind() {
+            AstKind::CallExpression(call) => {
+                // Non-optional calls are never direct children of `ChainExpression`.
+                // `ChainElement::CallExpression` does not push onto `parent_callee_stack`.
+                if is_regular_call(call)
+                    || !matches!(nodes.parent_kind(parent_id), AstKind::ChainExpression(_))
+                {
+                    return react_wrapper_callee_name(&call.callee);
+                }
+            }
+            AstKind::Function(_) => {
+                let is_object_method = matches!(
+                    nodes.parent_kind(parent_id),
+                    AstKind::ObjectMethodProperty(prop) if prop.value.address() == parent.address()
+                );
+                if !is_object_method {
+                    return None;
+                }
+            }
+            AstKind::ArrowFunctionExpression(_) | AstKind::Program(_) => return None,
+            _ => {}
+        }
+        cur = parent_id;
+    }
+}
+
+/// If `fn_node_id` lies inside a construct that `DiscoveryWalker` does not
+/// traverse (or inside a loop expression in `All` mode), returns the outermost
+/// skipped construct's span so sibling scopes inside it can be skipped in O(1).
+fn skipped_discovery_context_span(
+    nodes: &AstNodes<'_>,
+    fn_node_id: NodeId,
+    is_all_mode: bool,
+) -> Option<Span> {
+    let mut outermost: Option<Span> = None;
+    let mut child_id = fn_node_id;
+    let mut child_addr = nodes.get_node(fn_node_id).address();
+    loop {
+        let parent_id = nodes.parent_id(child_id);
+        if parent_id == child_id {
+            break;
+        }
+        let parent = nodes.get_node(parent_id);
+        let skipped = match parent.kind() {
+            AstKind::Class(c) => Some(c.span),
+            AstKind::TSEnumDeclaration(e) => Some(e.span),
+            AstKind::TSNamespaceDeclaration(n) => Some(n.span),
+            AstKind::TSGlobalDeclaration(g) => Some(g.span),
+            AstKind::TSExportAssignment(e) => Some(e.span),
+            AstKind::CatchParameter(p) => Some(p.span),
+            AstKind::ImportExpression(i) => Some(i.span),
+            AstKind::V8IntrinsicExpression(v) => Some(v.span),
+            AstKind::AssignmentExpression(a) if a.left.address() == child_addr => {
+                Some(a.left.span())
+            }
+            AstKind::VariableDeclarator(d) if d.id.address() == child_addr => Some(d.id.span()),
+            AstKind::ForInStatement(f)
+                if f.left.address() == child_addr
+                    && !matches!(f.left, ForStatementLeft::VariableDeclaration(_)) =>
+            {
+                Some(f.left.span())
+            }
+            AstKind::ForOfStatement(f)
+                if f.left.address() == child_addr
+                    && !matches!(f.left, ForStatementLeft::VariableDeclaration(_)) =>
+            {
+                Some(f.left.span())
+            }
+            AstKind::WhileStatement(w) if is_all_mode && w.test.address() == child_addr => {
+                Some(w.test.span())
+            }
+            AstKind::DoWhileStatement(d) if is_all_mode && d.test.address() == child_addr => {
+                Some(d.test.span())
+            }
+            AstKind::ForInStatement(f) if is_all_mode && f.right.address() == child_addr => {
+                Some(f.right.span())
+            }
+            AstKind::ForOfStatement(f) if is_all_mode && f.right.address() == child_addr => {
+                Some(f.right.span())
+            }
+            AstKind::Program(_) => break,
+            _ => None,
+        };
+        if let Some(span) = skipped {
+            outermost = Some(span);
+        }
+        child_id = parent_id;
+        child_addr = parent.address();
+    }
+    outermost
+}
+
+/// Single-pass semantic discovery replacing both `may_have_functions_to_compile`
+/// and `DiscoveryWalker`. Performs zero heap allocations when no compilable
+/// functions exist in the file.
+fn discover_candidate_scopes(
+    semantic: &Semantic<'_>,
+    program: &Program<'_>,
+    opts: &PluginOptions,
+) -> Vec<CandidateScope> {
+    let scoping = semantic.scoping();
+    let nodes = semantic.nodes();
+    let root_scope_id = scoping.root_scope_id();
+    let is_all_mode = opts.compilation_mode == CompilationMode::All;
+    let is_directive_only_mode =
+        matches!(opts.compilation_mode, CompilationMode::Annotation | CompilationMode::Syntax);
+
+    let mut candidates = Vec::new();
+    let mut skip_span: Option<Span> = None;
+    let mut hook_checker = HookCallChecker::new(program.source_text, program.source_type.is_jsx());
+
+    for scope_id in scoping.scope_descendants_from_root() {
+        if !scoping.scope_flags(scope_id).is_function() {
+            continue;
+        }
+        if is_all_mode && !is_program_scope_in_all_mode(scoping, scope_id) {
+            continue;
+        }
+
+        let node_id = scoping.get_node_id(scope_id);
+        let node = nodes.get_node(node_id);
+
+        let (params, body, fn_span, body_directives, original_kind, decl_name) = match node.kind() {
+            AstKind::Function(func) => {
+                let Some(block) = func.body.as_deref() else {
+                    continue;
+                };
+                let (original_kind, decl_name) = match func.r#type {
+                    FunctionType::FunctionDeclaration | FunctionType::TSDeclareFunction => (
+                        OriginalFnKind::FunctionDeclaration,
+                        get_function_name_from_id(func.id.as_ref()),
+                    ),
+                    _ => (OriginalFnKind::FunctionExpression, None),
+                };
+                (
+                    &func.params,
+                    FnBody::Block(block),
+                    func.span,
+                    block.directives.as_slice(),
+                    original_kind,
+                    decl_name,
+                )
+            }
+            AstKind::ArrowFunctionExpression(arrow) => {
+                let (body, directives) = if let Some(expr) = arrow.get_expression() {
+                    (FnBody::Expression(expr), &[][..])
+                } else {
+                    let Some(block) = arrow.get_function_body() else {
+                        continue;
+                    };
+                    (FnBody::Block(block), block.directives.as_slice())
+                };
+                (
+                    &arrow.params,
+                    body,
+                    arrow.span,
+                    directives,
+                    OriginalFnKind::ArrowFunctionExpression,
+                    None,
+                )
+            }
+            _ => continue,
+        };
+
+        if let Some(skip) = skip_span {
+            if fn_span.end > fn_span.start && fn_span.start >= skip.start && fn_span.end <= skip.end
+            {
+                continue;
+            }
+            if fn_span.start >= skip.end {
+                skip_span = None;
+            }
+        }
+
+        if is_directive_only_mode && body_directives.is_empty() {
+            continue;
+        }
+
+        // Top-level lowercase `FunctionDeclaration` without directives cannot
+        // be a component, hook, or `memo`/`forwardRef` callback in `Infer` mode;
+        // reject before touching `nodes.parent_id`.
+        if opts.compilation_mode == CompilationMode::Infer
+            && original_kind == OriginalFnKind::FunctionDeclaration
+            && body_directives.is_empty()
+            && decl_name.is_none_or(|n| !is_component_name(n) && !is_hook_name(n))
+            && scoping.scope_parent_id(scope_id) == Some(root_scope_id)
+        {
+            continue;
+        }
+
+        // Fetch immediate parent once to fast-skip object methods, class members,
+        // and non-wrapper call arguments without repeated `AstNodes` lookups.
+        let parent_id = nodes.parent_id(node_id);
+        let parent = nodes.get_node(parent_id);
+        let parent_kind = parent.kind();
+        match parent_kind {
+            AstKind::ObjectMethodProperty(prop) if prop.value.address() == node.address() => {
+                continue;
+            }
+            AstKind::MethodDefinition(_)
+            | AstKind::PropertyDefinition(_)
+            | AstKind::AccessorProperty(_) => {
+                if let Some(ctx_span) = skipped_discovery_context_span(nodes, node_id, is_all_mode)
+                    && ctx_span.end > ctx_span.start
+                    && fn_span.start >= ctx_span.start
+                    && fn_span.end <= ctx_span.end
+                {
+                    skip_span = Some(ctx_span);
+                }
+                continue;
+            }
+            _ => {}
+        }
+
+        let name = match original_kind {
+            OriginalFnKind::FunctionDeclaration => decl_name,
+            OriginalFnKind::FunctionExpression | OriginalFnKind::ArrowFunctionExpression => {
+                match parent_kind {
+                    AstKind::VariableDeclarator(decl) => {
+                        if decl.init.as_ref().is_some_and(|init| init.address() == node.address()) {
+                            get_declarator_name(decl)
+                        } else {
+                            continue;
+                        }
+                    }
+                    AstKind::ParenthesizedExpression(_) => declarator_name_for(nodes, parent_id),
+                    _ => None,
+                }
+            }
+        };
+
+        // Mode-specific cheap rejection before walking ancestors or function bodies.
+        let has_opt_in = !body_directives.is_empty()
+            && matches!(
+                try_find_directive_enabling_memoization(body_directives, opts),
+                Ok(Some(_))
+            );
+
+        let mut computed_parent_callee: Option<Option<&str>> = None;
+        if opts.compilation_mode == CompilationMode::Infer {
+            if !has_opt_in {
+                if let Some(fn_name) = name {
+                    if is_component_name(fn_name) {
+                        if !is_valid_component_params(params) {
+                            continue;
+                        }
+                    } else if !is_hook_name(fn_name) {
+                        match parent_kind {
+                            AstKind::Program(_)
+                            | AstKind::ExportDeclaration(_)
+                            | AstKind::ExportDefaultDeclaration(_) => continue,
+                            AstKind::CallExpression(call) if is_regular_call(call) => {
+                                let callee = react_wrapper_callee_name(&call.callee);
+                                if callee.is_none() {
+                                    continue;
+                                }
+                                computed_parent_callee = Some(callee);
+                            }
+                            _ => {
+                                let callee = parent_callee_name_for(nodes, node_id);
+                                if callee.is_none() {
+                                    continue;
+                                }
+                                computed_parent_callee = Some(callee);
+                            }
+                        }
+                    }
+                } else {
+                    match parent_kind {
+                        AstKind::Program(_)
+                        | AstKind::ExportDeclaration(_)
+                        | AstKind::ExportDefaultDeclaration(_) => continue,
+                        AstKind::CallExpression(call) if is_regular_call(call) => {
+                            let callee = react_wrapper_callee_name(&call.callee);
+                            if callee.is_none() {
+                                continue;
+                            }
+                            computed_parent_callee = Some(callee);
+                        }
+                        _ => {
+                            let callee = parent_callee_name_for(nodes, node_id);
+                            if callee.is_none() {
+                                continue;
+                            }
+                            computed_parent_callee = Some(callee);
+                        }
+                    }
+                }
+            }
+        } else if is_directive_only_mode && !has_opt_in {
+            continue;
+        }
+
+        let is_top_level_unskipped = matches!(parent_kind, AstKind::Program(_))
+            || (matches!(
+                parent_kind,
+                AstKind::ExportDeclaration(_) | AstKind::ExportDefaultDeclaration(_)
+            ) && scoping.scope_parent_id(scope_id) == Some(root_scope_id));
+
+        if !is_top_level_unskipped
+            && let Some(ctx_span) = skipped_discovery_context_span(nodes, node_id, is_all_mode)
+        {
+            if ctx_span.end > ctx_span.start
+                && fn_span.start >= ctx_span.start
+                && fn_span.end <= ctx_span.end
+            {
+                skip_span = Some(ctx_span);
+            }
+            continue;
+        }
+
+        let parent_callee = match computed_parent_callee {
+            Some(callee) => callee,
+            None => {
+                if name.is_some_and(|n| is_component_name(n) || is_hook_name(n))
+                    || is_top_level_unskipped
+                {
+                    None
+                } else if let AstKind::CallExpression(call) = parent_kind
+                    && is_regular_call(call)
+                {
+                    react_wrapper_callee_name(&call.callee)
+                } else {
+                    parent_callee_name_for(nodes, node_id)
+                }
+            }
+        };
+
+        let fn_type = if has_opt_in || is_all_mode {
+            Some(
+                get_component_or_hook_like(
+                    name,
+                    params,
+                    &body,
+                    fn_span,
+                    parent_callee,
+                    &mut hook_checker,
+                )
+                .unwrap_or(ReactFunctionType::Other),
+            )
+        } else {
+            get_react_function_type(
+                name,
+                params,
+                &body,
+                fn_span,
+                body_directives,
+                false,
+                parent_callee,
+                opts,
+                false,
+                false,
+                &mut hook_checker,
+            )
+        };
+        let Some(fn_type) = fn_type else {
+            continue;
+        };
+
+        candidates.push(CandidateScope { scope_id, span: fn_span, fn_type, original_kind });
+        if fn_span.end > fn_span.start {
+            skip_span = Some(fn_span);
         }
     }
 
-    /// In 'all' mode, reject functions that are not at program scope. The
-    /// function's own scope is on the stack, so a top-level function has
-    /// `len == 2` (program + function); deeper means a nested scope.
-    fn is_rejected_by_scope_check(&self) -> bool {
-        self.opts.compilation_mode == CompilationMode::All
-            && (self.scope_stack.len() > 2 || self.loop_expression_depth > 0)
+    candidates
+}
+
+/// Safely recovers `&'b Function<'ast>` / `&'b ArrowFunctionExpression<'ast>`
+/// references for pre-discovered [`CandidateScope`]s without `unsafe`, pruning
+/// every statement and expression whose span cannot contain the next target.
+struct SpanPrunedFetcher<'c, 'b, 'ast> {
+    candidates: &'c [CandidateScope],
+    next_idx: usize,
+    last_end: u32,
+    queue: Vec<CompileSource<'b, 'ast>>,
+}
+
+impl<'c, 'b, 'ast> SpanPrunedFetcher<'c, 'b, 'ast> {
+    fn new(candidates: &'c [CandidateScope]) -> Self {
+        let last_end = candidates.iter().map(|c| c.span.end).max().unwrap_or(0);
+        Self { candidates, next_idx: 0, last_end, queue: Vec::with_capacity(candidates.len()) }
     }
 
-    fn current_parent_callee(&self) -> Option<&'ast str> {
-        self.parent_callee_stack.last().copied().flatten()
+    #[inline]
+    fn should_visit(&self, span: Span) -> bool {
+        let Some(target) = self.candidates.get(self.next_idx) else {
+            return false;
+        };
+        if (span.start == 0 && span.end == 0) || target.span.start == target.span.end {
+            return true;
+        }
+        span.end > target.span.start && span.start < self.last_end
     }
 
     fn walk_program(&mut self, program: &'b Program<'ast>) {
-        let pushed = self.try_push_scope(program.scope_id.get());
         for stmt in &program.body {
+            if self.next_idx >= self.candidates.len() {
+                break;
+            }
             self.walk_statement(stmt);
-        }
-        if pushed {
-            self.scope_stack.pop();
         }
     }
 
     fn walk_block(&mut self, block: &'b BlockStatement<'ast>) {
-        let pushed = self.try_push_scope(block.scope_id.get());
-        for stmt in &block.body {
-            self.walk_statement(stmt);
+        if !self.should_visit(block.span) {
+            return;
         }
-        if pushed {
-            self.scope_stack.pop();
+        for stmt in &block.body {
+            if self.next_idx >= self.candidates.len() {
+                break;
+            }
+            self.walk_statement(stmt);
         }
     }
 
     fn walk_function_body_block(&mut self, body: &'b FunctionBody<'ast>) {
-        // A function body BlockStatement shares the function's scope in the Babel
-        // model and never gets its own scope entry, so do not push a scope here.
+        if !self.should_visit(body.span) {
+            return;
+        }
         for stmt in &body.statements {
+            if self.next_idx >= self.candidates.len() {
+                break;
+            }
             self.walk_statement(stmt);
         }
     }
 
     fn walk_formal_parameters(&mut self, params: &'b FormalParameters<'ast>) {
+        if !self.should_visit(params.span) {
+            return;
+        }
         for param in &params.items {
+            if !self.should_visit(param.span) {
+                continue;
+            }
             for decorator in &param.decorators {
                 self.walk_expression(&decorator.expression);
             }
@@ -1579,7 +2162,9 @@ impl<'a, 'b, 'ast> DiscoveryWalker<'a, 'b, 'ast> {
                 self.walk_expression(initializer);
             }
         }
-        if let Some(rest) = &params.rest {
+        if let Some(rest) = &params.rest
+            && self.should_visit(rest.span)
+        {
             for decorator in &rest.decorators {
                 self.walk_expression(&decorator.expression);
             }
@@ -1588,10 +2173,16 @@ impl<'a, 'b, 'ast> DiscoveryWalker<'a, 'b, 'ast> {
     }
 
     fn walk_binding_pattern(&mut self, pattern: &'b BindingPattern<'ast>) {
+        if !self.should_visit(pattern.span()) {
+            return;
+        }
         match pattern {
             BindingPattern::BindingIdentifier(_) => {}
             BindingPattern::ObjectPattern(object) => {
                 for property in &object.properties {
+                    if !self.should_visit(property.span) {
+                        continue;
+                    }
                     if property.key.is_computed() {
                         self.walk_property_key(&property.key);
                     }
@@ -1621,6 +2212,9 @@ impl<'a, 'b, 'ast> DiscoveryWalker<'a, 'b, 'ast> {
     }
 
     fn walk_statement(&mut self, stmt: &'b Statement<'ast>) {
+        if !self.should_visit(stmt.span()) {
+            return;
+        }
         match stmt {
             Statement::BlockStatement(node) => self.walk_block(node),
             Statement::ReturnStatement(node) => {
@@ -1637,7 +2231,6 @@ impl<'a, 'b, 'ast> DiscoveryWalker<'a, 'b, 'ast> {
                 }
             }
             Statement::ForStatement(node) => {
-                let pushed = self.try_push_scope(node.scope_id.get());
                 if let Some(init) = &node.init {
                     match init {
                         ForStatementInit::VariableDeclaration(decl) => {
@@ -1657,48 +2250,31 @@ impl<'a, 'b, 'ast> DiscoveryWalker<'a, 'b, 'ast> {
                     self.walk_expression(update);
                 }
                 self.walk_statement(&node.body);
-                if pushed {
-                    self.scope_stack.pop();
-                }
             }
             Statement::WhileStatement(node) => {
-                self.loop_expression_depth += 1;
                 self.walk_expression(&node.test);
-                self.loop_expression_depth -= 1;
                 self.walk_statement(&node.body);
             }
             Statement::DoWhileStatement(node) => {
                 self.walk_statement(&node.body);
-                self.loop_expression_depth += 1;
                 self.walk_expression(&node.test);
-                self.loop_expression_depth -= 1;
             }
             Statement::ForInStatement(node) => {
-                let pushed = self.try_push_scope(node.scope_id.get());
                 self.walk_for_left(&node.left);
-                self.loop_expression_depth += 1;
                 self.walk_expression(&node.right);
-                self.loop_expression_depth -= 1;
                 self.walk_statement(&node.body);
-                if pushed {
-                    self.scope_stack.pop();
-                }
             }
             Statement::ForOfStatement(node) => {
-                let pushed = self.try_push_scope(node.scope_id.get());
                 self.walk_for_left(&node.left);
-                self.loop_expression_depth += 1;
                 self.walk_expression(&node.right);
-                self.loop_expression_depth -= 1;
                 self.walk_statement(&node.body);
-                if pushed {
-                    self.scope_stack.pop();
-                }
             }
             Statement::SwitchStatement(node) => {
-                let pushed = self.try_push_scope(node.scope_id.get());
                 self.walk_expression(&node.discriminant);
                 for case in &node.cases {
+                    if !self.should_visit(case.span) {
+                        continue;
+                    }
                     if let Some(test) = &case.test {
                         self.walk_expression(test);
                     }
@@ -1706,19 +2282,12 @@ impl<'a, 'b, 'ast> DiscoveryWalker<'a, 'b, 'ast> {
                         self.walk_statement(consequent);
                     }
                 }
-                if pushed {
-                    self.scope_stack.pop();
-                }
             }
             Statement::ThrowStatement(node) => self.walk_expression(&node.argument),
             Statement::TryStatement(node) => {
                 self.walk_block(&node.block);
                 if let Some(handler) = &node.handler {
-                    let pushed = self.try_push_scope(handler.scope_id.get());
                     self.walk_block(&handler.body);
-                    if pushed {
-                        self.scope_stack.pop();
-                    }
                 }
                 if let Some(finalizer) = &node.finalizer {
                     self.walk_block(finalizer);
@@ -1726,20 +2295,15 @@ impl<'a, 'b, 'ast> DiscoveryWalker<'a, 'b, 'ast> {
             }
             Statement::LabeledStatement(node) => self.walk_statement(&node.body),
             Statement::VariableDeclaration(node) => self.walk_variable_declaration(node),
-            Statement::FunctionDeclaration(node) => self.walk_function(node, None),
+            Statement::FunctionDeclaration(node) => self.walk_function(node),
             Statement::WithStatement(node) => {
                 self.walk_expression(&node.object);
                 self.walk_statement(&node.body);
             }
-            Statement::ExportDeclaration(node) => {
-                self.walk_declaration(&node.declaration);
-            }
+            Statement::ExportDeclaration(node) => self.walk_declaration(&node.declaration),
             Statement::ExportDefaultDeclaration(node) => {
                 self.walk_export_default(&node.declaration);
             }
-            // Classes are not descended into (their bodies hold no functions for
-            // discovery); all remaining statements (TS-only declarations, imports,
-            // break/continue, etc.) carry no compilable functions.
             _ => {}
         }
     }
@@ -1748,40 +2312,33 @@ impl<'a, 'b, 'ast> DiscoveryWalker<'a, 'b, 'ast> {
         if let ForStatementLeft::VariableDeclaration(decl) = left {
             self.walk_variable_declaration(decl);
         }
-        // Assignment-target lefts contain no functions to discover.
     }
 
     fn walk_variable_declaration(&mut self, decl: &'b VariableDeclaration<'ast>) {
+        if !self.should_visit(decl.span) {
+            return;
+        }
         for declarator in &decl.declarations {
-            // Ignore parenthesis nodes when deciding whether the declarator name
-            // flows into a function expression.
+            if !self.should_visit(declarator.span) {
+                continue;
+            }
             if let Some(init) = &declarator.init {
-                if matches!(
-                    init.without_parentheses(),
-                    Expression::FunctionExpression(_) | Expression::ArrowFunctionExpression(_)
-                ) {
-                    self.current_declarator_name = get_declarator_name(declarator);
-                }
                 self.walk_expression(init);
             }
-            self.current_declarator_name = None;
         }
     }
 
     fn walk_declaration(&mut self, decl: &'b Declaration<'ast>) {
         match decl {
-            Declaration::FunctionDeclaration(node) => self.walk_function(node, None),
+            Declaration::FunctionDeclaration(node) => self.walk_function(node),
             Declaration::VariableDeclaration(node) => self.walk_variable_declaration(node),
-            // TS-only declarations have no runtime expressions / functions.
             _ => {}
         }
     }
 
     fn walk_export_default(&mut self, decl: &'b ExportDefaultDeclarationKind<'ast>) {
         match decl {
-            ExportDefaultDeclarationKind::FunctionDeclaration(node) => {
-                self.walk_function(node, None)
-            }
+            ExportDefaultDeclarationKind::FunctionDeclaration(node) => self.walk_function(node),
             other => {
                 if let Some(expr) = other.as_expression() {
                     self.walk_expression(expr);
@@ -1790,136 +2347,80 @@ impl<'a, 'b, 'ast> DiscoveryWalker<'a, 'b, 'ast> {
         }
     }
 
-    /// Walk an oxc `Function` node (declaration or expression). `inferred_name`,
-    /// when `Some`, supplies the name from the enclosing variable declarator (for
-    /// function expressions); `None` means use the function's own id.
-    fn walk_function(&mut self, func: &'b Function<'ast>, inferred_name: Option<&'ast str>) {
-        let pushed = self.try_push_scope(func.scope_id.get());
-
-        let original_kind = match func.r#type {
-            FunctionType::FunctionDeclaration | FunctionType::TSDeclareFunction => {
-                OriginalFnKind::FunctionDeclaration
-            }
-            _ => OriginalFnKind::FunctionExpression,
-        };
-
-        let skip_body = if self.is_rejected_by_scope_check() {
-            false
-        } else {
-            // TS `getFunctionName` for FunctionDeclaration uses the node's own id;
-            // for FunctionExpression it uses only the parent context (declarator).
-            let name = match original_kind {
-                OriginalFnKind::FunctionDeclaration => get_function_name_from_id(func.id.as_ref()),
-                _ => inferred_name,
-            };
-            let parent_callee = self.current_parent_callee();
-            if let Some(source) = try_make_compile_source(
-                FunctionNode::Function(func),
-                name,
-                original_kind,
-                parent_callee,
-                self.opts,
-                &mut self.already_compiled,
-            ) {
-                self.queue.push(source);
-                true
-            } else {
-                false
-            }
-        };
-
-        if !skip_body {
-            // Babel `fn.skip()` is only called for compiled functions; other
-            // functions are descended to find nested declarations. Parameters
-            // are visited before the body because their defaults may contain a
-            // compilable function (for example, `Wrapper = memo(() => ...)`).
-            // The enclosing call identifies only its direct function argument;
-            // nested functions must not inherit `memo` / `forwardRef` context.
-            self.parent_callee_stack.push(None);
-            self.walk_formal_parameters(&func.params);
-            if let Some(body) = &func.body {
-                self.walk_function_body_block(body);
-            }
-            self.parent_callee_stack.pop();
+    fn walk_function(&mut self, func: &'b Function<'ast>) {
+        if !self.should_visit(func.span) {
+            return;
+        }
+        if let Some(target) = self.candidates.get(self.next_idx)
+            && func.scope_id.get() == Some(target.scope_id)
+        {
+            let body_directives = func.body.as_deref().map_or(&[][..], |b| b.directives.as_slice());
+            self.queue.push(CompileSource {
+                kind: CompileSourceKind::Original,
+                original_kind: target.original_kind,
+                fn_start: Some(func.span.start),
+                fn_end: Some(func.span.end),
+                fn_scope_id: target.scope_id,
+                fn_type: target.fn_type,
+                fn_node: FunctionNode::Function(func),
+                body_directives,
+            });
+            self.next_idx += 1;
+            return;
         }
 
-        if pushed {
-            self.scope_stack.pop();
+        self.walk_formal_parameters(&func.params);
+        if let Some(body) = &func.body {
+            self.walk_function_body_block(body);
         }
     }
 
-    fn walk_arrow(
-        &mut self,
-        arrow: &'b ArrowFunctionExpression<'ast>,
-        inferred_name: Option<&'ast str>,
-    ) {
-        let pushed = self.try_push_scope(arrow.scope_id.get());
-
-        let skip_body = if self.is_rejected_by_scope_check() {
-            false
-        } else {
-            let parent_callee = self.current_parent_callee();
-            if let Some(source) = try_make_compile_source(
-                FunctionNode::Arrow(arrow),
-                inferred_name,
-                OriginalFnKind::ArrowFunctionExpression,
-                parent_callee,
-                self.opts,
-                &mut self.already_compiled,
-            ) {
-                self.queue.push(source);
-                true
+    fn walk_arrow(&mut self, arrow: &'b ArrowFunctionExpression<'ast>) {
+        if !self.should_visit(arrow.span) {
+            return;
+        }
+        if let Some(target) = self.candidates.get(self.next_idx)
+            && arrow.scope_id.get() == Some(target.scope_id)
+        {
+            let body_directives = if arrow.get_expression().is_some() {
+                &[][..]
             } else {
-                false
-            }
-        };
-
-        if !skip_body {
-            // The enclosing call identifies only its direct function argument;
-            // nested functions must not inherit `memo` / `forwardRef` context.
-            self.parent_callee_stack.push(None);
-            self.walk_formal_parameters(&arrow.params);
-            if let Some(expression) = arrow.get_expression() {
-                self.walk_expression(expression);
-            } else {
-                for stmt in &arrow.get_function_body().unwrap().statements {
-                    self.walk_statement(stmt);
-                }
-            }
-            self.parent_callee_stack.pop();
+                arrow.get_function_body().map_or(&[][..], |b| b.directives.as_slice())
+            };
+            self.queue.push(CompileSource {
+                kind: CompileSourceKind::Original,
+                original_kind: target.original_kind,
+                fn_start: Some(arrow.span.start),
+                fn_end: Some(arrow.span.end),
+                fn_scope_id: target.scope_id,
+                fn_type: target.fn_type,
+                fn_node: FunctionNode::Arrow(arrow),
+                body_directives,
+            });
+            self.next_idx += 1;
+            return;
         }
 
-        if pushed {
-            self.scope_stack.pop();
+        self.walk_formal_parameters(&arrow.params);
+        if let Some(expression) = arrow.get_expression() {
+            self.walk_expression(expression);
+        } else if let Some(body) = arrow.get_function_body() {
+            self.walk_function_body_block(body);
         }
     }
 
     fn walk_expression(&mut self, expr: &'b Expression<'ast>) {
+        if !self.should_visit(expr.span()) {
+            return;
+        }
         match expr {
-            Expression::FunctionExpression(node) => {
-                // The declarator name flows into the function expression and is
-                // consumed here (so siblings don't inherit it).
-                let name = self.current_declarator_name.take();
-                self.walk_function(node, name);
-            }
-            Expression::ArrowFunctionExpression(node) => {
-                let name = self.current_declarator_name.take();
-                self.walk_arrow(node, name);
-            }
+            Expression::FunctionExpression(node) => self.walk_function(node),
+            Expression::ArrowFunctionExpression(node) => self.walk_arrow(node),
             Expression::CallExpression(node) => {
-                let callee_name = react_wrapper_callee_name(&node.callee);
-                // Upstream `getFunctionName` only consults a function's direct parent
-                // (declarator/assignment/property), so a declarator name never names
-                // a function nested in call arguments; forwardRef/memo callbacks are
-                // detected as anonymous functions via `parent_callee_stack` instead,
-                // which skips the component-name param/return checks.
-                self.current_declarator_name = None;
-                self.parent_callee_stack.push(callee_name);
                 self.walk_expression(&node.callee);
                 for arg in &node.arguments {
                     self.walk_argument(arg);
                 }
-                self.parent_callee_stack.pop();
             }
             Expression::ChainExpression(node) => self.walk_chain_element(&node.expression),
             Expression::StaticMemberExpression(node) => self.walk_expression(&node.object),
@@ -1962,7 +2463,7 @@ impl<'a, 'b, 'ast> DiscoveryWalker<'a, 'b, 'ast> {
                 for el in &node.elements {
                     match el {
                         ArrayExpressionElement::SpreadElement(s) => {
-                            self.walk_expression(&s.argument)
+                            self.walk_expression(&s.argument);
                         }
                         ArrayExpressionElement::Elision(_) => {}
                         other => {
@@ -2004,7 +2505,6 @@ impl<'a, 'b, 'ast> DiscoveryWalker<'a, 'b, 'ast> {
             Expression::TSNonNullExpression(node) => self.walk_expression(&node.expression),
             Expression::TSTypeAssertion(node) => self.walk_expression(&node.expression),
             Expression::TSInstantiationExpression(node) => self.walk_expression(&node.expression),
-            // ClassExpression bodies and leaf expressions are not descended.
             _ => {}
         }
     }
@@ -2047,6 +2547,9 @@ impl<'a, 'b, 'ast> DiscoveryWalker<'a, 'b, 'ast> {
     }
 
     fn walk_object_property(&mut self, prop: &'b ObjectPropertyKind<'ast>) {
+        if !self.should_visit(prop.span()) {
+            return;
+        }
         match prop {
             ObjectPropertyKind::SpreadProperty(s) => self.walk_expression(&s.argument),
             ObjectPropertyKind::ObjectProperty(p) => {
@@ -2055,21 +2558,16 @@ impl<'a, 'b, 'ast> DiscoveryWalker<'a, 'b, 'ast> {
                 }
                 self.walk_expression(&p.value);
             }
-            // Object methods (`{ foo() {} }`, getters/setters): Babel modeled
-            // these as `ObjectMethod` and walked the body without queuing the
-            // method itself.
             ObjectPropertyKind::MethodProperty(p) => {
                 if p.key.is_computed() {
                     self.walk_property_key(&p.key);
                 }
                 let func = &p.value;
-                let pushed = self.try_push_scope(func.scope_id.get());
-                self.walk_formal_parameters(&func.params);
-                if let Some(body) = &func.body {
-                    self.walk_function_body_block(body);
-                }
-                if pushed {
-                    self.scope_stack.pop();
+                if self.should_visit(func.span) {
+                    self.walk_formal_parameters(&func.params);
+                    if let Some(body) = &func.body {
+                        self.walk_function_body_block(body);
+                    }
                 }
             }
         }
@@ -2082,6 +2580,9 @@ impl<'a, 'b, 'ast> DiscoveryWalker<'a, 'b, 'ast> {
     }
 
     fn walk_jsx_element(&mut self, node: &'b JSXElement<'ast>) {
+        if !self.should_visit(node.span) {
+            return;
+        }
         for attr in &node.opening_element.attributes {
             match attr {
                 JSXAttributeItem::Attribute(a) => {
@@ -2119,167 +2620,23 @@ impl<'a, 'b, 'ast> DiscoveryWalker<'a, 'b, 'ast> {
     }
 }
 
-/// Find all functions in the program that should be compiled by walking the oxc
-/// `Program` directly. See [`DiscoveryWalker`] for the traversal semantics.
-fn find_functions_to_compile<'b, 'ast>(
+fn fetch_compile_sources<'b, 'ast>(
     program: &'b Program<'ast>,
-    opts: &PluginOptions,
+    mut candidates: Vec<CandidateScope>,
 ) -> Vec<CompileSource<'b, 'ast>> {
-    let mut walker = DiscoveryWalker::new(opts);
-    walker.walk_program(program);
-    walker.queue
-}
-
-// -----------------------------------------------------------------------
-// Discovery pre-check
-// -----------------------------------------------------------------------
-
-/// Cheap, sound pre-check for [`find_functions_to_compile`]: `false` means the
-/// discovery walk cannot queue anything, so the compile is a no-op.
-///
-/// `precise` (compile/emit) runs each function through [`try_make_compile_source`]
-/// so files like `react.development.js` — hook *implementations*, not callers —
-/// do not pay a discovery walk that queues nothing. Lint uses a name-only
-/// over-approximation: a PascalCase / `useX` name or a non-empty directive list
-/// is enough; the JSX/hook body scan is left to discovery.
-///
-/// The forwardRef/memo path needs an identifier named `memo`, `forwardRef`,
-/// or `React` in callee position of a call [`react_wrapper_callee_name`]
-/// recognizes, so checking the reference shapes of those three names —
-/// bindings and unresolved globals — covers wrapped anonymous functions.
-///
-/// Over-approximation is fine (the walk then finds an empty queue); a missed
-/// witness is not, since a skipped file is never compiled.
-fn may_have_functions_to_compile(semantic: &Semantic, opts: &PluginOptions, precise: bool) -> bool {
-    // 'all' mode compiles every top-level function; always walk.
-    if opts.compilation_mode == CompilationMode::All {
-        return true;
+    if candidates.windows(2).any(|w| w[0].span.start > w[1].span.start) {
+        candidates.sort_by_key(|c| c.span.start);
     }
-
-    let scoping = semantic.scoping();
-    let nodes = semantic.nodes();
-
-    // forwardRef/memo wrappers used as globals: O(1) lookups. Discovery matches
-    // callee *names*, not bindings, so unresolved references count too.
-    const WRAPPER_NAMES: [&str; 3] = ["memo", "forwardRef", "React"];
-    for name in WRAPPER_NAMES {
-        if let Some(reference_ids) = scoping.root_unresolved_references().get(name)
-            && reference_ids.iter().any(|reference_id| {
-                is_wrapper_callee(nodes, scoping.get_reference(*reference_id).node_id())
-            })
-        {
-            return true;
-        }
-    }
-
-    // Named components/hooks and directive opt-ins.
-    let mut discarded = FxHashSet::default();
-    for scope_id in scoping.scope_descendants_from_root() {
-        if !scoping.scope_flags(scope_id).is_function() {
-            continue;
-        }
-        let node = nodes.get_node(scoping.get_node_id(scope_id));
-        let (fn_node, name, original_kind) = match node.kind() {
-            AstKind::Function(func) => {
-                let (name, original_kind) = match func.r#type {
-                    FunctionType::FunctionDeclaration | FunctionType::TSDeclareFunction => (
-                        get_function_name_from_id(func.id.as_ref()),
-                        OriginalFnKind::FunctionDeclaration,
-                    ),
-                    _ => {
-                        (declarator_name_for(nodes, node.id()), OriginalFnKind::FunctionExpression)
-                    }
-                };
-                if name.is_none()
-                    && func.body.as_ref().is_none_or(|body| body.directives.is_empty())
-                {
-                    continue;
-                }
-                (FunctionNode::Function(func), name, original_kind)
-            }
-            AstKind::ArrowFunctionExpression(arrow) => {
-                let name = declarator_name_for(nodes, node.id());
-                if name.is_none()
-                    && arrow.get_function_body().is_none_or(|body| body.directives.is_empty())
-                {
-                    continue;
-                }
-                (FunctionNode::Arrow(arrow), name, OriginalFnKind::ArrowFunctionExpression)
-            }
-            _ => continue,
-        };
-        if precise {
-            if try_make_compile_source(fn_node, name, original_kind, None, opts, &mut discarded)
-                .is_some()
-            {
-                return true;
-            }
-        } else if name.is_some_and(|n| is_hook_name(n) || is_component_name(n))
-            || match fn_node {
-                FunctionNode::Function(func) => {
-                    func.body.as_ref().is_some_and(|body| !body.directives.is_empty())
-                }
-                FunctionNode::Arrow(arrow) => {
-                    arrow.get_function_body().is_some_and(|body| !body.directives.is_empty())
-                }
-            }
-        {
-            return true;
-        }
-    }
-
-    // Bindings named like a wrapper (`import {memo} from 'react'`, or even a
-    // local `const memo = ...` — discovery treats any `memo(...)` call as a
-    // wrapper regardless of what the name resolves to). Scanned last so
-    // component files exit in the function-scope pass above.
-    for symbol_id in scoping.symbol_ids() {
-        if matches!(scoping.symbol_name(symbol_id), "memo" | "forwardRef" | "React")
-            && has_wrapper_callee_reference(scoping, nodes, symbol_id)
-        {
-            return true;
-        }
-    }
-
-    false
-}
-
-/// Whether any resolved reference of `symbol_id` is a wrapper-call callee.
-fn has_wrapper_callee_reference(scoping: &Scoping, nodes: &AstNodes, symbol_id: SymbolId) -> bool {
-    scoping.get_resolved_reference_ids(symbol_id).iter().any(|reference_id| {
-        is_wrapper_callee(nodes, scoping.get_reference(*reference_id).node_id())
-    })
-}
-
-/// The `const Foo = <fn>` name for a function/arrow node, ignoring any parenthesis
-/// nodes between the function and declarator.
-fn declarator_name_for<'a>(nodes: &AstNodes<'a>, mut node_id: NodeId) -> Option<&'a str> {
-    loop {
-        let parent = nodes.parent_node(node_id);
-        match parent.kind() {
-            AstKind::ParenthesizedExpression(_) => node_id = parent.id(),
-            AstKind::VariableDeclarator(decl) => return get_declarator_name(decl),
-            _ => return None,
-        }
-    }
-}
-
-/// Whether a reference sits in callee position of a call that
-/// [`react_wrapper_callee_name`] recognizes — directly (`memo(...)`) or as
-/// the object of a called member (`React.memo(...)`).
-fn is_wrapper_callee(nodes: &AstNodes, node_id: NodeId) -> bool {
-    let node_address = nodes.get_node(node_id).address();
-    let parent = nodes.parent_node(node_id);
-    let call = match parent.kind() {
-        AstKind::CallExpression(call) if call.callee.address() == node_address => call,
-        AstKind::StaticMemberExpression(member) if member.object.address() == node_address => {
-            match nodes.parent_kind(parent.id()) {
-                AstKind::CallExpression(call) if call.callee.address() == parent.address() => call,
-                _ => return false,
-            }
-        }
-        _ => return false,
-    };
-    react_wrapper_callee_name(&call.callee).is_some()
+    let mut fetcher = SpanPrunedFetcher::new(&candidates);
+    fetcher.walk_program(program);
+    debug_assert_eq!(
+        fetcher.next_idx,
+        candidates.len(),
+        "SpanPrunedFetcher missed candidate(s): fetched {} of {}",
+        fetcher.next_idx,
+        candidates.len()
+    );
+    fetcher.queue
 }
 
 struct CompiledFunction<'a, 'b, 'p, 's> {
@@ -3515,13 +3872,14 @@ pub fn compile_program<'a, const EMIT: bool>(
     mut options: PluginOptions,
     mut outcomes: Option<&mut Vec<FunctionCompilationOutcome>>,
 ) -> CompileResult<'a> {
-    // Find all functions to compile. An empty queue means no work, so return
-    // before all the setup below, which only compilation needs. The pre-check
-    // decides emptiness from semantic data without walking the AST.
-    if !may_have_functions_to_compile(semantic, &options, EMIT) {
+    // Find all functions to compile in a single semantic pass. When no
+    // candidates exist, return immediately with zero heap allocations and no
+    // AST walk.
+    let candidates = discover_candidate_scopes(semantic, program, &options);
+    if candidates.is_empty() {
         return CompileResult::Success { output: None, diagnostics: Diagnostics::new() };
     }
-    let queue = find_functions_to_compile(program, &options);
+    let queue = fetch_compile_sources(program, candidates);
     if queue.is_empty() {
         return CompileResult::Success { output: None, diagnostics: Diagnostics::new() };
     }
@@ -3694,7 +4052,7 @@ pub fn compile_program<'a, const EMIT: bool>(
         .map(|cf| {
             let gating = if cf.kind == CompileSourceKind::Original {
                 let dynamic_gating =
-                    find_directives_dynamic_gating(&cf.source.body_directives, &context.opts)
+                    find_directives_dynamic_gating(cf.source.body_directives, &context.opts)
                         .ok()
                         .flatten()
                         .map(|r| r.gating);

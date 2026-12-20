@@ -24,7 +24,9 @@ pub use crate::diagnostics::{ErrorCategory, LintDiagnostic};
 pub use crate::react_compiler::entrypoint::compile_result::{
     CompileResult, FunctionCompilationOutcome, FunctionCompilationOutcomeKind,
 };
-pub use crate::react_compiler::entrypoint::program::{CompileOutput, react_wrapper_callee_name};
+pub use crate::react_compiler::entrypoint::program::{
+    CompileOutput, react_wrapper_callee_name, source_may_contain_hook_call,
+};
 
 // Re-exported so integrations needn't depend on the upstream `react_compiler` crates.
 pub use crate::options::{
