@@ -27,17 +27,15 @@ impl<'a> PeepholeOptimizations {
     pub(super) fn init_iife_parameter_values(call: &CallExpression<'a>, ctx: &mut TraverseCtx<'a>) {
         let params = match &call.callee {
             Expression::ArrowFunctionExpression(arrow) => &arrow.params,
-            Expression::FunctionExpression(function) => {
-                // Sloppy functions expose mapped arguments and caller introspection.
-                // A referenced function name can escape or recurse with other arguments.
-                if !ctx.scoping().scope_flags(function.scope_id()).is_strict_mode()
-                    || function
+            // Sloppy functions expose mapped arguments and caller introspection. A name can
+            // escape or recurse with other arguments.
+            Expression::FunctionExpression(function)
+                if ctx.scoping().scope_flags(function.scope_id()).is_strict_mode()
+                    && function
                         .id
                         .as_ref()
-                        .is_some_and(|id| !ctx.scoping().symbol_is_unused(id.symbol_id()))
-                {
-                    return;
-                }
+                        .is_none_or(|id| ctx.scoping().symbol_is_unused(id.symbol_id())) =>
+            {
                 &function.params
             }
             _ => return,
@@ -126,7 +124,6 @@ impl<'a> PeepholeOptimizations {
         let scoping = ctx.scoping();
         let dest_flags = scoping.scope_flags(dest);
         let flags = scoping.scope_flags(scope_id);
-        let mut has_member_write = false;
         if dest != ctx.current_scope_id()
             || !dest_flags.is_function()
             || dest_flags.contains_direct_eval()
@@ -134,15 +131,21 @@ impl<'a> PeepholeOptimizations {
             || flags.contains_direct_eval()
             || !scoping.symbol_redeclarations(symbol_id).is_empty()
             || scoping.get_resolved_reference_ids(symbol_id).len() < 2
-            || scoping.get_resolved_references(symbol_id).any(|reference| {
-                has_member_write |= reference.flags().is_member_write_target();
-                !reference.is_read()
-                    || reference.is_write()
-                    || Self::read_crosses_function_boundary(reference.scope_id(), scope_id, ctx)
-            })
             || !Self::is_iife_name_unused(function.id.as_ref(), ctx)
-            || argument.to_expression().evaluate_value(ctx).is_some()
         {
+            return;
+        }
+        let mut has_member_write = false;
+        for reference in scoping.get_resolved_references(symbol_id) {
+            if !reference.is_read()
+                || reference.is_write()
+                || Self::read_crosses_function_boundary(reference.scope_id(), scope_id, ctx)
+            {
+                return;
+            }
+            has_member_write |= reference.flags().is_member_write_target();
+        }
+        if argument.to_expression().evaluate_value(ctx).is_some() {
             return;
         }
         let Some(block) = function.body.as_mut() else { return };
