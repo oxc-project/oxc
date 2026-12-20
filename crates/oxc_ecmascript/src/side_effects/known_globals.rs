@@ -192,6 +192,8 @@ pub fn is_pure_global_constructor<'a>(
         // ToString(Symbol) and ToNumeric(Symbol) throw. Both constructors accept BigInt.
         "String" | "Number" => !first_arg_may_be_symbol(args, ctx),
         "ArrayBuffer" => is_valid_array_buffer(args, ctx),
+        "DataView" => matches!(args, [Argument::NewExpression(buffer)]
+            if ctx.is_global_expr("ArrayBuffer", &buffer.callee)),
         // Date's ToNumber conversion also throws on BigInt.
         "Date" => args.first().is_none_or(|arg| {
             arg.as_expression()

@@ -602,8 +602,8 @@ impl<'a> Normalize {
                     }
                 }
                 Some(e) => {
-                    if let Expression::NewExpression(new_expr) = e {
-                        new_expr.pure
+                    if matches!(e, Expression::NewExpression(_)) {
+                        is_pure_global_constructor(ident.name.as_str(), &new_expr.arguments, ctx)
                     } else {
                         let value_type = e.value_type(&ctx);
                         if value_type.is_undetermined() {
