@@ -78,7 +78,7 @@ eslint/no-implied-eval                                  |  62606
 eslint/no-import-assign                                 |    103
 eslint/no-inline-comments                               |      7
 eslint/no-inner-declarations                            |  45646
-eslint/no-invalid-regexp                                |  64027
+eslint/no-invalid-regexp                                |  43313
 eslint/no-irregular-whitespace                          |  63961
 eslint/no-iterator                                      |  94090
 eslint/no-label-var                                     |      5
