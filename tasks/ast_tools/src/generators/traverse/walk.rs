@@ -25,6 +25,9 @@ pub(super) struct WalkConfig {
     pub trait_bound: TokenStream,
     pub ctx_ty: TokenStream,
     pub has_state: bool,
+    /// The minifier re-walks a statement list after `minimize_statements`.
+    /// `oxc_traverse` keeps the helper private.
+    pub statements_walk_crate_visible: bool,
 }
 
 impl WalkConfig {
@@ -34,6 +37,7 @@ impl WalkConfig {
             trait_bound: quote! { Tr: Traverse<'a, State> },
             ctx_ty: quote! { TraverseCtx<'a, State> },
             has_state: true,
+            statements_walk_crate_visible: false,
         }
     }
 
@@ -49,6 +53,7 @@ impl WalkConfig {
             trait_bound: quote! { Tr: Traverse<'a> },
             ctx_ty: quote! { TraverseCtx<'a> },
             has_state: false,
+            statements_walk_crate_visible: true,
         }
     }
 }
@@ -59,6 +64,11 @@ pub(super) fn generate_walk(schema: &Schema, config: &WalkConfig) -> TokenStream
     let use_code = &config.use_code;
     let ctx_ty = &config.ctx_ty;
     let walk_generics = walk_generics_tokens(config);
+    let statements_walk_vis = if config.statements_walk_crate_visible {
+        quote! { pub }
+    } else {
+        quote! {}
+    };
 
     for type_def in schema.structs_and_enums() {
         if !is_ast_type_with_visitor(type_def, schema) {
@@ -115,7 +125,7 @@ pub(super) fn generate_walk(schema: &Schema, config: &WalkConfig) -> TokenStream
         #walk_methods
 
         ///@@line_break
-        unsafe fn walk_statements<#walk_generics>(
+        #statements_walk_vis unsafe fn walk_statements<#walk_generics>(
             traverser: &mut Tr,
             stmts: *mut ArenaVec<'a, Statement<'a>>,
             ctx: &mut #ctx_ty,
