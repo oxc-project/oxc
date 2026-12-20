@@ -311,7 +311,6 @@ impl<'a> PeepholeOptimizations {
         });
         true
     }
-
     fn fold_sequence_branches(
         expr: &mut ConditionalExpression<'a>,
         ctx: &mut TraverseCtx<'a>,
