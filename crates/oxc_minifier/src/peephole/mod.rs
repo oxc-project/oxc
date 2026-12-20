@@ -28,6 +28,7 @@ use oxc_syntax::{scope::ScopeId, symbol::SymbolId};
 
 use oxc_allocator::{ArenaVec, TakeIn};
 use oxc_ast::ast::*;
+use oxc_ast_visit::{VisitJs, walk_js};
 use oxc_ecmascript::constant_evaluation::{ConstantEvaluation, IsLiteralValue};
 use oxc_ecmascript::side_effects::MayHaveSideEffectsContext;
 use oxc_span::GetSpan;
@@ -916,5 +917,42 @@ impl<'a> Traverse<'a> for PeepholeOptimizations {
             return;
         }
         ctx.state.private_member_usage.record_use(node.left.name);
+    }
+}
+
+/// Tagged templates own a distinct template object per call site. Dropping a
+/// `var` declarator would leave it among the symbol's redeclarations.
+#[derive(Default)]
+struct FindVarOrTaggedTemplate {
+    found: bool,
+}
+
+impl FindVarOrTaggedTemplate {
+    fn in_expression(expr: &Expression) -> bool {
+        let mut visitor = Self::default();
+        visitor.visit_expression(expr);
+        visitor.found
+    }
+
+    fn in_statements(stmts: &[Statement]) -> bool {
+        let mut visitor = Self::default();
+        for stmt in stmts {
+            visitor.visit_statement(stmt);
+        }
+        visitor.found
+    }
+}
+
+impl<'a> VisitJs<'a> for FindVarOrTaggedTemplate {
+    fn visit_variable_declaration(&mut self, it: &VariableDeclaration<'a>) {
+        if it.kind.is_var() {
+            self.found = true;
+        } else {
+            walk_js::walk_variable_declaration(self, it);
+        }
+    }
+
+    fn visit_tagged_template_expression(&mut self, _it: &TaggedTemplateExpression<'a>) {
+        self.found = true;
     }
 }

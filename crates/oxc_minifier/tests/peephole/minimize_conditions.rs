@@ -170,6 +170,18 @@ fn test_fold_assignments() {
 }
 
 #[test]
+fn test_fold_compound_assignments() {
+    test("function f(x,y){if(x)y+=1;else y+=2;}", "function f(x,y){y+=x?1:2}");
+    test("function f(x,y){if(x)y-=3;else y-=4;}", "function f(x,y){y-=x?3:4}");
+    test("function f(x,y){if(x)y*=3;else y*=4;}", "function f(x,y){y*=x?3:4}");
+    test("function f(x,y){if(x)y|=3;else y|=4;}", "function f(x,y){y|=x?3:4}");
+
+    test_same("function f(x,y){x ? y-=3 : y+=4}");
+    test_same("function f(x,y,z){x ? y-=3 : z-=4}");
+    test_same("function f(x,y){x ? y().a=3 : y().a=4}");
+}
+
+#[test]
 #[ignore = "TODO: Duplicate statement removal not yet implemented"]
 fn test_remove_duplicate_statements() {
     test("if (a) { x = 1; x++ } else { x = 2; x++ }", "x=(a) ? 1 : 2; x++");
