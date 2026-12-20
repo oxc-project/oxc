@@ -1,5 +1,6 @@
 ---
 source: crates/oxc_linter/src/tester.rs
+assertion_line: 527
 ---
 
   ⚠ eslint(no-duplicate-imports): 'fs' import is duplicated
@@ -528,5 +529,97 @@ source: crates/oxc_linter/src/tester.rs
  4 │             export { regular as other } from "module";
    ·                      ────────┬───────
    ·                              ╰── This export is duplicated
+   ╰────
+  help: Merge the duplicated exports into a single export statement
+
+  ⚠ eslint(no-duplicate-imports): 'module' import is duplicated
+   ╭─[no_duplicate_imports.tsx:1:21]
+ 1 │ import { foo } from "module";
+   ·                     ────┬───
+   ·                         ╰── Can be merged with this import
+ 2 │             import "module";
+   ·                    ────┬───
+   ·                        ╰── This import is duplicated
+   ╰────
+  help: Merge the duplicated import into a single import statement
+
+  ⚠ eslint(no-duplicate-imports): 'module' import is duplicated
+   ╭─[no_duplicate_imports.tsx:1:8]
+ 1 │ import "module";
+   ·        ────┬───
+   ·            ╰── Can be merged with this import
+ 2 │             import { foo } from "module";
+   ·                                 ────┬───
+   ·                                     ╰── This import is duplicated
+   ╰────
+  help: Merge the duplicated import into a single import statement
+
+  ⚠ eslint(no-duplicate-imports): 'module' import is duplicated
+   ╭─[no_duplicate_imports.tsx:1:21]
+ 1 │ import * as ns from "module";
+   ·                     ────┬───
+   ·                         ╰── Can be merged with this import
+ 2 │             import "module";
+   ·                    ────┬───
+   ·                        ╰── This import is duplicated
+   ╰────
+  help: Merge the duplicated import into a single import statement
+
+  ⚠ eslint(no-duplicate-imports): 'module' import is duplicated
+   ╭─[no_duplicate_imports.tsx:1:26]
+ 1 │ import type { Foo } from "module";
+   ·                          ────┬───
+   ·                              ╰── Can be merged with this import
+ 2 │             import "module";
+   ·                    ────┬───
+   ·                        ╰── This import is duplicated
+   ╰────
+  help: Merge the duplicated import into a single import statement
+
+  ⚠ eslint(no-duplicate-imports): 'module' import is duplicated
+   ╭─[no_duplicate_imports.tsx:2:20]
+ 1 │ import type { Foo } from "module";
+ 2 │             import "module";
+   ·                    ────┬───
+   ·                        ╰── Can be merged with this import
+ 3 │             import "module";
+   ·                    ────┬───
+   ·                        ╰── This import is duplicated
+   ╰────
+  help: Merge the duplicated import into a single import statement
+
+  ⚠ eslint(no-duplicate-imports): 'os' export is duplicated
+   ╭─[no_duplicate_imports.tsx:2:20]
+ 1 │ import { foo } from "module";
+ 2 │             import "os";
+   ·                    ──┬─
+   ·                      ╰── Can be merged with this
+ 3 │             export * from "os";
+   ·             ─────────┬─────────
+   ·                      ╰── This export is duplicated
+   ╰────
+  help: Merge the duplicated exports into a single export statement
+
+  ⚠ eslint(no-duplicate-imports): 'os' export is duplicated
+   ╭─[no_duplicate_imports.tsx:2:20]
+ 1 │ import { foo } from "module";
+ 2 │             import "os";
+   ·                    ──┬─
+   ·                      ╰── Can be merged with this
+ 3 │             export * as ns from "os";
+   ·             ────────────┬────────────
+   ·                         ╰── This export is duplicated
+   ╰────
+  help: Merge the duplicated exports into a single export statement
+
+  ⚠ eslint(no-duplicate-imports): 'os' export is duplicated
+   ╭─[no_duplicate_imports.tsx:2:20]
+ 1 │ import { foo } from "module";
+ 2 │             import "os";
+   ·                    ──┬─
+   ·                      ╰── Can be merged with this
+ 3 │             export { bar } from "os";
+   ·                      ─┬─
+   ·                       ╰── This export is duplicated
    ╰────
   help: Merge the duplicated exports into a single export statement

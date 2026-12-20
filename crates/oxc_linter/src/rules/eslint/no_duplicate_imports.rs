@@ -1,3 +1,5 @@
+use std::mem;
+
 use rustc_hash::FxHashMap;
 use schemars::JsonSchema;
 use serde::Deserialize;
@@ -154,77 +156,76 @@ impl Rule for NoDuplicateImports {
             SourceAndIsTypeOnly<'_>,
             Vec<(ImportType, Span, ModuleType, bool)>,
         > = FxHashMap::default();
-        let mut previous_span: Option<Span> = None;
-        let mut side_effect_import_map: FxHashMap<&CompactStr, Vec<Span>> = FxHashMap::default();
+        let mut import_requests: Vec<_> = module_record
+            .requested_modules
+            .iter()
+            .flat_map(|(source, requests)| {
+                requests
+                    .iter()
+                    .filter(|request| request.is_import)
+                    .map(move |request| (source, request))
+            })
+            .collect();
+        import_requests.sort_unstable_by_key(|(_, request)| request.span.start);
+        let mut import_entries = module_record.import_entries.iter().peekable();
 
-        for entry in &module_record.import_entries {
-            let source = &entry.module_request.name;
-            let span = entry.module_request.span;
+        for (source, request) in import_requests {
+            let key = (source, self.allow_separate_type_imports && request.is_type);
+            let mut is_side_effect_import = true;
 
-            let requested_module_is_type_import = module_record.requested_modules
-                [&entry.module_request.name]
-                .iter()
-                .find(|requested_module| requested_module.span == entry.module_request.span)
-                .unwrap()
-                .is_type;
+            while let Some(entry) =
+                import_entries.next_if(|entry| entry.module_request.span == request.span)
+            {
+                let is_first_statement_entry = mem::replace(&mut is_side_effect_import, false);
+                let import_type = match &entry.import_name {
+                    ImportImportName::Name(_) => ImportType::Named,
+                    ImportImportName::NamespaceObject => ImportType::Namespace,
+                    ImportImportName::Default(_) => ImportType::Default,
+                    ImportImportName::Source(_) => continue,
+                };
 
-            let import_type = match &entry.import_name {
-                ImportImportName::Name(_) => ImportType::Named,
-                ImportImportName::NamespaceObject => ImportType::Namespace,
-                ImportImportName::Default(_) => ImportType::Default,
-                ImportImportName::Source(_) => continue,
-            };
-            let key = (source, self.allow_separate_type_imports && requested_module_is_type_import);
-
-            if previous_span != Some(span) {
-                previous_span = Some(span);
-
-                if let Some(existing) = import_map.get(&key)
+                if is_first_statement_entry
+                    && let Some(existing) = import_map.get(&key)
                     && can_merge_imports(
                         &entry.import_name,
                         existing,
-                        requested_module_is_type_import,
+                        request.is_type,
                         entry.is_type,
                     )
                 {
                     ctx.diagnostic(no_duplicate_imports_diagnostic(
                         source,
-                        span,
+                        request.span,
                         existing.first().unwrap().1,
                     ));
                     continue;
                 }
+
+                import_map.entry(key).or_default().push((
+                    import_type,
+                    request.span,
+                    ModuleType::Import,
+                    request.is_type,
+                ));
             }
 
+            if !is_side_effect_import {
+                continue;
+            }
+            if let Some(existing) = import_map.get(&key) {
+                ctx.diagnostic(no_duplicate_imports_diagnostic(
+                    source,
+                    request.span,
+                    existing.first().unwrap().1,
+                ));
+                continue;
+            }
             import_map.entry(key).or_default().push((
-                import_type,
-                span,
+                ImportType::SideEffect,
+                request.span,
                 ModuleType::Import,
-                requested_module_is_type_import,
+                request.is_type,
             ));
-        }
-
-        if module_record.import_entries.is_empty() {
-            for (source, requests) in &module_record.requested_modules {
-                for request in requests {
-                    if request.is_import {
-                        side_effect_import_map.entry(source).or_default().push(request.span);
-                    }
-                }
-            }
-
-            for (source, spans) in &side_effect_import_map {
-                let mut spans_iter = spans.iter();
-                if let Some(first_span) = spans_iter.next() {
-                    for following_span in spans_iter {
-                        ctx.diagnostic(no_duplicate_imports_diagnostic(
-                            source,
-                            *following_span,
-                            *first_span,
-                        ));
-                    }
-                }
-            }
         }
 
         if self.include_exports {
@@ -236,39 +237,10 @@ impl Rule for NoDuplicateImports {
                 let span = entry.span;
                 let key = (source, self.allow_separate_type_imports && entry.is_type);
 
-                if entry.import_name.is_all_but_default() {
-                    if let Some(existing) = import_map.get(&key)
-                        && existing
-                            .iter()
-                            .any(|(t, _, _, _)| matches!(t, ImportType::AllButDefault))
-                    {
-                        ctx.diagnostic(no_duplicate_exports_diagnostic(
-                            source,
-                            span,
-                            existing.first().unwrap().1,
-                        ));
-                        continue;
-                    }
-                    if let Some(existing) = side_effect_import_map.get(source) {
-                        ctx.diagnostic(no_duplicate_exports_diagnostic(
-                            source,
-                            span,
-                            *existing.first().unwrap(),
-                        ));
-                        continue;
-                    }
-                    import_map.entry(key).or_default().push((
-                        ImportType::AllButDefault,
-                        span,
-                        ModuleType::Export,
-                        false,
-                    ));
-                    continue;
-                }
                 if let Some(existing) = import_map.get(&key)
-                    && existing
-                        .iter()
-                        .any(|(t, _, _, _)| matches!(t, ImportType::Named | ImportType::SideEffect))
+                    && existing.iter().any(|(t, _, _, _)| {
+                        matches!(t, ImportType::AllButDefault | ImportType::SideEffect)
+                    })
                 {
                     ctx.diagnostic(no_duplicate_exports_diagnostic(
                         source,
@@ -277,12 +249,11 @@ impl Rule for NoDuplicateImports {
                     ));
                     continue;
                 }
-
                 import_map.entry(key).or_default().push((
-                    ImportType::SideEffect,
+                    ImportType::AllButDefault,
                     span,
                     ModuleType::Export,
-                    entry.is_type,
+                    false,
                 ));
             }
 
@@ -311,16 +282,16 @@ impl Rule for NoDuplicateImports {
                 let is_statement_type_export = requested_module.is_type;
                 let key = (source, self.allow_separate_type_imports && is_statement_type_export);
 
-                if let Some(existing) = side_effect_import_map.get(source) {
-                    ctx.diagnostic(no_duplicate_exports_diagnostic(
-                        source,
-                        span,
-                        *existing.first().unwrap(),
-                    ));
-                    continue;
-                }
-
                 if let Some(existing) = import_map.get(&key) {
+                    if existing.iter().any(|(t, _, _, _)| matches!(t, ImportType::SideEffect)) {
+                        ctx.diagnostic(no_duplicate_exports_diagnostic(
+                            source,
+                            span,
+                            existing.first().unwrap().1,
+                        ));
+                        continue;
+                    }
+
                     if entry.import_name == ExportImportName::All {
                         if existing.iter().any(|(t, _, _, _)| {
                             matches!(t, ImportType::Default | ImportType::Namespace)
@@ -370,10 +341,8 @@ impl Rule for NoDuplicateImports {
                             }
                             return true;
                         }
-                        (matches!(
-                            t,
-                            ImportType::Named | ImportType::SideEffect | ImportType::Default
-                        ) && *module_type == ModuleType::Export)
+                        (matches!(t, ImportType::Named | ImportType::Default)
+                            && *module_type == ModuleType::Export)
                             || (matches!(t, ImportType::Default)
                                 && *module_type == ModuleType::Import)
                     }) {
@@ -403,6 +372,10 @@ fn can_merge_imports(
     is_current_statement_type_import: bool,
     is_current_specifier_type: bool,
 ) -> bool {
+    if existing.iter().any(|(t, _, _, _)| matches!(t, ImportType::SideEffect)) {
+        return true;
+    }
+
     // Special case: both are type imports (statement-level)
     // Check if one is default and one is named (cannot be merged per ESLint)
     let all_existing_are_type = existing.iter().all(|(_, _, _, is_stmt_type)| *is_stmt_type);
@@ -702,6 +675,26 @@ fn test() {
             export * as ns from "module";"#,
             Some(serde_json::json!([{ "includeExports": true }])),
         ),
+        (
+            r#"import type { Foo } from "module";
+            import "module";"#,
+            Some(serde_json::json!([{ "allowSeparateTypeImports": true }])),
+        ),
+        (
+            r#"import "module";
+            import type { Foo } from "module";"#,
+            Some(serde_json::json!([{ "allowSeparateTypeImports": true }])),
+        ),
+        (
+            r#"import "os";
+            export type { Os } from "os";"#,
+            Some(serde_json::json!([{ "allowSeparateTypeImports": true, "includeExports": true }])),
+        ),
+        (
+            r#"import "os";
+            export type * from "os";"#,
+            Some(serde_json::json!([{ "allowSeparateTypeImports": true, "includeExports": true }])),
+        ),
     ];
 
     let fail = vec![
@@ -914,6 +907,50 @@ fn test() {
             export { type Bar } from "module";
             export { regular as other } from "module";"#,
             Some(serde_json::json!([{ "allowSeparateTypeImports": true, "includeExports": true }])),
+        ),
+        (
+            r#"import { foo } from "module";
+            import "module";"#,
+            None,
+        ),
+        (
+            r#"import "module";
+            import { foo } from "module";"#,
+            None,
+        ),
+        (
+            r#"import * as ns from "module";
+            import "module";"#,
+            None,
+        ),
+        (
+            r#"import type { Foo } from "module";
+            import "module";"#,
+            None,
+        ),
+        (
+            r#"import type { Foo } from "module";
+            import "module";
+            import "module";"#,
+            Some(serde_json::json!([{ "allowSeparateTypeImports": true }])),
+        ),
+        (
+            r#"import { foo } from "module";
+            import "os";
+            export * from "os";"#,
+            Some(serde_json::json!([{ "includeExports": true }])),
+        ),
+        (
+            r#"import { foo } from "module";
+            import "os";
+            export * as ns from "os";"#,
+            Some(serde_json::json!([{ "includeExports": true }])),
+        ),
+        (
+            r#"import { foo } from "module";
+            import "os";
+            export { bar } from "os";"#,
+            Some(serde_json::json!([{ "includeExports": true }])),
         ),
     ];
 
