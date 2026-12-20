@@ -1,6 +1,6 @@
 use oxc_ast::ast::*;
 use oxc_ecmascript::{
-    constant_evaluation::{ConstantEvaluation, DetermineValueType, ValueType},
+    constant_evaluation::{ConstantEvaluation, ConstantValue, DetermineValueType, ValueType},
     side_effects::MayHaveSideEffects,
 };
 use oxc_span::GetSpan;
@@ -28,6 +28,25 @@ impl<'a> PeepholeOptimizations {
 
         let op = logical_expr.operator;
         debug_assert!(matches!(op, LogicalOperator::And | LogicalOperator::Or));
+
+        // A boolean left operand always produces itself when combined with the
+        // identity Boolean literal on the right: `x && true` or `x || false`.
+        if logical_expr.left.value_type(ctx).is_boolean()
+            && matches!(
+                logical_expr.right.evaluate_value(ctx),
+                Some(ConstantValue::Boolean(value)) if value == op.is_and()
+            )
+            && !logical_expr.right.may_have_side_effects(ctx)
+        {
+            ctx.drop_expression(&logical_expr.right);
+            ctx.replace_expression_with(expr, |e, _ctx| {
+                let Expression::LogicalExpression(e) = e else {
+                    unreachable!();
+                };
+                e.unbox().left
+            });
+            return;
+        }
 
         if let Some(lval) = logical_expr.left.evaluate_value_to_boolean(ctx) {
             // (TRUE || x) => TRUE (also, (3 || x) => 3)

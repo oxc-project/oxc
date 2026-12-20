@@ -582,6 +582,12 @@ fn test_fold_logical_op() {
     fold("x = 3n || x", "x = 3n");
     fold("x = false || 0", "x = 0");
 
+    // A boolean left operand returns itself with the identity value.
+    fold("a = (x === y) && true", "a = x === y");
+    fold("a = (x === y) || false", "a = x === y");
+    fold_same("x = (a === b) && function() {}");
+    fold_same("x = (a === b) || 0");
+
     // unfoldable, because the right-side may be the result
     fold("a = x && true", "a=x && !0");
     fold("a = x && false", "a=x && !1");
