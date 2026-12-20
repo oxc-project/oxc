@@ -51,6 +51,7 @@ use std::mem;
 
 use oxc_allocator::{ReplaceWith, TakeIn};
 use oxc_ast::ast::*;
+use oxc_ast_visit::{Visit, walk};
 use oxc_semantic::{ScopeFlags, ScopeId};
 use oxc_span::{GetSpan, SPAN, Span};
 use oxc_traverse::{Ancestor, BoundIdentifier, MaybeBoundIdentifier, Traverse};
@@ -103,33 +104,27 @@ impl<'a> Traverse<'a, TransformState<'a>> for OptionalChaining<'a> {
 }
 
 impl<'a> OptionalChaining<'a> {
-    /// Is the chain expression being transformed inside a function parameter's default value,
-    /// with no enclosing function body to hoist a temp binding into? Such a position has no
-    /// statement context, so the chain must be wrapped in an arrow IIFE instead.
-    ///
-    /// Walk up the ancestors and stop at the first boundary: a function body (`false` — there is
-    /// a statement context / a function scope to convert) or the formal parameters themselves
-    /// (`true`). The formal-parameters check covers both a direct default (`f(b = c?.d)`, via
-    /// `FormalParameterInitializer`) and a destructured default (`f({ b = c?.d })`, via the
-    /// pattern), so a temp can never be hoisted out of the parameter list. This is robust to
-    /// nested functions/arrows in *earlier* parameters (whose boundaries are not ancestors of
-    /// this node), and the arrow IIFE we emit is itself a function body, so a re-visit of the
-    /// moved chain terminates via the `false` branch.
-    fn is_inside_function_parameter(ctx: &TraverseCtx<'a>) -> bool {
+    fn needs_parameter_scope(expr: &Expression<'a>, ctx: &TraverseCtx<'a>) -> bool {
         for ancestor in ctx.ancestors() {
-            if ancestor.is_function_body()
-                || matches!(
-                    ancestor,
-                    Ancestor::FunctionBody(_) | Ancestor::ArrowFunctionExpressionBody(_)
-                )
-            {
-                return false;
-            }
-            if ancestor.is_formal_parameter()
-                || ancestor.is_formal_parameters()
-                || ancestor.is_formal_parameter_rest()
-            {
-                return true;
+            match ancestor {
+                Ancestor::FormalParametersItems(_) | Ancestor::FormalParametersRest(_) => {
+                    let flags = ctx.scoping().scope_flags(ctx.current_scope_id());
+                    if flags.is_strict_mode() || !flags.contains_direct_eval() {
+                        return true;
+                    }
+
+                    // A wrapper would hide bindings introduced by sloppy direct eval from
+                    // later parameters and the function body. Only check the expression we move.
+                    let mut finder = DirectEvalFinder { found: false };
+                    finder.visit_expression(expr);
+                    return !finder.found;
+                }
+                Ancestor::FunctionBody(_)
+                | Ancestor::ArrowFunctionExpressionBody(_)
+                | Ancestor::BlockStatementBody(_)
+                | Ancestor::StaticBlockBody(_)
+                | Ancestor::ProgramBody(_) => return false,
+                _ => {}
             }
         }
         false
@@ -305,7 +300,7 @@ impl<'a> OptionalChaining<'a> {
 
     /// Transform chain expression
     fn transform_chain_expression(&mut self, expr: &mut Expression<'a>, ctx: &mut TraverseCtx<'a>) {
-        *expr = if Self::is_inside_function_parameter(ctx) {
+        *expr = if Self::needs_parameter_scope(expr, ctx) {
             // To insert the temp binding in the correct scope, we wrap the expression with
             // an arrow function. During the chain expression transformation, the temp binding
             // will be inserted into the arrow function's body.
@@ -330,7 +325,7 @@ impl<'a> OptionalChaining<'a> {
         expr: &mut Expression<'a>,
         ctx: &mut TraverseCtx<'a>,
     ) {
-        *expr = if Self::is_inside_function_parameter(ctx) {
+        *expr = if Self::needs_parameter_scope(expr, ctx) {
             // Same as the above `transform_chain_expression` explanation
             wrap_expression_in_arrow_function_iife(expr.take_in(ctx), ctx)
         } else {
@@ -735,4 +730,28 @@ impl<'a> OptionalChaining<'a> {
             self.set_binding_context(binding.to_maybe_bound_identifier());
         }
     }
+}
+
+struct DirectEvalFinder {
+    found: bool,
+}
+
+impl<'a> Visit<'a> for DirectEvalFinder {
+    fn visit_expression(&mut self, expr: &Expression<'a>) {
+        if !self.found {
+            walk::walk_expression(self, expr);
+        }
+    }
+
+    fn visit_call_expression(&mut self, call: &CallExpression<'a>) {
+        if !call.optional && call.callee.is_specific_id("eval") {
+            self.found = true;
+        } else {
+            walk::walk_call_expression(self, call);
+        }
+    }
+
+    fn visit_function(&mut self, _: &Function<'a>, _: ScopeFlags) {}
+
+    fn visit_arrow_function_expression(&mut self, _: &ArrowFunctionExpression<'a>) {}
 }
