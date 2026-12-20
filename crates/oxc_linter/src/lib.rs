@@ -668,7 +668,8 @@ impl Linter {
         // to be later in the buffer than all other strings in the AST, and the allocator bumps downwards.
         //
         // Copy it via `Source`, which writes `Source::PADDING` zero bytes after it.
-        // `deserializeStr` in JS-side deserializer relies on this.
+        // Nothing relies on that padding here at present, but source text parsed directly
+        // in a fixed-size allocator is always followed by padding, so make this path match.
         // `into_str` cannot fail, because the `Source` was created from a `&str`.
         let new_source_text =
             Source::from_str(original_source_text, SourceType::default(), js_allocator)
@@ -729,14 +730,14 @@ impl Linter {
     /// This is the common code path shared by both `run_external_rules` and
     /// `clone_into_fixed_size_allocator_and_run_external_rules`.
     #[cfg(all(target_pointer_width = "64", target_endian = "little"))]
-    fn convert_and_call_external_linter(
+    fn convert_and_call_external_linter<'a>(
         &self,
         external_rules: &[(ExternalRuleId, ExternalOptionsId, AllowWarnDeny)],
         path: &Path,
         ctx_host: &ContextHost<'_>,
-        program: &mut Program<'_>,
+        program: &mut Program<'a>,
         tokens: &mut [Token],
-        allocator: &Allocator,
+        allocator: &'a Allocator,
         rule_timing_store: Option<&RuleTimingStore>,
     ) {
         // If has BOM, remove it
@@ -796,8 +797,10 @@ impl Linter {
             (0, 0)
         };
 
-        // Convert AST spans to UTF-16
-        span_converter.convert_program(program);
+        // Convert AST spans to UTF-16.
+        // Also copy strings in source text which contain non-ASCII characters into arena,
+        // so all strings in source text are ASCII. JS-side deserializer relies on this.
+        span_converter.convert_program_for_raw_transfer(program, allocator);
 
         // Convert comment spans to UTF-16.
         // Also set the `content` field of each comment to `None` (0).

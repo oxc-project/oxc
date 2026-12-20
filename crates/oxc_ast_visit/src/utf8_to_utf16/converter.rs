@@ -1,8 +1,10 @@
 use std::cmp::min;
 
+use oxc_allocator::{Allocator, CloneIn};
 use oxc_ast::ast::Program;
 use oxc_span::Span;
-use oxc_syntax::module_record::VisitMutModuleRecord;
+use oxc_str::{Ident, JSStr, Str};
+use oxc_syntax::module_record::{NameSpan, VisitMutModuleRecord};
 
 use crate::VisitMut;
 
@@ -29,8 +31,12 @@ use super::Translation;
 /// but then the stretch of source text containing that offset becomes the current range,
 /// and the next run of offsets which are before the end of that range will all hit the fast path again.
 ///
+/// A converter created by [`Utf8ToUtf16::raw_transfer_converter`] also copies some strings
+/// into the arena.
+///
 /// [`convert_offset`]: Self::convert_offset
-pub struct Utf8ToUtf16Converter<'t> {
+/// [`Utf8ToUtf16::raw_transfer_converter`]: super::Utf8ToUtf16::raw_transfer_converter
+pub struct Utf8ToUtf16Converter<'t, 'a> {
     /// Translation table
     translations: &'t [Translation],
     /// UTF-8 offset of start of current range
@@ -46,6 +52,8 @@ pub struct Utf8ToUtf16Converter<'t> {
     range_start_utf16: u32,
     /// Index of current `Translation`
     index: u32,
+    /// `Some` if this converter copies strings into the arena
+    str_copier: Option<StrCopier<'a>>,
     /// Previous UTF-8 offset which [`Utf8ToUtf16Converter::convert_offset`] was called with.
     /// Only used in conformance tests.
     #[cfg(feature = "conformance")]
@@ -56,13 +64,38 @@ pub struct Utf8ToUtf16Converter<'t> {
     ascending_order: bool,
 }
 
-impl<'t> Utf8ToUtf16Converter<'t> {
+/// Copier of strings into the arena, for raw transfer.
+///
+/// Raw transfer's JS-side deserializer slices strings which are in the source text
+/// from a Latin-1 copy of the source text, which is only correct for strings which are all ASCII.
+/// So a converter with a [`StrCopier`] copies each string in the AST which is in the source text,
+/// and contains non-ASCII characters, into the arena, and points the AST at the copy.
+/// Afterwards, every string in the source text is ASCII.
+///
+/// A converter can tell if a string contains non-ASCII characters from its translation table,
+/// without reading the string's bytes.
+#[derive(Clone, Copy)]
+pub(super) struct StrCopier<'a> {
+    /// Allocator to copy strings into.
+    pub allocator: &'a Allocator,
+    /// Address of UTF-8 offset 0.
+    /// Start of source text, minus the length of any prefix which was trimmed off it.
+    pub source_start_addr: usize,
+    /// UTF-8 offset of end of source text.
+    pub source_end_offset: usize,
+}
+
+impl<'t, 'a> Utf8ToUtf16Converter<'t, 'a> {
     /// Create new [`Utf8ToUtf16Converter`].
     ///
     /// # SAFETY
     /// `translations` must contain at least 2 entries.
     #[cfg_attr(not(feature = "conformance"), expect(unused_variables))]
-    pub(super) unsafe fn new(translations: &'t [Translation], ascending_order: bool) -> Self {
+    pub(super) unsafe fn new(
+        translations: &'t [Translation],
+        ascending_order: bool,
+        str_copier: Option<StrCopier<'a>>,
+    ) -> Self {
         debug_assert!(translations.len() >= 2);
 
         // SAFETY: Caller guarantees `translations` contains at least 2 entries
@@ -74,6 +107,7 @@ impl<'t> Utf8ToUtf16Converter<'t> {
             range_start_utf16: 0,
             range_len_utf8,
             index: 0,
+            str_copier,
             #[cfg(feature = "conformance")]
             previous_offset_utf8: 0,
             #[cfg(feature = "conformance")]
@@ -284,8 +318,13 @@ impl<'t> Utf8ToUtf16Converter<'t> {
     }
 
     /// Convert all spans in AST to UTF-16.
+    ///
+    /// If this converter was created by [`Utf8ToUtf16::raw_transfer_converter`],
+    /// also copies strings in source text which contain non-ASCII characters into the arena.
+    ///
+    /// [`Utf8ToUtf16::raw_transfer_converter`]: super::Utf8ToUtf16::raw_transfer_converter
     #[inline] // Because it just delegates
-    pub fn convert_program(&mut self, program: &mut Program<'_>) {
+    pub fn convert_program(&mut self, program: &mut Program<'a>) {
         self.visit_program(program);
     }
 
@@ -293,6 +332,88 @@ impl<'t> Utf8ToUtf16Converter<'t> {
     pub fn convert_span(&mut self, span: &mut Span) {
         self.convert_offset(&mut span.start);
         self.convert_offset(&mut span.end);
+    }
+
+    /// Returns `true` if this converter copies strings into the arena (see [`StrCopier`]).
+    #[inline]
+    pub(crate) fn copies_strs(&self) -> bool {
+        self.str_copier.is_some()
+    }
+
+    /// Copy [`Ident`] into the arena, if this converter copies strings (see [`StrCopier`]),
+    /// and `ident` is in source text and contains non-ASCII characters.
+    #[inline]
+    pub(crate) fn convert_ident(&self, ident: &mut Ident<'a>) {
+        self.copy_str_if_non_ascii(ident.as_str().as_bytes(), ident);
+    }
+
+    /// Copy [`Str`] into the arena, if this converter copies strings (see [`StrCopier`]),
+    /// and `s` is in source text and contains non-ASCII characters.
+    #[inline]
+    pub(crate) fn convert_str(&self, s: &mut Str<'a>) {
+        self.copy_str_if_non_ascii(s.as_str().as_bytes(), s);
+    }
+
+    /// Copy [`JSStr`] into the arena, if this converter copies strings (see [`StrCopier`]),
+    /// and `s` is in source text and contains non-ASCII characters.
+    #[inline]
+    pub(crate) fn convert_js_str(&self, s: &mut JSStr<'a>) {
+        self.copy_str_if_non_ascii(s.as_bytes(), s);
+    }
+
+    /// Copy string `s` into the arena, if this converter copies strings (see [`StrCopier`]),
+    /// and `s` is in source text and contains non-ASCII characters.
+    ///
+    /// `bytes` are the bytes of `s`. They're a separate parameter because [`Ident`], [`Str`]
+    /// and [`JSStr`] have no common trait which provides their bytes.
+    ///
+    /// The string must be converted while the current range contains its start.
+    /// Callers convert a node's strings after converting its `start` offset,
+    /// and before converting any later offset.
+    /// Every string starts at its node's `start`, or after only ASCII characters (e.g. a quote).
+    //
+    // `#[inline(always)]` because this function is small and on a hot path
+    #[expect(clippy::inline_always)]
+    #[inline(always)]
+    fn copy_str_if_non_ascii<S: CloneIn<'a, Cloned = S>>(&self, bytes: &[u8], s: &mut S) {
+        let Some(str_copier) = &self.str_copier else { return };
+
+        // Strings in the arena are before source text, so `start` wraps around to a large number
+        let start = bytes.as_ptr().addr().wrapping_sub(str_copier.source_start_addr);
+        if start >= str_copier.source_end_offset {
+            return;
+        }
+
+        // An empty string contains no non-ASCII characters.
+        // Empty strings may not be at their node's position. Parser creates empty strings
+        // at start of source text, so the current range may not contain them.
+        if bytes.is_empty() {
+            return;
+        }
+
+        // `start` is in source text, and a string which starts in source text ends in source text.
+        // UTF-8 offsets in source text are less than `u32::MAX`, because length of source text
+        // is bounded by `MAX_LEN` (defined in `oxc_parser`). So `start` and `end` cannot truncate.
+        #[expect(clippy::cast_possible_truncation)]
+        let (start, end) = (start as u32, (start + bytes.len()) as u32);
+
+        debug_assert!(
+            start.wrapping_sub(self.range_start_utf8) < self.range_len_utf8,
+            "String at UTF-8 offset {start} is not in current range"
+        );
+
+        // Current range starts at end of a non-ASCII character, and ends at end of the next one.
+        // A string which starts in it, and ends before its end, contains no non-ASCII characters.
+        // A string which starts in it, but doesn't end before its end, contains the non-ASCII
+        // character which ends at end of the range.
+        //
+        // Checking `start` as well as `end` means that, if the string doesn't start in current
+        // range, the result is still correct, but an ASCII string may be copied unnecessarily.
+        if start >= self.range_start_utf8 && end - self.range_start_utf8 < self.range_len_utf8 {
+            return;
+        }
+
+        *s = s.clone_in(str_copier.allocator);
     }
 
     /// Convert a single UTF-16 offset back to UTF-8.
@@ -325,7 +446,15 @@ impl<'t> Utf8ToUtf16Converter<'t> {
     }
 }
 
-impl VisitMutModuleRecord for Utf8ToUtf16Converter<'_> {
+impl<'a> VisitMutModuleRecord<'a> for Utf8ToUtf16Converter<'_, 'a> {
+    fn visit_name_span(&mut self, name_span: &mut NameSpan<'a>) {
+        // Convert `name` in between converting `start` and `end` of `span`,
+        // so current range contains start of `name` (see `copy_str_if_non_ascii`)
+        self.convert_offset(&mut name_span.span.start);
+        self.convert_str(&mut name_span.name);
+        self.convert_offset(&mut name_span.span.end);
+    }
+
     fn visit_span(&mut self, span: &mut Span) {
         self.convert_span(span);
     }

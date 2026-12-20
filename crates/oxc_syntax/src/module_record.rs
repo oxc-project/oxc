@@ -468,8 +468,8 @@ pub struct DynamicImport {
     pub module_request: Span,
 }
 
-pub trait VisitMutModuleRecord {
-    fn visit_module_record(&mut self, module_record: &mut ModuleRecord) {
+pub trait VisitMutModuleRecord<'a> {
+    fn visit_module_record(&mut self, module_record: &mut ModuleRecord<'a>) {
         module_record.requested_modules.values_mut().for_each(|e| {
             e.iter_mut().for_each(|e| self.visit_requested_module(e));
         });
@@ -486,14 +486,14 @@ pub trait VisitMutModuleRecord {
         self.visit_span(&mut requested_module.statement_span);
     }
 
-    fn visit_import_entry(&mut self, import_entry: &mut ImportEntry) {
+    fn visit_import_entry(&mut self, import_entry: &mut ImportEntry<'a>) {
         self.visit_span(&mut import_entry.statement_span);
         self.visit_name_span(&mut import_entry.module_request);
         self.visit_name_span(&mut import_entry.local_name);
         self.visit_import_import_name(&mut import_entry.import_name);
     }
 
-    fn visit_import_import_name(&mut self, import_import_name: &mut ImportImportName) {
+    fn visit_import_import_name(&mut self, import_import_name: &mut ImportImportName<'a>) {
         match import_import_name {
             ImportImportName::Name(name_span) => self.visit_name_span(name_span),
             ImportImportName::NamespaceObject => {}
@@ -503,7 +503,7 @@ pub trait VisitMutModuleRecord {
         }
     }
 
-    fn visit_export_entry(&mut self, export_entry: &mut ExportEntry) {
+    fn visit_export_entry(&mut self, export_entry: &mut ExportEntry<'a>) {
         self.visit_span(&mut export_entry.statement_span);
         self.visit_span(&mut export_entry.span);
         if let Some(module_request) = &mut export_entry.module_request {
@@ -514,7 +514,7 @@ pub trait VisitMutModuleRecord {
         self.visit_export_local_name(&mut export_entry.local_name);
     }
 
-    fn visit_export_import_name(&mut self, export_import_name: &mut ExportImportName) {
+    fn visit_export_import_name(&mut self, export_import_name: &mut ExportImportName<'a>) {
         match export_import_name {
             ExportImportName::Name(name_span) => self.visit_name_span(name_span),
             ExportImportName::Source(span) => self.visit_span(span),
@@ -522,7 +522,7 @@ pub trait VisitMutModuleRecord {
         }
     }
 
-    fn visit_export_export_name(&mut self, export_export_name: &mut ExportExportName) {
+    fn visit_export_export_name(&mut self, export_export_name: &mut ExportExportName<'a>) {
         match export_export_name {
             ExportExportName::Name(name_span) => self.visit_name_span(name_span),
             ExportExportName::Default(span) => self.visit_span(span),
@@ -530,7 +530,7 @@ pub trait VisitMutModuleRecord {
         }
     }
 
-    fn visit_export_local_name(&mut self, export_local_name: &mut ExportLocalName) {
+    fn visit_export_local_name(&mut self, export_local_name: &mut ExportLocalName<'a>) {
         match export_local_name {
             ExportLocalName::Name(name_span) | ExportLocalName::Default(name_span) => {
                 self.visit_name_span(name_span);
@@ -544,7 +544,7 @@ pub trait VisitMutModuleRecord {
         self.visit_span(&mut dynamic_import.span);
     }
 
-    fn visit_name_span(&mut self, name_span: &mut NameSpan) {
+    fn visit_name_span(&mut self, name_span: &mut NameSpan<'a>) {
         self.visit_span(&mut name_span.span);
     }
 

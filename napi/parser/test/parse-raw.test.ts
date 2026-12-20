@@ -242,6 +242,27 @@ describe.concurrent("edge cases", () => {
     "#!/usr/bin/env node\nlet x;\n// foo",
     // Only 3-byte UTF-8 characters, which puts source text as close to end of buffer as it can get
     "日本語",
+    // Strings containing non-ASCII characters, which Rust side copies out of source text.
+    // Includes nodes which the UTF-16 span converter doesn't visit, because they have same span
+    // as another node (shorthand properties, and import / export specifiers without `as`).
+    "let café = 'été'; ñ: for (;;) break ñ; /ü+/u; `ö${café}ç`;",
+    "({ café, été: café }); const { ñ, ü = 1 } = x;",
+    'import ü, { café, "été" as e } from "./ñ.js"; export { café, e as "ö" }; export * as ç from "./ç.js";',
+    'export { "café" } from "x"; export { été } from "y";',
+    '"use café"; class C { #été = 1; m() { this.#été; } }',
+    '<café été="ü">ñ</café>;',
+    "#!/usr/bin/env café\nlet ü;",
+    "interface I { [café: string]: number }",
+    // Imports of same module. Every `StaticImport` for a module takes its `moduleRequest` string
+    // from the first statement which requests that module. A non-ASCII character between them
+    // means that string is outside the UTF-16 span converter's current range.
+    'import a from "m"; "é"; import b from "m";',
+    'export * from "m"; "é"; import b from "m";',
+    'import "m"; "é"; import "m";',
+    'import a from "ñ"; "é"; import b from "ñ";',
+    'import a from "\\u00f1"; "é"; import b from "ñ";',
+    // Syntax error which parser recovers from. `local` has same span as `imported` string.
+    'import { "café" } from "x";',
   ])("%s", (sourceText) => {
     // oxlint-disable-next-line jest/expect-expect
     it("JS", () => runCaseInWorker(TEST_TYPE_INLINE_FIXTURE, { filename: "dummy.js", sourceText }));

@@ -28,8 +28,6 @@ const STATE = {
   sourceText: null,
   sourceTextLatin: null,
   sourceStartPos: 0,
-  firstNonAsciiPos: 0,
-  lastNonAsciiCharEndPos: 0,
 };
 var parent = null;
 
@@ -54,15 +52,6 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
     STATE.float64 = buffer.float64;
     STATE.sourceText = sourceText;
     STATE.sourceStartPos = sourceStartPos;
-    // Get positions of first non-ASCII byte, and end of last non-ASCII character, in source region.
-    // Rust side writes their offsets relative to start of source text into `RawTransferMetadata`.
-    // If source text is all ASCII, they're the end and the start of source text respectively.
-    // Source text is after all other strings in the buffer, so strings which start at or after
-    // `lastNonAsciiCharEndPos` are within source text, and all ASCII.
-    // Strings within source text which end at or before `firstNonAsciiPos` are also all ASCII.
-    // These strings can be sliced from `sourceTextLatin`.
-    STATE.firstNonAsciiPos = sourceStartPos + int32[536870893];
-    STATE.lastNonAsciiCharEndPos = sourceStartPos + int32[536870894];
     STATE.sourceTextLatin =
       sourceText.length === sourceByteLen
         ? sourceText
@@ -311,12 +300,11 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         end: int32[pos32 + 1],
         parent,
       },
-      nameStrPos = int32[pos32 + 4],
-      nameStrLen = int32[pos32 + 6];
+      nameStrOffset = (int32[pos32 + 4] - STATE.sourceStartPos) | 0;
     node.name =
-      nameStrPos >= STATE.lastNonAsciiCharEndPos
-        ? STATE.sourceTextLatin.substr(nameStrPos - STATE.sourceStartPos, nameStrLen)
-        : deserializeStrSlow(nameStrPos, nameStrLen);
+      nameStrOffset >= 0
+        ? STATE.sourceTextLatin.substr(nameStrOffset, int32[pos32 + 6])
+        : deserializeStrSlow(pos + 16);
     return node;
   },
   deserializeIdentifierReference = (pos) => {
@@ -329,12 +317,11 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         end: int32[pos32 + 1],
         parent,
       },
-      nameStrPos = int32[pos32 + 4],
-      nameStrLen = int32[pos32 + 6];
+      nameStrOffset = (int32[pos32 + 4] - STATE.sourceStartPos) | 0;
     node.name =
-      nameStrPos >= STATE.lastNonAsciiCharEndPos
-        ? STATE.sourceTextLatin.substr(nameStrPos - STATE.sourceStartPos, nameStrLen)
-        : deserializeStrSlow(nameStrPos, nameStrLen);
+      nameStrOffset >= 0
+        ? STATE.sourceTextLatin.substr(nameStrOffset, int32[pos32 + 6])
+        : deserializeStrSlow(pos + 16);
     return node;
   },
   deserializeBindingIdentifier = (pos) => {
@@ -347,12 +334,11 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         end: int32[pos32 + 1],
         parent,
       },
-      nameStrPos = int32[pos32 + 4],
-      nameStrLen = int32[pos32 + 6];
+      nameStrOffset = (int32[pos32 + 4] - STATE.sourceStartPos) | 0;
     node.name =
-      nameStrPos >= STATE.lastNonAsciiCharEndPos
-        ? STATE.sourceTextLatin.substr(nameStrPos - STATE.sourceStartPos, nameStrLen)
-        : deserializeStrSlow(nameStrPos, nameStrLen);
+      nameStrOffset >= 0
+        ? STATE.sourceTextLatin.substr(nameStrOffset, int32[pos32 + 6])
+        : deserializeStrSlow(pos + 16);
     return node;
   },
   deserializeLabelIdentifier = (pos) => {
@@ -365,12 +351,11 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         end: int32[pos32 + 1],
         parent,
       },
-      nameStrPos = int32[pos32 + 4],
-      nameStrLen = int32[pos32 + 6];
+      nameStrOffset = (int32[pos32 + 4] - STATE.sourceStartPos) | 0;
     node.name =
-      nameStrPos >= STATE.lastNonAsciiCharEndPos
-        ? STATE.sourceTextLatin.substr(nameStrPos - STATE.sourceStartPos, nameStrLen)
-        : deserializeStrSlow(nameStrPos, nameStrLen);
+      nameStrOffset >= 0
+        ? STATE.sourceTextLatin.substr(nameStrOffset, int32[pos32 + 6])
+        : deserializeStrSlow(pos + 16);
     return node;
   },
   deserializeThisExpression = (pos) => {
@@ -727,12 +712,11 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         raw: null,
         cooked: null,
       },
-      rawStrPos = int32[pos32],
-      rawStrLen = int32[pos32 + 2];
+      rawStrOffset = (int32[pos32] - STATE.sourceStartPos) | 0;
     node.raw =
-      rawStrPos >= STATE.lastNonAsciiCharEndPos
-        ? STATE.sourceTextLatin.substr(rawStrPos - STATE.sourceStartPos, rawStrLen)
-        : deserializeStrSlow(rawStrPos, rawStrLen);
+      rawStrOffset >= 0
+        ? STATE.sourceTextLatin.substr(rawStrOffset, int32[pos32 + 2])
+        : deserializeStrSlow(pos);
     node.cooked = deserializeOptionJSStr(pos + 16);
     return node;
   },
@@ -1568,13 +1552,12 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         end: int32[pos32 + 1],
         parent,
       }),
-      directiveStrPos = int32[pos32 + 16],
-      directiveStrLen = int32[pos32 + 18];
+      directiveStrOffset = (int32[pos32 + 16] - STATE.sourceStartPos) | 0;
     node.expression = deserializeStringLiteral(pos + 16);
     node.directive =
-      directiveStrPos >= STATE.lastNonAsciiCharEndPos
-        ? STATE.sourceTextLatin.substr(directiveStrPos - STATE.sourceStartPos, directiveStrLen)
-        : deserializeStrSlow(directiveStrPos, directiveStrLen);
+      directiveStrOffset >= 0
+        ? STATE.sourceTextLatin.substr(directiveStrOffset, int32[pos32 + 18])
+        : deserializeStrSlow(pos + 64);
     parent = previousParent;
     return node;
   },
@@ -1588,12 +1571,11 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         end: int32[pos32 + 1],
         parent,
       },
-      valueStrPos = int32[pos32 + 4],
-      valueStrLen = int32[pos32 + 6];
+      valueStrOffset = (int32[pos32 + 4] - STATE.sourceStartPos) | 0;
     node.value =
-      valueStrPos >= STATE.lastNonAsciiCharEndPos
-        ? STATE.sourceTextLatin.substr(valueStrPos - STATE.sourceStartPos, valueStrLen)
-        : deserializeStrSlow(valueStrPos, valueStrLen);
+      valueStrOffset >= 0
+        ? STATE.sourceTextLatin.substr(valueStrOffset, int32[pos32 + 6])
+        : deserializeStrSlow(pos + 16);
     return node;
   },
   deserializeBlockStatement = (pos) => {
@@ -2554,12 +2536,11 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         end: int32[pos32 + 1],
         parent,
       },
-      nameStrPos = int32[pos32 + 4],
-      nameStrLen = int32[pos32 + 6];
+      nameStrOffset = (int32[pos32 + 4] - STATE.sourceStartPos) | 0;
     node.name =
-      nameStrPos >= STATE.lastNonAsciiCharEndPos
-        ? STATE.sourceTextLatin.substr(nameStrPos - STATE.sourceStartPos, nameStrLen)
-        : deserializeStrSlow(nameStrPos, nameStrLen);
+      nameStrOffset >= 0
+        ? STATE.sourceTextLatin.substr(nameStrOffset, int32[pos32 + 6])
+        : deserializeStrSlow(pos + 16);
     return node;
   },
   deserializeStaticBlock = (pos) => {
@@ -3029,12 +3010,11 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         end,
         parent,
       },
-      valueStrPos = int32[pos32 + 4],
-      valueStrLen = int32[pos32 + 6];
+      valueStrOffset = (int32[pos32 + 4] - STATE.sourceStartPos) | 0;
     node.value =
-      valueStrPos >= STATE.lastNonAsciiCharEndPos
-        ? STATE.sourceTextLatin.substr(valueStrPos - STATE.sourceStartPos, valueStrLen)
-        : deserializeJSStrSlow(pos + 16, valueStrPos, valueStrLen);
+      valueStrOffset >= 0
+        ? STATE.sourceTextLatin.substr(valueStrOffset, int32[pos32 + 6])
+        : deserializeJSStrSlow(pos + 16);
     node.raw = int32[pos32 + 8] === 0 ? null : STATE.sourceText.slice(start, end);
     return node;
   },
@@ -3087,12 +3067,11 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         pattern: null,
         flags,
       },
-      patternStrPos = int32[pos32],
-      patternStrLen = int32[pos32 + 2];
+      patternStrOffset = (int32[pos32] - STATE.sourceStartPos) | 0;
     node.pattern =
-      patternStrPos >= STATE.lastNonAsciiCharEndPos
-        ? STATE.sourceTextLatin.substr(patternStrPos - STATE.sourceStartPos, patternStrLen)
-        : deserializeStrSlow(patternStrPos, patternStrLen);
+      patternStrOffset >= 0
+        ? STATE.sourceTextLatin.substr(patternStrOffset, int32[pos32 + 2])
+        : deserializeStrSlow(pos);
     return node;
   },
   deserializeRegExpFlags = (pos) => {
@@ -3500,12 +3479,11 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         end: int32[pos32 + 1],
         parent,
       },
-      nameStrPos = int32[pos32 + 4],
-      nameStrLen = int32[pos32 + 6];
+      nameStrOffset = (int32[pos32 + 4] - STATE.sourceStartPos) | 0;
     node.name =
-      nameStrPos >= STATE.lastNonAsciiCharEndPos
-        ? STATE.sourceTextLatin.substr(nameStrPos - STATE.sourceStartPos, nameStrLen)
-        : deserializeStrSlow(nameStrPos, nameStrLen);
+      nameStrOffset >= 0
+        ? STATE.sourceTextLatin.substr(nameStrOffset, int32[pos32 + 6])
+        : deserializeStrSlow(pos + 16);
     return node;
   },
   deserializeJSXChild = (pos) => {
@@ -3553,12 +3531,11 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         end,
         parent,
       },
-      valueStrPos = int32[pos32 + 4],
-      valueStrLen = int32[pos32 + 6];
+      valueStrOffset = (int32[pos32 + 4] - STATE.sourceStartPos) | 0;
     node.value =
-      valueStrPos >= STATE.lastNonAsciiCharEndPos
-        ? STATE.sourceTextLatin.substr(valueStrPos - STATE.sourceStartPos, valueStrLen)
-        : deserializeStrSlow(valueStrPos, valueStrLen);
+      valueStrOffset >= 0
+        ? STATE.sourceTextLatin.substr(valueStrOffset, int32[pos32 + 6])
+        : deserializeStrSlow(pos + 16);
     node.raw = int32[pos32 + 8] === 0 ? null : STATE.sourceText.slice(start, end);
     return node;
   },
@@ -4478,12 +4455,11 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         end: int32[pos32 + 1],
         parent,
       }),
-      nameStrPos = int32[pos32 + 4],
-      nameStrLen = int32[pos32 + 6];
+      nameStrOffset = (int32[pos32 + 4] - STATE.sourceStartPos) | 0;
     node.name =
-      nameStrPos >= STATE.lastNonAsciiCharEndPos
-        ? STATE.sourceTextLatin.substr(nameStrPos - STATE.sourceStartPos, nameStrLen)
-        : deserializeStrSlow(nameStrPos, nameStrLen);
+      nameStrOffset >= 0
+        ? STATE.sourceTextLatin.substr(nameStrOffset, int32[pos32 + 6])
+        : deserializeStrSlow(pos + 16);
     node.typeAnnotation = deserializeTSTypeAnnotation(int32[pos32 + 8]);
     parent = previousParent;
     return node;
@@ -5167,12 +5143,11 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         start: int32[pos32],
         end: int32[pos32 + 1],
       },
-      valueStrPos = int32[pos32 + 2],
-      valueStrLen = int32[pos32 + 4];
+      valueStrOffset = (int32[pos32 + 2] - STATE.sourceStartPos) | 0;
     node.value =
-      valueStrPos >= STATE.lastNonAsciiCharEndPos
-        ? STATE.sourceTextLatin.substr(valueStrPos - STATE.sourceStartPos, valueStrLen)
-        : deserializeStrSlow(valueStrPos, valueStrLen);
+      valueStrOffset >= 0
+        ? STATE.sourceTextLatin.substr(valueStrOffset, int32[pos32 + 4])
+        : deserializeStrSlow(pos + 8);
     return node;
   },
   deserializeImportEntry = (pos) => {
@@ -5362,7 +5337,7 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
     };
   },
   deserializeError = (pos) => {
-    var { int32, lastNonAsciiCharEndPos, sourceTextLatin, sourceStartPos } = STATE,
+    var { int32, sourceStartPos, sourceTextLatin } = STATE,
       pos32 = pos >> 2,
       labels = deserializeVecErrorLabel(pos + 16),
       code = deserializeOptionBoxErrorCode(pos + 72),
@@ -5374,19 +5349,17 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         codeframe: null,
         code,
       },
-      messageStrPos = int32[pos32],
-      messageStrLen = int32[pos32 + 2],
-      codeframeStrPos = int32[pos32 + 14],
-      codeframeStrLen = int32[pos32 + 16];
+      messageStrOffset = (int32[pos32] - sourceStartPos) | 0,
+      codeframeStrOffset = (int32[pos32 + 14] - sourceStartPos) | 0;
     node.message =
-      messageStrPos >= lastNonAsciiCharEndPos
-        ? sourceTextLatin.substr(messageStrPos - sourceStartPos, messageStrLen)
-        : deserializeStrSlow(messageStrPos, messageStrLen);
+      messageStrOffset >= 0
+        ? sourceTextLatin.substr(messageStrOffset, int32[pos32 + 2])
+        : deserializeStrSlow(pos);
     node.helpMessage = deserializeOptionStr(pos + 40);
     node.codeframe =
-      codeframeStrPos >= lastNonAsciiCharEndPos
-        ? sourceTextLatin.substr(codeframeStrPos - sourceStartPos, codeframeStrLen)
-        : deserializeStrSlow(codeframeStrPos, codeframeStrLen);
+      codeframeStrOffset >= 0
+        ? sourceTextLatin.substr(codeframeStrOffset, int32[pos32 + 16])
+        : deserializeStrSlow(pos + 56);
     return node;
   },
   deserializeErrorCode = (pos) => {
@@ -5444,101 +5417,42 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
       end: int32[pos32 + 1],
     };
   },
-  deserializeStrSlow = (pos, len) => {
-    var { sourceTextLatin } = STATE,
-      { sourceStartPos } = STATE,
-      end = pos + len,
-      // String which is within source text and ends at or before first non-ASCII character in source text
-      // is all ASCII. So slice it from `sourceTextLatin`.
+  deserializeStrSlow = (pos) => {
+    var { int32, uint8 } = STATE,
+      pos32 = pos >> 2,
+      len = int32[pos32 + 2];
+    pos = int32[pos32];
+    if (len <= 64) {
+      // Use `fromCharCode.apply` with a temp array of correct length.
+      // Copy bytes into temp array, and combine them with `|` to check for non-ASCII bytes
+      // once at the end. If any byte is non-ASCII, use `utf8Slice`.
       //
-      // Note: Tried reducing this check to a single branch by making the comparison the equivalent of this Rust:
-      // `end.wrapping_sub(sourceStartPos) <= firstNonAsciiOffset`.
+      // This loop is byte-by-byte, because strings outside source text contain arbitrary AST data
+      // or uninitialized bytes before/after them, so checking several bytes at a time would often
+      // produce false positives.
       //
-      // The JS versions tried were:
-      // - `((end - sourceStartPos) >>> 0) <= firstNonAsciiOffset`
-      // - `((end - sourceStartPos) & 0x7FFF_FFFF) <= firstNonAsciiOffset`
-      // But it turned out that these are both slower by 5-10% on files which are all ASCII.
-      //
-      // `>>>` is slower as V8 can't assume result fits in an SMI (which is a 32-bit *signed* integer),
-      // as result could be greater or equal to `2 ** 31`. So it converts both the comparison's operands to `float64`s
-      // and does float compare (which is slower than integer compare).
-      //
-      // `& 0x7FFF_FFFF` is slower as it has a longer chain of data dependencies than the 2 independent
-      // branch comparisons.
-      //
-      // Both branches are very predictable, so 2 branches wins.
-      isInSourceRegion = pos >= sourceStartPos;
-    if (isInSourceRegion && end <= STATE.firstNonAsciiPos)
-      return sourceTextLatin.substr(pos - sourceStartPos, len);
-    if (len === 0) return "";
-    // Use `utf8Slice` for strings longer than 64 bytes
-    if (len > 64) return utf8Slice.call(STATE.uint8, pos, end);
-    // If string is in source region, use slice of `sourceTextLatin` if all ASCII
-    var bits = 0;
-    if (isInSourceRegion) {
-      // Check if all bytes are ASCII, use `utf8Slice` if not.
-      //
-      // Check 16 bytes at a time. Read blocks of 4 `int32`s, starting with the aligned `int32`
-      // which contains the first byte of the string. The blocks can include up to 3 bytes before
-      // the string, and up to 15 bytes after it, so a non-ASCII byte just outside the string
-      // produces a false positive. Non-ASCII characters are rare, and a false positive only causes
-      // an unnecessary call to `utf8Slice`, not an incorrect result. So checking 16 bytes at a time
-      // is a net win, despite occasional false positives.
-      //
-      // The reads stay within the source text, and memory just before and after it which has been
-      // written to, so they can't touch uncommitted memory:
-      //
-      // - Start of source text is aligned on 64 (`SOURCE_ALIGNMENT`), or source text is a section
-      //   of a larger source text whose start is (e.g. source text after a BOM, or a `<script>`
-      //   section of a Vue file). So the bytes before the start of the source text, back to
-      //   a multiple of 4, are part of the larger source text.
-      //
-      // - The source text (or the larger source text containing it) is followed by 64 bytes
-      //   of zero padding (`SOURCE_PADDING`). So the 15 bytes after the end of the source text
-      //   are part of the larger source text, or of the padding. Zero padding can't produce
-      //   a false positive.
-      //
-      // Combine the `int32`s with `|`, and check for non-ASCII bytes once at the end.
-      // That's cheaper than checking each block, and non-ASCII strings are rare,
-      // so exiting the loop early would rarely gain anything.
-      //
-      // `len` is not 0 (checked above), so string covers at least 1 `int32`.
-      var { int32 } = STATE,
-        endPos32 = (end + 3) >> 2,
-        pos32 = pos >> 2;
-      do bits |= int32[pos32] | int32[pos32 + 1] | int32[pos32 + 2] | int32[pos32 + 3];
-      while ((pos32 += 4) < endPos32);
-      if (bits & 0x80808080) return utf8Slice.call(STATE.uint8, pos, end);
-      // String is all ASCII, so slice from `sourceTextLatin`
-      return sourceTextLatin.substr(pos - sourceStartPos, len);
+      // Empty strings in the AST are in source text, so they take the fast path, and don't get here.
+      // An empty string created after parsing (e.g. in an error) can. For it, the loop doesn't run,
+      // and `fromCharCode.apply` is called with an empty array, which returns an empty string.
+      // So this can't read bytes outside of the committed region of the buffer.
+      var arr = stringDecodeArrays[len],
+        bits = 0,
+        i = 0;
+      for (; i < len; i++) bits |= arr[i] = uint8[(pos + i) | 0];
+      // If all ASCII, call `fromCharCode` with temp array
+      if (bits < 128) return fromCharCode.apply(null, arr);
     }
-    // String is not in source region - use `fromCharCode.apply` with a temp array of correct length.
-    // Copy bytes into temp array, and combine them with `|` to check for non-ASCII bytes once at the end.
-    // If any byte is non-ASCII, use `utf8Slice`.
-    //
-    // This loop is byte-by-byte, because strings outside source text contain arbitrary AST data
-    // or uninitialized bytes before/after them, so false positives are far more likely.
-    //
-    // `len` is not 0 (checked above), so string has at least 1 byte.
-    var { uint8 } = STATE,
-      arr = stringDecodeArrays[len],
-      i = 0;
-    do bits |= arr[i] = uint8[pos + i];
-    while (++i < len);
-    if (bits >= 128) return utf8Slice.call(uint8, pos, end);
-    // Call `fromCharCode` with temp array
-    return fromCharCode.apply(null, arr);
+    // Fall back to `utf8Slice` for strings longer than 64 bytes, or containing non-ASCII bytes
+    return utf8Slice.call(uint8, pos, (pos + len) | 0);
   },
   deserializeStr = (pos) => {
     var { int32 } = STATE,
       pos32 = pos >> 2,
-      len = int32[pos32 + 2];
-    pos = int32[pos32];
-    // String which starts at or after end of last non-ASCII character in source text
-    // is within source text, and all ASCII. So slice it from `sourceTextLatin`.
-    if (pos >= STATE.lastNonAsciiCharEndPos)
-      return STATE.sourceTextLatin.substr(pos - STATE.sourceStartPos, len);
-    return deserializeStrSlow(pos, len);
+      offset = (int32[pos32] - STATE.sourceStartPos) | 0;
+    // String which starts at or after start of source text is within source text, and all ASCII.
+    // So slice it from `sourceTextLatin`.
+    if (offset >= 0) return STATE.sourceTextLatin.substr(offset, int32[pos32 + 2]);
+    return deserializeStrSlow(pos);
   },
   deserializeVecComment = (pos) => {
     var { int32 } = STATE,
@@ -5644,9 +5558,9 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
       pos32 = pos >> 2;
     return int32[pos32] === 0 ? null : deserializeTSTypeParameterInstantiation(int32[pos32]);
   },
-  deserializeJSStrSlow = (pos, strPos, strLen) => {
+  deserializeJSStrSlow = (pos) => {
     var { uint8 } = STATE;
-    if (uint8[pos + 12] === 0) return deserializeStrSlow(strPos, strLen);
+    if (uint8[pos + 12] === 0) return deserializeStrSlow(pos);
     var { int32 } = STATE,
       pos32 = pos >> 2,
       len = int32[pos32 + 2];
@@ -5674,13 +5588,11 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
   deserializeJSStr = (pos) => {
     var { int32 } = STATE,
       pos32 = pos >> 2,
-      strPos = int32[pos32],
-      len = int32[pos32 + 2];
-    // String which starts at or after end of last non-ASCII character in source text
-    // is within source text, and all ASCII. So slice it from `sourceTextLatin`.
-    if (strPos >= STATE.lastNonAsciiCharEndPos)
-      return STATE.sourceTextLatin.substr(strPos - STATE.sourceStartPos, len);
-    return deserializeJSStrSlow(pos, strPos, len);
+      offset = (int32[pos32] - STATE.sourceStartPos) | 0;
+    // String which starts at or after start of source text is within source text, and all ASCII.
+    // So slice it from `sourceTextLatin`.
+    if (offset >= 0) return STATE.sourceTextLatin.substr(offset, int32[pos32 + 2]);
+    return deserializeJSStrSlow(pos);
   },
   deserializeOptionJSStr = (pos) => (STATE.int32[pos >> 2] === 0 ? null : deserializeJSStr(pos)),
   deserializeVecArgument = (pos) => {

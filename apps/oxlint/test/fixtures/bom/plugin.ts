@@ -37,6 +37,19 @@ const plugin: Plugin = {
               node,
             });
           },
+          Identifier(node) {
+            context.report({
+              message: `Identifier ${JSON.stringify(node.name)} at ${node.start}-${node.end}`,
+              node,
+            });
+          },
+          Literal(node) {
+            if (typeof node.value !== "string") return;
+            context.report({
+              message: `String literal ${JSON.stringify(node.value)} at ${node.start}-${node.end}`,
+              node,
+            });
+          },
         };
       },
     },

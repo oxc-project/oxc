@@ -6,7 +6,7 @@ use oxc_syntax::scope::ScopeFlags;
 
 use crate::{VisitMut, utf8_to_utf16::Utf8ToUtf16Converter, walk_mut};
 
-impl<'a> VisitMut<'a> for Utf8ToUtf16Converter<'_> {
+impl<'a> VisitMut<'a> for Utf8ToUtf16Converter<'_, 'a> {
     fn visit_program(&mut self, it: &mut Program<'a>) {
         self.convert_offset(&mut it.span.start);
         walk_mut::walk_program(self, it);
@@ -15,24 +15,28 @@ impl<'a> VisitMut<'a> for Utf8ToUtf16Converter<'_> {
 
     fn visit_identifier_name(&mut self, it: &mut IdentifierName<'a>) {
         self.convert_offset(&mut it.span.start);
+        self.convert_ident(&mut it.name);
         walk_mut::walk_identifier_name(self, it);
         self.convert_offset(&mut it.span.end);
     }
 
     fn visit_identifier_reference(&mut self, it: &mut IdentifierReference<'a>) {
         self.convert_offset(&mut it.span.start);
+        self.convert_ident(&mut it.name);
         walk_mut::walk_identifier_reference(self, it);
         self.convert_offset(&mut it.span.end);
     }
 
     fn visit_binding_identifier(&mut self, it: &mut BindingIdentifier<'a>) {
         self.convert_offset(&mut it.span.start);
+        self.convert_ident(&mut it.name);
         walk_mut::walk_binding_identifier(self, it);
         self.convert_offset(&mut it.span.end);
     }
 
     fn visit_label_identifier(&mut self, it: &mut LabelIdentifier<'a>) {
         self.convert_offset(&mut it.span.start);
+        self.convert_ident(&mut it.name);
         walk_mut::walk_label_identifier(self, it);
         self.convert_offset(&mut it.span.end);
     }
@@ -85,6 +89,10 @@ impl<'a> VisitMut<'a> for Utf8ToUtf16Converter<'_> {
 
     fn visit_template_element(&mut self, it: &mut TemplateElement<'a>) {
         self.convert_offset(&mut it.span.start);
+        self.convert_str(&mut it.value.raw);
+        if let Some(cooked) = &mut it.value.cooked {
+            self.convert_js_str(cooked);
+        }
         walk_mut::walk_template_element(self, it);
         self.convert_offset(&mut it.span.end);
     }
@@ -253,12 +261,14 @@ impl<'a> VisitMut<'a> for Utf8ToUtf16Converter<'_> {
 
     fn visit_directive(&mut self, it: &mut Directive<'a>) {
         self.convert_offset(&mut it.span.start);
+        self.convert_str(&mut it.directive);
         walk_mut::walk_directive(self, it);
         self.convert_offset(&mut it.span.end);
     }
 
     fn visit_hashbang(&mut self, it: &mut Hashbang<'a>) {
         self.convert_offset(&mut it.span.start);
+        self.convert_str(&mut it.value);
         walk_mut::walk_hashbang(self, it);
         self.convert_offset(&mut it.span.end);
     }
@@ -491,6 +501,7 @@ impl<'a> VisitMut<'a> for Utf8ToUtf16Converter<'_> {
 
     fn visit_private_identifier(&mut self, it: &mut PrivateIdentifier<'a>) {
         self.convert_offset(&mut it.span.start);
+        self.convert_ident(&mut it.name);
         walk_mut::walk_private_identifier(self, it);
         self.convert_offset(&mut it.span.end);
     }
@@ -607,18 +618,21 @@ impl<'a> VisitMut<'a> for Utf8ToUtf16Converter<'_> {
 
     fn visit_string_literal(&mut self, it: &mut StringLiteral<'a>) {
         self.convert_offset(&mut it.span.start);
+        self.convert_js_str(&mut it.value);
         walk_mut::walk_string_literal(self, it);
         self.convert_offset(&mut it.span.end);
     }
 
     fn visit_big_int_literal(&mut self, it: &mut BigIntLiteral<'a>) {
         self.convert_offset(&mut it.span.start);
+        self.convert_str(&mut it.value);
         walk_mut::walk_big_int_literal(self, it);
         self.convert_offset(&mut it.span.end);
     }
 
     fn visit_reg_exp_literal(&mut self, it: &mut RegExpLiteral<'a>) {
         self.convert_offset(&mut it.span.start);
+        self.convert_str(&mut it.regex.pattern.text);
         walk_mut::walk_reg_exp_literal(self, it);
         self.convert_offset(&mut it.span.end);
     }
@@ -697,6 +711,7 @@ impl<'a> VisitMut<'a> for Utf8ToUtf16Converter<'_> {
 
     fn visit_jsx_identifier(&mut self, it: &mut JSXIdentifier<'a>) {
         self.convert_offset(&mut it.span.start);
+        self.convert_str(&mut it.name);
         walk_mut::walk_jsx_identifier(self, it);
         self.convert_offset(&mut it.span.end);
     }
@@ -709,6 +724,7 @@ impl<'a> VisitMut<'a> for Utf8ToUtf16Converter<'_> {
 
     fn visit_jsx_text(&mut self, it: &mut JSXText<'a>) {
         self.convert_offset(&mut it.span.start);
+        self.convert_str(&mut it.value);
         walk_mut::walk_jsx_text(self, it);
         self.convert_offset(&mut it.span.end);
     }
@@ -988,6 +1004,7 @@ impl<'a> VisitMut<'a> for Utf8ToUtf16Converter<'_> {
 
     fn visit_ts_index_signature_name(&mut self, it: &mut TSIndexSignatureName<'a>) {
         self.convert_offset(&mut it.span.start);
+        self.convert_ident(&mut it.name);
         walk_mut::walk_ts_index_signature_name(self, it);
         self.convert_offset(&mut it.span.end);
     }

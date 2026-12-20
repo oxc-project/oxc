@@ -4,10 +4,11 @@ use napi::{Env, Task, Unknown, bindgen_prelude::AsyncTask};
 use napi_derive::napi;
 
 use oxc::{
-    allocator::{Allocator, ArenaVec, FromIn},
-    ast_visit::utf8_to_utf16::Utf8ToUtf16,
+    allocator::{Allocator, ArenaVec, CloneIn, FromIn},
+    ast_visit::utf8_to_utf16::{Utf8ToUtf16, Utf8ToUtf16Converter},
     parser::Source,
     semantic::SemanticBuilder,
+    syntax::module_record::VisitMutModuleRecord,
 };
 use oxc_allocator::fixed_size::RawTransferMetadata;
 use oxc_napi::{
@@ -283,7 +284,7 @@ fn parse_source(
     // Parse
     let ret = parse_impl(source, options);
     let mut program = ret.program;
-    let mut module_record = ret.module_record.unwrap();
+    let module_record = ret.module_record.unwrap();
     // Same bytes in the buffer which `source` was created from
     let source_text = program.source_text;
 
@@ -334,10 +335,24 @@ fn parse_source(
     #[cfg(not(feature = "tokens"))]
     let (tokens_offset, tokens_len) = (0, 0);
 
-    // Convert spans to UTF-16
-    span_converter.convert_program_and_comments(&mut program);
-    span_converter.convert_module_record(&mut module_record);
-    if let Some(mut converter) = span_converter.converter() {
+    // Convert module record
+    let mut module = EcmaScriptModule::from_in(module_record, allocator);
+
+    // Convert spans to UTF-16.
+    // Also copy strings in source text which contain non-ASCII characters to earlier in arena,
+    // so all strings pointing into source text are ASCII. JS-side deserializer relies on this.
+    if let Some(mut converter) = span_converter.raw_transfer_converter(allocator) {
+        converter.convert_program(&mut program);
+
+        converter.reset();
+        for comment in &mut program.comments {
+            converter.convert_span(&mut comment.span);
+        }
+
+        converter.reset();
+        convert_module(&mut module, &mut converter, allocator);
+
+        converter.reset();
         for error in &mut errors {
             for label in &mut error.labels {
                 converter.convert_span(&mut label.span);
@@ -346,9 +361,6 @@ fn parse_source(
     }
 
     let comments = mem::replace(&mut program.comments, ArenaVec::new_in(&allocator));
-
-    // Convert module record
-    let module = EcmaScriptModule::from_in(module_record, allocator);
 
     // Write `RawTransferData` to arena, and return pointer to it
     let data = RawTransferData { program, comments, module, errors };
@@ -366,5 +378,51 @@ fn parse_source(
         is_ts,
         is_jsx: false,
         has_bom: false,
+    }
+}
+
+/// Convert spans in [`EcmaScriptModule`] to UTF-16.
+/// Also copy strings in source text which contain non-ASCII characters into arena.
+///
+/// This converts the module after it's built from the `ModuleRecord`, rather than converting
+/// the `ModuleRecord` itself, because `StaticImport`'s `module_request` takes its name from a key
+/// of `ModuleRecord::requested_modules`, and keys of a hash map cannot be mutated.
+fn convert_module<'a>(
+    module: &mut EcmaScriptModule<'a>,
+    converter: &mut Utf8ToUtf16Converter<'_, 'a>,
+    allocator: &'a Allocator,
+) {
+    for import in &mut module.static_imports {
+        converter.visit_span(&mut import.span);
+
+        // `module_request.name` is a key of `ModuleRecord::requested_modules` - the string from
+        // the first statement which requests this module, which may be earlier in source text
+        // than this import. So it may not be in the converter's current range,
+        // and `visit_name_span` can't convert it. Copy it into arena if it contains non-ASCII
+        // characters instead.
+        let module_request = &mut import.module_request;
+        converter.visit_span(&mut module_request.span);
+        if !module_request.name.as_str().is_ascii() {
+            module_request.name = module_request.name.clone_in(allocator);
+        }
+
+        for entry in &mut import.entries {
+            converter.visit_import_entry(entry);
+        }
+    }
+
+    for export in &mut module.static_exports {
+        converter.visit_span(&mut export.span);
+        for entry in &mut export.entries {
+            converter.visit_export_entry(entry);
+        }
+    }
+
+    for dynamic_import in &mut module.dynamic_imports {
+        converter.visit_dynamic_import(dynamic_import);
+    }
+
+    for span in &mut module.import_metas {
+        converter.visit_span(span);
     }
 }

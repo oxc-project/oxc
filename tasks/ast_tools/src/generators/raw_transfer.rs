@@ -164,8 +164,6 @@ fn generate_deserializers(
     // Prelude to generated deserializer.
     // Defines the main `deserialize` function.
     let data_pointer_pos_32 = consts.data_pointer_pos / 4;
-    let first_non_ascii_offset_pos_32 = consts.first_non_ascii_offset_pos / 4;
-    let last_non_ascii_char_end_offset_pos_32 = consts.last_non_ascii_char_end_offset_pos / 4;
 
     #[rustfmt::skip]
     let mut code = format!("
@@ -202,8 +200,6 @@ fn generate_deserializers(
             sourceText: null,
             sourceTextLatin: null,
             sourceStartPos: 0,
-            firstNonAsciiPos: 0,
-            lastNonAsciiCharEndPos: 0,
         }};
 
         var parent = null;
@@ -289,17 +285,11 @@ fn generate_deserializers(
             STATE.sourceText = sourceText;
             STATE.sourceStartPos = sourceStartPos;
 
-            // Get positions of first non-ASCII byte, and end of last non-ASCII character, in source region.
-            // Rust side writes their offsets relative to start of source text into `RawTransferMetadata`.
-            // If source text is all ASCII, they're the end and the start of source text respectively.
+            // Decode source text as Latin-1 (or reuse `sourceText` if it's all ASCII).
             // Source text is after all other strings in the buffer, so strings which start at or after
-            // `lastNonAsciiCharEndPos` are within source text, and all ASCII.
-            // Strings within source text which end at or before `firstNonAsciiPos` are also all ASCII.
-            // These strings can be sliced from `sourceTextLatin`.
-            STATE.firstNonAsciiPos = sourceStartPos + int32[{first_non_ascii_offset_pos_32}];
-            STATE.lastNonAsciiCharEndPos = sourceStartPos + int32[{last_non_ascii_char_end_offset_pos_32}];
-
-            // Decode source text as Latin-1 (or reuse `sourceText` if it's all ASCII)
+            // `sourceStartPos` are within source text. Rust side moves strings in source text
+            // which contain non-ASCII characters to earlier in the arena, so all strings pointing
+            // within source text are ASCII. So they can be sliced from `sourceTextLatin`.
             var sourceIsAscii = sourceText.length === sourceByteLen;
             STATE.sourceTextLatin = sourceIsAscii
                 ? sourceText
@@ -1013,11 +1003,12 @@ impl<'s> StructDeserializerGenerator<'s> {
     /// Generate deserializer for a string field (`&str`, `Str`, `Ident` or `JSStr`),
     /// with the fast path of `deserializeStr` / `deserializeJSStr` inlined.
     ///
-    /// Adds declarations of the string's position and length to the assignments preamble
-    /// (string fields are assigned after creating the object - see `StructFieldPosition::After`).
-    /// Returns an expression which slices the string from `sourceTextLatin` if it starts at or
-    /// after the end of the last non-ASCII character in source text, and otherwise calls the slow
-    /// path deserializer.
+    /// Adds a declaration of the string's offset relative to start of source text
+    /// to the assignments preamble (string fields are assigned after creating the object -
+    /// see `StructFieldPosition::After`).
+    ///
+    /// Returns an expression which slices the string from `sourceTextLatin` if it's in source text,
+    /// and otherwise calls the slow path deserializer.
     ///
     /// Returns `None` if field is not a string.
     fn generate_str_field(
@@ -1034,28 +1025,28 @@ impl<'s> StructDeserializerGenerator<'s> {
             _ => return None,
         };
 
-        let str_pos = format!("{field_name}StrPos");
-        let str_len = format!("{field_name}StrLen");
+        let str_offset = format!("{field_name}StrOffset");
 
-        // `JSStr` has its pointer and length at same offsets as `&str`
+        // Subtracting `sourceStartPos` cannot overflow `int32`. Every string is in the source text
+        // or the arena, so its pointer is an offset in the buffer, which is less than `2 ** 31`.
+        //
+        // V8 doesn't know that, so TurboFan guards the subtraction with an overflow check,
+        // which deoptimizes if it fails. `| 0` truncates the result to `int32`, so an overflow
+        // would just wrap around, and TurboFan emits a plain subtraction with no check.
+        // The subtraction cannot overflow, so `| 0` never changes the result.
         self.assignments_preamble.push(format!(
-            "var {str_pos} = STATE.int32[{}], {str_len} = STATE.int32[{}];",
+            "var {str_offset} = (STATE.int32[{}] - STATE.sourceStartPos) | 0;",
             pos_offset_shift(field_offset, 2),
-            pos_offset_shift(field_offset + STR_LEN_OFFSET, 2),
         ));
 
-        let slow_deser = if is_js_str {
-            // `deserializeJSStrSlow` needs position of the `JSStr`, to read its lone surrogates flag
-            let pos = pos_offset(field_offset);
-            format!("deserializeJSStrSlow({pos}, {str_pos}, {str_len})")
-        } else {
-            format!("deserializeStrSlow({str_pos}, {str_len})")
-        };
+        let slow_deser_fn = if is_js_str { "deserializeJSStrSlow" } else { "deserializeStrSlow" };
 
         Some(format!(
-            "{str_pos} >= STATE.lastNonAsciiCharEndPos \
-                ? STATE.sourceTextLatin.substr({str_pos} - STATE.sourceStartPos, {str_len}) \
-                : {slow_deser}"
+            "{str_offset} >= 0
+                ? STATE.sourceTextLatin.substr({str_offset}, STATE.int32[{len}])
+                : {slow_deser_fn}({pos})",
+            len = pos_offset_shift(field_offset + STR_LEN_OFFSET, 2),
+            pos = pos_offset(field_offset)
         ))
     }
 
@@ -1465,7 +1456,7 @@ fn generate_primitive(primitive_def: &PrimitiveDef, code: &mut String, schema: &
             // so V8 can inline it into callers
             #[rustfmt::skip]
             write_it!(code, "
-                const deserializeStrSlow = (pos, len) => {{
+                const deserializeStrSlow = (pos) => {{
                     {STR_SLOW_DESERIALIZER_BODY}
                 }};
             ");
@@ -1476,9 +1467,9 @@ fn generate_primitive(primitive_def: &PrimitiveDef, code: &mut String, schema: &
             // If string contains no lone surrogates, it's valid UTF-8, so use `&str`'s slow path.
             #[rustfmt::skip]
             write_it!(code, "
-                const deserializeJSStrSlow = (pos, strPos, strLen) => {{
+                const deserializeJSStrSlow = (pos) => {{
                     var {{ uint8 }} = STATE;
-                    if (uint8[pos + 12] === 0) return deserializeStrSlow(strPos, strLen);
+                    if (uint8[pos + 12] === 0) return deserializeStrSlow(pos);
                     var {{ int32 }} = STATE;
                     {WTF8_DESERIALIZER_BODY}
                 }};
@@ -1504,131 +1495,72 @@ fn generate_primitive(primitive_def: &PrimitiveDef, code: &mut String, schema: &
 /// Body of `deserializeStr` (fast path).
 ///
 /// Source text is towards the end of the buffer, and all other strings are before it.
+/// Rust side moves strings in source text which contain non-ASCII characters to earlier
+/// in the arena, so all strings that point to within the source text are ASCII.
+///
+/// Subtracting `sourceStartPos` cannot overflow `int32`, and `| 0` removes TurboFan's
+/// overflow check (see `generate_str_field`).
 static STR_DESERIALIZER_BODY: &str = "
     var { int32 } = STATE,
         pos32 = pos >> 2,
-        len = int32[pos32 + 2];
-    pos = int32[pos32];
+        offset = (int32[pos32] - STATE.sourceStartPos) | 0;
 
-    // String which starts at or after end of last non-ASCII character in source text
-    // is within source text, and all ASCII. So slice it from `sourceTextLatin`.
-    if (pos >= STATE.lastNonAsciiCharEndPos) return STATE.sourceTextLatin.substr(pos - STATE.sourceStartPos, len);
+    // String which starts at or after start of source text is within source text, and all ASCII.
+    // So slice it from `sourceTextLatin`.
+    if (offset >= 0) return STATE.sourceTextLatin.substr(offset, int32[pos32 + 2]);
 
-    return deserializeStrSlow(pos, len);
+    return deserializeStrSlow(pos);
 ";
 
 /// Body of `deserializeJSStr` (fast path). Same fast path as `deserializeStr`.
 static JS_STR_DESERIALIZER_BODY: &str = "
     var { int32 } = STATE,
         pos32 = pos >> 2,
-        strPos = int32[pos32],
-        len = int32[pos32 + 2];
+        offset = (int32[pos32] - STATE.sourceStartPos) | 0;
 
-    // String which starts at or after end of last non-ASCII character in source text
-    // is within source text, and all ASCII. So slice it from `sourceTextLatin`.
-    if (strPos >= STATE.lastNonAsciiCharEndPos) return STATE.sourceTextLatin.substr(strPos - STATE.sourceStartPos, len);
+    // String which starts at or after start of source text is within source text, and all ASCII.
+    // So slice it from `sourceTextLatin`.
+    if (offset >= 0) return STATE.sourceTextLatin.substr(offset, int32[pos32 + 2]);
 
-    return deserializeJSStrSlow(pos, strPos, len);
+    return deserializeJSStrSlow(pos);
 ";
 
-/// Body of `deserializeStrSlow`, for strings which don't start in the ASCII tail of source text.
-/// `pos` is position of the string's bytes, and `len` is its length.
+/// Body of `deserializeStrSlow`, for strings which are not in source text.
+/// `pos` is position of the string (`&str`, `Str`, `Ident` or `JSStr`). It reads the string's
+/// pointer and length from there.
 static STR_SLOW_DESERIALIZER_BODY: &str = "
-    var { sourceStartPos } = STATE,
-        end = pos + len;
+    var { int32, uint8 } = STATE,
+        pos32 = pos >> 2,
+        len = int32[pos32 + 2];
 
-    // String which is within source text and ends at or before first non-ASCII character in source text
-    // is all ASCII. So slice it from `sourceTextLatin`.
-    //
-    // Note: Tried reducing this check to a single branch by making the comparison the equivalent of this Rust:
-    // `end.wrapping_sub(sourceStartPos) <= firstNonAsciiOffset`.
-    //
-    // The JS versions tried were:
-    // - `((end - sourceStartPos) >>> 0) <= firstNonAsciiOffset`
-    // - `((end - sourceStartPos) & 0x7FFF_FFFF) <= firstNonAsciiOffset`
-    // But it turned out that these are both slower by 5-10% on files which are all ASCII.
-    //
-    // `>>>` is slower as V8 can't assume result fits in an SMI (which is a 32-bit *signed* integer),
-    // as result could be greater or equal to `2 ** 31`. So it converts both the comparison's operands to `float64`s
-    // and does float compare (which is slower than integer compare).
-    //
-    // `& 0x7FFF_FFFF` is slower as it has a longer chain of data dependencies than the 2 independent
-    // branch comparisons.
-    //
-    // Both branches are very predictable, so 2 branches wins.
-    var isInSourceRegion = pos >= sourceStartPos;
-    if (isInSourceRegion && end <= STATE.firstNonAsciiPos) {
-        return STATE.sourceTextLatin.substr(pos - sourceStartPos, len);
+    pos = int32[pos32];
+
+    if (len <= STRING_DECODE_CROSSOVER) {
+        // Use `fromCharCode.apply` with a temp array of correct length.
+        // Copy bytes into temp array, and combine them with `|` to check for non-ASCII bytes
+        // once at the end. If any byte is non-ASCII, use `utf8Slice`.
+        //
+        // This loop is byte-by-byte, because strings outside source text contain arbitrary AST data
+        // or uninitialized bytes before/after them, so checking several bytes at a time would often
+        // produce false positives.
+        //
+        // Empty strings in the AST are in source text, so they take the fast path, and don't get here.
+        // An empty string created after parsing (e.g. in an error) can. For it, the loop doesn't run,
+        // and `fromCharCode.apply` is called with an empty array, which returns an empty string.
+        // So this can't read bytes outside of the committed region of the buffer.
+        var arr = stringDecodeArrays[len],
+            bits = 0,
+            i = 0;
+        for (; i < len; i++) {
+            bits |= arr[i] = uint8[(pos + i) | 0];
+        }
+
+        // If all ASCII, call `fromCharCode` with temp array
+        if (bits < 128) return fromCharCode.apply(null, arr);
     }
 
-    if (len === 0) return '';
-
-    // Use `utf8Slice` for strings longer than 64 bytes
-    if (len > STRING_DECODE_CROSSOVER) return utf8Slice.call(STATE.uint8, pos, end);
-
-    // If string is in source region, use slice of `sourceTextLatin` if all ASCII
-    var bits = 0;
-
-    if (isInSourceRegion) {
-        // Check if all bytes are ASCII, use `utf8Slice` if not.
-        //
-        // Check 16 bytes at a time. Read blocks of 4 `int32`s, starting with the aligned `int32`
-        // which contains the first byte of the string. The blocks can include up to 3 bytes before
-        // the string, and up to 15 bytes after it, so a non-ASCII byte just outside the string
-        // produces a false positive. Non-ASCII characters are rare, and a false positive only causes
-        // an unnecessary call to `utf8Slice`, not an incorrect result. So checking 16 bytes at a time
-        // is a net win, despite occasional false positives.
-        //
-        // The reads stay within the source text, and memory just before and after it which has been
-        // written to, so they can't touch uncommitted memory:
-        //
-        // - Start of source text is aligned on 64 (`SOURCE_ALIGNMENT`), or source text is a section
-        //   of a larger source text whose start is (e.g. source text after a BOM, or a `<script>`
-        //   section of a Vue file). So the bytes before the start of the source text, back to
-        //   a multiple of 4, are part of the larger source text.
-        //
-        // - The source text (or the larger source text containing it) is followed by 64 bytes
-        //   of zero padding (`SOURCE_PADDING`). So the 15 bytes after the end of the source text
-        //   are part of the larger source text, or of the padding. Zero padding can't produce
-        //   a false positive.
-        //
-        // Combine the `int32`s with `|`, and check for non-ASCII bytes once at the end.
-        // That's cheaper than checking each block, and non-ASCII strings are rare,
-        // so exiting the loop early would rarely gain anything.
-        //
-        // `len` is not 0 (checked above), so string covers at least 1 `int32`.
-        var { int32 } = STATE,
-            endPos32 = (end + 3) >> 2,
-            pos32 = pos >> 2;
-        do {
-            bits |= int32[pos32] | int32[pos32 + 1] | int32[pos32 + 2] | int32[pos32 + 3];
-        } while ((pos32 += 4) < endPos32);
-
-        if ((bits & 0x80808080) !== 0) return utf8Slice.call(STATE.uint8, pos, end);
-
-        // String is all ASCII, so slice from `sourceTextLatin`
-        return STATE.sourceTextLatin.substr(pos - sourceStartPos, len);
-    }
-
-    // String is not in source region - use `fromCharCode.apply` with a temp array of correct length.
-    // Copy bytes into temp array, and combine them with `|` to check for non-ASCII bytes once at the end.
-    // If any byte is non-ASCII, use `utf8Slice`.
-    //
-    // This loop is byte-by-byte, because strings outside source text contain arbitrary AST data
-    // or uninitialized bytes before/after them, so false positives are far more likely.
-    //
-    // `len` is not 0 (checked above), so string has at least 1 byte.
-    var { uint8 } = STATE,
-        arr = stringDecodeArrays[len],
-        i = 0;
-    do {
-        bits |= arr[i] = uint8[pos + i];
-    } while (++i < len);
-
-    if (bits >= 128) return utf8Slice.call(uint8, pos, end);
-
-    // Call `fromCharCode` with temp array
-    return fromCharCode.apply(null, arr);
+    // Fall back to `utf8Slice` for strings longer than 64 bytes, or containing non-ASCII bytes
+    return utf8Slice.call(uint8, pos, (pos + len) | 0);
 ";
 
 /// Decode canonical WTF-8 into a JavaScript string, including lone surrogates.
@@ -1719,9 +1651,9 @@ fn get_option_none_condition_and_offset(
                 //   never allocate in the first `MIN_CHUNK_START_OFFSET` bytes of the buffer,
                 //   and source text never starts there either. So the offset is never 0.
                 //
-                // - Pointers outside the buffer can only be dangling pointers in empty strings
-                //   and empty `Vec`s. Dangling pointers are small non-zero values
-                //   e.g. `0x1` for `""`, `align_of::<T>()` for an empty `Vec<T>`.
+                // - Pointers outside the buffer can only be dangling pointers in empty `Vec`s.
+                //   Dangling pointers are small non-zero values e.g. `align_of::<T>()` for an empty
+                //   `Vec<T>`. Strings are always in the buffer, even empty ones.
                 assert_eq!(niche.value(), 0);
                 format!("STATE.int32[{}] === 0", pos_offset_shift(niche_offset, 2))
             }
@@ -2287,8 +2219,10 @@ struct Constants {
     /// Offset within buffer of `u32` containing number of lexer `Token`s
     tokens_len_pos: u32,
     /// Offset within buffer of `u32` containing offset of first non-ASCII byte in source text
+    #[expect(dead_code)]
     first_non_ascii_offset_pos: u32,
     /// Offset within buffer of `u32` containing offset of end of last non-ASCII character in source text
+    #[expect(dead_code)]
     last_non_ascii_char_end_offset_pos: u32,
     /// Offset of `Program` in buffer, relative to position of `RawTransferData`
     program_offset: u32,

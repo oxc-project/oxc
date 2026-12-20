@@ -35,6 +35,12 @@
    : ^^^^^^^^^
    `----
 
+  x bom-plugin(bom): Identifier "é" at 0-1
+   ,-[files/bom_leading_unicode.js:1:4]
+ 1 | ﻿é=1;debugger;
+   : ^
+   `----
+
   x bom-plugin(bom):
   | hasBOM: true
   | sourceText: "é=1;debugger;"
@@ -60,6 +66,20 @@
  2 | |   // 😀🤪😆😎🤮
  3 | |   debugger;
  4 | `-> debugger;
+   `----
+
+  x bom-plugin(bom): String literal "é" at 5-8
+   ,-[files/bom_unicode.js:1:9]
+ 1 | ﻿/*x*/'é';/*y*/ऊ=1;debugger;
+   :      ^^^
+ 2 | // 😀🤪😆😎🤮
+   `----
+
+  x bom-plugin(bom): Identifier "ऊ" at 14-15
+   ,-[files/bom_unicode.js:1:19]
+ 1 | ﻿/*x*/'é';/*y*/ऊ=1;debugger;
+   :               ^
+ 2 | // 😀🤪😆😎🤮
    `----
 
   x bom-plugin(bom): Debugger statement at 18-27
@@ -116,6 +136,12 @@
    : ^^^^^^^^^
    `----
 
+  x bom-plugin(bom): Identifier "é" at 0-1
+   ,-[files/no_bom_leading_unicode.js:1:1]
+ 1 | é=1;debugger;
+   : ^
+   `----
+
   x bom-plugin(bom):
   | hasBOM: false
   | sourceText: "é=1;debugger;"
@@ -143,6 +169,20 @@
  4 | `-> debugger;
    `----
 
+  x bom-plugin(bom): String literal "é" at 5-8
+   ,-[files/no_bom_unicode.js:1:6]
+ 1 | /*x*/'é';/*y*/ऊ=1;debugger;
+   :      ^^^
+ 2 | // 😀🤪😆😎🤮
+   `----
+
+  x bom-plugin(bom): Identifier "ऊ" at 14-15
+   ,-[files/no_bom_unicode.js:1:16]
+ 1 | /*x*/'é';/*y*/ऊ=1;debugger;
+   :               ^
+ 2 | // 😀🤪😆😎🤮
+   `----
+
   x bom-plugin(bom): Debugger statement at 18-27
    ,-[files/no_bom_unicode.js:1:22]
  1 | /*x*/'é';/*y*/ऊ=1;debugger;
@@ -165,7 +205,7 @@
    : ^^^^^^^^^
    `----
 
-Found 0 warnings and 20 errors.
+Found 0 warnings and 26 errors.
 Finished in Xms on 6 files with 1 rules using X threads.
 ```
 

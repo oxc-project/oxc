@@ -190,7 +190,7 @@ pub struct JsonContext<'b, O: ESTreeTokenConfig, S: SequenceSerializer> {
     source_text: &'b str,
     /// Span converter for UTF-8 to UTF-16 conversion.
     /// `None` if source is ASCII-only.
-    span_converter: Option<Utf8ToUtf16Converter<'b>>,
+    span_converter: Option<Utf8ToUtf16Converter<'b, 'static>>,
     /// Options controlling JS/TS style differences
     options: O,
     // JSX state. Used when outputting tokens in TS style.

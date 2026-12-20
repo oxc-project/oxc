@@ -1,5 +1,6 @@
 //! Convert UTF-8 span offsets to UTF-16.
 
+use oxc_allocator::Allocator;
 use oxc_ast::ast::{Comment, Program};
 use oxc_span::Span;
 use oxc_syntax::module_record::{ModuleRecord, VisitMutModuleRecord};
@@ -7,7 +8,10 @@ use oxc_syntax::module_record::{ModuleRecord, VisitMutModuleRecord};
 mod converter;
 mod translation;
 mod visit;
+
 pub use converter::Utf8ToUtf16Converter;
+
+use converter::StrCopier;
 use translation::{Translation, build_translations, first_non_ascii};
 
 /// Conversion table of UTF-8 span offsets to UTF-16.
@@ -19,6 +23,12 @@ pub struct Utf8ToUtf16 {
     /// Offset of end of last non-ASCII character in source text, relative to start of source text.
     /// 0 if source text is all ASCII.
     last_non_ascii_char_end_offset: u32,
+    /// Address of UTF-8 offset 0.
+    /// Start of source text, minus the length of any prefix which was trimmed off it.
+    /// Used to locate strings in source text. Never dereferenced.
+    source_start_addr: usize,
+    /// UTF-8 offset of end of source text.
+    source_end_offset: usize,
 }
 
 impl Utf8ToUtf16 {
@@ -57,7 +67,15 @@ impl Utf8ToUtf16 {
             (first_non_ascii_offset, last_non_ascii_char_end_offset)
         };
 
-        Self { translations, first_non_ascii_offset, last_non_ascii_char_end_offset }
+        let (source_start_addr, source_end_offset) = source_location(source_text, 0);
+
+        Self {
+            translations,
+            first_non_ascii_offset,
+            last_non_ascii_char_end_offset,
+            source_start_addr,
+            source_end_offset,
+        }
     }
 
     /// Create new [`Utf8ToUtf16`] conversion table from source text with an offset.
@@ -92,7 +110,15 @@ impl Utf8ToUtf16 {
         #[expect(clippy::missing_panics_doc, reason = "infallible")]
         let last_non_ascii_char_end_offset = translations.last().unwrap().utf8_offset - offset;
 
-        Self { translations, first_non_ascii_offset, last_non_ascii_char_end_offset }
+        let (source_start_addr, source_end_offset) = source_location(source_text, offset);
+
+        Self {
+            translations,
+            first_non_ascii_offset,
+            last_non_ascii_char_end_offset,
+            source_start_addr,
+            source_end_offset,
+        }
     }
 
     /// Get offsets of the first non-ASCII byte in source text, and of the end of the last
@@ -117,19 +143,66 @@ impl Utf8ToUtf16 {
     /// It will also correctly handle offsets in any order, but at a performance cost.
     ///
     /// Returns `None` if the source text is entirely ASCII, and so requires no conversion.
-    pub fn converter(&self) -> Option<Utf8ToUtf16Converter<'_>> {
+    pub fn converter<'a>(&self) -> Option<Utf8ToUtf16Converter<'_, 'a>> {
         if self.translations.is_empty() {
             None
         } else {
             // SAFETY: `translations` contains at least 2 entries if it's not empty.
             // We just checked it's not empty.
-            Some(unsafe { Utf8ToUtf16Converter::new(&self.translations, false) })
+            Some(unsafe { Utf8ToUtf16Converter::new(&self.translations, false, None) })
+        }
+    }
+
+    /// Create a [`Utf8ToUtf16Converter`] converter for raw transfer.
+    ///
+    /// As well as converting offsets, the converter copies each string in the AST
+    /// which is in the source text, and contains non-ASCII characters, into `allocator`,
+    /// and points the AST at the copy. Afterwards, every string in the source text is ASCII.
+    ///
+    /// Raw transfer's JS-side deserializer relies on this. It slices strings in the source text
+    /// from a Latin-1 copy of the source text, which is only correct for ASCII strings.
+    ///
+    /// The AST must be for the source text which this [`Utf8ToUtf16`] was created from,
+    /// in the same place in memory.
+    ///
+    /// Returns `None` if the source text is entirely ASCII, and so requires no conversion.
+    pub fn raw_transfer_converter<'a>(
+        &self,
+        allocator: &'a Allocator,
+    ) -> Option<Utf8ToUtf16Converter<'_, 'a>> {
+        if self.translations.is_empty() {
+            None
+        } else {
+            let str_copier = StrCopier {
+                allocator,
+                source_start_addr: self.source_start_addr,
+                source_end_offset: self.source_end_offset,
+            };
+            // SAFETY: `translations` contains at least 2 entries if it's not empty.
+            // We just checked it's not empty.
+            Some(unsafe { Utf8ToUtf16Converter::new(&self.translations, false, Some(str_copier)) })
         }
     }
 
     /// Convert all spans in AST to UTF-16.
     pub fn convert_program(&self, program: &mut Program<'_>) {
         if let Some(mut converter) = self.converter() {
+            converter.convert_program(program);
+        }
+    }
+
+    /// Convert all spans in AST to UTF-16, and copy strings in source text
+    /// which contain non-ASCII characters into `allocator`, for raw transfer.
+    ///
+    /// See [`raw_transfer_converter`] for details.
+    ///
+    /// [`raw_transfer_converter`]: Self::raw_transfer_converter
+    pub fn convert_program_for_raw_transfer<'a>(
+        &self,
+        program: &mut Program<'a>,
+        allocator: &'a Allocator,
+    ) {
+        if let Some(mut converter) = self.raw_transfer_converter(allocator) {
             converter.convert_program(program);
         }
     }
@@ -154,7 +227,7 @@ impl Utf8ToUtf16 {
         assert!(self.translations.len() >= 2);
 
         // SAFETY: We just checked `translations` contains at least 2 entries
-        let mut converter = unsafe { Utf8ToUtf16Converter::new(&self.translations, true) };
+        let mut converter = unsafe { Utf8ToUtf16Converter::new(&self.translations, true, None) };
         converter.convert_program(program);
     }
 
@@ -202,11 +275,24 @@ impl Utf8ToUtf16 {
     }
 }
 
+/// Get location of source text in memory.
+///
+/// `offset` is the number of bytes trimmed off the start of the source text
+/// (see [`Utf8ToUtf16::new_with_offset`]).
+///
+/// Returns address of UTF-8 offset 0, and UTF-8 offset of end of source text.
+fn source_location(source_text: &str, offset: u32) -> (usize, usize) {
+    let source_start_addr = source_text.as_ptr().addr().wrapping_sub(offset as usize);
+    let source_end_offset = offset as usize + source_text.len();
+    (source_start_addr, source_end_offset)
+}
+
 #[cfg(test)]
 mod test {
     use oxc_allocator::Allocator;
     use oxc_ast::{ast::*, builder::DummyAstBuilder};
     use oxc_span::{GetSpan, SourceType, Span};
+    use oxc_str::JSStr;
 
     use super::Utf8ToUtf16;
 
@@ -554,6 +640,102 @@ mod test {
                 assert_eq!(table.non_ascii_offsets(), expected, "{start}..{end} trimmed 3");
             }
         }
+    }
+
+    #[test]
+    fn raw_transfer_converter_copies_non_ascii_strs() {
+        // Non-ASCII characters of each width, alone and adjacent, with runs of ASCII between them
+        let text = "ab£cd_ऊ🤨e£ऊ_fgh🤨__ij£";
+
+        // Check every slice of `text` which starts and ends on a character boundary,
+        // with the converter's current range set to the one containing start of the slice,
+        // as a visitor's would be. Reach that range by searching both forwards and backwards.
+        let boundaries = || (0..=text.len()).filter(|&offset| text.is_char_boundary(offset));
+
+        let allocator = Allocator::default();
+        for trimmed_len in [0, 1, 3] {
+            let table = if trimmed_len == 0 {
+                Utf8ToUtf16::new(text)
+            } else {
+                Utf8ToUtf16::new_with_offset(text, trimmed_len)
+            };
+            let mut converter = table.raw_transfer_converter(&allocator).unwrap();
+
+            for start in boundaries() {
+                for end in boundaries().filter(|&end| end >= start) {
+                    let original = &text[start..end];
+                    #[expect(clippy::cast_possible_truncation)]
+                    let (start_offset, end_of_text_offset) =
+                        (start as u32 + trimmed_len, text.len() as u32 + trimmed_len);
+
+                    for search_backwards in [false, true] {
+                        // `convert_offset` doesn't move current range for offset 0,
+                        // so cannot search backwards to it
+                        if search_backwards && start_offset == 0 {
+                            continue;
+                        }
+
+                        // Check string is copied if it contains non-ASCII characters, and otherwise
+                        // left in place
+                        let check = |converted: &[u8]| {
+                            assert_eq!(converted, original.as_bytes());
+                            let is_copied = converted.as_ptr() != original.as_ptr();
+                            assert_eq!(
+                                is_copied,
+                                !original.is_ascii(),
+                                "{start}..{end} trimmed {trimmed_len} backwards {search_backwards}"
+                            );
+                        };
+
+                        // Set current range to the one containing start of the string
+                        converter.reset();
+                        if search_backwards {
+                            converter.convert_offset(&mut end_of_text_offset.clone());
+                        }
+                        converter.convert_offset(&mut start_offset.clone());
+
+                        let mut s = Str::from(original);
+                        converter.convert_str(&mut s);
+                        check(s.as_bytes());
+
+                        // Copy of `Ident` has same hash
+                        let mut ident = Ident::from(original);
+                        converter.convert_ident(&mut ident);
+                        check(ident.as_str().as_bytes());
+                        assert_eq!(ident, Ident::from(original));
+
+                        let mut js_str = JSStr::from(original);
+                        converter.convert_js_str(&mut js_str);
+                        check(js_str.as_bytes());
+                        assert!(!js_str.has_lone_surrogate());
+                    }
+                }
+            }
+        }
+
+        // Empty string at start of source text is not copied, even when current range doesn't
+        // contain it
+        let table = Utf8ToUtf16::new(text);
+        let mut converter = table.raw_transfer_converter(&allocator).unwrap();
+        #[expect(clippy::cast_possible_truncation)]
+        let mut offset = text.len() as u32;
+        converter.convert_offset(&mut offset);
+        let mut s = Str::from(&text[..0]);
+        converter.convert_str(&mut s);
+        assert_eq!(s.as_ptr(), text.as_ptr());
+
+        // String which is not in source text is not copied
+        let converter = table.raw_transfer_converter(&allocator).unwrap();
+        let other_text = text.to_string();
+        let mut s = Str::from(other_text.as_str());
+        converter.convert_str(&mut s);
+        assert_eq!(s.as_ptr(), other_text.as_ptr());
+
+        // Converter which is not for raw transfer does not copy strings
+        let converter = table.converter().unwrap();
+        let mut s = Str::from(text);
+        converter.convert_str(&mut s);
+        assert_eq!(s.as_ptr(), text.as_ptr());
     }
 
     // Check assumptions about how many UTF-16 chars result from different UTF-8 character sequences,

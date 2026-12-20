@@ -258,8 +258,10 @@ fn parse_source(source: Source<'_>, options: &ParserOptions) -> RawTransferMetad
         // Convert token spans to UTF-16 and update token kinds
         update_tokens_as_js(&mut tokens, program, &span_converter);
 
-        // Convert AST spans to UTF-16
-        span_converter.convert_program(program);
+        // Convert AST spans to UTF-16.
+        // Also copy strings in source text which contain non-ASCII characters into arena,
+        // so all strings in source text are ASCII. JS-side deserializer relies on this.
+        span_converter.convert_program_for_raw_transfer(program, allocator);
 
         // Convert comment spans to UTF-16.
         // Also set the `content` field of each comment to `None` (0).

@@ -1,12 +1,13 @@
 //! Generator for visitor to convert spans from UTF-8 offsets to UTF-16 offsets.
 
-use proc_macro2::TokenStream;
+use proc_macro2::{Ident, TokenStream};
 use quote::{format_ident, quote};
+use rustc_hash::FxHashSet;
 
 use crate::{
     AST_VISIT_CRATE_PATH, Codegen, Generator,
     output::{Output, output_path},
-    schema::{Def, Schema, StructDef, TypeId},
+    schema::{Def, FieldDef, PrimitiveDef, Schema, StructDef, TypeDef, TypeId},
     utils::create_ident,
 };
 
@@ -29,7 +30,8 @@ impl Generator for Utf8ToUtf16ConverterGenerator {
 
 /// Generate `VisitMut` impl for `Utf8ToUtf16Converter`.
 ///
-/// For each AST node, update `span.start` first, then visit child nodes, then update `span.end`.
+/// For each AST node, update `span.start` first, then convert the node's strings,
+/// then visit child nodes, then update `span.end`.
 /// This ensures offsets are updated in ascending order
 /// (assuming AST has not been modified since it was parsed, so nodes are in original order).
 ///
@@ -95,7 +97,7 @@ fn generate(schema: &Schema, codegen: &Codegen) -> TokenStream {
         };
 
         ///@@line_break
-        impl<'a> VisitMut<'a> for Utf8ToUtf16Converter<'_> {
+        impl<'a> VisitMut<'a> for Utf8ToUtf16Converter<'_, 'a> {
             #(#methods)*
         }
     }
@@ -108,8 +110,22 @@ fn generate_visitor(
     span_type_id: TypeId,
     schema: &Schema,
 ) -> Option<TokenStream> {
-    // Skip types which don't have a `span: Span` field (unless they have a custom visitor)
-    if !has_custom_visitor && !has_span_field(struct_def, span_type_id, schema) {
+    let str_conversions = generate_str_conversions(struct_def, schema);
+
+    if has_custom_visitor {
+        assert!(
+            str_conversions.is_empty(),
+            "Cannot convert strings in `{}`, which has a custom visitor, in `Utf8ToUtf16Converter` generator",
+            struct_def.name(),
+        );
+    } else if !has_span_field(struct_def, span_type_id, schema) {
+        // Skip types which don't have a `span: Span` field.
+        // Strings in a struct without a visitor are converted by the containing struct's visitor.
+        assert!(
+            str_conversions.is_empty() || !struct_def.visit.has_visitor(),
+            "Cannot convert strings in `{}`, which has no `span` field, in `Utf8ToUtf16Converter` generator",
+            struct_def.name(),
+        );
         return None;
     }
 
@@ -140,6 +156,7 @@ fn generate_visitor(
         let walk_fn_ident = visitor_names.walk_ident();
         quote! {
             self.convert_offset(&mut it.span.start);
+            #str_conversions
             walk_mut::#walk_fn_ident(self, it #extra_args);
             self.convert_offset(&mut it.span.end);
         }
@@ -175,4 +192,165 @@ fn has_span_field(struct_def: &StructDef, span_type_id: TypeId, schema: &Schema)
         }
     }
     has_span_field
+}
+
+/// Generate code to convert strings in a struct.
+///
+/// Includes strings in fields which are structs without a visitor of their own, recursively,
+/// because `VisitMut` doesn't visit those structs.
+/// Strings in types which have a visitor are converted by that type's visitor.
+///
+/// Skips fields which JS-side raw transfer deserializer doesn't read:
+/// - Fields with `#[estree(skip)]`.
+/// - Fields with `#[estree(from_span)]`, whose value JS side slices from source text.
+///
+/// Panics if a string is in a type which this function can't handle.
+///
+/// e.g. for `TemplateElement`:
+///
+/// ```ignore
+/// self.convert_str(&mut it.value.raw);
+/// if let Some(cooked) = &mut it.value.cooked {
+///     self.convert_js_str(cooked);
+/// }
+/// ```
+fn generate_str_conversions(struct_def: &StructDef, schema: &Schema) -> TokenStream {
+    let mut conversions = TokenStream::new();
+    collect_str_conversions(struct_def, &quote!(it), &mut conversions, schema);
+    conversions
+}
+
+/// Generate code to convert strings in a struct, and append it to `conversions`.
+///
+/// `path` is the expression for the struct e.g. `it` or `it.value`.
+///
+/// See [`generate_str_conversions`].
+fn collect_str_conversions(
+    struct_def: &StructDef,
+    path: &TokenStream,
+    conversions: &mut TokenStream,
+    schema: &Schema,
+) {
+    for field in &struct_def.fields {
+        if field.estree.skip || field.estree.from_span {
+            continue;
+        }
+
+        let field_ident = field.ident();
+        let field_path = quote!( #path.#field_ident );
+        let field_type = field.type_def(schema);
+        match field_type {
+            TypeDef::Primitive(primitive_def) => {
+                if let Some(method_ident) = str_convert_method(primitive_def, struct_def, field) {
+                    conversions.extend(quote!( self.#method_ident(&mut #field_path); ));
+                }
+            }
+            TypeDef::Option(option_def) => {
+                if let TypeDef::Primitive(primitive_def) = option_def.inner_type(schema)
+                    && let Some(method_ident) = str_convert_method(primitive_def, struct_def, field)
+                {
+                    conversions.extend(quote! {
+                        if let Some(#field_ident) = &mut #field_path {
+                            self.#method_ident(#field_ident);
+                        }
+                    });
+                } else {
+                    assert_no_unvisited_str(field_type, struct_def, field, schema);
+                }
+            }
+            TypeDef::Struct(field_struct_def) if !field_struct_def.visit.has_visitor() => {
+                collect_str_conversions(field_struct_def, &field_path, conversions, schema);
+            }
+            _ => assert_no_unvisited_str(field_type, struct_def, field, schema),
+        }
+    }
+}
+
+/// Get name of `Utf8ToUtf16Converter` method to convert a string,
+/// if `primitive_def` is a string type.
+///
+/// Panics if it's `&str`. The only `&str` field is `Program::source_text`, which is skipped.
+fn str_convert_method(
+    primitive_def: &PrimitiveDef,
+    struct_def: &StructDef,
+    field: &FieldDef,
+) -> Option<Ident> {
+    let method_name = match primitive_def.name() {
+        "Ident" => "convert_ident",
+        "Str" => "convert_str",
+        "JSStr" => "convert_js_str",
+        "&str" => panic!(
+            "Cannot convert `&str` field `{}::{}` in `Utf8ToUtf16Converter` generator",
+            struct_def.name(),
+            field.name(),
+        ),
+        _ => return None,
+    };
+    Some(format_ident!("{method_name}"))
+}
+
+/// Panic if `field_type` contains a string which is not in a type with a visitor.
+///
+/// `collect_str_conversions` cannot generate code to convert such a string.
+fn assert_no_unvisited_str(
+    field_type: &TypeDef,
+    struct_def: &StructDef,
+    field: &FieldDef,
+    schema: &Schema,
+) {
+    assert!(
+        !contains_unvisited_str(field_type, &mut FxHashSet::default(), schema),
+        "Cannot convert string in `{}::{}` in `Utf8ToUtf16Converter` generator",
+        struct_def.name(),
+        field.name(),
+    );
+}
+
+/// Check if a type contains a string which is not in a type with a visitor.
+///
+/// Ignores fields which [`collect_str_conversions`] skips.
+/// `visited` contains IDs of types which have already been checked, to prevent infinite recursion.
+fn contains_unvisited_str(
+    type_def: &TypeDef,
+    visited: &mut FxHashSet<TypeId>,
+    schema: &Schema,
+) -> bool {
+    if !visited.insert(type_def.id()) {
+        return false;
+    }
+
+    match type_def {
+        TypeDef::Primitive(primitive_def) => {
+            matches!(primitive_def.name(), "&str" | "Str" | "Ident" | "JSStr")
+        }
+        TypeDef::Struct(struct_def) => {
+            !struct_def.visit.has_visitor()
+                && struct_def.fields.iter().any(|field| {
+                    !field.estree.skip
+                        && !field.estree.from_span
+                        && contains_unvisited_str(field.type_def(schema), visited, schema)
+                })
+        }
+        TypeDef::Enum(enum_def) => {
+            !enum_def.visit.has_visitor()
+                && enum_def.all_variants(schema).any(|variant| {
+                    variant.field_type(schema).is_some_and(|field_type| {
+                        contains_unvisited_str(field_type, visited, schema)
+                    })
+                })
+        }
+        TypeDef::Option(option_def) => {
+            contains_unvisited_str(option_def.inner_type(schema), visited, schema)
+        }
+        TypeDef::Box(box_def) => {
+            contains_unvisited_str(box_def.inner_type(schema), visited, schema)
+        }
+        TypeDef::Vec(vec_def) => {
+            contains_unvisited_str(vec_def.inner_type(schema), visited, schema)
+        }
+        TypeDef::Cell(cell_def) => {
+            contains_unvisited_str(cell_def.inner_type(schema), visited, schema)
+        }
+        TypeDef::Pointer(_) => false,
+    }
 }
