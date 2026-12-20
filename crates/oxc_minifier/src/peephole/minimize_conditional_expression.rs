@@ -433,6 +433,13 @@ impl<'a> PeepholeOptimizations {
             return None;
         }
 
+        // Inside `with`, identifier resolution may be intercepted by the object
+        // environment (getters/setters), and evaluating the assignment target first may be
+        // observable. Do not merge conditional assignments there.
+        if ctx.ancestor_scopes().any(|scope| ctx.scoping().scope_flags(scope).is_with()) {
+            return None;
+        }
+
         // `f = () => {}` names the function `f`, but `f = x ? () => {} : ...` does not,
         // because name inference does not apply through a conditional.
         // Keep the assignments separate when that name must be preserved.
@@ -483,7 +490,7 @@ impl<'a> PeepholeOptimizations {
             !expr.test.may_have_side_effects(ctx)
                 && match &consequent.left {
                     AssignmentTarget::AssignmentTargetIdentifier(id) => {
-                        !id.may_have_side_effects(ctx)
+                        !id.may_have_side_effects(ctx) && Self::collapsible_local(id, ctx).is_some()
                     }
                     match_member_expression!(AssignmentTarget) => {
                         !consequent.left.to_member_expression().may_have_side_effects(ctx)

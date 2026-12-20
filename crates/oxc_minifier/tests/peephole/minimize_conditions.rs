@@ -1,4 +1,9 @@
-use crate::{test, test_same, test_smallest, test_target, test_target_same};
+use oxc_span::SourceType;
+
+use crate::{
+    default_options, test, test_same, test_same_options_source_type, test_smallest, test_target,
+    test_target_same,
+};
 
 /** Check that removing blocks with 1 child works */
 #[test]
@@ -1021,6 +1026,28 @@ fn test_negate_empty_if_stmt_consequent() {
 
     test("if (x) { var foo } else { bar }", "if (x) var foo; else bar");
     test("if (x) foo; else { var bar }", "if (x) foo; else var bar");
+}
+
+#[test]
+fn test_compress_conditional_expression_inside_local_assignment() {
+    test(
+        "function f(path, is_mjs) { if (is_mjs) path += 'mjs'; else path += 'js'; return path }",
+        "function f(path, is_mjs) { return path += is_mjs ? 'mjs' : 'js' }",
+    );
+}
+
+#[test]
+fn test_conditional_assignment_inside_with_not_merged() {
+    test_same_options_source_type(
+        "function f(path, is_mjs) { with (obj) return is_mjs ? path += 'mjs' : path += 'js'; }",
+        SourceType::script(),
+        &default_options(),
+    );
+    test_same_options_source_type(
+        "function f(a, x) { with (obj) return x ? a = 0 : a = 1; }",
+        SourceType::script(),
+        &default_options(),
+    );
 }
 
 #[test]

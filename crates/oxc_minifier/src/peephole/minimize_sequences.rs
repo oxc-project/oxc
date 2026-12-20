@@ -5,7 +5,10 @@ use oxc_ast::ast::{
 };
 use oxc_span::Span;
 use oxc_str::{JSStr, Str};
-use oxc_syntax::symbol::{SymbolFlags, SymbolId};
+use oxc_syntax::{
+    operator::AssignmentOperator,
+    symbol::{SymbolFlags, SymbolId},
+};
 
 use crate::{CompressOptionsUnused, TraverseCtx, generated::ancestor::Ancestor};
 
@@ -172,7 +175,12 @@ impl<'a> PeepholeOptimizations {
     /// - `a = f(), !a` -> `!(a = f())`
     pub(super) fn compact_sequence(expr: &mut Expression<'a>, ctx: &mut TraverseCtx<'a>) {
         let Expression::SequenceExpression(seq) = expr else { return };
+        let changed = Self::merge_adjacent_string_add_assignments(seq, ctx);
         if seq.expressions.len() < 2 {
+            if changed && seq.expressions.len() == 1 {
+                let single = seq.expressions.pop().unwrap();
+                ctx.replace_expression(expr, single);
+            }
             return;
         }
 
@@ -203,6 +211,94 @@ impl<'a> PeepholeOptimizations {
             let single = seq.expressions.pop().unwrap();
             ctx.replace_expression(expr, single);
         }
+    }
+
+    fn static_string_literal(expr: &Expression<'a>) -> Option<(Span, JSStr<'a>)> {
+        match expr {
+            Expression::StringLiteral(lit) => Some((lit.span, lit.value)),
+            Expression::TemplateLiteral(t) => t.single_quasi().map(|value| (t.span, value)),
+            _ => None,
+        }
+    }
+
+    fn try_merge_string_add_pair(
+        prev: &Expression<'a>,
+        next: &Expression<'a>,
+        ctx: &TraverseCtx<'a>,
+    ) -> Option<(Span, JSStr<'a>)> {
+        let (
+            Expression::AssignmentExpression(prev_assign),
+            Expression::AssignmentExpression(next_assign),
+        ) = (prev, next)
+        else {
+            return None;
+        };
+        if prev_assign.operator != AssignmentOperator::Addition
+            || next_assign.operator != AssignmentOperator::Addition
+        {
+            return None;
+        }
+        let (
+            AssignmentTarget::AssignmentTargetIdentifier(prev_id),
+            AssignmentTarget::AssignmentTargetIdentifier(next_id),
+        ) = (&prev_assign.left, &next_assign.left)
+        else {
+            return None;
+        };
+        let prev_symbol = Self::collapsible_local(prev_id, ctx)?;
+        let next_symbol = Self::collapsible_local(next_id, ctx)?;
+        if prev_symbol != next_symbol {
+            return None;
+        }
+        let flags = ctx.scoping().symbol_flags(prev_symbol);
+        if !(flags.is_variable() || flags.is_function())
+            || flags.is_const_variable()
+            || flags.is_import()
+        {
+            return None;
+        }
+        let (prev_span, prev_value) = Self::static_string_literal(&prev_assign.right)?;
+        let (next_span, next_value) = Self::static_string_literal(&next_assign.right)?;
+        let parent_span = prev_assign.span.merge(next_assign.span);
+        let span = prev_span.merge_within(next_span, parent_span).unwrap_or(prev_span);
+        let value = JSStr::from_js_strs_array_in([prev_value, next_value], ctx);
+        Some((span, value))
+    }
+
+    /// Merge adjacent local string `+=` assignments in a sequence:
+    /// `path += 'a', path += 'b'` -> `path += 'ab'`.
+    fn merge_adjacent_string_add_assignments(
+        seq: &mut SequenceExpression<'a>,
+        ctx: &mut TraverseCtx<'a>,
+    ) -> bool {
+        if ctx.is_tree_shake_only() {
+            return false;
+        }
+        let mut changed = false;
+        let mut i = 0;
+        while i + 1 < seq.expressions.len() {
+            let pair = {
+                let prev = &seq.expressions[i];
+                let next = &seq.expressions[i + 1];
+                Self::try_merge_string_add_pair(prev, next, ctx)
+            };
+            let Some((span, value)) = pair else {
+                i += 1;
+                continue;
+            };
+            {
+                let (head, _) = seq.expressions.split_at_mut(i + 1);
+                let Some(Expression::AssignmentExpression(prev_assign)) = head.last_mut() else {
+                    unreachable!()
+                };
+                let new_right = Expression::new_string_literal(span, value, None, ctx);
+                ctx.replace_expression(&mut prev_assign.right, new_right);
+            }
+            let next = seq.expressions.remove(i + 1);
+            ctx.drop_expression(&next);
+            changed = true;
+        }
+        changed
     }
 
     /// Collapse a trailing assignment in `prev` into `next`.
@@ -378,7 +474,7 @@ impl<'a> PeepholeOptimizations {
         Self::collapsible_local(target, ctx)
     }
 
-    fn collapsible_local(
+    pub(super) fn collapsible_local(
         ident: &IdentifierReference<'a>,
         ctx: &TraverseCtx<'a>,
     ) -> Option<SymbolId> {
