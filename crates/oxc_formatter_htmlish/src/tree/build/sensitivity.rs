@@ -233,13 +233,13 @@ impl Builder<'_> {
                     // Unless whitespace is ignored (comments are blocks then)
                     || (self.display_of(id).sides_sensitive() && parent.glued_comments)))
         };
-        // The line break HTML drops after `<pre>` is not content
+        // The line break HTML drops after `<pre>` is not content, unless the compiler keeps it
         if leading
             && sensitive
             && neighbor.is_none()
             && t.element(parent_id).is_some_and(|el| el.ignores_first_lf)
         {
-            return t.is_interpolation(id);
+            return t.is_interpolation(id) || self.keeps_first_lf(parent_id);
         }
         sensitive
     }

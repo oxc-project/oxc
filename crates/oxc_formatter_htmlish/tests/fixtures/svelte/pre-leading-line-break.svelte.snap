@@ -1,0 +1,50 @@
+---
+source: crates/oxc_formatter_htmlish/tests/fixtures/mod.rs
+---
+==================== Input ====================
+<pre class="status-message">Caught Event Detail: {event && JSON.stringify(event.detail, null, 2)}</pre>
+<pre class="status-message">
+Caught Event Detail: {event && JSON.stringify(event.detail, null, 2)}</pre>
+<pre>
+B {x}</pre>
+<pre>
+{x}</pre>
+<pre class="status-message">Static text only, which the browser drops a leading line break from</pre>
+<textarea class="status-message">Caught Event Detail: {event && JSON.stringify(event.detail)}</textarea>
+<textarea>
+D {x}</textarea>
+
+==================== Output ====================
+------------------
+{ printWidth: 80 }
+------------------
+<pre
+  class="status-message">Caught Event Detail: {event && JSON.stringify(event.detail, null, 2)}</pre>
+<pre class="status-message">
+Caught Event Detail: {event && JSON.stringify(event.detail, null, 2)}</pre>
+<pre>
+B {x}</pre>
+<pre>{x}</pre>
+<pre class="status-message">
+Static text only, which the browser drops a leading line break from</pre>
+<textarea class="status-message">
+Caught Event Detail: {event && JSON.stringify(event.detail)}</textarea>
+<textarea>D {x}</textarea>
+
+-------------------
+{ printWidth: 100 }
+-------------------
+<pre
+  class="status-message">Caught Event Detail: {event && JSON.stringify(event.detail, null, 2)}</pre>
+<pre class="status-message">
+Caught Event Detail: {event && JSON.stringify(event.detail, null, 2)}</pre>
+<pre>
+B {x}</pre>
+<pre>{x}</pre>
+<pre class="status-message">
+Static text only, which the browser drops a leading line break from</pre>
+<textarea class="status-message">
+Caught Event Detail: {event && JSON.stringify(event.detail)}</textarea>
+<textarea>D {x}</textarea>
+
+===================== End =====================

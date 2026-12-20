@@ -4,7 +4,7 @@ use oxc_htmlish_parser::{
     Span,
     ast::{
         AstroExpressionKind, AttributeKind, Content, Element, Namespace, Node, NodeId, NodeKind,
-        Root, Whitespace,
+        Root, SvelteTagKind, Whitespace,
     },
     js,
 };
@@ -107,6 +107,33 @@ impl Builder<'_> {
             id = self.tree.parent(id);
         }
         id
+    }
+
+    /// The line break HTML drops right after `parent`'s start tag (`Element::ignores_first_lf`) is content, written or not,
+    /// where the compiler keeps it out of the browser's HTML parser. Needs the siblings of `parent`'s children.
+    /// - Astro's `<pre>⏎{x}`: its compiler puts it in the HTML (`<pre>⏎${x}`), where the browser drops it and not one `x` starts with.
+    /// - Svelte's `<pre>⏎a {x}`: its compiler sets it in the value of the text a `{}` joins (`` `⏎a ${x}` ``), where nothing drops it.
+    ///   It drops the line break itself where it is all the text before the first node (`<pre>⏎{x}`) and in a `<textarea>`;
+    ///   a static text goes in the HTML, where the browser drops it.
+    fn keeps_first_lf(&self, parent: NodeId) -> bool {
+        let t = &self.tree;
+        let Some(first) = t[parent].first_child else { return false };
+        match t.kind(first) {
+            NodeKind::AstroExpression(_) => true,
+            NodeKind::Text(_) if t.element(parent).is_some_and(|el| el.key == "pre") => {
+                let is_expression = |id: NodeId| matches!(t.kind(id), NodeKind::SvelteTag(tag) if tag.kind == SvelteTagKind::Expression);
+                // The text runs on past what the compiler takes out of the fragment (a comment, `{@debug}`)
+                std::iter::successors(Some(first), |&id| t[id].next)
+                    .take_while(|&id| {
+                        t.is_text(id)
+                            || is_expression(id)
+                            || t.is_svelte_hidden_tag(id)
+                            || matches!(t.kind(id), NodeKind::Comment(_))
+                    })
+                    .any(is_expression)
+            }
+            _ => false,
+        }
     }
 
     fn children(&mut self, parent: NodeId) {
@@ -216,11 +243,10 @@ impl Builder<'_> {
             pending_space = trailing;
         }
         self.facts(parent).last_child = prev;
-        // Astro's `<pre>⏎{x}`: the line break the parser drops after the start tag is whitespace before the `{}`,
-        // which its compiler puts in the HTML (`<pre>⏎${x}`), where the browser drops it and not one `x` starts with
+        // The line break the parser drops after the start tag, where the compiler keeps it, is whitespace before the first child
         if let Some(first) = self.tree[parent].first_child
-            && matches!(root[first].kind, NodeKind::AstroExpression(_))
             && self.tree.element(parent).is_some_and(|el| el.leading_lf)
+            && self.keeps_first_lf(parent)
         {
             self.facts(first).has_leading_spaces = true;
         }
