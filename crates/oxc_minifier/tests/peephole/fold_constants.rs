@@ -692,12 +692,21 @@ fn test_fold_nullish_coalesce() {
     fold("a = x ?? false ? b : c", "a = x ?? !1 ? b : c");
     fold("a = x ?? true ? b : c", "a = x ?? !0 ? b : c");
 
-    fold("x = foo() ?? true ?? bar()", "x = foo() ?? !0 ?? bar()");
+    fold("a ?? null ?? b", "a ?? b");
+    fold("a ?? undefined ?? b", "a ?? b");
+    fold("(o.f ?? null ?? b)()", "(o.f ?? b)()");
+    fold("a ?? 1 ?? b()", "a ?? 1");
+    fold("a ?? null ?? 0 ?? b()", "a ?? 0");
+    fold("a ?? (f(), 1) ?? b()", "a ?? (f(), 1)");
+    fold_same("a ?? void f() ?? b");
+    fold_same("a ?? f() ?? b");
+    fold_same("(a && 1) ?? b()");
+    fold("x = foo() ?? true ?? bar()", "x = foo() ?? !0");
     fold("x = foo() ?? (true && bar())", "x = foo() ?? bar()");
     fold("x = (foo() || false) ?? bar()", "x = (foo() || !1) ?? bar()");
 
     fold("a() ?? (1 ?? b())", "a() ?? 1");
-    fold("(a() ?? 1) ?? b()", "a() ?? 1 ?? b()");
+    fold("(a() ?? 1) ?? b()", "a() ?? 1");
 
     test_same("v = function(y) { x = (y ?? 1)() }");
     test_same("var y; x = (y.z ?? 1)()"); // "var y; x = (0, y.z)()" if y is not null or undefined
