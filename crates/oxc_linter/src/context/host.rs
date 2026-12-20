@@ -412,6 +412,12 @@ impl<'a> ContextHost<'a> {
         self.config.plugins
     }
 
+    #[cfg(all(target_pointer_width = "64", target_endian = "little"))]
+    #[inline]
+    pub(crate) fn lint_config(&self) -> &Arc<LintConfig> {
+        &self.config
+    }
+
     #[inline]
     pub fn settings(&self) -> &OxlintSettings {
         &self.config.settings

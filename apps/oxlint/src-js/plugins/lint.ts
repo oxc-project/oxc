@@ -3,12 +3,12 @@ import { setupFileContext, resetFileContext } from "./context.ts";
 import { registeredRules } from "./load.ts";
 import { allOptions, DEFAULT_OPTIONS_ID } from "./options.ts";
 import { diagnostics } from "./report.ts";
-import { setSettingsForFile, resetSettings } from "./settings.ts";
+import { setSettingsForFile, setSettingsForFileById, resetSettings } from "./settings.ts";
 import { ast, initAst, resetSourceAndAst, setupSourceForFile } from "./source_code.ts";
 import { BUFFER_SIZE, HAS_BOM_FLAG_POS } from "../generated/constants.ts";
 import { debugAssert, debugAssertIsNonNull } from "../utils/asserts.ts";
 import { getErrorMessage } from "../utils/utils.ts";
-import { setGlobalsForFile, resetGlobals } from "./globals.ts";
+import { setGlobalsForFile, setGlobalsForFileById, resetGlobals } from "./globals.ts";
 import { resetWeakMaps } from "./weak_map.ts";
 import { switchWorkspace } from "./workspace.ts";
 import { timeCall, wrapTimedFunction } from "./timing.ts";
@@ -40,6 +40,7 @@ const afterHooks: AfterHook[] = [];
 // Reusable property descriptor for updating `options` value on rule context objects.
 // `value` is updated before each call. Other attributes are omitted to retain existing values.
 const OPTIONS_DESCRIPTOR: PropertyDescriptor = { value: null };
+const cachedRuleLists: ({ ruleIds: number[]; optionsIds: number[] } | undefined)[] = [];
 
 /**
  * Lint a file.
@@ -61,10 +62,12 @@ export function lintFile(
   filePath: string,
   bufferId: number,
   buffer: ArrayBuffer | null,
-  ruleIds: number[],
-  optionsIds: number[],
-  settingsJSON: string,
-  globalsJSON: string,
+  ruleListId: number,
+  ruleIdsInput: number[] | null,
+  optionsIdsInput: number[] | null,
+  configId: number,
+  settingsJSON: string | null,
+  globalsJSON: string | null,
   collectTimings: boolean,
   workspaceUri: string | null,
 ): string | null {
@@ -72,6 +75,27 @@ export function lintFile(
   const timings: RuleTiming[] | null = collectTimings ? [] : null;
 
   try {
+    // Store incoming cache registrations before `lintFileImpl` can throw.
+    let ruleIds: number[];
+    let optionsIds: number[];
+    if (ruleListId > 0) {
+      let ruleList = cachedRuleLists[ruleListId];
+      if (ruleIdsInput !== null && optionsIdsInput !== null) {
+        ruleList = { ruleIds: ruleIdsInput, optionsIds: optionsIdsInput };
+        cachedRuleLists[ruleListId] = ruleList;
+      }
+      debugAssertIsNonNull(ruleList);
+      ({ ruleIds, optionsIds } = ruleList);
+    } else {
+      debugAssertIsNonNull(ruleIdsInput);
+      debugAssertIsNonNull(optionsIdsInput);
+      ruleIds = ruleIdsInput;
+      optionsIds = optionsIdsInput;
+    }
+    if (configId > 0) {
+      setSettingsForFileById(configId, settingsJSON);
+      setGlobalsForFileById(configId, globalsJSON);
+    }
     lintFileImpl(
       filePath,
       bufferId,
@@ -82,6 +106,7 @@ export function lintFile(
       globalsJSON,
       workspaceUri,
       timings,
+      configId,
     );
 
     let ret: string | null = null;
@@ -136,10 +161,11 @@ export function lintFileImpl(
   arrayBuffer: ArrayBuffer | null,
   ruleIds: number[],
   optionsIds: number[],
-  settingsJSON: string,
-  globalsJSON: string,
+  settingsJSON: string | null,
+  globalsJSON: string | null,
   workspaceUri: string | null,
   timings: RuleTiming[] | null = null,
+  configId: number = 0,
 ): void {
   // If new buffer, add it to `buffers` array. Otherwise, get existing buffer from array.
   // Do this before checks below, so the buffer is stored even if there's an error.
@@ -206,9 +232,12 @@ export function lintFileImpl(
   const hasBOM = buffer[HAS_BOM_FLAG_POS] === 1;
   setupSourceForFile(buffer, hasBOM);
 
-  // Pass settings and globals JSON to modules that handle them
-  setSettingsForFile(settingsJSON);
-  setGlobalsForFile(globalsJSON);
+  if (configId === 0) {
+    debugAssertIsNonNull(settingsJSON);
+    debugAssertIsNonNull(globalsJSON);
+    setSettingsForFile(settingsJSON);
+    setGlobalsForFile(globalsJSON);
+  }
 
   // Get visitors for this file from all rules
   for (let i = 0, len = ruleIds.length; i < len; i++) {

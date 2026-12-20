@@ -68,12 +68,14 @@ pub type JsLintFileCb = ThreadsafeFunction<
         String,                    // Absolute path of file to lint
         u32,                       // Buffer ID
         Option<RawTransferBuffer>, // Buffer (optional)
-        Vec<u32>,                  // Array of rule IDs
-        Vec<u32>,                  // Array of options IDs
-        String,                    // Settings for the file, as JSON string
-        String,                    // Globals for the file, as JSON string
-        bool,                      // Whether to collect per-rule timing information
-        Option<String>,            // Workspace URI (`None` in CLI mode, `Some` in LSP mode)
+        u32,                       // Cached rule-list ID (`0` when uncached)
+        Option<Vec<u32>>, // Array of rule IDs (sent on first registration or when uncached)
+        Option<Vec<u32>>, // Array of options IDs (sent on first registration or when uncached)
+        u32,              // Cached config ID (`0` when uncached)
+        Option<String>,   // Settings for the file, as JSON string (or `None` on cache hit)
+        Option<String>,   // Globals for the file, as JSON string (or `None` on cache hit)
+        bool,             // Whether to collect per-rule timing information
+        Option<String>,   // Workspace URI (`None` in CLI mode, `Some` in LSP mode)
     )>,
     // Return value
     Option<String>, // Success or failure payload serialized to JSON, or `None` if no output
@@ -82,10 +84,12 @@ pub type JsLintFileCb = ThreadsafeFunction<
         String,
         u32,
         Option<RawTransferBuffer>,
-        Vec<u32>,
-        Vec<u32>,
-        String,
-        String,
+        u32,
+        Option<Vec<u32>>,
+        Option<Vec<u32>>,
+        u32,
+        Option<String>,
+        Option<String>,
         bool,
         Option<String>,
     )>,

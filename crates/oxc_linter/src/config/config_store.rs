@@ -153,6 +153,8 @@ impl Config {
             path,
             options,
             metadata,
+            #[cfg(all(target_pointer_width = "64", target_endian = "little"))]
+                external_json_cache: _,
         } = self.base.config.as_ref();
         let ConfigFileMetadata { schema, ignore_patterns } = metadata.as_ref();
         let mut overrides = OxlintOverrides::default();
@@ -1104,6 +1106,7 @@ mod test {
             globals: OxlintGlobals::default(),
             path: None,
             options: OxlintOptions::default(),
+            ..LintConfig::default()
         };
 
         // Set up categories to enable restriction rules
@@ -1200,6 +1203,7 @@ mod test {
             globals: OxlintGlobals::default(),
             path: None,
             options: OxlintOptions::default(),
+            ..LintConfig::default()
         };
 
         // Set up categories
@@ -1312,6 +1316,7 @@ mod test {
             globals: OxlintGlobals::default(),
             path: None,
             options: OxlintOptions::default(),
+            ..LintConfig::default()
         };
 
         // Set up categories

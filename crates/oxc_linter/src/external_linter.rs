@@ -6,16 +6,17 @@ use oxc_allocator::Allocator;
 use oxc_ast_visit::utf8_to_utf16::Utf8ToUtf16;
 use oxc_span::Span;
 
-use crate::fixer::{CompositeFix, Fix, MergeFixesError};
+use crate::{
+    AllowWarnDeny,
+    external_plugin_store::{ExternalOptionsId, ExternalRuleId},
+    fixer::{CompositeFix, Fix, MergeFixesError},
+};
 
 #[cfg(all(target_pointer_width = "64", target_endian = "little"))]
 use serde::{Serialize, Serializer, ser::SerializeMap};
 
 #[cfg(all(target_pointer_width = "64", target_endian = "little"))]
-use crate::{
-    config::{OxlintEnv, OxlintGlobals},
-    context::ContextHost,
-};
+use crate::config::{OxlintEnv, OxlintGlobals};
 
 pub type ExternalLinterCreateWorkspaceCb =
     Arc<Box<dyn Fn(String) -> Result<(), String> + Send + Sync>>;
@@ -50,19 +51,18 @@ pub type ExternalLinterLintFileCb = Arc<
         dyn Fn(
                 // File path of file to lint
                 String,
-                // Rule IDs
-                Vec<u32>,
-                // Options IDs
-                Vec<u32>,
+                // Active external rules for this file
+                &Arc<[(ExternalRuleId, ExternalOptionsId, AllowWarnDeny)]>,
+                // Cached `LintConfig` ID (`0` when uncached)
+                u32,
                 // Settings JSON
-                String,
+                &str,
                 // Globals JSON
-                String,
+                &str,
                 // Whether to collect per-rule timing information
                 bool,
-                // Workspace URI (e.g. `file:///path/to/workspace`).
-                // `None` in CLI mode (single workspace), `Some` in LSP mode.
-                Option<String>,
+                // Workspace URI (`None` in CLI mode, `Some` in LSP mode)
+                Option<&str>,
                 // Allocator
                 &Allocator,
             ) -> Result<LintFileOutput, LintFileFailure>
@@ -328,8 +328,8 @@ pub struct GlobalsAndEnvs<'c> {
 
 #[cfg(all(target_pointer_width = "64", target_endian = "little"))]
 impl<'c> GlobalsAndEnvs<'c> {
-    pub fn new(ctx_host: &'c ContextHost<'_>) -> Self {
-        Self { globals: ctx_host.globals(), envs: EnabledEnvs(ctx_host.env()) }
+    pub fn from_parts(globals: &'c OxlintGlobals, envs: &'c OxlintEnv) -> Self {
+        Self { globals, envs: EnabledEnvs(envs) }
     }
 }
 
