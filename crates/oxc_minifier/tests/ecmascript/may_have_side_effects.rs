@@ -1267,6 +1267,9 @@ fn test_new_expressions() {
     // --- TypedArray with args ---
     // TypedArray: 0 args safe; with object arg calls @@iterator, BigInt arg throws in ToNumber
     test("new Uint8Array(16)", false); // numeric arg = length, safe
+    test("new Int8Array(-1)", true);
+    test("new Int8Array('-1')", true);
+    test("new Int8Array(0n)", true);
     test("new Int8Array(x)", true); // unknown value type
     test("new Float64Array({})", true); // object -> @@iterator may throw
     test("new Float64Array({[Symbol.iterator]() {}})", true); // custom iterator -> side effect

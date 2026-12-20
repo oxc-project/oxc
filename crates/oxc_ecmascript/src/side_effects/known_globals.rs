@@ -12,7 +12,7 @@ use oxc_regular_expression::{
 };
 
 use crate::{
-    DetermineValueType, GlobalContext, ToBigInt, ToJsString, ToNumber, ValueType,
+    DetermineValueType, GlobalContext, ToBigInt, ToJsString, ToNumber,
     to_primitive::{ToPrimitive, ToPrimitiveResult},
 };
 
@@ -199,19 +199,8 @@ pub fn is_pure_global_constructor<'a>(
         }),
         name if is_error_constructor(name) => !first_arg_may_be_symbol(args, ctx),
         name if is_typed_array_constructor(name) => {
-            // Object arguments can call @@iterator; BigInt throws during ToNumber.
-            args.first().is_none_or(|arg| {
-                arg.as_expression().is_some_and(|expr| {
-                    matches!(
-                        expr.value_type(ctx),
-                        ValueType::Number
-                            | ValueType::String
-                            | ValueType::Boolean
-                            | ValueType::Null
-                            | ValueType::Undefined
-                    )
-                })
-            })
+            // Negative lengths throw even when maximum allocation errors are ignored.
+            args.is_empty() || matches!(args, [Argument::NumericLiteral(lit)] if lit.value >= 0.0)
         }
         "RegExp" => is_valid_regexp(args, ctx),
         "Object" | "Boolean" => true,
