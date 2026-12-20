@@ -256,22 +256,6 @@ impl<'a> PeepholeOptimizations {
 
         // Try using the "??" or "?." operators.
         // `!=` was already normalized to `==` with swapped branches above.
-        if ctx.supports_feature(ESFeature::ES2020NullishCoalescingOperator)
-            && let Expression::BinaryExpression(test_binary) = &mut expr.test
-            && test_binary.operator == BinaryOperator::Equality
-            && let Some(value_expr @ Expression::ThisExpression(_)) =
-                Self::extract_null_comparison_operand(test_binary)
-            && matches!(expr.alternate, Expression::ThisExpression(_))
-        {
-            // `this == null ? b : this` -> `this ?? b`
-            return Some(Expression::new_logical_expression(
-                expr.span,
-                value_expr.take_in(ctx),
-                LogicalOperator::Coalesce,
-                expr.consequent.take_in(ctx),
-                ctx,
-            ));
-        }
         if (ctx.supports_feature(ESFeature::ES2020NullishCoalescingOperator)
             || ctx.supports_feature(ESFeature::ES2020OptionalChaining))
             && let Expression::BinaryExpression(test_binary) = &mut expr.test

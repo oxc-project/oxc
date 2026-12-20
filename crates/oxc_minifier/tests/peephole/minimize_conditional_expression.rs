@@ -81,9 +81,6 @@ fn minimize_conditional_exprs() {
     test("v = function(a) { return a != null ? a : b }", "v = function(a) { return a ?? b }");
     test("var a; (a = _a) != null ? a : b", "var a; (a = _a) ?? b");
     test("v = a != null ? a : b", "v = a == null ? b : a"); // accessing global `a` may have a getter with side effects
-    test("v = this !== null && this !== undefined ? this : b", "v = this ?? b");
-    test_same("v = this == null ? b : this.a");
-    test_target("v = this != null ? this : b", "v = this == null ? b : this", "chrome79");
     test_target(
         "v = function(a) { return a != null ? a : b }",
         "v = function(a) { return a == null ? b : a }",

@@ -1320,11 +1320,6 @@ fn test_fold_is_null_or_undefined() {
     test("v = foo !== 1 || foo !== void 0 && foo !== null", "v = foo !== 1 || foo != null");
     test_same("v = foo !== void 0 && bar !== null");
 
-    test("v = this === null || this === undefined", "v = this == null");
-    test("v = this !== void 0 && null !== this", "v = this != null");
-    test_same("v = this !== null && foo !== void 0");
-    test_same("v = this !== null && this.a !== void 0");
-
     test("v = (_foo = foo) === null || _foo === undefined", "v = (_foo = foo) == null");
     test("v = (_foo = foo) === null || _foo === void 0", "v = (_foo = foo) == null");
     test("v = (_foo = foo.bar) === null || _foo === undefined", "v = (_foo = foo.bar) == null");

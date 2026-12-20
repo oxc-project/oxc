@@ -104,42 +104,35 @@ impl<'a> PeepholeOptimizations {
                 None
             }
         };
-        // `this` is a reserved word, so it cannot collide with an identifier name.
-        let (left_value, (left_non_value_expr, left_name)) = {
+        let (left_value, (left_non_value_expr, left_id_name)) = {
             let left_value;
             let left_non_value;
             if let Some(v) = is_null_or_undefined(&left_binary_expr.left) {
                 left_value = v;
-                let name = match &left_binary_expr.right {
-                    Expression::ThisExpression(_) => "this",
-                    e => Self::extract_id_or_assign_to_id(e)?.name.as_str(),
-                };
-                left_non_value = (&mut left_binary_expr.right, name);
+                let left_non_value_id =
+                    Self::extract_id_or_assign_to_id(&left_binary_expr.right)?.name;
+                left_non_value = (&mut left_binary_expr.right, left_non_value_id);
             } else {
                 left_value = is_null_or_undefined(&left_binary_expr.right)?;
-                let name = match &left_binary_expr.left {
-                    Expression::ThisExpression(_) => "this",
-                    e => Self::extract_id_or_assign_to_id(e)?.name.as_str(),
-                };
-                left_non_value = (&mut left_binary_expr.left, name);
+                let left_non_value_id =
+                    Self::extract_id_or_assign_to_id(&left_binary_expr.left)?.name;
+                left_non_value = (&mut left_binary_expr.left, left_non_value_id);
             }
             (left_value, left_non_value)
         };
 
-        let (right_value, right_name) = Self::commutative_pair(
+        let (right_value, right_id) = Self::commutative_pair(
             (&right_binary_expr.left, &right_binary_expr.right),
             |a| match left_value {
                 LeftPairValueResult::Null(_) => ctx.is_expression_undefined(a).then_some(None),
                 LeftPairValueResult::Undefined => a.is_null().then_some(Some(a.span())),
             },
-            |b| match b {
-                Expression::Identifier(id) => Some(id.name.as_str()),
-                Expression::ThisExpression(_) => Some("this"),
-                _ => None,
+            |b| {
+                if let Expression::Identifier(id) = b { Some(id) } else { None }
             },
         )?;
 
-        if left_name != right_name {
+        if left_id_name != right_id.name {
             return None;
         }
 
