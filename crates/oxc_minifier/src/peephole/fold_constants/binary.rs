@@ -1,7 +1,7 @@
 use oxc_allocator::TakeIn;
 use oxc_ast::ast::*;
 use oxc_ecmascript::{
-    ToJsString,
+    StringToNumber, ToJsString,
     constant_evaluation::{
         ConstantEvaluation, ConstantValue, DetermineValueType, IsInt32OrUint32, ValueType,
     },
@@ -337,7 +337,7 @@ impl<'a> PeepholeOptimizations {
         ))
     }
 
-    /// Folds `A - 0`, `A * 1`, `1 * A` and `A / 1`.
+    /// Folds `A - 0`, `A * 1`, `1 * A` and `A / 1`, including equivalent string literals.
     ///
     /// For every number `n`, `n - 0`, `n * 1` and `n / 1` are `n` (including `-0`, `NaN` and the
     /// infinities), so when `A` is a number the operation is dropped. Otherwise each of them is
@@ -351,9 +351,14 @@ impl<'a> PeepholeOptimizations {
         if ctx.is_tree_shake_only() {
             return None;
         }
-        let is_literal = |expr: &Expression<'a>, value: f64| {
-            matches!(expr, Expression::NumericLiteral(lit)
-                if lit.value.to_bits() == value.to_bits())
+        let is_literal = |expr: &Expression<'a>, expected: f64| {
+            let value = match expr {
+                Expression::NumericLiteral(lit) => lit.value,
+                Expression::StringLiteral(lit) => lit.value.string_to_number(),
+                _ => return false,
+            };
+            // Subtracting -0 changes -0 to +0.
+            value.to_bits() == expected.to_bits()
         };
         let operand = match e.operator {
             BinaryOperator::Subtraction if is_literal(&e.right, 0.0) => &mut e.left,
