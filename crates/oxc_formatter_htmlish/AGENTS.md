@@ -241,6 +241,8 @@ Svelte 5's compiler, the version formatted (Svelte 4, whose compiler keeps the w
    (`DialectRules::fragment_edges_trimmed`, `Facts::keeps_fragment_edges`).
    An edge is one where only what the compiler takes out of the fragment lies past it (a comment, `{@const}`, `<svelte:head>`, a snippet, a root `<script>` / `<style>`);
    a hidden element or an empty block stays in the fragment, and the whitespace next to it renders as one space.
+   A block renders one of its branches or none, so the whitespace next to it renders where it would next to any branch, or past the block where it can render none
+   (an `{#if}` or `{#each}` with no `{:else}`, an `{#await}` missing a branch): `<span>a</span>{#if c}<p>x</p>{/if}<span>b</span>` keeps its edges glued.
    The root is a fragment too, in every mode: it renders wherever the component goes, so its edges trim no more than another fragment's (`DialectRules::root_is_fragment`).
 2. Inside `pre` / `textarea` it renders, and in a file under `<svelte:options preserveWhitespace />` (not `={false}`) or `htmlWhitespaceSensitivity: "strict"`,
    which keep every edge as HTML reads an inline element's.

@@ -1,7 +1,9 @@
 //! Whitespace sensitivity: which gaps between nodes render, from CSS display and the options,
 //! past hidden elements and Angular blocks.
 
-use oxc_htmlish_parser::ast::{Element, ElementKind, Namespace, NodeId, NodeKind, SvelteBlockKind};
+use oxc_htmlish_parser::ast::{
+    Element, ElementKind, Namespace, NodeId, NodeKind, SvelteBlockKind, SvelteBranchKind,
+};
 
 use super::{Builder, is_pre_like, is_whitespace_text};
 use crate::{
@@ -294,6 +296,8 @@ impl Builder<'_> {
     /// The node a whitespace run meets at `id`'s start (`start`) or end, looking into blocks:
     /// a block's first (last) child that is not whitespace-only;
     /// `None` for a block without content or a hidden element, which the run passes.
+    /// A Svelte block renders one of its branches or none, so the run meets any branch's edge or passes the block:
+    /// the one that makes whitespace there render stands for them all, whitespace rendering where any renders it.
     fn flow_edge(&self, id: NodeId, start: bool) -> Option<NodeId> {
         if self.is_hidden(id) {
             return None;
@@ -301,13 +305,46 @@ impl Builder<'_> {
         if !self.tree.is_block(id) {
             return Some(id);
         }
-        let mut edges = self
-            .tree
-            .root
-            .children(id)
-            .filter(|(_, node)| !is_whitespace_text(node))
-            .filter_map(|(child, _)| self.flow_edge(child, start));
+        let children = self.tree.root.children(id).filter(|(_, node)| !is_whitespace_text(node));
+        if let NodeKind::SvelteBlock(block) = self.tree.kind(id)
+            && block.kind != SvelteBlockKind::Snippet
+        {
+            let mut passes = self.may_render_no_branch(id, block.kind);
+            let mut quiet = None;
+            for (branch, _) in children {
+                match self.flow_edge(branch, start) {
+                    Some(edge) if self.renders_space_beside(edge) => return Some(edge),
+                    Some(edge) => quiet = quiet.or(Some(edge)),
+                    None => passes = true,
+                }
+            }
+            return if passes { None } else { quiet };
+        }
+        let mut edges = children.filter_map(|(child, _)| self.flow_edge(child, start));
         if start { edges.next() } else { edges.last() }
+    }
+
+    /// Whether whitespace next to `id` can render, as its display or text says, whatever is across it.
+    fn renders_space_beside(&self, id: NodeId) -> bool {
+        self.display_of(id).sides_sensitive() || self.tree.is_text_content(id)
+    }
+
+    /// A Svelte block that can render none of its branches: an `{#if}` or `{#each}` with no `{:else}`,
+    /// an `{#await}` without one of pending, `{:then}` and `{:catch}`.
+    fn may_render_no_branch(&self, id: NodeId, kind: SvelteBlockKind) -> bool {
+        let t = &self.tree;
+        // The AST's children: a block's are read before they are linked
+        let mut branches = t.root.children(id).filter_map(|(child, _)| match t.kind(child) {
+            NodeKind::SvelteBranch(branch) => Some(branch.kind),
+            _ => None,
+        });
+        match kind {
+            SvelteBlockKind::If | SvelteBlockKind::Each => {
+                !branches.any(|branch| matches!(branch, SvelteBranchKind::Else))
+            }
+            SvelteBlockKind::Await => branches.count() < 3,
+            SvelteBlockKind::Key | SvelteBlockKind::Snippet => false,
+        }
     }
 
     /// The node a whitespace run meets from `sibling` on, going forward (`forward`) or back, past empty blocks.
