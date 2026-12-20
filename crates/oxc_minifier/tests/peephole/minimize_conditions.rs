@@ -1,4 +1,4 @@
-use crate::{test, test_same, test_smallest, test_target, test_target_same};
+use crate::{test, test_same, test_same_smallest, test_smallest, test_target, test_target_same};
 
 /** Check that removing blocks with 1 child works */
 #[test]
@@ -143,6 +143,31 @@ fn test_combine_ifs3() {
     test(
         "function f() {if (x) return 1; if (y) {g();f()}}",
         "function f() { if (x) return 1; y && (g(), f()) }",
+    );
+}
+
+#[test]
+fn test_minimize_returned_assignment() {
+    test_smallest("export function f(x,y){return x+=y}", "export function f(x,y){return x+y}");
+    test_smallest("export const f=(x,y)=>x*=y", "export const f=(x,y)=>x*y");
+    test_smallest("export function f(){let x=1;return x+=2}", "export function f(){return 3}");
+    test_smallest("export function f(x){return x^=g()}", "export function f(x){return x^g()}");
+
+    test_same_smallest("export function f(y){return x+=y}");
+    test_same_smallest("export function f(x,y){return x.p+=y}");
+    test_same_smallest("export function f(y){const x=g();return x+=y}");
+    test_same_smallest("export function f(x){return y=>x+=y}");
+    test_same_smallest("export function f(x){return x+=g(()=>x)}");
+    test_same_smallest("export function f(x){return x+=eval('()=>x')}");
+    test_same_smallest("export function f(x){for(;;)try{return x+=y}finally{if(g())continue}}");
+    test_same_smallest("export function f(x,y,z){return x+=y+z}");
+    test_same("function f(x,y){return x+=y}");
+
+    // In sloppy mode an escaped arguments object can observe a parameter write.
+    crate::test_same_options_source_type(
+        "function f(x){return x+=g(arguments)}",
+        oxc_span::SourceType::cjs().with_script(true),
+        &crate::CompressOptions::smallest(),
     );
 }
 
