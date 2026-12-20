@@ -81,6 +81,144 @@ fn inline_object_properties() {
 }
 
 #[test]
+fn inline_cascading_object_properties() {
+    test_smallest(
+        "const profile = {title: 'Products', domain: 'Commerce', unit: 'items', recordLabel: 'order'};
+        const labels = {title: 'Summary', unit: profile.unit, recordLabel: profile.recordLabel};
+        const formatter = new Intl.NumberFormat('en-US', labels.unit === 'USD'
+            ? {style: 'currency', currency: 'USD', maximumFractionDigits: 0}
+            : labels.unit === 'hours' ? {style: 'unit', unit: 'hour', maximumFractionDigits: 0}
+            : {maximumFractionDigits: 0});
+        export function render(n) {
+            return labels.title + ': ' + formatter.format(n) + ' ' + labels.recordLabel;
+        }",
+        "const formatter = new Intl.NumberFormat('en-US', {maximumFractionDigits: 0});
+        export function render(n) { return 'Summary: ' + formatter.format(n) + ' order'; }",
+    );
+}
+
+#[test]
+fn inline_dispatch_table() {
+    test_smallest(
+        "function blockquote(x) { return '> ' + x; }
+        function emphasis(x) { return '*' + x + '*'; }
+        emphasis.peek = function () { return '*'; };
+        function inlineCode(x) { return '`' + x + '`'; }
+        inlineCode.peek = function () { return '`'; };
+        const handle = {blockquote, emphasis, inlineCode};
+        export function run(x) { return handle.inlineCode(x); }",
+        "function inlineCode(x) { return '`' + x + '`'; }
+        inlineCode.peek = function () { return '`'; };
+        export function run(x) { return inlineCode(x); }",
+    );
+}
+
+#[test]
+fn inline_dispatch_table_aliases() {
+    test_smallest(
+        "function f(x) { return x; } f.peek = () => 1; const t = {first: f, second: f};
+        export function run(x) { return [t.first(x), t.second(x)]; }",
+        "function f(x) { return x; } f.peek = () => 1;
+        export function run(x) { return [f(x), f(x)]; }",
+    );
+}
+
+#[test]
+fn inline_dispatch_table_multiple_calls() {
+    test_smallest(
+        "function blockquote(x) { return '> ' + x; }
+        function emphasis(x) { return '*' + x + '*'; }
+        emphasis.peek = function () { return '*'; };
+        function inlineCode(x) { return '`' + x + '`'; }
+        inlineCode.peek = function () { return '`'; };
+        function paragraph(x) { return 'p:' + x; }
+        paragraph.peek = function () { return 'p'; };
+        const handle = {blockquote, emphasis, inlineCode, paragraph};
+        export function run(x, y) {
+            return [handle.inlineCode(x), handle.paragraph(y), handle.inlineCode(y)];
+        }",
+        "function inlineCode(x) { return '`' + x + '`'; }
+        function paragraph(x) { return 'p:' + x; }
+        inlineCode.peek = function () { return '`'; }, paragraph.peek = function () { return 'p'; };
+        export function run(x, y) { return [inlineCode(x), paragraph(y), inlineCode(y)]; }",
+    );
+}
+
+#[test]
+fn keep_observable_dispatch_table() {
+    for source in [
+        "function f(x) { return x; } f.peek = () => 1; const t = {f};
+        export function run(x) { return [t.f(x), t.f]; }",
+        "function f(x) { return x; } f.peek = () => 1; const t = {f};
+        export function run(x) { return t.f(x); }
+        export function other(f) { return t.f(f); }",
+        "function f() { return this; } f.peek = () => 1; const t = {f};
+        export function run() { return t.f(); }",
+        "function f(x = this) { return x; } f.peek = () => 1; const t = {f};
+        export function run() { return t.f(); }",
+        "function f() { return () => this; } f.peek = () => 1; const t = {f};
+        export function run() { return t.f(); }",
+        "function f(x) { return eval(x); } f.peek = () => 1; const t = {f};
+        export function run(x) { return t.f(x); }",
+        "import './cycle.js'; function f(x) { return x; } f.peek = () => 1; const t = {f};
+        export function run(x) { return t.f(x); }",
+        "function f(x) { return x; } f.peek = () => 1, run(); const t = {f};
+        export function run(x) { return t.f(x); }",
+        "function f(x) { return x; } f.peek = () => 1; const t = {f, __proto__: null};
+        export function run(x) { return t.f(x); }",
+        "function f(x) { return x; } f.peek = () => 1; const t = {f};
+        export function run(x) { return [t.f(x), t.toString()]; }",
+        "function f(x) { return x; } f.peek = () => 1; const t = {f};
+        export function run(x) { return [t.f(x), t.f?.(x)]; }",
+        "function f(x) { return x; } f.peek = () => 1; const t = {f};
+        export function run(x) { return [t.f(x), t.f = x]; }",
+        "function f(x) { return x; } f.peek = () => 1; const t = {f, f};
+        export function run(x) { return t.f(x); }",
+        "function f(x) { return x; } f.peek = () => 1; const t = {f, ...other};
+        export function run(x) { return t.f(x); }",
+        "function f(x) { return x; } f.peek = () => 1; const t = {f, get x() { return this; }};
+        export function run(x) { return t.f(x); }",
+        "function f(x) { return x; } f.peek = () => 1; const t = {f, [effect()]: f};
+        export function run(x) { return t.f(x); }",
+        "function f(x) { return x; } f.peek = () => 1; const t = {f};
+        export function run(x) { return [t.f(x), t[x](x)]; }",
+        "function f(x) { return x; } f.peek = () => 1; const t = {f};
+        export function run(x) { return [t.f(x), delete t.f]; }",
+        "function f(x) { return x; } f.peek = () => 1; const t = {f};
+        export function run(x) { return [t.f(x), x in t, {...t}]; }",
+        "function f(x) { return x; } f.peek = () => 1; const t = {f};
+        export function run(x) { return [t.f(x), f = x]; }",
+        "function f(x) { return x; } f.name = () => 1; const t = {f};
+        export function run(x) { return t.f(x); }",
+        "function veryLongFunctionName(x) { return x; } veryLongFunctionName.peek = () => 1;
+        const t = {f: veryLongFunctionName}; export function run(x) { return [t.f(x), t.f(x), t.f(x)]; }",
+        "function f(x) { return x; } function g() { return this; }
+        f.peek = () => 1, g.peek = () => 2; const t = {f, g};
+        export function run(x) { return [t.f(x), t.g()]; }",
+        "function f(x) { return x; } f.peek = () => 1; const t = {f, set x(v) { use(v); }};
+        export function run(x) { return t.f(x); }",
+        "function f(x) { return x; } f.peek = () => 1; const t = {f};
+        export function run(x) { return [t.f(x), t.constructor()]; }",
+        "function f(x) { return x; } f.peek = () => 1; const t = {f};
+        export function run(x) { return [t.f(x), t]; }",
+        "function f(x) { return x; } f.peek = () => 1; const t = {f};
+        export function run(x) { return [t.f(x), t.f`x`]; }",
+        "function f(x) { return x; } f.peek = () => 1; const t = {f};
+        export function run(x) { return [t.f(x), t?.f(x)]; }",
+        "function f(x) { return x; } f.peek = () => 1; const t = {f, self: () => t};
+        export function run(x) { return t.f(x); }",
+    ] {
+        test_same_options(source, &CompressOptions::smallest());
+    }
+    test_same_options_source_type(
+        "function f(x) { return x; } f.peek = () => 1; const t = {f};
+        function run(x) { with (x) return t.f(x); }",
+        SourceType::cjs().with_script(true),
+        &CompressOptions::smallest(),
+    );
+}
+
+#[test]
 fn remove_unused_object_properties() {
     test_smallest(
         "const math = {scale: 2, double: x => x * 2, triple: x => x * 3};
