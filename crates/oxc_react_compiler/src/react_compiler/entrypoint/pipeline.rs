@@ -18,10 +18,10 @@ use crate::react_compiler_hir::environment::{
 };
 use crate::react_compiler_hir::environment_config::ExhaustiveEffectDepsMode;
 use crate::react_compiler_hir::{
-    HirFeatures, HirFunction, InstructionValue, ReactFunctionType, RfFeatures, TypeFeatures,
-    assert_consistent_identifiers, assert_terminal_preds_exist, assert_terminal_successors_exist,
-    assert_valid_block_nesting, is_use_effect_hook_type, is_use_insertion_effect_hook_type,
-    is_use_layout_effect_hook_type,
+    HirFeatures, HirFunction, InstructionValue, ReactFunctionType, ReactiveFunctionFeatures,
+    TypeFeatures, assert_consistent_identifiers, assert_terminal_preds_exist,
+    assert_terminal_successors_exist, assert_valid_block_nesting, is_use_effect_hook_type,
+    is_use_insertion_effect_hook_type, is_use_layout_effect_hook_type,
 };
 use crate::react_compiler_inference::align_method_call_scopes;
 use crate::react_compiler_inference::align_object_method_scopes;
@@ -452,11 +452,11 @@ fn run_compile_fn<'a, const EMIT: bool>(
     let mut reactive_fn = build_reactive_function(&hir, env)?;
     let rf_features = reactive_fn.features;
 
-    if rf_features.contains(RfFeatures::HAS_BREAK_OR_CONTINUE) {
+    if rf_features.contains(ReactiveFunctionFeatures::HAS_BREAK_OR_CONTINUE) {
         assert_well_formed_break_targets(&reactive_fn, env);
     }
 
-    if rf_features.contains(RfFeatures::HAS_LABELS) {
+    if rf_features.contains(ReactiveFunctionFeatures::HAS_LABELS) {
         prune_unused_labels(&mut reactive_fn, env)?;
     }
 
@@ -464,21 +464,21 @@ fn run_compile_fn<'a, const EMIT: bool>(
         assert_scope_instructions_within_scopes(&reactive_fn, env)?;
     }
 
-    if rf_features.contains(RfFeatures::HAS_SCOPES) {
+    if rf_features.contains(ReactiveFunctionFeatures::HAS_SCOPES) {
         prune_non_escaping_scopes(&mut reactive_fn, env)?;
         prune_non_reactive_dependencies(&mut reactive_fn, env);
         prune_unused_scopes(&mut reactive_fn, env)?;
     }
 
-    if rf_features.contains(RfFeatures::HAS_MULTI_SCOPES) {
+    if rf_features.contains(ReactiveFunctionFeatures::HAS_MULTI_SCOPES) {
         merge_reactive_scopes_that_invalidate_together(&mut reactive_fn, env)?;
     }
 
-    if rf_features.contains(RfFeatures::HAS_SCOPES) {
+    if rf_features.contains(ReactiveFunctionFeatures::HAS_SCOPES) {
         prune_always_invalidating_scopes(&mut reactive_fn, env)?;
     }
 
-    if rf_features.contains(RfFeatures::HAS_EARLY_RETURNS_IN_SCOPE) {
+    if rf_features.contains(ReactiveFunctionFeatures::HAS_EARLY_RETURNS_IN_SCOPE) {
         propagate_early_returns(&mut reactive_fn, env);
     }
 
@@ -486,14 +486,16 @@ fn run_compile_fn<'a, const EMIT: bool>(
 
     promote_used_temporaries(&mut reactive_fn, env);
 
-    if rf_features.contains(RfFeatures::HAS_SCOPES | RfFeatures::HAS_DESTRUCTURING) {
+    if rf_features.contains(
+        ReactiveFunctionFeatures::HAS_SCOPES | ReactiveFunctionFeatures::HAS_DESTRUCTURING,
+    ) {
         extract_scope_declarations_from_destructuring(&mut reactive_fn, env)?;
     }
 
     if rf_features.intersects(
-        RfFeatures::HAS_LABELS
-            | RfFeatures::HAS_BREAK_OR_CONTINUE
-            | RfFeatures::HAS_EARLY_RETURNS_IN_SCOPE,
+        ReactiveFunctionFeatures::HAS_LABELS
+            | ReactiveFunctionFeatures::HAS_BREAK_OR_CONTINUE
+            | ReactiveFunctionFeatures::HAS_EARLY_RETURNS_IN_SCOPE,
     ) {
         stabilize_block_ids(&mut reactive_fn, env);
     }
@@ -506,8 +508,8 @@ fn run_compile_fn<'a, const EMIT: bool>(
         }
     }
 
-    if rf_features.contains(RfFeatures::HAS_HOISTED_CTX)
-        || (rf_features.contains(RfFeatures::HAS_SCOPES)
+    if rf_features.contains(ReactiveFunctionFeatures::HAS_HOISTED_CTX)
+        || (rf_features.contains(ReactiveFunctionFeatures::HAS_SCOPES)
             && env.all_fn_features.contains(HirFeatures::HAS_CONTEXT_VARS))
     {
         prune_hoisted_contexts(&mut reactive_fn, env)?;
@@ -515,7 +517,7 @@ fn run_compile_fn<'a, const EMIT: bool>(
 
     if (env.config.enable_preserve_existing_memoization_guarantees
         || env.config.validate_preserve_existing_memoization_guarantees)
-        && rf_features.contains(RfFeatures::HAS_START_MEMOIZE)
+        && rf_features.contains(ReactiveFunctionFeatures::HAS_START_MEMOIZE)
     {
         validate_preserved_manual_memoization(&reactive_fn, env);
     }
