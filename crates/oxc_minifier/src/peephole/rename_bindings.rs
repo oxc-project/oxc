@@ -1,4 +1,5 @@
-use oxc_allocator::ArenaHashMap;
+use rustc_hash::FxHashMap;
+
 use oxc_ast::ast::*;
 use oxc_ast_visit::{VisitJsMut, walk_js_mut};
 use oxc_str::Ident;
@@ -13,7 +14,7 @@ use super::PeepholeOptimizations;
 /// `TraverseCtx::rename_local_binding` picks a unique name and updates `Scoping`, but leaves the
 /// AST to the caller.
 pub struct BindingRenamer<'a, 'b> {
-    pub names: &'b ArenaHashMap<'a, SymbolId, Ident<'a>>,
+    pub names: &'b FxHashMap<SymbolId, Ident<'a>>,
     pub ctx: &'b mut TraverseCtx<'a>,
 }
 

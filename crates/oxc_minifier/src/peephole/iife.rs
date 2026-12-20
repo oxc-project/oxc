@@ -1,4 +1,6 @@
-use oxc_allocator::{ArenaHashMap, ArenaVec, GetAllocator, TakeIn};
+use rustc_hash::FxHashMap;
+
+use oxc_allocator::{ArenaVec, TakeIn};
 use oxc_ast::ast::*;
 use oxc_ast_visit::{VisitJs, VisitJsMut, walk_js, walk_js_mut};
 use oxc_compat::ESFeature;
@@ -607,7 +609,7 @@ impl<'a> PeepholeOptimizations {
             if ctx.options().keep_names.any() {
                 return None;
             }
-            let mut names = ArenaHashMap::new_in(ctx.allocator());
+            let mut names = FxHashMap::default();
             names.insert(local, ctx.rename_local_binding(local));
             let mut renamer = BindingRenamer { names: &names, ctx };
             renamer.visit_formal_parameters(params);
@@ -726,7 +728,7 @@ impl<'a> PeepholeOptimizations {
         let mut check = IifeArgumentCheck {
             scoping,
             scope_id,
-            conflicts: ArenaHashMap::new_in(ctx.allocator()),
+            conflicts: FxHashMap::default(),
             needs_outer_scope: false,
             rejected: false,
         };
@@ -848,7 +850,7 @@ impl<'a> PeepholeOptimizations {
 struct IifeArgumentCheck<'a, 's> {
     scoping: &'s Scoping,
     scope_id: ScopeId,
-    conflicts: ArenaHashMap<'a, SymbolId, Ident<'a>>,
+    conflicts: FxHashMap<SymbolId, Ident<'a>>,
     needs_outer_scope: bool,
     rejected: bool,
 }

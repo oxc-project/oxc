@@ -98,7 +98,10 @@ pub fn reuse_variables<'a>(program: &mut Program<'a>, ctx: &mut TraverseCtx<'a>)
     if plan.functions.is_empty() {
         return false;
     }
-    for &symbol_id in &plan.renamed {
+    // The order of the set depends on the platform, and the names must not.
+    let mut renamed = plan.renamed.iter().copied().collect::<Vec<_>>();
+    renamed.sort_unstable();
+    for symbol_id in renamed {
         ctx.rename_local_binding(symbol_id);
     }
     plan.declared_at_start.sort_by_key(|&(scope_id, _)| scope_id);

@@ -26,7 +26,7 @@ use std::ops::Range;
 
 use rustc_hash::{FxHashMap, FxHashSet};
 
-use oxc_allocator::{ArenaHashMap, ArenaVec, CloneIn, GetAllocator};
+use oxc_allocator::{ArenaVec, CloneIn, GetAllocator};
 use oxc_ast::ast::*;
 use oxc_ast_visit::{VisitJs, VisitJsMut, walk_js, walk_js_mut};
 use oxc_ecmascript::IsSimpleParameterList;
@@ -246,7 +246,7 @@ fn inline_round<'a>(
     if calls.is_empty() {
         return InlineRound { inlined: false, deferred };
     }
-    let mut names = ArenaHashMap::new_in(ctx.allocator());
+    let mut names = FxHashMap::default();
     for symbol_id in shadowing {
         names.entry(symbol_id).or_insert_with(|| ctx.rename_local_binding(symbol_id));
     }

@@ -1,6 +1,8 @@
 use std::{iter, ops::ControlFlow};
 
-use oxc_allocator::{ArenaBox, ArenaHashMap, ArenaVec, BitSet, GetAllocator, ReplaceWith, TakeIn};
+use rustc_hash::FxHashMap;
+
+use oxc_allocator::{ArenaBox, ArenaVec, BitSet, GetAllocator, ReplaceWith, TakeIn};
 use oxc_ast::ast::*;
 use oxc_ast_visit::{VisitJs, VisitJsMut, walk_js};
 use oxc_ecmascript::{
@@ -1619,7 +1621,7 @@ impl<'a> PeepholeOptimizations {
             }
         }
         let scope_id = ctx.current_scope_id();
-        let mut names = ArenaHashMap::new_in(ctx.allocator());
+        let mut names = FxHashMap::default();
         for (symbol_id, name) in symbols {
             if ctx.is_name_taken(scope_id, name) {
                 names.insert(symbol_id, ctx.rename_local_binding(symbol_id));

@@ -1,4 +1,6 @@
-use oxc_allocator::{ArenaBox, ArenaHashMap, ArenaVec, GetAllocator};
+use rustc_hash::FxHashMap;
+
+use oxc_allocator::{ArenaBox, ArenaVec, GetAllocator};
 use oxc_ast::ast::*;
 use oxc_ast_visit::{VisitJs, VisitJsMut, walk_js, walk_js_mut};
 use oxc_ecmascript::{BoundNames, IsSimpleParameterList};
@@ -552,7 +554,7 @@ struct DeclarationInliner<'a, 's> {
 struct CallResultBinding<'a, 's> {
     id: &'s mut BindingIdentifier<'a>,
     body_start: usize,
-    renames: &'s mut ArenaHashMap<'a, SymbolId, Ident<'a>>,
+    renames: &'s mut FxHashMap<SymbolId, Ident<'a>>,
 }
 
 impl<'a> CallResultBinding<'a, '_> {
@@ -1059,7 +1061,7 @@ impl<'a> VisitJsMut<'a> for DeclarationInliner<'a, '_> {
     fn visit_function_body(&mut self, it: &mut FunctionBody<'a>) {
         let body_start = self.bindings.enter(&it.statements);
         HoistedVars(self.bindings).visit_statements(&it.statements);
-        let mut renames = ArenaHashMap::new_in(self.ctx.allocator());
+        let mut renames = FxHashMap::default();
         for stmt in &mut it.statements {
             if self.remaining == 0 {
                 break;
