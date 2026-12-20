@@ -108,7 +108,7 @@ pub use crate::{
     service::{LintService, LintServiceOptions, OsFileSystem, RuntimeFileSystem},
     suppression::{OxlintSuppressionFileAction, SuppressionManager},
     timing::{RuleTimingRecord, RuleTimingSource, RuleTimingStore},
-    tsgolint::{TsGoLintRun, TsGoLintState},
+    tsgolint::{TsGoLintRun, TsGoLintState, TypeAwareNotice},
     utils::read_to_string,
 };
 use crate::{
@@ -307,6 +307,13 @@ impl Linter {
         self
     }
 
+    /// See [`LintOptions::type_aware_partial_loader_files`].
+    #[must_use]
+    pub fn with_type_aware_partial_loader_files(mut self, yes: bool) -> Self {
+        self.options.type_aware_partial_loader_files = yes;
+        self
+    }
+
     pub(crate) fn options(&self) -> &LintOptions {
         &self.options
     }
@@ -335,10 +342,16 @@ impl Linter {
         context_sub_hosts: Vec<ContextSubHost<'a>>,
         allocator: &'a Allocator,
     ) -> Vec<Message> {
-        self.run_with_disable_directives::<false>(path, context_sub_hosts, allocator, None, None).0
+        self.run_impl::<false>(path, context_sub_hosts, allocator, None, None, false).0
     }
 
     /// Same as `run` but also returns the disable directives for the file
+    ///
+    /// For files with more than one section (Vue, Svelte, and Astro files), directives are returned
+    /// only if [`LintOptions::type_aware_partial_loader_files`] is set. Then they have spans in the
+    /// whole file, and this function does not report unused directives: the caller reports them,
+    /// after type-aware linting has used the directives. Otherwise this function reports unused
+    /// directives of these files and returns `None` for them.
     ///
     /// # Parameters
     /// - `js_allocator_pool`: Optional pool of fixed-size allocators for copying AST before JS transfer.
@@ -354,6 +367,27 @@ impl Linter {
         allocator: &'a Allocator,
         js_allocator_pool: Option<&AllocatorPool>,
         rule_timing_store: Option<&RuleTimingStore>,
+    ) -> (Vec<Message>, Option<DisableDirectives>) {
+        self.run_impl::<TIMINGS>(
+            path,
+            context_sub_hosts,
+            allocator,
+            js_allocator_pool,
+            rule_timing_store,
+            true,
+        )
+    }
+
+    /// If `return_directives` is `false`, unused directives in files with more than one section
+    /// are reported here, and no directives are returned for those files.
+    fn run_impl<'a, const TIMINGS: bool>(
+        &self,
+        path: &Path,
+        context_sub_hosts: Vec<ContextSubHost<'a>>,
+        allocator: &'a Allocator,
+        js_allocator_pool: Option<&AllocatorPool>,
+        rule_timing_store: Option<&RuleTimingStore>,
+        return_directives: bool,
     ) -> (Vec<Message>, Option<DisableDirectives>) {
         let ResolvedLinterState { rules, config, external_rules } = self.config.resolve(path);
         let mut timing_recorder = TIMINGS.then(|| RuleTimingRecorder::with_capacity(rules.len()));
@@ -502,12 +536,19 @@ impl Linter {
             }
         }
 
+        // Partial loader files (Vue/Astro/Svelte) return their directives only if the type-aware
+        // backend also lints them. Otherwise their unused directives are reported here, so that
+        // their fixes are applied together with the other fixes of the file.
+        let return_partial_loader_directives =
+            return_directives && self.options.type_aware_partial_loader_files;
+
         // Pass 3: Report unused enable/disable directives for every sub host.
-        // Reporting unused directives is handled differently with type-aware linting,
-        // so this only applies to partial loader files (Vue/Astro/Svelte).
+        // For other files, and for partial loader files whose directives are returned, the caller
+        // reports unused directives after type-aware linting.
         if let Some(severity) = self.options.report_unused_directive
             && severity.is_warn_deny()
             && is_partial_loader_file
+            && !return_partial_loader_directives
         {
             ctx_host.rewind_sub_hosts();
             loop {
@@ -520,8 +561,11 @@ impl Linter {
         }
 
         let diagnostics = ctx_host.take_diagnostics();
-        let disable_directives = if is_partial_loader_file {
+        let disable_directives = if !return_directives {
             None
+        } else if is_partial_loader_file {
+            return_partial_loader_directives
+                .then(|| Rc::try_unwrap(ctx_host).unwrap().into_merged_disable_directives())
         } else {
             Rc::try_unwrap(ctx_host).unwrap().into_disable_directives()
         };
