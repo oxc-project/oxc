@@ -343,9 +343,13 @@ fn pure_constructors() {
     test("new Set(new Date())", "new Set(/* @__PURE__ */ new Date())");
     test("new Map(new Set([1]))", "new Map(/* @__PURE__ */ new Set([1]))");
 
-    test("if (new WeakSet([1])) after()", "new WeakSet([1]), after()");
-    test("if (new WeakMap([[1, 2]])) after()", "new WeakMap([[1, 2]]), after()");
-    test("if (new Int8Array(-1)) after()", "new Int8Array(-1), after()");
+    test_same("new String([Symbol()])");
+
+    for expr in
+        ["new WeakSet([1])", "new WeakMap([[1, 2]])", "new Int8Array(-1)", "new Date(2025, 1n)"]
+    {
+        test(&format!("if ({expr}) after()"), &format!("{expr}, after()"));
+    }
 }
 
 #[test]

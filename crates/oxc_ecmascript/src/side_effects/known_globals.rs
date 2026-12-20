@@ -142,7 +142,7 @@ pub(super) fn is_pure_global_function<'a>(
     match name {
         // Number(Symbol()), Symbol(Symbol()), and Error(Symbol()) throw on coercion.
         "Number" | "Symbol" => !first_arg_may_be_symbol(args, ctx),
-        name if is_error_constructor(name) => !first_arg_may_be_symbol(args, ctx),
+        name if is_error_constructor(name) => is_pure_error_constructor(args, ctx),
         "BigInt" => {
             // BigInt requires a valid value and can execute user code during ToPrimitive.
             let Some(expr) = args.first().and_then(Argument::as_expression) else { return false };
@@ -194,12 +194,11 @@ pub fn is_pure_global_constructor<'a>(
         "ArrayBuffer" => is_valid_array_buffer(args, ctx),
         "DataView" => matches!(args, [Argument::NewExpression(buffer)]
             if ctx.is_global_expr("ArrayBuffer", &buffer.callee)),
-        // Date's ToNumber conversion also throws on BigInt.
-        "Date" => args.first().is_none_or(|arg| {
-            arg.as_expression()
-                .is_some_and(|expr| expr.to_primitive(ctx).is_symbol_or_bigint() == Some(false))
-        }),
-        name if is_error_constructor(name) => !first_arg_may_be_symbol(args, ctx),
+        "Date" => args
+            .iter()
+            .take(7)
+            .all(|arg| coercion_type(arg, ctx).is_symbol_or_bigint() == Some(false)),
+        name if is_error_constructor(name) => is_pure_error_constructor(args, ctx),
         name if is_typed_array_constructor(name) => {
             // Negative lengths throw even when maximum allocation errors are ignored.
             args.is_empty() || matches!(args, [Argument::NumericLiteral(lit)] if lit.value >= 0.0)
@@ -210,12 +209,21 @@ pub fn is_pure_global_constructor<'a>(
     }
 }
 
-/// Whether the first argument can produce a Symbol from ToPrimitive.
-/// Object coercions are governed by the existing coercion-method assumptions.
+fn is_pure_error_constructor<'a>(args: &[Argument<'a>], ctx: &impl GlobalContext<'a>) -> bool {
+    // Reading options.cause can invoke a getter or a proxy trap.
+    args.len() <= 1 && !first_arg_may_be_symbol(args, ctx)
+}
+
+fn coercion_type<'a>(arg: &Argument<'a>, ctx: &impl GlobalContext<'a>) -> ToPrimitiveResult {
+    // Array stringification can throw on a Symbol element before producing a string.
+    if matches!(arg, Argument::ArrayExpression(array) if !array.elements.is_empty()) {
+        return ToPrimitiveResult::Undetermined;
+    }
+    arg.as_expression().map_or(ToPrimitiveResult::Undetermined, |expr| expr.to_primitive(ctx))
+}
+
 fn first_arg_may_be_symbol<'a>(args: &[Argument<'a>], ctx: &impl GlobalContext<'a>) -> bool {
-    args.first().is_some_and(|arg| {
-        arg.as_expression().is_none_or(|expr| expr.to_primitive(ctx).is_symbol() != Some(false))
-    })
+    args.first().is_some_and(|arg| coercion_type(arg, ctx).is_symbol() != Some(false))
 }
 
 /// Whether any argument is provably a BigInt, for which `ToNumber` throws a `TypeError`.

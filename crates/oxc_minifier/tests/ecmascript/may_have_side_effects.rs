@@ -1260,6 +1260,8 @@ fn test_new_expressions() {
     test("new Date('2024')", false);
     test("new Date(x)", true); // unknown -> could be Symbol or BigInt
     test("new Date(0n)", true); // ToNumber(BigInt) throws
+    test("new Date(2025, 1n)", true);
+    test("new Date(2025, 1, 2)", false);
 
     // --- ArrayBuffer: ToIndex -> ToNumber, Symbol and BigInt throw ---
     test("new ArrayBuffer()", false);
@@ -1292,6 +1294,7 @@ fn test_new_expressions() {
     test("new Error(x)", true); // unknown -> could be Symbol
     test("new TypeError(x)", true); // unknown -> could be Symbol
     test("new Error({})", false); // ToPrimitive returns string, safe
+    test("new Error('msg', {get cause() { throw 1 }})", true);
 
     // Collection constructors iterate their argument via Symbol.iterator,
     // so they are only pure with no args, null, undefined, or array literals.
@@ -1345,6 +1348,7 @@ fn test_call_expressions() {
     // Error constructors: ToString(Symbol) throws, but no args is safe
     test("Error()", false);
     test("Error('msg')", false);
+    test("Error('msg', {get cause() { throw 1 }})", true);
     test("Error(x)", true); // unknown -> could be Symbol
     test("EvalError()", false);
     test("RangeError()", false);
