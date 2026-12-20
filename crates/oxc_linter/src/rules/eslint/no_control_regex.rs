@@ -5,7 +5,12 @@ use oxc_regular_expression::{
     visit::{Visit, walk},
 };
 
-use crate::{AstNode, context::LintContext, rule::Rule, utils::run_on_regex_node};
+use crate::{
+    AstNode,
+    context::{ContextHost, LintContext},
+    rule::Rule,
+    utils::run_on_regex_node,
+};
 
 fn no_control_regex_diagnostic(control_chars: &[Character]) -> OxcDiagnostic {
     let count = control_chars.len();
@@ -87,6 +92,10 @@ declare_oxc_lint!(
 );
 
 impl Rule for NoControlRegex {
+    fn should_run(&self, ctx: &ContextHost) -> bool {
+        crate::utils::has_regex_nodes(ctx)
+    }
+
     fn run<'a>(&self, node: &AstNode<'a>, ctx: &LintContext<'a>) {
         run_on_regex_node(node, ctx, |pattern, _span| {
             check_pattern(ctx, pattern);
