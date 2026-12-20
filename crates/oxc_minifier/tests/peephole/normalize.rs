@@ -337,6 +337,9 @@ fn pure_constructors() {
     test("new URIError(a)", "URIError(a)");
     test_same("new WeakMap(a)");
     test_same("new WeakSet(a)");
+
+    test("if (new WeakSet([1])) after()", "new WeakSet([1]), after()");
+    test("if (new WeakMap([[1, 2]])) after()", "new WeakMap([[1, 2]]), after()");
 }
 
 #[test]

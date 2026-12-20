@@ -1303,6 +1303,12 @@ fn test_new_expressions() {
     test("new WeakSet([])", false);
     test("new WeakMap([])", false);
     test("new WeakMap([[{}, 1]])", false);
+    test("new WeakSet([{}])", false);
+    test("new WeakSet([1])", true);
+    test("new WeakSet([,])", true);
+    test("new WeakMap([[1, 2]])", true);
+    test("new WeakMap([[]])", true);
+    test("new WeakMap([[, 2]])", true);
     // Variable reference — NOT pure (could have custom Symbol.iterator)
     test("new Set(x)", true);
     test("new Map(x)", true);
