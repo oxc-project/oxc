@@ -69,7 +69,6 @@ just ready           # Optional broad integration checkpoint (see below)
 
 # Crate-specific updates
 just ast             # Update generated files (oxc_ast changes)
-just minsize         # Update size snapshots (oxc_minifier changes)
 
 # Useful shortcuts
 just watch "command" # Watch files and re-run command
@@ -114,15 +113,6 @@ See `crates/<crate_name>/examples/` for the underlying programs.
 - Use `oxc_diagnostics` for errors with source locations
 - Performance-critical: avoid unnecessary allocations
 
-## Common Tasks
-
-### Working with Transformations
-
-1. Understand AST structure first
-2. Use visitor pattern for traversal
-3. Handle node ownership/allocator carefully
-4. Test with various input patterns
-
 ## Testing
 
 Use the affected crate's existing test infrastructure for regressions and new features. Add cases or fixtures to its existing test harness instead of adding standalone unit tests or new test infrastructure. Follow the crate-specific guidance below and in the target crate's `AGENTS.md`.
@@ -139,10 +129,6 @@ Oxc uses multiple testing approaches tailored to each crate:
 just test                              # Run all Rust tests
 just conformance                       # Run all conformance tests (alias: cargo coverage)
 cargo test -p <crate_name>             # Test specific crate
-
-# Conformance for specific tools
-cargo coverage transformer             # Transformer conformance
-cargo run -p oxc_transform_conformance # Transformer Babel tests
 ```
 
 ### Crate-Specific Testing
@@ -156,40 +142,6 @@ Each crate follows distinct testing patterns:
 #### oxc_react_compiler
 
 - Read `crates/oxc_react_compiler/AGENTS.md`; it also covers the React Compiler lint rules in `oxc_linter` and their Oxlint fixtures
-
-#### oxc_minifier
-
-- **Unit tests** in `tests/` subdirectories:
-  - `ecmascript/` - Operations
-  - `peephole/` - Optimizations
-  - `mangler/` - Name mangling
-- **Size tracking**: `just minsize`
-
-#### oxc_transformer
-
-- **Multiple approaches**:
-  - Unit tests: `tests/integrations/`
-  - Conformance: `tasks/transform_conformance/`
-  - Babel plugins: `tasks/transform_conformance/tests/babel-plugin-*/`
-- **Commands**:
-
-```bash
-cargo test -p oxc_transformer                    # Unit tests
-cargo run -p oxc_transform_conformance          # Conformance
-just test-transform --filter <path>             # Filter tests
-```
-
-#### oxc_codegen
-
-- **Integration tests** in `tests/integration/`
-- Test files: `js.rs`, `ts.rs`, `sourcemap.rs`, `comments.rs`
-
-#### oxc_isolated_declarations
-
-- **Snapshot testing** with `insta`
-- Input: `tests/fixtures/*.{ts,tsx}`
-- Output: `tests/snapshots/*.snap`
-- Update: `cargo insta review`
 
 #### Other Crates
 
@@ -247,14 +199,19 @@ Use `rg --no-ignore` (or `-u`) when searching them.
 | Parser and lexer      | [Tests](crates/oxc_parser/AGENTS.md)     |
 | Linter                | [Rules](crates/oxc_linter/AGENTS.md)     |
 | Formatter             | `tests/fixtures/` in the formatter crate |
-| Minifier              | `tests/` subdirectories                  |
-| Transformer           | `tests/integrations/` or Babel fixtures  |
+| Minifier              | [Test suites and size checks][minifier]  |
+| Transformer           | [Fixtures and API tests][transformer]    |
 | React Compiler        | Crate `fixtures/`; see its `AGENTS.md`   |
-| Codegen               | `tests/integration/`                     |
-| Isolated Declarations | `tests/fixtures/*.ts`                    |
+| Codegen               | [Printer tests][codegen]                 |
+| Isolated Declarations | [Snapshot fixtures][declarations]        |
 | Semantic              | `tests/` directory                       |
 | NAPI packages         | [Node bindings](napi/AGENTS.md)          |
 | Language Server       | Inline and `/fixtures`                   |
+
+[minifier]: crates/oxc_minifier/AGENTS.md
+[transformer]: crates/oxc_transformer/AGENTS.md
+[codegen]: crates/oxc_codegen/AGENTS.md
+[declarations]: crates/oxc_isolated_declarations/AGENTS.md
 
 ## Pull request guidance
 
