@@ -622,7 +622,78 @@ fn reuse_stable_iife_arguments() {
 }
 
 #[test]
+fn reuse_consecutive_iife_operands() {
+    for op in [
+        "+",
+        "-",
+        "*",
+        "/",
+        "%",
+        "**",
+        "<<",
+        ">>",
+        ">>>",
+        "|",
+        "^",
+        "&",
+        "==",
+        "!=",
+        "===",
+        "!==",
+        "<",
+        "<=",
+        ">",
+        ">=",
+        "in",
+        "instanceof",
+    ] {
+        test(
+            &format!("function f(x) {{ return [(a => a {op} a)(x), x++] }}"),
+            &format!("function f(x) {{ return [x {op} x, x++] }}"),
+        );
+    }
+    for source in [
+        "import { x } from 'mod'; export function f() { return (a => a * a)(x) }",
+        "import { x } from 'mod'; export function f() { return function(a) { return a * a }(x) }",
+    ] {
+        test_smallest(source, "import { x } from 'mod'; export function f() { return x * x }");
+    }
+    test("function f(x) { return () => (a => a * a)(x) }", "function f(x) { return () => x * x }");
+    test_smallest(
+        "export function f() { let x = read(); return [() => (a => a * a)(x), v => x = v] }",
+        "export function f() { let x = read(); return [() => x * x, v => x = v] }",
+    );
+    test_smallest(
+        "export let x = read(); export function f() { return (a => a * a)(x) }",
+        "export let x = read(); export function f() { return x * x }",
+    );
+    test(
+        "function f(x) { return () => (function(a) { return a + a })(x) }",
+        "function f(x) { return () => x + x }",
+    );
+    test_options_source_type(
+        "function f(x) { return (a => a * a)(x) }",
+        "function f(x) { return x * x }",
+        SourceType::script(),
+        &default_options(),
+    );
+    test_same_options_source_type(
+        "function f(x) { with (obj) return (a => a * a)(x) }",
+        SourceType::script(),
+        &default_options(),
+    );
+}
+
+#[test]
 fn snapshot_unstable_iife_arguments() {
+    test_smallest(
+        "export let longVariable = read(); export function f() { return (function(a) { return a * a })(longVariable) }",
+        "export let longVariable = read(); export function f() { var _0 = longVariable; return _0 * _0 }",
+    );
+    test(
+        "import { x } from 'mod'; function f() { return (function(a) { return run(), a * a })(x) }",
+        "import { x } from 'mod'; function f() { var _0 = x; return run(), _0 * _0 }",
+    );
     test_smallest(
         "export function f(obj, proto) { (function(x) { return x.__proto__ = proto, x.a = 2 })(obj) }",
         "export function f(obj, proto) { var _0 = obj; _0.__proto__ = proto, _0.a = 2 }",
@@ -683,6 +754,9 @@ fn preserve_iife_with_repeated_reads() {
         "export function f() { return (a => a * a)(read()) }",
     );
     for source in [
+        "function f() { return (a => a * a)(unknown) }",
+        "function f(x) { return [(a => a * a.value)(x), x++] }",
+        "function f(x) { return [(a => (run(), a * a))(x), x++] }",
         "function f(longParameter) { return (a => a * a)(longParameter) }",
         "function f(x) { return (a => a * a)(x.value) }",
         "function f(x) { return (a => a * a)(x++) }",

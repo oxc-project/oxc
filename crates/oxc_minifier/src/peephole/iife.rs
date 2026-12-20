@@ -153,10 +153,10 @@ impl<'a> PeepholeOptimizations {
         let flags = scoping.scope_flags(scope_id);
         let reads = scoping.get_resolved_reference_ids(symbol_id).len();
         let mut has_member_write = false;
-        if dest != ctx.current_scope_id()
-            || !dest_flags.is_function()
+        let can_promote =
+            dest == ctx.current_scope_id() && dest_flags.is_function() && flags.is_strict_mode();
+        if (!can_promote && !flags.is_arrow())
             || dest_flags.contains_direct_eval()
-            || !flags.is_strict_mode()
             || flags.contains_direct_eval()
             || !scoping.symbol_redeclarations(symbol_id).is_empty()
             || reads < 2
@@ -198,18 +198,29 @@ impl<'a> PeepholeOptimizations {
             ctx.replace_expression(expr, replacement);
             return;
         }
-        let stable =
-            if has_member_write { None } else { Self::stable_iife_argument(argument, ctx) };
+        let reusable = if has_member_write {
+            None
+        } else if can_promote && let Some(stable) = Self::stable_iife_argument(argument, ctx) {
+            Some(stable)
+        } else if reads == 2 {
+            Self::consecutive_iife_argument(&mut body, symbol_id, argument, ctx)
+        } else {
+            None
+        };
         let body = match body {
             IifeCalleeBody::Function(block) => {
                 let Some(body) = Self::promotable_iife_body(block, scope_id, ctx) else { return };
                 body
             }
             IifeCalleeBody::Arrow(result) => {
-                let Some((name, binding)) = stable else { return };
+                let Some((name, binding)) = reusable else { return };
                 // Leave a single-use initializer available for statement-level inlining.
-                if ctx.state.symbols.value(binding).is_some()
-                    && ctx.state.symbols.references(binding).has_single_read()
+                let references = ctx.state.symbols.references(binding);
+                if references.has_single_read()
+                    && !references.has_writes()
+                    && scoping.symbol_scope_id(binding) == ctx.current_scope_id()
+                    && !ctx.state.symbols.is_implicitly_observable(binding)
+                    && ctx.state.symbols.value(binding).is_some()
                 {
                     return;
                 }
@@ -230,7 +241,7 @@ impl<'a> PeepholeOptimizations {
                 IifeBody { locals: &mut [], effect: None, result }
             }
         };
-        let (name, binding, assignment) = if let Some((name, binding)) = stable {
+        let (name, binding, assignment) = if let Some((name, binding)) = reusable {
             (name, Some(binding), None)
         } else {
             let name = ctx.promote_iife_binding(id);
@@ -360,6 +371,41 @@ impl<'a> PeepholeOptimizations {
             effect,
             result,
         })
+    }
+
+    /// In `(a => a * a)(x)`, both operands are read before coercion. Even a
+    /// mutable binding cannot change between those reads.
+    fn consecutive_iife_argument(
+        body: &mut IifeCalleeBody<'a, '_>,
+        parameter: SymbolId,
+        argument: &Argument<'a>,
+        ctx: &TraverseCtx<'a>,
+    ) -> Option<(Ident<'a>, SymbolId)> {
+        let Argument::Identifier(ident) = argument else { return None };
+        let result = match body {
+            IifeCalleeBody::Arrow(result) => &**result,
+            IifeCalleeBody::Function(block) => {
+                // A temporary costs a declaration and two reads of its mangled name.
+                if ident.name.len() > "var t=;".len() + 2 {
+                    return None;
+                }
+                let (result, None) = Self::iife_block_expression(block)? else { return None };
+                result
+            }
+        };
+        let Expression::BinaryExpression(binary) = result else { return None };
+        let (Expression::Identifier(left), Expression::Identifier(right)) =
+            (&binary.left, &binary.right)
+        else {
+            return None;
+        };
+        let scoping = ctx.scoping();
+        if scoping.get_reference(left.reference_id()).symbol_id() != Some(parameter)
+            || scoping.get_reference(right.reference_id()).symbol_id() != Some(parameter)
+        {
+            return None;
+        }
+        Some((ident.name, Self::collapsible_local(ident, ctx)?))
     }
 
     fn stable_iife_argument(
