@@ -89,7 +89,7 @@ What the dialect's compiler makes of a part decides how it prints, in every dial
    The structure (an unclosed `{`, a tag) is the parser's error, which fails the format.
    Astro's `{}` (`{a +}`) fails the format, as Svelte's and MDX's do: its `}` is where JS's grammar ends the code, so where JS rejects the code, no reader can tell where it ends.
    Printed as written, a wrong guess passes once Astro reads a stray `}` as text (withastro/oxc#13): the rest of a misread (`{x.replace(/}/g, '')}` ended at the `/}`) would be laid out as text
-3. A part it accepts that the part's formatter cannot stand behind prints as written (a comment JS has no place for)
+3. A part it accepts that the part's formatter cannot stand behind prints as written (a comment JS has no place for, a TypeScript grammar error tsc reports from its checker: Svelte's `{#snippet f(c?: number = 5)}`)
 
 ## Interpolations
 

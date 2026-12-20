@@ -111,7 +111,7 @@ pub fn format_with_session<'a>(
 ///
 /// # Errors
 /// [`EmbeddedError::Syntax`]: the first parse error.
-/// [`EmbeddedError::Unformattable`]: the code is not the one `root` names,
+/// [`EmbeddedError::Unformattable`]: the parse errors are TypeScript grammar errors the parser reads past (`(a?: T = 1)`), the code is not the one `root` names,
 /// a comment would not print (`v-slot="/* c */"` has no params to attach it to), the host's text is not one line at its end or a line comment ends the code before it,
 /// or, for a host that inlines the code ([`JsEmbeddedIn::inlines_code`]), it ends in a line comment without a line break after it
 /// or is a top-level sequence in no parens, or a part of `preformatted` would be lost (neither written nor printed as written), or a node printed as written would print masked.
@@ -143,8 +143,14 @@ pub fn format_to_ir<'a>(
 
     let (prefix, suffix) = print::root_wrapper(root);
     let wrapped = Source::from_strs([prefix, source_text, suffix], source_type, allocator);
+    let ret = parse_for_format(wrapped);
+    // A TypeScript grammar error the parser reads past (`(a?: T = 1)`) is one tsc reports from its checker and emits anyway:
+    // a host that only strips types (Svelte) compiles the code, so it prints as written, where a syntax error fails
+    let typescript_grammar_only = !ret.fatal_error
+        && ret.program.source_type.is_typescript()
+        && ret.diagnostics.iter().all(|err| err.code.scope.as_deref() == Some("TS"));
     // Its labels moved into `source_text`, clamped to it (`(a +⏎)` fails at the wrapper's `)`)
-    let program = parse(wrapped).1.map_err(|mut err| {
+    if let Some(mut err) = ret.diagnostics.into_iter().next() {
         let prefix_len = u32::try_from(prefix.len()).unwrap_or(0);
         let len = u32::try_from(source_text.len()).unwrap_or(u32::MAX);
         let clamp = |offset: u32| offset.saturating_sub(prefix_len).min(len);
@@ -158,8 +164,13 @@ pub fn format_to_ir<'a>(
                 LabeledSpan::new_with_span(text, span)
             };
         }
-        EmbeddedError::Syntax(err)
-    })?;
+        return Err(if typescript_grammar_only {
+            EmbeddedError::Unformattable(err)
+        } else {
+            EmbeddedError::Syntax(err)
+        });
+    }
+    let program = &*allocator.alloc(ret.program);
     let ends_in_line_comment = print::check_root(
         program,
         prefix.len()..prefix.len() + source_text.len(),

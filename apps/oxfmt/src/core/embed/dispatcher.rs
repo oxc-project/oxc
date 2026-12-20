@@ -643,7 +643,9 @@ mod tests {
         CoreFormatOptions, DispatchRequest, DispatchResponse, FormatElement, FormatSession,
         InputKind, Preformatted, PrinterOptions, SessionServices, SourceRun,
     };
-    use oxc_formatter_htmlish::{AstroExpressionPosition, JsInAstroExpression, JsInVueTemplate};
+    use oxc_formatter_htmlish::{
+        AstroExpressionPosition, JsInAstroExpression, JsInSvelte, JsInVueTemplate,
+    };
 
     use super::{ResolvedDispatchConfig, build_dispatcher};
     use crate::core::{options::ValidatedOptions, oxfmtrc::FormatConfig};
@@ -761,6 +763,55 @@ mod tests {
         };
         let labels = &err.labels;
         assert!(!labels.is_empty() && labels.iter().all(|l| l.span().end <= 3), "{labels:?}");
+    }
+
+    /// A TypeScript grammar error the parser reads past is tsc's checker's, which Svelte does not check:
+    /// a snippet's parameters holding one print as written, and the file formats.
+    /// A syntax error still fails, in TS and in JS.
+    #[test]
+    fn svelte_code_with_a_typescript_grammar_error_prints_as_written() {
+        let allocator = Allocator::default();
+        let session = FormatSession::with_services(
+            &allocator,
+            InputKind::PhysicalFile,
+            SessionServices {
+                dispatcher: Some(build_dispatcher(dispatch_config(), None)),
+                ..SessionServices::default()
+            },
+        );
+        let dispatch = |language, text, parent_context: Option<&dyn std::any::Any>| {
+            session.dispatch(DispatchRequest {
+                language,
+                text,
+                input_kind: InputKind::Fragment,
+                parent_context,
+                preformatted: None,
+                host_language: parent_context.is_some(),
+            })
+        };
+        let params = Some(&JsInSvelte::Parameters as &dyn std::any::Any);
+        for code in ["(c?: number = 5)", "(a?: boolean, b: string)"] {
+            assert!(
+                matches!(dispatch("ts", code, params), Ok(DispatchResponse::PreserveOriginal)),
+                "`{code}` prints as written"
+            );
+        }
+        let type_params = Some(&JsInSvelte::TypeParameters as &dyn std::any::Any);
+        assert!(matches!(
+            dispatch("ts", "number", type_params),
+            Ok(DispatchResponse::PreserveOriginal)
+        ));
+        for (language, code) in [("ts", "(a b)"), ("ts", "(...a,)"), ("js", "(a: number)")] {
+            assert!(
+                matches!(dispatch(language, code, params), Ok(DispatchResponse::SyntaxError(_))),
+                "`{code}` in {language} is a syntax error"
+            );
+        }
+
+        let svelte = "<script lang=\"ts\"></script>\n\n{#snippet counter(c?: number = 5)}{c}{/snippet}\n{#snippet s(a?: boolean, b: string)}{a}{b}{/snippet}\n{#snippet t<number>(a: number)}{a}{/snippet}\n";
+        assert!(matches!(dispatch("svelte", svelte, None), Ok(DispatchResponse::Formatted(_))));
+        let broken = "<script lang=\"ts\"></script>\n\n{#snippet s(a b)}{a}{/snippet}\n";
+        assert!(!matches!(dispatch("svelte", broken, None), Ok(DispatchResponse::Formatted(_))));
     }
 
     /// JS writes the markup its host formatted first at the element of its offset (Astro's `{a && <b>x</b>}`),
