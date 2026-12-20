@@ -378,7 +378,7 @@ impl<'a> PeepholeOptimizations {
         Self::collapsible_local(target, ctx)
     }
 
-    fn collapsible_local(
+    pub(super) fn collapsible_local(
         ident: &IdentifierReference<'a>,
         ctx: &TraverseCtx<'a>,
     ) -> Option<SymbolId> {
