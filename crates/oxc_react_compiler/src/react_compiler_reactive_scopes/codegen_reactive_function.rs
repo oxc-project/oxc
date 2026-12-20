@@ -10,61 +10,44 @@
 //!
 //! Corresponds to `src/ReactiveScopes/CodegenReactiveFunction.ts` in the TS compiler.
 
-use std::borrow::Cow;
-use std::fmt::Write as _;
+use std::{borrow::Cow, fmt::Write as _};
 
-use oxc_str::{Ident, IdentHashMap, IdentHashSet, format_ident};
-use rustc_hash::FxHashMap;
-use rustc_hash::FxHashSet;
+use rustc_hash::{FxHashMap, FxHashSet};
 use smallvec::SmallVec;
 
-use crate::diagnostics;
-use crate::options::PluginOptions;
-use crate::react_compiler_hir::ArrayElement;
-use crate::react_compiler_hir::ArrayPattern;
-use crate::react_compiler_hir::BlockId;
-use crate::react_compiler_hir::DeclarationId;
-use crate::react_compiler_hir::FunctionExpressionType;
-use crate::react_compiler_hir::FunctionId;
-use crate::react_compiler_hir::IdentifierId;
-use crate::react_compiler_hir::InstructionKind;
-use crate::react_compiler_hir::InstructionValue;
-use crate::react_compiler_hir::JsxAttribute;
-use crate::react_compiler_hir::JsxTag;
-use crate::react_compiler_hir::ObjectPattern;
-use crate::react_compiler_hir::ObjectPropertyKey;
-use crate::react_compiler_hir::ObjectPropertyOrSpread;
-use crate::react_compiler_hir::ObjectPropertyType;
-use crate::react_compiler_hir::ParamPattern;
-use crate::react_compiler_hir::Pattern;
-use crate::react_compiler_hir::Place;
-use crate::react_compiler_hir::PlaceOrSpread;
-use crate::react_compiler_hir::PrimitiveValue;
-use crate::react_compiler_hir::PropertyLiteral;
-use crate::react_compiler_hir::ScopeId;
-use crate::react_compiler_hir::TypeCast;
-use crate::react_compiler_hir::environment::{Environment, OutputMode};
-use crate::react_compiler_hir::reactive::PrunedReactiveScopeBlock;
-use crate::react_compiler_hir::reactive::ReactiveBlock;
-use crate::react_compiler_hir::reactive::ReactiveFunction;
-use crate::react_compiler_hir::reactive::ReactiveInstruction;
-use crate::react_compiler_hir::reactive::ReactiveScopeBlock;
-use crate::react_compiler_hir::reactive::ReactiveStatement;
-use crate::react_compiler_hir::reactive::ReactiveTerminal;
-use crate::react_compiler_hir::reactive::ReactiveTerminalTargetKind;
-use crate::react_compiler_hir::reactive::ReactiveValue;
-use crate::scope::ScopeResolver;
+use oxc_allocator::{CloneIn, GetAllocator, IntoIn};
+use oxc_ast::ast as oxc;
 use oxc_diagnostics::OxcDiagnostic;
-use oxc_span::{GetSpan, GetSpanMut, Span};
+use oxc_span::{GetSpan, GetSpanMut, SPAN, Span};
+use oxc_str::{Ident, IdentHashMap, IdentHashSet, format_ident};
 
-use crate::react_compiler_reactive_scopes::build_reactive_function::build_reactive_function;
-use crate::react_compiler_reactive_scopes::outline_captured_closures::{
-    ClosureOutlinePlan, is_static_outlineable_method_key, plan_captured_closure_outlining,
+use crate::{
+    diagnostics,
+    options::PluginOptions,
+    react_compiler_hir::{
+        ArrayElement, ArrayPattern, BlockId, DeclarationId, FunctionExpressionType, FunctionId,
+        IdentifierId, InstructionKind, InstructionValue, JsxAttribute, JsxTag, ObjectPattern,
+        ObjectPropertyKey, ObjectPropertyOrSpread, ObjectPropertyType, ParamPattern, Pattern,
+        Place, PlaceOrSpread, PrimitiveValue, PropertyLiteral, ScopeId, TypeCast,
+        environment::{Environment, OutputMode},
+        reactive::{
+            PrunedReactiveScopeBlock, ReactiveBlock, ReactiveFunction, ReactiveInstruction,
+            ReactiveScopeBlock, ReactiveStatement, ReactiveTerminal, ReactiveTerminalTargetKind,
+            ReactiveValue,
+        },
+    },
+    react_compiler_reactive_scopes::{
+        build_reactive_function::build_reactive_function,
+        outline_captured_closures::{
+            ClosureOutlinePlan, is_static_outlineable_method_key, plan_captured_closure_outlining,
+        },
+        prune_hoisted_contexts::prune_hoisted_contexts,
+        prune_unused_labels::prune_unused_labels,
+        prune_unused_lvalues::prune_unused_lvalues,
+        rename_variables::rename_variables,
+    },
+    scope::ScopeResolver,
 };
-use crate::react_compiler_reactive_scopes::prune_hoisted_contexts::prune_hoisted_contexts;
-use crate::react_compiler_reactive_scopes::prune_unused_labels::prune_unused_labels;
-use crate::react_compiler_reactive_scopes::prune_unused_lvalues::prune_unused_lvalues;
-use crate::react_compiler_reactive_scopes::rename_variables::rename_variables;
 
 // =============================================================================
 // Public API
@@ -100,8 +83,9 @@ fn codegen_function_impl<'a: 'ir, 'ir>(
     fbt_operands: &FxHashSet<IdentifierId>,
     opts: &PluginOptions,
 ) -> Result<crate::react_compiler::entrypoint::compile_result::CodegenFunction<'a>, OxcDiagnostic> {
-    use crate::react_compiler::entrypoint::compile_result::CodegenFunction as OxcCodegenFunction;
     use oxc_span::SPAN;
+
+    use crate::react_compiler::entrypoint::compile_result::CodegenFunction as OxcCodegenFunction;
 
     // Unlike the TS implementation, plan outlining for closures whose V8
     // shared function `Context` would retain bindings from other reactive scopes.
@@ -264,11 +248,6 @@ fn ox_codegen_outlined<'a: 'ir, 'ir>(
 // Walks the reactive function tree and builds oxc nodes via `AstBuilder`. The
 // HIR-driven control flow mirrors the TS compiler's `CodegenReactiveFunction`.
 // =============================================================================
-
-use oxc_allocator::GetAllocator;
-use oxc_allocator::IntoIn;
-use oxc_ast::ast as oxc;
-use oxc_span::SPAN;
 
 // Temp value tracking. Maps a temporary's declaration to its emitted oxc value.
 // Single-def, single-use unnamed temporaries are stored as `Owned` and moved
@@ -741,8 +720,6 @@ fn for_each_hir_terminal_operand(
         _ => {}
     }
 }
-
-use oxc_allocator::CloneIn;
 
 /// oxc analog of the Babel `ExpressionOrJsxText`: an instruction value is usually an
 /// expression, but JSX children codegen can produce raw `JSXText`, which is not an
@@ -4575,8 +4552,10 @@ fn ox_create_call_expression<'a>(
 // =============================================================================
 
 fn ox_convert_unary_operator(op: &crate::react_compiler_hir::UnaryOperator) -> oxc::UnaryOperator {
-    use crate::react_compiler_hir::UnaryOperator as Hir;
     use oxc::UnaryOperator as Ox;
+
+    use crate::react_compiler_hir::UnaryOperator as Hir;
+
     match op {
         Hir::Minus => Ox::UnaryNegation,
         Hir::Plus => Ox::UnaryPlus,

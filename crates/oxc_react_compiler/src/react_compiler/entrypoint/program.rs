@@ -13,38 +13,43 @@
 //! 4. Applying compiled functions back to the AST
 
 use cow_utils::CowUtils;
-use memchr::memmem;
-use oxc_ast::AstKind;
-use oxc_ast::ast::*;
-use oxc_ast::builder::AstBuilder;
-use oxc_diagnostics::Diagnostics;
-use oxc_span::{GetSpan, SPAN, SourceType, Span};
 use rustc_hash::{FxHashMap, FxHashSet};
 
-use crate::diagnostics::{self, should_panic, with_fallback_label};
-use crate::react_compiler_hir::ReactFunctionType;
-use crate::react_compiler_hir::environment::{CompiledEnvironmentTemplate, CompilerWorkspace};
-use crate::react_compiler_lowering::FunctionNode;
-use crate::scope::ScopeResolver;
 use oxc_allocator::{Allocator, ArenaBox, ArenaVec, CloneIn, GetAddress, GetAllocator};
+use oxc_ast::{AstKind, ast::*, builder::AstBuilder};
+use oxc_diagnostics::Diagnostics;
 use oxc_semantic::{AstNodes, NodeId, Scoping, Semantic, SemanticBuilder};
-use oxc_syntax::identifier::is_identifier_name;
-use oxc_syntax::keyword::is_reserved_keyword;
-use oxc_syntax::scope::{ScopeFlags, ScopeId};
-
-use super::compile_result::{
-    CodegenFunction, CompileResult, FunctionCompilationOutcome, FunctionCompilationOutcomeKind,
-    FunctionCompile, OutlinedFunction,
-};
-use super::imports::ProgramContext;
-use super::pipeline;
-use super::suppression::filter_suppressions_that_affect_function;
-use super::suppression::find_program_suppressions;
-use super::suppression::suppressions_to_diagnostics;
-use crate::options::{
-    CompilationMode, CompilerOutputMode, GatingConfig, PanicThreshold, PluginOptions,
-};
+use oxc_span::{GetSpan, SPAN, SourceType, Span};
 use oxc_str::Ident;
+use oxc_syntax::{
+    identifier::is_identifier_name,
+    keyword::is_reserved_keyword,
+    scope::{ScopeFlags, ScopeId},
+};
+
+use super::{
+    compile_result::{
+        CodegenFunction, CompileResult, FunctionCompilationOutcome, FunctionCompilationOutcomeKind,
+        FunctionCompile, OutlinedFunction,
+    },
+    imports::ProgramContext,
+    pipeline,
+    suppression::{
+        filter_suppressions_that_affect_function, find_program_suppressions,
+        suppressions_to_diagnostics,
+    },
+};
+use crate::{
+    diagnostics::{self, should_panic, with_fallback_label},
+    options::{CompilationMode, CompilerOutputMode, GatingConfig, PanicThreshold, PluginOptions},
+    react_compiler_hir::{
+        ReactFunctionType,
+        environment::{CompiledEnvironmentTemplate, CompilerWorkspace},
+    },
+    react_compiler_lowering::FunctionNode,
+    scope::ScopeResolver,
+};
+use memchr::memmem;
 
 // -----------------------------------------------------------------------
 // Constants

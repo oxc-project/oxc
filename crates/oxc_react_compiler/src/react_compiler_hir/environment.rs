@@ -1,37 +1,29 @@
-use std::borrow::Cow;
-use std::cell::RefCell;
-use std::mem::take;
-use std::ops::Deref;
-use std::sync::Arc;
+use std::{borrow::Cow, cell::RefCell, mem::take, ops::Deref, sync::Arc};
 
 use cow_utils::CowUtils;
-use rustc_hash::FxHashMap;
-use rustc_hash::FxHashSet;
+use rustc_hash::{FxHashMap, FxHashSet};
 
 use oxc_allocator::{Allocator, ArenaVec, GetAllocator};
 use oxc_diagnostics::{Diagnostics, OxcDiagnostic};
 use oxc_index::IndexVec;
 use oxc_span::Span;
 use oxc_str::{CompactStr, Ident, IdentHashMap, IdentHashSet};
-use oxc_syntax::reference::ReferenceId;
-use oxc_syntax::symbol::SymbolId;
+use oxc_syntax::{reference::ReferenceId, symbol::SymbolId};
 
-use crate::diagnostics::{self, ErrorCategory};
-use crate::react_compiler::entrypoint::imports::UidTable;
-use crate::scope::ScopeResolver;
-
-use crate::react_compiler_hir::environment_config::EnvironmentConfig;
-use crate::react_compiler_hir::globals;
-use crate::react_compiler_hir::globals::Global;
-use crate::react_compiler_hir::globals::GlobalRegistry;
-use crate::react_compiler_hir::object_shape::BUILT_IN_MIXED_READONLY_ID;
-use crate::react_compiler_hir::object_shape::FunctionSignature;
-use crate::react_compiler_hir::object_shape::HookKind;
-use crate::react_compiler_hir::object_shape::HookSignatureBuilder;
-use crate::react_compiler_hir::object_shape::ObjectShape;
-use crate::react_compiler_hir::object_shape::ShapeRegistry;
-use crate::react_compiler_hir::object_shape::add_hook;
-use crate::react_compiler_hir::*;
+use crate::{
+    diagnostics::{self, ErrorCategory},
+    react_compiler::entrypoint::imports::UidTable,
+    react_compiler_hir::{
+        environment_config::EnvironmentConfig,
+        globals::{self, Global, GlobalRegistry},
+        object_shape::{
+            BUILT_IN_MIXED_READONLY_ID, FunctionSignature, HookKind, HookSignatureBuilder,
+            ObjectShape, ShapeRegistry, add_hook,
+        },
+        *,
+    },
+    scope::ScopeResolver,
+};
 
 /// Output mode for the compiler, mirrored from the entrypoint's CompilerOutputMode.
 /// Stored on Environment so pipeline passes can access it.

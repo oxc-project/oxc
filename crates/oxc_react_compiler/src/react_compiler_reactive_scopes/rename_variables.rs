@@ -13,26 +13,15 @@ use smallvec::SmallVec;
 
 use oxc_str::{Ident, IdentHashMap, IdentHashSet};
 
-use crate::react_compiler_hir::DeclarationId;
-use crate::react_compiler_hir::EvaluationOrder;
-use crate::react_compiler_hir::FunctionId;
-use crate::react_compiler_hir::IdentifierId;
-use crate::react_compiler_hir::IdentifierName;
-use crate::react_compiler_hir::InstructionValue;
-use crate::react_compiler_hir::ParamPattern;
-use crate::react_compiler_hir::Place;
-use crate::react_compiler_hir::PrunedReactiveScopeBlock;
-use crate::react_compiler_hir::ReactiveBlock;
-use crate::react_compiler_hir::ReactiveFunction;
-use crate::react_compiler_hir::ReactiveScopeBlock;
-use crate::react_compiler_hir::ReactiveStatement;
-use crate::react_compiler_hir::ReactiveTerminal;
-use crate::react_compiler_hir::ReactiveTerminalStatement;
-use crate::react_compiler_hir::ReactiveValue;
-use crate::react_compiler_hir::environment::Environment;
-
-use crate::react_compiler_reactive_scopes::visitors;
-use crate::react_compiler_reactive_scopes::visitors::ReactiveFunctionVisitor;
+use crate::{
+    react_compiler_hir::{
+        DeclarationId, EvaluationOrder, FunctionId, IdentifierId, IdentifierName, InstructionValue,
+        ParamPattern, Place, PrunedReactiveScopeBlock, ReactiveBlock, ReactiveFunction,
+        ReactiveScopeBlock, ReactiveStatement, ReactiveTerminal, ReactiveTerminalStatement,
+        ReactiveValue, environment::Environment,
+    },
+    react_compiler_reactive_scopes::visitors::{self, ReactiveFunctionVisitor},
+};
 
 // =============================================================================
 // Scopes

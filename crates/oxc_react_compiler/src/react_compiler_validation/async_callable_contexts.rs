@@ -1,22 +1,23 @@
-use std::cmp::Reverse;
-use std::collections::BinaryHeap;
-use std::rc::Rc;
+use std::{cmp::Reverse, collections::BinaryHeap, rc::Rc};
 
-use oxc_span::Span;
 use rustc_hash::{FxHashMap, FxHashSet};
 use smallvec::SmallVec;
 
+use oxc_span::Span;
+
 use super::validate_locals_not_reassigned_after_render::no_alias_callback_parameters;
-use crate::react_compiler_hir::environment::Environment;
-use crate::react_compiler_hir::visitors::{
-    each_instruction_value_lvalue, each_instruction_value_operand, each_terminal_operand,
+use crate::{
+    react_compiler_hir::{
+        ArrayElement, ArrayPatternElement, BlockId, HirFunction, IdentifierId, Instruction,
+        InstructionId, InstructionKind, InstructionValue, ObjectPropertyKey,
+        ObjectPropertyOrSpread, ParamPattern, Pattern, PlaceOrSpread, PrimitiveValue, Terminal,
+        environment::Environment,
+        visitors::{
+            each_instruction_value_lvalue, each_instruction_value_operand, each_terminal_operand,
+        },
+    },
+    react_compiler_utils::{CowRadixTree, DenseBitSet},
 };
-use crate::react_compiler_hir::{
-    ArrayElement, ArrayPatternElement, BlockId, HirFunction, IdentifierId, Instruction,
-    InstructionId, InstructionKind, InstructionValue, ObjectPropertyKey, ObjectPropertyOrSpread,
-    ParamPattern, Pattern, PlaceOrSpread, PrimitiveValue, Terminal,
-};
-use crate::react_compiler_utils::{CowRadixTree, DenseBitSet};
 
 type Captures = FxHashMap<IdentifierId, FxHashSet<IdentifierId>>;
 type PersistentCaptures = CowRadixTree<Rc<FxHashSet<IdentifierId>>>;

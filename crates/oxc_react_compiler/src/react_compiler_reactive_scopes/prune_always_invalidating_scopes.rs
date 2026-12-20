@@ -13,19 +13,20 @@
 
 use std::mem::replace;
 
-use oxc_allocator::ArenaVec;
 use rustc_hash::FxHashSet;
 
+use oxc_allocator::ArenaVec;
 use oxc_diagnostics::OxcDiagnostic;
 
-use crate::react_compiler_hir::{
-    IdentifierId, InstructionValue, PrunedReactiveScopeBlock, ReactiveFunction,
-    ReactiveInstruction, ReactiveScopeBlock, ReactiveStatement, ReactiveValue,
-    environment::Environment,
-};
-
-use crate::react_compiler_reactive_scopes::visitors::{
-    ReactiveFunctionTransform, Transformed, transform_reactive_function,
+use crate::{
+    react_compiler_hir::{
+        IdentifierId, InstructionValue, PrunedReactiveScopeBlock, ReactiveFunction,
+        ReactiveInstruction, ReactiveScopeBlock, ReactiveStatement, ReactiveValue,
+        environment::Environment,
+    },
+    react_compiler_reactive_scopes::visitors::{
+        ReactiveFunctionTransform, Transformed, transform_reactive_function,
+    },
 };
 
 /// Prunes scopes that always invalidate because they depend on unmemoized

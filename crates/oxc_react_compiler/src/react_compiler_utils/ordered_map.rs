@@ -12,14 +12,13 @@
 //! [`FxIndexMap`]: crate::react_compiler_utils::FxIndexMap
 //! [`FxIndexSet`]: crate::react_compiler_utils::FxIndexSet
 
-use std::alloc::Layout;
-use std::fmt;
-use std::hash::Hash;
+use std::{alloc::Layout, fmt, hash::Hash};
+
+use rustc_hash::FxHashMap;
 
 use oxc_allocator::{
     Allocator, ArenaHashMap, ArenaVec, CloneIn, CloneInOptions, clone_in::clone_in_alloc_size,
 };
-use rustc_hash::FxHashMap;
 
 /// Insertion-ordered map with O(1) keyed lookup. Mirrors the subset of the
 /// `IndexMap` API used by the HIR. Keys are `Copy` (all current keys are ids).

@@ -8,11 +8,15 @@
 //! - Repeated multi-component compilations reuse the thread-local scratch workspace without
 //!   per-function arena chunk churn or stale state leakage.
 
-use std::alloc::{GlobalAlloc, Layout, System};
-use std::cell::Cell;
-use std::fmt::Write as _;
-use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Mutex, PoisonError};
+use std::{
+    alloc::{GlobalAlloc, Layout, System},
+    cell::Cell,
+    fmt::Write as _,
+    sync::{
+        Mutex, PoisonError,
+        atomic::{AtomicUsize, Ordering},
+    },
+};
 
 use oxc_allocator::Allocator;
 use oxc_codegen::Codegen;

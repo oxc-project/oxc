@@ -10,15 +10,15 @@ use rustc_hash::{FxHashMap, FxHashSet};
 
 use oxc_allocator::Allocator;
 use oxc_ast::ast::{ImportDeclarationSpecifier, Program, Statement};
+use oxc_diagnostics::Diagnostics;
 use oxc_str::{CompactStr, Ident, format_ident};
 
-use crate::diagnostics;
-use crate::scope::ScopeResolver;
-
-use oxc_diagnostics::Diagnostics;
-
 use super::suppression::SuppressionRange;
-use crate::options::{CompilerTarget, PluginOptions};
+use crate::{
+    diagnostics,
+    options::{CompilerTarget, PluginOptions},
+    scope::ScopeResolver,
+};
 
 /// An import specifier tracked by ProgramContext.
 /// Corresponds to NonLocalImportSpecifier in the TS compiler.

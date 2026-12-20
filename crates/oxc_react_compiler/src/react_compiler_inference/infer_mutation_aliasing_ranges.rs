@@ -14,26 +14,28 @@
 //!   vars, aliasing between params/context-vars/return-value)
 //! - The legacy `Effect` to store on each Place
 
-use oxc_allocator::CloneIn;
-use oxc_diagnostics::OxcDiagnostic;
 use rustc_hash::{FxHashMap, FxHashSet};
 use smallvec::SmallVec;
 
-use crate::diagnostics;
-
-use crate::react_compiler_hir::environment::Environment;
-use crate::react_compiler_hir::type_config::{ValueKind, ValueReason};
-use crate::react_compiler_hir::visitors::{
-    each_instruction_value_lvalue, for_each_instruction_value_lvalue_mut,
-    for_each_instruction_value_operand_mut, for_each_terminal_operand_mut,
-};
-use crate::react_compiler_hir::{
-    AliasingEffect, BlockId, DeclarationId, Effect, EvaluationOrder, FunctionId, HirFunction,
-    IdentifierId, InstructionValue, MutationReason, ParamPattern, Place, Terminal, Type,
-    is_jsx_type, is_primitive_type,
-};
-use crate::react_compiler_utils::DenseBitSet;
+use oxc_allocator::CloneIn;
+use oxc_diagnostics::OxcDiagnostic;
 use oxc_span::Span;
+
+use crate::{
+    diagnostics,
+    react_compiler_hir::{
+        AliasingEffect, BlockId, DeclarationId, Effect, EvaluationOrder, FunctionId, HirFunction,
+        IdentifierId, InstructionValue, MutationReason, ParamPattern, Place, Terminal, Type,
+        environment::Environment,
+        is_jsx_type, is_primitive_type,
+        type_config::{ValueKind, ValueReason},
+        visitors::{
+            each_instruction_value_lvalue, for_each_instruction_value_lvalue_mut,
+            for_each_instruction_value_operand_mut, for_each_terminal_operand_mut,
+        },
+    },
+    react_compiler_utils::DenseBitSet,
+};
 
 // =============================================================================
 // MutationKind & Subsumption Lattice

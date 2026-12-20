@@ -6,13 +6,15 @@ use smallvec::SmallVec;
 use oxc_allocator::{Allocator, ArenaVec};
 use oxc_diagnostics::OxcDiagnostic;
 
-use crate::diagnostics;
-use crate::react_compiler_hir::dominator::{self, DominatorEulerEntry, ForwardDominatorScratch};
-use crate::react_compiler_hir::environment::Environment;
-use crate::react_compiler_hir::visitors;
-use crate::react_compiler_hir::*;
-use crate::react_compiler_utils::OrderedMap;
-use crate::react_compiler_utils::ordered_map::ArenaOrderedMap;
+use crate::{
+    diagnostics,
+    react_compiler_hir::{
+        dominator::{self, DominatorEulerEntry, ForwardDominatorScratch},
+        environment::Environment,
+        visitors, *,
+    },
+    react_compiler_utils::{OrderedMap, ordered_map::ArenaOrderedMap},
+};
 
 // =============================================================================
 // Definition pre-pass (identifies single-definition variables for O(1) SSA)

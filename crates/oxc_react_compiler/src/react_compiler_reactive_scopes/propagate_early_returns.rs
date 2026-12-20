@@ -14,19 +14,22 @@ use std::mem::replace;
 
 use oxc_allocator::{ArenaBox, ArenaVec};
 use oxc_diagnostics::OxcDiagnostic;
+use oxc_span::Span;
 use oxc_str::{Ident, format_ident};
 
-use crate::react_compiler_hir::{
-    BlockId, Effect, EvaluationOrder, IdentifierId, IdentifierName, InstructionKind,
-    InstructionValue, LValue, NonLocalBinding, Place, PlaceOrSpread, PrimitiveValue,
-    PropertyLiteral, ReactiveFunction, ReactiveInstruction, ReactiveLabel, ReactiveScopeBlock,
-    ReactiveScopeDeclaration, ReactiveScopeEarlyReturn, ReactiveStatement, ReactiveTerminal,
-    ReactiveTerminalStatement, ReactiveTerminalTargetKind, ReactiveValue, environment::Environment,
+use crate::{
+    react_compiler_hir::{
+        BlockId, Effect, EvaluationOrder, IdentifierId, IdentifierName, InstructionKind,
+        InstructionValue, LValue, NonLocalBinding, Place, PlaceOrSpread, PrimitiveValue,
+        PropertyLiteral, ReactiveFunction, ReactiveInstruction, ReactiveLabel, ReactiveScopeBlock,
+        ReactiveScopeDeclaration, ReactiveScopeEarlyReturn, ReactiveStatement, ReactiveTerminal,
+        ReactiveTerminalStatement, ReactiveTerminalTargetKind, ReactiveValue,
+        environment::Environment,
+    },
+    react_compiler_reactive_scopes::visitors::{
+        ReactiveFunctionTransform, Transformed, transform_reactive_function,
+    },
 };
-use crate::react_compiler_reactive_scopes::visitors::{
-    ReactiveFunctionTransform, Transformed, transform_reactive_function,
-};
-use oxc_span::Span;
 
 /// The sentinel string used to detect early returns.
 /// TS: `EARLY_RETURN_SENTINEL` from CodegenReactiveFunction.

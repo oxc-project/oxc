@@ -11,69 +11,35 @@
 //! creation, aliasing, mutation, freezing, and error conditions for each
 //! instruction and terminal in the HIR.
 
-use std::borrow::Cow;
-use std::cmp::Reverse;
-use std::collections::BinaryHeap;
+use std::{borrow::Cow, cell::Cell, cmp::Reverse, collections::BinaryHeap, rc::Rc};
 
-use crate::diagnostics;
-use crate::react_compiler_utils::ordered_map::ArenaOrderedMap;
-use crate::react_compiler_utils::{CowRadixTree, DenseBitSet};
-use rustc_hash::FxHashMap;
-use rustc_hash::FxHashSet;
+use rustc_hash::{FxHashMap, FxHashSet};
+use smallvec::{SmallVec, smallvec};
 
-use oxc_allocator::Allocator;
-use oxc_allocator::ArenaVec;
-use oxc_allocator::CloneIn;
+use oxc_allocator::{Allocator, ArenaVec, CloneIn};
 use oxc_diagnostics::OxcDiagnostic;
-
-use crate::react_compiler_hir::AliasingEffect;
-use crate::react_compiler_hir::AliasingSignature;
-use crate::react_compiler_hir::ArrayElement;
-use crate::react_compiler_hir::ArrayPatternElement;
-use crate::react_compiler_hir::BlockId;
-use crate::react_compiler_hir::DeclarationId;
-use crate::react_compiler_hir::DiagnosticId;
-use crate::react_compiler_hir::Effect;
-use crate::react_compiler_hir::FunctionId;
-use crate::react_compiler_hir::HirFunction;
-use crate::react_compiler_hir::IdentifierId;
-use crate::react_compiler_hir::IdentifierName;
-use crate::react_compiler_hir::Instruction;
-use crate::react_compiler_hir::InstructionKind;
-use crate::react_compiler_hir::InstructionValue;
-use crate::react_compiler_hir::JsxAttribute;
-use crate::react_compiler_hir::MutationReason;
-use crate::react_compiler_hir::ObjectPropertyOrSpread;
-use crate::react_compiler_hir::ParamPattern;
-use crate::react_compiler_hir::Pattern;
-use crate::react_compiler_hir::Place;
-use crate::react_compiler_hir::PlaceOrSpread;
-use crate::react_compiler_hir::PlaceOrSpreadOrHole;
-use crate::react_compiler_hir::PropertyLiteral;
-use crate::react_compiler_hir::ReactFunctionType;
-use crate::react_compiler_hir::SpreadPattern;
-use crate::react_compiler_hir::Terminal;
-use crate::react_compiler_hir::Type;
-use crate::react_compiler_hir::environment::Environment;
-use crate::react_compiler_hir::is_jsx_type;
-use crate::react_compiler_hir::is_primitive_type;
-use crate::react_compiler_hir::is_ref_or_ref_value;
-use crate::react_compiler_hir::object_shape::BUILT_IN_ARRAY_ID;
-use crate::react_compiler_hir::object_shape::BUILT_IN_MAP_ID;
-use crate::react_compiler_hir::object_shape::BUILT_IN_SET_ID;
-use crate::react_compiler_hir::object_shape::FunctionSignature;
-use crate::react_compiler_hir::object_shape::HookKind;
-use crate::react_compiler_hir::type_config::AliasingEffectConfig;
-use crate::react_compiler_hir::type_config::AliasingSignatureConfig;
-use crate::react_compiler_hir::type_config::ApplyArgConfig;
-use crate::react_compiler_hir::type_config::ValueKind;
-use crate::react_compiler_hir::type_config::ValueReason;
-use crate::react_compiler_hir::visitors;
 use oxc_span::Span;
-use smallvec::SmallVec;
-use smallvec::smallvec;
-use std::cell::Cell;
-use std::rc::Rc;
+
+use crate::{
+    diagnostics,
+    react_compiler_hir::{
+        AliasingEffect, AliasingSignature, ArrayElement, ArrayPatternElement, BlockId,
+        DeclarationId, DiagnosticId, Effect, FunctionId, HirFunction, IdentifierId, IdentifierName,
+        Instruction, InstructionKind, InstructionValue, JsxAttribute, JsxTag, MutationReason,
+        ObjectPropertyOrSpread, ParamPattern, Pattern, Place, PlaceOrSpread, PlaceOrSpreadOrHole,
+        PropertyLiteral, ReactFunctionType, SpreadPattern, Terminal, Type,
+        environment::Environment,
+        is_jsx_type, is_primitive_type, is_ref_or_ref_value,
+        object_shape::{
+            BUILT_IN_ARRAY_ID, BUILT_IN_MAP_ID, BUILT_IN_SET_ID, FunctionSignature, HookKind,
+        },
+        type_config::{
+            AliasingEffectConfig, AliasingSignatureConfig, ApplyArgConfig, ValueKind, ValueReason,
+        },
+        visitors,
+    },
+    react_compiler_utils::{CowRadixTree, DenseBitSet, ordered_map::ArenaOrderedMap},
+};
 
 // =============================================================================
 // Public entry point
@@ -3410,8 +3376,6 @@ fn place_or_spread_to_hole(pos: &PlaceOrSpread) -> PlaceOrSpreadOrHole {
         PlaceOrSpread::Spread(s) => PlaceOrSpreadOrHole::Spread(*s),
     }
 }
-
-use crate::react_compiler_hir::JsxTag;
 
 fn build_apply_operands(
     receiver: &Place,

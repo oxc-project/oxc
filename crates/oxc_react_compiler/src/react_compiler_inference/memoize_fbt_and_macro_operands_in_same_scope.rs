@@ -17,10 +17,9 @@ use std::sync::LazyLock;
 
 use rustc_hash::{FxHashMap, FxHashSet};
 
-use crate::react_compiler_hir::environment::Environment;
-use crate::react_compiler_hir::visitors;
 use crate::react_compiler_hir::{
     HirFunction, IdentifierId, InstructionValue, JsxTag, PrimitiveValue, PropertyLiteral, ScopeId,
+    environment::Environment, visitors,
 };
 
 /// Whether a macro requires its arguments to be transitively inlined (e.g., fbt)

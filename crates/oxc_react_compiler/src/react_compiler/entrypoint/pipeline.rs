@@ -8,91 +8,67 @@
 //! Analogous to TS `Pipeline.ts` (`compileFn` → `run` → `runWithEnvironment`).
 //! Currently runs BuildHIR (lowering) and PruneMaybeThrows.
 
-use oxc_allocator::Allocator;
-use oxc_diagnostics::Diagnostics;
 use rustc_hash::FxHashSet;
 
-use crate::diagnostics;
-use crate::react_compiler_hir::environment::{
-    CompiledEnvironmentTemplate, CompilerWorkspace, Environment, EnvironmentBuffers, OutputMode,
-};
-use crate::react_compiler_hir::environment_config::ExhaustiveEffectDepsMode;
-use crate::react_compiler_hir::{
-    HirFeatures, HirFunction, InstructionValue, ReactFunctionType, ReactiveFunctionFeatures,
-    TypeFeatures, assert_consistent_identifiers, assert_terminal_preds_exist,
-    assert_terminal_successors_exist, assert_valid_block_nesting, is_use_effect_hook_type,
-    is_use_insertion_effect_hook_type, is_use_layout_effect_hook_type,
-};
-use crate::react_compiler_inference::align_method_call_scopes;
-use crate::react_compiler_inference::align_object_method_scopes;
-use crate::react_compiler_inference::align_reactive_scopes_to_block_scopes_hir;
-use crate::react_compiler_inference::analyse_functions;
-use crate::react_compiler_inference::build_reactive_scope_terminals_hir;
-use crate::react_compiler_inference::flatten_reactive_loops_hir;
-use crate::react_compiler_inference::flatten_scopes_with_hooks_or_use_hir;
-use crate::react_compiler_inference::infer_mutation_aliasing_effects;
-use crate::react_compiler_inference::infer_mutation_aliasing_ranges;
-use crate::react_compiler_inference::infer_reactive_places;
-use crate::react_compiler_inference::infer_reactive_scope_variables;
-use crate::react_compiler_inference::memoize_fbt_and_macro_operands_in_same_scope;
-use crate::react_compiler_inference::merge_overlapping_reactive_scopes_hir;
-use crate::react_compiler_inference::propagate_scope_dependencies_hir;
-use crate::react_compiler_lowering::FunctionNode;
-use crate::react_compiler_lowering::lower;
-use crate::react_compiler_optimization::constant_propagation;
-use crate::react_compiler_optimization::dead_code_elimination;
-use crate::react_compiler_optimization::drop_manual_memoization;
-use crate::react_compiler_optimization::hoist_jsx_prop_literals;
-use crate::react_compiler_optimization::inline_immediately_invoked_function_expressions;
-use crate::react_compiler_optimization::merge_consecutive_blocks::merge_consecutive_blocks;
-use crate::react_compiler_optimization::name_anonymous_functions;
-use crate::react_compiler_optimization::optimize_for_ssr;
-use crate::react_compiler_optimization::optimize_props_method_calls;
-use crate::react_compiler_optimization::outline_functions;
-use crate::react_compiler_optimization::outline_jsx;
-use crate::react_compiler_optimization::prune_maybe_throws;
-use crate::react_compiler_optimization::prune_unused_labels_hir;
-use crate::react_compiler_reactive_scopes::assert_scope_instructions_within_scopes;
-use crate::react_compiler_reactive_scopes::assert_well_formed_break_targets;
-use crate::react_compiler_reactive_scopes::build_reactive_function;
-use crate::react_compiler_reactive_scopes::codegen_function;
-use crate::react_compiler_reactive_scopes::extract_scope_declarations_from_destructuring;
-use crate::react_compiler_reactive_scopes::merge_reactive_scopes_that_invalidate_together;
-use crate::react_compiler_reactive_scopes::promote_used_temporaries;
-use crate::react_compiler_reactive_scopes::propagate_early_returns;
-use crate::react_compiler_reactive_scopes::prune_always_invalidating_scopes;
-use crate::react_compiler_reactive_scopes::prune_hoisted_contexts;
-use crate::react_compiler_reactive_scopes::prune_non_escaping_scopes;
-use crate::react_compiler_reactive_scopes::prune_non_reactive_dependencies;
-use crate::react_compiler_reactive_scopes::prune_unused_labels;
-use crate::react_compiler_reactive_scopes::prune_unused_lvalues;
-use crate::react_compiler_reactive_scopes::prune_unused_scopes;
-use crate::react_compiler_reactive_scopes::rename_variables;
-use crate::react_compiler_reactive_scopes::stabilize_block_ids;
-use crate::react_compiler_ssa::eliminate_redundant_phi;
-use crate::react_compiler_ssa::enter_ssa;
-use crate::react_compiler_ssa::rewrite_instruction_kinds_based_on_reassignment;
-use crate::react_compiler_typeinference::infer_types;
-use crate::react_compiler_validation::validate_context_variable_lvalues;
-use crate::react_compiler_validation::validate_exhaustive_dependencies;
-use crate::react_compiler_validation::validate_hooks_usage;
-use crate::react_compiler_validation::validate_locals_not_reassigned_after_render;
-use crate::react_compiler_validation::validate_no_capitalized_calls;
-use crate::react_compiler_validation::validate_no_derived_computations_in_effects;
-use crate::react_compiler_validation::validate_no_derived_computations_in_effects_exp;
-use crate::react_compiler_validation::validate_no_freezing_known_mutable_functions;
-use crate::react_compiler_validation::validate_no_jsx_in_try_statement;
-use crate::react_compiler_validation::validate_no_ref_access_in_render;
-use crate::react_compiler_validation::validate_no_set_state_in_effects;
-use crate::react_compiler_validation::validate_no_set_state_in_render;
-use crate::react_compiler_validation::validate_preserved_manual_memoization;
-use crate::react_compiler_validation::validate_static_components;
-use crate::react_compiler_validation::validate_use_memo;
-use crate::scope::*;
+use oxc_allocator::Allocator;
+use oxc_diagnostics::Diagnostics;
 
-use super::compile_result::FunctionCompile;
-use super::imports::ProgramContext;
-use crate::options::CompilerOutputMode;
+use super::{compile_result::FunctionCompile, imports::ProgramContext};
+use crate::{
+    diagnostics,
+    options::CompilerOutputMode,
+    react_compiler_hir::{
+        HirFeatures, HirFunction, InstructionValue, ReactFunctionType, ReactiveFunctionFeatures,
+        TypeFeatures, assert_consistent_identifiers, assert_terminal_preds_exist,
+        assert_terminal_successors_exist, assert_valid_block_nesting,
+        environment::{
+            CompiledEnvironmentTemplate, CompilerWorkspace, Environment, EnvironmentBuffers,
+            OutputMode,
+        },
+        environment_config::ExhaustiveEffectDepsMode,
+        is_use_effect_hook_type, is_use_insertion_effect_hook_type, is_use_layout_effect_hook_type,
+    },
+    react_compiler_inference::{
+        align_method_call_scopes, align_object_method_scopes,
+        align_reactive_scopes_to_block_scopes_hir, analyse_functions,
+        build_reactive_scope_terminals_hir, flatten_reactive_loops_hir,
+        flatten_scopes_with_hooks_or_use_hir, infer_mutation_aliasing_effects,
+        infer_mutation_aliasing_ranges, infer_reactive_places, infer_reactive_scope_variables,
+        memoize_fbt_and_macro_operands_in_same_scope, merge_overlapping_reactive_scopes_hir,
+        propagate_scope_dependencies_hir,
+    },
+    react_compiler_lowering::{FunctionNode, lower},
+    react_compiler_optimization::{
+        constant_propagation, dead_code_elimination, drop_manual_memoization,
+        hoist_jsx_prop_literals, inline_immediately_invoked_function_expressions,
+        merge_consecutive_blocks::merge_consecutive_blocks, name_anonymous_functions,
+        optimize_for_ssr, optimize_props_method_calls, outline_functions, outline_jsx,
+        prune_maybe_throws, prune_unused_labels_hir,
+    },
+    react_compiler_reactive_scopes::{
+        assert_scope_instructions_within_scopes, assert_well_formed_break_targets,
+        build_reactive_function, codegen_function, extract_scope_declarations_from_destructuring,
+        merge_reactive_scopes_that_invalidate_together, promote_used_temporaries,
+        propagate_early_returns, prune_always_invalidating_scopes, prune_hoisted_contexts,
+        prune_non_escaping_scopes, prune_non_reactive_dependencies, prune_unused_labels,
+        prune_unused_lvalues, prune_unused_scopes, rename_variables, stabilize_block_ids,
+    },
+    react_compiler_ssa::{
+        eliminate_redundant_phi, enter_ssa, rewrite_instruction_kinds_based_on_reassignment,
+    },
+    react_compiler_typeinference::infer_types,
+    react_compiler_validation::{
+        validate_context_variable_lvalues, validate_exhaustive_dependencies, validate_hooks_usage,
+        validate_locals_not_reassigned_after_render, validate_no_capitalized_calls,
+        validate_no_derived_computations_in_effects,
+        validate_no_derived_computations_in_effects_exp,
+        validate_no_freezing_known_mutable_functions, validate_no_jsx_in_try_statement,
+        validate_no_ref_access_in_render, validate_no_set_state_in_effects,
+        validate_no_set_state_in_render, validate_preserved_manual_memoization,
+        validate_static_components, validate_use_memo,
+    },
+    scope::*,
+};
 
 struct ScratchResetGuard<'w>(&'w mut CompilerWorkspace);
 
