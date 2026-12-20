@@ -3,6 +3,29 @@ use oxc_span::SourceType;
 use crate::{default_options, test, test_same, test_same_options_source_type};
 
 #[test]
+fn test_drop_break_only_switch_cases() {
+    test("switch (x) { case 1: break; case 2: y() }", "x === 2 && y();");
+    test(
+        "switch (x()) { case 'a': case 'b': case 'c': break; case 'd': y() }",
+        "x() === 'd' && y();",
+    );
+    test(
+        "switch (x) { case 0: break; case 1: a(); break; case 2: break; case 3: b() }",
+        "switch (x) { case 1: a(); break; case 3: b() }",
+    );
+
+    test_same("switch (x) { case 0: a(); case 1: case 2: break; case 3: b() }");
+    test_same("switch (x) { case 1: break; case 2: y(); break; default: z() }");
+    test_same("switch (x) { case 1: break; case 1: y() }");
+    test_same("switch (x) { case 0: break; case -0: y() }");
+    test_same("switch (x) { case 1: case 2: break; case 1: y() }");
+    test_same("switch (x) { case 1: break; case a: y() }");
+    test_same("switch (x) { case 1: break; case f(): y() }");
+    test_same("switch (x) { case f(): break; case 2: y() }");
+    test_same("outer: { switch (x) { case 1: break outer; case 2: y() } z() }");
+}
+
+#[test]
 fn test_drop_unreachable_switch_cases_with_sequence_expressions() {
     test("switch (c, b) { case 2: switch (a) { case 2: foo()}}", "c, b === 2 && a === 2 && foo();");
     test("switch ((a(), 1)) { case 1: b(); break; default: c(); break; }", "a(), b();");

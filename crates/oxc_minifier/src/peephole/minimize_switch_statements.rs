@@ -2,7 +2,7 @@ use super::{FindVarOrTaggedTemplate, PeepholeOptimizations, minimize_statements:
 use crate::keep_var::KeepVar;
 use crate::{TraverseCtx, is_terminated::IsTerminated};
 use oxc_allocator::{ArenaVec, TakeIn};
-use oxc_ast::ast::{BinaryOperator, Expression, Statement, SwitchStatement};
+use oxc_ast::ast::{BinaryOperator, Expression, Statement, SwitchCase, SwitchStatement};
 use oxc_ast_visit::VisitJs;
 use oxc_ecmascript::{constant_evaluation::ConstantEvaluation, side_effects::MayHaveSideEffects};
 use oxc_span::{ContentEq, SPAN};
@@ -135,6 +135,51 @@ impl<'a> PeepholeOptimizations {
             && left.iter().zip(right).all(|(left, right)| left.content_eq(right))
     }
 
+    /// A group of labels ending in just `break` behaves like a miss if nothing falls
+    /// into it and no later test can match the same value or have side effects.
+    fn drop_break_only_switch_cases(
+        cases: &mut ArenaVec<'a, SwitchCase<'a>>,
+        ctx: &mut TraverseCtx<'a>,
+    ) {
+        if cases.iter().any(SwitchCase::is_default_case) {
+            return;
+        }
+
+        let is_break_only = |case: &SwitchCase<'_>| {
+            matches!(
+                case.consequent.as_slice(),
+                [Statement::BreakStatement(b)] if b.label.is_none()
+            )
+        };
+        let mut start = cases.len() - 1;
+        while let Some(end) = cases[..start].iter().rposition(is_break_only) {
+            let previous = cases[..end].iter().rposition(|case| !case.consequent.is_empty());
+            start = previous.map_or(0, |i| i + 1);
+            if previous.is_some_and(|i| !cases[i].consequent.is_terminated()) {
+                continue;
+            }
+
+            if !cases[start..]
+                .iter()
+                .all(|case| case.test.as_ref().is_some_and(Self::is_pure_primitive_literal))
+            {
+                break;
+            }
+            let later = &cases[end + 1..];
+            if cases[start..=end].iter().any(|case| {
+                let Some(value) = case.test.evaluate_value(ctx) else { return true };
+                later
+                    .iter()
+                    .any(|case| case.test.evaluate_value(ctx).is_none_or(|other| other == value))
+            }) {
+                continue;
+            }
+            for case in cases.drain(start..=end) {
+                ctx.drop_switch_case(&case);
+            }
+        }
+    }
+
     /// Drops cases that cannot run for the chosen discriminant while preserving any
     /// observable case tests and hoisted `var` bindings.
     pub fn drop_unreachable_switch_cases(stmt: &mut Statement<'a>, ctx: &mut TraverseCtx<'a>) {
@@ -153,6 +198,7 @@ impl<'a> PeepholeOptimizations {
         }
 
         let Some(discriminant) = switch_stmt.discriminant.evaluate_value(ctx) else {
+            Self::drop_break_only_switch_cases(&mut switch_stmt.cases, ctx);
             return;
         };
 
