@@ -340,6 +340,7 @@ fn pure_constructors() {
 
     test("if (new WeakSet([1])) after()", "new WeakSet([1]), after()");
     test("if (new WeakMap([[1, 2]])) after()", "new WeakMap([[1, 2]]), after()");
+    test("if (new Int8Array(-1)) after()", "new Int8Array(-1), after()");
 }
 
 #[test]
