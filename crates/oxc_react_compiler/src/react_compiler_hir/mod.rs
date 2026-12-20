@@ -12,26 +12,42 @@ pub mod reactive;
 pub mod type_config;
 pub mod visitors;
 
-use std::fmt;
-use std::sync::Arc;
+use std::{fmt, sync::Arc};
 
-use crate::react_compiler_utils::OrderedMap;
-use crate::react_compiler_utils::ordered_map::{ArenaOrderedMap, ArenaOrderedSet};
-pub use assert_consistent_identifiers::assert_consistent_identifiers;
-pub use assert_terminal_blocks_exist::{
-    assert_terminal_preds_exist, assert_terminal_successors_exist,
-};
-pub use assert_valid_block_nesting::assert_valid_block_nesting;
-pub(crate) use assert_valid_block_nesting::{get_scopes, recursively_traverse_items};
 use bitflags::bitflags;
+
 use oxc_allocator::{Allocator, ArenaVec, CloneIn, CloneInOptions};
 use oxc_ast::ast::*;
 use oxc_diagnostics::OxcDiagnostic;
 use oxc_index::define_nonmax_u32_index_type;
 use oxc_str::{Ident, JSStr, Str};
 use oxc_syntax::number::ToJsString;
+
+use crate::{
+    react_compiler_hir::{
+        environment::Environment,
+        object_shape::{
+            BUILT_IN_ARRAY_ID, BUILT_IN_JSX_ID, BUILT_IN_PROPS_ID, BUILT_IN_REF_VALUE_ID,
+            BUILT_IN_USE_OPERATOR_ID, BUILT_IN_USE_REF_ID,
+        },
+        type_config::{ValueKind, ValueReason},
+        visitors::has_matching_instruction,
+    },
+    react_compiler_utils::{
+        OrderedMap,
+        ordered_map::{ArenaOrderedMap, ArenaOrderedSet},
+    },
+};
+
+pub use assert_consistent_identifiers::assert_consistent_identifiers;
+pub use assert_terminal_blocks_exist::{
+    assert_terminal_preds_exist, assert_terminal_successors_exist,
+};
+pub use assert_valid_block_nesting::assert_valid_block_nesting;
 pub use raw::RawTypeCategory;
 pub use reactive::*;
+
+pub(crate) use assert_valid_block_nesting::{get_scopes, recursively_traverse_items};
 
 /// Sentinel value for generated/synthetic source locations (a node with no span).
 pub const GENERATED_SOURCE: Option<Span> = None;
@@ -1716,9 +1732,6 @@ pub struct ReactiveScopeEarlyReturn {
 // Aliasing effects (runtime types, from AliasingEffects.ts)
 // =============================================================================
 
-use crate::react_compiler_hir::type_config::ValueKind;
-use crate::react_compiler_hir::type_config::ValueReason;
-
 /// Reason for a mutation, used for generating hints (e.g. rename to "Ref").
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MutationReason {
@@ -2708,15 +2721,6 @@ impl<'a> CloneIn<'a> for AliasingSignature<'a> {
 // =============================================================================
 // Type helper functions (ported from HIR.ts)
 // =============================================================================
-
-use crate::react_compiler_hir::environment::Environment;
-use crate::react_compiler_hir::object_shape::BUILT_IN_ARRAY_ID;
-use crate::react_compiler_hir::object_shape::BUILT_IN_JSX_ID;
-use crate::react_compiler_hir::object_shape::BUILT_IN_PROPS_ID;
-use crate::react_compiler_hir::object_shape::BUILT_IN_REF_VALUE_ID;
-use crate::react_compiler_hir::object_shape::BUILT_IN_USE_OPERATOR_ID;
-use crate::react_compiler_hir::object_shape::BUILT_IN_USE_REF_ID;
-use crate::react_compiler_hir::visitors::has_matching_instruction;
 
 /// Returns true if the type (looked up via identifier) is primitive.
 pub fn is_primitive_type(ty: &Type) -> bool {

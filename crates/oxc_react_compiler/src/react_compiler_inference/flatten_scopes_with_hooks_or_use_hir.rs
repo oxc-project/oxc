@@ -34,12 +34,14 @@
 
 use oxc_diagnostics::OxcDiagnostic;
 
-use crate::diagnostics;
-use crate::react_compiler_hir::environment::Environment;
-use crate::react_compiler_hir::{
-    BlockId, HirFunction, InstructionValue, Terminal, instruction_contains_hook_or_use,
+use crate::{
+    diagnostics,
+    react_compiler_hir::{
+        BlockId, HirFunction, InstructionValue, Terminal, environment::Environment,
+        instruction_contains_hook_or_use,
+    },
+    react_compiler_inference::is_known_pure_tagged_template,
 };
-use crate::react_compiler_inference::is_known_pure_tagged_template;
 
 /// Flattens reactive scopes that contain hook calls, `use()` calls, or tagged templates.
 ///

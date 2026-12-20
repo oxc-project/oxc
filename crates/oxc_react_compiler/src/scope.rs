@@ -1,22 +1,25 @@
-use std::hash::{Hash, Hasher};
-use std::sync::OnceLock;
+use std::{
+    hash::{Hash, Hasher},
+    sync::OnceLock,
+};
+
+use rustc_hash::FxHasher;
+use smallvec::SmallVec;
 
 use oxc_allocator::Allocator;
-use oxc_ast::AstKind;
-use oxc_ast::ast::{
-    ArrayPatternElement, BindingIdentifier, BindingPattern, IdentifierReference, ImportDeclaration,
+use oxc_ast::{
+    AstKind,
+    ast::{
+        ArrayPatternElement, BindingIdentifier, BindingPattern, IdentifierReference,
+        ImportDeclaration,
+    },
 };
 use oxc_semantic::{AstNodes, NodeId, Scoping, Semantic};
 use oxc_span::{GetSpan, Span};
 use oxc_str::{Ident, Str};
-use oxc_syntax::scope::ScopeFlags;
-use oxc_syntax::symbol::SymbolFlags;
-use rustc_hash::FxHasher;
-use smallvec::SmallVec;
+use oxc_syntax::{scope::ScopeFlags, symbol::SymbolFlags};
 
-pub use oxc_syntax::reference::ReferenceId;
-pub use oxc_syntax::scope::ScopeId;
-pub use oxc_syntax::symbol::SymbolId;
+pub use oxc_syntax::{reference::ReferenceId, scope::ScopeId, symbol::SymbolId};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ScopeKind {

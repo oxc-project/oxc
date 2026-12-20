@@ -40,25 +40,25 @@
 //!
 //! Analogous to TS `Inference/InlineImmediatelyInvokedFunctionExpressions.ts`.
 
-use crate::react_compiler_utils::ordered_map::ArenaOrderedSet;
+use rustc_hash::{FxHashMap, FxHashSet};
+
 use oxc_allocator::ArenaVec;
 use oxc_diagnostics::OxcDiagnostic;
 use oxc_str::format_ident;
-use rustc_hash::{FxHashMap, FxHashSet};
 
-use crate::react_compiler_hir::environment::Environment;
-use crate::react_compiler_hir::visitors;
-use crate::react_compiler_hir::{
-    BasicBlock, BlockId, BlockKind, EvaluationOrder, FunctionId, GENERATED_SOURCE, GotoVariant,
-    HirFunction, IdentifierId, IdentifierName, Instruction, InstructionId, InstructionKind,
-    InstructionValue, LValue, Place, Terminal,
+use crate::{
+    react_compiler_hir::{
+        BasicBlock, BlockId, BlockKind, EvaluationOrder, FunctionId, GENERATED_SOURCE, GotoVariant,
+        HirFunction, IdentifierId, IdentifierName, Instruction, InstructionId, InstructionKind,
+        InstructionValue, LValue, Place, Terminal, environment::Environment, visitors,
+    },
+    react_compiler_lowering::{
+        create_temporary_place, mark_instruction_ids, mark_predecessors,
+        reverse_postorder_blocks_in_place,
+    },
+    react_compiler_optimization::merge_consecutive_blocks::merge_consecutive_blocks,
+    react_compiler_utils::ordered_map::ArenaOrderedSet,
 };
-use crate::react_compiler_lowering::{
-    create_temporary_place, mark_instruction_ids, mark_predecessors,
-    reverse_postorder_blocks_in_place,
-};
-
-use crate::react_compiler_optimization::merge_consecutive_blocks::merge_consecutive_blocks;
 
 /// Inline immediately invoked function expressions into the enclosing function's
 /// control flow graph.

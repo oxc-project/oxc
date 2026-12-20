@@ -14,24 +14,28 @@
 
 use std::rc::Rc;
 
-use crate::react_compiler_ssa::enter_ssa::placeholder_function;
-use crate::react_compiler_utils::{DenseBitSet, FxIndexMap};
-use oxc_allocator::{Allocator, ArenaVec, CloneIn};
-use oxc_index::IndexVec;
 use rustc_hash::{FxHashMap, FxHashSet};
 use smallvec::SmallVec;
 
-use crate::react_compiler_hir::environment::Environment;
-use crate::react_compiler_hir::visitors::{ScopeBlockInfo, ScopeBlockTraversal};
-use crate::react_compiler_hir::{
-    BasicBlock, BlockId, DeclarationId, DependencyPathEntry, EvaluationOrder, FunctionId,
-    GotoVariant, HirFunction, IdentifierId, Instruction, InstructionId, InstructionKind,
-    InstructionValue, ManualMemoDependencyRoot, MutableRange, ParamPattern, Place, PlaceOrSpread,
-    PropertyLiteral, ReactFunctionType, ReactiveScopeDeclaration, ReactiveScopeDependency, ScopeId,
-    Terminal, Type, is_ref_value_type, is_use_ref_type, visitors,
-};
-use crate::react_compiler_optimization::dead_code_elimination::find_semantic_only_caught_instructions;
+use oxc_allocator::{Allocator, ArenaVec, CloneIn};
+use oxc_index::IndexVec;
 use oxc_span::Span;
+
+use crate::{
+    react_compiler_hir::{
+        BasicBlock, BlockId, DeclarationId, DependencyPathEntry, EvaluationOrder, FunctionId,
+        GotoVariant, HirFunction, IdentifierId, Instruction, InstructionId, InstructionKind,
+        InstructionValue, ManualMemoDependencyRoot, MutableRange, ParamPattern, Place,
+        PlaceOrSpread, PropertyLiteral, ReactFunctionType, ReactiveScopeDeclaration,
+        ReactiveScopeDependency, ScopeId, Terminal, Type,
+        environment::Environment,
+        is_ref_value_type, is_use_ref_type,
+        visitors::{self, ScopeBlockInfo, ScopeBlockTraversal},
+    },
+    react_compiler_optimization::dead_code_elimination::find_semantic_only_caught_instructions,
+    react_compiler_ssa::enter_ssa::placeholder_function,
+    react_compiler_utils::{DenseBitSet, FxIndexMap},
+};
 
 // =============================================================================
 // Public entry point

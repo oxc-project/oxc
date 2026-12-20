@@ -1,27 +1,31 @@
-use std::cmp::Ordering;
-use std::mem::{replace, take};
+use std::{
+    cmp::Ordering,
+    mem::{replace, take},
+};
 
 use rustc_hash::{FxHashMap, FxHashSet};
 
 use oxc_allocator::{Allocator, ArenaVec, CloneIn};
 use oxc_diagnostics::OxcDiagnostic;
 use oxc_index::IndexSlice;
+use oxc_span::Span;
 use oxc_str::Ident;
 
-use crate::diagnostics::{self, ErrorCategory};
-use crate::react_compiler_hir::environment::Environment;
-use crate::react_compiler_hir::environment_config::ExhaustiveEffectDepsMode;
-use crate::react_compiler_hir::visitors::{
-    IdentifierIdList, each_instruction_value_lvalue, each_instruction_value_operand_with_functions,
-    each_terminal_operand,
+use crate::{
+    diagnostics::{self, ErrorCategory},
+    react_compiler_hir::{
+        ArrayElement, BlockId, DependencyPathEntry, Effect, FunctionId, HirFunction, Identifier,
+        IdentifierId, IdentifierName, InstructionKind, InstructionValue, ManualMemoDependency,
+        ManualMemoDependencyRoot, NonLocalBinding, ParamPattern, Place, PlaceOrSpread,
+        PropertyLiteral, Terminal, Type, TypeId,
+        environment::Environment,
+        environment_config::ExhaustiveEffectDepsMode,
+        visitors::{
+            IdentifierIdList, each_instruction_value_lvalue,
+            each_instruction_value_operand_with_functions, each_terminal_operand,
+        },
+    },
 };
-use crate::react_compiler_hir::{
-    ArrayElement, BlockId, DependencyPathEntry, Effect, FunctionId, HirFunction, Identifier,
-    IdentifierId, IdentifierName, InstructionKind, InstructionValue, ManualMemoDependency,
-    ManualMemoDependencyRoot, NonLocalBinding, ParamPattern, Place, PlaceOrSpread, PropertyLiteral,
-    Terminal, Type, TypeId,
-};
-use oxc_span::Span;
 
 /// Port of ValidateExhaustiveDependencies.ts
 ///

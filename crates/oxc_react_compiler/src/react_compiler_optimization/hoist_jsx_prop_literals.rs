@@ -14,22 +14,24 @@
 
 use std::mem::replace;
 
-use oxc_allocator::ArenaVec;
-use oxc_str::format_ident;
 use rustc_hash::{FxHashMap, FxHashSet};
 
-use crate::options::PluginOptions;
-use crate::react_compiler::entrypoint::program::find_directive_disabling_memoization;
-use crate::react_compiler_hir::environment::Environment;
-use crate::react_compiler_hir::visitors;
-use crate::react_compiler_hir::{
-    ArrayElement, BlockId, BlockKind, DeclarationId, Effect, EvaluationOrder, FunctionId,
-    HirFunction, IdentifierId, IdentifierName, Instruction, InstructionId, InstructionKind,
-    InstructionValue, JsxAttribute, JsxTag, ObjectProperty, ObjectPropertyKey,
-    ObjectPropertyOrSpread, ObjectPropertyType, ParamPattern, Place, PlaceOrSpread, Terminal,
+use oxc_allocator::ArenaVec;
+use oxc_str::format_ident;
+
+use crate::{
+    options::PluginOptions,
+    react_compiler::entrypoint::program::find_directive_disabling_memoization,
+    react_compiler_hir::{
+        ArrayElement, BlockId, BlockKind, DeclarationId, Effect, EvaluationOrder, FunctionId,
+        HirFunction, IdentifierId, IdentifierName, Instruction, InstructionId, InstructionKind,
+        InstructionValue, JsxAttribute, JsxTag, ObjectProperty, ObjectPropertyKey,
+        ObjectPropertyOrSpread, ObjectPropertyType, ParamPattern, Place, PlaceOrSpread, Terminal,
+        environment::Environment, visitors,
+    },
+    react_compiler_lowering::mark_instruction_ids,
+    react_compiler_ssa::enter_ssa::placeholder_function,
 };
-use crate::react_compiler_lowering::mark_instruction_ids;
-use crate::react_compiler_ssa::enter_ssa::placeholder_function;
 
 /// Hoist pure outer-scope object and array literals passed as JSX props out of
 /// nested `FunctionExpression`s into their enclosing function.

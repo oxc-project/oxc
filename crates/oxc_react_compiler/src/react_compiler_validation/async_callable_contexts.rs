@@ -1,17 +1,18 @@
 use std::rc::Rc;
 
-use oxc_span::Span;
 use rustc_hash::{FxHashMap, FxHashSet};
 
+use oxc_span::Span;
+
 use super::validate_locals_not_reassigned_after_render::no_alias_callback_parameters;
-use crate::react_compiler_hir::environment::Environment;
-use crate::react_compiler_hir::visitors::{
-    each_instruction_value_lvalue, each_instruction_value_operand, each_terminal_operand,
-};
 use crate::react_compiler_hir::{
     ArrayElement, ArrayPatternElement, BlockId, HirFunction, IdentifierId, Instruction,
     InstructionId, InstructionKind, InstructionValue, ObjectPropertyKey, ObjectPropertyOrSpread,
     ParamPattern, Pattern, PlaceOrSpread, PrimitiveValue, Terminal,
+    environment::Environment,
+    visitors::{
+        each_instruction_value_lvalue, each_instruction_value_operand, each_terminal_operand,
+    },
 };
 
 type Captures = FxHashMap<IdentifierId, FxHashSet<IdentifierId>>;

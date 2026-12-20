@@ -7,24 +7,26 @@
 //!
 //! Corresponds to `src/ReactiveScopes/BuildReactiveFunction.ts`.
 
-use std::cell::Cell;
-use std::mem::discriminant;
+use std::{cell::Cell, mem::discriminant};
 
-use oxc_diagnostics::OxcDiagnostic;
 use rustc_hash::FxHashSet;
-
-use crate::diagnostics;
-use crate::react_compiler_hir::environment::Environment;
-use crate::react_compiler_hir::{
-    BasicBlock, BlockId, EvaluationOrder, GotoVariant, HirFunction, InstructionId, InstructionKind,
-    InstructionValue, Place, PrimitiveValue, PrunedReactiveScopeBlock, ReactiveBlock,
-    ReactiveFunction, ReactiveFunctionFeatures, ReactiveInstruction, ReactiveLabel,
-    ReactiveScopeBlock, ReactiveStatement, ReactiveSwitchCase, ReactiveTerminal,
-    ReactiveTerminalStatement, ReactiveTerminalTargetKind, ReactiveValue, Terminal,
-};
-use oxc_allocator::{ArenaBox, ArenaVec, CloneIn};
-use oxc_span::Span;
 use smallvec::SmallVec;
+
+use oxc_allocator::{ArenaBox, ArenaVec, CloneIn};
+use oxc_diagnostics::OxcDiagnostic;
+use oxc_span::Span;
+
+use crate::{
+    diagnostics,
+    react_compiler_hir::{
+        BasicBlock, BlockId, EvaluationOrder, GotoVariant, HirFunction, InstructionId,
+        InstructionKind, InstructionValue, Place, PrimitiveValue, PrunedReactiveScopeBlock,
+        ReactiveBlock, ReactiveFunction, ReactiveFunctionFeatures, ReactiveInstruction,
+        ReactiveLabel, ReactiveScopeBlock, ReactiveStatement, ReactiveSwitchCase, ReactiveTerminal,
+        ReactiveTerminalStatement, ReactiveTerminalTargetKind, ReactiveValue, Terminal,
+        environment::Environment,
+    },
+};
 
 /// Convert the HIR CFG into a tree-structured ReactiveFunction.
 pub fn build_reactive_function<'a>(

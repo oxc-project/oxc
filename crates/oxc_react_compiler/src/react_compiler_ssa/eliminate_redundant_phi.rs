@@ -4,11 +4,10 @@ use rustc_hash::FxHashSet;
 
 use oxc_index::IndexVec;
 
-use crate::react_compiler_hir::environment::Environment;
-use crate::react_compiler_hir::visitors;
-use crate::react_compiler_hir::*;
-
-use crate::react_compiler_ssa::enter_ssa::placeholder_function;
+use crate::{
+    react_compiler_hir::{environment::Environment, visitors, *},
+    react_compiler_ssa::enter_ssa::placeholder_function,
+};
 
 // =============================================================================
 // Rewrite map
