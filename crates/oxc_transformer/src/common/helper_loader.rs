@@ -169,6 +169,8 @@ define_helpers! {
     AsyncIterator => "asyncIterator",
     AsyncToGenerator => "asyncToGenerator",
     ObjectSpread2 => "objectSpread2",
+    GetPrototypeOf => "getPrototypeOf",
+    SetPrototypeOf => "setPrototypeOf",
     WrapAsyncGenerator => "wrapAsyncGenerator",
     Extends => "extends",
     ObjectDestructuringEmpty => "objectDestructuringEmpty",
