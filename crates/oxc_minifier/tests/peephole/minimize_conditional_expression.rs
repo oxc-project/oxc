@@ -119,6 +119,10 @@ fn minimize_conditional_exprs() {
     test_same("v = x ? (a(), finish(), y) : (b(), finish(), z)");
     test_same("v = x ? (a(), /* @__NOINLINE__ */ f()) : (b(), f())");
     test_same("v = x ? (a(), f(tag`x`)) : (b(), f(tag`x`))");
+    test(
+        "function f(flag, value) { return flag ? (/* @__NOINLINE__ */ g(function() { return value }), value) : (/* @__NOINLINE__ */ h(function() { return value }), value) }",
+        "function f(flag, value) { return flag ? /* @__NOINLINE__ */ g(function() { return value }) : /* @__NOINLINE__ */ h(function() { return value }), value }",
+    );
 }
 
 #[test]
