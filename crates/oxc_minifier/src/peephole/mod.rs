@@ -742,8 +742,12 @@ impl<'a> Traverse<'a> for PeepholeOptimizations {
                 Expression::AssignmentExpression(e) => {
                     Self::minimize_normal_assignment_to_combined_logical_assignment(e, ctx);
                     Self::minimize_normal_assignment_to_combined_assignment(e, ctx);
-                    Self::minimize_assignment_to_update_expression(expr, ctx);
-                    Self::remove_unused_assignment_expr(expr, ctx);
+                    if let Some(binary) = Self::minimize_returned_assignment(e, ctx) {
+                        ctx.replace_expression(expr, binary);
+                    } else {
+                        Self::minimize_assignment_to_update_expression(expr, ctx);
+                        Self::remove_unused_assignment_expr(expr, ctx);
+                    }
                 }
                 Expression::SequenceExpression(_) => {
                     Self::remove_sequence_expression(expr, ctx);
