@@ -1637,14 +1637,7 @@ fn generate_option(
     if let TypeDef::Primitive(primitive_def) = inner_type
         && matches!(primitive_def.name(), "&str" | "Str" | "Ident" | "JSStr")
     {
-        let inner_layout = inner_type.layout_64();
-        let niche = inner_layout.niche.as_ref().unwrap();
-        assert!(
-            option_def.layout_64().size == inner_layout.size
-                && niche.is_pointer
-                && niche.offset == 0,
-            "`{fn_name}` assumes `None` is a null pointer at start of `Option`",
-        );
+        assert_option_none_is_null_pointer(option_def, inner_type, &fn_name);
 
         let slow_deser_fn = if primitive_def.name() == "JSStr" {
             "deserializeJSStrSlow"
@@ -1673,6 +1666,26 @@ fn generate_option(
         return;
     }
 
+    // `Option`s of `Box`es and `Pointer`s. `None` is a null pointer.
+    // Read the pointer only once, and deserialize the boxed value from it.
+    if let Some(boxed_type) = boxed_inner_type(inner_type, schema) {
+        assert_option_none_is_null_pointer(option_def, inner_type, &fn_name);
+
+        let (inner_deser, preamble, _) =
+            generate_deser_expr(boxed_type, PosExpr::Offset(0), false, enum_payloads, schema);
+        assert!(preamble.is_none(), "`{fn_name}` cannot have a preamble");
+
+        #[rustfmt::skip]
+        write_it!(code, "
+            const {fn_name} = (pos) => {{
+                pos = STATE.int32[pos >> 2];
+                return pos === 0 ? null : {inner_deser};
+            }};
+        ");
+
+        return;
+    }
+
     let (none_condition, payload_offset) =
         get_option_none_condition_and_offset(option_def, inner_type, 0);
     let (inner_deser, _, _) = generate_deser_expr(
@@ -1689,6 +1702,18 @@ fn generate_option(
             return ({none_condition}) ? null : {inner_deser};
         }};
     ");
+}
+
+/// Assert that `None` of an `Option` is a null pointer at start of the `Option`.
+///
+/// Hand-written `Option` deserializers rely on this.
+fn assert_option_none_is_null_pointer(option_def: &OptionDef, inner_type: &TypeDef, fn_name: &str) {
+    let inner_layout = inner_type.layout_64();
+    let niche = inner_layout.niche.as_ref().unwrap();
+    assert!(
+        option_def.layout_64().size == inner_layout.size && niche.is_pointer && niche.offset == 0,
+        "`{fn_name}` assumes `None` is a null pointer at start of `Option`",
+    );
 }
 
 /// Get condition for `Option`'s `None` value and offset of `Option`'s payload.
