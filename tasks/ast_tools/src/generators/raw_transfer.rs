@@ -576,6 +576,14 @@ fn generate_struct(
         for (field_name, field) in generator.fields {
             let StructFieldValue { value, preamble, deser_type, mut position } = field;
 
+            // A field's preamble is not inside the `IS_TS` / `!IS_TS` condition which gates
+            // the field, so it would also be included in the deserializer which doesn't have it
+            assert!(
+                preamble.is_none() || deser_type == DeserializerType::Both,
+                "`{}::{field_name}` is only in JS or TS AST, so its converter cannot have a preamble",
+                struct_def.name(),
+            );
+
             // If node has no `parent` field, values containing nodes don't need to wait for
             // the node to be created. They contain function calls, so calculate them before.
             if position == StructFieldPosition::AfterAsParent && !needs_parent_field {
