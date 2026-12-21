@@ -1223,6 +1223,11 @@ fn keep_reads_of_retained_constant_declarations() {
     );
     test_same_options("const s = 'a long string'; log(s); export { s as t };", &options);
     test_same_options("export const n = 123456; log(n)", &options);
+    test_options(
+        "export const EOC = -1; export function f() { return EOC; }",
+        "export const EOC = -1; export function f() { return -1; }",
+        &options,
+    );
 
     // Retained declarations only inline when the printed value fits in the name.
     test_options(

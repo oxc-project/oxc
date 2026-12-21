@@ -241,6 +241,7 @@ impl<'a> SymbolValue<'a> {
         &self,
         references: ReferenceCounts,
         retained_name_len: Option<usize>,
+        retained_value_extra_len: usize,
     ) -> bool {
         if matches!(self.origin, ValueOrigin::IifeArgument)
             || references.has_writes()
@@ -249,13 +250,14 @@ impl<'a> SymbolValue<'a> {
             return false;
         }
         let Some(constant) = self.initialized_constant() else { return false };
-        Self::can_inline_constant(constant, references, retained_name_len)
+        Self::can_inline_constant(constant, references, retained_name_len, retained_value_extra_len)
     }
 
     pub fn can_inline_constant(
         constant: &ConstantValue<'_>,
         references: ReferenceCounts,
         retained_name_len: Option<usize>,
+        retained_value_extra_len: usize,
     ) -> bool {
         let cheap = match constant {
             ConstantValue::Number(value) => Self::can_inline_number(*value, references),
@@ -269,9 +271,8 @@ impl<'a> SymbolValue<'a> {
             // The declaration is retained, so the value has to be no longer
             // than the name at every read. The cheap-constant exception is only
             // valid when the declaration can be removed.
-            Some(name_len) => {
-                Self::printed_len_upper_bound(constant).is_some_and(|len| len <= name_len)
-            }
+            Some(name_len) => Self::printed_len_upper_bound(constant)
+                .is_some_and(|len| len + retained_value_extra_len <= name_len),
         }
     }
 
@@ -282,12 +283,7 @@ impl<'a> SymbolValue<'a> {
             ConstantValue::Number(value) if value.is_nan() => Some(3),
             ConstantValue::Number(value) if value.is_infinite() => Some(6),
             ConstantValue::Number(value) => {
-                // A negative number needs two extra bytes when it is the left
-                // operand of `**`: `(-1)` rather than `-1`.
-                Some(
-                    PeepholeOptimizations::number_literal_source_len(*value)?
-                        + usize::from(value.is_sign_negative()) * 2,
-                )
+                PeepholeOptimizations::number_literal_source_len(*value)
             }
             ConstantValue::String(s) => {
                 let chars = s.as_str()?.chars().map(|c| match c {

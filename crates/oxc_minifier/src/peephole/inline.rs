@@ -295,7 +295,7 @@ impl<'a> PeepholeOptimizations {
             return (allow_local && allow_closure)
                 .then(|| InitializedValue::StablePrimitive(init.value_type(ctx)));
         };
-        if allow_local && SymbolValue::can_inline_constant(&constant, references, None) {
+        if allow_local && SymbolValue::can_inline_constant(&constant, references, None, 0) {
             return (allow_closure || Self::only_reachable_after_init(symbol_id, ctx))
                 .then_some(InitializedValue::Constant(constant));
         }
@@ -476,6 +476,7 @@ impl<'a> PeepholeOptimizations {
                     // A shorthand property keeps printing the name as its key.
                     Self::retained_name_len(symbol_id, ident.name, ctx)
                         .map(|len| if shorthand { 0 } else { len }),
+                    Self::retained_value_extra_len(ctx),
                 ) =>
             {
                 let new_expr = ctx.value_to_expr(ident.span, constant.clone());
@@ -484,6 +485,12 @@ impl<'a> PeepholeOptimizations {
             }
             _ => {}
         }
+    }
+
+    fn retained_value_extra_len(ctx: &TraverseCtx<'a>) -> usize {
+        matches!(ctx.parent(), Ancestor::BinaryExpressionLeft(parent)
+            if *parent.operator() == oxc_syntax::operator::BinaryOperator::Exponential)
+        .into()
     }
 
     /// For a binding whose declaration stays in the output whatever its
