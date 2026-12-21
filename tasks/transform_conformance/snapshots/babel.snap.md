@@ -1,6 +1,6 @@
-commit: 017fbdf9
+commit: 3b0ad9e9
 
-Passed: 769/1256
+Passed: 767/1282
 
 # All Passed:
 * babel-plugin-transform-optional-catch-binding
@@ -202,7 +202,7 @@ x Output mismatch
 x Output mismatch
 
 
-# babel-plugin-transform-class-properties (214/279)
+# babel-plugin-transform-class-properties (214/284)
 * assumption-constantSuper/complex-super-class/input.js
 x Output mismatch
 
@@ -272,6 +272,9 @@ x Output mismatch
 * private/optional-chain-member-optional-call-with-transform/input.js
 x Output mismatch
 
+* private/parenthesized-optional-chain-cast-to-boolean-createParenthesizedExpressions/input.js
+x Output mismatch
+
 * private/parenthesized-optional-member-call-with-transform/input.js
 x Output mismatch
 
@@ -282,6 +285,9 @@ x Output mismatch
 x Output mismatch
 
 * private/static-shadow/input.js
+x Output mismatch
+
+* private/static-strict-mode/input.js
 x Output mismatch
 
 * private-loose/canonical/input.js
@@ -350,10 +356,16 @@ x Output mismatch
 * public/computed/input.js
 x Output mismatch
 
+* public/computed-strict-mode/input.js
+x Output mismatch
+
 * public/delete-super-property/input.js
 x Output mismatch
 
 * public/instance-new-target/input.js
+x Output mismatch
+
+* public/static-strict-mode/input.js
 x Output mismatch
 
 * public/super-destructuring-array-pattern/input.js
@@ -367,6 +379,9 @@ x Expected transform error, but transformation succeeded: Destructuring to a sup
 
 * public/super-destructuring-object-pattern-1/input.js
 x Expected transform error, but transformation succeeded: Destructuring to a super field is not supported yet.
+
+* public/super-statement-createParenthesizedExpressions/input.js
+x Output mismatch
 
 * public-loose/arrow-static-this-without-transform/input.js
 x Expected transform error, but transformation succeeded: Unable to transform arrow inside class property
@@ -399,18 +414,51 @@ x Output mismatch
 x Output mismatch
 
 
-# babel-plugin-transform-class-static-block (22/25)
+# babel-plugin-transform-class-static-block (12/26)
+* integration/class-binding/input.js
+x Output mismatch
+
+* integration/class-declaration/input.js
+x Output mismatch
+
 * integration/in-class-heritage/input.js
 x Output mismatch
 
+* integration/multiple-static-initializers/input.js
+x Output mismatch
+
+* integration/name-conflict/input.js
+x Output mismatch
+
+* integration/preserve-comments/input.js
+x Output mismatch
+
+* integration/strict-mode/input.js
+x Output mismatch
+
+* integration-assumption-privateFieldsAsProperties-setPublicClassFields-constantSuper/class-binding/input.js
+x Output mismatch
+
+* integration-assumption-privateFieldsAsProperties-setPublicClassFields-constantSuper/class-declaration/input.js
+x Output mismatch
+
 * integration-assumption-privateFieldsAsProperties-setPublicClassFields-constantSuper/in-class-heritage/input.js
+x Output mismatch
+
+* integration-assumption-privateFieldsAsProperties-setPublicClassFields-constantSuper/multiple-static-initializers/input.js
+x Output mismatch
+
+* integration-assumption-privateFieldsAsProperties-setPublicClassFields-constantSuper/name-conflict/input.js
+x Output mismatch
+
+* integration-assumption-privateFieldsAsProperties-setPublicClassFields-constantSuper/preserve-comments/input.js
 x Output mismatch
 
 * integration-assumption-privateFieldsAsProperties-setPublicClassFields-constantSuper/super-static-block/input.js
 x Output mismatch
 
 
-# babel-plugin-transform-private-methods (41/151)
+# babel-plugin-transform-private-methods (43/159)
 * accessors-assumption-privateFieldsAsProperties/basic/input.js
 x Output mismatch
 
@@ -491,6 +539,24 @@ x Expected transform error, but transformation succeeded: Duplicate private name
 
 * duplicated-names/set-set/input.js
 x Expected transform error, but transformation succeeded: Duplicate private name #getSet
+
+* misc/strict-mode/input.js
+x Output mismatch
+
+* misc/strict-mode-classes/input.js
+x Output mismatch
+
+* misc/strict-mode-classes-heritage/input.js
+x Output mismatch
+
+* misc/strict-mode-classes-tdz/input.js
+x Output mismatch
+
+* misc/strict-mode-pure/input.js
+x Output mismatch
+
+* misc/strict-mode-renamed-class/input.js
+x Output mismatch
 
 * private-method/accessor-property-unsupported/input.js
 x Expected transform error, but transformation succeeded: Class accessor properties are not compiled by this transform. Please make sure that "@babel/plugin-proposal-decorators" comes *before* the other class features plugins.
@@ -950,7 +1016,7 @@ x Output mismatch
 x Output mismatch
 
 
-# babel-plugin-transform-optional-chaining (38/50)
+# babel-plugin-transform-optional-chaining (38/51)
 * general/function-call-assumption-noDocumentAll-pureGetters/input.js
 x Output mismatch
 
@@ -967,6 +1033,9 @@ x Output mismatch
 x Output mismatch
 
 * general/optional-eval-call-assumption-noDocumentAll-pureGetters/input.js
+x Output mismatch
+
+* general/parenthesized-expression-statement/input.js
 x Output mismatch
 
 * general/parenthesized-member-call-assumption-noDocumentAll-pureGetters/input.js
@@ -1387,7 +1456,7 @@ x Output mismatch
 x Output mismatch
 
 
-# babel-plugin-transform-typescript (114/175)
+# babel-plugin-transform-typescript (115/180)
 * class/accessor-abstract-after-accessor-wrong-order/input.ts
 x Expected transform error, but transformation succeeded: TypeScript 'abstract' accessors must first be removed by @babel/plugin-transform-typescript.
 If you have already enabled that plugin (or '@babel/preset-typescript'), make sure that it runs before any plugin related to additional class features:
@@ -1507,6 +1576,9 @@ If you have already enabled that plugin (or '@babel/preset-typescript'), make su
 Bindings mismatch:
 after transform: ScopeId(0): ["E"]
 rebuilt        : ScopeId(0): []
+
+* declarations/declare-let-annex-B/input.ts
+x Output mismatch
 
 * declarations/erased/input.ts
 Bindings mismatch:
@@ -1691,6 +1763,12 @@ Unresolved references mismatch:
 after transform: ["console"]
 rebuilt        : ["LongNameModule", "console"]
 
+* namespace/annex-B-block-function/input.ts
+x Output mismatch
+
+* namespace/annex-B-block-function-multiple/input.ts
+x Output mismatch
+
 * namespace/clobber-enum/input.ts
 Symbol redeclarations mismatch for "A":
 after transform: SymbolId(0): [Span { start: 5, end: 6 }, Span { start: 30, end: 31 }]
@@ -1700,6 +1778,19 @@ rebuilt        : SymbolId(0): []
 Bindings mismatch:
 after transform: ScopeId(1): ["B", "C", "_N", "e", "f", "v"]
 rebuilt        : ScopeId(1): ["_N"]
+
+* namespace/declare-global-no-body-nested/input.ts
+
+  x Expected a semicolon or an implicit semicolon after a statement, but found
+  | none
+   ,-[tasks/coverage/babel/packages/babel-plugin-transform-typescript/test/fixtures/namespace/declare-global-no-body-nested/input.ts:2:10]
+ 1 | namespace X {
+ 2 |   declare global;
+   :          ^
+ 3 |   export const i18n = 1;
+   `----
+  help: Try inserting a semicolon here
+
 
 * namespace/empty-removed/input.ts
 Bindings mismatch:
@@ -1934,7 +2025,10 @@ transform-react-jsx-development: unknown field `sourceSelf`, expected one of `ru
 transform-react-jsx-development: unknown field `sourceSelf`, expected one of `runtime`, `development`, `throwIfNamespace`, `pure`, `importSource`, `pragma`, `pragmaFrag`, `useBuiltIns`, `useSpread`, `refresh`
 
 
-# babel-plugin-proposal-decorators (7/8)
+# babel-plugin-proposal-decorators (12/14)
+* 2023-11-misc/setting-private-method-ts-wrapped/input.ts
+x Expected transform error, but transformation succeeded: Decorated private methods are read-only, but "#x" is updated via this expression.
+
 * legacy-regression/7030/input.js
 x Output mismatch
 

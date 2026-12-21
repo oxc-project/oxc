@@ -1,9 +1,9 @@
-commit: 017fbdf9
+commit: 3b0ad9e9
 
 parser_babel Summary:
-AST Parsed     : 2381/2384 (99.87%)
-Positive Passed: 2358/2384 (98.91%)
-Negative Passed: 1940/1957 (99.13%)
+AST Parsed     : 2383/2386 (99.87%)
+Positive Passed: 2358/2386 (98.83%)
+Negative Passed: 1941/1958 (99.13%)
 Expect Syntax Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/class/invalid-declare-name-eval-arguments/input.ts
 
 Expect Syntax Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/conditional/arrow-return-type-unambiguous/input.ts
@@ -386,6 +386,25 @@ Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/typesc
    ·                         ──
    ╰────
 
+Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/interface/eval-arguments/input.ts
+
+  × Cannot assign to 'eval' in strict mode
+   ╭─[babel/packages/babel-parser/test/fixtures/typescript/interface/eval-arguments/input.ts:1:11]
+ 1 │ interface eval {}
+   ·           ────
+ 2 │ export interface arguments {
+   ╰────
+  note: Modules are always strict mode code
+
+  × Cannot assign to 'arguments' in strict mode
+   ╭─[babel/packages/babel-parser/test/fixtures/typescript/interface/eval-arguments/input.ts:2:18]
+ 1 │ interface eval {}
+ 2 │ export interface arguments {
+   ·                  ─────────
+ 3 │   x: eval;
+   ╰────
+  note: Modules are always strict mode code
+
 Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/module-namespace/head/input.ts
 
   × TS(1035): Only ambient modules can use quoted names.
@@ -413,6 +432,24 @@ Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/typesc
  5 │ ╰─▶   }
  6 │     }
    ╰────
+
+Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/type-alias/eval-arguments/input.ts
+
+  × Cannot assign to 'eval' in strict mode
+   ╭─[babel/packages/babel-parser/test/fixtures/typescript/type-alias/eval-arguments/input.ts:1:6]
+ 1 │ type eval = 1;
+   ·      ────
+ 2 │ export type arguments<T> = eval | T;
+   ╰────
+  note: Modules are always strict mode code
+
+  × Cannot assign to 'arguments' in strict mode
+   ╭─[babel/packages/babel-parser/test/fixtures/typescript/type-alias/eval-arguments/input.ts:2:13]
+ 1 │ type eval = 1;
+ 2 │ export type arguments<T> = eval | T;
+   ·             ─────────
+   ╰────
+  note: Modules are always strict mode code
 
 Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/types/const-type-parameters/input.ts
 
@@ -14504,6 +14541,13 @@ Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/typesc
  1 │ 0, { ...{} as T} = b;
    ·         ───────
  2 │ [...[] as T] = b;
+   ╰────
+
+  × Dynamic imports can only accept a module specifier and an optional set of attributes as arguments
+   ╭─[babel/packages/babel-parser/test/fixtures/typescript/cast/fail-in-import-call/input.ts:1:1]
+ 1 │ import(x: any);
+   · ────────
+ 2 │ import(x, y: any);
    ╰────
 
   × Expected `=>` but found `;`
