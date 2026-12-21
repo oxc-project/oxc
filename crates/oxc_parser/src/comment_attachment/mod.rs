@@ -357,7 +357,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         }
     }
 
-    fn attach_trailing_comments_before_token(&mut self, node_id: NodeId) {
+    pub(crate) fn attach_trailing_comments_before_token(&mut self, node_id: NodeId) {
         let start = self.lexer.trivia_builder.token_comments_start as usize;
         let end = self.lexer.trivia_builder.comments.len();
         debug_assert_eq!(start, self.leading_comments_start() as usize);
