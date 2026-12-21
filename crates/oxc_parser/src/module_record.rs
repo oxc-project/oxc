@@ -239,7 +239,7 @@ impl<'a> ModuleRecordBuilder<'a> {
 
     fn errors(
         source_type: SourceType,
-        _exported_bindings: &ArenaHashMap<'a, Str<'a>, Span>,
+        exported_bindings: &ArenaHashMap<'a, Str<'a>, Span>,
         exported_bindings_duplicated: &[DuplicateExport<'a>],
         default_export_spans: &[Span],
     ) -> Vec<OxcDiagnostic> {
@@ -250,6 +250,8 @@ impl<'a> ModuleRecordBuilder<'a> {
             // It is a Syntax Error if the ExportedNames of ModuleItemList contains any duplicate entries.
             for duplicate in exported_bindings_duplicated {
                 if duplicate.name == "default" {
+                    let _ = exported_bindings;
+
                     continue;
                 }
                 errors.push(diagnostics::duplicate_export(
