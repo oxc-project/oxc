@@ -49,6 +49,7 @@ fn test_comments_preserved_once_and_idempotent() {
         "const x = value /* before */ as /* type */ T satisfies /* constraint */ U;",
         "const el = <Box /* attr */ id={/* value */ x}>{/* child */}</Box>;",
         "<Foo // name\n id={x} /* last */ />;",
+        "< /* open */ >< /* name */ Foo a /* key */= /* value */ {x /* end */} /></ /* close */ >;",
     ] {
         for minify in [false, true] {
             let (first, original) = print_and_collect_comments(source, minify);
@@ -122,6 +123,27 @@ fn jsx_opening_element_trailing_comments() {
     test_same("<Foo id={x} /* attr */ />;\n");
     test_same("<Foo {...props} // spread\n/>;\n");
     test_same("<Foo // name\na // attr\nb />;\n");
+}
+
+#[test]
+fn jsx_tag_comments() {
+    test_same("< /* open */ >text</ /* close */ >;\n");
+    test_same("<\n// first\n/* second */\n><div></div></>;\n");
+    test_same("< /* name */ div></div>;\n");
+    test_same("<Foo /* object */. /* property */ Bar></ /* close */ Foo.Bar /* end */>;\n");
+    test_same("<svg /* ns */: /* name */ path / /* end */ >;\n");
+    test_same("<Foo>< /* close */ /Foo>;\n");
+}
+
+#[test]
+fn jsx_attribute_and_expression_comments() {
+    test_same("<Foo a /* key */= /* value */ {x /* end */} />;\n");
+    test_same("<Foo ns:attr /* key */= /* value */ \"text\" />;\n");
+    test_same("<Foo child= /* value */ <Bar /> />;\n");
+    test_same("<Foo>{x // end\n}</Foo>;\n");
+    test_same(
+        "<Foo {.../* before */ props /* after */}>{ /* spread */ ...items // end\n}</Foo>;\n",
+    );
 }
 
 #[test]

@@ -244,6 +244,22 @@ impl Codegen<'_> {
     }
 
     #[inline]
+    pub(crate) fn print_jsx_comments(&mut self, id: NodeId, slot: Slot) {
+        if !self.options.minify
+            && let Some(comments) = self.take_comments(id, slot)
+        {
+            if slot == Slot::Trailing {
+                self.print_after_token(&comments);
+            } else {
+                if !comments[0].preceded_by_newline() && !would_strand_comments(&comments) {
+                    self.print_hard_space();
+                }
+                self.print_comments_anchored_to_self(&comments);
+            }
+        }
+    }
+
+    #[inline]
     pub(crate) fn print_ts_leading_comments(&mut self, id: NodeId) {
         if !self.options.minify
             && let Some(comments) = self.take_comments(id, Slot::Leading)
