@@ -54,37 +54,66 @@ impl ESTree for ExpressionStatementDirective<'_, '_> {
         end = DESER[i32](POS_OFFSET.span.end),
         declare = DESER[bool](POS_OFFSET.declare);
 
-    var previousParent = parent;
+    var id = DESER[StringLiteral](POS_OFFSET.id);
     var withClausePos = DESER[i32](POS_OFFSET.attributes);
     var attributes = withClausePos === 0
         ? null
         : DESER[Vec<ImportAttribute>]((withClausePos + OFFSET<WithClause>.with_entries) | 0);
     var body = DESER[Option<Box<TSModuleBlock>>](POS_OFFSET.body);
-    var node = parent = {
-        type: 'TSModuleDeclaration',
-        id: null,
-        ...(attributes !== null && { attributes }),
-        ...(body !== null && { body }),
-        kind: 'module',
-        declare,
-        global: false,
-        start,
-        end,
-        ...(RANGE && { range: [start, end] }),
-        ...(PARENT && { parent }),
-    };
 
-    node.id = DESER[StringLiteral](POS_OFFSET.id);
-    if (attributes !== null) {
-        if (PARENT) {
-            for (var attribute of attributes) attribute.parent = node;
+    // `attributes` and `body` fields are only present if they're not `null`.
+    // Create object with one of several object literals, rather than spreading the fields into it,
+    // because spread is slow. `attributes` are very rare, so that case does spread `body`.
+    var node = attributes !== null
+        ? {
+            type: 'TSModuleDeclaration',
+            id,
+            attributes,
+            ...(body !== null && { body }),
+            kind: 'module',
+            declare,
+            global: false,
+            start,
+            end,
+            ...(RANGE && { range: [start, end] }),
+            ...(PARENT && { parent }),
         }
-    }
-    if (body !== null) {
-        if (PARENT) body.parent = node;
-    }
+        : body !== null
+            ? {
+                type: 'TSModuleDeclaration',
+                id,
+                body,
+                kind: 'module',
+                declare,
+                global: false,
+                start,
+                end,
+                ...(RANGE && { range: [start, end] }),
+                ...(PARENT && { parent }),
+            }
+            : {
+                type: 'TSModuleDeclaration',
+                id,
+                kind: 'module',
+                declare,
+                global: false,
+                start,
+                end,
+                ...(RANGE && { range: [start, end] }),
+                ...(PARENT && { parent }),
+            };
 
-    if (PARENT) parent = previousParent;
+    if (PARENT) {
+        id.parent = node;
+
+        if (attributes !== null) {
+            for (var attribute of attributes) {
+                attribute.parent = node;
+            }
+        }
+
+        if (body !== null) body.parent = node;
+    }
 
     node
 ")]

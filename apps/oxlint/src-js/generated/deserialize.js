@@ -5719,16 +5719,29 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
       start = int32[pos32],
       end = int32[pos32 + 1],
       declare = STATE.uint8[(pos + 80) | 0] !== 0,
-      previousParent = parent,
+      id = deserializeStringLiteral((pos + 16) | 0),
       withClausePos = int32[pos32 + 16],
       attributes =
         withClausePos === 0 ? null : deserializeVecImportAttribute((withClausePos + 16) | 0),
       body = deserializeOptionBoxTSModuleBlock((pos + 72) | 0),
-      node = (parent = (
-        (node$0 = new AstNode("TSModuleDeclaration")),
-        (node$0.id = null),
-        attributes !== null && (node$0.attributes = attributes),
-        body !== null && (node$0.body = body),
+      // `attributes` and `body` fields are only present if they're not `null`.
+      // Create object with one of several object literals, rather than spreading the fields into it,
+      // because spread is slow. `attributes` are very rare, so that case does spread `body`.
+      node = (
+        attributes === null
+          ? body === null
+            ? ((node$0 = new AstNode("TSModuleDeclaration")), (node$0.id = id))
+            : (
+                (node$0 = new AstNode("TSModuleDeclaration")),
+                (node$0.id = id),
+                (node$0.body = body)
+              )
+          : (
+              (node$0 = new AstNode("TSModuleDeclaration")),
+              (node$0.id = id),
+              (node$0.attributes = attributes),
+              body !== null && (node$0.body = body)
+            ),
         (node$0.kind = "module"),
         (node$0.declare = declare),
         (node$0.global = false),
@@ -5737,11 +5750,10 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         (node$0.range = [start, end]),
         (node$0.parent = parent),
         node$0
-      ));
-    node.id = deserializeStringLiteral((pos + 16) | 0);
+      );
+    id.parent = node;
     if (attributes !== null) for (var attribute of attributes) attribute.parent = node;
     body !== null && (body.parent = node);
-    parent = previousParent;
     return node;
   },
   deserializeTSNamespaceDeclaration = (pos) => {

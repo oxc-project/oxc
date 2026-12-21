@@ -5056,28 +5056,56 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
       start = int32[pos32],
       end = int32[pos32 + 1],
       declare = STATE.uint8[(pos + 80) | 0] !== 0,
-      previousParent = parent,
+      id = deserializeStringLiteral((pos + 16) | 0),
       withClausePos = int32[pos32 + 16],
       attributes =
         withClausePos === 0 ? null : deserializeVecImportAttribute((withClausePos + 16) | 0),
       body = deserializeOptionBoxTSModuleBlock((pos + 72) | 0),
-      node = (parent = {
-        type: "TSModuleDeclaration",
-        id: null,
-        ...(attributes !== null && { attributes }),
-        ...(body !== null && { body }),
-        kind: "module",
-        declare,
-        global: false,
-        start,
-        end,
-        range: [start, end],
-        parent,
-      });
-    node.id = deserializeStringLiteral((pos + 16) | 0);
+      // `attributes` and `body` fields are only present if they're not `null`.
+      // Create object with one of several object literals, rather than spreading the fields into it,
+      // because spread is slow. `attributes` are very rare, so that case does spread `body`.
+      node =
+        attributes === null
+          ? body === null
+            ? {
+                type: "TSModuleDeclaration",
+                id,
+                kind: "module",
+                declare,
+                global: false,
+                start,
+                end,
+                range: [start, end],
+                parent,
+              }
+            : {
+                type: "TSModuleDeclaration",
+                id,
+                body,
+                kind: "module",
+                declare,
+                global: false,
+                start,
+                end,
+                range: [start, end],
+                parent,
+              }
+          : {
+              type: "TSModuleDeclaration",
+              id,
+              attributes,
+              ...(body !== null && { body }),
+              kind: "module",
+              declare,
+              global: false,
+              start,
+              end,
+              range: [start, end],
+              parent,
+            };
+    id.parent = node;
     if (attributes !== null) for (var attribute of attributes) attribute.parent = node;
     body !== null && (body.parent = node);
-    parent = previousParent;
     return node;
   },
   deserializeTSNamespaceDeclaration = (pos) => {

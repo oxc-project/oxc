@@ -4619,24 +4619,46 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
       start = int32[pos32],
       end = int32[pos32 + 1],
       declare = STATE.uint8[(pos + 80) | 0] !== 0,
+      id = deserializeStringLiteral((pos + 16) | 0),
       withClausePos = int32[pos32 + 16],
       attributes =
         withClausePos === 0 ? null : deserializeVecImportAttribute((withClausePos + 16) | 0),
-      body = deserializeOptionBoxTSModuleBlock((pos + 72) | 0),
-      node = {
-        type: "TSModuleDeclaration",
-        id: null,
-        ...(attributes !== null && { attributes }),
-        ...(body !== null && { body }),
-        kind: "module",
-        declare,
-        global: false,
-        start,
-        end,
-        range: [start, end],
-      };
-    node.id = deserializeStringLiteral((pos + 16) | 0);
-    return node;
+      body = deserializeOptionBoxTSModuleBlock((pos + 72) | 0);
+    return attributes === null
+      ? body === null
+        ? {
+            type: "TSModuleDeclaration",
+            id,
+            kind: "module",
+            declare,
+            global: false,
+            start,
+            end,
+            range: [start, end],
+          }
+        : {
+            type: "TSModuleDeclaration",
+            id,
+            body,
+            kind: "module",
+            declare,
+            global: false,
+            start,
+            end,
+            range: [start, end],
+          }
+      : {
+          type: "TSModuleDeclaration",
+          id,
+          attributes,
+          ...(body !== null && { body }),
+          kind: "module",
+          declare,
+          global: false,
+          start,
+          end,
+          range: [start, end],
+        };
   },
   deserializeTSNamespaceDeclaration = (pos) => {
     var { int32, uint8 } = STATE,
