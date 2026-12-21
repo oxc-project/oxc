@@ -4,7 +4,7 @@
 
 use std::ops::Not;
 
-use oxc_ast::ast::{BinaryExpression, Expression, LogicalExpression};
+use oxc_ast::ast::{BinaryExpression, Expression, LogicalExpression, ParenthesizedExpression};
 use oxc_syntax::{
     node::NodeId,
     operator::{BinaryOperator, LogicalOperator},
@@ -262,7 +262,9 @@ impl<'a> BinaryExpressionVisitor<'a> {
     pub fn visit_right_and_finish(&self, p: &mut Codegen) {
         if self.keep_left_parens || p.has_slot(Slot::Trailing) {
             let left = self.e.left_operand();
-            close_commented_parens(p, left, self.keep_left_parens);
+            if let Expression::ParenthesizedExpression(paren) = left {
+                close_commented_parens(p, paren, self.keep_left_parens);
+            }
             p.print_inline_trailing_comments(left.node_id());
             p.print_soft_space_after_comments();
         } else {
@@ -289,8 +291,10 @@ impl<'a> BinaryExpressionVisitor<'a> {
         if !cjs_module_lexer::try_print_equality_string(p, self.operator, operand) {
             operand.gen_expr(p, precedence, self.ctx);
         }
-        if keep_right_parens || p.has_slot(Slot::Trailing) {
-            close_commented_parens(p, right, keep_right_parens);
+        if let Expression::ParenthesizedExpression(paren) = right
+            && (keep_right_parens || p.has_slot(Slot::Trailing))
+        {
+            close_commented_parens(p, paren, keep_right_parens);
         }
         if wrap_right {
             p.print_inline_trailing_comments(right.node_id());
@@ -314,14 +318,24 @@ fn has_inner_leading_comments(p: &Codegen, mut expr: &Expression<'_>) -> bool {
 
 // Keep binary chains on the iterative stack and equality strings on the CJS printing path.
 // Other expressions handle their own commented parentheses in `ParenthesizedExpression`.
+#[inline]
 fn prepare_operand<'a>(
     p: &mut Codegen,
-    mut expr: &'a Expression<'a>,
+    expr: &'a Expression<'a>,
     precedence: &mut Precedence,
 ) -> (&'a Expression<'a>, bool) {
     if !matches!(expr, Expression::ParenthesizedExpression(_)) {
         return (expr, false);
     }
+    prepare_parenthesized_operand(p, expr, precedence)
+}
+
+#[inline(never)]
+fn prepare_parenthesized_operand<'a>(
+    p: &mut Codegen,
+    mut expr: &'a Expression<'a>,
+    precedence: &mut Precedence,
+) -> (&'a Expression<'a>, bool) {
     let inner = expr.without_parentheses();
     if !p.has_slot(Slot::Trailing) && !p.has_slot(Slot::Leading) {
         return (inner, false);
@@ -353,14 +367,14 @@ fn prepare_operand<'a>(
 }
 
 // Unwind only the parentheses, from the innermost comment out.
-fn close_commented_parens(p: &mut Codegen, expr: &Expression<'_>, keep_all: bool) {
-    if let Expression::ParenthesizedExpression(paren) = expr {
-        close_commented_parens(p, &paren.expression, keep_all);
-        if let Some(comments) = p.take_comments(paren.expression.node_id(), Slot::Trailing) {
-            p.print_after_token(&comments);
-            p.print_ascii_byte(b')');
-        } else if keep_all {
-            p.print_ascii_byte(b')');
-        }
+fn close_commented_parens(p: &mut Codegen, paren: &ParenthesizedExpression<'_>, keep_all: bool) {
+    if let Expression::ParenthesizedExpression(inner) = &paren.expression {
+        close_commented_parens(p, inner, keep_all);
+    }
+    if let Some(comments) = p.take_comments(paren.expression.node_id(), Slot::Trailing) {
+        p.print_after_token(&comments);
+        p.print_ascii_byte(b')');
+    } else if keep_all {
+        p.print_ascii_byte(b')');
     }
 }
