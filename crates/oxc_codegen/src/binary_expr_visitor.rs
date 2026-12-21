@@ -345,7 +345,7 @@ fn prepare_operand<'a>(
             p.print_ascii_byte(b'(');
             *precedence = Precedence::Lowest;
             if keep_all {
-                p.print_leading_comments_anchored_to_self(expr.node_id());
+                p.print_inline_leading_comments(expr.node_id());
             }
         }
     }
