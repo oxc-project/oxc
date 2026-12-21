@@ -152,11 +152,16 @@ pub fn write_attribute<'a>(
     true
 }
 
-/// `a={a}` has a shorthand (`{a}`, `bind:a`, `class:a`, `let:a`): its code is the identifier its name is;
+/// `a={a}` has a shorthand (`{a}`, `bind:a`, `class:a`, `let:a`): its code is the identifier its name is,
+/// in parens too (`a={(a)}`), which JS drops, so that a second format finds nothing new to shorten;
 /// not for another directive, a name no identifier can be (`class:a-b`, `class:if`), and code holding a comment.
-fn shorthand(svelte: &SvelteAttribute<'_>, name: &str, code: &str, source: &str) -> bool {
+fn shorthand(svelte: &SvelteAttribute<'_>, name: &str, mut code: &str, source: &str) -> bool {
+    while let Some(inner) = code.strip_prefix('(').and_then(|c| c.strip_suffix(')')) {
+        code = inner.trim();
+    }
     match &svelte.directive {
-        None => is_identifier(name) && code == name,
+        // `{a}`'s name Svelte reads as a binding, which it rejects `arguments` and `eval` as too (its `is_reserved`); a directive's it does not
+        None => is_identifier(name) && !matches!(name, "arguments" | "eval") && code == name,
         Some(directive)
             if matches!(
                 directive.kind,
