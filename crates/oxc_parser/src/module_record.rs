@@ -223,7 +223,11 @@ impl<'a> ModuleRecordBuilder<'a> {
     }
 
     fn add_export_binding(&mut self, name: Str<'a>, span: Span) {
-        if !self.source_type.is_typescript() && name == "default" {
+        let is_typescript = self.source_type.is_typescript();
+        if is_typescript && self.data.is_none() {
+            return;
+        }
+        if !is_typescript && name == "default" {
             self.default_export_spans.push(span);
         }
         self.add_export_binding_without_default(name, span);
