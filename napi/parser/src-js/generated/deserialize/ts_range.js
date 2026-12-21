@@ -3290,7 +3290,11 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
       pos32 = pos >> 2,
       start = int32[pos32],
       end = int32[pos32 + 1],
-      bigint = deserializeStr(pos + 16),
+      strOffset,
+      bigint =
+        (strOffset = (int32[pos32 + 4] - STATE.sourceStartPos) | 0) >= 0
+          ? STATE.sourceTextLatin.substr(strOffset, int32[pos32 + 6])
+          : deserializeStrSlow(pos + 16),
       value = BigInt(bigint),
       node = {
         type: "Literal",
@@ -3462,7 +3466,8 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
       case 0:
         return deserializeJSXIdentifier(pos);
       case 1:
-        var start,
+        var strOffset,
+          start,
           end,
           ident = {
             type: "JSXIdentifier",
@@ -3471,7 +3476,10 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
             end: (end = int32[(pos >> 2) + 1]),
             range: [start, end],
           };
-        ident.name = deserializeStr(pos + 16);
+        ident.name =
+          (strOffset = (int32[(pos >> 2) + 4] - STATE.sourceStartPos) | 0) >= 0
+            ? STATE.sourceTextLatin.substr(strOffset, int32[(pos >> 2) + 6])
+            : deserializeStrSlow(pos + 16);
         return ident;
       case 2:
         return deserializeJSXNamespacedName(pos);
@@ -3529,7 +3537,8 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
       pos = int32[(enumPos >> 2) + 2];
     switch (STATE.uint8[enumPos]) {
       case 0:
-        var start,
+        var strOffset,
+          start,
           end,
           ident = {
             type: "JSXIdentifier",
@@ -3538,7 +3547,10 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
             end: (end = int32[(pos >> 2) + 1]),
             range: [start, end],
           };
-        ident.name = deserializeStr(pos + 16);
+        ident.name =
+          (strOffset = (int32[(pos >> 2) + 4] - STATE.sourceStartPos) | 0) >= 0
+            ? STATE.sourceTextLatin.substr(strOffset, int32[(pos >> 2) + 6])
+            : deserializeStrSlow(pos + 16);
         return ident;
       case 1:
         return deserializeJSXMemberExpression(pos);
@@ -5516,7 +5528,8 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
       pos32 = pos >> 2;
     switch (STATE.uint8[pos]) {
       case 0:
-        var start,
+        var strOffset,
+          start,
           end,
           value = {
             kind: "Name",
@@ -5525,7 +5538,10 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
             end: (end = int32[pos32 + 3]),
             range: [start, end],
           };
-        value.name = deserializeStr(pos + 16);
+        value.name =
+          (strOffset = (int32[pos32 + 4] - STATE.sourceStartPos) | 0) >= 0
+            ? STATE.sourceTextLatin.substr(strOffset, int32[pos32 + 6])
+            : deserializeStrSlow(pos + 16);
         return value;
       case 1:
         return {
@@ -5582,7 +5598,8 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
       pos32 = pos >> 2;
     switch (STATE.uint8[pos]) {
       case 0:
-        var start,
+        var strOffset,
+          start,
           end,
           value = {
             kind: "Name",
@@ -5591,7 +5608,10 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
             end: (end = int32[pos32 + 3]),
             range: [start, end],
           };
-        value.name = deserializeStr(pos + 16);
+        value.name =
+          (strOffset = (int32[pos32 + 4] - STATE.sourceStartPos) | 0) >= 0
+            ? STATE.sourceTextLatin.substr(strOffset, int32[pos32 + 6])
+            : deserializeStrSlow(pos + 16);
         return value;
       case 1:
         return {
@@ -5635,7 +5655,8 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
       pos32 = pos >> 2;
     switch (STATE.uint8[pos]) {
       case 0:
-        var start,
+        var strOffset,
+          start,
           end,
           value = {
             kind: "Name",
@@ -5644,7 +5665,10 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
             end: (end = int32[pos32 + 3]),
             range: [start, end],
           };
-        value.name = deserializeStr(pos + 16);
+        value.name =
+          (strOffset = (int32[pos32 + 4] - STATE.sourceStartPos) | 0) >= 0
+            ? STATE.sourceTextLatin.substr(strOffset, int32[pos32 + 6])
+            : deserializeStrSlow(pos + 16);
         return value;
       case 1:
         var start, end;
@@ -5668,11 +5692,12 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
     }
   },
   deserializeExportLocalName = (pos) => {
-    var { int32 } = STATE,
+    var { int32, sourceStartPos, sourceTextLatin } = STATE,
       pos32 = pos >> 2;
     switch (STATE.uint8[pos]) {
       case 0:
-        var start,
+        var strOffset,
+          start,
           end,
           value = {
             kind: "Name",
@@ -5681,10 +5706,14 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
             end: (end = int32[pos32 + 3]),
             range: [start, end],
           };
-        value.name = deserializeStr(pos + 16);
+        value.name =
+          (strOffset = (int32[pos32 + 4] - sourceStartPos) | 0) >= 0
+            ? sourceTextLatin.substr(strOffset, int32[pos32 + 6])
+            : deserializeStrSlow(pos + 16);
         return value;
       case 1:
-        var start,
+        var strOffset,
+          start,
           end,
           value = {
             kind: "Default",
@@ -5693,7 +5722,10 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
             end: (end = int32[pos32 + 3]),
             range: [start, end],
           };
-        value.name = deserializeStr(pos + 16);
+        value.name =
+          (strOffset = (int32[pos32 + 4] - sourceStartPos) | 0) >= 0
+            ? sourceTextLatin.substr(strOffset, int32[pos32 + 6])
+            : deserializeStrSlow(pos + 16);
         return value;
       case 2:
         return {
@@ -5870,15 +5902,6 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
     // (including copies of strings from source text)
     return utf8Slice.call(uint8, pos, (pos + len) | 0);
   },
-  deserializeStr = (pos) => {
-    var { int32 } = STATE,
-      pos32 = pos >> 2,
-      offset = (int32[pos32] - STATE.sourceStartPos) | 0;
-    // String which starts at or after start of source text is within source text, and all ASCII.
-    // So slice it from `sourceTextLatin`.
-    if (offset >= 0) return STATE.sourceTextLatin.substr(offset, int32[pos32 + 2]);
-    return deserializeStrSlow(pos);
-  },
   deserializeVecComment = (pos) => {
     var { int32 } = STATE,
       pos32 = pos >> 2,
@@ -6010,16 +6033,18 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
     }
     return out;
   },
-  deserializeJSStr = (pos) => {
+  deserializeOptionJSStr = (pos) => {
     var { int32 } = STATE,
       pos32 = pos >> 2,
-      offset = (int32[pos32] - STATE.sourceStartPos) | 0;
-    // String which starts at or after start of source text is within source text, and all ASCII.
-    // So slice it from `sourceTextLatin`.
-    if (offset >= 0) return STATE.sourceTextLatin.substr(offset, int32[pos32 + 2]);
-    return deserializeJSStrSlow(pos);
+      offset = int32[pos32];
+    if (offset === 0) return null;
+    // String which starts at or after start of source text is within source text,
+    // and all ASCII. So slice it from `sourceTextLatin`.
+    offset = (offset - STATE.sourceStartPos) | 0;
+    return offset >= 0
+      ? STATE.sourceTextLatin.substr(offset, int32[pos32 + 2])
+      : deserializeJSStrSlow(pos);
   },
-  deserializeOptionJSStr = (pos) => (STATE.int32[pos >> 2] === 0 ? null : deserializeJSStr(pos)),
   deserializeVecArgument = (pos) => {
     var { int32 } = STATE,
       pos32 = pos >> 2,
@@ -6263,7 +6288,18 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
   },
   deserializeOptionModuleExportName = (pos) =>
     STATE.uint8[pos] === 255 ? null : deserializeModuleExportName(pos),
-  deserializeOptionStr = (pos) => (STATE.int32[pos >> 2] === 0 ? null : deserializeStr(pos)),
+  deserializeOptionStr = (pos) => {
+    var { int32 } = STATE,
+      pos32 = pos >> 2,
+      offset = int32[pos32];
+    if (offset === 0) return null;
+    // String which starts at or after start of source text is within source text,
+    // and all ASCII. So slice it from `sourceTextLatin`.
+    offset = (offset - STATE.sourceStartPos) | 0;
+    return offset >= 0
+      ? STATE.sourceTextLatin.substr(offset, int32[pos32 + 2])
+      : deserializeStrSlow(pos);
+  },
   deserializeVecJSXChild = (pos) => {
     var { int32 } = STATE,
       pos32 = pos >> 2,

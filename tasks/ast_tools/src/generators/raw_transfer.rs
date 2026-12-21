@@ -1021,64 +1021,17 @@ impl<'s> StructDeserializerGenerator<'s> {
         } else if let Some(converter_name) = &field.estree.via {
             let converter = self.schema.meta_by_name(converter_name);
             self.apply_converter(converter, struct_def, struct_offset).unwrap()
-        } else if let Some((value, preamble)) = Self::generate_str_field(field_type, field_offset) {
-            // String, so assign after creating object (see `StructFieldPosition::After`)
-            (value, Some(preamble), StructFieldPosition::After)
         } else {
-            let (value, position) = generate_deser_expr(
+            generate_deser_expr(
                 field_type,
                 PosExpr::Offset(field_offset),
+                false,
                 self.enum_payloads,
                 self.schema,
-            );
-            (value, None, position)
+            )
         };
 
         self.fields.insert(field_name, StructFieldValue { value, preamble, deser_type, position });
-    }
-
-    /// Generate deserializer for a string field (`&str`, `Str`, `Ident` or `JSStr`),
-    /// with the fast path of `deserializeStr` / `deserializeJSStr` inlined.
-    ///
-    /// Returns an expression which slices the string from `sourceTextLatin` if it's in source text,
-    /// and otherwise calls the slow path deserializer. Also returns a declaration of the string's
-    /// offset relative to start of source text, which goes immediately before the string's
-    /// assignment (string fields are assigned after creating the object -
-    /// see `StructFieldPosition::After`).
-    ///
-    /// Returns `None` if field is not a string.
-    fn generate_str_field(field_type: &TypeDef, field_offset: u32) -> Option<(String, String)> {
-        let primitive_def = field_type.as_primitive()?;
-
-        let is_js_str = match primitive_def.name() {
-            "&str" | "Str" | "Ident" => false,
-            "JSStr" => true,
-            _ => return None,
-        };
-
-        // Subtracting `sourceStartPos` cannot overflow `int32`. Every string is in the source text
-        // or the arena, so its pointer is an offset in the buffer, which is less than `2 ** 31`.
-        //
-        // V8 doesn't know that, so TurboFan guards the subtraction with an overflow check,
-        // which deoptimizes if it fails. `| 0` truncates the result to `int32`, so an overflow
-        // would just wrap around, and TurboFan emits a plain subtraction with no check.
-        // The subtraction cannot overflow, so `| 0` never changes the result.
-        let preamble = format!(
-            "var strOffset = (STATE.int32[{}] - STATE.sourceStartPos) | 0;",
-            pos_offset_shift(field_offset, 2),
-        );
-
-        let slow_deser_fn = if is_js_str { "deserializeJSStrSlow" } else { "deserializeStrSlow" };
-
-        let value = format!(
-            "strOffset >= 0
-                ? STATE.sourceTextLatin.substr(strOffset, STATE.int32[{len}])
-                : {slow_deser_fn}({pos})",
-            len = pos_offset_shift(field_offset + STR_LEN_OFFSET, 2),
-            pos = pos_offset(field_offset)
-        );
-
-        Some((value, preamble))
     }
 
     fn generate_struct_field_added(
@@ -1133,8 +1086,8 @@ impl<'s> StructDeserializerGenerator<'s> {
             PosOffsetReplacer::new(self.schema, Some(struct_def), struct_offset),
         );
         let value = POS_REGEX.replace_all(&value, PosReplacer::new(struct_offset));
-        let value =
-            DESER_REGEX.replace_all(&value, DeserReplacer::new(self.enum_payloads, self.schema));
+        let mut deser_replacer = DeserReplacer::new(self.enum_payloads, self.schema);
+        let value = DESER_REGEX.replace_all(&value, deser_replacer.by_ref());
         let value = value.cow_replace("SOURCE_TEXT", "STATE.sourceText");
 
         let value = value.trim();
@@ -1142,6 +1095,7 @@ impl<'s> StructDeserializerGenerator<'s> {
             Some((preamble, value)) => (value, Some(preamble.to_string())),
             None => (value, None),
         };
+        let preamble = deser_replacer.prepend_preamble(preamble);
         Some((value.trim().to_string(), preamble, position))
     }
 }
@@ -1238,13 +1192,20 @@ fn generate_enum(
                     .unwrap();
                 switch_cases.push_str(&ret);
             } else if let Some(variant_type) = variant.field_type(schema) {
-                let (deser, _) = if all_boxed {
+                let (deser, _, _) = if all_boxed {
                     let inner_type = boxed_inner_type(variant_type, schema).unwrap();
-                    generate_deser_expr(inner_type, PosExpr::Offset(0), enum_payloads, schema)
+                    generate_deser_expr(
+                        inner_type,
+                        PosExpr::Offset(0),
+                        false,
+                        enum_payloads,
+                        schema,
+                    )
                 } else {
                     generate_deser_expr(
                         variant_type,
                         PosExpr::Offset(payload_offset),
+                        false,
                         enum_payloads,
                         schema,
                     )
@@ -1533,7 +1494,7 @@ fn generate_primitive(primitive_def: &PrimitiveDef, code: &mut String, schema: &
 /// in the arena, so all strings that point to within the source text are ASCII.
 ///
 /// Subtracting `sourceStartPos` cannot overflow `int32`, and `| 0` removes TurboFan's
-/// overflow check (see `generate_str_field`).
+/// overflow check (see `generate_deser_expr`).
 static STR_DESERIALIZER_BODY: &str = "
     var { int32 } = STATE,
         pos32 = pos >> 2,
@@ -1666,10 +1627,61 @@ fn generate_option(
 
     let fn_name = option_def.deser_name(schema);
 
+    // `Option`s of strings have a hand-written deserializer.
+    //
+    // `None` is a null pointer. Check for it first, and then use the same fast path as
+    // `deserializeStr`, reading the string's pointer only once.
+    //
+    // Subtracting `sourceStartPos` cannot overflow `int32`, and `| 0` removes TurboFan's
+    // overflow check (see `generate_deser_expr`).
+    if let TypeDef::Primitive(primitive_def) = inner_type
+        && matches!(primitive_def.name(), "&str" | "Str" | "Ident" | "JSStr")
+    {
+        let inner_layout = inner_type.layout_64();
+        let niche = inner_layout.niche.as_ref().unwrap();
+        assert!(
+            option_def.layout_64().size == inner_layout.size
+                && niche.is_pointer
+                && niche.offset == 0,
+            "`{fn_name}` assumes `None` is a null pointer at start of `Option`",
+        );
+
+        let slow_deser_fn = if primitive_def.name() == "JSStr" {
+            "deserializeJSStrSlow"
+        } else {
+            "deserializeStrSlow"
+        };
+
+        #[rustfmt::skip]
+        write_it!(code, "
+            const {fn_name} = (pos) => {{
+                var {{ int32 }} = STATE,
+                    pos32 = pos >> 2,
+                    offset = int32[pos32];
+
+                if (offset === 0) return null;
+
+                // String which starts at or after start of source text is within source text,
+                // and all ASCII. So slice it from `sourceTextLatin`.
+                offset = (offset - STATE.sourceStartPos) | 0;
+                return offset >= 0
+                    ? STATE.sourceTextLatin.substr(offset, int32[pos32 + 2])
+                    : {slow_deser_fn}(pos);
+            }};
+        ");
+
+        return;
+    }
+
     let (none_condition, payload_offset) =
         get_option_none_condition_and_offset(option_def, inner_type, 0);
-    let (inner_deser, _) =
-        generate_deser_expr(inner_type, PosExpr::Offset(payload_offset), enum_payloads, schema);
+    let (inner_deser, _, _) = generate_deser_expr(
+        inner_type,
+        PosExpr::Offset(payload_offset),
+        false,
+        enum_payloads,
+        schema,
+    );
 
     #[rustfmt::skip]
     write_it!(code, "
@@ -1746,8 +1758,8 @@ fn generate_vec(
     }
 
     let fn_name = vec_def.deser_name(schema);
-    let (inner_deser, _) =
-        generate_deser_expr(inner_type, PosExpr::Offset(0), enum_payloads, schema);
+    let (inner_deser, _, _) =
+        generate_deser_expr(inner_type, PosExpr::Offset(0), false, enum_payloads, schema);
     let inner_type_size = inner_type.layout_64().size;
 
     let ptr_pos32 = pos32_offset(VEC_PTR_FIELD_OFFSET);
@@ -1885,6 +1897,15 @@ fn is_inlined_type(type_def: &TypeDef, enum_payloads: &FieldlessEnums, schema: &
 /// `Option`s of them, `Box`, `Pointer`, and `Cell` wrappers around them) are deserialized inline.
 /// Other types call a dedicated deserializer function.
 ///
+/// Strings (`&str`, `Str`, `Ident` and `JSStr`) are deserialized with the fast path of
+/// `deserializeStr` / `deserializeJSStr` inlined. That requires a preamble (code which must run
+/// before the expression), which is returned along with the expression.
+///
+/// If `minimal_preamble` is `false`, preamble calculates values used by the expression,
+/// so must run immediately before the expression.
+/// If `minimal_preamble` is `true`, preamble only declares variables, and the expression calculates
+/// their values itself. So preamble can go anywhere in the function.
+///
 /// Also returns where the value should be calculated if it's a struct field:
 ///
 /// - `Inline`: Values read directly from the buffer, without a function call. Only `bool`, `u8`,
@@ -1900,12 +1921,19 @@ fn is_inlined_type(type_def: &TypeDef, enum_payloads: &FieldlessEnums, schema: &
 fn generate_deser_expr(
     type_def: &TypeDef,
     pos: PosExpr<'_>,
+    minimal_preamble: bool,
     enum_payloads: &FieldlessEnums,
     schema: &Schema,
-) -> (String, StructFieldPosition) {
+) -> (String, Option<String>, StructFieldPosition) {
     if let Some(inner_type) = boxed_inner_type(type_def, schema) {
         let ptr = format!("STATE.int32[{}]", pos.pos_shifted(2));
-        return generate_deser_expr(inner_type, PosExpr::Expr(&ptr), enum_payloads, schema);
+        return generate_deser_expr(
+            inner_type,
+            PosExpr::Expr(&ptr),
+            minimal_preamble,
+            enum_payloads,
+            schema,
+        );
     }
 
     match type_def {
@@ -1919,19 +1947,68 @@ fn generate_deser_expr(
                 InlinedPrimitive::I32 => format!("STATE.int32[{}]", pos.pos_shifted(2)),
                 InlinedPrimitive::F64 => format!("STATE.float64[{}]", pos.pos_shifted(3)),
             };
-            (expr, StructFieldPosition::Inline)
+            (expr, None, StructFieldPosition::Inline)
+        }
+        // String, with fast path of `deserializeStr` / `deserializeJSStr` inlined.
+        // Slices the string from `sourceTextLatin` if it's in source text,
+        // and otherwise calls the slow path deserializer.
+        TypeDef::Primitive(primitive_def)
+            if let PosExpr::Offset(offset) = pos
+                && matches!(primitive_def.name(), "&str" | "Str" | "Ident" | "JSStr") =>
+        {
+            // Subtracting `sourceStartPos` cannot overflow `int32`. Every string is in the source text
+            // or the arena, so its pointer is an offset in the buffer, which is less than `2 ** 31`.
+            //
+            // V8 doesn't know that, so TurboFan guards the subtraction with an overflow check,
+            // which deoptimizes if it fails. `| 0` truncates the result to `int32`, so an overflow
+            // would just wrap around, and TurboFan emits a plain subtraction with no check.
+            // The subtraction cannot overflow, so `| 0` never changes the result.
+            let str_offset = format!(
+                "(STATE.int32[{}] - STATE.sourceStartPos) | 0",
+                pos_offset_shift(offset, 2)
+            );
+
+            let (preamble, str_offset) = if minimal_preamble {
+                ("var strOffset;".to_string(), format!("(strOffset = {str_offset})"))
+            } else {
+                (format!("var strOffset = {str_offset};"), "strOffset".to_string())
+            };
+
+            let slow_deser_fn = if primitive_def.name() == "JSStr" {
+                "deserializeJSStrSlow"
+            } else {
+                "deserializeStrSlow"
+            };
+
+            // `JSStr` has its pointer and length at same offsets as `&str`
+            let expr = format!(
+                "({str_offset} >= 0
+                    ? STATE.sourceTextLatin.substr(strOffset, STATE.int32[{len}])
+                    : {slow_deser_fn}({pos}))",
+                len = pos_offset_shift(offset + STR_LEN_OFFSET, 2),
+                pos = pos_offset(offset)
+            );
+
+            // String, so assign after creating object (see `StructFieldPosition::After`)
+            (expr, Some(preamble), StructFieldPosition::After)
         }
         TypeDef::Enum(enum_def) if let Some(fieldless_enum) = enum_payloads.get(enum_def) => {
-            (fieldless_enum.lookup_expr(pos, None), StructFieldPosition::Inline)
+            (fieldless_enum.lookup_expr(pos, None), None, StructFieldPosition::Inline)
         }
         TypeDef::Option(option_def)
             if let Some(fieldless_enum) = enum_payloads.get_option_inner(option_def, schema) =>
         {
             let expr = fieldless_enum.lookup_expr(pos, fieldless_enum.option_mask);
-            (expr, StructFieldPosition::Inline)
+            (expr, None, StructFieldPosition::Inline)
         }
         TypeDef::Cell(cell_def) if is_inlined_type(type_def, enum_payloads, schema) => {
-            generate_deser_expr(cell_def.inner_type(schema), pos, enum_payloads, schema)
+            generate_deser_expr(
+                cell_def.inner_type(schema),
+                pos,
+                minimal_preamble,
+                enum_payloads,
+                schema,
+            )
         }
         _ => {
             let expr = format!("{}({})", type_def.deser_name(schema), pos.pos());
@@ -1944,7 +2021,7 @@ fn generate_deser_expr(
                 _ if is_parent_free(type_def, schema) => StructFieldPosition::Before,
                 _ => StructFieldPosition::AfterAsParent,
             };
-            (expr, position)
+            (expr, None, position)
         }
     }
 }
@@ -2038,9 +2115,16 @@ fn apply_converter_for_enum(
     let value =
         POS_OFFSET_REGEX.replace_all(raw_deser, PosOffsetReplacer::new(schema, None, offset));
     let value = POS_REGEX.replace_all(&value, PosReplacer::new(offset));
-    let value = DESER_REGEX.replace_all(&value, DeserReplacer::new(enum_payloads, schema));
+    let mut deser_replacer = DeserReplacer::new(enum_payloads, schema);
+    let value = DESER_REGEX.replace_all(&value, deser_replacer.by_ref());
     let value = value.cow_replace("SOURCE_TEXT", "STATE.sourceText");
-    let value = if let Some((preamble, value)) = value.trim().rsplit_once('\n') {
+
+    let value = value.trim();
+    let (value, preamble) = match value.rsplit_once('\n') {
+        Some((preamble, value)) => (value, Some(preamble.to_string())),
+        None => (value, None),
+    };
+    let value = if let Some(preamble) = deser_replacer.prepend_preamble(preamble) {
         format!("{preamble} return {value};")
     } else {
         format!("return {value};")
@@ -2076,11 +2160,22 @@ static DESER_REGEX: Lazy<Regex> =
 struct DeserReplacer<'s> {
     enum_payloads: &'s FieldlessEnums,
     schema: &'s Schema,
+    /// Preamble required by `DESER` expressions (strings require one).
+    /// Only declarations, so it can go at start of the converter's code.
+    preamble: Option<String>,
 }
 
 impl<'s> DeserReplacer<'s> {
     fn new(enum_payloads: &'s FieldlessEnums, schema: &'s Schema) -> Self {
-        Self { enum_payloads, schema }
+        Self { enum_payloads, schema, preamble: None }
+    }
+
+    /// Add preamble required by `DESER` expressions to start of a converter's `preamble`.
+    fn prepend_preamble(self, preamble: Option<String>) -> Option<String> {
+        match (self.preamble, preamble) {
+            (Some(deser_preamble), Some(preamble)) => Some(format!("{deser_preamble}\n{preamble}")),
+            (deser_preamble, preamble) => deser_preamble.or(preamble),
+        }
     }
 }
 
@@ -2091,12 +2186,22 @@ impl Replacer for DeserReplacer<'_> {
         let type_def = self.schema.type_by_name(type_name);
         if caps.get(2).is_some() {
             let offset = caps.get(3).map_or(0, |m| m.as_str().parse::<u32>().unwrap());
-            let (deser, _) = generate_deser_expr(
+            // `DESER` expression may be anywhere in converter's code, and its preamble goes at
+            // start of converter's code, so preamble must be only declarations
+            let (deser, preamble, _) = generate_deser_expr(
                 type_def,
                 PosExpr::Offset(offset),
+                true,
                 self.enum_payloads,
                 self.schema,
             );
+            if let Some(preamble) = preamble {
+                // Preambles are only declarations, so repeating a declaration is harmless
+                self.preamble = Some(match self.preamble.take() {
+                    Some(existing) => format!("{existing}\n{preamble}"),
+                    None => preamble,
+                });
+            }
             dst.push_str(&deser);
         } else {
             assert!(
