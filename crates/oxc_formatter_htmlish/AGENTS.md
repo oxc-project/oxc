@@ -252,18 +252,18 @@ Svelte 5's compiler, the version formatted (Svelte 4, whose compiler keeps the w
    A block renders one of its branches or none, so the whitespace next to it renders where it would next to any branch, or past the block where it can render none
    (an `{#if}` or `{#each}` with no `{:else}`, an `{#await}` missing a branch): `<span>a</span>{#if c}<p>x</p>{/if}<span>b</span>` keeps its edges glued.
    The root is a fragment too, in every mode: it renders wherever the component goes, so its edges trim no more than another fragment's (`DialectRules::root_is_fragment`).
-2. Inside `pre` / `textarea` it renders, and in a file under `<svelte:options preserveWhitespace />` (not `={false}`) or `htmlWhitespaceSensitivity: "strict"`,
-   which keep every edge as HTML reads an inline element's.
-   The build's `compilerOptions.preserveWhitespace` is not in the file: a project setting it formats with `htmlWhitespaceSensitivity: "strict"`.
-   That option tells how CSS shows the whitespace the compiler leaves (any display's, as in HTML), not which the compiler leaves;
-   `"strict"` keeping the edges as well stands in for that build setting.
+2. Inside `pre` / `textarea` and in a file under `<svelte:options preserveWhitespace />` (not `={false}`), the compiler keeps a fragment's edges,
+   whose whitespace then renders as HTML's does, by `htmlWhitespaceSensitivity`: under `"css"` by the element's display, as in HTML and Astro's `none`
+   (`<div> a </div>` is `<div>a</div>`, `<span> a </span>` keeps its spaces; whitespace at a block's edge is free in every dialect).
+   Whether the compiler keeps whitespace and whether it renders are two questions: this option answers the first, `htmlWhitespaceSensitivity` the second.
+   `"strict"` reads every element's edges as an inline element's, which keeps them all, and so stands in for the build's `compilerOptions.preserveWhitespace`, which is not in the file.
    The line break HTML drops after `<pre>` renders where the client sets it as a text's value: in the text a `{}` joins (`<pre>⏎a {x}` sets `⏎a ${x}`),
    so there it is content, written or not (`Builder::keeps_first_lf`).
 3. The root's `<svelte:options>`, `<script>`s and `<style>` are no part of the markup's flow, as the compiler reads them apart:
    under `svelteSortOrder`, they are taken out before the root's flow is built (`tree/build/svelte.rs`), and the markup left reads as one flow:
    its texts around a part join, the whitespace around the parts one gap (DIVERGENCES.md#svelte-sort-order-gap-kept).
-4. What renders is checked against the compiler's server output (`compile(source, { generate: "server" })`) for the input and the output,
-   which shows a whitespace that renders where the markup's text does,
+4. Which whitespace the compiler keeps is checked against its server output (`compile(source, { generate: "server" })`) for the input and the output,
+   which shows it in the markup's text; whether a kept whitespace renders is CSS's, as rule 2 says,
    and against its client output (`generate: "client"`) where the server's HTML leaves it to the browser's parser (the line break after `<pre>`).
 
 ## Verification
