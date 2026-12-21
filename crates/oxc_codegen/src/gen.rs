@@ -2942,6 +2942,9 @@ impl Gen for JSXAttributeItem<'_> {
             Self::Attribute(attr) => attr.print(p, ctx),
             Self::SpreadAttribute(spread_attr) => spread_attr.print(p, ctx),
         }
+        if !p.options.minify {
+            p.print_inline_trailing_comments(self.node_id());
+        }
     }
 }
 
@@ -2953,22 +2956,22 @@ impl Gen for JSXElement<'_> {
         p.add_source_mapping(self.opening_element.span);
         p.print_ascii_byte(b'<');
         self.opening_element.name.print(p, ctx);
+        if !p.options.minify {
+            p.print_inline_trailing_comments(self.opening_element.name.node_id());
+        }
         if let Some(type_arguments) = &self.opening_element.type_arguments {
             type_arguments.print(p, ctx);
         }
         for attr in &self.opening_element.attributes {
-            match attr {
-                JSXAttributeItem::Attribute(_) => {
-                    p.print_hard_space();
-                }
-                JSXAttributeItem::SpreadAttribute(_) => {
-                    p.print_soft_space();
-                }
+            if p.options.minify && matches!(attr, JSXAttributeItem::Attribute(_)) {
+                p.print_hard_space();
+            } else {
+                p.print_soft_space_after_comments();
             }
             attr.print(p, ctx);
         }
         if self.closing_element.is_none() {
-            p.print_soft_space();
+            p.print_soft_space_after_comments();
             p.print_ascii_byte(b'/');
         }
         p.print_ascii_byte(b'>');
