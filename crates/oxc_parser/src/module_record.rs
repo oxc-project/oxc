@@ -20,13 +20,12 @@ pub struct ModuleRecordBuilder<'a> {
     source_type: SourceType,
     build_module_record: bool,
     has_module_syntax: bool,
-    module_record: Option<ModuleRecord<'a>>,
+    requested_modules: ArenaHashMap<'a, Str<'a>, ArenaVec<'a, RequestedModule>>,
     import_entries: Option<BufferedVec<ArenaVec<'a, ImportEntry<'a>>, 4>>,
     dynamic_imports: Option<BufferedVec<ArenaVec<'a, DynamicImport>, 4>>,
     import_metas: Option<BufferedVec<ArenaVec<'a, Span>, 4>>,
     export_entries: Option<BufferedVec<ArenaVec<'a, ExportEntry<'a>>, 4>>,
-    /// Exported bindings are retained in disabled mode only for duplicate-export diagnostics.
-    exported_bindings: Option<ArenaHashMap<'a, Str<'a>, Span>>,
+    exported_bindings: ArenaHashMap<'a, Str<'a>, Span>,
     exported_bindings_duplicated: ArenaVec<'a, DuplicateExport<'a>>,
     default_export_spans: Option<ArenaVec<'a, Span>>,
 }
@@ -42,7 +41,7 @@ impl<'a> ModuleRecordBuilder<'a> {
             source_type,
             build_module_record,
             has_module_syntax: false,
-            module_record: build_module_record.then(|| ModuleRecord::new(allocator)),
+            requested_modules: ArenaHashMap::new_in(allocator),
             import_entries: build_module_record
                 .then(|| BufferedVec::new(ArenaVec::new_in(&allocator))),
             dynamic_imports: build_module_record
@@ -51,7 +50,7 @@ impl<'a> ModuleRecordBuilder<'a> {
                 .then(|| BufferedVec::new(ArenaVec::new_in(&allocator))),
             export_entries: build_module_record
                 .then(|| BufferedVec::new(ArenaVec::new_in(&allocator))),
-            exported_bindings: (!build_module_record).then(|| ArenaHashMap::new_in(allocator)),
+            exported_bindings: ArenaHashMap::new_in(allocator),
             exported_bindings_duplicated: ArenaVec::new_in(&allocator),
             default_export_spans: None,
         }
@@ -63,46 +62,37 @@ impl<'a> ModuleRecordBuilder<'a> {
             source_type,
             build_module_record,
             has_module_syntax,
-            module_record,
+            requested_modules,
             import_entries,
             dynamic_imports,
             import_metas,
             export_entries,
+            exported_bindings,
             exported_bindings_duplicated,
             default_export_spans,
-            ..
         } = self;
 
-        if !build_module_record {
-            let mut empty_record = ModuleRecord::new(allocator);
-            empty_record.has_module_syntax = has_module_syntax;
-            let errors = Self::errors(
-                source_type,
-                &exported_bindings_duplicated,
-                &empty_record,
-                default_export_spans.as_deref().map_or(&[][..], |v| v),
-                false,
+        let mut module_record =
+            ModuleRecord { has_module_syntax, requested_modules, ..ModuleRecord::new(allocator) };
+        if build_module_record {
+            module_record.exported_bindings = exported_bindings;
+            // The `ParseModule` algorithm requires `importedBoundNames` (import entries) to be
+            // resolved before resolving export entries.
+            module_record.import_entries = import_entries.unwrap().into_vec();
+            Self::resolve_export_entries(
+                allocator,
+                &mut module_record,
+                export_entries.unwrap().into_vec(),
             );
-            return (empty_record, errors);
+            module_record.dynamic_imports = dynamic_imports.unwrap().into_vec();
+            module_record.import_metas = import_metas.unwrap().into_vec();
         }
-        let mut module_record = module_record.unwrap();
-        module_record.has_module_syntax |= has_module_syntax;
-        // The `ParseModule` algorithm requires `importedBoundNames` (import entries) to be
-        // resolved before resolving export entries.
-        module_record.import_entries = import_entries.unwrap().into_vec();
-        Self::resolve_export_entries(
-            allocator,
-            &mut module_record,
-            export_entries.unwrap().into_vec(),
-        );
-        module_record.dynamic_imports = dynamic_imports.unwrap().into_vec();
-        module_record.import_metas = import_metas.unwrap().into_vec();
         let errors = Self::errors(
             source_type,
             &exported_bindings_duplicated,
             &module_record,
             default_export_spans.as_deref().map_or(&[][..], |v| v),
-            true,
+            build_module_record,
         );
         (module_record, errors)
     }
@@ -110,10 +100,6 @@ impl<'a> ModuleRecordBuilder<'a> {
     /// Returns true if the file contains module syntax (import/export declarations or import.meta).
     pub fn has_module_syntax(&self) -> bool {
         self.has_module_syntax
-    }
-
-    fn module_record_mut(&mut self) -> &mut ModuleRecord<'a> {
-        self.module_record.as_mut().unwrap()
     }
 
     /// Number of dynamic imports recorded.
@@ -168,7 +154,7 @@ impl<'a> ModuleRecordBuilder<'a> {
     /// Add the records of `other`, which are of source after the source recorded in `self`.
     pub fn append(&mut self, other: Self) {
         let Self {
-            module_record,
+            requested_modules,
             has_module_syntax,
             import_entries,
             dynamic_imports,
@@ -180,31 +166,12 @@ impl<'a> ModuleRecordBuilder<'a> {
             ..
         } = other;
         self.has_module_syntax |= has_module_syntax;
-        let mut bindings = exported_bindings
-            .map_or_else(Vec::new, |bindings| bindings.into_iter().collect::<Vec<_>>());
-        if self.build_module_record && bindings.is_empty() {
-            bindings = module_record
-                .as_ref()
-                .unwrap()
-                .exported_bindings
-                .iter()
-                .map(|(&name, &span)| (name, span))
-                .collect();
+        for (name, requests) in requested_modules {
+            self.requested_modules
+                .entry(name)
+                .or_insert_with(|| ArenaVec::new_in(&self.allocator))
+                .extend(requests);
         }
-        if let Some(module_record) = module_record {
-            self.has_module_syntax |= module_record.has_module_syntax;
-            for (name, requested_modules) in module_record.requested_modules {
-                let allocator = self.allocator;
-                self.module_record_mut()
-                    .requested_modules
-                    .entry(name)
-                    .or_insert_with(|| ArenaVec::new_in(&allocator))
-                    .extend(requested_modules);
-            }
-        }
-        bindings.extend(
-            exported_bindings_duplicated.iter().map(|binding| (binding.name, binding.old_span)),
-        );
         if let Some(import_entries) = import_entries {
             for entry in import_entries {
                 self.import_entries.as_mut().unwrap().push(entry);
@@ -226,6 +193,10 @@ impl<'a> ModuleRecordBuilder<'a> {
             }
         }
         // Add the bindings again in source order, the order they were first added in.
+        let mut bindings = exported_bindings.into_iter().collect::<Vec<_>>();
+        bindings.extend(
+            exported_bindings_duplicated.iter().map(|binding| (binding.name, binding.old_span)),
+        );
         bindings.sort_unstable_by_key(|(_, span)| span.start);
         for (name, span) in bindings {
             self.add_export_binding_without_default(name, span);
@@ -287,11 +258,9 @@ impl<'a> ModuleRecordBuilder<'a> {
     }
 
     fn add_module_request(&mut self, name: Str<'a>, requested_module: RequestedModule) {
-        let allocator = self.allocator;
-        self.module_record_mut()
-            .requested_modules
+        self.requested_modules
             .entry(name)
-            .or_insert_with(|| ArenaVec::new_in(&allocator))
+            .or_insert_with(|| ArenaVec::new_in(&self.allocator))
             .push(requested_module);
     }
 
@@ -304,31 +273,16 @@ impl<'a> ModuleRecordBuilder<'a> {
     }
 
     fn add_export_binding(&mut self, name: Str<'a>, span: Span) {
-        self.add_export_binding_inner(name, span, true);
-    }
-
-    fn add_export_binding_without_default(&mut self, name: Str<'a>, span: Span) {
-        self.add_export_binding_inner(name, span, false);
-    }
-
-    fn add_export_binding_inner(&mut self, name: Str<'a>, span: Span, is_default: bool) {
-        if !self.build_module_record && is_default && name == "default" {
+        if !self.build_module_record && name == "default" {
             self.default_export_spans
                 .get_or_insert_with(|| ArenaVec::new_in(&self.allocator))
                 .push(span);
         }
-        if let Some(exported_bindings) = &mut self.exported_bindings
-            && let Some(old_span) = exported_bindings.insert(name, span)
-        {
-            self.exported_bindings_duplicated.push(DuplicateExport {
-                name,
-                old_span,
-                new_span: span,
-            });
-        }
-        if self.build_module_record
-            && let Some(old_span) = self.module_record_mut().exported_bindings.insert(name, span)
-        {
+        self.add_export_binding_without_default(name, span);
+    }
+
+    fn add_export_binding_without_default(&mut self, name: Str<'a>, span: Span) {
+        if let Some(old_span) = self.exported_bindings.insert(name, span) {
             self.exported_bindings_duplicated.push(DuplicateExport {
                 name,
                 old_span,
