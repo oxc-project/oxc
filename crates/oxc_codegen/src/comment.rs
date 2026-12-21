@@ -435,24 +435,14 @@ impl Codegen<'_> {
             owner != NodeId::ROOT && group.iter().any(|comment| !comment.is_legal())
         }) {
             let mut live = LiveOwners(&mut self.comment_slots);
-            if !self.options.minify
-                && (program.source_type.is_typescript() || program.source_type.is_jsx())
+            live.mark(program.node_id());
+            #[cfg(debug_assertions)]
             {
-                live.visit_program(program);
-            } else {
-                live.mark(program.node_id());
-                #[cfg(debug_assertions)]
-                {
-                    let mut visited = vec![0; live.0.len()];
-                    let mut checked = LiveOwners(&mut visited);
-                    checked.visit_program(program);
-                    for &(owner, _) in self.comments.keys() {
-                        debug_assert_eq!(
-                            live.contains(owner),
-                            checked.contains(owner),
-                            "{owner:?}"
-                        );
-                    }
+                let mut visited = vec![0; live.0.len()];
+                let mut checked = LiveOwners(&mut visited);
+                checked.visit_program(program);
+                for &(owner, _) in self.comments.keys() {
+                    debug_assert_eq!(live.contains(owner), checked.contains(owner), "{owner:?}");
                 }
             }
             self.comments.retain(|(owner, _), group| {
