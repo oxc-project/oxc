@@ -81,15 +81,10 @@ impl Builder<'_> {
         }
     }
 
-    /// Astro's `<pre>⏎{x}`: the line break the parser drops after the start tag is whitespace before the `{}`,
-    /// which its compiler puts in the HTML (`<pre>⏎${x}`), where the browser drops it and not one `x` starts with.
-    pub(super) fn space_after_pre_lf(&mut self, parent: NodeId) {
-        if let Some(first) = self.tree[parent].first_child
-            && matches!(self.tree.kind(first), NodeKind::AstroExpression(_))
-            && self.tree.element(parent).is_some_and(|el| el.leading_lf)
-        {
-            self.facts(first).has_leading_spaces = true;
-        }
+    /// Astro's `<pre>⏎{x}` (`Builder::keeps_first_lf`): its compiler puts the line break the parser drops after the start tag in the HTML (`<pre>⏎${x}`),
+    /// where the browser drops it and not one `x` starts with.
+    pub(super) fn astro_keeps_first_lf(&self, first: NodeId) -> bool {
+        matches!(self.tree.kind(first), NodeKind::AstroExpression(_))
     }
 
     /// A `{}` of a JS comment only, `/* … */` or `// …`, that is a suppression marker (`{/* prettier-ignore */}`).

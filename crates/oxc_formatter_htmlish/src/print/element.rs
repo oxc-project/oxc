@@ -138,9 +138,14 @@ pub fn write_element<'a>(t: &'a Tree<'a>, id: NodeId, f: &mut HtmlishFormatter<'
         } else if t[first].has_leading_spaces && t[first].leading_sensitive {
             write!(f, soft_line_break_or_space());
         } else if t.is_text(first) && item.pre_like {
-            write!(f, dedent_to_root(&soft_line_break()));
-        } else if t.lends_no_marker(id) && t[first].glued_before() {
-            // `<>x`: no marker for a line break to go in
+            // Not where the line break HTML drops after `<pre>` is content (the tree's `keeps_first_lf`)
+            if !(t[first].leading_sensitive && t.element(id).is_some_and(|el| el.ignores_first_lf))
+            {
+                write!(f, dedent_to_root(&soft_line_break()));
+            }
+        } else if (t.lends_no_marker(id) || borrows_no_marker(t, first)) && t[first].glued_before()
+        {
+            // `<>x`, `<span>{#if a}`: no marker for a line break to go in
         } else {
             write!(f, soft_line_break());
         }
@@ -162,11 +167,11 @@ pub fn write_element<'a>(t: &'a Tree<'a>, id: NodeId, f: &mut HtmlishFormatter<'
             write!(f, if_group_breaks(&soft_line_break()).with_group_id(Some(attr_group_id)));
         } else if t[last].has_trailing_spaces && t[last].trailing_sensitive {
             write!(f, soft_line_break_or_space());
-        } else if t.lends_no_marker(id)
+        } else if (t.lends_no_marker(id) || borrows_no_marker(t, last))
             && t[last].glued_after()
             && !item.borrows.last_child_closing_end
         {
-            // `x</>`: no marker for a line break to go in
+            // `x</>`, `{/if}</span>`: no marker for a line break to go in
         } else if t[last].ends_in_pre {
             // `<div><pre />⏎<b>x</b></div>`: the unclosed `pre` ends here, so a line break would be its content
             // (DIVERGENCES.md#pre-content-without-end-tag).
@@ -209,6 +214,13 @@ pub fn write_element<'a>(t: &'a Tree<'a>, id: NodeId, f: &mut HtmlishFormatter<'
             write!(f, line_after);
         }),
     );
+}
+
+/// A Svelte block at the content's edge borrows no tag marker for a line break to go in (`<b⏎  >x`), so glued where whitespace renders it stays glued.
+/// Not Angular's (DIVERGENCES.md#angular-glued-block-markers), nor in Svelte's trimming mode, where the tree reads a block that may render nothing at an edge as glued.
+fn borrows_no_marker(t: &Tree<'_>, edge: NodeId) -> bool {
+    let rules = t.rules();
+    rules.block_edges_are_fragment_edges && !rules.fragment_edges_trimmed && t.is_block(edge)
 }
 
 /// The last child is a comment or `pre` text ending in a line break plus exactly the element's indentation,

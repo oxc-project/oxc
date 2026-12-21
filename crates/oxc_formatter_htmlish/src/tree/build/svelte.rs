@@ -6,7 +6,7 @@
 use oxc_allocator::{ArenaVec, StringBuilder};
 use oxc_htmlish_parser::{
     Span,
-    ast::{ElementKind, NodeId, NodeKind, Root, SvelteBlockKind},
+    ast::{ElementKind, NodeId, NodeKind, Root, SvelteBlockKind, SvelteTagKind},
 };
 
 use super::{Builder, is_whitespace_text, next_child};
@@ -177,6 +177,36 @@ fn hole(source: &str, root: &Root<'_>, run: &[NodeId]) -> Hole {
 }
 
 impl Builder<'_> {
+    /// Svelte's `<pre>⏎a {x}` (`Builder::keeps_first_lf`): its compiler sets the line break the parser drops after the start tag in the value of the text a `{}` joins
+    /// (`` `⏎a ${x}` ``), where nothing drops it once the client renders it (the server's HTML alone goes through the browser's parser, which drops it, and as written is safe either way).
+    /// It drops the line break itself where it is all the text before the first node (`<pre>⏎{x}`) and in a `<textarea>`;
+    /// a static text goes in the HTML, where the browser drops it.
+    pub(super) fn svelte_keeps_first_lf(&self, parent: NodeId, first: NodeId) -> bool {
+        let t = &self.tree;
+        let is_expression = |id: NodeId| matches!(t.kind(id), NodeKind::SvelteTag(tag) if tag.kind == SvelteTagKind::Expression);
+        t.is_text(first)
+            && t.element(parent).is_some_and(|el| el.key == "pre")
+            // The text runs on past what the compiler takes out of the fragment (a comment, `{@debug}`)
+            && t.children(parent)
+                .take_while(|&id| t.is_text(id) || is_expression(id) || self.taken_out_of_fragment(id))
+                .any(is_expression)
+    }
+
+    /// What Svelte's compiler takes out of the fragment, rendering nothing where it is written:
+    /// a comment, `{@const}` / `{@debug}` / a declaration tag, a snippet, `svelte:head`, `svelte:window`, …, a root `<script>` / `<style>`.
+    fn taken_out_of_fragment(&self, id: NodeId) -> bool {
+        let t = &self.tree;
+        match t.kind(id) {
+            NodeKind::Comment(_) => true,
+            NodeKind::SvelteTag(_) => t.is_svelte_hidden_tag(id),
+            NodeKind::SvelteBlock(block) => block.kind == SvelteBlockKind::Snippet,
+            NodeKind::Element(_) => {
+                matches!(t.element_kind(id), ElementKind::SvelteRootMeta | ElementKind::RootBlock)
+            }
+            _ => false,
+        }
+    }
+
     /// Svelte's compiler trims the whitespace on that side of `id`, a child of `parent_id` (`DialectRules::fragment_edges_trimmed`):
     /// it is at its fragment's edge, nothing but what the compiler takes out of the fragment between
     /// (a comment, `{@const}`, `<svelte:head>`, a snippet, a root `<script>` / `<style>`; not a hidden element or an empty block, which stay in it).
@@ -190,16 +220,7 @@ impl Builder<'_> {
         leading: bool,
     ) -> bool {
         let t = &self.tree;
-        let hoisted = |n: NodeId| match t.kind(n) {
-            NodeKind::Comment(_) => true,
-            NodeKind::SvelteTag(_) => t.is_svelte_hidden_tag(n),
-            NodeKind::SvelteBlock(block) => block.kind == SvelteBlockKind::Snippet,
-            // What renders nothing where it is written (`svelte:head`, `svelte:window`, …, a root `<script>` / `<style>`)
-            NodeKind::Element(_) => {
-                matches!(t.element_kind(n), ElementKind::SvelteRootMeta | ElementKind::RootBlock)
-            }
-            _ => false,
-        };
+        let hoisted = |n: NodeId| self.taken_out_of_fragment(n);
         if !t.rules.fragment_edges_trimmed
             || t[parent_id].keeps_fragment_edges
             // `flow_item` is past `id`, not `id` or in it (a block's content)

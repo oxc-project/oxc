@@ -81,6 +81,16 @@ struct Builder<'a> {
 }
 
 impl Builder<'_> {
+    /// The line break HTML drops right after `parent`'s start tag (`Element::ignores_first_lf`) is content, written or not,
+    /// where the compiler keeps it: Astro's `<pre>⏎{x}` in the HTML, before the `{}` (the browser drops it, and the `{}`'s value starts with none),
+    /// Svelte's `<pre>⏎a {x}` in the text's value, which no parser reads.
+    /// Needs the siblings of `parent`'s children.
+    fn keeps_first_lf(&self, parent: NodeId) -> bool {
+        self.tree[parent].first_child.is_some_and(|first| {
+            self.astro_keeps_first_lf(first) || self.svelte_keeps_first_lf(parent, first)
+        })
+    }
+
     /// A Vue file's [`Tree::code_language`].
     fn vue_script_language(&self) -> &'static str {
         let t = &self.tree;
@@ -217,7 +227,13 @@ impl Builder<'_> {
             pending_space = trailing;
         }
         self.facts(parent).last_child = prev;
-        self.space_after_pre_lf(parent);
+        if self.tree.element(parent).is_some_and(|el| el.leading_lf)
+            && let Some(first) = self.tree[parent].first_child
+            && self.keeps_first_lf(parent)
+        {
+            // The line break the parser drops after the start tag, where the compiler keeps it, is whitespace before the first child
+            self.facts(first).has_leading_spaces = true;
+        }
         self.side_sensitivities(parent, any_hidden);
         let mut next = self.tree[parent].first_child;
         while let Some(id) = next {

@@ -1959,7 +1959,8 @@ which Prettier formats as a binding (`[x]` is `a+b`, `a + b` after Prettier). Th
 The children lay out by the print width, as an element's do in HTML, Vue and Angular: a line break at their edges or in a text is whitespace like any other,
 an inline element moves to the next line whole where the text before it fills the line (`Wrong email?⏎<Link …>`),
 and the whitespace at an element's edges goes, which Svelte trims (`clean_nodes`), but in `pre`, `textarea` and `<svelte:head>`'s `title`
-and under `<svelte:options preserveWhitespace />` or `htmlWhitespaceSensitivity: "strict"`, where it stays as written (`DialectRules::fragment_edges_trimmed`).
+and under `<svelte:options preserveWhitespace />`, where the compiler keeps it, or `htmlWhitespaceSensitivity: "strict"`, which reads it as kept (`DialectRules::fragment_edges_trimmed`),
+and it renders as in HTML: by the element's display under `"css"`, as an inline element's under `"strict"`.
 `prettier-plugin-svelte` keeps the author's line breaks at a content's edges only where it holds more than one node:
 `<div>⏎  Item {item}⏎</div>` keeps them and `<div>⏎  Item⏎</div>` goes on one line, which Svelte renders the same.
 It keeps the whitespace there too, and fills a text past the print width after a `{}` (`…{$organization.name} organization have been paused.` at 85 columns of 80).
@@ -2500,7 +2501,10 @@ An element's tags lay out as Prettier lays them out in HTML, Vue and Angular:
 a start tag that breaks puts each attribute on its own line, and an empty element's end tag on its own line after them (`<span⏎  class="a"⏎></span>`),
 right after a `>` on the attributes' last line under `bracketSameLine`;
 a whitespace-only `<script>` / `<style>` body prints empty, a `<textarea>` / `<pre>` body starting on its own line after the line HTML drops there:
-the HTML parser drops it from static content, and Svelte's compiler from dynamic content too (`<textarea>⏎{v}</textarea>` sets `${v}`, `⏎⏎` keeps one).
+the HTML parser drops it from static content, and Svelte's compiler from a `<textarea>`'s dynamic content too (`<textarea>⏎{v}</textarea>` sets `${v}`, `⏎⏎` keeps one)
+and from a `<pre>`'s where the line break is all the text before the first node (`<pre>⏎{v}`).
+In a `<pre>` whose first text a `{}` joins, Svelte's compiler keeps it in the text's value (`<pre>⏎a {v}</pre>` sets `⏎a ${v}`),
+so there it prints as written and none is added (`tests/fixtures/svelte/pre-leading-line-break.svelte`).
 `prettier-plugin-svelte` keeps the attributes on the tag name's line when it breaks only before the `>` (`<span class="a" aria-hidden="true"⏎></span>`),
 keeps a line break in a whitespace-only body, glues a `<textarea>`'s body to the start tag, borrowing the end tag's `>`
 (`<pre>` / `<textarea>` keep hugging as before, where sveltejs/prettier-plugin-svelte#554 freed every other element's edges),
