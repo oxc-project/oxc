@@ -17,12 +17,11 @@ const { fromCharCode } = String,
 for (let i = 0; i <= 64; i++) stringDecodeArrays[i] = Array(i).fill(0);
 
 export const deserialize = (buffer, sourceText, sourceStartPos, sourceByteLen) =>
-  deserializeWith(buffer, sourceText, sourceStartPos, sourceByteLen, deserializeRawTransferData);
-
-export const resetBuffer = () => {
-  // Clear buffer and source text strings to allow them to be garbage collected
-  uint8 = int32 = float64 = sourceText = sourceTextLatin = void 0;
-};
+    deserializeWith(buffer, sourceText, sourceStartPos, sourceByteLen, deserializeRawTransferData),
+  resetBuffer = () => {
+    // Clear buffer and source text strings to allow them to be garbage collected
+    uint8 = int32 = float64 = sourceText = sourceTextLatin = void 0;
+  };
 
 const deserializeWith = (
     buffer,
