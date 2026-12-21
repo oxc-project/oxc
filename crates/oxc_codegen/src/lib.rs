@@ -134,6 +134,8 @@ pub struct Codegen<'a> {
 
     // states
     prev_op_end: usize,
+    /// A semicolon after an inline comment keeps it attached to the statement before `}`.
+    inline_comment_end: usize,
     /// Output position after a regex or escaped identifier that requires a separating space
     /// before a following identifier, even if its last byte is not an identifier character.
     need_space_before_identifier: usize,
@@ -229,6 +231,7 @@ impl<'a> Codegen<'a> {
             class_stack: Stack::with_capacity(4),
             next_class_id: ClassId::from_usize(0),
             prev_op_end: 0,
+            inline_comment_end: 0,
             need_space_before_identifier: 0,
             prev_op: None,
             start_of_stmt: 0,
@@ -855,10 +858,11 @@ impl<'a> Codegen<'a> {
 
     #[inline]
     fn print_semicolon_after_statement(&mut self) {
-        if self.options.minify {
+        if self.options.minify && self.inline_comment_end != self.code_len() {
             self.needs_semicolon = true;
         } else {
-            self.print_str(";\n");
+            self.print_semicolon();
+            self.print_soft_newline();
         }
     }
 
