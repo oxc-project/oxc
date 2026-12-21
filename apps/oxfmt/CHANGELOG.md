@@ -12,6 +12,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0).
 
 ### 🐛 Bug Fixes
 
+- 910aa93 build: Target baseline x86-64 on Linux by upgrading cc to 1.15.0 (#31845) (Cameron)
 - 0d3ba58 formatter_htmlish,oxfmt: Parse embedded JS as an ES module where its reader runs it as one (#31794) (Yuji Sugiura)
 - 9d78176 formatter_htmlish,formatter: Lay out markup in an Astro `{}` in parens as JSX's in every `compressHTML` mode (#31787) (Yuji Sugiura)
 - adbd1e3 formatter_htmlish,formatter: Follow `jsxSingleQuote` for the attributes htmlish writes in an Astro `jsx` template (#31608) (Yuji Sugiura)

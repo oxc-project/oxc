@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0).
 
 ### 💥 BREAKING CHANGES
 
+- 4c3aa93 parser: [**BREAKING**] Skip module records by default (#31819) (Dunqing)
 - 2a29148 syntax: [**BREAKING**] Replace PHF sets with `matches!` for reserved keywords and global objects (#31514) (Cameron)
 
 ### 🚀 Features
@@ -21,6 +22,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0).
 
 ### ⚡ Performance
 
+- ead609a linter/eslint/no-unused-vars: Skip ancestor walks for variables with no writes (#31842) (Cameron)
+- 900e687 linter: Replace no-op `JsonSchema` shim with inlined derives from oxc-schemars 0.9.3 (#31817) (Boshen)
+- 229173f linter/eslint/no-obj-calls: Skip files without candidate globals (#31821) (Cameron)
 - 7e4e4d9 linter/oxc: Skip `matchAll` and `replaceAll` checks in files without regex candidates (#31811) (Cameron)
 - ee0c372 linter: Skip compiling `JsonSchema` derives unless `ruledocs` (#31799) (Boshen)
 - a9bf029 linter: Stop compiling rule docs and config schemas in normal builds (#31796) (Boshen)
