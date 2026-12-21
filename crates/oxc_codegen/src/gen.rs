@@ -2732,6 +2732,13 @@ impl Gen for Class<'_> {
                 p.print_list(&self.implements, ctx);
             }
             p.print_soft_space();
+            if p.has_comment(self.body.node_id())
+                && (self.type_parameters.is_some()
+                    || self.heritage.as_ref().is_some_and(|h| h.type_arguments.is_some())
+                    || !self.implements.is_empty())
+            {
+                p.print_ts_leading_comments(self.body.node_id());
+            }
             p.enter_class();
             self.body.print(p, ctx);
             p.needs_semicolon = false;
@@ -3392,15 +3399,18 @@ impl Gen for Decorator<'_> {
 
 impl Gen for TSClassImplements<'_> {
     fn r#gen(&self, p: &mut Codegen, ctx: Context) {
+        p.print_ts_leading_comments(self.node_id());
         self.expression.print(p, ctx);
         if let Some(type_parameters) = self.type_arguments.as_ref() {
             type_parameters.print(p, ctx);
         }
+        p.print_ts_trailing_comments(self.node_id());
     }
 }
 
 impl Gen for TSTypeParameterDeclaration<'_> {
     fn r#gen(&self, p: &mut Codegen, ctx: Context) {
+        p.print_ts_comments_before_punctuation(self.node_id());
         let is_multi_line = self.params.len() >= 2;
         p.print_ascii_byte(b'<');
         if is_multi_line {
@@ -3428,20 +3438,13 @@ impl Gen for TSTypeParameterDeclaration<'_> {
             p.print_ascii_byte(b',');
         }
         p.print_ascii_byte(b'>');
+        p.print_ts_trailing_comments(self.node_id());
     }
 }
 
 impl Codegen<'_> {
     fn print_type_annotation(&mut self, annotation: &TSTypeAnnotation<'_>, ctx: Context) {
-        let id = annotation.node_id();
-        if self.has_comment(id) {
-            self.print_soft_space_before_comments(id);
-            self.print_leading_comments(id);
-            self.clear_pending_indent_space();
-            if self.last_byte() == Some(b'\n') {
-                self.print_indent();
-            }
-        }
+        self.print_ts_comments_before_punctuation(annotation.node_id());
         self.print_colon();
         self.print_soft_space();
         annotation.print(self, ctx);
@@ -3508,6 +3511,7 @@ impl Gen for TSType<'_> {
             Self::JSDocNonNullableType(ty) => ty.print(p, ctx),
             Self::JSDocUnknownType(_ty) => p.print_str("unknown"),
         }
+        p.print_ts_trailing_comments(self.node_id());
     }
 }
 
@@ -3734,6 +3738,7 @@ impl Gen for TSInferType<'_> {
     fn r#gen(&self, p: &mut Codegen, ctx: Context) {
         p.print_str("infer ");
         let type_parameter = &self.type_parameter;
+        p.print_ts_leading_comments(type_parameter.node_id());
         type_parameter.name.print(p, ctx);
         if let Some(constraint) = &type_parameter.constraint {
             p.print_str(" extends");
@@ -3747,6 +3752,7 @@ impl Gen for TSInferType<'_> {
             }
             p.wrap(wrap, |p| constraint.print(p, ctx));
         }
+        p.print_ts_trailing_comments(type_parameter.node_id());
     }
 }
 
@@ -3776,6 +3782,7 @@ impl Gen for TSMappedType<'_> {
         }
         p.print_ascii_byte(b'[');
         self.key.print(p, ctx);
+        p.print_ts_trailing_comments(self.key.node_id());
         p.print_str(" in ");
         p.wrap(self.name_type.is_some() && ends_with_asserts_reference(&self.constraint), |p| {
             self.constraint.print(p, ctx);
@@ -3844,6 +3851,7 @@ impl Gen for TSTypePredicate<'_> {
                 p.print_str("this");
             }
         }
+        p.print_ts_trailing_comments(self.parameter_name.node_id());
         if let Some(type_annotation) = &self.type_annotation {
             p.print_str(" is");
             let id = type_annotation.node_id();
@@ -3929,6 +3937,7 @@ impl Gen for TSTypeLiteral<'_> {
 
 impl Gen for TSTypeName<'_> {
     fn r#gen(&self, p: &mut Codegen, ctx: Context) {
+        p.print_ts_leading_comments(self.node_id());
         match self {
             Self::IdentifierReference(ident) => {
                 ident.print(p, ctx);
@@ -3942,6 +3951,7 @@ impl Gen for TSTypeName<'_> {
                 e.print(p, ctx);
             }
         }
+        p.print_ts_trailing_comments(self.node_id());
     }
 }
 
@@ -3960,6 +3970,7 @@ impl Gen for TSLiteral<'_> {
 
 impl Gen for TSTypeParameter<'_> {
     fn r#gen(&self, p: &mut Codegen, ctx: Context) {
+        p.print_ts_leading_comments(self.node_id());
         if self.r#const {
             p.print_str("const ");
         }
@@ -3970,6 +3981,7 @@ impl Gen for TSTypeParameter<'_> {
             p.print_str("out ");
         }
         self.name.print(p, ctx);
+        p.print_ts_trailing_comments(self.name.node_id());
         if let Some(constraint) = &self.constraint {
             p.print_str(" extends");
             if type_starts_with_non_identifier(constraint) {
@@ -3985,6 +3997,7 @@ impl Gen for TSTypeParameter<'_> {
             p.print_soft_space();
             default.print(p, ctx);
         }
+        p.print_ts_trailing_comments(self.node_id());
     }
 }
 
@@ -4009,10 +4022,12 @@ impl Gen for TSFunctionType<'_> {
 
 impl Gen for TSThisParameter<'_> {
     fn r#gen(&self, p: &mut Codegen, ctx: Context) {
+        p.print_ts_leading_comments(self.node_id());
         p.print_str("this");
         if let Some(type_annotation) = &self.type_annotation {
             p.print_type_annotation(type_annotation, ctx);
         }
+        p.print_ts_trailing_comments(self.node_id());
     }
 }
 
@@ -4119,12 +4134,15 @@ impl Gen for TSTypeQueryExprName<'_> {
 impl Gen for TSImportType<'_> {
     fn r#gen(&self, p: &mut Codegen, ctx: Context) {
         p.print_str("import(");
+        p.print_ts_leading_comments(self.source.node_id());
         p.print_string_literal(&self.source, false);
+        p.print_ts_trailing_comments(self.source.node_id());
         if let Some(options) = &self.options {
             p.print_str(", ");
             options.print_expr(p, Precedence::Lowest, ctx);
         }
         p.print_ascii_byte(b')');
+        p.print_ts_comments_after_token(self.node_id(), Slot::Dangling);
         if let Some(qualifier) = &self.qualifier {
             p.print_ascii_byte(b'.');
             qualifier.print(p, ctx);
@@ -4137,6 +4155,7 @@ impl Gen for TSImportType<'_> {
 
 impl Gen for TSImportTypeQualifier<'_> {
     fn r#gen(&self, p: &mut Codegen, ctx: Context) {
+        p.print_ts_leading_comments(self.node_id());
         match self {
             TSImportTypeQualifier::Identifier(ident) => {
                 p.print_name(ident.name.as_str());
@@ -4145,6 +4164,7 @@ impl Gen for TSImportTypeQualifier<'_> {
                 qualified.print(p, ctx);
             }
         }
+        p.print_ts_trailing_comments(self.node_id());
     }
 }
 
@@ -4152,15 +4172,19 @@ impl Gen for TSImportTypeQualifiedName<'_> {
     fn r#gen(&self, p: &mut Codegen, ctx: Context) {
         self.left.print(p, ctx);
         p.print_ascii_byte(b'.');
+        p.print_ts_leading_comments(self.right.node_id());
         p.print_name(self.right.name.as_str());
+        p.print_ts_trailing_comments(self.right.node_id());
     }
 }
 
 impl Gen for TSTypeParameterInstantiation<'_> {
     fn r#gen(&self, p: &mut Codegen, ctx: Context) {
+        p.print_ts_comments_before_punctuation(self.node_id());
         p.print_ascii_byte(b'<');
         p.print_list(&self.params, ctx);
         p.print_ascii_byte(b'>');
+        p.print_ts_trailing_comments(self.node_id());
     }
 }
 
@@ -4185,14 +4209,18 @@ impl Gen for TSTupleElement<'_> {
         match self {
             match_ts_type!(TSTupleElement) => self.to_ts_type().print(p, ctx),
             TSTupleElement::TSOptionalType(ts_type) => {
+                p.print_ts_leading_comments(ts_type.node_id());
                 p.wrap(parenthesize_check_type_of_postfix_type(&ts_type.type_annotation), |p| {
                     ts_type.type_annotation.print(p, ctx);
                 });
                 p.print_ascii_byte(b'?');
+                p.print_ts_trailing_comments(ts_type.node_id());
             }
             TSTupleElement::TSRestType(ts_type) => {
+                p.print_ts_leading_comments(ts_type.node_id());
                 p.print_str("...");
                 ts_type.type_annotation.print(p, ctx);
+                p.print_ts_trailing_comments(ts_type.node_id());
             }
         }
     }
@@ -4201,6 +4229,7 @@ impl Gen for TSTupleElement<'_> {
 impl Gen for TSNamedTupleMember<'_> {
     fn r#gen(&self, p: &mut Codegen, ctx: Context) {
         self.label.print(p, ctx);
+        p.print_ts_trailing_comments(self.label.node_id());
         if self.optional {
             p.print_ascii_byte(b'?');
         }
@@ -4383,6 +4412,7 @@ impl Gen for TSInterfaceDeclaration<'_> {
             p.print_list(&self.extends, ctx);
         }
         p.print_soft_space();
+        p.print_ts_leading_comments(self.body.node_id());
         p.print_curly_braces(self.body.span, self.body.body.is_empty(), |p| {
             for item in &self.body.body {
                 p.print_leading_comments(item.node_id());
@@ -4397,10 +4427,12 @@ impl Gen for TSInterfaceDeclaration<'_> {
 
 impl Gen for TSInterfaceHeritage<'_> {
     fn r#gen(&self, p: &mut Codegen, ctx: Context) {
+        p.print_ts_leading_comments(self.node_id());
         self.type_name.print(p, ctx);
         if let Some(type_parameters) = &self.type_arguments {
             type_parameters.print(p, ctx);
         }
+        p.print_ts_trailing_comments(self.node_id());
     }
 }
 

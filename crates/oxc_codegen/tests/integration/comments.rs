@@ -69,6 +69,19 @@ fn typescript_type_annotation_comments() {
 }
 
 #[test]
+fn typescript_inline_type_comments() {
+    test_same(
+        "interface I</* p */ T,> {\n\t/* member */ f(x: Box</* arg */ T /* end */>): T /* result */;\n}\n",
+    );
+    test_same("class C implements /* a */ A {}\n");
+    test("class C extends B<T> /* end */\n{}", "class C extends B<T> /* end */ {}\n");
+    test_idempotency("class C extends B<T> /* end */\n{}");
+    test_idempotency("class C implements I /* end */\n{}");
+    test_idempotency("interface I extends Base /* end */\n{}");
+    test_same("foo\n// type argument\n<T>(a);\n");
+}
+
+#[test]
 fn only_drop_comments_on_removed_nodes() {
     use oxc_allocator::Allocator;
     use oxc_codegen::Codegen;

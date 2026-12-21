@@ -238,6 +238,40 @@ impl Codegen<'_> {
     }
 
     #[inline]
+    pub(crate) fn print_ts_leading_comments(&mut self, id: NodeId) {
+        if !self.options.minify
+            && let Some(comments) = self.take_comments(id, Slot::Leading)
+        {
+            self.print_comments_anchored_to_self(&comments);
+        }
+    }
+
+    pub(crate) fn print_ts_comments_before_punctuation(&mut self, id: NodeId) {
+        if self.has_comment(id) {
+            self.print_soft_space_before_comments(id);
+            self.print_leading_comments(id);
+            self.clear_pending_indent_space();
+            if self.last_byte() == Some(b'\n') {
+                self.print_indent();
+            }
+        }
+    }
+
+    #[inline]
+    pub(crate) fn print_ts_comments_after_token(&mut self, id: NodeId, slot: Slot) {
+        if !self.options.minify
+            && let Some(comments) = self.take_comments(id, slot)
+        {
+            self.print_after_token(&comments);
+        }
+    }
+
+    #[inline]
+    pub(crate) fn print_ts_trailing_comments(&mut self, id: NodeId) {
+        self.print_ts_comments_after_token(id, Slot::Trailing);
+    }
+
+    #[inline]
     pub(crate) fn print_no_inline_annotation(&mut self, start: u32) {
         let Some(comment) = self.no_inline_comments.remove(&start) else { return };
         self.separate_comment_from_division();
