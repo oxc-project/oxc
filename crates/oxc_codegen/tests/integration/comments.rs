@@ -43,6 +43,8 @@ fn test_comments_preserved_once_and_idempotent() {
         "const x = (/* inner */ a /* left */ + // right\nb) /* outer */;",
         "obj /* receiver */ ?.method(/* empty */); // trailing",
         "type T = Box</* arg */ A | /* union */ B /* end */>;",
+        "const n /* count */: number /* units */ = 1;",
+        "type Guard = (x /* input */: unknown) /* check */ => x is /* narrowed */ string;",
         "const x = value /* before */ as /* type */ T satisfies /* constraint */ U;",
         "const el = <Box /* attr */ id={/* value */ x}>{/* child */}</Box>;",
     ] {
@@ -55,6 +57,15 @@ fn test_comments_preserved_once_and_idempotent() {
     }
     test("function f(){return (// c\nx);}", "function f() {\n\treturn (\n\t// c\n\tx);\n}\n");
     test("export /* keep */ default 1; // trailing", "/* keep */ export default 1;\n// trailing\n");
+}
+
+#[test]
+fn typescript_type_annotation_comments() {
+    test_same("const n /* count */: number /* units */ = 1;\n");
+    test_same("type Guard = (x /* input */: unknown) /* check */ => x is /* narrowed */ string;\n");
+    test_same("type Ctor = new () /* result */ => C;\n");
+    test_same("function f(x\n// input\n: number) /* result */: void {}\n");
+    test_same("interface I {\n\t[key /* key */: string] /* value */: number /* units */;\n}\n");
 }
 
 #[test]
