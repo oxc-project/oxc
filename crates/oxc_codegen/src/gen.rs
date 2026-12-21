@@ -215,7 +215,7 @@ impl Gen for ExpressionStatement<'_> {
         }
         if !p.comments.is_empty() {
             p.print_inline_trailing_comments(self.expression.node_id());
-            p.print_inline_comments(self.node_id(), Slot::Dangling);
+            p.print_inline_dangling_comments(self.node_id());
         }
         p.print_semicolon_after_statement();
     }
@@ -609,7 +609,7 @@ impl Gen for SwitchCase<'_> {
             }
             None => p.print_str("default"),
         }
-        p.print_inline_comments(self.node_id(), Slot::Dangling);
+        p.print_inline_dangling_comments(self.node_id());
         p.print_colon();
 
         if let [stmt] = self.consequent.as_slice() {
@@ -642,7 +642,7 @@ impl Gen for ReturnStatement<'_> {
             p.print_soft_space();
             p.print_restricted_argument(arg, Precedence::Lowest, Context::empty());
         }
-        p.print_inline_comments(self.node_id(), Slot::Dangling);
+        p.print_inline_dangling_comments(self.node_id());
         p.print_semicolon_after_statement();
     }
 }
@@ -694,7 +694,7 @@ impl Gen for CatchClause<'_> {
         p.print_soft_space_after_comments();
         p.print_inline_leading_comments(self.node_id());
         p.print_str("catch");
-        p.print_inline_comments(self.node_id(), Slot::Dangling);
+        p.print_inline_dangling_comments(self.node_id());
         if let Some(param) = &self.param {
             p.print_soft_space_after_comments();
             p.print_ascii_byte(b'(');
@@ -719,7 +719,7 @@ impl Gen for ThrowStatement<'_> {
         p.print_str("throw");
         p.print_soft_space();
         p.print_restricted_argument(&self.argument, Precedence::Lowest, Context::empty());
-        p.print_inline_comments(self.node_id(), Slot::Dangling);
+        p.print_inline_dangling_comments(self.node_id());
         p.print_semicolon_after_statement();
     }
 }
@@ -821,7 +821,7 @@ impl Gen for Function<'_> {
             }
             p.print_str("function");
             if self.generator {
-                p.print_inline_comments(self.node_id(), Slot::Dangling);
+                p.print_inline_dangling_comments(self.node_id());
                 p.print_ascii_byte(b'*');
                 p.print_soft_space();
             }
@@ -1989,7 +1989,7 @@ impl Gen for ArrayExpression<'_> {
                     p.print_comma();
                 }
 
-                p.print_inline_comments(self.node_id(), Slot::Dangling);
+                p.print_inline_dangling_comments(self.node_id());
                 p.print_soft_newline();
                 p.dedent();
                 p.print_indent();
@@ -2009,7 +2009,7 @@ impl Gen for ArrayExpression<'_> {
                 if matches!(item, ArrayExpressionElement::Elision(_)) {
                     p.print_comma();
                 }
-                p.print_inline_comments(self.node_id(), Slot::Dangling);
+                p.print_inline_dangling_comments(self.node_id());
             }
         }
 
@@ -2061,7 +2061,7 @@ impl GenExpr for ObjectExpression<'_> {
                 }
             }
             if len > 0 {
-                p.print_inline_comments(self.node_id(), Slot::Dangling);
+                p.print_inline_dangling_comments(self.node_id());
             }
             if is_multi_line {
                 p.print_soft_newline();
@@ -2319,7 +2319,7 @@ impl GenExpr for UpdateExpression<'_> {
             self.argument.print_expr(p, Precedence::Lowest, ctx);
             p.print_inline_trailing_comments(id);
             if !self.prefix {
-                p.print_inline_comments(self.node_id(), Slot::Dangling);
+                p.print_inline_dangling_comments(self.node_id());
             }
             p.print_ascii_byte(b')');
         };
@@ -2918,7 +2918,7 @@ fn print_postfix_operand(
         }
         expr.print_expr(p, if wrap { Precedence::Lowest } else { precedence }, ctx);
         p.print_inline_trailing_comments(expr.node_id());
-        p.print_inline_comments(id, Slot::Dangling);
+        p.print_inline_dangling_comments(id);
     });
 }
 
