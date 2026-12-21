@@ -105,7 +105,7 @@ See `crates/<crate_name>/examples/` for the underlying programs.
 - AST: Start with `oxc_ast`, use `oxc_ast_visit` for traversal
 - Linting rules: `crates/oxc_linter/src/rules/`
 - Parser: `crates/oxc_parser/src/lib.rs`, lexer in `src/lexer/`
-- Tests: Co-located with source, integration in `tests/`, uses `insta` for snapshots
+- Tests: Co-located with source, integration in `tests/`
 
 ### Conventions
 
@@ -121,7 +121,7 @@ Oxc uses multiple testing approaches tailored to each crate:
 
 - **Unit/Integration tests**: Standard Rust tests in `tests/` directories
 - **Conformance tests**: Against external suites (Test262, Babel, TypeScript)
-- **Snapshot tests**: Track failures and expected outputs using `insta`
+- **Snapshot tests**: Compare actual output with saved expectations
 
 ### Quick Test Commands
 
@@ -186,11 +186,7 @@ Use `rg --no-ignore` (or `-u`) when searching them.
 
 ### Snapshot Testing
 
-- Uses `insta` crate for snapshot testing
-- Snapshots track **failing** tests, not passing ones
-- Located in `tasks/coverage/snapshots/` and conformance directories
-- Update with `cargo insta review` after changes
-- Formats: `.snap` (counts), `.snap.md` (detailed failures)
+Follow the [Insta snapshot skill](.agents/skills/insta-snapshots/SKILL.md) to review and accept only intended changes. [Coverage](tasks/coverage/README.md) and [transform conformance](tasks/transform_conformance/README.md) write their reports directly. Review those changes in the Git diff.
 
 ### Where to Add Tests
 
