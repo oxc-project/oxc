@@ -88,8 +88,8 @@ x = (/* a */ y /* b */); z = (/* c */ y, w /* d */);
 === js ===
 (/* a */ (x) /* b */) /* c */ += /* d */ (y);
 ---
-/* a */ -> Dangling AssignmentExpression `(/* a */ (x) /* b */) /* c */ += /* d */ (y)`
-/* b */ -> Dangling AssignmentExpression `(/* a */ (x) /* b */) /* c */ += /* d */ (y)`
+/* a */ -> Leading IdentifierReference `x`
+/* b */ -> Trailing IdentifierReference `x`
 /* c */ -> Trailing IdentifierReference `x`
 /* d */ -> Leading ParenthesizedExpression `(y)`
 

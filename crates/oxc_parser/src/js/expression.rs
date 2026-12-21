@@ -2029,9 +2029,8 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             self.error(diagnostics::assignment_is_not_simple(lhs.span()));
         }
         let left = AssignmentTarget::cover(lhs, self);
-        // Cover grammar drops the parentheses in `(x) /* comment */ = y`.
-        if left_parenthesized_span.is_some() && self.cur_token().follows_comment() {
-            self.attach_trailing_comments_before_token(left.node_id());
+        if left_parenthesized_span.is_some() && self.lexer.trivia_builder.unassigned_comments != 0 {
+            self.attach_parenthesized_target_comments(start, &left);
         }
         self.bump_any();
         let right =
