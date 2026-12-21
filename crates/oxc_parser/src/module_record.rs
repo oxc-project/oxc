@@ -196,12 +196,6 @@ impl<'a> ModuleRecordBuilder<'a> {
         errors
     }
 
-    fn add_default_export_span(&mut self, span: Span) {
-        self.default_export_spans
-            .get_or_insert_with(|| ArenaVec::new_in(&self.allocator))
-            .push(span);
-    }
-
     fn add_module_request(&mut self, name: Str<'a>, requested_module: RequestedModule) {
         self.module_record
             .requested_modules
@@ -381,9 +375,6 @@ impl<'a> ModuleRecordBuilder<'a> {
         }
         // Module records still require UTF-8 module specifiers. Keep other values in the AST only.
         let Some(source) = decl.source.value.as_str() else {
-            if exported.as_ref().is_some_and(|exported| exported.name == "default") {
-                self.add_default_export_span(exported.unwrap().span);
-            }
             return;
         };
         let module_request = NameSpan::new(source.into(), decl.source.span);
@@ -513,11 +504,6 @@ impl<'a> ModuleRecordBuilder<'a> {
         }
         // Module records still require UTF-8 module specifiers. Keep other values in the AST only.
         let Some(source) = decl.source.value.as_str() else {
-            for specifier in &decl.specifiers {
-                if specifier.exported.name() == "default" {
-                    self.add_default_export_span(specifier.exported.span());
-                }
-            }
             return;
         };
         let module_request = NameSpan::new(source.into(), decl.source.span);
