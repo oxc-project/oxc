@@ -272,15 +272,23 @@ impl<'a> Tree<'a> {
 
     /// A node whose closing marker no neighbor prints, by its kind or its content's facts, so nothing breaks before it:
     /// an ICU expression's `}` ([`Self::is_icu`]), and an Astro expression's, which hugs its code as JSX's container does (`)}.`);
+    /// a Svelte `<script>` / `<style>`, whose end tag its parser reads only whole ([`DialectRules::whole_raw_text_end_tags`]);
     /// and a Svelte element whose content's end is free ([`DialectRules::fragment_edges_trimmed`]):
     /// a line break goes there, before its end tag, which prints whole (`here⏎</a>.`).
     pub fn lends_no_closing_end(&self, id: NodeId) -> bool {
         matches!(
             self.kind(id),
             NodeKind::AngularIcu(_) | NodeKind::AstroExpression(_) | NodeKind::SvelteTag(_)
-        ) || (self.rules.fragment_edges_trimmed
-            && self.element(id).is_some()
-            && self[id].last_child.is_some_and(|last| !self[last].trailing_sensitive))
+        ) || self.keeps_end_tag_whole(id)
+            || (self.rules.fragment_edges_trimmed
+                && self.element(id).is_some()
+                && self[id].last_child.is_some_and(|last| !self[last].trailing_sensitive))
+    }
+
+    /// A Svelte `<script>` / `<style>`, whose end tag its parser reads only whole (`DialectRules::whole_raw_text_end_tags`):
+    /// nothing prints its `>` but itself, and no line break goes in it.
+    pub fn keeps_end_tag_whole(&self, id: NodeId) -> bool {
+        self.rules.whole_raw_text_end_tags && self[id].script_like
     }
 
     /// A `display: none` element in a parent that renders: the whitespace on both its sides is one run

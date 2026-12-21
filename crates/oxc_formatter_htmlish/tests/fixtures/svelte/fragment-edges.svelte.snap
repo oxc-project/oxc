@@ -44,8 +44,8 @@ source: crates/oxc_formatter_htmlish/tests/fixtures/mod.rs
   </span>
 </p>
 <p>
-  <span
-    ><link rel="x" />some text long enough to need a break somewhere along the
+  <span>
+    <link rel="x" />some text long enough to need a break somewhere along the
     line here
   </span>
 </p>
