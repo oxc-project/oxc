@@ -1235,9 +1235,8 @@ impl<'a> Codegen<'a> {
                     self.wrap(wrap, |p| item.print(p, ctx));
                 }
                 if index + 1 < arguments.len() {
-                    self.print_comma();
-                }
-                if multiline {
+                    self.print_argument_separator(item.node_id());
+                } else if multiline {
                     self.print_trailing_comments(item.node_id());
                 }
             }
