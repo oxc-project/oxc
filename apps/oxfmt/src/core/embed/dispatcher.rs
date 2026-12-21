@@ -21,8 +21,8 @@ use oxc_formatter_css::{CssEmbeddedIn, CssFormatOptions, CssVariant};
 use oxc_formatter_graphql::GraphqlFormatOptions;
 use oxc_formatter_htmlish::{
     AstroExpressionPosition, CssInHtmlStyleAttribute, HtmlishEmbeddedIn, HtmlishFormatOptions,
-    HtmlishVariant, JsInAngularTemplate, JsInAstroExpression, JsInHtmlEventHandler, JsInSvelte,
-    JsInVueTemplate,
+    HtmlishVariant, JsAsModule, JsInAngularTemplate, JsInAstroExpression, JsInHtmlEventHandler,
+    JsInSvelte, JsInVueTemplate,
 };
 use oxc_formatter_json::{JsonFormatOptions, JsonVariant};
 use oxc_formatter_markdown::{MarkdownFormatOptions, XxxInMarkdownCodeBlock};
@@ -268,6 +268,16 @@ pub fn build_dispatcher(
             Route::Native(language) => {
                 Ok(format_native(&language, || match language {
                     NativeLanguage::Js(source_type) => {
+                        // A module for its reader, where the name's `Unambiguous` (`route_embedded`) reads a script with no `import` / `export`;
+                        // a name that says otherwise (`cjs`, `cts`) keeps its reading
+                        let source_type = source_type.with_module(
+                            source_type.is_unambiguous()
+                                && (request.parent_context_as::<JsAsModule>().is_some()
+                                    || request.parent_context_as::<JsInSvelte>().is_some()
+                                    || request
+                                        .parent_context_as::<JsInAstroExpression>()
+                                        .is_some()),
+                        );
                         let (root, embedded_in) = js_root_of(&request);
                         // A block's program may hold imports to sort
                         let options = if matches!(

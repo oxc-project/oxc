@@ -58,6 +58,10 @@ Angular's own syntax around them (comment, `;`, microsyntax, block parameters) p
 and the host tells JS what Angular reads of the code (`JsEmbeddedIn::template_expressions_only`, and `JsEmbeddedIn::pipes`:
 a pipe goes to JS as `(a) | new (~"name")((x))`, which JS prints as Angular writes it).
 The host translates either into JS's `JsRoot` and `JsEmbeddedIn`.
+JS parses as an ES module where its reader runs it as one, as a line break after `await` and `<!--` read otherwise in a classic script:
+a `<script>` `Tree::is_module_script` names (`JsAsModule`), Astro's frontmatter, and Svelte's and Astro's template code (`JsInSvelte`, `JsInAstroExpression`);
+a classic `<script>`, an `on*` value, Vue's and Angular's template code keep the name's reading (`Unambiguous`, a script but for an `import` / `export`).
+A module is strict, so `with`, a legacy octal and `yield` as a name fail to parse there, and print as written, as its reader rejects them.
 An attribute's value is laid out by its language, in the layout its marker names (JS's `JsRoot`, CSS's `CssEmbeddedIn`):
 this crate only quotes it (`write_quoted`: the `"` and a group; a `"` in the value is `&quot;`, by `dispatch_attribute_value`), and knows nothing of the language's syntax,
 but Angular's own (laid out around the pieces of JS in `src/print/angular/`).

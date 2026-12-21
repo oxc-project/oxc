@@ -20,7 +20,7 @@ pub use crate::{
         SvelteSortOrder, WhitespaceSensitivity,
     },
     print::{
-        AstroExpressionPosition, CssInHtmlStyleAttribute, JsInAngularTemplate, JsInAstroExpression,
-        JsInHtmlEventHandler, JsInSvelte, JsInVueTemplate,
+        AstroExpressionPosition, CssInHtmlStyleAttribute, JsAsModule, JsInAngularTemplate,
+        JsInAstroExpression, JsInHtmlEventHandler, JsInSvelte, JsInVueTemplate,
     },
 };

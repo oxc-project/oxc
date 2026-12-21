@@ -18,7 +18,8 @@ use oxc_allocator::{Allocator, ArenaVec, StringBuilder};
 use oxc_htmlish_parser::{
     Span,
     ast::{
-        AngularAttribute, AttributeKind, Element, ElementKind, Namespace, NodeId, NodeKind, Root,
+        AngularAttribute, Attribute, AttributeKind, Element, ElementKind, Namespace, NodeId,
+        NodeKind, Quote, Root,
     },
 };
 
@@ -427,6 +428,19 @@ impl<'a> Tree<'a> {
     /// The printed children, in order.
     pub fn children(&self, id: NodeId) -> impl Iterator<Item = NodeId> + '_ {
         std::iter::successors(self[id].first_child, move |&child| self[child].next)
+    }
+
+    /// The parse tree's ancestors of `id`, its parent first.
+    pub fn ancestors(&self, id: NodeId) -> impl Iterator<Item = NodeId> + '_ {
+        std::iter::successors(self.root[id].parent, |&p| self.root[p].parent)
+    }
+
+    /// `attribute`'s value where it is a string as written (`a="b"`, `a=b`), not Astro's expression (`a={b}`) or template literal, which the format cannot read.
+    pub fn static_value(&self, attribute: &Attribute<'_>) -> Option<&'a str> {
+        attribute
+            .value
+            .filter(|value| matches!(value.quote, Quote::None | Quote::Single | Quote::Double))
+            .map(|value| value.span.slice(self.source))
     }
 
     /// Where the content between the tags starts.

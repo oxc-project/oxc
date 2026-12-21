@@ -28,6 +28,22 @@ impl<'a> Tree<'a> {
             }
     }
 
+    /// The reader runs `<script>` element `id`'s body as an ES module: one of `type="module"`, a Vue SFC's (`@vue/compiler-sfc` parses it so),
+    /// a Svelte component's root one, and one Astro's compiler hoists; not a classic `<script>`, which a browser runs as a script,
+    /// nor one whose `type` is an expression (Astro's `type={module}`), which the format cannot read.
+    pub fn is_module_script(&self, id: NodeId) -> bool {
+        self.tag(id) == "script"
+            && (self.element(id).is_some_and(|el| {
+                el.attributes.iter().any(|attribute| {
+                    self.attribute_is(attribute.name.slice(self.source), "type")
+                        && self.static_value(attribute) == Some("module")
+                })
+            }) || self.is_sfc_block(id)
+                || self.is_svelte_root_block(id)
+                || (self.rules.template_expressions == crate::rules::TemplateExpressions::Astro
+                    && self.is_hoisted_script(id)))
+    }
+
     // Angular
     /// An Angular ICU expression: printed as written (DIVERGENCES.md#angular-i18n-content-as-written),
     /// nothing breaks in it, and it lends only its `{` (to text glued before it).
