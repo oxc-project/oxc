@@ -34,6 +34,13 @@ pub enum FunctionNode<'b, 'a> {
 }
 
 impl FunctionNode<'_, '_> {
+    pub fn is_async(&self) -> bool {
+        match self {
+            FunctionNode::Function(f) => f.r#async,
+            FunctionNode::Arrow(a) => a.r#async,
+        }
+    }
+
     /// The scope the function node creates (its semantic `scope_id` cell).
     pub fn scope_id(&self) -> Option<oxc_syntax::scope::ScopeId> {
         match self {
