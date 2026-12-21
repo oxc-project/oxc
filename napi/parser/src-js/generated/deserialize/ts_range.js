@@ -2975,7 +2975,7 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
     }
   },
   deserializeExportDeclaration = (pos) => {
-    var { int32 } = STATE,
+    var { int32, uint8 } = STATE,
       pos32 = pos >> 2,
       start,
       end,
@@ -2993,9 +2993,7 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
       declaration = deserializeDeclaration((pos + 16) | 0);
     node.declaration = declaration;
     node.exportKind =
-      declaration.declare === true
-      || declaration.type === "TSTypeAliasDeclaration"
-      || declaration.type === "TSInterfaceDeclaration"
+      uint8[(pos + 16) | 0] === 35 || uint8[(pos + 16) | 0] === 36 || declaration.declare === true
         ? "type"
         : "value";
     return node;

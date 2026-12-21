@@ -842,10 +842,21 @@ impl ESTree for ExportFromDeclarationWithClause<'_, '_> {
 }
 
 /// Serializer for the derived `exportKind` field of [`ExportDeclaration`].
+///
+/// `TSTypeAliasDeclaration`s and `TSInterfaceDeclaration`s are always type exports.
+/// Other declarations are type exports if they have `declare` modifier.
+///
+/// Raw transfer deserializer identifies `TSTypeAliasDeclaration`s and `TSInterfaceDeclaration`s
+/// by `Declaration`'s discriminant, rather than reading `type` of the node,
+/// because reading a property of objects of many different shapes is slow.
+/// `TSImportEqualsDeclaration` has no `declare` field, so its `declare` is `undefined`.
+///
+/// The deserializer has no preamble (variables or comments), because the field is only in TS AST,
+/// and the preamble would be included in the JS deserializer too.
 #[ast_meta]
 #[estree(
     ts_type = "ImportOrExportKind",
-    raw_deser = "(THIS.declaration.declare === true || THIS.declaration.type === 'TSTypeAliasDeclaration' || THIS.declaration.type === 'TSInterfaceDeclaration') ? 'type' : 'value'"
+    raw_deser = "(DESER[u8](POS_OFFSET.declaration) === DISCRIMINANT<Declaration>(TSTypeAliasDeclaration) || DESER[u8](POS_OFFSET.declaration) === DISCRIMINANT<Declaration>(TSInterfaceDeclaration) || THIS.declaration.declare === true) ? 'type' : 'value'"
 )]
 #[ts]
 pub struct ExportDeclarationExportKind<'a, 'b>(pub &'b ExportDeclaration<'a>);
