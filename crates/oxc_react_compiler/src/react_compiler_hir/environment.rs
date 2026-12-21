@@ -324,12 +324,6 @@ pub struct Environment<'a> {
     // and moved back out to `ProgramContext` after compiling the function.
     uid_table: Option<UidTable>,
     fallback_uid_known_names: Option<IdentHashSet<'a>>,
-
-    // Aggregated HIR feature bitflags across the top-level and all nested functions.
-    pub all_fn_features: HirFeatures,
-    pub nested_fn_features: HirFeatures,
-    // Set during `analyse_functions` if any nested function has a direct Mutate / MutateTransitive effect.
-    pub has_mutable_nested_fn: bool,
 }
 
 /// High-water cap for retaining a per-worker scratch arena across functions.
@@ -506,9 +500,6 @@ impl<'a> Environment<'a> {
             ),
             uid_table: None,
             fallback_uid_known_names: None,
-            all_fn_features: HirFeatures::empty(),
-            nested_fn_features: HirFeatures::empty(),
-            has_mutable_nested_fn: false,
         }
     }
 

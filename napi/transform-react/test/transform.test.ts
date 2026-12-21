@@ -81,6 +81,39 @@ describe("compilation outcomes", () => {
 });
 
 describe("transformSync", () => {
+  it("reports a conditional hook when a constant key reveals the hook name", () => {
+    const source = `export function Button(props) {
+      const key = "useWidget";
+      if (props.active) props.ref.current[key]();
+      return <button />;
+    }`;
+    const result = transformSync("Button.jsx", source, {
+      reactCompiler: {
+        reportDiagnostics: true,
+        environment: { validateRefAccessDuringRender: false },
+      },
+    });
+    expect(result.errors.map(({ message }) => message)).toContainEqual(
+      expect.stringContaining("may not be called conditionally"),
+    );
+  });
+
+  it("keeps FBT params inside their parent when the tag names are constant-folded", () => {
+    const source = `export function Message({ user, count }) {
+      const Tag = "f" + "bt";
+      const Param = "fb" + "t:param";
+      return (
+        <Tag desc="items">
+          <Param name="user">{user}</Param> has <Param name="count">{count}</Param> items
+        </Tag>
+      );
+    }`;
+    const result = transformSync("Message.jsx", source, { jsx: "preserve" });
+    expect(result.errors).toEqual([]);
+    const message = result.code.match(/<fbt desc="items">(.*?)<\/fbt>/s)?.[1];
+    expect(message?.match(/<fbt:param\b/g)).toHaveLength(2);
+  });
+
   it("runs React Compiler before TypeScript and JSX transforms", () => {
     const result = transformSync("Component.tsx", fixture);
 
