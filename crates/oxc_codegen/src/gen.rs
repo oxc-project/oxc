@@ -4186,13 +4186,15 @@ fn ends_with_asserts_reference(ty: &TSType) -> bool {
 
 impl Gen for TSConditionalType<'_> {
     fn r#gen(&self, p: &mut Codegen, ctx: Context) {
+        // A line break before `extends` prevents the parser from recognizing a conditional type.
         p.wrap(
             matches!(
                 &self.check_type,
                 TSType::TSFunctionType(_)
                     | TSType::TSConstructorType(_)
                     | TSType::TSConditionalType(_)
-            ) || ends_with_asserts_reference(&self.check_type),
+            ) || ends_with_asserts_reference(&self.check_type)
+                || p.trailing_comment_breaks_line(self.check_type.node_id()),
             |p| {
                 self.check_type.print(p, ctx);
             },
@@ -4206,6 +4208,7 @@ impl Gen for TSConditionalType<'_> {
         } else {
             p.print_hard_space();
         }
+        p.print_dangling_operand_comments(self.node_id());
         p.wrap(extends_wrapped, |p| {
             self.extends_type.print(p, ctx);
         });
