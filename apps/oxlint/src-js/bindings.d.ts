@@ -127,6 +127,7 @@ export declare function lint(args: Array<string>, loadPlugin: JsLoadPluginCb, se
  * Source text must be written into somewhere towards end of the buffer.
  * - `source_start` is position of first byte of source text in buffer
  * - `source_len` is length of source text (in UTF-8 bytes)
+ * - `source_is_ascii` is `true` if source text is all ASCII, and `false` if it isn't.
  *
  * This function will parse the source, and write the AST into the buffer, starting at the end (before the source text).
  *
@@ -157,7 +158,7 @@ export declare function lint(args: Array<string>, loadPlugin: JsLoadPluginCb, se
  * Panics if source text is too long, `source_start` is not a multiple of `SOURCE_ALIGNMENT`
  * is before `MIN_CHUNK_START_OFFSET`, or AST takes more memory than is available in the buffer.
  */
-export declare function parseRawSync(filename: string, buffer: ArrayBuffer, sourceStart: number, sourceLen: number, options?: ParserOptions | undefined | null): void
+export declare function parseRawSync(filename: string, buffer: ArrayBuffer, sourceStart: number, sourceLen: number, sourceIsAscii: boolean, options?: ParserOptions | undefined | null): void
 
 export interface ParserOptions {
   /** Treat the source text as `js`, `jsx`, `ts`, `tsx` or `dts`. */

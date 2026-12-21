@@ -75,6 +75,7 @@ pub unsafe fn commit_buffer(
 /// Source text must be written into somewhere towards end of the buffer.
 /// - `source_start` is position of first byte of source text in buffer
 /// - `source_len` is length of source text (in UTF-8 bytes)
+/// - `source_is_ascii` is `true` if source text is all ASCII, and `false` if it isn't.
 ///
 /// This function will parse the source, and write the AST into the buffer, starting at the end (before the source text).
 ///
@@ -111,6 +112,7 @@ pub unsafe fn parse_raw_sync(
     #[napi(ts_arg_type = "ArrayBuffer")] buffer: RawTransferBuffer,
     source_start: u32,
     source_len: u32,
+    source_is_ascii: bool,
     options: Option<ParserOptions>,
 ) {
     // Create `Allocator` which uses the buffer's block.
@@ -124,10 +126,14 @@ pub unsafe fn parse_raw_sync(
     // SAFETY: Caller guarantees the other safety requirements of `parse_raw_impl`.
     // This function is called synchronously, so JS cannot access the buffer during this call,
     // and the buffer is kept alive by being an argument of this call.
-    unsafe { parse_raw_impl(&filename, &allocator, source_start, source_len, options) };
+    unsafe {
+        parse_raw_impl(&filename, &allocator, source_start, source_len, source_is_ascii, options);
+    }
 }
 
 /// Parse AST into buffer.
+///
+/// `source_is_ascii` must be `true` if source text is all ASCII, and `false` if it isn't.
 ///
 /// # SAFETY
 ///
@@ -156,6 +162,7 @@ unsafe fn parse_raw_impl(
     allocator: &Allocator,
     source_start: u32,
     source_len: u32,
+    source_is_ascii: bool,
     options: Option<ParserOptions>,
 ) {
     // Get source type
@@ -172,15 +179,21 @@ unsafe fn parse_raw_impl(
             source_start,
             source_len,
             source_type,
-            |source| parse_source(source, &options),
+            |source| parse_source(source, source_is_ascii, &options),
         );
     }
 }
 
 /// Parse source, and write AST into buffer.
 ///
+/// `source_is_ascii` must be `true` if source text is all ASCII, and `false` if it isn't.
+///
 /// Returns metadata, to be written into end of buffer.
-fn parse_source(source: Source<'_>, options: &ParserOptions) -> RawTransferMetadata {
+fn parse_source(
+    source: Source<'_>,
+    source_is_ascii: bool,
+    options: &ParserOptions,
+) -> RawTransferMetadata {
     let ignore_non_fatal_errors = options.ignore_non_fatal_errors.unwrap_or(false);
 
     let source_type = source.source_type();
@@ -240,17 +253,24 @@ fn parse_source(source: Source<'_>, options: &ParserOptions) -> RawTransferMetad
                 .insert(0, Comment::new(hashbang.span.start, hashbang.span.end, CommentKind::Line));
         }
 
-        // Create span converter.
+        // Create span converter, only if source text is not all ASCII.
+        // If it's all ASCII, UTF-8 and UTF-16 offsets are the same, so spans need no conversion.
+        // JS side tells us which, so we don't need to scan the source text to find out.
         // If source starts with BOM, create converter which ignores the BOM.
-        let span_converter = if has_bom {
+        // A BOM is not ASCII, so if there is one, `source_is_ascii` is `false`.
+        debug_assert_eq!(source_is_ascii, original_source_text.is_ascii());
+
+        let span_converter = if source_is_ascii {
+            None
+        } else if has_bom {
             #[expect(clippy::cast_possible_truncation)]
-            Utf8ToUtf16::new_with_offset(source_text, BOM_LEN as u32)
+            Some(Utf8ToUtf16::new_with_offset(source_text, BOM_LEN as u32))
         } else {
-            Utf8ToUtf16::new(source_text)
+            Some(Utf8ToUtf16::new(source_text))
         };
 
         // Convert token spans to UTF-16 and update token kinds
-        update_tokens_as_js(&mut tokens, program, &span_converter);
+        update_tokens_as_js(&mut tokens, program, span_converter.as_ref());
 
         // Get position of arena's cursor (bottom 32 bits of pointer).
         // The arena allocates downwards, so strings in source text which the converter copies,
@@ -264,12 +284,14 @@ fn parse_source(source: Source<'_>, options: &ParserOptions) -> RawTransferMetad
         // Convert AST spans to UTF-16.
         // Also copy strings in source text which contain non-ASCII characters into arena,
         // so all strings in source text are ASCII. JS-side deserializer relies on this.
-        span_converter.convert_program_for_raw_transfer(program, allocator);
+        if let Some(span_converter) = &span_converter {
+            span_converter.convert_program_for_raw_transfer(program, allocator);
+        }
 
         // Convert comment spans to UTF-16.
         // Also set the `content` field of each comment to `None` (0).
         // JS side uses this byte as a "deserialized" flag for tracking lazy deserialization.
-        if let Some(mut converter) = span_converter.converter() {
+        if let Some(mut converter) = span_converter.as_ref().and_then(Utf8ToUtf16::converter) {
             for comment in &mut program.comments {
                 converter.convert_span(&mut comment.span);
                 comment.content = CommentContent::None;

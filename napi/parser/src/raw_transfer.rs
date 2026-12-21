@@ -73,6 +73,8 @@ pub struct ParseRawTask {
     source_start: u32,
     /// Length of source text, in UTF-8 bytes.
     source_len: u32,
+    /// `true` if source text is all ASCII.
+    source_is_ascii: bool,
     /// Options. `None` if no options provided, or if `compute` has run.
     options: Option<ParserOptions>,
 }
@@ -105,7 +107,14 @@ impl Task for ParseRawTask {
         // It holds one of the block's ownerships, so the block is not freed while this function runs.
         // No references to data in the block exist (see above).
         unsafe {
-            parse_raw_impl(&filename, &allocator, self.source_start, self.source_len, &mut options);
+            parse_raw_impl(
+                &filename,
+                &allocator,
+                self.source_start,
+                self.source_len,
+                self.source_is_ascii,
+                &mut options,
+            );
         }
         Ok(())
     }
@@ -122,6 +131,8 @@ impl Task for ParseRawTask {
 ///
 /// Source text must be written into the buffer, starting at offset `source_start`,
 /// and its length (in UTF-8 bytes) provided as `source_len`.
+///
+/// `source_is_ascii` must be `true` if source text is all ASCII, and `false` if it isn't.
 ///
 /// This function will parse the source, and write the AST into the buffer, starting at the end.
 ///
@@ -157,6 +168,7 @@ pub fn parse_raw(
     buffer: RawTransferBuffer,
     source_start: u32,
     source_len: u32,
+    source_is_ascii: bool,
     options: Option<ParserOptions>,
 ) -> AsyncTask<ParseRawTask> {
     // Store `buffer` in the task. `buffer` holds one of the block's 2 ownerships, and the JS `ArrayBuffer`
@@ -166,13 +178,22 @@ pub fn parse_raw(
     // is garbage collected in the meantime.
     // `compute` converts `buffer` into an `Allocator`, so that work is done on the worker thread.
     let buffer = Some(buffer);
-    AsyncTask::new(ParseRawTask { filename, buffer, source_start, source_len, options })
+    AsyncTask::new(ParseRawTask {
+        filename,
+        buffer,
+        source_start,
+        source_len,
+        source_is_ascii,
+        options,
+    })
 }
 
 /// Parse AST into provided `ArrayBuffer`, synchronously on current thread.
 ///
 /// Source text must be written into the buffer, starting at offset `source_start`,
 /// and its length (in UTF-8 bytes) provided as `source_len`.
+///
+/// `source_is_ascii` must be `true` if source text is all ASCII, and `false` if it isn't.
 ///
 /// This function will parse the source, and write the AST into the buffer, starting at the end.
 ///
@@ -208,6 +229,7 @@ pub unsafe fn parse_raw_sync(
     buffer: RawTransferBuffer,
     source_start: u32,
     source_len: u32,
+    source_is_ascii: bool,
     mut options: Option<ParserOptions>,
 ) {
     // Create `Allocator` which uses the buffer's block.
@@ -221,10 +243,21 @@ pub unsafe fn parse_raw_sync(
     // SAFETY: Caller guarantees the other safety requirements of `parse_raw_impl`.
     // This function is called synchronously, so JS cannot access the buffer during this call,
     // and the buffer is kept alive by being an argument of this call.
-    unsafe { parse_raw_impl(&filename, &allocator, source_start, source_len, &mut options) };
+    unsafe {
+        parse_raw_impl(
+            &filename,
+            &allocator,
+            source_start,
+            source_len,
+            source_is_ascii,
+            &mut options,
+        );
+    }
 }
 
 /// Parse AST into buffer.
+///
+/// `source_is_ascii` must be `true` if source text is all ASCII, and `false` if it isn't.
 ///
 /// # SAFETY
 ///
@@ -250,6 +283,7 @@ unsafe fn parse_raw_impl(
     allocator: &Allocator,
     source_start: u32,
     source_len: u32,
+    source_is_ascii: bool,
     options: &mut Option<ParserOptions>,
 ) {
     let options = &*options.get_or_insert_default();
@@ -265,17 +299,20 @@ unsafe fn parse_raw_impl(
             source_start,
             source_len,
             source_type,
-            |source| parse_source(source, filename, options),
+            |source| parse_source(source, filename, source_is_ascii, options),
         );
     }
 }
 
 /// Parse source, and write AST into buffer.
 ///
+/// `source_is_ascii` must be `true` if source text is all ASCII, and `false` if it isn't.
+///
 /// Returns metadata, to be written into end of buffer.
 fn parse_source(
     source: Source<'_>,
     filename: &str,
+    source_is_ascii: bool,
     options: &ParserOptions,
 ) -> RawTransferMetadata {
     let is_ts = get_ast_type(source.source_type(), options) == AstType::TypeScript;
@@ -312,7 +349,12 @@ fn parse_source(
         ArenaVec::new_in(&allocator)
     };
 
-    let span_converter = Utf8ToUtf16::new(source_text);
+    // Create span converter, only if source text is not all ASCII.
+    // If it's all ASCII, UTF-8 and UTF-16 offsets are the same, so spans need no conversion.
+    // JS side tells us which, so we don't need to scan the source text to find out.
+    debug_assert_eq!(source_is_ascii, source_text.is_ascii());
+
+    let span_converter = if source_is_ascii { None } else { Some(Utf8ToUtf16::new(source_text)) };
 
     // Convert tokens.
     // `experimentalTokens` option is only honored when `tokens` Cargo feature is enabled.
@@ -320,7 +362,12 @@ fn parse_source(
     #[cfg(feature = "tokens")]
     let (tokens_offset, tokens_len) = if options.tokens == Some(true) {
         let mut tokens = ret.tokens;
-        update_tokens(&mut tokens, &program, &span_converter, ESTreeTokenOptions::new(is_ts));
+        update_tokens(
+            &mut tokens,
+            &program,
+            span_converter.as_ref(),
+            ESTreeTokenOptions::new(is_ts),
+        );
 
         let tokens_offset = tokens.as_ptr() as u32;
         #[expect(clippy::cast_possible_truncation)]
@@ -347,7 +394,9 @@ fn parse_source(
     // Convert spans to UTF-16.
     // Also copy strings in source text which contain non-ASCII characters to earlier in arena,
     // so all strings pointing into source text are ASCII. JS-side deserializer relies on this.
-    if let Some(mut converter) = span_converter.raw_transfer_converter(allocator) {
+    if let Some(span_converter) = &span_converter
+        && let Some(mut converter) = span_converter.raw_transfer_converter(allocator)
+    {
         converter.convert_program(&mut program);
 
         converter.reset();

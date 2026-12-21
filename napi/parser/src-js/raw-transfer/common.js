@@ -41,7 +41,19 @@ if (!rawTransferSupported()) {
  */
 export function parseSyncRawImpl(filename, sourceText, options, convert) {
   const { buffer, sourceStartPos, sourceByteLen } = prepareRaw(sourceText);
-  parseRawSyncBinding(filename, buffer.buffer, sourceStartPos, sourceByteLen, options);
+
+  // Source text is all ASCII if its length in UTF-8 bytes is equal to its length in UTF-16 units
+  const sourceIsAscii = sourceByteLen === sourceText.length;
+
+  parseRawSyncBinding(
+    filename,
+    buffer.buffer,
+    sourceStartPos,
+    sourceByteLen,
+    sourceIsAscii,
+    options,
+  );
+
   return convert(buffer, sourceText, sourceStartPos, sourceByteLen, options);
 }
 
@@ -126,7 +138,19 @@ export async function parseAsyncRawImpl(filename, sourceText, options, convert) 
   // `prepareRaw` takes `buffer` out of the buffer cache, so nothing else can access it until it's returned
   // to the cache (after `convert` has deserialized it, or when a lazy AST is disposed or garbage collected).
   const { buffer, sourceStartPos, sourceByteLen } = prepareRaw(sourceText);
-  await parseRawBinding(filename, buffer.buffer, sourceStartPos, sourceByteLen, options);
+
+  // Source text is all ASCII if its length in UTF-8 bytes is equal to its length in UTF-16 units
+  const sourceIsAscii = sourceByteLen === sourceText.length;
+
+  await parseRawBinding(
+    filename,
+    buffer.buffer,
+    sourceStartPos,
+    sourceByteLen,
+    sourceIsAscii,
+    options,
+  );
+
   const data = convert(buffer, sourceText, sourceStartPos, sourceByteLen, options);
 
   // Free the CPU core

@@ -789,7 +789,7 @@ impl Linter {
         // Convert token spans to UTF-16 and update token kinds
         #[expect(clippy::if_not_else, clippy::cast_possible_truncation)]
         let (tokens_offset, tokens_len) = if !tokens.is_empty() {
-            update_tokens_as_js(tokens, program, &span_converter);
+            update_tokens_as_js(tokens, program, Some(&span_converter));
             (tokens.as_ptr() as u32, tokens.len() as u32)
         } else {
             (0, 0)

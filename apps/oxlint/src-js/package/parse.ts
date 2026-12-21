@@ -84,8 +84,11 @@ export function parse(path: string, sourceText: string, options?: ParseOptions) 
   if (read !== sourceText.length) throw new Error("Failed to write source text into buffer");
   debugAssert(sourceByteLen <= maxSourceByteLen);
 
+  // Source text is all ASCII if its length in UTF-8 bytes is equal to its length in UTF-16 units
+  const sourceIsAscii = sourceByteLen === sourceText.length;
+
   // Parse into buffer
-  parseRawSync(path, buffer.buffer, sourceStartPos, sourceByteLen, options);
+  parseRawSync(path, buffer.buffer, sourceStartPos, sourceByteLen, sourceIsAscii, options);
 
   // Check parsing succeeded.
   // 0 is used as sentinel value to indicate parsing failed.

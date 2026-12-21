@@ -23,6 +23,8 @@ use estree_kind::ESTreeKind;
 /// Walk AST and convert all token kinds to `ESTreeKind` discriminants.
 /// Also convert token spans from UTF-8 byte offsets to UTF-16 offsets.
 ///
+/// `span_converter` can be `None` if source text is all ASCII, so spans need no conversion.
+///
 /// After this pass, each token's kind byte contains an `ESTreeKind` discriminant
 /// that JS can use directly to look up the ESTree token type string.
 ///
@@ -30,12 +32,12 @@ use estree_kind::ESTreeKind;
 pub fn update_tokens<O: ESTreeTokenConfig>(
     tokens: &mut [Token],
     program: &Program<'_>,
-    span_converter: &Utf8ToUtf16,
+    span_converter: Option<&Utf8ToUtf16>,
     options: O,
 ) {
     let mut visitor = Visitor::new(RawContext {
         tokens: tokens.iter_mut(),
-        span_converter: span_converter.converter(),
+        span_converter: span_converter.and_then(Utf8ToUtf16::converter),
         options,
         jsx_state: O::JSXState::default(),
     });
@@ -54,7 +56,7 @@ pub fn update_tokens<O: ESTreeTokenConfig>(
 pub fn update_tokens_as_js(
     tokens: &mut [Token],
     program: &Program<'_>,
-    span_converter: &Utf8ToUtf16,
+    span_converter: Option<&Utf8ToUtf16>,
 ) {
     update_tokens(tokens, program, span_converter, ESTreeTokenOptionsJS);
 }
