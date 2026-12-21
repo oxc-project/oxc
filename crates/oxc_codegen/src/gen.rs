@@ -1056,8 +1056,17 @@ impl Gen for WithClause<'_> {
 }
 
 impl Gen for ImportAttribute<'_> {
+    fn r#gen(&self, p: &mut Codegen, ctx: Context) {
+        self.key.print(p, ctx);
+        p.print_colon();
+        p.print_soft_space();
+        p.print_string_literal(&self.value, false);
+    }
+}
+
+impl Gen for ImportAttributeKey<'_> {
     fn r#gen(&self, p: &mut Codegen, _ctx: Context) {
-        match &self.key {
+        match self {
             ImportAttributeKey::Identifier(identifier) => {
                 p.print_name(identifier.name.as_str());
             }
@@ -1065,9 +1074,6 @@ impl Gen for ImportAttribute<'_> {
                 p.print_string_literal(literal, false);
             }
         }
-        p.print_colon();
-        p.print_soft_space();
-        p.print_string_literal(&self.value, false);
     }
 }
 
@@ -2252,7 +2258,11 @@ impl GenExpr for SimpleAssignmentTarget<'_> {
             Self::PrivateFieldExpression(expr) => expr.print_expr(p, precedence, ctx),
             Self::TSAsExpression(e) => e.print_expr(p, precedence, ctx),
             Self::TSSatisfiesExpression(e) => e.print_expr(p, precedence, ctx),
-            Self::TSNonNullExpression(e) => e.print_expr(p, precedence, ctx),
+            Self::TSNonNullExpression(e) => {
+                let wrap = precedence == Precedence::Postfix
+                    && p.ts_trailing_comment_breaks_line(e.node_id());
+                p.wrap(wrap, |p| e.print_expr(p, precedence, ctx));
+            }
             Self::TSTypeAssertion(e) => e.print_expr(p, precedence, ctx),
         }
     }
@@ -2584,12 +2594,26 @@ impl GenExpr for NewExpression<'_> {
     }
 }
 
+fn print_ts_postfix_operand(
+    expr: &Expression<'_>,
+    p: &mut Codegen,
+    precedence: Precedence,
+    ctx: Context,
+) {
+    // A line break before `as`, `satisfies`, `!` or type arguments changes how they parse.
+    let wrap = p.has_slot(Slot::Trailing)
+        && matches!(expr.without_parentheses(), Expression::TSNonNullExpression(assertion)
+            if p.ts_trailing_comment_breaks_line(assertion.node_id()));
+    p.wrap(wrap, |p| expr.print_expr(p, precedence, ctx));
+}
+
 impl GenExpr for TSAsExpression<'_> {
     fn gen_expr(&self, p: &mut Codegen, precedence: Precedence, ctx: Context) {
         let wrap = precedence >= Precedence::Compare;
 
         p.wrap(wrap, |p| {
-            self.expression.print_expr(p, Precedence::Exponentiation, ctx);
+            p.print_ts_leading_comments(self.node_id());
+            print_ts_postfix_operand(&self.expression, p, Precedence::Exponentiation, ctx);
             p.print_soft_space();
             p.print_space_before_identifier();
             p.print_str("as");
@@ -2602,6 +2626,7 @@ impl GenExpr for TSAsExpression<'_> {
             p.wrap(wrap_type, |p| {
                 self.type_annotation.print(p, ctx);
             });
+            p.print_ts_trailing_comments(self.node_id());
         });
     }
 }
@@ -2611,7 +2636,8 @@ impl GenExpr for TSSatisfiesExpression<'_> {
         let wrap = precedence >= Precedence::Compare;
 
         p.wrap(wrap, |p| {
-            self.expression.print_expr(p, Precedence::Exponentiation, ctx);
+            p.print_ts_leading_comments(self.node_id());
+            print_ts_postfix_operand(&self.expression, p, Precedence::Exponentiation, ctx);
             p.print_soft_space();
             p.print_space_before_identifier();
             p.print_str("satisfies");
@@ -2624,17 +2650,20 @@ impl GenExpr for TSSatisfiesExpression<'_> {
             p.wrap(wrap_type, |p| {
                 self.type_annotation.print(p, ctx);
             });
+            p.print_ts_trailing_comments(self.node_id());
         });
     }
 }
 
 impl GenExpr for TSNonNullExpression<'_> {
     fn gen_expr(&self, p: &mut Codegen, _precedence: Precedence, ctx: Context) {
-        self.expression.print_expr(p, Precedence::Postfix, ctx);
+        p.print_ts_leading_comments(self.node_id());
+        print_ts_postfix_operand(&self.expression, p, Precedence::Postfix, ctx);
         p.print_ascii_byte(b'!');
         // Remember the `!` so a following `=` doesn't retokenize as `!=`/`!==`.
         p.prev_op = Some(Operator::Unary(UnaryOperator::LogicalNot));
         p.prev_op_end = p.code().len();
+        p.print_ts_trailing_comments(self.node_id());
     }
 }
 
@@ -2644,9 +2673,11 @@ impl GenExpr for TSInstantiationExpression<'_> {
         // would stop `f<T>` from reparsing as an instantiation expression.
         let wrap = precedence > Precedence::Conditional;
         p.wrap(wrap, |p| {
+            p.print_ts_leading_comments(self.node_id());
             // Wrap a lower-precedence operand so `(a ?? b)<T>` isn't emitted as `a ?? b<T>`.
-            self.expression.print_expr(p, Precedence::Postfix, ctx);
+            print_ts_postfix_operand(&self.expression, p, Precedence::Postfix, ctx);
             self.type_arguments.print(p, ctx);
+            p.print_ts_trailing_comments(self.node_id());
         });
         if p.options.minify && !wrap {
             p.print_hard_space();
@@ -2657,6 +2688,7 @@ impl GenExpr for TSInstantiationExpression<'_> {
 impl GenExpr for TSTypeAssertion<'_> {
     fn gen_expr(&self, p: &mut Codegen, precedence: Precedence, ctx: Context) {
         p.wrap(precedence >= self.precedence(), |p| {
+            p.print_ts_leading_comments(self.node_id());
             // Avoid merging into `<<` when this assertion follows a `<` operator,
             // e.g. minified `a < <T>x` must not become `a<<T>x` (a shift token).
             if p.last_byte() == Some(b'<') {
@@ -2673,6 +2705,7 @@ impl GenExpr for TSTypeAssertion<'_> {
             // The operand is a `UnaryExpression`, so print it like a unary argument
             // (`<T>-x`, not `<T>(-x)`) while still wrapping looser operands.
             self.expression.print_expr(p, Precedence::Exponentiation, ctx);
+            p.print_ts_trailing_comments(self.node_id());
         });
     }
 }
@@ -3578,7 +3611,11 @@ impl Gen for TSArrayType<'_> {
         p.wrap(parenthesize_check_type_of_postfix_type(&self.element_type), |p| {
             self.element_type.print(p, ctx);
         });
-        p.print_str("[]");
+        p.print_ascii_byte(b'[');
+        if !p.options.minify {
+            p.print_dangling_comments(self.node_id());
+        }
+        p.print_ascii_byte(b']');
     }
 }
 
@@ -3586,6 +3623,9 @@ impl Gen for TSTupleType<'_> {
     fn r#gen(&self, p: &mut Codegen, ctx: Context) {
         p.print_ascii_byte(b'[');
         p.print_list(&self.element_types, ctx);
+        if !p.options.minify {
+            p.print_dangling_comments(self.node_id());
+        }
         p.print_ascii_byte(b']');
     }
 }
@@ -3827,18 +3867,25 @@ impl Gen for TSIndexedAccessType<'_> {
 
 impl Gen for TSMappedType<'_> {
     fn r#gen(&self, p: &mut Codegen, ctx: Context) {
+        // The mapped type owns comments around the brackets and after the final semicolon.
+        let comments =
+            if p.options.minify { None } else { p.take_comments(self.node_id(), Slot::Dangling) };
+        let comments = comments.as_deref().unwrap_or_default();
+        let (before_key, rest) =
+            comments.split_at(comments.partition_point(|c| c.span.end <= self.key.span.start));
         p.print_ascii_byte(b'{');
-        p.print_soft_space();
-        match self.readonly {
-            Some(TSMappedTypeModifierOperator::True) => p.print_str("readonly"),
-            Some(TSMappedTypeModifierOperator::Plus) => p.print_str("+readonly"),
-            Some(TSMappedTypeModifierOperator::Minus) => p.print_str("-readonly"),
-            None => {}
-        }
-        if self.readonly.is_some() {
+        if let Some(readonly) = self.readonly {
             p.print_soft_space();
+            p.print_str(match readonly {
+                TSMappedTypeModifierOperator::True => "readonly",
+                TSMappedTypeModifierOperator::Plus => "+readonly",
+                TSMappedTypeModifierOperator::Minus => "-readonly",
+            });
         }
+        p.print_after_token(before_key);
+        p.print_soft_space_after_comments();
         p.print_ascii_byte(b'[');
+        p.print_ts_leading_comments(self.key.node_id());
         self.key.print(p, ctx);
         p.print_ts_trailing_comments(self.key.node_id());
         p.print_str(" in ");
@@ -3857,11 +3904,25 @@ impl Gen for TSMappedType<'_> {
             None => {}
         }
         if let Some(type_annotation) = &self.type_annotation {
+            let (before_type, after_type) =
+                rest.split_at(rest.partition_point(|c| c.span.end <= type_annotation.span().start));
+            p.print_after_token(before_type);
             p.print_colon();
             p.print_soft_space();
             type_annotation.print(p, ctx);
+            if !after_type.is_empty() {
+                p.print_semicolon();
+                if after_type[0].preceded_by_newline() {
+                    p.print_standalone_comments(after_type);
+                    p.print_indent();
+                } else {
+                    p.print_after_token(after_type);
+                }
+            }
+        } else {
+            p.print_after_token(rest);
         }
-        p.print_soft_space();
+        p.print_soft_space_after_comments();
         p.print_ascii_byte(b'}');
     }
 }
@@ -3870,7 +3931,9 @@ impl Gen for TSQualifiedName<'_> {
     fn r#gen(&self, p: &mut Codegen, ctx: Context) {
         self.left.print(p, ctx);
         p.print_ascii_byte(b'.');
+        p.print_ts_leading_comments(self.right.node_id());
         self.right.print(p, ctx);
+        p.print_ts_trailing_comments(self.right.node_id());
     }
 }
 
@@ -3992,11 +4055,7 @@ impl Gen for TSTypeName<'_> {
             Self::IdentifierReference(ident) => {
                 ident.print(p, ctx);
             }
-            Self::QualifiedName(decl) => {
-                decl.left.print(p, ctx);
-                p.print_ascii_byte(b'.');
-                decl.right.print(p, ctx);
-            }
+            Self::QualifiedName(decl) => decl.print(p, ctx),
             Self::ThisExpression(e) => {
                 e.print(p, ctx);
             }
@@ -4196,7 +4255,9 @@ impl Gen for TSImportType<'_> {
         p.print_ts_trailing_comments(self.source.node_id());
         if let Some(options) = &self.options {
             p.print_str(", ");
+            p.print_ts_leading_comments(options.node_id());
             options.print_expr(p, Precedence::Lowest, ctx);
+            p.print_ts_trailing_comments(options.node_id());
         }
         p.print_ascii_byte(b')');
         p.print_ts_comments_after_token(self.node_id(), Slot::Dangling);
@@ -4349,7 +4410,12 @@ fn print_ts_module_attributes(attributes: &WithClause<'_>, p: &mut Codegen, ctx:
         for attribute in &attributes.with_entries {
             p.print_leading_comments(attribute.node_id());
             p.print_indent();
-            attribute.print(p, ctx);
+            attribute.key.print(p, ctx);
+            p.print_ts_trailing_comments(attribute.key.node_id());
+            p.print_colon();
+            p.print_ts_comments_after_token(attribute.value.node_id(), Slot::Leading);
+            p.print_soft_space_after_comments();
+            p.print_string_literal(&attribute.value, false);
             p.print_ts_trailing_comments(attribute.node_id());
             p.print_semicolon();
             p.print_soft_newline();
@@ -4364,6 +4430,7 @@ impl Gen for TSNamespaceDeclaration<'_> {
         }
         p.print_str(self.kind.as_str());
         p.print_space_before_identifier();
+        p.print_ts_leading_comments(self.id.node_id());
         self.id.print(p, ctx);
         p.print_ts_trailing_comments(self.id.node_id());
 
@@ -4372,11 +4439,13 @@ impl Gen for TSNamespaceDeclaration<'_> {
             match body {
                 TSNamespaceDeclarationBody::TSNamespaceDeclaration(namespace) => {
                     p.print_ascii_byte(b'.');
+                    p.print_ts_leading_comments(namespace.node_id());
                     namespace.id.print(p, ctx);
+                    p.print_ts_trailing_comments(namespace.id.node_id());
                     body = &namespace.body;
                 }
                 TSNamespaceDeclarationBody::TSModuleBlock(body) => {
-                    p.print_soft_space();
+                    p.print_soft_space_after_comments();
                     body.print(p, ctx);
                     break;
                 }
@@ -4452,11 +4521,13 @@ impl Gen for TSTypeAliasDeclaration<'_> {
         }
         p.print_str("type");
         p.print_space_before_identifier();
+        p.print_ts_leading_comments(self.id.node_id());
         self.id.print(p, ctx);
+        p.print_ts_trailing_comments(self.id.node_id());
         if let Some(type_parameters) = &self.type_parameters {
             type_parameters.print(p, ctx);
         }
-        p.print_soft_space();
+        p.print_soft_space_after_comments();
         p.print_ascii_byte(b'=');
         p.print_soft_space();
         // A leftmost bare `intrinsic` reference in the alias body must keep parentheses,
@@ -4476,17 +4547,19 @@ impl Gen for TSInterfaceDeclaration<'_> {
         }
         p.print_str("interface");
         p.print_hard_space();
+        p.print_ts_leading_comments(self.id.node_id());
         self.id.print(p, ctx);
+        p.print_ts_trailing_comments(self.id.node_id());
         if let Some(type_parameters) = &self.type_parameters {
             type_parameters.print(p, ctx);
         }
         if !self.extends.is_empty() {
-            p.print_soft_space();
+            p.print_soft_space_after_comments();
             p.print_space_before_identifier();
             p.print_str("extends ");
             p.print_list(&self.extends, ctx);
         }
-        p.print_soft_space();
+        p.print_soft_space_after_comments();
         p.print_ts_leading_comments(self.body.node_id());
         p.print_ts_members(self.body.node_id(), self.body.span, &self.body.body, ctx);
     }
@@ -4513,8 +4586,10 @@ impl Gen for TSEnumDeclaration<'_> {
             p.print_str("const ");
         }
         p.print_str("enum ");
+        p.print_ts_leading_comments(self.id.node_id());
         self.id.print(p, ctx);
-        p.print_soft_space();
+        p.print_ts_trailing_comments(self.id.node_id());
+        p.print_soft_space_after_comments();
         self.body.print(p, ctx);
     }
 }

@@ -217,10 +217,19 @@ impl Codegen<'_> {
         }
     }
 
+    pub(crate) fn ts_trailing_comment_breaks_line(&self, id: NodeId) -> bool {
+        !self.options.minify && self.comments_break_line(id, Slot::Trailing)
+    }
+
     pub(crate) fn annotation_breaks_line(&self, id: NodeId) -> bool {
-        self.comments.get(&(id, Slot::Annotation)).is_some_and(|comments| {
-            comments.iter().any(|comment| comment.is_line() || comment.is_multiline_block())
-        })
+        self.comments_break_line(id, Slot::Annotation)
+    }
+
+    fn comments_break_line(&self, id: NodeId, slot: Slot) -> bool {
+        self.has_slot(slot)
+            && self.comments.get(&(id, slot)).is_some_and(|comments| {
+                comments.iter().any(|comment| comment.is_line() || comment.is_multiline_block())
+            })
     }
 
     #[inline]

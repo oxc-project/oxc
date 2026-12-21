@@ -1,6 +1,6 @@
 use crate::{
     test_idempotency, test_idempotency_options,
-    tester::{test, test_same},
+    tester::{test, test_same, test_ts, test_with_parse_options},
 };
 
 #[test]
@@ -43,6 +43,7 @@ fn test_comments_preserved_once_and_idempotent() {
         "const x = (/* inner */ a /* left */ + // right\nb) /* outer */;",
         "obj /* receiver */ ?.method(/* empty */); // trailing",
         "type T = Box</* arg */ A | /* union */ B /* end */>;",
+        "type M = { readonly /* bracket */ [/* key */ K in T]: V; /* end */ };",
         "const n /* count */: number /* units */ = 1;",
         "type Guard = (x /* input */: unknown) /* check */ => x is /* narrowed */ string;",
         r#"declare module "m" with /* attrs */ { type: "css"; /* inside */ } /* end */;"#,
@@ -107,9 +108,45 @@ fn typescript_module_attribute_comments() {
     test_same("declare module \"m\" with /* attrs */ {} /* end */;\n");
     test_same("declare module \"m\" // name\nwith // attrs\n{\n\ttype: \"css\";\n} // end\n{}\n");
     test_same("declare module \"m\" with\n// attrs\n{};\n");
+    test_same("declare module \"m\" with {\n\ttype /* key */: /* value */ \"css\";\n};\n");
+    test_same("declare module \"m\" with {\n\t\"type\" // key\n\t: // value\n\t\"css\";\n};\n");
     test(
         r#"declare module "m" with { type: "css" /* entry */; /* inside */ } {}"#,
         "declare module \"m\" with {\n\ttype: \"css\" /* entry */;\n\t/* inside */\n} {}\n",
+    );
+}
+
+#[test]
+fn typescript_type_and_declaration_name_comments() {
+    test_same("type /* name */ T /* eq */ = [/* tuple */];\n");
+    test_same("type A = T[/* array */];\n");
+    test_same(
+        "type M = { readonly /* bracket */ [/* key */ K in X] /* colon */: V; /* end */ };\n",
+    );
+    test_same("type M = { [K in X]: V;\n// end\n};\n");
+    test_same("type T = A./* name */ B;\n");
+    test_same("namespace /* id */ A./* nested */ B /* dot */.C {}\n");
+    test_same("interface /* id */ I /* name */ extends A {}\n");
+    test_same("enum /* id */ E {}\n");
+    test_same(
+        "type T = import(\"pkg\", /* options */ { with: { type: \"json\" } } /* end */).Item;\n",
+    );
+}
+
+#[test]
+fn typescript_expression_comments() {
+    test_same("function f() {\n\treturn (\n\t// inner\n\tx as T).x;\n}\n");
+    test_same("function* f() {\n\tyield (\n\t// inner\n\tx as any) + 1;\n}\n");
+    test_same("const v = (/* a */ x satisfies T /* b */).x;\n");
+    test_same("const v = (/* a */ f<T> /* b */).x;\n");
+    test_same("const v = x! /* c */.y;\n");
+    test_same("const a = (x! // note\n)!;\n");
+    test_same("(x! // note\n)++;\n");
+    test_ts("(/* a */ <T>v /* b */).y;", "(/* a */ <T>v /* b */).y;\n");
+    test_with_parse_options(
+        "const a = (x! // note\n) as T;",
+        "const a = (x! // note\n) as T;\n",
+        oxc_parser::ParseOptions { preserve_parens: false, ..Default::default() },
     );
 }
 
