@@ -825,7 +825,6 @@ fn invalid_configs_error_in_from_configuration() {
 }
 
 #[test]
-#[cfg(feature = "ruledocs")]
 fn schema_preserves_input_fields() {
     use std::collections::BTreeSet;
 

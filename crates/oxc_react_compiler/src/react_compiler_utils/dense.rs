@@ -350,12 +350,27 @@ impl<T> CowRadixTree<T> {
         }
     }
 
-    /// Visits every `(key, &value)` across one or more trees sharing `Rc` nodes,
-    /// skipping any `RadixNode` whose address is already in `visited`.
-    pub fn for_each_dedup(&self, visited: &mut FxHashSet<usize>, mut f: impl FnMut(u32, &T)) {
-        if let Some(root) = &self.root {
-            for_each_node_dedup(root, 0, self.shift, visited, &mut f);
-        }
+    /// Visits entries outside subtrees shared with any already visited snapshot.
+    /// Entries in an unshared leaf are all visited, even if some values are unchanged.
+    pub fn for_each_unshared<'a>(
+        &'a self,
+        visited: impl IntoIterator<Item = &'a Self>,
+        mut f: impl FnMut(u32, &T),
+    ) {
+        let Some(root) = &self.root else { return };
+        let previous = visited.into_iter().filter_map(|tree| {
+            let (mut node, mut shift) = (tree.root.as_ref()?, tree.shift);
+            // Only slot zero of each extra level overlaps this tree's key range.
+            while shift > self.shift {
+                let RadixNode::Branch(children) = node.as_ref() else { unreachable!() };
+                node = children[0].as_ref()?;
+                shift -= RADIX_BITS;
+            }
+            Some((node, shift))
+        });
+        with_previous_nodes(previous, |nodes| {
+            for_each_unshared_node(root, 0, self.shift, nodes, &mut f);
+        });
     }
 
     fn canonicalize_root(&mut self) {
@@ -1201,31 +1216,62 @@ fn for_each_node<T>(node: &RadixNode<T>, prefix: u32, shift: u32, f: &mut impl F
     }
 }
 
-fn for_each_node_dedup<T>(
+type PreviousNode<'a, T> = (&'a Rc<RadixNode<T>>, u32);
+
+// Straight-line blocks need only a borrowed slice of zero or one node.
+// Keep both arms of a binary join inline as well.
+fn with_previous_nodes<'a, T: 'a>(
+    mut nodes: impl Iterator<Item = PreviousNode<'a, T>>,
+    visit: impl FnOnce(&[PreviousNode<'a, T>]),
+) {
+    let Some(first) = nodes.next() else { return visit(&[]) };
+    let mut nodes = nodes.filter(|(node, _)| !Rc::ptr_eq(node, first.0));
+    let Some(second) = nodes.next() else { return visit(&[first]) };
+    let mut nodes = nodes.filter(|(node, _)| !Rc::ptr_eq(node, second.0));
+    let Some(third) = nodes.next() else { return visit(&[first, second]) };
+
+    // At a wide join, many parents can share the same child. Carry it down
+    // only once. These addresses are local to this prefix and all nodes are live.
+    let mut previous = SmallVec::from_buf([first, second, third]);
+    let mut seen = FxHashSet::default();
+    seen.insert(Rc::as_ptr(third.0));
+    previous.extend(nodes.filter(|(node, _)| seen.insert(Rc::as_ptr(node))));
+    visit(&previous);
+}
+
+fn for_each_unshared_node<T>(
     node: &Rc<RadixNode<T>>,
     prefix: u32,
     shift: u32,
-    visited: &mut FxHashSet<usize>,
+    previous: &[PreviousNode<'_, T>],
     f: &mut impl FnMut(u32, &T),
 ) {
-    if !visited.insert(Rc::as_ptr(node) as usize) {
+    if previous.is_empty() {
+        return for_each_node(node, prefix, shift, f);
+    }
+    if previous.iter().any(|(prev, _)| Rc::ptr_eq(node, prev)) {
         return;
     }
-    match node.as_ref() {
-        RadixNode::Leaf(slots) => {
-            for (i, slot) in slots.iter().enumerate() {
-                if let Some(v) = slot {
-                    f(prefix | (i as u32), v);
-                }
+    let RadixNode::Branch(children) = node.as_ref() else {
+        return for_each_node(node, prefix, shift, f);
+    };
+    let child_shift = shift - RADIX_BITS;
+    for (i, child) in children.iter().enumerate() {
+        let Some(child) = child else { continue };
+        let candidates = previous.iter().filter_map(|&(prev, prev_shift)| {
+            if prev_shift < shift {
+                // A shorter root overlaps only the child at slot zero.
+                (i == 0).then_some((prev, prev_shift))
+            } else {
+                let RadixNode::Branch(children) = prev.as_ref() else { unreachable!() };
+                children[i].as_ref().map(|node| (node, child_shift))
             }
-        }
-        RadixNode::Branch(children) => {
-            let next_shift = shift - RADIX_BITS;
-            for (i, child) in children.iter().enumerate() {
-                if let Some(c) = child {
-                    for_each_node_dedup(c, prefix | ((i as u32) << shift), next_shift, visited, f);
-                }
-            }
-        }
+        });
+        with_previous_nodes(candidates, |nodes| {
+            for_each_unshared_node(child, prefix | ((i as u32) << shift), child_shift, nodes, f);
+        });
     }
 }
+
+#[cfg(test)]
+mod tests;

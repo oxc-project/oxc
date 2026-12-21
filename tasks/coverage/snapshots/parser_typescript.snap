@@ -1,9 +1,9 @@
-commit: 9cb19ed1
+commit: fa381208
 
 parser_typescript Summary:
-AST Parsed     : 10152/10158 (99.94%)
-Positive Passed: 10140/10158 (99.82%)
-Negative Passed: 1746/2832 (61.65%)
+AST Parsed     : 10153/10159 (99.94%)
+Positive Passed: 10141/10159 (99.82%)
+Negative Passed: 1746/2833 (61.63%)
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/FunctionDeclaration3.ts
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/FunctionDeclaration4.ts
@@ -1051,6 +1051,8 @@ Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/varNameConflictsWithImportInDifferentPartOfModule.ts
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/variableDeclaratorResolvedDuringContextualTyping.ts
+
+Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/varianceCycleDiscardedDiagnostics.ts
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/varianceReferences.ts
 

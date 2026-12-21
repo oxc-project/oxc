@@ -620,7 +620,13 @@ impl<'a> PeepholeOptimizations {
                     if Self::remove_unused_expression(&mut init, ctx) {
                         ctx.drop_expression(&init);
                     } else {
+                        let index = result.len();
                         Self::push_new_expression_stmt_to_result(init, result, ctx);
+                        if let Some(id) = original_id
+                            && let Some(effect) = result.get(index)
+                        {
+                            ctx.state.preserved_comments.record_effect(id, effect);
+                        }
                     }
                 }
                 // Walk the rest of the dropped declarator (binding pattern +
@@ -1887,7 +1893,12 @@ impl<'a, 'b> SingleUseSubstituter<'a, 'b> {
                 }
             }
             Expression::ImportExpression(import_expr) => {
-                self.visit_expr(&mut import_expr.source)?;
+                // Move bundler directives to the inlined source without overwriting
+                // the initializer's own annotations.
+                let source_id = import_expr.source.node_id();
+                let result = self.visit_expr(&mut import_expr.source);
+                self.ctx.state.move_comments(source_id, import_expr.source.node_id());
+                result?;
 
                 // The "import()" expression has side effects but the side effects are
                 // always asynchronous so there is no way for the side effects to modify
