@@ -1305,6 +1305,57 @@ fn test() {
             None,
             None,
         ),
+        // https://github.com/oxc-project/oxc/issues/31912
+        // The JSDoc of an exported value documents the value, not a callback
+        // given to the call producing it.
+        (
+            r"
+            /**
+             * Registers the handler.
+             */
+            export default defineHandler(({ request }) => {
+              return request.body;
+            });
+            ",
+            None,
+            None,
+        ),
+        (
+            r"
+            /**
+             * Registers the handler.
+             */
+            export default defineHandler(function ({ request }) {
+              return request.body;
+            });
+            ",
+            None,
+            None,
+        ),
+        (
+            r"
+            /**
+             * Registers the handler.
+             */
+            export default route('/a', ({ request }) => {
+              return request.body;
+            });
+            ",
+            None,
+            None,
+        ),
+        (
+            r"
+            /**
+             * Registers the handler.
+             */
+            export default new Handler(({ request }) => {
+              return request.body;
+            });
+            ",
+            None,
+            None,
+        ),
     ];
 
     let fail = vec![

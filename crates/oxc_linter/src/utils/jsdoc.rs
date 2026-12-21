@@ -87,29 +87,32 @@ pub fn get_function_nearest_jsdoc_node<'a, 'b>(
         match current_node.kind() {
             // Do not apply object-level docs to functions nested in object literals.
             // e.g. `const x = /** ... */ { method(arg) {} }`
-            AstKind::ObjectExpression(_) |
-            AstKind::Program(_) => return None,
+            // Do not apply the JSDoc surrounding a call to callbacks passed to it.
+            // e.g. `function outer() { inner(() => {}) }`
+            // e.g. `new Promise(() => {})`
+            // The JSDoc of an exported value documents the value, not a callback
+            // given to the call producing it.
+            // e.g. `export default defineHandler(() => {})`
+            // Do not apply an outer function's JSDoc to an inner returned function.
+            // e.g. `function outer() { return function inner() {} }`
+            AstKind::ObjectExpression(_)
+            | AstKind::Program(_)
+            | AstKind::CallExpression(_)
+            | AstKind::NewExpression(_)
+            | AstKind::ReturnStatement(_) => return None,
             AstKind::VariableDeclaration(_)
             | AstKind::MethodDefinition(_)
-            | AstKind::PropertyDefinition(_)
-            // /** This JSDoc should NOT found for `ArrowFunctionExpression` callback */
-            // function outer() { inner(() => {}) }
-            | AstKind::CallExpression(_)
-            // /** This JSDoc should NOT found for `ArrowFunctionExpression` callback */
-            // new Promise(() => {})
-            | AstKind::NewExpression(_)
-            // /** This JSDoc should NOT found for inner `Function` */
-            // function outer() { return function inner() {} }
-            | AstKind::ReturnStatement(_)
-            => {
+            | AstKind::PropertyDefinition(_) => {
                 // /** This JSDoc should NOT found for `VariableDeclaration` */
                 // export const foo = () => {}
                 let parent_node = semantic.nodes().parent_node(current_node.id());
                 match parent_node.kind() {
-                    AstKind::ExportDefaultDeclaration(_) | AstKind::ExportDeclaration(_) => return Some(parent_node),
-                    _ => return None
+                    AstKind::ExportDefaultDeclaration(_) | AstKind::ExportDeclaration(_) => {
+                        return Some(parent_node);
+                    }
+                    _ => return None,
                 }
-            },
+            }
             _ => current_node = semantic.nodes().parent_node(current_node.id()),
         }
     }
