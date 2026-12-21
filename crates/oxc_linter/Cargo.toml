@@ -15,7 +15,7 @@ description.workspace = true
 
 [features]
 default = []
-ruledocs = ["oxc_macros/ruledocs"] # Enables the `ruledocs` feature for conditional compilation
+ruledocs = ["oxc_macros/ruledocs", "schemars/ruledocs"] # Enables the `ruledocs` feature for conditional compilation
 force_test_reporter = []
 track_allocations = []
 
@@ -67,7 +67,7 @@ phf = { workspace = true, features = ["macros"] }
 rayon = { workspace = true }
 rust-lapper = { workspace = true }
 rustc-hash = { workspace = true }
-schemars = { workspace = true, features = ["indexmap2", "regex"] }
+schemars = { package = "oxc_linter_schemars", path = "../oxc_linter_schemars", features = ["indexmap2", "regex"] }
 self_cell = { workspace = true }
 serde = { workspace = true, features = ["derive"] }
 serde_json = { workspace = true, features = [
