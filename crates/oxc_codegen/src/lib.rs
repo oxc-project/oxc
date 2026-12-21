@@ -362,6 +362,14 @@ impl<'a> Codegen<'a> {
     /// `\u`-escaping non-ASCII characters when [CodegenOptions::ascii_only] is set.
     #[inline]
     pub fn print_name(&mut self, s: &str) {
+        if self.options.ascii_only {
+            self.print_ascii_name(s);
+        } else {
+            self.code.print_str_short(s);
+        }
+    }
+
+    fn print_ascii_name(&mut self, s: &str) {
         // Match the overlapping loads in print_str_short so short identifiers
         // can reuse the same bytes for the ASCII check and the copy.
         #[inline]
@@ -387,7 +395,7 @@ impl<'a> Codegen<'a> {
                 _ => bytes.is_ascii(),
             }
         }
-        if !self.options.ascii_only || is_ascii(s.as_bytes()) {
+        if is_ascii(s.as_bytes()) {
             self.code.print_str_short(s);
         } else {
             self.print_non_ascii_escaped(s, NonAsciiEscape::Identifier);
