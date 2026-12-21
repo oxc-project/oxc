@@ -2712,6 +2712,7 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
     if (pos !== 0) {
       var start,
         end,
+        decorators,
         typeAnnotation,
         previousParent = parent,
         rest = (parent = (
@@ -2728,16 +2729,18 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
           node$0
         ));
       rest.argument = deserializeBindingPattern((pos + 56) | 0);
-      rest.decorators = deserializeVecDecorator((pos + 16) | 0);
-      rest.decorators.length !== 0 && (start = rest.decorators[0].start);
+      // `rest` already has `decorators: []`. Only replace it if there are any decorators.
+      if (int32[(pos >> 2) + 6] !== 0) {
+        decorators = rest.decorators = deserializeVecDecorator((pos + 16) | 0);
+        start = rest.start = decorators[0].start;
+        rest.range[0] = start;
+      }
       typeAnnotation = deserializeOptionBoxTSTypeAnnotation((pos + 72) | 0);
       if (typeAnnotation !== null) {
         rest.typeAnnotation = typeAnnotation;
-        end = typeAnnotation.end;
+        end = rest.end = typeAnnotation.end;
+        rest.range[1] = end;
       }
-      rest.start = start;
-      rest.end = end;
-      rest.range = [start, end];
       params.push(rest);
       parent = previousParent;
     }
@@ -2790,8 +2793,6 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         );
         param.decorators = deserializeVecDecorator((pos + 16) | 0);
         param.left = deserializeBindingPattern((pos + 40) | 0);
-        param.left.decorators = [];
-        param.left.optional = false;
         parent = param.left;
         leftTypeAnnotation = deserializeOptionBoxTSTypeAnnotation((pos + 56) | 0);
         if (leftTypeAnnotation !== null) {
@@ -2805,7 +2806,7 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         param = deserializeBindingPattern((pos + 40) | 0);
         param.parent = previousParent;
         parent = param;
-        param.decorators = deserializeVecDecorator((pos + 16) | 0);
+        int32[pos32 + 6] !== 0 && (param.decorators = deserializeVecDecorator((pos + 16) | 0));
         param.optional = optional;
         typeAnnotation = deserializeOptionBoxTSTypeAnnotation((pos + 56) | 0);
         if (typeAnnotation !== null) {
@@ -2852,8 +2853,6 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         );
         assignParam.left = pattern;
         pattern.parent = assignParam;
-        pattern.decorators = [];
-        pattern.optional = false;
         parent = pattern;
         patternTypeAnnotation = deserializeOptionBoxTSTypeAnnotation((pos + 56) | 0);
         if (patternTypeAnnotation !== null) {
@@ -2867,7 +2866,6 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         param.parameter = assignParam;
       } else {
         param.parameter = deserializeBindingPattern((pos + 40) | 0);
-        param.parameter.decorators = [];
         paramOptional = uint8[(pos + 12) | 0] !== 0;
         param.parameter.optional = paramOptional;
         parent = param.parameter;

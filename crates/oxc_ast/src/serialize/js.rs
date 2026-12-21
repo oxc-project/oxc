@@ -366,7 +366,7 @@ impl ESTree for CatchParameterConverter<'_, '_> {
         var params = DESER[Vec<FormalParameter>](POS_OFFSET.items);
         pos = DESER[i32](POS_OFFSET.rest);
         if (pos !== 0) {
-            var start, end, typeAnnotation,
+            var start, end, decorators, typeAnnotation,
                 previousParent = parent,
                 rest = parent = {
                     type: 'RestElement',
@@ -384,20 +384,22 @@ impl ESTree for CatchParameterConverter<'_, '_> {
                 };
             rest.argument = DESER[BindingPattern]( POS_OFFSET<FormalParameterRest>.rest.argument );
             if (IS_TS) {
-                rest.decorators = DESER[Vec<Decorator>](POS_OFFSET<FormalParameterRest>.decorators);
-                if (rest.decorators.length !== 0) {
-                    start = rest.decorators[0].start;
+                // `rest` already has `decorators: []`. Only replace it if there are any decorators.
+                if (DESER[i32](POS_OFFSET<FormalParameterRest>.decorators.len) !== 0) {
+                    decorators = rest.decorators = DESER[Vec<Decorator>](
+                        POS_OFFSET<FormalParameterRest>.decorators
+                    );
+                    start = rest.start = decorators[0].start;
+                    if (RANGE) rest.range[0] = start;
                 }
                 typeAnnotation = DESER[Option<Box<TSTypeAnnotation>>](
                     POS_OFFSET<FormalParameterRest>.type_annotation
                 );
                 if (typeAnnotation !== null) {
                     rest.typeAnnotation = typeAnnotation;
-                    end = typeAnnotation.end;
+                    end = rest.end = typeAnnotation.end;
+                    if (RANGE) rest.range[1] = end;
                 }
-                rest.start = start;
-                rest.end = end;
-                if (RANGE) rest.range = [start, end];
             }
             params.push(rest);
             if (PARENT) parent = previousParent;
@@ -455,8 +457,8 @@ impl ESTree for FormalParameterRest<'_> {
         var previousParent = parent;
         var hasInitializer = DESER[i32](POS_OFFSET.initializer) !== 0;
 
-        // In TS AST, patterns already have `typeAnnotation: null`.
-        // Only set `typeAnnotation` on a pattern if it has another value.
+        // In TS AST, patterns already have `decorators: []`, `optional: false` and
+        // `typeAnnotation: null`. Only set those fields on a pattern if they have other values.
         if (IS_TS) {
             accessibility = DESER[Option<TSAccessibility>](POS_OFFSET.accessibility);
             readonly = DESER[bool](POS_OFFSET.readonly);
@@ -479,8 +481,6 @@ impl ESTree for FormalParameterRest<'_> {
                     };
                     param.decorators = DESER[Vec<Decorator>](POS_OFFSET.decorators);
                     param.left = DESER[BindingPattern](POS_OFFSET.pattern);
-                    param.left.decorators = [];
-                    param.left.optional = false;
                     if (PARENT) parent = param.left;
                     leftTypeAnnotation = DESER[Option<Box<TSTypeAnnotation>>](POS_OFFSET.type_annotation);
                     if (leftTypeAnnotation !== null) {
@@ -496,7 +496,9 @@ impl ESTree for FormalParameterRest<'_> {
                         param.parent = previousParent;
                         parent = param;
                     }
-                    param.decorators = DESER[Vec<Decorator>](POS_OFFSET.decorators);
+                    if (DESER[i32](POS_OFFSET.decorators.len) !== 0) {
+                        param.decorators = DESER[Vec<Decorator>](POS_OFFSET.decorators);
+                    }
                     param.optional = optional;
                     typeAnnotation = DESER[Option<Box<TSTypeAnnotation>>](POS_OFFSET.type_annotation);
                     if (typeAnnotation !== null) {
@@ -541,8 +543,6 @@ impl ESTree for FormalParameterRest<'_> {
                     };
                     assignParam.left = pattern;
                     if (PARENT) pattern.parent = assignParam;
-                    pattern.decorators = [];
-                    pattern.optional = false;
                     if (PARENT) parent = pattern;
                     patternTypeAnnotation = DESER[Option<Box<TSTypeAnnotation>>](POS_OFFSET.type_annotation);
                     if (patternTypeAnnotation !== null) {
@@ -556,7 +556,6 @@ impl ESTree for FormalParameterRest<'_> {
                     param.parameter = assignParam;
                 } else {
                     param.parameter = DESER[BindingPattern](POS_OFFSET.pattern);
-                    param.parameter.decorators = [];
                     paramOptional = DESER[bool](POS_OFFSET.optional);
                     param.parameter.optional = paramOptional;
                     if (PARENT) parent = param.parameter;
