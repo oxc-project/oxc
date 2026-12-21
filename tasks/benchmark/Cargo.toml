@@ -59,12 +59,6 @@ name = "react_compiler"
 harness = false
 required-features = ["react_compiler"]
 
-# Only run in CI
-[[bench]]
-name = "parser_napi"
-harness = false
-bench = false
-
 # All `oxc_*` dependencies optional as on CI we build each benchmark separately
 # with only the crates it needs, to speed up the builds
 [dependencies]
@@ -94,14 +88,8 @@ criterion2 = { workspace = true }
 # Only for lexer benchmark
 cow-utils = { workspace = true, optional = true }
 
-# Only for NAPI benchmark
-serde = { workspace = true, optional = true }
-serde_json = { workspace = true, optional = true }
-
 [features]
 default = ["compiler", "linter"]
-codspeed = ["criterion2/codspeed"]
-codspeed_napi = ["criterion2/codspeed", "dep:serde", "dep:serde_json"]
 
 compiler = [
   "lexer",
@@ -169,7 +157,5 @@ ignored = [
   "oxc_span",
   "oxc_tasks_common",
   "oxc_transformer",
-  "serde",
-  "serde_json",
   "cow-utils",
 ]

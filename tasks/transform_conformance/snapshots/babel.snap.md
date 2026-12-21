@@ -1,6 +1,6 @@
 commit: 017fbdf9
 
-Passed: 756/1256
+Passed: 755/1256
 
 # All Passed:
 * babel-plugin-transform-optional-catch-binding
@@ -988,7 +988,7 @@ x Output mismatch
 x Output mismatch
 
 
-# babel-plugin-transform-async-generator-functions (19/24)
+# babel-plugin-transform-async-generator-functions (18/24)
 * async-generators/class-private-method/input.js
 x Output mismatch
 
@@ -1002,6 +1002,9 @@ x Output mismatch
 x Output mismatch
 
 * for-await/lhs-typescript-wrapper-parenthesized/input.ts
+x Output mismatch
+
+* nested/async-in-params/input.js
 x Output mismatch
 
 

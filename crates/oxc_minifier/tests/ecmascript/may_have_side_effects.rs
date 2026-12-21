@@ -1188,7 +1188,14 @@ fn test_known_global_property_deep() {
 #[test]
 fn test_new_expressions() {
     test("new AggregateError", true);
+    test("new AggregateError([])", false);
+    test("new AggregateError('errors')", false);
+    test("new AggregateError(new Date())", true);
     test("new DataView", true);
+    test("new DataView(new ArrayBuffer(8))", false);
+    test("new DataView(new ArrayBuffer(-1))", true);
+    test("new DataView(new Set())", true);
+    test_with_global_variables("new DataView(new ArrayBuffer(8))", &["DataView"], true);
     test("new Symbol", true);
     test("new Set", false);
     test("new Map", false);
@@ -1256,6 +1263,8 @@ fn test_new_expressions() {
     test("new Date('2024')", false);
     test("new Date(x)", true); // unknown -> could be Symbol or BigInt
     test("new Date(0n)", true); // ToNumber(BigInt) throws
+    test("new Date(2025, 1n)", true);
+    test("new Date(2025, 1, 2)", false);
 
     // --- ArrayBuffer: ToIndex -> ToNumber, Symbol and BigInt throw ---
     test("new ArrayBuffer()", false);
@@ -1267,6 +1276,9 @@ fn test_new_expressions() {
     // --- TypedArray with args ---
     // TypedArray: 0 args safe; with object arg calls @@iterator, BigInt arg throws in ToNumber
     test("new Uint8Array(16)", false); // numeric arg = length, safe
+    test("new Int8Array(-1)", true);
+    test("new Int8Array('-1')", true);
+    test("new Int8Array(0n)", true);
     test("new Int8Array(x)", true); // unknown value type
     test("new Float64Array({})", true); // object -> @@iterator may throw
     test("new Float64Array({[Symbol.iterator]() {}})", true); // custom iterator -> side effect
@@ -1285,10 +1297,13 @@ fn test_new_expressions() {
     test("new Error(x)", true); // unknown -> could be Symbol
     test("new TypeError(x)", true); // unknown -> could be Symbol
     test("new Error({})", false); // ToPrimitive returns string, safe
+    test("new Error('msg', {get cause() { throw 1 }})", true);
 
-    // Collection constructors iterate their argument via Symbol.iterator,
-    // so they are only pure with no args, null, undefined, or array literals.
-    // null/undefined — pure
+    test("new Set('ab')", false);
+    test("new Map('')", false);
+    test("new Map('ab')", true);
+    test("new Set(new Date())", true);
+    test("new Map(new Set([1]))", true);
     test("new Set(null)", false);
     test("new Map(null)", false);
     test("new WeakSet(null)", false);
@@ -1303,6 +1318,12 @@ fn test_new_expressions() {
     test("new WeakSet([])", false);
     test("new WeakMap([])", false);
     test("new WeakMap([[{}, 1]])", false);
+    test("new WeakSet([{}])", false);
+    test("new WeakSet([1])", true);
+    test("new WeakSet([,])", true);
+    test("new WeakMap([[1, 2]])", true);
+    test("new WeakMap([[]])", true);
+    test("new WeakMap([[, 2]])", true);
     // Variable reference — NOT pure (could have custom Symbol.iterator)
     test("new Set(x)", true);
     test("new Map(x)", true);
@@ -1332,6 +1353,7 @@ fn test_call_expressions() {
     // Error constructors: ToString(Symbol) throws, but no args is safe
     test("Error()", false);
     test("Error('msg')", false);
+    test("Error('msg', {get cause() { throw 1 }})", true);
     test("Error(x)", true); // unknown -> could be Symbol
     test("EvalError()", false);
     test("RangeError()", false);
