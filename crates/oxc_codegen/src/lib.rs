@@ -990,32 +990,72 @@ impl<'a> Codegen<'a> {
         // Usually strings are printed as template literals, which are not parsed as directives.
         // But if the string contains a backtick or `${`, it's printed with `"` or `'` quotes,
         // which *would* be re-parsed as a directive.
-        // So in minify mode, we force printing as a template literal, regardless of the string's content.
+        // So in minify mode, force a template literal unless comments need the parentheses.
         // In almost all cases, this is shorter than wrapping in parentheses.
         if let Statement::ExpressionStatement(stmt) = first
             && let expr = stmt.expression.without_parentheses()
             && let Expression::StringLiteral(string) = expr
         {
             // Mirror `ExpressionStatement`'s printer, which this path stands in for
-            self.mark_expression_owners(&stmt.expression);
             self.print_leading_comments(stmt.node_id());
             if self.indent > 0 || self.print_next_indent_as_space {
                 self.print_indent();
                 self.add_source_mapping(stmt.span);
             }
-            if self.options.minify {
-                self.print_string_literal_as_template(string);
-            } else {
-                self.print_ascii_byte(b'(');
-                self.print_string_literal(string, /* allow_backtick */ true);
-                self.print_ascii_byte(b')');
+            self.print_non_directive_string(stmt, string);
+            if let Some(comments) = self.take_comments(stmt.node_id(), Slot::Dangling) {
+                self.print_after_token(&comments);
             }
             self.print_semicolon_after_statement();
+            self.print_trailing_comments(stmt.node_id());
         } else {
             first.print(self, ctx);
         }
 
         self.print_stmts(rest, ctx);
+    }
+
+    // Keep parentheses with comments on either side. With stripped parentheses the
+    // statement itself can own a comment between the closing parenthesis and semicolon.
+    fn print_non_directive_string(
+        &mut self,
+        stmt: &ExpressionStatement<'_>,
+        string: &StringLiteral<'_>,
+    ) {
+        let mut expr = &stmt.expression;
+        while let Expression::ParenthesizedExpression(paren) = expr {
+            if !self.comments.is_empty()
+                && (self.has_argument_comments(expr.node_id())
+                    || self.has_comment_in_slot(paren.expression.node_id(), Slot::Trailing))
+            {
+                self.print_commented_string(expr, string);
+                return;
+            }
+            expr = &paren.expression;
+        }
+        if self.options.minify
+            && !self.has_comment_in_slot(string.node_id(), Slot::Trailing)
+            && !self.has_comment_in_slot(stmt.node_id(), Slot::Dangling)
+        {
+            self.print_leading_comments_anchored_to_self(string.node_id());
+            self.print_string_literal_as_template(string);
+        } else {
+            self.print_ascii_byte(b'(');
+            self.print_commented_string(expr, string);
+            self.print_ascii_byte(b')');
+        }
+    }
+
+    fn print_commented_string(&mut self, expr: &Expression<'_>, string: &StringLiteral<'_>) {
+        self.print_leading_comments_anchored_to_self(expr.node_id());
+        if let Expression::ParenthesizedExpression(paren) = expr {
+            self.print_ascii_byte(b'(');
+            self.print_commented_string(&paren.expression, string);
+            self.print_ascii_byte(b')');
+        } else {
+            self.print_string_literal(string, /* allow_backtick */ false);
+        }
+        self.print_inline_trailing_comments(expr.node_id());
     }
 
     #[inline]
