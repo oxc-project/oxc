@@ -5049,6 +5049,9 @@ impl Gen for TSConstructorType<'_> {
     fn r#gen(&self, p: &mut Codegen, ctx: Context) {
         if self.r#abstract {
             p.print_str("abstract ");
+            if let Some(comments) = p.take_comments(self.node_id(), Slot::Dangling) {
+                p.print_before_token(&comments);
+            }
         }
         p.print_str("new");
         p.print_soft_space();
