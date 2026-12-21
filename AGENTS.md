@@ -64,7 +64,7 @@ Prerequisites: Rust (MSRV: 1.98), Node.js, pnpm, just
 ```bash
 just fmt             # Format code (run after modifications)
 just test            # Run unit/integration tests
-just conformance     # Run conformance tests
+just conformance     # Check external suite setup first (tasks/coverage/README.md)
 just ready           # Optional broad integration checkpoint (see below)
 
 # Crate-specific updates
@@ -120,14 +120,14 @@ Use the affected crate's existing test infrastructure for regressions and new fe
 Oxc uses multiple testing approaches tailored to each crate:
 
 - **Unit/Integration tests**: Standard Rust tests in `tests/` directories
-- **Conformance tests**: Against external suites (Test262, Babel, TypeScript)
+- **Conformance tests**: Check the [external suite setup](tasks/coverage/README.md#external-suites) before running unfiltered coverage. Missing suites can trigger a reset of existing checkouts.
 - **Snapshot tests**: Compare actual output with saved expectations
 
 ### Quick Test Commands
 
 ```bash
 just test                              # Run all Rust tests
-just conformance                       # Run all conformance tests (alias: cargo coverage)
+just conformance                       # Run the default coverage suites
 cargo test -p <crate_name>             # Test specific crate
 ```
 
@@ -150,39 +150,6 @@ Each crate follows distinct testing patterns:
 - **oxc_regular_expression**: Regex parsing - `cargo test -p oxc_regular_expression`
 - **oxc_syntax**: Syntax utilities - `cargo test -p oxc_syntax`
 - **oxc_language_server**: Editor integration - `cargo test -p oxc_language_server`
-
-### Conformance Testing Foundation
-
-**CRITICAL**: These external test suites are the CORE of Oxc's testing strategy, providing thousands of real-world test cases from mature JavaScript ecosystem projects. They ensure Oxc correctly handles the full complexity of JavaScript/TypeScript.
-
-Suites cloned via `just submodules`:
-
-| Submodule            | Description                                                                                                                                        | Location                            | Used by Crates                                           |
-| -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------- | -------------------------------------------------------- |
-| `test262`            | **ECMAScript Conformance Suite**<br>Official JavaScript test suite from TC39, testing compliance with the ECMAScript specification                 | `tasks/coverage/test262`            | parser, semantic, codegen, transformer, minifier, estree |
-| `babel`              | **Babel Test Suite**<br>Comprehensive transformation and parsing tests from the Babel compiler, covering modern JavaScript features and edge cases | `tasks/coverage/babel`              | parser, semantic, codegen, transformer, minifier         |
-| `typescript`         | **TypeScript Test Suite**<br>Microsoft's TypeScript compiler tests, ensuring correct handling of TypeScript syntax and semantics                   | `tasks/coverage/typescript`         | parser, semantic, codegen, transformer, estree           |
-| `estree-conformance` | **ESTree Conformance Tests**<br>Test262, TypeScript, and acorn-jsx suites adapted for ESTree format validation, ensuring correct AST structure     | `tasks/coverage/estree-conformance` | estree                                                   |
-
-**These suites provide:**
-
-- **Thousands of battle-tested cases** from real-world usage
-- **Edge case coverage** that would be impossible to write manually
-- **Industry standard compliance** ensuring compatibility
-- **Continuous validation** against evolving JavaScript standards
-
-Run all conformance tests with `cargo coverage` or `just conformance`.
-
-### Searching Test Suites
-
-These test suites are pre-cloned and ready to search:
-
-- **Test262** (`tasks/coverage/test262/`) - ECMAScript spec compliance
-- **Babel** (`tasks/coverage/babel/`) - Parsing and transformation edge cases
-- **TypeScript** (`tasks/coverage/typescript/`) - TypeScript syntax and semantics
-
-NOTE: These suites are script-cloned and fully gitignored. ripgrep respects `.gitignore`, so a plain `rg` inside them silently returns nothing.
-Use `rg --no-ignore` (or `-u`) when searching them.
 
 ### Snapshot Testing
 
