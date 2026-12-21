@@ -14,7 +14,10 @@ use crate::{
     ast_util::iter_outer_expressions,
     context::LintContext,
     rule::{DefaultRuleConfig, Rule},
-    utils::{arrow_function_returns, function_returns, is_hoc_call, is_react_component_name},
+    utils::{
+        FunctionReturns, arrow_function_returns, function_returns, is_hoc_call,
+        is_react_component_name,
+    },
 };
 
 fn function_component_definition_diagnostic(span: Span, expected: FunctionStyle) -> OxcDiagnostic {
@@ -175,16 +178,35 @@ fn is_function_component<'a>(node: &AstNode<'a>, ctx: &LintContext<'a>) -> bool 
             if !is_component_expression_position(node, ctx) {
                 return false;
             }
-            function_returns(function, ctx).has_jsx_or_null()
+            let returns = function_returns(function, ctx);
+            is_component_return(node, ctx, returns)
         }
         AstKind::ArrowFunctionExpression(arrow) => {
             if !is_component_expression_position(node, ctx) {
                 return false;
             }
-            arrow_function_returns(arrow, ctx).has_jsx_or_null()
+            let returns = arrow_function_returns(arrow, ctx);
+            is_component_return(node, ctx, returns)
         }
         _ => false,
     }
+}
+
+/// A function expression or arrow function returned from a function (`return`
+/// statement) or curried from an expression-bodied arrow function must return
+/// JSX to be a component. Returning `null` is not enough in these positions.
+/// <https://github.com/jsx-eslint/eslint-plugin-react/blob/v7.37.5/lib/util/Components.js>
+fn is_component_return<'a>(
+    node: &AstNode<'a>,
+    ctx: &LintContext<'a>,
+    returns: FunctionReturns,
+) -> bool {
+    let requires_jsx = match component_parent_kind(node, ctx) {
+        Some(AstKind::ReturnStatement(_)) => true,
+        Some(AstKind::ArrowFunctionExpression(outer)) => outer.is_expression(),
+        _ => false,
+    };
+    if requires_jsx { returns.has_jsx() } else { returns.has_jsx_or_null() }
 }
 
 fn is_component_expression_position<'a>(node: &AstNode<'a>, ctx: &LintContext<'a>) -> bool {
@@ -1044,6 +1066,31 @@ fn test() {
         (
             "function Helper() { const element = <div/>; consume(element); }",
             Some(serde_json::json!([{ "namedComponents": "arrow-function" }])),
+        ),
+        // Curried and returned functions that can return `null` are not
+        // components; `null` only counts as a component return in other
+        // positions. eslint-plugin-react v7.37.5 behaves the same.
+        // <https://github.com/oxc-project/oxc/issues/31892>
+        (
+            "
+                    export const curried = (x: number) => (y: number) => {
+                      if (x > y) {
+                        return x;
+                      }
+                      return null;
+                    };
+                  ",
+            None,
+        ),
+        (
+            "function make() { return () => null; }",
+            Some(serde_json::json!([{ "unnamedComponents": "function-expression" }])),
+        ),
+        ("const any = () => { return (props) => null; };", None),
+        ("var Foo = () => () => null;", None),
+        (
+            "var Foo = function() { return function() { return null; }; };",
+            Some(serde_json::json!([{ "unnamedComponents": "arrow-function" }])),
         ),
     ];
 
@@ -2093,11 +2140,6 @@ fn test() {
         (
             "export default () => null;",
             "export default function() {\n return null\n};",
-            Some(serde_json::json!([{ "unnamedComponents": "function-expression" }])),
-        ),
-        (
-            "function make() { return () => null; }",
-            "function make() { return function() {\n return null\n}; }",
             Some(serde_json::json!([{ "unnamedComponents": "function-expression" }])),
         ),
     ];
