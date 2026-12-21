@@ -4,9 +4,10 @@ use rustc_hash::{FxHashMap, FxHashSet};
 use smallvec::SmallVec;
 
 use oxc_ast::{
-    AstKind, Comment, CommentContent, CommentKind, CommentPlacement,
+    Comment, CommentContent, CommentKind, CommentPlacement,
     ast::{Expression, Program, Statement},
 };
+#[cfg(debug_assertions)]
 use oxc_ast_visit::{Visit, walk};
 use oxc_syntax::line_terminator::LineTerminatorSplitter;
 use oxc_syntax::node::NodeId;
@@ -48,8 +49,9 @@ impl LiveOwners<'_> {
     }
 }
 
+#[cfg(debug_assertions)]
 impl<'a> Visit<'a> for LiveOwners<'_> {
-    fn enter_node(&mut self, kind: AstKind<'a>) {
+    fn enter_node(&mut self, kind: oxc_ast::AstKind<'a>) {
         self.mark(kind.node_id());
     }
 
@@ -394,15 +396,6 @@ impl Codegen<'_> {
 
     #[inline]
     pub(crate) fn print_statement_comments(&mut self, stmt: &Statement<'_>) {
-        if matches!(
-            stmt,
-            Statement::ImportDeclaration(_)
-                | Statement::ExportNamedDeclaration(_)
-                | Statement::ExportFromDeclaration(_)
-                | Statement::ExportAllDeclaration(_)
-        ) {
-            LiveOwners(&mut self.comment_slots).visit_statement(stmt);
-        }
         let id = stmt.node_id();
         if let Some(bits) = self.comment_slots.get_mut(id.index()) {
             *bits |= LiveOwners::LIVE;
@@ -410,8 +403,17 @@ impl Codegen<'_> {
                 return;
             }
         }
-        let prints_dangling = matches!(stmt, Statement::BlockStatement(_))
-            || matches!(stmt, Statement::SwitchStatement(s) if s.cases.is_empty());
+        let prints_dangling = match stmt {
+            Statement::BlockStatement(_) => true,
+            Statement::SwitchStatement(s) => s.cases.is_empty(),
+            Statement::ImportDeclaration(s) => {
+                s.specifiers.as_ref().is_some_and(|specs| specs.is_empty())
+            }
+            Statement::ExportNamedDeclaration(s) => s.specifiers.is_empty(),
+            Statement::ExportFromDeclaration(s) => s.specifiers.is_empty(),
+            Statement::ExportAllDeclaration(s) => s.exported.is_some(),
+            _ => false,
+        };
         self.print_statement_comment_groups(id, prints_dangling);
     }
 
