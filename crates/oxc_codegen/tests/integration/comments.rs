@@ -271,6 +271,7 @@ fn only_drop_comments_on_removed_nodes() {
         (SourceType::ts(), "type T = typeof /* live */ import('m');"),
         (SourceType::ts(), "function f(x: /* live */ (A | B)) {}"),
         (SourceType::jsx(), "const el = <Box /* live */ />;"),
+        (SourceType::jsx(), "const el = <Box>{() => (1 /* live */)}</Box>;"),
         (SourceType::tsx(), "const el = < /* live */ ></>;"),
         (SourceType::mjs(), "import { a /* live */ as b } from 'mod';"),
         (SourceType::mjs(), "if (x) {} /* live */\nelse {}"),
