@@ -37,6 +37,22 @@ function validate(name) {}`;
     expect(vueResult.code).toContain(jsResult.code.trim());
   });
 
+  it.each([
+    [{}, `<button onclick="cn('flex content-[&quot;y&quot;]')">Go</button>`],
+    [{ jsxSingleQuote: true }, `<button onclick='cn("flex content-[&apos;x&apos;]")'>Go</button>`],
+  ])(
+    "should keep a Tailwind class list holding a quote unsorted in an HTML attribute (%o)",
+    async (options, attribute) => {
+      // The host escapes its quote in the code's texts, which a sorted class list is none of
+      const result = await format("a.astro", `---\n---\n${attribute}\n`, {
+        ...options,
+        sortTailwindcss: { functions: ["cn"] },
+      });
+      expect(result.errors).toStrictEqual([]);
+      expect(result.code).toBe(`---\n---\n\n${attribute}\n`);
+    },
+  );
+
   it("should resolve a relative Tailwind `config` path from the cwd", async () => {
     const dir = await mkdtemp(join(tmpdir(), "oxfmt-tailwind-"));
     try {

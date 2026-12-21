@@ -11,6 +11,8 @@
 
 use oxc_formatter_core::Placeholder;
 
+use crate::QuoteStyle;
+
 /// Parent→child parse-mode context for CSS dispatched from a JS template literal (css-in-js).
 ///
 /// Requests SCSS grammar + `${}` placeholder markers + top-level declarations.
@@ -193,8 +195,8 @@ pub enum ExpressionLayout {
 /// The default neither quotes the code nor inlines it (a `<script>`, a Markdown code block).
 #[derive(Clone, Copy, Debug, Default)]
 pub struct JsEmbeddedIn {
-    /// The code is a `"`-quoted HTML attribute's value: strings print in `'`.
-    pub in_html_attribute: bool,
+    /// The code is an HTML attribute's value, quoted in this: strings print in the other quote, whatever they hold.
+    pub html_attribute_quote: Option<QuoteStyle>,
     /// The host puts the code in its output as written (Vue makes a render function around it):
     /// a line comment the code ends in must be closed by a line break,
     /// and a top-level sequence (`a, b`), which there reads as more than one value, is left as written

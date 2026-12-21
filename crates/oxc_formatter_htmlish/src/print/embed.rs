@@ -8,17 +8,20 @@ use oxc_allocator::{ArenaVec, StringBuilder};
 use oxc_diagnostics::OxcDiagnostic;
 use oxc_formatter_core::{
     DispatchRequest, DispatchResponse, EmbeddedIr, Format, FormatElement, FormatOptions, InputKind,
-    Preformatted, SourceRun,
+    Preformatted, SourceRun, any_text_in_ir,
     builders::{
         embedded_root, exact_line_breaks, expand_parent, group, soft_line_indent_or_space,
         soft_space_or_block_indent, space, text,
     },
-    dispatch_fragment_ir, map_text_in_ir, write,
+    dispatch_fragment_ir, map_text_in_ir, spec, write,
 };
 use oxc_htmlish_parser::{Span, ast::NodeId};
 
 use super::{
-    HtmlishFormatter, attribute::quoted_piece, format_ir, format_once, tag::closing_end_borrowed,
+    HtmlishFormatter,
+    attribute::{escape_quote, quote_str},
+    format_ir, format_once,
+    tag::closing_end_borrowed,
     text::dedent_string,
 };
 use crate::{context::HtmlishFormatContext, tree::Tree};
@@ -33,7 +36,10 @@ pub struct CssInHtmlStyleAttribute;
 /// in every dialect (HTML, and the plain attributes of Vue and Angular).
 ///
 /// The host translates it into JS's `JsRoot::Program`, which lays out the value.
-pub struct JsInHtmlEventHandler;
+pub struct JsInHtmlEventHandler {
+    /// The attribute is `'`-quoted (`prefers_single_quote`): strings print in `"`.
+    pub single_quoted: bool,
+}
 
 /// The event handler attributes, sorted (Prettier's `@prettier/html-event-attributes` 0.0.2).
 const EVENT_HANDLERS: [&str; 90] = [
@@ -135,19 +141,46 @@ pub fn is_event_handler(name: &str) -> bool {
     name.starts_with("on") && EVENT_HANDLERS.binary_search(&name).is_ok()
 }
 
-/// Writes an attribute's (unescaped) `value` formatted in `language`, quoted, a `"` in it as `&quot;`;
+/// Writes an attribute's (unescaped) `value` formatted in `language`, quoted, the quote in it escaped (`&quot;`, `&apos;`);
 /// `false` when the dispatcher leaves it as written.
-/// The child lays the value out, as `parent_context` asks: this only quotes it.
+/// The child lays the value out, as `parent_context` asks: this only quotes it,
+/// in the quote [`laid_out_quote`] picks by what the child printed (formatting may add a quote, a template's `\x27`, or drop one, `{'a':1}`).
 pub fn write_attribute_value<'a>(
     language: &str,
     parent_context: &dyn Any,
     value: &'a str,
     f: &mut HtmlishFormatter<'_, 'a>,
 ) -> bool {
-    let Some(ir) = dispatch_attribute_value(language, parent_context, value, f) else {
+    let Some(ir) = dispatch_value(language, parent_context, value, f) else {
         return false;
     };
-    write_quoted(&format_ir(ir), f);
+    // `laid_out_quote`'s rule (`spec::preferred_quote`) on the quotes the child printed.
+    // Ceiling: `any_text_in_ir` visits every `BestFitting` variant, so a quote in one counts once per variant
+    // and may tip the choice to the quote needing more entities (valid HTML still);
+    // counting only what the printer prints (a variant once) would take a walk of its own in `oxc_formatter_core`
+    let (ir, quote) = if prefers_single_quote(f) {
+        let mut quotes = String::new();
+        any_text_in_ir(&ir, &mut |text| {
+            quotes.extend(text.chars().filter(|c| matches!(c, '\'' | '"')));
+            false
+        });
+        if spec::preferred_quote(&quotes, b'\'') == b'"' {
+            // A JS child laid its strings out for `'` (`JsInHtmlEventHandler`): again for `"`, rare
+            let again = parent_context
+                .downcast_ref::<JsInHtmlEventHandler>()
+                .filter(|handler| handler.single_quoted)
+                .and_then(|_| {
+                    let handler = JsInHtmlEventHandler { single_quoted: false };
+                    dispatch_value(language, &handler, value, f)
+                });
+            (again.unwrap_or(ir), b'"')
+        } else {
+            (ir, b'\'')
+        }
+    } else {
+        (ir, b'"')
+    };
+    write_quoted_in(quote_str(quote), &format_ir(escape_quote_in_ir(ir, quote, f)), f);
     true
 }
 
@@ -156,7 +189,35 @@ pub fn write_quoted<'a>(
     content: &impl Format<'a, HtmlishFormatContext<'a>>,
     f: &mut HtmlishFormatter<'_, 'a>,
 ) {
-    write!(f, ["\"", group(content), "\""]);
+    write_quoted_in("\"", content, f);
+}
+
+/// Writes a value laid out, in `quote`, in a group.
+pub fn write_quoted_in<'a>(
+    quote: &'static str,
+    content: &impl Format<'a, HtmlishFormatContext<'a>>,
+    f: &mut HtmlishFormatter<'_, 'a>,
+) {
+    write!(f, [text(quote), group(content), text(quote)]);
+}
+
+/// The quote a plain value prints in, the one in it escaped (`attribute::escape_quote`):
+/// the preferred one ([`prefers_single_quote`], else `"`) unless it holds more of it than of the other, as Prettier picks.
+pub fn plain_quote(value: &str, f: &HtmlishFormatter<'_, '_>) -> u8 {
+    spec::preferred_quote(value, if prefers_single_quote(f) { b'\'' } else { b'"' })
+}
+
+/// The quote a value this crate lays out prints in (a class list, `srcset`, a formatted `style` / `on*`):
+/// a plain value's ([`plain_quote`]) under [`prefers_single_quote`], one rule for every value;
+/// `"` elsewhere, as Prettier prints a value it formats (`style="font-family: &quot;Foo&quot;"`).
+pub fn laid_out_quote(value: &str, f: &HtmlishFormatter<'_, '_>) -> u8 {
+    if prefers_single_quote(f) { plain_quote(value, f) } else { b'"' }
+}
+
+/// An attribute value this crate writes prefers `'` in an Astro template JS lays out under `jsxSingleQuote` (`compressHTML: jsx`),
+/// as JS writes the rest of the template's; `"`, HTML's, elsewhere (apps/oxfmt/DIVERGENCES.md#astro-html-mode-jsx-single-quote).
+pub fn prefers_single_quote(f: &HtmlishFormatter<'_, '_>) -> bool {
+    f.options().jsx_single_quote && f.context().tree().rules().jsx_template
 }
 
 /// An attribute's (unescaped) `value` formatted in `language`, for `"` quotes: every `"` as `&quot;`;
@@ -168,18 +229,36 @@ pub fn dispatch_attribute_value<'a>(
     value: &'a str,
     f: &HtmlishFormatter<'_, 'a>,
 ) -> Option<ArenaVec<'a, FormatElement<'a>>> {
+    dispatch_value(language, parent_context, value, f).map(|ir| escape_quote_in_ir(ir, b'"', f))
+}
+
+/// An attribute's (unescaped) `value` formatted in `language`, its quotes as printed ([`dispatch_attribute_value`]).
+fn dispatch_value<'a>(
+    language: &str,
+    parent_context: &dyn Any,
+    value: &'a str,
+    f: &HtmlishFormatter<'_, 'a>,
+) -> Option<ArenaVec<'a, FormatElement<'a>>> {
     if holds_character_reference(value) {
         return None;
     }
-    let ir = dispatch_fragment_ir(f, language, value, Some(parent_context))?;
+    dispatch_fragment_ir(f, language, value, Some(parent_context))
+}
+
+/// `ir` with every `quote` in its texts escaped, for a value printed in it.
+fn escape_quote_in_ir<'a>(
+    ir: ArenaVec<'a, FormatElement<'a>>,
+    quote: u8,
+    f: &HtmlishFormatter<'_, 'a>,
+) -> ArenaVec<'a, FormatElement<'a>> {
     let indent_width = f.options().indent_width();
-    Some(map_text_in_ir(ir, f.allocator(), &mut |text, _, out| {
-        if !text.contains('"') {
+    map_text_in_ir(ir, f.allocator(), &mut |text, _, out| {
+        if !text.contains(char::from(quote)) {
             return false;
         }
-        out.push(FormatElement::text(quoted_piece(text, f), indent_width));
+        out.push(FormatElement::text(escape_quote(text, quote, f), indent_width));
         true
-    }))
+    })
 }
 
 /// `value` holds a character reference (`&amp;`, `&#38;`), which HTML decodes before the code is read:
