@@ -539,29 +539,28 @@ fn generate_struct(
 
     let body = struct_def.estree.via.as_deref().and_then(|converter_name| {
         let converter = schema.meta_by_name(converter_name);
-        generator.apply_converter(converter, struct_def, 0).map(|(value, _)| {
-            let preamble = if generator.inline_preamble.is_empty() {
-                generator.assignments_preamble.as_slice()
-            } else {
-                generator.inline_preamble.as_slice()
-            };
-
-            if preamble.is_empty() {
-                format!("return {value};")
-            } else {
-                let preamble = preamble.join("");
+        generator.apply_converter(converter, struct_def, 0).map(|(value, preamble, _)| {
+            if let Some(preamble) = preamble {
                 format!(
                     "
                         {preamble}
                         return {value};
                     "
                 )
+            } else {
+                format!("return {value};")
             }
         })
     });
 
     let body = body.unwrap_or_else(|| {
+        // Code which goes before the object definition. Declarations, and values of fields which
+        // other fields depend on. `late_inline_preamble` is added to the end of it.
         let mut inline_preamble_str = String::new();
+        // Calculations of values of fields which are calculated before creating the object,
+        // and preambles of fields which are calculated before or within the object definition.
+        // Added to end of `inline_preamble_str`, as they may depend on declarations in it.
+        let mut late_inline_preamble = vec![];
         let mut fields_str = String::new();
         let mut assignments_preamble_str = String::new();
         let mut assignments_str = String::new();
@@ -575,7 +574,7 @@ fn generate_struct(
         let mut needs_inlining_barrier = false;
 
         for (field_name, field) in generator.fields {
-            let StructFieldValue { value, deser_type, mut position } = field;
+            let StructFieldValue { value, preamble, deser_type, mut position } = field;
 
             // If node has no `parent` field, values containing nodes don't need to wait for
             // the node to be created. They contain function calls, so calculate them before.
@@ -585,6 +584,7 @@ fn generate_struct(
 
             if let Some(value) = value.strip_prefix("...") {
                 assert!(position == StructFieldPosition::Inline, "Spread fields must be inlined");
+                assert!(preamble.is_none(), "Spread fields cannot have a preamble");
                 match deser_type {
                     DeserializerType::Both => write_it!(fields_str, "...{value},"),
                     DeserializerType::JsOnly => write_it!(fields_str, "...(!IS_TS && {value}),"),
@@ -592,6 +592,17 @@ fn generate_struct(
                 }
             } else if matches!(position, StructFieldPosition::Before | StructFieldPosition::Inline)
             {
+                // Preamble goes before the value is calculated, before creating the object.
+                // Values of fields which other fields depend on are calculated in
+                // `inline_preamble_str`.
+                if let Some(preamble) = preamble {
+                    if generator.dependent_field_names.contains(&field_name) {
+                        write_it!(inline_preamble_str, "{preamble}\n");
+                    } else {
+                        late_inline_preamble.push(preamble);
+                    }
+                }
+
                 let value = if generator.inline_assignment_field_names.contains(&field_name) {
                     // Use inline assignment pattern: `var x; return { x: x = value };`
                     // This allows minifiers to eliminate the variable when RANGE is false.
@@ -603,14 +614,14 @@ fn generate_struct(
                 } else if position == StructFieldPosition::Before {
                     // Calculate value before creating the object (see below).
                     // If field is only in JS or TS deserializer, only calculate it in that one.
-                    // Add to end of `inline_preamble`, which goes after all other declarations,
-                    // which value may depend on.
+                    // Add to end of `late_inline_preamble`, which goes after all other
+                    // declarations, which value may depend on.
                     let init: Cow<str> = match deser_type {
                         DeserializerType::Both => Cow::Borrowed(value.as_str()),
                         DeserializerType::JsOnly => Cow::Owned(format!("!IS_TS ? {value} : null")),
                         DeserializerType::TsOnly => Cow::Owned(format!("IS_TS ? {value} : null")),
                     };
-                    generator.inline_preamble.push(format!("var {field_name} = {init};"));
+                    late_inline_preamble.push(format!("var {field_name} = {init};"));
                     needs_inlining_barrier = true;
                     Cow::Borrowed(field_name.as_str())
                 } else {
@@ -632,10 +643,19 @@ fn generate_struct(
                     sets_parent = true;
                 }
 
+                // Fields which other fields depend on are calculated before all assignments.
+                // Other fields' preambles go immediately before their assignment, so values in them
+                // are calculated just before they're used.
                 let value = if generator.dependent_field_names.contains(&field_name) {
+                    if let Some(preamble) = &preamble {
+                        write_it!(assignments_preamble_str, "{preamble}\n");
+                    }
                     write_it!(assignments_preamble_str, "var {field_name} = {value};\n");
                     &field_name
                 } else {
+                    if let Some(preamble) = &preamble {
+                        write_it!(assignments_str, "{preamble}\n");
+                    }
                     &value
                 };
 
@@ -658,12 +678,8 @@ fn generate_struct(
             }
         }
 
-        for preamble_part in generator.inline_preamble {
-            inline_preamble_str.push_str(preamble_part.trim());
-        }
-
-        for preamble_part in generator.assignments_preamble {
-            assignments_preamble_str.push_str(preamble_part.trim());
+        for part in late_inline_preamble {
+            inline_preamble_str.push_str(part.trim());
         }
 
         let mut parent_assignment_str = "";
@@ -725,10 +741,6 @@ struct StructDeserializerGenerator<'s> {
     /// Fields that should use inline assignment pattern: `var x; return { x: x = value };`
     /// This allows minifiers to eliminate unused variables when RANGE is false.
     inline_assignment_field_names: FxHashSet<String>,
-    /// Preamble before object definition
-    inline_preamble: Vec<String>,
-    /// Preamble before assignments
-    assignments_preamble: Vec<String>,
     /// Fields, keyed by fields name (field name in ESTree AST)
     fields: FxIndexMap<String, StructFieldValue>,
     /// Values of fieldless enums
@@ -742,6 +754,12 @@ struct StructDeserializerGenerator<'s> {
 struct StructFieldValue {
     /// Value of the field
     value: String,
+    /// Code which must run before calculating `value` (e.g. declaring variables which `value` uses).
+    /// Where it goes depends on `position`. For fields calculated `Before` creating the object or
+    /// `Inline` in it, it goes before the object definition. For fields assigned after creating
+    /// the object, it goes immediately before the field's assignment. Fields which other fields
+    /// depend on are calculated before all others, with their preamble immediately before them.
+    preamble: Option<String>,
     /// Which deserializer(s) should include this field
     deser_type: DeserializerType,
     /// Where value is calculated, relative to creating the object
@@ -781,8 +799,6 @@ impl<'s> StructDeserializerGenerator<'s> {
         Self {
             dependent_field_names: FxHashSet::default(),
             inline_assignment_field_names: FxHashSet::default(),
-            inline_preamble: vec![],
-            assignments_preamble: vec![],
             fields: FxIndexMap::default(),
             enum_payloads,
             span_type_id,
@@ -822,6 +838,7 @@ impl<'s> StructDeserializerGenerator<'s> {
                 "type".to_string(),
                 StructFieldValue {
                     value: format!("'{struct_name}'"),
+                    preamble: None,
                     deser_type: DeserializerType::Both,
                     position: StructFieldPosition::Inline,
                 },
@@ -867,6 +884,7 @@ impl<'s> StructDeserializerGenerator<'s> {
                     "range".to_string(),
                     StructFieldValue {
                         value: "...(RANGE && { range: [start, end] })".to_string(),
+                        preamble: None,
                         deser_type,
                         position: StructFieldPosition::Inline,
                     },
@@ -898,8 +916,9 @@ impl<'s> StructDeserializerGenerator<'s> {
             concat_field_count += 1;
         }
 
-        let (value, position) = if concat_field_count > 1 {
+        let (value, preamble, position) = if concat_field_count > 1 {
             // Concatenate fields
+            let mut preamble = String::new();
             if concat_field_count == 2
                 && let (TypeDef::Vec(first_vec), TypeDef::Vec(second_vec)) =
                     (concat_fields[0].type_def(self.schema), concat_fields[1].type_def(self.schema))
@@ -912,9 +931,10 @@ impl<'s> StructDeserializerGenerator<'s> {
                 let first_fn = first_vec.deser_name(self.schema);
                 let second_pos = pos_offset(struct_offset + concat_fields[1].offset_64());
                 let second_fn = second_vec.deser_name(self.schema);
-                self.assignments_preamble.push(format!(
-                    "var {field_name} = STATE.int32[{first_len_pos32}] === 0 ? {second_fn}({second_pos}) : {second_fn}({second_pos}, {first_fn}({first_pos}));"
-                ));
+                write_it!(
+                    preamble,
+                    "var {field_name} = STATE.int32[{first_len_pos32}] === 0 ? {second_fn}({second_pos}) : {second_fn}({second_pos}, {first_fn}({first_pos}));\n"
+                );
             } else {
                 for (index, &field) in concat_fields[..concat_field_count].iter().enumerate() {
                     let field_pos = pos_offset(struct_offset + field.offset_64());
@@ -922,28 +942,34 @@ impl<'s> StructDeserializerGenerator<'s> {
                         TypeDef::Vec(vec_def) => {
                             let field_fn = vec_def.deser_name(self.schema);
                             if index == 0 {
-                                self.assignments_preamble
-                                    .push(format!("var {field_name} = {field_fn}({field_pos});"));
+                                write_it!(
+                                    preamble,
+                                    "var {field_name} = {field_fn}({field_pos});\n"
+                                );
                             } else {
-                                self.assignments_preamble.push(format!(
-                                    "{field_name} = {field_fn}({field_pos}, {field_name});"
-                                ));
+                                write_it!(
+                                    preamble,
+                                    "{field_name} = {field_fn}({field_pos}, {field_name});\n"
+                                );
                             }
                         }
                         TypeDef::Option(option_def) => {
                             let option_field_name = get_struct_field_name(field).to_string();
                             let field_fn = option_def.deser_name(self.schema);
-                            self.assignments_preamble.push(format!(
-                                "var {option_field_name} = {field_fn}({field_pos});"
-                            ));
+                            write_it!(
+                                preamble,
+                                "var {option_field_name} = {field_fn}({field_pos});\n"
+                            );
                             if index == 0 {
-                                self.assignments_preamble.push(format!(
-                                    "var {field_name} = {option_field_name} === null ? [] : [{option_field_name}];"
-                                ));
+                                write_it!(
+                                    preamble,
+                                    "var {field_name} = {option_field_name} === null ? [] : [{option_field_name}];\n"
+                                );
                             } else {
-                                self.assignments_preamble.push(format!(
-                                    "if ({option_field_name} !== null) {field_name}.push({option_field_name});"
-                                ));
+                                write_it!(
+                                    preamble,
+                                    "if ({option_field_name} !== null) {field_name}.push({option_field_name});\n"
+                                );
                             }
                         }
                         _ => panic!("Cannot append: `{}::{}`", struct_def.name(), field.name()),
@@ -951,7 +977,7 @@ impl<'s> StructDeserializerGenerator<'s> {
                 }
             }
 
-            (field_name.clone(), StructFieldPosition::AfterAsParent)
+            (field_name.clone(), Some(preamble), StructFieldPosition::AfterAsParent)
         } else if field.estree.from_span {
             // Derive value from `sourceText.slice(start, end)` instead of deserializing.
             // Field must be `Str`, `Ident`, `&str`, or `Option` containing one of those types.
@@ -991,42 +1017,43 @@ impl<'s> StructDeserializerGenerator<'s> {
 
             // String, so assign after creating object (see `StructFieldPosition::After`)
             let value = format!("{prefix}STATE.sourceText.slice(start, end)");
-            (value, StructFieldPosition::After)
+            (value, None, StructFieldPosition::After)
         } else if let Some(converter_name) = &field.estree.via {
             let converter = self.schema.meta_by_name(converter_name);
             self.apply_converter(converter, struct_def, struct_offset).unwrap()
-        } else if let Some(value) = self.generate_str_field(&field_name, field_type, field_offset) {
+        } else if let Some((value, preamble)) =
+            Self::generate_str_field(&field_name, field_type, field_offset)
+        {
             // String, so assign after creating object (see `StructFieldPosition::After`)
-            (value, StructFieldPosition::After)
+            (value, Some(preamble), StructFieldPosition::After)
         } else {
-            generate_deser_expr(
+            let (value, position) = generate_deser_expr(
                 field_type,
                 PosExpr::Offset(field_offset),
                 self.enum_payloads,
                 self.schema,
-            )
+            );
+            (value, None, position)
         };
 
-        self.fields.insert(field_name, StructFieldValue { value, deser_type, position });
+        self.fields.insert(field_name, StructFieldValue { value, preamble, deser_type, position });
     }
 
     /// Generate deserializer for a string field (`&str`, `Str`, `Ident` or `JSStr`),
     /// with the fast path of `deserializeStr` / `deserializeJSStr` inlined.
     ///
-    /// Adds a declaration of the string's offset relative to start of source text
-    /// to the assignments preamble (string fields are assigned after creating the object -
-    /// see `StructFieldPosition::After`).
-    ///
     /// Returns an expression which slices the string from `sourceTextLatin` if it's in source text,
-    /// and otherwise calls the slow path deserializer.
+    /// and otherwise calls the slow path deserializer. Also returns a declaration of the string's
+    /// offset relative to start of source text, which goes immediately before the string's
+    /// assignment (string fields are assigned after creating the object -
+    /// see `StructFieldPosition::After`).
     ///
     /// Returns `None` if field is not a string.
     fn generate_str_field(
-        &mut self,
         field_name: &str,
         field_type: &TypeDef,
         field_offset: u32,
-    ) -> Option<String> {
+    ) -> Option<(String, String)> {
         let primitive_def = field_type.as_primitive()?;
 
         let is_js_str = match primitive_def.name() {
@@ -1044,20 +1071,22 @@ impl<'s> StructDeserializerGenerator<'s> {
         // which deoptimizes if it fails. `| 0` truncates the result to `int32`, so an overflow
         // would just wrap around, and TurboFan emits a plain subtraction with no check.
         // The subtraction cannot overflow, so `| 0` never changes the result.
-        self.assignments_preamble.push(format!(
+        let preamble = format!(
             "var {str_offset} = (STATE.int32[{}] - STATE.sourceStartPos) | 0;",
             pos_offset_shift(field_offset, 2),
-        ));
+        );
 
         let slow_deser_fn = if is_js_str { "deserializeJSStrSlow" } else { "deserializeStrSlow" };
 
-        Some(format!(
+        let value = format!(
             "{str_offset} >= 0
                 ? STATE.sourceTextLatin.substr({str_offset}, STATE.int32[{len}])
                 : {slow_deser_fn}({pos})",
             len = pos_offset_shift(field_offset + STR_LEN_OFFSET, 2),
             pos = pos_offset(field_offset)
-        ))
+        );
+
+        Some((value, preamble))
     }
 
     fn generate_struct_field_added(
@@ -1076,17 +1105,27 @@ impl<'s> StructDeserializerGenerator<'s> {
             deser_type = DeserializerType::TsOnly;
         }
 
-        let (value, position) = self.apply_converter(converter, struct_def, struct_offset).unwrap();
-        self.fields
-            .insert(field_name.to_string(), StructFieldValue { value, deser_type, position });
+        let (value, preamble, position) =
+            self.apply_converter(converter, struct_def, struct_offset).unwrap();
+        self.fields.insert(
+            field_name.to_string(),
+            StructFieldValue { value, preamble, deser_type, position },
+        );
     }
 
+    /// Get `raw_deser` for converter and replace `THIS`, `POS`, `POS_OFFSET`, `DESER` and
+    /// `SOURCE_TEXT` within it.
+    ///
+    /// Returns value, preamble (code which must run before calculating value),
+    /// and position of value.
+    ///
+    /// Returns `None` if converter is not annotated `#[estree(raw_deser = "...")]`.
     fn apply_converter(
         &mut self,
         converter: &MetaType,
         struct_def: &StructDef,
         struct_offset: u32,
-    ) -> Option<(String, StructFieldPosition)> {
+    ) -> Option<(String, Option<String>, StructFieldPosition)> {
         let raw_deser = converter.estree.raw_deser.as_deref()?;
         // If value contains a function call or a branch, converter calculates it in its preamble
         let position = if converter.estree.raw_deser_inline {
@@ -1106,17 +1145,12 @@ impl<'s> StructDeserializerGenerator<'s> {
             DESER_REGEX.replace_all(&value, DeserReplacer::new(self.enum_payloads, self.schema));
         let value = value.cow_replace("SOURCE_TEXT", "STATE.sourceText");
 
-        let value = if let Some((preamble, value)) = value.trim().rsplit_once('\n') {
-            if position == StructFieldPosition::Inline {
-                self.inline_preamble.push(preamble.to_string());
-            } else {
-                self.assignments_preamble.push(preamble.to_string());
-            }
-            value.trim().to_string()
-        } else {
-            value.trim().to_string()
+        let value = value.trim();
+        let (value, preamble) = match value.rsplit_once('\n') {
+            Some((preamble, value)) => (value, Some(preamble.to_string())),
+            None => (value, None),
         };
-        Some((value, position))
+        Some((value.trim().to_string(), preamble, position))
     }
 }
 
