@@ -288,7 +288,8 @@ impl<'a> ModuleRecordBuilder<'a> {
 
     fn add_module_request(&mut self, name: Str<'a>, requested_module: RequestedModule) {
         let allocator = self.allocator;
-        self.module_record_mut().requested_modules
+        self.module_record_mut()
+            .requested_modules
             .entry(name)
             .or_insert_with(|| ArenaVec::new_in(&allocator))
             .push(requested_module);
