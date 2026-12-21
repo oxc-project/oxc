@@ -272,7 +272,7 @@ impl<'a> Tree<'a> {
 
     /// A node whose closing marker no neighbor prints, by its kind or its content's facts, so nothing breaks before it:
     /// an ICU expression's `}` ([`Self::is_icu`]), and an Astro expression's, which hugs its code as JSX's container does (`)}.`);
-    /// a Svelte `<script>` / `<style>`, whose end tag its parser reads only whole ([`DialectRules::whole_raw_text_end_tags`]);
+    /// a node that keeps its end whole ([`Self::keeps_end_tag_whole`]: a suppressed `<br>`, a Svelte `<script>`);
     /// and a Svelte element whose content's end is free ([`DialectRules::fragment_edges_trimmed`]):
     /// a line break goes there, before its end tag, which prints whole (`here⏎</a>.`).
     pub fn lends_no_closing_end(&self, id: NodeId) -> bool {
@@ -285,10 +285,12 @@ impl<'a> Tree<'a> {
                 && self[id].last_child.is_some_and(|last| !self[last].trailing_sensitive))
     }
 
-    /// A Svelte `<script>` / `<style>`, whose end tag its parser reads only whole (`DialectRules::whole_raw_text_end_tags`):
-    /// nothing prints its `>` but itself, and no line break goes in it.
+    /// A node whose end nothing prints but itself, and no line break goes in or right after it:
+    /// a suppressed self-closing node other than text, which prints its source's end as written (`<br>`, `<br />`);
+    /// and a Svelte `<script>` / `<style>`, whose end tag its parser reads only whole (`DialectRules::whole_raw_text_end_tags`).
     pub fn keeps_end_tag_whole(&self, id: NodeId) -> bool {
-        self.rules.whole_raw_text_end_tags && self[id].script_like
+        (self[id].suppressed && self[id].self_closing && !self[id].text_like)
+            || (self.rules.whole_raw_text_end_tags && self[id].script_like)
     }
 
     /// A `display: none` element in a parent that renders: the whitespace on both its sides is one run
@@ -487,10 +489,10 @@ impl<'a> Tree<'a> {
     }
 
     /// Where the node's own source ends:
-    /// an element without an end tag ends at its start tag, children aside.
+    /// an element without an end tag ends at its start tag (the end comment it absorbed included), children aside.
     pub fn source_end(&self, id: NodeId) -> u32 {
         match &self.root[id].kind {
-            NodeKind::Element(el) if el.end_tag.is_none() => el.start_tag.end,
+            NodeKind::Element(el) if el.end_tag.is_none() => self.content_start(id),
             _ => self[id].span.end,
         }
     }
