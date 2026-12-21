@@ -20,6 +20,7 @@ use oxc_semantic::{AstNode, Semantic};
 // JS plugins are only supported on 64-bit little-endian platforms
 #[cfg(all(target_pointer_width = "64", target_endian = "little"))]
 use std::{
+    alloc::Layout,
     iter,
     ptr::{self, NonNull},
     string::ToString,
@@ -794,6 +795,15 @@ impl Linter {
             (0, 0)
         };
 
+        // Get position of arena's cursor (bottom 32 bits of pointer).
+        // The arena allocates downwards, so strings in source text which the converter copies,
+        // because they contain non-ASCII characters, are allocated below this position,
+        // and all other strings are at or above it.
+        // JS-side deserializer uses this to identify the copies, so nothing else must allocate
+        // strings in the arena after this.
+        // A zero-size allocation doesn't move the cursor, and returns its position.
+        let non_ascii_strs_end_offset = allocator.alloc_layout(Layout::new::<()>()).as_ptr() as u32;
+
         // Convert AST spans to UTF-16.
         // Also copy strings in source text which contain non-ASCII characters into arena,
         // so all strings in source text are ASCII. JS-side deserializer relies on this.
@@ -823,6 +833,7 @@ impl Linter {
             data_offset: program_offset,
             tokens_offset,
             tokens_len,
+            non_ascii_strs_end_offset,
             is_ts,
             is_jsx,
             has_bom,

@@ -234,6 +234,11 @@ pub struct RawTransferMetadata {
     pub tokens_offset: u32,
     /// Number of lexer `Token`s.
     pub tokens_len: u32,
+    /// Offset of end of region within buffer which contains copies of strings from source text
+    /// which contain non-ASCII characters. Any string which starts before this offset is one of
+    /// those copies, so contains non-ASCII characters.
+    /// If source text is all ASCII, no strings are copied, so no strings start before this offset.
+    pub non_ascii_strs_end_offset: u32,
     /// `true` if AST is TypeScript.
     pub is_ts: bool,
     /// `true` if AST is JSX. Only used by Oxlint. Always `false` in `napi/parser`.

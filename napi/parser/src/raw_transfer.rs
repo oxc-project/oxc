@@ -1,4 +1,4 @@
-use std::{mem, ptr};
+use std::{alloc::Layout, mem, ptr};
 
 use napi::{Env, Task, Unknown, bindgen_prelude::AsyncTask};
 use napi_derive::napi;
@@ -335,6 +335,15 @@ fn parse_source(
     // Convert module record
     let mut module = EcmaScriptModule::from_in(module_record, allocator);
 
+    // Get position of arena's cursor (bottom 32 bits of pointer).
+    // The arena allocates downwards, so strings in source text which the converter copies,
+    // because they contain non-ASCII characters, are allocated below this position,
+    // and all other strings are at or above it.
+    // JS-side deserializer uses this to identify the copies, so nothing else must allocate
+    // strings in the arena after this.
+    // A zero-size allocation doesn't move the cursor, and returns its position.
+    let non_ascii_strs_end_offset = allocator.alloc_layout(Layout::new::<()>()).as_ptr() as u32;
+
     // Convert spans to UTF-16.
     // Also copy strings in source text which contain non-ASCII characters to earlier in arena,
     // so all strings pointing into source text are ASCII. JS-side deserializer relies on this.
@@ -370,6 +379,7 @@ fn parse_source(
         data_offset,
         tokens_offset,
         tokens_len,
+        non_ascii_strs_end_offset,
         is_ts,
         is_jsx: false,
         has_bom: false,

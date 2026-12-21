@@ -32,6 +32,7 @@ const STATE = {
   sourceText: null,
   sourceTextLatin: null,
   sourceStartPos: 0,
+  nonAsciiStrsEndPos: 0,
 };
 var parent = null;
 
@@ -100,7 +101,12 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
       sourceText.length === sourceByteLen
         ? sourceText
         : latin1Slice.call(buffer, sourceStartPos, sourceStartPos + sourceByteLen);
-    var data = deserialize(int32[536870892]);
+    // Rust side copies strings in source text which contain non-ASCII characters
+    // into a region of the arena which ends at `nonAsciiStrsEndPos`.
+    // Strings which start before it are those copies, so contain non-ASCII characters.
+    // If source text is all ASCII, no strings start before it.
+    STATE.nonAsciiStrsEndPos = int32[536870894];
+    var data = deserialize(int32[536870891]);
     resetBuffer();
     return data;
   },
@@ -6391,7 +6397,10 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
       pos32 = pos >> 2,
       len = int32[pos32 + 2];
     pos = int32[pos32];
-    if (len <= 64) {
+    // Strings which start before `nonAsciiStrsEndPos` are copies of strings from source text
+    // which contain non-ASCII characters. Don't check their bytes, as they'd fail the check.
+    // Use `utf8Slice` for them instead (below).
+    if (len <= 64 && pos >= STATE.nonAsciiStrsEndPos) {
       // Use `fromCharCode.apply` with a temp array of correct length.
       // Copy bytes into temp array, and combine them with `|` to check for non-ASCII bytes
       // once at the end. If any byte is non-ASCII, use `utf8Slice`.
@@ -6412,6 +6421,7 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
       if (bits < 128) return fromCharCode.apply(null, arr);
     }
     // Fall back to `utf8Slice` for strings longer than 64 bytes, or containing non-ASCII bytes
+    // (including copies of strings from source text)
     return utf8Slice.call(uint8, pos, (pos + len) | 0);
   },
   deserializeStr = (pos) => {

@@ -1,4 +1,4 @@
-use std::ptr;
+use std::{alloc::Layout, ptr};
 
 use napi::{Env, Unknown};
 use napi_derive::napi;
@@ -212,6 +212,10 @@ fn parse_source(source: Source<'_>, options: &ParserOptions) -> RawTransferMetad
         parsing_failed = !semantic_ret.diagnostics.is_empty();
     }
 
+    // Offset of end of region of buffer which contains copies of strings from source text
+    // which contain non-ASCII characters (see below). 0 if parsing failed.
+    let mut non_ascii_strs_end_offset = 0;
+
     let (program_offset, has_bom, tokens_offset, tokens_len) = if parsing_failed {
         // Use sentinel value for program offset to indicate that parsing failed
         (PARSE_FAIL_SENTINEL, false, 0, 0)
@@ -248,6 +252,15 @@ fn parse_source(source: Source<'_>, options: &ParserOptions) -> RawTransferMetad
         // Convert token spans to UTF-16 and update token kinds
         update_tokens_as_js(&mut tokens, program, &span_converter);
 
+        // Get position of arena's cursor (bottom 32 bits of pointer).
+        // The arena allocates downwards, so strings in source text which the converter copies,
+        // because they contain non-ASCII characters, are allocated below this position,
+        // and all other strings are at or above it.
+        // JS-side deserializer uses this to identify the copies, so nothing else must allocate
+        // strings in the arena after this.
+        // A zero-size allocation doesn't move the cursor, and returns its position.
+        non_ascii_strs_end_offset = allocator.alloc_layout(Layout::new::<()>()).as_ptr() as u32;
+
         // Convert AST spans to UTF-16.
         // Also copy strings in source text which contain non-ASCII characters into arena,
         // so all strings in source text are ASCII. JS-side deserializer relies on this.
@@ -282,6 +295,7 @@ fn parse_source(source: Source<'_>, options: &ParserOptions) -> RawTransferMetad
         data_offset: program_offset,
         tokens_offset,
         tokens_len,
+        non_ascii_strs_end_offset,
         is_ts: source_type.is_typescript(),
         is_jsx: source_type.is_jsx(),
         has_bom,

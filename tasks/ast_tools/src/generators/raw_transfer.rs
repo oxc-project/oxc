@@ -164,6 +164,7 @@ fn generate_deserializers(
     // Prelude to generated deserializer.
     // Defines the main `deserialize` function.
     let data_pointer_pos_32 = consts.data_pointer_pos / 4;
+    let non_ascii_strs_end_offset_pos_32 = consts.non_ascii_strs_end_offset_pos / 4;
 
     #[rustfmt::skip]
     let mut code = format!("
@@ -200,6 +201,7 @@ fn generate_deserializers(
             sourceText: null,
             sourceTextLatin: null,
             sourceStartPos: 0,
+            nonAsciiStrsEndPos: 0,
         }};
 
         var parent = null;
@@ -294,6 +296,12 @@ fn generate_deserializers(
             STATE.sourceTextLatin = sourceIsAscii
                 ? sourceText
                 : latin1Slice.call(buffer, sourceStartPos, sourceStartPos + sourceByteLen);
+
+            // Rust side copies strings in source text which contain non-ASCII characters
+            // into a region of the arena which ends at `nonAsciiStrsEndPos`.
+            // Strings which start before it are those copies, so contain non-ASCII characters.
+            // If source text is all ASCII, no strings start before it.
+            STATE.nonAsciiStrsEndPos = int32[{non_ascii_strs_end_offset_pos_32}];
 
             var data = deserialize(int32[{data_pointer_pos_32}]);
             resetBuffer();
@@ -1535,7 +1543,10 @@ static STR_SLOW_DESERIALIZER_BODY: &str = "
 
     pos = int32[pos32];
 
-    if (len <= STRING_DECODE_CROSSOVER) {
+    // Strings which start before `nonAsciiStrsEndPos` are copies of strings from source text
+    // which contain non-ASCII characters. Don't check their bytes, as they'd fail the check.
+    // Use `utf8Slice` for them instead (below).
+    if (len <= STRING_DECODE_CROSSOVER && pos >= STATE.nonAsciiStrsEndPos) {
         // Use `fromCharCode.apply` with a temp array of correct length.
         // Copy bytes into temp array, and combine them with `|` to check for non-ASCII bytes
         // once at the end. If any byte is non-ASCII, use `utf8Slice`.
@@ -1560,6 +1571,7 @@ static STR_SLOW_DESERIALIZER_BODY: &str = "
     }
 
     // Fall back to `utf8Slice` for strings longer than 64 bytes, or containing non-ASCII bytes
+    // (including copies of strings from source text)
     return utf8Slice.call(uint8, pos, (pos + len) | 0);
 ";
 
@@ -2218,6 +2230,9 @@ struct Constants {
     tokens_offset_pos: u32,
     /// Offset within buffer of `u32` containing number of lexer `Token`s
     tokens_len_pos: u32,
+    /// Offset within buffer of `u32` containing offset of end of region containing copies of
+    /// strings from source text which contain non-ASCII characters
+    non_ascii_strs_end_offset_pos: u32,
     /// Offset of `Program` in buffer, relative to position of `RawTransferData`
     program_offset: u32,
     /// Offset of `u32` source text start pos, relative to position of `Program`
@@ -2277,6 +2292,7 @@ fn generate_constants(consts: Constants) -> (String, TokenStream) {
         module_kind_commonjs,
         raw_metadata_size,
         raw_metadata_align,
+        ..
     } = consts;
 
     let data_pointer_pos_32 = data_pointer_pos / 4;
@@ -2529,6 +2545,8 @@ fn get_constants(schema: &Schema) -> Constants {
         raw_metadata_pos + raw_metadata_struct.field_by_name("tokens_offset").offset_64();
     let tokens_len_pos =
         raw_metadata_pos + raw_metadata_struct.field_by_name("tokens_len").offset_64();
+    let non_ascii_strs_end_offset_pos = raw_metadata_pos
+        + raw_metadata_struct.field_by_name("non_ascii_strs_end_offset").offset_64();
 
     let program_offset = schema
         .type_by_name("RawTransferData")
@@ -2577,6 +2595,7 @@ fn get_constants(schema: &Schema) -> Constants {
         has_bom_pos,
         tokens_offset_pos,
         tokens_len_pos,
+        non_ascii_strs_end_offset_pos,
         program_offset,
         source_start_offset,
         source_len_offset,
