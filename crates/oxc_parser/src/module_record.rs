@@ -105,10 +105,6 @@ impl<'a> ModuleRecordBuilder<'a> {
         self.module_record.has_module_syntax
     }
 
-    fn module_record_mut(&mut self) -> &mut ModuleRecord<'a> {
-        &mut self.module_record
-    }
-
     /// Number of dynamic imports recorded.
     pub fn dynamic_imports_len(&self) -> usize {
         self.dynamic_imports.as_ref().map_or(0, BufferedVec::len)
@@ -183,9 +179,7 @@ impl<'a> ModuleRecordBuilder<'a> {
         }
         for (name, requested_modules) in module_record.requested_modules {
             let allocator = self.allocator;
-            self.module_record_mut()
-                .requested_modules
-                .entry(name)
+            self.module_record.requested_modules.entry(name)
                 .or_insert_with(|| ArenaVec::new_in(&allocator))
                 .extend(requested_modules);
         }
@@ -275,9 +269,7 @@ impl<'a> ModuleRecordBuilder<'a> {
 
     fn add_module_request(&mut self, name: Str<'a>, requested_module: RequestedModule) {
         let allocator = self.allocator;
-        self.module_record_mut()
-            .requested_modules
-            .entry(name)
+        self.module_record.requested_modules.entry(name)
             .or_insert_with(|| ArenaVec::new_in(&allocator))
             .push(requested_module);
     }
@@ -314,7 +306,7 @@ impl<'a> ModuleRecordBuilder<'a> {
             });
         }
         if self.build_module_record
-            && let Some(old_span) = self.module_record_mut().exported_bindings.insert(name, span)
+            && let Some(old_span) = self.module_record.exported_bindings.insert(name, span)
         {
             self.exported_bindings_duplicated.push(DuplicateExport {
                 name,
