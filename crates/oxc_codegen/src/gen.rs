@@ -2924,63 +2924,57 @@ fn print_postfix_operand(
     });
 }
 
-impl GenExpr for TSAsExpression<'_> {
-    fn gen_expr(&self, p: &mut Codegen, precedence: Precedence, ctx: Context) {
-        let wrap = precedence >= Precedence::Compare;
-
-        p.wrap(wrap, |p| {
-            p.print_inline_leading_comments(self.node_id());
-            print_postfix_operand(
-                self.node_id(),
-                &self.expression,
-                p,
-                Precedence::Exponentiation,
-                ctx,
-            );
+impl Codegen<'_> {
+    fn print_as_or_satisfies(
+        &mut self,
+        id: NodeId,
+        expression: &Expression<'_>,
+        keyword: &str,
+        ty: &TSType<'_>,
+        precedence: Precedence,
+        ctx: Context,
+    ) {
+        self.wrap(precedence >= Precedence::Compare, |p| {
+            p.print_inline_leading_comments(id);
+            print_postfix_operand(id, expression, p, Precedence::Exponentiation, ctx);
             p.print_soft_space();
             p.print_space_before_identifier();
-            p.print_str("as");
-            let wrap_type = ends_with_asserts_reference(&self.type_annotation);
-            if wrap_type || type_starts_with_non_identifier(&self.type_annotation) {
+            p.print_str(keyword);
+            let wrap_type = ends_with_asserts_reference(ty);
+            if wrap_type || type_starts_with_non_identifier(ty) {
                 p.print_soft_space();
             } else {
                 p.print_hard_space();
             }
-            p.wrap(wrap_type, |p| {
-                self.type_annotation.print(p, ctx);
-            });
-            p.print_inline_trailing_comments(self.node_id());
+            p.wrap(wrap_type, |p| ty.print(p, ctx));
+            p.print_inline_trailing_comments(id);
         });
+    }
+}
+
+impl GenExpr for TSAsExpression<'_> {
+    fn gen_expr(&self, p: &mut Codegen, precedence: Precedence, ctx: Context) {
+        p.print_as_or_satisfies(
+            self.node_id(),
+            &self.expression,
+            "as",
+            &self.type_annotation,
+            precedence,
+            ctx,
+        );
     }
 }
 
 impl GenExpr for TSSatisfiesExpression<'_> {
     fn gen_expr(&self, p: &mut Codegen, precedence: Precedence, ctx: Context) {
-        let wrap = precedence >= Precedence::Compare;
-
-        p.wrap(wrap, |p| {
-            p.print_inline_leading_comments(self.node_id());
-            print_postfix_operand(
-                self.node_id(),
-                &self.expression,
-                p,
-                Precedence::Exponentiation,
-                ctx,
-            );
-            p.print_soft_space();
-            p.print_space_before_identifier();
-            p.print_str("satisfies");
-            let wrap_type = ends_with_asserts_reference(&self.type_annotation);
-            if wrap_type || type_starts_with_non_identifier(&self.type_annotation) {
-                p.print_soft_space();
-            } else {
-                p.print_hard_space();
-            }
-            p.wrap(wrap_type, |p| {
-                self.type_annotation.print(p, ctx);
-            });
-            p.print_inline_trailing_comments(self.node_id());
-        });
+        p.print_as_or_satisfies(
+            self.node_id(),
+            &self.expression,
+            "satisfies",
+            &self.type_annotation,
+            precedence,
+            ctx,
+        );
     }
 }
 
