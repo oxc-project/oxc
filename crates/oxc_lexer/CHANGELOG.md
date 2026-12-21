@@ -4,6 +4,20 @@ All notable changes to this package will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0).
 
+## [0.164.0] - 2026-12-21
+
+### 🚀 Features
+
+- df042a8 parser: Recognize `@__NOINLINE__` annotations on call expressions (#31678) (Cameron)
+
+### ⚡ Performance
+
+- adee51d lexer: Use boxed slices and arrays for lexer scratch buffers (#31686) (overlookmotel)
+- 630a533 lexer: Free old buffers before growing them on all platforms (#31685) (overlookmotel)
+- a01373f lexer: Reserve exact buffer capacities on wasm32 (#31616) (LongYinan)
+
+Full release notes: [0.164.0](https://github.com/oxc-project/oxc/blob/main/crates/CHANGELOG.md#01640---2026-12-21)
+
 ## [0.163.0] - 2026-12-14
 
 ### 🐛 Bug Fixes
