@@ -116,7 +116,7 @@ impl DialectRules {
     /// `sfc`: a Vue file read as a single-file component, not as HTML.
     /// `standalone`: a file of its own, not a part embedded in another language.
     /// `keeps_svelte_edges`: Svelte's compiler keeps the whitespace at a fragment's edges, where the file says so (`SvelteRoot::preserve_whitespace`)
-    /// or `"strict"` stands in for the build's `compilerOptions.preserveWhitespace`; whether it renders is then the element's display, as in HTML.
+    /// or `"strict"` stands in for the build's `compilerOptions.preserveWhitespace`; whether it renders is then `htmlWhitespaceSensitivity`'s, as in HTML.
     pub fn new(
         variant: HtmlishVariant,
         sfc: bool,

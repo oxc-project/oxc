@@ -219,7 +219,7 @@ pub fn write_element<'a>(t: &'a Tree<'a>, id: NodeId, f: &mut HtmlishFormatter<'
 /// A Svelte block at the content's edge borrows no tag marker for a line break to go in (`<b⏎  >x`),
 /// so glued to an edge where whitespace renders (`"strict"`, an inline element's under `preserveWhitespace`) it stays glued, as an Astro `<>`'s content does.
 /// Not Angular's, whose whitespace-only text there its compiler drops (DIVERGENCES.md#angular-glued-block-markers),
-/// nor where Svelte trims the edge (`fragment_edges_trimmed`), which the tree reads as glued past an empty block (`{#if b}{/if}x`) where the compiler trims it too.
+/// nor where Svelte trims the edge (`fragment_edges_trimmed`), which the tree reads as glued past a block that may render nothing (`{#if b}{/if}x`) where the compiler trims it too.
 fn borrows_no_marker(t: &Tree<'_>, edge: NodeId) -> bool {
     let rules = t.rules();
     rules.block_edges_are_fragment_edges && !rules.fragment_edges_trimmed && t.is_block(edge)

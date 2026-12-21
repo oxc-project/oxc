@@ -110,7 +110,7 @@ How a Vue / Angular `{{ }}`, an Astro `{}` and a Svelte `{}` among children lay 
   (DIVERGENCES.md#angular-glued-block-markers); whether whitespace renders is the node's `leading_sensitive` / `trailing_sensitive`
   (the element's display by its name, `htmlWhitespaceSensitivity`, Astro's `compressHTML`, Svelte's trimming of a fragment's edges: `DialectRules::fragment_edges_trimmed`).
   A line break at an edge glued to the parent's tag goes in the tag's marker the child borrows (`<b⏎  >x`);
-  where none can go in, it stays glued: an Astro `<>`'s content (it lends none), a Svelte block (it borrows none).
+  where none can go in, it stays glued: an Astro `<>`'s content (it lends none), a Svelte block where whitespace renders at that edge (it borrows none).
 - A hug is an element whose only child is an interpolation glued to both its tags (`Tree::hugged_child`), wherever htmlish lays the element out
   (in Astro `jsx`, only in `pre` / `textarea`: JS lays out the rest of the template, where nothing is glued to a tag).
   It is a choice, Prettier's for `{{ }}` (`shouldHugContent`), made for every interpolation in every dialect, not a consequence of whitespace:
@@ -248,23 +248,23 @@ Svelte 5's compiler, the version formatted (Svelte 4, whose compiler keeps the w
 1. No whitespace at a fragment's edges renders: an element's content, a component's, a block's (`clean_nodes`)
    (`DialectRules::fragment_edges_trimmed`, `Facts::keeps_fragment_edges`).
    An edge is one where only what the compiler takes out of the fragment lies past it (a comment, `{@const}`, `<svelte:head>`, a snippet, a root `<script>` / `<style>`);
-   a hidden element or an empty block stays in the fragment, and the whitespace next to it renders as one space.
+   a hidden element or an empty block stays in the fragment, and the whitespace on its two sides is one run, which renders as the content around it says.
    A block renders one of its branches or none, so the whitespace next to it renders where it would next to any branch, or past the block where it can render none
    (an `{#if}` or `{#each}` with no `{:else}`, an `{#await}` missing a branch): `<span>a</span>{#if c}<p>x</p>{/if}<span>b</span>` keeps its edges glued.
    The root is a fragment too, in every mode: it renders wherever the component goes, so its edges trim no more than another fragment's (`DialectRules::root_is_fragment`).
 2. Inside `pre` / `textarea` and in a file under `<svelte:options preserveWhitespace />` (not `={false}`), the compiler keeps a fragment's edges,
    whose whitespace then renders as HTML's does, by `htmlWhitespaceSensitivity`: under `"css"` by the element's display, as in HTML and Astro's `none`
-   (`<div> a </div>` is `<div>a</div>`, `<span> a </span>` keeps its spaces; whitespace at a block's edge is free in every dialect).
+   (`<div> a </div>` is `<div>a</div>`, `<span> a </span>` keeps its spaces; whitespace at a block element's edge is free in every dialect).
    Whether the compiler keeps whitespace and whether it renders are two questions: this option answers the first, `htmlWhitespaceSensitivity` the second.
    `"strict"` reads every element's edges as an inline element's, which keeps them all, and so stands in for the build's `compilerOptions.preserveWhitespace`, which is not in the file.
    The line break HTML drops after `<pre>` renders where the client sets it as a text's value: in the text a `{}` joins (`<pre>⏎a {x}` sets `⏎a ${x}`),
-   so there it is content, written or not (`Builder::keeps_first_lf`).
+   so there it is content, written or not, once the client renders it (`Builder::keeps_first_lf`; the server's HTML alone drops it, which as written keeps too).
 3. The root's `<svelte:options>`, `<script>`s and `<style>` are no part of the markup's flow, as the compiler reads them apart:
    under `svelteSortOrder`, they are taken out before the root's flow is built (`tree/build/svelte.rs`), and the markup left reads as one flow:
    its texts around a part join, the whitespace around the parts one gap (DIVERGENCES.md#svelte-sort-order-gap-kept).
 4. Which whitespace the compiler keeps is checked against its server output (`compile(source, { generate: "server" })`) for the input and the output,
-   which shows it in the markup's text; whether a kept whitespace renders is CSS's, as rule 2 says,
-   and against its client output (`generate: "client"`) where the server's HTML leaves it to the browser's parser (the line break after `<pre>`).
+   which shows it in the markup's text, and against its client output (`generate: "client"`) where the server's HTML leaves it to the browser's parser (the line break after `<pre>`);
+   whether a kept whitespace renders is CSS's, as rule 2 says.
 
 ## Verification
 

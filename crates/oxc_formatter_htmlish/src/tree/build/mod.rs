@@ -82,7 +82,8 @@ struct Builder<'a> {
 
 impl Builder<'_> {
     /// The line break HTML drops right after `parent`'s start tag (`Element::ignores_first_lf`) is content, written or not,
-    /// where the compiler keeps it out of the browser's HTML parser: Astro's `<pre>⏎{x}`, Svelte's `<pre>⏎a {x}`.
+    /// where the compiler keeps it: Astro's `<pre>⏎{x}` in the HTML, before the `{}` (the browser drops it, and the `{}`'s value starts with none),
+    /// Svelte's `<pre>⏎a {x}` in the text's value, which no parser reads.
     /// Needs the siblings of `parent`'s children.
     fn keeps_first_lf(&self, parent: NodeId) -> bool {
         self.tree[parent].first_child.is_some_and(|first| {
