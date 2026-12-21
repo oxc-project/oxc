@@ -2157,8 +2157,10 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
       typeAnnotation;
     parent = pattern;
     typeAnnotation = deserializeOptionBoxTSTypeAnnotation((pos + 32) | 0);
-    pattern.typeAnnotation = typeAnnotation;
-    typeAnnotation !== null && (pattern.end = typeAnnotation.end);
+    if (typeAnnotation !== null) {
+      pattern.typeAnnotation = typeAnnotation;
+      pattern.end = typeAnnotation.end;
+    }
     parent = previousParent;
     return pattern;
   },
@@ -2344,6 +2346,7 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
     if (pos !== 0) {
       var start,
         end,
+        typeAnnotation,
         previousParent = parent,
         rest = (parent = {
           type: "RestElement",
@@ -2359,8 +2362,11 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
       rest.argument = deserializeBindingPattern((pos + 56) | 0);
       rest.decorators = deserializeVecDecorator((pos + 16) | 0);
       rest.decorators.length !== 0 && (start = rest.decorators[0].start);
-      rest.typeAnnotation = deserializeOptionBoxTSTypeAnnotation((pos + 72) | 0);
-      rest.typeAnnotation !== null && (end = rest.typeAnnotation.end);
+      typeAnnotation = deserializeOptionBoxTSTypeAnnotation((pos + 72) | 0);
+      if (typeAnnotation !== null) {
+        rest.typeAnnotation = typeAnnotation;
+        end = typeAnnotation.end;
+      }
       rest.start = start;
       rest.end = end;
       params.push(rest);
@@ -2412,8 +2418,10 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         param.left.optional = false;
         parent = param.left;
         leftTypeAnnotation = deserializeOptionBoxTSTypeAnnotation((pos + 56) | 0);
-        param.left.typeAnnotation = leftTypeAnnotation;
-        leftTypeAnnotation !== null && (param.left.end = leftTypeAnnotation.end);
+        if (leftTypeAnnotation !== null) {
+          param.left.typeAnnotation = leftTypeAnnotation;
+          param.left.end = leftTypeAnnotation.end;
+        }
         parent = param;
         param.right = deserializeOptionBoxExpression((pos + 64) | 0);
       } else {
@@ -2423,10 +2431,10 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         param.decorators = deserializeVecDecorator((pos + 16) | 0);
         param.optional = optional;
         typeAnnotation = deserializeOptionBoxTSTypeAnnotation((pos + 56) | 0);
-        param.typeAnnotation = typeAnnotation;
-        typeAnnotation === null
-          ? optional && (param.end = int32[pos32 + 1])
-          : (param.end = typeAnnotation.end);
+        if (typeAnnotation !== null) {
+          param.typeAnnotation = typeAnnotation;
+          param.end = typeAnnotation.end;
+        } else optional && (param.end = int32[pos32 + 1]);
         parent = previousParent;
       }
     } else {
@@ -2463,8 +2471,10 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         pattern.optional = false;
         parent = pattern;
         patternTypeAnnotation = deserializeOptionBoxTSTypeAnnotation((pos + 56) | 0);
-        pattern.typeAnnotation = patternTypeAnnotation;
-        patternTypeAnnotation !== null && (pattern.end = patternTypeAnnotation.end);
+        if (patternTypeAnnotation !== null) {
+          pattern.typeAnnotation = patternTypeAnnotation;
+          pattern.end = patternTypeAnnotation.end;
+        }
         parent = assignParam;
         assignParam.right = initializer;
         initializer !== null && (initializer.parent = assignParam);
@@ -2476,9 +2486,10 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         param.parameter.optional = paramOptional;
         parent = param.parameter;
         paramTypeAnnotation = deserializeOptionBoxTSTypeAnnotation((pos + 56) | 0);
-        param.parameter.typeAnnotation = paramTypeAnnotation;
-        if (paramTypeAnnotation !== null) param.parameter.end = paramTypeAnnotation.end;
-        else if (paramOptional) {
+        if (paramTypeAnnotation !== null) {
+          param.parameter.typeAnnotation = paramTypeAnnotation;
+          param.parameter.end = paramTypeAnnotation.end;
+        } else if (paramOptional) {
           paramEnd = int32[pos32 + 1];
           param.parameter.end = paramEnd;
         }

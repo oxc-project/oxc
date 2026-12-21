@@ -331,8 +331,8 @@ impl ESTree for VariableDeclaratorId<'_, '_> {
         if (IS_TS) {
             if (PARENT) parent = pattern;
             typeAnnotation = DESER[Option<Box<TSTypeAnnotation>>](POS_OFFSET.type_annotation);
-            pattern.typeAnnotation = typeAnnotation;
             if (typeAnnotation !== null) {
+                pattern.typeAnnotation = typeAnnotation;
                 pattern.end = typeAnnotation.end;
                 if (RANGE) pattern.range[1] = typeAnnotation.end;
             }
@@ -366,7 +366,7 @@ impl ESTree for CatchParameterConverter<'_, '_> {
         var params = DESER[Vec<FormalParameter>](POS_OFFSET.items);
         pos = DESER[i32](POS_OFFSET.rest);
         if (pos !== 0) {
-            var start, end,
+            var start, end, typeAnnotation,
                 previousParent = parent,
                 rest = parent = {
                     type: 'RestElement',
@@ -388,11 +388,12 @@ impl ESTree for CatchParameterConverter<'_, '_> {
                 if (rest.decorators.length !== 0) {
                     start = rest.decorators[0].start;
                 }
-                rest.typeAnnotation = DESER[Option<Box<TSTypeAnnotation>>](
+                typeAnnotation = DESER[Option<Box<TSTypeAnnotation>>](
                     POS_OFFSET<FormalParameterRest>.type_annotation
                 );
-                if (rest.typeAnnotation !== null) {
-                    end = rest.typeAnnotation.end;
+                if (typeAnnotation !== null) {
+                    rest.typeAnnotation = typeAnnotation;
+                    end = typeAnnotation.end;
                 }
                 rest.start = start;
                 rest.end = end;
@@ -454,6 +455,8 @@ impl ESTree for FormalParameterRest<'_> {
         var previousParent = parent;
         var hasInitializer = DESER[i32](POS_OFFSET.initializer) !== 0;
 
+        // In TS AST, patterns already have `typeAnnotation: null`.
+        // Only set `typeAnnotation` on a pattern if it has another value.
         if (IS_TS) {
             accessibility = DESER[Option<TSAccessibility>](POS_OFFSET.accessibility);
             readonly = DESER[bool](POS_OFFSET.readonly);
@@ -480,8 +483,8 @@ impl ESTree for FormalParameterRest<'_> {
                     param.left.optional = false;
                     if (PARENT) parent = param.left;
                     leftTypeAnnotation = DESER[Option<Box<TSTypeAnnotation>>](POS_OFFSET.type_annotation);
-                    param.left.typeAnnotation = leftTypeAnnotation;
                     if (leftTypeAnnotation !== null) {
+                        param.left.typeAnnotation = leftTypeAnnotation;
                         param.left.end = leftTypeAnnotation.end;
                         if (RANGE) param.left.range[1] = leftTypeAnnotation.end;
                     }
@@ -496,8 +499,8 @@ impl ESTree for FormalParameterRest<'_> {
                     param.decorators = DESER[Vec<Decorator>](POS_OFFSET.decorators);
                     param.optional = optional;
                     typeAnnotation = DESER[Option<Box<TSTypeAnnotation>>](POS_OFFSET.type_annotation);
-                    param.typeAnnotation = typeAnnotation;
                     if (typeAnnotation !== null) {
+                        param.typeAnnotation = typeAnnotation;
                         param.end = typeAnnotation.end;
                         if (RANGE) param.range[1] = typeAnnotation.end;
                     } else if (optional) {
@@ -542,8 +545,8 @@ impl ESTree for FormalParameterRest<'_> {
                     pattern.optional = false;
                     if (PARENT) parent = pattern;
                     patternTypeAnnotation = DESER[Option<Box<TSTypeAnnotation>>](POS_OFFSET.type_annotation);
-                    pattern.typeAnnotation = patternTypeAnnotation;
                     if (patternTypeAnnotation !== null) {
+                        pattern.typeAnnotation = patternTypeAnnotation;
                         pattern.end = patternTypeAnnotation.end;
                         if (RANGE) pattern.range[1] = patternTypeAnnotation.end;
                     }
@@ -558,8 +561,8 @@ impl ESTree for FormalParameterRest<'_> {
                     param.parameter.optional = paramOptional;
                     if (PARENT) parent = param.parameter;
                     paramTypeAnnotation = DESER[Option<Box<TSTypeAnnotation>>](POS_OFFSET.type_annotation);
-                    param.parameter.typeAnnotation = paramTypeAnnotation;
                     if (paramTypeAnnotation !== null) {
+                        param.parameter.typeAnnotation = paramTypeAnnotation;
                         param.parameter.end = paramTypeAnnotation.end;
                         if (RANGE) param.parameter.range[1] = paramTypeAnnotation.end;
                     } else if (paramOptional) {

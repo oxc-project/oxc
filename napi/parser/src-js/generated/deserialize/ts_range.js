@@ -2161,8 +2161,8 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
   deserializeCatchParameter = (pos) => {
     var pattern = deserializeBindingPattern((pos + 16) | 0),
       typeAnnotation = deserializeOptionBoxTSTypeAnnotation((pos + 32) | 0);
-    pattern.typeAnnotation = typeAnnotation;
     if (typeAnnotation !== null) {
+      pattern.typeAnnotation = typeAnnotation;
       pattern.end = typeAnnotation.end;
       pattern.range[1] = typeAnnotation.end;
     }
@@ -2352,6 +2352,7 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
     if (pos !== 0) {
       var start,
         end,
+        typeAnnotation,
         rest = {
           type: "RestElement",
           decorators: [],
@@ -2366,8 +2367,11 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
       rest.argument = deserializeBindingPattern((pos + 56) | 0);
       rest.decorators = deserializeVecDecorator((pos + 16) | 0);
       rest.decorators.length !== 0 && (start = rest.decorators[0].start);
-      rest.typeAnnotation = deserializeOptionBoxTSTypeAnnotation((pos + 72) | 0);
-      rest.typeAnnotation !== null && (end = rest.typeAnnotation.end);
+      typeAnnotation = deserializeOptionBoxTSTypeAnnotation((pos + 72) | 0);
+      if (typeAnnotation !== null) {
+        rest.typeAnnotation = typeAnnotation;
+        end = typeAnnotation.end;
+      }
       rest.start = start;
       rest.end = end;
       rest.range = [start, end];
@@ -2421,8 +2425,8 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         param.left.decorators = [];
         param.left.optional = false;
         leftTypeAnnotation = deserializeOptionBoxTSTypeAnnotation((pos + 56) | 0);
-        param.left.typeAnnotation = leftTypeAnnotation;
         if (leftTypeAnnotation !== null) {
+          param.left.typeAnnotation = leftTypeAnnotation;
           param.left.end = leftTypeAnnotation.end;
           param.left.range[1] = leftTypeAnnotation.end;
         }
@@ -2432,8 +2436,8 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         param.decorators = deserializeVecDecorator((pos + 16) | 0);
         param.optional = optional;
         typeAnnotation = deserializeOptionBoxTSTypeAnnotation((pos + 56) | 0);
-        param.typeAnnotation = typeAnnotation;
         if (typeAnnotation !== null) {
+          param.typeAnnotation = typeAnnotation;
           param.end = typeAnnotation.end;
           param.range[1] = typeAnnotation.end;
         } else if (optional) {
@@ -2473,8 +2477,8 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         pattern.decorators = [];
         pattern.optional = false;
         patternTypeAnnotation = deserializeOptionBoxTSTypeAnnotation((pos + 56) | 0);
-        pattern.typeAnnotation = patternTypeAnnotation;
         if (patternTypeAnnotation !== null) {
+          pattern.typeAnnotation = patternTypeAnnotation;
           pattern.end = patternTypeAnnotation.end;
           pattern.range[1] = patternTypeAnnotation.end;
         }
@@ -2486,8 +2490,8 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         paramOptional = uint8[(pos + 12) | 0] !== 0;
         param.parameter.optional = paramOptional;
         paramTypeAnnotation = deserializeOptionBoxTSTypeAnnotation((pos + 56) | 0);
-        param.parameter.typeAnnotation = paramTypeAnnotation;
         if (paramTypeAnnotation !== null) {
+          param.parameter.typeAnnotation = paramTypeAnnotation;
           param.parameter.end = paramTypeAnnotation.end;
           param.parameter.range[1] = paramTypeAnnotation.end;
         } else if (paramOptional) {
