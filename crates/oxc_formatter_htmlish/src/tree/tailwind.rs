@@ -37,7 +37,10 @@ impl<'a> TailwindAttributes<'a> {
                 HtmlishVariant::Angular => {
                     listed.strip_prefix('[').and_then(|l| l.strip_suffix(']'))
                 }
-                HtmlishVariant::Html | HtmlishVariant::Xhtml | HtmlishVariant::Astro => None,
+                HtmlishVariant::Html
+                | HtmlishVariant::Xhtml
+                | HtmlishVariant::Astro
+                | HtmlishVariant::Svelte => None,
             };
             if variant == HtmlishVariant::Vue && name.is_none() && listed.starts_with("v-") {
                 directives.push(allocator.alloc_str(listed));

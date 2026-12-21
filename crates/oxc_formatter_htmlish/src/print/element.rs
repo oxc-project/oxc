@@ -198,8 +198,9 @@ pub fn write_element<'a>(t: &'a Tree<'a>, id: NodeId, f: &mut HtmlishFormatter<'
                 // Its leading line break kept as written (`line_before`), its content lays out from the root, as that line starts there
                 write!(f, dedent_to_root(&children));
             } else if item.script_like
-                && t.is_sfc_block(id)
-                && !f.options().vue_indent_script_and_style
+                && ((t.is_sfc_block(id) && !f.options().vue_indent_script_and_style)
+                    || (t.is_svelte_root_block(id)
+                        && f.options().svelte_indent_script_and_style == Some(false)))
             {
                 write!(f, children);
             } else {
@@ -254,13 +255,15 @@ fn should_preserve_content(t: &Tree<'_>, id: NodeId) -> bool {
                 // `<!--[if lt IE 9]><html><![endif]-->`: an unclosed element inside
                 || item.last_child.is_some_and(|last| t.is_unclosed(last))
         }
-        // `<pre>` with markup inside (an Astro `{}`'s too, its content as well), a Vue block that is no markup, Astro's `is:raw`
+        // `<pre>` with markup inside (an Astro `{}`'s too, its content as well), a Vue block that is no markup, Astro's `is:raw`,
+        // a `<template lang="pug">`
         _ => {
             (item.pre_like
                 && t.children(id)
                     .any(|child| !t.is_text_content(child) || t.chunks(child).next().is_some()))
                 || item.raw
                 || t.is_non_html_sfc_block(id)
+                || t.is_pug_template(id)
         }
     }
 }
@@ -292,22 +295,38 @@ fn node_content<'a>(t: &'a Tree<'a>, id: NodeId) -> &'a str {
 fn force_break_children(t: &Tree<'_>, id: NodeId) -> bool {
     let item = &t[id];
     t.element(id).is_some()
-        && (matches!(t.tag(id), "html" | "head" | "ul" | "ol" | "select")
+        && (matches!(t.ua_tag(id), "html" | "head" | "ul" | "ol" | "select")
             || item.display == Display::Table)
+}
+
+/// A child of `id` is no text content: a Svelte block's branch is no child of its own, its content is.
+fn holds_markup(t: &Tree<'_>, id: NodeId) -> bool {
+    t.children(id).any(|child| {
+        if matches!(t.kind(child), NodeKind::SvelteBranch(_)) {
+            holds_markup(t, child)
+        } else {
+            !t.is_text_content(child)
+        }
+    })
+}
+
+/// One of `id`'s children holds markup (`holds_markup`), which breaks the content onto lines of its own,
+/// an element's (`force_break_content`) or a Svelte block branch's.
+pub(super) fn content_holds_markup(t: &Tree<'_>, id: NodeId) -> bool {
+    t.children(id).filter(|&child| !t.is_icu(child)).any(|child| holds_markup(t, child))
 }
 
 /// Besides `force_break_children`:
 /// the content of `body`, `script`, `style`, nested markup, or a lone child on its own lines.
+/// A lone child but a text keeps the line breaks written around it, as Prettier keeps them:
+/// a trade-off for list-like content and conditionals (`v-if` / `v-else`) no rule tells apart (prettier/prettier#5596);
+/// a lone text collapses, where keeping them only made like content print unlike (prettier/prettier#8614).
 /// `{{ }}` is no markup there, as text (DIVERGENCES.md#interpolation-element-as-text),
 /// nor an ICU expression's cases, printed as written with it.
 fn force_break_content(t: &Tree<'_>, id: NodeId) -> bool {
     let item = &t[id];
     if t.element(id).is_some()
-        && (item.script_like
-            || t.tag(id) == "body"
-            || t.children(id)
-                .filter(|&child| !t.is_icu(child))
-                .any(|child| t.children(child).any(|grandchild| !t.is_text_content(grandchild))))
+        && (item.script_like || t.tag(id) == "body" || content_holds_markup(t, id))
     {
         return true;
     }

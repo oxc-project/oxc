@@ -9,7 +9,7 @@ use oxc_htmlish_parser::ast::{AngularBlock, AngularBlockKind, NodeId};
 
 use super::{
     HtmlishFormatter,
-    children::{Between, write_children},
+    children::{Between, prefer_hard_line_as_leading, write_children},
     format_with,
 };
 
@@ -19,9 +19,7 @@ use crate::tree::Tree;
 /// a space before a block that continues the previous one (`} @else {`), a line break otherwise.
 pub fn between_block(t: &Tree<'_>, prev: NodeId, next: NodeId) -> Between {
     let (p, n) = (&t[prev], &t[next]);
-    // The run continues into a block's content past its marker, in a text next to it only:
-    // a whitespace-only text at the edge of the body Angular drops too, as one outside the block,
-    // so it is not in the run (DIVERGENCES.md#angular-glued-block-markers)
+    // The run continues into a block's content past its marker, in a text next to it only (DIVERGENCES.md#angular-glued-block-markers)
     let spaces = p.has_trailing_spaces
         || n.has_leading_spaces
         || (t.is_block(prev)
@@ -34,6 +32,12 @@ pub fn between_block(t: &Tree<'_>, prev: NodeId, next: NodeId) -> Between {
         Between::Nothing
     } else if t.continues_block(prev, next) {
         Between::Space
+    } else if t.rules().inline_blocks
+        && n.leading_sensitive
+        // On lines of their own, as an inline element is (`children.rs`)
+        && !prefer_hard_line_as_leading(t, next)
+    {
+        Between::Line
     } else {
         Between::Hard
     }
