@@ -90,6 +90,8 @@ fn minify_keeps_comments_in_place() {
         ("enum E { A, // first\n B = /* init */ 1 }", "enum E{A,// first\nB=/* init */1}"),
         ("<Box a /* key */={v} />;", "<Box a/* key */={v}/>;"),
         ("<Box {.../* spread */ props} />;", "<Box{.../* spread */props}/>;"),
+        ("const f = () => (<Box /> /* keep */);", "const f=()=>(<Box/>/* keep */);"),
+        ("const el = ok && (<></> // keep\n);", "const el=ok&&(<></>// keep\n);"),
         (r#"import X = require(/* path */ "x");"#, r#"import X=require(/* path */"x");"#),
         (r#"type T = typeof /* type */ import("m");"#, r#"type T=typeof /* type */import("m");"#),
     ] {
@@ -191,6 +193,29 @@ fn typescript_expression_comments() {
     test_with_parse_options(
         "const a = (x! // note\n) as T;",
         "const a = (x! // note\n) as T;\n",
+        oxc_parser::ParseOptions { preserve_parens: false, ..Default::default() },
+    );
+}
+
+#[test]
+fn jsx_expression_trailing_comments() {
+    test_same("const f = () => (<Box /> /* keep */);\n");
+    test_same("const f = () => (<>text</> /* keep */);\n");
+    test_same("const el = <>{ok && (<Box /> // keep\n)}</>;\n");
+    test_same("const el = ok ? (<A /> /* a */) : (<B /> /* b */);\n");
+    test_same("function f() {\n\treturn (<Box /> // keep\n\t);\n}\n");
+    test_same("const f = () => ((<Box /> /* inner */) /* outer */);\n");
+    test_same("f((<Box /> /* inner */));\n");
+    test("f(<Box />, // argument\n);", "f(\n\t<Box />\n\t// argument\n);\n");
+    test_idempotency("f(<Box />, // argument\n);");
+    test_with_parse_options(
+        "const f = () => (<>text</> /* keep */);",
+        "const f = () => <>text</> /* keep */;\n",
+        oxc_parser::ParseOptions { preserve_parens: false, ..Default::default() },
+    );
+    test_with_parse_options(
+        "const el = (<Box /> // keep\n) as T;",
+        "const el = (<Box /> // keep\n) as T;\n",
         oxc_parser::ParseOptions { preserve_parens: false, ..Default::default() },
     );
 }
