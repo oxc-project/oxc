@@ -138,7 +138,7 @@ impl ESTree for TSExternalModuleDeclarationConverter<'_, '_> {
     };
 
     var id = DESER[BindingIdentifier](POS_OFFSET.id);
-    if (body.type === 'TSModuleBlock') {
+    if (DESER[u8](POS_OFFSET.body) === DISCRIMINANT<TSNamespaceDeclarationBody>(TSModuleBlock)) {
         node.id = id;
         if (PARENT) body.parent = node;
     } else {
@@ -343,7 +343,7 @@ impl ESTree for TSMappedTypeOptional<'_, '_> {
     ts_type = "IdentifierReference | ThisExpression | MemberExpression",
     raw_deser = "
         var expression = DESER[TSTypeName](POS_OFFSET.expression);
-        if (expression.type === 'TSQualifiedName') {
+        if (DESER[u8](POS_OFFSET.expression) === DISCRIMINANT<TSTypeName>(QualifiedName)) {
             var object = expression.left;
             var { right } = expression;
             // Not called `start` and `end`, as the struct's deserializer has vars of those names
@@ -413,7 +413,7 @@ impl ESTree for TSClassImplementsExpression<'_, '_> {
     ts_type = "Expression",
     raw_deser = "
         var expression = DESER[TSTypeName](POS_OFFSET.type_name);
-        if (expression.type === 'TSQualifiedName') {
+        if (DESER[u8](POS_OFFSET.type_name) === DISCRIMINANT<TSTypeName>(QualifiedName)) {
             var object = expression.left;
             var { right } = expression;
             // Not called `start` and `end`, as the struct's deserializer has vars of those names

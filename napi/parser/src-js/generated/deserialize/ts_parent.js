@@ -4563,7 +4563,7 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         parent,
       }),
       expression = deserializeTSTypeName((pos + 16) | 0);
-    if (expression.type === "TSQualifiedName") {
+    if (STATE.uint8[(pos + 16) | 0] === 1) {
       var object = expression.left,
         { right } = expression,
         previous = (expression = {
@@ -4807,7 +4807,7 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         parent,
       }),
       expression = deserializeTSTypeName((pos + 16) | 0);
-    if (expression.type === "TSQualifiedName") {
+    if (STATE.uint8[(pos + 16) | 0] === 1) {
       var object = expression.left,
         { right } = expression,
         previous = (expression = {
@@ -4926,7 +4926,7 @@ const deserializeWith = (buffer, sourceText, sourceStartPos, sourceByteLen, dese
         parent,
       }),
       id = deserializeBindingIdentifier((pos + 16) | 0);
-    if (body.type === "TSModuleBlock") {
+    if (uint8[(pos + 48) | 0] === 1) {
       node.id = id;
       body.parent = node;
     } else {
