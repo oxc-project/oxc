@@ -44,7 +44,7 @@ use std::ops::Range;
 
 use oxc_ast::{
     Comment, CommentContent, CommentPlacement,
-    ast::{ClassElement, Directive, Program, Statement, SwitchCase},
+    ast::{AssignmentTarget, ClassElement, Directive, Program, Statement, SwitchCase},
 };
 use oxc_ast_visit::Visit;
 use oxc_span::{GetSpan, Span};
@@ -353,17 +353,41 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             && let Some(last) = list.last()
             && last.span().end == self.prev_token_end
         {
-            self.attach_trailing_comments_before_token(last.node_id());
+            let start = self.lexer.trivia_builder.token_comments_start as usize;
+            let end = self.lexer.trivia_builder.comments.len();
+            debug_assert_eq!(start, self.leading_comments_start() as usize);
+            self.assign_comments(start..end, last.node_id(), CommentPlacement::Trailing);
         }
     }
 
-    pub(crate) fn attach_trailing_comments_before_token(&mut self, node_id: NodeId) {
-        let start = self.lexer.trivia_builder.token_comments_start as usize;
-        let end = self.lexer.trivia_builder.comments.len();
-        debug_assert_eq!(start, self.leading_comments_start() as usize);
-        for index in start..end {
+    /// Cover grammar drops all the parentheses in `(/* a */ (x) /* b */) /* c */ = y`.
+    /// The operator is still the current token, so every comment after the target trails it.
+    #[cold]
+    pub(crate) fn attach_parenthesized_target_comments(
+        &mut self,
+        start: u32,
+        target: &AssignmentTarget<'_>,
+    ) {
+        let span = target.span();
+        let comments = &self.lexer.trivia_builder.comments;
+        let first = comments.partition_point(|c| c.span.start < start);
+        let leading_end = first + comments[first..].partition_point(|c| c.span.end <= span.start);
+        let trailing =
+            leading_end + comments[leading_end..].partition_point(|c| c.span.start < span.end);
+        let end = comments.len();
+        self.assign_comments(first..leading_end, target.node_id(), CommentPlacement::Leading);
+        self.assign_comments(trailing..end, target.node_id(), CommentPlacement::Trailing);
+    }
+
+    fn assign_comments(
+        &mut self,
+        range: Range<usize>,
+        node_id: NodeId,
+        placement: CommentPlacement,
+    ) {
+        for index in range {
             if self.lexer.trivia_builder.comments[index].node_id.get().is_none() {
-                self.assign_comment(index, node_id, CommentPlacement::Trailing);
+                self.assign_comment(index, node_id, placement);
             }
         }
     }

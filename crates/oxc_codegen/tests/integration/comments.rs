@@ -587,6 +587,8 @@ fn assignment_and_expression_comments() {
         );
     }
     for (source, expected) in [
+        ("(/* keep */ (obj[i])) = [x];", "(/* keep */ obj[i]) = [x];\n"),
+        ("((x) /* inner */) /* outer */ = y;", "x /* inner */ /* outer */ = y;\n"),
         ("(x) /* keep */ = y;", "x /* keep */ = y;\n"),
         ("((x)) /* first */ /* second */ = y;", "x /* first */ /* second */ = y;\n"),
         ("(x) // left\n= y;", "x // left\n= y;\n"),
