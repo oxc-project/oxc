@@ -2284,6 +2284,8 @@ impl Replacer for PosReplacer {
 
 /// Matches `POS_OFFSET<Type>.field` and `OFFSET<Type>.field`.
 /// `field` can be a path of nested fields (e.g. `span.start`).
+/// The last part of the path can be `len`, if the field before it is a `Vec`
+/// (e.g. `decorators.len` is the position of the length of `decorators`).
 ///
 /// * `POS_OFFSET<Type>.field` is the position of the field in a `Type` which is at `POS`.
 /// * `OFFSET<Type>.field` is the offset of the field within `Type`.
@@ -2324,6 +2326,16 @@ impl Replacer for PosOffsetReplacer<'_, '_> {
         let mut offset = field.offset_64();
         let mut type_def = field.type_def(self.schema);
         for field_name in field_names {
+            if let TypeDef::Vec(vec_def) = type_def {
+                assert!(
+                    field_name == "len",
+                    "`{}` has no field `{field_name}`. Only `len` is supported.",
+                    vec_def.name()
+                );
+                offset += VEC_LEN_FIELD_OFFSET;
+                continue;
+            }
+
             let struct_def = type_def.as_struct().unwrap();
             let field = struct_def.field_by_name(field_name);
             offset += field.offset_64();
