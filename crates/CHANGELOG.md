@@ -136,6 +136,8 @@ Each package has its own changelog with only the changes relevant to it:
 
 ### 🐛 Bug Fixes
 
+- c38cb16 codegen: Keep trailing argument comments on the comma line (#31907) (Cameron)
+- be7e541 parser: Keep comments on nested parenthesized assignment targets (#31906) (Cameron)
 - baa39c2 codegen: Preserve comments in TypeScript conditional types (#31895) (Cameron)
 - 636ae91 codegen: Preserve operand comments when parentheses are stripped (#31893) (Cameron)
 - 57362f9 codegen: Print leading comments on assignment targets (#31887) (Cameron)
@@ -218,6 +220,8 @@ Each package has its own changelog with only the changes relevant to it:
 
 ### ⚡ Performance
 
+- c968441 codegen: Skip identifier spacing checks after member access dots (#31909) (Cameron)
+- fe75de4 codegen: Speed up source map column tracking for short ASCII runs (#31905) (Cameron)
 - 9a1ea31 codegen: Avoid duplicate postfix source mappings during expression dispatch (#31888) (Cameron)
 - 3fdf7be codegen: Skip redundant trailing comment checks in call and member chains (#31886) (Cameron)
 - d70f940 codegen: Avoid redundant comment checks when printing arguments (#31885) (Cameron)

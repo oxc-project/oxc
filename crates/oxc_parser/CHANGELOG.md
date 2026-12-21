@@ -22,6 +22,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0).
 
 ### 🐛 Bug Fixes
 
+- be7e541 parser: Keep comments on nested parenthesized assignment targets (#31906) (Cameron)
 - 58a65e2 parser: Keep comments before assignment operators with the target (#31889) (Cameron)
 - e068cac parser: Reject line breaks before definite assignment assertions in class fields (#31485) (Cameron)
 - 3a94375 parser,semantic: Respect await and strict mode in interface signatures (#31497) (Cameron)
