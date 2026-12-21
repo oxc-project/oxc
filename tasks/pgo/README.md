@@ -1,11 +1,8 @@
 # NAPI profile-guided optimization
 
-Parser, transformer, React transformer (`transform-react`), and minifier NAPI
-release workflows (`.github/workflows/reusable_release_napi.yml`) train their
-native Linux GNU x64/ARM64, macOS x64/ARM64, and Windows x64 bindings on
-ecosystem and npm source corpus. Other targets use their existing release
-builds. The `oxlint` PGO target in `tasks/pgo` is currently local/manual and is
-not wired into `.github/workflows/release_apps.yml`.
+Parser, transformer, and minifier releases train their native Linux GNU x64/ARM64,
+macOS x64/ARM64, and Windows x64 bindings on ecosystem and npm source
+corpus. Other targets use their existing release builds.
 
 ```sh
 rustup component add llvm-tools-preview
@@ -19,24 +16,14 @@ To train packages separately after preparation:
 just pgo parser --corpus target/pgo/corpus
 just pgo transform --corpus target/pgo/corpus
 just pgo minify --corpus target/pgo/corpus
-just pgo transform-react --corpus target/pgo/corpus
-just pgo oxlint --corpus target/pgo/corpus
-```
-
-To prepare a local corpus from one or more directories without cloning the full
-ecosystem matrix:
-
-```sh
-just pgo prepare --source /path/to/react-app --corpus target/pgo/corpus
 ```
 
 Preparation clones `oxc-project/oxc-ecosystem-ci` and `oxc-project/monitor-oxc`,
-initializes the ecosystem matrices and monitor runtime repos, installs each
-project's dependencies with its package manager, and also collects
-`crates/oxc_react_compiler/fixtures` for full React Compiler pass coverage.
-Lifecycle scripts are skipped, and Yarn uses `node_modules` so dependency
-sources can be collected. Installation failures are reported and recorded in the
-manifest; available sources are still collected.
+initializes the ecosystem matrices and monitor runtime repos, and installs each
+project's dependencies with its package manager. Lifecycle scripts are skipped,
+and Yarn uses `node_modules` so dependency sources can be collected. Installation
+failures are reported and recorded in the manifest; available sources are still
+collected.
 
 All JS/TS/JSX files are collected, including installed dependencies, hidden package
 stores, and build output. Symlinks are skipped to avoid collecting linked packages
@@ -96,21 +83,6 @@ collection to bound disk usage.
   [Jco](https://github.com/bytecodealliance/jco/blob/main/packages/jco-transpile/src/transpile.ts) ·
   [Paper.js](https://github.com/paperjs/paper.js/blob/develop/build.mjs#L31-L51) ·
   [Devjar](https://github.com/huozhi/devjar/blob/main/src/cli/modules.ts#L335-L345)
-- **React Transformer (`transform-react`).** Each non-declaration file runs one
-  workload with `sources: [""]` so collected React dependencies under
-  `node_modules` also train the compiler. The rotation covers default React 19
-  compilation with and without source maps, development JSX with Fast Refresh,
-  JSX preservation, diagnostic and compilation-outcome reporting, React 18
-  runtime targeting, lint-only analysis, static feature gating, and
-  `compilationMode: "all"`.
-- **Oxlint (`oxlint`).** Each non-minified file in a shard is materialized into
-  clean per-workload batches without `node_modules` path segments and linted
-  through `apps/oxlint`'s native NAPI `lint` entry point. The rotation emphasizes
-  the default React plugin correctness rules (which run the React Compiler lint
-  family with reactive-scope skipping enabled) alongside out-of-the-box default
-  linting with graphical diagnostics, full React Compiler lint rules including
-  `react/todo` and `react/invariant`, JSON diagnostic output with `react-perf` /
-  `jsx-a11y` / `import`, and multi-plugin linting with `--fix`.
 
 The rotations are coverage choices based on these callers. They continue across
 shard boundaries and sample synchronous and asynchronous entry points
