@@ -35,8 +35,6 @@ use crate::tree::Tree;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct JsInAstroExpression {
     pub position: AstroExpressionPosition,
-    /// Its markup prints as HTML, not as JSX (`DialectRules::expression_markup_as_html`).
-    pub markup_as_html: bool,
     /// Its strings are Tailwind classes (`class={…}`, `class:list={…}`; `TailwindAttributes::binds`).
     pub tailwind_classes: bool,
     /// A child its element hugs (`<b>{a}</b>`; `Tree::hugged_child`): its code laid out by this host, which breaks it at its braces first, as every dialect's hug does.
@@ -370,12 +368,7 @@ pub fn write_expression<'a>(
         position
     };
     let code = expression.code;
-    let part = JsInAstroExpression {
-        position,
-        markup_as_html: t.rules().expression_markup_as_html,
-        tailwind_classes,
-        hugs_tags,
-    };
+    let part = JsInAstroExpression { position, tailwind_classes, hugs_tags };
     match format_expression(t, id, code, part, f) {
         // The JS holds this host's markup at its holes (`host_part`);
         // a line comment it defers to the end of its line ends before the `}`, as in a JSX container

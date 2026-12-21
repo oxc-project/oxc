@@ -151,7 +151,9 @@ const items = [1];
 ---
 
 <ul>
-  {items.map((item) => <li class="item">{item} and some long text that breaks the line</li>)}
+  {items.map((item) => (
+    <li class="item">{item} and some long text that breaks the line</li>
+  ))}
 </ul>
 
 --------------------"

@@ -514,10 +514,9 @@ fn js_root_of(request: &DispatchRequest<'_, '_>) -> (JsRoot, JsEmbeddedIn) {
     if let Some(&part) = request.parent_context_as::<JsInAstroExpression>() {
         // Astro: `{expr}` in text, an attribute's `a={expr}` and a spread's `{...expr}`, its markup at holes (the request's `preformatted`),
         // laid out as JSX's (one of no code as an empty container's); Astro puts the code in its output as written
-        let JsInAstroExpression { position, markup_as_html, tailwind_classes, hugs_tags } = part;
+        let JsInAstroExpression { position, tailwind_classes, hugs_tags } = part;
         let embedded_in = JsEmbeddedIn {
             inlines_code: true,
-            markup_as_html,
             jsx_markup: Some(JsxMarkup {
                 children: JsInAstroExpression::MARKUP_CHILDREN,
                 reads_raw_text: JsInAstroExpression::READS_RAW_TEXT,
@@ -840,7 +839,6 @@ mod tests {
             input_kind: InputKind::Fragment,
             parent_context: Some(&JsInAstroExpression {
                 position: AstroExpressionPosition::Child,
-                markup_as_html: false,
                 tailwind_classes: false,
                 hugs_tags: false,
             }),
@@ -865,12 +863,7 @@ mod tests {
             },
         );
         let format = |position| {
-            let part = JsInAstroExpression {
-                position,
-                markup_as_html: false,
-                tailwind_classes: false,
-                hugs_tags: false,
-            };
+            let part = JsInAstroExpression { position, tailwind_classes: false, hugs_tags: false };
             let request = DispatchRequest {
                 language: "tsx",
                 text: "a,b",

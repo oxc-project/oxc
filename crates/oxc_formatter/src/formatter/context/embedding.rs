@@ -53,7 +53,7 @@ impl<'a> HostText<'a> {
     }
 
     /// The index of the part for the node starting at program offset `start`, if any.
-    pub(crate) fn part_index(&self, start: u32) -> Option<usize> {
+    fn part_index(&self, start: u32) -> Option<usize> {
         let at = start.checked_sub(self.shift)?;
         self.preformatted.parts.binary_search_by_key(&at, |&(at, _)| at).ok()
     }
@@ -176,12 +176,6 @@ impl<'ast> JsFormatContext<'ast> {
 
     pub(crate) fn host_text_mut(&mut self) -> Option<&mut HostText<'ast>> {
         self.embedding.host_text.as_mut()
-    }
-
-    /// The host prints its markup as HTML ([`crate::JsEmbeddedIn::markup_as_html`]).
-    #[inline]
-    pub(crate) fn markup_as_html(&self) -> bool {
-        self.embedding.embedded_in.markup_as_html
     }
 
     /// The host's markup children element ([`crate::JsxMarkup::children`]).

@@ -105,10 +105,6 @@ impl<'a> AnyJsxTagWithChildren<'a, '_> {
                 WrapState::NoWrap
             }
             AstNodes::NewExpression(new) if new.is_argument_span(self.span()) => WrapState::NoWrap,
-            // A host's markup that hugs the code around it
-            _ if matches!(self, Self::Element(element) if host_markup::hugs(element, f)) => {
-                WrapState::NoWrap
-            }
             // Concise arrow body: `() => <div></div>`
             #[expect(clippy::match_same_arms)]
             AstNodes::ArrowFunctionExpression(_) => WrapState::WrapOnBreak,

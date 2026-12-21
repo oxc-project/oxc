@@ -49,12 +49,3 @@ pub fn is_children(element: &JSXElement<'_>, f: &JsFormatter<'_, '_>) -> bool {
         matches!(&element.opening_element.name, JSXElementName::Identifier(id) if id.name == name)
     })
 }
-
-/// `element` is a hole that hugs the code around it, in no parens, as the host prints its markup as HTML ([`crate::JsEmbeddedIn::markup_as_html`]);
-/// not one a comment ending its line leads, which goes in parens as JSX's does, so the comment stays on a line of its own before it
-/// (a `// prettier-ignore` keeps its next node).
-pub fn hugs(element: &JSXElement<'_>, f: &JsFormatter<'_, '_>) -> bool {
-    f.context().markup_as_html()
-        && f.context().host_text().is_some_and(|host| host.part_index(element.span.start).is_some())
-        && !f.context().comments().has_leading_own_line_comment(element.span.start)
-}

@@ -12,11 +12,12 @@
 ===================================================================
 --- prettier
 +++ oxfmt
-@@ -16,16 +16,15 @@
+@@ -15,17 +15,19 @@
+   subtitle: subtitleClass = 'text-xl',
  } = classes
  ---
  
- {(title || subtitle || tagline) && <div class={twMerge('mb-8 md:mx-auto md:mb-12 text-center', containerClass)}>
+-{(title || subtitle || tagline) && <div class={twMerge('mb-8 md:mx-auto md:mb-12 text-center', containerClass)}>
 -  {tagline && (
 -    <p class="text-base text-secondary dark:text-blue-200 font-bold tracking-wide uppercase" set:html={tagline} />
 -  )}
@@ -26,17 +27,23 @@
 -      set:html={title}
 -    />
 -  )}
-+  {tagline && <p
-+    class="text-base text-secondary dark:text-blue-200 font-bold tracking-wide uppercase"
-+    set:html={tagline}
-+  />}
-+  {title && <h2
-+    class={twMerge('font-bold leading-tighter tracking-tighter font-heading text-heading text-3xl', titleClass)}
-+    set:html={title}
-+  />}
++{(title || subtitle || tagline) && (
++  <div class={twMerge('mb-8 md:mx-auto md:mb-12 text-center', containerClass)}>
++    {tagline && (
++      <p class="text-base text-secondary dark:text-blue-200 font-bold tracking-wide uppercase" set:html={tagline} />
++    )}
++    {title && (
++      <h2
++        class={twMerge('font-bold leading-tighter tracking-tighter font-heading text-heading text-3xl', titleClass)}
++        set:html={title}
++      />
++    )}
  
-   {subtitle && <p class={twMerge('mt-4 text-muted', subtitleClass)} set:html={subtitle} />}
- </div>}
+-  {subtitle && <p class={twMerge('mt-4 text-muted', subtitleClass)} set:html={subtitle} />}
+-</div>}
++    {subtitle && <p class={twMerge('mt-4 text-muted', subtitleClass)} set:html={subtitle} />}
++  </div>
++)}
 
 `````
 
@@ -61,18 +68,21 @@ const {
 } = classes
 ---
 
-{(title || subtitle || tagline) && <div class={twMerge('mb-8 md:mx-auto md:mb-12 text-center', containerClass)}>
-  {tagline && <p
-    class="text-base text-secondary dark:text-blue-200 font-bold tracking-wide uppercase"
-    set:html={tagline}
-  />}
-  {title && <h2
-    class={twMerge('font-bold leading-tighter tracking-tighter font-heading text-heading text-3xl', titleClass)}
-    set:html={title}
-  />}
+{(title || subtitle || tagline) && (
+  <div class={twMerge('mb-8 md:mx-auto md:mb-12 text-center', containerClass)}>
+    {tagline && (
+      <p class="text-base text-secondary dark:text-blue-200 font-bold tracking-wide uppercase" set:html={tagline} />
+    )}
+    {title && (
+      <h2
+        class={twMerge('font-bold leading-tighter tracking-tighter font-heading text-heading text-3xl', titleClass)}
+        set:html={title}
+      />
+    )}
 
-  {subtitle && <p class={twMerge('mt-4 text-muted', subtitleClass)} set:html={subtitle} />}
-</div>}
+    {subtitle && <p class={twMerge('mt-4 text-muted', subtitleClass)} set:html={subtitle} />}
+  </div>
+)}
 
 `````
 

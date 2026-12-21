@@ -53,7 +53,6 @@ pub fn write_template<'a>(t: &'a Tree<'a>, skip: usize, f: &mut HtmlishFormatter
     let to = source.len() as u32;
     let part = JsInAstroExpression {
         position: AstroExpressionPosition::Markup,
-        markup_as_html: false,
         tailwind_classes: false,
         hugs_tags: false,
     };
